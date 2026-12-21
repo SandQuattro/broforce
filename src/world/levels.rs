@@ -13,6 +13,10 @@ pub enum Biome {
     QuarryCanyon,
     NightOps,
     SunsetDocks,
+    VolcanicPass,
+    PowerGrid,
+    FortifiedHarbor,
+    SkyCitadel,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,12 +63,15 @@ pub struct LevelSpawnData {
     pub checkpoint: Option<Vec2>,
     pub helicopter: Vec2,
     pub boss_spawn: Option<Vec2>,
+    pub air_boss_spawn: Option<Vec2>,
+    pub generators: Vec<Vec2>,
+    pub ignited_tiles: Vec<(usize, usize)>,
     pub cages: Vec<Vec2>,
     pub barrels: Vec<Vec2>,
     pub enemies: Vec<(Vec2, EnemySpawnKind)>,
 }
 
-/// Ordered campaign mission registry (Stage 0.6: 6 distinct missions with stable IDs & biomes).
+/// Ordered campaign mission registry (Stage 0.9: full 10-mission campaign with stable IDs & biomes).
 pub const MISSIONS: &[MissionSpec] = &[
     MissionSpec {
         id: "jungle_outpost",
@@ -101,6 +108,30 @@ pub const MISSIONS: &[MissionSpec] = &[
         name: "STAGE 6: HARBOR DOCKS",
         biome: Biome::SunsetDocks,
         ascii: LEVEL_6_DOCKS_ASCII,
+    },
+    MissionSpec {
+        id: "mountain_pass",
+        name: "STAGE 7: MOUNTAIN PASS",
+        biome: Biome::VolcanicPass,
+        ascii: LEVEL_7_MOUNTAIN_PASS_ASCII,
+    },
+    MissionSpec {
+        id: "power_plant",
+        name: "STAGE 8: POWER PLANT",
+        biome: Biome::PowerGrid,
+        ascii: LEVEL_8_POWER_PLANT_ASCII,
+    },
+    MissionSpec {
+        id: "fortified_dock",
+        name: "STAGE 9: FORTIFIED DOCK",
+        biome: Biome::FortifiedHarbor,
+        ascii: LEVEL_9_FORTIFIED_DOCK_ASCII,
+    },
+    MissionSpec {
+        id: "sky_citadel",
+        name: "STAGE 10: SKY CITADEL",
+        biome: Biome::SkyCitadel,
+        ascii: LEVEL_10_SKY_CITADEL_ASCII,
     },
 ];
 
@@ -159,6 +190,9 @@ pub fn validate_all_missions() -> Result<(), LevelValidationError> {
 /// `F` = Checkpoint Flag
 /// `X` = Helicopter extraction LZ (exactly one)
 /// `V` = Armored Vehicle Boss ("IRON RHINO" two-phase APC)
+/// `A` = Airborne Cargo Gunship Boss ("SKY FORTRESS" altitude-cycling boss)
+/// `G` = Power Generator (destroying cuts power to nearby turrets)
+/// `f` = Pre-ignited burning wood tile (starts fire spreading from below!)
 /// `g` = Enemy Grunt (rifleman)
 /// `d` = Enemy Bomber (dynamite runner)
 /// `k` = Enemy Heavy (armored burst gunner)
@@ -198,6 +232,9 @@ pub fn validate_mission(spec: &MissionSpec) -> Result<LevelSpawnData, LevelValid
     let mut checkpoint: Option<(usize, usize)> = None;
     let mut helicopter: Option<(usize, usize)> = None;
     let mut boss_spawn = None;
+    let mut air_boss_spawn = None;
+    let mut generators = Vec::new();
+    let mut ignited_tiles = Vec::new();
     let mut cages = Vec::new();
     let mut barrels = Vec::new();
     let mut enemies = Vec::new();
@@ -212,6 +249,10 @@ pub fn validate_mission(spec: &MissionSpec) -> Result<LevelSpawnData, LevelValid
                 'S' => map.set(x, y, TileKind::Stone),
                 '=' => map.set(x, y, TileKind::Bedrock),
                 'W' => map.set(x, y, TileKind::Wood),
+                'f' => {
+                    map.set(x, y, TileKind::Wood);
+                    ignited_tiles.push((x, y));
+                }
                 'H' => map.set(x, y, TileKind::Ladder),
                 '^' => map.set(x, y, TileKind::Spikes),
                 'P' => {
@@ -236,6 +277,8 @@ pub fn validate_mission(spec: &MissionSpec) -> Result<LevelSpawnData, LevelValid
                 }
                 'F' => checkpoint = Some((x, y)),
                 'V' => boss_spawn = Some(world_pos),
+                'A' => air_boss_spawn = Some(world_pos),
+                'G' => generators.push(world_pos),
                 'B' => barrels.push(world_pos),
                 'C' => cages.push(world_pos),
                 'g' => enemies.push((world_pos, EnemySpawnKind::Grunt)),
@@ -322,6 +365,9 @@ pub fn validate_mission(spec: &MissionSpec) -> Result<LevelSpawnData, LevelValid
         checkpoint: checkpoint.map(|(fx, fy)| TileMap::tile_to_world(fx, fy)),
         helicopter: TileMap::tile_to_world(hx, hy),
         boss_spawn,
+        air_boss_spawn,
+        generators,
+        ignited_tiles,
         cages,
         barrels,
         enemies,
@@ -478,14 +524,116 @@ const LEVEL_6_DOCKS_ASCII: &str = r#"
 ============================================================================================================
 "#;
 
+/// Stage 7: 96 x 22 — Mountain Pass (Rising lower timber fire + dual vertical ladder/wall-climb paths!)
+const LEVEL_7_MOUNTAIN_PASS_ASCII: &str = r#"
+................................................................................................
+................................................................................................
+................................................................................................
+................................................................................................
+...........................................................................g...B...r.....X......
+..........................................................................SSSSSSSSSSSSSSSSSSSSSS
+.........................................................g...B...C........H.....B..............S
+........................................................HSSSSSSSSSH.......H..t.....k...........S
+.......................................r...B...k........H.........H.......HSSSSSSSSS...........S
+......................................H#########H.......H....d....H.......H....................S
+.....................g...B...C........H.........H.......H#########H.......H...g...B...d........S
+....................H#########H.......H...t.....H.......H....F....HWWWWWWWH####################S
+....................H.........H.......HSSSSSSSSSH.......###########WWWWWWWH####################S
+.........g...B..d...H....r....H.......H....B....HWWWWWWW###########.......H####################S
+...P....H#########H.HWWWWWWWWWH...S...HWWWWWWWWWHWWWWWWW###########.......H####################S
+######..H....g....H.S.........S...S...S.........S.......###########.......#####################S
+######..H..B...B..H.S..d...B..S...S...S..g...B..S.......###########.......#####################S
+######..#WWWWWWWWW#.S.WWWWWWW.S...S...S.WWWWWWW.S.......###########.......#####################S
+######..#fWWWWWWWf#.S.fWWWWWf.S...S...S.fWWWWWf.S.......###########.......#####################S
+######^^###########^SSSSSSSSSSS^^^S^^^SSSSSSSSSSS^^^^^^^###########^^^^^^^#####################S
+================================================================================================
+================================================================================================
+"#;
+
+/// Stage 8: 100 x 20 — Power Plant (Generators power nearby Turrets; destroy G or flank cooldown!)
+const LEVEL_8_POWER_PLANT_ASCII: &str = r#"
+....................................................................................................
+....................................................................................................
+....................................................................................................
+....................................................................................................
+.................................................s....B....r........................................
+................................................HSSSSSSSSSSSH...................g....B....k.........
+.....................g...B...C..................H...........H..................HSSSSSSSSSSSH........
+....................HSSSSSSSSSH.................H....t...B..H..................H...........H........
+....................H.........H.................HSSSSSSSSSSSH..................H....t...B..H........
+.........g...B......H....t....H.....g...B.......H...........H.......g...B..C...HSSSSSSSSSSSH........
+........H#####H.....HSSSSSSSSSH....H#####H......H.....F.....H......H#########H.H...........H....X...
+...P....H.....H.....H.........H....H.....H......HSSSSSSSSSSSH......H....d....H.H....t..B...H..SSSSSS
+#######.H..B..H..W..H..G...B..H....H..B..H..WW..H...........H..WW..H..G...B..H.HSSSSSSSSSSSH..SSSSSS
+#######.#######..W..###########....#######..WW..H..d.....B..H..WW..###########.H.....g.....H..SSSSSS
+#######.#######WWWW############....#######WWWWWW#############WWWWWW###########.#############..SSSSSS
+#######.#######WWWW############....#######......#############......###########.#############..SSSSSS
+#######.#######....############....#######......#############......###########.#############..SSSSSS
+#######^#######^^^^############^^^^#######^^^^^^#############^^^^^^###########^#############^^SSSSSS
+====================================================================================================
+====================================================================================================
+"#;
+
+/// Stage 9: 102 x 22 — Fortified Dock (Collapsible cargo decks over patrols + stone climb fallbacks!)
+const LEVEL_9_FORTIFIED_DOCK_ASCII: &str = r#"
+......................................................................................................
+......................................................................................................
+......................................................................................................
+......................................................................................................
+......................................................................................................
+................................................r....B....C....s......................................
+...............................................HWWWWWWWWWWWWWWWH......................................
+.......................g...B...k...............H...............H..............g...B...C...r...........
+......................HWWWWWWWWWH..............H...t.......B...H.............HWWWWWWWWWWWWWH..........
+......................H.........H..............HWWWWWWWWWWWWWWWH.............H.............H..........
+...........g...B..d...H..B...r..H..............H...............H....s...B....H....k....B...H..........
+..........HWWWWWWWH...HWWWWWWWWWH....g...B.....H.......F.......H...HWWWWWH...HWWWWWWWWWWWWWH..........
+..........H.......H...H....g....H...H#####H....HSSSSSSSSSSSSSSSH...H.....H...H......d......H.....X....
+...P......H..B.B..H...H..B...B..H...H..d..H....H.......g.......H...H..B..H...H...B.....B...H..SSSSSSSS
+########..#########...###########...#######.WW.##################..#######...###############..SSSSSSSS
+########..#########...###########...#######.WW.##################..#######...###############..SSSSSSSS
+########..#########WWW###########WWW#######WWWW##################WW#######WWW###############..SSSSSSSS
+########..#########WWW###########WWW#######....##################WW#######WWW###############..SSSSSSSS
+########..#########...###########...#######....##################..#######...###############..SSSSSSSS
+########^^#########^^^###########^^^#######^^^^##################^^#######^^^###############^^SSSSSSSS
+======================================================================================================
+======================================================================================================
+"#;
+
+/// Stage 10: 114 x 22 — Sky Citadel (Cloudtop fortress assault + SKY FORTRESS Airborne Cargo Boss!)
+const LEVEL_10_SKY_CITADEL_ASCII: &str = r#"
+..................................................................................................................
+..................................................................................................................
+..................................................................................................................
+..................................................................................................................
+..................................................................................................................
+...........................................r...B...C...s..........................................................
+..........................................HSSSSSSSSSSSSSH.........................................................
+..........................................H.............H.........................................................
+......................g...B...k...........H....t....B...H.........................................................
+.....................HSSSSSSSSSH..........HWWWWWWWWWWWWWH............k...B...C....................................
+.....................H.........H..........H.............H...........HSSSSSSSSSH...................................
+..........g...B..d...H....r....H....s..B..H......F......H...........H.........H...................................
+.........H#######H...HWWWWWWWWWH...H#####HHSSSSSSSSSSSSSH...........H...t..B..H...................................
+...P.....H...g...H...H.........H...H.....HH.............H...g...B...HWWWWWWWWWH..................A............X...
+#######..H..B.B..H...H..B...B..H...H..B..HH......d......H..#######..H.........H..SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS
+#######..#########...###########...######.###############..#######..###########..SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS
+#######..#########WWW###########WWW######.###############WW#######WW###########..SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS
+#######..#########WWW###########WWW######.###############WW#######WW###########..SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS
+#######..#########...###########...######.###############..#######..###########..SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS
+#######^^#########^^^###########^^^######^###############^^#######^^###########^^SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS
+==================================================================================================================
+==================================================================================================================
+"#;
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn all_six_campaign_missions_pass_strict_validation() {
-        assert_eq!(level_count(), 6);
-        validate_all_missions().expect("all 6 built-in campaign missions must validate cleanly");
+    fn all_ten_campaign_missions_pass_strict_validation() {
+        assert_eq!(level_count(), 10);
+        validate_all_missions().expect("all 10 built-in campaign missions must validate cleanly");
         for idx in 0..level_count() {
             let lvl = build_level(idx);
             assert!(lvl.map.width >= 90, "level {} too narrow", lvl.id);
@@ -510,6 +658,18 @@ mod tests {
         assert!(
             build_level(5).boss_spawn.is_some(),
             "Stage 6 must spawn Iron Rhino boss"
+        );
+        assert!(
+            !build_level(6).ignited_tiles.is_empty(),
+            "Stage 7 Mountain Pass must contain pre-ignited lower timber"
+        );
+        assert!(
+            build_level(7).generators.len() >= 2,
+            "Stage 8 Power Plant must contain power generators"
+        );
+        assert!(
+            build_level(9).air_boss_spawn.is_some(),
+            "Stage 10 Sky Citadel must spawn Sky Fortress airborne boss"
         );
     }
 

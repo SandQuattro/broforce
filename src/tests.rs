@@ -3037,3 +3037,256 @@ fn victory_records_completed_mission_id_to_profile() {
     );
     assert_eq!(prof.last_mission_id.as_deref(), Some("iron_fortress"));
 }
+
+#[test]
+fn stage8_power_generator_cuts_power_to_nearby_turrets_when_destroyed() {
+    let mut app = game();
+    app.world_mut().write_message(LoadLevelRequest {
+        level_index: 7,
+        keep_lives: false,
+    });
+    frames(&mut app, 4);
+    assert_eq!(app.world().resource::<LevelWorld>().level_id, "power_plant");
+
+    let (gen_ent, gen_pos, gen_radius) = {
+        let w = app.world_mut();
+        w.query::<(Entity, &entities::props::PowerGenerator, &Transform)>()
+            .iter(w)
+            .next()
+            .map(|(e, g, tf)| (e, tf.translation.truncate(), g.power_radius))
+            .expect("stage 8 must spawn power generators")
+    };
+
+    // At least one turret within generator radius starts powered
+    let turret_ent = {
+        let w = app.world_mut();
+        w.query::<(Entity, &entities::enemy::Enemy, &Transform)>()
+            .iter(w)
+            .find(|(_, e, tf)| {
+                e.kind == world::levels::EnemySpawnKind::Turret
+                    && tf.translation.truncate().distance(gen_pos) <= gen_radius
+            })
+            .map(|(ent, e, _)| {
+                assert!(e.powered, "turret must start powered while generator lives");
+                ent
+            })
+            .expect("stage 8 generator must cover a nearby turret")
+    };
+
+    // Shoot the generator from close range with Rambro
+    let id = player(&mut app);
+    app.world_mut().get_mut::<Player>(id).unwrap().invuln_timer = 10.0;
+    app.world_mut().get_mut::<Player>(id).unwrap().facing = 1.0;
+    app.world_mut()
+        .get_mut::<Transform>(id)
+        .unwrap()
+        .translation = (gen_pos - Vec2::X * 26.0).extend(12.0);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::KeyJ);
+    frames(&mut app, 45);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .release(KeyCode::KeyJ);
+    frames(&mut app, 3);
+
+    assert!(
+        app.world()
+            .get::<entities::props::PowerGenerator>(gen_ent)
+            .unwrap()
+            .destroyed,
+        "shooting generator must destroy it"
+    );
+    assert!(
+        !app.world()
+            .get::<entities::enemy::Enemy>(turret_ent)
+            .unwrap()
+            .powered,
+        "destroying power generator must cut power to nearby turret"
+    );
+}
+
+#[test]
+fn stage10_sky_fortress_changes_altitude_drops_bounded_troops_and_can_be_beaten_without_specials() {
+    let mut app = game();
+    app.world_mut().write_message(LoadLevelRequest {
+        level_index: 9,
+        keep_lives: false,
+    });
+    frames(&mut app, 4);
+    assert_eq!(app.world().resource::<LevelWorld>().level_id, "sky_citadel");
+
+    let (boss_ent, home_pos) = {
+        let w = app.world_mut();
+        w.query::<(Entity, &entities::boss::ArmoredBoss)>()
+            .single(w)
+            .map(|(e, b)| {
+                assert_eq!(b.kind, entities::boss::BossKind::SkyFortress);
+                (e, b.home_pos)
+            })
+            .expect("stage 10 must spawn Sky Fortress airborne boss")
+    };
+
+    let id = player(&mut app);
+    let helipad = app.world().resource::<LevelWorld>().helicopter_pos;
+
+    // Helicopter must remain locked while Sky Fortress is alive
+    app.world_mut()
+        .get_mut::<Transform>(id)
+        .unwrap()
+        .translation = helipad.extend(12.0);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::Space);
+    frames(&mut app, 12);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .release(KeyCode::Space);
+    assert_eq!(
+        *app.world().resource::<State<GameState>>().get(),
+        GameState::Playing,
+        "helicopter must stay locked while Sky Fortress lives"
+    );
+
+    // Engage Sky Fortress on the flight deck and observe high -> low altitude descent + bounded drops
+    app.world_mut().get_mut::<Player>(id).unwrap().invuln_timer = 30.0;
+    app.world_mut()
+        .get_mut::<Transform>(id)
+        .unwrap()
+        .translation = (home_pos - Vec2::X * 42.0).extend(12.0);
+
+    let mut min_boss_y = f32::MAX;
+    let mut max_boss_y = f32::MIN;
+    let mut melee_hit = false;
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Brade;
+    app.world_mut()
+        .resource_mut::<GameProgress>()
+        .special_charges = 0;
+
+    for _ in 0..260 {
+        frames(&mut app, 1);
+        if let Some(bpos) = app
+            .world()
+            .get::<Transform>(boss_ent)
+            .map(|tf| tf.translation.truncate())
+        {
+            min_boss_y = min_boss_y.min(bpos.y);
+            max_boss_y = max_boss_y.max(bpos.y);
+            // When boss swoops low, move right underneath & slash with melee bro!
+            if bpos.y < home_pos.y + 18.0 && !melee_hit {
+                let hp_before = app
+                    .world()
+                    .get::<entities::boss::ArmoredBoss>(boss_ent)
+                    .unwrap()
+                    .armor_hp;
+                app.world_mut().get_mut::<Player>(id).unwrap().facing = 1.0;
+                app.world_mut()
+                    .get_mut::<Transform>(id)
+                    .unwrap()
+                    .translation = (bpos - Vec2::X * 26.0).extend(12.0);
+                press(&mut app, KeyCode::KeyE);
+                frames(&mut app, 2);
+                let hp_after = app
+                    .world()
+                    .get::<entities::boss::ArmoredBoss>(boss_ent)
+                    .unwrap()
+                    .armor_hp;
+                if hp_after < hp_before {
+                    melee_hit = true;
+                }
+            }
+        }
+    }
+
+    assert!(
+        max_boss_y - min_boss_y >= 24.0,
+        "Sky Fortress must change altitude between high cruise and low pass (min={min_boss_y}, max={max_boss_y})"
+    );
+    assert!(
+        melee_hit,
+        "melee bro must be able to strike Sky Fortress during its low swoop/hover"
+    );
+    let waves = app
+        .world()
+        .get::<entities::boss::ArmoredBoss>(boss_ent)
+        .unwrap()
+        .reinforcements_spawned;
+    assert!(
+        (1..=entities::boss::AIR_BOSS_MAX_REINFORCEMENT_WAVES).contains(&waves),
+        "Sky Fortress troop drops must be active and strictly bounded, got {waves}"
+    );
+
+    // Finish Sky Fortress using primary weapon alone with ZERO special charges!
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Rambro;
+    app.world_mut()
+        .resource_mut::<GameProgress>()
+        .special_charges = 0;
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::KeyJ);
+    for _ in 0..220 {
+        if let Some(btf) = app.world().get::<Transform>(boss_ent) {
+            let bpos = btf.translation.truncate();
+            app.world_mut().get_mut::<Player>(id).unwrap().facing = 1.0;
+            app.world_mut()
+                .get_mut::<Transform>(id)
+                .unwrap()
+                .translation = (bpos - Vec2::X * 44.0).extend(12.0);
+        } else {
+            break;
+        }
+        frames(&mut app, 1);
+    }
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .release(KeyCode::KeyJ);
+
+    assert!(
+        app.world().resource::<GameProgress>().boss_defeated,
+        "Sky Fortress must be defeatable without special charges"
+    );
+
+    // Extraction helicopter unlocks once Sky Fortress is destroyed
+    app.world_mut()
+        .get_mut::<Transform>(id)
+        .unwrap()
+        .translation = helipad.extend(12.0);
+    frames(&mut app, 45);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::Space);
+    frames(&mut app, 15);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .release(KeyCode::Space);
+    assert_eq!(
+        *app.world().resource::<State<GameState>>().get(),
+        GameState::VictorySequence,
+        "defeating Sky Fortress must unlock final helicopter extraction"
+    );
+}
+
+#[test]
+fn stage7_mountain_pass_starts_with_lower_fire_and_keeps_spawn_safe() {
+    let mut app = game();
+    app.world_mut().write_message(LoadLevelRequest {
+        level_index: 6,
+        keep_lives: false,
+    });
+    frames(&mut app, 4);
+    assert_eq!(
+        app.world().resource::<LevelWorld>().level_id,
+        "mountain_pass"
+    );
+    assert!(
+        !app.world()
+            .resource::<world::collapse::WorldDynamics>()
+            .fires
+            .is_empty(),
+        "Stage 7 must start with pre-ignited lower ravine fires"
+    );
+
+    // Idle player at spawn remains alive while lower ravine fire burns
+    frames(&mut app, 45);
+    assert_eq!(app.world().resource::<GameProgress>().lives, 3);
+}

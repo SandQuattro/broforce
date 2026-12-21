@@ -27,6 +27,7 @@ impl Plugin for EntitiesPlugin {
             combat::update_projectiles,
             combat::update_holograms,
             combat::update_melee_slashes,
+            props::sync_turret_power,
             enemy::update_enemies,
             boss::update_boss,
             props::update_barrels,

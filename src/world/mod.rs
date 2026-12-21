@@ -14,10 +14,12 @@ use crate::assets::{GameSprites, SoundBank};
 use crate::constants::{
     TILE_SIZE, Z_BACKWALL, Z_BG_FAR, Z_BG_MID, Z_BG_NEAR, Z_DECOR_BG, Z_OVERHANG, Z_TILES,
 };
-use crate::entities::boss::spawn_boss;
+use crate::entities::boss::{spawn_air_boss, spawn_boss};
 use crate::entities::bro::spawn_player;
 use crate::entities::enemy::spawn_enemy;
-use crate::entities::props::{spawn_barrel, spawn_bro_cage, spawn_checkpoint, spawn_helicopter};
+use crate::entities::props::{
+    spawn_barrel, spawn_bro_cage, spawn_checkpoint, spawn_generator, spawn_helicopter,
+};
 use crate::game_state::{
     ExplosionEvent, GameProgress, GameState, LevelEntity, LoadLevelRequest, StartInMainMenu,
 };
@@ -196,9 +198,12 @@ fn handle_load_level_requests(
     let world_w = spawn_data.map.world_bounds().x;
     spawn_parallax_backdrop(&mut commands, &sprites, world_w, spawn_data.biome);
 
-    // 5. Gameplay props: barrels, cages, checkpoint, helicopter
+    // 5. Gameplay props: barrels, generators, cages, checkpoint, helicopter, initial fires
     for &bpos in &spawn_data.barrels {
         spawn_barrel(&mut commands, &sprites, bpos);
+    }
+    for &gpos in &spawn_data.generators {
+        spawn_generator(&mut commands, &sprites, gpos);
     }
     for &cpos in &spawn_data.cages {
         spawn_bro_cage(&mut commands, &sprites, cpos);
@@ -207,13 +212,26 @@ fn handle_load_level_requests(
         spawn_checkpoint(&mut commands, &sprites, fpos);
     }
     spawn_helicopter(&mut commands, &sprites, spawn_data.helicopter);
+    for &(fx, fy) in &spawn_data.ignited_tiles {
+        fire::ignite_tile(
+            &mut commands,
+            &sprites,
+            &mut dynamics,
+            &spawn_data.map,
+            fx as i32,
+            fy as i32,
+        );
+    }
 
-    // 6. Enemies, Boss & Player
+    // 6. Enemies, Bosses & Player
     for &(epos, kind) in &spawn_data.enemies {
         spawn_enemy(&mut commands, &sprites, epos, kind);
     }
     if let Some(boss_pos) = spawn_data.boss_spawn {
         spawn_boss(&mut commands, &sprites, boss_pos);
+    }
+    if let Some(air_boss_pos) = spawn_data.air_boss_spawn {
+        spawn_air_boss(&mut commands, &sprites, air_boss_pos);
     }
     spawn_player(
         &mut commands,
@@ -532,6 +550,26 @@ fn spawn_parallax_backdrop(
             Color::srgb(1.0, 0.72, 0.58),
             Color::srgb(0.88, 0.58, 0.62),
             Color::srgb(0.68, 0.48, 0.58),
+        ),
+        Biome::VolcanicPass => (
+            Color::srgb(1.0, 0.56, 0.36),
+            Color::srgb(0.82, 0.38, 0.32),
+            Color::srgb(0.54, 0.28, 0.26),
+        ),
+        Biome::PowerGrid => (
+            Color::srgb(0.38, 0.64, 0.78),
+            Color::srgb(0.28, 0.48, 0.64),
+            Color::srgb(0.2, 0.36, 0.5),
+        ),
+        Biome::FortifiedHarbor => (
+            Color::srgb(0.64, 0.72, 0.86),
+            Color::srgb(0.5, 0.58, 0.74),
+            Color::srgb(0.38, 0.46, 0.6),
+        ),
+        Biome::SkyCitadel => (
+            Color::srgb(0.96, 0.88, 1.0),
+            Color::srgb(0.76, 0.72, 0.94),
+            Color::srgb(0.58, 0.6, 0.84),
         ),
     };
 

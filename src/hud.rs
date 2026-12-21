@@ -3,7 +3,7 @@ use bevy::prelude::*;
 use crate::{
     assets::{portraits::draw_bro_portrait, sprites::Canvas},
     entities::{
-        boss::{ArmoredBoss, BossPhase},
+        boss::{ArmoredBoss, BossKind, BossPhase},
         bro::{BroType, Player},
     },
     game_state::{GameProgress, GameState, MenuScreen, MenuState, TimeSlow},
@@ -168,7 +168,7 @@ struct Display {
     distance: usize,
     banner: Option<(String, Color)>,
     buff_tag: &'static str,
-    boss_bar: Option<(BossPhase, usize)>,
+    boss_bar: Option<(BossKind, BossPhase, usize)>,
     menu_screen: MenuScreen,
     menu_cursor: usize,
     music_pct: u32,
@@ -223,7 +223,7 @@ fn redraw(
         boss_bar: boss_q
             .iter()
             .find(|b| !b.is_dead())
-            .map(|b| (b.phase, (b.hp_fraction() * 140.0).round() as usize)),
+            .map(|b| (b.kind, b.phase, (b.hp_fraction() * 140.0).round() as usize)),
         menu_screen: menu.screen,
         menu_cursor: menu.cursor,
         music_pct: (profile.music_volume * 100.0).round() as u32,
@@ -252,28 +252,38 @@ fn redraw(
         );
 
         if is_main {
-            centered_outlined(&mut c, 18, "BROFORCE", 4, CRIMSON);
-            centered_outlined(
-                &mut c,
-                50,
-                "RESCUE WING  |  48 BROS  |  6 MISSIONS",
-                1,
-                GOLD,
-            );
-        } else {
-            centered_outlined(&mut c, 20, "PAUSED", 3, GOLD);
-            let objective = if view.boss_bar.is_some() {
-                "OBJECTIVE: DESTROY IRON RHINO & EXTRACT"
+            let sub = format!("RESCUE WING  |  48 BROS  |  {} MISSIONS", MISSIONS.len());
+            if view.menu_screen == MenuScreen::MissionSelect {
+                centered_outlined(&mut c, 10, "BROFORCE", 3, CRIMSON);
+                centered_outlined(&mut c, 34, &sub, 1, GOLD);
             } else {
-                "OBJECTIVE: REACH THE HELICOPTER LZ"
+                centered_outlined(&mut c, 18, "BROFORCE", 4, CRIMSON);
+                centered_outlined(&mut c, 50, &sub, 1, GOLD);
+            }
+        } else {
+            let py = if view.menu_screen == MenuScreen::MissionSelect {
+                10
+            } else {
+                20
             };
-            centered_outlined(&mut c, 46, objective, 1, IVORY);
+            centered_outlined(&mut c, py, "PAUSED", 3, GOLD);
+            let objective = match view.boss_bar.map(|(k, _, _)| k) {
+                Some(BossKind::IronRhino) => "OBJECTIVE: DESTROY IRON RHINO & EXTRACT",
+                Some(BossKind::SkyFortress) => "OBJECTIVE: DESTROY SKY FORTRESS & EXTRACT",
+                None => "OBJECTIVE: REACH THE HELICOPTER LZ",
+            };
+            centered_outlined(&mut c, py + 24, objective, 1, IVORY);
         }
 
-        // Centered menu panel
-        c.rect(74, 62, 278, 134, PANEL_BG);
-        c.rect(74, 62, 278, 2, GOLD);
-        c.rect(74, 194, 278, 2, GOLD);
+        // Centered menu panel (taller for 10-mission Mission Select)
+        let (panel_y, panel_h) = if view.menu_screen == MenuScreen::MissionSelect {
+            (46usize, 156usize)
+        } else {
+            (62usize, 134usize)
+        };
+        c.rect(68, panel_y, 290, panel_h, PANEL_BG);
+        c.rect(68, panel_y, 290, 2, GOLD);
+        c.rect(68, panel_y + panel_h - 2, 290, 2, GOLD);
 
         match view.menu_screen {
             MenuScreen::Top => {
@@ -322,13 +332,13 @@ fn redraw(
                 }
             }
             MenuScreen::MissionSelect => {
-                label(&mut c, 92, 70, "SELECT MISSION", 1, GOLD);
+                label(&mut c, 82, 52, "SELECT MISSION", 1, GOLD);
                 for (i, spec) in MISSIONS.iter().enumerate() {
-                    let y = 84 + i * 15;
+                    let y = 65 + i * 12;
                     let selected = i == view.menu_cursor;
                     if selected {
-                        c.rect(86, y - 2, 254, 12, [42, 46, 66, 255]);
-                        label(&mut c, 92, y + 1, ">", 1, GOLD);
+                        c.rect(78, y - 2, 270, 11, [42, 46, 66, 255]);
+                        label(&mut c, 83, y, ">", 1, GOLD);
                     }
                     let cleared = if profile.is_mission_completed(spec.id) {
                         " [CLEAR]"
@@ -338,8 +348,8 @@ fn redraw(
                     let row = format!("{}{}", spec.name, cleared);
                     label(
                         &mut c,
-                        102,
-                        y + 1,
+                        92,
+                        y,
                         &row,
                         1,
                         if selected {
@@ -351,16 +361,16 @@ fn redraw(
                         },
                     );
                 }
-                let back_y = 84 + MISSIONS.len() * 15;
+                let back_y = 65 + MISSIONS.len() * 12 + 2;
                 let back_sel = view.menu_cursor == MISSIONS.len();
                 if back_sel {
-                    c.rect(86, back_y - 2, 254, 12, [42, 46, 66, 255]);
-                    label(&mut c, 92, back_y + 1, ">", 1, GOLD);
+                    c.rect(78, back_y - 2, 270, 11, [42, 46, 66, 255]);
+                    label(&mut c, 83, back_y, ">", 1, GOLD);
                 }
                 label(
                     &mut c,
-                    102,
-                    back_y + 1,
+                    92,
+                    back_y,
                     "BACK",
                     1,
                     if back_sel { GOLD } else { IVORY },
@@ -455,7 +465,7 @@ fn redraw(
         &mut c,
         305,
         9,
-        &format!("0{} {}", view.stage + 1, level.level_name),
+        &format!("{:02} {}", view.stage + 1, level.level_name),
         1,
         IVORY,
     );
@@ -465,12 +475,14 @@ fn redraw(
     label(&mut c, 408, 17, ">", 1, GOLD);
 
     // -----------------------------------------------------------------------
-    // 2b. Boss Health Bar (top-center while Iron Rhino APC is active)
+    // 2b. Boss Health Bar (top-center while Iron Rhino or Sky Fortress is active)
     // -----------------------------------------------------------------------
-    if let Some((phase, fill_w)) = view.boss_bar {
-        let (tag, bar_col) = match phase {
-            BossPhase::Armor => ("IRON RHINO  ARMOR", GOLD),
-            BossPhase::Pursuit => ("IRON RHINO  ENGINE", CRIMSON),
+    if let Some((kind, phase, fill_w)) = view.boss_bar {
+        let (tag, bar_col) = match (kind, phase) {
+            (BossKind::IronRhino, BossPhase::Armor) => ("IRON RHINO  ARMOR", GOLD),
+            (BossKind::IronRhino, BossPhase::Pursuit) => ("IRON RHINO  ENGINE", CRIMSON),
+            (BossKind::SkyFortress, BossPhase::Armor) => ("SKY FORTRESS  ARMOR", GOLD),
+            (BossKind::SkyFortress, BossPhase::Pursuit) => ("SKY FORTRESS  CORE", CRIMSON),
         };
         let bx = 136usize;
         c.rect(bx, 6, 154, 21, PANEL_BG);

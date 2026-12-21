@@ -88,12 +88,16 @@ pub struct GameSprites {
     pub enemy_turret: Handle<Image>,
     pub boss_apc_armored: Handle<Image>,
     pub boss_apc_exposed: Handle<Image>,
+    pub boss_sky_armored: Handle<Image>,
+    pub boss_sky_exposed: Handle<Image>,
     pub boss_telegraph: Handle<Image>,
     pub enemy_grenade: Handle<Image>,
 
     // Props
     pub barrel: Handle<Image>,
     pub barrel_lit: Handle<Image>,
+    pub generator_active: Handle<Image>,
+    pub generator_broken: Handle<Image>,
     pub cage_closed: Handle<Image>,
     pub cage_broken: Handle<Image>,
     pub flag_down: Handle<Image>,
@@ -320,6 +324,8 @@ pub fn generate_all_sprites(images: &mut Assets<Image>) -> GameSprites {
         enemy_turret: anim.enemy_turret.idle.clone(),
         boss_apc_armored: images.add(make_boss_apc(false)),
         boss_apc_exposed: images.add(make_boss_apc(true)),
+        boss_sky_armored: images.add(make_boss_sky_fortress(false)),
+        boss_sky_exposed: images.add(make_boss_sky_fortress(true)),
         boss_telegraph: images.add(make_boss_telegraph()),
         enemy_grenade: images.add(make_enemy_grenade()),
 
@@ -335,6 +341,8 @@ pub fn generate_all_sprites(images: &mut Assets<Image>) -> GameSprites {
 
         barrel: images.add(make_barrel(false)),
         barrel_lit: images.add(make_barrel(true)),
+        generator_active: images.add(make_generator(false)),
+        generator_broken: images.add(make_generator(true)),
         cage_closed: images.add(make_cage(false)),
         cage_broken: images.add(make_cage(true)),
         flag_down: images.add(make_flag(false)),
@@ -1739,6 +1747,115 @@ fn make_boss_telegraph() -> Image {
     let core = [255, 224, 68, 210];
     c.rect(0, 1, 16, 6, edge);
     c.rect(0, 3, 16, 2, core);
+    c.into_image()
+}
+
+/// Heavy Airborne Cargo Gunship Boss ("SKY FORTRESS", 56x28) with twin rotors and belly reactor.
+fn make_boss_sky_fortress(exposed: bool) -> Image {
+    let mut c = Canvas::new(56, 28);
+    let outline = [16, 18, 26, 255];
+    let hull_hi = [122, 134, 146, 255];
+    let hull_mid = [74, 84, 96, 255];
+    let hull_dark = [44, 50, 62, 255];
+    let rotor_blur = [208, 222, 236, 210];
+    let crimson = [232, 42, 42, 255];
+    let glass = [104, 214, 248, 255];
+    let glow_orange = [255, 142, 28, 255];
+    let glow_yellow = [255, 240, 92, 255];
+
+    // Twin overhead rotor blades
+    c.rect(4, 1, 18, 2, rotor_blur);
+    c.rect(34, 1, 18, 2, rotor_blur);
+    c.rect(11, 3, 4, 4, outline);
+    c.rect(41, 3, 4, 4, outline);
+    c.rect(12, 3, 2, 4, hull_hi);
+    c.rect(42, 3, 2, 4, hull_hi);
+
+    // Armored cargo fuselage
+    c.rect(5, 6, 46, 14, outline);
+    c.rect(6, 7, 44, 12, hull_mid);
+    c.rect(7, 7, 42, 3, hull_hi);
+    c.rect(6, 16, 44, 3, hull_dark);
+
+    // Cockpit canopy on left (faces left by default)
+    c.rect(7, 9, 8, 5, outline);
+    c.rect(8, 10, 6, 3, glass);
+    c.rect(8, 10, 4, 1, [224, 248, 255, 255]);
+
+    // Nose chin autocannon
+    c.rect(1, 15, 7, 4, outline);
+    c.rect(2, 16, 5, 2, hull_hi);
+    c.rect(1, 16, 2, 2, crimson);
+
+    // Rear jet thruster pod
+    c.rect(50, 9, 5, 8, outline);
+    c.rect(51, 10, 3, 6, hull_dark);
+    c.rect(53, 11, 2, 4, glow_orange);
+    c.rect(54, 12, 1, 2, glow_yellow);
+
+    // Red hazard stripes
+    c.rect(18, 9, 3, 4, crimson);
+    c.rect(36, 9, 3, 4, crimson);
+
+    if !exposed {
+        // Phase 1: bolted heavy cargo bay armor doors under the belly
+        c.rect(14, 18, 28, 8, outline);
+        c.rect(15, 19, 26, 6, hull_hi);
+        c.rect(16, 20, 24, 4, hull_mid);
+        c.rect(27, 19, 2, 6, outline);
+        c.rect(18, 21, 6, 2, crimson);
+        c.rect(32, 21, 6, 2, crimson);
+    } else {
+        // Phase 2: belly doors blown off — glowing exposed reactor core!
+        c.rect(14, 18, 28, 9, outline);
+        c.rect(15, 19, 26, 7, [30, 18, 20, 255]);
+        c.rect(17, 20, 22, 5, crimson);
+        c.rect(19, 21, 18, 3, glow_orange);
+        c.rect(22, 22, 12, 2, glow_yellow);
+        for &rx in &[20usize, 26, 32] {
+            c.rect(rx, 19, 1, 7, outline);
+        }
+    }
+    c.into_image()
+}
+
+/// Industrial electrical power generator (16x16) supplying nearby turrets.
+fn make_generator(broken: bool) -> Image {
+    let mut c = Canvas::new(16, 16);
+    let outline = [18, 20, 28, 255];
+    let steel = [78, 86, 98, 255];
+    let hi = [126, 138, 152, 255];
+    let dark = [38, 42, 50, 255];
+    let hazard = [238, 194, 42, 255];
+    let cyan = [68, 232, 255, 255];
+    let white = [228, 252, 255, 255];
+
+    // Base plinth with hazard stripe
+    c.rect(1, 11, 14, 5, outline);
+    c.rect(2, 12, 12, 3, dark);
+    for &hx in &[3usize, 7, 11] {
+        c.rect(hx, 13, 2, 2, hazard);
+    }
+
+    if !broken {
+        // Twin steel pylons + glowing cyan tesla core
+        c.rect(2, 2, 12, 10, outline);
+        c.rect(3, 3, 10, 8, steel);
+        c.rect(3, 3, 10, 2, hi);
+        c.rect(5, 4, 6, 6, outline);
+        c.rect(6, 5, 4, 4, cyan);
+        c.rect(7, 6, 2, 2, white);
+        // Top insulator spikes
+        c.rect(4, 0, 2, 2, hi);
+        c.rect(10, 0, 2, 2, hi);
+    } else {
+        // Shattered charred husk
+        c.rect(2, 5, 12, 7, outline);
+        c.rect(3, 6, 10, 5, dark);
+        c.rect(5, 7, 5, 3, [22, 22, 26, 255]);
+        c.set(6, 5, steel);
+        c.set(10, 6, steel);
+    }
     c.into_image()
 }
 

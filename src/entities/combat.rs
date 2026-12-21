@@ -5,10 +5,13 @@ use crate::constants::{
     BARREL_HALF_H, BARREL_HALF_W, ENEMY_HALF_H, ENEMY_HALF_W, GRAVITY, PLAYER_HALF_H,
     PLAYER_HALF_W, Z_FX, Z_PROJECTILES, Z_PROPS,
 };
-use crate::entities::boss::{ArmoredBoss, BOSS_HALF_H, BOSS_HALF_W, handle_boss_damage_outcome};
+use crate::entities::boss::{ArmoredBoss, handle_boss_damage_outcome};
 use crate::entities::bro::{BroType, Player, kill_or_respawn_player};
 use crate::entities::enemy::Enemy;
-use crate::entities::props::{BroCage, ExplosiveBarrel, rescue_bro_cage};
+use crate::entities::props::{
+    BroCage, ExplosiveBarrel, GENERATOR_HALF_H, GENERATOR_HALF_W, PowerGenerator, damage_generator,
+    rescue_bro_cage,
+};
 use crate::game_state::{ExplosionEvent, GameProgress, GameState, LevelEntity, TimeSlow};
 use crate::juice::{
     Hitstop, ScreenShake, spawn_burst_particles, spawn_muzzle_flash, spawn_shell_casing,
@@ -3267,11 +3270,44 @@ type PlayerFilter = (
     Without<Enemy>,
     Without<ExplosiveBarrel>,
     Without<ArmoredBoss>,
+    Without<PowerGenerator>,
 );
 
-type BossProjFilter = (Without<Projectile>, Without<Enemy>);
+type BossProjFilter = (Without<Projectile>, Without<Enemy>, Without<PowerGenerator>);
+type GenProjFilter = (
+    Without<Projectile>,
+    Without<Enemy>,
+    Without<ArmoredBoss>,
+    Without<BroCage>,
+);
+type BossAndGenProjQueries<'w, 's> = (
+    Query<'w, 's, (&'static mut ArmoredBoss, &'static Transform), BossProjFilter>,
+    Query<
+        'w,
+        's,
+        (
+            &'static mut PowerGenerator,
+            &'static Transform,
+            &'static mut Sprite,
+        ),
+        GenProjFilter,
+    >,
+);
+type BossAndGenActorQueries<'w, 's> = (
+    Query<'w, 's, (&'static mut ArmoredBoss, &'static Transform), Without<Enemy>>,
+    Query<
+        'w,
+        's,
+        (
+            &'static mut PowerGenerator,
+            &'static Transform,
+            &'static mut Sprite,
+        ),
+        (Without<Enemy>, Without<BroCage>),
+    >,
+);
 
-/// Advances all active projectiles, resolves hits against terrain, barrels, cages, enemies, and player.
+/// Advances all active projectiles, resolves hits against terrain, barrels, cages, generators, enemies, bosses, and player.
 #[allow(clippy::too_many_arguments)]
 pub fn update_projectiles(
     mut commands: Commands,
@@ -3285,7 +3321,7 @@ pub fn update_projectiles(
     (sprites, sounds): (Res<GameSprites>, Res<SoundBank>),
     mut proj_q: Query<(Entity, &mut Projectile, &mut Transform, &mut Sprite)>,
     mut enemy_q: Query<(&mut Enemy, &Transform), Without<Projectile>>,
-    mut boss_q: Query<(&mut ArmoredBoss, &Transform), BossProjFilter>,
+    (mut boss_q, mut gen_q): BossAndGenProjQueries,
     mut barrel_q: Query<(&mut ExplosiveBarrel, &Transform), Without<Projectile>>,
     mut cage_q: Query<(&mut BroCage, &Transform, &mut Sprite), Without<Projectile>>,
     mut player_q: Query<(&mut Player, &mut Transform), PlayerFilter>,
@@ -3932,7 +3968,7 @@ pub fn update_projectiles(
                         pos,
                         proj_half,
                         btf.translation.truncate(),
-                        Vec2::new(BOSS_HALF_W, BOSS_HALF_H),
+                        boss.half_extents(),
                     )
             }) {
                 let dmg = if proj.blast_radius > 0.0 {
@@ -3940,9 +3976,11 @@ pub fn update_projectiles(
                 } else {
                     proj.damage
                 };
+                let kind = boss.kind;
                 let outcome = boss.apply_damage(dmg);
                 handle_boss_damage_outcome(
                     &mut commands,
+                    kind,
                     outcome,
                     btf.translation.truncate(),
                     &mut progress,
@@ -3960,6 +3998,43 @@ pub fn update_projectiles(
                     Color::srgb(1.0, 0.85, 0.35),
                     105.0,
                     0.22,
+                );
+                if proj.kind == ProjectileKind::Chakram {
+                    continue;
+                }
+            } else if let Some((mut power_gen, gtf, mut gsprite)) =
+                gen_q.iter_mut().find(|(power_gen, gtf, _)| {
+                    !power_gen.destroyed
+                        && proj.kind != ProjectileKind::DemoGrenade
+                        && aabb_overlaps(
+                            pos,
+                            proj_half,
+                            gtf.translation.truncate(),
+                            Vec2::new(GENERATOR_HALF_W, GENERATOR_HALF_H),
+                        )
+                })
+            {
+                let dmg = if proj.blast_radius > 0.0 {
+                    (proj.blast_damage / 2).max(proj.damage)
+                } else {
+                    proj.damage
+                };
+                let is_electric = matches!(
+                    progress.current_bro,
+                    BroType::Broden | BroType::Brolander | BroType::Brobocop
+                );
+                damage_generator(
+                    &mut commands,
+                    &mut power_gen,
+                    &mut gsprite,
+                    gtf.translation.truncate(),
+                    dmg,
+                    is_electric,
+                    &mut progress,
+                    &mut shake,
+                    Some(&mut explosion_writer),
+                    &sprites,
+                    &sounds,
                 );
                 if proj.kind == ProjectileKind::Chakram {
                     continue;
@@ -3984,11 +4059,10 @@ pub fn update_melee_slashes(
     mut progress: ResMut<GameProgress>,
     mut shake: ResMut<ScreenShake>,
     mut hitstop: ResMut<Hitstop>,
-    sprites: Res<GameSprites>,
-    sounds: Res<SoundBank>,
+    (sprites, sounds): (Res<GameSprites>, Res<SoundBank>),
     mut slash_q: Query<(Entity, &mut MeleeSlash)>,
     mut enemy_q: Query<(&mut Enemy, &Transform)>,
-    mut boss_q: Query<(&mut ArmoredBoss, &Transform), Without<Enemy>>,
+    (mut boss_q, mut gen_q): BossAndGenActorQueries,
     mut barrel_q: Query<(&mut ExplosiveBarrel, &Transform)>,
     mut cage_q: Query<(&mut BroCage, &Transform, &mut Sprite)>,
     flying: Query<(Entity, &Transform, &Projectile)>,
@@ -4030,7 +4104,7 @@ pub fn update_melee_slashes(
                 }
             }
 
-            // Slash Armored Boss!
+            // Slash Boss (Iron Rhino or low-hovering Sky Fortress)!
             for (mut boss, btf) in &mut boss_q {
                 if boss.is_dead() {
                     continue;
@@ -4039,11 +4113,13 @@ pub fn update_melee_slashes(
                     slash.pos,
                     slash.half_extents,
                     btf.translation.truncate(),
-                    Vec2::new(BOSS_HALF_W, BOSS_HALF_H),
+                    boss.half_extents(),
                 ) {
+                    let kind = boss.kind;
                     let outcome = boss.apply_damage(slash.damage);
                     handle_boss_damage_outcome(
                         &mut commands,
+                        kind,
                         outcome,
                         btf.translation.truncate(),
                         &mut progress,
@@ -4063,6 +4139,38 @@ pub fn update_melee_slashes(
                         120.0,
                         0.28,
                     );
+                }
+            }
+
+            // Slash Power Generators
+            for (mut power_gen, gtf, mut gsprite) in &mut gen_q {
+                if power_gen.destroyed {
+                    continue;
+                }
+                if aabb_overlaps(
+                    slash.pos,
+                    slash.half_extents,
+                    gtf.translation.truncate(),
+                    Vec2::new(GENERATOR_HALF_W, GENERATOR_HALF_H),
+                ) {
+                    let is_electric = matches!(
+                        progress.current_bro,
+                        BroType::Broden | BroType::Brolander | BroType::Brobocop
+                    );
+                    damage_generator(
+                        &mut commands,
+                        &mut power_gen,
+                        &mut gsprite,
+                        gtf.translation.truncate(),
+                        slash.damage,
+                        is_electric,
+                        &mut progress,
+                        &mut shake,
+                        None,
+                        &sprites,
+                        &sounds,
+                    );
+                    hit_anything = true;
                 }
             }
 
@@ -4166,10 +4274,9 @@ pub fn apply_actor_explosions(
     mut progress: ResMut<GameProgress>,
     mut shake: ResMut<ScreenShake>,
     mut next_state: ResMut<NextState<GameState>>,
-    sprites: Res<GameSprites>,
-    sounds: Res<SoundBank>,
+    (sprites, sounds): (Res<GameSprites>, Res<SoundBank>),
     mut enemy_q: Query<(&mut Enemy, &Transform)>,
-    mut boss_q: Query<(&mut ArmoredBoss, &Transform), Without<Enemy>>,
+    (mut boss_q, mut gen_q): BossAndGenActorQueries,
     mut cage_q: Query<(&mut BroCage, &Transform, &mut Sprite)>,
     mut player_q: Query<(&mut Player, &mut Transform), PlayerFilter>,
 ) {
@@ -4202,19 +4309,51 @@ pub fn apply_actor_explosions(
             }
         }
 
-        // Armored Boss in blast radius
+        // Boss in blast radius
         for (mut boss, btf) in &mut boss_q {
             if boss.is_dead() {
                 continue;
             }
             let bpos = btf.translation.truncate();
-            let dmg = explosion_actor_damage(ev.center, bpos, ev.radius + BOSS_HALF_W, ev.damage);
+            let dmg = explosion_actor_damage(
+                ev.center,
+                bpos,
+                ev.radius + boss.half_extents().x,
+                ev.damage,
+            );
             if dmg > 0 {
+                let kind = boss.kind;
                 let outcome = boss.apply_damage((dmg * 2) / 3);
                 handle_boss_damage_outcome(
                     &mut commands,
+                    kind,
                     outcome,
                     bpos,
+                    &mut progress,
+                    &mut shake,
+                    None,
+                    &sprites,
+                    &sounds,
+                );
+            }
+        }
+
+        // Power Generators in blast radius
+        for (mut power_gen, gtf, mut gsprite) in &mut gen_q {
+            if power_gen.destroyed {
+                continue;
+            }
+            let gpos = gtf.translation.truncate();
+            let dmg =
+                explosion_actor_damage(ev.center, gpos, ev.radius + GENERATOR_HALF_W, ev.damage);
+            if dmg > 0 {
+                damage_generator(
+                    &mut commands,
+                    &mut power_gen,
+                    &mut gsprite,
+                    gpos,
+                    dmg,
+                    false,
                     &mut progress,
                     &mut shake,
                     None,

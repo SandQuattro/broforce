@@ -46,6 +46,8 @@ pub struct Enemy {
     pub flare_called: bool,
     /// Turret barrel overheating cooldown timer (safe window to flank/advance!).
     pub cooling_timer: f32,
+    /// Turrets linked to a PowerGenerator lose power (cannot fire) once their generator is destroyed.
+    pub powered: bool,
     smoke_timer: f32,
     anim_time: f32,
     on_ground: bool,
@@ -84,6 +86,7 @@ impl Enemy {
             question_timer: 0.0,
             flare_called: false,
             cooling_timer: 0.0,
+            powered: true,
             smoke_timer: 0.0,
             anim_time: 0.0,
             on_ground: true,
@@ -196,7 +199,10 @@ impl Enemy {
             }
             match self.kind {
                 EnemySpawnKind::Turret => {
-                    if self.cooling_timer <= 0.0 {
+                    if !self.powered {
+                        self.attack_timer = None;
+                        self.burst = 0;
+                    } else if self.cooling_timer <= 0.0 {
                         let timer = self.attack_timer.get_or_insert(0.35);
                         *timer -= dt;
                         if *timer <= 0.0 {
@@ -429,9 +435,21 @@ pub fn update_enemies(
             continue;
         }
 
-        // Cooling steam on overheated Turrets & flare wind-up sparks on Spotters
+        // Cooling steam on overheated Turrets, sparks on depowered Turrets & flare sparks on Spotters
         enemy.smoke_timer = (enemy.smoke_timer - dt).max(0.0);
-        if enemy.kind == EnemySpawnKind::Turret
+        if enemy.kind == EnemySpawnKind::Turret && !enemy.powered && enemy.smoke_timer <= 0.0 {
+            enemy.smoke_timer = 0.55;
+            spawn_burst_particles(
+                &mut commands,
+                &sprites,
+                &mut progress,
+                pos + Vec2::new(0.0, 4.0),
+                2,
+                Color::srgb(0.35, 0.9, 1.0),
+                55.0,
+                0.22,
+            );
+        } else if enemy.kind == EnemySpawnKind::Turret
             && enemy.cooling_timer > 0.0
             && enemy.smoke_timer <= 0.0
         {
@@ -488,6 +506,8 @@ pub fn update_enemies(
         }
         sprite.color = if enemy.hurt_flash > 0.0 {
             Color::srgb(1.0, 0.35, 0.35)
+        } else if enemy.kind == EnemySpawnKind::Turret && !enemy.powered {
+            Color::srgb(0.42, 0.48, 0.62)
         } else if enemy.kind == EnemySpawnKind::Spotter
             && !enemy.flare_called
             && enemy.attack_timer.is_some()

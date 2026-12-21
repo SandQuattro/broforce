@@ -3,14 +3,154 @@ use bevy::prelude::*;
 use crate::assets::{GameSprites, SoundBank};
 use crate::constants::{
     BARREL_BLAST_DAMAGE, BARREL_BLAST_RADIUS, BARREL_CHAIN_DELAY, BARREL_HALF_H, BARREL_HALF_W,
-    GRAVITY, MAX_FALL_SPEED, PLAYER_HALF_H, PLAYER_HALF_W, Z_HELICOPTER, Z_PROPS,
+    GRAVITY, MAX_FALL_SPEED, PLAYER_HALF_H, PLAYER_HALF_W, TILE_SIZE, Z_HELICOPTER, Z_PROPS,
 };
 use crate::entities::boss::ArmoredBoss;
 use crate::entities::bro::Player;
+use crate::entities::enemy::Enemy;
 use crate::game_state::{ExplosionEvent, GameProgress, GameState, LevelEntity};
 use crate::juice::{Hitstop, ScreenShake, spawn_burst_particles};
 use crate::world::LevelWorld;
+use crate::world::levels::EnemySpawnKind;
 use crate::world::physics::{aabb_overlaps, move_and_collide};
+
+pub const GENERATOR_HALF_W: f32 = 8.0;
+pub const GENERATOR_HALF_H: f32 = 8.0;
+pub const GENERATOR_POWER_RADIUS: f32 = 15.0 * TILE_SIZE;
+
+#[derive(Component)]
+pub struct PowerGenerator {
+    pub hp: i32,
+    pub destroyed: bool,
+    pub hurt_flash: f32,
+    pub power_radius: f32,
+}
+
+pub fn spawn_generator(commands: &mut Commands, sprites: &GameSprites, pos: Vec2) {
+    commands.spawn((
+        LevelEntity,
+        PowerGenerator {
+            hp: 45,
+            destroyed: false,
+            hurt_flash: 0.0,
+            power_radius: GENERATOR_POWER_RADIUS,
+        },
+        Sprite {
+            image: sprites.generator_active.clone(),
+            custom_size: Some(Vec2::new(16.0, 16.0)),
+            ..default()
+        },
+        Transform::from_xyz(pos.x, pos.y, Z_PROPS),
+    ));
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn damage_generator(
+    commands: &mut Commands,
+    power_gen: &mut PowerGenerator,
+    gen_sprite: &mut Sprite,
+    gen_pos: Vec2,
+    raw_dmg: i32,
+    is_electric: bool,
+    progress: &mut GameProgress,
+    shake: &mut ScreenShake,
+    mut explosions: Option<&mut MessageWriter<ExplosionEvent>>,
+    sprites: &GameSprites,
+    sounds: &SoundBank,
+) {
+    if power_gen.destroyed || raw_dmg <= 0 {
+        return;
+    }
+    let effective = if is_electric { raw_dmg * 2 } else { raw_dmg };
+    power_gen.hp = (power_gen.hp - effective).max(0);
+    power_gen.hurt_flash = 0.14;
+    spawn_burst_particles(
+        commands,
+        sprites,
+        progress,
+        gen_pos,
+        6,
+        Color::srgb(0.32, 0.92, 1.0),
+        110.0,
+        0.26,
+    );
+    if power_gen.hp <= 0 {
+        power_gen.destroyed = true;
+        gen_sprite.image = sprites.generator_broken.clone();
+        gen_sprite.color = Color::WHITE;
+        progress.score += 300;
+        progress.show_banner(
+            "POWER CUT!",
+            "NEARBY TURRETS OFFLINE",
+            Color::srgb(0.35, 0.92, 1.0),
+        );
+        if let Some(ref mut writer) = explosions {
+            writer.write(ExplosionEvent {
+                center: gen_pos,
+                radius: 26.0,
+                damage: 0,
+                damages_actors: false,
+                stun: 0.0,
+                shake_intensity: 0.52,
+            });
+        }
+        spawn_burst_particles(
+            commands,
+            sprites,
+            progress,
+            gen_pos,
+            18,
+            Color::srgb(0.32, 0.95, 1.0),
+            165.0,
+            0.45,
+        );
+        sounds.play(commands, sounds.explosion.clone(), 0.55);
+        shake.add_trauma(0.5);
+    }
+}
+
+/// Links nearby turrets to PowerGenerators: destroying every generator covering a turret cuts its power.
+pub fn sync_turret_power(
+    time: Res<Time>,
+    mut gen_q: Query<(&mut PowerGenerator, &Transform, &mut Sprite)>,
+    mut enemy_q: Query<(&mut Enemy, &Transform), Without<PowerGenerator>>,
+) {
+    let dt = time.delta_secs();
+    let mut generators = Vec::new();
+    for (mut power_gen, tf, mut sprite) in &mut gen_q {
+        if !power_gen.destroyed {
+            power_gen.hurt_flash = (power_gen.hurt_flash - dt).max(0.0);
+            sprite.color = if power_gen.hurt_flash > 0.0 {
+                Color::srgb(1.0, 0.5, 0.4)
+            } else {
+                Color::WHITE
+            };
+        }
+        generators.push((
+            tf.translation.truncate(),
+            power_gen.power_radius,
+            !power_gen.destroyed,
+        ));
+    }
+
+    for (mut enemy, etf) in &mut enemy_q {
+        if enemy.kind != EnemySpawnKind::Turret {
+            continue;
+        }
+        let pos = etf.translation.truncate();
+        let mut covered = false;
+        let mut any_live = false;
+        for &(gpos, radius, alive) in &generators {
+            if pos.distance(gpos) <= radius {
+                covered = true;
+                if alive {
+                    any_live = true;
+                }
+            }
+        }
+        enemy.powered = !covered || any_live;
+    }
+}
 
 #[derive(Component)]
 pub struct ExplosiveBarrel {

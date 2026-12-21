@@ -7,7 +7,7 @@ use crate::constants::{
     BARREL_HALF_H, BARREL_HALF_W, ENEMY_HALF_H, ENEMY_HALF_W, GRAVITY, MAX_FALL_SPEED, TILE_SIZE,
     Z_PROPS,
 };
-use crate::entities::boss::{ArmoredBoss, BOSS_HALF_H, BOSS_HALF_W, handle_boss_damage_outcome};
+use crate::entities::boss::{ArmoredBoss, handle_boss_damage_outcome};
 use crate::entities::enemy::Enemy;
 use crate::entities::props::ExplosiveBarrel;
 use crate::game_state::{ExplosionEvent, GameProgress, LevelEntity};
@@ -303,12 +303,14 @@ pub fn update_falling_blocks(
                     pos,
                     block_half,
                     btf.translation.truncate(),
-                    Vec2::new(BOSS_HALF_W, BOSS_HALF_H),
+                    boss.half_extents(),
                 ) {
                     block.has_struck = true;
+                    let kind = boss.kind;
                     let outcome = boss.apply_damage(75);
                     handle_boss_damage_outcome(
                         &mut commands,
+                        kind,
                         outcome,
                         btf.translation.truncate(),
                         &mut progress,
