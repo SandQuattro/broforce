@@ -385,14 +385,14 @@ pub fn fire_primary_weapon(
                 Projectile {
                     kind: ProjectileKind::Lawgiver,
                     vel: dir * 330.0,
-                    damage: 10,
+                    damage: 12,
                     lifetime: 1.8,
                     gravity_scale: 0.0,
                     stuck: false,
                     smoke_timer: 0.0,
                     blast_radius: 0.0,
                     blast_damage: 0,
-                    bounces: 1,
+                    bounces: 2,
                     homing: 320.0,
                 },
                 Sprite {
@@ -1941,7 +1941,23 @@ pub fn update_projectiles(
                         break;
                     }
                     ProjectileKind::Lawgiver => {
-                        // Ricochet off the wall once, then despawn like a bullet.
+                        // The round chews the wall it strikes, then ricochets
+                        // while its bounce budget lasts.
+                        if let Some(res) =
+                            level_world
+                                .map
+                                .damage_tile(tx, ty, proj.damage, DamageSource::Bullet)
+                            && res.destroyed
+                        {
+                            spawn_tile_debris(
+                                &mut commands,
+                                &sprites,
+                                &mut progress,
+                                TileMap::tile_to_world(res.x, res.y),
+                                res.old_kind,
+                                4,
+                            );
+                        }
                         if proj.bounces > 0 {
                             proj.bounces -= 1;
                             let (old_tx, old_ty) = TileMap::world_to_tile(old_pos);

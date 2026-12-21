@@ -865,8 +865,12 @@ fn lawgiver_bullet_ricochets_off_a_wall() {
     let bounced = world
         .query::<&entities::combat::Projectile>()
         .iter(world)
-        .any(|p| p.kind == Lawgiver && p.bounces == 0 && p.vel.x < 0.0);
-    assert!(bounced, "the Lawgiver round must ricochet back");
+        .any(|p| p.kind == Lawgiver && p.vel.x < 0.0);
+    let chipped = world.resource::<LevelWorld>().map.get(6, 2).hp < 85;
+    assert!(
+        bounced && chipped,
+        "the Lawgiver round must chip the wall and ricochet back"
+    );
 }
 
 #[test]
@@ -912,6 +916,29 @@ fn lawgiver_round_homes_after_a_ricochet() {
         hp < 24,
         "the round must come back onto the target, got hp {hp}"
     );
+}
+
+#[test]
+fn lawgiver_round_digs_through_dirt() {
+    let mut app = game();
+    let id = player(&mut app);
+    let mut map = TileMap::new(14, 6);
+    for x in 0..14 {
+        map.set(x, 1, TileKind::Dirt);
+        map.set(x, 0, TileKind::Bedrock);
+    }
+    app.world_mut().resource_mut::<LevelWorld>().map = map;
+    app.world_mut()
+        .get_mut::<Transform>(id)
+        .unwrap()
+        .translation = TileMap::tile_to_world(3, 2).extend(12.0);
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::BroDredd;
+    press(&mut app, KeyCode::KeyJ);
+    frames(&mut app, 45);
+    let dug = (4..6)
+        .filter(|&x| app.world().resource::<LevelWorld>().map.get_kind(x, 2) == TileKind::Empty)
+        .count();
+    assert!(dug >= 1, "the Lawgiver round must chew through dirt");
 }
 
 #[test]
