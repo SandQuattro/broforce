@@ -2286,3 +2286,86 @@ fn trent_broser_aa12_burst_and_airstrike_beacon() {
     };
     assert!(rockets >= 3, "beacon must call down airstrike missiles");
 }
+
+#[test]
+fn stage2_explosions_and_kills_leave_battlefield_decals_and_layered_fx() {
+    let mut app = game();
+    let id = player(&mut app);
+    let pos = app.world().get::<Transform>(id).unwrap().translation;
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    {
+        let world = app.world_mut();
+        let mobs: Vec<Entity> = world
+            .query_filtered::<Entity, With<entities::enemy::Enemy>>()
+            .iter(world)
+            .collect();
+        for e in mobs {
+            app.world_mut().despawn(e);
+        }
+    }
+    let mut commands = app.world_mut().commands();
+    entities::enemy::spawn_enemy(
+        &mut commands,
+        &sprites,
+        pos.truncate() + Vec2::X * 44.0,
+        world::levels::EnemySpawnKind::Grunt,
+    );
+    app.world_mut().flush();
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Brommando;
+    press(&mut app, KeyCode::KeyJ);
+    frames(&mut app, 22);
+
+    let world = app.world_mut();
+    let decal_count = world.query::<&juice::Decal>().iter(world).count();
+    let particle_count = world.query::<&juice::Particle>().iter(world).count();
+    assert!(
+        decal_count >= 3,
+        "rocket blast + enemy kill must stamp scorch & blood decals, got {decal_count}"
+    );
+    assert!(
+        particle_count >= 12,
+        "layered explosion must spawn smoke, fire, rings, and debris, got {particle_count}"
+    );
+}
+
+#[test]
+fn dazed_enemy_shows_comic_question_bubble() {
+    let mut app = game();
+    let id = player(&mut app);
+    let pos = app.world().get::<Transform>(id).unwrap().translation;
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    {
+        let world = app.world_mut();
+        let mobs: Vec<Entity> = world
+            .query_filtered::<Entity, With<entities::enemy::Enemy>>()
+            .iter(world)
+            .collect();
+        for e in mobs {
+            app.world_mut().despawn(e);
+        }
+    }
+    let mut commands = app.world_mut().commands();
+    entities::enemy::spawn_enemy(
+        &mut commands,
+        &sprites,
+        pos.truncate() + Vec2::X * 52.0,
+        world::levels::EnemySpawnKind::Grunt,
+    );
+    app.world_mut().flush();
+    {
+        let world = app.world_mut();
+        for mut enemy in world.query::<&mut entities::enemy::Enemy>().iter_mut(world) {
+            enemy.stun = 1.5;
+        }
+    }
+    frames(&mut app, 2);
+    let world = app.world_mut();
+    let has_question_bubble = world
+        .query::<(&Sprite, &Visibility)>()
+        .iter(world)
+        .any(|(s, v)| s.image == sprites.vfx.bubble_question && *v != Visibility::Hidden);
+    assert!(
+        has_question_bubble,
+        "dazed enemy must display the comic ? speech bubble"
+    );
+}

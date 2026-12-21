@@ -1,6 +1,7 @@
 pub mod audio;
 pub mod environment;
 pub mod sprites;
+pub mod vfx;
 
 use bevy::prelude::*;
 

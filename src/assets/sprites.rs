@@ -7,12 +7,17 @@ use crate::assets::environment::{
     EnvironmentSprites, generate_environment_sprites, make_tropical_jungle_trees,
     make_tropical_mountains, make_tropical_sky,
 };
+use crate::assets::vfx::{
+    VfxSprites, generate_vfx_sprites, make_glowing_bullet, make_juicy_muzzle_flash,
+};
 
 /// Handle bank for all procedurally generated pixel-art textures.
 #[derive(Resource, Clone)]
 pub struct GameSprites {
     // Stage 1 auto-tiled terrain, backwalls, and jungle/outpost decor
     pub env: EnvironmentSprites,
+    // Stage 2 layered explosions, shockwave rings, smoke, decals, and comic bubbles
+    pub vfx: VfxSprites,
     pub tile_spikes: Handle<Image>,
 
     // Crew
@@ -75,7 +80,6 @@ pub struct GameSprites {
     pub enemy_grunt: Handle<Image>,
     pub enemy_bomber: Handle<Image>,
     pub enemy_heavy: Handle<Image>,
-    pub alert_icon: Handle<Image>,
 
     // Props
     pub barrel: Handle<Image>,
@@ -178,8 +182,10 @@ impl Canvas {
 
 pub fn generate_all_sprites(images: &mut Assets<Image>) -> GameSprites {
     let env = generate_environment_sprites(images);
+    let vfx = generate_vfx_sprites(images);
     GameSprites {
         env,
+        vfx,
         tile_spikes: images.add(make_spikes_tile()),
 
         rifle: images.add(make_rifle()),
@@ -238,7 +244,6 @@ pub fn generate_all_sprites(images: &mut Assets<Image>) -> GameSprites {
         enemy_grunt: images.add(make_enemy_grunt()),
         enemy_bomber: images.add(make_enemy_bomber()),
         enemy_heavy: images.add(make_enemy_heavy()),
-        alert_icon: images.add(make_alert_icon()),
 
         barrel: images.add(make_barrel(false)),
         barrel_lit: images.add(make_barrel(true)),
@@ -250,8 +255,16 @@ pub fn generate_all_sprites(images: &mut Assets<Image>) -> GameSprites {
         rotor: images.add(make_rotor()),
         rope_ladder: images.add(make_rope_ladder()),
 
-        bullet: images.add(make_bullet([255, 238, 120, 255], [255, 165, 35, 255])),
-        enemy_bullet: images.add(make_bullet([255, 110, 90, 255], [220, 35, 35, 255])),
+        bullet: images.add(make_glowing_bullet(
+            [255, 255, 242, 255],
+            [255, 224, 62, 240],
+            [255, 148, 22, 165],
+        )),
+        enemy_bullet: images.add(make_glowing_bullet(
+            [255, 248, 232, 255],
+            [255, 92, 62, 240],
+            [212, 28, 28, 175],
+        )),
         rocket: images.add(make_rocket()),
         grenade: images.add(make_grenade()),
         fire_grenade: images.add(make_fire_grenade()),
@@ -265,7 +278,7 @@ pub fn generate_all_sprites(images: &mut Assets<Image>) -> GameSprites {
         shockwave: images.add(make_shockwave()),
         beacon: images.add(make_beacon()),
         slash: images.add(make_slash()),
-        muzzle_flash: images.add(make_muzzle_flash()),
+        muzzle_flash: images.add(make_juicy_muzzle_flash()),
         explosion_core: images.add(make_explosion_core()),
         particle_square: images.add(make_particle_square()),
 
@@ -1498,17 +1511,6 @@ fn make_enemy_heavy() -> Image {
     ])
 }
 
-fn make_alert_icon() -> Image {
-    let mut c = Canvas::new(8, 12);
-    let yellow = [255, 232, 54, 255];
-    let border = [180, 32, 24, 255];
-    c.rect(2, 0, 4, 8, border);
-    c.rect(3, 1, 2, 6, yellow);
-    c.rect(2, 9, 4, 3, border);
-    c.rect(3, 10, 2, 1, yellow);
-    c.into_image()
-}
-
 fn make_barrel(lit: bool) -> Image {
     let mut c = Canvas::new(16, 16);
     let red = if lit {
@@ -1698,13 +1700,6 @@ fn make_rope_ladder() -> Image {
     c.into_image()
 }
 
-fn make_bullet(core: [u8; 4], glow: [u8; 4]) -> Image {
-    let mut c = Canvas::new(8, 4);
-    c.rect(0, 1, 7, 2, glow);
-    c.rect(2, 1, 5, 2, core);
-    c.into_image()
-}
-
 fn make_rocket() -> Image {
     let mut c = Canvas::new(12, 6);
     c.rect(0, 1, 3, 4, [255, 160, 40, 255]); // Flame tail
@@ -1762,14 +1757,6 @@ fn make_slash() -> Image {
             c.set(px, y, if dx <= 1 { bright } else { cyan });
         }
     }
-    c.into_image()
-}
-
-fn make_muzzle_flash() -> Image {
-    let mut c = Canvas::new(12, 12);
-    c.rect(1, 4, 10, 4, [255, 190, 56, 235]);
-    c.rect(3, 2, 5, 8, [255, 235, 120, 240]);
-    c.rect(2, 5, 5, 2, [255, 255, 240, 255]);
     c.into_image()
 }
 

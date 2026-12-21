@@ -8,7 +8,7 @@ use crate::constants::{
     TILE_SIZE, Z_ALERT, Z_ENEMIES, Z_PROJECTILES,
 };
 use crate::game_state::{ExplosionEvent, GameProgress, LevelEntity, TimeSlow};
-use crate::juice::{Hitstop, spawn_burst_particles, spawn_muzzle_flash};
+use crate::juice::{Hitstop, spawn_blood_splatter, spawn_burst_particles, spawn_muzzle_flash};
 use crate::world::LevelWorld;
 use crate::world::levels::EnemySpawnKind;
 use crate::world::physics::{
@@ -34,6 +34,8 @@ pub struct Enemy {
     alert_icon: Entity,
     // None while patrolling. First shot is delayed so the player can react to the icon.
     attack_timer: Option<f32>,
+    /// Seconds to display the `?` comic bubble after losing sight of the player.
+    question_timer: f32,
     burst: u8,
 }
 
@@ -59,6 +61,7 @@ impl Enemy {
             facing: -1.0,
             alert_icon,
             attack_timer: None,
+            question_timer: 0.0,
             burst: 0,
         }
     }
@@ -194,8 +197,12 @@ pub fn spawn_enemy(
     };
     let icon = commands
         .spawn((
-            Sprite::from_image(sprites.alert_icon.clone()),
-            Transform::from_xyz(0.0, 16.0, Z_ALERT - Z_ENEMIES),
+            Sprite {
+                image: sprites.vfx.bubble_alert.clone(),
+                custom_size: Some(Vec2::new(14.0, 16.0)),
+                ..default()
+            },
+            Transform::from_xyz(0.0, 17.0, Z_ALERT - Z_ENEMIES),
             Visibility::Hidden,
         ))
         .id();
@@ -223,6 +230,7 @@ pub fn update_enemies(
     player: Query<&Transform, (With<Player>, Without<Enemy>)>,
     turkeys: Query<&Transform, (With<Lure>, Without<Enemy>)>,
     mut enemies: Query<(Entity, &mut Enemy, &mut Transform, &mut Sprite)>,
+    mut bubbles: Query<(&mut Sprite, &mut Visibility), Without<Enemy>>,
 ) {
     if hitstop.is_active() {
         return;
@@ -266,6 +274,7 @@ pub fn update_enemies(
             } else {
                 100
             };
+            spawn_blood_splatter(&mut commands, &sprites, &mut progress, pos);
             spawn_burst_particles(
                 &mut commands,
                 &sprites,
@@ -285,14 +294,34 @@ pub fn update_enemies(
         } else {
             Color::WHITE
         };
-        if enemy.attack_timer.is_some() != was_alert {
-            let visibility = if was_alert {
-                Visibility::Hidden
+
+        // Comic speech bubble state: `!` when locked on, `?` when curious, dazed, lured, or just lost sight
+        let is_alert = enemy.attack_timer.is_some();
+        if is_alert && !was_alert {
+            sounds.play(&mut commands, sounds.alert.clone(), 0.24);
+            enemy.question_timer = 0.0;
+        } else if !is_alert && was_alert {
+            enemy.question_timer = 1.1;
+        } else {
+            enemy.question_timer = (enemy.question_timer - dt).max(0.0);
+        }
+
+        let show_question = !is_alert
+            && (enemy.stun > 0.0
+                || enemy.confusion > 0.0
+                || lure.is_some()
+                || enemy.question_timer > 0.0);
+
+        if let Ok((mut b_sprite, mut b_vis)) = bubbles.get_mut(enemy.alert_icon) {
+            if is_alert {
+                b_sprite.image = sprites.vfx.bubble_alert.clone();
+                *b_vis = Visibility::Inherited;
+            } else if show_question {
+                b_sprite.image = sprites.vfx.bubble_question.clone();
+                *b_vis = Visibility::Inherited;
             } else {
-                sounds.play(&mut commands, sounds.alert.clone(), 0.24);
-                Visibility::Inherited
-            };
-            commands.entity(enemy.alert_icon).insert(visibility);
+                *b_vis = Visibility::Hidden;
+            }
         }
         if let Some(Attack::Shoot(dir)) = attack {
             commands.spawn((

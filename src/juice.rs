@@ -4,11 +4,15 @@ use bevy::{camera::ScalingMode, prelude::*};
 
 use crate::{
     assets::GameSprites,
-    constants::{GRAVITY, PIXEL_SCALE, TILE_SIZE, WINDOW_HEIGHT, WINDOW_WIDTH, Z_FX},
+    constants::{
+        GRAVITY, PIXEL_SCALE, TILE_SIZE, WINDOW_HEIGHT, WINDOW_WIDTH, Z_BACKWALL, Z_FX, Z_TILES,
+    },
     entities::{Simulation, bro::Player},
     game_state::{GameProgress, LevelEntity},
     world::{LevelWorld, tilemap::TileKind},
 };
+
+const MAX_DECALS: usize = 160;
 
 pub struct JuicePlugin;
 
@@ -18,7 +22,7 @@ impl Plugin for JuicePlugin {
             .init_resource::<ScreenShake>()
             .add_systems(Startup, setup_camera)
             .add_systems(PreUpdate, tick_hitstop)
-            .add_systems(Update, animate_particles.before(Simulation))
+            .add_systems(Update, (animate_particles, cap_decals).before(Simulation))
             .add_systems(
                 PostUpdate,
                 follow_player.before(TransformSystems::Propagate),
@@ -119,12 +123,15 @@ pub(crate) fn follow_player(
 }
 
 #[derive(Component)]
-struct Particle {
+pub struct Particle {
     velocity: Vec2,
     gravity: f32,
     age: f32,
     lifetime: f32,
     growth: f32,
+    angular_vel: f32,
+    drag: f32,
+    fade_start: f32,
 }
 
 impl Particle {
@@ -135,8 +142,32 @@ impl Particle {
             age: 0.0,
             lifetime,
             growth,
+            angular_vel: 0.0,
+            drag: 0.0,
+            fade_start: 0.35,
         }
     }
+
+    fn with_spin(mut self, angular_vel: f32) -> Self {
+        self.angular_vel = angular_vel;
+        self
+    }
+
+    fn with_drag(mut self, drag: f32) -> Self {
+        self.drag = drag;
+        self
+    }
+
+    fn with_fade_start(mut self, fade_start: f32) -> Self {
+        self.fade_start = fade_start.clamp(0.0, 0.95);
+        self
+    }
+}
+
+/// Persistent battlefield decal (blood splatter or blast scorch).
+#[derive(Component)]
+pub struct Decal {
+    pub age: f32,
 }
 
 fn animate_particles(
@@ -154,9 +185,37 @@ fn animate_particles(
         let t = particle.age / particle.lifetime;
         let gravity = particle.gravity;
         particle.velocity.y -= gravity * dt;
+        if particle.drag > 0.0 {
+            let damp = (-particle.drag * dt).exp();
+            particle.velocity *= damp;
+        }
         transform.translation += particle.velocity.extend(0.0) * dt;
-        transform.scale = Vec3::splat(1.0 + particle.growth * t);
-        sprite.color.set_alpha(((1.0 - t) * 1.6).min(1.0));
+        if particle.angular_vel != 0.0 {
+            transform.rotate_z(particle.angular_vel * dt);
+        }
+        let scale = (1.0 + particle.growth * t).max(0.15);
+        transform.scale = Vec3::splat(scale);
+        let alpha = if t <= particle.fade_start {
+            1.0
+        } else {
+            1.0 - (t - particle.fade_start) / (1.0 - particle.fade_start)
+        };
+        sprite.color.set_alpha(alpha.clamp(0.0, 1.0));
+    }
+}
+
+fn cap_decals(mut commands: Commands, time: Res<Time>, mut decals: Query<(Entity, &mut Decal)>) {
+    let dt = time.delta_secs();
+    let mut entries: Vec<(Entity, f32)> = Vec::new();
+    for (entity, mut decal) in &mut decals {
+        decal.age += dt;
+        entries.push((entity, decal.age));
+    }
+    if entries.len() > MAX_DECALS {
+        entries.sort_by(|a, b| b.1.total_cmp(&a.1));
+        for &(entity, _) in entries.iter().take(entries.len() - MAX_DECALS) {
+            commands.entity(entity).despawn();
+        }
     }
 }
 
@@ -173,8 +232,9 @@ pub fn spawn_burst_particles(
 ) {
     for _ in 0..count {
         let dir = Vec2::from_angle(progress.range_f32(0.0, TAU));
-        let velocity = (dir + Vec2::Y * 0.36) * speed * progress.range_f32(0.4, 1.0);
-        let size = progress.range_f32(1.0, 3.0).round();
+        let velocity = (dir + Vec2::Y * 0.4) * speed * progress.range_f32(0.4, 1.05);
+        let size = progress.range_f32(1.5, 3.5).round();
+        let spin = progress.range_f32(-10.0, 10.0);
         commands.spawn((
             LevelEntity,
             Sprite {
@@ -186,14 +246,16 @@ pub fn spawn_burst_particles(
             Transform::from_translation(pos.extend(Z_FX + 1.0)),
             Particle::new(
                 velocity,
-                lifetime * progress.range_f32(0.6, 1.2),
-                GRAVITY * 0.55,
-                -0.5,
-            ),
+                lifetime * progress.range_f32(0.65, 1.25),
+                GRAVITY * 0.58,
+                -0.45,
+            )
+            .with_spin(spin),
         ));
     }
 }
 
+/// Launches tumbling rectangular wooden boards or jagged rock/earth chunks high into the sky!
 pub fn spawn_tile_debris(
     commands: &mut Commands,
     sprites: &GameSprites,
@@ -202,14 +264,44 @@ pub fn spawn_tile_debris(
     kind: TileKind,
     count: usize,
 ) {
-    let color = match kind {
-        TileKind::Stone => Color::srgb(0.46, 0.48, 0.38),
-        TileKind::Wood => Color::srgb(0.76, 0.52, 0.28),
-        TileKind::GrassDirt => Color::srgb(0.46, 0.72, 0.2),
-        TileKind::Ice => Color::srgb(0.72, 0.88, 0.96),
-        _ => Color::srgb(0.28, 0.3, 0.22),
+    let (color, is_plank) = match kind {
+        TileKind::Stone => (Color::srgb(0.54, 0.56, 0.45), false),
+        TileKind::Wood => (Color::srgb(0.8, 0.54, 0.28), true),
+        TileKind::GrassDirt => (Color::srgb(0.46, 0.72, 0.22), false),
+        TileKind::Ice => (Color::srgb(0.74, 0.9, 0.98), false),
+        _ => (Color::srgb(0.32, 0.34, 0.24), false),
     };
-    spawn_burst_particles(commands, sprites, progress, pos, count, color, 135.0, 0.44);
+
+    for i in 0..count {
+        let vx = progress.range_f32(-125.0, 125.0);
+        let vy = progress.range_f32(95.0, 245.0);
+        let spin = progress.range_f32(-14.0, 14.0);
+        let use_plank = is_plank || (i % 3 == 0 && kind != TileKind::Ice);
+        let (image, size) = if use_plank {
+            (sprites.vfx.debris_plank.clone(), Vec2::new(8.0, 3.0))
+        } else {
+            (sprites.vfx.debris_chunk.clone(), Vec2::splat(5.0))
+        };
+        commands.spawn((
+            LevelEntity,
+            Sprite {
+                image,
+                color,
+                custom_size: Some(size),
+                ..default()
+            },
+            Transform::from_translation(pos.extend(Z_FX + 0.8))
+                .with_rotation(Quat::from_rotation_z(progress.range_f32(0.0, TAU))),
+            Particle::new(
+                Vec2::new(vx, vy),
+                progress.range_f32(0.45, 0.85),
+                GRAVITY * 0.78,
+                -0.15,
+            )
+            .with_spin(spin)
+            .with_fade_start(0.7),
+        ));
+    }
 }
 
 pub fn spawn_shell_casing(
@@ -220,19 +312,20 @@ pub fn spawn_shell_casing(
     facing: f32,
 ) {
     let velocity = Vec2::new(
-        -facing * progress.range_f32(32.0, 65.0),
-        progress.range_f32(72.0, 105.0),
+        -facing * progress.range_f32(36.0, 72.0),
+        progress.range_f32(78.0, 118.0),
     );
+    let spin = -facing * progress.range_f32(12.0, 22.0);
     commands.spawn((
         LevelEntity,
         Sprite {
             image: sprites.particle_square.clone(),
-            custom_size: Some(Vec2::new(3.0, 1.0)),
-            color: Color::srgb(1.0, 0.8, 0.24),
+            custom_size: Some(Vec2::new(3.0, 1.5)),
+            color: Color::srgb(1.0, 0.84, 0.26),
             ..default()
         },
         Transform::from_translation(pos.extend(Z_FX)),
-        Particle::new(velocity, 0.28, GRAVITY, 0.0),
+        Particle::new(velocity, 0.34, GRAVITY, 0.0).with_spin(spin),
     ));
 }
 
@@ -241,29 +334,90 @@ pub fn spawn_muzzle_flash(commands: &mut Commands, sprites: &GameSprites, pos: V
         LevelEntity,
         Sprite {
             image: sprites.muzzle_flash.clone(),
-            custom_size: Some(Vec2::splat(12.0)),
+            custom_size: Some(Vec2::new(16.0, 14.0)),
             flip_x: facing < 0.0,
             ..default()
         },
-        Transform::from_translation(pos.extend(Z_FX)),
-        Particle::new(Vec2::ZERO, 0.065, 0.0, -0.55),
+        Transform::from_translation(pos.extend(Z_FX + 1.2)),
+        Particle::new(Vec2::ZERO, 0.065, 0.0, -0.45).with_fade_start(0.25),
     ));
 }
 
+/// Billowing pixelated smoke cloud (used for rocket trails & lingering blast plumes).
 pub fn spawn_smoke_puff(commands: &mut Commands, sprites: &GameSprites, pos: Vec2) {
     commands.spawn((
         LevelEntity,
         Sprite {
-            image: sprites.particle_square.clone(),
-            custom_size: Some(Vec2::splat(4.0)),
-            color: Color::srgb(0.51, 0.48, 0.53),
+            image: sprites.vfx.smoke_cloud[0].clone(),
+            custom_size: Some(Vec2::splat(9.0)),
             ..default()
         },
-        Transform::from_translation(pos.extend(Z_FX - 1.0)),
-        Particle::new(Vec2::Y * 26.0, 0.42, 0.0, 1.8),
+        Transform::from_translation(pos.extend(Z_FX - 1.2)),
+        Particle::new(Vec2::Y * 22.0, 0.48, -14.0, 0.95)
+            .with_drag(2.2)
+            .with_fade_start(0.42),
     ));
 }
 
+/// Stamps persistent crimson splatter decals onto the battlefield plus flying blood droplets.
+pub fn spawn_blood_splatter(
+    commands: &mut Commands,
+    sprites: &GameSprites,
+    progress: &mut GameProgress,
+    pos: Vec2,
+) {
+    // Flying crimson gib chunks
+    for _ in 0..8 {
+        let angle = progress.range_f32(0.0, TAU);
+        let speed = progress.range_f32(75.0, 175.0);
+        let vel = Vec2::from_angle(angle) * speed + Vec2::Y * 55.0;
+        let spin = progress.range_f32(-14.0, 14.0);
+        commands.spawn((
+            LevelEntity,
+            Sprite {
+                image: sprites.vfx.debris_chunk.clone(),
+                color: Color::srgb(0.86, 0.12, 0.14),
+                custom_size: Some(Vec2::splat(progress.range_f32(2.5, 4.5))),
+                ..default()
+            },
+            Transform::from_translation(pos.extend(Z_FX + 0.9)),
+            Particle::new(vel, progress.range_f32(0.32, 0.58), GRAVITY * 0.72, -0.2)
+                .with_spin(spin)
+                .with_fade_start(0.65),
+        ));
+    }
+
+    // 2 persistent blood decals stamped onto the floor / backwall around the kill
+    for i in 0..2 {
+        let variant = (progress.next_u32() as usize) % sprites.vfx.blood_splatter.len();
+        let ox = progress.range_f32(-9.0, 9.0);
+        let oy = progress.range_f32(-7.0, 5.0);
+        let z = if i == 0 {
+            Z_TILES + 0.35
+        } else {
+            Z_BACKWALL + 0.85
+        };
+        commands.spawn((
+            LevelEntity,
+            Decal { age: 0.0 },
+            Sprite {
+                image: sprites.vfx.blood_splatter[variant].clone(),
+                flip_x: progress.next_u32().is_multiple_of(2),
+                custom_size: Some(Vec2::new(14.0, 12.0)),
+                ..default()
+            },
+            Transform::from_xyz(pos.x + ox, pos.y + oy, z)
+                .with_rotation(Quat::from_rotation_z(progress.range_f32(-0.5, 0.5))),
+        ));
+    }
+}
+
+/// Multi-layered Broforce explosion:
+/// 1. Blazing white-hot core flash
+/// 2. Expanding golden-yellow shockwave rings (`blast_ring`)
+/// 3. Thick billowing grey pixel smoke clouds rising behind the fire
+/// 4. Layered orange/yellow fireballs and outward flame tongues
+/// 5. Glowing sparks & charred scorch decal stamped behind the crater
 pub fn spawn_explosion_fx(
     commands: &mut Commands,
     sprites: &GameSprites,
@@ -271,39 +425,147 @@ pub fn spawn_explosion_fx(
     pos: Vec2,
     radius: f32,
 ) {
-    // A hot central flash breaks up into smaller, rising fireballs and a smoke trail.
-    for i in 0..9 {
-        let dir = Vec2::from_angle(i as f32 * TAU / 8.0);
-        let (offset, size, lifetime) = if i == 0 {
-            (Vec2::ZERO, radius, 0.14)
+    let scale_factor = (radius / 38.0).clamp(0.7, 1.55);
+
+    // 1. Charred blast scorch decal on surviving backwall behind the crater
+    commands.spawn((
+        LevelEntity,
+        Decal { age: 0.0 },
+        Sprite {
+            image: sprites.vfx.scorch_mark.clone(),
+            custom_size: Some(Vec2::splat(radius * 1.15)),
+            ..default()
+        },
+        Transform::from_xyz(pos.x, pos.y, Z_BACKWALL + 0.65)
+            .with_rotation(Quat::from_rotation_z(progress.range_f32(0.0, TAU))),
+    ));
+
+    // 2. Instant white-gold blast core flash
+    commands.spawn((
+        LevelEntity,
+        Sprite {
+            image: sprites.explosion_core.clone(),
+            custom_size: Some(Vec2::splat(radius * 1.15)),
+            ..default()
+        },
+        Transform::from_translation(pos.extend(Z_FX + 1.5)),
+        Particle::new(Vec2::ZERO, 0.11, 0.0, 0.45).with_fade_start(0.25),
+    ));
+
+    // 3. Expanding bright yellow Broforce shockwave rings (2-3 offset rings just like ref_max.jpg!)
+    let ring_count = if radius >= 40.0 { 3 } else { 2 };
+    for i in 0..ring_count {
+        let angle = progress.range_f32(0.0, TAU);
+        let dir = Vec2::from_angle(angle);
+        let offset = if i == 0 {
+            Vec2::ZERO
         } else {
-            let offset = dir * radius * progress.range_f32(0.26, 0.58);
-            spawn_smoke_puff(commands, sprites, pos + offset);
-            (
-                offset,
-                radius * progress.range_f32(0.22, 0.44),
-                progress.range_f32(0.16, 0.31),
-            )
+            dir * radius * progress.range_f32(0.22, 0.48)
         };
+        let init_size = (if i == 0 { 16.0 } else { 11.0 }) * scale_factor;
         commands.spawn((
             LevelEntity,
             Sprite {
-                image: sprites.explosion_core.clone(),
+                image: sprites.vfx.blast_ring.clone(),
+                custom_size: Some(Vec2::splat(init_size)),
+                ..default()
+            },
+            Transform::from_translation((pos + offset).extend(Z_FX + 1.3)),
+            Particle::new(offset * 2.4, progress.range_f32(0.18, 0.28), 0.0, 1.65)
+                .with_drag(2.8)
+                .with_fade_start(0.45),
+        ));
+    }
+
+    // 4. Billowing pixel grey smoke clouds (layered slightly behind the flames, rising with drag)
+    let smoke_count = if radius >= 40.0 { 8 } else { 5 };
+    for i in 0..smoke_count {
+        let angle = (i as f32 / smoke_count as f32) * TAU + progress.range_f32(-0.35, 0.35);
+        let dir = Vec2::from_angle(angle);
+        let dist = radius * progress.range_f32(0.12, 0.52);
+        let size = progress.range_f32(14.0, 22.0) * scale_factor;
+        let variant = (progress.next_u32() as usize) % 2;
+        commands.spawn((
+            LevelEntity,
+            Sprite {
+                image: sprites.vfx.smoke_cloud[variant].clone(),
+                flip_x: i % 2 == 0,
                 custom_size: Some(Vec2::splat(size)),
                 ..default()
             },
-            Transform::from_translation((pos + offset).extend(Z_FX - i as f32 * 0.05)),
-            Particle::new(offset * 1.8 + Vec2::Y * 18.0, lifetime, 0.0, 0.9),
+            Transform::from_translation((pos + dir * dist).extend(Z_FX - 0.8 - i as f32 * 0.02))
+                .with_rotation(Quat::from_rotation_z(progress.range_f32(0.0, TAU))),
+            Particle::new(
+                dir * progress.range_f32(45.0, 115.0) + Vec2::Y * 26.0,
+                progress.range_f32(0.48, 0.82),
+                -28.0, // Buoyant rising smoke!
+                0.75,
+            )
+            .with_drag(3.8)
+            .with_spin(progress.range_f32(-2.0, 2.0))
+            .with_fade_start(0.45),
         ));
     }
+
+    // 5. Blazing fire puffs & diagonal flame tongues layered OVER the smoke
+    let fire_count = if radius >= 40.0 { 10 } else { 7 };
+    for i in 0..fire_count {
+        let angle = (i as f32 / fire_count as f32) * TAU + progress.range_f32(-0.28, 0.28);
+        let dir = Vec2::from_angle(angle);
+        let fast_tongue = i % 3 == 0;
+        let speed = if fast_tongue {
+            progress.range_f32(125.0, 210.0)
+        } else {
+            progress.range_f32(38.0, 95.0)
+        };
+        let size = (if fast_tongue {
+            progress.range_f32(11.0, 16.0)
+        } else {
+            progress.range_f32(15.0, 24.0)
+        }) * scale_factor;
+        let variant = (progress.next_u32() as usize) % 2;
+        commands.spawn((
+            LevelEntity,
+            Sprite {
+                image: sprites.vfx.fire_ball[variant].clone(),
+                custom_size: Some(Vec2::splat(size)),
+                ..default()
+            },
+            Transform::from_translation(
+                (pos + dir * radius * 0.18).extend(Z_FX + 0.4 + i as f32 * 0.02),
+            )
+            .with_rotation(Quat::from_rotation_z(progress.range_f32(0.0, TAU))),
+            Particle::new(
+                dir * speed + Vec2::Y * 20.0,
+                progress.range_f32(0.18, 0.36),
+                -15.0,
+                0.55,
+            )
+            .with_drag(4.5)
+            .with_spin(progress.range_f32(-5.0, 5.0))
+            .with_fade_start(0.38),
+        ));
+    }
+
+    // 6. Hot glowing embers & sparks shooting outward
     spawn_burst_particles(
         commands,
         sprites,
         progress,
         pos,
-        24,
-        Color::srgb(1.0, 0.86, 0.32),
-        245.0,
-        0.42,
+        18,
+        Color::srgb(1.0, 0.88, 0.28),
+        255.0,
+        0.46,
+    );
+    spawn_burst_particles(
+        commands,
+        sprites,
+        progress,
+        pos,
+        8,
+        Color::srgb(1.0, 0.42, 0.12),
+        180.0,
+        0.55,
     );
 }
