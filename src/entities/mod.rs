@@ -17,6 +17,7 @@ impl Plugin for EntitiesPlugin {
         let playing = (
             bro::update_player,
             combat::update_projectiles,
+            combat::update_holograms,
             combat::update_melee_slashes,
             enemy::update_enemies,
             props::update_barrels,

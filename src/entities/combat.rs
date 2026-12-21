@@ -3,7 +3,7 @@ use bevy::prelude::*;
 use crate::assets::{GameSprites, SoundBank};
 use crate::constants::{
     BARREL_HALF_H, BARREL_HALF_W, ENEMY_HALF_H, ENEMY_HALF_W, GRAVITY, PLAYER_HALF_H,
-    PLAYER_HALF_W, Z_FX, Z_PROJECTILES,
+    PLAYER_HALF_W, Z_FX, Z_PROJECTILES, Z_PROPS,
 };
 use crate::entities::bro::{BroType, Player, kill_or_respawn_player};
 use crate::entities::enemy::Enemy;
@@ -36,6 +36,8 @@ pub enum ProjectileKind {
     Tnt,
     TurkeyBomb,
     Knife,
+    Lawgiver,
+    NeuralWave,
     C4,
     EnemyBullet,
 }
@@ -43,6 +45,16 @@ pub enum ProjectileKind {
 /// Marker for MacBrover's turkey bomb: patrolling enemies are drawn to it.
 #[derive(Component)]
 pub struct TurkeyBomb;
+
+/// Shared decoy marker (turkey bomb, Snake's hologram): patrols drift toward it.
+#[derive(Component)]
+pub struct Lure;
+
+/// Snake's hologram decoy: a projected double that distracts patrols, then fades.
+#[derive(Component)]
+pub struct Hologram {
+    pub life: f32,
+}
 
 #[derive(Component)]
 pub struct Projectile {
@@ -55,6 +67,10 @@ pub struct Projectile {
     pub smoke_timer: f32,
     pub blast_radius: f32,
     pub blast_damage: i32,
+    /// Remaining wall bounces (Lawgiver ricochet); 0 = despawn on impact.
+    pub bounces: u8,
+    /// Steering speed toward the nearest living enemy; 0 = dumb projectile.
+    pub homing: f32,
 }
 
 #[derive(Component)]
@@ -65,6 +81,10 @@ pub struct MeleeSlash {
     pub facing: f32,
     pub lifetime: f32,
     pub applied: bool,
+    /// Seconds of daze this slash leaves on hit (taser); 0 = none.
+    pub stun: f32,
+    /// Extra upward launch on hit (uppercut); 0 = default knockback arc.
+    pub knockup: f32,
 }
 
 fn spawn_rocket(
@@ -86,6 +106,8 @@ fn spawn_rocket(
             smoke_timer: 0.0,
             blast_radius: 36.0,
             blast_damage: 85,
+            bounces: 0,
+            homing: 0.0,
         },
         Sprite {
             image: sprites.rocket.clone(),
@@ -127,6 +149,7 @@ pub fn fire_primary_weapon(
     bro: BroType,
     pos: Vec2,
     facing: f32,
+    charged: bool,
 ) -> f32 {
     spawn_muzzle_flash(
         commands,
@@ -152,6 +175,8 @@ pub fn fire_primary_weapon(
                     smoke_timer: 0.0,
                     blast_radius: 0.0,
                     blast_damage: 0,
+                    bounces: 0,
+                    homing: 0.0,
                 },
                 Sprite {
                     image: sprites.bullet.clone(),
@@ -194,6 +219,8 @@ pub fn fire_primary_weapon(
                         smoke_timer: 0.0,
                         blast_radius: 0.0,
                         blast_damage: 0,
+                        bounces: 0,
+                        homing: 0.0,
                     },
                     Sprite {
                         image: sprites.flame.clone(),
@@ -226,6 +253,8 @@ pub fn fire_primary_weapon(
                         smoke_timer: 0.0,
                         blast_radius: 0.0,
                         blast_damage: 0,
+                        bounces: 0,
+                        homing: 0.0,
                     },
                     Sprite {
                         image: sprites.bullet.clone(),
@@ -263,6 +292,8 @@ pub fn fire_primary_weapon(
                     smoke_timer: 0.0,
                     blast_radius: 0.0,
                     blast_damage: 0,
+                    bounces: 0,
+                    homing: 0.0,
                 },
                 Sprite {
                     image: sprites.bullet.clone(),
@@ -297,6 +328,8 @@ pub fn fire_primary_weapon(
                     smoke_timer: 0.0,
                     blast_radius: 46.0,
                     blast_damage: 115,
+                    bounces: 0,
+                    homing: 0.0,
                 },
                 Sprite {
                     image: sprites.tnt.clone(),
@@ -320,6 +353,8 @@ pub fn fire_primary_weapon(
                     facing,
                     lifetime: 0.1,
                     applied: false,
+                    stun: 0.0,
+                    knockup: 0.0,
                 },
                 Sprite {
                     image: sprites.slash.clone(),
@@ -331,6 +366,210 @@ pub fn fire_primary_weapon(
             ));
             sounds.play(commands, sounds.melee.clone(), 0.42);
             2.0
+        }
+        BroType::BroDredd => {
+            // Lawgiver: semi-auto rounds that home onto enemies and ricochet.
+            let spread = progress.range_f32(-0.04, 0.04);
+            let dir = Vec2::new(facing, spread).normalize();
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::Lawgiver,
+                    vel: dir * 330.0,
+                    damage: 10,
+                    lifetime: 1.8,
+                    gravity_scale: 0.0,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 0.0,
+                    blast_damage: 0,
+                    bounces: 1,
+                    homing: 320.0,
+                },
+                Sprite {
+                    image: sprites.bullet.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(9.0, 4.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+            ));
+            spawn_shell_casing(
+                commands,
+                sprites,
+                progress,
+                pos - Vec2::new(facing * 4.0, 0.0),
+                facing,
+            );
+            sounds.play(commands, sounds.rifle.clone(), 0.3);
+            shake.add_trauma(0.1);
+            12.0
+        }
+        BroType::BroInBlack => {
+            // Noisy Cricket: tiny gun, absurd recoil.
+            let dir = Vec2::new(facing, 0.0);
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::Bullet,
+                    vel: dir * 420.0,
+                    damage: 30,
+                    lifetime: 0.6,
+                    gravity_scale: 0.0,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 0.0,
+                    blast_damage: 0,
+                    bounces: 0,
+                    homing: 0.0,
+                },
+                Sprite {
+                    image: sprites.bullet.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(10.0, 4.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+            ));
+            sounds.play(commands, sounds.rifle.clone(), 0.5);
+            shake.add_trauma(0.35);
+            150.0
+        }
+        BroType::Snake => {
+            // Silenced MAC-10s: short quiet bursts, no recoil.
+            let spread = progress.range_f32(-0.05, 0.05);
+            let dir = Vec2::new(facing, spread).normalize();
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::Bullet,
+                    vel: dir * 380.0,
+                    damage: 5,
+                    lifetime: 0.5,
+                    gravity_scale: 0.0,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 0.0,
+                    blast_damage: 0,
+                    bounces: 0,
+                    homing: 0.0,
+                },
+                Sprite {
+                    image: sprites.bullet.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(7.0, 3.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+            ));
+            sounds.play(commands, sounds.rifle.clone(), 0.12);
+            shake.add_trauma(0.03);
+            4.0
+        }
+        BroType::Brominator => {
+            // Minigun: spin-up handled by the player state; recoil shoves him back.
+            let spread = progress.range_f32(-0.07, 0.07);
+            let dir = Vec2::new(facing, spread).normalize();
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::Bullet,
+                    vel: dir * 380.0,
+                    damage: 6,
+                    lifetime: 0.7,
+                    gravity_scale: 0.0,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 0.0,
+                    blast_damage: 0,
+                    bounces: 0,
+                    homing: 0.0,
+                },
+                Sprite {
+                    image: sprites.bullet.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(8.0, 3.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+            ));
+            spawn_shell_casing(
+                commands,
+                sprites,
+                progress,
+                pos - Vec2::new(facing * 4.0, 0.0),
+                facing,
+            );
+            sounds.play(commands, sounds.rifle.clone(), 0.4);
+            shake.add_trauma(0.08);
+            90.0
+        }
+        BroType::Brobocop => {
+            // Auto-9: tap for single shots, release a charge for a cone burst.
+            if charged {
+                for i in 0..6 {
+                    let angle = (i as f32 - 2.5) * 0.07;
+                    let dir = Vec2::new(facing * angle.cos(), angle.sin()).normalize();
+                    commands.spawn((
+                        LevelEntity,
+                        Projectile {
+                            kind: ProjectileKind::Bullet,
+                            vel: dir * 380.0,
+                            damage: 9,
+                            lifetime: 0.7,
+                            gravity_scale: 0.0,
+                            stuck: false,
+                            smoke_timer: 0.0,
+                            blast_radius: 0.0,
+                            blast_damage: 0,
+                            bounces: 0,
+                            homing: 0.0,
+                        },
+                        Sprite {
+                            image: sprites.bullet.clone(),
+                            flip_x: facing < 0.0,
+                            custom_size: Some(Vec2::new(7.0, 3.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+                    ));
+                }
+            } else {
+                let dir = Vec2::new(facing, 0.0);
+                commands.spawn((
+                    LevelEntity,
+                    Projectile {
+                        kind: ProjectileKind::Bullet,
+                        vel: dir * 380.0,
+                        damage: 9,
+                        lifetime: 0.7,
+                        gravity_scale: 0.0,
+                        stuck: false,
+                        smoke_timer: 0.0,
+                        blast_radius: 0.0,
+                        blast_damage: 0,
+                        bounces: 0,
+                        homing: 0.0,
+                    },
+                    Sprite {
+                        image: sprites.bullet.clone(),
+                        flip_x: facing < 0.0,
+                        custom_size: Some(Vec2::new(7.0, 3.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+                ));
+            }
+            spawn_shell_casing(
+                commands,
+                sprites,
+                progress,
+                pos - Vec2::new(facing * 4.0, 0.0),
+                facing,
+            );
+            sounds.play(commands, sounds.rifle.clone(), 0.3);
+            shake.add_trauma(0.09);
+            14.0
         }
     }
 }
@@ -361,6 +600,8 @@ pub fn fire_special_weapon(
                     smoke_timer: 0.0,
                     blast_radius: 48.0,
                     blast_damage: 105,
+                    bounces: 0,
+                    homing: 0.0,
                 },
                 Sprite {
                     image: sprites.grenade.clone(),
@@ -403,6 +644,8 @@ pub fn fire_special_weapon(
                     smoke_timer: 0.0,
                     blast_radius: 52.0,
                     blast_damage: 95,
+                    bounces: 0,
+                    homing: 0.0,
                 },
                 Sprite {
                     image: sprites.fire_grenade.clone(),
@@ -428,6 +671,8 @@ pub fn fire_special_weapon(
                     smoke_timer: 0.0,
                     blast_radius: 0.0,
                     blast_damage: 0,
+                    bounces: 0,
+                    homing: 0.0,
                 },
                 Sprite {
                     image: sprites.beacon.clone(),
@@ -453,6 +698,8 @@ pub fn fire_special_weapon(
                     smoke_timer: 0.0,
                     blast_radius: 0.0,
                     blast_damage: 0,
+                    bounces: 0,
+                    homing: 0.0,
                 },
                 Sprite {
                     image: sprites.flashbang.clone(),
@@ -479,6 +726,8 @@ pub fn fire_special_weapon(
                         smoke_timer: 0.0,
                         blast_radius: 58.0,
                         blast_damage: 140,
+                        bounces: 0,
+                        homing: 0.0,
                     },
                     Sprite {
                         image: sprites.turkey.clone(),
@@ -489,6 +738,7 @@ pub fn fire_special_weapon(
                 ))
                 .id();
             commands.entity(turkey).insert(TurkeyBomb);
+            commands.entity(turkey).insert(Lure);
             sounds.play(commands, sounds.jump.clone(), 0.3);
             12.0
         }
@@ -504,6 +754,8 @@ pub fn fire_special_weapon(
                     facing,
                     lifetime: 0.12,
                     applied: false,
+                    stun: 0.0,
+                    knockup: 0.0,
                 },
                 Sprite {
                     image: sprites.slash.clone(),
@@ -515,6 +767,115 @@ pub fn fire_special_weapon(
             ));
             sounds.play(commands, sounds.melee.clone(), 0.5);
             -420.0
+        }
+        BroType::BroDredd => {
+            // RC missile: fire and forget, chases the nearest living enemy.
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::Rocket,
+                    vel: Vec2::new(facing * 240.0, 0.0),
+                    damage: 20,
+                    lifetime: 2.2,
+                    gravity_scale: 0.0,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 34.0,
+                    blast_damage: 80,
+                    bounces: 0,
+                    homing: 260.0,
+                },
+                Sprite {
+                    image: sprites.rocket.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(12.0, 6.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+            ));
+            sounds.play(commands, sounds.rocket.clone(), 0.5);
+            shake.add_trauma(0.2);
+            40.0
+        }
+        BroType::BroInBlack => {
+            // Neuralyzer: a blinding sweep that leaves patrols dazed and wandering.
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::NeuralWave,
+                    vel: Vec2::new(facing * 520.0, 0.0),
+                    damage: 0,
+                    lifetime: 0.55,
+                    gravity_scale: 0.0,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 0.0,
+                    blast_damage: 0,
+                    bounces: 0,
+                    homing: 0.0,
+                },
+                Sprite {
+                    image: sprites.slash.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(26.0, 26.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x + facing * 10.0, pos.y, Z_FX),
+            ));
+            sounds.play(commands, sounds.alert.clone(), 0.4);
+            10.0
+        }
+        BroType::Snake => {
+            // Hologram: a projected double that patrols drift toward, then fades.
+            commands.spawn((
+                LevelEntity,
+                Hologram { life: 12.0 },
+                Lure,
+                Sprite {
+                    image: sprites.snake.clone(),
+                    color: Color::srgba(0.6, 0.9, 1.0, 0.45),
+                    custom_size: Some(Vec2::new(16.0, 16.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x + facing * 24.0, pos.y, Z_PROPS),
+            ));
+            sounds.play(commands, sounds.checkpoint.clone(), 0.3);
+            8.0
+        }
+        BroType::Brominator => {
+            // Endoskeleton: sheds the flesh, invincible for 5.5s. One charge only.
+            0.0
+        }
+        BroType::Brobocop => {
+            // Targeting system: three homing rounds seek out the nearest targets.
+            for dy in [-10.0_f32, 0.0, 10.0] {
+                commands.spawn((
+                    LevelEntity,
+                    Projectile {
+                        kind: ProjectileKind::Rocket,
+                        vel: Vec2::new(facing * 220.0, dy),
+                        damage: 12,
+                        lifetime: 1.6,
+                        gravity_scale: 0.0,
+                        stuck: false,
+                        smoke_timer: 0.0,
+                        blast_radius: 20.0,
+                        blast_damage: 40,
+                        bounces: 0,
+                        homing: 300.0,
+                    },
+                    Sprite {
+                        image: sprites.rocket.clone(),
+                        flip_x: facing < 0.0,
+                        custom_size: Some(Vec2::new(12.0, 6.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y + dy * 0.4, Z_PROJECTILES),
+                ));
+            }
+            sounds.play(commands, sounds.rocket.clone(), 0.45);
+            shake.add_trauma(0.2);
+            30.0
         }
     }
 }
@@ -536,6 +897,8 @@ fn spawn_airstrike(commands: &mut Commands, sprites: &GameSprites, pos: Vec2) {
                 smoke_timer: 0.0,
                 blast_radius: 34.0,
                 blast_damage: 85,
+                bounces: 0,
+                homing: 0.0,
             },
             Sprite {
                 image: sprites.rocket.clone(),
@@ -572,6 +935,8 @@ fn spawn_flame_fan(commands: &mut Commands, sprites: &GameSprites, pos: Vec2) {
                 smoke_timer: 0.0,
                 blast_radius: 0.0,
                 blast_damage: 0,
+                bounces: 0,
+                homing: 0.0,
             },
             Sprite {
                 image: sprites.flame.clone(),
@@ -605,6 +970,8 @@ pub fn trigger_melee_slash(
                 smoke_timer: 0.0,
                 blast_radius: 0.0,
                 blast_damage: 0,
+                bounces: 0,
+                homing: 0.0,
             },
             Sprite {
                 image: sprites.knife.clone(),
@@ -623,7 +990,12 @@ pub fn trigger_melee_slash(
     }
     let reach = if bro == BroType::Broracus { 14.0 } else { 12.0 };
     let slash_pos = player_pos + Vec2::new(facing * reach, 0.0);
-    let dmg = if bro == BroType::Broracus { 55 } else { 45 };
+    // Per-bro melee kits: Dredd's taser dazes, Brominator's uppercut launches.
+    let (dmg, stun, knockup) = match bro {
+        BroType::BroDredd => (12, 1.8, 0.0),
+        BroType::Brominator => (20, 0.0, 260.0),
+        _ => (45, 0.0, 0.0),
+    };
     commands.spawn((
         LevelEntity,
         MeleeSlash {
@@ -633,6 +1005,8 @@ pub fn trigger_melee_slash(
             facing,
             lifetime: 0.12,
             applied: false,
+            stun,
+            knockup,
         },
         Sprite {
             image: sprites.slash.clone(),
@@ -681,6 +1055,33 @@ pub fn update_projectiles(
     for (entity, mut proj, mut tf, mut sprite) in &mut proj_q {
         proj.lifetime -= dt;
 
+        // Homing rounds steer toward the nearest living enemy (Lawgiver, RC
+        // missile, Brobocop's targeting salvo).
+        if proj.homing > 0.0
+            && let Some((_, etf)) =
+                enemy_q
+                    .iter()
+                    .filter(|(enemy, _)| enemy.hp > 0)
+                    .min_by(|(_, a), (_, b)| {
+                        let da = a
+                            .translation
+                            .truncate()
+                            .distance_squared(tf.translation.truncate());
+                        let db = b
+                            .translation
+                            .truncate()
+                            .distance_squared(tf.translation.truncate());
+                        da.total_cmp(&db)
+                    })
+        {
+            let speed = proj.homing;
+            let desired = (etf.translation.truncate() - tf.translation.truncate())
+                .normalize_or_zero()
+                * speed;
+            let steer = (desired - proj.vel) * 0.2;
+            proj.vel += steer;
+        }
+
         // Blinking LED on armed C4 / stuck beacons / TNT fuses
         if matches!(
             proj.kind,
@@ -711,6 +1112,9 @@ pub fn update_projectiles(
                 ProjectileKind::FireGrenade => {
                     proj.detonate(pos, &mut explosion_writer);
                     spawn_flame_fan(&mut commands, &sprites, pos);
+                }
+                ProjectileKind::NeuralWave => {
+                    // The sweep simply fades; its dazing happens on overlap.
                 }
                 ProjectileKind::Flashbang => {
                     // No blast damage: a wall of light that leaves enemies dazed.
@@ -781,6 +1185,26 @@ pub fn update_projectiles(
                     ProjectileKind::Rocket => {
                         proj.detonate(next_pos, &mut explosion_writer);
                         commands.entity(entity).despawn();
+                        break;
+                    }
+                    ProjectileKind::NeuralWave => {
+                        // The sweep ignores terrain and flies its full arc.
+                        break;
+                    }
+                    ProjectileKind::Lawgiver => {
+                        // Ricochet off the wall once, then despawn like a bullet.
+                        if proj.bounces > 0 {
+                            proj.bounces -= 1;
+                            let (old_tx, old_ty) = TileMap::world_to_tile(old_pos);
+                            if tx != old_tx {
+                                proj.vel.x = -proj.vel.x;
+                            }
+                            if ty != old_ty {
+                                proj.vel.y = -proj.vel.y;
+                            }
+                        } else {
+                            commands.entity(entity).despawn();
+                        }
                         break;
                     }
                     ProjectileKind::Bullet
@@ -909,6 +1333,11 @@ pub fn update_projectiles(
                         Vec2::new(ENEMY_HALF_W, ENEMY_HALF_H),
                     )
             }) {
+                if proj.kind == ProjectileKind::NeuralWave {
+                    // The sweep keeps flying, dazing everyone it passes.
+                    enemy.confusion = enemy.confusion.max(3.0);
+                    continue;
+                }
                 if proj.blast_radius == 0.0 {
                     if proj.kind == ProjectileKind::Flashbang {
                         // Point-blank pop: daze instead of damage.
@@ -984,7 +1413,10 @@ pub fn update_melee_slashes(
                 ) {
                     enemy.hp -= slash.damage;
                     enemy.hurt_flash = 0.16;
-                    enemy.vel = Vec2::new(slash.facing * 150.0, 95.0);
+                    enemy.vel = Vec2::new(slash.facing * 150.0, 95.0 + slash.knockup);
+                    if slash.stun > 0.0 {
+                        enemy.stun = enemy.stun.max(slash.stun);
+                    }
                     hit_anything = true;
                     spawn_burst_particles(
                         &mut commands,
@@ -1164,6 +1596,20 @@ pub fn apply_actor_explosions(
                     &sounds,
                 );
             }
+        }
+    }
+}
+
+/// Ticks Snake's hologram decoys and despawns them when the projection fades.
+pub fn update_holograms(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut holo_q: Query<(Entity, &mut Hologram)>,
+) {
+    for (entity, mut holo) in &mut holo_q {
+        holo.life -= time.delta_secs();
+        if holo.life <= 0.0 {
+            commands.entity(entity).despawn();
         }
     }
 }

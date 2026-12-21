@@ -22,11 +22,16 @@ pub enum BroType {
     BroHard,
     MacBrover,
     Brade,
+    BroDredd,
+    BroInBlack,
+    Snake,
+    Brominator,
+    Brobocop,
 }
 
 impl BroType {
     /// Full roster in slot order (matches the roadmap roster table).
-    pub const ALL: [BroType; 7] = [
+    pub const ALL: [BroType; 12] = [
         BroType::Rambro,
         BroType::Brommando,
         BroType::Broracus,
@@ -34,6 +39,11 @@ impl BroType {
         BroType::BroHard,
         BroType::MacBrover,
         BroType::Brade,
+        BroType::BroDredd,
+        BroType::BroInBlack,
+        BroType::Snake,
+        BroType::Brominator,
+        BroType::Brobocop,
     ];
 
     pub fn name(self) -> &'static str {
@@ -45,6 +55,11 @@ impl BroType {
             BroType::BroHard => "BRO HARD",
             BroType::MacBrover => "MACBROVER",
             BroType::Brade => "BRADE",
+            BroType::BroDredd => "BRO DREDD",
+            BroType::BroInBlack => "BRO IN BLACK",
+            BroType::Snake => "SNAKE BROSKIN",
+            BroType::Brominator => "BROMINATOR",
+            BroType::Brobocop => "BROBOCOP",
         }
     }
 
@@ -57,6 +72,11 @@ impl BroType {
             BroType::BroHard => "DUAL SMGS + FLASHBANG",
             BroType::MacBrover => "TNT + TURKEY BOMB",
             BroType::Brade => "KATANA + AIR DASH",
+            BroType::BroDredd => "LAWGIVER + RC MISSILE",
+            BroType::BroInBlack => "NOISY CRICKET + NEURALYZER",
+            BroType::Snake => "MAC10S + HOLOGRAM",
+            BroType::Brominator => "MINIGUN + ENDOSKELETON",
+            BroType::Brobocop => "AUTO-9 + TARGETING",
         }
     }
 
@@ -69,11 +89,20 @@ impl BroType {
             BroType::BroHard => 0.06,
             BroType::MacBrover => 0.32,
             BroType::Brade => 0.34,
+            BroType::BroDredd => 0.33,
+            BroType::BroInBlack => 0.34,
+            BroType::Snake => 0.09,
+            BroType::Brominator => 0.055,
+            BroType::Brobocop => 0.12,
         }
     }
 
     pub fn max_specials(self) -> i32 {
-        3
+        match self {
+            // The endoskeleton is a one-shot panic button, like the original.
+            BroType::Brominator => 1,
+            _ => 3,
+        }
     }
 
     pub fn sprite_handle(self, sprites: &GameSprites) -> Handle<Image> {
@@ -85,6 +114,11 @@ impl BroType {
             BroType::BroHard => sprites.smg.clone(),
             BroType::MacBrover => sprites.macbrover.clone(),
             BroType::Brade => sprites.katana.clone(),
+            BroType::BroDredd => sprites.dredd.clone(),
+            BroType::BroInBlack => sprites.bib.clone(),
+            BroType::Snake => sprites.snake.clone(),
+            BroType::Brominator => sprites.brominator.clone(),
+            BroType::Brobocop => sprites.robocop.clone(),
         }
     }
 }
@@ -102,6 +136,8 @@ pub struct Player {
     pub special_cooldown: f32,
     pub melee_cooldown: f32,
     pub invuln_timer: f32,
+    /// Seconds the trigger has been held (Brominator spin-up, Brobocop charge).
+    pub fire_spinup: f32,
     pub anim_time: f32,
     pub dust_timer: f32,
     pub climbing_rope: bool,
@@ -243,6 +279,7 @@ pub fn spawn_player(
                 special_cooldown: 0.0,
                 melee_cooldown: 0.0,
                 invuln_timer: INVULN_DURATION,
+                fire_spinup: 0.0,
                 anim_time: 0.0,
                 dust_timer: 0.0,
                 climbing_rope: false,
@@ -482,19 +519,50 @@ pub fn update_player(
     let fire_pos = tf.translation.truncate() + Vec2::new(player.facing * 8.0, 0.5);
     let bro = progress.current_bro;
     let wants_shoot = inp.shoot_held || inp.shoot_just_pressed;
-    if wants_shoot && player.fire_cooldown <= 0.0 {
-        player.fire_cooldown = bro.primary_cooldown();
-        let recoil = fire_primary_weapon(
-            &mut commands,
-            &sprites,
-            &sounds,
-            &mut progress,
-            &mut shake,
-            bro,
-            fire_pos,
-            player.facing,
-        );
-        player.vel.x -= player.facing * recoil;
+    let was_charging = player.fire_spinup;
+    if inp.shoot_held {
+        player.fire_spinup = (player.fire_spinup + dt).min(1.0);
+    } else {
+        player.fire_spinup = 0.0;
+    }
+    if bro == BroType::Brobocop {
+        // Auto-9: hold to charge the burst, release to fire it.
+        if !inp.shoot_held && was_charging > 0.0 {
+            let charged = was_charging >= 0.5;
+            if player.fire_cooldown <= 0.0 {
+                player.fire_cooldown = bro.primary_cooldown();
+                let recoil = fire_primary_weapon(
+                    &mut commands,
+                    &sprites,
+                    &sounds,
+                    &mut progress,
+                    &mut shake,
+                    bro,
+                    fire_pos,
+                    player.facing,
+                    charged,
+                );
+                player.vel.x -= player.facing * recoil;
+            }
+        }
+    } else {
+        // Brominator's minigun needs its spin-up before the first round flies.
+        let spinup_ready = bro != BroType::Brominator || player.fire_spinup >= 0.5;
+        if wants_shoot && player.fire_cooldown <= 0.0 && spinup_ready {
+            player.fire_cooldown = bro.primary_cooldown();
+            let recoil = fire_primary_weapon(
+                &mut commands,
+                &sprites,
+                &sounds,
+                &mut progress,
+                &mut shake,
+                bro,
+                fire_pos,
+                player.facing,
+                false,
+            );
+            player.vel.x -= player.facing * recoil;
+        }
     }
 
     if inp.special_just_pressed && player.special_cooldown <= 0.0 && progress.special_charges > 0 {
@@ -511,10 +579,17 @@ pub fn update_player(
             player.facing,
         );
         player.vel.x -= player.facing * recoil;
-        if bro == BroType::Brade {
-            // Air Dash: brief untouchable flight along the ground.
-            player.invuln_timer = player.invuln_timer.max(0.35);
-            player.vel.y = player.vel.y.min(0.0);
+        match bro {
+            BroType::Brade => {
+                // Air Dash: brief untouchable flight along the ground.
+                player.invuln_timer = player.invuln_timer.max(0.35);
+                player.vel.y = player.vel.y.min(0.0);
+            }
+            BroType::Brominator => {
+                // Endoskeleton: shed the flesh, shrug off everything for 5.5s.
+                player.invuln_timer = player.invuln_timer.max(5.5);
+            }
+            _ => {}
         }
     }
 

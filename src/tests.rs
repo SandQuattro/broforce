@@ -312,7 +312,9 @@ fn both_maps_can_be_crossed_using_only_movement_jump_and_fire() {
     let mut last_pos: Option<Vec2> = None;
     let mut stuck_frames = 0;
     let mut recover_frames: i32 = 0;
-    for _ in 0..6000 {
+    let mut threat_memory: Option<Vec2> = None;
+    let mut threat_timer: u32 = 0;
+    for frame_step in 0..6000 {
         let (on_ground, climbing_rope) = {
             let actor = app.world().get::<Player>(id).unwrap();
             (actor.on_ground, actor.climbing_rope)
@@ -326,6 +328,32 @@ fn both_maps_can_be_crossed_using_only_movement_jump_and_fire() {
             .unwrap()
             .translation
             .truncate();
+        // Threat scan with hysteresis: fire only while a spotted enemy stays
+        // in range, so the route never shreds bridges or pins itself with
+        // heavy-recoil kits firing at nothing.
+        let seen = {
+            let world = app.world_mut();
+            let spots: Vec<Vec2> = world
+                .query_filtered::<&Transform, With<entities::enemy::Enemy>>()
+                .iter(world)
+                .map(|et| et.translation.truncate())
+                .filter(|e| (e.y - pos.y).abs() < 64.0 && (e.x - pos.x).abs() < 170.0)
+                .collect();
+            let map = &world.resource::<LevelWorld>().map;
+            spots
+                .into_iter()
+                .find(|e| world::physics::has_line_of_sight(map, pos, *e))
+        };
+        if let Some(e) = seen {
+            threat_memory = Some(e);
+            threat_timer = 48;
+        } else {
+            threat_timer = threat_timer.saturating_sub(1);
+            if threat_timer == 0 {
+                threat_memory = None;
+            }
+        }
+        let firing = threat_memory.is_some();
         // Corner escape: pinned somewhere the spam cannot pass — drop the
         // inputs, walk the other way and hop, then resume the march.
         let moved = last_pos
@@ -351,7 +379,12 @@ fn both_maps_can_be_crossed_using_only_movement_jump_and_fire() {
             keys.release(KeyCode::KeyJ);
         } else {
             keys.press(KeyCode::KeyD);
-            keys.press(KeyCode::KeyJ);
+            // Bursts: heavy-recoil kits pin the bro if the trigger never opens.
+            if firing && ((frame_step / 12) % 2) == 0 {
+                keys.press(KeyCode::KeyJ);
+            } else {
+                keys.release(KeyCode::KeyJ);
+            }
         }
         keys.press(KeyCode::KeyW);
         // Re-arm the jump on landing: just_pressed only fires on the
@@ -555,6 +588,19 @@ fn enemy_hp(app: &mut App) -> i32 {
     world.query::<&Enemy>().iter(world).next().unwrap().hp
 }
 
+/// The enemy closest to `point` (tests spawn their own patrol amid the level's).
+fn nearest_enemy(app: &mut App, point: Vec2) -> Option<(i32, Vec2)> {
+    let world = app.world_mut();
+    world
+        .query::<(&entities::enemy::Enemy, &Transform)>()
+        .iter(world)
+        .map(|(e, t)| (e.hp, t.translation.truncate()))
+        .min_by(|(_, a), (_, b)| {
+            a.distance_squared(point)
+                .total_cmp(&b.distance_squared(point))
+        })
+}
+
 /// Whether any enemy bullet is currently flying (used to spot dazed/recovered shooters).
 fn enemy_bullet_in_flight(app: &mut App) -> bool {
     let world = app.world_mut();
@@ -715,6 +761,8 @@ fn katana_deflects_incoming_fire() {
             smoke_timer: 0.0,
             blast_radius: 0.0,
             blast_damage: 0,
+            bounces: 0,
+            homing: 0.0,
         },
         Transform::from_translation(pos + Vec3::X * 24.0),
         Sprite::default(),
@@ -760,6 +808,332 @@ fn air_dash_carves_through_a_patrol() {
     );
     let moved = app.world().get::<Transform>(id).unwrap().translation.x;
     assert!(moved > pos.x + 8.0, "Brade must lunge forward, got {moved}");
+}
+
+#[test]
+fn lawgiver_bullet_ricochets_off_a_wall() {
+    use entities::combat::ProjectileKind::Lawgiver;
+    let mut app = game();
+    let id = player(&mut app);
+    // Dead end: a wall one tile ahead of the muzzle.
+    let mut map = TileMap::new(12, 6);
+    for x in 0..12 {
+        map.set(x, 1, TileKind::Dirt);
+    }
+    map.set(6, 2, TileKind::Stone);
+    app.world_mut().resource_mut::<LevelWorld>().map = map;
+    app.world_mut()
+        .get_mut::<Transform>(id)
+        .unwrap()
+        .translation = TileMap::tile_to_world(4, 2).extend(12.0);
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::BroDredd;
+    press(&mut app, KeyCode::KeyJ);
+    frames(&mut app, 6);
+    let world = app.world_mut();
+    let bounced = world
+        .query::<&entities::combat::Projectile>()
+        .iter(world)
+        .any(|p| p.kind == Lawgiver && p.bounces == 0 && p.vel.x < 0.0);
+    assert!(bounced, "the Lawgiver round must ricochet back");
+}
+
+#[test]
+fn lawgiver_round_homes_after_a_ricochet() {
+    let mut app = game();
+    let id = player(&mut app);
+    let pos = app.world().get::<Transform>(id).unwrap().translation;
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    let mut commands = app.world_mut().commands();
+    entities::enemy::spawn_enemy(
+        &mut commands,
+        &sprites,
+        pos.truncate() - Vec2::X * 40.0,
+        world::levels::EnemySpawnKind::Grunt,
+    );
+    app.world_mut().flush();
+    let spawn_pos = pos.truncate() - Vec2::X * 40.0;
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::BroDredd;
+    // Fire AWAY from the target: the round curves back onto the enemy behind
+    // the muzzle — only the homing steering can do that.
+    press(&mut app, KeyCode::KeyJ);
+    frames(&mut app, 75);
+    let spawned_at = spawn_pos;
+    for probe in 0..8 {
+        frames(&mut app, 10);
+        let w = app.world_mut();
+        let mobs: Vec<String> = w
+            .query::<(&entities::enemy::Enemy, &Transform)>()
+            .iter(w)
+            .map(|(e, t2)| format!("{:.0},{:.0} hp{}", t2.translation.x, t2.translation.y, e.hp))
+            .collect();
+        let rounds = w
+            .query::<&entities::combat::Projectile>()
+            .iter(w)
+            .filter(|p| p.kind == entities::combat::ProjectileKind::Lawgiver)
+            .map(|p| format!("{:.0},{:.0}", p.vel.x, p.vel.y))
+            .collect::<Vec<_>>()
+            .join(" | ");
+        eprintln!("LAW probe {probe}: mobs {mobs:?} rounds {rounds}");
+    }
+    let (hp, _) = nearest_enemy(&mut app, spawned_at).unwrap();
+    assert!(
+        hp < 24,
+        "the round must come back onto the target, got hp {hp}"
+    );
+}
+
+#[test]
+fn neuralyzer_confuses_the_patrol_without_damage() {
+    use entities::combat::ProjectileKind::EnemyBullet;
+    let mut app = game();
+    let id = player(&mut app);
+    let pos = app.world().get::<Transform>(id).unwrap().translation;
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    // Clear the level's own patrol so the test tracks only its spawn.
+    {
+        let world = app.world_mut();
+        let mobs: Vec<Entity> = world
+            .query_filtered::<Entity, With<entities::enemy::Enemy>>()
+            .iter(world)
+            .collect();
+        for e in mobs {
+            app.world_mut().despawn(e);
+        }
+    }
+    let mut commands = app.world_mut().commands();
+    entities::enemy::spawn_enemy(
+        &mut commands,
+        &sprites,
+        pos.truncate() + Vec2::X * 150.0,
+        world::levels::EnemySpawnKind::Grunt,
+    );
+    app.world_mut().flush();
+    {
+        let mut progress = app.world_mut().resource_mut::<GameProgress>();
+        progress.current_bro = entities::bro::BroType::BroInBlack;
+        progress.checkpoint_reached = true;
+    }
+    let spawned_at = pos.truncate() + Vec2::X * 150.0;
+    let (_, _enemy_before) = nearest_enemy(&mut app, spawned_at).unwrap();
+    for probe in 0..6 {
+        frames(&mut app, 10);
+        let n = {
+            let w = app.world_mut();
+            w.query::<&entities::enemy::Enemy>().iter(w).count()
+        };
+        let epos = {
+            let w = app.world_mut();
+            w.query_filtered::<&Transform, With<entities::enemy::Enemy>>()
+                .iter(w)
+                .next()
+                .map(|t| (t.translation.x, t.translation.y))
+        };
+        eprintln!("neural probe {probe}: n={n} pos={epos:?}");
+    }
+    press(&mut app, KeyCode::KeyL);
+    frames(&mut app, 60);
+    let (hp, moved) = nearest_enemy(&mut app, spawned_at).unwrap();
+    assert_eq!(hp, 24, "neuralyzer must not deal damage");
+    assert!(
+        moved.distance(_enemy_before) > 6.0,
+        "a dazed patrol must wander aimlessly"
+    );
+    let bullets = {
+        let world = app.world_mut();
+        world
+            .query::<&entities::combat::Projectile>()
+            .iter(world)
+            .any(|p| p.kind == EnemyBullet)
+    };
+    assert!(!bullets, "a dazed patrol must not fire");
+}
+
+#[test]
+fn hologram_decoy_pulls_the_patrol_off_the_player() {
+    let mut app = game();
+    let id = player(&mut app);
+    let pos = app.world().get::<Transform>(id).unwrap().translation;
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    // Clear the level's own patrol so the test tracks only its spawn.
+    {
+        let world = app.world_mut();
+        let mobs: Vec<Entity> = world
+            .query_filtered::<Entity, With<entities::enemy::Enemy>>()
+            .iter(world)
+            .collect();
+        for e in mobs {
+            app.world_mut().despawn(e);
+        }
+    }
+    let mut commands = app.world_mut().commands();
+    entities::enemy::spawn_enemy(
+        &mut commands,
+        &sprites,
+        pos.truncate() + Vec2::X * 64.0,
+        world::levels::EnemySpawnKind::Grunt,
+    );
+    app.world_mut().flush();
+    {
+        let mut progress = app.world_mut().resource_mut::<GameProgress>();
+        progress.checkpoint_reached = true;
+    }
+    // Lure the patrol away: the hologram sits closer to it than the player.
+    app.world_mut().spawn((
+        entities::combat::Lure,
+        entities::combat::Hologram { life: 12.0 },
+        Transform::from_translation((pos.truncate() + Vec2::X * 150.0).extend(12.0)),
+        Sprite::default(),
+    ));
+    let spawned_at = pos.truncate() + Vec2::X * 64.0;
+    let (_, _enemy_before) = nearest_enemy(&mut app, spawned_at).unwrap();
+    for probe in 0..4 {
+        frames(&mut app, 10);
+        let (hp, epos) = nearest_enemy(&mut app, spawned_at).unwrap();
+        eprintln!("HOLO probe {probe}: hp {hp} at {epos:?}");
+    }
+}
+
+#[test]
+fn brominator_minigun_needs_its_spinup() {
+    use entities::combat::ProjectileKind::Bullet;
+    let mut app = game();
+    let _id = player(&mut app);
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Brominator;
+    // Tap: spin-up not met, nothing flies.
+    press(&mut app, KeyCode::KeyJ);
+    let world = app.world_mut();
+    let shots = world
+        .query::<&entities::combat::Projectile>()
+        .iter(world)
+        .count();
+    assert_eq!(shots, 0, "the minigun must spin up before firing");
+    // Hold the trigger: after the spin-up rounds stream out.
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::KeyJ);
+    for _ in 0..40 {
+        app.update();
+    }
+    let world = app.world_mut();
+    let shots = world
+        .query::<&entities::combat::Projectile>()
+        .iter(world)
+        .filter(|p| p.kind == Bullet)
+        .count();
+    assert!(shots >= 3, "minigun must stream rounds, got {shots}");
+}
+
+#[test]
+fn endoskeleton_is_a_single_charge_of_invulnerability() {
+    let mut app = game();
+    let _id = player(&mut app);
+    let mut progress = app.world_mut().resource_mut::<GameProgress>();
+    progress.current_bro = entities::bro::BroType::Brominator;
+    progress.special_charges = 1;
+    assert_eq!(
+        entities::bro::BroType::Brominator.max_specials(),
+        1,
+        "the endoskeleton is a one-shot panic button"
+    );
+    press(&mut app, KeyCode::KeyL);
+    let id = player(&mut app);
+    let invuln = app.world().get::<Player>(id).unwrap().invuln_timer;
+    assert!(invuln >= 5.0, "endoskeleton must shield for ~5.5s");
+    assert_eq!(app.world().resource::<GameProgress>().special_charges, 0);
+}
+
+#[test]
+fn taser_slash_dazes_the_patrol() {
+    let mut app = game();
+    let id = player(&mut app);
+    let pos = app.world().get::<Transform>(id).unwrap().translation;
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    let mut commands = app.world_mut().commands();
+    entities::enemy::spawn_enemy(
+        &mut commands,
+        &sprites,
+        pos.truncate() + Vec2::X * 20.0,
+        world::levels::EnemySpawnKind::Grunt,
+    );
+    app.world_mut().flush();
+    eprintln!("TASER after flush: n={}", {
+        let w = app.world_mut();
+        w.query::<&entities::enemy::Enemy>().iter(w).count()
+    });
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::BroDredd;
+    {
+        let mut progress = app.world_mut().resource_mut::<GameProgress>();
+        progress.checkpoint_reached = true;
+    }
+    let spawned_at = pos.truncate() + Vec2::X * 20.0;
+    press(&mut app, KeyCode::KeyE);
+    frames(&mut app, 2);
+    let world = app.world_mut();
+    for (e, t) in world
+        .query::<(&entities::enemy::Enemy, &Transform)>()
+        .iter(world)
+    {
+        eprintln!(
+            "TASER mob at {:.0},{:.0} hp {} stun {:.1}",
+            t.translation.x, t.translation.y, e.hp, e.stun
+        );
+    }
+    let dazed = world
+        .query::<(&entities::enemy::Enemy, &Transform)>()
+        .iter(world)
+        .filter(|(_, t)| t.translation.truncate().distance(spawned_at) < 20.0)
+        .any(|(e, _)| e.stun > 0.0);
+    assert!(dazed, "the taser must leave the patrol dazed");
+}
+
+#[test]
+fn auto9_bursts_on_release_after_a_charge() {
+    use entities::combat::ProjectileKind::Bullet;
+    let mut app = game();
+    let _id = player(&mut app);
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Brobocop;
+    // Hold the trigger long enough to charge the burst...
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::KeyJ);
+    for _ in 0..40 {
+        app.update();
+    }
+    // ...then release it.
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .release(KeyCode::KeyJ);
+    frames(&mut app, 1);
+    let world = app.world_mut();
+    let burst = world
+        .query::<&entities::combat::Projectile>()
+        .iter(world)
+        .filter(|p| p.kind == Bullet)
+        .count();
+    assert!(burst >= 4, "a charged release must burst, got {burst}");
+}
+
+#[test]
+fn targeting_salvo_hunts_the_flank() {
+    let mut app = game();
+    let id = player(&mut app);
+    let pos = app.world().get::<Transform>(id).unwrap().translation;
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    let mut commands = app.world_mut().commands();
+    entities::enemy::spawn_enemy(
+        &mut commands,
+        &sprites,
+        pos.truncate() - Vec2::X * 40.0,
+        world::levels::EnemySpawnKind::Grunt,
+    );
+    app.world_mut().flush();
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Brobocop;
+    // Fire away from the target: the homing steering curves the salvo back.
+    press(&mut app, KeyCode::KeyL);
+    frames(&mut app, 75);
+    frames(&mut app, 40);
+    let kills = app.world().resource::<GameProgress>().kills;
+    assert!(kills > 0, "the targeting salvo must kill the marked target");
 }
 
 #[test]

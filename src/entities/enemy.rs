@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 
 use super::bro::Player;
-use super::combat::{Projectile, ProjectileKind, TurkeyBomb};
+use super::combat::{Lure, Projectile, ProjectileKind};
 use crate::assets::{GameSprites, SoundBank};
 use crate::constants::{
     BOMBER_SPEED, ENEMY_HALF_H, ENEMY_HALF_W, GRAVITY, GRUNT_SPEED, HEAVY_SPEED, MAX_FALL_SPEED,
@@ -26,6 +26,9 @@ pub struct Enemy {
     pub hurt_flash: f32,
     /// Seconds of daze left (flashbangs). While dazed the enemy neither moves nor attacks.
     pub stun: f32,
+    /// Seconds of disorientation left (Neuralyzer). While confused the enemy
+    /// wanders aimlessly and forgets the engagement.
+    pub confusion: f32,
     kind: EnemySpawnKind,
     facing: f32,
     alert_icon: Entity,
@@ -51,6 +54,7 @@ impl Enemy {
             vel: Vec2::ZERO,
             hurt_flash: 0.0,
             stun: 0.0,
+            confusion: 0.0,
             kind,
             facing: -1.0,
             alert_icon,
@@ -67,61 +71,89 @@ impl Enemy {
         lure: Option<Vec2>,
         dt: f32,
     ) -> Option<Attack> {
+        let mut attack = None;
+        let mut speed = 0.0;
         if self.stun > 0.0 {
             // Dazed: stand still, forget the engagement until the flash wears off.
             self.stun = (self.stun - dt).max(0.0);
             self.attack_timer = None;
             self.burst = 0;
-            self.vel.x = 0.0;
-        }
-        let visible = if self.stun > 0.0 {
-            None
-        } else {
-            target
-                .filter(|&p| pos.distance(p) <= 8.0 * TILE_SIZE && has_line_of_sight(map, *pos, p))
-        };
-        let mut attack = None;
-        let mut speed = 0.0;
-        if self.stun == 0.0 {
-            if let Some(player) = visible {
-                let delta = player - *pos;
-                self.facing = delta.x.signum();
-                let timer = self.attack_timer.get_or_insert(REACTION_TIME);
-                *timer -= dt;
-                if *timer <= 0.0 {
-                    if self.kind == EnemySpawnKind::Bomber {
-                        if delta.length() <= TILE_SIZE {
-                            attack = Some(Attack::Detonate);
-                        } else {
-                            speed = BOMBER_SPEED;
-                        }
-                    } else {
-                        attack = Some(Attack::Shoot(delta.normalize_or_zero()));
-                        if self.kind == EnemySpawnKind::Heavy {
-                            self.burst = (self.burst + 1) % 3;
-                        }
-                        *timer = if self.burst == 0 { 1.15 } else { 0.14 };
-                    }
-                }
+        } else if self.confusion > 0.0 {
+            // Neuralyzed: wander aimlessly, forget the engagement.
+            self.confusion = (self.confusion - dt).max(0.0);
+            self.attack_timer = None;
+            self.burst = 0;
+            self.facing = if ((self.confusion * 2.0) as i32) % 2 == 0 {
+                -1.0
             } else {
-                self.attack_timer = None;
-                self.burst = 0;
-                // A curious turkey bomb draws the patrol toward it.
-                if let Some(l) = lure {
-                    self.facing = (l.x - pos.x).signum();
-                }
-                let ahead = has_floor_ahead(map, *pos, HALF, self.facing);
-                let turn = !ahead && has_floor_ahead(map, *pos, HALF, -self.facing);
-                if turn {
-                    self.facing *= -1.0;
-                }
-                if ahead || turn {
-                    speed = if self.kind == EnemySpawnKind::Heavy {
-                        HEAVY_SPEED
+                1.0
+            };
+            let ahead = has_floor_ahead(map, *pos, HALF, self.facing);
+            let turn = !ahead && has_floor_ahead(map, *pos, HALF, -self.facing);
+            if turn {
+                self.facing *= -1.0;
+            }
+            if ahead || turn {
+                speed = if self.kind == EnemySpawnKind::Heavy {
+                    HEAVY_SPEED
+                } else {
+                    GRUNT_SPEED
+                };
+            }
+        } else if let Some(l) = lure {
+            // Decoyed (turkey bomb, hologram): the patrol drifts toward the
+            // lure and holds fire while it is around.
+            self.attack_timer = None;
+            self.burst = 0;
+            self.facing = (l.x - pos.x).signum();
+            let ahead = has_floor_ahead(map, *pos, HALF, self.facing);
+            let turn = !ahead && has_floor_ahead(map, *pos, HALF, -self.facing);
+            if turn {
+                self.facing *= -1.0;
+            }
+            if ahead || turn {
+                speed = if self.kind == EnemySpawnKind::Heavy {
+                    HEAVY_SPEED
+                } else {
+                    GRUNT_SPEED
+                };
+            }
+        } else if let Some(player) = target
+            .filter(|&p| pos.distance(p) <= 8.0 * TILE_SIZE && has_line_of_sight(map, *pos, p))
+        {
+            let delta = player - *pos;
+            self.facing = delta.x.signum();
+            let timer = self.attack_timer.get_or_insert(REACTION_TIME);
+            *timer -= dt;
+            if *timer <= 0.0 {
+                if self.kind == EnemySpawnKind::Bomber {
+                    if delta.length() <= TILE_SIZE {
+                        attack = Some(Attack::Detonate);
                     } else {
-                        GRUNT_SPEED
-                    };
+                        speed = BOMBER_SPEED;
+                    }
+                } else {
+                    attack = Some(Attack::Shoot(delta.normalize_or_zero()));
+                    if self.kind == EnemySpawnKind::Heavy {
+                        self.burst = (self.burst + 1) % 3;
+                    }
+                    *timer = if self.burst == 0 { 1.15 } else { 0.14 };
                 }
+            }
+        } else {
+            self.attack_timer = None;
+            self.burst = 0;
+            let ahead = has_floor_ahead(map, *pos, HALF, self.facing);
+            let turn = !ahead && has_floor_ahead(map, *pos, HALF, -self.facing);
+            if turn {
+                self.facing *= -1.0;
+            }
+            if ahead || turn {
+                speed = if self.kind == EnemySpawnKind::Heavy {
+                    HEAVY_SPEED
+                } else {
+                    GRUNT_SPEED
+                };
             }
         }
 
@@ -188,7 +220,7 @@ pub fn update_enemies(
     sounds: Res<SoundBank>,
     mut explosions: MessageWriter<ExplosionEvent>,
     player: Query<&Transform, (With<Player>, Without<Enemy>)>,
-    turkeys: Query<&Transform, (With<TurkeyBomb>, Without<Enemy>)>,
+    turkeys: Query<&Transform, (With<Lure>, Without<Enemy>)>,
     mut enemies: Query<(Entity, &mut Enemy, &mut Transform, &mut Sprite)>,
 ) {
     if hitstop.is_active() {
@@ -269,6 +301,8 @@ pub fn update_enemies(
                     smoke_timer: 0.0,
                     blast_radius: 0.0,
                     blast_damage: 0,
+                    bounces: 0,
+                    homing: 0.0,
                 },
                 Sprite::from_image(sprites.enemy_bullet.clone()),
                 Transform::from_translation(pos.extend(Z_PROJECTILES))

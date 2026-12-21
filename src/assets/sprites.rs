@@ -27,6 +27,11 @@ pub struct GameSprites {
     pub flashbang: Handle<Image>,
     pub macbrover: Handle<Image>,
     pub katana: Handle<Image>,
+    pub dredd: Handle<Image>,
+    pub bib: Handle<Image>,
+    pub snake: Handle<Image>,
+    pub brominator: Handle<Image>,
+    pub robocop: Handle<Image>,
     pub beacon: Handle<Image>,
 
     // Enemies
@@ -151,6 +156,11 @@ pub fn generate_all_sprites(images: &mut Assets<Image>) -> GameSprites {
         smg: images.add(make_smg()),
         macbrover: images.add(make_macbrover()),
         katana: images.add(make_katana()),
+        dredd: images.add(make_dredd()),
+        bib: images.add(make_bib()),
+        snake: images.add(make_snake()),
+        brominator: images.add(make_brominator()),
+        robocop: images.add(make_robocop()),
 
         enemy_grunt: images.add(make_enemy_grunt()),
         enemy_bomber: images.add(make_enemy_bomber()),
@@ -590,6 +600,106 @@ fn make_knife() -> Image {
     c.rect(6, 1, 3, 2, [60, 52, 40, 255]); // Grip
     c.set(9, 1, [140, 148, 160, 255]); // Pommel
     c.into_image()
+}
+
+fn make_dredd() -> Image {
+    fighter([
+        "....######......",
+        "...#ggggggg#....",
+        "..#ggggggggg#...",
+        "..#gyy####yy#...",
+        "..#gg#sds#w#....",
+        "..###ddssss##...",
+        ".#yy#oyyoo###.#.",
+        "#yo##cc#lllllm##",
+        ".#.#ctsd#mggggg#",
+        "...#ttd##g#sd###",
+        "....#ggyg#g##...",
+        "...#tm####t#....",
+        "...#tg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_bib() -> Image {
+    fighter([
+        "....######......",
+        "...#ww###ss#....",
+        "...#ss#wwws#....",
+        "...#ss#####c#...",
+        "...#ss#sds#w#...",
+        "..###ddssss#....",
+        ".#yy#oyyoo###.#.",
+        "#yo##cc#lllllm##",
+        ".#.#ctsd#m####w#",
+        "...#ttd##g#sd###",
+        "....#ggyg#g##...",
+        "...#tm####t#....",
+        "...#tg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_snake() -> Image {
+    fighter([
+        "....######......",
+        "...#wwsssdd#....",
+        "...#dsssssdd#...",
+        "...#dd#####c#...",
+        "...#dd#sds#w#...",
+        "..###ddssss#....",
+        ".#yy#oyyoo###.#.",
+        "#yo##cc#lllllm##",
+        ".#.#ctsd#m#mmmm#",
+        "...#ttd##g#sd###",
+        "....#ggyg#g##...",
+        "...#tm####t#....",
+        "...#tg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_brominator() -> Image {
+    fighter([
+        "....######......",
+        "...#ddddddd#....",
+        "..#ddwwwwwdd#...",
+        "..#dl##ccwc#....",
+        "..#dd#sds#w#....",
+        "##.##ddssss#....",
+        "#m##dddddd###.#.",
+        "#lggddgggggy#or#",
+        "#g###dsd###o#r#.",
+        "##.#pvdd#s####..",
+        "..#mpplll#g#....",
+        "...#pg###pp#....",
+        "...#gg#.#gg#....",
+        "..#ggm#.#ggm#...",
+        "..#####.#####...",
+    ])
+}
+
+fn make_robocop() -> Image {
+    fighter([
+        "....######......",
+        "...#mmmmmmm#....",
+        "..#mmwwwwwmm#...",
+        "..#mw#mmmm#m#...",
+        "..#mm#sds#w#....",
+        "##.##mmmmmm##...",
+        "#m##mmmmmm##.#m.",
+        "#lmmmmgglmmmmmm#",
+        "#g###msd###mmmm#",
+        "##.#mvdd#s####..",
+        "..#mpplll#g#....",
+        "...#pg###pp#....",
+        "...#gg#.#gg#....",
+        "..#ggm#.#ggm#...",
+        "..#####.#####...",
+    ])
 }
 
 fn make_enemy_grunt() -> Image {

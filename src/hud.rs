@@ -157,13 +157,13 @@ fn redraw(
     label(&mut c, 72, 10, "*", 1, CORAL);
     label(&mut c, 82, 10, &format!("X{}", view.lives), 1, IVORY);
     label(&mut c, 13, 20, "SPECIAL", 1, GOLD);
-    for i in 0..3 {
+    for i in 0..view.bro.max_specials() as usize {
         c.rect(
             61 + i * 14,
             21,
             11,
             5,
-            if i < view.charges as usize {
+            if i < view.charges.max(0) as usize {
                 GOLD
             } else {
                 SLATE
