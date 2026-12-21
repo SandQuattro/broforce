@@ -872,6 +872,66 @@ def extract_mission1_level1a(app_path: Path) -> None:
     print(f"Extracted 1-to-1 Mission 1 (`Level1a`) {out_w}x{out_h} + {len(doodads)} doodads -> {out}")
 
 
+AUDIO_FROM_SHAREDSOUNDS: dict[str, str] = {
+    "audio/rifle.wav": "Assault_Rifle_Super_Quick1",
+    "audio/shotgun.wav": "Shotgun_Shot01_ShortLoudLow",
+    "audio/rocket.wav": "RocketLauncher_Shot35_Short_Punchy",
+    "audio/flame.wav": "FlameThrower_ShotBurst3_Shorter",
+    "audio/explosion.wav": "ExplosionBig1_Slow_Short_Violent",
+    "audio/jump.wav": "Foot_Dirt2_BootJump3_short",
+    "audio/melee.wav": "DM Stab1",
+    "audio/alert.wav": "Medium Mook Huh",
+    "audio/rescue.wav": "Yeah",
+    "audio/checkpoint.wav": "BF_Checkpoint",
+    "audio/hurt.wav": "ARNIE_PAIN",
+    "audio/victory.wav": "End Level Sting FINAL HQ",
+    "audio/music_action.wav": "Blue Sky Level Music (High Intensity)",
+    "audio/music_boss.wav": "ExpendaBros - Level Music (High Intensity)",
+}
+
+AUDIO_FROM_MENUS: dict[str, str] = {
+    "audio/music_menu.wav": "Broforce Menu Music",
+}
+
+
+def extract_audio_from_bundle(bundle_path: Path, mapping: dict[str, str]) -> int:
+    if not bundle_path.exists():
+        print(f"WARNING: {bundle_path} not found; skipping audio extraction")
+        return 0
+    wanted = {clip_name: rel_path for rel_path, clip_name in mapping.items()}
+    env = UnityPy.load(str(bundle_path))
+    written = 0
+    for obj in env.objects:
+        if obj.type.name != "AudioClip":
+            continue
+        d = obj.read()
+        name = getattr(d, "m_Name", None)
+        if name not in wanted:
+            continue
+        rel_path = wanted.pop(name)
+        samples = d.samples
+        if not samples:
+            print(f"WARNING: AudioClip {name} decoded to empty samples")
+            continue
+        wav_bytes = next(iter(samples.values()))
+        out = OUT_ROOT / rel_path
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(wav_bytes)
+        written += 1
+        if not wanted:
+            break
+    if wanted:
+        print(f"WARNING: Missing AudioClips in {bundle_path.name}: {sorted(wanted.keys())}")
+    return written
+
+
+def extract_audio(app_path: Path) -> None:
+    sa = app_path / "Contents" / "Resources" / "Data" / "StreamingAssets"
+    n1 = extract_audio_from_bundle(sa / "sharedsounds.assetbundle", AUDIO_FROM_SHAREDSOUNDS)
+    n2 = extract_audio_from_bundle(sa / "scenesmenus.assetbundle", AUDIO_FROM_MENUS)
+    print(f"Extracted {n1 + n2}/{len(AUDIO_FROM_SHAREDSOUNDS) + len(AUDIO_FROM_MENUS)} original Broforce WAVs -> {OUT_ROOT / 'audio'}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Extract local Broforce assets into assets/local/")
     parser.add_argument("--app", default=DEFAULT_APP, help="Path to Broforce.app")
@@ -885,9 +945,11 @@ def main() -> None:
     extract_vfx_and_projectiles(bank)
     extract_enemies_and_bros(bank)
     extract_mission1_level1a(app_path)
+    extract_audio(app_path)
 
     total = sum(1 for _ in OUT_ROOT.rglob("*.rgba"))
-    print(f"Done! Wrote {total} sprites into {OUT_ROOT}")
+    wavs = sum(1 for _ in (OUT_ROOT / "audio").glob("*.wav")) if (OUT_ROOT / "audio").exists() else 0
+    print(f"Done! Wrote {total} sprites and {wavs} audio WAVs into {OUT_ROOT}")
 
 
 if __name__ == "__main__":

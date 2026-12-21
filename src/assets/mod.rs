@@ -29,6 +29,7 @@ fn setup_sprites(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
 }
 
 fn setup_sounds(mut commands: Commands, mut audio_assets: ResMut<Assets<AudioSource>>) {
-    let bank = audio::generate_all_sounds(&mut audio_assets);
+    let root = sprites::local_assets_dir();
+    let bank = audio::load_all_sounds(&root, &mut audio_assets);
     commands.insert_resource(bank);
 }
