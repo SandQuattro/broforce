@@ -21,7 +21,12 @@ pub struct GameSprites {
     // Crew
     pub rifle: Handle<Image>,
     pub launcher: Handle<Image>,
+    #[expect(
+        dead_code,
+        reason = "used by Brodell Walker, added in the next roster commit"
+    )]
     pub shotgun: Handle<Image>,
+    pub flamethrower: Handle<Image>,
 
     // Enemies
     pub enemy_grunt: Handle<Image>,
@@ -45,7 +50,8 @@ pub struct GameSprites {
     pub enemy_bullet: Handle<Image>,
     pub rocket: Handle<Image>,
     pub grenade: Handle<Image>,
-    pub c4: Handle<Image>,
+    pub fire_grenade: Handle<Image>,
+    pub flame: Handle<Image>,
     pub slash: Handle<Image>,
     pub muzzle_flash: Handle<Image>,
     pub explosion_core: Handle<Image>,
@@ -137,6 +143,7 @@ pub fn generate_all_sprites(images: &mut Assets<Image>) -> GameSprites {
         rifle: images.add(make_rifle()),
         launcher: images.add(make_launcher()),
         shotgun: images.add(make_shotgun()),
+        flamethrower: images.add(make_flamethrower()),
 
         enemy_grunt: images.add(make_enemy_grunt()),
         enemy_bomber: images.add(make_enemy_bomber()),
@@ -157,7 +164,8 @@ pub fn generate_all_sprites(images: &mut Assets<Image>) -> GameSprites {
         enemy_bullet: images.add(make_bullet([255, 110, 90, 255], [220, 35, 35, 255])),
         rocket: images.add(make_rocket()),
         grenade: images.add(make_grenade()),
-        c4: images.add(make_c4()),
+        fire_grenade: images.add(make_fire_grenade()),
+        flame: images.add(make_flame()),
         slash: images.add(make_slash()),
         muzzle_flash: images.add(make_muzzle_flash()),
         explosion_core: images.add(make_explosion_core()),
@@ -454,6 +462,26 @@ fn make_shotgun() -> Image {
     ])
 }
 
+fn make_flamethrower() -> Image {
+    fighter([
+        "....######......",
+        "...#oooyoo#.....",
+        "..#oooyooo#.....",
+        "..#ww##ccwc#....",
+        "..#or#ssssw#....",
+        "##.##dsddss##...",
+        "#m#ooy#oooo##.#.",
+        "#lggod#yyoywmmr#",
+        "#g##pddd#oo#w#g#",
+        "##.#pvdd#s####..",
+        "..#mpplll#g#....",
+        "...#pg###pp#....",
+        "...#gg#.#gg#....",
+        "..#ggm#.#ggm#...",
+        "..#####.#####...",
+    ])
+}
+
 fn make_enemy_grunt() -> Image {
     fighter([
         "................",
@@ -739,11 +767,22 @@ fn make_grenade() -> Image {
     c.into_image()
 }
 
-fn make_c4() -> Image {
-    let mut c = Canvas::new(10, 8);
-    c.rect(1, 2, 8, 5, [196, 184, 148, 255]); // Satchel block
-    c.rect(1, 4, 8, 1, [74, 78, 86, 255]); // Tape
-    c.rect(4, 2, 2, 2, [255, 42, 42, 255]); // Blinking red LED
+fn make_fire_grenade() -> Image {
+    let mut c = Canvas::new(8, 8);
+    c.rect(2, 1, 4, 6, [208, 36, 36, 255]); // Red fuel canister
+    c.rect(3, 0, 2, 1, [160, 168, 178, 255]); // Valve
+    c.rect(2, 3, 4, 1, [250, 212, 44, 255]); // Warning band
+    c.rect(2, 6, 4, 1, [138, 20, 24, 255]);
+    c.into_image()
+}
+
+fn make_flame() -> Image {
+    let mut c = Canvas::new(8, 8);
+    c.rect(3, 4, 2, 3, [255, 236, 120, 255]); // Hot core
+    c.rect(2, 2, 4, 3, [255, 160, 40, 235]);
+    c.rect(1, 1, 6, 2, [242, 92, 28, 200]);
+    c.set(1, 4, [255, 190, 56, 220]);
+    c.set(6, 4, [255, 190, 56, 220]);
     c.into_image()
 }
 

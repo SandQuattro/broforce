@@ -21,9 +21,15 @@ use crate::world::tilemap::{DamageSource, TileMap};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProjectileKind {
     Bullet,
+    #[expect(
+        dead_code,
+        reason = "used by Brodell Walker, added in the next roster commit"
+    )]
     Pellet,
     Rocket,
     Grenade,
+    FireGrenade,
+    Flame,
     C4,
     EnemyBullet,
 }
@@ -119,7 +125,8 @@ pub fn fire_primary_weapon(
     );
 
     match bro {
-        BroType::Rook => {
+        BroType::Rambro => {
+            // M60: steady machine-gun stream
             let spread = progress.range_f32(-0.06, 0.06);
             let dir = Vec2::new(facing, spread).normalize();
             commands.spawn((
@@ -154,25 +161,23 @@ pub fn fire_primary_weapon(
             shake.add_trauma(0.11);
             18.0
         }
-        BroType::Fuse => {
+        BroType::Brommando => {
             spawn_rocket(commands, sprites, pos, Vec2::new(facing * 225.0, 0.0), 1.8);
             sounds.play(commands, sounds.rocket.clone(), 0.45);
             shake.add_trauma(0.24);
             65.0
         }
-        BroType::Flint => {
-            // 6 heavy shotgun pellets in a punchy close-range cone
-            for i in 0..6 {
-                let angle = (i as f32 - 2.5) * 0.085 + progress.range_f32(-0.025, 0.025);
+        BroType::Broracus => {
+            // Flamethrower: a trio of flame tongues in a close-range cone
+            for &angle in &[-0.3_f32, 0.0, 0.3] {
                 let dir = Vec2::new(facing * angle.cos(), angle.sin()).normalize();
-                let speed = progress.range_f32(280.0, 345.0);
                 commands.spawn((
                     LevelEntity,
                     Projectile {
-                        kind: ProjectileKind::Pellet,
-                        vel: dir * speed,
-                        damage: 11,
-                        lifetime: 0.34,
+                        kind: ProjectileKind::Flame,
+                        vel: dir * 235.0,
+                        damage: 8,
+                        lifetime: 0.4,
                         gravity_scale: 0.0,
                         stuck: false,
                         smoke_timer: 0.0,
@@ -180,24 +185,17 @@ pub fn fire_primary_weapon(
                         blast_damage: 0,
                     },
                     Sprite {
-                        image: sprites.bullet.clone(),
+                        image: sprites.flame.clone(),
                         flip_x: facing < 0.0,
-                        custom_size: Some(Vec2::new(6.0, 3.0)),
+                        custom_size: Some(Vec2::new(8.0, 8.0)),
                         ..default()
                     },
                     Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
                 ));
             }
-            spawn_shell_casing(
-                commands,
-                sprites,
-                progress,
-                pos - Vec2::new(facing * 4.0, 0.0),
-                facing,
-            );
-            sounds.play(commands, sounds.shotgun.clone(), 0.48);
-            shake.add_trauma(0.32);
-            85.0
+            sounds.play(commands, sounds.flame.clone(), 0.3);
+            shake.add_trauma(0.05);
+            3.0
         }
     }
 }
@@ -215,8 +213,8 @@ pub fn fire_special_weapon(
     facing: f32,
 ) -> f32 {
     match bro {
-        BroType::Rook => {
-            // Bouncing Frag Grenade
+        BroType::Rambro => {
+            // Bouncing Infantry Grenade
             commands.spawn((
                 LevelEntity,
                 Projectile {
@@ -240,9 +238,9 @@ pub fn fire_special_weapon(
             sounds.play(commands, sounds.jump.clone(), 0.35);
             15.0
         }
-        BroType::Fuse => {
-            // 4-Rocket Spread Salvo!
-            for &angle in &[-0.22_f32, -0.07, 0.07, 0.22] {
+        BroType::Brommando => {
+            // Rocket Salvo: five rockets in a sinusoidal wave pattern
+            for &angle in &[-0.26_f32, -0.13, 0.0, 0.13, 0.26] {
                 let dir = Vec2::new(facing * angle.cos(), angle.sin()).normalize();
                 let jitter = progress.range_f32(-10.0, 10.0);
                 spawn_rocket(commands, sprites, pos, dir * (230.0 + jitter), 1.6);
@@ -257,31 +255,65 @@ pub fn fire_special_weapon(
             shake.add_trauma(0.45);
             125.0
         }
-        BroType::Flint => {
-            // Sticky C4 / Dynamite Satchel Charge
+        BroType::Broracus => {
+            // Incendiary Grenade: explodes and sprays burning fuel around
             commands.spawn((
                 LevelEntity,
                 Projectile {
-                    kind: ProjectileKind::C4,
-                    vel: Vec2::new(facing * 160.0, 145.0),
+                    kind: ProjectileKind::FireGrenade,
+                    vel: Vec2::new(facing * 170.0, 165.0),
                     damage: 20,
-                    lifetime: 1.35,
-                    gravity_scale: 0.78,
+                    lifetime: 1.1,
+                    gravity_scale: 0.76,
                     stuck: false,
                     smoke_timer: 0.0,
-                    blast_radius: 56.0,
-                    blast_damage: 130,
+                    blast_radius: 52.0,
+                    blast_damage: 95,
                 },
                 Sprite {
-                    image: sprites.c4.clone(),
-                    custom_size: Some(Vec2::new(10.0, 8.0)),
+                    image: sprites.fire_grenade.clone(),
+                    custom_size: Some(Vec2::new(8.0, 8.0)),
                     ..default()
                 },
-                Transform::from_xyz(pos.x, pos.y + 2.0, Z_PROJECTILES),
+                Transform::from_xyz(pos.x, pos.y + 3.0, Z_PROJECTILES),
             ));
             sounds.play(commands, sounds.melee.clone(), 0.4);
-            18.0
+            16.0
         }
+    }
+}
+
+/// Sprays burning fuel puffs outward from a detonation point (incendiary grenades).
+fn spawn_flame_fan(commands: &mut Commands, sprites: &GameSprites, pos: Vec2) {
+    for &(dx, dy) in &[
+        (-1.0, 0.15),
+        (-1.0, 0.6),
+        (-0.6, 1.0),
+        (0.6, 1.0),
+        (1.0, 0.6),
+        (1.0, 0.15),
+    ] {
+        let dir = Vec2::new(dx, dy).normalize();
+        commands.spawn((
+            LevelEntity,
+            Projectile {
+                kind: ProjectileKind::Flame,
+                vel: dir * 150.0,
+                damage: 8,
+                lifetime: 0.34,
+                gravity_scale: 0.0,
+                stuck: false,
+                smoke_timer: 0.0,
+                blast_radius: 0.0,
+                blast_damage: 0,
+            },
+            Sprite {
+                image: sprites.flame.clone(),
+                custom_size: Some(Vec2::new(8.0, 8.0)),
+                ..default()
+            },
+            Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+        ));
     }
 }
 
@@ -293,9 +325,9 @@ pub fn trigger_melee_slash(
     player_pos: Vec2,
     facing: f32,
 ) {
-    let reach = if bro == BroType::Flint { 14.0 } else { 12.0 };
+    let reach = if bro == BroType::Broracus { 14.0 } else { 12.0 };
     let slash_pos = player_pos + Vec2::new(facing * reach, 0.0);
-    let dmg = if bro == BroType::Flint { 55 } else { 45 };
+    let dmg = if bro == BroType::Broracus { 55 } else { 45 };
     commands.spawn((
         LevelEntity,
         MeleeSlash {
@@ -374,7 +406,13 @@ pub fn update_projectiles(
         }
 
         if proj.lifetime <= 0.0 {
-            proj.detonate(tf.translation.truncate(), &mut explosion_writer);
+            let pos = tf.translation.truncate();
+            if proj.kind == ProjectileKind::FireGrenade {
+                proj.detonate(pos, &mut explosion_writer);
+                spawn_flame_fan(&mut commands, &sprites, pos);
+            } else {
+                proj.detonate(pos, &mut explosion_writer);
+            }
             commands.entity(entity).despawn();
             continue;
         }
@@ -393,7 +431,7 @@ pub fn update_projectiles(
             let (tx, ty) = TileMap::world_to_tile(next_pos);
             if level_world.map.is_solid(tx, ty) {
                 match proj.kind {
-                    ProjectileKind::Grenade => {
+                    ProjectileKind::Grenade | ProjectileKind::FireGrenade => {
                         // Bounce off solid wall/floor
                         let (old_tx, old_ty) = TileMap::world_to_tile(old_pos);
                         if tx != old_tx {
@@ -418,6 +456,7 @@ pub fn update_projectiles(
                     }
                     ProjectileKind::Bullet
                     | ProjectileKind::Pellet
+                    | ProjectileKind::Flame
                     | ProjectileKind::EnemyBullet => {
                         if let Some(res) =
                             level_world

@@ -7,8 +7,13 @@ use bevy::prelude::*;
 #[derive(Resource, Clone)]
 pub struct SoundBank {
     pub rifle: Handle<AudioSource>,
+    #[expect(
+        dead_code,
+        reason = "used by Brodell Walker, added in the next roster commit"
+    )]
     pub shotgun: Handle<AudioSource>,
     pub rocket: Handle<AudioSource>,
+    pub flame: Handle<AudioSource>,
     pub explosion: Handle<AudioSource>,
     pub jump: Handle<AudioSource>,
     pub melee: Handle<AudioSource>,
@@ -44,6 +49,7 @@ pub fn generate_all_sounds(audio_assets: &mut Assets<AudioSource>) -> SoundBank 
         rifle: make(synth_rifle()),
         shotgun: make(synth_shotgun()),
         rocket: make(synth_rocket()),
+        flame: make(synth_flame()),
         explosion: make(synth_explosion()),
         jump: make(synth_jump()),
         melee: make(synth_melee()),
@@ -119,6 +125,22 @@ fn synth_rocket() -> Vec<f32> {
         lp = lp * 0.78 + rng.next_f32() * 0.22;
         let env = (t * 8.0).min(1.0) * (1.0 - t).powf(1.1);
         out.push((lp * 0.7 + square(phase) * 0.2) * env * 0.65);
+    }
+    out
+}
+
+fn synth_flame() -> Vec<f32> {
+    // Short airy hiss of burning fuel
+    let len = (SAMPLE_RATE as f32 * 0.13) as usize;
+    let mut out = Vec::with_capacity(len);
+    let mut rng = Lfsr(0xF1A2_E001);
+    let mut lp = 0.0;
+    for i in 0..len {
+        let t = i as f32 / len as f32;
+        lp = lp * 0.82 + rng.next_f32() * 0.18;
+        let env = (t * 8.0).min(1.0) * (1.0 - t);
+        let flutter = square(t * 34.0) * 0.08;
+        out.push((lp * 0.55 + flutter) * env);
     }
     out
 }

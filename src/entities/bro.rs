@@ -15,33 +15,36 @@ use crate::world::physics::{move_and_collide, overlaps_hazard, overlaps_ladder};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BroType {
-    Rook,
-    Fuse,
-    Flint,
+    Rambro,
+    Brommando,
+    Broracus,
 }
 
 impl BroType {
+    /// Full roster in slot order (matches the roadmap roster table).
+    pub const ALL: [BroType; 3] = [BroType::Rambro, BroType::Brommando, BroType::Broracus];
+
     pub fn name(self) -> &'static str {
         match self {
-            BroType::Rook => "ROOK",
-            BroType::Fuse => "FUSE",
-            BroType::Flint => "FLINT",
+            BroType::Rambro => "RAMBRO",
+            BroType::Brommando => "BROMMANDO",
+            BroType::Broracus => "B.A. BRORACUS",
         }
     }
 
     pub fn subtitle(self) -> &'static str {
         match self {
-            BroType::Rook => "RIFLE + FRAG GRENADE",
-            BroType::Fuse => "ROCKETS + SALVO",
-            BroType::Flint => "SHOTGUN + STICKY C4",
+            BroType::Rambro => "M60 + INFANTRY GRENADE",
+            BroType::Brommando => "M202 FLASH + ROCKET SALVO",
+            BroType::Broracus => "FLAMETHROWER + FIRE GRENADE",
         }
     }
 
     pub fn primary_cooldown(self) -> f32 {
         match self {
-            BroType::Rook => 0.095,
-            BroType::Fuse => 0.52,
-            BroType::Flint => 0.44,
+            BroType::Rambro => 0.095,
+            BroType::Brommando => 0.52,
+            BroType::Broracus => 0.09,
         }
     }
 
@@ -51,9 +54,9 @@ impl BroType {
 
     pub fn sprite_handle(self, sprites: &GameSprites) -> Handle<Image> {
         match self {
-            BroType::Rook => sprites.rifle.clone(),
-            BroType::Fuse => sprites.launcher.clone(),
-            BroType::Flint => sprites.shotgun.clone(),
+            BroType::Rambro => sprites.rifle.clone(),
+            BroType::Brommando => sprites.launcher.clone(),
+            BroType::Broracus => sprites.flamethrower.clone(),
         }
     }
 }

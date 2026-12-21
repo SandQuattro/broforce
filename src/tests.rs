@@ -178,7 +178,7 @@ fn rescue_changes_crew_once_and_the_flag_controls_respawn() {
     press(&mut app, KeyCode::KeyE);
     frames(&mut app, 10);
     let progress = app.world().resource::<GameProgress>();
-    assert_ne!(progress.current_bro, entities::bro::BroType::Rook);
+    assert_ne!(progress.current_bro, entities::bro::BroType::Rambro);
     assert_eq!((progress.lives, progress.bros_rescued), (4, 1));
     let checkpoint = level.checkpoint.unwrap();
     app.world_mut()
@@ -255,7 +255,7 @@ fn rocket_rescues_a_prisoner_and_still_detonates() {
         Transform::from_translation(pos + Vec3::X * 30.0),
         Sprite::default(),
     ));
-    world.resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Fuse;
+    world.resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Brommando;
     press(&mut app, KeyCode::KeyJ);
     frames(&mut app, 8);
     assert_eq!(app.world().resource::<GameProgress>().bros_rescued, 1);
@@ -303,7 +303,8 @@ fn both_maps_can_be_crossed_using_only_movement_jump_and_fire() {
         let id = player(&mut app);
         let mut last_ground = false;
         // Hold forward, climb and fire. Release jump for one frame on landing.
-        for _ in 0..1800 {
+        // The budget leaves room for one random barrel-chain death and respawn.
+        for _ in 0..2600 {
             let actor = app.world().get::<Player>(id).unwrap();
             if actor.climbing_rope {
                 break;
@@ -335,7 +336,11 @@ fn each_special_spends_one_charge_and_requires_ammo() {
         bro::BroType::*,
         combat::{Projectile, ProjectileKind::*},
     };
-    for (bro, kind, expected) in [(Rook, Grenade, 1), (Fuse, Rocket, 4), (Flint, C4, 1)] {
+    for (bro, kind, expected) in [
+        (Rambro, Grenade, 1),
+        (Brommando, Rocket, 5),
+        (Broracus, FireGrenade, 1),
+    ] {
         let mut app = game();
         let mut progress = app.world_mut().resource_mut::<GameProgress>();
         progress.current_bro = bro;
@@ -356,6 +361,73 @@ fn each_special_spends_one_charge_and_requires_ammo() {
         assert_eq!(count, expected);
         assert_eq!(world.resource::<GameProgress>().special_charges, 0);
     }
+}
+
+#[test]
+fn flamethrower_ignites_barrels_in_front() {
+    let mut app = game();
+    let id = player(&mut app);
+    let pos = app.world().get::<Transform>(id).unwrap().translation;
+    let barrel_pos = pos.truncate() + Vec2::X * 26.0;
+    let world = app.world_mut();
+    world.resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Broracus;
+    world.spawn((
+        ExplosiveBarrel {
+            vel: Vec2::ZERO,
+            fuse: None,
+        },
+        Transform::from_translation(barrel_pos.extend(5.0)),
+        Sprite::default(),
+    ));
+    let (bt_x, bt_y) = TileMap::world_to_tile(barrel_pos);
+    let ground_before = app.world().resource::<LevelWorld>().map.get(bt_x, bt_y - 1);
+    press(&mut app, KeyCode::KeyJ);
+    frames(&mut app, 8);
+    let ground_after = app.world().resource::<LevelWorld>().map.get(bt_x, bt_y - 1);
+    assert!(
+        ground_after.kind != ground_before.kind || ground_after.hp < ground_before.hp,
+        "ignited barrel must detonate and scorch the ground under it"
+    );
+}
+
+#[test]
+fn incendiary_grenade_leaves_a_fan_of_flames_behind() {
+    use entities::combat::ProjectileKind::*;
+    let mut app = game();
+    let id = player(&mut app);
+    let _ = id;
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Broracus;
+    press(&mut app, KeyCode::KeyL);
+    // Grenade fuse is 1.1s; wait past the pop so the flame fan is alive.
+    frames(&mut app, 75);
+    let world = app.world_mut();
+    let flames = world
+        .query::<&entities::combat::Projectile>()
+        .iter(world)
+        .filter(|p| p.kind == FireGrenade || p.kind == Flame)
+        .count();
+    assert!(flames >= 4, "expected the incendiary spray, got {flames}");
+}
+
+#[test]
+fn switch_bro_never_repeats_and_visits_every_bro() {
+    let mut progress = GameProgress::default();
+    let mut previous = progress.current_bro;
+    let mut visits = vec![0usize; entities::bro::BroType::ALL.len()];
+    for _ in 0..30 {
+        let next = progress.switch_bro();
+        assert_ne!(next, previous, "consecutive switch must change the bro");
+        let idx = entities::bro::BroType::ALL
+            .iter()
+            .position(|&b| b == next)
+            .unwrap();
+        visits[idx] += 1;
+        previous = next;
+    }
+    assert!(
+        visits.iter().all(|&n| n > 0),
+        "every roster member must be reachable, got {visits:?}"
+    );
 }
 
 #[test]

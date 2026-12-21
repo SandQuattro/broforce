@@ -48,7 +48,7 @@ impl Default for GameProgress {
             score: 0,
             kills: 0,
             bros_rescued: 0,
-            current_bro: BroType::Rook,
+            current_bro: BroType::Rambro,
             special_charges: 3,
             checkpoint_pos: Vec2::new(64.0, 96.0),
             checkpoint_reached: false,
@@ -80,11 +80,15 @@ impl GameProgress {
         min + self.next_f32() * (max - min)
     }
 
-    /// Pick a different random bro than `current_bro`.
+    /// Pick a different random bro than `current_bro`, uniform over the rest of the roster.
     pub fn switch_bro(&mut self) -> BroType {
-        let all = [BroType::Rook, BroType::Fuse, BroType::Flint];
-        let current = all.iter().position(|&b| b == self.current_bro).unwrap();
-        self.current_bro = all[(current + 1 + self.next_u32() as usize % 2) % all.len()];
+        let roster = BroType::ALL;
+        let pos = roster
+            .iter()
+            .position(|&b| b == self.current_bro)
+            .unwrap_or(0);
+        let step = 1 + (self.next_u32() as usize) % (roster.len() - 1);
+        self.current_bro = roster[(pos + step) % roster.len()];
         self.special_charges = self.current_bro.max_specials();
         self.current_bro
     }
@@ -103,7 +107,7 @@ impl GameProgress {
             self.score = 0;
             self.kills = 0;
             self.bros_rescued = 0;
-            self.current_bro = BroType::Rook;
+            self.current_bro = BroType::Rambro;
         }
         self.special_charges = self.current_bro.max_specials();
         self.checkpoint_reached = false;
