@@ -21,12 +21,9 @@ pub struct GameSprites {
     // Crew
     pub rifle: Handle<Image>,
     pub launcher: Handle<Image>,
-    #[expect(
-        dead_code,
-        reason = "used by Brodell Walker, added in the next roster commit"
-    )]
     pub shotgun: Handle<Image>,
     pub flamethrower: Handle<Image>,
+    pub beacon: Handle<Image>,
 
     // Enemies
     pub enemy_grunt: Handle<Image>,
@@ -166,6 +163,7 @@ pub fn generate_all_sprites(images: &mut Assets<Image>) -> GameSprites {
         grenade: images.add(make_grenade()),
         fire_grenade: images.add(make_fire_grenade()),
         flame: images.add(make_flame()),
+        beacon: images.add(make_beacon()),
         slash: images.add(make_slash()),
         muzzle_flash: images.add(make_muzzle_flash()),
         explosion_core: images.add(make_explosion_core()),
@@ -783,6 +781,14 @@ fn make_flame() -> Image {
     c.rect(1, 1, 6, 2, [242, 92, 28, 200]);
     c.set(1, 4, [255, 190, 56, 220]);
     c.set(6, 4, [255, 190, 56, 220]);
+    c.into_image()
+}
+
+fn make_beacon() -> Image {
+    let mut c = Canvas::new(8, 6);
+    c.rect(1, 2, 6, 3, [232, 178, 62, 255]); // Brass puck
+    c.rect(1, 2, 6, 1, [255, 214, 96, 255]);
+    c.rect(3, 0, 2, 2, [226, 44, 44, 255]); // Signal antenna
     c.into_image()
 }
 

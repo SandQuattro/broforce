@@ -21,15 +21,12 @@ use crate::world::tilemap::{DamageSource, TileMap};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProjectileKind {
     Bullet,
-    #[expect(
-        dead_code,
-        reason = "used by Brodell Walker, added in the next roster commit"
-    )]
     Pellet,
     Rocket,
     Grenade,
     FireGrenade,
     Flame,
+    Beacon,
     C4,
     EnemyBullet,
 }
@@ -197,9 +194,47 @@ pub fn fire_primary_weapon(
             shake.add_trauma(0.05);
             3.0
         }
+        BroType::Brodell => {
+            // Remington 870: five heavy pellets in a punchy close-range cone
+            for i in 0..5 {
+                let angle = (i as f32 - 2.0) * 0.09 + progress.range_f32(-0.025, 0.025);
+                let dir = Vec2::new(facing * angle.cos(), angle.sin()).normalize();
+                let speed = progress.range_f32(280.0, 345.0);
+                commands.spawn((
+                    LevelEntity,
+                    Projectile {
+                        kind: ProjectileKind::Pellet,
+                        vel: dir * speed,
+                        damage: 12,
+                        lifetime: 0.34,
+                        gravity_scale: 0.0,
+                        stuck: false,
+                        smoke_timer: 0.0,
+                        blast_radius: 0.0,
+                        blast_damage: 0,
+                    },
+                    Sprite {
+                        image: sprites.bullet.clone(),
+                        flip_x: facing < 0.0,
+                        custom_size: Some(Vec2::new(6.0, 3.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+                ));
+            }
+            spawn_shell_casing(
+                commands,
+                sprites,
+                progress,
+                pos - Vec2::new(facing * 4.0, 0.0),
+                facing,
+            );
+            sounds.play(commands, sounds.shotgun.clone(), 0.48);
+            shake.add_trauma(0.32);
+            80.0
+        }
     }
 }
-
 /// Fires the current Bro's special ability (uses 1 charge) and returns recoil.
 #[allow(clippy::too_many_arguments)]
 pub fn fire_special_weapon(
@@ -280,6 +315,61 @@ pub fn fire_special_weapon(
             sounds.play(commands, sounds.melee.clone(), 0.4);
             16.0
         }
+        BroType::Brodell => {
+            // Air Strike beacon: sticks where it lands, then calls five missiles from above
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::Beacon,
+                    vel: Vec2::new(facing * 150.0, 170.0),
+                    damage: 0,
+                    lifetime: 0.55,
+                    gravity_scale: 0.8,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 0.0,
+                    blast_damage: 0,
+                },
+                Sprite {
+                    image: sprites.beacon.clone(),
+                    custom_size: Some(Vec2::new(7.0, 5.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y + 2.0, Z_PROJECTILES),
+            ));
+            sounds.play(commands, sounds.checkpoint.clone(), 0.4);
+            14.0
+        }
+    }
+}
+
+/// Calls down a diagonal line of missiles that crash into the beacon's neighborhood.
+fn spawn_airstrike(commands: &mut Commands, sprites: &GameSprites, pos: Vec2) {
+    for i in 0..5i32 {
+        let offset = (i - 2) as f32 * 10.0;
+        let start = pos + Vec2::new(offset, 150.0);
+        commands.spawn((
+            LevelEntity,
+            Projectile {
+                kind: ProjectileKind::Rocket,
+                vel: Vec2::new(-offset * 1.1, -255.0),
+                damage: 30,
+                lifetime: 1.4,
+                gravity_scale: 0.0,
+                stuck: false,
+                smoke_timer: 0.0,
+                blast_radius: 34.0,
+                blast_damage: 85,
+            },
+            Sprite {
+                image: sprites.rocket.clone(),
+                flip_x: false,
+                custom_size: Some(Vec2::new(12.0, 6.0)),
+                ..default()
+            },
+            Transform::from_xyz(start.x, start.y, Z_PROJECTILES)
+                .with_rotation(Quat::from_rotation_z((-80.0_f32).to_radians())),
+        ));
     }
 }
 
@@ -385,8 +475,8 @@ pub fn update_projectiles(
     for (entity, mut proj, mut tf, mut sprite) in &mut proj_q {
         proj.lifetime -= dt;
 
-        // Blinking LED on armed C4
-        if proj.kind == ProjectileKind::C4 {
+        // Blinking LED on armed C4 / stuck beacons
+        if matches!(proj.kind, ProjectileKind::C4 | ProjectileKind::Beacon) {
             let blink = ((proj.lifetime * 14.0) as i32) % 2 == 0;
             sprite.color = if blink {
                 Color::srgb(1.0, 0.35, 0.35)
@@ -407,11 +497,13 @@ pub fn update_projectiles(
 
         if proj.lifetime <= 0.0 {
             let pos = tf.translation.truncate();
-            if proj.kind == ProjectileKind::FireGrenade {
-                proj.detonate(pos, &mut explosion_writer);
-                spawn_flame_fan(&mut commands, &sprites, pos);
-            } else {
-                proj.detonate(pos, &mut explosion_writer);
+            match proj.kind {
+                ProjectileKind::Beacon => spawn_airstrike(&mut commands, &sprites, pos),
+                ProjectileKind::FireGrenade => {
+                    proj.detonate(pos, &mut explosion_writer);
+                    spawn_flame_fan(&mut commands, &sprites, pos);
+                }
+                _ => proj.detonate(pos, &mut explosion_writer),
             }
             commands.entity(entity).despawn();
             continue;
@@ -444,7 +536,7 @@ pub fn update_projectiles(
                         tf.rotation = Quat::from_rotation_z(proj.lifetime * 10.0);
                         break;
                     }
-                    ProjectileKind::C4 => {
+                    ProjectileKind::C4 | ProjectileKind::Beacon => {
                         proj.stuck = true;
                         proj.vel = Vec2::ZERO;
                         break;
@@ -511,7 +603,7 @@ pub fn update_projectiles(
             let pos = tf.translation.truncate();
             let proj_half = Vec2::splat(3.5);
 
-            if proj.kind == ProjectileKind::C4 {
+            if matches!(proj.kind, ProjectileKind::C4 | ProjectileKind::Beacon) {
                 continue;
             }
 

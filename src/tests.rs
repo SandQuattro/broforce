@@ -340,6 +340,7 @@ fn each_special_spends_one_charge_and_requires_ammo() {
         (Rambro, Grenade, 1),
         (Brommando, Rocket, 5),
         (Broracus, FireGrenade, 1),
+        (Brodell, Beacon, 1),
     ] {
         let mut app = game();
         let mut progress = app.world_mut().resource_mut::<GameProgress>();
@@ -407,6 +408,34 @@ fn incendiary_grenade_leaves_a_fan_of_flames_behind() {
         .filter(|p| p.kind == FireGrenade || p.kind == Flame)
         .count();
     assert!(flames >= 4, "expected the incendiary spray, got {flames}");
+}
+
+#[test]
+fn airstrike_falls_on_the_beacon_and_breaks_ground() {
+    let mut app = game();
+    let id = player(&mut app);
+    // Flat proving ground: dirt floor on bedrock so blasts cannot dig a bottomless pit.
+    let mut map = TileMap::new(24, 12);
+    for x in 0..24 {
+        map.set(x, 0, TileKind::Bedrock);
+        map.set(x, 1, TileKind::Dirt);
+    }
+    app.world_mut().resource_mut::<LevelWorld>().map = map;
+    app.world_mut()
+        .get_mut::<Transform>(id)
+        .unwrap()
+        .translation = TileMap::tile_to_world(8, 2).extend(12.0);
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Brodell;
+    press(&mut app, KeyCode::KeyL);
+    // Beacon fuse (0.55s) plus the missiles' fall from above the map.
+    frames(&mut app, 130);
+    let floor: Vec<i32> = (4..20)
+        .filter(|&x| app.world().resource::<LevelWorld>().map.get_kind(x, 1) == TileKind::Empty)
+        .collect();
+    assert!(
+        !floor.is_empty(),
+        "airstrike must crater the ground around the beacon"
+    );
 }
 
 #[test]

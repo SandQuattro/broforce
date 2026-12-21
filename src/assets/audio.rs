@@ -7,10 +7,6 @@ use bevy::prelude::*;
 #[derive(Resource, Clone)]
 pub struct SoundBank {
     pub rifle: Handle<AudioSource>,
-    #[expect(
-        dead_code,
-        reason = "used by Brodell Walker, added in the next roster commit"
-    )]
     pub shotgun: Handle<AudioSource>,
     pub rocket: Handle<AudioSource>,
     pub flame: Handle<AudioSource>,

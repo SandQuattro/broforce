@@ -18,17 +18,24 @@ pub enum BroType {
     Rambro,
     Brommando,
     Broracus,
+    Brodell,
 }
 
 impl BroType {
     /// Full roster in slot order (matches the roadmap roster table).
-    pub const ALL: [BroType; 3] = [BroType::Rambro, BroType::Brommando, BroType::Broracus];
+    pub const ALL: [BroType; 4] = [
+        BroType::Rambro,
+        BroType::Brommando,
+        BroType::Broracus,
+        BroType::Brodell,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
             BroType::Rambro => "RAMBRO",
             BroType::Brommando => "BROMMANDO",
             BroType::Broracus => "B.A. BRORACUS",
+            BroType::Brodell => "BRODELL WALKER",
         }
     }
 
@@ -37,6 +44,7 @@ impl BroType {
             BroType::Rambro => "M60 + INFANTRY GRENADE",
             BroType::Brommando => "M202 FLASH + ROCKET SALVO",
             BroType::Broracus => "FLAMETHROWER + FIRE GRENADE",
+            BroType::Brodell => "SHOTGUN + AIR STRIKE",
         }
     }
 
@@ -45,6 +53,7 @@ impl BroType {
             BroType::Rambro => 0.095,
             BroType::Brommando => 0.52,
             BroType::Broracus => 0.09,
+            BroType::Brodell => 0.42,
         }
     }
 
@@ -57,6 +66,7 @@ impl BroType {
             BroType::Rambro => sprites.rifle.clone(),
             BroType::Brommando => sprites.launcher.clone(),
             BroType::Broracus => sprites.flamethrower.clone(),
+            BroType::Brodell => sprites.shotgun.clone(),
         }
     }
 }
