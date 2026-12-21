@@ -37,6 +37,9 @@ pub enum ProjectileKind {
     TurkeyBomb,
     Knife,
     Lawgiver,
+    Slug,
+    Machete,
+    Shockwave,
     NeuralWave,
     C4,
     EnemyBullet,
@@ -85,6 +88,8 @@ pub struct MeleeSlash {
     pub stun: f32,
     /// Extra upward launch on hit (uppercut); 0 = default knockback arc.
     pub knockup: f32,
+    /// Horizontal drag towards the attacker (whip); 0 = push away as usual.
+    pub pull: f32,
 }
 
 fn spawn_rocket(
@@ -355,6 +360,7 @@ pub fn fire_primary_weapon(
                     applied: false,
                     stun: 0.0,
                     knockup: 0.0,
+                    pull: 0.0,
                 },
                 Sprite {
                     image: sprites.slash.clone(),
@@ -433,7 +439,7 @@ pub fn fire_primary_weapon(
             ));
             sounds.play(commands, sounds.rifle.clone(), 0.5);
             shake.add_trauma(0.35);
-            150.0
+            55.0
         }
         BroType::Snake => {
             // Silenced MAC-10s: short quiet bursts, no recoil.
@@ -570,6 +576,198 @@ pub fn fire_primary_weapon(
             sounds.play(commands, sounds.rifle.clone(), 0.3);
             shake.add_trauma(0.09);
             14.0
+        }
+        BroType::Indiana => {
+            // Whip: a long-reach lash that yanks enemies towards Indy.
+            commands.spawn((
+                LevelEntity,
+                MeleeSlash {
+                    pos: pos + Vec2::new(facing * 30.0, 0.0),
+                    half_extents: Vec2::new(22.0, 10.0),
+                    damage: 18,
+                    facing,
+                    lifetime: 0.12,
+                    applied: false,
+                    stun: 0.0,
+                    knockup: 0.0,
+                    pull: 210.0,
+                },
+                Sprite {
+                    image: sprites.slash.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(30.0, 14.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x + facing * 30.0, pos.y, Z_FX),
+            ));
+            sounds.play(commands, sounds.melee.clone(), 0.4);
+            6.0
+        }
+        BroType::Ash => {
+            // Boomstick: eight pellets in a wall of buckshot.
+            for i in 0..8 {
+                let angle = (i as f32 - 3.5) * 0.075 + progress.range_f32(-0.02, 0.02);
+                let dir = Vec2::new(facing * angle.cos(), angle.sin()).normalize();
+                let speed = progress.range_f32(260.0, 330.0);
+                commands.spawn((
+                    LevelEntity,
+                    Projectile {
+                        kind: ProjectileKind::Pellet,
+                        vel: dir * speed,
+                        damage: 9,
+                        lifetime: 0.3,
+                        gravity_scale: 0.0,
+                        stuck: false,
+                        smoke_timer: 0.0,
+                        blast_radius: 0.0,
+                        blast_damage: 0,
+                        bounces: 0,
+                        homing: 0.0,
+                    },
+                    Sprite {
+                        image: sprites.bullet.clone(),
+                        flip_x: facing < 0.0,
+                        custom_size: Some(Vec2::new(6.0, 3.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+                ));
+            }
+            spawn_shell_casing(
+                commands,
+                sprites,
+                progress,
+                pos - Vec2::new(facing * 4.0, 0.0),
+                facing,
+            );
+            sounds.play(commands, sounds.shotgun.clone(), 0.55);
+            shake.add_trauma(0.34);
+            80.0
+        }
+        BroType::Anderbro => {
+            // Punch: short reach, launches enemies across the arena.
+            commands.spawn((
+                LevelEntity,
+                MeleeSlash {
+                    pos: pos + Vec2::new(facing * 12.0, 0.0),
+                    half_extents: Vec2::new(10.0, 10.0),
+                    damage: 10,
+                    facing,
+                    lifetime: 0.1,
+                    applied: false,
+                    stun: 0.0,
+                    knockup: 40.0,
+                    pull: 0.0,
+                },
+                Sprite {
+                    image: sprites.slash.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(16.0, 16.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x + facing * 12.0, pos.y, Z_FX),
+            ));
+            sounds.play(commands, sounds.melee.clone(), 0.5);
+            shake.add_trauma(0.12);
+            3.0
+        }
+        BroType::Boondock => {
+            // Dual Berettas: one round from each gun.
+            for spread in [-0.05_f32, 0.05] {
+                let dir = Vec2::new(facing, spread).normalize();
+                commands.spawn((
+                    LevelEntity,
+                    Projectile {
+                        kind: ProjectileKind::Bullet,
+                        vel: dir * 360.0,
+                        damage: 8,
+                        lifetime: 0.8,
+                        gravity_scale: 0.0,
+                        stuck: false,
+                        smoke_timer: 0.0,
+                        blast_radius: 0.0,
+                        blast_damage: 0,
+                        bounces: 0,
+                        homing: 0.0,
+                    },
+                    Sprite {
+                        image: sprites.bullet.clone(),
+                        flip_x: facing < 0.0,
+                        custom_size: Some(Vec2::new(8.0, 3.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+                ));
+            }
+            spawn_shell_casing(
+                commands,
+                sprites,
+                progress,
+                pos - Vec2::new(facing * 4.0, 0.0),
+                facing,
+            );
+            sounds.play(commands, sounds.rifle.clone(), 0.28);
+            shake.add_trauma(0.09);
+            10.0
+        }
+        BroType::Brochete => {
+            // Dual machetes: thrown blades that chop through the crowd.
+            for spread in [-0.06_f32, 0.06] {
+                let dir = Vec2::new(facing, spread).normalize();
+                commands.spawn((
+                    LevelEntity,
+                    Projectile {
+                        kind: ProjectileKind::Machete,
+                        vel: dir * 300.0,
+                        damage: 14,
+                        lifetime: 0.45,
+                        gravity_scale: 0.0,
+                        stuck: false,
+                        smoke_timer: 0.0,
+                        blast_radius: 0.0,
+                        blast_damage: 0,
+                        bounces: 0,
+                        homing: 0.0,
+                    },
+                    Sprite {
+                        image: sprites.machete.clone(),
+                        flip_x: facing < 0.0,
+                        custom_size: Some(Vec2::new(10.0, 4.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+                ));
+            }
+            sounds.play(commands, sounds.melee.clone(), 0.35);
+            shake.add_trauma(0.08);
+            8.0
+        }
+        BroType::Bronan => {
+            // Atlantean sword: a heavy chop that sends enemies flying.
+            commands.spawn((
+                LevelEntity,
+                MeleeSlash {
+                    pos: pos + Vec2::new(facing * 14.0, 0.0),
+                    half_extents: Vec2::new(13.0, 11.0),
+                    damage: 25,
+                    facing,
+                    lifetime: 0.12,
+                    applied: false,
+                    stun: 0.0,
+                    knockup: 140.0,
+                    pull: 0.0,
+                },
+                Sprite {
+                    image: sprites.slash.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(22.0, 22.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x + facing * 14.0, pos.y, Z_FX),
+            ));
+            sounds.play(commands, sounds.melee.clone(), 0.55);
+            shake.add_trauma(0.18);
+            10.0
         }
     }
 }
@@ -756,6 +954,7 @@ pub fn fire_special_weapon(
                     applied: false,
                     stun: 0.0,
                     knockup: 0.0,
+                    pull: 0.0,
                 },
                 Sprite {
                     image: sprites.slash.clone(),
@@ -876,6 +1075,159 @@ pub fn fire_special_weapon(
             sounds.play(commands, sounds.rocket.clone(), 0.45);
             shake.add_trauma(0.2);
             30.0
+        }
+        BroType::Indiana => {
+            // Revolver slug: punches through two enemies in a line.
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::Slug,
+                    vel: Vec2::new(facing * 360.0, 0.0),
+                    damage: 26,
+                    lifetime: 1.0,
+                    gravity_scale: 0.0,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 0.0,
+                    blast_damage: 0,
+                    bounces: 2,
+                    homing: 0.0,
+                },
+                Sprite {
+                    image: sprites.bullet.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(10.0, 4.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+            ));
+            sounds.play(commands, sounds.rifle.clone(), 0.45);
+            shake.add_trauma(0.22);
+            60.0
+        }
+        BroType::Ash => {
+            // Chainsaw Massacre: lunge forward, sawing everything on the way.
+            commands.spawn((
+                LevelEntity,
+                MeleeSlash {
+                    pos: pos + Vec2::new(facing * 34.0, 0.0),
+                    half_extents: Vec2::new(40.0, 12.0),
+                    damage: 28,
+                    facing,
+                    lifetime: 0.14,
+                    applied: false,
+                    stun: 0.0,
+                    knockup: 0.0,
+                    pull: 0.0,
+                },
+                Sprite {
+                    image: sprites.slash.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(36.0, 20.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x + facing * 34.0, pos.y, Z_FX),
+            ));
+            sounds.play(commands, sounds.melee.clone(), 0.6);
+            shake.add_trauma(0.2);
+            -360.0
+        }
+        BroType::Anderbro => {
+            // Bullet Shield: reflect everything for a couple of seconds.
+            0.0
+        }
+        BroType::Boondock => {
+            // Backup: Bro Duce opens up on the nearest target.
+            for dy in [-6.0_f32, 6.0] {
+                commands.spawn((
+                    LevelEntity,
+                    Projectile {
+                        kind: ProjectileKind::Bullet,
+                        vel: Vec2::new(facing * 300.0, dy),
+                        damage: 10,
+                        lifetime: 0.9,
+                        gravity_scale: 0.0,
+                        stuck: false,
+                        smoke_timer: 0.0,
+                        blast_radius: 0.0,
+                        blast_damage: 0,
+                        bounces: 0,
+                        homing: 300.0,
+                    },
+                    Sprite {
+                        image: sprites.bullet.clone(),
+                        flip_x: facing < 0.0,
+                        custom_size: Some(Vec2::new(8.0, 3.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+                ));
+            }
+            sounds.play(commands, sounds.rifle.clone(), 0.4);
+            shake.add_trauma(0.15);
+            12.0
+        }
+        BroType::Brochete => {
+            // Machete Flurry: a rotating fan of thrown blades.
+            for i in 0..10 {
+                let angle = -0.38 + i as f32 * 0.085;
+                let dir = Vec2::new(facing * angle.cos(), angle.sin()).normalize();
+                commands.spawn((
+                    LevelEntity,
+                    Projectile {
+                        kind: ProjectileKind::Machete,
+                        vel: dir * 280.0,
+                        damage: 15,
+                        lifetime: 0.5,
+                        gravity_scale: 0.0,
+                        stuck: false,
+                        smoke_timer: 0.0,
+                        blast_radius: 0.0,
+                        blast_damage: 0,
+                        bounces: 0,
+                        homing: 0.0,
+                    },
+                    Sprite {
+                        image: sprites.machete.clone(),
+                        flip_x: facing < 0.0,
+                        custom_size: Some(Vec2::new(10.0, 4.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+                ));
+            }
+            sounds.play(commands, sounds.melee.clone(), 0.5);
+            shake.add_trauma(0.18);
+            16.0
+        }
+        BroType::Bronan => {
+            // Lunging Slam: hurl Bronan forward, sword first.
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::Shockwave,
+                    vel: Vec2::new(facing * 260.0, 0.0),
+                    damage: 25,
+                    lifetime: 0.55,
+                    gravity_scale: 0.0,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 0.0,
+                    blast_damage: 0,
+                    bounces: 0,
+                    homing: 0.0,
+                },
+                Sprite {
+                    image: sprites.shockwave.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(20.0, 12.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x + facing * 12.0, pos.y + PLAYER_HALF_H, Z_PROJECTILES),
+            ));
+            sounds.play(commands, sounds.melee.clone(), 0.6);
+            shake.add_trauma(0.25);
+            -380.0
         }
     }
 }
@@ -1007,6 +1359,7 @@ pub fn trigger_melee_slash(
             applied: false,
             stun,
             knockup,
+            pull: 0.0,
         },
         Sprite {
             image: sprites.slash.clone(),
@@ -1116,6 +1469,9 @@ pub fn update_projectiles(
                 ProjectileKind::NeuralWave => {
                     // The sweep simply fades; its dazing happens on overlap.
                 }
+                ProjectileKind::Slug => {
+                    // The slug punches through until its pierce budget runs out.
+                }
                 ProjectileKind::Flashbang => {
                     // No blast damage: a wall of light that leaves enemies dazed.
                     explosion_writer.write(ExplosionEvent {
@@ -1211,6 +1567,9 @@ pub fn update_projectiles(
                     | ProjectileKind::Pellet
                     | ProjectileKind::Flame
                     | ProjectileKind::Knife
+                    | ProjectileKind::Slug
+                    | ProjectileKind::Machete
+                    | ProjectileKind::Shockwave
                     | ProjectileKind::EnemyBullet => {
                         if let Some(res) =
                             level_world
@@ -1338,6 +1697,14 @@ pub fn update_projectiles(
                     enemy.confusion = enemy.confusion.max(3.0);
                     continue;
                 }
+                if proj.kind == ProjectileKind::Slug && proj.bounces > 0 {
+                    // The slug punches through and keeps flying.
+                    proj.bounces -= 1;
+                    enemy.hp -= proj.damage;
+                    enemy.hurt_flash = 0.16;
+                    enemy.vel.x += proj.vel.x.signum() * 70.0;
+                    continue;
+                }
                 if proj.blast_radius == 0.0 {
                     if proj.kind == ProjectileKind::Flashbang {
                         // Point-blank pop: daze instead of damage.
@@ -1413,7 +1780,7 @@ pub fn update_melee_slashes(
                 ) {
                     enemy.hp -= slash.damage;
                     enemy.hurt_flash = 0.16;
-                    enemy.vel = Vec2::new(slash.facing * 150.0, 95.0 + slash.knockup);
+                    enemy.vel = Vec2::new(slash.facing * 150.0 - slash.pull, 95.0 + slash.knockup);
                     if slash.stun > 0.0 {
                         enemy.stun = enemy.stun.max(slash.stun);
                     }

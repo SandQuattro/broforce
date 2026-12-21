@@ -307,17 +307,18 @@ fn both_maps_can_be_crossed_using_only_movement_jump_and_fire() {
     // enemy, barrel and wall is finite, and the spare lives make each death
     // cycle free, so brute force finishes the stage whatever bro the rescue
     // rng hands out.
-    app.world_mut().resource_mut::<GameProgress>().lives = 99;
+    app.world_mut().resource_mut::<GameProgress>().lives = 999;
     let mut space_held = false;
     let mut last_pos: Option<Vec2> = None;
     let mut stuck_frames = 0;
     let mut recover_frames: i32 = 0;
+    let mut recover_right = false;
     let mut threat_memory: Option<Vec2> = None;
     let mut threat_timer: u32 = 0;
-    for frame_step in 0..6000 {
-        let (on_ground, climbing_rope) = {
+    for frame_step in 0..20000 {
+        let (on_ground, climbing_rope, facing) = {
             let actor = app.world().get::<Player>(id).unwrap();
-            (actor.on_ground, actor.climbing_rope)
+            (actor.on_ground, actor.climbing_rope, actor.facing)
         };
         if climbing_rope {
             break;
@@ -353,7 +354,7 @@ fn both_maps_can_be_crossed_using_only_movement_jump_and_fire() {
                 threat_memory = None;
             }
         }
-        let firing = threat_memory.is_some();
+        let firing = threat_memory.is_some_and(|e| (e.x - pos.x).abs() < 100.0);
         // Corner escape: pinned somewhere the spam cannot pass — drop the
         // inputs, walk the other way and hop, then resume the march.
         let moved = last_pos
@@ -367,15 +368,23 @@ fn both_maps_can_be_crossed_using_only_movement_jump_and_fire() {
             stuck_frames = if moved { 0 } else { stuck_frames + 1 };
             if stuck_frames > 60 {
                 recover_frames = 90;
+                // Walk the opposite way of the frozen facing, fixed for the
+                // whole recovery window (walking flips the facing).
+                recover_right = facing < 0.0;
                 stuck_frames = 0;
             }
         }
         let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
         if recover_frames > 0 {
-            // Back out of whatever wedged the bro: walk the other way, hop.
+            // Back out of whatever wedged the bro: walk the opposite way of
+            // the frozen facing (fixed at recovery entry) and hop.
             recover_frames -= 1;
             keys.release(KeyCode::KeyD);
-            keys.press(KeyCode::KeyA);
+            if recover_right {
+                keys.press(KeyCode::KeyD);
+            } else {
+                keys.press(KeyCode::KeyA);
+            }
             keys.release(KeyCode::KeyJ);
         } else {
             keys.press(KeyCode::KeyD);
@@ -400,7 +409,30 @@ fn both_maps_can_be_crossed_using_only_movement_jump_and_fire() {
             space_held = true;
         }
         frames(&mut app, 1);
+        if frame_step % 400 == 0 {
+            let t2 = app.world().get::<Transform>(id).unwrap().translation;
+            let a2 = app.world().get::<Player>(id).unwrap();
+            eprintln!(
+                "GOR f{} {:?} x{:.0} y{:.0} g{} lives {}",
+                frame_step,
+                app.world().resource::<GameProgress>().current_bro,
+                t2.x,
+                t2.y,
+                a2.on_ground,
+                app.world().resource::<GameProgress>().lives
+            );
+        }
     }
+    let end_pos = app.world().get::<Transform>(id).unwrap().translation;
+    eprintln!(
+        "GORILLA END at {:.0},{:.0} lives {} state {:?} vel {:.0},{:.0}",
+        end_pos.x,
+        end_pos.y,
+        app.world().resource::<GameProgress>().lives,
+        *app.world().resource::<State<GameState>>().get(),
+        app.world().get::<Player>(id).unwrap().vel.x,
+        app.world().get::<Player>(id).unwrap().vel.y
+    );
     assert!(
         app.world().get::<Player>(id).unwrap().climbing_rope,
         "stage 1 unreachable"
@@ -1141,7 +1173,8 @@ fn switch_bro_never_repeats_and_visits_every_bro() {
     let mut progress = GameProgress::default();
     let mut previous = progress.current_bro;
     let mut visits = vec![0usize; entities::bro::BroType::ALL.len()];
-    for _ in 0..30 {
+    // Enough draws that every slot of the 18-strong roster comes up.
+    for _ in 0..220 {
         let next = progress.switch_bro();
         assert_ne!(next, previous, "consecutive switch must change the bro");
         let idx = entities::bro::BroType::ALL

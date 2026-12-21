@@ -27,11 +27,17 @@ pub enum BroType {
     Snake,
     Brominator,
     Brobocop,
+    Indiana,
+    Ash,
+    Anderbro,
+    Boondock,
+    Brochete,
+    Bronan,
 }
 
 impl BroType {
     /// Full roster in slot order (matches the roadmap roster table).
-    pub const ALL: [BroType; 12] = [
+    pub const ALL: [BroType; 18] = [
         BroType::Rambro,
         BroType::Brommando,
         BroType::Broracus,
@@ -44,6 +50,12 @@ impl BroType {
         BroType::Snake,
         BroType::Brominator,
         BroType::Brobocop,
+        BroType::Indiana,
+        BroType::Ash,
+        BroType::Anderbro,
+        BroType::Boondock,
+        BroType::Brochete,
+        BroType::Bronan,
     ];
 
     pub fn name(self) -> &'static str {
@@ -60,6 +72,12 @@ impl BroType {
             BroType::Snake => "SNAKE BROSKIN",
             BroType::Brominator => "BROMINATOR",
             BroType::Brobocop => "BROBOCOP",
+            BroType::Indiana => "INDIANA BRONES",
+            BroType::Ash => "ASH BROLLIAMS",
+            BroType::Anderbro => "MR. ANDERBRO",
+            BroType::Boondock => "THE BOONDOCK BROS",
+            BroType::Brochete => "BROCHETE",
+            BroType::Bronan => "BRONAN THE BROBARIAN",
         }
     }
 
@@ -77,6 +95,12 @@ impl BroType {
             BroType::Snake => "MAC10S + HOLOGRAM",
             BroType::Brominator => "MINIGUN + ENDOSKELETON",
             BroType::Brobocop => "AUTO-9 + TARGETING",
+            BroType::Indiana => "WHIP + PIERCING REVOLVER",
+            BroType::Ash => "BOOMSTICK + CHAINSAW",
+            BroType::Anderbro => "PUNCH + BULLET SHIELD",
+            BroType::Boondock => "DUAL BERETTAS + BACKUP",
+            BroType::Brochete => "DUAL MACHETES + FLURRY",
+            BroType::Bronan => "ATLANTEAN SWORD + LUNGE",
         }
     }
 
@@ -94,6 +118,12 @@ impl BroType {
             BroType::Snake => 0.09,
             BroType::Brominator => 0.055,
             BroType::Brobocop => 0.12,
+            BroType::Indiana => 0.3,
+            BroType::Ash => 0.5,
+            BroType::Anderbro => 0.22,
+            BroType::Boondock => 0.18,
+            BroType::Brochete => 0.24,
+            BroType::Bronan => 0.4,
         }
     }
 
@@ -119,6 +149,12 @@ impl BroType {
             BroType::Snake => sprites.snake.clone(),
             BroType::Brominator => sprites.brominator.clone(),
             BroType::Brobocop => sprites.robocop.clone(),
+            BroType::Indiana => sprites.indy.clone(),
+            BroType::Ash => sprites.ash.clone(),
+            BroType::Anderbro => sprites.anderbro.clone(),
+            BroType::Boondock => sprites.boondock.clone(),
+            BroType::Brochete => sprites.brochete.clone(),
+            BroType::Bronan => sprites.bronan.clone(),
         }
     }
 }
