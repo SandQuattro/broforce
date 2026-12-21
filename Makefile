@@ -5,7 +5,7 @@
 run: ## Run the game in optimized release mode
 	cargo run --locked --release
 
-extract-assets: ## Extract sprites & tilesets locally from installed /Applications/Broforce.app (gitignored)
+extract-assets: ## Extract sprites, audio WAVs & Level1a locally from /Applications/Broforce.app (gitignored)
 	uv run --with UnityPy --with Pillow python3 scripts/extract_broforce_assets.py
 
 dev: ## Run the game in debug mode
