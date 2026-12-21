@@ -174,6 +174,8 @@ pub struct Player {
     pub invuln_timer: f32,
     /// Seconds the trigger has been held (Brominator spin-up, Brobocop charge).
     pub fire_spinup: f32,
+    /// Seconds of bullet-shield left (Mr. Anderbro); 0 = shield down.
+    pub shield_timer: f32,
     pub anim_time: f32,
     pub dust_timer: f32,
     pub climbing_rope: bool,
@@ -316,6 +318,7 @@ pub fn spawn_player(
                 melee_cooldown: 0.0,
                 invuln_timer: INVULN_DURATION,
                 fire_spinup: 0.0,
+                shield_timer: 0.0,
                 anim_time: 0.0,
                 dust_timer: 0.0,
                 climbing_rope: false,
@@ -366,6 +369,7 @@ pub fn update_player(
     player.special_cooldown = (player.special_cooldown - dt).max(0.0);
     player.melee_cooldown = (player.melee_cooldown - dt).max(0.0);
     player.invuln_timer = (player.invuln_timer - dt).max(0.0);
+    player.shield_timer = (player.shield_timer - dt).max(0.0);
     player.dust_timer = (player.dust_timer - dt).max(0.0);
 
     if inp.move_x.abs() > 0.1 {
@@ -559,7 +563,9 @@ pub fn update_player(
     if inp.shoot_held {
         player.fire_spinup = (player.fire_spinup + dt).min(1.0);
     } else {
-        player.fire_spinup = 0.0;
+        // Forgive the spin-up on release: decay fast instead of resetting, so
+        // burst-firing keeps the minigun warm.
+        player.fire_spinup = (player.fire_spinup - 4.0 * dt).max(0.0);
     }
     if bro == BroType::Brobocop {
         // Auto-9: hold to charge the burst, release to fire it.
@@ -583,7 +589,7 @@ pub fn update_player(
         }
     } else {
         // Brominator's minigun needs its spin-up before the first round flies.
-        let spinup_ready = bro != BroType::Brominator || player.fire_spinup >= 0.5;
+        let spinup_ready = bro != BroType::Brominator || player.fire_spinup >= 0.35;
         if wants_shoot && player.fire_cooldown <= 0.0 && spinup_ready {
             player.fire_cooldown = bro.primary_cooldown();
             let recoil = fire_primary_weapon(
@@ -624,6 +630,10 @@ pub fn update_player(
             BroType::Brominator => {
                 // Endoskeleton: shed the flesh, shrug off everything for 5.5s.
                 player.invuln_timer = player.invuln_timer.max(5.5);
+            }
+            BroType::Anderbro => {
+                // Bullet Shield: catch and return fire for a couple seconds.
+                player.shield_timer = player.shield_timer.max(2.5);
             }
             _ => {}
         }

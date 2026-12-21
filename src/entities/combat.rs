@@ -439,7 +439,7 @@ pub fn fire_primary_weapon(
             ));
             sounds.play(commands, sounds.rifle.clone(), 0.5);
             shake.add_trauma(0.35);
-            55.0
+            35.0
         }
         BroType::Snake => {
             // Silenced MAC-10s: short quiet bursts, no recoil.
@@ -508,7 +508,7 @@ pub fn fire_primary_weapon(
             );
             sounds.play(commands, sounds.rifle.clone(), 0.4);
             shake.add_trauma(0.08);
-            90.0
+            28.0
         }
         BroType::Brobocop => {
             // Auto-9: tap for single shots, release a charge for a cone burst.
@@ -1644,6 +1644,15 @@ pub fn update_projectiles(
                 let Ok((mut player, mut ptf)) = player_q.single_mut() else {
                     continue;
                 };
+                // Mr. Anderbro's bullet shield: catch incoming fire and hurl
+                // it back as a player-owned round (can't re-trigger the shield).
+                if player.shield_timer > 0.0 && pos.distance(ptf.translation.truncate()) <= 30.0 {
+                    proj.kind = ProjectileKind::Bullet;
+                    proj.vel.x = -proj.vel.x * 1.3;
+                    proj.vel.y = -proj.vel.y * 0.4;
+                    sprite.flip_x = proj.vel.x > 0.0;
+                    continue;
+                }
                 if !aabb_overlaps(
                     pos,
                     proj_half,
