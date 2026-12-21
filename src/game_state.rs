@@ -116,6 +116,12 @@ impl GameProgress {
     }
 }
 
+/// Active Time Bro slow-field: enemies and their fire crawl while it lasts.
+#[derive(Resource, Debug, Clone, Copy, Default)]
+pub struct TimeSlow {
+    pub timer: f32,
+}
+
 /// Message requesting a level load / reload.
 #[derive(Message, Debug, Clone, Copy)]
 pub struct LoadLevelRequest {

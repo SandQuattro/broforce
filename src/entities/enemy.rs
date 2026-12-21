@@ -7,7 +7,7 @@ use crate::constants::{
     BOMBER_SPEED, ENEMY_HALF_H, ENEMY_HALF_W, GRAVITY, GRUNT_SPEED, HEAVY_SPEED, MAX_FALL_SPEED,
     TILE_SIZE, Z_ALERT, Z_ENEMIES, Z_PROJECTILES,
 };
-use crate::game_state::{ExplosionEvent, GameProgress, LevelEntity};
+use crate::game_state::{ExplosionEvent, GameProgress, LevelEntity, TimeSlow};
 use crate::juice::{Hitstop, spawn_burst_particles, spawn_muzzle_flash};
 use crate::world::LevelWorld;
 use crate::world::levels::EnemySpawnKind;
@@ -219,6 +219,7 @@ pub fn update_enemies(
     sprites: Res<GameSprites>,
     sounds: Res<SoundBank>,
     mut explosions: MessageWriter<ExplosionEvent>,
+    time_slow: Option<Res<TimeSlow>>,
     player: Query<&Transform, (With<Player>, Without<Enemy>)>,
     turkeys: Query<&Transform, (With<Lure>, Without<Enemy>)>,
     mut enemies: Query<(Entity, &mut Enemy, &mut Transform, &mut Sprite)>,
@@ -228,7 +229,12 @@ pub fn update_enemies(
     }
     let Ok(player) = player.single() else { return };
     let target = player_target(&progress, player.translation.truncate());
-    let dt = time.delta_secs().min(0.05);
+    let world_crawl = time_slow
+        .as_deref()
+        .filter(|s| s.timer > 0.0)
+        .map(|_| 0.35)
+        .unwrap_or(1.0);
+    let dt = (time.delta_secs() * world_crawl).min(0.05);
     for (entity, mut enemy, mut transform, mut sprite) in &mut enemies {
         let mut pos = transform.translation.truncate();
         let was_alert = enemy.attack_timer.is_some();

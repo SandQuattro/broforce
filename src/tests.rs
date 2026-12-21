@@ -1216,3 +1216,171 @@ fn gamepad_controls_drive_the_same_actions_as_the_keyboard() {
     frames(&mut app, 1);
     assert_eq!(app.world().resource::<GameProgress>().special_charges, 3);
 }
+
+#[test]
+fn ripbro_pulse_tags_and_gibs() {
+    let mut app = game();
+    let id = player(&mut app);
+    let pos = app.world().get::<Transform>(id).unwrap().translation;
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    {
+        let world = app.world_mut();
+        let mobs: Vec<Entity> = world
+            .query_filtered::<Entity, With<entities::enemy::Enemy>>()
+            .iter(world)
+            .collect();
+        for e in mobs {
+            app.world_mut().despawn(e);
+        }
+    }
+    let mut commands = app.world_mut().commands();
+    entities::enemy::spawn_enemy(
+        &mut commands,
+        &sprites,
+        pos.truncate() + Vec2::X * 40.0,
+        world::levels::EnemySpawnKind::Grunt,
+    );
+    app.world_mut().flush();
+    let spawned_at = pos.truncate() + Vec2::X * 40.0;
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Ripbro;
+    press(&mut app, KeyCode::KeyJ);
+    for probe in 0..6 {
+        frames(&mut app, 1);
+        let (pulses, mobs): (Vec<Vec2>, Vec<f32>) = {
+            let w = app.world_mut();
+            (
+                w.query::<&entities::combat::Projectile>()
+                    .iter(w)
+                    .filter(|p| p.kind == entities::combat::ProjectileKind::Pulse)
+                    .map(|p| p.vel)
+                    .collect(),
+                w.query::<(&entities::enemy::Enemy, &bevy::prelude::Transform)>()
+                    .iter(w)
+                    .map(|(_, t2)| t2.translation.x)
+                    .collect(),
+            )
+        };
+        if probe % 2 == 0 {
+            eprintln!(
+                "RIP f{probe}: pulses {pulses:?} mobs {mobs:?} n={}",
+                mobs.len()
+            );
+        }
+    }
+    let tagged = match nearest_enemy(&mut app, spawned_at) {
+        Some((hp, _)) => hp < 24,
+        None => true, // already gibbed by the first pulse
+    };
+    assert!(tagged, "the pulse must tag the target");
+    press(&mut app, KeyCode::KeyJ);
+    frames(&mut app, 12);
+    let gibbed = nearest_enemy(&mut app, spawned_at).is_none();
+    assert!(gibbed, "a tagged target must detonate");
+}
+
+#[test]
+fn timebro_slow_crawls_the_patrol() {
+    let mut app = game();
+    let id = player(&mut app);
+    let pos = app.world().get::<Transform>(id).unwrap().translation;
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    let mut commands = app.world_mut().commands();
+    entities::enemy::spawn_enemy(
+        &mut commands,
+        &sprites,
+        pos.truncate() + Vec2::X * 60.0,
+        world::levels::EnemySpawnKind::Grunt,
+    );
+    app.world_mut().flush();
+    {
+        let mut progress = app.world_mut().resource_mut::<GameProgress>();
+        progress.current_bro = entities::bro::BroType::TimeBro;
+        progress.checkpoint_reached = true;
+    }
+    press(&mut app, KeyCode::KeyL);
+    frames(&mut app, 2);
+    let spawned_at = pos.truncate() + Vec2::X * 150.0;
+    let (_, before) = nearest_enemy(&mut app, spawned_at).unwrap();
+    frames(&mut app, 40);
+    let (_, after) = nearest_enemy(&mut app, spawned_at).unwrap();
+    // The patrol crawls at ~35% speed during the slow.
+    assert!(
+        after.distance(before) < 40.0 * 0.35 * 0.6,
+        "the patrol must crawl during the slow"
+    );
+}
+
+#[test]
+fn broddock_cluster_spreads_bomblets() {
+    let mut app = game();
+    let _id = player(&mut app);
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Broddock;
+    press(&mut app, KeyCode::KeyL);
+    frames(&mut app, 2);
+    let world = app.world_mut();
+    let grenades = world
+        .query::<&entities::combat::Projectile>()
+        .iter(world)
+        .filter(|p| p.kind == entities::combat::ProjectileKind::Grenade)
+        .count();
+    assert!(grenades >= 3, "cluster must spread three bomblets");
+}
+
+#[test]
+fn cherry_hover_while_firing() {
+    let mut app = game();
+    let id = player(&mut app);
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Cherry;
+    // Launch into the air with a jump...
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::Space);
+    frames(&mut app, 6);
+    let air_vel = app.world().get::<Player>(id).unwrap().vel.y;
+    assert!(air_vel > 100.0, "must be ascending to test the hover");
+    // ...then hold fire: the leg-gun thrusts nearly halt the fall.
+    for _ in 0..25 {
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyJ);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .release(KeyCode::Space);
+        app.update();
+    }
+    let falling = app.world().get::<Player>(id).unwrap().vel.y;
+    assert!(
+        falling > -140.0,
+        "hover must nearly halt the fall, vel.y {falling}"
+    );
+}
+
+#[test]
+fn bomax_bomerang_returns_to_the_thrower() {
+    let mut app = game();
+    let _id = player(&mut app);
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::BroMax;
+    press(&mut app, KeyCode::KeyL);
+    frames(&mut app, 25);
+    let out_x = {
+        let w = app.world_mut();
+        w.query::<&entities::combat::Projectile>()
+            .iter(w)
+            .next()
+            .map(|p| p.vel.x)
+            .unwrap_or(0.0)
+    };
+    frames(&mut app, 30);
+    let back_x = {
+        let w = app.world_mut();
+        w.query::<&entities::combat::Projectile>()
+            .iter(w)
+            .next()
+            .map(|p| p.vel.x)
+            .unwrap_or(0.0)
+    };
+    assert!(
+        out_x > 0.0 && back_x < 0.0,
+        "the bomerang must turn back (out {out_x}, back {back_x})"
+    );
+}

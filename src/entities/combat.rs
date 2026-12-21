@@ -8,7 +8,7 @@ use crate::constants::{
 use crate::entities::bro::{BroType, Player, kill_or_respawn_player};
 use crate::entities::enemy::Enemy;
 use crate::entities::props::{BroCage, ExplosiveBarrel, rescue_bro_cage};
-use crate::game_state::{ExplosionEvent, GameProgress, GameState, LevelEntity};
+use crate::game_state::{ExplosionEvent, GameProgress, GameState, LevelEntity, TimeSlow};
 use crate::juice::{
     Hitstop, ScreenShake, spawn_burst_particles, spawn_muzzle_flash, spawn_shell_casing,
     spawn_smoke_puff, spawn_tile_debris,
@@ -38,6 +38,9 @@ pub enum ProjectileKind {
     Knife,
     Lawgiver,
     Slug,
+    Pulse,
+    FirePellet,
+    Bomerang,
     Machete,
     Shockwave,
     NeuralWave,
@@ -769,6 +772,224 @@ pub fn fire_primary_weapon(
             shake.add_trauma(0.18);
             10.0
         }
+        BroType::Ripbro => {
+            // Pulse rifle: tag-and-gib. A hit stuns briefly; a stunned target
+            // detonates from the next round.
+            let spread = progress.range_f32(-0.03, 0.03);
+            let dir = Vec2::new(facing, spread).normalize();
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::Pulse,
+                    vel: dir * 380.0,
+                    damage: 2,
+                    lifetime: 0.8,
+                    gravity_scale: 0.0,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 0.0,
+                    blast_damage: 0,
+                    bounces: 0,
+                    homing: 0.0,
+                },
+                Sprite {
+                    image: sprites.bullet.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(8.0, 3.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+            ));
+            spawn_shell_casing(
+                commands,
+                sprites,
+                progress,
+                pos - Vec2::new(facing * 4.0, 0.0),
+                facing,
+            );
+            sounds.play(commands, sounds.rifle.clone(), 0.3);
+            shake.add_trauma(0.1);
+            8.0
+        }
+        BroType::TimeBro => {
+            // Timecop Broretta: a burst of light rounds.
+            for i in 0..3 {
+                let spread = progress.range_f32(-0.06, 0.06);
+                let dir = Vec2::new(facing, spread).normalize();
+                commands.spawn((
+                    LevelEntity,
+                    Projectile {
+                        kind: ProjectileKind::Bullet,
+                        vel: dir * 400.0,
+                        damage: 5,
+                        lifetime: 0.55,
+                        gravity_scale: 0.0,
+                        stuck: false,
+                        smoke_timer: 0.0,
+                        blast_radius: 0.0,
+                        blast_damage: 0,
+                        bounces: 0,
+                        homing: 0.0,
+                    },
+                    Sprite {
+                        image: sprites.bullet.clone(),
+                        flip_x: facing < 0.0,
+                        custom_size: Some(Vec2::new(7.0, 3.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y + (i as f32 - 1.0) * 1.5, Z_PROJECTILES),
+                ));
+            }
+            spawn_shell_casing(
+                commands,
+                sprites,
+                progress,
+                pos - Vec2::new(facing * 4.0, 0.0),
+                facing,
+            );
+            sounds.play(commands, sounds.rifle.clone(), 0.25);
+            shake.add_trauma(0.07);
+            6.0
+        }
+        BroType::Broniversal => {
+            // Protector: a shove-full of buckshot.
+            for i in 0..4 {
+                let angle = (i as f32 - 1.5) * 0.08;
+                let dir = Vec2::new(facing * angle.cos(), angle.sin()).normalize();
+                commands.spawn((
+                    LevelEntity,
+                    Projectile {
+                        kind: ProjectileKind::Pellet,
+                        vel: dir * 300.0,
+                        damage: 8,
+                        lifetime: 0.32,
+                        gravity_scale: 0.0,
+                        stuck: false,
+                        smoke_timer: 0.0,
+                        blast_radius: 0.0,
+                        blast_damage: 0,
+                        bounces: 0,
+                        homing: 0.0,
+                    },
+                    Sprite {
+                        image: sprites.bullet.clone(),
+                        flip_x: facing < 0.0,
+                        custom_size: Some(Vec2::new(6.0, 3.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+                ));
+            }
+            spawn_shell_casing(
+                commands,
+                sprites,
+                progress,
+                pos - Vec2::new(facing * 4.0, 0.0),
+                facing,
+            );
+            sounds.play(commands, sounds.shotgun.clone(), 0.45);
+            shake.add_trauma(0.28);
+            70.0
+        }
+        BroType::Broddock => {
+            // Grenade launcher: quick, sharp little grenades.
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::Grenade,
+                    vel: Vec2::new(facing * 210.0, 160.0),
+                    damage: 10,
+                    lifetime: 0.9,
+                    gravity_scale: 0.7,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 34.0,
+                    blast_damage: 70,
+                    bounces: 0,
+                    homing: 0.0,
+                },
+                Sprite {
+                    image: sprites.grenade.clone(),
+                    custom_size: Some(Vec2::new(7.0, 7.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y + 3.0, Z_PROJECTILES),
+            ));
+            sounds.play(commands, sounds.rocket.clone(), 0.3);
+            shake.add_trauma(0.14);
+            16.0
+        }
+        BroType::Cherry => {
+            // Machine-gun leg: rapid rounds with a light kick.
+            let spread = progress.range_f32(-0.06, 0.06);
+            let dir = Vec2::new(facing, spread).normalize();
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::Bullet,
+                    vel: dir * 400.0,
+                    damage: 5,
+                    lifetime: 0.5,
+                    gravity_scale: 0.0,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 0.0,
+                    blast_damage: 0,
+                    bounces: 0,
+                    homing: 0.0,
+                },
+                Sprite {
+                    image: sprites.bullet.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(7.0, 3.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+            ));
+            sounds.play(commands, sounds.rifle.clone(), 0.16);
+            shake.add_trauma(0.05);
+            5.0
+        }
+        BroType::BroMax => {
+            // Dragon's Breath: buckshot that leaves burning ground.
+            for i in 0..5 {
+                let angle = (i as f32 - 2.0) * 0.07;
+                let dir = Vec2::new(facing * angle.cos(), angle.sin()).normalize();
+                commands.spawn((
+                    LevelEntity,
+                    Projectile {
+                        kind: ProjectileKind::FirePellet,
+                        vel: dir * 300.0,
+                        damage: 7,
+                        lifetime: 0.35,
+                        gravity_scale: 0.0,
+                        stuck: false,
+                        smoke_timer: 0.0,
+                        blast_radius: 0.0,
+                        blast_damage: 0,
+                        bounces: 0,
+                        homing: 0.0,
+                    },
+                    Sprite {
+                        image: sprites.bullet.clone(),
+                        flip_x: facing < 0.0,
+                        custom_size: Some(Vec2::new(7.0, 3.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+                ));
+            }
+            spawn_shell_casing(
+                commands,
+                sprites,
+                progress,
+                pos - Vec2::new(facing * 4.0, 0.0),
+                facing,
+            );
+            sounds.play(commands, sounds.shotgun.clone(), 0.5);
+            shake.add_trauma(0.3);
+            65.0
+        }
     }
 }
 /// Fires the current Bro's special ability (uses 1 charge) and returns recoil.
@@ -1229,6 +1450,135 @@ pub fn fire_special_weapon(
             shake.add_trauma(0.25);
             -380.0
         }
+        BroType::Ripbro => {
+            // Flamethrower: a hissing wall of fire.
+            for &angle in &[-0.14_f32, 0.0, 0.14] {
+                let dir = Vec2::new(facing * angle.cos(), angle.sin()).normalize();
+                commands.spawn((
+                    LevelEntity,
+                    Projectile {
+                        kind: ProjectileKind::Flame,
+                        vel: dir * 240.0,
+                        damage: 8,
+                        lifetime: 0.42,
+                        gravity_scale: 0.0,
+                        stuck: false,
+                        smoke_timer: 0.0,
+                        blast_radius: 0.0,
+                        blast_damage: 0,
+                        bounces: 0,
+                        homing: 0.0,
+                    },
+                    Sprite {
+                        image: sprites.flame.clone(),
+                        flip_x: facing < 0.0,
+                        custom_size: Some(Vec2::new(9.0, 9.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+                ));
+            }
+            sounds.play(commands, sounds.flame.clone(), 0.4);
+            shake.add_trauma(0.08);
+            4.0
+        }
+        BroType::TimeBro => {
+            // Time Slow: the world crawls for eight seconds. The timer ticks
+            // down in update_player.
+            commands.insert_resource(TimeSlow { timer: 8.0 });
+            sounds.play(commands, sounds.jump.clone(), 0.35);
+            0.0
+        }
+        BroType::Broniversal => {
+            // Adrenaline: sprint faster and fire quicker for a few seconds.
+            0.0
+        }
+        BroType::Broddock => {
+            // Cluster Bomb: three bomblets in one throw.
+            for (vx, vy) in [(190.0_f32, 200.0), (120.0, 230.0), (60.0, 170.0)] {
+                commands.spawn((
+                    LevelEntity,
+                    Projectile {
+                        kind: ProjectileKind::Grenade,
+                        vel: Vec2::new(facing * vx, vy),
+                        damage: 8,
+                        lifetime: 1.0,
+                        gravity_scale: 0.72,
+                        stuck: false,
+                        smoke_timer: 0.0,
+                        blast_radius: 30.0,
+                        blast_damage: 55,
+                        bounces: 0,
+                        homing: 0.0,
+                    },
+                    Sprite {
+                        image: sprites.grenade.clone(),
+                        custom_size: Some(Vec2::new(6.0, 6.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y + 3.0, Z_PROJECTILES),
+                ));
+            }
+            sounds.play(commands, sounds.rocket.clone(), 0.35);
+            18.0
+        }
+        BroType::Cherry => {
+            // Rocket Jump: a round under the boots and an upwards kick.
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::Rocket,
+                    vel: Vec2::new(facing * 30.0, -260.0),
+                    damage: 10,
+                    lifetime: 0.6,
+                    gravity_scale: 0.0,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 30.0,
+                    blast_damage: 30,
+                    bounces: 0,
+                    homing: 0.0,
+                },
+                Sprite {
+                    image: sprites.rocket.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(12.0, 6.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y - PLAYER_HALF_H - 2.0, Z_PROJECTILES),
+            ));
+            sounds.play(commands, sounds.rocket.clone(), 0.5);
+            shake.add_trauma(0.2);
+            6.0
+        }
+        BroType::BroMax => {
+            // Bromerang: flies out, spins, comes back to the thrower.
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::Bomerang,
+                    vel: Vec2::new(facing * 240.0, 0.0),
+                    damage: 6,
+                    lifetime: 1.4,
+                    gravity_scale: 0.0,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 0.0,
+                    blast_damage: 0,
+                    bounces: 0,
+                    homing: 0.0,
+                },
+                Sprite {
+                    image: sprites.bomerang.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(10.0, 6.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+            ));
+            sounds.play(commands, sounds.jump.clone(), 0.3);
+            10.0
+        }
     }
 }
 
@@ -1408,6 +1758,18 @@ pub fn update_projectiles(
     for (entity, mut proj, mut tf, mut sprite) in &mut proj_q {
         proj.lifetime -= dt;
 
+        // The bomerang flies out, then steers back to the thrower's hands.
+        if proj.kind == ProjectileKind::Bomerang
+            && proj.lifetime < 0.7
+            && let Ok((_, ptf)) = player_q.single_mut()
+        {
+            let desired = (ptf.translation.truncate() - tf.translation.truncate())
+                .normalize_or_zero()
+                * 300.0;
+            let steer = (desired - proj.vel) * 0.15;
+            proj.vel += steer;
+        }
+
         // Homing rounds steer toward the nearest living enemy (Lawgiver, RC
         // missile, Brobocop's targeting salvo).
         if proj.homing > 0.0
@@ -1547,6 +1909,37 @@ pub fn update_projectiles(
                         // The sweep ignores terrain and flies its full arc.
                         break;
                     }
+                    ProjectileKind::FirePellet => {
+                        // Dragon's Breath: scorches the ground where it lands.
+                        commands.spawn((
+                            LevelEntity,
+                            Projectile {
+                                kind: ProjectileKind::Flame,
+                                vel: Vec2::new(0.0, -30.0),
+                                damage: 6,
+                                lifetime: 0.4,
+                                gravity_scale: 0.0,
+                                stuck: false,
+                                smoke_timer: 0.0,
+                                blast_radius: 0.0,
+                                blast_damage: 0,
+                                bounces: 0,
+                                homing: 0.0,
+                            },
+                            Sprite {
+                                image: sprites.flame.clone(),
+                                custom_size: Some(Vec2::new(8.0, 8.0)),
+                                ..default()
+                            },
+                            Transform::from_xyz(next_pos.x, next_pos.y, Z_PROJECTILES),
+                        ));
+                        commands.entity(entity).despawn();
+                        break;
+                    }
+                    ProjectileKind::Bomerang => {
+                        // The bomerang flies over everything until it returns.
+                        break;
+                    }
                     ProjectileKind::Lawgiver => {
                         // Ricochet off the wall once, then despawn like a bullet.
                         if proj.bounces > 0 {
@@ -1563,7 +1956,8 @@ pub fn update_projectiles(
                         }
                         break;
                     }
-                    ProjectileKind::Bullet
+                    ProjectileKind::Pulse
+                    | ProjectileKind::Bullet
                     | ProjectileKind::Pellet
                     | ProjectileKind::Flame
                     | ProjectileKind::Knife
@@ -1704,6 +2098,18 @@ pub fn update_projectiles(
                 if proj.kind == ProjectileKind::NeuralWave {
                     // The sweep keeps flying, dazing everyone it passes.
                     enemy.confusion = enemy.confusion.max(3.0);
+                    continue;
+                }
+                if proj.kind == ProjectileKind::Pulse {
+                    // Tag-and-gib: the first hit stuns, the next detonates the
+                    // target.
+                    if enemy.stun > 0.1 {
+                        enemy.hp -= 40;
+                    } else {
+                        enemy.stun = enemy.stun.max(0.6);
+                        enemy.hp -= proj.damage;
+                    }
+                    enemy.hurt_flash = 0.14;
                     continue;
                 }
                 if proj.kind == ProjectileKind::Slug && proj.bounces > 0 {

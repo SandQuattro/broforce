@@ -9,7 +9,7 @@ mod world;
 use bevy::{input::InputSystems, prelude::*};
 use constants::{WINDOW_HEIGHT, WINDOW_WIDTH};
 use entities::bro::{ActionInput, read_action_input};
-use game_state::{ExplosionEvent, GameProgress, GameState, LoadLevelRequest};
+use game_state::{ExplosionEvent, GameProgress, GameState, LoadLevelRequest, TimeSlow};
 
 fn main() {
     App::new()
@@ -37,6 +37,7 @@ impl Plugin for GamePlugin {
         app.init_state::<GameState>()
             .init_resource::<GameProgress>()
             .init_resource::<ActionInput>()
+            .init_resource::<TimeSlow>()
             .add_message::<LoadLevelRequest>()
             .add_message::<ExplosionEvent>()
             .add_systems(PreUpdate, session_input.after(InputSystems))

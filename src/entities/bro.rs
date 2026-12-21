@@ -8,7 +8,7 @@ use crate::constants::{
     Z_PLAYER,
 };
 use crate::entities::combat::{fire_primary_weapon, fire_special_weapon, trigger_melee_slash};
-use crate::game_state::{GameProgress, GameState, LevelEntity};
+use crate::game_state::{GameProgress, GameState, LevelEntity, TimeSlow};
 use crate::juice::{Hitstop, ScreenShake, spawn_burst_particles};
 use crate::world::LevelWorld;
 use crate::world::physics::{move_and_collide, overlaps_hazard, overlaps_ladder};
@@ -33,11 +33,17 @@ pub enum BroType {
     Boondock,
     Brochete,
     Bronan,
+    Ripbro,
+    TimeBro,
+    Broniversal,
+    Broddock,
+    Cherry,
+    BroMax,
 }
 
 impl BroType {
     /// Full roster in slot order (matches the roadmap roster table).
-    pub const ALL: [BroType; 18] = [
+    pub const ALL: [BroType; 24] = [
         BroType::Rambro,
         BroType::Brommando,
         BroType::Broracus,
@@ -56,6 +62,12 @@ impl BroType {
         BroType::Boondock,
         BroType::Brochete,
         BroType::Bronan,
+        BroType::Ripbro,
+        BroType::TimeBro,
+        BroType::Broniversal,
+        BroType::Broddock,
+        BroType::Cherry,
+        BroType::BroMax,
     ];
 
     pub fn name(self) -> &'static str {
@@ -78,6 +90,12 @@ impl BroType {
             BroType::Boondock => "THE BOONDOCK BROS",
             BroType::Brochete => "BROCHETE",
             BroType::Bronan => "BRONAN THE BROBARIAN",
+            BroType::Ripbro => "ELLEN RIPBRO",
+            BroType::TimeBro => "TIME BRO",
+            BroType::Broniversal => "BRONIVERSAL SOLDIER",
+            BroType::Broddock => "COL. JAMES BRODDOCK",
+            BroType::Cherry => "CHERRY BROLING",
+            BroType::BroMax => "BRO MAX",
         }
     }
 
@@ -101,6 +119,12 @@ impl BroType {
             BroType::Boondock => "DUAL BERETTAS + BACKUP",
             BroType::Brochete => "DUAL MACHETES + FLURRY",
             BroType::Bronan => "ATLANTEAN SWORD + LUNGE",
+            BroType::Ripbro => "PULSE RIFLE + FLAMETHROWER",
+            BroType::TimeBro => "BRORETTA + TIME SLOW",
+            BroType::Broniversal => "PROTECTOR + ADRENALINE",
+            BroType::Broddock => "GRENADE LAUNCHER + CLUSTER",
+            BroType::Cherry => "LEG MG + ROCKET JUMP",
+            BroType::BroMax => "DRAGON BREATH + BROMERANG",
         }
     }
 
@@ -124,6 +148,12 @@ impl BroType {
             BroType::Boondock => 0.18,
             BroType::Brochete => 0.24,
             BroType::Bronan => 0.4,
+            BroType::Ripbro => 0.12,
+            BroType::TimeBro => 0.22,
+            BroType::Broniversal => 0.32,
+            BroType::Broddock => 0.2,
+            BroType::Cherry => 0.09,
+            BroType::BroMax => 0.44,
         }
     }
 
@@ -155,6 +185,12 @@ impl BroType {
             BroType::Boondock => sprites.boondock.clone(),
             BroType::Brochete => sprites.brochete.clone(),
             BroType::Bronan => sprites.bronan.clone(),
+            BroType::Ripbro => sprites.ripbro.clone(),
+            BroType::TimeBro => sprites.timebro.clone(),
+            BroType::Broniversal => sprites.broniversal.clone(),
+            BroType::Broddock => sprites.broddock.clone(),
+            BroType::Cherry => sprites.cherry.clone(),
+            BroType::BroMax => sprites.bromax.clone(),
         }
     }
 }
@@ -176,6 +212,8 @@ pub struct Player {
     pub fire_spinup: f32,
     /// Seconds of bullet-shield left (Mr. Anderbro); 0 = shield down.
     pub shield_timer: f32,
+    /// Seconds of adrenaline left (Broniversal); 0 = normal pace.
+    pub adrenaline_timer: f32,
     pub anim_time: f32,
     pub dust_timer: f32,
     pub climbing_rope: bool,
@@ -319,6 +357,7 @@ pub fn spawn_player(
                 invuln_timer: INVULN_DURATION,
                 fire_spinup: 0.0,
                 shield_timer: 0.0,
+                adrenaline_timer: 0.0,
                 anim_time: 0.0,
                 dust_timer: 0.0,
                 climbing_rope: false,
@@ -342,6 +381,7 @@ pub fn update_player(
     hitstop: Res<Hitstop>,
     level_world: Res<LevelWorld>,
     mut progress: ResMut<GameProgress>,
+    slow_field: Option<ResMut<TimeSlow>>,
     mut shake: ResMut<ScreenShake>,
     mut next_state: ResMut<NextState<GameState>>,
     sprites: Res<GameSprites>,
@@ -370,12 +410,32 @@ pub fn update_player(
     player.melee_cooldown = (player.melee_cooldown - dt).max(0.0);
     player.invuln_timer = (player.invuln_timer - dt).max(0.0);
     player.shield_timer = (player.shield_timer - dt).max(0.0);
+    player.adrenaline_timer = (player.adrenaline_timer - dt).max(0.0);
     player.dust_timer = (player.dust_timer - dt).max(0.0);
 
     if inp.move_x.abs() > 0.1 {
         player.facing = inp.move_x.signum();
     }
 
+    let bro = progress.current_bro;
+    let adrenaline = player.adrenaline_timer > 0.0;
+    let run_speed = if adrenaline {
+        PLAYER_RUN_SPEED * 1.45
+    } else {
+        PLAYER_RUN_SPEED
+    };
+    let slow_active = slow_field
+        .as_deref()
+        .map(|s| s.timer > 0.0)
+        .unwrap_or(false);
+    if slow_active && let Some(mut slow) = slow_field {
+        slow.timer = (slow.timer - dt).max(0.0);
+        if slow.timer <= 0.0 {
+            commands.remove_resource::<TimeSlow>();
+        }
+    } else if slow_field.as_deref().is_some_and(|s| s.timer <= 0.0) {
+        commands.remove_resource::<TimeSlow>();
+    }
     // Coyote time & jump buffer
     if player.on_ground {
         player.coyote_timer = COYOTE_TIME;
@@ -408,7 +468,7 @@ pub fn update_player(
         }
     } else {
         // Horizontal movement with snappy ground/air acceleration
-        let target_vx = inp.move_x * PLAYER_RUN_SPEED;
+        let target_vx = inp.move_x * run_speed;
         let accel = if player.on_ground {
             PLAYER_ACCEL_GROUND
         } else {
@@ -512,6 +572,11 @@ pub fn update_player(
         if !inp.jump_held && player.vel.y > 140.0 {
             player.vel.y *= 0.65;
         }
+
+        // Cherry's machine-gun leg: holding fire mid-air nearly halts her fall.
+        if bro == BroType::Cherry && inp.shoot_held && !player.on_ground {
+            player.vel.y = player.vel.y.max(-60.0);
+        }
     }
 
     // Resolve tilemap collision
@@ -557,7 +622,6 @@ pub fn update_player(
 
     // Weapons: Primary, Special, Melee
     let fire_pos = tf.translation.truncate() + Vec2::new(player.facing * 8.0, 0.5);
-    let bro = progress.current_bro;
     let wants_shoot = inp.shoot_held || inp.shoot_just_pressed;
     let was_charging = player.fire_spinup;
     if inp.shoot_held {
@@ -572,7 +636,11 @@ pub fn update_player(
         if !inp.shoot_held && was_charging > 0.0 {
             let charged = was_charging >= 0.5;
             if player.fire_cooldown <= 0.0 {
-                player.fire_cooldown = bro.primary_cooldown();
+                player.fire_cooldown = if adrenaline {
+                    bro.primary_cooldown() * 0.5
+                } else {
+                    bro.primary_cooldown()
+                };
                 let recoil = fire_primary_weapon(
                     &mut commands,
                     &sprites,
@@ -591,7 +659,11 @@ pub fn update_player(
         // Brominator's minigun needs its spin-up before the first round flies.
         let spinup_ready = bro != BroType::Brominator || player.fire_spinup >= 0.35;
         if wants_shoot && player.fire_cooldown <= 0.0 && spinup_ready {
-            player.fire_cooldown = bro.primary_cooldown();
+            player.fire_cooldown = if adrenaline {
+                bro.primary_cooldown() * 0.5
+            } else {
+                bro.primary_cooldown()
+            };
             let recoil = fire_primary_weapon(
                 &mut commands,
                 &sprites,
@@ -634,6 +706,18 @@ pub fn update_player(
             BroType::Anderbro => {
                 // Bullet Shield: catch and return fire for a couple seconds.
                 player.shield_timer = player.shield_timer.max(2.5);
+            }
+            BroType::TimeBro => {
+                // Time Slow: the world crawls for eight seconds.
+                commands.insert_resource(TimeSlow { timer: 8.0 });
+            }
+            BroType::Broniversal => {
+                // Adrenaline: sprint faster, fire quicker for four seconds.
+                player.adrenaline_timer = player.adrenaline_timer.max(4.0);
+            }
+            BroType::Cherry => {
+                // Rocket Jump: the blast kicks Cherry into the air.
+                player.vel.y = player.vel.y.max(380.0);
             }
             _ => {}
         }

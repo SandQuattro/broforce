@@ -38,6 +38,12 @@ pub struct GameSprites {
     pub boondock: Handle<Image>,
     pub brochete: Handle<Image>,
     pub bronan: Handle<Image>,
+    pub ripbro: Handle<Image>,
+    pub timebro: Handle<Image>,
+    pub broniversal: Handle<Image>,
+    pub broddock: Handle<Image>,
+    pub cherry: Handle<Image>,
+    pub bromax: Handle<Image>,
     pub beacon: Handle<Image>,
 
     // Enemies
@@ -68,6 +74,7 @@ pub struct GameSprites {
     pub turkey: Handle<Image>,
     pub knife: Handle<Image>,
     pub machete: Handle<Image>,
+    pub bomerang: Handle<Image>,
     pub shockwave: Handle<Image>,
     pub slash: Handle<Image>,
     pub muzzle_flash: Handle<Image>,
@@ -175,6 +182,12 @@ pub fn generate_all_sprites(images: &mut Assets<Image>) -> GameSprites {
         boondock: images.add(make_boondock()),
         brochete: images.add(make_brochete()),
         bronan: images.add(make_bronan()),
+        ripbro: images.add(make_ripbro()),
+        timebro: images.add(make_timebro()),
+        broniversal: images.add(make_broniversal()),
+        broddock: images.add(make_broddock()),
+        cherry: images.add(make_cherry()),
+        bromax: images.add(make_bromax()),
 
         enemy_grunt: images.add(make_enemy_grunt()),
         enemy_bomber: images.add(make_enemy_bomber()),
@@ -202,6 +215,7 @@ pub fn generate_all_sprites(images: &mut Assets<Image>) -> GameSprites {
         turkey: images.add(make_turkey()),
         knife: images.add(make_knife()),
         machete: images.add(make_machete()),
+        bomerang: images.add(make_bomerang()),
         shockwave: images.add(make_shockwave()),
         beacon: images.add(make_beacon()),
         slash: images.add(make_slash()),
@@ -610,6 +624,16 @@ fn make_katana() -> Image {
     ])
 }
 
+fn make_bomerang() -> Image {
+    let mut c = Canvas::new(10, 6);
+    c.rect(2, 0, 6, 2, [255, 196, 50, 255]); // Top wing
+    c.rect(2, 4, 6, 2, [216, 158, 40, 255]); // Bottom wing
+    c.rect(4, 2, 2, 2, [160, 112, 34, 255]); // Joint
+    c.set(2, 2, [216, 158, 40, 255]);
+    c.set(7, 2, [216, 158, 40, 255]);
+    c.into_image()
+}
+
 fn make_machete() -> Image {
     let mut c = Canvas::new(10, 4);
     c.rect(0, 1, 7, 2, [196, 202, 214, 255]); // Blade
@@ -844,6 +868,126 @@ fn make_bronan() -> Image {
         "..#dd#sds#w#....",
         "##.##ddssss#....",
         "#m##dddddd###.#.",
+        "#lggddgggggy#or#",
+        "#g###dsd###o#r#.",
+        "##.#pvdd#s####..",
+        "..#mpplll#g#....",
+        "...#pg###pp#....",
+        "...#gg#.#gg#....",
+        "..#ggm#.#ggm#...",
+        "..#####.#####...",
+    ])
+}
+
+fn make_ripbro() -> Image {
+    fighter([
+        "....######......",
+        "...#wwdddww#....",
+        "...#wd###ss#....",
+        "...#ww#sds#.....",
+        "...#ww#dssw#....",
+        "..###ddssss#....",
+        ".#ww#oyyoo###.#.",
+        "#wo##cc#llllm##.",
+        ".#.#ctsd#m#gg##.",
+        "...#ttd##g#sd###",
+        "....#ggyg#g##...",
+        "...#tm####t#....",
+        "...#tg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_timebro() -> Image {
+    fighter([
+        "....######......",
+        "...#llmmmml#....",
+        "..#lm#www#ml#...",
+        "..#lm#####c#....",
+        "..#lm#sds#l#....",
+        "..###ddssss#....",
+        ".#yy#oyyoo###.#.",
+        "#yo##cc#lllllm##",
+        ".#.#ctsd#m#gg##.",
+        "...#ttd##g#sd###",
+        "....#ggyg#g##...",
+        "...#tm####t#....",
+        "...#tg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_broniversal() -> Image {
+    fighter([
+        "....######......",
+        "...#ddwwwwdd#...",
+        "..#ddw###ssd#...",
+        "..#dd#sds#w#....",
+        "..#dd#dssw#.....",
+        "..###ddssss#....",
+        ".#mm#oyyoo###.#.",
+        "#mo##cc#lllllm##",
+        ".#.#ctsd#m#gg##.",
+        "...#ttd##g#sd###",
+        "....#ggyg#g##...",
+        "...#tm####t#....",
+        "...#tg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_broddock() -> Image {
+    fighter([
+        "....######......",
+        "...#ggwwwgg#....",
+        "..#gg#ccc#gg#...",
+        "..#gg#sds#gg#...",
+        "..#gg#dssw#.....",
+        "..###ddssss#....",
+        ".#yy#oyyoo###.#.",
+        "#yo##cc#lllllm##",
+        ".#.#ctsd#m#gg##.",
+        "...#ttd##g#sd###",
+        "....#ggyg#g##...",
+        "...#tm####t#....",
+        "...#tg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_cherry() -> Image {
+    fighter([
+        "....######......",
+        "...#rrwwwrr#....",
+        "...#rr#wwsr#....",
+        "...#rr#####c#...",
+        "...#rr#sds#.....",
+        "..###ddssss#....",
+        ".#yy#oyyoo###.#.",
+        "#yo##cc#lllllmm#",
+        ".#.#ctsd#m#gg##.",
+        "...#ttd##g#sd###",
+        "....#ggyg#g##...",
+        "...#tm####t#....",
+        "...#tg#..#gg#...",
+        "..#ggm#.#ggm#...",
+        "..#####..#####..",
+    ])
+}
+
+fn make_bromax() -> Image {
+    fighter([
+        "....######......",
+        "...#wwsssdd#....",
+        "..#wwdsssdd#....",
+        "..#dd#####c#....",
+        "..#dd#sds#w#....",
+        "##.##ddssss#....",
+        "#l##dddddd###.#.",
         "#lggddgggggy#or#",
         "#g###dsd###o#r#.",
         "##.#pvdd#s####..",
