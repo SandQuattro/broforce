@@ -39,11 +39,17 @@ pub enum BroType {
     Broddock,
     Cherry,
     BroMax,
+    Brode,
+    Dbs7,
+    Brodator,
+    Brocketeer,
+    Broheart,
+    Brofessional,
 }
 
 impl BroType {
     /// Full roster in slot order (matches the roadmap roster table).
-    pub const ALL: [BroType; 24] = [
+    pub const ALL: [BroType; 30] = [
         BroType::Rambro,
         BroType::Brommando,
         BroType::Broracus,
@@ -68,6 +74,12 @@ impl BroType {
         BroType::Broddock,
         BroType::Cherry,
         BroType::BroMax,
+        BroType::Brode,
+        BroType::Dbs7,
+        BroType::Brodator,
+        BroType::Brocketeer,
+        BroType::Broheart,
+        BroType::Brofessional,
     ];
 
     pub fn name(self) -> &'static str {
@@ -96,6 +108,12 @@ impl BroType {
             BroType::Broddock => "COL. JAMES BRODDOCK",
             BroType::Cherry => "CHERRY BROLING",
             BroType::BroMax => "BRO MAX",
+            BroType::Brode => "THE BRODE",
+            BroType::Dbs7 => "DOUBLE BRO SEVEN",
+            BroType::Brodator => "THE BRODATOR",
+            BroType::Brocketeer => "THE BROCKETEER",
+            BroType::Broheart => "BROHEART",
+            BroType::Brofessional => "THE BROFESSIONAL",
         }
     }
 
@@ -125,6 +143,12 @@ impl BroType {
             BroType::Broddock => "GRENADE LAUNCHER + CLUSTER",
             BroType::Cherry => "LEG MG + ROCKET JUMP",
             BroType::BroMax => "DRAGON BREATH + BROMERANG",
+            BroType::Brode => "KATANA + EXPLODING HEART",
+            BroType::Dbs7 => "PPK + FOUR GADGETS",
+            BroType::Brodator => "SPEAR + THE HUNT",
+            BroType::Brocketeer => "LUGER + ROCKET DIVE",
+            BroType::Broheart => "CLAYMORE + FREEDOM RUSH",
+            BroType::Brofessional => "BERETTA + TILDA WAVE",
         }
     }
 
@@ -154,6 +178,12 @@ impl BroType {
             BroType::Broddock => 0.2,
             BroType::Cherry => 0.09,
             BroType::BroMax => 0.44,
+            BroType::Brode => 0.2,
+            BroType::Dbs7 => 0.3,
+            BroType::Brodator => 0.5,
+            BroType::Brocketeer => 0.15,
+            BroType::Broheart => 0.3,
+            BroType::Brofessional => 0.18,
         }
     }
 
@@ -191,6 +221,12 @@ impl BroType {
             BroType::Broddock => sprites.broddock.clone(),
             BroType::Cherry => sprites.cherry.clone(),
             BroType::BroMax => sprites.bromax.clone(),
+            BroType::Brode => sprites.brode.clone(),
+            BroType::Dbs7 => sprites.dbs7.clone(),
+            BroType::Brodator => sprites.brodator.clone(),
+            BroType::Brocketeer => sprites.brocketeer.clone(),
+            BroType::Broheart => sprites.broheart.clone(),
+            BroType::Brofessional => sprites.brofessional.clone(),
         }
     }
 }
@@ -214,6 +250,8 @@ pub struct Player {
     pub shield_timer: f32,
     /// Seconds of adrenaline left (Broniversal); 0 = normal pace.
     pub adrenaline_timer: f32,
+    /// Double Bro Seven's gadget cycle position.
+    pub gadget_index: u8,
     pub anim_time: f32,
     pub dust_timer: f32,
     pub climbing_rope: bool,
@@ -358,6 +396,7 @@ pub fn spawn_player(
                 fire_spinup: 0.0,
                 shield_timer: 0.0,
                 adrenaline_timer: 0.0,
+                gadget_index: 0,
                 anim_time: 0.0,
                 dust_timer: 0.0,
                 climbing_rope: false,
@@ -682,6 +721,7 @@ pub fn update_player(
     if inp.special_just_pressed && player.special_cooldown <= 0.0 && progress.special_charges > 0 {
         progress.special_charges -= 1;
         player.special_cooldown = 0.45;
+        let gadget_index = player.gadget_index;
         let recoil = fire_special_weapon(
             &mut commands,
             &sprites,
@@ -691,7 +731,11 @@ pub fn update_player(
             bro,
             fire_pos,
             player.facing,
+            gadget_index,
         );
+        if bro == BroType::Dbs7 {
+            player.gadget_index = gadget_index.wrapping_add(1);
+        }
         player.vel.x -= player.facing * recoil;
         match bro {
             BroType::Brade => {
@@ -707,6 +751,10 @@ pub fn update_player(
                 // Bullet Shield: catch and return fire for a couple seconds.
                 player.shield_timer = player.shield_timer.max(2.5);
             }
+            BroType::Broheart => {
+                // Freedom Rush: FREEEEDOOMM sprint for the duration.
+                player.adrenaline_timer = player.adrenaline_timer.max(7.0);
+            }
             BroType::TimeBro => {
                 // Time Slow: the world crawls for eight seconds.
                 commands.insert_resource(TimeSlow { timer: 8.0 });
@@ -718,6 +766,14 @@ pub fn update_player(
             BroType::Cherry => {
                 // Rocket Jump: the blast kicks Cherry into the air.
                 player.vel.y = player.vel.y.max(380.0);
+            }
+            BroType::Dbs7 if gadget_index % 4 == 1 => {
+                // Jetpack: a rocket boost straight up.
+                player.vel.y = player.vel.y.max(300.0);
+            }
+            BroType::Brocketeer => {
+                // Rocket Dive: drop like a rock.
+                player.vel.y = player.vel.y.min(-380.0);
             }
             _ => {}
         }

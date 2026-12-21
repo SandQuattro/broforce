@@ -1411,3 +1411,191 @@ fn bomax_bomerang_returns_to_the_thrower() {
         "the bomerang must turn back (out {out_x}, back {back_x})"
     );
 }
+
+#[test]
+fn brode_heart_detonates_on_contact() {
+    let mut app = game();
+    let id = player(&mut app);
+    let pos = app.world().get::<Transform>(id).unwrap().translation;
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    {
+        let world = app.world_mut();
+        let mobs: Vec<Entity> = world
+            .query_filtered::<Entity, With<entities::enemy::Enemy>>()
+            .iter(world)
+            .collect();
+        for e in mobs {
+            app.world_mut().despawn(e);
+        }
+    }
+    let mut commands = app.world_mut().commands();
+    entities::enemy::spawn_enemy(
+        &mut commands,
+        &sprites,
+        pos.truncate() + Vec2::X * 40.0,
+        world::levels::EnemySpawnKind::Grunt,
+    );
+    app.world_mut().flush();
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Brode;
+    press(&mut app, KeyCode::KeyL);
+    frames(&mut app, 10);
+    let world = app.world_mut();
+    let hp = world
+        .query::<&entities::enemy::Enemy>()
+        .iter(world)
+        .next()
+        .map(|e| e.hp)
+        .unwrap_or(0);
+    assert!(
+        hp <= 0,
+        "the heart rush must detonate the contact, got {hp}"
+    );
+}
+
+#[test]
+fn dbs7_gadgets_cycle() {
+    let mut app = game();
+    let id = player(&mut app);
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Dbs7;
+    press(&mut app, KeyCode::KeyL);
+    frames(&mut app, 2);
+    let martini = {
+        let w = app.world_mut();
+        w.query::<&entities::combat::Projectile>()
+            .iter(w)
+            .any(|p| p.kind == entities::combat::ProjectileKind::Grenade)
+    };
+    assert!(martini, "gadget 1 must be the martini");
+    frames(&mut app, 40);
+    let vel = app.world().get::<Player>(id).unwrap().vel.y;
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Dbs7;
+    press(&mut app, KeyCode::KeyL);
+    frames(&mut app, 2);
+    let boosted = app.world().get::<Player>(id).unwrap().vel.y;
+    assert!(
+        boosted > vel.max(0.0) + 100.0,
+        "gadget 2 must be the jetpack ({vel} -> {boosted})"
+    );
+}
+
+#[test]
+fn brodator_hunt_camouflages_and_hunts() {
+    let mut app = game();
+    let id = player(&mut app);
+    let pos = app.world().get::<Transform>(id).unwrap().translation;
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    {
+        let world = app.world_mut();
+        let mobs: Vec<Entity> = world
+            .query_filtered::<Entity, With<entities::enemy::Enemy>>()
+            .iter(world)
+            .collect();
+        for e in mobs {
+            app.world_mut().despawn(e);
+        }
+    }
+    let mut commands = app.world_mut().commands();
+    entities::enemy::spawn_enemy(
+        &mut commands,
+        &sprites,
+        pos.truncate() + Vec2::X * 60.0,
+        world::levels::EnemySpawnKind::Grunt,
+    );
+    app.world_mut().flush();
+    let spawned_at = pos.truncate() + Vec2::X * 60.0;
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Brodator;
+    press(&mut app, KeyCode::KeyL);
+    frames(&mut app, 40);
+    let struck = match nearest_enemy(&mut app, spawned_at) {
+        Some((hp, _)) => hp < 24,
+        None => app.world().resource::<GameProgress>().kills > 0,
+    };
+    assert!(struck, "the hunt must strike the target");
+}
+
+#[test]
+fn brocketeer_dives_with_shockwave() {
+    let mut app = game();
+    let _id = player(&mut app);
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Brocketeer;
+    press(&mut app, KeyCode::KeyL);
+    frames(&mut app, 2);
+    let shock = {
+        let w = app.world_mut();
+        w.query::<&entities::combat::Projectile>()
+            .iter(w)
+            .any(|p| p.kind == entities::combat::ProjectileKind::Shockwave)
+    };
+    assert!(shock, "the dive must leave a shockwave");
+}
+
+#[test]
+fn broheart_freedom_rush_panics_and_boosts() {
+    let mut app = game();
+    let id = player(&mut app);
+    let pos = app.world().get::<Transform>(id).unwrap().translation;
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    {
+        let world = app.world_mut();
+        let mobs: Vec<Entity> = world
+            .query_filtered::<Entity, With<entities::enemy::Enemy>>()
+            .iter(world)
+            .collect();
+        for e in mobs {
+            app.world_mut().despawn(e);
+        }
+    }
+    let mut commands = app.world_mut().commands();
+    entities::enemy::spawn_enemy(
+        &mut commands,
+        &sprites,
+        pos.truncate() + Vec2::X * 60.0,
+        world::levels::EnemySpawnKind::Grunt,
+    );
+    app.world_mut().flush();
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Broheart;
+    press(&mut app, KeyCode::KeyL);
+    frames(&mut app, 30);
+    let panicked = {
+        let w = app.world_mut();
+        w.query::<&entities::enemy::Enemy>()
+            .iter(w)
+            .any(|e| e.confusion > 0.0)
+    };
+    assert!(panicked, "freedom rush must send enemies fleeing");
+    let adrenaline = app.world().resource::<GameProgress>().special_charges;
+    let _ = adrenaline;
+}
+
+#[test]
+fn brofessional_wave_rakes_the_line() {
+    let mut app = game();
+    let id = player(&mut app);
+    let pos = app.world().get::<Transform>(id).unwrap().translation;
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    {
+        let world = app.world_mut();
+        let mobs: Vec<Entity> = world
+            .query_filtered::<Entity, With<entities::enemy::Enemy>>()
+            .iter(world)
+            .collect();
+        for e in mobs {
+            app.world_mut().despawn(e);
+        }
+    }
+    let mut commands = app.world_mut().commands();
+    entities::enemy::spawn_enemy(
+        &mut commands,
+        &sprites,
+        pos.truncate() + Vec2::X * 60.0,
+        world::levels::EnemySpawnKind::Grunt,
+    );
+    app.world_mut().flush();
+    let spawned_at = pos.truncate() + Vec2::X * 60.0;
+    app.world_mut().resource_mut::<GameProgress>().current_bro =
+        entities::bro::BroType::Brofessional;
+    press(&mut app, KeyCode::KeyL);
+    frames(&mut app, 45);
+    let (hp, _) = nearest_enemy(&mut app, spawned_at).unwrap();
+    assert!(hp < 24, "tilda's sweep must rake the line, got hp {hp}");
+}

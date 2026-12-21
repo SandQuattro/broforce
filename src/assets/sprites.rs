@@ -38,6 +38,12 @@ pub struct GameSprites {
     pub boondock: Handle<Image>,
     pub brochete: Handle<Image>,
     pub bronan: Handle<Image>,
+    pub brode: Handle<Image>,
+    pub dbs7: Handle<Image>,
+    pub brodator: Handle<Image>,
+    pub brocketeer: Handle<Image>,
+    pub broheart: Handle<Image>,
+    pub brofessional: Handle<Image>,
     pub ripbro: Handle<Image>,
     pub timebro: Handle<Image>,
     pub broniversal: Handle<Image>,
@@ -182,6 +188,12 @@ pub fn generate_all_sprites(images: &mut Assets<Image>) -> GameSprites {
         boondock: images.add(make_boondock()),
         brochete: images.add(make_brochete()),
         bronan: images.add(make_bronan()),
+        brode: images.add(make_brode()),
+        dbs7: images.add(make_dbs7()),
+        brodator: images.add(make_brodator()),
+        brocketeer: images.add(make_brocketeer()),
+        broheart: images.add(make_broheart()),
+        brofessional: images.add(make_brofessional()),
         ripbro: images.add(make_ripbro()),
         timebro: images.add(make_timebro()),
         broniversal: images.add(make_broniversal()),
@@ -859,26 +871,6 @@ fn make_brochete() -> Image {
     ])
 }
 
-fn make_bronan() -> Image {
-    fighter([
-        "....######......",
-        "...#wwsssdd#....",
-        "..#wwdsssdd#....",
-        "..#dd#####c#....",
-        "..#dd#sds#w#....",
-        "##.##ddssss#....",
-        "#m##dddddd###.#.",
-        "#lggddgggggy#or#",
-        "#g###dsd###o#r#.",
-        "##.#pvdd#s####..",
-        "..#mpplll#g#....",
-        "...#pg###pp#....",
-        "...#gg#.#gg#....",
-        "..#ggm#.#ggm#...",
-        "..#####.#####...",
-    ])
-}
-
 fn make_ripbro() -> Image {
     fighter([
         "....######......",
@@ -999,23 +991,163 @@ fn make_bromax() -> Image {
     ])
 }
 
+fn make_bronan() -> Image {
+    fighter([
+        "....######......",
+        "...#wwsssdd#....",
+        "..#wwdsssdd#....",
+        "..#dd#####c#....",
+        "..#dd#sds#w#....",
+        "##.##ddssss#....",
+        "#m##dddddd###.#.",
+        "#lggddgggggy#or#",
+        "#g###dsd###o#r#.",
+        "##.#pvdd#s####..",
+        "..#mpplll#g#....",
+        "...#pg###pp#....",
+        "...#gg#.#gg#....",
+        "..#ggm#.#ggm#...",
+        "..#####.#####...",
+    ])
+}
+
+fn make_brode() -> Image {
+    fighter([
+        "....######......",
+        "...#wwyyyww#....",
+        "...#wy###sw#....",
+        "...#ww#sds#.....",
+        "...#ww#dssw#....",
+        "..###ddssss#....",
+        ".#ww#oyyoo###.#.",
+        "#wo##cc#llllm##.",
+        ".#.#ctsd#m#gg##.",
+        "...#ttd##g#sd###",
+        "....#ggyg#g##...",
+        "...#tm####t#....",
+        "...#tg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_dbs7() -> Image {
+    fighter([
+        "....######......",
+        "...#ddwwwss#....",
+        "...#dd#wwws#....",
+        "...#dd#####c#...",
+        "...#dd#sds#.....",
+        "..###ddssss#....",
+        ".#yy#oyyoo###.#.",
+        "#yo##cc#lllllm##",
+        ".#.#ctsd#m#mmmm#",
+        "...#ttd##g#sd###",
+        "....#ggyg#g##...",
+        "...#tm####t#....",
+        "...#tg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_brodator() -> Image {
+    fighter([
+        "....######......",
+        "...#mmmmmmm#....",
+        "..#mm#www#mm#...",
+        "..#mm#sds#m#....",
+        "..#mm#dssw#.....",
+        "..###ddssss#....",
+        ".#yy#oyyoo###.#.",
+        "#yo##cc#lllllm##",
+        ".#.#ctsd#m#gg##.",
+        "...#ttd##g#sd###",
+        "....#ggyg#g##...",
+        "...#tm####t#....",
+        "...#tg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_brocketeer() -> Image {
+    fighter([
+        "....######......",
+        "...#bbwwwbb#....",
+        "...#bb#wwwb#....",
+        "...#bb#sds#.....",
+        "...#bb#dssw#....",
+        "..###ddssss#....",
+        ".#yy#oyyoo###.#.",
+        "#yo##cc#lllllmm#",
+        ".#.#ctsd#m#gg##.",
+        "...#ttd##g#sd###",
+        "....#ggyg#g##...",
+        "...#tm####t#....",
+        "...#tg#..#gg#...",
+        "..#ggm#.#ggm#...",
+        "..#####..#####..",
+    ])
+}
+
+fn make_broheart() -> Image {
+    fighter([
+        "....######......",
+        "...#wwsssww#....",
+        "..#wwd###ssd#...",
+        "..#ww#sds#w#....",
+        "..#ww#dssw#.....",
+        "..###ddssss#....",
+        ".#ww#oyyoo###.#.",
+        "#wo##cc#lllllm##",
+        ".#.#ctsd#m#gg##.",
+        "...#ttd##g#sd###",
+        "....#ggyg#g##...",
+        "...#tm####t#....",
+        "...#tg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_brofessional() -> Image {
+    fighter([
+        "....######......",
+        "...#bbwwwbb#....",
+        "...#bb#wwws#....",
+        "...#bb#sds#.....",
+        "...#bb#dssw#....",
+        "..###ddssss#....",
+        ".#yy#oyyoo###.#.",
+        "#yo##cc#lllllm##",
+        ".#.#ctsd#m#gg##.",
+        "...#ttd##g#sd###",
+        "....#ggyg#g##...",
+        "...#tm####t#....",
+        "...#tg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
 fn make_enemy_grunt() -> Image {
     fighter([
-        "................",
         "....######......",
-        "...#rrrrrr##....",
-        "..#rbbbbbbb#....",
-        "...#gg#####.....",
-        "...#g#ryyry#....",
-        "....#ggg###.....",
-        "...#mrbr#######.",
-        "..#ggm#ggmmmmg#.",
-        "..#ggg#gg###g#..",
-        "...#gm#g#m#.....",
-        "....#g###g#.....",
-        "...#gg#.#gg#....",
-        "...#gg#.#ggg#...",
-        "...####.#####...",
+        "...#wwdddww#....",
+        "...#wd###ss#....",
+        "...#ww#sds#.....",
+        "...#ww#dssw#....",
+        "..###ddssss#....",
+        ".#ww#oyyoo###.#.",
+        "#wo##cc#llllm##.",
+        ".#.#ctsd#m#gg##.",
+        "...#ttd##g#sd###",
+        "....#ggyg#g##...",
+        "...#tm####t#....",
+        "...#tg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
     ])
 }
 
