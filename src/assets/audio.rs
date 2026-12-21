@@ -1,9 +1,14 @@
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 use bevy::audio::{PlaybackMode, Volume};
 use bevy::prelude::*;
 
-/// Resource holding all procedurally synthesized 8-bit retro WAV sound effects.
+use crate::entities::boss::ArmoredBoss;
+use crate::game_state::GameState;
+use crate::profile::UserProfile;
+
+/// Resource holding all procedurally synthesized 8-bit retro WAV sound effects & music loops.
 #[derive(Resource, Clone)]
 pub struct SoundBank {
     pub rifle: Handle<AudioSource>,
@@ -18,15 +23,108 @@ pub struct SoundBank {
     pub checkpoint: Handle<AudioSource>,
     pub hurt: Handle<AudioSource>,
     pub victory: Handle<AudioSource>,
+    pub music_action: Handle<AudioSource>,
+    pub music_boss: Handle<AudioSource>,
+    sfx_volume_bits: Arc<AtomicU32>,
+    clock_ms: Arc<AtomicU64>,
+    last_explosion_ms: Arc<AtomicU64>,
 }
 
 impl SoundBank {
+    pub fn set_sfx_volume(&self, vol: f32) {
+        self.sfx_volume_bits
+            .store(vol.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+    }
+
+    pub fn sfx_volume(&self) -> f32 {
+        f32::from_bits(self.sfx_volume_bits.load(Ordering::Relaxed))
+    }
+
+    pub fn update_clock_ms(&self, ms: u64) {
+        self.clock_ms.store(ms, Ordering::Relaxed);
+    }
+
     pub fn play(&self, commands: &mut Commands, sound: Handle<AudioSource>, volume: f32) {
+        let master = self.sfx_volume();
+        if master <= 0.005 {
+            return;
+        }
+        // Rate-limit overlapping explosion booms (55ms window) so massive barrel chains stay punchy
+        if sound == self.explosion {
+            let now = self.clock_ms.load(Ordering::Relaxed);
+            let prev = self.last_explosion_ms.load(Ordering::Relaxed);
+            if now > 0 && now.saturating_sub(prev) < 55 {
+                return;
+            }
+            self.last_explosion_ms.store(now, Ordering::Relaxed);
+        }
         commands.spawn((
             AudioPlayer::new(sound),
             PlaybackSettings {
                 mode: PlaybackMode::Despawn,
-                volume: Volume::Linear(volume),
+                volume: Volume::Linear((volume * master).clamp(0.0, 1.0)),
+                ..default()
+            },
+        ));
+    }
+}
+
+/// Marker for the active looping background chiptune track.
+#[derive(Component)]
+pub struct BgMusic {
+    pub is_boss: bool,
+}
+
+/// Keeps `SoundBank` SFX volume, explosion limiter clock, and looping 8-bit combat/boss music in sync.
+pub fn sync_audio_and_music(
+    mut commands: Commands,
+    time: Res<Time>,
+    state: Res<State<GameState>>,
+    profile: Option<Res<UserProfile>>,
+    sounds: Res<SoundBank>,
+    boss_q: Query<&ArmoredBoss>,
+    mut music_q: Query<(Entity, &BgMusic, Option<&mut AudioSink>)>,
+) {
+    sounds.update_clock_ms((time.elapsed_secs() * 1000.0) as u64);
+    let (sfx_vol, music_vol) = profile
+        .as_deref()
+        .map(|p| (p.sfx_volume, p.music_volume))
+        .unwrap_or((0.85, 0.35));
+    sounds.set_sfx_volume(sfx_vol);
+
+    let want_boss = *state.get() == GameState::Playing && boss_q.iter().any(|b| !b.is_dead());
+    let duck = if matches!(*state.get(), GameState::Paused | GameState::MainMenu) {
+        0.4
+    } else {
+        1.0
+    };
+    let effective_music = (music_vol * duck * 0.45).clamp(0.0, 1.0);
+
+    // Respawn track when switching between action theme and boss theme, or if missing
+    let mut active_matches = false;
+    for (ent, track, sink) in &mut music_q {
+        if track.is_boss == want_boss && effective_music > 0.005 {
+            active_matches = true;
+            if let Some(mut s) = sink {
+                s.set_volume(Volume::Linear(effective_music));
+            }
+        } else {
+            commands.entity(ent).despawn();
+        }
+    }
+
+    if !active_matches && effective_music > 0.005 {
+        let handle = if want_boss {
+            sounds.music_boss.clone()
+        } else {
+            sounds.music_action.clone()
+        };
+        commands.spawn((
+            BgMusic { is_boss: want_boss },
+            AudioPlayer::new(handle),
+            PlaybackSettings {
+                mode: PlaybackMode::Loop,
+                volume: Volume::Linear(effective_music),
                 ..default()
             },
         ));
@@ -54,6 +152,11 @@ pub fn generate_all_sounds(audio_assets: &mut Assets<AudioSource>) -> SoundBank 
         checkpoint: make(synth_checkpoint()),
         hurt: make(synth_hurt()),
         victory: make(synth_victory()),
+        music_action: make(synth_music_loop(false)),
+        music_boss: make(synth_music_loop(true)),
+        sfx_volume_bits: Arc::new(AtomicU32::new(0.85_f32.to_bits())),
+        clock_ms: Arc::new(AtomicU64::new(0)),
+        last_explosion_ms: Arc::new(AtomicU64::new(0)),
     }
 }
 
@@ -283,6 +386,138 @@ fn synth_victory() -> Vec<f32> {
     out
 }
 
+/// Synthesizes a seamless 8-bar 8-bit chiptune loop (driving 80s action theme or intense boss theme).
+fn synth_music_loop(boss: bool) -> Vec<f32> {
+    let step_secs = if boss { 0.105 } else { 0.125 }; // ~143 BPM boss / 120 BPM action 16th/8th feel
+    let steps = 32usize;
+    let step_len = (SAMPLE_RATE as f32 * step_secs) as usize;
+    let mut out = Vec::with_capacity(step_len * steps);
+    let mut rng = Lfsr(if boss { 0xB055_7777 } else { 0xAC71_0123 });
+
+    // MIDI note -> Hz
+    let hz = |midi: f32| 440.0 * 2.0_f32.powf((midi - 69.0) / 12.0);
+
+    // Action riff (E minor heroic 80s synth) vs Boss riff (D minor pounding heavy riff)
+    let bass: [f32; 32] = if boss {
+        [
+            38.0, 38.0, 41.0, 38.0, 43.0, 38.0, 44.0, 43.0, 38.0, 38.0, 41.0, 38.0, 45.0, 43.0,
+            41.0, 40.0, 38.0, 38.0, 41.0, 38.0, 43.0, 45.0, 46.0, 45.0, 41.0, 41.0, 43.0, 43.0,
+            45.0, 43.0, 41.0, 40.0,
+        ]
+    } else {
+        [
+            40.0, 40.0, 40.0, 43.0, 45.0, 45.0, 43.0, 40.0, 36.0, 36.0, 36.0, 40.0, 43.0, 43.0,
+            40.0, 38.0, 40.0, 40.0, 40.0, 43.0, 45.0, 45.0, 47.0, 45.0, 43.0, 43.0, 40.0, 40.0,
+            38.0, 38.0, 43.0, 42.0,
+        ]
+    };
+    let lead: [Option<f32>; 32] = if boss {
+        [
+            Some(62.0),
+            None,
+            Some(65.0),
+            Some(62.0),
+            Some(68.0),
+            None,
+            Some(67.0),
+            None,
+            Some(62.0),
+            Some(65.0),
+            Some(69.0),
+            None,
+            Some(67.0),
+            Some(65.0),
+            Some(64.0),
+            None,
+            Some(62.0),
+            None,
+            Some(69.0),
+            Some(68.0),
+            Some(67.0),
+            None,
+            Some(65.0),
+            Some(62.0),
+            Some(65.0),
+            None,
+            Some(67.0),
+            None,
+            Some(69.0),
+            Some(70.0),
+            Some(69.0),
+            Some(67.0),
+        ]
+    } else {
+        [
+            Some(64.0),
+            None,
+            Some(67.0),
+            None,
+            Some(69.0),
+            Some(71.0),
+            Some(69.0),
+            Some(67.0),
+            Some(64.0),
+            None,
+            Some(60.0),
+            None,
+            Some(67.0),
+            None,
+            Some(64.0),
+            None,
+            Some(64.0),
+            Some(67.0),
+            Some(71.0),
+            None,
+            Some(72.0),
+            None,
+            Some(71.0),
+            Some(69.0),
+            Some(67.0),
+            None,
+            Some(64.0),
+            Some(62.0),
+            Some(64.0),
+            None,
+            None,
+            None,
+        ]
+    };
+
+    let mut bass_phase = 0.0_f32;
+    let mut lead_phase = 0.0_f32;
+    for s in 0..steps {
+        let bf = hz(bass[s]);
+        let lf = lead[s].map(hz);
+        let kick = s % 4 == 0;
+        let snare = s % 4 == 2;
+        for i in 0..step_len {
+            let t = i as f32 / step_len as f32;
+            bass_phase += bf / SAMPLE_RATE as f32;
+            let bass_wave = square(bass_phase) * (1.0 - t * 0.45) * 0.22;
+
+            let lead_wave = if let Some(f) = lf {
+                lead_phase += f / SAMPLE_RATE as f32;
+                let pulse = if (lead_phase % 1.0) < 0.25 { 1.0 } else { -1.0 };
+                pulse * (1.0 - t * 0.55) * 0.16
+            } else {
+                0.0
+            };
+
+            let drum = if kick && t < 0.35 {
+                let kf = 120.0 * (1.0 - t * 2.2).max(0.2);
+                (t * kf * std::f32::consts::TAU).sin() * (1.0 - t / 0.35) * 0.25
+            } else if snare && t < 0.28 {
+                rng.next_f32() * (1.0 - t / 0.28) * 0.18
+            } else {
+                0.0
+            };
+
+            out.push((bass_wave + lead_wave + drum).clamp(-0.85, 0.85));
+        }
+    }
+    out
+}
+
 /// Encodes normalized [-1.0, 1.0] mono PCM samples into a valid RIFF/WAVE 16-bit byte buffer.
 pub fn encode_wav_mono_i16(samples: &[f32], sample_rate: u32) -> Vec<u8> {
     let data_bytes = (samples.len() * 2) as u32;
@@ -323,5 +558,17 @@ mod tests {
         assert_eq!(&wav[8..12], b"WAVE");
         assert_eq!(&wav[36..40], b"data");
         assert_eq!(wav.len(), 44 + samples.len() * 2);
+    }
+
+    #[test]
+    fn procedural_music_loops_generate_non_empty_valid_wav() {
+        let action = synth_music_loop(false);
+        let boss = synth_music_loop(true);
+        assert!(action.len() > SAMPLE_RATE as usize * 3);
+        assert!(boss.len() > SAMPLE_RATE as usize * 3);
+        assert_ne!(action[..200], boss[..200]);
+        let wav = encode_wav_mono_i16(&boss, SAMPLE_RATE);
+        assert_eq!(&wav[0..4], b"RIFF");
+        assert_eq!(&wav[8..12], b"WAVE");
     }
 }

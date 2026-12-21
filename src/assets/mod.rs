@@ -14,7 +14,8 @@ pub struct AssetsPlugin;
 
 impl Plugin for AssetsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(PreStartup, (setup_sprites, setup_sounds));
+        app.add_systems(PreStartup, (setup_sprites, setup_sounds))
+            .add_systems(Update, audio::sync_audio_and_music);
     }
 }
 

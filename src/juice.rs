@@ -8,7 +8,8 @@ use crate::{
         GRAVITY, PIXEL_SCALE, TILE_SIZE, WINDOW_HEIGHT, WINDOW_WIDTH, Z_BACKWALL, Z_FX, Z_TILES,
     },
     entities::{Simulation, bro::Player},
-    game_state::{GameProgress, LevelEntity},
+    game_state::{GameProgress, GameState, LevelEntity},
+    profile::UserProfile,
     world::{LevelWorld, tilemap::TileKind},
 };
 
@@ -22,7 +23,13 @@ impl Plugin for JuicePlugin {
             .init_resource::<ScreenShake>()
             .add_systems(Startup, setup_camera)
             .add_systems(PreUpdate, tick_hitstop)
-            .add_systems(Update, (animate_particles, cap_decals).before(Simulation))
+            .add_systems(
+                Update,
+                (animate_particles, cap_decals)
+                    .before(Simulation)
+                    .run_if(not(in_state(GameState::Paused)))
+                    .run_if(not(in_state(GameState::MainMenu))),
+            )
             .add_systems(
                 PostUpdate,
                 follow_player.before(TransformSystems::Propagate),
@@ -71,9 +78,11 @@ fn setup_camera(mut commands: Commands) {
     ));
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn follow_player(
     time: Res<Time>,
     world: Res<LevelWorld>,
+    profile: Option<Res<UserProfile>>,
     mut shake: ResMut<ScreenShake>,
     mut stop: ResMut<Hitstop>,
     mut center: Local<Vec2>,
@@ -117,7 +126,12 @@ pub(crate) fn follow_player(
         *center = center.lerp(target, 1.0 - (-7.0 * time.delta_secs()).exp());
     }
     let t = time.elapsed_secs();
-    let jitter = Vec2::new((t * 113.0).sin(), (t * 151.0).cos()) * shake.0 * (2.0 + 4.0 * shake.0);
+    let shake_enabled = profile.as_deref().map(|p| p.screen_shake).unwrap_or(true);
+    let jitter = if shake_enabled {
+        Vec2::new((t * 113.0).sin(), (t * 151.0).cos()) * shake.0 * (2.0 + 4.0 * shake.0)
+    } else {
+        Vec2::ZERO
+    };
     shake.0 = (shake.0 - 3.2 * time.delta_secs()).max(0.0);
     view.translation = (((*center + jitter) * scale).round() / scale).extend(view.translation.z);
 }

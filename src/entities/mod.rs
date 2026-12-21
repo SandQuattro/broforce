@@ -12,9 +12,16 @@ pub struct EntitiesPlugin;
 #[derive(SystemSet, Debug, Clone, Copy, Hash, Eq, PartialEq)]
 pub struct Simulation;
 
+fn active_gameplay(state: Res<State<GameState>>) -> bool {
+    matches!(state.get(), GameState::Playing | GameState::VictorySequence)
+}
+
 impl Plugin for EntitiesPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, props::spin_rotor.after(Simulation));
+        app.add_systems(
+            Update,
+            props::spin_rotor.after(Simulation).run_if(active_gameplay),
+        );
         let playing = (
             bro::update_player,
             combat::update_projectiles,
@@ -32,7 +39,7 @@ impl Plugin for EntitiesPlugin {
             .run_if(in_state(GameState::Playing));
         app.add_systems(
             Update,
-            (playing, props::update_helicopter)
+            (playing, props::update_helicopter.run_if(active_gameplay))
                 .chain()
                 .in_set(Simulation),
         );

@@ -18,7 +18,9 @@ use crate::entities::boss::spawn_boss;
 use crate::entities::bro::spawn_player;
 use crate::entities::enemy::spawn_enemy;
 use crate::entities::props::{spawn_barrel, spawn_bro_cage, spawn_checkpoint, spawn_helicopter};
-use crate::game_state::{ExplosionEvent, GameProgress, GameState, LevelEntity, LoadLevelRequest};
+use crate::game_state::{
+    ExplosionEvent, GameProgress, GameState, LevelEntity, LoadLevelRequest, StartInMainMenu,
+};
 use crate::juice::{Hitstop, ScreenShake, spawn_explosion_fx, spawn_tile_debris};
 use crate::world::collapse::WorldDynamics;
 use crate::world::levels::{Biome, build_level, validate_all_missions};
@@ -44,7 +46,9 @@ impl Plugin for WorldPlugin {
                     fire::step_tile_fires,
                     sync_dirty_tile_visuals,
                 )
-                    .chain(),
+                    .chain()
+                    .run_if(not(in_state(GameState::Paused)))
+                    .run_if(not(in_state(GameState::MainMenu))),
             )
             .add_systems(
                 PostUpdate,
@@ -111,6 +115,7 @@ fn handle_load_level_requests(
     mut dynamics: ResMut<WorldDynamics>,
     mut progress: ResMut<GameProgress>,
     mut next_state: ResMut<NextState<GameState>>,
+    start_in_menu: Option<Res<StartInMainMenu>>,
     sprites: Res<GameSprites>,
 ) {
     // Only process the latest request if multiple arrived in one frame
@@ -129,7 +134,12 @@ fn handle_load_level_requests(
     progress.reset_for_level(req.level_index, req.keep_lives);
     progress.spawn_pos = spawn_data.player_spawn;
     progress.checkpoint_pos = spawn_data.player_spawn;
-    next_state.set(GameState::Playing);
+    if start_in_menu.is_some() {
+        commands.remove_resource::<StartInMainMenu>();
+        next_state.set(GameState::MainMenu);
+    } else {
+        next_state.set(GameState::Playing);
+    }
 
     level_world.level_id = spawn_data.id.to_string();
     level_world.level_name = spawn_data.name.to_string();

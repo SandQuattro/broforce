@@ -5,8 +5,10 @@ use crate::entities::bro::BroType;
 /// High-level game state machine.
 #[derive(States, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum GameState {
+    MainMenu,
     #[default]
     Playing,
+    Paused,
     /// Player grabbed the helicopter rope ladder: chopper flies off while explosions erupt!
     VictorySequence,
     /// Victory screen showing stats & option for next level or replay.
@@ -14,6 +16,25 @@ pub enum GameState {
     /// Out of lives screen with instant restart.
     GameOver,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MenuScreen {
+    #[default]
+    Top,
+    MissionSelect,
+    Settings,
+}
+
+/// Interactive menu navigation state shared by Main Menu and Pause overlay.
+#[derive(Resource, Debug, Default, Clone, PartialEq, Eq)]
+pub struct MenuState {
+    pub screen: MenuScreen,
+    pub cursor: usize,
+}
+
+/// Marker inserted by `main()` so the initial background stage load stays on `GameState::MainMenu`.
+#[derive(Resource, Debug, Default)]
+pub struct StartInMainMenu;
 
 /// Marker for all entities belonging to the currently loaded level (despawned on restart/level change).
 #[derive(Component)]

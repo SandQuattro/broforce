@@ -6,8 +6,9 @@ use crate::{
         boss::{ArmoredBoss, BossPhase},
         bro::{BroType, Player},
     },
-    game_state::{GameProgress, GameState, TimeSlow},
-    world::LevelWorld,
+    game_state::{GameProgress, GameState, MenuScreen, MenuState, TimeSlow},
+    profile::UserProfile,
+    world::{LevelWorld, levels::MISSIONS},
 };
 
 pub struct HudPlugin;
@@ -83,6 +84,10 @@ fn glyph(ch: u8) -> [u8; 5] {
         b'!' => [0, 0, 95, 0, 0],
         b'\'' => [0, 0, 7, 0, 0],
         b'.' => [0, 0, 96, 0, 0],
+        b':' => [0, 0, 54, 0, 0],
+        b'%' => [35, 19, 8, 100, 98],
+        b'[' => [0, 127, 65, 65, 0],
+        b']' => [0, 65, 65, 127, 0],
         b'-' => [8; 5],
         b'/' => [96, 16, 8, 4, 3],
         b'|' => [0, 0, 127, 0, 0],
@@ -164,6 +169,13 @@ struct Display {
     banner: Option<(String, Color)>,
     buff_tag: &'static str,
     boss_bar: Option<(BossPhase, usize)>,
+    menu_screen: MenuScreen,
+    menu_cursor: usize,
+    music_pct: u32,
+    sfx_pct: u32,
+    shake_on: bool,
+    completed_count: usize,
+    best_score: u32,
     gamepad: bool,
 }
 
@@ -173,6 +185,8 @@ fn redraw(
     mut progress: ResMut<GameProgress>,
     state: Res<State<GameState>>,
     level: Res<LevelWorld>,
+    profile: Res<UserProfile>,
+    menu: Res<MenuState>,
     slow_field: Option<Res<TimeSlow>>,
     player_q: Single<(&Player, &Transform)>,
     boss_q: Query<&ArmoredBoss>,
@@ -181,7 +195,7 @@ fn redraw(
     mut images: ResMut<Assets<Image>>,
     mut previous: Local<Option<Display>>,
 ) {
-    if progress.banner_timer > 0.0 {
+    if progress.banner_timer > 0.0 && *state.get() == GameState::Playing {
         progress.banner_timer -= time.delta_secs();
     }
     let (player, player_tf) = player_q.into_inner();
@@ -210,6 +224,13 @@ fn redraw(
             .iter()
             .find(|b| !b.is_dead())
             .map(|b| (b.phase, (b.hp_fraction() * 140.0).round() as usize)),
+        menu_screen: menu.screen,
+        menu_cursor: menu.cursor,
+        music_pct: (profile.music_volume * 100.0).round() as u32,
+        sfx_pct: (profile.sfx_volume * 100.0).round() as u32,
+        shake_on: profile.screen_shake,
+        completed_count: profile.completed_missions.len(),
+        best_score: profile.best_score,
         gamepad: !pads.is_empty(),
     };
     if previous.as_ref() == Some(&view) {
@@ -218,9 +239,184 @@ fn redraw(
     let mut c = Canvas::new(426, 240);
 
     // -----------------------------------------------------------------------
+    // 0. Main Menu / Pause Overlay
+    // -----------------------------------------------------------------------
+    if matches!(view.state, GameState::MainMenu | GameState::Paused) {
+        let is_main = view.state == GameState::MainMenu;
+        c.rect(
+            0,
+            0,
+            426,
+            240,
+            [10, 12, 22, if is_main { 188 } else { 168 }],
+        );
+
+        if is_main {
+            centered_outlined(&mut c, 18, "BROFORCE", 4, CRIMSON);
+            centered_outlined(
+                &mut c,
+                50,
+                "RESCUE WING  |  48 BROS  |  6 MISSIONS",
+                1,
+                GOLD,
+            );
+        } else {
+            centered_outlined(&mut c, 20, "PAUSED", 3, GOLD);
+            let objective = if view.boss_bar.is_some() {
+                "OBJECTIVE: DESTROY IRON RHINO & EXTRACT"
+            } else {
+                "OBJECTIVE: REACH THE HELICOPTER LZ"
+            };
+            centered_outlined(&mut c, 46, objective, 1, IVORY);
+        }
+
+        // Centered menu panel
+        c.rect(74, 62, 278, 134, PANEL_BG);
+        c.rect(74, 62, 278, 2, GOLD);
+        c.rect(74, 194, 278, 2, GOLD);
+
+        match view.menu_screen {
+            MenuScreen::Top => {
+                let continue_label = match profile.last_mission_id.as_deref() {
+                    Some(id) => {
+                        format!("CONTINUE  [{}]", id.replace('_', " ").to_ascii_uppercase())
+                    }
+                    None => "START CAMPAIGN".to_string(),
+                };
+                let items: Vec<String> = if is_main {
+                    vec![
+                        continue_label,
+                        "NEW CAMPAIGN".to_string(),
+                        format!(
+                            "MISSION SELECT  [{}/{}]",
+                            view.completed_count,
+                            MISSIONS.len()
+                        ),
+                        "SETTINGS".to_string(),
+                    ]
+                } else {
+                    vec![
+                        "RESUME".to_string(),
+                        "RESTART STAGE".to_string(),
+                        "MISSION SELECT".to_string(),
+                        "SETTINGS".to_string(),
+                        "MAIN MENU".to_string(),
+                    ]
+                };
+
+                for (i, text) in items.iter().enumerate() {
+                    let y = 76 + i * 20;
+                    let selected = i == view.menu_cursor;
+                    if selected {
+                        c.rect(86, y - 3, 254, 15, [42, 46, 66, 255]);
+                        label(&mut c, 94, y + 1, ">", 1, GOLD);
+                    }
+                    label(
+                        &mut c,
+                        106,
+                        y + 1,
+                        text,
+                        1,
+                        if selected { GOLD } else { IVORY },
+                    );
+                }
+            }
+            MenuScreen::MissionSelect => {
+                label(&mut c, 92, 70, "SELECT MISSION", 1, GOLD);
+                for (i, spec) in MISSIONS.iter().enumerate() {
+                    let y = 84 + i * 15;
+                    let selected = i == view.menu_cursor;
+                    if selected {
+                        c.rect(86, y - 2, 254, 12, [42, 46, 66, 255]);
+                        label(&mut c, 92, y + 1, ">", 1, GOLD);
+                    }
+                    let cleared = if profile.is_mission_completed(spec.id) {
+                        " [CLEAR]"
+                    } else {
+                        ""
+                    };
+                    let row = format!("{}{}", spec.name, cleared);
+                    label(
+                        &mut c,
+                        102,
+                        y + 1,
+                        &row,
+                        1,
+                        if selected {
+                            GOLD
+                        } else if !cleared.is_empty() {
+                            MINT
+                        } else {
+                            IVORY
+                        },
+                    );
+                }
+                let back_y = 84 + MISSIONS.len() * 15;
+                let back_sel = view.menu_cursor == MISSIONS.len();
+                if back_sel {
+                    c.rect(86, back_y - 2, 254, 12, [42, 46, 66, 255]);
+                    label(&mut c, 92, back_y + 1, ">", 1, GOLD);
+                }
+                label(
+                    &mut c,
+                    102,
+                    back_y + 1,
+                    "BACK",
+                    1,
+                    if back_sel { GOLD } else { IVORY },
+                );
+            }
+            MenuScreen::Settings => {
+                label(&mut c, 92, 72, "AUDIO & DISPLAY SETTINGS", 1, GOLD);
+                let rows = [
+                    format!("MUSIC VOLUME:  {}%", view.music_pct),
+                    format!("SFX VOLUME:    {}%", view.sfx_pct),
+                    format!(
+                        "SCREEN SHAKE:  {}",
+                        if view.shake_on { "ON" } else { "OFF" }
+                    ),
+                    "BACK".to_string(),
+                ];
+                for (i, row) in rows.iter().enumerate() {
+                    let y = 92 + i * 22;
+                    let selected = i == view.menu_cursor;
+                    if selected {
+                        c.rect(86, y - 3, 254, 15, [42, 46, 66, 255]);
+                        label(&mut c, 94, y + 1, ">", 1, GOLD);
+                    }
+                    label(
+                        &mut c,
+                        106,
+                        y + 1,
+                        row,
+                        1,
+                        if selected { GOLD } else { IVORY },
+                    );
+                }
+                centered_outlined(&mut c, 180, "LEFT/RIGHT TO ADJUST", 1, MINT);
+            }
+        }
+
+        // Footer stats + navigation hint
+        let footer = format!(
+            "BEST SCORE {}   CLEARED {}/{}   UP/DOWN  ENTER  ESC",
+            view.best_score,
+            view.completed_count,
+            MISSIONS.len()
+        );
+        centered_outlined(&mut c, 206, &footer, 1, IVORY);
+        if let Some(ref warn) = profile.load_warning {
+            centered_outlined(&mut c, 222, &warn.to_ascii_uppercase(), 1, CRIMSON);
+        }
+
+        sprite.image = images.add(c.into_image());
+        *previous = Some(view);
+        return;
+    }
+
+    // -----------------------------------------------------------------------
     // 1. Iconic Broforce Bottom-Left Portrait HUD (modeled on ref_1/2/3.jpg!)
     // -----------------------------------------------------------------------
-    // Angled black nameplate behind portrait + stats
     let plate_x = 34usize;
     let plate_y = 205usize;
     let plate_h = 28usize;
@@ -232,16 +428,13 @@ fn redraw(
     c.rect(plate_x, plate_y, plate_w - plate_h / 3, 2, GOLD);
     c.rect(plate_x, plate_y + plate_h - 1, plate_w, 1, BLACK);
 
-    // Chunky gold/black framed 26x26 character portrait in bottom-left corner
     c.rect(5, 202, 30, 32, BLACK);
     c.rect(6, 203, 28, 30, GOLD);
     draw_bro_portrait(&mut c, view.bro, 7, 205);
 
-    // Top row on nameplate: Bro name + Special grenade pips
     let short_name: String = view.bro.name().chars().take(18).collect();
     label(&mut c, 39, 209, &short_name, 1, IVORY);
 
-    // Bottom row on nameplate: Lives heart + count + Special pips + active buff tag
     draw_heart(&mut c, 39, 222);
     label(&mut c, 48, 221, &format!("X{}", view.lives), 1, IVORY);
 
@@ -254,7 +447,7 @@ fn redraw(
     }
 
     // -----------------------------------------------------------------------
-    // 2. Compact Top-Right Extraction Route Strip (keeps bright sky open!)
+    // 2. Compact Top-Right Extraction Route Strip
     // -----------------------------------------------------------------------
     c.rect(300, 6, 120, 21, PANEL_BG);
     c.rect(300, 6, 120, 1, GOLD);
@@ -328,7 +521,6 @@ fn redraw(
         );
     } else {
         if let Some((_, accent)) = view.banner {
-            // Iconic full-width Broforce cinema banner (modeled on LET'S GO! in ref_1.jpg!)
             let color = accent.to_srgba().to_u8_array();
             c.rect(0, 46, 426, 44, [12, 14, 22, 118]);
             c.rect(0, 46, 426, 1, color);
@@ -343,9 +535,14 @@ fn redraw(
             centered_outlined(&mut c, 77, &progress.banner_subtext, 1, IVORY);
         }
 
-        // Compact bottom-right keybind strip (leaves bottom-left portrait completely clear!)
         let hints: &[(&str, &str)] = if view.gamepad {
-            &[("A", "JMP"), ("X", "FIR"), ("Y", "SPC"), ("B", "KNF")]
+            &[
+                ("A", "JMP"),
+                ("X", "FIR"),
+                ("Y", "SPC"),
+                ("B", "KNF"),
+                ("ST", "PAU"),
+            ]
         } else {
             &[
                 ("WASD", "MOV"),
@@ -353,7 +550,7 @@ fn redraw(
                 ("J", "FIR"),
                 ("L", "SPC"),
                 ("E", "KNF"),
-                ("R", "RST"),
+                ("ESC", "MENU"),
             ]
         };
         let width: usize = hints

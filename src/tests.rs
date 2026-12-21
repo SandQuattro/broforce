@@ -2855,3 +2855,185 @@ fn destroying_floor_under_checkpoint_respawns_player_safely() {
         "player must respawn over solid ground when checkpoint floor is destroyed, got ({rx}, {ry})"
     );
 }
+
+#[test]
+fn pause_freezes_projectiles_and_fires_and_resumes_cleanly() {
+    let mut app = game();
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+
+    // Lay a wood tile and ignite it + fire a projectile
+    {
+        let map = {
+            let mut level = app.world_mut().resource_mut::<world::LevelWorld>();
+            level.map.set(16, 14, world::tilemap::TileKind::Wood);
+            level.map.clone()
+        };
+        let mut dynamics = std::mem::take(
+            &mut *app
+                .world_mut()
+                .resource_mut::<world::collapse::WorldDynamics>(),
+        );
+        let mut commands = app.world_mut().commands();
+        world::fire::ignite_tile(&mut commands, &sprites, &mut dynamics, &map, 16, 14);
+        app.world_mut().flush();
+        *app.world_mut()
+            .resource_mut::<world::collapse::WorldDynamics>() = dynamics;
+    }
+    press(&mut app, KeyCode::KeyJ);
+    frames(&mut app, 2);
+
+    let (proj_ent, proj_before) = {
+        let w = app.world_mut();
+        w.query::<(Entity, &Transform, &entities::combat::Projectile)>()
+            .iter(w)
+            .next()
+            .map(|(e, tf, _)| (e, tf.translation.truncate()))
+            .expect("shot must spawn a projectile")
+    };
+    let fire_before = app
+        .world()
+        .resource::<world::collapse::WorldDynamics>()
+        .fires
+        .get(&(16, 14))
+        .expect("wood fire must exist")
+        .fuel;
+
+    // Press Escape to enter Pause
+    press(&mut app, KeyCode::Escape);
+    frames(&mut app, 20);
+    assert_eq!(
+        *app.world().resource::<State<GameState>>().get(),
+        GameState::Paused
+    );
+
+    let proj_paused = app
+        .world()
+        .get::<Transform>(proj_ent)
+        .unwrap()
+        .translation
+        .truncate();
+    let fire_paused = app
+        .world()
+        .resource::<world::collapse::WorldDynamics>()
+        .fires
+        .get(&(16, 14))
+        .expect("fire must remain frozen while paused")
+        .fuel;
+    assert_eq!(proj_before, proj_paused, "projectile must freeze on pause");
+    assert_eq!(fire_before, fire_paused, "tile fire must freeze on pause");
+
+    // Press Escape again to resume
+    press(&mut app, KeyCode::Escape);
+    frames(&mut app, 6);
+    assert_eq!(
+        *app.world().resource::<State<GameState>>().get(),
+        GameState::Playing
+    );
+    if let Some(tf) = app.world().get::<Transform>(proj_ent) {
+        assert!(
+            (tf.translation.truncate() - proj_before).length() > 5.0,
+            "projectile must resume flying after unpause"
+        );
+    }
+}
+
+#[test]
+fn pause_menu_mission_select_and_settings_update_stage_and_profile() {
+    let mut app = game();
+
+    // Open Pause -> navigate down twice to Mission Select -> confirm -> navigate down twice to Stage 3 (sawmill) -> confirm
+    press(&mut app, KeyCode::Escape);
+    frames(&mut app, 1);
+    assert_eq!(
+        *app.world().resource::<State<GameState>>().get(),
+        GameState::Paused
+    );
+    press(&mut app, KeyCode::ArrowDown); // Restart
+    frames(&mut app, 1);
+    press(&mut app, KeyCode::ArrowDown); // Mission Select
+    frames(&mut app, 1);
+    press(&mut app, KeyCode::Enter);
+    frames(&mut app, 1);
+    assert_eq!(
+        app.world().resource::<game_state::MenuState>().screen,
+        game_state::MenuScreen::MissionSelect
+    );
+    press(&mut app, KeyCode::ArrowDown); // Stage 2
+    frames(&mut app, 1);
+    press(&mut app, KeyCode::ArrowDown); // Stage 3 (Sawmill)
+    frames(&mut app, 1);
+    press(&mut app, KeyCode::Enter);
+    frames(&mut app, 3);
+
+    assert_eq!(
+        *app.world().resource::<State<GameState>>().get(),
+        GameState::Playing
+    );
+    assert_eq!(app.world().resource::<LevelWorld>().level_id, "sawmill");
+
+    // Open Pause -> Settings -> adjust Music, SFX, and toggle Screen Shake
+    press(&mut app, KeyCode::Escape);
+    frames(&mut app, 1);
+    for _ in 0..3 {
+        press(&mut app, KeyCode::ArrowDown);
+        frames(&mut app, 1);
+    }
+    press(&mut app, KeyCode::Enter);
+    frames(&mut app, 1);
+    assert_eq!(
+        app.world().resource::<game_state::MenuState>().screen,
+        game_state::MenuScreen::Settings
+    );
+    let music_before = app.world().resource::<profile::UserProfile>().music_volume;
+    press(&mut app, KeyCode::ArrowRight);
+    frames(&mut app, 1);
+    assert!(app.world().resource::<profile::UserProfile>().music_volume > music_before);
+
+    press(&mut app, KeyCode::ArrowDown); // SFX volume
+    frames(&mut app, 1);
+    let sfx_before = app.world().resource::<profile::UserProfile>().sfx_volume;
+    press(&mut app, KeyCode::ArrowLeft);
+    frames(&mut app, 2);
+    let sfx_after = app.world().resource::<profile::UserProfile>().sfx_volume;
+    assert!(sfx_after < sfx_before);
+    assert!(
+        (app.world().resource::<assets::SoundBank>().sfx_volume() - sfx_after).abs() < 0.01,
+        "SoundBank must sync sfx_volume from UserProfile"
+    );
+
+    press(&mut app, KeyCode::ArrowDown); // Screen Shake
+    frames(&mut app, 1);
+    press(&mut app, KeyCode::Enter);
+    frames(&mut app, 1);
+    assert!(!app.world().resource::<profile::UserProfile>().screen_shake);
+}
+
+#[test]
+fn victory_records_completed_mission_id_to_profile() {
+    let mut app = game();
+    let id = player(&mut app);
+    let helipad = app.world().resource::<LevelWorld>().helicopter_pos;
+    app.world_mut()
+        .get_mut::<Transform>(id)
+        .unwrap()
+        .translation = helipad.extend(12.0);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::Space);
+    frames(&mut app, 10);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .release(KeyCode::Space);
+    frames(&mut app, 160);
+
+    assert_eq!(
+        *app.world().resource::<State<GameState>>().get(),
+        GameState::Victory
+    );
+    let prof = app.world().resource::<profile::UserProfile>();
+    assert!(
+        prof.is_mission_completed("jungle_outpost"),
+        "clearing stage 1 must mark jungle_outpost completed in UserProfile"
+    );
+    assert_eq!(prof.last_mission_id.as_deref(), Some("iron_fortress"));
+}
