@@ -18,6 +18,11 @@ use crate::world::explosions::explosion_actor_damage;
 use crate::world::physics::aabb_overlaps;
 use crate::world::tilemap::{DamageSource, TileMap};
 
+/// Seconds a flashbang leaves enemies dazed.
+const FLASHBANG_STUN: f32 = 2.4;
+/// Radius of the flashbang's blinding wave.
+const FLASHBANG_RADIUS: f32 = 90.0;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProjectileKind {
     Bullet,
@@ -27,6 +32,7 @@ pub enum ProjectileKind {
     FireGrenade,
     Flame,
     Beacon,
+    Flashbang,
     C4,
     EnemyBullet,
 }
@@ -92,6 +98,7 @@ impl Projectile {
                 radius: self.blast_radius,
                 damage: self.blast_damage,
                 damages_actors: true,
+                stun: 0.0,
                 shake_intensity: if self.kind == ProjectileKind::C4 {
                     0.8
                 } else {
@@ -233,6 +240,42 @@ pub fn fire_primary_weapon(
             shake.add_trauma(0.32);
             80.0
         }
+        BroType::BroHard => {
+            // Dual SMGs: fast, light rounds with a loose spray
+            let spread = progress.range_f32(-0.05, 0.05);
+            let dir = Vec2::new(facing, spread).normalize();
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::Bullet,
+                    vel: dir * 400.0,
+                    damage: 7,
+                    lifetime: 0.8,
+                    gravity_scale: 0.0,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 0.0,
+                    blast_damage: 0,
+                },
+                Sprite {
+                    image: sprites.bullet.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(7.0, 3.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+            ));
+            spawn_shell_casing(
+                commands,
+                sprites,
+                progress,
+                pos - Vec2::new(facing * 4.0, 0.0),
+                facing,
+            );
+            sounds.play(commands, sounds.rifle.clone(), 0.22);
+            shake.add_trauma(0.06);
+            6.0
+        }
     }
 }
 /// Fires the current Bro's special ability (uses 1 charge) and returns recoil.
@@ -338,6 +381,31 @@ pub fn fire_special_weapon(
                 Transform::from_xyz(pos.x, pos.y + 2.0, Z_PROJECTILES),
             ));
             sounds.play(commands, sounds.checkpoint.clone(), 0.4);
+            14.0
+        }
+        BroType::BroHard => {
+            // Flashbang: bounces, then pops with a blinding concussive flash
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::Flashbang,
+                    vel: Vec2::new(facing * 175.0, 185.0),
+                    damage: 0,
+                    lifetime: 1.05,
+                    gravity_scale: 0.75,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 0.0,
+                    blast_damage: 0,
+                },
+                Sprite {
+                    image: sprites.flashbang.clone(),
+                    custom_size: Some(Vec2::new(8.0, 8.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y + 3.0, Z_PROJECTILES),
+            ));
+            sounds.play(commands, sounds.jump.clone(), 0.3);
             14.0
         }
     }
@@ -503,6 +571,17 @@ pub fn update_projectiles(
                     proj.detonate(pos, &mut explosion_writer);
                     spawn_flame_fan(&mut commands, &sprites, pos);
                 }
+                ProjectileKind::Flashbang => {
+                    // No blast damage: a wall of light that leaves enemies dazed.
+                    explosion_writer.write(ExplosionEvent {
+                        center: pos,
+                        radius: FLASHBANG_RADIUS,
+                        damage: 0,
+                        damages_actors: false,
+                        stun: FLASHBANG_STUN,
+                        shake_intensity: 0.4,
+                    });
+                }
                 _ => proj.detonate(pos, &mut explosion_writer),
             }
             commands.entity(entity).despawn();
@@ -523,7 +602,9 @@ pub fn update_projectiles(
             let (tx, ty) = TileMap::world_to_tile(next_pos);
             if level_world.map.is_solid(tx, ty) {
                 match proj.kind {
-                    ProjectileKind::Grenade | ProjectileKind::FireGrenade => {
+                    ProjectileKind::Grenade
+                    | ProjectileKind::FireGrenade
+                    | ProjectileKind::Flashbang => {
                         // Bounce off solid wall/floor
                         let (old_tx, old_ty) = TileMap::world_to_tile(old_pos);
                         if tx != old_tx {
@@ -669,19 +750,32 @@ pub fn update_projectiles(
                     )
             }) {
                 if proj.blast_radius == 0.0 {
-                    enemy.hp -= proj.damage;
-                    enemy.hurt_flash = 0.12;
-                    enemy.vel.x += proj.vel.x.signum() * 55.0;
-                    spawn_burst_particles(
-                        &mut commands,
-                        &sprites,
-                        &mut progress,
-                        pos,
-                        5,
-                        Color::srgb(0.95, 0.2, 0.2),
-                        90.0,
-                        0.25,
-                    );
+                    if proj.kind == ProjectileKind::Flashbang {
+                        // Point-blank pop: daze instead of damage.
+                        enemy.stun = enemy.stun.max(FLASHBANG_STUN);
+                        explosion_writer.write(ExplosionEvent {
+                            center: pos,
+                            radius: FLASHBANG_RADIUS,
+                            damage: 0,
+                            damages_actors: false,
+                            stun: 0.0,
+                            shake_intensity: 0.4,
+                        });
+                    } else {
+                        enemy.hp -= proj.damage;
+                        enemy.hurt_flash = 0.12;
+                        enemy.vel.x += proj.vel.x.signum() * 55.0;
+                        spawn_burst_particles(
+                            &mut commands,
+                            &sprites,
+                            &mut progress,
+                            pos,
+                            5,
+                            Color::srgb(0.95, 0.2, 0.2),
+                            90.0,
+                            0.25,
+                        );
+                    }
                 }
             } else {
                 continue;
@@ -825,6 +919,15 @@ pub fn apply_actor_explosions(
     mut player_q: Query<(&mut Player, &mut Transform), PlayerFilter>,
 ) {
     for ev in events.read() {
+        // Flashbang-style concussions daze enemies without dealing damage.
+        if ev.stun > 0.0 {
+            for (mut enemy, etf) in &mut enemy_q {
+                if enemy.hp > 0 && etf.translation.truncate().distance(ev.center) <= ev.radius + 8.0
+                {
+                    enemy.stun = enemy.stun.max(ev.stun);
+                }
+            }
+        }
         if !ev.damages_actors {
             continue;
         }

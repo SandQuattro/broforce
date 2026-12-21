@@ -190,6 +190,7 @@ pub fn update_barrels(
                     radius: BARREL_BLAST_RADIUS,
                     damage: BARREL_BLAST_DAMAGE,
                     damages_actors: true,
+                    stun: 0.0,
                     shake_intensity: 0.68,
                 });
                 commands.entity(ent).despawn();
@@ -395,6 +396,7 @@ pub fn update_helicopter(
                 radius: 42.0,
                 damage: 100,
                 damages_actors: false,
+                stun: 0.0,
                 shake_intensity: 0.55,
             });
         }

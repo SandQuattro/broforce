@@ -131,5 +131,7 @@ pub struct ExplosionEvent {
     pub damage: i32,
     /// True if caused by player/barrel (can hurt enemies & player); false if pure decorative.
     pub damages_actors: bool,
+    /// Seconds enemies caught in the blast stay stunned (flashbangs); 0 = no stun.
+    pub stun: f32,
     pub shake_intensity: f32,
 }

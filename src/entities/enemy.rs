@@ -24,6 +24,8 @@ pub struct Enemy {
     pub hp: i32,
     pub vel: Vec2,
     pub hurt_flash: f32,
+    /// Seconds of daze left (flashbangs). While dazed the enemy neither moves nor attacks.
+    pub stun: f32,
     kind: EnemySpawnKind,
     facing: f32,
     alert_icon: Entity,
@@ -48,6 +50,7 @@ impl Enemy {
             },
             vel: Vec2::ZERO,
             hurt_flash: 0.0,
+            stun: 0.0,
             kind,
             facing: -1.0,
             alert_icon,
@@ -63,44 +66,57 @@ impl Enemy {
         target: Option<Vec2>,
         dt: f32,
     ) -> Option<Attack> {
-        let visible = target
-            .filter(|&p| pos.distance(p) <= 8.0 * TILE_SIZE && has_line_of_sight(map, *pos, p));
-        let mut attack = None;
-        let mut speed = 0.0;
-        if let Some(player) = visible {
-            let delta = player - *pos;
-            self.facing = delta.x.signum();
-            let timer = self.attack_timer.get_or_insert(REACTION_TIME);
-            *timer -= dt;
-            if *timer <= 0.0 {
-                if self.kind == EnemySpawnKind::Bomber {
-                    if delta.length() <= TILE_SIZE {
-                        attack = Some(Attack::Detonate);
-                    } else {
-                        speed = BOMBER_SPEED;
-                    }
-                } else {
-                    attack = Some(Attack::Shoot(delta.normalize_or_zero()));
-                    if self.kind == EnemySpawnKind::Heavy {
-                        self.burst = (self.burst + 1) % 3;
-                    }
-                    *timer = if self.burst == 0 { 1.15 } else { 0.14 };
-                }
-            }
-        } else {
+        if self.stun > 0.0 {
+            // Dazed: stand still, forget the engagement until the flash wears off.
+            self.stun = (self.stun - dt).max(0.0);
             self.attack_timer = None;
             self.burst = 0;
-            let ahead = has_floor_ahead(map, *pos, HALF, self.facing);
-            let turn = !ahead && has_floor_ahead(map, *pos, HALF, -self.facing);
-            if turn {
-                self.facing *= -1.0;
-            }
-            if ahead || turn {
-                speed = if self.kind == EnemySpawnKind::Heavy {
-                    HEAVY_SPEED
-                } else {
-                    GRUNT_SPEED
-                };
+            self.vel.x = 0.0;
+        }
+        let visible = if self.stun > 0.0 {
+            None
+        } else {
+            target
+                .filter(|&p| pos.distance(p) <= 8.0 * TILE_SIZE && has_line_of_sight(map, *pos, p))
+        };
+        let mut attack = None;
+        let mut speed = 0.0;
+        if self.stun == 0.0 {
+            if let Some(player) = visible {
+                let delta = player - *pos;
+                self.facing = delta.x.signum();
+                let timer = self.attack_timer.get_or_insert(REACTION_TIME);
+                *timer -= dt;
+                if *timer <= 0.0 {
+                    if self.kind == EnemySpawnKind::Bomber {
+                        if delta.length() <= TILE_SIZE {
+                            attack = Some(Attack::Detonate);
+                        } else {
+                            speed = BOMBER_SPEED;
+                        }
+                    } else {
+                        attack = Some(Attack::Shoot(delta.normalize_or_zero()));
+                        if self.kind == EnemySpawnKind::Heavy {
+                            self.burst = (self.burst + 1) % 3;
+                        }
+                        *timer = if self.burst == 0 { 1.15 } else { 0.14 };
+                    }
+                }
+            } else {
+                self.attack_timer = None;
+                self.burst = 0;
+                let ahead = has_floor_ahead(map, *pos, HALF, self.facing);
+                let turn = !ahead && has_floor_ahead(map, *pos, HALF, -self.facing);
+                if turn {
+                    self.facing *= -1.0;
+                }
+                if ahead || turn {
+                    speed = if self.kind == EnemySpawnKind::Heavy {
+                        HEAVY_SPEED
+                    } else {
+                        GRUNT_SPEED
+                    };
+                }
             }
         }
 
@@ -189,6 +205,7 @@ pub fn update_enemies(
                 radius: 36.0,
                 damage: 90,
                 damages_actors: true,
+                stun: 0.0,
                 shake_intensity: 0.55,
             });
             enemy.hp = 0;

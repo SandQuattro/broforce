@@ -341,6 +341,7 @@ fn each_special_spends_one_charge_and_requires_ammo() {
         (Brommando, Rocket, 5),
         (Broracus, FireGrenade, 1),
         (Brodell, Beacon, 1),
+        (BroHard, Flashbang, 1),
     ] {
         let mut app = game();
         let mut progress = app.world_mut().resource_mut::<GameProgress>();
@@ -436,6 +437,86 @@ fn airstrike_falls_on_the_beacon_and_breaks_ground() {
         !floor.is_empty(),
         "airstrike must crater the ground around the beacon"
     );
+}
+
+#[test]
+fn flashbang_dazes_the_patrol_without_dealing_damage() {
+    use entities::enemy::spawn_enemy;
+    use world::levels::EnemySpawnKind;
+    let mut app = game();
+    let id = player(&mut app);
+    // Flat yard: bedrock base, dirt floor, one stone wall hiding the enemy.
+    let mut map = TileMap::new(18, 7);
+    for x in 0..18 {
+        map.set(x, 0, TileKind::Bedrock);
+        if x > 0 {
+            map.set(x, 1, TileKind::Dirt);
+        }
+    }
+    map.set(5, 2, TileKind::Stone);
+    app.world_mut().resource_mut::<LevelWorld>().map = map;
+    app.world_mut()
+        .get_mut::<Transform>(id)
+        .unwrap()
+        .translation = TileMap::tile_to_world(3, 2).extend(12.0);
+    {
+        let mut progress = app.world_mut().resource_mut::<GameProgress>();
+        progress.current_bro = entities::bro::BroType::BroHard;
+        progress.checkpoint_reached = true;
+    }
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    let mut commands = app.world_mut().commands();
+    spawn_enemy(
+        &mut commands,
+        &sprites,
+        TileMap::tile_to_world(9, 2),
+        EnemySpawnKind::Grunt,
+    );
+    press(&mut app, KeyCode::KeyL);
+    // Open the line of sight just before the flashbang pops.
+    frames(&mut app, 50);
+    app.world_mut()
+        .resource_mut::<LevelWorld>()
+        .map
+        .set(5, 2, TileKind::Empty);
+
+    let mut saw_bullet = false;
+    for _ in 0..140 {
+        app.update();
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .clear();
+        saw_bullet |= enemy_bullet_in_flight(&mut app);
+    }
+    assert!(!saw_bullet, "dazed patrol must not fire");
+    assert_eq!(enemy_hp(&mut app), 24, "flashbang must not deal damage");
+    for _ in 0..130 {
+        app.update();
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .clear();
+        saw_bullet |= enemy_bullet_in_flight(&mut app);
+    }
+    assert!(
+        saw_bullet,
+        "patrol must resume fire once the daze wears off"
+    );
+}
+
+/// HP of the single spawned enemy (flashbangs must leave it untouched).
+fn enemy_hp(app: &mut App) -> i32 {
+    use entities::enemy::Enemy;
+    let world = app.world_mut();
+    world.query::<&Enemy>().iter(world).next().unwrap().hp
+}
+
+/// Whether any enemy bullet is currently flying (used to spot dazed/recovered shooters).
+fn enemy_bullet_in_flight(app: &mut App) -> bool {
+    let world = app.world_mut();
+    world
+        .query::<&entities::combat::Projectile>()
+        .iter(world)
+        .any(|p| p.kind == entities::combat::ProjectileKind::EnemyBullet)
 }
 
 #[test]

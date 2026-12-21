@@ -23,6 +23,8 @@ pub struct GameSprites {
     pub launcher: Handle<Image>,
     pub shotgun: Handle<Image>,
     pub flamethrower: Handle<Image>,
+    pub smg: Handle<Image>,
+    pub flashbang: Handle<Image>,
     pub beacon: Handle<Image>,
 
     // Enemies
@@ -141,6 +143,7 @@ pub fn generate_all_sprites(images: &mut Assets<Image>) -> GameSprites {
         launcher: images.add(make_launcher()),
         shotgun: images.add(make_shotgun()),
         flamethrower: images.add(make_flamethrower()),
+        smg: images.add(make_smg()),
 
         enemy_grunt: images.add(make_enemy_grunt()),
         enemy_bomber: images.add(make_enemy_bomber()),
@@ -163,6 +166,7 @@ pub fn generate_all_sprites(images: &mut Assets<Image>) -> GameSprites {
         grenade: images.add(make_grenade()),
         fire_grenade: images.add(make_fire_grenade()),
         flame: images.add(make_flame()),
+        flashbang: images.add(make_flashbang()),
         beacon: images.add(make_beacon()),
         slash: images.add(make_slash()),
         muzzle_flash: images.add(make_muzzle_flash()),
@@ -478,6 +482,35 @@ fn make_flamethrower() -> Image {
         "..#ggm#.#ggm#...",
         "..#####.#####...",
     ])
+}
+
+fn make_smg() -> Image {
+    fighter([
+        "....######......",
+        "...#wwcccct#....",
+        "...#ccttttt##...",
+        "...#tt######c#..",
+        "...#t#sds#w##...",
+        "..###ddssss#....",
+        ".#yy#oyyoo###.#.",
+        "#yo##cc#lllllm##",
+        ".#.#ctsd#mgmmmm#",
+        "...#ttd##g#sd###",
+        "....#ggyg#g##...",
+        "...#tm####t#....",
+        "...#tg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_flashbang() -> Image {
+    let mut c = Canvas::new(8, 8);
+    c.rect(2, 2, 4, 5, [148, 156, 168, 255]); // Steel body
+    c.rect(2, 4, 4, 1, [64, 132, 220, 255]); // Blue band
+    c.rect(3, 1, 2, 1, [220, 226, 234, 255]); // Spool cap
+    c.rect(2, 6, 4, 1, [70, 76, 88, 255]);
+    c.into_image()
 }
 
 fn make_enemy_grunt() -> Image {
