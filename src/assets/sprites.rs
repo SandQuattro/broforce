@@ -282,6 +282,7 @@ pub fn load_all_sprites(root: &Path, images: &mut Assets<Image>) -> GameSprites 
         bg_drums: load_handle(root, "env/bg_drums.rgba", images),
         bg_crate: load_handle(root, "env/bg_crate.rgba", images),
         outpost_banner: load_handle(root, "env/outpost_banner.rgba", images),
+        spawn_truck: load_handle(root, "env/spawn_truck.rgba", images),
     };
 
     let blood_decal = load_handle(root, "vfx/decal_blood.rgba", images);

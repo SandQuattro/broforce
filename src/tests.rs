@@ -3298,3 +3298,65 @@ fn stage7_mountain_pass_starts_with_lower_fire_and_keeps_spawn_safe() {
     frames(&mut app, 45);
     assert_eq!(app.world().resource::<GameProgress>().lives, 3);
 }
+
+#[test]
+fn extracted_level1a_matches_original_mission_1_layout_when_present() {
+    let map_path = assets::sprites::local_assets_dir().join("level1a.map");
+    if !map_path.exists() {
+        // Headless CI without Broforce.app extracted assets skips cleanly.
+        return;
+    }
+    let lvl = world::levels::try_load_extracted_level1a()
+        .expect("assets/local/level1a.map exists and must load cleanly");
+    assert_eq!(lvl.map.width, 76);
+    assert_eq!(lvl.map.height, 38);
+    // Opening jungle cliff + 6-tile wooden bridge over gorge
+    assert_eq!(lvl.map.get_kind(6, 10), TileKind::GrassDirt);
+    for bx in 14..=19 {
+        assert_eq!(
+            lvl.map.get_kind(bx, 10),
+            TileKind::Wood,
+            "expected wooden bridge at ({bx}, 10)"
+        );
+    }
+    // Iconic 3-story khaki fortress tower & rooftop LZ
+    assert_eq!(lvl.map.get_kind(44, 23), TileKind::Stone);
+    assert_eq!(lvl.map.get_kind(61, 23), TileKind::Stone);
+    assert_eq!(lvl.cages.len(), 2);
+    assert!(lvl.checkpoint.is_some());
+    assert_eq!(lvl.extra_checkpoints.len(), 2);
+    assert_eq!(lvl.helicopter, TileMap::tile_to_world(50, 27));
+    assert!(
+        world::collapse::find_unsupported_wood(&lvl.map).is_empty(),
+        "all bridges and wooden trapdoors in Level1a must start supported"
+    );
+    let decor = lvl
+        .explicit_decor
+        .as_ref()
+        .expect("Level1a must supply explicit original doodads");
+    assert!(
+        decor
+            .iter()
+            .any(|d| d.kind == world::levels::DecorKind::SpawnTruck),
+        "opening cliff must include the transport truck"
+    );
+    assert!(
+        decor
+            .iter()
+            .filter(|d| matches!(
+                d.kind,
+                world::levels::DecorKind::PalmTall | world::levels::DecorKind::PalmShort
+            ))
+            .count()
+            >= 8,
+        "expected authentic Level1a palm tree placements"
+    );
+    assert!(
+        decor
+            .iter()
+            .filter(|d| d.kind == world::levels::DecorKind::OutpostBanner)
+            .count()
+            >= 4,
+        "expected rooftop crimson skull banners"
+    );
+}

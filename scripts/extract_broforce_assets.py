@@ -116,7 +116,7 @@ def pick_variant(
     return max(candidates, key=scorer)
 
 
-def load_textures(app_path: Path) -> dict[str, list[Image.Image]]:
+def load_textures(app_path: Path) -> tuple[dict[str, list[Image.Image]], dict[int, Image.Image]]:
     bundle = app_path / "Contents" / "Resources" / "Data" / "StreamingAssets" / "sharedtextures.assetbundle"
     if not bundle.exists():
         sys.exit(f"ERROR: Could not find Broforce bundle at {bundle}")
@@ -124,6 +124,7 @@ def load_textures(app_path: Path) -> dict[str, list[Image.Image]]:
     print(f"Loading {bundle} ...")
     env = UnityPy.load(str(bundle))
     bank: dict[str, list[Image.Image]] = {}
+    by_id: dict[int, Image.Image] = {}
     for obj in env.objects:
         if obj.type.name == "Texture2D":
             d = obj.read()
@@ -133,10 +134,11 @@ def load_textures(app_path: Path) -> dict[str, list[Image.Image]]:
             try:
                 img = d.image.convert("RGBA")
                 bank.setdefault(name, []).append(img)
+                by_id[obj.path_id] = img
             except Exception:
                 continue
     print(f"Loaded {sum(len(v) for v in bank.values())} Texture2D objects ({len(bank)} unique names).")
-    return bank
+    return bank, by_id
 
 
 def slice_cell(sheet: Image.Image, col: int, row: int, cw: int = 32, ch: int = 32) -> Image.Image:
@@ -193,16 +195,24 @@ def extract_5_frames(
     cell: int = 32,
 ) -> dict[str, Image.Image]:
     """Extracts (idle, run_a, run_b, jump, climb) frames from a Broforce character sheet."""
-    # Verify row availability (some 1024x256 Expendabros sheets have 8 rows, 1024x512 have 16)
     max_row = (body_sheet.height // cell) - 1
     idle = composite_character_frame(body_sheet, gun_sheet, 0, 0, 0, 0, cell)
-    # Row 0 cols 1 & 2 (or row 3 cols 1 & 4 if populated) hold crisp run strides
-    run_a = composite_character_frame(body_sheet, gun_sheet, 1, 0, 0, 0, cell)
-    run_b = composite_character_frame(body_sheet, gun_sheet, 2, 0, 0, 0, cell)
-    jump_row = min(4, max_row)
-    jump = composite_character_frame(body_sheet, gun_sheet, 0, jump_row, 0, 0, cell)
+    # Row 1 holds the real 8-frame running stride cycle on standard Broforce character sheets!
+    run_row = 1 if max_row >= 1 else 0
+    run_a = composite_character_frame(body_sheet, gun_sheet, 1, run_row, 0, 0, cell)
+    run_b = composite_character_frame(body_sheet, gun_sheet, 5 if run_row == 1 else 2, run_row, 0, 0, cell)
+    if run_a.getbbox() is None:
+        run_a = composite_character_frame(body_sheet, gun_sheet, 1, 0, 0, 0, cell)
+    if run_b.getbbox() is None:
+        run_b = composite_character_frame(body_sheet, gun_sheet, 2, 0, 0, 0, cell)
+    jump_row = min(3, max_row)
+    jump = composite_character_frame(body_sheet, gun_sheet, 2, jump_row, 0, 0, cell)
+    if jump.getbbox() is None:
+        jump = composite_character_frame(body_sheet, gun_sheet, 0, min(4, max_row), 0, 0, cell)
     climb_row = min(5, max_row)
-    climb = composite_character_frame(body_sheet, None, 0, climb_row, 0, 0, cell)
+    climb = composite_character_frame(body_sheet, None, 1, climb_row, 0, 0, cell)
+    if climb.getbbox() is None:
+        climb = composite_character_frame(body_sheet, None, 0, climb_row, 0, 0, cell)
     if climb.getbbox() is None:
         climb = jump
     return {
@@ -296,11 +306,16 @@ def extract_parallax(bank: dict[str, list[Image.Image]]) -> None:
     save_rgba("env/bg_trees.rgba", trees)
 
 
-def extract_terrain_and_decor(bank: dict[str, list[Image.Image]]) -> None:
+def extract_terrain_and_decor(
+    bank: dict[str, list[Image.Image]],
+    by_id: dict[int, Image.Image],
+) -> None:
     jd = bank["jungle_dirt"][0]  # 128x128 (8x8 of 16x16)
-    tb = bank["temple_bricks"][0]  # 256x256
+    # Sunlit warm khaki-olive temple stone sheet (NOT the dark variant!)
+    tb = by_id.get(1866454214263770877) or pick_variant(
+        bank["temple_bricks"], lambda im: sum(avg_rgb(im))
+    )
     tbe = bank["temple_bricks_Edges"][0]  # 128x128
-    tbd = bank["temple_destroyedbricks"][0]  # 256x256
 
     # Interior earth tile variants from jungle_dirt top-left 4x3 block
     earth_variants = [
@@ -318,8 +333,6 @@ def extract_terrain_and_decor(bank: dict[str, list[Image.Image]]) -> None:
         jd.crop((96, 0, 112, 16)),
         jd.crop((112, 0, 128, 16)),
     ]
-    # Real Broforce rocky overhang edge from jungle_dirt row 3
-    bottom_rock = jd.crop((0, 48, 16, 64))
 
     # Build 16-mask earth & grass auto-tiles directly from real jungle_dirt pixels
     dark_edge = (22, 24, 16, 255)
@@ -370,64 +383,82 @@ def extract_terrain_and_decor(bank: dict[str, list[Image.Image]]) -> None:
         dc_px[x, y] = (14, 14, 10, 255)
     save_rgba("env/dirt_cracked.rgba", dirt_cracked)
 
-    # Real Broforce temple/bunker stone 16-mask tiles from temple_bricks + temple_bricks_Edges!
-    stone_center = tb.crop((64, 32, 80, 48))
-    stone_top = tb.crop((0, 0, 16, 16))
+    # Real Broforce sunlit khaki-olive temple/fortress stone 16-mask auto-tiles!
+    # Matches ref_2.jpg & ref_3.jpg: bright beveled khaki slabs, carved temple masonry, mossy roof/underside.
+    stone_center = ImageEnhance.Brightness(tb.crop((16, 48, 32, 64))).enhance(1.18)
+    stone_center_alt = ImageEnhance.Brightness(tb.crop((64, 48, 80, 64))).enhance(1.18)
+    stone_top = ImageEnhance.Brightness(tb.crop((32, 0, 48, 16))).enhance(1.16)
+    stone_tl = ImageEnhance.Brightness(tb.crop((0, 0, 16, 16))).enhance(1.16)
+    stone_tr = ImageEnhance.Brightness(tb.crop((96, 0, 112, 16))).enhance(1.16)
+    stone_left = ImageEnhance.Brightness(tb.crop((0, 16, 16, 32))).enhance(1.16)
+    stone_right = ImageEnhance.Brightness(tb.crop((96, 16, 112, 32))).enhance(1.16)
+    stone_bottom = ImageEnhance.Brightness(tb.crop((32, 80, 48, 96))).enhance(1.14)
     stone_moss = tbe.crop((80, 0, 96, 16))
-    stone_trim = tb.crop((16, 48, 32, 64))
     for mask in range(16):
         has_n = (mask & 1) != 0
         has_e = (mask & 2) != 0
         has_s = (mask & 4) != 0
         has_w = (mask & 8) != 0
-        tile = (stone_top if not has_n else stone_trim if not has_s else stone_center).copy()
+        if not has_n and not has_w:
+            tile = stone_tl.copy()
+        elif not has_n and not has_e:
+            tile = stone_tr.copy()
+        elif not has_n:
+            tile = stone_top.copy()
+        elif not has_s:
+            tile = stone_bottom.copy()
+        elif not has_w:
+            tile = stone_left.copy()
+        elif not has_e:
+            tile = stone_right.copy()
+        else:
+            tile = (stone_center if mask % 2 == 0 else stone_center_alt).copy()
         px = tile.load()
         if not has_w:
             for y in range(16):
-                px[0, y] = (24, 24, 18, 255)
+                px[0, y] = (30, 32, 22, 255)
         if not has_e:
             for y in range(16):
-                px[15, y] = (24, 24, 18, 255)
-        if not has_n:
+                px[15, y] = (30, 32, 22, 255)
+        if not has_n and has_e and has_w:
             tile.alpha_composite(stone_moss)
         save_rgba(f"env/stone_{mask}.rgba", tile)
 
-    stone_cracked = ImageEnhance.Brightness(tb.crop((160, 32, 176, 48))).enhance(0.8)
+    stone_cracked = ImageEnhance.Brightness(tb.crop((160, 32, 176, 48))).enhance(0.9)
     save_rgba("env/stone_cracked.rgba", stone_cracked)
 
     # Bedrock (dark deep jungle rock)
     bedrock = ImageEnhance.Brightness(earth_variants[0]).enhance(0.55)
     save_rgba("env/bedrock.rgba", bedrock)
 
-    # Recessed backwalls directly from real Broforce dark earth & bunker sheets!
-    bw_earth_0 = ImageEnhance.Brightness(earth_variants[0]).enhance(0.58)
-    bw_earth_1 = ImageEnhance.Brightness(earth_variants[2]).enhance(0.58)
+    # Recessed backwalls directly from real Broforce dark earth & temple_bricks_Dark sheets!
+    bw_earth_0 = ImageEnhance.Brightness(earth_variants[0]).enhance(0.52)
+    bw_earth_1 = ImageEnhance.Brightness(earth_variants[2]).enhance(0.52)
     save_rgba("env/backwall_earth_0.rgba", bw_earth_0)
     save_rgba("env/backwall_earth_1.rgba", bw_earth_1)
 
-    # Solid dark interior bunker backwalls (guaranteed opaque from temple_bricks interior courses!)
-    bw_base_0 = Image.new("RGBA", (16, 16), (26, 28, 20, 255))
-    bw_base_0.alpha_composite(ImageEnhance.Brightness(tb.crop((0, 96, 16, 112))).enhance(0.65))
-    bw_base_1 = Image.new("RGBA", (16, 16), (26, 28, 20, 255))
-    bw_base_1.alpha_composite(ImageEnhance.Brightness(tb.crop((16, 96, 32, 112))).enhance(0.62))
-    # Framed bunker window slit over opaque dark wall
+    tbd_dark = by_id.get(2701584331463573518) or tb
+    bw_base_0 = Image.new("RGBA", (16, 16), (18, 20, 14, 255))
+    bw_base_0.alpha_composite(ImageEnhance.Brightness(tbd_dark.crop((16, 48, 32, 64))).enhance(0.72))
+    bw_base_1 = Image.new("RGBA", (16, 16), (18, 20, 14, 255))
+    bw_base_1.alpha_composite(ImageEnhance.Brightness(tbd_dark.crop((48, 48, 64, 64))).enhance(0.68))
     bw_window = bw_base_0.copy()
     w_px = bw_window.load()
     for y in range(4, 11):
         for x in range(3, 13):
             if x in (6, 9):
-                w_px[x, y] = (20, 22, 16, 255)
+                w_px[x, y] = (18, 20, 14, 255)
             else:
                 w_px[x, y] = (54, 96, 126, 255)
     save_rgba("env/backwall_bunker_0.rgba", bw_base_0)
     save_rgba("env/backwall_bunker_1.rgba", bw_base_1)
     save_rgba("env/backwall_window.rgba", bw_window)
 
-    # Wood bridge (real Broforce truss from bridge 256x256!), crate, ladder, spikes, ice
-    br_sheet = pick_variant(bank["bridge"], lambda im: 1000.0 if im.size == (256, 256) else 0.0)
-    wood_bridge = br_sheet.crop((16, 16, 32, 32))
-    if wood_bridge.getbbox() is None:
-        wood_bridge = br_sheet.crop((0, 16, 16, 32))
+    # Open wooden X-truss bridge from bridge_B (path_id=5504173490031875079, cell (0, 176, 16, 192))!
+    br_sheet = by_id.get(5504173490031875079) or pick_variant(
+        bank["bridge"], lambda im: 1000.0 if im.size == (256, 256) else 0.0
+    )
+    wood_bridge = br_sheet.crop((0, 176, 16, 192))
     save_rgba("env/wood_bridge.rgba", wood_bridge)
 
     wood_crate = bank["crate"][0].crop((0, 0, 16, 16))
@@ -446,9 +477,17 @@ def extract_terrain_and_decor(bank: dict[str, list[Image.Image]]) -> None:
     ice = ImageChops.multiply(ice_tex, ice)
     save_rgba("env/tile_ice.rgba", ice)
 
-    # Decor: real Broforce jungle fern, hanging vines, grey oil drums, wooden crates, red skull banner, palms!
-    fern = pick_variant(bank["jungle_lush_fern001"], lambda im: avg_rgb(im)[1] - avg_rgb(im)[0])
-    save_rgba("env/bush.rgba", fern.crop((4, 14, 28, 32)).resize((18, 12), Image.Resampling.NEAREST))
+    # Lush emerald jungle bush: crossed double-frond cluster from daylight jungle_lush_fern001!
+    fern = by_id.get(-1878635286661971261) or pick_variant(
+        bank["jungle_lush_fern001"], lambda im: avg_rgb(im)[1] - avg_rgb(im)[0]
+    )
+    fbb = fern.getbbox() or (2, 10, 30, 32)
+    f_one = fern.crop(fbb).resize((18, 14), Image.Resampling.NEAREST)
+    bush_cluster = Image.new("RGBA", (28, 16), (0, 0, 0, 0))
+    bush_cluster.alpha_composite(f_one.transpose(Image.Transpose.FLIP_LEFT_RIGHT), (0, 2))
+    bush_cluster.alpha_composite(f_one, (10, 2))
+    bush_cluster.alpha_composite(f_one.resize((16, 14), Image.Resampling.NEAREST), (6, 0))
+    save_rgba("env/bush.rgba", bush_cluster)
 
     vine_long = jd.crop((32, 72, 48, 86))
     vine_short = jd.crop((48, 72, 64, 81))
@@ -463,37 +502,64 @@ def extract_terrain_and_decor(bank: dict[str, list[Image.Image]]) -> None:
     drums.alpha_composite(oil_half, (8, 2))
     save_rgba("env/bg_drums.rgba", drums)
 
-    bg_crate = ImageEnhance.Brightness(wood_crate).enhance(0.72)
+    # Warm wooden supply crate stack from Forest Doodads / crate
+    bg_crate = ImageEnhance.Brightness(wood_crate).enhance(0.78)
     save_rgba("env/bg_crate.rgba", bg_crate)
 
-    banner = bank["Flag"][0].crop((0, 0, 32, 96)).resize((12, 22), Image.Resampling.NEAREST)
-    save_rgba("env/outpost_banner.rgba", banner)
+    # Iconic crimson devil-horns rooftop banner directly from SatanFlag (7928764716123365178)!
+    satan_flag = by_id.get(7928764716123365178) or bank["SatanFlag"][0]
+    sf_cell = satan_flag.crop((0, 0, 32, 32))
+    sf_bb = sf_cell.getbbox() or (4, 0, 28, 32)
+    save_rgba("env/outpost_banner.rgba", sf_cell.crop(sf_bb).resize((20, 26), Image.Resampling.NEAREST))
 
-    # Real Broforce foreground tropical palms: thick textured bark trunk from woodenladder/crate + real Tree_Top_1_Front fronds!
-    crown_raw = pick_variant(bank["Tree_Top_1_Front"], lambda im: avg_rgb(im)[1])
-    crown_bb = crown_raw.getbbox() or (44, 24, 96, 72)
-    crown = crown_raw.crop(crown_bb)
-    cr_px = crown.load()
-    for y in range(crown.height):
-        for x in range(crown.width):
-            r, g, b, a = cr_px[x, y]
-            if a > 0:
-                cr_px[x, y] = (min(255, int(r * 1.18 + 20)), min(255, int(g * 1.18 + 14)), int(b * 0.55), a)
+    # Iconic opening-cliff skull transport truck directly from MookTruck (-390971916167279851)!
+    mook_truck = by_id.get(-390971916167279851) or bank["MookTruck"][0]
+    truck_cell = mook_truck.crop((0, 14, 72, 64))
+    t_bb = truck_cell.getbbox() or (0, 0, 72, 50)
+    truck_facing_right = truck_cell.crop(t_bb).transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+    save_rgba("env/spawn_truck.rgba", truck_facing_right.resize((64, 42), Image.Resampling.NEAREST))
 
-    # Sturdy segmented bark trunk sourced from original wood texture (wood_crate vertical plank)
-    bark_tile = wood_crate.crop((1, 1, 7, 15))
-    for tall, fname, (pw, ph) in [(True, "env/palm_tall.rgba", (46, 56)), (False, "env/palm_short.rgba", (36, 42))]:
-        palm = Image.new("RGBA", (pw, ph), (0, 0, 0, 0))
-        tw = 6 if tall else 5
-        cx = pw // 2
-        for ty in range(12, ph):
-            frac = (ty - 12) / max(1, ph - 12)
-            lean = int(((1.0 - frac) ** 2) * (3.0 if tall else -2.0))
-            row_img = bark_tile.crop((0, (ty % 14), 6, (ty % 14) + 1)).resize((tw, 1), Image.Resampling.NEAREST)
-            palm.alpha_composite(row_img, (cx - tw // 2 + lean, ty))
-        c_img = crown.resize((pw - 2, int(ph * 0.56)), Image.Resampling.NEAREST)
-        palm.alpha_composite(c_img, ((pw - c_img.width) // 2 + (3 if tall else -2), 0))
-        save_rgba(fname, palm)
+    # Real tall Broforce tropical palm trees: authentic curved Tree_Trunk_1 + lush Tree_Top_1_Front!
+    trunk_olive = by_id.get(-6446222694794343039) or pick_variant(
+        bank["Tree_Trunk_1"], lambda im: avg_rgb(im)[1]
+    )
+    trunk_teal = by_id.get(-5644770934143263926) or trunk_olive
+    crown_emerald = by_id.get(4389525835998088141) or pick_variant(
+        bank["Tree_Top_1_Front"], lambda im: avg_rgb(im)[1]
+    )
+    crown_olive = by_id.get(-7474188399075074883) or crown_emerald
+
+    def build_real_palm(trunk_src: Image.Image, crown_src: Image.Image, out_size: tuple[int, int]) -> Image.Image:
+        t_bb = trunk_src.getbbox() or (32, 36, 96, 128)
+        t_crop = trunk_src.crop(t_bb)
+        c_bb = crown_src.getbbox() or (36, 20, 96, 74)
+        c_crop = crown_src.crop(c_bb)
+        pw, ph = out_size
+        canvas = Image.new("RGBA", (pw, ph), (0, 0, 0, 0))
+        # Place trunk cleanly anchored to bottom center
+        th = int(ph * 0.78)
+        tw = max(12, int(t_crop.width * th / max(1, t_crop.height)))
+        t_scaled = t_crop.resize((tw, th), Image.Resampling.NEAREST)
+        canvas.alpha_composite(t_scaled, ((pw - tw) // 2, ph - th))
+        # Place lush palm crown right at the top of the trunk!
+        # Find top-most opaque pixel x-center of the scaled trunk so crown attaches seamlessly
+        top_xs = []
+        tpx = t_scaled.load()
+        for sy in range(min(8, th)):
+            for sx in range(tw):
+                if tpx[sx, sy][3] > 128:
+                    top_xs.append(sx)
+        trunk_top_cx = ((pw - tw) // 2) + (sum(top_xs) // len(top_xs) if top_xs else tw // 2)
+        cw = min(pw, int(pw * 0.96))
+        ch = max(24, int(c_crop.height * cw / max(1, c_crop.width)))
+        c_scaled = c_crop.resize((cw, ch), Image.Resampling.NEAREST)
+        cx0 = max(0, min(pw - cw, trunk_top_cx - cw // 2))
+        cy0 = max(0, ph - th - int(ch * 0.42))
+        canvas.alpha_composite(c_scaled, (cx0, cy0))
+        return canvas
+
+    save_rgba("env/palm_tall.rgba", build_real_palm(trunk_olive, crown_emerald, (58, 86)))
+    save_rgba("env/palm_short.rgba", build_real_palm(trunk_teal, crown_olive, (48, 68)))
 
 
 def extract_props_and_bosses(bank: dict[str, list[Image.Image]]) -> None:
@@ -591,14 +657,15 @@ def extract_vfx_and_projectiles(bank: dict[str, list[Image.Image]]) -> None:
     qbb = ques.getbbox() or (8, 6, 24, 26)
     save_rgba("vfx/bubble_question.rgba", ques.crop(qbb).resize((16, 18), Image.Resampling.NEAREST))
 
-    # Real Broforce ExplosionBallFlame (1024x64 -> 32x32/64x64 frames!)
-    eb = bank["ExplosionBallFlame"][0]
-    # 32 frames of 32x64 or 16 frames of 64x64 — cells are 32px wide centered vertically!
-    for idx, col in enumerate([2, 5, 9, 13]):
-        cell = eb.crop((col * 32, 16, (col + 1) * 32, 48))
+    # Real Broforce ExplosionSmallBall (1024x32 -> exact 32x32 fireball cells)
+    # and smoke1 (512x32 -> exact 32x32 pixel-art grey smoke puffs)!
+    eb = bank["ExplosionSmallBall"][0]
+    for idx, col in enumerate([2, 4, 6, 8]):
+        cell = eb.crop((col * 32, 0, (col + 1) * 32, 32))
         save_rgba(f"vfx/fireball_{idx}.rgba", cell)
-    for idx, col in enumerate([16, 19, 22]):
-        cell = eb.crop((col * 32, 16, (col + 1) * 32, 48))
+    sm = bank["smoke1"][0]
+    for idx, col in enumerate([0, 1, 2]):
+        cell = sm.crop((col * 32, 0, (col + 1) * 32, 32))
         save_rgba(f"vfx/smoke_{idx}.rgba", cell)
 
     # Real shockwave rings from DisappearPuffRing (256x32 -> 32x32 cells)
@@ -657,7 +724,7 @@ def extract_vfx_and_projectiles(bank: dict[str, list[Image.Image]]) -> None:
     save_rgba("proj/beacon.rgba", bank["crateAirstrike"][0].crop((3, 3, 13, 13)))
     save_rgba("proj/slash.rgba", bank["DisappearPuffRing"][0].crop((32, 0, 64, 32)).resize((20, 20), Image.Resampling.NEAREST))
     save_rgba("proj/muzzle_flash.rgba", bank["firePuff0_white"][0].resize((14, 10), Image.Resampling.NEAREST))
-    save_rgba("proj/explosion_core.rgba", eb.crop((64, 16, 96, 48)))
+    save_rgba("proj/explosion_core.rgba", eb.crop((2 * 32, 0, 3 * 32, 32)))
     save_rgba("proj/particle_square.rgba", solid_box(4, 4, (255, 255, 255, 255)))
     save_rgba("proj/rc_car.rgba", bank["crateRemoteControlCar"][0].crop((2, 4, 14, 12)))
     save_rgba("proj/chakram.rgba", bank["Xebro_Chackram"][0].crop((0, 0, 16, 16)).resize((10, 10), Image.Resampling.NEAREST))
@@ -729,17 +796,95 @@ def extract_enemies_and_bros(bank: dict[str, list[Image.Image]]) -> None:
         print("Extracted all 48/48 playable Bros + portraits!")
 
 
+def extract_mission1_level1a(app_path: Path) -> None:
+    """
+    Extracts original Broforce Mission 1 (`WM_Intro(mouse)` / `Level1a`) terrain,
+    background walls, and doodads into gitignored `assets/local/level1a.map`.
+    """
+    bundle = app_path / "Contents" / "Resources" / "Data" / "StreamingAssets" / "levels.assetbundle"
+    if not bundle.exists():
+        print(f"WARNING: {bundle} not found; skipping level1a.map")
+        return
+
+    env = UnityPy.load(str(bundle))
+    raw: bytes | None = None
+    for obj in env.objects:
+        if obj.type.name == "TextAsset":
+            d = obj.read()
+            if getattr(d, "m_Name", None) == "WM_Intro(mouse)":
+                raw = d.m_Script.encode("utf-8", "surrogateescape")
+                break
+    if raw is None:
+        print("WARNING: WM_Intro(mouse) TextAsset not found in levels.assetbundle")
+        return
+
+    w, h = struct.unpack_from("<II", raw, 0x95)
+    fg = [[0] * w for _ in range(h)]
+    bg = [[0] * w for _ in range(h)]
+    off = 0x9D
+    for x in range(w):
+        for y in range(h):
+            fg[y][x] = raw[off]
+            bg[y][x] = raw[off + 1]
+            off += 2
+
+    doodad_cnt = struct.unpack_from("<I", raw, off + 4)[0]
+    p = off + 8
+    doodads: list[tuple[int, int, int, int]] = []
+    for _ in range(doodad_cnt):
+        dx, dy, var, _flags, dtype = struct.unpack_from("<iiiHH", raw, p)
+        p += 16
+        doodads.append((dx, dy, dtype, var))
+
+    # Trim empty right-side air columns beyond the 3-story fortress tower (max non-empty x=63, y=26)
+    out_w = min(w, 76)
+    out_h = min(h, 38)
+
+    fg_map = {
+        0: ".",
+        1: "#",   # Earth
+        2: "S",   # Stone
+        4: "=",   # Bridge
+        6: "H",   # Ladder
+        8: "S",   # BigBlock (2x2 stone balcony)
+        16: "O",  # Explosive Barrel
+        18: "W",  # Wood crate
+        21: "S",  # CaveRock
+        43: "#",  # CaveEarth
+    }
+    bg_map = {
+        7: "e",   # BackgroundEarth
+        9: "b",   # BackgroundStone
+    }
+
+    lines = [f"{out_w} {out_h}"]
+    for y in range(out_h - 1, -1, -1):
+        lines.append("".join(fg_map.get(fg[y][x], ".") for x in range(out_w)))
+    for y in range(out_h - 1, -1, -1):
+        lines.append("".join(bg_map.get(bg[y][x], ".") for x in range(out_w)))
+    for dx, dy, dtype, var in doodads:
+        if 0 <= dx < out_w and 0 <= dy < out_h:
+            lines.append(f"DOODAD {dx} {dy} {dtype} {var}")
+
+    out = OUT_ROOT / "level1a.map"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"Extracted 1-to-1 Mission 1 (`Level1a`) {out_w}x{out_h} + {len(doodads)} doodads -> {out}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Extract local Broforce assets into assets/local/")
     parser.add_argument("--app", default=DEFAULT_APP, help="Path to Broforce.app")
     args = parser.parse_args()
 
-    bank = load_textures(Path(args.app))
+    app_path = Path(args.app)
+    bank, by_id = load_textures(app_path)
     extract_parallax(bank)
-    extract_terrain_and_decor(bank)
+    extract_terrain_and_decor(bank, by_id)
     extract_props_and_bosses(bank)
     extract_vfx_and_projectiles(bank)
     extract_enemies_and_bros(bank)
+    extract_mission1_level1a(app_path)
 
     total = sum(1 for _ in OUT_ROOT.rglob("*.rgba"))
     print(f"Done! Wrote {total} sprites into {OUT_ROOT}")

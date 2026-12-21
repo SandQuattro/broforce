@@ -25,7 +25,7 @@ use crate::game_state::{
 };
 use crate::juice::{Hitstop, ScreenShake, spawn_explosion_fx, spawn_tile_debris};
 use crate::world::collapse::WorldDynamics;
-use crate::world::levels::{Biome, build_level, validate_all_missions};
+use crate::world::levels::{Biome, DecorKind, DecorPlacement, build_level, validate_all_missions};
 use crate::world::tilemap::{TileKind, TileMap};
 
 pub struct WorldPlugin;
@@ -147,8 +147,10 @@ fn handle_load_level_requests(
     level_world.level_name = spawn_data.name.to_string();
     level_world.helicopter_pos = spawn_data.helicopter;
 
-    // 1. Recessed interior backwalls (remain behind craters & inside bunkers!)
-    let backwalls = compute_backwalls(&spawn_data.map);
+    // 1. Recessed interior backwalls (exact map backwalls when provided, else computed)
+    let backwalls = spawn_data
+        .explicit_backwalls
+        .unwrap_or_else(|| compute_backwalls(&spawn_data.map));
     spawn_backwalls(&mut commands, &sprites, &spawn_data.map, &backwalls);
 
     // 2. Foreground auto-tiled terrain sprites
@@ -184,15 +186,19 @@ fn handle_load_level_requests(
         }
     }
 
-    // 3. Tropical jungle & fortress decor props (palms, bushes, vines, drums, banners)
-    spawn_environment_decor(
-        &mut commands,
-        &sprites,
-        &spawn_data.map,
-        &backwalls,
-        spawn_data.player_spawn,
-        spawn_data.helicopter,
-    );
+    // 3. Tropical jungle & fortress decor props (exact doodads for Level1a, else procedural placement)
+    if let Some(decor_list) = &spawn_data.explicit_decor {
+        spawn_explicit_decor(&mut commands, &sprites, &spawn_data.map, decor_list);
+    } else {
+        spawn_environment_decor(
+            &mut commands,
+            &sprites,
+            &spawn_data.map,
+            &backwalls,
+            spawn_data.player_spawn,
+            spawn_data.helicopter,
+        );
+    }
 
     // 4. Layered pixel-art parallax backdrop tinted per mission biome
     let world_w = spawn_data.map.world_bounds().x;
@@ -209,6 +215,9 @@ fn handle_load_level_requests(
         spawn_bro_cage(&mut commands, &sprites, cpos);
     }
     if let Some(fpos) = spawn_data.checkpoint {
+        spawn_checkpoint(&mut commands, &sprites, fpos);
+    }
+    for &fpos in &spawn_data.extra_checkpoints {
         spawn_checkpoint(&mut commands, &sprites, fpos);
     }
     spawn_helicopter(&mut commands, &sprites, spawn_data.helicopter);
@@ -373,6 +382,129 @@ fn spawn_backwalls(
     }
 }
 
+/// Spawns exact level-authored props (palms, bushes, indoor drums/crates, rooftop banners,
+/// spawn transport truck, and overhanging ceiling vines) for 1-to-1 maps like `Level1a`.
+fn spawn_explicit_decor(
+    commands: &mut Commands,
+    sprites: &GameSprites,
+    map: &TileMap,
+    decor: &[DecorPlacement],
+) {
+    for &item in decor {
+        let world_pos = TileMap::tile_to_world(item.tile_x, item.tile_y);
+        let floor_y = world_pos.y - TILE_SIZE * 0.5;
+        let (tex, size, y_center, z) = match item.kind {
+            DecorKind::PalmTall => {
+                let s = Vec2::new(58.0, 86.0);
+                (
+                    sprites.env.palm_tall.clone(),
+                    s,
+                    floor_y + s.y * 0.5 - 2.0,
+                    Z_DECOR_BG,
+                )
+            }
+            DecorKind::PalmShort => {
+                let s = Vec2::new(48.0, 68.0);
+                (
+                    sprites.env.palm_short.clone(),
+                    s,
+                    floor_y + s.y * 0.5 - 2.0,
+                    Z_DECOR_BG,
+                )
+            }
+            DecorKind::Bush => {
+                let s = Vec2::new(24.0, 16.0);
+                (
+                    sprites.env.bush.clone(),
+                    s,
+                    floor_y + s.y * 0.5 - 1.0,
+                    Z_DECOR_BG + 0.5,
+                )
+            }
+            DecorKind::BgDrums => {
+                let s = Vec2::splat(16.0);
+                (
+                    sprites.env.bg_drums.clone(),
+                    s,
+                    world_pos.y,
+                    Z_DECOR_BG + 0.3,
+                )
+            }
+            DecorKind::BgCrate => {
+                let s = Vec2::splat(16.0);
+                (
+                    sprites.env.bg_crate.clone(),
+                    s,
+                    world_pos.y,
+                    Z_DECOR_BG + 0.2,
+                )
+            }
+            DecorKind::OutpostBanner => {
+                let s = Vec2::new(20.0, 26.0);
+                (
+                    sprites.env.outpost_banner.clone(),
+                    s,
+                    floor_y + s.y * 0.5 - 1.0,
+                    Z_DECOR_BG + 0.3,
+                )
+            }
+            DecorKind::SpawnTruck => {
+                let s = Vec2::new(64.0, 42.0);
+                (
+                    sprites.env.spawn_truck.clone(),
+                    s,
+                    floor_y + s.y * 0.5 - 1.0,
+                    Z_DECOR_BG + 0.4,
+                )
+            }
+        };
+        commands.spawn((
+            LevelEntity,
+            Sprite {
+                image: tex,
+                flip_x: item.flip_x,
+                custom_size: Some(size),
+                ..default()
+            },
+            Transform::from_xyz(world_pos.x, y_center, z),
+        ));
+    }
+
+    // Add authentic hanging jungle vines under exposed overhangs
+    for y in 1..map.height.saturating_sub(1) {
+        for x in 1..map.width.saturating_sub(1) {
+            let kind = map.get_kind(x as i32, y as i32);
+            let below = map.get_kind(x as i32, y as i32 - 1);
+            if matches!(kind, TileKind::GrassDirt | TileKind::Dirt | TileKind::Stone)
+                && below == TileKind::Empty
+                && (x * 19 + y * 31) % 3 == 0
+            {
+                let long = (x + y) % 2 == 0;
+                let (tex, h) = if long {
+                    (sprites.env.vine_long.clone(), 14.0)
+                } else {
+                    (sprites.env.vine_short.clone(), 9.0)
+                };
+                let world_pos = TileMap::tile_to_world(x, y);
+                commands.spawn((
+                    LevelEntity,
+                    Sprite {
+                        image: tex,
+                        flip_x: x % 2 == 1,
+                        custom_size: Some(Vec2::new(16.0, h)),
+                        ..default()
+                    },
+                    Transform::from_xyz(
+                        world_pos.x,
+                        world_pos.y - TILE_SIZE * 0.5 - h * 0.5 + 1.0,
+                        Z_OVERHANG,
+                    ),
+                ));
+            }
+        }
+    }
+}
+
 /// Places purely decorative tropical palms, bushes, hanging vines, background drums/crates,
 /// and rooftop outpost banners based on the level geometry.
 fn spawn_environment_decor(
@@ -410,9 +542,9 @@ fn spawn_environment_decor(
                     placed_palm_xs.push(ix);
                     let tall = (x + y) % 2 == 0;
                     let (tex, size) = if tall {
-                        (sprites.env.palm_tall.clone(), Vec2::new(42.0, 54.0))
+                        (sprites.env.palm_tall.clone(), Vec2::new(58.0, 86.0))
                     } else {
-                        (sprites.env.palm_short.clone(), Vec2::new(34.0, 40.0))
+                        (sprites.env.palm_short.clone(), Vec2::new(48.0, 68.0))
                     };
                     commands.spawn((
                         LevelEntity,
@@ -434,12 +566,12 @@ fn spawn_environment_decor(
                         Sprite {
                             image: sprites.env.bush.clone(),
                             flip_x: x % 2 == 0,
-                            custom_size: Some(Vec2::new(18.0, 12.0)),
+                            custom_size: Some(Vec2::new(24.0, 16.0)),
                             ..default()
                         },
                         Transform::from_xyz(
                             world_pos.x,
-                            world_pos.y + TILE_SIZE * 0.5 + 5.0,
+                            world_pos.y + TILE_SIZE * 0.5 + 7.0,
                             Z_DECOR_BG + 0.5,
                         ),
                     ));
@@ -526,12 +658,12 @@ fn spawn_environment_decor(
                     LevelEntity,
                     Sprite {
                         image: sprites.env.outpost_banner.clone(),
-                        custom_size: Some(Vec2::new(12.0, 22.0)),
+                        custom_size: Some(Vec2::new(20.0, 26.0)),
                         ..default()
                     },
                     Transform::from_xyz(
                         world_pos.x,
-                        world_pos.y + TILE_SIZE * 0.5 + 10.0,
+                        world_pos.y + TILE_SIZE * 0.5 + 12.0,
                         Z_DECOR_BG,
                     ),
                 ));
@@ -609,10 +741,10 @@ fn spawn_parallax_backdrop(
             Sprite {
                 image: sprites.bg_sky.clone(),
                 color: sky_tint,
-                custom_size: Some(Vec2::new(strip_w, 512.0)),
+                custom_size: Some(Vec2::new(strip_w, 768.0)),
                 ..default()
             },
-            Transform::from_xyz(bx, 224.0, Z_BG_FAR),
+            Transform::from_xyz(bx, 320.0, Z_BG_FAR),
         ));
 
         // Distant misty tropical mountains & cliffs

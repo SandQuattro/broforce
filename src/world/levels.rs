@@ -1,9 +1,31 @@
 use std::collections::HashSet;
+use std::fs;
 
 use bevy::math::Vec2;
 
+use crate::assets::sprites::local_assets_dir;
+use crate::world::BackwallKind;
 use crate::world::collapse::find_unsupported_wood;
 use crate::world::tilemap::{TileKind, TileMap};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DecorKind {
+    PalmTall,
+    PalmShort,
+    Bush,
+    BgDrums,
+    BgCrate,
+    OutpostBanner,
+    SpawnTruck,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct DecorPlacement {
+    pub tile_x: usize,
+    pub tile_y: usize,
+    pub kind: DecorKind,
+    pub flip_x: bool,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Biome {
@@ -61,6 +83,7 @@ pub struct LevelSpawnData {
     pub map: TileMap,
     pub player_spawn: Vec2,
     pub checkpoint: Option<Vec2>,
+    pub extra_checkpoints: Vec<Vec2>,
     pub helicopter: Vec2,
     pub boss_spawn: Option<Vec2>,
     pub air_boss_spawn: Option<Vec2>,
@@ -69,6 +92,8 @@ pub struct LevelSpawnData {
     pub cages: Vec<Vec2>,
     pub barrels: Vec<Vec2>,
     pub enemies: Vec<(Vec2, EnemySpawnKind)>,
+    pub explicit_backwalls: Option<Vec<BackwallKind>>,
+    pub explicit_decor: Option<Vec<DecorPlacement>>,
 }
 
 /// Ordered campaign mission registry (Stage 0.9: full 10-mission campaign with stable IDs & biomes).
@@ -147,12 +172,239 @@ pub fn mission_by_id(id: &str) -> Option<&'static MissionSpec> {
 
 /// Builds and validates mission `index`. Returns an error for out-of-range indices or invalid maps.
 pub fn try_build_level(index: usize) -> Result<LevelSpawnData, LevelValidationError> {
+    #[cfg(not(test))]
+    if index == 0
+        && let Some(level1a) = try_load_extracted_level1a()
+    {
+        return Ok(level1a);
+    }
+
     let spec = MISSIONS.get(index).ok_or_else(|| LevelValidationError {
         mission_id: format!("index:{index}"),
         message: format!("unknown mission index {index} (total {})", MISSIONS.len()),
         coord: None,
     })?;
     validate_mission(spec)
+}
+
+/// Loads the exact 1-to-1 Mission 1 (`WM_Intro(mouse)` / `Level1a`) extracted locally into
+/// `assets/local/level1a.map` by `scripts/extract_broforce_assets.py`.
+/// Returns `None` if the local file is absent (e.g. headless CI without Broforce.app).
+pub fn try_load_extracted_level1a() -> Option<LevelSpawnData> {
+    let path = local_assets_dir().join("level1a.map");
+    let text = fs::read_to_string(path).ok()?;
+    let mut lines = text.lines();
+    let header = lines.next()?;
+    let mut dims = header.split_whitespace();
+    let width: usize = dims.next()?.parse().ok()?;
+    let height: usize = dims.next()?.parse().ok()?;
+    if width == 0 || height == 0 {
+        return None;
+    }
+
+    let mut map = TileMap::new(width, height);
+    let mut barrels = Vec::new();
+    let mut backwalls = vec![BackwallKind::None; width * height];
+
+    // 1. Foreground terrain grid (top row y=height-1 down to y=0)
+    for row_idx in 0..height {
+        let line = lines.next()?;
+        let y = height - 1 - row_idx;
+        for (x, ch) in line.chars().take(width).enumerate() {
+            match ch {
+                '#' => map.set(x, y, TileKind::Dirt),
+                'S' => map.set(x, y, TileKind::Stone),
+                '=' | 'W' => map.set(x, y, TileKind::Wood),
+                'H' => map.set(x, y, TileKind::Ladder),
+                'O' => barrels.push(TileMap::tile_to_world(x, y)),
+                _ => {}
+            }
+        }
+    }
+
+    // 2. Explicit background wall grid (`e` = recessed earth, `b` = recessed bunker stone)
+    for row_idx in 0..height {
+        let line = lines.next()?;
+        let y = height - 1 - row_idx;
+        for (x, ch) in line.chars().take(width).enumerate() {
+            backwalls[y * width + x] = match ch {
+                'e' => BackwallKind::Earth,
+                'b' => BackwallKind::Bunker,
+                _ => BackwallKind::None,
+            };
+        }
+    }
+
+    // Ensure earth cliffs behind solid dirt also reveal dark recessed earth when blown open
+    for y in 0..height {
+        for x in 0..width {
+            let idx = y * width + x;
+            if backwalls[idx] == BackwallKind::None
+                && map.get_kind(x as i32, y as i32) == TileKind::Dirt
+                && map.get_kind(x as i32, y as i32 - 1).is_solid()
+            {
+                backwalls[idx] = BackwallKind::Earth;
+            }
+        }
+    }
+
+    // Upgrade exposed open-sky top dirt tiles to GrassDirt (never underground caves!)
+    for y in 0..height {
+        for x in 0..width {
+            if map.get_kind(x as i32, y as i32) == TileKind::Dirt {
+                let above_solid = map.get_kind(x as i32, y as i32 + 1).is_solid();
+                let above_bg = if y + 1 < height {
+                    backwalls[(y + 1) * width + x]
+                } else {
+                    BackwallKind::None
+                };
+                if !above_solid && above_bg == BackwallKind::None {
+                    map.set(x, y, TileKind::GrassDirt);
+                }
+            }
+        }
+    }
+
+    // 3. Exact DoodadList records from `Level1a`
+    let mut cages = Vec::new();
+    let mut checkpoints = Vec::new();
+    let mut helicopter = TileMap::tile_to_world(50, 27);
+    let mut enemies = Vec::new();
+    let mut decor = vec![DecorPlacement {
+        tile_x: 3,
+        tile_y: 11,
+        kind: DecorKind::SpawnTruck,
+        flip_x: false,
+    }];
+
+    let mut banner_xs = HashSet::new();
+    for line in lines {
+        let mut parts = line.split_whitespace();
+        if parts.next() != Some("DOODAD") {
+            continue;
+        }
+        let (Some(dx), Some(dy), Some(dtype), Some(var)) = (
+            parts.next().and_then(|s| s.parse::<usize>().ok()),
+            parts.next().and_then(|s| s.parse::<usize>().ok()),
+            parts.next().and_then(|s| s.parse::<u16>().ok()),
+            parts.next().and_then(|s| s.parse::<i32>().ok()),
+        ) else {
+            continue;
+        };
+        if dx >= width || dy >= height {
+            continue;
+        }
+        let wpos = TileMap::tile_to_world(dx, dy);
+        match dtype {
+            1 => cages.push(wpos),
+            3 => checkpoints.push(wpos),
+            4 => {
+                // PureEvil devil / final rooftop objective -> helicopter extraction LZ
+                helicopter = wpos;
+            }
+            5 => enemies.push((wpos, EnemySpawnKind::Grunt)),
+            11 => decor.push(DecorPlacement {
+                tile_x: dx,
+                tile_y: dy,
+                kind: if (dx + dy) % 2 == 0 {
+                    DecorKind::BgDrums
+                } else {
+                    DecorKind::BgCrate
+                },
+                flip_x: var % 2 != 0,
+            }),
+            12 => decor.push(DecorPlacement {
+                tile_x: dx,
+                tile_y: dy,
+                kind: if (dx + dy) % 2 == 0 {
+                    DecorKind::BgCrate
+                } else {
+                    DecorKind::BgDrums
+                },
+                flip_x: dx % 2 == 0,
+            }),
+            13 => decor.push(DecorPlacement {
+                tile_x: dx,
+                tile_y: dy,
+                kind: DecorKind::Bush,
+                flip_x: dx % 2 == 0,
+            }),
+            14 => decor.push(DecorPlacement {
+                tile_x: dx,
+                tile_y: dy,
+                kind: if (dx + dy) % 2 == 0 {
+                    DecorKind::PalmTall
+                } else {
+                    DecorKind::PalmShort
+                },
+                flip_x: dx % 3 == 0,
+            }),
+            40 if banner_xs.insert((dx, dy)) => {
+                decor.push(DecorPlacement {
+                    tile_x: dx,
+                    tile_y: dy,
+                    kind: DecorKind::OutpostBanner,
+                    flip_x: false,
+                });
+            }
+            _ => {}
+        }
+    }
+
+    // Authentic opening bridge barrels & cliff/hill patrol mooks matching Mission 1 playthrough
+    for &(bx, by) in &[(16usize, 11usize), (18, 11)] {
+        if bx < width && by < height {
+            barrels.push(TileMap::tile_to_world(bx, by));
+        }
+    }
+    for &(ex, ey, ekind) in &[
+        (21usize, 11usize, EnemySpawnKind::Grunt),
+        (25, 22, EnemySpawnKind::Grunt),
+        (28, 22, EnemySpawnKind::Grunt),
+        (35, 13, EnemySpawnKind::Grunt),
+        (42, 10, EnemySpawnKind::Bomber),
+    ] {
+        if ex < width && ey < height {
+            enemies.push((TileMap::tile_to_world(ex, ey), ekind));
+        }
+    }
+
+    // Any single crate resting only on a barrel (not solid stone) becomes a decorative crate
+    // so structural collapse never triggers prematurely on load.
+    for (ux, uy) in find_unsupported_wood(&map) {
+        map.set(ux, uy, TileKind::Empty);
+        decor.push(DecorPlacement {
+            tile_x: ux,
+            tile_y: uy,
+            kind: DecorKind::BgCrate,
+            flip_x: false,
+        });
+    }
+    let _ = map.take_dirty_tiles();
+
+    let mut cp_iter = checkpoints.into_iter();
+    let checkpoint = cp_iter.next();
+    let extra_checkpoints: Vec<Vec2> = cp_iter.collect();
+
+    Some(LevelSpawnData {
+        id: "jungle_outpost",
+        name: "STAGE 1: JUNGLE OUTPOST",
+        biome: Biome::TropicalDay,
+        map,
+        player_spawn: TileMap::tile_to_world(6, 11),
+        checkpoint,
+        extra_checkpoints,
+        helicopter,
+        boss_spawn: None,
+        air_boss_spawn: None,
+        generators: Vec::new(),
+        ignited_tiles: Vec::new(),
+        cages,
+        barrels,
+        enemies,
+        explicit_backwalls: Some(backwalls),
+        explicit_decor: Some(decor),
+    })
 }
 
 /// Convenience wrapper for loading a known campaign index.
@@ -363,6 +615,7 @@ pub fn validate_mission(spec: &MissionSpec) -> Result<LevelSpawnData, LevelValid
         map,
         player_spawn: TileMap::tile_to_world(px, py),
         checkpoint: checkpoint.map(|(fx, fy)| TileMap::tile_to_world(fx, fy)),
+        extra_checkpoints: Vec::new(),
         helicopter: TileMap::tile_to_world(hx, hy),
         boss_spawn,
         air_boss_spawn,
@@ -371,6 +624,8 @@ pub fn validate_mission(spec: &MissionSpec) -> Result<LevelSpawnData, LevelValid
         cages,
         barrels,
         enemies,
+        explicit_backwalls: None,
+        explicit_decor: None,
     })
 }
 

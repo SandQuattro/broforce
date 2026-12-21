@@ -363,12 +363,12 @@ pub fn spawn_smoke_puff(commands: &mut Commands, sprites: &GameSprites, pos: Vec
         LevelEntity,
         Sprite {
             image: sprites.vfx.smoke_cloud[0].clone(),
-            custom_size: Some(Vec2::splat(9.0)),
+            custom_size: Some(Vec2::splat(10.0)),
             ..default()
         },
         Transform::from_translation(pos.extend(Z_FX - 1.2)),
-        Particle::new(Vec2::Y * 22.0, 0.48, -14.0, 0.95)
-            .with_drag(2.2)
+        Particle::new(Vec2::Y * 22.0, 0.42, -12.0, 0.45)
+            .with_drag(2.6)
             .with_fade_start(0.42),
     ));
 }
@@ -491,13 +491,13 @@ pub fn spawn_explosion_fx(
         ));
     }
 
-    // 4. Billowing pixel grey smoke clouds (layered slightly behind the flames, rising with drag)
-    let smoke_count = if radius >= 40.0 { 8 } else { 5 };
+    // 4. Billowing crisp Broforce pixel grey smoke clouds (layered slightly behind the flames)
+    let smoke_count = if radius >= 40.0 { 7 } else { 5 };
     for i in 0..smoke_count {
         let angle = (i as f32 / smoke_count as f32) * TAU + progress.range_f32(-0.35, 0.35);
         let dir = Vec2::from_angle(angle);
-        let dist = radius * progress.range_f32(0.12, 0.52);
-        let size = progress.range_f32(14.0, 22.0) * scale_factor;
+        let dist = radius * progress.range_f32(0.12, 0.48);
+        let size = progress.range_f32(12.0, 19.0) * scale_factor;
         let variant = (progress.next_u32() as usize) % 2;
         commands.spawn((
             LevelEntity,
@@ -508,34 +508,34 @@ pub fn spawn_explosion_fx(
                 ..default()
             },
             Transform::from_translation((pos + dir * dist).extend(Z_FX - 0.8 - i as f32 * 0.02))
-                .with_rotation(Quat::from_rotation_z(progress.range_f32(0.0, TAU))),
+                .with_rotation(Quat::from_rotation_z(progress.range_f32(-0.4, 0.4))),
             Particle::new(
-                dir * progress.range_f32(45.0, 115.0) + Vec2::Y * 26.0,
-                progress.range_f32(0.48, 0.82),
-                -28.0, // Buoyant rising smoke!
-                0.75,
+                dir * progress.range_f32(38.0, 92.0) + Vec2::Y * 24.0,
+                progress.range_f32(0.42, 0.72),
+                -22.0, // Buoyant rising smoke!
+                0.35,
             )
-            .with_drag(3.8)
-            .with_spin(progress.range_f32(-2.0, 2.0))
-            .with_fade_start(0.45),
+            .with_drag(4.2)
+            .with_spin(progress.range_f32(-1.6, 1.6))
+            .with_fade_start(0.48),
         ));
     }
 
     // 5. Blazing fire puffs & diagonal flame tongues layered OVER the smoke
-    let fire_count = if radius >= 40.0 { 10 } else { 7 };
+    let fire_count = if radius >= 40.0 { 9 } else { 6 };
     for i in 0..fire_count {
         let angle = (i as f32 / fire_count as f32) * TAU + progress.range_f32(-0.28, 0.28);
         let dir = Vec2::from_angle(angle);
         let fast_tongue = i % 3 == 0;
         let speed = if fast_tongue {
-            progress.range_f32(125.0, 210.0)
+            progress.range_f32(105.0, 175.0)
         } else {
-            progress.range_f32(38.0, 95.0)
+            progress.range_f32(32.0, 82.0)
         };
         let size = (if fast_tongue {
-            progress.range_f32(11.0, 16.0)
+            progress.range_f32(10.0, 15.0)
         } else {
-            progress.range_f32(15.0, 24.0)
+            progress.range_f32(14.0, 21.0)
         }) * scale_factor;
         let variant = (progress.next_u32() as usize) % 2;
         commands.spawn((
@@ -546,18 +546,18 @@ pub fn spawn_explosion_fx(
                 ..default()
             },
             Transform::from_translation(
-                (pos + dir * radius * 0.18).extend(Z_FX + 0.4 + i as f32 * 0.02),
+                (pos + dir * radius * 0.16).extend(Z_FX + 0.4 + i as f32 * 0.02),
             )
             .with_rotation(Quat::from_rotation_z(progress.range_f32(0.0, TAU))),
             Particle::new(
-                dir * speed + Vec2::Y * 20.0,
-                progress.range_f32(0.18, 0.36),
-                -15.0,
-                0.55,
+                dir * speed + Vec2::Y * 18.0,
+                progress.range_f32(0.18, 0.34),
+                -14.0,
+                0.32,
             )
-            .with_drag(4.5)
-            .with_spin(progress.range_f32(-5.0, 5.0))
-            .with_fade_start(0.38),
+            .with_drag(4.8)
+            .with_spin(progress.range_f32(-4.0, 4.0))
+            .with_fade_start(0.4),
         ));
     }
 
