@@ -1,0 +1,386 @@
+use super::*;
+use bevy::{state::app::StatesPlugin, time::TimeUpdateStrategy};
+use entities::{bro::Player, props::ExplosiveBarrel};
+use std::time::Duration;
+use world::{
+    LevelWorld,
+    tilemap::{TileKind, TileMap},
+};
+
+fn game() -> App {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, StatesPlugin))
+        .init_resource::<ButtonInput<KeyCode>>()
+        .init_resource::<ButtonInput<MouseButton>>()
+        .init_resource::<Assets<Image>>()
+        .init_resource::<Assets<AudioSource>>()
+        .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(
+            1.0 / 60.0,
+        )))
+        .add_plugins(GamePlugin);
+    app.update();
+    app
+}
+
+fn frames(app: &mut App, n: usize) {
+    for _ in 0..n {
+        app.update();
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .clear();
+    }
+}
+
+fn press(app: &mut App, key: KeyCode) {
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(key);
+    frames(app, 1);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .release(key);
+}
+
+fn player(app: &mut App) -> Entity {
+    let world = app.world_mut();
+    world
+        .query_filtered::<Entity, With<Player>>()
+        .single(world)
+        .unwrap()
+}
+
+#[test]
+fn chain_detonates_once_per_barrel_across_hitstop_and_breaks_floor() {
+    let mut app = game();
+    let world = app.world_mut();
+    let mut ids = Vec::new();
+    for x in [1, 3, 5, 12] {
+        let pos = TileMap::tile_to_world(x, 8);
+        ids.push(
+            world
+                .spawn((
+                    ExplosiveBarrel {
+                        vel: Vec2::ZERO,
+                        fuse: (x == 1).then_some(0.0),
+                    },
+                    Transform::from_translation(pos.extend(5.0)),
+                    Sprite::default(),
+                ))
+                .id(),
+        );
+    }
+    frames(&mut app, 1);
+    assert!(app.world().get::<ExplosiveBarrel>(ids[0]).is_none());
+    assert!(
+        app.world()
+            .get::<ExplosiveBarrel>(ids[1])
+            .unwrap()
+            .fuse
+            .is_some()
+    );
+    assert!(
+        app.world()
+            .get::<ExplosiveBarrel>(ids[2])
+            .unwrap()
+            .fuse
+            .is_none()
+    );
+    frames(&mut app, 30);
+    assert!(app.world().get::<ExplosiveBarrel>(ids[2]).is_none());
+    assert!(
+        app.world()
+            .get::<ExplosiveBarrel>(ids[3])
+            .unwrap()
+            .fuse
+            .is_none()
+    );
+    let map = &app.world().resource::<LevelWorld>().map;
+    for x in [1, 3, 5] {
+        assert_eq!(map.get_kind(x, 7), TileKind::Empty);
+    }
+}
+
+#[test]
+fn player_can_restart_after_losing_last_life() {
+    let mut app = game();
+    let id = player(&mut app);
+    app.world_mut().resource_mut::<GameProgress>().lives = 1;
+    app.world_mut().get_mut::<Player>(id).unwrap().invuln_timer = 0.0;
+    app.world_mut()
+        .get_mut::<Transform>(id)
+        .unwrap()
+        .translation
+        .y = -35.0;
+    frames(&mut app, 2);
+    assert_eq!(
+        *app.world().resource::<State<GameState>>().get(),
+        GameState::GameOver
+    );
+    press(&mut app, KeyCode::KeyR);
+    assert_ne!(player(&mut app), id);
+    assert_eq!(app.world().resource::<GameProgress>().lives, 3);
+    assert_eq!(
+        *app.world().resource::<State<GameState>>().get(),
+        GameState::Playing
+    );
+}
+
+#[test]
+fn both_evacuations_require_a_jump_and_finish_with_a_replay() {
+    let mut app = game();
+    for level in 0..2 {
+        let id = player(&mut app);
+        let helipad = app.world().resource::<LevelWorld>().helicopter_pos;
+        app.world_mut()
+            .get_mut::<Transform>(id)
+            .unwrap()
+            .translation = helipad.extend(12.0);
+        frames(&mut app, 15);
+        assert!(app.world().get::<Player>(id).unwrap().on_ground);
+        assert_eq!(
+            *app.world().resource::<State<GameState>>().get(),
+            GameState::Playing
+        );
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Space);
+        frames(&mut app, 15);
+        assert_eq!(
+            *app.world().resource::<State<GameState>>().get(),
+            GameState::VictorySequence
+        );
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .release(KeyCode::Space);
+        frames(&mut app, 165);
+        assert_eq!(
+            *app.world().resource::<State<GameState>>().get(),
+            GameState::Victory
+        );
+        let score = app.world().resource::<GameProgress>().score;
+        press(&mut app, KeyCode::Enter);
+        let progress = app.world().resource::<GameProgress>();
+        assert_eq!(progress.current_level, 1 - level);
+        assert_eq!(progress.score, if level == 0 { score } else { 0 });
+    }
+}
+
+#[test]
+fn rescue_changes_crew_once_and_the_flag_controls_respawn() {
+    let mut app = game();
+    let id = player(&mut app);
+    let level = world::levels::build_level(0);
+    let cage = level.cages[0];
+    app.world_mut()
+        .get_mut::<Transform>(id)
+        .unwrap()
+        .translation = (cage - Vec2::X * 12.0).extend(12.0);
+    press(&mut app, KeyCode::KeyE);
+    frames(&mut app, 10);
+    let progress = app.world().resource::<GameProgress>();
+    assert_ne!(progress.current_bro, entities::bro::BroType::Rook);
+    assert_eq!((progress.lives, progress.bros_rescued), (4, 1));
+    let checkpoint = level.checkpoint.unwrap();
+    app.world_mut()
+        .get_mut::<Transform>(id)
+        .unwrap()
+        .translation = checkpoint.extend(12.0);
+    frames(&mut app, 1);
+    assert!(app.world().resource::<GameProgress>().checkpoint_reached);
+    app.world_mut().get_mut::<Player>(id).unwrap().invuln_timer = 0.0;
+    app.world_mut()
+        .get_mut::<Transform>(id)
+        .unwrap()
+        .translation
+        .y = -35.0;
+    frames(&mut app, 1);
+    assert_eq!(
+        app.world().get::<Transform>(id).unwrap().translation.x,
+        checkpoint.x
+    );
+    assert_eq!(app.world().resource::<GameProgress>().lives, 3);
+}
+
+#[test]
+fn ladder_reaches_the_roof_and_wall_climb_starts_from_a_crater_floor() {
+    let mut app = game();
+    let id = player(&mut app);
+    let start = TileMap::tile_to_world(20, 7);
+    app.world_mut()
+        .get_mut::<Transform>(id)
+        .unwrap()
+        .translation = start.extend(12.0);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::KeyW);
+    frames(&mut app, 34);
+    assert!(
+        app.world().get::<Transform>(id).unwrap().translation.y > 11.0 * constants::TILE_SIZE,
+        "blocked above ladder"
+    );
+    let mut map = TileMap::new(8, 12);
+    for x in 0..8 {
+        map.set(x, 0, TileKind::Bedrock);
+    }
+    for y in 1..5 {
+        map.set(3, y, TileKind::Dirt);
+    }
+    app.world_mut().resource_mut::<LevelWorld>().map = map;
+    app.world_mut()
+        .get_mut::<Transform>(id)
+        .unwrap()
+        .translation = Vec3::new(42.9, 23.1, 12.0);
+    let mut actor = app.world_mut().get_mut::<Player>(id).unwrap();
+    actor.vel = Vec2::ZERO;
+    actor.on_ground = true;
+    actor.wall_dir = 1;
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::KeyD);
+    frames(&mut app, 42);
+    assert!(
+        app.world().get::<Transform>(id).unwrap().translation.y > 80.0,
+        "could not climb wall"
+    );
+}
+
+#[test]
+fn rocket_rescues_a_prisoner_and_still_detonates() {
+    let mut app = game();
+    let id = player(&mut app);
+    let pos = app.world().get::<Transform>(id).unwrap().translation;
+    let world = app.world_mut();
+    world.spawn((
+        entities::props::BroCage { freed: false },
+        Transform::from_translation(pos + Vec3::X * 30.0),
+        Sprite::default(),
+    ));
+    world.resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Fuse;
+    press(&mut app, KeyCode::KeyJ);
+    frames(&mut app, 8);
+    assert_eq!(app.world().resource::<GameProgress>().bros_rescued, 1);
+    assert_eq!(
+        app.world().resource::<LevelWorld>().map.get_kind(4, 7),
+        TileKind::Empty
+    );
+}
+
+#[test]
+fn jump_buffer_and_coyote_time_bridge_short_input_gaps() {
+    let mut app = game();
+    let id = player(&mut app);
+    let mut tf = app.world_mut().get_mut::<Transform>(id).unwrap();
+    tf.translation.y += 3.0;
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::Space);
+    frames(&mut app, 7);
+    assert!(app.world().get::<Player>(id).unwrap().vel.y > 0.0);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .release(KeyCode::Space);
+    frames(&mut app, 35);
+    assert!(app.world().get::<Player>(id).unwrap().on_ground);
+    app.world_mut()
+        .resource_mut::<LevelWorld>()
+        .map
+        .set(3, 7, TileKind::Empty);
+    frames(&mut app, 3);
+    assert!(!app.world().get::<Player>(id).unwrap().on_ground);
+    press(&mut app, KeyCode::Space);
+    assert!(app.world().get::<Player>(id).unwrap().vel.y > 0.0);
+}
+
+#[test]
+fn both_maps_can_be_crossed_using_only_movement_jump_and_fire() {
+    for index in 0..world::levels::level_count() {
+        let mut app = game();
+        app.world_mut().write_message(LoadLevelRequest {
+            level_index: index,
+            keep_lives: false,
+        });
+        frames(&mut app, 2);
+        let id = player(&mut app);
+        let mut last_ground = false;
+        // Hold forward, climb and fire. Release jump for one frame on landing.
+        for _ in 0..1800 {
+            let actor = app.world().get::<Player>(id).unwrap();
+            if actor.climbing_rope {
+                break;
+            }
+            let ground = actor.on_ground;
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.press(KeyCode::KeyD);
+            keys.press(KeyCode::KeyW);
+            keys.press(KeyCode::KeyJ);
+            if ground && !last_ground {
+                keys.release(KeyCode::Space);
+            } else {
+                keys.press(KeyCode::Space);
+            }
+            last_ground = ground;
+            frames(&mut app, 1);
+        }
+        assert!(
+            app.world().get::<Player>(id).unwrap().climbing_rope,
+            "stage {} unreachable",
+            index + 1
+        );
+    }
+}
+
+#[test]
+fn each_special_spends_one_charge_and_requires_ammo() {
+    use entities::{
+        bro::BroType::*,
+        combat::{Projectile, ProjectileKind::*},
+    };
+    for (bro, kind, expected) in [(Rook, Grenade, 1), (Fuse, Rocket, 4), (Flint, C4, 1)] {
+        let mut app = game();
+        let mut progress = app.world_mut().resource_mut::<GameProgress>();
+        progress.current_bro = bro;
+        progress.special_charges = 1;
+        press(&mut app, KeyCode::KeyL);
+        let id = player(&mut app);
+        app.world_mut()
+            .get_mut::<Player>(id)
+            .unwrap()
+            .special_cooldown = 0.0;
+        press(&mut app, KeyCode::KeyL);
+        let world = app.world_mut();
+        let count = world
+            .query::<&Projectile>()
+            .iter(world)
+            .filter(|p| p.kind == kind)
+            .count();
+        assert_eq!(count, expected);
+        assert_eq!(world.resource::<GameProgress>().special_charges, 0);
+    }
+}
+
+#[test]
+fn gamepad_controls_drive_the_same_actions_as_the_keyboard() {
+    let mut app = game();
+    let mut pad = Gamepad::default();
+    pad.analog_mut().set(GamepadAxis::LeftStickY, 0.1);
+    pad.digital_mut().press(GamepadButton::DPadRight);
+    pad.digital_mut().press(GamepadButton::South);
+    pad.digital_mut().press(GamepadButton::West);
+    pad.digital_mut().press(GamepadButton::North);
+    pad.digital_mut().press(GamepadButton::East);
+    let id = app.world_mut().spawn(pad).id();
+    frames(&mut app, 1);
+    let actions = app.world().resource::<ActionInput>();
+    assert_eq!(actions.move_x, 1.0);
+    assert_eq!(actions.move_y, 0.0);
+    assert!(actions.jump_just_pressed && actions.shoot_held);
+    assert!(actions.melee_just_pressed && actions.special_just_pressed);
+    assert_eq!(app.world().resource::<GameProgress>().special_charges, 2);
+    app.world_mut()
+        .get_mut::<Gamepad>(id)
+        .unwrap()
+        .digital_mut()
+        .press(GamepadButton::Select);
+    frames(&mut app, 1);
+    assert_eq!(app.world().resource::<GameProgress>().special_charges, 3);
+}

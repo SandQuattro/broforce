@@ -1,0 +1,578 @@
+use bevy::prelude::*;
+
+use crate::assets::{GameSprites, SoundBank};
+use crate::constants::{
+    COYOTE_TIME, GRAVITY, INVULN_DURATION, JUMP_BUFFER_TIME, LADDER_CLIMB_SPEED, MAX_FALL_SPEED,
+    PLAYER_ACCEL_AIR, PLAYER_ACCEL_GROUND, PLAYER_HALF_H, PLAYER_HALF_W, PLAYER_JUMP_SPEED,
+    PLAYER_RUN_SPEED, PLAYER_WALL_JUMP_X, PLAYER_WALL_JUMP_Y, WALL_CLIMB_SPEED, WALL_SLIDE_SPEED,
+    Z_PLAYER,
+};
+use crate::entities::combat::{fire_primary_weapon, fire_special_weapon, trigger_melee_slash};
+use crate::game_state::{GameProgress, GameState, LevelEntity};
+use crate::juice::{Hitstop, ScreenShake, spawn_burst_particles};
+use crate::world::LevelWorld;
+use crate::world::physics::{move_and_collide, overlaps_hazard, overlaps_ladder};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum BroType {
+    Rook,
+    Fuse,
+    Flint,
+}
+
+impl BroType {
+    pub fn name(self) -> &'static str {
+        match self {
+            BroType::Rook => "ROOK",
+            BroType::Fuse => "FUSE",
+            BroType::Flint => "FLINT",
+        }
+    }
+
+    pub fn subtitle(self) -> &'static str {
+        match self {
+            BroType::Rook => "RIFLE + FRAG GRENADE",
+            BroType::Fuse => "ROCKETS + SALVO",
+            BroType::Flint => "SHOTGUN + STICKY C4",
+        }
+    }
+
+    pub fn primary_cooldown(self) -> f32 {
+        match self {
+            BroType::Rook => 0.095,
+            BroType::Fuse => 0.52,
+            BroType::Flint => 0.44,
+        }
+    }
+
+    pub fn max_specials(self) -> i32 {
+        3
+    }
+
+    pub fn sprite_handle(self, sprites: &GameSprites) -> Handle<Image> {
+        match self {
+            BroType::Rook => sprites.rifle.clone(),
+            BroType::Fuse => sprites.launcher.clone(),
+            BroType::Flint => sprites.shotgun.clone(),
+        }
+    }
+}
+
+#[derive(Component)]
+pub struct Player {
+    pub vel: Vec2,
+    pub facing: f32, // 1.0 = right, -1.0 = left
+    pub on_ground: bool,
+    pub on_ladder: bool,
+    pub wall_dir: i32, // -1 left wall, 1 right wall, 0 none
+    pub coyote_timer: f32,
+    pub jump_buffer: f32,
+    pub fire_cooldown: f32,
+    pub special_cooldown: f32,
+    pub melee_cooldown: f32,
+    pub invuln_timer: f32,
+    pub anim_time: f32,
+    pub dust_timer: f32,
+    pub climbing_rope: bool,
+}
+
+#[derive(Resource, Debug, Default, Clone, Copy)]
+pub struct ActionInput {
+    pub move_x: f32,
+    pub move_y: f32,
+    pub jump_held: bool,
+    pub jump_just_pressed: bool,
+    pub shoot_held: bool,
+    pub shoot_just_pressed: bool,
+    pub special_just_pressed: bool,
+    pub melee_just_pressed: bool,
+    pub restart_just_pressed: bool,
+    pub confirm_just_pressed: bool,
+}
+
+pub fn read_action_input(
+    keys: &ButtonInput<KeyCode>,
+    mouse: &ButtonInput<MouseButton>,
+    gamepads: &Query<&Gamepad>,
+) -> ActionInput {
+    let mut inp = ActionInput::default();
+
+    if keys.pressed(KeyCode::KeyA) || keys.pressed(KeyCode::ArrowLeft) {
+        inp.move_x -= 1.0;
+    }
+    if keys.pressed(KeyCode::KeyD) || keys.pressed(KeyCode::ArrowRight) {
+        inp.move_x += 1.0;
+    }
+    if keys.pressed(KeyCode::KeyW) || keys.pressed(KeyCode::ArrowUp) {
+        inp.move_y += 1.0;
+    }
+    if keys.pressed(KeyCode::KeyS) || keys.pressed(KeyCode::ArrowDown) {
+        inp.move_y -= 1.0;
+    }
+
+    inp.jump_held =
+        keys.pressed(KeyCode::Space) || keys.pressed(KeyCode::KeyZ) || keys.pressed(KeyCode::KeyK);
+    inp.jump_just_pressed = keys.just_pressed(KeyCode::Space)
+        || keys.just_pressed(KeyCode::KeyZ)
+        || keys.just_pressed(KeyCode::KeyK);
+
+    inp.shoot_held = keys.pressed(KeyCode::KeyJ)
+        || keys.pressed(KeyCode::KeyX)
+        || mouse.pressed(MouseButton::Left);
+    inp.shoot_just_pressed = keys.just_pressed(KeyCode::KeyJ)
+        || keys.just_pressed(KeyCode::KeyX)
+        || mouse.just_pressed(MouseButton::Left);
+
+    inp.special_just_pressed = keys.just_pressed(KeyCode::KeyL)
+        || keys.just_pressed(KeyCode::KeyC)
+        || mouse.just_pressed(MouseButton::Right);
+
+    inp.melee_just_pressed = keys.just_pressed(KeyCode::KeyE)
+        || keys.just_pressed(KeyCode::KeyV)
+        || keys.just_pressed(KeyCode::ShiftLeft)
+        || keys.just_pressed(KeyCode::ShiftRight);
+
+    inp.restart_just_pressed = keys.just_pressed(KeyCode::KeyR);
+    inp.confirm_just_pressed =
+        keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::Space);
+
+    // Merge connected gamepads (Bevy gilrs)
+    for pad in gamepads.iter() {
+        let sx = pad.get(GamepadAxis::LeftStickX).unwrap_or(0.0);
+        let sy = pad.get(GamepadAxis::LeftStickY).unwrap_or(0.0);
+        if sx.abs() > 0.2 {
+            inp.move_x = (inp.move_x + sx).clamp(-1.0, 1.0);
+        }
+        if sy.abs() > 0.2 {
+            inp.move_y = (inp.move_y + sy).clamp(-1.0, 1.0);
+        }
+        if pad.pressed(GamepadButton::DPadLeft) {
+            inp.move_x = -1.0;
+        }
+        if pad.pressed(GamepadButton::DPadRight) {
+            inp.move_x = 1.0;
+        }
+        if pad.pressed(GamepadButton::DPadUp) {
+            inp.move_y = 1.0;
+        }
+        if pad.pressed(GamepadButton::DPadDown) {
+            inp.move_y = -1.0;
+        }
+
+        if pad.pressed(GamepadButton::South) {
+            inp.jump_held = true;
+        }
+        if pad.just_pressed(GamepadButton::South) {
+            inp.jump_just_pressed = true;
+            inp.confirm_just_pressed = true;
+        }
+        if pad.pressed(GamepadButton::West) || pad.pressed(GamepadButton::RightTrigger2) {
+            inp.shoot_held = true;
+        }
+        if pad.just_pressed(GamepadButton::West) || pad.just_pressed(GamepadButton::RightTrigger2) {
+            inp.shoot_just_pressed = true;
+        }
+        if pad.just_pressed(GamepadButton::North) || pad.just_pressed(GamepadButton::LeftTrigger2) {
+            inp.special_just_pressed = true;
+        }
+        if pad.just_pressed(GamepadButton::East) || pad.just_pressed(GamepadButton::RightTrigger) {
+            inp.melee_just_pressed = true;
+        }
+        if pad.just_pressed(GamepadButton::Select) {
+            inp.restart_just_pressed = true;
+        }
+        if pad.just_pressed(GamepadButton::Start) {
+            inp.confirm_just_pressed = true;
+        }
+    }
+
+    inp.move_x = inp.move_x.clamp(-1.0, 1.0);
+    inp.move_y = inp.move_y.clamp(-1.0, 1.0);
+    inp
+}
+
+pub fn spawn_player(
+    commands: &mut Commands,
+    sprites: &GameSprites,
+    pos: Vec2,
+    bro: BroType,
+) -> Entity {
+    commands
+        .spawn((
+            LevelEntity,
+            Player {
+                vel: Vec2::ZERO,
+                facing: 1.0,
+                on_ground: false,
+                on_ladder: false,
+                wall_dir: 0,
+                coyote_timer: 0.0,
+                jump_buffer: 0.0,
+                fire_cooldown: 0.0,
+                special_cooldown: 0.0,
+                melee_cooldown: 0.0,
+                invuln_timer: INVULN_DURATION,
+                anim_time: 0.0,
+                dust_timer: 0.0,
+                climbing_rope: false,
+            },
+            Sprite {
+                image: bro.sprite_handle(sprites),
+                custom_size: Some(Vec2::new(16.0, 16.0)),
+                ..default()
+            },
+            Transform::from_xyz(pos.x, pos.y, Z_PLAYER),
+        ))
+        .id()
+}
+
+/// Core player movement, coyote time, jump buffer, wall-slide/wall-climb, ladders, and combat triggers.
+#[allow(clippy::too_many_arguments)]
+pub fn update_player(
+    mut commands: Commands,
+    time: Res<Time>,
+    inp: Res<ActionInput>,
+    hitstop: Res<Hitstop>,
+    level_world: Res<LevelWorld>,
+    mut progress: ResMut<GameProgress>,
+    mut shake: ResMut<ScreenShake>,
+    mut next_state: ResMut<NextState<GameState>>,
+    sprites: Res<GameSprites>,
+    sounds: Res<SoundBank>,
+    mut player_q: Query<(&mut Player, &mut Transform, &mut Sprite)>,
+) {
+    if hitstop.is_active() {
+        return;
+    }
+
+    let dt = time.delta_secs().min(0.05);
+
+    let Ok((mut player, mut tf, mut sprite)) = player_q.single_mut() else {
+        return;
+    };
+
+    if player.climbing_rope {
+        return;
+    }
+
+    let half = Vec2::new(PLAYER_HALF_W, PLAYER_HALF_H);
+
+    // Tick timers
+    player.fire_cooldown = (player.fire_cooldown - dt).max(0.0);
+    player.special_cooldown = (player.special_cooldown - dt).max(0.0);
+    player.melee_cooldown = (player.melee_cooldown - dt).max(0.0);
+    player.invuln_timer = (player.invuln_timer - dt).max(0.0);
+    player.dust_timer = (player.dust_timer - dt).max(0.0);
+
+    if inp.move_x.abs() > 0.1 {
+        player.facing = inp.move_x.signum();
+    }
+
+    // Coyote time & jump buffer
+    if player.on_ground {
+        player.coyote_timer = COYOTE_TIME;
+    } else {
+        player.coyote_timer = (player.coyote_timer - dt).max(0.0);
+    }
+
+    if inp.jump_just_pressed {
+        player.jump_buffer = JUMP_BUFFER_TIME;
+    } else {
+        player.jump_buffer = (player.jump_buffer - dt).max(0.0);
+    }
+
+    // Ladder engagement
+    let touching_ladder = overlaps_ladder(&level_world.map, tf.translation.truncate(), half);
+    if touching_ladder && inp.move_y.abs() > 0.25 {
+        player.on_ladder = true;
+    } else if !touching_ladder {
+        player.on_ladder = false;
+    }
+
+    if player.on_ladder {
+        player.vel.x = inp.move_x * PLAYER_RUN_SPEED * 0.65;
+        player.vel.y = inp.move_y * LADDER_CLIMB_SPEED;
+        if player.jump_buffer > 0.0 {
+            player.on_ladder = false;
+            player.jump_buffer = 0.0;
+            player.vel.y = PLAYER_JUMP_SPEED;
+            sounds.play(&mut commands, sounds.jump.clone(), 0.35);
+        }
+    } else {
+        // Horizontal movement with snappy ground/air acceleration
+        let target_vx = inp.move_x * PLAYER_RUN_SPEED;
+        let accel = if player.on_ground {
+            PLAYER_ACCEL_GROUND
+        } else {
+            PLAYER_ACCEL_AIR
+        };
+        let delta_vx = target_vx - player.vel.x;
+        let max_step = accel * dt;
+        if delta_vx.abs() <= max_step {
+            player.vel.x = target_vx;
+        } else {
+            player.vel.x += delta_vx.signum() * max_step;
+        }
+
+        // Wall-climb & wall-slide (essential for climbing out of blast craters!)
+        let against_wall = !player.on_ground && player.wall_dir != 0;
+        let pressing_into_wall = against_wall && (inp.move_x * player.wall_dir as f32 > 0.15);
+
+        if player.wall_dir != 0 && inp.move_y > 0.25 && player.vel.y <= WALL_CLIMB_SPEED {
+            // Active wall-climbing upward!
+            player.vel.y = WALL_CLIMB_SPEED;
+            if player.dust_timer <= 0.0 {
+                player.dust_timer = 0.14;
+                let dust_pos = tf.translation.truncate()
+                    + Vec2::new(player.wall_dir as f32 * PLAYER_HALF_W, -2.0);
+                spawn_burst_particles(
+                    &mut commands,
+                    &sprites,
+                    &mut progress,
+                    dust_pos,
+                    2,
+                    Color::srgb(0.75, 0.7, 0.6),
+                    35.0,
+                    0.22,
+                );
+            }
+        } else {
+            // Apply gravity
+            player.vel.y = (player.vel.y - GRAVITY * dt).max(-MAX_FALL_SPEED);
+
+            // Wall slide slow descent
+            if pressing_into_wall && player.vel.y < -WALL_SLIDE_SPEED {
+                player.vel.y = -WALL_SLIDE_SPEED;
+                if player.dust_timer <= 0.0 {
+                    player.dust_timer = 0.12;
+                    let dust_pos = tf.translation.truncate()
+                        + Vec2::new(player.wall_dir as f32 * PLAYER_HALF_W, 2.0);
+                    spawn_burst_particles(
+                        &mut commands,
+                        &sprites,
+                        &mut progress,
+                        dust_pos,
+                        2,
+                        Color::srgb(0.78, 0.74, 0.64),
+                        28.0,
+                        0.2,
+                    );
+                }
+            }
+        }
+
+        // Jump execution (ground/coyote jump OR wall jump)
+        if player.jump_buffer > 0.0 {
+            if player.coyote_timer > 0.0 {
+                player.vel.y = PLAYER_JUMP_SPEED;
+                player.on_ground = false;
+                player.coyote_timer = 0.0;
+                player.jump_buffer = 0.0;
+                sounds.play(&mut commands, sounds.jump.clone(), 0.35);
+                spawn_burst_particles(
+                    &mut commands,
+                    &sprites,
+                    &mut progress,
+                    tf.translation.truncate() - Vec2::new(0.0, PLAYER_HALF_H),
+                    5,
+                    Color::srgb(0.85, 0.78, 0.65),
+                    55.0,
+                    0.24,
+                );
+            } else if against_wall {
+                // Crisp wall-jump kick off the wall
+                player.vel.y = PLAYER_WALL_JUMP_Y;
+                player.vel.x = -(player.wall_dir as f32) * PLAYER_WALL_JUMP_X;
+                player.facing = -(player.wall_dir as f32);
+                player.jump_buffer = 0.0;
+                sounds.play(&mut commands, sounds.jump.clone(), 0.38);
+                spawn_burst_particles(
+                    &mut commands,
+                    &sprites,
+                    &mut progress,
+                    tf.translation.truncate()
+                        + Vec2::new(player.wall_dir as f32 * PLAYER_HALF_W, 0.0),
+                    6,
+                    Color::srgb(0.9, 0.85, 0.72),
+                    65.0,
+                    0.26,
+                );
+            }
+        }
+
+        // Variable jump height cut when releasing button mid-ascent
+        if !inp.jump_held && player.vel.y > 140.0 {
+            player.vel.y *= 0.65;
+        }
+    }
+
+    // Resolve tilemap collision
+    let res = move_and_collide(
+        &level_world.map,
+        tf.translation.truncate(),
+        player.vel,
+        half,
+        dt,
+    );
+    tf.translation.x = res.pos.x;
+    tf.translation.y = res.pos.y;
+    player.vel = res.vel;
+    player.on_ground = res.on_ground;
+    player.wall_dir = if res.hit_wall_right {
+        1
+    } else if res.hit_wall_left {
+        -1
+    } else {
+        0
+    };
+
+    // Sprite facing & snappy retro walk bob + invuln blink
+    sprite.flip_x = player.facing < 0.0;
+    if player.on_ground && player.vel.x.abs() > 18.0 {
+        player.anim_time += dt * 15.0;
+        let bob = (player.anim_time.sin().abs()) * 1.4;
+        tf.scale = Vec3::new(1.0 + bob * 0.03, 1.0 - bob * 0.03, 1.0);
+    } else {
+        tf.scale = Vec3::ONE;
+    }
+
+    if player.invuln_timer > 0.0 {
+        let blink = ((player.invuln_timer * 18.0) as i32) % 2 == 0;
+        sprite.color = if blink {
+            Color::srgba(1.0, 1.0, 1.0, 0.45)
+        } else {
+            Color::WHITE
+        };
+    } else {
+        sprite.color = Color::WHITE;
+    }
+
+    // Weapons: Primary, Special, Melee
+    let fire_pos = tf.translation.truncate() + Vec2::new(player.facing * 8.0, 0.5);
+    let bro = progress.current_bro;
+    let wants_shoot = inp.shoot_held || inp.shoot_just_pressed;
+    if wants_shoot && player.fire_cooldown <= 0.0 {
+        player.fire_cooldown = bro.primary_cooldown();
+        let recoil = fire_primary_weapon(
+            &mut commands,
+            &sprites,
+            &sounds,
+            &mut progress,
+            &mut shake,
+            bro,
+            fire_pos,
+            player.facing,
+        );
+        player.vel.x -= player.facing * recoil;
+    }
+
+    if inp.special_just_pressed && player.special_cooldown <= 0.0 && progress.special_charges > 0 {
+        progress.special_charges -= 1;
+        player.special_cooldown = 0.45;
+        let recoil = fire_special_weapon(
+            &mut commands,
+            &sprites,
+            &sounds,
+            &mut progress,
+            &mut shake,
+            bro,
+            fire_pos,
+            player.facing,
+        );
+        player.vel.x -= player.facing * recoil;
+    }
+
+    if inp.melee_just_pressed && player.melee_cooldown <= 0.0 {
+        player.melee_cooldown = 0.28;
+        trigger_melee_slash(
+            &mut commands,
+            &sprites,
+            &sounds,
+            bro,
+            tf.translation.truncate(),
+            player.facing,
+        );
+    }
+
+    // Hazard checks: Spikes or bottomless pit
+    let pos = tf.translation.truncate();
+    if pos.y < -24.0 || overlaps_hazard(&level_world.map, pos, half) {
+        kill_or_respawn_player(
+            &mut commands,
+            &mut player,
+            &mut tf,
+            &mut progress,
+            &mut shake,
+            &mut next_state,
+            &sprites,
+            &sounds,
+        );
+    }
+}
+
+/// Handles player lethal hit: decrements lives, respawns at checkpoint as a random bro or triggers Game Over.
+#[allow(clippy::too_many_arguments)]
+pub fn kill_or_respawn_player(
+    commands: &mut Commands,
+    player: &mut Player,
+    tf: &mut Transform,
+    progress: &mut GameProgress,
+    shake: &mut ScreenShake,
+    next_state: &mut NextState<GameState>,
+    sprites: &GameSprites,
+    sounds: &SoundBank,
+) {
+    if player.invuln_timer > 0.0 || player.climbing_rope || progress.lives == 0 {
+        return;
+    }
+
+    let death_pos = tf.translation.truncate();
+    spawn_burst_particles(
+        commands,
+        sprites,
+        progress,
+        death_pos,
+        18,
+        Color::srgb(0.92, 0.16, 0.16),
+        140.0,
+        0.48,
+    );
+    sounds.play(commands, sounds.hurt.clone(), 0.6);
+    shake.add_trauma(0.55);
+
+    progress.lives -= 1;
+    if progress.lives <= 0 {
+        progress.lives = 0;
+        next_state.set(GameState::GameOver);
+        return;
+    }
+
+    // Respawn at checkpoint as another random bro!
+    let new_bro = progress.switch_bro();
+    progress.show_banner(
+        new_bro.name(),
+        new_bro.subtitle(),
+        Color::srgb(1.0, 0.85, 0.25),
+    );
+
+    player.vel = Vec2::ZERO;
+    player.on_ladder = false;
+    player.on_ground = false;
+    player.jump_buffer = 0.0;
+    player.wall_dir = 0;
+    player.coyote_timer = 0.0;
+    player.fire_cooldown = 0.0;
+    player.invuln_timer = INVULN_DURATION;
+    tf.translation.x = progress.checkpoint_pos.x;
+    tf.translation.y = progress.checkpoint_pos.y + 4.0;
+}
+
+pub fn sync_crew_sprite(
+    progress: Res<GameProgress>,
+    sprites: Res<GameSprites>,
+    mut actor: Single<&mut Sprite, With<Player>>,
+) {
+    if progress.is_changed() {
+        actor.image = progress.current_bro.sprite_handle(&sprites);
+    }
+}

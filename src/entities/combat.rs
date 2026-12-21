@@ -1,0 +1,749 @@
+use bevy::prelude::*;
+
+use crate::assets::{GameSprites, SoundBank};
+use crate::constants::{
+    BARREL_HALF_H, BARREL_HALF_W, ENEMY_HALF_H, ENEMY_HALF_W, GRAVITY, PLAYER_HALF_H,
+    PLAYER_HALF_W, Z_FX, Z_PROJECTILES,
+};
+use crate::entities::bro::{BroType, Player, kill_or_respawn_player};
+use crate::entities::enemy::Enemy;
+use crate::entities::props::{BroCage, ExplosiveBarrel, rescue_bro_cage};
+use crate::game_state::{ExplosionEvent, GameProgress, GameState, LevelEntity};
+use crate::juice::{
+    Hitstop, ScreenShake, spawn_burst_particles, spawn_muzzle_flash, spawn_shell_casing,
+    spawn_smoke_puff, spawn_tile_debris,
+};
+use crate::world::LevelWorld;
+use crate::world::explosions::explosion_actor_damage;
+use crate::world::physics::aabb_overlaps;
+use crate::world::tilemap::{DamageSource, TileMap};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProjectileKind {
+    Bullet,
+    Pellet,
+    Rocket,
+    Grenade,
+    C4,
+    EnemyBullet,
+}
+
+#[derive(Component)]
+pub struct Projectile {
+    pub kind: ProjectileKind,
+    pub vel: Vec2,
+    pub damage: i32,
+    pub lifetime: f32,
+    pub gravity_scale: f32,
+    pub stuck: bool,
+    pub smoke_timer: f32,
+    pub blast_radius: f32,
+    pub blast_damage: i32,
+}
+
+#[derive(Component)]
+pub struct MeleeSlash {
+    pub pos: Vec2,
+    pub half_extents: Vec2,
+    pub damage: i32,
+    pub facing: f32,
+    pub lifetime: f32,
+    pub applied: bool,
+}
+
+fn spawn_rocket(
+    commands: &mut Commands,
+    sprites: &GameSprites,
+    pos: Vec2,
+    vel: Vec2,
+    lifetime: f32,
+) {
+    commands.spawn((
+        LevelEntity,
+        Projectile {
+            kind: ProjectileKind::Rocket,
+            vel,
+            damage: 45,
+            lifetime,
+            gravity_scale: 0.0,
+            stuck: false,
+            smoke_timer: 0.0,
+            blast_radius: 36.0,
+            blast_damage: 85,
+        },
+        Sprite {
+            image: sprites.rocket.clone(),
+            flip_x: vel.x < 0.0,
+            custom_size: Some(Vec2::new(12.0, 6.0)),
+            ..default()
+        },
+        Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+    ));
+}
+
+impl Projectile {
+    fn detonate(&self, pos: Vec2, events: &mut MessageWriter<ExplosionEvent>) {
+        if self.blast_radius > 0.0 {
+            events.write(ExplosionEvent {
+                center: pos,
+                radius: self.blast_radius,
+                damage: self.blast_damage,
+                damages_actors: true,
+                shake_intensity: if self.kind == ProjectileKind::C4 {
+                    0.8
+                } else {
+                    0.55
+                },
+            });
+        }
+    }
+}
+
+/// Fires the current Bro's primary weapon and returns horizontal recoil velocity.
+#[allow(clippy::too_many_arguments)]
+pub fn fire_primary_weapon(
+    commands: &mut Commands,
+    sprites: &GameSprites,
+    sounds: &SoundBank,
+    progress: &mut GameProgress,
+    shake: &mut ScreenShake,
+    bro: BroType,
+    pos: Vec2,
+    facing: f32,
+) -> f32 {
+    spawn_muzzle_flash(
+        commands,
+        sprites,
+        pos + Vec2::new(facing * 3.0, 0.0),
+        facing,
+    );
+
+    match bro {
+        BroType::Rook => {
+            let spread = progress.range_f32(-0.06, 0.06);
+            let dir = Vec2::new(facing, spread).normalize();
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::Bullet,
+                    vel: dir * 360.0,
+                    damage: 14,
+                    lifetime: 0.9,
+                    gravity_scale: 0.0,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 0.0,
+                    blast_damage: 0,
+                },
+                Sprite {
+                    image: sprites.bullet.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(8.0, 4.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+            ));
+            spawn_shell_casing(
+                commands,
+                sprites,
+                progress,
+                pos - Vec2::new(facing * 4.0, 0.0),
+                facing,
+            );
+            sounds.play(commands, sounds.rifle.clone(), 0.34);
+            shake.add_trauma(0.11);
+            18.0
+        }
+        BroType::Fuse => {
+            spawn_rocket(commands, sprites, pos, Vec2::new(facing * 225.0, 0.0), 1.8);
+            sounds.play(commands, sounds.rocket.clone(), 0.45);
+            shake.add_trauma(0.24);
+            65.0
+        }
+        BroType::Flint => {
+            // 6 heavy shotgun pellets in a punchy close-range cone
+            for i in 0..6 {
+                let angle = (i as f32 - 2.5) * 0.085 + progress.range_f32(-0.025, 0.025);
+                let dir = Vec2::new(facing * angle.cos(), angle.sin()).normalize();
+                let speed = progress.range_f32(280.0, 345.0);
+                commands.spawn((
+                    LevelEntity,
+                    Projectile {
+                        kind: ProjectileKind::Pellet,
+                        vel: dir * speed,
+                        damage: 11,
+                        lifetime: 0.34,
+                        gravity_scale: 0.0,
+                        stuck: false,
+                        smoke_timer: 0.0,
+                        blast_radius: 0.0,
+                        blast_damage: 0,
+                    },
+                    Sprite {
+                        image: sprites.bullet.clone(),
+                        flip_x: facing < 0.0,
+                        custom_size: Some(Vec2::new(6.0, 3.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+                ));
+            }
+            spawn_shell_casing(
+                commands,
+                sprites,
+                progress,
+                pos - Vec2::new(facing * 4.0, 0.0),
+                facing,
+            );
+            sounds.play(commands, sounds.shotgun.clone(), 0.48);
+            shake.add_trauma(0.32);
+            85.0
+        }
+    }
+}
+
+/// Fires the current Bro's special ability (uses 1 charge) and returns recoil.
+#[allow(clippy::too_many_arguments)]
+pub fn fire_special_weapon(
+    commands: &mut Commands,
+    sprites: &GameSprites,
+    sounds: &SoundBank,
+    progress: &mut GameProgress,
+    shake: &mut ScreenShake,
+    bro: BroType,
+    pos: Vec2,
+    facing: f32,
+) -> f32 {
+    match bro {
+        BroType::Rook => {
+            // Bouncing Frag Grenade
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::Grenade,
+                    vel: Vec2::new(facing * 185.0, 175.0),
+                    damage: 25,
+                    lifetime: 1.2,
+                    gravity_scale: 0.72,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 48.0,
+                    blast_damage: 105,
+                },
+                Sprite {
+                    image: sprites.grenade.clone(),
+                    custom_size: Some(Vec2::new(8.0, 8.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y + 3.0, Z_PROJECTILES),
+            ));
+            sounds.play(commands, sounds.jump.clone(), 0.35);
+            15.0
+        }
+        BroType::Fuse => {
+            // 4-Rocket Spread Salvo!
+            for &angle in &[-0.22_f32, -0.07, 0.07, 0.22] {
+                let dir = Vec2::new(facing * angle.cos(), angle.sin()).normalize();
+                let jitter = progress.range_f32(-10.0, 10.0);
+                spawn_rocket(commands, sprites, pos, dir * (230.0 + jitter), 1.6);
+            }
+            spawn_muzzle_flash(
+                commands,
+                sprites,
+                pos + Vec2::new(facing * 4.0, 0.0),
+                facing,
+            );
+            sounds.play(commands, sounds.rocket.clone(), 0.6);
+            shake.add_trauma(0.45);
+            125.0
+        }
+        BroType::Flint => {
+            // Sticky C4 / Dynamite Satchel Charge
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::C4,
+                    vel: Vec2::new(facing * 160.0, 145.0),
+                    damage: 20,
+                    lifetime: 1.35,
+                    gravity_scale: 0.78,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 56.0,
+                    blast_damage: 130,
+                },
+                Sprite {
+                    image: sprites.c4.clone(),
+                    custom_size: Some(Vec2::new(10.0, 8.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y + 2.0, Z_PROJECTILES),
+            ));
+            sounds.play(commands, sounds.melee.clone(), 0.4);
+            18.0
+        }
+    }
+}
+
+pub fn trigger_melee_slash(
+    commands: &mut Commands,
+    sprites: &GameSprites,
+    sounds: &SoundBank,
+    bro: BroType,
+    player_pos: Vec2,
+    facing: f32,
+) {
+    let reach = if bro == BroType::Flint { 14.0 } else { 12.0 };
+    let slash_pos = player_pos + Vec2::new(facing * reach, 0.0);
+    let dmg = if bro == BroType::Flint { 55 } else { 45 };
+    commands.spawn((
+        LevelEntity,
+        MeleeSlash {
+            pos: slash_pos,
+            half_extents: Vec2::new(11.0, 10.0),
+            damage: dmg,
+            facing,
+            lifetime: 0.12,
+            applied: false,
+        },
+        Sprite {
+            image: sprites.slash.clone(),
+            flip_x: facing < 0.0,
+            custom_size: Some(Vec2::new(18.0, 18.0)),
+            ..default()
+        },
+        Transform::from_xyz(slash_pos.x, slash_pos.y, Z_FX),
+    ));
+    sounds.play(commands, sounds.melee.clone(), 0.45);
+}
+
+// Combat systems move the player on respawn while reading other actors' transforms.
+type PlayerFilter = (
+    Without<Projectile>,
+    Without<BroCage>,
+    Without<Enemy>,
+    Without<ExplosiveBarrel>,
+);
+
+/// Advances all active projectiles, resolves hits against terrain, barrels, cages, enemies, and player.
+#[allow(clippy::too_many_arguments)]
+pub fn update_projectiles(
+    mut commands: Commands,
+    time: Res<Time>,
+    hitstop: Res<Hitstop>,
+    mut level_world: ResMut<LevelWorld>,
+    mut progress: ResMut<GameProgress>,
+    mut shake: ResMut<ScreenShake>,
+    mut next_state: ResMut<NextState<GameState>>,
+    mut explosion_writer: MessageWriter<ExplosionEvent>,
+    sprites: Res<GameSprites>,
+    sounds: Res<SoundBank>,
+    mut proj_q: Query<(Entity, &mut Projectile, &mut Transform, &mut Sprite)>,
+    mut enemy_q: Query<(&mut Enemy, &Transform), Without<Projectile>>,
+    mut barrel_q: Query<(&mut ExplosiveBarrel, &Transform), Without<Projectile>>,
+    mut cage_q: Query<(&mut BroCage, &Transform, &mut Sprite), Without<Projectile>>,
+    mut player_q: Query<(&mut Player, &mut Transform), PlayerFilter>,
+) {
+    if hitstop.is_active() {
+        return;
+    }
+
+    let dt = time.delta_secs().min(0.05);
+
+    for (entity, mut proj, mut tf, mut sprite) in &mut proj_q {
+        proj.lifetime -= dt;
+
+        // Blinking LED on armed C4
+        if proj.kind == ProjectileKind::C4 {
+            let blink = ((proj.lifetime * 14.0) as i32) % 2 == 0;
+            sprite.color = if blink {
+                Color::srgb(1.0, 0.35, 0.35)
+            } else {
+                Color::WHITE
+            };
+        }
+
+        // Rocket smoke trail & slight acceleration
+        if proj.kind == ProjectileKind::Rocket {
+            proj.vel *= 1.0 + 0.65 * dt;
+            proj.smoke_timer -= dt;
+            if proj.smoke_timer <= 0.0 {
+                proj.smoke_timer = 0.03;
+                spawn_smoke_puff(&mut commands, &sprites, tf.translation.truncate());
+            }
+        }
+
+        if proj.lifetime <= 0.0 {
+            proj.detonate(tf.translation.truncate(), &mut explosion_writer);
+            commands.entity(entity).despawn();
+            continue;
+        }
+        if proj.stuck {
+            continue;
+        }
+
+        proj.vel.y -= GRAVITY * proj.gravity_scale * dt;
+        // Test the whole path, including fast rockets on long frames.
+        let steps = ((proj.vel.length() * dt / 6.0).ceil() as usize).max(1);
+        for _ in 0..steps {
+            let old_pos = tf.translation.truncate();
+            let next_pos = old_pos + proj.vel * (dt / steps as f32);
+
+            // Check tilemap hit along step
+            let (tx, ty) = TileMap::world_to_tile(next_pos);
+            if level_world.map.is_solid(tx, ty) {
+                match proj.kind {
+                    ProjectileKind::Grenade => {
+                        // Bounce off solid wall/floor
+                        let (old_tx, old_ty) = TileMap::world_to_tile(old_pos);
+                        if tx != old_tx {
+                            proj.vel.x = -proj.vel.x * 0.52;
+                        }
+                        if ty != old_ty {
+                            proj.vel.y = -proj.vel.y * 0.45;
+                            proj.vel.x *= 0.78;
+                        }
+                        tf.rotation = Quat::from_rotation_z(proj.lifetime * 10.0);
+                        break;
+                    }
+                    ProjectileKind::C4 => {
+                        proj.stuck = true;
+                        proj.vel = Vec2::ZERO;
+                        break;
+                    }
+                    ProjectileKind::Rocket => {
+                        proj.detonate(next_pos, &mut explosion_writer);
+                        commands.entity(entity).despawn();
+                        break;
+                    }
+                    ProjectileKind::Bullet
+                    | ProjectileKind::Pellet
+                    | ProjectileKind::EnemyBullet => {
+                        if let Some(res) =
+                            level_world
+                                .map
+                                .damage_tile(tx, ty, proj.damage, DamageSource::Bullet)
+                        {
+                            if res.destroyed {
+                                spawn_tile_debris(
+                                    &mut commands,
+                                    &sprites,
+                                    &mut progress,
+                                    TileMap::tile_to_world(res.x, res.y),
+                                    res.old_kind,
+                                    4,
+                                );
+                            } else {
+                                spawn_burst_particles(
+                                    &mut commands,
+                                    &sprites,
+                                    &mut progress,
+                                    next_pos,
+                                    3,
+                                    Color::srgb(0.95, 0.85, 0.55),
+                                    70.0,
+                                    0.18,
+                                );
+                            }
+                        } else {
+                            // Spark off indestructible bedrock
+                            spawn_burst_particles(
+                                &mut commands,
+                                &sprites,
+                                &mut progress,
+                                next_pos,
+                                3,
+                                Color::srgb(1.0, 0.9, 0.5),
+                                75.0,
+                                0.16,
+                            );
+                        }
+                        commands.entity(entity).despawn();
+                        break;
+                    }
+                }
+            }
+
+            tf.translation.x = next_pos.x;
+            tf.translation.y = next_pos.y;
+            if matches!(proj.kind, ProjectileKind::Grenade) {
+                tf.rotation = Quat::from_rotation_z(proj.lifetime * 9.0);
+            }
+            let pos = tf.translation.truncate();
+            let proj_half = Vec2::splat(3.5);
+
+            if proj.kind == ProjectileKind::C4 {
+                continue;
+            }
+
+            if let Some((mut barrel, _)) = barrel_q.iter_mut().find(|(_, btf)| {
+                aabb_overlaps(
+                    pos,
+                    proj_half,
+                    btf.translation.truncate(),
+                    Vec2::new(BARREL_HALF_W, BARREL_HALF_H),
+                )
+            }) {
+                barrel.ignite_now();
+            } else if proj.kind == ProjectileKind::EnemyBullet {
+                let Ok((mut player, mut ptf)) = player_q.single_mut() else {
+                    continue;
+                };
+                if !aabb_overlaps(
+                    pos,
+                    proj_half,
+                    ptf.translation.truncate(),
+                    Vec2::new(PLAYER_HALF_W, PLAYER_HALF_H),
+                ) {
+                    continue;
+                }
+                kill_or_respawn_player(
+                    &mut commands,
+                    &mut player,
+                    &mut ptf,
+                    &mut progress,
+                    &mut shake,
+                    &mut next_state,
+                    &sprites,
+                    &sounds,
+                );
+            } else if let Some((mut cage, ctf, mut csprite)) =
+                cage_q.iter_mut().find(|(cage, ctf, _)| {
+                    !cage.freed
+                        && aabb_overlaps(
+                            pos,
+                            proj_half,
+                            ctf.translation.truncate(),
+                            Vec2::splat(9.0),
+                        )
+                })
+            {
+                rescue_bro_cage(
+                    &mut commands,
+                    &mut cage,
+                    &mut csprite,
+                    ctf.translation.truncate(),
+                    &mut progress,
+                    &mut shake,
+                    &sprites,
+                    &sounds,
+                );
+            } else if let Some((mut enemy, _)) = enemy_q.iter_mut().find(|(enemy, etf)| {
+                enemy.hp > 0
+                    && aabb_overlaps(
+                        pos,
+                        proj_half,
+                        etf.translation.truncate(),
+                        Vec2::new(ENEMY_HALF_W, ENEMY_HALF_H),
+                    )
+            }) {
+                if proj.blast_radius == 0.0 {
+                    enemy.hp -= proj.damage;
+                    enemy.hurt_flash = 0.12;
+                    enemy.vel.x += proj.vel.x.signum() * 55.0;
+                    spawn_burst_particles(
+                        &mut commands,
+                        &sprites,
+                        &mut progress,
+                        pos,
+                        5,
+                        Color::srgb(0.95, 0.2, 0.2),
+                        90.0,
+                        0.25,
+                    );
+                }
+            } else {
+                continue;
+            }
+
+            proj.detonate(pos, &mut explosion_writer);
+            commands.entity(entity).despawn();
+            break;
+        }
+    }
+}
+
+/// Processes melee knife slashes against enemies, cages, barrels, and soft tiles.
+#[allow(clippy::too_many_arguments)]
+pub fn update_melee_slashes(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut level_world: ResMut<LevelWorld>,
+    mut progress: ResMut<GameProgress>,
+    mut shake: ResMut<ScreenShake>,
+    mut hitstop: ResMut<Hitstop>,
+    sprites: Res<GameSprites>,
+    sounds: Res<SoundBank>,
+    mut slash_q: Query<(Entity, &mut MeleeSlash)>,
+    mut enemy_q: Query<(&mut Enemy, &Transform)>,
+    mut barrel_q: Query<(&mut ExplosiveBarrel, &Transform)>,
+    mut cage_q: Query<(&mut BroCage, &Transform, &mut Sprite)>,
+) {
+    let dt = time.delta_secs();
+    for (ent, mut slash) in &mut slash_q {
+        if !slash.applied {
+            slash.applied = true;
+            let mut hit_anything = false;
+
+            // Slash enemies
+            for (mut enemy, etf) in &mut enemy_q {
+                if enemy.hp <= 0 {
+                    continue;
+                }
+                if aabb_overlaps(
+                    slash.pos,
+                    slash.half_extents,
+                    etf.translation.truncate(),
+                    Vec2::new(ENEMY_HALF_W, ENEMY_HALF_H),
+                ) {
+                    enemy.hp -= slash.damage;
+                    enemy.hurt_flash = 0.16;
+                    enemy.vel = Vec2::new(slash.facing * 150.0, 95.0);
+                    hit_anything = true;
+                    spawn_burst_particles(
+                        &mut commands,
+                        &sprites,
+                        &mut progress,
+                        etf.translation.truncate(),
+                        10,
+                        Color::srgb(0.95, 0.18, 0.18),
+                        120.0,
+                        0.34,
+                    );
+                }
+            }
+
+            // Slash cages open!
+            for (mut cage, ctf, mut csprite) in &mut cage_q {
+                if !cage.freed
+                    && aabb_overlaps(
+                        slash.pos,
+                        slash.half_extents,
+                        ctf.translation.truncate(),
+                        Vec2::splat(9.5),
+                    )
+                {
+                    rescue_bro_cage(
+                        &mut commands,
+                        &mut cage,
+                        &mut csprite,
+                        ctf.translation.truncate(),
+                        &mut progress,
+                        &mut shake,
+                        &sprites,
+                        &sounds,
+                    );
+                    hit_anything = true;
+                }
+            }
+
+            // Slash barrels -> send flying & light fuse!
+            for (mut barrel, btf) in &mut barrel_q {
+                if aabb_overlaps(
+                    slash.pos,
+                    slash.half_extents,
+                    btf.translation.truncate(),
+                    Vec2::new(BARREL_HALF_W, BARREL_HALF_H),
+                ) {
+                    barrel.vel = Vec2::new(slash.facing * 185.0, 125.0);
+                    barrel.ignite_with_delay(0.32);
+                    hit_anything = true;
+                }
+            }
+
+            // Slash dirt/wood directly in front
+            let (tx, ty) = TileMap::world_to_tile(slash.pos);
+            if let Some(res) = level_world.map.damage_tile(tx, ty, 20, DamageSource::Melee)
+                && res.destroyed
+            {
+                spawn_tile_debris(
+                    &mut commands,
+                    &sprites,
+                    &mut progress,
+                    TileMap::tile_to_world(res.x, res.y),
+                    res.old_kind,
+                    4,
+                );
+            }
+
+            if hit_anything {
+                hitstop.trigger(0.038);
+                shake.add_trauma(0.24);
+            }
+        }
+
+        slash.lifetime -= dt;
+        if slash.lifetime <= 0.0 {
+            commands.entity(ent).despawn();
+        }
+    }
+}
+
+/// Applies `ExplosionEvent` blast damage & knockback to enemies, cages, and player.
+#[allow(clippy::too_many_arguments)]
+pub fn apply_actor_explosions(
+    mut commands: Commands,
+    mut events: MessageReader<ExplosionEvent>,
+    mut progress: ResMut<GameProgress>,
+    mut shake: ResMut<ScreenShake>,
+    mut next_state: ResMut<NextState<GameState>>,
+    sprites: Res<GameSprites>,
+    sounds: Res<SoundBank>,
+    mut enemy_q: Query<(&mut Enemy, &Transform)>,
+    mut cage_q: Query<(&mut BroCage, &Transform, &mut Sprite)>,
+    mut player_q: Query<(&mut Player, &mut Transform), PlayerFilter>,
+) {
+    for ev in events.read() {
+        if !ev.damages_actors {
+            continue;
+        }
+
+        // Enemies in blast radius
+        for (mut enemy, etf) in &mut enemy_q {
+            if enemy.hp <= 0 {
+                continue;
+            }
+            let epos = etf.translation.truncate();
+            let dmg = explosion_actor_damage(ev.center, epos, ev.radius + 8.0, ev.damage);
+            if dmg > 0 {
+                enemy.hp -= dmg;
+                enemy.hurt_flash = 0.2;
+                let push = (epos - ev.center).normalize_or_zero();
+                enemy.vel += push * 180.0 + Vec2::new(0.0, 90.0);
+            }
+        }
+
+        // Explosions also break Bro Cages!
+        for (mut cage, ctf, mut csprite) in &mut cage_q {
+            if !cage.freed && ctf.translation.truncate().distance(ev.center) <= ev.radius + 8.0 {
+                rescue_bro_cage(
+                    &mut commands,
+                    &mut cage,
+                    &mut csprite,
+                    ctf.translation.truncate(),
+                    &mut progress,
+                    &mut shake,
+                    &sprites,
+                    &sounds,
+                );
+            }
+        }
+
+        // Player takes blast damage only if very close to the core (slightly forgiving radius for fun!)
+        if let Ok((mut player, mut ptf)) = player_q.single_mut() {
+            let ppos = ptf.translation.truncate();
+            if ppos.distance(ev.center) <= ev.radius * 0.62 {
+                kill_or_respawn_player(
+                    &mut commands,
+                    &mut player,
+                    &mut ptf,
+                    &mut progress,
+                    &mut shake,
+                    &mut next_state,
+                    &sprites,
+                    &sounds,
+                );
+            }
+        }
+    }
+}

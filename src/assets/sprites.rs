@@ -1,0 +1,991 @@
+use bevy::asset::RenderAssetUsages;
+use bevy::image::ImageSampler;
+use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+
+/// Handle bank for all procedurally generated pixel-art textures.
+#[derive(Resource, Clone)]
+pub struct GameSprites {
+    // Tiles
+    pub tile_grass_dirt: Handle<Image>,
+    pub tile_dirt: Handle<Image>,
+    pub tile_dirt_cracked: Handle<Image>,
+    pub tile_stone: Handle<Image>,
+    pub tile_stone_cracked: Handle<Image>,
+    pub tile_bedrock: Handle<Image>,
+    pub tile_wood: Handle<Image>,
+    pub tile_wood_cracked: Handle<Image>,
+    pub tile_ladder: Handle<Image>,
+    pub tile_spikes: Handle<Image>,
+
+    // Crew
+    pub rifle: Handle<Image>,
+    pub launcher: Handle<Image>,
+    pub shotgun: Handle<Image>,
+
+    // Enemies
+    pub enemy_grunt: Handle<Image>,
+    pub enemy_bomber: Handle<Image>,
+    pub enemy_heavy: Handle<Image>,
+    pub alert_icon: Handle<Image>,
+
+    // Props
+    pub barrel: Handle<Image>,
+    pub barrel_lit: Handle<Image>,
+    pub cage_closed: Handle<Image>,
+    pub cage_broken: Handle<Image>,
+    pub flag_down: Handle<Image>,
+    pub flag_up: Handle<Image>,
+    pub helicopter: Handle<Image>,
+    pub rotor: Handle<Image>,
+    pub rope_ladder: Handle<Image>,
+
+    // Projectiles & FX
+    pub bullet: Handle<Image>,
+    pub enemy_bullet: Handle<Image>,
+    pub rocket: Handle<Image>,
+    pub grenade: Handle<Image>,
+    pub c4: Handle<Image>,
+    pub slash: Handle<Image>,
+    pub muzzle_flash: Handle<Image>,
+    pub explosion_core: Handle<Image>,
+    pub particle_square: Handle<Image>,
+
+    // Parallax backdrops
+    pub bg_sky: Handle<Image>,
+    pub bg_mountains: Handle<Image>,
+    pub bg_trees: Handle<Image>,
+}
+
+/// Tiny RGBA pixel canvas builder for crisp retro pixel art.
+pub(crate) struct Canvas {
+    w: usize,
+    h: usize,
+    pixels: Vec<u8>,
+}
+
+impl Canvas {
+    pub(crate) fn new(w: usize, h: usize) -> Self {
+        Self {
+            w,
+            h,
+            pixels: vec![0; w * h * 4],
+        }
+    }
+
+    pub(crate) fn set(&mut self, x: usize, y: usize, rgba: [u8; 4]) {
+        if x < self.w && y < self.h {
+            let idx = (y * self.w + x) * 4;
+            self.pixels[idx..idx + 4].copy_from_slice(&rgba);
+        }
+    }
+
+    pub(crate) fn rect(&mut self, x: usize, y: usize, w: usize, h: usize, rgba: [u8; 4]) {
+        for py in y..(y + h).min(self.h) {
+            for px in x..(x + w).min(self.w) {
+                self.set(px, py, rgba);
+            }
+        }
+    }
+
+    fn draw_ascii(&mut self, rows: &[&str], palette: &[(char, [u8; 4])]) {
+        for (y, row) in rows.iter().enumerate() {
+            if y >= self.h {
+                break;
+            }
+            for (x, ch) in row.chars().enumerate() {
+                if x >= self.w || ch == '.' || ch == ' ' {
+                    continue;
+                }
+                if let Some(&(_, rgba)) = palette.iter().find(|&&(c, _)| c == ch) {
+                    self.set(x, y, rgba);
+                }
+            }
+        }
+    }
+
+    pub(crate) fn into_image(self) -> Image {
+        let mut img = Image::new(
+            Extent3d {
+                width: self.w as u32,
+                height: self.h as u32,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            self.pixels,
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::RENDER_WORLD,
+        );
+        img.sampler = ImageSampler::nearest();
+        img
+    }
+}
+
+pub fn generate_all_sprites(images: &mut Assets<Image>) -> GameSprites {
+    GameSprites {
+        tile_grass_dirt: images.add(make_dirt_tile(true, false)),
+        tile_dirt: images.add(make_dirt_tile(false, false)),
+        tile_dirt_cracked: images.add(make_dirt_tile(false, true)),
+        tile_stone: images.add(make_stone_tile(false)),
+        tile_stone_cracked: images.add(make_stone_tile(true)),
+        tile_bedrock: images.add(make_bedrock_tile()),
+        tile_wood: images.add(make_wood_tile(false)),
+        tile_wood_cracked: images.add(make_wood_tile(true)),
+        tile_ladder: images.add(make_ladder_tile()),
+        tile_spikes: images.add(make_spikes_tile()),
+
+        rifle: images.add(make_rifle()),
+        launcher: images.add(make_launcher()),
+        shotgun: images.add(make_shotgun()),
+
+        enemy_grunt: images.add(make_enemy_grunt()),
+        enemy_bomber: images.add(make_enemy_bomber()),
+        enemy_heavy: images.add(make_enemy_heavy()),
+        alert_icon: images.add(make_alert_icon()),
+
+        barrel: images.add(make_barrel(false)),
+        barrel_lit: images.add(make_barrel(true)),
+        cage_closed: images.add(make_cage(false)),
+        cage_broken: images.add(make_cage(true)),
+        flag_down: images.add(make_flag(false)),
+        flag_up: images.add(make_flag(true)),
+        helicopter: images.add(make_helicopter()),
+        rotor: images.add(make_rotor()),
+        rope_ladder: images.add(make_rope_ladder()),
+
+        bullet: images.add(make_bullet([255, 238, 120, 255], [255, 165, 35, 255])),
+        enemy_bullet: images.add(make_bullet([255, 110, 90, 255], [220, 35, 35, 255])),
+        rocket: images.add(make_rocket()),
+        grenade: images.add(make_grenade()),
+        c4: images.add(make_c4()),
+        slash: images.add(make_slash()),
+        muzzle_flash: images.add(make_muzzle_flash()),
+        explosion_core: images.add(make_explosion_core()),
+        particle_square: images.add(make_particle_square()),
+
+        bg_sky: images.add(make_bg_sky()),
+        bg_mountains: images.add(make_bg_mountains()),
+        bg_trees: images.add(make_bg_trees()),
+    }
+}
+
+fn make_dirt_tile(grass_top: bool, cracked: bool) -> Image {
+    let mut c = Canvas::new(16, 16);
+    let base = [115, 59, 57, 255];
+    let shadow = [82, 44, 54, 255];
+    let lit = [151, 78, 60, 255];
+    c.rect(0, 0, 16, 16, base);
+    for (x, y, w) in [
+        (0, 2, 4),
+        (7, 1, 6),
+        (4, 6, 4),
+        (12, 7, 3),
+        (0, 10, 3),
+        (7, 12, 5),
+    ] {
+        c.rect(x, y, w, 2, shadow);
+        c.rect(x + 1, y + 2, w - 2, 1, shadow);
+        c.rect(x + 1, y - 1, w - 1, 1, lit);
+    }
+    c.rect(8, 6, 2, 1, [199, 115, 75, 255]);
+    c.set(4, 12, [199, 115, 75, 255]);
+    c.rect(0, 15, 16, 1, [62, 35, 50, 255]);
+    if grass_top {
+        let leaf = [82, 159, 69, 255];
+        let moss = [36, 97, 72, 255];
+        c.rect(0, 0, 16, 3, leaf);
+        c.rect(0, 0, 16, 1, [207, 238, 92, 255]);
+        for (x, length) in [1, 2, 3, 2, 1, 1, 2, 4, 3, 2, 1, 2, 1, 2, 3, 2]
+            .into_iter()
+            .enumerate()
+        {
+            c.rect(x, 2, 1, length + 2, shadow);
+            c.rect(x, 2, 1, length + 1, moss);
+            c.rect(x, 1, 1, length, leaf);
+            if length > 1 {
+                c.set(x, 1, [149, 204, 67, 255]);
+            }
+        }
+    }
+
+    if cracked {
+        draw_cracks(&mut c, [35, 18, 12, 255]);
+    }
+    c.into_image()
+}
+
+fn make_stone_tile(cracked: bool) -> Image {
+    let mut c = Canvas::new(16, 16);
+    let mid = [112, 122, 134, 255];
+    let hi = [148, 158, 170, 255];
+    let lo = [76, 84, 96, 255];
+    let mortar = [52, 58, 68, 255];
+
+    c.rect(0, 0, 16, 16, mid);
+    // Brick / concrete block lines
+    c.rect(0, 0, 16, 1, hi);
+    c.rect(0, 7, 16, 1, mortar);
+    c.rect(0, 15, 16, 1, mortar);
+    c.rect(7, 0, 1, 8, mortar);
+    c.rect(15, 8, 1, 8, mortar);
+    c.rect(0, 8, 16, 1, hi);
+    // Rivets & surface wear
+    c.set(2, 2, lo);
+    c.set(12, 3, lo);
+    c.set(4, 11, lo);
+    c.set(10, 12, lo);
+    c.set(9, 2, hi);
+    c.set(1, 10, hi);
+
+    if cracked {
+        draw_cracks(&mut c, [28, 32, 38, 255]);
+    }
+    c.into_image()
+}
+
+fn make_bedrock_tile() -> Image {
+    let mut c = Canvas::new(16, 16);
+    c.rect(0, 0, 16, 16, [38, 42, 52, 255]);
+    for y in 0..16 {
+        for x in 0..16 {
+            if (x + y) % 4 == 0 {
+                c.set(x, y, [56, 62, 76, 255]);
+            } else if (x * 3 + y * 5) % 7 == 0 {
+                c.set(x, y, [24, 26, 34, 255]);
+            }
+        }
+    }
+    c.rect(0, 0, 16, 1, [74, 82, 98, 255]);
+    c.into_image()
+}
+
+fn make_wood_tile(cracked: bool) -> Image {
+    let mut c = Canvas::new(16, 16);
+    let base = [164, 106, 52, 255];
+    let hi = [196, 134, 72, 255];
+    let dark = [110, 66, 30, 255];
+    let nail = [60, 64, 72, 255];
+
+    c.rect(0, 0, 16, 16, base);
+    c.rect(0, 0, 16, 2, hi);
+    c.rect(0, 5, 16, 1, dark);
+    c.rect(0, 10, 16, 1, dark);
+    c.rect(0, 15, 16, 1, dark);
+    // Cross brace & nails
+    for i in 1..15 {
+        c.rect(i, 14 - i, 1, 3, dark);
+        c.rect(i, 14 - i, 1, 2, hi);
+    }
+    c.rect(0, 0, 1, 16, dark);
+    c.rect(15, 0, 1, 16, dark);
+    c.set(2, 2, nail);
+    c.set(13, 2, nail);
+    c.set(2, 12, nail);
+    c.set(13, 12, nail);
+
+    if cracked {
+        draw_cracks(&mut c, [54, 28, 12, 255]);
+    }
+    c.into_image()
+}
+
+fn draw_cracks(c: &mut Canvas, col: [u8; 4]) {
+    let pts = [
+        (3, 2),
+        (4, 3),
+        (5, 4),
+        (5, 5),
+        (6, 6),
+        (7, 7),
+        (8, 8),
+        (9, 8),
+        (10, 9),
+        (11, 10),
+        (6, 7),
+        (5, 8),
+        (4, 9),
+        (4, 10),
+        (9, 7),
+        (10, 6),
+        (11, 5),
+        (12, 5),
+    ];
+    for &(x, y) in &pts {
+        c.set(x, y, col);
+    }
+}
+
+fn make_ladder_tile() -> Image {
+    let mut c = Canvas::new(16, 16);
+    let rail = [172, 103, 55, 255];
+    let rail_hi = [250, 188, 90, 255];
+    let rung = [241, 161, 67, 255];
+    let shadow = [59, 38, 48, 255];
+
+    // Left & right rails
+    c.rect(2, 0, 2, 16, rail);
+    c.rect(2, 0, 1, 16, rail_hi);
+    c.rect(12, 0, 2, 16, rail);
+    c.rect(12, 0, 1, 16, rail_hi);
+
+    // 4 horizontal rungs
+    for &ry in &[2, 6, 10, 14] {
+        c.rect(4, ry, 8, 1, rung);
+        c.rect(4, ry + 1, 8, 1, shadow);
+    }
+    c.into_image()
+}
+
+fn make_spikes_tile() -> Image {
+    let mut c = Canvas::new(16, 16);
+    let metal = [184, 194, 208, 255];
+    let bright = [235, 242, 250, 255];
+    let dark = [98, 108, 122, 255];
+    let tip = [220, 48, 48, 255];
+
+    // 3 sharp metallic spikes anchored at bottom
+    for &cx in &[2usize, 8, 13] {
+        for h in 0..10 {
+            let y = 15 - h;
+            let half_w = (9 - h) / 4;
+            let x0 = cx.saturating_sub(half_w);
+            let x1 = (cx + half_w).min(15);
+            for x in x0..=x1 {
+                let col = if h >= 8 {
+                    tip
+                } else if x == x0 {
+                    bright
+                } else if x == x1 {
+                    dark
+                } else {
+                    metal
+                };
+                c.set(x, y, col);
+            }
+        }
+    }
+    c.rect(0, 14, 16, 2, dark);
+    c.into_image()
+}
+
+// A one-pixel margin under the boots aligns each pose with its 14-pixel hitbox.
+fn fighter(rows: [&str; 15]) -> Image {
+    let mut c = Canvas::new(16, 16);
+    c.draw_ascii(
+        &rows,
+        &[
+            ('#', [22, 18, 38, 255]),
+            ('s', [255, 206, 147, 255]),
+            ('d', [179, 96, 73, 255]),
+            ('g', [51, 53, 78, 255]),
+            ('m', [105, 117, 145, 255]),
+            ('l', [180, 203, 206, 255]),
+            ('w', [255, 248, 212, 255]),
+            ('y', [255, 211, 59, 255]),
+            ('o', [255, 129, 36, 255]),
+            ('r', [244, 48, 62, 255]),
+            ('b', [141, 38, 66, 255]),
+            ('c', [92, 250, 234, 255]),
+            ('t', [22, 154, 174, 255]),
+            ('p', [119, 75, 186, 255]),
+            ('v', [197, 149, 255, 255]),
+        ],
+    );
+    c.into_image()
+}
+
+fn make_rifle() -> Image {
+    fighter([
+        ".....######.....",
+        "....#wcccct#....",
+        "...#ccttttt##...",
+        "...#tt######c#..",
+        "...#t#sds#w##...",
+        "..###ddssss#....",
+        ".#yy#oyyoo###.#.",
+        "#yo##cc#lllllm##",
+        ".#.#ctsd#mggggg#",
+        "...#ttd##g#sd###",
+        "....#ggyg#g##...",
+        "...#tm####t#....",
+        "...#tg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_launcher() -> Image {
+    fighter([
+        "....######......",
+        "...#wwwwlll#....",
+        "..#wlpppplll#...",
+        "..#lm##ccwc#....",
+        "..#mp#ttccc#....",
+        "##.##pp#######..",
+        "#m###vl#llll#r#.",
+        "#lggmggmgggy#or#",
+        "#g###psd###o#r#.",
+        "##.#pvdd#s####..",
+        "..#mpplll#g#....",
+        "...#pg###pp#....",
+        "...#gg#.#gg#....",
+        "..#ggm#.#ggm#...",
+        "..#####.#####...",
+    ])
+}
+
+fn make_shotgun() -> Image {
+    fighter([
+        "....##..##......",
+        "..##yo##yo#.....",
+        "...#yooooor#....",
+        "..#oorrrrrr#....",
+        "..#rr#ssss##....",
+        "..#rb#ds#w#.....",
+        "...##dddds##....",
+        "..#yo####wwww##.",
+        "..#or#bm#ggggg#.",
+        "..#rsd##oooo##..",
+        "...#d#oyo#ds#...",
+        "...#m#####g#....",
+        "..#gg#..#mg#....",
+        "..#ggm#.#ggm#...",
+        "..#####.#####...",
+    ])
+}
+
+fn make_enemy_grunt() -> Image {
+    fighter([
+        "................",
+        "....######......",
+        "...#rrrrrr##....",
+        "..#rbbbbbbb#....",
+        "...#gg#####.....",
+        "...#g#ryyry#....",
+        "....#ggg###.....",
+        "...#mrbr#######.",
+        "..#ggm#ggmmmmg#.",
+        "..#ggg#gg###g#..",
+        "...#gm#g#m#.....",
+        "....#g###g#.....",
+        "...#gg#.#gg#....",
+        "...#gg#.#ggg#...",
+        "...####.#####...",
+    ])
+}
+
+fn make_enemy_bomber() -> Image {
+    fighter([
+        "...o..y.........",
+        "....yyo.........",
+        "...o.#..####....",
+        "...####ggggg#...",
+        "..#rrr#gg####...",
+        "..#ror#g#w#w#...",
+        "..#rbr##gr##....",
+        "..#ggg#mrbr##...",
+        "..#ror#ggg#gm#..",
+        "..#brb#ggg###...",
+        "...###mgg#......",
+        "..##gg##gg#.....",
+        ".#ggg#..#gg#....",
+        ".#gg#....#gm#...",
+        ".####....####...",
+    ])
+}
+
+fn make_enemy_heavy() -> Image {
+    fighter([
+        "....#######.....",
+        "...#llmmmmm#....",
+        "..#mmggggggg#...",
+        "..#mg##rrrrr#...",
+        ".#####gggm##....",
+        "#lrrrm#ggmg##...",
+        "#mrrbg#######.#.",
+        "#gggg#mlmmmmml##",
+        ".#mmg#ggggggggg#",
+        ".#gg##gmmmmmml##",
+        "..##yo#gg#######",
+        "..#mgg####mg#...",
+        "..#ggg#..#gg#...",
+        ".#gmmm#..#gmm#..",
+        ".######..#####..",
+    ])
+}
+
+fn make_alert_icon() -> Image {
+    let mut c = Canvas::new(8, 12);
+    let yellow = [255, 232, 54, 255];
+    let border = [180, 32, 24, 255];
+    c.rect(2, 0, 4, 8, border);
+    c.rect(3, 1, 2, 6, yellow);
+    c.rect(2, 9, 4, 3, border);
+    c.rect(3, 10, 2, 1, yellow);
+    c.into_image()
+}
+
+fn make_barrel(lit: bool) -> Image {
+    let mut c = Canvas::new(16, 16);
+    let red = if lit {
+        [255, 118, 48, 255]
+    } else {
+        [208, 36, 36, 255]
+    };
+    let red_hi = if lit {
+        [255, 210, 96, 255]
+    } else {
+        [244, 72, 62, 255]
+    };
+    let red_lo = [138, 20, 24, 255];
+    let rim = [31, 24, 44, 255];
+    let yellow = [250, 212, 44, 255];
+
+    c.rect(2, 0, 12, 15, rim);
+    c.rect(3, 1, 10, 14, red);
+    c.rect(4, 1, 2, 14, red_hi);
+    c.rect(11, 1, 2, 14, red_lo);
+    for y in [1, 12] {
+        c.rect(2, y, 12, 2, rim);
+        c.rect(3, y, 10, 1, [119, 105, 117, 255]);
+        c.rect(4, y, 2, 1, [237, 205, 165, 255]);
+    }
+    for y in 4i32..=10 {
+        let half = 3 - (7 - y).unsigned_abs() as usize;
+        c.rect(7 - half, y as usize, 2 + half * 2, 1, yellow);
+    }
+    c.rect(7, 5, 2, 3, rim);
+    c.rect(7, 9, 2, 1, rim);
+    c.into_image()
+}
+
+fn make_cage(broken: bool) -> Image {
+    let mut c = Canvas::new(18, 18);
+    let iron = [126, 136, 150, 255];
+    let iron_dark = [68, 76, 88, 255];
+    let bro_skin = [236, 186, 142, 255];
+    let bro_band = [80, 246, 218, 255];
+    let bro_shirt = [20, 167, 174, 255];
+
+    if broken {
+        // Shattered base & bent bars
+        c.rect(0, 15, 18, 3, iron_dark);
+        c.rect(1, 11, 2, 4, iron);
+        c.rect(15, 10, 2, 5, iron);
+        c.rect(5, 13, 2, 2, iron);
+        c.rect(11, 14, 3, 1, iron);
+        return c.into_image();
+    }
+
+    c.rect(0, 0, 18, 18, [27, 24, 51, 218]);
+    // Trapped Bro silhouette inside
+    c.rect(6, 4, 6, 2, bro_band);
+    c.rect(6, 6, 6, 4, bro_skin);
+    c.set(7, 7, [24, 24, 28, 255]);
+    c.set(10, 7, [24, 24, 28, 255]);
+    c.rect(5, 10, 8, 5, bro_shirt);
+
+    // Cage frame & vertical bars
+    c.rect(0, 0, 18, 2, iron_dark);
+    c.rect(1, 0, 16, 1, [247, 185, 73, 255]);
+    c.rect(0, 16, 18, 2, iron_dark);
+    c.rect(1, 16, 16, 1, [247, 185, 73, 255]);
+    for &bx in &[0usize, 4, 8, 12, 16] {
+        c.rect(bx, 1, 2, 15, iron);
+        c.rect(bx + 1, 1, 1, 15, iron_dark);
+    }
+    c.rect(3, 9, 3, 2, bro_skin);
+    c.rect(12, 9, 3, 2, bro_skin);
+    c.into_image()
+}
+
+fn make_flag(raised: bool) -> Image {
+    let mut c = Canvas::new(16, 24);
+    let dark = [37, 27, 49, 255];
+    let gold = [255, 202, 69, 255];
+    c.rect(0, 21, 8, 3, dark);
+    c.rect(1, 21, 6, 1, [140, 162, 162, 255]);
+    c.rect(2, 1, 3, 21, dark);
+    c.rect(3, 2, 1, 20, [227, 205, 178, 255]);
+    c.rect(2, 0, 3, 3, gold);
+
+    let top = if raised { 3 } else { 12 };
+    let cloth = if raised {
+        [24, 211, 191, 255]
+    } else {
+        [253, 120, 45, 255]
+    };
+    for y in 0i32..=8 {
+        let w = 7 + (4 - y).unsigned_abs() as usize;
+        c.rect(5, top + y as usize, w, 1, dark);
+        if (1..8).contains(&y) {
+            c.rect(5, top + y as usize, w - 1, 1, cloth);
+        }
+    }
+    let mark = [255, 255, 213, 255];
+    c.rect(8, top + 2, 1, 3, mark);
+    c.set(8, top + 6, mark);
+    if raised {
+        c.rect(6, top + 4, 5, 1, mark);
+        c.set(8, top + 5, mark);
+    }
+    c.into_image()
+}
+
+fn make_helicopter() -> Image {
+    let mut c = Canvas::new(48, 24);
+    let dark = [25, 23, 45, 255];
+    let body = [35, 108, 121, 255];
+    let shade = [40, 60, 82, 255];
+    let highlight = [73, 193, 172, 255];
+    let gold = [255, 193, 51, 255];
+    let glass = [106, 224, 242, 255];
+    let shine = [232, 255, 233, 255];
+
+    // Tail boom and stabilizer.
+    c.rect(2, 8, 23, 6, dark);
+    c.rect(3, 9, 18, 3, body);
+    c.rect(3, 9, 18, 1, highlight);
+    c.rect(2, 3, 5, 10, dark);
+    c.rect(3, 4, 3, 8, body);
+    c.rect(3, 4, 3, 2, gold);
+    c.rect(9, 9, 2, 4, gold);
+    for i in 0..7 {
+        c.set(i, 5 + i, shine);
+        c.set(i, 11 - i, shine);
+    }
+    c.rect(2, 7, 3, 3, dark);
+
+    // Fuselage and cockpit.
+    c.rect(23, 0, 3, 6, dark);
+    c.rect(18, 3, 16, 4, dark);
+    c.rect(20, 4, 12, 1, shade);
+    c.rect(15, 5, 24, 13, dark);
+    c.rect(13, 7, 27, 9, dark);
+    c.rect(16, 6, 22, 10, body);
+    c.rect(16, 6, 22, 1, highlight);
+    for i in 0..8 {
+        c.rect(38 + i, 5 + i, 2, 13 - i, dark);
+        c.rect(38 + i, 7 + i, 1, 10 - i, body);
+        c.rect(38 + i, 6 + i, 1, 1, highlight);
+    }
+    c.rect(29, 7, 10, 7, dark);
+    c.rect(30, 8, 4, 5, glass);
+    c.rect(30, 8, 3, 2, shine);
+    for i in 0..5 {
+        c.rect(35, 8 + i, 4 + i, 1, glass);
+        c.set(36 + i, 8 + i, shine);
+    }
+    c.rect(16, 16, 27, 2, shade);
+    c.rect(17, 18, 25, 1, dark);
+    c.rect(16, 14, 28, 1, gold);
+    c.rect(44, 14, 2, 2, shine);
+    c.rect(21, 8, 7, 9, dark);
+    c.rect(22, 9, 5, 1, shade);
+    c.rect(16, 10, 4, 1, shine);
+    c.rect(17, 9, 2, 3, shine);
+
+    // Landing skids.
+    c.rect(18, 18, 2, 4, dark);
+    c.rect(36, 18, 2, 4, dark);
+    c.rect(14, 21, 28, 2, dark);
+    c.rect(41, 20, 3, 2, dark);
+    c.into_image()
+}
+
+fn make_rotor() -> Image {
+    let mut c = Canvas::new(48, 4);
+    c.rect(0, 1, 48, 2, [28, 31, 57, 245]);
+    c.rect(0, 1, 3, 2, [255, 201, 88, 255]);
+    c.rect(45, 1, 3, 2, [255, 201, 88, 255]);
+    c.rect(20, 0, 8, 4, [52, 58, 66, 255]);
+    c.into_image()
+}
+
+fn make_rope_ladder() -> Image {
+    let mut c = Canvas::new(12, 48);
+    let rope = [208, 174, 114, 255];
+    let rung = [156, 104, 52, 255];
+    c.rect(2, 0, 1, 48, rope);
+    c.rect(9, 0, 1, 48, rope);
+    for y in (4..46).step_by(7) {
+        c.rect(2, y, 8, 2, rung);
+    }
+    c.into_image()
+}
+
+fn make_bullet(core: [u8; 4], glow: [u8; 4]) -> Image {
+    let mut c = Canvas::new(8, 4);
+    c.rect(0, 1, 7, 2, glow);
+    c.rect(2, 1, 5, 2, core);
+    c.into_image()
+}
+
+fn make_rocket() -> Image {
+    let mut c = Canvas::new(12, 6);
+    c.rect(0, 1, 3, 4, [255, 160, 40, 255]); // Flame tail
+    c.rect(3, 1, 6, 4, [96, 112, 84, 255]); // Body
+    c.rect(9, 2, 3, 2, [226, 44, 44, 255]); // Red warhead
+    c.rect(3, 0, 2, 1, [60, 68, 76, 255]); // Fins
+    c.rect(3, 5, 2, 1, [60, 68, 76, 255]);
+    c.into_image()
+}
+
+fn make_grenade() -> Image {
+    let mut c = Canvas::new(8, 8);
+    c.rect(2, 2, 4, 5, [64, 112, 56, 255]);
+    c.rect(3, 1, 2, 1, [160, 168, 178, 255]);
+    c.set(5, 1, [242, 212, 64, 255]); // Pin
+    c.into_image()
+}
+
+fn make_c4() -> Image {
+    let mut c = Canvas::new(10, 8);
+    c.rect(1, 2, 8, 5, [196, 184, 148, 255]); // Satchel block
+    c.rect(1, 4, 8, 1, [74, 78, 86, 255]); // Tape
+    c.rect(4, 2, 2, 2, [255, 42, 42, 255]); // Blinking red LED
+    c.into_image()
+}
+
+fn make_slash() -> Image {
+    let mut c = Canvas::new(18, 18);
+    let bright = [255, 255, 255, 240];
+    let cyan = [180, 232, 255, 190];
+    for y in 1..17 {
+        let dy = (y as f32 - 8.5) / 7.5;
+        let arc_x = (13.0 - dy * dy * 7.5) as usize;
+        for dx in 0..4 {
+            let px = arc_x.saturating_sub(dx);
+            c.set(px, y, if dx <= 1 { bright } else { cyan });
+        }
+    }
+    c.into_image()
+}
+
+fn make_muzzle_flash() -> Image {
+    let mut c = Canvas::new(12, 12);
+    c.rect(1, 4, 10, 4, [255, 190, 56, 235]);
+    c.rect(3, 2, 5, 8, [255, 235, 120, 240]);
+    c.rect(2, 5, 5, 2, [255, 255, 240, 255]);
+    c.into_image()
+}
+
+fn make_explosion_core() -> Image {
+    let mut c = Canvas::new(32, 32);
+    let center = 15.5_f32;
+    for y in 0..32 {
+        for x in 0..32 {
+            let dx = x as f32 - center;
+            let dy = y as f32 - center;
+            let d = (dx * dx + dy * dy).sqrt();
+            if d < 6.0 {
+                c.set(x, y, [255, 255, 230, 255]);
+            } else if d < 10.5 {
+                c.set(x, y, [255, 210, 62, 245]);
+            } else if d < 14.0 {
+                c.set(x, y, [242, 92, 28, 220]);
+            } else if d < 15.8 {
+                c.set(x, y, [120, 36, 24, 150]);
+            }
+        }
+    }
+    c.into_image()
+}
+
+fn make_particle_square() -> Image {
+    let mut c = Canvas::new(4, 4);
+    c.rect(0, 0, 4, 4, [255, 255, 255, 255]);
+    c.into_image()
+}
+
+fn make_bg_sky() -> Image {
+    let mut c = Canvas::new(512, 512);
+    // Each band is four pixels high. The sun is at world y = 207.
+    let stops = [
+        (0, [27, 24, 66]),
+        (128, [53, 47, 105]),
+        (200, [150, 77, 146]),
+        (242, [247, 118, 110]),
+        (286, [255, 190, 101]),
+        (324, [255, 220, 151]),
+        (512, [255, 220, 151]),
+    ];
+    for &[(a, from), (b, to)] in stops.array_windows() {
+        for y in (a..b).step_by(4) {
+            let channel = |i: usize| ((from[i] * (b - y) + to[i] * (y - a)) / (b - a)) as u8;
+            c.rect(0, y, 512, 4, [channel(0), channel(1), channel(2), 255]);
+        }
+    }
+
+    for i in 0..100 {
+        let x = (i * 193 + 61) % 512;
+        let y = (i * 71 + i * i) % 205;
+        c.set(x, y, [226, 167, 193, 255]);
+    }
+
+    // Concentric rings of amber around the disk and thin streaks of haze.
+    for (radius, color) in [
+        (36, [255, 161, 96, 255]),
+        (30, [255, 185, 90, 255]),
+        (26, [255, 211, 106, 255]),
+        (23, [255, 246, 165, 255]),
+    ] {
+        for dy in -radius..=radius {
+            let dx = ((radius * radius - dy * dy) as f32).sqrt() as usize;
+            c.rect(111 - dx, (273 + dy) as usize, 2 * dx + 1, 1, color);
+        }
+    }
+    for (y, w) in [(277, 36), (282, 46), (288, 33), (292, 24)] {
+        c.rect(111 - w / 2, y, w, 2, [255, 199, 98, 255]);
+    }
+
+    for (x, y, w) in [
+        (12, 208, 68),
+        (165, 235, 107),
+        (295, 182, 63),
+        (346, 256, 91),
+        (422, 219, 75),
+        (20, 267, 55),
+        (234, 280, 64),
+    ] {
+        let top = if y < 225 {
+            [136, 74, 139, 255]
+        } else {
+            [226, 98, 110, 255]
+        };
+        let glow = if y < 225 {
+            [231, 112, 145, 255]
+        } else {
+            [255, 176, 128, 255]
+        };
+        c.rect(x + w / 4, y - 6, w / 5, 6, top);
+        c.rect(x + w / 8, y - 3, w / 2, 5, top);
+        c.rect(x, y, w, 2, top);
+        c.rect(x + w / 8, y + 2, w * 3 / 4, 1, glow);
+        c.rect(x + w * 2 / 3, y + 5, w / 3, 1, glow);
+    }
+    for (x, y) in [(8, 253), (18, 248), (25, 255), (303, 227), (313, 224)] {
+        let bird = [102, 63, 107, 255];
+        c.rect(x, y, 2, 1, bird);
+        c.rect(x + 2, y + 1, 2, 1, bird);
+        c.rect(x + 4, y, 2, 1, bird);
+    }
+    c.into_image()
+}
+
+fn make_bg_mountains() -> Image {
+    let mut c = Canvas::new(512, 256);
+    // Each ridge ends at its initial height to join the next strip.
+    let distant = [
+        (0, 62),
+        (42, 30),
+        (82, 57),
+        (96, 54),
+        (130, 77),
+        (161, 68),
+        (173, 71),
+        (218, 26),
+        (276, 73),
+        (320, 52),
+        (354, 75),
+        (374, 58),
+        (411, 33),
+        (443, 48),
+        (466, 44),
+        (512, 62),
+    ];
+    let near = [
+        (0, 93),
+        (45, 80),
+        (70, 55),
+        (94, 74),
+        (127, 88),
+        (136, 85),
+        (182, 113),
+        (225, 83),
+        (270, 66),
+        (311, 100),
+        (359, 85),
+        (426, 99),
+        (465, 65),
+        (489, 81),
+        (512, 93),
+    ];
+    for (peaks, shade, sun) in [
+        (&distant[..], [165, 83, 123, 255], [204, 100, 120, 255]),
+        (&near[..], [92, 63, 109, 255], [124, 72, 119, 255]),
+    ] {
+        for edge in peaks.windows(2) {
+            let (x0, y0) = edge[0];
+            let (x1, y1) = edge[1];
+            for x in x0..x1 {
+                let top = (y0 * (x1 - x) + y1 * (x - x0)) / (x1 - x0) + (x * 7 / 9 + x / 7) % 3;
+                c.rect(x, top, 1, 256 - top, shade);
+                if y0 < y1 {
+                    c.rect(x, top, 1, (x - x0) / 2 + (x / 3) % 4, sun);
+                }
+            }
+        }
+    }
+
+    // A distant communications outpost.
+    let silhouette = [73, 54, 95, 255];
+    for (x, y) in [(20, 76), (232, 57), (395, 65)] {
+        c.rect(x, y, 3, 150, silhouette);
+        c.rect(x + 10, y, 3, 150, silhouette);
+        for i in 0..150 {
+            c.rect(x + 1 + i % 10, y + i, 2, 1, silhouette);
+            c.rect(x + 10 - i % 10, y + i, 2, 1, silhouette);
+        }
+        c.rect(x - 4, y, 21, 3, silhouette);
+        c.rect(x - 1, y - 8, 15, 8, silhouette);
+        c.rect(x - 3, y - 10, 19, 2, silhouette);
+        c.rect(x + 2, y - 6, 9, 2, [249, 149, 115, 255]);
+        c.rect(x + 9, y - 23, 1, 15, silhouette);
+        c.rect(x + 8, y - 23, 3, 2, [255, 91, 80, 255]);
+    }
+    c.into_image()
+}
+
+fn make_bg_trees() -> Image {
+    let mut c = Canvas::new(512, 192);
+    let dark = [30, 40, 62, 255];
+    let mid = [46, 60, 82, 255];
+    // All frequencies complete an integer number of cycles per 512px strip.
+    for x in 0..512 {
+        let phase = std::f32::consts::TAU * x as f32 / 512.0;
+        let top = (61.0 + 14.0 * (phase * 3.0).sin() + 8.0 * (phase * 7.0).sin()
+            - 9.0 * (phase * 19.0).cos().abs()
+            + 3.0 * (phase * 89.0).sin()) as usize;
+        c.rect(x, top, 1, 192 - top, mid);
+        c.rect(x, top + 17 + (x / 5) % 3, 1, 192, dark);
+    }
+
+    // Curved trunks and drooping fronds. Their silhouette stays behind the platforms.
+    for (x, y) in [
+        (26, 43),
+        (56, 23),
+        (127, 45),
+        (206, 16),
+        (247, 36),
+        (308, 25),
+        (369, 38),
+        (436, 22),
+        (460, 45),
+    ] {
+        for i in 0..88 {
+            c.rect(x - 1 + i * i / 640, y + i, 3 + i / 32, 1, dark);
+        }
+        for direction in [-1, 1] {
+            for (len, rise) in [(22, 8), (14, 14), (17, 0), (10, -6)] {
+                for i in 0..len {
+                    let px = x as i32 + direction * i;
+                    let py = y as i32 + i * (i - rise * 2) / len;
+                    let width = if i < 2 || i + 2 >= len { 2 } else { 4 + i % 3 };
+                    c.rect(px as usize, py as usize, 1, width as usize, dark);
+                }
+            }
+        }
+    }
+    c.into_image()
+}
