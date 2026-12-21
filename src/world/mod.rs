@@ -1,4 +1,6 @@
+pub mod collapse;
 pub mod explosions;
+pub mod fire;
 pub mod levels;
 pub mod physics;
 pub mod tilemap;
@@ -17,6 +19,7 @@ use crate::entities::enemy::spawn_enemy;
 use crate::entities::props::{spawn_barrel, spawn_bro_cage, spawn_checkpoint, spawn_helicopter};
 use crate::game_state::{ExplosionEvent, GameProgress, GameState, LevelEntity, LoadLevelRequest};
 use crate::juice::{Hitstop, ScreenShake, spawn_explosion_fx, spawn_tile_debris};
+use crate::world::collapse::WorldDynamics;
 use crate::world::levels::build_level;
 use crate::world::tilemap::{TileKind, TileMap};
 
@@ -25,6 +28,7 @@ pub struct WorldPlugin;
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<LevelWorld>()
+            .init_resource::<WorldDynamics>()
             .add_systems(Startup, trigger_initial_level)
             .add_systems(
                 PreUpdate,
@@ -34,6 +38,9 @@ impl Plugin for WorldPlugin {
                 Update,
                 (
                     apply_tile_explosions.after(crate::entities::Simulation),
+                    collapse::detect_and_step_collapses,
+                    collapse::update_falling_blocks,
+                    fire::step_tile_fires,
                     sync_dirty_tile_visuals,
                 )
                     .chain(),
@@ -91,11 +98,13 @@ fn trigger_initial_level(mut load_writer: MessageWriter<LoadLevelRequest>) {
     });
 }
 
+#[allow(clippy::too_many_arguments)]
 fn handle_load_level_requests(
     mut commands: Commands,
     mut requests: MessageReader<LoadLevelRequest>,
     existing: Query<Entity, With<LevelEntity>>,
     mut level_world: ResMut<LevelWorld>,
+    mut dynamics: ResMut<WorldDynamics>,
     mut progress: ResMut<GameProgress>,
     mut next_state: ResMut<NextState<GameState>>,
     sprites: Res<GameSprites>,
@@ -110,6 +119,7 @@ fn handle_load_level_requests(
         commands.entity(entity).despawn();
     }
     level_world.tile_entities.clear();
+    dynamics.clear();
 
     let spawn_data = build_level(req.level_index);
     progress.reset_for_level(req.level_index, req.keep_lives);
@@ -565,6 +575,7 @@ fn apply_tile_explosions(
     mut commands: Commands,
     mut events: MessageReader<ExplosionEvent>,
     mut level_world: ResMut<LevelWorld>,
+    mut dynamics: ResMut<WorldDynamics>,
     mut shake: ResMut<ScreenShake>,
     mut hitstop: ResMut<Hitstop>,
     mut progress: ResMut<GameProgress>,
@@ -582,6 +593,18 @@ fn apply_tile_explosions(
                 let pos = TileMap::tile_to_world(res.x, res.y);
                 spawn_tile_debris(&mut commands, &sprites, &mut progress, pos, res.old_kind, 4);
             }
+        }
+
+        // Ignite surviving flammable wood/grass at the rim of destructive explosions
+        if ev.damages_actors && ev.damage > 0 {
+            fire::ignite_tiles_in_radius(
+                &mut commands,
+                &sprites,
+                &mut dynamics,
+                &level_world.map,
+                ev.center,
+                ev.radius + 10.0,
+            );
         }
 
         // Visual blast fireball + shockwave + sparks/smoke

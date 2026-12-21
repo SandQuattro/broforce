@@ -14,7 +14,9 @@ use crate::juice::{
     spawn_smoke_puff, spawn_tile_debris,
 };
 use crate::world::LevelWorld;
+use crate::world::collapse::WorldDynamics;
 use crate::world::explosions::explosion_actor_damage;
+use crate::world::fire::{ignite_tile, ignite_tiles_in_radius};
 use crate::world::physics::aabb_overlaps;
 use crate::world::tilemap::{DamageSource, TileKind, TileMap};
 
@@ -3271,6 +3273,7 @@ pub fn update_projectiles(
     time: Res<Time>,
     hitstop: Res<Hitstop>,
     mut level_world: ResMut<LevelWorld>,
+    mut dynamics: ResMut<WorldDynamics>,
     mut progress: ResMut<GameProgress>,
     mut shake: ResMut<ScreenShake>,
     mut next_state: ResMut<NextState<GameState>>,
@@ -3389,6 +3392,14 @@ pub fn update_projectiles(
                 ProjectileKind::FireGrenade => {
                     proj.detonate(pos, &mut explosion_writer);
                     spawn_flame_fan(&mut commands, &sprites, pos);
+                    ignite_tiles_in_radius(
+                        &mut commands,
+                        &sprites,
+                        &mut dynamics,
+                        &level_world.map,
+                        pos,
+                        28.0,
+                    );
                 }
                 ProjectileKind::NeuralWave => {
                     // The sweep simply fades; its dazing happens on overlap.
@@ -3551,7 +3562,15 @@ pub fn update_projectiles(
                         break;
                     }
                     ProjectileKind::FirePellet => {
-                        // Dragon's Breath: scorches the ground where it lands.
+                        // Dragon's Breath: ignites flammable terrain & scorches where it lands.
+                        ignite_tile(
+                            &mut commands,
+                            &sprites,
+                            &mut dynamics,
+                            &level_world.map,
+                            tx,
+                            ty,
+                        );
                         commands.spawn((
                             LevelEntity,
                             Projectile {
@@ -3680,6 +3699,16 @@ pub fn update_projectiles(
                     | ProjectileKind::Machete
                     | ProjectileKind::Shockwave
                     | ProjectileKind::EnemyBullet => {
+                        if proj.kind == ProjectileKind::Flame {
+                            ignite_tile(
+                                &mut commands,
+                                &sprites,
+                                &mut dynamics,
+                                &level_world.map,
+                                tx,
+                                ty,
+                            );
+                        }
                         if let Some(res) =
                             level_world
                                 .map

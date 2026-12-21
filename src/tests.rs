@@ -2416,3 +2416,176 @@ fn stage3_all_48_bros_have_distinct_animation_frames_and_portraits() {
     let air_img = app.world().get::<Sprite>(id).unwrap().image.clone();
     assert_eq!(air_img, f.jump, "airborne player must display jump pose");
 }
+
+#[test]
+fn bridge_collapse_drops_section_once_crushes_enemy_and_ignites_barrel() {
+    let mut app = game();
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    {
+        let world = app.world_mut();
+        let mobs: Vec<Entity> = world
+            .query_filtered::<Entity, With<entities::enemy::Enemy>>()
+            .iter(world)
+            .collect();
+        for e in mobs {
+            world.despawn(e);
+        }
+        let barrels: Vec<Entity> = world
+            .query_filtered::<Entity, With<entities::props::ExplosiveBarrel>>()
+            .iter(world)
+            .collect();
+        for b in barrels {
+            world.despawn(b);
+        }
+    }
+
+    // Build an isolated wooden bridge span at y=14 (x=12..=14) anchored by stone pillars at x=11 and x=15
+    {
+        let mut level = app.world_mut().resource_mut::<world::LevelWorld>();
+        for y in 10..=15 {
+            for x in 10..=16 {
+                level.map.set(x, y, world::tilemap::TileKind::Empty);
+            }
+        }
+        for x in 10..=16 {
+            level.map.set(x, 10, world::tilemap::TileKind::Stone);
+        }
+        // Small alcove walls at y=11 so the patrolling grunt stays under the bridge span
+        level.map.set(11, 11, world::tilemap::TileKind::Stone);
+        level.map.set(13, 11, world::tilemap::TileKind::Stone);
+        level.map.set(11, 14, world::tilemap::TileKind::Stone);
+        level.map.set(15, 14, world::tilemap::TileKind::Stone);
+        level.map.set(12, 14, world::tilemap::TileKind::Wood);
+        level.map.set(13, 14, world::tilemap::TileKind::Wood);
+        level.map.set(14, 14, world::tilemap::TileKind::Wood);
+    }
+
+    // Place an enemy directly under x=12 and a barrel directly under x=14
+    let enemy_pos = world::tilemap::TileMap::tile_to_world(12, 11);
+    let barrel_pos = world::tilemap::TileMap::tile_to_world(14, 11);
+    {
+        let mut commands = app.world_mut().commands();
+        entities::enemy::spawn_enemy(
+            &mut commands,
+            &sprites,
+            enemy_pos,
+            world::levels::EnemySpawnKind::Grunt,
+        );
+        entities::props::spawn_barrel(&mut commands, &sprites, barrel_pos);
+    }
+    app.world_mut().flush();
+    frames(&mut app, 2);
+
+    // Destroy left anchor: bridge stays supported on the right anchor
+    app.world_mut().resource_mut::<world::LevelWorld>().map.set(
+        11,
+        14,
+        world::tilemap::TileKind::Empty,
+    );
+    frames(&mut app, 15);
+    assert_eq!(
+        app.world()
+            .resource::<world::LevelWorld>()
+            .map
+            .get_kind(13, 14),
+        world::tilemap::TileKind::Wood,
+        "bridge must hold while one support remains"
+    );
+
+    // Destroy final anchor: entire bridge collapses, crushes enemy, and ignites barrel
+    app.world_mut().resource_mut::<world::LevelWorld>().map.set(
+        15,
+        14,
+        world::tilemap::TileKind::Empty,
+    );
+    frames(&mut app, 45);
+
+    assert_eq!(
+        app.world()
+            .resource::<world::LevelWorld>()
+            .map
+            .get_kind(13, 14),
+        world::tilemap::TileKind::Empty,
+        "unsupported bridge tiles must detach and fall"
+    );
+    assert!(
+        app.world().resource::<GameProgress>().kills >= 1,
+        "falling bridge section must crush the enemy beneath"
+    );
+    let barrels_left = {
+        let w = app.world_mut();
+        w.query::<&entities::props::ExplosiveBarrel>()
+            .iter(w)
+            .count()
+    };
+    assert_eq!(
+        barrels_left, 0,
+        "falling bridge section must ignite and detonate the barrel beneath"
+    );
+}
+
+#[test]
+fn fire_spreads_across_wood_stops_at_stone_and_resets_cleanly_on_restart() {
+    let mut app = game();
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+
+    // Lay a horizontal wood-wood-stone-wood strip on stone floor at y=14
+    {
+        let mut level = app.world_mut().resource_mut::<world::LevelWorld>();
+        for x in 18..=24 {
+            level.map.set(x, 13, world::tilemap::TileKind::Stone);
+            level.map.set(x, 14, world::tilemap::TileKind::Empty);
+        }
+        level.map.set(19, 14, world::tilemap::TileKind::Wood);
+        level.map.set(20, 14, world::tilemap::TileKind::Wood);
+        level.map.set(21, 14, world::tilemap::TileKind::Stone);
+        level.map.set(22, 14, world::tilemap::TileKind::Wood);
+    }
+    frames(&mut app, 2);
+
+    // Ignite the first wood tile at (19, 14)
+    {
+        let map = app.world().resource::<world::LevelWorld>().map.clone();
+        let mut dynamics = std::mem::take(
+            &mut *app
+                .world_mut()
+                .resource_mut::<world::collapse::WorldDynamics>(),
+        );
+        let mut commands = app.world_mut().commands();
+        world::fire::ignite_tile(&mut commands, &sprites, &mut dynamics, &map, 19, 14);
+        app.world_mut().flush();
+        *app.world_mut()
+            .resource_mut::<world::collapse::WorldDynamics>() = dynamics;
+    }
+
+    // Wait enough frames for fire to spread from (19, 14) -> (20, 14), blocked by stone at (21, 14)
+    frames(&mut app, 45);
+    {
+        let dyn_res = app.world().resource::<world::collapse::WorldDynamics>();
+        assert!(
+            dyn_res.fires.contains_key(&(20, 14)),
+            "fire must spread to adjacent wood tile"
+        );
+        assert!(
+            !dyn_res.fires.contains_key(&(21, 14)),
+            "stone cannot catch fire"
+        );
+        assert!(
+            !dyn_res.fires.contains_key(&(22, 14)),
+            "fire must not pass through stone to wood on the other side"
+        );
+    }
+
+    // Pressing R restarts cleanly: all fires & timers vanish!
+    press(&mut app, KeyCode::KeyR);
+    frames(&mut app, 2);
+    let dyn_after = app.world().resource::<world::collapse::WorldDynamics>();
+    assert!(
+        dyn_after.fires.is_empty(),
+        "restart must wipe all active tile fires"
+    );
+    assert!(
+        dyn_after.pending_collapse.is_empty(),
+        "restart must wipe all pending collapses"
+    );
+}
