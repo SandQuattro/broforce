@@ -25,12 +25,22 @@ pub struct SoundBank {
     pub checkpoint: Handle<AudioSource>,
     pub hurt: Handle<AudioSource>,
     pub victory: Handle<AudioSource>,
+    pub mook_death: Handle<AudioSource>,
+    pub gib_splat: Handle<AudioSource>,
+    pub tile_break_dirt: Handle<AudioSource>,
+    pub tile_break_wood: Handle<AudioSource>,
+    pub tile_break_stone: Handle<AudioSource>,
+    pub satan_laugh: Handle<AudioSource>,
+    pub satan_death: Handle<AudioSource>,
+    pub heli_loop: Handle<AudioSource>,
     pub music_menu: Handle<AudioSource>,
     pub music_action: Handle<AudioSource>,
     pub music_boss: Handle<AudioSource>,
     sfx_volume_bits: Arc<AtomicU32>,
     clock_ms: Arc<AtomicU64>,
     last_explosion_ms: Arc<AtomicU64>,
+    last_tile_break_ms: Arc<AtomicU64>,
+    last_death_ms: Arc<AtomicU64>,
 }
 
 impl SoundBank {
@@ -52,14 +62,29 @@ impl SoundBank {
         if master <= 0.005 {
             return;
         }
-        // Rate-limit overlapping explosion booms (55ms window) so massive barrel chains stay punchy
+        // Rate-limit overlapping explosion, tile-break, and death clips so big chains stay punchy
+        let now = self.clock_ms.load(Ordering::Relaxed);
         if sound == self.explosion {
-            let now = self.clock_ms.load(Ordering::Relaxed);
             let prev = self.last_explosion_ms.load(Ordering::Relaxed);
             if now > 0 && now.saturating_sub(prev) < 55 {
                 return;
             }
             self.last_explosion_ms.store(now, Ordering::Relaxed);
+        } else if sound == self.tile_break_dirt
+            || sound == self.tile_break_wood
+            || sound == self.tile_break_stone
+        {
+            let prev = self.last_tile_break_ms.load(Ordering::Relaxed);
+            if now > 0 && now.saturating_sub(prev) < 50 {
+                return;
+            }
+            self.last_tile_break_ms.store(now, Ordering::Relaxed);
+        } else if sound == self.mook_death || sound == self.gib_splat {
+            let prev = self.last_death_ms.load(Ordering::Relaxed);
+            if now > 0 && now.saturating_sub(prev) < 40 {
+                return;
+            }
+            self.last_death_ms.store(now, Ordering::Relaxed);
         }
         commands.spawn((
             AudioPlayer::new(sound),
@@ -155,7 +180,7 @@ pub fn sync_audio_and_music(
     }
 }
 
-/// All 15 extracted original Broforce WAV files expected under `assets/local/`.
+/// All 23 extracted original Broforce WAV files expected under `assets/local/`.
 #[cfg(test)]
 pub const REQUIRED_AUDIO_FILES: &[&str] = &[
     "audio/rifle.wav",
@@ -170,6 +195,14 @@ pub const REQUIRED_AUDIO_FILES: &[&str] = &[
     "audio/checkpoint.wav",
     "audio/hurt.wav",
     "audio/victory.wav",
+    "audio/mook_death.wav",
+    "audio/gib_splat.wav",
+    "audio/tile_break_dirt.wav",
+    "audio/tile_break_wood.wav",
+    "audio/tile_break_stone.wav",
+    "audio/satan_laugh.wav",
+    "audio/satan_death.wav",
+    "audio/heli_loop.wav",
     "audio/music_menu.wav",
     "audio/music_action.wav",
     "audio/music_boss.wav",
@@ -251,12 +284,22 @@ pub fn load_all_sounds(root: &Path, audio_assets: &mut Assets<AudioSource>) -> S
         checkpoint: load_wav_handle(root, "audio/checkpoint.wav", audio_assets),
         hurt: load_wav_handle(root, "audio/hurt.wav", audio_assets),
         victory: load_wav_handle(root, "audio/victory.wav", audio_assets),
+        mook_death: load_wav_handle(root, "audio/mook_death.wav", audio_assets),
+        gib_splat: load_wav_handle(root, "audio/gib_splat.wav", audio_assets),
+        tile_break_dirt: load_wav_handle(root, "audio/tile_break_dirt.wav", audio_assets),
+        tile_break_wood: load_wav_handle(root, "audio/tile_break_wood.wav", audio_assets),
+        tile_break_stone: load_wav_handle(root, "audio/tile_break_stone.wav", audio_assets),
+        satan_laugh: load_wav_handle(root, "audio/satan_laugh.wav", audio_assets),
+        satan_death: load_wav_handle(root, "audio/satan_death.wav", audio_assets),
+        heli_loop: load_wav_handle(root, "audio/heli_loop.wav", audio_assets),
         music_menu: load_wav_handle(root, "audio/music_menu.wav", audio_assets),
         music_action: load_wav_handle(root, "audio/music_action.wav", audio_assets),
         music_boss: load_wav_handle(root, "audio/music_boss.wav", audio_assets),
         sfx_volume_bits: Arc::new(AtomicU32::new(0.85_f32.to_bits())),
         clock_ms: Arc::new(AtomicU64::new(0)),
         last_explosion_ms: Arc::new(AtomicU64::new(0)),
+        last_tile_break_ms: Arc::new(AtomicU64::new(0)),
+        last_death_ms: Arc::new(AtomicU64::new(0)),
     }
 }
 

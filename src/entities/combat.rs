@@ -3765,6 +3765,12 @@ pub fn update_projectiles(
                                     res.old_kind,
                                     4,
                                 );
+                                let clip = match res.old_kind {
+                                    TileKind::Wood => sounds.tile_break_wood.clone(),
+                                    TileKind::Stone => sounds.tile_break_stone.clone(),
+                                    _ => sounds.tile_break_dirt.clone(),
+                                };
+                                sounds.play(&mut commands, clip, 0.28);
                             } else {
                                 spawn_burst_particles(
                                     &mut commands,

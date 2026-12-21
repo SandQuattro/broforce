@@ -3360,3 +3360,105 @@ fn extracted_level1a_matches_original_mission_1_layout_when_present() {
         "expected rooftop crimson skull banners"
     );
 }
+
+#[test]
+fn all_six_extracted_original_levels_load_cleanly_when_present() {
+    let levels_dir = assets::sprites::local_assets_dir().join("levels");
+    if !levels_dir.join("level1a.map").exists() {
+        return;
+    }
+    for &(idx, rel, expected_id, _, _) in world::levels::EXTRACTED_MISSIONS {
+        let lvl = world::levels::try_load_extracted_mission(idx)
+            .unwrap_or_else(|| panic!("expected extracted mission {idx} ({rel}) to load"));
+        assert_eq!(lvl.id, expected_id);
+        assert!(
+            lvl.pure_evil.is_some(),
+            "mission {idx} ({rel}) must have a rooftop PureEvil Devil target"
+        );
+        assert!(
+            !lvl.cages.is_empty(),
+            "mission {idx} ({rel}) must have bro cages"
+        );
+        assert!(
+            lvl.checkpoint.is_some(),
+            "mission {idx} ({rel}) must have checkpoints"
+        );
+        assert!(
+            world::collapse::find_unsupported_wood(&lvl.map).is_empty(),
+            "mission {idx} ({rel}) must not start with unsupported wood"
+        );
+    }
+}
+
+#[test]
+fn pure_evil_target_locks_helicopter_until_slain() {
+    let mut app = game();
+    let helipad = app.world().resource::<LevelWorld>().helicopter_pos;
+    let sprites = app.world().resource::<assets::GameSprites>().clone();
+
+    // Spawn rooftop PureEvil Devil right at the LZ
+    entities::props::spawn_pure_evil(&mut app.world_mut().commands(), &sprites, helipad);
+    frames(&mut app, 2);
+
+    // Move player next to LZ and jump while Devil is alive -> helicopter stays locked
+    let id = player(&mut app);
+    app.world_mut().get_mut::<Player>(id).unwrap().invuln_timer = 10.0;
+    app.world_mut().get_mut::<Player>(id).unwrap().facing = 1.0;
+    app.world_mut()
+        .get_mut::<Transform>(id)
+        .unwrap()
+        .translation = (helipad - Vec2::X * 28.0).extend(12.0);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::Space);
+    frames(&mut app, 8);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .release(KeyCode::Space);
+    assert_eq!(
+        *app.world().resource::<State<GameState>>().get(),
+        GameState::Playing,
+        "helicopter must remain locked while PureEvil Devil is alive"
+    );
+
+    // Shoot the Devil dead!
+    app.world_mut()
+        .get_mut::<Transform>(id)
+        .unwrap()
+        .translation = (helipad - Vec2::X * 26.0).extend(12.0);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::KeyJ);
+    frames(&mut app, 25);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .release(KeyCode::KeyJ);
+    frames(&mut app, 4);
+
+    let alive_evil = app
+        .world_mut()
+        .query::<&entities::props::PureEvilTarget>()
+        .iter(app.world())
+        .filter(|e| e.alive)
+        .count();
+    assert_eq!(alive_evil, 0, "PureEvil Devil must die to player gunfire");
+
+    // Let helicopter descend and jump onto the rope ladder -> extraction succeeds!
+    frames(&mut app, 45);
+    app.world_mut()
+        .get_mut::<Transform>(id)
+        .unwrap()
+        .translation = helipad.extend(12.0);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::Space);
+    frames(&mut app, 15);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .release(KeyCode::Space);
+    assert_eq!(
+        *app.world().resource::<State<GameState>>().get(),
+        GameState::VictorySequence,
+        "slaying PureEvil Devil must unlock helicopter extraction"
+    );
+}

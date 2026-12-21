@@ -85,6 +85,7 @@ pub struct LevelSpawnData {
     pub checkpoint: Option<Vec2>,
     pub extra_checkpoints: Vec<Vec2>,
     pub helicopter: Vec2,
+    pub pure_evil: Option<Vec2>,
     pub boss_spawn: Option<Vec2>,
     pub air_boss_spawn: Option<Vec2>,
     pub generators: Vec<Vec2>,
@@ -173,10 +174,8 @@ pub fn mission_by_id(id: &str) -> Option<&'static MissionSpec> {
 /// Builds and validates mission `index`. Returns an error for out-of-range indices or invalid maps.
 pub fn try_build_level(index: usize) -> Result<LevelSpawnData, LevelValidationError> {
     #[cfg(not(test))]
-    if index == 0
-        && let Some(level1a) = try_load_extracted_level1a()
-    {
-        return Ok(level1a);
+    if let Some(orig) = try_load_extracted_mission(index) {
+        return Ok(orig);
     }
 
     let spec = MISSIONS.get(index).ok_or_else(|| LevelValidationError {
@@ -187,19 +186,97 @@ pub fn try_build_level(index: usize) -> Result<LevelSpawnData, LevelValidationEr
     validate_mission(spec)
 }
 
-/// Loads the exact 1-to-1 Mission 1 (`WM_Intro(mouse)` / `Level1a`) extracted locally into
-/// `assets/local/level1a.map` by `scripts/extract_broforce_assets.py`.
-/// Returns `None` if the local file is absent (e.g. headless CI without Broforce.app).
+/// Extracted 1-to-1 original Broforce campaign maps (`WM_Intro` + `WM_Mission1`) mapped onto
+/// campaign indices 0..6 when `assets/local/levels/*.map` is present.
+pub const EXTRACTED_MISSIONS: &[(usize, &str, &str, &str, Biome)] = &[
+    (
+        0,
+        "levels/level1a.map",
+        "jungle_outpost",
+        "STAGE 1: JUNGLE OUTPOST",
+        Biome::TropicalDay,
+    ),
+    (
+        1,
+        "levels/level1.map",
+        "iron_fortress",
+        "STAGE 2: BRIDGE ASSAULT",
+        Biome::TropicalDay,
+    ),
+    (
+        2,
+        "levels/level2b.map",
+        "sawmill",
+        "STAGE 3: JUNGLE STRONGHOLD",
+        Biome::FortressDusk,
+    ),
+    (
+        3,
+        "levels/level2.map",
+        "quarry",
+        "STAGE 4: FORTRESS ASCENT",
+        Biome::SawmillAmber,
+    ),
+    (
+        4,
+        "levels/level3b.map",
+        "radio_relay",
+        "STAGE 5: DEEP JUNGLE",
+        Biome::QuarryCanyon,
+    ),
+    (
+        5,
+        "levels/level_trucks.map",
+        "harbor_docks",
+        "STAGE 6: CONVOY CANYON",
+        Biome::SunsetDocks,
+    ),
+];
+
+/// Backwards-compatible helper for Stage 1 (`Level1a`).
+#[allow(dead_code)]
 pub fn try_load_extracted_level1a() -> Option<LevelSpawnData> {
-    let path = local_assets_dir().join("level1a.map");
+    try_load_extracted_mission(0)
+}
+
+/// Loads one of the 6 extracted 1-to-1 original Broforce campaign maps from `assets/local/levels/`.
+/// Returns `None` if the local file is absent (e.g. headless CI without Broforce.app).
+pub fn try_load_extracted_mission(index: usize) -> Option<LevelSpawnData> {
+    let &(_, rel_path, id, name, biome) = EXTRACTED_MISSIONS.iter().find(|m| m.0 == index)?;
+    let root = local_assets_dir();
+    let path = {
+        let p = root.join(rel_path);
+        if p.exists() {
+            p
+        } else if index == 0 {
+            root.join("level1a.map")
+        } else {
+            return None;
+        }
+    };
     let text = fs::read_to_string(path).ok()?;
-    let mut lines = text.lines();
+    let mut lines = text.lines().peekable();
     let header = lines.next()?;
     let mut dims = header.split_whitespace();
     let width: usize = dims.next()?.parse().ok()?;
     let height: usize = dims.next()?.parse().ok()?;
     if width == 0 || height == 0 {
         return None;
+    }
+
+    // Optional `SPAWN x y` line written by the multi-mission extractor
+    let mut spawn_tile = (6usize, 11usize);
+    if let Some(&next_line) = lines.peek()
+        && let Some(rest) = next_line.strip_prefix("SPAWN ")
+    {
+        let mut sp = rest.split_whitespace();
+        if let (Some(sx), Some(sy)) = (
+            sp.next().and_then(|s| s.parse::<usize>().ok()),
+            sp.next().and_then(|s| s.parse::<usize>().ok()),
+        ) {
+            spawn_tile = (sx.min(width - 1), sy.min(height - 1));
+        }
+        lines.next();
     }
 
     let mut map = TileMap::new(width, height);
@@ -265,19 +342,32 @@ pub fn try_load_extracted_level1a() -> Option<LevelSpawnData> {
         }
     }
 
-    // 3. Exact DoodadList records from `Level1a`
+    // 3. Exact DoodadList records
     let mut cages = Vec::new();
     let mut checkpoints = Vec::new();
-    let mut helicopter = TileMap::tile_to_world(50, 27);
+    let mut pure_evil: Option<Vec2> = None;
+    let mut helicopter =
+        TileMap::tile_to_world(width.saturating_sub(14), height.saturating_sub(12));
     let mut enemies = Vec::new();
-    let mut decor = vec![DecorPlacement {
-        tile_x: 3,
-        tile_y: 11,
-        kind: DecorKind::SpawnTruck,
-        flip_x: false,
-    }];
+    let mut decor = Vec::new();
+    if index == 0 {
+        decor.push(DecorPlacement {
+            tile_x: 3,
+            tile_y: 11,
+            kind: DecorKind::SpawnTruck,
+            flip_x: false,
+        });
+    } else if spawn_tile.0 >= 2 {
+        decor.push(DecorPlacement {
+            tile_x: spawn_tile.0.saturating_sub(2),
+            tile_y: spawn_tile.1,
+            kind: DecorKind::SpawnTruck,
+            flip_x: false,
+        });
+    }
 
     let mut banner_xs = HashSet::new();
+    let mut mook_idx = 0usize;
     for line in lines {
         let mut parts = line.split_whitespace();
         if parts.next() != Some("DOODAD") {
@@ -299,10 +389,25 @@ pub fn try_load_extracted_level1a() -> Option<LevelSpawnData> {
             1 => cages.push(wpos),
             3 => checkpoints.push(wpos),
             4 => {
-                // PureEvil devil / final rooftop objective -> helicopter extraction LZ
+                // PureEvil Devil / Evil General objective -> helicopter extraction LZ right above!
+                pure_evil = Some(wpos);
                 helicopter = wpos;
             }
-            5 => enemies.push((wpos, EnemySpawnKind::Grunt)),
+            5 => {
+                // Mix in bombers/heavies/grenadiers on later original levels while keeping Stage 1 pure grunts
+                let kind = if index == 0 {
+                    EnemySpawnKind::Grunt
+                } else {
+                    match (mook_idx + index) % 7 {
+                        2 => EnemySpawnKind::Bomber,
+                        5 => EnemySpawnKind::Grenadier,
+                        6 if index >= 2 => EnemySpawnKind::Heavy,
+                        _ => EnemySpawnKind::Grunt,
+                    }
+                };
+                mook_idx += 1;
+                enemies.push((wpos, kind));
+            }
             11 => decor.push(DecorPlacement {
                 tile_x: dx,
                 tile_y: dy,
@@ -351,25 +456,27 @@ pub fn try_load_extracted_level1a() -> Option<LevelSpawnData> {
         }
     }
 
-    // Authentic opening bridge barrels & cliff/hill patrol mooks matching Mission 1 playthrough
-    for &(bx, by) in &[(16usize, 11usize), (18, 11)] {
-        if bx < width && by < height {
-            barrels.push(TileMap::tile_to_world(bx, by));
+    // Authentic opening bridge barrels & hill patrols on Stage 1 (Level1a)
+    if index == 0 {
+        for &(bx, by) in &[(16usize, 11usize), (18, 11)] {
+            if bx < width && by < height {
+                barrels.push(TileMap::tile_to_world(bx, by));
+            }
         }
-    }
-    for &(ex, ey, ekind) in &[
-        (21usize, 11usize, EnemySpawnKind::Grunt),
-        (25, 22, EnemySpawnKind::Grunt),
-        (28, 22, EnemySpawnKind::Grunt),
-        (35, 13, EnemySpawnKind::Grunt),
-        (42, 10, EnemySpawnKind::Bomber),
-    ] {
-        if ex < width && ey < height {
-            enemies.push((TileMap::tile_to_world(ex, ey), ekind));
+        for &(ex, ey, ekind) in &[
+            (21usize, 11usize, EnemySpawnKind::Grunt),
+            (25, 22, EnemySpawnKind::Grunt),
+            (28, 22, EnemySpawnKind::Grunt),
+            (35, 13, EnemySpawnKind::Grunt),
+            (42, 10, EnemySpawnKind::Bomber),
+        ] {
+            if ex < width && ey < height {
+                enemies.push((TileMap::tile_to_world(ex, ey), ekind));
+            }
         }
     }
 
-    // Any single crate resting only on a barrel (not solid stone) becomes a decorative crate
+    // Convert any single crate resting only on a barrel or floating prop into decorative BgCrate
     // so structural collapse never triggers prematurely on load.
     for (ux, uy) in find_unsupported_wood(&map) {
         map.set(ux, uy, TileKind::Empty);
@@ -387,14 +494,15 @@ pub fn try_load_extracted_level1a() -> Option<LevelSpawnData> {
     let extra_checkpoints: Vec<Vec2> = cp_iter.collect();
 
     Some(LevelSpawnData {
-        id: "jungle_outpost",
-        name: "STAGE 1: JUNGLE OUTPOST",
-        biome: Biome::TropicalDay,
+        id,
+        name,
+        biome,
         map,
-        player_spawn: TileMap::tile_to_world(6, 11),
+        player_spawn: TileMap::tile_to_world(spawn_tile.0, spawn_tile.1),
         checkpoint,
         extra_checkpoints,
         helicopter,
+        pure_evil,
         boss_spawn: None,
         air_boss_spawn: None,
         generators: Vec::new(),
@@ -617,6 +725,7 @@ pub fn validate_mission(spec: &MissionSpec) -> Result<LevelSpawnData, LevelValid
         checkpoint: checkpoint.map(|(fx, fy)| TileMap::tile_to_world(fx, fy)),
         extra_checkpoints: Vec::new(),
         helicopter: TileMap::tile_to_world(hx, hy),
+        pure_evil: None,
         boss_spawn,
         air_boss_spawn,
         generators,

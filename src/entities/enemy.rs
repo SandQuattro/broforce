@@ -422,6 +422,8 @@ pub fn update_enemies(
                 _ => 100,
             };
             spawn_blood_splatter(&mut commands, &sprites, &mut progress, pos);
+            sounds.play(&mut commands, sounds.mook_death.clone(), 0.42);
+            sounds.play(&mut commands, sounds.gib_splat.clone(), 0.36);
             spawn_burst_particles(
                 &mut commands,
                 &sprites,

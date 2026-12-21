@@ -30,6 +30,7 @@ impl Plugin for EntitiesPlugin {
             props::sync_turret_power,
             enemy::update_enemies,
             boss::update_boss,
+            props::update_pure_evil,
             props::update_barrels,
             props::ignite_nearby_barrels,
             combat::apply_actor_explosions,

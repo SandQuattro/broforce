@@ -169,6 +169,8 @@ pub struct GameSprites {
     pub boss_sky_exposed: Handle<Image>,
     pub boss_telegraph: Handle<Image>,
     pub enemy_grenade: Handle<Image>,
+    pub pure_evil_idle: Handle<Image>,
+    pub pure_evil_taunt: Handle<Image>,
 
     // Props
     pub barrel: Handle<Image>,
@@ -377,6 +379,8 @@ pub fn load_all_sprites(root: &Path, images: &mut Assets<Image>) -> GameSprites 
         boss_sky_exposed: load_handle(root, "props/boss_sky_exposed.rgba", images),
         boss_telegraph: load_handle(root, "props/boss_telegraph.rgba", images),
         enemy_grenade: load_handle(root, "proj/enemy_grenade.rgba", images),
+        pure_evil_idle: load_handle(root, "enemies/pure_evil_idle.rgba", images),
+        pure_evil_taunt: load_handle(root, "enemies/pure_evil_taunt.rgba", images),
 
         env,
         vfx,

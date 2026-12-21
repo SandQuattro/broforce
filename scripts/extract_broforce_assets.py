@@ -775,6 +775,11 @@ def extract_enemies_and_bros(bank: dict[str, list[Image.Image]]) -> None:
     for fname in ("idle", "run_a", "run_b", "jump", "climb"):
         save_rgba(f"enemies/turret_{fname}.rgba", t_out)
 
+    # Rooftop PureEvil Devil/General target directly from original mookGeneral_anim!
+    gen_body = bank["mookGeneral_anim"][0]
+    save_rgba("enemies/pure_evil_idle.rgba", composite_character_frame(gen_body, None, 0, 0, 0, 0, 32))
+    save_rgba("enemies/pure_evil_taunt.rgba", composite_character_frame(gen_body, None, 6, 0, 0, 0, 32))
+
     # All 48 Playable Bros (5 real animation frames + 26x26 HUD portrait each!)
     missing = []
     for idx, (body_name, gun_name, avatar_name) in enumerate(BRO_SHEETS):
@@ -796,80 +801,178 @@ def extract_enemies_and_bros(bank: dict[str, list[Image.Image]]) -> None:
         print("Extracted all 48/48 playable Bros + portraits!")
 
 
-def extract_mission1_level1a(app_path: Path) -> None:
+ORIGINAL_CAMPAIGN_LEVELS: list[tuple[str, str, str]] = [
+    ("WM_Intro(mouse)", "Level1a", "levels/level1a.map"),
+    ("WM_Intro(mouse)", "Level1", "levels/level1.map"),
+    ("WM_Intro(mouse)", "Level2b", "levels/level2b.map"),
+    ("WM_Intro(mouse)", "Level2", "levels/level2.map"),
+    ("WM_Mission1(mouse)", "Level3b", "levels/level3b.map"),
+    ("WM_Mission1(mouse)", "LevelTrucks", "levels/level_trucks.map"),
+]
+
+
+def extract_original_levels(app_path: Path) -> None:
     """
-    Extracts original Broforce Mission 1 (`WM_Intro(mouse)` / `Level1a`) terrain,
-    background walls, and doodads into gitignored `assets/local/level1a.map`.
+    Extracts 6 consecutive original Broforce campaign missions (`WM_Intro` + `WM_Mission1`)
+    terrain, background walls, spawn coordinates, and doodads into gitignored `assets/local/levels/`.
+    Also writes `assets/local/level1a.map` for backwards compatibility.
     """
+    import re
+
     bundle = app_path / "Contents" / "Resources" / "Data" / "StreamingAssets" / "levels.assetbundle"
     if not bundle.exists():
-        print(f"WARNING: {bundle} not found; skipping level1a.map")
+        print(f"WARNING: {bundle} not found; skipping original level extraction")
         return
 
     env = UnityPy.load(str(bundle))
-    raw: bytes | None = None
+    raw_by_name: dict[str, bytes] = {}
     for obj in env.objects:
         if obj.type.name == "TextAsset":
             d = obj.read()
-            if getattr(d, "m_Name", None) == "WM_Intro(mouse)":
-                raw = d.m_Script.encode("utf-8", "surrogateescape")
-                break
-    if raw is None:
-        print("WARNING: WM_Intro(mouse) TextAsset not found in levels.assetbundle")
-        return
-
-    w, h = struct.unpack_from("<II", raw, 0x95)
-    fg = [[0] * w for _ in range(h)]
-    bg = [[0] * w for _ in range(h)]
-    off = 0x9D
-    for x in range(w):
-        for y in range(h):
-            fg[y][x] = raw[off]
-            bg[y][x] = raw[off + 1]
-            off += 2
-
-    doodad_cnt = struct.unpack_from("<I", raw, off + 4)[0]
-    p = off + 8
-    doodads: list[tuple[int, int, int, int]] = []
-    for _ in range(doodad_cnt):
-        dx, dy, var, _flags, dtype = struct.unpack_from("<iiiHH", raw, p)
-        p += 16
-        doodads.append((dx, dy, dtype, var))
-
-    # Trim empty right-side air columns beyond the 3-story fortress tower (max non-empty x=63, y=26)
-    out_w = min(w, 76)
-    out_h = min(h, 38)
+            name = getattr(d, "m_Name", None)
+            if name in ("WM_Intro(mouse)", "WM_Mission1(mouse)"):
+                raw_by_name[name] = d.m_Script.encode("utf-8", "surrogateescape")
 
     fg_map = {
         0: ".",
         1: "#",   # Earth
         2: "S",   # Stone
+        3: "S",   # Bunker
         4: "=",   # Bridge
+        5: "=",   # Bridge2
         6: "H",   # Ladder
         8: "S",   # BigBlock (2x2 stone balcony)
+        12: "W",  # FallingBlock
+        13: "S",  # Steel
         16: "O",  # Explosive Barrel
+        17: "O",  # PropaneBarrel
         18: "W",  # Wood crate
+        20: "S",  # Roof
         21: "S",  # CaveRock
         43: "#",  # CaveEarth
     }
     bg_map = {
         7: "e",   # BackgroundEarth
         9: "b",   # BackgroundStone
+        10: "b",  # BackgroundFactory
+        11: "b",  # BackgroundBunker
     }
 
-    lines = [f"{out_w} {out_h}"]
-    for y in range(out_h - 1, -1, -1):
-        lines.append("".join(fg_map.get(fg[y][x], ".") for x in range(out_w)))
-    for y in range(out_h - 1, -1, -1):
-        lines.append("".join(bg_map.get(bg[y][x], ".") for x in range(out_w)))
-    for dx, dy, dtype, var in doodads:
-        if 0 <= dx < out_w and 0 <= dy < out_h:
-            lines.append(f"DOODAD {dx} {dy} {dtype} {var}")
+    written = 0
+    for asset_name, level_name, rel_out in ORIGINAL_CAMPAIGN_LEVELS:
+        raw = raw_by_name.get(asset_name)
+        if raw is None:
+            print(f"WARNING: {asset_name} not found in levels.assetbundle")
+            continue
 
-    out = OUT_ROOT / "level1a.map"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"Extracted 1-to-1 Mission 1 (`Level1a`) {out_w}x{out_h} + {len(doodads)} doodads -> {out}")
+        matches = list(re.finditer(rb'Level[0-9A-Za-z_ -]{1,24}', raw))
+        hit_idx = None
+        for i, m in enumerate(matches):
+            if m.group().decode(errors="ignore") == level_name:
+                hit_idx = i
+                break
+        if hit_idx is None:
+            print(f"WARNING: {level_name} not found in {asset_name}")
+            continue
+
+        pos = matches[hit_idx].start()
+        nxt = matches[hit_idx + 1].start() if hit_idx + 1 < len(matches) else len(raw)
+
+        # Locate (width, height) header and grid offset
+        w = h = g_off = 0
+        for delta in range(len(level_name), 64):
+            if pos + delta + 8 > nxt:
+                break
+            cw, ch = struct.unpack_from("<II", raw, pos + delta)
+            if 30 <= cw <= 350 and 20 <= ch <= 160:
+                cg = pos + delta + 8
+                if cg + cw * ch * 2 + 16 <= nxt:
+                    w, h, g_off = cw, ch, cg
+                    break
+        if w == 0:
+            print(f"WARNING: could not locate grid for {level_name}")
+            continue
+
+        fg = [[0] * w for _ in range(h)]
+        bg = [[0] * w for _ in range(h)]
+        max_x = max_y = 0
+        off = g_off
+        for x in range(w):
+            for y in range(h):
+                f, b = raw[off], raw[off + 1]
+                fg[y][x] = f
+                bg[y][x] = b
+                if f != 0 or b != 0:
+                    if x > max_x:
+                        max_x = x
+                    if y > max_y:
+                        max_y = y
+                off += 2
+
+        # Locate DoodadList after grid (skipping any serialized triggers/entities)
+        end_grid = g_off + w * h * 2
+        doodads: list[tuple[int, int, int, int]] = []
+        for p in range(end_grid, nxt - 20):
+            cnt = struct.unpack_from("<I", raw, p)[0]
+            if 20 <= cnt <= 1500 and p + 4 + cnt * 16 <= nxt:
+                ok = True
+                for k in range(min(cnt, 8)):
+                    dx, dy, _var, fl, dt = struct.unpack_from("<iiiHH", raw, p + 4 + k * 16)
+                    if not (-80 <= dx <= w + 80 and -40 <= dy <= h + 40 and 1 <= dt <= 105 and fl < 16):
+                        ok = False
+                        break
+                if ok:
+                    q = p + 4
+                    for _ in range(cnt):
+                        dx, dy, var, _fl, dtype = struct.unpack_from("<iiiHH", raw, q)
+                        q += 16
+                        doodads.append((dx, dy, dtype, var))
+                        if 0 <= dx < w and 0 <= dy < h and dtype in (1, 3, 4, 5, 14, 40):
+                            if dx > max_x:
+                                max_x = dx
+                            if dy > max_y:
+                                max_y = dy
+                    break
+
+        # Trim empty right margin and excess upper sky (keep generous 11 rows above highest roof for helicopter!)
+        if level_name == "Level1a":
+            out_w, out_h = 76, 38
+        else:
+            out_w = min(w, max_x + 12)
+            out_h = min(h, max_y + 12)
+
+        # Find safe player spawn on leftmost solid cliff surface (x=6 preferred for Level1a)
+        spawn_x, spawn_y = 6, 11
+        if level_name != "Level1a":
+            found_spawn = False
+            for sx in range(4, min(14, out_w)):
+                for sy in range(out_h - 3, 1, -1):
+                    if fg[sy][sx] == 0 and fg[sy + 1][sx] == 0 and fg[sy - 1][sx] in (1, 2, 3, 4, 8, 18):
+                        spawn_x, spawn_y = sx, sy
+                        found_spawn = True
+                        break
+                if found_spawn:
+                    break
+
+        lines = [f"{out_w} {out_h}", f"SPAWN {spawn_x} {spawn_y}"]
+        for y in range(out_h - 1, -1, -1):
+            lines.append("".join(fg_map.get(fg[y][x], ".") for x in range(out_w)))
+        for y in range(out_h - 1, -1, -1):
+            lines.append("".join(bg_map.get(bg[y][x], ".") for x in range(out_w)))
+        for dx, dy, dtype, var in doodads:
+            if 0 <= dx < out_w and 0 <= dy < out_h:
+                lines.append(f"DOODAD {dx} {dy} {dtype} {var}")
+
+        content = "\n".join(lines) + "\n"
+        out = OUT_ROOT / rel_out
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(content, encoding="utf-8")
+        if level_name == "Level1a":
+            (OUT_ROOT / "level1a.map").write_text(content, encoding="utf-8")
+        written += 1
+        print(f"  Extracted {level_name:14s} -> {rel_out:26s} ({out_w}x{out_h}, spawn=({spawn_x},{spawn_y}), doodads={len(doodads)})")
+
+    print(f"Extracted {written}/{len(ORIGINAL_CAMPAIGN_LEVELS)} original Broforce campaign maps!")
 
 
 AUDIO_FROM_SHAREDSOUNDS: dict[str, str] = {
@@ -885,6 +988,14 @@ AUDIO_FROM_SHAREDSOUNDS: dict[str, str] = {
     "audio/checkpoint.wav": "BF_Checkpoint",
     "audio/hurt.wav": "ARNIE_PAIN",
     "audio/victory.wav": "End Level Sting FINAL HQ",
+    "audio/mook_death.wav": "Medium Mook Death",
+    "audio/gib_splat.wav": "Blood_Splat_Gib01_Short",
+    "audio/tile_break_dirt.wav": "SandBreak6_Puff_Short",
+    "audio/tile_break_wood.wav": "Hit_SwordStabWood_Rumble1_Short",
+    "audio/tile_break_stone.wav": "BrounceStone3_Metal2_Short",
+    "audio/satan_laugh.wav": "Beefy Satan Laugh2",
+    "audio/satan_death.wav": "Beefy Satan Death1",
+    "audio/heli_loop.wav": "Helicopter_Loop04_fat",
     "audio/music_action.wav": "Blue Sky Level Music (High Intensity)",
     "audio/music_boss.wav": "ExpendaBros - Level Music (High Intensity)",
 }
@@ -944,7 +1055,7 @@ def main() -> None:
     extract_props_and_bosses(bank)
     extract_vfx_and_projectiles(bank)
     extract_enemies_and_bros(bank)
-    extract_mission1_level1a(app_path)
+    extract_original_levels(app_path)
     extract_audio(app_path)
 
     total = sum(1 for _ in OUT_ROOT.rglob("*.rgba"))

@@ -1,15 +1,18 @@
+use bevy::audio::{PlaybackMode, Volume};
 use bevy::prelude::*;
 
 use crate::assets::{GameSprites, SoundBank};
 use crate::constants::{
     BARREL_BLAST_DAMAGE, BARREL_BLAST_RADIUS, BARREL_CHAIN_DELAY, BARREL_HALF_H, BARREL_HALF_W,
-    GRAVITY, MAX_FALL_SPEED, PLAYER_HALF_H, PLAYER_HALF_W, TILE_SIZE, Z_HELICOPTER, Z_PROPS,
+    GRAVITY, MAX_FALL_SPEED, PLAYER_HALF_H, PLAYER_HALF_W, TILE_SIZE, Z_ENEMIES, Z_HELICOPTER,
+    Z_PROPS,
 };
 use crate::entities::boss::ArmoredBoss;
 use crate::entities::bro::Player;
+use crate::entities::combat::{MeleeSlash, Projectile, ProjectileKind};
 use crate::entities::enemy::Enemy;
 use crate::game_state::{ExplosionEvent, GameProgress, GameState, LevelEntity};
-use crate::juice::{Hitstop, ScreenShake, spawn_burst_particles};
+use crate::juice::{Hitstop, ScreenShake, spawn_blood_splatter, spawn_burst_particles};
 use crate::world::LevelWorld;
 use crate::world::levels::EnemySpawnKind;
 use crate::world::physics::{aabb_overlaps, move_and_collide};
@@ -180,6 +183,19 @@ pub struct CheckpointFlag {
     pub activated: bool,
 }
 
+/// Iconic rooftop Devil / Evil General target (`DoodadType::PureEvil`) guarding extraction on
+/// original Broforce levels. Slaying him unlocks the rescue helicopter!
+#[derive(Component)]
+pub struct PureEvilTarget {
+    pub hp: i32,
+    pub alive: bool,
+    pub laughed: bool,
+    pub anim_t: f32,
+}
+
+#[derive(Component)]
+pub struct HelicopterRotorAudio;
+
 #[derive(Component)]
 pub struct ExtractionHelicopter {
     pub base_pos: Vec2,
@@ -220,6 +236,25 @@ pub fn spawn_bro_cage(commands: &mut Commands, sprites: &GameSprites, pos: Vec2)
             ..default()
         },
         Transform::from_xyz(pos.x, pos.y + 1.0, Z_PROPS),
+    ));
+}
+
+pub fn spawn_pure_evil(commands: &mut Commands, sprites: &GameSprites, pos: Vec2) {
+    commands.spawn((
+        LevelEntity,
+        PureEvilTarget {
+            hp: 18,
+            alive: true,
+            laughed: false,
+            anim_t: 0.0,
+        },
+        Sprite {
+            image: sprites.pure_evil_idle.clone(),
+            flip_x: true,
+            custom_size: Some(Vec2::new(24.0, 22.0)),
+            ..default()
+        },
+        Transform::from_xyz(pos.x, pos.y + 3.0, Z_ENEMIES + 0.5),
     ));
 }
 
@@ -461,6 +496,121 @@ pub fn update_checkpoints(
     }
 }
 
+/// Updates the iconic rooftop Devil / Evil General (`PureEvilTarget`):
+/// taunts the player when nearby, takes damage from player shots/melee/explosions, and unlocks
+/// the rescue helicopter on death!
+#[allow(clippy::too_many_arguments)]
+pub fn update_pure_evil(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut progress: ResMut<GameProgress>,
+    mut shake: ResMut<ScreenShake>,
+    sprites: Res<GameSprites>,
+    sounds: Res<SoundBank>,
+    mut explosions: MessageReader<ExplosionEvent>,
+    player_q: Query<&Transform, With<Player>>,
+    mut evil_q: Query<(Entity, &mut PureEvilTarget, &Transform, &mut Sprite)>,
+    proj_q: Query<(Entity, &Projectile, &Transform)>,
+    slash_q: Query<&MeleeSlash>,
+) {
+    let dt = time.delta_secs().min(0.05);
+    let blasts: Vec<(Vec2, f32, i32)> = explosions
+        .read()
+        .filter(|e| e.damages_actors)
+        .map(|e| (e.center, e.radius, e.damage))
+        .collect();
+    let player_pos = player_q.single().ok().map(|t| t.translation.truncate());
+
+    for (ent, mut evil, tf, mut sprite) in &mut evil_q {
+        if !evil.alive {
+            continue;
+        }
+        evil.anim_t += dt;
+        let pos = tf.translation.truncate();
+
+        // Face player & cackle when player climbs up near the rooftop objective
+        if let Some(ppos) = player_pos {
+            sprite.flip_x = ppos.x < pos.x;
+            if !evil.laughed && ppos.distance(pos) <= 155.0 {
+                evil.laughed = true;
+                sounds.play(&mut commands, sounds.satan_laugh.clone(), 0.58);
+            }
+        }
+        let taunt_frame = ((evil.anim_t * 4.5) as usize).is_multiple_of(2);
+        sprite.image = if taunt_frame {
+            sprites.pure_evil_idle.clone()
+        } else {
+            sprites.pure_evil_taunt.clone()
+        };
+
+        // 1. Check friendly projectile hits
+        let half = Vec2::new(10.0, 12.0);
+        for (pent, proj, ptf) in &proj_q {
+            if matches!(
+                proj.kind,
+                ProjectileKind::EnemyBullet | ProjectileKind::EnemyGrenade
+            ) {
+                continue;
+            }
+            if aabb_overlaps(pos, half, ptf.translation.truncate(), Vec2::splat(6.0)) {
+                evil.hp -= proj.damage.max(10);
+                if proj.bounces == 0
+                    && !matches!(
+                        proj.kind,
+                        ProjectileKind::Flame
+                            | ProjectileKind::Shockwave
+                            | ProjectileKind::BrotildaWave
+                            | ProjectileKind::Chakram
+                            | ProjectileKind::Bomerang
+                    )
+                {
+                    commands.entity(pent).despawn();
+                }
+            }
+        }
+
+        // 2. Check active melee slashes
+        for slash in &slash_q {
+            if aabb_overlaps(pos, half, slash.pos, slash.half_extents + Vec2::splat(4.0)) {
+                evil.hp -= slash.damage.max(20);
+            }
+        }
+
+        // 3. Check explosions
+        for &(center, radius, dmg) in &blasts {
+            if pos.distance(center) <= radius + 16.0 {
+                evil.hp -= dmg.max(40);
+            }
+        }
+
+        if evil.hp <= 0 {
+            evil.alive = false;
+            commands.entity(ent).despawn();
+            progress.kills += 1;
+            progress.score += 750;
+            progress.show_banner(
+                "DEVIL SLAIN!",
+                "CHOPPER INBOUND  |  GET TO THE LADDER!",
+                Color::srgb(1.0, 0.35, 0.25),
+            );
+            spawn_blood_splatter(&mut commands, &sprites, &mut progress, pos);
+            spawn_burst_particles(
+                &mut commands,
+                &sprites,
+                &mut progress,
+                pos,
+                16,
+                Color::srgb(1.0, 0.42, 0.16),
+                165.0,
+                0.48,
+            );
+            sounds.play(&mut commands, sounds.satan_death.clone(), 0.7);
+            sounds.play(&mut commands, sounds.gib_splat.clone(), 0.55);
+            shake.add_trauma(0.55);
+        }
+    }
+}
+
 pub fn spin_rotor(time: Res<Time>, mut rotor: Single<&mut Transform, With<HelicopterRotor>>) {
     rotor.scale.x = (time.elapsed_secs() * 34.0).sin().abs().max(0.18);
 }
@@ -477,6 +627,8 @@ pub fn update_helicopter(
     sounds: Res<SoundBank>,
     mut heli_q: Query<(&mut ExtractionHelicopter, &mut Transform)>,
     boss_q: Query<&ArmoredBoss>,
+    evil_q: Query<&PureEvilTarget>,
+    mut rotor_audio_q: Query<(Entity, Option<&mut AudioSink>), With<HelicopterRotorAudio>>,
     mut player_q: Query<(&mut Player, &mut Transform), Without<ExtractionHelicopter>>,
 ) {
     let dt = time.delta_secs().min(0.05);
@@ -486,19 +638,58 @@ pub fn update_helicopter(
     };
     heli.time += dt;
 
-    let boss_alive = boss_q.iter().any(|b| !b.is_dead());
+    let objective_locked = boss_q.iter().any(|b| !b.is_dead()) || evil_q.iter().any(|e| e.alive);
+
+    // Compute rotor hum volume based on distance to player (or full during VictorySequence)
+    let master_sfx = sounds.sfx_volume();
+    let rotor_vol = if master_sfx <= 0.005 || objective_locked {
+        0.0
+    } else if *state.get() == GameState::VictorySequence {
+        0.34 * master_sfx
+    } else if let Ok((_, ptf)) = player_q.single() {
+        let dist = ptf
+            .translation
+            .truncate()
+            .distance(htf.translation.truncate());
+        (1.0 - dist / 260.0).clamp(0.0, 1.0) * 0.28 * master_sfx
+    } else {
+        0.0
+    };
+
+    if rotor_vol > 0.01 {
+        if let Ok((_, sink)) = rotor_audio_q.single_mut() {
+            if let Some(mut s) = sink {
+                s.set_volume(Volume::Linear(rotor_vol));
+            }
+        } else {
+            commands.spawn((
+                LevelEntity,
+                HelicopterRotorAudio,
+                AudioPlayer::new(sounds.heli_loop.clone()),
+                PlaybackSettings {
+                    mode: PlaybackMode::Loop,
+                    volume: Volume::Linear(rotor_vol),
+                    ..default()
+                },
+            ));
+        }
+    } else {
+        for (ent, _) in &rotor_audio_q {
+            commands.entity(ent).despawn();
+        }
+    }
 
     if *state.get() == GameState::Playing {
-        // Stay safely high above the battlefield while the boss still guards the LZ;
-        // once destroyed, descend smoothly into extraction hover!
-        let target_y = if boss_alive {
-            heli.base_pos.y + 62.0
+        // Stay safely high above the battlefield while the boss or rooftop Devil still guards the LZ;
+        // once destroyed, swoop smoothly into extraction hover!
+        let target_y = if objective_locked {
+            heli.base_pos.y + 84.0
         } else {
             heli.base_pos.y
         } + (heli.time * 3.2).sin() * 4.0;
         htf.translation.y = htf.translation.y.lerp(target_y, (6.0 * dt).min(1.0));
 
-        if !boss_alive && let Ok((mut player, ptf)) = player_q.single_mut() {
+        if !objective_locked && let Ok((mut player, ptf)) = player_q.single_mut() {
             let rope_center = htf.translation.truncate() + Vec2::new(0.0, -32.0);
             if !player.on_ground
                 && progress.lives > 0

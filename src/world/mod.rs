@@ -19,6 +19,7 @@ use crate::entities::bro::spawn_player;
 use crate::entities::enemy::spawn_enemy;
 use crate::entities::props::{
     spawn_barrel, spawn_bro_cage, spawn_checkpoint, spawn_generator, spawn_helicopter,
+    spawn_pure_evil,
 };
 use crate::game_state::{
     ExplosionEvent, GameProgress, GameState, LevelEntity, LoadLevelRequest, StartInMainMenu,
@@ -200,9 +201,15 @@ fn handle_load_level_requests(
         );
     }
 
-    // 4. Layered pixel-art parallax backdrop tinted per mission biome
-    let world_w = spawn_data.map.world_bounds().x;
-    spawn_parallax_backdrop(&mut commands, &sprites, world_w, spawn_data.biome);
+    // 4. Layered pixel-art parallax backdrop tinted per mission biome (tall enough for tower climbs!)
+    let bounds = spawn_data.map.world_bounds();
+    spawn_parallax_backdrop(
+        &mut commands,
+        &sprites,
+        bounds.x,
+        bounds.y,
+        spawn_data.biome,
+    );
 
     // 5. Gameplay props: barrels, generators, cages, checkpoint, helicopter, initial fires
     for &bpos in &spawn_data.barrels {
@@ -221,6 +228,9 @@ fn handle_load_level_requests(
         spawn_checkpoint(&mut commands, &sprites, fpos);
     }
     spawn_helicopter(&mut commands, &sprites, spawn_data.helicopter);
+    if let Some(evil_pos) = spawn_data.pure_evil {
+        spawn_pure_evil(&mut commands, &sprites, evil_pos);
+    }
     for &(fx, fy) in &spawn_data.ignited_tiles {
         fire::ignite_tile(
             &mut commands,
@@ -676,6 +686,7 @@ fn spawn_parallax_backdrop(
     commands: &mut Commands,
     sprites: &GameSprites,
     world_w: f32,
+    world_h: f32,
     biome: Biome,
 ) {
     // Distinct atmospheric palette per campaign biome while preserving crisp sky-vs-terrain contrast
@@ -728,6 +739,7 @@ fn spawn_parallax_backdrop(
         ),
     };
 
+    let sky_h = (world_h + 360.0).max(768.0);
     let strip_w = 512.0;
     let count = ((world_w / strip_w).ceil() as i32) + 2;
     for i in -1..count {
@@ -741,10 +753,10 @@ fn spawn_parallax_backdrop(
             Sprite {
                 image: sprites.bg_sky.clone(),
                 color: sky_tint,
-                custom_size: Some(Vec2::new(strip_w, 768.0)),
+                custom_size: Some(Vec2::new(strip_w, sky_h)),
                 ..default()
             },
-            Transform::from_xyz(bx, 320.0, Z_BG_FAR),
+            Transform::from_xyz(bx, sky_h * 0.5 - 64.0, Z_BG_FAR),
         ));
 
         // Distant misty tropical mountains & cliffs
@@ -812,12 +824,25 @@ fn apply_tile_explosions(
             .map
             .apply_explosion(ev.center, ev.radius, ev.damage);
 
-        // Spawn debris chunks for destroyed tiles
+        // Spawn debris chunks and play material-matched original tile-break SFX
+        let mut broke_kind: Option<TileKind> = None;
         for res in results {
             if res.destroyed {
                 let pos = TileMap::tile_to_world(res.x, res.y);
                 spawn_tile_debris(&mut commands, &sprites, &mut progress, pos, res.old_kind, 4);
+                if broke_kind.is_none() || matches!(res.old_kind, TileKind::Wood | TileKind::Stone)
+                {
+                    broke_kind = Some(res.old_kind);
+                }
             }
+        }
+        if let Some(kind) = broke_kind {
+            let clip = match kind {
+                TileKind::Wood => sounds.tile_break_wood.clone(),
+                TileKind::Stone => sounds.tile_break_stone.clone(),
+                _ => sounds.tile_break_dirt.clone(),
+            };
+            sounds.play(&mut commands, clip, 0.35);
         }
 
         // Ignite surviving flammable wood/grass at the rim of destructive explosions
