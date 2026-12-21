@@ -3,19 +3,16 @@ use bevy::image::ImageSampler;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
+use crate::assets::environment::{
+    EnvironmentSprites, generate_environment_sprites, make_tropical_jungle_trees,
+    make_tropical_mountains, make_tropical_sky,
+};
+
 /// Handle bank for all procedurally generated pixel-art textures.
 #[derive(Resource, Clone)]
 pub struct GameSprites {
-    // Tiles
-    pub tile_grass_dirt: Handle<Image>,
-    pub tile_dirt: Handle<Image>,
-    pub tile_dirt_cracked: Handle<Image>,
-    pub tile_stone: Handle<Image>,
-    pub tile_stone_cracked: Handle<Image>,
-    pub tile_bedrock: Handle<Image>,
-    pub tile_wood: Handle<Image>,
-    pub tile_wood_cracked: Handle<Image>,
-    pub tile_ladder: Handle<Image>,
+    // Stage 1 auto-tiled terrain, backwalls, and jungle/outpost decor
+    pub env: EnvironmentSprites,
     pub tile_spikes: Handle<Image>,
 
     // Crew
@@ -180,16 +177,9 @@ impl Canvas {
 }
 
 pub fn generate_all_sprites(images: &mut Assets<Image>) -> GameSprites {
+    let env = generate_environment_sprites(images);
     GameSprites {
-        tile_grass_dirt: images.add(make_dirt_tile(true, false)),
-        tile_dirt: images.add(make_dirt_tile(false, false)),
-        tile_dirt_cracked: images.add(make_dirt_tile(false, true)),
-        tile_stone: images.add(make_stone_tile(false)),
-        tile_stone_cracked: images.add(make_stone_tile(true)),
-        tile_bedrock: images.add(make_bedrock_tile()),
-        tile_wood: images.add(make_wood_tile(false)),
-        tile_wood_cracked: images.add(make_wood_tile(true)),
-        tile_ladder: images.add(make_ladder_tile()),
+        env,
         tile_spikes: images.add(make_spikes_tile()),
 
         rifle: images.add(make_rifle()),
@@ -279,177 +269,10 @@ pub fn generate_all_sprites(images: &mut Assets<Image>) -> GameSprites {
         explosion_core: images.add(make_explosion_core()),
         particle_square: images.add(make_particle_square()),
 
-        bg_sky: images.add(make_bg_sky()),
-        bg_mountains: images.add(make_bg_mountains()),
-        bg_trees: images.add(make_bg_trees()),
+        bg_sky: images.add(make_tropical_sky()),
+        bg_mountains: images.add(make_tropical_mountains()),
+        bg_trees: images.add(make_tropical_jungle_trees()),
     }
-}
-
-fn make_dirt_tile(grass_top: bool, cracked: bool) -> Image {
-    let mut c = Canvas::new(16, 16);
-    let base = [115, 59, 57, 255];
-    let shadow = [82, 44, 54, 255];
-    let lit = [151, 78, 60, 255];
-    c.rect(0, 0, 16, 16, base);
-    for (x, y, w) in [
-        (0, 2, 4),
-        (7, 1, 6),
-        (4, 6, 4),
-        (12, 7, 3),
-        (0, 10, 3),
-        (7, 12, 5),
-    ] {
-        c.rect(x, y, w, 2, shadow);
-        c.rect(x + 1, y + 2, w - 2, 1, shadow);
-        c.rect(x + 1, y - 1, w - 1, 1, lit);
-    }
-    c.rect(8, 6, 2, 1, [199, 115, 75, 255]);
-    c.set(4, 12, [199, 115, 75, 255]);
-    c.rect(0, 15, 16, 1, [62, 35, 50, 255]);
-    if grass_top {
-        let leaf = [82, 159, 69, 255];
-        let moss = [36, 97, 72, 255];
-        c.rect(0, 0, 16, 3, leaf);
-        c.rect(0, 0, 16, 1, [207, 238, 92, 255]);
-        for (x, length) in [1, 2, 3, 2, 1, 1, 2, 4, 3, 2, 1, 2, 1, 2, 3, 2]
-            .into_iter()
-            .enumerate()
-        {
-            c.rect(x, 2, 1, length + 2, shadow);
-            c.rect(x, 2, 1, length + 1, moss);
-            c.rect(x, 1, 1, length, leaf);
-            if length > 1 {
-                c.set(x, 1, [149, 204, 67, 255]);
-            }
-        }
-    }
-
-    if cracked {
-        draw_cracks(&mut c, [35, 18, 12, 255]);
-    }
-    c.into_image()
-}
-
-fn make_stone_tile(cracked: bool) -> Image {
-    let mut c = Canvas::new(16, 16);
-    let mid = [112, 122, 134, 255];
-    let hi = [148, 158, 170, 255];
-    let lo = [76, 84, 96, 255];
-    let mortar = [52, 58, 68, 255];
-
-    c.rect(0, 0, 16, 16, mid);
-    // Brick / concrete block lines
-    c.rect(0, 0, 16, 1, hi);
-    c.rect(0, 7, 16, 1, mortar);
-    c.rect(0, 15, 16, 1, mortar);
-    c.rect(7, 0, 1, 8, mortar);
-    c.rect(15, 8, 1, 8, mortar);
-    c.rect(0, 8, 16, 1, hi);
-    // Rivets & surface wear
-    c.set(2, 2, lo);
-    c.set(12, 3, lo);
-    c.set(4, 11, lo);
-    c.set(10, 12, lo);
-    c.set(9, 2, hi);
-    c.set(1, 10, hi);
-
-    if cracked {
-        draw_cracks(&mut c, [28, 32, 38, 255]);
-    }
-    c.into_image()
-}
-
-fn make_bedrock_tile() -> Image {
-    let mut c = Canvas::new(16, 16);
-    c.rect(0, 0, 16, 16, [38, 42, 52, 255]);
-    for y in 0..16 {
-        for x in 0..16 {
-            if (x + y) % 4 == 0 {
-                c.set(x, y, [56, 62, 76, 255]);
-            } else if (x * 3 + y * 5) % 7 == 0 {
-                c.set(x, y, [24, 26, 34, 255]);
-            }
-        }
-    }
-    c.rect(0, 0, 16, 1, [74, 82, 98, 255]);
-    c.into_image()
-}
-
-fn make_wood_tile(cracked: bool) -> Image {
-    let mut c = Canvas::new(16, 16);
-    let base = [164, 106, 52, 255];
-    let hi = [196, 134, 72, 255];
-    let dark = [110, 66, 30, 255];
-    let nail = [60, 64, 72, 255];
-
-    c.rect(0, 0, 16, 16, base);
-    c.rect(0, 0, 16, 2, hi);
-    c.rect(0, 5, 16, 1, dark);
-    c.rect(0, 10, 16, 1, dark);
-    c.rect(0, 15, 16, 1, dark);
-    // Cross brace & nails
-    for i in 1..15 {
-        c.rect(i, 14 - i, 1, 3, dark);
-        c.rect(i, 14 - i, 1, 2, hi);
-    }
-    c.rect(0, 0, 1, 16, dark);
-    c.rect(15, 0, 1, 16, dark);
-    c.set(2, 2, nail);
-    c.set(13, 2, nail);
-    c.set(2, 12, nail);
-    c.set(13, 12, nail);
-
-    if cracked {
-        draw_cracks(&mut c, [54, 28, 12, 255]);
-    }
-    c.into_image()
-}
-
-fn draw_cracks(c: &mut Canvas, col: [u8; 4]) {
-    let pts = [
-        (3, 2),
-        (4, 3),
-        (5, 4),
-        (5, 5),
-        (6, 6),
-        (7, 7),
-        (8, 8),
-        (9, 8),
-        (10, 9),
-        (11, 10),
-        (6, 7),
-        (5, 8),
-        (4, 9),
-        (4, 10),
-        (9, 7),
-        (10, 6),
-        (11, 5),
-        (12, 5),
-    ];
-    for &(x, y) in &pts {
-        c.set(x, y, col);
-    }
-}
-
-fn make_ladder_tile() -> Image {
-    let mut c = Canvas::new(16, 16);
-    let rail = [172, 103, 55, 255];
-    let rail_hi = [250, 188, 90, 255];
-    let rung = [241, 161, 67, 255];
-    let shadow = [59, 38, 48, 255];
-
-    // Left & right rails
-    c.rect(2, 0, 2, 16, rail);
-    c.rect(2, 0, 1, 16, rail_hi);
-    c.rect(12, 0, 2, 16, rail);
-    c.rect(12, 0, 1, 16, rail_hi);
-
-    // 4 horizontal rungs
-    for &ry in &[2, 6, 10, 14] {
-        c.rect(4, ry, 8, 1, rung);
-        c.rect(4, ry + 1, 8, 1, shadow);
-    }
-    c.into_image()
 }
 
 fn make_spikes_tile() -> Image {
@@ -1975,197 +1798,5 @@ fn make_explosion_core() -> Image {
 fn make_particle_square() -> Image {
     let mut c = Canvas::new(4, 4);
     c.rect(0, 0, 4, 4, [255, 255, 255, 255]);
-    c.into_image()
-}
-
-fn make_bg_sky() -> Image {
-    let mut c = Canvas::new(512, 512);
-    // Each band is four pixels high. The sun is at world y = 207.
-    let stops = [
-        (0, [27, 24, 66]),
-        (128, [53, 47, 105]),
-        (200, [150, 77, 146]),
-        (242, [247, 118, 110]),
-        (286, [255, 190, 101]),
-        (324, [255, 220, 151]),
-        (512, [255, 220, 151]),
-    ];
-    for &[(a, from), (b, to)] in stops.array_windows() {
-        for y in (a..b).step_by(4) {
-            let channel = |i: usize| ((from[i] * (b - y) + to[i] * (y - a)) / (b - a)) as u8;
-            c.rect(0, y, 512, 4, [channel(0), channel(1), channel(2), 255]);
-        }
-    }
-
-    for i in 0..100 {
-        let x = (i * 193 + 61) % 512;
-        let y = (i * 71 + i * i) % 205;
-        c.set(x, y, [226, 167, 193, 255]);
-    }
-
-    // Concentric rings of amber around the disk and thin streaks of haze.
-    for (radius, color) in [
-        (36, [255, 161, 96, 255]),
-        (30, [255, 185, 90, 255]),
-        (26, [255, 211, 106, 255]),
-        (23, [255, 246, 165, 255]),
-    ] {
-        for dy in -radius..=radius {
-            let dx = ((radius * radius - dy * dy) as f32).sqrt() as usize;
-            c.rect(111 - dx, (273 + dy) as usize, 2 * dx + 1, 1, color);
-        }
-    }
-    for (y, w) in [(277, 36), (282, 46), (288, 33), (292, 24)] {
-        c.rect(111 - w / 2, y, w, 2, [255, 199, 98, 255]);
-    }
-
-    for (x, y, w) in [
-        (12, 208, 68),
-        (165, 235, 107),
-        (295, 182, 63),
-        (346, 256, 91),
-        (422, 219, 75),
-        (20, 267, 55),
-        (234, 280, 64),
-    ] {
-        let top = if y < 225 {
-            [136, 74, 139, 255]
-        } else {
-            [226, 98, 110, 255]
-        };
-        let glow = if y < 225 {
-            [231, 112, 145, 255]
-        } else {
-            [255, 176, 128, 255]
-        };
-        c.rect(x + w / 4, y - 6, w / 5, 6, top);
-        c.rect(x + w / 8, y - 3, w / 2, 5, top);
-        c.rect(x, y, w, 2, top);
-        c.rect(x + w / 8, y + 2, w * 3 / 4, 1, glow);
-        c.rect(x + w * 2 / 3, y + 5, w / 3, 1, glow);
-    }
-    for (x, y) in [(8, 253), (18, 248), (25, 255), (303, 227), (313, 224)] {
-        let bird = [102, 63, 107, 255];
-        c.rect(x, y, 2, 1, bird);
-        c.rect(x + 2, y + 1, 2, 1, bird);
-        c.rect(x + 4, y, 2, 1, bird);
-    }
-    c.into_image()
-}
-
-fn make_bg_mountains() -> Image {
-    let mut c = Canvas::new(512, 256);
-    // Each ridge ends at its initial height to join the next strip.
-    let distant = [
-        (0, 62),
-        (42, 30),
-        (82, 57),
-        (96, 54),
-        (130, 77),
-        (161, 68),
-        (173, 71),
-        (218, 26),
-        (276, 73),
-        (320, 52),
-        (354, 75),
-        (374, 58),
-        (411, 33),
-        (443, 48),
-        (466, 44),
-        (512, 62),
-    ];
-    let near = [
-        (0, 93),
-        (45, 80),
-        (70, 55),
-        (94, 74),
-        (127, 88),
-        (136, 85),
-        (182, 113),
-        (225, 83),
-        (270, 66),
-        (311, 100),
-        (359, 85),
-        (426, 99),
-        (465, 65),
-        (489, 81),
-        (512, 93),
-    ];
-    for (peaks, shade, sun) in [
-        (&distant[..], [165, 83, 123, 255], [204, 100, 120, 255]),
-        (&near[..], [92, 63, 109, 255], [124, 72, 119, 255]),
-    ] {
-        for edge in peaks.windows(2) {
-            let (x0, y0) = edge[0];
-            let (x1, y1) = edge[1];
-            for x in x0..x1 {
-                let top = (y0 * (x1 - x) + y1 * (x - x0)) / (x1 - x0) + (x * 7 / 9 + x / 7) % 3;
-                c.rect(x, top, 1, 256 - top, shade);
-                if y0 < y1 {
-                    c.rect(x, top, 1, (x - x0) / 2 + (x / 3) % 4, sun);
-                }
-            }
-        }
-    }
-
-    // A distant communications outpost.
-    let silhouette = [73, 54, 95, 255];
-    for (x, y) in [(20, 76), (232, 57), (395, 65)] {
-        c.rect(x, y, 3, 150, silhouette);
-        c.rect(x + 10, y, 3, 150, silhouette);
-        for i in 0..150 {
-            c.rect(x + 1 + i % 10, y + i, 2, 1, silhouette);
-            c.rect(x + 10 - i % 10, y + i, 2, 1, silhouette);
-        }
-        c.rect(x - 4, y, 21, 3, silhouette);
-        c.rect(x - 1, y - 8, 15, 8, silhouette);
-        c.rect(x - 3, y - 10, 19, 2, silhouette);
-        c.rect(x + 2, y - 6, 9, 2, [249, 149, 115, 255]);
-        c.rect(x + 9, y - 23, 1, 15, silhouette);
-        c.rect(x + 8, y - 23, 3, 2, [255, 91, 80, 255]);
-    }
-    c.into_image()
-}
-
-fn make_bg_trees() -> Image {
-    let mut c = Canvas::new(512, 192);
-    let dark = [30, 40, 62, 255];
-    let mid = [46, 60, 82, 255];
-    // All frequencies complete an integer number of cycles per 512px strip.
-    for x in 0..512 {
-        let phase = std::f32::consts::TAU * x as f32 / 512.0;
-        let top = (61.0 + 14.0 * (phase * 3.0).sin() + 8.0 * (phase * 7.0).sin()
-            - 9.0 * (phase * 19.0).cos().abs()
-            + 3.0 * (phase * 89.0).sin()) as usize;
-        c.rect(x, top, 1, 192 - top, mid);
-        c.rect(x, top + 17 + (x / 5) % 3, 1, 192, dark);
-    }
-
-    // Curved trunks and drooping fronds. Their silhouette stays behind the platforms.
-    for (x, y) in [
-        (26, 43),
-        (56, 23),
-        (127, 45),
-        (206, 16),
-        (247, 36),
-        (308, 25),
-        (369, 38),
-        (436, 22),
-        (460, 45),
-    ] {
-        for i in 0..88 {
-            c.rect(x - 1 + i * i / 640, y + i, 3 + i / 32, 1, dark);
-        }
-        for direction in [-1, 1] {
-            for (len, rise) in [(22, 8), (14, 14), (17, 0), (10, -6)] {
-                for i in 0..len {
-                    let px = x as i32 + direction * i;
-                    let py = y as i32 + i * (i - rise * 2) / len;
-                    let width = if i < 2 || i + 2 >= len { 2 } else { 4 + i % 3 };
-                    c.rect(px as usize, py as usize, 1, width as usize, dark);
-                }
-            }
-        }
-    }
     c.into_image()
 }

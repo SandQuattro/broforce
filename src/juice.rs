@@ -203,10 +203,11 @@ pub fn spawn_tile_debris(
     count: usize,
 ) {
     let color = match kind {
-        TileKind::Stone => Color::srgb(0.65, 0.68, 0.74),
-        TileKind::Wood => Color::srgb(0.92, 0.65, 0.32),
-        TileKind::GrassDirt => Color::srgb(0.55, 0.68, 0.21),
-        _ => Color::srgb(0.62, 0.34, 0.18),
+        TileKind::Stone => Color::srgb(0.46, 0.48, 0.38),
+        TileKind::Wood => Color::srgb(0.76, 0.52, 0.28),
+        TileKind::GrassDirt => Color::srgb(0.46, 0.72, 0.2),
+        TileKind::Ice => Color::srgb(0.72, 0.88, 0.96),
+        _ => Color::srgb(0.28, 0.3, 0.22),
     };
     spawn_burst_particles(commands, sprites, progress, pos, count, color, 135.0, 0.44);
 }

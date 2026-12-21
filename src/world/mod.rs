@@ -3,12 +3,15 @@ pub mod levels;
 pub mod physics;
 pub mod tilemap;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use bevy::prelude::*;
 
+use crate::assets::environment::{MASK_E, MASK_N, MASK_S, MASK_W};
 use crate::assets::{GameSprites, SoundBank};
-use crate::constants::{TILE_SIZE, Z_BG_FAR, Z_BG_MID, Z_BG_NEAR, Z_TILES};
+use crate::constants::{
+    TILE_SIZE, Z_BACKWALL, Z_BG_FAR, Z_BG_MID, Z_BG_NEAR, Z_DECOR_BG, Z_OVERHANG, Z_TILES,
+};
 use crate::entities::bro::spawn_player;
 use crate::entities::enemy::spawn_enemy;
 use crate::entities::props::{spawn_barrel, spawn_bro_cage, spawn_checkpoint, spawn_helicopter};
@@ -73,6 +76,14 @@ pub struct ParallaxLayer {
     pub base_x: f32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BackwallKind {
+    None,
+    Earth,
+    Bunker,
+    BunkerWindow,
+}
+
 fn trigger_initial_level(mut load_writer: MessageWriter<LoadLevelRequest>) {
     load_writer.write(LoadLevelRequest {
         level_index: 0,
@@ -108,14 +119,25 @@ fn handle_load_level_requests(
     level_world.level_name = spawn_data.name.to_string();
     level_world.helicopter_pos = spawn_data.helicopter;
 
-    // Spawn tile sprites
+    // 1. Recessed interior backwalls (remain behind craters & inside bunkers!)
+    let backwalls = compute_backwalls(&spawn_data.map);
+    spawn_backwalls(&mut commands, &sprites, &spawn_data.map, &backwalls);
+
+    // 2. Foreground auto-tiled terrain sprites
     for y in 0..spawn_data.map.height {
         for x in 0..spawn_data.map.width {
             let cell = spawn_data.map.get(x as i32, y as i32);
             if cell.kind == TileKind::Empty {
                 continue;
             }
-            if let Some(tex) = tile_texture(&sprites, cell.kind, cell.is_damaged()) {
+            if let Some(tex) = tile_texture(
+                &sprites,
+                &spawn_data.map,
+                x,
+                y,
+                cell.kind,
+                cell.is_damaged(),
+            ) {
                 let pos = TileMap::tile_to_world(x, y);
                 let entity = commands
                     .spawn((
@@ -134,11 +156,21 @@ fn handle_load_level_requests(
         }
     }
 
-    // Spawn layered pixel-art parallax backdrop
+    // 3. Tropical jungle & fortress decor props (palms, bushes, vines, drums, banners)
+    spawn_environment_decor(
+        &mut commands,
+        &sprites,
+        &spawn_data.map,
+        &backwalls,
+        spawn_data.player_spawn,
+        spawn_data.helicopter,
+    );
+
+    // 4. Layered pixel-art tropical parallax backdrop
     let world_w = spawn_data.map.world_bounds().x;
     spawn_parallax_backdrop(&mut commands, &sprites, world_w, req.level_index);
 
-    // Spawn props: barrels, cages, checkpoint, helicopter
+    // 5. Gameplay props: barrels, cages, checkpoint, helicopter
     for &bpos in &spawn_data.barrels {
         spawn_barrel(&mut commands, &sprites, bpos);
     }
@@ -150,12 +182,10 @@ fn handle_load_level_requests(
     }
     spawn_helicopter(&mut commands, &sprites, spawn_data.helicopter);
 
-    // Spawn enemies
+    // 6. Enemies & Player
     for &(epos, kind) in &spawn_data.enemies {
         spawn_enemy(&mut commands, &sprites, epos, kind);
     }
-
-    // Spawn player
     spawn_player(
         &mut commands,
         &sprites,
@@ -166,18 +196,303 @@ fn handle_load_level_requests(
     level_world.map = spawn_data.map;
 }
 
+/// Computes recessed background wall types behind terrain masses and inside bunker/tower rooms.
+pub fn compute_backwalls(map: &TileMap) -> Vec<BackwallKind> {
+    let mut grid = vec![BackwallKind::None; map.width * map.height];
+
+    for y in 0..map.height {
+        for x in 0..map.width {
+            let ix = x as i32;
+            let iy = y as i32;
+            let kind = map.get_kind(ix, iy);
+            let idx = y * map.width + x;
+
+            // Behind solid earth/bedrock that is embedded inside a landmass (so craters reveal dark earth)
+            if matches!(kind, TileKind::Dirt | TileKind::Bedrock) {
+                let has_support = map.get_kind(ix, iy - 1).is_solid()
+                    || (map.get_kind(ix - 1, iy).is_solid() && map.get_kind(ix + 1, iy).is_solid());
+                if has_support {
+                    grid[idx] = BackwallKind::Earth;
+                }
+                continue;
+            }
+            if kind == TileKind::GrassDirt {
+                // Keep earth backwall behind wide cliffs (not thin floating ledges)
+                if map.get_kind(ix, iy - 1).is_solid()
+                    && (map.get_kind(ix - 1, iy).is_solid() || map.get_kind(ix + 1, iy).is_solid())
+                {
+                    grid[idx] = BackwallKind::Earth;
+                }
+                continue;
+            }
+            if kind == TileKind::Stone {
+                grid[idx] = BackwallKind::Bunker;
+                continue;
+            }
+
+            // Detect interior bunker / guardhouse / tower rooms for empty & ladder cells:
+            // Needs a solid roof above AND solid floor below AND walls/ladders framing both sides.
+            if matches!(kind, TileKind::Empty | TileKind::Ladder) {
+                let mut roof = false;
+                for dy in 1..=5 {
+                    if map.get_kind(ix, iy + dy).is_solid() {
+                        roof = true;
+                        break;
+                    }
+                }
+                if !roof {
+                    continue;
+                }
+
+                let mut floor = false;
+                for dy in 1..=5 {
+                    if map.get_kind(ix, iy - dy).is_solid() {
+                        floor = true;
+                        break;
+                    }
+                }
+                if !floor {
+                    continue;
+                }
+
+                let mut wall_left = false;
+                for dx in 1..=9 {
+                    let k = map.get_kind(ix - dx, iy);
+                    if k.is_solid() || k == TileKind::Ladder {
+                        wall_left = true;
+                        break;
+                    }
+                }
+                let mut wall_right = false;
+                for dx in 1..=9 {
+                    let k = map.get_kind(ix + dx, iy);
+                    if k.is_solid() || k == TileKind::Ladder {
+                        wall_right = true;
+                        break;
+                    }
+                }
+
+                if wall_left && wall_right {
+                    let is_window = kind == TileKind::Empty
+                        && map.get_kind(ix, iy - 1) == TileKind::Empty
+                        && map.get_kind(ix, iy + 1) == TileKind::Empty
+                        && (x + y * 3) % 5 == 0;
+                    grid[idx] = if is_window {
+                        BackwallKind::BunkerWindow
+                    } else {
+                        BackwallKind::Bunker
+                    };
+                }
+            }
+        }
+    }
+
+    grid
+}
+
+fn spawn_backwalls(
+    commands: &mut Commands,
+    sprites: &GameSprites,
+    map: &TileMap,
+    backwalls: &[BackwallKind],
+) {
+    for y in 0..map.height {
+        for x in 0..map.width {
+            let bw = backwalls[y * map.width + x];
+            let tex = match bw {
+                BackwallKind::None => continue,
+                BackwallKind::Earth => sprites.env.backwall_earth[(x * 3 + y * 7) % 2].clone(),
+                BackwallKind::Bunker => sprites.env.backwall_bunker[(x + y) % 2].clone(),
+                BackwallKind::BunkerWindow => sprites.env.backwall_window.clone(),
+            };
+            let pos = TileMap::tile_to_world(x, y);
+            commands.spawn((
+                LevelEntity,
+                Sprite {
+                    image: tex,
+                    custom_size: Some(Vec2::splat(TILE_SIZE)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y, Z_BACKWALL),
+            ));
+        }
+    }
+}
+
+/// Places purely decorative tropical palms, bushes, hanging vines, background drums/crates,
+/// and rooftop outpost banners based on the level geometry.
+fn spawn_environment_decor(
+    commands: &mut Commands,
+    sprites: &GameSprites,
+    map: &TileMap,
+    backwalls: &[BackwallKind],
+    player_spawn: Vec2,
+    helicopter_pos: Vec2,
+) {
+    let mut last_palm_x: i32 = -10;
+
+    for y in 1..map.height.saturating_sub(3) {
+        for x in 1..map.width.saturating_sub(1) {
+            let ix = x as i32;
+            let iy = y as i32;
+            let kind = map.get_kind(ix, iy);
+            let above = map.get_kind(ix, iy + 1);
+            let below = map.get_kind(ix, iy - 1);
+            let hash = (x * 37 + y * 53 + x * y * 11) % 100;
+            let world_pos = TileMap::tile_to_world(x, y);
+
+            // 1. Palm trees & jungle bushes on open sunlit GrassDirt turf
+            if kind == TileKind::GrassDirt
+                && above == TileKind::Empty
+                && backwalls[(y + 1) * map.width + x] == BackwallKind::None
+            {
+                let clear_sky = map.get_kind(ix, iy + 2) == TileKind::Empty
+                    && map.get_kind(ix, iy + 3) == TileKind::Empty
+                    && map.get_kind(ix, iy + 4) == TileKind::Empty;
+                let away_from_lz = (world_pos.x - helicopter_pos.x).abs() > 40.0;
+
+                if clear_sky && away_from_lz && ix - last_palm_x >= 5 && hash < 34 {
+                    last_palm_x = ix;
+                    let tall = hash % 2 == 0;
+                    let (tex, size) = if tall {
+                        (sprites.env.palm_tall.clone(), Vec2::new(32.0, 48.0))
+                    } else {
+                        (sprites.env.palm_short.clone(), Vec2::new(28.0, 36.0))
+                    };
+                    commands.spawn((
+                        LevelEntity,
+                        Sprite {
+                            image: tex,
+                            flip_x: (x + y) % 3 == 0,
+                            custom_size: Some(size),
+                            ..default()
+                        },
+                        Transform::from_xyz(
+                            world_pos.x,
+                            world_pos.y + TILE_SIZE * 0.5 + size.y * 0.5 - 2.0,
+                            Z_DECOR_BG,
+                        ),
+                    ));
+                } else if (world_pos.x - player_spawn.x).abs() > 14.0 && (34..62).contains(&hash) {
+                    commands.spawn((
+                        LevelEntity,
+                        Sprite {
+                            image: sprites.env.bush.clone(),
+                            flip_x: x % 2 == 0,
+                            custom_size: Some(Vec2::new(16.0, 10.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(
+                            world_pos.x,
+                            world_pos.y + TILE_SIZE * 0.5 + 4.0,
+                            Z_DECOR_BG + 0.5,
+                        ),
+                    ));
+                }
+            }
+
+            // 2. Hanging mossy vines under exposed ceilings / overhangs
+            if matches!(kind, TileKind::GrassDirt | TileKind::Dirt | TileKind::Stone)
+                && below == TileKind::Empty
+                && hash % 3 == 0
+            {
+                let long = hash % 2 == 0;
+                let (tex, h) = if long {
+                    (sprites.env.vine_long.clone(), 14.0)
+                } else {
+                    (sprites.env.vine_short.clone(), 9.0)
+                };
+                commands.spawn((
+                    LevelEntity,
+                    Sprite {
+                        image: tex,
+                        flip_x: x % 2 == 1,
+                        custom_size: Some(Vec2::new(16.0, h)),
+                        ..default()
+                    },
+                    Transform::from_xyz(
+                        world_pos.x,
+                        world_pos.y - TILE_SIZE * 0.5 - h * 0.5 + 1.0,
+                        Z_OVERHANG,
+                    ),
+                ));
+            }
+
+            // 3. Background bunker props (grey industrial drums & dark supply crates)
+            if kind == TileKind::Empty
+                && below.is_solid()
+                && matches!(
+                    backwalls[y * map.width + x],
+                    BackwallKind::Bunker | BackwallKind::BunkerWindow
+                )
+                && hash % 5 == 0
+            {
+                let tex = if hash % 2 == 0 {
+                    sprites.env.bg_drums.clone()
+                } else {
+                    sprites.env.bg_crate.clone()
+                };
+                commands.spawn((
+                    LevelEntity,
+                    Sprite {
+                        image: tex,
+                        flip_x: x % 2 == 0,
+                        custom_size: Some(Vec2::splat(16.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(world_pos.x, world_pos.y, Z_DECOR_BG),
+                ));
+            }
+
+            // 4. Outpost rooftop banners on exposed stone battlements
+            if kind == TileKind::Stone
+                && above == TileKind::Empty
+                && map.get_kind(ix, iy + 2) == TileKind::Empty
+                && backwalls[(y + 1) * map.width + x] == BackwallKind::None
+                && (world_pos.x - helicopter_pos.x).abs() > 36.0
+                && (!map.get_kind(ix - 1, iy).is_solid() || !map.get_kind(ix + 1, iy).is_solid())
+            {
+                commands.spawn((
+                    LevelEntity,
+                    Sprite {
+                        image: sprites.env.outpost_banner.clone(),
+                        custom_size: Some(Vec2::new(12.0, 22.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(
+                        world_pos.x,
+                        world_pos.y + TILE_SIZE * 0.5 + 10.0,
+                        Z_DECOR_BG,
+                    ),
+                ));
+            }
+        }
+    }
+}
+
 fn spawn_parallax_backdrop(
     commands: &mut Commands,
     sprites: &GameSprites,
     world_w: f32,
     level_idx: usize,
 ) {
-    // Sunset / twilight sky gradient strip tiled wide
+    // Stage 1: bright sunny tropical Broforce sky; Stage 2: warm fortress dusk tint
     let sky_tint = if level_idx == 0 {
         Color::WHITE
     } else {
-        Color::srgb(0.85, 0.72, 0.92)
+        Color::srgb(0.96, 0.8, 0.84)
     };
+    let mtn_tint = if level_idx == 0 {
+        Color::WHITE
+    } else {
+        Color::srgb(0.86, 0.72, 0.84)
+    };
+    let tree_tint = if level_idx == 0 {
+        Color::WHITE
+    } else {
+        Color::srgb(0.78, 0.68, 0.8)
+    };
+
     let strip_w = 512.0;
     let count = ((world_w / strip_w).ceil() as i32) + 2;
     for i in -1..count {
@@ -185,7 +500,7 @@ fn spawn_parallax_backdrop(
         commands.spawn((
             LevelEntity,
             ParallaxLayer {
-                factor: 0.12,
+                factor: 0.1,
                 base_x: bx,
             },
             Sprite {
@@ -197,39 +512,36 @@ fn spawn_parallax_backdrop(
             Transform::from_xyz(bx, 224.0, Z_BG_FAR),
         ));
 
-        // Distant mountains silhouette
+        // Distant misty tropical mountains & cliffs
         commands.spawn((
             LevelEntity,
             ParallaxLayer {
-                factor: 0.28,
+                factor: 0.22,
                 base_x: bx,
             },
             Sprite {
                 image: sprites.bg_mountains.clone(),
-                color: if level_idx == 0 {
-                    Color::srgb(0.95, 0.95, 1.0)
-                } else {
-                    Color::srgb(0.85, 0.75, 0.85)
-                },
+                color: mtn_tint,
                 custom_size: Some(Vec2::new(strip_w, 256.0)),
                 ..default()
             },
-            Transform::from_xyz(bx, 112.0, Z_BG_MID),
+            Transform::from_xyz(bx, 118.0, Z_BG_MID),
         ));
 
-        // Midground jungle/ruin silhouettes
+        // Midground misty teal-blue jungle canopy & palms
         commands.spawn((
             LevelEntity,
             ParallaxLayer {
-                factor: 0.5,
+                factor: 0.42,
                 base_x: bx,
             },
             Sprite {
                 image: sprites.bg_trees.clone(),
+                color: tree_tint,
                 custom_size: Some(Vec2::new(strip_w, 192.0)),
                 ..default()
             },
-            Transform::from_xyz(bx, 80.0, Z_BG_NEAR),
+            Transform::from_xyz(bx, 86.0, Z_BG_NEAR),
         ));
     }
 }
@@ -286,7 +598,8 @@ fn apply_tile_explosions(
     }
 }
 
-/// Syncs any tiles damaged or destroyed in `LevelWorld::map` to their Bevy sprite entities.
+/// Syncs any tiles damaged or destroyed in `LevelWorld::map` AND updates their 4 orthogonal
+/// neighbors so newly exposed crater edges automatically switch to crisp auto-tiled borders.
 fn sync_dirty_tile_visuals(
     mut commands: Commands,
     mut level_world: ResMut<LevelWorld>,
@@ -298,7 +611,19 @@ fn sync_dirty_tile_visuals(
         return;
     }
 
+    let mut to_refresh: HashSet<(usize, usize)> = HashSet::with_capacity(dirty.len() * 5);
     for (x, y) in dirty {
+        to_refresh.insert((x, y));
+        for (dx, dy) in [(0i32, 1), (1, 0), (0, -1), (-1, 0)] {
+            let nx = x as i32 + dx;
+            let ny = y as i32 + dy;
+            if level_world.map.in_bounds(nx, ny) {
+                to_refresh.insert((nx as usize, ny as usize));
+            }
+        }
+    }
+
+    for (x, y) in to_refresh {
         let cell = level_world.map.get(x as i32, y as i32);
         if cell.kind == TileKind::Empty {
             if let Some(entity) = level_world.tile_entities.remove(&(x, y)) {
@@ -306,45 +631,140 @@ fn sync_dirty_tile_visuals(
             }
         } else if let Some(&entity) = level_world.tile_entities.get(&(x, y))
             && let Ok(mut sprite) = sprite_q.get_mut(entity)
-            && let Some(tex) = tile_texture(&sprites, cell.kind, cell.is_damaged())
+            && let Some(tex) = tile_texture(
+                &sprites,
+                &level_world.map,
+                x,
+                y,
+                cell.kind,
+                cell.is_damaged(),
+            )
         {
             sprite.image = tex;
-        } else {
-            // A brand-new tile (the cryo ice wall) still needs its sprite entity.
-            if let Some(tex) = tile_texture(&sprites, cell.kind, false) {
-                let pos = TileMap::tile_to_world(x, y);
-                let entity = commands
-                    .spawn((
-                        LevelEntity,
-                        TileVisual,
-                        Sprite {
-                            image: tex,
-                            custom_size: Some(Vec2::splat(TILE_SIZE)),
-                            ..default()
-                        },
-                        Transform::from_xyz(pos.x, pos.y, Z_TILES),
-                    ))
-                    .id();
-                level_world.tile_entities.insert((x, y), entity);
-            }
+        } else if let Some(tex) = tile_texture(
+            &sprites,
+            &level_world.map,
+            x,
+            y,
+            cell.kind,
+            cell.is_damaged(),
+        ) {
+            // A brand-new tile (e.g. cryo ice wall) needs its sprite entity spawned.
+            let pos = TileMap::tile_to_world(x, y);
+            let entity = commands
+                .spawn((
+                    LevelEntity,
+                    TileVisual,
+                    Sprite {
+                        image: tex,
+                        custom_size: Some(Vec2::splat(TILE_SIZE)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, Z_TILES),
+                ))
+                .id();
+            level_world.tile_entities.insert((x, y), entity);
         }
     }
 }
 
-pub fn tile_texture(sprites: &GameSprites, kind: TileKind, damaged: bool) -> Option<Handle<Image>> {
+/// 4-way solid neighbor bitmask (N=1, E=2, S=4, W=8) for terrain auto-tiling.
+pub fn tile_neighbor_mask(map: &TileMap, x: usize, y: usize) -> u8 {
+    let ix = x as i32;
+    let iy = y as i32;
+    let mut mask = 0u8;
+    if map.get_kind(ix, iy + 1).is_solid() {
+        mask |= MASK_N;
+    }
+    if map.get_kind(ix + 1, iy).is_solid() {
+        mask |= MASK_E;
+    }
+    if map.get_kind(ix, iy - 1).is_solid() {
+        mask |= MASK_S;
+    }
+    if map.get_kind(ix - 1, iy).is_solid() {
+        mask |= MASK_W;
+    }
+    mask
+}
+
+pub fn tile_texture(
+    sprites: &GameSprites,
+    map: &TileMap,
+    x: usize,
+    y: usize,
+    kind: TileKind,
+    damaged: bool,
+) -> Option<Handle<Image>> {
+    let mask = tile_neighbor_mask(map, x, y);
     match (kind, damaged) {
         (TileKind::Empty, _) => None,
-        (TileKind::GrassDirt, false) => Some(sprites.tile_grass_dirt.clone()),
-        (TileKind::GrassDirt, true) => Some(sprites.tile_dirt_cracked.clone()),
-        (TileKind::Dirt, false) => Some(sprites.tile_dirt.clone()),
-        (TileKind::Dirt, true) => Some(sprites.tile_dirt_cracked.clone()),
-        (TileKind::Stone, false) => Some(sprites.tile_stone.clone()),
-        (TileKind::Stone, true) => Some(sprites.tile_stone_cracked.clone()),
-        (TileKind::Bedrock, _) => Some(sprites.tile_bedrock.clone()),
-        (TileKind::Wood, false) => Some(sprites.tile_wood.clone()),
-        (TileKind::Wood, true) => Some(sprites.tile_wood_cracked.clone()),
-        (TileKind::Ladder, _) => Some(sprites.tile_ladder.clone()),
+        (TileKind::GrassDirt, false) => Some(sprites.env.grass_tiles[mask as usize].clone()),
+        (TileKind::GrassDirt, true) => Some(sprites.env.dirt_cracked.clone()),
+        (TileKind::Dirt, false) => {
+            if mask == 15 {
+                let variant = (x * 7 + y * 13) % sprites.env.dirt_inner.len();
+                Some(sprites.env.dirt_inner[variant].clone())
+            } else {
+                Some(sprites.env.dirt_tiles[mask as usize].clone())
+            }
+        }
+        (TileKind::Dirt, true) => Some(sprites.env.dirt_cracked.clone()),
+        (TileKind::Stone, false) => Some(sprites.env.stone_tiles[mask as usize].clone()),
+        (TileKind::Stone, true) => Some(sprites.env.stone_cracked.clone()),
+        (TileKind::Bedrock, _) => Some(sprites.env.bedrock.clone()),
+        (TileKind::Wood, false) => {
+            if mask & MASK_S == 0 {
+                Some(sprites.env.wood_bridge.clone())
+            } else {
+                Some(sprites.env.wood_crate.clone())
+            }
+        }
+        (TileKind::Wood, true) => Some(sprites.env.wood_cracked.clone()),
+        (TileKind::Ladder, _) => Some(sprites.env.ladder.clone()),
         (TileKind::Ice, _) => Some(sprites.tile_ice.clone()),
         (TileKind::Spikes, _) => Some(sprites.tile_spikes.clone()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn neighbor_mask_detects_cardinal_solids() {
+        let mut map = TileMap::new(5, 5);
+        map.set(2, 2, TileKind::Dirt);
+        assert_eq!(tile_neighbor_mask(&map, 2, 2), 0);
+
+        map.set(2, 3, TileKind::Dirt);
+        map.set(3, 2, TileKind::Stone);
+        assert_eq!(tile_neighbor_mask(&map, 2, 2), MASK_N | MASK_E);
+
+        map.set(2, 1, TileKind::Bedrock);
+        map.set(1, 2, TileKind::Wood);
+        assert_eq!(tile_neighbor_mask(&map, 2, 2), 15);
+    }
+
+    #[test]
+    fn backwalls_fill_bunker_interiors_and_leave_open_sky_clear() {
+        let lvl = build_level(0);
+        let bw = compute_backwalls(&lvl.map);
+
+        // Open sky at top row stays clear
+        let top_y = lvl.map.height - 1;
+        assert_eq!(bw[top_y * lvl.map.width + 5], BackwallKind::None);
+
+        // Level 1 contains both recessed earth and bunker interior rooms
+        let earth_count = bw.iter().filter(|&&b| b == BackwallKind::Earth).count();
+        let bunker_count = bw
+            .iter()
+            .filter(|&&b| matches!(b, BackwallKind::Bunker | BackwallKind::BunkerWindow))
+            .count();
+        assert!(earth_count > 50, "expected earth backwalls behind cliffs");
+        assert!(
+            bunker_count > 20,
+            "expected bunker backwalls inside guardhouses/towers"
+        );
     }
 }
