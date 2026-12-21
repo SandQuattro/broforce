@@ -309,6 +309,24 @@ fn sync_dirty_tile_visuals(
             && let Some(tex) = tile_texture(&sprites, cell.kind, cell.is_damaged())
         {
             sprite.image = tex;
+        } else {
+            // A brand-new tile (the cryo ice wall) still needs its sprite entity.
+            if let Some(tex) = tile_texture(&sprites, cell.kind, false) {
+                let pos = TileMap::tile_to_world(x, y);
+                let entity = commands
+                    .spawn((
+                        LevelEntity,
+                        TileVisual,
+                        Sprite {
+                            image: tex,
+                            custom_size: Some(Vec2::splat(TILE_SIZE)),
+                            ..default()
+                        },
+                        Transform::from_xyz(pos.x, pos.y, Z_TILES),
+                    ))
+                    .id();
+                level_world.tile_entities.insert((x, y), entity);
+            }
         }
     }
 }
@@ -326,6 +344,7 @@ pub fn tile_texture(sprites: &GameSprites, kind: TileKind, damaged: bool) -> Opt
         (TileKind::Wood, false) => Some(sprites.tile_wood.clone()),
         (TileKind::Wood, true) => Some(sprites.tile_wood_cracked.clone()),
         (TileKind::Ladder, _) => Some(sprites.tile_ladder.clone()),
+        (TileKind::Ice, _) => Some(sprites.tile_ice.clone()),
         (TileKind::Spikes, _) => Some(sprites.tile_spikes.clone()),
     }
 }

@@ -50,6 +50,13 @@ pub struct GameSprites {
     pub tankbro: Handle<Image>,
     pub brolee: Handle<Image>,
     pub xebro: Handle<Image>,
+    pub demolitionbro: Handle<Image>,
+    pub burtbrommer: Handle<Image>,
+    pub sethbrondle: Handle<Image>,
+    pub broffy: Handle<Image>,
+    pub desperabro: Handle<Image>,
+    pub broneyross: Handle<Image>,
+    pub tile_ice: Handle<Image>,
     pub chakram: Handle<Image>,
     pub falling_tank: Handle<Image>,
     pub ripbro: Handle<Image>,
@@ -208,6 +215,13 @@ pub fn generate_all_sprites(images: &mut Assets<Image>) -> GameSprites {
         tankbro: images.add(make_tankbro()),
         brolee: images.add(make_brolee()),
         xebro: images.add(make_xebro()),
+        demolitionbro: images.add(make_demolitionbro()),
+        burtbrommer: images.add(make_burtbrommer()),
+        sethbrondle: images.add(make_sethbrondle()),
+        broffy: images.add(make_broffy()),
+        desperabro: images.add(make_desperabro()),
+        broneyross: images.add(make_broneyross()),
+        tile_ice: images.add(make_ice_tile()),
         chakram: images.add(make_chakram()),
         falling_tank: images.add(make_falling_tank()),
         ripbro: images.add(make_ripbro()),
@@ -1305,6 +1319,143 @@ fn make_falling_tank() -> Image {
         ".#############..",
         "................",
     ])
+}
+
+fn make_demolitionbro() -> Image {
+    fighter([
+        "....######......",
+        "...#yywwwyy#....",
+        "...#yy#wwws#....",
+        "...#yy#sds#.....",
+        "...#yy#dssw#....",
+        "..###ddssss#....",
+        ".#yy#oyyoo###.#.",
+        "#yo##rr#lllllm##",
+        ".#.#rtsd#m#gg##.",
+        "...#ttd##g#sd###",
+        "....#ggyg#g##...",
+        "...#tm####t#....",
+        "...#tg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_burtbrommer() -> Image {
+    fighter([
+        "....######......",
+        "...#ddwwwdd#....",
+        "...#dd#wwws#....",
+        "...#dd#sds#.....",
+        "...#dd#dssw#....",
+        "..###ddssss#....",
+        ".#yy#oyyoo###.#.",
+        "#yo##gg#lllllm##",
+        ".#.#gtsd#m#gg##.",
+        "...#ttd##g#sd###",
+        "....#ggyg#g##...",
+        "...#tm####t#....",
+        "...#tg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_sethbrondle() -> Image {
+    fighter([
+        "....######......",
+        "...#ggwwwgg#....",
+        "...#gg#wwws#....",
+        "...#gg#sds#.....",
+        "...#gg#dssw#....",
+        "..###ddssss#....",
+        ".#yy#oyyoo###.#.",
+        "#yo##tt#lllllm##",
+        ".#.#ttsd#m#gg##.",
+        "...#ttd##g#sd###",
+        "....#ggyg#g##...",
+        "...#tm####t#....",
+        "...#tg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_broffy() -> Image {
+    fighter([
+        "....######......",
+        "...#yywwwyy#....",
+        "...#yy#wwws#....",
+        "...#yy#sds#.....",
+        "...#yy#dssw#....",
+        "..###ddssss#....",
+        ".#yy#oyyoo###.#.",
+        "#yo##pp#lllllm##",
+        ".#.#ptsd#m#gg##.",
+        "...#ttd##g#sd###",
+        "....#ggyg#g##...",
+        "...#tm####t#....",
+        "...#tg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_desperabro() -> Image {
+    fighter([
+        "....######......",
+        "...#ggwwwgg#....",
+        "...#gg#wwws#....",
+        "...#gg#sds#.....",
+        "...#gg#dssw#....",
+        "..###ddssss#....",
+        ".#yy#oyyoo###.#.",
+        "#yo##gg#lllllm##",
+        ".#.#gtsd#m#gg##.",
+        "...#ttd##g#sd###",
+        "....#ggyy#g##...",
+        "...#tm####t#....",
+        "...#tg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_broneyross() -> Image {
+    fighter([
+        "....######......",
+        "...#ddwwwdd#....",
+        "...#dd#wwws#....",
+        "...#dd#sds#.....",
+        "...#dd#dssw#....",
+        "..###ddssss#....",
+        ".#yy#oyyoo###.#.",
+        "#yo##mm#lllllm##",
+        ".#.#mtsd#m#gg##.",
+        "...#ttd##g#sd###",
+        "....#ggyg#g##...",
+        "...#tm####t#....",
+        "...#tg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_ice_tile() -> Image {
+    let mut c = Canvas::new(16, 16);
+    let base = [168, 214, 240, 255];
+    let lit = [222, 242, 252, 255];
+    let shade = [110, 165, 205, 255];
+    let edge = [74, 124, 168, 255];
+    c.rect(0, 0, 16, 16, base);
+    c.rect(0, 0, 16, 2, lit);
+    c.rect(0, 15, 16, 1, edge);
+    for (x, y, w) in [(2, 4, 5), (9, 6, 4), (1, 10, 4), (8, 12, 5)] {
+        c.rect(x, y, w, 1, shade);
+    }
+    c.set(12, 3, lit);
+    c.set(5, 8, lit);
+    c.into_image()
 }
 
 fn make_enemy_grunt() -> Image {

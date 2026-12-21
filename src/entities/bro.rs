@@ -7,11 +7,14 @@ use crate::constants::{
     PLAYER_RUN_SPEED, PLAYER_WALL_JUMP_X, PLAYER_WALL_JUMP_Y, WALL_CLIMB_SPEED, WALL_SLIDE_SPEED,
     Z_PLAYER,
 };
-use crate::entities::combat::{fire_primary_weapon, fire_special_weapon, trigger_melee_slash};
+use crate::entities::combat::{
+    Projectile, ProjectileKind, fire_primary_weapon, fire_special_weapon, trigger_melee_slash,
+};
 use crate::game_state::{GameProgress, GameState, LevelEntity, TimeSlow};
 use crate::juice::{Hitstop, ScreenShake, spawn_burst_particles};
 use crate::world::LevelWorld;
 use crate::world::physics::{move_and_collide, overlaps_hazard, overlaps_ladder};
+use crate::world::tilemap::TileMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BroType {
@@ -51,11 +54,17 @@ pub enum BroType {
     TankBro,
     BroLee,
     Xebro,
+    DemolitionBro,
+    BurtBrommer,
+    SethBrondle,
+    Broffy,
+    Desperabro,
+    BroneyRoss,
 }
 
 impl BroType {
     /// Full roster in slot order (matches the roadmap roster table).
-    pub const ALL: [BroType; 36] = [
+    pub const ALL: [BroType; 42] = [
         BroType::Rambro,
         BroType::Brommando,
         BroType::Broracus,
@@ -92,6 +101,12 @@ impl BroType {
         BroType::TankBro,
         BroType::BroLee,
         BroType::Xebro,
+        BroType::DemolitionBro,
+        BroType::BurtBrommer,
+        BroType::SethBrondle,
+        BroType::Broffy,
+        BroType::Desperabro,
+        BroType::BroneyRoss,
     ];
 
     pub fn name(self) -> &'static str {
@@ -132,6 +147,12 @@ impl BroType {
             BroType::TankBro => "TANK BRO",
             BroType::BroLee => "BRO LEE",
             BroType::Xebro => "XEBRO",
+            BroType::DemolitionBro => "DEMOLITION BRO",
+            BroType::BurtBrommer => "BURT BROMMER",
+            BroType::SethBrondle => "SETH BRONDLE",
+            BroType::Broffy => "BROFFY",
+            BroType::Desperabro => "DESPERABRO",
+            BroType::BroneyRoss => "BRONEY ROSS",
         }
     }
 
@@ -173,6 +194,12 @@ impl BroType {
             BroType::TankBro => "BAZOOKA + TANK SUMMON",
             BroType::BroLee => "KUNG FU + SLOW-MOTION",
             BroType::Xebro => "SWORD + CHAKRAM",
+            BroType::DemolitionBro => "GRENADE + CRYO BOMB",
+            BroType::BurtBrommer => "SNIPER + MAGIC BULLET",
+            BroType::SethBrondle => "ACID + TELEPORT",
+            BroType::Broffy => "STAKES + HOLY WATER",
+            BroType::Desperabro => "DUAL SHOTGUNS + MARIACHI",
+            BroType::BroneyRoss => "TWIN KIMBERS + STICKY BOMBS",
         }
     }
 
@@ -214,6 +241,12 @@ impl BroType {
             BroType::TankBro => 0.85,
             BroType::BroLee => 0.24,
             BroType::Xebro => 0.3,
+            BroType::DemolitionBro => 0.6,
+            BroType::BurtBrommer => 0.7,
+            BroType::SethBrondle => 0.3,
+            BroType::Broffy => 0.3,
+            BroType::Desperabro => 0.75,
+            BroType::BroneyRoss => 0.2,
         }
     }
 
@@ -263,6 +296,12 @@ impl BroType {
             BroType::TankBro => sprites.tankbro.clone(),
             BroType::BroLee => sprites.brolee.clone(),
             BroType::Xebro => sprites.xebro.clone(),
+            BroType::DemolitionBro => sprites.demolitionbro.clone(),
+            BroType::BurtBrommer => sprites.burtbrommer.clone(),
+            BroType::SethBrondle => sprites.sethbrondle.clone(),
+            BroType::Broffy => sprites.broffy.clone(),
+            BroType::Desperabro => sprites.desperabro.clone(),
+            BroType::BroneyRoss => sprites.broneyross.clone(),
         }
     }
 }
@@ -290,6 +329,8 @@ pub struct Player {
     pub gadget_index: u8,
     /// Dirty Brory's cylinder: shots fired since the last reload.
     pub primary_shots: u8,
+    /// Demolition Bro: the next trigger pull sets off the live grenade.
+    pub detonator: bool,
     pub anim_time: f32,
     pub dust_timer: f32,
     pub climbing_rope: bool,
@@ -436,6 +477,7 @@ pub fn spawn_player(
                 adrenaline_timer: 0.0,
                 gadget_index: 0,
                 primary_shots: 0,
+                detonator: false,
                 anim_time: 0.0,
                 dust_timer: 0.0,
                 climbing_rope: false,
@@ -465,6 +507,7 @@ pub fn update_player(
     sprites: Res<GameSprites>,
     sounds: Res<SoundBank>,
     mut player_q: Query<(&mut Player, &mut Transform, &mut Sprite)>,
+    proj_q: Query<&Projectile>,
 ) {
     if hitstop.is_active() {
         return;
@@ -584,6 +627,10 @@ pub fn update_player(
             }
         } else {
             // Apply gravity
+            if bro == BroType::SethBrondle && inp.jump_held && player.vel.y < 150.0 {
+                // The fly's wings: hover-thrust while jump is held.
+                player.vel.y = (player.vel.y + GRAVITY * 1.15 * dt).min(160.0);
+            }
             player.vel.y = (player.vel.y - GRAVITY * dt).max(-MAX_FALL_SPEED);
 
             // Wall slide slow descent
@@ -709,6 +756,12 @@ pub fn update_player(
         // burst-firing keeps the minigun warm.
         player.fire_spinup = (player.fire_spinup - 4.0 * dt).max(0.0);
     }
+    // Demolition Bro: a live grenade turns the next trigger pull into the
+    // detonator instead of throwing another one.
+    player.detonator = bro == BroType::DemolitionBro
+        && inp.shoot_just_pressed
+        && proj_q.iter().any(|p| p.kind == ProjectileKind::DemoGrenade);
+
     if bro == BroType::Brobocop {
         // Auto-9: hold to charge the burst, release to fire it.
         if !inp.shoot_held && was_charging > 0.0 {
@@ -736,7 +789,7 @@ pub fn update_player(
     } else {
         // Brominator's minigun needs its spin-up before the first round flies.
         let spinup_ready = bro != BroType::Brominator || player.fire_spinup >= 0.35;
-        if wants_shoot && player.fire_cooldown <= 0.0 && spinup_ready {
+        if wants_shoot && player.fire_cooldown <= 0.0 && spinup_ready && !player.detonator {
             player.fire_cooldown = if adrenaline {
                 bro.primary_cooldown() * 0.5
             } else {
@@ -810,6 +863,28 @@ pub fn update_player(
             BroType::Brolander => {
                 // The Quickening: immortal while the lightning rages.
                 player.invuln_timer = player.invuln_timer.max(1.5);
+            }
+            BroType::SethBrondle => {
+                // Teleport: blink through the wall ahead.
+                let start = tf.translation.truncate();
+                let mut best = start;
+                for step in 1..=14 {
+                    let probe = start + Vec2::new(player.facing * step as f32 * 8.0, 0.0);
+                    let (tx, ty) = TileMap::world_to_tile(probe);
+                    if level_world.map.is_solid(tx, ty) {
+                        break;
+                    }
+                    best = probe;
+                }
+                if best != start {
+                    tf.translation.x = best.x;
+                    player.invuln_timer = player.invuln_timer.max(0.35);
+                }
+                player.vel = Vec2::ZERO;
+            }
+            BroType::Broffy => {
+                // Holy blessing: a moment of grace after the purge.
+                player.invuln_timer = player.invuln_timer.max(2.0);
             }
             BroType::TimeBro => {
                 // Time Slow: the world crawls for eight seconds.

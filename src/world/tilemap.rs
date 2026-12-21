@@ -10,6 +10,7 @@ pub enum TileKind {
     Stone,
     Bedrock,
     Wood,
+    Ice,
     Ladder,
     Spikes,
 }
@@ -24,13 +25,14 @@ impl TileKind {
                 | TileKind::Stone
                 | TileKind::Bedrock
                 | TileKind::Wood
+                | TileKind::Ice
         )
     }
 
     pub fn is_destructible(self) -> bool {
         matches!(
             self,
-            TileKind::GrassDirt | TileKind::Dirt | TileKind::Stone | TileKind::Wood
+            TileKind::GrassDirt | TileKind::Dirt | TileKind::Stone | TileKind::Wood | TileKind::Ice
         )
     }
 
@@ -46,6 +48,7 @@ impl TileKind {
     pub fn bullet_damage_multiplier(self) -> f32 {
         match self {
             TileKind::Stone => 0.25,
+            TileKind::Ice => 0.5,
             _ => 1.0,
         }
     }
@@ -55,6 +58,7 @@ impl TileKind {
             TileKind::GrassDirt | TileKind::Dirt => DIRT_HP,
             TileKind::Stone => STONE_HP,
             TileKind::Wood => WOOD_HP,
+            TileKind::Ice => DIRT_HP,
             TileKind::Bedrock | TileKind::Empty | TileKind::Ladder | TileKind::Spikes => 0,
         }
     }

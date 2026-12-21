@@ -316,6 +316,13 @@ fn both_maps_can_be_crossed_using_only_movement_jump_and_fire() {
     let mut threat_memory: Option<Vec2> = None;
     let mut threat_timer: u32 = 0;
     for frame_step in 0..20000 {
+        // Pin the blind march to Rambro: the rescue rng hands out random kits,
+        // and hover-flight (Seth Brondle) or lingering grenades change the
+        // route's physics. This test verifies map traversability, not kits.
+        if app.world().resource::<GameProgress>().current_bro != entities::bro::BroType::Rambro {
+            app.world_mut().resource_mut::<GameProgress>().current_bro =
+                entities::bro::BroType::Rambro;
+        }
         let (on_ground, climbing_rope, facing) = {
             let actor = app.world().get::<Player>(id).unwrap();
             (actor.on_ground, actor.climbing_rope, actor.facing)
@@ -379,15 +386,17 @@ fn both_maps_can_be_crossed_using_only_movement_jump_and_fire() {
             // Back out of whatever wedged the bro: walk the opposite way of
             // the frozen facing (fixed at recovery entry) and hop.
             recover_frames -= 1;
-            keys.release(KeyCode::KeyD);
             if recover_right {
                 keys.press(KeyCode::KeyD);
+                keys.release(KeyCode::KeyA);
             } else {
                 keys.press(KeyCode::KeyA);
+                keys.release(KeyCode::KeyD);
             }
             keys.release(KeyCode::KeyJ);
         } else {
             keys.press(KeyCode::KeyD);
+            keys.release(KeyCode::KeyA);
             // Bursts: heavy-recoil kits pin the bro if the trigger never opens.
             if firing && ((frame_step / 12) % 2) == 0 {
                 keys.press(KeyCode::KeyJ);
@@ -432,6 +441,11 @@ fn each_special_spends_one_charge_and_requires_ammo() {
         (DirtyBrory, FireGrenade, 1),
         (TankBro, Rocket, 1),
         (Xebro, Chakram, 1),
+        (DemolitionBro, CryoGrenade, 1),
+        (BurtBrommer, Bullet, 1),
+        (Broffy, FireGrenade, 1),
+        (Desperabro, Mariachi, 1),
+        (BroneyRoss, C4, 2),
     ] {
         let mut app = game();
         let mut progress = app.world_mut().resource_mut::<GameProgress>();
@@ -1746,4 +1760,283 @@ fn xebro_chakram_slices_through() {
         None => app.world().resource::<GameProgress>().kills > 0,
     };
     assert!(struck, "the chakram must slice through the target");
+}
+
+#[test]
+fn demolition_grenade_detonates_on_second_press() {
+    let mut app = game();
+    let _id = player(&mut app);
+    let pos = app.world().get::<Transform>(_id).unwrap().translation;
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    {
+        let world = app.world_mut();
+        let mobs: Vec<Entity> = world
+            .query_filtered::<Entity, With<entities::enemy::Enemy>>()
+            .iter(world)
+            .collect();
+        for e in mobs {
+            app.world_mut().despawn(e);
+        }
+    }
+    let mut commands = app.world_mut().commands();
+    entities::enemy::spawn_enemy(
+        &mut commands,
+        &sprites,
+        pos.truncate() + Vec2::X * 60.0,
+        world::levels::EnemySpawnKind::Grunt,
+    );
+    app.world_mut().flush();
+    let spawned_at = pos.truncate() + Vec2::X * 60.0;
+    app.world_mut().resource_mut::<GameProgress>().current_bro =
+        entities::bro::BroType::DemolitionBro;
+    press(&mut app, KeyCode::KeyJ);
+    frames(&mut app, 10);
+    let live = {
+        let w = app.world_mut();
+        w.query::<&entities::combat::Projectile>()
+            .iter(w)
+            .any(|p| p.kind == entities::combat::ProjectileKind::DemoGrenade)
+    };
+    assert!(live, "the grenade must sit armed");
+    press(&mut app, KeyCode::KeyJ);
+    frames(&mut app, 5);
+    let live2 = {
+        let w = app.world_mut();
+        w.query::<&entities::combat::Projectile>()
+            .iter(w)
+            .any(|p| p.kind == entities::combat::ProjectileKind::DemoGrenade)
+    };
+    assert!(!live2, "the second pull must set it off");
+    let struck = match nearest_enemy(&mut app, spawned_at) {
+        Some((hp, _)) => hp < 24,
+        None => app.world().resource::<GameProgress>().kills > 0,
+    };
+    assert!(struck, "the blast must catch the nearby target");
+}
+
+#[test]
+fn burt_brommer_sniper_and_magic_bullet() {
+    let mut app = game();
+    let _id = player(&mut app);
+    let pos = app.world().get::<Transform>(_id).unwrap().translation;
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    {
+        let world = app.world_mut();
+        let mobs: Vec<Entity> = world
+            .query_filtered::<Entity, With<entities::enemy::Enemy>>()
+            .iter(world)
+            .collect();
+        for e in mobs {
+            app.world_mut().despawn(e);
+        }
+    }
+    let mut commands = app.world_mut().commands();
+    entities::enemy::spawn_enemy(
+        &mut commands,
+        &sprites,
+        pos.truncate() + Vec2::X * 50.0,
+        world::levels::EnemySpawnKind::Grunt,
+    );
+    app.world_mut().flush();
+    app.world_mut().resource_mut::<GameProgress>().current_bro =
+        entities::bro::BroType::BurtBrommer;
+    press(&mut app, KeyCode::KeyJ);
+    frames(&mut app, 20);
+    assert!(
+        app.world().resource::<GameProgress>().kills >= 1,
+        "the sniper round must drop the first target"
+    );
+    let mut commands = app.world_mut().commands();
+    entities::enemy::spawn_enemy(
+        &mut commands,
+        &sprites,
+        pos.truncate() + Vec2::X * 65.0,
+        world::levels::EnemySpawnKind::Grunt,
+    );
+    app.world_mut().flush();
+    press(&mut app, KeyCode::KeyL);
+    frames(&mut app, 40);
+    assert!(
+        app.world().resource::<GameProgress>().kills >= 2,
+        "the magic bullet must find the second target"
+    );
+}
+
+#[test]
+fn seth_brondle_blinks_and_hovers() {
+    let mut app = game();
+    let id = player(&mut app);
+    let start_x = app.world().get::<Transform>(id).unwrap().translation.x;
+    app.world_mut().resource_mut::<GameProgress>().current_bro =
+        entities::bro::BroType::SethBrondle;
+    press(&mut app, KeyCode::KeyL);
+    let dx = app.world().get::<Transform>(id).unwrap().translation.x - start_x;
+    assert!(dx > 40.0, "the blink must clear ground, dx {dx}");
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::Space);
+    frames(&mut app, 30);
+    let (y, vy, grounded) = {
+        let w = app.world_mut();
+        let p = w.get::<Player>(id).unwrap();
+        let tf = w.get::<Transform>(id).unwrap();
+        (tf.translation.y, p.vel.y, p.on_ground)
+    };
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .release(KeyCode::Space);
+    frames(&mut app, 2);
+    assert!(!grounded, "the fly must hang in the air while jump is held");
+    assert!(vy > 40.0, "the wings must keep him aloft, vy {vy} y {y}");
+}
+
+#[test]
+fn broffy_holy_water_burns_and_blesses() {
+    let mut app = game();
+    let id = player(&mut app);
+    let pos = app.world().get::<Transform>(id).unwrap().translation;
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    {
+        let world = app.world_mut();
+        let mobs: Vec<Entity> = world
+            .query_filtered::<Entity, With<entities::enemy::Enemy>>()
+            .iter(world)
+            .collect();
+        for e in mobs {
+            app.world_mut().despawn(e);
+        }
+    }
+    let mut commands = app.world_mut().commands();
+    entities::enemy::spawn_enemy(
+        &mut commands,
+        &sprites,
+        pos.truncate() + Vec2::X * 55.0,
+        world::levels::EnemySpawnKind::Grunt,
+    );
+    app.world_mut().flush();
+    let spawned_at = pos.truncate() + Vec2::X * 55.0;
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Broffy;
+    press(&mut app, KeyCode::KeyL);
+    frames(&mut app, 10);
+    for probe in 0..7 {
+        {
+            let w = app.world_mut();
+            for (p, tf) in w
+                .query::<(&entities::combat::Projectile, &Transform)>()
+                .iter(w)
+            {
+                if p.kind == entities::combat::ProjectileKind::FireGrenade {
+                    eprintln!(
+                        "BROFFY f{} vial x{:.0} y{:.0} vy{:.0} life{:.2}",
+                        probe, tf.translation.x, tf.translation.y, p.vel.y, p.lifetime
+                    );
+                }
+            }
+            for (e, tf) in w.query::<(&entities::enemy::Enemy, &Transform)>().iter(w) {
+                eprintln!(
+                    "BROFFY f{} enemy x{:.0} hp{} conf{:.1}",
+                    probe, tf.translation.x, e.hp, e.confusion
+                );
+            }
+        }
+        frames(&mut app, 5);
+    }
+    let struck = match nearest_enemy(&mut app, spawned_at) {
+        Some((hp, _)) => hp < 24,
+        None => app.world().resource::<GameProgress>().kills > 0,
+    };
+    assert!(struck, "the holy water must purge the target");
+    let invuln = app.world().get::<Player>(id).unwrap().invuln_timer;
+    assert!(invuln > 0.8, "the blessing must grant grace, {invuln}");
+}
+
+#[test]
+fn desperabro_mariachi_dazes_then_volleys() {
+    let mut app = game();
+    let _id = player(&mut app);
+    let pos = app.world().get::<Transform>(_id).unwrap().translation;
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    {
+        let world = app.world_mut();
+        let mobs: Vec<Entity> = world
+            .query_filtered::<Entity, With<entities::enemy::Enemy>>()
+            .iter(world)
+            .collect();
+        for e in mobs {
+            app.world_mut().despawn(e);
+        }
+    }
+    let mut commands = app.world_mut().commands();
+    entities::enemy::spawn_enemy(
+        &mut commands,
+        &sprites,
+        pos.truncate() + Vec2::X * 40.0,
+        world::levels::EnemySpawnKind::Grunt,
+    );
+    app.world_mut().flush();
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Desperabro;
+    press(&mut app, KeyCode::KeyL);
+    frames(&mut app, 10);
+    let dazed = {
+        let w = app.world_mut();
+        w.query::<&entities::enemy::Enemy>()
+            .iter(w)
+            .any(|e| e.confusion > 0.0)
+    };
+    assert!(dazed, "the band must make the crowd dance");
+    frames(&mut app, 60);
+    assert!(
+        app.world().resource::<GameProgress>().kills >= 1,
+        "the encore volley must finish the dancers"
+    );
+}
+
+#[test]
+fn broney_ross_sticky_bombs_stick_and_blast() {
+    let mut app = game();
+    let _id = player(&mut app);
+    let pos = app.world().get::<Transform>(_id).unwrap().translation;
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    {
+        let world = app.world_mut();
+        let mobs: Vec<Entity> = world
+            .query_filtered::<Entity, With<entities::enemy::Enemy>>()
+            .iter(world)
+            .collect();
+        for e in mobs {
+            app.world_mut().despawn(e);
+        }
+    }
+    let mut commands = app.world_mut().commands();
+    entities::enemy::spawn_enemy(
+        &mut commands,
+        &sprites,
+        pos.truncate() + Vec2::X * 60.0,
+        world::levels::EnemySpawnKind::Grunt,
+    );
+    app.world_mut().flush();
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::BroneyRoss;
+    press(&mut app, KeyCode::KeyL);
+    frames(&mut app, 2);
+    let count = {
+        let w = app.world_mut();
+        w.query::<&entities::combat::Projectile>()
+            .iter(w)
+            .filter(|p| p.kind == entities::combat::ProjectileKind::C4)
+            .count()
+    };
+    assert_eq!(count, 2, "the pair of sticky bombs must fly out");
+    frames(&mut app, 50);
+    let left = {
+        let w = app.world_mut();
+        w.query::<&entities::combat::Projectile>()
+            .iter(w)
+            .filter(|p| p.kind == entities::combat::ProjectileKind::C4)
+            .count()
+    };
+    assert_eq!(left, 0, "the bombs must go off");
+    assert!(
+        app.world().resource::<GameProgress>().kills >= 1,
+        "the bombs must finish the target"
+    );
 }

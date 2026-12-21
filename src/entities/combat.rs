@@ -16,7 +16,7 @@ use crate::juice::{
 use crate::world::LevelWorld;
 use crate::world::explosions::explosion_actor_damage;
 use crate::world::physics::aabb_overlaps;
-use crate::world::tilemap::{DamageSource, TileMap};
+use crate::world::tilemap::{DamageSource, TileKind, TileMap};
 
 /// Seconds a flashbang leaves enemies dazed.
 const FLASHBANG_STUN: f32 = 2.4;
@@ -41,6 +41,10 @@ pub enum ProjectileKind {
     Pulse,
     BrotildaWave,
     Chakram,
+    DemoGrenade,
+    CryoGrenade,
+    Acid,
+    Mariachi,
     FirePellet,
     Bomerang,
     Machete,
@@ -1337,6 +1341,187 @@ pub fn fire_primary_weapon(
             shake.add_trauma(0.14);
             8.0
         }
+        BroType::DemolitionBro => {
+            // Demolition grenade: bounces until the trigger pull sets it off.
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::DemoGrenade,
+                    vel: Vec2::new(facing * 200.0, 240.0),
+                    damage: 15,
+                    lifetime: 3.0,
+                    gravity_scale: 1.0,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 42.0,
+                    blast_damage: 95,
+                    bounces: 0,
+                    homing: 0.0,
+                },
+                Sprite {
+                    image: sprites.grenade.clone(),
+                    color: Color::srgb(0.55, 0.8, 1.0),
+                    custom_size: Some(Vec2::new(7.0, 9.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y + 2.0, Z_PROJECTILES),
+            ));
+            sounds.play(commands, sounds.rocket.clone(), 0.35);
+            14.0
+        }
+        BroType::BurtBrommer => {
+            // Sniper rifle: a heavy round that pins through the crowd.
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::Slug,
+                    vel: Vec2::new(facing * 750.0, 0.0),
+                    damage: 26,
+                    lifetime: 0.8,
+                    gravity_scale: 0.0,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 0.0,
+                    blast_damage: 0,
+                    bounces: 2,
+                    homing: 0.0,
+                },
+                Sprite {
+                    image: sprites.bullet.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(13.0, 3.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+            ));
+            sounds.play(commands, sounds.rifle.clone(), 0.6);
+            shake.add_trauma(0.25);
+            25.0
+        }
+        BroType::SethBrondle => {
+            // Acid spit: a green gobbet that chews through cover.
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::Acid,
+                    vel: Vec2::new(facing * 260.0, 50.0),
+                    damage: 9,
+                    lifetime: 1.0,
+                    gravity_scale: 0.5,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 0.0,
+                    blast_damage: 0,
+                    bounces: 0,
+                    homing: 0.0,
+                },
+                Sprite {
+                    image: sprites.bullet.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(9.0, 6.0)),
+                    color: Color::srgb(0.45, 0.9, 0.3),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+            ));
+            sounds.play(commands, sounds.flame.clone(), 0.3);
+            5.0
+        }
+        BroType::Broffy => {
+            // Wooden stake: thrown hard enough to pin the night baddies.
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::Knife,
+                    vel: Vec2::new(facing * 420.0, 0.0),
+                    damage: 16,
+                    lifetime: 0.45,
+                    gravity_scale: 0.0,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 0.0,
+                    blast_damage: 0,
+                    bounces: 0,
+                    homing: 0.0,
+                },
+                Sprite {
+                    image: sprites.knife.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(10.0, 3.0)),
+                    color: Color::srgb(0.72, 0.5, 0.28),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+            ));
+            sounds.play(commands, sounds.melee.clone(), 0.4);
+            6.0
+        }
+        BroType::Desperabro => {
+            // Twin shotguns: both barrels roar at once.
+            for dy in [-3.0_f32, 3.0] {
+                let spread = progress.range_f32(-0.1, 0.1);
+                let dir = Vec2::new(facing, spread).normalize();
+                commands.spawn((
+                    LevelEntity,
+                    Projectile {
+                        kind: ProjectileKind::Pellet,
+                        vel: dir * 300.0,
+                        damage: 7,
+                        lifetime: 0.38,
+                        gravity_scale: 0.4,
+                        stuck: false,
+                        smoke_timer: 0.0,
+                        blast_radius: 0.0,
+                        blast_damage: 0,
+                        bounces: 0,
+                        homing: 0.0,
+                    },
+                    Sprite {
+                        image: sprites.bullet.clone(),
+                        flip_x: facing < 0.0,
+                        custom_size: Some(Vec2::new(5.0, 3.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y + dy, Z_PROJECTILES),
+                ));
+            }
+            sounds.play(commands, sounds.shotgun.clone(), 0.5);
+            shake.add_trauma(0.2);
+            30.0
+        }
+        BroType::BroneyRoss => {
+            // Twin Kimbers: a pair of .45s, one from each hand.
+            for dy in [-3.0_f32, 3.0] {
+                let spread = progress.range_f32(-0.04, 0.04);
+                let dir = Vec2::new(facing, spread).normalize();
+                commands.spawn((
+                    LevelEntity,
+                    Projectile {
+                        kind: ProjectileKind::Bullet,
+                        vel: dir * 480.0,
+                        damage: 9,
+                        lifetime: 0.6,
+                        gravity_scale: 0.0,
+                        stuck: false,
+                        smoke_timer: 0.0,
+                        blast_radius: 0.0,
+                        blast_damage: 0,
+                        bounces: 0,
+                        homing: 0.0,
+                    },
+                    Sprite {
+                        image: sprites.bullet.clone(),
+                        flip_x: facing < 0.0,
+                        custom_size: Some(Vec2::new(8.0, 4.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y + dy, Z_PROJECTILES),
+                ));
+            }
+            sounds.play(commands, sounds.rifle.clone(), 0.25);
+            shake.add_trauma(0.06);
+            5.0
+        }
     }
 }
 /// Fires the current Bro's special ability (uses 1 charge) and returns recoil.
@@ -2328,6 +2513,199 @@ pub fn fire_special_weapon(
             sounds.play(commands, sounds.melee.clone(), 0.4);
             5.0
         }
+        BroType::DemolitionBro => {
+            // Cryo grenade: freezes the crowd and walls off the lane in ice.
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::CryoGrenade,
+                    vel: Vec2::new(facing * 170.0, 210.0),
+                    damage: 18,
+                    lifetime: 1.1,
+                    gravity_scale: 1.0,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 46.0,
+                    blast_damage: 18,
+                    bounces: 0,
+                    homing: 0.0,
+                },
+                Sprite {
+                    image: sprites.grenade.clone(),
+                    color: Color::srgb(0.55, 0.85, 1.0),
+                    custom_size: Some(Vec2::new(7.0, 9.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y + 2.0, Z_PROJECTILES),
+            ));
+            sounds.play(commands, sounds.rocket.clone(), 0.4);
+            8.0
+        }
+        BroType::BurtBrommer => {
+            // Magic bullet: never misses, always finds the target.
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::Bullet,
+                    vel: Vec2::new(facing * 260.0, 30.0),
+                    damage: 40,
+                    lifetime: 2.5,
+                    gravity_scale: 0.0,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 0.0,
+                    blast_damage: 0,
+                    bounces: 0,
+                    homing: 500.0,
+                },
+                Sprite {
+                    image: sprites.bullet.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(11.0, 4.0)),
+                    color: Color::srgb(1.0, 0.85, 0.3),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+            ));
+            sounds.play(commands, sounds.rifle.clone(), 0.6);
+            shake.add_trauma(0.2);
+            18.0
+        }
+        BroType::SethBrondle => {
+            // The blink itself hooks into movement; leave an acid shimmer.
+            commands.spawn((
+                LevelEntity,
+                MeleeSlash {
+                    pos,
+                    half_extents: Vec2::new(9.0, 11.0),
+                    damage: 6,
+                    facing,
+                    lifetime: 0.15,
+                    applied: false,
+                    stun: 0.0,
+                    knockup: 20.0,
+                    pull: 0.0,
+                },
+                Sprite {
+                    image: sprites.slash.clone(),
+                    custom_size: Some(Vec2::new(16.0, 20.0)),
+                    color: Color::srgba(0.6, 1.0, 0.6, 0.5),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y, Z_FX),
+            ));
+            sounds.play(commands, sounds.alert.clone(), 0.4);
+            0.0
+        }
+        BroType::Broffy => {
+            // Holy water: purging flames and a blessing against death.
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::FireGrenade,
+                    vel: Vec2::new(facing * 120.0, 130.0),
+                    damage: 14,
+                    lifetime: 0.9,
+                    gravity_scale: 1.0,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 26.0,
+                    blast_damage: 14,
+                    bounces: 0,
+                    homing: 0.0,
+                },
+                Sprite {
+                    image: sprites.grenade.clone(),
+                    color: Color::srgb(0.6, 0.95, 1.0),
+                    custom_size: Some(Vec2::new(7.0, 9.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y + 2.0, Z_PROJECTILES),
+            ));
+            sounds.play(commands, sounds.rocket.clone(), 0.35);
+            7.0
+        }
+        BroType::Desperabro => {
+            // Mariachi band rolls out: the crowd dances, then the volley.
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::Mariachi,
+                    vel: Vec2::new(facing * 200.0, 0.0),
+                    damage: 0,
+                    lifetime: 0.25,
+                    gravity_scale: 0.0,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 0.0,
+                    blast_damage: 0,
+                    bounces: 0,
+                    homing: 0.0,
+                },
+                Sprite {
+                    image: sprites.slash.clone(),
+                    custom_size: Some(Vec2::new(20.0, 20.0)),
+                    color: Color::srgb(0.8, 0.4, 1.0),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x + facing * 10.0, pos.y, Z_PROJECTILES),
+            ));
+            sounds.play(commands, sounds.alert.clone(), 0.5);
+            5.0
+        }
+        BroType::BroneyRoss => {
+            // Sticky bombs: lob a pair that cling and chew.
+            for i in 0..2i32 {
+                commands.spawn((
+                    LevelEntity,
+                    Projectile {
+                        kind: ProjectileKind::C4,
+                        vel: Vec2::new(facing * (80.0 + i as f32 * 30.0), 170.0 + i as f32 * 40.0),
+                        damage: 20,
+                        lifetime: 0.6 + i as f32 * 0.15,
+                        gravity_scale: 0.9,
+                        stuck: false,
+                        smoke_timer: 0.0,
+                        blast_radius: 38.0,
+                        blast_damage: 90,
+                        bounces: 0,
+                        homing: 0.0,
+                    },
+                    Sprite {
+                        image: sprites.grenade.clone(),
+                        color: Color::srgb(1.0, 0.6, 0.3),
+                        custom_size: Some(Vec2::new(6.0, 8.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y + 2.0, Z_PROJECTILES),
+                ));
+            }
+            sounds.play(commands, sounds.rocket.clone(), 0.45);
+            10.0
+        }
+    }
+}
+
+/// Freezes a small shelf of ice into the terrain at the burst point.
+fn spawn_ice_wall(map: &mut TileMap, pos: Vec2) {
+    let (tx, ty) = TileMap::world_to_tile(pos);
+    let mut ground = ty;
+    for _ in 0..8 {
+        if map.is_solid(tx, ground) {
+            break;
+        }
+        ground -= 1;
+    }
+    if !map.is_solid(tx, ground) {
+        return;
+    }
+    for dx in -1i32..=1 {
+        for dy in 1i32..=2 {
+            let (x, y) = (tx + dx, ground + dy);
+            if map.get(x, y).kind == TileKind::Empty {
+                map.set(x.max(0) as usize, y.max(0) as usize, TileKind::Ice);
+            }
+        }
     }
 }
 
@@ -2504,8 +2882,21 @@ pub fn update_projectiles(
 
     let dt = time.delta_secs().min(0.05);
 
+    // Demolition Bro's trigger pull: blow every live demolition grenade.
+    let mut demo_blast = false;
+    if let Ok((mut player, _)) = player_q.single_mut() {
+        demo_blast = player.detonator;
+        player.detonator = false;
+    }
+
     for (entity, mut proj, mut tf, mut sprite) in &mut proj_q {
         proj.lifetime -= dt;
+
+        if demo_blast && proj.kind == ProjectileKind::DemoGrenade {
+            proj.detonate(tf.translation.truncate(), &mut explosion_writer);
+            commands.entity(entity).despawn();
+            continue;
+        }
 
         // The bomerang flies out, then steers back to the thrower's hands.
         if proj.kind == ProjectileKind::Bomerang
@@ -2592,6 +2983,53 @@ pub fn update_projectiles(
                 ProjectileKind::NeuralWave => {
                     // The sweep simply fades; its dazing happens on overlap.
                 }
+                ProjectileKind::CryoGrenade => {
+                    explosion_writer.write(ExplosionEvent {
+                        center: pos,
+                        radius: 46.0,
+                        damage: 18,
+                        damages_actors: true,
+                        stun: 4.5,
+                        shake_intensity: 0.5,
+                    });
+                    spawn_ice_wall(&mut level_world.map, pos);
+                }
+                ProjectileKind::Mariachi => {
+                    // The song ends: a fan of aimed shots finds the dancers.
+                    let base = proj.vel.normalize_or_zero();
+                    if base != Vec2::ZERO {
+                        for i in 0..6i32 {
+                            let angle = (i as f32 - 2.5) * 0.16;
+                            let dir = Vec2::new(
+                                base.x * angle.cos() - base.y * angle.sin(),
+                                base.x * angle.sin() + base.y * angle.cos(),
+                            );
+                            commands.spawn((
+                                LevelEntity,
+                                Projectile {
+                                    kind: ProjectileKind::Bullet,
+                                    vel: dir * 300.0,
+                                    damage: 12,
+                                    lifetime: 1.4,
+                                    gravity_scale: 0.0,
+                                    stuck: false,
+                                    smoke_timer: 0.0,
+                                    blast_radius: 0.0,
+                                    blast_damage: 0,
+                                    bounces: 0,
+                                    homing: 320.0,
+                                },
+                                Sprite {
+                                    image: sprites.bullet.clone(),
+                                    flip_x: dir.x < 0.0,
+                                    custom_size: Some(Vec2::new(8.0, 4.0)),
+                                    ..default()
+                                },
+                                Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+                            ));
+                        }
+                    }
+                }
                 ProjectileKind::Slug => {
                     // The slug punches through until its pierce budget runs out.
                 }
@@ -2644,6 +3082,7 @@ pub fn update_projectiles(
             if level_world.map.is_solid(tx, ty) {
                 match proj.kind {
                     ProjectileKind::Grenade
+                    | ProjectileKind::DemoGrenade
                     | ProjectileKind::FireGrenade
                     | ProjectileKind::Flashbang
                     | ProjectileKind::TurkeyBomb => {
@@ -2706,6 +3145,44 @@ pub fn update_projectiles(
                     }
                     ProjectileKind::Bomerang => {
                         // The bomerang flies over everything until it returns.
+                        break;
+                    }
+                    ProjectileKind::Mariachi => {
+                        // The band serenades straight through cover.
+                        break;
+                    }
+                    ProjectileKind::CryoGrenade => {
+                        // Shatter: freeze the crowd and wall off the lane.
+                        explosion_writer.write(ExplosionEvent {
+                            center: next_pos,
+                            radius: 46.0,
+                            damage: 18,
+                            damages_actors: true,
+                            stun: 4.5,
+                            shake_intensity: 0.5,
+                        });
+                        spawn_ice_wall(&mut level_world.map, next_pos);
+                        commands.entity(entity).despawn();
+                        break;
+                    }
+                    ProjectileKind::Acid => {
+                        // The spit chews through whatever it lands on.
+                        if let Some(res) =
+                            level_world
+                                .map
+                                .damage_tile(tx, ty, 40, DamageSource::Bullet)
+                            && res.destroyed
+                        {
+                            spawn_tile_debris(
+                                &mut commands,
+                                &sprites,
+                                &mut progress,
+                                TileMap::tile_to_world(res.x, res.y),
+                                res.old_kind,
+                                4,
+                            );
+                        }
+                        commands.entity(entity).despawn();
                         break;
                     }
                     ProjectileKind::Lawgiver => {
@@ -2824,10 +3301,7 @@ pub fn update_projectiles(
             let pos = tf.translation.truncate();
             let proj_half = Vec2::splat(3.5);
 
-            if matches!(
-                proj.kind,
-                ProjectileKind::C4 | ProjectileKind::Beacon | ProjectileKind::Tnt
-            ) {
+            if matches!(proj.kind, ProjectileKind::Beacon | ProjectileKind::Tnt) {
                 continue;
             }
 
@@ -2898,6 +3372,7 @@ pub fn update_projectiles(
                 );
             } else if let Some((mut enemy, _)) = enemy_q.iter_mut().find(|(enemy, etf)| {
                 enemy.hp > 0
+                    && proj.kind != ProjectileKind::DemoGrenade
                     && aabb_overlaps(
                         pos,
                         proj_half,
@@ -2905,7 +3380,10 @@ pub fn update_projectiles(
                         Vec2::new(ENEMY_HALF_W, ENEMY_HALF_H),
                     )
             }) {
-                if proj.kind == ProjectileKind::NeuralWave {
+                if matches!(
+                    proj.kind,
+                    ProjectileKind::NeuralWave | ProjectileKind::Mariachi
+                ) {
                     // The sweep keeps flying, dazing everyone it passes.
                     enemy.confusion = enemy.confusion.max(3.0);
                     continue;
