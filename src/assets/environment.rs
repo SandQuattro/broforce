@@ -84,17 +84,17 @@ pub fn generate_environment_sprites(images: &mut Assets<Image>) -> EnvironmentSp
 // Auto-tiled Earth & Grass (Broforce dark olive-charcoal ground + lush turf)
 // ---------------------------------------------------------------------------
 
-const EARTH_BASE: [u8; 4] = [44, 47, 34, 255];
-const EARTH_DARK: [u8; 4] = [34, 37, 27, 255];
-const EARTH_DEEP: [u8; 4] = [25, 28, 20, 255];
-const EARTH_MID: [u8; 4] = [56, 59, 43, 255];
-const EARTH_PEBBLE: [u8; 4] = [74, 72, 52, 255];
-const EARTH_RIM: [u8; 4] = [84, 78, 56, 255];
+const EARTH_BASE: [u8; 4] = [42, 44, 30, 255];
+const EARTH_DARK: [u8; 4] = [32, 34, 23, 255];
+const EARTH_DEEP: [u8; 4] = [22, 24, 16, 255];
+const EARTH_MID: [u8; 4] = [54, 56, 39, 255];
+const EARTH_PEBBLE: [u8; 4] = [74, 70, 48, 255];
+const EARTH_RIM: [u8; 4] = [84, 78, 54, 255];
 
-const GRASS_SUN: [u8; 4] = [166, 224, 52, 255];
-const GRASS_BRIGHT: [u8; 4] = [118, 194, 46, 255];
-const GRASS_MID: [u8; 4] = [74, 148, 42, 255];
-const GRASS_DARK: [u8; 4] = [42, 96, 34, 255];
+const GRASS_SUN: [u8; 4] = [174, 232, 54, 255];
+const GRASS_BRIGHT: [u8; 4] = [118, 198, 44, 255];
+const GRASS_MID: [u8; 4] = [68, 142, 38, 255];
+const GRASS_DARK: [u8; 4] = [36, 86, 28, 255];
 
 fn fill_earth_body(c: &mut Canvas, variant: usize) {
     c.rect(0, 0, 16, 16, EARTH_BASE);
@@ -192,21 +192,23 @@ fn make_earth_autotile(mask: u8, grass_top: bool, variant: usize) -> Image {
         }
     }
 
-    // Top surface: lush layered jungle turf for GrassDirt, or raw earthen rim for exposed Dirt
+    // Top surface: lush layered Broforce jungle turf overhanging dark soil
     if !has_n {
         if grass_top {
-            let overhang = [2, 4, 3, 2, 5, 3, 2, 3, 4, 6, 3, 2, 3, 4, 2, 3];
+            let overhang = [3, 6, 4, 3, 7, 5, 3, 4, 6, 7, 4, 3, 5, 6, 3, 4];
             for (x, &len) in overhang.iter().enumerate() {
                 // Respect cliff corner rounding
                 if (!has_w && x == 0) || (!has_e && x == 15) {
                     c.set(x, 0, [0, 0, 0, 0]);
-                    c.set(x, 1, GRASS_MID);
-                    c.set(x, 2, GRASS_DARK);
+                    c.set(x, 1, GRASS_BRIGHT);
+                    c.set(x, 2, GRASS_MID);
+                    c.set(x, 3, GRASS_DARK);
                     continue;
                 }
                 c.set(x, 0, if x % 3 != 1 { GRASS_SUN } else { GRASS_BRIGHT });
-                c.set(x, 1, GRASS_BRIGHT);
-                for dy in 2..len {
+                c.set(x, 1, if x % 4 == 0 { GRASS_SUN } else { GRASS_BRIGHT });
+                c.set(x, 2, GRASS_MID);
+                for dy in 3..len {
                     c.set(x, dy, if dy + 1 == len { GRASS_DARK } else { GRASS_MID });
                 }
                 if len < 15 {
@@ -249,11 +251,11 @@ fn make_dirt_cracked() -> Image {
 // Auto-tiled Stone / Military Bunker Concrete (Broforce olive-taupe fortress)
 // ---------------------------------------------------------------------------
 
-const STONE_HI: [u8; 4] = [148, 148, 118, 255];
-const STONE_MID: [u8; 4] = [108, 110, 88, 255];
-const STONE_SHADE: [u8; 4] = [74, 77, 62, 255];
-const STONE_DARK: [u8; 4] = [44, 46, 36, 255];
-const STONE_LINE: [u8; 4] = [28, 30, 24, 255];
+const STONE_HI: [u8; 4] = [146, 142, 108, 255];
+const STONE_MID: [u8; 4] = [104, 102, 76, 255];
+const STONE_SHADE: [u8; 4] = [70, 68, 50, 255];
+const STONE_DARK: [u8; 4] = [42, 42, 30, 255];
+const STONE_LINE: [u8; 4] = [24, 26, 18, 255];
 
 fn fill_stone_body(c: &mut Canvas) {
     c.rect(0, 0, 16, 16, STONE_MID);
@@ -554,29 +556,29 @@ fn make_backwall_window() -> Image {
 // ---------------------------------------------------------------------------
 
 fn make_palm_tree(tall: bool) -> Image {
-    let (w, h) = if tall { (32, 48) } else { (28, 36) };
+    let (w, h) = if tall { (42, 54) } else { (34, 40) };
     let mut c = Canvas::new(w, h);
-    let outline = [24, 28, 20, 255];
-    let trunk_dark = [76, 52, 32, 255];
-    let trunk_mid = [118, 82, 46, 255];
-    let trunk_hi = [152, 108, 62, 255];
+    let outline = [20, 28, 18, 255];
+    let trunk_dark = [74, 52, 30, 255];
+    let trunk_mid = [116, 84, 48, 255];
+    let trunk_hi = [152, 114, 66, 255];
 
-    let base_x = w as f32 * 0.48;
-    let top_y = 11usize;
+    let base_x = w as f32 * 0.5;
+    let top_y = 14usize;
     let trunk_h = h - top_y;
-    let lean = if tall { 4.0_f32 } else { -3.0_f32 };
+    let lean = if tall { 4.5_f32 } else { -3.5_f32 };
 
-    // Curved segmented trunk
+    // Curved segmented tropical palm trunk
     let mut crown_x = base_x as i32;
     for i in 0..trunk_h {
-        let t = i as f32 / trunk_h as f32; // 0 = top, 1 = bottom
+        let t = i as f32 / trunk_h as f32;
         let curve = (1.0 - t) * (1.0 - t) * lean;
         let x = (base_x + curve).round() as i32;
         let y = top_y + i;
         if i == 0 {
             crown_x = x;
         }
-        let half = if t > 0.78 { 2 } else { 1 };
+        let half = if t > 0.72 { 2 } else { 1 };
         let x0 = (x - half - 1).max(0) as usize;
         let span = (half * 2 + 3) as usize;
         c.rect(x0, y, span, 1, outline);
@@ -596,16 +598,18 @@ fn make_palm_tree(tall: bool) -> Image {
         );
     }
 
-    // Lush layered palm fronds radiating from crown (matches ref_max.jpg!)
+    // Lush thick layered Broforce palm fronds radiating from crown (matches ref_max.jpg!)
     let fronds: &[(i32, i32, i32)] = &[
-        (-13, -3, 7),
-        (-11, -7, 4),
-        (-7, -10, 2),
-        (13, -3, 7),
-        (11, -7, 4),
-        (7, -10, 2),
-        (-9, 2, 8),
-        (9, 2, 8),
+        (-17, -4, 11),
+        (-15, -9, 6),
+        (-10, -12, 3),
+        (17, -4, 11),
+        (15, -9, 6),
+        (10, -12, 3),
+        (-12, 2, 11),
+        (12, 2, 11),
+        (-4, -12, 2),
+        (4, -12, 2),
     ];
     for &(dx, peak_y, droop) in fronds {
         let steps = dx.abs().max(1);
@@ -613,34 +617,40 @@ fn make_palm_tree(tall: bool) -> Image {
         for s in 0..=steps {
             let frac = s as f32 / steps as f32;
             let px = crown_x + dir * s;
-            let arc = (peak_y as f32) * (1.0 - (frac * 1.4 - 0.35).powi(2))
+            let arc = (peak_y as f32) * (1.0 - (frac * 1.42 - 0.36).powi(2))
                 + (droop as f32) * frac * frac;
             let py = top_y as i32 + arc.round() as i32;
-            if px >= 1 && px < w as i32 - 1 && py >= 1 && py < h as i32 - 2 {
+            if px >= 1 && px < w as i32 - 2 && py >= 1 && py < h as i32 - 3 {
                 let u = px as usize;
                 let v = py as usize;
-                c.rect(u, v.saturating_sub(1), 2, 4, outline);
+                let blade_len = if frac > 0.25 && frac < 0.85 { 3 } else { 2 };
                 c.rect(
                     u,
                     v,
                     2,
                     1,
-                    if frac < 0.55 { GRASS_SUN } else { GRASS_BRIGHT },
+                    if frac < 0.6 { GRASS_SUN } else { GRASS_BRIGHT },
                 );
                 c.rect(u, v + 1, 2, 1, GRASS_MID);
-                if s % 2 == 0 && v + 2 < h {
-                    c.set(u, v + 2, GRASS_DARK);
+                if blade_len == 3 && v + 2 < h {
+                    c.rect(u, v + 2, 2, 1, GRASS_DARK);
+                }
+                // Drooping leaflet teeth underneath
+                if s % 3 == 1 && v + 3 < h {
+                    c.set(u, v + 3, GRASS_DARK);
                 }
             }
         }
     }
 
-    // Hanging liana vine under crown
-    let vx = (crown_x - 3).max(2) as usize;
-    for vy in (top_y + 3)..(top_y + 13).min(h - 2) {
-        c.set(vx, vy, if vy % 2 == 0 { GRASS_MID } else { GRASS_DARK });
+    // Hanging jungle lianas draping from fronds (iconic Broforce look!)
+    for &(ox, len) in &[(-6i32, 14usize), (5, 11), (-2, 9)] {
+        let vx = (crown_x + ox).clamp(2, w as i32 - 3) as usize;
+        for vy in (top_y + 2)..(top_y + 2 + len).min(h - 2) {
+            c.set(vx, vy, if vy % 2 == 0 { GRASS_MID } else { GRASS_DARK });
+        }
     }
-    // Coconuts tucked under fronds
+    // Coconuts tucked under crown
     let cx = crown_x.max(2) as usize;
     c.rect(cx.saturating_sub(2), top_y + 1, 2, 2, trunk_dark);
     c.rect(cx + 1, top_y + 1, 2, 2, trunk_dark);
@@ -649,20 +659,33 @@ fn make_palm_tree(tall: bool) -> Image {
 }
 
 fn make_bush() -> Image {
-    let mut c = Canvas::new(16, 10);
-    let outline = [22, 28, 18, 255];
-    // Leafy fern fan
-    c.rect(2, 5, 12, 5, outline);
-    c.rect(4, 3, 8, 6, outline);
-    c.rect(3, 6, 10, 4, GRASS_DARK);
-    c.rect(4, 4, 8, 4, GRASS_MID);
-    c.rect(5, 3, 6, 2, GRASS_BRIGHT);
-    // Sunlit leaf tips
-    c.set(2, 5, GRASS_BRIGHT);
-    c.set(5, 2, GRASS_SUN);
-    c.set(8, 2, GRASS_SUN);
-    c.set(11, 3, GRASS_BRIGHT);
-    c.set(13, 5, GRASS_BRIGHT);
+    let mut c = Canvas::new(18, 12);
+    // Broad tropical fern fronds (like the ferns in ref_max.jpg!)
+    for &(dx, rise) in &[(-7i32, 4i32), (-4, 7), (0, 8), (4, 7), (7, 4)] {
+        let steps = dx.abs().max(4);
+        for s in 0..=steps {
+            let t = s as f32 / steps as f32;
+            let px = (9.0 + dx as f32 * t).round() as usize;
+            let py =
+                (11.0 - (rise as f32) * (1.0 - (t - 0.5).powi(2) * 2.4)).clamp(1.0, 11.0) as usize;
+            if px < 17 {
+                c.rect(
+                    px,
+                    py,
+                    2,
+                    1,
+                    if t > 0.65 { GRASS_SUN } else { GRASS_BRIGHT },
+                );
+                if py + 1 < 12 {
+                    c.rect(px, py + 1, 2, 1, GRASS_MID);
+                }
+                if py + 2 < 12 {
+                    c.set(px, py + 2, GRASS_DARK);
+                }
+            }
+        }
+    }
+    c.rect(6, 9, 6, 3, GRASS_DARK);
     c.into_image()
 }
 
@@ -749,43 +772,64 @@ fn make_outpost_banner() -> Image {
 // Tropical Daylight Sky & Misty Blue-Teal Jungle Parallax (Broforce palette!)
 // ---------------------------------------------------------------------------
 
+fn draw_pixel_disc(c: &mut Canvas, cx: i32, cy: i32, r: i32, col: [u8; 4]) {
+    let r2 = r * r;
+    for dy in -r..=r {
+        for dx in -r..=r {
+            if dx * dx + dy * dy <= r2 {
+                let x = cx + dx;
+                let y = cy + dy;
+                if x >= 0 && y >= 0 {
+                    c.set(x as usize, y as usize, col);
+                }
+            }
+        }
+    }
+}
+
 pub fn make_tropical_sky() -> Image {
     let mut c = Canvas::new(512, 512);
-    // Crisp sunlit tropical blue gradient (high contrast behind dark foreground earth!)
+    // Vibrant Broforce azure-cerulean sky gradient (matches ref_max.jpg & ref_1.jpg!)
     let stops = [
-        (0, [36, 152, 248]),
-        (136, [66, 184, 255]),
-        (248, [108, 210, 255]),
-        (340, [154, 232, 255]),
-        (512, [176, 238, 255]),
+        (0, [44, 162, 254]),
+        (160, [68, 186, 255]),
+        (280, [104, 210, 255]),
+        (380, [148, 232, 255]),
+        (512, [176, 240, 255]),
     ];
     for &[(a, from), (b, to)] in stops.array_windows() {
-        for y in (a..b).step_by(4) {
+        for y in (a..b).step_by(2) {
             let ch = |i: usize| ((from[i] * (b - y) + to[i] * (y - a)) / (b - a)) as u8;
-            c.rect(0, y, 512, 4, [ch(0), ch(1), ch(2), 255]);
+            c.rect(0, y, 512, 2, [ch(0), ch(1), ch(2), 255]);
         }
     }
 
-    // Soft puffy pixel cumulus clouds
-    let cloud_hi = [226, 248, 255, 255];
-    let cloud_mid = [174, 228, 255, 255];
-    let cloud_lo = [132, 206, 248, 255];
-    for &(x, y, w) in &[
-        (24, 178, 86),
-        (172, 212, 118),
-        (320, 166, 94),
-        (418, 228, 82),
-        (92, 254, 72),
+    // Soft billowing cumulus cloud banks along the lower horizon (organic rounded domes!)
+    let cloud_lo = [132, 210, 252, 255];
+    let cloud_mid = [174, 230, 255, 255];
+    let cloud_hi = [220, 246, 255, 255];
+    for &(bx, by, scale) in &[
+        (48i32, 316i32, 18i32),
+        (146, 304, 24),
+        (246, 294, 28),
+        (352, 312, 22),
+        (454, 300, 25),
     ] {
-        c.rect(x + w / 4, y - 14, w / 3, 14, cloud_hi);
-        c.rect(x + w / 8, y - 8, w * 2 / 3, 10, cloud_hi);
-        c.rect(x, y, w, 6, cloud_mid);
-        c.rect(x + w / 10, y + 6, w * 4 / 5, 4, cloud_lo);
+        // Base shadow lobes
+        draw_pixel_disc(&mut c, bx - scale, by + 6, scale * 3 / 4, cloud_lo);
+        draw_pixel_disc(&mut c, bx, by + 2, scale, cloud_lo);
+        draw_pixel_disc(&mut c, bx + scale, by + 5, scale * 4 / 5, cloud_lo);
+        // Sunlit mid & upper cumulus puffs
+        draw_pixel_disc(&mut c, bx - scale * 3 / 4, by, scale * 2 / 3, cloud_mid);
+        draw_pixel_disc(&mut c, bx + 2, by - 6, scale * 5 / 6, cloud_mid);
+        draw_pixel_disc(&mut c, bx + scale * 3 / 4, by - 1, scale * 2 / 3, cloud_mid);
+        draw_pixel_disc(&mut c, bx - 4, by - 10, scale / 2, cloud_hi);
+        draw_pixel_disc(&mut c, bx + scale / 2, by - 7, scale * 2 / 5, cloud_hi);
     }
 
-    // Tiny white seabirds high in the sky (just like ref_max.jpg!)
+    // Tiny white tropical seabirds high in the clear blue sky (just like ref_max.jpg!)
     let bird = [245, 252, 255, 255];
-    for &(x, y) in &[(72, 148), (84, 144), (264, 134), (275, 138), (432, 152)] {
+    for &(x, y) in &[(72, 212), (86, 206), (264, 198), (278, 202), (432, 216)] {
         c.rect(x, y, 2, 1, bird);
         c.rect(x + 2, y + 1, 2, 1, bird);
         c.rect(x + 4, y, 2, 1, bird);
@@ -795,113 +839,130 @@ pub fn make_tropical_sky() -> Image {
 
 pub fn make_tropical_mountains() -> Image {
     let mut c = Canvas::new(512, 256);
-    // Atmospheric sky-blue distant jungle cliffs & misty palm hills
-    let far = [
-        (0, 74),
-        (48, 42),
-        (92, 68),
-        (134, 86),
-        (184, 48),
-        (232, 34),
-        (288, 78),
-        (338, 56),
-        (388, 82),
-        (434, 40),
-        (476, 62),
-        (512, 74),
-    ];
-    let mid = [
-        (0, 104),
-        (52, 84),
-        (96, 64),
-        (146, 98),
-        (202, 118),
-        (256, 86),
-        (314, 72),
-        (368, 104),
-        (430, 82),
-        (478, 96),
-        (512, 104),
-    ];
+    // Smooth organic tropical karst mountains & misty jungle hills (NO sawtooth triangles!)
+    let far_col = [94, 174, 226, 255];
+    let far_lit = [114, 192, 240, 255];
+    let mid_col = [66, 142, 198, 255];
+    let mid_hi = [82, 158, 212, 255];
 
-    for (peaks, body, lit) in [
-        (&far[..], [96, 178, 228, 255], [122, 198, 240, 255]),
-        (&mid[..], [68, 148, 202, 255], [88, 168, 218, 255]),
-    ] {
-        for edge in peaks.windows(2) {
-            let (x0, y0) = edge[0];
-            let (x1, y1) = edge[1];
-            for x in x0..x1 {
-                let top = (y0 * (x1 - x) + y1 * (x - x0)) / (x1 - x0) + (x * 5 / 7 + x / 9) % 3;
-                c.rect(x, top, 1, 256 - top, body);
-                if y0 > y1 {
-                    c.rect(x, top, 1, 6 + (x % 4), lit);
-                }
-            }
+    // Far misty mountain ridge (rounded organic karst domes via layered harmonics)
+    for x in 0..512 {
+        let p = std::f32::consts::TAU * x as f32 / 512.0;
+        let h = 92.0
+            - 36.0 * (p * 2.0 + 0.4).sin().max(0.0).powf(0.75)
+            - 24.0 * (p * 3.0 + 2.1).cos().max(0.0).powf(0.85)
+            - 14.0 * (p * 5.0 - 0.7).sin().abs()
+            + 3.0 * (p * 29.0).sin();
+        let top = (h.round() as usize).clamp(18, 200);
+        c.rect(x, top, 1, 256 - top, far_col);
+        c.rect(x, top, 1, 4, far_lit);
+    }
+
+    // Mid-distance lush jungle hills with soft canopy texture
+    for x in 0..512 {
+        let p = std::f32::consts::TAU * x as f32 / 512.0;
+        let h = 128.0
+            - 28.0 * (p * 2.0 + 2.2).sin().max(0.0).powf(0.8)
+            - 20.0 * (p * 4.0 + 0.6).cos().abs()
+            - 8.0 * (p * 11.0).sin().abs()
+            - 4.0 * (p * 37.0).cos().abs();
+        let top = (h.round() as usize).clamp(48, 220);
+        c.rect(x, top, 1, 256 - top, mid_col);
+        if (x / 3) % 4 == 0 {
+            c.rect(x, top, 2, 3, mid_hi);
         }
     }
 
-    // Misty distant palm silhouettes crowning the mid cliffs
-    let palm_col = [58, 134, 188, 255];
-    for &(px, py) in &[(94, 52), (264, 74), (318, 60), (434, 70)] {
-        c.rect(px, py, 2, 24, palm_col);
-        c.rect(px - 8, py - 2, 18, 3, palm_col);
-        c.rect(px - 6, py - 5, 14, 3, palm_col);
-        c.rect(px - 10, py + 1, 4, 3, palm_col);
-        c.rect(px + 8, py + 1, 4, 3, palm_col);
-    }
-
-    // Distant watchtower silhouette in atmospheric haze
-    let tower = [56, 128, 180, 255];
-    for &(tx, ty) in &[(168, 80), (392, 74)] {
-        c.rect(tx, ty, 3, 96, tower);
-        c.rect(tx + 9, ty, 3, 96, tower);
-        c.rect(tx - 3, ty, 18, 3, tower);
-        c.rect(tx - 1, ty - 7, 14, 7, tower);
-        c.rect(tx + 5, ty - 16, 1, 9, tower);
+    // Soft distant jungle tree crowns along mid ridges (organic rounded clusters, never T-sticks!)
+    for &(cx, cy, r) in &[
+        (36i32, 112i32, 12i32),
+        (92, 92, 14),
+        (164, 116, 13),
+        (232, 94, 15),
+        (312, 108, 12),
+        (384, 88, 16),
+        (458, 106, 14),
+    ] {
+        draw_pixel_disc(&mut c, cx, cy, r, mid_col);
+        draw_pixel_disc(&mut c, cx - r / 2, cy + 3, r * 3 / 4, mid_col);
+        draw_pixel_disc(&mut c, cx + r / 2, cy + 4, r * 3 / 4, mid_col);
+        draw_pixel_disc(&mut c, cx - 2, cy - r / 3, r / 2, mid_hi);
     }
     c.into_image()
 }
 
 pub fn make_tropical_jungle_trees() -> Image {
     let mut c = Canvas::new(512, 192);
-    // Cool teal-blue misty midground jungle (clearly behind dark olive foreground!)
-    let mid = [52, 118, 158, 255];
-    let dark = [38, 92, 128, 255];
-    let deep = [30, 72, 102, 255];
+    // Soft atmospheric slate-blue midground jungle canopy (clearly recedes behind vibrant foreground!)
+    let hi = [64, 130, 174, 255];
+    let mid = [48, 108, 152, 255];
+    let dark = [36, 86, 124, 255];
+    let deep = [28, 68, 102, 255];
 
-    for x in 0..512 {
+    // Dense rolling jungle canopy base
+    let mut tops = [80usize; 512];
+    for (x, top_slot) in tops.iter_mut().enumerate() {
         let phase = std::f32::consts::TAU * x as f32 / 512.0;
-        let top = (68.0 + 16.0 * (phase * 3.0).sin() + 9.0 * (phase * 7.0).sin()
-            - 10.0 * (phase * 17.0).cos().abs()
-            + 3.0 * (phase * 67.0).sin()) as usize;
+        let top = (78.0 + 18.0 * (phase * 3.0).sin() + 9.0 * (phase * 7.0).sin()
+            - 10.0 * (phase * 15.0).cos().abs()
+            + 2.0 * (phase * 47.0).sin())
+        .clamp(32.0, 136.0) as usize;
+        *top_slot = top;
         c.rect(x, top, 1, 192 - top, mid);
-        c.rect(x, top + 14 + (x / 5) % 4, 1, 192, dark);
-        c.rect(x, top + 42 + (x / 7) % 5, 1, 192, deep);
+        c.rect(x, top, 1, 4, hi);
+        c.rect(x, top + 18 + (x / 5) % 5, 1, 192, dark);
+        c.rect(x, top + 48 + (x / 7) % 6, 1, 192, deep);
     }
 
-    // Layered palm trees & fronds silhouetted in cool jungle blue
-    for &(x, y) in &[
-        (30, 44),
-        (78, 28),
-        (142, 46),
-        (214, 22),
-        (268, 40),
-        (332, 26),
-        (394, 42),
-        (456, 30),
+    // Soft organic tree-crown domes anchored directly ON the canopy ridge (never floating!)
+    for &(cx, r) in &[
+        (26i32, 13i32),
+        (118, 15),
+        (194, 14),
+        (292, 16),
+        (372, 13),
+        (468, 15),
     ] {
-        for i in 0..92 {
-            c.rect(x - 1 + i * i / 680, y + i, 3 + i / 32, 1, dark);
+        let cy = tops[cx as usize] as i32 + 4;
+        draw_pixel_disc(&mut c, cx, cy, r, mid);
+        draw_pixel_disc(&mut c, cx - r / 2, cy + 5, r * 3 / 4, mid);
+        draw_pixel_disc(&mut c, cx + r / 2, cy + 5, r * 3 / 4, mid);
+        draw_pixel_disc(&mut c, cx - 2, cy - r / 3, r / 2, hi);
+    }
+
+    // Natural outward-fanning misty palm tree silhouettes in midground blue-teal
+    for &(x, y, lean) in &[
+        (54i32, 42i32, 1i32),
+        (156, 36, -1),
+        (246, 30, 1),
+        (338, 38, -1),
+        (428, 32, 1),
+    ] {
+        for i in 0..96 {
+            let curve = lean * (i * i) / 700;
+            let px = x + curve;
+            if (2..508).contains(&px) && y + i < 192 {
+                c.rect(
+                    px as usize,
+                    (y + i) as usize,
+                    2 + (i as usize) / 48,
+                    1,
+                    dark,
+                );
+            }
         }
+        // Outward-arching feathery palm fronds (natural fan, never hooked umbrella!)
         for direction in [-1, 1] {
-            for (len, rise) in [(24, 9), (16, 15), (18, 1), (11, -5)] {
-                for i in 0..len {
-                    let px = x as i32 + direction * i;
-                    let py = y as i32 + i * (i - rise * 2) / len;
-                    let width = if i < 2 || i + 2 >= len { 2 } else { 4 + i % 3 };
-                    if (0..512).contains(&px) && (0..192).contains(&py) {
-                        c.rect(px as usize, py as usize, 1, width as usize, dark);
+            for &(len, lift, droop) in &[(20i32, 9i32, 4i32), (17, 13, 1), (18, 3, 7), (12, 15, -2)]
+            {
+                for s in 0..=len {
+                    let frac = s as f32 / len as f32;
+                    let px = x + direction * s;
+                    let py = y - ((lift as f32) * (1.0 - frac * 0.45) * frac.sqrt()).round() as i32
+                        + ((droop as f32) * frac * frac).round() as i32;
+                    let thick = if s < 2 || s + 2 >= len { 2 } else { 3 };
+                    if (0..512).contains(&px) && (0..188).contains(&py) {
+                        c.rect(px as usize, py as usize, 1, thick, dark);
                     }
                 }
             }

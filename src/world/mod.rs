@@ -277,13 +277,16 @@ pub fn compute_backwalls(map: &TileMap) -> Vec<BackwallKind> {
                 continue;
             }
 
-            // Detect interior bunker / guardhouse / tower rooms for empty & ladder cells:
+            // Detect interior bunker / cavern / spike-alcove rooms:
             // Needs a solid roof above AND solid floor below AND walls/ladders framing both sides.
-            if matches!(kind, TileKind::Empty | TileKind::Ladder) {
+            if matches!(kind, TileKind::Empty | TileKind::Ladder | TileKind::Spikes) {
                 let mut roof = false;
+                let mut dirt_roof = false;
                 for dy in 1..=5 {
-                    if map.get_kind(ix, iy + dy).is_solid() {
+                    let k = map.get_kind(ix, iy + dy);
+                    if k.is_solid() {
                         roof = true;
+                        dirt_roof = matches!(k, TileKind::Dirt | TileKind::GrassDirt);
                         break;
                     }
                 }
@@ -320,15 +323,19 @@ pub fn compute_backwalls(map: &TileMap) -> Vec<BackwallKind> {
                 }
 
                 if wall_left && wall_right {
-                    let is_window = kind == TileKind::Empty
-                        && map.get_kind(ix, iy - 1) == TileKind::Empty
-                        && map.get_kind(ix, iy + 1) == TileKind::Empty
-                        && (x + y * 3) % 5 == 0;
-                    grid[idx] = if is_window {
-                        BackwallKind::BunkerWindow
+                    if kind == TileKind::Spikes && dirt_roof {
+                        grid[idx] = BackwallKind::Earth;
                     } else {
-                        BackwallKind::Bunker
-                    };
+                        let is_window = kind == TileKind::Empty
+                            && map.get_kind(ix, iy - 1) == TileKind::Empty
+                            && map.get_kind(ix, iy + 1) == TileKind::Empty
+                            && (x + y * 3) % 5 == 0;
+                        grid[idx] = if is_window {
+                            BackwallKind::BunkerWindow
+                        } else {
+                            BackwallKind::Bunker
+                        };
+                    }
                 }
             }
         }
@@ -376,7 +383,7 @@ fn spawn_environment_decor(
     player_spawn: Vec2,
     helicopter_pos: Vec2,
 ) {
-    let mut last_palm_x: i32 = -10;
+    let mut placed_palm_xs: Vec<i32> = Vec::new();
 
     for y in 1..map.height.saturating_sub(3) {
         for x in 1..map.width.saturating_sub(1) {
@@ -388,7 +395,7 @@ fn spawn_environment_decor(
             let hash = (x * 37 + y * 53 + x * y * 11) % 100;
             let world_pos = TileMap::tile_to_world(x, y);
 
-            // 1. Palm trees & jungle bushes on open sunlit GrassDirt turf
+            // 1. Lush tropical palm trees, ferns & grey drum stacks on open sunlit GrassDirt turf
             if kind == TileKind::GrassDirt
                 && above == TileKind::Empty
                 && backwalls[(y + 1) * map.width + x] == BackwallKind::None
@@ -396,15 +403,16 @@ fn spawn_environment_decor(
                 let clear_sky = map.get_kind(ix, iy + 2) == TileKind::Empty
                     && map.get_kind(ix, iy + 3) == TileKind::Empty
                     && map.get_kind(ix, iy + 4) == TileKind::Empty;
-                let away_from_lz = (world_pos.x - helicopter_pos.x).abs() > 40.0;
+                let away_from_lz = (world_pos.x - helicopter_pos.x).abs() > 36.0;
+                let spaced_from_palms = placed_palm_xs.iter().all(|&px| (ix - px).abs() >= 4);
 
-                if clear_sky && away_from_lz && ix - last_palm_x >= 5 && hash < 34 {
-                    last_palm_x = ix;
-                    let tall = hash % 2 == 0;
+                if clear_sky && away_from_lz && spaced_from_palms && hash < 68 {
+                    placed_palm_xs.push(ix);
+                    let tall = (x + y) % 2 == 0;
                     let (tex, size) = if tall {
-                        (sprites.env.palm_tall.clone(), Vec2::new(32.0, 48.0))
+                        (sprites.env.palm_tall.clone(), Vec2::new(42.0, 54.0))
                     } else {
-                        (sprites.env.palm_short.clone(), Vec2::new(28.0, 36.0))
+                        (sprites.env.palm_short.clone(), Vec2::new(34.0, 40.0))
                     };
                     commands.spawn((
                         LevelEntity,
@@ -420,20 +428,35 @@ fn spawn_environment_decor(
                             Z_DECOR_BG,
                         ),
                     ));
-                } else if (world_pos.x - player_spawn.x).abs() > 14.0 && (34..62).contains(&hash) {
+                } else if (world_pos.x - player_spawn.x).abs() > 14.0 && (68..86).contains(&hash) {
                     commands.spawn((
                         LevelEntity,
                         Sprite {
                             image: sprites.env.bush.clone(),
                             flip_x: x % 2 == 0,
-                            custom_size: Some(Vec2::new(16.0, 10.0)),
+                            custom_size: Some(Vec2::new(18.0, 12.0)),
                             ..default()
                         },
                         Transform::from_xyz(
                             world_pos.x,
-                            world_pos.y + TILE_SIZE * 0.5 + 4.0,
+                            world_pos.y + TILE_SIZE * 0.5 + 5.0,
                             Z_DECOR_BG + 0.5,
                         ),
+                    ));
+                } else if (world_pos.x - player_spawn.x).abs() > 28.0
+                    && away_from_lz
+                    && (86..96).contains(&hash)
+                {
+                    // Iconic Broforce grey steel drum stack along cliff ledges (matches ref_max.jpg!)
+                    commands.spawn((
+                        LevelEntity,
+                        Sprite {
+                            image: sprites.env.bg_drums.clone(),
+                            flip_x: x % 2 == 0,
+                            custom_size: Some(Vec2::splat(16.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(world_pos.x, world_pos.y + TILE_SIZE, Z_DECOR_BG + 0.4),
                     ));
                 }
             }
@@ -465,14 +488,14 @@ fn spawn_environment_decor(
                 ));
             }
 
-            // 3. Background bunker props (grey industrial drums & dark supply crates)
+            // 3. Background bunker props (grey industrial drums & warm wooden supply crates)
             if kind == TileKind::Empty
                 && below.is_solid()
                 && matches!(
                     backwalls[y * map.width + x],
                     BackwallKind::Bunker | BackwallKind::BunkerWindow
                 )
-                && hash % 5 == 0
+                && hash % 3 == 0
             {
                 let tex = if hash % 2 == 0 {
                     sprites.env.bg_drums.clone()

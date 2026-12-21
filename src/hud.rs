@@ -425,12 +425,12 @@ fn redraw(
     }
 
     // -----------------------------------------------------------------------
-    // 1. Iconic Broforce Bottom-Left Portrait HUD (modeled on ref_1/2/3.jpg!)
+    // 1. Sleek Broforce Bottom-Left Portrait HUD (modeled on ref_1/2/3.jpg!)
     // -----------------------------------------------------------------------
     let plate_x = 34usize;
-    let plate_y = 205usize;
-    let plate_h = 28usize;
-    let plate_w = 136usize;
+    let plate_y = 207usize;
+    let plate_h = 26usize;
+    let plate_w = 114usize;
     for row in 0..plate_h {
         let slant = (plate_h - row) / 3;
         c.rect(plate_x, plate_y + row, plate_w - slant, 1, PANEL_BG);
@@ -438,41 +438,44 @@ fn redraw(
     c.rect(plate_x, plate_y, plate_w - plate_h / 3, 2, GOLD);
     c.rect(plate_x, plate_y + plate_h - 1, plate_w, 1, BLACK);
 
-    c.rect(5, 202, 30, 32, BLACK);
-    c.rect(6, 203, 28, 30, GOLD);
-    draw_bro_portrait(&mut c, view.bro, 7, 205);
+    c.rect(5, 203, 30, 32, BLACK);
+    c.rect(6, 204, 28, 30, GOLD);
+    draw_bro_portrait(&mut c, view.bro, 7, 206);
 
-    let short_name: String = view.bro.name().chars().take(18).collect();
-    label(&mut c, 39, 209, &short_name, 1, IVORY);
+    let short_name: String = view.bro.name().chars().take(15).collect();
+    label(&mut c, 39, 211, &short_name, 1, IVORY);
 
-    draw_heart(&mut c, 39, 222);
-    label(&mut c, 48, 221, &format!("X{}", view.lives), 1, IVORY);
+    draw_heart(&mut c, 39, 223);
+    label(&mut c, 48, 222, &format!("X{}", view.lives), 1, IVORY);
 
     let max_sp = view.bro.max_specials().max(1) as usize;
     for i in 0..max_sp {
-        draw_special_pip(&mut c, 72 + i * 9, 220, i < view.charges.max(0) as usize);
+        draw_special_pip(&mut c, 70 + i * 9, 221, i < view.charges.max(0) as usize);
     }
     if !view.buff_tag.is_empty() {
-        label(&mut c, 108, 221, view.buff_tag, 1, MINT);
+        label(&mut c, 102, 222, view.buff_tag, 1, MINT);
     }
 
     // -----------------------------------------------------------------------
-    // 2. Compact Top-Right Extraction Route Strip
+    // 2. Compact Top-Right Extraction Route Strip (auto-sized, never clips!)
     // -----------------------------------------------------------------------
-    c.rect(300, 6, 120, 21, PANEL_BG);
-    c.rect(300, 6, 120, 1, GOLD);
-    label(
-        &mut c,
-        305,
-        9,
-        &format!("{:02} {}", view.stage + 1, level.level_name),
-        1,
-        IVORY,
-    );
-    c.rect(306, 20, 96, 2, SLATE);
-    c.rect(306, 20, view.distance, 2, MINT);
-    c.rect(305 + view.distance, 18, 3, 6, IVORY);
-    label(&mut c, 408, 17, ">", 1, GOLD);
+    let clean_name = level
+        .level_name
+        .split_once(": ")
+        .map(|(_, rest)| rest)
+        .unwrap_or(&level.level_name);
+    let stage_hdr = format!("{:02} {}", view.stage + 1, clean_name);
+    let box_w = (stage_hdr.len() * 6 + 14).clamp(114, 156);
+    let box_x = 420usize.saturating_sub(box_w);
+    c.rect(box_x, 6, box_w, 20, PANEL_BG);
+    c.rect(box_x, 6, box_w, 1, GOLD);
+    label(&mut c, box_x + 6, 9, &stage_hdr, 1, IVORY);
+    let bar_w = box_w.saturating_sub(24);
+    let dist_px = (view.distance * bar_w / 96).min(bar_w);
+    c.rect(box_x + 6, 19, bar_w, 2, SLATE);
+    c.rect(box_x + 6, 19, dist_px, 2, MINT);
+    c.rect(box_x + 5 + dist_px, 17, 3, 6, IVORY);
+    label(&mut c, box_x + box_w - 11, 16, ">", 1, GOLD);
 
     // -----------------------------------------------------------------------
     // 2b. Boss Health Bar (top-center while Iron Rhino or Sky Fortress is active)
@@ -547,37 +550,17 @@ fn redraw(
             centered_outlined(&mut c, 77, &progress.banner_subtext, 1, IVORY);
         }
 
-        let hints: &[(&str, &str)] = if view.gamepad {
-            &[
-                ("A", "JMP"),
-                ("X", "FIR"),
-                ("Y", "SPC"),
-                ("B", "KNF"),
-                ("ST", "PAU"),
-            ]
+        // Minimal unobtrusive corner pause hint (keeps bottom screen clean like Broforce!)
+        let (k_txt, a_txt) = if view.gamepad {
+            ("START", "MENU")
         } else {
-            &[
-                ("WASD", "MOV"),
-                ("SPC", "JMP"),
-                ("J", "FIR"),
-                ("L", "SPC"),
-                ("E", "KNF"),
-                ("ESC", "MENU"),
-            ]
+            ("ESC", "MENU")
         };
-        let width: usize = hints
-            .iter()
-            .map(|(key, action)| (key.len() + action.len()) * 6 + 9)
-            .sum::<usize>()
-            + 6;
-        let mut x = 420usize.saturating_sub(width);
-        c.rect(x, 221, width, 13, PANEL_BG);
-        for (key, action) in hints {
-            label(&mut c, x + 4, 224, key, 1, GOLD);
-            x += key.len() * 6 + 5;
-            label(&mut c, x + 2, 224, action, 1, IVORY);
-            x += action.len() * 6 + 4;
-        }
+        let pill_w = (k_txt.len() + a_txt.len()) * 6 + 15;
+        let px = 420usize.saturating_sub(pill_w);
+        c.rect(px, 223, pill_w, 12, [16, 17, 24, 175]);
+        label(&mut c, px + 4, 226, k_txt, 1, GOLD);
+        label(&mut c, px + 4 + k_txt.len() * 6 + 5, 226, a_txt, 1, IVORY);
     }
     sprite.image = images.add(c.into_image());
     *previous = Some(view);
