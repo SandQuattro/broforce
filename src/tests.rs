@@ -342,6 +342,7 @@ fn each_special_spends_one_charge_and_requires_ammo() {
         (Broracus, FireGrenade, 1),
         (Brodell, Beacon, 1),
         (BroHard, Flashbang, 1),
+        (MacBrover, TurkeyBomb, 1),
     ] {
         let mut app = game();
         let mut progress = app.world_mut().resource_mut::<GameProgress>();
@@ -517,6 +518,121 @@ fn enemy_bullet_in_flight(app: &mut App) -> bool {
         .query::<&entities::combat::Projectile>()
         .iter(world)
         .any(|p| p.kind == entities::combat::ProjectileKind::EnemyBullet)
+}
+
+#[test]
+fn turkey_bomb_lures_a_patrol_and_explodes() {
+    use entities::combat::{ProjectileKind::TurkeyBomb as TurkeyProj, TurkeyBomb};
+    use entities::enemy::spawn_enemy;
+    use world::levels::EnemySpawnKind;
+    let mut app = game();
+    let id = player(&mut app);
+    // Flat yard with open ground on both sides of the trap.
+    let mut map = TileMap::new(20, 7);
+    for x in 0..20 {
+        map.set(x, 0, TileKind::Bedrock);
+        if x > 0 {
+            map.set(x, 1, TileKind::Dirt);
+        }
+    }
+    app.world_mut().resource_mut::<LevelWorld>().map = map;
+    app.world_mut()
+        .get_mut::<Transform>(id)
+        .unwrap()
+        .translation = TileMap::tile_to_world(2, 2).extend(12.0);
+    {
+        let mut progress = app.world_mut().resource_mut::<GameProgress>();
+        progress.current_bro = entities::bro::BroType::MacBrover;
+        progress.checkpoint_reached = true;
+    }
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    // Strip the stock level's actors: only our patrol and our trap remain.
+    let level_enemies: Vec<Entity> = {
+        let world = app.world_mut();
+        world
+            .query_filtered::<Entity, With<entities::enemy::Enemy>>()
+            .iter(world)
+            .collect()
+    };
+    let level_props: Vec<Entity> = {
+        let world = app.world_mut();
+        let barrels = world
+            .query_filtered::<Entity, With<ExplosiveBarrel>>()
+            .iter(world)
+            .collect::<Vec<_>>();
+        let cages = world
+            .query_filtered::<Entity, With<entities::props::BroCage>>()
+            .iter(world)
+            .collect::<Vec<_>>();
+        barrels.into_iter().chain(cages).collect()
+    };
+    for e in level_enemies.into_iter().chain(level_props) {
+        app.world_mut().despawn(e);
+    }
+    let mut commands = app.world_mut().commands();
+    spawn_enemy(
+        &mut commands,
+        &sprites,
+        TileMap::tile_to_world(12, 2),
+        EnemySpawnKind::Grunt,
+    );
+    app.world_mut().flush();
+    press(&mut app, KeyCode::KeyL);
+    frames(&mut app, 30);
+
+    // The turkey settles near the throwing arc; the patrol must drift toward it
+    // instead of marching off to the far wall.
+    let world = app.world_mut();
+    let turkey_x = world
+        .query_filtered::<&Transform, With<TurkeyBomb>>()
+        .iter(world)
+        .map(|t| t.translation.x)
+        .next()
+        .expect("turkey bomb must be alive");
+    let enemy_drift = |app: &mut App| {
+        let world = app.world_mut();
+        world
+            .query_filtered::<&Transform, (With<entities::enemy::Enemy>, Without<TurkeyBomb>)>()
+            .iter(world)
+            .map(|t| t.translation.x)
+            .next()
+            .unwrap()
+    };
+    let before = enemy_drift(&mut app);
+    frames(&mut app, 60);
+    let after = enemy_drift(&mut app);
+    assert!(
+        (after - turkey_x).abs() < (before - turkey_x).abs(),
+        "patrol must close in on the turkey ({before} -> {after}, turkey {turkey_x})"
+    );
+
+    // The fuse runs out and the trap takes the curious patrol with it.
+    let mut turkey_alive = true;
+    for _ in 0..320 {
+        app.update();
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .clear();
+        let world = app.world_mut();
+        turkey_alive = world
+            .query::<&entities::combat::Projectile>()
+            .iter(world)
+            .any(|p| p.kind == TurkeyProj);
+        if !turkey_alive {
+            break;
+        }
+    }
+    assert!(!turkey_alive, "turkey bomb must detonate on its fuse");
+    let enemy_alive = {
+        let world = app.world_mut();
+        world
+            .query::<&entities::enemy::Enemy>()
+            .iter(world)
+            .next()
+            .map(|e| e.hp > 0)
+            .unwrap_or(false)
+    };
+    assert!(!enemy_alive, "the blast must finish the lured patrol");
 }
 
 #[test]

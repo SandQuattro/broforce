@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 
 use super::bro::Player;
-use super::combat::{Projectile, ProjectileKind};
+use super::combat::{Projectile, ProjectileKind, TurkeyBomb};
 use crate::assets::{GameSprites, SoundBank};
 use crate::constants::{
     BOMBER_SPEED, ENEMY_HALF_H, ENEMY_HALF_W, GRAVITY, GRUNT_SPEED, HEAVY_SPEED, MAX_FALL_SPEED,
@@ -64,6 +64,7 @@ impl Enemy {
         map: &TileMap,
         pos: &mut Vec2,
         target: Option<Vec2>,
+        lure: Option<Vec2>,
         dt: f32,
     ) -> Option<Attack> {
         if self.stun > 0.0 {
@@ -105,6 +106,10 @@ impl Enemy {
             } else {
                 self.attack_timer = None;
                 self.burst = 0;
+                // A curious turkey bomb draws the patrol toward it.
+                if let Some(l) = lure {
+                    self.facing = (l.x - pos.x).signum();
+                }
                 let ahead = has_floor_ahead(map, *pos, HALF, self.facing);
                 let turn = !ahead && has_floor_ahead(map, *pos, HALF, -self.facing);
                 if turn {
@@ -183,6 +188,7 @@ pub fn update_enemies(
     sounds: Res<SoundBank>,
     mut explosions: MessageWriter<ExplosionEvent>,
     player: Query<&Transform, (With<Player>, Without<Enemy>)>,
+    turkeys: Query<&Transform, (With<TurkeyBomb>, Without<Enemy>)>,
     mut enemies: Query<(Entity, &mut Enemy, &mut Transform, &mut Sprite)>,
 ) {
     if hitstop.is_active() {
@@ -194,8 +200,12 @@ pub fn update_enemies(
     for (entity, mut enemy, mut transform, mut sprite) in &mut enemies {
         let mut pos = transform.translation.truncate();
         let was_alert = enemy.attack_timer.is_some();
+        let lure = turkeys
+            .iter()
+            .map(|t| t.translation.truncate())
+            .find(|t| pos.distance(*t) <= 7.0 * TILE_SIZE);
         let attack = if enemy.hp > 0 {
-            enemy.step(&level.map, &mut pos, target, dt)
+            enemy.step(&level.map, &mut pos, target, lure, dt)
         } else {
             None
         };
@@ -298,12 +308,12 @@ mod tests {
         let mut enemy = Enemy::new(EnemySpawnKind::Grunt, Entity::PLACEHOLDER);
         let mut pos = TileMap::tile_to_world(2, 2);
         let start = pos;
-        enemy.step(&map, &mut pos, None, 0.05);
+        enemy.step(&map, &mut pos, None, None, 0.05);
         assert!(pos.x > start.x);
         map.set(2, 1, TileKind::Empty);
         map.set(3, 1, TileKind::Empty);
         let before = pos.y;
-        enemy.step(&map, &mut pos, None, 0.05);
+        enemy.step(&map, &mut pos, None, None, 0.05);
         assert!(pos.y < before);
     }
 
@@ -314,15 +324,15 @@ mod tests {
             let mut map = platform();
             let mut pos = TileMap::tile_to_world(3, 2);
             let player = Some(TileMap::tile_to_world(8, 2));
-            assert_eq!(enemy.step(&map, &mut pos, player, 0.05), None);
+            assert_eq!(enemy.step(&map, &mut pos, player, None, 0.05), None);
             assert!(enemy.attack_timer.is_some());
             map.set(5, 2, TileKind::Stone);
-            assert_eq!(enemy.step(&map, &mut pos, player, 0.05), None);
+            assert_eq!(enemy.step(&map, &mut pos, player, None, 0.05), None);
             assert!(enemy.attack_timer.is_none());
             map.set(5, 2, TileKind::Empty);
             let mut count = 0;
             for frame in 1..=20 {
-                if let Some(Attack::Shoot(_)) = enemy.step(&map, &mut pos, player, 0.05) {
+                if let Some(Attack::Shoot(_)) = enemy.step(&map, &mut pos, player, None, 0.05) {
                     assert!(frame as f32 * 0.05 >= REACTION_TIME);
                     count += 1;
                 }
@@ -337,7 +347,7 @@ mod tests {
         let map = platform();
         let mut pos = TileMap::tile_to_world(3, 2);
         let player = TileMap::tile_to_world(8, 2);
-        let attack = (0..30).find_map(|_| enemy.step(&map, &mut pos, Some(player), 0.05));
+        let attack = (0..30).find_map(|_| enemy.step(&map, &mut pos, Some(player), None, 0.05));
         assert_eq!(attack, Some(Attack::Detonate));
         assert!(pos.distance(player) <= TILE_SIZE);
     }

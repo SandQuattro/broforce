@@ -25,6 +25,7 @@ pub struct GameSprites {
     pub flamethrower: Handle<Image>,
     pub smg: Handle<Image>,
     pub flashbang: Handle<Image>,
+    pub macbrover: Handle<Image>,
     pub beacon: Handle<Image>,
 
     // Enemies
@@ -51,6 +52,8 @@ pub struct GameSprites {
     pub grenade: Handle<Image>,
     pub fire_grenade: Handle<Image>,
     pub flame: Handle<Image>,
+    pub tnt: Handle<Image>,
+    pub turkey: Handle<Image>,
     pub slash: Handle<Image>,
     pub muzzle_flash: Handle<Image>,
     pub explosion_core: Handle<Image>,
@@ -144,6 +147,7 @@ pub fn generate_all_sprites(images: &mut Assets<Image>) -> GameSprites {
         shotgun: images.add(make_shotgun()),
         flamethrower: images.add(make_flamethrower()),
         smg: images.add(make_smg()),
+        macbrover: images.add(make_macbrover()),
 
         enemy_grunt: images.add(make_enemy_grunt()),
         enemy_bomber: images.add(make_enemy_bomber()),
@@ -167,6 +171,8 @@ pub fn generate_all_sprites(images: &mut Assets<Image>) -> GameSprites {
         fire_grenade: images.add(make_fire_grenade()),
         flame: images.add(make_flame()),
         flashbang: images.add(make_flashbang()),
+        tnt: images.add(make_tnt()),
+        turkey: images.add(make_turkey()),
         beacon: images.add(make_beacon()),
         slash: images.add(make_slash()),
         muzzle_flash: images.add(make_muzzle_flash()),
@@ -510,6 +516,47 @@ fn make_flashbang() -> Image {
     c.rect(2, 4, 4, 1, [64, 132, 220, 255]); // Blue band
     c.rect(3, 1, 2, 1, [220, 226, 234, 255]); // Spool cap
     c.rect(2, 6, 4, 1, [70, 76, 88, 255]);
+    c.into_image()
+}
+
+fn make_macbrover() -> Image {
+    fighter([
+        "....######......",
+        "...#ggoool#.....",
+        "..#googggo#.....",
+        "..#ww##ccwc#....",
+        "..#ob#ssssw#....",
+        "##.##dsddss##...",
+        "#yy#oyyoo##...#.",
+        "#oy##cc#llllmwm#",
+        "..#ctsd#mggggg#.",
+        "...#ttd##g#sd##.",
+        "....#ggyg#g##...",
+        "...#tm####t#....",
+        "...#tg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_tnt() -> Image {
+    let mut c = Canvas::new(8, 10);
+    c.rect(2, 3, 4, 6, [196, 52, 44, 255]); // Red stick
+    c.rect(2, 5, 4, 1, [232, 214, 160, 255]); // Paper band
+    c.rect(3, 1, 2, 2, [226, 214, 178, 255]); // Fuse
+    c.set(3, 0, [255, 200, 80, 255]); // Spark tip
+    c.into_image()
+}
+
+fn make_turkey() -> Image {
+    let mut c = Canvas::new(12, 10);
+    c.rect(2, 3, 8, 5, [236, 214, 178, 255]); // Body
+    c.rect(3, 2, 4, 2, [214, 186, 148, 255]); // Head
+    c.set(4, 2, [24, 24, 28, 255]); // Eye
+    c.rect(8, 5, 2, 1, [226, 92, 70, 255]); // Snood
+    c.rect(1, 6, 2, 2, [242, 120, 60, 255]); // Tail fan
+    c.rect(4, 8, 1, 2, [255, 196, 50, 255]); // Legs
+    c.rect(7, 8, 1, 2, [255, 196, 50, 255]);
     c.into_image()
 }
 

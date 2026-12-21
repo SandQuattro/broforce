@@ -33,9 +33,15 @@ pub enum ProjectileKind {
     Flame,
     Beacon,
     Flashbang,
+    Tnt,
+    TurkeyBomb,
     C4,
     EnemyBullet,
 }
+
+/// Marker for MacBrover's turkey bomb: patrolling enemies are drawn to it.
+#[derive(Component)]
+pub struct TurkeyBomb;
 
 #[derive(Component)]
 pub struct Projectile {
@@ -276,6 +282,32 @@ pub fn fire_primary_weapon(
             shake.add_trauma(0.06);
             6.0
         }
+        BroType::MacBrover => {
+            // TNT: thrown bundle that sticks where it lands and chews through cover
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::Tnt,
+                    vel: Vec2::new(facing * 150.0, 165.0),
+                    damage: 15,
+                    lifetime: 1.15,
+                    gravity_scale: 0.78,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 46.0,
+                    blast_damage: 115,
+                },
+                Sprite {
+                    image: sprites.tnt.clone(),
+                    custom_size: Some(Vec2::new(7.0, 9.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y + 2.0, Z_PROJECTILES),
+            ));
+            sounds.play(commands, sounds.melee.clone(), 0.35);
+            shake.add_trauma(0.1);
+            20.0
+        }
     }
 }
 /// Fires the current Bro's special ability (uses 1 charge) and returns recoil.
@@ -407,6 +439,34 @@ pub fn fire_special_weapon(
             ));
             sounds.play(commands, sounds.jump.clone(), 0.3);
             14.0
+        }
+        BroType::MacBrover => {
+            // Turkey Bomb: curious enemies wander up to it before the big pop
+            let turkey = commands
+                .spawn((
+                    LevelEntity,
+                    Projectile {
+                        kind: ProjectileKind::TurkeyBomb,
+                        vel: Vec2::new(facing * 135.0, 150.0),
+                        damage: 0,
+                        lifetime: 4.2,
+                        gravity_scale: 0.85,
+                        stuck: false,
+                        smoke_timer: 0.0,
+                        blast_radius: 58.0,
+                        blast_damage: 140,
+                    },
+                    Sprite {
+                        image: sprites.turkey.clone(),
+                        custom_size: Some(Vec2::new(11.0, 9.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y + 3.0, Z_PROJECTILES),
+                ))
+                .id();
+            commands.entity(turkey).insert(TurkeyBomb);
+            sounds.play(commands, sounds.jump.clone(), 0.3);
+            12.0
         }
     }
 }
@@ -543,8 +603,11 @@ pub fn update_projectiles(
     for (entity, mut proj, mut tf, mut sprite) in &mut proj_q {
         proj.lifetime -= dt;
 
-        // Blinking LED on armed C4 / stuck beacons
-        if matches!(proj.kind, ProjectileKind::C4 | ProjectileKind::Beacon) {
+        // Blinking LED on armed C4 / stuck beacons / TNT fuses
+        if matches!(
+            proj.kind,
+            ProjectileKind::C4 | ProjectileKind::Beacon | ProjectileKind::Tnt
+        ) {
             let blink = ((proj.lifetime * 14.0) as i32) % 2 == 0;
             sprite.color = if blink {
                 Color::srgb(1.0, 0.35, 0.35)
@@ -582,6 +645,20 @@ pub fn update_projectiles(
                         shake_intensity: 0.4,
                     });
                 }
+                ProjectileKind::TurkeyBomb => {
+                    proj.detonate(pos, &mut explosion_writer);
+                    // A last burst of feathers marks the trap going off.
+                    spawn_burst_particles(
+                        &mut commands,
+                        &sprites,
+                        &mut progress,
+                        pos,
+                        10,
+                        Color::srgb(0.97, 0.95, 0.9),
+                        120.0,
+                        0.4,
+                    );
+                }
                 _ => proj.detonate(pos, &mut explosion_writer),
             }
             commands.entity(entity).despawn();
@@ -604,7 +681,8 @@ pub fn update_projectiles(
                 match proj.kind {
                     ProjectileKind::Grenade
                     | ProjectileKind::FireGrenade
-                    | ProjectileKind::Flashbang => {
+                    | ProjectileKind::Flashbang
+                    | ProjectileKind::TurkeyBomb => {
                         // Bounce off solid wall/floor
                         let (old_tx, old_ty) = TileMap::world_to_tile(old_pos);
                         if tx != old_tx {
@@ -617,7 +695,7 @@ pub fn update_projectiles(
                         tf.rotation = Quat::from_rotation_z(proj.lifetime * 10.0);
                         break;
                     }
-                    ProjectileKind::C4 | ProjectileKind::Beacon => {
+                    ProjectileKind::C4 | ProjectileKind::Beacon | ProjectileKind::Tnt => {
                         proj.stuck = true;
                         proj.vel = Vec2::ZERO;
                         break;
@@ -684,7 +762,10 @@ pub fn update_projectiles(
             let pos = tf.translation.truncate();
             let proj_half = Vec2::splat(3.5);
 
-            if matches!(proj.kind, ProjectileKind::C4 | ProjectileKind::Beacon) {
+            if matches!(
+                proj.kind,
+                ProjectileKind::C4 | ProjectileKind::Beacon | ProjectileKind::Tnt
+            ) {
                 continue;
             }
 
