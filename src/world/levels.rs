@@ -1,6 +1,19 @@
+use std::collections::HashSet;
+
 use bevy::math::Vec2;
 
+use crate::world::collapse::find_unsupported_wood;
 use crate::world::tilemap::{TileKind, TileMap};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Biome {
+    TropicalDay,
+    FortressDusk,
+    SawmillAmber,
+    QuarryCanyon,
+    NightOps,
+    SunsetDocks,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EnemySpawnKind {
@@ -12,9 +25,35 @@ pub enum EnemySpawnKind {
     Turret,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct MissionSpec {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub biome: Biome,
+    pub ascii: &'static str,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LevelValidationError {
+    pub mission_id: String,
+    pub message: String,
+    pub coord: Option<(usize, usize)>,
+}
+
+impl std::fmt::Display for LevelValidationError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.coord {
+            Some((x, y)) => write!(f, "{} at ({x}, {y}): {}", self.mission_id, self.message),
+            None => write!(f, "{}: {}", self.mission_id, self.message),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct LevelSpawnData {
+    pub id: &'static str,
     pub name: &'static str,
+    pub biome: Biome,
     pub map: TileMap,
     pub player_spawn: Vec2,
     pub checkpoint: Option<Vec2>,
@@ -25,86 +64,231 @@ pub struct LevelSpawnData {
     pub enemies: Vec<(Vec2, EnemySpawnKind)>,
 }
 
+/// Ordered campaign mission registry (Stage 0.6: 6 distinct missions with stable IDs & biomes).
+pub const MISSIONS: &[MissionSpec] = &[
+    MissionSpec {
+        id: "jungle_outpost",
+        name: "STAGE 1: JUNGLE OUTPOST",
+        biome: Biome::TropicalDay,
+        ascii: LEVEL_1_ASCII,
+    },
+    MissionSpec {
+        id: "iron_fortress",
+        name: "STAGE 2: IRON FORTRESS",
+        biome: Biome::FortressDusk,
+        ascii: LEVEL_2_ASCII,
+    },
+    MissionSpec {
+        id: "sawmill",
+        name: "STAGE 3: SAWMILL",
+        biome: Biome::SawmillAmber,
+        ascii: LEVEL_3_SAWMILL_ASCII,
+    },
+    MissionSpec {
+        id: "quarry",
+        name: "STAGE 4: QUARRY",
+        biome: Biome::QuarryCanyon,
+        ascii: LEVEL_4_QUARRY_ASCII,
+    },
+    MissionSpec {
+        id: "radio_relay",
+        name: "STAGE 5: RADIO RELAY",
+        biome: Biome::NightOps,
+        ascii: LEVEL_5_RADIO_ASCII,
+    },
+    MissionSpec {
+        id: "harbor_docks",
+        name: "STAGE 6: HARBOR DOCKS",
+        biome: Biome::SunsetDocks,
+        ascii: LEVEL_6_DOCKS_ASCII,
+    },
+];
+
+pub fn level_count() -> usize {
+    MISSIONS.len()
+}
+
+/// Looks up a mission strictly by stable ID; unknown IDs never fall back to another mission.
+#[allow(dead_code)]
+pub fn mission_by_id(id: &str) -> Option<&'static MissionSpec> {
+    MISSIONS.iter().find(|m| m.id == id)
+}
+
+/// Builds and validates mission `index`. Returns an error for out-of-range indices or invalid maps.
+pub fn try_build_level(index: usize) -> Result<LevelSpawnData, LevelValidationError> {
+    let spec = MISSIONS.get(index).ok_or_else(|| LevelValidationError {
+        mission_id: format!("index:{index}"),
+        message: format!("unknown mission index {index} (total {})", MISSIONS.len()),
+        coord: None,
+    })?;
+    validate_mission(spec)
+}
+
+/// Convenience wrapper for loading a known campaign index.
+pub fn build_level(index: usize) -> LevelSpawnData {
+    try_build_level(index).unwrap_or_else(|e| panic!("invalid built-in mission {index}: {e}"))
+}
+
+/// Validates every registered mission for unique IDs and map integrity.
+pub fn validate_all_missions() -> Result<(), LevelValidationError> {
+    let mut seen = HashSet::new();
+    for spec in MISSIONS {
+        if !seen.insert(spec.id) {
+            return Err(LevelValidationError {
+                mission_id: spec.id.to_string(),
+                message: "duplicate mission id".to_string(),
+                coord: None,
+            });
+        }
+        let _ = validate_mission(spec)?;
+    }
+    Ok(())
+}
+
 /// Legend for ASCII level maps:
 /// `.` = Empty air
 /// `#` = Dirt (automatically becomes GrassDirt if empty directly above)
 /// `S` = Stone / Concrete (resists small arms, breaks from explosions)
 /// `=` = Bedrock (indestructible boundary floor/wall)
-/// `W` = Wood platform/crate (soft destructible)
+/// `W` = Wood platform/crate (soft destructible & flammable)
 /// `H` = Ladder
 /// `^` = Spikes (deadly hazard)
-/// `P` = Player spawn
+/// `P` = Player spawn (exactly one)
 /// `B` = Red explosive barrel
 /// `C` = Bro Cage (rescue for +1 life & random bro switch)
 /// `F` = Checkpoint Flag
-/// `X` = Helicopter extraction LZ (helipad)
+/// `X` = Helicopter extraction LZ (exactly one)
+/// `V` = Armored Vehicle Boss ("IRON RHINO" two-phase APC)
 /// `g` = Enemy Grunt (rifleman)
 /// `d` = Enemy Bomber (dynamite runner)
 /// `k` = Enemy Heavy (armored burst gunner)
 /// `r` = Enemy Grenadier (arcing frag grenade thrower)
 /// `s` = Enemy Spotter (calls one bounded reinforcement wave with flare)
 /// `t` = Enemy Turret (sector-locked machine-gun nest with overheat cooldown)
-/// `V` = Armored Vehicle Boss ("IRON RHINO" two-phase APC)
-pub fn build_level(index: usize) -> LevelSpawnData {
-    match index {
-        0 => parse_level("JUNGLE OUTPOST", LEVEL_1_ASCII),
-        _ => parse_level("IRON FORTRESS", LEVEL_2_ASCII),
-    }
-}
-
-pub fn level_count() -> usize {
-    2
-}
-
-pub fn parse_level(name: &'static str, ascii: &str) -> LevelSpawnData {
-    let rows: Vec<&str> = ascii
+pub fn validate_mission(spec: &MissionSpec) -> Result<LevelSpawnData, LevelValidationError> {
+    let rows: Vec<&str> = spec
+        .ascii
         .lines()
         .map(|l| l.trim_end_matches('\r'))
         .filter(|l| !l.is_empty())
         .collect();
 
+    if rows.is_empty() {
+        return Err(LevelValidationError {
+            mission_id: spec.id.to_string(),
+            message: "mission map has no rows".to_string(),
+            coord: None,
+        });
+    }
+
     let height = rows.len();
-    let width = rows.iter().map(|r| r.len()).max().unwrap_or(1);
+    let width = rows[0].len();
+    for (row_idx, row) in rows.iter().enumerate() {
+        if row.len() != width {
+            return Err(LevelValidationError {
+                mission_id: spec.id.to_string(),
+                message: format!("row width mismatch: expected {width}, got {}", row.len()),
+                coord: Some((0, height - 1 - row_idx)),
+            });
+        }
+    }
 
     let mut map = TileMap::new(width, height);
-    let mut player_spawn = TileMap::tile_to_world(3, 5);
-    let mut checkpoint = None;
-    let mut helicopter = TileMap::tile_to_world(width.saturating_sub(5), 6);
+    let mut player_spawn: Option<(usize, usize)> = None;
+    let mut checkpoint: Option<(usize, usize)> = None;
+    let mut helicopter: Option<(usize, usize)> = None;
     let mut boss_spawn = None;
     let mut cages = Vec::new();
     let mut barrels = Vec::new();
     let mut enemies = Vec::new();
 
-    // ASCII row 0 is top of level => map y = height - 1
     for (row_idx, line) in rows.iter().enumerate() {
         let y = height - 1 - row_idx;
         for (x, ch) in line.chars().enumerate() {
             let world_pos = TileMap::tile_to_world(x, y);
             match ch {
+                '.' => {}
                 '#' => map.set(x, y, TileKind::Dirt),
                 'S' => map.set(x, y, TileKind::Stone),
                 '=' => map.set(x, y, TileKind::Bedrock),
                 'W' => map.set(x, y, TileKind::Wood),
                 'H' => map.set(x, y, TileKind::Ladder),
                 '^' => map.set(x, y, TileKind::Spikes),
-                'P' => player_spawn = world_pos,
+                'P' => {
+                    if player_spawn.is_some() {
+                        return Err(LevelValidationError {
+                            mission_id: spec.id.to_string(),
+                            message: "duplicate player spawn 'P'".to_string(),
+                            coord: Some((x, y)),
+                        });
+                    }
+                    player_spawn = Some((x, y));
+                }
+                'X' => {
+                    if helicopter.is_some() {
+                        return Err(LevelValidationError {
+                            mission_id: spec.id.to_string(),
+                            message: "duplicate helicopter LZ 'X'".to_string(),
+                            coord: Some((x, y)),
+                        });
+                    }
+                    helicopter = Some((x, y));
+                }
+                'F' => checkpoint = Some((x, y)),
+                'V' => boss_spawn = Some(world_pos),
                 'B' => barrels.push(world_pos),
                 'C' => cages.push(world_pos),
-                'F' => checkpoint = Some(world_pos),
-                'X' => helicopter = world_pos,
-                'V' => boss_spawn = Some(world_pos),
                 'g' => enemies.push((world_pos, EnemySpawnKind::Grunt)),
                 'd' => enemies.push((world_pos, EnemySpawnKind::Bomber)),
                 'k' => enemies.push((world_pos, EnemySpawnKind::Heavy)),
                 'r' => enemies.push((world_pos, EnemySpawnKind::Grenadier)),
                 's' => enemies.push((world_pos, EnemySpawnKind::Spotter)),
                 't' => enemies.push((world_pos, EnemySpawnKind::Turret)),
-                _ => {}
+                other => {
+                    return Err(LevelValidationError {
+                        mission_id: spec.id.to_string(),
+                        message: format!("invalid map character '{other}'"),
+                        coord: Some((x, y)),
+                    });
+                }
             }
         }
     }
 
-    // Upgrade exposed top dirt tiles to GrassDirt for crisp jungle look
+    let (px, py) = player_spawn.ok_or_else(|| LevelValidationError {
+        mission_id: spec.id.to_string(),
+        message: "missing player spawn 'P'".to_string(),
+        coord: None,
+    })?;
+    let (hx, hy) = helicopter.ok_or_else(|| LevelValidationError {
+        mission_id: spec.id.to_string(),
+        message: "missing helicopter LZ 'X'".to_string(),
+        coord: None,
+    })?;
+
+    // Check clear headroom above helicopter LZ so the rope ladder is always reachable
+    for dy in 1..=3 {
+        if map.get_kind(hx as i32, hy as i32 + dy).is_solid() {
+            return Err(LevelValidationError {
+                mission_id: spec.id.to_string(),
+                message: "solid tile blocks helicopter rope headroom".to_string(),
+                coord: Some((hx, hy + dy as usize)),
+            });
+        }
+    }
+
+    // Check free space at checkpoint flag if present
+    if let Some((fx, fy)) = checkpoint
+        && map.get_kind(fx as i32, fy as i32).is_solid()
+    {
+        return Err(LevelValidationError {
+            mission_id: spec.id.to_string(),
+            message: "checkpoint flag overlaps solid tile".to_string(),
+            coord: Some((fx, fy)),
+        });
+    }
+
+    // Upgrade exposed top dirt tiles to GrassDirt for crisp jungle/canyon turf
     for y in 0..height {
         for x in 0..width {
             if map.get_kind(x as i32, y as i32) == TileKind::Dirt {
@@ -115,31 +299,36 @@ pub fn parse_level(name: &'static str, ascii: &str) -> LevelSpawnData {
             }
         }
     }
+
+    // Verify no wooden bridges/catwalks start unsupported on frame 1
+    let unsupported = find_unsupported_wood(&map);
+    if let Some(&(ux, uy)) = unsupported.first() {
+        return Err(LevelValidationError {
+            mission_id: spec.id.to_string(),
+            message: "unsupported wooden structure on initial load".to_string(),
+            coord: Some((ux, uy)),
+        });
+    }
+
     // Clear initial dirty queue since level spawn will instantiate all tiles fresh
     let _ = map.take_dirty_tiles();
 
-    LevelSpawnData {
-        name,
+    Ok(LevelSpawnData {
+        id: spec.id,
+        name: spec.name,
+        biome: spec.biome,
         map,
-        player_spawn,
-        checkpoint,
-        helicopter,
+        player_spawn: TileMap::tile_to_world(px, py),
+        checkpoint: checkpoint.map(|(fx, fy)| TileMap::tile_to_world(fx, fy)),
+        helicopter: TileMap::tile_to_world(hx, hy),
         boss_spawn,
         cages,
         barrels,
         enemies,
-    }
+    })
 }
 
-/// Level 1: 96 x 20 — Jungle Outpost
-/// Features:
-/// - Starting cliff & dirt barrier to blast through
-/// - Barrel chain reaction guardhouse + first Bro Cage
-/// - Spike ravine with wooden bridge (you can drop enemies into spikes!) & ladder climb
-/// - Concrete bunker (stone walls + barrels inside)
-/// - Midway Checkpoint Flag
-/// - Multi-story fortress tower with ladders, bombers, heavy gunner & second Bro Cage
-/// - Final explosive barrel gauntlet leading to the Helipad Extraction Zone!
+/// Stage 1: 96 x 20 — Jungle Outpost
 const LEVEL_1_ASCII: &str = r#"
 ................................................................................................
 ................................................................................................
@@ -156,19 +345,14 @@ const LEVEL_1_ASCII: &str = r#"
 ########..#######...H..B..B.H..W..######..H...F...H..#####..H....######.H....g....H..WWWSSSSSSSS
 ########..#######...#########..W..######..#########..#####..H..B.######.###########..WWWSSSSSSSS
 ########..#######...#########WWWW#######..#########..#####..###########.###########.....SSSSSSSS
-########..#######...#########WWWW#######..#########..#####..###########.###########.....SSSSSSSS
+########..#######...###^^^###WWWW#######..#########..#####..###########.###########.....SSSSSSSS
 ########..#######...#########....#######..#########..#####..###########.###########.....SSSSSSSS
 ########^^#######^^^#########^^^^#######^^#########^^#####^^###########^###########^^^^^SSSSSSSS
 ================================================================================================
 ================================================================================================
 "#;
 
-/// Level 2: 112 x 22 — Iron Fortress + Iron Rhino Boss Arena
-/// Features:
-/// - Steep stone ramparts, fortified turret nest (flank over top or drop its bridge!),
-///   grenadiers, spotter with flare call, destructible tunnels, deep blast craters
-/// - Two Bro Cages, midway Checkpoint, and a final courtyard Boss Arena with collapsible
-///   overhead wooden catwalks above the Iron Rhino APC (`V`) right before the Helipad LZ (`X`)!
+/// Stage 2: 112 x 22 — Iron Fortress + Iron Rhino Boss Arena
 const LEVEL_2_ASCII: &str = r#"
 ................................................................................................................
 ................................................................................................................
@@ -194,24 +378,174 @@ const LEVEL_2_ASCII: &str = r#"
 ================================================================================================================
 "#;
 
+/// Stage 3: 96 x 20 — Sawmill (Flammable timber warehouses, roof bypass vs interior fire dash!)
+const LEVEL_3_SAWMILL_ASCII: &str = r#"
+................................................................................................
+................................................................................................
+................................................................................................
+................................................................................................
+...............................................r....B....g......................................
+..............................................HWWWWWWWWWWWH...................g....B....r.......
+.......................g...B...C..............H...........H..................HWWWWWWWWWWWH......
+......................HWWWWWWWWWH.............H..d..B..C..H..................H...........H......
+......................H.........H.............HWWWWWWWWWWWH..................H...t...B...H......
+............g..B..d...H..B...r..H....g..B.....H...........H......g..B..d.....HWWWWWWWWWWWH......
+...........HWWWWWWWH..HWWWWWWWWWH...HWWWWWH...H....k......H.....HWWWWWWWH....H.....B.....H......
+...P.......H.......H..H....g....H...H.....H...H.....F.....H.....H...g...H....H...g...d...H..X...
+#########..H..B..B.H..###########...H..B..H...#############..W..H..B..B.H....#############..SSSS
+#########..#########..###########WWW#######...#############..W..#########WWW##############..SSSS
+#########..#########..###########WWW#######...#############WWWWW#########WWW##############..SSSS
+#########..#########..###########...#######...#############.....#########...##############..SSSS
+#########..#########..###########...#######...#############.....#########...##############..SSSS
+#########^^#########^^###########^^^#######^^^#############^^^^^#########^^^##############^^SSSS
+================================================================================================
+================================================================================================
+"#;
+
+/// Stage 4: 96 x 22 — Quarry (Vertical terraced cliffs, wall-climb shafts & turret ridges)
+const LEVEL_4_QUARRY_ASCII: &str = r#"
+................................................................................................
+................................................................................................
+................................................................................................
+................................................................................................
+.............................................................................g...B...k.....X....
+............................................................................SSSSSSSSSSSSSSSSSSSS
+............................................................g...B...C.......H......B...........S
+...........................................................H#########H......H...t.....r........S
+.............................................r...B...t.....H.........H......HSSSSSSSSSS........S
+............................................HSSSSSSSSSH....H...k.....H......H..................S
+.............................g...B...C......H.........H....H#########H......H...g...B...d......S
+............................H#########H.....H...d..B..H....H....F....HWWWWWWH##################S
+...............g...B...d....H.........H.....HSSSSSSSSSH....###########WWWWWWH##################S
+..............H#########H...H....t....H.....H....g....H....###########......H##################S
+...P..........H....g....H...HWWWWWWWWWH.....H..B...B..H....###########......H##################S
+###########...H..B...B..H...###########..W..###########....###########......###################S
+###########...###########...###########..W..###########....###########......###################S
+###########...###########WWW###########WWWWW###########....###########......###################S
+###########...###########WWW###########.....###########....###########......###################S
+###########^^^###########^^^###########^^^^^###########^^^^###########^^^^^^###################S
+================================================================================================
+================================================================================================
+"#;
+
+/// Stage 5: 98 x 20 — Radio Relay (Night-ops watchtowers with Spotters + underground tunnel bypass!)
+const LEVEL_5_RADIO_ASCII: &str = r#"
+..................................................................................................
+..................................................................................................
+..................................................................................................
+..................................................................................................
+...................................s....B...r............................s....B....k..............
+..................................HSSSSSSSSSSH..........................HSSSSSSSSSSSH.............
+.................s...B...C........H..........H..........................H...........H.............
+................HSSSSSSSSSH.......H...t......H.........g...B...C........H....t...B..H.............
+................H.........H.......HWWWWWWWWWWH........H#########H.......HWWWWWWWWWWWH.............
+........g..B....H....g....H.......H..........H........H....d....H.......H...........H.............
+.......H#####H..H..B...B..H.......H....F.....H........H..B...B..H.......H....r..B...H........X....
+...P...H.....H..HSSSSSSSSSH..WWW..HSSSSSSSSSSH...WW...H#########H..WWW..HSSSSSSSSSSSH....SSSSSSSSS
+#########...#######.....#####WWW###..........#####WW###.........####WWW##...........#....SSSSSSSSS
+#########...#######..d..#####...###..g....B..#####..###...B..g..####...##..d.....B..#....SSSSSSSSS
+#########...#######WWWW######...###WWWWWWWWWW#####..###WWWWWWWWW####...##WWWWWWWWWWW#....SSSSSSSSS
+#########...#################...##################..################...##############....SSSSSSSSS
+#########...#################...##################..################...##############....SSSSSSSSS
+#########^^^#################^^^##################^^################^^^##############^^^^SSSSSSSSS
+==================================================================================================
+==================================================================================================
+"#;
+
+/// Stage 6: 108 x 22 — Harbor Docks (Cargo catwalks, coastal turrets & final Iron Rhino pier boss!)
+const LEVEL_6_DOCKS_ASCII: &str = r#"
+............................................................................................................
+............................................................................................................
+............................................................................................................
+............................................................................................................
+............................................................................................................
+................................................g...B...C...r...............................................
+...............................................HWWWWWWWWWWWWWH..............................................
+...........................r...B...s...........H.............H...........................HWWWWWWWWWH........
+..........................HWWWWWWWWWH..........H...t.....B...H.......k....B....s.........H.........H........
+..........................H.........H..........HWWWWWWWWWWWWWH......HSSSSSSSSSSSH........H..B...B..H........
+............g...B...C.....H....k....H..........H.............H......H...........H........HWWWWWWWWWH........
+...........HWWWWWWWWWH....HWWWWWWWWWH..........H...d....B....H......H....C...B..H........H.........H........
+...........H.........H....H....g....H...g..B...H......F......H......HWWWWWWWWWWWH........H.........H........
+...P.......H...t..B..H....H..B...B..H..HWWWWWH.HSSSSSSSSSSSSSH......H.....g.....H........H.....V...H....X...
+#########..###########..W.###########..H.....H.###############WWWWWW#############WWWWWWWSSSSSSSSSSSSSSSSSSSS
+#########..###########..W.###########..#######.###############WWWWWW#############WWWWWWWSSSSSSSSSSSSSSSSSSSS
+#########..###########WWWW###########..#######.###############......#############.......SSSSSSSSSSSSSSSSSSSS
+#########..###########WWWW###########..#######.###############......#############.......SSSSSSSSSSSSSSSSSSSS
+#########..###########....###########..#######.###############......#############.......SSSSSSSSSSSSSSSSSSSS
+#########^^###########^^^^###########^^#######^###############^^^^^^#############^^^^^^^SSSSSSSSSSSSSSSSSSSS
+============================================================================================================
+============================================================================================================
+"#;
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn both_levels_parse_with_all_key_gameplay_elements() {
+    fn all_six_campaign_missions_pass_strict_validation() {
+        assert_eq!(level_count(), 6);
+        validate_all_missions().expect("all 6 built-in campaign missions must validate cleanly");
         for idx in 0..level_count() {
             let lvl = build_level(idx);
-            assert!(lvl.map.width >= 80, "level {} too narrow", idx);
-            assert!(lvl.map.height >= 18, "level {} too short", idx);
-            assert!(lvl.checkpoint.is_some(), "level {} missing checkpoint", idx);
-            assert!(lvl.cages.len() >= 2, "level {} needs >=2 bro cages", idx);
+            assert!(lvl.map.width >= 90, "level {} too narrow", lvl.id);
+            assert!(lvl.map.height >= 20, "level {} too short", lvl.id);
+            assert!(
+                lvl.checkpoint.is_some(),
+                "level {} missing checkpoint",
+                lvl.id
+            );
+            assert!(lvl.cages.len() >= 2, "level {} needs >=2 bro cages", lvl.id);
             assert!(
                 lvl.barrels.len() >= 8,
                 "level {} needs explosive barrels",
-                idx
+                lvl.id
             );
-            assert!(lvl.enemies.len() >= 8, "level {} needs enemies", idx);
+            assert!(lvl.enemies.len() >= 8, "level {} needs enemies", lvl.id);
         }
+        assert!(
+            build_level(1).boss_spawn.is_some(),
+            "Stage 2 must spawn Iron Rhino boss"
+        );
+        assert!(
+            build_level(5).boss_spawn.is_some(),
+            "Stage 6 must spawn Iron Rhino boss"
+        );
+    }
+
+    #[test]
+    fn validator_rejects_bad_maps_and_unknown_ids_with_coordinates() {
+        assert!(mission_by_id("jungle_outpost").is_some());
+        assert!(mission_by_id("harbor_docks").is_some());
+        assert!(mission_by_id("nonexistent_stage").is_none());
+        assert!(try_build_level(99).is_err());
+
+        // Bad character reports exact coordinate
+        let bad_char = MissionSpec {
+            id: "bad_char",
+            name: "BAD",
+            biome: Biome::TropicalDay,
+            ascii: "......\n..P?X.\n======\n",
+        };
+        let err = validate_mission(&bad_char).unwrap_err();
+        assert_eq!(err.coord, Some((3, 1)));
+
+        // Uneven row widths rejected
+        let bad_width = MissionSpec {
+            id: "bad_width",
+            name: "BAD",
+            biome: Biome::TropicalDay,
+            ascii: "......\n..P.X\n======\n",
+        };
+        assert!(validate_mission(&bad_width).is_err());
+
+        // Missing exit 'X' rejected
+        let no_exit = MissionSpec {
+            id: "no_exit",
+            name: "BAD",
+            biome: Biome::TropicalDay,
+            ascii: "......\n..P...\n======\n",
+        };
+        assert!(validate_mission(&no_exit).is_err());
     }
 }

@@ -128,8 +128,9 @@ fn player_can_restart_after_losing_last_life() {
 #[test]
 fn both_evacuations_require_a_jump_and_finish_with_a_replay() {
     let mut app = game();
-    for level in 0..2 {
-        // Stage 2's LZ is guarded by the Iron Rhino boss; clear it to test pure rope extraction.
+    let total = world::levels::level_count();
+    for level in 0..total {
+        // Boss-guarded stages lock their LZ until the boss is destroyed; clear boss to test pure rope extraction.
         {
             let world = app.world_mut();
             let bosses: Vec<Entity> = world
@@ -171,8 +172,9 @@ fn both_evacuations_require_a_jump_and_finish_with_a_replay() {
         let score = app.world().resource::<GameProgress>().score;
         press(&mut app, KeyCode::Enter);
         let progress = app.world().resource::<GameProgress>();
-        assert_eq!(progress.current_level, 1 - level);
-        assert_eq!(progress.score, if level == 0 { score } else { 0 });
+        let next = if level + 1 < total { level + 1 } else { 0 };
+        assert_eq!(progress.current_level, next);
+        assert_eq!(progress.score, if level + 1 < total { score } else { 0 });
     }
 }
 
@@ -2799,4 +2801,57 @@ fn simultaneous_player_and_boss_death_resolves_cleanly() {
         GameState::GameOver
     );
     assert!(!app.world().resource::<GameProgress>().boss_defeated);
+}
+
+#[test]
+fn destroying_floor_under_checkpoint_respawns_player_safely() {
+    let mut app = game();
+    let id = player(&mut app);
+    let flag = world::levels::build_level(0).checkpoint.unwrap();
+
+    // Activate checkpoint flag
+    app.world_mut()
+        .get_mut::<Transform>(id)
+        .unwrap()
+        .translation = flag.extend(12.0);
+    frames(&mut app, 2);
+    assert!(app.world().resource::<GameProgress>().checkpoint_reached);
+
+    // Blow away the entire floor column under the flag down to bedrock!
+    let (fx, fy) = world::tilemap::TileMap::world_to_tile(flag);
+    {
+        let mut level = app.world_mut().resource_mut::<world::LevelWorld>();
+        for y in 0..=fy {
+            level
+                .map
+                .set(fx as usize, y as usize, world::tilemap::TileKind::Empty);
+        }
+    }
+
+    // Kill player once (spare lives remain) -> respawn must land on safe solid ground, NOT in the void!
+    app.world_mut().get_mut::<Player>(id).unwrap().invuln_timer = 0.0;
+    app.world_mut()
+        .get_mut::<Transform>(id)
+        .unwrap()
+        .translation
+        .y = -40.0;
+    frames(&mut app, 3);
+
+    let respawn_pos = app
+        .world()
+        .get::<Transform>(id)
+        .unwrap()
+        .translation
+        .truncate();
+    let (rx, ry) = world::tilemap::TileMap::world_to_tile(respawn_pos);
+    let has_floor = (1..=3).any(|dy| {
+        app.world()
+            .resource::<world::LevelWorld>()
+            .map
+            .is_solid(rx, ry - dy)
+    });
+    assert!(
+        has_floor,
+        "player must respawn over solid ground when checkpoint floor is destroyed, got ({rx}, {ry})"
+    );
 }

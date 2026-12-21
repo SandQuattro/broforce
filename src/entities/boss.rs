@@ -490,6 +490,7 @@ pub fn update_boss(
                 &mut commands,
                 &mut player,
                 &mut ptf,
+                &level_world.map,
                 &mut progress,
                 &mut shake,
                 &mut next_state,

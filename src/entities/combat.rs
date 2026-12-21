@@ -3823,6 +3823,7 @@ pub fn update_projectiles(
                         &mut commands,
                         &mut player,
                         &mut ptf,
+                        &level_world.map,
                         &mut progress,
                         &mut shake,
                         &mut next_state,
@@ -4161,6 +4162,7 @@ pub fn update_melee_slashes(
 pub fn apply_actor_explosions(
     mut commands: Commands,
     mut events: MessageReader<ExplosionEvent>,
+    level_world: Res<LevelWorld>,
     mut progress: ResMut<GameProgress>,
     mut shake: ResMut<ScreenShake>,
     mut next_state: ResMut<NextState<GameState>>,
@@ -4246,6 +4248,7 @@ pub fn apply_actor_explosions(
                     &mut commands,
                     &mut player,
                     &mut ptf,
+                    &level_world.map,
                     &mut progress,
                     &mut shake,
                     &mut next_state,

@@ -234,6 +234,51 @@ pub fn aabb_overlaps(pos_a: Vec2, half_a: Vec2, pos_b: Vec2, half_b: Vec2) -> bo
         && (pos_a.y - pos_b.y).abs() < (half_a.y + half_b.y)
 }
 
+/// Checks whether tile `(tx, ty)` is a safe standing spot: non-solid, non-hazard,
+/// with solid non-hazard floor within 2 tiles directly beneath it.
+fn is_safe_stand_cell(map: &TileMap, tx: i32, ty: i32) -> bool {
+    if !map.in_bounds(tx, ty) {
+        return false;
+    }
+    let here = map.get_kind(tx, ty);
+    if here.is_solid() || here.is_hazard() {
+        return false;
+    }
+    for dy in 1..=2 {
+        let below = map.get_kind(tx, ty - dy);
+        if below.is_hazard() {
+            return false;
+        }
+        if below.is_solid() {
+            return true;
+        }
+    }
+    false
+}
+
+/// Finds a safe respawn position near `preferred` (e.g. a checkpoint flag whose floor
+/// may have been blasted into spikes/pit). Searches outward horizontally for the nearest
+/// intact ledge before falling back safely to `fallback` (the level's initial spawn).
+pub fn find_safe_respawn_pos(map: &TileMap, preferred: Vec2, fallback: Vec2) -> Vec2 {
+    let (ptx, pty) = TileMap::world_to_tile(preferred);
+    if is_safe_stand_cell(map, ptx, pty) {
+        return preferred;
+    }
+
+    for dist in 1..=6 {
+        for dx in [-dist, dist] {
+            for dy in [0, 1, -1, 2] {
+                let cx = ptx + dx;
+                let cy = pty + dy;
+                if is_safe_stand_cell(map, cx, cy) {
+                    return TileMap::tile_to_world(cx as usize, cy as usize);
+                }
+            }
+        }
+    }
+    fallback
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -348,5 +393,33 @@ mod tests {
         let (tx, ty) = TileMap::world_to_tile(res.pos);
         assert!(!map.is_solid(tx, ty), "core must leave solid tile");
         assert!(res.on_ground);
+    }
+
+    #[test]
+    fn safe_respawn_relocates_when_checkpoint_floor_is_destroyed() {
+        let mut map = TileMap::new(14, 8);
+        for x in 1..13 {
+            map.set(x, 2, TileKind::Dirt);
+        }
+        let spawn = TileMap::tile_to_world(2, 3);
+        let flag = TileMap::tile_to_world(7, 3);
+        assert_eq!(find_safe_respawn_pos(&map, flag, spawn), flag);
+
+        // Blow out floor under flag (leaving spikes below) -> must step to intact neighbor
+        map.set(7, 2, TileKind::Empty);
+        map.set(7, 1, TileKind::Spikes);
+        let moved = find_safe_respawn_pos(&map, flag, spawn);
+        assert_ne!(moved, flag);
+        let (mx, my) = TileMap::world_to_tile(moved);
+        assert!(
+            map.is_solid(mx, my - 1),
+            "relocated spot must have solid floor"
+        );
+
+        // Destroy the entire surrounding area -> falls back to initial safe spawn
+        for x in 1..13 {
+            map.set(x, 2, TileKind::Empty);
+        }
+        assert_eq!(find_safe_respawn_pos(&map, flag, spawn), spawn);
     }
 }

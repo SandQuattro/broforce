@@ -13,7 +13,9 @@ use crate::entities::combat::{
 use crate::game_state::{GameProgress, GameState, LevelEntity, TimeSlow};
 use crate::juice::{Hitstop, ScreenShake, spawn_burst_particles};
 use crate::world::LevelWorld;
-use crate::world::physics::{move_and_collide, overlaps_hazard, overlaps_ladder};
+use crate::world::physics::{
+    find_safe_respawn_pos, move_and_collide, overlaps_hazard, overlaps_ladder,
+};
 use crate::world::tilemap::TileMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -1006,6 +1008,7 @@ pub fn update_player(
             &mut commands,
             &mut player,
             &mut tf,
+            &level_world.map,
             &mut progress,
             &mut shake,
             &mut next_state,
@@ -1015,12 +1018,14 @@ pub fn update_player(
     }
 }
 
-/// Handles player lethal hit: decrements lives, respawns at checkpoint as a random bro or triggers Game Over.
+/// Handles player lethal hit: decrements lives, respawns at checkpoint (or nearest safe ledge)
+/// as a random bro, or triggers Game Over.
 #[allow(clippy::too_many_arguments)]
 pub fn kill_or_respawn_player(
     commands: &mut Commands,
     player: &mut Player,
     tf: &mut Transform,
+    map: &TileMap,
     progress: &mut GameProgress,
     shake: &mut ScreenShake,
     next_state: &mut NextState<GameState>,
@@ -1069,8 +1074,9 @@ pub fn kill_or_respawn_player(
     player.fire_cooldown = 0.0;
     player.primary_shots = 0;
     player.invuln_timer = INVULN_DURATION;
-    tf.translation.x = progress.checkpoint_pos.x;
-    tf.translation.y = progress.checkpoint_pos.y + 4.0;
+    let safe_pos = find_safe_respawn_pos(map, progress.checkpoint_pos, progress.spawn_pos);
+    tf.translation.x = safe_pos.x;
+    tf.translation.y = safe_pos.y + 4.0;
 }
 
 pub fn sync_crew_sprite(

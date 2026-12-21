@@ -21,7 +21,7 @@ use crate::entities::props::{spawn_barrel, spawn_bro_cage, spawn_checkpoint, spa
 use crate::game_state::{ExplosionEvent, GameProgress, GameState, LevelEntity, LoadLevelRequest};
 use crate::juice::{Hitstop, ScreenShake, spawn_explosion_fx, spawn_tile_debris};
 use crate::world::collapse::WorldDynamics;
-use crate::world::levels::build_level;
+use crate::world::levels::{Biome, build_level, validate_all_missions};
 use crate::world::tilemap::{TileKind, TileMap};
 
 pub struct WorldPlugin;
@@ -58,6 +58,7 @@ impl Plugin for WorldPlugin {
 /// Bevy resource holding the active destructible `TileMap` and tile-entity lookup table.
 #[derive(Resource)]
 pub struct LevelWorld {
+    pub level_id: String,
     pub level_name: String,
     pub map: TileMap,
     pub tile_entities: HashMap<(usize, usize), Entity>,
@@ -67,6 +68,7 @@ pub struct LevelWorld {
 impl Default for LevelWorld {
     fn default() -> Self {
         Self {
+            level_id: String::new(),
             level_name: String::new(),
             map: TileMap::new(1, 1),
             tile_entities: HashMap::new(),
@@ -93,6 +95,7 @@ pub enum BackwallKind {
 }
 
 fn trigger_initial_level(mut load_writer: MessageWriter<LoadLevelRequest>) {
+    validate_all_missions().expect("all built-in campaign missions must validate on startup");
     load_writer.write(LoadLevelRequest {
         level_index: 0,
         keep_lives: false,
@@ -124,9 +127,11 @@ fn handle_load_level_requests(
 
     let spawn_data = build_level(req.level_index);
     progress.reset_for_level(req.level_index, req.keep_lives);
+    progress.spawn_pos = spawn_data.player_spawn;
     progress.checkpoint_pos = spawn_data.player_spawn;
     next_state.set(GameState::Playing);
 
+    level_world.level_id = spawn_data.id.to_string();
     level_world.level_name = spawn_data.name.to_string();
     level_world.helicopter_pos = spawn_data.helicopter;
 
@@ -177,9 +182,9 @@ fn handle_load_level_requests(
         spawn_data.helicopter,
     );
 
-    // 4. Layered pixel-art tropical parallax backdrop
+    // 4. Layered pixel-art parallax backdrop tinted per mission biome
     let world_w = spawn_data.map.world_bounds().x;
-    spawn_parallax_backdrop(&mut commands, &sprites, world_w, req.level_index);
+    spawn_parallax_backdrop(&mut commands, &sprites, world_w, spawn_data.biome);
 
     // 5. Gameplay props: barrels, cages, checkpoint, helicopter
     for &bpos in &spawn_data.barrels {
@@ -488,23 +493,36 @@ fn spawn_parallax_backdrop(
     commands: &mut Commands,
     sprites: &GameSprites,
     world_w: f32,
-    level_idx: usize,
+    biome: Biome,
 ) {
-    // Stage 1: bright sunny tropical Broforce sky; Stage 2: warm fortress dusk tint
-    let sky_tint = if level_idx == 0 {
-        Color::WHITE
-    } else {
-        Color::srgb(0.96, 0.8, 0.84)
-    };
-    let mtn_tint = if level_idx == 0 {
-        Color::WHITE
-    } else {
-        Color::srgb(0.86, 0.72, 0.84)
-    };
-    let tree_tint = if level_idx == 0 {
-        Color::WHITE
-    } else {
-        Color::srgb(0.78, 0.68, 0.8)
+    // Distinct atmospheric palette per campaign biome while preserving crisp sky-vs-terrain contrast
+    let (sky_tint, mtn_tint, tree_tint) = match biome {
+        Biome::TropicalDay => (Color::WHITE, Color::WHITE, Color::WHITE),
+        Biome::FortressDusk => (
+            Color::srgb(0.96, 0.8, 0.84),
+            Color::srgb(0.86, 0.72, 0.84),
+            Color::srgb(0.78, 0.68, 0.8),
+        ),
+        Biome::SawmillAmber => (
+            Color::srgb(1.0, 0.9, 0.72),
+            Color::srgb(0.92, 0.82, 0.68),
+            Color::srgb(0.78, 0.72, 0.56),
+        ),
+        Biome::QuarryCanyon => (
+            Color::srgb(1.0, 0.84, 0.74),
+            Color::srgb(0.96, 0.68, 0.58),
+            Color::srgb(0.84, 0.58, 0.5),
+        ),
+        Biome::NightOps => (
+            Color::srgb(0.32, 0.42, 0.66),
+            Color::srgb(0.28, 0.36, 0.58),
+            Color::srgb(0.22, 0.3, 0.48),
+        ),
+        Biome::SunsetDocks => (
+            Color::srgb(1.0, 0.72, 0.58),
+            Color::srgb(0.88, 0.58, 0.62),
+            Color::srgb(0.68, 0.48, 0.58),
+        ),
     };
 
     let strip_w = 512.0;
