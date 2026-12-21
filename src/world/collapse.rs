@@ -7,9 +7,10 @@ use crate::constants::{
     BARREL_HALF_H, BARREL_HALF_W, ENEMY_HALF_H, ENEMY_HALF_W, GRAVITY, MAX_FALL_SPEED, TILE_SIZE,
     Z_PROPS,
 };
+use crate::entities::boss::{ArmoredBoss, BOSS_HALF_H, BOSS_HALF_W, handle_boss_damage_outcome};
 use crate::entities::enemy::Enemy;
 use crate::entities::props::ExplosiveBarrel;
-use crate::game_state::{GameProgress, LevelEntity};
+use crate::game_state::{ExplosionEvent, GameProgress, LevelEntity};
 use crate::juice::{Hitstop, ScreenShake, spawn_blood_splatter, spawn_tile_debris};
 use crate::world::LevelWorld;
 use crate::world::fire::TileFireState;
@@ -216,6 +217,9 @@ pub fn detect_and_step_collapses(
     }
 }
 
+type FallingBossFilter = (Without<FallingBlock>, Without<Enemy>);
+type FallingBarrelFilter = (Without<FallingBlock>, Without<Enemy>, Without<ArmoredBoss>);
+
 /// Simulates falling collapsed sections: crushes enemies once, ignites barrels on impact,
 /// and shatters cleanly on hitting solid ground.
 #[allow(clippy::too_many_arguments)]
@@ -226,11 +230,13 @@ pub fn update_falling_blocks(
     level_world: Res<LevelWorld>,
     mut progress: ResMut<GameProgress>,
     mut shake: ResMut<ScreenShake>,
+    mut explosions: MessageWriter<ExplosionEvent>,
     sprites: Res<GameSprites>,
     sounds: Res<SoundBank>,
     mut blocks: Query<(Entity, &mut FallingBlock, &mut Transform)>,
     mut enemies: Query<(&mut Enemy, &Transform), Without<FallingBlock>>,
-    mut barrels: Query<(&mut ExplosiveBarrel, &Transform), Without<FallingBlock>>,
+    mut bosses: Query<(&mut ArmoredBoss, &Transform), FallingBossFilter>,
+    mut barrels: Query<(&mut ExplosiveBarrel, &Transform), FallingBarrelFilter>,
 ) {
     if hitstop.is_active() {
         return;
@@ -278,6 +284,49 @@ pub fn update_falling_blocks(
                     );
                     shake.add_trauma(0.18);
                     sounds.play(&mut commands, sounds.melee.clone(), 0.45);
+                    commands.entity(entity).despawn();
+                    break;
+                }
+            }
+            if block.has_struck {
+                continue;
+            }
+        }
+
+        // 1b. Dropped timber smashes Armored Boss panels for heavy damage!
+        if !block.has_struck {
+            for (mut boss, btf) in &mut bosses {
+                if boss.is_dead() {
+                    continue;
+                }
+                if aabb_overlaps(
+                    pos,
+                    block_half,
+                    btf.translation.truncate(),
+                    Vec2::new(BOSS_HALF_W, BOSS_HALF_H),
+                ) {
+                    block.has_struck = true;
+                    let outcome = boss.apply_damage(75);
+                    handle_boss_damage_outcome(
+                        &mut commands,
+                        outcome,
+                        btf.translation.truncate(),
+                        &mut progress,
+                        &mut shake,
+                        Some(&mut explosions),
+                        &sprites,
+                        &sounds,
+                    );
+                    spawn_tile_debris(
+                        &mut commands,
+                        &sprites,
+                        &mut progress,
+                        pos,
+                        TileKind::Wood,
+                        8,
+                    );
+                    shake.add_trauma(0.28);
+                    sounds.play(&mut commands, sounds.melee.clone(), 0.55);
                     commands.entity(entity).despawn();
                     break;
                 }

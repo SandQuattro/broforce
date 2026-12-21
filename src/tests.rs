@@ -129,13 +129,24 @@ fn player_can_restart_after_losing_last_life() {
 fn both_evacuations_require_a_jump_and_finish_with_a_replay() {
     let mut app = game();
     for level in 0..2 {
+        // Stage 2's LZ is guarded by the Iron Rhino boss; clear it to test pure rope extraction.
+        {
+            let world = app.world_mut();
+            let bosses: Vec<Entity> = world
+                .query_filtered::<Entity, With<entities::boss::ArmoredBoss>>()
+                .iter(world)
+                .collect();
+            for b in bosses {
+                world.despawn(b);
+            }
+        }
         let id = player(&mut app);
         let helipad = app.world().resource::<LevelWorld>().helicopter_pos;
         app.world_mut()
             .get_mut::<Transform>(id)
             .unwrap()
             .translation = helipad.extend(12.0);
-        frames(&mut app, 15);
+        frames(&mut app, 35);
         assert!(app.world().get::<Player>(id).unwrap().on_ground);
         assert_eq!(
             *app.world().resource::<State<GameState>>().get(),
@@ -2588,4 +2599,204 @@ fn fire_spreads_across_wood_stops_at_stone_and_resets_cleanly_on_restart() {
         dyn_after.pending_collapse.is_empty(),
         "restart must wipe all pending collapses"
     );
+}
+
+#[test]
+fn stage2_boss_locks_helicopter_until_defeated_and_can_be_beaten_without_specials() {
+    let mut app = game();
+    app.world_mut().write_message(LoadLevelRequest {
+        level_index: 1,
+        keep_lives: false,
+    });
+    frames(&mut app, 4);
+
+    let id = player(&mut app);
+    let helipad = app.world().resource::<LevelWorld>().helicopter_pos;
+
+    // While Iron Rhino lives, jumping at the LZ cannot trigger extraction!
+    app.world_mut()
+        .get_mut::<Transform>(id)
+        .unwrap()
+        .translation = helipad.extend(12.0);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::Space);
+    frames(&mut app, 15);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .release(KeyCode::Space);
+    assert_eq!(
+        *app.world().resource::<State<GameState>>().get(),
+        GameState::Playing,
+        "helicopter must stay locked while boss is alive"
+    );
+
+    // Position Rambro in front of the boss with ZERO special charges and shoot through both phases
+    let boss_pos = {
+        let w = app.world_mut();
+        w.query_filtered::<&Transform, With<entities::boss::ArmoredBoss>>()
+            .single(w)
+            .unwrap()
+            .translation
+            .truncate()
+    };
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Rambro;
+    app.world_mut()
+        .resource_mut::<GameProgress>()
+        .special_charges = 0;
+    app.world_mut().get_mut::<Player>(id).unwrap().invuln_timer = 15.0;
+    app.world_mut().get_mut::<Player>(id).unwrap().facing = 1.0;
+    app.world_mut()
+        .get_mut::<Transform>(id)
+        .unwrap()
+        .translation = (boss_pos - Vec2::X * 56.0).extend(12.0);
+
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::KeyJ);
+    frames(&mut app, 180);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .release(KeyCode::KeyJ);
+
+    assert!(
+        app.world().resource::<GameProgress>().boss_defeated,
+        "boss must be defeatable using primary weapon alone without special charges"
+    );
+    let bosses_left = {
+        let w = app.world_mut();
+        w.query::<&entities::boss::ArmoredBoss>().iter(w).count()
+    };
+    assert_eq!(bosses_left, 0);
+
+    // Once boss is destroyed, chopper descends and player can jump onto the rope to win!
+    app.world_mut()
+        .get_mut::<Transform>(id)
+        .unwrap()
+        .translation = helipad.extend(12.0);
+    frames(&mut app, 45);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::Space);
+    frames(&mut app, 15);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .release(KeyCode::Space);
+    assert_eq!(
+        *app.world().resource::<State<GameState>>().get(),
+        GameState::VictorySequence,
+        "destroying boss must unlock helicopter extraction"
+    );
+}
+
+#[test]
+fn turret_falls_when_platform_destroyed_and_collapsed_catwalk_damages_boss() {
+    let mut app = game();
+    app.world_mut().write_message(LoadLevelRequest {
+        level_index: 1,
+        keep_lives: false,
+    });
+    frames(&mut app, 4);
+
+    // Pick a turret in Stage 2 and destroy the tiles beneath it -> turret must fall!
+    let (turret_ent, start_pos) = {
+        let w = app.world_mut();
+        w.query::<(Entity, &entities::enemy::Enemy, &Transform)>()
+            .iter(w)
+            .find(|(_, e, _)| e.kind == world::levels::EnemySpawnKind::Turret)
+            .map(|(ent, _, tf)| (ent, tf.translation.truncate()))
+            .expect("stage 2 must contain a turret")
+    };
+    let (tx, ty) = world::tilemap::TileMap::world_to_tile(start_pos);
+    {
+        let mut level = app.world_mut().resource_mut::<world::LevelWorld>();
+        for dx in -1..=1 {
+            level.map.set(
+                (tx + dx) as usize,
+                (ty - 1) as usize,
+                world::tilemap::TileKind::Empty,
+            );
+        }
+    }
+    frames(&mut app, 25);
+    if let Some(tf) = app.world().get::<Transform>(turret_ent) {
+        assert!(
+            tf.translation.y < start_pos.y - 8.0,
+            "turret must fall when its platform is destroyed"
+        );
+    }
+
+    // Verify boss armor takes heavy damage when the overhead catwalk collapses onto it
+    let boss_pos = {
+        let w = app.world_mut();
+        w.query_filtered::<&Transform, With<entities::boss::ArmoredBoss>>()
+            .single(w)
+            .unwrap()
+            .translation
+            .truncate()
+    };
+    let (bx, by) = world::tilemap::TileMap::world_to_tile(boss_pos);
+    let initial_armor = {
+        let w = app.world_mut();
+        w.query::<&entities::boss::ArmoredBoss>()
+            .single(w)
+            .unwrap()
+            .armor_hp
+    };
+    // Drop a falling wood block straight onto the boss from above
+    {
+        let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+        let drop_pos = world::tilemap::TileMap::tile_to_world(bx as usize, (by + 3) as usize);
+        app.world_mut().spawn((
+            game_state::LevelEntity,
+            world::collapse::FallingBlock {
+                vel: Vec2::new(0.0, -40.0),
+                has_struck: false,
+            },
+            Sprite {
+                image: sprites.env.wood_cracked.clone(),
+                custom_size: Some(Vec2::splat(constants::TILE_SIZE)),
+                ..default()
+            },
+            Transform::from_xyz(drop_pos.x, drop_pos.y, constants::Z_PROPS + 1.0),
+        ));
+    }
+    frames(&mut app, 25);
+    let after_armor = {
+        let w = app.world_mut();
+        w.query::<&entities::boss::ArmoredBoss>()
+            .single(w)
+            .unwrap()
+            .armor_hp
+    };
+    assert!(
+        after_armor <= initial_armor - 70,
+        "dropped wooden catwalk must smash boss armor ({initial_armor} -> {after_armor})"
+    );
+}
+
+#[test]
+fn simultaneous_player_and_boss_death_resolves_cleanly() {
+    let mut app = game();
+    app.world_mut().write_message(LoadLevelRequest {
+        level_index: 1,
+        keep_lives: false,
+    });
+    frames(&mut app, 4);
+
+    // Case 1: player loses last life -> GameOver wins cleanly, boss_defeated stays false
+    let id = player(&mut app);
+    app.world_mut().resource_mut::<GameProgress>().lives = 1;
+    app.world_mut().get_mut::<Player>(id).unwrap().invuln_timer = 0.0;
+    app.world_mut()
+        .get_mut::<Transform>(id)
+        .unwrap()
+        .translation
+        .y = -40.0;
+    frames(&mut app, 2);
+    assert_eq!(
+        *app.world().resource::<State<GameState>>().get(),
+        GameState::GameOver
+    );
+    assert!(!app.world().resource::<GameProgress>().boss_defeated);
 }

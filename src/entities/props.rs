@@ -5,6 +5,7 @@ use crate::constants::{
     BARREL_BLAST_DAMAGE, BARREL_BLAST_RADIUS, BARREL_CHAIN_DELAY, BARREL_HALF_H, BARREL_HALF_W,
     GRAVITY, MAX_FALL_SPEED, PLAYER_HALF_H, PLAYER_HALF_W, Z_HELICOPTER, Z_PROPS,
 };
+use crate::entities::boss::ArmoredBoss;
 use crate::entities::bro::Player;
 use crate::game_state::{ExplosionEvent, GameProgress, GameState, LevelEntity};
 use crate::juice::{Hitstop, ScreenShake, spawn_burst_particles};
@@ -335,6 +336,7 @@ pub fn update_helicopter(
     mut explosion_writer: MessageWriter<ExplosionEvent>,
     sounds: Res<SoundBank>,
     mut heli_q: Query<(&mut ExtractionHelicopter, &mut Transform)>,
+    boss_q: Query<&ArmoredBoss>,
     mut player_q: Query<(&mut Player, &mut Transform), Without<ExtractionHelicopter>>,
 ) {
     let dt = time.delta_secs().min(0.05);
@@ -344,11 +346,19 @@ pub fn update_helicopter(
     };
     heli.time += dt;
 
-    if *state.get() == GameState::Playing {
-        // Gentle hover bob waiting for the bro
-        htf.translation.y = heli.base_pos.y + (heli.time * 3.2).sin() * 4.0;
+    let boss_alive = boss_q.iter().any(|b| !b.is_dead());
 
-        if let Ok((mut player, ptf)) = player_q.single_mut() {
+    if *state.get() == GameState::Playing {
+        // Stay safely high above the battlefield while the boss still guards the LZ;
+        // once destroyed, descend smoothly into extraction hover!
+        let target_y = if boss_alive {
+            heli.base_pos.y + 62.0
+        } else {
+            heli.base_pos.y
+        } + (heli.time * 3.2).sin() * 4.0;
+        htf.translation.y = htf.translation.y.lerp(target_y, (6.0 * dt).min(1.0));
+
+        if !boss_alive && let Ok((mut player, ptf)) = player_q.single_mut() {
             let rope_center = htf.translation.truncate() + Vec2::new(0.0, -32.0);
             if !player.on_ground
                 && progress.lives > 0

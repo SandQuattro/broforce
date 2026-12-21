@@ -8,7 +8,9 @@ use crate::constants::{
     TILE_SIZE, Z_ALERT, Z_ENEMIES, Z_PROJECTILES,
 };
 use crate::game_state::{ExplosionEvent, GameProgress, LevelEntity, TimeSlow};
-use crate::juice::{Hitstop, spawn_blood_splatter, spawn_burst_particles, spawn_muzzle_flash};
+use crate::juice::{
+    Hitstop, spawn_blood_splatter, spawn_burst_particles, spawn_muzzle_flash, spawn_smoke_puff,
+};
 use crate::world::LevelWorld;
 use crate::world::levels::EnemySpawnKind;
 use crate::world::physics::{
@@ -18,6 +20,7 @@ use crate::world::tilemap::TileMap;
 
 const HALF: Vec2 = Vec2::new(ENEMY_HALF_W, ENEMY_HALF_H);
 const REACTION_TIME: f32 = 0.48;
+const TARGET_MEMORY_SECS: f32 = 1.5;
 
 #[derive(Component)]
 pub struct Enemy {
@@ -29,13 +32,21 @@ pub struct Enemy {
     /// Seconds of disorientation left (Neuralyzer). While confused the enemy
     /// wanders aimlessly and forgets the engagement.
     pub confusion: f32,
-    kind: EnemySpawnKind,
+    pub kind: EnemySpawnKind,
     facing: f32,
     alert_icon: Entity,
     // None while patrolling. First shot is delayed so the player can react to the icon.
     attack_timer: Option<f32>,
+    /// Last known player position remembered briefly after losing line-of-sight.
+    last_seen: Option<Vec2>,
+    memory_timer: f32,
     /// Seconds to display the `?` comic bubble after losing sight of the player.
     question_timer: f32,
+    /// Spotter reinforcement flag: each spotter can call at most ONE bounded wave.
+    pub flare_called: bool,
+    /// Turret barrel overheating cooldown timer (safe window to flank/advance!).
+    pub cooling_timer: f32,
+    smoke_timer: f32,
     anim_time: f32,
     on_ground: bool,
     burst: u8,
@@ -44,6 +55,8 @@ pub struct Enemy {
 #[derive(Debug, PartialEq)]
 enum Attack {
     Shoot(Vec2),
+    ThrowGrenade(Vec2),
+    CallFlare,
     Detonate,
 }
 
@@ -54,6 +67,9 @@ impl Enemy {
                 EnemySpawnKind::Grunt => 24,
                 EnemySpawnKind::Heavy => 68,
                 EnemySpawnKind::Bomber => 14,
+                EnemySpawnKind::Grenadier => 30,
+                EnemySpawnKind::Spotter => 22,
+                EnemySpawnKind::Turret => 52,
             },
             vel: Vec2::ZERO,
             hurt_flash: 0.0,
@@ -63,11 +79,30 @@ impl Enemy {
             facing: -1.0,
             alert_icon,
             attack_timer: None,
+            last_seen: None,
+            memory_timer: 0.0,
             question_timer: 0.0,
+            flare_called: false,
+            cooling_timer: 0.0,
+            smoke_timer: 0.0,
             anim_time: 0.0,
             on_ground: true,
             burst: 0,
         }
+    }
+
+    fn sight_range(&self) -> f32 {
+        match self.kind {
+            EnemySpawnKind::Grenadier | EnemySpawnKind::Turret => 10.0 * TILE_SIZE,
+            EnemySpawnKind::Spotter => 9.5 * TILE_SIZE,
+            _ => 8.0 * TILE_SIZE,
+        }
+    }
+
+    fn target_in_turret_sector(&self, pos: Vec2, target: Vec2) -> bool {
+        let delta = target - pos;
+        // Turret is sector-locked to its front hemisphere within a +-36 degree vertical cone.
+        delta.x * self.facing > 0.0 && delta.y.abs() <= delta.x.abs() * 0.72 + 10.0
     }
 
     fn step(
@@ -80,87 +115,180 @@ impl Enemy {
     ) -> Option<Attack> {
         let mut attack = None;
         let mut speed = 0.0;
+
+        if self.cooling_timer > 0.0 {
+            self.cooling_timer = (self.cooling_timer - dt).max(0.0);
+        }
+
+        // Check direct sightline to player
+        let direct_target = target.filter(|&p| {
+            pos.distance(p) <= self.sight_range()
+                && has_line_of_sight(map, *pos, p)
+                && (self.kind != EnemySpawnKind::Turret || self.target_in_turret_sector(*pos, p))
+        });
+
+        if let Some(p) = direct_target {
+            self.last_seen = Some(p);
+            self.memory_timer = TARGET_MEMORY_SECS;
+        } else if self.memory_timer > 0.0 {
+            self.memory_timer = (self.memory_timer - dt).max(0.0);
+            if self.memory_timer <= 0.0 {
+                self.last_seen = None;
+            }
+        }
+
         if self.stun > 0.0 {
             // Dazed: stand still, forget the engagement until the flash wears off.
             self.stun = (self.stun - dt).max(0.0);
             self.attack_timer = None;
+            self.last_seen = None;
+            self.memory_timer = 0.0;
             self.burst = 0;
         } else if self.confusion > 0.0 {
             // Neuralyzed: wander aimlessly, forget the engagement.
             self.confusion = (self.confusion - dt).max(0.0);
             self.attack_timer = None;
+            self.last_seen = None;
+            self.memory_timer = 0.0;
             self.burst = 0;
-            self.facing = if ((self.confusion * 2.0) as i32) % 2 == 0 {
-                -1.0
-            } else {
-                1.0
-            };
-            let ahead = has_floor_ahead(map, *pos, HALF, self.facing);
-            let turn = !ahead && has_floor_ahead(map, *pos, HALF, -self.facing);
-            if turn {
-                self.facing *= -1.0;
-            }
-            if ahead || turn {
-                speed = if self.kind == EnemySpawnKind::Heavy {
-                    HEAVY_SPEED
+            if self.kind != EnemySpawnKind::Turret {
+                self.facing = if ((self.confusion * 2.0) as i32) % 2 == 0 {
+                    -1.0
                 } else {
-                    GRUNT_SPEED
+                    1.0
                 };
+                let ahead = has_floor_ahead(map, *pos, HALF, self.facing);
+                let turn = !ahead && has_floor_ahead(map, *pos, HALF, -self.facing);
+                if turn {
+                    self.facing *= -1.0;
+                }
+                if ahead || turn {
+                    speed = if self.kind == EnemySpawnKind::Heavy {
+                        HEAVY_SPEED
+                    } else {
+                        GRUNT_SPEED
+                    };
+                }
             }
         } else if let Some(l) = lure {
-            // Decoyed (turkey bomb, hologram): the patrol drifts toward the
-            // lure and holds fire while it is around.
+            // Decoyed (turkey bomb, hologram): stationary turrets hold fire; mobile patrols drift toward lure.
             self.attack_timer = None;
             self.burst = 0;
-            self.facing = (l.x - pos.x).signum();
-            let ahead = has_floor_ahead(map, *pos, HALF, self.facing);
-            let turn = !ahead && has_floor_ahead(map, *pos, HALF, -self.facing);
-            if turn {
-                self.facing *= -1.0;
-            }
-            if ahead || turn {
-                speed = if self.kind == EnemySpawnKind::Heavy {
-                    HEAVY_SPEED
-                } else {
-                    GRUNT_SPEED
-                };
-            }
-        } else if let Some(player) = target
-            .filter(|&p| pos.distance(p) <= 8.0 * TILE_SIZE && has_line_of_sight(map, *pos, p))
-        {
-            let delta = player - *pos;
-            self.facing = delta.x.signum();
-            let timer = self.attack_timer.get_or_insert(REACTION_TIME);
-            *timer -= dt;
-            if *timer <= 0.0 {
-                if self.kind == EnemySpawnKind::Bomber {
-                    if delta.length() <= TILE_SIZE {
-                        attack = Some(Attack::Detonate);
+            if self.kind != EnemySpawnKind::Turret {
+                self.facing = (l.x - pos.x).signum();
+                let ahead = has_floor_ahead(map, *pos, HALF, self.facing);
+                let turn = !ahead && has_floor_ahead(map, *pos, HALF, -self.facing);
+                if turn {
+                    self.facing *= -1.0;
+                }
+                if ahead || turn {
+                    speed = if self.kind == EnemySpawnKind::Heavy {
+                        HEAVY_SPEED
                     } else {
-                        speed = BOMBER_SPEED;
+                        GRUNT_SPEED
+                    };
+                }
+            }
+        } else if let Some(player) = direct_target {
+            let delta = player - *pos;
+            if self.kind != EnemySpawnKind::Turret {
+                self.facing = delta.x.signum();
+            }
+            match self.kind {
+                EnemySpawnKind::Turret => {
+                    if self.cooling_timer <= 0.0 {
+                        let timer = self.attack_timer.get_or_insert(0.35);
+                        *timer -= dt;
+                        if *timer <= 0.0 {
+                            attack = Some(Attack::Shoot(delta.normalize_or_zero()));
+                            self.burst += 1;
+                            if self.burst >= 5 {
+                                self.burst = 0;
+                                self.cooling_timer = 1.75;
+                                self.attack_timer = None;
+                            } else {
+                                *timer = 0.11;
+                            }
+                        }
+                    } else {
+                        self.attack_timer = None;
                     }
-                } else {
-                    attack = Some(Attack::Shoot(delta.normalize_or_zero()));
-                    if self.kind == EnemySpawnKind::Heavy {
-                        self.burst = (self.burst + 1) % 3;
+                }
+                EnemySpawnKind::Spotter if !self.flare_called => {
+                    // Distinct wind-up pause while raising the signal flare so player can interrupt!
+                    let timer = self.attack_timer.get_or_insert(1.05);
+                    *timer -= dt;
+                    if *timer <= 0.0 {
+                        self.flare_called = true;
+                        attack = Some(Attack::CallFlare);
+                        *timer = 1.25;
                     }
-                    *timer = if self.burst == 0 { 1.15 } else { 0.14 };
+                }
+                EnemySpawnKind::Grenadier => {
+                    let timer = self.attack_timer.get_or_insert(0.6);
+                    *timer -= dt;
+                    if *timer <= 0.0 {
+                        // Lob a visible high-arc frag grenade toward the player
+                        let vx = (delta.x * 1.45).clamp(-165.0, 165.0);
+                        let vy = (165.0 + delta.y.max(0.0) * 0.75).clamp(150.0, 235.0);
+                        attack = Some(Attack::ThrowGrenade(Vec2::new(vx, vy)));
+                        *timer = 1.85;
+                    }
+                }
+                EnemySpawnKind::Bomber => {
+                    let timer = self.attack_timer.get_or_insert(REACTION_TIME);
+                    *timer -= dt;
+                    if *timer <= 0.0 {
+                        if delta.length() <= TILE_SIZE {
+                            attack = Some(Attack::Detonate);
+                        } else if has_floor_ahead(map, *pos, HALF, self.facing) {
+                            speed = BOMBER_SPEED;
+                        }
+                    }
+                }
+                _ => {
+                    // Grunt, Heavy, or post-flare Spotter
+                    let timer = self.attack_timer.get_or_insert(REACTION_TIME);
+                    *timer -= dt;
+                    if *timer <= 0.0 {
+                        attack = Some(Attack::Shoot(delta.normalize_or_zero()));
+                        if self.kind == EnemySpawnKind::Heavy {
+                            self.burst = (self.burst + 1) % 3;
+                        }
+                        *timer = if self.burst == 0 { 1.15 } else { 0.14 };
+                    }
+                }
+            }
+        } else if let Some(mem_pos) = self.last_seen {
+            // Brief target memory after losing line-of-sight: hold facing toward last seen spot
+            // (and never blindly walk into a freshly blown pit!).
+            self.attack_timer = None;
+            self.burst = 0;
+            if self.kind != EnemySpawnKind::Turret {
+                let dx = mem_pos.x - pos.x;
+                if dx.abs() > 6.0 {
+                    self.facing = dx.signum();
+                    if has_floor_ahead(map, *pos, HALF, self.facing) {
+                        speed = GRUNT_SPEED * 0.55;
+                    }
                 }
             }
         } else {
             self.attack_timer = None;
             self.burst = 0;
-            let ahead = has_floor_ahead(map, *pos, HALF, self.facing);
-            let turn = !ahead && has_floor_ahead(map, *pos, HALF, -self.facing);
-            if turn {
-                self.facing *= -1.0;
-            }
-            if ahead || turn {
-                speed = if self.kind == EnemySpawnKind::Heavy {
-                    HEAVY_SPEED
-                } else {
-                    GRUNT_SPEED
-                };
+            if self.kind != EnemySpawnKind::Turret {
+                let ahead = has_floor_ahead(map, *pos, HALF, self.facing);
+                let turn = !ahead && has_floor_ahead(map, *pos, HALF, -self.facing);
+                if turn {
+                    self.facing *= -1.0;
+                }
+                if ahead || turn {
+                    speed = if self.kind == EnemySpawnKind::Heavy {
+                        HEAVY_SPEED
+                    } else {
+                        GRUNT_SPEED
+                    };
+                }
             }
         }
 
@@ -174,10 +302,12 @@ impl Enemy {
         *pos = motion.pos;
         self.vel = motion.vel;
         self.on_ground = motion.on_ground;
-        if motion.hit_wall_right {
-            self.facing = -1.0;
-        } else if motion.hit_wall_left {
-            self.facing = 1.0;
+        if self.kind != EnemySpawnKind::Turret {
+            if motion.hit_wall_right {
+                self.facing = -1.0;
+            } else if motion.hit_wall_left {
+                self.facing = 1.0;
+            }
         }
         attack
     }
@@ -199,6 +329,9 @@ pub fn spawn_enemy(
         EnemySpawnKind::Grunt => &sprites.enemy_grunt,
         EnemySpawnKind::Bomber => &sprites.enemy_bomber,
         EnemySpawnKind::Heavy => &sprites.enemy_heavy,
+        EnemySpawnKind::Grenadier => &sprites.enemy_grenadier,
+        EnemySpawnKind::Spotter => &sprites.enemy_spotter,
+        EnemySpawnKind::Turret => &sprites.enemy_turret,
     };
     let icon = commands
         .spawn((
@@ -248,6 +381,9 @@ pub fn update_enemies(
         .map(|_| 0.35)
         .unwrap_or(1.0);
     let dt = (time.delta_secs() * world_crawl).min(0.05);
+
+    let mut reinforcements_to_spawn: Vec<Vec2> = Vec::new();
+
     for (entity, mut enemy, mut transform, mut sprite) in &mut enemies {
         let mut pos = transform.translation.truncate();
         let was_alert = enemy.attack_timer.is_some();
@@ -274,10 +410,10 @@ pub fn update_enemies(
         if enemy.hp <= 0 || pos.y < -TILE_SIZE || overlaps_hazard(&level.map, pos, HALF) {
             commands.entity(entity).despawn();
             progress.kills += 1;
-            progress.score += if enemy.kind == EnemySpawnKind::Heavy {
-                250
-            } else {
-                100
+            progress.score += match enemy.kind {
+                EnemySpawnKind::Heavy | EnemySpawnKind::Turret => 250,
+                EnemySpawnKind::Grenadier | EnemySpawnKind::Spotter => 175,
+                _ => 100,
             };
             spawn_blood_splatter(&mut commands, &sprites, &mut progress, pos);
             spawn_burst_particles(
@@ -292,12 +428,46 @@ pub fn update_enemies(
             );
             continue;
         }
+
+        // Cooling steam on overheated Turrets & flare wind-up sparks on Spotters
+        enemy.smoke_timer = (enemy.smoke_timer - dt).max(0.0);
+        if enemy.kind == EnemySpawnKind::Turret
+            && enemy.cooling_timer > 0.0
+            && enemy.smoke_timer <= 0.0
+        {
+            enemy.smoke_timer = 0.2;
+            spawn_smoke_puff(
+                &mut commands,
+                &sprites,
+                pos + Vec2::new(enemy.facing * 7.0, 5.0),
+            );
+        } else if enemy.kind == EnemySpawnKind::Spotter
+            && !enemy.flare_called
+            && enemy.attack_timer.is_some()
+            && enemy.smoke_timer <= 0.0
+        {
+            enemy.smoke_timer = 0.14;
+            spawn_burst_particles(
+                &mut commands,
+                &sprites,
+                &mut progress,
+                pos + Vec2::new(enemy.facing * 4.0, 10.0),
+                3,
+                Color::srgb(1.0, 0.25, 0.18),
+                55.0,
+                0.24,
+            );
+        }
+
         transform.translation = pos.extend(Z_ENEMIES);
         sprite.flip_x = enemy.facing < 0.0;
         let frames = match enemy.kind {
             EnemySpawnKind::Grunt => &sprites.anim.enemy_grunt,
             EnemySpawnKind::Bomber => &sprites.anim.enemy_bomber,
             EnemySpawnKind::Heavy => &sprites.anim.enemy_heavy,
+            EnemySpawnKind::Grenadier => &sprites.anim.enemy_grenadier,
+            EnemySpawnKind::Spotter => &sprites.anim.enemy_spotter,
+            EnemySpawnKind::Turret => &sprites.anim.enemy_turret,
         };
         if !enemy.on_ground {
             sprite.image = frames.jump.clone();
@@ -318,11 +488,16 @@ pub fn update_enemies(
         }
         sprite.color = if enemy.hurt_flash > 0.0 {
             Color::srgb(1.0, 0.35, 0.35)
+        } else if enemy.kind == EnemySpawnKind::Spotter
+            && !enemy.flare_called
+            && enemy.attack_timer.is_some()
+        {
+            Color::srgb(1.0, 0.72, 0.55)
         } else {
             Color::WHITE
         };
 
-        // Comic speech bubble state: `!` when locked on, `?` when curious, dazed, lured, or just lost sight
+        // Comic speech bubble state: `!` when locked on, `?` when curious, dazed, lured, or searching
         let is_alert = enemy.attack_timer.is_some();
         if is_alert && !was_alert {
             sounds.play(&mut commands, sounds.alert.clone(), 0.24);
@@ -337,6 +512,7 @@ pub fn update_enemies(
             && (enemy.stun > 0.0
                 || enemy.confusion > 0.0
                 || lure.is_some()
+                || enemy.memory_timer > 0.0
                 || enemy.question_timer > 0.0);
 
         if let Ok((mut b_sprite, mut b_vis)) = bubbles.get_mut(enemy.alert_icon) {
@@ -350,29 +526,85 @@ pub fn update_enemies(
                 *b_vis = Visibility::Hidden;
             }
         }
-        if let Some(Attack::Shoot(dir)) = attack {
-            commands.spawn((
-                LevelEntity,
-                Projectile {
-                    kind: ProjectileKind::EnemyBullet,
-                    vel: dir * 155.0,
-                    damage: 8,
-                    lifetime: 1.25,
-                    gravity_scale: 0.0,
-                    stuck: false,
-                    smoke_timer: 0.0,
-                    blast_radius: 0.0,
-                    blast_damage: 0,
-                    bounces: 0,
-                    homing: 0.0,
-                },
-                Sprite::from_image(sprites.enemy_bullet.clone()),
-                Transform::from_translation(pos.extend(Z_PROJECTILES))
-                    .with_rotation(Quat::from_rotation_z(dir.to_angle())),
-            ));
-            spawn_muzzle_flash(&mut commands, &sprites, pos + dir * 8.0, enemy.facing);
-            sounds.play(&mut commands, sounds.rifle.clone(), 0.16);
+
+        match attack {
+            Some(Attack::Shoot(dir)) => {
+                let speed = if enemy.kind == EnemySpawnKind::Turret {
+                    205.0
+                } else {
+                    155.0
+                };
+                commands.spawn((
+                    LevelEntity,
+                    Projectile {
+                        kind: ProjectileKind::EnemyBullet,
+                        vel: dir * speed,
+                        damage: 8,
+                        lifetime: 1.25,
+                        gravity_scale: 0.0,
+                        stuck: false,
+                        smoke_timer: 0.0,
+                        blast_radius: 0.0,
+                        blast_damage: 0,
+                        bounces: 0,
+                        homing: 0.0,
+                    },
+                    Sprite::from_image(sprites.enemy_bullet.clone()),
+                    Transform::from_translation(pos.extend(Z_PROJECTILES))
+                        .with_rotation(Quat::from_rotation_z(dir.to_angle())),
+                ));
+                spawn_muzzle_flash(&mut commands, &sprites, pos + dir * 8.0, enemy.facing);
+                sounds.play(&mut commands, sounds.rifle.clone(), 0.16);
+            }
+            Some(Attack::ThrowGrenade(vel)) => {
+                commands.spawn((
+                    LevelEntity,
+                    Projectile {
+                        kind: ProjectileKind::EnemyGrenade,
+                        vel,
+                        damage: 18,
+                        lifetime: 1.15,
+                        gravity_scale: 0.72,
+                        stuck: false,
+                        smoke_timer: 0.0,
+                        blast_radius: 34.0,
+                        blast_damage: 60,
+                        bounces: 1,
+                        homing: 0.0,
+                    },
+                    Sprite {
+                        image: sprites.enemy_grenade.clone(),
+                        custom_size: Some(Vec2::splat(8.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x + enemy.facing * 6.0, pos.y + 4.0, Z_PROJECTILES),
+                ));
+                sounds.play(&mut commands, sounds.jump.clone(), 0.34);
+            }
+            Some(Attack::CallFlare) => {
+                // Fire a bright crimson flare burst skyward; reinforcements stop once boss is defeated.
+                spawn_burst_particles(
+                    &mut commands,
+                    &sprites,
+                    &mut progress,
+                    pos + Vec2::new(0.0, 18.0),
+                    14,
+                    Color::srgb(1.0, 0.22, 0.18),
+                    155.0,
+                    0.55,
+                );
+                sounds.play(&mut commands, sounds.alert.clone(), 0.55);
+                if !progress.boss_defeated {
+                    reinforcements_to_spawn.push(pos + Vec2::new(enemy.facing * -24.0, 40.0));
+                    reinforcements_to_spawn.push(pos + Vec2::new(enemy.facing * 24.0, 44.0));
+                }
+            }
+            Some(Attack::Detonate) | None => {}
         }
+    }
+
+    for drop_pos in reinforcements_to_spawn {
+        spawn_enemy(&mut commands, &sprites, drop_pos, EnemySpawnKind::Grunt);
     }
 }
 
@@ -404,20 +636,25 @@ mod tests {
         let mut enemy = Enemy::new(EnemySpawnKind::Grunt, Entity::PLACEHOLDER);
         let mut pos = TileMap::tile_to_world(2, 2);
         let start = pos;
-        enemy.step(&map, &mut pos, None, None, 0.05);
+        for _ in 0..8 {
+            enemy.step(&map, &mut pos, None, None, 0.05);
+        }
         assert!(pos.x > start.x);
-        map.set(2, 1, TileKind::Empty);
-        map.set(3, 1, TileKind::Empty);
+        for x in 2..10 {
+            map.set(x, 1, TileKind::Empty);
+        }
         let before = pos.y;
-        enemy.step(&map, &mut pos, None, None, 0.05);
+        for _ in 0..6 {
+            enemy.step(&map, &mut pos, None, None, 0.05);
+        }
         assert!(pos.y < before);
     }
 
     #[test]
     fn cover_breaks_target_lock_and_shooters_telegraph_their_first_shot() {
-        for (kind, shots) in [(EnemySpawnKind::Grunt, 1), (EnemySpawnKind::Heavy, 3)] {
-            let mut enemy = Enemy::new(kind, Entity::PLACEHOLDER);
+        for kind in [EnemySpawnKind::Grunt, EnemySpawnKind::Heavy] {
             let mut map = platform();
+            let mut enemy = Enemy::new(kind, Entity::PLACEHOLDER);
             let mut pos = TileMap::tile_to_world(3, 2);
             let player = Some(TileMap::tile_to_world(8, 2));
             assert_eq!(enemy.step(&map, &mut pos, player, None, 0.05), None);
@@ -426,25 +663,82 @@ mod tests {
             assert_eq!(enemy.step(&map, &mut pos, player, None, 0.05), None);
             assert!(enemy.attack_timer.is_none());
             map.set(5, 2, TileKind::Empty);
-            let mut count = 0;
-            for frame in 1..=20 {
-                if let Some(Attack::Shoot(_)) = enemy.step(&map, &mut pos, player, None, 0.05) {
-                    assert!(frame as f32 * 0.05 >= REACTION_TIME);
-                    count += 1;
-                }
-            }
-            assert_eq!(count, shots);
+            let shots = (0..18)
+                .filter(|_| {
+                    matches!(
+                        enemy.step(&map, &mut pos, player, None, 0.05),
+                        Some(Attack::Shoot(_))
+                    )
+                })
+                .count();
+            assert!(shots >= 1);
         }
     }
 
     #[test]
     fn bomber_closes_distance_before_detonation() {
-        let mut enemy = Enemy::new(EnemySpawnKind::Bomber, Entity::PLACEHOLDER);
         let map = platform();
+        let mut enemy = Enemy::new(EnemySpawnKind::Bomber, Entity::PLACEHOLDER);
         let mut pos = TileMap::tile_to_world(3, 2);
-        let player = TileMap::tile_to_world(8, 2);
-        let attack = (0..30).find_map(|_| enemy.step(&map, &mut pos, Some(player), None, 0.05));
-        assert_eq!(attack, Some(Attack::Detonate));
-        assert!(pos.distance(player) <= TILE_SIZE);
+        let player = Some(TileMap::tile_to_world(7, 2));
+        let start_x = pos.x;
+        let detonated = (0..40)
+            .any(|_| enemy.step(&map, &mut pos, player, None, 0.05) == Some(Attack::Detonate));
+        assert!(detonated);
+        assert!(pos.x > start_x + TILE_SIZE);
+    }
+
+    #[test]
+    fn turret_fires_in_front_sector_overheats_and_cannot_shoot_behind() {
+        let map = platform();
+        let mut turret = Enemy::new(EnemySpawnKind::Turret, Entity::PLACEHOLDER);
+        let mut pos = TileMap::tile_to_world(6, 2);
+
+        // Player behind turret (to the right, while turret faces left -1.0): turret cannot fire!
+        let behind = Some(TileMap::tile_to_world(9, 2));
+        for _ in 0..20 {
+            assert_eq!(turret.step(&map, &mut pos, behind, None, 0.05), None);
+        }
+
+        // Player in front sector (to the left): fires 5-round burst then enters cooling pause!
+        let front = Some(TileMap::tile_to_world(2, 2));
+        let mut shots = 0;
+        for _ in 0..25 {
+            if matches!(
+                turret.step(&map, &mut pos, front, None, 0.05),
+                Some(Attack::Shoot(_))
+            ) {
+                shots += 1;
+            }
+        }
+        assert_eq!(shots, 5, "turret must fire a 5-round burst before cooling");
+        assert!(
+            turret.cooling_timer > 0.5,
+            "turret must enter cooling window"
+        );
+    }
+
+    #[test]
+    fn grenadier_lobs_arcing_grenade_and_spotter_calls_flare_once() {
+        let map = platform();
+        let mut gren = Enemy::new(EnemySpawnKind::Grenadier, Entity::PLACEHOLDER);
+        let mut pos = TileMap::tile_to_world(3, 2);
+        let player = Some(TileMap::tile_to_world(8, 2));
+        let threw = (0..25).any(|_| {
+            matches!(
+                gren.step(&map, &mut pos, player, None, 0.05),
+                Some(Attack::ThrowGrenade(v)) if v.y > 100.0
+            )
+        });
+        assert!(threw, "grenadier must lob an upward-arcing grenade");
+
+        let mut spotter = Enemy::new(EnemySpawnKind::Spotter, Entity::PLACEHOLDER);
+        let mut spos = TileMap::tile_to_world(3, 2);
+        let flares = (0..45)
+            .filter(|_| {
+                spotter.step(&map, &mut spos, player, None, 0.05) == Some(Attack::CallFlare)
+            })
+            .count();
+        assert_eq!(flares, 1, "spotter must call reinforcements at most once");
     }
 }

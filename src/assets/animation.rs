@@ -26,13 +26,16 @@ impl CharacterFrames {
     }
 }
 
-/// Complete animation frame bank for all 48 playable bros and all 3 enemy archetypes.
+/// Complete animation frame bank for all 48 playable bros and all 6 enemy archetypes.
 #[derive(Clone)]
 pub struct AnimationBank {
     pub bros: [CharacterFrames; 48],
     pub enemy_grunt: CharacterFrames,
     pub enemy_bomber: CharacterFrames,
     pub enemy_heavy: CharacterFrames,
+    pub enemy_grenadier: CharacterFrames,
+    pub enemy_spotter: CharacterFrames,
+    pub enemy_turret: CharacterFrames,
 }
 
 impl AnimationBank {

@@ -14,6 +14,7 @@ use crate::assets::{GameSprites, SoundBank};
 use crate::constants::{
     TILE_SIZE, Z_BACKWALL, Z_BG_FAR, Z_BG_MID, Z_BG_NEAR, Z_DECOR_BG, Z_OVERHANG, Z_TILES,
 };
+use crate::entities::boss::spawn_boss;
 use crate::entities::bro::spawn_player;
 use crate::entities::enemy::spawn_enemy;
 use crate::entities::props::{spawn_barrel, spawn_bro_cage, spawn_checkpoint, spawn_helicopter};
@@ -192,9 +193,12 @@ fn handle_load_level_requests(
     }
     spawn_helicopter(&mut commands, &sprites, spawn_data.helicopter);
 
-    // 6. Enemies & Player
+    // 6. Enemies, Boss & Player
     for &(epos, kind) in &spawn_data.enemies {
         spawn_enemy(&mut commands, &sprites, epos, kind);
+    }
+    if let Some(boss_pos) = spawn_data.boss_spawn {
+        spawn_boss(&mut commands, &sprites, boss_pos);
     }
     spawn_player(
         &mut commands,

@@ -7,6 +7,9 @@ pub enum EnemySpawnKind {
     Grunt,
     Bomber,
     Heavy,
+    Grenadier,
+    Spotter,
+    Turret,
 }
 
 #[derive(Debug, Clone)]
@@ -16,6 +19,7 @@ pub struct LevelSpawnData {
     pub player_spawn: Vec2,
     pub checkpoint: Option<Vec2>,
     pub helicopter: Vec2,
+    pub boss_spawn: Option<Vec2>,
     pub cages: Vec<Vec2>,
     pub barrels: Vec<Vec2>,
     pub enemies: Vec<(Vec2, EnemySpawnKind)>,
@@ -37,6 +41,10 @@ pub struct LevelSpawnData {
 /// `g` = Enemy Grunt (rifleman)
 /// `d` = Enemy Bomber (dynamite runner)
 /// `k` = Enemy Heavy (armored burst gunner)
+/// `r` = Enemy Grenadier (arcing frag grenade thrower)
+/// `s` = Enemy Spotter (calls one bounded reinforcement wave with flare)
+/// `t` = Enemy Turret (sector-locked machine-gun nest with overheat cooldown)
+/// `V` = Armored Vehicle Boss ("IRON RHINO" two-phase APC)
 pub fn build_level(index: usize) -> LevelSpawnData {
     match index {
         0 => parse_level("JUNGLE OUTPOST", LEVEL_1_ASCII),
@@ -62,6 +70,7 @@ pub fn parse_level(name: &'static str, ascii: &str) -> LevelSpawnData {
     let mut player_spawn = TileMap::tile_to_world(3, 5);
     let mut checkpoint = None;
     let mut helicopter = TileMap::tile_to_world(width.saturating_sub(5), 6);
+    let mut boss_spawn = None;
     let mut cages = Vec::new();
     let mut barrels = Vec::new();
     let mut enemies = Vec::new();
@@ -83,9 +92,13 @@ pub fn parse_level(name: &'static str, ascii: &str) -> LevelSpawnData {
                 'C' => cages.push(world_pos),
                 'F' => checkpoint = Some(world_pos),
                 'X' => helicopter = world_pos,
+                'V' => boss_spawn = Some(world_pos),
                 'g' => enemies.push((world_pos, EnemySpawnKind::Grunt)),
                 'd' => enemies.push((world_pos, EnemySpawnKind::Bomber)),
                 'k' => enemies.push((world_pos, EnemySpawnKind::Heavy)),
+                'r' => enemies.push((world_pos, EnemySpawnKind::Grenadier)),
+                's' => enemies.push((world_pos, EnemySpawnKind::Spotter)),
+                't' => enemies.push((world_pos, EnemySpawnKind::Turret)),
                 _ => {}
             }
         }
@@ -111,6 +124,7 @@ pub fn parse_level(name: &'static str, ascii: &str) -> LevelSpawnData {
         player_spawn,
         checkpoint,
         helicopter,
+        boss_spawn,
         cages,
         barrels,
         enemies,
@@ -149,34 +163,35 @@ const LEVEL_1_ASCII: &str = r#"
 ================================================================================================
 "#;
 
-/// Level 2: 100 x 22 — Iron Fortress
+/// Level 2: 112 x 22 — Iron Fortress + Iron Rhino Boss Arena
 /// Features:
-/// - Steep stone ramparts, destructible tunnels, deep blast craters (great for wall-climbing!)
-/// - Chain-reaction barrel demolition towers
-/// - Heavy gunners, dynamite bombers, two Bro Cages, midway Checkpoint, and cliffside Helicopter LZ
+/// - Steep stone ramparts, fortified turret nest (flank over top or drop its bridge!),
+///   grenadiers, spotter with flare call, destructible tunnels, deep blast craters
+/// - Two Bro Cages, midway Checkpoint, and a final courtyard Boss Arena with collapsible
+///   overhead wooden catwalks above the Iron Rhino APC (`V`) right before the Helipad LZ (`X`)!
 const LEVEL_2_ASCII: &str = r#"
-....................................................................................................
-....................................................................................................
-....................................................................................................
-....................................................................................................
-....................................................................................................
-...............................................................g..B..C..g...........................
-..............................................................HWWWWWWWWWWH..........................
-.......................................g..B..k................H..........H..........................
-......................................HSSSSSSSH...............H..d....B..H..........k...B..g........
-...................g..B..g............H.......H...............H..######..H.........HSSSSSSSSH.......
-..................H#######H...........H..C..B.H......g..B..d..H..........H.........H........H.......
-..................H.......H...........HSSSSSSSH.....H#######H.H....k.....H.........H..C..B..H.......
-.........g..B..d..H...k...H....g..B...H.......H.....H.......H.HSSSSSSSSSSH...g..B..HWWWWWWWWH.......
-...P....WWWWWWWWW.H..B.B..H...######..H...F...H.....H..B.B..H.H..........H..######.H........H....X..
-######..#########.#SSSSSSS#...######..#########..W..#########.#....g.....#..######.##########..SSSSS
-######..#########.#.......#...######..#########..W..#########.#..B....B..#..######.##########..SSSSS
-######..#########.#...g...#WWW######..#########WWW..#########.#..######..#..######.##########..SSSSS
-######..#########.#########WWW######..#########.....#########.############..######.##########..SSSSS
-######..#########.#########...######..#########.....#########.############..######.##########..SSSSS
-######^^#########^^^^^^^^^^...######^^#########^^^^^#########^############^^######^##########^^SSSSS
-====================================================================================================
-====================================================================================================
+................................................................................................................
+................................................................................................................
+................................................................................................................
+................................................................................................................
+................................................................................................................
+...............................................................g..B..C..g.......................................
+..............................................................HWWWWWWWWWWH......................................
+.......................................r..B..k................H..........H......................................
+......................................HSSSSSSSH...............H..d....B..H..........k...B..s....................
+...................g..B..r............H.......H...............H..######..H.........HSSSSSSSSH....HWWWWWWWH......
+..................H#######H...........H..C..B.H......g..B..d..H..........H.........H........H....H.......H......
+..................H.......H...........HSSSSSSSH.....H#######H.H....t.....H.........H..C..B..H....H.......H......
+.........g..B..d..H...t...H....s..B...H.......H.....H.......H.HSSSSSSSSSSH...g..B..HWWWWWWWWH....H.......H......
+...P....WWWWWWWWW.H..B.B..H...######..H...F...H.....H..B.B..H.H..........H..######.H........H....H....V..H...X..
+######..#########.#SSSSSSS#...######..#########..W..#########.#....g.....#..######.##########..SSSSSSSSSSSSSSSSS
+######..#########.#.......#...######..#########..W..#########.#..B....B..#..######.##########..SSSSSSSSSSSSSSSSS
+######..#########.#...g...#WWW######..#########WWW..#########.#..######..#..######.##########..SSSSSSSSSSSSSSSSS
+######..#########.#########WWW######..#########.....#########.############..######.##########..SSSSSSSSSSSSSSSSS
+######..#########.#########...######..#########.....#########.############..######.##########..SSSSSSSSSSSSSSSSS
+######^^#########^^^^^^^^^^...######^^#########^^^^^#########^############^^######^##########^^SSSSSSSSSSSSSSSSS
+================================================================================================================
+================================================================================================================
 "#;
 
 #[cfg(test)]

@@ -1,3 +1,4 @@
+pub mod boss;
 pub mod bro;
 pub mod combat;
 pub mod enemy;
@@ -20,6 +21,7 @@ impl Plugin for EntitiesPlugin {
             combat::update_holograms,
             combat::update_melee_slashes,
             enemy::update_enemies,
+            boss::update_boss,
             props::update_barrels,
             props::ignite_nearby_barrels,
             combat::apply_actor_explosions,

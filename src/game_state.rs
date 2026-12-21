@@ -32,6 +32,7 @@ pub struct GameProgress {
     pub special_charges: i32,
     pub checkpoint_pos: Vec2,
     pub checkpoint_reached: bool,
+    pub boss_defeated: bool,
     pub banner_text: String,
     pub banner_subtext: String,
     pub banner_timer: f32,
@@ -52,6 +53,7 @@ impl Default for GameProgress {
             special_charges: 3,
             checkpoint_pos: Vec2::new(64.0, 96.0),
             checkpoint_reached: false,
+            boss_defeated: false,
             banner_text: String::new(),
             banner_subtext: String::new(),
             banner_timer: 0.0,
@@ -111,6 +113,7 @@ impl GameProgress {
         }
         self.special_charges = self.current_bro.max_specials();
         self.checkpoint_reached = false;
+        self.boss_defeated = false;
         let bro = self.current_bro;
         self.show_banner(
             "LET'S GO!",

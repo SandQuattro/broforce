@@ -2,7 +2,10 @@ use bevy::prelude::*;
 
 use crate::{
     assets::{portraits::draw_bro_portrait, sprites::Canvas},
-    entities::bro::{BroType, Player},
+    entities::{
+        boss::{ArmoredBoss, BossPhase},
+        bro::{BroType, Player},
+    },
     game_state::{GameProgress, GameState, TimeSlow},
     world::LevelWorld,
 };
@@ -160,6 +163,7 @@ struct Display {
     distance: usize,
     banner: Option<(String, Color)>,
     buff_tag: &'static str,
+    boss_bar: Option<(BossPhase, usize)>,
     gamepad: bool,
 }
 
@@ -171,6 +175,7 @@ fn redraw(
     level: Res<LevelWorld>,
     slow_field: Option<Res<TimeSlow>>,
     player_q: Single<(&Player, &Transform)>,
+    boss_q: Query<&ArmoredBoss>,
     pads: Query<&Gamepad>,
     mut sprite: Single<&mut Sprite, With<Hud>>,
     mut images: ResMut<Assets<Image>>,
@@ -201,6 +206,10 @@ fn redraw(
         banner: (progress.banner_timer > 0.0)
             .then(|| (progress.banner_text.clone(), progress.banner_color)),
         buff_tag,
+        boss_bar: boss_q
+            .iter()
+            .find(|b| !b.is_dead())
+            .map(|b| (b.phase, (b.hp_fraction() * 140.0).round() as usize)),
         gamepad: !pads.is_empty(),
     };
     if previous.as_ref() == Some(&view) {
@@ -261,6 +270,22 @@ fn redraw(
     c.rect(306, 20, view.distance, 2, MINT);
     c.rect(305 + view.distance, 18, 3, 6, IVORY);
     label(&mut c, 408, 17, ">", 1, GOLD);
+
+    // -----------------------------------------------------------------------
+    // 2b. Boss Health Bar (top-center while Iron Rhino APC is active)
+    // -----------------------------------------------------------------------
+    if let Some((phase, fill_w)) = view.boss_bar {
+        let (tag, bar_col) = match phase {
+            BossPhase::Armor => ("IRON RHINO  ARMOR", GOLD),
+            BossPhase::Pursuit => ("IRON RHINO  ENGINE", CRIMSON),
+        };
+        let bx = 136usize;
+        c.rect(bx, 6, 154, 21, PANEL_BG);
+        c.rect(bx, 6, 154, 1, bar_col);
+        label(&mut c, bx + 7, 9, tag, 1, IVORY);
+        c.rect(bx + 7, 19, 140, 5, SHADOW);
+        c.rect(bx + 7, 19, fill_w.min(140), 5, bar_col);
+    }
 
     // -----------------------------------------------------------------------
     // 3. Overlays (Victory / Game Over) OR Cinema Outlined Banners & Controls

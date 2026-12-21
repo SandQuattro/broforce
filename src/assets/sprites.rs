@@ -79,10 +79,17 @@ pub struct GameSprites {
     pub bromax: Handle<Image>,
     pub beacon: Handle<Image>,
 
-    // Enemies
+    // Enemies & Boss
     pub enemy_grunt: Handle<Image>,
     pub enemy_bomber: Handle<Image>,
     pub enemy_heavy: Handle<Image>,
+    pub enemy_grenadier: Handle<Image>,
+    pub enemy_spotter: Handle<Image>,
+    pub enemy_turret: Handle<Image>,
+    pub boss_apc_armored: Handle<Image>,
+    pub boss_apc_exposed: Handle<Image>,
+    pub boss_telegraph: Handle<Image>,
+    pub enemy_grenade: Handle<Image>,
 
     // Props
     pub barrel: Handle<Image>,
@@ -241,12 +248,18 @@ pub fn generate_all_sprites(images: &mut Assets<Image>) -> GameSprites {
     let enemy_grunt_frames = build_character_frames(make_enemy_grunt(), images);
     let enemy_bomber_frames = build_character_frames(make_enemy_bomber(), images);
     let enemy_heavy_frames = build_character_frames(make_enemy_heavy(), images);
+    let enemy_grenadier_frames = build_character_frames(make_enemy_grenadier(), images);
+    let enemy_spotter_frames = build_character_frames(make_enemy_spotter(), images);
+    let enemy_turret_frames = build_character_frames(make_enemy_turret(), images);
 
     let anim = AnimationBank {
         bros,
         enemy_grunt: enemy_grunt_frames,
         enemy_bomber: enemy_bomber_frames,
         enemy_heavy: enemy_heavy_frames,
+        enemy_grenadier: enemy_grenadier_frames,
+        enemy_spotter: enemy_spotter_frames,
+        enemy_turret: enemy_turret_frames,
     };
 
     GameSprites {
@@ -302,6 +315,13 @@ pub fn generate_all_sprites(images: &mut Assets<Image>) -> GameSprites {
         enemy_grunt: anim.enemy_grunt.idle.clone(),
         enemy_bomber: anim.enemy_bomber.idle.clone(),
         enemy_heavy: anim.enemy_heavy.idle.clone(),
+        enemy_grenadier: anim.enemy_grenadier.idle.clone(),
+        enemy_spotter: anim.enemy_spotter.idle.clone(),
+        enemy_turret: anim.enemy_turret.idle.clone(),
+        boss_apc_armored: images.add(make_boss_apc(false)),
+        boss_apc_exposed: images.add(make_boss_apc(true)),
+        boss_telegraph: images.add(make_boss_telegraph()),
+        enemy_grenade: images.add(make_enemy_grenade()),
 
         env,
         vfx,
@@ -1577,6 +1597,161 @@ fn make_enemy_heavy() -> Image {
         ".#gmmm#..#gmm#..",
         ".######..#####..",
     ])
+}
+
+fn make_enemy_grenadier() -> Image {
+    fighter([
+        "....#######.....",
+        "...#oooyooo#....",
+        "...#oo#gggg#....",
+        "...#gg#w#w#.....",
+        "...###grrr#.....",
+        "..#oo#ggggg#....",
+        ".#yy##oyyoo###..",
+        ".#oo#g#gggg#ry#.",
+        "..##gg#grrg#rr#.",
+        "...#gg#gggg###..",
+        "...#gg####gg#...",
+        "...#gg#..#gg#...",
+        "..#ggg#..#ggg#..",
+        "..#mmm#..#mmm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_enemy_spotter() -> Image {
+    fighter([
+        "..l..######.....",
+        "..l.#rrrrrr#....",
+        "..l.#rr#sss#....",
+        "..l.#rr#w#w#....",
+        "..###dssss#.....",
+        ".#mm#ggggg###...",
+        ".#mg#g#grrg#oy#.",
+        ".#mg#g#gggg#rr#.",
+        "..###g#gggg###..",
+        "...#gg#gggg#....",
+        "...#gg####gg#...",
+        "...#gg#..#gg#...",
+        "..#ggg#..#ggg#..",
+        "..#ggg#..#ggg#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_enemy_turret() -> Image {
+    // Sandbagged tripod machine-gun nest with helmeted gunner behind shield
+    fighter([
+        ".....######.....",
+        "....#gggggg#....",
+        "....#gg#rrr#....",
+        "....#gg#sss#....",
+        "...##mmgggg##...",
+        "..#mm#gggg#lm##.",
+        ".#lmm######llll#",
+        ".#mgg#mmmmggggg#",
+        ".#mgg#gggg#mm##.",
+        "#ddd######dd#...",
+        "#ddoo#gg#oodd#..",
+        "#dddd#gg#dddd#..",
+        "#dddd####dddd#..",
+        "##############..",
+        "................",
+    ])
+}
+
+fn make_boss_apc(exposed: bool) -> Image {
+    let mut c = Canvas::new(48, 28);
+    let outline = [18, 18, 24, 255];
+    let hull_hi = [118, 124, 98, 255];
+    let hull_mid = [76, 82, 64, 255];
+    let hull_dark = [46, 50, 40, 255];
+    let tread = [32, 34, 38, 255];
+    let wheel = [86, 92, 98, 255];
+    let crimson = [232, 42, 42, 255];
+    let glow_orange = [255, 146, 28, 255];
+    let glow_yellow = [255, 234, 82, 255];
+
+    // Roof turret & heavy cannon facing left (approach direction)
+    c.rect(14, 1, 18, 7, outline);
+    c.rect(15, 2, 16, 5, hull_mid);
+    c.rect(15, 2, 16, 2, hull_hi);
+    // Cannon barrel extending left
+    c.rect(1, 3, 14, 4, outline);
+    c.rect(2, 4, 13, 2, hull_hi);
+    c.rect(1, 3, 3, 4, crimson);
+    // Glowing red targeting optic on turret
+    c.rect(16, 4, 4, 2, crimson);
+    c.set(17, 4, glow_yellow);
+
+    // Main sloped armored chassis
+    c.rect(4, 7, 40, 14, outline);
+    c.rect(5, 8, 38, 12, hull_mid);
+    c.rect(6, 8, 36, 2, hull_hi);
+    c.rect(5, 17, 38, 3, hull_dark);
+
+    // Heavy front ram plow on left edge
+    c.rect(2, 11, 4, 10, outline);
+    c.rect(3, 12, 2, 8, hull_hi);
+    c.rect(2, 19, 5, 2, crimson);
+
+    if !exposed {
+        // Phase 1: bolted heavy steel side armor panels!
+        for &px in &[10usize, 22, 34] {
+            c.rect(px, 10, 10, 8, outline);
+            c.rect(px + 1, 11, 8, 6, hull_hi);
+            c.rect(px + 2, 12, 6, 4, hull_mid);
+            // Corner rivets
+            c.set(px + 1, 11, outline);
+            c.set(px + 8, 11, outline);
+            c.set(px + 1, 16, outline);
+            c.set(px + 8, 16, outline);
+        }
+        // Red hazard stripe
+        c.rect(7, 13, 2, 3, crimson);
+    } else {
+        // Phase 2: armor blasted off — glowing vulnerable molten engine core!
+        c.rect(11, 9, 26, 10, outline);
+        c.rect(12, 10, 24, 8, [34, 24, 22, 255]);
+        // Glowing orange/yellow exposed engine block & pipes
+        c.rect(14, 11, 20, 6, crimson);
+        c.rect(16, 12, 16, 4, glow_orange);
+        c.rect(19, 13, 10, 2, glow_yellow);
+        // Dark cracked radiator ribs over engine
+        for &rx in &[18usize, 22, 26, 30] {
+            c.rect(rx, 11, 1, 6, outline);
+        }
+    }
+
+    // Heavy armored treads & 4 road wheels
+    c.rect(4, 20, 40, 8, outline);
+    c.rect(5, 21, 38, 6, tread);
+    for &wx in &[8usize, 17, 26, 35] {
+        c.rect(wx, 22, 5, 4, wheel);
+        c.rect(wx + 1, 23, 3, 2, hull_dark);
+    }
+    c.into_image()
+}
+
+fn make_boss_telegraph() -> Image {
+    let mut c = Canvas::new(16, 8);
+    let edge = [255, 58, 42, 160];
+    let core = [255, 224, 68, 210];
+    c.rect(0, 1, 16, 6, edge);
+    c.rect(0, 3, 16, 2, core);
+    c.into_image()
+}
+
+fn make_enemy_grenade() -> Image {
+    let mut c = Canvas::new(8, 8);
+    let dark = [28, 24, 24, 255];
+    let red = [232, 46, 36, 255];
+    let hi = [255, 218, 64, 255];
+    c.rect(2, 1, 4, 6, dark);
+    c.rect(1, 2, 6, 4, dark);
+    c.rect(2, 2, 4, 4, red);
+    c.rect(3, 2, 2, 2, hi);
+    c.into_image()
 }
 
 fn make_barrel(lit: bool) -> Image {

@@ -5,6 +5,7 @@ use crate::constants::{
     BARREL_HALF_H, BARREL_HALF_W, ENEMY_HALF_H, ENEMY_HALF_W, GRAVITY, PLAYER_HALF_H,
     PLAYER_HALF_W, Z_FX, Z_PROJECTILES, Z_PROPS,
 };
+use crate::entities::boss::{ArmoredBoss, BOSS_HALF_H, BOSS_HALF_W, handle_boss_damage_outcome};
 use crate::entities::bro::{BroType, Player, kill_or_respawn_player};
 use crate::entities::enemy::Enemy;
 use crate::entities::props::{BroCage, ExplosiveBarrel, rescue_bro_cage};
@@ -55,6 +56,7 @@ pub enum ProjectileKind {
     RcCar,
     C4,
     EnemyBullet,
+    EnemyGrenade,
 }
 
 /// Marker for MacBrover's turkey bomb: patrolling enemies are drawn to it.
@@ -3264,7 +3266,10 @@ type PlayerFilter = (
     Without<BroCage>,
     Without<Enemy>,
     Without<ExplosiveBarrel>,
+    Without<ArmoredBoss>,
 );
+
+type BossProjFilter = (Without<Projectile>, Without<Enemy>);
 
 /// Advances all active projectiles, resolves hits against terrain, barrels, cages, enemies, and player.
 #[allow(clippy::too_many_arguments)]
@@ -3275,13 +3280,12 @@ pub fn update_projectiles(
     mut level_world: ResMut<LevelWorld>,
     mut dynamics: ResMut<WorldDynamics>,
     mut progress: ResMut<GameProgress>,
-    mut shake: ResMut<ScreenShake>,
-    mut next_state: ResMut<NextState<GameState>>,
+    (mut shake, mut next_state): (ResMut<ScreenShake>, ResMut<NextState<GameState>>),
     mut explosion_writer: MessageWriter<ExplosionEvent>,
-    sprites: Res<GameSprites>,
-    sounds: Res<SoundBank>,
+    (sprites, sounds): (Res<GameSprites>, Res<SoundBank>),
     mut proj_q: Query<(Entity, &mut Projectile, &mut Transform, &mut Sprite)>,
     mut enemy_q: Query<(&mut Enemy, &Transform), Without<Projectile>>,
+    mut boss_q: Query<(&mut ArmoredBoss, &Transform), BossProjFilter>,
     mut barrel_q: Query<(&mut ExplosiveBarrel, &Transform), Without<Projectile>>,
     mut cage_q: Query<(&mut BroCage, &Transform, &mut Sprite), Without<Projectile>>,
     mut player_q: Query<(&mut Player, &mut Transform), PlayerFilter>,
@@ -3359,13 +3363,14 @@ pub fn update_projectiles(
             proj.vel += steer;
         }
 
-        // Blinking LED on armed C4 / stuck beacons / TNT fuses / RC bomb car
+        // Blinking LED on armed C4 / stuck beacons / TNT fuses / RC bomb car / enemy grenades
         if matches!(
             proj.kind,
             ProjectileKind::C4
                 | ProjectileKind::Beacon
                 | ProjectileKind::Tnt
                 | ProjectileKind::RcCar
+                | ProjectileKind::EnemyGrenade
         ) {
             let blink = ((proj.lifetime * 14.0) as i32) % 2 == 0;
             sprite.color = if blink {
@@ -3506,7 +3511,8 @@ pub fn update_projectiles(
                     | ProjectileKind::DemoGrenade
                     | ProjectileKind::FireGrenade
                     | ProjectileKind::Flashbang
-                    | ProjectileKind::TurkeyBomb => {
+                    | ProjectileKind::TurkeyBomb
+                    | ProjectileKind::EnemyGrenade => {
                         // Bounce off solid wall/floor
                         let (old_tx, old_ty) = TileMap::world_to_tile(old_pos);
                         if tx != old_tx {
@@ -3756,7 +3762,10 @@ pub fn update_projectiles(
 
             tf.translation.x = next_pos.x;
             tf.translation.y = next_pos.y;
-            if matches!(proj.kind, ProjectileKind::Grenade) {
+            if matches!(
+                proj.kind,
+                ProjectileKind::Grenade | ProjectileKind::EnemyGrenade
+            ) {
                 tf.rotation = Quat::from_rotation_z(proj.lifetime * 9.0);
             } else if proj.kind == ProjectileKind::Chakram {
                 tf.rotation = Quat::from_rotation_z(proj.lifetime * 18.0);
@@ -3781,13 +3790,18 @@ pub fn update_projectiles(
                     // The chakram lights the barrel and keeps spinning.
                     continue;
                 }
-            } else if proj.kind == ProjectileKind::EnemyBullet {
+            } else if matches!(
+                proj.kind,
+                ProjectileKind::EnemyBullet | ProjectileKind::EnemyGrenade
+            ) {
                 let Ok((mut player, mut ptf)) = player_q.single_mut() else {
                     continue;
                 };
-                // Mr. Anderbro's bullet shield: catch incoming fire and hurl
-                // it back as a player-owned round (can't re-trigger the shield).
-                if player.shield_timer > 0.0 && pos.distance(ptf.translation.truncate()) <= 30.0 {
+                // Mr. Anderbro's bullet shield: catch incoming enemy fire and hurl it back.
+                if proj.kind == ProjectileKind::EnemyBullet
+                    && player.shield_timer > 0.0
+                    && pos.distance(ptf.translation.truncate()) <= 30.0
+                {
                     proj.kind = ProjectileKind::Bullet;
                     proj.vel.x = -proj.vel.x * 1.3;
                     proj.vel.y = -proj.vel.y * 0.4;
@@ -3802,16 +3816,20 @@ pub fn update_projectiles(
                 ) {
                     continue;
                 }
-                kill_or_respawn_player(
-                    &mut commands,
-                    &mut player,
-                    &mut ptf,
-                    &mut progress,
-                    &mut shake,
-                    &mut next_state,
-                    &sprites,
-                    &sounds,
-                );
+                if proj.kind == ProjectileKind::EnemyGrenade {
+                    proj.detonate(pos, &mut explosion_writer);
+                } else {
+                    kill_or_respawn_player(
+                        &mut commands,
+                        &mut player,
+                        &mut ptf,
+                        &mut progress,
+                        &mut shake,
+                        &mut next_state,
+                        &sprites,
+                        &sounds,
+                    );
+                }
             } else if let Some((mut cage, ctf, mut csprite)) =
                 cage_q.iter_mut().find(|(cage, ctf, _)| {
                     !cage.freed
@@ -3906,6 +3924,45 @@ pub fn update_projectiles(
                         );
                     }
                 }
+            } else if let Some((mut boss, btf)) = boss_q.iter_mut().find(|(boss, btf)| {
+                !boss.is_dead()
+                    && proj.kind != ProjectileKind::DemoGrenade
+                    && aabb_overlaps(
+                        pos,
+                        proj_half,
+                        btf.translation.truncate(),
+                        Vec2::new(BOSS_HALF_W, BOSS_HALF_H),
+                    )
+            }) {
+                let dmg = if proj.blast_radius > 0.0 {
+                    (proj.blast_damage / 2).max(proj.damage)
+                } else {
+                    proj.damage
+                };
+                let outcome = boss.apply_damage(dmg);
+                handle_boss_damage_outcome(
+                    &mut commands,
+                    outcome,
+                    btf.translation.truncate(),
+                    &mut progress,
+                    &mut shake,
+                    Some(&mut explosion_writer),
+                    &sprites,
+                    &sounds,
+                );
+                spawn_burst_particles(
+                    &mut commands,
+                    &sprites,
+                    &mut progress,
+                    pos,
+                    5,
+                    Color::srgb(1.0, 0.85, 0.35),
+                    105.0,
+                    0.22,
+                );
+                if proj.kind == ProjectileKind::Chakram {
+                    continue;
+                }
             } else {
                 continue;
             }
@@ -3930,6 +3987,7 @@ pub fn update_melee_slashes(
     sounds: Res<SoundBank>,
     mut slash_q: Query<(Entity, &mut MeleeSlash)>,
     mut enemy_q: Query<(&mut Enemy, &Transform)>,
+    mut boss_q: Query<(&mut ArmoredBoss, &Transform), Without<Enemy>>,
     mut barrel_q: Query<(&mut ExplosiveBarrel, &Transform)>,
     mut cage_q: Query<(&mut BroCage, &Transform, &mut Sprite)>,
     flying: Query<(Entity, &Transform, &Projectile)>,
@@ -3967,6 +4025,42 @@ pub fn update_melee_slashes(
                         Color::srgb(0.95, 0.18, 0.18),
                         120.0,
                         0.34,
+                    );
+                }
+            }
+
+            // Slash Armored Boss!
+            for (mut boss, btf) in &mut boss_q {
+                if boss.is_dead() {
+                    continue;
+                }
+                if aabb_overlaps(
+                    slash.pos,
+                    slash.half_extents,
+                    btf.translation.truncate(),
+                    Vec2::new(BOSS_HALF_W, BOSS_HALF_H),
+                ) {
+                    let outcome = boss.apply_damage(slash.damage);
+                    handle_boss_damage_outcome(
+                        &mut commands,
+                        outcome,
+                        btf.translation.truncate(),
+                        &mut progress,
+                        &mut shake,
+                        None,
+                        &sprites,
+                        &sounds,
+                    );
+                    hit_anything = true;
+                    spawn_burst_particles(
+                        &mut commands,
+                        &sprites,
+                        &mut progress,
+                        slash.pos,
+                        8,
+                        Color::srgb(1.0, 0.86, 0.35),
+                        120.0,
+                        0.28,
                     );
                 }
             }
@@ -4073,6 +4167,7 @@ pub fn apply_actor_explosions(
     sprites: Res<GameSprites>,
     sounds: Res<SoundBank>,
     mut enemy_q: Query<(&mut Enemy, &Transform)>,
+    mut boss_q: Query<(&mut ArmoredBoss, &Transform), Without<Enemy>>,
     mut cage_q: Query<(&mut BroCage, &Transform, &mut Sprite)>,
     mut player_q: Query<(&mut Player, &mut Transform), PlayerFilter>,
 ) {
@@ -4102,6 +4197,28 @@ pub fn apply_actor_explosions(
                 enemy.hurt_flash = 0.2;
                 let push = (epos - ev.center).normalize_or_zero();
                 enemy.vel += push * 180.0 + Vec2::new(0.0, 90.0);
+            }
+        }
+
+        // Armored Boss in blast radius
+        for (mut boss, btf) in &mut boss_q {
+            if boss.is_dead() {
+                continue;
+            }
+            let bpos = btf.translation.truncate();
+            let dmg = explosion_actor_damage(ev.center, bpos, ev.radius + BOSS_HALF_W, ev.damage);
+            if dmg > 0 {
+                let outcome = boss.apply_damage((dmg * 2) / 3);
+                handle_boss_damage_outcome(
+                    &mut commands,
+                    outcome,
+                    bpos,
+                    &mut progress,
+                    &mut shake,
+                    None,
+                    &sprites,
+                    &sounds,
+                );
             }
         }
 
