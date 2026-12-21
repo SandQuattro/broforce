@@ -36,6 +36,8 @@ pub struct Enemy {
     attack_timer: Option<f32>,
     /// Seconds to display the `?` comic bubble after losing sight of the player.
     question_timer: f32,
+    anim_time: f32,
+    on_ground: bool,
     burst: u8,
 }
 
@@ -62,6 +64,8 @@ impl Enemy {
             alert_icon,
             attack_timer: None,
             question_timer: 0.0,
+            anim_time: 0.0,
+            on_ground: true,
             burst: 0,
         }
     }
@@ -169,6 +173,7 @@ impl Enemy {
         let motion = move_and_collide(map, *pos, self.vel, HALF, dt);
         *pos = motion.pos;
         self.vel = motion.vel;
+        self.on_ground = motion.on_ground;
         if motion.hit_wall_right {
             self.facing = -1.0;
         } else if motion.hit_wall_left {
@@ -289,6 +294,28 @@ pub fn update_enemies(
         }
         transform.translation = pos.extend(Z_ENEMIES);
         sprite.flip_x = enemy.facing < 0.0;
+        let frames = match enemy.kind {
+            EnemySpawnKind::Grunt => &sprites.anim.enemy_grunt,
+            EnemySpawnKind::Bomber => &sprites.anim.enemy_bomber,
+            EnemySpawnKind::Heavy => &sprites.anim.enemy_heavy,
+        };
+        if !enemy.on_ground {
+            sprite.image = frames.jump.clone();
+            transform.rotation = Quat::from_rotation_z((enemy.vel.y * 0.002).clamp(-0.22, 0.22));
+        } else if enemy.vel.x.abs() > 8.0 {
+            let speed_scale = if enemy.kind == EnemySpawnKind::Bomber {
+                18.0
+            } else {
+                9.5
+            };
+            enemy.anim_time += dt * speed_scale;
+            sprite.image = frames.run_frame(enemy.anim_time as usize);
+            transform.rotation = Quat::IDENTITY;
+        } else {
+            enemy.anim_time = 0.0;
+            sprite.image = frames.idle.clone();
+            transform.rotation = Quat::IDENTITY;
+        }
         sprite.color = if enemy.hurt_flash > 0.0 {
             Color::srgb(1.0, 0.35, 0.35)
         } else {

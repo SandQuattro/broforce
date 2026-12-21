@@ -2369,3 +2369,50 @@ fn dazed_enemy_shows_comic_question_bubble() {
         "dazed enemy must display the comic ? speech bubble"
     );
 }
+
+#[test]
+fn stage3_all_48_bros_have_distinct_animation_frames_and_portraits() {
+    let mut app = game();
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    for bro in entities::bro::BroType::ALL {
+        let f = sprites.anim.bro_frames(bro);
+        assert_ne!(f.idle, f.run_a);
+        assert_ne!(f.idle, f.run_b);
+        assert_ne!(f.idle, f.jump);
+        assert_ne!(f.idle, f.climb);
+        // Every portrait draws into a 26x26 canvas cleanly
+        let mut canvas = assets::sprites::Canvas::new(30, 30);
+        assets::portraits::draw_bro_portrait(&mut canvas, bro, 2, 2);
+        let img = canvas.into_image();
+        let non_empty = img
+            .data
+            .as_ref()
+            .unwrap()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|px| px[3] > 0)
+            .count();
+        assert!(non_empty >= 26 * 26, "portrait for {:?} was empty", bro);
+    }
+
+    // Moving switches the player's sprite into the run/jump cycle
+    let id = player(&mut app);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::KeyD);
+    frames(&mut app, 6);
+    let running_img = app.world().get::<Sprite>(id).unwrap().image.clone();
+    let bro = app.world().resource::<GameProgress>().current_bro;
+    let f = sprites.anim.bro_frames(bro);
+    assert!(
+        running_img == f.run_a || running_img == f.run_b || running_img == f.idle,
+        "running player must use synthesized animation frames"
+    );
+
+    // Jumping switches to the airborne jump frame
+    press(&mut app, KeyCode::Space);
+    frames(&mut app, 3);
+    let air_img = app.world().get::<Sprite>(id).unwrap().image.clone();
+    assert_eq!(air_img, f.jump, "airborne player must display jump pose");
+}

@@ -1,5 +1,7 @@
+pub mod animation;
 pub mod audio;
 pub mod environment;
+pub mod portraits;
 pub mod sprites;
 pub mod vfx;
 

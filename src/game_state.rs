@@ -112,7 +112,11 @@ impl GameProgress {
         self.special_charges = self.current_bro.max_specials();
         self.checkpoint_reached = false;
         let bro = self.current_bro;
-        self.show_banner(bro.name(), bro.subtitle(), Color::srgb(1.0, 0.85, 0.25));
+        self.show_banner(
+            "LET'S GO!",
+            format!("{}  |  {}", bro.name(), bro.subtitle()),
+            Color::srgb(0.96, 0.22, 0.18),
+        );
     }
 }
 

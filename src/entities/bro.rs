@@ -368,6 +368,8 @@ pub struct Player {
     /// Demolition Bro: the next trigger pull sets off the live grenade.
     pub detonator: bool,
     pub anim_time: f32,
+    /// Brief weapon-recoil pose timer for snappy visual kickback on fire.
+    pub fire_kick: f32,
     pub dust_timer: f32,
     pub climbing_rope: bool,
 }
@@ -515,6 +517,7 @@ pub fn spawn_player(
                 primary_shots: 0,
                 detonator: false,
                 anim_time: 0.0,
+                fire_kick: 0.0,
                 dust_timer: 0.0,
                 climbing_rope: false,
             },
@@ -568,6 +571,7 @@ pub fn update_player(
     player.invuln_timer = (player.invuln_timer - dt).max(0.0);
     player.shield_timer = (player.shield_timer - dt).max(0.0);
     player.adrenaline_timer = (player.adrenaline_timer - dt).max(0.0);
+    player.fire_kick = (player.fire_kick - dt).max(0.0);
     player.dust_timer = (player.dust_timer - dt).max(0.0);
 
     if inp.move_x.abs() > 0.1 {
@@ -760,15 +764,38 @@ pub fn update_player(
         0
     };
 
-    // Sprite facing & snappy retro walk bob + invuln blink
+    // Sprite facing, 5-frame pixel animation (idle/run/jump/climb) + weapon kickback
+    let frames = sprites.anim.bro_frames(bro);
     sprite.flip_x = player.facing < 0.0;
-    if player.on_ground && player.vel.x.abs() > 18.0 {
-        player.anim_time += dt * 15.0;
-        let bob = (player.anim_time.sin().abs()) * 1.4;
-        tf.scale = Vec3::new(1.0 + bob * 0.03, 1.0 - bob * 0.03, 1.0);
+    let climbing = player.on_ladder || (!player.on_ground && player.wall_dir != 0);
+    if climbing {
+        if player.vel.y.abs() > 12.0 {
+            player.anim_time += dt * 10.0;
+        }
+        sprite.image = if (player.anim_time as usize).is_multiple_of(2) {
+            frames.climb.clone()
+        } else {
+            frames.idle.clone()
+        };
+    } else if !player.on_ground {
+        sprite.image = frames.jump.clone();
+    } else if player.vel.x.abs() > 16.0 {
+        let rate = if adrenaline { 16.0 } else { 12.0 };
+        player.anim_time += dt * rate;
+        sprite.image = frames.run_frame(player.anim_time as usize);
     } else {
-        tf.scale = Vec3::ONE;
+        player.anim_time = 0.0;
+        sprite.image = frames.idle.clone();
     }
+
+    let kick_frac = (player.fire_kick / 0.085).clamp(0.0, 1.0);
+    let air_tilt = if !player.on_ground && !climbing {
+        (player.vel.y / 380.0).clamp(-0.12, 0.12) * player.facing
+    } else {
+        0.0
+    };
+    tf.rotation = Quat::from_rotation_z(-player.facing * 0.11 * kick_frac + air_tilt);
+    tf.scale = Vec3::new(1.0 + 0.08 * kick_frac, 1.0 - 0.06 * kick_frac, 1.0);
 
     if player.invuln_timer > 0.0 {
         let blink = ((player.invuln_timer * 18.0) as i32) % 2 == 0;
@@ -820,6 +847,7 @@ pub fn update_player(
                     charged,
                 );
                 player.vel.x -= player.facing * recoil;
+                player.fire_kick = 0.085;
             }
         }
     } else {
@@ -843,6 +871,7 @@ pub fn update_player(
                 false,
             );
             player.vel.x -= player.facing * recoil;
+            player.fire_kick = 0.085;
             if bro == BroType::DirtyBrory {
                 // Six shots, then the cylinder runs dry: slow reload.
                 player.primary_shots += 1;
@@ -873,6 +902,7 @@ pub fn update_player(
             player.gadget_index = gadget_index.wrapping_add(1);
         }
         player.vel.x -= player.facing * recoil;
+        player.fire_kick = 0.085;
         match bro {
             BroType::Brade => {
                 // Air Dash: brief untouchable flight along the ground.
@@ -958,6 +988,7 @@ pub fn update_player(
 
     if inp.melee_just_pressed && player.melee_cooldown <= 0.0 {
         player.melee_cooldown = 0.28;
+        player.fire_kick = 0.085;
         trigger_melee_slash(
             &mut commands,
             &sprites,
