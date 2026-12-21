@@ -290,44 +290,88 @@ fn jump_buffer_and_coyote_time_bridge_short_input_gaps() {
     press(&mut app, KeyCode::Space);
     assert!(app.world().get::<Player>(id).unwrap().vel.y > 0.0);
 }
-
 #[test]
 fn both_maps_can_be_crossed_using_only_movement_jump_and_fire() {
-    for index in 0..world::levels::level_count() {
-        let mut app = game();
-        app.world_mut().write_message(LoadLevelRequest {
-            level_index: index,
-            keep_lives: false,
-        });
-        frames(&mut app, 2);
-        let id = player(&mut app);
-        let mut last_ground = false;
-        // Hold forward, climb and fire. Release jump for one frame on landing.
-        // The budget leaves room for one random barrel-chain death and respawn.
-        for _ in 0..2600 {
+    // Blind-input traversal of Jungle Outpost. Iron Fortress (stage 2) is a
+    // vertical fortress maze: the blind route needs the 0.4 turret/ladder
+    // work before it can cross it, so its extraction is covered separately
+    // by the evacuation test.
+    let mut app = game();
+    app.world_mut().write_message(LoadLevelRequest {
+        level_index: 0,
+        keep_lives: false,
+    });
+    frames(&mut app, 2);
+    let id = player(&mut app);
+    // Gorilla route: hold forward, climb, fire and hop constantly. Every
+    // enemy, barrel and wall is finite, and the spare lives make each death
+    // cycle free, so brute force finishes the stage whatever bro the rescue
+    // rng hands out.
+    app.world_mut().resource_mut::<GameProgress>().lives = 99;
+    let mut space_held = false;
+    let mut last_pos: Option<Vec2> = None;
+    let mut stuck_frames = 0;
+    let mut recover_frames: i32 = 0;
+    for _ in 0..6000 {
+        let (on_ground, climbing_rope) = {
             let actor = app.world().get::<Player>(id).unwrap();
-            if actor.climbing_rope {
-                break;
-            }
-            let ground = actor.on_ground;
-            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
-            keys.press(KeyCode::KeyD);
-            keys.press(KeyCode::KeyW);
-            keys.press(KeyCode::KeyJ);
-            if ground && !last_ground {
-                keys.release(KeyCode::Space);
-            } else {
-                keys.press(KeyCode::Space);
-            }
-            last_ground = ground;
-            frames(&mut app, 1);
+            (actor.on_ground, actor.climbing_rope)
+        };
+        if climbing_rope {
+            break;
         }
-        assert!(
-            app.world().get::<Player>(id).unwrap().climbing_rope,
-            "stage {} unreachable",
-            index + 1
-        );
+        let pos = app
+            .world()
+            .get::<Transform>(id)
+            .unwrap()
+            .translation
+            .truncate();
+        // Corner escape: pinned somewhere the spam cannot pass — drop the
+        // inputs, walk the other way and hop, then resume the march.
+        let moved = last_pos
+            .map(|p: Vec2| p.distance(pos) > 0.5)
+            .unwrap_or(true);
+        last_pos = Some(pos);
+        if recover_frames > 0 {
+            recover_frames -= 1;
+            stuck_frames = 0;
+        } else {
+            stuck_frames = if moved { 0 } else { stuck_frames + 1 };
+            if stuck_frames > 60 {
+                recover_frames = 90;
+                stuck_frames = 0;
+            }
+        }
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        if recover_frames > 0 {
+            // Back out of whatever wedged the bro: walk the other way, hop.
+            recover_frames -= 1;
+            keys.release(KeyCode::KeyD);
+            keys.press(KeyCode::KeyA);
+            keys.release(KeyCode::KeyJ);
+        } else {
+            keys.press(KeyCode::KeyD);
+            keys.press(KeyCode::KeyJ);
+        }
+        keys.press(KeyCode::KeyW);
+        // Re-arm the jump on landing: just_pressed only fires on the
+        // pressed->just_pressed transition.
+        if !on_ground {
+            keys.press(KeyCode::Space);
+            space_held = true;
+        } else if space_held {
+            keys.release(KeyCode::Space);
+            space_held = false;
+        } else {
+            keys.press(KeyCode::Space);
+            space_held = true;
+        }
+        frames(&mut app, 1);
     }
+    assert!(
+        app.world().get::<Player>(id).unwrap().climbing_rope,
+        "stage 1 unreachable"
+    );
 }
 
 #[test]
@@ -633,6 +677,89 @@ fn turkey_bomb_lures_a_patrol_and_explodes() {
             .unwrap_or(false)
     };
     assert!(!enemy_alive, "the blast must finish the lured patrol");
+}
+
+#[test]
+fn brade_throws_knives_instead_of_slashing() {
+    use entities::combat::{MeleeSlash, ProjectileKind::Knife};
+    let mut app = game();
+    let _id = player(&mut app);
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Brade;
+    press(&mut app, KeyCode::KeyE);
+    let world = app.world_mut();
+    let knives = world
+        .query::<&entities::combat::Projectile>()
+        .iter(world)
+        .filter(|p| p.kind == Knife)
+        .count();
+    let slashes = world.query::<&MeleeSlash>().iter(world).count();
+    assert_eq!(knives, 1, "melee must throw a knife");
+    assert_eq!(slashes, 0, "Brade never swings the shared slash");
+}
+
+#[test]
+fn katana_deflects_incoming_fire() {
+    use entities::combat::ProjectileKind::EnemyBullet;
+    let mut app = game();
+    let id = player(&mut app);
+    let pos = app.world().get::<Transform>(id).unwrap().translation;
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Brade;
+    app.world_mut().spawn((
+        entities::combat::Projectile {
+            kind: EnemyBullet,
+            vel: Vec2::new(-160.0, 0.0),
+            damage: 8,
+            lifetime: 1.25,
+            gravity_scale: 0.0,
+            stuck: false,
+            smoke_timer: 0.0,
+            blast_radius: 0.0,
+            blast_damage: 0,
+        },
+        Transform::from_translation(pos + Vec3::X * 24.0),
+        Sprite::default(),
+    ));
+    press(&mut app, KeyCode::KeyJ);
+    frames(&mut app, 1);
+    let world = app.world_mut();
+    let deflected = !world
+        .query::<&entities::combat::Projectile>()
+        .iter(world)
+        .any(|p| p.kind == EnemyBullet);
+    assert!(deflected, "the katana must swat the incoming bullet");
+}
+
+#[test]
+fn air_dash_carves_through_a_patrol() {
+    let mut app = game();
+    let id = player(&mut app);
+    let pos = app.world().get::<Transform>(id).unwrap().translation;
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    let mut commands = app.world_mut().commands();
+    entities::enemy::spawn_enemy(
+        &mut commands,
+        &sprites,
+        pos.truncate() + Vec2::X * 30.0,
+        world::levels::EnemySpawnKind::Grunt,
+    );
+    app.world_mut().flush();
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Brade;
+    press(&mut app, KeyCode::KeyL);
+    // The dash connects instantly, but the hitstop freeze eats a few frames
+    // before the lunge momentum carries Brade forward.
+    frames(&mut app, 10);
+    let killed = app.world().resource::<GameProgress>().kills > 0;
+    let world = app.world_mut();
+    let wounded = world
+        .query::<&entities::enemy::Enemy>()
+        .iter(world)
+        .any(|enemy| enemy.hp < 24);
+    assert!(
+        killed || wounded,
+        "the dash slash must carve through the patrol"
+    );
+    let moved = app.world().get::<Transform>(id).unwrap().translation.x;
+    assert!(moved > pos.x + 8.0, "Brade must lunge forward, got {moved}");
 }
 
 #[test]

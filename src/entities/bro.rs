@@ -21,17 +21,19 @@ pub enum BroType {
     Brodell,
     BroHard,
     MacBrover,
+    Brade,
 }
 
 impl BroType {
     /// Full roster in slot order (matches the roadmap roster table).
-    pub const ALL: [BroType; 6] = [
+    pub const ALL: [BroType; 7] = [
         BroType::Rambro,
         BroType::Brommando,
         BroType::Broracus,
         BroType::Brodell,
         BroType::BroHard,
         BroType::MacBrover,
+        BroType::Brade,
     ];
 
     pub fn name(self) -> &'static str {
@@ -42,6 +44,7 @@ impl BroType {
             BroType::Brodell => "BRODELL WALKER",
             BroType::BroHard => "BRO HARD",
             BroType::MacBrover => "MACBROVER",
+            BroType::Brade => "BRADE",
         }
     }
 
@@ -53,6 +56,7 @@ impl BroType {
             BroType::Brodell => "SHOTGUN + AIR STRIKE",
             BroType::BroHard => "DUAL SMGS + FLASHBANG",
             BroType::MacBrover => "TNT + TURKEY BOMB",
+            BroType::Brade => "KATANA + AIR DASH",
         }
     }
 
@@ -64,6 +68,7 @@ impl BroType {
             BroType::Brodell => 0.42,
             BroType::BroHard => 0.06,
             BroType::MacBrover => 0.32,
+            BroType::Brade => 0.34,
         }
     }
 
@@ -79,6 +84,7 @@ impl BroType {
             BroType::Brodell => sprites.shotgun.clone(),
             BroType::BroHard => sprites.smg.clone(),
             BroType::MacBrover => sprites.macbrover.clone(),
+            BroType::Brade => sprites.katana.clone(),
         }
     }
 }
@@ -505,6 +511,11 @@ pub fn update_player(
             player.facing,
         );
         player.vel.x -= player.facing * recoil;
+        if bro == BroType::Brade {
+            // Air Dash: brief untouchable flight along the ground.
+            player.invuln_timer = player.invuln_timer.max(0.35);
+            player.vel.y = player.vel.y.min(0.0);
+        }
     }
 
     if inp.melee_just_pressed && player.melee_cooldown <= 0.0 {

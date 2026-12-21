@@ -33,6 +33,19 @@ pub fn move_and_collide(
     for _ in 0..steps {
         result = move_step(map, result.pos, result.vel, half_extents, dt / steps as f32);
     }
+    // De-penetrate: in corridors shorter than the actor the ceiling and floor
+    // resolvers push against each other until the core ends up inside solid
+    // tile. Pop the actor out on top of the pile instead of entombing it.
+    let (ctx, mut cty) = TileMap::world_to_tile(result.pos);
+    if map.is_solid(ctx, cty) {
+        let top = map.height as i32;
+        while cty < top && map.is_solid(ctx, cty) {
+            cty += 1;
+        }
+        result.pos.y = cty as f32 * TILE_SIZE + half_extents.y + 0.05;
+        result.vel.y = result.vel.y.min(0.0);
+        result.on_ground = true;
+    }
     result
 }
 
@@ -318,5 +331,22 @@ mod tests {
         );
         assert!(result.on_ground);
         assert!(result.pos.y >= 39.0);
+    }
+
+    #[test]
+    fn actor_squeezed_into_solid_gets_pushed_out_on_top() {
+        // A corridor shorter than the actor: bedrock floor with a solid slab
+        // directly overhead. The ceiling and floor resolvers fight until the
+        // core ends up inside solid tile; the de-penetration pops the actor
+        // out on top of the slab instead of entombing it.
+        let mut map = TileMap::new(8, 8);
+        map.set(4, 3, TileKind::Stone);
+        map.set(4, 1, TileKind::Bedrock);
+        let half = Vec2::new(5.0, 7.0);
+        let start = Vec2::new(4.5 * TILE_SIZE, 2.0 * TILE_SIZE);
+        let res = move_and_collide(&map, start, Vec2::new(0.0, -60.0), half, 0.016);
+        let (tx, ty) = TileMap::world_to_tile(res.pos);
+        assert!(!map.is_solid(tx, ty), "core must leave solid tile");
+        assert!(res.on_ground);
     }
 }

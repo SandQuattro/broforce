@@ -35,6 +35,7 @@ pub enum ProjectileKind {
     Flashbang,
     Tnt,
     TurkeyBomb,
+    Knife,
     C4,
     EnemyBullet,
 }
@@ -308,6 +309,29 @@ pub fn fire_primary_weapon(
             shake.add_trauma(0.1);
             20.0
         }
+        BroType::Brade => {
+            // Katana swipe: a wide melee arc that also deflects incoming fire
+            commands.spawn((
+                LevelEntity,
+                MeleeSlash {
+                    pos: pos + Vec2::new(facing * 22.0, 0.0),
+                    half_extents: Vec2::new(15.0, 11.0),
+                    damage: 26,
+                    facing,
+                    lifetime: 0.1,
+                    applied: false,
+                },
+                Sprite {
+                    image: sprites.slash.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(20.0, 20.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x + facing * 22.0, pos.y, Z_FX),
+            ));
+            sounds.play(commands, sounds.melee.clone(), 0.42);
+            2.0
+        }
     }
 }
 /// Fires the current Bro's special ability (uses 1 charge) and returns recoil.
@@ -468,6 +492,30 @@ pub fn fire_special_weapon(
             sounds.play(commands, sounds.jump.clone(), 0.3);
             12.0
         }
+        BroType::Brade => {
+            // Air Dash: hurl Brade forward, blade leading, untouchable mid-flight.
+            // Negative recoil doubles as the dash impulse.
+            commands.spawn((
+                LevelEntity,
+                MeleeSlash {
+                    pos: pos + Vec2::new(facing * 30.0, 0.0),
+                    half_extents: Vec2::new(42.0, 11.0),
+                    damage: 30,
+                    facing,
+                    lifetime: 0.12,
+                    applied: false,
+                },
+                Sprite {
+                    image: sprites.slash.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(24.0, 24.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x + facing * 30.0, pos.y, Z_FX),
+            ));
+            sounds.play(commands, sounds.melee.clone(), 0.5);
+            -420.0
+        }
     }
 }
 
@@ -543,6 +591,36 @@ pub fn trigger_melee_slash(
     player_pos: Vec2,
     facing: f32,
 ) {
+    if bro == BroType::Brade {
+        // Throwing knife: a silent blade that drops enemies where they stand.
+        commands.spawn((
+            LevelEntity,
+            Projectile {
+                kind: ProjectileKind::Knife,
+                vel: Vec2::new(facing * 330.0, 0.0),
+                damage: 9,
+                lifetime: 0.4,
+                gravity_scale: 0.0,
+                stuck: false,
+                smoke_timer: 0.0,
+                blast_radius: 0.0,
+                blast_damage: 0,
+            },
+            Sprite {
+                image: sprites.knife.clone(),
+                flip_x: facing < 0.0,
+                custom_size: Some(Vec2::new(9.0, 3.0)),
+                ..default()
+            },
+            Transform::from_xyz(
+                player_pos.x + facing * 8.0,
+                player_pos.y + 1.0,
+                Z_PROJECTILES,
+            ),
+        ));
+        sounds.play(commands, sounds.melee.clone(), 0.4);
+        return;
+    }
     let reach = if bro == BroType::Broracus { 14.0 } else { 12.0 };
     let slash_pos = player_pos + Vec2::new(facing * reach, 0.0);
     let dmg = if bro == BroType::Broracus { 55 } else { 45 };
@@ -708,6 +786,7 @@ pub fn update_projectiles(
                     ProjectileKind::Bullet
                     | ProjectileKind::Pellet
                     | ProjectileKind::Flame
+                    | ProjectileKind::Knife
                     | ProjectileKind::EnemyBullet => {
                         if let Some(res) =
                             level_world
@@ -884,6 +963,7 @@ pub fn update_melee_slashes(
     mut enemy_q: Query<(&mut Enemy, &Transform)>,
     mut barrel_q: Query<(&mut ExplosiveBarrel, &Transform)>,
     mut cage_q: Query<(&mut BroCage, &Transform, &mut Sprite)>,
+    flying: Query<(Entity, &Transform, &Projectile)>,
 ) {
     let dt = time.delta_secs();
     for (ent, mut slash) in &mut slash_q {
@@ -953,6 +1033,31 @@ pub fn update_melee_slashes(
                 ) {
                     barrel.vel = Vec2::new(slash.facing * 185.0, 125.0);
                     barrel.ignite_with_delay(0.32);
+                    hit_anything = true;
+                }
+            }
+
+            // Blades deflect incoming enemy fire.
+            for (ent, btf, proj) in &flying {
+                if proj.kind == ProjectileKind::EnemyBullet
+                    && aabb_overlaps(
+                        slash.pos,
+                        slash.half_extents,
+                        btf.translation.truncate(),
+                        Vec2::splat(3.5),
+                    )
+                {
+                    commands.entity(ent).despawn();
+                    spawn_burst_particles(
+                        &mut commands,
+                        &sprites,
+                        &mut progress,
+                        btf.translation.truncate(),
+                        3,
+                        Color::srgb(0.8, 0.95, 1.0),
+                        80.0,
+                        0.2,
+                    );
                     hit_anything = true;
                 }
             }
