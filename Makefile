@@ -1,9 +1,12 @@
-.PHONY: run dev build test check fmt clean help
+.PHONY: run dev build test check fmt clean extract-assets help
 
 .DEFAULT_GOAL := run
 
 run: ## Run the game in optimized release mode
 	cargo run --locked --release
+
+extract-assets: ## Extract sprites & tilesets locally from installed /Applications/Broforce.app (gitignored)
+	uv run --with UnityPy --with Pillow python3 scripts/extract_broforce_assets.py
 
 dev: ## Run the game in debug mode
 	cargo run --locked

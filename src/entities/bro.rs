@@ -525,7 +525,7 @@ pub fn spawn_player(
             },
             Sprite {
                 image: bro.sprite_handle(sprites),
-                custom_size: Some(Vec2::new(16.0, 16.0)),
+                custom_size: Some(Vec2::new(24.0, 22.0)),
                 ..default()
             },
             Transform::from_xyz(pos.x, pos.y, Z_PLAYER),

@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 
 use crate::{
-    assets::{portraits::draw_bro_portrait, sprites::Canvas},
+    assets::{PortraitBank, portraits::draw_bro_portrait, sprites::Canvas},
     entities::{
         boss::{ArmoredBoss, BossKind, BossPhase},
         bro::{BroType, Player},
@@ -187,6 +187,7 @@ fn redraw(
     level: Res<LevelWorld>,
     profile: Res<UserProfile>,
     menu: Res<MenuState>,
+    portraits: Res<PortraitBank>,
     slow_field: Option<Res<TimeSlow>>,
     player_q: Single<(&Player, &Transform)>,
     boss_q: Query<&ArmoredBoss>,
@@ -440,7 +441,7 @@ fn redraw(
 
     c.rect(5, 203, 30, 32, BLACK);
     c.rect(6, 204, 28, 30, GOLD);
-    draw_bro_portrait(&mut c, view.bro, 7, 206);
+    draw_bro_portrait(&mut c, &portraits, view.bro, 7, 206);
 
     let short_name: String = view.bro.name().chars().take(15).collect();
     label(&mut c, 39, 211, &short_name, 1, IVORY);

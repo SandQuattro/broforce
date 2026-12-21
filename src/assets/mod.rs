@@ -8,6 +8,7 @@ pub mod vfx;
 use bevy::prelude::*;
 
 pub use audio::SoundBank;
+pub use portraits::PortraitBank;
 pub use sprites::GameSprites;
 
 pub struct AssetsPlugin;
@@ -20,8 +21,11 @@ impl Plugin for AssetsPlugin {
 }
 
 fn setup_sprites(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
-    let bank = sprites::generate_all_sprites(&mut images);
+    let root = sprites::local_assets_dir();
+    let bank = sprites::load_all_sprites(&root, &mut images);
+    let portraits = PortraitBank::load(&root);
     commands.insert_resource(bank);
+    commands.insert_resource(portraits);
 }
 
 fn setup_sounds(mut commands: Commands, mut audio_assets: ResMut<Assets<AudioSource>>) {

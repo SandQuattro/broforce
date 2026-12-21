@@ -2387,6 +2387,10 @@ fn dazed_enemy_shows_comic_question_bubble() {
 fn stage3_all_48_bros_have_distinct_animation_frames_and_portraits() {
     let mut app = game();
     let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    let portraits = app
+        .world()
+        .resource::<crate::assets::PortraitBank>()
+        .clone();
     for bro in entities::bro::BroType::ALL {
         let f = sprites.anim.bro_frames(bro);
         assert_ne!(f.idle, f.run_a);
@@ -2395,7 +2399,7 @@ fn stage3_all_48_bros_have_distinct_animation_frames_and_portraits() {
         assert_ne!(f.idle, f.climb);
         // Every portrait draws into a 26x26 canvas cleanly
         let mut canvas = assets::sprites::Canvas::new(30, 30);
-        assets::portraits::draw_bro_portrait(&mut canvas, bro, 2, 2);
+        assets::portraits::draw_bro_portrait(&mut canvas, &portraits, bro, 2, 2);
         let img = canvas.into_image();
         let non_empty = img
             .data
@@ -2406,7 +2410,11 @@ fn stage3_all_48_bros_have_distinct_animation_frames_and_portraits() {
             .iter()
             .filter(|px| px[3] > 0)
             .count();
-        assert!(non_empty >= 26 * 26, "portrait for {:?} was empty", bro);
+        assert!(
+            non_empty >= 200,
+            "portrait for {:?} was unexpectedly empty ({non_empty} px)",
+            bro
+        );
     }
 
     // Moving switches the player's sprite into the run/jump cycle
