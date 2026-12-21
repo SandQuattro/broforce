@@ -40,6 +40,7 @@ pub enum ProjectileKind {
     Slug,
     Pulse,
     BrotildaWave,
+    Chakram,
     FirePellet,
     Bomerang,
     Machete,
@@ -1165,6 +1166,177 @@ pub fn fire_primary_weapon(
             shake.add_trauma(0.03);
             4.0
         }
+        BroType::Broden => {
+            // Lightning: short, fast, sputtering arcs.
+            let spread = progress.range_f32(-0.05, 0.05);
+            let dir = Vec2::new(facing, spread).normalize();
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::Bullet,
+                    vel: dir * 420.0,
+                    damage: 12,
+                    lifetime: 0.24,
+                    gravity_scale: 0.0,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 0.0,
+                    blast_damage: 0,
+                    bounces: 0,
+                    homing: 0.0,
+                },
+                Sprite {
+                    image: sprites.bullet.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(9.0, 4.0)),
+                    color: Color::srgb(0.6, 0.85, 1.0),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+            ));
+            sounds.play(commands, sounds.rifle.clone(), 0.3);
+            shake.add_trauma(0.08);
+            3.0
+        }
+        BroType::Brolander => {
+            // MacLeod long sword: a heavy two-handed slash.
+            commands.spawn((
+                LevelEntity,
+                MeleeSlash {
+                    pos: pos + Vec2::new(facing * 14.0, 0.0),
+                    half_extents: Vec2::new(13.0, 11.0),
+                    damage: 15,
+                    facing,
+                    lifetime: 0.12,
+                    applied: false,
+                    stun: 0.0,
+                    knockup: 80.0,
+                    pull: 0.0,
+                },
+                Sprite {
+                    image: sprites.slash.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(22.0, 22.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x + facing * 14.0, pos.y, Z_FX),
+            ));
+            sounds.play(commands, sounds.melee.clone(), 0.5);
+            shake.add_trauma(0.18);
+            8.0
+        }
+        BroType::DirtyBrory => {
+            // .44 Magnum: slow, punchy, punches through.
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::Slug,
+                    vel: Vec2::new(facing * 420.0, 0.0),
+                    damage: 14,
+                    lifetime: 0.9,
+                    gravity_scale: 0.0,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 0.0,
+                    blast_damage: 0,
+                    bounces: 1,
+                    homing: 0.0,
+                },
+                Sprite {
+                    image: sprites.bullet.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(10.0, 4.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+            ));
+            sounds.play(commands, sounds.rifle.clone(), 0.5);
+            shake.add_trauma(0.3);
+            40.0
+        }
+        BroType::TankBro => {
+            // Bazooka: one fat rocket every second.
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::Rocket,
+                    vel: Vec2::new(facing * 220.0, 0.0),
+                    damage: 30,
+                    lifetime: 1.8,
+                    gravity_scale: 0.0,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 50.0,
+                    blast_damage: 100,
+                    bounces: 0,
+                    homing: 0.0,
+                },
+                Sprite {
+                    image: sprites.rocket.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(14.0, 8.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+            ));
+            sounds.play(commands, sounds.rocket.clone(), 0.55);
+            shake.add_trauma(0.3);
+            70.0
+        }
+        BroType::BroLee => {
+            // Kung fu: fast fists and nunchucks up close.
+            commands.spawn((
+                LevelEntity,
+                MeleeSlash {
+                    pos: pos + Vec2::new(facing * 12.0, 0.0),
+                    half_extents: Vec2::new(11.0, 10.0),
+                    damage: 14,
+                    facing,
+                    lifetime: 0.1,
+                    applied: false,
+                    stun: 0.0,
+                    knockup: 30.0,
+                    pull: 0.0,
+                },
+                Sprite {
+                    image: sprites.slash.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(18.0, 18.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x + facing * 12.0, pos.y, Z_FX),
+            ));
+            sounds.play(commands, sounds.melee.clone(), 0.4);
+            shake.add_trauma(0.1);
+            4.0
+        }
+        BroType::Xebro => {
+            // Sword swing with a bit of spring behind it.
+            commands.spawn((
+                LevelEntity,
+                MeleeSlash {
+                    pos: pos + Vec2::new(facing * 13.0, 0.0),
+                    half_extents: Vec2::new(12.0, 11.0),
+                    damage: 15,
+                    facing,
+                    lifetime: 0.12,
+                    applied: false,
+                    stun: 0.0,
+                    knockup: 60.0,
+                    pull: 0.0,
+                },
+                Sprite {
+                    image: sprites.slash.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(20.0, 20.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x + facing * 13.0, pos.y, Z_FX),
+            ));
+            sounds.play(commands, sounds.melee.clone(), 0.45);
+            shake.add_trauma(0.14);
+            8.0
+        }
     }
 }
 /// Fires the current Bro's special ability (uses 1 charge) and returns recoil.
@@ -1987,6 +2159,175 @@ pub fn fire_special_weapon(
             sounds.play(commands, sounds.rifle.clone(), 0.4);
             10.0
         }
+        BroType::Broden => {
+            // Torpedo Lunge: blast off and spear the whole line ahead.
+            for i in 0..4 {
+                let offset = 12.0 + i as f32 * 24.0;
+                commands.spawn((
+                    LevelEntity,
+                    MeleeSlash {
+                        pos: pos + Vec2::new(facing * offset, 0.0),
+                        half_extents: Vec2::new(13.0, 11.0),
+                        damage: 20,
+                        facing,
+                        lifetime: 0.22,
+                        applied: false,
+                        stun: 0.0,
+                        knockup: 60.0,
+                        pull: 0.0,
+                    },
+                    Sprite {
+                        image: sprites.slash.clone(),
+                        flip_x: facing < 0.0,
+                        custom_size: Some(Vec2::new(24.0, 20.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x + facing * offset, pos.y, Z_FX),
+                ));
+            }
+            sounds.play(commands, sounds.melee.clone(), 0.5);
+            shake.add_trauma(0.25);
+            -420.0
+        }
+        BroType::Brolander => {
+            // The Quickening: lightning convulses everything around him.
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::Bullet,
+                    vel: Vec2::ZERO,
+                    damage: 0,
+                    lifetime: 0.06,
+                    gravity_scale: 0.0,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 70.0,
+                    blast_damage: 40,
+                    bounces: 0,
+                    homing: 0.0,
+                },
+                Sprite {
+                    image: sprites.slash.clone(),
+                    custom_size: Some(Vec2::new(64.0, 64.0)),
+                    color: Color::srgba(1.0, 0.95, 0.55, 0.4),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y, Z_FX),
+            ));
+            sounds.play(commands, sounds.alert.clone(), 0.5);
+            shake.add_trauma(0.35);
+            0.0
+        }
+        BroType::DirtyBrory => {
+            // Molotov: a lobbed bottle that bursts into a fan of flames.
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::FireGrenade,
+                    vel: Vec2::new(facing * 170.0, 200.0),
+                    damage: 10,
+                    lifetime: 1.1,
+                    gravity_scale: 1.0,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 22.0,
+                    blast_damage: 12,
+                    bounces: 0,
+                    homing: 0.0,
+                },
+                Sprite {
+                    image: sprites.fire_grenade.clone(),
+                    custom_size: Some(Vec2::new(8.0, 8.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y + 4.0, Z_PROJECTILES),
+            ));
+            sounds.play(commands, sounds.rocket.clone(), 0.3);
+            6.0
+        }
+        BroType::TankBro => {
+            // Tank Summon: a spare tank drops from the sky and detonates.
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::Rocket,
+                    vel: Vec2::new(0.0, -320.0),
+                    damage: 30,
+                    lifetime: 1.2,
+                    gravity_scale: 0.0,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 50.0,
+                    blast_damage: 100,
+                    bounces: 0,
+                    homing: 0.0,
+                },
+                Sprite {
+                    image: sprites.falling_tank.clone(),
+                    custom_size: Some(Vec2::new(18.0, 16.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x + facing * 46.0, pos.y + 70.0, Z_PROJECTILES),
+            ));
+            sounds.play(commands, sounds.rocket.clone(), 0.5);
+            shake.add_trauma(0.2);
+            0.0
+        }
+        BroType::BroLee => {
+            // Kung Fu Mastery: a spinning flurry while the world crawls.
+            commands.insert_resource(TimeSlow { timer: 6.0 });
+            commands.spawn((
+                LevelEntity,
+                MeleeSlash {
+                    pos: pos + Vec2::new(facing * 14.0, 0.0),
+                    half_extents: Vec2::new(15.0, 12.0),
+                    damage: 22,
+                    facing,
+                    lifetime: 0.18,
+                    applied: false,
+                    stun: 0.35,
+                    knockup: 110.0,
+                    pull: 0.0,
+                },
+                Sprite {
+                    image: sprites.slash.clone(),
+                    flip_x: facing < 0.0,
+                    custom_size: Some(Vec2::new(26.0, 22.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x + facing * 14.0, pos.y, Z_FX),
+            ));
+            sounds.play(commands, sounds.melee.clone(), 0.6);
+            shake.add_trauma(0.2);
+            0.0
+        }
+        BroType::Xebro => {
+            // Chakram: a spinning blade that ricochets and loops back.
+            commands.spawn((
+                LevelEntity,
+                Projectile {
+                    kind: ProjectileKind::Chakram,
+                    vel: Vec2::new(facing * 300.0, 40.0),
+                    damage: 8,
+                    lifetime: 1.6,
+                    gravity_scale: 0.0,
+                    stuck: false,
+                    smoke_timer: 0.0,
+                    blast_radius: 0.0,
+                    blast_damage: 0,
+                    bounces: 3,
+                    homing: 0.0,
+                },
+                Sprite {
+                    image: sprites.chakram.clone(),
+                    custom_size: Some(Vec2::new(14.0, 14.0)),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y, Z_PROJECTILES),
+            ));
+            sounds.play(commands, sounds.melee.clone(), 0.4);
+            5.0
+        }
     }
 }
 
@@ -2175,6 +2516,18 @@ pub fn update_projectiles(
                 .normalize_or_zero()
                 * 300.0;
             let steer = (desired - proj.vel) * 0.15;
+            proj.vel += steer;
+        }
+
+        // The chakram loops home to the thrower on its final stretch.
+        if proj.kind == ProjectileKind::Chakram
+            && proj.lifetime < 0.7
+            && let Ok((_, ptf)) = player_q.single_mut()
+        {
+            let desired = (ptf.translation.truncate() - tf.translation.truncate())
+                .normalize_or_zero()
+                * 380.0;
+            let steer = (desired - proj.vel) * 0.2;
             proj.vel += steer;
         }
 
@@ -2387,6 +2740,26 @@ pub fn update_projectiles(
                         }
                         break;
                     }
+                    ProjectileKind::Chakram => {
+                        // Outbound it ricochets while bounces last; on the way
+                        // home it ignores terrain, like the bomerang.
+                        if proj.lifetime < 0.7 {
+                            break;
+                        }
+                        if proj.bounces > 0 {
+                            proj.bounces -= 1;
+                            let (old_tx, old_ty) = TileMap::world_to_tile(old_pos);
+                            if tx != old_tx {
+                                proj.vel.x = -proj.vel.x;
+                            }
+                            if ty != old_ty {
+                                proj.vel.y = -proj.vel.y;
+                            }
+                        } else {
+                            commands.entity(entity).despawn();
+                        }
+                        break;
+                    }
                     ProjectileKind::Pulse
                     | ProjectileKind::Bullet
                     | ProjectileKind::Pellet
@@ -2445,6 +2818,8 @@ pub fn update_projectiles(
             tf.translation.y = next_pos.y;
             if matches!(proj.kind, ProjectileKind::Grenade) {
                 tf.rotation = Quat::from_rotation_z(proj.lifetime * 9.0);
+            } else if proj.kind == ProjectileKind::Chakram {
+                tf.rotation = Quat::from_rotation_z(proj.lifetime * 18.0);
             }
             let pos = tf.translation.truncate();
             let proj_half = Vec2::splat(3.5);
@@ -2465,6 +2840,10 @@ pub fn update_projectiles(
                 )
             }) {
                 barrel.ignite_now();
+                if proj.kind == ProjectileKind::Chakram {
+                    // The chakram lights the barrel and keeps spinning.
+                    continue;
+                }
             } else if proj.kind == ProjectileKind::EnemyBullet {
                 let Ok((mut player, mut ptf)) = player_q.single_mut() else {
                     continue;
@@ -2549,6 +2928,13 @@ pub fn update_projectiles(
                     enemy.hp -= proj.damage;
                     enemy.hurt_flash = 0.16;
                     enemy.vel.x += proj.vel.x.signum() * 70.0;
+                    continue;
+                }
+                if proj.kind == ProjectileKind::Chakram {
+                    // The chakram slices through the crowd and keeps flying.
+                    enemy.hp -= proj.damage;
+                    enemy.hurt_flash = 0.14;
+                    enemy.vel.x += proj.vel.x.signum() * 50.0;
                     continue;
                 }
                 if proj.blast_radius == 0.0 {

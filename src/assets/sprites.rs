@@ -44,6 +44,14 @@ pub struct GameSprites {
     pub brocketeer: Handle<Image>,
     pub broheart: Handle<Image>,
     pub brofessional: Handle<Image>,
+    pub broden2: Handle<Image>,
+    pub brolander: Handle<Image>,
+    pub dirtybrory: Handle<Image>,
+    pub tankbro: Handle<Image>,
+    pub brolee: Handle<Image>,
+    pub xebro: Handle<Image>,
+    pub chakram: Handle<Image>,
+    pub falling_tank: Handle<Image>,
     pub ripbro: Handle<Image>,
     pub timebro: Handle<Image>,
     pub broniversal: Handle<Image>,
@@ -194,6 +202,14 @@ pub fn generate_all_sprites(images: &mut Assets<Image>) -> GameSprites {
         brocketeer: images.add(make_brocketeer()),
         broheart: images.add(make_broheart()),
         brofessional: images.add(make_brofessional()),
+        broden2: images.add(make_broden2()),
+        brolander: images.add(make_brolander()),
+        dirtybrory: images.add(make_dirtybrory()),
+        tankbro: images.add(make_tankbro()),
+        brolee: images.add(make_brolee()),
+        xebro: images.add(make_xebro()),
+        chakram: images.add(make_chakram()),
+        falling_tank: images.add(make_falling_tank()),
         ripbro: images.add(make_ripbro()),
         timebro: images.add(make_timebro()),
         broniversal: images.add(make_broniversal()),
@@ -1128,6 +1144,166 @@ fn make_brofessional() -> Image {
         "...#tg#..#gg#...",
         "..#ggg#..#ggm#..",
         "..#####..#####..",
+    ])
+}
+
+fn make_broden2() -> Image {
+    fighter([
+        "....######......",
+        "...#ccwwwcc#....",
+        "...#cc#wwws#....",
+        "...#cc#sds#.....",
+        "...#cc#dssw#....",
+        "..###ddssss#....",
+        ".#yy#oyyoo###.#.",
+        "#yo##cc#lllllm##",
+        ".#.#ctsd#m#gg##.",
+        "...#ttd##g#sd###",
+        "....#ggyg#g##...",
+        "...#tm####t#....",
+        "...#tg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_brolander() -> Image {
+    fighter([
+        "....######......",
+        "...#yywwwyy#....",
+        "...#yy#wwws#....",
+        "...#yy#sds#.....",
+        "...#yy#dssw#....",
+        "..###ddssss#....",
+        ".#yy#oyyoo###.#.",
+        "#yo##vv#lllllm##",
+        ".#.#vtsd#m#gg##.",
+        "...#ttd##g#sd###",
+        "....#rryr#g##...",
+        "...#tm####r#....",
+        "...#tg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_dirtybrory() -> Image {
+    fighter([
+        "....######......",
+        "...#ddwwwdd#....",
+        "...#dd#wwws#....",
+        "...#dd#sds#.....",
+        "...#dd#dssw#....",
+        "..###ddssss#....",
+        ".#yy#oyyoo###.#.",
+        "#yo##dd#lllllm##",
+        ".#.#dtsd#m#gg##.",
+        "...#ttd##g#sd###",
+        "....#ggyg#g##...",
+        "...#tm####t#....",
+        "...#tg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_tankbro() -> Image {
+    fighter([
+        "....######......",
+        "...#ggwwwgg#....",
+        "...#gg#wwws#....",
+        "...#gg#sds#.....",
+        "...#gg#dssw#....",
+        "..###ddssss#....",
+        ".#yy#oyyoo###.#.",
+        "#yo##mm#lllllm##",
+        ".#.#mtsd#m#gg##.",
+        "...#ttd##g#sd###",
+        "....#ggyy#g##...",
+        "...#tm####t#....",
+        "...#tg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_brolee() -> Image {
+    fighter([
+        "....######......",
+        "...#ggwwwgg#....",
+        "...#gg#wwws#....",
+        "...#gg#sds#.....",
+        "...#gg#dssw#....",
+        "..###ddssss#....",
+        ".#yy#oyyoo###.#.",
+        "#yo##yy#lllllm##",
+        ".#.#ytsd#m#gg##.",
+        "...#yyd##g#sd###",
+        "....#ggyg#g##...",
+        "...#tm####t#....",
+        "...#ty#..#yy#...",
+        "..#yyy#..#yym#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_xebro() -> Image {
+    fighter([
+        "....######......",
+        "...#ppwwwpp#....",
+        "...#pp#wwws#....",
+        "...#pp#sds#.....",
+        "...#pp#dssw#....",
+        "..###ddssss#....",
+        ".#yy#oyyoo###.#.",
+        "#yo##vv#lllllm##",
+        ".#.#vtsd#m#gg##.",
+        "...#ttd##g#sd###",
+        "....#ggyg#g##...",
+        "...#tm####t#....",
+        "...#tg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_chakram() -> Image {
+    fighter([
+        "................",
+        "....######......",
+        "..##mmmmmm##....",
+        ".#mmwwmmwwmm#...",
+        ".#m#......#m#...",
+        "#mm#..yy..#mm#..",
+        "#mw#..yy..#wm#..",
+        "#mw#..yy..#wm#..",
+        "#mm#..yy..#mm#..",
+        ".#m#......#m#...",
+        ".#mmwwmmwwmm#...",
+        "..##mmmmmm##....",
+        "....######......",
+        "................",
+        "................",
+    ])
+}
+
+fn make_falling_tank() -> Image {
+    fighter([
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        "....#######.....",
+        "...#mmmmmml#....",
+        "...#m#ggg#l#....",
+        "..##mgggggm##...",
+        ".#mmmmmmmmmmm#..",
+        "#mllmllmllmllm#.",
+        ".#############..",
+        "................",
     ])
 }
 

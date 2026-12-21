@@ -409,30 +409,7 @@ fn both_maps_can_be_crossed_using_only_movement_jump_and_fire() {
             space_held = true;
         }
         frames(&mut app, 1);
-        if frame_step % 400 == 0 {
-            let t2 = app.world().get::<Transform>(id).unwrap().translation;
-            let a2 = app.world().get::<Player>(id).unwrap();
-            eprintln!(
-                "GOR f{} {:?} x{:.0} y{:.0} g{} lives {}",
-                frame_step,
-                app.world().resource::<GameProgress>().current_bro,
-                t2.x,
-                t2.y,
-                a2.on_ground,
-                app.world().resource::<GameProgress>().lives
-            );
-        }
     }
-    let end_pos = app.world().get::<Transform>(id).unwrap().translation;
-    eprintln!(
-        "GORILLA END at {:.0},{:.0} lives {} state {:?} vel {:.0},{:.0}",
-        end_pos.x,
-        end_pos.y,
-        app.world().resource::<GameProgress>().lives,
-        *app.world().resource::<State<GameState>>().get(),
-        app.world().get::<Player>(id).unwrap().vel.x,
-        app.world().get::<Player>(id).unwrap().vel.y
-    );
     assert!(
         app.world().get::<Player>(id).unwrap().climbing_rope,
         "stage 1 unreachable"
@@ -452,6 +429,9 @@ fn each_special_spends_one_charge_and_requires_ammo() {
         (Brodell, Beacon, 1),
         (BroHard, Flashbang, 1),
         (MacBrover, TurkeyBomb, 1),
+        (DirtyBrory, FireGrenade, 1),
+        (TankBro, Rocket, 1),
+        (Xebro, Chakram, 1),
     ] {
         let mut app = game();
         let mut progress = app.world_mut().resource_mut::<GameProgress>();
@@ -1598,4 +1578,172 @@ fn brofessional_wave_rakes_the_line() {
     frames(&mut app, 45);
     let (hp, _) = nearest_enemy(&mut app, spawned_at).unwrap();
     assert!(hp < 24, "tilda's sweep must rake the line, got hp {hp}");
+}
+
+#[test]
+fn broden_torpedo_lunge_is_untouchable() {
+    let mut app = game();
+    let id = player(&mut app);
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Broden;
+    press(&mut app, KeyCode::KeyL);
+    let (vx, invuln) = {
+        let w = app.world_mut();
+        let p = w.get::<Player>(id).unwrap();
+        (p.vel.x, p.invuln_timer)
+    };
+    assert!(vx.abs() > 200.0, "the torpedo must launch forward, vx {vx}");
+    assert!(
+        invuln > 0.3,
+        "the lunge must be untouchable, invuln {invuln}"
+    );
+}
+
+#[test]
+fn brolander_quickening_dome_blasts_nearby() {
+    let mut app = game();
+    let id = player(&mut app);
+    let pos = app.world().get::<Transform>(id).unwrap().translation;
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    {
+        let world = app.world_mut();
+        let mobs: Vec<Entity> = world
+            .query_filtered::<Entity, With<entities::enemy::Enemy>>()
+            .iter(world)
+            .collect();
+        for e in mobs {
+            app.world_mut().despawn(e);
+        }
+    }
+    let mut commands = app.world_mut().commands();
+    entities::enemy::spawn_enemy(
+        &mut commands,
+        &sprites,
+        pos.truncate() + Vec2::X * 55.0,
+        world::levels::EnemySpawnKind::Grunt,
+    );
+    app.world_mut().flush();
+    let spawned_at = pos.truncate() + Vec2::X * 55.0;
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Brolander;
+    press(&mut app, KeyCode::KeyL);
+    frames(&mut app, 25);
+    let struck = match nearest_enemy(&mut app, spawned_at) {
+        Some((hp, _)) => hp < 24,
+        None => app.world().resource::<GameProgress>().kills > 0,
+    };
+    assert!(struck, "the quickening must blast the crowd");
+    let invuln = app.world().get::<Player>(id).unwrap().invuln_timer;
+    assert!(
+        invuln > 0.7,
+        "the quickening must shield its caster, {invuln}"
+    );
+}
+
+#[test]
+fn dirty_brory_magnum_reloads_after_six_shots() {
+    let mut app = game();
+    let id = player(&mut app);
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::DirtyBrory;
+    let mut slug_seen = false;
+    let mut reloaded = false;
+    for i in 0..6 {
+        press(&mut app, KeyCode::KeyJ);
+        frames(&mut app, 3);
+        slug_seen |= {
+            let w = app.world_mut();
+            w.query::<&entities::combat::Projectile>()
+                .iter(w)
+                .any(|p| p.kind == entities::combat::ProjectileKind::Slug)
+        };
+        if i == 5 {
+            let (shots, cd) = {
+                let w = app.world_mut();
+                let p = w.get::<Player>(id).unwrap();
+                (p.primary_shots, p.fire_cooldown)
+            };
+            reloaded = shots == 0 && cd > 1.0;
+        }
+        frames(&mut app, 20);
+    }
+    assert!(slug_seen, "the magnum must fire .44 slugs");
+    assert!(reloaded, "the sixth shot must trigger the reload");
+}
+
+#[test]
+fn tank_bro_bazooka_and_falling_tank() {
+    let mut app = game();
+    let _id = player(&mut app);
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::TankBro;
+    press(&mut app, KeyCode::KeyJ);
+    frames(&mut app, 2);
+    let horiz = {
+        let w = app.world_mut();
+        w.query::<&entities::combat::Projectile>().iter(w).any(|p| {
+            p.kind == entities::combat::ProjectileKind::Rocket
+                && p.vel.y.abs() < 60.0
+                && p.vel.x.abs() > 100.0
+        })
+    };
+    assert!(horiz, "the bazooka must launch a rocket");
+    press(&mut app, KeyCode::KeyL);
+    frames(&mut app, 2);
+    let dropping = {
+        let w = app.world_mut();
+        w.query::<&entities::combat::Projectile>()
+            .iter(w)
+            .any(|p| p.kind == entities::combat::ProjectileKind::Rocket && p.vel.y < -250.0)
+    };
+    assert!(dropping, "the special must call down a tank");
+}
+
+#[test]
+fn bro_lee_flurry_stops_time() {
+    let mut app = game();
+    let _id = player(&mut app);
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::BroLee;
+    press(&mut app, KeyCode::KeyL);
+    frames(&mut app, 2);
+    let slow = app.world().resource::<crate::game_state::TimeSlow>().timer;
+    assert!(slow > 5.0, "kung fu must slow the world, {slow}");
+    let flurry = {
+        let w = app.world_mut();
+        w.query::<&entities::combat::MeleeSlash>()
+            .iter(w)
+            .any(|s| s.damage >= 20)
+    };
+    assert!(flurry, "the flurry must be a heavy strike");
+}
+
+#[test]
+fn xebro_chakram_slices_through() {
+    let mut app = game();
+    let id = player(&mut app);
+    let pos = app.world().get::<Transform>(id).unwrap().translation;
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    {
+        let world = app.world_mut();
+        let mobs: Vec<Entity> = world
+            .query_filtered::<Entity, With<entities::enemy::Enemy>>()
+            .iter(world)
+            .collect();
+        for e in mobs {
+            app.world_mut().despawn(e);
+        }
+    }
+    let mut commands = app.world_mut().commands();
+    entities::enemy::spawn_enemy(
+        &mut commands,
+        &sprites,
+        pos.truncate() + Vec2::X * 60.0,
+        world::levels::EnemySpawnKind::Grunt,
+    );
+    app.world_mut().flush();
+    let spawned_at = pos.truncate() + Vec2::X * 60.0;
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::Xebro;
+    press(&mut app, KeyCode::KeyL);
+    frames(&mut app, 25);
+    let struck = match nearest_enemy(&mut app, spawned_at) {
+        Some((hp, _)) => hp < 24,
+        None => app.world().resource::<GameProgress>().kills > 0,
+    };
+    assert!(struck, "the chakram must slice through the target");
 }

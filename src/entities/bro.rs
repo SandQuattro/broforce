@@ -45,11 +45,17 @@ pub enum BroType {
     Brocketeer,
     Broheart,
     Brofessional,
+    Broden,
+    Brolander,
+    DirtyBrory,
+    TankBro,
+    BroLee,
+    Xebro,
 }
 
 impl BroType {
     /// Full roster in slot order (matches the roadmap roster table).
-    pub const ALL: [BroType; 30] = [
+    pub const ALL: [BroType; 36] = [
         BroType::Rambro,
         BroType::Brommando,
         BroType::Broracus,
@@ -80,6 +86,12 @@ impl BroType {
         BroType::Brocketeer,
         BroType::Broheart,
         BroType::Brofessional,
+        BroType::Broden,
+        BroType::Brolander,
+        BroType::DirtyBrory,
+        BroType::TankBro,
+        BroType::BroLee,
+        BroType::Xebro,
     ];
 
     pub fn name(self) -> &'static str {
@@ -114,6 +126,12 @@ impl BroType {
             BroType::Brocketeer => "THE BROCKETEER",
             BroType::Broheart => "BROHEART",
             BroType::Brofessional => "THE BROFESSIONAL",
+            BroType::Broden => "BRODEN",
+            BroType::Brolander => "THE BROLANDER",
+            BroType::DirtyBrory => "DIRTY BRORY",
+            BroType::TankBro => "TANK BRO",
+            BroType::BroLee => "BRO LEE",
+            BroType::Xebro => "XEBRO",
         }
     }
 
@@ -149,6 +167,12 @@ impl BroType {
             BroType::Brocketeer => "LUGER + ROCKET DIVE",
             BroType::Broheart => "CLAYMORE + FREEDOM RUSH",
             BroType::Brofessional => "BERETTA + TILDA WAVE",
+            BroType::Broden => "LIGHTNING + TORPEDO LUNGE",
+            BroType::Brolander => "LONG SWORD + QUICKENING",
+            BroType::DirtyBrory => "MAGNUM + MOLOTOV",
+            BroType::TankBro => "BAZOOKA + TANK SUMMON",
+            BroType::BroLee => "KUNG FU + SLOW-MOTION",
+            BroType::Xebro => "SWORD + CHAKRAM",
         }
     }
 
@@ -184,6 +208,12 @@ impl BroType {
             BroType::Brocketeer => 0.15,
             BroType::Broheart => 0.3,
             BroType::Brofessional => 0.18,
+            BroType::Broden => 0.09,
+            BroType::Brolander => 0.32,
+            BroType::DirtyBrory => 0.26,
+            BroType::TankBro => 0.85,
+            BroType::BroLee => 0.24,
+            BroType::Xebro => 0.3,
         }
     }
 
@@ -227,6 +257,12 @@ impl BroType {
             BroType::Brocketeer => sprites.brocketeer.clone(),
             BroType::Broheart => sprites.broheart.clone(),
             BroType::Brofessional => sprites.brofessional.clone(),
+            BroType::Broden => sprites.broden2.clone(),
+            BroType::Brolander => sprites.brolander.clone(),
+            BroType::DirtyBrory => sprites.dirtybrory.clone(),
+            BroType::TankBro => sprites.tankbro.clone(),
+            BroType::BroLee => sprites.brolee.clone(),
+            BroType::Xebro => sprites.xebro.clone(),
         }
     }
 }
@@ -252,6 +288,8 @@ pub struct Player {
     pub adrenaline_timer: f32,
     /// Double Bro Seven's gadget cycle position.
     pub gadget_index: u8,
+    /// Dirty Brory's cylinder: shots fired since the last reload.
+    pub primary_shots: u8,
     pub anim_time: f32,
     pub dust_timer: f32,
     pub climbing_rope: bool,
@@ -397,6 +435,7 @@ pub fn spawn_player(
                 shield_timer: 0.0,
                 adrenaline_timer: 0.0,
                 gadget_index: 0,
+                primary_shots: 0,
                 anim_time: 0.0,
                 dust_timer: 0.0,
                 climbing_rope: false,
@@ -715,6 +754,14 @@ pub fn update_player(
                 false,
             );
             player.vel.x -= player.facing * recoil;
+            if bro == BroType::DirtyBrory {
+                // Six shots, then the cylinder runs dry: slow reload.
+                player.primary_shots += 1;
+                if player.primary_shots >= 6 {
+                    player.primary_shots = 0;
+                    player.fire_cooldown = player.fire_cooldown.max(1.2);
+                }
+            }
         }
     }
 
@@ -754,6 +801,15 @@ pub fn update_player(
             BroType::Broheart => {
                 // Freedom Rush: FREEEEDOOMM sprint for the duration.
                 player.adrenaline_timer = player.adrenaline_timer.max(7.0);
+            }
+            BroType::Broden => {
+                // Torpedo Lunge: launch flat and untouchable.
+                player.invuln_timer = player.invuln_timer.max(0.6);
+                player.vel.y = player.vel.y.min(0.0);
+            }
+            BroType::Brolander => {
+                // The Quickening: immortal while the lightning rages.
+                player.invuln_timer = player.invuln_timer.max(1.5);
             }
             BroType::TimeBro => {
                 // Time Slow: the world crawls for eight seconds.
@@ -859,6 +915,7 @@ pub fn kill_or_respawn_player(
     player.wall_dir = 0;
     player.coyote_timer = 0.0;
     player.fire_cooldown = 0.0;
+    player.primary_shots = 0;
     player.invuln_timer = INVULN_DURATION;
     tf.translation.x = progress.checkpoint_pos.x;
     tf.translation.y = progress.checkpoint_pos.y + 4.0;
