@@ -56,6 +56,13 @@ pub struct GameSprites {
     pub broffy: Handle<Image>,
     pub desperabro: Handle<Image>,
     pub broneyross: Handle<Image>,
+    pub leebroxmas: Handle<Image>,
+    pub bronnarjensen: Handle<Image>,
+    pub brocaesar: Handle<Image>,
+    pub broctordeath: Handle<Image>,
+    pub tollbroad: Handle<Image>,
+    pub trentbroser: Handle<Image>,
+    pub rc_car: Handle<Image>,
     pub tile_ice: Handle<Image>,
     pub chakram: Handle<Image>,
     pub falling_tank: Handle<Image>,
@@ -221,6 +228,13 @@ pub fn generate_all_sprites(images: &mut Assets<Image>) -> GameSprites {
         broffy: images.add(make_broffy()),
         desperabro: images.add(make_desperabro()),
         broneyross: images.add(make_broneyross()),
+        leebroxmas: images.add(make_leebroxmas()),
+        bronnarjensen: images.add(make_bronnarjensen()),
+        brocaesar: images.add(make_brocaesar()),
+        broctordeath: images.add(make_broctordeath()),
+        tollbroad: images.add(make_tollbroad()),
+        trentbroser: images.add(make_trentbroser()),
+        rc_car: images.add(make_rc_car()),
         tile_ice: images.add(make_ice_tile()),
         chakram: images.add(make_chakram()),
         falling_tank: images.add(make_falling_tank()),
@@ -1439,6 +1453,149 @@ fn make_broneyross() -> Image {
         "..#ggg#..#ggm#..",
         "..#####..#####..",
     ])
+}
+
+fn make_leebroxmas() -> Image {
+    fighter([
+        "....######......",
+        "...#ggggggg#....",
+        "...#gg#sssd#....",
+        "...#gg#sds#.....",
+        "...#gg#dsss#....",
+        "..###ddssss#....",
+        ".#mm#ggggg###w#.",
+        "#gg##ll#lllwww##",
+        ".#.#glsd#m#ll##.",
+        "...#ggd##g#sd###",
+        "....#gglg#g##...",
+        "...#gm####g#....",
+        "...#gg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_bronnarjensen() -> Image {
+    fighter([
+        "...########.....",
+        "..#yyyyyyyy#....",
+        "...#yy#sssw#....",
+        "...#yy#sds#.....",
+        "...#rr#dsss#....",
+        "..###rrssss#....",
+        ".#oo#rrrrr###.#.",
+        "#ro##gg#lllooy##",
+        ".#.#grsd#m#gg##.",
+        "...#ggd##g#sd###",
+        "....#ggyg#g##...",
+        "...#gm####g#....",
+        "...#gg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_brocaesar() -> Image {
+    fighter([
+        "....######......",
+        "...#ddddddd#....",
+        "...#dd#dddd#....",
+        "...#dd#dwd#.....",
+        "...#dd#dddd#....",
+        "..###rrdddd#....",
+        ".#yy#rrrrr###m#.",
+        "#ry##mm#llllll##",
+        ".#.#mdsd#m#mm##.",
+        "...#ggd##g#dd###",
+        "....#ggyg#g##...",
+        "...#gm####g#....",
+        "...#gg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_broctordeath() -> Image {
+    fighter([
+        "....######......",
+        "...#bbbbbbb#....",
+        "...#bb#gwgw#....",
+        "...#bb#sds#.....",
+        "...#bb#dsss#....",
+        "..###ggssss#....",
+        ".#rr#ggggg###c#.",
+        "#br##bb#lllccw##",
+        ".#.#bgsd#m#ll##.",
+        "...#bbd##g#sd###",
+        "....#ggrg#g##...",
+        "...#bm####b#....",
+        "...#bg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_tollbroad() -> Image {
+    fighter([
+        "....######......",
+        "...#dddddd#.....",
+        "...#dd#sssd#....",
+        "...#dd#sds#.....",
+        "...#dd#dsss#....",
+        "..###ttssss#....",
+        ".#oo#ttttt###y#.",
+        "#yo##tt#lllloo##",
+        ".#.#ttsd#m#gg##.",
+        "...#ttd##g#sd###",
+        "....#ggog#g##...",
+        "...#tm####t#....",
+        "...#tg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_trentbroser() -> Image {
+    fighter([
+        "....######......",
+        "...#ddddddd#....",
+        "...#dd#gggg#....",
+        "...#dd#sds#.....",
+        "...#dd#dsss#....",
+        "..###ppssss#....",
+        ".#mm#ppppp###.#.",
+        "#pm##gg#lllllm##",
+        ".#.#gpsd#m#gg##.",
+        "...#ppd##g#sd###",
+        "....#ggmg#g##...",
+        "...#pm####p#....",
+        "...#pg#..#gg#...",
+        "..#ggg#..#ggm#..",
+        "..#####..#####..",
+    ])
+}
+
+fn make_rc_car() -> Image {
+    let mut c = Canvas::new(12, 8);
+    let dark = [22, 18, 38, 255];
+    let body = [244, 48, 62, 255];
+    let payload = [255, 211, 59, 255];
+    let steel = [180, 203, 206, 255];
+    // Whip antenna
+    c.rect(2, 0, 1, 3, steel);
+    c.set(2, 0, payload);
+    // Explosive payload strapped to the roof
+    c.rect(4, 1, 4, 2, payload);
+    c.rect(5, 1, 2, 1, body);
+    // Chassis
+    c.rect(1, 3, 10, 3, body);
+    c.rect(8, 3, 2, 1, steel);
+    // Wheels
+    c.rect(2, 5, 3, 3, dark);
+    c.rect(7, 5, 3, 3, dark);
+    c.set(3, 6, steel);
+    c.set(8, 6, steel);
+    c.into_image()
 }
 
 fn make_ice_tile() -> Image {

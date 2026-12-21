@@ -446,6 +446,11 @@ fn each_special_spends_one_charge_and_requires_ammo() {
         (Broffy, FireGrenade, 1),
         (Desperabro, Mariachi, 1),
         (BroneyRoss, C4, 2),
+        (LeeBroxmas, Knife, 9),
+        (BronnarJensen, RcCar, 1),
+        (BroCaesar, Shockwave, 2),
+        (TollBroad, FireGrenade, 1),
+        (TrentBroser, Beacon, 1),
     ] {
         let mut app = game();
         let mut progress = app.world_mut().resource_mut::<GameProgress>();
@@ -2039,4 +2044,245 @@ fn broney_ross_sticky_bombs_stick_and_blast() {
         app.world().resource::<GameProgress>().kills >= 1,
         "the bombs must finish the target"
     );
+}
+
+#[test]
+fn roster_has_all_48_bros() {
+    assert_eq!(entities::bro::BroType::ALL.len(), 48);
+}
+
+#[test]
+fn lee_broxmas_knife_rain_arcs_and_cuts_target() {
+    let mut app = game();
+    let id = player(&mut app);
+    let pos = app.world().get::<Transform>(id).unwrap().translation;
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    {
+        let world = app.world_mut();
+        let mobs: Vec<Entity> = world
+            .query_filtered::<Entity, With<entities::enemy::Enemy>>()
+            .iter(world)
+            .collect();
+        for e in mobs {
+            app.world_mut().despawn(e);
+        }
+    }
+    let mut commands = app.world_mut().commands();
+    entities::enemy::spawn_enemy(
+        &mut commands,
+        &sprites,
+        pos.truncate() + Vec2::X * 50.0,
+        world::levels::EnemySpawnKind::Grunt,
+    );
+    app.world_mut().flush();
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::LeeBroxmas;
+    // Primary knife flies straight
+    press(&mut app, KeyCode::KeyJ);
+    let primary_knives = {
+        let w = app.world_mut();
+        w.query::<&entities::combat::Projectile>()
+            .iter(w)
+            .filter(|p| p.kind == entities::combat::ProjectileKind::Knife)
+            .count()
+    };
+    assert_eq!(primary_knives, 1, "primary throws a single knife");
+    frames(&mut app, 25);
+    // Special launches a 9-blade overhead rain
+    press(&mut app, KeyCode::KeyL);
+    let rain_count = {
+        let w = app.world_mut();
+        w.query::<&entities::combat::Projectile>()
+            .iter(w)
+            .filter(|p| p.kind == entities::combat::ProjectileKind::Knife)
+            .count()
+    };
+    assert_eq!(rain_count, 9, "knife rain must throw nine blades");
+}
+
+#[test]
+fn bronnar_jensen_rc_car_rolls_and_detonates_target() {
+    let mut app = game();
+    let id = player(&mut app);
+    let pos = app.world().get::<Transform>(id).unwrap().translation;
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    {
+        let world = app.world_mut();
+        let mobs: Vec<Entity> = world
+            .query_filtered::<Entity, With<entities::enemy::Enemy>>()
+            .iter(world)
+            .collect();
+        for e in mobs {
+            app.world_mut().despawn(e);
+        }
+    }
+    let mut commands = app.world_mut().commands();
+    entities::enemy::spawn_enemy(
+        &mut commands,
+        &sprites,
+        pos.truncate() + Vec2::X * 52.0,
+        world::levels::EnemySpawnKind::Grunt,
+    );
+    app.world_mut().flush();
+    app.world_mut().resource_mut::<GameProgress>().current_bro =
+        entities::bro::BroType::BronnarJensen;
+    press(&mut app, KeyCode::KeyL);
+    let cars = {
+        let w = app.world_mut();
+        w.query::<&entities::combat::Projectile>()
+            .iter(w)
+            .filter(|p| p.kind == entities::combat::ProjectileKind::RcCar)
+            .count()
+    };
+    assert_eq!(cars, 1, "RC car must deploy");
+    frames(&mut app, 50);
+    assert!(
+        app.world().resource::<GameProgress>().kills >= 1,
+        "rolling RC bomb must reach and eliminate the target"
+    );
+}
+
+#[test]
+fn bro_caesar_minigun_jump_launches_and_sends_shockwaves() {
+    let mut app = game();
+    let id = player(&mut app);
+    let pos = app.world().get::<Transform>(id).unwrap().translation;
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    {
+        let world = app.world_mut();
+        let mobs: Vec<Entity> = world
+            .query_filtered::<Entity, With<entities::enemy::Enemy>>()
+            .iter(world)
+            .collect();
+        for e in mobs {
+            app.world_mut().despawn(e);
+        }
+    }
+    let mut commands = app.world_mut().commands();
+    entities::enemy::spawn_enemy(
+        &mut commands,
+        &sprites,
+        pos.truncate() + Vec2::X * 36.0,
+        world::levels::EnemySpawnKind::Grunt,
+    );
+    app.world_mut().flush();
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::BroCaesar;
+    press(&mut app, KeyCode::KeyL);
+    let vy = app.world().get::<Player>(id).unwrap().vel.y;
+    assert!(
+        vy > 200.0,
+        "minigun jump must launch Caesar upward, got {vy}"
+    );
+    let waves = {
+        let w = app.world_mut();
+        w.query::<&entities::combat::Projectile>()
+            .iter(w)
+            .filter(|p| p.kind == entities::combat::ProjectileKind::Shockwave)
+            .count()
+    };
+    assert_eq!(waves, 2, "shockwaves must sweep both directions");
+    frames(&mut app, 25);
+    assert!(
+        app.world().resource::<GameProgress>().kills >= 1,
+        "shockwave must flatten nearby target"
+    );
+}
+
+#[test]
+fn broctor_death_impale_dash_lunges_and_skewers_target() {
+    let mut app = game();
+    let id = player(&mut app);
+    let pos = app.world().get::<Transform>(id).unwrap().translation;
+    let sprites = app.world().resource::<crate::assets::GameSprites>().clone();
+    {
+        let world = app.world_mut();
+        let mobs: Vec<Entity> = world
+            .query_filtered::<Entity, With<entities::enemy::Enemy>>()
+            .iter(world)
+            .collect();
+        for e in mobs {
+            app.world_mut().despawn(e);
+        }
+    }
+    let mut commands = app.world_mut().commands();
+    entities::enemy::spawn_enemy(
+        &mut commands,
+        &sprites,
+        pos.truncate() + Vec2::X * 32.0,
+        world::levels::EnemySpawnKind::Grunt,
+    );
+    app.world_mut().flush();
+    app.world_mut().resource_mut::<GameProgress>().current_bro =
+        entities::bro::BroType::BroctorDeath;
+    let start_x = pos.x;
+    press(&mut app, KeyCode::KeyL);
+    let invuln = app.world().get::<Player>(id).unwrap().invuln_timer;
+    assert!(invuln > 0.2, "impale dash must grant brief invulnerability");
+    frames(&mut app, 10);
+    let end_x = app.world().get::<Transform>(id).unwrap().translation.x;
+    assert!(end_x > start_x + 12.0, "impale dash must surge forward");
+    assert!(
+        app.world().resource::<GameProgress>().kills >= 1,
+        "impale dash must skewer the target ahead"
+    );
+}
+
+#[test]
+fn toll_broad_dragons_breath_and_fire_grenade() {
+    let mut app = game();
+    let _id = player(&mut app);
+    app.world_mut().resource_mut::<GameProgress>().current_bro = entities::bro::BroType::TollBroad;
+    press(&mut app, KeyCode::KeyJ);
+    let pellets = {
+        let w = app.world_mut();
+        w.query::<&entities::combat::Projectile>()
+            .iter(w)
+            .filter(|p| p.kind == entities::combat::ProjectileKind::FirePellet)
+            .count()
+    };
+    assert_eq!(pellets, 5, "Dragon's Breath must fire 5 fiery pellets");
+    press(&mut app, KeyCode::KeyL);
+    let grenades = {
+        let w = app.world_mut();
+        w.query::<&entities::combat::Projectile>()
+            .iter(w)
+            .filter(|p| p.kind == entities::combat::ProjectileKind::FireGrenade)
+            .count()
+    };
+    assert_eq!(grenades, 1, "special must throw an incendiary grenade");
+    frames(&mut app, 75);
+    let flames = {
+        let w = app.world_mut();
+        w.query::<&entities::combat::Projectile>()
+            .iter(w)
+            .filter(|p| p.kind == entities::combat::ProjectileKind::Flame)
+            .count()
+    };
+    assert!(flames > 0, "incendiary burst must scatter flames");
+}
+
+#[test]
+fn trent_broser_aa12_burst_and_airstrike_beacon() {
+    let mut app = game();
+    let _id = player(&mut app);
+    app.world_mut().resource_mut::<GameProgress>().current_bro =
+        entities::bro::BroType::TrentBroser;
+    press(&mut app, KeyCode::KeyJ);
+    let pellets = {
+        let w = app.world_mut();
+        w.query::<&entities::combat::Projectile>()
+            .iter(w)
+            .filter(|p| p.kind == entities::combat::ProjectileKind::Pellet)
+            .count()
+    };
+    assert_eq!(pellets, 4, "AA-12 must fire a 4-pellet drum burst");
+    press(&mut app, KeyCode::KeyL);
+    frames(&mut app, 45);
+    let rockets = {
+        let w = app.world_mut();
+        w.query::<&entities::combat::Projectile>()
+            .iter(w)
+            .filter(|p| p.kind == entities::combat::ProjectileKind::Rocket)
+            .count()
+    };
+    assert!(rockets >= 3, "beacon must call down airstrike missiles");
 }

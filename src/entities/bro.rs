@@ -60,11 +60,17 @@ pub enum BroType {
     Broffy,
     Desperabro,
     BroneyRoss,
+    LeeBroxmas,
+    BronnarJensen,
+    BroCaesar,
+    BroctorDeath,
+    TollBroad,
+    TrentBroser,
 }
 
 impl BroType {
     /// Full roster in slot order (matches the roadmap roster table).
-    pub const ALL: [BroType; 42] = [
+    pub const ALL: [BroType; 48] = [
         BroType::Rambro,
         BroType::Brommando,
         BroType::Broracus,
@@ -107,6 +113,12 @@ impl BroType {
         BroType::Broffy,
         BroType::Desperabro,
         BroType::BroneyRoss,
+        BroType::LeeBroxmas,
+        BroType::BronnarJensen,
+        BroType::BroCaesar,
+        BroType::BroctorDeath,
+        BroType::TollBroad,
+        BroType::TrentBroser,
     ];
 
     pub fn name(self) -> &'static str {
@@ -153,6 +165,12 @@ impl BroType {
             BroType::Broffy => "BROFFY",
             BroType::Desperabro => "DESPERABRO",
             BroType::BroneyRoss => "BRONEY ROSS",
+            BroType::LeeBroxmas => "LEE BROXMAS",
+            BroType::BronnarJensen => "BRONNAR JENSEN",
+            BroType::BroCaesar => "BRO CAESAR",
+            BroType::BroctorDeath => "BROCTOR DEATH",
+            BroType::TollBroad => "TOLL BROAD",
+            BroType::TrentBroser => "TRENT BROSER",
         }
     }
 
@@ -200,6 +218,12 @@ impl BroType {
             BroType::Broffy => "STAKES + HOLY WATER",
             BroType::Desperabro => "DUAL SHOTGUNS + MARIACHI",
             BroType::BroneyRoss => "TWIN KIMBERS + STICKY BOMBS",
+            BroType::LeeBroxmas => "THROWING KNIVES + KNIFE RAIN",
+            BroType::BronnarJensen => "STICKY LAUNCHER + RC CAR",
+            BroType::BroCaesar => "MINIGUN + GUN JUMP",
+            BroType::BroctorDeath => "DIRECTED KNIFE + IMPALE DASH",
+            BroType::TollBroad => "DRAGON BREATH + FIRE GRENADE",
+            BroType::TrentBroser => "AA-12 + AIR STRIKE",
         }
     }
 
@@ -247,6 +271,12 @@ impl BroType {
             BroType::Broffy => 0.3,
             BroType::Desperabro => 0.75,
             BroType::BroneyRoss => 0.2,
+            BroType::LeeBroxmas => 0.18,
+            BroType::BronnarJensen => 0.48,
+            BroType::BroCaesar => 0.055,
+            BroType::BroctorDeath => 0.18,
+            BroType::TollBroad => 0.42,
+            BroType::TrentBroser => 0.24,
         }
     }
 
@@ -302,6 +332,12 @@ impl BroType {
             BroType::Broffy => sprites.broffy.clone(),
             BroType::Desperabro => sprites.desperabro.clone(),
             BroType::BroneyRoss => sprites.broneyross.clone(),
+            BroType::LeeBroxmas => sprites.leebroxmas.clone(),
+            BroType::BronnarJensen => sprites.bronnarjensen.clone(),
+            BroType::BroCaesar => sprites.brocaesar.clone(),
+            BroType::BroctorDeath => sprites.broctordeath.clone(),
+            BroType::TollBroad => sprites.tollbroad.clone(),
+            BroType::TrentBroser => sprites.trentbroser.clone(),
         }
     }
 }
@@ -905,6 +941,16 @@ pub fn update_player(
             BroType::Brocketeer => {
                 // Rocket Dive: drop like a rock.
                 player.vel.y = player.vel.y.min(-380.0);
+            }
+            BroType::BroCaesar => {
+                // Minigun Jump: recoil blast launches Caesar skyward.
+                player.vel.y = player.vel.y.max(360.0);
+                player.invuln_timer = player.invuln_timer.max(0.35);
+            }
+            BroType::BroctorDeath => {
+                // Impale Dash: surge flat and untouchable straight through targets.
+                player.invuln_timer = player.invuln_timer.max(0.4);
+                player.vel.y = player.vel.y.min(0.0);
             }
             _ => {}
         }
