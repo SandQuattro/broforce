@@ -8,6 +8,9 @@ pub struct PieceDef {
     pub offset_y: f32,
     pub width: f32,
     pub height: f32,
+    /// `ParallaxFollow` factors from the prefab; (0, 0) for static prefabs.
+    pub parallax_x: f32,
+    pub parallax_y: f32,
 }
 
 pub const BRIDGE: &[PieceDef] = &[PieceDef {
@@ -16,6 +19,8 @@ pub const BRIDGE: &[PieceDef] = &[PieceDef {
     offset_y: -22.0,
     width: 16.0,
     height: 46.0,
+    parallax_x: 0.000,
+    parallax_y: 0.000,
 }];
 
 pub const CAGE: &[PieceDef] = &[PieceDef {
@@ -24,6 +29,8 @@ pub const CAGE: &[PieceDef] = &[PieceDef {
     offset_y: -24.0,
     width: 33.0,
     height: 49.0,
+    parallax_x: 0.000,
+    parallax_y: 0.000,
 }];
 
 pub const CAGE_BROKEN: &[PieceDef] = &[PieceDef {
@@ -32,6 +39,8 @@ pub const CAGE_BROKEN: &[PieceDef] = &[PieceDef {
     offset_y: -24.0,
     width: 33.0,
     height: 49.0,
+    parallax_x: 0.000,
+    parallax_y: 0.000,
 }];
 
 pub const CLOUDS: &[PieceDef] = &[
@@ -41,6 +50,8 @@ pub const CLOUDS: &[PieceDef] = &[
         offset_y: -32.0,
         width: 256.0,
         height: 64.0,
+        parallax_x: 0.500,
+        parallax_y: 0.500,
     },
     PieceDef {
         file: "env/l1/parallaxclouddoodads_1.rgba",
@@ -48,6 +59,8 @@ pub const CLOUDS: &[PieceDef] = &[
         offset_y: -32.0,
         width: 256.0,
         height: 64.0,
+        parallax_x: 0.550,
+        parallax_y: 0.550,
     },
 ];
 
@@ -58,6 +71,8 @@ pub const CRATE_DOODADS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 64.0,
         height: 32.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/cratedoodads_1.rgba",
@@ -65,6 +80,8 @@ pub const CRATE_DOODADS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 64.0,
         height: 32.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/cratedoodads_2.rgba",
@@ -72,6 +89,8 @@ pub const CRATE_DOODADS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 64.0,
         height: 32.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/cratedoodads_3.rgba",
@@ -79,6 +98,8 @@ pub const CRATE_DOODADS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 64.0,
         height: 32.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
 ];
 
@@ -89,6 +110,8 @@ pub const DIRT_BOTTOMDECORATIONS: &[PieceDef] = &[
         offset_y: -17.0,
         width: 16.0,
         height: 13.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/dirt_bottomdecorations_1.rgba",
@@ -96,6 +119,8 @@ pub const DIRT_BOTTOMDECORATIONS: &[PieceDef] = &[
         offset_y: -17.0,
         width: 16.0,
         height: 13.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
 ];
 
@@ -106,6 +131,8 @@ pub const DIRT_LEFTEDGESOPEN: &[PieceDef] = &[
         offset_y: -8.0,
         width: 7.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/dirt_leftedgesopen_1.rgba",
@@ -113,6 +140,8 @@ pub const DIRT_LEFTEDGESOPEN: &[PieceDef] = &[
         offset_y: -8.0,
         width: 3.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
 ];
 
@@ -123,6 +152,8 @@ pub const DIRT_RIGHTEDGESOPEN: &[PieceDef] = &[
         offset_y: -8.0,
         width: 7.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/dirt_rightedgesopen_1.rgba",
@@ -130,6 +161,8 @@ pub const DIRT_RIGHTEDGESOPEN: &[PieceDef] = &[
         offset_y: -8.0,
         width: 3.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
 ];
 
@@ -140,6 +173,8 @@ pub const DIRT_SOLIDDEEPDECORATIONS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 16.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/dirt_soliddeepdecorations_1.rgba",
@@ -147,6 +182,8 @@ pub const DIRT_SOLIDDEEPDECORATIONS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 16.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/dirt_soliddeepdecorations_2.rgba",
@@ -154,6 +191,8 @@ pub const DIRT_SOLIDDEEPDECORATIONS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 16.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/dirt_soliddeepdecorations_3.rgba",
@@ -161,6 +200,8 @@ pub const DIRT_SOLIDDEEPDECORATIONS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 16.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
 ];
 
@@ -171,6 +212,8 @@ pub const DIRT_SOLIDDEEPS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 16.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/dirt_soliddeeps_1.rgba",
@@ -178,6 +221,8 @@ pub const DIRT_SOLIDDEEPS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 16.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/dirt_soliddeeps_2.rgba",
@@ -185,6 +230,8 @@ pub const DIRT_SOLIDDEEPS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 16.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/dirt_soliddeeps_3.rgba",
@@ -192,6 +239,8 @@ pub const DIRT_SOLIDDEEPS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 16.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/dirt_soliddeeps_4.rgba",
@@ -199,6 +248,8 @@ pub const DIRT_SOLIDDEEPS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 16.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/dirt_soliddeeps_5.rgba",
@@ -206,6 +257,8 @@ pub const DIRT_SOLIDDEEPS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 16.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
 ];
 
@@ -216,6 +269,8 @@ pub const DIRT_SOLIDSHALLOWS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 16.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/dirt_solidshallows_1.rgba",
@@ -223,6 +278,8 @@ pub const DIRT_SOLIDSHALLOWS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 16.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/dirt_solidshallows_2.rgba",
@@ -230,6 +287,8 @@ pub const DIRT_SOLIDSHALLOWS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 16.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/dirt_solidshallows_3.rgba",
@@ -237,6 +296,8 @@ pub const DIRT_SOLIDSHALLOWS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 16.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/dirt_solidshallows_4.rgba",
@@ -244,6 +305,8 @@ pub const DIRT_SOLIDSHALLOWS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 16.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/dirt_solidshallows_5.rgba",
@@ -251,6 +314,8 @@ pub const DIRT_SOLIDSHALLOWS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 16.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/dirt_solidshallows_6.rgba",
@@ -258,6 +323,8 @@ pub const DIRT_SOLIDSHALLOWS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 16.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/dirt_solidshallows_7.rgba",
@@ -265,6 +332,8 @@ pub const DIRT_SOLIDSHALLOWS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 16.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/dirt_solidshallows_8.rgba",
@@ -272,6 +341,8 @@ pub const DIRT_SOLIDSHALLOWS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 16.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
 ];
 
@@ -281,6 +352,8 @@ pub const DIRT_TOPDECORATIONS: &[PieceDef] = &[PieceDef {
     offset_y: -15.0,
     width: 6.0,
     height: 23.0,
+    parallax_x: 0.000,
+    parallax_y: 0.000,
 }];
 
 pub const DIRT_TOPDECORATIONSLARGE: &[PieceDef] = &[PieceDef {
@@ -289,6 +362,8 @@ pub const DIRT_TOPDECORATIONSLARGE: &[PieceDef] = &[PieceDef {
     offset_y: -8.0,
     width: 32.0,
     height: 16.0,
+    parallax_x: 0.000,
+    parallax_y: 0.000,
 }];
 
 pub const DIRT_TOPEDGESOPEN: &[PieceDef] = &[
@@ -298,6 +373,8 @@ pub const DIRT_TOPEDGESOPEN: &[PieceDef] = &[
         offset_y: -6.0,
         width: 16.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/dirt_topedgesopen_1.rgba",
@@ -305,6 +382,8 @@ pub const DIRT_TOPEDGESOPEN: &[PieceDef] = &[
         offset_y: -6.0,
         width: 16.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/dirt_topedgesopen_2.rgba",
@@ -312,6 +391,8 @@ pub const DIRT_TOPEDGESOPEN: &[PieceDef] = &[
         offset_y: -6.0,
         width: 16.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/dirt_topedgesopen_3.rgba",
@@ -319,6 +400,8 @@ pub const DIRT_TOPEDGESOPEN: &[PieceDef] = &[
         offset_y: -6.0,
         width: 16.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
 ];
 
@@ -328,6 +411,8 @@ pub const FLAGPOLE: &[PieceDef] = &[PieceDef {
     offset_y: -8.0,
     width: 8.0,
     height: 64.0,
+    parallax_x: 0.000,
+    parallax_y: 0.000,
 }];
 
 pub const FLAG_SHEET: &[PieceDef] = &[PieceDef {
@@ -336,6 +421,8 @@ pub const FLAG_SHEET: &[PieceDef] = &[PieceDef {
     offset_y: 0.0,
     width: 26.0,
     height: 32.0,
+    parallax_x: 0.000,
+    parallax_y: 0.000,
 }];
 
 pub const FOLIAGE_BACKGROUND: &[PieceDef] = &[
@@ -345,6 +432,8 @@ pub const FOLIAGE_BACKGROUND: &[PieceDef] = &[
         offset_y: -20.0,
         width: 140.0,
         height: 144.0,
+        parallax_x: 0.100,
+        parallax_y: 0.100,
     },
     PieceDef {
         file: "env/l1/foliagebackground_1.rgba",
@@ -352,6 +441,8 @@ pub const FOLIAGE_BACKGROUND: &[PieceDef] = &[
         offset_y: -28.0,
         width: 140.0,
         height: 160.0,
+        parallax_x: 0.100,
+        parallax_y: 0.100,
     },
     PieceDef {
         file: "env/l1/foliagebackground_2.rgba",
@@ -359,6 +450,8 @@ pub const FOLIAGE_BACKGROUND: &[PieceDef] = &[
         offset_y: -28.0,
         width: 140.0,
         height: 160.0,
+        parallax_x: 0.100,
+        parallax_y: 0.100,
     },
     PieceDef {
         file: "env/l1/foliagebackground_3.rgba",
@@ -366,6 +459,8 @@ pub const FOLIAGE_BACKGROUND: &[PieceDef] = &[
         offset_y: -48.0,
         width: 136.0,
         height: 160.0,
+        parallax_x: 0.100,
+        parallax_y: 0.100,
     },
     PieceDef {
         file: "env/l1/foliagebackground_4.rgba",
@@ -373,6 +468,8 @@ pub const FOLIAGE_BACKGROUND: &[PieceDef] = &[
         offset_y: -28.0,
         width: 140.0,
         height: 160.0,
+        parallax_x: 0.100,
+        parallax_y: 0.100,
     },
     PieceDef {
         file: "env/l1/foliagebackground_5.rgba",
@@ -380,6 +477,8 @@ pub const FOLIAGE_BACKGROUND: &[PieceDef] = &[
         offset_y: -28.0,
         width: 140.0,
         height: 160.0,
+        parallax_x: 0.100,
+        parallax_y: 0.100,
     },
     PieceDef {
         file: "env/l1/foliagebackground_6.rgba",
@@ -387,6 +486,8 @@ pub const FOLIAGE_BACKGROUND: &[PieceDef] = &[
         offset_y: -28.0,
         width: 140.0,
         height: 160.0,
+        parallax_x: 0.100,
+        parallax_y: 0.100,
     },
     PieceDef {
         file: "env/l1/foliagebackground_7.rgba",
@@ -394,6 +495,8 @@ pub const FOLIAGE_BACKGROUND: &[PieceDef] = &[
         offset_y: -28.0,
         width: 76.0,
         height: 160.0,
+        parallax_x: 0.100,
+        parallax_y: 0.100,
     },
     PieceDef {
         file: "env/l1/foliagebackground_8.rgba",
@@ -401,6 +504,8 @@ pub const FOLIAGE_BACKGROUND: &[PieceDef] = &[
         offset_y: -28.0,
         width: 76.0,
         height: 160.0,
+        parallax_x: 0.100,
+        parallax_y: 0.100,
     },
     PieceDef {
         file: "env/l1/foliagebackground_9.rgba",
@@ -408,6 +513,8 @@ pub const FOLIAGE_BACKGROUND: &[PieceDef] = &[
         offset_y: -28.0,
         width: 76.0,
         height: 160.0,
+        parallax_x: 0.100,
+        parallax_y: 0.100,
     },
 ];
 
@@ -418,6 +525,8 @@ pub const INDOOR_DOODADS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 4.0,
         height: 4.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/indoordoodads_1.rgba",
@@ -425,6 +534,8 @@ pub const INDOOR_DOODADS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 4.0,
         height: 5.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/indoordoodads_2.rgba",
@@ -432,6 +543,8 @@ pub const INDOOR_DOODADS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 8.0,
         height: 10.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/indoordoodads_3.rgba",
@@ -439,6 +552,8 @@ pub const INDOOR_DOODADS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 4.0,
         height: 9.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/indoordoodads_4.rgba",
@@ -446,6 +561,8 @@ pub const INDOOR_DOODADS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 4.0,
         height: 9.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/indoordoodads_5.rgba",
@@ -453,6 +570,8 @@ pub const INDOOR_DOODADS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 8.0,
         height: 10.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/indoordoodads_6.rgba",
@@ -460,6 +579,8 @@ pub const INDOOR_DOODADS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 4.0,
         height: 5.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/indoordoodads_7.rgba",
@@ -467,6 +588,8 @@ pub const INDOOR_DOODADS: &[PieceDef] = &[
         offset_y: -10.0,
         width: 16.0,
         height: 6.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
 ];
 
@@ -476,6 +599,8 @@ pub const LADDER_0: &[PieceDef] = &[PieceDef {
     offset_y: -8.0,
     width: 16.0,
     height: 16.0,
+    parallax_x: 0.000,
+    parallax_y: 0.000,
 }];
 
 pub const LADDER_1: &[PieceDef] = &[PieceDef {
@@ -484,6 +609,8 @@ pub const LADDER_1: &[PieceDef] = &[PieceDef {
     offset_y: -8.0,
     width: 16.0,
     height: 16.0,
+    parallax_x: 0.000,
+    parallax_y: 0.000,
 }];
 
 pub const OUTDOOR_DOODADS: &[PieceDef] = &[
@@ -493,6 +620,8 @@ pub const OUTDOOR_DOODADS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 32.0,
         height: 39.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/outdoordoodads_1.rgba",
@@ -500,6 +629,8 @@ pub const OUTDOOR_DOODADS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 15.0,
         height: 32.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/outdoordoodads_2.rgba",
@@ -507,6 +638,8 @@ pub const OUTDOOR_DOODADS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 15.0,
         height: 32.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/outdoordoodads_3.rgba",
@@ -514,6 +647,8 @@ pub const OUTDOOR_DOODADS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 8.0,
         height: 18.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/outdoordoodads_4.rgba",
@@ -521,6 +656,8 @@ pub const OUTDOOR_DOODADS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 4.0,
         height: 4.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/outdoordoodads_5.rgba",
@@ -528,6 +665,8 @@ pub const OUTDOOR_DOODADS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 15.0,
         height: 32.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/outdoordoodads_6.rgba",
@@ -535,6 +674,8 @@ pub const OUTDOOR_DOODADS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 8.0,
         height: 18.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/outdoordoodads_7.rgba",
@@ -542,6 +683,8 @@ pub const OUTDOOR_DOODADS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 4.0,
         height: 5.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/outdoordoodads_8.rgba",
@@ -549,6 +692,8 @@ pub const OUTDOOR_DOODADS: &[PieceDef] = &[
         offset_y: -8.0,
         width: 4.0,
         height: 5.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
 ];
 
@@ -559,6 +704,8 @@ pub const PARALLAX1: &[PieceDef] = &[
         offset_y: -159.0,
         width: 128.0,
         height: 190.0,
+        parallax_x: 0.300,
+        parallax_y: 0.300,
     },
     PieceDef {
         file: "env/l1/parallax1_1.rgba",
@@ -566,6 +713,8 @@ pub const PARALLAX1: &[PieceDef] = &[
         offset_y: -159.0,
         width: 100.0,
         height: 190.0,
+        parallax_x: 0.350,
+        parallax_y: 0.350,
     },
     PieceDef {
         file: "env/l1/parallax1_2.rgba",
@@ -573,6 +722,8 @@ pub const PARALLAX1: &[PieceDef] = &[
         offset_y: -159.0,
         width: 130.0,
         height: 190.0,
+        parallax_x: 0.300,
+        parallax_y: 0.300,
     },
 ];
 
@@ -583,6 +734,8 @@ pub const PARALLAX2: &[PieceDef] = &[
         offset_y: -64.0,
         width: 256.0,
         height: 128.0,
+        parallax_x: 0.400,
+        parallax_y: 0.400,
     },
     PieceDef {
         file: "env/l1/parallax2_1.rgba",
@@ -590,6 +743,8 @@ pub const PARALLAX2: &[PieceDef] = &[
         offset_y: -64.0,
         width: 256.0,
         height: 128.0,
+        parallax_x: 0.400,
+        parallax_y: 0.400,
     },
 ];
 
@@ -600,6 +755,8 @@ pub const PARALLAX3: &[PieceDef] = &[
         offset_y: -127.0,
         width: 102.0,
         height: 190.0,
+        parallax_x: 0.640,
+        parallax_y: 0.640,
     },
     PieceDef {
         file: "env/l1/parallax3_1.rgba",
@@ -607,6 +764,8 @@ pub const PARALLAX3: &[PieceDef] = &[
         offset_y: -136.0,
         width: 120.0,
         height: 208.0,
+        parallax_x: 0.600,
+        parallax_y: 0.600,
     },
     PieceDef {
         file: "env/l1/parallax3_2.rgba",
@@ -614,6 +773,38 @@ pub const PARALLAX3: &[PieceDef] = &[
         offset_y: -136.0,
         width: 120.0,
         height: 208.0,
+        parallax_x: 0.600,
+        parallax_y: 0.600,
+    },
+];
+
+pub const PARALLAX_CLOUDS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/parallaxclouds_0.rgba",
+        offset_x: -128.0,
+        offset_y: -32.0,
+        width: 256.0,
+        height: 64.0,
+        parallax_x: 0.700,
+        parallax_y: 0.700,
+    },
+    PieceDef {
+        file: "env/l1/parallaxclouds_1.rgba",
+        offset_x: -95.0,
+        offset_y: -11.0,
+        width: 190.0,
+        height: 22.0,
+        parallax_x: 0.800,
+        parallax_y: 0.800,
+    },
+    PieceDef {
+        file: "env/l1/parallaxclouds_2.rgba",
+        offset_x: -54.0,
+        offset_y: -15.0,
+        width: 108.0,
+        height: 30.0,
+        parallax_x: 0.850,
+        parallax_y: 0.850,
     },
 ];
 
@@ -624,6 +815,8 @@ pub const PURE_EVIL_DECOR: &[PieceDef] = &[
         offset_y: -8.0,
         width: 32.0,
         height: 32.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/pureevildecor_1.rgba",
@@ -631,6 +824,8 @@ pub const PURE_EVIL_DECOR: &[PieceDef] = &[
         offset_y: -8.0,
         width: 16.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/pureevildecor_2.rgba",
@@ -638,6 +833,8 @@ pub const PURE_EVIL_DECOR: &[PieceDef] = &[
         offset_y: -8.0,
         width: 16.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/pureevildecor_3.rgba",
@@ -645,6 +842,8 @@ pub const PURE_EVIL_DECOR: &[PieceDef] = &[
         offset_y: -8.0,
         width: 16.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/pureevildecor_4.rgba",
@@ -652,6 +851,8 @@ pub const PURE_EVIL_DECOR: &[PieceDef] = &[
         offset_y: -8.0,
         width: 16.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/pureevildecor_5.rgba",
@@ -659,6 +860,8 @@ pub const PURE_EVIL_DECOR: &[PieceDef] = &[
         offset_y: -8.0,
         width: 16.0,
         height: 32.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/pureevildecor_6.rgba",
@@ -666,6 +869,8 @@ pub const PURE_EVIL_DECOR: &[PieceDef] = &[
         offset_y: -8.0,
         width: 70.0,
         height: 48.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
 ];
 
@@ -676,6 +881,8 @@ pub const SCAFFOLDING_BACKGROUND: &[PieceDef] = &[
         offset_y: -8.0,
         width: 20.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/scaffoldingbackgrounddoodads_1.rgba",
@@ -683,6 +890,8 @@ pub const SCAFFOLDING_BACKGROUND: &[PieceDef] = &[
         offset_y: -8.0,
         width: 20.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/scaffoldingbackgrounddoodads_2.rgba",
@@ -690,6 +899,8 @@ pub const SCAFFOLDING_BACKGROUND: &[PieceDef] = &[
         offset_y: -8.0,
         width: 20.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/scaffoldingbackgrounddoodads_3.rgba",
@@ -697,6 +908,8 @@ pub const SCAFFOLDING_BACKGROUND: &[PieceDef] = &[
         offset_y: -10.0,
         width: 36.0,
         height: 36.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/scaffoldingbackgrounddoodads_4.rgba",
@@ -704,6 +917,8 @@ pub const SCAFFOLDING_BACKGROUND: &[PieceDef] = &[
         offset_y: -10.0,
         width: 36.0,
         height: 36.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/scaffoldingbackgrounddoodads_5.rgba",
@@ -711,6 +926,8 @@ pub const SCAFFOLDING_BACKGROUND: &[PieceDef] = &[
         offset_y: -10.0,
         width: 36.0,
         height: 36.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/scaffoldingbackgrounddoodads_6.rgba",
@@ -718,6 +935,8 @@ pub const SCAFFOLDING_BACKGROUND: &[PieceDef] = &[
         offset_y: -10.0,
         width: 36.0,
         height: 36.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/scaffoldingbackgrounddoodads_7.rgba",
@@ -725,6 +944,8 @@ pub const SCAFFOLDING_BACKGROUND: &[PieceDef] = &[
         offset_y: -10.0,
         width: 36.0,
         height: 36.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/scaffoldingbackgrounddoodads_8.rgba",
@@ -732,6 +953,8 @@ pub const SCAFFOLDING_BACKGROUND: &[PieceDef] = &[
         offset_y: -10.0,
         width: 36.0,
         height: 36.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/scaffoldingbackgrounddoodads_9.rgba",
@@ -739,6 +962,8 @@ pub const SCAFFOLDING_BACKGROUND: &[PieceDef] = &[
         offset_y: -10.0,
         width: 8.0,
         height: 36.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/scaffoldingbackgrounddoodads_10.rgba",
@@ -746,8 +971,20 @@ pub const SCAFFOLDING_BACKGROUND: &[PieceDef] = &[
         offset_y: -10.0,
         width: 8.0,
         height: 36.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
 ];
+
+pub const SKY: &[PieceDef] = &[PieceDef {
+    file: "env/l1/sky_0.rgba",
+    offset_x: -1280.0,
+    offset_y: -320.0,
+    width: 2560.0,
+    height: 640.0,
+    parallax_x: 1.000,
+    parallax_y: 1.000,
+}];
 
 pub const TREES: &[PieceDef] = &[
     PieceDef {
@@ -756,6 +993,8 @@ pub const TREES: &[PieceDef] = &[
         offset_y: -12.0,
         width: 55.0,
         height: 98.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/trees_1.rgba",
@@ -763,6 +1002,8 @@ pub const TREES: &[PieceDef] = &[
         offset_y: -12.0,
         width: 55.0,
         height: 76.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/trees_2.rgba",
@@ -770,6 +1011,8 @@ pub const TREES: &[PieceDef] = &[
         offset_y: -12.0,
         width: 52.0,
         height: 84.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/trees_3.rgba",
@@ -777,6 +1020,8 @@ pub const TREES: &[PieceDef] = &[
         offset_y: -12.0,
         width: 45.0,
         height: 88.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/trees_4.rgba",
@@ -784,6 +1029,8 @@ pub const TREES: &[PieceDef] = &[
         offset_y: -12.0,
         width: 54.0,
         height: 71.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/trees_5.rgba",
@@ -791,6 +1038,8 @@ pub const TREES: &[PieceDef] = &[
         offset_y: -12.0,
         width: 58.0,
         height: 112.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
 ];
 
@@ -801,6 +1050,8 @@ pub const TREES_BACKGROUND: &[PieceDef] = &[
         offset_y: -12.0,
         width: 64.0,
         height: 112.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/treesbackground_1.rgba",
@@ -808,6 +1059,8 @@ pub const TREES_BACKGROUND: &[PieceDef] = &[
         offset_y: -12.0,
         width: 64.0,
         height: 112.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/treesbackground_2.rgba",
@@ -815,6 +1068,8 @@ pub const TREES_BACKGROUND: &[PieceDef] = &[
         offset_y: -12.0,
         width: 64.0,
         height: 112.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/treesbackground_3.rgba",
@@ -822,6 +1077,8 @@ pub const TREES_BACKGROUND: &[PieceDef] = &[
         offset_y: -12.0,
         width: 64.0,
         height: 112.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/treesbackground_4.rgba",
@@ -829,6 +1086,8 @@ pub const TREES_BACKGROUND: &[PieceDef] = &[
         offset_y: -12.0,
         width: 64.0,
         height: 112.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/treesbackground_5.rgba",
@@ -836,6 +1095,8 @@ pub const TREES_BACKGROUND: &[PieceDef] = &[
         offset_y: -12.0,
         width: 64.0,
         height: 112.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
 ];
 
@@ -846,6 +1107,8 @@ pub const TREE_BUSHES: &[PieceDef] = &[
         offset_y: -12.0,
         width: 32.0,
         height: 32.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/treebushes_1.rgba",
@@ -853,6 +1116,8 @@ pub const TREE_BUSHES: &[PieceDef] = &[
         offset_y: -10.0,
         width: 32.0,
         height: 34.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/treebushes_2.rgba",
@@ -860,6 +1125,8 @@ pub const TREE_BUSHES: &[PieceDef] = &[
         offset_y: -9.0,
         width: 32.0,
         height: 32.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/treebushes_3.rgba",
@@ -867,6 +1134,8 @@ pub const TREE_BUSHES: &[PieceDef] = &[
         offset_y: -12.0,
         width: 16.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/treebushes_4.rgba",
@@ -874,6 +1143,8 @@ pub const TREE_BUSHES: &[PieceDef] = &[
         offset_y: -12.0,
         width: 16.0,
         height: 16.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/treebushes_5.rgba",
@@ -881,6 +1152,8 @@ pub const TREE_BUSHES: &[PieceDef] = &[
         offset_y: -10.0,
         width: 32.0,
         height: 32.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/treebushes_6.rgba",
@@ -888,6 +1161,8 @@ pub const TREE_BUSHES: &[PieceDef] = &[
         offset_y: -10.0,
         width: 32.0,
         height: 32.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
 ];
 
@@ -898,6 +1173,8 @@ pub const TREE_BUSHES_BACKGROUND: &[PieceDef] = &[
         offset_y: -12.0,
         width: 32.0,
         height: 32.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/treebushesbackground_1.rgba",
@@ -905,6 +1182,8 @@ pub const TREE_BUSHES_BACKGROUND: &[PieceDef] = &[
         offset_y: -12.0,
         width: 30.0,
         height: 24.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/treebushesbackground_2.rgba",
@@ -912,6 +1191,8 @@ pub const TREE_BUSHES_BACKGROUND: &[PieceDef] = &[
         offset_y: -12.0,
         width: 28.0,
         height: 22.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/treebushesbackground_3.rgba",
@@ -919,6 +1200,8 @@ pub const TREE_BUSHES_BACKGROUND: &[PieceDef] = &[
         offset_y: -12.0,
         width: 24.0,
         height: 32.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
     PieceDef {
         file: "env/l1/treebushesbackground_4.rgba",
@@ -926,5 +1209,7 @@ pub const TREE_BUSHES_BACKGROUND: &[PieceDef] = &[
         offset_y: -12.0,
         width: 32.0,
         height: 32.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
     },
 ];

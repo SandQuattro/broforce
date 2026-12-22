@@ -69,6 +69,33 @@ def go_components(go):
     return out
 
 
+def prefab_parallax(root_obj):
+    """Return the root GameObject's ParallaxFollow (x, y) factors, or (0, 0)."""
+    root = root_obj
+    if root.type.name != "GameObject":
+        rt = root.read_typetree()
+        root = R.resolve(root, rt.get("m_GameObject"))
+    if root is None:
+        return 0.0, 0.0
+    for o in go_components(root):
+        if o.type.name != "MonoBehaviour":
+            continue
+        try:
+            ct = o.read_typetree()
+        except Exception:
+            continue
+        script = R.resolve(o, ct.get("m_Script"))
+        if script is None:
+            continue
+        try:
+            if script.read().m_Name != "ParallaxFollow":
+                continue
+        except Exception:
+            continue
+        return float(ct.get("parallaxXM", 1.0)), float(ct.get("parallaxYM", 1.0))
+    return 0.0, 0.0
+
+
 def material_texture(owner, mat_ptr):
     mo = R.resolve(owner, mat_ptr)
     if not mo:
@@ -395,7 +422,7 @@ def main() -> None:
     tt = th.read_typetree()
     defs: dict[str, list[tuple[str, float, float, float, float]]] = {}
 
-    def add(name: str, pieces, prefix: str):
+    def add(name: str, pieces, prefix: str, parallax=(0.0, 0.0)):
         res = composite(pieces)
         if res is None:
             return
@@ -403,7 +430,42 @@ def main() -> None:
         rel = f"env/l1/{prefix}.rgba"
         save_rgba(rel, img)
         defs.setdefault(name, []).append(
-            (rel, float(ox), float(oy), float(img.width), float(img.height))
+            (rel, float(ox), float(oy), float(img.width), float(img.height), parallax[0], parallax[1])
+        )
+
+    def add_scaled(name: str, root_obj, prefix: str):
+        """Composite a prefab and fold the root transform scale into its metadata."""
+        pieces = collect_prefab(root_obj)
+        if not pieces:
+            return
+        scale = 1.0
+        root = root_obj
+        if root.type.name != "GameObject":
+            rt = root.read_typetree()
+            root = R.resolve(root, rt.get("m_GameObject"))
+        if root is not None:
+            for comp in root.read().m_Component:
+                o = R.resolve(root, comp.component if hasattr(comp, "component") else comp)
+                if o is not None and o.type.name == "Transform":
+                    scale = float(o.read_typetree().get("m_LocalScale", {}).get("x", 1.0))
+                    break
+        res = composite(pieces)
+        if res is None:
+            return
+        img, ox, oy = res
+        rel = f"env/l1/{prefix}.rgba"
+        save_rgba(rel, img)
+        par = prefab_parallax(root_obj)
+        defs.setdefault(name, []).append(
+            (
+                rel,
+                float(ox) * scale,
+                float(oy) * scale,
+                float(img.width) * scale,
+                float(img.height) * scale,
+                par[0],
+                par[1],
+            )
         )
 
     # --- DirtBlock foreground piece arrays (shared by EarthTop/Middle/Earth) ---
@@ -425,13 +487,16 @@ def main() -> None:
         arr = fg_arrays.get(fld) or []
         for i, ptr in enumerate(arr):
             mb = R.resolve(fg_obj, ptr)
-            add(f"DIRT_{fld.upper()}", collect_prefab(mb), f"dirt_{fld.lower()}_{i}")
+            add(f"DIRT_{fld.upper()}", collect_prefab(mb), f"dirt_{fld.lower()}_{i}", prefab_parallax(mb))
 
     # --- Bridge / Ladder prefab composites ---
-    add("BRIDGE", collect_prefab(R.resolve(th, tt["blockPrefabBridge"])), "bridge_0")
+    bridge_root = R.resolve(th, tt["blockPrefabBridge"])
+    add("BRIDGE", collect_prefab(bridge_root), "bridge_0", prefab_parallax(bridge_root))
+    add_scaled("SKY", R.resolve(th, tt["sky"]), "sky_0")
     ladders = tt.get("ladderPrefabs") or []
     for i, ptr in enumerate(ladders[:2]):
-        add(f"LADDER_{i}", collect_prefab(R.resolve(th, ptr)), f"ladder_{i}")
+        root = R.resolve(th, ptr)
+        add(f"LADDER_{i}", collect_prefab(root), f"ladder_{i}", prefab_parallax(root))
 
     # --- Doodad prefab arrays ---
     decor_fields = [
@@ -444,6 +509,7 @@ def main() -> None:
         ("parallax2", "PARALLAX2"),
         ("parallax3", "PARALLAX3"),
         ("parallaxCloudDoodads", "CLOUDS"),
+        ("parallaxClouds", "PARALLAX_CLOUDS"),
         ("outdoorDoodads", "OUTDOOR_DOODADS"),
         ("indoorDoodads", "INDOOR_DOODADS"),
         ("crateDoodads", "CRATE_DOODADS"),
@@ -454,7 +520,7 @@ def main() -> None:
         arr = tt.get(fld) or []
         for i, ptr in enumerate(arr):
             root = R.resolve(th, ptr)
-            add(cname, collect_prefab(root), f"{fld.lower()}_{i}")
+            add(cname, collect_prefab(root), f"{fld.lower()}_{i}", prefab_parallax(root))
 
     # --- Checkpoint pole + flag animation frames ---
     flag_tex = None
@@ -470,7 +536,7 @@ def main() -> None:
     if pole_tex is not None:
         pole = pole_tex.crop((0, 0, 8, 64))
         save_rgba("props/l1_flagpole.rgba", pole)
-        defs["FLAGPOLE"] = [("props/l1_flagpole.rgba", -2.0, -8.0, 8.0, 64.0)]
+        defs["FLAGPOLE"] = [("props/l1_flagpole.rgba", -2.0, -8.0, 8.0, 64.0, 0.0, 0.0)]
     if flag_tex is not None:
         frames = []
         for i in range(33):
@@ -480,7 +546,7 @@ def main() -> None:
         for i, fr in enumerate(frames):
             sheet.paste(fr, (i * 26, 0))
         save_rgba("props/l1_flag_sheet.rgba", sheet)
-        defs["FLAG_SHEET"] = [("props/l1_flag_sheet.rgba", 0.0, 0.0, 26.0, 32.0)]
+        defs["FLAG_SHEET"] = [("props/l1_flag_sheet.rgba", 0.0, 0.0, 26.0, 32.0, 0.0, 0.0)]
 
     # --- Bro cage (occupied + broken) ---
     cage_root = R.resolve(th, tt["blockPrefabCage"])
@@ -489,7 +555,7 @@ def main() -> None:
     if full is not None:
         img, ox, oy = full
         save_rgba("env/l1/cage_0.rgba", img)
-        defs["CAGE"] = [("env/l1/cage_0.rgba", float(ox), float(oy), float(img.width), float(img.height))]
+        defs["CAGE"] = [("env/l1/cage_0.rgba", float(ox), float(oy), float(img.width), float(img.height), 0.0, 0.0)]
         broken = composite([p for p in cage_pieces if p["name"] == "CageBig"])
         if broken is not None:
             bimg, bx, by = broken
@@ -499,7 +565,7 @@ def main() -> None:
             canvas.paste(bimg, (dst_x, dst_y), bimg)
             save_rgba("env/l1/cage_broken_0.rgba", canvas)
             defs["CAGE_BROKEN"] = [
-                ("env/l1/cage_broken_0.rgba", float(ox), float(oy), float(img.width), float(img.height))
+                ("env/l1/cage_broken_0.rgba", float(ox), float(oy), float(img.width), float(img.height), 0.0, 0.0)
             ]
 
     # --- Rust metadata module ---
@@ -514,14 +580,17 @@ def main() -> None:
         "    pub offset_y: f32,",
         "    pub width: f32,",
         "    pub height: f32,",
+        "    /// `ParallaxFollow` factors from the prefab; (0, 0) for static prefabs.",
+        "    pub parallax_x: f32,",
+        "    pub parallax_y: f32,",
         "}",
         "",
     ]
     for name in sorted(defs):
         lines.append(f"pub const {name}: &[PieceDef] = &[")
-        for f, ox, oy, w, h in defs[name]:
+        for f, ox, oy, w, h, px, py in defs[name]:
             lines.append(
-                f'    PieceDef {{ file: "{f}", offset_x: {float(ox):.1f}, offset_y: {float(oy):.1f}, width: {float(w):.1f}, height: {float(h):.1f} }},'
+                f'    PieceDef {{ file: "{f}", offset_x: {float(ox):.1f}, offset_y: {float(oy):.1f}, width: {float(w):.1f}, height: {float(h):.1f}, parallax_x: {float(px):.3f}, parallax_y: {float(py):.3f} }},'
             )
         lines.append("];")
         lines.append("")

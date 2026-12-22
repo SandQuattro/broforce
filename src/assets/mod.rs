@@ -1,0 +1,152 @@
+//! Minimal local asset access for the rewrite.
+//!
+//! Original Broforce assets are extracted once from `/Applications/Broforce.app`
+//! into the git-ignored `assets/local/` directory by the scripts in `scripts/`.
+//! Raw sprites are stored as `BRGA`: 4-byte magic, little-endian u32 width,
+//! little-endian u32 height, then top-down RGBA8 pixels.
+
+#[allow(dead_code)]
+pub mod level1_prefabs;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use bevy::asset::RenderAssetUsages;
+use bevy::image::ImageSampler;
+use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+
+use level1_prefabs::PieceDef;
+
+pub const BRGA_MAGIC: &[u8; 4] = b"BRGA";
+
+pub fn local_assets_dir() -> PathBuf {
+    let cwd_dir = PathBuf::from("assets/local");
+    if cwd_dir.exists() {
+        return cwd_dir;
+    }
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets/local")
+}
+
+/// Reads a `BRGA` file into `(width, height, rgba_pixels)`.
+pub fn read_rgba_file(path: &Path) -> Result<(u32, u32, Vec<u8>), String> {
+    let bytes = fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    if bytes.len() < 12 || &bytes[..4] != BRGA_MAGIC {
+        return Err(format!("{} is not a BRGA file", path.display()));
+    }
+    let w = u32::from_le_bytes(bytes[4..8].try_into().unwrap());
+    let h = u32::from_le_bytes(bytes[8..12].try_into().unwrap());
+    let expected = 12 + (w as usize) * (h as usize) * 4;
+    if w == 0 || h == 0 || bytes.len() != expected {
+        return Err(format!(
+            "{}: bad BRGA dimensions {w}x{h} for {} bytes",
+            path.display(),
+            bytes.len()
+        ));
+    }
+    Ok((w, h, bytes[12..].to_vec()))
+}
+
+pub fn rgba_to_image(w: u32, h: u32, pixels: Vec<u8>, linear: bool) -> Image {
+    let mut img = Image::new(
+        Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        pixels,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    img.sampler = if linear {
+        ImageSampler::linear()
+    } else {
+        ImageSampler::nearest()
+    };
+    img
+}
+
+fn load_image(root: &Path, rel: &str, linear: bool) -> Image {
+    let path = root.join(rel);
+    match read_rgba_file(&path) {
+        Ok((w, h, pixels)) => rgba_to_image(w, h, pixels, linear),
+        Err(err) => {
+            error!(%err);
+            // Visible magenta fallback so missing extraction is obvious.
+            rgba_to_image(2, 2, [255, 0, 255, 255].repeat(4), false)
+        }
+    }
+}
+
+/// One composed prefab sprite loaded into an image handle.
+#[derive(Clone)]
+pub struct L1Piece {
+    pub image: Handle<Image>,
+    /// Sprite centre relative to the prefab placement origin, in world pixels.
+    pub center: Vec2,
+    /// Drawn size in world pixels (already includes prefab scale).
+    pub size: Vec2,
+    /// `ParallaxFollow` factors from the prefab; `(0, 0)` means static.
+    pub parallax: Vec2,
+}
+
+fn load_piece(root: &Path, def: PieceDef, images: &mut Assets<Image>, linear: bool) -> L1Piece {
+    L1Piece {
+        image: images.add(load_image(root, def.file, linear)),
+        center: Vec2::new(
+            def.offset_x + def.width * 0.5,
+            def.offset_y + def.height * 0.5,
+        ),
+        size: Vec2::new(def.width, def.height),
+        parallax: Vec2::new(def.parallax_x, def.parallax_y),
+    }
+}
+
+fn load_list(
+    root: &Path,
+    defs: &[PieceDef],
+    images: &mut Assets<Image>,
+    linear: bool,
+) -> Vec<L1Piece> {
+    defs.iter()
+        .map(|&d| load_piece(root, d, images, linear))
+        .collect()
+}
+
+/// Background prefabs used by Mission 1 (`Level1a`).
+#[derive(Resource, Clone)]
+pub struct L1Background {
+    pub sky: Option<L1Piece>,
+    pub parallax_clouds: Vec<L1Piece>,
+    pub parallax1: Vec<L1Piece>,
+    pub parallax2: Vec<L1Piece>,
+    pub parallax3: Vec<L1Piece>,
+    pub clouds: Vec<L1Piece>,
+    pub trees_background: Vec<L1Piece>,
+    pub tree_bushes_background: Vec<L1Piece>,
+    pub foliage_background: Vec<L1Piece>,
+}
+
+impl L1Background {
+    pub fn load(root: &Path, images: &mut Assets<Image>) -> Self {
+        Self {
+            sky: level1_prefabs::SKY
+                .first()
+                .map(|&d| load_piece(root, d, images, true)),
+            parallax_clouds: load_list(root, level1_prefabs::PARALLAX_CLOUDS, images, false),
+            parallax1: load_list(root, level1_prefabs::PARALLAX1, images, false),
+            parallax2: load_list(root, level1_prefabs::PARALLAX2, images, false),
+            parallax3: load_list(root, level1_prefabs::PARALLAX3, images, false),
+            clouds: load_list(root, level1_prefabs::CLOUDS, images, false),
+            trees_background: load_list(root, level1_prefabs::TREES_BACKGROUND, images, false),
+            tree_bushes_background: load_list(
+                root,
+                level1_prefabs::TREE_BUSHES_BACKGROUND,
+                images,
+                false,
+            ),
+            foliage_background: load_list(root, level1_prefabs::FOLIAGE_BACKGROUND, images, false),
+        }
+    }
+}
