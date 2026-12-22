@@ -12,10 +12,14 @@ use crate::entities::bro::Player;
 use crate::entities::combat::{MeleeSlash, Projectile, ProjectileKind};
 use crate::entities::enemy::Enemy;
 use crate::game_state::{ExplosionEvent, GameProgress, GameState, LevelEntity};
-use crate::juice::{Hitstop, ScreenShake, spawn_blood_splatter, spawn_burst_particles};
+use crate::juice::{
+    Hitstop, PhysicsDebris, ScreenShake, spawn_blood_splatter, spawn_burst_particles,
+    spawn_leaf_burst, spawn_smoke_puff, spawn_tile_debris,
+};
 use crate::world::LevelWorld;
-use crate::world::levels::EnemySpawnKind;
+use crate::world::levels::{DecorKind, EnemySpawnKind};
 use crate::world::physics::{aabb_overlaps, move_and_collide};
+use crate::world::tilemap::TileKind;
 
 pub const GENERATOR_HALF_W: f32 = 8.0;
 pub const GENERATOR_HALF_H: f32 = 8.0;
@@ -171,6 +175,58 @@ impl ExplosiveBarrel {
             self.fuse = Some(delay.max(0.0));
         }
     }
+
+    /// Launches a shot barrel spinning through the air like an unguided Broforce fire-rocket!
+    pub fn ignite_launch(&mut self, dir_x: f32) {
+        let dir = if dir_x.abs() > 0.1 {
+            dir_x.signum()
+        } else {
+            1.0
+        };
+        if self.fuse.is_none() {
+            self.fuse = Some(0.28);
+            self.vel.x = dir * 168.0;
+            self.vel.y = 148.0;
+        } else {
+            self.fuse = Some(0.0);
+        }
+    }
+}
+
+/// Interactive decorative world prop (palms, bushes, background crates/drums, banners,
+/// opening cliff skull transport truck) that shreds, burns, or shatters under fire & blasts!
+#[derive(Component)]
+pub struct DestructibleProp {
+    pub kind: DecorKind,
+    pub hp: i32,
+    pub damaged: bool,
+}
+
+impl DestructibleProp {
+    pub fn new(kind: DecorKind) -> Self {
+        let hp = match kind {
+            DecorKind::SpawnTruck => 85,
+            DecorKind::PalmTall | DecorKind::PalmShort => 35,
+            DecorKind::BgDrums | DecorKind::BgCrate => 24,
+            DecorKind::Bush | DecorKind::OutpostBanner => 16,
+        };
+        Self {
+            kind,
+            hp,
+            damaged: false,
+        }
+    }
+
+    pub fn half_extents(&self) -> Vec2 {
+        match self.kind {
+            DecorKind::SpawnTruck => Vec2::new(28.0, 18.0),
+            DecorKind::PalmTall => Vec2::new(14.0, 36.0),
+            DecorKind::PalmShort => Vec2::new(12.0, 28.0),
+            DecorKind::Bush => Vec2::new(11.0, 8.0),
+            DecorKind::OutpostBanner => Vec2::new(8.0, 12.0),
+            DecorKind::BgDrums | DecorKind::BgCrate => Vec2::new(8.0, 8.0),
+        }
+    }
 }
 
 #[derive(Component)]
@@ -313,12 +369,15 @@ pub fn spawn_helicopter(commands: &mut Commands, sprites: &GameSprites, lz_pos: 
         });
 }
 
-/// Updates barrel physics (falls if floor blown out), fuses, and chain-reaction explosions.
+/// Updates barrel physics (falls if floor blown out, flies & tumbles when lit like a rocket),
+/// fuses, smoke/fire trails, and chain-reaction explosions.
+#[allow(clippy::too_many_arguments)]
 pub fn update_barrels(
     mut commands: Commands,
     time: Res<Time>,
     hitstop: Res<Hitstop>,
     level_world: Res<LevelWorld>,
+    mut progress: ResMut<GameProgress>,
     sprites: Res<GameSprites>,
     mut explosion_writer: MessageWriter<ExplosionEvent>,
     mut barrel_q: Query<(Entity, &mut ExplosiveBarrel, &mut Transform, &mut Sprite)>,
@@ -332,9 +391,10 @@ pub fn update_barrels(
     let half = Vec2::new(BARREL_HALF_W, BARREL_HALF_H);
 
     for (ent, mut barrel, mut tf, mut sprite) in &mut barrel_q {
-        // Gravity & tilemap collision (so barrels fall into craters!)
+        // Gravity & tilemap collision (so barrels fall into craters and fly across the map!)
         barrel.vel.y = (barrel.vel.y - GRAVITY * dt).max(-MAX_FALL_SPEED);
         let prev_vy = barrel.vel.y;
+        let prev_vx = barrel.vel.x;
         let res = move_and_collide(
             &level_world.map,
             tf.translation.truncate(),
@@ -346,11 +406,22 @@ pub fn update_barrels(
         tf.translation.y = res.pos.y;
         barrel.vel = res.vel;
         if res.on_ground {
-            barrel.vel.x *= 0.8;
+            barrel.vel.x *= 0.82;
             // Hard drop or fast kick impact ignites barrel!
             if prev_vy < -220.0 {
                 barrel.ignite_now();
             }
+        }
+        // Tumbling rotation & rocket smoke/spark trail when flying or burning!
+        if barrel.vel.length() > 35.0 {
+            tf.rotate_z(-barrel.vel.x.signum() * 11.0 * dt);
+        }
+        // Slamming a lit flying barrel into a fortress wall detonates it violently on impact!
+        if barrel.fuse.is_some()
+            && (res.hit_wall_left || res.hit_wall_right)
+            && prev_vx.abs() > 80.0
+        {
+            barrel.fuse = Some(0.0);
         }
         if tf.translation.y < -32.0 {
             commands.entity(ent).despawn();
@@ -358,8 +429,24 @@ pub fn update_barrels(
         }
 
         if let Some(ref mut fuse) = barrel.fuse {
+            let prev_tick = (*fuse * 28.0) as i32;
             *fuse -= dt;
+            let cur_tick = (*fuse * 28.0) as i32;
             sprite.image = sprites.barrel_lit.clone();
+            if cur_tick != prev_tick && *fuse > 0.0 {
+                let bpos = tf.translation.truncate();
+                spawn_smoke_puff(&mut commands, &sprites, bpos);
+                spawn_burst_particles(
+                    &mut commands,
+                    &sprites,
+                    &mut progress,
+                    bpos + Vec2::Y * 4.0,
+                    3,
+                    Color::srgb(1.0, 0.72, 0.18),
+                    95.0,
+                    0.22,
+                );
+            }
             if *fuse <= 0.0 {
                 explosion_writer.write(ExplosionEvent {
                     center: tf.translation.truncate(),
@@ -367,7 +454,7 @@ pub fn update_barrels(
                     damage: BARREL_BLAST_DAMAGE,
                     damages_actors: true,
                     stun: 0.0,
-                    shake_intensity: 0.68,
+                    shake_intensity: 0.72,
                 });
                 commands.entity(ent).despawn();
             }
@@ -382,10 +469,170 @@ pub fn ignite_nearby_barrels(
 ) {
     for blast in events.read() {
         for (mut barrel, transform) in &mut barrels {
-            if transform.translation.truncate().distance(blast.center)
-                <= blast.radius + BARREL_HALF_W
-            {
+            let bpos = transform.translation.truncate();
+            let dist = bpos.distance(blast.center);
+            if dist <= blast.radius + BARREL_HALF_W {
+                let was_unlit = barrel.fuse.is_none();
                 barrel.ignite_with_delay(BARREL_CHAIN_DELAY);
+                // Blast wave kicks chain-ignited barrels spinning through the air!
+                if was_unlit && dist > 2.0 {
+                    let dir = (bpos - blast.center) / dist;
+                    barrel.vel += Vec2::new(dir.x * 135.0, (dir.y * 80.0 + 115.0).max(90.0));
+                }
+            }
+        }
+    }
+}
+
+/// Reacts when explosions or stray gunfire hit decorative palms, bushes, background crates/drums,
+/// rooftop banners, or the opening skull transport truck — turning the whole level into living chaos!
+#[allow(clippy::too_many_arguments)]
+pub fn update_destructible_props(
+    mut commands: Commands,
+    sprites: Res<GameSprites>,
+    mut progress: ResMut<GameProgress>,
+    mut explosions: MessageReader<ExplosionEvent>,
+    proj_q: Query<(&Projectile, &Transform)>,
+    mut prop_q: Query<(Entity, &mut DestructibleProp, &Transform, &mut Sprite)>,
+) {
+    let blasts: Vec<(Vec2, f32, i32)> = explosions
+        .read()
+        .filter(|e| e.damage > 0)
+        .map(|e| (e.center, e.radius, e.damage))
+        .collect();
+
+    let shots: Vec<(Vec2, i32)> = proj_q
+        .iter()
+        .filter(|(p, _)| {
+            !matches!(
+                p.kind,
+                ProjectileKind::Beacon | ProjectileKind::Tnt | ProjectileKind::TurkeyBomb
+            )
+        })
+        .map(|(p, t)| (t.translation.truncate(), p.damage))
+        .collect();
+
+    if blasts.is_empty() && shots.is_empty() {
+        return;
+    }
+
+    for (ent, mut prop, tf, mut sprite) in &mut prop_q {
+        let pos = tf.translation.truncate();
+        let half = prop.half_extents();
+        let mut dmg_taken = 0;
+
+        for &(center, radius, dmg) in &blasts {
+            if pos.distance(center) <= radius + half.x.max(half.y) * 0.75 {
+                dmg_taken += dmg.max(30);
+            }
+        }
+        if dmg_taken == 0 {
+            for &(spos, sdmg) in &shots {
+                if aabb_overlaps(pos, half * 0.7, spos, Vec2::splat(3.0)) {
+                    dmg_taken += (sdmg / 2).max(4);
+                    break;
+                }
+            }
+        }
+
+        if dmg_taken == 0 {
+            continue;
+        }
+        prop.hp -= dmg_taken;
+
+        match prop.kind {
+            DecorKind::PalmTall | DecorKind::PalmShort => {
+                spawn_leaf_burst(
+                    &mut commands,
+                    &sprites,
+                    &mut progress,
+                    pos + Vec2::Y * 14.0,
+                    12,
+                );
+                if prop.hp <= 0 {
+                    spawn_tile_debris(
+                        &mut commands,
+                        &sprites,
+                        &mut progress,
+                        pos,
+                        TileKind::Wood,
+                        3,
+                    );
+                    commands.entity(ent).despawn();
+                } else if !prop.damaged {
+                    prop.damaged = true;
+                    sprite.image = sprites.env.palm_burnt.clone();
+                    sprite.custom_size = Some(Vec2::new(48.0, 68.0));
+                }
+            }
+            DecorKind::Bush => {
+                spawn_leaf_burst(&mut commands, &sprites, &mut progress, pos, 8);
+                if prop.hp <= 0 {
+                    commands.entity(ent).despawn();
+                } else if !prop.damaged {
+                    prop.damaged = true;
+                    sprite.image = sprites.env.bush_damaged.clone();
+                }
+            }
+            DecorKind::SpawnTruck => {
+                // Shower of metallic sparks & shrapnel off the armored transport truck
+                for _ in 0..4 {
+                    commands.spawn((
+                        LevelEntity,
+                        PhysicsDebris {
+                            vel: Vec2::new(
+                                progress.range_f32(-140.0, 140.0),
+                                progress.range_f32(80.0, 210.0),
+                            ),
+                            gravity_scale: 0.9,
+                            restitution: 0.45,
+                            friction: 0.65,
+                            angular_vel: progress.range_f32(-16.0, 16.0),
+                            age: 0.0,
+                            max_age: 4.5,
+                            settled: false,
+                            leaves_blood: false,
+                            half_h: 2.0,
+                        },
+                        Sprite {
+                            image: sprites.vfx.shrapnel_metal.clone(),
+                            custom_size: Some(Vec2::splat(4.5)),
+                            ..default()
+                        },
+                        Transform::from_translation(pos.extend(crate::constants::Z_FX + 0.5)),
+                    ));
+                }
+                if !prop.damaged && prop.hp <= 45 {
+                    prop.damaged = true;
+                    sprite.image = sprites.env.spawn_truck_wrecked.clone();
+                    spawn_smoke_puff(&mut commands, &sprites, pos + Vec2::Y * 10.0);
+                }
+            }
+            DecorKind::BgCrate | DecorKind::OutpostBanner => {
+                if prop.hp <= 0 {
+                    spawn_tile_debris(
+                        &mut commands,
+                        &sprites,
+                        &mut progress,
+                        pos,
+                        TileKind::Wood,
+                        2,
+                    );
+                    commands.entity(ent).despawn();
+                }
+            }
+            DecorKind::BgDrums => {
+                if prop.hp <= 0 {
+                    spawn_tile_debris(
+                        &mut commands,
+                        &sprites,
+                        &mut progress,
+                        pos,
+                        TileKind::Stone,
+                        2,
+                    );
+                    commands.entity(ent).despawn();
+                }
             }
         }
     }

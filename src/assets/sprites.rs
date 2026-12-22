@@ -238,16 +238,18 @@ pub fn load_all_sprites(root: &Path, images: &mut Assets<Image>) -> GameSprites 
         backwall_window: load_handle(root, "env/backwall_window.rgba", images),
         palm_tall: load_handle(root, "env/palm_tall.rgba", images),
         palm_short: load_handle(root, "env/palm_short.rgba", images),
+        palm_burnt: load_handle(root, "env/palm_burnt.rgba", images),
         bush: load_handle(root, "env/bush.rgba", images),
+        bush_damaged: load_handle(root, "env/bush_damaged.rgba", images),
         vine_short: load_handle(root, "env/vine_short.rgba", images),
         vine_long: load_handle(root, "env/vine_long.rgba", images),
         bg_drums: load_handle(root, "env/bg_drums.rgba", images),
         bg_crate: load_handle(root, "env/bg_crate.rgba", images),
         outpost_banner: load_handle(root, "env/outpost_banner.rgba", images),
         spawn_truck: load_handle(root, "env/spawn_truck.rgba", images),
+        spawn_truck_wrecked: load_handle(root, "env/spawn_truck_wrecked.rgba", images),
     };
 
-    let blood_decal = load_handle(root, "vfx/decal_blood.rgba", images);
     let vfx = VfxSprites {
         smoke_cloud: std::array::from_fn(|i| {
             load_handle(root, &format!("vfx/smoke_{i}.rgba"), images)
@@ -256,9 +258,28 @@ pub fn load_all_sprites(root: &Path, images: &mut Assets<Image>) -> GameSprites 
             load_handle(root, &format!("vfx/fireball_{i}.rgba"), images)
         }),
         blast_ring: load_handle(root, "vfx/ring_0.rgba", images),
-        debris_plank: load_handle(root, "vfx/debris_wood.rgba", images),
-        debris_chunk: load_handle(root, "vfx/debris_dirt.rgba", images),
-        blood_splatter: [blood_decal.clone(), blood_decal.clone(), blood_decal],
+        shrapnel_dirt: load_handle(root, "vfx/shrapnel_dirt.rgba", images),
+        shrapnel_grass: load_handle(root, "vfx/shrapnel_grass.rgba", images),
+        shrapnel_wood: [
+            load_handle(root, "vfx/shrapnel_wood_0.rgba", images),
+            load_handle(root, "vfx/shrapnel_wood_1.rgba", images),
+        ],
+        shrapnel_stone: load_handle(root, "vfx/shrapnel_stone.rgba", images),
+        shrapnel_metal: load_handle(root, "vfx/shrapnel_metal.rgba", images),
+        leaf_bit: load_handle(root, "vfx/leaf_bit.rgba", images),
+        shell_casing: load_handle(root, "vfx/shell_casing.rgba", images),
+        blood_drop: load_handle(root, "vfx/blood_drop.rgba", images),
+        gibs: [
+            load_handle(root, "vfx/gib_head.rgba", images),
+            load_handle(root, "vfx/gib_torso.rgba", images),
+            load_handle(root, "vfx/gib_arm.rgba", images),
+            load_handle(root, "vfx/gib_leg.rgba", images),
+        ],
+        blood_splatter: [
+            load_handle(root, "vfx/decal_blood_0.rgba", images),
+            load_handle(root, "vfx/decal_blood_1.rgba", images),
+            load_handle(root, "vfx/decal_blood_2.rgba", images),
+        ],
         scorch_mark: load_handle(root, "vfx/decal_scorch.rgba", images),
         bubble_alert: load_handle(root, "vfx/bubble_alert.rgba", images),
         bubble_question: load_handle(root, "vfx/bubble_question.rgba", images),

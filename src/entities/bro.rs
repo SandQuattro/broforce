@@ -11,7 +11,7 @@ use crate::entities::combat::{
     Projectile, ProjectileKind, fire_primary_weapon, fire_special_weapon, trigger_melee_slash,
 };
 use crate::game_state::{GameProgress, GameState, LevelEntity, TimeSlow};
-use crate::juice::{Hitstop, ScreenShake, spawn_burst_particles};
+use crate::juice::{Hitstop, ScreenShake, spawn_burst_particles, spawn_foot_dust};
 use crate::world::LevelWorld;
 use crate::world::physics::{
     find_safe_respawn_pos, move_and_collide, overlaps_hazard, overlaps_ladder,
@@ -714,6 +714,8 @@ pub fn update_player(
     }
 
     // Resolve tilemap collision
+    let was_on_ground = player.on_ground;
+    let prev_vy = player.vel.y;
     let res = move_and_collide(
         &level_world.map,
         tf.translation.truncate(),
@@ -725,6 +727,39 @@ pub fn update_player(
     tf.translation.y = res.pos.y;
     player.vel = res.vel;
     player.on_ground = res.on_ground;
+    // Foot dust on hard landings, jump takeoffs, and running sprints!
+    if !was_on_ground && res.on_ground && prev_vy < -140.0 {
+        spawn_foot_dust(
+            &mut commands,
+            &sprites,
+            &mut progress,
+            res.pos,
+            player.facing,
+            true,
+        );
+    } else if was_on_ground && !res.on_ground && player.vel.y > 120.0 {
+        spawn_foot_dust(
+            &mut commands,
+            &sprites,
+            &mut progress,
+            res.pos,
+            player.facing,
+            false,
+        );
+    } else if res.on_ground && player.vel.x.abs() > 70.0 {
+        player.dust_timer -= dt;
+        if player.dust_timer <= 0.0 {
+            player.dust_timer = 0.14;
+            spawn_foot_dust(
+                &mut commands,
+                &sprites,
+                &mut progress,
+                res.pos,
+                player.facing,
+                false,
+            );
+        }
+    }
     player.wall_dir = if res.hit_wall_right {
         1
     } else if res.hit_wall_left {
@@ -813,6 +848,10 @@ pub fn update_player(
                 );
                 player.vel.x -= player.facing * recoil;
                 player.fire_kick = GUN_FIRE_ANIM_DURATION;
+                shake.add_kick(Vec2::new(
+                    -player.facing * (recoil * 0.055).clamp(1.2, 4.5),
+                    0.35,
+                ));
             }
         }
     } else {
@@ -837,6 +876,10 @@ pub fn update_player(
             );
             player.vel.x -= player.facing * recoil;
             player.fire_kick = GUN_FIRE_ANIM_DURATION;
+            shake.add_kick(Vec2::new(
+                -player.facing * (recoil * 0.055).clamp(1.0, 4.5),
+                0.35,
+            ));
             if bro == BroType::DirtyBrory {
                 // Six shots, then the cylinder runs dry: slow reload.
                 player.primary_shots += 1;
@@ -868,6 +911,10 @@ pub fn update_player(
         }
         player.vel.x -= player.facing * recoil;
         player.fire_kick = GUN_FIRE_ANIM_DURATION;
+        shake.add_kick(Vec2::new(
+            -player.facing * (recoil * 0.065).clamp(1.8, 6.0),
+            0.6,
+        ));
         match bro {
             BroType::Brade => {
                 // Air Dash: brief untouchable flight along the ground.

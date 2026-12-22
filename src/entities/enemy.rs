@@ -35,6 +35,8 @@ pub struct Enemy {
     /// Seconds of disorientation left (Neuralyzer). While confused the enemy
     /// wanders aimlessly and forgets the engagement.
     pub confusion: f32,
+    /// Seconds of burning panic left (flamethrower / fire / blasts).
+    pub burning: f32,
     pub kind: EnemySpawnKind,
     facing: f32,
     alert_icon: Entity,
@@ -82,6 +84,7 @@ impl Enemy {
             hurt_flash: 0.0,
             stun: 0.0,
             confusion: 0.0,
+            burning: 0.0,
             kind,
             facing: -1.0,
             alert_icon,
@@ -147,7 +150,22 @@ impl Enemy {
             }
         }
 
-        if self.stun > 0.0 {
+        if self.burning > 0.0 {
+            // Broforce classic: ignited mooks panic-sprint wildly until they burn out!
+            self.burning = (self.burning - dt).max(0.0);
+            self.attack_timer = None;
+            self.last_seen = None;
+            self.memory_timer = 0.0;
+            self.burst = 0;
+            if self.kind != EnemySpawnKind::Turret {
+                if !has_floor_ahead(map, *pos, HALF, self.facing)
+                    && has_floor_ahead(map, *pos, HALF, -self.facing)
+                {
+                    self.facing *= -1.0;
+                }
+                speed = GRUNT_SPEED * 1.95;
+            }
+        } else if self.stun > 0.0 {
             // Dazed: stand still, forget the engagement until the flash wears off.
             self.stun = (self.stun - dt).max(0.0);
             self.attack_timer = None;
@@ -464,9 +482,24 @@ pub fn update_enemies(
             continue;
         }
 
-        // Cooling steam on overheated Turrets, sparks on depowered Turrets & flare sparks on Spotters
+        // Burning mook flames + damage, cooling steam on Turrets & flare sparks on Spotters
         enemy.smoke_timer = (enemy.smoke_timer - dt).max(0.0);
-        if enemy.kind == EnemySpawnKind::Turret && !enemy.powered && enemy.smoke_timer <= 0.0 {
+        if enemy.burning > 0.0 && enemy.smoke_timer <= 0.0 {
+            enemy.smoke_timer = 0.095;
+            enemy.hp -= 2;
+            spawn_smoke_puff(&mut commands, &sprites, pos + Vec2::new(0.0, 9.0));
+            spawn_burst_particles(
+                &mut commands,
+                &sprites,
+                &mut progress,
+                pos + Vec2::new(0.0, 4.0),
+                3,
+                Color::srgb(1.0, 0.48, 0.12),
+                68.0,
+                0.24,
+            );
+        } else if enemy.kind == EnemySpawnKind::Turret && !enemy.powered && enemy.smoke_timer <= 0.0
+        {
             enemy.smoke_timer = 0.55;
             spawn_burst_particles(
                 &mut commands,
@@ -520,8 +553,8 @@ pub fn update_enemies(
             sprite.image = frames.jump.clone();
             transform.rotation = Quat::from_rotation_z((enemy.vel.y * 0.002).clamp(-0.22, 0.22));
         } else if enemy.vel.x.abs() > 8.0 {
-            let speed_scale = if enemy.kind == EnemySpawnKind::Bomber {
-                18.0
+            let speed_scale = if enemy.burning > 0.0 || enemy.kind == EnemySpawnKind::Bomber {
+                20.0
             } else {
                 9.5
             };
@@ -535,6 +568,8 @@ pub fn update_enemies(
         }
         sprite.color = if enemy.hurt_flash > 0.0 {
             Color::srgb(1.0, 0.35, 0.35)
+        } else if enemy.burning > 0.0 {
+            Color::srgb(1.0, 0.58, 0.18)
         } else if enemy.kind == EnemySpawnKind::Turret && !enemy.powered {
             Color::srgb(0.42, 0.48, 0.62)
         } else if enemy.kind == EnemySpawnKind::Spotter

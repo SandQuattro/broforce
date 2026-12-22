@@ -29,11 +29,14 @@ pub struct EnvironmentSprites {
     // Tropical jungle & fortress decorative props
     pub palm_tall: Handle<Image>,
     pub palm_short: Handle<Image>,
+    pub palm_burnt: Handle<Image>,
     pub bush: Handle<Image>,
+    pub bush_damaged: Handle<Image>,
     pub vine_short: Handle<Image>,
     pub vine_long: Handle<Image>,
     pub bg_drums: Handle<Image>,
     pub bg_crate: Handle<Image>,
     pub outpost_banner: Handle<Image>,
     pub spawn_truck: Handle<Image>,
+    pub spawn_truck_wrecked: Handle<Image>,
 }

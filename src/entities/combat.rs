@@ -14,8 +14,8 @@ use crate::entities::props::{
 };
 use crate::game_state::{ExplosionEvent, GameProgress, GameState, LevelEntity, TimeSlow};
 use crate::juice::{
-    Hitstop, ScreenShake, spawn_burst_particles, spawn_shell_casing, spawn_smoke_puff,
-    spawn_tile_debris,
+    Hitstop, ScreenShake, spawn_bullet_chips, spawn_burst_particles, spawn_shell_casing,
+    spawn_smoke_puff, spawn_tile_debris,
 };
 use crate::world::LevelWorld;
 use crate::world::collapse::WorldDynamics;
@@ -3855,6 +3855,14 @@ pub fn update_projectiles(
                                 };
                                 sounds.play(&mut commands, clip, 0.28);
                             } else {
+                                spawn_bullet_chips(
+                                    &mut commands,
+                                    &sprites,
+                                    &mut progress,
+                                    next_pos,
+                                    proj.vel,
+                                    res.old_kind,
+                                );
                                 spawn_burst_particles(
                                     &mut commands,
                                     &sprites,
@@ -3910,7 +3918,19 @@ pub fn update_projectiles(
                     Vec2::new(BARREL_HALF_W, BARREL_HALF_H),
                 )
             }) {
-                barrel.ignite_now();
+                if matches!(
+                    proj.kind,
+                    ProjectileKind::Bullet
+                        | ProjectileKind::Pellet
+                        | ProjectileKind::Slug
+                        | ProjectileKind::Lawgiver
+                        | ProjectileKind::Pulse
+                ) {
+                    // Shooting a red barrel launches it tumbling through the air with fire sparks!
+                    barrel.ignite_launch(proj.vel.x.signum());
+                } else {
+                    barrel.ignite_now();
+                }
                 if proj.kind == ProjectileKind::Chakram {
                     // The chakram lights the barrel and keeps spinning.
                     continue;
@@ -4036,16 +4056,35 @@ pub fn update_projectiles(
                         });
                     } else {
                         enemy.hp -= proj.damage;
-                        enemy.hurt_flash = 0.12;
-                        enemy.vel.x += proj.vel.x.signum() * 55.0;
+                        enemy.hurt_flash = 0.14;
+                        let knock = if matches!(
+                            proj.kind,
+                            ProjectileKind::Pellet
+                                | ProjectileKind::FirePellet
+                                | ProjectileKind::Slug
+                        ) {
+                            125.0
+                        } else {
+                            75.0
+                        };
+                        enemy.vel.x += proj.vel.x.signum() * knock;
+                        enemy.vel.y = enemy.vel.y.max(48.0);
+                        if matches!(
+                            proj.kind,
+                            ProjectileKind::Flame
+                                | ProjectileKind::FirePellet
+                                | ProjectileKind::FireGrenade
+                        ) {
+                            enemy.burning = enemy.burning.max(2.8);
+                        }
                         spawn_burst_particles(
                             &mut commands,
                             &sprites,
                             &mut progress,
                             pos,
-                            5,
+                            6,
                             Color::srgb(0.95, 0.2, 0.2),
-                            90.0,
+                            110.0,
                             0.25,
                         );
                     }
@@ -4394,7 +4433,10 @@ pub fn apply_actor_explosions(
                 enemy.hp -= dmg;
                 enemy.hurt_flash = 0.2;
                 let push = (epos - ev.center).normalize_or_zero();
-                enemy.vel += push * 180.0 + Vec2::new(0.0, 90.0);
+                enemy.vel += push * 220.0 + Vec2::new(0.0, 145.0);
+                if enemy.hp > 0 && ev.damage >= 45 {
+                    enemy.burning = enemy.burning.max(2.2);
+                }
             }
         }
 

@@ -523,6 +523,15 @@ def extract_terrain_and_decor(
     bush_cluster.alpha_composite(f_one.resize((16, 14), Image.Resampling.NEAREST), (6, 0))
     save_rgba("env/bush.rgba", bush_cluster)
 
+    # Damaged/shredded jungle bush from original jungle_lush_fern001_Damaged!
+    fern_dmg = by_id.get(-6666983808862270402) or bank["jungle_lush_fern001_Damaged"][0]
+    fdbb = fern_dmg.getbbox() or (2, 12, 30, 32)
+    fd_one = fern_dmg.crop(fdbb).resize((16, 12), Image.Resampling.NEAREST)
+    bush_dmg = Image.new("RGBA", (28, 16), (0, 0, 0, 0))
+    bush_dmg.alpha_composite(fd_one.transpose(Image.Transpose.FLIP_LEFT_RIGHT), (1, 4))
+    bush_dmg.alpha_composite(fd_one, (11, 4))
+    save_rgba("env/bush_damaged.rgba", bush_dmg)
+
     vine_long = jd.crop((32, 72, 48, 86))
     vine_short = jd.crop((48, 72, 64, 81))
     save_rgba("env/vine_long.rgba", vine_long)
@@ -552,6 +561,12 @@ def extract_terrain_and_decor(
     t_bb = truck_cell.getbbox() or (0, 0, 72, 50)
     truck_facing_right = truck_cell.crop(t_bb).transpose(Image.Transpose.FLIP_LEFT_RIGHT)
     save_rgba("env/spawn_truck.rgba", truck_facing_right.resize((64, 42), Image.Resampling.NEAREST))
+
+    # Wrecked/bloodied skull transport truck from MookTruck damaged frame (160, 14, 232, 64)!
+    truck_dmg = mook_truck.crop((160, 14, 232, 64))
+    td_bb = truck_dmg.getbbox() or (0, 0, 72, 50)
+    truck_dmg_right = truck_dmg.crop(td_bb).transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+    save_rgba("env/spawn_truck_wrecked.rgba", truck_dmg_right.resize((64, 42), Image.Resampling.NEAREST))
 
     # Real tall Broforce tropical palm trees: authentic curved Tree_Trunk_1 + lush Tree_Top_1_Front!
     trunk_olive = by_id.get(-6446222694794343039) or pick_variant(
@@ -594,6 +609,16 @@ def extract_terrain_and_decor(
 
     save_rgba("env/palm_tall.rgba", build_real_palm(trunk_olive, crown_emerald, (58, 86)))
     save_rgba("env/palm_short.rgba", build_real_palm(trunk_teal, crown_olive, (48, 68)))
+
+    # Charred leafless palm trunk after gunfire/explosion (Tree_Trunk_1 Burning)!
+    trunk_burn = by_id.get(4066337874373330128) or bank["Tree_Trunk_1 Burning"][0]
+    tb_bb = trunk_burn.getbbox() or (32, 36, 96, 128)
+    tb_crop = trunk_burn.crop(tb_bb)
+    burnt_canvas = Image.new("RGBA", (48, 68), (0, 0, 0, 0))
+    bth = 54
+    btw = max(12, int(tb_crop.width * bth / max(1, tb_crop.height)))
+    burnt_canvas.alpha_composite(tb_crop.resize((btw, bth), Image.Resampling.NEAREST), ((48 - btw) // 2, 68 - bth))
+    save_rgba("env/palm_burnt.rgba", burnt_canvas)
 
 
 def extract_props_and_bosses(bank: dict[str, list[Image.Image]]) -> None:
@@ -715,13 +740,30 @@ def extract_vfx_and_projectiles(bank: dict[str, list[Image.Image]]) -> None:
     save_rgba("vfx/flame_tongue_0.rgba", bank["firePuff0"][0])
     save_rgba("vfx/flame_tongue_1.rgba", bank["firePuff1"][0])
 
-    # Debris & blood from real DirtShrapnel, WoodShrpnellBridge, BloodRed, BloodSpray1
+    # Debris, shrapnel, brass shell casings, leaf bits, blood & mook gibs from original Broforce!
     save_rgba("vfx/debris_dirt.rgba", bank["DirtShrapnel"][0].resize((6, 6), Image.Resampling.NEAREST))
     save_rgba("vfx/debris_stone.rgba", bank["MetalShrpnell_Square 1"][0].resize((6, 6), Image.Resampling.NEAREST))
     save_rgba("vfx/debris_wood.rgba", bank["WoodShrpnellBridge"][0].resize((8, 4), Image.Resampling.NEAREST))
+    save_rgba("vfx/shrapnel_dirt.rgba", bank["DirtShrapnel"][0])
+    save_rgba("vfx/shrapnel_grass.rgba", bank["GrassShrapnell1"][0])
+    save_rgba("vfx/shrapnel_wood_0.rgba", bank["WoodShrpnellBridge"][0])
+    save_rgba("vfx/shrapnel_wood_1.rgba", bank["WoodShrpnell2"][0])
+    save_rgba("vfx/shrapnel_stone.rgba", bank["MetalShrpnell_Square 1"][0])
+    save_rgba("vfx/shrapnel_metal.rgba", bank["MetalShrpnell_Shiny 1"][0])
+    save_rgba("vfx/leaf_bit.rgba", bank["LeafBit2"][0])
+    shell_raw = bank["MachineGunShell"][0]
+    sbb = shell_raw.getbbox() or (2, 3, 6, 5)
+    save_rgba("vfx/shell_casing.rgba", shell_raw.crop(sbb))
     save_rgba("vfx/blood_drop.rgba", bank["BloodRed"][0])
 
-    # Persistent battlefield decals (scorch & blood)
+    # Original severed Mook body-part gibs directly from mook2_anim cell (10, 0)!
+    mook_gibs_cell = bank["mook2_anim"][0].crop((320, 0, 352, 32))
+    save_rgba("vfx/gib_head.rgba", mook_gibs_cell.crop((5, 4, 12, 12)))
+    save_rgba("vfx/gib_torso.rgba", mook_gibs_cell.crop((3, 18, 15, 28)))
+    save_rgba("vfx/gib_arm.rgba", mook_gibs_cell.crop((23, 4, 27, 12)))
+    save_rgba("vfx/gib_leg.rgba", mook_gibs_cell.crop((20, 22, 26, 27)))
+
+    # Persistent battlefield decals (scorch & 3 distinct BloodSpray decals!)
     scorch = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
     spx = scorch.load()
     for y in range(16):
@@ -731,8 +773,10 @@ def extract_vfx_and_projectiles(bank: dict[str, list[Image.Image]]) -> None:
                 spx[x, y] = (14, 14, 12, 140 if d2 < 18 else 80)
     save_rgba("vfx/decal_scorch.rgba", scorch)
 
-    blood_decal = bank["BloodSpray1"][0].resize((14, 10), Image.Resampling.NEAREST)
-    save_rgba("vfx/decal_blood.rgba", blood_decal)
+    for idx, bname in enumerate(("BloodSpray1", "BloodSpray2", "BloodSpray3")):
+        bs = bank[bname][0].resize((14, 8), Image.Resampling.NEAREST)
+        save_rgba(f"vfx/decal_blood_{idx}.rgba", bs)
+    save_rgba("vfx/decal_blood.rgba", bank["BloodSpray1"][0].resize((14, 10), Image.Resampling.NEAREST))
 
     # Real original Broforce projectiles (ZERO generic circles!)
     def crop_tight(img: Image.Image, fallback: tuple[int, int, int, int]) -> Image.Image:

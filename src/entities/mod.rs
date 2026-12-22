@@ -35,6 +35,7 @@ impl Plugin for EntitiesPlugin {
             props::update_pure_evil,
             props::update_barrels,
             props::ignite_nearby_barrels,
+            props::update_destructible_props,
             combat::apply_actor_explosions,
             props::update_checkpoints,
             bro::sync_crew_sprite,

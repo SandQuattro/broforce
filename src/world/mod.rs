@@ -18,8 +18,8 @@ use crate::entities::boss::{spawn_air_boss, spawn_boss};
 use crate::entities::bro::spawn_player;
 use crate::entities::enemy::spawn_enemy;
 use crate::entities::props::{
-    spawn_barrel, spawn_bro_cage, spawn_checkpoint, spawn_generator, spawn_helicopter,
-    spawn_pure_evil,
+    DestructibleProp, spawn_barrel, spawn_bro_cage, spawn_checkpoint, spawn_generator,
+    spawn_helicopter, spawn_pure_evil,
 };
 use crate::game_state::{
     ExplosionEvent, GameProgress, GameState, LevelEntity, LoadLevelRequest, StartInMainMenu,
@@ -35,6 +35,7 @@ impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<LevelWorld>()
             .init_resource::<WorldDynamics>()
+            .init_resource::<DelayedBlasts>()
             .add_systems(Startup, trigger_initial_level)
             .add_systems(
                 PreUpdate,
@@ -43,6 +44,7 @@ impl Plugin for WorldPlugin {
             .add_systems(
                 Update,
                 (
+                    step_delayed_blasts.before(apply_tile_explosions),
                     apply_tile_explosions.after(crate::entities::Simulation),
                     collapse::detect_and_step_collapses,
                     collapse::update_falling_blocks,
@@ -84,6 +86,48 @@ impl Default for LevelWorld {
     }
 }
 
+/// Queued secondary micro-blasts triggered by major explosions so fortifications shatter
+/// in rolling multi-beat Broforce cascades rather than one flat single-frame circle.
+#[derive(Clone, Copy)]
+pub struct DelayedBlast {
+    pub timer: f32,
+    pub center: Vec2,
+    pub radius: f32,
+    pub damage: i32,
+}
+
+#[derive(Resource, Default)]
+pub struct DelayedBlasts(pub Vec<DelayedBlast>);
+
+fn step_delayed_blasts(
+    time: Res<Time>,
+    hitstop: Res<Hitstop>,
+    mut delayed: ResMut<DelayedBlasts>,
+    mut explosions: MessageWriter<ExplosionEvent>,
+) {
+    if hitstop.is_active() || delayed.0.is_empty() {
+        return;
+    }
+    let dt = time.delta_secs().min(0.05);
+    let mut idx = 0;
+    while idx < delayed.0.len() {
+        delayed.0[idx].timer -= dt;
+        if delayed.0[idx].timer <= 0.0 {
+            let b = delayed.0.swap_remove(idx);
+            explosions.write(ExplosionEvent {
+                center: b.center,
+                radius: b.radius,
+                damage: b.damage,
+                damages_actors: false,
+                stun: 0.0,
+                shake_intensity: 0.22,
+            });
+        } else {
+            idx += 1;
+        }
+    }
+}
+
 #[derive(Component)]
 struct TileVisual;
 
@@ -116,6 +160,7 @@ fn handle_load_level_requests(
     existing: Query<Entity, With<LevelEntity>>,
     mut level_world: ResMut<LevelWorld>,
     mut dynamics: ResMut<WorldDynamics>,
+    mut delayed_blasts: ResMut<DelayedBlasts>,
     mut progress: ResMut<GameProgress>,
     mut next_state: ResMut<NextState<GameState>>,
     start_in_menu: Option<Res<StartInMainMenu>>,
@@ -132,6 +177,7 @@ fn handle_load_level_requests(
     }
     level_world.tile_entities.clear();
     dynamics.clear();
+    delayed_blasts.0.clear();
 
     let spawn_data = build_level(req.level_index);
     progress.reset_for_level(req.level_index, req.keep_lives);
@@ -470,6 +516,7 @@ fn spawn_explicit_decor(
         };
         commands.spawn((
             LevelEntity,
+            DestructibleProp::new(item.kind),
             Sprite {
                 image: tex,
                 flip_x: item.flip_x,
@@ -813,6 +860,7 @@ fn apply_tile_explosions(
     mut events: MessageReader<ExplosionEvent>,
     mut level_world: ResMut<LevelWorld>,
     mut dynamics: ResMut<WorldDynamics>,
+    mut delayed_blasts: ResMut<DelayedBlasts>,
     mut shake: ResMut<ScreenShake>,
     mut hitstop: ResMut<Hitstop>,
     mut progress: ResMut<GameProgress>,
@@ -824,7 +872,7 @@ fn apply_tile_explosions(
             .map
             .apply_explosion(ev.center, ev.radius, ev.damage);
 
-        // Spawn debris chunks and play material-matched original tile-break SFX
+        // Spawn colliding shrapnel and play material-matched original tile-break SFX
         let mut broke_kind: Option<TileKind> = None;
         for res in results {
             if res.destroyed {
@@ -855,13 +903,28 @@ fn apply_tile_explosions(
                 ev.center,
                 ev.radius + 10.0,
             );
+            // Queue 2 staggered rim micro-blasts on major explosions for rolling Broforce cascades!
+            if ev.radius >= 34.0 && delayed_blasts.0.len() < 12 {
+                for step in 0..2 {
+                    let angle = progress.range_f32(0.0, std::f32::consts::TAU);
+                    let offset = Vec2::from_angle(angle) * (ev.radius * 0.58);
+                    delayed_blasts.0.push(DelayedBlast {
+                        timer: 0.055 + step as f32 * 0.055,
+                        center: ev.center + offset,
+                        radius: (ev.radius * 0.52).clamp(16.0, 24.0),
+                        damage: (ev.damage / 3).max(18),
+                    });
+                }
+            }
         }
 
         // Visual blast fireball + shockwave + sparks/smoke
         spawn_explosion_fx(&mut commands, &sprites, &mut progress, ev.center, ev.radius);
 
-        // Trauma shake & brief hitstop
+        // Trauma shake, directional camera punch & brief hitstop
         shake.add_trauma(ev.shake_intensity);
+        let punch_dir = Vec2::from_angle(progress.range_f32(0.0, std::f32::consts::TAU));
+        shake.add_kick(punch_dir * (ev.shake_intensity * 6.5));
         if ev.radius >= 34.0 {
             hitstop.trigger(0.032);
         }

@@ -3489,3 +3489,214 @@ fn pure_evil_target_locks_helicopter_until_slain() {
         "slaying PureEvil Devil must unlock helicopter extraction"
     );
 }
+
+#[test]
+fn physics_debris_bounces_settles_and_relaunches_on_explosion() {
+    let mut app = game();
+    let id = player(&mut app);
+    let base = app
+        .world()
+        .get::<Transform>(id)
+        .unwrap()
+        .translation
+        .truncate();
+    let sprites = app.world().resource::<assets::GameSprites>().clone();
+
+    // Spawn a bouncing shrapnel chunk just above the floor where the player stands.
+    let debris_id = app
+        .world_mut()
+        .spawn((
+            game_state::LevelEntity,
+            juice::PhysicsDebris {
+                vel: Vec2::new(22.0, 45.0),
+                gravity_scale: 1.0,
+                restitution: 0.35,
+                friction: 0.72,
+                angular_vel: 8.0,
+                age: 0.0,
+                max_age: 8.0,
+                settled: false,
+                leaves_blood: false,
+                half_h: 2.5,
+            },
+            Sprite::from_image(sprites.vfx.shrapnel_dirt.clone()),
+            Transform::from_xyz(base.x, base.y + 10.0, 10.0),
+        ))
+        .id();
+
+    frames(&mut app, 90);
+    let settled = app
+        .world()
+        .get::<juice::PhysicsDebris>(debris_id)
+        .expect("debris should survive 1.5s")
+        .settled;
+    assert!(
+        settled,
+        "colliding debris must bounce and settle on solid terrain"
+    );
+
+    let debris_pos = app
+        .world()
+        .get::<Transform>(debris_id)
+        .unwrap()
+        .translation
+        .truncate();
+
+    // Detonate nearby -> settled debris must wake up and blast skyward!
+    app.world_mut().write_message(ExplosionEvent {
+        center: debris_pos - Vec2::new(12.0, 4.0),
+        radius: 48.0,
+        damage: 80,
+        damages_actors: false,
+        stun: 0.0,
+        shake_intensity: 0.4,
+    });
+    frames(&mut app, 2);
+
+    let after = app.world().get::<juice::PhysicsDebris>(debris_id).unwrap();
+    assert!(
+        !after.settled && after.vel.y > 40.0,
+        "explosion must re-launch settled debris upward, got settled={} vel={:?}",
+        after.settled,
+        after.vel
+    );
+}
+
+#[test]
+fn shot_barrel_launches_and_destructible_props_react_to_blasts() {
+    let mut app = game();
+    let id = player(&mut app);
+    let ppos = app
+        .world()
+        .get::<Transform>(id)
+        .unwrap()
+        .translation
+        .truncate();
+    let sprites = app.world().resource::<assets::GameSprites>().clone();
+
+    // Place a red barrel in front of player and shoot it -> it launches flying with a live fuse!
+    let barrel_pos = ppos + Vec2::new(28.0, 0.0);
+    let barrel_id = app
+        .world_mut()
+        .spawn((
+            game_state::LevelEntity,
+            entities::props::ExplosiveBarrel {
+                vel: Vec2::ZERO,
+                fuse: None,
+            },
+            Sprite::from_image(sprites.barrel.clone()),
+            Transform::from_xyz(barrel_pos.x, barrel_pos.y, 10.0),
+        ))
+        .id();
+
+    // Place a destructible palm and skull truck near a blast zone
+    let palm_id = app
+        .world_mut()
+        .spawn((
+            game_state::LevelEntity,
+            entities::props::DestructibleProp::new(world::levels::DecorKind::PalmTall),
+            Sprite::from_image(sprites.env.palm_tall.clone()),
+            Transform::from_xyz(ppos.x + 80.0, ppos.y + 8.0, 5.0),
+        ))
+        .id();
+    let truck_id = app
+        .world_mut()
+        .spawn((
+            game_state::LevelEntity,
+            entities::props::DestructibleProp::new(world::levels::DecorKind::SpawnTruck),
+            Sprite::from_image(sprites.env.spawn_truck.clone()),
+            Transform::from_xyz(ppos.x + 90.0, ppos.y + 8.0, 5.0),
+        ))
+        .id();
+
+    app.world_mut().get_mut::<Player>(id).unwrap().facing = 1.0;
+    press(&mut app, KeyCode::KeyJ);
+    frames(&mut app, 6);
+
+    let launched = app
+        .world()
+        .get::<entities::props::ExplosiveBarrel>(barrel_id)
+        .is_some_and(|b| b.fuse.is_some() && b.vel.x > 40.0);
+    assert!(
+        launched,
+        "shooting a red barrel must launch it spinning forward on a live fuse"
+    );
+
+    // Blast the palm and truck
+    app.world_mut().write_message(ExplosionEvent {
+        center: Vec2::new(ppos.x + 85.0, ppos.y + 8.0),
+        radius: 56.0,
+        damage: 90,
+        damages_actors: false,
+        stun: 0.0,
+        shake_intensity: 0.5,
+    });
+    frames(&mut app, 3);
+
+    // Palm should either be shattered (despawned) or charred
+    let palm_reacted = match app
+        .world()
+        .get::<entities::props::DestructibleProp>(palm_id)
+    {
+        None => true,
+        Some(p) => p.damaged,
+    };
+    assert!(
+        palm_reacted,
+        "explosion must char or shatter destructible palms"
+    );
+
+    let truck_damaged = app
+        .world()
+        .get::<entities::props::DestructibleProp>(truck_id)
+        .is_some_and(|p| p.damaged);
+    assert!(
+        truck_damaged,
+        "explosion must damage/wreck the opening skull truck"
+    );
+}
+
+#[test]
+fn burning_mook_panics_sprints_and_burns_down() {
+    let mut app = game();
+    let id = player(&mut app);
+    let ppos = app
+        .world()
+        .get::<Transform>(id)
+        .unwrap()
+        .translation
+        .truncate();
+    let sprites = app.world().resource::<assets::GameSprites>().clone();
+
+    let spawn_pos = ppos + Vec2::new(48.0, 0.0);
+    entities::enemy::spawn_enemy(
+        &mut app.world_mut().commands(),
+        &sprites,
+        spawn_pos,
+        world::levels::EnemySpawnKind::Grunt,
+    );
+    app.world_mut().flush();
+
+    // Ignite the newly spawned grunt
+    {
+        let w = app.world_mut();
+        let mut q = w.query::<(&mut entities::enemy::Enemy, &Transform)>();
+        for (mut e, tf) in q.iter_mut(w) {
+            if tf.translation.truncate().distance(spawn_pos) < 8.0 {
+                e.burning = 2.5;
+            }
+        }
+    }
+
+    frames(&mut app, 35);
+
+    // Must have lost HP (or died from burn) and moved fast while panicking
+    let hurt_or_dead = match nearest_enemy(&mut app, spawn_pos) {
+        None => true,
+        Some((hp, pos)) => hp < 24 && pos.distance(spawn_pos) > 10.0,
+    };
+    assert!(
+        hurt_or_dead,
+        "burning mook must panic-sprint and take continuous fire damage"
+    );
+}
