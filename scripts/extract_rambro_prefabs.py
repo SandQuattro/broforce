@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""
+Extract the original Rambro hero sprite sheets and friendly bullet texture
+from the locally installed Broforce.app into the git-ignored `assets/local/`.
+
+The frame rectangles used at runtime are not baked into separate images:
+`src/player.rs` slices the original 32x32 grid using the same row/column rules
+as `TestVanDammeAnim.Animate*Frames` / `SetGunSprite` (reversed via REA).
+
+Usage:
+    uv run --with UnityPy --with Pillow python3 scripts/extract_rambro_prefabs.py
+"""
+
+from __future__ import annotations
+
+import struct
+from pathlib import Path
+
+import UnityPy
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "assets" / "local"
+STREAMING = Path("/Applications/Broforce.app/Contents/Resources/Data/StreamingAssets")
+
+# Texture2D name -> output path (relative to assets/local).
+TEXTURES = {
+    "RAMBO_anim": "bros/rambro_body.rgba",
+    "RAMBRO_gun_anim": "bros/rambro_gun.rgba",
+    "Bullet Friendly": "bros/rambro_bullet.rgba",
+}
+
+MAGIC = b"BRGA"
+
+
+def save_rgba(rel: str, img) -> None:
+    rgba = img.convert("RGBA")
+    w, h = rgba.size
+    path = OUT / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(MAGIC)
+        f.write(struct.pack("<II", w, h))
+        f.write(rgba.tobytes("raw", "RGBA"))
+
+
+def main() -> None:
+    env = UnityPy.load(str(STREAMING))
+    found: dict[str, object] = {}
+    for obj in env.objects:
+        if obj.type.name != "Texture2D":
+            continue
+        try:
+            data = obj.read()
+            name = str(getattr(data, "m_Name", ""))
+        except Exception:
+            continue
+        if name in TEXTURES and name not in found:
+            found[name] = data
+
+    missing = sorted(set(TEXTURES) - set(found))
+    if missing:
+        raise SystemExit(f"ERROR: textures not found in Broforce.app: {missing}")
+
+    for name, rel in TEXTURES.items():
+        img = found[name].image
+        save_rgba(rel, img)
+        print(f"Wrote {rel} ({img.width}x{img.height})")
+
+
+if __name__ == "__main__":
+    main()

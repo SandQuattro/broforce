@@ -12,20 +12,73 @@ pub struct Doodad {
     pub variation: i32,
 }
 
+impl Doodad {
+    /// Picks a prefab variant like `Map.PlaceDoodad`: an explicit variation is
+    /// used when in range, otherwise a deterministic per-cell stand-in for the
+    /// original's `UnityEngine.Random.Range` is chosen.
+    pub fn variant_index(&self, len: usize) -> usize {
+        if len <= 1 {
+            return 0;
+        }
+        if self.variation >= 0 && (self.variation as usize) < len {
+            return self.variation as usize;
+        }
+        let mut h = (self.x as u32).wrapping_mul(374_761_393)
+            ^ (self.y as u32).wrapping_mul(668_265_263)
+            ^ (self.dtype as u32).wrapping_mul(2_246_822_519);
+        h ^= h >> 13;
+        h = h.wrapping_mul(1_274_126_177);
+        h ^= h >> 16;
+        (h as usize) % len
+    }
+}
+
 #[derive(Debug, Clone)]
-#[allow(dead_code)] // grids/raw terrain are consumed by the upcoming terrain step
+#[allow(dead_code)] // ASCII grids and backwall types are used by later terrain steps
 pub struct LevelData {
     pub width: usize,
     pub height: usize,
     pub spawn_tile: (usize, usize),
     pub fg_lines: Vec<String>,
     pub bg_lines: Vec<String>,
-    pub raw_fg: Vec<String>,
-    pub raw_bg: Vec<String>,
+    /// Raw `TerrainType` foreground grid, indexed `[y][x]` with `y = 0` at the bottom.
+    pub raw_terrain: Vec<Vec<u8>>,
+    /// Raw `TerrainType` background grid, indexed `[y][x]` with `y = 0` at the bottom.
+    pub raw_back: Vec<Vec<u8>>,
     pub doodads: Vec<Doodad>,
 }
 
 const DEFAULT_SPAWN: (usize, usize) = (6, 11);
+
+fn parse_hex_grid(
+    lines: &mut std::str::Lines<'_>,
+    width: usize,
+    height: usize,
+    marker: &str,
+) -> Result<Vec<Vec<u8>>, String> {
+    match lines.next() {
+        Some(l) if l == marker => {}
+        other => return Err(format!("expected {marker}, got {other:?}")),
+    }
+    let mut top_down: Vec<Vec<u8>> = Vec::with_capacity(height);
+    for _ in 0..height {
+        let row = lines
+            .next()
+            .ok_or_else(|| format!("unexpected end of {marker}"))?;
+        if row.len() != width * 2 {
+            return Err(format!("{marker} row has bad width: {row:?}"));
+        }
+        let mut parsed = Vec::with_capacity(width);
+        for pair in row.as_bytes().chunks(2) {
+            let text = std::str::from_utf8(pair).map_err(|_| "bad hex pair")?;
+            parsed.push(u8::from_str_radix(text, 16).map_err(|_| format!("bad hex {text:?}"))?);
+        }
+        top_down.push(parsed);
+    }
+    // The file stores rows top-to-bottom; expose y = 0 at the bottom (map row 0).
+    top_down.reverse();
+    Ok(top_down)
+}
 
 pub fn parse_level(text: &str) -> Result<LevelData, String> {
     let mut lines = text.lines();
@@ -86,30 +139,8 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
         bg_lines.push(row);
     }
 
-    let expect = |lines: &mut std::str::Lines<'_>, marker: &str| -> Result<(), String> {
-        match lines.next() {
-            Some(l) if l == marker => Ok(()),
-            other => Err(format!("expected {marker}, got {other:?}")),
-        }
-    };
-    expect(&mut lines, "RAWFG")?;
-    let mut raw_fg = Vec::with_capacity(height);
-    for _ in 0..height {
-        let row = lines.next().ok_or("unexpected end of RAWFG")?;
-        if row.len() != width * 2 {
-            return Err(format!("RAWFG row has bad width: {row:?}"));
-        }
-        raw_fg.push(row.to_string());
-    }
-    expect(&mut lines, "RAWBG")?;
-    let mut raw_bg = Vec::with_capacity(height);
-    for _ in 0..height {
-        let row = lines.next().ok_or("unexpected end of RAWBG")?;
-        if row.len() != width * 2 {
-            return Err(format!("RAWBG row has bad width: {row:?}"));
-        }
-        raw_bg.push(row.to_string());
-    }
+    let raw_terrain = parse_hex_grid(&mut lines, width, height, "RAWFG")?;
+    let raw_back = parse_hex_grid(&mut lines, width, height, "RAWBG")?;
 
     let mut doodads = Vec::new();
     for line in lines {
@@ -147,8 +178,8 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
         spawn_tile,
         fg_lines,
         bg_lines,
-        raw_fg,
-        raw_bg,
+        raw_terrain,
+        raw_back,
         doodads,
     })
 }
@@ -174,6 +205,8 @@ DOODAD 10 20 41 0
         let lvl = parse_level(text).expect("level parses");
         assert_eq!((lvl.width, lvl.height), (2, 1));
         assert_eq!(lvl.spawn_tile, (1, 0));
+        assert_eq!(lvl.raw_terrain, vec![vec![0x01, 0x20]]);
+        assert_eq!(lvl.raw_back, vec![vec![0x07, 0x09]]);
         assert_eq!(lvl.doodads.len(), 2);
         assert_eq!(
             lvl.doodads[0],
@@ -188,8 +221,39 @@ DOODAD 10 20 41 0
     }
 
     #[test]
+    fn raw_grid_is_bottom_up() {
+        let text = "2 2\n##\n##\nee\nee\nRAWFG\n0102\n0300\nRAWBG\n0000\n0000\n";
+        let lvl = parse_level(text).expect("level parses");
+        assert_eq!(lvl.raw_terrain.len(), 2);
+        assert_eq!(lvl.raw_terrain[0][0], 0x03); // bottom row
+        assert_eq!(lvl.raw_terrain[1][0], 0x01); // top row
+        assert_eq!(lvl.raw_terrain[1][1], 0x02);
+    }
+
+    #[test]
     fn rejects_wrong_row_width() {
         let text = "2 1\n#\nee\nRAWFG\n0120\nRAWBG\n0709\n";
         assert!(parse_level(text).is_err());
+    }
+
+    #[test]
+    fn variant_index_uses_explicit_value_or_hashes() {
+        let base = Doodad {
+            x: 4,
+            y: 7,
+            dtype: 14,
+            variation: 2,
+        };
+        assert_eq!(base.variant_index(3), 2);
+        let random = Doodad {
+            variation: -1,
+            ..base
+        };
+        assert!(random.variant_index(3) < 3);
+        let out_of_range = Doodad {
+            variation: 99,
+            ..base
+        };
+        assert!(out_of_range.variant_index(3) < 3);
     }
 }

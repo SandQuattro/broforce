@@ -68,25 +68,6 @@ impl ParallaxLayer {
     }
 }
 
-/// Deterministic stand-in for Unity `Random.Range` when a doodad variation is
-/// `-1` or out of range. The original picks randomly per load; layout and
-/// distributions match.
-fn variation_index(d: &Doodad, len: usize) -> usize {
-    if len <= 1 {
-        return 0;
-    }
-    if d.variation >= 0 && (d.variation as usize) < len {
-        return d.variation as usize;
-    }
-    let mut h = (d.x as u32).wrapping_mul(374_761_393)
-        ^ (d.y as u32).wrapping_mul(668_265_263)
-        ^ (d.dtype as u32).wrapping_mul(2_246_822_519);
-    h ^= h >> 13;
-    h = h.wrapping_mul(1_274_126_177);
-    h ^= h >> 16;
-    (h as usize) % len
-}
-
 fn spawn_piece(
     commands: &mut Commands,
     piece: &L1Piece,
@@ -197,7 +178,7 @@ pub fn spawn_background(
         if list.is_empty() {
             continue;
         }
-        let idx = variation_index(d, list.len());
+        let idx = d.variant_index(list.len());
         let piece = &list[idx];
         let base = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
         // Parallax3/2/1 and Cloud call SetFollow explicitly; foliage's prefab
@@ -222,39 +203,6 @@ pub fn update_parallax_layers(
         transform.translation.x = pos.x;
         transform.translation.y = pos.y;
         transform.translation.z = layer.z;
-    }
-}
-
-/// Temporary debug camera pan for visual comparison against the original.
-pub fn debug_move_camera(
-    time: Res<Time>,
-    keys: Res<ButtonInput<KeyCode>>,
-    mut camera: Query<&mut Transform, With<ParallaxCamera>>,
-) {
-    let Ok(mut cam) = camera.single_mut() else {
-        return;
-    };
-    let mut dir = Vec2::ZERO;
-    if keys.pressed(KeyCode::ArrowLeft) || keys.pressed(KeyCode::KeyA) {
-        dir.x -= 1.0;
-    }
-    if keys.pressed(KeyCode::ArrowRight) || keys.pressed(KeyCode::KeyD) {
-        dir.x += 1.0;
-    }
-    if keys.pressed(KeyCode::ArrowDown) || keys.pressed(KeyCode::KeyS) {
-        dir.y -= 1.0;
-    }
-    if keys.pressed(KeyCode::ArrowUp) || keys.pressed(KeyCode::KeyW) {
-        dir.y += 1.0;
-    }
-    if dir != Vec2::ZERO {
-        let dt = time.delta_secs().min(0.05);
-        let pos = cam.translation.truncate() + dir.normalize() * 200.0 * dt;
-        // Keep the debug view within the original Level1a bounds.
-        let max_x = 76.0 * TILE - VIEW_HALF_WIDTH;
-        let max_y = 38.0 * TILE - 100.0;
-        cam.translation.x = pos.x.clamp(VIEW_HALF_WIDTH, max_x);
-        cam.translation.y = pos.y.clamp(100.0, max_y);
     }
 }
 
@@ -285,22 +233,6 @@ mod tests {
             layer.sprite_position(c0, 20.0),
             expected_at_c0 + Vec2::new(40.0, 0.0)
         );
-    }
-
-    #[test]
-    fn variation_uses_explicit_index_when_in_range() {
-        let list = 3;
-        let a = Doodad {
-            x: 4,
-            y: 7,
-            dtype: 14,
-            variation: 2,
-        };
-        assert_eq!(variation_index(&a, list), 2);
-        let random = Doodad { variation: -1, ..a };
-        assert!(variation_index(&random, list) < list);
-        let out_of_range = Doodad { variation: 99, ..a };
-        assert!(variation_index(&out_of_range, list) < list);
     }
 
     #[test]

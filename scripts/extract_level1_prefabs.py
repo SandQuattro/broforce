@@ -394,7 +394,7 @@ def write_level1a_full() -> None:
     out_w, out_h = 76, 38
     fg_map = {0: ".", 1: "#", 2: "S", 3: "S", 4: "=", 5: "=", 6: "H", 8: "S", 12: "W", 13: "S", 16: "O", 17: "O", 18: "W", 20: "S", 21: "S", 43: "#"}
     bg_map = {7: "e", 9: "b"}
-    lines = [f"{out_w} {out_h}", "SPAWN 6 11"]
+    lines = [f"{out_w} {out_h}", "SPAWN 9 11"]
     for y in range(out_h - 1, -1, -1):
         lines.append("".join(fg_map.get(fg[y][x], ".") for x in range(out_w)))
     for y in range(out_h - 1, -1, -1):

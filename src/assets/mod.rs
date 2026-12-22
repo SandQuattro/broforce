@@ -150,3 +150,108 @@ impl L1Background {
         }
     }
 }
+
+/// Level 1 terrain (`DirtBlock` pieces, bridge, ladders) and foreground doodads.
+#[derive(Resource, Clone)]
+pub struct L1TerrainSprites {
+    pub dirt_solid_deeps: Vec<L1Piece>,
+    pub dirt_solid_shallows: Vec<L1Piece>,
+    pub dirt_solid_deep_decorations: Vec<L1Piece>,
+    pub dirt_top_decorations: Vec<L1Piece>,
+    pub dirt_top_decorations_large: Vec<L1Piece>,
+    pub dirt_top_edges_open: Vec<L1Piece>,
+    pub dirt_bottom_decorations: Vec<L1Piece>,
+    pub dirt_left_edges_open: Vec<L1Piece>,
+    pub dirt_right_edges_open: Vec<L1Piece>,
+    pub bridge: Option<L1Piece>,
+    pub ladders: Vec<L1Piece>,
+    pub trees: Vec<L1Piece>,
+    pub tree_bushes: Vec<L1Piece>,
+    pub outdoor_doodads: Vec<L1Piece>,
+    pub indoor_doodads: Vec<L1Piece>,
+    pub crate_doodads: Vec<L1Piece>,
+    pub pure_evil_decor: Vec<L1Piece>,
+    pub scaffolding_background: Vec<L1Piece>,
+}
+
+impl L1TerrainSprites {
+    pub fn load(root: &Path, images: &mut Assets<Image>) -> Self {
+        let mut ladders = load_list(root, level1_prefabs::LADDER_0, images, false);
+        ladders.extend(load_list(root, level1_prefabs::LADDER_1, images, false));
+        Self {
+            dirt_solid_deeps: load_list(root, level1_prefabs::DIRT_SOLIDDEEPS, images, false),
+            dirt_solid_shallows: load_list(root, level1_prefabs::DIRT_SOLIDSHALLOWS, images, false),
+            dirt_solid_deep_decorations: load_list(
+                root,
+                level1_prefabs::DIRT_SOLIDDEEPDECORATIONS,
+                images,
+                false,
+            ),
+            dirt_top_decorations: load_list(
+                root,
+                level1_prefabs::DIRT_TOPDECORATIONS,
+                images,
+                false,
+            ),
+            dirt_top_decorations_large: load_list(
+                root,
+                level1_prefabs::DIRT_TOPDECORATIONSLARGE,
+                images,
+                false,
+            ),
+            dirt_top_edges_open: load_list(root, level1_prefabs::DIRT_TOPEDGESOPEN, images, false),
+            dirt_bottom_decorations: load_list(
+                root,
+                level1_prefabs::DIRT_BOTTOMDECORATIONS,
+                images,
+                false,
+            ),
+            dirt_left_edges_open: load_list(
+                root,
+                level1_prefabs::DIRT_LEFTEDGESOPEN,
+                images,
+                false,
+            ),
+            dirt_right_edges_open: load_list(
+                root,
+                level1_prefabs::DIRT_RIGHTEDGESOPEN,
+                images,
+                false,
+            ),
+            bridge: level1_prefabs::BRIDGE
+                .first()
+                .map(|&d| load_piece(root, d, images, false)),
+            ladders,
+            trees: load_list(root, level1_prefabs::TREES, images, false),
+            tree_bushes: load_list(root, level1_prefabs::TREE_BUSHES, images, false),
+            outdoor_doodads: load_list(root, level1_prefabs::OUTDOOR_DOODADS, images, false),
+            indoor_doodads: load_list(root, level1_prefabs::INDOOR_DOODADS, images, false),
+            crate_doodads: load_list(root, level1_prefabs::CRATE_DOODADS, images, false),
+            pure_evil_decor: load_list(root, level1_prefabs::PURE_EVIL_DECOR, images, false),
+            scaffolding_background: load_list(
+                root,
+                level1_prefabs::SCAFFOLDING_BACKGROUND,
+                images,
+                false,
+            ),
+        }
+    }
+}
+
+/// Original Rambro sprite sheets and friendly bullet texture.
+#[derive(Resource, Clone)]
+pub struct RambroSprites {
+    pub body: Handle<Image>,
+    pub gun: Handle<Image>,
+    pub bullet: Handle<Image>,
+}
+
+impl RambroSprites {
+    pub fn load(root: &Path, images: &mut Assets<Image>) -> Self {
+        Self {
+            body: images.add(load_image(root, "bros/rambro_body.rgba", false)),
+            gun: images.add(load_image(root, "bros/rambro_gun.rgba", false)),
+            bullet: images.add(load_image(root, "bros/rambro_bullet.rgba", false)),
+        }
+    }
+}
