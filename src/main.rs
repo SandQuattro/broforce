@@ -8,7 +8,13 @@ mod terrain;
 
 use std::fs;
 
-use bevy::{camera::ScalingMode, prelude::*, window::PrimaryWindow};
+use bevy::{
+    camera::{ImageRenderTarget, RenderTarget, ScalingMode},
+    prelude::*,
+    render::render_resource::{TextureFormat, TextureUsages},
+    render::view::screenshot::{Screenshot, save_to_disk},
+    window::PrimaryWindow,
+};
 
 use assets::{L1Background, L1TerrainSprites, RambroSprites, local_assets_dir};
 use level::parse_level;
@@ -43,10 +49,39 @@ fn main() {
                 update_bullets,
                 follow_camera,
                 update_parallax_layers,
+                auto_screenshot,
             )
                 .chain(),
         )
         .run();
+}
+
+/// Offscreen render target used when `BF_SCREENSHOT` is set: lets visual
+/// parity checks work even while the macOS session screen is locked.
+#[derive(Resource)]
+struct OffscreenShot {
+    handle: Handle<Image>,
+    path: String,
+}
+
+fn auto_screenshot(
+    mut commands: Commands,
+    mut frames: Local<u32>,
+    offscreen: Option<Res<OffscreenShot>>,
+) {
+    *frames += 1;
+    if *frames != 30 {
+        return;
+    }
+    if let Some(off) = offscreen {
+        commands
+            .spawn(Screenshot::image(off.handle.clone()))
+            .observe(save_to_disk(off.path.clone()));
+    } else if let Ok(path) = std::env::var("BF_SCREENSHOT") {
+        commands
+            .spawn(Screenshot::primary_window())
+            .observe(save_to_disk(path));
+    }
 }
 
 /// The original opens windowed and maximized: full screen width with a title bar.
@@ -66,7 +101,20 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     let rambro = RambroSprites::load(&root, &mut images);
     let grid = TerrainGrid::from_level(&level);
 
-    commands.spawn((
+    let offscreen = std::env::var("BF_SCREENSHOT").ok().map(|path| {
+        let (w, h) = (1728u32, 990u32);
+        let mut image = Image::new_target_texture(w, h, TextureFormat::Rgba8UnormSrgb, None);
+        image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
+        let handle = images.add(image);
+        let target = RenderTarget::Image(ImageRenderTarget {
+            handle: handle.clone(),
+            scale_factor: 1.0,
+        });
+        commands.insert_resource(OffscreenShot { handle, path });
+        target
+    });
+
+    let mut cam_cmd = commands.spawn((
         Camera2d,
         Projection::Orthographic(OrthographicProjection {
             // CameraController.DefaultHalfWidth = 227 → 454 world units wide.
@@ -78,10 +126,19 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
         ParallaxCamera,
         Transform::from_xyz(START_CAMERA.x, START_CAMERA.y, 0.0),
     ));
+    if let Some(target) = offscreen {
+        cam_cmd.insert(target);
+    }
 
     spawn_background(&mut commands, &bg, &level.doodads, START_CAMERA);
     spawn_terrain(&mut commands, &terrain_art, &grid, &level);
     spawn_player(&mut commands, &rambro, &level);
+    info!(
+        "DEBUG setup complete: level {}x{}, doodads {}",
+        level.width,
+        level.height,
+        level.doodads.len()
+    );
 
     commands.insert_resource(bg);
     commands.insert_resource(terrain_art);

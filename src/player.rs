@@ -391,7 +391,19 @@ pub fn follow_camera(
     player_q: Query<(&Player, &Transform), Without<ParallaxCamera>>,
     mut cam_q: Query<&mut Transform, With<ParallaxCamera>>,
 ) {
-    let (Ok((player, player_tf)), Ok(mut cam)) = (player_q.single(), cam_q.single_mut()) else {
+    let Ok(mut cam) = cam_q.single_mut() else {
+        return;
+    };
+    // Optional static camera override for visual parity captures: BF_CAM="x,y".
+    if let Ok(spec) = std::env::var("BF_CAM")
+        && let Some((x, y)) = spec.split_once(',')
+        && let (Ok(x), Ok(y)) = (x.trim().parse::<f32>(), y.trim().parse::<f32>())
+    {
+        cam.translation.x = x;
+        cam.translation.y = y;
+        return;
+    }
+    let Ok((player, player_tf)) = player_q.single() else {
         return;
     };
     let aspect = windows

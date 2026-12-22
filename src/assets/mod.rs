@@ -7,6 +7,10 @@
 
 #[allow(dead_code)]
 pub mod level1_prefabs;
+pub mod terrain_compat;
+pub mod terrain_mask;
+pub mod terrain_prefabs;
+pub mod terrain_sets;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -103,7 +107,7 @@ fn load_piece(root: &Path, def: PieceDef, images: &mut Assets<Image>, linear: bo
     }
 }
 
-fn load_list(
+pub(crate) fn load_list(
     root: &Path,
     defs: &[PieceDef],
     images: &mut Assets<Image>,
@@ -151,18 +155,10 @@ impl L1Background {
     }
 }
 
-/// Level 1 terrain (`DirtBlock` pieces, bridge, ladders) and foreground doodads.
-#[derive(Resource, Clone)]
+/// Level 1 terrain prefab sets, bridge, ladders and foreground doodads.
+#[derive(Resource)]
 pub struct L1TerrainSprites {
-    pub dirt_solid_deeps: Vec<L1Piece>,
-    pub dirt_solid_shallows: Vec<L1Piece>,
-    pub dirt_solid_deep_decorations: Vec<L1Piece>,
-    pub dirt_top_decorations: Vec<L1Piece>,
-    pub dirt_top_decorations_large: Vec<L1Piece>,
-    pub dirt_top_edges_open: Vec<L1Piece>,
-    pub dirt_bottom_decorations: Vec<L1Piece>,
-    pub dirt_left_edges_open: Vec<L1Piece>,
-    pub dirt_right_edges_open: Vec<L1Piece>,
+    pub sets: terrain_sets::TerrainSets,
     pub bridge: Option<L1Piece>,
     pub ladders: Vec<L1Piece>,
     pub trees: Vec<L1Piece>,
@@ -179,45 +175,7 @@ impl L1TerrainSprites {
         let mut ladders = load_list(root, level1_prefabs::LADDER_0, images, false);
         ladders.extend(load_list(root, level1_prefabs::LADDER_1, images, false));
         Self {
-            dirt_solid_deeps: load_list(root, level1_prefabs::DIRT_SOLIDDEEPS, images, false),
-            dirt_solid_shallows: load_list(root, level1_prefabs::DIRT_SOLIDSHALLOWS, images, false),
-            dirt_solid_deep_decorations: load_list(
-                root,
-                level1_prefabs::DIRT_SOLIDDEEPDECORATIONS,
-                images,
-                false,
-            ),
-            dirt_top_decorations: load_list(
-                root,
-                level1_prefabs::DIRT_TOPDECORATIONS,
-                images,
-                false,
-            ),
-            dirt_top_decorations_large: load_list(
-                root,
-                level1_prefabs::DIRT_TOPDECORATIONSLARGE,
-                images,
-                false,
-            ),
-            dirt_top_edges_open: load_list(root, level1_prefabs::DIRT_TOPEDGESOPEN, images, false),
-            dirt_bottom_decorations: load_list(
-                root,
-                level1_prefabs::DIRT_BOTTOMDECORATIONS,
-                images,
-                false,
-            ),
-            dirt_left_edges_open: load_list(
-                root,
-                level1_prefabs::DIRT_LEFTEDGESOPEN,
-                images,
-                false,
-            ),
-            dirt_right_edges_open: load_list(
-                root,
-                level1_prefabs::DIRT_RIGHTEDGESOPEN,
-                images,
-                false,
-            ),
+            sets: terrain_sets::TerrainSets::load(root, images),
             bridge: level1_prefabs::BRIDGE
                 .first()
                 .map(|&d| load_piece(root, d, images, false)),

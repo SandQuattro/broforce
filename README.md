@@ -14,6 +14,8 @@
 - `Makefile` — `run`, `dev`, `build`, `test`, `check`, `fmt`, `extract-assets`.
 - `scripts/extract_broforce_assets.py` — базовый пак из `/Applications/Broforce.app`: 48 бро, портреты, враги, звуки/музыка, 6 карт (`levels/*.map`), тайлы и фоны.
 - `scripts/extract_level1_prefabs.py` — префаб-композиты `Level1a` из `themeholders.assetbundle`: земля, мост, лестницы, дудады, параллакс, флаг, клетка; пишет `assets/local/env/l1/*`, `props/l1_*`, `assets/local/levels/level1a.full` и `src/assets/level1_prefabs.rs`.
+- `scripts/extract_rambro_prefabs.py` — оригинальные листы Rambro (`RAMBO_anim`, `RAMBRO_gun_anim`, `Bullet Friendly`).
+- `scripts/extract_terrain_prefabs.py` — префаб-массивы кирпича/камня, пещер, бигблока, дерева, бочек, лестниц, дверей и задних стен; пишет `assets/local/env/l1/terrain/*` и `src/assets/terrain_prefabs.rs`.
 - `assets/local/` — извлечённые ассеты (~77 МБ, 1135 файлов), **gitignored**, в git не коммитятся. Можно не пересоздавать; при необходимости пересобираются `make extract-assets`.
 - `src/main.rs` — пустая заглушка, чтобы `cargo check`/`cargo run` работали.
 - `src/assets/level1_prefabs.rs` — сгенерированная метадата пирсов (имена файлов, смещения, размеры).

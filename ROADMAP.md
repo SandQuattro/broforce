@@ -12,7 +12,8 @@
 
 - [x] **Фон `Level1a` (параллакс).** Бевевский каркас, BRGA-загрузчик, парсер `level1a.full`, окно с максимизацией по ширине экрана. Небо `sky`, облака-россыпь `parallaxClouds`, доодады 15–20/41, точные `ParallaxFollow`-факторы и формула из REA, порядок слоёв, старт камеры `(227, 168)` при `DefaultHalfWidth = 227`. Подробности — `.superpowers/plans/2026-12-22-2255-parallax-backdrop.md`.
 - [x] **Первый юнит — Rambro.** Оригинальные листы `RAMBO_anim`/`RAMBRO_gun_anim`/`Bullet Friendly`, покадровая анимация по правилам `TestVanDammeAnim` (idle/run/jump/fall, ружьё), физика и стрельба из констант префаба, коллайдер 10x19, спавн в `(9, 11)`, следование камеры. Террейн уровня 1 из `RAWFG`: точные правила земли `DirtBlock.ShowForeground`, мост, лестницы, передние дудады; камень/дерево/пещеры и задние стены пока заглушками. Подробности — `.superpowers/plans/2026-12-22-2315-rambro-unit.md`.
-- [ ] Следующий шаг: точные префабы камня/кирпича/пещер и задних стен, затем HUD/чекпоинты/враги.
+- [x] **Террейн `Level1a` 1-к-1, без заглушек.** Все префаб-массивы блоков извлечены (`extract_terrain_prefabs.py`); портированы `DirtBlock.ShowForeground`, `BrickBlock.ShowForeground`, `BrickBlockBig`, 256-масочный `ShowBrokenBackground` (кирпич и задние стены `EarthBehind`/`BrickBehind`), `Map.WasBlockEarth`, `IsBlockSolidTerrain`, `IsTerrainCompatible`, `PsuedoRandomValue`, выбор бочек/лестниц/дверей. Сверка с оригиналом: 82% пикселей террейна в пределах 10/255. Подробности — `.superpowers/plans/2026-12-22-2359-terrain-exact.md`.
+- [ ] Следующий шаг: HUD/чекпоинты/враги и разрушаемость тайлов.
 
 ## Что уже отреверсено (REA, `Assembly-CSharp.dll`)
 
