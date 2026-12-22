@@ -754,29 +754,6 @@ def extract_props_and_bosses(bank: dict[str, list[Image.Image]]) -> None:
     save_rgba("props/barrel.rgba", bank["explodingbarrel"][0].crop((0, 16, 16, 32)))
     save_rgba("props/barrel_lit.rgba", bank["explodingbarrel Warning"][0].crop((0, 16, 16, 32)))
 
-    # Bro cage (left 32x32 intact, broken = top/bottom sheared bars)
-    cage_sheet = pick_variant(bank["cage"], lambda im: 1000.0 if im.size == (64, 32) else 0.0)
-    cage_closed = cage_sheet.crop((0, 0, 32, 32)).resize((18, 18), Image.Resampling.NEAREST)
-    cage_broken = cage_closed.copy()
-    cb_px = cage_broken.load()
-    for y in range(4, 14):
-        for x in range(3, 15):
-            cb_px[x, y] = (0, 0, 0, 0)
-    save_rgba("props/cage_closed.rgba", cage_closed)
-    save_rgba("props/cage_broken.rgba", cage_broken)
-
-    # Checkpoint Flag (from SuperCheckpoint / AmericanFlagTiny!)
-    usa_flag = bank["AmericanFlagTiny"][0].crop((0, 0, 16, 16))
-    flag_down = Image.new("RGBA", (16, 24), (0, 0, 0, 0))
-    fd_px = flag_down.load()
-    for y in range(2, 24):
-        fd_px[3, y] = (140, 148, 158, 255)
-        fd_px[4, y] = (72, 78, 88, 255)
-    flag_up = flag_down.copy()
-    flag_up.alpha_composite(usa_flag.resize((11, 8), Image.Resampling.NEAREST), (5, 3))
-    save_rgba("props/flag_down.rgba", flag_down)
-    save_rgba("props/flag_up.rgba", flag_up)
-
     # Rescue Helicopter (side profile frame 5 of Helicopter_spin 2048x64 -> 128x64 cells!)
     heli_sheet = bank["Helicopter_spin"][0]
     heli_cell = heli_sheet.crop((5 * 128, 0, 6 * 128, 64))

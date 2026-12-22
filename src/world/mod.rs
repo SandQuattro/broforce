@@ -288,11 +288,12 @@ fn handle_load_level_requests(
     for &cpos in &spawn_data.cages {
         spawn_bro_cage(&mut commands, &sprites, cpos);
     }
-    if let Some(fpos) = spawn_data.checkpoint {
-        spawn_checkpoint(&mut commands, &sprites, fpos);
-    }
-    for &fpos in &spawn_data.extra_checkpoints {
-        spawn_checkpoint(&mut commands, &sprites, fpos);
+    for &fpos in spawn_data
+        .checkpoint
+        .iter()
+        .chain(&spawn_data.extra_checkpoints)
+    {
+        spawn_checkpoint(&mut commands, &sprites, &spawn_data.map, fpos);
     }
     spawn_helicopter(&mut commands, &sprites, spawn_data.helicopter);
     if let Some(evil_pos) = spawn_data.pure_evil {

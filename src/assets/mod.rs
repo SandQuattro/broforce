@@ -2,6 +2,7 @@ pub mod animation;
 pub mod audio;
 pub mod environment;
 pub mod portraits;
+pub(crate) mod rescue;
 pub mod sprites;
 pub mod vfx;
 

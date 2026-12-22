@@ -3989,7 +3989,7 @@ pub fn update_projectiles(
                             pos,
                             proj_half,
                             ctf.translation.truncate(),
-                            Vec2::splat(9.0),
+                            BroCage::HALF_SIZE,
                         )
                 })
             {
@@ -4315,7 +4315,7 @@ pub fn update_melee_slashes(
                         slash.pos,
                         slash.half_extents,
                         ctf.translation.truncate(),
-                        Vec2::splat(9.5),
+                        BroCage::HALF_SIZE,
                     )
                 {
                     rescue_bro_cage(
@@ -4502,12 +4502,19 @@ pub fn apply_actor_explosions(
 
         // Explosions also break Bro Cages!
         for (mut cage, ctf, mut csprite) in &mut cage_q {
-            if !cage.freed && ctf.translation.truncate().distance(ev.center) <= ev.radius + 8.0 {
+            if cage.freed {
+                continue;
+            }
+            let center = ctf.translation.truncate();
+            let closest = ev
+                .center
+                .clamp(center - BroCage::HALF_SIZE, center + BroCage::HALF_SIZE);
+            if closest.distance_squared(ev.center) <= ev.radius * ev.radius {
                 rescue_bro_cage(
                     &mut commands,
                     &mut cage,
                     &mut csprite,
-                    ctf.translation.truncate(),
+                    center,
                     &mut progress,
                     &mut shake,
                     &sprites,

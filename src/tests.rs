@@ -179,6 +179,100 @@ fn both_evacuations_require_a_jump_and_finish_with_a_replay() {
 }
 
 #[test]
+fn checkpoint_cloth_stays_visible_above_the_player() {
+    let mut app = game();
+    let id = player(&mut app);
+    let world = app.world_mut();
+    let flag = world
+        .query_filtered::<Entity, With<entities::props::CheckpointFlag>>()
+        .single(world)
+        .unwrap();
+    let pos = world::levels::build_level(0).checkpoint.unwrap();
+    let before = world.get::<Sprite>(flag).unwrap().image.clone();
+    world.get_mut::<Transform>(id).unwrap().translation = pos.extend(12.0);
+    frames(&mut app, 1);
+    let world = app.world();
+    let after = &world.get::<Sprite>(flag).unwrap().image;
+    let sprites = world.resource::<assets::GameSprites>();
+    assert!(sprites.flag_down.contains(&before));
+    assert!(sprites.flag_up.contains(after));
+    assert_eq!(world.resource::<GameProgress>().checkpoint_pos, pos);
+    for handle in sprites.flag_down.iter().chain(&sprites.flag_up) {
+        let image = world.resource::<Assets<Image>>().get(handle).unwrap();
+        let pixels = image.data.as_ref().unwrap().as_chunks::<4>().0;
+        let cloth_rows = pixels
+            .chunks_exact(image.width() as usize)
+            .take(image.height().saturating_sub(18) as usize)
+            .filter(|row| row.iter().filter(|p| p[3] > 127).count() >= 14)
+            .count();
+        assert!(cloth_rows >= 8, "only {cloth_rows} visible rows of cloth");
+    }
+}
+
+#[test]
+fn cage_has_a_visible_prisoner_until_rescued_at_ground_level() {
+    let mut app = game();
+    let id = player(&mut app);
+    let pos = world::levels::build_level(0).cages[0];
+    let world = app.world_mut();
+    let (cage, tf) = world
+        .query_filtered::<(Entity, &Transform), With<entities::props::BroCage>>()
+        .iter(world)
+        .find(|(_, tf)| tf.translation.x == pos.x)
+        .unwrap();
+    let center = tf.translation.truncate();
+    assert_eq!(center, pos);
+    let floor = center.y - constants::TILE_SIZE;
+    assert_eq!(floor % constants::TILE_SIZE, 0.0);
+    let has_prisoner = |app: &App| {
+        let sprite = app.world().get::<Sprite>(cage).unwrap();
+        let image = app
+            .world()
+            .resource::<Assets<Image>>()
+            .get(&sprite.image)
+            .unwrap();
+        assert_eq!(image.size(), UVec2::splat(32));
+        // Warm face and hands behind the bars, clear of the padlock and frame.
+        let pixels = image.data.as_ref().unwrap().as_chunks::<4>().0;
+        pixels.as_chunks::<32>().0[7..23]
+            .iter()
+            .flat_map(|row| &row[7..21])
+            .filter(|p| p[0] > 180 && p[1] > 85 && p[1] < 210 && p[2] < 150 && p[3] > 127)
+            .count()
+            > 20
+    };
+    assert!(has_prisoner(&app));
+    app.world_mut()
+        .get_mut::<Transform>(id)
+        .unwrap()
+        .translation = Vec3::new(center.x - 32.0, floor + constants::PLAYER_HALF_H, 12.0);
+    press(&mut app, KeyCode::KeyJ);
+    frames(&mut app, 8);
+    assert_eq!(app.world().resource::<GameProgress>().bros_rescued, 1);
+    assert!(!has_prisoner(&app));
+    press(&mut app, KeyCode::KeyR);
+    assert!(app.world().get::<Sprite>(cage).is_none());
+}
+
+#[test]
+fn blast_must_reach_the_cage_corner_and_can_only_rescue_once() {
+    let mut app = game();
+    let corner = world::levels::build_level(0).cages[0] + Vec2::splat(constants::TILE_SIZE);
+    for (radius, rescued) in [(4.9, 0), (5.0, 1), (6.0, 1)] {
+        app.world_mut().write_message(ExplosionEvent {
+            center: corner + Vec2::new(3.0, 4.0),
+            radius,
+            damage: 1,
+            damages_actors: true,
+            stun: 0.0,
+            shake_intensity: 0.0,
+        });
+        frames(&mut app, 1);
+        assert_eq!(app.world().resource::<GameProgress>().bros_rescued, rescued);
+    }
+}
+
+#[test]
 fn rescue_changes_crew_once_and_the_flag_controls_respawn() {
     let mut app = game();
     let id = player(&mut app);
@@ -3516,6 +3610,14 @@ fn extracted_level1a_matches_original_mission_1_layout_when_present() {
             >= 4,
         "expected rooftop crimson skull banners"
     );
+    for pos in lvl.checkpoint.iter().chain(&lvl.extra_checkpoints) {
+        assert!(
+            !decor
+                .iter()
+                .any(|d| d.kind == world::levels::DecorKind::OutpostBanner
+                    && TileMap::tile_to_world(d.tile_x, d.tile_y) == *pos)
+        );
+    }
 }
 
 #[test]
@@ -3536,6 +3638,14 @@ fn all_six_extracted_original_levels_load_cleanly_when_present() {
             !lvl.cages.is_empty(),
             "mission {idx} ({rel}) must have bro cages"
         );
+        for &center in &lvl.cages {
+            let (x, y) = TileMap::world_to_tile(center);
+            assert_eq!(center, Vec2::new(x as f32, y as f32) * constants::TILE_SIZE);
+            for col in [x - 1, x] {
+                assert!(lvl.map.is_solid(col, y - 2), "floating cage in {rel}");
+                assert!(!lvl.map.is_solid(col, y - 1) && !lvl.map.is_solid(col, y));
+            }
+        }
         assert!(
             lvl.checkpoint.is_some(),
             "mission {idx} ({rel}) must have checkpoints"

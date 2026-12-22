@@ -1,6 +1,8 @@
 use bevy::audio::{PlaybackMode, Volume};
 use bevy::prelude::*;
+use bevy::sprite::Anchor;
 
+use crate::assets::rescue::{FLAG_HEIGHT, FLAG_WIDTH, POLE_X};
 use crate::assets::{GameSprites, SoundBank};
 use crate::constants::{
     BARREL_BLAST_DAMAGE, BARREL_BLAST_RADIUS, BARREL_CHAIN_DELAY, BARREL_HALF_H, BARREL_HALF_W,
@@ -19,7 +21,7 @@ use crate::juice::{
 use crate::world::LevelWorld;
 use crate::world::levels::{DecorKind, EnemySpawnKind};
 use crate::world::physics::{aabb_overlaps, move_and_collide};
-use crate::world::tilemap::TileKind;
+use crate::world::tilemap::{TileKind, TileMap};
 
 pub const GENERATOR_HALF_W: f32 = 8.0;
 pub const GENERATOR_HALF_H: f32 = 8.0;
@@ -238,6 +240,10 @@ pub struct BroCage {
     pub freed: bool,
 }
 
+impl BroCage {
+    pub const HALF_SIZE: Vec2 = Vec2::splat(TILE_SIZE);
+}
+
 #[derive(Component)]
 pub struct CheckpointFlag {
     pub activated: bool,
@@ -290,12 +296,8 @@ pub fn spawn_bro_cage(commands: &mut Commands, sprites: &GameSprites, pos: Vec2)
     commands.spawn((
         LevelEntity,
         BroCage { freed: false },
-        Sprite {
-            image: sprites.cage_closed.clone(),
-            custom_size: Some(Vec2::new(18.0, 18.0)),
-            ..default()
-        },
-        Transform::from_xyz(pos.x, pos.y + 1.0, Z_PROPS),
+        Sprite::from_image(sprites.cage_closed.clone()),
+        Transform::from_xyz(pos.x, pos.y, Z_PROPS),
     ));
 }
 
@@ -318,16 +320,24 @@ pub fn spawn_pure_evil(commands: &mut Commands, sprites: &GameSprites, pos: Vec2
     ));
 }
 
-pub fn spawn_checkpoint(commands: &mut Commands, sprites: &GameSprites, pos: Vec2) {
+pub fn spawn_checkpoint(commands: &mut Commands, sprites: &GameSprites, map: &TileMap, pos: Vec2) {
+    // Some indoor checkpoints only have one or two tiles of headroom.
+    let (x, y) = TileMap::world_to_tile(pos);
+    let height = (1..=2)
+        .find(|dy| map.is_solid(x, y + dy))
+        .map_or(FLAG_HEIGHT as f32, |dy| dy as f32 * TILE_SIZE);
+    let size = Vec2::new(FLAG_WIDTH as f32, FLAG_HEIGHT as f32) * (height / FLAG_HEIGHT as f32);
     commands.spawn((
         LevelEntity,
         CheckpointFlag { activated: false },
         Sprite {
-            image: sprites.flag_down.clone(),
-            custom_size: Some(Vec2::new(16.0, 24.0)),
+            image: sprites.flag_down[0].clone(),
+            custom_size: Some(size),
             ..default()
         },
-        Transform::from_xyz(pos.x, pos.y + 4.0, Z_PROPS),
+        // Anchor the pole on the floor, independently of the size of the cloth.
+        Anchor(Vec2::new(POLE_X as f32 / FLAG_WIDTH as f32 - 0.5, -0.5)),
+        Transform::from_xyz(pos.x, pos.y - TILE_SIZE * 0.5, Z_PROPS),
     ));
 }
 
@@ -704,6 +714,7 @@ pub fn rescue_bro_cage(
 /// Activates checkpoint flag when the player runs past it.
 pub fn update_checkpoints(
     mut commands: Commands,
+    time: Res<Time>,
     mut progress: ResMut<GameProgress>,
     sprites: Res<GameSprites>,
     sounds: Res<SoundBank>,
@@ -715,19 +726,19 @@ pub fn update_checkpoints(
     };
     let ppos = ptf.translation.truncate();
 
+    let frame = (time.elapsed_secs() * 8.0) as usize % sprites.flag_up.len();
     for (mut flag, ftf, mut sprite) in &mut flag_q {
-        if flag.activated {
-            continue;
-        }
-        if aabb_overlaps(
-            ppos,
-            Vec2::new(PLAYER_HALF_W, PLAYER_HALF_H),
-            ftf.translation.truncate(),
-            Vec2::new(12.0, 16.0),
-        ) {
+        let base = ftf.translation.truncate();
+        if !flag.activated
+            && aabb_overlaps(
+                ppos,
+                Vec2::new(PLAYER_HALF_W, PLAYER_HALF_H),
+                base + Vec2::Y * 12.0,
+                Vec2::new(12.0, 16.0),
+            )
+        {
             flag.activated = true;
-            sprite.image = sprites.flag_up.clone();
-            progress.checkpoint_pos = ftf.translation.truncate() + Vec2::new(0.0, 4.0);
+            progress.checkpoint_pos = base + Vec2::Y * (TILE_SIZE * 0.5);
             progress.checkpoint_reached = true;
             progress.special_charges = (progress.special_charges + 1).min(3);
             progress.score += 250;
@@ -740,13 +751,21 @@ pub fn update_checkpoints(
                 &mut commands,
                 &sprites,
                 &mut progress,
-                ftf.translation.truncate() + Vec2::new(0.0, 8.0),
+                base + Vec2::Y * 20.0,
                 14,
                 Color::srgb(1.0, 0.3, 0.3),
                 100.0,
                 0.45,
             );
             sounds.play(&mut commands, sounds.checkpoint.clone(), 0.5);
+        }
+        let frames = if flag.activated {
+            &sprites.flag_up
+        } else {
+            &sprites.flag_down
+        };
+        if sprite.image != frames[frame] {
+            sprite.image = frames[frame].clone();
         }
     }
 }

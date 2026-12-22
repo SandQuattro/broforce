@@ -8,6 +8,7 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 use crate::assets::animation::{AnimationBank, CharacterFrames};
 use crate::assets::environment::EnvironmentSprites;
+use crate::assets::rescue;
 use crate::assets::vfx::VfxSprites;
 
 const BRGA_MAGIC: &[u8; 4] = b"BRGA";
@@ -154,8 +155,8 @@ pub struct GameSprites {
     pub generator_broken: Handle<Image>,
     pub cage_closed: Handle<Image>,
     pub cage_broken: Handle<Image>,
-    pub flag_down: Handle<Image>,
-    pub flag_up: Handle<Image>,
+    pub flag_down: [Handle<Image>; 4],
+    pub flag_up: [Handle<Image>; 4],
     pub helicopter: Handle<Image>,
     pub rotor: Handle<Image>,
     pub rope_ladder: Handle<Image>,
@@ -187,7 +188,7 @@ pub struct GameSprites {
     pub bg_trees: Handle<Image>,
 }
 
-/// Minimal RGBA canvas used exclusively by the bitmap HUD / menu renderer (`src/hud.rs`).
+/// Pixel canvas for the bitmap HUD and procedural props.
 pub(crate) struct Canvas {
     w: usize,
     h: usize,
@@ -223,7 +224,7 @@ impl Canvas {
     }
 }
 
-/// Loads all 452 extracted Broforce textures from `assets/local/`.
+/// Build the sprite bank once, including procedural rescue props.
 pub fn load_all_sprites(root: &Path, images: &mut Assets<Image>) -> GameSprites {
     let env = EnvironmentSprites {
         grass_tiles: std::array::from_fn(|m| {
@@ -349,10 +350,10 @@ pub fn load_all_sprites(root: &Path, images: &mut Assets<Image>) -> GameSprites 
         barrel_lit: load_handle(root, "props/barrel_lit.rgba", images),
         generator_active: load_handle(root, "props/generator_active.rgba", images),
         generator_broken: load_handle(root, "props/generator_broken.rgba", images),
-        cage_closed: load_handle(root, "props/cage_closed.rgba", images),
-        cage_broken: load_handle(root, "props/cage_broken.rgba", images),
-        flag_down: load_handle(root, "props/flag_down.rgba", images),
-        flag_up: load_handle(root, "props/flag_up.rgba", images),
+        cage_closed: images.add(rescue::cage(false)),
+        cage_broken: images.add(rescue::cage(true)),
+        flag_down: std::array::from_fn(|i| images.add(rescue::flag(false, i))),
+        flag_up: std::array::from_fn(|i| images.add(rescue::flag(true, i))),
         helicopter: load_handle(root, "props/helicopter.rgba", images),
         rotor: load_handle(root, "props/rotor.rgba", images),
         rope_ladder: load_handle(root, "props/rope_ladder.rgba", images),

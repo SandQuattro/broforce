@@ -4,6 +4,7 @@ use std::fs;
 use bevy::math::Vec2;
 
 use crate::assets::sprites::local_assets_dir;
+use crate::constants::TILE_SIZE;
 use crate::world::BackwallKind;
 use crate::world::collapse::find_unsupported_wood;
 use crate::world::tilemap::{TileKind, TileMap};
@@ -420,7 +421,8 @@ pub fn try_load_extracted_mission(index: usize) -> Option<LevelSpawnData> {
                     variant: var,
                 });
             }
-            1 => cages.push(wpos),
+            // Map records point at the upper-left tile of a 2x2 cell.
+            1 => cages.push(wpos + Vec2::new(0.5, -0.5) * TILE_SIZE),
             3 => checkpoints.push(wpos),
             4 => {
                 // PureEvil Devil / Evil General objective -> helicopter extraction LZ right above!
@@ -516,6 +518,12 @@ pub fn try_load_extracted_mission(index: usize) -> Option<LevelSpawnData> {
             _ => {}
         }
     }
+
+    // A checkpoint takes precedence over a decorative banner on the same pole.
+    decor.retain(|d| {
+        d.kind != DecorKind::OutpostBanner
+            || !checkpoints.contains(&TileMap::tile_to_world(d.tile_x, d.tile_y))
+    });
 
     // Convert any single crate resting only on a barrel or floating prop into decorative BgCrate
     // so structural collapse never triggers prematurely on load.
@@ -682,7 +690,8 @@ pub fn validate_mission(spec: &MissionSpec) -> Result<LevelSpawnData, LevelValid
                 'A' => air_boss_spawn = Some(world_pos),
                 'G' => generators.push(world_pos),
                 'B' => barrels.push(world_pos),
-                'C' => cages.push(world_pos),
+                // ASCII marks the middle of the bottom row.
+                'C' => cages.push(world_pos + Vec2::Y * (TILE_SIZE * 0.5)),
                 'g' => enemies.push((world_pos, EnemySpawnKind::Grunt)),
                 'd' => enemies.push((world_pos, EnemySpawnKind::Bomber)),
                 'k' => enemies.push((world_pos, EnemySpawnKind::Heavy)),
