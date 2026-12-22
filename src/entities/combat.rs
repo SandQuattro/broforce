@@ -14,8 +14,8 @@ use crate::entities::props::{
 };
 use crate::game_state::{ExplosionEvent, GameProgress, GameState, LevelEntity, TimeSlow};
 use crate::juice::{
-    Hitstop, ScreenShake, spawn_bullet_chips, spawn_burst_particles, spawn_shell_casing,
-    spawn_smoke_puff, spawn_tile_debris,
+    Hitstop, ScreenShake, spawn_bullet_chips, spawn_burst_particles, spawn_rocket_flame_puff,
+    spawn_shell_casing, spawn_tile_debris,
 };
 use crate::world::LevelWorld;
 use crate::world::collapse::WorldDynamics;
@@ -3499,13 +3499,19 @@ pub fn update_projectiles(
             };
         }
 
-        // Rocket smoke trail & slight acceleration
+        // Rocket fiery exhaust plume & acceleration (matches original Broforce!)
         if proj.kind == ProjectileKind::Rocket {
             proj.vel *= 1.0 + 0.65 * dt;
             proj.smoke_timer -= dt;
             if proj.smoke_timer <= 0.0 {
-                proj.smoke_timer = 0.03;
-                spawn_smoke_puff(&mut commands, &sprites, tf.translation.truncate());
+                proj.smoke_timer = 0.02;
+                spawn_rocket_flame_puff(
+                    &mut commands,
+                    &sprites,
+                    &mut progress,
+                    tf.translation.truncate(),
+                    proj.vel,
+                );
             }
         }
 

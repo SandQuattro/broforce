@@ -160,7 +160,6 @@ pub struct GameSprites {
     pub bomerang: Handle<Image>,
     pub shockwave: Handle<Image>,
     pub slash: Handle<Image>,
-    pub explosion_core: Handle<Image>,
     pub particle_square: Handle<Image>,
 
     // Parallax backdrops
@@ -221,6 +220,7 @@ pub fn load_all_sprites(root: &Path, images: &mut Assets<Image>) -> GameSprites 
             load_handle(root, &format!("env/stone_{m}.rgba"), images)
         }),
         wood_bridge: load_handle(root, "env/wood_bridge.rgba", images),
+        wood_bridge_rail: load_handle(root, "env/wood_bridge_rail.rgba", images),
         wood_crate: load_handle(root, "env/wood_crate.rgba", images),
         dirt_cracked: load_handle(root, "env/dirt_cracked.rgba", images),
         stone_cracked: load_handle(root, "env/stone_cracked.rgba", images),
@@ -257,7 +257,9 @@ pub fn load_all_sprites(root: &Path, images: &mut Assets<Image>) -> GameSprites 
         fire_ball: std::array::from_fn(|i| {
             load_handle(root, &format!("vfx/fireball_{i}.rgba"), images)
         }),
+        blast_flash: load_handle(root, "vfx/blast_flash.rgba", images),
         blast_ring: load_handle(root, "vfx/ring_0.rgba", images),
+        spark_fire: load_handle(root, "vfx/spark_fire.rgba", images),
         shrapnel_dirt: load_handle(root, "vfx/shrapnel_dirt.rgba", images),
         shrapnel_grass: load_handle(root, "vfx/shrapnel_grass.rgba", images),
         shrapnel_wood: [
@@ -344,7 +346,6 @@ pub fn load_all_sprites(root: &Path, images: &mut Assets<Image>) -> GameSprites 
         shockwave: load_handle(root, "proj/shockwave.rgba", images),
         beacon: load_handle(root, "proj/beacon.rgba", images),
         slash: load_handle(root, "proj/slash.rgba", images),
-        explosion_core: load_handle(root, "proj/explosion_core.rgba", images),
         particle_square: load_handle(root, "proj/particle_square.rgba", images),
         rc_car: load_handle(root, "proj/rc_car.rgba", images),
         chakram: load_handle(root, "proj/chakram.rgba", images),

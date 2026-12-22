@@ -5,8 +5,10 @@ use bevy::prelude::*;
 #[derive(Clone)]
 pub struct VfxSprites {
     pub smoke_cloud: [Handle<Image>; 6],
-    pub fire_ball: [Handle<Image>; 8],
+    pub fire_ball: [Handle<Image>; 12],
+    pub blast_flash: Handle<Image>,
     pub blast_ring: Handle<Image>,
+    pub spark_fire: Handle<Image>,
     pub shrapnel_dirt: Handle<Image>,
     pub shrapnel_grass: Handle<Image>,
     pub shrapnel_wood: [Handle<Image>; 2],

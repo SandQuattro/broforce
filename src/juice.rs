@@ -762,6 +762,33 @@ pub fn spawn_smoke_puff(commands: &mut Commands, sprites: &GameSprites, pos: Vec
     ));
 }
 
+/// Roaring orange-yellow flame plume trailing behind a flying rocket (matches original Broforce!).
+pub fn spawn_rocket_flame_puff(
+    commands: &mut Commands,
+    sprites: &GameSprites,
+    progress: &mut GameProgress,
+    pos: Vec2,
+    vel: Vec2,
+) {
+    let back = -vel.normalize_or_zero();
+    let jitter = Vec2::new(progress.range_f32(-2.0, 2.0), progress.range_f32(-2.5, 2.5));
+    commands.spawn((
+        LevelEntity,
+        Sprite {
+            image: sprites.vfx.fire_ball[1].clone(),
+            custom_size: Some(Vec2::splat(progress.range_f32(13.0, 18.0))),
+            ..default()
+        },
+        AnimatedFrames {
+            frames: sprites.vfx.fire_ball[1..8].to_vec(),
+        },
+        Transform::from_translation((pos + back * 6.0 + jitter).extend(Z_FX + 0.2)),
+        Particle::new(back * 26.0 + Vec2::Y * 14.0, 0.22, -12.0, 0.22)
+            .with_drag(4.0)
+            .with_fade_start(0.72),
+    ));
+}
+
 /// Full Broforce enemy gib explosion:
 /// - All 4 real severed Mook body parts (`gib_head`, `gib_torso`, `gib_arm`, `gib_leg`) bouncing
 ///   and tumbling across the terrain, painting blood onto blocks they strike!
@@ -888,17 +915,32 @@ pub fn spawn_explosion_fx(
             .with_rotation(Quat::from_rotation_z(progress.range_f32(0.0, TAU))),
     ));
 
-    // 2. Instant white-gold blast core flash
+    // 2. Blinding pure-white circular flash core (matches original WhiteBallsExplosion beat 0!)
     commands.spawn((
         LevelEntity,
         Sprite {
-            image: sprites.explosion_core.clone(),
-            custom_size: Some(Vec2::splat(radius * 1.25)),
+            image: sprites.vfx.blast_flash.clone(),
+            custom_size: Some(Vec2::splat(radius * 1.48)),
             ..default()
         },
-        Transform::from_translation(pos.extend(Z_FX + 1.5)),
-        Particle::new(Vec2::ZERO, 0.12, 0.0, 0.48).with_fade_start(0.25),
+        Transform::from_translation(pos.extend(Z_FX + 1.65)),
+        Particle::new(Vec2::ZERO, 0.085, 0.0, 0.42).with_fade_start(0.45),
     ));
+    if radius >= 34.0 {
+        for i in 0..2 {
+            let off = Vec2::from_angle(progress.range_f32(0.0, TAU)) * (radius * 0.34);
+            commands.spawn((
+                LevelEntity,
+                Sprite {
+                    image: sprites.vfx.blast_flash.clone(),
+                    custom_size: Some(Vec2::splat(radius * (0.95 + i as f32 * 0.22))),
+                    ..default()
+                },
+                Transform::from_translation((pos + off).extend(Z_FX + 1.55)),
+                Particle::new(off * 1.5, 0.095, 0.0, 0.35).with_fade_start(0.4),
+            ));
+        }
+    }
 
     // 3. Expanding bright yellow Broforce shockwave rings
     let ring_count = if radius >= 36.0 { 3 } else { 2 };
@@ -926,13 +968,13 @@ pub fn spawn_explosion_fx(
     }
 
     // 4. Sequentially animated Broforce `smoke1` clouds (layered behind the fireballs)
-    let smoke_count = if radius >= 36.0 { 9 } else { 5 };
+    let smoke_count = if radius >= 36.0 { 7 } else { 4 };
     let smoke_seq = sprites.vfx.smoke_cloud.to_vec();
     for i in 0..smoke_count {
         let angle = (i as f32 / smoke_count as f32) * TAU + progress.range_f32(-0.35, 0.35);
         let dir = Vec2::from_angle(angle);
-        let dist = radius * progress.range_f32(0.12, 0.54);
-        let size = progress.range_f32(15.0, 24.0) * scale_factor;
+        let dist = radius * progress.range_f32(0.12, 0.52);
+        let size = progress.range_f32(16.0, 25.0) * scale_factor;
         commands.spawn((
             LevelEntity,
             Sprite {
@@ -946,7 +988,7 @@ pub fn spawn_explosion_fx(
             },
             Transform::from_translation((pos + dir * dist).extend(Z_FX - 0.8 - i as f32 * 0.02)),
             Particle::new(
-                dir * progress.range_f32(42.0, 104.0) + Vec2::Y * 26.0,
+                dir * progress.range_f32(38.0, 96.0) + Vec2::Y * 24.0,
                 progress.range_f32(0.48, 0.78),
                 -22.0,
                 0.24,
@@ -956,22 +998,26 @@ pub fn spawn_explosion_fx(
         ));
     }
 
-    // 5. Sequentially animated 8-frame Broforce `ExplosionSmallBall` fireballs layered OVER smoke
-    let fire_count = if radius >= 36.0 { 10 } else { 6 };
+    // 5. Iconic 12-frame 64x64 Broforce `ExplosionBallFlame` (golden-orange lobes -> ember smoke!)
+    let fire_count = if radius >= 36.0 { 6 } else { 4 };
     let fire_seq = sprites.vfx.fire_ball.to_vec();
     for i in 0..fire_count {
-        let angle = (i as f32 / fire_count as f32) * TAU + progress.range_f32(-0.28, 0.28);
+        let angle = (i as f32 / fire_count as f32) * TAU + progress.range_f32(-0.3, 0.3);
         let dir = Vec2::from_angle(angle);
-        let fast_tongue = i % 3 == 0;
-        let speed = if fast_tongue {
-            progress.range_f32(105.0, 175.0)
+        let offset = if i == 0 {
+            Vec2::ZERO
         } else {
-            progress.range_f32(32.0, 86.0)
+            dir * radius * progress.range_f32(0.22, 0.48)
         };
-        let size = (if fast_tongue {
-            progress.range_f32(15.0, 22.0)
+        let speed = if i == 0 {
+            8.0
         } else {
-            progress.range_f32(21.0, 30.0)
+            progress.range_f32(24.0, 74.0)
+        };
+        let size = (if i == 0 {
+            progress.range_f32(46.0, 56.0)
+        } else {
+            progress.range_f32(32.0, 44.0)
         }) * scale_factor;
         commands.spawn((
             LevelEntity,
@@ -984,39 +1030,52 @@ pub fn spawn_explosion_fx(
             AnimatedFrames {
                 frames: fire_seq.clone(),
             },
-            Transform::from_translation(
-                (pos + dir * radius * 0.18).extend(Z_FX + 0.4 + i as f32 * 0.02),
-            ),
+            Transform::from_translation((pos + offset).extend(Z_FX + 0.55 + i as f32 * 0.03)),
             Particle::new(
-                dir * speed + Vec2::Y * 16.0,
-                progress.range_f32(0.28, 0.46),
-                -10.0,
-                0.2,
+                dir * speed + Vec2::Y * 14.0,
+                progress.range_f32(0.42, 0.62),
+                -8.0,
+                0.12,
             )
-            .with_drag(4.8)
-            .with_fade_start(0.82),
+            .with_drag(4.4)
+            .with_fade_start(0.88),
         ));
     }
 
-    // 6. Hot glowing embers & sparks shooting outward
-    spawn_burst_particles(
-        commands,
-        sprites,
-        progress,
-        pos,
-        22,
-        Color::srgb(1.0, 0.9, 0.28),
-        275.0,
-        0.5,
-    );
-    spawn_burst_particles(
-        commands,
-        sprites,
-        progress,
-        pos,
-        10,
-        Color::srgb(1.0, 0.42, 0.12),
-        195.0,
-        0.58,
-    );
+    // 6. Real colliding fiery Broforce pixel sparks (`SparkBitFire`) bouncing across craters!
+    let spark_count = if radius >= 36.0 { 26 } else { 14 };
+    for i in 0..spark_count {
+        let angle = progress.range_f32(0.0, TAU);
+        let speed = progress.range_f32(125.0, 320.0);
+        let color = match i % 3 {
+            0 => Color::srgb(1.0, 0.96, 0.48),
+            1 => Color::srgb(1.0, 0.56, 0.14),
+            _ => Color::srgb(1.0, 1.0, 0.9),
+        };
+        commands.spawn((
+            LevelEntity,
+            PhysicsDebris {
+                vel: Vec2::from_angle(angle) * speed + Vec2::Y * 55.0,
+                gravity_scale: 0.72,
+                restitution: 0.55,
+                friction: 0.65,
+                angular_vel: progress.range_f32(-18.0, 18.0),
+                age: 0.0,
+                max_age: progress.range_f32(0.35, 0.78),
+                settled: false,
+                leaves_blood: false,
+                half_h: 1.0,
+            },
+            Sprite {
+                image: sprites.vfx.spark_fire.clone(),
+                color,
+                custom_size: Some(Vec2::new(
+                    progress.range_f32(2.0, 4.0),
+                    progress.range_f32(1.5, 2.5),
+                )),
+                ..default()
+            },
+            Transform::from_translation(pos.extend(Z_FX + 1.4)),
+        ));
+    }
 }

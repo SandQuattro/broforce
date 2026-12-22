@@ -228,6 +228,23 @@ fn handle_load_level_requests(
                         Transform::from_xyz(pos.x, pos.y, Z_TILES),
                     ))
                     .id();
+                // Attach wooden bridge top handrail on open horizontal bridge decks
+                if cell.kind == TileKind::Wood
+                    && !spawn_data.map.get_kind(x as i32, y as i32 + 1).is_solid()
+                    && (spawn_data.map.get_kind(x as i32 - 1, y as i32) == TileKind::Wood
+                        || spawn_data.map.get_kind(x as i32 + 1, y as i32) == TileKind::Wood)
+                {
+                    commands.entity(entity).with_children(|p| {
+                        p.spawn((
+                            Sprite {
+                                image: sprites.env.wood_bridge_rail.clone(),
+                                custom_size: Some(Vec2::new(TILE_SIZE, 8.0)),
+                                ..default()
+                            },
+                            Transform::from_xyz(0.0, TILE_SIZE * 0.5 + 3.5, -0.4),
+                        ));
+                    });
+                }
                 level_world.tile_entities.insert((x, y), entity);
             }
         }
@@ -505,7 +522,7 @@ fn spawn_explicit_decor(
                 )
             }
             DecorKind::SpawnTruck => {
-                let s = Vec2::new(64.0, 42.0);
+                let s = Vec2::new(72.0, 48.0);
                 (
                     sprites.env.spawn_truck.clone(),
                     s,
@@ -806,36 +823,36 @@ fn spawn_parallax_backdrop(
             Transform::from_xyz(bx, sky_h * 0.5 - 64.0, Z_BG_FAR),
         ));
 
-        // Distant misty tropical mountains & cliffs
+        // Distant hazy pale-blue jungle silhouettes rising behind cliffs & truck
         commands.spawn((
             LevelEntity,
             ParallaxLayer {
-                factor: 0.22,
+                factor: 0.20,
                 base_x: bx,
             },
             Sprite {
                 image: sprites.bg_mountains.clone(),
                 color: mtn_tint,
-                custom_size: Some(Vec2::new(strip_w, 256.0)),
+                custom_size: Some(Vec2::new(strip_w, 300.0)),
                 ..default()
             },
-            Transform::from_xyz(bx, 118.0, Z_BG_MID),
+            Transform::from_xyz(bx, 222.0, Z_BG_MID),
         ));
 
-        // Midground misty teal-blue jungle canopy & palms
+        // Midground rich teal-blue jungle canopy & palm treeline behind bridges & chasms
         commands.spawn((
             LevelEntity,
             ParallaxLayer {
-                factor: 0.42,
+                factor: 0.40,
                 base_x: bx,
             },
             Sprite {
                 image: sprites.bg_trees.clone(),
                 color: tree_tint,
-                custom_size: Some(Vec2::new(strip_w, 192.0)),
+                custom_size: Some(Vec2::new(strip_w, 288.0)),
                 ..default()
             },
-            Transform::from_xyz(bx, 86.0, Z_BG_NEAR),
+            Transform::from_xyz(bx, 152.0, Z_BG_NEAR),
         ));
     }
 }

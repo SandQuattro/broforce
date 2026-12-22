@@ -292,51 +292,53 @@ def make_portrait_26(
 def extract_parallax(bank: dict[str, list[Image.Image]]) -> None:
     p = bank["parallax_Jungle_Daylight"][0]
 
-    # 1. Sky gradient + original billowing cumulus clouds (512x512)
+    # 1. Bright Broforce tropical sky gradient + soft stylized pixel clouds (512x512)
     sky = Image.new("RGBA", (512, 512))
     grad = p.crop((390, 0, 500, 256)).resize((512, 512), Image.Resampling.NEAREST)
     sky.alpha_composite(grad)
     cloud_strip = p.crop((0, 64, 192, 160))
-    for cx, cy in [(18, 224), (174, 246), (326, 214)]:
+    for cx, cy in [(14, 152), (176, 174), (332, 144)]:
         sky.alpha_composite(cloud_strip, (cx, cy))
     save_rgba("env/bg_sky.rgba", sky)
 
-    # 2. Far misty light-blue & mid-blue jungle islands + distant towers (512x256)
-    mtns = Image.new("RGBA", (512, 256), (0, 0, 0, 0))
+    # 2. Far hazy pale-blue & mid-blue jungle silhouettes rising behind cliffs (512x300)
+    mtns = Image.new("RGBA", (512, 300), (0, 0, 0, 0))
     far_1 = p.crop((512, 148, 622, 356))
     far_2 = p.crop((634, 148, 742, 356))
     far_3 = p.crop((754, 148, 862, 356))
-    for img_part, x, y in [(far_1, 6, 48), (far_2, 178, 36), (far_3, 352, 46)]:
+    for img_part, x, y in [(far_1, 0, 12), (far_2, 136, 4), (far_3, 272, 14), (far_1, 396, 8)]:
         mtns.alpha_composite(img_part, (x, y))
     mid_hill_a = p.crop((516, 356, 766, 486))
     mid_hill_b = p.crop((772, 356, 1020, 486))
-    mtns.alpha_composite(mid_hill_a, (0, 126))
-    mtns.alpha_composite(mid_hill_b, (256, 126))
-    # Distant misty watchtowers from bottom-right of parallax_Jungle_Daylight
-    far_tower = p.crop((820, 710, 912, 850))
-    mtns.alpha_composite(far_tower, (132, 116))
-    mtns.alpha_composite(far_tower, (404, 120))
+    mtns.alpha_composite(mid_hill_a, (0, 118))
+    mtns.alpha_composite(mid_hill_b, (256, 118))
+    # Solid hazy blue valley base below distant hills
+    mid_fill = Image.new("RGBA", (512, 64), (82, 136, 186, 255))
+    mtns.alpha_composite(mid_fill, (0, 236))
     save_rgba("env/bg_mountains.rgba", mtns)
 
-    # 3. Near dark-blue misty jungle canopy, ruins, palms & outpost towers (512x192)
-    trees = Image.new("RGBA", (512, 192), (0, 0, 0, 0))
+    # 3. Near dark teal-blue tropical jungle canopy & dense palm treeline (512x288)
+    trees = Image.new("RGBA", (512, 288), (0, 0, 0, 0))
     dark_1 = p.crop((0, 360, 138, 514))
     dark_2 = p.crop((140, 360, 276, 514))
     dark_3 = p.crop((280, 360, 412, 514))
-    # Anchor dense jungle foliage cleanly along the lower horizon so no island base floats in sky
-    trees.alpha_composite(dark_1, (0, 62))
-    trees.alpha_composite(dark_2, (132, 56))
-    trees.alpha_composite(dark_3, (264, 64))
-    trees.alpha_composite(dark_1, (382, 58))
-    # Fill lower base solid deep jungle blue so chasm bottoms stay rich and grounded
-    base_fill = Image.new("RGBA", (512, 54), (24, 58, 90, 255))
-    trees.alpha_composite(base_fill, (0, 138))
-    # Midground palms & watchtowers from sheet
+    # Upper horizon treeline rising behind truck, palms, and cliffs
+    trees.alpha_composite(dark_1, (0, 18))
+    trees.alpha_composite(dark_2, (124, 12))
+    trees.alpha_composite(dark_3, (252, 20))
+    trees.alpha_composite(dark_1, (376, 14))
+    # Midground palm silhouettes along the treeline
     palm_row = p.crop((190, 566, 444, 672))
-    trees.alpha_composite(palm_row, (44, 92))
-    trees.alpha_composite(palm_row, (282, 94))
-    tower_dark = p.crop((568, 704, 646, 850))
-    trees.alpha_composite(tower_dark, (238, 52))
+    trees.alpha_composite(palm_row, (28, 76))
+    trees.alpha_composite(palm_row, (268, 80))
+    # Deep chasm foliage beneath bridges (lush layered canopies — ZERO flat horizontal bar!)
+    deep_1 = ImageEnhance.Brightness(dark_2).enhance(0.76)
+    deep_2 = ImageEnhance.Brightness(dark_3).enhance(0.74)
+    deep_3 = ImageEnhance.Brightness(dark_1).enhance(0.72)
+    trees.alpha_composite(deep_1, (0, 138))
+    trees.alpha_composite(deep_2, (132, 134))
+    trees.alpha_composite(deep_3, (260, 142))
+    trees.alpha_composite(deep_1, (382, 136))
     save_rgba("env/bg_trees.rgba", trees)
 
 
@@ -351,12 +353,12 @@ def extract_terrain_and_decor(
     )
     tbe = bank["temple_bricks_Edges"][0]  # 128x128
 
-    # Interior earth tile variants from jungle_dirt top-left 4x3 block
+    # Interior earth tile variants from jungle_dirt top-left 4x3 block (warm original daylight lift!)
     earth_variants = [
-        jd.crop((0, 0, 16, 16)),
-        jd.crop((16, 0, 32, 16)),
-        jd.crop((32, 0, 48, 16)),
-        jd.crop((16, 16, 32, 32)),
+        ImageEnhance.Brightness(jd.crop((0, 0, 16, 16))).enhance(1.14),
+        ImageEnhance.Brightness(jd.crop((16, 0, 32, 16))).enhance(1.14),
+        ImageEnhance.Brightness(jd.crop((32, 0, 48, 16))).enhance(1.14),
+        ImageEnhance.Brightness(jd.crop((16, 16, 32, 32))).enhance(1.14),
     ]
     for i, ev in enumerate(earth_variants):
         save_rgba(f"env/dirt_inner_{i}.rgba", ev)
@@ -465,9 +467,12 @@ def extract_terrain_and_decor(
     bedrock = ImageEnhance.Brightness(earth_variants[0]).enhance(0.55)
     save_rgba("env/bedrock.rgba", bedrock)
 
-    # Recessed backwalls directly from real Broforce dark earth & temple_bricks_Dark sheets!
-    bw_earth_0 = ImageEnhance.Brightness(earth_variants[0]).enhance(0.52)
-    bw_earth_1 = ImageEnhance.Brightness(earth_variants[2]).enhance(0.52)
+    # Recessed cave earth backwalls directly from original jungle_destroyeddirt!
+    jdd = bank["jungle_destroyeddirt"][0]
+    bw_earth_0 = Image.new("RGBA", (16, 16), (20, 20, 13, 255))
+    bw_earth_0.alpha_composite(ImageEnhance.Brightness(jdd.crop((16, 16, 32, 32))).enhance(0.82))
+    bw_earth_1 = Image.new("RGBA", (16, 16), (20, 20, 13, 255))
+    bw_earth_1.alpha_composite(ImageEnhance.Brightness(jdd.crop((112, 16, 128, 32))).enhance(0.82))
     save_rgba("env/backwall_earth_0.rgba", bw_earth_0)
     save_rgba("env/backwall_earth_1.rgba", bw_earth_1)
 
@@ -494,6 +499,16 @@ def extract_terrain_and_decor(
     )
     wood_bridge = br_sheet.crop((0, 176, 16, 192))
     save_rgba("env/wood_bridge.rgba", wood_bridge)
+
+    # Matching wooden bridge top handrail (horizontal beam + fence posts sitting above the deck!)
+    rail = Image.new("RGBA", (16, 8), (0, 0, 0, 0))
+    deck_strip = wood_bridge.crop((0, 0, 16, 3))
+    rail.alpha_composite(deck_strip, (0, 2))
+    rpx = rail.load()
+    for px_x in (2, 3, 12, 13):
+        for py_y in range(1, 8):
+            rpx[px_x, py_y] = (138, 102, 66, 255) if px_x in (2, 12) else (78, 52, 32, 255)
+    save_rgba("env/wood_bridge_rail.rgba", rail)
 
     wood_crate = bank["crate"][0].crop((0, 0, 16, 16))
     save_rgba("env/wood_crate.rgba", wood_crate)
@@ -555,18 +570,16 @@ def extract_terrain_and_decor(
     sf_bb = sf_cell.getbbox() or (4, 0, 28, 32)
     save_rgba("env/outpost_banner.rgba", sf_cell.crop(sf_bb).resize((20, 26), Image.Resampling.NEAREST))
 
-    # Iconic opening-cliff skull transport truck directly from MookTruck (-390971916167279851)!
-    mook_truck = by_id.get(-390971916167279851) or bank["MookTruck"][0]
-    truck_cell = mook_truck.crop((0, 14, 72, 64))
-    t_bb = truck_cell.getbbox() or (0, 0, 72, 50)
-    truck_facing_right = truck_cell.crop(t_bb).transpose(Image.Transpose.FLIP_LEFT_RIGHT)
-    save_rgba("env/spawn_truck.rgba", truck_facing_right.resize((64, 42), Image.Resampling.NEAREST))
+    # Authentic friendly US-flag Broforce delivery truck directly from `Truck` (1113x128)!
+    # Frame 10 (963..1054) is the pristine opening-cliff truck; frame 0 (2..93) is the battle-bloodied state!
+    bro_truck = bank["Truck"][0]
+    truck_clean = bro_truck.crop((963, 0, 1054, 64))
+    tc_bb = truck_clean.getbbox() or (0, 8, 91, 64)
+    save_rgba("env/spawn_truck.rgba", truck_clean.crop(tc_bb).resize((72, 48), Image.Resampling.NEAREST))
 
-    # Wrecked/bloodied skull transport truck from MookTruck damaged frame (160, 14, 232, 64)!
-    truck_dmg = mook_truck.crop((160, 14, 232, 64))
-    td_bb = truck_dmg.getbbox() or (0, 0, 72, 50)
-    truck_dmg_right = truck_dmg.crop(td_bb).transpose(Image.Transpose.FLIP_LEFT_RIGHT)
-    save_rgba("env/spawn_truck_wrecked.rgba", truck_dmg_right.resize((64, 42), Image.Resampling.NEAREST))
+    truck_wreck = bro_truck.crop((2, 0, 93, 64))
+    tw_bb = truck_wreck.getbbox() or (0, 8, 91, 64)
+    save_rgba("env/spawn_truck_wrecked.rgba", truck_wreck.crop(tw_bb).resize((72, 48), Image.Resampling.NEAREST))
 
     # Real tall Broforce tropical palm trees: authentic curved Tree_Trunk_1 + lush Tree_Top_1_Front!
     trunk_olive = by_id.get(-6446222694794343039) or pick_variant(
@@ -716,12 +729,32 @@ def extract_vfx_and_projectiles(bank: dict[str, list[Image.Image]]) -> None:
     qbb = ques.getbbox() or (8, 6, 24, 26)
     save_rgba("vfx/bubble_question.rgba", ques.crop(qbb).resize((16, 18), Image.Resampling.NEAREST))
 
-    # Real Broforce 8-frame ExplosionSmallBall (1024x32 -> exact 32x32 sequential frames!)
-    # and 6-frame smoke1 (512x32 -> exact 32x32 sequential billowing grey smoke frames!)
-    eb = bank["ExplosionSmallBall"][0]
-    for idx, col in enumerate([2, 4, 5, 6, 7, 9, 11, 13]):
-        cell = eb.crop((col * 32, 0, (col + 1) * 32, 32))
+    # Real Broforce 12-frame ExplosionBallFlame (1024x64 -> exact 64x64 golden-orange fireball -> ember smoke!)
+    # Frame 0 is converted to pure white silhouette flash just like Unity's additive blast shader.
+    def make_pure_white_silhouette(im: Image.Image) -> Image.Image:
+        out = im.copy()
+        px = out.load()
+        for y in range(out.height):
+            for x in range(out.width):
+                a = px[x, y][3]
+                if a > 0:
+                    px[x, y] = (255, 255, 255, a)
+        return out
+
+    ebf = bank["ExplosionBallFlame"][0]
+    for idx, col in enumerate([0, 1, 2, 3, 5, 7, 9, 10, 11, 12, 13, 14]):
+        cell = ebf.crop((col * 64, 0, (col + 1) * 64, 64))
+        if col == 0:
+            cell = make_pure_white_silhouette(cell)
         save_rgba(f"vfx/fireball_{idx}.rgba", cell)
+
+    # Blinding white circular blast flash from centered ExplosionBallFlame cell 0 (64x64, zero edge clipping!)
+    save_rgba("vfx/blast_flash.rgba", make_pure_white_silhouette(ebf.crop((0, 0, 64, 64))))
+
+    # Crisp fiery pixel spark directly from SparkBitFire (2x2)!
+    save_rgba("vfx/spark_fire.rgba", bank["SparkBitFire"][0])
+
+    # 6-frame smoke1 (512x32 -> exact 32x32 sequential billowing grey smoke frames!)
     sm = bank["smoke1"][0]
     for idx, col in enumerate([0, 1, 2, 4, 6, 8]):
         cell = sm.crop((col * 32, 0, (col + 1) * 32, 32))
@@ -813,7 +846,7 @@ def extract_vfx_and_projectiles(bank: dict[str, list[Image.Image]]) -> None:
     save_rgba("proj/slash.rgba", crescent)
     save_rgba("proj/beacon.rgba", bank["crateAirstrike"][0].crop((3, 3, 13, 13)))
     save_rgba("proj/muzzle_flash.rgba", bank["firePuff0_white"][0].resize((14, 10), Image.Resampling.NEAREST))
-    save_rgba("proj/explosion_core.rgba", eb.crop((2 * 32, 0, 3 * 32, 32)))
+    save_rgba("proj/explosion_core.rgba", bank["ExplosionSmallBall"][0].crop((2 * 32, 0, 3 * 32, 32)))
     save_rgba("proj/particle_square.rgba", Image.new("RGBA", (4, 4), (255, 255, 255, 255)))
     save_rgba("proj/rc_car.rgba", bank["crateRemoteControlCar"][0].crop((2, 4, 14, 12)))
     save_rgba("proj/chakram.rgba", bank["Xebro_Chackram"][0].crop((0, 0, 16, 16)).resize((10, 10), Image.Resampling.NEAREST))

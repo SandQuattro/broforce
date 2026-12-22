@@ -14,6 +14,7 @@ pub struct EnvironmentSprites {
     pub dirt_inner: [Handle<Image>; 4],
     pub stone_tiles: [Handle<Image>; 16],
     pub wood_bridge: Handle<Image>,
+    pub wood_bridge_rail: Handle<Image>,
     pub wood_crate: Handle<Image>,
     pub dirt_cracked: Handle<Image>,
     pub stone_cracked: Handle<Image>,
