@@ -10,8 +10,7 @@ use crate::entities::combat::{Projectile, ProjectileKind};
 use crate::entities::enemy::spawn_enemy;
 use crate::game_state::{ExplosionEvent, GameProgress, GameState, LevelEntity, TimeSlow};
 use crate::juice::{
-    Hitstop, ScreenShake, spawn_burst_particles, spawn_muzzle_flash, spawn_smoke_puff,
-    spawn_tile_debris,
+    Hitstop, ScreenShake, spawn_burst_particles, spawn_smoke_puff, spawn_tile_debris,
 };
 use crate::world::LevelWorld;
 use crate::world::levels::EnemySpawnKind;
@@ -494,7 +493,7 @@ pub fn update_boss(
                                         Transform::from_xyz(pos.x, pos.y - 12.0, Z_PROJECTILES),
                                     ));
                                 }
-                                spawn_muzzle_flash(&mut commands, &sprites, muzzle, boss.facing);
+                                spawn_smoke_puff(&mut commands, &sprites, muzzle);
                                 sounds.play(&mut commands, sounds.shotgun.clone(), 0.42);
                                 shake.add_trauma(0.16);
                             } else {
@@ -682,7 +681,7 @@ pub fn update_boss(
                                     Transform::from_translation(muzzle.extend(Z_PROJECTILES))
                                         .with_rotation(Quat::from_rotation_z(dir.to_angle())),
                                 ));
-                                spawn_muzzle_flash(&mut commands, &sprites, muzzle, boss.facing);
+                                spawn_smoke_puff(&mut commands, &sprites, muzzle);
                                 sounds.play(&mut commands, sounds.shotgun.clone(), 0.42);
                                 shake.add_trauma(0.18);
                             } else {

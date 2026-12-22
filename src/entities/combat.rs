@@ -14,8 +14,8 @@ use crate::entities::props::{
 };
 use crate::game_state::{ExplosionEvent, GameProgress, GameState, LevelEntity, TimeSlow};
 use crate::juice::{
-    Hitstop, ScreenShake, spawn_burst_particles, spawn_muzzle_flash, spawn_shell_casing,
-    spawn_smoke_puff, spawn_tile_debris,
+    Hitstop, ScreenShake, spawn_burst_particles, spawn_shell_casing, spawn_smoke_puff,
+    spawn_tile_debris,
 };
 use crate::world::LevelWorld;
 use crate::world::collapse::WorldDynamics;
@@ -173,13 +173,6 @@ pub fn fire_primary_weapon(
     facing: f32,
     charged: bool,
 ) -> f32 {
-    spawn_muzzle_flash(
-        commands,
-        sprites,
-        pos + Vec2::new(facing * 3.0, 0.0),
-        facing,
-    );
-
     match bro {
         BroType::Rambro => {
             // M60: steady machine-gun stream
@@ -1785,12 +1778,6 @@ pub fn fire_special_weapon(
                 let jitter = progress.range_f32(-10.0, 10.0);
                 spawn_rocket(commands, sprites, pos, dir * (230.0 + jitter), 1.6);
             }
-            spawn_muzzle_flash(
-                commands,
-                sprites,
-                pos + Vec2::new(facing * 4.0, 0.0),
-                facing,
-            );
             sounds.play(commands, sounds.rocket.clone(), 0.6);
             shake.add_trauma(0.45);
             125.0
@@ -3261,6 +3248,102 @@ pub fn trigger_melee_slash(
         Transform::from_xyz(slash_pos.x, slash_pos.y, Z_FX),
     ));
     sounds.play(commands, sounds.melee.clone(), 0.45);
+}
+
+/// Equips every newly spawned projectile with its authentic original Broforce sprite,
+/// crisp pixel dimensions, and flight-direction orientation (eliminating legacy circle sprites!).
+pub fn apply_original_projectile_sprites(
+    sprites: Res<GameSprites>,
+    mut q: Query<(&Projectile, &mut Sprite, &mut Transform), Added<Projectile>>,
+) {
+    for (proj, mut sprite, mut tf) in &mut q {
+        let orient = proj.vel.length_squared() > 1.0;
+        let angle = if orient {
+            proj.vel.y.atan2(proj.vel.x)
+        } else {
+            0.0
+        };
+        match proj.kind {
+            ProjectileKind::Bullet => {
+                sprite.image = sprites.bullet.clone();
+                sprite.custom_size = Some(Vec2::new(16.0, 5.0));
+                sprite.color = Color::WHITE;
+                sprite.flip_x = false;
+                if orient {
+                    tf.rotation = Quat::from_rotation_z(angle);
+                }
+            }
+            ProjectileKind::Pellet | ProjectileKind::FirePellet => {
+                sprite.image = sprites.pellet.clone();
+                sprite.custom_size = Some(Vec2::new(9.0, 5.0));
+                sprite.color = if proj.kind == ProjectileKind::FirePellet {
+                    Color::srgb(1.0, 0.62, 0.24)
+                } else {
+                    Color::WHITE
+                };
+                sprite.flip_x = false;
+                if orient {
+                    tf.rotation = Quat::from_rotation_z(angle);
+                }
+            }
+            ProjectileKind::Slug => {
+                sprite.image = sprites.slug.clone();
+                sprite.custom_size = Some(Vec2::new(13.0, 6.0));
+                sprite.color = Color::WHITE;
+                sprite.flip_x = false;
+                if orient {
+                    tf.rotation = Quat::from_rotation_z(angle);
+                }
+            }
+            ProjectileKind::Lawgiver | ProjectileKind::Pulse | ProjectileKind::NeuralWave => {
+                sprite.image = sprites.plasma.clone();
+                sprite.custom_size = Some(Vec2::new(17.0, 6.0));
+                sprite.color = Color::WHITE;
+                sprite.flip_x = false;
+                if orient {
+                    tf.rotation = Quat::from_rotation_z(angle);
+                }
+            }
+            ProjectileKind::Acid => {
+                sprite.image = sprites.acid.clone();
+                sprite.custom_size = Some(Vec2::new(10.0, 8.0));
+                sprite.color = Color::WHITE;
+                sprite.flip_x = false;
+                if orient {
+                    tf.rotation = Quat::from_rotation_z(angle);
+                }
+            }
+            ProjectileKind::EnemyBullet => {
+                sprite.image = sprites.enemy_bullet.clone();
+                sprite.custom_size = Some(Vec2::new(10.0, 5.0));
+                sprite.color = Color::WHITE;
+                sprite.flip_x = false;
+                if orient {
+                    tf.rotation = Quat::from_rotation_z(angle);
+                }
+            }
+            ProjectileKind::Rocket => {
+                sprite.image = sprites.rocket.clone();
+                sprite.custom_size = Some(Vec2::new(14.0, 7.0));
+                sprite.color = Color::WHITE;
+                sprite.flip_x = false;
+                if orient {
+                    tf.rotation = Quat::from_rotation_z(angle);
+                }
+            }
+            ProjectileKind::Flame => {
+                sprite.image = sprites.flame.clone();
+                sprite.custom_size = Some(Vec2::splat(16.0));
+                sprite.color = Color::WHITE;
+            }
+            ProjectileKind::Shockwave => {
+                sprite.image = sprites.shockwave.clone();
+                sprite.custom_size = Some(Vec2::new(14.0, 20.0));
+                sprite.color = Color::WHITE;
+            }
+            _ => {}
+        }
+    }
 }
 
 // Combat systems move the player on respawn while reading other actors' transforms.

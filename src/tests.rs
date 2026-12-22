@@ -2393,10 +2393,13 @@ fn stage3_all_48_bros_have_distinct_animation_frames_and_portraits() {
         .clone();
     for bro in entities::bro::BroType::ALL {
         let f = sprites.anim.bro_frames(bro);
-        assert_ne!(f.idle, f.run_a);
-        assert_ne!(f.idle, f.run_b);
+        assert_ne!(f.idle, f.run[0]);
+        assert_ne!(f.idle, f.run[2]);
         assert_ne!(f.idle, f.jump);
         assert_ne!(f.idle, f.climb);
+        assert_ne!(f.gun_idle, f.gun_fire[0]);
+        assert_ne!(f.gun_idle, f.gun_fire[1]);
+        assert_ne!(f.gun_idle, f.gun_fire[2]);
         // Every portrait draws into a 26x26 canvas cleanly
         let mut canvas = assets::sprites::Canvas::new(30, 30);
         assets::portraits::draw_bro_portrait(&mut canvas, &portraits, bro, 2, 2);
@@ -2417,7 +2420,7 @@ fn stage3_all_48_bros_have_distinct_animation_frames_and_portraits() {
         );
     }
 
-    // Moving switches the player's sprite into the run/jump cycle
+    // Moving switches the player's sprite into the 4-frame run cycle
     let id = player(&mut app);
     app.world_mut()
         .resource_mut::<ButtonInput<KeyCode>>()
@@ -2427,9 +2430,33 @@ fn stage3_all_48_bros_have_distinct_animation_frames_and_portraits() {
     let bro = app.world().resource::<GameProgress>().current_bro;
     let f = sprites.anim.bro_frames(bro);
     assert!(
-        running_img == f.run_a || running_img == f.run_b || running_img == f.idle,
-        "running player must use synthesized animation frames"
+        f.run.contains(&running_img) || running_img == f.idle,
+        "running player must use original 4-frame run cycle"
     );
+
+    // Firing plays the bro's original `*_gun_anim` firing frames on `PlayerGunVisual`
+    // and equips the projectile with its real original Broforce sprite
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .release(KeyCode::KeyD);
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::KeyJ);
+    frames(&mut app, 2);
+    let gun_img = app
+        .world_mut()
+        .query_filtered::<&Sprite, With<entities::bro::PlayerGunVisual>>()
+        .single(app.world())
+        .expect("player must spawn with PlayerGunVisual overlay")
+        .image
+        .clone();
+    assert!(
+        f.gun_fire.contains(&gun_img),
+        "firing must display original *_gun_anim firing frame on PlayerGunVisual"
+    );
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .release(KeyCode::KeyJ);
 
     // Jumping switches to the airborne jump frame
     press(&mut app, KeyCode::Space);

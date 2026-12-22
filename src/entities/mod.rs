@@ -24,11 +24,13 @@ impl Plugin for EntitiesPlugin {
         );
         let playing = (
             bro::update_player,
+            combat::apply_original_projectile_sprites,
             combat::update_projectiles,
             combat::update_holograms,
             combat::update_melee_slashes,
             props::sync_turret_power,
             enemy::update_enemies,
+            combat::apply_original_projectile_sprites,
             boss::update_boss,
             props::update_pure_evil,
             props::update_barrels,

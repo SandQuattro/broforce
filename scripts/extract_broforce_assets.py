@@ -149,78 +149,112 @@ def slice_cell(sheet: Image.Image, col: int, row: int, cw: int = 32, ch: int = 3
     return sheet.crop((x0, y0, x0 + cw, y0 + ch))
 
 
-def composite_character_frame(
-    body_sheet: Image.Image,
-    gun_sheet: Image.Image | None,
-    body_col: int,
-    body_row: int,
-    gun_col: int = 0,
-    gun_row: int = 0,
-    cell: int = 32,
-) -> Image.Image:
-    """
-    Crops a Broforce 32x32 character cell (+ optional gun overlay) into a crisp
-    24x22 1:1 sprite with the boots aligned cleanly on row 18 (ground_top = -7.0).
-    """
-    frame = slice_cell(body_sheet, body_col, body_row, cell, cell).copy()
-    if gun_sheet is not None:
-        # Gun sheet cell width/height is usually 32x32 (or 63x32 for swords like Bronan/Xebro)
-        gw = 32 if gun_sheet.width % 32 == 0 else max(32, gun_sheet.width // 32)
-        gh = 32 if gun_sheet.height >= 32 else gun_sheet.height
-        gcell = slice_cell(gun_sheet, gun_col, gun_row, min(gw, 32), min(gh, 32))
-        if gcell.size != (cell, cell):
-            padded = Image.new("RGBA", (cell, cell), (0, 0, 0, 0))
-            padded.alpha_composite(gcell, (0, cell - gcell.height))
-            gcell = padded
-        frame.alpha_composite(gcell)
-
-    # Align boots cleanly onto row 18 of a 24x22 canvas (1:1 pixel ratio!)
-    bb = frame.getbbox()
-    out = Image.new("RGBA", (24, 22), (0, 0, 0, 0))
-    if bb is None:
-        return out
-    # Center horizontally around body (col ~14..16), align bottom pixel to row 19 (0..18)
-    cx = (bb[0] + bb[2]) // 2
-    src_x0 = cx - 12
-    src_y1 = bb[3]
-    src_y0 = src_y1 - 19
-    crop = frame.crop((src_x0, src_y0, src_x0 + 24, src_y1))
-    out.alpha_composite(crop, (0, 0))
+def align_cell_32(cell_img: Image.Image, dy: int) -> Image.Image:
+    """Shifts a 32x32 (or wider centered) original Broforce cell vertically by `dy` onto 32x32."""
+    out = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+    if cell_img.width > 32:
+        # Wide sword/weapon sheets (63x32 or 64x32 like Bronan, Broheart, Xebro):
+        # keep character-aligned center-right region so blade arcs stay unclipped.
+        x0 = (cell_img.width - 32) // 2
+        cell_img = cell_img.crop((x0, 0, x0 + 32, min(32, cell_img.height)))
+    elif cell_img.size != (32, 32):
+        cell_img = cell_img.resize((32, 32), Image.Resampling.NEAREST)
+    # Shift vertically by dy (positive moves down toward row 23 where boots meet grass)
+    src_y0 = max(0, -dy)
+    dst_y0 = max(0, dy)
+    copy_h = min(32 - src_y0, 32 - dst_y0)
+    if copy_h > 0:
+        out.alpha_composite(cell_img.crop((0, src_y0, 32, src_y0 + copy_h)), (0, dst_y0))
     return out
 
 
-def extract_5_frames(
+def extract_body_and_gun_frames(
     body_sheet: Image.Image,
     gun_sheet: Image.Image | None,
     cell: int = 32,
 ) -> dict[str, Image.Image]:
-    """Extracts (idle, run_a, run_b, jump, climb) frames from a Broforce character sheet."""
+    """
+    Extracts authentic 2-layer original Broforce 32x32 animations:
+      - Body: idle, run_0..3 (real Row 1 run cycle), jump (Row 3), climb (Row 5)
+      - Gun:  gun_idle (col 0, row 0), gun_fire_0..2 (real firing/slash/muzzle-flash frames!)
+    Both body and gun share the exact same vertical boot-alignment shift `dy` so
+    hands, weapons, muzzle flashes, and sword arcs stay 100% pixel-aligned.
+    """
     max_row = (body_sheet.height // cell) - 1
-    idle = composite_character_frame(body_sheet, gun_sheet, 0, 0, 0, 0, cell)
-    # Row 1 holds the real 8-frame running stride cycle on standard Broforce character sheets!
+    idle_raw = slice_cell(body_sheet, 0, 0, cell, cell)
+    bb = idle_raw.getbbox()
+    # Align bottom boot pixel to row 23 of 32x32 (center=16 -> 23-16 = 7.0 == PLAYER_HALF_H!)
+    boot_y = bb[3] if bb else 30
+    dy = 23 - boot_y
+
+    def get_body(c: int, r: int) -> Image.Image:
+        raw = slice_cell(body_sheet, c, r, cell, cell)
+        if raw.getbbox() is None:
+            raw = idle_raw
+        return align_cell_32(raw, dy)
+
     run_row = 1 if max_row >= 1 else 0
-    run_a = composite_character_frame(body_sheet, gun_sheet, 1, run_row, 0, 0, cell)
-    run_b = composite_character_frame(body_sheet, gun_sheet, 5 if run_row == 1 else 2, run_row, 0, 0, cell)
-    if run_a.getbbox() is None:
-        run_a = composite_character_frame(body_sheet, gun_sheet, 1, 0, 0, 0, cell)
-    if run_b.getbbox() is None:
-        run_b = composite_character_frame(body_sheet, gun_sheet, 2, 0, 0, 0, cell)
-    jump_row = min(3, max_row)
-    jump = composite_character_frame(body_sheet, gun_sheet, 2, jump_row, 0, 0, cell)
-    if jump.getbbox() is None:
-        jump = composite_character_frame(body_sheet, gun_sheet, 0, min(4, max_row), 0, 0, cell)
-    climb_row = min(5, max_row)
-    climb = composite_character_frame(body_sheet, None, 1, climb_row, 0, 0, cell)
-    if climb.getbbox() is None:
-        climb = composite_character_frame(body_sheet, None, 0, climb_row, 0, 0, cell)
-    if climb.getbbox() is None:
-        climb = jump
+    run_cols = [0, 2, 4, 6] if run_row == 1 else [0, 1, 2, 1]
+    runs = [get_body(c, run_row) for c in run_cols]
+
+    jump_raw = slice_cell(body_sheet, 2, min(3, max_row), cell, cell)
+    if jump_raw.getbbox() is None:
+        jump_raw = slice_cell(body_sheet, 0, min(4, max_row), cell, cell)
+    if jump_raw.getbbox() is None:
+        jump_raw = idle_raw
+    jump = align_cell_32(jump_raw, dy)
+
+    climb_raw = slice_cell(body_sheet, 1, min(5, max_row), cell, cell)
+    if climb_raw.getbbox() is None:
+        climb_raw = slice_cell(body_sheet, 0, min(5, max_row), cell, cell)
+    if climb_raw.getbbox() is None:
+        climb_raw = jump_raw
+    climb = align_cell_32(climb_raw, dy)
+
+    # Extract authentic multi-frame gun firing / slash animation from *_gun_anim!
+    empty_32 = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+    if gun_sheet is not None:
+        # Handle 32x32 (1024/512 wide), 63x32 (2016 wide: Bronan/Xebro), and 64x32 (2048 wide: Broheart)
+        if gun_sheet.width == 2016:
+            gw, gh = 63, 32
+        elif gun_sheet.width == 2048:
+            gw, gh = 64, 32
+        else:
+            gw, gh = 32, min(32, gun_sheet.height)
+        g_idle_raw = slice_cell(gun_sheet, 0, 0, gw, gh)
+        gun_idle = align_cell_32(g_idle_raw, dy)
+        # Collect populated firing/slash frames from row 0 cols 1..7
+        fire_raws: list[Image.Image] = []
+        max_cols = min(8, gun_sheet.width // gw)
+        for c in range(1, max_cols):
+            cell_g = slice_cell(gun_sheet, c, 0, gw, gh)
+            if cell_g.getbbox() is not None:
+                fire_raws.append(align_cell_32(cell_g, dy))
+        if not fire_raws:
+            fire_raws = [gun_idle]
+        if len(fire_raws) >= 4:
+            # Spread across early/mid/peak frames (e.g. Brominator spin-up -> huge fireball, Blade full katana arc!)
+            gun_fires = [fire_raws[0], fire_raws[len(fire_raws) // 2], fire_raws[-1]]
+        else:
+            while len(fire_raws) < 3:
+                fire_raws.append(fire_raws[-1])
+            gun_fires = fire_raws[:3]
+    else:
+        gun_idle = empty_32
+        gun_fires = [empty_32, empty_32, empty_32]
+
     return {
-        "idle": idle,
-        "run_a": run_a,
-        "run_b": run_b,
+        "idle": align_cell_32(idle_raw, dy),
+        "run_0": runs[0],
+        "run_1": runs[1],
+        "run_2": runs[2],
+        "run_3": runs[3],
         "jump": jump,
         "climb": climb,
+        "gun_idle": gun_idle,
+        "gun_fire_0": gun_fires[0],
+        "gun_fire_1": gun_fires[1],
+        "gun_fire_2": gun_fires[2],
     }
 
 
@@ -657,14 +691,14 @@ def extract_vfx_and_projectiles(bank: dict[str, list[Image.Image]]) -> None:
     qbb = ques.getbbox() or (8, 6, 24, 26)
     save_rgba("vfx/bubble_question.rgba", ques.crop(qbb).resize((16, 18), Image.Resampling.NEAREST))
 
-    # Real Broforce ExplosionSmallBall (1024x32 -> exact 32x32 fireball cells)
-    # and smoke1 (512x32 -> exact 32x32 pixel-art grey smoke puffs)!
+    # Real Broforce 8-frame ExplosionSmallBall (1024x32 -> exact 32x32 sequential frames!)
+    # and 6-frame smoke1 (512x32 -> exact 32x32 sequential billowing grey smoke frames!)
     eb = bank["ExplosionSmallBall"][0]
-    for idx, col in enumerate([2, 4, 6, 8]):
+    for idx, col in enumerate([2, 4, 5, 6, 7, 9, 11, 13]):
         cell = eb.crop((col * 32, 0, (col + 1) * 32, 32))
         save_rgba(f"vfx/fireball_{idx}.rgba", cell)
     sm = bank["smoke1"][0]
-    for idx, col in enumerate([0, 1, 2]):
+    for idx, col in enumerate([0, 1, 2, 4, 6, 8]):
         cell = sm.crop((col * 32, 0, (col + 1) * 32, 32))
         save_rgba(f"vfx/smoke_{idx}.rgba", cell)
 
@@ -700,32 +734,43 @@ def extract_vfx_and_projectiles(bank: dict[str, list[Image.Image]]) -> None:
     blood_decal = bank["BloodSpray1"][0].resize((14, 10), Image.Resampling.NEAREST)
     save_rgba("vfx/decal_blood.rgba", blood_decal)
 
-    # Projectiles from real Broforce projectile sheets!
-    def solid_box(w: int, h: int, col: tuple[int, int, int, int]) -> Image.Image:
-        return Image.new("RGBA", (w, h), col)
+    # Real original Broforce projectiles (ZERO generic circles!)
+    def crop_tight(img: Image.Image, fallback: tuple[int, int, int, int]) -> Image.Image:
+        bb = img.getbbox()
+        return img.crop(bb) if bb else img.crop(fallback)
 
-    bullet = bank["bulletShockwave"][0].crop((0, 0, 16, 16))
-    bb = bullet.getbbox()
-    save_rgba("proj/bullet.rgba", bullet.crop(bb).resize((10, 4), Image.Resampling.NEAREST) if bb else solid_box(10, 4, (255, 245, 160, 255)))
-    save_rgba("proj/enemy_bullet.rgba", solid_box(6, 4, (255, 86, 56, 255)))
+    # Golden rifle/M60/SMG stretched tracer round from original Bullet4 (32x16)!
+    save_rgba("proj/bullet.rgba", crop_tight(bank["Bullet4"][0], (0, 4, 24, 12)))
+    # Bright shotgun pellet from original Bullet Friendly (128x16 cell 0)!
+    save_rgba("proj/pellet.rgba", crop_tight(bank["Bullet Friendly"][0].crop((0, 0, 16, 16)), (2, 4, 14, 12)))
+    # Heavy fiery orange magnum / sniper slug from Bullet Large Friendly (128x16 cell 0)!
+    save_rgba("proj/slug.rgba", crop_tight(bank["Bullet Large Friendly"][0].crop((0, 0, 16, 16)), (1, 3, 15, 13)))
+    # Blazing cyan plasma / laser / Lawgiver / Auto-9 / pulse bolt from Bullet4blue (32x16)!
+    save_rgba("proj/plasma.rgba", crop_tight(bank["Bullet4blue"][0], (0, 3, 24, 13)))
+    # Acid spit projectile from Spit Ball Acid (512x32 cell 4 = full bright green blob!)
+    save_rgba("proj/acid.rgba", crop_tight(bank["Spit Ball Acid"][0].crop((128, 0, 160, 32)), (6, 8, 26, 24)))
+    # Original enemy bullet from Bullet Enemy (128x16 cell 0)!
+    save_rgba("proj/enemy_bullet.rgba", crop_tight(bank["Bullet Enemy"][0].crop((0, 0, 16, 16)), (2, 4, 14, 12)))
 
-    rocket = bank["rocket_dredd"][0].crop((0, 0, 16, 16))
-    save_rgba("proj/rocket.rgba", rocket.resize((12, 6), Image.Resampling.NEAREST))
-    save_rgba("proj/grenade.rgba", bank["FlashBang"][0].crop((4, 4, 12, 12)))
-    save_rgba("proj/fire_grenade.rgba", bank["HelicopterEvilGranade"][0].crop((4, 4, 12, 12)))
-    save_rgba("proj/enemy_grenade.rgba", bank["HelicopterEvilGranade"][0].crop((4, 4, 12, 12)))
-    save_rgba("proj/flame.rgba", bank["firePuff2"][0])
-    save_rgba("proj/tnt.rgba", bank["explodingbarrel"][0].crop((4, 18, 12, 28)))
+    rocket = crop_tight(bank["rocket_dredd"][0].crop((0, 0, 16, 16)), (0, 4, 16, 12))
+    save_rgba("proj/rocket.rgba", rocket)
+    save_rgba("proj/grenade.rgba", bank["grenade"][0].crop((2, 2, 14, 14)))
+    save_rgba("proj/fire_grenade.rgba", bank["grenade Molotov"][0].crop((2, 2, 14, 14)))
+    save_rgba("proj/enemy_grenade.rgba", bank["grenadeEvilSmall"][0].crop((2, 2, 14, 14)))
+    save_rgba("proj/flame.rgba", bank["flamethrower_bullet1"][0].crop((32, 0, 64, 32)).resize((20, 20), Image.Resampling.NEAREST))
+    save_rgba("proj/tnt.rgba", bank["grenadeSticky"][0].crop((2, 2, 14, 14)))
     save_rgba("proj/turkey.rgba", bank["cratePiggy"][0].crop((2, 3, 14, 13)))
     save_rgba("proj/knife.rgba", bank["BrocheteMachete"][0].crop((0, 4, 12, 12)))
     save_rgba("proj/machete.rgba", bank["BrocheteMachete"][0].crop((0, 2, 14, 14)))
     save_rgba("proj/bomerang.rgba", bank["ThrowingGlaiveBlade"][0].crop((2, 2, 14, 14)))
-    save_rgba("proj/shockwave.rgba", bank["Fireball2"][0].crop((0, 8, 24, 24)))
+    # Real crescent shockwave / melee slash arc from Projectile Shock Wave (NOT a circle!)
+    crescent = crop_tight(bank["Projectile Shock Wave"][0].crop((0, 0, 16, 16)), (2, 0, 14, 16))
+    save_rgba("proj/shockwave.rgba", crescent)
+    save_rgba("proj/slash.rgba", crescent)
     save_rgba("proj/beacon.rgba", bank["crateAirstrike"][0].crop((3, 3, 13, 13)))
-    save_rgba("proj/slash.rgba", bank["DisappearPuffRing"][0].crop((32, 0, 64, 32)).resize((20, 20), Image.Resampling.NEAREST))
     save_rgba("proj/muzzle_flash.rgba", bank["firePuff0_white"][0].resize((14, 10), Image.Resampling.NEAREST))
     save_rgba("proj/explosion_core.rgba", eb.crop((2 * 32, 0, 3 * 32, 32)))
-    save_rgba("proj/particle_square.rgba", solid_box(4, 4, (255, 255, 255, 255)))
+    save_rgba("proj/particle_square.rgba", Image.new("RGBA", (4, 4), (255, 255, 255, 255)))
     save_rgba("proj/rc_car.rgba", bank["crateRemoteControlCar"][0].crop((2, 4, 14, 12)))
     save_rgba("proj/chakram.rgba", bank["Xebro_Chackram"][0].crop((0, 0, 16, 16)).resize((10, 10), Image.Resampling.NEAREST))
 
@@ -735,7 +780,8 @@ def extract_vfx_and_projectiles(bank: dict[str, list[Image.Image]]) -> None:
 
 
 def extract_enemies_and_bros(bank: dict[str, list[Image.Image]]) -> None:
-    # 6 Enemy Archetypes (5 real animation frames each!)
+    empty_32 = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+    # 6 Enemy Archetypes (full 2-layer 32x32 body + gun_anim firing frames!)
     enemy_specs = [
         ("grunt", "mook2_anim", "mook_gun_anim", 32),
         ("bomber", "mookSuicide_anim", None, 32),
@@ -747,40 +793,55 @@ def extract_enemies_and_bros(bank: dict[str, list[Image.Image]]) -> None:
         body = bank[body_name][0]
         gun = bank[gun_name][0] if gun_name and gun_name in bank else None
         if cell == 64:
-            # Heavy mookbig_anim is 64x64 cells -> resize cleanly to 24x22
-            frames = {}
-            for fname, (c, r) in [("idle", (0, 0)), ("run_a", (1, 0)), ("run_b", (2, 0)), ("jump", (0, 2)), ("climb", (0, 1))]:
-                im = slice_cell(body, c, r, 64, 64).copy()
-                if gun is not None:
-                    im.alpha_composite(slice_cell(gun, 0, 0, 64, 64))
-                bb = im.getbbox() or (16, 16, 48, 62)
-                cropped = im.crop(bb).resize((22, 20), Image.Resampling.NEAREST)
-                out = Image.new("RGBA", (24, 22), (0, 0, 0, 0))
-                out.alpha_composite(cropped, (1, 0))
-                frames[fname] = out
+            # Heavy mookbig_anim is 64x64 cells -> scale cleanly onto 32x32 with separate gun_anim!
+            def heavy_cell(sheet: Image.Image, c: int, r: int) -> Image.Image:
+                im = slice_cell(sheet, c, r, 64, 64).resize((32, 32), Image.Resampling.NEAREST)
+                return align_cell_32(im, 23 - (im.getbbox()[3] if im.getbbox() else 30))
+
+            idle_b = slice_cell(body, 0, 0, 64, 64).resize((32, 32), Image.Resampling.NEAREST)
+            h_dy = 23 - (idle_b.getbbox()[3] if idle_b.getbbox() else 30)
+            frames = {
+                "idle": align_cell_32(idle_b, h_dy),
+                "run_0": align_cell_32(slice_cell(body, 0, 1, 64, 64).resize((32, 32), Image.Resampling.NEAREST), h_dy),
+                "run_1": align_cell_32(slice_cell(body, 2, 1, 64, 64).resize((32, 32), Image.Resampling.NEAREST), h_dy),
+                "run_2": align_cell_32(slice_cell(body, 4, 1, 64, 64).resize((32, 32), Image.Resampling.NEAREST), h_dy),
+                "run_3": align_cell_32(slice_cell(body, 6, 1, 64, 64).resize((32, 32), Image.Resampling.NEAREST), h_dy),
+                "jump": align_cell_32(slice_cell(body, 0, 2, 64, 64).resize((32, 32), Image.Resampling.NEAREST), h_dy),
+                "climb": align_cell_32(slice_cell(body, 0, 1, 64, 64).resize((32, 32), Image.Resampling.NEAREST), h_dy),
+                "gun_idle": align_cell_32(slice_cell(gun, 0, 0, 64, 64).resize((32, 32), Image.Resampling.NEAREST), h_dy) if gun else empty_32,
+                "gun_fire_0": align_cell_32(slice_cell(gun, 1, 0, 64, 64).resize((32, 32), Image.Resampling.NEAREST), h_dy) if gun else empty_32,
+                "gun_fire_1": align_cell_32(slice_cell(gun, 2, 0, 64, 64).resize((32, 32), Image.Resampling.NEAREST), h_dy) if gun else empty_32,
+                "gun_fire_2": align_cell_32(slice_cell(gun, 3, 0, 64, 64).resize((32, 32), Image.Resampling.NEAREST), h_dy) if gun else empty_32,
+            }
         else:
-            frames = extract_5_frames(body, gun, 32)
+            frames = extract_body_and_gun_frames(body, gun, 32)
         for fname, img in frames.items():
             save_rgba(f"enemies/{key}_{fname}.rgba", img)
 
-    # Turret from mook_Gun_Placement + mook_GunPlacement_Gun
+    # Turret from mook_Gun_Placement + mook_GunPlacement_Gun (firing recoil frames!)
     base = bank["mook_Gun_Placement"][0].crop((0, 0, 32, 32))
-    gun_p = bank["mook_GunPlacement_Gun"][0].crop((0, 0, 32, 32))
-    turret = base.copy()
-    turret.alpha_composite(gun_p)
-    tbb = turret.getbbox() or (4, 8, 28, 32)
-    t_crop = turret.crop(tbb).resize((22, 19), Image.Resampling.NEAREST)
-    t_out = Image.new("RGBA", (24, 22), (0, 0, 0, 0))
-    t_out.alpha_composite(t_crop, (1, 0))
-    for fname in ("idle", "run_a", "run_b", "jump", "climb"):
-        save_rgba(f"enemies/turret_{fname}.rgba", t_out)
+    gun_p = bank["mook_GunPlacement_Gun"][0]
+    t_dy = 23 - (base.getbbox()[3] if base.getbbox() else 30)
+    t_body = align_cell_32(base, t_dy)
+    t_gun_0 = align_cell_32(slice_cell(gun_p, 0, 0, 32, 32), t_dy)
+    t_gun_1 = align_cell_32(slice_cell(gun_p, 1, 0, 32, 32), t_dy)
+    t_gun_2 = align_cell_32(slice_cell(gun_p, 2, 0, 32, 32), t_dy)
+    t_gun_3 = align_cell_32(slice_cell(gun_p, 3, 0, 32, 32), t_dy)
+    for fname in ("idle", "run_0", "run_1", "run_2", "run_3", "jump", "climb"):
+        save_rgba(f"enemies/turret_{fname}.rgba", t_body)
+    save_rgba("enemies/turret_gun_idle.rgba", t_gun_0)
+    save_rgba("enemies/turret_gun_fire_0.rgba", t_gun_1 if t_gun_1.getbbox() else t_gun_0)
+    save_rgba("enemies/turret_gun_fire_1.rgba", t_gun_2 if t_gun_2.getbbox() else t_gun_0)
+    save_rgba("enemies/turret_gun_fire_2.rgba", t_gun_3 if t_gun_3.getbbox() else t_gun_0)
 
     # Rooftop PureEvil Devil/General target directly from original mookGeneral_anim!
     gen_body = bank["mookGeneral_anim"][0]
-    save_rgba("enemies/pure_evil_idle.rgba", composite_character_frame(gen_body, None, 0, 0, 0, 0, 32))
-    save_rgba("enemies/pure_evil_taunt.rgba", composite_character_frame(gen_body, None, 6, 0, 0, 0, 32))
+    g_idle_raw = slice_cell(gen_body, 0, 0, 32, 32)
+    g_dy = 23 - (g_idle_raw.getbbox()[3] if g_idle_raw.getbbox() else 30)
+    save_rgba("enemies/pure_evil_idle.rgba", align_cell_32(g_idle_raw, g_dy))
+    save_rgba("enemies/pure_evil_taunt.rgba", align_cell_32(slice_cell(gen_body, 6, 0, 32, 32), g_dy))
 
-    # All 48 Playable Bros (5 real animation frames + 26x26 HUD portrait each!)
+    # All 48 Playable Bros (2-layer 32x32 body + gun_anim firing frames + 26x26 HUD portrait!)
     missing = []
     for idx, (body_name, gun_name, avatar_name) in enumerate(BRO_SHEETS):
         if body_name not in bank:
@@ -790,7 +851,7 @@ def extract_enemies_and_bros(bank: dict[str, list[Image.Image]]) -> None:
         gun = bank[gun_name][0] if gun_name and gun_name in bank else None
         avatar = bank[avatar_name][0] if avatar_name and avatar_name in bank else None
 
-        frames = extract_5_frames(body, gun, 32)
+        frames = extract_body_and_gun_frames(body, gun, 32)
         for fname, img in frames.items():
             save_rgba(f"bros/{idx}_{fname}.rgba", img)
         save_rgba(f"portraits/{idx}.rgba", make_portrait_26(body, avatar))

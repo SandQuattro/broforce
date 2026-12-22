@@ -289,59 +289,6 @@ impl BroType {
             _ => 3,
         }
     }
-
-    pub fn sprite_handle(self, sprites: &GameSprites) -> Handle<Image> {
-        match self {
-            BroType::Rambro => sprites.rifle.clone(),
-            BroType::Brommando => sprites.launcher.clone(),
-            BroType::Broracus => sprites.flamethrower.clone(),
-            BroType::Brodell => sprites.shotgun.clone(),
-            BroType::BroHard => sprites.smg.clone(),
-            BroType::MacBrover => sprites.macbrover.clone(),
-            BroType::Brade => sprites.katana.clone(),
-            BroType::BroDredd => sprites.dredd.clone(),
-            BroType::BroInBlack => sprites.bib.clone(),
-            BroType::Snake => sprites.snake.clone(),
-            BroType::Brominator => sprites.brominator.clone(),
-            BroType::Brobocop => sprites.robocop.clone(),
-            BroType::Indiana => sprites.indy.clone(),
-            BroType::Ash => sprites.ash.clone(),
-            BroType::Anderbro => sprites.anderbro.clone(),
-            BroType::Boondock => sprites.boondock.clone(),
-            BroType::Brochete => sprites.brochete.clone(),
-            BroType::Bronan => sprites.bronan.clone(),
-            BroType::Ripbro => sprites.ripbro.clone(),
-            BroType::TimeBro => sprites.timebro.clone(),
-            BroType::Broniversal => sprites.broniversal.clone(),
-            BroType::Broddock => sprites.broddock.clone(),
-            BroType::Cherry => sprites.cherry.clone(),
-            BroType::BroMax => sprites.bromax.clone(),
-            BroType::Brode => sprites.brode.clone(),
-            BroType::Dbs7 => sprites.dbs7.clone(),
-            BroType::Brodator => sprites.brodator.clone(),
-            BroType::Brocketeer => sprites.brocketeer.clone(),
-            BroType::Broheart => sprites.broheart.clone(),
-            BroType::Brofessional => sprites.brofessional.clone(),
-            BroType::Broden => sprites.broden2.clone(),
-            BroType::Brolander => sprites.brolander.clone(),
-            BroType::DirtyBrory => sprites.dirtybrory.clone(),
-            BroType::TankBro => sprites.tankbro.clone(),
-            BroType::BroLee => sprites.brolee.clone(),
-            BroType::Xebro => sprites.xebro.clone(),
-            BroType::DemolitionBro => sprites.demolitionbro.clone(),
-            BroType::BurtBrommer => sprites.burtbrommer.clone(),
-            BroType::SethBrondle => sprites.sethbrondle.clone(),
-            BroType::Broffy => sprites.broffy.clone(),
-            BroType::Desperabro => sprites.desperabro.clone(),
-            BroType::BroneyRoss => sprites.broneyross.clone(),
-            BroType::LeeBroxmas => sprites.leebroxmas.clone(),
-            BroType::BronnarJensen => sprites.bronnarjensen.clone(),
-            BroType::BroCaesar => sprites.brocaesar.clone(),
-            BroType::BroctorDeath => sprites.broctordeath.clone(),
-            BroType::TollBroad => sprites.tollbroad.clone(),
-            BroType::TrentBroser => sprites.trentbroser.clone(),
-        }
-    }
 }
 
 #[derive(Component)]
@@ -491,12 +438,21 @@ pub fn read_action_input(
     inp
 }
 
+/// Dedicated weapon overlay child entity playing each Bro's original `*_gun_anim`
+/// (idle held weapon -> 3-frame firing recoil / muzzle flash / sword slash arc).
+#[derive(Component)]
+pub struct PlayerGunVisual;
+
+/// Duration (seconds) of each bro's original 3-frame `*_gun_anim` firing/slash animation.
+const GUN_FIRE_ANIM_DURATION: f32 = 0.14;
+
 pub fn spawn_player(
     commands: &mut Commands,
     sprites: &GameSprites,
     pos: Vec2,
     bro: BroType,
 ) -> Entity {
+    let frames = sprites.anim.bro_frames(bro);
     commands
         .spawn((
             LevelEntity,
@@ -524,12 +480,23 @@ pub fn spawn_player(
                 climbing_rope: false,
             },
             Sprite {
-                image: bro.sprite_handle(sprites),
-                custom_size: Some(Vec2::new(24.0, 22.0)),
+                image: frames.idle.clone(),
+                custom_size: Some(Vec2::splat(32.0)),
                 ..default()
             },
             Transform::from_xyz(pos.x, pos.y, Z_PLAYER),
         ))
+        .with_children(|parent| {
+            parent.spawn((
+                PlayerGunVisual,
+                Sprite {
+                    image: frames.gun_idle.clone(),
+                    custom_size: Some(Vec2::splat(32.0)),
+                    ..default()
+                },
+                Transform::from_xyz(0.0, 0.0, 0.15),
+            ));
+        })
         .id()
 }
 
@@ -790,14 +757,10 @@ pub fn update_player(
         sprite.image = frames.idle.clone();
     }
 
-    let kick_frac = (player.fire_kick / 0.085).clamp(0.0, 1.0);
-    let air_tilt = if !player.on_ground && !climbing {
-        (player.vel.y / 380.0).clamp(-0.12, 0.12) * player.facing
-    } else {
-        0.0
-    };
-    tf.rotation = Quat::from_rotation_z(-player.facing * 0.11 * kick_frac + air_tilt);
-    tf.scale = Vec3::new(1.0 + 0.08 * kick_frac, 1.0 - 0.06 * kick_frac, 1.0);
+    // Original 2-layer Broforce animation: body stays crisp upright (NO legacy squash/tilt!)
+    // while `PlayerGunVisual` plays each bro's original `*_gun_anim` firing/muzzle-flash/slash frames!
+    tf.rotation = Quat::IDENTITY;
+    tf.scale = Vec3::ONE;
 
     if player.invuln_timer > 0.0 {
         let blink = ((player.invuln_timer * 18.0) as i32) % 2 == 0;
@@ -849,7 +812,7 @@ pub fn update_player(
                     charged,
                 );
                 player.vel.x -= player.facing * recoil;
-                player.fire_kick = 0.085;
+                player.fire_kick = GUN_FIRE_ANIM_DURATION;
             }
         }
     } else {
@@ -873,7 +836,7 @@ pub fn update_player(
                 false,
             );
             player.vel.x -= player.facing * recoil;
-            player.fire_kick = 0.085;
+            player.fire_kick = GUN_FIRE_ANIM_DURATION;
             if bro == BroType::DirtyBrory {
                 // Six shots, then the cylinder runs dry: slow reload.
                 player.primary_shots += 1;
@@ -904,7 +867,7 @@ pub fn update_player(
             player.gadget_index = gadget_index.wrapping_add(1);
         }
         player.vel.x -= player.facing * recoil;
-        player.fire_kick = 0.085;
+        player.fire_kick = GUN_FIRE_ANIM_DURATION;
         match bro {
             BroType::Brade => {
                 // Air Dash: brief untouchable flight along the ground.
@@ -990,7 +953,7 @@ pub fn update_player(
 
     if inp.melee_just_pressed && player.melee_cooldown <= 0.0 {
         player.melee_cooldown = 0.28;
-        player.fire_kick = 0.085;
+        player.fire_kick = GUN_FIRE_ANIM_DURATION;
         trigger_melee_slash(
             &mut commands,
             &sprites,
@@ -1082,9 +1045,26 @@ pub fn kill_or_respawn_player(
 pub fn sync_crew_sprite(
     progress: Res<GameProgress>,
     sprites: Res<GameSprites>,
-    mut actor: Single<&mut Sprite, With<Player>>,
+    mut player_q: Query<(&Player, &mut Sprite), Without<PlayerGunVisual>>,
+    mut gun_q: Query<(&mut Sprite, &mut Visibility), With<PlayerGunVisual>>,
 ) {
+    let Ok((player, mut body_sprite)) = player_q.single_mut() else {
+        return;
+    };
+    let frames = sprites.anim.bro_frames(progress.current_bro);
     if progress.is_changed() {
-        actor.image = progress.current_bro.sprite_handle(&sprites);
+        body_sprite.image = frames.idle.clone();
+    }
+    let climbing =
+        player.on_ladder || (!player.on_ground && player.wall_dir != 0) || player.climbing_rope;
+    for (mut gun_sprite, mut vis) in &mut gun_q {
+        if climbing {
+            *vis = Visibility::Hidden;
+        } else {
+            *vis = Visibility::Inherited;
+            gun_sprite.flip_x = player.facing < 0.0;
+            gun_sprite.color = body_sprite.color;
+            gun_sprite.image = frames.gun_frame(player.fire_kick, GUN_FIRE_ANIM_DURATION);
+        }
     }
 }

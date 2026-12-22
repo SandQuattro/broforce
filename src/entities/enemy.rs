@@ -8,9 +8,7 @@ use crate::constants::{
     TILE_SIZE, Z_ALERT, Z_ENEMIES, Z_PROJECTILES,
 };
 use crate::game_state::{ExplosionEvent, GameProgress, LevelEntity, TimeSlow};
-use crate::juice::{
-    Hitstop, spawn_blood_splatter, spawn_burst_particles, spawn_muzzle_flash, spawn_smoke_puff,
-};
+use crate::juice::{Hitstop, spawn_blood_splatter, spawn_burst_particles, spawn_smoke_puff};
 use crate::world::LevelWorld;
 use crate::world::levels::EnemySpawnKind;
 use crate::world::physics::{
@@ -21,6 +19,11 @@ use crate::world::tilemap::TileMap;
 const HALF: Vec2 = Vec2::new(ENEMY_HALF_W, ENEMY_HALF_H);
 const REACTION_TIME: f32 = 0.48;
 const TARGET_MEMORY_SECS: f32 = 1.5;
+
+#[derive(Component)]
+pub struct EnemyGunVisual;
+
+const ENEMY_GUN_FIRE_DURATION: f32 = 0.14;
 
 #[derive(Component)]
 pub struct Enemy {
@@ -35,6 +38,8 @@ pub struct Enemy {
     pub kind: EnemySpawnKind,
     facing: f32,
     alert_icon: Entity,
+    gun_visual: Entity,
+    shoot_anim: f32,
     // None while patrolling. First shot is delayed so the player can react to the icon.
     attack_timer: Option<f32>,
     /// Last known player position remembered briefly after losing line-of-sight.
@@ -63,7 +68,7 @@ enum Attack {
 }
 
 impl Enemy {
-    fn new(kind: EnemySpawnKind, alert_icon: Entity) -> Self {
+    fn new(kind: EnemySpawnKind, alert_icon: Entity, gun_visual: Entity) -> Self {
         Self {
             hp: match kind {
                 EnemySpawnKind::Grunt => 24,
@@ -80,6 +85,8 @@ impl Enemy {
             kind,
             facing: -1.0,
             alert_icon,
+            gun_visual,
+            shoot_anim: 0.0,
             attack_timer: None,
             last_seen: None,
             memory_timer: 0.0,
@@ -331,13 +338,13 @@ pub fn spawn_enemy(
     pos: Vec2,
     kind: EnemySpawnKind,
 ) {
-    let image = match kind {
-        EnemySpawnKind::Grunt => &sprites.enemy_grunt,
-        EnemySpawnKind::Bomber => &sprites.enemy_bomber,
-        EnemySpawnKind::Heavy => &sprites.enemy_heavy,
-        EnemySpawnKind::Grenadier => &sprites.enemy_grenadier,
-        EnemySpawnKind::Spotter => &sprites.enemy_spotter,
-        EnemySpawnKind::Turret => &sprites.enemy_turret,
+    let frames = match kind {
+        EnemySpawnKind::Grunt => &sprites.anim.enemy_grunt,
+        EnemySpawnKind::Bomber => &sprites.anim.enemy_bomber,
+        EnemySpawnKind::Heavy => &sprites.anim.enemy_heavy,
+        EnemySpawnKind::Grenadier => &sprites.anim.enemy_grenadier,
+        EnemySpawnKind::Spotter => &sprites.anim.enemy_spotter,
+        EnemySpawnKind::Turret => &sprites.anim.enemy_turret,
     };
     let icon = commands
         .spawn((
@@ -350,15 +357,33 @@ pub fn spawn_enemy(
             Visibility::Hidden,
         ))
         .id();
+    let gun_visual = commands
+        .spawn((
+            EnemyGunVisual,
+            Sprite {
+                image: frames.gun_idle.clone(),
+                custom_size: Some(Vec2::splat(32.0)),
+                flip_x: true,
+                ..default()
+            },
+            Transform::from_xyz(0.0, 0.0, 0.15),
+        ))
+        .id();
     commands
         .spawn((
             LevelEntity,
-            Enemy::new(kind, icon),
-            Sprite::from_image(image.clone()),
+            Enemy::new(kind, icon, gun_visual),
+            Sprite {
+                image: frames.idle.clone(),
+                custom_size: Some(Vec2::splat(32.0)),
+                ..default()
+            },
             Transform::from_translation(pos.extend(Z_ENEMIES)),
         ))
-        .add_child(icon);
+        .add_children(&[icon, gun_visual]);
 }
+
+type BubbleFilter = (Without<Enemy>, Without<EnemyGunVisual>);
 
 #[allow(clippy::too_many_arguments)]
 pub fn update_enemies(
@@ -373,8 +398,9 @@ pub fn update_enemies(
     time_slow: Option<Res<TimeSlow>>,
     player: Query<&Transform, (With<Player>, Without<Enemy>)>,
     turkeys: Query<&Transform, (With<Lure>, Without<Enemy>)>,
-    mut enemies: Query<(Entity, &mut Enemy, &mut Transform, &mut Sprite)>,
-    mut bubbles: Query<(&mut Sprite, &mut Visibility), Without<Enemy>>,
+    mut enemies: Query<(Entity, &mut Enemy, &mut Transform, &mut Sprite), Without<EnemyGunVisual>>,
+    mut gun_visuals: Query<&mut Sprite, (With<EnemyGunVisual>, Without<Enemy>)>,
+    mut bubbles: Query<(&mut Sprite, &mut Visibility), BubbleFilter>,
 ) {
     if hitstop.is_active() {
         return;
@@ -393,6 +419,7 @@ pub fn update_enemies(
     for (entity, mut enemy, mut transform, mut sprite) in &mut enemies {
         let mut pos = transform.translation.truncate();
         let was_alert = enemy.attack_timer.is_some();
+        enemy.shoot_anim = (enemy.shoot_anim - dt).max(0.0);
         let lure = turkeys
             .iter()
             .map(|t| t.translation.truncate())
@@ -551,6 +578,7 @@ pub fn update_enemies(
 
         match attack {
             Some(Attack::Shoot(dir)) => {
+                enemy.shoot_anim = ENEMY_GUN_FIRE_DURATION;
                 let speed = if enemy.kind == EnemySpawnKind::Turret {
                     205.0
                 } else {
@@ -575,7 +603,6 @@ pub fn update_enemies(
                     Transform::from_translation(pos.extend(Z_PROJECTILES))
                         .with_rotation(Quat::from_rotation_z(dir.to_angle())),
                 ));
-                spawn_muzzle_flash(&mut commands, &sprites, pos + dir * 8.0, enemy.facing);
                 sounds.play(&mut commands, sounds.rifle.clone(), 0.16);
             }
             Some(Attack::ThrowGrenade(vel)) => {
@@ -623,6 +650,13 @@ pub fn update_enemies(
             }
             Some(Attack::Detonate) | None => {}
         }
+
+        // Sync original 2-layer enemy weapon overlay (`mook_gun_anim` firing flash!)
+        if let Ok(mut g_sprite) = gun_visuals.get_mut(enemy.gun_visual) {
+            g_sprite.flip_x = enemy.facing < 0.0;
+            g_sprite.color = sprite.color;
+            g_sprite.image = frames.gun_frame(enemy.shoot_anim, ENEMY_GUN_FIRE_DURATION);
+        }
     }
 
     for drop_pos in reinforcements_to_spawn {
@@ -655,7 +689,11 @@ mod tests {
     #[test]
     fn patrol_turns_at_ledge_and_falls_when_floor_is_destroyed() {
         let mut map = platform();
-        let mut enemy = Enemy::new(EnemySpawnKind::Grunt, Entity::PLACEHOLDER);
+        let mut enemy = Enemy::new(
+            EnemySpawnKind::Grunt,
+            Entity::PLACEHOLDER,
+            Entity::PLACEHOLDER,
+        );
         let mut pos = TileMap::tile_to_world(2, 2);
         let start = pos;
         for _ in 0..8 {
@@ -676,7 +714,7 @@ mod tests {
     fn cover_breaks_target_lock_and_shooters_telegraph_their_first_shot() {
         for kind in [EnemySpawnKind::Grunt, EnemySpawnKind::Heavy] {
             let mut map = platform();
-            let mut enemy = Enemy::new(kind, Entity::PLACEHOLDER);
+            let mut enemy = Enemy::new(kind, Entity::PLACEHOLDER, Entity::PLACEHOLDER);
             let mut pos = TileMap::tile_to_world(3, 2);
             let player = Some(TileMap::tile_to_world(8, 2));
             assert_eq!(enemy.step(&map, &mut pos, player, None, 0.05), None);
@@ -700,7 +738,11 @@ mod tests {
     #[test]
     fn bomber_closes_distance_before_detonation() {
         let map = platform();
-        let mut enemy = Enemy::new(EnemySpawnKind::Bomber, Entity::PLACEHOLDER);
+        let mut enemy = Enemy::new(
+            EnemySpawnKind::Bomber,
+            Entity::PLACEHOLDER,
+            Entity::PLACEHOLDER,
+        );
         let mut pos = TileMap::tile_to_world(3, 2);
         let player = Some(TileMap::tile_to_world(7, 2));
         let start_x = pos.x;
@@ -713,7 +755,11 @@ mod tests {
     #[test]
     fn turret_fires_in_front_sector_overheats_and_cannot_shoot_behind() {
         let map = platform();
-        let mut turret = Enemy::new(EnemySpawnKind::Turret, Entity::PLACEHOLDER);
+        let mut turret = Enemy::new(
+            EnemySpawnKind::Turret,
+            Entity::PLACEHOLDER,
+            Entity::PLACEHOLDER,
+        );
         let mut pos = TileMap::tile_to_world(6, 2);
 
         // Player behind turret (to the right, while turret faces left -1.0): turret cannot fire!
@@ -743,7 +789,11 @@ mod tests {
     #[test]
     fn grenadier_lobs_arcing_grenade_and_spotter_calls_flare_once() {
         let map = platform();
-        let mut gren = Enemy::new(EnemySpawnKind::Grenadier, Entity::PLACEHOLDER);
+        let mut gren = Enemy::new(
+            EnemySpawnKind::Grenadier,
+            Entity::PLACEHOLDER,
+            Entity::PLACEHOLDER,
+        );
         let mut pos = TileMap::tile_to_world(3, 2);
         let player = Some(TileMap::tile_to_world(8, 2));
         let threw = (0..25).any(|_| {
@@ -754,7 +804,11 @@ mod tests {
         });
         assert!(threw, "grenadier must lob an upward-arcing grenade");
 
-        let mut spotter = Enemy::new(EnemySpawnKind::Spotter, Entity::PLACEHOLDER);
+        let mut spotter = Enemy::new(
+            EnemySpawnKind::Spotter,
+            Entity::PLACEHOLDER,
+            Entity::PLACEHOLDER,
+        );
         let mut spos = TileMap::tile_to_world(3, 2);
         let flares = (0..45)
             .filter(|_| {

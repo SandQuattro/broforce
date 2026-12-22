@@ -184,19 +184,38 @@ pub struct Decal {
     pub age: f32,
 }
 
+/// Optional sequential sprite-sheet frame animation played across a particle's lifetime
+/// (used for authentic multi-frame Broforce `ExplosionSmallBall` and `smoke1` sequences).
+#[derive(Component)]
+pub struct AnimatedFrames {
+    pub frames: Vec<Handle<Image>>,
+}
+
 fn animate_particles(
     mut commands: Commands,
     time: Res<Time>,
-    mut particles: Query<(Entity, &mut Particle, &mut Transform, &mut Sprite)>,
+    mut particles: Query<(
+        Entity,
+        &mut Particle,
+        &mut Transform,
+        &mut Sprite,
+        Option<&AnimatedFrames>,
+    )>,
 ) {
     let dt = time.delta_secs();
-    for (entity, mut particle, mut transform, mut sprite) in &mut particles {
+    for (entity, mut particle, mut transform, mut sprite, anim) in &mut particles {
         particle.age += dt;
         if particle.age >= particle.lifetime {
             commands.entity(entity).despawn();
             continue;
         }
-        let t = particle.age / particle.lifetime;
+        let t = (particle.age / particle.lifetime).clamp(0.0, 1.0);
+        if let Some(seq) = anim
+            && !seq.frames.is_empty()
+        {
+            let idx = ((t * seq.frames.len() as f32) as usize).min(seq.frames.len() - 1);
+            sprite.image = seq.frames[idx].clone();
+        }
         let gravity = particle.gravity;
         particle.velocity.y -= gravity * dt;
         if particle.drag > 0.0 {
@@ -343,33 +362,22 @@ pub fn spawn_shell_casing(
     ));
 }
 
-pub fn spawn_muzzle_flash(commands: &mut Commands, sprites: &GameSprites, pos: Vec2, facing: f32) {
-    commands.spawn((
-        LevelEntity,
-        Sprite {
-            image: sprites.muzzle_flash.clone(),
-            custom_size: Some(Vec2::new(16.0, 14.0)),
-            flip_x: facing < 0.0,
-            ..default()
-        },
-        Transform::from_translation(pos.extend(Z_FX + 1.2)),
-        Particle::new(Vec2::ZERO, 0.065, 0.0, -0.45).with_fade_start(0.25),
-    ));
-}
-
-/// Billowing pixelated smoke cloud (used for rocket trails & lingering blast plumes).
+/// Billowing animated Broforce `smoke1` pixel smoke puff (rocket trails & lingering blast plumes).
 pub fn spawn_smoke_puff(commands: &mut Commands, sprites: &GameSprites, pos: Vec2) {
     commands.spawn((
         LevelEntity,
         Sprite {
             image: sprites.vfx.smoke_cloud[0].clone(),
-            custom_size: Some(Vec2::splat(10.0)),
+            custom_size: Some(Vec2::splat(13.0)),
             ..default()
         },
+        AnimatedFrames {
+            frames: sprites.vfx.smoke_cloud.to_vec(),
+        },
         Transform::from_translation(pos.extend(Z_FX - 1.2)),
-        Particle::new(Vec2::Y * 22.0, 0.42, -12.0, 0.45)
+        Particle::new(Vec2::Y * 20.0, 0.44, -10.0, 0.25)
             .with_drag(2.6)
-            .with_fade_start(0.42),
+            .with_fade_start(0.75),
     ));
 }
 
@@ -491,73 +499,76 @@ pub fn spawn_explosion_fx(
         ));
     }
 
-    // 4. Billowing crisp Broforce pixel grey smoke clouds (layered slightly behind the flames)
+    // 4. Sequentially animated Broforce `smoke1` clouds (layered behind the fireballs)
     let smoke_count = if radius >= 40.0 { 7 } else { 5 };
+    let smoke_seq = sprites.vfx.smoke_cloud.to_vec();
     for i in 0..smoke_count {
         let angle = (i as f32 / smoke_count as f32) * TAU + progress.range_f32(-0.35, 0.35);
         let dir = Vec2::from_angle(angle);
         let dist = radius * progress.range_f32(0.12, 0.48);
-        let size = progress.range_f32(12.0, 19.0) * scale_factor;
-        let variant = (progress.next_u32() as usize) % 2;
+        let size = progress.range_f32(14.0, 22.0) * scale_factor;
         commands.spawn((
             LevelEntity,
             Sprite {
-                image: sprites.vfx.smoke_cloud[variant].clone(),
+                image: smoke_seq[0].clone(),
                 flip_x: i % 2 == 0,
                 custom_size: Some(Vec2::splat(size)),
                 ..default()
             },
-            Transform::from_translation((pos + dir * dist).extend(Z_FX - 0.8 - i as f32 * 0.02))
-                .with_rotation(Quat::from_rotation_z(progress.range_f32(-0.4, 0.4))),
+            AnimatedFrames {
+                frames: smoke_seq.clone(),
+            },
+            Transform::from_translation((pos + dir * dist).extend(Z_FX - 0.8 - i as f32 * 0.02)),
             Particle::new(
-                dir * progress.range_f32(38.0, 92.0) + Vec2::Y * 24.0,
-                progress.range_f32(0.42, 0.72),
-                -22.0, // Buoyant rising smoke!
-                0.35,
+                dir * progress.range_f32(36.0, 86.0) + Vec2::Y * 22.0,
+                progress.range_f32(0.44, 0.72),
+                -20.0,
+                0.22,
             )
-            .with_drag(4.2)
-            .with_spin(progress.range_f32(-1.6, 1.6))
-            .with_fade_start(0.48),
+            .with_drag(4.4)
+            .with_fade_start(0.75),
         ));
     }
 
-    // 5. Blazing fire puffs & diagonal flame tongues layered OVER the smoke
-    let fire_count = if radius >= 40.0 { 9 } else { 6 };
+    // 5. Sequentially animated 8-frame Broforce `ExplosionSmallBall` fireballs layered OVER smoke
+    let fire_count = if radius >= 40.0 { 8 } else { 5 };
+    let fire_seq = sprites.vfx.fire_ball.to_vec();
     for i in 0..fire_count {
         let angle = (i as f32 / fire_count as f32) * TAU + progress.range_f32(-0.28, 0.28);
         let dir = Vec2::from_angle(angle);
         let fast_tongue = i % 3 == 0;
         let speed = if fast_tongue {
-            progress.range_f32(105.0, 175.0)
+            progress.range_f32(95.0, 155.0)
         } else {
-            progress.range_f32(32.0, 82.0)
+            progress.range_f32(28.0, 74.0)
         };
         let size = (if fast_tongue {
-            progress.range_f32(10.0, 15.0)
+            progress.range_f32(14.0, 20.0)
         } else {
-            progress.range_f32(14.0, 21.0)
+            progress.range_f32(20.0, 28.0)
         }) * scale_factor;
-        let variant = (progress.next_u32() as usize) % 2;
         commands.spawn((
             LevelEntity,
             Sprite {
-                image: sprites.vfx.fire_ball[variant].clone(),
+                image: fire_seq[0].clone(),
+                flip_x: i % 2 == 1,
                 custom_size: Some(Vec2::splat(size)),
                 ..default()
             },
+            AnimatedFrames {
+                frames: fire_seq.clone(),
+            },
             Transform::from_translation(
                 (pos + dir * radius * 0.16).extend(Z_FX + 0.4 + i as f32 * 0.02),
-            )
-            .with_rotation(Quat::from_rotation_z(progress.range_f32(0.0, TAU))),
+            ),
             Particle::new(
-                dir * speed + Vec2::Y * 18.0,
-                progress.range_f32(0.18, 0.34),
-                -14.0,
-                0.32,
+                dir * speed + Vec2::Y * 14.0,
+                progress.range_f32(0.28, 0.44),
+                -10.0,
+                0.18,
             )
-            .with_drag(4.8)
-            .with_spin(progress.range_f32(-4.0, 4.0))
-            .with_fade_start(0.4),
+            .with_drag(5.0)
+            .with_fade_start(0.82),
         ));
     }
 
