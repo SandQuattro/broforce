@@ -23,6 +23,14 @@ pub enum DecorKind {
 }
 
 #[derive(Debug, Clone, Copy)]
+pub struct DoodadPlacement {
+    pub x: i32,
+    pub y: i32,
+    pub dtype: u16,
+    pub variation: i32,
+}
+
+#[derive(Debug, Clone, Copy)]
 pub struct DecorPlacement {
     pub tile_x: usize,
     pub tile_y: usize,
@@ -114,6 +122,8 @@ pub struct LevelSpawnData {
     pub enemies: Vec<(Vec2, EnemySpawnKind)>,
     pub explicit_backwalls: Option<Vec<BackwallKind>>,
     pub explicit_decor: Option<Vec<DecorPlacement>>,
+    /// Raw original DoodadList entries (rendered from prefab composites for Level1a).
+    pub doodads: Vec<DoodadPlacement>,
     pub scenery: Vec<SceneryPlacement>,
 }
 
@@ -274,6 +284,14 @@ pub fn try_load_extracted_mission(index: usize) -> Option<LevelSpawnData> {
             return None;
         }
     };
+    if index == 0 {
+        let full = root.join("levels/level1a.full");
+        if full.exists()
+            && let Some(level) = try_load_level1a_full(&full, id, name, biome)
+        {
+            return Some(level);
+        }
+    }
     let text = fs::read_to_string(path).ok()?;
     let mut lines = text.lines().peekable();
     let header = lines.next()?;
@@ -309,11 +327,15 @@ pub fn try_load_extracted_mission(index: usize) -> Option<LevelSpawnData> {
         let y = height - 1 - row_idx;
         for (x, ch) in line.chars().take(width).enumerate() {
             match ch {
-                '#' => map.set(x, y, TileKind::Dirt),
-                'S' => map.set(x, y, TileKind::Stone),
-                '=' | 'W' => map.set(x, y, TileKind::Wood),
-                'H' => map.set(x, y, TileKind::Ladder),
-                'O' => barrels.push(TileMap::tile_to_world(x, y)),
+                '#' => map.set_raw(x, y, TileKind::Dirt, 1),
+                'S' => map.set_raw(x, y, TileKind::Stone, 2),
+                '=' => map.set_raw(x, y, TileKind::Wood, 4),
+                'W' => map.set_raw(x, y, TileKind::Wood, 18),
+                'H' => map.set_raw(x, y, TileKind::Ladder, 6),
+                'O' => {
+                    map.set_raw(x, y, TileKind::Empty, 16);
+                    barrels.push(TileMap::tile_to_world(x, y));
+                }
                 _ => {}
             }
         }
@@ -561,7 +583,209 @@ pub fn try_load_extracted_mission(index: usize) -> Option<LevelSpawnData> {
         enemies,
         explicit_backwalls: Some(backwalls),
         explicit_decor: Some(decor),
+        doodads: Vec::new(),
         scenery,
+    })
+}
+
+/// Lossless Level1a description written by `scripts/extract_level1_prefabs.py`:
+/// ASCII grids for gameplay plus the original raw TerrainType hex rows and every
+/// `DoodadList` row (including negative/out-of-bounds background objects).
+fn try_load_level1a_full(
+    path: &std::path::Path,
+    id: &'static str,
+    name: &'static str,
+    biome: Biome,
+) -> Option<LevelSpawnData> {
+    let text = fs::read_to_string(path).ok()?;
+    let mut lines = text.lines();
+    let mut dims = lines.next()?.split_whitespace();
+    let width: usize = dims.next()?.parse().ok()?;
+    let height: usize = dims.next()?.parse().ok()?;
+    let spawn_line = lines.next()?;
+    let mut sp = spawn_line.strip_prefix("SPAWN ")?.split_whitespace();
+    let spawn_x: usize = sp.next()?.parse().ok()?;
+    let spawn_y: usize = sp.next()?.parse().ok()?;
+
+    let mut map = TileMap::new(width, height);
+    let mut barrels = Vec::new();
+    let mut backwalls = vec![BackwallKind::None; width * height];
+
+    for row_idx in 0..height {
+        let line = lines.next()?;
+        let y = height - 1 - row_idx;
+        for (x, ch) in line.chars().take(width).enumerate() {
+            match ch {
+                '#' => map.set_raw(x, y, TileKind::Dirt, 1),
+                'S' => map.set_raw(x, y, TileKind::Stone, 2),
+                '=' => map.set_raw(x, y, TileKind::Wood, 4),
+                'W' => map.set_raw(x, y, TileKind::Wood, 18),
+                'H' => map.set_raw(x, y, TileKind::Ladder, 6),
+                'O' => {
+                    map.set_raw(x, y, TileKind::Empty, 16);
+                    barrels.push(TileMap::tile_to_world(x, y));
+                }
+                _ => {}
+            }
+        }
+    }
+    for row_idx in 0..height {
+        let line = lines.next()?;
+        let y = height - 1 - row_idx;
+        for (x, ch) in line.chars().take(width).enumerate() {
+            backwalls[y * width + x] = match ch {
+                'e' => BackwallKind::Earth,
+                'b' => BackwallKind::Bunker,
+                _ => BackwallKind::None,
+            };
+        }
+    }
+    // Raw terrain rows replace the lossy ASCII terrain bytes.
+    if lines.next()? == "RAWFG" {
+        for row_idx in 0..height {
+            let line = lines.next()?;
+            let y = height - 1 - row_idx;
+            for x in 0..width {
+                let byte = u8::from_str_radix(line.get(x * 2..x * 2 + 2)?, 16).ok()?;
+                map.set_cell_terrain(x, y, byte);
+            }
+        }
+    }
+    if lines.next()? == "RAWBG" {
+        for _ in 0..height {
+            lines.next()?;
+        }
+    }
+    let mut doodads = Vec::new();
+    for line in lines {
+        let mut parts = line.split_whitespace();
+        if parts.next() != Some("DOODAD") {
+            continue;
+        }
+        let (Some(dx), Some(dy), Some(dtype), Some(var)) = (
+            parts.next().and_then(|v| v.parse::<i32>().ok()),
+            parts.next().and_then(|v| v.parse::<i32>().ok()),
+            parts.next().and_then(|v| v.parse::<u16>().ok()),
+            parts.next().and_then(|v| v.parse::<i32>().ok()),
+        ) else {
+            continue;
+        };
+        doodads.push(DoodadPlacement {
+            x: dx,
+            y: dy,
+            dtype,
+            variation: var,
+        });
+    }
+
+    // Same gameplay upgrades as the legacy parser.
+    for y in 0..height {
+        for x in 0..width {
+            let idx = y * width + x;
+            if backwalls[idx] == BackwallKind::None
+                && map.get_kind(x as i32, y as i32) == TileKind::Dirt
+                && map.get_kind(x as i32, y as i32 - 1).is_solid()
+            {
+                backwalls[idx] = BackwallKind::Earth;
+            }
+        }
+    }
+    for y in 0..height {
+        for x in 0..width {
+            if map.get_kind(x as i32, y as i32) == TileKind::Dirt {
+                let above_solid = map.get_kind(x as i32, y as i32 + 1).is_solid();
+                let above_bg = if y + 1 < height {
+                    backwalls[(y + 1) * width + x]
+                } else {
+                    BackwallKind::None
+                };
+                if !above_solid && above_bg != BackwallKind::Bunker {
+                    map.set_kind_keep_terrain(x, y, TileKind::GrassDirt);
+                }
+            }
+        }
+    }
+
+    let mut cages = Vec::new();
+    let mut checkpoints = Vec::new();
+    let mut pure_evil: Option<Vec2> = None;
+    let mut helicopter =
+        TileMap::tile_to_world(width.saturating_sub(14), height.saturating_sub(12));
+    let mut enemies = Vec::new();
+    let mut mook_idx = 0usize;
+    for d in &doodads {
+        if d.x < 0 || d.y < 0 || d.x as usize >= width || d.y as usize >= height {
+            if d.dtype == 4 {
+                // Objective markers may live slightly outside the trimmed playfield.
+            } else {
+                continue;
+            }
+        }
+        let x = d.x.max(0) as usize;
+        let y = d.y.max(0) as usize;
+        let wpos = TileMap::tile_to_world(x, y);
+        match d.dtype {
+            1 | 2 => cages.push(wpos + Vec2::new(0.5, -0.5) * TILE_SIZE),
+            3 => checkpoints.push(wpos),
+            4 => {
+                pure_evil = Some(wpos);
+                helicopter = wpos;
+            }
+            5 => {
+                let kind = if mook_idx % 3 == 2 {
+                    EnemySpawnKind::Bomber
+                } else {
+                    EnemySpawnKind::Grunt
+                };
+                mook_idx += 1;
+                enemies.push((wpos, kind));
+            }
+            _ => {}
+        }
+    }
+    // Original Level1a starts with the Broforce truck behind the player.
+    let mut decor = vec![DecorPlacement {
+        tile_x: 3,
+        tile_y: 11,
+        kind: DecorKind::SpawnTruck,
+        flip_x: false,
+    }];
+    // Keep the same gameplay cleanup as the legacy parser: loose crates become decor.
+    for (ux, uy) in find_unsupported_wood(&map) {
+        let terrain = map.terrain_at(ux as i32, uy as i32);
+        map.set_raw(ux, uy, TileKind::Empty, terrain);
+        decor.push(DecorPlacement {
+            tile_x: ux,
+            tile_y: uy,
+            kind: DecorKind::BgCrate,
+            flip_x: false,
+        });
+    }
+    let _ = map.take_dirty_tiles();
+    let mut cp_iter = checkpoints.into_iter();
+    let checkpoint = cp_iter.next();
+    let extra_checkpoints: Vec<Vec2> = cp_iter.collect();
+    Some(LevelSpawnData {
+        id,
+        name,
+        biome,
+        map,
+        player_spawn: TileMap::tile_to_world(spawn_x, spawn_y),
+        checkpoint,
+        extra_checkpoints,
+        helicopter,
+        pure_evil,
+        boss_spawn: None,
+        air_boss_spawn: None,
+        generators: Vec::new(),
+        ignited_tiles: Vec::new(),
+        cages,
+        barrels,
+        enemies,
+        explicit_backwalls: Some(backwalls),
+        explicit_decor: Some(decor),
+        doodads,
+        scenery: Vec::new(),
     })
 }
 
@@ -786,6 +1010,7 @@ pub fn validate_mission(spec: &MissionSpec) -> Result<LevelSpawnData, LevelValid
         enemies,
         explicit_backwalls: None,
         explicit_decor: None,
+        doodads: Vec::new(),
         scenery: Vec::new(),
     })
 }

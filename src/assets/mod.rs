@@ -1,6 +1,8 @@
 pub mod animation;
 pub mod audio;
 pub mod environment;
+pub mod l1;
+pub mod level1_prefabs;
 pub mod portraits;
 pub(crate) mod rescue;
 pub mod sprites;

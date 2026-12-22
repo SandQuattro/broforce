@@ -58,7 +58,7 @@ fn rgba_to_image(w: usize, h: usize, pixels: Vec<u8>) -> Image {
     img
 }
 
-fn load_handle(root: &Path, rel: &str, images: &mut Assets<Image>) -> Handle<Image> {
+pub(crate) fn load_handle(root: &Path, rel: &str, images: &mut Assets<Image>) -> Handle<Image> {
     images.add(load_image(root, rel))
 }
 
@@ -125,6 +125,7 @@ fn load_char_frames(root: &Path, prefix: &str, images: &mut Assets<Image>) -> Ch
 #[derive(Resource, Clone)]
 pub struct GameSprites {
     pub env: EnvironmentSprites,
+    pub l1: crate::assets::l1::L1Sprites,
     pub vfx: VfxSprites,
     pub anim: AnimationBank,
     pub tile_spikes: Handle<Image>,
@@ -156,7 +157,6 @@ pub struct GameSprites {
     pub cage_closed: Handle<Image>,
     pub cage_broken: Handle<Image>,
     pub flag_down: [Handle<Image>; 4],
-    pub flag_up: [Handle<Image>; 4],
     pub helicopter: Handle<Image>,
     pub rotor: Handle<Image>,
     pub rope_ladder: Handle<Image>,
@@ -238,7 +238,6 @@ pub fn load_all_sprites(root: &Path, images: &mut Assets<Image>) -> GameSprites 
             load_handle(root, &format!("env/stone_{m}.rgba"), images)
         }),
         wood_bridge: load_handle(root, "env/wood_bridge.rgba", images),
-        wood_bridge_rail: load_handle(root, "env/wood_bridge_rail.rgba", images),
         wood_crate: load_handle(root, "env/wood_crate.rgba", images),
         dirt_cracked: load_soil(root, "env/dirt_cracked.rgba", images),
         stone_cracked: load_handle(root, "env/stone_cracked.rgba", images),
@@ -269,6 +268,8 @@ pub fn load_all_sprites(root: &Path, images: &mut Assets<Image>) -> GameSprites 
         spawn_truck: load_handle(root, "env/spawn_truck.rgba", images),
         spawn_truck_wrecked: load_handle(root, "env/spawn_truck_wrecked.rgba", images),
     };
+
+    let l1 = crate::assets::l1::L1Sprites::load(root, images);
 
     let vfx = VfxSprites {
         smoke_cloud: std::array::from_fn(|i| {
@@ -341,6 +342,7 @@ pub fn load_all_sprites(root: &Path, images: &mut Assets<Image>) -> GameSprites 
         pure_evil_taunt: load_handle(root, "enemies/pure_evil_taunt.rgba", images),
 
         env,
+        l1,
         vfx,
         anim,
         tile_spikes: load_handle(root, "env/tile_spikes.rgba", images),
@@ -353,7 +355,6 @@ pub fn load_all_sprites(root: &Path, images: &mut Assets<Image>) -> GameSprites 
         cage_closed: images.add(rescue::cage(false)),
         cage_broken: images.add(rescue::cage(true)),
         flag_down: std::array::from_fn(|i| images.add(rescue::flag(false, i))),
-        flag_up: std::array::from_fn(|i| images.add(rescue::flag(true, i))),
         helicopter: load_handle(root, "props/helicopter.rgba", images),
         rotor: load_handle(root, "props/rotor.rgba", images),
         rope_ladder: load_handle(root, "props/rope_ladder.rgba", images),

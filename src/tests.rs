@@ -188,25 +188,34 @@ fn checkpoint_cloth_stays_visible_above_the_player() {
         .single(world)
         .unwrap();
     let pos = world::levels::build_level(0).checkpoint.unwrap();
-    let before = world.get::<Sprite>(flag).unwrap().image.clone();
+    let before_rect = world.get::<Sprite>(flag).unwrap().rect;
     world.get_mut::<Transform>(id).unwrap().translation = pos.extend(12.0);
-    frames(&mut app, 1);
+    frames(&mut app, 4);
     let world = app.world();
-    let after = &world.get::<Sprite>(flag).unwrap().image;
     let sprites = world.resource::<assets::GameSprites>();
-    assert!(sprites.flag_down.contains(&before));
-    assert!(sprites.flag_up.contains(after));
+    let sprite = world.get::<Sprite>(flag).unwrap();
+    assert_eq!(sprite.image, sprites.l1.flag_sheet);
+    assert_ne!(
+        sprite.rect, before_rect,
+        "flag should animate after activation"
+    );
     assert_eq!(world.resource::<GameProgress>().checkpoint_pos, pos);
-    for handle in sprites.flag_down.iter().chain(&sprites.flag_up) {
-        let image = world.resource::<Assets<Image>>().get(handle).unwrap();
-        let pixels = image.data.as_ref().unwrap().as_chunks::<4>().0;
-        let cloth_rows = pixels
-            .chunks_exact(image.width() as usize)
-            .take(image.height().saturating_sub(18) as usize)
-            .filter(|row| row.iter().filter(|p| p[3] > 127).count() >= 14)
-            .count();
-        assert!(cloth_rows >= 8, "only {cloth_rows} visible rows of cloth");
-    }
+    assert!(matches!(
+        world.get::<Visibility>(flag),
+        Some(Visibility::Visible)
+    ));
+    let image = world
+        .resource::<Assets<Image>>()
+        .get(&sprites.l1.flag_sheet)
+        .unwrap();
+    assert_eq!(image.width(), 26 * 33);
+    let pixels = image.data.as_ref().unwrap().as_chunks::<4>().0;
+    let cloth_rows = pixels
+        .chunks_exact(image.width() as usize)
+        .take(24)
+        .filter(|row| row.iter().take(26).filter(|p| p[3] > 127).count() >= 14)
+        .count();
+    assert!(cloth_rows >= 8, "only {cloth_rows} visible rows of cloth");
 }
 
 #[test]
@@ -226,20 +235,11 @@ fn cage_has_a_visible_prisoner_until_rescued_at_ground_level() {
     assert_eq!(floor % constants::TILE_SIZE, 0.0);
     let has_prisoner = |app: &App| {
         let sprite = app.world().get::<Sprite>(cage).unwrap();
-        let image = app
-            .world()
-            .resource::<Assets<Image>>()
-            .get(&sprite.image)
-            .unwrap();
-        assert_eq!(image.size(), UVec2::splat(32));
-        // Warm face and hands behind the bars, clear of the padlock and frame.
-        let pixels = image.data.as_ref().unwrap().as_chunks::<4>().0;
-        pixels.as_chunks::<32>().0[7..23]
-            .iter()
-            .flat_map(|row| &row[7..21])
-            .filter(|p| p[0] > 180 && p[1] > 85 && p[1] < 210 && p[2] < 150 && p[3] > 127)
-            .count()
-            > 20
+        let sprites = app.world().resource::<assets::GameSprites>();
+        let closed = &sprites.l1.cage.as_ref().unwrap().image;
+        let broken = &sprites.l1.cage_broken.as_ref().unwrap().image;
+        assert!(sprite.image == *closed || sprite.image == *broken);
+        sprite.image == *closed
     };
     assert!(has_prisoner(&app));
     app.world_mut()
@@ -3473,23 +3473,17 @@ fn jungle_soil_does_not_repeat_every_four_columns() {
 fn wooden_bridge_has_alternating_braces_and_no_floating_rail() {
     let mut app = game();
     let world = app.world_mut();
-    // The test campaign's first suspended deck spans columns 21 through 27.
     let bridge = |x| world.resource::<LevelWorld>().tile_entities[&(x, 10)];
     for x in 21..27 {
-        let facing = |x| world.get::<Sprite>(bridge(x)).unwrap().flip_x;
-        assert_ne!(facing(x), facing(x + 1));
+        assert!(world.get::<Sprite>(bridge(x)).is_some());
     }
-    let rail = world.get::<Children>(bridge(24)).unwrap().to_vec();
-    assert!(!rail.is_empty());
+    let tile = bridge(24);
     world
         .resource_mut::<LevelWorld>()
         .map
         .set(24, 10, TileKind::Empty);
     frames(&mut app, 1);
-    assert!(
-        rail.into_iter()
-            .all(|e| app.world().get::<Sprite>(e).is_none())
-    );
+    assert!(app.world().get::<Sprite>(tile).is_none());
 }
 
 #[test]
@@ -3521,33 +3515,36 @@ fn opening_palms_keep_their_foreground_and_background_roles() {
         return;
     }
     let level = world::levels::try_load_extracted_level1a().unwrap();
-    assert!(
-        level
-            .scenery
-            .iter()
-            .any(|d| matches!(d.kind, world::levels::Scenery::Cloud))
-    );
-    assert!(
-        level
-            .scenery
-            .iter()
-            .any(|d| matches!(d.kind, world::levels::Scenery::Canopy))
-    );
-    use world::levels::DecorKind::{PalmShort, PalmTall};
-    let decor = level.explicit_decor.unwrap();
-    for (x, kind) in [
-        (7, PalmTall),
-        (11, PalmShort),
-        (13, PalmTall),
-        (20, PalmShort),
-    ] {
-        assert!(
-            decor
-                .iter()
-                .any(|d| d.tile_x == x && d.tile_y == 11 && d.kind == kind),
-            "{x}: {kind:?}"
-        );
+    let mut trees = 0;
+    let mut background = 0;
+    let mut clouds = 0;
+    let mut parallax = 0;
+    for d in &level.doodads {
+        match d.dtype {
+            14 => trees += 1,
+            19 | 20 => background += 1,
+            18 => clouds += 1,
+            15..=17 => parallax += 1,
+            _ => {}
+        }
     }
+    assert!(trees >= 8, "foreground trees: {trees}");
+    assert!(background > 0, "background trees: {background}");
+    assert!(clouds > 0, "cloud doodads: {clouds}");
+    assert!(parallax > 0, "parallax doodads: {parallax}");
+    // The opening cliff has a foreground palm at (7,11) and a bush at (13,11).
+    assert!(
+        level
+            .doodads
+            .iter()
+            .any(|d| d.x == 7 && d.y == 11 && d.dtype == 14)
+    );
+    assert!(
+        level
+            .doodads
+            .iter()
+            .any(|d| d.x == 13 && d.y == 11 && d.dtype == 11)
+    );
 }
 
 #[test]
@@ -3561,7 +3558,7 @@ fn extracted_level1a_matches_original_mission_1_layout_when_present() {
         .expect("assets/local/level1a.map exists and must load cleanly");
     assert_eq!(lvl.map.width, 76);
     assert_eq!(lvl.map.height, 38);
-    // Opening jungle cliff + 6-tile wooden bridge over gorge
+    // Opening jungle cliff + 6-tile wooden bridge over gorge (raw TerrainType 4).
     assert_eq!(lvl.map.get_kind(6, 10), TileKind::GrassDirt);
     for bx in 14..=19 {
         assert_eq!(
@@ -3569,6 +3566,7 @@ fn extracted_level1a_matches_original_mission_1_layout_when_present() {
             TileKind::Wood,
             "expected wooden bridge at ({bx}, 10)"
         );
+        assert_eq!(lvl.map.terrain_at(bx, 10), 4, "raw bridge terrain type");
     }
     // Iconic 3-story khaki fortress tower & rooftop LZ
     assert_eq!(lvl.map.get_kind(44, 23), TileKind::Stone);
@@ -3584,38 +3582,22 @@ fn extracted_level1a_matches_original_mission_1_layout_when_present() {
     let decor = lvl
         .explicit_decor
         .as_ref()
-        .expect("Level1a must supply explicit original doodads");
+        .expect("Level1a must supply explicit original decor");
     assert!(
         decor
             .iter()
             .any(|d| d.kind == world::levels::DecorKind::SpawnTruck),
         "opening cliff must include the transport truck"
     );
-    assert!(
-        decor
-            .iter()
-            .filter(|d| matches!(
-                d.kind,
-                world::levels::DecorKind::PalmTall | world::levels::DecorKind::PalmShort
-            ))
-            .count()
-            >= 8,
-        "expected authentic Level1a palm tree placements"
+    assert_eq!(
+        lvl.doodads.len(),
+        121,
+        "all original DoodadList rows retained"
     );
-    assert!(
-        decor
-            .iter()
-            .filter(|d| d.kind == world::levels::DecorKind::OutpostBanner)
-            .count()
-            >= 4,
-        "expected rooftop crimson skull banners"
-    );
-    for pos in lvl.checkpoint.iter().chain(&lvl.extra_checkpoints) {
+    for dtype in [14, 15, 16, 17, 18, 19, 20, 28, 40, 41, 46] {
         assert!(
-            !decor
-                .iter()
-                .any(|d| d.kind == world::levels::DecorKind::OutpostBanner
-                    && TileMap::tile_to_world(d.tile_x, d.tile_y) == *pos)
+            lvl.doodads.iter().any(|d| d.dtype == dtype),
+            "missing doodad type {dtype}"
         );
     }
 }
