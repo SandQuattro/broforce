@@ -566,7 +566,7 @@ pub fn update_destructible_props(
                 } else if !prop.damaged {
                     prop.damaged = true;
                     sprite.image = sprites.env.palm_burnt.clone();
-                    sprite.custom_size = Some(Vec2::new(48.0, 68.0));
+                    sprite.rect = None;
                 }
             }
             DecorKind::Bush => {
@@ -576,6 +576,7 @@ pub fn update_destructible_props(
                 } else if !prop.damaged {
                     prop.damaged = true;
                     sprite.image = sprites.env.bush_damaged.clone();
+                    sprite.rect = None;
                 }
             }
             DecorKind::SpawnTruck => {

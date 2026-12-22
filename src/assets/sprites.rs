@@ -58,15 +58,19 @@ fn rgba_to_image(w: usize, h: usize, pixels: Vec<u8>) -> Image {
 }
 
 fn load_handle(root: &Path, rel: &str, images: &mut Assets<Image>) -> Handle<Image> {
+    images.add(load_image(root, rel))
+}
+
+fn load_image(root: &Path, rel: &str) -> Image {
     let path = root.join(rel);
     match read_rgba_file(&path) {
-        Ok((w, h, pixels)) => images.add(rgba_to_image(w, h, pixels)),
+        Ok((w, h, pixels)) => rgba_to_image(w, h, pixels),
         Err(err) => {
             #[cfg(test)]
             {
                 let _ = err;
                 // Headless CI fallback when Broforce.app assets are not extracted on disk.
-                images.add(rgba_to_image(16, 16, vec![255; 16 * 16 * 4]))
+                rgba_to_image(16, 16, vec![255; 16 * 16 * 4])
             }
             #[cfg(not(test))]
             {
@@ -80,6 +84,20 @@ fn load_handle(root: &Path, rel: &str, images: &mut Assets<Image>) -> Handle<Ima
             }
         }
     }
+}
+
+// Undo the local exporter's 1.14 soil brightness multiplier once. The green
+// grass overlay was composited afterwards, so it must retain its own palette.
+fn load_soil(root: &Path, rel: &str, images: &mut Assets<Image>) -> Handle<Image> {
+    let mut tile = load_image(root, rel);
+    for pixel in tile.data.as_mut().unwrap().as_chunks_mut::<4>().0 {
+        if pixel[0] >= pixel[1] {
+            for channel in &mut pixel[..3] {
+                *channel = (u16::from(*channel) * 100).div_ceil(114) as u8;
+            }
+        }
+    }
+    images.add(tile)
 }
 
 fn load_char_frames(root: &Path, prefix: &str, images: &mut Assets<Image>) -> CharacterFrames {
@@ -165,6 +183,7 @@ pub struct GameSprites {
     // Parallax backdrops
     pub bg_sky: Handle<Image>,
     pub bg_mountains: Handle<Image>,
+    pub bg_hills: Handle<Image>,
     pub bg_trees: Handle<Image>,
 }
 
@@ -208,13 +227,11 @@ impl Canvas {
 pub fn load_all_sprites(root: &Path, images: &mut Assets<Image>) -> GameSprites {
     let env = EnvironmentSprites {
         grass_tiles: std::array::from_fn(|m| {
-            load_handle(root, &format!("env/grass_{m}.rgba"), images)
+            load_soil(root, &format!("env/grass_{m}.rgba"), images)
         }),
-        dirt_tiles: std::array::from_fn(|m| {
-            load_handle(root, &format!("env/dirt_{m}.rgba"), images)
-        }),
+        dirt_tiles: std::array::from_fn(|m| load_soil(root, &format!("env/dirt_{m}.rgba"), images)),
         dirt_inner: std::array::from_fn(|v| {
-            load_handle(root, &format!("env/dirt_inner_{v}.rgba"), images)
+            load_soil(root, &format!("env/dirt_inner_{v}.rgba"), images)
         }),
         stone_tiles: std::array::from_fn(|m| {
             load_handle(root, &format!("env/stone_{m}.rgba"), images)
@@ -222,7 +239,7 @@ pub fn load_all_sprites(root: &Path, images: &mut Assets<Image>) -> GameSprites 
         wood_bridge: load_handle(root, "env/wood_bridge.rgba", images),
         wood_bridge_rail: load_handle(root, "env/wood_bridge_rail.rgba", images),
         wood_crate: load_handle(root, "env/wood_crate.rgba", images),
-        dirt_cracked: load_handle(root, "env/dirt_cracked.rgba", images),
+        dirt_cracked: load_soil(root, "env/dirt_cracked.rgba", images),
         stone_cracked: load_handle(root, "env/stone_cracked.rgba", images),
         wood_cracked: load_handle(root, "env/wood_cracked.rgba", images),
         bedrock: load_handle(root, "env/bedrock.rgba", images),
@@ -301,6 +318,16 @@ pub fn load_all_sprites(root: &Path, images: &mut Assets<Image>) -> GameSprites 
         enemy_turret: load_char_frames(root, "enemies/turret", images),
     };
 
+    // The local mountain strip includes pale treetops behind the blue hills.
+    // Separate them once so the two depths can move independently.
+    let bg_mountains = load_image(root, "env/bg_mountains.rgba");
+    let mut hills = bg_mountains.clone();
+    for pixel in hills.data.as_mut().unwrap().as_chunks_mut::<4>().0 {
+        if pixel[1] > 160 {
+            pixel[3] = 0;
+        }
+    }
+
     GameSprites {
         snake: anim.bros[9].idle.clone(),
         boss_apc_armored: load_handle(root, "props/boss_apc_armored.rgba", images),
@@ -355,7 +382,8 @@ pub fn load_all_sprites(root: &Path, images: &mut Assets<Image>) -> GameSprites 
         falling_tank: load_handle(root, "proj/falling_tank.rgba", images),
 
         bg_sky: load_handle(root, "env/bg_sky.rgba", images),
-        bg_mountains: load_handle(root, "env/bg_mountains.rgba", images),
+        bg_mountains: images.add(bg_mountains),
+        bg_hills: images.add(hills),
         bg_trees: load_handle(root, "env/bg_trees.rgba", images),
     }
 }

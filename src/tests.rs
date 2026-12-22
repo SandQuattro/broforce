@@ -2400,9 +2400,26 @@ fn stage3_all_48_bros_have_distinct_animation_frames_and_portraits() {
         assert_ne!(f.gun_idle, f.gun_fire[0]);
         assert_ne!(f.gun_idle, f.gun_fire[1]);
         assert_ne!(f.gun_idle, f.gun_fire[2]);
-        // Every portrait draws into a 26x26 canvas cleanly
-        let mut canvas = assets::sprites::Canvas::new(30, 30);
-        assets::portraits::draw_bro_portrait(&mut canvas, &portraits, bro, 2, 2);
+        // Check the source coverage as well as the scaled HUD rendering.
+        let filled = portraits
+            .pixels_state(bro, false, false)
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|px| px[3] > 16)
+            .count();
+        assert!(filled >= 200, "sparse portrait for {bro:?}");
+        let side = assets::portraits::HUD_PORTRAIT_SIZE + 4;
+        let mut canvas = assets::sprites::Canvas::new(side, side);
+        assets::portraits::draw_bro_portrait_state(
+            &mut canvas,
+            &portraits,
+            bro,
+            false,
+            false,
+            2,
+            2,
+        );
         let img = canvas.into_image();
         let non_empty = img
             .data
@@ -3324,6 +3341,119 @@ fn stage7_mountain_pass_starts_with_lower_fire_and_keeps_spawn_safe() {
     // Idle player at spawn remains alive while lower ravine fire burns
     frames(&mut app, 45);
     assert_eq!(app.world().resource::<GameProgress>().lives, 3);
+}
+
+#[test]
+fn jungle_soil_does_not_repeat_every_four_columns() {
+    let app = game();
+    let world = app.world();
+    let level = world.resource::<LevelWorld>();
+    let image = |x, y| {
+        world
+            .get::<Sprite>(level.tile_entities[&(x, y)])
+            .unwrap()
+            .image
+            .id()
+    };
+    let mut pairs = 0;
+    let mut repeats = 0;
+    for y in 1..level.map.height {
+        for x in 1..level.map.width - 4 {
+            let interior = |x| {
+                level.map.get_kind(x as i32, y as i32) == TileKind::Dirt
+                    && world::tile_neighbor_mask(&level.map, x, y) == 15
+            };
+            if interior(x) && interior(x + 4) {
+                pairs += 1;
+                repeats += usize::from(image(x, y) == image(x + 4, y));
+            }
+        }
+    }
+    assert!(
+        pairs > 0 && repeats * 2 < pairs,
+        "{repeats}/{pairs} repeated"
+    );
+}
+
+#[test]
+fn wooden_bridge_has_alternating_braces_and_no_floating_rail() {
+    let mut app = game();
+    let world = app.world_mut();
+    // The test campaign's first suspended deck spans columns 21 through 27.
+    let bridge = |x| world.resource::<LevelWorld>().tile_entities[&(x, 10)];
+    for x in 21..27 {
+        let facing = |x| world.get::<Sprite>(bridge(x)).unwrap().flip_x;
+        assert_ne!(facing(x), facing(x + 1));
+    }
+    let rail = world.get::<Children>(bridge(24)).unwrap().to_vec();
+    assert!(!rail.is_empty());
+    world
+        .resource_mut::<LevelWorld>()
+        .map
+        .set(24, 10, TileKind::Empty);
+    frames(&mut app, 1);
+    assert!(
+        rail.into_iter()
+            .all(|e| app.world().get::<Sprite>(e).is_none())
+    );
+}
+
+#[test]
+fn buried_stone_switches_to_masonry_when_exposed() {
+    let mut app = game();
+    let mut level = app.world_mut().resource_mut::<LevelWorld>();
+    let stone = level.tile_entities[&(3, 5)];
+    level.map.set(3, 5, TileKind::Stone);
+    frames(&mut app, 1);
+    assert!(app.world().get::<Sprite>(stone).unwrap().rect.is_some());
+    app.world_mut()
+        .resource_mut::<LevelWorld>()
+        .map
+        .set(4, 5, TileKind::Empty);
+    frames(&mut app, 1);
+    let sprite = app.world().get::<Sprite>(stone).unwrap();
+    assert!(sprite.rect.is_none());
+    assert_eq!(sprite.custom_size, Some(Vec2::splat(constants::TILE_SIZE)));
+    assert_eq!(
+        app.world().resource::<LevelWorld>().map.get_kind(3, 5),
+        TileKind::Stone
+    );
+}
+
+#[test]
+fn opening_palms_keep_their_foreground_and_background_roles() {
+    let root = assets::sprites::local_assets_dir();
+    if !root.join("levels/level1a.map").exists() && !root.join("level1a.map").exists() {
+        return;
+    }
+    let level = world::levels::try_load_extracted_level1a().unwrap();
+    assert!(
+        level
+            .scenery
+            .iter()
+            .any(|d| matches!(d.kind, world::levels::Scenery::Cloud))
+    );
+    assert!(
+        level
+            .scenery
+            .iter()
+            .any(|d| matches!(d.kind, world::levels::Scenery::Canopy))
+    );
+    use world::levels::DecorKind::{PalmShort, PalmTall};
+    let decor = level.explicit_decor.unwrap();
+    for (x, kind) in [
+        (7, PalmTall),
+        (11, PalmShort),
+        (13, PalmTall),
+        (20, PalmShort),
+    ] {
+        assert!(
+            decor
+                .iter()
+                .any(|d| d.tile_x == x && d.tile_y == 11 && d.kind == kind),
+            "{x}: {kind:?}"
+        );
+    }
 }
 
 #[test]

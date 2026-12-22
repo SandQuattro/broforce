@@ -29,6 +29,22 @@ pub struct DecorPlacement {
     pub flip_x: bool,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub enum Scenery {
+    DistantTrees,
+    Hill,
+    Canopy,
+    Cloud,
+    Fern,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct SceneryPlacement {
+    pub pos: Vec2,
+    pub kind: Scenery,
+    pub variant: i32,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Biome {
     TropicalDay,
@@ -97,6 +113,7 @@ pub struct LevelSpawnData {
     pub enemies: Vec<(Vec2, EnemySpawnKind)>,
     pub explicit_backwalls: Option<Vec<BackwallKind>>,
     pub explicit_decor: Option<Vec<DecorPlacement>>,
+    pub scenery: Vec<SceneryPlacement>,
 }
 
 /// Ordered campaign mission registry (Stage 0.9: full 10-mission campaign with stable IDs & biomes).
@@ -352,17 +369,12 @@ pub fn try_load_extracted_mission(index: usize) -> Option<LevelSpawnData> {
         TileMap::tile_to_world(width.saturating_sub(14), height.saturating_sub(12));
     let mut enemies = Vec::new();
     let mut decor = Vec::new();
+    let mut scenery = Vec::new();
     if index == 0 {
         decor.push(DecorPlacement {
             tile_x: 3,
             tile_y: 11,
             kind: DecorKind::SpawnTruck,
-            flip_x: false,
-        });
-        decor.push(DecorPlacement {
-            tile_x: 7,
-            tile_y: 11,
-            kind: DecorKind::SignPost,
             flip_x: false,
         });
     } else if spawn_tile.0 >= 2 {
@@ -394,6 +406,20 @@ pub fn try_load_extracted_mission(index: usize) -> Option<LevelSpawnData> {
         }
         let wpos = TileMap::tile_to_world(dx, dy);
         match dtype {
+            15..=18 | 20 if index == 0 => {
+                let kind = match dtype {
+                    15 => Scenery::DistantTrees,
+                    16 => Scenery::Hill,
+                    17 => Scenery::Canopy,
+                    18 => Scenery::Cloud,
+                    _ => Scenery::Fern,
+                };
+                scenery.push(SceneryPlacement {
+                    pos: wpos,
+                    kind,
+                    variant: var,
+                });
+            }
             1 => cages.push(wpos),
             3 => checkpoints.push(wpos),
             4 => {
@@ -424,7 +450,9 @@ pub fn try_load_extracted_mission(index: usize) -> Option<LevelSpawnData> {
                     tile_x: dx,
                     tile_y: dy,
                     kind: if !inside_fortress {
-                        if index == 0 && dx == 13 && dy == 11 {
+                        if index == 0 && var == 2 {
+                            DecorKind::SignPost
+                        } else if index == 0 && dx == 13 && dy == 11 {
                             DecorKind::SkullSpike
                         } else {
                             DecorKind::Bush
@@ -459,11 +487,7 @@ pub fn try_load_extracted_mission(index: usize) -> Option<LevelSpawnData> {
                 flip_x: dx % 2 == 0,
             }),
             14 | 19 => {
-                // DoodadType::Tree (14) -> foreground tall skull-vine palm;
-                // DoodadType::TreeBackground (19) -> hazy atmospheric background palm!
-                if index == 0 && dx == 7 && dy == 11 {
-                    continue;
-                }
+                // Foreground and background trees have separate silhouettes.
                 let on_ground = dy > 0
                     && map.get_kind(dx as i32, dy as i32) == TileKind::Empty
                     && map.get_kind(dx as i32, dy as i32 - 1).is_solid()
@@ -472,12 +496,12 @@ pub fn try_load_extracted_mission(index: usize) -> Option<LevelSpawnData> {
                     decor.push(DecorPlacement {
                         tile_x: dx,
                         tile_y: dy,
-                        kind: if dtype == 14 || (dx == 11 && dy == 11) {
+                        kind: if dtype == 14 {
                             DecorKind::PalmTall
                         } else {
                             DecorKind::PalmShort
                         },
-                        flip_x: false,
+                        flip_x: var == 1 || (var < 0 && dx % 2 == 1),
                     });
                 }
             }
@@ -529,6 +553,7 @@ pub fn try_load_extracted_mission(index: usize) -> Option<LevelSpawnData> {
         enemies,
         explicit_backwalls: Some(backwalls),
         explicit_decor: Some(decor),
+        scenery,
     })
 }
 
@@ -752,6 +777,7 @@ pub fn validate_mission(spec: &MissionSpec) -> Result<LevelSpawnData, LevelValid
         enemies,
         explicit_backwalls: None,
         explicit_decor: None,
+        scenery: Vec::new(),
     })
 }
 

@@ -26,7 +26,9 @@ use crate::game_state::{
 };
 use crate::juice::{Hitstop, ScreenShake, spawn_explosion_fx, spawn_tile_debris};
 use crate::world::collapse::WorldDynamics;
-use crate::world::levels::{Biome, DecorKind, DecorPlacement, build_level, validate_all_missions};
+use crate::world::levels::{
+    Biome, DecorKind, DecorPlacement, Scenery, SceneryPlacement, build_level, validate_all_missions,
+};
 use crate::world::tilemap::{TileKind, TileMap};
 
 pub struct WorldPlugin;
@@ -133,8 +135,8 @@ struct TileVisual;
 
 #[derive(Component)]
 pub struct ParallaxLayer {
-    pub factor: f32,
-    pub base_x: f32,
+    factor: Vec2,
+    base: Vec2,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -203,48 +205,41 @@ fn handle_load_level_requests(
     // 2. Foreground auto-tiled terrain sprites
     for y in 0..spawn_data.map.height {
         for x in 0..spawn_data.map.width {
-            let cell = spawn_data.map.get(x as i32, y as i32);
-            if cell.kind == TileKind::Empty {
-                continue;
-            }
-            if let Some(tex) = tile_texture(
-                &sprites,
-                &spawn_data.map,
-                x,
-                y,
-                cell.kind,
-                cell.is_damaged(),
-            ) {
+            if let Some((sprite, tile_z)) = tile_visual(&sprites, &spawn_data.map, x, y) {
                 let pos = TileMap::tile_to_world(x, y);
-                let (tile_size, tile_z) =
-                    tile_visual_size_and_z(&spawn_data.map, x, y, cell.kind, cell.is_damaged());
                 let entity = commands
                     .spawn((
                         LevelEntity,
                         TileVisual,
-                        Sprite {
-                            image: tex,
-                            custom_size: Some(tile_size),
-                            ..default()
-                        },
+                        sprite,
                         Transform::from_xyz(pos.x, pos.y, tile_z),
                     ))
                     .id();
-                // Attach wooden bridge top handrail on open horizontal bridge decks
-                if cell.kind == TileKind::Wood
-                    && !spawn_data.map.get_kind(x as i32, y as i32 + 1).is_solid()
-                    && (spawn_data.map.get_kind(x as i32 - 1, y as i32) == TileKind::Wood
-                        || spawn_data.map.get_kind(x as i32 + 1, y as i32) == TileKind::Wood)
-                {
+                if is_bridge_deck(&spawn_data.map, x, y) {
+                    // One post per bay. Keep both pieces parented to the destructible deck.
                     commands.entity(entity).with_children(|p| {
-                        p.spawn((
-                            Sprite {
-                                image: sprites.env.wood_bridge_rail.clone(),
-                                custom_size: Some(Vec2::new(TILE_SIZE, 8.0)),
-                                ..default()
-                            },
-                            Transform::from_xyz(0.0, TILE_SIZE * 0.5 + 3.5, -0.4),
-                        ));
+                        for (rect, size, offset) in [
+                            (
+                                Rect::new(4.0, 2.0, 12.0, 4.0),
+                                Vec2::new(16.0, 2.0),
+                                Vec3::new(0.0, 12.0, -0.5),
+                            ),
+                            (
+                                Rect::new(2.0, 1.0, 4.0, 8.0),
+                                Vec2::new(3.0, 7.0),
+                                Vec3::new(-6.5, 11.5, -0.4),
+                            ),
+                        ] {
+                            p.spawn((
+                                Sprite {
+                                    image: sprites.env.wood_bridge_rail.clone(),
+                                    rect: Some(rect),
+                                    custom_size: Some(size),
+                                    ..default()
+                                },
+                                Transform::from_translation(offset),
+                            ));
+                        }
                     });
                 }
                 level_world.tile_entities.insert((x, y), entity);
@@ -280,6 +275,7 @@ fn handle_load_level_requests(
         bounds.x,
         bounds.y,
         spawn_data.biome,
+        &spawn_data.scenery,
     );
 
     // 5. Gameplay props: barrels, generators, cages, checkpoint, helicopter, initial fires
@@ -477,7 +473,7 @@ fn spawn_explicit_decor(
         let floor_y = world_pos.y - TILE_SIZE * 0.5;
         let (tex, size, y_center, z) = match item.kind {
             DecorKind::PalmTall => {
-                let s = Vec2::new(50.0, 96.0);
+                let s = Vec2::new(48.0, if item.flip_x { 99.0 } else { 94.0 });
                 (
                     sprites.env.palm_tall.clone(),
                     s,
@@ -486,7 +482,7 @@ fn spawn_explicit_decor(
                 )
             }
             DecorKind::PalmShort => {
-                let s = Vec2::new(42.0, 82.0);
+                let s = Vec2::new(39.0, 76.0);
                 (
                     sprites.env.palm_short.clone(),
                     s,
@@ -495,7 +491,7 @@ fn spawn_explicit_decor(
                 )
             }
             DecorKind::Bush => {
-                let s = Vec2::new(24.0, 16.0);
+                let s = Vec2::new(18.0, 14.0);
                 (
                     sprites.env.bush.clone(),
                     s,
@@ -531,7 +527,7 @@ fn spawn_explicit_decor(
                 )
             }
             DecorKind::SignPost => {
-                let s = Vec2::new(16.0, 20.0);
+                let s = Vec2::new(11.0, 16.0);
                 (
                     sprites.env.sign_post.clone(),
                     s,
@@ -540,7 +536,7 @@ fn spawn_explicit_decor(
                 )
             }
             DecorKind::SkullSpike => {
-                let s = Vec2::new(14.0, 28.0);
+                let s = Vec2::new(14.0, 22.0);
                 (
                     sprites.env.skull_spike.clone(),
                     s,
@@ -549,7 +545,7 @@ fn spawn_explicit_decor(
                 )
             }
             DecorKind::SpawnTruck => {
-                let s = Vec2::new(72.0, 48.0);
+                let s = Vec2::new(91.0, 53.0);
                 (
                     sprites.env.spawn_truck.clone(),
                     s,
@@ -558,12 +554,19 @@ fn spawn_explicit_decor(
                 )
             }
         };
+        let rect = match item.kind {
+            // Trim the curved roots of the distant palms for a straighter silhouette.
+            DecorKind::PalmShort => Some(Rect::new(0.0, 0.0, 41.0, 76.0)),
+            DecorKind::Bush => Some(Rect::new(0.0, 0.0, 18.0, 16.0)),
+            _ => None,
+        };
         commands.spawn((
             LevelEntity,
             DestructibleProp::new(item.kind),
             Sprite {
                 image: tex,
                 flip_x: item.flip_x,
+                rect,
                 custom_size: Some(size),
                 ..default()
             },
@@ -580,10 +583,20 @@ fn spawn_explicit_decor(
             };
             let kind = map.get_kind(x as i32, y as i32);
             let below = map.get_kind(x as i32, y as i32 - 1);
-            if kind == TileKind::GrassDirt && below.is_solid() && (x * 13 + y * 7) % 5 == 0 {
-                let is_u_loop = (x + y) % 3 == 0;
+            let noise = terrain_noise(x, y);
+            if kind == TileKind::GrassDirt && below.is_solid() {
+                let at_edge = [-1, 1].iter().any(|dx| {
+                    !matches!(
+                        map.get_kind(x as i32 + dx, y as i32),
+                        TileKind::Dirt | TileKind::GrassDirt
+                    )
+                });
+                if !at_edge && !(noise >> 6).is_multiple_of(4) {
+                    continue;
+                }
+                let is_u_loop = (noise >> 4).is_multiple_of(3);
                 let (tex, size, dy) = if is_u_loop {
-                    (sprites.env.vine_short.clone(), Vec2::new(16.0, 10.0), 3.0)
+                    (sprites.env.vine_short.clone(), Vec2::new(20.0, 12.0), 2.0)
                 } else {
                     (sprites.env.vine_long.clone(), Vec2::new(16.0, 16.0), 0.0)
                 };
@@ -591,7 +604,7 @@ fn spawn_explicit_decor(
                     p.spawn((
                         Sprite {
                             image: tex,
-                            flip_x: x % 2 == 1,
+                            flip_x: noise & 0x100 != 0,
                             custom_size: Some(size),
                             ..default()
                         },
@@ -600,7 +613,7 @@ fn spawn_explicit_decor(
                 });
             } else if matches!(kind, TileKind::GrassDirt | TileKind::Dirt | TileKind::Stone)
                 && below == TileKind::Empty
-                && (x * 19 + y * 31) % 3 == 0
+                && noise.is_multiple_of(3)
             {
                 let long = (x + y) % 2 == 0;
                 let (tex, h) = if long {
@@ -797,6 +810,7 @@ fn spawn_parallax_backdrop(
     world_w: f32,
     world_h: f32,
     biome: Biome,
+    scenery: &[SceneryPlacement],
 ) {
     // Distinct atmospheric palette per campaign biome while preserving crisp sky-vs-terrain contrast
     let (sky_tint, mtn_tint, tree_tint) = match biome {
@@ -849,55 +863,115 @@ fn spawn_parallax_backdrop(
     };
 
     let sky_h = (world_h + 360.0).max(768.0);
+    if !scenery.is_empty() {
+        spawn_jungle_scenery(commands, sprites, scenery, world_w, sky_h);
+        return;
+    }
     let strip_w = 512.0;
     let count = ((world_w / strip_w).ceil() as i32) + 2;
     for i in -1..count {
         let bx = i as f32 * strip_w + strip_w * 0.5;
-        commands.spawn((
-            LevelEntity,
-            ParallaxLayer {
-                factor: 0.1,
-                base_x: bx,
-            },
-            Sprite {
-                image: sprites.bg_sky.clone(),
-                color: sky_tint,
-                custom_size: Some(Vec2::new(strip_w, sky_h)),
-                ..default()
-            },
-            Transform::from_xyz(bx, sky_h * 0.5 - 64.0, Z_BG_FAR),
-        ));
+        for (tex, color, height, y, speed, z) in [
+            (
+                &sprites.bg_sky,
+                sky_tint,
+                sky_h,
+                sky_h * 0.5 - 64.0,
+                0.1,
+                Z_BG_FAR,
+            ),
+            (&sprites.bg_mountains, mtn_tint, 300.0, 222.0, 0.2, Z_BG_MID),
+            (&sprites.bg_trees, tree_tint, 288.0, 152.0, 0.4, Z_BG_NEAR),
+        ] {
+            let base = Vec2::new(bx, y);
+            commands.spawn((
+                LevelEntity,
+                ParallaxLayer {
+                    factor: Vec2::new(speed, 1.0),
+                    base,
+                },
+                Sprite {
+                    image: tex.clone(),
+                    color,
+                    custom_size: Some(Vec2::new(strip_w, height)),
+                    ..default()
+                },
+                Transform::from_translation(base.extend(z)),
+            ));
+        }
+    }
+}
 
-        // Distant hazy pale-blue jungle silhouettes rising behind cliffs & truck
+// Place independent silhouettes at the map anchors instead of tiling an opaque
+// treeline across the entire gorge. The sky and the lower valley cover the gaps.
+fn spawn_jungle_scenery(
+    commands: &mut Commands,
+    sprites: &GameSprites,
+    scenery: &[SceneryPlacement],
+    world_w: f32,
+    sky_h: f32,
+) {
+    let sky = Color::srgb_u8(114, 210, 242);
+    commands.spawn((
+        LevelEntity,
+        Sprite::from_color(sky, Vec2::new(world_w + 4.0 * TILE_SIZE, sky_h)),
+        Transform::from_xyz(world_w * 0.5, sky_h * 0.5 - 64.0, Z_BG_FAR),
+    ));
+    for &SceneryPlacement { pos, kind, variant } in scenery {
+        let mut sprite = Sprite {
+            flip_x: variant == 1,
+            ..default()
+        };
+        let (speed, offset, z) = match kind {
+            Scenery::Cloud => {
+                sprite.image = sprites.bg_sky.clone();
+                sprite.rect = Some(Rect::new(20.0, 173.0, 134.0, 207.0));
+                sprite.custom_size = Some(Vec2::new(114.0, 34.0));
+                (
+                    0.25,
+                    Vec2::new(-world_w * 0.125, if variant == 1 { 86.0 } else { 60.0 }),
+                    Z_BG_FAR + 1.0,
+                )
+            }
+            Scenery::DistantTrees => {
+                let sx = if variant == 1 { 136.0 } else { 0.0 };
+                sprite.image = sprites.bg_mountains.clone();
+                sprite.rect = Some(Rect::new(sx, 0.0, sx + 110.0, 118.0));
+                sprite.custom_size = Some(Vec2::new(132.0, 142.0));
+                (0.35, Vec2::new(-34.0, -4.0), Z_BG_MID - 2.0)
+            }
+            Scenery::Hill => {
+                let sx = if pos.x < world_w * 0.25 { 256.0 } else { 0.0 };
+                sprite.image = sprites.bg_hills.clone();
+                sprite.rect = Some(Rect::new(sx, 116.0, sx + 250.0, 300.0));
+                sprite.custom_size = Some(Vec2::new(262.0, 224.0));
+                (0.62, Vec2::new(-20.0, -50.0), Z_BG_MID)
+            }
+            Scenery::Canopy => {
+                let sx = if variant == 1 { 0.0 } else { 252.0 };
+                sprite.image = sprites.bg_trees.clone();
+                sprite.rect = Some(Rect::new(sx, 0.0, sx + 124.0, 140.0));
+                sprite.custom_size = Some(Vec2::new(134.0, 145.0));
+                (
+                    0.82,
+                    Vec2::new(0.0, if variant == 1 { -19.0 } else { -35.0 }),
+                    Z_BG_NEAR,
+                )
+            }
+            Scenery::Fern => {
+                sprite.image = sprites.env.bush.clone();
+                sprite.custom_size = Some(Vec2::new(26.0, 15.0));
+                sprite.color = Color::srgb(0.66, 0.80, 0.90);
+                (1.0, Vec2::ZERO, Z_DECOR_BG - 1.0)
+            }
+        };
+        let factor = Vec2::splat(speed);
+        let base = pos * factor + offset;
         commands.spawn((
             LevelEntity,
-            ParallaxLayer {
-                factor: 0.20,
-                base_x: bx,
-            },
-            Sprite {
-                image: sprites.bg_mountains.clone(),
-                color: mtn_tint,
-                custom_size: Some(Vec2::new(strip_w, 300.0)),
-                ..default()
-            },
-            Transform::from_xyz(bx, 222.0, Z_BG_MID),
-        ));
-
-        // Midground rich teal-blue jungle canopy & palm treeline behind bridges & chasms
-        commands.spawn((
-            LevelEntity,
-            ParallaxLayer {
-                factor: 0.40,
-                base_x: bx,
-            },
-            Sprite {
-                image: sprites.bg_trees.clone(),
-                color: tree_tint,
-                custom_size: Some(Vec2::new(strip_w, 288.0)),
-                ..default()
-            },
-            Transform::from_xyz(bx, 152.0, Z_BG_NEAR),
+            ParallaxLayer { factor, base },
+            sprite,
+            Transform::from_translation(base.extend(z)),
         ));
     }
 }
@@ -909,9 +983,12 @@ fn update_parallax_backdrop(
     let Ok(cam_tf) = cam_q.single() else {
         return;
     };
-    let cx = cam_tf.translation.x;
+    let camera = cam_tf.translation.truncate();
     for (layer, mut tf) in &mut layer_q {
-        tf.translation.x = (layer.base_x + cx * (1.0 - layer.factor)).round();
+        let pos = (layer.base + camera * (Vec2::ONE - layer.factor)).round();
+        if pos != tf.translation.truncate() {
+            tf.translation = pos.extend(tf.translation.z);
+        }
     }
 }
 
@@ -1022,49 +1099,25 @@ fn sync_dirty_tile_visuals(
     }
 
     for (x, y) in to_refresh {
-        let cell = level_world.map.get(x as i32, y as i32);
-        if cell.kind == TileKind::Empty {
+        let Some((visual, z)) = tile_visual(&sprites, &level_world.map, x, y) else {
             if let Some(entity) = level_world.tile_entities.remove(&(x, y)) {
                 commands.entity(entity).despawn();
             }
-        } else if let Some(&entity) = level_world.tile_entities.get(&(x, y))
+            continue;
+        };
+        if let Some(&entity) = level_world.tile_entities.get(&(x, y))
             && let Ok((mut sprite, mut tf)) = sprite_q.get_mut(entity)
-            && let Some(tex) = tile_texture(
-                &sprites,
-                &level_world.map,
-                x,
-                y,
-                cell.kind,
-                cell.is_damaged(),
-            )
         {
-            let (tile_size, tile_z) =
-                tile_visual_size_and_z(&level_world.map, x, y, cell.kind, cell.is_damaged());
-            sprite.image = tex;
-            sprite.custom_size = Some(tile_size);
-            tf.translation.z = tile_z;
-        } else if let Some(tex) = tile_texture(
-            &sprites,
-            &level_world.map,
-            x,
-            y,
-            cell.kind,
-            cell.is_damaged(),
-        ) {
-            // A brand-new tile (e.g. cryo ice wall) needs its sprite entity spawned.
+            *sprite = visual;
+            tf.translation.z = z;
+        } else {
             let pos = TileMap::tile_to_world(x, y);
-            let (tile_size, tile_z) =
-                tile_visual_size_and_z(&level_world.map, x, y, cell.kind, cell.is_damaged());
             let entity = commands
                 .spawn((
                     LevelEntity,
                     TileVisual,
-                    Sprite {
-                        image: tex,
-                        custom_size: Some(tile_size),
-                        ..default()
-                    },
-                    Transform::from_xyz(pos.x, pos.y, tile_z),
+                    visual,
+                    Transform::from_xyz(pos.x, pos.y, z),
                 ))
                 .id();
             level_world.tile_entities.insert((x, y), entity);
@@ -1072,21 +1125,19 @@ fn sync_dirty_tile_visuals(
     }
 }
 
-/// Exposed `Dirt`/`GrassDirt` tiles use 20x20 organic crust sprites (+2px bleed per side) so
-/// cliffs, craters, and caves have bumpy rounded silhouettes rather than sharp 90-degree corners.
-fn tile_visual_size_and_z(
-    map: &TileMap,
-    x: usize,
-    y: usize,
-    kind: TileKind,
-    damaged: bool,
-) -> (Vec2, f32) {
-    let mask = tile_neighbor_mask(map, x, y);
-    if !damaged && (kind == TileKind::GrassDirt || (kind == TileKind::Dirt && mask != 15)) {
-        (Vec2::splat(TILE_SIZE + 4.0), Z_TILES + 0.12)
-    } else {
-        (Vec2::splat(TILE_SIZE), Z_TILES)
-    }
+fn is_bridge_deck(map: &TileMap, x: usize, y: usize) -> bool {
+    let (x, y) = (x as i32, y as i32);
+    map.get_kind(x, y) == TileKind::Wood
+        && !map.is_solid(x, y - 1)
+        && !map.is_solid(x, y + 1)
+        && (map.get_kind(x - 1, y) == TileKind::Wood || map.get_kind(x + 1, y) == TileKind::Wood)
+}
+
+// Stable across redraws and independent of the combat RNG.
+fn terrain_noise(x: usize, y: usize) -> u32 {
+    let key = (x as u32).wrapping_mul(0x9e37_79b9) ^ (y as u32).wrapping_mul(0x85eb_ca6b);
+    let mixed = (key ^ (key >> 16)).wrapping_mul(0x7feb_352d);
+    mixed ^ (mixed >> 15)
 }
 
 /// 4-way solid neighbor bitmask (N=1, E=2, S=4, W=8) for terrain auto-tiling.
@@ -1109,50 +1160,96 @@ pub fn tile_neighbor_mask(map: &TileMap, x: usize, y: usize) -> u8 {
     mask
 }
 
-pub fn tile_texture(
-    sprites: &GameSprites,
-    map: &TileMap,
-    x: usize,
-    y: usize,
-    kind: TileKind,
-    damaged: bool,
-) -> Option<Handle<Image>> {
-    let mask = tile_neighbor_mask(map, x, y);
-    match (kind, damaged) {
-        (TileKind::Empty, _) => None,
-        (TileKind::GrassDirt, false) => Some(sprites.env.grass_tiles[mask as usize].clone()),
-        (TileKind::GrassDirt, true) => Some(sprites.env.dirt_cracked.clone()),
-        (TileKind::Dirt, false) => {
-            if mask == 15 {
-                // Clean 4x2 original jungle_dirt interior earth (rows 0..2), with sparse embedded
-                // skulls & bone/pebble clusters from row 2 (~3% of tiles) matching live Broforce!
-                let hash = x * 19 + y * 37 + x * y * 7;
-                let idx = if hash.is_multiple_of(31) {
-                    8 + (x % 4)
-                } else {
-                    (y % 2) * 4 + (x % 4)
-                };
-                Some(sprites.env.dirt_inner[idx].clone())
-            } else {
-                Some(sprites.env.dirt_tiles[mask as usize].clone())
-            }
-        }
-        (TileKind::Dirt, true) => Some(sprites.env.dirt_cracked.clone()),
-        (TileKind::Stone, false) => Some(sprites.env.stone_tiles[mask as usize].clone()),
-        (TileKind::Stone, true) => Some(sprites.env.stone_cracked.clone()),
-        (TileKind::Bedrock, _) => Some(sprites.env.bedrock.clone()),
-        (TileKind::Wood, false) => {
-            if mask & MASK_S == 0 {
-                Some(sprites.env.wood_bridge.clone())
-            } else {
-                Some(sprites.env.wood_crate.clone())
-            }
-        }
-        (TileKind::Wood, true) => Some(sprites.env.wood_cracked.clone()),
-        (TileKind::Ladder, _) => Some(sprites.env.ladder.clone()),
-        (TileKind::Ice, _) => Some(sprites.tile_ice.clone()),
-        (TileKind::Spikes, _) => Some(sprites.tile_spikes.clone()),
+fn tile_visual(sprites: &GameSprites, map: &TileMap, x: usize, y: usize) -> Option<(Sprite, f32)> {
+    let cell = map.get(x as i32, y as i32);
+    let kind = cell.kind;
+    if kind == TileKind::Empty {
+        return None;
     }
+    let damaged = cell.is_damaged();
+    let mut mask = tile_neighbor_mask(map, x, y);
+    let earth = matches!(kind, TileKind::Dirt | TileKind::GrassDirt);
+    if earth {
+        // A bridge supports the player, but leaves the cliff face exposed.
+        for (dx, side) in [(-1, MASK_W), (1, MASK_E)] {
+            if map.get_kind(x as i32 + dx, y as i32) == TileKind::Wood {
+                mask &= !side;
+            }
+        }
+    }
+
+    let noise = terrain_noise(x, y);
+    let env = &sprites.env;
+    let mut sprite = Sprite::default();
+    // A lone stone inside soil shows a rocky rim. Restore masonry as soon as
+    // a neighbouring tile is destroyed, without changing collision or HP.
+    let embedded = kind == TileKind::Stone
+        && !damaged
+        && mask == 15
+        && [(0, 1), (1, 0), (0, -1), (-1, 0)]
+            .into_iter()
+            .all(|(dx, dy)| {
+                matches!(
+                    map.get_kind(x as i32 + dx, y as i32 + dy),
+                    TileKind::Dirt | TileKind::GrassDirt
+                )
+            });
+    let image = match (kind, damaged) {
+        (TileKind::Empty, _) => unreachable!(),
+        (TileKind::GrassDirt | TileKind::Dirt, true) => &env.dirt_cracked,
+        (TileKind::GrassDirt, false) => &env.grass_tiles[mask as usize],
+        (TileKind::Dirt, false) if mask == 15 => {
+            // Prefer quiet soil, reserving fossil clusters for occasional deep cells.
+            let index = match noise % 32 {
+                0 if map.get_kind(x as i32, y as i32 + 1) == TileKind::Dirt => {
+                    9 + ((noise >> 8) & 1) as usize
+                }
+                1..=10 => 3,
+                11..=18 => 11,
+                19..=23 => 0,
+                _ => ((noise >> 8) % 9) as usize,
+            };
+            &env.dirt_inner[index]
+        }
+        (TileKind::Dirt, false) => &env.dirt_tiles[mask as usize],
+        (TileKind::Stone, false) if embedded => {
+            sprite.rect = Some(Rect::new(2.0, 2.0, 18.0, 18.0));
+            &env.dirt_tiles[0]
+        }
+        (TileKind::Stone, false) => &env.stone_tiles[mask as usize],
+        (TileKind::Stone, true) => &env.stone_cracked,
+        (TileKind::Bedrock, _) => &env.bedrock,
+        (TileKind::Wood, _) if mask & MASK_S == 0 => {
+            sprite.flip_x = x.is_multiple_of(2);
+            if damaged {
+                sprite.color = Color::srgb(0.72, 0.72, 0.72);
+            }
+            &env.wood_bridge
+        }
+        (TileKind::Wood, false) => &env.wood_crate,
+        (TileKind::Wood, true) => &env.wood_cracked,
+        (TileKind::Ladder, _) => &env.ladder,
+        (TileKind::Ice, _) => &sprites.tile_ice,
+        (TileKind::Spikes, _) => &sprites.tile_spikes,
+    };
+    let exposed = earth && !damaged && (kind == TileKind::GrassDirt || mask != 15);
+    let (size, z) = if embedded {
+        (TILE_SIZE + 6.0, Z_TILES + 0.1)
+    } else if exposed {
+        (TILE_SIZE + 4.0, Z_TILES + 0.12)
+    } else {
+        (TILE_SIZE, Z_TILES)
+    };
+    sprite.image = image.clone();
+    sprite.custom_size = Some(Vec2::splat(size));
+    if earth {
+        sprite.flip_x = mask & (MASK_W | MASK_E) == MASK_W | MASK_E && noise & 0x1000 != 0;
+        sprite.flip_y = kind == TileKind::Dirt
+            && mask != 15
+            && mask & (MASK_N | MASK_S) == MASK_N | MASK_S
+            && noise & 0x2000 != 0;
+    }
+    Some((sprite, z))
 }
 
 #[cfg(test)]

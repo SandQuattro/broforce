@@ -6,6 +6,8 @@ use crate::assets::sprites::{Canvas, read_rgba_file};
 use crate::entities::bro::BroType;
 
 pub const PORTRAIT_SIZE: usize = 26;
+// Includes transparent padding. The painted face occupies ~11% of a 240px HUD.
+pub(crate) const HUD_PORTRAIT_SIZE: usize = 30;
 
 /// Extracted 26x26 RGBA Broforce HUD portraits (calm, gritting-teeth firing, and dead skull).
 #[derive(Resource, Clone)]
@@ -66,19 +68,7 @@ impl PortraitBank {
     }
 }
 
-/// Blits the calm 26x26 Broforce HUD portrait onto `c` at `(ox, oy)`.
-#[cfg(test)]
-pub(crate) fn draw_bro_portrait(
-    c: &mut Canvas,
-    bank: &PortraitBank,
-    bro: BroType,
-    ox: usize,
-    oy: usize,
-) {
-    draw_bro_portrait_state(c, bank, bro, false, false, ox, oy);
-}
-
-/// Blits the reactive 26x26 Broforce HUD portrait onto `c` at `(ox, oy)` (calm, firing scream, or skull).
+/// Draws the active portrait at HUD scale, preserving pixel edges.
 pub(crate) fn draw_bro_portrait_state(
     c: &mut Canvas,
     bank: &PortraitBank,
@@ -89,13 +79,32 @@ pub(crate) fn draw_bro_portrait_state(
     oy: usize,
 ) {
     let data = bank.pixels_state(bro, firing, dead);
-    for y in 0..PORTRAIT_SIZE {
-        for x in 0..PORTRAIT_SIZE {
-            let i = (y * PORTRAIT_SIZE + x) * 4;
+    let source = |p: usize| (p * PORTRAIT_SIZE + PORTRAIT_SIZE / 2) / HUD_PORTRAIT_SIZE;
+    for y in 0..HUD_PORTRAIT_SIZE {
+        for x in 0..HUD_PORTRAIT_SIZE {
+            let i = (source(y) * PORTRAIT_SIZE + source(x)) * 4;
             let px = [data[i], data[i + 1], data[i + 2], data[i + 3]];
             if px[3] > 16 {
                 c.set(ox + x, oy + y, px);
             }
         }
+    }
+}
+
+#[test]
+fn hud_portrait_fills_30px_slot_in_all_states() {
+    let solid = |red| [red, 0, 0, 255].repeat(PORTRAIT_SIZE * PORTRAIT_SIZE);
+    let bank = PortraitBank {
+        portraits: std::array::from_fn(|_| solid(1)),
+        portraits_fire: std::array::from_fn(|_| solid(2)),
+        skull: solid(3),
+    };
+    for (firing, dead, red) in [(false, false, 1), (true, false, 2), (true, true, 3)] {
+        let mut canvas = Canvas::new(31, 31);
+        draw_bro_portrait_state(&mut canvas, &bank, BroType::Rambro, firing, dead, 0, 0);
+        let pixels = canvas.into_image().data.unwrap();
+        assert_eq!(pixels[(29 * 31 + 29) * 4], red);
+        assert_eq!(pixels[30 * 4 + 3], 0);
+        assert_eq!(pixels[30 * 31 * 4 + 3], 0);
     }
 }

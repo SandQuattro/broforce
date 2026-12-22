@@ -1,7 +1,11 @@
 use bevy::prelude::*;
 
 use crate::{
-    assets::{PortraitBank, portraits::draw_bro_portrait_state, sprites::Canvas},
+    assets::{
+        PortraitBank,
+        portraits::{HUD_PORTRAIT_SIZE, draw_bro_portrait_state},
+        sprites::Canvas,
+    },
     entities::{
         boss::{ArmoredBoss, BossKind, BossPhase},
         bro::{BroType, Player},
@@ -498,25 +502,28 @@ fn redraw(
     }
 
     // -----------------------------------------------------------------------
-    // 1. Original Broforce Bottom-Left Black/Electric-Blue HUD + Reactive Portrait!
+    // 1. Bottom-left player panel and reactive portrait
     // -----------------------------------------------------------------------
+    let lives = format!("LIVES {}", view.lives);
+    let short_name: String = view.bro.name().chars().take(11).collect();
+    let name_x = HUD_PORTRAIT_SIZE + lives.len() * 6 + 5;
     let plate_x = 18usize;
-    let plate_y = 213usize;
-    let plate_h = 27usize;
-    let plate_w = 122usize;
+    let plate_h = 24usize;
+    let plate_y = 240 - plate_h;
+    // Leave room for longer callsigns and two-digit life counts.
+    let plate_w = 114.max(name_x + short_name.len() * 6 + 2) - plate_x;
     c.rect(plate_x, plate_y, plate_w, plate_h, BLACK);
-    c.rect(plate_x, plate_y, plate_w, 2, BRO_BLUE);
-    c.rect(plate_x + plate_w - 2, plate_y, 2, plate_h, BRO_BLUE);
+    c.rect(plate_x, plate_y, plate_w, 1, BRO_BLUE);
+    c.rect(plate_x + plate_w - 1, plate_y, 1, plate_h, BRO_BLUE);
 
-    // Oversized reactive Broforce portrait popping above top border (grits teeth when firing, skull at 0 lives!)
     draw_bro_portrait_state(
         &mut c,
         &portraits,
         view.bro,
         view.firing_face,
         view.lives <= 0,
-        2,
-        210,
+        0,
+        240 - HUD_PORTRAIT_SIZE,
     );
 
     let max_sp = view.bro.max_specials().max(1) as usize;
@@ -531,19 +538,18 @@ fn redraw(
     for i in 0..max_sp {
         draw_special_pip(
             &mut c,
-            32 + i * 11,
-            217,
+            HUD_PORTRAIT_SIZE + i * 11,
+            plate_y + 4,
             i < view.charges.max(0) as usize,
             is_rocket_special,
         );
     }
     if !view.buff_tag.is_empty() {
-        label(&mut c, 70, 218, view.buff_tag, 1, MINT);
+        label(&mut c, 70, plate_y + 5, view.buff_tag, 1, MINT);
     }
 
-    label(&mut c, 32, 229, &format!("LIVES {}", view.lives), 1, WHITE);
-    let short_name: String = view.bro.name().chars().take(11).collect();
-    label(&mut c, 82, 229, &short_name, 1, GOLD);
+    label(&mut c, HUD_PORTRAIT_SIZE, plate_y + 14, &lives, 1, WHITE);
+    label(&mut c, name_x, plate_y + 14, &short_name, 1, GOLD);
 
     // Off-screen `+1` prisoner cage indicator on right/left edge (exact match to original Broforce!)
     if let Some((on_right, cy)) = view.cage_indicator {
