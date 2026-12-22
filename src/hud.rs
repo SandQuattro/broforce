@@ -9,7 +9,7 @@ use crate::{
     },
     game_state::{GameProgress, GameState, MenuScreen, MenuState, TimeSlow},
     profile::UserProfile,
-    world::{LevelWorld, levels::MISSIONS},
+    world::levels::MISSIONS,
 };
 
 pub struct HudPlugin;
@@ -140,26 +140,46 @@ fn centered_outlined(canvas: &mut Canvas, y: usize, text: &str, scale: usize, in
     label_outlined(canvas, x, y, text, scale, ink);
 }
 
-/// Draws an iconic Broforce horizontal mini-rocket / special ammo pip (9x6).
-fn draw_special_pip(c: &mut Canvas, x: usize, y: usize, filled: bool) {
-    let body = if filled { [186, 194, 206, 255] } else { SLATE };
-    let nose = if filled { CRIMSON } else { [82, 86, 102, 255] };
-    let fin = if filled {
-        [112, 118, 132, 255]
+/// Draws a Bro-matched original Broforce special ammo icon (olive grenade for grenade bros,
+/// horizontal red-nose mini-rocket for rocket/heavy bros!).
+fn draw_special_pip(c: &mut Canvas, x: usize, y: usize, filled: bool, is_rocket: bool) {
+    if is_rocket {
+        let body = if filled { [186, 194, 206, 255] } else { SLATE };
+        let nose = if filled { CRIMSON } else { [82, 86, 102, 255] };
+        let fin = if filled {
+            [112, 118, 132, 255]
+        } else {
+            [42, 46, 58, 255]
+        };
+        c.rect(x, y, 2, 1, fin);
+        c.rect(x, y + 5, 2, 1, fin);
+        c.rect(x + 1, y + 1, 5, 4, body);
+        if filled {
+            c.rect(x + 2, y + 1, 3, 1, WHITE);
+        }
+        c.rect(x + 6, y + 1, 2, 4, nose);
+        c.rect(x + 8, y + 2, 1, 2, nose);
     } else {
-        [42, 46, 58, 255]
-    };
-    // Tail fins
-    c.rect(x, y, 2, 1, fin);
-    c.rect(x, y + 5, 2, 1, fin);
-    // Silver body + bright top glint
-    c.rect(x + 1, y + 1, 5, 4, body);
-    if filled {
-        c.rect(x + 2, y + 1, 3, 1, WHITE);
+        // Olive-green Broforce pineapple grenade (matches Rambro HUD in live original!)
+        let olive = if filled { [92, 122, 54, 255] } else { SLATE };
+        let hi = if filled {
+            [146, 184, 86, 255]
+        } else {
+            [82, 86, 102, 255]
+        };
+        let pin = if filled {
+            [182, 186, 194, 255]
+        } else {
+            [62, 66, 82, 255]
+        };
+        c.rect(x + 2, y, 3, 1, pin);
+        c.rect(x + 4, y + 1, 2, 1, pin);
+        c.rect(x + 1, y + 2, 5, 5, olive);
+        c.rect(x + 2, y + 1, 3, 7, olive);
+        if filled {
+            c.rect(x + 2, y + 2, 2, 2, hi);
+        }
     }
-    // Red warhead nosecone
-    c.rect(x + 6, y + 1, 2, 4, nose);
-    c.rect(x + 8, y + 2, 1, 2, nose);
 }
 
 /// Draws the iconic circular white `+1` off-screen Bro cage rescue badge on screen edge!
@@ -196,7 +216,6 @@ struct Display {
     firing_face: bool,
     lives: i32,
     charges: i32,
-    distance: usize,
     cage_indicator: Option<(bool, usize)>,
     banner: Option<(String, Color)>,
     buff_tag: &'static str,
@@ -216,7 +235,6 @@ fn redraw(
     time: Res<Time>,
     mut progress: ResMut<GameProgress>,
     state: Res<State<GameState>>,
-    level: Res<LevelWorld>,
     profile: Res<UserProfile>,
     menu: Res<MenuState>,
     portraits: Res<PortraitBank>,
@@ -271,8 +289,6 @@ fn redraw(
         firing_face: player.fire_kick > 0.0,
         lives: progress.lives,
         charges: progress.special_charges,
-        distance: ((player_tf.translation.x / level.helicopter_pos.x).clamp(0.0, 1.0) * 96.0)
-            as usize,
         cage_indicator,
         banner: (progress.banner_timer > 0.0)
             .then(|| (progress.banner_text.clone(), progress.banner_color)),
@@ -504,8 +520,22 @@ fn redraw(
     );
 
     let max_sp = view.bro.max_specials().max(1) as usize;
+    let is_rocket_special = matches!(
+        view.bro,
+        BroType::Brommando
+            | BroType::TankBro
+            | BroType::Broracus
+            | BroType::Brocketeer
+            | BroType::Cherry
+    );
     for i in 0..max_sp {
-        draw_special_pip(&mut c, 32 + i * 11, 218, i < view.charges.max(0) as usize);
+        draw_special_pip(
+            &mut c,
+            32 + i * 11,
+            217,
+            i < view.charges.max(0) as usize,
+            is_rocket_special,
+        );
     }
     if !view.buff_tag.is_empty() {
         label(&mut c, 70, 218, view.buff_tag, 1, MINT);
@@ -522,28 +552,7 @@ fn redraw(
     }
 
     // -----------------------------------------------------------------------
-    // 2. Compact Top-Right Extraction Route Strip (auto-sized, never clips!)
-    // -----------------------------------------------------------------------
-    let clean_name = level
-        .level_name
-        .split_once(": ")
-        .map(|(_, rest)| rest)
-        .unwrap_or(&level.level_name);
-    let stage_hdr = format!("{:02} {}", view.stage + 1, clean_name);
-    let box_w = (stage_hdr.len() * 6 + 14).clamp(114, 156);
-    let box_x = 420usize.saturating_sub(box_w);
-    c.rect(box_x, 6, box_w, 20, PANEL_BG);
-    c.rect(box_x, 6, box_w, 1, GOLD);
-    label(&mut c, box_x + 6, 9, &stage_hdr, 1, IVORY);
-    let bar_w = box_w.saturating_sub(24);
-    let dist_px = (view.distance * bar_w / 96).min(bar_w);
-    c.rect(box_x + 6, 19, bar_w, 2, SLATE);
-    c.rect(box_x + 6, 19, dist_px, 2, MINT);
-    c.rect(box_x + 5 + dist_px, 17, 3, 6, IVORY);
-    label(&mut c, box_x + box_w - 11, 16, ">", 1, GOLD);
-
-    // -----------------------------------------------------------------------
-    // 2b. Boss Health Bar (top-center while Iron Rhino or Sky Fortress is active)
+    // 2. Boss Health Bar (top-center while Iron Rhino or Sky Fortress is active; sky stays clean!)
     // -----------------------------------------------------------------------
     if let Some((kind, phase, fill_w)) = view.boss_bar {
         let (tag, bar_col) = match (kind, phase) {

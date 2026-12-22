@@ -682,10 +682,14 @@ def extract_terrain_and_decor(
     bg_crate = ImageEnhance.Brightness(wood_crate).enhance(0.78)
     save_rgba("env/bg_crate.rgba", bg_crate)
 
-    # Wooden tutorial signpost directly from original SignPost (256x32 -> cell 0)!
+    # Wooden tutorial signpost directly from original SignPost (256x32 -> cell 0) + skullspike2!
     sign_raw = bank["SignPost"][0].crop((0, 0, 16, 32))
     sbb = sign_raw.getbbox() or (0, 6, 16, 32)
     save_rgba("env/sign_post.rgba", sign_raw.crop(sbb).resize((16, 20), Image.Resampling.NEAREST))
+
+    # Iconic skull-on-stick with crimson ribbon directly from skullspike2 (16x32, OutdoorDoodad before bridge!)
+    spike_raw = bank["skullspike2"][0]
+    save_rgba("env/skull_spike.rgba", spike_raw)
 
     # Iconic crimson devil-horns rooftop banner directly from SatanFlag (7928764716123365178)!
     satan_flag = by_id.get(7928764716123365178) or bank["SatanFlag"][0]
@@ -704,46 +708,35 @@ def extract_terrain_and_decor(
     tw_bb = truck_wreck.getbbox() or (0, 8, 91, 64)
     save_rgba("env/spawn_truck_wrecked.rgba", truck_wreck.crop(tw_bb).resize((72, 48), Image.Resampling.NEAREST))
 
-    # Real tall Broforce tropical palm trees: curved Tree_Trunk_1 + upright skull-vine Tree_Trunk_2_Front!
-    trunk_olive = by_id.get(-6446222694794343039) or pick_variant(
+    # Native 1:1 pixel-aligned Broforce tropical palm stacks (zero distortion, exact hanging skull vine!):
+    # 1. Foreground tall curved palm with hanging skull (`Tree_Trunk_1` + `Tree_Top_1_Front` + `Tree_Top_1_Extra`)
+    trunk_fg = by_id.get(-5644770934143263926) or pick_variant(
         bank["Tree_Trunk_1"], lambda im: avg_rgb(im)[1]
     )
-    trunk_upright = pick_variant(
-        bank["Tree_Trunk_2_Front"], lambda im: avg_rgb(im)[1]
-    )
-    crown_emerald = by_id.get(4389525835998088141) or pick_variant(
+    crown_fg = by_id.get(4389525835998088141) or pick_variant(
         bank["Tree_Top_1_Front"], lambda im: avg_rgb(im)[1]
     )
-    crown_olive = by_id.get(-7474188399075074883) or crown_emerald
+    extra_skull = by_id.get(-5754913417468179053) or bank["Tree_Top_1_Extra"][0]
 
-    def build_real_palm(trunk_src: Image.Image, crown_src: Image.Image, out_size: tuple[int, int]) -> Image.Image:
-        t_bb = trunk_src.getbbox() or (32, 36, 96, 128)
-        t_crop = trunk_src.crop(t_bb)
-        c_bb = crown_src.getbbox() or (36, 20, 96, 74)
-        c_crop = crown_src.crop(c_bb)
-        pw, ph = out_size
-        canvas = Image.new("RGBA", (pw, ph), (0, 0, 0, 0))
-        th = int(ph * 0.78)
-        tw = max(12, int(t_crop.width * th / max(1, t_crop.height)))
-        t_scaled = t_crop.resize((tw, th), Image.Resampling.NEAREST)
-        canvas.alpha_composite(t_scaled, ((pw - tw) // 2, ph - th))
-        top_xs = []
-        tpx = t_scaled.load()
-        for sy in range(min(8, th)):
-            for sx in range(tw):
-                if tpx[sx, sy][3] > 128:
-                    top_xs.append(sx)
-        trunk_top_cx = ((pw - tw) // 2) + (sum(top_xs) // len(top_xs) if top_xs else tw // 2)
-        cw = min(pw, int(pw * 0.96))
-        ch = max(24, int(c_crop.height * cw / max(1, c_crop.width)))
-        c_scaled = c_crop.resize((cw, ch), Image.Resampling.NEAREST)
-        cx0 = max(0, min(pw - cw, trunk_top_cx - cw // 2))
-        cy0 = max(0, ph - th - int(ch * 0.42))
-        canvas.alpha_composite(c_scaled, (cx0, cy0))
-        return canvas
+    palm_tall_full = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+    palm_tall_full.alpha_composite(trunk_fg)
+    palm_tall_full.alpha_composite(crown_fg)
+    palm_tall_full.alpha_composite(extra_skull)
+    pt_bb = palm_tall_full.getbbox() or (40, 24, 96, 128)
+    save_rgba("env/palm_tall.rgba", palm_tall_full.crop(pt_bb))
 
-    save_rgba("env/palm_tall.rgba", build_real_palm(trunk_olive, crown_emerald, (58, 86)))
-    save_rgba("env/palm_short.rgba", build_real_palm(trunk_upright, crown_olive, (52, 74)))
+    # 2. Atmospheric background palm (`TreeBackground = 19`): slightly shorter + cooler jungle-teal haze!
+    trunk_bg = by_id.get(-6446222694794343039) or trunk_fg
+    palm_bg_full = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+    palm_bg_full.alpha_composite(trunk_bg)
+    palm_bg_full.alpha_composite(crown_fg)
+    palm_bg_full.alpha_composite(extra_skull)
+    pb_bb = palm_bg_full.getbbox() or (44, 28, 94, 128)
+    palm_bg_crop = palm_bg_full.crop(pb_bb)
+    # Apply subtle atmospheric blue-teal depth tint matching original TreeBackground layer
+    haze = Image.new("RGBA", palm_bg_crop.size, (150, 194, 224, 255))
+    palm_bg_tinted = ImageChops.multiply(palm_bg_crop, haze)
+    save_rgba("env/palm_short.rgba", palm_bg_tinted)
 
     # Charred leafless palm trunk after gunfire/explosion (Tree_Trunk_1 Burning)!
     trunk_burn = by_id.get(4066337874373330128) or bank["Tree_Trunk_1 Burning"][0]

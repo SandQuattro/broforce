@@ -247,6 +247,7 @@ pub fn load_all_sprites(root: &Path, images: &mut Assets<Image>) -> GameSprites 
         bg_crate: load_handle(root, "env/bg_crate.rgba", images),
         outpost_banner: load_handle(root, "env/outpost_banner.rgba", images),
         sign_post: load_handle(root, "env/sign_post.rgba", images),
+        skull_spike: load_handle(root, "env/skull_spike.rgba", images),
         spawn_truck: load_handle(root, "env/spawn_truck.rgba", images),
         spawn_truck_wrecked: load_handle(root, "env/spawn_truck_wrecked.rgba", images),
     };

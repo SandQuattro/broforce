@@ -477,21 +477,21 @@ fn spawn_explicit_decor(
         let floor_y = world_pos.y - TILE_SIZE * 0.5;
         let (tex, size, y_center, z) = match item.kind {
             DecorKind::PalmTall => {
-                let s = Vec2::new(58.0, 86.0);
+                let s = Vec2::new(50.0, 96.0);
                 (
                     sprites.env.palm_tall.clone(),
                     s,
                     floor_y + s.y * 0.5 - 2.0,
-                    Z_DECOR_BG,
+                    Z_DECOR_BG + 0.1,
                 )
             }
             DecorKind::PalmShort => {
-                let s = Vec2::new(48.0, 68.0);
+                let s = Vec2::new(42.0, 82.0);
                 (
                     sprites.env.palm_short.clone(),
                     s,
                     floor_y + s.y * 0.5 - 2.0,
-                    Z_DECOR_BG,
+                    Z_DECOR_BG - 0.5,
                 )
             }
             DecorKind::Bush => {
@@ -534,6 +534,15 @@ fn spawn_explicit_decor(
                 let s = Vec2::new(16.0, 20.0);
                 (
                     sprites.env.sign_post.clone(),
+                    s,
+                    floor_y + s.y * 0.5 - 1.0,
+                    Z_DECOR_BG + 0.45,
+                )
+            }
+            DecorKind::SkullSpike => {
+                let s = Vec2::new(14.0, 28.0);
+                (
+                    sprites.env.skull_spike.clone(),
                     s,
                     floor_y + s.y * 0.5 - 1.0,
                     Z_DECOR_BG + 0.45,
@@ -1115,10 +1124,15 @@ pub fn tile_texture(
         (TileKind::GrassDirt, true) => Some(sprites.env.dirt_cracked.clone()),
         (TileKind::Dirt, false) => {
             if mask == 15 {
-                // Seamless 4x3 original jungle_dirt earth tiling (including embedded skulls & pebbles!)
-                let col = x % 4;
-                let row = 2 - (y % 3);
-                Some(sprites.env.dirt_inner[row * 4 + col].clone())
+                // Clean 4x2 original jungle_dirt interior earth (rows 0..2), with sparse embedded
+                // skulls & bone/pebble clusters from row 2 (~3% of tiles) matching live Broforce!
+                let hash = x * 19 + y * 37 + x * y * 7;
+                let idx = if hash.is_multiple_of(31) {
+                    8 + (x % 4)
+                } else {
+                    (y % 2) * 4 + (x % 4)
+                };
+                Some(sprites.env.dirt_inner[idx].clone())
             } else {
                 Some(sprites.env.dirt_tiles[mask as usize].clone())
             }

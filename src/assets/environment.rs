@@ -39,6 +39,7 @@ pub struct EnvironmentSprites {
     pub bg_crate: Handle<Image>,
     pub outpost_banner: Handle<Image>,
     pub sign_post: Handle<Image>,
+    pub skull_spike: Handle<Image>,
     pub spawn_truck: Handle<Image>,
     pub spawn_truck_wrecked: Handle<Image>,
 }

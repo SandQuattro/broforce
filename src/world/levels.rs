@@ -17,6 +17,7 @@ pub enum DecorKind {
     BgCrate,
     OutpostBanner,
     SignPost,
+    SkullSpike,
     SpawnTruck,
 }
 
@@ -326,7 +327,7 @@ pub fn try_load_extracted_mission(index: usize) -> Option<LevelSpawnData> {
         }
     }
 
-    // Upgrade exposed open-sky top dirt tiles to GrassDirt (never underground caves!)
+    // Upgrade exposed top dirt tiles to GrassDirt (open sky + recessed jungle shaft floors!)
     for y in 0..height {
         for x in 0..width {
             if map.get_kind(x as i32, y as i32) == TileKind::Dirt {
@@ -336,7 +337,7 @@ pub fn try_load_extracted_mission(index: usize) -> Option<LevelSpawnData> {
                 } else {
                     BackwallKind::None
                 };
-                if !above_solid && above_bg == BackwallKind::None {
+                if !above_solid && above_bg != BackwallKind::Bunker {
                     map.set(x, y, TileKind::GrassDirt);
                 }
             }
@@ -416,13 +417,18 @@ pub fn try_load_extracted_mission(index: usize) -> Option<LevelSpawnData> {
                 enemies.push((wpos, kind));
             }
             11 => {
-                // On sunlit open jungle cliffs these are low ferns/foliage; inside fortress rooms they're props.
+                // DoodadType::OutdoorDoodad (11): skull-on-stick before bridges on open jungle cliffs;
+                // industrial drums/crates inside fortress zones.
                 let inside_fortress = backwalls[dy * width + dx] != BackwallKind::None || dx >= 35;
                 decor.push(DecorPlacement {
                     tile_x: dx,
                     tile_y: dy,
                     kind: if !inside_fortress {
-                        DecorKind::Bush
+                        if index == 0 && dx == 13 && dy == 11 {
+                            DecorKind::SkullSpike
+                        } else {
+                            DecorKind::Bush
+                        }
                     } else if (dx + dy) % 2 == 0 {
                         DecorKind::BgDrums
                     } else {
@@ -452,8 +458,9 @@ pub fn try_load_extracted_mission(index: usize) -> Option<LevelSpawnData> {
                 kind: DecorKind::Bush,
                 flip_x: dx % 2 == 0,
             }),
-            14 | 17 | 19 => {
-                // Skip (7, 11) on Level1a where the original SignPost stands right next to player spawn
+            14 | 19 => {
+                // DoodadType::Tree (14) -> foreground tall skull-vine palm;
+                // DoodadType::TreeBackground (19) -> hazy atmospheric background palm!
                 if index == 0 && dx == 7 && dy == 11 {
                     continue;
                 }
@@ -465,12 +472,12 @@ pub fn try_load_extracted_mission(index: usize) -> Option<LevelSpawnData> {
                     decor.push(DecorPlacement {
                         tile_x: dx,
                         tile_y: dy,
-                        kind: if dtype == 19 || (dx + dy) % 2 == 0 {
+                        kind: if dtype == 14 || (dx == 11 && dy == 11) {
                             DecorKind::PalmTall
                         } else {
                             DecorKind::PalmShort
                         },
-                        flip_x: dx % 3 == 0,
+                        flip_x: false,
                     });
                 }
             }
