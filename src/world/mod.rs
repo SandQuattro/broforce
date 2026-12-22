@@ -216,16 +216,18 @@ fn handle_load_level_requests(
                 cell.is_damaged(),
             ) {
                 let pos = TileMap::tile_to_world(x, y);
+                let (tile_size, tile_z) =
+                    tile_visual_size_and_z(&spawn_data.map, x, y, cell.kind, cell.is_damaged());
                 let entity = commands
                     .spawn((
                         LevelEntity,
                         TileVisual,
                         Sprite {
                             image: tex,
-                            custom_size: Some(Vec2::splat(TILE_SIZE)),
+                            custom_size: Some(tile_size),
                             ..default()
                         },
-                        Transform::from_xyz(pos.x, pos.y, Z_TILES),
+                        Transform::from_xyz(pos.x, pos.y, tile_z),
                     ))
                     .id();
                 // Attach wooden bridge top handrail on open horizontal bridge decks
@@ -252,7 +254,13 @@ fn handle_load_level_requests(
 
     // 3. Tropical jungle & fortress decor props (exact doodads for Level1a, else procedural placement)
     if let Some(decor_list) = &spawn_data.explicit_decor {
-        spawn_explicit_decor(&mut commands, &sprites, &spawn_data.map, decor_list);
+        spawn_explicit_decor(
+            &mut commands,
+            &sprites,
+            &spawn_data.map,
+            &level_world.tile_entities,
+            decor_list,
+        );
     } else {
         spawn_environment_decor(
             &mut commands,
@@ -461,6 +469,7 @@ fn spawn_explicit_decor(
     commands: &mut Commands,
     sprites: &GameSprites,
     map: &TileMap,
+    tile_entities: &HashMap<(usize, usize), Entity>,
     decor: &[DecorPlacement],
 ) {
     for &item in decor {
@@ -521,6 +530,15 @@ fn spawn_explicit_decor(
                     Z_DECOR_BG + 0.3,
                 )
             }
+            DecorKind::SignPost => {
+                let s = Vec2::new(16.0, 20.0);
+                (
+                    sprites.env.sign_post.clone(),
+                    s,
+                    floor_y + s.y * 0.5 - 1.0,
+                    Z_DECOR_BG + 0.45,
+                )
+            }
             DecorKind::SpawnTruck => {
                 let s = Vec2::new(72.0, 48.0);
                 (
@@ -544,12 +562,34 @@ fn spawn_explicit_decor(
         ));
     }
 
-    // Add authentic hanging jungle vines under exposed overhangs
+    // Attach hanging green jungle vines as children of their parent TileVisual so they vanish
+    // cleanly if the tile gets blown up (never floating in mid-air over craters!).
     for y in 1..map.height.saturating_sub(1) {
         for x in 1..map.width.saturating_sub(1) {
+            let Some(&tile_ent) = tile_entities.get(&(x, y)) else {
+                continue;
+            };
             let kind = map.get_kind(x as i32, y as i32);
             let below = map.get_kind(x as i32, y as i32 - 1);
-            if matches!(kind, TileKind::GrassDirt | TileKind::Dirt | TileKind::Stone)
+            if kind == TileKind::GrassDirt && below.is_solid() && (x * 13 + y * 7) % 5 == 0 {
+                let is_u_loop = (x + y) % 3 == 0;
+                let (tex, size, dy) = if is_u_loop {
+                    (sprites.env.vine_short.clone(), Vec2::new(16.0, 10.0), 3.0)
+                } else {
+                    (sprites.env.vine_long.clone(), Vec2::new(16.0, 16.0), 0.0)
+                };
+                commands.entity(tile_ent).with_children(|p| {
+                    p.spawn((
+                        Sprite {
+                            image: tex,
+                            flip_x: x % 2 == 1,
+                            custom_size: Some(size),
+                            ..default()
+                        },
+                        Transform::from_xyz(0.0, dy, 0.18),
+                    ));
+                });
+            } else if matches!(kind, TileKind::GrassDirt | TileKind::Dirt | TileKind::Stone)
                 && below == TileKind::Empty
                 && (x * 19 + y * 31) % 3 == 0
             {
@@ -559,21 +599,17 @@ fn spawn_explicit_decor(
                 } else {
                     (sprites.env.vine_short.clone(), 9.0)
                 };
-                let world_pos = TileMap::tile_to_world(x, y);
-                commands.spawn((
-                    LevelEntity,
-                    Sprite {
-                        image: tex,
-                        flip_x: x % 2 == 1,
-                        custom_size: Some(Vec2::new(16.0, h)),
-                        ..default()
-                    },
-                    Transform::from_xyz(
-                        world_pos.x,
-                        world_pos.y - TILE_SIZE * 0.5 - h * 0.5 + 1.0,
-                        Z_OVERHANG,
-                    ),
-                ));
+                commands.entity(tile_ent).with_children(|p| {
+                    p.spawn((
+                        Sprite {
+                            image: tex,
+                            flip_x: x % 2 == 1,
+                            custom_size: Some(Vec2::new(16.0, h)),
+                            ..default()
+                        },
+                        Transform::from_xyz(0.0, -TILE_SIZE * 0.5 - h * 0.5 + 1.0, 0.25),
+                    ));
+                });
             }
         }
     }
@@ -956,7 +992,7 @@ fn apply_tile_explosions(
 fn sync_dirty_tile_visuals(
     mut commands: Commands,
     mut level_world: ResMut<LevelWorld>,
-    mut sprite_q: Query<&mut Sprite, With<TileVisual>>,
+    mut sprite_q: Query<(&mut Sprite, &mut Transform), With<TileVisual>>,
     sprites: Res<GameSprites>,
 ) {
     let dirty = level_world.map.take_dirty_tiles();
@@ -983,7 +1019,7 @@ fn sync_dirty_tile_visuals(
                 commands.entity(entity).despawn();
             }
         } else if let Some(&entity) = level_world.tile_entities.get(&(x, y))
-            && let Ok(mut sprite) = sprite_q.get_mut(entity)
+            && let Ok((mut sprite, mut tf)) = sprite_q.get_mut(entity)
             && let Some(tex) = tile_texture(
                 &sprites,
                 &level_world.map,
@@ -993,7 +1029,11 @@ fn sync_dirty_tile_visuals(
                 cell.is_damaged(),
             )
         {
+            let (tile_size, tile_z) =
+                tile_visual_size_and_z(&level_world.map, x, y, cell.kind, cell.is_damaged());
             sprite.image = tex;
+            sprite.custom_size = Some(tile_size);
+            tf.translation.z = tile_z;
         } else if let Some(tex) = tile_texture(
             &sprites,
             &level_world.map,
@@ -1004,20 +1044,39 @@ fn sync_dirty_tile_visuals(
         ) {
             // A brand-new tile (e.g. cryo ice wall) needs its sprite entity spawned.
             let pos = TileMap::tile_to_world(x, y);
+            let (tile_size, tile_z) =
+                tile_visual_size_and_z(&level_world.map, x, y, cell.kind, cell.is_damaged());
             let entity = commands
                 .spawn((
                     LevelEntity,
                     TileVisual,
                     Sprite {
                         image: tex,
-                        custom_size: Some(Vec2::splat(TILE_SIZE)),
+                        custom_size: Some(tile_size),
                         ..default()
                     },
-                    Transform::from_xyz(pos.x, pos.y, Z_TILES),
+                    Transform::from_xyz(pos.x, pos.y, tile_z),
                 ))
                 .id();
             level_world.tile_entities.insert((x, y), entity);
         }
+    }
+}
+
+/// Exposed `Dirt`/`GrassDirt` tiles use 20x20 organic crust sprites (+2px bleed per side) so
+/// cliffs, craters, and caves have bumpy rounded silhouettes rather than sharp 90-degree corners.
+fn tile_visual_size_and_z(
+    map: &TileMap,
+    x: usize,
+    y: usize,
+    kind: TileKind,
+    damaged: bool,
+) -> (Vec2, f32) {
+    let mask = tile_neighbor_mask(map, x, y);
+    if !damaged && (kind == TileKind::GrassDirt || (kind == TileKind::Dirt && mask != 15)) {
+        (Vec2::splat(TILE_SIZE + 4.0), Z_TILES + 0.12)
+    } else {
+        (Vec2::splat(TILE_SIZE), Z_TILES)
     }
 }
 
@@ -1056,8 +1115,10 @@ pub fn tile_texture(
         (TileKind::GrassDirt, true) => Some(sprites.env.dirt_cracked.clone()),
         (TileKind::Dirt, false) => {
             if mask == 15 {
-                let variant = (x * 7 + y * 13) % sprites.env.dirt_inner.len();
-                Some(sprites.env.dirt_inner[variant].clone())
+                // Seamless 4x3 original jungle_dirt earth tiling (including embedded skulls & pebbles!)
+                let col = x % 4;
+                let row = 2 - (y % 3);
+                Some(sprites.env.dirt_inner[row * 4 + col].clone())
             } else {
                 Some(sprites.env.dirt_tiles[mask as usize].clone())
             }

@@ -246,6 +246,7 @@ pub fn load_all_sprites(root: &Path, images: &mut Assets<Image>) -> GameSprites 
         bg_drums: load_handle(root, "env/bg_drums.rgba", images),
         bg_crate: load_handle(root, "env/bg_crate.rgba", images),
         outpost_banner: load_handle(root, "env/outpost_banner.rgba", images),
+        sign_post: load_handle(root, "env/sign_post.rgba", images),
         spawn_truck: load_handle(root, "env/spawn_truck.rgba", images),
         spawn_truck_wrecked: load_handle(root, "env/spawn_truck_wrecked.rgba", images),
     };
@@ -285,6 +286,7 @@ pub fn load_all_sprites(root: &Path, images: &mut Assets<Image>) -> GameSprites 
         scorch_mark: load_handle(root, "vfx/decal_scorch.rgba", images),
         bubble_alert: load_handle(root, "vfx/bubble_alert.rgba", images),
         bubble_question: load_handle(root, "vfx/bubble_question.rgba", images),
+        bubble_p1: load_handle(root, "vfx/bubble_p1.rgba", images),
     };
 
     let bros = std::array::from_fn(|i| load_char_frames(root, &format!("bros/{i}"), images));

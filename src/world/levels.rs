@@ -16,6 +16,7 @@ pub enum DecorKind {
     BgDrums,
     BgCrate,
     OutpostBanner,
+    SignPost,
     SpawnTruck,
 }
 
@@ -357,6 +358,12 @@ pub fn try_load_extracted_mission(index: usize) -> Option<LevelSpawnData> {
             kind: DecorKind::SpawnTruck,
             flip_x: false,
         });
+        decor.push(DecorPlacement {
+            tile_x: 7,
+            tile_y: 11,
+            kind: DecorKind::SignPost,
+            flip_x: false,
+        });
     } else if spawn_tile.0 >= 2 {
         decor.push(DecorPlacement {
             tile_x: spawn_tile.0.saturating_sub(2),
@@ -408,42 +415,65 @@ pub fn try_load_extracted_mission(index: usize) -> Option<LevelSpawnData> {
                 mook_idx += 1;
                 enemies.push((wpos, kind));
             }
-            11 => decor.push(DecorPlacement {
-                tile_x: dx,
-                tile_y: dy,
-                kind: if (dx + dy) % 2 == 0 {
-                    DecorKind::BgDrums
-                } else {
-                    DecorKind::BgCrate
-                },
-                flip_x: var % 2 != 0,
-            }),
-            12 => decor.push(DecorPlacement {
-                tile_x: dx,
-                tile_y: dy,
-                kind: if (dx + dy) % 2 == 0 {
-                    DecorKind::BgCrate
-                } else {
-                    DecorKind::BgDrums
-                },
-                flip_x: dx % 2 == 0,
-            }),
+            11 => {
+                // On sunlit open jungle cliffs these are low ferns/foliage; inside fortress rooms they're props.
+                let inside_fortress = backwalls[dy * width + dx] != BackwallKind::None || dx >= 35;
+                decor.push(DecorPlacement {
+                    tile_x: dx,
+                    tile_y: dy,
+                    kind: if !inside_fortress {
+                        DecorKind::Bush
+                    } else if (dx + dy) % 2 == 0 {
+                        DecorKind::BgDrums
+                    } else {
+                        DecorKind::BgCrate
+                    },
+                    flip_x: var % 2 != 0,
+                });
+            }
+            12 => {
+                let inside_fortress = backwalls[dy * width + dx] != BackwallKind::None || dx >= 35;
+                decor.push(DecorPlacement {
+                    tile_x: dx,
+                    tile_y: dy,
+                    kind: if !inside_fortress {
+                        DecorKind::Bush
+                    } else if (dx + dy) % 2 == 0 {
+                        DecorKind::BgCrate
+                    } else {
+                        DecorKind::BgDrums
+                    },
+                    flip_x: dx % 2 == 0,
+                });
+            }
             13 => decor.push(DecorPlacement {
                 tile_x: dx,
                 tile_y: dy,
                 kind: DecorKind::Bush,
                 flip_x: dx % 2 == 0,
             }),
-            14 => decor.push(DecorPlacement {
-                tile_x: dx,
-                tile_y: dy,
-                kind: if (dx + dy) % 2 == 0 {
-                    DecorKind::PalmTall
-                } else {
-                    DecorKind::PalmShort
-                },
-                flip_x: dx % 3 == 0,
-            }),
+            14 | 17 | 19 => {
+                // Skip (7, 11) on Level1a where the original SignPost stands right next to player spawn
+                if index == 0 && dx == 7 && dy == 11 {
+                    continue;
+                }
+                let on_ground = dy > 0
+                    && map.get_kind(dx as i32, dy as i32) == TileKind::Empty
+                    && map.get_kind(dx as i32, dy as i32 - 1).is_solid()
+                    && backwalls[dy * width + dx] == BackwallKind::None;
+                if on_ground {
+                    decor.push(DecorPlacement {
+                        tile_x: dx,
+                        tile_y: dy,
+                        kind: if dtype == 19 || (dx + dy) % 2 == 0 {
+                            DecorKind::PalmTall
+                        } else {
+                            DecorKind::PalmShort
+                        },
+                        flip_x: dx % 3 == 0,
+                    });
+                }
+            }
             40 if banner_xs.insert((dx, dy)) => {
                 decor.push(DecorPlacement {
                     tile_x: dx,
@@ -453,26 +483,6 @@ pub fn try_load_extracted_mission(index: usize) -> Option<LevelSpawnData> {
                 });
             }
             _ => {}
-        }
-    }
-
-    // Authentic opening bridge barrels & hill patrols on Stage 1 (Level1a)
-    if index == 0 {
-        for &(bx, by) in &[(16usize, 11usize), (18, 11)] {
-            if bx < width && by < height {
-                barrels.push(TileMap::tile_to_world(bx, by));
-            }
-        }
-        for &(ex, ey, ekind) in &[
-            (21usize, 11usize, EnemySpawnKind::Grunt),
-            (25, 22, EnemySpawnKind::Grunt),
-            (28, 22, EnemySpawnKind::Grunt),
-            (35, 13, EnemySpawnKind::Grunt),
-            (42, 10, EnemySpawnKind::Bomber),
-        ] {
-            if ex < width && ey < height {
-                enemies.push((TileMap::tile_to_world(ex, ey), ekind));
-            }
         }
     }
 

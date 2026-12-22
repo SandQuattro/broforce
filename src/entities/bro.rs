@@ -320,6 +320,8 @@ pub struct Player {
     /// Brief weapon-recoil pose timer for snappy visual kickback on fire.
     pub fire_kick: f32,
     pub dust_timer: f32,
+    /// Seconds to display the floating `P1` speech bubble over the hero at mission start.
+    pub p1_timer: f32,
     pub climbing_rope: bool,
 }
 
@@ -443,6 +445,10 @@ pub fn read_action_input(
 #[derive(Component)]
 pub struct PlayerGunVisual;
 
+/// Iconic floating white/blue `P1` speech bubble above the hero on mission start.
+#[derive(Component)]
+pub struct PlayerP1Bubble;
+
 /// Duration (seconds) of each bro's original 3-frame `*_gun_anim` firing/slash animation.
 const GUN_FIRE_ANIM_DURATION: f32 = 0.14;
 
@@ -477,6 +483,7 @@ pub fn spawn_player(
                 anim_time: 0.0,
                 fire_kick: 0.0,
                 dust_timer: 0.0,
+                p1_timer: 4.5,
                 climbing_rope: false,
             },
             Sprite {
@@ -495,6 +502,15 @@ pub fn spawn_player(
                     ..default()
                 },
                 Transform::from_xyz(0.0, 0.0, 0.15),
+            ));
+            parent.spawn((
+                PlayerP1Bubble,
+                Sprite {
+                    image: sprites.vfx.bubble_p1.clone(),
+                    custom_size: Some(Vec2::splat(18.0)),
+                    ..default()
+                },
+                Transform::from_xyz(0.0, 22.0, 0.25),
             ));
         })
         .id()
@@ -1089,15 +1105,29 @@ pub fn kill_or_respawn_player(
     tf.translation.y = safe_pos.y + 4.0;
 }
 
+type PlayerBodyFilter = (Without<PlayerGunVisual>, Without<PlayerP1Bubble>);
+type PlayerGunFilter = (With<PlayerGunVisual>, Without<PlayerP1Bubble>);
+
 pub fn sync_crew_sprite(
+    time: Res<Time>,
     progress: Res<GameProgress>,
     sprites: Res<GameSprites>,
-    mut player_q: Query<(&Player, &mut Sprite), Without<PlayerGunVisual>>,
-    mut gun_q: Query<(&mut Sprite, &mut Visibility), With<PlayerGunVisual>>,
+    mut player_q: Query<(&mut Player, &mut Sprite), PlayerBodyFilter>,
+    mut gun_q: Query<(&mut Sprite, &mut Visibility), PlayerGunFilter>,
+    mut p1_q: Query<(&mut Transform, &mut Visibility), With<PlayerP1Bubble>>,
 ) {
-    let Ok((player, mut body_sprite)) = player_q.single_mut() else {
+    let Ok((mut player, mut body_sprite)) = player_q.single_mut() else {
         return;
     };
+    let dt = time.delta_secs();
+    if player.p1_timer > 0.0 {
+        let rate = if player.vel.x.abs() > 12.0 || player.fire_kick > 0.0 {
+            6.5
+        } else {
+            1.0
+        };
+        player.p1_timer = (player.p1_timer - dt * rate).max(0.0);
+    }
     let frames = sprites.anim.bro_frames(progress.current_bro);
     if progress.is_changed() {
         body_sprite.image = frames.idle.clone();
@@ -1112,6 +1142,14 @@ pub fn sync_crew_sprite(
             gun_sprite.flip_x = player.facing < 0.0;
             gun_sprite.color = body_sprite.color;
             gun_sprite.image = frames.gun_frame(player.fire_kick, GUN_FIRE_ANIM_DURATION);
+        }
+    }
+    for (mut p1_tf, mut vis) in &mut p1_q {
+        if player.p1_timer > 0.0 {
+            *vis = Visibility::Inherited;
+            p1_tf.translation.y = 22.0 + (time.elapsed_secs() * 5.0).sin() * 1.5;
+        } else {
+            *vis = Visibility::Hidden;
         }
     }
 }

@@ -208,7 +208,7 @@ impl DestructibleProp {
             DecorKind::SpawnTruck => 85,
             DecorKind::PalmTall | DecorKind::PalmShort => 35,
             DecorKind::BgDrums | DecorKind::BgCrate => 24,
-            DecorKind::Bush | DecorKind::OutpostBanner => 16,
+            DecorKind::Bush | DecorKind::OutpostBanner | DecorKind::SignPost => 16,
         };
         Self {
             kind,
@@ -224,6 +224,7 @@ impl DestructibleProp {
             DecorKind::PalmShort => Vec2::new(12.0, 28.0),
             DecorKind::Bush => Vec2::new(11.0, 8.0),
             DecorKind::OutpostBanner => Vec2::new(8.0, 12.0),
+            DecorKind::SignPost => Vec2::new(7.0, 10.0),
             DecorKind::BgDrums | DecorKind::BgCrate => Vec2::new(8.0, 8.0),
         }
     }
@@ -608,7 +609,7 @@ pub fn update_destructible_props(
                     spawn_smoke_puff(&mut commands, &sprites, pos + Vec2::Y * 10.0);
                 }
             }
-            DecorKind::BgCrate | DecorKind::OutpostBanner => {
+            DecorKind::BgCrate | DecorKind::OutpostBanner | DecorKind::SignPost => {
                 if prop.hp <= 0 {
                     spawn_tile_debris(
                         &mut commands,

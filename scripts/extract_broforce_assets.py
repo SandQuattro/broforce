@@ -261,31 +261,40 @@ def extract_body_and_gun_frames(
 def make_portrait_26(
     body_sheet: Image.Image,
     avatar_sheet: Image.Image | None,
+    firing: bool = False,
 ) -> Image.Image:
-    """Produces a crisp 26x26 HUD portrait from original avatar_* or zoomed head of *_anim."""
+    """Produces a crisp 26x26 transparent-background HUD portrait (calm or gritting-teeth firing)."""
     if avatar_sheet is not None:
-        # Broforce avatar_* (128x64) places the iconic 32x32 portrait at (0, 32..64)
-        src = avatar_sheet.crop((0, 32, 32, 64))
+        # Broforce avatar_* (128x64): cell 0 (0,32) = calm, cell 1 (32,32) = screaming firing face!
+        x0 = 32 if firing else 0
+        src = avatar_sheet.crop((x0, 32, x0 + 32, 64))
+        if src.getbbox() is None:
+            src = avatar_sheet.crop((0, 32, 32, 64))
         if src.getbbox() is None:
             src = avatar_sheet.crop((0, 0, 32, 32))
         bb = src.getbbox()
         if bb is not None:
-            # Crop tight around face/shoulders and scale cleanly to 26x26 nearest-neighbor
-            cropped = src.crop((max(0, bb[0] - 1), max(0, bb[1] - 1), min(32, bb[2] + 1), min(32, bb[3])))
+            cropped = src.crop(
+                (max(0, bb[0] - 1), max(0, bb[1] - 1), min(32, bb[2] + 1), min(32, bb[3]))
+            )
             return cropped.resize((26, 26), Image.Resampling.NEAREST)
 
-    # Fallback for bros without standalone avatar_*: crop crisp head/torso from original *_anim cell (0,0)
+    # Fallback for bros without standalone avatar_*: crop crisp 2x head/shoulders from original *_anim
     cell = slice_cell(body_sheet, 0, 0, 32, 32)
     bb = cell.getbbox()
-    bg = Image.new("RGBA", (26, 26), (34, 42, 54, 255))
+    bg = Image.new("RGBA", (26, 26), (0, 0, 0, 0))
     if bb is None:
         return bg
-    # Take upper 13x13 head/chest region and 2x pixel-zoom to 26x26!
     cx = (bb[0] + bb[2]) // 2
     x0 = max(0, cx - 6)
     y0 = max(0, bb[1] - 1)
     head = cell.crop((x0, y0, x0 + 13, y0 + 13)).resize((26, 26), Image.Resampling.NEAREST)
-    bg.alpha_composite(head)
+    if firing:
+        # Warm golden muzzle-flash jaw lift + 1px battle recoil!
+        head = ImageEnhance.Brightness(head).enhance(1.18)
+        bg.alpha_composite(head, (0, 1))
+    else:
+        bg.alpha_composite(head)
     return bg
 
 
@@ -353,63 +362,154 @@ def extract_terrain_and_decor(
     )
     tbe = bank["temple_bricks_Edges"][0]  # 128x128
 
-    # Interior earth tile variants from jungle_dirt top-left 4x3 block (warm original daylight lift!)
-    earth_variants = [
-        ImageEnhance.Brightness(jd.crop((0, 0, 16, 16))).enhance(1.14),
-        ImageEnhance.Brightness(jd.crop((16, 0, 32, 16))).enhance(1.14),
-        ImageEnhance.Brightness(jd.crop((32, 0, 48, 16))).enhance(1.14),
-        ImageEnhance.Brightness(jd.crop((16, 16, 32, 32))).enhance(1.14),
-    ]
+    # Seamless 4x3 (12-cell) interior earth block from jungle_dirt (0..64, 0..48)!
+    # Indexing by (2 - y % 3) * 4 + (x % 4) matches original Broforce's continuous rock surface
+    # including the authentic embedded skulls & pebbles on row 2!
+    earth_variants = []
+    for row in range(3):
+        for col in range(4):
+            cell = ImageEnhance.Brightness(
+                jd.crop((col * 16, row * 16, (col + 1) * 16, (row + 1) * 16))
+            ).enhance(1.14)
+            earth_variants.append(cell)
     for i, ev in enumerate(earth_variants):
         save_rgba(f"env/dirt_inner_{i}.rgba", ev)
 
-    # Real Broforce overhanging grass strip from jungle_dirt top-right (cols 5..7, row 0)
+    # Real Broforce overhanging grass strips from jungle_dirt top-right (16x8)
     grass_overlays = [
-        jd.crop((80, 0, 96, 16)),
-        jd.crop((96, 0, 112, 16)),
-        jd.crop((112, 0, 128, 16)),
+        jd.crop((80, 0, 96, 8)),
+        jd.crop((96, 0, 112, 8)),
+        jd.crop((112, 0, 128, 8)),
+        jd.crop((80, 16, 96, 24)),
     ]
 
-    # Build 16-mask earth & grass auto-tiles directly from real jungle_dirt pixels
-    dark_edge = (22, 24, 16, 255)
+    # Real Broforce chunky bumpy dirt crust edge strips from jungle_dirt row 3 & 4!
+    # In jungle_dirt, y=48..57 has the warm bumpy rock/dirt crust whose scalloped outer rim points DOWN;
+    # rotating/flipping it onto exposed W, E, N, S faces eliminates all sharp 90-degree tile edges!
+    crust_strips = [
+        ImageEnhance.Brightness(jd.crop((0, 48, 16, 56))).enhance(1.16),
+        ImageEnhance.Brightness(jd.crop((16, 48, 32, 56))).enhance(1.16),
+        ImageEnhance.Brightness(jd.crop((32, 48, 48, 56))).enhance(1.16),
+        ImageEnhance.Brightness(jd.crop((48, 48, 64, 56))).enhance(1.16),
+    ]
+    under_strips = [
+        ImageEnhance.Brightness(jd.crop((0, 58, 16, 66))).enhance(1.12),
+        ImageEnhance.Brightness(jd.crop((16, 58, 32, 66))).enhance(1.12),
+    ]
+
+    # Build 20x20 organic auto-tiles (16x16 core at 2..18 + 2px rocky/grass bleed on exposed faces
+    # and rounded outer corners — ZERO razor-sharp square corners!)
+    def round_corner(px_acc, cx: int, cy: int, dx: int, dy: int) -> None:
+        # Softly bevel a 3px rounded corner at (cx, cy) stepping inward along (dx, dy)
+        for ox, oy in [(0, 0), (dx, 0), (0, dy), (dx * 2, 0), (0, dy * 2), (dx, dy)]:
+            px_acc[cx + ox, cy + oy] = (0, 0, 0, 0)
+
     for mask in range(16):
         has_n = (mask & 1) != 0
         has_e = (mask & 2) != 0
         has_s = (mask & 4) != 0
         has_w = (mask & 8) != 0
 
+        crust_base = crust_strips[mask % len(crust_strips)]
+        under_base = under_strips[mask % len(under_strips)]
+        # Vertical crusts: bumpy scalloped edge points outward (left for W, right for E)
+        crust_w = crust_base.transpose(Image.Transpose.ROTATE_270)
+        crust_e = crust_base.transpose(Image.Transpose.ROTATE_90)
+        crust_n = crust_base.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+
         for is_grass in (False, True):
-            tile = earth_variants[mask % len(earth_variants)].copy()
+            tile = Image.new("RGBA", (20, 20), (0, 0, 0, 0))
+            core = earth_variants[mask % 4].copy()
+            tile.paste(core, (2, 2))
             px = tile.load()
-            if not has_w:
-                for y in range(16):
-                    if y % 5 == 0:
-                        px[0, y] = (0, 0, 0, 0)
-                        px[1, y] = dark_edge
-                    else:
-                        px[0, y] = dark_edge
-            if not has_e:
-                for y in range(16):
-                    if (y + 2) % 5 == 0:
-                        px[15, y] = (0, 0, 0, 0)
-                        px[14, y] = dark_edge
-                    else:
-                        px[15, y] = dark_edge
+
+            # 1. Round off exposed outer corners on the 16x16 core BEFORE crust layering
+            if not has_n and not has_w:
+                round_corner(px, 2, 2, 1, 1)
+            if not has_n and not has_e:
+                round_corner(px, 17, 2, -1, 1)
+            if not has_s and not has_w:
+                round_corner(px, 2, 17, 1, -1)
+            if not has_s and not has_e:
+                round_corner(px, 17, 17, -1, -1)
+
+            # 2. Layer real organic rocky/earthy crusts onto every exposed side (bulging 1-2px out!)
             if not has_s:
-                # Carve jagged Broforce overhang underside
-                for x in range(16):
-                    if (x * 7 + 3) % 5 == 0:
-                        px[x, 15] = (0, 0, 0, 0)
-                        px[x, 14] = dark_edge
-                    else:
-                        px[x, 15] = dark_edge
+                # Carve irregular bumpy underside + attach dark overhanging earth lip
+                u_crop = under_base.copy()
+                if not has_w:
+                    upx = u_crop.load()
+                    for uy in range(8):
+                        upx[0, uy] = (0, 0, 0, 0)
+                        if uy >= 4:
+                            upx[1, uy] = (0, 0, 0, 0)
+                if not has_e:
+                    upx = u_crop.load()
+                    for uy in range(8):
+                        upx[15, uy] = (0, 0, 0, 0)
+                        if uy >= 4:
+                            upx[14, uy] = (0, 0, 0, 0)
+                tile.alpha_composite(u_crop, (2, 12))
+
+            if not has_w:
+                cw = crust_w.copy()
+                cpx = cw.load()
+                if not has_n:
+                    for cx in range(8):
+                        cpx[cx, 0] = (0, 0, 0, 0)
+                        if cx < 4:
+                            cpx[cx, 1] = (0, 0, 0, 0)
+                if not has_s:
+                    for cx in range(8):
+                        cpx[cx, 15] = (0, 0, 0, 0)
+                        if cx < 4:
+                            cpx[cx, 14] = (0, 0, 0, 0)
+                tile.alpha_composite(cw, (0, 2))
+
+            if not has_e:
+                ce = crust_e.copy()
+                cpx = ce.load()
+                if not has_n:
+                    for cx in range(8):
+                        cpx[cx, 0] = (0, 0, 0, 0)
+                        if cx >= 4:
+                            cpx[cx, 1] = (0, 0, 0, 0)
+                if not has_s:
+                    for cx in range(8):
+                        cpx[cx, 15] = (0, 0, 0, 0)
+                        if cx >= 4:
+                            cpx[cx, 14] = (0, 0, 0, 0)
+                tile.alpha_composite(ce, (12, 2))
+
             if not has_n:
                 if is_grass:
-                    tile.alpha_composite(grass_overlays[mask % len(grass_overlays)])
+                    g = grass_overlays[mask % len(grass_overlays)]
+                    tile.alpha_composite(g, (2, 1))
+                    # Wrap overhanging vivid green grass blades softly around exposed cliff corners!
+                    gpx = tile.load()
+                    if not has_w:
+                        for gy, col in [(2, (98, 178, 52, 255)), (3, (74, 142, 38, 255)), (4, (54, 108, 28, 255))]:
+                            gpx[1, gy] = col
+                            gpx[2, gy + 1] = col
+                    if not has_e:
+                        for gy, col in [(2, (98, 178, 52, 255)), (3, (74, 142, 38, 255)), (4, (54, 108, 28, 255))]:
+                            gpx[18, gy] = col
+                            gpx[17, gy + 1] = col
                 else:
-                    for x in range(16):
-                        px[x, 0] = (68, 66, 46, 255)
-                        px[x, 1] = (48, 48, 34, 255)
+                    cn = crust_n.copy()
+                    cpx = cn.load()
+                    if not has_w:
+                        for cy in range(8):
+                            cpx[0, cy] = (0, 0, 0, 0)
+                            if cy < 4:
+                                cpx[1, cy] = (0, 0, 0, 0)
+                    if not has_e:
+                        for cy in range(8):
+                            cpx[15, cy] = (0, 0, 0, 0)
+                            if cy < 4:
+                                cpx[14, cy] = (0, 0, 0, 0)
+                    tile.alpha_composite(cn, (2, 0))
+
             save_rgba(f"env/{'grass' if is_grass else 'dirt'}_{mask}.rgba", tile)
 
     # Cracked dirt (darkened earth with jagged fracture)
@@ -456,6 +556,23 @@ def extract_terrain_and_decor(
         if not has_e:
             for y in range(16):
                 px[15, y] = (30, 32, 22, 255)
+        # Gently chisel exposed outer stone corners so blocks never read as harsh raw rectangles
+        if not has_n and not has_w:
+            px[0, 0] = (0, 0, 0, 0)
+            px[1, 0] = (0, 0, 0, 0)
+            px[0, 1] = (0, 0, 0, 0)
+        if not has_n and not has_e:
+            px[15, 0] = (0, 0, 0, 0)
+            px[14, 0] = (0, 0, 0, 0)
+            px[15, 1] = (0, 0, 0, 0)
+        if not has_s and not has_w:
+            px[0, 15] = (0, 0, 0, 0)
+            px[1, 15] = (0, 0, 0, 0)
+            px[0, 14] = (0, 0, 0, 0)
+        if not has_s and not has_e:
+            px[15, 15] = (0, 0, 0, 0)
+            px[14, 15] = (0, 0, 0, 0)
+            px[15, 14] = (0, 0, 0, 0)
         if not has_n and has_e and has_w:
             tile.alpha_composite(stone_moss)
         save_rgba(f"env/stone_{mask}.rgba", tile)
@@ -547,8 +664,9 @@ def extract_terrain_and_decor(
     bush_dmg.alpha_composite(fd_one, (11, 4))
     save_rgba("env/bush_damaged.rgba", bush_dmg)
 
-    vine_long = jd.crop((32, 72, 48, 86))
-    vine_short = jd.crop((48, 72, 64, 81))
+    # Iconic vertical hanging green cliff vines & U-loop vine directly from jungle_dirt!
+    vine_long = jd.crop((88, 32, 104, 48))
+    vine_short = jd.crop((100, 16, 120, 28)).resize((16, 10), Image.Resampling.NEAREST)
     save_rgba("env/vine_long.rgba", vine_long)
     save_rgba("env/vine_short.rgba", vine_short)
 
@@ -563,6 +681,11 @@ def extract_terrain_and_decor(
     # Warm wooden supply crate stack from Forest Doodads / crate
     bg_crate = ImageEnhance.Brightness(wood_crate).enhance(0.78)
     save_rgba("env/bg_crate.rgba", bg_crate)
+
+    # Wooden tutorial signpost directly from original SignPost (256x32 -> cell 0)!
+    sign_raw = bank["SignPost"][0].crop((0, 0, 16, 32))
+    sbb = sign_raw.getbbox() or (0, 6, 16, 32)
+    save_rgba("env/sign_post.rgba", sign_raw.crop(sbb).resize((16, 20), Image.Resampling.NEAREST))
 
     # Iconic crimson devil-horns rooftop banner directly from SatanFlag (7928764716123365178)!
     satan_flag = by_id.get(7928764716123365178) or bank["SatanFlag"][0]
@@ -581,11 +704,13 @@ def extract_terrain_and_decor(
     tw_bb = truck_wreck.getbbox() or (0, 8, 91, 64)
     save_rgba("env/spawn_truck_wrecked.rgba", truck_wreck.crop(tw_bb).resize((72, 48), Image.Resampling.NEAREST))
 
-    # Real tall Broforce tropical palm trees: authentic curved Tree_Trunk_1 + lush Tree_Top_1_Front!
+    # Real tall Broforce tropical palm trees: curved Tree_Trunk_1 + upright skull-vine Tree_Trunk_2_Front!
     trunk_olive = by_id.get(-6446222694794343039) or pick_variant(
         bank["Tree_Trunk_1"], lambda im: avg_rgb(im)[1]
     )
-    trunk_teal = by_id.get(-5644770934143263926) or trunk_olive
+    trunk_upright = pick_variant(
+        bank["Tree_Trunk_2_Front"], lambda im: avg_rgb(im)[1]
+    )
     crown_emerald = by_id.get(4389525835998088141) or pick_variant(
         bank["Tree_Top_1_Front"], lambda im: avg_rgb(im)[1]
     )
@@ -598,13 +723,10 @@ def extract_terrain_and_decor(
         c_crop = crown_src.crop(c_bb)
         pw, ph = out_size
         canvas = Image.new("RGBA", (pw, ph), (0, 0, 0, 0))
-        # Place trunk cleanly anchored to bottom center
         th = int(ph * 0.78)
         tw = max(12, int(t_crop.width * th / max(1, t_crop.height)))
         t_scaled = t_crop.resize((tw, th), Image.Resampling.NEAREST)
         canvas.alpha_composite(t_scaled, ((pw - tw) // 2, ph - th))
-        # Place lush palm crown right at the top of the trunk!
-        # Find top-most opaque pixel x-center of the scaled trunk so crown attaches seamlessly
         top_xs = []
         tpx = t_scaled.load()
         for sy in range(min(8, th)):
@@ -621,7 +743,7 @@ def extract_terrain_and_decor(
         return canvas
 
     save_rgba("env/palm_tall.rgba", build_real_palm(trunk_olive, crown_emerald, (58, 86)))
-    save_rgba("env/palm_short.rgba", build_real_palm(trunk_teal, crown_olive, (48, 68)))
+    save_rgba("env/palm_short.rgba", build_real_palm(trunk_upright, crown_olive, (52, 74)))
 
     # Charred leafless palm trunk after gunfire/explosion (Tree_Trunk_1 Burning)!
     trunk_burn = by_id.get(4066337874373330128) or bank["Tree_Trunk_1 Burning"][0]
@@ -728,6 +850,11 @@ def extract_vfx_and_projectiles(bank: dict[str, list[Image.Image]]) -> None:
     ques = bank["QuestionMark2"][0].crop((9 * 32, 0, 10 * 32, 32))
     qbb = ques.getbbox() or (8, 6, 24, 26)
     save_rgba("vfx/bubble_question.rgba", ques.crop(qbb).resize((16, 18), Image.Resampling.NEAREST))
+
+    # Iconic floating P1 speech bubble over the hero at mission start (`p1` cell 11)!
+    p1_cell = bank["p1"][0].crop((11 * 32, 0, 12 * 32, 32))
+    p1_bb = p1_cell.getbbox() or (6, 6, 26, 26)
+    save_rgba("vfx/bubble_p1.rgba", p1_cell.crop(p1_bb).resize((18, 18), Image.Resampling.NEAREST))
 
     # Real Broforce 12-frame ExplosionBallFlame (1024x64 -> exact 64x64 golden-orange fireball -> ember smoke!)
     # Frame 0 is converted to pure white silhouette flash just like Unity's additive blast shader.
@@ -931,7 +1058,14 @@ def extract_enemies_and_bros(bank: dict[str, list[Image.Image]]) -> None:
         frames = extract_body_and_gun_frames(body, gun, 32)
         for fname, img in frames.items():
             save_rgba(f"bros/{idx}_{fname}.rgba", img)
-        save_rgba(f"portraits/{idx}.rgba", make_portrait_26(body, avatar))
+        save_rgba(f"portraits/{idx}.rgba", make_portrait_26(body, avatar, firing=False))
+        save_rgba(f"portraits/{idx}_fire.rgba", make_portrait_26(body, avatar, firing=True))
+
+    # Original Broforce LIVES 0 dead skull portrait from avatar_rambo 1 cell 3 (96..128, 32..64)!
+    rambo_av = bank["avatar_rambo 1"][0]
+    skull_cell = rambo_av.crop((96, 32, 128, 64))
+    sbb = skull_cell.getbbox() or (0, 0, 32, 32)
+    save_rgba("portraits/skull.rgba", skull_cell.crop(sbb).resize((26, 26), Image.Resampling.NEAREST))
 
     if missing:
         print("WARNING: missing bro sheets:", missing)

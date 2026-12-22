@@ -22,4 +22,5 @@ pub struct VfxSprites {
     pub scorch_mark: Handle<Image>,
     pub bubble_alert: Handle<Image>,
     pub bubble_question: Handle<Image>,
+    pub bubble_p1: Handle<Image>,
 }

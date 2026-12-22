@@ -11,7 +11,7 @@ pub const MASK_W: u8 = 8;
 pub struct EnvironmentSprites {
     pub grass_tiles: [Handle<Image>; 16],
     pub dirt_tiles: [Handle<Image>; 16],
-    pub dirt_inner: [Handle<Image>; 4],
+    pub dirt_inner: [Handle<Image>; 12],
     pub stone_tiles: [Handle<Image>; 16],
     pub wood_bridge: Handle<Image>,
     pub wood_bridge_rail: Handle<Image>,
@@ -38,6 +38,7 @@ pub struct EnvironmentSprites {
     pub bg_drums: Handle<Image>,
     pub bg_crate: Handle<Image>,
     pub outpost_banner: Handle<Image>,
+    pub sign_post: Handle<Image>,
     pub spawn_truck: Handle<Image>,
     pub spawn_truck_wrecked: Handle<Image>,
 }

@@ -1,10 +1,11 @@
 use bevy::prelude::*;
 
 use crate::{
-    assets::{PortraitBank, portraits::draw_bro_portrait, sprites::Canvas},
+    assets::{PortraitBank, portraits::draw_bro_portrait_state, sprites::Canvas},
     entities::{
         boss::{ArmoredBoss, BossKind, BossPhase},
         bro::{BroType, Player},
+        props::BroCage,
     },
     game_state::{GameProgress, GameState, MenuScreen, MenuState, TimeSlow},
     profile::UserProfile,
@@ -32,12 +33,14 @@ fn setup(mut commands: Commands, camera: Single<Entity, With<Camera2d>>) {
 }
 
 type Ink = [u8; 4];
-const BLACK: Ink = [14, 14, 22, 245];
+const BLACK: Ink = [6, 6, 10, 255];
 const SHADOW: Ink = [12, 12, 18, 255];
 const IVORY: Ink = [255, 246, 214, 255];
+const WHITE: Ink = [255, 255, 255, 255];
 const GOLD: Ink = [255, 206, 52, 255];
 const MINT: Ink = [96, 244, 188, 255];
 const CRIMSON: Ink = [238, 44, 46, 255];
+const BRO_BLUE: Ink = [46, 126, 255, 255];
 const PANEL_BG: Ink = [16, 17, 24, 232];
 const SLATE: Ink = [62, 66, 82, 255];
 
@@ -137,25 +140,52 @@ fn centered_outlined(canvas: &mut Canvas, y: usize, text: &str, scale: usize, in
     label_outlined(canvas, x, y, text, scale, ink);
 }
 
-/// Draws a chunky Broforce grenade/special charge pip (7x8).
+/// Draws an iconic Broforce horizontal mini-rocket / special ammo pip (9x6).
 fn draw_special_pip(c: &mut Canvas, x: usize, y: usize, filled: bool) {
-    let body = if filled { CRIMSON } else { SLATE };
-    let hi = if filled { GOLD } else { [82, 86, 102, 255] };
-    c.rect(x + 2, y, 3, 2, hi);
-    c.rect(x + 1, y + 2, 5, 6, SHADOW);
-    c.rect(x + 2, y + 2, 3, 5, body);
-    c.set(x + 2, y + 3, hi);
+    let body = if filled { [186, 194, 206, 255] } else { SLATE };
+    let nose = if filled { CRIMSON } else { [82, 86, 102, 255] };
+    let fin = if filled {
+        [112, 118, 132, 255]
+    } else {
+        [42, 46, 58, 255]
+    };
+    // Tail fins
+    c.rect(x, y, 2, 1, fin);
+    c.rect(x, y + 5, 2, 1, fin);
+    // Silver body + bright top glint
+    c.rect(x + 1, y + 1, 5, 4, body);
+    if filled {
+        c.rect(x + 2, y + 1, 3, 1, WHITE);
+    }
+    // Red warhead nosecone
+    c.rect(x + 6, y + 1, 2, 4, nose);
+    c.rect(x + 8, y + 2, 1, 2, nose);
 }
 
-/// Draws a pixel heart icon (7x6) for lives.
-fn draw_heart(c: &mut Canvas, x: usize, y: usize) {
-    c.rect(x + 1, y, 2, 2, CRIMSON);
-    c.rect(x + 4, y, 2, 2, CRIMSON);
-    c.rect(x, y + 1, 7, 2, CRIMSON);
-    c.rect(x + 1, y + 3, 5, 1, CRIMSON);
-    c.rect(x + 2, y + 4, 3, 1, CRIMSON);
-    c.set(x + 3, y + 5, CRIMSON);
-    c.set(x + 1, y + 1, GOLD);
+/// Draws the iconic circular white `+1` off-screen Bro cage rescue badge on screen edge!
+fn draw_plus_one_badge(c: &mut Canvas, cx: i32, cy: i32) {
+    let r2 = 81; // radius ~9px
+    for dy in -10i32..=10 {
+        for dx in -10i32..=10 {
+            let d = dx * dx + dy * dy;
+            if (56..=r2).contains(&d) {
+                let px = cx + dx;
+                let py = cy + dy;
+                if (0..426).contains(&px) && (0..240).contains(&py) {
+                    c.set(px as usize, py as usize, WHITE);
+                }
+            } else if d < 56 {
+                let px = cx + dx;
+                let py = cy + dy;
+                if (0..426).contains(&px) && (0..240).contains(&py) {
+                    c.set(px as usize, py as usize, [48, 128, 210, 175]);
+                }
+            }
+        }
+    }
+    let tx = (cx - 5).max(0) as usize;
+    let ty = (cy - 3).max(0) as usize;
+    label(c, tx, ty, "+1", 1, WHITE);
 }
 
 #[derive(PartialEq)]
@@ -163,9 +193,11 @@ struct Display {
     state: GameState,
     stage: usize,
     bro: BroType,
+    firing_face: bool,
     lives: i32,
     charges: i32,
     distance: usize,
+    cage_indicator: Option<(bool, usize)>,
     banner: Option<(String, Color)>,
     buff_tag: &'static str,
     boss_bar: Option<(BossKind, BossPhase, usize)>,
@@ -190,6 +222,8 @@ fn redraw(
     portraits: Res<PortraitBank>,
     slow_field: Option<Res<TimeSlow>>,
     player_q: Single<(&Player, &Transform)>,
+    cam_q: Query<&Transform, (With<Camera2d>, Without<Player>)>,
+    cage_q: Query<(&BroCage, &Transform)>,
     boss_q: Query<&ArmoredBoss>,
     pads: Query<&Gamepad>,
     mut sprite: Single<&mut Sprite, With<Hud>>,
@@ -200,6 +234,10 @@ fn redraw(
         progress.banner_timer -= time.delta_secs();
     }
     let (player, player_tf) = player_q.into_inner();
+    let cam_pos = cam_q
+        .single()
+        .map(|t| t.translation.truncate())
+        .unwrap_or(player_tf.translation.truncate());
     let buff_tag = if player.shield_timer > 0.0 {
         "SHIELD"
     } else if player.adrenaline_timer > 0.0 {
@@ -210,14 +248,32 @@ fn redraw(
         ""
     };
 
+    // Nearest off-screen unfreed Bro cage indicator (`+1` white badge on left/right screen edge!)
+    let cage_indicator = cage_q
+        .iter()
+        .filter(|(c, _)| !c.freed)
+        .map(|(_, tf)| tf.translation.truncate())
+        .filter(|p| (p.x - cam_pos.x).abs() > 195.0)
+        .min_by(|a, b| {
+            a.distance_squared(cam_pos)
+                .total_cmp(&b.distance_squared(cam_pos))
+        })
+        .map(|p| {
+            let on_right = p.x > cam_pos.x;
+            let sy = (120.0 - (p.y - cam_pos.y)).clamp(38.0, 196.0) as usize;
+            (on_right, sy)
+        });
+
     let view = Display {
         state: *state.get(),
         stage: progress.current_level,
         bro: progress.current_bro,
+        firing_face: player.fire_kick > 0.0,
         lives: progress.lives,
         charges: progress.special_charges,
         distance: ((player_tf.translation.x / level.helicopter_pos.x).clamp(0.0, 1.0) * 96.0)
             as usize,
+        cage_indicator,
         banner: (progress.banner_timer > 0.0)
             .then(|| (progress.banner_text.clone(), progress.banner_color)),
         buff_tag,
@@ -426,35 +482,43 @@ fn redraw(
     }
 
     // -----------------------------------------------------------------------
-    // 1. Sleek Broforce Bottom-Left Portrait HUD (modeled on ref_1/2/3.jpg!)
+    // 1. Original Broforce Bottom-Left Black/Electric-Blue HUD + Reactive Portrait!
     // -----------------------------------------------------------------------
-    let plate_x = 34usize;
-    let plate_y = 207usize;
-    let plate_h = 26usize;
-    let plate_w = 114usize;
-    for row in 0..plate_h {
-        let slant = (plate_h - row) / 3;
-        c.rect(plate_x, plate_y + row, plate_w - slant, 1, PANEL_BG);
-    }
-    c.rect(plate_x, plate_y, plate_w - plate_h / 3, 2, GOLD);
-    c.rect(plate_x, plate_y + plate_h - 1, plate_w, 1, BLACK);
+    let plate_x = 18usize;
+    let plate_y = 213usize;
+    let plate_h = 27usize;
+    let plate_w = 122usize;
+    c.rect(plate_x, plate_y, plate_w, plate_h, BLACK);
+    c.rect(plate_x, plate_y, plate_w, 2, BRO_BLUE);
+    c.rect(plate_x + plate_w - 2, plate_y, 2, plate_h, BRO_BLUE);
 
-    c.rect(5, 203, 30, 32, BLACK);
-    c.rect(6, 204, 28, 30, GOLD);
-    draw_bro_portrait(&mut c, &portraits, view.bro, 7, 206);
-
-    let short_name: String = view.bro.name().chars().take(15).collect();
-    label(&mut c, 39, 211, &short_name, 1, IVORY);
-
-    draw_heart(&mut c, 39, 223);
-    label(&mut c, 48, 222, &format!("X{}", view.lives), 1, IVORY);
+    // Oversized reactive Broforce portrait popping above top border (grits teeth when firing, skull at 0 lives!)
+    draw_bro_portrait_state(
+        &mut c,
+        &portraits,
+        view.bro,
+        view.firing_face,
+        view.lives <= 0,
+        2,
+        210,
+    );
 
     let max_sp = view.bro.max_specials().max(1) as usize;
     for i in 0..max_sp {
-        draw_special_pip(&mut c, 70 + i * 9, 221, i < view.charges.max(0) as usize);
+        draw_special_pip(&mut c, 32 + i * 11, 218, i < view.charges.max(0) as usize);
     }
     if !view.buff_tag.is_empty() {
-        label(&mut c, 102, 222, view.buff_tag, 1, MINT);
+        label(&mut c, 70, 218, view.buff_tag, 1, MINT);
+    }
+
+    label(&mut c, 32, 229, &format!("LIVES {}", view.lives), 1, WHITE);
+    let short_name: String = view.bro.name().chars().take(11).collect();
+    label(&mut c, 82, 229, &short_name, 1, GOLD);
+
+    // Off-screen `+1` prisoner cage indicator on right/left edge (exact match to original Broforce!)
+    if let Some((on_right, cy)) = view.cage_indicator {
+        let cx = if on_right { 414 } else { 12 };
+        draw_plus_one_badge(&mut c, cx, cy as i32);
     }
 
     // -----------------------------------------------------------------------
