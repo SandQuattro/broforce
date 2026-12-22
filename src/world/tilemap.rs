@@ -68,6 +68,8 @@ impl TileKind {
 pub struct TileCell {
     pub kind: TileKind,
     pub hp: i32,
+    /// Raw Broforce `TerrainType` byte from the original level grid (0 = empty).
+    pub terrain: u8,
 }
 
 impl TileCell {
@@ -75,6 +77,14 @@ impl TileCell {
         Self {
             kind,
             hp: kind.max_hp(),
+            terrain: match kind {
+                TileKind::Empty => 0,
+                TileKind::GrassDirt | TileKind::Dirt => 1,
+                TileKind::Stone | TileKind::Bedrock | TileKind::Ice => 2,
+                TileKind::Wood => 18,
+                TileKind::Ladder => 6,
+                TileKind::Spikes => 0,
+            },
         }
     }
 
@@ -82,6 +92,7 @@ impl TileCell {
         Self {
             kind: TileKind::Empty,
             hp: 0,
+            terrain: 0,
         }
     }
 
@@ -155,6 +166,44 @@ impl TileMap {
             self.cells[idx] = TileCell::new(kind);
             self.dirty_tiles.push((x, y));
         }
+    }
+
+    /// Sets both the gameplay tile kind and the original raw TerrainType byte.
+    pub fn set_raw(&mut self, x: usize, y: usize, kind: TileKind, terrain: u8) {
+        if x < self.width && y < self.height {
+            let idx = y * self.width + x;
+            let mut cell = TileCell::new(kind);
+            cell.terrain = terrain;
+            self.cells[idx] = cell;
+            self.dirty_tiles.push((x, y));
+        }
+    }
+
+    /// Updates only the raw TerrainType byte (used by the lossless level loader).
+    pub fn set_cell_terrain(&mut self, x: usize, y: usize, terrain: u8) {
+        if x < self.width && y < self.height {
+            let idx = y * self.width + x;
+            self.cells[idx].terrain = terrain;
+        }
+    }
+
+    /// Changes the gameplay kind while preserving the original raw TerrainType byte.
+    pub fn set_kind_keep_terrain(&mut self, x: usize, y: usize, kind: TileKind) {
+        if x < self.width && y < self.height {
+            let idx = y * self.width + x;
+            let terrain = self.cells[idx].terrain;
+            let mut cell = TileCell::new(kind);
+            cell.terrain = terrain;
+            self.cells[idx] = cell;
+            self.dirty_tiles.push((x, y));
+        }
+    }
+
+    pub fn terrain_at(&self, x: i32, y: i32) -> u8 {
+        if !self.in_bounds(x, y) {
+            return 0;
+        }
+        self.cells[self.idx(x as usize, y as usize)].terrain
     }
 
     pub fn is_solid(&self, x: i32, y: i32) -> bool {

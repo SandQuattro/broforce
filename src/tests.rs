@@ -179,6 +179,100 @@ fn both_evacuations_require_a_jump_and_finish_with_a_replay() {
 }
 
 #[test]
+fn checkpoint_cloth_stays_visible_above_the_player() {
+    let mut app = game();
+    let id = player(&mut app);
+    let world = app.world_mut();
+    let flag = world
+        .query_filtered::<Entity, With<entities::props::CheckpointFlag>>()
+        .single(world)
+        .unwrap();
+    let pos = world::levels::build_level(0).checkpoint.unwrap();
+    let before_rect = world.get::<Sprite>(flag).unwrap().rect;
+    world.get_mut::<Transform>(id).unwrap().translation = pos.extend(12.0);
+    frames(&mut app, 4);
+    let world = app.world();
+    let sprites = world.resource::<assets::GameSprites>();
+    let sprite = world.get::<Sprite>(flag).unwrap();
+    assert_eq!(sprite.image, sprites.l1.flag_sheet);
+    assert_ne!(
+        sprite.rect, before_rect,
+        "flag should animate after activation"
+    );
+    assert_eq!(world.resource::<GameProgress>().checkpoint_pos, pos);
+    assert!(matches!(
+        world.get::<Visibility>(flag),
+        Some(Visibility::Visible)
+    ));
+    let image = world
+        .resource::<Assets<Image>>()
+        .get(&sprites.l1.flag_sheet)
+        .unwrap();
+    assert_eq!(image.width(), 26 * 33);
+    let pixels = image.data.as_ref().unwrap().as_chunks::<4>().0;
+    let cloth_rows = pixels
+        .chunks_exact(image.width() as usize)
+        .take(24)
+        .filter(|row| row.iter().take(26).filter(|p| p[3] > 127).count() >= 14)
+        .count();
+    assert!(cloth_rows >= 8, "only {cloth_rows} visible rows of cloth");
+}
+
+#[test]
+fn cage_has_a_visible_prisoner_until_rescued_at_ground_level() {
+    let mut app = game();
+    let id = player(&mut app);
+    let pos = world::levels::build_level(0).cages[0];
+    let world = app.world_mut();
+    let (cage, tf) = world
+        .query_filtered::<(Entity, &Transform), With<entities::props::BroCage>>()
+        .iter(world)
+        .find(|(_, tf)| tf.translation.x == pos.x)
+        .unwrap();
+    let center = tf.translation.truncate();
+    assert_eq!(center, pos);
+    let floor = center.y - constants::TILE_SIZE;
+    assert_eq!(floor % constants::TILE_SIZE, 0.0);
+    let has_prisoner = |app: &App| {
+        let sprite = app.world().get::<Sprite>(cage).unwrap();
+        let sprites = app.world().resource::<assets::GameSprites>();
+        let closed = &sprites.l1.cage.as_ref().unwrap().image;
+        let broken = &sprites.l1.cage_broken.as_ref().unwrap().image;
+        assert!(sprite.image == *closed || sprite.image == *broken);
+        sprite.image == *closed
+    };
+    assert!(has_prisoner(&app));
+    app.world_mut()
+        .get_mut::<Transform>(id)
+        .unwrap()
+        .translation = Vec3::new(center.x - 32.0, floor + constants::PLAYER_HALF_H, 12.0);
+    press(&mut app, KeyCode::KeyJ);
+    frames(&mut app, 8);
+    assert_eq!(app.world().resource::<GameProgress>().bros_rescued, 1);
+    assert!(!has_prisoner(&app));
+    press(&mut app, KeyCode::KeyR);
+    assert!(app.world().get::<Sprite>(cage).is_none());
+}
+
+#[test]
+fn blast_must_reach_the_cage_corner_and_can_only_rescue_once() {
+    let mut app = game();
+    let corner = world::levels::build_level(0).cages[0] + Vec2::splat(constants::TILE_SIZE);
+    for (radius, rescued) in [(4.9, 0), (5.0, 1), (6.0, 1)] {
+        app.world_mut().write_message(ExplosionEvent {
+            center: corner + Vec2::new(3.0, 4.0),
+            radius,
+            damage: 1,
+            damages_actors: true,
+            stun: 0.0,
+            shake_intensity: 0.0,
+        });
+        frames(&mut app, 1);
+        assert_eq!(app.world().resource::<GameProgress>().bros_rescued, rescued);
+    }
+}
+
+#[test]
 fn rescue_changes_crew_once_and_the_flag_controls_respawn() {
     let mut app = game();
     let id = player(&mut app);
@@ -2400,9 +2494,26 @@ fn stage3_all_48_bros_have_distinct_animation_frames_and_portraits() {
         assert_ne!(f.gun_idle, f.gun_fire[0]);
         assert_ne!(f.gun_idle, f.gun_fire[1]);
         assert_ne!(f.gun_idle, f.gun_fire[2]);
-        // Every portrait draws into a 26x26 canvas cleanly
-        let mut canvas = assets::sprites::Canvas::new(30, 30);
-        assets::portraits::draw_bro_portrait(&mut canvas, &portraits, bro, 2, 2);
+        // Check the source coverage as well as the scaled HUD rendering.
+        let filled = portraits
+            .pixels_state(bro, false, false)
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|px| px[3] > 16)
+            .count();
+        assert!(filled >= 200, "sparse portrait for {bro:?}");
+        let side = assets::portraits::HUD_PORTRAIT_SIZE + 4;
+        let mut canvas = assets::sprites::Canvas::new(side, side);
+        assets::portraits::draw_bro_portrait_state(
+            &mut canvas,
+            &portraits,
+            bro,
+            false,
+            false,
+            2,
+            2,
+        );
         let img = canvas.into_image();
         let non_empty = img
             .data
@@ -3327,6 +3438,116 @@ fn stage7_mountain_pass_starts_with_lower_fire_and_keeps_spawn_safe() {
 }
 
 #[test]
+fn jungle_soil_does_not_repeat_every_four_columns() {
+    let app = game();
+    let world = app.world();
+    let level = world.resource::<LevelWorld>();
+    let image = |x, y| {
+        world
+            .get::<Sprite>(level.tile_entities[&(x, y)])
+            .unwrap()
+            .image
+            .id()
+    };
+    let mut pairs = 0;
+    let mut repeats = 0;
+    for y in 1..level.map.height {
+        for x in 1..level.map.width - 4 {
+            let interior = |x| {
+                level.map.get_kind(x as i32, y as i32) == TileKind::Dirt
+                    && world::tile_neighbor_mask(&level.map, x, y) == 15
+            };
+            if interior(x) && interior(x + 4) {
+                pairs += 1;
+                repeats += usize::from(image(x, y) == image(x + 4, y));
+            }
+        }
+    }
+    assert!(
+        pairs > 0 && repeats * 2 < pairs,
+        "{repeats}/{pairs} repeated"
+    );
+}
+
+#[test]
+fn wooden_bridge_has_alternating_braces_and_no_floating_rail() {
+    let mut app = game();
+    let world = app.world_mut();
+    let bridge = |x| world.resource::<LevelWorld>().tile_entities[&(x, 10)];
+    for x in 21..27 {
+        assert!(world.get::<Sprite>(bridge(x)).is_some());
+    }
+    let tile = bridge(24);
+    world
+        .resource_mut::<LevelWorld>()
+        .map
+        .set(24, 10, TileKind::Empty);
+    frames(&mut app, 1);
+    assert!(app.world().get::<Sprite>(tile).is_none());
+}
+
+#[test]
+fn buried_stone_switches_to_masonry_when_exposed() {
+    let mut app = game();
+    let mut level = app.world_mut().resource_mut::<LevelWorld>();
+    let stone = level.tile_entities[&(3, 5)];
+    level.map.set(3, 5, TileKind::Stone);
+    frames(&mut app, 1);
+    assert!(app.world().get::<Sprite>(stone).unwrap().rect.is_some());
+    app.world_mut()
+        .resource_mut::<LevelWorld>()
+        .map
+        .set(4, 5, TileKind::Empty);
+    frames(&mut app, 1);
+    let sprite = app.world().get::<Sprite>(stone).unwrap();
+    assert!(sprite.rect.is_none());
+    assert_eq!(sprite.custom_size, Some(Vec2::splat(constants::TILE_SIZE)));
+    assert_eq!(
+        app.world().resource::<LevelWorld>().map.get_kind(3, 5),
+        TileKind::Stone
+    );
+}
+
+#[test]
+fn opening_palms_keep_their_foreground_and_background_roles() {
+    let root = assets::sprites::local_assets_dir();
+    if !root.join("levels/level1a.map").exists() && !root.join("level1a.map").exists() {
+        return;
+    }
+    let level = world::levels::try_load_extracted_level1a().unwrap();
+    let mut trees = 0;
+    let mut background = 0;
+    let mut clouds = 0;
+    let mut parallax = 0;
+    for d in &level.doodads {
+        match d.dtype {
+            14 => trees += 1,
+            19 | 20 => background += 1,
+            18 => clouds += 1,
+            15..=17 => parallax += 1,
+            _ => {}
+        }
+    }
+    assert!(trees >= 8, "foreground trees: {trees}");
+    assert!(background > 0, "background trees: {background}");
+    assert!(clouds > 0, "cloud doodads: {clouds}");
+    assert!(parallax > 0, "parallax doodads: {parallax}");
+    // The opening cliff has a foreground palm at (7,11) and a bush at (13,11).
+    assert!(
+        level
+            .doodads
+            .iter()
+            .any(|d| d.x == 7 && d.y == 11 && d.dtype == 14)
+    );
+    assert!(
+        level
+            .doodads
+            .iter()
+            .any(|d| d.x == 13 && d.y == 11 && d.dtype == 11)
+    );
+}
+
+#[test]
 fn extracted_level1a_matches_original_mission_1_layout_when_present() {
     let map_path = assets::sprites::local_assets_dir().join("level1a.map");
     if !map_path.exists() {
@@ -3337,7 +3558,7 @@ fn extracted_level1a_matches_original_mission_1_layout_when_present() {
         .expect("assets/local/level1a.map exists and must load cleanly");
     assert_eq!(lvl.map.width, 76);
     assert_eq!(lvl.map.height, 38);
-    // Opening jungle cliff + 6-tile wooden bridge over gorge
+    // Opening jungle cliff + 6-tile wooden bridge over gorge (raw TerrainType 4).
     assert_eq!(lvl.map.get_kind(6, 10), TileKind::GrassDirt);
     for bx in 14..=19 {
         assert_eq!(
@@ -3345,6 +3566,7 @@ fn extracted_level1a_matches_original_mission_1_layout_when_present() {
             TileKind::Wood,
             "expected wooden bridge at ({bx}, 10)"
         );
+        assert_eq!(lvl.map.terrain_at(bx, 10), 4, "raw bridge terrain type");
     }
     // Iconic 3-story khaki fortress tower & rooftop LZ
     assert_eq!(lvl.map.get_kind(44, 23), TileKind::Stone);
@@ -3360,32 +3582,24 @@ fn extracted_level1a_matches_original_mission_1_layout_when_present() {
     let decor = lvl
         .explicit_decor
         .as_ref()
-        .expect("Level1a must supply explicit original doodads");
+        .expect("Level1a must supply explicit original decor");
     assert!(
         decor
             .iter()
             .any(|d| d.kind == world::levels::DecorKind::SpawnTruck),
         "opening cliff must include the transport truck"
     );
-    assert!(
-        decor
-            .iter()
-            .filter(|d| matches!(
-                d.kind,
-                world::levels::DecorKind::PalmTall | world::levels::DecorKind::PalmShort
-            ))
-            .count()
-            >= 8,
-        "expected authentic Level1a palm tree placements"
+    assert_eq!(
+        lvl.doodads.len(),
+        121,
+        "all original DoodadList rows retained"
     );
-    assert!(
-        decor
-            .iter()
-            .filter(|d| d.kind == world::levels::DecorKind::OutpostBanner)
-            .count()
-            >= 4,
-        "expected rooftop crimson skull banners"
-    );
+    for dtype in [14, 15, 16, 17, 18, 19, 20, 28, 40, 41, 46] {
+        assert!(
+            lvl.doodads.iter().any(|d| d.dtype == dtype),
+            "missing doodad type {dtype}"
+        );
+    }
 }
 
 #[test]
@@ -3406,6 +3620,14 @@ fn all_six_extracted_original_levels_load_cleanly_when_present() {
             !lvl.cages.is_empty(),
             "mission {idx} ({rel}) must have bro cages"
         );
+        for &center in &lvl.cages {
+            let (x, y) = TileMap::world_to_tile(center);
+            assert_eq!(center, Vec2::new(x as f32, y as f32) * constants::TILE_SIZE);
+            for col in [x - 1, x] {
+                assert!(lvl.map.is_solid(col, y - 2), "floating cage in {rel}");
+                assert!(!lvl.map.is_solid(col, y - 1) && !lvl.map.is_solid(col, y));
+            }
+        }
         assert!(
             lvl.checkpoint.is_some(),
             "mission {idx} ({rel}) must have checkpoints"

@@ -8,6 +8,7 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 use crate::assets::animation::{AnimationBank, CharacterFrames};
 use crate::assets::environment::EnvironmentSprites;
+use crate::assets::rescue;
 use crate::assets::vfx::VfxSprites;
 
 const BRGA_MAGIC: &[u8; 4] = b"BRGA";
@@ -57,16 +58,20 @@ fn rgba_to_image(w: usize, h: usize, pixels: Vec<u8>) -> Image {
     img
 }
 
-fn load_handle(root: &Path, rel: &str, images: &mut Assets<Image>) -> Handle<Image> {
+pub(crate) fn load_handle(root: &Path, rel: &str, images: &mut Assets<Image>) -> Handle<Image> {
+    images.add(load_image(root, rel))
+}
+
+fn load_image(root: &Path, rel: &str) -> Image {
     let path = root.join(rel);
     match read_rgba_file(&path) {
-        Ok((w, h, pixels)) => images.add(rgba_to_image(w, h, pixels)),
+        Ok((w, h, pixels)) => rgba_to_image(w, h, pixels),
         Err(err) => {
             #[cfg(test)]
             {
                 let _ = err;
                 // Headless CI fallback when Broforce.app assets are not extracted on disk.
-                images.add(rgba_to_image(16, 16, vec![255; 16 * 16 * 4]))
+                rgba_to_image(16, 16, vec![255; 16 * 16 * 4])
             }
             #[cfg(not(test))]
             {
@@ -80,6 +85,20 @@ fn load_handle(root: &Path, rel: &str, images: &mut Assets<Image>) -> Handle<Ima
             }
         }
     }
+}
+
+// Undo the local exporter's 1.14 soil brightness multiplier once. The green
+// grass overlay was composited afterwards, so it must retain its own palette.
+fn load_soil(root: &Path, rel: &str, images: &mut Assets<Image>) -> Handle<Image> {
+    let mut tile = load_image(root, rel);
+    for pixel in tile.data.as_mut().unwrap().as_chunks_mut::<4>().0 {
+        if pixel[0] >= pixel[1] {
+            for channel in &mut pixel[..3] {
+                *channel = (u16::from(*channel) * 100).div_ceil(114) as u8;
+            }
+        }
+    }
+    images.add(tile)
 }
 
 fn load_char_frames(root: &Path, prefix: &str, images: &mut Assets<Image>) -> CharacterFrames {
@@ -106,6 +125,7 @@ fn load_char_frames(root: &Path, prefix: &str, images: &mut Assets<Image>) -> Ch
 #[derive(Resource, Clone)]
 pub struct GameSprites {
     pub env: EnvironmentSprites,
+    pub l1: crate::assets::l1::L1Sprites,
     pub vfx: VfxSprites,
     pub anim: AnimationBank,
     pub tile_spikes: Handle<Image>,
@@ -136,8 +156,7 @@ pub struct GameSprites {
     pub generator_broken: Handle<Image>,
     pub cage_closed: Handle<Image>,
     pub cage_broken: Handle<Image>,
-    pub flag_down: Handle<Image>,
-    pub flag_up: Handle<Image>,
+    pub flag_down: [Handle<Image>; 4],
     pub helicopter: Handle<Image>,
     pub rotor: Handle<Image>,
     pub rope_ladder: Handle<Image>,
@@ -165,10 +184,11 @@ pub struct GameSprites {
     // Parallax backdrops
     pub bg_sky: Handle<Image>,
     pub bg_mountains: Handle<Image>,
+    pub bg_hills: Handle<Image>,
     pub bg_trees: Handle<Image>,
 }
 
-/// Minimal RGBA canvas used exclusively by the bitmap HUD / menu renderer (`src/hud.rs`).
+/// Pixel canvas for the bitmap HUD and procedural props.
 pub(crate) struct Canvas {
     w: usize,
     h: usize,
@@ -204,25 +224,22 @@ impl Canvas {
     }
 }
 
-/// Loads all 452 extracted Broforce textures from `assets/local/`.
+/// Build the sprite bank once, including procedural rescue props.
 pub fn load_all_sprites(root: &Path, images: &mut Assets<Image>) -> GameSprites {
     let env = EnvironmentSprites {
         grass_tiles: std::array::from_fn(|m| {
-            load_handle(root, &format!("env/grass_{m}.rgba"), images)
+            load_soil(root, &format!("env/grass_{m}.rgba"), images)
         }),
-        dirt_tiles: std::array::from_fn(|m| {
-            load_handle(root, &format!("env/dirt_{m}.rgba"), images)
-        }),
+        dirt_tiles: std::array::from_fn(|m| load_soil(root, &format!("env/dirt_{m}.rgba"), images)),
         dirt_inner: std::array::from_fn(|v| {
-            load_handle(root, &format!("env/dirt_inner_{v}.rgba"), images)
+            load_soil(root, &format!("env/dirt_inner_{v}.rgba"), images)
         }),
         stone_tiles: std::array::from_fn(|m| {
             load_handle(root, &format!("env/stone_{m}.rgba"), images)
         }),
         wood_bridge: load_handle(root, "env/wood_bridge.rgba", images),
-        wood_bridge_rail: load_handle(root, "env/wood_bridge_rail.rgba", images),
         wood_crate: load_handle(root, "env/wood_crate.rgba", images),
-        dirt_cracked: load_handle(root, "env/dirt_cracked.rgba", images),
+        dirt_cracked: load_soil(root, "env/dirt_cracked.rgba", images),
         stone_cracked: load_handle(root, "env/stone_cracked.rgba", images),
         wood_cracked: load_handle(root, "env/wood_cracked.rgba", images),
         bedrock: load_handle(root, "env/bedrock.rgba", images),
@@ -251,6 +268,8 @@ pub fn load_all_sprites(root: &Path, images: &mut Assets<Image>) -> GameSprites 
         spawn_truck: load_handle(root, "env/spawn_truck.rgba", images),
         spawn_truck_wrecked: load_handle(root, "env/spawn_truck_wrecked.rgba", images),
     };
+
+    let l1 = crate::assets::l1::L1Sprites::load(root, images);
 
     let vfx = VfxSprites {
         smoke_cloud: std::array::from_fn(|i| {
@@ -301,6 +320,16 @@ pub fn load_all_sprites(root: &Path, images: &mut Assets<Image>) -> GameSprites 
         enemy_turret: load_char_frames(root, "enemies/turret", images),
     };
 
+    // The local mountain strip includes pale treetops behind the blue hills.
+    // Separate them once so the two depths can move independently.
+    let bg_mountains = load_image(root, "env/bg_mountains.rgba");
+    let mut hills = bg_mountains.clone();
+    for pixel in hills.data.as_mut().unwrap().as_chunks_mut::<4>().0 {
+        if pixel[1] > 160 {
+            pixel[3] = 0;
+        }
+    }
+
     GameSprites {
         snake: anim.bros[9].idle.clone(),
         boss_apc_armored: load_handle(root, "props/boss_apc_armored.rgba", images),
@@ -313,6 +342,7 @@ pub fn load_all_sprites(root: &Path, images: &mut Assets<Image>) -> GameSprites 
         pure_evil_taunt: load_handle(root, "enemies/pure_evil_taunt.rgba", images),
 
         env,
+        l1,
         vfx,
         anim,
         tile_spikes: load_handle(root, "env/tile_spikes.rgba", images),
@@ -322,10 +352,9 @@ pub fn load_all_sprites(root: &Path, images: &mut Assets<Image>) -> GameSprites 
         barrel_lit: load_handle(root, "props/barrel_lit.rgba", images),
         generator_active: load_handle(root, "props/generator_active.rgba", images),
         generator_broken: load_handle(root, "props/generator_broken.rgba", images),
-        cage_closed: load_handle(root, "props/cage_closed.rgba", images),
-        cage_broken: load_handle(root, "props/cage_broken.rgba", images),
-        flag_down: load_handle(root, "props/flag_down.rgba", images),
-        flag_up: load_handle(root, "props/flag_up.rgba", images),
+        cage_closed: images.add(rescue::cage(false)),
+        cage_broken: images.add(rescue::cage(true)),
+        flag_down: std::array::from_fn(|i| images.add(rescue::flag(false, i))),
         helicopter: load_handle(root, "props/helicopter.rgba", images),
         rotor: load_handle(root, "props/rotor.rgba", images),
         rope_ladder: load_handle(root, "props/rope_ladder.rgba", images),
@@ -355,7 +384,8 @@ pub fn load_all_sprites(root: &Path, images: &mut Assets<Image>) -> GameSprites 
         falling_tank: load_handle(root, "proj/falling_tank.rgba", images),
 
         bg_sky: load_handle(root, "env/bg_sky.rgba", images),
-        bg_mountains: load_handle(root, "env/bg_mountains.rgba", images),
+        bg_mountains: images.add(bg_mountains),
+        bg_hills: images.add(hills),
         bg_trees: load_handle(root, "env/bg_trees.rgba", images),
     }
 }
