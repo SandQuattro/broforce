@@ -159,7 +159,10 @@ impl L1Background {
 #[derive(Resource)]
 pub struct L1TerrainSprites {
     pub sets: terrain_sets::TerrainSets,
-    pub bridge: Option<L1Piece>,
+    pub bridge_deck: Vec<L1Piece>,
+    pub bridge_railing: Vec<L1Piece>,
+    pub bridge_railing_right: Option<L1Piece>,
+    pub bridge_hanging: Option<L1Piece>,
     pub ladders: Vec<L1Piece>,
     pub trees: Vec<L1Piece>,
     pub tree_bushes: Vec<L1Piece>,
@@ -180,7 +183,12 @@ impl L1TerrainSprites {
         ladders.extend(load_list(root, level1_prefabs::LADDER_1, images, false));
         Self {
             sets: terrain_sets::TerrainSets::load(root, images),
-            bridge: level1_prefabs::BRIDGE
+            bridge_deck: load_list(root, level1_prefabs::BRIDGE_DECK, images, false),
+            bridge_railing: load_list(root, level1_prefabs::BRIDGE_RAILING, images, false),
+            bridge_railing_right: level1_prefabs::BRIDGE_RAILING_RIGHT
+                .first()
+                .map(|&d| load_piece(root, d, images, false)),
+            bridge_hanging: level1_prefabs::BRIDGE_HANGING
                 .first()
                 .map(|&d| load_piece(root, d, images, false)),
             ladders,

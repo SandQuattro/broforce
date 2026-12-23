@@ -142,6 +142,75 @@ def parse_mesh(mesh_obj):
     return tt, verts, uvs
 
 
+def orient_crop(crop, verts, uvs, ax, ay, minx, maxx, miny, maxy, rx0, ry0, W, H):
+    """Rotate/flip a texture crop to match how the mesh UVs map onto world axes.
+
+    BlockPiece meshes may store a horizontal texture region and map its U axis to
+    world Y (transposed 90 degrees). Keeping the raw crop then stretches the art
+    non-uniformly in the renderer.
+    """
+    if not verts or not uvs or maxx <= minx or maxy <= miny:
+        return crop
+    cw, ch = crop.size
+    if cw == 0 or ch == 0:
+        return crop
+    pts = []
+    for vert, (u, v) in zip(verts, uvs):
+        wx, wy = ax + vert[0], ay + vert[1]
+        X = (wx - minx) / (maxx - minx)
+        Yd = (maxy - wy) / (maxy - miny)
+        su = u * W - rx0
+        sv = (1.0 - v) * H - ry0
+        pts.append((X, Yd, su, sv))
+
+    def affine(vals):
+        # pick three non-collinear points in normalized world space
+        for i in range(len(pts)):
+            for j in range(len(pts)):
+                for k in range(len(pts)):
+                    if i == j or i == k or j == k:
+                        continue
+                    x0, y0 = pts[i][0], pts[i][1]
+                    x1, y1 = pts[j][0], pts[j][1]
+                    x2, y2 = pts[k][0], pts[k][1]
+                    det = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)
+                    if abs(det) > 1e-6:
+                        s0 = vals[i]
+                        s1 = vals[j]
+                        s2 = vals[k]
+                        a = ((s1 - s0) * (y2 - y0) - (s2 - s0) * (y1 - y0)) / det
+                        b = ((x1 - x0) * (s2 - s0) - (x2 - x0) * (s1 - s0)) / det
+                        c = s0 - a * x0 - b * y0
+                        return a, b, c
+        return None
+
+    su_vals = [p[2] for p in pts]
+    sv_vals = [p[3] for p in pts]
+    au = affine(su_vals)
+    av = affine(sv_vals)
+    if au is None or av is None:
+        return crop
+    au_a, au_b, au_c = au
+    av_a, av_b, av_c = av
+    u_along_x = abs(au_a) >= abs(au_b)
+    out_w = cw if u_along_x else ch
+    out_h = ch if u_along_x else cw
+    out = crop.copy()
+    from PIL import Image as _Image
+
+    out = _Image.new("RGBA", (out_w, out_h), (0, 0, 0, 0))
+    for jy in range(out_h):
+        Yd = (jy + 0.5) / out_h
+        for jx in range(out_w):
+            X = (jx + 0.5) / out_w
+            su = au_a * X + au_b * Yd + au_c
+            sv = av_a * X + av_b * Yd + av_c
+            sx = max(0, min(cw - 1, int(su)))
+            sy = max(0, min(ch - 1, int(sv)))
+            out.putpixel((jx, jy), crop.getpixel((sx, sy)))
+    return out
+
+
 def collect_prefab(root_obj, skip_names=()):
     if root_obj.type.name != "GameObject":
         rt = root_obj.read_typetree()
@@ -208,16 +277,22 @@ def collect_prefab(root_obj, skip_names=()):
                         else:
                             rx0, ry0, rx1, ry1 = 0, 0, W, H
                         crop = im.crop((rx0, ry0, rx1, ry1))
+                        p_minx, p_maxx = ax + min(xs), ax + max(xs)
+                        p_miny, p_maxy = ay + min(ys), ay + max(ys)
+                        oriented = orient_crop(
+                            crop, verts, uvs, ax, ay,
+                            p_minx, p_maxx, p_miny, p_maxy, rx0, ry0, W, H,
+                        )
                         pieces.append(
                             dict(
                                 name=d.m_Name,
                                 tex=tname,
-                                crop=crop,
+                                crop=oriented,
                                 tex_rect=(rx0, ry0, rx1, ry1),
-                                minx=ax + min(xs),
-                                maxx=ax + max(xs),
-                                miny=ay + min(ys),
-                                maxy=ay + max(ys),
+                                minx=p_minx,
+                                maxx=p_maxx,
+                                miny=p_miny,
+                                maxy=p_maxy,
                             )
                         )
         # SpriteSM-style component (no mesh UV): use lowerLeftPixel/pixelDimensions
@@ -499,9 +574,73 @@ def main() -> None:
             mb = R.resolve(fg_obj, ptr)
             add(f"DIRT_{fld.upper()}", collect_prefab(mb), f"dirt_{fld.lower()}_{i}", prefab_parallax(mb))
 
-    # --- Bridge / Ladder prefab composites ---
+    # --- Bridge pieces: runtime BridgeWithGirders/BridgeUnderPiece/OffsetSprite ---
     bridge_root = R.resolve(th, tt["blockPrefabBridge"])
-    add("BRIDGE", collect_prefab(bridge_root), "bridge_0", prefab_parallax(bridge_root))
+    bgo = bridge_root
+    if bgo.type.name != "GameObject":
+        rt = bgo.read_typetree()
+        bgo = R.resolve(bgo, rt.get("m_GameObject"))
+
+    def go_named(root_go, name):
+        if getattr(root_go.read(), "m_Name", "") == name:
+            return root_go
+        comps = go_components(root_go)
+        tr = next((c for c in comps if c.type.name == "Transform"), None)
+        if tr:
+            for chp in tr.read_typetree().get("m_Children", []):
+                co = R.resolve(tr, chp)
+                if co:
+                    cgo = R.resolve(co, co.read_typetree().get("m_GameObject"))
+                    if cgo:
+                        found = go_named(cgo, name)
+                        if found:
+                            return found
+        return None
+
+    def renderer_image(go):
+        for c in go_components(go):
+            if c.type.name == "MeshRenderer":
+                mats = c.read_typetree().get("m_Materials", [])
+                if mats:
+                    tex = material_texture(c, mats[0])
+                    if tex:
+                        return tex[0]
+        return None
+
+    deck_tex = renderer_image(bgo)
+    railing_go = go_named(bgo, "Railing")
+    railing_tex = renderer_image(railing_go) if railing_go else None
+    if deck_tex is not None:
+        # FirstFrame: x +16 for even columns; y +32 if left block missing,
+        # else y +48 if right block missing (BridgeWithGirders.FirstFrame).
+        defs["BRIDGE_DECK"] = []
+        for yi, ytop in enumerate((192, 224, 240)):
+            for xi, x0 in enumerate((0, 16)):
+                fr = deck_tex.crop((x0, ytop - 16, x0 + 16, ytop))
+                rel = f"env/l1/bridge_deck_{yi}_{xi}.rgba"
+                save_rgba(rel, fr)
+                defs["BRIDGE_DECK"].append((rel, -8.0, -8.0, 16.0, 16.0))
+        hpieces = [p for p in collect_prefab(bridge_root) if p["name"] == "HangingBit"]
+        if hpieces:
+            hres = composite(hpieces)
+            if hres is not None:
+                himg, hox, hoy = hres
+                save_rgba("env/l1/bridge_hanging_0.rgba", himg)
+                defs["BRIDGE_HANGING"] = [
+                    ("env/l1/bridge_hanging_0.rgba", float(hox), float(hoy), float(himg.width), float(himg.height))
+                ]
+    if railing_tex is not None:
+        defs["BRIDGE_RAILING"] = []
+        for i in range(6):
+            fr = railing_tex.crop((i * 16, 0, i * 16 + 16, 16))
+            rel = f"env/l1/bridge_railing_{i}.rgba"
+            save_rgba(rel, fr)
+            defs["BRIDGE_RAILING"].append((rel, -8.0, 8.0, 16.0, 16.0))
+        fr = railing_tex.crop((80, 0, 84, 16))
+        save_rgba("env/l1/bridge_railing_right_0.rgba", fr)
+        defs["BRIDGE_RAILING_RIGHT"] = [
+            ("env/l1/bridge_railing_right_0.rgba", 4.0, 8.0, 4.0, 16.0)
+        ]
     add_scaled("SKY", R.resolve(th, tt["sky"]), "sky_0")
     ladders = tt.get("ladderPrefabs") or []
     for i, ptr in enumerate(ladders[:2]):
@@ -645,7 +784,12 @@ def main() -> None:
     ]
     for name in sorted(defs):
         lines.append(f"pub const {name}: &[PieceDef] = &[")
-        for f, ox, oy, w, h, px, py in defs[name]:
+        for entry in defs[name]:
+            if len(entry) == 5:
+                f, ox, oy, w, h = entry
+                px, py = 0.0, 0.0
+            else:
+                f, ox, oy, w, h, px, py = entry
             lines.append(
                 f'    PieceDef {{ file: "{f}", offset_x: {float(ox):.1f}, offset_y: {float(oy):.1f}, width: {float(w):.1f}, height: {float(h):.1f}, parallax_x: {float(px):.3f}, parallax_y: {float(py):.3f} }},'
             )

@@ -835,8 +835,42 @@ pub fn spawn_terrain(
                     );
                 }
                 4 => {
-                    if let Some(bridge) = &art.bridge {
-                        spawn_piece(commands, bridge, cell, Z_TERRAIN + 5.0, &mut seq);
+                    // BridgeWithGirders.FirstFrame + OffsetSprite: deck frame
+                    // flips by column parity and by missing neighbour blocks;
+                    // railing frame comes from one of 6 bridgepole frames;
+                    // the right end railing appears when the right block is
+                    // missing or is not another bridge (groundType 12).
+                    let (ix, iy) = (x as i32, y as i32);
+                    let left_exists = grid.raw(ix - 1, iy) != 0;
+                    let right_exists = grid.raw(ix + 1, iy) != 0;
+                    let y_idx = if !left_exists {
+                        1
+                    } else if !right_exists {
+                        2
+                    } else {
+                        0
+                    };
+                    let x_idx = if x % 2 == 0 { 1 } else { 0 };
+                    let deck_idx = y_idx * 2 + x_idx;
+                    if let Some(deck) = art.bridge_deck.get(deck_idx) {
+                        spawn_piece(commands, deck, cell, Z_TERRAIN + 5.0, &mut seq);
+                    }
+                    if let Some(hanging) = &art.bridge_hanging {
+                        spawn_piece(commands, hanging, cell, Z_TERRAIN + 4.9, &mut seq);
+                    }
+                    if !art.bridge_railing.is_empty() {
+                        let idx = rng.range(art.bridge_railing.len());
+                        spawn_piece(
+                            commands,
+                            &art.bridge_railing[idx],
+                            cell,
+                            Z_TERRAIN + 5.1,
+                            &mut seq,
+                        );
+                    }
+                    let right_is_bridge = right_exists && grid.block_ground_type(ix + 1, iy) == 12;
+                    if !right_is_bridge && let Some(right_rail) = &art.bridge_railing_right {
+                        spawn_piece(commands, right_rail, cell, Z_TERRAIN + 5.1, &mut seq);
                     }
                 }
                 6 => {
