@@ -577,6 +577,23 @@ def main() -> None:
     # Original z: CageBig SpriteSM offset z=-15 renders in front of Hobro (z=0),
     # so the bars overlap the caged bro and the bottom rim hides his boots.
     cage_pieces.sort(key=lambda p: 1 if p["name"] == "CageBig" else 0)
+    hobro_only = [p for p in cage_pieces if p["name"] == "Hobro"]
+    if hobro_only:
+        hres = composite(hobro_only)
+        if hres is not None:
+            himg, hox, hoy = hres
+            save_rgba("env/l1/cage_hobro_0.rgba", himg)
+            defs["CAGE_HOBRO"] = [
+                (
+                    "env/l1/cage_hobro_0.rgba",
+                    float(hox),
+                    float(hoy),
+                    float(himg.width),
+                    float(himg.height),
+                    0.0,
+                    0.0,
+                )
+            ]
     full = composite(cage_pieces)
     if full is not None:
         img, ox, oy = full
@@ -585,13 +602,17 @@ def main() -> None:
         broken = composite([p for p in cage_pieces if p["name"] == "CageBig"])
         if broken is not None:
             bimg, bx, by = broken
-            canvas = Image.new("RGBA", img.size, (0, 0, 0, 0))
-            dst_x = bx - ox
-            dst_y = (oy + img.height) - (by + bimg.height)
-            canvas.paste(bimg, (dst_x, dst_y), bimg)
-            save_rgba("env/l1/cage_broken_0.rgba", canvas)
+            save_rgba("env/l1/cage_broken_0.rgba", bimg)
             defs["CAGE_BROKEN"] = [
-                ("env/l1/cage_broken_0.rgba", float(ox), float(oy), float(img.width), float(img.height), 0.0, 0.0)
+                (
+                    "env/l1/cage_broken_0.rgba",
+                    float(bx),
+                    float(by),
+                    float(bimg.width),
+                    float(bimg.height),
+                    0.0,
+                    0.0,
+                )
             ]
 
     # --- Rust metadata module ---

@@ -36,9 +36,19 @@ pub const CAGE: &[PieceDef] = &[PieceDef {
 pub const CAGE_BROKEN: &[PieceDef] = &[PieceDef {
     file: "env/l1/cage_broken_0.rgba",
     offset_x: -8.0,
+    offset_y: -24.0,
+    width: 32.0,
+    height: 32.0,
+    parallax_x: 0.000,
+    parallax_y: 0.000,
+}];
+
+pub const CAGE_HOBRO: &[PieceDef] = &[PieceDef {
+    file: "env/l1/cage_hobro_0.rgba",
+    offset_x: -8.0,
     offset_y: -25.0,
     width: 32.0,
-    height: 33.0,
+    height: 32.0,
     parallax_x: 0.000,
     parallax_y: 0.000,
 }];

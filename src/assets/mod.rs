@@ -168,8 +168,8 @@ pub struct L1TerrainSprites {
     pub crate_doodads: Vec<L1Piece>,
     pub pure_evil_decor: Vec<L1Piece>,
     pub scaffolding_background: Vec<L1Piece>,
-    pub cage: Option<L1Piece>,
     pub cage_broken: Option<L1Piece>,
+    pub cage_hobro: Option<L1Piece>,
     pub flagpole: Option<L1Piece>,
     pub flag_sheet: Option<L1Piece>,
 }
@@ -196,10 +196,10 @@ impl L1TerrainSprites {
                 images,
                 false,
             ),
-            cage: level1_prefabs::CAGE
+            cage_broken: level1_prefabs::CAGE_BROKEN
                 .first()
                 .map(|&d| load_piece(root, d, images, false)),
-            cage_broken: level1_prefabs::CAGE_BROKEN
+            cage_hobro: level1_prefabs::CAGE_HOBRO
                 .first()
                 .map(|&d| load_piece(root, d, images, false)),
             flagpole: level1_prefabs::FLAGPOLE

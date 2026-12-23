@@ -34,8 +34,8 @@ const MOOK_MAX_FALL: f32 = -400.0;
 const ENEMY_BULLET_SPEED: f32 = 170.0;
 const ENEMY_BULLET_LIFE: f32 = 1.1;
 
-// CageBig + Hobro composite bounds (32x33) relative to its centre.
-const CAGE_HALF: Vec2 = Vec2::new(16.0, 16.5);
+// Cage bars bounds (32x32) with a little margin for Hobro at the bottom.
+const CAGE_HALF: Vec2 = Vec2::new(16.0, 17.0);
 const SAVEME_FRAMES: usize = 23;
 const SAVEME_FRAME_W: f32 = 32.0;
 const SAVEME_FRAME_H: f32 = 32.0;
@@ -77,7 +77,6 @@ impl DoodadSprites {
 #[derive(Component)]
 pub struct Cage {
     pub broken: bool,
-    pub broken_image: Handle<Image>,
     pub bubble: Entity,
 }
 
@@ -185,38 +184,49 @@ fn spawn_cage_or_checkpoint(
 ) {
     match d.dtype {
         1 => {
-            let (Some(closed), Some(broken)) = (&terrain.cage, &terrain.cage_broken) else {
+            let (Some(bars), Some(hobro)) = (&terrain.cage_broken, &terrain.cage_hobro) else {
                 return;
             };
+            // Hobro renders behind the CageBig bars (SpriteSM z: bars -15, Hobro 0).
+            commands.spawn((
+                Sprite {
+                    image: hobro.image.clone(),
+                    custom_size: Some(hobro.size),
+                    ..default()
+                },
+                Transform::from_xyz(
+                    pos.x + hobro.center.x,
+                    pos.y + hobro.center.y,
+                    Z_DOODAD - 0.1,
+                ),
+            ));
             let bubble = spawn_saveme_bubble(commands, sprites, pos);
             commands.spawn((
                 Sprite {
-                    image: closed.image.clone(),
-                    custom_size: Some(closed.size),
+                    image: bars.image.clone(),
+                    custom_size: Some(bars.size),
                     ..default()
                 },
-                Transform::from_xyz(pos.x + closed.center.x, pos.y + closed.center.y, Z_DOODAD),
+                Transform::from_xyz(pos.x + bars.center.x, pos.y + bars.center.y, Z_DOODAD),
                 Cage {
                     broken: false,
-                    broken_image: broken.image.clone(),
                     bubble,
                 },
             ));
         }
         2 => {
-            // CageEmpty: the original's broken cage prefab.
-            if let Some(broken) = &terrain.cage_broken {
+            // CageEmpty: the original's empty cage prefab (bars only).
+            if let Some(bars) = &terrain.cage_broken {
                 let bubble = commands.spawn_empty().id();
                 commands.spawn((
                     Sprite {
-                        image: broken.image.clone(),
-                        custom_size: Some(broken.size),
+                        image: bars.image.clone(),
+                        custom_size: Some(bars.size),
                         ..default()
                     },
-                    Transform::from_xyz(pos.x + broken.center.x, pos.y + broken.center.y, Z_DOODAD),
+                    Transform::from_xyz(pos.x + bars.center.x, pos.y + bars.center.y, Z_DOODAD),
                     Cage {
                         broken: true,
-                        broken_image: broken.image.clone(),
                         bubble,
                     },
                 ));
@@ -457,7 +467,10 @@ pub fn resolve_doodad_hits(
     mut commands: Commands,
     bullets: Query<(Entity, &Transform), With<crate::player::Bullet>>,
     player_q: Query<&Transform, With<Player>>,
-    mut cages: Query<(Entity, &mut Cage, &Transform, &mut Sprite), (With<Cage>, Without<Player>)>,
+    mut cages: Query<
+        (Entity, &mut Cage, &Transform, &mut Visibility),
+        (With<Cage>, Without<Player>),
+    >,
     mut mooks: Query<(Entity, &mut Mook, &Transform), (With<Mook>, Without<Player>)>,
     mut evils: Query<(Entity, &mut PureEvil, &Transform), (With<PureEvil>, Without<Player>)>,
 ) {
@@ -465,7 +478,7 @@ pub fn resolve_doodad_hits(
         .single()
         .ok()
         .map(|tf| feet_of(tf, SPRITE_OFFSET_Y));
-    for (_entity, mut cage, tf, mut sprite) in &mut cages {
+    for (_entity, mut cage, tf, mut vis) in &mut cages {
         if cage.broken {
             continue;
         }
@@ -476,7 +489,7 @@ pub fn resolve_doodad_hits(
         });
         if touched {
             cage.broken = true;
-            sprite.image = cage.broken_image.clone();
+            *vis = Visibility::Hidden; // Block.SetCollapsedVisuals disables CageBig
             commands.entity(cage.bubble).despawn();
         }
     }
@@ -484,13 +497,14 @@ pub fn resolve_doodad_hits(
     for (bullet_entity, bullet_tf) in &bullets {
         let p = bullet_tf.translation.truncate();
         let mut hit = false;
-        for (_entity, mut cage, tf, mut sprite) in &mut cages {
+        for (_entity, mut cage, tf, mut vis) in &mut cages {
             if !hit
                 && !cage.broken
                 && rect_contains(tf.translation.truncate(), CAGE_HALF + Vec2::splat(4.0), p)
             {
                 cage.broken = true;
-                sprite.image = cage.broken_image.clone();
+                *vis = Visibility::Hidden; // CageBig bars vanish, Hobro stays free
+                commands.entity(cage.bubble).despawn();
                 hit = true;
             }
         }
@@ -875,11 +889,20 @@ mod tests {
                 .resource_mut::<ButtonInput<KeyCode>>()
                 .clear_just_pressed(KeyCode::KeyZ);
         }
-        let broken_count = {
-            let mut q = app.world_mut().query::<&Cage>();
-            q.iter(app.world()).filter(|c| c.broken).count()
+        let (broken_count, hidden) = {
+            let mut q = app.world_mut().query::<(&Cage, &Visibility)>();
+            q.iter(app.world()).fold((0, false), |(n, h), (c, v)| {
+                (
+                    n + usize::from(c.broken),
+                    h || (c.broken && *v == Visibility::Hidden),
+                )
+            })
         };
         assert_eq!(broken_count, 1, "holding Z must shoot and break the cage");
+        assert!(
+            hidden,
+            "destroyed cage bars disappear like Block.SetCollapsedVisuals"
+        );
     }
 
     #[test]
