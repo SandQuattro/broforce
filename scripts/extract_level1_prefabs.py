@@ -190,11 +190,21 @@ def collect_prefab(root_obj, skip_names=()):
                     if xs and ys:
                         us = [u for u, v in uvs]
                         vs = [v for u, v in uvs]
-                        if max(us) <= 1.001 and max(vs) <= 1.001:
-                            rx0 = max(0, round(min(us) * W))
-                            rx1 = min(W, round(max(us) * W))
-                            ry0 = max(0, round((1 - max(vs)) * H))
-                            ry1 = min(H, round((1 - min(vs)) * H))
+                        # Unity meshes can overshoot 0..1 slightly when the
+                        # world bounds carry fractional padding (e.g. 1.003);
+                        # clamp instead of falling back to the whole atlas.
+                        if (
+                            min(us) >= -0.05
+                            and min(vs) >= -0.05
+                            and max(us) <= 1.05
+                            and max(vs) <= 1.05
+                        ):
+                            rx0 = max(0, min(W, round(min(us) * W)))
+                            rx1 = max(0, min(W, round(max(us) * W)))
+                            ry0 = max(0, min(H, round((1 - max(vs)) * H)))
+                            ry1 = max(0, min(H, round((1 - min(vs)) * H)))
+                            if rx1 <= rx0 or ry1 <= ry0:
+                                rx0, ry0, rx1, ry1 = 0, 0, W, H
                         else:
                             rx0, ry0, rx1, ry1 = 0, 0, W, H
                         crop = im.crop((rx0, ry0, rx1, ry1))
