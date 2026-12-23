@@ -1,0 +1,880 @@
+//! Level 1 gameplay doodads: cages, checkpoints, PureEvil (Satan) and Mooks.
+//!
+//! Sprites come from the original prefab compositions:
+//! - `blockPrefabCage` (`CageBig` + `Hobro` + `SaveMe`) and its broken variant.
+//! - `checkPointPrefab` (`FlagPole` + 33-frame `Flag` sheet, hidden until use).
+//! - `satan` (`BROVIL_anim`, idle + laugh frames 17..20).
+//! - `mook` (`mook2_anim` + `mook_gun_anim`).
+
+#![allow(clippy::type_complexity)]
+
+use bevy::prelude::*;
+
+use crate::assets::{L1TerrainSprites, read_rgba_file, rgba_to_image};
+use crate::level::{Doodad, LevelData};
+use crate::parallax::TILE;
+use crate::player::{Player, SPRITE_OFFSET_Y, reset_to_spawn};
+use crate::terrain::{TerrainGrid, move_and_collide, standing_on_solid, sweep_solid_centered};
+
+pub const Z_DOODAD: f32 = -120.0;
+pub const Z_ENEMY: f32 = -89.0;
+pub const Z_ENEMY_BULLET: f32 = -84.0;
+
+const FLAG_FRAME_W: f32 = 26.0;
+const FLAG_FRAME_H: f32 = 32.0;
+const FLAG_FRAMES: usize = 33;
+const FLAG_RAISE_SPEED: f32 = 130.0;
+const FLAG_FRAME_TIME: f32 = 0.027;
+const FLAG_RAISE: f32 = 32.0;
+
+const MOOK_HALF: Vec2 = Vec2::new(5.0, 9.5);
+const MOOK_SPEED: f32 = 42.0;
+const MOOK_GRAVITY: f32 = 1100.0;
+const MOOK_MAX_FALL: f32 = -400.0;
+const ENEMY_BULLET_SPEED: f32 = 170.0;
+const ENEMY_BULLET_LIFE: f32 = 1.1;
+
+/// Extra sprite handles for gameplay doodads not covered by the terrain set.
+#[derive(Resource, Clone)]
+pub struct DoodadSprites {
+    pub satan: Handle<Image>,
+    pub mook_body: Handle<Image>,
+    pub mook_gun: Handle<Image>,
+    pub bullet: Handle<Image>,
+}
+
+impl DoodadSprites {
+    pub fn load(root: &std::path::Path, images: &mut Assets<Image>) -> Self {
+        let load = |rel: &str, images: &mut Assets<Image>| -> Handle<Image> {
+            let path = root.join(rel);
+            match read_rgba_file(&path) {
+                Ok((w, h, px)) => images.add(rgba_to_image(w, h, px, false)),
+                Err(err) => {
+                    error!(%err);
+                    images.add(rgba_to_image(2, 2, [255, 0, 255, 255].repeat(4), false))
+                }
+            }
+        };
+        Self {
+            satan: load("enemies/satan_body.rgba", images),
+            mook_body: load("enemies/mook_body.rgba", images),
+            mook_gun: load("enemies/mook_gun.rgba", images),
+            bullet: load("bros/rambro_bullet.rgba", images),
+        }
+    }
+}
+
+#[derive(Component)]
+pub struct Cage {
+    pub broken: bool,
+    pub broken_image: Handle<Image>,
+}
+
+#[derive(Component)]
+pub struct Checkpoint {
+    pub cell: Vec2,
+    pub activated: bool,
+    pub rise: f32,
+    pub anim_time: f32,
+    pub flag: Entity,
+}
+
+#[derive(Component)]
+pub struct CheckpointFlag;
+
+#[derive(Component)]
+pub struct PureEvil {
+    pub health: i32,
+    pub alive: bool,
+    pub taunt_timer: f32,
+    pub taunt_frame: i32,
+    pub anim_counter: f32,
+}
+
+#[derive(Component)]
+pub struct Mook {
+    pub vel: Vec2,
+    pub facing: f32,
+    pub grounded: bool,
+    pub frame: i32,
+    pub frame_counter: f32,
+    pub gun_frame: i32,
+    pub fire_timer: f32,
+    pub fire_anim: f32,
+    pub alive: bool,
+    pub home_x: f32,
+    pub patrol_dir: f32,
+    pub gun: Entity,
+}
+
+#[derive(Component)]
+pub struct MookGun;
+
+#[derive(Component)]
+pub struct EnemyBullet {
+    pub vel: Vec2,
+    pub life: f32,
+}
+
+fn frame_rect(col: usize, row: usize, size: f32) -> Rect {
+    Rect::new(
+        col as f32 * size,
+        row as f32 * size,
+        (col + 1) as f32 * size,
+        (row + 1) as f32 * size,
+    )
+}
+
+pub fn spawn_doodads(
+    commands: &mut Commands,
+    sprites: &DoodadSprites,
+    terrain: &L1TerrainSprites,
+    level: &LevelData,
+) {
+    for d in &level.doodads {
+        let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
+        match d.dtype {
+            1..=3 => spawn_cage_or_checkpoint(commands, terrain, d, pos),
+            4 => spawn_pure_evil(commands, sprites, pos),
+            5 => spawn_mook(commands, sprites, pos),
+            _ => {}
+        }
+    }
+}
+
+fn spawn_cage_or_checkpoint(
+    commands: &mut Commands,
+    terrain: &L1TerrainSprites,
+    d: &Doodad,
+    pos: Vec2,
+) {
+    match d.dtype {
+        1 => {
+            let (Some(closed), Some(broken)) = (&terrain.cage, &terrain.cage_broken) else {
+                return;
+            };
+            commands.spawn((
+                Sprite {
+                    image: closed.image.clone(),
+                    custom_size: Some(closed.size),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x + closed.center.x, pos.y + closed.center.y, Z_DOODAD),
+                Cage {
+                    broken: false,
+                    broken_image: broken.image.clone(),
+                },
+            ));
+        }
+        2 => {
+            // CageEmpty: the original's broken cage prefab.
+            if let Some(broken) = &terrain.cage_broken {
+                commands.spawn((
+                    Sprite {
+                        image: broken.image.clone(),
+                        custom_size: Some(broken.size),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x + broken.center.x, pos.y + broken.center.y, Z_DOODAD),
+                    Cage {
+                        broken: true,
+                        broken_image: broken.image.clone(),
+                    },
+                ));
+            }
+        }
+        3 => {
+            let (Some(pole), Some(flag_sheet)) = (&terrain.flagpole, &terrain.flag_sheet) else {
+                return;
+            };
+            commands.spawn((
+                Sprite {
+                    image: pole.image.clone(),
+                    custom_size: Some(pole.size),
+                    ..default()
+                },
+                Transform::from_xyz(pos.x + pole.center.x, pos.y + pole.center.y, Z_DOODAD),
+            ));
+            // Flag child bounds in the original prefab: x 0..26, y 10..42
+            // relative to root; the sheet has 33 frames of 26x32.
+            let flag = commands
+                .spawn((
+                    Sprite {
+                        image: flag_sheet.image.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, FLAG_FRAME_W, FLAG_FRAME_H)),
+                        custom_size: Some(Vec2::new(FLAG_FRAME_W, FLAG_FRAME_H)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x + 13.0, pos.y + 26.0 - FLAG_RAISE, Z_DOODAD + 0.5),
+                    Visibility::Hidden,
+                    CheckpointFlag,
+                ))
+                .id();
+            commands.spawn((
+                Checkpoint {
+                    cell: pos,
+                    activated: false,
+                    rise: 0.0,
+                    anim_time: 0.0,
+                    flag,
+                },
+                Transform::from_xyz(pos.x, pos.y, Z_DOODAD),
+            ));
+        }
+        _ => {}
+    }
+}
+
+fn spawn_pure_evil(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2) {
+    commands.spawn((
+        Sprite {
+            image: sprites.satan.clone(),
+            rect: Some(frame_rect(0, 0, 32.0)),
+            custom_size: Some(Vec2::splat(32.0)),
+            ..default()
+        },
+        Transform::from_xyz(pos.x, pos.y + SPRITE_OFFSET_Y, Z_ENEMY),
+        PureEvil {
+            health: 8,
+            alive: true,
+            taunt_timer: 3.0,
+            taunt_frame: -1,
+            anim_counter: 0.0,
+        },
+    ));
+}
+
+fn spawn_mook(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2) {
+    let body = commands
+        .spawn((
+            Sprite {
+                image: sprites.mook_body.clone(),
+                rect: Some(frame_rect(0, 0, 32.0)),
+                custom_size: Some(Vec2::splat(32.0)),
+                ..default()
+            },
+            Transform::from_xyz(pos.x, pos.y + SPRITE_OFFSET_Y, Z_ENEMY),
+        ))
+        .id();
+    let gun = commands
+        .spawn((
+            Sprite {
+                image: sprites.mook_gun.clone(),
+                rect: Some(frame_rect(0, 0, 32.0)),
+                custom_size: Some(Vec2::splat(32.0)),
+                ..default()
+            },
+            Transform::from_xyz(pos.x, pos.y + SPRITE_OFFSET_Y, Z_ENEMY + 0.1),
+            Visibility::Hidden,
+            MookGun,
+        ))
+        .id();
+    let mook = Mook {
+        vel: Vec2::ZERO,
+        facing: -1.0,
+        grounded: false,
+        frame: 0,
+        frame_counter: 0.0,
+        gun_frame: 0,
+        fire_timer: 0.6,
+        fire_anim: 0.0,
+        alive: true,
+        home_x: pos.x,
+        patrol_dir: 1.0,
+        gun,
+    };
+    commands.entity(body).insert(mook);
+}
+
+fn feet_of(transform: &Transform, offset_y: f32) -> Vec2 {
+    transform.translation.truncate() - Vec2::new(0.0, offset_y)
+}
+
+pub fn update_checkpoints(
+    time: Res<Time>,
+    mut player_q: Query<(&mut Player, &Transform), (With<Player>, Without<Checkpoint>)>,
+    mut checkpoint_q: Query<(&mut Checkpoint, &Transform), (With<Checkpoint>, Without<Player>)>,
+    mooks: Query<(&Mook, &Transform)>,
+    evils: Query<(&PureEvil, &Transform)>,
+) {
+    let Ok((mut player, player_tf)) = player_q.single_mut() else {
+        return;
+    };
+    let feet = feet_of(player_tf, SPRITE_OFFSET_Y);
+    let dt = time.delta_secs().clamp(0.0, 0.05);
+    for (mut cp, cp_tf) in &mut checkpoint_q {
+        if cp.activated {
+            cp.rise = (cp.rise + FLAG_RAISE_SPEED * dt).min(FLAG_RAISE);
+            cp.anim_time += dt;
+            continue;
+        }
+        // CheckPoint.IsBlockedByUnit: nearest evil unit within 64 px keeps
+        // the checkpoint inactive until it is killed.
+        let blocked = mooks
+            .iter()
+            .any(|(m, tf)| m.alive && tf.translation.truncate().distance(cp.cell) < 64.0)
+            || evils
+                .iter()
+                .any(|(e, tf)| e.alive && tf.translation.truncate().distance(cp.cell) < 64.0);
+        let near = (feet.x - cp_tf.translation.x).abs() < 16.0
+            && feet.y >= cp_tf.translation.y - 24.0
+            && feet.y <= cp_tf.translation.y + 48.0;
+        if near && !blocked {
+            cp.activated = true;
+            cp.rise = 0.0;
+            cp.anim_time = 0.0;
+            player.spawn = cp.cell;
+        }
+    }
+}
+
+pub fn update_checkpoint_flags(
+    mut checkpoint_q: Query<&Checkpoint>,
+    mut flag_q: Query<
+        (&mut Transform, &mut Sprite, &mut Visibility),
+        (With<CheckpointFlag>, Without<Checkpoint>),
+    >,
+) {
+    for cp in &mut checkpoint_q {
+        let Ok((mut tf, mut sprite, mut vis)) = flag_q.get_mut(cp.flag) else {
+            continue;
+        };
+        if !cp.activated {
+            *vis = Visibility::Hidden;
+            continue;
+        }
+        *vis = Visibility::Inherited;
+        tf.translation.x = cp.cell.x + 13.0;
+        tf.translation.y = cp.cell.y + 26.0 - FLAG_RAISE + cp.rise;
+        let frame = ((cp.anim_time / FLAG_FRAME_TIME) as usize) % FLAG_FRAMES;
+        sprite.rect = Some(Rect::new(
+            frame as f32 * FLAG_FRAME_W,
+            0.0,
+            (frame + 1) as f32 * FLAG_FRAME_W,
+            FLAG_FRAME_H,
+        ));
+    }
+}
+
+fn rect_contains(center: Vec2, half: Vec2, point: Vec2) -> bool {
+    (point.x - center.x).abs() <= half.x && (point.y - center.y).abs() <= half.y
+}
+
+/// Bullet and player-contact handling for cages, mooks and PureEvil.
+pub fn resolve_doodad_hits(
+    mut commands: Commands,
+    bullets: Query<(Entity, &Transform), With<crate::player::Bullet>>,
+    player_q: Query<&Transform, With<Player>>,
+    mut cages: Query<(Entity, &mut Cage, &Transform, &mut Sprite), (With<Cage>, Without<Player>)>,
+    mut mooks: Query<(Entity, &mut Mook, &Transform), (With<Mook>, Without<Player>)>,
+    mut evils: Query<(Entity, &mut PureEvil, &Transform), (With<PureEvil>, Without<Player>)>,
+) {
+    let player_feet = player_q
+        .single()
+        .ok()
+        .map(|tf| feet_of(tf, SPRITE_OFFSET_Y));
+    for (_entity, mut cage, tf, mut sprite) in &mut cages {
+        if cage.broken {
+            continue;
+        }
+        let center = tf.translation.truncate();
+        let touched = player_feet.is_some_and(|p| {
+            let body = p + Vec2::new(0.0, 9.5);
+            rect_contains(center, Vec2::new(16.0, 22.0), body)
+        });
+        if touched {
+            cage.broken = true;
+            sprite.image = cage.broken_image.clone();
+        }
+    }
+
+    for (bullet_entity, bullet_tf) in &bullets {
+        let p = bullet_tf.translation.truncate();
+        let mut hit = false;
+        for (_entity, mut cage, tf, mut sprite) in &mut cages {
+            if !hit
+                && !cage.broken
+                && rect_contains(tf.translation.truncate(), Vec2::new(16.0, 22.0), p)
+            {
+                cage.broken = true;
+                sprite.image = cage.broken_image.clone();
+                hit = true;
+            }
+        }
+        for (entity, mut mook, tf) in &mut mooks {
+            if hit || !mook.alive {
+                continue;
+            }
+            if rect_contains(
+                tf.translation.truncate() - Vec2::new(0.0, 2.0),
+                Vec2::new(9.0, 11.0),
+                p,
+            ) {
+                mook.alive = false;
+                commands.entity(entity).despawn();
+                commands.entity(mook.gun).despawn();
+                hit = true;
+            }
+        }
+        for (entity, mut evil, tf) in &mut evils {
+            if hit || !evil.alive {
+                continue;
+            }
+            if rect_contains(
+                tf.translation.truncate() - Vec2::new(0.0, 2.0),
+                Vec2::new(11.0, 13.0),
+                p,
+            ) {
+                evil.health -= 1;
+                if evil.health <= 0 {
+                    evil.alive = false;
+                    commands.entity(entity).despawn();
+                }
+                hit = true;
+            }
+        }
+        if hit {
+            commands.entity(bullet_entity).despawn();
+        }
+    }
+}
+
+pub fn update_pure_evil(time: Res<Time>, mut evil_q: Query<(&mut PureEvil, &mut Sprite)>) {
+    let dt = time.delta_secs().clamp(0.0, 0.05);
+    for (mut evil, mut sprite) in &mut evil_q {
+        if !evil.alive {
+            continue;
+        }
+        if evil.taunt_frame >= 0 {
+            evil.anim_counter += dt;
+            while evil.anim_counter >= 0.0333 {
+                evil.anim_counter -= 0.0333;
+                evil.taunt_frame += 1;
+                if evil.taunt_frame >= 8 {
+                    evil.taunt_frame = -1;
+                    evil.taunt_timer = 3.0;
+                    break;
+                }
+            }
+            if evil.taunt_frame >= 0 {
+                // Satan.AnimateSpecial: cols 17..20 (laugh loop).
+                let col = 17 + (evil.taunt_frame % 4) as usize;
+                sprite.rect = Some(frame_rect(col, 0, 32.0));
+            } else {
+                sprite.rect = Some(frame_rect(0, 0, 32.0));
+            }
+        } else {
+            evil.taunt_timer -= dt;
+            sprite.rect = Some(frame_rect(0, 0, 32.0));
+            if evil.taunt_timer <= 0.0 {
+                evil.taunt_frame = 0;
+                evil.anim_counter = 0.0;
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn update_mooks(
+    mut commands: Commands,
+    time: Res<Time>,
+    grid: Res<TerrainGrid>,
+    sprites: Res<DoodadSprites>,
+    player_q: Query<&Transform, With<Player>>,
+    mut mook_q: Query<
+        (&mut Mook, &mut Transform, &mut Sprite),
+        (With<Mook>, Without<MookGun>, Without<Player>),
+    >,
+    mut gun_q: Query<
+        (&mut Transform, &mut Sprite, &mut Visibility),
+        (With<MookGun>, Without<Mook>, Without<Player>),
+    >,
+) {
+    let dt = time.delta_secs().clamp(0.0, 0.0334);
+    let player_feet = player_q
+        .single()
+        .ok()
+        .map(|tf| feet_of(tf, SPRITE_OFFSET_Y));
+    for (mut mook, mut tf, mut sprite) in &mut mook_q {
+        if !mook.alive {
+            continue;
+        }
+        let mut pos = feet_of(&tf, SPRITE_OFFSET_Y);
+        let (alert, dx) = match player_feet {
+            Some(p) => {
+                let d = p - pos;
+                (d.x.abs() < 180.0 && d.y.abs() < 90.0, d.x)
+            }
+            None => (false, 0.0),
+        };
+        let mut dir = 0.0;
+        if alert {
+            if dx.abs() > 2.0 {
+                mook.facing = dx.signum();
+            }
+            if dx.abs() > 64.0 {
+                dir = mook.facing;
+            }
+        } else {
+            if (pos.x - mook.home_x).abs() > 32.0 {
+                mook.patrol_dir = (mook.home_x - pos.x).signum();
+            }
+            dir = mook.patrol_dir;
+        }
+        // Gravity + movement against terrain.
+        mook.vel.y = (mook.vel.y - MOOK_GRAVITY * dt).max(MOOK_MAX_FALL);
+        let target = dir * MOOK_SPEED;
+        let accel = 260.0 * dt;
+        mook.vel.x = if mook.vel.x < target {
+            (mook.vel.x + accel).min(target)
+        } else {
+            (mook.vel.x - accel).max(target)
+        };
+        let delta = Vec2::new(mook.vel.x * dt, mook.vel.y * dt);
+        let (moved, hit_x, hit_y) = move_and_collide(&grid, pos, MOOK_HALF, delta);
+        if hit_x {
+            mook.vel.x = 0.0;
+            mook.patrol_dir = -mook.patrol_dir;
+        }
+        if hit_y {
+            if mook.vel.y < 0.0 {
+                mook.grounded = true;
+                mook.vel.y = 0.0;
+            } else {
+                mook.vel.y = 0.0;
+            }
+        } else {
+            mook.grounded = false;
+        }
+        let probe_x = moved.x + dir * 6.0;
+        if dir != 0.0
+            && mook.grounded
+            && !standing_on_solid(&grid, Vec2::new(probe_x, moved.y), MOOK_HALF.x)
+        {
+            mook.patrol_dir = -mook.patrol_dir;
+            mook.vel.x = 0.0;
+        }
+        pos = moved;
+        tf.translation.x = pos.x;
+        tf.translation.y = pos.y + SPRITE_OFFSET_Y;
+        sprite.flip_x = mook.facing < 0.0;
+
+        // Animation: idle col 0 / row 0, run row 1 cols 0..7.
+        let moving = mook.vel.x.abs() > 5.0;
+        let rate = if moving { 0.025 } else { 0.0667 };
+        mook.frame_counter += dt;
+        while mook.frame_counter > rate {
+            mook.frame_counter -= rate;
+            mook.frame += 1;
+        }
+        let (body_col, body_row) = if moving {
+            ((mook.frame.max(0) % 8) as usize, 1)
+        } else {
+            (0, 0)
+        };
+        sprite.rect = Some(frame_rect(body_col, body_row, 32.0));
+
+        // Gun + firing animation when the player is in sight.
+        mook.fire_timer -= dt;
+        if alert {
+            if mook.fire_timer <= 0.0 {
+                mook.fire_timer = 0.9;
+                mook.fire_anim = 0.12;
+                mook.gun_frame = 3;
+                let muzzle = pos + Vec2::new(mook.facing * 10.0, 10.0);
+                commands.spawn((
+                    EnemyBullet {
+                        vel: Vec2::new(mook.facing * ENEMY_BULLET_SPEED, 0.0),
+                        life: ENEMY_BULLET_LIFE,
+                    },
+                    Sprite {
+                        image: sprites.bullet.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
+                        custom_size: Some(Vec2::splat(12.0)),
+                        color: Color::srgb(1.0, 0.55, 0.45),
+                        ..default()
+                    },
+                    Transform::from_xyz(muzzle.x, muzzle.y, Z_ENEMY_BULLET),
+                ));
+            }
+            if mook.fire_anim > 0.0 {
+                mook.fire_anim -= dt;
+            }
+        }
+        if let Ok((mut gun_tf, mut gun_sprite, mut gun_vis)) = gun_q.get_mut(mook.gun) {
+            gun_tf.translation.x = pos.x;
+            gun_tf.translation.y = pos.y + SPRITE_OFFSET_Y;
+            gun_sprite.flip_x = mook.facing < 0.0;
+            if alert {
+                *gun_vis = Visibility::Inherited;
+                let col = if mook.fire_anim > 0.0 {
+                    ((mook.fire_anim / 0.04).ceil() as usize).clamp(1, 4)
+                } else {
+                    0
+                };
+                gun_sprite.rect = Some(frame_rect(col, 0, 32.0));
+            } else {
+                *gun_vis = Visibility::Hidden;
+            }
+        }
+    }
+}
+
+pub fn update_enemy_bullets(
+    mut commands: Commands,
+    time: Res<Time>,
+    grid: Res<TerrainGrid>,
+    mut player_q: Query<(&mut Player, &mut Transform)>,
+    mut bullets: Query<(Entity, &mut EnemyBullet, &mut Transform, &mut Sprite), Without<Player>>,
+) {
+    let dt = time.delta_secs().clamp(0.0, 0.0334);
+    let world_size = grid.world_size();
+    for (entity, mut bullet, mut tf, _sprite) in &mut bullets {
+        bullet.life -= dt;
+        let prev = tf.translation.truncate();
+        let next = prev + bullet.vel * dt;
+        tf.translation.x = next.x;
+        tf.translation.y = next.y;
+        let out = next.x < 0.0 || next.y < 0.0 || next.x > world_size.x || next.y > world_size.y;
+        let mut hit = bullet.life <= 0.0
+            || out
+            || sweep_solid_centered(&grid, prev, next, Vec2::new(3.0, 3.0));
+        if !hit && let Ok((mut player, mut player_tf)) = player_q.single_mut() {
+            let feet = feet_of(&player_tf, SPRITE_OFFSET_Y);
+            let center = feet + Vec2::new(0.0, 9.5);
+            if rect_contains(center, Vec2::new(5.0, 9.5), next) {
+                reset_to_spawn(&mut player, &mut player_tf);
+                hit = true;
+            }
+        }
+        if hit {
+            commands.entity(entity).despawn();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::assets::local_assets_dir;
+    use crate::level::parse_level;
+    use crate::player::{Action, Bullet};
+    use std::time::Duration;
+
+    fn real_level() -> Option<LevelData> {
+        let path = local_assets_dir().join("levels/level1a.full");
+        let text = std::fs::read_to_string(&path).ok()?;
+        Some(parse_level(&text).expect("level1a parses"))
+    }
+
+    fn spawn_world(level: LevelData) -> App {
+        let root = local_assets_dir();
+        let mut images = Assets::<Image>::default();
+        let terrain = L1TerrainSprites::load(&root, &mut images);
+        let doodads = DoodadSprites::load(&root, &mut images);
+        let render = doodads.clone();
+        let grid = TerrainGrid::from_level(&level);
+        let mut app = App::new();
+        app.insert_resource(images);
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(grid);
+        app.insert_resource(doodads);
+        app.add_systems(Startup, move |mut commands: Commands| {
+            spawn_doodads(&mut commands, &render, &terrain, &level);
+        });
+        app.update();
+        app
+    }
+
+    fn advance_app(app: &mut App) {
+        app.add_systems(
+            Update,
+            (|mut time: ResMut<Time>| {
+                time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+            })
+            .before(update_checkpoints),
+        );
+    }
+
+    fn count<T: Component>(app: &mut App) -> usize {
+        let mut q = app.world_mut().query::<&T>();
+        q.iter(app.world()).count()
+    }
+
+    fn test_player(pos: Vec2) -> (Player, Transform) {
+        (
+            Player {
+                spawn: Vec2::ZERO,
+                vel: Vec2::ZERO,
+                facing: 1.0,
+                grounded: false,
+                ducking: false,
+                on_ladder: false,
+                wall_dir: 0,
+                action: Action::Idle,
+                frame: 0,
+                frame_counter: 0.0,
+                frame_rate: 0.0667,
+                coyote: 0.0,
+                jump_buffer: 0.0,
+                fire_counter: 0.0,
+                was_fire: false,
+                gun_frame: 0,
+                gun_counter: 0.0,
+                knife_hand: 0,
+                last_knife_stab_y: 0.0,
+            },
+            Transform::from_xyz(pos.x, pos.y + SPRITE_OFFSET_Y, 0.0),
+        )
+    }
+
+    #[test]
+    fn real_level1a_spawns_all_gameplay_doodads() {
+        let Some(level) = real_level() else {
+            return;
+        };
+        let mut app = spawn_world(level);
+        assert_eq!(count::<Cage>(&mut app), 2, "two cages");
+        assert_eq!(count::<Checkpoint>(&mut app), 3, "three checkpoints");
+        assert_eq!(count::<CheckpointFlag>(&mut app), 3, "three flags");
+        assert_eq!(count::<PureEvil>(&mut app), 1, "one PureEvil (Satan)");
+        assert_eq!(count::<Mook>(&mut app), 4, "four mooks");
+        assert_eq!(count::<MookGun>(&mut app), 4, "four mook guns");
+    }
+
+    #[test]
+    fn checkpoint_activates_and_plays_flag_raise() {
+        let Some(level) = real_level() else {
+            return;
+        };
+        let mut app = spawn_world(level);
+        // Checkpoint at doodad (27, 22) = world (432, 352); feet on the ground.
+        let cp_cell = Vec2::new(27.0 * TILE, 22.0 * TILE);
+        let (player, tf) = test_player(Vec2::new(cp_cell.x, cp_cell.y - 8.0));
+        let player_entity = app.world_mut().spawn((player, tf, Sprite::default())).id();
+        advance_app(&mut app);
+        app.add_systems(
+            Update,
+            (update_checkpoints, update_checkpoint_flags).chain(),
+        );
+        app.update();
+
+        let mut cp_q = app.world_mut().query::<&Checkpoint>();
+        let cp = cp_q.iter(app.world()).find(|c| c.cell == cp_cell).unwrap();
+        assert!(cp.activated, "checkpoint activated on proximity");
+        let flag = cp.flag;
+        let mut flag_q = app.world_mut().query::<(&Visibility, &Transform)>();
+        let (vis, before) = flag_q.get(app.world(), flag).unwrap();
+        assert_eq!(*vis, Visibility::Inherited, "flag becomes visible");
+        let before_y = before.translation.y;
+        let mut player_q = app.world_mut().query::<&Player>();
+        assert_eq!(
+            player_q.get(app.world(), player_entity).unwrap().spawn,
+            cp_cell
+        );
+
+        for _ in 0..30 {
+            app.update();
+        }
+        let (_, after) = flag_q.get(app.world(), flag).unwrap();
+        assert!(
+            after.translation.y > before_y + 20.0,
+            "flag rises (before={before_y}, after={})",
+            after.translation.y
+        );
+    }
+
+    #[test]
+    fn bullets_break_cages_and_kill_mooks_and_pure_evil() {
+        let Some(level) = real_level() else {
+            return;
+        };
+        let mut app = spawn_world(level);
+        let cage_pos = {
+            let mut q = app.world_mut().query::<(&Cage, &Transform)>();
+            q.iter(app.world())
+                .next()
+                .map(|(_, tf)| tf.translation.truncate())
+                .unwrap()
+        };
+        let mook_positions: Vec<Vec2> = {
+            let mut q = app.world_mut().query::<(&Mook, &Transform)>();
+            q.iter(app.world())
+                .map(|(_, tf)| tf.translation.truncate())
+                .collect()
+        };
+        let evil_pos = {
+            let mut q = app.world_mut().query::<(&PureEvil, &Transform)>();
+            q.iter(app.world())
+                .next()
+                .map(|(_, tf)| tf.translation.truncate())
+                .unwrap()
+        };
+        let final_cp_cell = Vec2::new(49.0 * TILE, 27.0 * TILE);
+        let (player, tf) = test_player(Vec2::new(final_cp_cell.x, final_cp_cell.y - 8.0));
+        app.world_mut().spawn((player, tf, Sprite::default()));
+        advance_app(&mut app);
+        app.add_systems(
+            Update,
+            (
+                resolve_doodad_hits,
+                update_checkpoints,
+                update_checkpoint_flags,
+            )
+                .chain(),
+        );
+
+        // Final checkpoint is blocked by Satan while he is alive.
+        app.update();
+        {
+            let mut q = app.world_mut().query::<&Checkpoint>();
+            let cp = q
+                .iter(app.world())
+                .find(|c| c.cell == final_cp_cell)
+                .unwrap();
+            assert!(!cp.activated, "checkpoint blocked by Satan");
+        }
+
+        let spawn_bullet = |app: &mut App, pos: Vec2| {
+            app.world_mut().spawn((
+                Bullet {
+                    vel: Vec2::ZERO,
+                    life: 1.0,
+                    anim_time: 0.0,
+                },
+                Transform::from_xyz(pos.x, pos.y, 0.0),
+            ));
+        };
+
+        spawn_bullet(&mut app, cage_pos);
+        app.update();
+        {
+            let mut q = app.world_mut().query::<&Cage>();
+            assert!(q.iter(app.world()).filter(|c| c.broken).count() == 1);
+        }
+
+        spawn_bullet(&mut app, mook_positions[0]);
+        app.update();
+        assert_eq!(count::<Mook>(&mut app), 3, "bullet kills one mook");
+        for pos in &mook_positions[1..] {
+            spawn_bullet(&mut app, *pos);
+            app.update();
+        }
+        assert_eq!(count::<Mook>(&mut app), 0, "all mooks killed");
+
+        for _ in 0..8 {
+            spawn_bullet(&mut app, evil_pos);
+            app.update();
+        }
+        assert_eq!(count::<PureEvil>(&mut app), 0, "8 bullets kill PureEvil");
+        app.update();
+        {
+            let mut q = app.world_mut().query::<&Checkpoint>();
+            let cp = q
+                .iter(app.world())
+                .find(|c| c.cell == final_cp_cell)
+                .unwrap();
+            assert!(cp.activated, "checkpoint unlocks after Satan dies");
+        }
+    }
+}

@@ -27,6 +27,10 @@ TEXTURES = {
     "RAMBO_anim": "bros/rambro_body.rgba",
     "RAMBRO_gun_anim": "bros/rambro_gun.rgba",
     "Bullet Friendly": "bros/rambro_bullet.rgba",
+    # Level 1 gameplay doodads: Satan (PureEvil) and standard Mook Trooper.
+    "BROVIL_anim": "enemies/satan_body.rgba",
+    "mook2_anim": "enemies/mook_body.rgba",
+    "mook_gun_anim": "enemies/mook_gun.rgba",
 }
 
 MAGIC = b"BRGA"

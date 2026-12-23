@@ -20,7 +20,7 @@ use crate::terrain::{TerrainGrid, move_and_collide, standing_on_solid, sweep_sol
 
 // Original `Rambo` prefab + `TestVanDammeAnim` constants.
 const BODY_SIZE: f32 = 32.0;
-const SPRITE_OFFSET_Y: f32 = 15.0;
+pub(crate) const SPRITE_OFFSET_Y: f32 = 15.0;
 const COLLIDER_HALF: Vec2 = Vec2::new(5.0, 9.5); // size (10, 19), centre (0, 9.5)
 const DUCK_COLLIDER_HALF: Vec2 = Vec2::new(5.0, 6.0);
 const RUN_SPEED: f32 = 110.0;
@@ -269,7 +269,7 @@ fn accel_air(vel_x: f32, move_x: f32, t: f32) -> f32 {
     }
 }
 
-fn reset_to_spawn(player: &mut Player, transform: &mut Transform) {
+pub(crate) fn reset_to_spawn(player: &mut Player, transform: &mut Transform) {
     player.vel = Vec2::ZERO;
     player.facing = 1.0;
     player.grounded = false;

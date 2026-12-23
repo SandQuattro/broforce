@@ -34,15 +34,12 @@ TEXTURES = Path(
 
 PLAY_W, PLAY_H = 76, 38
 
-# DoodadType values whose prefab visuals are spawned by src/parallax.rs and
-# src/terrain.rs. Everything else in Level1a is a gameplay object.
-STATIC_TYPES = {11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 26, 28, 40, 41, 46}
-DOODAD_NAMES = {
-    1: "Cage",
-    3: "CheckPoint",
-    4: "PureEvil",
-    5: "Mook",
+# DoodadType values whose prefab visuals are spawned by src/parallax.rs,
+# src/terrain.rs and src/doodads.rs.
+HANDLED_TYPES = {
+    1, 3, 4, 5, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 26, 28, 40, 41, 46,
 }
+DOODAD_NAMES = {1: "Cage", 3: "CheckPoint", 4: "PureEvil", 5: "Mook"}
 
 
 def load_original_level():
@@ -154,14 +151,14 @@ def check_raw_grids():
     )
     print(f"doodads: OK  {len(doodads)} rows match entry-for-entry in order")
 
-    static = [d for d in doodads if d[2] in STATIC_TYPES]
-    gameplay = [d for d in doodads if d[2] not in STATIC_TYPES]
-    print(f"doodads: {len(static)} static visuals spawned, {len(gameplay)} gameplay doodads not yet spawned:")
+    handled = [d for d in doodads if d[2] in HANDLED_TYPES]
+    unhandled = [d for d in doodads if d[2] not in HANDLED_TYPES]
+    assert not unhandled, f"unhandled doodad types: {sorted({d[2] for d in unhandled})}"
     by_type = {}
-    for d in gameplay:
+    for d in doodads:
         by_type[d[2]] = by_type.get(d[2], 0) + 1
-    for t, n in sorted(by_type.items()):
-        print(f"  - type {t} ({DOODAD_NAMES.get(t, '?')}) x{n}")
+    print(f"doodads: OK  all {len(handled)} entries handled; gameplay types: "
+          + ", ".join(f"{DOODAD_NAMES[t]} x{by_type[t]}" for t in sorted(DOODAD_NAMES)))
 
 
 def check_prefab_files():
@@ -182,15 +179,24 @@ def check_prefab_files():
         w, h = struct.unpack("<II", data[4:12])
         if w == 0 or h == 0 or len(data) != 12 + w * h * 4:
             bad.append(rel)
+    for rel in ("enemies/satan_body.rgba", "enemies/mook_body.rgba", "enemies/mook_gun.rgba"):
+        p = LOCAL / rel
+        data = p.read_bytes() if p.exists() else b""
+        if len(data) < 12 or data[:4] != b"BRGA":
+            missing.append(rel)
+        else:
+            w, h = struct.unpack("<II", data[4:12])
+            if w == 0 or h == 0 or len(data) != 12 + w * h * 4:
+                bad.append(rel)
     if missing or bad:
         raise SystemExit(f"prefab files invalid: missing={missing} bad={bad}")
-    print(f"prefabs: OK  {len(files)} referenced BRGA sprites exist and are valid")
+    print(f"prefabs: OK  {len(files)} prefab BRGA sprites and 3 gameplay sheets exist and are valid")
 
 
 def main():
     check_raw_grids()
     check_prefab_files()
-    print("Level1a static world verification passed.")
+    print("Level1a world verification passed.")
 
 
 if __name__ == "__main__":
