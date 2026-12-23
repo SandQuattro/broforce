@@ -144,6 +144,7 @@ pub struct Mook {
     pub home_x: f32,
     pub patrol_dir: f32,
     pub gun: Entity,
+    pub stun: f32,
 }
 
 #[derive(Component)]
@@ -389,6 +390,7 @@ fn spawn_mook(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2) {
         home_x: pos.x,
         patrol_dir: 1.0,
         gun,
+        stun: 0.0,
     };
     commands.entity(body).insert(mook);
 }
@@ -659,6 +661,7 @@ pub fn update_mooks(
     grid: Res<TerrainGrid>,
     sprites: Res<DoodadSprites>,
     player_q: Query<&Transform, With<Player>>,
+    decoy_q: Query<&Transform, (With<crate::player::HologramDecoy>, Without<Player>)>,
     mut mook_q: Query<
         (&mut Mook, &mut Transform, &mut Sprite),
         (With<Mook>, Without<MookGun>, Without<Player>),
@@ -669,16 +672,33 @@ pub fn update_mooks(
     >,
 ) {
     let dt = time.delta_secs().clamp(0.0, 0.0334);
-    let player_feet = player_q
-        .single()
-        .ok()
-        .map(|tf| feet_of(tf, SPRITE_OFFSET_Y));
+    let mut targets: Vec<Vec2> = Vec::new();
+    if let Ok(tf) = player_q.single() {
+        targets.push(feet_of(tf, SPRITE_OFFSET_Y));
+    }
+    for tf in &decoy_q {
+        targets.push(feet_of(tf, SPRITE_OFFSET_Y));
+    }
     for (mut mook, mut tf, mut sprite) in &mut mook_q {
         if !mook.alive {
             continue;
         }
         let mut pos = feet_of(&tf, SPRITE_OFFSET_Y);
-        let (alert, dx) = match player_feet {
+        let stunned = mook.stun > 0.0;
+        if stunned {
+            mook.stun = (mook.stun - dt).max(0.0);
+        }
+        // Hologram decoys and the hero are equally valid alert targets.
+        let target = if stunned {
+            None
+        } else {
+            targets.iter().copied().min_by(|a, b| {
+                a.distance_squared(pos)
+                    .partial_cmp(&b.distance_squared(pos))
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+        };
+        let (alert, dx) = match target {
             Some(p) => {
                 let d = p - pos;
                 (d.x.abs() < 180.0 && d.y.abs() < 90.0, d.x)
@@ -686,7 +706,9 @@ pub fn update_mooks(
             None => (false, 0.0),
         };
         let mut dir = 0.0;
-        if alert {
+        if stunned {
+            // FlashBang stun: stand still, no firing.
+        } else if alert {
             if dx.abs() > 2.0 {
                 mook.facing = dx.signum();
             }
@@ -946,6 +968,19 @@ pub fn update_rescue(
 
 /// Grenade `Grenade.Death` damage: 25 damage, 48 px range kills Mooks and
 /// damages PureEvil; friendly fire is off.
+pub fn apply_flash_stun(
+    mut events: MessageReader<crate::player::FlashStun>,
+    mut mooks: Query<(&mut Mook, &Transform)>,
+) {
+    for ev in events.read() {
+        for (mut mook, tf) in &mut mooks {
+            if mook.alive && tf.translation.truncate().distance(ev.pos) <= ev.radius {
+                mook.stun = 3.0;
+            }
+        }
+    }
+}
+
 pub fn apply_explosions(
     mut commands: Commands,
     mut events: MessageReader<crate::player::Explosion>,
@@ -996,6 +1031,7 @@ mod tests {
         let spawn_grid = grid.clone();
         let mut app = App::new();
         app.add_message::<crate::player::Explosion>();
+        app.add_message::<crate::player::FlashStun>();
         app.insert_resource(images);
         app.insert_resource(Time::<()>::default());
         app.insert_resource(grid);
@@ -1660,6 +1696,7 @@ mod tests {
                 home_x: target.x,
                 patrol_dir: 1.0,
                 gun: Entity::PLACEHOLDER,
+                stun: 0.0,
             },
             Transform::from_xyz(target.x, target.y, 0.0),
         ));
@@ -1824,6 +1861,7 @@ mod tests {
                         home_x: pos.x,
                         patrol_dir: 1.0,
                         gun,
+                        stun: 0.0,
                     },
                     Transform::from_xyz(pos.x, pos.y + 2.0, 0.0),
                 ))
@@ -1886,6 +1924,7 @@ mod tests {
                         home_x: pos.x,
                         patrol_dir: 1.0,
                         gun,
+                        stun: 0.0,
                     },
                     Transform::from_xyz(pos.x, pos.y + 2.0, 0.0),
                 ))
@@ -1913,6 +1952,43 @@ mod tests {
     }
 
     #[test]
+    fn flashbang_stun_pulse_blinds_nearby_mooks() {
+        let Some(level) = real_level() else {
+            return;
+        };
+        let mut app = spawn_world(level);
+        let pos = Vec2::new(200.0, 200.0);
+        let gun = app.world_mut().spawn(()).id();
+        let mook_e = app
+            .world_mut()
+            .spawn((
+                Mook {
+                    vel: Vec2::ZERO,
+                    facing: 1.0,
+                    grounded: true,
+                    frame: 0,
+                    frame_counter: 0.0,
+                    gun_frame: 0,
+                    fire_timer: 0.0,
+                    fire_anim: 0.0,
+                    alive: true,
+                    home_x: pos.x,
+                    patrol_dir: 1.0,
+                    gun,
+                    stun: 0.0,
+                },
+                Transform::from_xyz(pos.x, pos.y + 2.0, 0.0),
+            ))
+            .id();
+        app.world_mut()
+            .resource_mut::<Messages<crate::player::FlashStun>>()
+            .write(crate::player::FlashStun { pos, radius: 48.0 });
+        app.add_systems(Update, apply_flash_stun);
+        app.update();
+        assert_eq!(app.world().get::<Mook>(mook_e).unwrap().stun, 3.0);
+    }
+
+    #[test]
     fn freed_hobro_rescue_animation_grants_life_and_queues_swap() {
         let Some(level) = real_level() else {
             return;
@@ -1927,6 +2003,7 @@ mod tests {
         let hud = HudSprites::load(&root, &mut images, &crate::assets::bro_defs::BROS[0]);
         let mut app = App::new();
         app.add_message::<crate::player::Explosion>();
+        app.add_message::<crate::player::FlashStun>();
         app.insert_resource(images);
         app.insert_resource(Time::<()>::default());
         app.insert_resource(grid);

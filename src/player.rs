@@ -1176,6 +1176,13 @@ pub struct DelayExplosion {
 }
 
 /// Explosion event emitted when a grenade fuse ends (`Grenade.Death`).
+/// FlashBang stun pulse (does not damage, blinds Mooks in radius).
+#[derive(Message)]
+pub struct FlashStun {
+    pub pos: Vec2,
+    pub radius: f32,
+}
+
 #[derive(Message)]
 pub struct Explosion {
     pub pos: Vec2,
@@ -1189,6 +1196,7 @@ pub fn update_grenades(
     time: Res<Time>,
     grid: Res<TerrainGrid>,
     mut booms: MessageWriter<Explosion>,
+    mut stuns: MessageWriter<FlashStun>,
     mut flash: Option<ResMut<crate::flow::ScreenFlash>>,
     sprites: Option<Res<PlayerSprites>>,
     mut q: Query<(Entity, &mut Grenade, &mut Transform, &Sprite)>,
@@ -1235,11 +1243,21 @@ pub fn update_grenades(
             next.x < -32.0 || next.y < -64.0 || next.x > world.x + 32.0 || next.y > world.y + 64.0;
         if g.life <= 0.0 || out || detonate {
             if g.life <= 0.0 || detonate {
-                booms.write(Explosion {
-                    pos: next,
-                    radius: def.range,
-                    damage: def.damage,
-                });
+                if def.class == "FlashBang" {
+                    if let Some(flash) = flash.as_mut() {
+                        flash.timer = 0.25;
+                    }
+                    stuns.write(FlashStun {
+                        pos: next,
+                        radius: def.range,
+                    });
+                } else {
+                    booms.write(Explosion {
+                        pos: next,
+                        radius: def.range,
+                        damage: def.damage,
+                    });
+                }
                 match def.class {
                     "GrenadeCluster" => {
                         // GrenadeCluster splits into three short-fuse bomblets.
@@ -1274,11 +1292,6 @@ pub fn update_grenades(
                             ));
                         }
                     }
-                    "FlashBang" => {
-                        if let Some(flash) = flash.as_mut() {
-                            flash.timer = 0.25;
-                        }
-                    }
                     "GrenadeHologram" => {
                         let image = sprites.as_ref().map(|s| s.body.clone()).unwrap_or_default();
                         commands.spawn((
@@ -1294,14 +1307,52 @@ pub fn update_grenades(
                         ));
                     }
                     "GrenadeAirstrike" => {
-                        for (i, dx) in [-40.0_f32, 0.0, 40.0].into_iter().enumerate() {
+                        // Three falling rockets from above the camera.
+                        let world = grid.world_size();
+                        let top = (next.y + 160.0).min(world.y - 16.0);
+                        let airstrike_def = bro_defs::ProjectileDef {
+                            class: "Rocket",
+                            sprite: def.sprite,
+                            frame_w: def.frame_w,
+                            frame_h: def.frame_h,
+                            frames: def.frames,
+                            draw_w: def.draw_w,
+                            draw_h: def.draw_h,
+                            damage: 25,
+                            life: 2.0,
+                            size: 8.0,
+                            affect_scenery: true,
+                            wide: false,
+                            horizontal: false,
+                            explode_range: 48.0,
+                            gravity: 0.0,
+                            bounce_x: 0.0,
+                            bounce_y: 0.0,
+                            friction: 0.0,
+                            max_penetrations: 0,
+                        };
+                        let image = sprites
+                            .as_ref()
+                            .and_then(|s| s.special.clone())
+                            .unwrap_or_default();
+                        for dx in [-40.0_f32, 0.0, 40.0] {
+                            let x = (next.x + dx).clamp(8.0, world.x - 8.0);
                             commands.spawn((
-                                DelayExplosion {
-                                    timer: 0.25 + 0.15 * i as f32,
-                                    radius: 32.0,
-                                    damage: 25,
+                                Bullet {
+                                    vel: Vec2::new(0.0, -420.0),
+                                    life: airstrike_def.life,
+                                    anim_time: 0.0,
+                                    def: airstrike_def,
+                                    pierce_left: 1,
+                                    hit_cooldown: 0.0,
                                 },
-                                Transform::from_xyz(next.x + dx, next.y, Z_BULLET - 0.2),
+                                Sprite {
+                                    image: image.clone(),
+                                    rect: Some(Rect::new(0.0, 0.0, def.frame_w, def.frame_h)),
+                                    custom_size: Some(Vec2::new(def.draw_w, def.draw_h)),
+                                    ..default()
+                                },
+                                Transform::from_xyz(x, top, Z_BULLET),
                             ));
                         }
                     }
@@ -1714,6 +1765,7 @@ mod tests {
         grid.cells[0][1] = 2;
         let mut app = App::new();
         app.add_message::<Explosion>();
+        app.add_message::<FlashStun>();
         app.insert_resource(grid);
         app.insert_resource(Time::<()>::default());
         app.insert_resource(crate::flow::ScreenFlash::default());
@@ -1800,6 +1852,7 @@ mod tests {
         }
         let mut app = App::new();
         app.add_message::<Explosion>();
+        app.add_message::<FlashStun>();
         app.insert_resource(grid);
         app.insert_resource(Time::<()>::default());
         app.insert_resource(crate::flow::ScreenFlash::default());
@@ -1871,6 +1924,13 @@ mod tests {
         ));
         app.update();
         assert!(app.world().resource::<crate::flow::ScreenFlash>().timer > 0.0);
+        let stuns: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<FlashStun>>()
+            .drain()
+            .collect();
+        assert_eq!(stuns.len(), 1, "FlashBang emits a stun pulse");
+        assert_eq!(stuns[0].radius, 48.0);
 
         // Hologram grenade spawns a temporary decoy of the active bro.
         let hologram = bro_defs::BROS[9].special;
@@ -1889,6 +1949,30 @@ mod tests {
         app.update();
         let mut dq = app.world_mut().query::<&HologramDecoy>();
         assert!(dq.iter(app.world()).count() >= 1, "hologram decoy spawned");
+
+        // Airstrike spawns three falling rockets above the blast.
+        let airstrike = bro_defs::BROS[3].special;
+        assert_eq!(airstrike.class, "GrenadeAirstrike");
+        app.world_mut().spawn((
+            Grenade {
+                vel: Vec2::ZERO,
+                life: 0.01,
+                spin: 0.0,
+                def: airstrike,
+                stuck: false,
+            },
+            Sprite::default(),
+            Transform::from_xyz(72.0, 60.0, 0.0),
+        ));
+        app.update();
+        let mut bq = app.world_mut().query::<&Bullet>();
+        let rockets: Vec<_> = bq.iter(app.world()).collect();
+        assert_eq!(rockets.len(), 3, "airstrike spawns 3 falling rockets");
+        assert!(
+            rockets
+                .iter()
+                .all(|b| b.vel.y < 0.0 && b.def.explode_range == 48.0)
+        );
     }
 
     #[test]

@@ -26,9 +26,9 @@ use assets::bro_defs;
 use assets::{HudSprites, L1Background, L1TerrainSprites, PlayerSprites, local_assets_dir};
 use cutscene::{CutsceneQueue, CutsceneState, SeenIntros, start_cutscene, update_cutscene};
 use doodads::{
-    DoodadSprites, apply_explosions, resolve_doodad_hits, spawn_doodads, update_checkpoint_flags,
-    update_checkpoints, update_enemy_bullets, update_mooks, update_pure_evil, update_rescue,
-    update_saveme_bubbles,
+    DoodadSprites, apply_explosions, apply_flash_stun, resolve_doodad_hits, spawn_doodads,
+    update_checkpoint_flags, update_checkpoints, update_enemy_bullets, update_mooks,
+    update_pure_evil, update_rescue, update_saveme_bubbles,
 };
 use flow::{MissionFail, ScreenFlash, restart_level, update_mission_fail, update_screen_flash};
 use hud::{spawn_hud, update_hud_pips};
@@ -40,7 +40,7 @@ use parallax::{
     update_parallax_layers,
 };
 use player::{
-    ActiveBroDef, Explosion, PendingBroSwitch, PlayerLives, apply_bro_switch, cycle_bro,
+    ActiveBroDef, Explosion, FlashStun, PendingBroSwitch, PlayerLives, apply_bro_switch, cycle_bro,
     follow_camera, spawn_player, update_bullets, update_delay_explosions, update_grenades,
     update_hologram_decoys, update_player, update_player_bubble, update_player_life,
 };
@@ -64,6 +64,7 @@ fn main() {
         )
         .init_resource::<PlayerInput>()
         .add_message::<Explosion>()
+        .add_message::<FlashStun>()
         .add_systems(Startup, (maximize_window, setup))
         .add_systems(
             Update,
@@ -98,6 +99,7 @@ fn main() {
                     update_mission_fail,
                     update_screen_flash,
                     restart_level,
+                    apply_flash_stun,
                     apply_explosions,
                     follow_camera,
                     update_parallax_layers,
