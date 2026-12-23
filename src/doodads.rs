@@ -866,6 +866,7 @@ mod tests {
             body: Handle::default(),
             gun: Handle::default(),
             bullet: Handle::default(),
+            indicator: Handle::default(),
         });
         app.add_systems(
             Update,

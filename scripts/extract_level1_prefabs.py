@@ -669,7 +669,10 @@ def main() -> None:
         arr = tt.get(fld) or []
         for i, ptr in enumerate(arr):
             root = R.resolve(th, ptr)
-            add(cname, collect_prefab(root), f"{fld.lower()}_{i}", prefab_parallax(root))
+            # Tree prefabs carry three `Seagull` child sprites animated by
+            # their own script; baking them leaves white gulls stuck on palms.
+            skip = ("Seagull",) if fld == "trees" else ()
+            add(cname, collect_prefab(root, skip_names=skip), f"{fld.lower()}_{i}", prefab_parallax(root))
 
     # --- Checkpoint pole + flag animation frames ---
     flag_tex = None
@@ -710,6 +713,15 @@ def main() -> None:
                 defs["TRUCK"] = [
                     ("props/truck.rgba", -46.0, -1.0, 96.0, 64.0, 0.0, 0.0)
                 ]
+                break
+
+    # --- Player indicator bubble (`Player1Bubble`, sprite "p1" frame 11) ---
+    for o in R.env.objects:
+        if o.type.name == "Texture2D":
+            d = o.read()
+            if getattr(d, "m_Name", None) == "p1":
+                im = d.image.convert("RGBA")
+                save_rgba("props/p1_bubble.rgba", im.crop((352, 0, 384, 32)))
                 break
 
     # --- Bro cage (occupied + broken) ---

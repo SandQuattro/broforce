@@ -230,6 +230,7 @@ pub struct RambroSprites {
     pub body: Handle<Image>,
     pub gun: Handle<Image>,
     pub bullet: Handle<Image>,
+    pub indicator: Handle<Image>,
 }
 
 impl RambroSprites {
@@ -238,6 +239,7 @@ impl RambroSprites {
             body: images.add(load_image(root, "bros/rambro_body.rgba", false)),
             gun: images.add(load_image(root, "bros/rambro_gun.rgba", false)),
             bullet: images.add(load_image(root, "bros/rambro_bullet.rgba", false)),
+            indicator: images.add(load_image(root, "props/p1_bubble.rgba", false)),
         }
     }
 }

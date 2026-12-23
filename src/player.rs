@@ -335,6 +335,19 @@ pub fn spawn_player(commands: &mut Commands, sprites: &RambroSprites, level: &Le
         },
         Transform::from_xyz(spawn.x, spawn.y + SPRITE_OFFSET_Y, Z_PLAYER + 0.1),
     ));
+    // `Player1Bubble` is a child of the hero at local (1, 15) in original
+    // feet-space; our transform is already feet + SPRITE_OFFSET_Y (15).
+    commands.entity(body).with_children(|parent| {
+        parent.spawn((
+            Sprite {
+                image: sprites.indicator.clone(),
+                custom_size: Some(Vec2::splat(32.0)),
+                ..default()
+            },
+            // SpriteSM vertices span local y 0..32 (origin at bottom).
+            Transform::from_xyz(1.0, 16.0, 1.0),
+        ));
+    });
     body
 }
 
@@ -959,6 +972,7 @@ mod tests {
             body: Handle::default(),
             gun: Handle::default(),
             bullet: Handle::default(),
+            indicator: Handle::default(),
         });
         app.add_systems(Update, update_player);
         app.world_mut().spawn((
