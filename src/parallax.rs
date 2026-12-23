@@ -23,15 +23,19 @@ pub const START_CAMERA: Vec2 = Vec2::new(VIEW_HALF_WIDTH, 168.0);
 // Original: sky 216, scatter clouds 95..98, parallax3 79..80, cloud doodads
 // 75..76, parallax2 60, parallax1 55..56, foliage 51, background trees 48,
 // background bushes 46.
-pub const Z_SKY: f32 = -320.0;
-pub const Z_CLOUD_SCATTER: f32 = -300.0;
-pub const Z_PARALLAX3: f32 = -260.0;
-pub const Z_CLOUDS: f32 = -240.0;
-pub const Z_PARALLAX2: f32 = -210.0;
-pub const Z_PARALLAX1: f32 = -190.0;
-pub const Z_FOLIAGE_BG: f32 = -175.0;
-pub const Z_TREES_BG: f32 = -165.0;
-pub const Z_BUSHES_BG: f32 = -155.0;
+pub const Z_SKY: f32 = -420.0;
+pub const Z_CLOUD_SCATTER: f32 = -400.0;
+pub const Z_PARALLAX3: f32 = -360.0;
+pub const Z_CLOUDS: f32 = -340.0;
+pub const Z_PARALLAX2: f32 = -310.0;
+pub const Z_PARALLAX1: f32 = -290.0;
+pub const Z_FOLIAGE_BG: f32 = -275.0;
+pub const Z_TREES_BG: f32 = -265.0;
+pub const Z_BUSHES_BG: f32 = -255.0;
+
+/// Bevy sorts 2D sprites by z only with an unstable sort; a per-sprite z
+/// offset keeps overlapping parallax pieces in deterministic spawn order.
+const Z_UNIQUE_STEP: f32 = 1e-4;
 
 /// `ParallaxController.parallaxXOffset` (negative drifts layers like wind).
 #[derive(Resource, Default)]
@@ -79,7 +83,10 @@ fn spawn_piece(
     z: f32,
     camera: Vec2,
     follow: bool,
+    seq: &mut u32,
 ) {
+    let z = z + (*seq as f32) * Z_UNIQUE_STEP;
+    *seq += 1;
     let sprite = Sprite {
         image: piece.image.clone(),
         custom_size: Some(piece.size),
@@ -102,7 +109,13 @@ fn spawn_piece(
     }
 }
 
-fn spawn_scatter_clouds(commands: &mut Commands, clouds: &[L1Piece], camera: Vec2, rng: &mut Lcg) {
+fn spawn_scatter_clouds(
+    commands: &mut Commands,
+    clouds: &[L1Piece],
+    camera: Vec2,
+    rng: &mut Lcg,
+    seq: &mut u32,
+) {
     // `Map.SetupBlocksCoroutine`, `cloudScatterType == 2` branch:
     // 5 rows × one instance of every `parallaxClouds` prefab.
     for row in 0..5 {
@@ -117,6 +130,7 @@ fn spawn_scatter_clouds(commands: &mut Commands, clouds: &[L1Piece], camera: Vec
                 Z_CLOUD_SCATTER - row as f32 * 0.1 - i as f32 * 0.01,
                 camera,
                 true,
+                seq,
             );
         }
     }
@@ -145,13 +159,16 @@ pub fn spawn_background(
     doodads: &[Doodad],
     camera: Vec2,
 ) {
+    let mut seq = 0u32;
     // Sky: instantiated at (0, 600) then `SetFollow(followCamera)` with factor (1, 1).
     if let Some(sky) = &bg.sky {
+        let z = Z_SKY + (seq as f32) * Z_UNIQUE_STEP;
+        seq += 1;
         let layer = ParallaxLayer {
             base: Vec2::new(0.0, 600.0),
             factor: sky.parallax,
             center: sky.center,
-            z: Z_SKY,
+            z,
         };
         let pos = layer.sprite_position(camera, 0.0);
         commands.spawn((
@@ -160,13 +177,13 @@ pub fn spawn_background(
                 custom_size: Some(sky.size),
                 ..default()
             },
-            Transform::from_xyz(pos.x, pos.y, Z_SKY),
+            Transform::from_xyz(pos.x, pos.y, z),
             layer,
         ));
     }
 
     let mut rng = Lcg::new(0x4252_4F46_4F52_4345);
-    spawn_scatter_clouds(commands, &bg.parallax_clouds, camera, &mut rng);
+    spawn_scatter_clouds(commands, &bg.parallax_clouds, camera, &mut rng, &mut seq);
 
     for d in doodads {
         let (list, z): (&[L1Piece], f32) = match d.dtype {
@@ -188,7 +205,7 @@ pub fn spawn_background(
         // Parallax3/2/1 and Cloud call SetFollow explicitly; foliage's prefab
         // ParallaxFollow starts from SortOfFollow; both follow the camera.
         // TreeBackground and TreeBushBackground are static prefabs.
-        spawn_piece(commands, piece, base, z, camera, true);
+        spawn_piece(commands, piece, base, z, camera, true, &mut seq);
     }
 }
 

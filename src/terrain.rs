@@ -16,10 +16,17 @@ use crate::assets::{L1Piece, L1TerrainSprites};
 use crate::level::LevelData;
 use crate::parallax::TILE;
 
-pub const Z_TERRAIN: f32 = -100.0;
-pub const Z_BACKWALL: f32 = -112.0;
-pub const Z_TILE_OVERLAY: f32 = Z_TERRAIN + 3.0;
-pub const Z_FOREGROUND_DOODADS: f32 = -101.0;
+pub const Z_TERRAIN: f32 = -160.0;
+pub const Z_BACKWALL: f32 = -180.0;
+pub const Z_TILE_OVERLAY: f32 = Z_TERRAIN + 20.0;
+pub const Z_FOREGROUND_DOODADS: f32 = -170.0;
+
+/// Bevy sorts 2D sprites by z only with an unstable sort, so two overlapping
+/// sprites sharing a z may swap draw order whenever the visible set changes
+/// (as the camera moves). Every spawned piece gets a monotonically increasing
+/// z offset smaller than the gap between layers to keep draw order stable and
+/// deterministic in spawn order.
+const Z_UNIQUE_STEP: f32 = 1e-4;
 
 /// GroundTypes accepted by `Map.IsBlockSolidTerrain` as solid terrain.
 const SOLID_TERRAIN_TYPES: &[u8] = &[
@@ -412,7 +419,9 @@ impl Rng {
     }
 }
 
-fn spawn_piece(commands: &mut Commands, piece: &L1Piece, pos: Vec2, z: f32) {
+fn spawn_piece(commands: &mut Commands, piece: &L1Piece, pos: Vec2, z: f32, seq: &mut u32) {
+    let z = z + (*seq as f32) * Z_UNIQUE_STEP;
+    *seq += 1;
     commands.spawn((
         Sprite {
             image: piece.image.clone(),
@@ -429,9 +438,10 @@ fn spawn_random(
     cell: Vec2,
     z: f32,
     rng: &mut Rng,
+    seq: &mut u32,
 ) -> bool {
     if let Some(piece) = rng.pick(list) {
-        spawn_piece(commands, piece, cell, z);
+        spawn_piece(commands, piece, cell, z, seq);
         true
     } else {
         false
@@ -440,8 +450,14 @@ fn spawn_random(
 
 /// `DirtBlock.ShowTopEdge` / `ShowLeftEdge` / `ShowRightEdge` / `ShowBottomEdge`
 /// for intact blocks: instantiate a random border piece from the foreground set.
-fn show_edge(commands: &mut Commands, list: &[L1Piece], cell: Vec2, rng: &mut Rng) -> bool {
-    spawn_random(commands, list, cell, Z_TILE_OVERLAY, rng)
+fn show_edge(
+    commands: &mut Commands,
+    list: &[L1Piece],
+    cell: Vec2,
+    rng: &mut Rng,
+    seq: &mut u32,
+) -> bool {
+    spawn_random(commands, list, cell, Z_TILE_OVERLAY, rng, seq)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -458,6 +474,7 @@ fn dirt_show_foreground(
     third: bool,
     add_decorations: bool,
     rng: &mut Rng,
+    seq: &mut u32,
 ) {
     let (ix, iy) = (x as i32, y as i32);
     let cell = Vec2::new(x as f32 * TILE, y as f32 * TILE);
@@ -475,29 +492,50 @@ fn dirt_show_foreground(
 
     if third {
         if local4 {
-            show_edge(commands, &set.top_edges, cell, rng);
+            show_edge(commands, &set.top_edges, cell, rng, seq);
         }
         if local6 {
-            show_edge(commands, &set.left_edges, cell, rng);
+            show_edge(commands, &set.left_edges, cell, rng, seq);
         }
         if local7 {
-            show_edge(commands, &set.right_edges, cell, rng);
+            show_edge(commands, &set.right_edges, cell, rng, seq);
         }
         if local5 {
-            show_edge(commands, &set.bottom_edges, cell, rng);
+            show_edge(commands, &set.bottom_edges, cell, rng, seq);
         }
     } else if local4 {
         // Top is open: grass/rim decoration and optional surface dressing.
         if effective_gt == 2 {
             effective_gt = 0;
         }
-        spawn_random(commands, &set.top_edges_open, cell, Z_TILE_OVERLAY, rng);
+        spawn_random(
+            commands,
+            &set.top_edges_open,
+            cell,
+            Z_TILE_OVERLAY,
+            rng,
+            seq,
+        );
         if add_decorations {
             if local7 && !set.right_edges_open.is_empty() {
-                spawn_random(commands, &set.right_edges_open, cell, Z_TILE_OVERLAY, rng);
+                spawn_random(
+                    commands,
+                    &set.right_edges_open,
+                    cell,
+                    Z_TILE_OVERLAY,
+                    rng,
+                    seq,
+                );
             }
             if local6 && !set.left_edges_open.is_empty() {
-                spawn_random(commands, &set.left_edges_open, cell, Z_TILE_OVERLAY, rng);
+                spawn_random(
+                    commands,
+                    &set.left_edges_open,
+                    cell,
+                    Z_TILE_OVERLAY,
+                    rng,
+                    seq,
+                );
             }
             if rng.pseudo(x, y, 87) > 0.7 && !set.top_decorations.is_empty() {
                 let right_block_gt = if grid.raw(ix + 1, iy) != 0 {
@@ -514,31 +552,31 @@ fn dirt_show_foreground(
                 } else {
                     &set.top_decorations
                 };
-                spawn_random(commands, list, cell, Z_TILE_OVERLAY, rng);
+                spawn_random(commands, list, cell, Z_TILE_OVERLAY, rng, seq);
             }
         }
         // Side/bottom border edges use compatibility (local2/3/1).
         if !local2 {
-            show_edge(commands, &set.left_edges, cell, rng);
+            show_edge(commands, &set.left_edges, cell, rng, seq);
         }
         if !local3 {
-            show_edge(commands, &set.right_edges, cell, rng);
+            show_edge(commands, &set.right_edges, cell, rng, seq);
         }
         if !local1 {
-            show_edge(commands, &set.bottom_edges, cell, rng);
+            show_edge(commands, &set.bottom_edges, cell, rng, seq);
         }
     } else {
         if !local0 {
-            show_edge(commands, &set.top_edges, cell, rng);
+            show_edge(commands, &set.top_edges, cell, rng, seq);
         }
         if !local2 {
-            show_edge(commands, &set.left_edges, cell, rng);
+            show_edge(commands, &set.left_edges, cell, rng, seq);
         }
         if !local3 {
-            show_edge(commands, &set.right_edges, cell, rng);
+            show_edge(commands, &set.right_edges, cell, rng, seq);
         }
         if !local1 {
-            show_edge(commands, &set.bottom_edges, cell, rng);
+            show_edge(commands, &set.bottom_edges, cell, rng, seq);
         }
     }
 
@@ -549,8 +587,9 @@ fn dirt_show_foreground(
             commands,
             &set.bottom_decorations,
             cell,
-            Z_TERRAIN + 0.5,
+            Z_TERRAIN + 10.0,
             rng,
+            seq,
         );
     }
 
@@ -564,7 +603,7 @@ fn dirt_show_foreground(
             rng.pick(&set.solid_deeps)
         };
         if let Some(piece) = centre {
-            spawn_piece(commands, piece, cell, Z_TERRAIN);
+            spawn_piece(commands, piece, cell, Z_TERRAIN, seq);
         }
     }
 }
@@ -600,6 +639,7 @@ fn spawn_brick_body(
     x: usize,
     y: usize,
     rng: &mut Rng,
+    seq: &mut u32,
 ) {
     let (ix, iy) = (x as i32, y as i32);
     let mut mask = 0u8;
@@ -620,7 +660,7 @@ fn spawn_brick_body(
     }
     let cell = Vec2::new(x as f32 * TILE, y as f32 * TILE);
     if let Some(piece) = pick_background_mask(set, mask, x, y, rng) {
-        spawn_piece(commands, piece, cell, Z_TERRAIN);
+        spawn_piece(commands, piece, cell, Z_TERRAIN, seq);
     }
 }
 
@@ -633,6 +673,7 @@ fn spawn_backwall(
     x: usize,
     y: usize,
     rng: &mut Rng,
+    seq: &mut u32,
 ) {
     let (ix, iy) = (x as i32, y as i32);
     let mut mask = 0u8;
@@ -653,7 +694,7 @@ fn spawn_backwall(
     }
     let cell = Vec2::new(x as f32 * TILE, y as f32 * TILE);
     if let Some(piece) = pick_background_mask(set, mask, x, y, rng) {
-        spawn_piece(commands, piece, cell, Z_BACKWALL);
+        spawn_piece(commands, piece, cell, Z_BACKWALL, seq);
     }
 }
 
@@ -665,6 +706,7 @@ fn spawn_big_block(
     x: usize,
     y: usize,
     rng: &mut Rng,
+    seq: &mut u32,
 ) {
     let (ix, iy) = (x as i32, y as i32);
     // FindBigBlockFirstCollumn(18) / FindBigBlockTopRow(18) for a 2x2 cluster.
@@ -687,7 +729,7 @@ fn spawn_big_block(
     };
     let cell = Vec2::new(x as f32 * TILE, y as f32 * TILE);
     if let Some(piece) = rng.pick(list) {
-        spawn_piece(commands, piece, cell, Z_TERRAIN);
+        spawn_piece(commands, piece, cell, Z_TERRAIN, seq);
     }
     dirt_show_foreground(
         commands,
@@ -699,6 +741,7 @@ fn spawn_big_block(
         true,
         true,
         rng,
+        seq,
     );
 }
 
@@ -709,6 +752,7 @@ pub fn spawn_terrain(
     level: &LevelData,
 ) {
     let mut rng = Rng::new();
+    let mut seq = 0u32;
     let sets = &art.sets;
 
     // Background walls first (behind every foreground tile).
@@ -716,8 +760,8 @@ pub fn spawn_terrain(
         for x in 0..grid.width {
             let back = grid.back_raw(x as i32, y as i32);
             match back {
-                7 => spawn_backwall(commands, grid, &sets.earth_back, x, y, &mut rng),
-                9 => spawn_backwall(commands, grid, &sets.brick_back, x, y, &mut rng),
+                7 => spawn_backwall(commands, grid, &sets.earth_back, x, y, &mut rng, &mut seq),
+                9 => spawn_backwall(commands, grid, &sets.brick_back, x, y, &mut rng, &mut seq),
                 _ => {}
             }
         }
@@ -771,11 +815,12 @@ pub fn spawn_terrain(
                     false,
                     true,
                     &mut rng,
+                    &mut seq,
                 ),
                 2 => {
                     // BrickBlock.ShowForeground(false, true, false):
                     // foregroundBrickPrefabs body + brick surface overlays.
-                    spawn_brick_body(commands, grid, &sets.brick_body, x, y, &mut rng);
+                    spawn_brick_body(commands, grid, &sets.brick_body, x, y, &mut rng, &mut seq);
                     dirt_show_foreground(
                         commands,
                         grid,
@@ -786,11 +831,12 @@ pub fn spawn_terrain(
                         true,
                         true,
                         &mut rng,
+                        &mut seq,
                     );
                 }
                 4 => {
                     if let Some(bridge) = &art.bridge {
-                        spawn_piece(commands, bridge, cell, Z_TERRAIN + 0.02);
+                        spawn_piece(commands, bridge, cell, Z_TERRAIN + 5.0, &mut seq);
                     }
                 }
                 6 => {
@@ -814,19 +860,19 @@ pub fn spawn_terrain(
                         sets.ladder_top_alone.first()
                     };
                     if let Some(piece) = piece {
-                        spawn_piece(commands, piece, cell, Z_TERRAIN);
+                        spawn_piece(commands, piece, cell, Z_TERRAIN, &mut seq);
                     }
                 }
-                8 => spawn_big_block(commands, grid, art, x, y, &mut rng),
+                8 => spawn_big_block(commands, grid, art, x, y, &mut rng, &mut seq),
                 16 => {
                     let variant = barrel_variants[x][y];
                     if let Some(piece) = sets.barrels.get(variant) {
-                        spawn_piece(commands, piece, cell, Z_TERRAIN);
+                        spawn_piece(commands, piece, cell, Z_TERRAIN, &mut seq);
                     }
                 }
                 18 => {
                     if let Some(piece) = sets.wood.first() {
-                        spawn_piece(commands, piece, cell, Z_TERRAIN);
+                        spawn_piece(commands, piece, cell, Z_TERRAIN, &mut seq);
                     }
                 }
                 21 => dirt_show_foreground(
@@ -839,6 +885,7 @@ pub fn spawn_terrain(
                     false,
                     false,
                     &mut rng,
+                    &mut seq,
                 ),
                 43 => dirt_show_foreground(
                     commands,
@@ -850,6 +897,7 @@ pub fn spawn_terrain(
                     false,
                     false,
                     &mut rng,
+                    &mut seq,
                 ),
                 _ => {}
             }
@@ -874,7 +922,7 @@ pub fn spawn_terrain(
         }
         let piece = &list[d.variant_index(list.len())];
         let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
-        spawn_piece(commands, piece, pos, z);
+        spawn_piece(commands, piece, pos, z, &mut seq);
     }
 }
 
@@ -1118,5 +1166,43 @@ mod tests {
         assert_eq!(grid.ladder_below_feet(Vec2::new(32.0, 8.0)), None);
         assert!(grid.wall_touching(Vec2::new(35.0, 12.0), Vec2::new(5.0, 9.5), 1));
         assert!(!grid.wall_touching(Vec2::new(35.0, 12.0), Vec2::new(5.0, 9.5), -1));
+    }
+    #[test]
+    fn real_level1a_sprites_have_unique_z_for_stable_draw_order() {
+        let path = crate::assets::local_assets_dir().join("levels/level1a.full");
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            return; // assets/local is a gitignored local cache
+        };
+        let level = crate::level::parse_level(&text).expect("level1a parses");
+        let grid = TerrainGrid::from_level(&level);
+        let mut images = Assets::<Image>::default();
+        let art = L1TerrainSprites::load(&crate::assets::local_assets_dir(), &mut images);
+
+        let mut app = App::new();
+        app.insert_resource(images);
+        app.add_systems(Startup, move |mut commands: Commands| {
+            spawn_terrain(&mut commands, &art, &grid, &level);
+        });
+        app.update();
+
+        let world = app.world_mut();
+        let mut query = world.query::<(&Sprite, &Transform)>();
+        let mut zs: Vec<u32> = query
+            .iter(world)
+            .map(|(_, tf)| tf.translation.z.to_bits())
+            .collect();
+        assert!(
+            zs.len() > 500,
+            "terrain spawned many sprites ({})",
+            zs.len()
+        );
+        let total = zs.len();
+        zs.sort_unstable();
+        zs.dedup();
+        assert_eq!(
+            zs.len(),
+            total,
+            "every terrain sprite must have a unique z so draw order never flips"
+        );
     }
 }
