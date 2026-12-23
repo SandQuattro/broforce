@@ -224,6 +224,26 @@ impl L1TerrainSprites {
     }
 }
 
+/// Original HUD textures: Rambro portrait, grenade pip and 04B_11 text.
+#[derive(Resource, Clone)]
+pub struct HudSprites {
+    pub avatar: Handle<Image>,
+    pub grenade: Handle<Image>,
+    pub lives_text: Handle<Image>,
+    pub white: Handle<Image>,
+}
+
+impl HudSprites {
+    pub fn load(root: &Path, images: &mut Assets<Image>) -> Self {
+        Self {
+            avatar: images.add(load_image(root, "props/hud_avatar_rambo.rgba", false)),
+            grenade: images.add(load_image(root, "props/hud_grenade.rgba", false)),
+            lives_text: images.add(load_image(root, "props/hud_lives_text.rgba", false)),
+            white: images.add(rgba_to_image(1, 1, vec![255, 255, 255, 255], false)),
+        }
+    }
+}
+
 /// Original Rambro sprite sheets and friendly bullet texture.
 #[derive(Resource, Clone)]
 pub struct RambroSprites {

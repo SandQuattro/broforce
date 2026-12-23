@@ -16,13 +16,14 @@ Usage:
 
 from __future__ import annotations
 
+import io
 import math
 import struct
 from collections import defaultdict
 from pathlib import Path
 
 import UnityPy
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets" / "local"
@@ -714,6 +715,36 @@ def main() -> None:
                     ("props/truck.rgba", -46.0, -1.0, 96.0, 64.0, 0.0, 0.0)
                 ]
                 break
+
+    # --- HUD sprites: Rambro portrait, grenade icon and 04B_11 lives text ---
+    for o in R.env.objects:
+        if o.type.name == "Texture2D":
+            d = o.read()
+            nm = getattr(d, "m_Name", None)
+            if nm == "avatar_rambo 1":
+                save_rgba("props/hud_avatar_rambo.rgba", d.image.convert("RGBA").crop((0, 0, 32, 64)))
+            elif nm == "Rambro":
+                # HUD GrenadeIcon uses material `Rambro` texture (Rambro's
+                # green grenade), not the white `grenadeIcon` fallback.
+                save_rgba("props/hud_grenade.rgba", d.image.convert("RGBA").crop((0, 0, 16, 16)))
+    for o in R.env.objects:
+        if o.type.name != "Font":
+            continue
+        d = o.read()
+        if getattr(d, "m_Name", None) != "04B_11__":
+            continue
+        tt_font = o.read_typetree()
+        ttf = bytes(tt_font["m_FontData"])
+        font = ImageFont.truetype(io.BytesIO(ttf), 8)
+        mask = Image.new("L", (200, 20), 0)
+        ImageDraw.Draw(mask).text((0, 0), "LIVES 1", font=font, fill=255)
+        bb = mask.getbbox()
+        if bb is not None:
+            m = mask.crop(bb)
+            rgba = Image.new("RGBA", m.size, (255, 255, 255, 0))
+            rgba.putalpha(m)
+            save_rgba("props/hud_lives_text.rgba", rgba)
+        break
 
     # --- Player indicator bubble (`Player1Bubble`, sprite "p1" frame 11) ---
     for o in R.env.objects:

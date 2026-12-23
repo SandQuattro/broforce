@@ -1,0 +1,75 @@
+//! Bottom-left player HUD from `PlayerHUDPrefab` on the original UI camera.
+//!
+//! The original HUD lives on a separate `UICamera` with orthographicSize 128
+//! while the gameplay camera has orthographicSize ~130.052 (454 units across
+//! at 1728x990). UI world coordinates therefore render ~1.6% larger than
+//! gameplay world units; `K` converts the runtime layout into our camera-child
+//! coordinates.
+
+use bevy::prelude::*;
+
+use crate::assets::HudSprites;
+
+/// Gameplay half-height / original `UICamera` orthographicSize (128).
+const K: f32 = 130.052_08 / 128.0;
+
+pub fn spawn_hud(commands: &mut Commands, camera: Entity, sprites: &HudSprites) {
+    commands.entity(camera).with_children(|parent| {
+        // Portrait (avatar_rambo frame 0): SpriteSM centre is
+        // (-207.42, -96) relative to the UI camera centre, 32.1x64.1.
+        parent.spawn((
+            Sprite {
+                image: sprites.avatar.clone(),
+                custom_size: Some(Vec2::new(32.1, 64.1) * K),
+                ..default()
+            },
+            // Portrait renders in front of the blue/black HUD backing.
+            Transform::from_xyz(-207.42 * K, -96.0 * K, 506.0),
+        ));
+        // Blue `Frame (1)` behind the black backing: 129x27, 1.5 border.
+        parent.spawn((
+            Sprite {
+                image: sprites.white.clone(),
+                color: Color::srgba(0.0, 0.5, 1.0, 1.0),
+                custom_size: Some(Vec2::new(129.0, 27.0) * K),
+                ..default()
+            },
+            Transform::from_xyz(-168.42 * K, -116.0 * K, 501.0),
+        ));
+        // `Player no name backing` (UI texture stretched): black 126x24.
+        // Its bottom edge sits below the screen bottom like the original.
+        parent.spawn((
+            Sprite {
+                image: sprites.white.clone(),
+                color: Color::srgb(0.0, 0.0, 0.0),
+                custom_size: Some(Vec2::new(126.0, 24.4) * K),
+                ..default()
+            },
+            Transform::from_xyz(-168.42 * K, -116.2 * K, 502.0),
+        ));
+        // GrenadeIcon1..3 (4..6 inactive for Rambro), 10-unit pitch.
+        for i in 0..3 {
+            parent.spawn((
+                Sprite {
+                    image: sprites.grenade.clone(),
+                    custom_size: Some(Vec2::splat(16.0 * K)),
+                    ..default()
+                },
+                Transform::from_xyz(
+                    (-189.4 + i as f32 * 10.0) * K,
+                    -112.1 * K,
+                    503.0 + i as f32 * 0.1,
+                ),
+            ));
+        }
+        // `Player2 text lives`: TextMesh "LIVES 1" (04B_11 at 8px = 40x5).
+        parent.spawn((
+            Sprite {
+                image: sprites.lives_text.clone(),
+                custom_size: Some(Vec2::new(40.0, 5.0) * K),
+                ..default()
+            },
+            Transform::from_xyz(-175.5, -124.35, 504.0),
+        ));
+    });
+}

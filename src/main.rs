@@ -2,6 +2,7 @@
 
 mod assets;
 mod doodads;
+mod hud;
 mod input;
 mod level;
 mod parallax;
@@ -18,11 +19,12 @@ use bevy::{
     window::PrimaryWindow,
 };
 
-use assets::{L1Background, L1TerrainSprites, RambroSprites, local_assets_dir};
+use assets::{HudSprites, L1Background, L1TerrainSprites, RambroSprites, local_assets_dir};
 use doodads::{
     DoodadSprites, resolve_doodad_hits, spawn_doodads, update_checkpoint_flags, update_checkpoints,
     update_enemy_bullets, update_mooks, update_pure_evil, update_saveme_bubbles,
 };
+use hud::spawn_hud;
 use input::{PlayerInput, read_player_input};
 use level::parse_level;
 use parallax::{
@@ -115,6 +117,7 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     let bg = L1Background::load(&root, &mut images);
     let terrain_art = L1TerrainSprites::load(&root, &mut images);
     let rambro = RambroSprites::load(&root, &mut images);
+    let hud_sprites = HudSprites::load(&root, &mut images);
     let doodads = DoodadSprites::load(&root, &mut images);
     let grid = TerrainGrid::from_level(&level);
 
@@ -156,7 +159,9 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     if let Some(target) = offscreen {
         cam_cmd.insert(target);
     }
+    let cam_entity = cam_cmd.id();
 
+    spawn_hud(&mut commands, cam_entity, &hud_sprites);
     spawn_background(&mut commands, &bg, &level.doodads, initial_cam);
     spawn_terrain(&mut commands, &terrain_art, &grid, &level);
     spawn_player(&mut commands, &rambro, &level);
@@ -164,6 +169,7 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     commands.insert_resource(bg);
     commands.insert_resource(terrain_art);
     commands.insert_resource(rambro);
+    commands.insert_resource(hud_sprites);
     commands.insert_resource(doodads);
     commands.insert_resource(grid);
     commands.insert_resource(ParallaxXOffset::default());
