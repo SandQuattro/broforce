@@ -36,8 +36,6 @@ const MAX_FALL_SPEED: f32 = -400.0;
 const JUMP_FORCE: f32 = 260.0;
 const JUMP_RELEASE_CUT: f32 = 0.52;
 const JUMP_GRACE: f32 = 0.123; // JUMP_TIME
-const LADDER_CLIMB_SPEED: f32 = 100.0;
-const LADDER_SLIDE_SPEED: f32 = 160.0;
 const WALL_DRAG_MAX_FALL: f32 = -40.0; // ClampWallDragYI
 const KNIFE_CLIMB_STAB_HEIGHT: f32 = 18.0; // knifeClimbStabHeight
 const WALL_CLIMB_BOOST: f32 = 190.0; // AnimateWallClimb: yI = 190 on frame 8
@@ -383,14 +381,13 @@ pub fn update_player(
     }
 
     // --- Ladder engagement (climb up/down onto ladders, jump off cleanly). ---
-    let torso_pos = pos + Vec2::new(0.0, COLLIDER_HALF.y);
-    let ladder_col = grid.ladder_at(torso_pos, input.move_y < 0.0);
+    let mut ladder_col = grid.ladder_at_feet(pos);
+    if ladder_col.is_none() && input.move_y < 0.0 {
+        ladder_col = grid.ladder_below_feet(pos);
+    }
     if !player.on_ladder {
         if let Some(col) = ladder_col
             && input.move_y != 0.0
-            && !(input.move_y < 0.0
-                && player.grounded
-                && !grid.is_ladder(col, ((pos.y - 4.0 + TILE * 0.5) / TILE).floor() as i32))
         {
             player.on_ladder = true;
             player.grounded = false;
@@ -406,39 +403,72 @@ pub fn update_player(
     let mut new_pos = pos;
     let mut wall_climbing = false;
     if player.on_ladder {
-        if let Some(col) = ladder_col {
-            let target_x = col as f32 * TILE;
-            new_pos.x += (target_x - new_pos.x) * (12.0 * t).min(1.0);
-        }
-        player.vel.x = input.move_x * 48.0;
-        player.vel.y = if input.move_y > 0.0 {
-            LADDER_CLIMB_SPEED
-        } else if input.move_y < 0.0 {
-            -LADDER_SLIDE_SPEED
+        // Original RunClimbingLadder: horizontal input moves the bro sideways
+        // (so he can dismount off the ladder) while a 5/s decay keeps the
+        // sideways drift gentle; only holding Down snaps to the ladder centre.
+        if input.move_x < 0.0 {
+            player.vel.x = accel_left(player.vel.x, RUN_SPEED, t);
+        } else if input.move_x > 0.0 {
+            player.vel.x = accel_right(player.vel.x, RUN_SPEED, t);
         } else {
-            0.0
-        };
+            player.vel.x = 0.0;
+        }
+        player.vel.x *= (1.0 - 5.0 * t).max(0.0);
+
+        if input.move_y < 0.0
+            && let Some(col) = ladder_col
+        {
+            let target_x = col as f32 * TILE;
+            new_pos.x += (target_x - new_pos.x) * (20.0 * t).min(1.0);
+        }
+
+        // Vertical speed constants from RunClimbingLadder (speed = 110):
+        // up accelerates 300/s to 159.9 then eases at 200/s, capped 249.9;
+        // down accelerates 600/s, capped at 550, minimum 139.9.
+        let speed = RUN_SPEED;
+        if input.move_y > 0.0 {
+            if player.vel.y < speed * 0.45 {
+                player.vel.y = speed * 0.45;
+            }
+            if player.vel.y < speed * 1.454 {
+                player.vel.y += 300.0 * t;
+            } else {
+                player.vel.y -= 200.0 * t;
+            }
+            player.vel.y = player.vel.y.min(speed * 2.272);
+        } else if input.move_y < 0.0 {
+            if player.vel.y > -speed * 1.272 {
+                player.vel.y = -speed * 1.272;
+            }
+            player.vel.y -= 600.0 * t;
+            player.vel.y = player.vel.y.max(-speed * 5.0);
+        } else {
+            player.vel.y = 0.0;
+        }
+
         // Side-jump or Space jumps cleanly off the ladder.
         if input.jump_just_pressed && input.move_y <= 0.0 {
             player.on_ladder = false;
             player.vel.y = JUMP_FORCE * 0.92;
             player.vel.x = input.move_x * RUN_SPEED;
         } else {
-            let (moved, _, hit_y) = move_and_collide(&grid, new_pos, COLLIDER_HALF, player.vel * t);
+            let (moved, hit_x, hit_y) =
+                move_and_collide(&grid, new_pos, COLLIDER_HALF, player.vel * t);
             new_pos = moved;
+            if hit_x {
+                player.vel.x = 0.0;
+            }
             if hit_y && player.vel.y < 0.0 {
                 player.on_ladder = false;
                 player.grounded = true;
                 player.vel.y = 0.0;
-            } else if grid
-                .ladder_at(new_pos + Vec2::new(0.0, COLLIDER_HALF.y), false)
-                .is_none()
-            {
+            } else if hit_y && player.vel.y > 0.0 {
+                player.vel.y = 0.0;
+            } else if grid.ladder_at_feet(new_pos).is_none() {
+                // Stepped off the top/side of the ladder: keep the current
+                // vertical velocity (the original sets actionState = Jumping
+                // without zeroing yI) so upward momentum carries onto ledges.
                 player.on_ladder = false;
-                if player.vel.y > 0.0 {
-                    // Small hop onto the ledge at the top of a ladder.
-                    player.vel.y = 95.0;
-                }
             }
         }
     } else {
@@ -900,5 +930,232 @@ mod tests {
         animate_knife_wall_climb(&mut player, 100.0 + KNIFE_CLIMB_STAB_HEIGHT + 12.5);
         assert_eq!(player.frame, -1);
         assert_eq!(player.knife_hand, 1);
+    }
+    // --- Headless end-to-end simulation of the real `update_player` system ---
+
+    fn ladder_test_app() -> App {
+        let mut grid = TerrainGrid {
+            width: 7,
+            height: 9,
+            cells: vec![vec![0; 7]; 9],
+            back: vec![vec![0; 7]; 9],
+        };
+        // Ground floor (top edge y = 8).
+        for cell in &mut grid.cells[0][..] {
+            *cell = 2;
+        }
+        // Ladder column x=3 (world x=48), rows 1..=4 (vertical span 8..72).
+        for row in &mut grid.cells[1..=4] {
+            row[3] = 6;
+        }
+        // Platform at the ladder top (row 4 top edge y = 72) around the shaft.
+        for x in [1, 2, 4, 5] {
+            grid.cells[4][x] = 2;
+        }
+
+        let spawn = Vec2::new(48.0, 8.0);
+        app_with_grid(grid, spawn)
+    }
+
+    fn app_with_grid(grid: TerrainGrid, spawn: Vec2) -> App {
+        use std::time::Duration;
+
+        let mut app = App::new();
+        app.insert_resource(grid);
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(PlayerInput::default());
+        app.insert_resource(RambroSprites {
+            body: Handle::default(),
+            gun: Handle::default(),
+            bullet: Handle::default(),
+        });
+        app.add_systems(Update, update_player);
+        app.world_mut().spawn((
+            Sprite::default(),
+            Transform::from_xyz(spawn.x, spawn.y + SPRITE_OFFSET_Y, Z_PLAYER),
+            Player {
+                spawn,
+                vel: Vec2::ZERO,
+                facing: 1.0,
+                grounded: false,
+                ducking: false,
+                on_ladder: false,
+                wall_dir: 0,
+                action: Action::Idle,
+                frame: 0,
+                frame_counter: 0.0,
+                frame_rate: IDLE_FRAME_RATE,
+                coyote: 0.0,
+                jump_buffer: 0.0,
+                fire_counter: 0.0,
+                was_fire: false,
+                gun_frame: 0,
+                gun_counter: 0.0,
+                knife_hand: 0,
+                last_knife_stab_y: 0.0,
+            },
+        ));
+        app.add_systems(
+            Update,
+            (|mut time: ResMut<Time>| {
+                time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+            })
+            .before(update_player),
+        );
+        app
+    }
+
+    fn step_app(app: &mut App, input: PlayerInput) {
+        app.insert_resource(input);
+        app.update();
+    }
+
+    fn player_state(app: &mut App) -> (Vec2, bool, bool) {
+        let mut q = app
+            .world_mut()
+            .query_filtered::<(&Transform, &Player), Without<GunVisual>>();
+        let (tf, p) = q.single(app.world()).unwrap();
+        (
+            tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y),
+            p.grounded,
+            p.on_ladder,
+        )
+    }
+
+    fn hold(up: bool, down: bool, left: bool, right: bool) -> PlayerInput {
+        PlayerInput {
+            move_x: if left {
+                -1.0
+            } else if right {
+                1.0
+            } else {
+                0.0
+            },
+            move_y: if up {
+                1.0
+            } else if down {
+                -1.0
+            } else {
+                0.0
+            },
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn e2e_ladder_climb_with_side_input_keeps_climbing() {
+        let mut app = ladder_test_app();
+        let start = player_state(&mut app).0;
+        // Early frames: still gripping the ladder while moving up and right.
+        for _ in 0..8 {
+            step_app(&mut app, hold(true, false, false, true));
+        }
+        let (pos, _, on_ladder) = player_state(&mut app);
+        assert!(
+            on_ladder,
+            "still gripping the ladder early in the sideways drift"
+        );
+        assert!(
+            pos.y > start.y + 2.0,
+            "holding up + right must still climb (start {start:?}, now {pos:?})"
+        );
+        assert!(
+            pos.x > start.x,
+            "holding right moves the bro right on the ladder"
+        );
+
+        // Continuing right dismounts sideways while keeping climb progress.
+        for _ in 0..40 {
+            step_app(&mut app, hold(true, false, false, true));
+        }
+        let (pos, grounded, on_ladder) = player_state(&mut app);
+        assert!(
+            !on_ladder,
+            "holding right must let the bro leave the ladder sideways"
+        );
+        assert!(pos.x > start.x + 4.0, "sideways exit moved right ({pos:?})");
+        assert!(
+            grounded && (pos.y - start.y).abs() < 0.5,
+            "after dismounting sideways the bro lands on the floor ({pos:?})"
+        );
+    }
+
+    #[test]
+    fn e2e_ladder_top_launches_above_the_ledge() {
+        let mut app = ladder_test_app();
+        let mut max_y: f32 = 0.0;
+        for _ in 0..150 {
+            step_app(&mut app, hold(true, false, false, false));
+            let (pos, _, _) = player_state(&mut app);
+            max_y = max_y.max(pos.y);
+        }
+        assert!(
+            max_y > 72.5,
+            "climbing to the top must retain upward momentum over the ledge top (max_y={max_y})"
+        );
+    }
+
+    #[test]
+    fn e2e_ladder_top_step_onto_platform_sideways() {
+        let mut app = ladder_test_app();
+        for _ in 0..40 {
+            step_app(&mut app, hold(true, false, false, false));
+        }
+        let (near_top, _, _) = player_state(&mut app);
+        assert!(
+            near_top.y > 55.0,
+            "reached near ladder top first ({near_top:?})"
+        );
+        let mut landed = false;
+        for _ in 0..140 {
+            step_app(&mut app, hold(true, false, true, false));
+            let (pos, grounded, on_ladder) = player_state(&mut app);
+            if grounded && !on_ladder && pos.y > 70.0 && pos.x < 48.0 {
+                landed = true;
+                assert!(
+                    (pos.y - 72.0).abs() < 0.5,
+                    "landed on platform top ({pos:?})"
+                );
+                break;
+            }
+        }
+        assert!(
+            landed,
+            "holding up + left at ladder top must step onto the platform"
+        );
+    }
+    #[test]
+    fn e2e_real_level1a_ladder_climb_and_top_step() {
+        let path = crate::assets::local_assets_dir().join("levels/level1a.full");
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            return; // assets/local is a gitignored local cache
+        };
+        let level = crate::level::parse_level(&text).expect("level1a parses");
+        let grid = TerrainGrid::from_level(&level);
+        // Ladder at column 53 spans rows 10..=17 (world y 152..280); the
+        // platform at row 17 has solid blocks on both sides (x=52 and x=54).
+        let spawn = Vec2::new(53.0 * TILE, 152.0);
+        let mut app = app_with_grid(grid, spawn);
+        for _ in 0..100 {
+            step_app(&mut app, hold(true, false, false, false));
+        }
+        let (near_top, _, _) = player_state(&mut app);
+        assert!(
+            near_top.y > 250.0,
+            "climbed the real Level1a ladder to the top (feet={near_top:?})"
+        );
+        let mut landed = false;
+        for _ in 0..180 {
+            step_app(&mut app, hold(true, false, true, false));
+            let (pos, grounded, on_ladder) = player_state(&mut app);
+            if grounded && !on_ladder && (pos.y - 280.0).abs() < 0.5 && pos.x < 848.0 {
+                landed = true;
+                break;
+            }
+        }
+        assert!(
+            landed,
+            "holding up+left at the top of real Level1a ladder steps onto the platform"
+        );
     }
 }

@@ -142,18 +142,28 @@ impl TerrainGrid {
         self.ground_type(x, y) == 16
     }
 
-    /// True if world coordinate `pos` lies inside a ladder tile (or directly on
-    /// top of a ladder when `allow_above` is set so the player can step down onto it).
-    pub fn ladder_at(&self, pos: Vec2, allow_above: bool) -> Option<i32> {
-        let tx = ((pos.x + TILE * 0.5) / TILE).floor() as i32;
-        let ty = ((pos.y + TILE * 0.5) / TILE).floor() as i32;
+    /// Original `TestVanDammeAnim.IsOverLadder`: samples a small circle around
+    /// the pelvis (`feet + 6`, radius ~4), i.e. ladder cells overlapping the
+    /// vertical span `[feet + 2, feet + 10]`. Keeps the player attached until
+    /// the feet are nearly level with the platform above a ladder, so the
+    /// retained upward velocity can carry him onto the ledge.
+    pub fn ladder_at_feet(&self, feet: Vec2) -> Option<i32> {
+        let tx = ((feet.x + TILE * 0.5) / TILE).floor() as i32;
+        let ty0 = ((feet.y + 2.0 + TILE * 0.5) / TILE).floor() as i32;
+        let ty1 = ((feet.y + 10.0 + TILE * 0.5) / TILE).floor() as i32;
+        (ty0..=ty1).find(|&ty| self.is_ladder(tx, ty)).map(|_| tx)
+    }
+
+    /// Ladder directly under the feet, used to step down onto a ladder from a
+    /// platform (`Map`'s `allow_above` behaviour).
+    pub fn ladder_below_feet(&self, feet: Vec2) -> Option<i32> {
+        let tx = ((feet.x + TILE * 0.5) / TILE).floor() as i32;
+        let ty = ((feet.y - 2.0 + TILE * 0.5) / TILE).floor() as i32;
         if self.is_ladder(tx, ty) {
-            return Some(tx);
+            Some(tx)
+        } else {
+            None
         }
-        if allow_above && self.is_ladder(tx, ty - 1) {
-            return Some(tx);
-        }
-        None
     }
 
     /// True if a solid wall cell sits immediately adjacent to the player's torso
@@ -1102,8 +1112,10 @@ mod tests {
         grid.cells[1][2] = 6; // ladder at x=32, y=16
         grid.cells[1][3] = 1; // wall at x=48, y=16
         grid.cells[2][3] = 1; // wall at x=48, y=32
-        assert_eq!(grid.ladder_at(Vec2::new(32.0, 16.0), false), Some(2));
-        assert_eq!(grid.ladder_at(Vec2::new(32.0, 30.0), true), Some(2));
+        assert_eq!(grid.ladder_at_feet(Vec2::new(32.0, 14.0)), Some(2));
+        assert_eq!(grid.ladder_at_feet(Vec2::new(32.0, 40.0)), None);
+        assert_eq!(grid.ladder_below_feet(Vec2::new(32.0, 24.0)), Some(2));
+        assert_eq!(grid.ladder_below_feet(Vec2::new(32.0, 8.0)), None);
         assert!(grid.wall_touching(Vec2::new(35.0, 12.0), Vec2::new(5.0, 9.5), 1));
         assert!(!grid.wall_touching(Vec2::new(35.0, 12.0), Vec2::new(5.0, 9.5), -1));
     }
