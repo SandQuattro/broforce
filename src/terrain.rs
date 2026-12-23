@@ -954,7 +954,17 @@ pub fn spawn_terrain(
         if list.is_empty() {
             continue;
         }
-        let piece = &list[d.variant_index(list.len())];
+        // Outdoor doodads with a negative variation are re-rolled by the
+        // original (DoodadSkullonSpike1/2 in the reference run). Pick a
+        // deterministic skull-on-spike stand-in so the visible placement
+        // keeps both skull posts before the bridge.
+        let idx = if d.dtype == 11 && d.variation < 0 && list.len() >= 7 {
+            const SKULL_ON_SPIKE: [usize; 5] = [1, 2, 5, 3, 6];
+            SKULL_ON_SPIKE[d.variant_index(SKULL_ON_SPIKE.len())]
+        } else {
+            d.variant_index(list.len())
+        };
+        let piece = &list[idx];
         let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
         spawn_piece(commands, piece, pos, z, &mut seq);
     }

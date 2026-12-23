@@ -182,7 +182,15 @@ pub fn spawn_background(
         ));
     }
 
-    let mut rng = Lcg::new(0x4252_4F46_4F52_4345);
+    // Original scatters `parallaxClouds` with `UnityEngine.Random.value`,
+    // which is time-seeded and reshuffles the visible clouds on every level
+    // load. Seed our LCG the same way instead of pinning one layout forever.
+    let mut rng = Lcg::new(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(0x4252_4F46_4F52_4345),
+    );
     spawn_scatter_clouds(commands, &bg.parallax_clouds, camera, &mut rng, &mut seq);
 
     for d in doodads {
