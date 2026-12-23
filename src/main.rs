@@ -30,7 +30,7 @@ use doodads::{
     update_checkpoints, update_enemy_bullets, update_mooks, update_pure_evil, update_rescue,
     update_saveme_bubbles,
 };
-use flow::{MissionFail, restart_level, update_mission_fail};
+use flow::{MissionFail, ScreenFlash, restart_level, update_mission_fail, update_screen_flash};
 use hud::{spawn_hud, update_hud_pips};
 use input::{PlayerInput, read_player_input};
 use intro::{GoClips, spawn_intro, update_intro};
@@ -42,7 +42,7 @@ use parallax::{
 use player::{
     ActiveBroDef, Explosion, PendingBroSwitch, PlayerLives, apply_bro_switch, cycle_bro,
     follow_camera, spawn_player, update_bullets, update_delay_explosions, update_grenades,
-    update_player, update_player_bubble, update_player_life,
+    update_hologram_decoys, update_player, update_player_bubble, update_player_life,
 };
 use terrain::{TerrainGrid, spawn_terrain};
 
@@ -91,10 +91,12 @@ fn main() {
                     update_bullets,
                     update_grenades,
                     update_delay_explosions,
+                    update_hologram_decoys,
                     update_enemy_bullets,
                     debug_kill_player,
                     update_player_life,
                     update_mission_fail,
+                    update_screen_flash,
                     restart_level,
                     apply_explosions,
                     follow_camera,
@@ -285,5 +287,6 @@ fn setup(
     commands.insert_resource(grid);
     commands.insert_resource(ParallaxXOffset::default());
     commands.insert_resource(MissionFail::default());
+    commands.insert_resource(ScreenFlash::default());
     commands.insert_resource(level);
 }

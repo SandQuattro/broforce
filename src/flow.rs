@@ -36,6 +36,50 @@ pub struct MissionFail {
 #[derive(Component)]
 pub struct FailOverlay;
 
+#[derive(Resource, Default)]
+pub struct ScreenFlash {
+    pub timer: f32,
+}
+
+#[derive(Component)]
+pub struct FlashOverlay;
+
+pub fn update_screen_flash(
+    time: Res<Time>,
+    mut commands: Commands,
+    mut flash: ResMut<ScreenFlash>,
+    mut images: ResMut<Assets<Image>>,
+    cam_q: Query<Entity, With<ParallaxCamera>>,
+    overlays: Query<Entity, With<FlashOverlay>>,
+) {
+    if flash.timer > 0.0 {
+        flash.timer = (flash.timer - time.delta_secs()).max(0.0);
+    }
+    if flash.timer > 0.0 {
+        if overlays.is_empty()
+            && let Ok(cam) = cam_q.single()
+        {
+            let white = images.add(rgba_to_image(1, 1, vec![255, 255, 255, 255], false));
+            commands.entity(cam).with_children(|p| {
+                p.spawn((
+                    Sprite {
+                        image: white,
+                        color: Color::srgba(1.0, 1.0, 1.0, 0.85),
+                        custom_size: Some(Vec2::new(600.0, 400.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(0.0, 0.0, 590.0),
+                    FlashOverlay,
+                ));
+            });
+        }
+    } else {
+        for e in &overlays {
+            commands.entity(e).despawn();
+        }
+    }
+}
+
 pub fn update_mission_fail(
     time: Res<Time>,
     mut commands: Commands,
@@ -109,6 +153,7 @@ pub struct RestartState<'w> {
     pub cutscene_queue: ResMut<'w, CutsceneQueue>,
     pub cutscene_state: ResMut<'w, CutsceneState>,
     pub parallax: ResMut<'w, ParallaxXOffset>,
+    pub screen_flash: ResMut<'w, ScreenFlash>,
 }
 
 /// Rebuilds all non-camera entities and restarts the level with the next bro
@@ -136,6 +181,7 @@ pub fn restart_level(
     cam_tf.translation.x = START_CAMERA.x;
     cam_tf.translation.y = START_CAMERA.y;
     *state.parallax = ParallaxXOffset::default();
+    state.screen_flash.timer = 0.0;
     let next = next_bro_def(state.active.0);
     state.active.0 = next;
     let root = local_assets_dir();

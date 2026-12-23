@@ -920,7 +920,10 @@ pub fn update_player(
     if player.using_special {
         if player.frame == 4 && !player.special_thrown {
             player.special_thrown = true;
-            player.special_ammo = player.special_ammo.saturating_sub(1);
+            let has_special = def.special.class != "None";
+            if has_special {
+                player.special_ammo = player.special_ammo.saturating_sub(1);
+            }
             let sign = player.facing.signum();
             let (gx, gy, vx, vy) = if player.ducking {
                 (new_pos.x + sign * 6.0, new_pos.y + 3.0, sign * 30.0, 70.0)
@@ -930,16 +933,15 @@ pub fn update_player(
             // Per-bro `specialGrenade`: fall back to the standard grenade for
             // slots without a grenade prefab (BroInBlack/Xebro custom specials
             // are not implemented yet).
-            let sdef = if def.special.class == "None" {
-                bro_defs::BROS[0].special
-            } else {
-                def.special
-            };
+            let sdef = def.special;
             let simage = sprites
                 .special
                 .clone()
                 .unwrap_or_else(|| sprites.grenade.clone());
-            if sdef.class == "Chakram" {
+            if !has_special {
+                // BroInBlack (`specialGrenade = null`): original `UseSpecial`
+                // plays the empty click and returns without spending ammo.
+            } else if sdef.class == "Chakram" {
                 // `Xebro.ThrowChakram`: 140 px/s start, accelerates to 200,
                 // returns and is caught after ~0.45 s.
                 let pdef = chakram_def(sdef);
@@ -1159,6 +1161,12 @@ pub struct Grenade {
     pub stuck: bool,
 }
 
+/// Decoy spawned by `GrenadeHologram`; fades out after 2 s.
+#[derive(Component)]
+pub struct HologramDecoy {
+    pub timer: f32,
+}
+
 /// Delayed secondary explosion (airstrike/lingering fire/fire pools).
 #[derive(Component)]
 pub struct DelayExplosion {
@@ -1181,6 +1189,8 @@ pub fn update_grenades(
     time: Res<Time>,
     grid: Res<TerrainGrid>,
     mut booms: MessageWriter<Explosion>,
+    mut flash: Option<ResMut<crate::flow::ScreenFlash>>,
+    sprites: Option<Res<PlayerSprites>>,
     mut q: Query<(Entity, &mut Grenade, &mut Transform, &Sprite)>,
 ) {
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
@@ -1264,6 +1274,25 @@ pub fn update_grenades(
                             ));
                         }
                     }
+                    "FlashBang" => {
+                        if let Some(flash) = flash.as_mut() {
+                            flash.timer = 0.25;
+                        }
+                    }
+                    "GrenadeHologram" => {
+                        let image = sprites.as_ref().map(|s| s.body.clone()).unwrap_or_default();
+                        commands.spawn((
+                            Sprite {
+                                image,
+                                rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+                                custom_size: Some(Vec2::splat(32.0)),
+                                color: Color::srgba(0.6, 0.9, 1.0, 0.65),
+                                ..default()
+                            },
+                            Transform::from_xyz(next.x, next.y + 15.0, Z_BULLET - 0.1),
+                            HologramDecoy { timer: 2.0 },
+                        ));
+                    }
                     "GrenadeAirstrike" => {
                         for (i, dx) in [-40.0_f32, 0.0, 40.0].into_iter().enumerate() {
                             commands.spawn((
@@ -1285,6 +1314,20 @@ pub fn update_grenades(
         tf.translation.x = next.x;
         tf.translation.y = next.y;
         tf.rotation = Quat::from_rotation_z(g.spin * dt + tf.rotation.z);
+    }
+}
+
+pub fn update_hologram_decoys(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut q: Query<(Entity, &mut HologramDecoy)>,
+) {
+    let dt = time.delta_secs().clamp(0.0, MAX_DT);
+    for (entity, mut decoy) in &mut q {
+        decoy.timer -= dt;
+        if decoy.timer <= 0.0 {
+            commands.entity(entity).despawn();
+        }
     }
 }
 
@@ -1673,6 +1716,7 @@ mod tests {
         app.add_message::<Explosion>();
         app.insert_resource(grid);
         app.insert_resource(Time::<()>::default());
+        app.insert_resource(crate::flow::ScreenFlash::default());
         app.add_systems(
             Update,
             (
@@ -1758,6 +1802,7 @@ mod tests {
         app.add_message::<Explosion>();
         app.insert_resource(grid);
         app.insert_resource(Time::<()>::default());
+        app.insert_resource(crate::flow::ScreenFlash::default());
         app.add_systems(
             Update,
             (
@@ -1809,6 +1854,41 @@ mod tests {
         let mut dq = app.world_mut().query::<&DelayExplosion>();
         let delays = dq.iter(app.world()).count();
         assert!(delays >= 3, "molotov leaves delayed fire explosions");
+
+        // FlashBang triggers the white screen flash overlay.
+        let flashbang = bro_defs::BROS[4].special;
+        assert_eq!(flashbang.class, "FlashBang");
+        app.world_mut().spawn((
+            Grenade {
+                vel: Vec2::ZERO,
+                life: 0.01,
+                spin: 0.0,
+                def: flashbang,
+                stuck: false,
+            },
+            Sprite::default(),
+            Transform::from_xyz(72.0, 60.0, 0.0),
+        ));
+        app.update();
+        assert!(app.world().resource::<crate::flow::ScreenFlash>().timer > 0.0);
+
+        // Hologram grenade spawns a temporary decoy of the active bro.
+        let hologram = bro_defs::BROS[9].special;
+        assert_eq!(hologram.class, "GrenadeHologram");
+        app.world_mut().spawn((
+            Grenade {
+                vel: Vec2::ZERO,
+                life: 0.01,
+                spin: 0.0,
+                def: hologram,
+                stuck: false,
+            },
+            Sprite::default(),
+            Transform::from_xyz(72.0, 60.0, 0.0),
+        ));
+        app.update();
+        let mut dq = app.world_mut().query::<&HologramDecoy>();
+        assert!(dq.iter(app.world()).count() >= 1, "hologram decoy spawned");
     }
 
     #[test]
