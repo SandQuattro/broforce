@@ -1,9 +1,12 @@
-.PHONY: run dev build test check fmt clean extract-assets help
+.PHONY: run dev build test check fmt clean extract-assets verify-level help
 
 .DEFAULT_GOAL := run
 
 run: build ## Build release and launch the game from the console
 	./target/release/broforce-rs
+
+verify-level: ## Byte-for-byte check of Level1a world data against Broforce.app
+	uv run --with UnityPy python3 scripts/verify_level1a.py
 
 extract-assets: ## Extract sprites, audio WAVs & Level1a locally from /Applications/Broforce.app (gitignored)
 	uv run --with UnityPy --with Pillow python3 scripts/extract_broforce_assets.py

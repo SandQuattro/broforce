@@ -24,6 +24,7 @@
 ## Команды
 ```bash
 make extract-assets  # извлечь assets/local из /Applications/Broforce.app (gitignored)
+make verify-level    # побайтовая сверка мира Level1a с оригинальным TextAsset
 make check           # cargo fmt --check + clippy -D warnings + cargo test --locked
 make build           # release-сборка
 make run             # собрать release и запустить ./target/release/broforce-rs
