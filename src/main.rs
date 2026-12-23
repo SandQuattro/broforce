@@ -23,10 +23,11 @@ use bevy::{
 use assets::bro_defs;
 use assets::{HudSprites, L1Background, L1TerrainSprites, PlayerSprites, local_assets_dir};
 use doodads::{
-    DoodadSprites, resolve_doodad_hits, spawn_doodads, update_checkpoint_flags, update_checkpoints,
-    update_enemy_bullets, update_mooks, update_pure_evil, update_rescue, update_saveme_bubbles,
+    DoodadSprites, apply_explosions, resolve_doodad_hits, spawn_doodads, update_checkpoint_flags,
+    update_checkpoints, update_enemy_bullets, update_mooks, update_pure_evil, update_rescue,
+    update_saveme_bubbles,
 };
-use hud::spawn_hud;
+use hud::{spawn_hud, update_hud_pips};
 use input::{PlayerInput, read_player_input};
 use intro::{GoClips, spawn_intro, update_intro};
 use level::parse_level;
@@ -35,8 +36,9 @@ use parallax::{
     update_parallax_layers,
 };
 use player::{
-    ActiveBroDef, PendingBroSwitch, PlayerLives, apply_bro_switch, cycle_bro, follow_camera,
-    spawn_player, update_bullets, update_player, update_player_bubble,
+    ActiveBroDef, Explosion, PendingBroSwitch, PlayerLives, apply_bro_switch, cycle_bro,
+    follow_camera, spawn_player, update_bullets, update_grenades, update_player,
+    update_player_bubble,
 };
 use terrain::{TerrainGrid, spawn_terrain};
 
@@ -57,28 +59,36 @@ fn main() {
                 .set(ImagePlugin::default_nearest()),
         )
         .init_resource::<PlayerInput>()
+        .add_message::<Explosion>()
         .add_systems(Startup, (maximize_window, setup))
         .add_systems(
             Update,
             (
-                read_player_input,
-                cycle_bro,
-                update_rescue,
-                apply_bro_switch,
-                update_intro,
-                update_player,
-                update_player_bubble,
-                resolve_doodad_hits,
-                update_checkpoints,
-                update_checkpoint_flags,
-                update_pure_evil,
-                update_mooks,
-                update_saveme_bubbles,
-                update_bullets,
-                update_enemy_bullets,
-                follow_camera,
-                update_parallax_layers,
-                auto_screenshot,
+                (
+                    read_player_input,
+                    cycle_bro,
+                    update_rescue,
+                    apply_bro_switch,
+                    update_intro,
+                    update_player,
+                    update_player_bubble,
+                    update_hud_pips,
+                    resolve_doodad_hits,
+                    update_checkpoints,
+                ),
+                (
+                    update_checkpoint_flags,
+                    update_pure_evil,
+                    update_mooks,
+                    update_saveme_bubbles,
+                    update_bullets,
+                    update_grenades,
+                    update_enemy_bullets,
+                    apply_explosions,
+                    follow_camera,
+                    update_parallax_layers,
+                    auto_screenshot,
+                ),
             )
                 .chain(),
         )
@@ -211,7 +221,7 @@ fn setup(
     spawn_background(&mut commands, &bg, &level.doodads, initial_cam);
     spawn_terrain(&mut commands, &terrain_art, &grid, &level);
     spawn_intro(&mut commands, &terrain_art, GoClips::new(&asset_server));
-    spawn_player(&mut commands, &rambro, &level);
+    spawn_player(&mut commands, &rambro, &level, &bro_def);
     spawn_doodads(&mut commands, &doodads, &terrain_art, &grid, &level);
     commands.insert_resource(bg);
     commands.insert_resource(terrain_art);

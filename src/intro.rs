@@ -254,6 +254,9 @@ mod tests {
                     gun_counter: 0.0,
                     knife_hand: 0,
                     last_knife_stab_y: 0.0,
+                    special_ammo: 6,
+                    using_special: false,
+                    special_thrown: false,
                 },
             ))
             .id();

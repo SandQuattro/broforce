@@ -895,6 +895,34 @@ pub fn update_rescue(
     }
 }
 
+/// Grenade `Grenade.Death` damage: 25 damage, 48 px range kills Mooks and
+/// damages PureEvil; friendly fire is off.
+pub fn apply_explosions(
+    mut commands: Commands,
+    mut events: MessageReader<crate::player::Explosion>,
+    mut mooks: Query<(Entity, &mut Mook, &Transform), Without<PureEvil>>,
+    mut evils: Query<(Entity, &mut PureEvil, &Transform), Without<Mook>>,
+) {
+    for boom in events.read() {
+        for (entity, mut mook, tf) in &mut mooks {
+            if mook.alive && tf.translation.truncate().distance(boom.pos) <= boom.radius {
+                mook.alive = false;
+                commands.entity(entity).despawn();
+                commands.entity(mook.gun).despawn();
+            }
+        }
+        for (entity, mut evil, tf) in &mut evils {
+            if evil.alive && tf.translation.truncate().distance(boom.pos) <= boom.radius {
+                evil.health -= boom.damage;
+                if evil.health <= 0 {
+                    evil.alive = false;
+                    commands.entity(entity).despawn();
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -966,6 +994,9 @@ mod tests {
                 gun_counter: 0.0,
                 knife_hand: 0,
                 last_knife_stab_y: 0.0,
+                special_ammo: 6,
+                using_special: false,
+                special_thrown: false,
             },
             Transform::from_xyz(pos.x, pos.y + SPRITE_OFFSET_Y, 0.0),
         )
@@ -1002,6 +1033,7 @@ mod tests {
             gun: Handle::default(),
             bullet: Handle::default(),
             indicator: Handle::default(),
+            grenade: Handle::default(),
         });
         app.add_systems(
             Update,

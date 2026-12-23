@@ -271,6 +271,7 @@ pub struct PlayerSprites {
     pub gun: Handle<Image>,
     pub bullet: Handle<Image>,
     pub indicator: Handle<Image>,
+    pub grenade: Handle<Image>,
 }
 
 impl PlayerSprites {
@@ -284,6 +285,7 @@ impl PlayerSprites {
             )),
             bullet: images.add(load_image(root, "bros/rambro_bullet.rgba", false)),
             indicator: images.add(load_image(root, "props/p1_bubble.rgba", false)),
+            grenade: images.add(load_image(root, "proj/grenade.rgba", false)),
         }
     }
 }

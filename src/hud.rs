@@ -9,6 +9,7 @@
 use bevy::prelude::*;
 
 use crate::assets::HudSprites;
+use crate::player::Player;
 
 #[derive(Component)]
 pub struct HudAvatar;
@@ -96,4 +97,19 @@ pub fn spawn_hud(
             HudLivesText,
         ));
     });
+}
+
+/// Keeps the six HUD ammo pips in sync with the active hero's remaining
+/// `SpecialAmmo` (`PlayerHUD.SetGrenades`).
+pub fn update_hud_pips(player: Query<&Player>, mut pips: Query<(&HudGrenadePip, &mut Visibility)>) {
+    let Ok(player) = player.single() else {
+        return;
+    };
+    for (pip, mut vis) in &mut pips {
+        *vis = if pip.0 < player.special_ammo as usize {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+    }
 }

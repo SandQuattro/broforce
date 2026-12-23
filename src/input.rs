@@ -25,6 +25,8 @@ pub struct PlayerInput {
     pub respawn_just_pressed: bool,
     /// Cycle to the next playable bro (`Tab`) for roster debugging.
     pub cycle_bro_just_pressed: bool,
+    /// Special attack pressed (`X`/`L`, gamepad East).
+    pub special_just_pressed: bool,
 }
 
 const STICK_DEADZONE: f32 = 0.28;
@@ -70,6 +72,8 @@ pub fn sample_input<'a>(
 
     let mut respawn_just_pressed = keys.just_pressed(KeyCode::KeyR);
     let cycle_bro_just_pressed = keys.just_pressed(KeyCode::Tab);
+    let mut special_just_pressed =
+        keys.just_pressed(KeyCode::KeyX) || keys.just_pressed(KeyCode::KeyL);
 
     for pad in gamepads {
         let sx = pad.get(GamepadAxis::LeftStickX).unwrap_or(0.0);
@@ -102,6 +106,9 @@ pub fn sample_input<'a>(
         if pad.just_pressed(GamepadButton::Select) {
             respawn_just_pressed = true;
         }
+        if pad.just_pressed(GamepadButton::East) {
+            special_just_pressed = true;
+        }
     }
 
     let move_x = match (left, right) {
@@ -124,6 +131,7 @@ pub fn sample_input<'a>(
         fire_just_pressed,
         respawn_just_pressed,
         cycle_bro_just_pressed,
+        special_just_pressed,
     }
 }
 

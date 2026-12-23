@@ -18,7 +18,9 @@ use crate::hud::{HudAvatar, HudGrenadePip};
 use crate::input::PlayerInput;
 use crate::level::LevelData;
 use crate::parallax::{ParallaxCamera, TILE, VIEW_HALF_WIDTH};
-use crate::terrain::{TerrainGrid, move_and_collide, standing_on_solid, sweep_solid_centered};
+use crate::terrain::{
+    TerrainGrid, collides_solid_centered, move_and_collide, standing_on_solid, sweep_solid_centered,
+};
 
 // Original `Rambo` prefab + `TestVanDammeAnim` constants.
 const BODY_SIZE: f32 = 32.0;
@@ -51,6 +53,11 @@ const WALL_CLIMB_FRAME_RATE: f32 = 0.033;
 const WALL_CLIMB_BOOST_RATE: f32 = 0.02;
 const WALL_CLIMB_HOLD_RATE: f32 = 0.0222;
 const MAX_DT: f32 = 0.0334; // TestVanDammeAnim.SetDeltaTime
+const SPECIAL_FRAME_RATE: f32 = 0.0334; // AnimateSpecial (new throwing frames)
+const GRENADE_HALF: Vec2 = Vec2::new(4.0, 4.0);
+const GRENADE_LIFE: f32 = 1.8;
+const GRENADE_RANGE: f32 = 48.0;
+const GRENADE_DAMAGE: i32 = 25;
 
 pub const Z_PLAYER: f32 = -90.0;
 pub const Z_BULLET: f32 = -85.0;
@@ -118,6 +125,9 @@ pub struct Player {
     pub knife_hand: i32,
     /// Last knife stab height (`TestVanDammeAnim.lastKnifeClimbStabY`).
     pub last_knife_stab_y: f32,
+    pub special_ammo: u8,
+    pub using_special: bool,
+    pub special_thrown: bool,
 }
 
 #[derive(Component)]
@@ -335,7 +345,12 @@ pub(crate) fn reset_to_spawn(player: &mut Player, transform: &mut Transform) {
     transform.translation.y = player.spawn.y + SPRITE_OFFSET_Y;
 }
 
-pub fn spawn_player(commands: &mut Commands, sprites: &PlayerSprites, level: &LevelData) -> Entity {
+pub fn spawn_player(
+    commands: &mut Commands,
+    sprites: &PlayerSprites,
+    level: &LevelData,
+    bro: &BroDef,
+) -> Entity {
     let spawn = Vec2::new(
         level.spawn_tile.0 as f32 * TILE,
         level.spawn_tile.1 as f32 * TILE,
@@ -371,6 +386,9 @@ pub fn spawn_player(commands: &mut Commands, sprites: &PlayerSprites, level: &Le
                 gun_counter: 0.0,
                 knife_hand: 0,
                 last_knife_stab_y: 0.0,
+                special_ammo: bro.special_ammo,
+                using_special: false,
+                special_thrown: false,
             },
         ))
         .id();
@@ -456,6 +474,20 @@ pub fn update_player(
         player.facing = -1.0;
     } else if input.move_x > 0.0 {
         player.facing = 1.0;
+    }
+
+    // --- Special attack (PressSpecial / AnimateSpecial). ---
+    if input.special_just_pressed
+        && !player.using_special
+        && player.special_ammo > 0
+        && !player.on_ladder
+        && player.wall_dir == 0
+    {
+        player.using_special = true;
+        player.special_thrown = false;
+        player.frame = 0;
+        player.frame_counter = 0.0;
+        player.frame_rate = SPECIAL_FRAME_RATE;
     }
 
     // --- Ladder engagement (climb up/down onto ladders, jump off cleanly). ---
@@ -691,25 +723,29 @@ pub fn update_player(
         // The original keeps `frame`/`counter` running across state changes;
         // only the states that own a cadence write `frameRate`.
     }
-    match player.action {
-        Action::Idle | Action::DuckIdle => player.frame_rate = IDLE_FRAME_RATE,
-        Action::Run => player.frame_rate = RUN_FRAME_RATE,
-        Action::DuckRun => {
-            player.frame_rate = if def.use_new_ducking_frames {
-                RUN_FRAME_RATE
-            } else {
-                0.033
-            };
+    if player.using_special {
+        player.frame_rate = SPECIAL_FRAME_RATE;
+    } else {
+        match player.action {
+            Action::Idle | Action::DuckIdle => player.frame_rate = IDLE_FRAME_RATE,
+            Action::Run => player.frame_rate = RUN_FRAME_RATE,
+            Action::DuckRun => {
+                player.frame_rate = if def.use_new_ducking_frames {
+                    RUN_FRAME_RATE
+                } else {
+                    0.033
+                };
+            }
+            Action::Ladder => {
+                player.frame_rate = if player.vel.y < 0.0 {
+                    LADDER_DOWN_FRAME_RATE
+                } else {
+                    LADDER_UP_FRAME_RATE
+                };
+            }
+            // Jumping and wall-drag keep whatever frameRate the previous state set.
+            Action::Air | Action::WallDrag | Action::WallClimb => {}
         }
-        Action::Ladder => {
-            player.frame_rate = if player.vel.y < 0.0 {
-                LADDER_DOWN_FRAME_RATE
-            } else {
-                LADDER_UP_FRAME_RATE
-            };
-        }
-        // Jumping and wall-drag keep whatever frameRate the previous state set.
-        Action::Air | Action::WallDrag | Action::WallClimb => {}
     }
 
     // --- Firing (BroBase.Update order: RunGun, then RunFiring). ---
@@ -753,22 +789,60 @@ pub fn update_player(
     }
     player.was_fire = fire;
 
+    // --- Special attack: frame 4 releases the grenade, frame 7 ends. ---
+    if player.using_special {
+        if player.frame == 4 && !player.special_thrown {
+            player.special_thrown = true;
+            player.special_ammo = player.special_ammo.saturating_sub(1);
+            let sign = player.facing.signum();
+            let (gx, gy, vx, vy) = if player.ducking {
+                (new_pos.x + sign * 6.0, new_pos.y + 3.0, sign * 30.0, 70.0)
+            } else {
+                (new_pos.x + sign * 8.0, new_pos.y + 8.0, sign * 200.0, 150.0)
+            };
+            commands.spawn((
+                Grenade {
+                    vel: Vec2::new(vx, vy),
+                    life: GRENADE_LIFE,
+                    spin: sign * 12.0,
+                },
+                Sprite {
+                    image: sprites.grenade.clone(),
+                    custom_size: Some(Vec2::splat(16.0)),
+                    ..default()
+                },
+                Transform::from_xyz(gx, gy, Z_BULLET - 0.2),
+            ));
+        }
+        if player.frame >= 7 {
+            player.using_special = false;
+            player.special_thrown = false;
+            player.frame = 0;
+            player.frame_counter = 0.0;
+        }
+    }
+
     // --- Apply transforms and sprite frames. ---
     transform.translation.x = new_pos.x;
     transform.translation.y = new_pos.y + SPRITE_OFFSET_Y;
     body_sprite.flip_x = player.facing < 0.0;
-    let (body_col, body_row) = match player.action {
-        Action::WallDrag => wall_drag_frame(player.frame, player.knife_hand, player.vel.y),
-        Action::WallClimb => {
-            let climbed = new_pos.y + knife_stab_height - player.last_knife_stab_y;
-            wall_climb_frame(player.frame, player.knife_hand, climbed)
+    let (body_col, body_row) = if player.using_special {
+        // AnimateSpecial (useNewThrowingFrames = 1): cols 17..24 row 4.
+        (17 + player.frame.clamp(0, 7) as usize, 4)
+    } else {
+        match player.action {
+            Action::WallDrag => wall_drag_frame(player.frame, player.knife_hand, player.vel.y),
+            Action::WallClimb => {
+                let climbed = new_pos.y + knife_stab_height - player.last_knife_stab_y;
+                wall_climb_frame(player.frame, player.knife_hand, climbed)
+            }
+            _ => body_frame_with_flags(
+                player.action,
+                player.frame,
+                player.vel,
+                def.use_new_ducking_frames,
+            ),
         }
-        _ => body_frame_with_flags(
-            player.action,
-            player.frame,
-            player.vel,
-            def.use_new_ducking_frames,
-        ),
     };
     body_sprite.rect = Some(frame_rect(body_col, body_row));
 
@@ -793,6 +867,62 @@ pub fn update_player(
             };
             gun_sprite.rect = Some(frame_rect(gun_col, gun_row));
         }
+    }
+}
+
+#[derive(Component)]
+pub struct Grenade {
+    pub vel: Vec2,
+    pub life: f32,
+    pub spin: f32,
+}
+
+/// Explosion event emitted when a grenade fuse ends (`Grenade.Death`).
+#[derive(Message)]
+pub struct Explosion {
+    pub pos: Vec2,
+    pub radius: f32,
+    pub damage: i32,
+}
+
+pub fn update_grenades(
+    mut commands: Commands,
+    time: Res<Time>,
+    grid: Res<TerrainGrid>,
+    mut booms: MessageWriter<Explosion>,
+    mut q: Query<(Entity, &mut Grenade, &mut Transform)>,
+) {
+    let dt = time.delta_secs().clamp(0.0, MAX_DT);
+    let world = grid.world_size();
+    for (entity, mut g, mut tf) in &mut q {
+        g.vel.y -= GRAVITY * dt;
+        let prev = tf.translation.truncate();
+        let mut next = prev + g.vel * dt;
+        if collides_solid_centered(&grid, Vec2::new(next.x, prev.y), GRENADE_HALF) {
+            g.vel.x = -g.vel.x * 0.4;
+            next.x = prev.x;
+        }
+        if collides_solid_centered(&grid, Vec2::new(next.x, next.y), GRENADE_HALF) {
+            g.vel.y = -g.vel.y * 0.4;
+            next.y = prev.y;
+        }
+        g.life -= dt;
+        let out =
+            next.x < -32.0 || next.y < -64.0 || next.x > world.x + 32.0 || next.y > world.y + 64.0;
+        if g.life <= 0.0 || out {
+            if g.life <= 0.0 {
+                booms.write(Explosion {
+                    pos: next,
+                    radius: GRENADE_RANGE,
+                    damage: GRENADE_DAMAGE,
+                });
+            }
+            commands.entity(entity).despawn();
+            continue;
+        }
+        tf.translation.x = next.x;
+        tf.translation.y = next.y;
+        tf.rotation = Quat::from_rotation_z(g.spin * dt + tf.rotation.z);
     }
 }
 
@@ -891,6 +1021,9 @@ pub fn apply_bro_switch(
         let mut player_q = set.p0();
         if let Ok((mut player, mut tf, mut body, _)) = player_q.single_mut() {
             reset_to_spawn(&mut player, &mut tf);
+            player.special_ammo = def.special_ammo;
+            player.using_special = false;
+            player.special_thrown = false;
             body.image = sprites.body.clone();
         }
     }
@@ -1101,6 +1234,9 @@ mod tests {
                     gun_counter: 0.0,
                     knife_hand: 0,
                     last_knife_stab_y: 0.0,
+                    special_ammo: 6,
+                    using_special: false,
+                    special_thrown: false,
                 },
             ))
             .id();
@@ -1218,6 +1354,9 @@ mod tests {
             gun_counter: 0.0,
             knife_hand: 0,
             last_knife_stab_y: 0.0,
+            special_ammo: 6,
+            using_special: false,
+            special_thrown: false,
         };
         animate_knife_wall_climb(&mut player, 100.0, KNIFE_CLIMB_STAB_HEIGHT);
         assert_eq!(player.vel.y, WALL_CLIMB_BOOST);
@@ -1280,6 +1419,7 @@ mod tests {
             gun: Handle::default(),
             bullet: Handle::default(),
             indicator: Handle::default(),
+            grenade: Handle::default(),
         });
         app.add_systems(Update, update_player);
         app.world_mut().spawn((
@@ -1305,6 +1445,9 @@ mod tests {
                 gun_counter: 0.0,
                 knife_hand: 0,
                 last_knife_stab_y: 0.0,
+                special_ammo: 6,
+                using_special: false,
+                special_thrown: false,
             },
         ));
         app.add_systems(
@@ -1580,6 +1723,31 @@ mod tests {
         );
         // AnimateActualJumpingFrames does not set frameRate: keep running rate.
         assert!((air.frame_rate - rate_before).abs() < 1e-6);
+    }
+
+    #[test]
+    fn e2e_special_throw_spends_ammo_and_spawns_grenade() {
+        let mut app = flat_test_app();
+        for _ in 0..20 {
+            step_app(&mut app, hold(false, false, false, false));
+        }
+        step_app(
+            &mut app,
+            PlayerInput {
+                special_just_pressed: true,
+                ..Default::default()
+            },
+        );
+        let (p, _) = player_full(&mut app);
+        assert!(p.using_special);
+        for _ in 0..30 {
+            step_app(&mut app, hold(false, false, false, false));
+        }
+        let (p, _) = player_full(&mut app);
+        assert!(!p.using_special);
+        assert_eq!(p.special_ammo, 5);
+        let mut q = app.world_mut().query::<&Grenade>();
+        assert_eq!(q.iter(app.world()).count(), 1, "one grenade thrown");
     }
 
     #[test]
