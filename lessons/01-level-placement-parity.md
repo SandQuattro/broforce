@@ -1,170 +1,174 @@
-# Урок 1. Размещение тайлов, юнитов и дудадов: правило «как в оригинале»
+# Lesson 1. Tile, Unit, and Doodad Placement: The "Match the Original" Rule
 
-Дата: 23 декабря 2026.
-Контекст: воссоздание `Level1a` Broforce (Rust + Bevy) из `Assembly-CSharp.dll`,
-префабов и `WM_Intro(mouse)`.
+Date: December 23, 2026.
+Context: recreating Broforce `Level1a` (Rust + Bevy) from `Assembly-CSharp.dll`,
+prefabs, and `WM_Intro(mouse)`.
 
-## Главный вывод
+## Key Takeaway
 
-Оригинальные данные уровня — это только половина правды. Вторая половина —
-**рантайм-логика префабов**: `OnSpawned`, `Start`, `Block`-скрипты и
-`CalculateGroundHeight` могут переставлять, приземлять, скрывать или менять
-спрайт уже после инстанса. Ошибка почти всегда возникает не в самой карте, а на
-стыке «сырой байт → префаб → рантайм-позиция → спрайт-якорь → коллизия → z».
+Original level data is only half the truth. The other half is **prefab runtime
+logic**: `OnSpawned`, `Start`, `Block` scripts, and `CalculateGroundHeight` can
+reposition, ground-snap, hide, or swap sprites after instantiation. Bugs almost
+always arise not in the map data itself, but at the seam:
+"raw byte → prefab → runtime position → sprite anchor → collision → z".
 
-## Что я извлёк из этой задачи
+## What I Learned from This Task
 
-1. **Байтовое совпадение карты ещё не означает совпадение мира.**
-   `RAWFG`/`RAWBG` и 121 дудад совпадали побайтово, но:
-   - `Satan` висел на 8 px над крышей, потому что `Satan::Start` зовёт
-     `CalculateGroundHeight()` и ставит `Y` на землю;
-   - `Hobro` в клетке висел между прутьями, потому что `Cage::OnSpawned` ставит
-     `rescueBro` в `(cage.x + 8, cage.y - 8)`, а не в авторскую локальную позицию
-     из префаба;
-   - `PureEvil` и `Mook` имеют одинаковый `SpriteSM` 32×32, хотя визуально
-     кажутся разными по масштабу — проверять надо `pixelDimensions`, `offset`,
-     `scale`, а не «на глаз».
-2. **Экстрактор должен повторять рантайм, а не только хранить префаб.**
-   Если оригинал двигает дочерний объект в `Awake`/`Start`/`OnSpawned`, это надо
-   применять в экстракторе при композите спрайта (или в коде спавна), иначе
-   статичный композит «врёт». Исправлять сгенерированные файлы руками нельзя —
-   только скрипт + перегенерация + `cargo fmt`.
-3. **Позиция в оригинале — это ноги/центр/якорь, а не верхний левый угол.**
-   Нужно явно понимать для каждого объекта:
-   - `pos` = feet (`Player::spawn` = `col * 16, row * 16`, потом гравитация
-     опускает на `ground_top = row * 16 + 8`);
-   - спрайт-центр = `feet + SPRITE_OFFSET_Y` (15 px у 32×32 юнитов);
-   - `SpriteSM.offset` задаёт смещение центра спрайта относительно transform;
-   - прозрачные поля в кадре 32×32 входят в bounds префаба и могут создавать
-     ложное ощущение «висит в воздухе».
-4. **Клетка — это центр `(col*16, row*16)`, а не `(col*16 + 8, ...)`.**
-   Верх твёрдой клетки — `cell_center_y + 8`. Для спавна на поверхности надо
-   искать первую твёрдую клетку вниз и ставить feet на её верх, а не на центр
-   клетки дудада.
-5. **Сортировка 2D-спрайтов в Bevy нестабильна при равном `z`.**
-   `sort_unstable_by_key(z)`: при изменении набора видимых сущностей (движение
-   камеры) перекрывающиеся спрайты с одинаковым `z` могут поменяться местами.
-   Отсюда «текстуры подменяют друг друга». Каждому заспавненному спрайту нужен
-   уникальный `z` (монотонный шаг меньше зазора между слоями), а зазоры слоёв
-   должны быть достаточно большими; фон обязан быть строго ниже террейна, иначе
-   расширение диапазона z ломает порядок слоёв.
-6. **Коллизия пуль и касаний должна проверяться по реальным границам.**
-   Точка в центре пули + узкий прямоугольник — источник «попал, но не сломалось».
-   Нужно брать полный bounds композита (включая `Hobro`, `SaveMe` и т.п.) с
-   запасом на радиус пули; порядок систем (`update_player` → `resolve_doodad_hits`
-   → `update_bullets`) и отложенные `Commands` должны быть проверены реальным
-   e2e-тестом, а не только прямой инъекцией пули.
-7. **Спрайт-листы надо резать по данным префаба, а не по догадке.**
-   Размер кадра — это `SpriteSM.pixelDimensions` (`32×32` у `Satan`/`Mook`), а
-   не ширина текстуры, делённая «на глаз». Кадры сатаны — `BROVIL_anim`, ряды
-   анимаций — из IL (`AnimateIdle`, `AnimateSpecial` и т.д.).
-8. **Игровые объекты имеют состояние до/после активации.**
-   Флаг чекпоинта скрыт до активации, потом поднимается и анимируется;
-   чекпоинт заблокирован живым врагом в радиусе 64 px; клетка после поломки
-   должна менять спрайт/состояние, а не просто оставаться с тем же изображением.
-9. **Тесты должны воспроизводить игровой путь целиком.**
-   Юнит-тест на «пуля в клетке» бесполезен, если он подкладывает пулю руками.
-   Нужны headless-`App` на реальном `Level1a`, реальные системы, реальный ввод
-   (`ButtonInput<KeyCode>` с зажатой `Z` и `clear_just_pressed`) и проверка
-   результата. Тест, который сам выставляет `fire_just_pressed`, может не
-   стрелять, если не сбрасывать флаг, — как в реальном `read_player_input`.
-10. **Игровые поля `x`/`y` — не визуальная позиция; проверяйте `Start` и слой.**
-    `Cage.OnSpawned` пишет `BroforceObject.x/y`, но `Transform` двигает
-    `RescueBro.Start` → `GetGroundHeightGround`, а `SetXY`-поля используются
-    для логики. Визуально Хобро стоит на дне клетки (feat = пол, `root - 24`),
-    а не на средней перекладине; спрайт-композит `CageBig` должен рисоваться
-    **поверх** Хобро (`SpriteSM.offset.z = -15`), иначе прутья окажутся позади.
-    `SaveMe` — отдельная 23-кадровая reaction-bubble, а не часть статичной
-    картинки клетки.
-11. **UV-кроп текстуры: `0..1` с небольшим перелётом — это не «вся текстура».**
-    У Unity-мешей UV могут выходить за `1.0` на `0.001..0.003` из-за дробных
-    границ (например, `1.003`). Нельзя при `max > 1.001` брать весь атлас
-    (`128×128`): нужно клэмпить UV в `[0,1]` и вырезать реальный суб-регион.
-    Иначе `Dirt_Grass002/3/4` и кирпичные края получают весь лист
-    `jungle_dirt`/`temple_bricks_Edges` вместо 16×16-фрагмента.
-12. **Не пережимать исходник префаба до размера меша.**
-    Оригинал кладёт текстуру (например, 16×9 или 16×16) на меш-квад
-    8.5×16/16×16 и семплит её point-фильтром в экранном разрешении. Если
-    заранее пересэмплировать кроп в `round(world bounds)` nearest-ом,
-    теряются детали и портится неодинаковый масштаб (левый/правый край).
-    Для одиночного спрайта сохранять нативный кроп и задавать world bounds в
-    `PieceDef` (`offset_x/y`, `width/height` — мировые, не пиксели картинки).
-    Для многокомпонентных префабов (лестницы, бочки) — композит 1× как раньше.
-13. **Случайные варианты в оригинале меняются при каждом запуске уровня.**
-    `Dirt_Grass001/002/...`, `Dirt_00x`, `Dirt_RIGHT00x` выбираются
-    `UnityEngine.Random`; после `restart_level` набор меняется. Побайтовое
-    сравнение одного кадра с живым оригиналом покажет отличия вариантов даже
-    при верных правилах — сверять надо наборы/правила/пулы и префабы, а не
-    конкретный случайный ролл (если не воспроизводим seed).
-14. **UV-ориентация меша важнее размеров кропа.**
-    В `Dirt_Border_LEFT/RIGHT` UV-оси **переставлены**: U (16 px) идёт по
-    мировому Y (16 ед.), V (9 px) — по мировому X (8.5 ед.). Если просто
-    взять кроп 16×9 и растянуть на 8.5×16, получается «размазня» из высоких
-    полос. Перед композитом надо ориентировать кроп по соответствию
-    вершин/UV (поворот на 90° и отражения), тогда 1 тексель = 1 мировой px и
-    край совпадает с оригиналом.
-15. **У префаба моста — рантайм-скрипты, а не один статичный композит.**
-    `BridgeWithGirders.FirstFrame` выбирает кадр деки по чётности колонки и
-    отсутствию соседних блоков, включает правый торцевой рейлинг, если
-    сосед справа не мост; `BridgeSupport` на обычном мосту выключен;
-    `OffsetSprite` выбирает случайный из 6 кадров `bridgepolerope` для
-    перил; `HangingBit` — только висячие детали снизу. Один composite даёт
-    повторяющиеся «чёрные шарниры» и одинаковые перила, которых в оригинале
-    нет.
-16. **Камера идёт по ногам героя без упреждения.**
-    `HeroController.GetGetFollowPosition` возвращает позицию трансформа
-    героя (ноги) как есть; `SortOfFollow.LateUpdate` делает
+1. **Byte-for-byte map parity does not guarantee world parity.**
+   `RAWFG`/`RAWBG` and all 121 doodads matched byte-for-byte, yet:
+   - `Satan` floated 8 px above the roof because `Satan::Start` calls
+     `CalculateGroundHeight()` and snaps `Y` onto the ground;
+   - `Hobro` inside the cage floated between the bars because `Cage::OnSpawned`
+     places `rescueBro` at `(cage.x + 8, cage.y - 8)` rather than at the
+     authored local position in the prefab;
+   - `PureEvil` and `Mook` share the same 32×32 `SpriteSM` even though they
+     visually appear differently scaled — always check `pixelDimensions`,
+     `offset`, and `scale`, never eyeball.
+2. **The extractor must mirror runtime behavior, not just dump prefabs.**
+   If the original moves a child object in `Awake`/`Start`/`OnSpawned`, that
+   offset must be applied in the extractor when compositing the sprite (or in
+   spawn code), otherwise a static composite lies. Never edit generated files
+   by hand — update the script, regenerate, and run `cargo fmt`.
+3. **Original positions represent feet/center/anchor, not the top-left corner.**
+   Be explicit for every object:
+   - `pos` = feet (`Player::spawn` = `col * 16, row * 16`, then gravity lands
+     on `ground_top = row * 16 + 8`);
+   - sprite center = `feet + SPRITE_OFFSET_Y` (15 px for 32×32 units);
+   - `SpriteSM.offset` shifts the sprite center relative to its transform;
+   - transparent padding inside a 32×32 frame is part of prefab bounds and can
+     create a false impression of floating.
+4. **A cell's position is its center `(col*16, row*16)`, not `(col*16 + 8, ...)`.**
+   The top of a solid cell is `cell_center_y + 8`. When spawning on a surface,
+   scan downward for the first solid cell and place feet on its top rather than
+   on the doodad cell's center.
+5. **Bevy's 2D sprite sorting is unstable when `z` values are equal.**
+   `sort_unstable_by_key(z)`: as the visible entity set changes (camera
+   movement), overlapping sprites with identical `z` can swap draw order,
+   causing textures to flicker/replace each other. Every spawned sprite needs a
+   unique `z` (a monotonic step smaller than the gap between layers), and layer
+   gaps must be generous; the background must stay strictly below terrain or
+   expanding `z` ranges will break layer ordering.
+6. **Bullet and contact collisions must use real visual bounds.**
+   A point at the bullet center plus a narrow box causes "hit it, didn't break".
+   Use the full composite bounds (including `Hobro`, `SaveMe`, etc.) with
+   margin for the bullet radius; verify system ordering (`update_player` →
+   `resolve_doodad_hits` → `update_bullets`) and deferred `Commands` with a
+   real e2e test, not just direct bullet injection.
+7. **Slice sprite sheets from prefab metadata, not guesses.**
+   Frame size comes from `SpriteSM.pixelDimensions` (`32×32` for
+   `Satan`/`Mook`), not dividing texture width by eye. Satan's frames come from
+   `BROVIL_anim`, and animation rows come from IL (`AnimateIdle`,
+   `AnimateSpecial`, etc.).
+8. **Gameplay objects have distinct pre- and post-activation states.**
+   The checkpoint flag is hidden before activation, then raises and animates; a
+   checkpoint is blocked by any living enemy within 64 px; a broken cage must
+   change its sprite/state rather than keeping the intact image.
+9. **Tests must exercise the full gameplay path.**
+   A unit test for "bullet inside cage" is useless if it injects the bullet
+   manually. Use a headless `App` on the real `Level1a`, real systems, real
+   input (`ButtonInput<KeyCode>` with `Z` held and `clear_just_pressed`), and
+   assert the end state. A test that manually sets `fire_just_pressed` may fail
+   to fire if the flag is not reset just like `read_player_input` does.
+10. **Game fields `x`/`y` are not always the visual position; check `Start` and layering.**
+    `Cage.OnSpawned` writes `BroforceObject.x/y`, while `RescueBro.Start` →
+    `GetGroundHeightGround` moves the `Transform`, and `SetXY` fields drive
+    logic. Visually, Hobro stands on the cage floor (`root - 24`), not on the
+    middle crossbar; the `CageBig` sprite must draw **over** Hobro
+    (`SpriteSM.offset.z = -15`), otherwise the bars end up behind him.
+    `SaveMe` is a separate 23-frame reaction bubble, not part of the static
+    cage graphic.
+11. **Texture UV cropping: `0..1` with tiny overshoot is not "the whole texture".**
+    Unity mesh UVs can slightly exceed `1.0` by `0.001..0.003` due to
+    fractional bounds (e.g., `1.003`). Do not fall back to the entire atlas
+    (`128×128`) whenever `max > 1.001`: clamp UVs to `[0, 1]` and crop the
+    actual sub-region. Otherwise `Dirt_Grass002/3/4` and brick edges pull in the
+    whole `jungle_dirt`/`temple_bricks_Edges` sheet instead of a 16×16 tile.
+12. **Do not pre-resample prefab source crops to mesh dimensions.**
+    The original maps a texture (e.g. 16×9 or 16×16) onto an 8.5×16 or 16×16
+    mesh quad and point-samples it at screen resolution. Pre-resampling the
+    crop to `round(world bounds)` with nearest-neighbor loses detail and
+    distorts non-uniform scale (left/right edges). For single sprites, keep the
+    native crop and store world bounds in `PieceDef` (`offset_x/y`,
+    `width/height` in world units, not image pixels). For multi-part prefabs
+    (ladders, barrels), keep the 1× composite as before.
+13. **Random variants in the original reroll on every level load.**
+    `Dirt_Grass001/002/...`, `Dirt_00x`, and `Dirt_RIGHT00x` are picked via
+    `UnityEngine.Random`; after `restart_level`, the selection changes. A
+    byte-for-byte comparison of a single frame against the live original will
+    always show variant diffs even with exact rules — verify the pools, rules,
+    and prefabs rather than one specific random roll (unless reproducing the
+    RNG seed).
+14. **Mesh UV orientation matters more than crop dimensions.**
+    In `Dirt_Border_LEFT/RIGHT`, the UV axes are **transposed**: U (16 px) runs
+    along world Y (16 units), and V (9 px) runs along world X (8.5 units).
+    Simply stretching a 16×9 crop onto an 8.5×16 quad produces smeared vertical
+    stripes. Orient the crop according to the vertex-to-UV mapping (90°
+    rotation and flips) before compositing so 1 texel = 1 world px and the edge
+    matches the original.
+15. **The bridge prefab uses runtime scripts, not one static composite.**
+    `BridgeWithGirders.FirstFrame` selects the deck frame based on column
+    parity and missing neighbors, and enables the right end railing when the
+    right neighbor is not a bridge; `BridgeSupport` is disabled on standard
+    bridges; `OffsetSprite` picks a random frame out of 6 from `bridgepolerope`
+    for railings; `HangingBit` is only for hanging underside pieces. A single
+    baked composite introduces repeating "black hinges" and identical railings
+    that do not exist in the original.
+16. **The camera follows the hero's feet with no look-ahead.**
+    `HeroController.GetGetFollowPosition` returns the hero transform position
+    (feet) as-is; `SortOfFollow.LateUpdate` computes
     `followPosLerp = Lerp(followPosLerp, followPos, clamp(dt,0,0.0334)*10)`
-    и клампит к `DefaultHalfWidth`/половине высоты экрана. Никаких `+18`
-    по Y и горизонтального `lead` по направлению взгляда в оригинале нет.
-    В рантайме при стоящем герое `camera.position == player.transform.position`.
-17. **Прыжок без обрезки скорости и без множителя падения.**
-    `Jump` ставит `yI = jumpForce` (Rambo 260, Blade 305), `jumpTime =
-    JUMP_TIME (0.123)`, а `ApplyNormalGravity` каждый кадр делает
-    `yI -= 1100 * t`; `maxFallSpeed = -400`. Отпускание кнопки не режет
-    скорость (нет variable jump height) и падение не ускоряется на 1.15.
-    Пик прыжка Rambo ≈ 30.7 px по аналитике (≈28.6 при шаге 1/60).
-18. **Облака и outdoor-дудады со случайной вариацией перевыбираются в оригинале.**
-    `Map.SetupBlocksCoroutine` (cloudScatterType==2) раскидывает 5×3
-    `parallaxClouds` через `Random.value` — сид time-based, поэтому
-    расположение облаков меняется при каждом запуске уровня. Дудады с
-    `variation = -1` (`Map.PlaceDoodad`) тоже берут `Random.Range(0, len)`;
-    для outdoor (`type 11`) в референсном прогоне это `DoodadSkullonSpike1/2`,
-    а не плоские черепа на земле. Один статичный сид/хеш даёт «вечно
-    неправильные» облака и пропавшую вторую палку с черепом перед мостом.
-19. **Визуальная проверка — только через `make compare`.**
-    Глазами по кропам легко пропустить пропавший грузовик или дудад.
-    `scripts/compare_level1a.py` снимает оригинал через MCP и наш кадр с
-    тем же `BF_CAM`, пишет side-by-side и warm-блоки в мировых координатах.
-    Для одежды от случайных облаков/вариантов смотреть `diff_structure.png`.
-20. **Визуальная проверка обязательна.**
-    Offscreen-снимки (`BF_SCREENSHOT` + `BF_CAM`) ловят то, что не видят
-    тесты: висящего в воздухе сатану, сдвинутого Хобро, слишком узкую зону
-    попадания, перепутанный слой. Перед выводами «всё совпадает» — кадр и
-    сравнение с префабом/оригиналом.
+    and clamps to `DefaultHalfWidth` / half screen height. There is no `+18` Y
+    offset and no horizontal facing `lead` in the original. At runtime when the
+    hero stands still, `camera.position == player.transform.position`.
+17. **Jumping has no release velocity cut and no fall gravity multiplier.**
+    `Jump` sets `yI = jumpForce` (Rambo 260, Blade 305) and `jumpTime =
+    JUMP_TIME (0.123)`, while `ApplyNormalGravity` applies `yI -= 1100 * t`
+    every frame with `maxFallSpeed = -400`. Releasing jump does not cut upward
+    velocity (no variable jump height) and falling is not scaled by 1.15.
+    Rambo's analytical jump apex is ≈ 30.7 px (≈ 28.6 px at 1/60 timestep).
+18. **Scatter clouds and random-variation outdoor doodads reroll in the original.**
+    `Map.SetupBlocksCoroutine` (`cloudScatterType == 2`) scatters 5×3
+    `parallaxClouds` using `Random.value` with a time-based seed, so cloud
+    positions change on every level load. Doodads with `variation = -1`
+    (`Map.PlaceDoodad`) also use `Random.Range(0, len)`; for outdoor (`type
+    11`) in the reference run these are `DoodadSkullonSpike1/2`, not flat
+    skulls on the ground. A single static seed/hash produces permanently wrong
+    clouds and a missing second skull-on-spike before the bridge.
+19. **Always do visual verification via `make compare`.**
+    Eyeballing cropped images easily misses a vanished truck or doodad.
+    `scripts/compare_level1a.py` captures the original via MCP and our frame at
+    the exact same `BF_CAM`, outputting side-by-side images and worst-diff
+    blocks in world coordinates. To filter out random clouds/variants, inspect
+    `diff_structure.png`.
+20. **Visual verification is mandatory.**
+    Offscreen captures (`BF_SCREENSHOT` + `BF_CAM`) catch issues tests miss: a
+    floating Satan, a shifted Hobro, an overly narrow hitbox, or a swapped
+    layer. Before claiming "everything matches", capture a frame and compare it
+    against the prefab/original.
 
-## Чек-лист перед добавлением/правкой любого объекта уровня
+## Checklist Before Adding or Editing Any Level Object
 
-- [ ] Данные взяты из первоисточника (`WM_Intro(mouse)`, `Assets/`), а не
-      переписаны вручную; `make verify-level` проходит.
-- [ ] Проверены `Transform` префаба: `localPosition`, `localScale`, `offset`,
-      `pixelDimensions`, размеры дочерних объектов.
-- [ ] Проверены рантайм-переопределения: `Start`/`Awake`/`OnSpawned`/`Update`
-      (гравитация, `CalculateGroundHeight`, установка позиций, скрытие,
-      блокировки, замена спрайтов).
-- [ ] Понятно, что задаёт позиция сущности: центр клетки, ноги, центр спрайта;
-      где начинается земля (`row*16 + 8`).
-- [ ] Юнит/объект стоит на земле или висит намеренно; проверено на реальном
-      кадре, а не только по числу.
-- [ ] Спрайт-лист/кадр соответствует `pixelDimensions`; анимационные ряды и
-      частоты взяты из IL, а не выдуманы.
-- [ ] У всех спрайтов уникальный `z`; относительный порядок слоёв (фон →
-      задняя стена → террейн → мосты/декор → оверлеи → юниты → пули) сохранён.
-- [ ] Коллизии/попадания считаются по полным визуальным границам (с запасом),
-      а не по точке или одной клетке.
-- [ ] Ввод и системный порядок проверены в headless-e2e через реальные системы и
-      `ButtonInput`/`PlayerInput`.
-- [ ] Снят offscreen-кадр (при необходимости несколько `BF_CAM`) и проверено
-      положение/масштаб/слой.
-- [ ] Если менялся экстрактор — перегенерированы ассеты и метаданные, `cargo fmt`
-      и diff сгенерированных файлов проверены; руками сгенерированное не правим.
+- [ ] Data is sourced from ground truth (`WM_Intro(mouse)`, `Assets/`), not
+      transcribed by hand; `make verify-level` passes.
+- [ ] Prefab `Transform` properties checked: `localPosition`, `localScale`,
+      `offset`, `pixelDimensions`, and child dimensions.
+- [ ] Runtime overrides checked: `Start`/`Awake`/`OnSpawned`/`Update`
+      (gravity, `CalculateGroundHeight`, position overrides, hiding, locks,
+      sprite swaps).
+- [ ] Entity position meaning is clear: cell center, feet, or sprite center;
+      ground top is `row*16 + 8`.
+- [ ] Unit/object stands on ground or floats intentionally; verified on an
+      actual rendered frame, not only by numbers.
+- [ ] Sprite sheet/frame matches `pixelDimensions`; animation rows and rates
+      come from IL, not guesswork.
+- [ ] Every sprite has a unique `z`; relative layer order (backdrop → backwall
+      → terrain → bridges/decor → overlays → units → bullets) is preserved.
+- [ ] Collisions/hits use full visual bounds (with margin), not a point or a
+      single cell.
+- [ ] Input and system ordering are verified in headless e2e tests using real
+      systems and `ButtonInput`/`PlayerInput`.
+- [ ] Offscreen frame captured (multiple `BF_CAM` viewpoints if needed) and
+      position/scale/layering visually checked.
+- [ ] If an extractor changed, assets and metadata were regenerated, `cargo
+      fmt` was run, and the diff of generated files was inspected; never
+      hand-edit generated files.
