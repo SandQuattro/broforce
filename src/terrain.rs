@@ -971,7 +971,9 @@ pub fn spawn_terrain(
         // deterministic skull-on-spike stand-in so the visible placement
         // keeps both skull posts before the bridge.
         let idx = if d.dtype == 11 && d.variation < 0 && list.len() >= 7 {
-            const SKULL_ON_SPIKE: [usize; 5] = [1, 2, 5, 3, 6];
+            // SkullonSpike1 entries (1, 2, 5) are the full-size skull posts;
+            // entries 3/6 are the small SkullonSpike2 variant.
+            const SKULL_ON_SPIKE: [usize; 3] = [1, 2, 5];
             SKULL_ON_SPIKE[d.variant_index(SKULL_ON_SPIKE.len())]
         } else {
             d.variant_index(list.len())
