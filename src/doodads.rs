@@ -775,7 +775,11 @@ pub fn update_enemy_bullets(
     mut commands: Commands,
     time: Res<Time>,
     grid: Res<TerrainGrid>,
-    mut player_q: Query<(&mut Player, &mut Transform)>,
+    mut player_q: Query<(
+        &mut Player,
+        &mut Transform,
+        Option<&mut crate::player::PlayerLife>,
+    )>,
     mut bullets: Query<(Entity, &mut EnemyBullet, &mut Transform, &mut Sprite), Without<Player>>,
 ) {
     let dt = time.delta_secs().clamp(0.0, 0.0334);
@@ -790,11 +794,18 @@ pub fn update_enemy_bullets(
         let mut hit = bullet.life <= 0.0
             || out
             || sweep_solid_centered(&grid, prev, next, Vec2::new(3.0, 3.0));
-        if !hit && let Ok((mut player, mut player_tf)) = player_q.single_mut() {
+        if !hit && let Ok((mut player, mut player_tf, life)) = player_q.single_mut() {
             let feet = feet_of(&player_tf, SPRITE_OFFSET_Y);
             let center = feet + Vec2::new(0.0, 9.5);
             if rect_contains(center, Vec2::new(5.0, 9.5), next) {
-                reset_to_spawn(&mut player, &mut player_tf);
+                if let Some(mut life) = life {
+                    if !life.dead && life.invuln <= 0.0 {
+                        life.dead = true;
+                        life.timer = 1.8; // HeroController.broRespawnDelay
+                    }
+                } else {
+                    reset_to_spawn(&mut player, &mut player_tf);
+                }
                 hit = true;
             }
         }
@@ -1240,6 +1251,201 @@ mod tests {
             assert!(cp.activated, "checkpoint unlocks after Satan dies");
         }
     }
+    #[test]
+    fn enemy_bullet_marks_hero_dead_unless_invulnerable() {
+        use crate::player::PlayerLife;
+        let Some(level) = real_level() else {
+            return;
+        };
+        let grid = TerrainGrid::from_level(&level);
+        let feet = Vec2::new(
+            level.spawn_tile.0 as f32 * TILE,
+            level.spawn_tile.1 as f32 * TILE,
+        );
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(grid);
+        let (player, tf) = test_player(feet);
+        let player_e = app
+            .world_mut()
+            .spawn((player, tf, Sprite::default(), PlayerLife::default()))
+            .id();
+        let bullet = app
+            .world_mut()
+            .spawn((
+                EnemyBullet {
+                    vel: Vec2::ZERO,
+                    life: 1.0,
+                },
+                Transform::from_xyz(feet.x, feet.y + 9.5, 0.0),
+                Sprite::default(),
+            ))
+            .id();
+        app.add_systems(
+            Update,
+            (
+                |mut time: ResMut<Time>| {
+                    time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+                },
+                update_enemy_bullets,
+            )
+                .chain(),
+        );
+        app.update();
+        let life = app.world().entity(player_e).get::<PlayerLife>().unwrap();
+        assert!(life.dead, "enemy bullet kills the hero");
+        assert!((life.timer - 1.8).abs() < 0.001);
+        assert!(app.world().get_entity(bullet).is_err(), "bullet despawns");
+
+        // While invulnerable after respawn the hit is ignored.
+        {
+            let mut life = app.world_mut().entity_mut(player_e);
+            let mut life = life.get_mut::<PlayerLife>().unwrap();
+            life.dead = false;
+            life.invuln = 0.5;
+        }
+        app.world_mut().spawn((
+            EnemyBullet {
+                vel: Vec2::ZERO,
+                life: 1.0,
+            },
+            Transform::from_xyz(feet.x, feet.y + 9.5, 0.0),
+            Sprite::default(),
+        ));
+        app.update();
+        assert!(
+            !app.world()
+                .entity(player_e)
+                .get::<PlayerLife>()
+                .unwrap()
+                .dead
+        );
+    }
+
+    #[test]
+    fn hero_death_delays_respawn_decrements_lives_and_swaps_bro() {
+        use crate::assets::HudSprites;
+        use crate::cutscene::{CutsceneQueue, SeenIntros};
+        use crate::player::{Action, ActiveBroDef, GunVisual, PlayerLife};
+        let root = local_assets_dir();
+        if !root.join("bros/1_body.rgba").exists() || !root.join("props/avatar_1.rgba").exists() {
+            return; // assets/local is a gitignored local cache
+        }
+        let mut app = App::new();
+        let mut images = Assets::<Image>::default();
+        let def0 = crate::assets::bro_defs::BROS[0];
+        let hud = HudSprites::load(&root, &mut images, &def0);
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(images);
+        app.insert_resource(hud);
+        app.insert_resource(ActiveBroDef(def0));
+        app.insert_resource(PlayerLives(2));
+        app.insert_resource(PendingBroSwitch::default());
+        app.insert_resource(CutsceneQueue::default());
+        app.insert_resource(SeenIntros::default());
+        let spawn = Vec2::new(48.0, 8.0);
+        let player = app
+            .world_mut()
+            .spawn((
+                Sprite::default(),
+                Transform::from_xyz(300.0, 150.0, 0.0),
+                Visibility::Inherited,
+                Player {
+                    spawn,
+                    vel: Vec2::new(10.0, -20.0),
+                    facing: -1.0,
+                    grounded: false,
+                    ducking: false,
+                    on_ladder: false,
+                    wall_dir: 1,
+                    action: Action::Run,
+                    frame: 3,
+                    frame_counter: 0.0,
+                    frame_rate: 0.0667,
+                    coyote: 0.0,
+                    jump_buffer: 0.0,
+                    fire_counter: 0.0,
+                    was_fire: false,
+                    gun_frame: 0,
+                    gun_counter: 0.0,
+                    knife_hand: 0,
+                    last_knife_stab_y: 0.0,
+                    special_ammo: 6,
+                    using_special: false,
+                    special_thrown: false,
+                },
+                PlayerLife {
+                    dead: true,
+                    timer: 1.8,
+                    invuln: 0.0,
+                },
+            ))
+            .id();
+        let gun = app
+            .world_mut()
+            .spawn((Sprite::default(), GunVisual, Visibility::Inherited))
+            .id();
+        let life_sprite = app
+            .world_mut()
+            .spawn((Sprite::default(), HudLivesText))
+            .id();
+        app.add_systems(
+            Update,
+            (
+                |mut time: ResMut<Time>| {
+                    time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+                },
+                crate::player::update_player_life,
+            )
+                .chain(),
+        );
+        // One frame marks death: hero and gun hidden, lives unchanged.
+        app.update();
+        assert_eq!(
+            *app.world().entity(player).get::<Visibility>().unwrap(),
+            Visibility::Hidden
+        );
+        assert_eq!(
+            *app.world().entity(gun).get::<Visibility>().unwrap(),
+            Visibility::Hidden
+        );
+        assert_eq!(app.world().resource::<PlayerLives>().0, 2);
+        assert!(app.world().entity(player).get::<PlayerLife>().unwrap().dead);
+        // After the 1.8 s respawn delay the hero returns at the checkpoint.
+        for _ in 0..115 {
+            app.update();
+        }
+        let life = app.world().entity(player).get::<PlayerLife>();
+        let life = life.unwrap();
+        assert!(!life.dead);
+        assert!(life.invuln > 0.0);
+        let tf = app.world().entity(player).get::<Transform>().unwrap();
+        assert!((tf.translation.x - spawn.x).abs() < 0.01);
+        assert!((tf.translation.y - (spawn.y + SPRITE_OFFSET_Y)).abs() < 0.01);
+        assert_eq!(
+            *app.world().entity(player).get::<Visibility>().unwrap(),
+            Visibility::Inherited
+        );
+        assert_eq!(
+            *app.world().entity(gun).get::<Visibility>().unwrap(),
+            Visibility::Inherited
+        );
+        assert_eq!(app.world().resource::<PlayerLives>().0, 1);
+        assert_ne!(
+            app.world().get::<Sprite>(life_sprite).unwrap().image,
+            Handle::default()
+        );
+        let next = app.world().resource::<PendingBroSwitch>().0;
+        assert_eq!(
+            next.map(|d| d.id),
+            Some(crate::assets::bro_defs::BROS[1].id)
+        );
+        assert_eq!(
+            app.world().resource::<CutsceneQueue>().0,
+            Some(crate::assets::bro_defs::BROS[1].id)
+        );
+    }
+
     #[test]
     fn freed_hobro_rescue_animation_grants_life_and_queues_swap() {
         let Some(level) = real_level() else {

@@ -90,6 +90,14 @@ pub struct PlayerLives(pub u32);
 #[derive(Resource, Default)]
 pub struct PendingBroSwitch(pub Option<BroDef>);
 
+/// Health/invulnerability state for the hero (original heroes die in one hit).
+#[derive(Component, Default)]
+pub struct PlayerLife {
+    pub dead: bool,
+    pub timer: f32,
+    pub invuln: f32,
+}
+
 /// Marker on the player entity while the HeroTransport intro has not released
 /// the bro yet (hidden, frozen, camera stays at start position).
 #[derive(Component)]
@@ -367,6 +375,7 @@ pub fn spawn_player(
             Transform::from_xyz(spawn.x, spawn.y + SPRITE_OFFSET_Y, Z_PLAYER),
             Visibility::Hidden,
             PlayerIntro { pending: true },
+            PlayerLife::default(),
             Player {
                 spawn,
                 vel: Vec2::ZERO,
@@ -436,16 +445,21 @@ pub fn update_player(
         &mut Transform,
         &mut Sprite,
         Option<&PlayerIntro>,
+        Option<&PlayerLife>,
     )>,
     mut gun_q: Query<
         (&mut Transform, &mut Sprite, &mut Visibility),
         (With<GunVisual>, Without<Player>),
     >,
 ) {
-    let Ok((mut player, mut transform, mut body_sprite, intro)) = player_q.single_mut() else {
+    let Ok((mut player, mut transform, mut body_sprite, intro, life)) = player_q.single_mut()
+    else {
         return;
     };
     if intro.is_some_and(|i| i.pending) {
+        return;
+    }
+    if life.is_some_and(|l| l.dead) {
         return;
     }
     if cutscene.is_some_and(|c| c.active) {
@@ -872,6 +886,87 @@ pub fn update_player(
             };
             gun_sprite.rect = Some(frame_rect(gun_col, gun_row));
         }
+    }
+}
+
+/// Handles the death delay, lives--, HUD update, checkpoint respawn and first-
+/// appearance cutscene/roster switch for the respawned bro.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn update_player_life(
+    time: Res<Time>,
+    mut lives: ResMut<PlayerLives>,
+    hud: Res<HudSprites>,
+    mut lives_text: Query<&mut Sprite, With<crate::hud::HudLivesText>>,
+    mut pending: ResMut<PendingBroSwitch>,
+    active: Option<Res<ActiveBroDef>>,
+    mut cutscene_queue: ResMut<crate::cutscene::CutsceneQueue>,
+    mut seen_intros: ResMut<crate::cutscene::SeenIntros>,
+    mut player_q: Query<
+        (
+            &mut PlayerLife,
+            &mut Player,
+            &mut Transform,
+            &mut Sprite,
+            &mut Visibility,
+        ),
+        (Without<GunVisual>, Without<crate::hud::HudLivesText>),
+    >,
+    mut gun_q: Query<&mut Visibility, (With<GunVisual>, Without<Player>)>,
+) {
+    let Ok((mut life, mut player, mut tf, mut body, mut vis)) = player_q.single_mut() else {
+        return;
+    };
+    let dt = time.delta_secs().clamp(0.0, 0.0334);
+    if life.invuln > 0.0 {
+        life.invuln = (life.invuln - dt).max(0.0);
+    }
+    if !life.dead {
+        return;
+    }
+    // Hide the sprite while waiting; keep the gun hidden too.
+    if *vis != Visibility::Hidden {
+        *vis = Visibility::Hidden;
+        for mut gv in &mut gun_q {
+            *gv = Visibility::Hidden;
+        }
+    }
+    life.timer -= dt;
+    if life.timer > 0.0 {
+        return;
+    }
+    life.dead = false;
+    life.timer = 0.0;
+    life.invuln = 1.0;
+    // Respawn on the last activated checkpoint, like `Player.RespawnBro`.
+    reset_to_spawn(&mut player, &mut tf);
+    *vis = Visibility::Inherited;
+    for mut gv in &mut gun_q {
+        *gv = Visibility::Inherited;
+    }
+    let _ = &mut body;
+    // Lose one life (`TestVanDammeAnim.ReduceLives`). When the last life is
+    // spent the original finishes the level; that fail flow is still pending.
+    if lives.0 > 1 {
+        lives.0 -= 1;
+    } else {
+        lives.0 = 1;
+    }
+    let digit = (lives.0 as usize).min(9);
+    if let Some(handle) = hud.lives.get(digit) {
+        for mut text in &mut lives_text {
+            text.image = handle.clone();
+        }
+    }
+    // Respawn as the next playable bro; first appearance plays his cutscene.
+    let current = active.map(|a| a.0).unwrap_or(bro_defs::BROS[0]);
+    let next = next_bro_def(current);
+    pending.0 = Some(next);
+    if let Some(slot) = seen_intros.0.get_mut(next.id)
+        && !*slot
+        && crate::assets::bro_intros::by_id(next.id).is_some()
+    {
+        *slot = true;
+        cutscene_queue.0 = Some(next.id);
     }
 }
 

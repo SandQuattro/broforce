@@ -40,7 +40,7 @@ use parallax::{
 use player::{
     ActiveBroDef, Explosion, PendingBroSwitch, PlayerLives, apply_bro_switch, cycle_bro,
     follow_camera, spawn_player, update_bullets, update_grenades, update_player,
-    update_player_bubble,
+    update_player_bubble, update_player_life,
 };
 use terrain::{TerrainGrid, spawn_terrain};
 
@@ -88,6 +88,7 @@ fn main() {
                     update_bullets,
                     update_grenades,
                     update_enemy_bullets,
+                    update_player_life,
                     apply_explosions,
                     follow_camera,
                     update_parallax_layers,
