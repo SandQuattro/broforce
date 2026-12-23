@@ -1349,7 +1349,17 @@ pub const TREE_BUSHES_BACKGROUND: &[PieceDef] = &[
 ];
 
 pub const TRUCK: &[PieceDef] = &[PieceDef {
-    file: "props/truck.rgba",
+    file: "props/truck_even.rgba",
+    offset_x: -46.0,
+    offset_y: -1.0,
+    width: 96.0,
+    height: 64.0,
+    parallax_x: 0.000,
+    parallax_y: 0.000,
+}];
+
+pub const TRUCK_ODD: &[PieceDef] = &[PieceDef {
+    file: "props/truck_odd.rgba",
     offset_x: -46.0,
     offset_y: -1.0,
     width: 96.0,

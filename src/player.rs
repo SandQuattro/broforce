@@ -70,6 +70,13 @@ pub enum Action {
 /// `Player1Bubble` ReactionBubble timing from the original: flies in from
 /// yStart-5 to yStart during the first tween, holds, then rises by 5 and
 /// disappears after `life` (1.5 s) of clamped 0.033 s ticks.
+/// Marker on the player entity while the HeroTransport intro has not released
+/// the bro yet (hidden, frozen, camera stays at start position).
+#[derive(Component)]
+pub struct PlayerIntro {
+    pub pending: bool,
+}
+
 #[derive(Component)]
 pub struct PlayerBubble {
     pub counter: f32,
@@ -314,6 +321,8 @@ pub fn spawn_player(commands: &mut Commands, sprites: &RambroSprites, level: &Le
                 ..default()
             },
             Transform::from_xyz(spawn.x, spawn.y + SPRITE_OFFSET_Y, Z_PLAYER),
+            Visibility::Hidden,
+            PlayerIntro { pending: true },
             Player {
                 spawn,
                 vel: Vec2::ZERO,
@@ -346,6 +355,7 @@ pub fn spawn_player(commands: &mut Commands, sprites: &RambroSprites, level: &Le
             ..default()
         },
         Transform::from_xyz(spawn.x, spawn.y + SPRITE_OFFSET_Y, Z_PLAYER + 0.1),
+        Visibility::Hidden,
     ));
     // `Player1Bubble` is a child of the hero at local (1, 15) in original
     // feet-space; our transform is already feet + SPRITE_OFFSET_Y (15).
@@ -372,15 +382,23 @@ pub fn update_player(
     sprites: Res<RambroSprites>,
     grid: Res<TerrainGrid>,
     mut rng: Local<u32>,
-    mut player_q: Query<(&mut Player, &mut Transform, &mut Sprite)>,
+    mut player_q: Query<(
+        &mut Player,
+        &mut Transform,
+        &mut Sprite,
+        Option<&PlayerIntro>,
+    )>,
     mut gun_q: Query<
         (&mut Transform, &mut Sprite, &mut Visibility),
         (With<GunVisual>, Without<Player>),
     >,
 ) {
-    let Ok((mut player, mut transform, mut body_sprite)) = player_q.single_mut() else {
+    let Ok((mut player, mut transform, mut body_sprite, intro)) = player_q.single_mut() else {
         return;
     };
+    if intro.is_some_and(|i| i.pending) {
+        return;
+    }
     let t = time.delta_secs().clamp(0.0, MAX_DT);
 
     // Quick respawn on `R` or after falling into a bottomless chasm.
@@ -799,11 +817,12 @@ pub fn update_player_bubble(
 /// Camera follow matching the original view bounds (`SortOfFollow` subset):
 /// horizontal lead/clamp at the fixed 454-unit width and vertical clamp within
 /// the level height so the camera never shows empty void beyond map edges.
+#[allow(clippy::type_complexity)]
 pub fn follow_camera(
     time: Res<Time>,
     grid: Res<TerrainGrid>,
     windows: Query<&Window, With<PrimaryWindow>>,
-    player_q: Query<&Transform, (With<Player>, Without<ParallaxCamera>)>,
+    player_q: Query<(&Transform, Option<&PlayerIntro>), (With<Player>, Without<ParallaxCamera>)>,
     mut cam_q: Query<&mut Transform, With<ParallaxCamera>>,
 ) {
     let Ok(mut cam) = cam_q.single_mut() else {
@@ -818,9 +837,12 @@ pub fn follow_camera(
         cam.translation.y = y;
         return;
     }
-    let Ok(player_tf) = player_q.single() else {
+    let Ok((player_tf, intro)) = player_q.single() else {
         return;
     };
+    if intro.is_some_and(|i| i.pending) {
+        return;
+    }
     let aspect = windows
         .single()
         .map(|w| w.width() / w.height().max(1.0))

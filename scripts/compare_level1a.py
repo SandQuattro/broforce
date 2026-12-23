@@ -129,6 +129,9 @@ def capture_ours(camera: str, out_png: Path) -> None:
     env = dict(os.environ)
     env["BF_CAM"] = camera
     env["BF_SCREENSHOT"] = str(out_png)
+    # Wait 2.5 s of game time so the truck intro / bro release is finished,
+    # matching the settled original capture (2.5 s after go_to_level).
+    env["BF_SHOT_DELAY"] = "2.5"
     try:
         subprocess.run(
             [str(BIN)],

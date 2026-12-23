@@ -709,10 +709,17 @@ def main() -> None:
             d = o.read()
             if getattr(d, "m_Name", None) == "Truck":
                 im = d.image.convert("RGBA")
-                fr = im.crop((960, 64, 1056, 128))
-                save_rgba("props/truck.rgba", fr)
+                # PlayFrame(frame): even frames use lowerLeftPixel y=128
+                # (crop y 64..128), odd frames y=64 (crop y 0..64).
+                fr_even = im.crop((960, 64, 1056, 128))
+                fr_odd = im.crop((960, 0, 1056, 64))
+                save_rgba("props/truck_even.rgba", fr_even)
+                save_rgba("props/truck_odd.rgba", fr_odd)
                 defs["TRUCK"] = [
-                    ("props/truck.rgba", -46.0, -1.0, 96.0, 64.0, 0.0, 0.0)
+                    ("props/truck_even.rgba", -46.0, -1.0, 96.0, 64.0, 0.0, 0.0)
+                ]
+                defs["TRUCK_ODD"] = [
+                    ("props/truck_odd.rgba", -46.0, -1.0, 96.0, 64.0, 0.0, 0.0)
                 ]
                 break
 

@@ -4,6 +4,7 @@ mod assets;
 mod doodads;
 mod hud;
 mod input;
+mod intro;
 mod level;
 mod parallax;
 mod player;
@@ -26,6 +27,7 @@ use doodads::{
 };
 use hud::spawn_hud;
 use input::{PlayerInput, read_player_input};
+use intro::{GoClips, spawn_intro, update_intro};
 use level::parse_level;
 use parallax::{
     ParallaxCamera, ParallaxXOffset, START_CAMERA, VIEW_HALF_WIDTH, spawn_background,
@@ -56,6 +58,7 @@ fn main() {
             Update,
             (
                 read_player_input,
+                update_intro,
                 update_player,
                 update_player_bubble,
                 resolve_doodad_hits,
@@ -85,13 +88,34 @@ struct OffscreenShot {
 
 fn auto_screenshot(
     mut commands: Commands,
+    time: Res<Time>,
+    mut elapsed: Local<f32>,
     mut frames: Local<u32>,
+    mut shot_taken: Local<bool>,
     offscreen: Option<Res<OffscreenShot>>,
 ) {
-    *frames += 1;
-    if *frames != 30 {
+    if *shot_taken {
         return;
     }
+    *frames += 1;
+    *elapsed += time.delta_secs();
+    let delay = std::env::var("BF_SHOT_DELAY")
+        .ok()
+        .and_then(|v| v.parse::<f32>().ok());
+    if let Some(delay) = delay {
+        if *elapsed < delay {
+            return;
+        }
+    } else {
+        let target = std::env::var("BF_SHOT_FRAME")
+            .ok()
+            .and_then(|v| v.parse::<u32>().ok())
+            .unwrap_or(30);
+        if *frames != target {
+            return;
+        }
+    }
+    *shot_taken = true;
     if let Some(off) = offscreen {
         commands
             .spawn(Screenshot::image(off.handle.clone()))
@@ -110,7 +134,11 @@ fn maximize_window(mut windows: Query<&mut Window, With<PrimaryWindow>>) {
     }
 }
 
-fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
+fn setup(
+    mut commands: Commands,
+    mut images: ResMut<Assets<Image>>,
+    asset_server: Res<AssetServer>,
+) {
     let root = local_assets_dir();
     let level_text = fs::read_to_string(root.join(LEVEL_FILE))
         .unwrap_or_else(|e| panic!("cannot read {}: {e}", root.join(LEVEL_FILE).display()));
@@ -165,6 +193,7 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     spawn_hud(&mut commands, cam_entity, &hud_sprites);
     spawn_background(&mut commands, &bg, &level.doodads, initial_cam);
     spawn_terrain(&mut commands, &terrain_art, &grid, &level);
+    spawn_intro(&mut commands, &terrain_art, GoClips::new(&asset_server));
     spawn_player(&mut commands, &rambro, &level);
     spawn_doodads(&mut commands, &doodads, &terrain_art, &grid, &level);
     commands.insert_resource(bg);

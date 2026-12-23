@@ -178,6 +178,7 @@ pub struct L1TerrainSprites {
     pub flagpole: Option<L1Piece>,
     pub flag_sheet: Option<L1Piece>,
     pub truck: Option<L1Piece>,
+    pub truck_odd: Option<L1Piece>,
 }
 
 impl L1TerrainSprites {
@@ -220,6 +221,9 @@ impl L1TerrainSprites {
                 .first()
                 .map(|&d| load_piece(root, d, images, false)),
             truck: level1_prefabs::TRUCK
+                .first()
+                .map(|&d| load_piece(root, d, images, false)),
+            truck_odd: level1_prefabs::TRUCK_ODD
                 .first()
                 .map(|&d| load_piece(root, d, images, false)),
         }
