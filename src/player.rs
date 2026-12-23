@@ -31,10 +31,8 @@ const AIR_ACCEL: f32 = 340.0;
 const AIR_DRAG: f32 = 3.5;
 const GROUND_FRICTION: f32 = 25.0;
 const GRAVITY: f32 = 1100.0;
-const FALL_GRAVITY_MULT: f32 = 1.15;
 const MAX_FALL_SPEED: f32 = -400.0;
 const JUMP_FORCE: f32 = 260.0;
-const JUMP_RELEASE_CUT: f32 = 0.52;
 const JUMP_GRACE: f32 = 0.123; // JUMP_TIME
 const WALL_DRAG_MAX_FALL: f32 = -40.0; // ClampWallDragYI
 const KNIFE_CLIMB_STAB_HEIGHT: f32 = 18.0; // knifeClimbStabHeight
@@ -542,11 +540,6 @@ pub fn update_player(
             player.frame_counter = 0.0;
         }
 
-        // --- Variable jump height: releasing jump early trims upward velocity. ---
-        if !player.grounded && !input.jump_held && player.vel.y > 90.0 {
-            player.vel.y *= JUMP_RELEASE_CUT;
-        }
-
         // --- Gravity / knife wall-climb (ApplyWallClimbingGravity). ---
         if !player.grounded {
             if player.wall_dir != 0 && wall_climbing {
@@ -569,12 +562,8 @@ pub fn update_player(
                 }
                 player.vel.y = (player.vel.y - GRAVITY * t).max(WALL_DRAG_MAX_FALL);
             } else {
-                let g = if player.vel.y < 0.0 {
-                    GRAVITY * FALL_GRAVITY_MULT
-                } else {
-                    GRAVITY
-                };
-                player.vel.y = (player.vel.y - g * t).max(MAX_FALL_SPEED);
+                // ApplyNormalGravity (via ApplyFallingGravity): constant 1100*t.
+                player.vel.y = (player.vel.y - GRAVITY * t).max(MAX_FALL_SPEED);
             }
         }
 
@@ -761,7 +750,7 @@ pub fn follow_camera(
     time: Res<Time>,
     grid: Res<TerrainGrid>,
     windows: Query<&Window, With<PrimaryWindow>>,
-    player_q: Query<(&Player, &Transform), Without<ParallaxCamera>>,
+    player_q: Query<&Transform, (With<Player>, Without<ParallaxCamera>)>,
     mut cam_q: Query<&mut Transform, With<ParallaxCamera>>,
 ) {
     let Ok(mut cam) = cam_q.single_mut() else {
@@ -776,7 +765,7 @@ pub fn follow_camera(
         cam.translation.y = y;
         return;
     }
-    let Ok((player, player_tf)) = player_q.single() else {
+    let Ok(player_tf) = player_q.single() else {
         return;
     };
     let aspect = windows
@@ -785,16 +774,18 @@ pub fn follow_camera(
         .unwrap_or(16.0 / 9.0);
     let half_height = VIEW_HALF_WIDTH / aspect.max(0.1);
     let world = grid.world_size();
+    // Original HeroController.GetGetFollowPosition + SortOfFollow.LateUpdate:
+    // followPos is the hero's transform position (feet) with no lead offset;
+    // SortOfFollow then lerps followPosLerp by clamp(dt, 0, 0.0334) * 10.
     let feet = player_tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
-    let lead = player.facing * (VIEW_HALF_WIDTH * 0.2).min(48.0);
     let max_x = (world.x - VIEW_HALF_WIDTH).max(VIEW_HALF_WIDTH);
     let max_y = (world.y - half_height).max(half_height);
     let target = Vec2::new(
-        (feet.x + lead).clamp(VIEW_HALF_WIDTH, max_x),
-        (feet.y + 18.0).clamp(half_height, max_y),
+        feet.x.clamp(VIEW_HALF_WIDTH, max_x),
+        feet.y.clamp(half_height, max_y),
     );
-    let dt = time.delta_secs().min(0.05);
-    let alpha = 1.0 - (-10.0 * dt).exp();
+    let dt = time.delta_secs();
+    let alpha = (dt.clamp(0.0, 0.0334) * 10.0).min(1.0);
     let next = cam.translation.truncate().lerp(target, alpha);
     cam.translation.x = next.x;
     cam.translation.y = next.y;
@@ -1124,6 +1115,54 @@ mod tests {
             "holding up + left at ladder top must step onto the platform"
         );
     }
+    #[test]
+    fn e2e_jump_peak_matches_original_ballistics() {
+        // Original: yI = jumpForce (260), gravity 1100*t, no release cut.
+        // Peak height = 260^2 / (2 * 1100) ~= 30.73 px.
+        let peak_for = |hold_jump: bool| -> f32 {
+            let mut grid = TerrainGrid {
+                width: 9,
+                height: 9,
+                cells: vec![vec![0; 9]; 9],
+                back: vec![vec![0; 9]; 9],
+            };
+            for cell in &mut grid.cells[0][..] {
+                *cell = 2;
+            }
+            let spawn = Vec2::new(72.0, 8.0);
+            let mut app = app_with_grid(grid, spawn);
+            for _ in 0..20 {
+                step_app(&mut app, hold(false, false, false, false));
+            }
+            let (start, _, _) = player_state(&mut app);
+            let mut max_y = start.y;
+            let mut input = PlayerInput {
+                jump_just_pressed: true,
+                jump_held: true,
+                ..Default::default()
+            };
+            step_app(&mut app, input);
+            input.jump_just_pressed = false;
+            input.jump_held = hold_jump;
+            for _ in 0..80 {
+                step_app(&mut app, input);
+                let (pos, _, _) = player_state(&mut app);
+                max_y = max_y.max(pos.y);
+            }
+            max_y - start.y
+        };
+        let tapped = peak_for(false);
+        let held = peak_for(true);
+        assert!(
+            (tapped - held).abs() < 0.2,
+            "jump height must not depend on holding jump (tapped={tapped}, held={held})"
+        );
+        assert!(
+            (tapped - 260.0_f32 * 260.0 / (2.0 * 1100.0)).abs() < 2.5,
+            "peak height must match original 260/1100 ballistics (got {tapped})"
+        );
+    }
+
     #[test]
     fn e2e_real_level1a_ladder_climb_and_top_step() {
         let path = crate::assets::local_assets_dir().join("levels/level1a.full");
