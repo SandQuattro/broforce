@@ -24,11 +24,8 @@ pub(crate) const SPRITE_OFFSET_Y: f32 = 15.0;
 const COLLIDER_HALF: Vec2 = Vec2::new(5.0, 9.5); // size (10, 19), centre (0, 9.5)
 const DUCK_COLLIDER_HALF: Vec2 = Vec2::new(5.0, 6.0);
 const RUN_SPEED: f32 = 110.0;
-const DUCK_RUN_SPEED: f32 = 60.5; // AnimateActualDuckingRunning
 const RUN_ACCEL: f32 = 220.0; // speed * 2
 const RUN_REVERSE_ACCEL: f32 = 286.0; // speed * 2.6
-const AIR_ACCEL: f32 = 340.0;
-const AIR_DRAG: f32 = 3.5;
 const GROUND_FRICTION: f32 = 25.0;
 const GRAVITY: f32 = 1100.0;
 const MAX_FALL_SPEED: f32 = -400.0;
@@ -49,9 +46,8 @@ const BULLET_ANIM_RATE: f32 = 0.04;
 const BULLET_HALF: Vec2 = Vec2::new(3.0, 2.5);
 const IDLE_FRAME_RATE: f32 = 0.0667;
 const RUN_FRAME_RATE: f32 = 0.025; // runningFrameRate
-const DUCK_RUN_FRAME_RATE: f32 = 0.033;
-const AIR_FRAME_RATE: f32 = 0.0667;
-const CLIMB_FRAME_RATE: f32 = 0.0445; // AnimateClimbingLadder
+const LADDER_UP_FRAME_RATE: f32 = 0.02; // AnimateClimbingLadder (old frames)
+const LADDER_DOWN_FRAME_RATE: f32 = 0.033;
 const WALL_CLIMB_FRAME_RATE: f32 = 0.033;
 const WALL_CLIMB_BOOST_RATE: f32 = 0.02;
 const WALL_CLIMB_HOLD_RATE: f32 = 0.0222;
@@ -80,7 +76,7 @@ pub struct PlayerBubble {
     pub counter: f32,
 }
 
-#[derive(Component)]
+#[derive(Component, Clone)]
 pub struct Player {
     pub spawn: Vec2,
     pub vel: Vec2,
@@ -177,10 +173,10 @@ fn body_frame(action: Action, frame: i32, vel: Vec2) -> (usize, usize) {
         Action::DuckIdle => (6, 0),
         Action::DuckRun => (8 + (f % 8) as usize, 1),
         Action::Ladder => {
-            if vel.y.abs() > 5.0 {
-                ((f % 8) as usize, 5)
+            if vel.y < 0.0 {
+                (8 + (f % 3) as usize, 5)
             } else {
-                (8, 5)
+                ((f % 8) as usize, 5)
             }
         }
         Action::WallDrag => wall_drag_frame(f, 0, 0.0),
@@ -243,7 +239,7 @@ fn accel_right(vel_x: f32, max_speed: f32, t: f32) -> f32 {
     x += RUN_ACCEL * t;
     if x > max_speed {
         x = max_speed;
-    } else if x > -50.0 {
+    } else if x < 50.0 {
         x += RUN_REVERSE_ACCEL * t;
         x = x.min(max_speed);
     }
@@ -263,16 +259,6 @@ fn accel_left(vel_x: f32, max_speed: f32, t: f32) -> f32 {
         x = x.max(-max_speed);
     }
     x
-}
-
-fn accel_air(vel_x: f32, move_x: f32, t: f32) -> f32 {
-    if move_x > 0.0 {
-        (vel_x + AIR_ACCEL * t).min(RUN_SPEED)
-    } else if move_x < 0.0 {
-        (vel_x - AIR_ACCEL * t).max(-RUN_SPEED)
-    } else {
-        vel_x * (1.0 - AIR_DRAG * t).max(0.0)
-    }
 }
 
 pub(crate) fn reset_to_spawn(player: &mut Player, transform: &mut Transform) {
@@ -494,23 +480,15 @@ pub fn update_player(
     } else {
         // --- Ducking when grounded and holding Down. ---
         player.ducking = player.grounded && input.move_y < 0.0;
-        let max_run = if player.ducking {
-            DUCK_RUN_SPEED
-        } else {
-            RUN_SPEED
-        };
 
-        // --- Horizontal velocity (AddSpeedLeft/Right/RunGroundFriction). ---
-        if player.grounded {
-            if input.move_x < 0.0 {
-                player.vel.x = accel_left(player.vel.x, max_run, t);
-            } else if input.move_x > 0.0 {
-                player.vel.x = accel_right(player.vel.x, max_run, t);
-            } else {
-                player.vel.x = apply_ground_friction(player.vel.x, t);
-            }
-        } else {
-            player.vel.x = accel_air(player.vel.x, input.move_x, t);
+        // --- Horizontal velocity (CalculateMovement: same AddSpeed in air,
+        // RunGroundFriction only on the ground, RunAirFriction is a no-op). ---
+        if input.move_x < 0.0 {
+            player.vel.x = accel_left(player.vel.x, RUN_SPEED, t);
+        } else if input.move_x > 0.0 {
+            player.vel.x = accel_right(player.vel.x, RUN_SPEED, t);
+        } else if player.grounded {
+            player.vel.x = apply_ground_friction(player.vel.x, t);
         }
 
         // --- Wall-slide / wall-climb probe (essential Broforce mechanic). ---
@@ -548,8 +526,6 @@ pub fn update_player(
             player.ducking = false;
             player.coyote = 0.0;
             player.jump_buffer = 0.0;
-            player.frame = 0;
-            player.frame_counter = 0.0;
         } else if player.jump_buffer > 0.0 && player.wall_dir != 0 {
             // Broforce wall-kick: launch up & away from the cliff face.
             let away = -(player.wall_dir as f32);
@@ -558,8 +534,6 @@ pub fn update_player(
             player.facing = away;
             player.wall_dir = 0;
             player.jump_buffer = 0.0;
-            player.frame = 0;
-            player.frame_counter = 0.0;
         }
 
         // --- Gravity / knife wall-climb (ApplyWallClimbingGravity). ---
@@ -605,13 +579,8 @@ pub fn update_player(
             player.vel.y = 0.0;
         }
 
-        let was_grounded = player.grounded;
         let grounded = standing_on_solid(&grid, new_pos, active_half.x) && player.vel.y <= 0.0;
-        if grounded && !was_grounded {
-            player.vel.y = 0.0;
-            player.frame = 0;
-            player.frame_counter = 0.0;
-        } else if grounded {
+        if grounded {
             player.vel.y = 0.0;
         }
         player.grounded = grounded;
@@ -625,32 +594,48 @@ pub fn update_player(
     new_pos.x = new_pos.x.clamp(COLLIDER_HALF.x, world_w - COLLIDER_HALF.x);
 
     // --- Action state & animation cadence. ---
-    let (new_action, new_rate) = if player.on_ladder {
-        (Action::Ladder, CLIMB_FRAME_RATE)
+    let new_action = if player.on_ladder {
+        Action::Ladder
     } else if player.wall_dir != 0 {
         if wall_climbing {
-            (Action::WallClimb, WALL_CLIMB_FRAME_RATE)
+            Action::WallClimb
         } else {
-            (Action::WallDrag, AIR_FRAME_RATE)
+            Action::WallDrag
         }
     } else if !player.grounded {
-        (Action::Air, AIR_FRAME_RATE)
+        Action::Air
     } else if player.ducking {
         if player.vel.x.abs() > 5.0 {
-            (Action::DuckRun, DUCK_RUN_FRAME_RATE)
+            Action::DuckRun
         } else {
-            (Action::DuckIdle, IDLE_FRAME_RATE)
+            Action::DuckIdle
         }
     } else if player.vel.x.abs() > 5.0 {
-        (Action::Run, RUN_FRAME_RATE)
+        Action::Run
     } else {
-        (Action::Idle, IDLE_FRAME_RATE)
+        Action::Idle
     };
-    if new_action != player.action {
+    let action_changed = new_action != player.action;
+    if action_changed {
         player.action = new_action;
-        player.frame_rate = new_rate;
-        player.frame = 0;
-        player.frame_counter = 0.0;
+        // The original keeps `frame`/`counter` running across state changes;
+        // only the states that own a cadence write `frameRate`.
+        if new_action == Action::WallClimb {
+            player.frame_rate = WALL_CLIMB_FRAME_RATE;
+        }
+    }
+    match player.action {
+        Action::Idle | Action::DuckIdle => player.frame_rate = IDLE_FRAME_RATE,
+        Action::Run | Action::DuckRun => player.frame_rate = RUN_FRAME_RATE,
+        Action::Ladder => {
+            player.frame_rate = if player.vel.y < 0.0 {
+                LADDER_DOWN_FRAME_RATE
+            } else {
+                LADDER_UP_FRAME_RATE
+            };
+        }
+        // Jumping and wall-drag keep whatever frameRate the previous state set.
+        Action::Air | Action::WallDrag | Action::WallClimb => {}
     }
 
     // --- Firing (BroBase.Update order: RunGun, then RunFiring). ---
@@ -866,8 +851,9 @@ mod tests {
     fn duck_and_climb_use_original_sheet_rows() {
         assert_eq!(body_frame(Action::DuckIdle, 0, Vec2::ZERO), (6, 0));
         assert_eq!(body_frame(Action::DuckRun, 0, Vec2::ZERO), (8, 1));
-        assert_eq!(body_frame(Action::Ladder, 0, Vec2::ZERO), (8, 5));
+        assert_eq!(body_frame(Action::Ladder, 0, Vec2::ZERO), (0, 5));
         assert_eq!(body_frame(Action::Ladder, 3, Vec2::new(0.0, 90.0)), (3, 5));
+        assert_eq!(body_frame(Action::Ladder, 4, Vec2::new(0.0, -90.0)), (9, 5));
         assert_eq!(body_frame(Action::WallDrag, 0, Vec2::ZERO), (12, 2));
         assert_eq!(body_frame(Action::WallClimb, 2, Vec2::ZERO), (14, 2));
     }
@@ -896,15 +882,19 @@ mod tests {
     }
 
     #[test]
-    fn air_control_accelerates_and_drags_smoothly() {
-        let mut x = 0.0;
-        for _ in 0..30 {
-            x = accel_air(x, 1.0, 1.0 / 60.0);
-        }
-        assert!(x > 90.0 && x <= RUN_SPEED);
-        let before = x;
-        let after = accel_air(before, 0.0, 1.0 / 60.0);
-        assert!(after < before && after > 0.0);
+    fn horizontal_accel_matches_add_speed_formulas() {
+        // First frame from rest: clamp to 25, +2*speed*t, and when under 50
+        // the reverse/turn bonus +2.6*speed*t is also applied.
+        let first = accel_right(0.0, RUN_SPEED, 1.0 / 60.0);
+        let expected = 25.0 + (RUN_ACCEL + RUN_REVERSE_ACCEL) / 60.0;
+        assert!((first - expected).abs() < 1e-3, "first={first}");
+        // Above 50 only the +2*speed*t term applies.
+        let before = 80.0;
+        let after = accel_right(before, RUN_SPEED, 1.0 / 60.0);
+        assert!((after - (before + RUN_ACCEL / 60.0)).abs() < 1e-3);
+        // Mirrored left formula enforces -25 start and -2.6*speed turn bonus.
+        let left = accel_left(0.0, RUN_SPEED, 1.0 / 60.0);
+        assert!((left + expected).abs() < 1e-3, "left={left}");
     }
 
     #[test]
@@ -1229,6 +1219,89 @@ mod tests {
         }
         let vis = app.world().entity(bubble).get::<Visibility>().unwrap();
         assert_eq!(*vis, Visibility::Hidden);
+    }
+
+    fn flat_test_app() -> App {
+        let mut grid = TerrainGrid {
+            width: 20,
+            height: 9,
+            cells: vec![vec![0; 20]; 9],
+            back: vec![vec![0; 20]; 9],
+        };
+        for cell in &mut grid.cells[0][..] {
+            *cell = 2;
+        }
+        app_with_grid(grid, Vec2::new(48.0, 8.0))
+    }
+
+    fn player_full(app: &mut App) -> (Player, Vec2) {
+        let mut q = app
+            .world_mut()
+            .query_filtered::<(&Transform, &Player), Without<GunVisual>>();
+        let (tf, p) = q.single(app.world()).unwrap();
+        (
+            p.clone(),
+            tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y),
+        )
+    }
+
+    #[test]
+    fn e2e_duck_run_uses_new_ducking_frames_and_rate() {
+        let mut app = flat_test_app();
+        for _ in 0..20 {
+            step_app(&mut app, hold(false, false, false, false));
+        }
+        for _ in 0..20 {
+            step_app(&mut app, hold(false, true, false, true));
+        }
+        let (p, _) = player_full(&mut app);
+        assert!(p.ducking);
+        assert_eq!(p.action, Action::DuckRun);
+        assert!((p.frame_rate - 0.025).abs() < 1e-6, "rate={}", p.frame_rate);
+        // max speed is the ordinary bro speed (GetSpeed), not halved.
+        assert!(
+            p.vel.x > 100.0 && p.vel.x <= RUN_SPEED + 0.01,
+            "vx={}",
+            p.vel.x
+        );
+    }
+
+    #[test]
+    fn e2e_air_keeps_horizontal_momentum_and_frame_rate() {
+        let mut app = flat_test_app();
+        for _ in 0..20 {
+            step_app(&mut app, hold(false, false, false, false));
+        }
+        for _ in 0..40 {
+            step_app(&mut app, hold(false, false, false, true));
+        }
+        let (running, _) = player_full(&mut app);
+        assert_eq!(running.action, Action::Run);
+        let rate_before = running.frame_rate;
+        let vx_before = running.vel.x;
+        let mut jump = PlayerInput {
+            move_x: 1.0,
+            jump_just_pressed: true,
+            jump_held: true,
+            ..Default::default()
+        };
+        step_app(&mut app, jump);
+        jump.jump_just_pressed = false;
+        jump.move_x = 0.0;
+        jump.jump_held = true;
+        for _ in 0..12 {
+            step_app(&mut app, jump);
+        }
+        let (air, _) = player_full(&mut app);
+        assert_eq!(air.action, Action::Air);
+        // RunAirFriction is empty in the original: horizontal speed persists.
+        assert!(
+            (air.vel.x - vx_before).abs() < 0.01,
+            "vx={} before={vx_before}",
+            air.vel.x
+        );
+        // AnimateActualJumpingFrames does not set frameRate: keep running rate.
+        assert!((air.frame_rate - rate_before).abs() < 1e-6);
     }
 
     #[test]

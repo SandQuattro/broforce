@@ -87,6 +87,18 @@ def capture_original_level_start() -> tuple[Path, float, float, str]:
         timeout=60,
     )
     time.sleep(2.5)
+    # Hide the Unity Mod Manager overlay if it is open (it would cover the frame).
+    mcp(
+        "execute_code",
+        {
+            "code": (
+                'foreach(var g in Resources.FindObjectsOfTypeAll<GameObject>()){'
+                ' if(g!=null && (g.name=="UMM blocking UI" || g.name.Contains("UnityModManager+UI")))'
+                ' g.SetActive(false); } return "ok";'
+            )
+        },
+    )
+    time.sleep(0.3)
     state = mcp("game_state", {})
     heroes = [p.get("heroType") or p.get("broName") for p in state.get("players", [])]
     hero = ", ".join(str(h) for h in heroes) or "unknown"
