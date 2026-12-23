@@ -47,8 +47,9 @@ pub fn spawn_hud(commands: &mut Commands, camera: Entity, sprites: &HudSprites) 
             },
             Transform::from_xyz(-168.42 * K, -116.2 * K, 502.0),
         ));
-        // GrenadeIcon1..3 (4..6 inactive for Rambro), 10-unit pitch.
-        for i in 0..3 {
+        // `BroBase.SetPlayerHUDAmmo` calls `PlayerHUD.SetGrenades(SpecialAmmo)`;
+        // Rambro's SpecialAmmo is 6 (live grenadeCount=6, all icons active).
+        for i in 0..6 {
             parent.spawn((
                 Sprite {
                     image: sprites.grenade.clone(),
