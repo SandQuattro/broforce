@@ -15,6 +15,7 @@ extract-assets: ## Extract sprites, audio WAVs & Level1a locally from /Applicati
 	uv run --with UnityPy --with Pillow python3 scripts/extract_broforce_assets.py
 	uv run --with UnityPy --with Pillow python3 scripts/extract_level1_prefabs.py
 	uv run --with UnityPy --with Pillow python3 scripts/extract_rambro_prefabs.py
+	uv run --with UnityPy --with Pillow python3 scripts/extract_bro_defs.py
 	uv run --with UnityPy --with Pillow python3 scripts/extract_terrain_prefabs.py
 
 dev: ## Run the game in debug mode

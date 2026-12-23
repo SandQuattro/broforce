@@ -6,6 +6,8 @@
 //! little-endian u32 height, then top-down RGBA8 pixels.
 
 #[allow(dead_code)]
+pub mod bro_defs;
+#[allow(dead_code)]
 pub mod level1_prefabs;
 pub mod terrain_compat;
 pub mod terrain_mask;
@@ -261,5 +263,26 @@ impl RambroSprites {
             bullet: images.add(load_image(root, "bros/rambro_bullet.rgba", false)),
             indicator: images.add(load_image(root, "props/p1_bubble.rgba", false)),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn bro_defs_match_rambro_prefab_and_cover_all_48_slots() {
+        use super::bro_defs::{BROS, by_id};
+        assert_eq!(BROS.len(), 48);
+        let r = by_id(0).expect("Rambro");
+        assert_eq!(r.name, "Rambro");
+        assert_eq!(r.speed, 110.0);
+        assert_eq!(r.jump_force, 260.0);
+        assert_eq!(r.fire_rate, 0.1);
+        assert_eq!(r.max_fall_speed, -400.0);
+        assert_eq!(r.special_ammo, 6);
+        assert!(r.use_new_frames);
+        assert!(r.use_new_ducking_frames);
+        assert!(!r.use_new_ladder_climbing_frames);
+        assert!(r.use_new_knife_climbing_frames);
+        assert!(BROS.iter().all(|b| b.speed > 0.0 && b.jump_force > 0.0));
     }
 }
