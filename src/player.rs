@@ -72,6 +72,14 @@ pub enum Action {
     WallClimb,
 }
 
+/// `Player1Bubble` ReactionBubble timing from the original: flies in from
+/// yStart-5 to yStart during the first tween, holds, then rises by 5 and
+/// disappears after `life` (1.5 s) of clamped 0.033 s ticks.
+#[derive(Component)]
+pub struct PlayerBubble {
+    pub counter: f32,
+}
+
 #[derive(Component)]
 pub struct Player {
     pub spawn: Vec2,
@@ -346,6 +354,7 @@ pub fn spawn_player(commands: &mut Commands, sprites: &RambroSprites, level: &Le
             },
             // SpriteSM vertices span local y 0..32 (origin at bottom).
             Transform::from_xyz(1.0, 16.0, 1.0),
+            PlayerBubble { counter: 0.0 },
         ));
     });
     body
@@ -756,6 +765,36 @@ pub fn update_bullets(
     }
 }
 
+/// `ReactionBubble.Update` for the P1 indicator: tween yStart-5 -> yStart,
+/// hold, then yStart -> yStart+5 and deactivate after `life = 1.5` seconds.
+pub fn update_player_bubble(
+    time: Res<Time>,
+    mut bubbles: Query<(&mut PlayerBubble, &mut Transform, &mut Visibility)>,
+) {
+    const LIFE: f32 = 1.5;
+    const TWEEN: f32 = 0.18;
+    const Y_START: f32 = 20.0;
+    // Bubble is a child of our player transform (feet + SPRITE_OFFSET_Y), so
+    // the SpriteSM centre (bottom-origin +16) sits at original y + 1.
+    let t = time.delta_secs().clamp(0.0, 0.033);
+    for (mut bubble, mut tf, mut vis) in &mut bubbles {
+        bubble.counter += t;
+        if bubble.counter >= LIFE {
+            *vis = Visibility::Hidden;
+            continue;
+        }
+        let c = bubble.counter;
+        let y = if c < TWEEN {
+            (Y_START - 5.0) + (5.0 * c / TWEEN)
+        } else if c < LIFE - TWEEN {
+            Y_START
+        } else {
+            (Y_START + 5.0) - (5.0 * ((LIFE - c) / TWEEN))
+        };
+        tf.translation.y = y + 1.0;
+    }
+}
+
 /// Camera follow matching the original view bounds (`SortOfFollow` subset):
 /// horizontal lead/clamp at the fixed 454-unit width and vertical clamp within
 /// the level height so the camera never shows empty void beyond map edges.
@@ -1129,6 +1168,69 @@ mod tests {
             "holding up + left at ladder top must step onto the platform"
         );
     }
+    #[test]
+    fn player_bubble_tweens_rises_and_hides_after_life() {
+        use std::time::Duration;
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.add_systems(
+            Update,
+            (
+                |mut time: ResMut<Time>| {
+                    time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+                },
+                update_player_bubble,
+            )
+                .chain(),
+        );
+        let bubble = app
+            .world_mut()
+            .spawn((
+                Sprite::default(),
+                Transform::from_xyz(1.0, 16.0, 1.0),
+                Visibility::Visible,
+                PlayerBubble { counter: 0.0 },
+            ))
+            .id();
+        // First 0.18s: rises from yStart-5 (centre 16) to yStart (centre 21).
+        for _ in 0..12 {
+            app.update();
+        }
+        let tf = app.world().entity(bubble).get::<Transform>().unwrap();
+        let vis = app.world().entity(bubble).get::<Visibility>().unwrap();
+        assert!(
+            tf.translation.y > 20.5 && tf.translation.y < 21.2,
+            "y={}",
+            tf.translation.y
+        );
+        assert_eq!(*vis, Visibility::Visible);
+        // Hold at yStart.
+        for _ in 0..60 {
+            app.update();
+        }
+        let tf = app.world().entity(bubble).get::<Transform>().unwrap();
+        assert!(
+            (tf.translation.y - 21.0).abs() < 0.01,
+            "y={}",
+            tf.translation.y
+        );
+        // Last 0.18s rises to centre 26, then hides after 1.5s.
+        for _ in 0..16 {
+            app.update();
+        }
+        let tf = app.world().entity(bubble).get::<Transform>().unwrap();
+        assert!(
+            tf.translation.y > 24.4 && tf.translation.y <= 26.01,
+            "y={}",
+            tf.translation.y
+        );
+        for _ in 0..4 {
+            app.update();
+        }
+        let vis = app.world().entity(bubble).get::<Visibility>().unwrap();
+        assert_eq!(*vis, Visibility::Hidden);
+    }
+
     #[test]
     fn e2e_jump_peak_matches_original_ballistics() {
         // Original: yI = jumpForce (260), gravity 1100*t, no release cut.

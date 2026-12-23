@@ -31,7 +31,7 @@ use parallax::{
     ParallaxCamera, ParallaxXOffset, START_CAMERA, VIEW_HALF_WIDTH, spawn_background,
     update_parallax_layers,
 };
-use player::{follow_camera, spawn_player, update_bullets, update_player};
+use player::{follow_camera, spawn_player, update_bullets, update_player, update_player_bubble};
 use terrain::{TerrainGrid, spawn_terrain};
 
 const LEVEL_FILE: &str = "levels/level1a.full";
@@ -57,6 +57,7 @@ fn main() {
             (
                 read_player_input,
                 update_player,
+                update_player_bubble,
                 resolve_doodad_hits,
                 update_checkpoints,
                 update_checkpoint_flags,
