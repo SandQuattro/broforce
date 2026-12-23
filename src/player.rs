@@ -164,6 +164,20 @@ fn spread_next(state: &mut u32) -> f32 {
     (unit * 2.0 - 1.0) * BULLET_SPREAD
 }
 
+/// `TollBroad.FireWeapon`: 6 flameProjectiles scattered in a cone plus the
+/// main projectile (damage 5). Returns `(velocity, damage)` for the pellets.
+fn toll_broad_pellets(facing: f32) -> Vec<(Vec2, i32)> {
+    const ANGLES: [f32; 6] = [-0.5, -0.3, -0.12, 0.12, 0.3, 0.5];
+    const SPEEDS: [f32; 6] = [260.0, 260.0, 260.0, 260.0, 140.0, 260.0];
+    const DAMAGE: [i32; 6] = [3, 5, 5, 5, 5, 5];
+    (0..6)
+        .map(|i| {
+            let v = Vec2::from_angle(ANGLES[i]).rotate(Vec2::new(facing * SPEEDS[i], 0.0));
+            (v, DAMAGE[i])
+        })
+        .collect()
+}
+
 fn frame_rect(col: usize, row: usize) -> Rect {
     Rect::new(
         col as f32 * BODY_SIZE,
@@ -800,13 +814,18 @@ pub fn update_player(
             player.gun_counter = 0.0;
             let muzzle_y = if player.ducking { 6.0 } else { 8.0 };
             let origin = new_pos + Vec2::new(player.facing * 10.0, muzzle_y);
-            let pdef = def.projectile;
+            let mut pdef = def.projectile;
+            if def.id == 46 {
+                // `TollBroad.FireWeapon` sets main projectile damage to 5.
+                pdef.damage = 5;
+            }
             let image = sprites.projectile.clone();
             let bullet_vel = Vec2::new(player.facing * BULLET_SPEED, spread_next(&mut rng));
             let pierce = match pdef.class {
                 "BulletSnakeBroskin" | "BulletShockWave" | "None" => {
                     pdef.max_penetrations.max(1) as i32
                 }
+                "FlameShotgunProjectile" => 6,
                 _ => 1,
             };
             // Xebro has no projectile sprite: spawn a transparent melee hitbox
@@ -820,25 +839,57 @@ pub fn update_player(
                     Color::NONE,
                 )
             };
-            commands.spawn((
-                Bullet {
-                    vel,
-                    life: pdef.life,
-                    anim_time: 0.0,
-                    def: pdef,
-                    pierce_left: pierce,
-                    hit_cooldown: 0.0,
-                },
-                Sprite {
-                    image: image.unwrap_or_default(),
-                    rect: Some(Rect::new(0.0, 0.0, pdef.frame_w, pdef.frame_h)),
-                    custom_size: Some(Vec2::new(pdef.draw_w, pdef.draw_h)),
-                    color,
-                    flip_x: player.facing < 0.0,
-                    ..default()
-                },
-                Transform::from_xyz(spawn_pos.x, spawn_pos.y, Z_BULLET),
-            ));
+            let spawn_bullet = |commands: &mut Commands,
+                                pos: Vec2,
+                                vel: Vec2,
+                                def: bro_defs::ProjectileDef,
+                                pierce: i32,
+                                image: Option<Handle<Image>>,
+                                color: Color| {
+                commands.spawn((
+                    Bullet {
+                        vel,
+                        life: def.life,
+                        anim_time: 0.0,
+                        def,
+                        pierce_left: pierce,
+                        hit_cooldown: 0.0,
+                    },
+                    Sprite {
+                        image: image.unwrap_or_default(),
+                        rect: Some(Rect::new(0.0, 0.0, def.frame_w, def.frame_h)),
+                        custom_size: Some(Vec2::new(def.draw_w, def.draw_h)),
+                        color,
+                        flip_x: player.facing < 0.0,
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, Z_BULLET),
+                ));
+            };
+            spawn_bullet(
+                &mut commands,
+                spawn_pos,
+                vel,
+                pdef,
+                pierce,
+                image.clone(),
+                color,
+            );
+            if def.id == 46 {
+                for (pel_vel, pel_damage) in toll_broad_pellets(player.facing) {
+                    let mut pd = pdef;
+                    pd.damage = pel_damage;
+                    spawn_bullet(
+                        &mut commands,
+                        origin,
+                        pel_vel,
+                        pd,
+                        6,
+                        image.clone(),
+                        Color::WHITE,
+                    );
+                }
+            }
         }
     }
     player.was_fire = fire;
@@ -1427,6 +1478,20 @@ mod tests {
             left = accel_left(left, RUN_SPEED, 1.0 / 60.0);
         }
         assert!((left + RUN_SPEED).abs() < 0.01);
+    }
+
+    #[test]
+    fn toll_broad_fires_six_scattered_pellets() {
+        let right = toll_broad_pellets(1.0);
+        assert_eq!(right.len(), 6);
+        assert!(right.iter().any(|(v, _)| v.y > 0.0));
+        assert!(right.iter().any(|(v, _)| v.y < 0.0));
+        assert_eq!(right[0].1, 3);
+        assert_eq!(right[1].1, 5);
+        assert!(right.iter().all(|(v, d)| v.x > 0.0 && *d >= 3));
+        let left = toll_broad_pellets(-1.0);
+        assert!(left.iter().all(|(v, _)| v.x < 0.0));
+        assert!(left.iter().any(|(v, _)| v.y > 0.0));
     }
 
     #[test]
