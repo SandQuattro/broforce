@@ -341,6 +341,22 @@ mod tests {
         let xebro = by_id(35).unwrap().projectile;
         assert_eq!(xebro.class, "None");
         assert!(xebro.sprite.is_none());
+        let satchel = by_id(5).unwrap().projectile;
+        assert_eq!(satchel.class, "SachelPack");
+        assert_eq!(satchel.gravity, 600.0);
+        assert!((satchel.bounce_x - 0.7).abs() < 1e-3);
+        assert!((satchel.bounce_y - 0.3).abs() < 1e-3);
+        assert!((satchel.friction - 0.4).abs() < 1e-3);
+        let bomb = by_id(36).unwrap().projectile;
+        assert_eq!(bomb.class, "DemolitionBroBomb");
+        assert_eq!(bomb.gravity, 600.0);
+        assert!((bomb.bounce_x - 0.75).abs() < 1e-3);
+        let sticky = by_id(43).unwrap().projectile;
+        assert_eq!(sticky.class, "GrenadeStickyPrimary");
+        assert_eq!(sticky.gravity, 600.0);
+        assert!((sticky.bounce_y - 0.5).abs() < 1e-3);
+        let slime = by_id(38).unwrap().projectile;
+        assert_eq!(slime.gravity, 1800.0);
         assert!(
             BROS.iter()
                 .all(|b| b.projectile.life > 0.0 && b.projectile.damage >= 1)

@@ -1681,6 +1681,95 @@ mod tests {
     }
 
     #[test]
+    fn slime_drop_falls_with_prefab_gravity() {
+        let Some(level) = real_level() else {
+            return;
+        };
+        let mut app = spawn_world(level);
+        let slime = crate::assets::bro_defs::BROS[38].projectile;
+        assert_eq!(slime.gravity, 1800.0);
+        let bullet_e = app
+            .world_mut()
+            .spawn((
+                Bullet {
+                    vel: Vec2::ZERO,
+                    life: slime.life,
+                    anim_time: 0.0,
+                    def: slime,
+                },
+                Transform::from_xyz(200.0, 200.0, 0.0),
+                Sprite::default(),
+            ))
+            .id();
+        app.add_systems(
+            Update,
+            (
+                |mut time: ResMut<Time>| {
+                    time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+                },
+                crate::player::update_bullets,
+            )
+                .chain(),
+        );
+        app.update();
+        let bullet = app.world().get::<Bullet>(bullet_e).expect("slime alive");
+        assert!(bullet.vel.y < -20.0, "gravity pulls down: {:?}", bullet.vel);
+    }
+
+    #[test]
+    fn bouncing_bomb_reverses_off_the_floor() {
+        let Some(level) = real_level() else {
+            return;
+        };
+        let grid = TerrainGrid::from_level(&level);
+        let col = 30i32;
+        let mut floor_row = None;
+        for row in 0..level.height as i32 {
+            if grid.is_solid(col, row)
+                && !grid.is_solid(col, row + 1)
+                && !grid.is_solid(col, row + 2)
+            {
+                floor_row = Some(row);
+                break;
+            }
+        }
+        let floor_top = floor_row.expect("open floor tile") as f32 * TILE + 8.0;
+        let mut app = spawn_world(level);
+        let bomb = crate::assets::bro_defs::BROS[36].projectile;
+        assert_eq!(bomb.class, "DemolitionBroBomb");
+        let half_y = 2.5 * (bomb.size / 8.0);
+        let bullet_e = app
+            .world_mut()
+            .spawn((
+                Bullet {
+                    vel: Vec2::new(0.0, -100.0),
+                    life: bomb.life,
+                    anim_time: 0.0,
+                    def: bomb,
+                },
+                Transform::from_xyz(col as f32 * TILE, floor_top + half_y + 1.0, 0.0),
+                Sprite::default(),
+            ))
+            .id();
+        app.add_systems(
+            Update,
+            (
+                |mut time: ResMut<Time>| {
+                    time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+                },
+                crate::player::update_bullets,
+            )
+                .chain(),
+        );
+        app.update();
+        let bullet = app
+            .world()
+            .get::<Bullet>(bullet_e)
+            .expect("bomb survives bounce");
+        assert!(bullet.vel.y > 0.0, "bounces up: {:?}", bullet.vel);
+    }
+
+    #[test]
     fn freed_hobro_rescue_animation_grants_life_and_queues_swap() {
         let Some(level) = real_level() else {
             return;

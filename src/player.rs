@@ -1095,10 +1095,14 @@ pub fn update_bullets(
     for (entity, mut bullet, mut transform, mut sprite) in &mut set.p0() {
         bullet.life -= dt;
         bullet.anim_time += dt;
+        let def = bullet.def;
+        if def.gravity > 0.0 {
+            bullet.vel.y -= def.gravity * dt;
+        }
         let prev = transform.translation.truncate();
         // `BulletSeeking` (BroDredd): steers toward the closest target within
         // its 80 px `seekRange`.
-        if bullet.def.class == "BulletSeeking" {
+        if def.class == "BulletSeeking" {
             let nearest = targets
                 .iter()
                 .copied()
@@ -1116,11 +1120,7 @@ pub fn update_bullets(
                 bullet.vel = bullet.vel.lerp(desired, k);
             }
         }
-        let next = prev + bullet.vel * dt;
-        transform.translation.x = next.x;
-        transform.translation.y = next.y;
-
-        let def = bullet.def;
+        let mut next = prev + bullet.vel * dt;
         let frames = def.frames.max(1);
         let frame_idx = ((bullet.anim_time / BULLET_ANIM_RATE) as usize) % frames as usize;
         sprite.rect = Some(Rect::new(
@@ -1130,13 +1130,38 @@ pub fn update_bullets(
             def.frame_h,
         ));
 
-        let out_of_bounds =
-            next.x < 0.0 || next.y < 0.0 || next.x > world_size.x || next.y > world_size.y;
         let half = Vec2::new(
             BULLET_HALF.x * (def.size / 8.0) * if def.wide { 1.6 } else { 1.0 },
             BULLET_HALF.y * (def.size / 8.0),
         );
-        let hit_wall = def.affect_scenery && sweep_solid_centered(&grid, prev, next, half);
+        let bouncy = def.gravity > 0.0 && (def.bounce_x > 0.0 || def.bounce_y > 0.0);
+        let mut hit_wall = false;
+        if def.affect_scenery {
+            if bouncy {
+                // `SachelPack` family: gravity + bounce off walls/floor.
+                let mut nx = next.x;
+                let mut ny = next.y;
+                if collides_solid_centered(&grid, Vec2::new(nx, prev.y), half) {
+                    bullet.vel.x = -bullet.vel.x * def.bounce_x;
+                    nx = prev.x;
+                }
+                if collides_solid_centered(&grid, Vec2::new(nx, ny), half) {
+                    bullet.vel.y = -bullet.vel.y * def.bounce_y;
+                    if bullet.vel.y.abs() < 25.0 {
+                        bullet.vel.y = 0.0;
+                    }
+                    bullet.vel.x *= def.friction;
+                    ny = prev.y;
+                }
+                next = Vec2::new(nx, ny);
+            } else {
+                hit_wall = sweep_solid_centered(&grid, prev, next, half);
+            }
+        }
+        transform.translation.x = next.x;
+        transform.translation.y = next.y;
+        let out_of_bounds =
+            next.x < 0.0 || next.y < 0.0 || next.x > world_size.x || next.y > world_size.y;
         if bullet.life <= 0.0 || out_of_bounds || hit_wall {
             if def.explode_range > 0.0 && !out_of_bounds {
                 booms.write(Explosion {

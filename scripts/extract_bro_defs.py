@@ -151,6 +151,10 @@ def projectile_info(src, ct, idx, textures) -> dict:
         wide=False,
         horizontal=True,
         explode_range=0.0,
+        gravity=0.0,
+        bounce_x=0.0,
+        bounce_y=0.0,
+        friction=0.0,
     )
     pobj = E.R.resolve(src, ct.get("projectile"))
     if pobj is None or pobj.type.name != "MonoBehaviour":
@@ -168,6 +172,13 @@ def projectile_info(src, ct, idx, textures) -> dict:
     info["horizontal"] = bool(pc.get("horizontalProjectile", 1))
     rng = pc.get("range", 0.0)
     info["explode_range"] = float(rng) if isinstance(rng, (int, float)) and rng > 0 else 0.0
+    info["gravity"] = float(pc.get("gravityM", 0.0) or 0.0)
+    if info["pclass"] in ("SachelPack", "DemolitionBroBomb", "GrenadeStickyPrimary"):
+        # `SachelPack.ApplyGravity`: yI -= 600 * t.
+        info["gravity"] = info["gravity"] or 600.0
+        info["bounce_x"] = float(pc.get("bounceXM", 0.0) or 0.0)
+        info["bounce_y"] = float(pc.get("bounceYM", 0.0) or 0.0)
+        info["friction"] = float(pc.get("frictionM", 0.0) or 0.0)
 
     tex_name = None
     frame_w = 16.0
@@ -304,6 +315,10 @@ def main() -> None:
         "    pub wide: bool,",
         "    pub horizontal: bool,",
         "    pub explode_range: f32,",
+        "    pub gravity: f32,",
+        "    pub bounce_x: f32,",
+        "    pub bounce_y: f32,",
+        "    pub friction: f32,",
         "}",
         "",
         "#[derive(Debug, Clone, Copy)]",
@@ -359,6 +374,10 @@ def main() -> None:
         lines.append(f'            wide: {str(pj["wide"]).lower()},')
         lines.append(f'            horizontal: {str(pj["horizontal"]).lower()},')
         lines.append(f'            explode_range: {pj["explode_range"]:.1f},')
+        lines.append(f'            gravity: {pj["gravity"]:.1f},')
+        lines.append(f'            bounce_x: {pj["bounce_x"]:.3f},')
+        lines.append(f'            bounce_y: {pj["bounce_y"]:.3f},')
+        lines.append(f'            friction: {pj["friction"]:.3f},')
         lines.append("        },")
         lines.append(f'        avatar: "{e["avatar"]}",')
         lines.append(f'        dead_avatar: "{e["dead_avatar"]}",')
