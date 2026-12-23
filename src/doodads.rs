@@ -276,7 +276,7 @@ fn spawn_cage_or_checkpoint(
 
 fn spawn_saveme_bubble(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2) -> Entity {
     // SaveMe child local position is (1, 20) relative to Hobro's transform
-    // (root (8, -24)), so its 32x32 sprite centre is at root (9, -4).
+    // (live transform y root -22), so its 32x32 sprite centre is at root (9, -2).
     commands
         .spawn((
             Sprite {
@@ -285,7 +285,7 @@ fn spawn_saveme_bubble(commands: &mut Commands, sprites: &DoodadSprites, pos: Ve
                 custom_size: Some(Vec2::new(SAVEME_FRAME_W, SAVEME_FRAME_H)),
                 ..default()
             },
-            Transform::from_xyz(pos.x + 9.0, pos.y - 4.0, Z_DOODAD + 0.5),
+            Transform::from_xyz(pos.x + 9.0, pos.y - 2.0, Z_DOODAD + 0.5),
             Visibility::Hidden,
             SaveMeBubble {
                 timer: 0.0,

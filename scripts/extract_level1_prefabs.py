@@ -561,13 +561,13 @@ def main() -> None:
     cage_pieces = collect_prefab(cage_root, skip_names=("Gun", "Parachute", "SaveMe"))
     # RescueBro.Start snaps Hobro to GetGroundHeightGround(): the cage floor
     # (root - 24 = bottom edge of the 2x2 cage block). Its sprite centre is
-    # feet + 15 (SpriteSM offset), i.e. root (8, -9).
+    # feet + 15 (SpriteSM offset); live RescueBro.Start lands at root (8, -7).
     hobro = next((p for p in cage_pieces if p["name"] == "Hobro"), None)
     if hobro is not None:
         hobro_cx = (hobro["minx"] + hobro["maxx"]) * 0.5
         hobro_cy = (hobro["miny"] + hobro["maxy"]) * 0.5
         dx = 8.0 - hobro_cx
-        dy = -9.0 - hobro_cy
+        dy = -7.0 - hobro_cy
         for p in cage_pieces:
             if p["name"] == "Hobro":
                 p["minx"] += dx
