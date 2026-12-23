@@ -260,6 +260,47 @@ def special_info(src, ct, idx, textures) -> dict:
     )
     gobj = E.R.resolve(src, ct.get("specialGrenade"))
     if gobj is None or gobj.type.name != "MonoBehaviour":
+        # Xebro has no grenade prefab: his special is the Chakram boomerang.
+        ch = E.R.resolve(src, ct.get("chakramPrefab"))
+        if idx == 35 and ch is not None and ch.type.name == "MonoBehaviour":
+            try:
+                cc = ch.read_typetree()
+            except Exception:
+                return info
+            info.update(
+                sclass="Chakram",
+                damage=int(cc.get("damage", 6)),
+                range=0.0,
+                frame_w=16.0,
+                frame_h=16.0,
+                draw_w=16.0,
+                draw_h=16.0,
+            )
+            tex_name = None
+            cgo = E.R.resolve(ch, cc.get("m_GameObject"))
+            if cgo is not None and cgo.type.name == "GameObject":
+                for comp in E.go_components(cgo):
+                    if comp.type.name == "MeshRenderer":
+                        try:
+                            mcc = comp.read_typetree()
+                        except Exception:
+                            continue
+                        for mp in mcc.get("m_Materials", []):
+                            tex = E.material_texture(comp, mp)
+                            if tex:
+                                tex_name = tex[1]
+                                break
+            if tex_name and tex_name in textures:
+                im = textures[tex_name].convert("RGBA")
+                rel = "special/35.rgba"
+                save_rgba(rel, im)
+                info["sprite"] = rel
+                total = max(1, im.width // 16)
+                frames = 1
+                for i in range(total):
+                    if im.crop((i * 16, 0, (i + 1) * 16, 16)).getbbox():
+                        frames = i + 1
+                info["frames"] = frames
         return info
     try:
         gc = gobj.read_typetree()

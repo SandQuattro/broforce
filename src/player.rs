@@ -176,6 +176,30 @@ fn toll_broad_pellets(facing: f32) -> Vec<(Vec2, i32)> {
         .collect()
 }
 
+fn chakram_def(sdef: bro_defs::SpecialDef) -> bro_defs::ProjectileDef {
+    bro_defs::ProjectileDef {
+        class: "Chakram",
+        sprite: sdef.sprite,
+        frame_w: sdef.frame_w,
+        frame_h: sdef.frame_h,
+        frames: sdef.frames,
+        draw_w: sdef.draw_w,
+        draw_h: sdef.draw_h,
+        damage: sdef.damage,
+        life: 1.2,
+        size: 5.0,
+        affect_scenery: false,
+        wide: true,
+        horizontal: false,
+        explode_range: 0.0,
+        gravity: 0.0,
+        bounce_x: 0.0,
+        bounce_y: 0.0,
+        friction: 0.0,
+        max_penetrations: 6,
+    }
+}
+
 fn frame_rect(col: usize, row: usize) -> Rect {
     Rect::new(
         col as f32 * BODY_SIZE,
@@ -915,22 +939,45 @@ pub fn update_player(
                 .special
                 .clone()
                 .unwrap_or_else(|| sprites.grenade.clone());
-            commands.spawn((
-                Grenade {
-                    vel: Vec2::new(vx, vy),
-                    life: GRENADE_LIFE,
-                    spin: sign * 12.0,
-                    def: sdef,
-                    stuck: false,
-                },
-                Sprite {
-                    image: simage,
-                    rect: Some(Rect::new(0.0, 0.0, sdef.frame_w, sdef.frame_h)),
-                    custom_size: Some(Vec2::new(sdef.draw_w, sdef.draw_h)),
-                    ..default()
-                },
-                Transform::from_xyz(gx, gy, Z_BULLET - 0.2),
-            ));
+            if sdef.class == "Chakram" {
+                // `Xebro.ThrowChakram`: 140 px/s start, accelerates to 200,
+                // returns and is caught after ~0.45 s.
+                let pdef = chakram_def(sdef);
+                commands.spawn((
+                    Bullet {
+                        vel: Vec2::new(sign * 140.0, 0.0),
+                        life: pdef.life,
+                        anim_time: 0.0,
+                        def: pdef,
+                        pierce_left: 6,
+                        hit_cooldown: 0.0,
+                    },
+                    Sprite {
+                        image: simage,
+                        rect: Some(Rect::new(0.0, 0.0, sdef.frame_w, sdef.frame_h)),
+                        custom_size: Some(Vec2::new(sdef.draw_w, sdef.draw_h)),
+                        ..default()
+                    },
+                    Transform::from_xyz(new_pos.x + sign * 6.5, new_pos.y + 6.5, Z_BULLET),
+                ));
+            } else {
+                commands.spawn((
+                    Grenade {
+                        vel: Vec2::new(vx, vy),
+                        life: GRENADE_LIFE,
+                        spin: sign * 12.0,
+                        def: sdef,
+                        stuck: false,
+                    },
+                    Sprite {
+                        image: simage,
+                        rect: Some(Rect::new(0.0, 0.0, sdef.frame_w, sdef.frame_h)),
+                        custom_size: Some(Vec2::new(sdef.draw_w, sdef.draw_h)),
+                        ..default()
+                    },
+                    Transform::from_xyz(gx, gy, Z_BULLET - 0.2),
+                ));
+            }
         }
         if player.frame >= 7 {
             player.using_special = false;
@@ -1270,6 +1317,7 @@ pub fn update_bullets(
     mut set: ParamSet<(
         Query<(Entity, &mut Bullet, &mut Transform, &mut Sprite)>,
         Query<&Transform, Or<(With<crate::doodads::Mook>, With<crate::doodads::PureEvil>)>>,
+        Query<&Transform, With<Player>>,
     )>,
 ) {
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
@@ -1279,6 +1327,11 @@ pub fn update_bullets(
         .iter()
         .map(|tf| tf.translation.truncate())
         .collect();
+    let player_pos: Option<Vec2> = set
+        .p2()
+        .iter()
+        .next()
+        .map(|tf| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y));
     for (entity, mut bullet, mut transform, mut sprite) in &mut set.p0() {
         bullet.life -= dt;
         bullet.anim_time += dt;
@@ -1290,6 +1343,21 @@ pub fn update_bullets(
             bullet.vel.y -= def.gravity * dt;
         }
         let prev = transform.translation.truncate();
+        if def.class == "Chakram" {
+            if bullet.anim_time < 0.45 {
+                let speed = (bullet.vel.length() + 400.0 * dt).min(200.0);
+                let dir = bullet.vel.normalize_or_zero();
+                bullet.vel = dir * speed;
+            } else if let Some(target) = player_pos {
+                let delta = target - prev;
+                // Caught by Xebro on return.
+                if delta.length() <= 14.0 {
+                    commands.entity(entity).despawn();
+                    continue;
+                }
+                bullet.vel = delta.normalize_or_zero() * 200.0;
+            }
+        }
         if def.class == "BulletSeeking" {
             let nearest = targets
                 .iter()
@@ -1589,6 +1657,89 @@ mod tests {
             left = accel_left(left, RUN_SPEED, 1.0 / 60.0);
         }
         assert!((left + RUN_SPEED).abs() < 0.01);
+    }
+
+    #[test]
+    fn chakram_returns_to_xebro_and_is_caught() {
+        use std::time::Duration;
+        let mut grid = TerrainGrid {
+            width: 9,
+            height: 9,
+            cells: vec![vec![0; 9]; 9],
+            back: vec![vec![0; 9]; 9],
+        };
+        grid.cells[0][1] = 2;
+        let mut app = App::new();
+        app.add_message::<Explosion>();
+        app.insert_resource(grid);
+        app.insert_resource(Time::<()>::default());
+        app.add_systems(
+            Update,
+            (
+                |mut time: ResMut<Time>| {
+                    time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+                },
+                update_bullets,
+            )
+                .chain(),
+        );
+        let player_pos = Vec2::new(72.0, 24.0);
+        app.world_mut().spawn((
+            Player {
+                spawn: player_pos,
+                vel: Vec2::ZERO,
+                facing: 1.0,
+                grounded: true,
+                ducking: false,
+                on_ladder: false,
+                wall_dir: 0,
+                action: Action::Idle,
+                frame: 0,
+                frame_counter: 0.0,
+                frame_rate: 0.0667,
+                coyote: 0.0,
+                jump_buffer: 0.0,
+                fire_counter: 0.0,
+                was_fire: false,
+                gun_frame: 0,
+                gun_counter: 0.0,
+                knife_hand: 0,
+                last_knife_stab_y: 0.0,
+                special_ammo: 3,
+                using_special: false,
+                special_thrown: false,
+            },
+            Transform::from_xyz(player_pos.x, player_pos.y + SPRITE_OFFSET_Y, 0.0),
+        ));
+        let sdef = bro_defs::BROS[35].special;
+        assert_eq!(sdef.class, "Chakram");
+        let cdef = chakram_def(sdef);
+        let chakram = app
+            .world_mut()
+            .spawn((
+                Bullet {
+                    vel: Vec2::new(140.0, 0.0),
+                    life: cdef.life,
+                    anim_time: 0.5,
+                    def: cdef,
+                    pierce_left: 6,
+                    hit_cooldown: 0.0,
+                },
+                Transform::from_xyz(player_pos.x + 60.0, player_pos.y + 6.0, 0.0),
+                Sprite::default(),
+            ))
+            .id();
+        app.update();
+        let bullet = app.world().get::<Bullet>(chakram).expect("chakram alive");
+        assert!(
+            bullet.vel.x < 0.0,
+            "returns left toward Xebro: {:?}",
+            bullet.vel
+        );
+        for _ in 0..40 {
+            app.update();
+        }
+        assert!(app.world().get_entity(chakram).is_err(), "caught on return");
     }
 
     #[test]

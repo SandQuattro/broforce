@@ -384,6 +384,9 @@ mod tests {
         assert_eq!(by_id(4).unwrap().special.class, "FlashBang");
         assert_eq!(by_id(9).unwrap().special.class, "GrenadeHologram");
         assert_eq!(by_id(8).unwrap().special.class, "None");
-        assert_eq!(by_id(35).unwrap().special.class, "None");
+        let xebro_s = by_id(35).unwrap().special;
+        assert_eq!(xebro_s.class, "Chakram");
+        assert_eq!(xebro_s.damage, 6);
+        assert!(xebro_s.sprite.is_some());
     }
 }
