@@ -2,8 +2,8 @@
 
 .DEFAULT_GOAL := run
 
-run: ## Run the game in optimized release mode
-	cargo run --locked --release
+run: build ## Build release and launch the game from the console
+	./target/release/broforce-rs
 
 extract-assets: ## Extract sprites, audio WAVs & Level1a locally from /Applications/Broforce.app (gitignored)
 	uv run --with UnityPy --with Pillow python3 scripts/extract_broforce_assets.py
