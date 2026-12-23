@@ -138,6 +138,39 @@ impl TerrainGrid {
         is_solid_gt(self.ground_type(x, y))
     }
 
+    pub fn is_ladder(&self, x: i32, y: i32) -> bool {
+        self.ground_type(x, y) == 16
+    }
+
+    /// True if world coordinate `pos` lies inside a ladder tile (or directly on
+    /// top of a ladder when `allow_above` is set so the player can step down onto it).
+    pub fn ladder_at(&self, pos: Vec2, allow_above: bool) -> Option<i32> {
+        let tx = ((pos.x + TILE * 0.5) / TILE).floor() as i32;
+        let ty = ((pos.y + TILE * 0.5) / TILE).floor() as i32;
+        if self.is_ladder(tx, ty) {
+            return Some(tx);
+        }
+        if allow_above && self.is_ladder(tx, ty - 1) {
+            return Some(tx);
+        }
+        None
+    }
+
+    /// True if a solid wall cell sits immediately adjacent to the player's torso
+    /// on side `dir` (`-1` left, `+1` right) for wall-slide / wall-climb.
+    pub fn wall_touching(&self, pos: Vec2, half: Vec2, dir: i32) -> bool {
+        if dir == 0 {
+            return false;
+        }
+        let probe_x = pos.x + (dir as f32) * (half.x + 1.2);
+        let tx = ((probe_x + TILE * 0.5) / TILE).floor() as i32;
+        let low_y = pos.y + 3.0;
+        let high_y = pos.y + half.y * 2.0 - 3.0;
+        let ty0 = ((low_y + TILE * 0.5) / TILE).floor() as i32;
+        let ty1 = ((high_y + TILE * 0.5) / TILE).floor() as i32;
+        (ty0..=ty1).any(|ty| self.is_solid(tx, ty))
+    }
+
     /// `Map.IsBlockSolidTerrain`: a foreground block exists, is intact, and its
     /// ground type is in the solid-terrain set.
     pub fn is_block_solid_terrain(&self, x: i32, y: i32) -> bool {
@@ -211,50 +244,66 @@ pub fn cell_bounds(x: i32, y: i32) -> (Vec2, Vec2) {
     )
 }
 
-/// Clips an AABB against every solid cell it overlaps. `pos` is the moving AABB
-/// bottom-centre and `half` its half extents (with `pos.y` as its bottom).
+/// Axis-separated swept AABB collision against solid terrain tiles.
+///
+/// `pos` is the moving AABB bottom-centre and `half` its half extents
+/// (so the box spans `[pos.x - half.x, pos.x + half.x]` and
+/// `[pos.y, pos.y + half.y * 2]`).
+///
+/// Large deltas are subdivided into steps of at most `TILE * 0.4` so fast
+/// falls or bullets can never tunnel through a single-tile floor/wall, and a
+/// tiny vertical/horizontal skin inset prevents adjacent-row snagging.
 pub fn move_and_collide(
     grid: &TerrainGrid,
     mut pos: Vec2,
     half: Vec2,
     delta: Vec2,
 ) -> (Vec2, bool, bool) {
+    const SKIN: f32 = 0.05;
+    const MAX_STEP: f32 = TILE * 0.4;
+
+    let steps = ((delta.x.abs().max(delta.y.abs()) / MAX_STEP).ceil() as usize).max(1);
+    let step = delta / steps as f32;
     let mut hit_x = false;
     let mut hit_y = false;
 
-    pos.x += delta.x;
-    if delta.x != 0.0 {
-        let (min, max) = aabb(pos, half);
-        let (tx0, tx1, ty0, ty1) = overlapping_cells(min, max);
-        for ty in ty0..=ty1 {
-            for tx in tx0..=tx1 {
-                if grid.is_solid(tx, ty) {
-                    let (cmin, cmax) = cell_bounds(tx, ty);
-                    if delta.x > 0.0 {
-                        pos.x = cmin.x - half.x;
-                    } else {
-                        pos.x = cmax.x + half.x;
+    for _ in 0..steps {
+        if step.x != 0.0 && !hit_x {
+            pos.x += step.x;
+            let min = Vec2::new(pos.x - half.x, pos.y + SKIN);
+            let max = Vec2::new(pos.x + half.x, pos.y + half.y * 2.0 - SKIN);
+            let (tx0, tx1, ty0, ty1) = overlapping_cells(min, max);
+            for ty in ty0..=ty1 {
+                for tx in tx0..=tx1 {
+                    if grid.is_solid(tx, ty) {
+                        let (cmin, cmax) = cell_bounds(tx, ty);
+                        if step.x > 0.0 {
+                            pos.x = pos.x.min(cmin.x - half.x);
+                        } else {
+                            pos.x = pos.x.max(cmax.x + half.x);
+                        }
+                        hit_x = true;
                     }
-                    hit_x = true;
                 }
             }
         }
-    }
 
-    pos.y += delta.y;
-    if delta.y != 0.0 {
-        let (min, max) = aabb(pos, half);
-        let (tx0, tx1, ty0, ty1) = overlapping_cells(min, max);
-        for ty in ty0..=ty1 {
-            for tx in tx0..=tx1 {
-                if grid.is_solid(tx, ty) {
-                    let (cmin, cmax) = cell_bounds(tx, ty);
-                    if delta.y > 0.0 {
-                        pos.y = cmin.y - half.y * 2.0;
-                    } else {
-                        pos.y = cmax.y;
+        if step.y != 0.0 && !hit_y {
+            pos.y += step.y;
+            let min = Vec2::new(pos.x - half.x + SKIN, pos.y);
+            let max = Vec2::new(pos.x + half.x - SKIN, pos.y + half.y * 2.0);
+            let (tx0, tx1, ty0, ty1) = overlapping_cells(min, max);
+            for ty in ty0..=ty1 {
+                for tx in tx0..=tx1 {
+                    if grid.is_solid(tx, ty) {
+                        let (cmin, cmax) = cell_bounds(tx, ty);
+                        if step.y > 0.0 {
+                            pos.y = pos.y.min(cmin.y - half.y * 2.0);
+                        } else {
+                            pos.y = pos.y.max(cmax.y);
+                        }
+                        hit_y = true;
                     }
-                    hit_y = true;
                 }
             }
         }
@@ -263,40 +312,51 @@ pub fn move_and_collide(
     (pos, hit_x, hit_y)
 }
 
-pub fn aabb(pos: Vec2, half: Vec2) -> (Vec2, Vec2) {
-    (
-        Vec2::new(pos.x - half.x, pos.y),
-        Vec2::new(pos.x + half.x, pos.y + half.y * 2.0),
-    )
-}
-
 pub fn overlapping_cells(min: Vec2, max: Vec2) -> (i32, i32, i32, i32) {
+    const EPS: f32 = 1e-4;
     (
-        ((min.x + TILE * 0.5) / TILE).floor() as i32,
-        ((max.x + TILE * 0.5) / TILE).floor() as i32,
-        ((min.y + TILE * 0.5) / TILE).floor() as i32,
-        ((max.y + TILE * 0.5) / TILE).floor() as i32,
+        ((min.x + TILE * 0.5 + EPS) / TILE).floor() as i32,
+        ((max.x + TILE * 0.5 - EPS) / TILE).floor() as i32,
+        ((min.y + TILE * 0.5 + EPS) / TILE).floor() as i32,
+        ((max.y + TILE * 0.5 - EPS) / TILE).floor() as i32,
     )
 }
 
 /// True if there is solid ground immediately under the feet at `pos`.
 pub fn standing_on_solid(grid: &TerrainGrid, pos: Vec2, half_width: f32) -> bool {
+    const SKIN: f32 = 0.05;
     let probe = pos - Vec2::new(0.0, 0.5);
     let ty = ((probe.y + TILE * 0.5) / TILE).floor() as i32;
-    let tx0 = ((probe.x - half_width + TILE * 0.5) / TILE).floor() as i32;
-    let tx1 = ((probe.x + half_width + TILE * 0.5) / TILE).floor() as i32;
+    let tx0 = ((probe.x - half_width + SKIN + TILE * 0.5) / TILE).floor() as i32;
+    let tx1 = ((probe.x + half_width - SKIN + TILE * 0.5) / TILE).floor() as i32;
     (tx0..=tx1).any(|tx| grid.is_solid(tx, ty))
 }
 
-/// True if any solid cell overlaps the AABB `pos ± half` (bottom-origin AABB).
-pub fn collides_solid(grid: &TerrainGrid, pos: Vec2, half: Vec2) -> bool {
-    let (min, max) = aabb(pos, half);
+/// True if any solid cell overlaps the centre-origin AABB `center ± half`
+/// (used for bullets and small projectiles).
+pub fn collides_solid_centered(grid: &TerrainGrid, center: Vec2, half: Vec2) -> bool {
+    let min = center - half;
+    let max = center + half;
     let (tx0, tx1, ty0, ty1) = overlapping_cells(min, max);
     for ty in ty0..=ty1 {
         for tx in tx0..=tx1 {
             if grid.is_solid(tx, ty) {
                 return true;
             }
+        }
+    }
+    false
+}
+
+/// Swept ray/box probe along `from -> to` so fast projectiles cannot tunnel
+/// through 16px walls on frame drops.
+pub fn sweep_solid_centered(grid: &TerrainGrid, from: Vec2, to: Vec2, half: Vec2) -> bool {
+    let diff = to - from;
+    let steps = ((diff.length() / 4.0).ceil() as usize).max(1);
+    for i in 1..=steps {
+        let p = from + diff * (i as f32 / steps as f32);
+        if collides_solid_centered(grid, p, half) {
+            return true;
         }
     }
     false
@@ -966,5 +1026,85 @@ mod tests {
         let bg = crate::assets::terrain_sets::BackgroundSet::test_empty();
         assert!(background_piece(&bg, 0x00).is_empty());
         assert!(background_piece(&bg, 0xff).is_empty());
+    }
+
+    #[test]
+    fn running_along_flat_floor_never_snags_on_floor_seams() {
+        let mut grid = TerrainGrid {
+            width: 6,
+            height: 4,
+            cells: vec![vec![0; 6]; 4],
+            back: vec![vec![0; 6]; 4],
+        };
+        grid.cells[0].fill(1);
+        // Standing flush at y = 8.0 (top of row 0) and running across multiple tiles.
+        let mut pos = Vec2::new(16.0, 8.0);
+        for _ in 0..20 {
+            let (next, hit_x, hit_y) =
+                move_and_collide(&grid, pos, Vec2::new(5.0, 9.5), Vec2::new(2.0, 0.0));
+            assert!(!hit_x, "flat floor must never snag horizontal motion");
+            assert!(!hit_y);
+            pos = next;
+        }
+        assert!(pos.x > 50.0);
+    }
+
+    #[test]
+    fn fast_fall_never_tunnels_through_thin_floor() {
+        let mut grid = TerrainGrid {
+            width: 3,
+            height: 5,
+            cells: vec![vec![0; 3]; 5],
+            back: vec![vec![0; 3]; 5],
+        };
+        grid.cells[1][1] = 4; // single 16px bridge tile at y=16 (top=24)
+        let (pos, _, hit_y) = move_and_collide(
+            &grid,
+            Vec2::new(16.0, 48.0),
+            Vec2::new(5.0, 9.5),
+            Vec2::new(0.0, -45.0),
+        );
+        assert!(hit_y);
+        assert!((pos.y - 24.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn swept_bullet_hits_single_tile_wall_even_with_large_step() {
+        let mut grid = TerrainGrid {
+            width: 6,
+            height: 3,
+            cells: vec![vec![0; 6]; 3],
+            back: vec![vec![0; 6]; 3],
+        };
+        grid.cells[1][3] = 1; // wall at x = 40..56, y = 8..24
+        assert!(sweep_solid_centered(
+            &grid,
+            Vec2::new(20.0, 16.0),
+            Vec2::new(72.0, 16.0),
+            Vec2::splat(2.5),
+        ));
+        assert!(!sweep_solid_centered(
+            &grid,
+            Vec2::new(20.0, 32.0),
+            Vec2::new(72.0, 32.0),
+            Vec2::splat(2.5),
+        ));
+    }
+
+    #[test]
+    fn ladder_and_wall_queries_detect_climbable_geometry() {
+        let mut grid = TerrainGrid {
+            width: 5,
+            height: 5,
+            cells: vec![vec![0; 5]; 5],
+            back: vec![vec![0; 5]; 5],
+        };
+        grid.cells[1][2] = 6; // ladder at x=32, y=16
+        grid.cells[1][3] = 1; // wall at x=48, y=16
+        grid.cells[2][3] = 1; // wall at x=48, y=32
+        assert_eq!(grid.ladder_at(Vec2::new(32.0, 16.0), false), Some(2));
+        assert_eq!(grid.ladder_at(Vec2::new(32.0, 30.0), true), Some(2));
+        assert!(grid.wall_touching(Vec2::new(35.0, 12.0), Vec2::new(5.0, 9.5), 1));
+        assert!(!grid.wall_touching(Vec2::new(35.0, 12.0), Vec2::new(5.0, 9.5), -1));
     }
 }

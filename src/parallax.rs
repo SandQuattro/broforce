@@ -60,7 +60,11 @@ pub struct ParallaxLayer {
 
 impl ParallaxLayer {
     fn sprite_position(&self, camera: Vec2, offset_x: f32) -> Vec2 {
-        let drift = offset_x / self.factor.x.max(f32::EPSILON);
+        let drift = if self.factor.x.abs() > f32::EPSILON {
+            offset_x / self.factor.x
+        } else {
+            0.0
+        };
         self.base * (Vec2::ONE - self.factor)
             + camera * self.factor
             + self.center
@@ -81,7 +85,7 @@ fn spawn_piece(
         custom_size: Some(piece.size),
         ..default()
     };
-    if follow && piece.parallax.x != 0.0 {
+    if follow && (piece.parallax.x != 0.0 || piece.parallax.y != 0.0) {
         let layer = ParallaxLayer {
             base,
             factor: piece.parallax,

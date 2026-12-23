@@ -1,37 +1,39 @@
-# Broforce-like · минимальный стартовый комплект
+# Broforce-like (`broforce-rs`)
 
-Состояние: игровой код удалён, проект подготовлен к написанию с нуля на том же стеке.
-В репозитории оставлены только стек, скрипты извлечения ассетов, локальные ассеты и результаты реверса.
+Точное переписывание Broforce с нуля на **Rust + Bevy `0.20.1`** под macOS (Apple Silicon / Metal) с использованием локально извлечённых оригинальных префабов `Broforce.app` (модель OpenMW — ассеты не коммитятся в git).
+
+## Текущее состояние
+- **Фон `Level1a` 1-к-1:** небо, облака-россыпь, все дудады 15–20/41 и формула `ParallaxFollow` из `Assembly-CSharp.dll`.
+- **Террейн `Level1a` 1-к-1, без заглушек:** земля (`DirtBlock.ShowForeground`), камень/кирпич (`BrickBlock.ShowForeground`, 256-масочный `ShowBrokenBackground`), 2×2 `BrickBlockBig`, пещеры (`CaveRock`/`CaveEarth`), задние стены `RAWBG`, мост, лестницы (4 верхних варианта), дерево, бочки и двери.
+- **Играбельный Rambro (BroType 0):** оригинальные листы `RAMBO_anim` / `RAMBRO_gun_anim` / `Bullet Friendly`, константы физики и стрельбы из префаба, бег, приседание/ползание, переменная высота прыжка (coyote time + jump buffer), карабканье по лестницам, wall-slide / wall-climb / wall-jump, анимированные пули со swept-коллизией, мгновенный респаун (`R`) и поддержка геймпада.
+
+## Управление
+| Действие | Клавиатура | Геймпад |
+|---|---|---|
+| Движение / присесть / лестница | `←/→/↑/↓` или `WASD` | Left Stick / D-Pad |
+| Прыжок / wall-jump / wall-climb | `Space` / `↑` / `W` / `C` / `K` | South (`A` / `×`) |
+| Стрельба (M60) | `Z` / `J` / ЛКМ | West (`X` / `□`) / R2 |
+| Респаун на старт | `R` | Select |
 
 ## Стек
 - macOS / Apple Silicon (Metal)
-- Rust: канал из `rust-toolchain.toml` (сейчас `1.100.0`), edition 2024
+- Rust: канал из `rust-toolchain.toml` (`1.100.0`), edition 2024
 - Bevy `0.20.1` с фичами `2d`, `bevy_audio`, `wav` (`Cargo.toml`, `Cargo.lock`)
-- Экстрактор: `uv run --with UnityPy --with Pillow python3 ...`
-
-## Что лежит в комплекте
-- `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` — стек и воспроизводимые версии.
-- `Makefile` — `run`, `dev`, `build`, `test`, `check`, `fmt`, `extract-assets`.
-- `scripts/extract_broforce_assets.py` — базовый пак из `/Applications/Broforce.app`: 48 бро, портреты, враги, звуки/музыка, 6 карт (`levels/*.map`), тайлы и фоны.
-- `scripts/extract_level1_prefabs.py` — префаб-композиты `Level1a` из `themeholders.assetbundle`: земля, мост, лестницы, дудады, параллакс, флаг, клетка; пишет `assets/local/env/l1/*`, `props/l1_*`, `assets/local/levels/level1a.full` и `src/assets/level1_prefabs.rs`.
-- `scripts/extract_rambro_prefabs.py` — оригинальные листы Rambro (`RAMBO_anim`, `RAMBRO_gun_anim`, `Bullet Friendly`).
-- `scripts/extract_terrain_prefabs.py` — префаб-массивы кирпича/камня, пещер, бигблока, дерева, бочек, лестниц, дверей и задних стен; пишет `assets/local/env/l1/terrain/*` и `src/assets/terrain_prefabs.rs`.
-- `assets/local/` — извлечённые ассеты (~77 МБ, 1135 файлов), **gitignored**, в git не коммитятся. Можно не пересоздавать; при необходимости пересобираются `make extract-assets`.
-- `src/main.rs` — пустая заглушка, чтобы `cargo check`/`cargo run` работали.
-- `src/assets/level1_prefabs.rs` — сгенерированная метадата пирсов (имена файлов, смещения, размеры).
-- `ROADMAP.md` — актуальное состояние, результаты REA и план переписывания.
-
-## Требования для пересборки ассетов
-- Установленная копия `/Applications/Broforce.app` (та же версия; `Assembly-CSharp.dll` SHA-256 `e44e6c81f1509bd76d243668bd27864164046eb649782e7fd9c06c3d9b6ef636`).
-- `uv`, пакеты `UnityPy` и `Pillow` (ставятся `uv run --with ...`).
+- Экстракторы: `uv run --with UnityPy --with Pillow python3 scripts/...`
 
 ## Команды
 ```bash
-make extract-assets  # пересоздать assets/local из Broforce.app
-make check           # fmt + clippy -D warnings + tests
+make extract-assets  # извлечь assets/local из /Applications/Broforce.app (gitignored)
+make check           # cargo fmt --check + clippy -D warnings + cargo test --locked
 make build           # release-сборка
-make run             # запуск release
+make run             # собрать release и запустить ./target/release/broforce-rs
 ```
 
-## Где лежит прежняя реализация
-Полная версия игры (до сброса) сохранена в git-истории, ветке `fix/mission-one-render` и PR №1 (`SandQuattro/broforce`).
+## Модули `src/`
+- `src/main.rs` — сборка Bevy App, камера (`DefaultHalfWidth = 227`), максимизация окна, `BF_SCREENSHOT` / `BF_CAM`.
+- `src/input.rs` — единый ввод клавиатуры, мыши и геймпада (`PlayerInput`).
+- `src/level.rs` — парсер `assets/local/levels/level1a.full` (`RAWFG`, `RAWBG`, 121 дудад).
+- `src/parallax.rs` — слои фона и точная математика `ParallaxFollow`.
+- `src/terrain.rs` — сетка террейна, swept AABB-коллизии, пробы лестниц/стен, рендер всех префабов.
+- `src/player.rs` — Rambro: физика, анимации, лестницы, wall-climb, стрельба, следование камеры.
+- `src/assets/` — `BRGA`-загрузчик и сгенерированные таблицы префабов (`level1_prefabs.rs`, `terrain_*.rs`).

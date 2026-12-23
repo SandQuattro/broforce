@@ -1,6 +1,7 @@
 //! Broforce-like rewrite: exact Mission 1 backdrop plus playable Rambro.
 
 mod assets;
+mod input;
 mod level;
 mod parallax;
 mod player;
@@ -17,6 +18,7 @@ use bevy::{
 };
 
 use assets::{L1Background, L1TerrainSprites, RambroSprites, local_assets_dir};
+use input::{PlayerInput, read_player_input};
 use level::parse_level;
 use parallax::{
     ParallaxCamera, ParallaxXOffset, START_CAMERA, VIEW_HALF_WIDTH, spawn_background,
@@ -41,10 +43,12 @@ fn main() {
                 })
                 .set(ImagePlugin::default_nearest()),
         )
+        .init_resource::<PlayerInput>()
         .add_systems(Startup, (maximize_window, setup))
         .add_systems(
             Update,
             (
+                read_player_input,
                 update_player,
                 update_bullets,
                 follow_camera,
@@ -101,6 +105,16 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     let rambro = RambroSprites::load(&root, &mut images);
     let grid = TerrainGrid::from_level(&level);
 
+    // Optional static camera override (`BF_CAM="x,y"`) is applied immediately
+    // on startup so parallax layers initialise at the exact capture coordinates.
+    let initial_cam = std::env::var("BF_CAM")
+        .ok()
+        .and_then(|spec| {
+            let (x, y) = spec.split_once(',')?;
+            Some(Vec2::new(x.trim().parse().ok()?, y.trim().parse().ok()?))
+        })
+        .unwrap_or(START_CAMERA);
+
     let offscreen = std::env::var("BF_SCREENSHOT").ok().map(|path| {
         let (w, h) = (1728u32, 990u32);
         let mut image = Image::new_target_texture(w, h, TextureFormat::Rgba8UnormSrgb, None);
@@ -124,13 +138,13 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
             ..OrthographicProjection::default_2d()
         }),
         ParallaxCamera,
-        Transform::from_xyz(START_CAMERA.x, START_CAMERA.y, 0.0),
+        Transform::from_xyz(initial_cam.x, initial_cam.y, 0.0),
     ));
     if let Some(target) = offscreen {
         cam_cmd.insert(target);
     }
 
-    spawn_background(&mut commands, &bg, &level.doodads, START_CAMERA);
+    spawn_background(&mut commands, &bg, &level.doodads, initial_cam);
     spawn_terrain(&mut commands, &terrain_art, &grid, &level);
     spawn_player(&mut commands, &rambro, &level);
     commands.insert_resource(bg);
