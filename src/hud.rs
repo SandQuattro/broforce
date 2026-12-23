@@ -13,7 +13,12 @@ use crate::assets::HudSprites;
 /// Gameplay half-height / original `UICamera` orthographicSize (128).
 const K: f32 = 130.052_08 / 128.0;
 
-pub fn spawn_hud(commands: &mut Commands, camera: Entity, sprites: &HudSprites) {
+pub fn spawn_hud(
+    commands: &mut Commands,
+    camera: Entity,
+    sprites: &HudSprites,
+    special_ammo: usize,
+) {
     commands.entity(camera).with_children(|parent| {
         // Portrait (avatar_rambo frame 0): SpriteSM centre is
         // (-207.42, -96) relative to the UI camera centre, 32.1x64.1.
@@ -47,9 +52,9 @@ pub fn spawn_hud(commands: &mut Commands, camera: Entity, sprites: &HudSprites) 
             },
             Transform::from_xyz(-168.42 * K, -116.2 * K, 502.0),
         ));
-        // `BroBase.SetPlayerHUDAmmo` calls `PlayerHUD.SetGrenades(SpecialAmmo)`;
-        // Rambro's SpecialAmmo is 6 (live grenadeCount=6, all icons active).
-        for i in 0..6 {
+        // `BroBase.SetPlayerHUDAmmo` calls `PlayerHUD.SetGrenades(SpecialAmmo)`
+        // (HUD has six pip slots; activate up to special_ammo of them).
+        for i in 0..special_ammo.min(6) {
             parent.spawn((
                 Sprite {
                     image: sprites.grenade.clone(),

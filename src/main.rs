@@ -20,7 +20,8 @@ use bevy::{
     window::PrimaryWindow,
 };
 
-use assets::{HudSprites, L1Background, L1TerrainSprites, RambroSprites, local_assets_dir};
+use assets::bro_defs;
+use assets::{HudSprites, L1Background, L1TerrainSprites, PlayerSprites, local_assets_dir};
 use doodads::{
     DoodadSprites, resolve_doodad_hits, spawn_doodads, update_checkpoint_flags, update_checkpoints,
     update_enemy_bullets, update_mooks, update_pure_evil, update_saveme_bubbles,
@@ -33,7 +34,9 @@ use parallax::{
     ParallaxCamera, ParallaxXOffset, START_CAMERA, VIEW_HALF_WIDTH, spawn_background,
     update_parallax_layers,
 };
-use player::{follow_camera, spawn_player, update_bullets, update_player, update_player_bubble};
+use player::{
+    ActiveBroDef, follow_camera, spawn_player, update_bullets, update_player, update_player_bubble,
+};
 use terrain::{TerrainGrid, spawn_terrain};
 
 const LEVEL_FILE: &str = "levels/level1a.full";
@@ -145,8 +148,13 @@ fn setup(
     let level = parse_level(&level_text).expect("level1a.full must parse");
     let bg = L1Background::load(&root, &mut images);
     let terrain_art = L1TerrainSprites::load(&root, &mut images);
-    let rambro = RambroSprites::load(&root, &mut images);
-    let hud_sprites = HudSprites::load(&root, &mut images);
+    let bro_id = std::env::var("BF_BRO")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(0);
+    let bro_def = *bro_defs::by_id(bro_id).unwrap_or(&bro_defs::BROS[0]);
+    let rambro = PlayerSprites::load(&root, &mut images, &bro_def);
+    let hud_sprites = HudSprites::load(&root, &mut images, &bro_def);
     let doodads = DoodadSprites::load(&root, &mut images);
     let grid = TerrainGrid::from_level(&level);
 
@@ -190,7 +198,12 @@ fn setup(
     }
     let cam_entity = cam_cmd.id();
 
-    spawn_hud(&mut commands, cam_entity, &hud_sprites);
+    spawn_hud(
+        &mut commands,
+        cam_entity,
+        &hud_sprites,
+        bro_def.special_ammo as usize,
+    );
     spawn_background(&mut commands, &bg, &level.doodads, initial_cam);
     spawn_terrain(&mut commands, &terrain_art, &grid, &level);
     spawn_intro(&mut commands, &terrain_art, GoClips::new(&asset_server));
@@ -199,6 +212,7 @@ fn setup(
     commands.insert_resource(bg);
     commands.insert_resource(terrain_art);
     commands.insert_resource(rambro);
+    commands.insert_resource(ActiveBroDef(bro_def));
     commands.insert_resource(hud_sprites);
     commands.insert_resource(doodads);
     commands.insert_resource(grid);

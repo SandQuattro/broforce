@@ -33,6 +33,38 @@ def save_rgba(rel: str, img) -> None:
         f.write(rgba.tobytes("raw", "RGBA"))
 
 
+
+AVATAR_TEXTURES = [
+    "avatar_rambo 1", "avatar_commando", "avatar_mrT", "avatar_chuck",
+    "avatar_brucewillis", "avatar_mcgyver", "avatar_blade", "avatar_dredd",
+    "avatar_willsmith", "avatar_snake", "avatar_brominator", "avatar_brobocop",
+    "avatar_indiannabrones", "avatar_AshBrolliams", "avatar_Nebro",
+    "avatar_boondockbro1", "avatar_Brochete", "avatar_Bronan_The_Brobarian",
+    "avatar_Ellen_Ripbro", "avatar_Time Bro Van Damme", "avatar_Boniversal Soldier",
+    "avatar_Col James Broddock", "avatar_CherryBroling", "avatar_Mad_Bro",
+    "avatar_Brotrix_Kiddo", "avatar_jamesbrond", "avatar_Predabro",
+    "avatar_brocketeer", "avatar_Broveheart", "avatar_TheBrofessional",
+    "avatar_Broden", "avatar_TheBrolander", "avatar_dirty_harry",
+    "avatar_tankbro", "avatar_brolee", "avatar_Xebro", "avatar_DemolitionBro",
+    "avatar_BroGummer", "avatar_BrondleFly", "avatar_Broffy",
+    "avatar_Desperabro", "avatar_BroneyRoss", "avatar_LeeBroxmass",
+    "avatar_BronnarJensen", "avatar_HaleTheBro", "avatar_Broc",
+    "avatar_TollBroad", "avatar_TrentBroser",
+]
+ICON_TEXTURES = [
+    "Rambro", "Brommando", "BABroracus", "BrodelWalker", "BroHard",
+    "McBrover", "BroBlade", "BroDredd", "BroInBlack", "SnakeHoloGrenade",
+    "Brominator", "BroboCop", "IndianaBronesBigBullet", "AshBrolliams", "neBro",
+    "BoonDockBros", "Brochete", "BronanAlternative", "ElenRipBro",
+    "TimeBroVanDammeAlternative", "BroniversalSoldier", "ColJamesBroddock",
+    "CherryBroling", "MadMaxBrotansky", "TheBrode", "MechDrop", "Predabro Special Icon",
+    "007Jetpack", "AmericanFlagTiny", "brofessional_ammo", "BrodenPush",
+    "BrolanderLightning", "SnakeBroskin", "TankBroSpecial2", "BroLeeSpecial",
+    "Xebro_Chakram_Ammo_Icon", "DemolitionBro", "BroGummer", "Brondle Fly",
+    "Broffy", "Desperabro", "BroneyRoss", "LeeBroxmas", "BronarJensen",
+    "HaleTheBro", "Broc", "BABroracus", "BrodelWalker",
+]
+
 def display_names() -> dict[int, str]:
     text = (ROOT / "scripts" / "extract_broforce_assets.py").read_text()
     names: dict[int, str] = {}
@@ -105,12 +137,24 @@ def main() -> None:
         if gun_name and gun_name in textures:
             gun_rel = f"bros/{idx}_gun.rgba"
             save_rgba(gun_rel, textures[gun_name])
+        av_tex = AVATAR_TEXTURES[idx] if idx < len(AVATAR_TEXTURES) else None
+        ic_tex = ICON_TEXTURES[idx] if idx < len(ICON_TEXTURES) else None
+        if av_tex in textures:
+            save_rgba(f"props/avatar_{idx}.rgba", textures[av_tex].convert("RGBA").crop((0, 0, 32, 64)))
+        else:
+            missing.append((idx, f"avatar:{av_tex}"))
+        if ic_tex in textures:
+            save_rgba(f"props/icon_{idx}.rgba", textures[ic_tex].convert("RGBA").crop((0, 0, 16, 16)))
+        else:
+            missing.append((idx, f"icon:{ic_tex}"))
         entries.append(
             dict(
                 idx=idx,
                 name=names.get(idx, body_name),
                 body=f"bros/{idx}_body.rgba",
                 gun=gun_rel,
+                avatar=f"props/avatar_{idx}.rgba",
+                icon=f"props/icon_{idx}.rgba",
                 speed=float(ct.get("speed", 110.0)),
                 jump_force=float(ct.get("_jumpForce", 260.0)),
                 fire_rate=float(ct.get("fireRate", 0.1)),
@@ -141,6 +185,8 @@ def main() -> None:
         "    pub name: &'static str,",
         "    pub body: &'static str,",
         "    pub gun: Option<&'static str>,",
+        "    pub avatar: &'static str,",
+        "    pub icon: &'static str,",
         "    pub speed: f32,",
         "    pub jump_force: f32,",
         "    pub fire_rate: f32,",
@@ -167,6 +213,8 @@ def main() -> None:
         lines.append(f'        name: "{e["name"]}",')
         lines.append(f'        body: "{e["body"]}",')
         lines.append(f"        gun: {gun},")
+        lines.append(f'        avatar: "{e["avatar"]}",')
+        lines.append(f'        icon: "{e["icon"]}",')
         lines.append(f'        speed: {e["speed"]:.1f},')
         lines.append(f'        jump_force: {e["jump_force"]:.1f},')
         lines.append(f'        fire_rate: {e["fire_rate"]:.6f},')

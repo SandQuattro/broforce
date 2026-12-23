@@ -862,7 +862,7 @@ mod tests {
         app.insert_resource(crate::input::PlayerInput::default());
         app.insert_resource(ButtonInput::<KeyCode>::default());
         app.insert_resource(ButtonInput::<MouseButton>::default());
-        app.insert_resource(crate::assets::RambroSprites {
+        app.insert_resource(crate::assets::PlayerSprites {
             body: Handle::default(),
             gun: Handle::default(),
             bullet: Handle::default(),

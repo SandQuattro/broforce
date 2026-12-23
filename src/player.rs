@@ -12,7 +12,8 @@
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
-use crate::assets::RambroSprites;
+use crate::assets::PlayerSprites;
+use crate::assets::bro_defs::{self, BroDef};
 use crate::input::PlayerInput;
 use crate::level::LevelData;
 use crate::parallax::{ParallaxCamera, TILE, VIEW_HALF_WIDTH};
@@ -22,21 +23,19 @@ use crate::terrain::{TerrainGrid, move_and_collide, standing_on_solid, sweep_sol
 const BODY_SIZE: f32 = 32.0;
 pub(crate) const SPRITE_OFFSET_Y: f32 = 15.0;
 const COLLIDER_HALF: Vec2 = Vec2::new(5.0, 9.5); // size (10, 19), centre (0, 9.5)
+#[cfg(test)]
 const RUN_SPEED: f32 = 110.0;
 const RUN_ACCEL: f32 = 220.0; // speed * 2
 const RUN_REVERSE_ACCEL: f32 = 286.0; // speed * 2.6
 const GROUND_FRICTION: f32 = 25.0;
 const GRAVITY: f32 = 1100.0;
-const MAX_FALL_SPEED: f32 = -400.0;
-const JUMP_FORCE: f32 = 260.0;
-const JUMP_GRACE: f32 = 0.123; // JUMP_TIME
 const WALL_DRAG_MAX_FALL: f32 = -40.0; // ClampWallDragYI
+#[cfg(test)]
 const KNIFE_CLIMB_STAB_HEIGHT: f32 = 18.0; // knifeClimbStabHeight
 const WALL_CLIMB_BOOST: f32 = 190.0; // AnimateWallClimb: yI = 190 on frame 8
 const KNIFE_RESET_CLIMB: f32 = 12.0; // AnimateWallClimb hand switch threshold
 const WALL_JUMP_X: f32 = 125.0;
 const WALL_JUMP_Y: f32 = 255.0;
-const FIRE_RATE: f32 = 0.1; // Rambro prefab fireRate
 const GUN_ANIM_STEP: f32 = 0.0334; // TestVanDammeAnim.RunGun
 const BULLET_SPEED: f32 = 400.0;
 const BULLET_LIFE: f32 = 0.45; // BulletRambro.life
@@ -70,6 +69,10 @@ pub enum Action {
 /// `Player1Bubble` ReactionBubble timing from the original: flies in from
 /// yStart-5 to yStart during the first tween, holds, then rises by 5 and
 /// disappears after `life` (1.5 s) of clamped 0.033 s ticks.
+/// Selected playable hero definition (chosen at startup / bro switch).
+#[derive(Resource, Clone, Copy)]
+pub struct ActiveBroDef(pub BroDef);
+
 /// Marker on the player entity while the HeroTransport intro has not released
 /// the bro yet (hidden, frozen, camera stays at start position).
 #[derive(Component)]
@@ -171,13 +174,29 @@ fn wall_climb_frame(frame: i32, knife_hand: i32, climbed_since_stab: f32) -> (us
 /// Row 0 col 0 is the single standing idle frame (`AnimateActualIdleFrames` uses
 /// `frame % 1`, whereas col 1 is a jump/stride pose); row 0 col 6 is the single
 /// crouching idle frame (`AnimateActualIdleDuckingFrames` uses `6 + frame % 1`).
+#[cfg(test)]
 fn body_frame(action: Action, frame: i32, vel: Vec2) -> (usize, usize) {
+    body_frame_with_flags(action, frame, vel, true)
+}
+
+fn body_frame_with_flags(
+    action: Action,
+    frame: i32,
+    vel: Vec2,
+    use_new_ducking_frames: bool,
+) -> (usize, usize) {
     let f = frame.max(0);
     match action {
         Action::Idle => (0, 0),
         Action::Run => ((f % 8) as usize, 1),
         Action::DuckIdle => (6, 0),
-        Action::DuckRun => (8 + (f % 8) as usize, 1),
+        Action::DuckRun => {
+            if use_new_ducking_frames {
+                (8 + (f % 8) as usize, 1)
+            } else {
+                (6 + (f % 4) as usize, 0)
+            }
+        }
         Action::Ladder => {
             if vel.y < 0.0 {
                 (8 + (f % 3) as usize, 5)
@@ -209,11 +228,11 @@ fn body_frame(action: Action, frame: i32, vel: Vec2) -> (usize, usize) {
 /// frame 8 launches a 190 px/s upward stab and records the stab height;
 /// frame 1 holds the wind-up while rising fast; once the unit has climbed
 /// 12 px past the last stab, the animation resets and the other hand takes over.
-fn animate_knife_wall_climb(player: &mut Player, y: f32) {
+fn animate_knife_wall_climb(player: &mut Player, y: f32, stab_height: f32) {
     if player.frame == 8 {
         player.vel.y = WALL_CLIMB_BOOST;
         player.frame_rate = WALL_CLIMB_BOOST_RATE;
-        player.last_knife_stab_y = y + KNIFE_CLIMB_STAB_HEIGHT;
+        player.last_knife_stab_y = y + stab_height;
     }
     if player.frame < 8 {
         if player.frame == 1 {
@@ -225,7 +244,7 @@ fn animate_knife_wall_climb(player: &mut Player, y: f32) {
             }
         }
     } else {
-        let climbed = y + KNIFE_CLIMB_STAB_HEIGHT - player.last_knife_stab_y;
+        let climbed = y + stab_height - player.last_knife_stab_y;
         if climbed > KNIFE_RESET_CLIMB {
             player.frame = -1;
             player.knife_hand += 1;
@@ -307,7 +326,7 @@ pub(crate) fn reset_to_spawn(player: &mut Player, transform: &mut Transform) {
     transform.translation.y = player.spawn.y + SPRITE_OFFSET_Y;
 }
 
-pub fn spawn_player(commands: &mut Commands, sprites: &RambroSprites, level: &LevelData) -> Entity {
+pub fn spawn_player(commands: &mut Commands, sprites: &PlayerSprites, level: &LevelData) -> Entity {
     let spawn = Vec2::new(
         level.spawn_tile.0 as f32 * TILE,
         level.spawn_tile.1 as f32 * TILE,
@@ -379,7 +398,8 @@ pub fn update_player(
     mut commands: Commands,
     time: Res<Time>,
     input: Res<PlayerInput>,
-    sprites: Res<RambroSprites>,
+    sprites: Res<PlayerSprites>,
+    active_bro: Option<Res<ActiveBroDef>>,
     grid: Res<TerrainGrid>,
     mut rng: Local<u32>,
     mut player_q: Query<(
@@ -399,6 +419,13 @@ pub fn update_player(
     if intro.is_some_and(|i| i.pending) {
         return;
     }
+    let def = active_bro.map(|a| a.0).unwrap_or(bro_defs::BROS[0]);
+    let run_speed = def.speed;
+    let jump_force = def.jump_force;
+    let max_fall_speed = def.max_fall_speed;
+    let jump_time = def.jump_time;
+    let fire_rate = def.fire_rate;
+    let knife_stab_height = def.knife_climb_stab_height;
     let t = time.delta_secs().clamp(0.0, MAX_DT);
 
     // Quick respawn on `R` or after falling into a bottomless chasm.
@@ -449,9 +476,9 @@ pub fn update_player(
         // (so he can dismount off the ladder) while a 5/s decay keeps the
         // sideways drift gentle; only holding Down snaps to the ladder centre.
         if input.move_x < 0.0 {
-            player.vel.x = accel_left(player.vel.x, RUN_SPEED, t);
+            player.vel.x = accel_left(player.vel.x, run_speed, t);
         } else if input.move_x > 0.0 {
-            player.vel.x = accel_right(player.vel.x, RUN_SPEED, t);
+            player.vel.x = accel_right(player.vel.x, run_speed, t);
         } else {
             player.vel.x = 0.0;
         }
@@ -467,7 +494,7 @@ pub fn update_player(
         // Vertical speed constants from RunClimbingLadder (speed = 110):
         // up accelerates 300/s to 159.9 then eases at 200/s, capped 249.9;
         // down accelerates 600/s, capped at 550, minimum 139.9.
-        let speed = RUN_SPEED;
+        let speed = run_speed;
         if input.move_y > 0.0 {
             if player.vel.y < speed * 0.45 {
                 player.vel.y = speed * 0.45;
@@ -491,8 +518,8 @@ pub fn update_player(
         // Side-jump or Space jumps cleanly off the ladder.
         if input.jump_just_pressed && input.move_y <= 0.0 {
             player.on_ladder = false;
-            player.vel.y = JUMP_FORCE * 0.92;
-            player.vel.x = input.move_x * RUN_SPEED;
+            player.vel.y = jump_force * 0.92;
+            player.vel.x = input.move_x * run_speed;
         } else {
             let (moved, hit_x, hit_y) =
                 move_and_collide(&grid, new_pos, COLLIDER_HALF, player.vel * t);
@@ -515,21 +542,21 @@ pub fn update_player(
         }
     } else {
         // --- Ducking when grounded and holding Down. ---
-        player.ducking = player.grounded && input.move_y < 0.0;
+        player.ducking = def.can_duck && player.grounded && input.move_y < 0.0;
 
         // --- Horizontal velocity (CalculateMovement: same AddSpeed in air,
         // RunGroundFriction only on the ground, RunAirFriction is a no-op). ---
         if input.move_x < 0.0 {
-            player.vel.x = accel_left(player.vel.x, RUN_SPEED, t);
+            player.vel.x = accel_left(player.vel.x, run_speed, t);
         } else if input.move_x > 0.0 {
-            player.vel.x = accel_right(player.vel.x, RUN_SPEED, t);
+            player.vel.x = accel_right(player.vel.x, run_speed, t);
         } else if player.grounded {
             player.vel.x = apply_ground_friction(player.vel.x, t);
         }
 
         // --- Wall-slide / wall-climb probe (essential Broforce mechanic). ---
         player.wall_dir = 0;
-        if !player.grounded {
+        if def.can_wall_climb && !player.grounded {
             let push_dir = if input.move_x > 0.0 {
                 1
             } else if input.move_x < 0.0 {
@@ -545,19 +572,19 @@ pub fn update_player(
 
         // --- Coyote time & jump buffering (0.123 s). ---
         if player.grounded {
-            player.coyote = JUMP_GRACE;
+            player.coyote = jump_time;
         } else {
             player.coyote = (player.coyote - t).max(0.0);
         }
         if input.jump_just_pressed {
-            player.jump_buffer = JUMP_GRACE;
+            player.jump_buffer = jump_time;
         } else {
             player.jump_buffer = (player.jump_buffer - t).max(0.0);
         }
 
         // --- Jump execution (ground/coyote jump OR wall-jump). ---
         if player.jump_buffer > 0.0 && (player.grounded || player.coyote > 0.0) {
-            player.vel.y = JUMP_FORCE;
+            player.vel.y = jump_force;
             player.grounded = false;
             player.ducking = false;
             player.coyote = 0.0;
@@ -575,17 +602,17 @@ pub fn update_player(
         // --- Gravity / knife wall-climb (ApplyWallClimbingGravity). ---
         if !player.grounded {
             if player.wall_dir != 0 && wall_climbing {
-                animate_knife_wall_climb(&mut player, pos.y);
+                animate_knife_wall_climb(&mut player, pos.y, knife_stab_height);
                 // Frames 0..1 fall, 2..7 decelerate to >= 0, 8+ are the slow
                 // boosted climb with a 30 px/s minimum upward speed.
                 if player.frame <= 1 {
-                    player.vel.y = (player.vel.y - GRAVITY * t).max(MAX_FALL_SPEED);
+                    player.vel.y = (player.vel.y - GRAVITY * t).max(max_fall_speed);
                 } else if player.frame <= 7 {
                     player.vel.y = (player.vel.y - GRAVITY * t).max(0.0);
                 } else if wall_climbing {
                     player.vel.y = (player.vel.y - GRAVITY * 0.66 * t).max(30.0);
                 } else {
-                    player.vel.y = (player.vel.y - GRAVITY * t).max(MAX_FALL_SPEED);
+                    player.vel.y = (player.vel.y - GRAVITY * t).max(max_fall_speed);
                 }
             } else if player.wall_dir != 0 {
                 // Knife wall-drag: hold to the wall while sliding down.
@@ -595,7 +622,7 @@ pub fn update_player(
                 player.vel.y = (player.vel.y - GRAVITY * t).max(WALL_DRAG_MAX_FALL);
             } else {
                 // ApplyNormalGravity (via ApplyFallingGravity): constant 1100*t.
-                player.vel.y = (player.vel.y - GRAVITY * t).max(MAX_FALL_SPEED);
+                player.vel.y = (player.vel.y - GRAVITY * t).max(max_fall_speed);
             }
         }
 
@@ -657,7 +684,14 @@ pub fn update_player(
     }
     match player.action {
         Action::Idle | Action::DuckIdle => player.frame_rate = IDLE_FRAME_RATE,
-        Action::Run | Action::DuckRun => player.frame_rate = RUN_FRAME_RATE,
+        Action::Run => player.frame_rate = RUN_FRAME_RATE,
+        Action::DuckRun => {
+            player.frame_rate = if def.use_new_ducking_frames {
+                RUN_FRAME_RATE
+            } else {
+                0.033
+            };
+        }
         Action::Ladder => {
             player.frame_rate = if player.vel.y < 0.0 {
                 LADDER_DOWN_FRAME_RATE
@@ -680,12 +714,12 @@ pub fn update_player(
     let can_fire = !player.on_ladder && player.wall_dir == 0;
     let fire = can_fire && input.fire_held;
     if fire && (!player.was_fire || input.fire_just_pressed) {
-        player.fire_counter = FIRE_RATE - GUN_ANIM_STEP;
+        player.fire_counter = fire_rate - GUN_ANIM_STEP;
     }
     if fire {
         player.fire_counter += t;
-        while player.fire_counter >= FIRE_RATE {
-            player.fire_counter -= FIRE_RATE;
+        while player.fire_counter >= fire_rate {
+            player.fire_counter -= fire_rate;
             player.gun_frame = 3; // FireWeapon: gunFrame = 3, SetGunSprite(3, 0)
             player.gun_counter = 0.0;
             let muzzle_y = if player.ducking { 6.0 } else { 8.0 };
@@ -717,10 +751,15 @@ pub fn update_player(
     let (body_col, body_row) = match player.action {
         Action::WallDrag => wall_drag_frame(player.frame, player.knife_hand, player.vel.y),
         Action::WallClimb => {
-            let climbed = new_pos.y + KNIFE_CLIMB_STAB_HEIGHT - player.last_knife_stab_y;
+            let climbed = new_pos.y + knife_stab_height - player.last_knife_stab_y;
             wall_climb_frame(player.frame, player.knife_hand, climbed)
         }
-        _ => body_frame(player.action, player.frame, player.vel),
+        _ => body_frame_with_flags(
+            player.action,
+            player.frame,
+            player.vel,
+            def.use_new_ducking_frames,
+        ),
     };
     body_sprite.rect = Some(frame_rect(body_col, body_row));
 
@@ -996,7 +1035,7 @@ mod tests {
             knife_hand: 0,
             last_knife_stab_y: 0.0,
         };
-        animate_knife_wall_climb(&mut player, 100.0);
+        animate_knife_wall_climb(&mut player, 100.0, KNIFE_CLIMB_STAB_HEIGHT);
         assert_eq!(player.vel.y, WALL_CLIMB_BOOST);
         assert_eq!(player.frame_rate, WALL_CLIMB_BOOST_RATE);
         assert_eq!(player.last_knife_stab_y, 100.0 + KNIFE_CLIMB_STAB_HEIGHT);
@@ -1004,14 +1043,18 @@ mod tests {
         // Frame 1 holds while rising fast.
         player.frame = 1;
         player.vel.y = 50.0;
-        animate_knife_wall_climb(&mut player, 101.0);
+        animate_knife_wall_climb(&mut player, 101.0, KNIFE_CLIMB_STAB_HEIGHT);
         assert_eq!(player.frame, 0);
         assert_eq!(player.frame_rate, WALL_CLIMB_HOLD_RATE);
 
         // Climbing 12+ px past the stab resets the cycle and swaps hands.
         player.frame = 9;
         player.vel.y = 40.0;
-        animate_knife_wall_climb(&mut player, 100.0 + KNIFE_CLIMB_STAB_HEIGHT + 12.5);
+        animate_knife_wall_climb(
+            &mut player,
+            100.0 + KNIFE_CLIMB_STAB_HEIGHT + 12.5,
+            KNIFE_CLIMB_STAB_HEIGHT,
+        );
         assert_eq!(player.frame, -1);
         assert_eq!(player.knife_hand, 1);
     }
@@ -1048,7 +1091,7 @@ mod tests {
         app.insert_resource(grid);
         app.insert_resource(Time::<()>::default());
         app.insert_resource(PlayerInput::default());
-        app.insert_resource(RambroSprites {
+        app.insert_resource(PlayerSprites {
             body: Handle::default(),
             gun: Handle::default(),
             bullet: Handle::default(),

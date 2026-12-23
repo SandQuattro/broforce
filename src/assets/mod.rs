@@ -240,30 +240,35 @@ pub struct HudSprites {
 }
 
 impl HudSprites {
-    pub fn load(root: &Path, images: &mut Assets<Image>) -> Self {
+    pub fn load(root: &Path, images: &mut Assets<Image>, def: &bro_defs::BroDef) -> Self {
         Self {
-            avatar: images.add(load_image(root, "props/hud_avatar_rambo.rgba", false)),
-            grenade: images.add(load_image(root, "props/hud_grenade.rgba", false)),
+            avatar: images.add(load_image(root, def.avatar, false)),
+            grenade: images.add(load_image(root, def.icon, false)),
             lives_text: images.add(load_image(root, "props/hud_lives_text.rgba", false)),
             white: images.add(rgba_to_image(1, 1, vec![255, 255, 255, 255], false)),
         }
     }
 }
 
-/// Original Rambro sprite sheets and friendly bullet texture.
+/// Active hero sprite sheets (loaded from the selected `BroDef`) and shared
+/// friendly bullet / P1 bubble textures.
 #[derive(Resource, Clone)]
-pub struct RambroSprites {
+pub struct PlayerSprites {
     pub body: Handle<Image>,
     pub gun: Handle<Image>,
     pub bullet: Handle<Image>,
     pub indicator: Handle<Image>,
 }
 
-impl RambroSprites {
-    pub fn load(root: &Path, images: &mut Assets<Image>) -> Self {
+impl PlayerSprites {
+    pub fn load(root: &Path, images: &mut Assets<Image>, def: &bro_defs::BroDef) -> Self {
         Self {
-            body: images.add(load_image(root, "bros/rambro_body.rgba", false)),
-            gun: images.add(load_image(root, "bros/rambro_gun.rgba", false)),
+            body: images.add(load_image(root, def.body, false)),
+            gun: images.add(load_image(
+                root,
+                def.gun.unwrap_or("bros/0_gun.rgba"),
+                false,
+            )),
             bullet: images.add(load_image(root, "bros/rambro_bullet.rgba", false)),
             indicator: images.add(load_image(root, "props/p1_bubble.rgba", false)),
         }
