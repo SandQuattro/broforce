@@ -240,6 +240,11 @@ pub struct HudSprites {
 }
 
 impl HudSprites {
+    pub fn refresh(&mut self, root: &Path, images: &mut Assets<Image>, def: &bro_defs::BroDef) {
+        self.avatar = images.add(load_image(root, def.avatar, false));
+        self.grenade = images.add(load_image(root, def.icon, false));
+    }
+
     pub fn load(root: &Path, images: &mut Assets<Image>, def: &bro_defs::BroDef) -> Self {
         Self {
             avatar: images.add(load_image(root, def.avatar, false)),

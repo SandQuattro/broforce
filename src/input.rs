@@ -23,6 +23,8 @@ pub struct PlayerInput {
     pub fire_just_pressed: bool,
     /// Restart / respawn at level start (`R` or gamepad Select).
     pub respawn_just_pressed: bool,
+    /// Cycle to the next playable bro (`Tab`) for roster debugging.
+    pub cycle_bro_just_pressed: bool,
 }
 
 const STICK_DEADZONE: f32 = 0.28;
@@ -67,6 +69,7 @@ pub fn sample_input<'a>(
         || mouse.just_pressed(MouseButton::Left);
 
     let mut respawn_just_pressed = keys.just_pressed(KeyCode::KeyR);
+    let cycle_bro_just_pressed = keys.just_pressed(KeyCode::Tab);
 
     for pad in gamepads {
         let sx = pad.get(GamepadAxis::LeftStickX).unwrap_or(0.0);
@@ -120,6 +123,7 @@ pub fn sample_input<'a>(
         fire_held,
         fire_just_pressed,
         respawn_just_pressed,
+        cycle_bro_just_pressed,
     }
 }
 

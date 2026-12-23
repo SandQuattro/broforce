@@ -10,6 +10,13 @@ use bevy::prelude::*;
 
 use crate::assets::HudSprites;
 
+#[derive(Component)]
+pub struct HudAvatar;
+
+/// A `GrenadeIcon1..6` pip slot; hidden when `idx >= special_ammo`.
+#[derive(Component)]
+pub struct HudGrenadePip(pub usize);
+
 /// Gameplay half-height / original `UICamera` orthographicSize (128).
 const K: f32 = 130.052_08 / 128.0;
 
@@ -30,6 +37,7 @@ pub fn spawn_hud(
             },
             // Portrait renders in front of the blue/black HUD backing.
             Transform::from_xyz(-207.42 * K, -96.0 * K, 506.0),
+            HudAvatar,
         ));
         // Blue `Frame (1)` behind the black backing: 129x27, 1.5 border.
         parent.spawn((
@@ -54,7 +62,7 @@ pub fn spawn_hud(
         ));
         // `BroBase.SetPlayerHUDAmmo` calls `PlayerHUD.SetGrenades(SpecialAmmo)`
         // (HUD has six pip slots; activate up to special_ammo of them).
-        for i in 0..special_ammo.min(6) {
+        for i in 0..6 {
             parent.spawn((
                 Sprite {
                     image: sprites.grenade.clone(),
@@ -66,6 +74,12 @@ pub fn spawn_hud(
                     -112.1 * K,
                     503.0 + i as f32 * 0.1,
                 ),
+                HudGrenadePip(i),
+                if i < special_ammo.min(6) {
+                    Visibility::Inherited
+                } else {
+                    Visibility::Hidden
+                },
             ));
         }
         // `Player2 text lives`: TextMesh "LIVES 1" (04B_11 at 8px = 40x5).

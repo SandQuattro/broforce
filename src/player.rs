@@ -12,8 +12,9 @@
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
-use crate::assets::PlayerSprites;
 use crate::assets::bro_defs::{self, BroDef};
+use crate::assets::{HudSprites, PlayerSprites, local_assets_dir};
+use crate::hud::{HudAvatar, HudGrenadePip};
 use crate::input::PlayerInput;
 use crate::level::LevelData;
 use crate::parallax::{ParallaxCamera, TILE, VIEW_HALF_WIDTH};
@@ -823,6 +824,83 @@ pub fn update_bullets(
     }
 }
 
+/// Next `BroDef` in the 48-slot roster (cycles back to 0).
+pub fn next_bro_def(def: BroDef) -> BroDef {
+    let pos = bro_defs::BROS
+        .iter()
+        .position(|b| b.id == def.id)
+        .unwrap_or(0);
+    bro_defs::BROS[(pos + 1) % bro_defs::BROS.len()]
+}
+
+/// `Tab` debug switch: swaps the active BroDef, hero sheets, HUD portrait,
+/// pips and special-ammo count, then respawns the hero for a clean test.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn cycle_bro(
+    input: Res<PlayerInput>,
+    mut images: ResMut<Assets<Image>>,
+    mut sprites: ResMut<PlayerSprites>,
+    mut active: ResMut<ActiveBroDef>,
+    mut hud: ResMut<HudSprites>,
+    mut set: ParamSet<(
+        Query<
+            (
+                &mut Player,
+                &mut Transform,
+                &mut Sprite,
+                Option<&PlayerIntro>,
+            ),
+            Without<GunVisual>,
+        >,
+        Query<&mut Sprite, With<GunVisual>>,
+        Query<&mut Sprite, With<HudAvatar>>,
+        Query<(&HudGrenadePip, &mut Sprite, &mut Visibility)>,
+    )>,
+) {
+    if !input.cycle_bro_just_pressed {
+        return;
+    }
+    if set
+        .p0()
+        .iter()
+        .any(|(_, _, _, intro)| intro.is_some_and(|i| i.pending))
+    {
+        return;
+    }
+    let def = next_bro_def(active.0);
+    active.0 = def;
+    let root = local_assets_dir();
+    *sprites = PlayerSprites::load(&root, &mut images, &def);
+    hud.refresh(&root, &mut images, &def);
+    {
+        let mut player_q = set.p0();
+        if let Ok((mut player, mut tf, mut body, _)) = player_q.single_mut() {
+            reset_to_spawn(&mut player, &mut tf);
+            body.image = sprites.body.clone();
+        }
+    }
+    {
+        let mut gun_q = set.p1();
+        if let Ok(mut gun) = gun_q.single_mut() {
+            gun.image = sprites.gun.clone();
+        }
+    }
+    {
+        let mut avatar_q = set.p2();
+        if let Ok(mut avatar) = avatar_q.single_mut() {
+            avatar.image = hud.avatar.clone();
+        }
+    }
+    for (pip, mut sprite, mut vis) in set.p3().iter_mut() {
+        sprite.image = hud.grenade.clone();
+        *vis = if pip.0 < def.special_ammo as usize {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+    }
+}
+
 /// `ReactionBubble.Update` for the P1 indicator: tween yStart-5 -> yStart,
 /// hold, then yStart -> yStart+5 and deactivate after `life = 1.5` seconds.
 pub fn update_player_bubble(
@@ -958,6 +1036,96 @@ mod tests {
             left = accel_left(left, RUN_SPEED, 1.0 / 60.0);
         }
         assert!((left + RUN_SPEED).abs() < 0.01);
+    }
+
+    #[test]
+    fn cycle_bro_system_swaps_sheets_and_hud_pips() {
+        use crate::assets::HudSprites;
+        let root = local_assets_dir();
+        if !root.join("bros/1_body.rgba").exists() || !root.join("props/avatar_1.rgba").exists() {
+            return; // assets/local is a gitignored local cache
+        }
+        let mut app = App::new();
+        let mut images = Assets::<Image>::default();
+        let def0 = bro_defs::BROS[0];
+        let sprites = PlayerSprites::load(&root, &mut images, &def0);
+        let hud = HudSprites::load(&root, &mut images, &def0);
+        app.insert_resource(images);
+        app.insert_resource(sprites);
+        app.insert_resource(hud);
+        app.insert_resource(ActiveBroDef(def0));
+        app.insert_resource(PlayerInput {
+            cycle_bro_just_pressed: true,
+            ..Default::default()
+        });
+        app.add_systems(Update, cycle_bro);
+        let spawn = Vec2::new(48.0, 8.0);
+        let p = app
+            .world_mut()
+            .spawn((
+                Sprite::default(),
+                Transform::from_xyz(100.0, 100.0, 0.0),
+                Player {
+                    spawn,
+                    vel: Vec2::ZERO,
+                    facing: 1.0,
+                    grounded: true,
+                    ducking: false,
+                    on_ladder: false,
+                    wall_dir: 0,
+                    action: Action::Idle,
+                    frame: 0,
+                    frame_counter: 0.0,
+                    frame_rate: IDLE_FRAME_RATE,
+                    coyote: 0.0,
+                    jump_buffer: 0.0,
+                    fire_counter: 0.0,
+                    was_fire: false,
+                    gun_frame: 0,
+                    gun_counter: 0.0,
+                    knife_hand: 0,
+                    last_knife_stab_y: 0.0,
+                },
+            ))
+            .id();
+        let gun = app.world_mut().spawn((Sprite::default(), GunVisual)).id();
+        let avatar = app.world_mut().spawn((Sprite::default(), HudAvatar)).id();
+        let mut pips = vec![];
+        for i in 0..6 {
+            pips.push(
+                app.world_mut()
+                    .spawn((Sprite::default(), HudGrenadePip(i), Visibility::Inherited))
+                    .id(),
+            );
+        }
+        app.update();
+        let def1 = bro_defs::BROS[1];
+        assert_eq!(app.world().resource::<ActiveBroDef>().0.id, def1.id);
+        let tf = app.world().entity(p).get::<Transform>().unwrap();
+        assert!((tf.translation.x - spawn.x).abs() < 0.01);
+        assert!(app.world().entity(gun).get::<Sprite>().unwrap().image != Handle::default());
+        assert!(app.world().entity(avatar).get::<Sprite>().unwrap().image != Handle::default());
+        let visible = pips
+            .iter()
+            .filter(|e| {
+                *app.world().entity(**e).get::<Visibility>().unwrap() == Visibility::Inherited
+            })
+            .count();
+        assert_eq!(visible, def1.special_ammo.min(6) as usize);
+    }
+
+    #[test]
+    fn bro_roster_cycles_through_all_48_and_wraps() {
+        let mut def = bro_defs::BROS[0];
+        for _ in 0..bro_defs::BROS.len() {
+            def = next_bro_def(def);
+        }
+        assert_eq!(def.id, bro_defs::BROS[0].id);
+        assert_eq!(next_bro_def(bro_defs::BROS[0]).id, bro_defs::BROS[1].id);
+        assert_eq!(
+            next_bro_def(*bro_defs::BROS.last().unwrap()).id,
+            bro_defs::BROS[0].id
+        );
     }
 
     #[test]

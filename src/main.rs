@@ -35,7 +35,8 @@ use parallax::{
     update_parallax_layers,
 };
 use player::{
-    ActiveBroDef, follow_camera, spawn_player, update_bullets, update_player, update_player_bubble,
+    ActiveBroDef, cycle_bro, follow_camera, spawn_player, update_bullets, update_player,
+    update_player_bubble,
 };
 use terrain::{TerrainGrid, spawn_terrain};
 
@@ -61,6 +62,7 @@ fn main() {
             Update,
             (
                 read_player_input,
+                cycle_bro,
                 update_intro,
                 update_player,
                 update_player_bubble,
