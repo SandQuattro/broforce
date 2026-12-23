@@ -550,22 +550,33 @@ def main() -> None:
 
     # --- Bro cage (occupied + broken) ---
     cage_root = R.resolve(th, tt["blockPrefabCage"])
-    cage_pieces = collect_prefab(cage_root, skip_names=("Gun", "Parachute"))
-    # Cage.OnSpawned moves the caged bro (and its SaveMe bubble child) to
-    # transform (cage.x + 8, cage.y - 8). The prefab-authored local position is
-    # ~3.2 px lower; apply the same delta so the composite matches runtime.
+    # SaveMe is a separate 23-frame ReactionBubble pop animation, not part of
+    # the resting cage sprite. Extract its sheet for the dedicated bubble entity.
+    for o in R.env.objects:
+        if o.type.name == "Texture2D":
+            d = o.read()
+            if getattr(d, "m_Name", None) == "SaveMe":
+                save_rgba("env/l1/cage_saveme_sheet.rgba", d.image.convert("RGBA"))
+                break
+    cage_pieces = collect_prefab(cage_root, skip_names=("Gun", "Parachute", "SaveMe"))
+    # RescueBro.Start snaps Hobro to GetGroundHeightGround(): the cage floor
+    # (root - 24 = bottom edge of the 2x2 cage block). Its sprite centre is
+    # feet + 15 (SpriteSM offset), i.e. root (8, -9).
     hobro = next((p for p in cage_pieces if p["name"] == "Hobro"), None)
     if hobro is not None:
         hobro_cx = (hobro["minx"] + hobro["maxx"]) * 0.5
         hobro_cy = (hobro["miny"] + hobro["maxy"]) * 0.5
         dx = 8.0 - hobro_cx
-        dy = -8.0 + 15.0 - hobro_cy
+        dy = -9.0 - hobro_cy
         for p in cage_pieces:
-            if p["name"] in ("Hobro", "SaveMe"):
+            if p["name"] == "Hobro":
                 p["minx"] += dx
                 p["maxx"] += dx
                 p["miny"] += dy
                 p["maxy"] += dy
+    # Original z: CageBig SpriteSM offset z=-15 renders in front of Hobro (z=0),
+    # so the bars overlap the caged bro and the bottom rim hides his boots.
+    cage_pieces.sort(key=lambda p: 1 if p["name"] == "CageBig" else 0)
     full = composite(cage_pieces)
     if full is not None:
         img, ox, oy = full

@@ -21,7 +21,7 @@ use bevy::{
 use assets::{L1Background, L1TerrainSprites, RambroSprites, local_assets_dir};
 use doodads::{
     DoodadSprites, resolve_doodad_hits, spawn_doodads, update_checkpoint_flags, update_checkpoints,
-    update_enemy_bullets, update_mooks, update_pure_evil,
+    update_enemy_bullets, update_mooks, update_pure_evil, update_saveme_bubbles,
 };
 use input::{PlayerInput, read_player_input};
 use level::parse_level;
@@ -60,6 +60,7 @@ fn main() {
                 update_checkpoint_flags,
                 update_pure_evil,
                 update_mooks,
+                update_saveme_bubbles,
                 update_bullets,
                 update_enemy_bullets,
                 follow_camera,

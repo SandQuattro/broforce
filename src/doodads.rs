@@ -34,8 +34,13 @@ const MOOK_MAX_FALL: f32 = -400.0;
 const ENEMY_BULLET_SPEED: f32 = 170.0;
 const ENEMY_BULLET_LIFE: f32 = 1.1;
 
-// Full CageBig + Hobro + SaveMe composite bounds relative to its centre.
-const CAGE_HALF: Vec2 = Vec2::new(17.5, 27.0);
+// CageBig + Hobro composite bounds (32x33) relative to its centre.
+const CAGE_HALF: Vec2 = Vec2::new(16.0, 16.5);
+const SAVEME_FRAMES: usize = 23;
+const SAVEME_FRAME_W: f32 = 32.0;
+const SAVEME_FRAME_H: f32 = 32.0;
+const SAVEME_INTERVAL: f32 = 1.5;
+const SAVEME_POP_TIME: f32 = 0.6;
 
 /// Extra sprite handles for gameplay doodads not covered by the terrain set.
 #[derive(Resource, Clone)]
@@ -44,6 +49,7 @@ pub struct DoodadSprites {
     pub mook_body: Handle<Image>,
     pub mook_gun: Handle<Image>,
     pub bullet: Handle<Image>,
+    pub saveme_sheet: Handle<Image>,
 }
 
 impl DoodadSprites {
@@ -63,6 +69,7 @@ impl DoodadSprites {
             mook_body: load("enemies/mook_body.rgba", images),
             mook_gun: load("enemies/mook_gun.rgba", images),
             bullet: load("bros/rambro_bullet.rgba", images),
+            saveme_sheet: load("env/l1/cage_saveme_sheet.rgba", images),
         }
     }
 }
@@ -71,6 +78,15 @@ impl DoodadSprites {
 pub struct Cage {
     pub broken: bool,
     pub broken_image: Handle<Image>,
+    pub bubble: Entity,
+}
+
+/// `RescueBro.Update` SaveMe reaction bubble: `saveMeTimer += t * 0.33`;
+/// every 1.5 it calls `RestartBubble(0.6)` (23-frame pop animation).
+#[derive(Component)]
+pub struct SaveMeBubble {
+    pub timer: f32,
+    pub anim: f32,
 }
 
 #[derive(Component)]
@@ -138,7 +154,7 @@ pub fn spawn_doodads(
     for d in &level.doodads {
         let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
         match d.dtype {
-            1..=3 => spawn_cage_or_checkpoint(commands, terrain, d, pos),
+            1..=3 => spawn_cage_or_checkpoint(commands, sprites, terrain, d, pos),
             4 => spawn_pure_evil(commands, sprites, pos, ground_top_at(grid, pos)),
             5 => spawn_mook(commands, sprites, pos),
             _ => {}
@@ -162,6 +178,7 @@ fn ground_top_at(grid: &TerrainGrid, pos: Vec2) -> f32 {
 
 fn spawn_cage_or_checkpoint(
     commands: &mut Commands,
+    sprites: &DoodadSprites,
     terrain: &L1TerrainSprites,
     d: &Doodad,
     pos: Vec2,
@@ -171,6 +188,7 @@ fn spawn_cage_or_checkpoint(
             let (Some(closed), Some(broken)) = (&terrain.cage, &terrain.cage_broken) else {
                 return;
             };
+            let bubble = spawn_saveme_bubble(commands, sprites, pos);
             commands.spawn((
                 Sprite {
                     image: closed.image.clone(),
@@ -181,12 +199,14 @@ fn spawn_cage_or_checkpoint(
                 Cage {
                     broken: false,
                     broken_image: broken.image.clone(),
+                    bubble,
                 },
             ));
         }
         2 => {
             // CageEmpty: the original's broken cage prefab.
             if let Some(broken) = &terrain.cage_broken {
+                let bubble = commands.spawn_empty().id();
                 commands.spawn((
                     Sprite {
                         image: broken.image.clone(),
@@ -197,6 +217,7 @@ fn spawn_cage_or_checkpoint(
                     Cage {
                         broken: true,
                         broken_image: broken.image.clone(),
+                        bubble,
                     },
                 ));
             }
@@ -241,6 +262,27 @@ fn spawn_cage_or_checkpoint(
         }
         _ => {}
     }
+}
+
+fn spawn_saveme_bubble(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2) -> Entity {
+    // SaveMe child local position is (1, 20) relative to Hobro's transform
+    // (root (8, -24)), so its 32x32 sprite centre is at root (9, -4).
+    commands
+        .spawn((
+            Sprite {
+                image: sprites.saveme_sheet.clone(),
+                rect: Some(Rect::new(0.0, 0.0, SAVEME_FRAME_W, SAVEME_FRAME_H)),
+                custom_size: Some(Vec2::new(SAVEME_FRAME_W, SAVEME_FRAME_H)),
+                ..default()
+            },
+            Transform::from_xyz(pos.x + 9.0, pos.y - 4.0, Z_DOODAD + 0.5),
+            Visibility::Hidden,
+            SaveMeBubble {
+                timer: 0.0,
+                anim: 0.0,
+            },
+        ))
+        .id()
 }
 
 fn spawn_pure_evil(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2, ground_y: f32) {
@@ -374,6 +416,38 @@ pub fn update_checkpoint_flags(
     }
 }
 
+pub fn update_saveme_bubbles(
+    time: Res<Time>,
+    mut bubbles: Query<(&mut SaveMeBubble, &mut Sprite, &mut Visibility)>,
+) {
+    let dt = time.delta_secs().clamp(0.0, 0.05);
+    for (mut bubble, mut sprite, mut vis) in &mut bubbles {
+        bubble.timer += dt * 0.33;
+        if bubble.timer > SAVEME_INTERVAL && bubble.anim <= 0.0 {
+            bubble.timer -= SAVEME_INTERVAL;
+            bubble.anim = SAVEME_POP_TIME;
+        }
+        if bubble.anim > 0.0 {
+            bubble.anim -= dt;
+            *vis = Visibility::Inherited;
+            let elapsed = (SAVEME_POP_TIME - bubble.anim).max(0.0);
+            let frame = ((elapsed / SAVEME_POP_TIME * SAVEME_FRAMES as f32) as usize)
+                .min(SAVEME_FRAMES - 1);
+            sprite.rect = Some(Rect::new(
+                frame as f32 * SAVEME_FRAME_W,
+                0.0,
+                (frame + 1) as f32 * SAVEME_FRAME_W,
+                SAVEME_FRAME_H,
+            ));
+            if bubble.anim <= 0.0 {
+                *vis = Visibility::Hidden;
+            }
+        } else {
+            *vis = Visibility::Hidden;
+        }
+    }
+}
+
 fn rect_contains(center: Vec2, half: Vec2, point: Vec2) -> bool {
     (point.x - center.x).abs() <= half.x && (point.y - center.y).abs() <= half.y
 }
@@ -403,6 +477,7 @@ pub fn resolve_doodad_hits(
         if touched {
             cage.broken = true;
             sprite.image = cage.broken_image.clone();
+            commands.entity(cage.bubble).despawn();
         }
     }
 
@@ -754,6 +829,7 @@ mod tests {
         };
         let mut app = spawn_world(level);
         assert_eq!(count::<Cage>(&mut app), 2, "two cages");
+        assert_eq!(count::<SaveMeBubble>(&mut app), 2, "two SaveMe bubbles");
         assert_eq!(count::<Checkpoint>(&mut app), 3, "three checkpoints");
         assert_eq!(count::<CheckpointFlag>(&mut app), 3, "three flags");
         assert_eq!(count::<PureEvil>(&mut app), 1, "one PureEvil (Satan)");

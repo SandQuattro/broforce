@@ -179,7 +179,12 @@ def check_prefab_files():
         w, h = struct.unpack("<II", data[4:12])
         if w == 0 or h == 0 or len(data) != 12 + w * h * 4:
             bad.append(rel)
-    for rel in ("enemies/satan_body.rgba", "enemies/mook_body.rgba", "enemies/mook_gun.rgba"):
+    for rel in (
+        "enemies/satan_body.rgba",
+        "enemies/mook_body.rgba",
+        "enemies/mook_gun.rgba",
+        "env/l1/cage_saveme_sheet.rgba",
+    ):
         p = LOCAL / rel
         data = p.read_bytes() if p.exists() else b""
         if len(data) < 12 or data[:4] != b"BRGA":
@@ -190,7 +195,7 @@ def check_prefab_files():
                 bad.append(rel)
     if missing or bad:
         raise SystemExit(f"prefab files invalid: missing={missing} bad={bad}")
-    print(f"prefabs: OK  {len(files)} prefab BRGA sprites and 3 gameplay sheets exist and are valid")
+    print(f"prefabs: OK  {len(files)} prefab BRGA sprites and 4 gameplay sheets exist and are valid")
 
 
 def main():
