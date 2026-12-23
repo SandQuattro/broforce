@@ -743,14 +743,17 @@ def main() -> None:
         tt_font = o.read_typetree()
         ttf = bytes(tt_font["m_FontData"])
         font = ImageFont.truetype(io.BytesIO(ttf), 8)
-        mask = Image.new("L", (200, 20), 0)
-        ImageDraw.Draw(mask).text((0, 0), "LIVES 1", font=font, fill=255)
-        bb = mask.getbbox()
-        if bb is not None:
-            m = mask.crop(bb)
-            rgba = Image.new("RGBA", m.size, (255, 255, 255, 0))
-            rgba.putalpha(m)
-            save_rgba("props/hud_lives_text.rgba", rgba)
+        for digit in range(10):
+            mask = Image.new("L", (200, 20), 0)
+            ImageDraw.Draw(mask).text((0, 0), f"LIVES {digit}", font=font, fill=255)
+            bb = mask.getbbox()
+            if bb is not None:
+                m = mask.crop(bb)
+                rgba = Image.new("RGBA", m.size, (255, 255, 255, 0))
+                rgba.putalpha(m)
+                save_rgba(f"props/hud_lives_{digit}.rgba", rgba)
+                if digit == 1:
+                    save_rgba("props/hud_lives_text.rgba", rgba)
         break
 
     # --- Player indicator bubble (`Player1Bubble`, sprite "p1" frame 11) ---
@@ -763,6 +766,12 @@ def main() -> None:
                 break
 
     # --- Bro cage (occupied + broken) ---
+    for o in R.env.objects:
+        if o.type.name == "Texture2D":
+            d = o.read()
+            if getattr(d, "m_Name", None) == "Hobro_anim":
+                save_rgba("props/hobro_sheet.rgba", d.image.convert("RGBA"))
+                break
     cage_root = R.resolve(th, tt["blockPrefabCage"])
     # SaveMe is a separate 23-frame ReactionBubble pop animation, not part of
     # the resting cage sprite. Extract its sheet for the dedicated bubble entity.

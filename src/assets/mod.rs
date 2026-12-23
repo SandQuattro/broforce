@@ -235,7 +235,7 @@ impl L1TerrainSprites {
 pub struct HudSprites {
     pub avatar: Handle<Image>,
     pub grenade: Handle<Image>,
-    pub lives_text: Handle<Image>,
+    pub lives: Vec<Handle<Image>>,
     pub white: Handle<Image>,
 }
 
@@ -249,7 +249,15 @@ impl HudSprites {
         Self {
             avatar: images.add(load_image(root, def.avatar, false)),
             grenade: images.add(load_image(root, def.icon, false)),
-            lives_text: images.add(load_image(root, "props/hud_lives_text.rgba", false)),
+            lives: (0..10)
+                .map(|d| {
+                    images.add(load_image(
+                        root,
+                        &format!("props/hud_lives_{d}.rgba"),
+                        false,
+                    ))
+                })
+                .collect(),
             white: images.add(rgba_to_image(1, 1, vec![255, 255, 255, 255], false)),
         }
     }

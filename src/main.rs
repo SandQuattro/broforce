@@ -24,7 +24,7 @@ use assets::bro_defs;
 use assets::{HudSprites, L1Background, L1TerrainSprites, PlayerSprites, local_assets_dir};
 use doodads::{
     DoodadSprites, resolve_doodad_hits, spawn_doodads, update_checkpoint_flags, update_checkpoints,
-    update_enemy_bullets, update_mooks, update_pure_evil, update_saveme_bubbles,
+    update_enemy_bullets, update_mooks, update_pure_evil, update_rescue, update_saveme_bubbles,
 };
 use hud::spawn_hud;
 use input::{PlayerInput, read_player_input};
@@ -35,8 +35,8 @@ use parallax::{
     update_parallax_layers,
 };
 use player::{
-    ActiveBroDef, cycle_bro, follow_camera, spawn_player, update_bullets, update_player,
-    update_player_bubble,
+    ActiveBroDef, PendingBroSwitch, PlayerLives, apply_bro_switch, cycle_bro, follow_camera,
+    spawn_player, update_bullets, update_player, update_player_bubble,
 };
 use terrain::{TerrainGrid, spawn_terrain};
 
@@ -63,6 +63,8 @@ fn main() {
             (
                 read_player_input,
                 cycle_bro,
+                update_rescue,
+                apply_bro_switch,
                 update_intro,
                 update_player,
                 update_player_bubble,
@@ -215,6 +217,8 @@ fn setup(
     commands.insert_resource(terrain_art);
     commands.insert_resource(rambro);
     commands.insert_resource(ActiveBroDef(bro_def));
+    commands.insert_resource(PlayerLives(1));
+    commands.insert_resource(PendingBroSwitch::default());
     commands.insert_resource(hud_sprites);
     commands.insert_resource(doodads);
     commands.insert_resource(grid);

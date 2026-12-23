@@ -17,6 +17,9 @@ pub struct HudAvatar;
 #[derive(Component)]
 pub struct HudGrenadePip(pub usize);
 
+#[derive(Component)]
+pub struct HudLivesText;
+
 /// Gameplay half-height / original `UICamera` orthographicSize (128).
 const K: f32 = 130.052_08 / 128.0;
 
@@ -85,11 +88,12 @@ pub fn spawn_hud(
         // `Player2 text lives`: TextMesh "LIVES 1" (04B_11 at 8px = 40x5).
         parent.spawn((
             Sprite {
-                image: sprites.lives_text.clone(),
+                image: sprites.lives[1].clone(),
                 custom_size: Some(Vec2::new(40.0, 5.0) * K),
                 ..default()
             },
             Transform::from_xyz(-175.5, -124.35, 504.0),
+            HudLivesText,
         ));
     });
 }

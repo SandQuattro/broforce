@@ -74,6 +74,14 @@ pub enum Action {
 #[derive(Resource, Clone, Copy)]
 pub struct ActiveBroDef(pub BroDef);
 
+/// Number of player lives shown in HUD (`LIVES N`); cage rescues add +1.
+#[derive(Resource)]
+pub struct PlayerLives(pub u32);
+
+/// Requested bro swap handled by `apply_bro_switch`.
+#[derive(Resource, Default)]
+pub struct PendingBroSwitch(pub Option<BroDef>);
+
 /// Marker on the player entity while the HeroTransport intro has not released
 /// the bro yet (hidden, frozen, camera stays at start position).
 #[derive(Component)]
@@ -833,11 +841,19 @@ pub fn next_bro_def(def: BroDef) -> BroDef {
     bro_defs::BROS[(pos + 1) % bro_defs::BROS.len()]
 }
 
-/// `Tab` debug switch: swaps the active BroDef, hero sheets, HUD portrait,
-/// pips and special-ammo count, then respawns the hero for a clean test.
+/// `Tab` debug switch: queues the next playable BroDef in the roster.
+pub fn cycle_bro(input: Res<PlayerInput>, mut pending: ResMut<PendingBroSwitch>) {
+    if input.cycle_bro_just_pressed {
+        let active = pending.0;
+        let cur = active.unwrap_or(bro_defs::BROS[0]);
+        pending.0 = Some(next_bro_def(cur));
+    }
+}
+
+/// Applies a queued bro swap: sheets, HUD portrait/icons/pips, respawn.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-pub fn cycle_bro(
-    input: Res<PlayerInput>,
+pub fn apply_bro_switch(
+    mut pending: ResMut<PendingBroSwitch>,
     mut images: ResMut<Assets<Image>>,
     mut sprites: ResMut<PlayerSprites>,
     mut active: ResMut<ActiveBroDef>,
@@ -857,9 +873,9 @@ pub fn cycle_bro(
         Query<(&HudGrenadePip, &mut Sprite, &mut Visibility)>,
     )>,
 ) {
-    if !input.cycle_bro_just_pressed {
+    let Some(def) = pending.0.take() else {
         return;
-    }
+    };
     if set
         .p0()
         .iter()
@@ -867,7 +883,6 @@ pub fn cycle_bro(
     {
         return;
     }
-    let def = next_bro_def(active.0);
     active.0 = def;
     let root = local_assets_dir();
     *sprites = PlayerSprites::load(&root, &mut images, &def);
@@ -1054,11 +1069,12 @@ mod tests {
         app.insert_resource(sprites);
         app.insert_resource(hud);
         app.insert_resource(ActiveBroDef(def0));
+        app.insert_resource(PendingBroSwitch::default());
         app.insert_resource(PlayerInput {
             cycle_bro_just_pressed: true,
             ..Default::default()
         });
-        app.add_systems(Update, cycle_bro);
+        app.add_systems(Update, (cycle_bro, apply_bro_switch).chain());
         let spawn = Vec2::new(48.0, 8.0);
         let p = app
             .world_mut()

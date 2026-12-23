@@ -10,10 +10,14 @@
 
 use bevy::prelude::*;
 
+use crate::assets::HudSprites;
 use crate::assets::{L1TerrainSprites, read_rgba_file, rgba_to_image};
+use crate::hud::HudLivesText;
 use crate::level::{Doodad, LevelData};
 use crate::parallax::TILE;
-use crate::player::{Player, SPRITE_OFFSET_Y, reset_to_spawn};
+use crate::player::{
+    PendingBroSwitch, Player, PlayerIntro, PlayerLives, SPRITE_OFFSET_Y, reset_to_spawn,
+};
 use crate::terrain::{TerrainGrid, move_and_collide, standing_on_solid, sweep_solid_centered};
 
 pub const Z_DOODAD: f32 = -120.0;
@@ -50,6 +54,7 @@ pub struct DoodadSprites {
     pub mook_gun: Handle<Image>,
     pub bullet: Handle<Image>,
     pub saveme_sheet: Handle<Image>,
+    pub hobro_sheet: Handle<Image>,
 }
 
 impl DoodadSprites {
@@ -70,6 +75,7 @@ impl DoodadSprites {
             mook_gun: load("enemies/mook_gun.rgba", images),
             bullet: load("bros/rambro_bullet.rgba", images),
             saveme_sheet: load("env/l1/cage_saveme_sheet.rgba", images),
+            hobro_sheet: load("props/hobro_sheet.rgba", images),
         }
     }
 }
@@ -78,6 +84,20 @@ impl DoodadSprites {
 pub struct Cage {
     pub broken: bool,
     pub bubble: Entity,
+    pub hobro: Entity,
+}
+
+/// `RescueBro` state machine for the Hobro inside a cage:
+/// 0 idle/awaiting proximity, 1 breaking ropes (21+frame clamp 0..9, 0.0667),
+/// 2 awaiting hero spawn (30+frame%2, 0.0333), then rescued.
+#[derive(Component)]
+pub struct Rescue {
+    pub freed: bool,
+    pub state: u8,
+    pub frame: i32,
+    pub frame_counter: f32,
+    pub timer: f32,
+    pub done: bool,
 }
 
 /// `RescueBro.Update` SaveMe reaction bubble: `saveMeTimer += t * 0.33`;
@@ -187,19 +207,32 @@ fn spawn_cage_or_checkpoint(
             let (Some(bars), Some(hobro)) = (&terrain.cage_broken, &terrain.cage_hobro) else {
                 return;
             };
-            // Hobro renders behind the CageBig bars (SpriteSM z: bars -15, Hobro 0).
-            commands.spawn((
-                Sprite {
-                    image: hobro.image.clone(),
-                    custom_size: Some(hobro.size),
-                    ..default()
-                },
-                Transform::from_xyz(
-                    pos.x + hobro.center.x,
-                    pos.y + hobro.center.y,
-                    Z_DOODAD - 0.1,
-                ),
-            ));
+            // Hobro uses the original 32-column `Hobro_anim` sheet; frame 0
+            // equals the extracted composite. It renders behind the CageBig
+            // bars (SpriteSM z: bars -15, Hobro 0).
+            let hobro_entity = commands
+                .spawn((
+                    Sprite {
+                        image: sprites.hobro_sheet.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+                        custom_size: Some(Vec2::splat(32.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(
+                        pos.x + hobro.center.x,
+                        pos.y + hobro.center.y,
+                        Z_DOODAD - 0.1,
+                    ),
+                    Rescue {
+                        freed: false,
+                        state: 0,
+                        frame: 0,
+                        frame_counter: 0.0,
+                        timer: 0.0,
+                        done: false,
+                    },
+                ))
+                .id();
             let bubble = spawn_saveme_bubble(commands, sprites, pos);
             commands.spawn((
                 Sprite {
@@ -211,6 +244,7 @@ fn spawn_cage_or_checkpoint(
                 Cage {
                     broken: false,
                     bubble,
+                    hobro: hobro_entity,
                 },
             ));
         }
@@ -218,6 +252,7 @@ fn spawn_cage_or_checkpoint(
             // CageEmpty: the original's empty cage prefab (bars only).
             if let Some(bars) = &terrain.cage_broken {
                 let bubble = commands.spawn_empty().id();
+                let hobro = commands.spawn_empty().id();
                 commands.spawn((
                     Sprite {
                         image: bars.image.clone(),
@@ -228,6 +263,7 @@ fn spawn_cage_or_checkpoint(
                     Cage {
                         broken: true,
                         bubble,
+                        hobro,
                     },
                 ));
             }
@@ -469,8 +505,9 @@ pub fn resolve_doodad_hits(
     player_q: Query<&Transform, With<Player>>,
     mut cages: Query<
         (Entity, &mut Cage, &Transform, &mut Visibility),
-        (With<Cage>, Without<Player>),
+        (With<Cage>, Without<Player>, Without<Rescue>),
     >,
+    mut rescues: Query<&mut Rescue>,
     mut mooks: Query<(Entity, &mut Mook, &Transform), (With<Mook>, Without<Player>)>,
     mut evils: Query<(Entity, &mut PureEvil, &Transform), (With<PureEvil>, Without<Player>)>,
 ) {
@@ -491,6 +528,9 @@ pub fn resolve_doodad_hits(
             cage.broken = true;
             *vis = Visibility::Hidden; // Block.SetCollapsedVisuals disables CageBig
             commands.entity(cage.bubble).despawn();
+            if let Ok(mut r) = rescues.get_mut(cage.hobro) {
+                r.freed = true;
+            }
         }
     }
 
@@ -505,6 +545,9 @@ pub fn resolve_doodad_hits(
                 cage.broken = true;
                 *vis = Visibility::Hidden; // CageBig bars vanish, Hobro stays free
                 commands.entity(cage.bubble).despawn();
+                if let Ok(mut r) = rescues.get_mut(cage.hobro) {
+                    r.freed = true;
+                }
                 hit = true;
             }
         }
@@ -756,6 +799,98 @@ pub fn update_enemy_bullets(
         }
         if hit {
             commands.entity(entity).despawn();
+        }
+    }
+}
+
+/// `RescueBro.Free` + `CheckRescueBros` + `RunBreakingConstraintsAnim` /
+/// `RunAwaitingSpawnAnim`: freed Hobro plays rope-break animation when the
+/// hero is within 12 px, then grants +1 life and swaps to the rescued bro.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn update_rescue(
+    time: Res<Time>,
+    player_q: Query<(&Transform, Option<&PlayerIntro>), With<Player>>,
+    mut rescues: Query<
+        (&mut Rescue, &mut Sprite, &Transform, &mut Visibility),
+        Without<HudLivesText>,
+    >,
+    mut lives: ResMut<PlayerLives>,
+    hud_sprites: ResMut<HudSprites>,
+    mut lives_text: Query<&mut Sprite, (With<HudLivesText>, Without<Rescue>)>,
+    mut pending: ResMut<PendingBroSwitch>,
+) {
+    let Ok((ptf, intro)) = player_q.single() else {
+        return;
+    };
+    if intro.is_some_and(|i| i.pending) {
+        return;
+    }
+    let feet = ptf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
+    let t = time.delta_secs().clamp(0.0, 0.0334);
+    for (mut r, mut sprite, tf, mut vis) in &mut rescues {
+        if r.done {
+            continue;
+        }
+        let hfeet = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
+        match r.state {
+            0 => {
+                sprite.rect = Some(Rect::new(0.0, 0.0, 32.0, 32.0));
+                if r.freed && (feet.x - hfeet.x).abs() <= 12.0 && (feet.y - hfeet.y).abs() <= 12.0 {
+                    r.state = 1;
+                    r.frame = 0;
+                    r.frame_counter = 0.0;
+                    *vis = Visibility::Inherited;
+                }
+            }
+            1 => {
+                r.frame_counter += t;
+                while r.frame_counter > 0.0667 {
+                    r.frame_counter -= 0.0667;
+                    r.frame += 1;
+                }
+                let col = 21 + r.frame.clamp(0, 9) as usize;
+                sprite.rect = Some(Rect::new(
+                    col as f32 * 32.0,
+                    0.0,
+                    (col + 1) as f32 * 32.0,
+                    32.0,
+                ));
+                if r.frame >= 11 {
+                    r.state = 2;
+                    r.frame = 0;
+                    r.frame_counter = 0.0;
+                    r.timer = 0.0;
+                }
+            }
+            2 => {
+                r.frame_counter += t;
+                while r.frame_counter > 0.0333 {
+                    r.frame_counter -= 0.0333;
+                    r.frame += 1;
+                }
+                let col = 30 + r.frame.rem_euclid(2) as usize;
+                sprite.rect = Some(Rect::new(
+                    col as f32 * 32.0,
+                    0.0,
+                    (col + 1) as f32 * 32.0,
+                    32.0,
+                ));
+                r.timer += t;
+                if r.timer > 0.45 {
+                    r.done = true;
+                    *vis = Visibility::Hidden;
+                    lives.0 += 1;
+                    let digit = (lives.0 as usize).min(9);
+                    if let Some(handle) = hud_sprites.lives.get(digit) {
+                        for mut text in &mut lives_text {
+                            text.image = handle.clone();
+                        }
+                    }
+                    // Level1a cages hold Rambro; swap to the rescued bro.
+                    pending.0 = Some(crate::assets::bro_defs::BROS[0]);
+                }
+            }
+            _ => {}
         }
     }
 }
@@ -1063,5 +1198,65 @@ mod tests {
                 .unwrap();
             assert!(cp.activated, "checkpoint unlocks after Satan dies");
         }
+    }
+    #[test]
+    fn freed_hobro_rescue_animation_grants_life_and_queues_swap() {
+        let Some(level) = real_level() else {
+            return;
+        };
+        let root = local_assets_dir();
+        let mut images = Assets::<Image>::default();
+        let terrain = L1TerrainSprites::load(&root, &mut images);
+        let doodads = DoodadSprites::load(&root, &mut images);
+        let render = doodads.clone();
+        let grid = TerrainGrid::from_level(&level);
+        let spawn_grid = grid.clone();
+        let hud = HudSprites::load(&root, &mut images, &crate::assets::bro_defs::BROS[0]);
+        let mut app = App::new();
+        app.insert_resource(images);
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(grid);
+        app.insert_resource(doodads);
+        app.insert_resource(hud);
+        app.insert_resource(PlayerLives(1));
+        app.insert_resource(PendingBroSwitch::default());
+        app.add_systems(Startup, move |mut commands: Commands| {
+            spawn_doodads(&mut commands, &render, &terrain, &spawn_grid, &level);
+        });
+        app.update();
+        let (hobro_tf, hobro_e) = {
+            let mut q = app.world_mut().query::<(Entity, &Transform, &Rescue)>();
+            let (e, tf, _) = q.iter(app.world()).next().expect("rescue hobro");
+            (tf.translation.truncate(), e)
+        };
+        app.world_mut().get_mut::<Rescue>(hobro_e).unwrap().freed = true;
+        let (player, tf) = test_player(hobro_tf - Vec2::new(0.0, SPRITE_OFFSET_Y));
+        app.world_mut().spawn((player, tf, Sprite::default()));
+        let life_sprite = app
+            .world_mut()
+            .spawn((Sprite::default(), HudLivesText))
+            .id();
+        app.add_systems(
+            Update,
+            (
+                |mut time: ResMut<Time>| {
+                    time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+                },
+                update_rescue,
+            )
+                .chain(),
+        );
+        for _ in 0..120 {
+            app.update();
+        }
+        let r = app.world().get::<Rescue>(hobro_e).unwrap();
+        assert!(r.done, "rescue animation completed");
+        assert_eq!(app.world().resource::<PlayerLives>().0, 2);
+        assert_ne!(
+            app.world().get::<Sprite>(life_sprite).unwrap().image,
+            Handle::default()
+        );
+        let pending = app.world().resource::<PendingBroSwitch>().0;
+        assert_eq!(pending.map(|d| d.id), Some(0));
     }
 }
