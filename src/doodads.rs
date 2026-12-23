@@ -500,8 +500,10 @@ fn rect_contains(center: Vec2, half: Vec2, point: Vec2) -> bool {
 }
 
 /// Bullet and player-contact handling for cages, mooks and PureEvil.
+#[allow(clippy::too_many_arguments)]
 pub fn resolve_doodad_hits(
     mut commands: Commands,
+    mut booms: MessageWriter<crate::player::Explosion>,
     bullets: Query<(Entity, &Transform, &crate::player::Bullet)>,
     player_q: Query<&Transform, With<Player>>,
     mut cages: Query<
@@ -585,6 +587,13 @@ pub fn resolve_doodad_hits(
             }
         }
         if hit {
+            if bullet.def.explode_range > 0.0 {
+                booms.write(crate::player::Explosion {
+                    pos: p,
+                    radius: bullet.def.explode_range,
+                    damage: bullet.def.damage.max(1),
+                });
+            }
             commands.entity(bullet_entity).despawn();
         }
     }
@@ -968,6 +977,7 @@ mod tests {
         let grid = TerrainGrid::from_level(&level);
         let spawn_grid = grid.clone();
         let mut app = App::new();
+        app.add_message::<crate::player::Explosion>();
         app.insert_resource(images);
         app.insert_resource(Time::<()>::default());
         app.insert_resource(grid);
@@ -1562,6 +1572,115 @@ mod tests {
     }
 
     #[test]
+    fn explosive_projectile_emits_prefab_explosion_on_death() {
+        let Some(level) = real_level() else {
+            return;
+        };
+        let mut app = spawn_world(level);
+        let rocket = crate::assets::bro_defs::BROS[1].projectile;
+        app.world_mut().spawn((
+            Bullet {
+                vel: Vec2::ZERO,
+                life: 0.001,
+                anim_time: 0.0,
+                def: rocket,
+            },
+            Transform::from_xyz(200.0, 200.0, 0.0),
+            Sprite::default(),
+        ));
+        app.add_systems(
+            Update,
+            (
+                |mut time: ResMut<Time>| {
+                    time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+                },
+                crate::player::update_bullets,
+            )
+                .chain(),
+        );
+        app.update();
+        let booms: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<crate::player::Explosion>>()
+            .drain()
+            .collect();
+        assert_eq!(booms.len(), 1);
+        assert_eq!(booms[0].radius, 32.0);
+        assert_eq!(booms[0].damage, 10);
+        assert!(
+            app.world_mut()
+                .query::<&Bullet>()
+                .iter(app.world())
+                .next()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn seeking_bullet_steers_toward_nearest_enemy() {
+        let Some(level) = real_level() else {
+            return;
+        };
+        let mut app = spawn_world(level);
+        let target = Vec2::new(200.0, 200.0);
+        app.world_mut().spawn((
+            Mook {
+                vel: Vec2::ZERO,
+                facing: 1.0,
+                grounded: true,
+                frame: 0,
+                frame_counter: 0.0,
+                gun_frame: 0,
+                fire_timer: 0.0,
+                fire_anim: 0.0,
+                alive: true,
+                home_x: target.x,
+                patrol_dir: 1.0,
+                gun: Entity::PLACEHOLDER,
+            },
+            Transform::from_xyz(target.x, target.y, 0.0),
+        ));
+        let seeking = crate::assets::bro_defs::BROS[7].projectile;
+        assert_eq!(seeking.class, "BulletSeeking");
+        let start = target + Vec2::new(40.0, 24.0);
+        let bullet_e = app
+            .world_mut()
+            .spawn((
+                Bullet {
+                    vel: Vec2::new(0.0, 400.0),
+                    life: seeking.life,
+                    anim_time: 0.0,
+                    def: seeking,
+                },
+                Transform::from_xyz(start.x, start.y, 0.0),
+                Sprite::default(),
+            ))
+            .id();
+        app.add_systems(
+            Update,
+            (
+                |mut time: ResMut<Time>| {
+                    time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+                },
+                crate::player::update_bullets,
+            )
+                .chain(),
+        );
+        app.update();
+        let bullet = app.world().get::<Bullet>(bullet_e).expect("bullet alive");
+        assert!(
+            bullet.vel.x < 0.0,
+            "steers left toward target: {:?}",
+            bullet.vel
+        );
+        assert!(
+            bullet.vel.y < 400.0,
+            "steers down toward target: {:?}",
+            bullet.vel
+        );
+    }
+
+    #[test]
     fn freed_hobro_rescue_animation_grants_life_and_queues_swap() {
         let Some(level) = real_level() else {
             return;
@@ -1575,6 +1694,7 @@ mod tests {
         let spawn_grid = grid.clone();
         let hud = HudSprites::load(&root, &mut images, &crate::assets::bro_defs::BROS[0]);
         let mut app = App::new();
+        app.add_message::<crate::player::Explosion>();
         app.insert_resource(images);
         app.insert_resource(Time::<()>::default());
         app.insert_resource(grid);

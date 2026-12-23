@@ -1074,18 +1074,48 @@ pub fn update_grenades(
     }
 }
 
+#[allow(clippy::type_complexity)]
 pub fn update_bullets(
     mut commands: Commands,
     time: Res<Time>,
     grid: Res<TerrainGrid>,
-    mut bullets: Query<(Entity, &mut Bullet, &mut Transform, &mut Sprite)>,
+    mut booms: MessageWriter<Explosion>,
+    mut set: ParamSet<(
+        Query<(Entity, &mut Bullet, &mut Transform, &mut Sprite)>,
+        Query<&Transform, Or<(With<crate::doodads::Mook>, With<crate::doodads::PureEvil>)>>,
+    )>,
 ) {
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
     let world_size = grid.world_size();
-    for (entity, mut bullet, mut transform, mut sprite) in &mut bullets {
+    let targets: Vec<Vec2> = set
+        .p1()
+        .iter()
+        .map(|tf| tf.translation.truncate())
+        .collect();
+    for (entity, mut bullet, mut transform, mut sprite) in &mut set.p0() {
         bullet.life -= dt;
         bullet.anim_time += dt;
         let prev = transform.translation.truncate();
+        // `BulletSeeking` (BroDredd): steers toward the closest target within
+        // its 80 px `seekRange`.
+        if bullet.def.class == "BulletSeeking" {
+            let nearest = targets
+                .iter()
+                .copied()
+                .filter(|t| t.distance(prev) <= 80.0)
+                .min_by(|a, b| {
+                    a.distance_squared(prev)
+                        .partial_cmp(&b.distance_squared(prev))
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                });
+            if let Some(target) = nearest {
+                let speed = bullet.vel.length();
+                let dir = (target - prev).normalize_or_zero();
+                let desired = dir * speed;
+                let k = (dt * 10.0).clamp(0.0, 1.0);
+                bullet.vel = bullet.vel.lerp(desired, k);
+            }
+        }
         let next = prev + bullet.vel * dt;
         transform.translation.x = next.x;
         transform.translation.y = next.y;
@@ -1106,10 +1136,15 @@ pub fn update_bullets(
             BULLET_HALF.x * (def.size / 8.0) * if def.wide { 1.6 } else { 1.0 },
             BULLET_HALF.y * (def.size / 8.0),
         );
-        if bullet.life <= 0.0
-            || out_of_bounds
-            || (def.affect_scenery && sweep_solid_centered(&grid, prev, next, half))
-        {
+        let hit_wall = def.affect_scenery && sweep_solid_centered(&grid, prev, next, half);
+        if bullet.life <= 0.0 || out_of_bounds || hit_wall {
+            if def.explode_range > 0.0 && !out_of_bounds {
+                booms.write(Explosion {
+                    pos: next,
+                    radius: def.explode_range,
+                    damage: def.damage.max(1),
+                });
+            }
             commands.entity(entity).despawn();
         }
     }
