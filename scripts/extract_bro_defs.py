@@ -245,6 +245,73 @@ def projectile_info(src, ct, idx, textures) -> dict:
     return info
 
 
+def special_info(src, ct, idx, textures) -> dict:
+    """Reads the bro prefab's `specialGrenade` reference (art + damage/range)."""
+    info = dict(
+        sclass="None",
+        sprite=None,
+        frame_w=16.0,
+        frame_h=16.0,
+        frames=1,
+        draw_w=16.0,
+        draw_h=16.0,
+        damage=0,
+        range=0.0,
+    )
+    gobj = E.R.resolve(src, ct.get("specialGrenade"))
+    if gobj is None or gobj.type.name != "MonoBehaviour":
+        return info
+    try:
+        gc = gobj.read_typetree()
+    except Exception:
+        return info
+    info["sclass"] = script_class_name(gc, gobj)
+    info["damage"] = int(gc.get("damage", 25))
+    info["range"] = float(gc.get("range", 48.0))
+    tex_name = None
+    frame_w = frame_h = draw_w = draw_h = 16.0
+    ggo = E.R.resolve(gobj, gc.get("m_GameObject"))
+    if ggo is not None and ggo.type.name == "GameObject":
+        for comp in E.go_components(ggo):
+            if comp.type.name == "MonoBehaviour":
+                try:
+                    cc = comp.read_typetree()
+                except Exception:
+                    continue
+                if "pixelDimensions" in cc:
+                    frame_w = abs(float(cc["pixelDimensions"]["x"]) or 16.0)
+                    frame_h = abs(float(cc["pixelDimensions"]["y"]) or 16.0)
+                    draw_w = abs(float(cc.get("width") or frame_w))
+                    draw_h = abs(float(cc.get("height") or frame_h))
+            elif comp.type.name == "MeshRenderer":
+                try:
+                    cc = comp.read_typetree()
+                except Exception:
+                    continue
+                for mp in cc.get("m_Materials", []):
+                    tex = E.material_texture(comp, mp)
+                    if tex:
+                        tex_name = tex[1]
+                        break
+    if tex_name and tex_name in textures:
+        im = textures[tex_name].convert("RGBA")
+        rel = f"special/{idx}.rgba"
+        save_rgba(rel, im)
+        info["sprite"] = rel
+        info["frame_w"] = frame_w
+        info["frame_h"] = frame_h
+        info["draw_w"] = draw_w
+        info["draw_h"] = draw_h
+        total = max(1, int(im.width // max(1, int(frame_w))))
+        fw, fh = max(1, int(frame_w)), max(1, int(frame_h))
+        frames = 1
+        for i in range(total):
+            if im.crop((i * fw, 0, (i + 1) * fw, fh)).getbbox():
+                frames = i + 1
+        info["frames"] = frames
+    return info
+
+
 def main() -> None:
     names = display_names()
     prefabs = find_prefabs()
@@ -302,6 +369,7 @@ def main() -> None:
                 knife_climb_stab_height=float(ct.get("knifeClimbStabHeight", 18.0)),
                 gun_sprite_hanging_frame=int(ct.get("gunSpriteHangingFrame", 6)),
                 projectile=projectile_info(pref[0], ct, idx, textures),
+                special=special_info(pref[0], ct, idx, textures),
             )
         )
 
@@ -335,12 +403,26 @@ def main() -> None:
         "}",
         "",
         "#[derive(Debug, Clone, Copy)]",
+        "pub struct SpecialDef {",
+        "    pub class: &'static str,",
+        "    pub sprite: Option<&'static str>,",
+        "    pub frame_w: f32,",
+        "    pub frame_h: f32,",
+        "    pub frames: u32,",
+        "    pub draw_w: f32,",
+        "    pub draw_h: f32,",
+        "    pub damage: i32,",
+        "    pub range: f32,",
+        "}",
+        "",
+        "#[derive(Debug, Clone, Copy)]",
         "pub struct BroDef {",
         "    pub id: usize,",
         "    pub name: &'static str,",
         "    pub body: &'static str,",
         "    pub gun: Option<&'static str>,",
         "    pub projectile: ProjectileDef,",
+        "    pub special: SpecialDef,",
         "    pub avatar: &'static str,",
         "    pub dead_avatar: &'static str,",
         "    pub icon: &'static str,",
@@ -392,6 +474,19 @@ def main() -> None:
         lines.append(f'            bounce_y: {pj["bounce_y"]:.3f},')
         lines.append(f'            friction: {pj["friction"]:.3f},')
         lines.append(f'            max_penetrations: {pj["max_penetrations"]},')
+        lines.append("        },")
+        sp = e["special"]
+        sspr = f'Some("{sp["sprite"]}")' if sp["sprite"] else "None"
+        lines.append("        special: SpecialDef {")
+        lines.append(f'            class: "{sp["sclass"]}",')
+        lines.append(f"            sprite: {sspr},")
+        lines.append(f'            frame_w: {sp["frame_w"]:.1f},')
+        lines.append(f'            frame_h: {sp["frame_h"]:.1f},')
+        lines.append(f'            frames: {sp["frames"]},')
+        lines.append(f'            draw_w: {sp["draw_w"]:.1f},')
+        lines.append(f'            draw_h: {sp["draw_h"]:.1f},')
+        lines.append(f'            damage: {sp["damage"]},')
+        lines.append(f'            range: {sp["range"]:.1f},')
         lines.append("        },")
         lines.append(f'        avatar: "{e["avatar"]}",')
         lines.append(f'        dead_avatar: "{e["dead_avatar"]}",')

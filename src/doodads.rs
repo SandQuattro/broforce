@@ -1082,6 +1082,7 @@ mod tests {
             body: Handle::default(),
             gun: Handle::default(),
             projectile: Some(Handle::default()),
+            special: None,
             indicator: Handle::default(),
             grenade: Handle::default(),
         });

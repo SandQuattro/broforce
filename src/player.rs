@@ -56,8 +56,6 @@ const MAX_DT: f32 = 0.0334; // TestVanDammeAnim.SetDeltaTime
 const SPECIAL_FRAME_RATE: f32 = 0.0334; // AnimateSpecial (new throwing frames)
 const GRENADE_HALF: Vec2 = Vec2::new(4.0, 4.0);
 const GRENADE_LIFE: f32 = 1.8;
-const GRENADE_RANGE: f32 = 48.0;
-const GRENADE_DAMAGE: i32 = 25;
 
 pub const Z_PLAYER: f32 = -90.0;
 pub const Z_BULLET: f32 = -85.0;
@@ -905,15 +903,30 @@ pub fn update_player(
             } else {
                 (new_pos.x + sign * 8.0, new_pos.y + 8.0, sign * 200.0, 150.0)
             };
+            // Per-bro `specialGrenade`: fall back to the standard grenade for
+            // slots without a grenade prefab (BroInBlack/Xebro custom specials
+            // are not implemented yet).
+            let sdef = if def.special.class == "None" {
+                bro_defs::BROS[0].special
+            } else {
+                def.special
+            };
+            let simage = sprites
+                .special
+                .clone()
+                .unwrap_or_else(|| sprites.grenade.clone());
             commands.spawn((
                 Grenade {
                     vel: Vec2::new(vx, vy),
                     life: GRENADE_LIFE,
                     spin: sign * 12.0,
+                    def: sdef,
+                    stuck: false,
                 },
                 Sprite {
-                    image: sprites.grenade.clone(),
-                    custom_size: Some(Vec2::splat(16.0)),
+                    image: simage,
+                    rect: Some(Rect::new(0.0, 0.0, sdef.frame_w, sdef.frame_h)),
+                    custom_size: Some(Vec2::new(sdef.draw_w, sdef.draw_h)),
                     ..default()
                 },
                 Transform::from_xyz(gx, gy, Z_BULLET - 0.2),
@@ -1095,6 +1108,16 @@ pub struct Grenade {
     pub vel: Vec2,
     pub life: f32,
     pub spin: f32,
+    pub def: bro_defs::SpecialDef,
+    pub stuck: bool,
+}
+
+/// Delayed secondary explosion (airstrike/lingering fire/fire pools).
+#[derive(Component)]
+pub struct DelayExplosion {
+    pub timer: f32,
+    pub radius: f32,
+    pub damage: i32,
 }
 
 /// Explosion event emitted when a grenade fuse ends (`Grenade.Death`).
@@ -1105,37 +1128,109 @@ pub struct Explosion {
     pub damage: i32,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn update_grenades(
     mut commands: Commands,
     time: Res<Time>,
     grid: Res<TerrainGrid>,
     mut booms: MessageWriter<Explosion>,
-    mut q: Query<(Entity, &mut Grenade, &mut Transform)>,
+    mut q: Query<(Entity, &mut Grenade, &mut Transform, &Sprite)>,
 ) {
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
     let world = grid.world_size();
-    for (entity, mut g, mut tf) in &mut q {
-        g.vel.y -= GRAVITY * dt;
+    for (entity, mut g, mut tf, sprite) in &mut q {
+        let def = g.def;
         let prev = tf.translation.truncate();
-        let mut next = prev + g.vel * dt;
-        if collides_solid_centered(&grid, Vec2::new(next.x, prev.y), GRENADE_HALF) {
-            g.vel.x = -g.vel.x * 0.4;
-            next.x = prev.x;
-        }
-        if collides_solid_centered(&grid, Vec2::new(next.x, next.y), GRENADE_HALF) {
-            g.vel.y = -g.vel.y * 0.4;
-            next.y = prev.y;
+        let mut next = prev;
+        let mut detonate = false;
+        if !g.stuck {
+            g.vel.y -= GRAVITY * dt;
+            next = prev + g.vel * dt;
+            let hit_x = collides_solid_centered(&grid, Vec2::new(next.x, prev.y), GRENADE_HALF);
+            let hit_y = collides_solid_centered(&grid, Vec2::new(next.x, next.y), GRENADE_HALF);
+            match def.class {
+                "GrenadeSticky" => {
+                    if hit_x || hit_y {
+                        g.stuck = true;
+                        g.vel = Vec2::ZERO;
+                        next = prev;
+                    }
+                }
+                "GrenadeMolotov" => {
+                    if hit_x || hit_y {
+                        detonate = true;
+                    }
+                }
+                _ => {
+                    if hit_x {
+                        g.vel.x = -g.vel.x * 0.4;
+                        next.x = prev.x;
+                    }
+                    if hit_y {
+                        g.vel.y = -g.vel.y * 0.4;
+                        next.y = prev.y;
+                    }
+                }
+            }
         }
         g.life -= dt;
         let out =
             next.x < -32.0 || next.y < -64.0 || next.x > world.x + 32.0 || next.y > world.y + 64.0;
-        if g.life <= 0.0 || out {
-            if g.life <= 0.0 {
+        if g.life <= 0.0 || out || detonate {
+            if g.life <= 0.0 || detonate {
                 booms.write(Explosion {
                     pos: next,
-                    radius: GRENADE_RANGE,
-                    damage: GRENADE_DAMAGE,
+                    radius: def.range,
+                    damage: def.damage,
                 });
+                match def.class {
+                    "GrenadeCluster" => {
+                        // GrenadeCluster splits into three short-fuse bomblets.
+                        let child = bro_defs::SpecialDef {
+                            class: "Grenade",
+                            ..def
+                        };
+                        for ang in [0.6_f32, 1.57, 2.55] {
+                            let vel = Vec2::new(ang.cos(), ang.sin()) * 180.0;
+                            commands.spawn((
+                                Grenade {
+                                    vel,
+                                    life: 0.5,
+                                    spin: 10.0,
+                                    def: child,
+                                    stuck: false,
+                                },
+                                sprite.clone(),
+                                Transform::from_xyz(next.x, next.y, Z_BULLET - 0.2),
+                            ));
+                        }
+                    }
+                    "GrenadeMolotov" | "GrenadeTearGas" => {
+                        for step in 1..=3 {
+                            commands.spawn((
+                                DelayExplosion {
+                                    timer: 0.2 * step as f32,
+                                    radius: 24.0,
+                                    damage: 10,
+                                },
+                                Transform::from_xyz(next.x, next.y, Z_BULLET - 0.2),
+                            ));
+                        }
+                    }
+                    "GrenadeAirstrike" => {
+                        for (i, dx) in [-40.0_f32, 0.0, 40.0].into_iter().enumerate() {
+                            commands.spawn((
+                                DelayExplosion {
+                                    timer: 0.25 + 0.15 * i as f32,
+                                    radius: 32.0,
+                                    damage: 25,
+                                },
+                                Transform::from_xyz(next.x + dx, next.y, Z_BULLET - 0.2),
+                            ));
+                        }
+                    }
+                    _ => {}
+                }
             }
             commands.entity(entity).despawn();
             continue;
@@ -1143,6 +1238,26 @@ pub fn update_grenades(
         tf.translation.x = next.x;
         tf.translation.y = next.y;
         tf.rotation = Quat::from_rotation_z(g.spin * dt + tf.rotation.z);
+    }
+}
+
+pub fn update_delay_explosions(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut booms: MessageWriter<Explosion>,
+    mut q: Query<(Entity, &mut DelayExplosion, &Transform)>,
+) {
+    let dt = time.delta_secs().clamp(0.0, MAX_DT);
+    for (entity, mut d, tf) in &mut q {
+        d.timer -= dt;
+        if d.timer <= 0.0 {
+            booms.write(Explosion {
+                pos: tf.translation.truncate(),
+                radius: d.radius,
+                damage: d.damage,
+            });
+            commands.entity(entity).despawn();
+        }
     }
 }
 
@@ -1175,8 +1290,6 @@ pub fn update_bullets(
             bullet.vel.y -= def.gravity * dt;
         }
         let prev = transform.translation.truncate();
-        // `BulletSeeking` (BroDredd): steers toward the closest target within
-        // its 80 px `seekRange`.
         if def.class == "BulletSeeking" {
             let nearest = targets
                 .iter()
@@ -1204,7 +1317,6 @@ pub fn update_bullets(
             (frame_idx + 1) as f32 * def.frame_w,
             def.frame_h,
         ));
-
         let half = Vec2::new(
             BULLET_HALF.x * (def.size / 8.0) * if def.wide { 1.6 } else { 1.0 },
             BULLET_HALF.y * (def.size / 8.0),
@@ -1213,7 +1325,6 @@ pub fn update_bullets(
         let mut hit_wall = false;
         if def.affect_scenery {
             if bouncy {
-                // `SachelPack` family: gravity + bounce off walls/floor.
                 let mut nx = next.x;
                 let mut ny = next.y;
                 if collides_solid_centered(&grid, Vec2::new(nx, prev.y), half) {
@@ -1478,6 +1589,75 @@ mod tests {
             left = accel_left(left, RUN_SPEED, 1.0 / 60.0);
         }
         assert!((left + RUN_SPEED).abs() < 0.01);
+    }
+
+    #[test]
+    fn grenade_specials_split_and_linger() {
+        use std::time::Duration;
+        let mut grid = TerrainGrid {
+            width: 9,
+            height: 9,
+            cells: vec![vec![0; 9]; 9],
+            back: vec![vec![0; 9]; 9],
+        };
+        for cell in &mut grid.cells[0][..] {
+            *cell = 2;
+        }
+        let mut app = App::new();
+        app.add_message::<Explosion>();
+        app.insert_resource(grid);
+        app.insert_resource(Time::<()>::default());
+        app.add_systems(
+            Update,
+            (
+                |mut time: ResMut<Time>| {
+                    time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+                },
+                update_grenades,
+                update_delay_explosions,
+            )
+                .chain(),
+        );
+        // Cluster grenade splits into 3 short-fuse bomblets.
+        let cluster = bro_defs::BROS[2].special;
+        assert_eq!(cluster.class, "GrenadeCluster");
+        app.world_mut().spawn((
+            Grenade {
+                vel: Vec2::ZERO,
+                life: 0.01,
+                spin: 0.0,
+                def: cluster,
+                stuck: false,
+            },
+            Sprite::default(),
+            Transform::from_xyz(72.0, 60.0, 0.0),
+        ));
+        app.update();
+        let mut q = app.world_mut().query::<(&Grenade, &Transform)>();
+        let (children, delays) = q
+            .iter(app.world())
+            .fold((0, 0), |(g, d), (_gren, _tf)| (g + 1, d));
+        assert_eq!(children, 3, "cluster spawns 3 bomblets");
+        assert_eq!(delays, 0);
+
+        // Molotov detonates on bounce and leaves lingering fire ticks.
+        let molotov = bro_defs::BROS[24].special;
+        assert_eq!(molotov.class, "GrenadeMolotov");
+        app.world_mut().spawn((
+            Grenade {
+                vel: Vec2::new(0.0, -200.0),
+                life: 1.8,
+                spin: 0.0,
+                def: molotov,
+                stuck: false,
+            },
+            Sprite::default(),
+            Transform::from_xyz(72.0, 12.0, 0.0),
+        ));
+        app.update();
+        let mut dq = app.world_mut().query::<&DelayExplosion>();
+        let delays = dq.iter(app.world()).count();
+        assert!(delays >= 3, "molotov leaves delayed fire explosions");
     }
 
     #[test]
@@ -1787,6 +1967,7 @@ mod tests {
             body: Handle::default(),
             gun: Handle::default(),
             projectile: None,
+            special: None,
             indicator: Handle::default(),
             grenade: Handle::default(),
         });

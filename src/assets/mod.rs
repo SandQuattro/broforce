@@ -275,6 +275,7 @@ pub struct PlayerSprites {
     pub body: Handle<Image>,
     pub gun: Handle<Image>,
     pub projectile: Option<Handle<Image>>,
+    pub special: Option<Handle<Image>>,
     pub indicator: Handle<Image>,
     pub grenade: Handle<Image>,
 }
@@ -290,6 +291,10 @@ impl PlayerSprites {
             )),
             projectile: def
                 .projectile
+                .sprite
+                .map(|rel| images.add(load_image(root, rel, false))),
+            special: def
+                .special
                 .sprite
                 .map(|rel| images.add(load_image(root, rel, false))),
             indicator: images.add(load_image(root, "props/p1_bubble.rgba", false)),
@@ -365,5 +370,20 @@ mod tests {
             BROS.iter()
                 .all(|b| b.projectile.life > 0.0 && b.projectile.damage >= 1)
         );
+        let rambro_s = by_id(0).unwrap().special;
+        assert_eq!(rambro_s.class, "Grenade");
+        assert_eq!(rambro_s.damage, 25);
+        assert_eq!(rambro_s.range, 48.0);
+        assert!(rambro_s.sprite.is_some());
+        assert_eq!(by_id(2).unwrap().special.class, "GrenadeCluster");
+        assert_eq!(by_id(2).unwrap().special.range, 35.0);
+        assert_eq!(by_id(24).unwrap().special.class, "GrenadeMolotov");
+        assert_eq!(by_id(24).unwrap().special.range, 64.0);
+        assert_eq!(by_id(25).unwrap().special.class, "GrenadeSticky");
+        assert_eq!(by_id(39).unwrap().special.class, "GrenadeTearGas");
+        assert_eq!(by_id(4).unwrap().special.class, "FlashBang");
+        assert_eq!(by_id(9).unwrap().special.class, "GrenadeHologram");
+        assert_eq!(by_id(8).unwrap().special.class, "None");
+        assert_eq!(by_id(35).unwrap().special.class, "None");
     }
 }
