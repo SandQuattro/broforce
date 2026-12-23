@@ -120,12 +120,16 @@ fn frame_rect(col: usize, row: usize) -> Rect {
 }
 
 /// Body frame `(column, row)` in `RAMBO_anim` for the current action/velocity.
+///
+/// Row 0 col 0 is the single standing idle frame (`AnimateActualIdleFrames` uses
+/// `frame % 1`, whereas col 1 is a jump/stride pose); row 0 col 6 is the single
+/// crouching idle frame (`AnimateActualIdleDuckingFrames` uses `6 + frame % 1`).
 fn body_frame(action: Action, frame: i32, vel: Vec2) -> (usize, usize) {
     let f = frame.max(0);
     match action {
-        Action::Idle => ((f % 2) as usize, 0),
+        Action::Idle => (0, 0),
         Action::Run => ((f % 8) as usize, 1),
-        Action::DuckIdle => (6 + (f % 2) as usize, 0),
+        Action::DuckIdle => (6, 0),
         Action::DuckRun => (8 + (f % 8) as usize, 1),
         Action::Ladder => {
             if vel.y.abs() > 5.0 {
@@ -683,10 +687,11 @@ mod tests {
     }
 
     #[test]
-    fn idle_blinks_between_first_two_frames() {
-        assert_eq!(body_frame(Action::Idle, 0, Vec2::ZERO), (0, 0));
-        assert_eq!(body_frame(Action::Idle, 1, Vec2::ZERO), (1, 0));
-        assert_eq!(body_frame(Action::Idle, 2, Vec2::ZERO), (0, 0));
+    fn idle_and_duck_idle_stay_planted_on_single_frame() {
+        for f in 0..8 {
+            assert_eq!(body_frame(Action::Idle, f, Vec2::ZERO), (0, 0));
+            assert_eq!(body_frame(Action::DuckIdle, f, Vec2::ZERO), (6, 0));
+        }
     }
 
     #[test]
