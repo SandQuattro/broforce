@@ -612,7 +612,7 @@ pub fn resolve_doodad_hits(
             }
             commands.entity(bullet_entity).despawn();
         } else if any_hit {
-            bullet.hit_cooldown = 0.06;
+            bullet.hit_cooldown = 0.1;
         }
     }
 }
@@ -1857,6 +1857,58 @@ mod tests {
             .expect("bullet survives");
         assert_eq!(bullet.pierce_left, 5);
         assert!(bullet.hit_cooldown > 0.0);
+    }
+
+    #[test]
+    fn xebro_sword_hitbox_hits_multiple_mooks() {
+        let Some(level) = real_level() else {
+            return;
+        };
+        let mut app = spawn_world(level);
+        let pos = Vec2::new(200.0, 200.0);
+        let mut mooks = vec![];
+        for _ in 0..2 {
+            let gun = app.world_mut().spawn(()).id();
+            let e = app
+                .world_mut()
+                .spawn((
+                    Mook {
+                        vel: Vec2::ZERO,
+                        facing: 1.0,
+                        grounded: true,
+                        frame: 0,
+                        frame_counter: 0.0,
+                        gun_frame: 0,
+                        fire_timer: 0.0,
+                        fire_anim: 0.0,
+                        alive: true,
+                        home_x: pos.x,
+                        patrol_dir: 1.0,
+                        gun,
+                    },
+                    Transform::from_xyz(pos.x, pos.y + 2.0, 0.0),
+                ))
+                .id();
+            mooks.push(e);
+        }
+        let def = crate::assets::bro_defs::BROS[35].projectile;
+        app.world_mut().spawn((
+            Bullet {
+                vel: Vec2::ZERO,
+                life: def.life,
+                anim_time: 0.0,
+                def,
+                pierce_left: def.max_penetrations as i32,
+                hit_cooldown: 0.0,
+            },
+            Transform::from_xyz(pos.x, pos.y, 0.0),
+            Sprite::default(),
+        ));
+        app.add_systems(Update, resolve_doodad_hits);
+        app.update();
+        for e in mooks {
+            assert!(app.world().get_entity(e).is_err(), "sword kills mook");
+        }
     }
 
     #[test]

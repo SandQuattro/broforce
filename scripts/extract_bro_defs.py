@@ -159,6 +159,16 @@ def projectile_info(src, ct, idx, textures) -> dict:
     )
     pobj = E.R.resolve(src, ct.get("projectile"))
     if pobj is None or pobj.type.name != "MonoBehaviour":
+        # Xebro has no projectile prefab: his primary is a sword slash
+        # (`Xebro.SwingSwordEnemies`: enemySwordDamage 5, range 21x16 at +8).
+        info.update(
+            damage=5,
+            life=0.09,
+            size=21.0,
+            affect_scenery=False,
+            wide=True,
+            max_penetrations=8,
+        )
         return info
     try:
         pc = pobj.read_typetree()

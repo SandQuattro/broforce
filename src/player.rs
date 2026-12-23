@@ -801,31 +801,44 @@ pub fn update_player(
             let muzzle_y = if player.ducking { 6.0 } else { 8.0 };
             let origin = new_pos + Vec2::new(player.facing * 10.0, muzzle_y);
             let pdef = def.projectile;
-            if let Some(image) = sprites.projectile.clone() {
-                let bullet_vel = Vec2::new(player.facing * BULLET_SPEED, spread_next(&mut rng));
-                let pierce = match pdef.class {
-                    "BulletSnakeBroskin" | "BulletShockWave" => pdef.max_penetrations.max(1) as i32,
-                    _ => 1,
-                };
-                commands.spawn((
-                    Bullet {
-                        vel: bullet_vel,
-                        life: pdef.life,
-                        anim_time: 0.0,
-                        def: pdef,
-                        pierce_left: pierce,
-                        hit_cooldown: 0.0,
-                    },
-                    Sprite {
-                        image,
-                        rect: Some(Rect::new(0.0, 0.0, pdef.frame_w, pdef.frame_h)),
-                        custom_size: Some(Vec2::new(pdef.draw_w, pdef.draw_h)),
-                        flip_x: player.facing < 0.0,
-                        ..default()
-                    },
-                    Transform::from_xyz(origin.x, origin.y, Z_BULLET),
-                ));
-            }
+            let image = sprites.projectile.clone();
+            let bullet_vel = Vec2::new(player.facing * BULLET_SPEED, spread_next(&mut rng));
+            let pierce = match pdef.class {
+                "BulletSnakeBroskin" | "BulletShockWave" | "None" => {
+                    pdef.max_penetrations.max(1) as i32
+                }
+                _ => 1,
+            };
+            // Xebro has no projectile sprite: spawn a transparent melee hitbox
+            // at the sword offset (`Xebro.SwingSwordEnemies`, +8 x / +6 y).
+            let (spawn_pos, vel, color) = if pdef.sprite.is_some() {
+                (origin, bullet_vel, Color::WHITE)
+            } else {
+                (
+                    new_pos + Vec2::new(player.facing * 8.0, 6.0),
+                    Vec2::ZERO,
+                    Color::NONE,
+                )
+            };
+            commands.spawn((
+                Bullet {
+                    vel,
+                    life: pdef.life,
+                    anim_time: 0.0,
+                    def: pdef,
+                    pierce_left: pierce,
+                    hit_cooldown: 0.0,
+                },
+                Sprite {
+                    image: image.unwrap_or_default(),
+                    rect: Some(Rect::new(0.0, 0.0, pdef.frame_w, pdef.frame_h)),
+                    custom_size: Some(Vec2::new(pdef.draw_w, pdef.draw_h)),
+                    color,
+                    flip_x: player.facing < 0.0,
+                    ..default()
+                },
+                Transform::from_xyz(spawn_pos.x, spawn_pos.y, Z_BULLET),
+            ));
         }
     }
     player.was_fire = fire;

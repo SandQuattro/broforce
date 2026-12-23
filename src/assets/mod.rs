@@ -341,6 +341,10 @@ mod tests {
         let xebro = by_id(35).unwrap().projectile;
         assert_eq!(xebro.class, "None");
         assert!(xebro.sprite.is_none());
+        assert_eq!(xebro.damage, 5, "Xebro enemySwordDamage");
+        assert!((xebro.life - 0.09).abs() < 1e-3);
+        assert!(xebro.wide && !xebro.affect_scenery);
+        assert_eq!(xebro.max_penetrations, 8);
         let satchel = by_id(5).unwrap().projectile;
         assert_eq!(satchel.class, "SachelPack");
         assert_eq!(satchel.gravity, 600.0);
