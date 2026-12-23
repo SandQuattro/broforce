@@ -938,6 +938,18 @@ pub fn spawn_terrain(
         }
     }
 
+    // HeroTransport truck parked left of the spawn on Level1a start:
+    // runtime `Truck(Clone)` sits at (80, 168) with frame 10 and root z=5.
+    if let Some(truck) = &art.truck {
+        spawn_piece(
+            commands,
+            truck,
+            Vec2::new(80.0, 168.0),
+            Z_FOREGROUND_DOODADS - 0.4,
+            &mut seq,
+        );
+    }
+
     // Foreground doodads (trees, bushes, crates, ...) placed by Map.PlaceDoodad.
     for d in &level.doodads {
         let (list, z) = match d.dtype {

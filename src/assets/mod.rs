@@ -175,6 +175,7 @@ pub struct L1TerrainSprites {
     pub cage_hobro: Option<L1Piece>,
     pub flagpole: Option<L1Piece>,
     pub flag_sheet: Option<L1Piece>,
+    pub truck: Option<L1Piece>,
 }
 
 impl L1TerrainSprites {
@@ -214,6 +215,9 @@ impl L1TerrainSprites {
                 .first()
                 .map(|&d| load_piece(root, d, images, false)),
             flag_sheet: level1_prefabs::FLAG_SHEET
+                .first()
+                .map(|&d| load_piece(root, d, images, false)),
+            truck: level1_prefabs::TRUCK
                 .first()
                 .map(|&d| load_piece(root, d, images, false)),
         }

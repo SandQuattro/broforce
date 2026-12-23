@@ -697,6 +697,21 @@ def main() -> None:
         save_rgba("props/l1_flag_sheet.rgba", sheet)
         defs["FLAG_SHEET"] = [("props/l1_flag_sheet.rgba", 0.0, 0.0, 26.0, 32.0, 0.0, 0.0)]
 
+    # --- Start truck (`Truck(Clone)` parked at (80, 168) on Level1a) ---
+    # HeroTransport sets SpriteSM to frame 10 (lowerLeftPixel 960,128,
+    # pixelDimensions 96x64); frame 0 is the battle-bloodied variant.
+    for o in R.env.objects:
+        if o.type.name == "Texture2D":
+            d = o.read()
+            if getattr(d, "m_Name", None) == "Truck":
+                im = d.image.convert("RGBA")
+                fr = im.crop((960, 64, 1056, 128))
+                save_rgba("props/truck.rgba", fr)
+                defs["TRUCK"] = [
+                    ("props/truck.rgba", -46.0, -1.0, 96.0, 64.0, 0.0, 0.0)
+                ]
+                break
+
     # --- Bro cage (occupied + broken) ---
     cage_root = R.resolve(th, tt["blockPrefabCage"])
     # SaveMe is a separate 23-frame ReactionBubble pop animation, not part of
