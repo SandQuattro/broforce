@@ -42,7 +42,6 @@ const WALL_JUMP_X: f32 = 125.0;
 const WALL_JUMP_Y: f32 = 255.0;
 const GUN_ANIM_STEP: f32 = 0.0334; // TestVanDammeAnim.RunGun
 const BULLET_SPEED: f32 = 400.0;
-const BULLET_LIFE: f32 = 0.45; // BulletRambro.life
 const BULLET_SPREAD: f32 = 20.0; // UseFire Random.Range(-20, 20)
 const BULLET_ANIM_RATE: f32 = 0.04;
 const BULLET_HALF: Vec2 = Vec2::new(3.0, 2.5);
@@ -87,8 +86,11 @@ pub struct ActiveBroDef(pub BroDef);
 pub struct PlayerLives(pub u32);
 
 /// Requested bro swap handled by `apply_bro_switch`.
+/// `.0` is the target bro; `.1` is true for respawns that return to the
+/// checkpoint (`RespawnBro` after death), false for in-place swaps (rescues
+/// and debug cycling keep the current transform).
 #[derive(Resource, Default)]
-pub struct PendingBroSwitch(pub Option<BroDef>);
+pub struct PendingBroSwitch(pub Option<BroDef>, pub bool);
 
 /// Health/invulnerability state for the hero (original heroes die in one hit).
 #[derive(Component, Default)]
@@ -150,6 +152,7 @@ pub struct Bullet {
     pub vel: Vec2,
     pub life: f32,
     pub anim_time: f32,
+    pub def: bro_defs::ProjectileDef,
 }
 
 /// Deterministic PRNG for the original's `Random.Range(-20, 20)` spread.
@@ -336,7 +339,7 @@ fn gun_offset(action: Action, vel_y: f32) -> Vec2 {
     }
 }
 
-pub(crate) fn reset_to_spawn(player: &mut Player, transform: &mut Transform) {
+pub(crate) fn reset_state(player: &mut Player) {
     player.vel = Vec2::ZERO;
     player.facing = 1.0;
     player.grounded = false;
@@ -353,6 +356,10 @@ pub(crate) fn reset_to_spawn(player: &mut Player, transform: &mut Transform) {
     player.gun_counter = 0.0;
     player.knife_hand = 0;
     player.last_knife_stab_y = 0.0;
+}
+
+pub(crate) fn reset_to_spawn(player: &mut Player, transform: &mut Transform) {
+    reset_state(player);
     transform.translation.x = player.spawn.x;
     transform.translation.y = player.spawn.y + SPRITE_OFFSET_Y;
 }
@@ -791,22 +798,26 @@ pub fn update_player(
             player.gun_counter = 0.0;
             let muzzle_y = if player.ducking { 6.0 } else { 8.0 };
             let origin = new_pos + Vec2::new(player.facing * 10.0, muzzle_y);
-            let bullet_vel = Vec2::new(player.facing * BULLET_SPEED, spread_next(&mut rng));
-            commands.spawn((
-                Bullet {
-                    vel: bullet_vel,
-                    life: BULLET_LIFE,
-                    anim_time: 0.0,
-                },
-                Sprite {
-                    image: sprites.bullet.clone(),
-                    rect: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
-                    custom_size: Some(Vec2::splat(16.0)),
-                    flip_x: player.facing < 0.0,
-                    ..default()
-                },
-                Transform::from_xyz(origin.x, origin.y, Z_BULLET),
-            ));
+            let pdef = def.projectile;
+            if let Some(image) = sprites.projectile.clone() {
+                let bullet_vel = Vec2::new(player.facing * BULLET_SPEED, spread_next(&mut rng));
+                commands.spawn((
+                    Bullet {
+                        vel: bullet_vel,
+                        life: pdef.life,
+                        anim_time: 0.0,
+                        def: pdef,
+                    },
+                    Sprite {
+                        image,
+                        rect: Some(Rect::new(0.0, 0.0, pdef.frame_w, pdef.frame_h)),
+                        custom_size: Some(Vec2::new(pdef.draw_w, pdef.draw_h)),
+                        flip_x: player.facing < 0.0,
+                        ..default()
+                    },
+                    Transform::from_xyz(origin.x, origin.y, Z_BULLET),
+                ));
+            }
         }
     }
     player.was_fire = fire;
@@ -997,6 +1008,7 @@ pub fn update_player_life(
     let current = active.map(|a| a.0).unwrap_or(bro_defs::BROS[0]);
     let next = next_bro_def(current);
     pending.0 = Some(next);
+    pending.1 = true;
     if let Some(slot) = seen_intros.0.get_mut(next.id)
         && !*slot
         && crate::assets::bro_intros::by_id(next.id).is_some()
@@ -1078,20 +1090,25 @@ pub fn update_bullets(
         transform.translation.x = next.x;
         transform.translation.y = next.y;
 
-        // Animate through the 5 original frames of `Bullet Friendly` (128x16).
-        let frame_idx = ((bullet.anim_time / BULLET_ANIM_RATE) as usize) % 5;
+        let def = bullet.def;
+        let frames = def.frames.max(1);
+        let frame_idx = ((bullet.anim_time / BULLET_ANIM_RATE) as usize) % frames as usize;
         sprite.rect = Some(Rect::new(
-            frame_idx as f32 * 16.0,
+            frame_idx as f32 * def.frame_w,
             0.0,
-            (frame_idx + 1) as f32 * 16.0,
-            16.0,
+            (frame_idx + 1) as f32 * def.frame_w,
+            def.frame_h,
         ));
 
         let out_of_bounds =
             next.x < 0.0 || next.y < 0.0 || next.x > world_size.x || next.y > world_size.y;
+        let half = Vec2::new(
+            BULLET_HALF.x * (def.size / 8.0) * if def.wide { 1.6 } else { 1.0 },
+            BULLET_HALF.y * (def.size / 8.0),
+        );
         if bullet.life <= 0.0
             || out_of_bounds
-            || sweep_solid_centered(&grid, prev, next, BULLET_HALF)
+            || (def.affect_scenery && sweep_solid_centered(&grid, prev, next, half))
         {
             commands.entity(entity).despawn();
         }
@@ -1113,6 +1130,7 @@ pub fn cycle_bro(input: Res<PlayerInput>, mut pending: ResMut<PendingBroSwitch>)
         let active = pending.0;
         let cur = active.unwrap_or(bro_defs::BROS[0]);
         pending.0 = Some(next_bro_def(cur));
+        pending.1 = true;
     }
 }
 
@@ -1142,6 +1160,7 @@ pub fn apply_bro_switch(
     let Some(def) = pending.0.take() else {
         return;
     };
+    let at_spawn = std::mem::take(&mut pending.1);
     if set
         .p0()
         .iter()
@@ -1156,7 +1175,11 @@ pub fn apply_bro_switch(
     {
         let mut player_q = set.p0();
         if let Ok((mut player, mut tf, mut body, _)) = player_q.single_mut() {
-            reset_to_spawn(&mut player, &mut tf);
+            if at_spawn {
+                reset_to_spawn(&mut player, &mut tf);
+            } else {
+                reset_state(&mut player);
+            }
             player.special_ammo = def.special_ammo;
             player.using_special = false;
             player.special_thrown = false;
@@ -1320,6 +1343,67 @@ mod tests {
             left = accel_left(left, RUN_SPEED, 1.0 / 60.0);
         }
         assert!((left + RUN_SPEED).abs() < 0.01);
+    }
+
+    #[test]
+    fn in_place_bro_swap_keeps_transform() {
+        use crate::assets::HudSprites;
+        let root = local_assets_dir();
+        if !root.join("bros/1_body.rgba").exists() || !root.join("props/avatar_1.rgba").exists() {
+            return;
+        }
+        let mut app = App::new();
+        let mut images = Assets::<Image>::default();
+        let def0 = bro_defs::BROS[0];
+        let def1 = bro_defs::BROS[1];
+        let sprites = PlayerSprites::load(&root, &mut images, &def0);
+        let hud = HudSprites::load(&root, &mut images, &def0);
+        app.insert_resource(images);
+        app.insert_resource(sprites);
+        app.insert_resource(hud);
+        app.insert_resource(ActiveBroDef(def0));
+        app.insert_resource(PendingBroSwitch(Some(def1), false));
+        app.add_systems(Update, apply_bro_switch);
+        let p = app
+            .world_mut()
+            .spawn((
+                Sprite::default(),
+                Transform::from_xyz(123.0, 45.0, 0.0),
+                Player {
+                    spawn: Vec2::new(48.0, 8.0),
+                    vel: Vec2::new(30.0, -10.0),
+                    facing: -1.0,
+                    grounded: true,
+                    ducking: true,
+                    on_ladder: false,
+                    wall_dir: 0,
+                    action: Action::DuckRun,
+                    frame: 4,
+                    frame_counter: 0.0,
+                    frame_rate: IDLE_FRAME_RATE,
+                    coyote: 0.0,
+                    jump_buffer: 0.0,
+                    fire_counter: 0.0,
+                    was_fire: false,
+                    gun_frame: 0,
+                    gun_counter: 0.0,
+                    knife_hand: 0,
+                    last_knife_stab_y: 0.0,
+                    special_ammo: 0,
+                    using_special: false,
+                    special_thrown: false,
+                },
+            ))
+            .id();
+        app.update();
+        assert_eq!(app.world().resource::<ActiveBroDef>().0.id, def1.id);
+        let tf = app.world().entity(p).get::<Transform>().unwrap();
+        assert!((tf.translation.x - 123.0).abs() < 0.01);
+        assert!((tf.translation.y - 45.0).abs() < 0.01);
+        let player = app.world().entity(p).get::<Player>().unwrap();
+        assert_eq!(player.vel, Vec2::ZERO);
+        assert_eq!(player.action, Action::Idle);
+        assert_eq!(player.special_ammo, def1.special_ammo);
     }
 
     #[test]
@@ -1553,7 +1637,7 @@ mod tests {
         app.insert_resource(PlayerSprites {
             body: Handle::default(),
             gun: Handle::default(),
-            bullet: Handle::default(),
+            projectile: None,
             indicator: Handle::default(),
             grenade: Handle::default(),
         });

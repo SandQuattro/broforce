@@ -502,7 +502,7 @@ fn rect_contains(center: Vec2, half: Vec2, point: Vec2) -> bool {
 /// Bullet and player-contact handling for cages, mooks and PureEvil.
 pub fn resolve_doodad_hits(
     mut commands: Commands,
-    bullets: Query<(Entity, &Transform), With<crate::player::Bullet>>,
+    bullets: Query<(Entity, &Transform, &crate::player::Bullet)>,
     player_q: Query<&Transform, With<Player>>,
     mut cages: Query<
         (Entity, &mut Cage, &Transform, &mut Visibility),
@@ -535,7 +535,7 @@ pub fn resolve_doodad_hits(
         }
     }
 
-    for (bullet_entity, bullet_tf) in &bullets {
+    for (bullet_entity, bullet_tf, bullet) in &bullets {
         let p = bullet_tf.translation.truncate();
         let mut hit = false;
         for (_entity, mut cage, tf, mut vis) in &mut cages {
@@ -576,7 +576,7 @@ pub fn resolve_doodad_hits(
                 Vec2::new(11.0, 13.0),
                 p,
             ) {
-                evil.health -= 1;
+                evil.health -= bullet.def.damage.max(1);
                 if evil.health <= 0 {
                     evil.alive = false;
                     commands.entity(entity).despawn();
@@ -905,6 +905,7 @@ pub fn update_rescue(
                     // play his BroIntroRoot cutscene the first time.
                     let rescued_id = 0usize;
                     pending.0 = Some(crate::assets::bro_defs::BROS[rescued_id]);
+                    pending.1 = false; // swap in place, keep the current transform
                     if !seen_intros.0[rescued_id] {
                         seen_intros.0[rescued_id] = true;
                         cutscene_queue.0 = Some(rescued_id);
@@ -1052,7 +1053,7 @@ mod tests {
         app.insert_resource(crate::assets::PlayerSprites {
             body: Handle::default(),
             gun: Handle::default(),
-            bullet: Handle::default(),
+            projectile: Some(Handle::default()),
             indicator: Handle::default(),
             grenade: Handle::default(),
         });
@@ -1216,6 +1217,7 @@ mod tests {
                     vel: Vec2::ZERO,
                     life: 1.0,
                     anim_time: 0.0,
+                    def: crate::assets::bro_defs::BROS[0].projectile,
                 },
                 Transform::from_xyz(pos.x, pos.y, 0.0),
             ));
@@ -1618,7 +1620,8 @@ mod tests {
             app.world().get::<Sprite>(life_sprite).unwrap().image,
             Handle::default()
         );
-        let pending = app.world().resource::<PendingBroSwitch>().0;
-        assert_eq!(pending.map(|d| d.id), Some(0));
+        let pending = app.world().resource::<PendingBroSwitch>();
+        assert_eq!(pending.0.map(|d| d.id), Some(0));
+        assert!(!pending.1, "cage rescue swaps bro in place");
     }
 }

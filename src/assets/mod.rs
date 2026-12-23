@@ -274,7 +274,7 @@ impl HudSprites {
 pub struct PlayerSprites {
     pub body: Handle<Image>,
     pub gun: Handle<Image>,
-    pub bullet: Handle<Image>,
+    pub projectile: Option<Handle<Image>>,
     pub indicator: Handle<Image>,
     pub grenade: Handle<Image>,
 }
@@ -288,7 +288,10 @@ impl PlayerSprites {
                 def.gun.unwrap_or("bros/0_gun.rgba"),
                 false,
             )),
-            bullet: images.add(load_image(root, "bros/rambro_bullet.rgba", false)),
+            projectile: def
+                .projectile
+                .sprite
+                .map(|rel| images.add(load_image(root, rel, false))),
             indicator: images.add(load_image(root, "props/p1_bubble.rgba", false)),
             grenade: images.add(load_image(root, "proj/grenade.rgba", false)),
         }
@@ -313,5 +316,34 @@ mod tests {
         assert!(!r.use_new_ladder_climbing_frames);
         assert!(r.use_new_knife_climbing_frames);
         assert!(BROS.iter().all(|b| b.speed > 0.0 && b.jump_force > 0.0));
+    }
+
+    #[test]
+    fn bro_projectiles_match_original_prefabs() {
+        use super::bro_defs::{BROS, by_id};
+        let rambro = by_id(0).unwrap().projectile;
+        assert_eq!(rambro.class, "BulletRambro");
+        assert_eq!(rambro.damage, 1);
+        assert!((rambro.life - 0.45).abs() < 1e-3);
+        assert_eq!(rambro.frames, 5, "only the 5 filled sheet frames");
+        assert!(rambro.affect_scenery);
+        let brommando = by_id(1).unwrap().projectile;
+        assert_eq!(brommando.class, "Rocket");
+        assert_eq!(brommando.damage, 10);
+        assert!((brommando.life - 0.62).abs() < 1e-3);
+        let broracus = by_id(2).unwrap().projectile;
+        assert_eq!(broracus.class, "FlameBullet");
+        assert_eq!(broracus.sprite, Some("proj/2.rgba"));
+        assert_eq!(broracus.frames, 10);
+        let seth = by_id(38).unwrap().projectile;
+        assert_eq!(seth.class, "SlimeDrop");
+        assert!(!seth.affect_scenery);
+        let xebro = by_id(35).unwrap().projectile;
+        assert_eq!(xebro.class, "None");
+        assert!(xebro.sprite.is_none());
+        assert!(
+            BROS.iter()
+                .all(|b| b.projectile.life > 0.0 && b.projectile.damage >= 1)
+        );
     }
 }
