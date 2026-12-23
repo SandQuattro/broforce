@@ -135,7 +135,7 @@ pub fn update_mission_fail(
 pub struct RestartAssets<'w> {
     pub asset_server: Res<'w, AssetServer>,
     pub level: Res<'w, LevelData>,
-    pub grid: Res<'w, TerrainGrid>,
+    pub grid: ResMut<'w, TerrainGrid>,
     pub bg: Res<'w, L1Background>,
     pub terrain_art: Res<'w, L1TerrainSprites>,
     pub sprites: ResMut<'w, PlayerSprites>,
@@ -154,6 +154,7 @@ pub struct RestartState<'w> {
     pub cutscene_state: ResMut<'w, CutsceneState>,
     pub parallax: ResMut<'w, ParallaxXOffset>,
     pub screen_flash: ResMut<'w, ScreenFlash>,
+    pub dirty: ResMut<'w, crate::terrain::TerrainDirty>,
 }
 
 /// Rebuilds all non-camera entities and restarts the level with the next bro
@@ -182,6 +183,8 @@ pub fn restart_level(
     cam_tf.translation.y = START_CAMERA.y;
     *state.parallax = ParallaxXOffset::default();
     state.screen_flash.timer = 0.0;
+    *assets.grid = TerrainGrid::from_level(&assets.level);
+    state.dirty.0 = false;
     let next = next_bro_def(state.active.0);
     state.active.0 = next;
     let root = local_assets_dir();

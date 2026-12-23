@@ -44,6 +44,14 @@ const WAS_EARTH_FG: &[u8] = &[
     60, 67, 70, 71, 72, 73, 75, 76, 77, 78, 84, 85,
 ];
 
+/// Marker on every terrain/doodad sprite rebuilt after destruction.
+#[derive(Component)]
+pub struct TerrainPiece;
+
+/// Set when terrain cells were destroyed; `rebuild_terrain` re-renders them.
+#[derive(Resource, Default)]
+pub struct TerrainDirty(pub bool);
+
 /// Raw `TerrainType` foreground grid with `y = 0` at the bottom.
 #[derive(Resource, Debug, Clone)]
 pub struct TerrainGrid {
@@ -429,6 +437,7 @@ fn spawn_piece(commands: &mut Commands, piece: &L1Piece, pos: Vec2, z: f32, seq:
             ..default()
         },
         Transform::from_xyz(pos.x + piece.center.x, pos.y + piece.center.y, z),
+        TerrainPiece,
     ));
 }
 
@@ -743,6 +752,54 @@ fn spawn_big_block(
         rng,
         seq,
     );
+}
+
+/// Explosion carving: clears destructible foreground cells whose centre lies
+/// inside `radius` around `center`. Bridge (4), ladders (6) and barrels (16)
+/// are left alone for now.
+pub fn destroy_terrain_circle(grid: &mut TerrainGrid, center: Vec2, radius: f32) -> bool {
+    let mut changed = false;
+    let r = radius.max(0.0);
+    let x0 = ((center.x - r) / TILE).floor() as i32;
+    let x1 = ((center.x + r) / TILE).ceil() as i32;
+    let y0 = ((center.y - r) / TILE).floor() as i32;
+    let y1 = ((center.y + r) / TILE).ceil() as i32;
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            if x < 0 || y < 0 || x as usize >= grid.width || y as usize >= grid.height {
+                continue;
+            }
+            let raw = grid.cells[y as usize][x as usize];
+            if raw == 0 || matches!(raw, 4 | 6 | 16) {
+                continue;
+            }
+            let cell = Vec2::new(x as f32 * TILE, y as f32 * TILE);
+            if cell.distance(center) <= r {
+                grid.cells[y as usize][x as usize] = 0;
+                changed = true;
+            }
+        }
+    }
+    changed
+}
+
+/// Re-renders all terrain after `destroy_terrain_circle` cleared cells.
+pub fn rebuild_terrain(
+    mut commands: Commands,
+    mut dirty: ResMut<TerrainDirty>,
+    art: Res<L1TerrainSprites>,
+    grid: Res<TerrainGrid>,
+    level: Res<LevelData>,
+    pieces: Query<Entity, With<TerrainPiece>>,
+) {
+    if !dirty.0 {
+        return;
+    }
+    dirty.0 = false;
+    for e in &pieces {
+        commands.entity(e).try_despawn();
+    }
+    spawn_terrain(&mut commands, &art, &grid, &level);
 }
 
 pub fn spawn_terrain(
@@ -1122,6 +1179,33 @@ mod tests {
         assert_eq!(grid.block_ground_type(3, 1), 16); // ladder
         assert!(!grid.is_block_solid_terrain(3, 1));
         assert_eq!(grid.block_ground_type(4, 0), 2); // CaveEarth prefab stores 2
+    }
+
+    #[test]
+    fn explosion_carves_destructible_cells_only() {
+        let mut grid = TerrainGrid {
+            width: 10,
+            height: 10,
+            cells: vec![vec![0; 10]; 10],
+            back: vec![vec![0; 10]; 10],
+        };
+        // Fill a 5x5 dirt patch around (5,5), plus bridge/ladder/barrel.
+        for row in &mut grid.cells[3..=7] {
+            for cell in &mut row[3..=7] {
+                *cell = 1;
+            }
+        }
+        grid.cells[5][5] = 4; // bridge
+        grid.cells[5][6] = 6; // ladder
+        grid.cells[6][5] = 16; // barrel
+        let center = Vec2::new(5.0 * TILE, 5.0 * TILE);
+        let changed = destroy_terrain_circle(&mut grid, center, 20.0);
+        assert!(changed);
+        assert_eq!(grid.cells[5][4], 0, "dirt within radius destroyed");
+        assert_eq!(grid.cells[5][6], 6, "ladder untouched");
+        assert_eq!(grid.cells[6][5], 16, "barrel untouched");
+        assert_eq!(grid.cells[5][5], 4, "bridge untouched");
+        assert_eq!(grid.cells[3][3], 1, "far dirt untouched");
     }
 
     #[test]

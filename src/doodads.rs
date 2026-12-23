@@ -984,10 +984,15 @@ pub fn apply_flash_stun(
 pub fn apply_explosions(
     mut commands: Commands,
     mut events: MessageReader<crate::player::Explosion>,
+    mut grid: ResMut<TerrainGrid>,
+    mut dirty: ResMut<crate::terrain::TerrainDirty>,
     mut mooks: Query<(Entity, &mut Mook, &Transform), Without<PureEvil>>,
     mut evils: Query<(Entity, &mut PureEvil, &Transform), Without<Mook>>,
 ) {
     for boom in events.read() {
+        if crate::terrain::destroy_terrain_circle(&mut grid, boom.pos, boom.radius) {
+            dirty.0 = true;
+        }
         for (entity, mut mook, tf) in &mut mooks {
             if mook.alive && tf.translation.truncate().distance(boom.pos) <= boom.radius {
                 mook.alive = false;
@@ -1032,6 +1037,7 @@ mod tests {
         let mut app = App::new();
         app.add_message::<crate::player::Explosion>();
         app.add_message::<crate::player::FlashStun>();
+        app.insert_resource(crate::terrain::TerrainDirty::default());
         app.insert_resource(images);
         app.insert_resource(Time::<()>::default());
         app.insert_resource(grid);
@@ -1989,6 +1995,38 @@ mod tests {
     }
 
     #[test]
+    fn explosion_carves_real_level_terrain() {
+        let Some(level) = real_level() else {
+            return;
+        };
+        let mut app = spawn_world(level);
+        let center = {
+            let grid = app.world().resource::<TerrainGrid>();
+            let col = 30i32;
+            let mut row = None;
+            for y in 0..grid.height as i32 {
+                if grid.is_solid(col, y) && !grid.is_solid(col, y + 1) {
+                    row = Some(y);
+                    break;
+                }
+            }
+            Vec2::new(col as f32 * TILE, row.unwrap() as f32 * TILE)
+        };
+        app.world_mut()
+            .resource_mut::<Messages<crate::player::Explosion>>()
+            .write(crate::player::Explosion {
+                pos: center,
+                radius: 20.0,
+                damage: 25,
+            });
+        app.add_systems(Update, apply_explosions);
+        app.update();
+        let grid = app.world().resource::<TerrainGrid>();
+        assert_eq!(grid.raw(30, (center.y / TILE) as i32), 0, "dirt carved");
+        assert!(app.world().resource::<crate::terrain::TerrainDirty>().0);
+    }
+
+    #[test]
     fn freed_hobro_rescue_animation_grants_life_and_queues_swap() {
         let Some(level) = real_level() else {
             return;
@@ -2004,6 +2042,7 @@ mod tests {
         let mut app = App::new();
         app.add_message::<crate::player::Explosion>();
         app.add_message::<crate::player::FlashStun>();
+        app.insert_resource(crate::terrain::TerrainDirty::default());
         app.insert_resource(images);
         app.insert_resource(Time::<()>::default());
         app.insert_resource(grid);

@@ -44,7 +44,7 @@ use player::{
     follow_camera, spawn_player, update_bullets, update_delay_explosions, update_grenades,
     update_hologram_decoys, update_player, update_player_bubble, update_player_life,
 };
-use terrain::{TerrainGrid, spawn_terrain};
+use terrain::{TerrainDirty, TerrainGrid, rebuild_terrain, spawn_terrain};
 
 const LEVEL_FILE: &str = "levels/level1a.full";
 
@@ -101,6 +101,7 @@ fn main() {
                     restart_level,
                     apply_flash_stun,
                     apply_explosions,
+                    rebuild_terrain,
                     follow_camera,
                     update_parallax_layers,
                     auto_screenshot,
@@ -290,5 +291,6 @@ fn setup(
     commands.insert_resource(ParallaxXOffset::default());
     commands.insert_resource(MissionFail::default());
     commands.insert_resource(ScreenFlash::default());
+    commands.insert_resource(TerrainDirty::default());
     commands.insert_resource(level);
 }
