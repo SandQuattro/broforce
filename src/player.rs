@@ -22,7 +22,6 @@ use crate::terrain::{TerrainGrid, move_and_collide, standing_on_solid, sweep_sol
 const BODY_SIZE: f32 = 32.0;
 pub(crate) const SPRITE_OFFSET_Y: f32 = 15.0;
 const COLLIDER_HALF: Vec2 = Vec2::new(5.0, 9.5); // size (10, 19), centre (0, 9.5)
-const DUCK_COLLIDER_HALF: Vec2 = Vec2::new(5.0, 6.0);
 const RUN_SPEED: f32 = 110.0;
 const RUN_ACCEL: f32 = 220.0; // speed * 2
 const RUN_REVERSE_ACCEL: f32 = 286.0; // speed * 2.6
@@ -182,9 +181,9 @@ fn body_frame(action: Action, frame: i32, vel: Vec2) -> (usize, usize) {
         Action::WallDrag => wall_drag_frame(f, 0, 0.0),
         Action::WallClimb => wall_climb_frame(f, 0, 0.0),
         Action::Air => {
-            if vel.y < -55.0 {
-                (2, 0)
-            } else if vel.y > 20.0 {
+            // Rambo has `useNewFrames = 1`: rising uses frames 0..2 (moving)
+            // or 6..8 (static); falling/near-peak uses 3..5 or 9..11.
+            if vel.y > 20.0 {
                 if vel.x.abs() > 50.0 {
                     ((f % 3) as usize, 2)
                 } else {
@@ -259,6 +258,25 @@ fn accel_left(vel_x: f32, max_speed: f32, t: f32) -> f32 {
         x = x.max(-max_speed);
     }
     x
+}
+
+/// `SetGunPosition(x, y)` offsets applied by the original animation states:
+/// ducking uses (2, -1); jumping uses (0, 0) rising, (0, 2) fast fall and
+/// (0, 1) neutral air; idle/run/wall/ladder use (0, 0).
+fn gun_offset(action: Action, vel_y: f32) -> Vec2 {
+    match action {
+        Action::DuckIdle | Action::DuckRun => Vec2::new(2.0, -1.0),
+        Action::Air => {
+            if vel_y > 20.0 {
+                Vec2::ZERO
+            } else if vel_y < -55.0 {
+                Vec2::new(0.0, 2.0)
+            } else {
+                Vec2::new(0.0, 1.0)
+            }
+        }
+        _ => Vec2::ZERO,
+    }
 }
 
 pub(crate) fn reset_to_spawn(player: &mut Player, transform: &mut Transform) {
@@ -564,11 +582,9 @@ pub fn update_player(
         }
 
         // --- Swept AABB move & collide against terrain grid. ---
-        let active_half = if player.ducking {
-            DUCK_COLLIDER_HALF
-        } else {
-            COLLIDER_HALF
-        };
+        // Original BoxCollider stays 10x19 while ducking (only head/waist
+        // heights change for ray checks), so movement uses the same box.
+        let active_half = COLLIDER_HALF;
         let (moved, hit_x, hit_y) = move_and_collide(&grid, new_pos, active_half, player.vel * t);
         new_pos = moved;
         if hit_x {
@@ -579,7 +595,7 @@ pub fn update_player(
             player.vel.y = 0.0;
         }
 
-        let grounded = standing_on_solid(&grid, new_pos, active_half.x) && player.vel.y <= 0.0;
+        let grounded = standing_on_solid(&grid, new_pos, COLLIDER_HALF.x) && player.vel.y <= 0.0;
         if grounded {
             player.vel.y = 0.0;
         }
@@ -620,9 +636,6 @@ pub fn update_player(
         player.action = new_action;
         // The original keeps `frame`/`counter` running across state changes;
         // only the states that own a cadence write `frameRate`.
-        if new_action == Action::WallClimb {
-            player.frame_rate = WALL_CLIMB_FRAME_RATE;
-        }
     }
     match player.action {
         Action::Idle | Action::DuckIdle => player.frame_rate = IDLE_FRAME_RATE,
@@ -698,13 +711,16 @@ pub fn update_player(
             *gun_vis = Visibility::Hidden;
         } else {
             *gun_vis = Visibility::Inherited;
-            let duck_y = if player.ducking { -2.0 } else { 0.0 };
-            gun_tf.translation.x = new_pos.x;
-            gun_tf.translation.y = new_pos.y + SPRITE_OFFSET_Y + duck_y;
+            let off = gun_offset(player.action, player.vel.y);
+            gun_tf.translation.x = new_pos.x + off.x;
+            gun_tf.translation.y = new_pos.y + SPRITE_OFFSET_Y + off.y;
             gun_sprite.flip_x = player.facing < 0.0;
             let (gun_col, gun_row) = if player.gun_frame > 0 {
                 (player.gun_frame as usize, 0)
-            } else if matches!(player.action, Action::Run | Action::DuckRun) {
+            } else if matches!(player.action, Action::DuckRun) {
+                // AnimateActualDuckingRunning: SetGunSprite(8 + frame % 8, 1).
+                (8 + (player.frame.max(0) % 8) as usize, 1)
+            } else if player.action == Action::Run {
                 ((player.frame.max(0) % 8) as usize, 1)
             } else {
                 (0, 0)
@@ -862,8 +878,10 @@ mod tests {
     fn jump_frames_follow_original_velocity_branches() {
         // Rising fast, moving horizontally.
         assert_eq!(body_frame(Action::Air, 1, Vec2::new(80.0, 40.0)), (1, 2));
-        // Fast fall uses idle row static falling frame.
-        assert_eq!(body_frame(Action::Air, 5, Vec2::new(80.0, -100.0)), (2, 0));
+        // useNewFrames=1: fast fall while moving x uses 3..5 row 2;
+        // static fall uses 9..11 row 2.
+        assert_eq!(body_frame(Action::Air, 5, Vec2::new(80.0, -100.0)), (5, 2));
+        assert_eq!(body_frame(Action::Air, 5, Vec2::new(0.0, -100.0)), (11, 2));
     }
 
     #[test]
@@ -879,6 +897,17 @@ mod tests {
             left = accel_left(left, RUN_SPEED, 1.0 / 60.0);
         }
         assert!((left + RUN_SPEED).abs() < 0.01);
+    }
+
+    #[test]
+    fn gun_offsets_match_set_gun_position_calls() {
+        assert_eq!(gun_offset(Action::Idle, 0.0), Vec2::ZERO);
+        assert_eq!(gun_offset(Action::Run, 0.0), Vec2::ZERO);
+        assert_eq!(gun_offset(Action::DuckIdle, 0.0), Vec2::new(2.0, -1.0));
+        assert_eq!(gun_offset(Action::DuckRun, 0.0), Vec2::new(2.0, -1.0));
+        assert_eq!(gun_offset(Action::Air, 40.0), Vec2::ZERO);
+        assert_eq!(gun_offset(Action::Air, 0.0), Vec2::new(0.0, 1.0));
+        assert_eq!(gun_offset(Action::Air, -80.0), Vec2::new(0.0, 2.0));
     }
 
     #[test]
