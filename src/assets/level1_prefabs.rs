@@ -28,7 +28,7 @@ pub const CAGE: &[PieceDef] = &[PieceDef {
     offset_x: -8.0,
     offset_y: -24.0,
     width: 33.0,
-    height: 49.0,
+    height: 52.0,
     parallax_x: 0.000,
     parallax_y: 0.000,
 }];
@@ -38,7 +38,7 @@ pub const CAGE_BROKEN: &[PieceDef] = &[PieceDef {
     offset_x: -8.0,
     offset_y: -24.0,
     width: 33.0,
-    height: 49.0,
+    height: 52.0,
     parallax_x: 0.000,
     parallax_y: 0.000,
 }];

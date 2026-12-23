@@ -34,6 +34,9 @@ const MOOK_MAX_FALL: f32 = -400.0;
 const ENEMY_BULLET_SPEED: f32 = 170.0;
 const ENEMY_BULLET_LIFE: f32 = 1.1;
 
+// Full CageBig + Hobro + SaveMe composite bounds relative to its centre.
+const CAGE_HALF: Vec2 = Vec2::new(17.5, 27.0);
+
 /// Extra sprite handles for gameplay doodads not covered by the terrain set.
 #[derive(Resource, Clone)]
 pub struct DoodadSprites {
@@ -395,7 +398,7 @@ pub fn resolve_doodad_hits(
         let center = tf.translation.truncate();
         let touched = player_feet.is_some_and(|p| {
             let body = p + Vec2::new(0.0, 9.5);
-            rect_contains(center, Vec2::new(16.0, 22.0), body)
+            rect_contains(center, CAGE_HALF, body)
         });
         if touched {
             cage.broken = true;
@@ -409,7 +412,7 @@ pub fn resolve_doodad_hits(
         for (_entity, mut cage, tf, mut sprite) in &mut cages {
             if !hit
                 && !cage.broken
-                && rect_contains(tf.translation.truncate(), Vec2::new(16.0, 22.0), p)
+                && rect_contains(tf.translation.truncate(), CAGE_HALF + Vec2::splat(4.0), p)
             {
                 cage.broken = true;
                 sprite.image = cage.broken_image.clone();
@@ -756,6 +759,51 @@ mod tests {
         assert_eq!(count::<PureEvil>(&mut app), 1, "one PureEvil (Satan)");
         assert_eq!(count::<Mook>(&mut app), 4, "four mooks");
         assert_eq!(count::<MookGun>(&mut app), 4, "four mook guns");
+    }
+
+    #[test]
+    fn shooting_breaks_cage_through_real_player_fire() {
+        let Some(level) = real_level() else {
+            return;
+        };
+        let mut app = spawn_world(level);
+        let (player, tf) = test_player(Vec2::new(760.0, 280.0));
+        app.world_mut().spawn((player, tf, Sprite::default()));
+        app.insert_resource(crate::input::PlayerInput::default());
+        app.insert_resource(ButtonInput::<KeyCode>::default());
+        app.insert_resource(ButtonInput::<MouseButton>::default());
+        app.insert_resource(crate::assets::RambroSprites {
+            body: Handle::default(),
+            gun: Handle::default(),
+            bullet: Handle::default(),
+        });
+        app.add_systems(
+            Update,
+            (
+                |mut time: ResMut<Time>| {
+                    time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+                },
+                crate::input::read_player_input,
+                crate::player::update_player,
+                resolve_doodad_hits,
+                crate::player::update_bullets,
+            )
+                .chain(),
+        );
+        for _ in 0..30 {
+            app.world_mut()
+                .resource_mut::<ButtonInput<KeyCode>>()
+                .press(KeyCode::KeyZ);
+            app.update();
+            app.world_mut()
+                .resource_mut::<ButtonInput<KeyCode>>()
+                .clear_just_pressed(KeyCode::KeyZ);
+        }
+        let broken_count = {
+            let mut q = app.world_mut().query::<&Cage>();
+            q.iter(app.world()).filter(|c| c.broken).count()
+        };
+        assert_eq!(broken_count, 1, "holding Z must shoot and break the cage");
     }
 
     #[test]

@@ -551,6 +551,21 @@ def main() -> None:
     # --- Bro cage (occupied + broken) ---
     cage_root = R.resolve(th, tt["blockPrefabCage"])
     cage_pieces = collect_prefab(cage_root, skip_names=("Gun", "Parachute"))
+    # Cage.OnSpawned moves the caged bro (and its SaveMe bubble child) to
+    # transform (cage.x + 8, cage.y - 8). The prefab-authored local position is
+    # ~3.2 px lower; apply the same delta so the composite matches runtime.
+    hobro = next((p for p in cage_pieces if p["name"] == "Hobro"), None)
+    if hobro is not None:
+        hobro_cx = (hobro["minx"] + hobro["maxx"]) * 0.5
+        hobro_cy = (hobro["miny"] + hobro["maxy"]) * 0.5
+        dx = 8.0 - hobro_cx
+        dy = -8.0 + 15.0 - hobro_cy
+        for p in cage_pieces:
+            if p["name"] in ("Hobro", "SaveMe"):
+                p["minx"] += dx
+                p["maxx"] += dx
+                p["miny"] += dy
+                p["maxy"] += dy
     full = composite(cage_pieces)
     if full is not None:
         img, ox, oy = full
