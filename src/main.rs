@@ -159,7 +159,7 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     spawn_background(&mut commands, &bg, &level.doodads, initial_cam);
     spawn_terrain(&mut commands, &terrain_art, &grid, &level);
     spawn_player(&mut commands, &rambro, &level);
-    spawn_doodads(&mut commands, &doodads, &terrain_art, &level);
+    spawn_doodads(&mut commands, &doodads, &terrain_art, &grid, &level);
     commands.insert_resource(bg);
     commands.insert_resource(terrain_art);
     commands.insert_resource(rambro);

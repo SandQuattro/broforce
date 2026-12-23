@@ -129,17 +129,32 @@ pub fn spawn_doodads(
     commands: &mut Commands,
     sprites: &DoodadSprites,
     terrain: &L1TerrainSprites,
+    grid: &TerrainGrid,
     level: &LevelData,
 ) {
     for d in &level.doodads {
         let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
         match d.dtype {
             1..=3 => spawn_cage_or_checkpoint(commands, terrain, d, pos),
-            4 => spawn_pure_evil(commands, sprites, pos),
+            4 => spawn_pure_evil(commands, sprites, pos, ground_top_at(grid, pos)),
             5 => spawn_mook(commands, sprites, pos),
             _ => {}
         }
     }
+}
+
+/// `Satan::Start` snaps Y to `CalculateGroundHeight()` so he stands on the
+/// surface instead of hovering at the doodad cell centre.
+fn ground_top_at(grid: &TerrainGrid, pos: Vec2) -> f32 {
+    let tx = ((pos.x + TILE * 0.5) / TILE).floor() as i32;
+    let mut ty = ((pos.y + TILE * 0.5) / TILE).floor() as i32;
+    while ty >= 0 {
+        if grid.is_solid(tx, ty) {
+            return ty as f32 * TILE + TILE * 0.5;
+        }
+        ty -= 1;
+    }
+    pos.y
 }
 
 fn spawn_cage_or_checkpoint(
@@ -225,7 +240,7 @@ fn spawn_cage_or_checkpoint(
     }
 }
 
-fn spawn_pure_evil(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2) {
+fn spawn_pure_evil(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2, ground_y: f32) {
     commands.spawn((
         Sprite {
             image: sprites.satan.clone(),
@@ -233,7 +248,7 @@ fn spawn_pure_evil(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2) 
             custom_size: Some(Vec2::splat(32.0)),
             ..default()
         },
-        Transform::from_xyz(pos.x, pos.y + SPRITE_OFFSET_Y, Z_ENEMY),
+        Transform::from_xyz(pos.x, ground_y + SPRITE_OFFSET_Y, Z_ENEMY),
         PureEvil {
             health: 8,
             alive: true,
@@ -674,13 +689,14 @@ mod tests {
         let doodads = DoodadSprites::load(&root, &mut images);
         let render = doodads.clone();
         let grid = TerrainGrid::from_level(&level);
+        let spawn_grid = grid.clone();
         let mut app = App::new();
         app.insert_resource(images);
         app.insert_resource(Time::<()>::default());
         app.insert_resource(grid);
         app.insert_resource(doodads);
         app.add_systems(Startup, move |mut commands: Commands| {
-            spawn_doodads(&mut commands, &render, &terrain, &level);
+            spawn_doodads(&mut commands, &render, &terrain, &spawn_grid, &level);
         });
         app.update();
         app
@@ -740,6 +756,29 @@ mod tests {
         assert_eq!(count::<PureEvil>(&mut app), 1, "one PureEvil (Satan)");
         assert_eq!(count::<Mook>(&mut app), 4, "four mooks");
         assert_eq!(count::<MookGun>(&mut app), 4, "four mook guns");
+    }
+
+    #[test]
+    fn pure_evil_stands_on_ground_with_prefab_32px_sprite() {
+        let Some(level) = real_level() else {
+            return;
+        };
+        let mut app = spawn_world(level);
+        let (y, size) = {
+            let mut q = app.world_mut().query::<(&PureEvil, &Transform, &Sprite)>();
+            let (_, tf, sprite) = q.single(app.world()).unwrap();
+            (tf.translation.y, sprite.custom_size)
+        };
+        let expected_ground = {
+            let grid = app.world().resource::<TerrainGrid>();
+            ground_top_at(grid, Vec2::new(50.0 * TILE, 27.0 * TILE))
+        };
+        assert_eq!(size, Some(Vec2::splat(32.0)), "original SpriteSM 32x32");
+        assert_eq!(
+            y,
+            expected_ground + SPRITE_OFFSET_Y,
+            "Satan::Start snaps to CalculateGroundHeight (ground={expected_ground})"
+        );
     }
 
     #[test]
