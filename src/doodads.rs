@@ -12,6 +12,7 @@ use bevy::prelude::*;
 
 use crate::assets::HudSprites;
 use crate::assets::{L1TerrainSprites, read_rgba_file, rgba_to_image};
+use crate::cutscene::{CutsceneQueue, SeenIntros};
 use crate::hud::HudLivesText;
 use crate::level::{Doodad, LevelData};
 use crate::parallax::TILE;
@@ -818,6 +819,8 @@ pub fn update_rescue(
     hud_sprites: ResMut<HudSprites>,
     mut lives_text: Query<&mut Sprite, (With<HudLivesText>, Without<Rescue>)>,
     mut pending: ResMut<PendingBroSwitch>,
+    mut cutscene_queue: ResMut<CutsceneQueue>,
+    mut seen_intros: ResMut<SeenIntros>,
 ) {
     let Ok((ptf, intro)) = player_q.single() else {
         return;
@@ -886,8 +889,14 @@ pub fn update_rescue(
                             text.image = handle.clone();
                         }
                     }
-                    // Level1a cages hold Rambro; swap to the rescued bro.
-                    pending.0 = Some(crate::assets::bro_defs::BROS[0]);
+                    // Level1a cages hold Rambro; swap to the rescued bro and
+                    // play his BroIntroRoot cutscene the first time.
+                    let rescued_id = 0usize;
+                    pending.0 = Some(crate::assets::bro_defs::BROS[rescued_id]);
+                    if !seen_intros.0[rescued_id] {
+                        seen_intros.0[rescued_id] = true;
+                        cutscene_queue.0 = Some(rescued_id);
+                    }
                 }
             }
             _ => {}
@@ -1252,6 +1261,8 @@ mod tests {
         app.insert_resource(hud);
         app.insert_resource(PlayerLives(1));
         app.insert_resource(PendingBroSwitch::default());
+        app.insert_resource(CutsceneQueue::default());
+        app.insert_resource(SeenIntros::default());
         app.add_systems(Startup, move |mut commands: Commands| {
             spawn_doodads(&mut commands, &render, &terrain, &spawn_grid, &level);
         });

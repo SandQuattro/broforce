@@ -9,10 +9,13 @@ and writes the generated table `src/assets/bro_defs.rs`.
 
 from __future__ import annotations
 
+import io
 import re
 import struct
 import sys
 from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import extract_level1_prefabs as E  # noqa: E402
@@ -265,6 +268,146 @@ def main() -> None:
         out_audio = OUT / "audio" / f"announcer_go_{i}.wav"
         out_audio.parent.mkdir(parents=True, exist_ok=True)
         out_audio.write_bytes(wav)
+
+    # Fonts for cutscene title/subtitle textures.
+    cur_font = None
+    cur_title_font = None
+    for obj in E.R.env.objects:
+        if obj.type.name != "Font":
+            continue
+        try:
+            fd = obj.read()
+            fn = str(getattr(fd, "m_Name", ""))
+            tt_f = obj.read_typetree() if fn == "akzidenz-grotesk-be-extra-bold-condensed" else None
+            if fn == "akzidenz-grotesk-be-extra-bold-condensed" and tt_f:
+                cur_font = ImageFont.truetype(io.BytesIO(bytes(tt_f["m_FontData"])), 64)
+                cur_title_font = ImageFont.truetype(io.BytesIO(bytes(tt_f["m_FontData"])), 44)
+                break
+        except Exception:
+            continue
+    # --- Per-bro rescue intro cutscene data (`cutscenes.assetbundle`) ---
+    cut_mbs: dict[str, object] = {}
+    for obj in E.R.env.objects:
+        if obj.type.name != "MonoBehaviour":
+            continue
+        try:
+            ct = obj.read_typetree()
+        except Exception:
+            continue
+        nm = str(ct.get("m_Name", ""))
+        if nm.startswith("Intro_Bro_"):
+            cut_mbs[nm[len("Intro_Bro_"):]] = (obj, ct)
+
+    def norm_key(s: str) -> str:
+        return re.sub(r"[^a-z0-9]", "", s.lower())
+
+    extra_aliases = {6: "Brade", 3: "BrodellWalker", 2: "BABroracus"}
+    used = set()
+    intros = []
+    for idx in range(48):
+        nm = names.get(idx, str(idx))
+        key = None
+        if idx in extra_aliases and extra_aliases[idx] in cut_mbs:
+            key = extra_aliases[idx]
+        else:
+            n = norm_key(nm)
+            for ck in cut_mbs:
+                nk = norm_key(ck)
+                hd = norm_key(cut_mbs[ck][1].get("heading", ""))
+                if n == nk or n == hd or n.endswith(nk) or nk.endswith(n) or hd.startswith(n):
+                    key = ck
+                    break
+        if key is None or key in used:
+            continue
+        used.add(key)
+        mb, ct = cut_mbs[key]
+        tex_obj = E.R.resolve(mb, ct.get("spriteTexture"))
+        fig_rel = None
+        if tex_obj is not None and tex_obj.type.name == "Texture2D":
+            im = tex_obj.read().image.convert("RGBA")
+            fig_rel = f"props/intro_fig_{idx}.rgba"
+            save_rgba(fig_rel, im)
+        heading = str(ct.get("heading", "")).upper()
+        title_rel = None
+        if heading and cur_font is not None:
+            mask = Image.new("L", (900, 140), 0)
+            ImageDraw.Draw(mask).text((4, 4), heading, font=cur_font, fill=255)
+            bb = mask.getbbox()
+            if bb:
+                m = mask.crop(bb)
+                rgba = Image.new("RGBA", m.size, (255, 255, 255, 0))
+                rgba.putalpha(m)
+                title_rel = f"props/intro_title_{idx}.rgba"
+                save_rgba(title_rel, rgba)
+        bark_rel = None
+        bark = E.R.resolve(mb, ct.get("bark"))
+        if bark is not None and bark.type.name == "AudioClip":
+            samples = bark.read().samples
+            if samples:
+                wav = next(iter(samples.values()))
+                bark_rel = f"audio/intro_bark_{idx}.wav"
+                out_b = OUT / bark_rel
+                out_b.parent.mkdir(parents=True, exist_ok=True)
+                out_b.write_bytes(wav)
+        if fig_rel and title_rel:
+            intros.append((idx, fig_rel, title_rel, bark_rel))
+
+    # Shared flag background and subtitle texture.
+    flag_rel = None
+    for obj in E.R.env.objects:
+        if obj.type.name == "Material":
+            try:
+                nm = str(obj.read().m_Name)
+            except Exception:
+                continue
+            if nm == "flagUS":
+                tt = obj.read_typetree()
+                for k, v in tt.get("m_SavedProperties", {}).get("m_TexEnvs", []):
+                    if k == "_MainTex":
+                        tex = E.R.resolve(obj, v.get("m_Texture"))
+                        if tex and tex.type.name == "Texture2D":
+                            flag_rel = "props/cutscene_flag.rgba"
+                            save_rgba(flag_rel, tex.read().image.convert("RGBA"))
+                break
+    if flag_rel and cur_title_font is not None:
+        sub = Image.new("L", (900, 100), 0)
+        ImageDraw.Draw(sub).text((2, 2), "JOINS THE BATTLE!", font=cur_title_font, fill=255)
+        bb = sub.getbbox()
+        if bb:
+            m = sub.crop(bb)
+            rgba = Image.new("RGBA", m.size, (255, 255, 255, 0))
+            rgba.putalpha(m)
+            save_rgba("props/intro_sub.rgba", rgba)
+
+    intro_lines = [
+        "//! Generated by `scripts/extract_bro_defs.py`. Do not edit by hand.",
+        "",
+        "#[derive(Debug, Clone, Copy)]",
+        "pub struct BroIntro {",
+        "    pub id: usize,",
+        "    pub figure: &'static str,",
+        "    pub title: &'static str,",
+        "    pub bark: Option<&'static str>,",
+        "}",
+        "",
+        f'pub const CUTSCENE_FLAG: Option<&str> = {"Some(\"" + flag_rel + "\")" if flag_rel else "None"};',
+        f'pub const CUTSCENE_SUBTITLE: Option<&str> = {"Some(\"props/intro_sub.rgba\")" if flag_rel and cur_title_font is not None else "None"};',
+        "pub const INTROS: &[BroIntro] = &[",
+    ]
+    for idx, fig, title, bark in intros:
+        b = f'Some("{bark}")' if bark else "None"
+        intro_lines.append(
+            f'    BroIntro {{ id: {idx}, figure: "{fig}", title: "{title}", bark: {b} }},'
+        )
+    intro_lines += [
+        "];",
+        "",
+        "pub fn by_id(id: usize) -> Option<&'static BroIntro> {",
+        "    INTROS.iter().find(|b| b.id == id)",
+        "}",
+        "",
+    ]
+    (ROOT / "src" / "assets" / "bro_intros.rs").write_text("\n".join(intro_lines))
 
     out_path = ROOT / "src" / "assets" / "bro_defs.rs"
     out_path.write_text("\n".join(lines))

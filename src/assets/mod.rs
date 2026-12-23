@@ -8,6 +8,8 @@
 #[allow(dead_code)]
 pub mod bro_defs;
 #[allow(dead_code)]
+pub mod bro_intros;
+#[allow(dead_code)]
 pub mod level1_prefabs;
 pub mod terrain_compat;
 pub mod terrain_mask;

@@ -14,6 +14,7 @@ use bevy::window::PrimaryWindow;
 
 use crate::assets::bro_defs::{self, BroDef};
 use crate::assets::{HudSprites, PlayerSprites, local_assets_dir};
+use crate::cutscene::CutsceneState;
 use crate::hud::{HudAvatar, HudGrenadePip};
 use crate::input::PlayerInput;
 use crate::level::LevelData;
@@ -427,6 +428,7 @@ pub fn update_player(
     input: Res<PlayerInput>,
     sprites: Res<PlayerSprites>,
     active_bro: Option<Res<ActiveBroDef>>,
+    cutscene: Option<Res<CutsceneState>>,
     grid: Res<TerrainGrid>,
     mut rng: Local<u32>,
     mut player_q: Query<(
@@ -444,6 +446,9 @@ pub fn update_player(
         return;
     };
     if intro.is_some_and(|i| i.pending) {
+        return;
+    }
+    if cutscene.is_some_and(|c| c.active) {
         return;
     }
     let def = active_bro.map(|a| a.0).unwrap_or(bro_defs::BROS[0]);

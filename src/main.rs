@@ -1,6 +1,7 @@
 //! Broforce-like rewrite: exact Mission 1 backdrop plus playable Rambro.
 
 mod assets;
+mod cutscene;
 mod doodads;
 mod hud;
 mod input;
@@ -22,6 +23,7 @@ use bevy::{
 
 use assets::bro_defs;
 use assets::{HudSprites, L1Background, L1TerrainSprites, PlayerSprites, local_assets_dir};
+use cutscene::{CutsceneQueue, CutsceneState, SeenIntros, start_cutscene, update_cutscene};
 use doodads::{
     DoodadSprites, apply_explosions, resolve_doodad_hits, spawn_doodads, update_checkpoint_flags,
     update_checkpoints, update_enemy_bullets, update_mooks, update_pure_evil, update_rescue,
@@ -68,6 +70,8 @@ fn main() {
                     read_player_input,
                     cycle_bro,
                     update_rescue,
+                    start_cutscene,
+                    update_cutscene,
                     apply_bro_switch,
                     update_intro,
                     update_player,
@@ -229,6 +233,13 @@ fn setup(
     commands.insert_resource(ActiveBroDef(bro_def));
     commands.insert_resource(PlayerLives(1));
     commands.insert_resource(PendingBroSwitch::default());
+    commands.insert_resource(CutsceneQueue(
+        std::env::var("BF_CUTSCENE")
+            .ok()
+            .and_then(|v| v.parse().ok()),
+    ));
+    commands.insert_resource(CutsceneState::default());
+    commands.insert_resource(SeenIntros::default());
     commands.insert_resource(hud_sprites);
     commands.insert_resource(doodads);
     commands.insert_resource(grid);
