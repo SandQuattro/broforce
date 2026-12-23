@@ -504,7 +504,7 @@ fn rect_contains(center: Vec2, half: Vec2, point: Vec2) -> bool {
 pub fn resolve_doodad_hits(
     mut commands: Commands,
     mut booms: MessageWriter<crate::player::Explosion>,
-    bullets: Query<(Entity, &Transform, &crate::player::Bullet)>,
+    mut bullets: Query<(Entity, &Transform, &mut crate::player::Bullet)>,
     player_q: Query<&Transform, With<Player>>,
     mut cages: Query<
         (Entity, &mut Cage, &Transform, &mut Visibility),
@@ -537,11 +537,15 @@ pub fn resolve_doodad_hits(
         }
     }
 
-    for (bullet_entity, bullet_tf, bullet) in &bullets {
+    for (bullet_entity, bullet_tf, mut bullet) in &mut bullets {
+        if bullet.hit_cooldown > 0.0 {
+            continue;
+        }
         let p = bullet_tf.translation.truncate();
-        let mut hit = false;
+        let mut consumed = false;
+        let mut any_hit = false;
         for (_entity, mut cage, tf, mut vis) in &mut cages {
-            if !hit
+            if !consumed
                 && !cage.broken
                 && rect_contains(tf.translation.truncate(), CAGE_HALF + Vec2::splat(4.0), p)
             {
@@ -551,11 +555,15 @@ pub fn resolve_doodad_hits(
                 if let Ok(mut r) = rescues.get_mut(cage.hobro) {
                     r.freed = true;
                 }
-                hit = true;
+                any_hit = true;
+                bullet.pierce_left -= 1;
+                if bullet.pierce_left <= 0 {
+                    consumed = true;
+                }
             }
         }
         for (entity, mut mook, tf) in &mut mooks {
-            if hit || !mook.alive {
+            if consumed || !mook.alive {
                 continue;
             }
             if rect_contains(
@@ -566,11 +574,15 @@ pub fn resolve_doodad_hits(
                 mook.alive = false;
                 commands.entity(entity).despawn();
                 commands.entity(mook.gun).despawn();
-                hit = true;
+                any_hit = true;
+                bullet.pierce_left -= 1;
+                if bullet.pierce_left <= 0 {
+                    consumed = true;
+                }
             }
         }
         for (entity, mut evil, tf) in &mut evils {
-            if hit || !evil.alive {
+            if consumed || !evil.alive {
                 continue;
             }
             if rect_contains(
@@ -583,10 +595,14 @@ pub fn resolve_doodad_hits(
                     evil.alive = false;
                     commands.entity(entity).despawn();
                 }
-                hit = true;
+                any_hit = true;
+                bullet.pierce_left -= 1;
+                if bullet.pierce_left <= 0 {
+                    consumed = true;
+                }
             }
         }
-        if hit {
+        if consumed {
             if bullet.def.explode_range > 0.0 {
                 booms.write(crate::player::Explosion {
                     pos: p,
@@ -595,6 +611,8 @@ pub fn resolve_doodad_hits(
                 });
             }
             commands.entity(bullet_entity).despawn();
+        } else if any_hit {
+            bullet.hit_cooldown = 0.06;
         }
     }
 }
@@ -1228,6 +1246,8 @@ mod tests {
                     life: 1.0,
                     anim_time: 0.0,
                     def: crate::assets::bro_defs::BROS[0].projectile,
+                    pierce_left: 1,
+                    hit_cooldown: 0.0,
                 },
                 Transform::from_xyz(pos.x, pos.y, 0.0),
             ));
@@ -1584,6 +1604,8 @@ mod tests {
                 life: 0.001,
                 anim_time: 0.0,
                 def: rocket,
+                pierce_left: 1,
+                hit_cooldown: 0.0,
             },
             Transform::from_xyz(200.0, 200.0, 0.0),
             Sprite::default(),
@@ -1651,6 +1673,8 @@ mod tests {
                     life: seeking.life,
                     anim_time: 0.0,
                     def: seeking,
+                    pierce_left: 1,
+                    hit_cooldown: 0.0,
                 },
                 Transform::from_xyz(start.x, start.y, 0.0),
                 Sprite::default(),
@@ -1696,6 +1720,8 @@ mod tests {
                     life: slime.life,
                     anim_time: 0.0,
                     def: slime,
+                    pierce_left: 1,
+                    hit_cooldown: 0.0,
                 },
                 Transform::from_xyz(200.0, 200.0, 0.0),
                 Sprite::default(),
@@ -1746,6 +1772,8 @@ mod tests {
                     life: bomb.life,
                     anim_time: 0.0,
                     def: bomb,
+                    pierce_left: 1,
+                    hit_cooldown: 0.0,
                 },
                 Transform::from_xyz(col as f32 * TILE, floor_top + half_y + 1.0, 0.0),
                 Sprite::default(),
@@ -1767,6 +1795,68 @@ mod tests {
             .get::<Bullet>(bullet_e)
             .expect("bomb survives bounce");
         assert!(bullet.vel.y > 0.0, "bounces up: {:?}", bullet.vel);
+    }
+
+    #[test]
+    fn piercing_projectile_hits_multiple_mooks() {
+        let Some(level) = real_level() else {
+            return;
+        };
+        let mut app = spawn_world(level);
+        let pos = Vec2::new(200.0, 200.0);
+        let mut mooks = vec![];
+        for _ in 0..3 {
+            let gun = app.world_mut().spawn(()).id();
+            let e = app
+                .world_mut()
+                .spawn((
+                    Mook {
+                        vel: Vec2::ZERO,
+                        facing: 1.0,
+                        grounded: true,
+                        frame: 0,
+                        frame_counter: 0.0,
+                        gun_frame: 0,
+                        fire_timer: 0.0,
+                        fire_anim: 0.0,
+                        alive: true,
+                        home_x: pos.x,
+                        patrol_dir: 1.0,
+                        gun,
+                    },
+                    Transform::from_xyz(pos.x, pos.y + 2.0, 0.0),
+                ))
+                .id();
+            mooks.push(e);
+        }
+        let def = crate::assets::bro_defs::BROS[12].projectile;
+        assert_eq!(def.class, "BulletSnakeBroskin");
+        assert_eq!(def.max_penetrations, 8);
+        let bullet_e = app
+            .world_mut()
+            .spawn((
+                Bullet {
+                    vel: Vec2::ZERO,
+                    life: def.life,
+                    anim_time: 0.0,
+                    def,
+                    pierce_left: def.max_penetrations as i32,
+                    hit_cooldown: 0.0,
+                },
+                Transform::from_xyz(pos.x, pos.y, 0.0),
+            ))
+            .id();
+        app.add_systems(Update, resolve_doodad_hits);
+        app.update();
+        for e in mooks {
+            assert!(app.world().get_entity(e).is_err(), "mook killed by pierce");
+        }
+        let bullet = app
+            .world()
+            .get::<Bullet>(bullet_e)
+            .expect("bullet survives");
+        assert_eq!(bullet.pierce_left, 5);
+        assert!(bullet.hit_cooldown > 0.0);
     }
 
     #[test]

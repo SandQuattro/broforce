@@ -153,6 +153,8 @@ pub struct Bullet {
     pub life: f32,
     pub anim_time: f32,
     pub def: bro_defs::ProjectileDef,
+    pub pierce_left: i32,
+    pub hit_cooldown: f32,
 }
 
 /// Deterministic PRNG for the original's `Random.Range(-20, 20)` spread.
@@ -801,12 +803,18 @@ pub fn update_player(
             let pdef = def.projectile;
             if let Some(image) = sprites.projectile.clone() {
                 let bullet_vel = Vec2::new(player.facing * BULLET_SPEED, spread_next(&mut rng));
+                let pierce = match pdef.class {
+                    "BulletSnakeBroskin" | "BulletShockWave" => pdef.max_penetrations.max(1) as i32,
+                    _ => 1,
+                };
                 commands.spawn((
                     Bullet {
                         vel: bullet_vel,
                         life: pdef.life,
                         anim_time: 0.0,
                         def: pdef,
+                        pierce_left: pierce,
+                        hit_cooldown: 0.0,
                     },
                     Sprite {
                         image,
@@ -1095,6 +1103,9 @@ pub fn update_bullets(
     for (entity, mut bullet, mut transform, mut sprite) in &mut set.p0() {
         bullet.life -= dt;
         bullet.anim_time += dt;
+        if bullet.hit_cooldown > 0.0 {
+            bullet.hit_cooldown = (bullet.hit_cooldown - dt).max(0.0);
+        }
         let def = bullet.def;
         if def.gravity > 0.0 {
             bullet.vel.y -= def.gravity * dt;
