@@ -41,8 +41,9 @@ use parallax::{
 };
 use player::{
     ActiveBroDef, Explosion, FlashStun, PendingBroSwitch, PlayerLives, apply_bro_switch, cycle_bro,
-    follow_camera, spawn_player, update_bullets, update_delay_explosions, update_grenades,
-    update_hologram_decoys, update_player, update_player_bubble, update_player_life,
+    follow_camera, spawn_player, update_barrel_explosions, update_bullets, update_delay_explosions,
+    update_grenades, update_hologram_decoys, update_player, update_player_bubble,
+    update_player_life,
 };
 use terrain::{TerrainDirty, TerrainGrid, rebuild_terrain, spawn_terrain};
 
@@ -96,9 +97,13 @@ fn main() {
                     update_enemy_bullets,
                     debug_kill_player,
                     update_player_life,
+                )
+                    .chain(),
+                (
                     update_mission_fail,
                     update_screen_flash,
                     restart_level,
+                    update_barrel_explosions,
                     apply_flash_stun,
                     apply_explosions,
                     rebuild_terrain,

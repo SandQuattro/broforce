@@ -990,8 +990,20 @@ pub fn apply_explosions(
     mut evils: Query<(Entity, &mut PureEvil, &Transform), Without<Mook>>,
 ) {
     for boom in events.read() {
-        if crate::terrain::destroy_terrain_circle(&mut grid, boom.pos, boom.radius) {
+        let (changed, barrels) =
+            crate::terrain::destroy_terrain_circle_with_barrels(&mut grid, boom.pos, boom.radius);
+        if changed {
             dirty.0 = true;
+        }
+        for pos in barrels {
+            commands.spawn((
+                crate::player::BarrelExplosion {
+                    timer: 0.15,
+                    radius: 48.0,
+                    damage: 25,
+                },
+                Transform::from_xyz(pos.x, pos.y, 0.0),
+            ));
         }
         for (entity, mut mook, tf) in &mut mooks {
             if mook.alive && tf.translation.truncate().distance(boom.pos) <= boom.radius {

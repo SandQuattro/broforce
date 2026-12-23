@@ -755,10 +755,15 @@ fn spawn_big_block(
 }
 
 /// Explosion carving: clears destructible foreground cells whose centre lies
-/// inside `radius` around `center`. Bridge (4), ladders (6) and barrels (16)
-/// are left alone for now.
-pub fn destroy_terrain_circle(grid: &mut TerrainGrid, center: Vec2, radius: f32) -> bool {
+/// inside `radius` around `center`. Returns cleared barrel cells (`raw == 16`)
+/// so the caller can schedule their chain-reaction explosions.
+pub fn destroy_terrain_circle_with_barrels(
+    grid: &mut TerrainGrid,
+    center: Vec2,
+    radius: f32,
+) -> (bool, Vec<Vec2>) {
     let mut changed = false;
+    let mut barrels = Vec::new();
     let r = radius.max(0.0);
     let x0 = ((center.x - r) / TILE).floor() as i32;
     let x1 = ((center.x + r) / TILE).ceil() as i32;
@@ -770,17 +775,20 @@ pub fn destroy_terrain_circle(grid: &mut TerrainGrid, center: Vec2, radius: f32)
                 continue;
             }
             let raw = grid.cells[y as usize][x as usize];
-            if raw == 0 || matches!(raw, 4 | 6 | 16) {
+            if raw == 0 || matches!(raw, 4 | 6) {
                 continue;
             }
             let cell = Vec2::new(x as f32 * TILE, y as f32 * TILE);
             if cell.distance(center) <= r {
                 grid.cells[y as usize][x as usize] = 0;
                 changed = true;
+                if raw == 16 {
+                    barrels.push(cell);
+                }
             }
         }
     }
-    changed
+    (changed, barrels)
 }
 
 /// Re-renders all terrain after `destroy_terrain_circle` cleared cells.
@@ -1199,11 +1207,12 @@ mod tests {
         grid.cells[5][6] = 6; // ladder
         grid.cells[6][5] = 16; // barrel
         let center = Vec2::new(5.0 * TILE, 5.0 * TILE);
-        let changed = destroy_terrain_circle(&mut grid, center, 20.0);
+        let (changed, barrels) = destroy_terrain_circle_with_barrels(&mut grid, center, 20.0);
         assert!(changed);
         assert_eq!(grid.cells[5][4], 0, "dirt within radius destroyed");
         assert_eq!(grid.cells[5][6], 6, "ladder untouched");
-        assert_eq!(grid.cells[6][5], 16, "barrel untouched");
+        assert_eq!(grid.cells[6][5], 0, "barrel cell cleared");
+        assert_eq!(barrels, vec![Vec2::new(5.0 * TILE, 6.0 * TILE)]);
         assert_eq!(grid.cells[5][5], 4, "bridge untouched");
         assert_eq!(grid.cells[3][3], 1, "far dirt untouched");
     }

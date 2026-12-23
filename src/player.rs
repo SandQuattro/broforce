@@ -1167,6 +1167,14 @@ pub struct HologramDecoy {
     pub timer: f32,
 }
 
+/// Barrel chain-reaction explosion (short warning fuse after blast hits it).
+#[derive(Component)]
+pub struct BarrelExplosion {
+    pub timer: f32,
+    pub radius: f32,
+    pub damage: i32,
+}
+
 /// Delayed secondary explosion (airstrike/lingering fire/fire pools).
 #[derive(Component)]
 pub struct DelayExplosion {
@@ -1377,6 +1385,26 @@ pub fn update_hologram_decoys(
     for (entity, mut decoy) in &mut q {
         decoy.timer -= dt;
         if decoy.timer <= 0.0 {
+            commands.entity(entity).despawn();
+        }
+    }
+}
+
+pub fn update_barrel_explosions(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut booms: MessageWriter<Explosion>,
+    mut q: Query<(Entity, &mut BarrelExplosion, &Transform)>,
+) {
+    let dt = time.delta_secs().clamp(0.0, MAX_DT);
+    for (entity, mut b, tf) in &mut q {
+        b.timer -= dt;
+        if b.timer <= 0.0 {
+            booms.write(Explosion {
+                pos: tf.translation.truncate(),
+                radius: b.radius,
+                damage: b.damage,
+            });
             commands.entity(entity).despawn();
         }
     }
