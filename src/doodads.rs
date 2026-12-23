@@ -802,6 +802,7 @@ pub fn update_enemy_bullets(
                     if !life.dead && life.invuln <= 0.0 {
                         life.dead = true;
                         life.timer = 1.8; // HeroController.broRespawnDelay
+                        life.hit_applied = false;
                     }
                 } else {
                     reset_to_spawn(&mut player, &mut player_tf);
@@ -1326,6 +1327,8 @@ mod tests {
     fn hero_death_delays_respawn_decrements_lives_and_swaps_bro() {
         use crate::assets::HudSprites;
         use crate::cutscene::{CutsceneQueue, SeenIntros};
+        use crate::flow::MissionFail;
+        use crate::hud::HudAvatar;
         use crate::player::{Action, ActiveBroDef, GunVisual, PlayerLife};
         let root = local_assets_dir();
         if !root.join("bros/1_body.rgba").exists() || !root.join("props/avatar_1.rgba").exists() {
@@ -1335,6 +1338,8 @@ mod tests {
         let mut images = Assets::<Image>::default();
         let def0 = crate::assets::bro_defs::BROS[0];
         let hud = HudSprites::load(&root, &mut images, &def0);
+        let normal_avatar = hud.avatar.clone();
+        let dead_avatar = hud.dead_avatar.clone();
         app.insert_resource(Time::<()>::default());
         app.insert_resource(images);
         app.insert_resource(hud);
@@ -1343,6 +1348,7 @@ mod tests {
         app.insert_resource(PendingBroSwitch::default());
         app.insert_resource(CutsceneQueue::default());
         app.insert_resource(SeenIntros::default());
+        app.insert_resource(MissionFail::default());
         let spawn = Vec2::new(48.0, 8.0);
         let player = app
             .world_mut()
@@ -1354,7 +1360,7 @@ mod tests {
                     spawn,
                     vel: Vec2::new(10.0, -20.0),
                     facing: -1.0,
-                    grounded: false,
+                    grounded: true,
                     ducking: false,
                     on_ladder: false,
                     wall_dir: 1,
@@ -1378,6 +1384,7 @@ mod tests {
                     dead: true,
                     timer: 1.8,
                     invuln: 0.0,
+                    hit_applied: false,
                 },
             ))
             .id();
@@ -1385,10 +1392,11 @@ mod tests {
             .world_mut()
             .spawn((Sprite::default(), GunVisual, Visibility::Inherited))
             .id();
-        let life_sprite = app
+        let lives_sprite = app
             .world_mut()
             .spawn((Sprite::default(), HudLivesText))
             .id();
+        let avatar_sprite = app.world_mut().spawn((Sprite::default(), HudAvatar)).id();
         app.add_systems(
             Update,
             (
@@ -1399,17 +1407,28 @@ mod tests {
             )
                 .chain(),
         );
-        // One frame marks death: hero and gun hidden, lives unchanged.
+        // On death the life is spent at once, HUD shows LIVES 1 + the skull
+        // avatar, the body uses the grounded death frame and the gun hides.
         app.update();
+        assert_eq!(app.world().resource::<PlayerLives>().0, 1);
         assert_eq!(
-            *app.world().entity(player).get::<Visibility>().unwrap(),
-            Visibility::Hidden
+            app.world().get::<Sprite>(lives_sprite).unwrap().image,
+            app.world().resource::<HudSprites>().lives[1]
         );
+        assert_eq!(
+            app.world().get::<Sprite>(avatar_sprite).unwrap().image,
+            dead_avatar
+        );
+        let body_sprite = app.world().get::<Sprite>(player).unwrap();
+        assert_eq!(body_sprite.rect, Some(Rect::new(160.0, 0.0, 192.0, 32.0)));
         assert_eq!(
             *app.world().entity(gun).get::<Visibility>().unwrap(),
             Visibility::Hidden
         );
-        assert_eq!(app.world().resource::<PlayerLives>().0, 2);
+        assert_eq!(
+            *app.world().entity(player).get::<Visibility>().unwrap(),
+            Visibility::Inherited
+        );
         assert!(app.world().entity(player).get::<PlayerLife>().unwrap().dead);
         // After the 1.8 s respawn delay the hero returns at the checkpoint.
         for _ in 0..115 {
@@ -1431,9 +1450,9 @@ mod tests {
             Visibility::Inherited
         );
         assert_eq!(app.world().resource::<PlayerLives>().0, 1);
-        assert_ne!(
-            app.world().get::<Sprite>(life_sprite).unwrap().image,
-            Handle::default()
+        assert_eq!(
+            app.world().get::<Sprite>(avatar_sprite).unwrap().image,
+            normal_avatar
         );
         let next = app.world().resource::<PendingBroSwitch>().0;
         assert_eq!(
@@ -1444,6 +1463,100 @@ mod tests {
             app.world().resource::<CutsceneQueue>().0,
             Some(crate::assets::bro_defs::BROS[1].id)
         );
+    }
+
+    #[test]
+    fn last_life_death_starts_mission_fail_instead_of_respawn() {
+        use crate::assets::HudSprites;
+        use crate::cutscene::{CutsceneQueue, SeenIntros};
+        use crate::flow::MissionFail;
+        use crate::hud::HudAvatar;
+        use crate::player::{Action, ActiveBroDef, GunVisual, PlayerLife};
+        let root = local_assets_dir();
+        if !root.join("bros/1_body.rgba").exists() || !root.join("props/avatar_1.rgba").exists() {
+            return;
+        }
+        let mut app = App::new();
+        let mut images = Assets::<Image>::default();
+        let def0 = crate::assets::bro_defs::BROS[0];
+        let hud = HudSprites::load(&root, &mut images, &def0);
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(images);
+        app.insert_resource(hud);
+        app.insert_resource(ActiveBroDef(def0));
+        app.insert_resource(PlayerLives(1));
+        app.insert_resource(PendingBroSwitch::default());
+        app.insert_resource(CutsceneQueue::default());
+        app.insert_resource(SeenIntros::default());
+        app.insert_resource(MissionFail::default());
+        let spawn = Vec2::new(48.0, 8.0);
+        let player = app
+            .world_mut()
+            .spawn((
+                Sprite::default(),
+                Transform::from_xyz(300.0, 150.0, 0.0),
+                Visibility::Inherited,
+                Player {
+                    spawn,
+                    vel: Vec2::ZERO,
+                    facing: 1.0,
+                    grounded: false,
+                    ducking: false,
+                    on_ladder: false,
+                    wall_dir: 0,
+                    action: Action::Idle,
+                    frame: 0,
+                    frame_counter: 0.0,
+                    frame_rate: 0.0667,
+                    coyote: 0.0,
+                    jump_buffer: 0.0,
+                    fire_counter: 0.0,
+                    was_fire: false,
+                    gun_frame: 0,
+                    gun_counter: 0.0,
+                    knife_hand: 0,
+                    last_knife_stab_y: 0.0,
+                    special_ammo: 6,
+                    using_special: false,
+                    special_thrown: false,
+                },
+                PlayerLife {
+                    dead: true,
+                    timer: 1.8,
+                    invuln: 0.0,
+                    hit_applied: false,
+                },
+            ))
+            .id();
+        app.world_mut()
+            .spawn((Sprite::default(), GunVisual, Visibility::Inherited));
+        app.world_mut().spawn((Sprite::default(), HudLivesText));
+        app.world_mut().spawn((Sprite::default(), HudAvatar));
+        app.add_systems(
+            Update,
+            (
+                |mut time: ResMut<Time>| {
+                    time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+                },
+                crate::player::update_player_life,
+            )
+                .chain(),
+        );
+        app.update();
+        assert_eq!(app.world().resource::<PlayerLives>().0, 0);
+        // Airborne death uses falling death frame col 4.
+        assert_eq!(
+            app.world().get::<Sprite>(player).unwrap().rect,
+            Some(Rect::new(128.0, 0.0, 160.0, 32.0))
+        );
+        assert!(!app.world().resource::<MissionFail>().active);
+        for _ in 0..115 {
+            app.update();
+        }
+        assert!(app.world().resource::<MissionFail>().active);
+        assert!(app.world().entity(player).get::<PlayerLife>().unwrap().dead);
+        assert!(app.world().resource::<PendingBroSwitch>().0.is_none());
+        assert!(app.world().resource::<CutsceneQueue>().0.is_none());
     }
 
     #[test]

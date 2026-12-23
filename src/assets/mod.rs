@@ -236,6 +236,7 @@ impl L1TerrainSprites {
 #[derive(Resource, Clone)]
 pub struct HudSprites {
     pub avatar: Handle<Image>,
+    pub dead_avatar: Handle<Image>,
     pub grenade: Handle<Image>,
     pub lives: Vec<Handle<Image>>,
     pub white: Handle<Image>,
@@ -244,12 +245,14 @@ pub struct HudSprites {
 impl HudSprites {
     pub fn refresh(&mut self, root: &Path, images: &mut Assets<Image>, def: &bro_defs::BroDef) {
         self.avatar = images.add(load_image(root, def.avatar, false));
+        self.dead_avatar = images.add(load_image(root, def.dead_avatar, false));
         self.grenade = images.add(load_image(root, def.icon, false));
     }
 
     pub fn load(root: &Path, images: &mut Assets<Image>, def: &bro_defs::BroDef) -> Self {
         Self {
             avatar: images.add(load_image(root, def.avatar, false)),
+            dead_avatar: images.add(load_image(root, def.dead_avatar, false)),
             grenade: images.add(load_image(root, def.icon, false)),
             lives: (0..10)
                 .map(|d| {

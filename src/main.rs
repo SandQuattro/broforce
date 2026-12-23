@@ -3,6 +3,7 @@
 mod assets;
 mod cutscene;
 mod doodads;
+mod flow;
 mod hud;
 mod input;
 mod intro;
@@ -29,6 +30,7 @@ use doodads::{
     update_checkpoints, update_enemy_bullets, update_mooks, update_pure_evil, update_rescue,
     update_saveme_bubbles,
 };
+use flow::{MissionFail, restart_level, update_mission_fail};
 use hud::{spawn_hud, update_hud_pips};
 use input::{PlayerInput, read_player_input};
 use intro::{GoClips, spawn_intro, update_intro};
@@ -79,7 +81,8 @@ fn main() {
                     update_hud_pips,
                     resolve_doodad_hits,
                     update_checkpoints,
-                ),
+                )
+                    .chain(),
                 (
                     update_checkpoint_flags,
                     update_pure_evil,
@@ -88,16 +91,50 @@ fn main() {
                     update_bullets,
                     update_grenades,
                     update_enemy_bullets,
+                    debug_kill_player,
                     update_player_life,
+                    update_mission_fail,
+                    restart_level,
                     apply_explosions,
                     follow_camera,
                     update_parallax_layers,
                     auto_screenshot,
-                ),
+                )
+                    .chain(),
             )
                 .chain(),
         )
         .run();
+}
+
+/// Debug hook: `BF_KILL_AT=<sec>` kills the hero once after N seconds to test
+/// the death/fail/restart flow offscreen.
+fn debug_kill_player(
+    time: Res<Time>,
+    mut elapsed: Local<f32>,
+    mut done: Local<bool>,
+    mut q: Query<&mut player::PlayerLife>,
+) {
+    if *done {
+        return;
+    }
+    let Ok(at) = std::env::var("BF_KILL_AT")
+        .ok()
+        .and_then(|v| v.parse::<f32>().ok())
+        .ok_or(())
+    else {
+        return;
+    };
+    *elapsed += time.delta_secs();
+    if *elapsed < at {
+        return;
+    }
+    *done = true;
+    if let Ok(mut life) = q.single_mut() {
+        life.dead = true;
+        life.timer = 1.8;
+        life.hit_applied = false;
+    }
 }
 
 /// Offscreen render target used when `BF_SCREENSHOT` is set: lets visual
@@ -228,6 +265,7 @@ fn setup(
     spawn_intro(&mut commands, &terrain_art, GoClips::new(&asset_server));
     spawn_player(&mut commands, &rambro, &level, &bro_def);
     spawn_doodads(&mut commands, &doodads, &terrain_art, &grid, &level);
+    // `level` is moved into a resource after spawning all world content.
     commands.insert_resource(bg);
     commands.insert_resource(terrain_art);
     commands.insert_resource(rambro);
@@ -245,4 +283,6 @@ fn setup(
     commands.insert_resource(doodads);
     commands.insert_resource(grid);
     commands.insert_resource(ParallaxXOffset::default());
+    commands.insert_resource(MissionFail::default());
+    commands.insert_resource(level);
 }

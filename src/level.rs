@@ -4,6 +4,8 @@
 //! `WM_Intro(mouse)` level data: ASCII foreground/background grids, raw
 //! `TerrainType` hex grids (`RAWFG` / `RAWBG`) and the complete `DoodadList`.
 
+use bevy::prelude::Resource;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Doodad {
     pub x: i32,
@@ -33,7 +35,7 @@ impl Doodad {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Resource)]
 #[allow(dead_code)] // ASCII grids and backwall types are used by later terrain steps
 pub struct LevelData {
     pub width: usize,

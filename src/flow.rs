@@ -1,0 +1,179 @@
+//! Mission fail screen and level restart flow.
+//!
+//! Original flow: last life lost -> hero stays dead for the 1.8 s
+//! `HeroController.broRespawnDelay` -> `LevelFinish(3)` -> black "MISSION
+//! FAILED" screen -> `RestartLevel` reloads the scene, resets lives to 1 and
+//! runs the `HeroTransport` intro/countdown again with the next bro.
+
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::*;
+
+use crate::assets::{
+    HudSprites, L1Background, L1TerrainSprites, PlayerSprites, local_assets_dir, read_rgba_file,
+    rgba_to_image,
+};
+use crate::cutscene::{CutsceneQueue, CutsceneState};
+use crate::doodads::{DoodadSprites, spawn_doodads};
+use crate::hud::spawn_hud;
+use crate::intro::{GoClips, spawn_intro};
+use crate::level::LevelData;
+use crate::parallax::{ParallaxCamera, ParallaxXOffset, START_CAMERA, spawn_background};
+use crate::player::{ActiveBroDef, PendingBroSwitch, PlayerLives, next_bro_def, spawn_player};
+
+use crate::terrain::{TerrainGrid, spawn_terrain};
+
+const FAIL_SCREEN_TIME: f32 = 1.2;
+const FAIL_TEXT_WIDTH: f32 = 156.0;
+
+#[derive(Resource, Default)]
+pub struct MissionFail {
+    pub active: bool,
+    pub timer: f32,
+    pub overlay_spawned: bool,
+    pub restart: bool,
+}
+
+#[derive(Component)]
+pub struct FailOverlay;
+
+pub fn update_mission_fail(
+    time: Res<Time>,
+    mut commands: Commands,
+    mut fail: ResMut<MissionFail>,
+    mut images: ResMut<Assets<Image>>,
+    cam_q: Query<Entity, With<ParallaxCamera>>,
+) {
+    if !fail.active {
+        return;
+    }
+    fail.timer += time.delta_secs();
+    if !fail.overlay_spawned {
+        let Ok(cam) = cam_q.single() else {
+            return;
+        };
+        let root = local_assets_dir();
+        let text = read_rgba_file(&root.join("props/mission_failed.rgba"))
+            .ok()
+            .map(|(w, h, px)| (images.add(rgba_to_image(w, h, px, false)), w, h));
+        let white = images.add(rgba_to_image(1, 1, vec![255, 255, 255, 255], false));
+        commands.entity(cam).with_children(|p| {
+            p.spawn((
+                Sprite {
+                    image: white,
+                    color: Color::BLACK,
+                    custom_size: Some(Vec2::new(600.0, 400.0)),
+                    ..default()
+                },
+                Transform::from_xyz(0.0, 0.0, 600.0),
+                FailOverlay,
+            ));
+            if let Some((handle, w, h)) = text {
+                let height = FAIL_TEXT_WIDTH * h as f32 / w as f32;
+                p.spawn((
+                    Sprite {
+                        image: handle,
+                        custom_size: Some(Vec2::new(FAIL_TEXT_WIDTH, height)),
+                        ..default()
+                    },
+                    Transform::from_xyz(2.0, 7.0, 601.0),
+                    FailOverlay,
+                ));
+            }
+        });
+        fail.overlay_spawned = true;
+    }
+    if fail.timer >= FAIL_SCREEN_TIME {
+        fail.restart = true;
+    }
+}
+
+#[derive(SystemParam)]
+pub struct RestartAssets<'w> {
+    pub asset_server: Res<'w, AssetServer>,
+    pub level: Res<'w, LevelData>,
+    pub grid: Res<'w, TerrainGrid>,
+    pub bg: Res<'w, L1Background>,
+    pub terrain_art: Res<'w, L1TerrainSprites>,
+    pub sprites: ResMut<'w, PlayerSprites>,
+    pub hud_sprites: ResMut<'w, HudSprites>,
+    pub doodads_assets: Res<'w, DoodadSprites>,
+    pub images: ResMut<'w, Assets<Image>>,
+}
+
+#[derive(SystemParam)]
+pub struct RestartState<'w> {
+    pub fail: ResMut<'w, MissionFail>,
+    pub active: ResMut<'w, ActiveBroDef>,
+    pub lives: ResMut<'w, PlayerLives>,
+    pub pending: ResMut<'w, PendingBroSwitch>,
+    pub cutscene_queue: ResMut<'w, CutsceneQueue>,
+    pub cutscene_state: ResMut<'w, CutsceneState>,
+    pub parallax: ResMut<'w, ParallaxXOffset>,
+}
+
+/// Rebuilds all non-camera entities and restarts the level with the next bro
+/// and a fresh life counter (`GameModeController.RestartLevel`).
+pub fn restart_level(
+    mut commands: Commands,
+    mut assets: RestartAssets,
+    mut state: RestartState,
+    mut cam_q: Query<(Entity, &mut Transform), With<ParallaxCamera>>,
+    entities: Query<Entity, (With<Transform>, Without<ParallaxCamera>)>,
+) {
+    if !state.fail.restart {
+        return;
+    }
+    state.fail.active = false;
+    state.fail.timer = 0.0;
+    state.fail.overlay_spawned = false;
+    state.fail.restart = false;
+    for e in &entities {
+        commands.entity(e).try_despawn();
+    }
+    let Ok((cam_e, mut cam_tf)) = cam_q.single_mut() else {
+        return;
+    };
+    cam_tf.translation.x = START_CAMERA.x;
+    cam_tf.translation.y = START_CAMERA.y;
+    *state.parallax = ParallaxXOffset::default();
+    let next = next_bro_def(state.active.0);
+    state.active.0 = next;
+    let root = local_assets_dir();
+    *assets.sprites = PlayerSprites::load(&root, &mut assets.images, &next);
+    assets.hud_sprites.refresh(&root, &mut assets.images, &next);
+    state.lives.0 = 1;
+    state.pending.0 = None;
+    state.cutscene_queue.0 = None;
+    state.cutscene_state.active = false;
+    spawn_hud(
+        &mut commands,
+        cam_e,
+        &assets.hud_sprites,
+        next.special_ammo as usize,
+    );
+    spawn_background(
+        &mut commands,
+        &assets.bg,
+        &assets.level.doodads,
+        START_CAMERA,
+    );
+    spawn_terrain(
+        &mut commands,
+        &assets.terrain_art,
+        &assets.grid,
+        &assets.level,
+    );
+    spawn_intro(
+        &mut commands,
+        &assets.terrain_art,
+        GoClips::new(&assets.asset_server),
+    );
+    spawn_player(&mut commands, &assets.sprites, &assets.level, &next);
+    spawn_doodads(
+        &mut commands,
+        &assets.doodads_assets,
+        &assets.terrain_art,
+        &assets.grid,
+        &assets.level,
+    );
+}

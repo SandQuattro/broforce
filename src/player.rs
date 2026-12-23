@@ -96,6 +96,9 @@ pub struct PlayerLife {
     pub dead: bool,
     pub timer: f32,
     pub invuln: f32,
+    /// Set once the death has deducted a life, shown the skull avatar and
+    /// switched the body to the death frame.
+    pub hit_applied: bool,
 }
 
 /// Marker on the player entity while the HeroTransport intro has not released
@@ -896,68 +899,101 @@ pub fn update_player_life(
     time: Res<Time>,
     mut lives: ResMut<PlayerLives>,
     hud: Res<HudSprites>,
-    mut lives_text: Query<&mut Sprite, With<crate::hud::HudLivesText>>,
     mut pending: ResMut<PendingBroSwitch>,
     active: Option<Res<ActiveBroDef>>,
     mut cutscene_queue: ResMut<crate::cutscene::CutsceneQueue>,
     mut seen_intros: ResMut<crate::cutscene::SeenIntros>,
-    mut player_q: Query<
-        (
+    mut fail: ResMut<crate::flow::MissionFail>,
+    mut set: ParamSet<(
+        Query<&mut Sprite, With<crate::hud::HudLivesText>>,
+        Query<&mut Sprite, With<crate::hud::HudAvatar>>,
+        Query<(
             &mut PlayerLife,
             &mut Player,
             &mut Transform,
             &mut Sprite,
             &mut Visibility,
-        ),
-        (Without<GunVisual>, Without<crate::hud::HudLivesText>),
-    >,
-    mut gun_q: Query<&mut Visibility, (With<GunVisual>, Without<Player>)>,
+        )>,
+        Query<&mut Visibility, With<GunVisual>>,
+    )>,
 ) {
-    let Ok((mut life, mut player, mut tf, mut body, mut vis)) = player_q.single_mut() else {
-        return;
-    };
     let dt = time.delta_secs().clamp(0.0, 0.0334);
-    if life.invuln > 0.0 {
-        life.invuln = (life.invuln - dt).max(0.0);
-    }
-    if !life.dead {
+    let (dead, hit_applied, grounded) = {
+        let mut pq = set.p2();
+        let Ok((mut life, player, _, _, _)) = pq.single_mut() else {
+            return;
+        };
+        if life.invuln > 0.0 {
+            life.invuln = (life.invuln - dt).max(0.0);
+        }
+        (life.dead, life.hit_applied, player.grounded)
+    };
+    if !dead {
         return;
     }
-    // Hide the sprite while waiting; keep the gun hidden too.
-    if *vis != Visibility::Hidden {
-        *vis = Visibility::Hidden;
-        for mut gv in &mut gun_q {
+    if !hit_applied {
+        // `PlayerHasDiedRPC` -> `Player.RemoveLife`: the life is spent at the
+        // moment of death, HUD shows LIVES N and the skull avatar, and the
+        // body switches to the original death frame (col 4 falling / col 5
+        // grounded; `AnimateDeath`).
+        lives.0 = lives.0.saturating_sub(1);
+        let digit = (lives.0 as usize).min(9);
+        if let Some(handle) = hud.lives.get(digit) {
+            for mut text in &mut set.p0() {
+                text.image = handle.clone();
+            }
+        }
+        for mut avatar in &mut set.p1() {
+            avatar.image = hud.dead_avatar.clone();
+        }
+        {
+            let mut pq = set.p2();
+            if let Ok((mut life, _player, _tf, mut body, _vis)) = pq.single_mut() {
+                life.hit_applied = true;
+                body.rect = Some(frame_rect(if grounded { 5 } else { 4 }, 0));
+            }
+        }
+        for mut gv in &mut set.p3() {
             *gv = Visibility::Hidden;
         }
     }
-    life.timer -= dt;
-    if life.timer > 0.0 {
+    let timer = {
+        let mut pq = set.p2();
+        let Ok((mut life, _, _, _, _)) = pq.single_mut() else {
+            return;
+        };
+        life.timer -= dt;
+        life.timer
+    };
+    if timer > 0.0 {
         return;
     }
-    life.dead = false;
-    life.timer = 0.0;
-    life.invuln = 1.0;
-    // Respawn on the last activated checkpoint, like `Player.RespawnBro`.
-    reset_to_spawn(&mut player, &mut tf);
-    *vis = Visibility::Inherited;
-    for mut gv in &mut gun_q {
-        *gv = Visibility::Inherited;
+    if lives.0 == 0 {
+        if !fail.active {
+            fail.active = true;
+            fail.timer = 0.0;
+            fail.overlay_spawned = false;
+            fail.restart = false;
+        }
+        return;
     }
-    let _ = &mut body;
-    // Lose one life (`TestVanDammeAnim.ReduceLives`). When the last life is
-    // spent the original finishes the level; that fail flow is still pending.
-    if lives.0 > 1 {
-        lives.0 -= 1;
-    } else {
-        lives.0 = 1;
-    }
-    let digit = (lives.0 as usize).min(9);
-    if let Some(handle) = hud.lives.get(digit) {
-        for mut text in &mut lives_text {
-            text.image = handle.clone();
+    {
+        let mut pq = set.p2();
+        if let Ok((mut life, mut player, mut tf, _body, mut vis)) = pq.single_mut() {
+            life.dead = false;
+            life.timer = 0.0;
+            life.invuln = 1.0;
+            life.hit_applied = false;
+            reset_to_spawn(&mut player, &mut tf);
+            *vis = Visibility::Inherited;
         }
     }
-    // Respawn as the next playable bro; first appearance plays his cutscene.
+    for mut gv in &mut set.p3() {
+        *gv = Visibility::Inherited;
+    }
+    for mut avatar in &mut set.p1() {
+        avatar.image = hud.avatar.clone();
+    }
     let current = active.map(|a| a.0).unwrap_or(bro_defs::BROS[0]);
     let next = next_bro_def(current);
     pending.0 = Some(next);

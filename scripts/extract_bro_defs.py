@@ -143,7 +143,11 @@ def main() -> None:
         av_tex = AVATAR_TEXTURES[idx] if idx < len(AVATAR_TEXTURES) else None
         ic_tex = ICON_TEXTURES[idx] if idx < len(ICON_TEXTURES) else None
         if av_tex in textures:
-            save_rgba(f"props/avatar_{idx}.rgba", textures[av_tex].convert("RGBA").crop((0, 0, 32, 64)))
+            av_img = textures[av_tex].convert("RGBA")
+            save_rgba(f"props/avatar_{idx}.rgba", av_img.crop((0, 0, 32, 64)))
+            save_rgba(
+                f"props/avatar_{idx}_dead.rgba", av_img.crop((96, 0, 128, 64))
+            )
         else:
             missing.append((idx, f"avatar:{av_tex}"))
         if ic_tex in textures:
@@ -157,6 +161,7 @@ def main() -> None:
                 body=f"bros/{idx}_body.rgba",
                 gun=gun_rel,
                 avatar=f"props/avatar_{idx}.rgba",
+                dead_avatar=f"props/avatar_{idx}_dead.rgba",
                 icon=f"props/icon_{idx}.rgba",
                 speed=float(ct.get("speed", 110.0)),
                 jump_force=float(ct.get("_jumpForce", 260.0)),
@@ -189,6 +194,7 @@ def main() -> None:
         "    pub body: &'static str,",
         "    pub gun: Option<&'static str>,",
         "    pub avatar: &'static str,",
+        "    pub dead_avatar: &'static str,",
         "    pub icon: &'static str,",
         "    pub speed: f32,",
         "    pub jump_force: f32,",
@@ -217,6 +223,7 @@ def main() -> None:
         lines.append(f'        body: "{e["body"]}",')
         lines.append(f"        gun: {gun},")
         lines.append(f'        avatar: "{e["avatar"]}",')
+        lines.append(f'        dead_avatar: "{e["dead_avatar"]}",')
         lines.append(f'        icon: "{e["icon"]}",')
         lines.append(f'        speed: {e["speed"]:.1f},')
         lines.append(f'        jump_force: {e["jump_force"]:.1f},')
@@ -272,6 +279,7 @@ def main() -> None:
     # Fonts for cutscene title/subtitle textures.
     cur_font = None
     cur_title_font = None
+    cur_font_bytes = None
     for obj in E.R.env.objects:
         if obj.type.name != "Font":
             continue
@@ -280,11 +288,26 @@ def main() -> None:
             fn = str(getattr(fd, "m_Name", ""))
             tt_f = obj.read_typetree() if fn == "akzidenz-grotesk-be-extra-bold-condensed" else None
             if fn == "akzidenz-grotesk-be-extra-bold-condensed" and tt_f:
-                cur_font = ImageFont.truetype(io.BytesIO(bytes(tt_f["m_FontData"])), 64)
-                cur_title_font = ImageFont.truetype(io.BytesIO(bytes(tt_f["m_FontData"])), 44)
+                cur_font_bytes = bytes(tt_f["m_FontData"])
+                cur_font = ImageFont.truetype(io.BytesIO(cur_font_bytes), 64)
+                cur_title_font = ImageFont.truetype(io.BytesIO(cur_font_bytes), 44)
                 break
         except Exception:
             continue
+    # "MISSION FAILED" fail-screen texture (akzidenz extra-bold condensed,
+    # rendered at 2x logical size like the original capture).
+    if cur_font_bytes is not None:
+        big = ImageFont.truetype(io.BytesIO(cur_font_bytes), 132)
+        mask = Image.new("L", (1400, 200), 0)
+        ImageDraw.Draw(mask).text((4, 4), "MISSION FAILED", font=big, fill=255)
+        bb = mask.getbbox()
+        if bb:
+            m = mask.crop(bb)
+            rgba = Image.new("RGBA", m.size, (255, 255, 255, 0))
+            rgba.putalpha(m)
+            save_rgba("props/mission_failed.rgba", rgba)
+            print("mission_failed", m.size)
+
     # --- Per-bro rescue intro cutscene data (`cutscenes.assetbundle`) ---
     cut_mbs: dict[str, object] = {}
     for obj in E.R.env.objects:
