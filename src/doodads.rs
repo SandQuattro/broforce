@@ -661,7 +661,15 @@ pub fn update_mooks(
     grid: Res<TerrainGrid>,
     sprites: Res<DoodadSprites>,
     player_q: Query<&Transform, With<Player>>,
-    decoy_q: Query<&Transform, (With<crate::player::HologramDecoy>, Without<Player>)>,
+    decoy_q: Query<
+        &Transform,
+        (
+            With<crate::player::HologramDecoy>,
+            Without<Player>,
+            Without<Mook>,
+            Without<MookGun>,
+        ),
+    >,
     mut mook_q: Query<
         (&mut Mook, &mut Transform, &mut Sprite),
         (With<Mook>, Without<MookGun>, Without<Player>),
