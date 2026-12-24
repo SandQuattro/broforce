@@ -107,6 +107,7 @@ mod weapons;
 #[cfg(test)]
 pub use bros::brobocop::BrobocopTargetVisual;
 pub use bros::brobocop::{BrobocopTargeting, update_brobocop_targeting};
+pub use bros::dredd::{DreddSeekingState, RemoteRocketState};
 pub use bros::indiana::{IndianaWhipVisual, WhipPhase};
 pub use specials::{
     BarrelExplosion, BroSpecialKind, Explosion, FlashStun, FreezePulse, HologramDecoy,
@@ -165,8 +166,18 @@ pub struct ActiveSpecialBuffs {
     /// `Bronan` (17): hold-to-charge Great-Sword wave (`0..=0.60s`).
     pub bronan_charging: bool,
     pub bronan_charge_time: f32,
-    /// `BroDredd` (7): true while steering his `RemoteRocket` special missile.
+    /// `BroDredd` (7): true while steering his `RemoteRocket` special missile,
+    /// plus `0.25 s` post-control input lock (`controllingProjectileDelay`).
     pub remote_rocket_active: bool,
+    pub remote_rocket_delay: f32,
+    /// `BroDredd` (7): custom hold-to-taze stun baton melee (`BroDredd.cs:81-224`).
+    pub dredd_tazer_active: bool,
+    pub dredd_tazer_frame: i32,
+    pub dredd_tazer_counter: f32,
+    pub dredd_tazer_cycles: u32,
+    pub dredd_tazer_hits: u32,
+    pub dredd_tazer_air: bool,
+    pub dredd_shot_parity: u8,
     /// `DirtyBrory` (32): 6-shot `.44 Magnum` cylinder + `0.90s` reload.
     pub dirty_shots_left: u8,
     pub dirty_reload_timer: f32,
@@ -231,6 +242,14 @@ impl ActiveSpecialBuffs {
         self.bronan_charging = false;
         self.bronan_charge_time = 0.0;
         self.remote_rocket_active = false;
+        self.remote_rocket_delay = 0.0;
+        self.dredd_tazer_active = false;
+        self.dredd_tazer_frame = 0;
+        self.dredd_tazer_counter = 0.0;
+        self.dredd_tazer_cycles = 0;
+        self.dredd_tazer_hits = 0;
+        self.dredd_tazer_air = false;
+        self.dredd_shot_parity = 0;
         self.dirty_shots_left = 6;
         self.dirty_reload_timer = 0.0;
         self.jetpack_fuel = 1.5;
@@ -798,14 +817,29 @@ pub fn update_player_bubble(
 /// Camera follow matching the original view bounds (`SortOfFollow` subset):
 /// horizontal lead/clamp at the fixed 454-unit width and vertical clamp within
 /// the level height so the camera never shows empty void beyond map edges.
-#[allow(clippy::type_complexity)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn follow_camera(
     time: Res<Time>,
     grid: Res<TerrainGrid>,
     triggers: Option<Res<crate::triggers::TriggerRuntime>>,
     mut shake: Option<ResMut<CameraShake>>,
     windows: Query<&Window, With<PrimaryWindow>>,
-    player_q: Query<(&Transform, Option<&PlayerIntro>), (With<Player>, Without<ParallaxCamera>)>,
+    player_q: Query<
+        (&Transform, Option<&PlayerIntro>),
+        (
+            With<Player>,
+            Without<ParallaxCamera>,
+            Without<RemoteRocketState>,
+        ),
+    >,
+    remote_q: Query<
+        &Transform,
+        (
+            With<RemoteRocketState>,
+            Without<ParallaxCamera>,
+            Without<Player>,
+        ),
+    >,
     mut cam_q: Query<&mut Transform, With<ParallaxCamera>>,
 ) {
     let Ok(mut cam) = cam_q.single_mut() else {
@@ -833,11 +867,12 @@ pub fn follow_camera(
     let half_height = VIEW_HALF_WIDTH / aspect.max(0.1);
     let world = grid.world_size();
     // Original HeroController.GetGetFollowPosition + SortOfFollow.LateUpdate:
-    // followPos is the hero's transform position (feet) with no lead offset;
-    // scripted `CameraMove` triggers temporarily override the target position.
+    // followPos tracks active RemoteRocket (`AddTemporaryPlayerTarget: true`),
+    // scripted `CameraMove` triggers, or otherwise the hero's feet position.
     let feet = triggers
         .as_deref()
         .and_then(|tr| tr.camera_override.as_ref().map(|c| c.target))
+        .or_else(|| remote_q.iter().next().map(|tf| tf.translation.truncate()))
         .unwrap_or_else(|| player_tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y));
     let max_x = (world.x - VIEW_HALF_WIDTH).max(VIEW_HALF_WIDTH);
     let max_y = (world.y - half_height).max(half_height);

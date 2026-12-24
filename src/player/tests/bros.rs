@@ -1641,6 +1641,14 @@ fn indiana_whip_windup_wall_clip_deflect_and_terrain_chip() {
     app.add_message::<FlashStun>();
     app.add_message::<Sfx>();
     app.add_message::<VfxEvent>();
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut()
+        .entity_mut(pe)
+        .insert(PlayerMelee::default());
     app.add_systems(Update, update_special_buffs.after(update_player));
     app.world_mut()
         .spawn((GunVisual, Sprite::default(), Transform::default()));
@@ -1915,4 +1923,409 @@ fn indiana_magnum_special_fires_instantly_without_explosion_even_while_swinging(
     assert_eq!(bullets[0].def.explode_range, 0.0);
     assert!(bullets[0].vel.x.abs() >= 799.0);
     assert!(bullets[0].pierce_left >= 8);
+}
+
+#[test]
+fn dredd_lawgiver_accelerates_heat_seeks_and_ricochets_twice() {
+    // Open room with floor on row 0..=1 and solid stone walls on cols 0 and 8,
+    // ceiling on row 7. Dredd stands at col 2 (x=32, y=24), wall at col 8 (x=128).
+    let mut grid = TerrainGrid {
+        width: 10,
+        height: 9,
+        cells: vec![vec![0; 10]; 9],
+        back: vec![vec![0; 10]; 9],
+        ..default()
+    };
+    grid.cells[0].fill(2);
+    grid.cells[1].fill(2);
+    grid.cells[7].fill(2);
+    for row in &mut grid.cells[2..=6] {
+        row[0] = 2;
+        row[8] = 2;
+    }
+    let hp = TerrainHealth::from_grid(&grid);
+    let mut app = app_with_grid(grid, Vec2::new(2.0 * TILE, 24.0));
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[7]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.insert_resource(hp);
+    app.insert_resource(crate::terrain::TerrainDirty::default());
+    app.add_message::<Explosion>();
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+    app.add_systems(Update, update_bullets.after(update_player));
+
+    for _ in 0..6 {
+        step_app(&mut app, PlayerInput::default());
+    }
+
+    // 1) Fire one Lawgiver round: launches slow (`startSpeedM = 0.1` -> 32 px/s)
+    //    and accelerates smoothly toward 320 px/s!
+    let mut initial_speed = None;
+    for i in 0..3 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        if initial_speed.is_none()
+            && let Some((b, _)) = app
+                .world_mut()
+                .query::<(&Bullet, &DreddSeekingState)>()
+                .iter(app.world())
+                .next()
+        {
+            initial_speed = Some(b.vel.length());
+        }
+    }
+    let s0 = initial_speed.expect("Lawgiver spawns DreddSeekingState bullet");
+    assert!(
+        s0 < 100.0,
+        "Lawgiver starts at slow 0.1x launch speed before accelerating (got {s0})"
+    );
+
+    // Let the bullet fly into the right wall (col 8, x=120) and ricochet!
+    let mut saw_fast = false;
+    let mut saw_bounce1 = false;
+    let mut saw_bounce2 = false;
+    let mut despawned_after_bounces = false;
+    for _ in 0..90 {
+        step_app(&mut app, PlayerInput::default());
+        let found: Vec<(Vec2, u8)> = app
+            .world_mut()
+            .query::<(&Bullet, &DreddSeekingState)>()
+            .iter(app.world())
+            .map(|(b, st)| (b.vel, st.bounce_count))
+            .collect();
+        if let Some((vel, bc)) = found.first() {
+            if vel.length() > 240.0 {
+                saw_fast = true;
+            }
+            if *bc == 1 && vel.x < 0.0 && vel.y.abs() > 20.0 {
+                saw_bounce1 = true;
+            }
+            if *bc == 2 {
+                saw_bounce2 = true;
+            }
+        } else if saw_bounce2 {
+            despawned_after_bounces = true;
+            break;
+        }
+    }
+    assert!(saw_fast, "Lawgiver accelerates smoothly toward 320 px/s");
+    assert!(
+        saw_bounce1,
+        "Lawgiver ricochets off wall with diagonal deflection (`DreddBullet.HitWalls`)"
+    );
+    assert!(
+        saw_bounce2 || despawned_after_bounces,
+        "Lawgiver supports serialized maxBounceCount=2"
+    );
+
+    // 2) Heat-seeking curve toward a visible Mook above the aim line within 80 px!
+    let dummy_gun = app.world_mut().spawn_empty().id();
+    app.world_mut().spawn((
+        crate::doodads::Mook {
+            vel: Vec2::ZERO,
+            facing: -1.0,
+            grounded: true,
+            frame: 0,
+            frame_counter: 0.0,
+            gun_frame: 0,
+            fire_timer: 1.0,
+            fire_anim: 0.0,
+            alive: true,
+            home_x: 92.0,
+            patrol_dir: -1.0,
+            gun: dummy_gun,
+            stun: 0.0,
+        },
+        Transform::from_xyz(92.0, 68.0, 0.0),
+    ));
+    for i in 0..3 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+    let mut curved_up = false;
+    for _ in 0..18 {
+        step_app(&mut app, PlayerInput::default());
+        if app
+            .world_mut()
+            .query::<(&Bullet, &DreddSeekingState)>()
+            .iter(app.world())
+            .any(|(b, st)| st.target_pos.is_some() && b.vel.y > 40.0)
+        {
+            curved_up = true;
+            break;
+        }
+    }
+    assert!(
+        curved_up,
+        "Lawgiver curves upward toward visible Mook within 80 px (`BulletSeeking`)"
+    );
+}
+
+#[test]
+fn dredd_remote_rocket_4way_steer_double_speed_boost_fire_detonate_and_camera_follow() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[7]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.add_message::<Explosion>();
+    app.add_message::<FlashStun>();
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut()
+        .entity_mut(pe)
+        .insert(PlayerMelee::default());
+    app.add_systems(
+        Update,
+        (
+            update_special_retriggers.before(update_player),
+            update_special_buffs.after(update_player),
+            update_bullets.after(update_special_buffs),
+            follow_camera.after(update_bullets),
+        ),
+    );
+    let cam_e = app
+        .world_mut()
+        .spawn((
+            crate::parallax::ParallaxCamera,
+            Transform::from_xyz(60.0, 60.0, 0.0),
+        ))
+        .id();
+
+    let (p_start, pos_start) = player_full(&mut app);
+    // Launch RemoteRocket!
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    // Advance past frame 4 so rocket spawns, then steer UP!
+    for _ in 0..16 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                move_y: 1.0,
+                ..Default::default()
+            },
+        );
+    }
+    let (r_vel, r_life, r_range, r_dmg, r_flip) = app
+        .world_mut()
+        .query::<(&Bullet, &Sprite, &RemoteRocketState)>()
+        .iter(app.world())
+        .next()
+        .map(|(b, sp, _)| (b.vel, b.life, b.def.explode_range, b.def.damage, sp.flip_x))
+        .expect("RemoteRocket active with RemoteRocketState");
+    assert!(
+        (r_vel.x.abs() < 1.0) && (r_vel.y - 120.0).abs() < 1.0,
+        "holding Up snaps RemoteRocket to exact cardinal (0, +120) (got {r_vel:?})"
+    );
+    assert!(r_life > 4.0 && r_range == 44.0 && r_dmg == 30 && !r_flip);
+
+    // Bro Dredd stayed planted while steering (`controllingProjectile`).
+    let (_, pos_while_steering) = player_full(&mut app);
+    assert!(
+        (pos_while_steering.x - pos_start.x).abs() < 1.0,
+        "Dredd does not walk while steering RemoteRocket"
+    );
+    let _ = p_start;
+
+    // Steer RIGHT for 25 frames so rocket flies well past Dredd and camera tracks it!
+    for _ in 0..25 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                move_x: 1.0,
+                ..Default::default()
+            },
+        );
+    }
+    let rocket_pos = app
+        .world_mut()
+        .query_filtered::<&Transform, With<RemoteRocketState>>()
+        .single(app.world())
+        .unwrap()
+        .translation
+        .truncate();
+    let cam_y = app.world().get::<Transform>(cam_e).unwrap().translation.y;
+    assert!(
+        rocket_pos.y > pos_start.y + 20.0 && cam_y > 60.0,
+        "camera follows active RemoteRocket (`AddTemporaryPlayerTarget`, rocket={rocket_pos:?}, cam_y={cam_y})"
+    );
+
+    // 2nd Special press engages 2x speed boost (`SetDoubleSpeed`), caps life <= 1.0s, locks steering!
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            move_y: -1.0,
+            ..Default::default()
+        },
+    );
+    let (b_vel, b_life, boosted) = app
+        .world_mut()
+        .query::<(&Bullet, &RemoteRocketState)>()
+        .iter(app.world())
+        .next()
+        .map(|(b, st)| (b.vel, b.life, st.double_speed))
+        .expect("rocket survives 2nd Special in doubleSpeed mode");
+    assert!(boosted, "2nd Special triggers SetDoubleSpeed");
+    assert!(
+        (b_vel.length() - 240.0).abs() < 2.0 && b_vel.y.abs() < 1.0,
+        "doubleSpeed locks steering and flies at 240 px/s (got {b_vel:?})"
+    );
+    assert!(
+        b_life <= 1.01,
+        "SetDoubleSpeed caps remaining life to <= 1.0s (got {b_life})"
+    );
+
+    // Pressing Fire (after elapsed > 0.56s) detonates RemoteRocket immediately and starts 0.25s post-delay!
+    let _ = app
+        .world_mut()
+        .resource_mut::<Messages<Explosion>>()
+        .drain();
+    step_app(
+        &mut app,
+        PlayerInput {
+            fire_just_pressed: true,
+            fire_held: true,
+            ..Default::default()
+        },
+    );
+    let booms: Vec<Explosion> = app
+        .world_mut()
+        .resource_mut::<Messages<Explosion>>()
+        .drain()
+        .collect();
+    assert_eq!(
+        booms.len(),
+        1,
+        "Fire after 0.56s manually detonates RemoteRocket"
+    );
+    assert_eq!(booms[0].damage, 30);
+    assert_eq!(booms[0].radius, 44.0);
+    assert!(
+        app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .remote_rocket_delay
+            > 0.1,
+        "post-control 0.25s delay prevents Dredd from running off immediately"
+    );
+}
+
+#[test]
+fn dredd_tazer_melee_loops_custom_row8_sparks_stuns_and_escalates_damage() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[7]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.add_message::<FlashStun>();
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut()
+        .entity_mut(pe)
+        .insert(PlayerMelee::default());
+
+    for _ in 0..8 {
+        step_app(&mut app, PlayerInput::default());
+    }
+
+    // Press and hold Melee -> enters Bro Dredd's custom stun baton!
+    let mut saw_row8_col25 = false;
+    let mut saw_sparks = false;
+    let mut saw_stun = false;
+    let mut saw_shock_dmg = false;
+    let mut saw_plasma_escalation = false;
+    for i in 0..95 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                melee_just_pressed: i == 0,
+                melee_held: true,
+                ..Default::default()
+            },
+        );
+        let sp = app
+            .world_mut()
+            .query_filtered::<&Sprite, With<Player>>()
+            .single(app.world())
+            .unwrap();
+        if let Some(r) = sp.rect
+            && (r.min.y - 8.0 * 32.0).abs() < 0.5
+            && r.min.x >= 25.0 * 32.0 - 0.5
+        {
+            saw_row8_col25 = true;
+        }
+        for ev in app.world_mut().resource_mut::<Messages<VfxEvent>>().drain() {
+            if matches!(ev, VfxEvent::PlasmaTrail { .. }) {
+                saw_sparks = true;
+            }
+        }
+        if app
+            .world_mut()
+            .resource_mut::<Messages<FlashStun>>()
+            .drain()
+            .next()
+            .is_some()
+        {
+            saw_stun = true;
+        }
+        for b in app.world_mut().query::<&Bullet>().iter(app.world()) {
+            if b.def.damage == 1 {
+                saw_shock_dmg = true;
+            }
+            if b.def.damage >= 6 {
+                saw_plasma_escalation = true;
+            }
+        }
+    }
+    assert!(
+        saw_row8_col25,
+        "Bro Dredd tazer renders row 8 cols 25..31 of 7_body.rgba"
+    );
+    assert!(saw_sparks, "tazer emits cyan electric sparks");
+    assert!(saw_stun, "tazer stuns enemies ahead");
+    assert!(saw_shock_dmg, "tazer deals initial damage=1 shock pulses");
+    assert!(
+        saw_plasma_escalation,
+        "holding tazer past 12 shocks escalates to lethal plasma damage"
+    );
+    assert!(
+        app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .dredd_tazer_active,
+        "tazer keeps looping while melee button is held"
+    );
+
+    // Releasing Melee finishes the tazer cleanly!
+    for _ in 0..10 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    assert!(
+        !app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .dredd_tazer_active,
+        "releasing Melee exits tazer cleanly after shock cycles"
+    );
 }

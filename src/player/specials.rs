@@ -181,13 +181,19 @@ pub fn update_special_retriggers(
     mut buffs: Option<ResMut<ActiveSpecialBuffs>>,
     mut booms: MessageWriter<Explosion>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut set: ParamSet<(
         Query<(&mut Player, &mut Transform, Option<&PlayerLife>)>,
         Query<(Entity, &Grenade, &Transform)>,
         Query<(Entity, &HologramDecoy, &Transform), Without<Grenade>>,
         Query<(Entity, &RemoteControlCar, &Transform)>,
         Query<&mut BrobocopTargeting>,
-        Query<(Entity, &Bullet, &Transform)>,
+        Query<(
+            Entity,
+            &mut Bullet,
+            &Transform,
+            Option<&mut RemoteRocketState>,
+        )>,
     )>,
 ) {
     let Some(b) = buffs.as_deref_mut() else {
@@ -199,31 +205,15 @@ pub fn update_special_retriggers(
     }
     let def_id = active_bro.map(|a| a.0.id).unwrap_or(0);
     if def_id == 7 {
-        let remotes: Vec<(Entity, Vec2, f32, i32)> = set
-            .p5()
-            .iter()
-            .filter(|(_, bl, _)| bl.def.class == "RemoteRocket")
-            .map(|(e, bl, tf)| {
-                (
-                    e,
-                    tf.translation.truncate(),
-                    bl.def.explode_range.max(48.0),
-                    bl.def.damage.max(30),
-                )
-            })
-            .collect();
-        if !remotes.is_empty() {
-            for (e, pos, radius, damage) in remotes {
-                booms.write(Explosion {
-                    pos,
-                    radius,
-                    damage,
-                });
-                commands.entity(e).try_despawn();
-            }
-            b.remote_rocket_active = false;
-            b.retriggered_this_frame = true;
-            emit_sfx(&mut sfx, Sfx::Explosion);
+        let mut rq = set.p5();
+        if super::bros::dredd::trigger_remote_rocket_retrigger(
+            &mut commands,
+            b,
+            &mut booms,
+            &mut sfx,
+            &mut vfx,
+            &mut rq,
+        ) {
             return;
         }
     }
@@ -322,12 +312,20 @@ pub fn update_special_buffs(
     buffs: Option<ResMut<ActiveSpecialBuffs>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    mut booms: Option<ResMut<Messages<Explosion>>>,
+    mut stuns: Option<ResMut<Messages<FlashStun>>>,
     mut set: ParamSet<(
         Query<(&Player, &Transform, &mut Sprite), (Without<GunVisual>, Without<IndianaWhipVisual>)>,
         Query<&mut Sprite, (With<GunVisual>, Without<IndianaWhipVisual>)>,
         Query<(Entity, &crate::doodads::EnemyBullet, &Transform)>,
         Query<
-            (&mut Bullet, &mut Transform),
+            (
+                Entity,
+                &mut Bullet,
+                &mut Transform,
+                &mut Sprite,
+                Option<&mut RemoteRocketState>,
+            ),
             (
                 Without<Player>,
                 Without<GunVisual>,
@@ -511,31 +509,22 @@ pub fn update_special_buffs(
         }
     }
 
-    // BroDredd (`id=7`): steer active `RemoteRocket` with arrows/WASD in 360 deg!
-    let mut found_remote = false;
+    // BroDredd (`id=7`): 4-way crisp RemoteRocket steering, nose-forward rotation,
+    // smoke trail, enemy panic, Fire-to-detonate after 0.56s, and 0.25s post-delay!
     {
-        let steer = input
-            .as_deref()
-            .map(|i| Vec2::new(i.move_x, i.move_y))
-            .unwrap_or(Vec2::ZERO);
-        for (mut bullet, mut tf) in &mut set.p3() {
-            if bullet.def.class == "RemoteRocket" {
-                found_remote = true;
-                if steer.length_squared() > 0.01 {
-                    let desired = steer.normalize() * 190.0;
-                    let k = (dt * 9.0).clamp(0.0, 1.0);
-                    bullet.vel = bullet.vel.lerp(desired, k).normalize_or_zero() * 190.0;
-                }
-                let ang = bullet.vel.y.atan2(bullet.vel.x);
-                tf.rotation = Quat::from_rotation_z(if bullet.vel.x >= 0.0 {
-                    ang
-                } else {
-                    ang - std::f32::consts::PI
-                });
-            }
-        }
+        let mut rq = set.p3();
+        super::bros::dredd::update_remote_rocket(
+            &mut commands,
+            &mut b,
+            input.as_deref(),
+            &mut sfx,
+            &mut vfx,
+            &mut booms,
+            &mut stuns,
+            &mut rq,
+            dt,
+        );
     }
-    b.remote_rocket_active = found_remote;
 
     // `IndianaBrones.DrawWhip` (`IndianaBrones.cs:700-762`)
     {
@@ -1357,41 +1346,9 @@ pub(super) fn execute_special_release(
                     }
                 }
                 BroSpecialKind::RemoteRocket => {
-                    // BroDredd (7): player-steerable `RemoteRocket` (`rocket_dredd`)!
-                    // Arrows/WASD steer in 360 degrees; 2nd Special detonates on command!
-                    emit_sfx(&mut fb.sfx, Sfx::Rocket);
-                    emit_vfx(
-                        &mut fb.vfx,
-                        VfxEvent::MuzzleFlash {
-                            pos: origin,
-                            facing: sign,
-                        },
+                    super::bros::dredd::spawn_remote_rocket(
+                        commands, player, sdef, simage, fb, new_pos,
                     );
-                    let mdef = bro_defs::ProjectileDef {
-                        class: "RemoteRocket",
-                        sprite: sdef.sprite,
-                        frame_w: sdef.frame_w,
-                        frame_h: sdef.frame_h,
-                        frames: sdef.frames,
-                        draw_w: sdef.draw_w,
-                        draw_h: sdef.draw_h,
-                        damage: sdef.damage.max(30),
-                        life: 3.5,
-                        size: 8.0,
-                        affect_scenery: true,
-                        wide: false,
-                        horizontal: false,
-                        explode_range: sdef.range.max(48.0),
-                        gravity: 0.0,
-                        bounce_x: 0.0,
-                        bounce_y: 0.0,
-                        friction: 0.0,
-                        max_penetrations: 0,
-                    };
-                    spawn_special_proj(origin, Vec2::new(sign * 185.0, 0.0), mdef, 1, simage, true);
-                    if let Some(b) = fb.buffs.as_deref_mut() {
-                        b.remote_rocket_active = true;
-                    }
                 }
                 BroSpecialKind::Neuralyzer => {
                     // BroInBlack (`Brononymous`, 8): Neuralyzer flash wipes/stuns

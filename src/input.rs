@@ -30,8 +30,10 @@ pub struct PlayerInput {
     pub cycle_bro_just_pressed: bool,
     /// Special attack pressed (`X`/`L`, gamepad East).
     pub special_just_pressed: bool,
-    /// Knife melee attack pressed (`V`/`F`/`U`/RMB, gamepad North/R1).
+    /// Knife / custom melee attack pressed (`V`/`F`/`U`/RMB, gamepad North/R1).
     pub melee_just_pressed: bool,
+    /// Melee attack currently held (e.g., Bro Dredd's continuous stun baton).
+    pub melee_held: bool,
 }
 
 const STICK_DEADZONE: f32 = 0.28;
@@ -100,6 +102,10 @@ pub fn sample_input<'a>(
         || keys.just_pressed(KeyCode::KeyF)
         || keys.just_pressed(KeyCode::KeyU)
         || mouse.just_pressed(MouseButton::Right);
+    let mut melee_held = keys.pressed(KeyCode::KeyV)
+        || keys.pressed(KeyCode::KeyF)
+        || keys.pressed(KeyCode::KeyU)
+        || mouse.pressed(MouseButton::Right);
 
     for pad in gamepads {
         let sx = pad.get(GamepadAxis::LeftStickX).unwrap_or(0.0);
@@ -139,6 +145,9 @@ pub fn sample_input<'a>(
         if pad.just_pressed(GamepadButton::North) || pad.just_pressed(GamepadButton::RightTrigger) {
             melee_just_pressed = true;
         }
+        if pad.pressed(GamepadButton::North) || pad.pressed(GamepadButton::RightTrigger) {
+            melee_held = true;
+        }
     }
 
     let move_x = match (left, right) {
@@ -164,6 +173,7 @@ pub fn sample_input<'a>(
         cycle_bro_just_pressed,
         special_just_pressed,
         melee_just_pressed,
+        melee_held,
     }
 }
 

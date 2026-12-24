@@ -108,7 +108,13 @@ pub fn update_bullets(
     mut booms: MessageWriter<Explosion>,
     mut noisy_booms: Option<ResMut<Messages<NoisyExplosion>>>,
     mut set: ParamSet<(
-        Query<(Entity, &mut Bullet, &mut Transform, &mut Sprite)>,
+        Query<(
+            Entity,
+            &mut Bullet,
+            &mut Transform,
+            &mut Sprite,
+            Option<&mut DreddSeekingState>,
+        )>,
         Query<&Transform, Or<(With<crate::doodads::Mook>, With<crate::doodads::PureEvil>)>>,
         Query<(&Transform, Option<&PlayerLife>), With<Player>>,
     )>,
@@ -128,7 +134,7 @@ pub fn update_bullets(
         .iter()
         .find(|(_, life)| life.is_none_or(|l| !l.dead))
         .map(|(tf, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y - 6.5));
-    for (entity, mut bullet, mut transform, mut sprite) in &mut set.p0() {
+    for (entity, mut bullet, mut transform, mut sprite, mut dredd_seek) in &mut set.p0() {
         bullet.life -= dt;
         bullet.anim_time += dt;
         if bullet.hit_cooldown > 0.0 {
@@ -182,7 +188,17 @@ pub fn update_bullets(
                 bullet.vel = delta.normalize_or_zero() * ret_speed;
             }
         }
-        if def.class == "BulletSeeking" {
+        if let Some(seek) = dredd_seek.as_deref_mut() {
+            super::bros::dredd::step_seeking_bullet(
+                &mut bullet,
+                seek,
+                &mut transform,
+                prev,
+                &targets,
+                &grid,
+                dt,
+            );
+        } else if def.class == "BulletSeeking" {
             let seek_range = if def.explode_range > 0.0 {
                 220.0
             } else {
@@ -228,7 +244,7 @@ pub fn update_bullets(
             && def.sprite.is_some_and(|s| {
                 matches!(s, "special/7.rgba" | "special/26.rgba" | "special/37.rgba")
             }));
-        if bullet.vel.x.abs() > 1.0 {
+        if def.class != "RemoteRocket" && bullet.vel.x.abs() > 1.0 {
             sprite.flip_x = if left_facing_art {
                 bullet.vel.x > 0.0
             } else {
@@ -256,6 +272,7 @@ pub fn update_bullets(
         let bouncy = def.gravity > 0.0 && (def.bounce_x > 0.0 || def.bounce_y > 0.0);
         let mut hit_wall = false;
         let mut wall_hit_pos: Option<Vec2> = None;
+        let mut wall_hit_cell: Option<(usize, usize)> = None;
         if def.affect_scenery {
             if bouncy {
                 let mut nx = next.x;
@@ -291,6 +308,7 @@ pub fn update_bullets(
                     && let Some((tx, ty, hit_pos)) = sweep_hit_solid_cell(&grid, prev, next, half)
                 {
                     wall_hit_pos = Some(hit_pos);
+                    wall_hit_cell = Some((tx, ty));
                     if def.class == "FlameBullet"
                         && matches!(grid.raw(tx as i32, ty as i32), 1 | 4 | 18 | 43)
                     {
@@ -486,6 +504,25 @@ pub fn update_bullets(
             }
         } else if def.class == "PlasmaBullet" {
             emit_vfx(&mut vfx, VfxEvent::PlasmaTrail { pos: next });
+        }
+        // `DreddBullet.HitWalls`: ricochet Bro Dredd's Lawgiver rounds up to
+        // `maxBounceCount = 2` times off non-barrel walls after `0.066 s`.
+        if hit_wall
+            && let (Some(seek), Some(hpos), Some(hcell)) =
+                (dredd_seek.as_deref_mut(), wall_hit_pos, wall_hit_cell)
+            && let Some(bounced) = super::bros::dredd::try_ricochet_bullet(
+                &mut bullet,
+                seek,
+                &grid,
+                prev,
+                hpos,
+                hcell,
+                half,
+            )
+        {
+            hit_wall = false;
+            next = bounced;
+            emit_vfx(&mut vfx, VfxEvent::PlasmaTrail { pos: hpos });
         }
         transform.translation.x = next.x;
         transform.translation.y = next.y;

@@ -12,7 +12,7 @@ use crate::terrain::{
 };
 use crate::vfx::{VfxEvent, emit_vfx};
 
-use super::bros::{brobocop, brominator, indiana};
+use super::bros::{brobocop, brominator, dredd, indiana};
 use super::movement::*;
 use super::specials::execute_special_release;
 use super::weapons::*;
@@ -155,7 +155,7 @@ pub fn update_player(
         pos = player.spawn;
     }
 
-    // --- Knife melee slash timer & trigger (`V`/`F`/`U`/RMB). ---
+    // --- Knife / custom melee slash timer & trigger (`V`/`F`/`U`/RMB). ---
     if let Some(m) = melee.as_deref_mut() {
         if m.cooldown > 0.0 {
             m.cooldown = (m.cooldown - t).max(0.0);
@@ -169,13 +169,22 @@ pub fn update_player(
             && !player.on_ladder
             && player.wall_dir == 0
         {
-            m.timer = MELEE_DURATION;
-            m.cooldown = MELEE_COOLDOWN;
-            m.struck = false;
-            emit_sfx(&mut fb.sfx, Sfx::Melee);
+            if def.id == 7
+                && let Some(b) = fb.buffs.as_deref_mut()
+            {
+                dredd::start_tazer_melee(&player, b);
+                m.cooldown = MELEE_COOLDOWN;
+            } else {
+                m.timer = MELEE_DURATION;
+                m.cooldown = MELEE_COOLDOWN;
+                m.struck = false;
+                emit_sfx(&mut fb.sfx, Sfx::Melee);
+            }
         }
     }
-    let melee_active = melee.as_deref().is_some_and(|m| m.timer > 0.0);
+    let dredd_tazer_active =
+        def.id == 7 && fb.buffs.as_deref().is_some_and(|b| b.dredd_tazer_active);
+    let melee_active = melee.as_deref().is_some_and(|m| m.timer > 0.0) || dredd_tazer_active;
 
     // --- Frame counter (TestVanDammeAnim.Update). ---
     player.frame_counter += t;
@@ -184,11 +193,24 @@ pub fn update_player(
         player.frame += 1;
     }
 
-    // While BroDredd (7) is steering his RemoteRocket, arrows steer the missile
-    // instead of walking Dredd (`BroDredd.controllingProjectile`).
-    let remote_steering =
-        def.id == 7 && fb.buffs.as_deref().is_some_and(|b| b.remote_rocket_active);
-    let move_x = if remote_steering { 0.0 } else { input.move_x };
+    // While BroDredd (7) is steering his RemoteRocket (or during the 0.25 s
+    // post-control delay), arrows steer the missile instead of walking Dredd.
+    let remote_steering = def.id == 7
+        && fb
+            .buffs
+            .as_deref()
+            .is_some_and(|b| b.remote_rocket_active || b.remote_rocket_delay > 0.0);
+    let move_x = if remote_steering || dredd_tazer_active {
+        0.0
+    } else {
+        input.move_x
+    };
+    if def.id == 7
+        && move_x.abs() > 0.1
+        && let Some(b) = fb.buffs.as_deref_mut()
+    {
+        b.dredd_tazer_hits = 0;
+    }
 
     // --- Facing. ---
     if move_x < 0.0 {
@@ -897,6 +919,27 @@ pub fn update_player(
                 new_pos + Vec2::new(player.facing * dual_x, muzzle_y + jitter_y)
             };
 
+            if def.id == 7 {
+                let parity = fb
+                    .buffs
+                    .as_deref_mut()
+                    .map(|b| {
+                        b.dredd_shot_parity = b.dredd_shot_parity.wrapping_add(1);
+                        b.dredd_shot_parity
+                    })
+                    .unwrap_or(0);
+                dredd::fire_lawgiver(
+                    &mut commands,
+                    &mut player,
+                    &def,
+                    &sprites,
+                    &mut fb,
+                    new_pos,
+                    parity,
+                );
+                continue;
+            }
+
             if def.id == 12 {
                 indiana::start_whip_windup(&mut player, &mut fb);
                 continue;
@@ -1277,6 +1320,18 @@ pub fn update_player(
         world_w,
     );
 
+    if def.id == 7 {
+        dredd::tick_tazer_melee(
+            &mut commands,
+            &mut player,
+            &mut grid,
+            &mut fb,
+            &input,
+            new_pos,
+            t,
+        );
+    }
+
     // --- Knife melee strike at peak of slash arc. ---
     if let Some(m) = melee.as_deref_mut()
         && m.timer > 0.0
@@ -1414,7 +1469,9 @@ pub fn update_player(
     transform.translation.x = new_pos.x;
     transform.translation.y = new_pos.y + SPRITE_OFFSET_Y;
     body_sprite.flip_x = player.facing < 0.0;
-    let (body_col, body_row) = if let Some(m) = melee.as_deref()
+    let (body_col, body_row) = if dredd_tazer_active && let Some(b) = fb.buffs.as_deref() {
+        dredd::tazer_body_frame(b)
+    } else if let Some(m) = melee.as_deref()
         && m.timer > 0.0
     {
         // Universal knife melee slash: row 10 cols 0..5.
