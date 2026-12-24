@@ -5755,6 +5755,7 @@ mod tests {
             height: 9,
             cells: vec![vec![0; 9]; 9],
             back: vec![vec![0; 9]; 9],
+            ..default()
         };
         grid.cells[0][1] = 2;
         let mut app = App::new();
@@ -5841,6 +5842,7 @@ mod tests {
             height: 9,
             cells: vec![vec![0; 9]; 9],
             back: vec![vec![0; 9]; 9],
+            ..default()
         };
         for cell in &mut grid.cells[0][..] {
             *cell = 2;
@@ -6251,6 +6253,7 @@ mod tests {
             height: 9,
             cells: vec![vec![0; 7]; 9],
             back: vec![vec![0; 7]; 9],
+            ..default()
         };
         // Ground floor (top edge y = 8).
         for cell in &mut grid.cells[0][..] {
@@ -6515,6 +6518,7 @@ mod tests {
             height: 9,
             cells: vec![vec![0; 20]; 9],
             back: vec![vec![0; 20]; 9],
+            ..default()
         };
         for cell in &mut grid.cells[0][..] {
             *cell = 2;
@@ -6627,6 +6631,7 @@ mod tests {
                 height: 9,
                 cells: vec![vec![0; 9]; 9],
                 back: vec![vec![0; 9]; 9],
+                ..default()
             };
             for cell in &mut grid.cells[0][..] {
                 *cell = 2;
@@ -6827,6 +6832,7 @@ mod tests {
             height: 8,
             cells: vec![vec![0; 8]; 8],
             back: vec![vec![0; 8]; 8],
+            ..default()
         };
         for row in &mut grid.cells {
             row[5] = 1; // vertical wall at x = 80 (left edge 72)
@@ -7814,6 +7820,7 @@ mod tests {
             height: 8,
             cells: vec![vec![0; 8]; 8],
             back: vec![vec![0; 8]; 8],
+            ..default()
         };
         grid.cells[0].fill(1);
         for row in &mut grid.cells[1..7] {
@@ -7868,6 +7875,7 @@ mod tests {
             height: 6,
             cells: vec![vec![0; 8]; 6],
             back: vec![vec![0; 8]; 6],
+            ..default()
         };
         grid.cells[0].fill(1);
         grid.cells[1][4] = 18; // wooden block at x=64 (left edge 56), HP=3
@@ -7919,6 +7927,7 @@ mod tests {
             height: 5,
             cells: vec![vec![0; 8]; 5],
             back: vec![vec![0; 8]; 5],
+            ..default()
         };
         grid.cells[1][4] = 1; // dirt (HP = 4)
         grid.cells[2][4] = 4; // bridge (HP = 3)
@@ -8424,6 +8433,7 @@ mod tests {
             height: 8,
             cells: vec![vec![0; 10]; 8],
             back: vec![vec![0; 10]; 8],
+            ..default()
         };
         grid.cells[0].fill(1);
         grid.cells[1].fill(1);

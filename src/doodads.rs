@@ -4026,6 +4026,7 @@ mod tests {
             height: 8,
             cells: vec![vec![0; 8]; 8],
             back: vec![vec![0; 8]; 8],
+            ..default()
         };
         grid.cells[0].fill(1);
         grid.cells[3][4] = 1; // upper floor at y=48 (top=56)
@@ -4086,6 +4087,7 @@ mod tests {
             height: 10,
             cells: vec![vec![0; 8]; 10],
             back: vec![vec![0; 8]; 10],
+            ..default()
         };
         grid.cells[0].fill(1);
         grid.cells[6][4] = 1; // 6-tile drop (~96 px -> reaches -400 <= -350)
@@ -4154,6 +4156,7 @@ mod tests {
             height: 8,
             cells: vec![vec![0; 16]; 8],
             back: vec![vec![0; 16]; 8],
+            ..default()
         };
         let mut app = App::new();
         app.add_message::<crate::player::Explosion>();
@@ -4323,6 +4326,7 @@ mod tests {
             height: 6,
             cells: vec![vec![0; 14]; 6],
             back: vec![vec![0; 14]; 6],
+            ..default()
         };
         grid.cells[0].fill(1);
         // Solid wall at column 6 between hero (col 3) and mook (col 9).
@@ -4464,6 +4468,7 @@ mod tests {
             height: 6,
             cells: vec![vec![0; 10]; 6],
             back: vec![vec![0; 10]; 6],
+            ..default()
         };
         let mut app = App::new();
         app.insert_resource(Time::<()>::default());
@@ -4515,6 +4520,7 @@ mod tests {
             height: 5,
             cells: vec![vec![0; 8]; 5],
             back: vec![vec![0; 8]; 5],
+            ..default()
         };
         grid.cells[1][4] = 16; // explosive barrel at (64, 16)
         let mut app = App::new();
@@ -4618,6 +4624,7 @@ mod tests {
             height: 8,
             cells: vec![vec![0; 8]; 8],
             back: vec![vec![0; 8]; 8],
+            ..default()
         };
         grid.cells[0].fill(1);
         let mut app = App::new();
@@ -4683,6 +4690,7 @@ mod tests {
             height: 6,
             cells: vec![vec![0; 8]; 6],
             back: vec![vec![0; 8]; 6],
+            ..default()
         };
         grid.cells[1][1..7].fill(4); // flammable wooden bridge planks
         let hp = crate::terrain::TerrainHealth::from_grid(&grid);

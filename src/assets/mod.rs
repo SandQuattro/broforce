@@ -184,6 +184,7 @@ pub struct L1TerrainSprites {
     pub falling_block: Handle<Image>,
     pub propane_barrel: Handle<Image>,
     pub roof_block: Handle<Image>,
+    pub steel_block: Handle<Image>,
 }
 
 impl L1TerrainSprites {
@@ -234,6 +235,7 @@ impl L1TerrainSprites {
             falling_block: images.add(load_image(root, "props/falling_block.rgba", false)),
             propane_barrel: images.add(load_image(root, "props/propane_barrel.rgba", false)),
             roof_block: images.add(load_image(root, "props/roof_block.rgba", false)),
+            steel_block: images.add(load_image(root, "props/steel_block.rgba", false)),
         }
     }
 }

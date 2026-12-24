@@ -7,6 +7,8 @@
 //! Layer order follows the original Unity z offsets: background walls behind,
 //! centre tile pieces, decorative/edge overlays in front.
 
+use std::collections::HashSet;
+
 use bevy::prelude::*;
 
 use crate::assets::terrain_compat::is_terrain_compatible;
@@ -133,6 +135,11 @@ pub fn schedule_collapse_above(
     if cx >= grid.width || ny >= grid.height || chance < 0.12 {
         return;
     }
+    // If `(cx, cy)` collapsed into a replacement `Steel` block (e.g. under a
+    // `CheckPoint`), it still supports everything directly above it.
+    if grid.raw(cx as i32, cy as i32) != 0 {
+        return;
+    }
     let above_raw = grid.cells[ny][cx];
     if above_raw == 0 || above_raw == 6 {
         return;
@@ -214,8 +221,7 @@ pub fn update_block_collapse(
         if !guaranteed && roll > item.chance {
             continue;
         }
-        grid.cells[item.y][item.x] = 0;
-        promote_collapsed_background(&mut grid, item.x, item.y, raw);
+        let replaced_with_steel = grid.collapse_cell(item.x, item.y);
         if let Some(hp) = terrain_hp.as_deref_mut()
             && item.y < hp.height
             && item.x < hp.width
@@ -224,7 +230,7 @@ pub fn update_block_collapse(
         }
         dirty.0 = true;
         let pos = Vec2::new(item.x as f32 * TILE, item.y as f32 * TILE);
-        if raw == 16 {
+        if raw == 16 && !replaced_with_steel {
             let variant = barrel_variant_at(&grid, level.as_deref(), item.x, item.y);
             let (radius, fire) = match variant {
                 2 => (64.0, false),
@@ -259,27 +265,30 @@ pub fn update_block_collapse(
                     stone: matches!(raw, 2 | 8 | 21),
                 },
             );
-            // Spawn a physical crushing chunk that falls and flattens enemies below.
-            let tint = if wood {
-                Color::srgb(0.68, 0.45, 0.25)
-            } else if matches!(raw, 2 | 8 | 21) {
-                Color::srgb(0.55, 0.56, 0.60)
-            } else {
-                Color::srgb(0.45, 0.34, 0.22)
-            };
-            commands.spawn((
-                FallingBlock { vel_y: -20.0, raw },
-                Sprite {
-                    image: vfx_sprites
-                        .as_deref()
-                        .map(|s| s.dirt_shrapnel.clone())
-                        .unwrap_or_default(),
-                    custom_size: Some(Vec2::splat(13.0)),
-                    color: tint,
-                    ..default()
-                },
-                Transform::from_xyz(pos.x, pos.y, crate::vfx::Z_VFX + 0.4),
-            ));
+            // Spawn a physical crushing chunk when the block actually fell away
+            // (not when it transformed into an indestructible `Steel` support).
+            if !replaced_with_steel {
+                let tint = if wood {
+                    Color::srgb(0.68, 0.45, 0.25)
+                } else if matches!(raw, 2 | 8 | 21) {
+                    Color::srgb(0.55, 0.56, 0.60)
+                } else {
+                    Color::srgb(0.45, 0.34, 0.22)
+                };
+                commands.spawn((
+                    FallingBlock { vel_y: -20.0, raw },
+                    Sprite {
+                        image: vfx_sprites
+                            .as_deref()
+                            .map(|s| s.dirt_shrapnel.clone())
+                            .unwrap_or_default(),
+                        custom_size: Some(Vec2::splat(13.0)),
+                        color: tint,
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, crate::vfx::Z_VFX + 0.4),
+                ));
+            }
         }
         if let Some(bp) = bridges.as_deref_mut() {
             schedule_bridge_crumble(&grid, bp, item.x, item.y, raw == 4);
@@ -386,9 +395,8 @@ pub fn damage_terrain_cell(
     }
     health.hp[y][x] -= damage.max(1);
     if health.hp[y][x] <= 0 {
-        grid.cells[y][x] = 0;
+        grid.collapse_cell(x, y);
         health.hp[y][x] = 0;
-        promote_collapsed_background(grid, x, y, raw);
         CellDamageResult::Destroyed(raw)
     } else {
         CellDamageResult::Chipped(raw)
@@ -396,22 +404,59 @@ pub fn damage_terrain_cell(
 }
 
 /// Raw `TerrainType` foreground grid with `y = 0` at the bottom.
-#[derive(Resource, Debug, Clone)]
+#[derive(Resource, Debug, Clone, Default)]
 pub struct TerrainGrid {
     pub width: usize,
     pub height: usize,
     pub cells: Vec<Vec<u8>>,
     /// Raw background wall grid (`RAWBG`), same indexing as `cells`.
     pub back: Vec<Vec<u8>>,
+    /// Cells marked `Block.replaceOnCollapse = true` (`GroundType.Steel`),
+    /// matching `CheckPoint.Update`: the 3 ground blocks directly underneath
+    /// each checkpoint (`(x-1, y-1)`, `(x, y-1)`, `(x+1, y-1)`) turn into
+    /// indestructible `Steel` (`13`) when destroyed so flags never float in air.
+    pub steel_on_collapse: HashSet<(usize, usize)>,
 }
 
 impl TerrainGrid {
     pub fn from_level(level: &LevelData) -> Self {
+        let mut steel_on_collapse = HashSet::new();
+        for d in &level.doodads {
+            if d.dtype == 3 {
+                let ty = d.y - 1;
+                if ty >= 0 && (ty as usize) < level.height {
+                    for dx in -1..=1 {
+                        let tx = d.x + dx;
+                        if tx >= 0 && (tx as usize) < level.width {
+                            let raw = level.raw_terrain[ty as usize][tx as usize];
+                            if raw != 0 && raw != 6 && raw != 13 && raw != 16 && raw != 17 {
+                                steel_on_collapse.insert((tx as usize, ty as usize));
+                            }
+                        }
+                    }
+                }
+            }
+        }
         Self {
             width: level.width,
             height: level.height,
             cells: level.raw_terrain.clone(),
             back: level.raw_back.clone(),
+            steel_on_collapse,
+        }
+    }
+
+    /// Collapses foreground cell `(x, y)`. Returns `true` if `replaceOnCollapse`
+    /// turned it into indestructible `Steel` (`13`), or `false` if it became air.
+    pub fn collapse_cell(&mut self, x: usize, y: usize) -> bool {
+        let raw = self.cells[y][x];
+        if self.steel_on_collapse.remove(&(x, y)) {
+            self.cells[y][x] = 13;
+            true
+        } else {
+            self.cells[y][x] = 0;
+            promote_collapsed_background(self, x, y, raw);
+            false
         }
     }
 
@@ -1486,7 +1531,7 @@ pub fn update_bridge_collapse(
         if item.x >= grid.width || item.y >= grid.height || grid.cells[item.y][item.x] != 4 {
             continue;
         }
-        grid.cells[item.y][item.x] = 0;
+        grid.collapse_cell(item.x, item.y);
         if let Some(hp) = terrain_hp.as_deref_mut()
             && item.y < hp.height
             && item.x < hp.width
@@ -1561,8 +1606,7 @@ pub fn carve_terrain_circle(
             }
             let cell = Vec2::new(x as f32 * TILE, y as f32 * TILE);
             if cell.distance(center) <= r {
-                grid.cells[y as usize][x as usize] = 0;
-                promote_collapsed_background(grid, x as usize, y as usize, raw);
+                grid.collapse_cell(x as usize, y as usize);
                 out.collapsed.push((x as usize, y as usize, raw));
                 out.changed = true;
                 match raw {
@@ -1791,24 +1835,17 @@ pub fn spawn_terrain(
                     ));
                 }
                 13 => {
-                    // Indestructible steel block (rendered with dark-tinted big brick).
-                    if let Some(piece) = sets.brick_body.solid_deeps.first() {
-                        seq += 1;
-                        commands.spawn((
-                            Sprite {
-                                image: piece.image.clone(),
-                                color: Color::srgb(0.55, 0.60, 0.68),
-                                custom_size: Some(Vec2::splat(TILE)),
-                                ..default()
-                            },
-                            Transform::from_xyz(
-                                cell.x,
-                                cell.y,
-                                Z_TERRAIN + seq as f32 * Z_UNIQUE_STEP,
-                            ),
-                            TerrainPiece,
-                        ));
-                    }
+                    // Indestructible riveted steel block (`Steel.png`, `blockPrefabSteel`).
+                    seq += 1;
+                    commands.spawn((
+                        Sprite {
+                            image: art.steel_block.clone(),
+                            custom_size: Some(Vec2::splat(TILE)),
+                            ..default()
+                        },
+                        Transform::from_xyz(cell.x, cell.y, Z_TERRAIN + seq as f32 * Z_UNIQUE_STEP),
+                        TerrainPiece,
+                    ));
                 }
                 16 => {
                     let variant = barrel_variants[x][y];
@@ -2019,6 +2056,7 @@ mod tests {
             height: 8,
             cells: vec![vec![0; 5]; 8],
             back: vec![vec![0; 5]; 8],
+            ..default()
         };
         for row in &mut grid.cells[0..5] {
             row[2] = 1;
@@ -2046,6 +2084,7 @@ mod tests {
             height: 3,
             cells: vec![vec![0; 3]; 3],
             back: vec![vec![0; 3]; 3],
+            ..default()
         };
         grid.cells[0][1] = 1;
         let (pos, _, hit_y) = move_and_collide(
@@ -2065,6 +2104,7 @@ mod tests {
             height: 3,
             cells: vec![vec![0; 4]; 3],
             back: vec![vec![0; 4]; 3],
+            ..default()
         };
         grid.cells[1][2] = 1;
         let (pos, hit_x, _) = move_and_collide(
@@ -2084,6 +2124,7 @@ mod tests {
             height: 4,
             cells: vec![vec![0; 5]; 4],
             back: vec![vec![0; 5]; 4],
+            ..default()
         };
         for row in &mut grid.cells[0..3] {
             row[1] = 1; // earth column
@@ -2112,6 +2153,7 @@ mod tests {
             height: 10,
             cells: vec![vec![0; 10]; 10],
             back: vec![vec![0; 10]; 10],
+            ..default()
         };
         // Fill a 5x5 dirt patch around (5,5), plus bridge/ladder/barrel.
         for row in &mut grid.cells[3..=7] {
@@ -2149,6 +2191,7 @@ mod tests {
             height: 4,
             cells: vec![vec![0; 6]; 4],
             back: vec![vec![0; 6]; 4],
+            ..default()
         };
         grid.cells[0].fill(1);
         // Standing flush at y = 8.0 (top of row 0) and running across multiple tiles.
@@ -2170,6 +2213,7 @@ mod tests {
             height: 5,
             cells: vec![vec![0; 3]; 5],
             back: vec![vec![0; 3]; 5],
+            ..default()
         };
         grid.cells[1][1] = 4; // single 16px bridge tile at y=16 (top=24)
         let (pos, _, hit_y) = move_and_collide(
@@ -2189,6 +2233,7 @@ mod tests {
             height: 3,
             cells: vec![vec![0; 6]; 3],
             back: vec![vec![0; 6]; 3],
+            ..default()
         };
         grid.cells[1][3] = 1; // wall at x = 40..56, y = 8..24
         assert!(sweep_solid_centered(
@@ -2212,6 +2257,7 @@ mod tests {
             height: 5,
             cells: vec![vec![0; 5]; 5],
             back: vec![vec![0; 5]; 5],
+            ..default()
         };
         grid.cells[1][2] = 6; // ladder at x=32, y=16
         grid.cells[1][3] = 1; // wall at x=48, y=16
@@ -2321,6 +2367,7 @@ mod tests {
             height: 6,
             cells: vec![vec![0; 8]; 6],
             back: vec![vec![0; 8]; 6],
+            ..default()
         };
         grid.cells[2][1] = 1; // Earth
         grid.cells[2][2] = 43; // CaveEarth
@@ -2395,6 +2442,7 @@ mod tests {
             height: 4,
             cells: vec![vec![0; 10]; 4],
             back: vec![vec![0; 10]; 4],
+            ..default()
         };
         // Dirt anchors at col 1 and col 6; bridge planks across cols 2..=5 at row 2.
         grid.cells[2][1] = 1;
@@ -2454,6 +2502,7 @@ mod tests {
             height: 6,
             cells: vec![vec![0; 6]; 6],
             back: vec![vec![0; 6]; 6],
+            ..default()
         };
         // Column 2: dirt at row 1..=3, wood crate at row 4.
         grid.cells[1][2] = 1;
@@ -2499,5 +2548,64 @@ mod tests {
             7,
             "crumbled overhead dirt leaves dark passable background"
         );
+    }
+
+    #[test]
+    fn checkpoint_ground_blocks_replace_with_indestructible_steel_on_collapse() {
+        let mut raw = vec![vec![0u8; 10]; 6];
+        for cell in &mut raw[1][1..=8] {
+            *cell = 1; // dirt floor at row 1
+        }
+        raw[1][4] = 2; // brick directly under checkpoint (4, 2)
+        let level = LevelData {
+            width: 10,
+            height: 6,
+            spawn_tile: (1, 2),
+            meta: crate::level::LevelMeta::default(),
+            fg_lines: vec![],
+            bg_lines: vec![],
+            raw_terrain: raw,
+            raw_back: vec![vec![0; 10]; 6],
+            doodads: vec![crate::level::Doodad {
+                x: 4,
+                y: 2,
+                dtype: 3, // CheckPoint
+                variation: 0,
+            }],
+            triggers: vec![],
+        };
+        let mut grid = TerrainGrid::from_level(&level);
+        assert!(grid.steel_on_collapse.contains(&(3, 1)));
+        assert!(grid.steel_on_collapse.contains(&(4, 1)));
+        assert!(grid.steel_on_collapse.contains(&(5, 1)));
+        assert!(!grid.steel_on_collapse.contains(&(2, 1)));
+        assert!(!grid.steel_on_collapse.contains(&(6, 1)));
+
+        // Blast right underneath the checkpoint: all 3 supporting tiles turn
+        // into indestructible Steel (13), while outer dirt turns to air (0).
+        let center = Vec2::new(4.0 * TILE, 1.0 * TILE);
+        let carved = carve_terrain_circle(&mut grid, Some(&level), center, 36.0);
+        assert!(carved.changed);
+        assert_eq!(grid.raw(2, 1), 0, "outer dirt destroyed");
+        assert_eq!(grid.raw(3, 1), 13, "left checkpoint support becomes Steel");
+        assert_eq!(
+            grid.raw(4, 1),
+            13,
+            "center checkpoint support becomes Steel"
+        );
+        assert_eq!(grid.raw(5, 1), 13, "right checkpoint support becomes Steel");
+        assert_eq!(grid.raw(6, 1), 0, "outer dirt destroyed");
+
+        // Follow-up explosions and bullet damage leave the 3 Steel tiles solid.
+        let mut hp = TerrainHealth::from_grid(&grid);
+        let _ = carve_terrain_circle(&mut grid, Some(&level), center, 48.0);
+        assert_eq!(
+            damage_terrain_cell(&mut grid, &mut hp, 4, 1, 999),
+            CellDamageResult::None
+        );
+        assert_eq!(grid.raw(3, 1), 13);
+        assert_eq!(grid.raw(4, 1), 13);
+        assert_eq!(grid.raw(5, 1), 13);
+        assert!(grid.is_solid(3, 1) && grid.is_solid(4, 1) && grid.is_solid(5, 1));
     }
 }

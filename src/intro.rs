@@ -526,6 +526,7 @@ mod tests {
             height: 20,
             cells,
             back: vec![vec![0u8; 20]; 20],
+            ..default()
         };
 
         let mut app = App::new();
