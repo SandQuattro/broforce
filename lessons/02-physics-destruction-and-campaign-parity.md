@@ -1,0 +1,46 @@
+# Lesson 2: Physics, Destruction, Prefab Gibs, and Multi-Level Campaign Parity
+
+Key findings verified directly against decompiled `Assembly-CSharp.dll` (`make decompile` -> gitignored `assets/local/decompiled/`) and live runtime captures.
+
+## 1. Decompile Once, Inspect Directly
+
+- Instead of re-running ad-hoc CIL disassemblers, run `make decompile` (`ilspycmd` via Homebrew .NET with `DOTNET_ROOT="$(brew --prefix dotnet)/libexec" DOTNET_ROLL_FORWARD=Major`) to dump all 1,931 `.cs` files into `assets/local/decompiled/`.
+- Always check the actual C# class (`TestVanDammeAnim.cs`, `HeroTransport.cs`, `CheckPoint.cs`, `Cage.cs`, `Block.cs`, `Map.cs`, `Doodad.cs`, `TriggerManager.cs`) before tuning constants or guessing edge-case behavior.
+
+## 2. Prefab Extraction Pitfall: `DoodadPiece` Hidden Gibs & Odd-Width Rounding
+
+- Many Unity doodad prefabs (e.g. `DoodadSkullonSpike1`, `DoodadSkullonSpike2`) embed **inactive `DoodadPiece` gib children** (`m_IsActive == 0`) rotated 90° that are only enabled when the prop shatters (`Doodad.DropGibs`).
+- Never composite inactive child `GameObject`s or `DoodadPiece` components into static prefab sprites — filter on active hierarchy (`m_IsActive != 0`) and skip `DoodadPiece` in `scripts/extract_level1_prefabs.py`.
+- For odd-width `SpriteSM` pieces, avoid truncating half-widths before offsetting; preserve exact world bounds so sprites sit flush on cell centers.
+
+## 3. Movement Parity: Variable Jump Height, Ladders, and One-Way Platforms
+
+- **Hold-to-jump (`TestVanDammeAnim.RunJumping`):** jump height is NOT a single impulse. Tap-jumping reaches `~30.7 px`, while holding Jump maintains upward `jumpTime` boost up to **`~58 px`** (clearing 3-tile ledges cleanly).
+- **Ladder-top exit (`TestVanDammeAnim.ClimbLadder`):** exiting the top of a ladder applies a `0.07 s` upward hop so the hero steps smoothly onto the ledge, and ladder tops act as **one-way platforms** (`layer 15: Platform`) so bros stand on top of ladders without falling back down unless holding Down.
+- **One-way `Platform` colliders (`HeroTransport`):** the intro truck prefab has three distinct `layer 15: Platform` `BoxCollider`s relative to `(truck.x, truck.y)` — canopy roof (`x in [-15, 35], top = +47`), cab roof (`x in [-40, -15], top = +44`), and rear tailgate (`x in [21.525, 47.075], top = +20.1`). Heroes jump upward through them, step smoothly across the 3 px cab-to-canopy step, land when descending, and drop through when holding Down. The truck itself also falls under `700 px/s²` gravity (`HeroTransport.RunFalling`) if terrain under its 5 ground probes (`-32, -16, 0, +16, +32`) is destroyed.
+
+## 4. Preventing Floating Objects on Destructible Terrain
+
+Original Broforce uses **three distinct mechanisms** depending on object type — never lump them together:
+
+1. **Structural protection (`replaceOnCollapse = true; replacementBlockType = GroundType.Steel`):**
+   - Used by `CheckPoint` (3 blocks directly beneath: `X-16, X, X+16`), `SuperCheckpoint` (2 blocks), `ZiplinePoint`, `Switch`, `TeleportDoor`, Perk Shop terminals, and `LevelEventActionType.CollapseToSteel`.
+   - When any protected ground tile collapses (from explosions, bullets, melee, fire, bridge crumble, or overhead crumble), `Block.DestroyBlockInternal` replaces it with indestructible riveted **`Steel`** (`Steel.png`, `raw = 13`) instead of air. Flags never float and players always retain a respawn pad.
+   - Because the tile stays solid (`13`), neither `DelayedCollapseAbove` nor `CrumbleBridge` should treat it as an empty hole.
+2. **Physical falling & crushing (`Cage.cs` + `FallingBlock`):**
+   - A 2×2 `Cage` rests on two ground columns (`center.x - 8` and `center.x + 8`, bottom `center.y - 16`). When **both** supporting columns become empty, `Cage.StartFalling()` accelerates downward at **`1000 px/s²`** (terminal `-1200 px/s`), carries the caged `RescueBro` and `SaveMe!` bubble inside, crushes enemies underneath, and **shatters open on ground impact** (`DamageType.Crush`) with camera shake (`0.22`) to free the Hobro.
+   - Grounded Mook corpses (`RunDeadGravity`) also unground when the floor beneath them breaks and gib into flying flesh/blood particles on hard impact (`vel.y <= -350`) or nearby blasts.
+3. **Terrain-attached decorative doodads (`Doodad.cs` + `DoodadScaffolding.cs`):**
+   - Surface props (`trees`, `bushes`, `skull stakes`, `crates`, `indoor props`, `doors`) attach downward up to `48 px` (3 tiles); `DoodadScaffolding` attaches to ground below, side walls, or stacked scaffolding beneath it.
+   - Losing all original supports — or taking a nearby explosion (for breakable props) — triggers `Doodad.Collapse()` permanently (recorded in `TerrainGrid.collapsed_doodads`) and emits wood/foliage debris gibs (`WoodDebris` / `FoliageDebris`) and `TileBreakWood` SFX.
+
+## 5. Binary `Campaign` / `MapData` / `TriggerInfo` Extraction
+
+- Campaign `TextAsset`s (`WM_*` in `StreamingAssets`) are raw binary starting with `uint32 0x907E824A` (`2424244810`) followed by `Campaign.Deserialize`.
+- **Never** read them from UTF-8-decoded dumps (`assets/local/all/text/`), which corrupt high bytes (`> 0x7F`). Always read raw bytes directly through `UnityPy` via `.encode("utf-8", "surrogateescape")` (as in `scripts/extract_campaigns.py`).
+- Never hardcode `Level1a` geometry: truck/hero start comes from `Map.FindStartLocation` (scan `col = 0` top-down for first solid tile after air, `x = 80`), and the final checkpoint that summons the extraction chopper is the checkpoint **closest to `PureEvil` (Satan)** — not the rightmost `x`, which breaks on vertical levels (`Level2b`, `Level2`).
+
+## 6. Bevy 0.20 Pitfalls Caught Along the Way
+
+- **B0001 query conflicts:** any system holding multiple queries over `Transform` (e.g. `update_falling_cages` mutating `Cage`, `Rescue`, and `SaveMeBubble` transforms while reading `Mook`/`PureEvil` transforms) MUST pair every query with mutually disjoint `With`/`Without` filters.
+- **Offscreen capture verification:** always verify gameplay & visual changes against `./target/release/broforce-rs` (`BF_SCREENSHOT`, `BF_CAM`, `BF_SPAWN_AT`, `BF_BLAST`, `BF_LEVEL`), not unit tests alone.

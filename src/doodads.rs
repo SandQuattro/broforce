@@ -104,6 +104,8 @@ pub struct Cage {
     pub broken: bool,
     pub bubble: Option<Entity>,
     pub hobro: Option<Entity>,
+    pub falling: bool,
+    pub vel_y: f32,
 }
 
 /// `RescueBro` state machine for the Hobro inside a cage:
@@ -414,6 +416,8 @@ fn spawn_cage_or_checkpoint(
                     broken: false,
                     bubble: Some(bubble),
                     hobro: Some(hobro_entity),
+                    falling: false,
+                    vel_y: 0.0,
                 },
             ));
         }
@@ -431,6 +435,8 @@ fn spawn_cage_or_checkpoint(
                         broken: true,
                         bubble: None,
                         hobro: None,
+                        falling: false,
+                        vel_y: 0.0,
                     },
                 ));
             }
@@ -2655,6 +2661,210 @@ pub fn update_falling_blocks(
     }
 }
 
+/// `Cage.Update` + `Cage.ClampToGround`: when BOTH ground columns beneath a
+/// 2x2 cage (`center.x - 8` and `center.x + 8`, bottom `center.y - 16`) are
+/// destroyed, the cage falls with gravity (`1000 px/s^2`, terminal `-1200`),
+/// carries its Hobro + `SaveMe!` bubble downward, crushes enemies underneath,
+/// and shatters open on ground impact to free the Hobro (`Cage.cs:165-200`).
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn update_falling_cages(
+    mut commands: Commands,
+    time: Res<Time>,
+    cutscene: Option<Res<CutsceneState>>,
+    fail: Option<Res<crate::flow::MissionFail>>,
+    grid: Res<TerrainGrid>,
+    mut shake: Option<ResMut<crate::vfx::CameraShake>>,
+    mut stats: Option<ResMut<crate::menu::MissionStats>>,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    mut cages: Query<
+        (Entity, &mut Cage, &mut Transform, &mut Visibility),
+        (
+            Without<Rescue>,
+            Without<SaveMeBubble>,
+            Without<Mook>,
+            Without<PureEvil>,
+        ),
+    >,
+    mut rescues: Query<
+        (&mut Rescue, &mut Transform),
+        (
+            Without<Cage>,
+            Without<SaveMeBubble>,
+            Without<Mook>,
+            Without<PureEvil>,
+        ),
+    >,
+    mut bubbles: Query<
+        &mut Transform,
+        (
+            With<SaveMeBubble>,
+            Without<Cage>,
+            Without<Rescue>,
+            Without<Mook>,
+            Without<PureEvil>,
+        ),
+    >,
+    mut mooks: Query<
+        (Entity, &mut Mook, &Transform),
+        (
+            Without<Cage>,
+            Without<Rescue>,
+            Without<SaveMeBubble>,
+            Without<PureEvil>,
+        ),
+    >,
+    mut evils: Query<
+        (Entity, &mut PureEvil, Option<&mut SatanAi>, &Transform),
+        (
+            Without<Cage>,
+            Without<Rescue>,
+            Without<SaveMeBubble>,
+            Without<Mook>,
+        ),
+    >,
+) {
+    if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
+        return;
+    }
+    let dt = time.delta_secs().clamp(0.0, 0.0334);
+
+    let find_ground_top = |cx: f32, from_bottom: f32, to_bottom: f32| -> Option<f32> {
+        let mut best: Option<f32> = None;
+        for probe_x in [cx - 8.0, cx + 8.0] {
+            let col = ((probe_x + TILE * 0.5) / TILE).floor() as i32;
+            let row_hi = ((from_bottom + 2.0 + TILE * 0.5) / TILE).floor() as i32;
+            let row_lo = ((to_bottom - 2.0 + TILE * 0.5) / TILE).floor() as i32;
+            for row in (row_lo..=row_hi).rev() {
+                if grid.is_solid(col, row) {
+                    let top = row as f32 * TILE + TILE * 0.5;
+                    if top <= from_bottom + 2.0 && top >= to_bottom - 0.5 {
+                        best = Some(best.map_or(top, |b| b.max(top)));
+                        break;
+                    }
+                }
+            }
+        }
+        best
+    };
+
+    for (cage_ent, mut cage, mut tf, mut vis) in &mut cages {
+        if *vis == Visibility::Hidden {
+            continue;
+        }
+        let cx = tf.translation.x;
+        let bottom = tf.translation.y - 16.0;
+
+        if !cage.falling {
+            let supported = [cx - 8.0, cx + 8.0].iter().any(|&px| {
+                let col = ((px + TILE * 0.5) / TILE).floor() as i32;
+                let row = ((bottom - 1.5 + TILE * 0.5) / TILE).floor() as i32;
+                grid.is_solid(col, row)
+            });
+            if !supported {
+                cage.falling = true;
+                cage.vel_y = 0.0;
+            } else {
+                continue;
+            }
+        }
+
+        cage.vel_y = (cage.vel_y - 1000.0 * dt).max(-1200.0);
+        let desired_dy = cage.vel_y * dt;
+        let hit_top = find_ground_top(cx, bottom, bottom + desired_dy);
+        let actual_dy = match hit_top {
+            Some(top) => top - bottom,
+            None => desired_dy,
+        };
+        tf.translation.y += actual_dy;
+
+        // Keep caged Hobro and `SaveMe!` bubble aligned inside the falling cage.
+        if let Some(hobro) = cage.hobro
+            && let Ok((r, mut rtf)) = rescues.get_mut(hobro)
+            && !r.freed
+        {
+            rtf.translation.y += actual_dy;
+        }
+        if let Some(bubble) = cage.bubble
+            && let Ok(mut btf) = bubbles.get_mut(bubble)
+        {
+            btf.translation.y += actual_dy;
+        }
+
+        let pos = tf.translation.truncate();
+        // Crush alive Mooks underneath the falling cage!
+        for (me, mut mook, mtf) in &mut mooks {
+            if !mook.alive {
+                continue;
+            }
+            let mpos = mtf.translation.truncate();
+            if (pos.x - mpos.x).abs() <= 18.0 && (pos.y - mpos.y).abs() <= 18.0 {
+                mook.alive = false;
+                commands.entity(mook.gun).try_despawn();
+                commands.entity(me).try_despawn();
+                if let Some(st) = stats.as_deref_mut() {
+                    st.kills += 1;
+                }
+                emit_sfx(&mut sfx, Sfx::MookDeath);
+                emit_sfx(&mut sfx, Sfx::GibSplat);
+                emit_vfx(
+                    &mut vfx,
+                    VfxEvent::GibSplat {
+                        pos: mpos,
+                        vel: Vec2::new(0.0, cage.vel_y * 0.4),
+                    },
+                );
+            }
+        }
+        // Bonk Satan if a cage drops on his head!
+        for (ee, mut evil, sai, etf) in &mut evils {
+            if !evil.alive || sai.is_some_and(|s| s.invuln > 0.0) {
+                continue;
+            }
+            if etf.translation.truncate().distance(pos) <= 22.0 {
+                evil.health -= 20;
+                if evil.health <= 0 {
+                    evil.alive = false;
+                    commands.entity(ee).try_despawn();
+                    emit_sfx(&mut sfx, Sfx::SatanDeath);
+                    emit_sfx(&mut sfx, Sfx::GibSplat);
+                }
+            }
+        }
+
+        if hit_top.is_some() {
+            cage.falling = false;
+            cage.vel_y = 0.0;
+            if let Some(sh) = shake.as_deref_mut() {
+                sh.add(0.22);
+            }
+            emit_sfx(&mut sfx, Sfx::TileBreakWood);
+            emit_vfx(&mut vfx, VfxEvent::WoodDebris { pos });
+            emit_vfx(&mut vfx, VfxEvent::CeilingDebris { pos, stone: true });
+            // `Cage.Update` (line 190): non-parachuted cage shatters open on
+            // impact, freeing the Hobro inside!
+            cage.broken = true;
+            *vis = Visibility::Hidden;
+            if let Some(bubble) = cage.bubble.take() {
+                commands.entity(bubble).try_despawn();
+            }
+            if let Some(hobro) = cage.hobro
+                && let Ok((mut r, _)) = rescues.get_mut(hobro)
+            {
+                r.freed = true;
+            }
+        } else if tf.translation.y < -64.0 {
+            if let Some(bubble) = cage.bubble.take() {
+                commands.entity(bubble).try_despawn();
+            }
+            if let Some(hobro) = cage.hobro.take() {
+                commands.entity(hobro).try_despawn();
+            }
+            commands.entity(cage_ent).try_despawn();
+        }
+    }
+}
+
 /// Steps [`FirePatch`] ground fires: emits flames, ignites Mooks into burning
 /// panic, burns through wooden bridges/crates, and spreads to neighbor tiles.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -4748,6 +4958,142 @@ mod tests {
         assert!(
             app.world().resource::<crate::terrain::TerrainDirty>().0,
             "FirePatch burns through wooden bridge plank underneath"
+        );
+    }
+
+    #[test]
+    fn cage_falls_crushes_mook_and_shatters_freeing_hobro_when_floor_breaks() {
+        use std::time::Duration;
+        let mut grid = TerrainGrid {
+            width: 10,
+            height: 10,
+            cells: vec![vec![0; 10]; 10],
+            back: vec![vec![0; 10]; 10],
+            ..default()
+        };
+        grid.cells[0].fill(1); // lower floor at y = 0 (top = 8)
+        grid.cells[4][4] = 1; // upper ledge under cage left col
+        grid.cells[4][5] = 1; // upper ledge under cage right col
+
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(grid);
+        app.insert_resource(crate::vfx::CameraShake::default());
+        app.add_message::<Sfx>();
+        app.add_message::<VfxEvent>();
+        app.add_systems(Update, update_falling_cages);
+
+        // Spawn cage resting on row 4 (top = 72 -> cage center y = 88, x = 4*16 + 8 = 72).
+        let hobro = app
+            .world_mut()
+            .spawn((
+                Sprite::default(),
+                Transform::from_xyz(72.0, 89.0, Z_DOODAD - 0.1),
+                Rescue {
+                    freed: false,
+                    vel_y: 0.0,
+                    state: 0,
+                    frame: 0,
+                    frame_counter: 0.0,
+                    timer: 0.0,
+                    done: false,
+                },
+            ))
+            .id();
+        let bubble = app
+            .world_mut()
+            .spawn((
+                Sprite::default(),
+                Transform::from_xyz(72.0, 108.0, Z_DOODAD + 0.5),
+                SaveMeBubble {
+                    timer: 0.0,
+                    anim: 0.0,
+                },
+            ))
+            .id();
+        let cage = app
+            .world_mut()
+            .spawn((
+                Sprite::default(),
+                Transform::from_xyz(72.0, 88.0, Z_DOODAD),
+                Visibility::Inherited,
+                Cage {
+                    broken: false,
+                    bubble: Some(bubble),
+                    hobro: Some(hobro),
+                    falling: false,
+                    vel_y: 0.0,
+                },
+            ))
+            .id();
+        // Mook patrolling on lower floor directly beneath the cage.
+        let gun = app.world_mut().spawn_empty().id();
+        let mook = app
+            .world_mut()
+            .spawn((
+                Sprite::default(),
+                Transform::from_xyz(72.0, 23.0, Z_DOODAD),
+                Mook {
+                    vel: Vec2::ZERO,
+                    facing: 1.0,
+                    grounded: true,
+                    frame: 0,
+                    frame_counter: 0.0,
+                    gun_frame: 0,
+                    fire_timer: 1.0,
+                    fire_anim: 0.0,
+                    alive: true,
+                    home_x: 72.0,
+                    patrol_dir: 1.0,
+                    gun,
+                    stun: 0.0,
+                },
+            ))
+            .id();
+
+        // While supported, cage stays put.
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_secs_f64(1.0 / 60.0));
+        app.update();
+        assert!(!app.world().entity(cage).get::<Cage>().unwrap().falling);
+
+        // Destroy both floor tiles beneath the cage -> cage falls, crushes Mook,
+        // lands on lower floor (top = 8 -> center = 24), shatters, and frees Hobro!
+        {
+            let mut g = app.world_mut().resource_mut::<TerrainGrid>();
+            g.cells[4][4] = 0;
+            g.cells[4][5] = 0;
+        }
+        for _ in 0..45 {
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(Duration::from_secs_f64(1.0 / 60.0));
+            app.update();
+        }
+        assert!(
+            app.world().get_entity(mook).is_err(),
+            "falling cage crushed the Mook underneath"
+        );
+        let c = app.world().entity(cage).get::<Cage>().unwrap();
+        assert!(c.broken, "cage shattered open on ground impact");
+        assert!(!c.falling, "cage settled on lower floor");
+        assert_eq!(
+            *app.world().entity(cage).get::<Visibility>().unwrap(),
+            Visibility::Hidden
+        );
+        let h = app.world().entity(hobro).get::<Rescue>().unwrap();
+        assert!(h.freed, "Hobro was freed when the falling cage shattered");
+        let h_y = app
+            .world()
+            .entity(hobro)
+            .get::<Transform>()
+            .unwrap()
+            .translation
+            .y;
+        assert!(
+            h_y < 40.0,
+            "Hobro fell down to the lower floor with the cage (y={h_y})"
         );
     }
 }

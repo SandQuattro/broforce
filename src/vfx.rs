@@ -419,6 +419,7 @@ pub enum VfxEvent {
     GibSplat { pos: Vec2, vel: Vec2 },
     BloodDrop { pos: Vec2, vel: Vec2 },
     WoodDebris { pos: Vec2 },
+    FoliageDebris { pos: Vec2, big: bool },
     TileChip { pos: Vec2, wood: bool, count: u8 },
     MuzzleFlash { pos: Vec2, facing: f32 },
     AlertBubble { pos: Vec2 },
@@ -1148,6 +1149,45 @@ pub fn spawn_vfx(
                             max_life: life,
                             half: Vec2::splat(3.0),
                             bounce: 0.4,
+                        },
+                    ));
+                }
+            }
+            VfxEvent::FoliageDebris { pos, big } => {
+                let count = if big { 9 } else { 5 };
+                for i in 0..count {
+                    if active_debris >= MAX_DEBRIS {
+                        break;
+                    }
+                    active_debris += 1;
+                    let ang = std::f32::consts::PI * (0.10 + next_unit(&mut rng) * 0.80);
+                    let spd = 65.0 + next_unit(&mut rng) * 125.0;
+                    let life = 0.65 + next_unit(&mut rng) * 0.55;
+                    let is_wood = big && i < 3;
+                    let img = if is_wood {
+                        sprites.wood_shrapnel.clone()
+                    } else {
+                        sprites.grass_shrapnel.clone()
+                    };
+                    let y_off = if big {
+                        next_unit(&mut rng) * 24.0
+                    } else {
+                        next_unit(&mut rng) * 8.0
+                    };
+                    commands.spawn((
+                        Sprite {
+                            image: img,
+                            custom_size: Some(Vec2::splat(if is_wood { 10.0 } else { 8.0 })),
+                            ..default()
+                        },
+                        Transform::from_xyz(pos.x, pos.y + y_off, next_z(&mut seq, 1.3)),
+                        DebrisParticle {
+                            vel: Vec2::new(ang.cos() * spd, ang.sin() * spd + 25.0),
+                            spin: (next_unit(&mut rng) * 2.0 - 1.0) * 10.0,
+                            life,
+                            max_life: life,
+                            half: Vec2::splat(2.0),
+                            bounce: 0.25,
                         },
                     ));
                 }

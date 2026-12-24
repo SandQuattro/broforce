@@ -416,6 +416,12 @@ pub struct TerrainGrid {
     /// each checkpoint (`(x-1, y-1)`, `(x, y-1)`, `(x+1, y-1)`) turn into
     /// indestructible `Steel` (`13`) when destroyed so flags never float in air.
     pub steel_on_collapse: HashSet<(usize, usize)>,
+    /// Indices into `LevelData::doodads` that have already collapsed
+    /// (`Doodad.Collapse`), so they never reappear on future terrain rebuilds.
+    pub collapsed_doodads: HashSet<usize>,
+    /// World positions + `dtype` of freshly collapsed decorative doodads queued
+    /// for gib/splinter VFX & wood-break SFX in `rebuild_terrain`.
+    pub pending_doodad_gibs: Vec<(Vec2, u16)>,
 }
 
 impl TerrainGrid {
@@ -443,6 +449,8 @@ impl TerrainGrid {
             cells: level.raw_terrain.clone(),
             back: level.raw_back.clone(),
             steel_on_collapse,
+            collapsed_doodads: HashSet::new(),
+            pending_doodad_gibs: Vec::new(),
         }
     }
 
@@ -1623,6 +1631,24 @@ pub fn carve_terrain_circle(
             }
         }
     }
+    // `Doodad.Damage` / `Doodad.Collapse`: explosions also shatter nearby
+    // breakable surface props (skull stakes, crates, bushes, indoor props, doors).
+    if let Some(lvl) = level {
+        for (i, d) in lvl.doodads.iter().enumerate() {
+            if !matches!(d.dtype, 11 | 12 | 13 | 26 | 40 | 46)
+                || grid.collapsed_doodads.contains(&i)
+            {
+                continue;
+            }
+            let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
+            if pos.distance(center) <= r + 6.0 {
+                grid.collapsed_doodads.insert(i);
+                grid.pending_doodad_gibs.push((pos, d.dtype));
+                out.changed = true;
+                out.wood = true;
+            }
+        }
+    }
     out
 }
 
@@ -1668,19 +1694,109 @@ pub fn update_falling_slabs(
     }
 }
 
+/// True if decorative doodad `d` still has its original terrain attachment
+/// (`Doodad.AttachDownwards` within 3 tiles / 48 px, plus side-block & stacked
+/// support for `DoodadScaffolding`, `dtype == 28`).
+fn is_decorative_doodad_type(dtype: u16) -> bool {
+    matches!(dtype, 11 | 12 | 13 | 14 | 26 | 28 | 40 | 46)
+}
+
+fn doodad_supported(level: &LevelData, grid: &TerrainGrid, d: &crate::level::Doodad) -> bool {
+    let orig_solid = |x: i32, y: i32| -> bool {
+        if x < 0 || y < 0 || (x as usize) >= level.width || (y as usize) >= level.height {
+            return false;
+        }
+        let raw = level.raw_terrain[y as usize][x as usize];
+        raw != 0 && raw != 6
+    };
+    if d.dtype == 28 {
+        // `DoodadScaffolding`: attaches to ground below or left/right walls, or
+        // another intact scaffolding piece directly beneath it.
+        let mut had_support = false;
+        let probes = [(d.x, d.y - 1), (d.x - 1, d.y), (d.x + 1, d.y)];
+        for (px, py) in probes {
+            if orig_solid(px, py) {
+                had_support = true;
+                if grid.is_solid(px, py) {
+                    return true;
+                }
+            }
+        }
+        for (j, other) in level.doodads.iter().enumerate() {
+            if other.dtype == 28 && other.x == d.x && other.y == d.y - 1 {
+                had_support = true;
+                if !grid.collapsed_doodads.contains(&j) {
+                    return true;
+                }
+            }
+        }
+        return !had_support;
+    }
+    // `Doodad.AttachDownwards`: raycast down up to 48 px (3 tiles) for the
+    // original supporting block.
+    for dy in 1..=3 {
+        let sy = d.y - dy;
+        if orig_solid(d.x, sy) {
+            return grid.is_solid(d.x, sy);
+        }
+    }
+    true
+}
+
+/// Scans decorative doodads whose supporting terrain collapsed, marks them
+/// collapsed (propagating upward through stacked scaffolding), and queues
+/// authentic wood/foliage debris gibs.
+pub fn collapse_unsupported_doodads(level: &LevelData, grid: &mut TerrainGrid) {
+    loop {
+        let mut any = false;
+        for (i, d) in level.doodads.iter().enumerate() {
+            if !is_decorative_doodad_type(d.dtype) || grid.collapsed_doodads.contains(&i) {
+                continue;
+            }
+            if !doodad_supported(level, grid, d) {
+                grid.collapsed_doodads.insert(i);
+                grid.pending_doodad_gibs
+                    .push((Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE), d.dtype));
+                any = true;
+            }
+        }
+        if !any {
+            break;
+        }
+    }
+}
+
 /// Re-renders all terrain after `destroy_terrain_circle` cleared cells.
+#[allow(clippy::too_many_arguments)]
 pub fn rebuild_terrain(
     mut commands: Commands,
     mut dirty: ResMut<TerrainDirty>,
     art: Res<L1TerrainSprites>,
-    grid: Res<TerrainGrid>,
+    mut grid: ResMut<TerrainGrid>,
     level: Res<LevelData>,
+    mut sfx: Option<ResMut<Messages<crate::audio::Sfx>>>,
+    mut vfx: Option<ResMut<Messages<crate::vfx::VfxEvent>>>,
     pieces: Query<Entity, With<TerrainPiece>>,
 ) {
     if !dirty.0 {
         return;
     }
     dirty.0 = false;
+    collapse_unsupported_doodads(&level, &mut grid);
+    for (pos, dtype) in grid.pending_doodad_gibs.drain(..) {
+        crate::audio::emit_sfx(&mut sfx, crate::audio::Sfx::TileBreakWood);
+        if matches!(dtype, 13 | 14) {
+            crate::vfx::emit_vfx(
+                &mut vfx,
+                crate::vfx::VfxEvent::FoliageDebris {
+                    pos,
+                    big: dtype == 14,
+                },
+            );
+        } else {
+            crate::vfx::emit_vfx(&mut vfx, crate::vfx::VfxEvent::WoodDebris { pos });
+        }
+    }
     for e in &pieces {
         commands.entity(e).try_despawn();
     }
@@ -1937,7 +2053,7 @@ pub fn spawn_terrain(
     }
 
     // Foreground doodads (trees, bushes, crates, ...) placed by Map.PlaceDoodad.
-    for d in &level.doodads {
+    for (doodad_idx, d) in level.doodads.iter().enumerate() {
         let (list, z) = match d.dtype {
             14 => (&art.trees, Z_FOREGROUND_DOODADS - 0.6),
             13 => (&art.tree_bushes, Z_FOREGROUND_DOODADS - 0.5),
@@ -1949,17 +2065,9 @@ pub fn spawn_terrain(
             26 => (&art.sets.doors, Z_FOREGROUND_DOODADS - 0.5),
             _ => continue,
         };
-        if list.is_empty() {
-            continue;
-        }
-        // Clear surface props whose original supporting terrain cell was blown up.
-        if d.dtype != 28
-            && d.x >= 0
-            && d.y > 0
-            && (d.x as usize) < level.width
-            && (d.y as usize) <= level.height
-            && level.raw_terrain[(d.y - 1) as usize][d.x as usize] != 0
-            && grid.raw(d.x, d.y - 1) == 0
+        if list.is_empty()
+            || grid.collapsed_doodads.contains(&doodad_idx)
+            || !doodad_supported(level, grid, d)
         {
             continue;
         }
@@ -2607,5 +2715,83 @@ mod tests {
         assert_eq!(grid.raw(4, 1), 13);
         assert_eq!(grid.raw(5, 1), 13);
         assert!(grid.is_solid(3, 1) && grid.is_solid(4, 1) && grid.is_solid(5, 1));
+    }
+
+    #[test]
+    fn decorative_doodads_collapse_with_gibs_on_support_loss_and_blast() {
+        let mut raw = vec![vec![0u8; 10]; 6];
+        for cell in &mut raw[1][1..=8] {
+            *cell = 1; // dirt floor at row 1
+        }
+        let level = LevelData {
+            width: 10,
+            height: 6,
+            spawn_tile: (1, 2),
+            meta: crate::level::LevelMeta::default(),
+            fg_lines: vec![],
+            bg_lines: vec![],
+            raw_terrain: raw,
+            raw_back: vec![vec![0; 10]; 6],
+            doodads: vec![
+                crate::level::Doodad {
+                    x: 2,
+                    y: 2,
+                    dtype: 14, // Tree above (2, 1)
+                    variation: 0,
+                },
+                crate::level::Doodad {
+                    x: 4,
+                    y: 2,
+                    dtype: 28, // Bottom scaffolding above (4, 1)
+                    variation: 0,
+                },
+                crate::level::Doodad {
+                    x: 4,
+                    y: 3,
+                    dtype: 28, // Stacked scaffolding above (4, 2)
+                    variation: 0,
+                },
+                crate::level::Doodad {
+                    x: 7,
+                    y: 2,
+                    dtype: 11, // Skull stake next to blast
+                    variation: 1,
+                },
+            ],
+            triggers: vec![],
+        };
+        let mut grid = TerrainGrid::from_level(&level);
+
+        // 1) Break floor under tree (2, 1) and stacked scaffolding (4, 1).
+        grid.collapse_cell(2, 1);
+        grid.collapse_cell(4, 1);
+        collapse_unsupported_doodads(&level, &mut grid);
+        assert!(grid.collapsed_doodads.contains(&0), "tree collapses");
+        assert!(
+            grid.collapsed_doodads.contains(&1),
+            "bottom scaffolding collapses"
+        );
+        assert!(
+            grid.collapsed_doodads.contains(&2),
+            "stacked scaffolding above collapses too"
+        );
+        assert!(
+            !grid.collapsed_doodads.contains(&3),
+            "supported skull stake untouched"
+        );
+        assert_eq!(grid.pending_doodad_gibs.len(), 3);
+
+        // 2) Direct explosion next to skull stake (7, 2) shatters it into gibs.
+        grid.pending_doodad_gibs.clear();
+        let blast = carve_terrain_circle(
+            &mut grid,
+            Some(&level),
+            Vec2::new(7.0 * TILE, 2.0 * TILE + 8.0),
+            12.0,
+        );
+        assert!(blast.changed);
+        assert!(grid.collapsed_doodads.contains(&3));
+        assert_eq!(grid.pending_doodad_gibs.len(), 1);
+        assert_eq!(grid.pending_doodad_gibs[0].1, 11);
     }
 }

@@ -380,6 +380,8 @@ mod tests {
                     broken: false,
                     hobro: Some(rescue_e),
                     bubble: None,
+                    falling: false,
+                    vel_y: 0.0,
                 },
                 Transform::from_xyz(640.0, 200.0, 0.0),
             ))
