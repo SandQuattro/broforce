@@ -1,14 +1,59 @@
-# Broforce-like (`broforce-rs`)
+# broforce-rs
 
-An exact from-scratch rewrite of Broforce in **Rust + Bevy `0.20.1`** for macOS (Apple Silicon / Metal) using locally extracted original prefabs, sprites, level data, and audio from `/Applications/Broforce.app` (OpenMW model — original game files are gitignored and never committed).
+**Broforce rebuilt from scratch in Rust + Bevy `0.20.1` for Apple Silicon.**
 
-## Current State
+Blow holes through jungle cliffs, collapse wooden bridges in domino chains, and drop iron cages onto enemy squads. Liberate four full campaign missions with all **48 playable bros**, running natively on Metal.
 
-- **Multi-level campaign (`WM_Intro`, Missions 1–4):** playable `Level1a` (Jungle Insertion), `Level1` (Bridge Ambush), `Level2b` (Fortress Ascent), and `Level2` (Iron Stronghold) extracted directly from the original `Campaign`/`MapData`/`TriggerInfo` binary assets (`scripts/extract_campaigns.py`). Includes patriotic Main Menu (`BROFORCE` logo, waving US flag, mission & 48-bro selectors, `music_menu.wav`), Pause Menu (`Esc`), byte-for-byte verified `Level1a` (`make verify-level`), dynamic `Map.FindStartLocation` truck/camera placement, `HeroTransport` intro with jagged horizontal swipe + speed-lines, cages + Hobro rescue + 3.55 s waving-flag cutscenes, checkpoints, Satan (`PureEvil`) boss fight, and extraction helicopter finale (`AREA LIBERATED` -> next mission progression with live `TIME | KILLS | BROS RESCUED` summary).
-- **Scripted `TriggerManager` (`src/triggers.rs`):** executes extracted `Area`, `OnScreen`, and `Time` triggers driving `Collapse`, `Burn`, `Explosion`, `SpawnMooks` (with parachute drops), `Bombardment`, `CameraMove`, and `LevelEvent` actions (e.g. the burning/collapsing bridge ambush on `Level1` and timed enemy drops on `Level2b`/`Level2`).
-- **Destructible world, enemies & environmental chaos:** circular explosion carving, bullet & knife melee terrain erosion with wall-graze chipping, passable dark collapsed backwalls, domino-collapsing wooden bridges, step-on `FallingBlock` slabs, indestructible `Steel`, `Tyre` & `Roof` blocks, flying `PropaneRocket` barrels, chain-detonating normal/oil/propane barrels, spreading `FirePatch` ground fires, blast-swaying jungle palms & bushes (`TreeFoliage.Shake`/`Update`), plus expanded enemies (`Mook`, sprinting/exploding `MookSuicide`, armored `MookBigGuy`, and `MookParachute` drops).
-- **All 48 playable bros (`0..47`) audited against `Assembly-CSharp.dll`:** cycle live with `Tab` or launch directly with `BF_BRO=<id>` / `BF_LEVEL=<0..3|slug>`. Every bro uses extracted body/gun/HUD/projectile/special sheets and faithful C# primary/special mechanics, cadences, recoil, shell casings, smoke/plasma trails, bullet deflection, charge attacks, reloads, and unique specials (including Bro in Black's `NoisyCricket` cyan sine beam + blue plasma blast + fullscreen `Quick Distortion Wobble` space-warp WGSL shader, Brominator & Bro Caesar spin-up miniguns, Brobocop's targeting lock-on system, BroDredd's 360°-steerable `RemoteRocket`, Cherry's mid-air downward hover gun, Brocketeer's jetpack hover, Indiana's whip + `.44 Magnum`, Ash's Boomstick reload + Chainsaw Rampage, Dirty Brory's 6-shot `.44 Magnum`, Burt Brommer's `.50 cal` Elephant Gun, and Lee Broxmas's 12-knife fan).
-- **Gore, VFX & Audio:** physics corpses that fall when floors break and gib into flying flesh chunks & blood droplets on high-speed impact or blasts, trauma screen shake, hitstop, fullscreen radial space-warp post-processing (`assets/shaders/distortion.wgsl`), reactive HUD portraits + offscreen `+1` rescue indicator, and 39 extracted original WAV SFX clips + dynamic action/boss/victory music & heli loop.
+Every sprite, prefab, sound effect, and binary mission map extracts locally from your own copy of `/Applications/Broforce.app` into gitignored `assets/local/` (OpenMW model). No original game files live in this repository.
+
+## Quick Start
+
+Requires macOS (Apple Silicon), Rust (`1.100.0` via `rust-toolchain.toml`), `uv`, and a local install of `/Applications/Broforce.app`.
+
+```bash
+make extract-assets  # pull sprites, 39 WAV clips, and WM_Intro missions into assets/local/
+make run             # build release and launch ./target/release/broforce-rs
+```
+
+Jump straight to any mission or bro from the terminal:
+
+```bash
+BF_LEVEL=1 BF_BRO=8 ./target/release/broforce-rs   # Bridge Ambush as Bro in Black
+```
+
+## What's Playable Today
+
+### Four Campaign Missions (`WM_Intro`)
+
+Parsed directly from the original binary `Campaign` and `MapData` files, with **Mission 1 (`Level1a`) verified byte-for-byte** against `/Applications/Broforce.app`:
+
+| # | Mission | Slug (`BF_LEVEL`) | Highlights |
+|---|---|---|---|
+| 1 | **Jungle Insertion** | `0` / `level1a` | Opening truck drop, bridge assault, fortress climb, rooftop Satan finale |
+| 2 | **Bridge Ambush** | `1` / `level1` | Scripted `Area` trigger ignites and collapses the main bridge in real time |
+| 3 | **Fortress Ascent** | `2` / `level2b` | Vertical `96×128` tower climb, suicide bombers, parachute reinforcements |
+| 4 | **Iron Stronghold** | `3` / `level2` | Underground brick bunker, propane tanks, multi-tier cages and patrols |
+
+### All 48 Bros — Audited Against `Assembly-CSharp.dll`
+
+Every bro (`0..47`) ships with original body, gun, portrait, projectile, and special sprites plus faithful C# weapon behavior. Cycle bros live with `Tab` or pick them in the Main Menu:
+
+- **Signature primaries:** Spin up Brominator and Bro Caesar's miniguns, or warp the screen with Bro in Black's `NoisyCricket` beam and WGSL shockwave shader. Fire Dirty Brory's 6-shot `.44 Magnum`, Burt Brommer's `.50 cal` Elephant Gun, Ash's Boomstick, Indiana's whip, and Cherry's hover gun.
+- **Unique specials:** Lock onto squads with Brobocop's targeting volley, steer BroDredd's `RemoteRocket` 360°, or unleash Ash's Chainsaw Rampage. Soar with Brocketeer's jetpack, throw Lee Broxmas's 12-knife fan, and trigger per-bro explosives and melee bursts.
+
+### Destructible Chaos & Movement Parity
+
+- **Terrain physics:** Explosion carving, bullet and knife erosion with wall-graze chipping, passable dark collapsed backwalls, domino-collapsing bridges, overhead ceiling crumble, and step-on `FallingBlock` slabs.
+- **No floating props:** Ground tiles beneath checkpoints convert into indestructible riveted `Steel` on collapse. Unsupported 2×2 cages drop under gravity, crush enemies below, and shatter open on impact to free the Hobro. Trees, bushes, skull stakes, crates, and stacked scaffolding break into native wood, metal, and foliage shrapnel.
+- **Fire, barrels & gore:** Normal, oil, and propane barrels chain-detonate and launch flying `PropaneRocket`s. Spreading `FirePatch` flames ignite troopers, jungle palms sway from blasts, and falling corpses gib into flesh chunks and blood drops.
+- **Tight platforming:** Variable hold-to-jump height, knife wall-climb, ladder-top exit hop with one-way ladder tops, and one-way roof and tailgate colliders on the intro truck.
+
+### Enemies, Triggers & Full Mission Loop
+
+- **Scripted triggers:** `Area`, `OnScreen`, and `Time` triggers execute collapses, fires, explosions, parachute drops, bombardments, and scripted camera pans.
+- **Enemy roster:** Patrolling and panicking `Mook`s, sprinting/exploding `MookSuicide` bombers, armored `MookBigGuy` bruisers, and `MookParachute` drops.
+- **Authentic Satan (`PureEvil`):** This unarmed comic villain blocks the final checkpoint and laughs maniacally on sight. When hit, he flees in panic and dies in his 22-frame demonic disintegration animation.
+- **Presentation & audio:** Includes a waving-flag Main Menu, Pause Menu (`Esc`), horizontal intro wipe with speed-lines, and 3.55 s bro rescue cutscenes. A reactive HUD portrait, `+1` offscreen cage indicator, `AREA LIBERATED` chopper finale (`TIME | KILLS | BROS RESCUED`), and 39 WAV clips complete the loop.
 
 ## Controls
 
@@ -23,37 +68,22 @@ An exact from-scratch rewrite of Broforce in **Rust + Bevy `0.20.1`** for macOS 
 | Pause / Menu | `Esc` | Start |
 | Respawn at checkpoint | `R` | Select |
 
-## Stack
-
-- macOS / Apple Silicon (Metal)
-- Rust: toolchain channel from `rust-toolchain.toml` (`1.100.0`), edition 2024
-- Bevy `0.20.1` (`Cargo.toml`, `Cargo.lock`)
-- Extractors: `uv run --with UnityPy --with Pillow python3 scripts/...`
-
 ## Commands
 
 ```bash
-make extract-assets  # extract assets/local (sprites, audio, WM_Intro levels) from /Applications/Broforce.app
-make extract-all     # dump ALL original Texture2D/AudioClip/TextAsset + manifest.json to assets/local/all/
-make decompile       # decompile Assembly-CSharp.dll into gitignored assets/local/decompiled/ (ilspycmd)
-make verify-level    # byte-for-byte verification of Level1a world against the original TextAsset
-make compare         # capture the live original via MCP and pixel-compare against our Level1a frame
-make check           # cargo fmt --check + clippy -D warnings + cargo test --locked
+make extract-assets  # extract sprites, audio WAVs, and WM_Intro missions from Broforce.app
+make extract-all     # dump the full Texture2D/AudioClip/TextAsset catalog into assets/local/all/
+make decompile       # decompile Assembly-CSharp.dll into assets/local/decompiled/ (ilspycmd)
+make verify-level    # byte-for-byte check of Level1a against the original TextAsset
+make compare         # pixel-compare our Level1a start frame against the live original via MCP
+make check           # cargo fmt --check + clippy -D warnings + 124 unit/e2e tests
 make build           # release build
-make run             # build release and run ./target/release/broforce-rs
+make run             # build release and launch ./target/release/broforce-rs
 ```
 
-## Layout
+## Architecture
 
-- `src/main.rs` — Bevy app setup, system chains, camera (`DefaultHalfWidth = 227`), fullscreen distortion plugin, offscreen capture hooks (`BF_SCREENSHOT`, `BF_CAM`, `BF_LEVEL`, `BF_BRO`, `BF_AUTO_FIRE`, `BF_AUTO_SPECIAL`).
-- `src/input.rs` — unified keyboard, mouse, and gamepad input (`PlayerInput`).
-- `src/level.rs` — campaign mission registry (`WM_Intro` 1–4), `LevelData` parser (`RAWFG`, `RAWBG`, `META`, `TRIGGER`/`ACTION`, doodads), and `Map.FindStartLocation` spawn/camera math.
-- `src/triggers.rs` — `TriggerManager` runtime (`Area`/`OnScreen`/`Time` -> `Collapse`/`Burn`/`Explosion`/`SpawnMooks`/`Bombardment`/`CameraMove`/`LevelEvent`).
-- `src/parallax.rs` — backdrop layers, exact `ParallaxFollow` math, and static swaying jungle palms.
-- `src/terrain.rs` — terrain grid, swept AABB collision, prefab rendering, domino bridge collapse, `FallingBlock` slabs, `Steel`/`PropaneBarrel`/`Tyre`/`Roof` blocks, and overhead crumble.
-- `src/player.rs` — all 48 bros: movement, variable jump height, ladder-top hop & one-way platforms, knife wall-climb, primary weapons, recoil, bullets, grenades, and unique specials.
-- `src/doodads.rs` — cages, checkpoints/flags, Mooks (`Regular`, `MookSuicide`, `MookBigGuy`, `MookParachute`), flying `PropaneRocket`s, falling/gibbing corpses, Satan boss AI, `FallingBlock` crushing, and spreading `FirePatch`es.
-- `src/vfx.rs` & `assets/shaders/distortion.wgsl` — explosions, smoke/plasma/beam VFX, gore particles, screen shake, hitstop, swaying foliage, and fullscreen space-warp shockwave shader.
-- `src/audio.rs` — 39 original WAV SFX with debounce + dynamic music controller.
-- `src/menu.rs`, `src/hud.rs`, `src/intro.rs`, `src/cutscene.rs`, `src/extraction.rs`, `src/flow.rs` — Main Menu (mission & bro selectors), Pause Menu, MissionStats, HUD, truck intro + swipe/speed-lines, 3.55 s waving-flag bro cutscenes, extraction helicopter + next-mission progression, and mission fail/restart loop.
-- `src/assets/` — `BRGA` loader and generated prefab tables (`bro_defs.rs`, `level1_prefabs.rs`, `terrain_*.rs`).
+- **Core loop & world:** `src/main.rs` (Bevy app, system chains, offscreen capture hooks), `src/input.rs`, `src/level.rs` (campaign registry and binary-extracted `.full` parser), `src/triggers.rs` (`TriggerManager`), `src/parallax.rs`, `src/terrain.rs`.
+- **Combat & AI:** `src/player.rs` (48 bros, physics, weapons, specials), `src/doodads.rs` (cages, checkpoints, Mooks, Satan, corpses, fire, falling blocks).
+- **VFX, audio & UI:** `src/vfx.rs` + `assets/shaders/distortion.wgsl`, `src/audio.rs`, `src/menu.rs`, `src/hud.rs`, `src/intro.rs`, `src/cutscene.rs`, `src/extraction.rs`, `src/flow.rs`.
+- **Assets & scripts:** `src/assets/` (`BRGA` loader + generated prefab tables) and `scripts/` (UnityPy extractors and byte-for-byte level verifier).
