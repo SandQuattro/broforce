@@ -8,6 +8,7 @@
 
 #![allow(clippy::type_complexity)]
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::assets::HudSprites;
@@ -158,6 +159,69 @@ pub struct Mook {
 
 #[derive(Component)]
 pub struct MookGun;
+
+/// Extended Mook runtime state for panic, burning, fire spread (`BurnOthers`),
+/// floor-collapse reaction, and fall damage (`Mook.FallDamage`).
+#[derive(Component, Default, Debug, Clone)]
+pub struct MookExtra {
+    pub panic: f32,
+    pub panic_dir: f32,
+    pub burning: f32,
+    pub burn_vfx: f32,
+    pub was_grounded: bool,
+    pub fall_start_y: f32,
+}
+
+/// Physics corpse launched away from fatal bullets/explosions; bounces off
+/// terrain, sprays blood droplets while airborne, and settles on the ground.
+#[derive(Component, Debug, Clone)]
+pub struct MookCorpse {
+    pub vel: Vec2,
+    pub life: f32,
+    pub grounded: bool,
+    pub blood_tick: f32,
+}
+
+/// Lively Satan (`PureEvil`) boss state (`Satan.AnimateRunning`, `BackSomersault`,
+/// `FadeInMysteriously`, `ShootOffEvilSpunk`).
+#[derive(Component, Debug, Clone)]
+pub struct SatanAi {
+    pub home_x: f32,
+    pub vel_x: f32,
+    pub facing: f32,
+    pub flee_dir: f32,
+    pub attack_cd: f32,
+    pub teleport_cd: f32,
+    pub invuln: f32,
+    pub run_frame: i32,
+    pub run_counter: f32,
+}
+
+impl SatanAi {
+    pub fn new(home_x: f32) -> Self {
+        Self {
+            home_x,
+            vel_x: 0.0,
+            facing: -1.0,
+            flee_dir: 1.0,
+            attack_cd: 1.6,
+            teleport_cd: 0.0,
+            invuln: 0.0,
+            run_frame: 0,
+            run_counter: 0.0,
+        }
+    }
+}
+
+#[derive(SystemParam)]
+pub struct EnemyClock<'w> {
+    pub cutscene: Option<Res<'w, CutsceneState>>,
+    pub fail: Option<Res<'w, crate::flow::MissionFail>>,
+    pub extraction: Option<Res<'w, ExtractionState>>,
+    pub time_slow: Option<Res<'w, crate::player::TimeSlow>>,
+    pub buffs: Option<Res<'w, crate::player::ActiveSpecialBuffs>>,
+    pub hitstop: Option<Res<'w, crate::vfx::HitStop>>,
+}
 
 #[derive(Component)]
 pub struct EnemyBullet {
@@ -377,6 +441,35 @@ fn spawn_pure_evil(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2, 
             taunt_frame: -1,
             anim_counter: 0.0,
         },
+        SatanAi::new(pos.x),
+    ));
+}
+
+fn spawn_mook_corpse(
+    commands: &mut Commands,
+    sprites: Option<&DoodadSprites>,
+    pos: Vec2,
+    impulse: Vec2,
+    facing: f32,
+) {
+    let Some(sprites) = sprites else {
+        return;
+    };
+    commands.spawn((
+        Sprite {
+            image: sprites.mook_body.clone(),
+            rect: Some(frame_rect(4, 0, 32.0)),
+            custom_size: Some(Vec2::splat(32.0)),
+            flip_x: facing < 0.0,
+            ..default()
+        },
+        Transform::from_xyz(pos.x, pos.y, Z_ENEMY - 0.3),
+        MookCorpse {
+            vel: impulse,
+            life: 5.0,
+            grounded: false,
+            blood_tick: 0.0,
+        },
     ));
 }
 
@@ -420,7 +513,14 @@ fn spawn_mook(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2, groun
         gun,
         stun: 0.0,
     };
-    commands.entity(body).insert(mook);
+    commands.entity(body).insert((
+        mook,
+        MookExtra {
+            was_grounded: true,
+            fall_start_y: ground_y,
+            ..Default::default()
+        },
+    ));
 }
 
 fn feet_of(transform: &Transform, offset_y: f32) -> Vec2 {
@@ -618,6 +718,7 @@ pub fn resolve_doodad_hits(
     mut commands: Commands,
     time: Option<Res<Time>>,
     grid: Option<Res<TerrainGrid>>,
+    sprites: Option<Res<DoodadSprites>>,
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
     extraction: Option<Res<ExtractionState>>,
@@ -631,8 +732,14 @@ pub fn resolve_doodad_hits(
         (With<Cage>, Without<Player>, Without<Rescue>),
     >,
     mut rescues: Query<&mut Rescue>,
-    mut mooks: Query<(Entity, &mut Mook, &Transform), (With<Mook>, Without<Player>)>,
-    mut evils: Query<(Entity, &mut PureEvil, &Transform), (With<PureEvil>, Without<Player>)>,
+    mut mooks: Query<
+        (Entity, &mut Mook, &Transform, Option<&mut MookExtra>),
+        (With<Mook>, Without<Player>),
+    >,
+    mut evils: Query<
+        (Entity, &mut PureEvil, &Transform, Option<&mut SatanAi>),
+        (With<PureEvil>, Without<Player>),
+    >,
 ) {
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;
@@ -720,7 +827,7 @@ pub fn resolve_doodad_hits(
                     }
                 }
             }
-            for (entity, mut mook, tf) in &mut mooks {
+            for (entity, mut mook, tf, mut extra) in &mut mooks {
                 if consumed || !mook.alive {
                     continue;
                 }
@@ -729,19 +836,57 @@ pub fn resolve_doodad_hits(
                     Vec2::new(9.0, 11.0) + bhalf,
                     sp,
                 ) {
-                    mook.alive = false;
-                    commands.entity(entity).try_despawn();
-                    commands.entity(mook.gun).try_despawn();
-                    emit_sfx(&mut sfx, Sfx::MookDeath);
-                    emit_sfx(&mut sfx, Sfx::GibSplat);
-                    emit_vfx(
-                        &mut vfx,
-                        VfxEvent::BloodBurst {
-                            pos: tf.translation.truncate(),
-                            count: 8,
-                            big: false,
-                        },
-                    );
+                    let is_fire =
+                        matches!(bullet.def.class, "FlameBullet" | "FlameShotgunProjectile");
+                    if is_fire
+                        && let Some(ex) = extra.as_deref_mut()
+                        && ex.burning <= 0.0
+                    {
+                        // Fire ignites Mook into panicked burning sprint before death!
+                        ex.burning = 1.6;
+                        ex.panic = 1.6;
+                        ex.panic_dir = if bullet.vel.x != 0.0 {
+                            bullet.vel.x.signum()
+                        } else {
+                            -mook.facing
+                        };
+                        emit_sfx(&mut sfx, Sfx::MookAlert);
+                        emit_vfx(
+                            &mut vfx,
+                            VfxEvent::FlamePuff {
+                                pos: tf.translation.truncate(),
+                            },
+                        );
+                    } else {
+                        mook.alive = false;
+                        let mpos = tf.translation.truncate();
+                        let dir = if bullet.vel.x.abs() > 1.0 {
+                            bullet.vel.x.signum()
+                        } else {
+                            -mook.facing
+                        };
+                        let impulse =
+                            Vec2::new(dir * (140.0 + bullet.def.damage as f32 * 18.0), 130.0);
+                        spawn_mook_corpse(
+                            &mut commands,
+                            sprites.as_deref(),
+                            mpos,
+                            impulse,
+                            mook.facing,
+                        );
+                        commands.entity(entity).try_despawn();
+                        commands.entity(mook.gun).try_despawn();
+                        emit_sfx(&mut sfx, Sfx::MookDeath);
+                        emit_sfx(&mut sfx, Sfx::GibSplat);
+                        emit_vfx(
+                            &mut vfx,
+                            VfxEvent::BloodBurst {
+                                pos: mpos,
+                                count: 8,
+                                big: false,
+                            },
+                        );
+                    }
                     any_hit = true;
                     hit_pos = sp;
                     bullet.pierce_left -= 1;
@@ -750,8 +895,11 @@ pub fn resolve_doodad_hits(
                     }
                 }
             }
-            for (entity, mut evil, tf) in &mut evils {
+            for (entity, mut evil, tf, mut sai) in &mut evils {
                 if consumed || !evil.alive || hit_evils.contains(&entity) {
+                    continue;
+                }
+                if sai.as_deref().is_some_and(|s| s.invuln > 0.0) {
                     continue;
                 }
                 if rect_contains(
@@ -770,8 +918,21 @@ pub fn resolve_doodad_hits(
                             &mut vfx,
                             VfxEvent::BloodBurst {
                                 pos: tf.translation.truncate(),
-                                count: 14,
+                                count: 16,
                                 big: true,
+                            },
+                        );
+                    } else if let Some(s) = sai.as_deref_mut() {
+                        // Taking a hit makes Satan flinch & flee in the knockback direction.
+                        if bullet.vel.x.abs() > 1.0 {
+                            s.flee_dir = bullet.vel.x.signum();
+                        }
+                        emit_vfx(
+                            &mut vfx,
+                            VfxEvent::BloodBurst {
+                                pos: tf.translation.truncate(),
+                                count: 3,
+                                big: false,
                             },
                         );
                     }
@@ -804,27 +965,176 @@ pub fn update_pure_evil(
     mut commands: Commands,
     time: Res<Time>,
     grid: Option<Res<TerrainGrid>>,
-    cutscene: Option<Res<CutsceneState>>,
-    fail: Option<Res<crate::flow::MissionFail>>,
+    sprites: Option<Res<DoodadSprites>>,
+    clock: EnemyClock,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     player_q: Query<&Transform, (With<Player>, Without<PureEvil>)>,
-    mut evil_q: Query<(Entity, &mut PureEvil, &mut Transform, &mut Sprite)>,
+    mut evil_q: Query<(
+        Entity,
+        &mut PureEvil,
+        Option<&mut SatanAi>,
+        &mut Transform,
+        &mut Sprite,
+    )>,
 ) {
-    if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
+    if clock.cutscene.is_some_and(|c| c.active)
+        || clock.fail.is_some_and(|f| f.active)
+        || clock.hitstop.is_some_and(|h| h.active())
+    {
         return;
     }
-    let dt = time.delta_secs().clamp(0.0, 0.05);
+    let slow = if clock.time_slow.is_some_and(|ts| ts.timer > 0.0) {
+        0.25
+    } else {
+        1.0
+    };
+    let dt = time.delta_secs().clamp(0.0, 0.05) * slow;
     let player_pos = player_q.single().ok().map(|tf| tf.translation.truncate());
-    for (entity, mut evil, mut tf, mut sprite) in &mut evil_q {
+    for (entity, mut evil, mut ai_opt, mut tf, mut sprite) in &mut evil_q {
         if !evil.alive {
             continue;
         }
+        let mut feet = feet_of(&tf, SPRITE_OFFSET_Y);
+        let mut running = false;
+
+        if let Some(ai) = ai_opt.as_deref_mut() {
+            if ai.invuln > 0.0 {
+                ai.invuln = (ai.invuln - dt).max(0.0);
+                sprite.color = Color::srgba(1.0, 0.5, 0.85, 0.65);
+            } else if sprite.color != Color::WHITE {
+                sprite.color = Color::WHITE;
+            }
+            if ai.teleport_cd > 0.0 {
+                ai.teleport_cd = (ai.teleport_cd - dt).max(0.0);
+            }
+            let dist_to_player = player_pos
+                .map(|p| p.distance(tf.translation.truncate()))
+                .unwrap_or(9999.0);
+            let engaged = dist_to_player < 260.0 || evil.health < 8;
+
+            // `Satan.FadeInMysteriously`: shadow teleport across the roof when hurt below 50% HP.
+            if engaged
+                && evil.health <= 4
+                && ai.teleport_cd <= 0.0
+                && let Some(grid) = grid.as_deref()
+            {
+                let old_center = tf.translation.truncate();
+                let side = if feet.x > ai.home_x { -1.0 } else { 1.0 };
+                let mut target_x = ai.home_x + side * 64.0;
+                for step in (1..=4).rev() {
+                    let cand = ai.home_x + side * (16.0 * step as f32);
+                    if standing_on_solid(grid, Vec2::new(cand, feet.y), MOOK_HALF.x) {
+                        target_x = cand;
+                        break;
+                    }
+                }
+                emit_vfx(&mut vfx, VfxEvent::FlamePuff { pos: old_center });
+                feet.x = target_x;
+                tf.translation.x = target_x;
+                ai.invuln = 0.4;
+                ai.teleport_cd = 4.5;
+                ai.vel_x = 0.0;
+                emit_sfx(&mut sfx, Sfx::SatanLaugh);
+                emit_vfx(
+                    &mut vfx,
+                    VfxEvent::FlamePuff {
+                        pos: Vec2::new(target_x, feet.y + SPRITE_OFFSET_Y),
+                    },
+                );
+            }
+
+            if engaged {
+                // Flee / pace across the fortress roof and somersault-hop if cornered.
+                if let Some(pp) = player_pos {
+                    let dx = pp.x - feet.x;
+                    if dx.abs() < 75.0 {
+                        ai.flee_dir = if dx >= 0.0 { -1.0 } else { 1.0 };
+                        if let Some(grid) = grid.as_deref()
+                            && standing_on_solid(grid, feet, MOOK_HALF.x)
+                            && evil.vel_y == 0.0
+                            && dx.abs() < 42.0
+                        {
+                            // `Satan.BackSomersault` escape hop!
+                            evil.vel_y = 205.0;
+                        }
+                    } else if (feet.x - ai.home_x).abs() > 72.0 {
+                        ai.flee_dir = (ai.home_x - feet.x).signum();
+                    }
+                    ai.facing = if dx.abs() > 4.0 {
+                        dx.signum()
+                    } else {
+                        ai.flee_dir
+                    };
+                }
+                ai.vel_x = ai.flee_dir * 78.0;
+                running = true;
+
+                // `Satan.ShootOffEvilSpunk`: hurls 3 crimson hellfire orbs toward hero.
+                ai.attack_cd -= dt;
+                if ai.attack_cd <= 0.0
+                    && let Some(pp) = player_pos
+                    && let Some(sp) = sprites.as_deref()
+                    && dist_to_player < 250.0
+                {
+                    ai.attack_cd = 2.1;
+                    evil.taunt_frame = 0;
+                    evil.anim_counter = 0.0;
+                    emit_sfx(&mut sfx, Sfx::SatanLaugh);
+                    let origin = feet + Vec2::new(ai.facing * 10.0, 12.0);
+                    let base_dir = (pp - origin).normalize_or_zero();
+                    for ang in [-0.22_f32, 0.0, 0.22] {
+                        let v = Vec2::from_angle(ang).rotate(base_dir) * (ENEMY_BULLET_SPEED * 0.9);
+                        commands.spawn((
+                            EnemyBullet {
+                                vel: v,
+                                life: ENEMY_BULLET_LIFE * 1.15,
+                            },
+                            Sprite {
+                                image: sp.bullet.clone(),
+                                rect: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
+                                custom_size: Some(Vec2::splat(15.0)),
+                                color: Color::srgb(1.0, 0.2, 0.45),
+                                flip_x: v.x < 0.0,
+                                ..default()
+                            },
+                            Transform::from_xyz(origin.x, origin.y, Z_ENEMY_BULLET),
+                        ));
+                    }
+                    emit_vfx(&mut vfx, VfxEvent::FlamePuff { pos: origin });
+                }
+            } else {
+                ai.vel_x = 0.0;
+            }
+            sprite.flip_x = ai.facing < 0.0;
+        }
+
         if let Some(grid) = grid.as_deref() {
-            let feet = feet_of(&tf, SPRITE_OFFSET_Y);
-            if !standing_on_solid(grid, feet, MOOK_HALF.x) || evil.vel_y != 0.0 {
-                evil.vel_y = (evil.vel_y - MOOK_GRAVITY * dt).max(MOOK_MAX_FALL);
-                let (moved, _, hit_y) =
-                    move_and_collide(grid, feet, MOOK_HALF, Vec2::new(0.0, evil.vel_y * dt));
+            let vx = ai_opt.as_deref().map(|a| a.vel_x).unwrap_or(0.0);
+            let grounded_before = standing_on_solid(grid, feet, MOOK_HALF.x);
+            if !grounded_before || evil.vel_y != 0.0 || vx.abs() > 0.1 {
+                if !grounded_before || evil.vel_y != 0.0 {
+                    evil.vel_y = (evil.vel_y - MOOK_GRAVITY * dt).max(MOOK_MAX_FALL);
+                }
+                let (moved, hit_x, hit_y) =
+                    move_and_collide(grid, feet, MOOK_HALF, Vec2::new(vx * dt, evil.vel_y * dt));
+                if let Some(ai) = ai_opt.as_deref_mut() {
+                    if hit_x {
+                        ai.flee_dir = -ai.flee_dir;
+                        ai.vel_x = 0.0;
+                    } else if grounded_before
+                        && vx.abs() > 1.0
+                        && !standing_on_solid(
+                            grid,
+                            Vec2::new(moved.x + vx.signum() * 8.0, moved.y),
+                            MOOK_HALF.x,
+                        )
+                    {
+                        // Don't accidentally walk off the roof edge while pacing.
+                        ai.flee_dir = -ai.flee_dir;
+                        ai.vel_x = 0.0;
+                    }
+                }
                 tf.translation.x = moved.x;
                 tf.translation.y = moved.y + SPRITE_OFFSET_Y;
                 if hit_y && evil.vel_y < 0.0 {
@@ -855,6 +1165,14 @@ pub fn update_pure_evil(
             } else {
                 sprite.rect = Some(frame_rect(0, 0, 32.0));
             }
+        } else if running && let Some(ai) = ai_opt.as_deref_mut() {
+            ai.run_counter += dt;
+            while ai.run_counter >= 0.0445 {
+                ai.run_counter -= 0.0445;
+                ai.run_frame += 1;
+            }
+            let col = (ai.run_frame.max(0) % 8) as usize;
+            sprite.rect = Some(frame_rect(col, 1, 32.0));
         } else {
             evil.taunt_timer -= dt;
             sprite.rect = Some(frame_rect(0, 0, 32.0));
@@ -875,11 +1193,7 @@ pub fn update_mooks(
     time: Res<Time>,
     grid: Res<TerrainGrid>,
     sprites: Res<DoodadSprites>,
-    cutscene: Option<Res<CutsceneState>>,
-    fail: Option<Res<crate::flow::MissionFail>>,
-    extraction: Option<Res<ExtractionState>>,
-    time_slow: Option<Res<crate::player::TimeSlow>>,
-    buffs: Option<Res<crate::player::ActiveSpecialBuffs>>,
+    clock: EnemyClock,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     player_q: Query<(&Transform, Option<&PlayerIntro>, Option<&PlayerLife>), With<Player>>,
@@ -893,7 +1207,13 @@ pub fn update_mooks(
         ),
     >,
     mut mook_q: Query<
-        (Entity, &mut Mook, &mut Transform, &mut Sprite),
+        (
+            Entity,
+            &mut Mook,
+            Option<&mut MookExtra>,
+            &mut Transform,
+            &mut Sprite,
+        ),
         (With<Mook>, Without<MookGun>, Without<Player>),
     >,
     mut gun_q: Query<
@@ -901,17 +1221,20 @@ pub fn update_mooks(
         (With<MookGun>, Without<Mook>, Without<Player>),
     >,
 ) {
-    if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
+    if clock.cutscene.is_some_and(|c| c.active)
+        || clock.fail.is_some_and(|f| f.active)
+        || clock.hitstop.is_some_and(|h| h.active())
+    {
         return;
     }
-    let slow = if time_slow.is_some_and(|ts| ts.timer > 0.0) {
+    let slow = if clock.time_slow.is_some_and(|ts| ts.timer > 0.0) {
         0.25
     } else {
         1.0
     };
     let dt = time.delta_secs().clamp(0.0, 0.0334) * slow;
-    let boarded = extraction.is_some_and(|e| e.is_boarded());
-    let stealthed = buffs.is_some_and(|b| b.stealth_timer > 0.0);
+    let boarded = clock.extraction.is_some_and(|e| e.is_boarded());
+    let stealthed = clock.buffs.is_some_and(|b| b.stealth_timer > 0.0);
     let mut targets: Vec<Vec2> = Vec::new();
     if !boarded
         && !stealthed
@@ -924,20 +1247,100 @@ pub fn update_mooks(
     for tf in &decoy_q {
         targets.push(feet_of(tf, SPRITE_OFFSET_Y));
     }
-    for (entity, mut mook, mut tf, mut sprite) in &mut mook_q {
+
+    // Collect currently burning Mook positions for `Mook.BurnOthers` fire spread.
+    let burning_positions: Vec<(Entity, Vec2)> = mook_q
+        .iter()
+        .filter(|(_, m, ex, _, _)| m.alive && ex.as_deref().is_some_and(|e| e.burning > 0.0))
+        .map(|(e, _, _, tf, _)| (e, tf.translation.truncate()))
+        .collect();
+
+    for (entity, mut mook, mut extra, mut tf, mut sprite) in &mut mook_q {
         if !mook.alive {
             continue;
         }
         let mut pos = feet_of(&tf, SPRITE_OFFSET_Y);
+
+        // `Mook.BurnOthers`: catch fire if brushing past another burning Mook.
+        if let Some(ex) = extra.as_deref_mut()
+            && ex.burning <= 0.0
+        {
+            let my_center = tf.translation.truncate();
+            if burning_positions
+                .iter()
+                .any(|&(other, opos)| other != entity && opos.distance(my_center) <= 16.0)
+            {
+                ex.burning = 2.2;
+                ex.panic = 2.2;
+                ex.panic_dir = -mook.facing;
+                emit_sfx(&mut sfx, Sfx::MookAlert);
+            }
+        }
+
+        // Tick burning & panic timers.
+        let mut burning = false;
+        let mut panicking = false;
+        let mut burn_expired = false;
+        if let Some(ex) = extra.as_deref_mut() {
+            if ex.burning > 0.0 {
+                burning = true;
+                ex.burning = (ex.burning - dt).max(0.0);
+                ex.burn_vfx -= dt;
+                if ex.burn_vfx <= 0.0 {
+                    ex.burn_vfx = 0.11;
+                    emit_vfx(
+                        &mut vfx,
+                        VfxEvent::FlamePuff {
+                            pos: pos + Vec2::new(0.0, 14.0),
+                        },
+                    );
+                }
+                if ex.burning <= 0.0 {
+                    burn_expired = true;
+                }
+            }
+            if ex.panic > 0.0 {
+                panicking = true;
+                ex.panic = (ex.panic - dt).max(0.0);
+            }
+        }
+        if burn_expired {
+            mook.alive = false;
+            let cpos = tf.translation.truncate();
+            spawn_mook_corpse(
+                &mut commands,
+                Some(&sprites),
+                cpos,
+                Vec2::new(mook.facing * 90.0, 120.0),
+                mook.facing,
+            );
+            commands.entity(entity).try_despawn();
+            commands.entity(mook.gun).try_despawn();
+            emit_sfx(&mut sfx, Sfx::MookDeath);
+            emit_sfx(&mut sfx, Sfx::GibSplat);
+            emit_vfx(
+                &mut vfx,
+                VfxEvent::BloodBurst {
+                    pos: cpos,
+                    count: 9,
+                    big: false,
+                },
+            );
+            continue;
+        }
+
         let stunned = mook.stun > 0.0;
         if stunned {
             mook.stun = (mook.stun - dt).max(0.0);
+        } else if burning {
+            sprite.color = Color::srgb(1.0, 0.52, 0.22);
         } else if sprite.color != Color::WHITE {
             sprite.color = Color::WHITE;
         }
+
         // Hologram decoys and the hero are equally valid alert targets when
         // within range and unobstructed by solid terrain.
-        let target = if stunned {
+        let target = if stunned || panicking || burning {
             None
         } else {
             let eye = pos + Vec2::new(0.0, 10.0);
@@ -966,8 +1369,18 @@ pub fn update_mooks(
             None => (false, 0.0),
         };
         let mut dir = 0.0;
+        let mut speed_mult = 1.0;
         if stunned {
-            // FlashBang stun: stand still, no firing.
+            // FlashBang / Freeze stun: stand still, no firing.
+        } else if panicking || burning {
+            speed_mult = 1.45;
+            if let Some(ex) = extra.as_deref_mut() {
+                if ex.panic_dir == 0.0 {
+                    ex.panic_dir = if mook.facing != 0.0 { mook.facing } else { 1.0 };
+                }
+                dir = ex.panic_dir;
+                mook.facing = dir.signum();
+            }
         } else if alert {
             if dx.abs() > 2.0 {
                 mook.facing = dx.signum();
@@ -984,20 +1397,24 @@ pub fn update_mooks(
                 mook.facing = dir.signum();
             }
         }
+
         // Gravity + movement against terrain.
         mook.vel.y = (mook.vel.y - MOOK_GRAVITY * dt).max(MOOK_MAX_FALL);
-        let target = dir * MOOK_SPEED;
+        let target_vx = dir * MOOK_SPEED * speed_mult;
         let accel = 260.0 * dt;
-        mook.vel.x = if mook.vel.x < target {
-            (mook.vel.x + accel).min(target)
+        mook.vel.x = if mook.vel.x < target_vx {
+            (mook.vel.x + accel).min(target_vx)
         } else {
-            (mook.vel.x - accel).max(target)
+            (mook.vel.x - accel).max(target_vx)
         };
         let delta = Vec2::new(mook.vel.x * dt, mook.vel.y * dt);
         let (moved, hit_x, hit_y) = move_and_collide(&grid, pos, MOOK_HALF, delta);
         if hit_x {
             mook.vel.x = 0.0;
             mook.patrol_dir = -mook.patrol_dir;
+            if let Some(ex) = extra.as_deref_mut() {
+                ex.panic_dir = -ex.panic_dir;
+            }
         }
         if hit_y {
             if mook.vel.y < 0.0 {
@@ -1009,12 +1426,62 @@ pub fn update_mooks(
         } else {
             mook.grounded = false;
         }
+
+        // Floor-collapse panic reaction & fall damage (`Mook.FallDamage`).
+        let mut died_from_fall = false;
+        if let Some(ex) = extra.as_deref_mut() {
+            if ex.was_grounded && !mook.grounded {
+                ex.fall_start_y = pos.y;
+                if !panicking && !burning {
+                    ex.panic = ex.panic.max(1.6);
+                    ex.panic_dir = mook.facing;
+                    emit_vfx(
+                        &mut vfx,
+                        VfxEvent::AlertBubble {
+                            pos: pos + Vec2::new(0.0, 28.0),
+                        },
+                    );
+                }
+            } else if !ex.was_grounded && mook.grounded && ex.fall_start_y - moved.y >= 56.0 {
+                died_from_fall = true;
+            }
+            ex.was_grounded = mook.grounded;
+        }
+        if died_from_fall {
+            mook.alive = false;
+            let cpos = Vec2::new(moved.x, moved.y + SPRITE_OFFSET_Y);
+            spawn_mook_corpse(
+                &mut commands,
+                Some(&sprites),
+                cpos,
+                Vec2::new(mook.vel.x * 0.5, 70.0),
+                mook.facing,
+            );
+            commands.entity(entity).try_despawn();
+            commands.entity(mook.gun).try_despawn();
+            emit_sfx(&mut sfx, Sfx::MookDeath);
+            emit_sfx(&mut sfx, Sfx::GibSplat);
+            emit_vfx(
+                &mut vfx,
+                VfxEvent::BloodBurst {
+                    pos: cpos,
+                    count: 8,
+                    big: false,
+                },
+            );
+            continue;
+        }
+
         let probe_x = moved.x + dir * 6.0;
-        if dir != 0.0
+        if !burning
+            && dir != 0.0
             && mook.grounded
             && !standing_on_solid(&grid, Vec2::new(probe_x, moved.y), MOOK_HALF.x)
         {
             mook.patrol_dir = -mook.patrol_dir;
+            if let Some(ex) = extra.as_deref_mut() {
+                ex.panic_dir = -ex.panic_dir;
+            }
             mook.vel.x = 0.0;
         }
         pos = moved;
@@ -1028,23 +1495,32 @@ pub fn update_mooks(
         tf.translation.y = pos.y + SPRITE_OFFSET_Y;
         sprite.flip_x = mook.facing < 0.0;
 
-        // Animation: idle col 0 / row 0, run row 1 cols 0..7.
+        // Animation: idle col 0 / row 0, run row 1 cols 0..7 (faster when panicking),
+        // airborne flailing row 2 when falling.
         let moving = mook.vel.x.abs() > 5.0;
-        let rate = if moving { 0.025 } else { 0.0667 };
+        let rate = if panicking || burning {
+            0.018
+        } else if moving {
+            0.025
+        } else {
+            0.0667
+        };
         mook.frame_counter += dt;
         while mook.frame_counter > rate {
             mook.frame_counter -= rate;
             mook.frame += 1;
         }
-        let (body_col, body_row) = if moving {
+        let (body_col, body_row) = if !mook.grounded {
+            ((mook.frame.max(0) % 4) as usize, 2)
+        } else if moving {
             ((mook.frame.max(0) % 8) as usize, 1)
         } else {
             (0, 0)
         };
         sprite.rect = Some(frame_rect(body_col, body_row, 32.0));
 
-        // Gun + firing animation when the player is in sight (with reaction delay).
-        if alert && !stunned {
+        // Gun + firing animation when the player is in sight (not while panicking/burning).
+        if alert && !stunned && !panicking && !burning {
             mook.fire_timer -= dt;
             if mook.fire_timer <= 0.0 {
                 mook.fire_timer = 0.9;
@@ -1086,7 +1562,7 @@ pub fn update_mooks(
             gun_tf.translation.x = pos.x;
             gun_tf.translation.y = pos.y + SPRITE_OFFSET_Y;
             gun_sprite.flip_x = mook.facing < 0.0;
-            if alert {
+            if alert && !panicking && !burning {
                 if *gun_vis == Visibility::Hidden {
                     emit_sfx(&mut sfx, Sfx::MookAlert);
                     emit_vfx(
@@ -1110,15 +1586,82 @@ pub fn update_mooks(
     }
 }
 
+/// Simulates flying/bouncing Mook corpses launched by bullets or explosions.
+pub fn update_mook_corpses(
+    mut commands: Commands,
+    time: Res<Time>,
+    grid: Option<Res<TerrainGrid>>,
+    clock: EnemyClock,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    mut q: Query<(Entity, &mut MookCorpse, &mut Transform, &mut Sprite)>,
+) {
+    if clock.cutscene.is_some_and(|c| c.active)
+        || clock.fail.is_some_and(|f| f.active)
+        || clock.hitstop.is_some_and(|h| h.active())
+    {
+        return;
+    }
+    let dt = time.delta_secs().clamp(0.0, 0.0334);
+    for (entity, mut c, mut tf, mut sprite) in &mut q {
+        c.life -= dt;
+        if c.life <= 0.0 {
+            commands.entity(entity).try_despawn();
+            continue;
+        }
+        if !c.grounded {
+            c.vel.y = (c.vel.y - MOOK_GRAVITY * dt).max(MOOK_MAX_FALL);
+            let feet = feet_of(&tf, SPRITE_OFFSET_Y);
+            if let Some(grid) = grid.as_deref() {
+                let (moved, hit_x, hit_y) = move_and_collide(grid, feet, MOOK_HALF, c.vel * dt);
+                if hit_x {
+                    c.vel.x = -c.vel.x * 0.45;
+                }
+                if hit_y && c.vel.y < 0.0 {
+                    if c.vel.y.abs() > 140.0 {
+                        c.vel.y = -c.vel.y * 0.35;
+                        c.vel.x *= 0.65;
+                    } else {
+                        c.grounded = true;
+                        c.vel = Vec2::ZERO;
+                        sprite.rect = Some(frame_rect(5, 0, 32.0));
+                    }
+                }
+                tf.translation.x = moved.x;
+                tf.translation.y = moved.y + SPRITE_OFFSET_Y;
+                if moved.y < -TILE * 3.0 {
+                    commands.entity(entity).try_despawn();
+                    continue;
+                }
+            } else {
+                tf.translation.x += c.vel.x * dt;
+                tf.translation.y += c.vel.y * dt;
+            }
+            c.blood_tick -= dt;
+            if c.blood_tick <= 0.0 {
+                c.blood_tick = 0.09;
+                emit_vfx(
+                    &mut vfx,
+                    VfxEvent::TileChip {
+                        pos: tf.translation.truncate(),
+                        wood: false,
+                        count: 1,
+                    },
+                );
+            }
+        }
+        if c.life < 1.2 {
+            let alpha = (c.life / 1.2).clamp(0.0, 1.0);
+            sprite.color = Color::srgba(1.0, 1.0, 1.0, alpha);
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn update_enemy_bullets(
     mut commands: Commands,
     time: Res<Time>,
     grid: Res<TerrainGrid>,
-    cutscene: Option<Res<CutsceneState>>,
-    fail: Option<Res<crate::flow::MissionFail>>,
-    extraction: Option<Res<ExtractionState>>,
-    time_slow: Option<Res<crate::player::TimeSlow>>,
+    clock: EnemyClock,
     mut player_q: Query<(
         &mut Player,
         &mut Transform,
@@ -1127,11 +1670,14 @@ pub fn update_enemy_bullets(
     )>,
     mut bullets: Query<(Entity, &mut EnemyBullet, &mut Transform, &mut Sprite), Without<Player>>,
 ) {
-    if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
+    if clock.cutscene.is_some_and(|c| c.active)
+        || clock.fail.is_some_and(|f| f.active)
+        || clock.hitstop.is_some_and(|h| h.active())
+    {
         return;
     }
-    let boarded = extraction.is_some_and(|e| e.is_boarded());
-    let slow = if time_slow.is_some_and(|ts| ts.timer > 0.0) {
+    let boarded = clock.extraction.is_some_and(|e| e.is_boarded());
+    let slow = if clock.time_slow.is_some_and(|ts| ts.timer > 0.0) {
         0.25
     } else {
         1.0
@@ -1355,6 +1901,7 @@ pub fn apply_explosions(
     mut events: MessageReader<crate::player::Explosion>,
     mut grid: ResMut<TerrainGrid>,
     level: Option<Res<LevelData>>,
+    sprites: Option<Res<DoodadSprites>>,
     mut dirty: ResMut<crate::terrain::TerrainDirty>,
     mut bridges: Option<ResMut<crate::terrain::PendingBridgeCollapse>>,
     mut collapses: Option<ResMut<crate::terrain::PendingBlockCollapse>>,
@@ -1365,8 +1912,8 @@ pub fn apply_explosions(
         (Without<Mook>, Without<PureEvil>, Without<Rescue>),
     >,
     mut rescues: Query<&mut Rescue>,
-    mut mooks: Query<(Entity, &mut Mook, &Transform), Without<PureEvil>>,
-    mut evils: Query<(Entity, &mut PureEvil, &Transform), Without<Mook>>,
+    mut mooks: Query<(Entity, &mut Mook, Option<&mut MookExtra>, &Transform), Without<PureEvil>>,
+    mut evils: Query<(Entity, &mut PureEvil, Option<&mut SatanAi>, &Transform), Without<Mook>>,
 ) {
     for boom in events.read() {
         emit_sfx(&mut sfx, Sfx::Explosion);
@@ -1436,9 +1983,30 @@ pub fn apply_explosions(
                 );
             }
         }
-        for (entity, mut mook, tf) in &mut mooks {
-            if mook.alive && tf.translation.truncate().distance(boom.pos) <= boom.radius {
+        for (entity, mut mook, mut extra, tf) in &mut mooks {
+            if !mook.alive {
+                continue;
+            }
+            let mpos = tf.translation.truncate();
+            let dist = mpos.distance(boom.pos);
+            if dist <= boom.radius {
                 mook.alive = false;
+                let dir = (mpos - boom.pos).normalize_or_zero();
+                let impulse = Vec2::new(
+                    if dir.x.abs() > 0.1 {
+                        dir.x * 230.0
+                    } else {
+                        -mook.facing * 140.0
+                    },
+                    180.0 + dir.y.max(0.0) * 120.0,
+                );
+                spawn_mook_corpse(
+                    &mut commands,
+                    sprites.as_deref(),
+                    mpos,
+                    impulse,
+                    mook.facing,
+                );
                 commands.entity(entity).try_despawn();
                 commands.entity(mook.gun).try_despawn();
                 emit_sfx(&mut sfx, Sfx::MookDeath);
@@ -1446,15 +2014,34 @@ pub fn apply_explosions(
                 emit_vfx(
                     &mut vfx,
                     VfxEvent::BloodBurst {
-                        pos: tf.translation.truncate(),
+                        pos: mpos,
                         count: 10,
                         big: false,
                     },
                 );
+            } else if dist <= boom.radius * 2.0
+                && let Some(ex) = extra.as_deref_mut()
+            {
+                // Shockwave outside lethal radius panics (and ignites close) Mooks!
+                let away = if mpos.x >= boom.pos.x { 1.0 } else { -1.0 };
+                ex.panic = ex.panic.max(2.4);
+                ex.panic_dir = away;
+                if boom.radius >= 32.0 && dist <= boom.radius * 1.45 {
+                    ex.burning = ex.burning.max(2.2);
+                }
+                emit_vfx(
+                    &mut vfx,
+                    VfxEvent::AlertBubble {
+                        pos: mpos + Vec2::new(0.0, 14.0),
+                    },
+                );
             }
         }
-        for (entity, mut evil, tf) in &mut evils {
-            if evil.alive && tf.translation.truncate().distance(boom.pos) <= boom.radius {
+        for (entity, mut evil, sai, tf) in &mut evils {
+            if !evil.alive || sai.is_some_and(|s| s.invuln > 0.0) {
+                continue;
+            }
+            if tf.translation.truncate().distance(boom.pos) <= boom.radius {
                 evil.health -= boom.damage;
                 if evil.health <= 0 {
                     evil.alive = false;
@@ -2568,6 +3155,131 @@ mod tests {
                 .iter(app.world())
                 .any(|b| b.vel.x > 200.0),
             "Anderbro reflects EnemyBullet back at Mooks as a player Bullet"
+        );
+    }
+
+    #[test]
+    fn mook_panic_burning_corpse_and_satan_boss_fight_behaviors() {
+        let Some(level) = real_level() else {
+            return;
+        };
+        let mut app = spawn_world(level);
+        app.add_message::<VfxEvent>();
+        app.add_message::<Sfx>();
+        advance_app(&mut app);
+        app.add_systems(
+            Update,
+            (
+                apply_explosions,
+                update_mooks,
+                update_mook_corpses,
+                update_pure_evil,
+            )
+                .chain(),
+        );
+
+        // 1. Blast near an existing Mook panics/ignites it (outside lethal radius)
+        // and a direct blast kills another Mook and launches a flying MookCorpse!
+        let mook_pos = app
+            .world_mut()
+            .query::<(&Mook, &Transform)>()
+            .iter(app.world())
+            .next()
+            .expect("Level1a has Mooks")
+            .1
+            .translation
+            .truncate();
+        app.world_mut()
+            .resource_mut::<Messages<crate::player::Explosion>>()
+            .write(crate::player::Explosion {
+                pos: mook_pos + Vec2::new(56.0, 0.0),
+                radius: 44.0,
+                damage: 25,
+            });
+        app.update();
+        let panicked = app
+            .world_mut()
+            .query::<&MookExtra>()
+            .iter(app.world())
+            .any(|ex| ex.panic > 0.0 && ex.burning > 0.0);
+        assert!(panicked, "nearby blast panics and ignites Mook");
+
+        // Direct blast on a Mook spawns a physics MookCorpse.
+        app.world_mut()
+            .resource_mut::<Messages<crate::player::Explosion>>()
+            .write(crate::player::Explosion {
+                pos: mook_pos,
+                radius: 48.0,
+                damage: 25,
+            });
+        app.update();
+        assert!(
+            app.world_mut()
+                .query::<&MookCorpse>()
+                .iter(app.world())
+                .count()
+                >= 1,
+            "fatal blast launches a physics MookCorpse"
+        );
+
+        // 2. Lively Satan boss fight: place hero near Satan on the roof and hurt Satan
+        // below 50% HP -> Satan teleports across the roof and hurls 3 crimson hellfire orbs!
+        let (evil_e, evil_pos) = app
+            .world_mut()
+            .query::<(Entity, &PureEvil, &Transform)>()
+            .iter(app.world())
+            .next()
+            .map(|(e, _, tf)| (e, tf.translation.truncate()))
+            .expect("Level1a has Satan");
+        app.world_mut().get_mut::<PureEvil>(evil_e).unwrap().health = 4;
+        app.world_mut()
+            .get_mut::<SatanAi>(evil_e)
+            .unwrap()
+            .attack_cd = 0.05;
+        app.world_mut().spawn((
+            Player {
+                spawn: evil_pos - Vec2::new(90.0, 0.0),
+                vel: Vec2::ZERO,
+                facing: 1.0,
+                grounded: true,
+                ducking: false,
+                on_ladder: false,
+                wall_dir: 0,
+                action: Action::Idle,
+                frame: 0,
+                frame_counter: 0.0,
+                frame_rate: 0.0667,
+                coyote: 0.0,
+                jump_buffer: 0.0,
+                fire_counter: 0.0,
+                was_fire: false,
+                gun_frame: 0,
+                gun_counter: 0.0,
+                knife_hand: 0,
+                last_knife_stab_y: 0.0,
+                special_ammo: 3,
+                using_special: false,
+                special_thrown: false,
+            },
+            Transform::from_xyz(evil_pos.x - 90.0, evil_pos.y, 0.0),
+        ));
+        for _ in 0..8 {
+            app.update();
+        }
+        let new_evil_x = app.world().get::<Transform>(evil_e).unwrap().translation.x;
+        assert!(
+            (new_evil_x - evil_pos.x).abs() > 20.0,
+            "hurt Satan teleports/flees across the roof ({} -> {})",
+            evil_pos.x,
+            new_evil_x
+        );
+        assert!(
+            app.world_mut()
+                .query::<&EnemyBullet>()
+                .iter(app.world())
+                .count()
+                >= 3,
+            "Satan hurls a 3-orb crimson hellfire volley toward the player"
         );
     }
 

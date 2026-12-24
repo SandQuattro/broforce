@@ -244,10 +244,9 @@ pub fn update_block_collapse(
             );
             crate::vfx::emit_vfx(
                 &mut vfx,
-                crate::vfx::VfxEvent::TileChip {
+                crate::vfx::VfxEvent::CeilingDebris {
                     pos,
-                    wood,
-                    count: 5,
+                    stone: matches!(raw, 2 | 8 | 21),
                 },
             );
         }

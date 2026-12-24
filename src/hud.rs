@@ -9,6 +9,8 @@
 use bevy::prelude::*;
 
 use crate::assets::HudSprites;
+use crate::doodads::Cage;
+use crate::parallax::{ParallaxCamera, VIEW_HALF_WIDTH};
 use crate::player::{Player, PlayerLife, PlayerMelee};
 
 #[derive(Component)]
@@ -20,6 +22,13 @@ pub struct HudGrenadePip(pub usize);
 
 #[derive(Component)]
 pub struct HudLivesText;
+
+/// Off-screen `+1` rescue cage edge indicator (`HuD_savelife+1` + circle).
+#[derive(Component)]
+pub struct HudRescueIndicator;
+
+#[derive(Component)]
+pub struct HudRescueArrow;
 
 /// Gameplay half-height / original `UICamera` orthographicSize (128).
 const K: f32 = 130.052_08 / 128.0;
@@ -96,6 +105,38 @@ pub fn spawn_hud(
             Transform::from_xyz(-175.5, -124.35, 504.0),
             HudLivesText,
         ));
+        // Off-screen `+1` rescue cage indicator pinned to the screen edge.
+        parent
+            .spawn((
+                Sprite {
+                    image: sprites.rescue_circle.clone(),
+                    custom_size: Some(Vec2::splat(20.0 * K)),
+                    color: Color::srgb(0.15, 0.72, 1.0),
+                    ..default()
+                },
+                Transform::from_xyz(VIEW_HALF_WIDTH - 18.0, 0.0, 508.0),
+                Visibility::Hidden,
+                HudRescueIndicator,
+            ))
+            .with_children(|badge| {
+                badge.spawn((
+                    Sprite {
+                        image: sprites.rescue_plus1.clone(),
+                        custom_size: Some(Vec2::splat(16.0 * K)),
+                        ..default()
+                    },
+                    Transform::from_xyz(0.0, 0.0, 0.5),
+                ));
+                badge.spawn((
+                    Sprite {
+                        image: sprites.rescue_arrow.clone(),
+                        custom_size: Some(Vec2::splat(12.0 * K)),
+                        ..default()
+                    },
+                    Transform::from_xyz(12.0 * K, 0.0, 0.4),
+                    HudRescueArrow,
+                ));
+            });
     });
 }
 
@@ -146,6 +187,83 @@ pub fn update_hud_avatar(
         if sprite.image != *desired {
             sprite.image = desired.clone();
         }
+    }
+}
+
+/// Points the pulsing `+1` edge badge toward the nearest off-screen unbroken
+/// hostage cage so players always spot rescue cages ahead or behind them.
+#[allow(clippy::type_complexity)]
+pub fn update_hud_rescue_indicator(
+    time: Res<Time>,
+    cam_q: Query<
+        &Transform,
+        (
+            With<ParallaxCamera>,
+            Without<Cage>,
+            Without<HudRescueIndicator>,
+            Without<HudRescueArrow>,
+        ),
+    >,
+    cages_q: Query<
+        (&Cage, &Transform),
+        (
+            Without<ParallaxCamera>,
+            Without<HudRescueIndicator>,
+            Without<HudRescueArrow>,
+        ),
+    >,
+    mut ind_q: Query<
+        (&mut Transform, &mut Visibility),
+        (
+            With<HudRescueIndicator>,
+            Without<ParallaxCamera>,
+            Without<Cage>,
+            Without<HudRescueArrow>,
+        ),
+    >,
+    mut arrow_q: Query<
+        (&mut Transform, &mut Sprite),
+        (
+            With<HudRescueArrow>,
+            Without<ParallaxCamera>,
+            Without<Cage>,
+            Without<HudRescueIndicator>,
+        ),
+    >,
+) {
+    let Ok(cam_tf) = cam_q.single() else {
+        return;
+    };
+    let Ok((mut ind_tf, mut ind_vis)) = ind_q.single_mut() else {
+        return;
+    };
+    let cam = cam_tf.translation.truncate();
+    let edge_limit = VIEW_HALF_WIDTH - 14.0;
+    let nearest = cages_q
+        .iter()
+        .filter(|(c, tf)| !c.broken && (tf.translation.x - cam.x).abs() > edge_limit)
+        .min_by(|(_, a), (_, b)| {
+            a.translation
+                .truncate()
+                .distance_squared(cam)
+                .partial_cmp(&b.translation.truncate().distance_squared(cam))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+    let Some((_, cage_tf)) = nearest else {
+        *ind_vis = Visibility::Hidden;
+        return;
+    };
+    let dx = cage_tf.translation.x - cam.x;
+    let dy = cage_tf.translation.y - cam.y;
+    let side = dx.signum();
+    let pulse = 1.0 + 0.12 * (time.elapsed_secs() * 7.5).sin();
+    *ind_vis = Visibility::Inherited;
+    ind_tf.translation.x = side * (VIEW_HALF_WIDTH - 20.0);
+    ind_tf.translation.y = dy.clamp(-92.0, 92.0);
+    ind_tf.scale = Vec3::splat(pulse);
+    if let Ok((mut arrow_tf, mut arrow_sprite)) = arrow_q.single_mut() {
+        arrow_tf.translation.x = side * 12.0 * K;
+        arrow_sprite.flip_x = side < 0.0;
     }
 }
 
@@ -235,5 +353,85 @@ mod tests {
         app.world_mut().get_mut::<Sprite>(av).unwrap().image = dead.clone();
         app.update();
         assert_eq!(app.world().get::<Sprite>(av).unwrap().image, dead);
+    }
+
+    #[test]
+    fn hud_rescue_indicator_tracks_nearest_offscreen_cage_and_hides_when_visible() {
+        let root = local_assets_dir();
+        if !root.join("props/hud_savelife_plus1.rgba").exists() {
+            return;
+        }
+        let mut images = Assets::<Image>::default();
+        let hud = HudSprites::load(&root, &mut images, &crate::assets::bro_defs::BROS[0]);
+
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        let cam_e = app
+            .world_mut()
+            .spawn((ParallaxCamera, Transform::from_xyz(200.0, 168.0, 0.0)))
+            .id();
+        spawn_hud(&mut app.world_mut().commands(), cam_e, &hud, 6);
+        let rescue_e = app.world_mut().spawn(()).id();
+        let cage_e = app
+            .world_mut()
+            .spawn((
+                Cage {
+                    broken: false,
+                    hobro: Some(rescue_e),
+                    bubble: None,
+                },
+                Transform::from_xyz(640.0, 200.0, 0.0),
+            ))
+            .id();
+        app.add_systems(Update, update_hud_rescue_indicator);
+
+        // Cage is far right (640 vs cam 200) -> visible on right screen edge.
+        app.update();
+        let (tf, vis) = app
+            .world_mut()
+            .query_filtered::<(&Transform, &Visibility), With<HudRescueIndicator>>()
+            .single(app.world())
+            .unwrap();
+        assert_eq!(*vis, Visibility::Inherited);
+        assert!(tf.translation.x > 180.0, "pinned to right edge");
+
+        // Move camera onto the cage -> indicator hides.
+        app.world_mut()
+            .get_mut::<Transform>(cam_e)
+            .unwrap()
+            .translation
+            .x = 640.0;
+        app.update();
+        let vis = app
+            .world_mut()
+            .query_filtered::<&Visibility, With<HudRescueIndicator>>()
+            .single(app.world())
+            .unwrap();
+        assert_eq!(*vis, Visibility::Hidden);
+
+        // Move camera past cage (cage now off-screen to the left) -> flips to left edge.
+        app.world_mut()
+            .get_mut::<Transform>(cam_e)
+            .unwrap()
+            .translation
+            .x = 1000.0;
+        app.update();
+        let (tf, vis) = app
+            .world_mut()
+            .query_filtered::<(&Transform, &Visibility), With<HudRescueIndicator>>()
+            .single(app.world())
+            .unwrap();
+        assert_eq!(*vis, Visibility::Inherited);
+        assert!(tf.translation.x < -180.0, "pinned to left edge");
+
+        // Break the cage -> hides permanently.
+        app.world_mut().get_mut::<Cage>(cage_e).unwrap().broken = true;
+        app.update();
+        let vis = app
+            .world_mut()
+            .query_filtered::<&Visibility, With<HudRescueIndicator>>()
+            .single(app.world())
+            .unwrap();
+        assert_eq!(*vis, Visibility::Hidden);
     }
 }

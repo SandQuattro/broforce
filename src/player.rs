@@ -621,6 +621,7 @@ pub struct PlayerFeedback<'w> {
     pub cutscene: Option<Res<'w, CutsceneState>>,
     pub fail: Option<Res<'w, crate::flow::MissionFail>>,
     pub extraction: Option<Res<'w, ExtractionState>>,
+    pub hitstop: Option<Res<'w, crate::vfx::HitStop>>,
     pub time_slow: Option<ResMut<'w, TimeSlow>>,
     pub buffs: Option<ResMut<'w, ActiveSpecialBuffs>>,
     pub flash: Option<ResMut<'w, crate::flow::ScreenFlash>>,
@@ -672,6 +673,7 @@ pub fn update_player(
     if fb.cutscene.as_deref().is_some_and(|c| c.active)
         || fb.fail.as_deref().is_some_and(|f| f.active)
         || fb.extraction.as_deref().is_some_and(|e| e.is_boarded())
+        || fb.hitstop.as_deref().is_some_and(|h| h.active())
     {
         return;
     }
@@ -2378,13 +2380,19 @@ pub fn update_player(
                 };
                 commands.spawn((
                     BarrelExplosion {
-                        timer: 0.15,
+                        timer: 0.24,
                         radius,
                         damage: 25,
                         fire,
                     },
                     Transform::from_xyz(tx as f32 * TILE, ty as f32 * TILE, 0.0),
                 ));
+                emit_vfx(
+                    &mut fb.vfx,
+                    VfxEvent::BarrelSparks {
+                        pos: Vec2::new(tx as f32 * TILE, ty as f32 * TILE),
+                    },
+                );
             } else if let Some(hp) = fb.terrain_hp.as_deref_mut() {
                 match damage_terrain_cell(&mut grid, hp, tx, ty, 3) {
                     CellDamageResult::Destroyed(raw) => {
@@ -3350,41 +3358,53 @@ pub fn update_hologram_decoys(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn update_barrel_explosions(
     mut commands: Commands,
     time: Res<Time>,
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
     mut booms: MessageWriter<Explosion>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    mut spark_tick: Local<f32>,
     mut q: Query<(Entity, &mut BarrelExplosion, &Transform)>,
 ) {
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;
     }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
+    *spark_tick -= dt;
+    let emit_spark = *spark_tick <= 0.0;
+    if emit_spark {
+        *spark_tick = 0.06;
+    }
     for (entity, mut b, tf) in &mut q {
         b.timer -= dt;
-        if b.timer <= 0.0 {
-            let pos = tf.translation.truncate();
-            booms.write(Explosion {
-                pos,
-                radius: b.radius,
-                damage: b.damage,
-            });
-            if b.fire {
-                for step in 1..=3 {
-                    commands.spawn((
-                        DelayExplosion {
-                            timer: 0.2 * step as f32,
-                            radius: 24.0,
-                            damage: 10,
-                        },
-                        Transform::from_xyz(pos.x, pos.y, 0.0),
-                    ));
-                }
+        let pos = tf.translation.truncate();
+        if b.timer > 0.0 {
+            if emit_spark {
+                emit_vfx(&mut vfx, VfxEvent::BarrelSparks { pos });
             }
-            commands.entity(entity).try_despawn();
+            continue;
         }
+        booms.write(Explosion {
+            pos,
+            radius: b.radius,
+            damage: b.damage,
+        });
+        if b.fire {
+            for step in 1..=3 {
+                commands.spawn((
+                    DelayExplosion {
+                        timer: 0.2 * step as f32,
+                        radius: 24.0,
+                        damage: 10,
+                    },
+                    Transform::from_xyz(pos.x, pos.y, 0.0),
+                ));
+            }
+        }
+        commands.entity(entity).try_despawn();
     }
 }
 
@@ -3586,13 +3606,19 @@ pub fn update_bullets(
                         };
                         commands.spawn((
                             BarrelExplosion {
-                                timer: 0.15,
+                                timer: 0.24,
                                 radius,
                                 damage: 25,
                                 fire,
                             },
                             Transform::from_xyz(tx as f32 * TILE, ty as f32 * TILE, 0.0),
                         ));
+                        emit_vfx(
+                            &mut vfx,
+                            VfxEvent::BarrelSparks {
+                                pos: Vec2::new(tx as f32 * TILE, ty as f32 * TILE),
+                            },
+                        );
                     } else if let Some(hp) = terrain_hp.as_deref_mut() {
                         match damage_terrain_cell(&mut grid, hp, tx, ty, def.damage) {
                             CellDamageResult::Destroyed(raw) => {

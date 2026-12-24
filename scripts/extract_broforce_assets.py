@@ -913,6 +913,19 @@ def extract_vfx_and_projectiles(bank: dict[str, list[Image.Image]]) -> None:
     mook_gibs_cell = bank["mook2_anim"][0].crop((320, 0, 352, 32))
     save_rgba("vfx/gib_head.rgba", mook_gibs_cell.crop((5, 4, 12, 12)))
     save_rgba("vfx/gib_torso.rgba", mook_gibs_cell.crop((3, 18, 15, 28)))
+
+    # Additional authentic HUD +1 cage indicator & ceiling boulder gibs from sharedtextures.
+    extra_sprites = {
+        "props/hud_savelife_plus1.rgba": "HuD_savelife+1",
+        "props/hud_savelife_circle.rgba": "HUD_savelifecircle",
+        "props/hud_arrow_white.rgba": "ArrowWhite",
+        "vfx/boulder_gibs.rgba": "Boulder Large Gibs",
+    }
+    for rel, tex_name in extra_sprites.items():
+        if tex_name in bank:
+            save_rgba(rel, bank[tex_name][0])
+        else:
+            print(f"WARNING: missing texture {tex_name} for {rel}")
     save_rgba("vfx/gib_arm.rgba", mook_gibs_cell.crop((23, 4, 27, 12)))
     save_rgba("vfx/gib_leg.rgba", mook_gibs_cell.crop((20, 22, 26, 27)))
 
@@ -1308,6 +1321,42 @@ def extract_audio(app_path: Path) -> None:
     print(f"Extracted {n1 + n2}/{len(AUDIO_FROM_SHAREDSOUNDS) + len(AUDIO_FROM_MENUS)} original Broforce WAVs -> {OUT_ROOT / 'audio'}")
 
 
+def extract_extra_scene_vfx(app_path: Path) -> None:
+    """Extract flame, spark, and extra gib sheets held in scenesmain/scenesother."""
+    sa = app_path / "Contents" / "Resources" / "Data" / "StreamingAssets"
+    bundles = [
+        (
+            sa / "scenesmain.assetbundle",
+            {
+                "FlamePuff1": "vfx/flame_puff.rgba",
+                "FleshBitSmall1": "vfx/flesh_bit_1.rgba",
+                "FleshBitSmall2": "vfx/flesh_bit_2.rgba",
+                "FleshBitMedium1": "vfx/flesh_bit_med.rgba",
+            },
+        ),
+        (
+            sa / "scenesother.assetbundle",
+            {"sparkParticle": "vfx/spark_particle.rgba"},
+        ),
+    ]
+    for bundle_path, mapping in bundles:
+        if not bundle_path.exists():
+            continue
+        pending = dict(mapping)
+        env = UnityPy.load(str(bundle_path))
+        for obj in env.objects:
+            if obj.type.name != "Texture2D":
+                continue
+            d = obj.read()
+            nm = str(getattr(d, "m_Name", ""))
+            if nm in pending:
+                save_rgba(pending.pop(nm), d.image)
+                if not pending:
+                    break
+        if pending:
+            print(f"WARNING: missing scene VFX in {bundle_path.name}: {sorted(pending)}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Extract local Broforce assets into assets/local/")
     parser.add_argument("--app", default=DEFAULT_APP, help="Path to Broforce.app")
@@ -1319,6 +1368,7 @@ def main() -> None:
     extract_terrain_and_decor(bank, by_id)
     extract_props_and_bosses(bank)
     extract_vfx_and_projectiles(bank)
+    extract_extra_scene_vfx(app_path)
     extract_enemies_and_bros(bank)
     extract_original_levels(app_path)
     extract_audio(app_path)

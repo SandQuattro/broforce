@@ -242,6 +242,9 @@ pub struct HudSprites {
     pub dead_avatar: Handle<Image>,
     pub alt_avatar: Option<Handle<Image>>,
     pub grenade: Handle<Image>,
+    pub rescue_circle: Handle<Image>,
+    pub rescue_plus1: Handle<Image>,
+    pub rescue_arrow: Handle<Image>,
     pub lives: Vec<Handle<Image>>,
     pub white: Handle<Image>,
 }
@@ -294,6 +297,13 @@ impl HudSprites {
         let fire_avatar_1 = load_avatar_variant(root, images, def.id, "fire1", &avatar);
         let fire_avatar_2 = load_avatar_variant(root, images, def.id, "fire2", &avatar);
         let alt_avatar = load_alt_avatar(root, images, def.id);
+        let white = images.add(rgba_to_image(1, 1, vec![255, 255, 255, 255], false));
+        let rescue_circle = load_optional_image(root, images, "props/hud_savelife_circle.rgba")
+            .unwrap_or_else(|| white.clone());
+        let rescue_plus1 = load_optional_image(root, images, "props/hud_savelife_plus1.rgba")
+            .unwrap_or_else(|| white.clone());
+        let rescue_arrow = load_optional_image(root, images, "props/hud_arrow_white.rgba")
+            .unwrap_or_else(|| white.clone());
         Self {
             avatar,
             fire_avatar_1,
@@ -301,6 +311,9 @@ impl HudSprites {
             dead_avatar: images.add(load_image(root, def.dead_avatar, false)),
             alt_avatar,
             grenade: images.add(load_image(root, def.icon, false)),
+            rescue_circle,
+            rescue_plus1,
+            rescue_arrow,
             lives: (0..10)
                 .map(|d| {
                     images.add(load_image(
@@ -310,7 +323,7 @@ impl HudSprites {
                     ))
                 })
                 .collect(),
-            white: images.add(rgba_to_image(1, 1, vec![255, 255, 255, 255], false)),
+            white,
         }
     }
 }

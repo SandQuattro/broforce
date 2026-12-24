@@ -25,9 +25,15 @@ pub struct VfxSprites {
     pub blood_explode: Handle<Image>,
     pub blood_drop: Handle<Image>,
     pub flesh_bit: Handle<Image>,
+    pub flesh_bit_1: Handle<Image>,
+    pub flesh_bit_2: Handle<Image>,
+    pub flesh_bit_med: Handle<Image>,
     pub dirt_shrapnel: Handle<Image>,
     pub grass_shrapnel: Handle<Image>,
     pub wood_shrapnel: Handle<Image>,
+    pub boulder_gibs: Handle<Image>,
+    pub flame_puff: Handle<Image>,
+    pub spark_particle: Handle<Image>,
     pub muzzle_flash: Handle<Image>,
     pub exclamation: Handle<Image>,
 }
@@ -44,19 +50,59 @@ impl VfxSprites {
                 }
             }
         };
+        let flesh_bit = load("vfx/flesh_bit.rgba", images);
+        let load_opt =
+            |rel: &str, images: &mut Assets<Image>, fallback: &Handle<Image>| -> Handle<Image> {
+                let path = root.join(rel);
+                match read_rgba_file(&path) {
+                    Ok((w, h, px)) => images.add(rgba_to_image(w, h, px, false)),
+                    Err(_) => fallback.clone(),
+                }
+            };
+        let dirt_shrapnel = load("vfx/dirt_shrapnel.rgba", images);
+        let explosion_small = load("vfx/explosion_small.rgba", images);
         Self {
             explosion_large: load("vfx/explosion_large.rgba", images),
-            explosion_small: load("vfx/explosion_small.rgba", images),
+            explosion_small: explosion_small.clone(),
             smoke: load("vfx/smoke.rgba", images),
             blood_explode: load("vfx/blood_explode.rgba", images),
             blood_drop: load("vfx/blood_drop.rgba", images),
-            flesh_bit: load("vfx/flesh_bit.rgba", images),
-            dirt_shrapnel: load("vfx/dirt_shrapnel.rgba", images),
+            flesh_bit_1: load_opt("vfx/flesh_bit_1.rgba", images, &flesh_bit),
+            flesh_bit_2: load_opt("vfx/flesh_bit_2.rgba", images, &flesh_bit),
+            flesh_bit_med: load_opt("vfx/flesh_bit_med.rgba", images, &flesh_bit),
+            flesh_bit,
+            boulder_gibs: load_opt("vfx/boulder_gibs.rgba", images, &dirt_shrapnel),
+            dirt_shrapnel,
             grass_shrapnel: load("vfx/grass_shrapnel.rgba", images),
             wood_shrapnel: load("vfx/wood_shrapnel.rgba", images),
+            flame_puff: load_opt("vfx/flame_puff.rgba", images, &explosion_small),
+            spark_particle: load_opt("vfx/spark_particle.rgba", images, &explosion_small),
             muzzle_flash: load("vfx/muzzle_flash.rgba", images),
             exclamation: load("vfx/exclamation.rgba", images),
         }
+    }
+}
+
+/// Crisp micro-hitstop freeze triggered by heavy explosions and boss kills
+/// while camera shake continues vibrating.
+#[derive(Resource, Default, Debug, Clone)]
+pub struct HitStop {
+    pub timer: f32,
+}
+
+impl HitStop {
+    pub fn trigger(&mut self, secs: f32) {
+        self.timer = self.timer.max(secs);
+    }
+
+    pub fn active(&self) -> bool {
+        self.timer > 0.0
+    }
+}
+
+pub fn update_hitstop(time: Res<Time>, mut hs: ResMut<HitStop>) {
+    if hs.timer > 0.0 {
+        hs.timer = (hs.timer - time.delta_secs().clamp(0.0, MAX_DT)).max(0.0);
     }
 }
 
@@ -98,6 +144,9 @@ pub enum VfxEvent {
     TileChip { pos: Vec2, wood: bool, count: u8 },
     MuzzleFlash { pos: Vec2, facing: f32 },
     AlertBubble { pos: Vec2 },
+    FlamePuff { pos: Vec2 },
+    BarrelSparks { pos: Vec2 },
+    CeilingDebris { pos: Vec2, stone: bool },
 }
 
 /// Helper so gameplay systems can emit VFX without failing in minimal headless
@@ -152,6 +201,7 @@ pub fn spawn_vfx(
     mut commands: Commands,
     sprites: Option<Res<VfxSprites>>,
     mut shake: Option<ResMut<CameraShake>>,
+    mut hitstop: Option<ResMut<HitStop>>,
     mut reader: MessageReader<VfxEvent>,
     debris_q: Query<(), With<DebrisParticle>>,
     mut rng: Local<u32>,
@@ -168,6 +218,11 @@ pub fn spawn_vfx(
                 let scale = (radius / 36.0).clamp(0.65, 1.85);
                 if let Some(s) = shake.as_deref_mut() {
                     s.add((radius / 48.0).clamp(0.35, 0.95));
+                }
+                if radius >= 44.0
+                    && let Some(hs) = hitstop.as_deref_mut()
+                {
+                    hs.trigger(if radius >= 60.0 { 0.045 } else { 0.032 });
                 }
                 // Central large fireball (`ExplosionBallLarge`: frames 1..32, starting
                 // on the bright white flash rather than the black silhouette f0).
@@ -283,6 +338,9 @@ pub fn spawn_vfx(
                 if let Some(s) = shake.as_deref_mut() {
                     s.add(if big { 0.38 } else { 0.16 });
                 }
+                if big && let Some(hs) = hitstop.as_deref_mut() {
+                    hs.trigger(0.05);
+                }
                 let scale = if big { 1.35 } else { 1.0 };
                 // Original `BloodSprayExplode1`: 8 frames of 32x32.
                 commands.spawn((
@@ -305,17 +363,22 @@ pub fn spawn_vfx(
                         vel: Vec2::ZERO,
                     },
                 ));
-                let gibs = if big { 5 } else { 3 };
+                let gibs = if big { 7 } else { 4 };
                 for i in 0..(count as usize + gibs) {
                     if active_debris >= MAX_DEBRIS {
                         break;
                     }
                     active_debris += 1;
                     let ang = std::f32::consts::PI * (0.08 + next_unit(&mut rng) * 0.84);
-                    let spd = 75.0 + next_unit(&mut rng) * 165.0;
+                    let spd = 80.0 + next_unit(&mut rng) * 185.0;
                     let is_gib = i < gibs;
                     let (img, sz) = if is_gib {
-                        (sprites.flesh_bit.clone(), Vec2::splat(7.0))
+                        match i % 4 {
+                            0 => (sprites.flesh_bit_1.clone(), Vec2::splat(8.0)),
+                            1 => (sprites.flesh_bit_2.clone(), Vec2::splat(8.0)),
+                            2 if big => (sprites.flesh_bit_med.clone(), Vec2::splat(11.0)),
+                            _ => (sprites.flesh_bit.clone(), Vec2::splat(7.0)),
+                        }
                     } else {
                         (sprites.blood_drop.clone(), Vec2::splat(3.5))
                     };
@@ -448,6 +511,140 @@ pub fn spawn_vfx(
                     },
                 ));
             }
+            VfxEvent::FlamePuff { pos } => {
+                // Original `FlamePuff1`: 16 frames of 16x16 rising flame.
+                commands.spawn((
+                    Sprite {
+                        image: sprites.flame_puff.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
+                        custom_size: Some(Vec2::splat(16.0)),
+                        flip_x: next_unit(&mut rng) > 0.5,
+                        ..default()
+                    },
+                    Transform::from_xyz(
+                        pos.x + (next_unit(&mut rng) * 2.0 - 1.0) * 4.0,
+                        pos.y,
+                        next_z(&mut seq, 2.1),
+                    ),
+                    AnimatedVfx {
+                        frame_w: 16.0,
+                        frame_h: 16.0,
+                        start_frame: 0,
+                        frames: 16,
+                        frame_time: 0.024,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel: Vec2::new((next_unit(&mut rng) * 2.0 - 1.0) * 14.0, 34.0),
+                    },
+                ));
+            }
+            VfxEvent::BarrelSparks { pos } => {
+                // Fizzing sparks + warning smoke on ignited/damaged barrels.
+                commands.spawn((
+                    Sprite {
+                        image: sprites.spark_particle.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
+                        custom_size: Some(Vec2::splat(14.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(
+                        pos.x + (next_unit(&mut rng) * 2.0 - 1.0) * 5.0,
+                        pos.y + 6.0,
+                        next_z(&mut seq, 2.3),
+                    ),
+                    AnimatedVfx {
+                        frame_w: 16.0,
+                        frame_h: 16.0,
+                        start_frame: 0,
+                        frames: 4,
+                        frame_time: 0.035,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel: Vec2::new((next_unit(&mut rng) * 2.0 - 1.0) * 35.0, 52.0),
+                    },
+                ));
+                commands.spawn((
+                    Sprite {
+                        image: sprites.smoke.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+                        custom_size: Some(Vec2::splat(16.0)),
+                        color: Color::srgba(1.0, 0.9, 0.75, 0.75),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y + 8.0, next_z(&mut seq, 1.0)),
+                    AnimatedVfx {
+                        frame_w: 32.0,
+                        frame_h: 32.0,
+                        start_frame: 0,
+                        frames: 13,
+                        frame_time: 0.03,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel: Vec2::new((next_unit(&mut rng) * 2.0 - 1.0) * 10.0, 28.0),
+                    },
+                ));
+            }
+            VfxEvent::CeilingDebris { pos, stone } => {
+                // Falling rock/dirt chunks + dust puff when an overhead block crumbles.
+                commands.spawn((
+                    Sprite {
+                        image: sprites.smoke.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+                        custom_size: Some(Vec2::splat(20.0)),
+                        color: Color::srgba(0.8, 0.75, 0.65, 0.65),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y - 4.0, next_z(&mut seq, 0.9)),
+                    AnimatedVfx {
+                        frame_w: 32.0,
+                        frame_h: 32.0,
+                        start_frame: 0,
+                        frames: 13,
+                        frame_time: 0.032,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel: Vec2::new(0.0, -14.0),
+                    },
+                ));
+                for i in 0..5 {
+                    if active_debris >= MAX_DEBRIS {
+                        break;
+                    }
+                    active_debris += 1;
+                    let heavy = i < 2;
+                    let (img, sz) = if heavy && stone {
+                        (sprites.boulder_gibs.clone(), Vec2::splat(10.0))
+                    } else if heavy {
+                        (sprites.boulder_gibs.clone(), Vec2::splat(8.0))
+                    } else {
+                        (sprites.dirt_shrapnel.clone(), Vec2::splat(5.0))
+                    };
+                    let life = 0.6 + next_unit(&mut rng) * 0.55;
+                    commands.spawn((
+                        Sprite {
+                            image: img,
+                            custom_size: Some(sz),
+                            ..default()
+                        },
+                        Transform::from_xyz(
+                            pos.x + (next_unit(&mut rng) * 2.0 - 1.0) * 6.0,
+                            pos.y - 2.0,
+                            next_z(&mut seq, 1.45),
+                        ),
+                        DebrisParticle {
+                            vel: Vec2::new(
+                                (next_unit(&mut rng) * 2.0 - 1.0) * 55.0,
+                                -20.0 - next_unit(&mut rng) * 60.0,
+                            ),
+                            spin: (next_unit(&mut rng) * 2.0 - 1.0) * 14.0,
+                            life,
+                            max_life: life,
+                            half: sz * 0.4,
+                            bounce: 0.35,
+                        },
+                    ));
+                }
+            }
         }
     }
 }
@@ -549,9 +746,15 @@ mod tests {
             blood_explode: Handle::default(),
             blood_drop: Handle::default(),
             flesh_bit: Handle::default(),
+            flesh_bit_1: Handle::default(),
+            flesh_bit_2: Handle::default(),
+            flesh_bit_med: Handle::default(),
             dirt_shrapnel: Handle::default(),
             grass_shrapnel: Handle::default(),
             wood_shrapnel: Handle::default(),
+            boulder_gibs: Handle::default(),
+            flame_puff: Handle::default(),
+            spark_particle: Handle::default(),
             muzzle_flash: Handle::default(),
             exclamation: Handle::default(),
         }
@@ -571,6 +774,71 @@ mod tests {
         }
         assert_eq!(shake.trauma, 0.0);
         assert_eq!(shake.step(1.0 / 60.0), Vec2::ZERO);
+    }
+
+    #[test]
+    fn hitstop_barrel_sparks_flame_and_ceiling_debris_spawn_and_decay() {
+        let mut app = App::new();
+        app.add_message::<VfxEvent>();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(test_sprites());
+        app.insert_resource(CameraShake::default());
+        app.insert_resource(HitStop::default());
+        app.add_systems(
+            Update,
+            (
+                |mut time: ResMut<Time>| {
+                    time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+                },
+                update_hitstop,
+                spawn_vfx,
+                update_vfx,
+            )
+                .chain(),
+        );
+        {
+            let mut msgs = app.world_mut().resource_mut::<Messages<VfxEvent>>();
+            msgs.write(VfxEvent::Explosion {
+                pos: Vec2::new(60.0, 60.0),
+                radius: 56.0,
+            });
+            msgs.write(VfxEvent::FlamePuff {
+                pos: Vec2::new(20.0, 20.0),
+            });
+            msgs.write(VfxEvent::BarrelSparks {
+                pos: Vec2::new(40.0, 20.0),
+            });
+            msgs.write(VfxEvent::CeilingDebris {
+                pos: Vec2::new(80.0, 90.0),
+                stone: true,
+            });
+        }
+        app.update();
+        assert!(
+            app.world().resource::<HitStop>().active(),
+            "large explosion triggers micro-hitstop"
+        );
+        assert!(
+            app.world_mut()
+                .query::<&AnimatedVfx>()
+                .iter(app.world())
+                .count()
+                >= 8
+        );
+        assert!(
+            app.world_mut()
+                .query::<&DebrisParticle>()
+                .iter(app.world())
+                .count()
+                >= 10
+        );
+        for _ in 0..10 {
+            app.update();
+        }
+        assert!(
+            !app.world().resource::<HitStop>().active(),
+            "micro-hitstop decays cleanly after a few frames"
+        );
     }
 
     #[test]

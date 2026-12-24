@@ -31,12 +31,12 @@ use audio::{MusicState, Sfx, SoundBank, play_sfx, update_music};
 use cutscene::{CutsceneQueue, CutsceneState, SeenIntros, start_cutscene, update_cutscene};
 use doodads::{
     DoodadSprites, apply_explosions, apply_flash_stun, apply_freeze_pulse, resolve_doodad_hits,
-    spawn_doodads, update_checkpoint_flags, update_checkpoints, update_enemy_bullets, update_mooks,
-    update_pure_evil, update_rescue, update_saveme_bubbles,
+    spawn_doodads, update_checkpoint_flags, update_checkpoints, update_enemy_bullets,
+    update_mook_corpses, update_mooks, update_pure_evil, update_rescue, update_saveme_bubbles,
 };
 use extraction::{ExtractionSprites, ExtractionState, debug_trigger_extraction, update_extraction};
 use flow::{MissionFail, ScreenFlash, restart_level, update_mission_fail, update_screen_flash};
-use hud::{spawn_hud, update_hud_avatar, update_hud_pips};
+use hud::{spawn_hud, update_hud_avatar, update_hud_pips, update_hud_rescue_indicator};
 use input::{PlayerInput, read_player_input};
 use intro::{GoClips, spawn_intro, update_intro};
 use level::parse_level;
@@ -55,7 +55,7 @@ use terrain::{
     PendingBlockCollapse, PendingBridgeCollapse, TerrainDirty, TerrainGrid, TerrainHealth,
     rebuild_terrain, spawn_terrain, update_block_collapse, update_bridge_collapse,
 };
-use vfx::{CameraShake, VfxEvent, VfxSprites, spawn_vfx, update_vfx};
+use vfx::{CameraShake, HitStop, VfxEvent, VfxSprites, spawn_vfx, update_hitstop, update_vfx};
 
 const LEVEL_FILE: &str = "levels/level1a.full";
 
@@ -106,12 +106,14 @@ fn main() {
                 )
                     .chain(),
                 (
+                    update_hitstop,
                     update_special_retriggers,
                     update_player,
                     update_special_buffs,
                     update_player_bubble,
                     update_hud_pips,
                     update_hud_avatar,
+                    update_hud_rescue_indicator,
                     resolve_doodad_hits,
                     update_checkpoints,
                 )
@@ -120,6 +122,7 @@ fn main() {
                     update_checkpoint_flags,
                     update_pure_evil,
                     update_mooks,
+                    update_mook_corpses,
                     update_saveme_bubbles,
                     update_bullets,
                     update_grenades,
@@ -373,6 +376,7 @@ fn setup(
     commands.insert_resource(ExtractionState::default());
     commands.insert_resource(vfx_sprites);
     commands.insert_resource(CameraShake::default());
+    commands.insert_resource(HitStop::default());
     commands.insert_resource(TimeSlow::default());
     commands.insert_resource(ActiveSpecialBuffs::default());
     commands.insert_resource(sound_bank);

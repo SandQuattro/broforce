@@ -149,6 +149,7 @@ pub struct RestartAssets<'w> {
     pub bridges: ResMut<'w, crate::terrain::PendingBridgeCollapse>,
     pub collapses: ResMut<'w, crate::terrain::PendingBlockCollapse>,
     pub buffs: ResMut<'w, crate::player::ActiveSpecialBuffs>,
+    pub hitstop: ResMut<'w, crate::vfx::HitStop>,
     pub bg: Res<'w, L1Background>,
     pub terrain_art: Res<'w, L1TerrainSprites>,
     pub sprites: ResMut<'w, PlayerSprites>,
@@ -223,6 +224,7 @@ pub fn restart_level(
     assets.bridges.0.clear();
     assets.collapses.queue.clear();
     assets.buffs.clear_modes();
+    assets.hitstop.timer = 0.0;
     state.dirty.0 = false;
     let next = next_bro_def(state.active.0);
     state.active.0 = next;
