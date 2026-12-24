@@ -621,6 +621,7 @@ mod tests {
                     frame_rate: 0.0667,
                     coyote: 0.0,
                     jump_buffer: 0.0,
+                    jump_hold: 0.0,
                     fire_counter: 0.0,
                     was_fire: false,
                     gun_frame: 0,

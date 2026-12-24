@@ -558,6 +558,57 @@ impl TerrainGrid {
         }
     }
 
+    /// `TestVanDammeAnim.GetGroundHeightGround` ladder-top one-way platform:
+    /// when not holding Down and not inside a ladder shaft (`!IsBlockLadder(X, Y + 8)`),
+    /// the top cell of a ladder (`is_ladder(tx, ty) && !is_ladder(tx, ty + 1)`)
+    /// catches falling/walking feet so bros never fall through ladders from above.
+    pub fn land_on_ladder_top(
+        &self,
+        prev_pos: Vec2,
+        next_pos: Vec2,
+        half_width: f32,
+        ignore: bool,
+    ) -> Option<f32> {
+        const SKIN: f32 = 0.05;
+        const STEP_UP: f32 = 4.0;
+        if ignore || next_pos.y > prev_pos.y + 0.05 {
+            return None;
+        }
+        let tx0 = ((next_pos.x - half_width + SKIN + TILE * 0.5) / TILE).floor() as i32;
+        let tx1 = ((next_pos.x + half_width - SKIN + TILE * 0.5) / TILE).floor() as i32;
+        let ty0 = ((next_pos.y - 1.0 + TILE * 0.5) / TILE).floor() as i32;
+        let ty1 = ((prev_pos.y + 4.0 + TILE * 0.5) / TILE).floor() as i32;
+        let mut best: Option<f32> = None;
+        for ty in ty0..=ty1 {
+            let top = ty as f32 * TILE + TILE * 0.5;
+            if prev_pos.y >= top - STEP_UP && next_pos.y <= top + 0.5 {
+                for tx in tx0..=tx1 {
+                    if self.is_ladder(tx, ty) && !self.is_ladder(tx, ty + 1) {
+                        best = Some(best.map_or(top, |b| b.max(top)));
+                    }
+                }
+            }
+        }
+        best
+    }
+
+    /// True when standing on the top surface of a ladder cell (one-way platform).
+    pub fn standing_on_ladder_top(&self, pos: Vec2, half_width: f32, ignore: bool) -> bool {
+        const SKIN: f32 = 0.05;
+        if ignore {
+            return false;
+        }
+        let probe_y = pos.y - 0.5;
+        let ty = ((probe_y + TILE * 0.5) / TILE).floor() as i32;
+        let top = ty as f32 * TILE + TILE * 0.5;
+        if (pos.y - top).abs() > 0.8 {
+            return false;
+        }
+        let tx0 = ((pos.x - half_width + SKIN + TILE * 0.5) / TILE).floor() as i32;
+        let tx1 = ((pos.x + half_width - SKIN + TILE * 0.5) / TILE).floor() as i32;
+        (tx0..=tx1).any(|tx| self.is_ladder(tx, ty) && !self.is_ladder(tx, ty + 1))
+    }
+
     /// True if a solid wall cell sits immediately adjacent to the player's torso
     /// on side `dir` (`-1` left, `+1` right) for wall-slide / wall-climb.
     pub fn wall_touching(&self, pos: Vec2, half: Vec2, dir: i32) -> bool {

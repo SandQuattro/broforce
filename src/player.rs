@@ -336,6 +336,11 @@ pub struct Player {
     pub frame_rate: f32,
     pub coyote: f32,
     pub jump_buffer: f32,
+    /// Remaining variable-height jump hold window (`TestVanDammeAnim.jumpTime`).
+    /// Initialised to `def.jump_time` (`0.123 s`) on ground jump and `0.07 s`
+    /// while climbing a ladder (`IsOverLadder`), keeping `vel.y >= jump_force`
+    /// while the jump key stays held.
+    pub jump_hold: f32,
     pub fire_counter: f32,
     pub was_fire: bool,
     pub gun_frame: i32,
@@ -597,6 +602,7 @@ pub(crate) fn reset_state(player: &mut Player) {
     player.frame_rate = IDLE_FRAME_RATE;
     player.coyote = 0.0;
     player.jump_buffer = 0.0;
+    player.jump_hold = 0.0;
     player.fire_counter = 0.0;
     player.was_fire = false;
     player.gun_frame = 0;
@@ -650,6 +656,7 @@ pub fn spawn_player(
                 frame_rate: IDLE_FRAME_RATE,
                 coyote: 0.0,
                 jump_buffer: 0.0,
+                jump_hold: 0.0,
                 fire_counter: 0.07,
                 was_fire: false,
                 gun_frame: 0,
@@ -980,12 +987,18 @@ pub fn update_player(
             player.vel.y = 0.0;
         }
 
+        // `TestVanDammeAnim.IsOverLadder`: keeps `jumpTime = 0.07` armed while
+        // on a ladder so climbing off the top while holding Up/Jump pops the
+        // hero upward with a crisp jump above the ledge!
+        player.jump_hold = 0.07;
+
         // Side-jump or explicit Space/C/K jumps cleanly off the ladder even
         // while Up/W is held.
         if input.jump_button_just_pressed || (input.jump_just_pressed && input.move_y <= 0.0) {
             player.on_ladder = false;
             player.vel.y = jump_force * 0.92;
             player.vel.x = input.move_x * run_speed;
+            player.jump_hold = jump_time * 0.6;
             emit_sfx(&mut fb.sfx, Sfx::Jump);
         } else {
             let (moved, hit_x, hit_y) =
@@ -998,13 +1011,21 @@ pub fn update_player(
                 player.on_ladder = false;
                 player.grounded = true;
                 player.vel.y = 0.0;
+                player.jump_hold = 0.0;
             } else if hit_y && player.vel.y > 0.0 {
                 player.vel.y = 0.0;
+                player.jump_hold = 0.0;
             } else if grid.ladder_at_feet(new_pos).is_none() {
-                // Stepped off the top/side of the ladder: keep the current
-                // vertical velocity (the original sets actionState = Jumping
-                // without zeroing yI) so upward momentum carries onto ledges.
+                // Exited the ladder: if climbing up off the top while holding
+                // Up/Jump, pop upward (`jumpTime = 0.07` -> `yI = jumpForce`,
+                // matching `TestVanDammeAnim.IsOverLadder` + `CalculateMovement`).
                 player.on_ladder = false;
+                if input.move_y > 0.0 || input.jump_held {
+                    player.vel.y = player.vel.y.max(jump_force);
+                    emit_sfx(&mut fb.sfx, Sfx::Jump);
+                } else {
+                    player.jump_hold = 0.0;
+                }
             }
         }
     } else {
@@ -1072,6 +1093,7 @@ pub fn update_player(
             player.ducking = false;
             player.coyote = 0.0;
             player.jump_buffer = 0.0;
+            player.jump_hold = jump_time;
             emit_sfx(&mut fb.sfx, Sfx::Jump);
         } else if player.jump_buffer > 0.0 && player.wall_dir != 0 && explicit_wall_jump {
             // Broforce wall-kick: launch up & away from the cliff face.
@@ -1081,7 +1103,23 @@ pub fn update_player(
             player.facing = away;
             player.wall_dir = 0;
             player.jump_buffer = 0.0;
+            player.jump_hold = 0.0;
             emit_sfx(&mut fb.sfx, Sfx::Jump);
+        }
+
+        // Exact `TestVanDammeAnim.CalculateMovement` + `RunMovement` jump hold:
+        // while Jump stays held during `jumpTime` (`def.jump_time` = 0.123 s for
+        // Rambro, or `0.07 s` on ladder-top exit), `yI` is held at `jumpForce`
+        // before gravity runs, producing the authentic ~3.5-tile full jump!
+        let holding_jump = input.jump_held || (player.jump_hold > 0.0 && input.move_y > 0.0);
+        let melee_now = melee.as_deref().is_some_and(|m| m.timer > 0.0);
+        if holding_jump && !player.grounded && player.jump_hold > 0.0 && !melee_now {
+            if player.vel.y < jump_force {
+                player.vel.y = jump_force;
+            }
+            player.jump_hold = (player.jump_hold - t).max(0.0);
+        } else {
+            player.jump_hold = 0.0;
         }
 
         // --- Gravity / knife wall-climb / Brocketeer (27) jetpack hover. ---
@@ -1160,8 +1198,9 @@ pub fn update_player(
             player.vel.x = 0.0;
         }
         if hit_y && player.vel.y > 0.0 {
-            // Head bonk on ceiling stops upward velocity immediately.
+            // Head bonk on ceiling stops upward velocity and jump-hold boost immediately.
             player.vel.y = 0.0;
+            player.jump_hold = 0.0;
         }
 
         let plats = fb
@@ -1169,20 +1208,28 @@ pub fn update_player(
             .as_deref()
             .map(|p| p.0.as_slice())
             .unwrap_or(&[]);
-        if player.vel.y <= 0.0
-            && let Some(top) =
-                land_on_one_way_platforms(plats, prev_pos, new_pos, TERRAIN_HALF.x, drop_through)
-        {
-            new_pos.y = top;
-            player.vel.y = 0.0;
+        if player.vel.y <= 0.0 {
+            let mut best_top =
+                land_on_one_way_platforms(plats, prev_pos, new_pos, TERRAIN_HALF.x, drop_through);
+            if let Some(ltop) =
+                grid.land_on_ladder_top(prev_pos, new_pos, TERRAIN_HALF.x, drop_through)
+            {
+                best_top = Some(best_top.map_or(ltop, |b| b.max(ltop)));
+            }
+            if let Some(top) = best_top {
+                new_pos.y = top;
+                player.vel.y = 0.0;
+            }
         }
 
         let on_solid = standing_on_solid(&grid, new_pos, TERRAIN_HALF.x);
-        let on_plat =
-            standing_on_one_way_platform(plats, new_pos, TERRAIN_HALF.x, drop_through).is_some();
+        let on_plat = standing_on_one_way_platform(plats, new_pos, TERRAIN_HALF.x, drop_through)
+            .is_some()
+            || grid.standing_on_ladder_top(new_pos, TERRAIN_HALF.x, drop_through);
         let grounded = (on_solid || on_plat) && player.vel.y <= 0.0;
         if grounded {
             player.vel.y = 0.0;
+            player.jump_hold = 0.0;
         }
         player.grounded = grounded;
         if grounded {
@@ -5738,6 +5785,7 @@ mod tests {
                 frame_rate: 0.0667,
                 coyote: 0.0,
                 jump_buffer: 0.0,
+                jump_hold: 0.0,
                 fire_counter: 0.0,
                 was_fire: false,
                 gun_frame: 0,
@@ -5970,6 +6018,7 @@ mod tests {
                     frame_rate: IDLE_FRAME_RATE,
                     coyote: 0.0,
                     jump_buffer: 0.0,
+                    jump_hold: 0.0,
                     fire_counter: 0.0,
                     was_fire: false,
                     gun_frame: 0,
@@ -6035,6 +6084,7 @@ mod tests {
                     frame_rate: IDLE_FRAME_RATE,
                     coyote: 0.0,
                     jump_buffer: 0.0,
+                    jump_hold: 0.0,
                     fire_counter: 0.0,
                     was_fire: false,
                     gun_frame: 0,
@@ -6155,6 +6205,7 @@ mod tests {
             frame_rate: WALL_CLIMB_FRAME_RATE,
             coyote: 0.0,
             jump_buffer: 0.0,
+            jump_hold: 0.0,
             fire_counter: 0.0,
             was_fire: false,
             gun_frame: 0,
@@ -6250,6 +6301,7 @@ mod tests {
                 frame_rate: IDLE_FRAME_RATE,
                 coyote: 0.0,
                 jump_buffer: 0.0,
+                jump_hold: 0.0,
                 fire_counter: 0.0,
                 was_fire: false,
                 gun_frame: 0,
@@ -6600,12 +6652,59 @@ mod tests {
         let tapped = peak_for(false);
         let held = peak_for(true);
         assert!(
-            (tapped - held).abs() < 0.2,
-            "jump height must not depend on holding jump (tapped={tapped}, held={held})"
+            (tapped - 260.0_f32 * 260.0 / (2.0 * 1100.0)).abs() < 3.0,
+            "tap jump must match 260/1100 short hop ~30.7 px (got {tapped})"
         );
         assert!(
-            (tapped - 260.0_f32 * 260.0 / (2.0 * 1100.0)).abs() < 2.5,
-            "peak height must match original 260/1100 ballistics (got {tapped})"
+            held > 52.0 && held < 65.0,
+            "holding jump for jump_time=0.123s must match original ~58 px (~3.6-tile) peak (got {held})"
+        );
+        assert!(
+            held > tapped + 20.0,
+            "holding jump must jump substantially higher than tap (tapped={tapped}, held={held})"
+        );
+    }
+
+    #[test]
+    fn e2e_ladder_top_hops_and_lands_on_ladder_without_falling_through() {
+        let mut app = ladder_test_app();
+        // Climb up past the top of the ladder (ledge top = 72.0): holding Up
+        // pops the hero well above the ledge via `jumpTime = 0.07`!
+        let mut max_y = 0.0_f32;
+        for _ in 0..90 {
+            step_app(&mut app, hold(true, false, false, false));
+            let (pos, _, _) = player_state(&mut app);
+            max_y = max_y.max(pos.y);
+        }
+        assert!(
+            max_y > 95.0,
+            "exiting ladder top while holding Up must pop high above ledge 72.0 (max_y={max_y})"
+        );
+
+        // Release all input: hero must fall back down and STAND ON TOP of the
+        // ladder at y = 72.0 instead of falling down the shaft!
+        for _ in 0..80 {
+            step_app(&mut app, hold(false, false, false, false));
+        }
+        let (pos, grounded, on_ladder) = player_state(&mut app);
+        assert!(
+            grounded && !on_ladder,
+            "must land grounded on ladder top (pos={pos:?}, grounded={grounded}, on_ladder={on_ladder})"
+        );
+        assert!(
+            (pos.y - 72.0).abs() < 0.8,
+            "must stay on ladder top y=72.0 without falling through (got {})",
+            pos.y
+        );
+
+        // Pressing Down climbs back down the ladder cleanly!
+        for _ in 0..6 {
+            step_app(&mut app, hold(false, true, false, false));
+        }
+        let (down_pos, _, on_ladder_down) = player_state(&mut app);
+        assert!(
+            on_ladder_down && down_pos.y < 68.0,
+            "pressing Down on ladder top must climb back down (pos={down_pos:?}, on_ladder={on_ladder_down})"
         );
     }
 

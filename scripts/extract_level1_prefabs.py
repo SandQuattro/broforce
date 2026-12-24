@@ -212,6 +212,20 @@ def orient_crop(crop, verts, uvs, ax, ay, minx, maxx, miny, maxy, rx0, ry0, W, H
     return out
 
 
+def has_script(comps, names: set[str]) -> bool:
+    for c in comps:
+        if c.type.name != "MonoBehaviour":
+            continue
+        try:
+            ct = c.read_typetree()
+            sc = R.resolve(c, ct.get("m_Script"))
+            if sc is not None and sc.read().m_Name in names:
+                return True
+        except Exception:
+            continue
+    return False
+
+
 def collect_prefab(root_obj, skip_names=()):
     if root_obj.type.name != "GameObject":
         rt = root_obj.read_typetree()
@@ -221,22 +235,34 @@ def collect_prefab(root_obj, skip_names=()):
         root_obj = go
     pieces = []
 
-    def walk(go, px, py, is_root):
+    def walk(go, px, py, sx, sy, is_root):
         d = go.read()
         if not getattr(d, "m_IsActive", True):
             return
         if getattr(d, "m_Name", "") in skip_names:
             return
         comps = go_components(go)
+        # `DoodadPiece.Awake()` unconditionally calls `gameObject.SetActive(false)`
+        # — these children are destruction gibs that only activate on `Doodad.Death()`.
+        if not is_root and has_script(comps, {"DoodadPiece"}):
+            return
         tr = next((c for c in comps if c.type.name == "Transform"), None)
         if tr is None:
             return
         tt = tr.read_typetree()
         lp = tt.get("m_LocalPosition", {})
+        ls = tt.get("m_LocalScale", {})
+        lr = tt.get("m_LocalRotation", {})
         ox, oy = lp.get("x", 0.0), lp.get("y", 0.0)
+        lsx, lsy = ls.get("x", 1.0), ls.get("y", 1.0)
+        rz, rw = lr.get("z", 0.0), lr.get("w", 1.0)
         if is_root:
             ox = oy = 0.0
-        ax, ay = px + ox, py + oy
+            lsx = lsy = 1.0
+            rz, rw = 0.0, 1.0
+        ax, ay = px + ox * sx, py + oy * sy
+        csx, csy = sx * lsx, sy * lsy
+        rot_q = round(math.degrees(2.0 * math.atan2(rz, rw)) / 90.0) % 4
         mf = next((c for c in comps if c.type.name == "MeshFilter"), None)
         mr = next((c for c in comps if c.type.name == "MeshRenderer"), None)
         smr = next((c for c in comps if c.type.name == "SkinnedMeshRenderer"), None)
@@ -255,8 +281,8 @@ def collect_prefab(root_obj, skip_names=()):
                     tt_m, verts, uvs = parse_mesh(mesh_obj)
                     im, tname = tex
                     W, H = im.size
-                    xs = [v[0] for v in verts]
-                    ys = [v[1] for v in verts]
+                    xs = [v[0] * csx for v in verts]
+                    ys = [v[1] * csy for v in verts]
                     if xs and ys:
                         us = [u for u, v in uvs]
                         vs = [v for u, v in uvs]
@@ -278,10 +304,11 @@ def collect_prefab(root_obj, skip_names=()):
                         else:
                             rx0, ry0, rx1, ry1 = 0, 0, W, H
                         crop = im.crop((rx0, ry0, rx1, ry1))
+                        scaled_verts = [(v[0] * csx, v[1] * csy, v[2]) for v in verts]
                         p_minx, p_maxx = ax + min(xs), ax + max(xs)
                         p_miny, p_maxy = ay + min(ys), ay + max(ys)
                         oriented = orient_crop(
-                            crop, verts, uvs, ax, ay,
+                            crop, scaled_verts, uvs, ax, ay,
                             p_minx, p_maxx, p_miny, p_maxy, rx0, ry0, W, H,
                         )
                         pieces.append(
@@ -330,10 +357,29 @@ def collect_prefab(root_obj, skip_names=()):
                     continue
                 crop = im.crop((x0, y_top - hpx, x0 + wpx, y_top))
                 off = ct.get("offset", {"x": 0.0, "y": 0.0})
-                w = ct.get("width", wpx)
-                h = ct.get("height", hpx)
-                cx = ax + off.get("x", 0.0)
-                cy = ay + off.get("y", 0.0)
+                w = ct.get("width", wpx) * csx
+                h = ct.get("height", hpx) * csy
+                if w < 0:
+                    crop = crop.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+                    w = -w
+                if h < 0:
+                    crop = crop.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+                    h = -h
+                off_x = off.get("x", 0.0) * csx
+                off_y = off.get("y", 0.0) * csy
+                if rot_q == 1:  # +90 deg CCW
+                    crop = crop.transpose(Image.Transpose.ROTATE_90)
+                    w, h = h, w
+                    off_x, off_y = -off_y, off_x
+                elif rot_q == 2:  # 180 deg
+                    crop = crop.transpose(Image.Transpose.ROTATE_180)
+                    off_x, off_y = -off_x, -off_y
+                elif rot_q == 3:  # -90 deg (270 CCW)
+                    crop = crop.transpose(Image.Transpose.ROTATE_270)
+                    w, h = h, w
+                    off_x, off_y = off_y, -off_x
+                cx = ax + off_x
+                cy = ay + off_y
                 pieces.append(
                     dict(
                         name=d.m_Name,
@@ -353,9 +399,9 @@ def collect_prefab(root_obj, skip_names=()):
             ctt = co.read_typetree()
             cgo = R.resolve(co, ctt.get("m_GameObject"))
             if cgo:
-                walk(cgo, ax, ay, False)
+                walk(cgo, ax, ay, csx, csy, False)
 
-    walk(root_obj, 0.0, 0.0, True)
+    walk(root_obj, 0.0, 0.0, 1.0, 1.0, True)
     return pieces
 
 
@@ -367,18 +413,18 @@ def composite(pieces):
     miny = min(p["miny"] for p in pieces)
     maxy = max(p["maxy"] for p in pieces)
     x0 = round(minx)
-    x1 = round(maxx)
+    x1 = x0 + max(1, round(maxx - minx))
     y0 = round(miny)
-    y1 = round(maxy)
+    y1 = y0 + max(1, round(maxy - miny))
     W = max(1, x1 - x0)
     H = max(1, y1 - y0)
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     for p in pieces:
         crop = p["crop"]
         px0 = round(p["minx"])
-        px1 = round(p["maxx"])
+        px1 = px0 + max(1, round(p["maxx"] - p["minx"]))
         py0 = round(p["miny"])
-        py1 = round(p["maxy"])
+        py1 = py0 + max(1, round(p["maxy"] - p["miny"]))
         tw = max(1, px1 - px0)
         th = max(1, py1 - py0)
         if crop.size != (tw, th):
