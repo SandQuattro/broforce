@@ -153,6 +153,15 @@ pub fn schedule_collapse_above(
     });
 }
 
+/// Physical falling terrain chunk spawned when an overhead block collapses
+/// (`Block.Collapse`): falls with gravity, crushes Mooks/Cages/Satan below,
+/// and shatters on ground impact.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct FallingBlock {
+    pub vel_y: f32,
+    pub raw: u8,
+}
+
 /// Runs `Block.DelayedCollapseAbove` after `collapseDelayTime` (0.20 s) so
 /// shooting or blasting through terrain naturally crumbles jagged chunks from
 /// the ceiling above and drops unsupported barrels/crates.
@@ -163,6 +172,7 @@ pub fn update_block_collapse(
     cutscene: Option<Res<crate::cutscene::CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
     level: Option<Res<LevelData>>,
+    vfx_sprites: Option<Res<crate::vfx::VfxSprites>>,
     mut grid: ResMut<TerrainGrid>,
     mut terrain_hp: Option<ResMut<TerrainHealth>>,
     mut dirty: ResMut<TerrainDirty>,
@@ -249,6 +259,27 @@ pub fn update_block_collapse(
                     stone: matches!(raw, 2 | 8 | 21),
                 },
             );
+            // Spawn a physical crushing chunk that falls and flattens enemies below.
+            let tint = if wood {
+                Color::srgb(0.68, 0.45, 0.25)
+            } else if matches!(raw, 2 | 8 | 21) {
+                Color::srgb(0.55, 0.56, 0.60)
+            } else {
+                Color::srgb(0.45, 0.34, 0.22)
+            };
+            commands.spawn((
+                FallingBlock { vel_y: -20.0, raw },
+                Sprite {
+                    image: vfx_sprites
+                        .as_deref()
+                        .map(|s| s.dirt_shrapnel.clone())
+                        .unwrap_or_default(),
+                    custom_size: Some(Vec2::splat(13.0)),
+                    color: tint,
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y, crate::vfx::Z_VFX + 0.4),
+            ));
         }
         if let Some(bp) = bridges.as_deref_mut() {
             schedule_bridge_crumble(&grid, bp, item.x, item.y, raw == 4);
@@ -836,18 +867,26 @@ impl Rng {
     }
 }
 
-fn spawn_piece(commands: &mut Commands, piece: &L1Piece, pos: Vec2, z: f32, seq: &mut u32) {
+fn spawn_piece(
+    commands: &mut Commands,
+    piece: &L1Piece,
+    pos: Vec2,
+    z: f32,
+    seq: &mut u32,
+) -> Entity {
     let z = z + (*seq as f32) * Z_UNIQUE_STEP;
     *seq += 1;
-    commands.spawn((
-        Sprite {
-            image: piece.image.clone(),
-            custom_size: Some(piece.size),
-            ..default()
-        },
-        Transform::from_xyz(pos.x + piece.center.x, pos.y + piece.center.y, z),
-        TerrainPiece,
-    ));
+    commands
+        .spawn((
+            Sprite {
+                image: piece.image.clone(),
+                custom_size: Some(piece.size),
+                ..default()
+            },
+            Transform::from_xyz(pos.x + piece.center.x, pos.y + piece.center.y, z),
+            TerrainPiece,
+        ))
+        .id()
 }
 
 fn spawn_random(
@@ -1640,7 +1679,16 @@ pub fn spawn_terrain(
         };
         let piece = &list[idx];
         let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
-        spawn_piece(commands, piece, pos, z, &mut seq);
+        let ent = spawn_piece(commands, piece, pos, z, &mut seq);
+        if matches!(d.dtype, 13 | 14) {
+            let sprite_pos = Vec2::new(pos.x + piece.center.x, pos.y + piece.center.y);
+            let final_z = z + ((seq - 1) as f32) * Z_UNIQUE_STEP;
+            commands.entity(ent).insert(crate::vfx::SwayingFoliage::new(
+                sprite_pos,
+                Vec2::new(pos.x, pos.y - TILE * 0.5),
+                final_z,
+            ));
+        }
     }
 }
 

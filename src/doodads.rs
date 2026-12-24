@@ -2165,6 +2165,289 @@ pub fn apply_explosions(
     }
 }
 
+/// Burning ground patch spawned by oil barrels, Molotovs, and flamethrowers:
+/// flickers with `FlamePuff` flames, ignites Mooks into burning panic, burns
+/// through wooden bridges/crates, and spreads to adjacent flammable tiles!
+#[derive(Component, Clone, Copy, Debug)]
+pub struct FirePatch {
+    pub life: f32,
+    pub fx_tick: f32,
+    pub damage_tick: f32,
+    pub spread_timer: f32,
+    pub spread_left: u8,
+}
+
+impl FirePatch {
+    pub fn new(life: f32, spread_left: u8) -> Self {
+        Self {
+            life,
+            fx_tick: 0.0,
+            damage_tick: 0.15,
+            spread_timer: 0.65,
+            spread_left,
+        }
+    }
+}
+
+/// Steps [`crate::terrain::FallingBlock`] chunks spawned by collapsing ceilings:
+/// crushes Mooks into bloody gibs, breaks cages, damages Satan, and shatters on ground.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn update_falling_blocks(
+    mut commands: Commands,
+    time: Res<Time>,
+    cutscene: Option<Res<CutsceneState>>,
+    fail: Option<Res<crate::flow::MissionFail>>,
+    grid: Res<TerrainGrid>,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    mut blocks: Query<(Entity, &mut crate::terrain::FallingBlock, &mut Transform)>,
+    mut mooks: Query<
+        (Entity, &mut Mook, &Transform),
+        (
+            Without<crate::terrain::FallingBlock>,
+            Without<PureEvil>,
+            Without<Cage>,
+        ),
+    >,
+    mut evils: Query<
+        (Entity, &mut PureEvil, Option<&mut SatanAi>, &Transform),
+        (Without<crate::terrain::FallingBlock>, Without<Mook>),
+    >,
+    mut cages: Query<
+        (&mut Cage, &Transform, &mut Visibility),
+        (
+            Without<crate::terrain::FallingBlock>,
+            Without<Mook>,
+            Without<PureEvil>,
+            Without<Rescue>,
+        ),
+    >,
+    mut rescues: Query<&mut Rescue>,
+) {
+    if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
+        return;
+    }
+    let dt = time.delta_secs().clamp(0.0, 0.0334);
+    for (ent, mut fb, mut tf) in &mut blocks {
+        fb.vel_y = (fb.vel_y - 900.0 * dt).max(-420.0);
+        tf.translation.y += fb.vel_y * dt;
+        tf.rotate_z(dt * 3.5);
+        let pos = tf.translation.truncate();
+
+        // Crush alive Mooks underneath into instant bloody gibs!
+        for (me, mut mook, mtf) in &mut mooks {
+            if !mook.alive {
+                continue;
+            }
+            let mpos = mtf.translation.truncate();
+            if (pos.x - mpos.x).abs() <= 12.0 && (pos.y - mpos.y).abs() <= 14.0 {
+                mook.alive = false;
+                commands.entity(me).try_despawn();
+                emit_sfx(&mut sfx, Sfx::MookDeath);
+                emit_sfx(&mut sfx, Sfx::GibSplat);
+                emit_vfx(
+                    &mut vfx,
+                    VfxEvent::GibSplat {
+                        pos: mpos,
+                        vel: Vec2::new(0.0, fb.vel_y * 0.4),
+                    },
+                );
+            }
+        }
+        // Crush cages open!
+        for (mut cage, ctf, mut vis) in &mut cages {
+            if !cage.broken && ctf.translation.truncate().distance(pos) <= 20.0 {
+                break_cage(&mut commands, &mut cage, &mut vis, &mut rescues);
+                emit_sfx(&mut sfx, Sfx::TileBreakWood);
+                emit_vfx(
+                    &mut vfx,
+                    VfxEvent::WoodDebris {
+                        pos: ctf.translation.truncate(),
+                    },
+                );
+            }
+        }
+        // Damage Satan on direct overhead bonk!
+        for (ee, mut evil, sai, etf) in &mut evils {
+            if !evil.alive || sai.is_some_and(|s| s.invuln > 0.0) {
+                continue;
+            }
+            if etf.translation.truncate().distance(pos) <= 18.0 {
+                evil.health -= 15;
+                if evil.health <= 0 {
+                    evil.alive = false;
+                    commands.entity(ee).try_despawn();
+                    emit_sfx(&mut sfx, Sfx::SatanDeath);
+                    emit_sfx(&mut sfx, Sfx::GibSplat);
+                }
+            }
+        }
+
+        let tx = ((pos.x + TILE * 0.5) / TILE).floor() as i32;
+        let ty_below = ((pos.y - 6.0 + TILE * 0.5) / TILE).floor() as i32;
+        if pos.y < -64.0 || grid.is_solid(tx, ty_below) {
+            let wood = matches!(fb.raw, 4 | 18);
+            emit_sfx(
+                &mut sfx,
+                if wood {
+                    Sfx::TileBreakWood
+                } else if matches!(fb.raw, 2 | 8 | 21) {
+                    Sfx::TileBreakStone
+                } else {
+                    Sfx::TileBreakDirt
+                },
+            );
+            emit_vfx(
+                &mut vfx,
+                VfxEvent::TileChip {
+                    pos,
+                    wood,
+                    count: 4,
+                },
+            );
+            commands.entity(ent).try_despawn();
+        }
+    }
+}
+
+/// Steps [`FirePatch`] ground fires: emits flames, ignites Mooks into burning
+/// panic, burns through wooden bridges/crates, and spreads to neighbor tiles.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn update_fire_patches(
+    mut commands: Commands,
+    time: Res<Time>,
+    cutscene: Option<Res<CutsceneState>>,
+    fail: Option<Res<crate::flow::MissionFail>>,
+    mut grid: ResMut<TerrainGrid>,
+    mut terrain_hp: Option<ResMut<crate::terrain::TerrainHealth>>,
+    mut dirty: Option<ResMut<crate::terrain::TerrainDirty>>,
+    mut bridges: Option<ResMut<crate::terrain::PendingBridgeCollapse>>,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    mut patches: Query<(Entity, &mut FirePatch, &mut Transform)>,
+    mut mooks: Query<(&mut Mook, Option<&mut MookExtra>, &Transform), Without<FirePatch>>,
+) {
+    if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
+        return;
+    }
+    let dt = time.delta_secs().clamp(0.0, 0.0334);
+    let active_count = patches.iter().count();
+    let mut occupied_cols: Vec<(i32, i32)> = patches
+        .iter()
+        .map(|(_, _, tf)| {
+            (
+                ((tf.translation.x + TILE * 0.5) / TILE).floor() as i32,
+                ((tf.translation.y + TILE * 0.5) / TILE).floor() as i32,
+            )
+        })
+        .collect();
+    let mut to_spawn: Vec<(Vec2, u8)> = Vec::new();
+
+    for (ent, mut fp, mut tf) in &mut patches {
+        fp.life -= dt;
+        if fp.life <= 0.0 {
+            commands.entity(ent).try_despawn();
+            continue;
+        }
+        let col = ((tf.translation.x + TILE * 0.5) / TILE).floor() as i32;
+        let start_row = ((tf.translation.y + TILE * 0.5) / TILE).floor() as i32;
+        // Snap onto the top of a supporting solid tile within 2 cells below.
+        let mut floor_row = None;
+        for dy in 0..=2 {
+            let r = start_row - dy;
+            if grid.is_solid(col, r) && !grid.is_solid(col, r + 1) {
+                floor_row = Some(r);
+                break;
+            }
+        }
+        let Some(row) = floor_row else {
+            commands.entity(ent).try_despawn();
+            continue;
+        };
+        let surface_pos = Vec2::new(col as f32 * TILE, row as f32 * TILE + TILE * 0.5 + 3.0);
+        tf.translation.x = surface_pos.x;
+        tf.translation.y = surface_pos.y;
+
+        fp.fx_tick -= dt;
+        if fp.fx_tick <= 0.0 {
+            fp.fx_tick = 0.18;
+            emit_vfx(&mut vfx, VfxEvent::FlamePuff { pos: surface_pos });
+        }
+
+        fp.damage_tick -= dt;
+        if fp.damage_tick <= 0.0 {
+            fp.damage_tick = 0.28;
+            // Ignite Mooks stepping through fire!
+            for (mook, mut extra, mtf) in &mut mooks {
+                if !mook.alive {
+                    continue;
+                }
+                if mtf.translation.truncate().distance(surface_pos) <= 18.0
+                    && let Some(ex) = extra.as_deref_mut()
+                {
+                    ex.burning = ex.burning.max(2.2);
+                    ex.panic = ex.panic.max(2.0);
+                    if ex.panic_dir == 0.0 {
+                        ex.panic_dir = if mook.facing >= 0.0 { 1.0 } else { -1.0 };
+                    }
+                }
+            }
+            // Slowly burn through wooden bridges and crates underneath!
+            let raw = grid.raw(col, row);
+            if matches!(raw, 4 | 18)
+                && let Some(hp) = terrain_hp.as_deref_mut()
+                && col >= 0
+                && row >= 0
+            {
+                let (ux, uy) = (col as usize, row as usize);
+                if let crate::terrain::CellDamageResult::Destroyed(r) =
+                    crate::terrain::damage_terrain_cell(&mut grid, hp, ux, uy, 1)
+                {
+                    if let Some(d) = dirty.as_deref_mut() {
+                        d.0 = true;
+                    }
+                    if let Some(bp) = bridges.as_deref_mut() {
+                        crate::terrain::schedule_bridge_crumble(&grid, bp, ux, uy, r == 4);
+                    }
+                    emit_sfx(&mut sfx, Sfx::TileBreakWood);
+                }
+            }
+        }
+
+        // Spread fire to adjacent flammable grass/wood/bridge tiles!
+        if fp.spread_left > 0 {
+            fp.spread_timer -= dt;
+            if fp.spread_timer <= 0.0 {
+                fp.spread_timer = 0.70;
+                for dc in [-1_i32, 1] {
+                    if active_count + to_spawn.len() >= 14 {
+                        break;
+                    }
+                    let nc = col + dc;
+                    if matches!(grid.raw(nc, row), 1 | 4 | 18 | 43)
+                        && !grid.is_solid(nc, row + 1)
+                        && !occupied_cols.contains(&(nc, row))
+                    {
+                        occupied_cols.push((nc, row));
+                        to_spawn.push((
+                            Vec2::new(nc as f32 * TILE, row as f32 * TILE + TILE * 0.5 + 3.0),
+                            fp.spread_left - 1,
+                        ));
+                    }
+                }
+                fp.spread_left = 0;
+            }
+        }
+    }
+
+    for (pos, spread) in to_spawn {
+        commands.spawn((
+            FirePatch::new(2.2, spread),
+            Transform::from_xyz(pos.x, pos.y, 0.0),
+        ));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3971,5 +4254,137 @@ mod tests {
         assert!(sfx.contains(&crate::audio::Sfx::SatanDeath));
         assert!(sfx.contains(&crate::audio::Sfx::GibSplat));
         assert!(sfx.contains(&crate::audio::Sfx::Checkpoint));
+    }
+
+    #[test]
+    fn falling_block_crushes_mook_into_gibs_and_shatters_on_floor() {
+        let mut grid = TerrainGrid {
+            width: 8,
+            height: 8,
+            cells: vec![vec![0; 8]; 8],
+            back: vec![vec![0; 8]; 8],
+        };
+        grid.cells[0].fill(1);
+        let mut app = App::new();
+        app.add_message::<Sfx>();
+        app.add_message::<VfxEvent>();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(grid);
+        app.add_systems(Update, update_falling_blocks);
+
+        // Mook standing on floor at col=3 (x=48, y=14), FallingBlock overhead at y=44.
+        let gun = app.world_mut().spawn_empty().id();
+        app.world_mut().spawn((
+            Mook {
+                vel: Vec2::ZERO,
+                facing: 1.0,
+                grounded: true,
+                frame: 0,
+                frame_counter: 0.0,
+                gun_frame: 0,
+                fire_timer: 1.0,
+                fire_anim: 0.0,
+                alive: true,
+                home_x: 48.0,
+                patrol_dir: 1.0,
+                gun,
+                stun: 0.0,
+            },
+            Transform::from_xyz(48.0, 14.0, 0.0),
+        ));
+        app.world_mut().spawn((
+            crate::terrain::FallingBlock {
+                vel_y: -40.0,
+                raw: 1,
+            },
+            Transform::from_xyz(48.0, 44.0, 0.0),
+        ));
+
+        let mut got_gib = false;
+        for _ in 0..25 {
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(Duration::from_secs_f32(1.0 / 60.0));
+            app.update();
+            for ev in app.world_mut().resource_mut::<Messages<VfxEvent>>().drain() {
+                if matches!(ev, VfxEvent::GibSplat { .. }) {
+                    got_gib = true;
+                }
+            }
+        }
+        assert!(got_gib, "falling terrain chunk crushes Mook into GibSplat");
+        assert_eq!(count::<Mook>(&mut app), 0, "crushed Mook despawned");
+        assert_eq!(
+            count::<crate::terrain::FallingBlock>(&mut app),
+            0,
+            "falling block shattered on floor impact"
+        );
+    }
+
+    #[test]
+    fn fire_patch_ignites_mook_burns_wood_and_spreads_to_neighbors() {
+        let mut grid = TerrainGrid {
+            width: 8,
+            height: 6,
+            cells: vec![vec![0; 8]; 6],
+            back: vec![vec![0; 8]; 6],
+        };
+        grid.cells[1][1..7].fill(4); // flammable wooden bridge planks
+        let hp = crate::terrain::TerrainHealth::from_grid(&grid);
+        let mut app = App::new();
+        app.add_message::<Sfx>();
+        app.add_message::<VfxEvent>();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(grid);
+        app.insert_resource(hp);
+        app.insert_resource(crate::terrain::TerrainDirty::default());
+        app.insert_resource(crate::terrain::PendingBridgeCollapse::default());
+        app.add_systems(Update, update_fire_patches);
+
+        let gun = app.world_mut().spawn_empty().id();
+        let me = app
+            .world_mut()
+            .spawn((
+                Mook {
+                    vel: Vec2::ZERO,
+                    facing: 1.0,
+                    grounded: true,
+                    frame: 0,
+                    frame_counter: 0.0,
+                    gun_frame: 0,
+                    fire_timer: 1.0,
+                    fire_anim: 0.0,
+                    alive: true,
+                    home_x: 48.0,
+                    patrol_dir: 1.0,
+                    gun,
+                    stun: 0.0,
+                },
+                MookExtra::default(),
+                Transform::from_xyz(48.0, 26.0, 0.0),
+            ))
+            .id();
+        app.world_mut()
+            .spawn((FirePatch::new(3.0, 2), Transform::from_xyz(48.0, 26.0, 0.0)));
+
+        for _ in 0..55 {
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(Duration::from_secs_f32(1.0 / 60.0));
+            app.update();
+        }
+        let ex = app.world().get::<MookExtra>(me).unwrap();
+        assert!(
+            ex.burning > 0.0 && ex.panic > 0.0,
+            "FirePatch ignites Mook into burning panic ({ex:?})"
+        );
+        assert!(
+            count::<FirePatch>(&mut app) >= 2,
+            "FirePatch spreads to adjacent flammable bridge planks"
+        );
+        assert!(
+            app.world().resource::<crate::terrain::TerrainDirty>().0,
+            "FirePatch burns through wooden bridge plank underneath"
+        );
     }
 }

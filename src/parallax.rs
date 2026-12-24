@@ -102,9 +102,12 @@ fn spawn_piece(
         let pos = layer.sprite_position(camera, 0.0);
         commands.spawn((sprite, Transform::from_xyz(pos.x, pos.y, z), layer));
     } else {
+        let pos = Vec2::new(base.x + piece.center.x, base.y + piece.center.y);
+        let pivot = Vec2::new(base.x, base.y - TILE * 0.5);
         commands.spawn((
             sprite,
-            Transform::from_xyz(base.x + piece.center.x, base.y + piece.center.y, z),
+            Transform::from_xyz(pos.x, pos.y, z),
+            crate::vfx::SwayingFoliage::new(pos, pivot, z),
         ));
     }
 }

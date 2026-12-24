@@ -33,7 +33,8 @@ use cutscene::{CutsceneQueue, CutsceneState, SeenIntros, start_cutscene, update_
 use doodads::{
     DoodadSprites, apply_explosions, apply_flash_stun, apply_freeze_pulse, resolve_doodad_hits,
     spawn_doodads, update_checkpoint_flags, update_checkpoints, update_enemy_bullets,
-    update_mook_corpses, update_mooks, update_pure_evil, update_rescue, update_saveme_bubbles,
+    update_falling_blocks, update_fire_patches, update_mook_corpses, update_mooks,
+    update_pure_evil, update_rescue, update_saveme_bubbles,
 };
 use extraction::{ExtractionSprites, ExtractionState, debug_trigger_extraction, update_extraction};
 use flow::{MissionFail, ScreenFlash, restart_level, update_mission_fail, update_screen_flash};
@@ -59,7 +60,7 @@ use terrain::{
 };
 use vfx::{
     CameraShake, DistortionUniform, DistortionWaves, HitStop, VfxEvent, VfxSprites, spawn_vfx,
-    update_distortion_waves, update_hitstop, update_vfx,
+    update_distortion_waves, update_hitstop, update_swaying_foliage, update_vfx,
 };
 
 const LEVEL_FILE: &str = "levels/level1a.full";
@@ -157,8 +158,10 @@ fn main() {
                     rebuild_terrain,
                 )
                     .chain(),
+                (update_falling_blocks, update_fire_patches).chain(),
                 (
                     spawn_vfx,
+                    update_swaying_foliage,
                     update_vfx,
                     update_mission_fail,
                     update_screen_flash,

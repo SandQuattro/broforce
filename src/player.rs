@@ -4796,6 +4796,14 @@ pub fn update_grenades(
                                 Transform::from_xyz(next.x, next.y, Z_BULLET - 0.2),
                             ));
                         }
+                        if def.class == "GrenadeMolotov" {
+                            for dx in [-16.0_f32, 0.0, 16.0] {
+                                commands.spawn((
+                                    crate::doodads::FirePatch::new(2.8, 2),
+                                    Transform::from_xyz(next.x + dx, next.y, 0.0),
+                                ));
+                            }
+                        }
                     }
                     "GrenadeHologram" => {
                         let image = sprites.as_ref().map(|s| s.body.clone()).unwrap_or_default();
@@ -4939,6 +4947,12 @@ pub fn update_barrel_explosions(
                         damage: 10,
                     },
                     Transform::from_xyz(pos.x, pos.y, 0.0),
+                ));
+            }
+            for dx in [-16.0_f32, 0.0, 16.0] {
+                commands.spawn((
+                    crate::doodads::FirePatch::new(3.0, 2),
+                    Transform::from_xyz(pos.x + dx, pos.y, 0.0),
                 ));
             }
         }
@@ -5172,6 +5186,14 @@ pub fn update_bullets(
                     && let Some((tx, ty, hit_pos)) = sweep_hit_solid_cell(&grid, prev, next, half)
                 {
                     wall_hit_pos = Some(hit_pos);
+                    if def.class == "FlameBullet"
+                        && matches!(grid.raw(tx as i32, ty as i32), 1 | 4 | 18 | 43)
+                    {
+                        commands.spawn((
+                            crate::doodads::FirePatch::new(2.0, 1),
+                            Transform::from_xyz(tx as f32 * TILE, ty as f32 * TILE + 8.0, 0.0),
+                        ));
+                    }
                     if grid.raw(tx as i32, ty as i32) == 16 {
                         let variant =
                             crate::terrain::barrel_variant_at(&grid, level.as_deref(), tx, ty);

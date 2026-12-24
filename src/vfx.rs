@@ -188,15 +188,24 @@ impl FullscreenMaterial for DistortionUniform {
 }
 
 /// Live world-space shockwave ring mirroring `DistortionGrow` (`Quick Distortion Wobble`).
+///
+/// Exact original `DistortionGrow.Update` runs at half-speed time (`t = dt * 0.5`),
+/// growing `size += grow_rate * t`, decaying `grow_rate *= 1 - t * lerp_decrease`,
+/// and rendering with `Clamp(_curAlpha * 2, 0, 1) * alpha_m` so the warp stays
+/// strong and unmistakable across the whole expansion before smoothly fading out.
 #[derive(Clone, Copy, Debug)]
 pub struct ActiveDistortionWave {
     pub world_pos: Vec2,
-    /// Current diameter in Broforce world pixels (`startSize = 64.0`).
+    /// Current diameter in Broforce world pixels (`startSize`).
     pub size: f32,
-    /// Expansion speed in px/s (`growRate = 800.0`, decayed by `lerpDecrease = 2.0`).
+    /// Expansion speed in px/s (`growRate`, applied with `t = 0.5 * dt`).
     pub grow_rate: f32,
-    /// Remaining distortion intensity (`alpha = 0.20`, fades to `0` over `~0.38s`).
+    /// Velocity damping rate (`growRateLerpDecrease`).
+    pub lerp_decrease: f32,
+    /// Remaining half-speed lifetime (`_curAlpha`; `0.34` => `0.68s` visible!).
     pub alpha: f32,
+    /// Peak shader displacement strength (`alphaM` scaled into screen UV).
+    pub peak_strength: f32,
 }
 
 /// Resource tracking active space-warp shockwave rings projected into `DistortionUniform`.
@@ -206,22 +215,40 @@ pub struct DistortionWaves {
 }
 
 impl DistortionWaves {
-    /// Spawns Broforce's exact `Quick Distortion Wobble` (`wobblePuff` on `NoisyCricket`).
+    /// Spawns Broforce's signature `Quick Distortion Wobble` (`wobblePuff` on `NoisyCricket`):
+    /// bold, lingering (`~0.68s`) space-time lensing ring across the whole blast area!
     pub fn spawn_noisy_wobble(&mut self, world_pos: Vec2) {
         if self.waves.len() >= 4 {
             self.waves.remove(0);
         }
         self.waves.push(ActiveDistortionWave {
             world_pos,
-            size: 64.0,
-            grow_rate: 800.0,
-            alpha: 0.20,
+            size: 52.0,
+            grow_rate: 680.0,
+            lerp_decrease: 2.0,
+            alpha: 0.34,
+            peak_strength: 0.068,
+        });
+    }
+
+    /// Spawns `Quick Distortion Wobble Small` for heavy regular blasts (barrels, rockets).
+    pub fn spawn_blast_wobble(&mut self, world_pos: Vec2) {
+        if self.waves.len() >= 4 {
+            self.waves.remove(0);
+        }
+        self.waves.push(ActiveDistortionWave {
+            world_pos,
+            size: 42.0,
+            grow_rate: 520.0,
+            lerp_decrease: 1.5,
+            alpha: 0.18,
+            peak_strength: 0.026,
         });
     }
 }
 
-/// Steps all active `DistortionGrow` shockwaves and uploads screen-space UV rings
-/// to the main `Camera2d`'s [`DistortionUniform`].
+/// Steps all active `DistortionGrow` shockwaves using the original half-speed
+/// clock (`t = clamp(dt * 0.5, 0, 0.033)`) and uploads UV rings to `Camera2d`.
 pub fn update_distortion_waves(
     time: Res<Time>,
     cutscene: Option<Res<CutsceneState>>,
@@ -233,10 +260,11 @@ pub fn update_distortion_waves(
     } else {
         time.delta_secs().clamp(0.0, 0.05)
     };
+    let t = (dt * 0.5).clamp(0.0, 0.033);
     for w in &mut waves.waves {
-        w.size += w.grow_rate * dt;
-        w.grow_rate = (w.grow_rate * (1.0 - 2.0 * dt).max(0.0)).max(0.0);
-        w.alpha = (w.alpha - 0.52 * dt).max(0.0);
+        w.size += w.grow_rate * t;
+        w.grow_rate = (w.grow_rate * (1.0 - w.lerp_decrease * t).max(0.0)).max(0.0);
+        w.alpha = (w.alpha - t).max(0.0);
     }
     waves.waves.retain(|w| w.alpha > 0.002);
 
@@ -258,8 +286,122 @@ pub fn update_distortion_waves(
         let u = 0.5 + (w.world_pos.x - cam_pos.x) / (2.0 * half_w);
         let v = 0.5 - (w.world_pos.y - cam_pos.y) / (2.0 * half_h);
         let radius_v = (w.size * 0.5) / (2.0 * half_h);
-        let strength = w.alpha * 0.20;
+        // `DistortionGrow.Update`: `Clamp(_curAlpha * 2, 0, 1) * alphaM` keeps the
+        // distortion punchy across the first half of expansion, then smoothly fades.
+        let rendered_alpha = (w.alpha * 3.2).clamp(0.0, 1.0);
+        let strength = rendered_alpha * w.peak_strength;
         *slot = Vec4::new(u, v, radius_v, strength);
+    }
+}
+
+/// Swaying jungle tree/bush (`TreeFoliage.Shake` / `TreeFoliage.Update`):
+/// pivots smoothly around its grounded trunk root when explosions shake the air.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct SwayingFoliage {
+    pub base_pos: Vec2,
+    pub pivot: Vec2,
+    pub z: f32,
+    pub angle: f32,
+    pub angle_vel: f32,
+    pub delay: f32,
+    pub pending_impulse: f32,
+    pub bend_back_delay: f32,
+}
+
+impl SwayingFoliage {
+    pub fn new(sprite_pos: Vec2, pivot: Vec2, z: f32) -> Self {
+        Self {
+            base_pos: sprite_pos,
+            pivot,
+            z,
+            angle: 0.0,
+            angle_vel: 0.0,
+            delay: 0.0,
+            pending_impulse: 0.0,
+            bend_back_delay: 0.0,
+        }
+    }
+
+    pub fn apply_blast(&mut self, blast_pos: Vec2, radius: f32) {
+        let max_range = (radius * 3.2).max(128.0);
+        let delta = self.pivot - blast_pos;
+        let dist = delta.length();
+        if dist > max_range {
+            return;
+        }
+        let falloff = (1.0 - dist / max_range).clamp(0.0, 1.0);
+        // Push crown away from the blast: positive angle = counter-clockwise (left),
+        // negative angle = clockwise (right).
+        let dir = if delta.x >= 0.0 { -1.0 } else { 1.0 };
+        let impulse = dir * falloff * 2.4;
+        let instant_dist = 36.0;
+        if dist <= instant_dist {
+            self.angle_vel = (self.angle_vel + impulse).clamp(-3.2, 3.2);
+            self.bend_back_delay = 0.12;
+        } else {
+            let travel_delay = (dist - instant_dist) / 380.0;
+            if self.delay <= 0.0 || travel_delay < self.delay {
+                self.delay = travel_delay;
+                self.pending_impulse = impulse;
+            }
+        }
+    }
+}
+
+/// Runs `Map.ShakeTrees` + `TreeFoliage.Update` spring-damper physics on all
+/// jungle palm trees and bushes when explosions or Noisy Cricket blasts fire.
+pub fn update_swaying_foliage(
+    time: Res<Time>,
+    cutscene: Option<Res<CutsceneState>>,
+    mut reader: MessageReader<VfxEvent>,
+    mut q: Query<(&mut SwayingFoliage, &mut Transform)>,
+) {
+    let mut blasts = Vec::new();
+    for ev in reader.read() {
+        match *ev {
+            VfxEvent::Explosion { pos, radius } => blasts.push((pos, radius)),
+            VfxEvent::NoisyExplosion { pos, radius } => blasts.push((pos, radius.max(48.0))),
+            _ => {}
+        }
+    }
+    if cutscene.is_some_and(|c| c.active) {
+        return;
+    }
+    let dt = time.delta_secs().clamp(0.0, MAX_DT);
+    for (mut sway, mut tf) in &mut q {
+        for &(bpos, bradius) in &blasts {
+            sway.apply_blast(bpos, bradius);
+        }
+        if sway.delay > 0.0 {
+            sway.delay -= dt;
+            if sway.delay <= 0.0 {
+                sway.angle_vel = (sway.angle_vel + sway.pending_impulse).clamp(-3.2, 3.2);
+                sway.pending_impulse = 0.0;
+                sway.bend_back_delay = 0.12;
+            }
+        }
+        if sway.angle.abs() < 0.001 && sway.angle_vel.abs() < 0.001 {
+            if sway.angle != 0.0 {
+                sway.angle = 0.0;
+                sway.angle_vel = 0.0;
+                tf.translation = sway.base_pos.extend(sway.z);
+                tf.rotation = Quat::IDENTITY;
+            }
+            continue;
+        }
+        sway.angle = (sway.angle + sway.angle_vel * dt).clamp(-0.42, 0.42);
+        if sway.bend_back_delay > 0.0 {
+            sway.bend_back_delay = (sway.bend_back_delay - dt).max(0.0);
+        } else {
+            // `TreeFoliage.Update`: spring restoring torque `180 * angle` (scaled to radians: 42).
+            sway.angle_vel -= sway.angle * 42.0 * dt;
+        }
+        sway.angle_vel *= (1.0 - 5.5 * dt).max(0.0);
+        let rel = sway.base_pos - sway.pivot;
+        let rot = Quat::from_rotation_z(sway.angle);
+        let rotated = (rot * rel.extend(0.0)).truncate() + sway.pivot;
+        tf.translation = rotated.extend(sway.z);
+        tf.rotation = rot;
     }
 }
 
@@ -356,10 +498,13 @@ pub fn spawn_vfx(
                 if let Some(s) = shake.as_deref_mut() {
                     s.add((radius / 48.0).clamp(0.35, 0.95));
                 }
-                if radius >= 44.0
-                    && let Some(hs) = hitstop.as_deref_mut()
-                {
-                    hs.trigger(if radius >= 60.0 { 0.045 } else { 0.032 });
+                if radius >= 44.0 {
+                    if let Some(dist) = distortion.as_deref_mut() {
+                        dist.spawn_blast_wobble(pos);
+                    }
+                    if let Some(hs) = hitstop.as_deref_mut() {
+                        hs.trigger(if radius >= 60.0 { 0.045 } else { 0.032 });
+                    }
                 }
                 // Central large fireball (`ExplosionBallLarge`: frames 1..32, starting
                 // on the bright white flash rather than the black silhouette f0).
@@ -1587,8 +1732,8 @@ mod tests {
         assert!(app.world().resource::<HitStop>().active());
         let dw = &app.world().resource::<DistortionWaves>().waves;
         assert_eq!(dw.len(), 1, "NoisyExplosion spawns Quick Distortion Wobble");
-        assert!((dw[0].size - 64.0).abs() < 0.01);
-        assert!((dw[0].grow_rate - 800.0).abs() < 0.01);
+        assert!((dw[0].size - 52.0).abs() < 0.01);
+        assert!((dw[0].grow_rate - 680.0).abs() < 0.01);
     }
 
     #[test]
@@ -1617,15 +1762,27 @@ mod tests {
         let u = app.world().get::<DistortionUniform>(cam).unwrap();
         assert!((u.waves[0].x - 0.5).abs() < 0.01, "centered u");
         assert!((u.waves[0].y - 0.5).abs() < 0.01, "centered v");
-        assert!(u.waves[0].z > 0.15, "radius expanded ({})", u.waves[0].z);
+        assert!(u.waves[0].z > 0.12, "radius expanded ({})", u.waves[0].z);
         assert!(
-            u.waves[0].w > 0.03,
-            "warp strength active ({})",
+            u.waves[0].w > 0.06,
+            "lingering full-strength warp active ({})",
             u.waves[0].w
         );
 
-        // After 0.5s total the wave finishes and clears the uniform slot cleanly.
-        for _ in 0..10 {
+        // Still clearly visible past 0.35s (authentic half-speed lingering feel!).
+        for _ in 0..6 {
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(Duration::from_secs_f32(0.05));
+            app.update();
+        }
+        assert!(
+            app.world().get::<DistortionUniform>(cam).unwrap().waves[0].w > 0.025,
+            "Quick Distortion Wobble remains clearly visible past 0.35s"
+        );
+
+        // After ~0.95s total the wave finishes and clears the uniform slot cleanly.
+        for _ in 0..14 {
             app.world_mut()
                 .resource_mut::<Time>()
                 .advance_by(Duration::from_secs_f32(0.05));
@@ -1634,5 +1791,45 @@ mod tests {
         let u_end = app.world().get::<DistortionUniform>(cam).unwrap();
         assert_eq!(u_end.waves[0].w, 0.0);
         assert!(app.world().resource::<DistortionWaves>().waves.is_empty());
+    }
+
+    #[test]
+    fn blast_shakes_jungle_foliage_around_trunk_root() {
+        use std::time::Duration;
+        let mut app = App::new();
+        app.add_message::<VfxEvent>();
+        app.insert_resource(Time::<()>::default());
+        app.add_systems(Update, update_swaying_foliage);
+        let tree = app
+            .world_mut()
+            .spawn((
+                Transform::from_xyz(120.0, 64.0, -50.0),
+                SwayingFoliage::new(Vec2::new(120.0, 64.0), Vec2::new(120.0, 16.0), -50.0),
+            ))
+            .id();
+        app.world_mut()
+            .resource_mut::<Messages<VfxEvent>>()
+            .write(VfxEvent::Explosion {
+                pos: Vec2::new(96.0, 24.0),
+                radius: 48.0,
+            });
+        for _ in 0..6 {
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(Duration::from_secs_f32(1.0 / 60.0));
+            app.update();
+        }
+        let sway = app.world().get::<SwayingFoliage>(tree).unwrap();
+        let tf = app.world().get::<Transform>(tree).unwrap();
+        assert!(
+            sway.angle < -0.05,
+            "blast to the left bends tree crown to the right (angle={})",
+            sway.angle
+        );
+        assert!(
+            tf.translation.x > 120.5,
+            "rotating around trunk root shifts crown x right (x={})",
+            tf.translation.x
+        );
     }
 }
