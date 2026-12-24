@@ -37,6 +37,18 @@ TEXTURES = {
     "Mookcopter_SideBlade": "props/heli_tail_blade.rgba",
     "helicopter_ropeladder": "props/heli_ladder_rung.rgba",
     "areaLiberated": "props/area_liberated.rgba",
+    # Combat VFX sheets: explosions, smoke, muzzle flash, blood, gibs, debris, alert '!'.
+    "ExplosionBallLarge": "vfx/explosion_large.rgba",
+    "ExplosionSmallBall": "vfx/explosion_small.rgba",
+    "smoke1": "vfx/smoke.rgba",
+    "BloodSprayExplode1": "vfx/blood_explode.rgba",
+    "BloodRed": "vfx/blood_drop.rgba",
+    "FleshBitSmall3": "vfx/flesh_bit.rgba",
+    "DirtShrapnel": "vfx/dirt_shrapnel.rgba",
+    "GrassShrapnell1": "vfx/grass_shrapnel.rgba",
+    "Wooden Background Shrapnel": "vfx/wood_shrapnel.rgba",
+    "Muzzle Flash Medium": "vfx/muzzle_flash.rgba",
+    "ExclamationMark2": "vfx/exclamation.rgba",
 }
 
 MAGIC = b"BRGA"

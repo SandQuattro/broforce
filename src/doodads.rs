@@ -25,6 +25,7 @@ use crate::player::{
 use crate::terrain::{
     TerrainGrid, collides_solid_centered, move_and_collide, standing_on_solid, sweep_solid_centered,
 };
+use crate::vfx::{VfxEvent, emit_vfx};
 
 pub const Z_DOODAD: f32 = -120.0;
 pub const Z_ENEMY: f32 = -89.0;
@@ -621,6 +622,7 @@ pub fn resolve_doodad_hits(
     fail: Option<Res<crate::flow::MissionFail>>,
     extraction: Option<Res<ExtractionState>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut booms: MessageWriter<crate::player::Explosion>,
     mut bullets: Query<(Entity, &Transform, &mut crate::player::Bullet)>,
     player_q: Query<(&Transform, Option<&PlayerIntro>, Option<&PlayerLife>), With<Player>>,
@@ -659,6 +661,7 @@ pub fn resolve_doodad_hits(
         if touched {
             break_cage(&mut commands, &mut cage, &mut vis, &mut rescues);
             emit_sfx(&mut sfx, Sfx::TileBreakWood);
+            emit_vfx(&mut vfx, VfxEvent::WoodDebris { pos: center });
         }
     }
 
@@ -703,6 +706,12 @@ pub fn resolve_doodad_hits(
                 {
                     break_cage(&mut commands, &mut cage, &mut vis, &mut rescues);
                     emit_sfx(&mut sfx, Sfx::TileBreakWood);
+                    emit_vfx(
+                        &mut vfx,
+                        VfxEvent::WoodDebris {
+                            pos: tf.translation.truncate(),
+                        },
+                    );
                     any_hit = true;
                     hit_pos = sp;
                     bullet.pierce_left -= 1;
@@ -725,6 +734,14 @@ pub fn resolve_doodad_hits(
                     commands.entity(mook.gun).try_despawn();
                     emit_sfx(&mut sfx, Sfx::MookDeath);
                     emit_sfx(&mut sfx, Sfx::GibSplat);
+                    emit_vfx(
+                        &mut vfx,
+                        VfxEvent::BloodBurst {
+                            pos: tf.translation.truncate(),
+                            count: 8,
+                            big: false,
+                        },
+                    );
                     any_hit = true;
                     hit_pos = sp;
                     bullet.pierce_left -= 1;
@@ -749,6 +766,14 @@ pub fn resolve_doodad_hits(
                         commands.entity(entity).try_despawn();
                         emit_sfx(&mut sfx, Sfx::SatanDeath);
                         emit_sfx(&mut sfx, Sfx::GibSplat);
+                        emit_vfx(
+                            &mut vfx,
+                            VfxEvent::BloodBurst {
+                                pos: tf.translation.truncate(),
+                                count: 14,
+                                big: true,
+                            },
+                        );
                     }
                     any_hit = true;
                     hit_pos = sp;
@@ -854,6 +879,7 @@ pub fn update_mooks(
     fail: Option<Res<crate::flow::MissionFail>>,
     extraction: Option<Res<ExtractionState>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     player_q: Query<(&Transform, Option<&PlayerIntro>, Option<&PlayerLife>), With<Player>>,
     decoy_q: Query<
         &Transform,
@@ -1030,6 +1056,13 @@ pub fn update_mooks(
                     Transform::from_xyz(muzzle.x, muzzle.y, Z_ENEMY_BULLET),
                 ));
                 emit_sfx(&mut sfx, Sfx::Rifle);
+                emit_vfx(
+                    &mut vfx,
+                    VfxEvent::MuzzleFlash {
+                        pos: muzzle,
+                        facing: mook.facing,
+                    },
+                );
             }
             if mook.fire_anim > 0.0 {
                 mook.fire_anim -= dt;
@@ -1045,6 +1078,12 @@ pub fn update_mooks(
             if alert {
                 if *gun_vis == Visibility::Hidden {
                     emit_sfx(&mut sfx, Sfx::MookAlert);
+                    emit_vfx(
+                        &mut vfx,
+                        VfxEvent::AlertBubble {
+                            pos: pos + Vec2::new(0.0, 28.0),
+                        },
+                    );
                 }
                 *gun_vis = Visibility::Inherited;
                 let col = if mook.fire_anim > 0.0 {
@@ -1286,6 +1325,7 @@ pub fn apply_explosions(
     level: Option<Res<LevelData>>,
     mut dirty: ResMut<crate::terrain::TerrainDirty>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut cages: Query<
         (&mut Cage, &Transform, &mut Visibility),
         (Without<Mook>, Without<PureEvil>, Without<Rescue>),
@@ -1296,6 +1336,13 @@ pub fn apply_explosions(
 ) {
     for boom in events.read() {
         emit_sfx(&mut sfx, Sfx::Explosion);
+        emit_vfx(
+            &mut vfx,
+            VfxEvent::Explosion {
+                pos: boom.pos,
+                radius: boom.radius,
+            },
+        );
         let carved = crate::terrain::carve_terrain_circle(
             &mut grid,
             level.as_deref(),
@@ -1337,6 +1384,12 @@ pub fn apply_explosions(
             {
                 break_cage(&mut commands, &mut cage, &mut vis, &mut rescues);
                 emit_sfx(&mut sfx, Sfx::TileBreakWood);
+                emit_vfx(
+                    &mut vfx,
+                    VfxEvent::WoodDebris {
+                        pos: tf.translation.truncate(),
+                    },
+                );
             }
         }
         for (entity, mut mook, tf) in &mut mooks {
@@ -1346,6 +1399,14 @@ pub fn apply_explosions(
                 commands.entity(mook.gun).try_despawn();
                 emit_sfx(&mut sfx, Sfx::MookDeath);
                 emit_sfx(&mut sfx, Sfx::GibSplat);
+                emit_vfx(
+                    &mut vfx,
+                    VfxEvent::BloodBurst {
+                        pos: tf.translation.truncate(),
+                        count: 10,
+                        big: false,
+                    },
+                );
             }
         }
         for (entity, mut evil, tf) in &mut evils {
@@ -1356,6 +1417,14 @@ pub fn apply_explosions(
                     commands.entity(entity).try_despawn();
                     emit_sfx(&mut sfx, Sfx::SatanDeath);
                     emit_sfx(&mut sfx, Sfx::GibSplat);
+                    emit_vfx(
+                        &mut vfx,
+                        VfxEvent::BloodBurst {
+                            pos: tf.translation.truncate(),
+                            count: 16,
+                            big: true,
+                        },
+                    );
                 }
             }
         }

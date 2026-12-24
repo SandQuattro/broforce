@@ -21,6 +21,7 @@ use crate::intro::{GoClips, spawn_intro};
 use crate::level::LevelData;
 use crate::parallax::{ParallaxCamera, ParallaxXOffset, START_CAMERA, spawn_background};
 use crate::player::{ActiveBroDef, PendingBroSwitch, PlayerLives, next_bro_def, spawn_player};
+use crate::vfx::{CameraShake, VfxEvent};
 
 use crate::terrain::{TerrainGrid, spawn_terrain};
 
@@ -165,9 +166,11 @@ pub struct RestartState<'w> {
     pub dirty: ResMut<'w, crate::terrain::TerrainDirty>,
     pub extraction: ResMut<'w, ExtractionState>,
     pub music: ResMut<'w, MusicState>,
+    pub shake: ResMut<'w, CameraShake>,
     pub explosions: ResMut<'w, Messages<crate::player::Explosion>>,
     pub stuns: ResMut<'w, Messages<crate::player::FlashStun>>,
     pub sfx: ResMut<'w, Messages<Sfx>>,
+    pub vfx: ResMut<'w, Messages<VfxEvent>>,
 }
 
 /// Rebuilds all non-camera entities and restarts the level with the next bro
@@ -191,9 +194,11 @@ pub fn restart_level(
     state.extraction.reset();
     state.music.current = MusicTrack::None;
     state.music.heli_playing = false;
+    *state.shake = CameraShake::default();
     state.explosions.clear();
     state.stuns.clear();
     state.sfx.clear();
+    state.vfx.clear();
     for e in &entities {
         commands.entity(e).try_despawn();
     }

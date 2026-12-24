@@ -13,6 +13,7 @@ mod level;
 mod parallax;
 mod player;
 mod terrain;
+mod vfx;
 
 use std::fs;
 
@@ -50,6 +51,7 @@ use player::{
     update_player_life,
 };
 use terrain::{TerrainDirty, TerrainGrid, rebuild_terrain, spawn_terrain};
+use vfx::{CameraShake, VfxEvent, VfxSprites, spawn_vfx, update_vfx};
 
 const LEVEL_FILE: &str = "levels/level1a.full";
 
@@ -83,6 +85,7 @@ fn main() {
         .add_message::<Explosion>()
         .add_message::<FlashStun>()
         .add_message::<Sfx>()
+        .add_message::<VfxEvent>()
         .add_systems(Startup, (maximize_window, setup))
         .add_systems(
             Update,
@@ -123,6 +126,8 @@ fn main() {
                     apply_flash_stun,
                     apply_explosions,
                     rebuild_terrain,
+                    spawn_vfx,
+                    update_vfx,
                 )
                     .chain(),
                 (
@@ -248,6 +253,7 @@ fn setup(
     let hud_sprites = HudSprites::load(&root, &mut images, &bro_def);
     let doodads = DoodadSprites::load(&root, &mut images);
     let extraction_sprites = ExtractionSprites::load(&root, &mut images);
+    let vfx_sprites = VfxSprites::load(&root, &mut images);
     let sound_bank = SoundBank::load(&asset_server);
     let grid = TerrainGrid::from_level(&level);
 
@@ -324,6 +330,8 @@ fn setup(
     commands.insert_resource(doodads);
     commands.insert_resource(extraction_sprites);
     commands.insert_resource(ExtractionState::default());
+    commands.insert_resource(vfx_sprites);
+    commands.insert_resource(CameraShake::default());
     commands.insert_resource(sound_bank);
     commands.insert_resource(MusicState::default());
     commands.insert_resource(grid);

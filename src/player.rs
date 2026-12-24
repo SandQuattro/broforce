@@ -24,6 +24,7 @@ use crate::parallax::{ParallaxCamera, TILE, VIEW_HALF_WIDTH};
 use crate::terrain::{
     TerrainGrid, collides_solid_centered, move_and_collide, standing_on_solid, sweep_solid_centered,
 };
+use crate::vfx::{CameraShake, VfxEvent, emit_vfx};
 
 // Original `Rambo` prefab + `TestVanDammeAnim` constants.
 const BODY_SIZE: f32 = 32.0;
@@ -495,6 +496,7 @@ pub fn update_player(
     fail: Option<Res<crate::flow::MissionFail>>,
     extraction: Option<Res<ExtractionState>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     grid: Res<TerrainGrid>,
     mut rng: Local<u32>,
     mut player_q: Query<(
@@ -940,6 +942,15 @@ pub fn update_player(
                 color,
             );
             emit_sfx(&mut sfx, weapon_sfx(pdef.class, def.id));
+            if pdef.sprite.is_some() {
+                emit_vfx(
+                    &mut vfx,
+                    VfxEvent::MuzzleFlash {
+                        pos: origin,
+                        facing: player.facing,
+                    },
+                );
+            }
             if def.id == 46 {
                 for (pel_vel, pel_damage) in toll_broad_pellets(player.facing) {
                     let mut pd = pdef;
@@ -1088,6 +1099,7 @@ pub fn update_player_life(
     time: Res<Time>,
     grid: Option<Res<TerrainGrid>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut lives: ResMut<PlayerLives>,
     hud: Res<HudSprites>,
     mut pending: ResMut<PendingBroSwitch>,
@@ -1143,9 +1155,17 @@ pub fn update_player_life(
         }
         {
             let mut pq = set.p2();
-            if let Ok((mut life, _player, _tf, mut body, _vis)) = pq.single_mut() {
+            if let Ok((mut life, _player, tf, mut body, _vis)) = pq.single_mut() {
                 life.hit_applied = true;
                 body.rect = Some(frame_rect(if grounded { 5 } else { 4 }, 0));
+                emit_vfx(
+                    &mut vfx,
+                    VfxEvent::BloodBurst {
+                        pos: tf.translation.truncate(),
+                        count: 10,
+                        big: true,
+                    },
+                );
             }
         }
         for (_, mut gv) in &mut set.p3() {
@@ -1847,6 +1867,7 @@ pub fn update_player_bubble(
 pub fn follow_camera(
     time: Res<Time>,
     grid: Res<TerrainGrid>,
+    mut shake: Option<ResMut<CameraShake>>,
     windows: Query<&Window, With<PrimaryWindow>>,
     player_q: Query<(&Transform, Option<&PlayerIntro>), (With<Player>, Without<ParallaxCamera>)>,
     mut cam_q: Query<&mut Transform, With<ParallaxCamera>>,
@@ -1885,11 +1906,20 @@ pub fn follow_camera(
         feet.x.clamp(VIEW_HALF_WIDTH, max_x),
         feet.y.clamp(half_height, max_y),
     );
-    let dt = time.delta_secs();
-    let alpha = (dt.clamp(0.0, 0.0334) * 10.0).min(1.0);
-    let next = cam.translation.truncate().lerp(target, alpha);
-    cam.translation.x = next.x;
-    cam.translation.y = next.y;
+    let dt = time.delta_secs().clamp(0.0, 0.0334);
+    let prev_shake = shake
+        .as_deref()
+        .map(|s| s.last_offset)
+        .unwrap_or(Vec2::ZERO);
+    let base_cam = cam.translation.truncate() - prev_shake;
+    let alpha = (dt * 10.0).min(1.0);
+    let next_base = base_cam.lerp(target, alpha);
+    let next_shake = shake
+        .as_deref_mut()
+        .map(|s| s.step(dt))
+        .unwrap_or(Vec2::ZERO);
+    cam.translation.x = next_base.x + next_shake.x;
+    cam.translation.y = next_base.y + next_shake.y;
 }
 
 #[cfg(test)]
