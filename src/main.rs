@@ -53,6 +53,18 @@ fn main() {
     App::new()
         .add_plugins(
             DefaultPlugins
+                .set(bevy::asset::AssetPlugin {
+                    // Resolve `local/audio/...` against the repository `assets/`
+                    // directory even when launching the binary from `target/`.
+                    file_path: std::fs::canonicalize(
+                        local_assets_dir()
+                            .parent()
+                            .unwrap_or_else(|| std::path::Path::new("assets")),
+                    )
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .unwrap_or_else(|_| "assets".into()),
+                    ..default()
+                })
                 .set(WindowPlugin {
                     primary_window: Some(Window {
                         title: "Broforce".into(),
