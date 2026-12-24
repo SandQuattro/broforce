@@ -29,6 +29,10 @@ pub enum Sfx {
     Chainsaw,
     Reload,
     SwordSlash,
+    Electric,
+    Cannon,
+    Sniper,
+    Jetpack,
     Flame,
     Melee,
     Jump,
@@ -46,7 +50,7 @@ pub enum Sfx {
     Rescue,
 }
 
-const SFX_COUNT: usize = 30;
+const SFX_COUNT: usize = 34;
 
 /// Helper so gameplay systems can emit SFX without failing in minimal headless
 /// tests that do not register `Messages<Sfx>`.
@@ -58,16 +62,27 @@ pub fn emit_sfx(out: &mut Option<ResMut<Messages<Sfx>>>, sfx: Sfx) {
 
 /// Maps a bro's primary projectile class to its matching original weapon clip.
 pub fn weapon_sfx(projectile_class: &str, bro_id: usize) -> Sfx {
-    if matches!(bro_id, 3 | 13 | 21 | 23 | 40 | 46) || projectile_class == "FlameShotgunProjectile"
-    {
-        return Sfx::Shotgun;
+    match bro_id {
+        3 | 13 | 23 | 40 | 46 => return Sfx::Shotgun,
+        12 => return Sfx::Whip,
+        21 | 33 | 43 => return Sfx::Cannon,
+        24 | 28 | 31 | 35 | 45 => return Sfx::SwordSlash,
+        30 => return Sfx::Electric,
+        32 => return Sfx::Magnum,
+        34 | 38 | 39 | 42 => return Sfx::Melee,
+        37 => return Sfx::Sniper,
+        _ => {}
     }
-    if bro_id == 12 {
-        return Sfx::Whip;
+    if projectile_class == "FlameShotgunProjectile" {
+        return Sfx::Shotgun;
     }
     match projectile_class {
         "NoisyCricket" => Sfx::NoisyCricket,
-        "Rocket" | "SachelPack" | "DemolitionBroBomb" | "GrenadeStickyPrimary" => Sfx::Rocket,
+        "Rocket"
+        | "RocketTankbro"
+        | "SachelPack"
+        | "DemolitionBroBomb"
+        | "GrenadeStickyPrimary" => Sfx::Rocket,
         "FlameBullet" => Sfx::Flame,
         "BulletShockWave" => Sfx::SwordSlash,
         "None" => Sfx::Melee,
@@ -104,6 +119,10 @@ impl SoundBank {
                 clip("chainsaw"),
                 clip("reload"),
                 clip("sword_slash"),
+                clip("electric"),
+                clip("cannon"),
+                clip("sniper"),
+                clip("jetpack"),
                 clip("flame"),
                 clip("melee"),
                 clip("jump"),
@@ -130,9 +149,12 @@ impl SoundBank {
 
 fn sfx_volume(sfx: Sfx) -> f32 {
     match sfx {
-        Sfx::Rifle | Sfx::Flame | Sfx::TileBreakDirt | Sfx::TileBreakStone | Sfx::TileBreakWood => {
-            0.35
-        }
+        Sfx::Rifle
+        | Sfx::Flame
+        | Sfx::Jetpack
+        | Sfx::TileBreakDirt
+        | Sfx::TileBreakStone
+        | Sfx::TileBreakWood => 0.35,
         Sfx::Jump
         | Sfx::Melee
         | Sfx::GibSplat
@@ -144,6 +166,7 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::SwordSlash => 0.45,
         Sfx::Shotgun
         | Sfx::Rocket
+        | Sfx::Electric
         | Sfx::MookAlert
         | Sfx::MookDeath
         | Sfx::Hurt
@@ -154,6 +177,8 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         Sfx::Explosion
         | Sfx::NoisyCricket
         | Sfx::Magnum
+        | Sfx::Cannon
+        | Sfx::Sniper
         | Sfx::SatanLaugh
         | Sfx::SatanDeath
         | Sfx::Checkpoint
@@ -164,6 +189,7 @@ fn sfx_volume(sfx: Sfx) -> f32 {
 fn sfx_cooldown(sfx: Sfx) -> f32 {
     match sfx {
         Sfx::Rifle | Sfx::Flame => 0.03,
+        Sfx::Jetpack => 0.14,
         Sfx::MinigunWindup | Sfx::MinigunWinddown | Sfx::BrobocopCharge => 0.25,
         Sfx::TargetBeep => 0.25,
         Sfx::TargetLock => 0.06,
@@ -175,6 +201,15 @@ fn sfx_cooldown(sfx: Sfx) -> f32 {
     }
 }
 
+/// Per-SFX debounce timestamp table (avoids stdlib `[T; 32]` `Default` bound).
+pub struct SfxLastPlayed([f32; SFX_COUNT]);
+
+impl Default for SfxLastPlayed {
+    fn default() -> Self {
+        Self([0.0; SFX_COUNT])
+    }
+}
+
 /// Consumes queued [`Sfx`] messages and spawns one-shot `AudioPlayer` entities
 /// with per-clip debounce so bursts never clip the mixer.
 pub fn play_sfx(
@@ -182,7 +217,7 @@ pub fn play_sfx(
     time: Res<Time>,
     bank: Option<Res<SoundBank>>,
     mut reader: MessageReader<Sfx>,
-    mut last_played: Local<[f32; SFX_COUNT]>,
+    mut last_played: Local<SfxLastPlayed>,
 ) {
     let Some(bank) = bank else {
         reader.clear();
@@ -192,10 +227,10 @@ pub fn play_sfx(
     for &sfx in reader.read() {
         let idx = sfx as usize;
         let cd = sfx_cooldown(sfx);
-        if last_played[idx] > 0.0 && now - last_played[idx] < cd {
+        if last_played.0[idx] > 0.0 && now - last_played.0[idx] < cd {
             continue;
         }
-        last_played[idx] = now;
+        last_played.0[idx] = now;
         commands.spawn((
             AudioPlayer::new(bank.sfx[idx].clone()),
             PlaybackSettings::DESPAWN.with_volume(Volume::Linear(sfx_volume(sfx))),
@@ -322,10 +357,15 @@ mod tests {
         assert_eq!(weapon_sfx("FlameBullet", 2), Sfx::Flame);
         assert_eq!(weapon_sfx("FlameShotgunProjectile", 46), Sfx::Shotgun);
         assert_eq!(weapon_sfx("BulletRambro", 46), Sfx::Shotgun);
-        assert_eq!(weapon_sfx("None", 35), Sfx::Melee);
+        assert_eq!(weapon_sfx("None", 35), Sfx::SwordSlash);
         assert_eq!(weapon_sfx("BulletShockWave", 31), Sfx::SwordSlash);
         assert_eq!(weapon_sfx("Projectile", 3), Sfx::Shotgun);
+        assert_eq!(weapon_sfx("Projectile", 21), Sfx::Cannon);
         assert_eq!(weapon_sfx("BulletSnakeBroskin", 12), Sfx::Whip);
+        assert_eq!(weapon_sfx("Projectile", 30), Sfx::Electric);
+        assert_eq!(weapon_sfx("BulletSnakeBroskin", 32), Sfx::Magnum);
+        assert_eq!(weapon_sfx("RocketTankbro", 33), Sfx::Cannon);
+        assert_eq!(weapon_sfx("BulletSnakeBroskin", 37), Sfx::Sniper);
     }
 
     #[test]
