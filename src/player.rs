@@ -124,6 +124,25 @@ pub struct ActiveSpecialBuffs {
     pub brobocop_burst_left: u32,
     pub brobocop_burst_timer: f32,
     pub brobocop_burst_round: u32,
+    /// `Brade` (6), `Anderbro` (14), `Bronan` (17): melee bullet-deflection window (`Blade.DeflectProjectiles`).
+    pub deflect_timer: f32,
+    /// `Brommando` (1): staggered 4-rocket `DrunkRocket` barrage (`0.1333s` spacing).
+    pub brommando_barrage_left: u8,
+    pub brommando_barrage_timer: f32,
+    pub brommando_barrage_dir: f32,
+    /// `Ash Brolliams` (13): 2-shot double-barrel Boomstick + `0.50s` reload.
+    pub ash_shots_left: u8,
+    pub ash_reload_timer: f32,
+    /// `TimeBro` (19) & `Broniversal` (20): 3-round primary burst state.
+    pub burst_left: u8,
+    pub burst_timer: f32,
+    /// `BroHard` (4) & `Snake` (9): alternating dual-SMG muzzle toggle.
+    pub dual_muzzle_alt: bool,
+    /// `Bronan` (17): hold-to-charge Great-Sword wave (`0..=0.60s`).
+    pub bronan_charging: bool,
+    pub bronan_charge_time: f32,
+    /// `BroDredd` (7): true while steering his `RemoteRocket` special missile.
+    pub remote_rocket_active: bool,
 }
 
 impl ActiveSpecialBuffs {
@@ -147,6 +166,18 @@ impl ActiveSpecialBuffs {
         self.brobocop_burst_left = 0;
         self.brobocop_burst_timer = 0.0;
         self.brobocop_burst_round = 1;
+        self.deflect_timer = 0.0;
+        self.brommando_barrage_left = 0;
+        self.brommando_barrage_timer = 0.0;
+        self.brommando_barrage_dir = 1.0;
+        self.ash_shots_left = 2;
+        self.ash_reload_timer = 0.0;
+        self.burst_left = 0;
+        self.burst_timer = 0.0;
+        self.dual_muzzle_alt = false;
+        self.bronan_charging = false;
+        self.bronan_charge_time = 0.0;
+        self.remote_rocket_active = false;
     }
 }
 
@@ -733,15 +764,26 @@ pub fn update_player(
     };
     let max_fall_speed = def.max_fall_speed;
     let jump_time = def.jump_time;
-    // Some melee bros (e.g. Broheart) leave `fireRate = 0` in their prefab;
-    // guard against an infinite `while fire_counter >= fire_rate` loop.
-    // `Brononymous.UseFire` sets `fireDelay = 0.20` on top of `fireRate = 0.10`.
-    let fire_rate = if def.projectile.class == "NoisyCricket" {
-        0.30
-    } else if def.fire_rate > 0.0 {
-        def.fire_rate.max(0.033)
-    } else {
-        0.25
+    // Exact effective fire cadence matching `fireRate + fireDelay` in each
+    // bro's original C# `UseFire()` (`Assembly-CSharp.dll`).
+    let fire_rate = match def.id {
+        1 => 0.85,  // Brommando: fireDelay 0.75 + fireRate 0.10 (weighty RPG!)
+        3 => 0.30,  // BrodellWalker: fireDelay 0.20 + fireRate 0.10 (pump shotgun!)
+        5 => 0.50,  // MacBrover: fireDelay 0.30 + fireRate 0.20 (sticky dynamite!)
+        7 => 0.27,  // BroDredd: fireDelay 0.10 + fireRate 0.17 (Lawgiver!)
+        8 => 0.30,  // BroInBlack: fireDelay 0.20 + fireRate 0.10 (Noisy Cricket!)
+        12 => 0.30, // IndianaBrones: whip crack cadence
+        13 => 0.15, // AshBrolliams: 0.15s between double-barrel shots (+ 0.50s reload)
+        16 => 0.42, // Brochete: fireDelay 0.42s heavy machete throw
+        19 => 0.24, // TimeBro: 3-round burst cycle
+        20 => 0.33, // Broniversal: 3-round burst cycle
+        _ => {
+            if def.fire_rate > 0.0 {
+                def.fire_rate.max(0.033)
+            } else {
+                0.25
+            }
+        }
     };
     let knife_stab_height = def.knife_climb_stab_height;
     let t = time.delta_secs().clamp(0.0, MAX_DT);
@@ -802,10 +844,16 @@ pub fn update_player(
         player.frame += 1;
     }
 
+    // While BroDredd (7) is steering his RemoteRocket, arrows steer the missile
+    // instead of walking Dredd (`BroDredd.controllingProjectile`).
+    let remote_steering =
+        def.id == 7 && fb.buffs.as_deref().is_some_and(|b| b.remote_rocket_active);
+    let move_x = if remote_steering { 0.0 } else { input.move_x };
+
     // --- Facing. ---
-    if input.move_x < 0.0 {
+    if move_x < 0.0 {
         player.facing = -1.0;
-    } else if input.move_x > 0.0 {
+    } else if move_x > 0.0 {
         player.facing = 1.0;
     }
 
@@ -932,9 +980,9 @@ pub fn update_player(
 
         // --- Horizontal velocity (CalculateMovement: same AddSpeed in air,
         // RunGroundFriction only on the ground, RunAirFriction is a no-op). ---
-        if input.move_x < 0.0 {
+        if move_x < 0.0 {
             player.vel.x = accel_left(player.vel.x, run_speed, t);
-        } else if input.move_x > 0.0 {
+        } else if move_x > 0.0 {
             player.vel.x = accel_right(player.vel.x, run_speed, t);
         } else if player.grounded {
             let minigun_recoiling = def.id == 10
@@ -1119,11 +1167,15 @@ pub fn update_player(
             player.gun_frame -= 1;
         }
     }
-    let can_fire =
-        !player.on_ladder && player.wall_dir == 0 && !player.using_special && !melee_active;
+    let can_fire = !player.on_ladder
+        && player.wall_dir == 0
+        && !player.using_special
+        && !melee_active
+        && !remote_steering;
     let fire = can_fire && input.fire_held;
     let is_brominator = def.id == 10;
     let is_brobocop = def.id == 11;
+    let is_bronan = def.id == 17;
 
     // Helper for spawning primary projectiles consistently across standard,
     // Brominator minigun, and Brobocop Auto-9 charged bursts.
@@ -1322,145 +1374,435 @@ pub fn update_player(
                 },
             );
         }
+    } else if is_bronan {
+        // `BronanTheBrobarian.RunGun` / `FireWeapon`:
+        // - Tap Fire: quick great-sword slash + `BulletShockWave` (`250 px/s`)
+        //   that deflects enemy bullets (`Blade.DeflectProjectiles`).
+        // - Hold Fire (`>= 0.55s`) & release: CHARGED GREAT-SWORD WAVE — huge
+        //   piercing shockwave + minor ground blast + screen shake!
+        let mut release_slash: Option<bool> = None;
+        if let Some(b) = fb.buffs.as_deref_mut() {
+            if fire {
+                if !b.bronan_charging {
+                    b.bronan_charging = true;
+                    b.bronan_charge_time = 0.0;
+                }
+                b.bronan_charge_time = (b.bronan_charge_time + t).min(1.0);
+            } else if b.bronan_charging {
+                let charged = b.bronan_charge_time >= 0.55;
+                b.bronan_charging = false;
+                b.bronan_charge_time = 0.0;
+                b.deflect_timer = 0.25;
+                release_slash = Some(charged);
+            }
+        } else if fire && (!player.was_fire || input.fire_just_pressed) {
+            release_slash = Some(false);
+        }
+        if let Some(charged) = release_slash {
+            player.gun_frame = 3;
+            player.gun_counter = 0.0;
+            let origin = new_pos + Vec2::new(player.facing * 14.0, 9.0);
+            let mut sdef = def.projectile;
+            if charged {
+                sdef.damage = 18;
+                sdef.draw_w = 34.0;
+                sdef.draw_h = 34.0;
+                sdef.life = 0.34;
+                sdef.explode_range = 32.0;
+                sdef.max_penetrations = 8;
+                emit_sfx(&mut fb.sfx, Sfx::Explosion);
+                if let Some(booms) = fb.booms.as_deref_mut() {
+                    booms.write(Explosion {
+                        pos: origin + Vec2::new(player.facing * 20.0, -2.0),
+                        radius: 28.0,
+                        damage: 14,
+                    });
+                }
+            } else {
+                sdef.damage = sdef.damage.max(6);
+                emit_sfx(&mut fb.sfx, Sfx::SwordSlash);
+            }
+            spawn_primary_shot(
+                &mut commands,
+                origin,
+                Vec2::new(player.facing * if charged { 320.0 } else { 250.0 }, 0.0),
+                sdef,
+                sdef.max_penetrations.max(4) as i32,
+                sprites.projectile.clone(),
+                if charged {
+                    Color::srgb(1.0, 0.9, 0.5)
+                } else {
+                    Color::WHITE
+                },
+                player.facing < 0.0,
+            );
+        }
     } else {
+        // Tick Ash's double-barrel reload timer & TimeBro/Broniversal burst timers.
+        let mut ash_blocked = false;
+        let mut extra_burst_fire = false;
+        if let Some(b) = fb.buffs.as_deref_mut() {
+            if def.id == 13 {
+                if b.ash_reload_timer > 0.0 {
+                    b.ash_reload_timer = (b.ash_reload_timer - t).max(0.0);
+                    ash_blocked = true;
+                    if b.ash_reload_timer <= 0.0 {
+                        b.ash_shots_left = 2;
+                    }
+                } else if b.ash_shots_left == 0 {
+                    b.ash_shots_left = 2;
+                }
+            }
+            if matches!(def.id, 19 | 20) && b.burst_left > 0 && can_fire {
+                b.burst_timer -= t;
+                if b.burst_timer <= 0.0 {
+                    b.burst_timer = if def.id == 19 { 0.035 } else { 0.07 };
+                    b.burst_left -= 1;
+                    extra_burst_fire = true;
+                }
+            }
+        }
         if fire && (!player.was_fire || input.fire_just_pressed) {
             player.fire_counter = fire_rate - GUN_ANIM_STEP;
         }
-        if fire {
+        let mut shots_to_fire = usize::from(extra_burst_fire);
+        if fire && !ash_blocked {
             player.fire_counter += t;
             while player.fire_counter >= fire_rate {
                 player.fire_counter -= fire_rate;
-                player.gun_frame = 3; // FireWeapon: gunFrame = 3, SetGunSprite(3, 0)
-                player.gun_counter = 0.0;
-                let muzzle_y = if player.ducking { 6.0 } else { 8.0 };
-                let jitter_y = spread_next(&mut rng) * 0.12; // ±2.4 px muzzle jitter
-                let mut pdef = def.projectile;
-                let is_noisy = pdef.class == "NoisyCricket";
-                let is_plasma = pdef.class == "PlasmaBullet";
-                let origin = if is_noisy {
-                    // `Brononymous.UseFire`: `X + facing * 14`, `Y + 9.5`.
-                    new_pos
-                        + Vec2::new(player.facing * 14.0, if player.ducking { 6.5 } else { 9.5 })
-                } else {
-                    new_pos + Vec2::new(player.facing * 10.0, muzzle_y + jitter_y)
-                };
-                if def.id == 46 {
-                    // `TollBroad.FireWeapon` sets main projectile damage to 5.
-                    pdef.damage = 5;
-                }
-                let image = sprites.projectile.clone();
-                let spread_mult = 1.35;
-                let bullet_vel = if is_noisy {
-                    // `Brononymous.UseFire`: `700 px/s` pure horizontal sonic plasma carrier.
-                    Vec2::new(player.facing * 700.0, 0.0)
-                } else if is_plasma {
-                    Vec2::new(player.facing * 520.0, spread_next(&mut rng) * 0.5)
-                } else {
-                    Vec2::new(
-                        player.facing * BULLET_SPEED,
-                        spread_next(&mut rng) * spread_mult,
-                    )
-                };
-                let pierce = match pdef.class {
-                    "BulletSnakeBroskin" | "BulletShockWave" | "None" => {
-                        pdef.max_penetrations.max(1) as i32
+                shots_to_fire += 1;
+                if let Some(b) = fb.buffs.as_deref_mut() {
+                    if def.id == 13 {
+                        b.ash_shots_left = b.ash_shots_left.saturating_sub(1);
+                        if b.ash_shots_left == 0 {
+                            b.ash_reload_timer = 0.50;
+                            emit_sfx(&mut fb.sfx, Sfx::Reload);
+                            for dx in [4.0_f32, 7.0] {
+                                emit_vfx(
+                                    &mut fb.vfx,
+                                    VfxEvent::ShellCasing {
+                                        pos: new_pos + Vec2::new(-player.facing * dx, 9.0),
+                                        facing: player.facing,
+                                    },
+                                );
+                            }
+                            break;
+                        }
+                    } else if matches!(def.id, 19 | 20) {
+                        // Queue 2 follow-up shots for an authentic 3-round burst!
+                        b.burst_left = 2;
+                        b.burst_timer = if def.id == 19 { 0.035 } else { 0.07 };
                     }
-                    "FlameShotgunProjectile" => 6,
-                    _ => 1,
+                }
+            }
+        }
+        for _ in 0..shots_to_fire {
+            player.gun_frame = 3; // FireWeapon: gunFrame = 3, SetGunSprite(3, 0)
+            player.gun_counter = 0.0;
+            let muzzle_y = if player.ducking { 6.0 } else { 8.0 };
+            let jitter_y = spread_next(&mut rng) * 0.12; // ±2.4 px muzzle jitter
+            let mut pdef = def.projectile;
+            let is_noisy = pdef.class == "NoisyCricket";
+            let is_plasma = pdef.class == "PlasmaBullet";
+
+            // Dual-wielding SMG alternating muzzle (`BroHard` 4, `Snake` 9).
+            let dual_x = if matches!(def.id, 4 | 9) {
+                let alt = fb
+                    .buffs
+                    .as_deref_mut()
+                    .map(|b| {
+                        b.dual_muzzle_alt = !b.dual_muzzle_alt;
+                        b.dual_muzzle_alt
+                    })
+                    .unwrap_or(false);
+                if alt { 12.5 } else { 4.5 }
+            } else {
+                10.0
+            };
+
+            let origin = if is_noisy {
+                new_pos + Vec2::new(player.facing * 14.0, if player.ducking { 6.5 } else { 9.5 })
+            } else {
+                new_pos + Vec2::new(player.facing * dual_x, muzzle_y + jitter_y)
+            };
+
+            // Indiana Brones (`id=12`): Primary is his WHIP (`IndianaBrones.UseWhip`),
+            // NOT his magnum revolver (which is his Special!).
+            if def.id == 12 {
+                let whip_def = bro_defs::ProjectileDef {
+                    class: "None",
+                    sprite: None,
+                    frame_w: 16.0,
+                    frame_h: 16.0,
+                    frames: 1,
+                    draw_w: 24.0,
+                    draw_h: 16.0,
+                    damage: 5,
+                    life: 0.09,
+                    size: 18.0,
+                    affect_scenery: false,
+                    wide: true,
+                    horizontal: true,
+                    explode_range: 0.0,
+                    gravity: 0.0,
+                    bounce_x: 0.0,
+                    bounce_y: 0.0,
+                    friction: 0.0,
+                    max_penetrations: 6,
                 };
-                // Xebro has no projectile sprite; `NoisyCricket` and `PlasmaBullet`
-                // both have `MeshRenderer.m_Enabled = False` in their Unity prefabs
-                // (never render their inherited placeholder Rocket mesh!).
-                let (spawn_pos, vel, color) = if is_noisy || is_plasma {
-                    (origin, bullet_vel, Color::NONE)
-                } else if pdef.sprite.is_some() {
-                    (origin, bullet_vel, Color::WHITE)
-                } else {
-                    (
-                        new_pos + Vec2::new(player.facing * 8.0, 6.0),
-                        Vec2::ZERO,
+                for dx in [26.0_f32, 60.0, 92.0] {
+                    spawn_primary_shot(
+                        &mut commands,
+                        new_pos + Vec2::new(player.facing * dx, 10.0),
+                        Vec2::new(player.facing * 180.0, 0.0),
+                        whip_def,
+                        6,
+                        None,
                         Color::NONE,
-                    )
-                };
+                        player.facing < 0.0,
+                    );
+                }
+                if let Some(whip_img) = sprites.special.clone() {
+                    commands.spawn((
+                        TeleportFx {
+                            timer: 0.14,
+                            duration: 0.14,
+                            frames: 1,
+                            frame_w: def.special.frame_w,
+                            frame_h: def.special.frame_h,
+                        },
+                        Sprite {
+                            image: whip_img,
+                            rect: Some(Rect::new(
+                                0.0,
+                                0.0,
+                                def.special.frame_w,
+                                def.special.frame_h,
+                            )),
+                            custom_size: Some(Vec2::new(96.0, def.special.draw_h)),
+                            flip_x: player.facing < 0.0,
+                            ..default()
+                        },
+                        Transform::from_xyz(
+                            new_pos.x + player.facing * 56.0,
+                            new_pos.y + 10.0,
+                            Z_BULLET,
+                        ),
+                    ));
+                }
+                if let Some(stuns) = fb.stuns.as_deref_mut() {
+                    stuns.write(FlashStun {
+                        pos: new_pos + Vec2::new(player.facing * 54.0, 10.0),
+                        radius: 64.0,
+                    });
+                }
+                emit_sfx(&mut fb.sfx, Sfx::Whip);
+                continue;
+            }
+
+            // BaBroracus (`id=2`): billowing 2-stream short-range flamethrower cone
+            // (`120 px/s + xI` and `150 px/s + xI` with vertical scatter).
+            if def.id == 2 {
+                let image = sprites.projectile.clone();
                 let facing_left = player.facing < 0.0;
-                spawn_primary_shot(
-                    &mut commands,
-                    spawn_pos,
-                    vel,
-                    pdef,
-                    pierce,
-                    image.clone(),
-                    color,
-                    facing_left,
+                for (base_vx, y_off, spread_y) in [(120.0_f32, 6.0, 30.0), (150.0, 7.0, 35.0)] {
+                    let fpos = new_pos + Vec2::new(player.facing * 11.0, y_off);
+                    let fvel = Vec2::new(
+                        player.facing * base_vx + player.vel.x * 0.55,
+                        spread_next(&mut rng) * (spread_y / BULLET_SPREAD),
+                    );
+                    spawn_primary_shot(
+                        &mut commands,
+                        fpos,
+                        fvel,
+                        pdef,
+                        1,
+                        image.clone(),
+                        Color::WHITE,
+                        facing_left,
+                    );
+                }
+                emit_sfx(&mut fb.sfx, Sfx::Flame);
+                emit_vfx(
+                    &mut fb.vfx,
+                    VfxEvent::MuzzleFlash {
+                        pos: origin,
+                        facing: player.facing,
+                    },
                 );
-                // `Brononymous.FireWeapon`: massive Noisy Cricket kickback!
-                if is_noisy {
-                    player.vel.y = (player.vel.y + 150.0).min(260.0);
-                    player.vel.x = (player.vel.x - player.facing * 185.0).clamp(-260.0, 260.0);
-                    player.grounded = false;
+                continue;
+            }
+
+            if def.id == 46 {
+                // `TollBroad.FireWeapon` sets main projectile damage to 5.
+                pdef.damage = 5;
+            }
+            if def.id == 14 {
+                // Anderbro (`Nebro.FireWeapon`): kung-fu melee punch wave + bullet deflection
+                // + mid-air forward punch air-dash!
+                pdef.life = 0.085;
+                pdef.damage = 5;
+                pdef.max_penetrations = 4;
+                pdef.affect_scenery = true;
+                if let Some(b) = fb.buffs.as_deref_mut() {
+                    b.deflect_timer = 0.24;
                 }
-                emit_sfx(&mut fb.sfx, weapon_sfx(pdef.class, def.id));
-                if is_noisy {
-                    emit_vfx(
-                        &mut fb.vfx,
-                        VfxEvent::NoisyMuzzleKick {
-                            pos: origin,
-                            facing: player.facing,
-                        },
-                    );
-                    emit_vfx(
-                        &mut fb.vfx,
-                        VfxEvent::NoisyBeamSegment {
-                            pos: origin + Vec2::new(player.facing * 8.0, 0.0),
-                            frame_time: 0.025,
-                        },
-                    );
-                } else if is_plasma {
-                    emit_vfx(&mut fb.vfx, VfxEvent::PlasmaTrail { pos: origin });
-                } else if pdef.sprite.is_some() {
-                    emit_vfx(
-                        &mut fb.vfx,
-                        VfxEvent::MuzzleFlash {
-                            pos: origin,
-                            facing: player.facing,
-                        },
+                if !player.grounded {
+                    player.vel.x = player.facing * 175.0;
+                    player.vel.y = player.vel.y.max(40.0);
+                }
+            } else if def.id == 6 {
+                // Brade (`Blade.FireWeapon`): katana slash deflects enemy bullets + brief boost!
+                if let Some(b) = fb.buffs.as_deref_mut() {
+                    b.deflect_timer = 0.22;
+                }
+                player.vel.x = (player.vel.x + player.facing * 45.0).clamp(-180.0, 180.0);
+            }
+
+            let image = sprites.projectile.clone();
+            let bullet_vel = match def.id {
+                1 => Vec2::new(player.facing * 150.0, 0.0), // Brommando RPG (accelerates!)
+                3 | 13 => Vec2::new(player.facing * 300.0, spread_next(&mut rng) * 0.5),
+                4 => Vec2::new(player.facing * 450.0, spread_next(&mut rng) * 1.4), // BroHard
+                5 => Vec2::new(player.facing * 100.0 + player.vel.x * 0.7, 105.0),  // MacBrover arc
+                6 => Vec2::new(player.facing * 250.0, 0.0),                         // Brade
+                7 | 19 => Vec2::new(player.facing * 320.0, spread_next(&mut rng) * 0.5),
+                8 => Vec2::new(player.facing * 700.0, 0.0), // NoisyCricket
+                9 => Vec2::new(player.facing * 300.0, spread_next(&mut rng) * 2.2), // Snake MAC-10
+                14 => Vec2::new(player.facing * 240.0, 0.0), // Anderbro punch
+                16 => Vec2::new(player.facing * 270.0, 0.0), // Brochete machete
+                18 => Vec2::new(player.facing * 700.0, spread_next(&mut rng) * 0.4), // Ripbro
+                20 => Vec2::new(player.facing * 420.0, spread_next(&mut rng) * 0.8), // Broniversal
+                _ => Vec2::new(player.facing * BULLET_SPEED, spread_next(&mut rng) * 1.35),
+            };
+            let pierce = match pdef.class {
+                "BulletSnakeBroskin" | "BulletShockWave" | "None" => {
+                    pdef.max_penetrations.max(1) as i32
+                }
+                "FlameShotgunProjectile" => 6,
+                _ => {
+                    if def.id == 14 {
+                        4
+                    } else {
+                        1
+                    }
+                }
+            };
+            let (spawn_pos, vel, color) = if is_noisy || is_plasma || def.id == 14 {
+                (origin, bullet_vel, Color::NONE)
+            } else if pdef.sprite.is_some() {
+                (origin, bullet_vel, Color::WHITE)
+            } else {
+                (
+                    new_pos + Vec2::new(player.facing * 8.0, 6.0),
+                    Vec2::ZERO,
+                    Color::NONE,
+                )
+            };
+            let facing_left = player.facing < 0.0;
+            spawn_primary_shot(
+                &mut commands,
+                spawn_pos,
+                vel,
+                pdef,
+                pierce,
+                image.clone(),
+                color,
+                facing_left,
+            );
+            // `Brononymous.FireWeapon`: massive Noisy Cricket kickback!
+            if is_noisy {
+                player.vel.y = (player.vel.y + 150.0).min(260.0);
+                player.vel.x = (player.vel.x - player.facing * 185.0).clamp(-260.0, 260.0);
+                player.grounded = false;
+            }
+            emit_sfx(
+                &mut fb.sfx,
+                if def.id == 14 {
+                    Sfx::Melee
+                } else {
+                    weapon_sfx(pdef.class, def.id)
+                },
+            );
+            // Brass shell casings for Rambro (0), Brodell (3), and Broniversal (20).
+            if matches!(def.id, 0 | 3 | 20) {
+                emit_vfx(
+                    &mut fb.vfx,
+                    VfxEvent::ShellCasing {
+                        pos: origin - Vec2::new(player.facing * 6.0, 0.0),
+                        facing: player.facing,
+                    },
+                );
+            }
+            if is_noisy {
+                emit_vfx(
+                    &mut fb.vfx,
+                    VfxEvent::NoisyMuzzleKick {
+                        pos: origin,
+                        facing: player.facing,
+                    },
+                );
+                emit_vfx(
+                    &mut fb.vfx,
+                    VfxEvent::NoisyBeamSegment {
+                        pos: origin + Vec2::new(player.facing * 8.0, 0.0),
+                        frame_time: 0.025,
+                    },
+                );
+            } else if is_plasma {
+                emit_vfx(&mut fb.vfx, VfxEvent::PlasmaTrail { pos: origin });
+            } else if pdef.sprite.is_some() && !matches!(def.id, 5 | 6 | 14 | 16) {
+                emit_vfx(
+                    &mut fb.vfx,
+                    VfxEvent::MuzzleFlash {
+                        pos: origin,
+                        facing: player.facing,
+                    },
+                );
+            }
+            if def.id == 46 {
+                for (pel_vel, pel_damage) in toll_broad_pellets(player.facing) {
+                    let mut pd = pdef;
+                    pd.damage = pel_damage;
+                    spawn_primary_shot(
+                        &mut commands,
+                        origin,
+                        pel_vel,
+                        pd,
+                        6,
+                        image.clone(),
+                        Color::WHITE,
+                        facing_left,
                     );
                 }
-                if def.id == 46 {
-                    for (pel_vel, pel_damage) in toll_broad_pellets(player.facing) {
-                        let mut pd = pdef;
-                        pd.damage = pel_damage;
-                        spawn_primary_shot(
-                            &mut commands,
-                            origin,
-                            pel_vel,
-                            pd,
-                            6,
-                            image.clone(),
-                            Color::WHITE,
-                            facing_left,
-                        );
-                    }
-                } else if matches!(def.id, 3 | 13 | 21 | 23 | 40) {
-                    // Shotgun bros (`BrodellWalker.FireWeapon`, `AshBrolliams`,
-                    // `ColJamesBrodock`, `BroMax`, `Desperabro`): extra angled
-                    // pellets fan vertically so blasts bite chunks above and below.
-                    for vy in [-52.0_f32, -24.0, 24.0, 52.0] {
-                        let pel_vel = Vec2::new(
-                            player.facing * (BULLET_SPEED * 0.85),
-                            vy + spread_next(&mut rng) * 0.6,
-                        );
-                        spawn_primary_shot(
-                            &mut commands,
-                            origin,
-                            pel_vel,
-                            pdef,
-                            pierce,
-                            image.clone(),
-                            Color::WHITE,
-                            facing_left,
-                        );
-                    }
+            } else if matches!(def.id, 3 | 13 | 21 | 23 | 40) {
+                // Shotgun bros (`BrodellWalker.FireWeapon`, `AshBrolliams`,
+                // `ColJamesBrodock`, `BroMax`, `Desperabro`): 5-pellet 300 px/s cone.
+                let base_spd = if matches!(def.id, 3 | 13) {
+                    300.0
+                } else {
+                    BULLET_SPEED * 0.85
+                };
+                for (spd_m, vy) in [
+                    (0.93_f32, -50.0_f32),
+                    (0.96, -24.0),
+                    (0.96, 24.0),
+                    (0.93, 50.0),
+                ] {
+                    let pel_vel = Vec2::new(
+                        player.facing * (base_spd * spd_m),
+                        vy + spread_next(&mut rng) * 0.5,
+                    );
+                    spawn_primary_shot(
+                        &mut commands,
+                        origin,
+                        pel_vel,
+                        pdef,
+                        pierce,
+                        image.clone(),
+                        Color::WHITE,
+                        facing_left,
+                    );
                 }
             }
         }
@@ -1509,7 +1851,9 @@ pub fn update_player(
 
             match skind {
                 BroSpecialKind::DrunkRocketBarrage => {
-                    // Brommando (1), TankBro (33), BroCaesar (44): staggered wavy DrunkRocket barrage.
+                    // Brommando (1): authentic staggered 4-rocket `DrunkRocket` barrage
+                    // spaced `0.1333s` apart (`Brommando.UseSpecial` / `Update`),
+                    // launching at `150 px/s` with accelerating wavy flight!
                     emit_sfx(&mut fb.sfx, Sfx::Rocket);
                     emit_vfx(
                         &mut fb.vfx,
@@ -1539,13 +1883,14 @@ pub fn update_player(
                         friction: 0.0,
                         max_penetrations: 0,
                     };
-                    for (i, vy) in [-52.0_f32, -18.0, 18.0, 52.0].into_iter().enumerate() {
-                        let pos = origin + Vec2::new(sign * (i as f32 * 4.0), 0.0);
+                    if def.id == 1
+                        && let Some(b) = fb.buffs.as_deref_mut()
+                    {
                         commands.spawn((
                             Bullet {
-                                vel: Vec2::new(sign * 300.0, vy),
+                                vel: Vec2::new(sign * 150.0, 0.0),
                                 life: rdef.life,
-                                anim_time: i as f32 * 0.22,
+                                anim_time: 0.0,
                                 def: rdef,
                                 pierce_left: 1,
                                 hit_cooldown: 0.0,
@@ -1554,11 +1899,36 @@ pub fn update_player(
                                 image: simage.clone(),
                                 rect: Some(Rect::new(0.0, 0.0, rdef.frame_w, rdef.frame_h)),
                                 custom_size: Some(Vec2::new(rdef.draw_w, rdef.draw_h)),
-                                flip_x: sign < 0.0,
+                                flip_x: sign > 0.0,
                                 ..default()
                             },
-                            Transform::from_xyz(pos.x, pos.y, Z_BULLET),
+                            Transform::from_xyz(origin.x, origin.y, Z_BULLET),
                         ));
+                        b.brommando_barrage_left = 3;
+                        b.brommando_barrage_timer = 0.1333;
+                        b.brommando_barrage_dir = sign;
+                    } else {
+                        for (i, vy) in [-52.0_f32, -18.0, 18.0, 52.0].into_iter().enumerate() {
+                            let pos = origin + Vec2::new(sign * (i as f32 * 4.0), 0.0);
+                            commands.spawn((
+                                Bullet {
+                                    vel: Vec2::new(sign * 200.0, vy),
+                                    life: rdef.life,
+                                    anim_time: i as f32 * 0.22,
+                                    def: rdef,
+                                    pierce_left: 1,
+                                    hit_cooldown: 0.0,
+                                },
+                                Sprite {
+                                    image: simage.clone(),
+                                    rect: Some(Rect::new(0.0, 0.0, rdef.frame_w, rdef.frame_h)),
+                                    custom_size: Some(Vec2::new(rdef.draw_w, rdef.draw_h)),
+                                    flip_x: sign > 0.0,
+                                    ..default()
+                                },
+                                Transform::from_xyz(pos.x, pos.y, Z_BULLET),
+                            ));
+                        }
                     }
                     // BroCaesar also unleashes a ground shockwave blast on launch.
                     if def.id == 44
@@ -1677,7 +2047,8 @@ pub fn update_player(
                     }
                 }
                 BroSpecialKind::RemoteRocket => {
-                    // BroDredd (7): real `rocket_dredd` homing super-missile.
+                    // BroDredd (7): player-steerable `RemoteRocket` (`rocket_dredd`)!
+                    // Arrows/WASD steer in 360 degrees; 2nd Special detonates on command!
                     emit_sfx(&mut fb.sfx, Sfx::Rocket);
                     emit_vfx(
                         &mut fb.vfx,
@@ -1687,7 +2058,7 @@ pub fn update_player(
                         },
                     );
                     let mdef = bro_defs::ProjectileDef {
-                        class: "BulletSeeking",
+                        class: "RemoteRocket",
                         sprite: sdef.sprite,
                         frame_w: sdef.frame_w,
                         frame_h: sdef.frame_h,
@@ -1695,26 +2066,22 @@ pub fn update_player(
                         draw_w: sdef.draw_w,
                         draw_h: sdef.draw_h,
                         damage: sdef.damage.max(30),
-                        life: 2.5,
+                        life: 3.5,
                         size: 8.0,
                         affect_scenery: true,
                         wide: false,
-                        horizontal: true,
-                        explode_range: sdef.range.max(44.0),
+                        horizontal: false,
+                        explode_range: sdef.range.max(48.0),
                         gravity: 0.0,
                         bounce_x: 0.0,
                         bounce_y: 0.0,
                         friction: 0.0,
                         max_penetrations: 0,
                     };
-                    spawn_special_proj(
-                        origin,
-                        Vec2::new(sign * 210.0, 12.0),
-                        mdef,
-                        1,
-                        simage,
-                        true,
-                    );
+                    spawn_special_proj(origin, Vec2::new(sign * 185.0, 0.0), mdef, 1, simage, true);
+                    if let Some(b) = fb.buffs.as_deref_mut() {
+                        b.remote_rocket_active = true;
+                    }
                 }
                 BroSpecialKind::Neuralyzer => {
                     // BroInBlack (`Brononymous`, 8): Neuralyzer flash wipes/stuns
@@ -1760,8 +2127,10 @@ pub fn update_player(
                     ));
                 }
                 BroSpecialKind::IndianaRevolver => {
-                    // Indiana Brones (12): heavy piercing revolver fan + real `indierope` whip crack!
-                    emit_sfx(&mut fb.sfx, Sfx::Shotgun);
+                    // Indiana Brones (12) `PressSpecial`: devastating `800 px/s`
+                    // piercing Magnum .44 shot with recoil (`xIBlast = 50, yI = 50`),
+                    // big muzzle flash, and `Magnum44_1` boom!
+                    emit_sfx(&mut fb.sfx, Sfx::Magnum);
                     emit_vfx(
                         &mut fb.vfx,
                         VfxEvent::MuzzleFlash {
@@ -1770,59 +2139,33 @@ pub fn update_player(
                         },
                     );
                     let mut rdef = def.projectile;
-                    rdef.damage = 15;
-                    rdef.max_penetrations = 4;
-                    for vy in [-28.0_f32, 0.0, 28.0] {
-                        spawn_special_proj(
-                            origin,
-                            Vec2::new(sign * 440.0, vy),
-                            rdef,
-                            4,
-                            pimage.clone(),
-                            true,
-                        );
-                    }
-                    // Visual whip crack using extracted `indierope` (128x8).
-                    if sprites.special.is_some() {
-                        commands.spawn((
-                            TeleportFx {
-                                timer: 0.14,
-                                duration: 0.14,
-                                frames: 1,
-                                frame_w: sdef.frame_w,
-                                frame_h: sdef.frame_h,
-                            },
-                            Sprite {
-                                image: simage,
-                                rect: Some(Rect::new(0.0, 0.0, sdef.frame_w, sdef.frame_h)),
-                                custom_size: Some(Vec2::new(sdef.draw_w * 0.75, sdef.draw_h)),
-                                flip_x: sign < 0.0,
-                                ..default()
-                            },
-                            Transform::from_xyz(
-                                new_pos.x + sign * 52.0,
-                                new_pos.y + 10.0,
-                                Z_BULLET,
-                            ),
-                        ));
-                    }
-                    if let Some(stuns) = fb.stuns.as_deref_mut() {
-                        stuns.write(FlashStun {
-                            pos: new_pos + Vec2::new(sign * 44.0, 8.0),
-                            radius: 64.0,
-                        });
-                    }
+                    rdef.damage = 25;
+                    rdef.life = 0.5;
+                    rdef.explode_range = 18.0;
+                    rdef.max_penetrations = 8;
+                    spawn_special_proj(
+                        new_pos + Vec2::new(sign * 14.0, 9.0),
+                        Vec2::new(sign * 800.0, 0.0),
+                        rdef,
+                        8,
+                        pimage,
+                        true,
+                    );
+                    player.vel.x = (player.vel.x - sign * 75.0).clamp(-180.0, 180.0);
+                    player.vel.y = (player.vel.y + 55.0).min(180.0);
+                    player.grounded = false;
                 }
                 BroSpecialKind::ChainsawRampage => {
-                    // Ash Brolliams (13): 2.5 s Chainsaw Rampage (invuln, speed 160,
-                    // bloody HUD portrait + continuous forward chainsaw shred!).
-                    emit_sfx(&mut fb.sfx, Sfx::Melee);
+                    // Ash Brolliams (13) `UseSpecial`: full `5.5s` Chainsaw Rampage
+                    // (invuln, speed 160, bloody HUD portrait, `chainsaw_fulltilt`,
+                    // continuous forward chainsaw shred!).
+                    emit_sfx(&mut fb.sfx, Sfx::Chainsaw);
                     if let Some(b) = fb.buffs.as_deref_mut() {
-                        b.rampage_timer = 2.5;
+                        b.rampage_timer = 5.5;
                         b.rampage_tick = 0.0;
                     }
                     if let Some(l) = life.as_deref_mut() {
-                        l.invuln = l.invuln.max(2.5);
+                        l.invuln = l.invuln.max(5.5);
                     }
                     player.vel.x = sign * 240.0;
                 }
@@ -1891,8 +2234,8 @@ pub fn update_player(
                     }
                 }
                 BroSpecialKind::MacheteFan => {
-                    // Brochete (16: 6-machete fan) & LeeBroxmas (42: 4-knife spray)
-                    // using the extracted `BrocheteMachete` sprite sheet.
+                    // Brochete (16: authentic `knifeSprayCount = 12` 180-degree fan at 320 px/s!)
+                    // & LeeBroxmas (42: 4-knife spray).
                     emit_sfx(&mut fb.sfx, Sfx::Melee);
                     let mdef = bro_defs::ProjectileDef {
                         class: sdef.class,
@@ -1915,23 +2258,36 @@ pub fn update_player(
                         friction: 0.0,
                         max_penetrations: 4,
                     };
-                    let angles: &[f32] = if def.id == 16 {
-                        &[-0.45, -0.27, -0.09, 0.09, 0.27, 0.45]
+                    if def.id == 16 {
+                        for i in 0..12 {
+                            let ang = -0.82 + (i as f32 / 11.0) * 1.64;
+                            let v = Vec2::from_angle(ang).rotate(Vec2::new(sign * 320.0, 0.0));
+                            spawn_special_proj(origin, v, mdef, 4, simage.clone(), true);
+                        }
                     } else {
-                        &[-0.36, -0.12, 0.12, 0.36]
-                    };
-                    let speed = if def.id == 16 { 380.0 } else { 420.0 };
-                    for &ang in angles {
-                        let v = Vec2::from_angle(ang).rotate(Vec2::new(sign * speed, 0.0));
-                        spawn_special_proj(origin, v, mdef, 4, simage.clone(), true);
+                        for &ang in &[-0.36_f32, -0.12, 0.12, 0.36] {
+                            let v = Vec2::from_angle(ang).rotate(Vec2::new(sign * 420.0, 0.0));
+                            spawn_special_proj(origin, v, mdef, 4, simage.clone(), true);
+                        }
                     }
                 }
                 BroSpecialKind::GroundShockwave => {
-                    // Bronan (17): CreateGroundWave + CreateHugeShockWave.
+                    // Bronan (17) `PressSpecial`/`UseSpecial`: leaps up & forward
+                    // (`yI = 260, xIBlast = 180`), hot flash, and slams a huge
+                    // bidirectional shockwave (`leftWave` + `rightWave`)!
                     emit_sfx(&mut fb.sfx, Sfx::Explosion);
+                    player.vel.y = 240.0;
+                    player.vel.x = sign * 165.0;
+                    player.grounded = false;
+                    if let Some(l) = life.as_deref_mut() {
+                        l.invuln = l.invuln.max(0.5);
+                    }
+                    if let Some(fl) = fb.flash.as_deref_mut() {
+                        fl.timer = fl.timer.max(0.18);
+                    }
                     if let Some(booms) = fb.booms.as_deref_mut() {
                         booms.write(Explosion {
-                            pos: new_pos + Vec2::new(sign * 18.0, 6.0),
+                            pos: new_pos + Vec2::new(0.0, 6.0),
                             radius: 56.0,
                             damage: 25,
                         });
@@ -1939,22 +2295,24 @@ pub fn update_player(
                     if let Some(stuns) = fb.stuns.as_deref_mut() {
                         stuns.write(FlashStun {
                             pos: new_pos,
-                            radius: 96.0,
+                            radius: 112.0,
                         });
                     }
-                    for step in 1..=3 {
-                        commands.spawn((
-                            DelayExplosion {
-                                timer: 0.10 * step as f32,
-                                radius: 36.0,
-                                damage: 20,
-                            },
-                            Transform::from_xyz(
-                                new_pos.x + sign * (28.0 * step as f32),
-                                new_pos.y + 4.0,
-                                0.0,
-                            ),
-                        ));
+                    for dir in [-1.0_f32, 1.0] {
+                        for step in 1..=3 {
+                            commands.spawn((
+                                DelayExplosion {
+                                    timer: 0.09 * step as f32,
+                                    radius: 36.0,
+                                    damage: 20,
+                                },
+                                Transform::from_xyz(
+                                    new_pos.x + dir * (28.0 * step as f32),
+                                    new_pos.y + 4.0,
+                                    0.0,
+                                ),
+                            ));
+                        }
                     }
                 }
                 BroSpecialKind::FlameWall => {
@@ -2749,6 +3107,15 @@ pub fn update_player(
                 } else {
                     Color::WHITE
                 };
+            } else if is_bronan
+                && let Some(b) = fb.buffs.as_deref()
+                && b.bronan_charging
+            {
+                gun_sprite.color = if b.bronan_charge_time >= 0.55 {
+                    Color::srgb(1.0, 0.92, 0.4)
+                } else {
+                    Color::srgb(1.0, 0.95, 0.78)
+                };
             } else if gun_sprite.color != Color::WHITE {
                 gun_sprite.color = Color::WHITE;
             }
@@ -3062,6 +3429,7 @@ pub fn update_special_retriggers(
         Query<(Entity, &HologramDecoy, &Transform), Without<Grenade>>,
         Query<(Entity, &RemoteControlCar, &Transform)>,
         Query<&mut BrobocopTargeting>,
+        Query<(Entity, &Bullet, &Transform)>,
     )>,
 ) {
     let Some(b) = buffs.as_deref_mut() else {
@@ -3072,6 +3440,35 @@ pub fn update_special_retriggers(
         return;
     }
     let def_id = active_bro.map(|a| a.0.id).unwrap_or(0);
+    if def_id == 7 {
+        let remotes: Vec<(Entity, Vec2, f32, i32)> = set
+            .p5()
+            .iter()
+            .filter(|(_, bl, _)| bl.def.class == "RemoteRocket")
+            .map(|(e, bl, tf)| {
+                (
+                    e,
+                    tf.translation.truncate(),
+                    bl.def.explode_range.max(48.0),
+                    bl.def.damage.max(30),
+                )
+            })
+            .collect();
+        if !remotes.is_empty() {
+            for (e, pos, radius, damage) in remotes {
+                booms.write(Explosion {
+                    pos,
+                    radius,
+                    damage,
+                });
+                commands.entity(e).try_despawn();
+            }
+            b.remote_rocket_active = false;
+            b.retriggered_this_frame = true;
+            emit_sfx(&mut sfx, Sfx::Explosion);
+            return;
+        }
+    }
     if def_id == 11 {
         let mut fired_any = false;
         for mut tgt in &mut set.p4() {
@@ -3533,15 +3930,19 @@ pub fn update_brobocop_targeting(
 pub fn update_special_buffs(
     mut commands: Commands,
     time: Res<Time>,
+    input: Option<Res<PlayerInput>>,
     sprites: Res<PlayerSprites>,
+    active_bro: Option<Res<ActiveBroDef>>,
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
     buffs: Option<ResMut<ActiveSpecialBuffs>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut set: ParamSet<(
         Query<(&Player, &Transform, &mut Sprite), Without<GunVisual>>,
         Query<&mut Sprite, With<GunVisual>>,
         Query<(Entity, &crate::doodads::EnemyBullet, &Transform)>,
+        Query<(&mut Bullet, &mut Transform), (Without<Player>, Without<GunVisual>)>,
     )>,
 ) {
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
@@ -3556,6 +3957,7 @@ pub fn update_special_buffs(
     b.serum_timer = (b.serum_timer - dt).max(0.0);
     b.rampage_timer = (b.rampage_timer - dt).max(0.0);
     b.return_zone_timer = (b.return_zone_timer - dt).max(0.0);
+    b.deflect_timer = (b.deflect_timer - dt).max(0.0);
 
     let (player_pos, facing) = {
         let mut pq = set.p0();
@@ -3653,17 +4055,111 @@ pub fn update_special_buffs(
         }
     }
 
-    // Anderbro (`Nebro`): catch & reflect nearby EnemyBullets back at Mooks!
-    if b.return_zone_timer > 0.0 {
-        let center = player_pos + Vec2::new(0.0, 9.0);
+    // Brommando (`id=1`): staggered follow-up DrunkRockets spaced `0.1333s` apart!
+    if b.brommando_barrage_left > 0 {
+        b.brommando_barrage_timer -= dt;
+        if b.brommando_barrage_timer <= 0.0 {
+            b.brommando_barrage_timer = 0.1333;
+            let idx = 4 - b.brommando_barrage_left;
+            b.brommando_barrage_left -= 1;
+            let dir = b.brommando_barrage_dir;
+            let sdef = active_bro
+                .as_deref()
+                .map(|a| a.0.special)
+                .unwrap_or(bro_defs::BROS[1].special);
+            let simage = sprites
+                .special
+                .clone()
+                .unwrap_or_else(|| sprites.grenade.clone());
+            let rdef = bro_defs::ProjectileDef {
+                class: "DrunkRocket",
+                sprite: sdef.sprite,
+                frame_w: sdef.frame_w,
+                frame_h: sdef.frame_h,
+                frames: sdef.frames,
+                draw_w: sdef.draw_w,
+                draw_h: sdef.draw_h,
+                damage: sdef.damage.max(10),
+                life: 1.7,
+                size: 8.0,
+                affect_scenery: true,
+                wide: false,
+                horizontal: true,
+                explode_range: sdef.range.max(28.0),
+                gravity: 0.0,
+                bounce_x: 0.0,
+                bounce_y: 0.0,
+                friction: 0.0,
+                max_penetrations: 0,
+            };
+            let pos = player_pos + Vec2::new(dir * 14.0, 9.0);
+            commands.spawn((
+                Bullet {
+                    vel: Vec2::new(dir * 150.0, 12.0 + ((idx as f32) - 1.5) * 8.0),
+                    life: rdef.life,
+                    anim_time: idx as f32 * 0.25,
+                    def: rdef,
+                    pierce_left: 1,
+                    hit_cooldown: 0.0,
+                },
+                Sprite {
+                    image: simage,
+                    rect: Some(Rect::new(0.0, 0.0, rdef.frame_w, rdef.frame_h)),
+                    custom_size: Some(Vec2::new(rdef.draw_w, rdef.draw_h)),
+                    flip_x: dir > 0.0,
+                    ..default()
+                },
+                Transform::from_xyz(pos.x, pos.y, Z_BULLET),
+            ));
+            emit_sfx(&mut sfx, Sfx::Rocket);
+            emit_vfx(&mut vfx, VfxEvent::MuzzleFlash { pos, facing: dir });
+        }
+    }
+
+    // BroDredd (`id=7`): steer active `RemoteRocket` with arrows/WASD in 360 deg!
+    let mut found_remote = false;
+    {
+        let steer = input
+            .as_deref()
+            .map(|i| Vec2::new(i.move_x, i.move_y))
+            .unwrap_or(Vec2::ZERO);
+        for (mut bullet, mut tf) in &mut set.p3() {
+            if bullet.def.class == "RemoteRocket" {
+                found_remote = true;
+                if steer.length_squared() > 0.01 {
+                    let desired = steer.normalize() * 190.0;
+                    let k = (dt * 9.0).clamp(0.0, 1.0);
+                    bullet.vel = bullet.vel.lerp(desired, k).normalize_or_zero() * 190.0;
+                }
+                let ang = bullet.vel.y.atan2(bullet.vel.x);
+                tf.rotation = Quat::from_rotation_z(if bullet.vel.x >= 0.0 {
+                    ang
+                } else {
+                    ang - std::f32::consts::PI
+                });
+            }
+        }
+    }
+    b.remote_rocket_active = found_remote;
+
+    // Anderbro (`Nebro`) ReturnZone OR Brade/Anderbro/Bronan melee sword/punch
+    // bullet deflection (`Blade.DeflectProjectiles`): reflect EnemyBullets!
+    if b.return_zone_timer > 0.0 || b.deflect_timer > 0.0 {
+        let is_zone = b.return_zone_timer > 0.0;
+        let center = if is_zone {
+            player_pos + Vec2::new(0.0, 9.0)
+        } else {
+            player_pos + Vec2::new(facing * 12.0, 9.0)
+        };
+        let rad = if is_zone { 72.0 } else { 28.0 };
         let caught: Vec<(Entity, Vec2, Vec2)> = set
             .p2()
             .iter()
-            .filter(|(_, _, tf)| tf.translation.truncate().distance(center) <= 72.0)
+            .filter(|(_, _, tf)| tf.translation.truncate().distance(center) <= rad)
             .map(|(e, eb, tf)| (e, tf.translation.truncate(), eb.vel))
             .collect();
         if !caught.is_empty() {
-            emit_sfx(&mut sfx, Sfx::Melee);
+            emit_sfx(&mut sfx, if is_zone { Sfx::Melee } else { Sfx::SwordSlash });
             let rdef = bro_defs::ProjectileDef {
                 class: "BulletRambro",
                 sprite: None,
@@ -4184,10 +4680,24 @@ pub fn update_bullets(
             bullet.vel.y -= def.gravity * dt;
         }
         let prev = transform.translation.truncate();
-        if def.class == "DrunkRocket" {
-            // `DrunkRocket`: sinusoidal erratic vertical weave in flight.
-            bullet.vel.y += (bullet.anim_time * 18.0).sin() * 680.0 * dt;
-            bullet.vel.y = bullet.vel.y.clamp(-180.0, 180.0);
+        if matches!(def.class, "Rocket" | "DrunkRocket" | "RemoteRocket") {
+            // `Rocket.RunSmokeTrail` + smooth rocket booster acceleration!
+            if def.class != "RemoteRocket" {
+                let sign = if bullet.vel.x >= 0.0 { 1.0 } else { -1.0 };
+                bullet.vel.x = sign * (bullet.vel.x.abs() + 360.0 * dt).min(380.0);
+            }
+            if def.class == "DrunkRocket" {
+                // `DrunkRocket`: sinusoidal erratic vertical weave in flight
+                // with a slight upward bias so staggered rockets don't nosedive
+                // into flat ground right in front of Brommando.
+                bullet.vel.y = (bullet.anim_time * 16.0).sin() * 62.0 + 10.0;
+            }
+            let prev_tick = ((bullet.anim_time - dt).max(0.0) / 0.045).floor() as i32;
+            let cur_tick = (bullet.anim_time / 0.045).floor() as i32;
+            if cur_tick > prev_tick {
+                let back = -bullet.vel.normalize_or_zero() * 6.0;
+                emit_vfx(&mut vfx, VfxEvent::RocketSmoke { pos: prev + back });
+            }
         }
         if matches!(def.class, "Chakram" | "Boomerang") {
             let turn_at = if def.class == "Boomerang" { 0.38 } else { 0.45 };
@@ -4247,6 +4757,7 @@ pub fn update_bullets(
                 def.class,
                 "Rocket"
                     | "DrunkRocket"
+                    | "RemoteRocket"
                     | "RocketTankbro"
                     | "PlasmaBullet"
                     | "NoisyCricket"
@@ -4273,15 +4784,25 @@ pub fn update_bullets(
                 let mut nx = next.x;
                 let mut ny = next.y;
                 if collides_solid_centered(&grid, Vec2::new(nx, prev.y), half) {
-                    bullet.vel.x = -bullet.vel.x * def.bounce_x;
+                    if def.class == "SachelPack" {
+                        // `SachelPack.stuckLeft/stuckRight`: sticky dynamite clings to walls!
+                        bullet.vel = Vec2::ZERO;
+                    } else {
+                        bullet.vel.x = -bullet.vel.x * def.bounce_x;
+                    }
                     nx = prev.x;
                 }
                 if collides_solid_centered(&grid, Vec2::new(nx, ny), half) {
-                    bullet.vel.y = -bullet.vel.y * def.bounce_y;
-                    if bullet.vel.y.abs() < 25.0 {
-                        bullet.vel.y = 0.0;
+                    if def.class == "SachelPack" && bullet.vel.y > 0.0 {
+                        // `SachelPack.stuckUp`: sticks to ceiling!
+                        bullet.vel = Vec2::ZERO;
+                    } else {
+                        bullet.vel.y = -bullet.vel.y * def.bounce_y;
+                        if bullet.vel.y.abs() < 25.0 {
+                            bullet.vel.y = 0.0;
+                        }
+                        bullet.vel.x *= def.friction;
                     }
-                    bullet.vel.x *= def.friction;
                     ny = prev.y;
                 }
                 next = Vec2::new(nx, ny);
@@ -5846,6 +6367,256 @@ mod tests {
         assert!(
             angle > 1.5,
             "grenade keeps spinning cleanly (angle={angle})"
+        );
+    }
+
+    #[test]
+    fn early_roster_audit_parity_brommando_broracus_macbrover_dredd_indiana_ash_bronan() {
+        // 1) Brommando (id=1): slow 0.85s RPG that launches at 150 px/s, accelerates,
+        //    and special launches staggered 4-rocket DrunkRocket barrage.
+        let mut app = flat_test_app();
+        app.insert_resource(ActiveBroDef(bro_defs::BROS[1]));
+        app.insert_resource(ActiveSpecialBuffs::default());
+        app.add_message::<Explosion>();
+        app.add_message::<VfxEvent>();
+        app.add_message::<Sfx>();
+        app.add_systems(
+            Update,
+            (
+                update_special_buffs.after(update_player),
+                update_bullets.after(update_special_buffs),
+            ),
+        );
+        for i in 0..10 {
+            step_app(
+                &mut app,
+                PlayerInput {
+                    fire_held: true,
+                    fire_just_pressed: i == 0,
+                    ..Default::default()
+                },
+            );
+        }
+        assert_eq!(
+            app.world_mut().query::<&Bullet>().iter(app.world()).count(),
+            1,
+            "Brommando RPG fires once in 0.16s (weighty 0.85s cadence, not machine gun)"
+        );
+        // Special launches 1 rocket immediately + 3 staggered rockets over 0.45s.
+        step_app(
+            &mut app,
+            PlayerInput {
+                special_just_pressed: true,
+                ..Default::default()
+            },
+        );
+        for _ in 0..40 {
+            step_app(&mut app, PlayerInput::default());
+        }
+        let drunks = app
+            .world_mut()
+            .query::<&Bullet>()
+            .iter(app.world())
+            .filter(|b| b.def.class == "DrunkRocket")
+            .count();
+        assert!(
+            drunks >= 3,
+            "Brommando staggered DrunkRocket barrage fires follow-up rockets ({drunks})"
+        );
+
+        // 2) Broracus (id=2): billowing 2-stream short-range flamethrower (120..150 px/s).
+        let mut app2 = flat_test_app();
+        app2.insert_resource(ActiveBroDef(bro_defs::BROS[2]));
+        app2.insert_resource(ActiveSpecialBuffs::default());
+        for i in 0..4 {
+            step_app(
+                &mut app2,
+                PlayerInput {
+                    fire_held: true,
+                    fire_just_pressed: i == 0,
+                    ..Default::default()
+                },
+            );
+        }
+        let flames: Vec<f32> = app2
+            .world_mut()
+            .query::<&Bullet>()
+            .iter(app2.world())
+            .map(|b| b.vel.x)
+            .collect();
+        assert!(
+            flames.len() >= 2 && flames.iter().all(|&vx| vx > 100.0 && vx < 200.0),
+            "Broracus fires dual short-range flame streams ({flames:?})"
+        );
+
+        // 3) MacBrover (id=5): arcing sticky dynamite (`vy > 80`, `vx ~ 100`).
+        let mut app5 = flat_test_app();
+        app5.insert_resource(ActiveBroDef(bro_defs::BROS[5]));
+        app5.insert_resource(ActiveSpecialBuffs::default());
+        for i in 0..4 {
+            step_app(
+                &mut app5,
+                PlayerInput {
+                    fire_held: true,
+                    fire_just_pressed: i == 0,
+                    ..Default::default()
+                },
+            );
+        }
+        let dyn_vel = app5
+            .world_mut()
+            .query::<&Bullet>()
+            .iter(app5.world())
+            .next()
+            .expect("dynamite thrown")
+            .vel;
+        assert!(
+            dyn_vel.x > 80.0 && dyn_vel.x < 140.0 && dyn_vel.y > 80.0,
+            "MacBrover arcs dynamite instead of shooting flat 400 px/s ({dyn_vel:?})"
+        );
+
+        // 4) BroDredd (id=7): steerable RemoteRocket turns upward when holding Up!
+        let mut app7 = flat_test_app();
+        app7.insert_resource(ActiveBroDef(bro_defs::BROS[7]));
+        app7.insert_resource(ActiveSpecialBuffs::default());
+        app7.add_message::<Explosion>();
+        app7.add_systems(
+            Update,
+            (
+                update_special_retriggers.before(update_player),
+                update_special_buffs.after(update_player),
+            ),
+        );
+        step_app(
+            &mut app7,
+            PlayerInput {
+                special_just_pressed: true,
+                ..Default::default()
+            },
+        );
+        for _ in 0..16 {
+            step_app(
+                &mut app7,
+                PlayerInput {
+                    move_y: 1.0,
+                    ..Default::default()
+                },
+            );
+        }
+        let rvel = app7
+            .world_mut()
+            .query::<&Bullet>()
+            .iter(app7.world())
+            .find(|b| b.def.class == "RemoteRocket")
+            .expect("RemoteRocket active")
+            .vel;
+        assert!(
+            rvel.y > 80.0,
+            "holding Up steers BroDredd's RemoteRocket upward ({rvel:?})"
+        );
+
+        // 5) Indiana Brones (id=12): Primary = Whip (Sfx::Whip + FlashStun),
+        //    Special = 800 px/s Magnum (Sfx::Magnum + recoil!).
+        let mut app12 = flat_test_app();
+        app12.insert_resource(ActiveBroDef(bro_defs::BROS[12]));
+        app12.insert_resource(ActiveSpecialBuffs::default());
+        app12.add_message::<FlashStun>();
+        app12.add_message::<Sfx>();
+        let pe12 = app12
+            .world_mut()
+            .query_filtered::<Entity, With<Player>>()
+            .single(app12.world())
+            .unwrap();
+        let mut sfx12 = Vec::new();
+        for i in 0..4 {
+            step_app(
+                &mut app12,
+                PlayerInput {
+                    fire_held: true,
+                    fire_just_pressed: i == 0,
+                    ..Default::default()
+                },
+            );
+            sfx12.extend(app12.world_mut().resource_mut::<Messages<Sfx>>().drain());
+        }
+        assert!(
+            sfx12.contains(&Sfx::Whip),
+            "Indiana Brones primary cracks his whip"
+        );
+        step_app(
+            &mut app12,
+            PlayerInput {
+                special_just_pressed: true,
+                ..Default::default()
+            },
+        );
+        for _ in 0..14 {
+            step_app(&mut app12, PlayerInput::default());
+            sfx12.extend(app12.world_mut().resource_mut::<Messages<Sfx>>().drain());
+        }
+        assert!(
+            sfx12.contains(&Sfx::Magnum),
+            "Indiana Brones special fires his .44 Magnum"
+        );
+        assert!(
+            app12
+                .world_mut()
+                .query::<&Bullet>()
+                .iter(app12.world())
+                .any(|b| b.vel.x >= 750.0 && b.def.damage >= 20),
+            "Magnum slug flies at 800 px/s with heavy piercing damage"
+        );
+        assert!(
+            app12.world().get::<Player>(pe12).unwrap().vel.x < -20.0,
+            "Magnum kicks Indiana backward"
+        );
+
+        // 6) Ash Brolliams (id=13): double-barrel Boomstick fires 2 shots then reloads!
+        let mut app13 = flat_test_app();
+        app13.insert_resource(ActiveBroDef(bro_defs::BROS[13]));
+        app13.insert_resource(ActiveSpecialBuffs::default());
+        app13.add_message::<Sfx>();
+        let mut sfx13 = Vec::new();
+        for i in 0..16 {
+            step_app(
+                &mut app13,
+                PlayerInput {
+                    fire_held: true,
+                    fire_just_pressed: i == 0,
+                    ..Default::default()
+                },
+            );
+            sfx13.extend(app13.world_mut().resource_mut::<Messages<Sfx>>().drain());
+        }
+        assert!(sfx13.contains(&Sfx::Shotgun));
+        assert!(
+            sfx13.contains(&Sfx::Reload),
+            "Ash reloads after emptying both shotgun barrels"
+        );
+
+        // 7) Bronan (id=17): holding Fire >= 0.55s charges Great-Sword shockwave!
+        let mut app17 = flat_test_app();
+        app17.insert_resource(ActiveBroDef(bro_defs::BROS[17]));
+        app17.insert_resource(ActiveSpecialBuffs::default());
+        app17.add_message::<Explosion>();
+        for i in 0..38 {
+            step_app(
+                &mut app17,
+                PlayerInput {
+                    fire_held: true,
+                    fire_just_pressed: i == 0,
+                    ..Default::default()
+                },
+            );
+        }
+        step_app(&mut app17, PlayerInput::default());
+        assert!(
+            app17
+                .world_mut()
+                .query::<&Bullet>()
+                .iter(app17.world())
+                .any(|b| b.def.damage >= 18 && b.def.explode_range >= 28.0),
+            "releasing charged Bronan Great-Sword unleashes explosive giant wave"
         );
     }
 

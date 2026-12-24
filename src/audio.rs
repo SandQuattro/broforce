@@ -24,6 +24,11 @@ pub enum Sfx {
     BrobocopChargeReady,
     TargetBeep,
     TargetLock,
+    Whip,
+    Magnum,
+    Chainsaw,
+    Reload,
+    SwordSlash,
     Flame,
     Melee,
     Jump,
@@ -41,7 +46,7 @@ pub enum Sfx {
     Rescue,
 }
 
-const SFX_COUNT: usize = 25;
+const SFX_COUNT: usize = 30;
 
 /// Helper so gameplay systems can emit SFX without failing in minimal headless
 /// tests that do not register `Messages<Sfx>`.
@@ -53,14 +58,19 @@ pub fn emit_sfx(out: &mut Option<ResMut<Messages<Sfx>>>, sfx: Sfx) {
 
 /// Maps a bro's primary projectile class to its matching original weapon clip.
 pub fn weapon_sfx(projectile_class: &str, bro_id: usize) -> Sfx {
-    if bro_id == 46 || projectile_class == "FlameShotgunProjectile" {
+    if matches!(bro_id, 3 | 13 | 21 | 23 | 40 | 46) || projectile_class == "FlameShotgunProjectile"
+    {
         return Sfx::Shotgun;
+    }
+    if bro_id == 12 {
+        return Sfx::Whip;
     }
     match projectile_class {
         "NoisyCricket" => Sfx::NoisyCricket,
         "Rocket" | "SachelPack" | "DemolitionBroBomb" | "GrenadeStickyPrimary" => Sfx::Rocket,
         "FlameBullet" => Sfx::Flame,
-        "None" | "BulletShockWave" => Sfx::Melee,
+        "BulletShockWave" => Sfx::SwordSlash,
+        "None" => Sfx::Melee,
         _ => Sfx::Rifle,
     }
 }
@@ -89,6 +99,11 @@ impl SoundBank {
                 clip("brobocop_charge_ready"),
                 clip("target_beep"),
                 clip("target_lock"),
+                clip("whip"),
+                clip("magnum"),
+                clip("chainsaw"),
+                clip("reload"),
+                clip("sword_slash"),
                 clip("flame"),
                 clip("melee"),
                 clip("jump"),
@@ -124,16 +139,21 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::MinigunWindup
         | Sfx::MinigunWinddown
         | Sfx::BrobocopCharge
-        | Sfx::TargetBeep => 0.45,
+        | Sfx::TargetBeep
+        | Sfx::Reload
+        | Sfx::SwordSlash => 0.45,
         Sfx::Shotgun
         | Sfx::Rocket
         | Sfx::MookAlert
         | Sfx::MookDeath
         | Sfx::Hurt
         | Sfx::BrobocopChargeReady
-        | Sfx::TargetLock => 0.55,
+        | Sfx::TargetLock
+        | Sfx::Whip
+        | Sfx::Chainsaw => 0.55,
         Sfx::Explosion
         | Sfx::NoisyCricket
+        | Sfx::Magnum
         | Sfx::SatanLaugh
         | Sfx::SatanDeath
         | Sfx::Checkpoint
@@ -303,7 +323,9 @@ mod tests {
         assert_eq!(weapon_sfx("FlameShotgunProjectile", 46), Sfx::Shotgun);
         assert_eq!(weapon_sfx("BulletRambro", 46), Sfx::Shotgun);
         assert_eq!(weapon_sfx("None", 35), Sfx::Melee);
-        assert_eq!(weapon_sfx("BulletShockWave", 31), Sfx::Melee);
+        assert_eq!(weapon_sfx("BulletShockWave", 31), Sfx::SwordSlash);
+        assert_eq!(weapon_sfx("Projectile", 3), Sfx::Shotgun);
+        assert_eq!(weapon_sfx("BulletSnakeBroskin", 12), Sfx::Whip);
     }
 
     #[test]

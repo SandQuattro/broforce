@@ -158,6 +158,7 @@ pub enum VfxEvent {
     NoisyMuzzleKick { pos: Vec2, facing: f32 },
     ShellCasing { pos: Vec2, facing: f32 },
     PlasmaTrail { pos: Vec2 },
+    RocketSmoke { pos: Vec2 },
     BloodBurst { pos: Vec2, count: u8, big: bool },
     GibSplat { pos: Vec2, vel: Vec2 },
     BloodDrop { pos: Vec2, vel: Vec2 },
@@ -656,6 +657,29 @@ pub fn spawn_vfx(
                         },
                     ));
                 }
+            }
+            VfxEvent::RocketSmoke { pos } => {
+                // `Rocket.RunSmokeTrail`: billowing smoke puffs behind RPG / DrunkRocket / RemoteRocket.
+                commands.spawn((
+                    Sprite {
+                        image: sprites.smoke.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+                        custom_size: Some(Vec2::splat(13.0 + next_unit(&mut rng) * 5.0)),
+                        color: Color::srgba(0.95, 0.92, 0.85, 0.72),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 0.75)),
+                    AnimatedVfx {
+                        frame_w: 32.0,
+                        frame_h: 32.0,
+                        start_frame: 0,
+                        frames: 13,
+                        frame_time: 0.028,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel: Vec2::new((next_unit(&mut rng) * 2.0 - 1.0) * 14.0, 14.0),
+                    },
+                ));
             }
             VfxEvent::BloodBurst { pos, count, big } => {
                 if let Some(s) = shake.as_deref_mut() {
