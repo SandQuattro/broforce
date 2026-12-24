@@ -95,6 +95,25 @@ impl TerrainHealth {
     }
 }
 
+/// Background wall type left behind when a foreground terrain block collapses
+/// (`Block.SetCollapsedVisuals` -> `DirtBlock.ShowBrokenBackground`), matching
+/// each Jungle prefab's `backgroundPrefabs` (`DirtBlockBackgroundPrefabs` = 7,
+/// `BrickBlockBackgroundPrefabs` = 9; bridges, wood, and barrels leave air).
+pub fn collapsed_back_raw(raw: u8) -> u8 {
+    match raw {
+        1 | 21 | 43 => 7, // Earth, CaveRock, CaveEarth -> dark earth background
+        2 | 8 => 9,       // Brick, BrickBlockBig -> dark brick background
+        _ => 0,           // Bridge (4), Wood (18), Barrel (16), Ladder (6) -> empty
+    }
+}
+
+fn promote_collapsed_background(grid: &mut TerrainGrid, x: usize, y: usize, raw: u8) {
+    let back = collapsed_back_raw(raw);
+    if back != 0 && grid.back[y][x] == 0 {
+        grid.back[y][x] = back;
+    }
+}
+
 /// Applies `damage` to foreground cell `(x, y)`, returning whether a barrel
 /// ignited, a block chipped, or a block shattered.
 pub fn damage_terrain_cell(
@@ -123,6 +142,7 @@ pub fn damage_terrain_cell(
     if health.hp[y][x] <= 0 {
         grid.cells[y][x] = 0;
         health.hp[y][x] = 0;
+        promote_collapsed_background(grid, x, y, raw);
         CellDamageResult::Destroyed(raw)
     } else {
         CellDamageResult::Chipped(raw)
@@ -760,6 +780,9 @@ fn dirt_show_foreground(
 /// Mask `0xff` reaches the `useLargeWindowPieces` tail in
 /// `DirtBlock.ShowBrokenBackground`; the flag is false for all Level1a
 /// prefabs, so it falls back to `solidDecorations` / `solidShallows`.
+/// Some specialized junction/single-corner arrays are empty in the Jungle
+/// `DirtBlockBackgroundPrefabs` set, so fall back to the cardinal-only mask
+/// (`mask | 0xf0`) and then solid pieces so carved walls never leave blank holes.
 fn pick_background_mask<'a>(
     set: &'a BackgroundSet,
     mask: u8,
@@ -767,17 +790,26 @@ fn pick_background_mask<'a>(
     y: usize,
     rng: &mut Rng,
 ) -> Option<&'a L1Piece> {
-    if mask == 0xff {
-        let list = if rng.pseudo(x, y, 67) > 0.9 {
+    let pick_solid = |rng: &mut Rng| {
+        let list = if rng.pseudo(x, y, 67) > 0.9 && !set.solid_decorations.is_empty() {
             &set.solid_decorations
         } else {
             &set.solid_shallows
         };
-        rng.pick(list)
-    } else {
-        let list = background_piece(set, mask);
-        rng.pick(list)
+        rng.pick(list).or_else(|| rng.pick(&set.solid_deeps))
+    };
+    if mask == 0xff {
+        return pick_solid(rng);
     }
+    if let Some(piece) = rng.pick(background_piece(set, mask)) {
+        return Some(piece);
+    }
+    let cardinal = mask | 0xf0;
+    if cardinal == 0xff {
+        return pick_solid(rng);
+    }
+    rng.pick(background_piece(set, cardinal))
+        .or_else(|| pick_solid(rng))
 }
 
 /// `DirtBlock.ShowBrokenBackground`: 8-neighbor mask against intact terrain.
@@ -1020,6 +1052,7 @@ pub fn carve_terrain_circle(
             let cell = Vec2::new(x as f32 * TILE, y as f32 * TILE);
             if cell.distance(center) <= r {
                 grid.cells[y as usize][x as usize] = 0;
+                promote_collapsed_background(grid, x as usize, y as usize, raw);
                 out.changed = true;
                 match raw {
                     1 | 43 => out.dirt = true,
@@ -1632,5 +1665,79 @@ mod tests {
             ),
             Some((5, 1))
         );
+    }
+
+    #[test]
+    fn collapsed_earth_and_brick_leave_passable_dark_background_while_bridge_leaves_air() {
+        let mut grid = TerrainGrid {
+            width: 8,
+            height: 6,
+            cells: vec![vec![0; 8]; 6],
+            back: vec![vec![0; 8]; 6],
+        };
+        grid.cells[2][1] = 1; // Earth
+        grid.cells[2][2] = 43; // CaveEarth
+        grid.cells[2][3] = 21; // CaveRock
+        grid.cells[2][4] = 2; // Brick
+        grid.cells[2][5] = 8; // BrickBlockBig
+        grid.cells[2][6] = 4; // Bridge
+        grid.cells[3][1] = 18; // Wood
+        grid.cells[3][2] = 16; // Barrel
+        grid.cells[3][4] = 1; // Earth with pre-existing brick backwall (9)
+        grid.back[3][4] = 9;
+
+        let mut hp = TerrainHealth::from_grid(&grid);
+
+        // Bullet erosion on Earth leaves passable dark earth background (7).
+        assert_eq!(
+            damage_terrain_cell(&mut grid, &mut hp, 1, 2, 10),
+            CellDamageResult::Destroyed(1)
+        );
+        assert_eq!(grid.raw(1, 2), 0);
+        assert!(!grid.is_solid(1, 2), "collapsed cell must be passable");
+        assert_eq!(grid.back_raw(1, 2), 7);
+        assert!(grid.was_block_earth(1, 2));
+
+        // Explosion carving across all remaining materials.
+        let carved = carve_terrain_circle(&mut grid, None, Vec2::new(3.5 * TILE, 2.5 * TILE), 64.0);
+        assert!(carved.changed);
+        assert_eq!(grid.back_raw(2, 2), 7, "CaveEarth leaves dark earth back");
+        assert_eq!(grid.back_raw(3, 2), 7, "CaveRock leaves dark earth back");
+        assert_eq!(grid.back_raw(4, 2), 9, "Brick leaves dark brick back");
+        assert_eq!(
+            grid.back_raw(5, 2),
+            9,
+            "BrickBlockBig leaves dark brick back"
+        );
+        assert_eq!(
+            grid.back_raw(4, 3),
+            9,
+            "pre-existing background wall is preserved"
+        );
+        assert_eq!(grid.back_raw(6, 2), 0, "Bridge leaves empty sky");
+        assert_eq!(grid.back_raw(1, 3), 0, "Wood leaves empty sky");
+        assert_eq!(grid.back_raw(2, 3), 0, "Barrel leaves empty sky");
+        assert!(!grid.is_solid(4, 2) && !grid.is_solid(5, 2));
+    }
+
+    #[test]
+    fn pick_background_mask_covers_all_256_masks_without_holes() {
+        let root = crate::assets::local_assets_dir();
+        if !root.join("levels/level1a.full").exists() {
+            return;
+        }
+        let mut images = Assets::<Image>::default();
+        let art = L1TerrainSprites::load(&root, &mut images);
+        let mut rng = Rng::for_cell(20, 10, 0);
+        for mask in 0u8..=255 {
+            assert!(
+                pick_background_mask(&art.sets.earth_back, mask, 20, 10, &mut rng).is_some(),
+                "earth_back mask {mask:#04x} must never return None"
+            );
+            assert!(
+                pick_background_mask(&art.sets.brick_back, mask, 20, 10, &mut rng).is_some(),
+                "brick_back mask {mask:#04x} must never return None"
+            );
+        }
     }
 }

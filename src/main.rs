@@ -129,6 +129,7 @@ fn main() {
                     .chain(),
                 (
                     debug_kill_player,
+                    debug_demo_blast,
                     update_player_life,
                     debug_trigger_extraction,
                     update_extraction,
@@ -156,6 +157,29 @@ fn main() {
                 .chain(),
         )
         .run();
+}
+
+/// Debug hook: `BF_BLAST="x,y,r"` triggers one explosion on startup to
+/// capture terrain-carving and background-wall visuals offscreen.
+fn debug_demo_blast(mut done: Local<bool>, mut booms: MessageWriter<Explosion>) {
+    if *done {
+        return;
+    }
+    *done = true;
+    let Ok(spec) = std::env::var("BF_BLAST") else {
+        return;
+    };
+    let parts: Vec<f32> = spec
+        .split(',')
+        .filter_map(|p| p.trim().parse().ok())
+        .collect();
+    if parts.len() == 3 {
+        booms.write(Explosion {
+            pos: Vec2::new(parts[0], parts[1]),
+            radius: parts[2],
+            damage: 25,
+        });
+    }
 }
 
 /// Debug hook: `BF_KILL_AT=<sec>` kills the hero once after N seconds to test
