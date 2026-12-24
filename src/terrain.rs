@@ -724,6 +724,79 @@ pub fn overlapping_cells(min: Vec2, max: Vec2) -> (i32, i32, i32, i32) {
     )
 }
 
+/// One-way top-landing platform (`layer 15: Platform` in original Broforce,
+/// e.g. the `HeroTransport` truck's cab roof, canopy roof, and rear tailgate).
+/// Entities walk freely through it horizontally and jump upward through it,
+/// land on `top` when descending (`vel.y <= 0`), and drop through when holding
+/// Down (`TestVanDammeAnim.GetGroundLayer` excludes `platformLayer` when `down`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OneWayPlatform {
+    pub min_x: f32,
+    pub max_x: f32,
+    pub top: f32,
+}
+
+#[derive(Resource, Default, Debug, Clone)]
+pub struct OneWayPlatforms(pub Vec<OneWayPlatform>);
+
+/// Resolves landing or stepping onto any [`OneWayPlatform`] during a movement
+/// step `prev_pos -> next_pos`. Returns the highest platform `top` that catches
+/// the feet, or `None` when `ignore` is true (e.g. holding Down) or rising.
+pub fn land_on_one_way_platforms(
+    platforms: &[OneWayPlatform],
+    prev_pos: Vec2,
+    next_pos: Vec2,
+    half_width: f32,
+    ignore: bool,
+) -> Option<f32> {
+    const SKIN: f32 = 0.05;
+    // Matches `TestVanDammeAnim.GetGroundHeightGround` stepping smoothly across
+    // small roof height differences (e.g. truck cab +44 -> canopy +47 = 3 px)
+    // without ever snapping up onto a higher tier (+27 px canopy above tailgate).
+    const STEP_UP: f32 = 4.0;
+    if ignore || next_pos.y > prev_pos.y + 0.05 {
+        return None;
+    }
+    let min_x = next_pos.x - half_width + SKIN;
+    let max_x = next_pos.x + half_width - SKIN;
+    let mut best: Option<f32> = None;
+    for p in platforms {
+        if max_x <= p.min_x || min_x >= p.max_x {
+            continue;
+        }
+        if prev_pos.y >= p.top - STEP_UP && next_pos.y <= p.top + 0.5 {
+            best = Some(best.map_or(p.top, |b| b.max(p.top)));
+        }
+    }
+    best
+}
+
+/// Returns the highest [`OneWayPlatform`] top directly under `pos` (unless
+/// `ignore` is true, e.g. holding Down to drop through).
+pub fn standing_on_one_way_platform(
+    platforms: &[OneWayPlatform],
+    pos: Vec2,
+    half_width: f32,
+    ignore: bool,
+) -> Option<f32> {
+    const SKIN: f32 = 0.05;
+    if ignore {
+        return None;
+    }
+    let min_x = pos.x - half_width + SKIN;
+    let max_x = pos.x + half_width - SKIN;
+    let mut best: Option<f32> = None;
+    for p in platforms {
+        if max_x <= p.min_x || min_x >= p.max_x {
+            continue;
+        }
+        if (pos.y - p.top).abs() <= 0.8 {
+            best = Some(best.map_or(p.top, |b| b.max(p.top)));
+        }
+    }
+    best
+}
+
 /// True if there is solid ground immediately under the feet at `pos`.
 pub fn standing_on_solid(grid: &TerrainGrid, pos: Vec2, half_width: f32) -> bool {
     const SKIN: f32 = 0.05;

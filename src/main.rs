@@ -98,6 +98,7 @@ fn main() {
         )
         .add_plugins(FullscreenMaterialPlugin::<DistortionUniform>::default())
         .init_resource::<PlayerInput>()
+        .init_resource::<terrain::OneWayPlatforms>()
         .init_resource::<DistortionWaves>()
         .init_resource::<MenuState>()
         .init_resource::<MissionStats>()

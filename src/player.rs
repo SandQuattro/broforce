@@ -23,8 +23,9 @@ use crate::input::PlayerInput;
 use crate::level::LevelData;
 use crate::parallax::{ParallaxCamera, TILE, VIEW_HALF_WIDTH};
 use crate::terrain::{
-    CellDamageResult, TerrainGrid, TerrainHealth, collides_solid_centered, damage_terrain_cell,
-    move_and_collide, standing_on_solid, sweep_hit_solid_cell, sweep_solid_centered,
+    CellDamageResult, OneWayPlatforms, TerrainGrid, TerrainHealth, collides_solid_centered,
+    damage_terrain_cell, land_on_one_way_platforms, move_and_collide, standing_on_one_way_platform,
+    standing_on_solid, sweep_hit_solid_cell, sweep_solid_centered,
 };
 use crate::vfx::{CameraShake, VfxEvent, emit_vfx};
 
@@ -706,6 +707,7 @@ pub struct PlayerFeedback<'w> {
     pub dirty: Option<ResMut<'w, crate::terrain::TerrainDirty>>,
     pub bridges: Option<ResMut<'w, crate::terrain::PendingBridgeCollapse>>,
     pub collapses: Option<ResMut<'w, crate::terrain::PendingBlockCollapse>>,
+    pub platforms: Option<Res<'w, OneWayPlatforms>>,
     pub level: Option<Res<'w, LevelData>>,
 }
 
@@ -1006,8 +1008,15 @@ pub fn update_player(
             }
         }
     } else {
-        // --- Ducking when grounded and holding Down. ---
-        player.ducking = def.can_duck && player.grounded && input.move_y < 0.0;
+        // --- Ducking when grounded on solid terrain; holding Down on a
+        // one-way platform drops straight through (`TestVanDammeAnim.GetGroundLayer`). ---
+        let drop_through = input.move_y < 0.0;
+        let on_solid_start = standing_on_solid(&grid, new_pos, TERRAIN_HALF.x);
+        if drop_through && player.grounded && !on_solid_start {
+            player.grounded = false;
+            player.coyote = 0.0;
+        }
+        player.ducking = def.can_duck && player.grounded && on_solid_start && input.move_y < 0.0;
 
         // --- Horizontal velocity (CalculateMovement: same AddSpeed in air,
         // RunGroundFriction only on the ground, RunAirFriction is a no-op). ---
@@ -1141,9 +1150,10 @@ pub fn update_player(
             }
         }
 
-        // --- Swept AABB move & collide against terrain grid. ---
+        // --- Swept AABB move & collide against terrain grid + one-way platforms. ---
         // Terrain collision uses 10x14 (< 16px tile) so 1-tile-high tunnels
         // carved by bullets are always walkable/crawlable like original Broforce.
+        let prev_pos = new_pos;
         let (moved, hit_x, hit_y) = move_and_collide(&grid, new_pos, TERRAIN_HALF, player.vel * t);
         new_pos = moved;
         if hit_x {
@@ -1154,7 +1164,23 @@ pub fn update_player(
             player.vel.y = 0.0;
         }
 
-        let grounded = standing_on_solid(&grid, new_pos, TERRAIN_HALF.x) && player.vel.y <= 0.0;
+        let plats = fb
+            .platforms
+            .as_deref()
+            .map(|p| p.0.as_slice())
+            .unwrap_or(&[]);
+        if player.vel.y <= 0.0
+            && let Some(top) =
+                land_on_one_way_platforms(plats, prev_pos, new_pos, TERRAIN_HALF.x, drop_through)
+        {
+            new_pos.y = top;
+            player.vel.y = 0.0;
+        }
+
+        let on_solid = standing_on_solid(&grid, new_pos, TERRAIN_HALF.x);
+        let on_plat =
+            standing_on_one_way_platform(plats, new_pos, TERRAIN_HALF.x, drop_through).is_some();
+        let grounded = (on_solid || on_plat) && player.vel.y <= 0.0;
         if grounded {
             player.vel.y = 0.0;
         }

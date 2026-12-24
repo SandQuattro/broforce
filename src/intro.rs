@@ -18,7 +18,7 @@ use bevy::prelude::*;
 use crate::assets::{L1TerrainSprites, local_assets_dir, read_rgba_file, rgba_to_image};
 use crate::parallax::ParallaxCamera;
 use crate::player::{Action, Player, PlayerBubble, PlayerIntro, SPRITE_OFFSET_Y};
-use crate::terrain::Z_FOREGROUND_DOODADS;
+use crate::terrain::{OneWayPlatform, OneWayPlatforms, TerrainGrid, Z_FOREGROUND_DOODADS};
 
 const MAX_DT: f32 = 0.0334;
 const TRUCK_Z: f32 = Z_FOREGROUND_DOODADS - 0.4;
@@ -47,6 +47,7 @@ pub struct IntroTruck {
     pub x: f32,
     pub y: f32,
     pub x_vel: f32,
+    pub y_vel: f32,
     pub destination_x: f32,
     pub entering: bool,
     pub frame_counter: f32,
@@ -55,6 +56,53 @@ pub struct IntroTruck {
     pub fx_spawned: bool,
     pub even: Handle<Image>,
     pub odd: Handle<Image>,
+}
+
+/// Exact `layer 15: Platform` `BoxCollider`s on the original `HeroTransport`
+/// (`Truck`) prefab relative to `(truck.x, truck.y)`:
+/// - Canopy / bed roof: local `(10, 31)`, collider center `(0, -8)` size `(50, 48)` -> `x in [-15, 35], top = +47`
+/// - Cab roof: local `(-27.5, 31)`, collider center `(0, -8)` size `(25, 42)` -> `x in [-40, -15], top = +44`
+/// - Rear tailgate: local `(34.3, 15.3)`, scale `(0.511, 0.300)`, collider center `(0, -8)` size `(50, 48)` -> `x in [21.525, 47.075], top = +20.1`
+pub fn truck_platforms(x: f32, y: f32) -> [OneWayPlatform; 3] {
+    [
+        OneWayPlatform {
+            min_x: x - 15.0,
+            max_x: x + 35.0,
+            top: y + 47.0,
+        },
+        OneWayPlatform {
+            min_x: x - 40.0,
+            max_x: x - 15.0,
+            top: y + 44.0,
+        },
+        OneWayPlatform {
+            min_x: x + 21.525,
+            max_x: x + 47.075,
+            top: y + 20.1,
+        },
+    ]
+}
+
+/// Probes ground height under the truck at the 5 original `HeroTransport.GetGroundHeight`
+/// sample offsets (`-32, -16, 0, +16, +32`), returning the highest solid tile top
+/// at or below `y + 6`.
+fn truck_ground_height(grid: &TerrainGrid, x: f32, y: f32) -> f32 {
+    let mut best = -200.0_f32;
+    let start_row = (((y + 6.0) + 8.0) / 16.0).floor() as i32;
+    let min_row = (start_row - 6).max(0);
+    for dx in [-32.0_f32, -16.0, 0.0, 16.0, 32.0] {
+        let col = ((x + dx + 8.0) / 16.0).floor() as i32;
+        for row in (min_row..=start_row).rev() {
+            if grid.is_solid(col, row) {
+                let top = row as f32 * 16.0 + 8.0;
+                if top <= y + 6.0 {
+                    best = best.max(top);
+                    break;
+                }
+            }
+        }
+    }
+    best
 }
 
 #[derive(Resource)]
@@ -102,6 +150,7 @@ pub fn spawn_intro(commands: &mut Commands, art: &L1TerrainSprites, go: GoClips)
             x,
             y,
             x_vel: 0.0,
+            y_vel: 0.0,
             destination_x: TARGET_X,
             entering: true,
             frame_counter: 0.0,
@@ -112,6 +161,7 @@ pub fn spawn_intro(commands: &mut Commands, art: &L1TerrainSprites, go: GoClips)
             odd: odd.image.clone(),
         },
     ));
+    commands.insert_resource(OneWayPlatforms(truck_platforms(x, y).to_vec()));
     commands.insert_resource(go);
 }
 
@@ -121,6 +171,8 @@ pub fn update_intro(
     mut commands: Commands,
     mut go: ResMut<GoClips>,
     mut images: Option<ResMut<Assets<Image>>>,
+    grid: Option<Res<TerrainGrid>>,
+    mut platforms: Option<ResMut<OneWayPlatforms>>,
     cutscene: Option<Res<crate::cutscene::CutsceneState>>,
     cam_q: Query<Entity, With<ParallaxCamera>>,
     mut swipes: Query<
@@ -203,8 +255,28 @@ pub fn update_intro(
                 sprite.image = truck.even.clone();
             }
         }
+        if !truck.entering
+            && let Some(g) = grid.as_deref()
+        {
+            let gh = truck_ground_height(g, truck.x, truck.y);
+            if truck.y > gh + 0.1 || truck.y_vel < 0.0 {
+                // `HeroTransport.RunFalling`: gravity 700 px/s^2.
+                truck.y_vel = (truck.y_vel - 700.0 * t).max(-520.0);
+                truck.y += truck.y_vel * t;
+                if truck.y <= gh {
+                    truck.y = gh;
+                    truck.y_vel = 0.0;
+                }
+            }
+        }
         tf.translation.x = truck.x + 2.0;
         tf.translation.y = truck.y + 31.0;
+        if let Some(plats) = platforms.as_deref_mut() {
+            plats.0.clear();
+            plats
+                .0
+                .extend_from_slice(&truck_platforms(truck.x, truck.y));
+        }
         if !truck.entering && !truck.released {
             truck.released = true;
             release = Some((truck.x + 16.0, truck.y + 24.0));
@@ -283,15 +355,28 @@ pub fn update_intro(
             };
             if intro.pending {
                 intro.pending = false;
-                player.vel = Vec2::new(60.0, 360.0 + bump);
+                let custom_spawn = std::env::var("BF_SPAWN_AT").ok().and_then(|s| {
+                    let (sx, sy) = s.split_once(',')?;
+                    Some((
+                        sx.trim().parse::<f32>().ok()?,
+                        sy.trim().parse::<f32>().ok()?,
+                    ))
+                });
+                if let Some((sx, sy)) = custom_spawn {
+                    player.vel = Vec2::ZERO;
+                    tf.translation.x = sx;
+                    tf.translation.y = sy + SPRITE_OFFSET_Y;
+                } else {
+                    player.vel = Vec2::new(60.0, 360.0 + bump);
+                    tf.translation.x = rx;
+                    tf.translation.y = ry + SPRITE_OFFSET_Y;
+                }
                 player.grounded = false;
                 player.ducking = false;
                 player.on_ladder = false;
                 player.wall_dir = 0;
                 player.action = Action::Air;
                 player.facing = 1.0;
-                tf.translation.x = rx;
-                tf.translation.y = ry + SPRITE_OFFSET_Y;
                 *vis = Visibility::Inherited;
             }
         }
@@ -343,6 +428,7 @@ mod tests {
                     x: TARGET_X - 24.0,
                     y: START_Y,
                     x_vel: 0.0,
+                    y_vel: 0.0,
                     destination_x: TARGET_X,
                     entering: true,
                     frame_counter: 0.0,
@@ -415,5 +501,222 @@ mod tests {
         let tf = app.world().entity(player).get::<Transform>().unwrap();
         assert!((tf.translation.x - (TARGET_X + 16.0)).abs() < 0.01);
         assert!((tf.translation.y - (START_Y + 24.0 + SPRITE_OFFSET_Y)).abs() < 0.01);
+    }
+
+    #[test]
+    fn hero_can_stand_on_truck_tailgate_and_roof_and_drop_through() {
+        use crate::assets::PlayerSprites;
+        use crate::input::PlayerInput;
+        use crate::player::update_player;
+        use std::time::Duration;
+
+        let mut cells = vec![vec![0u8; 20]; 20];
+        cells[10].fill(1); // solid ground at y = 10 * 16 + 8 = 168.0
+        let grid = TerrainGrid {
+            width: 20,
+            height: 20,
+            cells,
+            back: vec![vec![0u8; 20]; 20],
+        };
+
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(grid);
+        app.insert_resource(PlayerInput::default());
+        app.insert_resource(PlayerSprites {
+            body: Handle::default(),
+            gun: Handle::default(),
+            alt_body: None,
+            alt_gun: None,
+            projectile: None,
+            special: None,
+            alt_special: None,
+            indicator: Handle::default(),
+            grenade: Handle::default(),
+        });
+        app.insert_resource(OneWayPlatforms(truck_platforms(TARGET_X, START_Y).to_vec()));
+        app.add_systems(
+            Update,
+            (
+                |mut time: ResMut<Time>| {
+                    time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+                },
+                update_player,
+            )
+                .chain(),
+        );
+
+        let make_player = |x: f32, y: f32| {
+            (
+                Sprite::default(),
+                Transform::from_xyz(x, y + SPRITE_OFFSET_Y, 0.0),
+                Player {
+                    spawn: Vec2::new(x, y),
+                    vel: Vec2::ZERO,
+                    facing: 1.0,
+                    grounded: false,
+                    ducking: false,
+                    on_ladder: false,
+                    wall_dir: 0,
+                    action: Action::Air,
+                    frame: 0,
+                    frame_counter: 0.0,
+                    frame_rate: 0.0667,
+                    coyote: 0.0,
+                    jump_buffer: 0.0,
+                    fire_counter: 0.0,
+                    was_fire: false,
+                    gun_frame: 0,
+                    gun_counter: 0.0,
+                    knife_hand: 0,
+                    last_knife_stab_y: 0.0,
+                    special_ammo: 6,
+                    using_special: false,
+                    special_thrown: false,
+                },
+            )
+        };
+
+        // 1) Drop onto rear tailgate (x = 80 + 38 = 118, top = 168 + 20.1 = 188.1).
+        let player = app
+            .world_mut()
+            .spawn(make_player(TARGET_X + 38.0, START_Y + 32.0))
+            .id();
+        for _ in 0..35 {
+            app.update();
+        }
+        let feet_y = app
+            .world()
+            .entity(player)
+            .get::<Transform>()
+            .unwrap()
+            .translation
+            .y
+            - SPRITE_OFFSET_Y;
+        assert!(
+            app.world().entity(player).get::<Player>().unwrap().grounded,
+            "should land grounded on rear tailgate"
+        );
+        assert!(
+            (feet_y - (START_Y + 20.1)).abs() < 0.2,
+            "expected tailgate top {}, got {feet_y}",
+            START_Y + 20.1
+        );
+
+        // 2) Jump UP and left from the tailgate onto the canopy roof (top = 168 + 47 = 215).
+        {
+            let mut inp = app.world_mut().resource_mut::<PlayerInput>();
+            inp.jump_just_pressed = true;
+            inp.jump_held = true;
+            inp.move_x = -1.0;
+        }
+        app.update();
+        app.world_mut()
+            .resource_mut::<PlayerInput>()
+            .jump_just_pressed = false;
+        for _ in 0..16 {
+            app.update();
+        }
+        app.world_mut().resource_mut::<PlayerInput>().move_x = 0.0;
+        app.world_mut().resource_mut::<PlayerInput>().jump_held = false;
+        for _ in 0..45 {
+            app.update();
+        }
+        let tf = *app.world().entity(player).get::<Transform>().unwrap();
+        let canopy_y = tf.translation.y - SPRITE_OFFSET_Y;
+        assert!(
+            app.world().entity(player).get::<Player>().unwrap().grounded,
+            "should land grounded on truck canopy roof (x={}, y={canopy_y})",
+            tf.translation.x
+        );
+        assert!(
+            (canopy_y - (START_Y + 47.0)).abs() < 0.2,
+            "expected canopy roof {}, got {canopy_y}",
+            START_Y + 47.0
+        );
+
+        // 3) Walk left onto the cab roof (x in [40, 65], top = 168 + 44 = 212)
+        // and step right back up onto canopy (+47)!
+        app.world_mut().resource_mut::<PlayerInput>().move_x = -1.0;
+        for _ in 0..60 {
+            app.update();
+            let px = app
+                .world()
+                .entity(player)
+                .get::<Transform>()
+                .unwrap()
+                .translation
+                .x;
+            if px <= TARGET_X - 24.0 {
+                break;
+            }
+        }
+        app.world_mut().resource_mut::<PlayerInput>().move_x = 0.0;
+        for _ in 0..15 {
+            app.update();
+        }
+        let cab_y = app
+            .world()
+            .entity(player)
+            .get::<Transform>()
+            .unwrap()
+            .translation
+            .y
+            - SPRITE_OFFSET_Y;
+        assert!(
+            (cab_y - (START_Y + 44.0)).abs() < 0.2,
+            "expected cab roof {}, got {cab_y}",
+            START_Y + 44.0
+        );
+        app.world_mut().resource_mut::<PlayerInput>().move_x = 1.0;
+        for _ in 0..40 {
+            app.update();
+            let px = app
+                .world()
+                .entity(player)
+                .get::<Transform>()
+                .unwrap()
+                .translation
+                .x;
+            if px >= TARGET_X - 4.0 {
+                break;
+            }
+        }
+        app.world_mut().resource_mut::<PlayerInput>().move_x = 0.0;
+        for _ in 0..10 {
+            app.update();
+        }
+        let back_canopy_y = app
+            .world()
+            .entity(player)
+            .get::<Transform>()
+            .unwrap()
+            .translation
+            .y
+            - SPRITE_OFFSET_Y;
+        assert!(
+            (back_canopy_y - (START_Y + 47.0)).abs() < 0.2,
+            "stepping cab -> canopy should rise smoothly to {}, got {back_canopy_y}",
+            START_Y + 47.0
+        );
+
+        // 4) Hold Down on the roof -> drops straight through onto solid ground (168.0)!
+        app.world_mut().resource_mut::<PlayerInput>().move_y = -1.0;
+        for _ in 0..45 {
+            app.update();
+        }
+        let ground_y = app
+            .world()
+            .entity(player)
+            .get::<Transform>()
+            .unwrap()
+            .translation
+            .y
+            - SPRITE_OFFSET_Y;
+        assert!(
+            (ground_y - START_Y).abs() < 0.6,
+            "holding Down on truck roof should drop to ground {}, got {ground_y}",
+            START_Y
+        );
     }
 }
