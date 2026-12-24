@@ -754,6 +754,33 @@ fn spawn_big_block(
     );
 }
 
+/// `Map.PlaceGround` barrel variant per cell (column-major counter order):
+/// 0 normal, 1 oil, 2 propane (only when the cell above is empty).
+pub fn barrel_variants(grid: &TerrainGrid) -> Vec<Vec<usize>> {
+    let mut out = vec![vec![0usize; grid.height]; grid.width];
+    let mut barrel_count = 0usize;
+    for (x, column) in out.iter_mut().enumerate() {
+        for (y, slot) in column.iter_mut().enumerate() {
+            if grid.raw(x as i32, y as i32) != 16 {
+                continue;
+            }
+            barrel_count += 1;
+            let product = barrel_count * x * y;
+            let propane_roll = (product % 57) as f32 / 56.0;
+            let oil_roll = (product % 67) as f32 / 66.0;
+            let above_empty = grid.raw(x as i32, y as i32 + 1) == 0;
+            *slot = if 0.4f32 > propane_roll && y + 1 < grid.height && above_empty {
+                2
+            } else if 0.5f32 > oil_roll {
+                1
+            } else {
+                0
+            };
+        }
+    }
+    out
+}
+
 /// Explosion carving: clears destructible foreground cells whose centre lies
 /// inside `radius` around `center`. Returns cleared barrel cells (`raw == 16`)
 /// so the caller can schedule their chain-reaction explosions.
@@ -761,9 +788,10 @@ pub fn destroy_terrain_circle_with_barrels(
     grid: &mut TerrainGrid,
     center: Vec2,
     radius: f32,
-) -> (bool, Vec<Vec2>) {
+) -> (bool, Vec<(Vec2, usize)>) {
     let mut changed = false;
     let mut barrels = Vec::new();
+    let variants = barrel_variants(grid);
     let r = radius.max(0.0);
     let x0 = ((center.x - r) / TILE).floor() as i32;
     let x1 = ((center.x + r) / TILE).ceil() as i32;
@@ -775,7 +803,7 @@ pub fn destroy_terrain_circle_with_barrels(
                 continue;
             }
             let raw = grid.cells[y as usize][x as usize];
-            if raw == 0 || matches!(raw, 4 | 6) {
+            if raw == 0 || raw == 6 {
                 continue;
             }
             let cell = Vec2::new(x as f32 * TILE, y as f32 * TILE);
@@ -783,7 +811,7 @@ pub fn destroy_terrain_circle_with_barrels(
                 grid.cells[y as usize][x as usize] = 0;
                 changed = true;
                 if raw == 16 {
-                    barrels.push(cell);
+                    barrels.push((cell, variants[x as usize][y as usize]));
                 }
             }
         }
@@ -834,31 +862,7 @@ pub fn spawn_terrain(
 
     // Map.PlaceGround processes foreground cells column-major (x outer, y inner);
     // barrel variant selection depends on that counter order.
-    let mut barrel_variants = vec![vec![0usize; grid.height]; grid.width];
-    {
-        let mut barrel_count = 0usize;
-        for (x, column) in barrel_variants.iter_mut().enumerate() {
-            for (y, slot) in column.iter_mut().enumerate() {
-                if grid.raw(x as i32, y as i32) != 16 {
-                    continue;
-                }
-                barrel_count += 1;
-                let product = barrel_count * x * y;
-                let propane_roll = (product % 57) as f32 / 56.0;
-                let oil_roll = (product % 67) as f32 / 66.0;
-                // MapData ctor defaults: propane 0.4, oil 0.5, acid 0.0.
-                // (Acid barrels live in SharedLevelObjects and cannot appear at 0.0.)
-                let above_empty = grid.raw(x as i32, y as i32 + 1) == 0;
-                *slot = if 0.4f32 > propane_roll && y + 1 < grid.height && above_empty {
-                    2
-                } else if 0.5f32 > oil_roll {
-                    1
-                } else {
-                    0
-                };
-            }
-        }
-    }
+    let barrel_variants = barrel_variants(grid);
 
     // Foreground terrain blocks.
     for y in 0..grid.height {
@@ -1212,8 +1216,9 @@ mod tests {
         assert_eq!(grid.cells[5][4], 0, "dirt within radius destroyed");
         assert_eq!(grid.cells[5][6], 6, "ladder untouched");
         assert_eq!(grid.cells[6][5], 0, "barrel cell cleared");
-        assert_eq!(barrels, vec![Vec2::new(5.0 * TILE, 6.0 * TILE)]);
-        assert_eq!(grid.cells[5][5], 4, "bridge untouched");
+        assert_eq!(barrels.len(), 1);
+        assert_eq!(barrels[0].0, Vec2::new(5.0 * TILE, 6.0 * TILE));
+        assert_eq!(grid.cells[5][5], 0, "bridge is destructible");
         assert_eq!(grid.cells[3][3], 1, "far dirt untouched");
     }
 

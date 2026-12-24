@@ -1173,6 +1173,7 @@ pub struct BarrelExplosion {
     pub timer: f32,
     pub radius: f32,
     pub damage: i32,
+    pub fire: bool,
 }
 
 /// Delayed secondary explosion (airstrike/lingering fire/fire pools).
@@ -1400,11 +1401,24 @@ pub fn update_barrel_explosions(
     for (entity, mut b, tf) in &mut q {
         b.timer -= dt;
         if b.timer <= 0.0 {
+            let pos = tf.translation.truncate();
             booms.write(Explosion {
-                pos: tf.translation.truncate(),
+                pos,
                 radius: b.radius,
                 damage: b.damage,
             });
+            if b.fire {
+                for step in 1..=3 {
+                    commands.spawn((
+                        DelayExplosion {
+                            timer: 0.2 * step as f32,
+                            radius: 24.0,
+                            damage: 10,
+                        },
+                        Transform::from_xyz(pos.x, pos.y, 0.0),
+                    ));
+                }
+            }
             commands.entity(entity).despawn();
         }
     }

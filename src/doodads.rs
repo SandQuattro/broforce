@@ -995,12 +995,19 @@ pub fn apply_explosions(
         if changed {
             dirty.0 = true;
         }
-        for pos in barrels {
+        for (pos, variant) in barrels {
+            // 2 = propane (larger blast), 1 = oil (leaves burning patches).
+            let (radius, fire) = match variant {
+                2 => (64.0, false),
+                1 => (48.0, true),
+                _ => (48.0, false),
+            };
             commands.spawn((
                 crate::player::BarrelExplosion {
                     timer: 0.15,
-                    radius: 48.0,
+                    radius,
                     damage: 25,
+                    fire,
                 },
                 Transform::from_xyz(pos.x, pos.y, 0.0),
             ));
