@@ -1,4 +1,4 @@
-.PHONY: run dev build test check fmt clean extract-assets extract-all verify-level compare help
+.PHONY: run dev build test check fmt clean extract-assets extract-all decompile verify-level compare help
 
 .DEFAULT_GOAL := run
 
@@ -11,12 +11,16 @@ verify-level: ## Byte-for-byte check of Level1a world data against Broforce.app
 compare: ## Capture original via MCP and diff it against our render (Level1a start)
 	uv run --with Pillow python3 scripts/compare_level1a.py
 
+decompile: ## Decompile Assembly-CSharp.dll into gitignored assets/local/decompiled/ for reference
+	DOTNET_ROOT="$$(brew --prefix dotnet)/libexec" DOTNET_ROLL_FORWARD=Major PATH="$$HOME/.dotnet/tools:$$PATH" ilspycmd -p -r /Applications/Broforce.app/Contents/Resources/Data/Managed -o assets/local/decompiled /Applications/Broforce.app/Contents/Resources/Data/Managed/Assembly-CSharp.dll
+
 extract-all: ## Dump the complete original Broforce asset catalog (textures, audio, levels) into assets/local/all/
 	uv run --with UnityPy --with Pillow python3 scripts/extract_all_assets.py
 
-extract-assets: ## Extract sprites, audio WAVs & Level1a locally from /Applications/Broforce.app (gitignored)
+extract-assets: ## Extract sprites, audio WAVs & WM_Intro levels locally from /Applications/Broforce.app (gitignored)
 	uv run --with UnityPy --with Pillow python3 scripts/extract_broforce_assets.py
 	uv run --with UnityPy --with Pillow python3 scripts/extract_level1_prefabs.py
+	uv run --with UnityPy python3 scripts/extract_campaigns.py
 	uv run --with UnityPy --with Pillow python3 scripts/extract_rambro_prefabs.py
 	uv run --with UnityPy --with Pillow python3 scripts/extract_bro_defs.py
 	uv run --with UnityPy --with Pillow python3 scripts/extract_terrain_prefabs.py

@@ -1404,6 +1404,32 @@ def extract_extra_scene_vfx(app_path: Path) -> None:
                 save_rgba("props/menu_logo.rgba", img.crop((984, 1704, 1250, 1842)))
                 break
 
+    # Extract multi-level campaign enemy/terrain sprites (MookSuicide, MookBigGuy,
+    # Parachute, FallingBlock, PropaneBarrel, Gazibo Roof) directly from StreamingAssets.
+    want = {
+        "mookSuicide_anim": ("props/mook_suicide.rgba", None),
+        "mookbig_anim": ("props/mook_big.rgba", None),
+        "Parachute": ("props/mook_parachute.rgba", None),
+        "fallingblock": ("props/falling_block.rgba", None),
+        "propaneTankl": ("props/propane_barrel.rgba", (0, 32, 16, 64)),
+        "Gazibo": ("props/roof_block.rgba", (64, 16, 80, 32)),
+    }
+    env_all = UnityPy.load(str(sa))
+    for obj in env_all.objects:
+        if obj.type.name != "Texture2D":
+            continue
+        nm = obj.peek_name()
+        if nm in want:
+            rel, box = want.pop(nm)
+            img = obj.read().image.convert("RGBA")
+            if box is not None:
+                img = img.crop(box)
+            save_rgba(rel, img)
+            if not want:
+                break
+    if want:
+        print(f"WARNING: missing campaign extras: {sorted(want)}")
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Extract local Broforce assets into assets/local/")

@@ -298,7 +298,7 @@ fn spawn_victory_overlay(
             VictoryOverlay,
         ));
         p.spawn((
-            Text2d::new("[ENTER / SPACE / Z] PLAY AGAIN    |    [ESC] MAIN MENU"),
+            Text2d::new("[ENTER / SPACE / Z] NEXT MISSION    |    [ESC] MAIN MENU"),
             TextFont {
                 font_size: bevy::text::FontSize::Px(16.0),
                 ..default()
@@ -333,6 +333,14 @@ pub fn debug_trigger_extraction(
     }
 }
 
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct ExtractionMenu<'w> {
+    pub stats: Option<Res<'w, crate::menu::MissionStats>>,
+    pub screen: Option<ResMut<'w, crate::menu::GameScreen>>,
+    pub campaign: Option<ResMut<'w, crate::level::CampaignState>>,
+    pub menu_state: Option<ResMut<'w, crate::menu::MenuState>>,
+}
+
 /// Drives the extraction helicopter approach, rope-ladder boarding, getaway
 /// spin/ascent, base demolition chain, and `"AREA LIBERATED"` victory flow.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -341,8 +349,7 @@ pub fn update_extraction(
     time: Res<Time>,
     input: Option<Res<PlayerInput>>,
     keys: Option<Res<ButtonInput<KeyCode>>>,
-    stats: Option<Res<crate::menu::MissionStats>>,
-    mut screen: Option<ResMut<crate::menu::GameScreen>>,
+    mut menu: ExtractionMenu,
     sprites: Option<Res<ExtractionSprites>>,
     hud: Option<Res<HudSprites>>,
     mut images: Option<ResMut<Assets<Image>>>,
@@ -537,7 +544,8 @@ pub fn update_extraction(
                             })
                             .unwrap_or_default()
                     });
-                    let summary = stats
+                    let summary = menu
+                        .stats
                         .as_deref()
                         .map(crate::menu::MissionStats::format_summary)
                         .unwrap_or_else(|| "MISSION COMPLETE!".to_string());
@@ -565,11 +573,18 @@ pub fn update_extraction(
                     .as_deref()
                     .is_some_and(|k| k.just_pressed(KeyCode::Enter)));
             if to_menu {
-                if let Some(sc) = screen.as_deref_mut() {
+                if let Some(sc) = menu.screen.as_deref_mut() {
                     *sc = crate::menu::GameScreen::MainMenu;
                 }
                 fail.restart = true;
             } else if extraction.timer >= VICTORY_AUTO_RESTART || skip {
+                if let Some(camp) = menu.campaign.as_deref_mut() {
+                    camp.advance();
+                    if let Some(ms) = menu.menu_state.as_deref_mut() {
+                        ms.selected_mission = camp.index;
+                        ms.keep_bro_on_restart = true;
+                    }
+                }
                 fail.restart = true;
             }
         }

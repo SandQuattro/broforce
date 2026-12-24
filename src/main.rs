@@ -14,9 +14,8 @@ mod menu;
 mod parallax;
 mod player;
 mod terrain;
+mod triggers;
 mod vfx;
-
-use std::fs;
 
 use bevy::{
     camera::{ImageRenderTarget, RenderTarget, ScalingMode},
@@ -35,21 +34,20 @@ use doodads::{
     DoodadSprites, apply_explosions, apply_flash_stun, apply_freeze_pulse, resolve_doodad_hits,
     spawn_doodads, update_checkpoint_flags, update_checkpoints, update_enemy_bullets,
     update_falling_blocks, update_fire_patches, update_mook_corpses, update_mooks,
-    update_pure_evil, update_rescue, update_saveme_bubbles,
+    update_propane_rockets, update_pure_evil, update_rescue, update_saveme_bubbles,
 };
 use extraction::{ExtractionSprites, ExtractionState, debug_trigger_extraction, update_extraction};
 use flow::{MissionFail, ScreenFlash, restart_level, update_mission_fail, update_screen_flash};
 use hud::{spawn_hud, update_hud_avatar, update_hud_pips, update_hud_rescue_indicator};
 use input::{PlayerInput, read_player_input};
 use intro::{GoClips, spawn_intro, update_intro};
-use level::parse_level;
+use level::{CampaignState, initial_campaign_state, load_mission_level};
 use menu::{
     MenuAssets, MenuState, MissionStats, initial_game_screen, is_playing, tick_mission_stats,
     update_menu_and_pause,
 };
 use parallax::{
-    ParallaxCamera, ParallaxXOffset, START_CAMERA, VIEW_HALF_WIDTH, spawn_background,
-    update_parallax_layers,
+    ParallaxCamera, ParallaxXOffset, VIEW_HALF_WIDTH, spawn_background, update_parallax_layers,
 };
 use player::{
     ActiveBroDef, ActiveSpecialBuffs, Explosion, FlashStun, FreezePulse, NoisyExplosion,
@@ -62,13 +60,13 @@ use player::{
 use terrain::{
     PendingBlockCollapse, PendingBridgeCollapse, TerrainDirty, TerrainGrid, TerrainHealth,
     rebuild_terrain, spawn_terrain, update_block_collapse, update_bridge_collapse,
+    update_falling_slabs,
 };
+use triggers::{TriggerRuntime, update_triggers};
 use vfx::{
     CameraShake, DistortionUniform, DistortionWaves, HitStop, VfxEvent, VfxSprites, spawn_vfx,
     update_distortion_waves, update_hitstop, update_swaying_foliage, update_vfx,
 };
-
-const LEVEL_FILE: &str = "levels/level1a.full";
 
 fn main() {
     App::new()
@@ -102,6 +100,8 @@ fn main() {
         .init_resource::<DistortionWaves>()
         .init_resource::<MenuState>()
         .init_resource::<MissionStats>()
+        .init_resource::<TriggerRuntime>()
+        .insert_resource(initial_campaign_state())
         .insert_resource(initial_game_screen())
         .add_message::<Explosion>()
         .add_message::<NoisyExplosion>()
@@ -171,7 +171,14 @@ fn main() {
                         rebuild_terrain,
                     )
                         .chain(),
-                    (update_falling_blocks, update_fire_patches).chain(),
+                    (
+                        update_triggers,
+                        update_falling_slabs,
+                        update_falling_blocks,
+                        update_propane_rockets,
+                        update_fire_patches,
+                    )
+                        .chain(),
                     (
                         spawn_vfx,
                         update_swaying_foliage,
@@ -306,11 +313,14 @@ fn setup(
     mut commands: Commands,
     mut images: ResMut<Assets<Image>>,
     asset_server: Res<AssetServer>,
+    campaign: Res<CampaignState>,
+    mut menu_state: ResMut<MenuState>,
+    mut trigger_rt: ResMut<TriggerRuntime>,
 ) {
     let root = local_assets_dir();
-    let level_text = fs::read_to_string(root.join(LEVEL_FILE))
-        .unwrap_or_else(|e| panic!("cannot read {}: {e}", root.join(LEVEL_FILE).display()));
-    let level = parse_level(&level_text).expect("level1a.full must parse");
+    let level = load_mission_level(&root, campaign.index);
+    menu_state.selected_mission = campaign.index;
+    trigger_rt.reset(level.triggers.len());
     let bg = L1Background::load(&root, &mut images);
     let terrain_art = L1TerrainSprites::load(&root, &mut images);
     let bro_id = std::env::var("BF_BRO")
@@ -336,7 +346,7 @@ fn setup(
             let (x, y) = spec.split_once(',')?;
             Some(Vec2::new(x.trim().parse().ok()?, y.trim().parse().ok()?))
         })
-        .unwrap_or(START_CAMERA);
+        .unwrap_or_else(|| level.initial_camera());
 
     let offscreen = std::env::var("BF_SCREENSHOT").ok().map(|path| {
         let (w, h) = (1728u32, 990u32);
@@ -377,7 +387,12 @@ fn setup(
     );
     spawn_background(&mut commands, &bg, &level.doodads, initial_cam);
     spawn_terrain(&mut commands, &terrain_art, &grid, &level);
-    spawn_intro(&mut commands, &terrain_art, GoClips::new(&asset_server));
+    spawn_intro(
+        &mut commands,
+        &terrain_art,
+        GoClips::new(&asset_server),
+        level.truck_start(),
+    );
     spawn_player(&mut commands, &rambro, &level, &bro_def);
     spawn_doodads(&mut commands, &doodads, &terrain_art, &grid, &level);
     // `level` is moved into a resource after spawning all world content.

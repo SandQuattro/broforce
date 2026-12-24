@@ -1,10 +1,186 @@
-//! Lossless parser for `assets/local/levels/level1a.full`.
+//! Lossless parser & campaign catalog for Broforce `.full` level files.
 //!
-//! The file is written by `scripts/extract_level1_prefabs.py` from the original
-//! `WM_Intro(mouse)` level data: ASCII foreground/background grids, raw
-//! `TerrainType` hex grids (`RAWFG` / `RAWBG`) and the complete `DoodadList`.
+//! Files are written by `scripts/extract_level1_prefabs.py` (`level1a.full`)
+//! and `scripts/extract_campaigns.py` (`level1.full`, `level2b.full`,
+//! `level2.full`) from `WM_Intro(mouse)` in `/Applications/Broforce.app`:
+//! ASCII grids, raw `TerrainType` hex grids (`RAWFG` / `RAWBG`), `DoodadList`,
+//! plus optional `META` and `TRIGGER` / `ACTION` records.
 
-use bevy::prelude::Resource;
+use std::path::Path;
+
+use bevy::prelude::{Resource, Vec2};
+
+use crate::parallax::{TILE, VIEW_HALF_WIDTH};
+
+#[derive(Debug, Clone, Copy)]
+pub struct CampaignMission {
+    pub id: &'static str,
+    pub display_name: &'static str,
+    pub file: &'static str,
+}
+
+/// Ordered `WM_Intro(mouse)` campaign missions.
+pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
+    CampaignMission {
+        id: "level1a",
+        display_name: "1. JUNGLE INSERTION",
+        file: "levels/level1a.full",
+    },
+    CampaignMission {
+        id: "level1",
+        display_name: "2. BURNING BRIDGE",
+        file: "levels/level1.full",
+    },
+    CampaignMission {
+        id: "level2b",
+        display_name: "3. HIGHLAND AMBUSH",
+        file: "levels/level2b.full",
+    },
+    CampaignMission {
+        id: "level2",
+        display_name: "4. FORTRESS SUMMIT",
+        file: "levels/level2.full",
+    },
+];
+
+/// Active campaign mission index (`0..CAMPAIGN_MISSIONS.len()`).
+#[derive(Resource, Debug, Clone, Copy, Default)]
+pub struct CampaignState {
+    pub index: usize,
+}
+
+impl CampaignState {
+    pub fn advance(&mut self) {
+        self.index = (self.index + 1) % CAMPAIGN_MISSIONS.len();
+    }
+}
+
+/// Startup mission index from `BF_LEVEL` (`0..3` or slug like `level1`, `level2b`, `level2`).
+pub fn initial_campaign_state() -> CampaignState {
+    let idx = std::env::var("BF_LEVEL")
+        .ok()
+        .and_then(|v| {
+            let low = v.trim().to_ascii_lowercase();
+            if let Ok(n) = low.parse::<usize>() {
+                return Some(n % CAMPAIGN_MISSIONS.len());
+            }
+            CAMPAIGN_MISSIONS
+                .iter()
+                .position(|m| m.id == low || m.display_name.to_ascii_lowercase().contains(&low))
+        })
+        .unwrap_or(0);
+    CampaignState { index: idx }
+}
+
+pub fn load_mission_level(root: &Path, index: usize) -> LevelData {
+    let mission = CAMPAIGN_MISSIONS[index % CAMPAIGN_MISSIONS.len()];
+    let path = root.join(mission.file);
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
+    parse_level(&text).unwrap_or_else(|e| panic!("cannot parse {}: {e}", path.display()))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LevelMeta {
+    pub theme: u8,
+    pub spawn_mode: u8,
+    pub suicide_mook_prob: f32,
+    pub big_mook_prob: f32,
+    pub oil_barrel_prob: f32,
+    pub propane_prob: f32,
+}
+
+impl Default for LevelMeta {
+    fn default() -> Self {
+        Self {
+            theme: 0,
+            spawn_mode: 0,
+            suicide_mook_prob: 0.0,
+            big_mook_prob: 0.0,
+            oil_barrel_prob: 0.5,
+            propane_prob: 0.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TriggerKind {
+    Area,
+    OnScreen,
+    Time,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum TriggerActionDef {
+    Collapse {
+        delay: f32,
+        col: i32,
+        row: i32,
+    },
+    Burn {
+        delay: f32,
+        col: i32,
+        row: i32,
+    },
+    Explosion {
+        delay: f32,
+        col: i32,
+        row: i32,
+        damage: i32,
+    },
+    SpawnMooks {
+        delay: f32,
+        col: i32,
+        row: i32,
+        mooks: u32,
+        suicide_mooks: u32,
+        parachute: bool,
+        x_range: f32,
+        y_range: f32,
+    },
+    Bombardment {
+        delay: f32,
+        col: i32,
+        row: i32,
+        fireball: bool,
+        damage: i32,
+    },
+    CameraMove {
+        delay: f32,
+        col: i32,
+        row: i32,
+        zoom: f32,
+        duration: f32,
+    },
+    LevelEvent {
+        delay: f32,
+        action_type: i32,
+        cutscene: i32,
+    },
+}
+
+impl TriggerActionDef {
+    pub fn delay(&self) -> f32 {
+        match *self {
+            Self::Collapse { delay, .. }
+            | Self::Burn { delay, .. }
+            | Self::Explosion { delay, .. }
+            | Self::SpawnMooks { delay, .. }
+            | Self::Bombardment { delay, .. }
+            | Self::CameraMove { delay, .. }
+            | Self::LevelEvent { delay, .. } => delay,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TriggerDef {
+    pub kind: TriggerKind,
+    pub bottom_left: (i32, i32),
+    pub upper_right: (i32, i32),
+    pub only_once: bool,
+    pub actions: Vec<TriggerActionDef>,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Doodad {
@@ -41,6 +217,7 @@ pub struct LevelData {
     pub width: usize,
     pub height: usize,
     pub spawn_tile: (usize, usize),
+    pub meta: LevelMeta,
     pub fg_lines: Vec<String>,
     pub bg_lines: Vec<String>,
     /// Raw `TerrainType` foreground grid, indexed `[y][x]` with `y = 0` at the bottom.
@@ -48,6 +225,42 @@ pub struct LevelData {
     /// Raw `TerrainType` background grid, indexed `[y][x]` with `y = 0` at the bottom.
     pub raw_back: Vec<Vec<u8>>,
     pub doodads: Vec<Doodad>,
+    pub triggers: Vec<TriggerDef>,
+}
+
+impl LevelData {
+    /// Exact `Map.FindStartLocation` for `HeroTransport`: `x = 80` (col 5),
+    /// scanning downward from the top until an air cell sits directly above a
+    /// solid terrain block (`top = row * 16 + 8`).
+    pub fn truck_start(&self) -> Vec2 {
+        let col = 5.min(self.width.saturating_sub(1));
+        let mut saw_air = false;
+        for row in (0..self.height).rev() {
+            let raw = self.raw_terrain[row][col];
+            if raw != 0 {
+                if saw_air {
+                    return Vec2::new(80.0, row as f32 * TILE + TILE * 0.5);
+                }
+            } else {
+                saw_air = true;
+            }
+        }
+        Vec2::new(
+            80.0,
+            (self.spawn_tile.1.saturating_sub(1) as f32) * TILE + TILE * 0.5,
+        )
+    }
+
+    /// Initial camera center derived from the level's start location & world bounds.
+    pub fn initial_camera(&self) -> Vec2 {
+        let world_w = self.width as f32 * TILE;
+        let world_h = self.height as f32 * TILE;
+        let truck = self.truck_start();
+        let cx = VIEW_HALF_WIDTH.min(world_w * 0.5);
+        let min_y = 130.0_f32.min(world_h * 0.5);
+        let max_y = (world_h - 130.0).max(min_y);
+        Vec2::new(cx, truck.y.clamp(min_y, max_y))
+    }
 }
 
 const DEFAULT_SPAWN: (usize, usize) = (6, 11);
@@ -144,51 +357,209 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
     let raw_terrain = parse_hex_grid(&mut lines, width, height, "RAWFG")?;
     let raw_back = parse_hex_grid(&mut lines, width, height, "RAWBG")?;
 
+    let mut meta = LevelMeta::default();
     let mut doodads = Vec::new();
+    let mut triggers: Vec<TriggerDef> = Vec::new();
     for line in lines {
         let mut parts = line.split_whitespace();
-        if parts.next() != Some("DOODAD") {
-            continue;
+        match parts.next() {
+            Some("META") => {
+                for kv in parts {
+                    if let Some((k, v)) = kv.split_once('=') {
+                        match k {
+                            "theme" => {
+                                if let Ok(n) = v.parse() {
+                                    meta.theme = n;
+                                }
+                            }
+                            "spawn_mode" => {
+                                if let Ok(n) = v.parse() {
+                                    meta.spawn_mode = n;
+                                }
+                            }
+                            "suicide_mook" => {
+                                if let Ok(n) = v.parse() {
+                                    meta.suicide_mook_prob = n;
+                                }
+                            }
+                            "big_mook" => {
+                                if let Ok(n) = v.parse() {
+                                    meta.big_mook_prob = n;
+                                }
+                            }
+                            "oil" => {
+                                if let Ok(n) = v.parse() {
+                                    meta.oil_barrel_prob = n;
+                                }
+                            }
+                            "propane" => {
+                                if let Ok(n) = v.parse() {
+                                    meta.propane_prob = n;
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            Some("DOODAD") => {
+                let x: i32 = parts
+                    .next()
+                    .and_then(|v| v.parse().ok())
+                    .ok_or("bad doodad x")?;
+                let y: i32 = parts
+                    .next()
+                    .and_then(|v| v.parse().ok())
+                    .ok_or("bad doodad y")?;
+                let dtype: u16 = parts
+                    .next()
+                    .and_then(|v| v.parse().ok())
+                    .ok_or("bad doodad type")?;
+                let variation: i32 = parts
+                    .next()
+                    .and_then(|v| v.parse().ok())
+                    .ok_or("bad doodad variation")?;
+                doodads.push(Doodad {
+                    x,
+                    y,
+                    dtype,
+                    variation,
+                });
+            }
+            Some("TRIGGER") => {
+                let kind = match parts.next() {
+                    Some("Area") => TriggerKind::Area,
+                    Some("OnScreen") => TriggerKind::OnScreen,
+                    Some("Time") => TriggerKind::Time,
+                    _ => continue,
+                };
+                let (Some(bl_c), Some(bl_r), Some(ur_c), Some(ur_r), Some(once)) = (
+                    parts.next().and_then(|v| v.parse().ok()),
+                    parts.next().and_then(|v| v.parse().ok()),
+                    parts.next().and_then(|v| v.parse().ok()),
+                    parts.next().and_then(|v| v.parse().ok()),
+                    parts.next().and_then(|v| v.parse::<u8>().ok()),
+                ) else {
+                    continue;
+                };
+                triggers.push(TriggerDef {
+                    kind,
+                    bottom_left: (bl_c, bl_r),
+                    upper_right: (ur_c, ur_r),
+                    only_once: once != 0,
+                    actions: Vec::new(),
+                });
+            }
+            Some("ACTION") => {
+                let Some(last) = triggers.last_mut() else {
+                    continue;
+                };
+                let act_name = parts.next().unwrap_or("");
+                let delay: f32 = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0.0);
+                let action = match act_name {
+                    "Collapse" => Some(TriggerActionDef::Collapse {
+                        delay,
+                        col: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                        row: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                    }),
+                    "Burn" => Some(TriggerActionDef::Burn {
+                        delay,
+                        col: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                        row: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                    }),
+                    "Explosion" => Some(TriggerActionDef::Explosion {
+                        delay,
+                        col: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                        row: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                        damage: parts.next().and_then(|v| v.parse().ok()).unwrap_or(30),
+                    }),
+                    "SpawnMooks" => Some(TriggerActionDef::SpawnMooks {
+                        delay,
+                        col: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                        row: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                        mooks: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                        suicide_mooks: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                        parachute: parts.next().and_then(|v| v.parse::<u8>().ok()).unwrap_or(0)
+                            != 0,
+                        x_range: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0.0),
+                        y_range: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0.0),
+                    }),
+                    "Bombardment" => {
+                        let col = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+                        let row = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+                        let _repeat = parts.next();
+                        let fireball =
+                            parts.next().and_then(|v| v.parse::<u8>().ok()).unwrap_or(0) != 0;
+                        let damage = parts.next().and_then(|v| v.parse().ok()).unwrap_or(35);
+                        Some(TriggerActionDef::Bombardment {
+                            delay,
+                            col,
+                            row,
+                            fireball,
+                            damage,
+                        })
+                    }
+                    "CameraMove" => Some(TriggerActionDef::CameraMove {
+                        delay,
+                        col: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                        row: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                        zoom: parts.next().and_then(|v| v.parse().ok()).unwrap_or(1.0),
+                        duration: parts.next().and_then(|v| v.parse().ok()).unwrap_or(1.5),
+                    }),
+                    "LevelEvent" => Some(TriggerActionDef::LevelEvent {
+                        delay,
+                        action_type: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                        cutscene: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                    }),
+                    _ => None,
+                };
+                if let Some(a) = action {
+                    last.actions.push(a);
+                }
+            }
+            _ => {}
         }
-        let x: i32 = parts
-            .next()
-            .and_then(|v| v.parse().ok())
-            .ok_or("bad doodad x")?;
-        let y: i32 = parts
-            .next()
-            .and_then(|v| v.parse().ok())
-            .ok_or("bad doodad y")?;
-        let dtype: u16 = parts
-            .next()
-            .and_then(|v| v.parse().ok())
-            .ok_or("bad doodad type")?;
-        let variation: i32 = parts
-            .next()
-            .and_then(|v| v.parse().ok())
-            .ok_or("bad doodad variation")?;
-        doodads.push(Doodad {
-            x,
-            y,
-            dtype,
-            variation,
-        });
     }
 
     Ok(LevelData {
         width,
         height,
         spawn_tile,
+        meta,
         fg_lines,
         bg_lines,
         raw_terrain,
         raw_back,
         doodads,
+        triggers,
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn all_four_wm_intro_missions_parse_with_triggers_and_spawn() {
+        let root = crate::assets::local_assets_dir();
+        if !root.join("levels/level1.full").exists() {
+            return;
+        }
+        for (i, m) in CAMPAIGN_MISSIONS.iter().enumerate() {
+            let lvl = load_mission_level(&root, i);
+            assert!(lvl.width >= 60 && lvl.height >= 36, "{}", m.id);
+            let ts = lvl.truck_start();
+            assert!(
+                (ts.x - 80.0).abs() < 0.01 && ts.y >= 100.0,
+                "{} {ts:?}",
+                m.id
+            );
+            assert!(!lvl.doodads.is_empty(), "{} doodads", m.id);
+            if i > 0 {
+                assert!(!lvl.triggers.is_empty(), "{} triggers", m.id);
+            }
+        }
+    }
 
     #[test]
     fn parses_minimal_level_with_doodads() {

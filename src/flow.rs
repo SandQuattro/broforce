@@ -18,8 +18,8 @@ use crate::doodads::{DoodadSprites, spawn_doodads};
 use crate::extraction::ExtractionState;
 use crate::hud::spawn_hud;
 use crate::intro::{GoClips, spawn_intro};
-use crate::level::LevelData;
-use crate::parallax::{ParallaxCamera, ParallaxXOffset, START_CAMERA, spawn_background};
+use crate::level::{CampaignState, LevelData, load_mission_level};
+use crate::parallax::{ParallaxCamera, ParallaxXOffset, spawn_background};
 use crate::player::{ActiveBroDef, PendingBroSwitch, PlayerLives, next_bro_def, spawn_player};
 use crate::vfx::{CameraShake, VfxEvent};
 
@@ -143,7 +143,9 @@ pub fn update_mission_fail(
 #[derive(SystemParam)]
 pub struct RestartAssets<'w> {
     pub asset_server: Res<'w, AssetServer>,
-    pub level: Res<'w, LevelData>,
+    pub campaign: Res<'w, CampaignState>,
+    pub level: ResMut<'w, LevelData>,
+    pub triggers: ResMut<'w, crate::triggers::TriggerRuntime>,
     pub grid: ResMut<'w, TerrainGrid>,
     pub terrain_hp: ResMut<'w, TerrainHealth>,
     pub bridges: ResMut<'w, crate::terrain::PendingBridgeCollapse>,
@@ -221,8 +223,12 @@ pub fn restart_level(
     let Ok((cam_e, mut cam_tf)) = cam_q.single_mut() else {
         return;
     };
-    cam_tf.translation.x = START_CAMERA.x;
-    cam_tf.translation.y = START_CAMERA.y;
+    let root = local_assets_dir();
+    *assets.level = load_mission_level(&root, assets.campaign.index);
+    assets.triggers.reset(assets.level.triggers.len());
+    let init_cam = assets.level.initial_camera();
+    cam_tf.translation.x = init_cam.x;
+    cam_tf.translation.y = init_cam.y;
     *state.parallax = ParallaxXOffset::default();
     state.screen_flash.timer = 0.0;
     *assets.grid = TerrainGrid::from_level(&assets.level);
@@ -238,7 +244,6 @@ pub fn restart_level(
         next_bro_def(state.active.0)
     };
     state.active.0 = next;
-    let root = local_assets_dir();
     *assets.sprites = PlayerSprites::load(&root, &mut assets.images, &next);
     assets.hud_sprites.refresh(&root, &mut assets.images, &next);
     state.lives.0 = 1;
@@ -253,12 +258,7 @@ pub fn restart_level(
         &assets.hud_sprites,
         next.special_ammo as usize,
     );
-    spawn_background(
-        &mut commands,
-        &assets.bg,
-        &assets.level.doodads,
-        START_CAMERA,
-    );
+    spawn_background(&mut commands, &assets.bg, &assets.level.doodads, init_cam);
     spawn_terrain(
         &mut commands,
         &assets.terrain_art,
@@ -269,6 +269,7 @@ pub fn restart_level(
         &mut commands,
         &assets.terrain_art,
         GoClips::new(&assets.asset_server),
+        assets.level.truck_start(),
     );
     spawn_player(&mut commands, &assets.sprites, &assets.level, &next);
     spawn_doodads(

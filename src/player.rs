@@ -5633,6 +5633,7 @@ pub fn update_player_bubble(
 pub fn follow_camera(
     time: Res<Time>,
     grid: Res<TerrainGrid>,
+    triggers: Option<Res<crate::triggers::TriggerRuntime>>,
     mut shake: Option<ResMut<CameraShake>>,
     windows: Query<&Window, With<PrimaryWindow>>,
     player_q: Query<(&Transform, Option<&PlayerIntro>), (With<Player>, Without<ParallaxCamera>)>,
@@ -5664,8 +5665,11 @@ pub fn follow_camera(
     let world = grid.world_size();
     // Original HeroController.GetGetFollowPosition + SortOfFollow.LateUpdate:
     // followPos is the hero's transform position (feet) with no lead offset;
-    // SortOfFollow then lerps followPosLerp by clamp(dt, 0, 0.0334) * 10.
-    let feet = player_tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
+    // scripted `CameraMove` triggers temporarily override the target position.
+    let feet = triggers
+        .as_deref()
+        .and_then(|tr| tr.camera_override.as_ref().map(|c| c.target))
+        .unwrap_or_else(|| player_tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y));
     let max_x = (world.x - VIEW_HALF_WIDTH).max(VIEW_HALF_WIDTH);
     let max_y = (world.y - half_height).max(half_height);
     let target = Vec2::new(

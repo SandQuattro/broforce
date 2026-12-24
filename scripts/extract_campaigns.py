@@ -1,0 +1,674 @@
+#!/usr/bin/env python3
+"""
+Lossless binary deserializer for Broforce `Campaign` / `MapData` TextAssets
+(ported 1-to-1 from `Campaign.Deserialize`, `MapData.Deserialize`,
+`TriggerInfo.Deserialize`, and `DoodadInfo.Deserialize` in `Assembly-CSharp.dll`).
+
+Extracts all 4 missions of `WM_Intro(mouse)` (`Level1a`, `Level1`, `Level2b`,
+`Level2`) into `assets/local/levels/*.full` with full `RAWFG`, `RAWBG`,
+`DOODAD`, `META` (theme, spawn mode, probabilities), and `TRIGGER` / `ACTION`
+records so the Rust engine can load and play multiple missions seamlessly.
+
+Usage:
+    uv run --with UnityPy python3 scripts/extract_campaigns.py
+"""
+
+from __future__ import annotations
+
+import json
+import struct
+from pathlib import Path
+
+import UnityPy
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "assets" / "local"
+STREAMING = Path("/Applications/Broforce.app/Contents/Resources/Data/StreamingAssets")
+MAGIC_BINARY_V2 = 2424244810
+
+DOODAD_NAMES = {
+    0: "Empty",
+    1: "Cage",
+    2: "CageEmpty",
+    3: "CheckPoint",
+    4: "PureEvil",
+    5: "Mook",
+    6: "Alien",
+    7: "Vehicle",
+    8: "Animal",
+    9: "Miniboss",
+    10: "MookDoor",
+    11: "OutdoorDoodad",
+    12: "IndoorDoodad",
+    13: "TreeBushes",
+    14: "Tree",
+    15: "Parallax3",
+    16: "Parallax2",
+    17: "Parallax1",
+    18: "Cloud",
+    19: "TreeBackground",
+    20: "TreeBushBackground",
+    21: "Trap",
+    22: "Fence",
+    23: "Pole",
+    24: "Switch",
+    25: "Alarm",
+    26: "Door",
+    27: "Scaffolding",
+    28: "ScaffoldingBackground",
+    29: "HangingDoodads",
+    30: "TerrainRotators",
+    31: "WaterSource",
+    32: "VerticalCheckPoint",
+    33: "HorizontalCheckPoint",
+    34: "HiddenExplosives",
+    35: "SpawnPoint",
+    36: "CheckPointRunHorizontal",
+    37: "CheckPointRunVertical",
+    38: "CheckPointRunDescent",
+    39: "Signpost",
+    40: "PureEvilDecor",
+    41: "TreeFoliageBackground",
+    42: "Villager",
+    43: "Zipline",
+    44: "AlienGiantSandWorm",
+    45: "AlienSpawner",
+    46: "Crate",
+    47: "WallOfGuns",
+    48: "Elevator",
+    49: "ExpendabrosBoss",
+    50: "BackgroundWindowFactory",
+    51: "BackgroundWindowStone",
+    52: "PetrolTanker",
+    53: "TreeBushForeground",
+    54: "ExperimentalTerrainBoss",
+    55: "QuickTrigger",
+    56: "TutorialObject",
+    57: "VillagerCaptured",
+    58: "TrapAlien",
+    59: "AmmoCrate",
+    60: "CaveParallax1",
+    61: "CaveParallax2",
+    62: "CaveParallax3",
+    63: "Boulder",
+}
+
+TRIGGER_TYPES = {
+    0: "Area",
+    1: "Time",
+    2: "Entity",
+    3: "Variable",
+    4: "CheckTerrain",
+    5: "OnScreen",
+    6: "EnemyDeath",
+    7: "LevelSuccess",
+    8: "LevelFail",
+    9: "CheckEnemies",
+}
+
+ACTION_TYPES = {
+    0: "CameraMove",
+    1: "Explosion",
+    2: "System",
+    3: "Collapse",
+    4: "Burn",
+    5: "SpawnResource",
+    6: "SpawnMooks",
+    7: "LevelEvent",
+    8: "Bombardment",
+    9: "SpawnBlock",
+    10: "Variable",
+    11: "Weather",
+    12: "ExecuteFunction",
+    13: "Character",
+    14: "AlienSpawn",
+    15: "BroChange",
+    16: "CallSandworm",
+    17: "MammothKopterCommand",
+    18: "ChangeAvailableBros",
+    19: "ProtectAreaFromReplayedDestruction",
+    20: "Sandstorm",
+    21: "RogueforceBombardmentChange",
+}
+
+LEVEL_EVENT_TYPES = {
+    0: "PlayCutscene",
+    1: "PlayMusic",
+    2: "WinLevel",
+    3: "FailLevel",
+    4: "EnableTrigger",
+    5: "DisableTrigger",
+    6: "TriggerTrigger",
+    7: "CallHelicopter",
+    8: "ShowText",
+}
+
+
+class Reader:
+    def __init__(self, data: bytes) -> None:
+        self.data = data
+        self.pos = 0
+
+    def read_bool(self) -> bool:
+        v = self.data[self.pos] != 0
+        self.pos += 1
+        return v
+
+    def read_u8(self) -> int:
+        v = self.data[self.pos]
+        self.pos += 1
+        return v
+
+    def read_i32(self) -> int:
+        v = struct.unpack_from("<i", self.data, self.pos)[0]
+        self.pos += 4
+        return v
+
+    def read_u32(self) -> int:
+        v = struct.unpack_from("<I", self.data, self.pos)[0]
+        self.pos += 4
+        return v
+
+    def read_f32(self) -> float:
+        v = struct.unpack_from("<f", self.data, self.pos)[0]
+        self.pos += 4
+        return v
+
+    def read_f64(self) -> float:
+        v = struct.unpack_from("<d", self.data, self.pos)[0]
+        self.pos += 8
+        return v
+
+    def read_7bit_int(self) -> int:
+        result = 0
+        shift = 0
+        while True:
+            b = self.read_u8()
+            result |= (b & 0x7F) << shift
+            if (b & 0x80) == 0:
+                return result
+            shift += 7
+
+    def read_string(self) -> str:
+        n = self.read_7bit_int()
+        s = self.data[self.pos : self.pos + n].decode("utf-8", errors="replace")
+        self.pos += n
+        return s
+
+    def read_nullable_string(self) -> str:
+        if self.read_bool():
+            return self.read_string()
+        return ""
+
+
+def read_action(r: Reader, atype: int) -> dict:
+    # TriggerActionInfo.Deserialize (base)
+    time_offset = r.read_f32()
+    only_hard = r.read_bool()
+    name = r.read_nullable_string()
+    inner_type = r.read_i32()
+    a: dict = {
+        "type": ACTION_TYPES.get(atype, f"Action{atype}"),
+        "type_id": atype,
+        "time_offset": round(time_offset, 4),
+        "only_hard": only_hard,
+        "name": name,
+    }
+    if atype == 0:  # CameraMove
+        a["col"] = r.read_i32()
+        a["row"] = r.read_i32()
+        a["zoom"] = round(r.read_f32(), 4)
+        a["time"] = round(r.read_f32(), 4)
+        a["letterbox"] = r.read_bool()
+        a["letterbox_amount"] = round(r.read_f32(), 4)
+        a["hold_players"] = r.read_bool()
+        a["kill_offscreen"] = r.read_bool()
+        a["smooth"] = r.read_bool()
+        a["lock_x"] = r.read_bool()
+        a["lock_y"] = r.read_bool()
+        a["lock_zoom"] = r.read_bool()
+        a["unlock_clamp"] = r.read_bool()
+        a["hold_letterbox"] = r.read_bool()
+        a["rail"] = r.read_bool()
+        a["allow_backwards"] = r.read_bool()
+        n1 = r.read_i32()
+        a["pos_list"] = [[r.read_i32(), r.read_i32()] for _ in range(max(0, n1))]
+        n2 = r.read_i32()
+        a["times"] = [round(r.read_f32(), 4) for _ in range(max(0, n2))]
+        n3 = r.read_i32()
+        a["zooms"] = [round(r.read_f32(), 4) for _ in range(max(0, n3))]
+    elif atype in (1, 3, 4):  # Explosion / Collapse / Burn
+        a["col"] = r.read_i32()
+        a["row"] = r.read_i32()
+        a["damage"] = r.read_i32()
+    elif atype == 2:  # System
+        a["player_num"] = r.read_i32()
+        a["text"] = r.read_nullable_string()
+        a["system_type"] = r.read_i32()
+    elif atype == 5:  # SpawnResource
+        a["col"] = r.read_i32()
+        a["row"] = r.read_i32()
+        a["resource"] = r.read_nullable_string()
+        a["call_method"] = r.read_nullable_string()
+        a["tag"] = r.read_nullable_string()
+    elif atype == 6:  # SpawnMooks
+        a["col"] = r.read_i32()
+        a["row"] = r.read_i32()
+        a["mooks"] = r.read_i32()
+        a["suicide_mooks"] = r.read_i32()
+        a["tumble"] = r.read_bool()
+        a["parachute"] = r.read_bool()
+        a["is_alert"] = r.read_bool()
+        a["is_on_fire"] = r.read_bool()
+        a["x_range"] = r.read_i32()
+        a["y_range"] = r.read_i32()
+        a["spawn_truck"] = r.read_bool()
+        a["spawn_undead"] = r.read_bool()
+        a["spawn_boomer"] = r.read_bool()
+        a["spawn_satan"] = r.read_bool()
+    elif atype == 7:  # LevelEvent
+        a["pos"] = [r.read_i32(), r.read_i32()] if r.read_bool() else None
+        a["pos2"] = [r.read_i32(), r.read_i32()] if r.read_bool() else None
+        a["cutscene_num"] = r.read_i32()
+        a["value1"] = round(r.read_f32(), 4)
+        a["value2"] = round(r.read_f32(), 4)
+        a["int1"] = r.read_i32()
+        a["fade_in_music"] = r.read_bool()
+        a["instant"] = r.read_bool()
+        a["target_heli"] = r.read_bool()
+        a["display_decimals"] = r.read_bool()
+        a["trigger_name"] = r.read_nullable_string()
+        a["level_action_type"] = r.read_i32()
+        a["cutscene"] = r.read_i32()
+    elif atype == 8:  # Bombardment
+        a["col"] = r.read_i32()
+        a["row"] = r.read_i32()
+        a["repeat"] = r.read_bool()
+        a["fireball"] = r.read_bool()
+        a["fireball_vertical"] = r.read_bool()
+        a["damage"] = r.read_i32()
+    elif atype == 9:  # SpawnBlock
+        a["col"] = r.read_i32()
+        a["row"] = r.read_i32()
+        a["ground_type"] = r.read_i32()
+        a["disturbed"] = r.read_bool()
+    elif atype == 10:  # Variable
+        a["alter_by"] = round(r.read_f32(), 4)
+        a["variable_name"] = r.read_nullable_string()
+        a["manipulation"] = r.read_i32()
+    elif atype == 11:  # Weather
+        a["weather"] = r.read_i32()
+        a["rain"] = r.read_i32()
+        a["ambience"] = r.read_i32()
+    elif atype == 12:  # ExecuteFunction
+        a["use_var"] = r.read_bool()
+        a["on_bros"] = r.read_bool()
+        a["entity"] = r.read_nullable_string()
+        a["function"] = r.read_nullable_string()
+        a["var_name"] = r.read_nullable_string()
+        a["param"] = r.read_nullable_string()
+    elif atype == 13:  # Character
+        a["commanding_bros"] = r.read_bool()
+        a["character_tag"] = r.read_nullable_string()
+        n = r.read_i32()
+        cmds = []
+        for _ in range(max(0, n)):
+            tgt = [r.read_i32(), r.read_i32()] if r.read_bool() else None
+            cmds.append({
+                "target": tgt,
+                "variant": r.read_i32(),
+                "max_time": round(r.read_f32(), 4),
+                "cmd_type": r.read_i32(),
+                "ai_cmd": r.read_i32(),
+            })
+        a["commands"] = cmds
+    elif atype == 14:  # AlienSpawn
+        a["col"] = r.read_i32()
+        a["row"] = r.read_i32()
+        a["spawn_rate"] = round(r.read_f32(), 4)
+        a["spawn_count"] = r.read_i32()
+        a["face_huggers"] = r.read_bool()
+        a["melters"] = r.read_bool()
+        a["xenomorphs"] = r.read_bool()
+        a["mosquitoes"] = r.read_bool()
+        a["check_screen"] = r.read_bool()
+        a["spawn_offscreen"] = r.read_bool()
+        a["direction"] = r.read_i32()
+    elif atype == 15:  # BroChange
+        a["player_num"] = r.read_i32()
+        a["specials"] = r.read_i32()
+        a["lives"] = r.read_i32()
+        a["hero_type"] = r.read_i32()
+    elif atype == 16:  # CallSandworm
+        a["pos"] = [r.read_i32(), r.read_i32()] if r.read_bool() else None
+        a["direction"] = r.read_i32()
+    elif atype == 17:  # MammothKopterCommand
+        a["col"] = r.read_i32()
+        a["row"] = r.read_i32()
+        a["speed"] = round(r.read_f32(), 4)
+        a["allow_ahead"] = r.read_bool()
+        a["cmd_type"] = r.read_i32()
+        n = r.read_i32()
+        a["pos_list"] = [[r.read_i32(), r.read_i32()] for _ in range(max(0, n))]
+    elif atype == 18:  # ChangeAvailableBros
+        n = r.read_i32()
+        a["bros"] = [r.read_i32() for _ in range(max(0, n))]
+    elif atype == 20:  # Sandstorm
+        a["start"] = r.read_bool()
+        a["stop"] = r.read_bool()
+        a["direction"] = r.read_i32()
+        a["delay"] = round(r.read_f64(), 4)
+        a["force"] = r.read_i32()
+        a["deadly"] = r.read_bool()
+    elif atype == 21:  # RogueforceBombardmentChange
+        a["start"] = r.read_bool()
+        a["stop"] = r.read_bool()
+    else:
+        raise ValueError(f"Unsupported TriggerActionType {atype} (inner={inner_type})")
+    return a
+
+
+def read_trigger(r: Reader) -> dict:
+    bl_c = r.read_i32()
+    bl_r = r.read_i32()
+    ur_c = r.read_i32()
+    ur_r = r.read_i32()
+    start_enabled = r.read_bool()
+    eval_val = r.read_f32()
+    eval_smaller = r.read_bool()
+    is_terrain_empty = r.read_bool()
+    use_def_brot = r.read_bool()
+    use_cust_brot = r.read_bool()
+    min_brot = r.read_i32()
+    enemy_death_freq = r.read_i32()
+    only_once = r.read_bool()
+    name = r.read_nullable_string()
+    var_name = r.read_nullable_string()
+    tag = r.read_nullable_string()
+    ttype = r.read_i32()
+    n_actions = r.read_i32()
+    actions = []
+    for _ in range(n_actions):
+        atype = r.read_i32()
+        actions.append(read_action(r, atype))
+    return {
+        "type": TRIGGER_TYPES.get(ttype, f"Trigger{ttype}"),
+        "type_id": ttype,
+        "bottom_left": [bl_c, bl_r],
+        "upper_right": [ur_c, ur_r],
+        "start_enabled": start_enabled,
+        "eval_value": round(eval_val, 4),
+        "eval_smaller": eval_smaller,
+        "is_terrain_empty": is_terrain_empty,
+        "enemy_death_freq": enemy_death_freq,
+        "only_once": only_once,
+        "name": name,
+        "variable_name": var_name,
+        "tag": tag,
+        "actions": actions,
+    }
+
+
+def read_doodad(r: Reader) -> dict:
+    col = r.read_i32()
+    row = r.read_i32()
+    variation = r.read_i32()
+    only_hard = r.read_bool()
+    tag = r.read_nullable_string()
+    dtype = r.read_u8()
+    trigger = read_trigger(r) if r.read_bool() else None
+    return {
+        "col": col,
+        "row": row,
+        "variation": variation,
+        "only_hard": only_hard,
+        "tag": tag,
+        "type_id": dtype,
+        "type": DOODAD_NAMES.get(dtype, f"Doodad{dtype}"),
+        "trigger": trigger,
+    }
+
+
+def read_map_data(r: Reader) -> dict:
+    suppress_announcer = r.read_bool()
+    camera_speed = r.read_f32()
+    reg_mook_prob = r.read_f32()
+    big_mook_prob = r.read_f32()
+    suicide_mook_prob = r.read_f32()
+    riot_mook_prob = r.read_f32()
+    oil_barrel_prob = r.read_f32()
+    propane_prob = r.read_f32()
+    acid_barrel_prob = r.read_f32()
+    spike_trap_prob = r.read_f32()
+    mine_field_prob = r.read_f32()
+    coconut_prob = r.read_f32()
+    spawn_ammo_crates = r.read_bool()
+    can_high_five = r.read_bool()
+    ammo_freq = r.read_f32()
+    ammo_rc = r.read_f32()
+    vignetting = r.read_bool()
+    bloom = r.read_bool()
+    bloom_m = r.read_f32()
+    bloom_thresh = r.read_f32()
+    force_hard = r.read_bool()
+    alien_expl_prob = r.read_f32()
+    dm_collapse = r.read_bool()
+    collapse_interval = r.read_f32()
+    restart_hc = r.read_bool()
+    wait_online = r.read_bool()
+    fireworks = r.read_bool()
+    full_specials = r.read_bool()
+    always_bubbles = r.read_bool()
+    only_triggers_win = r.read_bool()
+    theme_scene = r.read_nullable_string()
+    level_desc = r.read_nullable_string()
+    hero_spawn_mode = r.read_i32()
+    camera_follow_mode = r.read_i32()
+    theme = r.read_i32()
+    forced_bro = r.read_i32()
+    music_type = r.read_i32()
+    weather_type = r.read_i32()
+    ambience = r.read_i32()
+    w = r.read_i32()
+    h = r.read_i32()
+    fg = [[0] * w for _ in range(h)]
+    bg = [[0] * w for _ in range(h)]
+    for x in range(w):
+        for y in range(h):
+            fg[y][x] = r.read_u8()
+            bg[y][x] = r.read_u8()
+    n_trig = r.read_i32()
+    triggers = [read_trigger(r) for _ in range(n_trig)]
+    n_dood = r.read_i32()
+    doodads = [read_doodad(r) for _ in range(n_dood)]
+    n_forced = r.read_i32()
+    forced_bros = [r.read_i32() for _ in range(n_forced)]
+    return {
+        "name": level_desc,
+        "theme": theme,
+        "theme_scene": theme_scene,
+        "hero_spawn_mode": hero_spawn_mode,
+        "camera_follow_mode": camera_follow_mode,
+        "music_type": music_type,
+        "weather_type": weather_type,
+        "width": w,
+        "height": h,
+        "probs": {
+            "regular_mook": round(reg_mook_prob, 4),
+            "big_mook": round(big_mook_prob, 4),
+            "suicide_mook": round(suicide_mook_prob, 4),
+            "riot_mook": round(riot_mook_prob, 4),
+            "oil_barrel": round(oil_barrel_prob, 4),
+            "propane": round(propane_prob, 4),
+        },
+        "fg": fg,
+        "bg": bg,
+        "triggers": triggers,
+        "doodads": doodads,
+        "forced_bros": forced_bros,
+    }
+
+
+def load_campaign(raw: bytes) -> dict:
+    r = Reader(raw)
+    magic = r.read_u32()
+    if magic != MAGIC_BINARY_V2:
+        raise ValueError(f"Unexpected campaign magic {magic:#x}")
+    name = r.read_nullable_string()
+    brodown = r.read_i32()
+    n_levels = r.read_i32()
+    levels = [read_map_data(r) for _ in range(n_levels)]
+    return {
+        "name": name,
+        "brodown_level": brodown,
+        "levels": levels,
+        "bytes_read": r.pos,
+        "bytes_total": len(raw),
+    }
+
+
+def write_level_full(lvl: dict, out_path: Path) -> None:
+    """Write a lossless `.full` level file using the exact same `RAWFG`/`RAWBG`/
+    `DOODAD` schema as `level1a.full`, extended with `META`, `TRIGGER`, and
+    `ACTION` lines (zero external parser dependencies in Rust)."""
+    w, h = lvl["width"], lvl["height"]
+    # Exact `Map.FindStartLocation` scan at x = 80 (col 5): scan top-down
+    # until an empty cell is followed by a solid block, landing on row + 1.
+    spawn_col, spawn_row = 5, 11
+    for d in lvl["doodads"]:
+        if d["type"] == "SpawnPoint":
+            spawn_col, spawn_row = d["col"], d["row"]
+            break
+    else:
+        col = min(5, w - 1)
+        saw_air = False
+        for i in range(1, h):
+            row = h - i - 1
+            if lvl["fg"][row][col] != 0:
+                if saw_air:
+                    spawn_col, spawn_row = col, row + 1
+                    break
+            else:
+                saw_air = True
+
+    def ascii_fg(v: int) -> str:
+        return {
+            0: ".", 1: "#", 2: "B", 4: "=", 6: "H", 8: "X",
+            12: "F", 13: "S", 16: "o", 17: "P", 18: "W", 19: "T",
+            20: "^", 21: "R", 43: "e",
+        }.get(v, "?")
+
+    def ascii_bg(v: int) -> str:
+        return {0: ".", 7: "e", 9: "b"}.get(v, "?")
+
+    lines = [f"{w} {h}", f"SPAWN {spawn_col} {spawn_row}"]
+    for y in range(h - 1, -1, -1):
+        lines.append("".join(ascii_fg(v) for v in lvl["fg"][y]))
+    for y in range(h - 1, -1, -1):
+        lines.append("".join(ascii_bg(v) for v in lvl["bg"][y]))
+    lines.append("RAWFG")
+    for y in range(h - 1, -1, -1):
+        lines.append("".join(f"{v:02x}" for v in lvl["fg"][y]))
+    lines.append("RAWBG")
+    for y in range(h - 1, -1, -1):
+        lines.append("".join(f"{v:02x}" for v in lvl["bg"][y]))
+
+    lines.append(
+        f"META theme={lvl['theme']} spawn_mode={lvl['hero_spawn_mode']} "
+        f"suicide_mook={lvl['probs']['suicide_mook']} big_mook={lvl['probs']['big_mook']} "
+        f"oil={lvl['probs']['oil_barrel']} propane={lvl['probs']['propane']}"
+    )
+
+    for d in lvl["doodads"]:
+        if d["only_hard"]:
+            continue
+        lines.append(f"DOODAD {d['col']} {d['row']} {d['type_id']} {d['variation']}")
+
+    for tr in lvl["triggers"]:
+        bl_c, bl_r = tr["bottom_left"]
+        ur_c, ur_r = tr["upper_right"]
+        once = 1 if tr["only_once"] else 0
+        lines.append(f"TRIGGER {tr['type']} {bl_c} {bl_r} {ur_c} {ur_r} {once}")
+        for a in tr["actions"]:
+            if a.get("only_hard"):
+                continue
+            t = a["type"]
+            delay = a.get("time_offset", 0.0)
+            if t in ("Collapse", "Burn", "Explosion"):
+                lines.append(f"ACTION {t} {delay} {a['col']} {a['row']} {a.get('damage', 0)}")
+            elif t == "SpawnMooks":
+                para = 1 if a.get("parachute") else 0
+                lines.append(
+                    f"ACTION SpawnMooks {delay} {a['col']} {a['row']} "
+                    f"{a.get('mooks', 0)} {a.get('suicide_mooks', 0)} {para} "
+                    f"{a.get('x_range', 0)} {a.get('y_range', 0)}"
+                )
+            elif t == "Bombardment":
+                rep = 1 if a.get("repeat") else 0
+                fb = 1 if a.get("fireball") else 0
+                lines.append(
+                    f"ACTION Bombardment {delay} {a['col']} {a['row']} {rep} {fb} {a.get('damage', 0)}"
+                )
+            elif t == "CameraMove":
+                dur = a["times"][0] if a.get("times") else max(1.0, a.get("time", 1.5))
+                lines.append(
+                    f"ACTION CameraMove {delay} {a['col']} {a['row']} {a.get('zoom', 1.0)} {dur}"
+                )
+            elif t == "LevelEvent":
+                lines.append(
+                    f"ACTION LevelEvent {delay} {a.get('level_action_type', 0)} {a.get('cutscene', 0)}"
+                )
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text("\n".join(lines) + "\n")
+
+
+def load_text_asset_bytes(name: str) -> bytes:
+    env = UnityPy.load(str(STREAMING))
+    for obj in env.objects:
+        if obj.type.name == "TextAsset":
+            d = obj.read()
+            if getattr(d, "m_Name", None) == name:
+                return d.m_Script.encode("utf-8", "surrogateescape")
+    raise FileNotFoundError(f"TextAsset {name!r} not found in {STREAMING}")
+
+
+def main() -> None:
+    raw = load_text_asset_bytes("WM_Intro(mouse)")
+    camp = load_campaign(raw)
+    print(
+        f"Parsed {camp['name']!r}: {len(camp['levels'])} levels "
+        f"({camp['bytes_read']}/{camp['bytes_total']} bytes)"
+    )
+    slugs = []
+    for idx, lvl in enumerate(camp["levels"]):
+        slug = lvl["name"].lower().replace(" ", "_")
+        # Keep `level1a.full` intact (verified by `verify_level1a.py`), and write
+        # all WM_Intro missions to `assets/local/levels/<slug>.full`!
+        out_path = OUT / "levels" / f"{slug}.full"
+        if slug != "level1a":
+            write_level_full(lvl, out_path)
+        slugs.append((slug, lvl["name"]))
+        d_counts: dict[str, int] = {}
+        for d in lvl["doodads"]:
+            if not d["only_hard"]:
+                d_counts[d["type"]] = d_counts.get(d["type"], 0) + 1
+        ent_trigs = sum(1 for d in lvl["doodads"] if d["trigger"] is not None)
+        print(
+            f"  [{idx}] {lvl['name']:12s} {lvl['width']}x{lvl['height']} "
+            f"theme={lvl['theme']} spawn_mode={lvl['hero_spawn_mode']} "
+            f"probs={lvl['probs']} triggers={len(lvl['triggers'])}+{ent_trigs}ent"
+        )
+        print(f"       doodads: {dict(sorted(d_counts.items()))}")
+        for tr in lvl["triggers"]:
+            acts = [(a["type"], a.get("time_offset", 0), a.get("col"), a.get("row")) for a in tr["actions"]]
+            print(f"       TRIG {tr['type']} {tr['bottom_left']}..{tr['upper_right']} once={tr['only_once']} acts={acts}")
+        for d in lvl["doodads"]:
+            if d["trigger"] is not None:
+                tr = d["trigger"]
+                acts = [(a["type"], a.get("time_offset", 0)) for a in tr["actions"]]
+                print(f"       ENT_TRIG on {d['type']}@({d['col']},{d['row']}) {tr['type']} acts={acts}")
+
+
+if __name__ == "__main__":
+    main()

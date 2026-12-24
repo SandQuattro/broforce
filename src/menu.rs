@@ -22,6 +22,7 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::cutscene::CutsceneState;
 use crate::extraction::ExtractionState;
 use crate::flow::MissionFail;
+use crate::level::{CAMPAIGN_MISSIONS, CampaignState};
 use crate::parallax::ParallaxCamera;
 use crate::player::{ActiveBroDef, PendingBroSwitch};
 
@@ -49,6 +50,7 @@ pub fn initial_game_screen() -> GameScreen {
     let automated = [
         "BF_SCREENSHOT",
         "BF_BRO",
+        "BF_LEVEL",
         "BF_CAM",
         "BF_BLAST",
         "BF_KILL_AT",
@@ -147,6 +149,7 @@ impl MenuAssets {
 pub struct MenuState {
     pub selected: usize,
     pub selected_bro: usize,
+    pub selected_mission: usize,
     pub spawned_for: Option<GameScreen>,
     pub anim_time: f32,
     pub keep_bro_on_restart: bool,
@@ -157,6 +160,7 @@ impl Default for MenuState {
         Self {
             selected: 0,
             selected_bro: 0,
+            selected_mission: 0,
             spawned_for: None,
             anim_time: 0.0,
             keep_bro_on_restart: false,
@@ -259,25 +263,34 @@ fn spawn_main_menu_ui(
             MenuVisual::Logo,
         ));
         // Dark arcade menu box behind options.
+        let mission_name =
+            CAMPAIGN_MISSIONS[state.selected_mission % CAMPAIGN_MISSIONS.len()].display_name;
         p.spawn((
             Sprite {
                 image: assets.white.clone(),
                 color: Color::srgba(0.0, 0.02, 0.08, 0.78),
-                custom_size: Some(Vec2::new(248.0, 86.0)),
+                custom_size: Some(Vec2::new(286.0, 100.0)),
                 ..default()
             },
             Transform::from_xyz(0.0, -48.0, 706.0),
             MenuOverlay,
         ));
-        spawn_menu_item(p, 0, "PLAY MISSION 1".into(), -22.0, state.selected == 0);
+        spawn_menu_item(p, 0, "PLAY CAMPAIGN".into(), -15.0, state.selected == 0);
         spawn_menu_item(
             p,
             1,
-            format!("BRO: < {bro_name} >"),
-            -48.0,
+            format!("MISSION: < {mission_name} >"),
+            -37.0,
             state.selected == 1,
         );
-        spawn_menu_item(p, 2, "QUIT".into(), -74.0, state.selected == 2);
+        spawn_menu_item(
+            p,
+            2,
+            format!("BRO: < {bro_name} >"),
+            -59.0,
+            state.selected == 2,
+        );
+        spawn_menu_item(p, 3, "QUIT".into(), -81.0, state.selected == 3);
 
         p.spawn((
             Text2d::new("ARROWS / WASD: SELECT   |   ENTER / Z / SPACE: CONFIRM"),
@@ -342,6 +355,7 @@ pub struct MenuGameRefs<'w> {
     extraction: Option<Res<'w, ExtractionState>>,
     active_bro: Option<ResMut<'w, ActiveBroDef>>,
     pending_bro: Option<ResMut<'w, PendingBroSwitch>>,
+    campaign: Option<ResMut<'w, CampaignState>>,
     sfx: Option<ResMut<'w, Messages<Sfx>>>,
 }
 
@@ -414,13 +428,21 @@ pub fn update_menu_and_pause(
         }
         GameScreen::MainMenu => {
             if up {
-                state.selected = (state.selected + 2) % 3;
+                state.selected = (state.selected + 3) % 4;
                 emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
             } else if down {
-                state.selected = (state.selected + 1) % 3;
+                state.selected = (state.selected + 1) % 4;
                 emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
             }
             if state.selected == 1 && (left || right) {
+                let len = CAMPAIGN_MISSIONS.len();
+                state.selected_mission = if right {
+                    (state.selected_mission + 1) % len
+                } else {
+                    (state.selected_mission + len - 1) % len
+                };
+                emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
+            } else if state.selected == 2 && (left || right) {
                 let len = bro_defs::BROS.len();
                 state.selected_bro = if right {
                     (state.selected_bro + 1) % len
@@ -432,7 +454,7 @@ pub fn update_menu_and_pause(
             if confirm {
                 emit_sfx(&mut refs.sfx, Sfx::TargetLock);
                 match state.selected {
-                    0 | 1 => {
+                    0..=2 => {
                         let chosen = bro_defs::BROS[state.selected_bro % bro_defs::BROS.len()];
                         if let Some(ab) = refs.active_bro.as_deref_mut() {
                             ab.0 = chosen;
@@ -440,6 +462,9 @@ pub fn update_menu_and_pause(
                         if let Some(pb) = refs.pending_bro.as_deref_mut() {
                             pb.0 = Some(chosen);
                             pb.1 = false;
+                        }
+                        if let Some(camp) = refs.campaign.as_deref_mut() {
+                            camp.index = state.selected_mission % CAMPAIGN_MISSIONS.len();
                         }
                         state.keep_bro_on_restart = true;
                         if let Some(f) = refs.fail.as_deref_mut() {
@@ -517,6 +542,8 @@ pub fn update_menu_and_pause(
         .name
         .to_uppercase();
 
+    let mission_name =
+        CAMPAIGN_MISSIONS[state.selected_mission % CAMPAIGN_MISSIONS.len()].display_name;
     for (vis, mut tf, text, color) in &mut visuals {
         match *vis {
             MenuVisual::FlagShadow(idx) => {
@@ -528,8 +555,9 @@ pub fn update_menu_and_pause(
             MenuVisual::Item(idx) => {
                 let is_sel = idx == state.selected;
                 let base = match (*screen, idx) {
-                    (GameScreen::MainMenu, 0) => "PLAY MISSION 1".to_string(),
-                    (GameScreen::MainMenu, 1) => format!("BRO: < {bro_name} >"),
+                    (GameScreen::MainMenu, 0) => "PLAY CAMPAIGN".to_string(),
+                    (GameScreen::MainMenu, 1) => format!("MISSION: < {mission_name} >"),
+                    (GameScreen::MainMenu, 2) => format!("BRO: < {bro_name} >"),
                     (GameScreen::MainMenu, _) => "QUIT".to_string(),
                     (GameScreen::Paused, 0) => "RESUME".to_string(),
                     (GameScreen::Paused, 1) => "RESTART MISSION".to_string(),
@@ -584,15 +612,17 @@ mod tests {
         app.insert_resource(ActiveBroDef(bro_defs::BROS[0]));
         app.add_systems(Update, update_menu_and_pause);
 
-        // Move down to SELECT BRO, press Right twice -> bro 2 (Broracus).
-        app.world_mut()
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .press(KeyCode::ArrowDown);
-        app.update();
-        app.world_mut()
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .reset_all();
-        assert_eq!(app.world().resource::<MenuState>().selected, 1);
+        // Move down twice to BRO selector, press Right twice -> bro 2 (Broracus).
+        for _ in 0..2 {
+            app.world_mut()
+                .resource_mut::<ButtonInput<KeyCode>>()
+                .press(KeyCode::ArrowDown);
+            app.update();
+            app.world_mut()
+                .resource_mut::<ButtonInput<KeyCode>>()
+                .reset_all();
+        }
+        assert_eq!(app.world().resource::<MenuState>().selected, 2);
 
         for _ in 0..2 {
             app.world_mut()

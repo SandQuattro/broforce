@@ -181,6 +181,9 @@ pub struct L1TerrainSprites {
     pub flag_sheet: Option<L1Piece>,
     pub truck: Option<L1Piece>,
     pub truck_odd: Option<L1Piece>,
+    pub falling_block: Handle<Image>,
+    pub propane_barrel: Handle<Image>,
+    pub roof_block: Handle<Image>,
 }
 
 impl L1TerrainSprites {
@@ -228,6 +231,9 @@ impl L1TerrainSprites {
             truck_odd: level1_prefabs::TRUCK_ODD
                 .first()
                 .map(|&d| load_piece(root, d, images, false)),
+            falling_block: images.add(load_image(root, "props/falling_block.rgba", false)),
+            propane_barrel: images.add(load_image(root, "props/propane_barrel.rgba", false)),
+            roof_block: images.add(load_image(root, "props/roof_block.rgba", false)),
         }
     }
 }

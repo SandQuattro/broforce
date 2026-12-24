@@ -13,11 +13,6 @@ pub const TILE: f32 = 16.0;
 /// `CameraController.DefaultHalfWidth`: horizontal half extent in world units.
 pub const VIEW_HALF_WIDTH: f32 = 227.0;
 
-/// Initial follow-camera position for `Level1a`:
-/// `SortOfFollow.ForcePosition(Map.FindStartLocation())` clamps x to 227 and
-/// starts at the y returned by the top-surface scan (168).
-pub const START_CAMERA: Vec2 = Vec2::new(VIEW_HALF_WIDTH, 168.0);
-
 // Unity z values (prefab SpriteSM z + placement z) mapped to Bevy depth:
 // the original draws higher z farther back, Bevy draws higher z in front.
 // Original: sky 216, scatter clouds 95..98, parallax3 79..80, cloud doodads

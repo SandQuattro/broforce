@@ -22,7 +22,9 @@ use crate::terrain::{OneWayPlatform, OneWayPlatforms, TerrainGrid, Z_FOREGROUND_
 
 const MAX_DT: f32 = 0.0334;
 const TRUCK_Z: f32 = Z_FOREGROUND_DOODADS - 0.4;
+#[cfg(test)]
 const TARGET_X: f32 = 80.0;
+#[cfg(test)]
 const START_Y: f32 = 168.0;
 
 /// Horizontal jagged level-start wipe (`Fader.FadeHorizontalSwipe`,
@@ -132,13 +134,19 @@ impl GoClips {
     }
 }
 
-/// Spawns the truck at `destinationX - 24` and installs the Go audio clips.
-pub fn spawn_intro(commands: &mut Commands, art: &L1TerrainSprites, go: GoClips) {
+/// Spawns the truck at `destination - (24, 0)` and installs the Go audio clips.
+/// `destination` comes dynamically from `LevelData::truck_start()` (`Map.FindStartLocation`).
+pub fn spawn_intro(
+    commands: &mut Commands,
+    art: &L1TerrainSprites,
+    go: GoClips,
+    destination: Vec2,
+) {
     let (Some(even), Some(odd)) = (&art.truck, &art.truck_odd) else {
         return;
     };
-    let x = TARGET_X - 24.0;
-    let y = START_Y;
+    let x = destination.x - 24.0;
+    let y = destination.y;
     commands.spawn((
         Sprite {
             image: even.image.clone(),
@@ -151,7 +159,7 @@ pub fn spawn_intro(commands: &mut Commands, art: &L1TerrainSprites, go: GoClips)
             y,
             x_vel: 0.0,
             y_vel: 0.0,
-            destination_x: TARGET_X,
+            destination_x: destination.x,
             entering: true,
             frame_counter: 0.0,
             frame: 0,

@@ -317,10 +317,12 @@ pub fn initial_cell_hp(raw: u8) -> i32 {
     match raw {
         1 | 43 => 4,  // Earth / CaveEarth
         4 | 18 => 3,  // Bridge / Wood
+        12 | 20 => 4, // FallingBlock / Roof
+        19 => 6,      // Tyre
         2 | 21 => 10, // Stone / Brick / CaveRock
         8 => 24,      // BrickBlockBig
-        16 => 1,      // Barrel
-        _ => 0,       // Empty or indestructible ladder (6)
+        16 | 17 => 1, // Barrel / PropaneBarrel
+        _ => 0,       // Empty, indestructible ladder (6), or Steel (13)
     }
 }
 
@@ -371,10 +373,10 @@ pub fn damage_terrain_cell(
         return CellDamageResult::None;
     }
     let raw = grid.cells[y][x];
-    if raw == 0 || raw == 6 {
+    if raw == 0 || raw == 6 || raw == 13 {
         return CellDamageResult::None;
     }
-    if raw == 16 {
+    if raw == 16 || raw == 17 {
         grid.cells[y][x] = 0;
         health.hp[y][x] = 0;
         return CellDamageResult::IgnitedBarrel;
@@ -451,8 +453,13 @@ impl TerrainGrid {
             7 => 3,
             8 => 18,
             9 => 8,
+            12 => 22, // FallingBlock
+            13 => 48, // Steel (indestructible)
             16 => 26,
+            17 => 27, // PropaneBarrel
             18 => 33,
+            19 => 34, // Tyre
+            20 => 35, // Roof
             21 => 42,
             43 => 69,
             _ => 4,
@@ -482,8 +489,13 @@ impl TerrainGrid {
             7 => 3,
             8 => 18,
             9 => 8,
+            12 => 22,
+            13 => 48,
             16 => 26,
+            17 => 27,
             18 => 33,
+            19 => 34,
+            20 => 35,
             21 => 42,
             43 => 2,
             _ => 4,
@@ -1544,7 +1556,7 @@ pub fn carve_terrain_circle(
                 continue;
             }
             let raw = grid.cells[y as usize][x as usize];
-            if raw == 0 || raw == 6 {
+            if raw == 0 || raw == 6 || raw == 13 {
                 continue;
             }
             let cell = Vec2::new(x as f32 * TILE, y as f32 * TILE);
@@ -1555,17 +1567,61 @@ pub fn carve_terrain_circle(
                 out.changed = true;
                 match raw {
                     1 | 43 => out.dirt = true,
-                    2 | 8 | 21 => out.stone = true,
-                    4 | 16 | 18 => out.wood = true,
+                    2 | 8 | 12 | 21 => out.stone = true,
+                    4 | 16 | 17 | 18 | 20 => out.wood = true,
                     _ => {}
                 }
                 if raw == 16 {
                     out.barrels.push((cell, variants[x as usize][y as usize]));
+                } else if raw == 17 {
+                    out.barrels.push((cell, 2));
                 }
             }
         }
     }
     out
+}
+
+/// When the hero steps onto a `TerrainType::FallingBlock` (`raw == 12`) slab,
+/// disturb it (`FallingBlock.shakeTime = 0.5 s`) so it shakes and drops into a
+/// physical crushing `FallingBlock` chunk!
+pub fn update_falling_slabs(
+    grid: Res<TerrainGrid>,
+    mut pending: ResMut<PendingBlockCollapse>,
+    mut vfx: Option<ResMut<Messages<crate::vfx::VfxEvent>>>,
+    player_q: Query<(&crate::player::Player, &Transform)>,
+) {
+    let Ok((player, tf)) = player_q.single() else {
+        return;
+    };
+    if !player.grounded {
+        return;
+    }
+    let feet = tf.translation.truncate() - Vec2::new(0.0, crate::player::SPRITE_OFFSET_Y);
+    let ty = ((feet.y - 1.0 + TILE * 0.5) / TILE).floor() as i32;
+    let tx0 = ((feet.x - 4.0 + TILE * 0.5) / TILE).floor() as i32;
+    let tx1 = ((feet.x + 4.0 + TILE * 0.5) / TILE).floor() as i32;
+    for tx in tx0..=tx1 {
+        if grid.raw(tx, ty) == 12 {
+            let (ux, uy) = (tx as usize, ty as usize);
+            if !pending.queue.iter().any(|c| c.x == ux && c.y == uy) {
+                pending.queue.push(BlockCollapse {
+                    x: ux,
+                    y: uy,
+                    timer: 0.45,
+                    chance: 1.0,
+                    below_raw: 12,
+                });
+                crate::vfx::emit_vfx(
+                    &mut vfx,
+                    crate::vfx::VfxEvent::CeilingDebris {
+                        pos: Vec2::new(ux as f32 * TILE, uy as f32 * TILE),
+                        stone: true,
+                    },
+                );
+            }
+        }
+    }
 }
 
 /// Re-renders all terrain after `destroy_terrain_circle` cleared cells.
@@ -1722,16 +1778,97 @@ pub fn spawn_terrain(
                     }
                 }
                 8 => spawn_big_block(commands, grid, art, x, y, &mut rng, &mut seq),
+                12 => {
+                    seq += 1;
+                    commands.spawn((
+                        Sprite {
+                            image: art.falling_block.clone(),
+                            custom_size: Some(Vec2::splat(TILE)),
+                            ..default()
+                        },
+                        Transform::from_xyz(cell.x, cell.y, Z_TERRAIN + seq as f32 * Z_UNIQUE_STEP),
+                        TerrainPiece,
+                    ));
+                }
+                13 => {
+                    // Indestructible steel block (rendered with dark-tinted big brick).
+                    if let Some(piece) = sets.brick_body.solid_deeps.first() {
+                        seq += 1;
+                        commands.spawn((
+                            Sprite {
+                                image: piece.image.clone(),
+                                color: Color::srgb(0.55, 0.60, 0.68),
+                                custom_size: Some(Vec2::splat(TILE)),
+                                ..default()
+                            },
+                            Transform::from_xyz(
+                                cell.x,
+                                cell.y,
+                                Z_TERRAIN + seq as f32 * Z_UNIQUE_STEP,
+                            ),
+                            TerrainPiece,
+                        ));
+                    }
+                }
                 16 => {
                     let variant = barrel_variants[x][y];
                     if let Some(piece) = sets.barrels.get(variant) {
                         spawn_piece(commands, piece, cell, Z_TERRAIN, &mut seq);
                     }
                 }
+                17 => {
+                    // `PropaneBlock`: 16x32 vertical propane tank (`offset_y = +8`).
+                    seq += 1;
+                    commands.spawn((
+                        Sprite {
+                            image: art.propane_barrel.clone(),
+                            custom_size: Some(Vec2::new(TILE, TILE * 2.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(
+                            cell.x,
+                            cell.y + TILE * 0.5,
+                            Z_TERRAIN + seq as f32 * Z_UNIQUE_STEP,
+                        ),
+                        TerrainPiece,
+                    ));
+                }
                 18 => {
                     if let Some(piece) = sets.wood.first() {
                         spawn_piece(commands, piece, cell, Z_TERRAIN, &mut seq);
                     }
+                }
+                19 => {
+                    // Bouncy tyre block.
+                    if let Some(piece) = sets.wood.first() {
+                        seq += 1;
+                        commands.spawn((
+                            Sprite {
+                                image: piece.image.clone(),
+                                color: Color::srgb(0.18, 0.19, 0.22),
+                                custom_size: Some(Vec2::splat(TILE)),
+                                ..default()
+                            },
+                            Transform::from_xyz(
+                                cell.x,
+                                cell.y,
+                                Z_TERRAIN + seq as f32 * Z_UNIQUE_STEP,
+                            ),
+                            TerrainPiece,
+                        ));
+                    }
+                }
+                20 => {
+                    seq += 1;
+                    commands.spawn((
+                        Sprite {
+                            image: art.roof_block.clone(),
+                            custom_size: Some(Vec2::splat(TILE)),
+                            ..default()
+                        },
+                        Transform::from_xyz(cell.x, cell.y, Z_TERRAIN + seq as f32 * Z_UNIQUE_STEP),
+                        TerrainPiece,
+                    ));
                 }
                 21 => dirt_show_foreground(
                     commands,
@@ -2135,11 +2272,13 @@ mod tests {
             width: 8,
             height: 5,
             spawn_tile: (0, 1),
+            meta: crate::level::LevelMeta::default(),
             fg_lines: vec![],
             bg_lines: vec![],
             raw_terrain: raw.clone(),
             raw_back: vec![vec![0u8; 8]; 5],
             doodads: vec![],
+            triggers: vec![],
         };
         let mut grid = TerrainGrid::from_level(&level);
         let initial_v2 = barrel_variant_at(&grid, Some(&level), 5, 1);

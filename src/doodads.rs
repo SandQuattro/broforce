@@ -63,6 +63,10 @@ pub struct DoodadSprites {
     pub satan: Handle<Image>,
     pub mook_body: Handle<Image>,
     pub mook_gun: Handle<Image>,
+    pub mook_suicide: Handle<Image>,
+    pub mook_big: Handle<Image>,
+    pub mook_parachute: Handle<Image>,
+    pub propane_barrel: Handle<Image>,
     pub bullet: Handle<Image>,
     pub saveme_sheet: Handle<Image>,
     pub hobro_sheet: Handle<Image>,
@@ -84,6 +88,10 @@ impl DoodadSprites {
             satan: load("enemies/satan_body.rgba", images),
             mook_body: load("enemies/mook_body.rgba", images),
             mook_gun: load("enemies/mook_gun.rgba", images),
+            mook_suicide: load("props/mook_suicide.rgba", images),
+            mook_big: load("props/mook_big.rgba", images),
+            mook_parachute: load("props/mook_parachute.rgba", images),
+            propane_barrel: load("props/propane_barrel.rgba", images),
             bullet: load("bros/rambro_bullet.rgba", images),
             saveme_sheet: load("env/l1/cage_saveme_sheet.rgba", images),
             hobro_sheet: load("props/hobro_sheet.rgba", images),
@@ -163,10 +171,37 @@ pub struct Mook {
 #[derive(Component)]
 pub struct MookGun;
 
-/// Extended Mook runtime state for panic, burning, fire spread (`BurnOthers`),
-/// floor-collapse reaction, and fall damage (`Mook.FallDamage`).
+#[derive(Component)]
+pub struct MookParachute;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MookKind {
+    #[default]
+    Regular,
+    /// `MookSuicide`: sprints toward the hero flashing red/white and detonates
+    /// in a 40 px suicide blast (`MookSuicide.range = 40f`).
+    Suicide,
+    /// `MookBigGuy`: heavy bruiser (8 HP, 36x32 sheet, rapid 3-round bursts).
+    BigGuy,
+}
+
+/// Jet-propelled flying propane tank (`PropaneBlock.Launch`, `flyingTime = 1.25 s`).
+#[derive(Component, Debug, Clone)]
+pub struct PropaneRocket {
+    pub vel_y: f32,
+    pub timer: f32,
+    pub smoke_tick: f32,
+}
+
+/// Extended Mook runtime state for enemy kind, parachute descent, panic,
+/// burning, fire spread (`BurnOthers`), floor-collapse reaction, and fall damage.
 #[derive(Component, Default, Debug, Clone)]
 pub struct MookExtra {
+    pub kind: MookKind,
+    pub hp: i32,
+    pub parachute: Option<Entity>,
+    pub flash_timer: f32,
+    pub suicide_armed: bool,
     pub panic: f32,
     pub panic_dir: f32,
     pub burning: f32,
@@ -248,14 +283,26 @@ pub fn spawn_doodads(
     grid: &TerrainGrid,
     level: &LevelData,
 ) {
-    // The rightmost checkpoint guards the Satan finale and summons the
-    // extraction helicopter once activated.
-    let final_cp_x = level
+    // The checkpoint guarding the Satan finale (closest to `PureEvil`, or
+    // rightmost checkpoint if no Satan exists) summons the extraction chopper.
+    let satan_pos = level
+        .doodads
+        .iter()
+        .find(|d| d.dtype == 4)
+        .map(|d| Vec2::new(d.x as f32, d.y as f32));
+    let final_cp = level
         .doodads
         .iter()
         .filter(|d| d.dtype == 3)
-        .map(|d| d.x)
-        .max();
+        .min_by(|a, b| match satan_pos {
+            Some(sp) => {
+                let da = Vec2::new(a.x as f32, a.y as f32).distance_squared(sp);
+                let db = Vec2::new(b.x as f32, b.y as f32).distance_squared(sp);
+                da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
+            }
+            None => b.x.cmp(&a.x),
+        })
+        .map(|d| (d.x, d.y));
     for d in &level.doodads {
         let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
         match d.dtype {
@@ -266,13 +313,38 @@ pub fn spawn_doodads(
                     terrain,
                     d,
                     pos,
-                    final_cp_x == Some(d.x),
+                    final_cp == Some((d.x, d.y)),
                 );
             }
             4 => spawn_pure_evil(commands, sprites, pos, ground_top_at(grid, pos)),
-            5 => spawn_mook(commands, sprites, pos, ground_top_at(grid, pos)),
+            5 => {
+                let kind = pick_mook_kind(d, level);
+                let gy = ground_top_at(grid, pos);
+                spawn_mook_entity(commands, sprites, Vec2::new(pos.x, gy), kind, false, false);
+            }
             _ => {}
         }
+    }
+}
+
+/// Deterministic enemy variant roll matching `MapData`'s `suicideMookSpawnProbability`
+/// and `bigMookSpawnProbability`.
+fn pick_mook_kind(d: &Doodad, level: &LevelData) -> MookKind {
+    if d.variation == 1 {
+        return MookKind::Suicide;
+    }
+    if d.variation == 2 {
+        return MookKind::BigGuy;
+    }
+    let roll = (d.variant_index(1000) as f32) / 1000.0;
+    if level.meta.suicide_mook_prob > 0.0 && roll < level.meta.suicide_mook_prob {
+        MookKind::Suicide
+    } else if level.meta.big_mook_prob > 0.0
+        && roll < level.meta.suicide_mook_prob + level.meta.big_mook_prob
+    {
+        MookKind::BigGuy
+    } else {
+        MookKind::Regular
     }
 }
 
@@ -478,16 +550,30 @@ fn spawn_mook_corpse(
     ));
 }
 
-fn spawn_mook(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2, ground_y: f32) {
+/// Spawns a Mook (`Regular`, `Suicide`, or `BigGuy`), optionally dropping in
+/// under a visible `Parachute` canopy (`SpawnMooks` triggers in `Level2b`/`Level2`).
+pub fn spawn_mook_entity(
+    commands: &mut Commands,
+    sprites: &DoodadSprites,
+    feet: Vec2,
+    kind: MookKind,
+    parachute: bool,
+    alerted: bool,
+) -> Entity {
+    let (sheet, frame_w, hp) = match kind {
+        MookKind::Regular => (sprites.mook_body.clone(), 32.0, 1),
+        MookKind::Suicide => (sprites.mook_suicide.clone(), 32.0, 1),
+        MookKind::BigGuy => (sprites.mook_big.clone(), 36.0, 8),
+    };
     let body = commands
         .spawn((
             Sprite {
-                image: sprites.mook_body.clone(),
-                rect: Some(frame_rect(0, 0, 32.0)),
-                custom_size: Some(Vec2::splat(32.0)),
+                image: sheet,
+                rect: Some(Rect::new(0.0, 0.0, frame_w, 32.0)),
+                custom_size: Some(Vec2::new(frame_w, 32.0)),
                 ..default()
             },
-            Transform::from_xyz(pos.x, ground_y + SPRITE_OFFSET_Y, Z_ENEMY),
+            Transform::from_xyz(feet.x, feet.y + SPRITE_OFFSET_Y, Z_ENEMY),
         ))
         .id();
     let gun = commands
@@ -498,22 +584,36 @@ fn spawn_mook(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2, groun
                 custom_size: Some(Vec2::splat(32.0)),
                 ..default()
             },
-            Transform::from_xyz(pos.x, ground_y + SPRITE_OFFSET_Y, Z_ENEMY + 0.1),
+            Transform::from_xyz(feet.x, feet.y + SPRITE_OFFSET_Y, Z_ENEMY + 0.1),
             Visibility::Hidden,
             MookGun,
         ))
         .id();
+    let para_entity = parachute.then(|| {
+        commands
+            .spawn((
+                Sprite {
+                    image: sprites.mook_parachute.clone(),
+                    rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+                    custom_size: Some(Vec2::splat(32.0)),
+                    ..default()
+                },
+                Transform::from_xyz(feet.x, feet.y + SPRITE_OFFSET_Y + 20.0, Z_ENEMY - 0.1),
+                MookParachute,
+            ))
+            .id()
+    });
     let mook = Mook {
         vel: Vec2::ZERO,
         facing: -1.0,
-        grounded: true,
+        grounded: !parachute,
         frame: 0,
         frame_counter: 0.0,
         gun_frame: 0,
-        fire_timer: 0.6,
+        fire_timer: if alerted { 0.3 } else { 0.6 },
         fire_anim: 0.0,
         alive: true,
-        home_x: pos.x,
+        home_x: feet.x,
         patrol_dir: 1.0,
         gun,
         stun: 0.0,
@@ -521,11 +621,15 @@ fn spawn_mook(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2, groun
     commands.entity(body).insert((
         mook,
         MookExtra {
-            was_grounded: true,
-            fall_start_y: ground_y,
+            kind,
+            hp,
+            parachute: para_entity,
+            was_grounded: !parachute,
+            fall_start_y: feet.y,
             ..Default::default()
         },
     ));
+    body
 }
 
 fn feet_of(transform: &Transform, offset_y: f32) -> Vec2 {
@@ -862,34 +966,70 @@ pub fn resolve_doodad_hits(
                             },
                         );
                     } else {
-                        mook.alive = false;
                         let mpos = tf.translation.truncate();
-                        let dir = if bullet.vel.x.abs() > 1.0 {
-                            bullet.vel.x.signum()
+                        let mut survived = false;
+                        let mut is_suicide = false;
+                        if let Some(ex) = extra.as_deref_mut() {
+                            is_suicide = ex.kind == MookKind::Suicide;
+                            if ex.hp > 1 {
+                                ex.hp -= bullet.def.damage.max(1);
+                                if ex.hp > 0 {
+                                    survived = true;
+                                }
+                            }
+                        }
+                        if survived {
+                            emit_sfx(&mut sfx, Sfx::GibSplat);
+                            emit_vfx(
+                                &mut vfx,
+                                VfxEvent::BloodBurst {
+                                    pos: mpos,
+                                    count: 4,
+                                    big: false,
+                                },
+                            );
                         } else {
-                            -mook.facing
-                        };
-                        let impulse =
-                            Vec2::new(dir * (140.0 + bullet.def.damage as f32 * 18.0), 130.0);
-                        spawn_mook_corpse(
-                            &mut commands,
-                            sprites.as_deref(),
-                            mpos,
-                            impulse,
-                            mook.facing,
-                        );
-                        commands.entity(entity).try_despawn();
-                        commands.entity(mook.gun).try_despawn();
-                        emit_sfx(&mut sfx, Sfx::MookDeath);
-                        emit_sfx(&mut sfx, Sfx::GibSplat);
-                        emit_vfx(
-                            &mut vfx,
-                            VfxEvent::BloodBurst {
-                                pos: mpos,
-                                count: 8,
-                                big: false,
-                            },
-                        );
+                            mook.alive = false;
+                            if let Some(para) =
+                                extra.as_deref_mut().and_then(|e| e.parachute.take())
+                            {
+                                commands.entity(para).try_despawn();
+                            }
+                            let dir = if bullet.vel.x.abs() > 1.0 {
+                                bullet.vel.x.signum()
+                            } else {
+                                -mook.facing
+                            };
+                            let impulse =
+                                Vec2::new(dir * (140.0 + bullet.def.damage as f32 * 18.0), 130.0);
+                            if is_suicide {
+                                booms.write(crate::player::Explosion {
+                                    pos: mpos,
+                                    radius: 40.0,
+                                    damage: 30,
+                                });
+                            } else {
+                                spawn_mook_corpse(
+                                    &mut commands,
+                                    sprites.as_deref(),
+                                    mpos,
+                                    impulse,
+                                    mook.facing,
+                                );
+                            }
+                            commands.entity(entity).try_despawn();
+                            commands.entity(mook.gun).try_despawn();
+                            emit_sfx(&mut sfx, Sfx::MookDeath);
+                            emit_sfx(&mut sfx, Sfx::GibSplat);
+                            emit_vfx(
+                                &mut vfx,
+                                VfxEvent::BloodBurst {
+                                    pos: mpos,
+                                    count: 8,
+                                    big: false,
+                                },
+                            );
+                        }
                     }
                     any_hit = true;
                     hit_pos = sp;
@@ -1215,6 +1355,7 @@ pub fn update_mooks(
             Without<Player>,
             Without<Mook>,
             Without<MookGun>,
+            Without<MookParachute>,
         ),
     >,
     mut mook_q: Query<
@@ -1225,12 +1366,33 @@ pub fn update_mooks(
             &mut Transform,
             &mut Sprite,
         ),
-        (With<Mook>, Without<MookGun>, Without<Player>),
+        (
+            With<Mook>,
+            Without<MookGun>,
+            Without<MookParachute>,
+            Without<Player>,
+        ),
     >,
     mut gun_q: Query<
         (&mut Transform, &mut Sprite, &mut Visibility),
-        (With<MookGun>, Without<Mook>, Without<Player>),
+        (
+            With<MookGun>,
+            Without<Mook>,
+            Without<MookParachute>,
+            Without<Player>,
+        ),
     >,
+    mut para_q: Query<
+        &mut Transform,
+        (
+            With<MookParachute>,
+            Without<Mook>,
+            Without<MookGun>,
+            Without<Player>,
+            Without<crate::player::HologramDecoy>,
+        ),
+    >,
+    mut booms: Option<ResMut<Messages<crate::player::Explosion>>>,
 ) {
     if clock.cutscene.is_some_and(|c| c.active)
         || clock.fail.is_some_and(|f| f.active)
@@ -1379,10 +1541,50 @@ pub fn update_mooks(
             Some(p) => (true, p.x - pos.x),
             None => (false, 0.0),
         };
+        let kind = extra.as_deref().map(|e| e.kind).unwrap_or_default();
+        let on_chute = extra.as_deref().is_some_and(|e| e.parachute.is_some());
         let mut dir = 0.0;
         let mut speed_mult = 1.0;
+        let mut detonate_suicide = false;
         if stunned {
             // FlashBang / Freeze stun: stand still, no firing.
+        } else if kind == MookKind::Suicide
+            && (alert || extra.as_deref().is_some_and(|e| e.suicide_armed))
+        {
+            // `MookSuicide`: screams, flashes red/white, charges hero at ~3x speed,
+            // and detonates in a 40 px blast within 18 px!
+            speed_mult = 2.95;
+            if let Some(ex) = extra.as_deref_mut() {
+                if !ex.suicide_armed {
+                    ex.suicide_armed = true;
+                    emit_sfx(&mut sfx, Sfx::MookAlert);
+                    emit_vfx(
+                        &mut vfx,
+                        VfxEvent::AlertBubble {
+                            pos: pos + Vec2::new(0.0, 28.0),
+                        },
+                    );
+                }
+                ex.flash_timer += dt;
+                sprite.color = if ((ex.flash_timer * 14.0) as i32) % 2 == 0 {
+                    Color::srgb(1.0, 0.32, 0.28)
+                } else {
+                    Color::WHITE
+                };
+            }
+            if alert {
+                if dx.abs() > 2.0 {
+                    mook.facing = dx.signum();
+                }
+                if dx.abs() <= 18.0 && target.is_some_and(|t| (t.y - pos.y).abs() < 26.0) {
+                    detonate_suicide = true;
+                }
+            }
+            dir = if mook.facing != 0.0 {
+                mook.facing
+            } else {
+                -1.0
+            };
         } else if panicking || burning {
             speed_mult = 1.45;
             if let Some(ex) = extra.as_deref_mut() {
@@ -1409,8 +1611,30 @@ pub fn update_mooks(
             }
         }
 
-        // Gravity + movement against terrain.
-        mook.vel.y = (mook.vel.y - MOOK_GRAVITY * dt).max(MOOK_MAX_FALL);
+        if detonate_suicide {
+            mook.alive = false;
+            if let Some(para) = extra.as_deref_mut().and_then(|e| e.parachute.take()) {
+                commands.entity(para).try_despawn();
+            }
+            commands.entity(entity).try_despawn();
+            commands.entity(mook.gun).try_despawn();
+            if let Some(b) = booms.as_deref_mut() {
+                b.write(crate::player::Explosion {
+                    pos: pos + Vec2::new(0.0, 10.0),
+                    radius: 40.0,
+                    damage: 30,
+                });
+            }
+            emit_sfx(&mut sfx, Sfx::MookDeath);
+            continue;
+        }
+
+        // Gravity (gentle -48 px/s while parachuting) + movement against terrain.
+        if on_chute {
+            mook.vel.y = (mook.vel.y - MOOK_GRAVITY * 0.25 * dt).max(-48.0);
+        } else {
+            mook.vel.y = (mook.vel.y - MOOK_GRAVITY * dt).max(MOOK_MAX_FALL);
+        }
         let target_vx = dir * MOOK_SPEED * speed_mult;
         let accel = 260.0 * dt;
         mook.vel.x = if mook.vel.x < target_vx {
@@ -1520,10 +1744,30 @@ pub fn update_mooks(
         } else {
             (0, 0)
         };
-        sprite.rect = Some(frame_rect(body_col, body_row, 32.0));
+        // Detach parachute canopy once the Mook touches solid ground.
+        if let Some(ex) = extra.as_deref_mut()
+            && let Some(para) = ex.parachute
+        {
+            if mook.grounded {
+                commands.entity(para).try_despawn();
+                ex.parachute = None;
+                ex.fall_start_y = moved.y;
+            } else if let Ok(mut ptf) = para_q.get_mut(para) {
+                ptf.translation.x = moved.x;
+                ptf.translation.y = moved.y + SPRITE_OFFSET_Y + 20.0;
+            }
+        }
 
-        // Gun + firing animation when the player is in sight (not while panicking/burning).
-        if alert && !stunned && !panicking && !burning {
+        let frame_w = if kind == MookKind::BigGuy { 36.0 } else { 32.0 };
+        sprite.rect = Some(Rect::new(
+            body_col as f32 * frame_w,
+            body_row as f32 * 32.0,
+            (body_col + 1) as f32 * frame_w,
+            (body_row + 1) as f32 * 32.0,
+        ));
+
+        // Gun + firing animation when the player is in sight (Suicide Mooks charge instead of shooting).
+        if alert && kind != MookKind::Suicide && !stunned && !panicking && !burning {
             mook.fire_timer -= dt;
             if mook.fire_timer <= 0.0 {
                 mook.fire_timer = 0.9;
@@ -2026,11 +2270,41 @@ pub fn apply_explosions(
             }
         }
         for (pos, variant) in carved.barrels {
-            // 2 = propane (larger blast), 1 = oil (leaves burning patches).
-            let (radius, fire) = match variant {
-                2 => (64.0, false),
-                1 => (48.0, true),
-                _ => (48.0, false),
+            if variant == 2 {
+                // `PropaneBlock.Launch`: rockets upward for 1.25 s before exploding!
+                if let Some(sp) = sprites.as_deref() {
+                    commands.spawn((
+                        PropaneRocket {
+                            vel_y: 80.0,
+                            timer: 1.25,
+                            smoke_tick: 0.0,
+                        },
+                        Sprite {
+                            image: sp.propane_barrel.clone(),
+                            custom_size: Some(Vec2::new(TILE, TILE * 2.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(pos.x, pos.y + 8.0, Z_DOODAD + 2.0),
+                    ));
+                    emit_sfx(&mut sfx, Sfx::Rocket);
+                } else {
+                    commands.spawn((
+                        crate::player::BarrelExplosion {
+                            timer: 0.15,
+                            radius: 64.0,
+                            damage: 25,
+                            fire: false,
+                        },
+                        Transform::from_xyz(pos.x, pos.y, 0.0),
+                    ));
+                }
+                continue;
+            }
+            // 1 = oil (leaves burning patches), 0 = standard explosive barrel.
+            let (radius, fire) = if variant == 1 {
+                (48.0, true)
+            } else {
+                (48.0, false)
             };
             commands.spawn((
                 crate::player::BarrelExplosion {
@@ -2185,6 +2459,77 @@ impl FirePatch {
             damage_tick: 0.15,
             spread_timer: 0.65,
             spread_left,
+        }
+    }
+}
+
+/// Steps jet-propelled [`PropaneRocket`] cylinders (`PropaneBlock.Update`):
+/// accelerates upward for `1.25 s`, spewing smoke & sparks, smashing through
+/// overhead blocks and Mooks, and detonating in a massive 64 px blast!
+#[allow(clippy::too_many_arguments)]
+pub fn update_propane_rockets(
+    mut commands: Commands,
+    time: Res<Time>,
+    cutscene: Option<Res<CutsceneState>>,
+    fail: Option<Res<crate::flow::MissionFail>>,
+    mut grid: ResMut<TerrainGrid>,
+    mut terrain_hp: Option<ResMut<crate::terrain::TerrainHealth>>,
+    mut dirty: Option<ResMut<crate::terrain::TerrainDirty>>,
+    mut booms: Option<ResMut<Messages<crate::player::Explosion>>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    mut rockets: Query<(Entity, &mut PropaneRocket, &mut Transform)>,
+) {
+    if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
+        return;
+    }
+    let dt = time.delta_secs().clamp(0.0, 0.0334);
+    for (ent, mut rk, mut tf) in &mut rockets {
+        rk.timer -= dt;
+        rk.vel_y = (rk.vel_y + 380.0 * dt).min(420.0);
+        tf.translation.y += rk.vel_y * dt;
+        rk.smoke_tick -= dt;
+        if rk.smoke_tick <= 0.0 {
+            rk.smoke_tick = 0.04;
+            let tail = tf.translation.truncate() - Vec2::new(0.0, 14.0);
+            emit_vfx(&mut vfx, VfxEvent::RocketSmoke { pos: tail });
+            emit_vfx(&mut vfx, VfxEvent::BarrelSparks { pos: tail });
+        }
+        let tip = tf.translation.truncate() + Vec2::new(0.0, 14.0);
+        let tx = ((tip.x + TILE * 0.5) / TILE).floor() as i32;
+        let ty = ((tip.y + TILE * 0.5) / TILE).floor() as i32;
+        let hit_ceiling = if tx >= 0
+            && ty >= 0
+            && (tx as usize) < grid.width
+            && (ty as usize) < grid.height
+            && grid.is_solid(tx, ty)
+        {
+            if let Some(hp) = terrain_hp.as_deref_mut() {
+                let res = crate::terrain::damage_terrain_cell(
+                    &mut grid,
+                    hp,
+                    tx as usize,
+                    ty as usize,
+                    10,
+                );
+                if matches!(res, crate::terrain::CellDamageResult::Destroyed(_))
+                    && let Some(d) = dirty.as_deref_mut()
+                {
+                    d.0 = true;
+                }
+            }
+            true
+        } else {
+            false
+        };
+        if rk.timer <= 0.0 || hit_ceiling {
+            commands.entity(ent).try_despawn();
+            if let Some(b) = booms.as_deref_mut() {
+                b.write(crate::player::Explosion {
+                    pos: tf.translation.truncate(),
+                    radius: 64.0,
+                    damage: 35,
+                });
+            }
         }
     }
 }
@@ -3991,6 +4336,10 @@ mod tests {
             satan: Handle::default(),
             mook_body: Handle::default(),
             mook_gun: Handle::default(),
+            mook_suicide: Handle::default(),
+            mook_big: Handle::default(),
+            mook_parachute: Handle::default(),
+            propane_barrel: Handle::default(),
             bullet: Handle::default(),
             saveme_sheet: Handle::default(),
             hobro_sheet: Handle::default(),
