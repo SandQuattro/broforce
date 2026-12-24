@@ -213,6 +213,7 @@ def extract_extra_scene_vfx(app_path: Path) -> None:
         "propaneTankl": ("props/propane_barrel.rgba", (0, 32, 16, 64)),
         "Gazibo": ("props/roof_block.rgba", (64, 16, 80, 32)),
         "Steel": ("props/steel_block.rgba", (0, 0, 16, 16)),
+        "Whip": ("props/indiana_whip_rope.rgba", None),
     }
     env_all = UnityPy.load(str(sa))
     for obj in env_all.objects:

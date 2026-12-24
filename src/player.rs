@@ -24,8 +24,9 @@ use crate::level::LevelData;
 use crate::parallax::{ParallaxCamera, TILE, VIEW_HALF_WIDTH};
 use crate::terrain::{
     CellDamageResult, OneWayPlatforms, TerrainGrid, TerrainHealth, collides_solid_centered,
-    damage_terrain_cell, land_on_one_way_platforms, move_and_collide, standing_on_one_way_platform,
-    standing_on_solid, sweep_hit_solid_cell, sweep_solid_centered,
+    damage_terrain_cell, land_on_one_way_platforms, move_and_collide, schedule_bridge_crumble,
+    schedule_collapse_above, standing_on_one_way_platform, standing_on_solid, sweep_hit_solid_cell,
+    sweep_solid_centered,
 };
 use crate::vfx::{CameraShake, VfxEvent, emit_vfx};
 
@@ -96,6 +97,18 @@ pub struct TimeSlow {
     pub timer: f32,
 }
 
+/// `IndianaBrones` (`id=12`) whip state machine (`WhipState` + `whippingAnimation`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WhipPhase {
+    #[default]
+    Inactive,
+    /// 8-frame `64x64` overhead whip coil/crack (`12_gun.rgba` row `y = 64..128`,
+    /// `0.02 s` per frame). Frame `2` runs `StartWhip()`; frame `0` runs `UseWhip()`.
+    Windup,
+    /// `WhipState.Attached`: grappling and swinging from an overhead block.
+    Attached,
+}
+
 /// Active per-bro timed special forms/modes (`Brominator` T-800 Metal Mode +
 /// minigun spin-up/recoil, `Brobocop` Auto-9 charge-up burst, `Brodator`
 /// Stealth Cloak, `Broniversal` Serum, `Ash` Chainsaw Rampage, `Anderbro`
@@ -153,6 +166,26 @@ pub struct ActiveSpecialBuffs {
     /// `Brodator` (26): hold-to-charge throwing spear (`0..=0.55s`).
     pub spear_charging: bool,
     pub spear_charge_time: f32,
+    /// `IndianaBrones` (12): authentic whip windup, wall-clipped crack, and
+    /// overhead block pendulum swing (`IndianaBrones.cs`).
+    pub whip_phase: WhipPhase,
+    pub whip_gun_frame: i32,
+    pub whip_gun_counter: f32,
+    pub whip_last_time: f32,
+    pub whip_from_jump: bool,
+    pub whip_hit_point: Vec2,
+    pub whip_hit_cell: Option<(usize, usize)>,
+    pub whip_attach_cell: Option<(usize, usize)>,
+    pub whip_dir: Vec2,
+    pub whip_extend_time: f32,
+    pub whip_draw_timer: f32,
+    pub whip_angle: f32,
+    pub whip_rot_speed: f32,
+    pub whip_range: f32,
+    pub whip_jump_swing_timer: f32,
+    pub whip_release_boost: f32,
+    pub whip_deflect_center: Vec2,
+    pub whip_deflect_half: f32,
 }
 
 impl ActiveSpecialBuffs {
@@ -194,6 +227,24 @@ impl ActiveSpecialBuffs {
         self.jetpack_fx_tick = 0.0;
         self.spear_charging = false;
         self.spear_charge_time = 0.0;
+        self.whip_phase = WhipPhase::Inactive;
+        self.whip_gun_frame = 0;
+        self.whip_gun_counter = 0.0;
+        self.whip_last_time = 1.0;
+        self.whip_from_jump = false;
+        self.whip_hit_point = Vec2::ZERO;
+        self.whip_hit_cell = None;
+        self.whip_attach_cell = None;
+        self.whip_dir = Vec2::X;
+        self.whip_extend_time = 0.0;
+        self.whip_draw_timer = 0.0;
+        self.whip_angle = 0.0;
+        self.whip_rot_speed = 0.0;
+        self.whip_range = 64.0;
+        self.whip_jump_swing_timer = 0.0;
+        self.whip_release_boost = 0.0;
+        self.whip_deflect_center = Vec2::ZERO;
+        self.whip_deflect_half = 0.0;
     }
 }
 
@@ -356,6 +407,11 @@ pub struct Player {
 
 #[derive(Component)]
 pub struct GunVisual;
+
+/// Dedicated visual entity for Indiana Brones's (`id=12`) extending wavy whip
+/// (`indierope.png`) and taut grapple swing rope (`Whip.png`).
+#[derive(Component)]
+pub struct IndianaWhipVisual;
 
 #[derive(Component)]
 pub struct Bullet {
@@ -680,6 +736,16 @@ pub fn spawn_player(
         Transform::from_xyz(spawn.x, spawn.y + SPRITE_OFFSET_Y, Z_PLAYER + 0.1),
         Visibility::Hidden,
     ));
+    commands.spawn((
+        IndianaWhipVisual,
+        Sprite {
+            image: sprites.special.clone().unwrap_or_default(),
+            custom_size: Some(Vec2::new(64.0, 8.0)),
+            ..default()
+        },
+        Transform::from_xyz(spawn.x, spawn.y + 8.0, Z_PLAYER + 0.05),
+        Visibility::Hidden,
+    ));
     // `Player1Bubble` is a child of the hero at local (1, 15) in original
     // feet-space; our transform is already feet + SPRITE_OFFSET_Y (15).
     commands.entity(body).with_children(|parent| {
@@ -716,6 +782,97 @@ pub struct PlayerFeedback<'w> {
     pub collapses: Option<ResMut<'w, crate::terrain::PendingBlockCollapse>>,
     pub platforms: Option<Res<'w, OneWayPlatforms>>,
     pub level: Option<Res<'w, LevelData>>,
+    pub shake: Option<ResMut<'w, crate::vfx::CameraShake>>,
+}
+
+const WHIP_RANGE: f32 = 128.0;
+const WHIP_MIN_RANGE: f32 = 18.0;
+const WHIP_OFFSET_Y: f32 = 8.0;
+
+fn raycast_solid_terrain(
+    grid: &TerrainGrid,
+    origin: Vec2,
+    dir: Vec2,
+    max_dist: f32,
+) -> Option<(Vec2, usize, usize)> {
+    let d = dir.normalize_or_zero();
+    if d.length_squared() < 1e-6 || max_dist <= 0.0 {
+        return None;
+    }
+    let steps = ((max_dist / 2.0).ceil() as usize).max(1);
+    for i in 2..=steps {
+        let dist = (i as f32 * 2.0).min(max_dist);
+        let p = origin + d * dist;
+        let col = ((p.x + TILE * 0.5) / TILE).floor() as i32;
+        let row = ((p.y + TILE * 0.5) / TILE).floor() as i32;
+        if grid.is_solid(col, row) {
+            return Some((p, col as usize, row as usize));
+        }
+    }
+    None
+}
+
+/// Exact `IndianaBrones.TryAttachToBlock` (`IndianaBrones.cs:1174-1251`):
+/// sweeps 45 rays around `(facing, 1).normalize()` and picks the best overhead
+/// solid block minimizing `distance + (1 - dot(diag, dir)) * 240`.
+fn try_attach_whip_to_block(
+    grid: &TerrainGrid,
+    origin: Vec2,
+    facing: f32,
+) -> Option<(Vec2, usize, usize)> {
+    let diag = Vec2::new(facing, 1.0).normalize();
+    let up_lim = Vec2::new(0.1 * facing, 1.0).normalize();
+    let fwd_lim = Vec2::new(facing, -0.1).normalize();
+    let mut best: Option<(f32, Vec2, usize, usize)> = None;
+    for i in 0..45 {
+        let target = if i % 2 != 0 { fwd_lim } else { up_lim };
+        let step_rad = (if i % 2 != 0 { 1.2 } else { 1.0 }) * (i as f32).to_radians();
+        let cur_ang = diag.y.atan2(diag.x);
+        let tgt_ang = target.y.atan2(target.x);
+        let mut diff = tgt_ang - cur_ang;
+        while diff > std::f32::consts::PI {
+            diff -= std::f32::consts::TAU;
+        }
+        while diff < -std::f32::consts::PI {
+            diff += std::f32::consts::TAU;
+        }
+        let ang = cur_ang + diff.clamp(-step_rad, step_rad);
+        let dir = Vec2::new(ang.cos(), ang.sin()).normalize();
+        let dot_45 = Vec2::new(dir.x.abs(), dir.y)
+            .dot(Vec2::splat(std::f32::consts::FRAC_1_SQRT_2))
+            .clamp(0.0, 1.0);
+        let max_range = (WHIP_RANGE + WHIP_RANGE * 0.3 * (dot_45 * 3.4 - 2.4)).clamp(36.0, 166.0);
+        if let Some((hit, col, row)) = raycast_solid_terrain(grid, origin, dir, max_range) {
+            let delta = hit - origin;
+            let dist = delta.length();
+            if dist < WHIP_MIN_RANGE || hit.y < origin.y - 4.0 {
+                continue;
+            }
+            let score = dist + (1.0 - diag.dot(delta / dist)) * 240.0;
+            if best.is_none_or(|b| score < b.0) {
+                best = Some((score, hit, col, row));
+            }
+        }
+    }
+    best.map(|(_, hit, col, row)| (hit, col, row))
+}
+
+fn detach_indiana_whip(player: &mut Player, b: &mut ActiveSpecialBuffs) {
+    let p0 = b.whip_hit_point - Vec2::new(b.whip_angle.sin(), b.whip_angle.cos()) * b.whip_range;
+    let next_ang = b.whip_angle + b.whip_rot_speed * 0.1;
+    let p1 = b.whip_hit_point - Vec2::new(next_ang.sin(), next_ang.cos()) * b.whip_range;
+    let dv = p1 - p0;
+    if b.whip_rot_speed.abs() > 0.05 {
+        player.vel.x = (dv.x * 9.0).clamp(-340.0, 340.0);
+        player.vel.y = if dv.y > 0.0 { dv.y * 15.0 } else { dv.y * 6.0 }.clamp(-360.0, 380.0);
+    }
+    if b.whip_range < WHIP_MIN_RANGE + 8.0 {
+        player.vel.y += 130.0;
+    }
+    b.whip_phase = WhipPhase::Inactive;
+    b.whip_attach_cell = None;
+    b.whip_rot_speed = 0.0;
+    b.whip_release_boost = 0.25;
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -914,11 +1071,89 @@ pub fn update_player(
         && !player.on_ladder
         && player.wall_dir == 0
     {
-        player.using_special = true;
-        player.special_thrown = false;
-        player.frame = 0;
-        player.frame_counter = 0.0;
-        player.frame_rate = SPECIAL_FRAME_RATE;
+        if skind == BroSpecialKind::IndianaRevolver {
+            // `IndianaBrones.PressSpecial` (`IndianaBrones.cs:1091-1127`):
+            // instant `.44 Magnum` shot (`BulletSnakeBroskin`: 800 px/s,
+            // damage 15, non-explosive piercing slug, recoil ±50/+50, shake 0.4)
+            // — works while running, jumping, or even swinging on the whip!
+            player.special_ammo = player.special_ammo.saturating_sub(1);
+            player.gun_frame = 3;
+            player.gun_counter = 0.0;
+            let sign = player.facing.signum();
+            let origin = pos + Vec2::new(sign * 14.0, 9.0);
+            let mut rdef = def.projectile;
+            rdef.damage = 15;
+            rdef.life = 0.5;
+            rdef.explode_range = 0.0;
+            rdef.max_penetrations = 8;
+            let pimage = sprites.projectile.clone().unwrap_or_default();
+            let vy = spread_next(&mut rng) * 0.5;
+            commands.spawn((
+                Bullet {
+                    vel: Vec2::new(sign * 800.0, vy),
+                    life: rdef.life,
+                    anim_time: 0.0,
+                    def: rdef,
+                    pierce_left: 8,
+                    hit_cooldown: 0.0,
+                },
+                Sprite {
+                    image: pimage,
+                    rect: Some(Rect::new(0.0, 0.0, rdef.frame_w, rdef.frame_h)),
+                    custom_size: Some(Vec2::new(rdef.draw_w, rdef.draw_h)),
+                    flip_x: sign < 0.0,
+                    ..default()
+                },
+                Transform::from_xyz(origin.x, origin.y, Z_BULLET),
+            ));
+            emit_sfx(&mut fb.sfx, Sfx::Magnum);
+            emit_vfx(
+                &mut fb.vfx,
+                VfxEvent::MuzzleFlash {
+                    pos: origin + Vec2::new(sign * 5.0, 0.0),
+                    facing: sign,
+                },
+            );
+            if let Some(sh) = fb.shake.as_deref_mut() {
+                sh.add(0.4);
+            }
+            if fb
+                .buffs
+                .as_deref()
+                .is_none_or(|b| b.whip_phase != WhipPhase::Attached)
+            {
+                player.vel.x = (player.vel.x - sign * 50.0).clamp(-220.0, 220.0);
+                player.vel.y = (player.vel.y + 50.0).min(240.0);
+                player.grounded = false;
+            }
+        } else {
+            player.using_special = true;
+            player.special_thrown = false;
+            player.frame = 0;
+            player.frame_counter = 0.0;
+            player.frame_rate = SPECIAL_FRAME_RATE;
+        }
+    }
+
+    // Tick Indiana Brones (`id=12`) whip timers & auto-detach if Fire released
+    // or the anchored block was destroyed (`IndianaBrones.LateUpdate:204-212`).
+    if def.id == 12
+        && let Some(b) = fb.buffs.as_deref_mut()
+    {
+        b.whip_last_time = (b.whip_last_time + t).min(5.0);
+        b.whip_draw_timer = (b.whip_draw_timer - t).max(0.0);
+        b.whip_release_boost = (b.whip_release_boost - t).max(0.0);
+        if b.whip_draw_timer <= 0.0 && b.whip_phase == WhipPhase::Inactive {
+            b.whip_deflect_half = 0.0;
+        }
+        if b.whip_phase == WhipPhase::Attached {
+            let block_broken = b
+                .whip_attach_cell
+                .is_some_and(|(cx, cy)| !grid.is_solid(cx as i32, cy as i32));
+            if !input.fire_held || player.on_ladder || block_broken {
+                detach_indiana_whip(&mut player, b);
+            }
+        }
     }
 
     // --- Ladder engagement (climb up/down onto ladders, jump off cleanly). ---
@@ -943,6 +1178,13 @@ pub fn update_player(
 
     let mut new_pos = pos;
     let mut wall_climbing = false;
+    let indiana_swinging = def.id == 12
+        && !player.grounded
+        && fb
+            .buffs
+            .as_deref()
+            .is_some_and(|b| b.whip_phase == WhipPhase::Attached);
+
     if player.on_ladder {
         // Original RunClimbingLadder: horizontal input moves the bro sideways
         // (so he can dismount off the ladder) while a 5/s decay keeps the
@@ -1026,6 +1268,68 @@ pub fn update_player(
                 } else {
                     player.jump_hold = 0.0;
                 }
+            }
+        }
+    } else if indiana_swinging {
+        // `IndianaBrones.LateUpdate` (`IndianaBrones.cs:225-385`): pendulum
+        // grapple swing! `←/→` pumps the swing, `↑/↓` adjusts rope length,
+        // `Jump` kicks into a high swing and reels in, releasing `Fire`
+        // launches Indiana tangentially.
+        player.wall_dir = 0;
+        player.ducking = false;
+        if let Some(b) = fb.buffs.as_deref_mut() {
+            // Serialized `IndianaBrones.prefab` overrides (`CAB-c3d5d784...`, len=1240):
+            // `rotationGravity = 11.0`, `rotationSwingForce = 3.38`, `rotationDrag = 0.8`,
+            // `whipSwingLengthChangeSpeed = 144.0`, `jumpSwingRotationSpeed = 1.6`,
+            // `jumpIntoSwingPullupSpeed = 110.0`.
+            let origin = new_pos + Vec2::new(0.0, WHIP_OFFSET_Y);
+            let len_scale = 1.0 + (1.0 - b.whip_range / WHIP_RANGE);
+            let mut acc = -b.whip_angle.clamp(-0.8, 0.8) * 11.0 * len_scale;
+            let pump_scale = 1.0 + (1.0 - b.whip_range / WHIP_RANGE) * 3.5;
+            if move_x < -0.1 {
+                acc += 3.38 * pump_scale;
+                player.facing = -1.0;
+            } else if move_x > 0.1 {
+                acc -= 3.38 * pump_scale;
+                player.facing = 1.0;
+            }
+            if input.jump_just_pressed {
+                b.whip_rot_speed = if b.whip_angle < 0.0 { -1.6 } else { 1.6 };
+                b.whip_jump_swing_timer = 0.20;
+            }
+            if b.whip_jump_swing_timer > 0.0 {
+                b.whip_jump_swing_timer = (b.whip_jump_swing_timer - t).max(0.0);
+                b.whip_range = (b.whip_range - 110.0 * t).clamp(WHIP_MIN_RANGE, WHIP_RANGE);
+            }
+            if input.move_y > 0.2 {
+                b.whip_range = (b.whip_range - 144.0 * t).clamp(WHIP_MIN_RANGE, WHIP_RANGE);
+            } else if input.move_y < -0.2 {
+                b.whip_range = (b.whip_range + 144.0 * t).clamp(WHIP_MIN_RANGE, WHIP_RANGE);
+            }
+            b.whip_rot_speed += acc * t;
+            b.whip_rot_speed *= (1.0 - t * 0.8 * pump_scale).clamp(0.5, 1.0);
+            b.whip_angle = (b.whip_angle + b.whip_rot_speed * t).clamp(-1.48, 1.48);
+
+            let radial = Vec2::new(b.whip_angle.sin(), b.whip_angle.cos()) * b.whip_range;
+            let target_origin = b.whip_hit_point - radial;
+            let delta = target_origin - origin;
+            let (moved, hit_x, hit_y) = move_and_collide(&grid, new_pos, TERRAIN_HALF, delta);
+            let actual = moved - new_pos;
+            new_pos = moved;
+            player.vel = if t > 1e-4 { actual / t } else { Vec2::ZERO };
+            if move_x.abs() <= 0.1 && player.vel.x.abs() > 25.0 {
+                player.facing = player.vel.x.signum();
+            }
+            if hit_x || hit_y {
+                let d_now = b.whip_hit_point - (new_pos + Vec2::new(0.0, WHIP_OFFSET_Y));
+                b.whip_range = d_now.length().clamp(WHIP_MIN_RANGE, WHIP_RANGE);
+                b.whip_angle = d_now.x.atan2(d_now.y);
+                b.whip_rot_speed *= -0.2;
+            }
+            let landed = standing_on_solid(&grid, new_pos, TERRAIN_HALF.x) && player.vel.y <= 0.0;
+            player.grounded = landed;
+            if landed && (b.whip_hit_point.y <= new_pos.y + 8.0 || input.move_y < -0.2) {
+                detach_indiana_whip(&mut player, b);
             }
         }
     } else {
@@ -1744,77 +2048,28 @@ pub fn update_player(
                 new_pos + Vec2::new(player.facing * dual_x, muzzle_y + jitter_y)
             };
 
-            // Indiana Brones (`id=12`): Primary is his WHIP (`IndianaBrones.UseWhip`),
-            // NOT his magnum revolver (which is his Special!).
+            // Indiana Brones (`id=12`): authentic `UseFire` -> 8-frame `64x64`
+            // windup -> `StartWhip` (wall-clipped raycast OR overhead grapple
+            // `TryAttachToBlock`) -> `UseWhip` (crack / pendulum swing)!
             if def.id == 12 {
-                let whip_def = bro_defs::ProjectileDef {
-                    class: "None",
-                    sprite: None,
-                    frame_w: 16.0,
-                    frame_h: 16.0,
-                    frames: 1,
-                    draw_w: 24.0,
-                    draw_h: 16.0,
-                    damage: 5,
-                    life: 0.09,
-                    size: 18.0,
-                    affect_scenery: false,
-                    wide: true,
-                    horizontal: true,
-                    explode_range: 0.0,
-                    gravity: 0.0,
-                    bounce_x: 0.0,
-                    bounce_y: 0.0,
-                    friction: 0.0,
-                    max_penetrations: 6,
-                };
-                for dx in [26.0_f32, 60.0, 92.0] {
-                    spawn_primary_shot(
-                        &mut commands,
-                        new_pos + Vec2::new(player.facing * dx, 10.0),
-                        Vec2::new(player.facing * 180.0, 0.0),
-                        whip_def,
-                        6,
-                        None,
-                        Color::NONE,
-                        player.facing < 0.0,
-                    );
+                if let Some(b) = fb.buffs.as_deref_mut()
+                    && b.whip_phase == WhipPhase::Inactive
+                {
+                    b.whip_phase = WhipPhase::Windup;
+                    b.whip_from_jump = !player.grounded;
+                    b.whip_gun_frame = if b.whip_last_time < 0.133 { 6 } else { 8 };
+                    b.whip_gun_counter = 0.0;
+                    b.whip_last_time = 0.0;
+                    b.whip_attach_cell = None;
+                    b.whip_hit_cell = None;
+                    b.whip_extend_time = 0.0;
+                    if player.wall_dir != 0 {
+                        player.vel.x = -player.wall_dir as f32 * 190.0;
+                        player.vel.y += 70.0;
+                        player.wall_dir = 0;
+                    }
+                    emit_sfx(&mut fb.sfx, Sfx::Whip);
                 }
-                if let Some(whip_img) = sprites.special.clone() {
-                    commands.spawn((
-                        TeleportFx {
-                            timer: 0.14,
-                            duration: 0.14,
-                            frames: 1,
-                            frame_w: def.special.frame_w,
-                            frame_h: def.special.frame_h,
-                        },
-                        Sprite {
-                            image: whip_img,
-                            rect: Some(Rect::new(
-                                0.0,
-                                0.0,
-                                def.special.frame_w,
-                                def.special.frame_h,
-                            )),
-                            custom_size: Some(Vec2::new(96.0, def.special.draw_h)),
-                            flip_x: player.facing < 0.0,
-                            ..default()
-                        },
-                        Transform::from_xyz(
-                            new_pos.x + player.facing * 56.0,
-                            new_pos.y + 10.0,
-                            Z_BULLET,
-                        ),
-                    ));
-                }
-                if let Some(stuns) = fb.stuns.as_deref_mut() {
-                    stuns.write(FlashStun {
-                        pos: new_pos + Vec2::new(player.facing * 54.0, 10.0),
-                        radius: 64.0,
-                    });
-                }
-                emit_sfx(&mut fb.sfx, Sfx::Whip);
                 continue;
             }
 
@@ -2166,6 +2421,194 @@ pub fn update_player(
         }
     }
     player.was_fire = fire;
+
+    // --- Indiana Brones (`id=12`) whip windup, `StartWhip`, and `UseWhip` ---
+    if def.id == 12
+        && let Some(b) = fb.buffs.as_deref_mut()
+        && b.whip_phase == WhipPhase::Windup
+    {
+        let origin = new_pos + Vec2::new(0.0, WHIP_OFFSET_Y);
+        if b.whip_gun_frame <= 2 {
+            b.whip_extend_time += t * 3.0;
+        }
+        b.whip_gun_counter += t;
+        while b.whip_gun_counter >= 0.02 && b.whip_phase == WhipPhase::Windup {
+            b.whip_gun_counter -= 0.02;
+            b.whip_gun_frame -= 1;
+            if b.whip_gun_frame == 2 {
+                // `IndianaBrones.StartWhip`: try overhead grapple if airborne
+                // & holding Fire, else raycast solid terrain up to 102.4 px.
+                b.whip_extend_time = 0.02;
+                let attached = if (b.whip_from_jump || !player.grounded) && input.fire_held {
+                    try_attach_whip_to_block(&grid, origin, player.facing)
+                } else {
+                    None
+                };
+                if let Some((hit, cx, cy)) = attached {
+                    b.whip_attach_cell = Some((cx, cy));
+                    b.whip_hit_cell = Some((cx, cy));
+                    b.whip_hit_point = hit;
+                    b.whip_dir = (hit - origin).normalize_or_zero();
+                    b.whip_range = origin.distance(hit).clamp(WHIP_MIN_RANGE, WHIP_RANGE);
+                } else {
+                    let dir = if !player.grounded && (input.jump_held || input.move_y > 0.3) {
+                        Vec2::new(player.facing, 1.0).normalize()
+                    } else {
+                        Vec2::new(player.facing, 0.0)
+                    };
+                    b.whip_dir = dir;
+                    let max_d = WHIP_RANGE * 0.8;
+                    if let Some((hit, cx, cy)) = raycast_solid_terrain(&grid, origin, dir, max_d) {
+                        b.whip_hit_point = hit;
+                        b.whip_hit_cell = Some((cx, cy));
+                    } else {
+                        b.whip_hit_point = origin + dir * max_d;
+                        b.whip_hit_cell = None;
+                    }
+                }
+            } else if b.whip_gun_frame <= 0 {
+                // `IndianaBrones.UseWhip`: engage pendulum swing if attached &
+                // Fire held, otherwise crack the whip along `origin..=hit_point`!
+                if b.whip_attach_cell.is_some() && input.fire_held {
+                    b.whip_phase = WhipPhase::Attached;
+                    let to_anchor = b.whip_hit_point - origin;
+                    b.whip_range = to_anchor.length().clamp(WHIP_MIN_RANGE, WHIP_RANGE);
+                    b.whip_angle = to_anchor.x.atan2(to_anchor.y);
+                    // `CalculateRotationBasedOnStartingVelocity` with the exact
+                    // serialized `IndianaBrones.prefab` override
+                    // `velocityToRopeAngularVelocityRatio = -8.0`.
+                    let dir_v = Vec2::new(b.whip_angle.sin(), b.whip_angle.cos());
+                    let tang = Vec2::new(dir_v.y, -dir_v.x);
+                    let spd = player.vel.length();
+                    let vn = if spd > 1.0 {
+                        player.vel / spd
+                    } else {
+                        Vec2::ZERO
+                    };
+                    b.whip_rot_speed = ((tang.dot(vn) - (-tang).dot(vn)) / b.whip_range.max(18.0))
+                        * -8.0
+                        * spd.sqrt();
+                    player.vel = Vec2::ZERO;
+                } else {
+                    b.whip_phase = WhipPhase::Inactive;
+                    b.whip_attach_cell = None;
+                    b.whip_draw_timer = 0.08;
+                    b.whip_extend_time = 1.0;
+                    let span = b.whip_hit_point - origin;
+                    let dist = span.length().max(16.0);
+                    let dir = span / dist;
+                    let whip_def = bro_defs::ProjectileDef {
+                        class: "None",
+                        sprite: None,
+                        frame_w: 16.0,
+                        frame_h: 16.0,
+                        frames: 1,
+                        draw_w: 24.0,
+                        draw_h: 16.0,
+                        damage: 5,
+                        life: 0.07,
+                        size: 16.0,
+                        affect_scenery: false,
+                        wide: true,
+                        horizontal: true,
+                        explode_range: 0.0,
+                        gravity: 0.0,
+                        bounce_x: 0.0,
+                        bounce_y: 0.0,
+                        friction: 0.0,
+                        max_penetrations: 8,
+                    };
+                    // Place whip hitboxes strictly inside `origin..=whip_hit_point`.
+                    let count = ((dist / 28.0).ceil() as usize).clamp(1, 4);
+                    for k in 1..=count {
+                        let frac = k as f32 / count as f32;
+                        let p = origin + dir * (dist * frac).min(dist - 4.0).max(8.0);
+                        commands.spawn((
+                            Bullet {
+                                vel: dir * 60.0,
+                                life: whip_def.life,
+                                anim_time: 0.0,
+                                def: whip_def,
+                                pierce_left: 8,
+                                hit_cooldown: 0.0,
+                            },
+                            Sprite {
+                                color: Color::NONE,
+                                custom_size: Some(Vec2::splat(16.0)),
+                                ..default()
+                            },
+                            Transform::from_xyz(p.x, p.y, Z_BULLET),
+                        ));
+                    }
+                    // `Map.HitProjectiles` + `Map.PanicUnits` along the whip span.
+                    let mid = (origin + b.whip_hit_point) * 0.5;
+                    b.deflect_timer = 0.16;
+                    b.whip_deflect_center = mid;
+                    b.whip_deflect_half = (dist * 0.5).max(16.0);
+                    if let Some(stuns) = fb.stuns.as_deref_mut() {
+                        stuns.write(FlashStun {
+                            pos: mid,
+                            radius: (dist * 0.55).max(24.0),
+                        });
+                    }
+                    // `IndianaBrones.UseWhip` (line 587): deal `damage = 2` to struck terrain!
+                    if let Some((tx, ty)) = b.whip_hit_cell
+                        && let Some(hp) = fb.terrain_hp.as_deref_mut()
+                    {
+                        match damage_terrain_cell(&mut grid, hp, tx, ty, 2) {
+                            CellDamageResult::IgnitedBarrel => {
+                                if let Some(d) = fb.dirty.as_deref_mut() {
+                                    d.0 = true;
+                                }
+                                commands.spawn((
+                                    BarrelExplosion {
+                                        timer: 0.25,
+                                        radius: 48.0,
+                                        damage: 25,
+                                        fire: false,
+                                    },
+                                    Transform::from_xyz(tx as f32 * TILE, ty as f32 * TILE, 0.0),
+                                ));
+                            }
+                            CellDamageResult::Destroyed(raw) => {
+                                if let Some(d) = fb.dirty.as_deref_mut() {
+                                    d.0 = true;
+                                }
+                                if let Some(bp) = fb.bridges.as_deref_mut() {
+                                    schedule_bridge_crumble(&grid, bp, tx, ty, raw == 4);
+                                }
+                                if let Some(cp) = fb.collapses.as_deref_mut() {
+                                    schedule_collapse_above(&grid, cp, tx, ty, raw, 0.65);
+                                }
+                                emit_vfx(
+                                    &mut fb.vfx,
+                                    VfxEvent::TileChip {
+                                        pos: b.whip_hit_point,
+                                        wood: matches!(raw, 4 | 18),
+                                        count: 4,
+                                    },
+                                );
+                            }
+                            CellDamageResult::Chipped(raw) => {
+                                emit_vfx(
+                                    &mut fb.vfx,
+                                    VfxEvent::TileChip {
+                                        pos: b.whip_hit_point,
+                                        wood: matches!(raw, 4 | 18),
+                                        count: 3,
+                                    },
+                                );
+                            }
+                            CellDamageResult::None => {}
+                        }
+                    }
+                    if let Some(sh) = fb.shake.as_deref_mut() {
+                        sh.add(0.18);
+                    }
+                }
+            }
+        }
+    }
 
     // --- Special attack: frame 4 releases the bro's unique special, frame 7 ends. ---
     if player.using_special {
@@ -2527,33 +2970,8 @@ pub fn update_player(
                     ));
                 }
                 BroSpecialKind::IndianaRevolver => {
-                    // Indiana Brones (12) `PressSpecial`: devastating `800 px/s`
-                    // piercing Magnum .44 shot with recoil (`xIBlast = 50, yI = 50`),
-                    // big muzzle flash, and `Magnum44_1` boom!
-                    emit_sfx(&mut fb.sfx, Sfx::Magnum);
-                    emit_vfx(
-                        &mut fb.vfx,
-                        VfxEvent::MuzzleFlash {
-                            pos: origin,
-                            facing: sign,
-                        },
-                    );
-                    let mut rdef = def.projectile;
-                    rdef.damage = 25;
-                    rdef.life = 0.5;
-                    rdef.explode_range = 18.0;
-                    rdef.max_penetrations = 8;
-                    spawn_special_proj(
-                        new_pos + Vec2::new(sign * 14.0, 9.0),
-                        Vec2::new(sign * 800.0, 0.0),
-                        rdef,
-                        8,
-                        pimage,
-                        true,
-                    );
-                    player.vel.x = (player.vel.x - sign * 75.0).clamp(-180.0, 180.0);
-                    player.vel.y = (player.vel.y + 55.0).min(180.0);
-                    player.grounded = false;
+                    // Handled instantaneously in `PressSpecial` above so Indiana
+                    // can fire his `.44 Magnum` while running, jumping, or swinging!
                 }
                 BroSpecialKind::ChainsawRampage => {
                     // Ash Brolliams (13) `UseSpecial`: full `5.5s` Chainsaw Rampage
@@ -3470,10 +3888,35 @@ pub fn update_player(
     body_sprite.rect = Some(frame_rect(body_col, body_row));
 
     if let Ok((mut gun_tf, mut gun_sprite, mut gun_vis)) = gun_q.single_mut() {
-        if !can_fire {
+        let indiana_whip_windup = def.id == 12
+            && fb
+                .buffs
+                .as_deref()
+                .is_some_and(|b| b.whip_phase == WhipPhase::Windup && b.whip_gun_frame >= 1);
+        if !can_fire && !indiana_whip_windup {
             *gun_vis = Visibility::Hidden;
+        } else if indiana_whip_windup && let Some(b) = fb.buffs.as_deref() {
+            // `IndianaBrones.SetWhipSprite` (`IndianaBrones.cs:759-770, 819-820`):
+            // `64x64` overhead whip frames `1..=8` at `y = 64..128` of `12_gun.rgba`.
+            // Hat/torso sit 16 px below center in each 64x64 cell (`y=43..61` vs
+            // `y=11..31` in 32x32 body), so `gun_tf.y` shifts up by exact `+16.0`.
+            *gun_vis = Visibility::Inherited;
+            let whip_col = (9 - b.whip_gun_frame).clamp(1, 8) as f32;
+            let off = gun_offset(player.action, player.vel.y);
+            gun_tf.translation.x = new_pos.x + off.x * player.facing;
+            gun_tf.translation.y = new_pos.y + SPRITE_OFFSET_Y + 16.0 + off.y;
+            gun_sprite.flip_x = player.facing < 0.0;
+            gun_sprite.custom_size = Some(Vec2::splat(64.0));
+            gun_sprite.rect = Some(Rect::new(
+                whip_col * 64.0,
+                64.0,
+                (whip_col + 1.0) * 64.0,
+                128.0,
+            ));
+            gun_sprite.color = Color::WHITE;
         } else {
             *gun_vis = Visibility::Inherited;
+            gun_sprite.custom_size = Some(Vec2::splat(BODY_SIZE));
             let off = gun_offset(player.action, player.vel.y);
             gun_tf.translation.x = new_pos.x + off.x * player.facing;
             gun_tf.translation.y = new_pos.y + SPRITE_OFFSET_Y + off.y;
@@ -4352,10 +4795,21 @@ pub fn update_special_buffs(
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut set: ParamSet<(
-        Query<(&Player, &Transform, &mut Sprite), Without<GunVisual>>,
-        Query<&mut Sprite, With<GunVisual>>,
+        Query<(&Player, &Transform, &mut Sprite), (Without<GunVisual>, Without<IndianaWhipVisual>)>,
+        Query<&mut Sprite, (With<GunVisual>, Without<IndianaWhipVisual>)>,
         Query<(Entity, &crate::doodads::EnemyBullet, &Transform)>,
-        Query<(&mut Bullet, &mut Transform), (Without<Player>, Without<GunVisual>)>,
+        Query<
+            (&mut Bullet, &mut Transform),
+            (
+                Without<Player>,
+                Without<GunVisual>,
+                Without<IndianaWhipVisual>,
+            ),
+        >,
+        Query<
+            (&mut Transform, &mut Sprite, &mut Visibility),
+            (With<IndianaWhipVisual>, Without<Player>, Without<GunVisual>),
+        >,
     )>,
 ) {
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
@@ -4555,16 +5009,74 @@ pub fn update_special_buffs(
     }
     b.remote_rocket_active = found_remote;
 
-    // Anderbro (`Nebro`) ReturnZone OR Brade/Anderbro/Bronan melee sword/punch
-    // bullet deflection (`Blade.DeflectProjectiles`): reflect EnemyBullets!
+    // `IndianaBrones.DrawWhip` (`IndianaBrones.cs:700-762`): render wall-clipped
+    // unrolling `indierope.png` during whip crack, or taut `Whip.png` rope while
+    // attached & swinging on a ceiling/ledge block!
+    {
+        let is_indiana = active_bro.as_deref().is_some_and(|a| a.0.id == 12);
+        let mut wq = set.p4();
+        if let Ok((mut wtf, mut wsp, mut wvis)) = wq.single_mut() {
+            let origin = player_pos + Vec2::new(0.0, WHIP_OFFSET_Y);
+            let span = b.whip_hit_point - origin;
+            let dist = span.length();
+            if is_indiana && b.whip_phase == WhipPhase::Attached && dist > 2.0 {
+                *wvis = Visibility::Inherited;
+                let rope_img = sprites
+                    .alt_special
+                    .clone()
+                    .or_else(|| sprites.special.clone())
+                    .unwrap_or_default();
+                wsp.image = rope_img;
+                wsp.rect = None;
+                wsp.flip_x = false;
+                wsp.custom_size = Some(Vec2::new(dist, 3.0));
+                let mid = (origin + b.whip_hit_point) * 0.5;
+                wtf.translation = Vec3::new(mid.x, mid.y, Z_PLAYER + 0.05);
+                wtf.rotation = Quat::from_rotation_z(span.y.atan2(span.x));
+            } else if is_indiana
+                && ((b.whip_phase == WhipPhase::Windup && b.whip_gun_frame <= 2)
+                    || b.whip_draw_timer > 0.0)
+                && dist > 2.0
+            {
+                *wvis = Visibility::Inherited;
+                if let Some(wave_img) = sprites.special.clone() {
+                    wsp.image = wave_img;
+                }
+                let shown = (b.whip_extend_time * 1280.0).clamp(16.0, dist.min(WHIP_RANGE));
+                wsp.rect = Some(Rect::new(128.0 - shown, 0.0, 128.0, 8.0));
+                wsp.flip_x = false;
+                wsp.custom_size = Some(Vec2::new(shown, 8.0));
+                let dir = span / dist;
+                let mid = origin + dir * (shown * 0.5);
+                wtf.translation = Vec3::new(mid.x, mid.y, Z_PLAYER + 0.05);
+                wtf.rotation = Quat::from_rotation_z(dir.y.atan2(dir.x));
+            } else {
+                *wvis = Visibility::Hidden;
+            }
+        }
+    }
+
+    // Anderbro (`Nebro`) ReturnZone OR Brade/Anderbro/Bronan/Indiana melee/whip
+    // bullet deflection (`Blade.DeflectProjectiles`, `IndianaBrones.UseWhip`):
     if b.return_zone_timer > 0.0 || b.deflect_timer > 0.0 {
         let is_zone = b.return_zone_timer > 0.0;
+        let is_indiana_whip = !is_zone
+            && active_bro.as_deref().is_some_and(|a| a.0.id == 12)
+            && b.whip_deflect_half > 0.0;
         let center = if is_zone {
             player_pos + Vec2::new(0.0, 9.0)
+        } else if is_indiana_whip {
+            b.whip_deflect_center
         } else {
             player_pos + Vec2::new(facing * 12.0, 9.0)
         };
-        let rad = if is_zone { 72.0 } else { 28.0 };
+        let rad = if is_zone {
+            72.0
+        } else if is_indiana_whip {
+            b.whip_deflect_half + 8.0
+        } else {
+            28.0
+        };
         let caught: Vec<(Entity, Vec2, Vec2)> = set
             .p2()
             .iter()
@@ -5568,6 +6080,7 @@ pub fn apply_bro_switch(
         if let Ok((mut gtf, mut gun)) = gun_q.single_mut() {
             gun.image = sprites.gun.clone();
             gun.rect = Some(frame_rect(0, 0));
+            gun.custom_size = Some(Vec2::splat(BODY_SIZE));
             gun.color = Color::WHITE;
             if let Some(p) = synced_pos {
                 gtf.translation.x = p.x;
@@ -7067,7 +7580,12 @@ mod tests {
                 ..Default::default()
             },
         );
-        for _ in 0..14 {
+        sfx12.extend(app12.world_mut().resource_mut::<Messages<Sfx>>().drain());
+        assert!(
+            app12.world().get::<Player>(pe12).unwrap().vel.x < -20.0,
+            "Magnum kicks Indiana backward immediately on PressSpecial"
+        );
+        for _ in 0..4 {
             step_app(&mut app12, PlayerInput::default());
             sfx12.extend(app12.world_mut().resource_mut::<Messages<Sfx>>().drain());
         }
@@ -7080,12 +7598,8 @@ mod tests {
                 .world_mut()
                 .query::<&Bullet>()
                 .iter(app12.world())
-                .any(|b| b.vel.x >= 750.0 && b.def.damage >= 20),
-            "Magnum slug flies at 800 px/s with heavy piercing damage"
-        );
-        assert!(
-            app12.world().get::<Player>(pe12).unwrap().vel.x < -20.0,
-            "Magnum kicks Indiana backward"
+                .any(|b| b.vel.x >= 750.0 && b.def.damage == 15 && b.def.explode_range == 0.0),
+            "Magnum slug flies at 800 px/s with exact BulletSnakeBroskin damage=15 and no explosion"
         );
 
         // 6) Ash Brolliams (id=13): double-barrel Boomstick fires 2 shots then reloads!
@@ -8496,5 +9010,310 @@ mod tests {
             neighbor_affected,
             "sustained fire must also chip/crumble cells above or below the aim line"
         );
+    }
+
+    #[test]
+    fn indiana_whip_windup_wall_clip_deflect_and_terrain_chip() {
+        // Dirt floor on rows 0..=1, solid dirt wall at col 5 (x=80, left face x=72)
+        // on rows 2..=5. Indiana stands at col 2 (x=32, y=24), 40 px from the wall.
+        let mut grid = TerrainGrid {
+            width: 10,
+            height: 8,
+            cells: vec![vec![0; 10]; 8],
+            back: vec![vec![0; 10]; 8],
+            ..default()
+        };
+        grid.cells[0].fill(1);
+        grid.cells[1].fill(1);
+        for row in &mut grid.cells[2..=5] {
+            row[5..=8].fill(1);
+        }
+        let hp = TerrainHealth::from_grid(&grid);
+        let init_hp = hp.hp[2][5];
+        let mut app = app_with_grid(grid, Vec2::new(2.0 * TILE, 24.0));
+        app.insert_resource(ActiveBroDef(bro_defs::BROS[12]));
+        app.insert_resource(ActiveSpecialBuffs::default());
+        app.insert_resource(hp);
+        app.insert_resource(crate::terrain::TerrainDirty::default());
+        app.insert_resource(crate::terrain::PendingBridgeCollapse::default());
+        app.insert_resource(crate::terrain::PendingBlockCollapse::default());
+        app.insert_resource(CameraShake::default());
+        app.add_message::<FlashStun>();
+        app.add_message::<Sfx>();
+        app.add_message::<VfxEvent>();
+        app.add_systems(Update, update_special_buffs.after(update_player));
+        app.world_mut()
+            .spawn((GunVisual, Sprite::default(), Transform::default()));
+
+        // Let Indiana settle grounded on row 1 (y=24).
+        for _ in 0..8 {
+            step_app(&mut app, PlayerInput::default());
+        }
+        let (p_start, _) = player_full(&mut app);
+        assert!(p_start.grounded);
+
+        // Spawn an incoming enemy bullet halfway between Indiana and the wall.
+        let ebullet = app
+            .world_mut()
+            .spawn((
+                crate::doodads::EnemyBullet {
+                    vel: Vec2::new(-180.0, 0.0),
+                    life: 1.0,
+                },
+                Transform::from_xyz(56.0, 32.0, Z_BULLET),
+            ))
+            .id();
+
+        // Press Fire (2 ticks to clear `GUN_ANIM_STEP` pre-warm) -> enters 8-frame 64×64 whip windup.
+        for i in 0..3 {
+            step_app(
+                &mut app,
+                PlayerInput {
+                    fire_held: true,
+                    fire_just_pressed: i == 0,
+                    ..Default::default()
+                },
+            );
+        }
+        let b_wind = app.world().resource::<ActiveSpecialBuffs>();
+        assert_eq!(b_wind.whip_phase, WhipPhase::Windup);
+        assert!(b_wind.whip_gun_frame >= 6);
+        let gun_sprite = app
+            .world_mut()
+            .query_filtered::<&Sprite, With<GunVisual>>()
+            .single(app.world())
+            .unwrap();
+        let rect = gun_sprite.rect.expect("whip windup sets 64x64 rect");
+        assert!(
+            (rect.height() - 64.0).abs() < 0.01 && (rect.min.y - 64.0).abs() < 0.01,
+            "whip windup uses y=64..128 64x64 row from 12_gun.rgba (got {rect:?})"
+        );
+
+        // Advance through frames 7 -> 0 (0.16s = ~10 frames at 1/60s) to trigger
+        // `StartWhip` (frame 2) and `UseWhip` (frame 0).
+        let mut saw_whip_hitboxes = false;
+        let mut max_hitbox_x = 0.0_f32;
+        for _ in 0..14 {
+            step_app(&mut app, PlayerInput::default());
+            for (bul, tf) in app
+                .world_mut()
+                .query::<(&Bullet, &Transform)>()
+                .iter(app.world())
+            {
+                if bul.def.damage == 5 {
+                    saw_whip_hitboxes = true;
+                    max_hitbox_x = max_hitbox_x.max(tf.translation.x);
+                }
+            }
+        }
+
+        let b_end = app.world().resource::<ActiveSpecialBuffs>();
+        assert_eq!(b_end.whip_phase, WhipPhase::Inactive);
+        assert_eq!(b_end.whip_hit_cell, Some((5, 2)));
+        assert!(
+            b_end.whip_hit_point.x <= 73.0,
+            "whip raycast must clip at wall face x=72 (got x={})",
+            b_end.whip_hit_point.x
+        );
+        assert!(saw_whip_hitboxes, "whip crack spawns damage=5 hitboxes");
+        assert!(
+            max_hitbox_x <= 73.0,
+            "whip hitboxes must not pierce past the wall (max_x={max_hitbox_x})"
+        );
+        let hp_after = app.world().resource::<TerrainHealth>().hp[2][5];
+        assert_eq!(
+            hp_after,
+            init_hp - 2,
+            "whip crack deals exact damage=2 to struck terrain cell"
+        );
+        // Enemy bullet in the whip span was deflected by `update_special_buffs`
+        // (despawned as an enemy bullet and replaced by a reflected friendly bullet)!
+        assert!(
+            app.world()
+                .get::<crate::doodads::EnemyBullet>(ebullet)
+                .is_none(),
+            "whip crack must deflect (despawn) incoming enemy bullets along the whip span"
+        );
+        assert!(
+            app.world_mut()
+                .query::<&Bullet>()
+                .iter(app.world())
+                .any(|b| b.vel.x > 100.0 && b.def.damage != 5),
+            "deflected enemy bullet spawns a reflected player projectile"
+        );
+    }
+
+    #[test]
+    fn indiana_midair_whip_grapples_ceiling_swings_and_launches_on_release() {
+        // Open canyon: floor on row 0, overhead ceiling block at col 6, row 7 (x=96, y=112).
+        let mut grid = TerrainGrid {
+            width: 14,
+            height: 10,
+            cells: vec![vec![0; 14]; 10],
+            back: vec![vec![0; 14]; 10],
+            ..default()
+        };
+        grid.cells[0].fill(1);
+        grid.cells[7][5..=8].fill(1);
+        // Start Indiana airborne at (x=48, y=56), below and left of the ceiling ledge.
+        let mut app = app_with_grid(grid, Vec2::new(48.0, 56.0));
+        app.insert_resource(ActiveBroDef(bro_defs::BROS[12]));
+        app.insert_resource(ActiveSpecialBuffs::default());
+        app.insert_resource(CameraShake::default());
+        app.add_message::<Sfx>();
+        app.add_message::<VfxEvent>();
+        app.add_systems(Update, update_special_buffs.after(update_player));
+        app.world_mut()
+            .spawn((GunVisual, Sprite::default(), Transform::default()));
+
+        // Hold Fire in mid-air -> windup reaches frame 2 -> TryAttachToBlock latches onto ceiling!
+        let mut attached = false;
+        for i in 0..16 {
+            step_app(
+                &mut app,
+                PlayerInput {
+                    fire_held: true,
+                    fire_just_pressed: i == 0,
+                    move_x: 1.0,
+                    ..Default::default()
+                },
+            );
+            if app.world().resource::<ActiveSpecialBuffs>().whip_phase == WhipPhase::Attached {
+                attached = true;
+                break;
+            }
+        }
+        assert!(
+            attached,
+            "mid-air Fire below overhead ceiling must latch Indiana's whip"
+        );
+        let (x_at_attach, y_at_attach) = {
+            let (pos, _, _) = player_state(&mut app);
+            (pos.x, pos.y)
+        };
+        let anchor_cell = app
+            .world()
+            .resource::<ActiveSpecialBuffs>()
+            .whip_hit_cell
+            .expect("attached whip tracks anchor cell");
+        assert_eq!(anchor_cell.1, 7, "latched onto ceiling row 7");
+
+        // Keep holding Fire + Right to swing across the gap for ~0.45s.
+        for _ in 0..27 {
+            step_app(
+                &mut app,
+                PlayerInput {
+                    fire_held: true,
+                    move_x: 1.0,
+                    ..Default::default()
+                },
+            );
+        }
+        assert_eq!(
+            app.world().resource::<ActiveSpecialBuffs>().whip_phase,
+            WhipPhase::Attached
+        );
+        let (pos_swing, grounded_swing, _) = player_state(&mut app);
+        assert!(!grounded_swing, "Indiana stays airborne while swinging");
+        assert!(
+            pos_swing.x > x_at_attach + 16.0,
+            "pendulum swing moves Indiana horizontally across gap (from {x_at_attach} to {})",
+            pos_swing.x
+        );
+        assert!(
+            pos_swing.y > 16.0 && (pos_swing.y - y_at_attach).abs() < 80.0,
+            "whip holds Indiana suspended instead of falling to floor (y={})",
+            pos_swing.y
+        );
+
+        // Release Fire -> detaches with tangential launch velocity!
+        step_app(&mut app, PlayerInput::default());
+        assert_eq!(
+            app.world().resource::<ActiveSpecialBuffs>().whip_phase,
+            WhipPhase::Inactive
+        );
+        let (p_launch, _) = player_full(&mut app);
+        assert!(
+            p_launch.vel.length() > 40.0,
+            "releasing Fire launches Indiana tangentially (vel={:?})",
+            p_launch.vel
+        );
+
+        // Re-attach and destroy the anchor cell -> must auto-detach!
+        {
+            let mut b = app.world_mut().resource_mut::<ActiveSpecialBuffs>();
+            b.whip_phase = WhipPhase::Attached;
+            b.whip_attach_cell = Some(anchor_cell);
+            b.whip_hit_cell = Some(anchor_cell);
+            b.whip_hit_point = Vec2::new(anchor_cell.0 as f32 * TILE, anchor_cell.1 as f32 * TILE);
+            b.whip_range = 64.0;
+        }
+        app.world_mut().resource_mut::<TerrainGrid>().cells[anchor_cell.1][anchor_cell.0] = 0;
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            app.world().resource::<ActiveSpecialBuffs>().whip_phase,
+            WhipPhase::Inactive,
+            "destroying the anchored ceiling block must detach the whip"
+        );
+    }
+
+    #[test]
+    fn indiana_magnum_special_fires_instantly_without_explosion_even_while_swinging() {
+        let mut app = flat_test_app();
+        app.insert_resource(ActiveBroDef(bro_defs::BROS[12]));
+        app.insert_resource(ActiveSpecialBuffs::default());
+        app.insert_resource(CameraShake::default());
+        app.add_message::<Sfx>();
+        app.add_message::<VfxEvent>();
+
+        // Put Indiana in an active grapple swing to verify `.44 Magnum` fires
+        // mid-swing without freezing or detaching!
+        {
+            let mut b = app.world_mut().resource_mut::<ActiveSpecialBuffs>();
+            b.whip_phase = WhipPhase::Attached;
+            b.whip_hit_cell = None;
+            b.whip_hit_point = Vec2::new(80.0, 120.0);
+            b.whip_range = 72.0;
+            b.whip_angle = -0.3;
+        }
+
+        let ammo_before = player_full(&mut app).0.special_ammo;
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                special_just_pressed: true,
+                ..Default::default()
+            },
+        );
+
+        let (p, _) = player_full(&mut app);
+        assert!(
+            !p.using_special,
+            "Indiana's .44 Magnum special fires immediately without entering grenade-throw state"
+        );
+        assert_eq!(p.special_ammo, ammo_before - 1);
+        assert_eq!(p.gun_frame, 3, "revolver recoil frame set to 3");
+        assert_eq!(
+            app.world().resource::<ActiveSpecialBuffs>().whip_phase,
+            WhipPhase::Attached,
+            "shooting .44 Magnum mid-swing keeps whip attached"
+        );
+        let bullets: Vec<&Bullet> = app
+            .world_mut()
+            .query::<&Bullet>()
+            .iter(app.world())
+            .collect();
+        assert_eq!(bullets.len(), 1);
+        assert_eq!(bullets[0].def.damage, 15);
+        assert_eq!(bullets[0].def.explode_range, 0.0);
+        assert!(bullets[0].vel.x.abs() >= 799.0);
+        assert!(bullets[0].pierce_left >= 8);
     }
 }

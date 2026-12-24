@@ -365,6 +365,7 @@ impl PlayerSprites {
             _ => (None, None),
         };
         let alt_special = match def.id {
+            12 => load_optional_image(root, images, "props/indiana_whip_rope.rgba"),
             25 => load_optional_image(root, images, "special/25_teargas.rgba"),
             _ => None,
         };
