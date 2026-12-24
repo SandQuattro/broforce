@@ -22,7 +22,9 @@ units, physics, animations, weapons, and doodads. Ground truth:
   against the original.
 
 Before finishing any task, always run `make check` (and `make build` when game
-code changes). For level/prefab changes, also run `make verify-level`.
+code changes), launch the built binary to verify the changed behavior live (not
+only via unit tests), and inspect logs/screenshots for errors or visual bugs.
+For level/prefab changes, also run `make verify-level`.
 
 ## Assets & Code Generation
 
@@ -97,6 +99,13 @@ Workflow:
 
 ## Verification
 
+- **Always launch and playtest/verify the real built game after finishing any
+  gameplay, rendering, audio, or UI task.** Unit tests alone are not enough:
+  run `./target/release/broforce-rs` (or `make run` / offscreen captures with
+  `BF_SCREENSHOT`, `BF_CAM`, `BF_BRO`, `BF_CUTSCENE`, `BF_EXTRACT`,
+  `BF_KILL_AT`), check runtime stdout/stderr for warnings, panics, or missing
+  assets, and visually inspect the rendered frames for the exact features you
+  changed before reporting completion.
 - Verify gameplay behavior with headless e2e tests on the real `Level1a` and
   real systems (`update_player`, `read_player_input`, `resolve_doodad_hits`,
   `update_bullets`, etc.), not just direct state injection.
