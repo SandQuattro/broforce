@@ -36,7 +36,7 @@ use doodads::{
 };
 use extraction::{ExtractionSprites, ExtractionState, debug_trigger_extraction, update_extraction};
 use flow::{MissionFail, ScreenFlash, restart_level, update_mission_fail, update_screen_flash};
-use hud::{spawn_hud, update_hud_pips};
+use hud::{spawn_hud, update_hud_avatar, update_hud_pips};
 use input::{PlayerInput, read_player_input};
 use intro::{GoClips, spawn_intro, update_intro};
 use level::parse_level;
@@ -50,7 +50,7 @@ use player::{
     update_grenades, update_hologram_decoys, update_player, update_player_bubble,
     update_player_life,
 };
-use terrain::{TerrainDirty, TerrainGrid, rebuild_terrain, spawn_terrain};
+use terrain::{TerrainDirty, TerrainGrid, TerrainHealth, rebuild_terrain, spawn_terrain};
 use vfx::{CameraShake, VfxEvent, VfxSprites, spawn_vfx, update_vfx};
 
 const LEVEL_FILE: &str = "levels/level1a.full";
@@ -98,9 +98,13 @@ fn main() {
                     update_cutscene,
                     apply_bro_switch,
                     update_intro,
+                )
+                    .chain(),
+                (
                     update_player,
                     update_player_bubble,
                     update_hud_pips,
+                    update_hud_avatar,
                     resolve_doodad_hits,
                     update_checkpoints,
                 )
@@ -256,6 +260,7 @@ fn setup(
     let vfx_sprites = VfxSprites::load(&root, &mut images);
     let sound_bank = SoundBank::load(&asset_server);
     let grid = TerrainGrid::from_level(&level);
+    let terrain_hp = TerrainHealth::from_grid(&grid);
 
     // Optional static camera override (`BF_CAM="x,y"`) is applied immediately
     // on startup so parallax layers initialise at the exact capture coordinates.
@@ -335,6 +340,7 @@ fn setup(
     commands.insert_resource(sound_bank);
     commands.insert_resource(MusicState::default());
     commands.insert_resource(grid);
+    commands.insert_resource(terrain_hp);
     commands.insert_resource(ParallaxXOffset::default());
     commands.insert_resource(MissionFail::default());
     commands.insert_resource(ScreenFlash::default());

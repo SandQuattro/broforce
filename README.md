@@ -16,7 +16,10 @@ An exact from-scratch rewrite of Broforce in **Rust + Bevy `0.20.1`** for macOS 
 |---|---|---|
 | Move / duck / ladder | `←/→/↑/↓` or `WASD` | Left Stick / D-Pad |
 | Jump / wall-jump / wall-climb | `Space` / `↑` / `W` / `C` / `K` | South (`A` / `×`) |
-| Fire (M60) | `Z` / `J` / LMB | West (`X` / `□`) / R2 |
+| Fire | `Z` / `J` / LMB | West (`X` / `□`) / R2 |
+| Special | `X` / `L` | East (`B` / `○`) |
+| Knife melee | `V` / `F` / `U` / RMB | North (`Y` / `△`) / R1 |
+| Cycle bro (debug) | `Tab` | — |
 | Respawn at checkpoint | `R` | Select |
 
 ## Stack

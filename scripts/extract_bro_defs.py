@@ -376,6 +376,9 @@ def main() -> None:
         if av_tex in textures:
             av_img = textures[av_tex].convert("RGBA")
             save_rgba(f"props/avatar_{idx}.rgba", av_img.crop((0, 0, 32, 64)))
+            if av_img.width >= 96:
+                save_rgba(f"props/avatar_{idx}_fire1.rgba", av_img.crop((32, 0, 64, 64)))
+                save_rgba(f"props/avatar_{idx}_fire2.rgba", av_img.crop((64, 0, 96, 64)))
             save_rgba(
                 f"props/avatar_{idx}_dead.rgba", av_img.crop((96, 0, 128, 64))
             )

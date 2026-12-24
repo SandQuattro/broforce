@@ -95,6 +95,7 @@ pub enum VfxEvent {
     Explosion { pos: Vec2, radius: f32 },
     BloodBurst { pos: Vec2, count: u8, big: bool },
     WoodDebris { pos: Vec2 },
+    TileChip { pos: Vec2, wood: bool, count: u8 },
     MuzzleFlash { pos: Vec2, facing: f32 },
     AlertBubble { pos: Vec2 },
 }
@@ -364,6 +365,38 @@ pub fn spawn_vfx(
                             max_life: life,
                             half: Vec2::splat(3.0),
                             bounce: 0.4,
+                        },
+                    ));
+                }
+            }
+            VfxEvent::TileChip { pos, wood, count } => {
+                for _ in 0..count {
+                    if active_debris >= MAX_DEBRIS {
+                        break;
+                    }
+                    active_debris += 1;
+                    let ang = std::f32::consts::PI * (0.1 + next_unit(&mut rng) * 0.8);
+                    let spd = 55.0 + next_unit(&mut rng) * 110.0;
+                    let life = 0.3 + next_unit(&mut rng) * 0.35;
+                    let (img, sz) = if wood {
+                        (sprites.wood_shrapnel.clone(), Vec2::splat(7.0))
+                    } else {
+                        (sprites.dirt_shrapnel.clone(), Vec2::splat(4.0))
+                    };
+                    commands.spawn((
+                        Sprite {
+                            image: img,
+                            custom_size: Some(sz),
+                            ..default()
+                        },
+                        Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 1.35)),
+                        DebrisParticle {
+                            vel: Vec2::new(ang.cos() * spd, ang.sin() * spd),
+                            spin: (next_unit(&mut rng) * 2.0 - 1.0) * 16.0,
+                            life,
+                            max_life: life,
+                            half: sz * 0.4,
+                            bounce: 0.35,
                         },
                     ));
                 }

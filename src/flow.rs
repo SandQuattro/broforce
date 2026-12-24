@@ -23,7 +23,7 @@ use crate::parallax::{ParallaxCamera, ParallaxXOffset, START_CAMERA, spawn_backg
 use crate::player::{ActiveBroDef, PendingBroSwitch, PlayerLives, next_bro_def, spawn_player};
 use crate::vfx::{CameraShake, VfxEvent};
 
-use crate::terrain::{TerrainGrid, spawn_terrain};
+use crate::terrain::{TerrainGrid, TerrainHealth, spawn_terrain};
 
 const FAIL_SCREEN_TIME: f32 = 1.2;
 const FAIL_TEXT_WIDTH: f32 = 156.0;
@@ -145,6 +145,7 @@ pub struct RestartAssets<'w> {
     pub asset_server: Res<'w, AssetServer>,
     pub level: Res<'w, LevelData>,
     pub grid: ResMut<'w, TerrainGrid>,
+    pub terrain_hp: ResMut<'w, TerrainHealth>,
     pub bg: Res<'w, L1Background>,
     pub terrain_art: Res<'w, L1TerrainSprites>,
     pub sprites: ResMut<'w, PlayerSprites>,
@@ -213,6 +214,7 @@ pub fn restart_level(
     *state.parallax = ParallaxXOffset::default();
     state.screen_flash.timer = 0.0;
     *assets.grid = TerrainGrid::from_level(&assets.level);
+    *assets.terrain_hp = TerrainHealth::from_grid(&assets.grid);
     state.dirty.0 = false;
     let next = next_bro_def(state.active.0);
     state.active.0 = next;

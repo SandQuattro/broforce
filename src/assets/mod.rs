@@ -232,26 +232,50 @@ impl L1TerrainSprites {
     }
 }
 
-/// Original HUD textures: Rambro portrait, grenade pip and 04B_11 text.
+/// Original HUD textures: active bro portrait (calm + firing grimaces + dead
+/// skull), grenade pip and 04B_11 text.
 #[derive(Resource, Clone)]
 pub struct HudSprites {
     pub avatar: Handle<Image>,
+    pub fire_avatar_1: Handle<Image>,
+    pub fire_avatar_2: Handle<Image>,
     pub dead_avatar: Handle<Image>,
     pub grenade: Handle<Image>,
     pub lives: Vec<Handle<Image>>,
     pub white: Handle<Image>,
 }
 
+fn load_avatar_variant(
+    root: &Path,
+    images: &mut Assets<Image>,
+    id: usize,
+    suffix: &str,
+    fallback: &Handle<Image>,
+) -> Handle<Image> {
+    let path = root.join(format!("props/avatar_{id}_{suffix}.rgba"));
+    match read_rgba_file(&path) {
+        Ok((w, h, pixels)) => images.add(rgba_to_image(w, h, pixels, false)),
+        Err(_) => fallback.clone(),
+    }
+}
+
 impl HudSprites {
     pub fn refresh(&mut self, root: &Path, images: &mut Assets<Image>, def: &bro_defs::BroDef) {
         self.avatar = images.add(load_image(root, def.avatar, false));
+        self.fire_avatar_1 = load_avatar_variant(root, images, def.id, "fire1", &self.avatar);
+        self.fire_avatar_2 = load_avatar_variant(root, images, def.id, "fire2", &self.avatar);
         self.dead_avatar = images.add(load_image(root, def.dead_avatar, false));
         self.grenade = images.add(load_image(root, def.icon, false));
     }
 
     pub fn load(root: &Path, images: &mut Assets<Image>, def: &bro_defs::BroDef) -> Self {
+        let avatar = images.add(load_image(root, def.avatar, false));
+        let fire_avatar_1 = load_avatar_variant(root, images, def.id, "fire1", &avatar);
+        let fire_avatar_2 = load_avatar_variant(root, images, def.id, "fire2", &avatar);
         Self {
-            avatar: images.add(load_image(root, def.avatar, false)),
+            avatar,
+            fire_avatar_1,
+            fire_avatar_2,
             dead_avatar: images.add(load_image(root, def.dead_avatar, false)),
             grenade: images.add(load_image(root, def.icon, false)),
             lives: (0..10)

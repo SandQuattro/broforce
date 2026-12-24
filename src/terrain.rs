@@ -52,6 +52,83 @@ pub struct TerrainPiece;
 #[derive(Resource, Default)]
 pub struct TerrainDirty(pub bool);
 
+/// Per-cell remaining HP for bullet/melee terrain erosion (matches Broforce
+/// material durability: dirt 4, bridge/wood 3, stone 10, big block 24, barrel 1).
+#[derive(Resource, Debug, Clone)]
+pub struct TerrainHealth {
+    pub width: usize,
+    pub height: usize,
+    pub hp: Vec<Vec<i32>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CellDamageResult {
+    None,
+    IgnitedBarrel,
+    Chipped(u8),
+    Destroyed(u8),
+}
+
+pub fn initial_cell_hp(raw: u8) -> i32 {
+    match raw {
+        1 | 43 => 4,  // Earth / CaveEarth
+        4 | 18 => 3,  // Bridge / Wood
+        2 | 21 => 10, // Stone / Brick / CaveRock
+        8 => 24,      // BrickBlockBig
+        16 => 1,      // Barrel
+        _ => 0,       // Empty or indestructible ladder (6)
+    }
+}
+
+impl TerrainHealth {
+    pub fn from_grid(grid: &TerrainGrid) -> Self {
+        let hp = grid
+            .cells
+            .iter()
+            .map(|row| row.iter().map(|&raw| initial_cell_hp(raw)).collect())
+            .collect();
+        Self {
+            width: grid.width,
+            height: grid.height,
+            hp,
+        }
+    }
+}
+
+/// Applies `damage` to foreground cell `(x, y)`, returning whether a barrel
+/// ignited, a block chipped, or a block shattered.
+pub fn damage_terrain_cell(
+    grid: &mut TerrainGrid,
+    health: &mut TerrainHealth,
+    x: usize,
+    y: usize,
+    damage: i32,
+) -> CellDamageResult {
+    if x >= grid.width || y >= grid.height || x >= health.width || y >= health.height {
+        return CellDamageResult::None;
+    }
+    let raw = grid.cells[y][x];
+    if raw == 0 || raw == 6 {
+        return CellDamageResult::None;
+    }
+    if raw == 16 {
+        grid.cells[y][x] = 0;
+        health.hp[y][x] = 0;
+        return CellDamageResult::IgnitedBarrel;
+    }
+    if health.hp[y][x] <= 0 {
+        health.hp[y][x] = initial_cell_hp(raw);
+    }
+    health.hp[y][x] -= damage.max(1);
+    if health.hp[y][x] <= 0 {
+        grid.cells[y][x] = 0;
+        health.hp[y][x] = 0;
+        CellDamageResult::Destroyed(raw)
+    } else {
+        CellDamageResult::Chipped(raw)
+    }
+}
+
 /// Raw `TerrainType` foreground grid with `y = 0` at the bottom.
 #[derive(Resource, Debug, Clone)]
 pub struct TerrainGrid {
@@ -387,8 +464,33 @@ pub fn sweep_solid_centered(grid: &TerrainGrid, from: Vec2, to: Vec2, half: Vec2
     false
 }
 
+/// Swept ray/box probe along `from -> to` that returns the first hit solid
+/// cell `(tx, ty)` and the world-space impact point.
+pub fn sweep_hit_solid_cell(
+    grid: &TerrainGrid,
+    from: Vec2,
+    to: Vec2,
+    half: Vec2,
+) -> Option<(usize, usize, Vec2)> {
+    let diff = to - from;
+    let steps = ((diff.length() / 4.0).ceil() as usize).max(1);
+    for i in 1..=steps {
+        let p = from + diff * (i as f32 / steps as f32);
+        let (tx0, tx1, ty0, ty1) = overlapping_cells(p - half, p + half);
+        for ty in ty0..=ty1 {
+            for tx in tx0..=tx1 {
+                if grid.is_solid(tx, ty) {
+                    return Some((tx as usize, ty as usize, p));
+                }
+            }
+        }
+    }
+    None
+}
+
 /// Swept ray/box probe along `from -> to` that returns the first hit barrel
 /// cell (`raw == 16`), stopping if a non-barrel solid wall blocks the path first.
+#[cfg(test)]
 pub fn sweep_hit_barrel(
     grid: &TerrainGrid,
     from: Vec2,

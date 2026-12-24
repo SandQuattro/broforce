@@ -9,7 +9,7 @@
 use bevy::prelude::*;
 
 use crate::assets::HudSprites;
-use crate::player::Player;
+use crate::player::{Player, PlayerLife, PlayerMelee};
 
 #[derive(Component)]
 pub struct HudAvatar;
@@ -111,5 +111,125 @@ pub fn update_hud_pips(player: Query<&Player>, mut pips: Query<(&HudGrenadePip, 
         } else {
             Visibility::Hidden
         };
+    }
+}
+
+/// Reactive HUD portrait mimicry (`PlayerHUD.ShowFace`):
+/// - dead -> skull (`dead_avatar`, handled by `update_player_life`)
+/// - firing (`gun_frame >= 2`) -> muzzle-lit grimace (`fire_avatar_2`)
+/// - recoil / melee / special throw -> gritting teeth (`fire_avatar_1`)
+/// - calm -> default portrait (`avatar`)
+#[allow(clippy::type_complexity)]
+pub fn update_hud_avatar(
+    hud: Res<HudSprites>,
+    player: Query<(&Player, Option<&PlayerLife>, Option<&PlayerMelee>)>,
+    mut avatar_q: Query<&mut Sprite, With<HudAvatar>>,
+) {
+    let Ok((player, life, melee)) = player.single() else {
+        return;
+    };
+    if life.is_some_and(|l| l.dead) {
+        return;
+    }
+    let desired = if player.gun_frame >= 2 {
+        &hud.fire_avatar_2
+    } else if player.gun_frame > 0 || player.using_special || melee.is_some_and(|m| m.timer > 0.0) {
+        &hud.fire_avatar_1
+    } else {
+        &hud.avatar
+    };
+    for mut sprite in &mut avatar_q {
+        if sprite.image != *desired {
+            sprite.image = desired.clone();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::assets::local_assets_dir;
+    use crate::player::Action;
+
+    #[test]
+    fn hud_avatar_reacts_to_firing_melee_and_death() {
+        let root = local_assets_dir();
+        if !root.join("props/avatar_0_fire1.rgba").exists() {
+            return;
+        }
+        let mut images = Assets::<Image>::default();
+        let hud = HudSprites::load(&root, &mut images, &crate::assets::bro_defs::BROS[0]);
+        let calm = hud.avatar.clone();
+        let fire1 = hud.fire_avatar_1.clone();
+        let fire2 = hud.fire_avatar_2.clone();
+        let dead = hud.dead_avatar.clone();
+        assert_ne!(calm, fire1);
+        assert_ne!(fire1, fire2);
+
+        let mut app = App::new();
+        app.insert_resource(hud);
+        let pe = app
+            .world_mut()
+            .spawn((
+                Player {
+                    spawn: Vec2::ZERO,
+                    vel: Vec2::ZERO,
+                    facing: 1.0,
+                    grounded: true,
+                    ducking: false,
+                    on_ladder: false,
+                    wall_dir: 0,
+                    action: Action::Idle,
+                    frame: 0,
+                    frame_counter: 0.0,
+                    frame_rate: 0.0667,
+                    coyote: 0.0,
+                    jump_buffer: 0.0,
+                    fire_counter: 0.0,
+                    was_fire: false,
+                    gun_frame: 0,
+                    gun_counter: 0.0,
+                    knife_hand: 0,
+                    last_knife_stab_y: 0.0,
+                    special_ammo: 6,
+                    using_special: false,
+                    special_thrown: false,
+                },
+                PlayerLife::default(),
+                PlayerMelee::default(),
+            ))
+            .id();
+        let av = app
+            .world_mut()
+            .spawn((
+                Sprite {
+                    image: calm.clone(),
+                    ..default()
+                },
+                HudAvatar,
+            ))
+            .id();
+        app.add_systems(Update, update_hud_avatar);
+
+        // Idle -> calm face.
+        app.update();
+        assert_eq!(app.world().get::<Sprite>(av).unwrap().image, calm);
+
+        // Peak firing (`gun_frame = 3`) -> muzzle-lit grimace (`fire2`).
+        app.world_mut().get_mut::<Player>(pe).unwrap().gun_frame = 3;
+        app.update();
+        assert_eq!(app.world().get::<Sprite>(av).unwrap().image, fire2);
+
+        // Melee slash -> gritting teeth (`fire1`).
+        app.world_mut().get_mut::<Player>(pe).unwrap().gun_frame = 0;
+        app.world_mut().get_mut::<PlayerMelee>(pe).unwrap().timer = 0.15;
+        app.update();
+        assert_eq!(app.world().get::<Sprite>(av).unwrap().image, fire1);
+
+        // Dead -> leaves skull avatar untouched.
+        app.world_mut().get_mut::<PlayerLife>(pe).unwrap().dead = true;
+        app.world_mut().get_mut::<Sprite>(av).unwrap().image = dead.clone();
+        app.update();
+        assert_eq!(app.world().get::<Sprite>(av).unwrap().image, dead);
     }
 }

@@ -9,6 +9,7 @@
 //! `AnimateWallDrag`/`AnimateWallClimb` (knife-climbing frames), and
 //! `SetGunSprite` / `RunGun`.
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
@@ -22,7 +23,8 @@ use crate::input::PlayerInput;
 use crate::level::LevelData;
 use crate::parallax::{ParallaxCamera, TILE, VIEW_HALF_WIDTH};
 use crate::terrain::{
-    TerrainGrid, collides_solid_centered, move_and_collide, standing_on_solid, sweep_solid_centered,
+    CellDamageResult, TerrainGrid, TerrainHealth, collides_solid_centered, damage_terrain_cell,
+    move_and_collide, standing_on_solid, sweep_hit_solid_cell, sweep_solid_centered,
 };
 use crate::vfx::{CameraShake, VfxEvent, emit_vfx};
 
@@ -57,6 +59,9 @@ const WALL_CLIMB_BOOST_RATE: f32 = 0.02;
 const WALL_CLIMB_HOLD_RATE: f32 = 0.0222;
 const MAX_DT: f32 = 0.0334; // TestVanDammeAnim.SetDeltaTime
 const SPECIAL_FRAME_RATE: f32 = 0.0334; // AnimateSpecial (new throwing frames)
+const MELEE_DURATION: f32 = 0.20; // 6 frames of row 10 @ 0.0333s
+const MELEE_COOLDOWN: f32 = 0.26;
+const MELEE_STRIKE_AT: f32 = 0.14;
 const GRENADE_HALF: Vec2 = Vec2::new(4.0, 4.0);
 const GRENADE_LIFE: f32 = 1.8;
 
@@ -109,6 +114,15 @@ pub struct PlayerLife {
 #[derive(Component)]
 pub struct PlayerIntro {
     pub pending: bool,
+}
+
+/// Knife melee slash state (`V`/`F`/`U`/RMB): plays row 10 cols 0..5 and
+/// spawns a wide high-damage slash hitbox + chips adjacent destructible tiles.
+#[derive(Component, Default)]
+pub struct PlayerMelee {
+    pub timer: f32,
+    pub cooldown: f32,
+    pub struck: bool,
 }
 
 #[derive(Component)]
@@ -431,6 +445,7 @@ pub fn spawn_player(
             Visibility::Hidden,
             PlayerIntro { pending: true },
             PlayerLife::default(),
+            PlayerMelee::default(),
             Player {
                 spawn,
                 vel: Vec2::ZERO,
@@ -485,6 +500,18 @@ pub fn spawn_player(
     body
 }
 
+#[derive(SystemParam)]
+pub struct PlayerFeedback<'w> {
+    pub cutscene: Option<Res<'w, CutsceneState>>,
+    pub fail: Option<Res<'w, crate::flow::MissionFail>>,
+    pub extraction: Option<Res<'w, ExtractionState>>,
+    pub sfx: Option<ResMut<'w, Messages<Sfx>>>,
+    pub vfx: Option<ResMut<'w, Messages<VfxEvent>>>,
+    pub terrain_hp: Option<ResMut<'w, TerrainHealth>>,
+    pub dirty: Option<ResMut<'w, crate::terrain::TerrainDirty>>,
+    pub level: Option<Res<'w, LevelData>>,
+}
+
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_player(
     mut commands: Commands,
@@ -492,12 +519,8 @@ pub fn update_player(
     input: Res<PlayerInput>,
     sprites: Res<PlayerSprites>,
     active_bro: Option<Res<ActiveBroDef>>,
-    cutscene: Option<Res<CutsceneState>>,
-    fail: Option<Res<crate::flow::MissionFail>>,
-    extraction: Option<Res<ExtractionState>>,
-    mut sfx: Option<ResMut<Messages<Sfx>>>,
-    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
-    grid: Res<TerrainGrid>,
+    mut fb: PlayerFeedback,
+    mut grid: ResMut<TerrainGrid>,
     mut rng: Local<u32>,
     mut player_q: Query<(
         &mut Player,
@@ -505,13 +528,15 @@ pub fn update_player(
         &mut Sprite,
         Option<&PlayerIntro>,
         Option<&mut PlayerLife>,
+        Option<&mut PlayerMelee>,
     )>,
     mut gun_q: Query<
         (&mut Transform, &mut Sprite, &mut Visibility),
         (With<GunVisual>, Without<Player>),
     >,
 ) {
-    let Ok((mut player, mut transform, mut body_sprite, intro, mut life)) = player_q.single_mut()
+    let Ok((mut player, mut transform, mut body_sprite, intro, mut life, mut melee)) =
+        player_q.single_mut()
     else {
         return;
     };
@@ -521,9 +546,9 @@ pub fn update_player(
     if life.as_deref().is_some_and(|l| l.dead) {
         return;
     }
-    if cutscene.is_some_and(|c| c.active)
-        || fail.is_some_and(|f| f.active)
-        || extraction.is_some_and(|e| e.is_boarded())
+    if fb.cutscene.as_deref().is_some_and(|c| c.active)
+        || fb.fail.as_deref().is_some_and(|f| f.active)
+        || fb.extraction.as_deref().is_some_and(|e| e.is_boarded())
     {
         return;
     }
@@ -546,17 +571,45 @@ pub fn update_player(
     let mut pos = transform.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
     if input.respawn_just_pressed {
         reset_to_spawn(&mut player, &mut transform);
+        if let Some(m) = melee.as_deref_mut() {
+            *m = PlayerMelee::default();
+        }
         pos = player.spawn;
     } else if pos.y < -TILE * 3.0 {
         if let Some(l) = life.as_deref_mut() {
             l.dead = true;
             l.timer = 1.8;
             l.hit_applied = false;
+            if let Some(m) = melee.as_deref_mut() {
+                *m = PlayerMelee::default();
+            }
             return;
         }
         reset_to_spawn(&mut player, &mut transform);
         pos = player.spawn;
     }
+
+    // --- Knife melee slash timer & trigger (`V`/`F`/`U`/RMB). ---
+    if let Some(m) = melee.as_deref_mut() {
+        if m.cooldown > 0.0 {
+            m.cooldown = (m.cooldown - t).max(0.0);
+        }
+        if m.timer > 0.0 {
+            m.timer = (m.timer - t).max(0.0);
+        }
+        if input.melee_just_pressed
+            && m.cooldown <= 0.0
+            && !player.using_special
+            && !player.on_ladder
+            && player.wall_dir == 0
+        {
+            m.timer = MELEE_DURATION;
+            m.cooldown = MELEE_COOLDOWN;
+            m.struck = false;
+            emit_sfx(&mut fb.sfx, Sfx::Melee);
+        }
+    }
+    let melee_active = melee.as_deref().is_some_and(|m| m.timer > 0.0);
 
     // --- Frame counter (TestVanDammeAnim.Update). ---
     player.frame_counter += t;
@@ -575,6 +628,7 @@ pub fn update_player(
     // --- Special attack (PressSpecial / AnimateSpecial). ---
     if input.special_just_pressed
         && !player.using_special
+        && !melee_active
         && player.special_ammo > 0
         && def.special.class != "None"
         && !player.on_ladder
@@ -659,7 +713,7 @@ pub fn update_player(
             player.on_ladder = false;
             player.vel.y = jump_force * 0.92;
             player.vel.x = input.move_x * run_speed;
-            emit_sfx(&mut sfx, Sfx::Jump);
+            emit_sfx(&mut fb.sfx, Sfx::Jump);
         } else {
             let (moved, hit_x, hit_y) =
                 move_and_collide(&grid, new_pos, COLLIDER_HALF, player.vel * t);
@@ -731,7 +785,7 @@ pub fn update_player(
             player.ducking = false;
             player.coyote = 0.0;
             player.jump_buffer = 0.0;
-            emit_sfx(&mut sfx, Sfx::Jump);
+            emit_sfx(&mut fb.sfx, Sfx::Jump);
         } else if player.jump_buffer > 0.0 && player.wall_dir != 0 && explicit_wall_jump {
             // Broforce wall-kick: launch up & away from the cliff face.
             let away = -(player.wall_dir as f32);
@@ -740,7 +794,7 @@ pub fn update_player(
             player.facing = away;
             player.wall_dir = 0;
             player.jump_buffer = 0.0;
-            emit_sfx(&mut sfx, Sfx::Jump);
+            emit_sfx(&mut fb.sfx, Sfx::Jump);
         }
 
         // --- Gravity / knife wall-climb (ApplyWallClimbingGravity). ---
@@ -867,7 +921,8 @@ pub fn update_player(
             player.gun_frame -= 1;
         }
     }
-    let can_fire = !player.on_ladder && player.wall_dir == 0 && !player.using_special;
+    let can_fire =
+        !player.on_ladder && player.wall_dir == 0 && !player.using_special && !melee_active;
     let fire = can_fire && input.fire_held;
     if fire && (!player.was_fire || input.fire_just_pressed) {
         player.fire_counter = fire_rate - GUN_ANIM_STEP;
@@ -941,10 +996,10 @@ pub fn update_player(
                 image.clone(),
                 color,
             );
-            emit_sfx(&mut sfx, weapon_sfx(pdef.class, def.id));
+            emit_sfx(&mut fb.sfx, weapon_sfx(pdef.class, def.id));
             if pdef.sprite.is_some() {
                 emit_vfx(
-                    &mut vfx,
+                    &mut fb.vfx,
                     VfxEvent::MuzzleFlash {
                         pos: origin,
                         facing: player.facing,
@@ -977,7 +1032,7 @@ pub fn update_player(
             let has_special = def.special.class != "None";
             if has_special {
                 player.special_ammo = player.special_ammo.saturating_sub(1);
-                emit_sfx(&mut sfx, Sfx::Melee);
+                emit_sfx(&mut fb.sfx, Sfx::Melee);
             }
             let sign = player.facing.signum();
             let (gx, gy, vx, vy) = if player.ducking {
@@ -1044,11 +1099,131 @@ pub fn update_player(
         }
     }
 
+    // --- Knife melee strike at peak of slash arc. ---
+    if let Some(m) = melee.as_deref_mut()
+        && m.timer > 0.0
+        && m.timer <= MELEE_STRIKE_AT
+        && !m.struck
+    {
+        m.struck = true;
+        let slash_pos = new_pos + Vec2::new(player.facing * 12.0, 9.0);
+        let slash_def = bro_defs::ProjectileDef {
+            class: "MeleeKnife",
+            sprite: None,
+            frame_w: 16.0,
+            frame_h: 16.0,
+            frames: 1,
+            draw_w: 20.0,
+            draw_h: 20.0,
+            damage: 5,
+            life: 0.06,
+            size: 10.0,
+            affect_scenery: false,
+            wide: true,
+            horizontal: true,
+            explode_range: 0.0,
+            gravity: 0.0,
+            bounce_x: 0.0,
+            bounce_y: 0.0,
+            friction: 0.0,
+            max_penetrations: 8,
+        };
+        commands.spawn((
+            Bullet {
+                vel: Vec2::ZERO,
+                life: slash_def.life,
+                anim_time: 0.0,
+                def: slash_def,
+                pierce_left: 8,
+                hit_cooldown: 0.0,
+            },
+            Sprite {
+                color: Color::NONE,
+                ..default()
+            },
+            Transform::from_xyz(slash_pos.x, slash_pos.y, Z_BULLET),
+        ));
+        // Knife also carves adjacent soft blocks / ignites barrels right in front.
+        if let Some((tx, ty, hit_pos)) = sweep_hit_solid_cell(
+            &grid,
+            new_pos + Vec2::new(0.0, 9.0),
+            slash_pos + Vec2::new(player.facing * 4.0, 0.0),
+            Vec2::splat(3.5),
+        ) {
+            if grid.raw(tx as i32, ty as i32) == 16 {
+                let variant = crate::terrain::barrel_variant_at(&grid, fb.level.as_deref(), tx, ty);
+                grid.cells[ty][tx] = 0;
+                if let Some(d) = fb.dirty.as_deref_mut() {
+                    d.0 = true;
+                }
+                let (radius, fire) = match variant {
+                    2 => (64.0, false),
+                    1 => (48.0, true),
+                    _ => (48.0, false),
+                };
+                commands.spawn((
+                    BarrelExplosion {
+                        timer: 0.15,
+                        radius,
+                        damage: 25,
+                        fire,
+                    },
+                    Transform::from_xyz(tx as f32 * TILE, ty as f32 * TILE, 0.0),
+                ));
+            } else if let Some(hp) = fb.terrain_hp.as_deref_mut() {
+                match damage_terrain_cell(&mut grid, hp, tx, ty, 3) {
+                    CellDamageResult::Destroyed(raw) => {
+                        if let Some(d) = fb.dirty.as_deref_mut() {
+                            d.0 = true;
+                        }
+                        let wood = matches!(raw, 4 | 18);
+                        emit_sfx(
+                            &mut fb.sfx,
+                            if wood {
+                                Sfx::TileBreakWood
+                            } else if matches!(raw, 2 | 8 | 21) {
+                                Sfx::TileBreakStone
+                            } else {
+                                Sfx::TileBreakDirt
+                            },
+                        );
+                        emit_vfx(
+                            &mut fb.vfx,
+                            VfxEvent::TileChip {
+                                pos: hit_pos,
+                                wood,
+                                count: 5,
+                            },
+                        );
+                    }
+                    CellDamageResult::Chipped(raw) => {
+                        emit_vfx(
+                            &mut fb.vfx,
+                            VfxEvent::TileChip {
+                                pos: hit_pos,
+                                wood: matches!(raw, 4 | 18),
+                                count: 2,
+                            },
+                        );
+                    }
+                    CellDamageResult::None | CellDamageResult::IgnitedBarrel => {}
+                }
+            }
+        }
+    }
+
     // --- Apply transforms and sprite frames. ---
     transform.translation.x = new_pos.x;
     transform.translation.y = new_pos.y + SPRITE_OFFSET_Y;
     body_sprite.flip_x = player.facing < 0.0;
-    let (body_col, body_row) = if player.using_special {
+    let (body_col, body_row) = if let Some(m) = melee.as_deref()
+        && m.timer > 0.0
+    {
+        // Universal knife melee slash: row 10 cols 0..5.
+        let elapsed = (MELEE_DURATION - m.timer).max(0.0);
+        let col = ((elapsed / MELEE_DURATION) * 6.0).floor().clamp(0.0, 5.0) as usize;
+        (col, 10)
+    } else if player.using_special {
         // AnimateSpecial (useNewThrowingFrames = 1): cols 17..24 row 4.
         (17 + player.frame.clamp(0, 7) as usize, 4)
     } else {
@@ -1571,8 +1746,11 @@ pub fn update_bullets(
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
     mut grid: ResMut<TerrainGrid>,
+    mut terrain_hp: Option<ResMut<TerrainHealth>>,
     mut dirty: Option<ResMut<crate::terrain::TerrainDirty>>,
     level: Option<Res<LevelData>>,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut booms: MessageWriter<Explosion>,
     mut set: ParamSet<(
         Query<(Entity, &mut Bullet, &mut Transform, &mut Sprite)>,
@@ -1677,29 +1855,74 @@ pub fn update_bullets(
             } else {
                 hit_wall = sweep_solid_centered(&grid, prev, next, half);
                 if hit_wall
-                    && let Some((bx, by)) =
-                        crate::terrain::sweep_hit_barrel(&grid, prev, next, half)
+                    && let Some((tx, ty, hit_pos)) = sweep_hit_solid_cell(&grid, prev, next, half)
                 {
-                    let variant =
-                        crate::terrain::barrel_variant_at(&grid, level.as_deref(), bx, by);
-                    grid.cells[by][bx] = 0;
-                    if let Some(dirty) = dirty.as_deref_mut() {
-                        dirty.0 = true;
+                    if grid.raw(tx as i32, ty as i32) == 16 {
+                        let variant =
+                            crate::terrain::barrel_variant_at(&grid, level.as_deref(), tx, ty);
+                        grid.cells[ty][tx] = 0;
+                        if let Some(hp) = terrain_hp.as_deref_mut()
+                            && ty < hp.height
+                            && tx < hp.width
+                        {
+                            hp.hp[ty][tx] = 0;
+                        }
+                        if let Some(dirty) = dirty.as_deref_mut() {
+                            dirty.0 = true;
+                        }
+                        let (radius, fire) = match variant {
+                            2 => (64.0, false),
+                            1 => (48.0, true),
+                            _ => (48.0, false),
+                        };
+                        commands.spawn((
+                            BarrelExplosion {
+                                timer: 0.15,
+                                radius,
+                                damage: 25,
+                                fire,
+                            },
+                            Transform::from_xyz(tx as f32 * TILE, ty as f32 * TILE, 0.0),
+                        ));
+                    } else if let Some(hp) = terrain_hp.as_deref_mut() {
+                        match damage_terrain_cell(&mut grid, hp, tx, ty, def.damage) {
+                            CellDamageResult::Destroyed(raw) => {
+                                if let Some(dirty) = dirty.as_deref_mut() {
+                                    dirty.0 = true;
+                                }
+                                let wood = matches!(raw, 4 | 18);
+                                emit_sfx(
+                                    &mut sfx,
+                                    if wood {
+                                        Sfx::TileBreakWood
+                                    } else if matches!(raw, 2 | 8 | 21) {
+                                        Sfx::TileBreakStone
+                                    } else {
+                                        Sfx::TileBreakDirt
+                                    },
+                                );
+                                emit_vfx(
+                                    &mut vfx,
+                                    VfxEvent::TileChip {
+                                        pos: hit_pos,
+                                        wood,
+                                        count: 5,
+                                    },
+                                );
+                            }
+                            CellDamageResult::Chipped(raw) => {
+                                emit_vfx(
+                                    &mut vfx,
+                                    VfxEvent::TileChip {
+                                        pos: hit_pos,
+                                        wood: matches!(raw, 4 | 18),
+                                        count: 2,
+                                    },
+                                );
+                            }
+                            CellDamageResult::None | CellDamageResult::IgnitedBarrel => {}
+                        }
                     }
-                    let (radius, fire) = match variant {
-                        2 => (64.0, false),
-                        1 => (48.0, true),
-                        _ => (48.0, false),
-                    };
-                    commands.spawn((
-                        BarrelExplosion {
-                            timer: 0.15,
-                            radius,
-                            damage: 25,
-                            fire,
-                        },
-                        Transform::from_xyz(bx as f32 * TILE, by as f32 * TILE, 0.0),
-                    ));
                 }
             }
         }
@@ -3157,5 +3380,118 @@ mod tests {
             "last_knife_stab_y initialized to wall height ({})",
             p.last_knife_stab_y
         );
+    }
+
+    #[test]
+    fn knife_melee_plays_row_10_spawns_hitbox_and_breaks_adjacent_wood() {
+        let mut grid = TerrainGrid {
+            width: 8,
+            height: 6,
+            cells: vec![vec![0; 8]; 6],
+            back: vec![vec![0; 8]; 6],
+        };
+        grid.cells[0].fill(1);
+        grid.cells[1][4] = 18; // wooden block at x=64 (left edge 56), HP=3
+        let hp = TerrainHealth::from_grid(&grid);
+        let mut app = app_with_grid(grid, Vec2::new(48.0, 8.0));
+        app.insert_resource(hp);
+        app.insert_resource(crate::terrain::TerrainDirty::default());
+        app.add_message::<Sfx>();
+        let pe = app
+            .world_mut()
+            .query_filtered::<Entity, With<Player>>()
+            .single(app.world())
+            .unwrap();
+        app.world_mut()
+            .entity_mut(pe)
+            .insert(PlayerMelee::default());
+
+        // Trigger melee slash (`V`) and step to peak of swing.
+        step_app(
+            &mut app,
+            PlayerInput {
+                melee_just_pressed: true,
+                ..Default::default()
+            },
+        );
+        let rect = app.world().get::<Sprite>(pe).unwrap().rect.unwrap();
+        assert_eq!(rect.min.y, 10.0 * 32.0, "melee uses row 10 slash frames");
+        for _ in 0..5 {
+            step_app(&mut app, PlayerInput::default());
+        }
+        assert_eq!(
+            app.world_mut().query::<&Bullet>().iter(app.world()).count(),
+            1,
+            "melee spawns wide slash hitbox"
+        );
+        assert_eq!(
+            app.world().resource::<TerrainGrid>().raw(4, 1),
+            0,
+            "knife slash breaks adjacent 3-HP wood block"
+        );
+        assert!(app.world().resource::<crate::terrain::TerrainDirty>().0);
+    }
+
+    #[test]
+    fn bullets_erode_and_destroy_dirt_and_bridge_blocks() {
+        use std::time::Duration;
+        let mut grid = TerrainGrid {
+            width: 8,
+            height: 5,
+            cells: vec![vec![0; 8]; 5],
+            back: vec![vec![0; 8]; 5],
+        };
+        grid.cells[1][4] = 1; // dirt (HP = 4)
+        grid.cells[2][4] = 4; // bridge (HP = 3)
+        let hp = TerrainHealth::from_grid(&grid);
+        let mut app = App::new();
+        app.add_message::<Explosion>();
+        app.add_message::<FlashStun>();
+        app.add_message::<Sfx>();
+        app.add_message::<VfxEvent>();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(grid);
+        app.insert_resource(hp);
+        app.insert_resource(crate::terrain::TerrainDirty::default());
+        app.add_systems(
+            Update,
+            (
+                |mut time: ResMut<Time>| {
+                    time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+                },
+                update_bullets,
+            )
+                .chain(),
+        );
+        let shoot = |app: &mut App, y: f32| {
+            app.world_mut().spawn((
+                Bullet {
+                    vel: Vec2::new(400.0, 0.0),
+                    life: 0.45,
+                    anim_time: 0.0,
+                    def: bro_defs::BROS[0].projectile, // damage = 1
+                    pierce_left: 1,
+                    hit_cooldown: 0.0,
+                },
+                Sprite::default(),
+                Transform::from_xyz(50.0, y, 0.0),
+            ));
+            for _ in 0..3 {
+                app.update();
+            }
+        };
+        // 3 bullets chip dirt (HP 4 -> 1), 4th destroys it.
+        for _ in 0..3 {
+            shoot(&mut app, 16.0);
+        }
+        assert_eq!(app.world().resource::<TerrainGrid>().raw(4, 1), 1);
+        shoot(&mut app, 16.0);
+        assert_eq!(app.world().resource::<TerrainGrid>().raw(4, 1), 0);
+        // 3 bullets destroy bridge (HP = 3).
+        for _ in 0..3 {
+            shoot(&mut app, 32.0);
+        }
+        assert_eq!(app.world().resource::<TerrainGrid>().raw(4, 2), 0);
+        assert!(app.world().resource::<crate::terrain::TerrainDirty>().0);
     }
 }
