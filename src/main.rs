@@ -51,7 +51,10 @@ use player::{
     update_hologram_decoys, update_player, update_player_bubble, update_player_life,
     update_rc_cars, update_special_buffs, update_special_retriggers, update_teleport_fx,
 };
-use terrain::{TerrainDirty, TerrainGrid, TerrainHealth, rebuild_terrain, spawn_terrain};
+use terrain::{
+    PendingBridgeCollapse, TerrainDirty, TerrainGrid, TerrainHealth, rebuild_terrain,
+    spawn_terrain, update_bridge_collapse,
+};
 use vfx::{CameraShake, VfxEvent, VfxSprites, spawn_vfx, update_vfx};
 
 const LEVEL_FILE: &str = "levels/level1a.full";
@@ -137,12 +140,13 @@ fn main() {
                     apply_flash_stun,
                     apply_freeze_pulse,
                     apply_explosions,
+                    update_bridge_collapse,
                     rebuild_terrain,
-                    spawn_vfx,
-                    update_vfx,
                 )
                     .chain(),
                 (
+                    spawn_vfx,
+                    update_vfx,
                     update_mission_fail,
                     update_screen_flash,
                     restart_level,
@@ -378,5 +382,6 @@ fn setup(
     commands.insert_resource(MissionFail::default());
     commands.insert_resource(ScreenFlash::default());
     commands.insert_resource(TerrainDirty::default());
+    commands.insert_resource(PendingBridgeCollapse::default());
     commands.insert_resource(level);
 }

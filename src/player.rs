@@ -630,6 +630,7 @@ pub struct PlayerFeedback<'w> {
     pub stuns: Option<ResMut<'w, Messages<FlashStun>>>,
     pub terrain_hp: Option<ResMut<'w, TerrainHealth>>,
     pub dirty: Option<ResMut<'w, crate::terrain::TerrainDirty>>,
+    pub bridges: Option<ResMut<'w, crate::terrain::PendingBridgeCollapse>>,
     pub level: Option<Res<'w, LevelData>>,
 }
 
@@ -2365,6 +2366,15 @@ pub fn update_player(
                         if let Some(d) = fb.dirty.as_deref_mut() {
                             d.0 = true;
                         }
+                        if let Some(pending) = fb.bridges.as_deref_mut() {
+                            crate::terrain::schedule_bridge_crumble(
+                                &grid,
+                                pending,
+                                tx,
+                                ty,
+                                raw == 4,
+                            );
+                        }
                         let wood = matches!(raw, 4 | 18);
                         emit_sfx(
                             &mut fb.sfx,
@@ -3382,6 +3392,7 @@ pub fn update_bullets(
     mut grid: ResMut<TerrainGrid>,
     mut terrain_hp: Option<ResMut<TerrainHealth>>,
     mut dirty: Option<ResMut<crate::terrain::TerrainDirty>>,
+    mut bridges: Option<ResMut<crate::terrain::PendingBridgeCollapse>>,
     level: Option<Res<LevelData>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
@@ -3555,6 +3566,15 @@ pub fn update_bullets(
                             CellDamageResult::Destroyed(raw) => {
                                 if let Some(dirty) = dirty.as_deref_mut() {
                                     dirty.0 = true;
+                                }
+                                if let Some(pending) = bridges.as_deref_mut() {
+                                    crate::terrain::schedule_bridge_crumble(
+                                        &grid,
+                                        pending,
+                                        tx,
+                                        ty,
+                                        raw == 4,
+                                    );
                                 }
                                 let wood = matches!(raw, 4 | 18);
                                 emit_sfx(

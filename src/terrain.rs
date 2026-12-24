@@ -52,6 +52,21 @@ pub struct TerrainPiece;
 #[derive(Resource, Default)]
 pub struct TerrainDirty(pub bool);
 
+/// Delay between consecutive domino-collapsing bridge planks (`BridgeBlock.CrumbleBridge`).
+pub const BRIDGE_CRUMBLE_DELAY: f32 = 0.09;
+
+/// Scheduled bridge plank collapse propagating away from a broken plank or
+/// destroyed cliff anchor.
+#[derive(Debug, Clone, Copy)]
+pub struct BridgeCrumble {
+    pub x: usize,
+    pub y: usize,
+    pub timer: f32,
+}
+
+#[derive(Resource, Default, Debug)]
+pub struct PendingBridgeCollapse(pub Vec<BridgeCrumble>);
+
 /// Per-cell remaining HP for bullet/melee terrain erosion (matches Broforce
 /// material durability: dirt 4, bridge/wood 3, stone 10, big block 24, barrel 1).
 #[derive(Resource, Debug, Clone)]
@@ -252,6 +267,42 @@ impl TerrainGrid {
 
     pub fn is_ladder(&self, x: i32, y: i32) -> bool {
         self.ground_type(x, y) == 16
+    }
+
+    /// `BridgeBlock.IsConnectedToGround`: true when the contiguous horizontal
+    /// bridge span containing `(x, y)` is anchored to solid non-bridge ground
+    /// on BOTH left and right ends (scanning up to 20 tiles each way).
+    pub fn is_bridge_anchored(&self, x: i32, y: i32) -> bool {
+        if self.raw(x, y) != 4 {
+            return false;
+        }
+        let mut left_ok = false;
+        for step in 1..=20 {
+            let nx = x - step;
+            let raw = self.raw(nx, y);
+            if raw == 4 {
+                continue;
+            }
+            if raw != 0 && self.is_solid(nx, y) {
+                left_ok = true;
+            }
+            break;
+        }
+        if !left_ok {
+            return false;
+        }
+        for step in 1..=20 {
+            let nx = x + step;
+            let raw = self.raw(nx, y);
+            if raw == 4 {
+                continue;
+            }
+            if raw != 0 && self.is_solid(nx, y) {
+                return true;
+            }
+            break;
+        }
+        false
     }
 
     /// Original `TestVanDammeAnim.IsOverLadder`: samples a small circle around
@@ -983,13 +1034,98 @@ pub fn barrel_variant_at(
 }
 
 /// Detailed result of explosion terrain carving, including broken material
-/// flags for audio playback and cleared barrel cells for chain reactions.
+/// flags for audio playback, cleared barrel cells for chain reactions, and
+/// destroyed coordinates for `Block.CrumbleBridges` propagation.
 pub struct CarvedTerrain {
     pub changed: bool,
     pub dirt: bool,
     pub stone: bool,
     pub wood: bool,
     pub barrels: Vec<(Vec2, usize)>,
+    pub collapsed: Vec<(usize, usize, u8)>,
+}
+
+/// `Block.CrumbleBridges` + `BridgeBlock.Collapse`: schedules domino collapse
+/// on adjacent bridge planks that lost a solid ground anchor.
+pub fn schedule_bridge_crumble(
+    grid: &TerrainGrid,
+    pending: &mut PendingBridgeCollapse,
+    cx: usize,
+    cy: usize,
+    was_bridge: bool,
+) {
+    let (ix, iy) = (cx as i32, cy as i32);
+    let mut probes = vec![(ix - 1, iy), (ix + 1, iy)];
+    if was_bridge {
+        probes.push((ix, iy - 1));
+    }
+    for (nx, ny) in probes {
+        if nx < 0 || ny < 0 || nx as usize >= grid.width || ny as usize >= grid.height {
+            continue;
+        }
+        let (ux, uy) = (nx as usize, ny as usize);
+        if grid.raw(nx, ny) == 4
+            && !grid.is_bridge_anchored(nx, ny)
+            && !pending.0.iter().any(|c| c.x == ux && c.y == uy)
+        {
+            pending.0.push(BridgeCrumble {
+                x: ux,
+                y: uy,
+                timer: BRIDGE_CRUMBLE_DELAY,
+            });
+        }
+    }
+}
+
+/// Ticks scheduled bridge crumbles so broken or unanchored bridges collapse
+/// plank-by-plank with wood debris and sound effects (`BridgeBlock.CrumbleBridge`).
+#[allow(clippy::too_many_arguments)]
+pub fn update_bridge_collapse(
+    time: Res<Time>,
+    cutscene: Option<Res<crate::cutscene::CutsceneState>>,
+    fail: Option<Res<crate::flow::MissionFail>>,
+    mut grid: ResMut<TerrainGrid>,
+    mut terrain_hp: Option<ResMut<TerrainHealth>>,
+    mut dirty: ResMut<TerrainDirty>,
+    mut pending: ResMut<PendingBridgeCollapse>,
+    mut sfx: Option<ResMut<Messages<crate::audio::Sfx>>>,
+    mut vfx: Option<ResMut<Messages<crate::vfx::VfxEvent>>>,
+) {
+    if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
+        return;
+    }
+    if pending.0.is_empty() {
+        return;
+    }
+    let dt = time.delta_secs().clamp(0.0, 0.0334);
+    let mut ready = Vec::new();
+    let mut i = 0;
+    while i < pending.0.len() {
+        pending.0[i].timer -= dt;
+        if pending.0[i].timer <= 0.0 {
+            let item = pending.0.swap_remove(i);
+            ready.push(item);
+        } else {
+            i += 1;
+        }
+    }
+    for item in ready {
+        if item.x >= grid.width || item.y >= grid.height || grid.cells[item.y][item.x] != 4 {
+            continue;
+        }
+        grid.cells[item.y][item.x] = 0;
+        if let Some(hp) = terrain_hp.as_deref_mut()
+            && item.y < hp.height
+            && item.x < hp.width
+        {
+            hp.hp[item.y][item.x] = 0;
+        }
+        dirty.0 = true;
+        let pos = Vec2::new(item.x as f32 * TILE, item.y as f32 * TILE);
+        crate::audio::emit_sfx(&mut sfx, crate::audio::Sfx::TileBreakWood);
+        crate::vfx::emit_vfx(&mut vfx, crate::vfx::VfxEvent::WoodDebris { pos });
+        schedule_bridge_crumble(&grid, &mut pending, item.x, item.y, true);
+    }
 }
 
 /// Explosion carving: clears destructible foreground cells whose centre lies
@@ -1028,6 +1164,7 @@ pub fn carve_terrain_circle(
         stone: false,
         wood: false,
         barrels: Vec::new(),
+        collapsed: Vec::new(),
     };
     let variants = match level {
         Some(lvl) if lvl.width == grid.width && lvl.height == grid.height => {
@@ -1053,6 +1190,7 @@ pub fn carve_terrain_circle(
             if cell.distance(center) <= r {
                 grid.cells[y as usize][x as usize] = 0;
                 promote_collapsed_background(grid, x as usize, y as usize, raw);
+                out.collapsed.push((x as usize, y as usize, raw));
                 out.changed = true;
                 match raw {
                     1 | 43 => out.dirt = true,
@@ -1739,5 +1877,64 @@ mod tests {
                 "brick_back mask {mask:#04x} must never return None"
             );
         }
+    }
+
+    #[test]
+    fn breaking_cliff_anchor_or_plank_domino_collapses_entire_bridge() {
+        let mut grid = TerrainGrid {
+            width: 10,
+            height: 4,
+            cells: vec![vec![0; 10]; 4],
+            back: vec![vec![0; 10]; 4],
+        };
+        // Dirt anchors at col 1 and col 6; bridge planks across cols 2..=5 at row 2.
+        grid.cells[2][1] = 1;
+        grid.cells[2][2..=5].fill(4);
+        grid.cells[2][6] = 1;
+        assert!(grid.is_bridge_anchored(3, 2));
+
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(grid);
+        app.insert_resource(TerrainDirty::default());
+        app.insert_resource(PendingBridgeCollapse::default());
+        app.add_message::<crate::audio::Sfx>();
+        app.add_message::<crate::vfx::VfxEvent>();
+        app.add_systems(Update, update_bridge_collapse);
+
+        // Blow up the right dirt anchor at col 6.
+        {
+            let mut g = app.world_mut().resource_mut::<TerrainGrid>();
+            g.cells[2][6] = 0;
+            g.back[2][6] = 7;
+        }
+        {
+            let g = app.world().resource::<TerrainGrid>().clone();
+            let mut pending = app.world_mut().resource_mut::<PendingBridgeCollapse>();
+            schedule_bridge_crumble(&g, &mut pending, 6, 2, false);
+        }
+        assert_eq!(
+            app.world().resource::<PendingBridgeCollapse>().0.len(),
+            1,
+            "adjacent plank (5, 2) queued first"
+        );
+
+        // Step ~0.6 s at 60 Hz: planks 5 -> 4 -> 3 -> 2 collapse in a domino wave!
+        for _ in 0..40 {
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(std::time::Duration::from_secs_f64(1.0 / 60.0));
+            app.update();
+        }
+        let g = app.world().resource::<TerrainGrid>();
+        for x in 2..=5 {
+            assert_eq!(g.raw(x, 2), 0, "bridge plank ({x}, 2) must collapse");
+            assert_eq!(
+                g.back_raw(x, 2),
+                0,
+                "collapsed bridge leaves empty sky, not dark earth"
+            );
+        }
+        assert_eq!(g.raw(1, 2), 1, "left dirt cliff anchor remains solid");
     }
 }

@@ -1356,6 +1356,7 @@ pub fn apply_explosions(
     mut grid: ResMut<TerrainGrid>,
     level: Option<Res<LevelData>>,
     mut dirty: ResMut<crate::terrain::TerrainDirty>,
+    mut bridges: Option<ResMut<crate::terrain::PendingBridgeCollapse>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut cages: Query<
@@ -1383,6 +1384,11 @@ pub fn apply_explosions(
         );
         if carved.changed {
             dirty.0 = true;
+            if let Some(pending) = bridges.as_deref_mut() {
+                for &(cx, cy, raw) in &carved.collapsed {
+                    crate::terrain::schedule_bridge_crumble(&grid, pending, cx, cy, raw == 4);
+                }
+            }
             if carved.dirt {
                 emit_sfx(&mut sfx, Sfx::TileBreakDirt);
             }
