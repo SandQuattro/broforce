@@ -46,7 +46,8 @@ TEXTURES = {
     "FleshBitSmall3": "vfx/flesh_bit.rgba",
     "DirtShrapnel": "vfx/dirt_shrapnel.rgba",
     "GrassShrapnell1": "vfx/grass_shrapnel.rgba",
-    "Wooden Background Shrapnel": "vfx/wood_shrapnel.rgba",
+    "WoodShrpnell": "vfx/wood_shrapnel.rgba",
+    "Metal Shapnel": "vfx/metal_shrapnel.rgba",
     "Muzzle Flash Medium": "vfx/muzzle_flash.rgba",
     "ExclamationMark2": "vfx/exclamation.rgba",
 }

@@ -40,6 +40,7 @@ pub struct VfxSprites {
     pub dirt_shrapnel: Handle<Image>,
     pub grass_shrapnel: Handle<Image>,
     pub wood_shrapnel: Handle<Image>,
+    pub metal_shrapnel: Handle<Image>,
     pub boulder_gibs: Handle<Image>,
     pub flame_puff: Handle<Image>,
     pub spark_particle: Handle<Image>,
@@ -92,6 +93,7 @@ impl VfxSprites {
             dirt_shrapnel,
             grass_shrapnel: load("vfx/grass_shrapnel.rgba", images),
             wood_shrapnel: load("vfx/wood_shrapnel.rgba", images),
+            metal_shrapnel: load_opt("vfx/metal_shrapnel.rgba", images, &explosion_small),
             flame_puff: load_opt("vfx/flame_puff.rgba", images, &explosion_small),
             spark_particle: load_opt("vfx/spark_particle.rgba", images, &explosion_small),
             noisy_beam: load_opt("vfx/noisy_beam.rgba", images, &explosion_small),
@@ -419,6 +421,7 @@ pub enum VfxEvent {
     GibSplat { pos: Vec2, vel: Vec2 },
     BloodDrop { pos: Vec2, vel: Vec2 },
     WoodDebris { pos: Vec2 },
+    CageDebris { pos: Vec2 },
     FoliageDebris { pos: Vec2, big: bool },
     TileChip { pos: Vec2, wood: bool, count: u8 },
     MuzzleFlash { pos: Vec2, facing: f32 },
@@ -1127,7 +1130,8 @@ pub fn spawn_vfx(
                 }
             }
             VfxEvent::WoodDebris { pos } => {
-                for _ in 0..5 {
+                // `WoodShrpnell.png` is an 8x4 wooden splinter.
+                for _ in 0..6 {
                     if active_debris >= MAX_DEBRIS {
                         break;
                     }
@@ -1138,7 +1142,7 @@ pub fn spawn_vfx(
                     commands.spawn((
                         Sprite {
                             image: sprites.wood_shrapnel.clone(),
-                            custom_size: Some(Vec2::splat(10.0)),
+                            custom_size: Some(Vec2::new(8.0, 4.0)),
                             ..default()
                         },
                         Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 1.3)),
@@ -1147,10 +1151,75 @@ pub fn spawn_vfx(
                             spin: (next_unit(&mut rng) * 2.0 - 1.0) * 15.0,
                             life,
                             max_life: life,
-                            half: Vec2::splat(3.0),
+                            half: Vec2::new(3.0, 2.0),
                             bounce: 0.4,
                         },
                     ));
+                }
+            }
+            VfxEvent::CageDebris { pos } => {
+                // `Cage` (`BigBlock.EffectsDestroyed`): bursts iron bar/plate
+                // shards sliced from `Metal Shapnel.png` (32x4 strip) plus a
+                // few `WoodShrpnell.png` (8x4) splinters from the wooden base.
+                const METAL_SHARDS: [(f32, f32, f32); 4] = [
+                    (0.0, 4.0, 5.0),
+                    (8.0, 12.0, 5.0),
+                    (16.0, 18.0, 3.0),
+                    (20.0, 26.0, 7.0),
+                ];
+                for i in 0..11 {
+                    if active_debris >= MAX_DEBRIS {
+                        break;
+                    }
+                    active_debris += 1;
+                    let ang = std::f32::consts::PI * (0.08 + next_unit(&mut rng) * 0.84);
+                    let spd = 75.0 + next_unit(&mut rng) * 145.0;
+                    let life = 0.65 + next_unit(&mut rng) * 0.55;
+                    let off = Vec2::new(
+                        (next_unit(&mut rng) * 2.0 - 1.0) * 12.0,
+                        (next_unit(&mut rng) * 2.0 - 1.0) * 10.0,
+                    );
+                    if i < 8 {
+                        let (x0, x1, w) = METAL_SHARDS[i % METAL_SHARDS.len()];
+                        commands.spawn((
+                            Sprite {
+                                image: sprites.metal_shrapnel.clone(),
+                                rect: Some(Rect::new(x0, 0.0, x1, 4.0)),
+                                custom_size: Some(Vec2::new(w, 4.0)),
+                                ..default()
+                            },
+                            Transform::from_xyz(
+                                pos.x + off.x,
+                                pos.y + off.y,
+                                next_z(&mut seq, 1.3),
+                            ),
+                            DebrisParticle {
+                                vel: Vec2::new(ang.cos() * spd, ang.sin() * spd + 20.0),
+                                spin: (next_unit(&mut rng) * 2.0 - 1.0) * 16.0,
+                                life,
+                                max_life: life,
+                                half: Vec2::new(2.5, 2.0),
+                                bounce: 0.45,
+                            },
+                        ));
+                    } else {
+                        commands.spawn((
+                            Sprite {
+                                image: sprites.wood_shrapnel.clone(),
+                                custom_size: Some(Vec2::new(8.0, 4.0)),
+                                ..default()
+                            },
+                            Transform::from_xyz(pos.x + off.x, pos.y - 10.0, next_z(&mut seq, 1.3)),
+                            DebrisParticle {
+                                vel: Vec2::new(ang.cos() * spd * 0.85, ang.sin() * spd * 0.85),
+                                spin: (next_unit(&mut rng) * 2.0 - 1.0) * 14.0,
+                                life,
+                                max_life: life,
+                                half: Vec2::new(3.0, 2.0),
+                                bounce: 0.35,
+                            },
+                        ));
+                    }
                 }
             }
             VfxEvent::FoliageDebris { pos, big } => {
@@ -1177,7 +1246,7 @@ pub fn spawn_vfx(
                     commands.spawn((
                         Sprite {
                             image: img,
-                            custom_size: Some(Vec2::splat(if is_wood { 10.0 } else { 8.0 })),
+                            custom_size: Some(Vec2::new(8.0, 4.0)),
                             ..default()
                         },
                         Transform::from_xyz(pos.x, pos.y + y_off, next_z(&mut seq, 1.3)),
@@ -1186,7 +1255,7 @@ pub fn spawn_vfx(
                             spin: (next_unit(&mut rng) * 2.0 - 1.0) * 10.0,
                             life,
                             max_life: life,
-                            half: Vec2::splat(2.0),
+                            half: Vec2::new(2.5, 2.0),
                             bounce: 0.25,
                         },
                     ));
@@ -1202,7 +1271,7 @@ pub fn spawn_vfx(
                     let spd = 55.0 + next_unit(&mut rng) * 110.0;
                     let life = 0.3 + next_unit(&mut rng) * 0.35;
                     let (img, sz) = if wood {
-                        (sprites.wood_shrapnel.clone(), Vec2::splat(7.0))
+                        (sprites.wood_shrapnel.clone(), Vec2::new(7.0, 3.5))
                     } else {
                         (sprites.dirt_shrapnel.clone(), Vec2::splat(4.0))
                     };
@@ -1372,17 +1441,24 @@ pub fn spawn_vfx(
                     }
                     active_debris += 1;
                     let heavy = i < 2;
-                    let (img, sz) = if heavy && stone {
-                        (sprites.boulder_gibs.clone(), Vec2::splat(10.0))
-                    } else if heavy {
-                        (sprites.boulder_gibs.clone(), Vec2::splat(8.0))
+                    // `Boulder Large Gibs.png` is a 4x4 atlas of 8x8 rock chunks.
+                    let (img, rect, sz) = if heavy {
+                        let cell = ((next_unit(&mut rng) * 16.0) as usize).min(15);
+                        let gx = (cell % 4) as f32 * 8.0;
+                        let gy = (cell / 4) as f32 * 8.0;
+                        (
+                            sprites.boulder_gibs.clone(),
+                            Some(Rect::new(gx, gy, gx + 8.0, gy + 8.0)),
+                            Vec2::splat(if stone { 8.0 } else { 6.5 }),
+                        )
                     } else {
-                        (sprites.dirt_shrapnel.clone(), Vec2::splat(5.0))
+                        (sprites.dirt_shrapnel.clone(), None, Vec2::splat(4.5))
                     };
                     let life = 0.6 + next_unit(&mut rng) * 0.55;
                     commands.spawn((
                         Sprite {
                             image: img,
+                            rect,
                             custom_size: Some(sz),
                             ..default()
                         },
@@ -1512,6 +1588,7 @@ mod tests {
             dirt_shrapnel: Handle::default(),
             grass_shrapnel: Handle::default(),
             wood_shrapnel: Handle::default(),
+            metal_shrapnel: Handle::default(),
             boulder_gibs: Handle::default(),
             flame_puff: Handle::default(),
             spark_particle: Handle::default(),

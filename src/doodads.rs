@@ -882,7 +882,7 @@ pub fn resolve_doodad_hits(
         if touched {
             break_cage(&mut commands, &mut cage, &mut vis, &mut rescues);
             emit_sfx(&mut sfx, Sfx::TileBreakWood);
-            emit_vfx(&mut vfx, VfxEvent::WoodDebris { pos: center });
+            emit_vfx(&mut vfx, VfxEvent::CageDebris { pos: center });
         }
     }
 
@@ -929,7 +929,7 @@ pub fn resolve_doodad_hits(
                     emit_sfx(&mut sfx, Sfx::TileBreakWood);
                     emit_vfx(
                         &mut vfx,
-                        VfxEvent::WoodDebris {
+                        VfxEvent::CageDebris {
                             pos: tf.translation.truncate(),
                         },
                     );
@@ -2330,7 +2330,7 @@ pub fn apply_explosions(
                 emit_sfx(&mut sfx, Sfx::TileBreakWood);
                 emit_vfx(
                     &mut vfx,
-                    VfxEvent::WoodDebris {
+                    VfxEvent::CageDebris {
                         pos: tf.translation.truncate(),
                     },
                 );
@@ -2612,7 +2612,7 @@ pub fn update_falling_blocks(
                 emit_sfx(&mut sfx, Sfx::TileBreakWood);
                 emit_vfx(
                     &mut vfx,
-                    VfxEvent::WoodDebris {
+                    VfxEvent::CageDebris {
                         pos: ctf.translation.truncate(),
                     },
                 );
@@ -2839,8 +2839,7 @@ pub fn update_falling_cages(
                 sh.add(0.22);
             }
             emit_sfx(&mut sfx, Sfx::TileBreakWood);
-            emit_vfx(&mut vfx, VfxEvent::WoodDebris { pos });
-            emit_vfx(&mut vfx, VfxEvent::CeilingDebris { pos, stone: true });
+            emit_vfx(&mut vfx, VfxEvent::CageDebris { pos });
             // `Cage.Update` (line 190): non-parachuted cage shatters open on
             // impact, freeing the Hobro inside!
             cage.broken = true;
