@@ -112,13 +112,13 @@ fn main() {
                 )
                     .chain(),
                 (
-                    update_mission_fail,
-                    update_screen_flash,
-                    restart_level,
                     update_barrel_explosions,
                     apply_flash_stun,
                     apply_explosions,
                     rebuild_terrain,
+                    update_mission_fail,
+                    update_screen_flash,
+                    restart_level,
                     follow_camera,
                     update_parallax_layers,
                     auto_screenshot,
@@ -301,7 +301,11 @@ fn setup(
             .and_then(|v| v.parse().ok()),
     ));
     commands.insert_resource(CutsceneState::default());
-    commands.insert_resource(SeenIntros::default());
+    let mut seen_intros = SeenIntros::default();
+    if let Some(slot) = seen_intros.0.get_mut(bro_def.id) {
+        *slot = true;
+    }
+    commands.insert_resource(seen_intros);
     commands.insert_resource(hud_sprites);
     commands.insert_resource(doodads);
     commands.insert_resource(grid);

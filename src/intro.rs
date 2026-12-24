@@ -100,6 +100,7 @@ pub fn update_intro(
     time: Res<Time>,
     mut commands: Commands,
     mut go: ResMut<GoClips>,
+    cutscene: Option<Res<crate::cutscene::CutsceneState>>,
     mut set: ParamSet<(
         Query<(&mut IntroTruck, &mut Sprite, &mut Transform)>,
         Query<(
@@ -111,6 +112,9 @@ pub fn update_intro(
         Query<(&mut PlayerBubble, &mut Visibility), Without<Player>>,
     )>,
 ) {
+    if cutscene.is_some_and(|c| c.active) {
+        return;
+    }
     let t = time.delta_secs().clamp(0.0, MAX_DT);
     let mut release: Option<(f32, f32)> = None;
     {

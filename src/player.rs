@@ -351,7 +351,7 @@ fn accel_left(vel_x: f32, max_speed: f32, t: f32) -> f32 {
     x -= RUN_ACCEL * t;
     if x < -max_speed {
         x = -max_speed;
-    } else if x < 50.0 {
+    } else if x > -50.0 {
         x -= RUN_REVERSE_ACCEL * t;
         x = x.max(-max_speed);
     }
@@ -390,10 +390,14 @@ pub(crate) fn reset_state(player: &mut Player) {
     player.frame_rate = IDLE_FRAME_RATE;
     player.coyote = 0.0;
     player.jump_buffer = 0.0;
+    player.fire_counter = 0.0;
+    player.was_fire = false;
     player.gun_frame = 0;
     player.gun_counter = 0.0;
     player.knife_hand = 0;
     player.last_knife_stab_y = 0.0;
+    player.using_special = false;
+    player.special_thrown = false;
 }
 
 pub(crate) fn reset_to_spawn(player: &mut Player, transform: &mut Transform) {
@@ -486,6 +490,7 @@ pub fn update_player(
     sprites: Res<PlayerSprites>,
     active_bro: Option<Res<ActiveBroDef>>,
     cutscene: Option<Res<CutsceneState>>,
+    fail: Option<Res<crate::flow::MissionFail>>,
     grid: Res<TerrainGrid>,
     mut rng: Local<u32>,
     mut player_q: Query<(
@@ -493,24 +498,24 @@ pub fn update_player(
         &mut Transform,
         &mut Sprite,
         Option<&PlayerIntro>,
-        Option<&PlayerLife>,
+        Option<&mut PlayerLife>,
     )>,
     mut gun_q: Query<
         (&mut Transform, &mut Sprite, &mut Visibility),
         (With<GunVisual>, Without<Player>),
     >,
 ) {
-    let Ok((mut player, mut transform, mut body_sprite, intro, life)) = player_q.single_mut()
+    let Ok((mut player, mut transform, mut body_sprite, intro, mut life)) = player_q.single_mut()
     else {
         return;
     };
     if intro.is_some_and(|i| i.pending) {
         return;
     }
-    if life.is_some_and(|l| l.dead) {
+    if life.as_deref().is_some_and(|l| l.dead) {
         return;
     }
-    if cutscene.is_some_and(|c| c.active) {
+    if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;
     }
     let def = active_bro.map(|a| a.0).unwrap_or(bro_defs::BROS[0]);
@@ -518,13 +523,28 @@ pub fn update_player(
     let jump_force = def.jump_force;
     let max_fall_speed = def.max_fall_speed;
     let jump_time = def.jump_time;
-    let fire_rate = def.fire_rate;
+    // Some melee bros (e.g. Broheart) leave `fireRate = 0` in their prefab;
+    // guard against an infinite `while fire_counter >= fire_rate` loop.
+    let fire_rate = if def.fire_rate > 0.0 {
+        def.fire_rate.max(0.033)
+    } else {
+        0.25
+    };
     let knife_stab_height = def.knife_climb_stab_height;
     let t = time.delta_secs().clamp(0.0, MAX_DT);
 
-    // Quick respawn on `R` or after falling into a bottomless chasm.
+    // Quick respawn on `R`; falling into a bottomless chasm kills the hero.
     let mut pos = transform.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
-    if input.respawn_just_pressed || pos.y < -TILE * 3.0 {
+    if input.respawn_just_pressed {
+        reset_to_spawn(&mut player, &mut transform);
+        pos = player.spawn;
+    } else if pos.y < -TILE * 3.0 {
+        if let Some(l) = life.as_deref_mut() {
+            l.dead = true;
+            l.timer = 1.8;
+            l.hit_applied = false;
+            return;
+        }
         reset_to_spawn(&mut player, &mut transform);
         pos = player.spawn;
     }
@@ -547,6 +567,7 @@ pub fn update_player(
     if input.special_just_pressed
         && !player.using_special
         && player.special_ammo > 0
+        && def.special.class != "None"
         && !player.on_ladder
         && player.wall_dir == 0
     {
@@ -623,8 +644,9 @@ pub fn update_player(
             player.vel.y = 0.0;
         }
 
-        // Side-jump or Space jumps cleanly off the ladder.
-        if input.jump_just_pressed && input.move_y <= 0.0 {
+        // Side-jump or explicit Space/C/K jumps cleanly off the ladder even
+        // while Up/W is held.
+        if input.jump_button_just_pressed || (input.jump_just_pressed && input.move_y <= 0.0) {
             player.on_ladder = false;
             player.vel.y = jump_force * 0.92;
             player.vel.x = input.move_x * run_speed;
@@ -691,13 +713,15 @@ pub fn update_player(
         }
 
         // --- Jump execution (ground/coyote jump OR wall-jump). ---
+        let explicit_wall_jump =
+            input.jump_button_just_pressed || (player.jump_buffer > 0.0 && input.move_y <= 0.0);
         if player.jump_buffer > 0.0 && (player.grounded || player.coyote > 0.0) {
             player.vel.y = jump_force;
             player.grounded = false;
             player.ducking = false;
             player.coyote = 0.0;
             player.jump_buffer = 0.0;
-        } else if player.jump_buffer > 0.0 && player.wall_dir != 0 {
+        } else if player.jump_buffer > 0.0 && player.wall_dir != 0 && explicit_wall_jump {
             // Broforce wall-kick: launch up & away from the cliff face.
             let away = -(player.wall_dir as f32);
             player.vel.x = away * WALL_JUMP_X;
@@ -710,6 +734,12 @@ pub fn update_player(
         // --- Gravity / knife wall-climb (ApplyWallClimbingGravity). ---
         if !player.grounded {
             if player.wall_dir != 0 && wall_climbing {
+                if player.action != Action::WallClimb {
+                    player.frame = 0;
+                    player.frame_counter = 0.0;
+                    player.frame_rate = WALL_CLIMB_FRAME_RATE;
+                    player.last_knife_stab_y = pos.y + knife_stab_height;
+                }
                 animate_knife_wall_climb(&mut player, pos.y, knife_stab_height);
                 // Frames 0..1 fall, 2..7 decelerate to >= 0, 8+ are the slow
                 // boosted climb with a 30 px/s minimum upward speed.
@@ -717,12 +747,14 @@ pub fn update_player(
                     player.vel.y = (player.vel.y - GRAVITY * t).max(max_fall_speed);
                 } else if player.frame <= 7 {
                     player.vel.y = (player.vel.y - GRAVITY * t).max(0.0);
-                } else if wall_climbing {
-                    player.vel.y = (player.vel.y - GRAVITY * 0.66 * t).max(30.0);
                 } else {
-                    player.vel.y = (player.vel.y - GRAVITY * t).max(max_fall_speed);
+                    player.vel.y = (player.vel.y - GRAVITY * 0.66 * t).max(30.0);
                 }
             } else if player.wall_dir != 0 {
+                if player.action != Action::WallDrag {
+                    player.frame = 0;
+                    player.frame_counter = 0.0;
+                }
                 // Knife wall-drag: hold to the wall while sliding down.
                 if player.vel.y > 100.0 && player.frame > 1 {
                     player.frame = 1;
@@ -823,7 +855,7 @@ pub fn update_player(
             player.gun_frame -= 1;
         }
     }
-    let can_fire = !player.on_ladder && player.wall_dir == 0;
+    let can_fire = !player.on_ladder && player.wall_dir == 0 && !player.using_special;
     let fire = can_fire && input.fire_held;
     if fire && (!player.was_fire || input.fire_just_pressed) {
         player.fire_counter = fire_rate - GUN_ANIM_STEP;
@@ -918,7 +950,7 @@ pub fn update_player(
 
     // --- Special attack: frame 4 releases the grenade, frame 7 ends. ---
     if player.using_special {
-        if player.frame == 4 && !player.special_thrown {
+        if player.frame >= 4 && !player.special_thrown {
             player.special_thrown = true;
             let has_special = def.special.class != "None";
             if has_special {
@@ -1019,7 +1051,7 @@ pub fn update_player(
         } else {
             *gun_vis = Visibility::Inherited;
             let off = gun_offset(player.action, player.vel.y);
-            gun_tf.translation.x = new_pos.x + off.x;
+            gun_tf.translation.x = new_pos.x + off.x * player.facing;
             gun_tf.translation.y = new_pos.y + SPRITE_OFFSET_Y + off.y;
             gun_sprite.flip_x = player.facing < 0.0;
             let (gun_col, gun_row) = if player.gun_frame > 0 {
@@ -1042,6 +1074,7 @@ pub fn update_player(
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_player_life(
     time: Res<Time>,
+    grid: Option<Res<TerrainGrid>>,
     mut lives: ResMut<PlayerLives>,
     hud: Res<HudSprites>,
     mut pending: ResMut<PendingBroSwitch>,
@@ -1052,14 +1085,17 @@ pub fn update_player_life(
     mut set: ParamSet<(
         Query<&mut Sprite, With<crate::hud::HudLivesText>>,
         Query<&mut Sprite, With<crate::hud::HudAvatar>>,
-        Query<(
-            &mut PlayerLife,
-            &mut Player,
-            &mut Transform,
-            &mut Sprite,
-            &mut Visibility,
-        )>,
-        Query<&mut Visibility, With<GunVisual>>,
+        Query<
+            (
+                &mut PlayerLife,
+                &mut Player,
+                &mut Transform,
+                &mut Sprite,
+                &mut Visibility,
+            ),
+            Without<GunVisual>,
+        >,
+        Query<(&mut Transform, &mut Visibility), With<GunVisual>>,
     )>,
 ) {
     let dt = time.delta_secs().clamp(0.0, 0.0334);
@@ -1098,15 +1134,31 @@ pub fn update_player_life(
                 body.rect = Some(frame_rect(if grounded { 5 } else { 4 }, 0));
             }
         }
-        for mut gv in &mut set.p3() {
+        for (_, mut gv) in &mut set.p3() {
             *gv = Visibility::Hidden;
         }
     }
     let timer = {
         let mut pq = set.p2();
-        let Ok((mut life, _, _, _, _)) = pq.single_mut() else {
+        let Ok((mut life, mut player, mut tf, mut body, _)) = pq.single_mut() else {
             return;
         };
+        // Let an airborne corpse fall to the ground instead of freezing in mid-air.
+        if let Some(grid) = grid.as_deref()
+            && !player.grounded
+        {
+            let pos = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
+            player.vel.x = apply_ground_friction(player.vel.x, dt);
+            player.vel.y = (player.vel.y - GRAVITY * dt).max(-400.0);
+            let (moved, _, hit_y) = move_and_collide(grid, pos, COLLIDER_HALF, player.vel * dt);
+            tf.translation.x = moved.x;
+            tf.translation.y = moved.y + SPRITE_OFFSET_Y;
+            if (hit_y && player.vel.y < 0.0) || standing_on_solid(grid, moved, COLLIDER_HALF.x) {
+                player.grounded = true;
+                player.vel = Vec2::ZERO;
+                body.rect = Some(frame_rect(5, 0));
+            }
+        }
         life.timer -= dt;
         life.timer
     };
@@ -1122,18 +1174,23 @@ pub fn update_player_life(
         }
         return;
     }
+    let mut respawn_pos = Vec2::ZERO;
     {
         let mut pq = set.p2();
-        if let Ok((mut life, mut player, mut tf, _body, mut vis)) = pq.single_mut() {
+        if let Ok((mut life, mut player, mut tf, mut body, mut vis)) = pq.single_mut() {
             life.dead = false;
             life.timer = 0.0;
             life.invuln = 1.0;
             life.hit_applied = false;
             reset_to_spawn(&mut player, &mut tf);
+            body.rect = Some(frame_rect(0, 0));
+            respawn_pos = tf.translation.truncate();
             *vis = Visibility::Inherited;
         }
     }
-    for mut gv in &mut set.p3() {
+    for (mut gtf, mut gv) in &mut set.p3() {
+        gtf.translation.x = respawn_pos.x;
+        gtf.translation.y = respawn_pos.y;
         *gv = Visibility::Inherited;
     }
     for mut avatar in &mut set.p1() {
@@ -1204,12 +1261,17 @@ pub fn update_grenades(
     mut commands: Commands,
     time: Res<Time>,
     grid: Res<TerrainGrid>,
+    cutscene: Option<Res<CutsceneState>>,
+    fail: Option<Res<crate::flow::MissionFail>>,
     mut booms: MessageWriter<Explosion>,
     mut stuns: MessageWriter<FlashStun>,
     mut flash: Option<ResMut<crate::flow::ScreenFlash>>,
     sprites: Option<Res<PlayerSprites>>,
     mut q: Query<(Entity, &mut Grenade, &mut Transform, &Sprite)>,
 ) {
+    if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
+        return;
+    }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
     let world = grid.world_size();
     for (entity, mut g, mut tf, sprite) in &mut q {
@@ -1221,9 +1283,10 @@ pub fn update_grenades(
             g.vel.y -= GRAVITY * dt;
             next = prev + g.vel * dt;
             let hit_x = collides_solid_centered(&grid, Vec2::new(next.x, prev.y), GRENADE_HALF);
-            let hit_y = collides_solid_centered(&grid, Vec2::new(next.x, next.y), GRENADE_HALF);
             match def.class {
                 "GrenadeSticky" => {
+                    let hit_y =
+                        collides_solid_centered(&grid, Vec2::new(prev.x, next.y), GRENADE_HALF);
                     if hit_x || hit_y {
                         g.stuck = true;
                         g.vel = Vec2::ZERO;
@@ -1231,6 +1294,8 @@ pub fn update_grenades(
                     }
                 }
                 "GrenadeMolotov" => {
+                    let hit_y =
+                        collides_solid_centered(&grid, Vec2::new(prev.x, next.y), GRENADE_HALF);
                     if hit_x || hit_y {
                         detonate = true;
                     }
@@ -1240,6 +1305,8 @@ pub fn update_grenades(
                         g.vel.x = -g.vel.x * 0.4;
                         next.x = prev.x;
                     }
+                    let hit_y =
+                        collides_solid_centered(&grid, Vec2::new(next.x, next.y), GRENADE_HALF);
                     if hit_y {
                         g.vel.y = -g.vel.y * 0.4;
                         next.y = prev.y;
@@ -1361,32 +1428,41 @@ pub fn update_grenades(
                                     custom_size: Some(Vec2::new(def.draw_w, def.draw_h)),
                                     ..default()
                                 },
-                                Transform::from_xyz(x, top, Z_BULLET),
+                                Transform::from_xyz(x, top, Z_BULLET).with_rotation(
+                                    Quat::from_rotation_z(-std::f32::consts::FRAC_PI_2),
+                                ),
                             ));
                         }
                     }
                     _ => {}
                 }
             }
-            commands.entity(entity).despawn();
+            commands.entity(entity).try_despawn();
             continue;
         }
         tf.translation.x = next.x;
         tf.translation.y = next.y;
-        tf.rotation = Quat::from_rotation_z(g.spin * dt + tf.rotation.z);
+        if !g.stuck {
+            tf.rotate_z(g.spin * dt);
+        }
     }
 }
 
 pub fn update_hologram_decoys(
     mut commands: Commands,
     time: Res<Time>,
+    cutscene: Option<Res<CutsceneState>>,
+    fail: Option<Res<crate::flow::MissionFail>>,
     mut q: Query<(Entity, &mut HologramDecoy)>,
 ) {
+    if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
+        return;
+    }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
     for (entity, mut decoy) in &mut q {
         decoy.timer -= dt;
         if decoy.timer <= 0.0 {
-            commands.entity(entity).despawn();
+            commands.entity(entity).try_despawn();
         }
     }
 }
@@ -1394,9 +1470,14 @@ pub fn update_hologram_decoys(
 pub fn update_barrel_explosions(
     mut commands: Commands,
     time: Res<Time>,
+    cutscene: Option<Res<CutsceneState>>,
+    fail: Option<Res<crate::flow::MissionFail>>,
     mut booms: MessageWriter<Explosion>,
     mut q: Query<(Entity, &mut BarrelExplosion, &Transform)>,
 ) {
+    if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
+        return;
+    }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
     for (entity, mut b, tf) in &mut q {
         b.timer -= dt;
@@ -1419,7 +1500,7 @@ pub fn update_barrel_explosions(
                     ));
                 }
             }
-            commands.entity(entity).despawn();
+            commands.entity(entity).try_despawn();
         }
     }
 }
@@ -1427,9 +1508,14 @@ pub fn update_barrel_explosions(
 pub fn update_delay_explosions(
     mut commands: Commands,
     time: Res<Time>,
+    cutscene: Option<Res<CutsceneState>>,
+    fail: Option<Res<crate::flow::MissionFail>>,
     mut booms: MessageWriter<Explosion>,
     mut q: Query<(Entity, &mut DelayExplosion, &Transform)>,
 ) {
+    if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
+        return;
+    }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
     for (entity, mut d, tf) in &mut q {
         d.timer -= dt;
@@ -1439,35 +1525,42 @@ pub fn update_delay_explosions(
                 radius: d.radius,
                 damage: d.damage,
             });
-            commands.entity(entity).despawn();
+            commands.entity(entity).try_despawn();
         }
     }
 }
 
-#[allow(clippy::type_complexity)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_bullets(
     mut commands: Commands,
     time: Res<Time>,
-    grid: Res<TerrainGrid>,
+    cutscene: Option<Res<CutsceneState>>,
+    fail: Option<Res<crate::flow::MissionFail>>,
+    mut grid: ResMut<TerrainGrid>,
+    mut dirty: Option<ResMut<crate::terrain::TerrainDirty>>,
+    level: Option<Res<LevelData>>,
     mut booms: MessageWriter<Explosion>,
     mut set: ParamSet<(
         Query<(Entity, &mut Bullet, &mut Transform, &mut Sprite)>,
         Query<&Transform, Or<(With<crate::doodads::Mook>, With<crate::doodads::PureEvil>)>>,
-        Query<&Transform, With<Player>>,
+        Query<(&Transform, Option<&PlayerLife>), With<Player>>,
     )>,
 ) {
+    if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
+        return;
+    }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
     let world_size = grid.world_size();
     let targets: Vec<Vec2> = set
         .p1()
         .iter()
-        .map(|tf| tf.translation.truncate())
+        .map(|tf| tf.translation.truncate() - Vec2::new(0.0, 5.5))
         .collect();
     let player_pos: Option<Vec2> = set
         .p2()
         .iter()
-        .next()
-        .map(|tf| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y));
+        .find(|(_, life)| life.is_none_or(|l| !l.dead))
+        .map(|(tf, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y - 6.5));
     for (entity, mut bullet, mut transform, mut sprite) in &mut set.p0() {
         bullet.life -= dt;
         bullet.anim_time += dt;
@@ -1488,7 +1581,7 @@ pub fn update_bullets(
                 let delta = target - prev;
                 // Caught by Xebro on return.
                 if delta.length() <= 14.0 {
-                    commands.entity(entity).despawn();
+                    commands.entity(entity).try_despawn();
                     continue;
                 }
                 bullet.vel = delta.normalize_or_zero() * 200.0;
@@ -1521,6 +1614,9 @@ pub fn update_bullets(
             (frame_idx + 1) as f32 * def.frame_w,
             def.frame_h,
         ));
+        if bullet.vel.x.abs() > 1.0 {
+            sprite.flip_x = bullet.vel.x < 0.0;
+        }
         let half = Vec2::new(
             BULLET_HALF.x * (def.size / 8.0) * if def.wide { 1.6 } else { 1.0 },
             BULLET_HALF.y * (def.size / 8.0),
@@ -1546,6 +1642,31 @@ pub fn update_bullets(
                 next = Vec2::new(nx, ny);
             } else {
                 hit_wall = sweep_solid_centered(&grid, prev, next, half);
+                if hit_wall
+                    && let Some((bx, by)) =
+                        crate::terrain::sweep_hit_barrel(&grid, prev, next, half)
+                {
+                    let variant =
+                        crate::terrain::barrel_variant_at(&grid, level.as_deref(), bx, by);
+                    grid.cells[by][bx] = 0;
+                    if let Some(dirty) = dirty.as_deref_mut() {
+                        dirty.0 = true;
+                    }
+                    let (radius, fire) = match variant {
+                        2 => (64.0, false),
+                        1 => (48.0, true),
+                        _ => (48.0, false),
+                    };
+                    commands.spawn((
+                        BarrelExplosion {
+                            timer: 0.15,
+                            radius,
+                            damage: 25,
+                            fire,
+                        },
+                        Transform::from_xyz(bx as f32 * TILE, by as f32 * TILE, 0.0),
+                    ));
+                }
             }
         }
         transform.translation.x = next.x;
@@ -1560,7 +1681,7 @@ pub fn update_bullets(
                     damage: def.damage.max(1),
                 });
             }
-            commands.entity(entity).despawn();
+            commands.entity(entity).try_despawn();
         }
     }
 }
@@ -1575,10 +1696,13 @@ pub fn next_bro_def(def: BroDef) -> BroDef {
 }
 
 /// `Tab` debug switch: queues the next playable BroDef in the roster.
-pub fn cycle_bro(input: Res<PlayerInput>, mut pending: ResMut<PendingBroSwitch>) {
+pub fn cycle_bro(
+    input: Res<PlayerInput>,
+    active: Res<ActiveBroDef>,
+    mut pending: ResMut<PendingBroSwitch>,
+) {
     if input.cycle_bro_just_pressed {
-        let active = pending.0;
-        let cur = active.unwrap_or(bro_defs::BROS[0]);
+        let cur = pending.0.unwrap_or(active.0);
         pending.0 = Some(next_bro_def(cur));
         pending.1 = true;
     }
@@ -1602,15 +1726,14 @@ pub fn apply_bro_switch(
             ),
             Without<GunVisual>,
         >,
-        Query<&mut Sprite, With<GunVisual>>,
+        Query<(&mut Transform, &mut Sprite), With<GunVisual>>,
         Query<&mut Sprite, With<HudAvatar>>,
         Query<(&HudGrenadePip, &mut Sprite, &mut Visibility)>,
     )>,
 ) {
-    let Some(def) = pending.0.take() else {
+    if pending.0.is_none() {
         return;
-    };
-    let at_spawn = std::mem::take(&mut pending.1);
+    }
     if set
         .p0()
         .iter()
@@ -1618,10 +1741,15 @@ pub fn apply_bro_switch(
     {
         return;
     }
+    let Some(def) = pending.0.take() else {
+        return;
+    };
+    let at_spawn = std::mem::take(&mut pending.1);
     active.0 = def;
     let root = local_assets_dir();
     *sprites = PlayerSprites::load(&root, &mut images, &def);
     hud.refresh(&root, &mut images, &def);
+    let mut synced_pos = None;
     {
         let mut player_q = set.p0();
         if let Ok((mut player, mut tf, mut body, _)) = player_q.single_mut() {
@@ -1631,15 +1759,20 @@ pub fn apply_bro_switch(
                 reset_state(&mut player);
             }
             player.special_ammo = def.special_ammo;
-            player.using_special = false;
-            player.special_thrown = false;
             body.image = sprites.body.clone();
+            body.rect = Some(frame_rect(0, 0));
+            synced_pos = Some(tf.translation.truncate());
         }
     }
     {
         let mut gun_q = set.p1();
-        if let Ok(mut gun) = gun_q.single_mut() {
+        if let Ok((mut gtf, mut gun)) = gun_q.single_mut() {
             gun.image = sprites.gun.clone();
+            gun.rect = Some(frame_rect(0, 0));
+            if let Some(p) = synced_pos {
+                gtf.translation.x = p.x;
+                gtf.translation.y = p.y;
+            }
         }
     }
     {
@@ -1662,8 +1795,13 @@ pub fn apply_bro_switch(
 /// hold, then yStart -> yStart+5 and deactivate after `life = 1.5` seconds.
 pub fn update_player_bubble(
     time: Res<Time>,
+    cutscene: Option<Res<CutsceneState>>,
+    fail: Option<Res<crate::flow::MissionFail>>,
     mut bubbles: Query<(&mut PlayerBubble, &mut Transform, &mut Visibility)>,
 ) {
+    if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
+        return;
+    }
     const LIFE: f32 = 1.5;
     const TWEEN: f32 = 0.18;
     const Y_START: f32 = 20.0;
@@ -2737,6 +2875,243 @@ mod tests {
         assert!(
             landed,
             "holding up+left at the top of real Level1a ladder steps onto the platform"
+        );
+    }
+
+    #[test]
+    fn accel_left_and_right_are_symmetric_above_50() {
+        let dt = 1.0 / 60.0;
+        let r = accel_right(80.0, RUN_SPEED, dt);
+        let l = accel_left(-80.0, RUN_SPEED, dt);
+        assert!(
+            (r + l).abs() < 1e-4,
+            "left/right acceleration must be symmetric (r={r}, l={l})"
+        );
+    }
+
+    #[test]
+    fn cycle_bro_advances_through_multiple_bros() {
+        let mut app = App::new();
+        app.insert_resource(ActiveBroDef(bro_defs::BROS[0]));
+        app.insert_resource(PendingBroSwitch::default());
+        app.insert_resource(PlayerInput {
+            cycle_bro_just_pressed: true,
+            ..Default::default()
+        });
+        app.add_systems(Update, cycle_bro);
+
+        app.update();
+        let b1 = app
+            .world_mut()
+            .resource_mut::<PendingBroSwitch>()
+            .0
+            .take()
+            .unwrap();
+        assert_eq!(b1.id, bro_defs::BROS[1].id);
+        app.world_mut().resource_mut::<ActiveBroDef>().0 = b1;
+
+        app.update();
+        let b2 = app
+            .world_mut()
+            .resource_mut::<PendingBroSwitch>()
+            .0
+            .take()
+            .unwrap();
+        assert_eq!(b2.id, bro_defs::BROS[2].id);
+        app.world_mut().resource_mut::<ActiveBroDef>().0 = b2;
+
+        app.update();
+        let b3 = app
+            .world_mut()
+            .resource_mut::<PendingBroSwitch>()
+            .0
+            .take()
+            .unwrap();
+        assert_eq!(b3.id, bro_defs::BROS[3].id);
+    }
+
+    #[test]
+    fn broheart_zero_fire_rate_does_not_hang() {
+        let mut app = flat_test_app();
+        app.insert_resource(ActiveBroDef(bro_defs::BROS[28]));
+        assert_eq!(bro_defs::BROS[28].name, "Broheart");
+        assert_eq!(bro_defs::BROS[28].fire_rate, 0.0);
+        for i in 0..4 {
+            step_app(
+                &mut app,
+                PlayerInput {
+                    fire_held: true,
+                    fire_just_pressed: i == 0,
+                    ..Default::default()
+                },
+            );
+        }
+        let bullets = app.world_mut().query::<&Bullet>().iter(app.world()).count();
+        assert_eq!(bullets, 1, "fires one projectile cleanly without hanging");
+    }
+
+    #[test]
+    fn grenade_wall_bounce_preserves_y_velocity_and_spins_continuously() {
+        use std::time::Duration;
+        let mut grid = TerrainGrid {
+            width: 8,
+            height: 8,
+            cells: vec![vec![0; 8]; 8],
+            back: vec![vec![0; 8]; 8],
+        };
+        for row in &mut grid.cells {
+            row[5] = 1; // vertical wall at x = 80 (left edge 72)
+        }
+        let mut app = App::new();
+        app.add_message::<Explosion>();
+        app.add_message::<FlashStun>();
+        app.insert_resource(grid);
+        app.insert_resource(Time::<()>::default());
+        app.add_systems(
+            Update,
+            (
+                |mut time: ResMut<Time>| {
+                    time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+                },
+                update_grenades,
+            )
+                .chain(),
+        );
+        let g = app
+            .world_mut()
+            .spawn((
+                Grenade {
+                    vel: Vec2::new(200.0, 150.0),
+                    life: 1.8,
+                    spin: 12.0,
+                    def: bro_defs::BROS[0].special,
+                    stuck: false,
+                },
+                Sprite::default(),
+                Transform::from_xyz(66.0, 64.0, 0.0),
+            ))
+            .id();
+        app.update();
+        let gren = app.world().get::<Grenade>(g).unwrap();
+        assert!(gren.vel.x < 0.0, "bounced horizontally off wall");
+        assert!(
+            gren.vel.y > 100.0,
+            "vertical velocity must not flip on pure wall hit (vy={})",
+            gren.vel.y
+        );
+        // After 10 more frames at spin=12 rad/s (~2.2 rad total), rotation must
+        // pass 1.5 rad (broken `Quat::from_rotation_z(spin*dt + q.z)` stalled < 1.1).
+        for _ in 0..10 {
+            app.update();
+        }
+        let rot = app.world().get::<Transform>(g).unwrap().rotation;
+        let angle = rot.to_euler(EulerRot::ZYX).0.abs();
+        assert!(
+            angle > 1.5,
+            "grenade keeps spinning cleanly (angle={angle})"
+        );
+    }
+
+    #[test]
+    fn chasm_fall_kills_hero_and_special_blocks_fire() {
+        let mut app = flat_test_app();
+        let pe = app
+            .world_mut()
+            .query_filtered::<Entity, With<Player>>()
+            .single(app.world())
+            .unwrap();
+        app.world_mut().entity_mut(pe).insert(PlayerLife::default());
+        // Start special throw while also holding fire: primary gun must not fire.
+        step_app(
+            &mut app,
+            PlayerInput {
+                special_just_pressed: true,
+                fire_held: true,
+                fire_just_pressed: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            app.world_mut().query::<&Bullet>().iter(app.world()).count(),
+            0
+        );
+        // BroInBlack (`special.class == "None"`) never enters using_special.
+        app.world_mut()
+            .entity_mut(pe)
+            .get_mut::<Player>()
+            .unwrap()
+            .using_special = false;
+        app.insert_resource(ActiveBroDef(bro_defs::BROS[8]));
+        step_app(
+            &mut app,
+            PlayerInput {
+                special_just_pressed: true,
+                ..Default::default()
+            },
+        );
+        assert!(!app.world().get::<Player>(pe).unwrap().using_special);
+        // Falling into a bottomless chasm kills the hero via PlayerLife.
+        app.world_mut()
+            .entity_mut(pe)
+            .get_mut::<Transform>()
+            .unwrap()
+            .translation
+            .y = -TILE * 4.0 + SPRITE_OFFSET_Y;
+        step_app(&mut app, PlayerInput::default());
+        assert!(app.world().get::<PlayerLife>(pe).unwrap().dead);
+    }
+
+    #[test]
+    fn up_key_on_wall_starts_knife_climb_without_wall_kick() {
+        let mut grid = TerrainGrid {
+            width: 8,
+            height: 8,
+            cells: vec![vec![0; 8]; 8],
+            back: vec![vec![0; 8]; 8],
+        };
+        grid.cells[0].fill(1);
+        for row in &mut grid.cells[1..7] {
+            row[4] = 1; // vertical wall at x=64 (left edge 56)
+        }
+        // Start airborne flush against the wall with a stale high frame (> 8).
+        let mut app = app_with_grid(grid, Vec2::new(51.0, 40.0));
+        let pe = app
+            .world_mut()
+            .query_filtered::<Entity, With<Player>>()
+            .single(app.world())
+            .unwrap();
+        app.world_mut()
+            .entity_mut(pe)
+            .get_mut::<Player>()
+            .unwrap()
+            .frame = 12;
+        // Simulate pressing W/ArrowUp + Right (jump_just_pressed = true,
+        // jump_button_just_pressed = false, move_y = 1.0).
+        step_app(
+            &mut app,
+            PlayerInput {
+                move_x: 1.0,
+                move_y: 1.0,
+                jump_just_pressed: true,
+                jump_button_just_pressed: false,
+                jump_held: true,
+                ..Default::default()
+            },
+        );
+        let (p, _) = player_full(&mut app);
+        assert_eq!(
+            p.action,
+            Action::WallClimb,
+            "pressing Up against a wall climbs instead of wall-kicking"
+        );
+        assert!(
+            p.frame >= 0 && p.frame <= 1,
+            "frame reset cleanly on climb entry"
+        );
+        assert!(
+            p.last_knife_stab_y > 50.0,
+            "last_knife_stab_y initialized to wall height ({})",
+            p.last_knife_stab_y
         );
     }
 }

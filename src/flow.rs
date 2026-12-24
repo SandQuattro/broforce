@@ -49,6 +49,7 @@ pub fn update_screen_flash(
     mut commands: Commands,
     mut flash: ResMut<ScreenFlash>,
     mut images: ResMut<Assets<Image>>,
+    hud: Option<Res<HudSprites>>,
     cam_q: Query<Entity, With<ParallaxCamera>>,
     overlays: Query<Entity, With<FlashOverlay>>,
 ) {
@@ -59,23 +60,25 @@ pub fn update_screen_flash(
         if overlays.is_empty()
             && let Ok(cam) = cam_q.single()
         {
-            let white = images.add(rgba_to_image(1, 1, vec![255, 255, 255, 255], false));
+            let white = hud.map(|h| h.white.clone()).unwrap_or_else(|| {
+                images.add(rgba_to_image(1, 1, vec![255, 255, 255, 255], false))
+            });
             commands.entity(cam).with_children(|p| {
                 p.spawn((
                     Sprite {
                         image: white,
                         color: Color::srgba(1.0, 1.0, 1.0, 0.85),
-                        custom_size: Some(Vec2::new(600.0, 400.0)),
+                        custom_size: Some(Vec2::new(800.0, 600.0)),
                         ..default()
                     },
-                    Transform::from_xyz(0.0, 0.0, 590.0),
+                    Transform::from_xyz(0.0, 0.0, 560.0),
                     FlashOverlay,
                 ));
             });
         }
     } else {
         for e in &overlays {
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
         }
     }
 }
@@ -85,6 +88,7 @@ pub fn update_mission_fail(
     mut commands: Commands,
     mut fail: ResMut<MissionFail>,
     mut images: ResMut<Assets<Image>>,
+    hud: Option<Res<HudSprites>>,
     cam_q: Query<Entity, With<ParallaxCamera>>,
 ) {
     if !fail.active {
@@ -99,13 +103,15 @@ pub fn update_mission_fail(
         let text = read_rgba_file(&root.join("props/mission_failed.rgba"))
             .ok()
             .map(|(w, h, px)| (images.add(rgba_to_image(w, h, px, false)), w, h));
-        let white = images.add(rgba_to_image(1, 1, vec![255, 255, 255, 255], false));
+        let white = hud
+            .map(|h| h.white.clone())
+            .unwrap_or_else(|| images.add(rgba_to_image(1, 1, vec![255, 255, 255, 255], false)));
         commands.entity(cam).with_children(|p| {
             p.spawn((
                 Sprite {
                     image: white,
                     color: Color::BLACK,
-                    custom_size: Some(Vec2::new(600.0, 400.0)),
+                    custom_size: Some(Vec2::new(800.0, 600.0)),
                     ..default()
                 },
                 Transform::from_xyz(0.0, 0.0, 600.0),
@@ -155,6 +161,8 @@ pub struct RestartState<'w> {
     pub parallax: ResMut<'w, ParallaxXOffset>,
     pub screen_flash: ResMut<'w, ScreenFlash>,
     pub dirty: ResMut<'w, crate::terrain::TerrainDirty>,
+    pub explosions: ResMut<'w, Messages<crate::player::Explosion>>,
+    pub stuns: ResMut<'w, Messages<crate::player::FlashStun>>,
 }
 
 /// Rebuilds all non-camera entities and restarts the level with the next bro
@@ -173,6 +181,8 @@ pub fn restart_level(
     state.fail.timer = 0.0;
     state.fail.overlay_spawned = false;
     state.fail.restart = false;
+    state.explosions.clear();
+    state.stuns.clear();
     for e in &entities {
         commands.entity(e).try_despawn();
     }
@@ -192,8 +202,10 @@ pub fn restart_level(
     assets.hud_sprites.refresh(&root, &mut assets.images, &next);
     state.lives.0 = 1;
     state.pending.0 = None;
+    state.pending.1 = false;
     state.cutscene_queue.0 = None;
     state.cutscene_state.active = false;
+    state.cutscene_state.timer = 0.0;
     spawn_hud(
         &mut commands,
         cam_e,

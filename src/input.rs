@@ -13,8 +13,11 @@ pub struct PlayerInput {
     pub move_x: f32,
     /// Vertical intent (ladders, ducking): `-1.0` (down), `0.0` (neutral), `+1.0` (up).
     pub move_y: f32,
-    /// Jump button pressed this frame.
+    /// Jump button pressed this frame (includes Up/W convenience ground jump).
     pub jump_just_pressed: bool,
+    /// Explicit jump key pressed this frame (`Space`/`C`/`K`/Gamepad South,
+    /// excluding `Up`/`W` so climb-up never conflicts with ladder/wall jump).
+    pub jump_button_just_pressed: bool,
     /// Jump button currently held (variable jump height & wall-climb hold).
     pub jump_held: bool,
     /// Primary fire held (auto-fire M60).
@@ -52,11 +55,12 @@ pub fn sample_input<'a>(
     let mut up = keys.pressed(KeyCode::ArrowUp) || keys.pressed(KeyCode::KeyW);
     let mut down = keys.pressed(KeyCode::ArrowDown) || keys.pressed(KeyCode::KeyS);
 
-    let mut jump_just_pressed = keys.just_pressed(KeyCode::Space)
-        || keys.just_pressed(KeyCode::ArrowUp)
-        || keys.just_pressed(KeyCode::KeyW)
+    let mut jump_button_just_pressed = keys.just_pressed(KeyCode::Space)
         || keys.just_pressed(KeyCode::KeyC)
         || keys.just_pressed(KeyCode::KeyK);
+    let mut jump_just_pressed = jump_button_just_pressed
+        || keys.just_pressed(KeyCode::ArrowUp)
+        || keys.just_pressed(KeyCode::KeyW);
     let mut jump_held = keys.pressed(KeyCode::Space)
         || keys.pressed(KeyCode::ArrowUp)
         || keys.pressed(KeyCode::KeyW)
@@ -93,6 +97,7 @@ pub fn sample_input<'a>(
 
         if pad.just_pressed(GamepadButton::South) {
             jump_just_pressed = true;
+            jump_button_just_pressed = true;
         }
         if pad.pressed(GamepadButton::South) {
             jump_held = true;
@@ -126,6 +131,7 @@ pub fn sample_input<'a>(
         move_x,
         move_y,
         jump_just_pressed,
+        jump_button_just_pressed,
         jump_held,
         fire_held,
         fire_just_pressed,

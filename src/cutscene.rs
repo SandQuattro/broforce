@@ -8,7 +8,7 @@
 use bevy::audio::{AudioPlayer, AudioSource, PlaybackSettings};
 use bevy::prelude::*;
 
-use crate::assets::{bro_intros, local_assets_dir, read_rgba_file, rgba_to_image};
+use crate::assets::{HudSprites, bro_intros, local_assets_dir, read_rgba_file, rgba_to_image};
 use crate::parallax::ParallaxCamera;
 
 const CUTSCENE_TIME: f32 = 1.0;
@@ -47,8 +47,10 @@ pub fn start_cutscene(
     mut queue: ResMut<CutsceneQueue>,
     mut state: ResMut<CutsceneState>,
     mut images: ResMut<Assets<Image>>,
+    hud: Option<Res<HudSprites>>,
     asset_server: Res<AssetServer>,
     cam_q: Query<Entity, With<ParallaxCamera>>,
+    existing: Query<Entity, With<CutsceneOverlay>>,
 ) {
     let Some(id) = queue.0.take() else {
         return;
@@ -66,13 +68,18 @@ pub fn start_cutscene(
     ) else {
         return;
     };
+    for e in &existing {
+        commands.entity(e).try_despawn();
+    }
     let flag = bro_intros::CUTSCENE_FLAG.and_then(|p| load_image(&root.join(p), &mut images));
     let subtitle =
         bro_intros::CUTSCENE_SUBTITLE.and_then(|p| load_image(&root.join(p), &mut images));
-    let white = images.add(rgba_to_image(1, 1, vec![255, 255, 255, 255], false));
+    let white = hud
+        .map(|h| h.white.clone())
+        .unwrap_or_else(|| images.add(rgba_to_image(1, 1, vec![255, 255, 255, 255], false)));
 
     commands.entity(cam).with_children(|p| {
-        // Flag background.
+        // Flag background (z 575..590 stays strictly below FailOverlay 600..601).
         if let Some(flag) = flag.clone() {
             p.spawn((
                 Sprite {
@@ -80,7 +87,7 @@ pub fn start_cutscene(
                     custom_size: Some(Vec2::new(WORLD_W, WORLD_H)),
                     ..default()
                 },
-                Transform::from_xyz(0.0, 0.0, 590.0),
+                Transform::from_xyz(0.0, 0.0, 575.0),
                 CutsceneOverlay,
             ));
         }
@@ -91,7 +98,7 @@ pub fn start_cutscene(
                 custom_size: Some(Vec2::splat(214.0)),
                 ..default()
             },
-            Transform::from_xyz(-90.0, 14.0, 592.0),
+            Transform::from_xyz(-90.0, 14.0, 577.0),
             CutsceneOverlay,
         ));
         // Red 3D title + blue "JOINS THE BATTLE!" subtitle on the right.
@@ -103,7 +110,7 @@ pub fn start_cutscene(
                 custom_size: Some(Vec2::new(title_w, 48.0)),
                 ..default()
             },
-            Transform::from_xyz(87.0, 27.0, 593.0),
+            Transform::from_xyz(87.0, 27.0, 578.0),
             CutsceneOverlay,
         ));
         p.spawn((
@@ -113,7 +120,7 @@ pub fn start_cutscene(
                 custom_size: Some(Vec2::new(title_w, 48.0)),
                 ..default()
             },
-            Transform::from_xyz(90.0, 30.0, 594.0),
+            Transform::from_xyz(90.0, 30.0, 579.0),
             CutsceneOverlay,
         ));
         if let Some(subtitle) = subtitle {
@@ -124,7 +131,7 @@ pub fn start_cutscene(
                     custom_size: Some(Vec2::new(190.0, 27.0)),
                     ..default()
                 },
-                Transform::from_xyz(92.0, -8.0, 593.0),
+                Transform::from_xyz(92.0, -8.0, 578.0),
                 CutsceneOverlay,
             ));
             p.spawn((
@@ -134,20 +141,26 @@ pub fn start_cutscene(
                     custom_size: Some(Vec2::new(190.0, 27.0)),
                     ..default()
                 },
-                Transform::from_xyz(95.0, -5.0, 594.0),
+                Transform::from_xyz(95.0, -5.0, 579.0),
                 CutsceneOverlay,
             ));
         }
-        // Letterboxing bars.
-        for (y, h) in [(WORLD_H * 0.5 - 14.0, 28.0), (-WORLD_H * 0.5 + 22.0, 44.0)] {
+        // Letterboxing bars extending outward so taller aspect ratios never peek.
+        let bar_h = 160.0;
+        let top_inner = WORLD_H * 0.5 - 28.0;
+        let bot_inner = -WORLD_H * 0.5 + 44.0;
+        for (y, h) in [
+            (top_inner + bar_h * 0.5, bar_h),
+            (bot_inner - bar_h * 0.5, bar_h),
+        ] {
             p.spawn((
                 Sprite {
                     image: white.clone(),
                     color: Color::srgb(0.0, 0.0, 0.0),
-                    custom_size: Some(Vec2::new(WORLD_W + 8.0, h)),
+                    custom_size: Some(Vec2::new(WORLD_W + 64.0, h)),
                     ..default()
                 },
-                Transform::from_xyz(0.0, y, 610.0),
+                Transform::from_xyz(0.0, y, 590.0),
                 CutsceneOverlay,
             ));
         }
@@ -173,8 +186,9 @@ pub fn update_cutscene(
     state.timer += time.delta_secs();
     if state.timer >= CUTSCENE_TIME {
         state.active = false;
+        state.timer = 0.0;
         for e in &overlays {
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
         }
     }
 }
