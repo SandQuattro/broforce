@@ -38,7 +38,7 @@ BRO_SHEETS: list[tuple[str, str | None, str | None]] = [
     ("MCBROVER_anim", "MCBROVER_gun_anim", None),                             # 5  MacBrover
     ("BLADE_anim", "BLADE_gun_anim", None),                                   # 6  Brade
     ("BRODREAD_anim", "BRODREAD_gun_anim", None),                             # 7  BroDredd
-    ("Agent_Anim", "Agent_Gun_Anim", None),                                   # 8  BroInBlack
+    ("BRONONAMOUS_anim", "BRONONAMOUS_gun_anim", "avatar_willsmith"),         # 8  BroInBlack
     ("SNAKEBROSKIN_anim", "SNAKEBROSKIN_gun_anim", None),                     # 9  Snake
     ("brominator_anim", "brominator_gun_anim", "avatar_brominator"),          # 10 Brominator
     ("BROBOCOP_anim", "BROBOCOP_gun_anim", None),                             # 11 Brobocop

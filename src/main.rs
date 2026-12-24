@@ -30,8 +30,8 @@ use assets::{HudSprites, L1Background, L1TerrainSprites, PlayerSprites, local_as
 use audio::{MusicState, Sfx, SoundBank, play_sfx, update_music};
 use cutscene::{CutsceneQueue, CutsceneState, SeenIntros, start_cutscene, update_cutscene};
 use doodads::{
-    DoodadSprites, apply_explosions, apply_flash_stun, resolve_doodad_hits, spawn_doodads,
-    update_checkpoint_flags, update_checkpoints, update_enemy_bullets, update_mooks,
+    DoodadSprites, apply_explosions, apply_flash_stun, apply_freeze_pulse, resolve_doodad_hits,
+    spawn_doodads, update_checkpoint_flags, update_checkpoints, update_enemy_bullets, update_mooks,
     update_pure_evil, update_rescue, update_saveme_bubbles,
 };
 use extraction::{ExtractionSprites, ExtractionState, debug_trigger_extraction, update_extraction};
@@ -45,10 +45,11 @@ use parallax::{
     update_parallax_layers,
 };
 use player::{
-    ActiveBroDef, Explosion, FlashStun, PendingBroSwitch, PlayerLives, TimeSlow, apply_bro_switch,
-    cycle_bro, follow_camera, spawn_player, update_barrel_explosions, update_bullets,
-    update_delay_explosions, update_grenades, update_hologram_decoys, update_player,
-    update_player_bubble, update_player_life,
+    ActiveBroDef, ActiveSpecialBuffs, Explosion, FlashStun, FreezePulse, PendingBroSwitch,
+    PlayerLives, TimeSlow, apply_bro_switch, cycle_bro, follow_camera, spawn_player,
+    update_barrel_explosions, update_bullets, update_delay_explosions, update_grenades,
+    update_hologram_decoys, update_player, update_player_bubble, update_player_life,
+    update_rc_cars, update_special_buffs, update_special_retriggers, update_teleport_fx,
 };
 use terrain::{TerrainDirty, TerrainGrid, TerrainHealth, rebuild_terrain, spawn_terrain};
 use vfx::{CameraShake, VfxEvent, VfxSprites, spawn_vfx, update_vfx};
@@ -84,6 +85,7 @@ fn main() {
         .init_resource::<PlayerInput>()
         .add_message::<Explosion>()
         .add_message::<FlashStun>()
+        .add_message::<FreezePulse>()
         .add_message::<Sfx>()
         .add_message::<VfxEvent>()
         .add_systems(Startup, (maximize_window, setup))
@@ -101,7 +103,9 @@ fn main() {
                 )
                     .chain(),
                 (
+                    update_special_retriggers,
                     update_player,
+                    update_special_buffs,
                     update_player_bubble,
                     update_hud_pips,
                     update_hud_avatar,
@@ -116,18 +120,21 @@ fn main() {
                     update_saveme_bubbles,
                     update_bullets,
                     update_grenades,
+                    update_rc_cars,
+                    update_teleport_fx,
                     update_delay_explosions,
                     update_hologram_decoys,
                     update_enemy_bullets,
-                    debug_kill_player,
-                    update_player_life,
                 )
                     .chain(),
                 (
+                    debug_kill_player,
+                    update_player_life,
                     debug_trigger_extraction,
                     update_extraction,
                     update_barrel_explosions,
                     apply_flash_stun,
+                    apply_freeze_pulse,
                     apply_explosions,
                     rebuild_terrain,
                     spawn_vfx,
@@ -338,6 +345,7 @@ fn setup(
     commands.insert_resource(vfx_sprites);
     commands.insert_resource(CameraShake::default());
     commands.insert_resource(TimeSlow::default());
+    commands.insert_resource(ActiveSpecialBuffs::default());
     commands.insert_resource(sound_bank);
     commands.insert_resource(MusicState::default());
     commands.insert_resource(grid);

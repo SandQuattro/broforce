@@ -240,6 +240,7 @@ pub struct HudSprites {
     pub fire_avatar_1: Handle<Image>,
     pub fire_avatar_2: Handle<Image>,
     pub dead_avatar: Handle<Image>,
+    pub alt_avatar: Option<Handle<Image>>,
     pub grenade: Handle<Image>,
     pub lives: Vec<Handle<Image>>,
     pub white: Handle<Image>,
@@ -259,12 +260,32 @@ fn load_avatar_variant(
     }
 }
 
+fn load_optional_image(
+    root: &Path,
+    images: &mut Assets<Image>,
+    rel: &str,
+) -> Option<Handle<Image>> {
+    let path = root.join(rel);
+    read_rgba_file(&path)
+        .ok()
+        .map(|(w, h, pixels)| images.add(rgba_to_image(w, h, pixels, false)))
+}
+
+fn load_alt_avatar(root: &Path, images: &mut Assets<Image>, id: usize) -> Option<Handle<Image>> {
+    match id {
+        10 => load_optional_image(root, images, "props/avatar_10_metal.rgba"),
+        13 => load_optional_image(root, images, "props/avatar_13_bloody.rgba"),
+        _ => None,
+    }
+}
+
 impl HudSprites {
     pub fn refresh(&mut self, root: &Path, images: &mut Assets<Image>, def: &bro_defs::BroDef) {
         self.avatar = images.add(load_image(root, def.avatar, false));
         self.fire_avatar_1 = load_avatar_variant(root, images, def.id, "fire1", &self.avatar);
         self.fire_avatar_2 = load_avatar_variant(root, images, def.id, "fire2", &self.avatar);
         self.dead_avatar = images.add(load_image(root, def.dead_avatar, false));
+        self.alt_avatar = load_alt_avatar(root, images, def.id);
         self.grenade = images.add(load_image(root, def.icon, false));
     }
 
@@ -272,11 +293,13 @@ impl HudSprites {
         let avatar = images.add(load_image(root, def.avatar, false));
         let fire_avatar_1 = load_avatar_variant(root, images, def.id, "fire1", &avatar);
         let fire_avatar_2 = load_avatar_variant(root, images, def.id, "fire2", &avatar);
+        let alt_avatar = load_alt_avatar(root, images, def.id);
         Self {
             avatar,
             fire_avatar_1,
             fire_avatar_2,
             dead_avatar: images.add(load_image(root, def.dead_avatar, false)),
+            alt_avatar,
             grenade: images.add(load_image(root, def.icon, false)),
             lives: (0..10)
                 .map(|d| {
@@ -298,14 +321,32 @@ impl HudSprites {
 pub struct PlayerSprites {
     pub body: Handle<Image>,
     pub gun: Handle<Image>,
+    pub alt_body: Option<Handle<Image>>,
+    pub alt_gun: Option<Handle<Image>>,
     pub projectile: Option<Handle<Image>>,
     pub special: Option<Handle<Image>>,
+    pub alt_special: Option<Handle<Image>>,
     pub indicator: Handle<Image>,
     pub grenade: Handle<Image>,
 }
 
 impl PlayerSprites {
     pub fn load(root: &Path, images: &mut Assets<Image>, def: &bro_defs::BroDef) -> Self {
+        let (alt_body, alt_gun) = match def.id {
+            10 => (
+                load_optional_image(root, images, "bros/10_metal_body.rgba"),
+                load_optional_image(root, images, "bros/10_metal_gun.rgba"),
+            ),
+            26 => (
+                load_optional_image(root, images, "bros/26_stealth_body.rgba"),
+                load_optional_image(root, images, "bros/26_stealth_gun.rgba"),
+            ),
+            _ => (None, None),
+        };
+        let alt_special = match def.id {
+            25 => load_optional_image(root, images, "special/25_teargas.rgba"),
+            _ => None,
+        };
         Self {
             body: images.add(load_image(root, def.body, false)),
             gun: images.add(load_image(
@@ -313,6 +354,8 @@ impl PlayerSprites {
                 def.gun.unwrap_or("bros/0_gun.rgba"),
                 false,
             )),
+            alt_body,
+            alt_gun,
             projectile: def
                 .projectile
                 .sprite
@@ -321,6 +364,7 @@ impl PlayerSprites {
                 .special
                 .sprite
                 .map(|rel| images.add(load_image(root, rel, false))),
+            alt_special,
             indicator: images.add(load_image(root, "props/p1_bubble.rgba", false)),
             grenade: images.add(load_image(root, "proj/grenade.rgba", false)),
         }
@@ -399,18 +443,38 @@ mod tests {
         assert_eq!(rambro_s.damage, 25);
         assert_eq!(rambro_s.range, 48.0);
         assert!(rambro_s.sprite.is_some());
+        assert_eq!(by_id(1).unwrap().special.class, "DrunkRocket");
         assert_eq!(by_id(2).unwrap().special.class, "GrenadeCluster");
         assert_eq!(by_id(2).unwrap().special.range, 35.0);
-        assert_eq!(by_id(24).unwrap().special.class, "GrenadeMolotov");
-        assert_eq!(by_id(24).unwrap().special.range, 64.0);
-        assert_eq!(by_id(25).unwrap().special.class, "GrenadeSticky");
-        assert_eq!(by_id(39).unwrap().special.class, "GrenadeTearGas");
         assert_eq!(by_id(4).unwrap().special.class, "FlashBang");
+        assert_eq!(by_id(5).unwrap().special.class, "SachelPackTurkey");
+        assert_eq!(by_id(5).unwrap().special.frame_w, 32.0);
+        assert_eq!(by_id(6).unwrap().name, "Brade");
+        assert_eq!(by_id(6).unwrap().special.class, "BladeDash");
+        assert_eq!(by_id(7).unwrap().special.class, "RemoteRocket");
+        assert_eq!(by_id(8).unwrap().projectile.class, "NoisyCricket");
+        assert_eq!(by_id(8).unwrap().special.class, "Neuraliser");
         assert_eq!(by_id(9).unwrap().special.class, "GrenadeHologram");
-        assert_eq!(by_id(8).unwrap().special.class, "None");
+        assert_eq!(by_id(23).unwrap().special.class, "Boomerang");
+        assert_eq!(by_id(24).unwrap().special.class, "FivePointPalm");
+        assert_eq!(by_id(25).unwrap().special.class, "MartiniGlass");
+        assert_eq!(by_id(32).unwrap().special.class, "GrenadeMolotov");
+        assert_eq!(by_id(32).unwrap().special.range, 64.0);
+        assert_eq!(by_id(36).unwrap().special.class, "FreezeBomb");
+        assert_eq!(by_id(37).unwrap().special.class, "RemoteSniper");
+        assert_eq!(by_id(38).unwrap().special.class, "TeleFrag");
+        assert_eq!(by_id(39).unwrap().special.class, "GrenadeHolyWater");
+        assert_eq!(
+            by_id(43).unwrap().special.class,
+            "RemoteControlExplosiveCar"
+        );
         let xebro_s = by_id(35).unwrap().special;
         assert_eq!(xebro_s.class, "Chakram");
         assert_eq!(xebro_s.damage, 6);
         assert!(xebro_s.sprite.is_some());
+        assert!(
+            BROS.iter().all(|b| b.special.class != "None"),
+            "every playable bro must have an authentic special ability"
+        );
     }
 }

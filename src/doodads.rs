@@ -879,6 +879,7 @@ pub fn update_mooks(
     fail: Option<Res<crate::flow::MissionFail>>,
     extraction: Option<Res<ExtractionState>>,
     time_slow: Option<Res<crate::player::TimeSlow>>,
+    buffs: Option<Res<crate::player::ActiveSpecialBuffs>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     player_q: Query<(&Transform, Option<&PlayerIntro>, Option<&PlayerLife>), With<Player>>,
@@ -910,8 +911,10 @@ pub fn update_mooks(
     };
     let dt = time.delta_secs().clamp(0.0, 0.0334) * slow;
     let boarded = extraction.is_some_and(|e| e.is_boarded());
+    let stealthed = buffs.is_some_and(|b| b.stealth_timer > 0.0);
     let mut targets: Vec<Vec2> = Vec::new();
     if !boarded
+        && !stealthed
         && let Ok((tf, intro, life)) = player_q.single()
         && !intro.is_some_and(|i| i.pending)
         && !life.is_some_and(|l| l.dead)
@@ -929,6 +932,8 @@ pub fn update_mooks(
         let stunned = mook.stun > 0.0;
         if stunned {
             mook.stun = (mook.stun - dt).max(0.0);
+        } else if sprite.color != Color::WHITE {
+            sprite.color = Color::WHITE;
         }
         // Hologram decoys and the hero are equally valid alert targets when
         // within range and unobstructed by solid terrain.
@@ -1323,7 +1328,22 @@ pub fn apply_flash_stun(
     for ev in events.read() {
         for (mut mook, tf) in &mut mooks {
             if mook.alive && tf.translation.truncate().distance(ev.pos) <= ev.radius {
-                mook.stun = 3.0;
+                mook.stun = mook.stun.max(3.0);
+            }
+        }
+    }
+}
+
+/// Demolition Bro Freeze Bomb: freezes Mooks solid in icy blue tint for 4.5 s.
+pub fn apply_freeze_pulse(
+    mut events: MessageReader<crate::player::FreezePulse>,
+    mut mooks: Query<(&mut Mook, &Transform, &mut Sprite)>,
+) {
+    for ev in events.read() {
+        for (mut mook, tf, mut sprite) in &mut mooks {
+            if mook.alive && tf.translation.truncate().distance(ev.pos) <= ev.radius {
+                mook.stun = mook.stun.max(4.5);
+                sprite.color = Color::srgb(0.45, 0.85, 1.0);
             }
         }
     }
@@ -1554,8 +1574,11 @@ mod tests {
         app.insert_resource(crate::assets::PlayerSprites {
             body: Handle::default(),
             gun: Handle::default(),
+            alt_body: None,
+            alt_gun: None,
             projectile: Some(Handle::default()),
             special: None,
+            alt_special: None,
             indicator: Handle::default(),
             grenade: Handle::default(),
         });
@@ -2423,6 +2446,117 @@ mod tests {
         app.add_systems(Update, apply_flash_stun);
         app.update();
         assert_eq!(app.world().get::<Mook>(mook_e).unwrap().stun, 3.0);
+    }
+
+    #[test]
+    fn freeze_pulse_freezes_mooks_blue_and_anderbro_reflects_enemy_bullets() {
+        let Some(level) = real_level() else {
+            return;
+        };
+        let mut app = spawn_world(level);
+        app.add_message::<crate::player::FreezePulse>();
+        app.insert_resource(crate::player::ActiveSpecialBuffs {
+            return_zone_timer: 2.0,
+            ..Default::default()
+        });
+        app.insert_resource(crate::assets::PlayerSprites {
+            body: Handle::default(),
+            gun: Handle::default(),
+            alt_body: None,
+            alt_gun: None,
+            projectile: Some(Handle::default()),
+            special: None,
+            alt_special: None,
+            indicator: Handle::default(),
+            grenade: Handle::default(),
+        });
+        let pos = Vec2::new(200.0, 200.0);
+        let gun = app.world_mut().spawn(()).id();
+        let mook_e = app
+            .world_mut()
+            .spawn((
+                Mook {
+                    vel: Vec2::ZERO,
+                    facing: 1.0,
+                    grounded: true,
+                    frame: 0,
+                    frame_counter: 0.0,
+                    gun_frame: 0,
+                    fire_timer: 0.0,
+                    fire_anim: 0.0,
+                    alive: true,
+                    home_x: pos.x,
+                    patrol_dir: 1.0,
+                    gun,
+                    stun: 0.0,
+                },
+                Sprite::default(),
+                Transform::from_xyz(pos.x, pos.y, 0.0),
+            ))
+            .id();
+        app.world_mut().spawn((
+            Player {
+                spawn: pos,
+                vel: Vec2::ZERO,
+                facing: 1.0,
+                grounded: true,
+                ducking: false,
+                on_ladder: false,
+                wall_dir: 0,
+                action: crate::player::Action::Idle,
+                frame: 0,
+                frame_counter: 0.0,
+                frame_rate: 0.0667,
+                coyote: 0.0,
+                jump_buffer: 0.0,
+                fire_counter: 0.0,
+                was_fire: false,
+                gun_frame: 0,
+                gun_counter: 0.0,
+                knife_hand: 0,
+                last_knife_stab_y: 0.0,
+                special_ammo: 3,
+                using_special: false,
+                special_thrown: false,
+            },
+            Sprite::default(),
+            Transform::from_xyz(pos.x, pos.y + SPRITE_OFFSET_Y, 0.0),
+        ));
+        let eb = app
+            .world_mut()
+            .spawn((
+                EnemyBullet {
+                    vel: Vec2::new(-220.0, 0.0),
+                    life: 1.0,
+                },
+                Transform::from_xyz(pos.x + 24.0, pos.y + 9.0, 0.0),
+            ))
+            .id();
+        app.world_mut()
+            .resource_mut::<Messages<crate::player::FreezePulse>>()
+            .write(crate::player::FreezePulse { pos, radius: 64.0 });
+        app.add_systems(
+            Update,
+            (apply_freeze_pulse, crate::player::update_special_buffs),
+        );
+        app.update();
+        assert_eq!(app.world().get::<Mook>(mook_e).unwrap().stun, 4.5);
+        assert_ne!(
+            app.world().get::<Sprite>(mook_e).unwrap().color,
+            Color::WHITE,
+            "frozen Mook is tinted icy blue"
+        );
+        assert!(
+            app.world().get_entity(eb).is_err(),
+            "Anderbro return zone catches incoming EnemyBullet"
+        );
+        assert!(
+            app.world_mut()
+                .query::<&Bullet>()
+                .iter(app.world())
+                .any(|b| b.vel.x > 200.0),
+            "Anderbro reflects EnemyBullet back at Mooks as a player Bullet"
+        );
     }
 
     #[test]

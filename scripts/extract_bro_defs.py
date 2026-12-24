@@ -60,7 +60,7 @@ ICON_TEXTURES = [
     "Brominator", "BroboCop", "IndianaBronesBigBullet", "AshBrolliams", "neBro",
     "BoonDockBros", "Brochete", "BronanAlternative", "ElenRipBro",
     "TimeBroVanDammeAlternative", "BroniversalSoldier", "ColJamesBroddock",
-    "CherryBroling", "MadMaxBrotansky", "TheBrode", "MechDrop", "Predabro Special Icon",
+    "CherryBroling", "MadMaxBrotansky", "TheBrode", "007MartiniGlass", "Predabro Special Icon",
     "007Jetpack", "AmericanFlagTiny", "brofessional_ammo", "BrodenPush",
     "BrolanderLightning", "SnakeBroskin", "TankBroSpecial2", "BroLeeSpecial",
     "Xebro_Chakram_Ammo_Icon", "DemolitionBro", "BroGummer", "Brondle Fly",
@@ -70,8 +70,12 @@ ICON_TEXTURES = [
 
 def display_names() -> dict[int, str]:
     text = (ROOT / "scripts" / "extract_broforce_assets.py").read_text()
+    start = text.find("BRO_SHEETS:")
+    eq = text.find("= [", start) if start != -1 else -1
+    end = text.find("\n]", eq) if eq != -1 else -1
+    block = text[eq:end] if eq != -1 and end != -1 else text
     names: dict[int, str] = {}
-    for m in re.finditer(r'#\s*(\d+)\s+([A-Za-z0-9_]+)', text):
+    for m in re.finditer(r'#\s*(\d+)\s+([A-Za-z0-9_]+)', block):
         idx = int(m.group(1))
         if idx < 48:
             names[idx] = m.group(2)
@@ -92,6 +96,7 @@ def root_texture(go) -> str | None:
 
 def find_prefabs() -> dict[str, tuple[object, dict]]:
     by_tex: dict[str, tuple[object, dict]] = {}
+    non_hero_classes = {"Mook", "MookTrooper", "Citizen", "BroshipTrooper", "TestVanDammeAnim"}
     for obj in E.R.env.objects:
         if obj.type.name != "MonoBehaviour":
             continue
@@ -105,8 +110,15 @@ def find_prefabs() -> dict[str, tuple[object, dict]]:
         if go is None or go.type.name != "GameObject":
             continue
         tex = root_texture(go)
-        if tex and tex not in by_tex:
+        if not tex:
+            continue
+        cname = script_class_name(ct, obj)
+        if tex not in by_tex:
             by_tex[tex] = (obj, ct)
+        else:
+            prev_cname = script_class_name(by_tex[tex][1], by_tex[tex][0])
+            if prev_cname in non_hero_classes and cname not in non_hero_classes:
+                by_tex[tex] = (obj, ct)
     return by_tex
 
 
@@ -245,75 +257,24 @@ def projectile_info(src, ct, idx, textures) -> dict:
     return info
 
 
-def special_info(src, ct, idx, textures) -> dict:
-    """Reads the bro prefab's `specialGrenade` reference (art + damage/range)."""
-    info = dict(
-        sclass="None",
-        sprite=None,
-        frame_w=16.0,
-        frame_h=16.0,
-        frames=1,
-        draw_w=16.0,
-        draw_h=16.0,
-        damage=0,
-        range=0.0,
-    )
-    gobj = E.R.resolve(src, ct.get("specialGrenade"))
-    if gobj is None or gobj.type.name != "MonoBehaviour":
-        # Xebro has no grenade prefab: his special is the Chakram boomerang.
-        ch = E.R.resolve(src, ct.get("chakramPrefab"))
-        if idx == 35 and ch is not None and ch.type.name == "MonoBehaviour":
-            try:
-                cc = ch.read_typetree()
-            except Exception:
-                return info
-            info.update(
-                sclass="Chakram",
-                damage=int(cc.get("damage", 6)),
-                range=0.0,
-                frame_w=16.0,
-                frame_h=16.0,
-                draw_w=16.0,
-                draw_h=16.0,
-            )
-            tex_name = None
-            cgo = E.R.resolve(ch, cc.get("m_GameObject"))
-            if cgo is not None and cgo.type.name == "GameObject":
-                for comp in E.go_components(cgo):
-                    if comp.type.name == "MeshRenderer":
-                        try:
-                            mcc = comp.read_typetree()
-                        except Exception:
-                            continue
-                        for mp in mcc.get("m_Materials", []):
-                            tex = E.material_texture(comp, mp)
-                            if tex:
-                                tex_name = tex[1]
-                                break
-            if tex_name and tex_name in textures:
-                im = textures[tex_name].convert("RGBA")
-                rel = "special/35.rgba"
-                save_rgba(rel, im)
-                info["sprite"] = rel
-                total = max(1, im.width // 16)
-                frames = 1
-                for i in range(total):
-                    if im.crop((i * 16, 0, (i + 1) * 16, 16)).getbbox():
-                        frames = i + 1
-                info["frames"] = frames
-        return info
+def _extract_special_ref(src, ref, idx, textures, rel_path: str | None = None) -> dict | None:
+    """Resolve a prefab/SpriteSM MonoBehaviour reference and extract its sprite & stats."""
+    obj = E.R.resolve(src, ref)
+    if obj is None or obj.type.name != "MonoBehaviour":
+        return None
     try:
-        gc = gobj.read_typetree()
+        mc = obj.read_typetree()
     except Exception:
-        return info
-    info["sclass"] = script_class_name(gc, gobj)
-    info["damage"] = int(gc.get("damage", 25))
-    info["range"] = float(gc.get("range", 48.0))
+        return None
+    sclass = script_class_name(mc, obj)
+    damage = int(mc.get("damage", 0) or 0)
+    rng = mc.get("range", 0.0)
+    srange = float(rng) if isinstance(rng, (int, float)) and rng > 0 else 0.0
     tex_name = None
     frame_w = frame_h = draw_w = draw_h = 16.0
-    ggo = E.R.resolve(gobj, gc.get("m_GameObject"))
-    if ggo is not None and ggo.type.name == "GameObject":
-        for comp in E.go_components(ggo):
+    go = E.R.resolve(obj, mc.get("m_GameObject"))
+    if go is not None and go.type.name == "GameObject":
+        for comp in E.go_components(go):
             if comp.type.name == "MonoBehaviour":
                 try:
                     cc = comp.read_typetree()
@@ -334,22 +295,139 @@ def special_info(src, ct, idx, textures) -> dict:
                     if tex:
                         tex_name = tex[1]
                         break
+    sprite = None
+    frames = 1
     if tex_name and tex_name in textures:
         im = textures[tex_name].convert("RGBA")
-        rel = f"special/{idx}.rgba"
+        rel = rel_path or f"special/{idx}.rgba"
         save_rgba(rel, im)
-        info["sprite"] = rel
-        info["frame_w"] = frame_w
-        info["frame_h"] = frame_h
-        info["draw_w"] = draw_w
-        info["draw_h"] = draw_h
-        total = max(1, int(im.width // max(1, int(frame_w))))
+        sprite = rel
         fw, fh = max(1, int(frame_w)), max(1, int(frame_h))
-        frames = 1
-        for i in range(total):
-            if im.crop((i * fw, 0, (i + 1) * fw, fh)).getbbox():
-                frames = i + 1
-        info["frames"] = frames
+        # Count non-empty frames along the top row (or down columns if single-column vertical strip like BrondleFly_teleport).
+        if im.width >= fw * 2:
+            total = max(1, im.width // fw)
+            for i in range(total):
+                if im.crop((i * fw, 0, (i + 1) * fw, min(fh, im.height))).getbbox():
+                    frames = i + 1
+        elif im.height >= fh * 2:
+            total = max(1, im.height // fh)
+            for i in range(total):
+                if im.crop((0, i * fh, min(fw, im.width), (i + 1) * fh)).getbbox():
+                    frames = i + 1
+    return dict(
+        sclass=sclass,
+        sprite=sprite,
+        frame_w=frame_w,
+        frame_h=frame_h,
+        frames=frames,
+        draw_w=draw_w,
+        draw_h=draw_h,
+        damage=damage,
+        range=srange,
+    )
+
+
+# Per-bro ground-truth special prefab field overrides from Assembly-CSharp.dll.
+# Without this table, `specialGrenade` returns the inherited `BroBase` default
+# grenade instead of the hero's real `UseSpecial()`/`PressSpecial()` prefab.
+CUSTOM_SPECIAL_REFS: dict[int, tuple[str | None, str, int | None, float | None]] = {
+    # idx: (prefab_field_or_None, canonical_special_class, dmg_override, range_override)
+    1: ("barageProjectile", "DrunkRocket", None, None),
+    5: ("turkeyProjectile", "SachelPackTurkey", None, None),
+    6: ("throwingKnife", "BladeDash", 14, 48.0),
+    7: ("specialRocketPrefab", "RemoteRocket", None, None),
+    8: ("neuraliserPrefab", "Neuraliser", 0, 120.0),
+    10: (None, "BrominatorMetal", 0, 0.0),
+    11: (None, "LockOnVolley", 4, 0.0),
+    12: ("whipSprite", "IndianaRevolver", 15, 64.0),
+    13: (None, "ChainsawRampage", 14, 44.0),
+    14: ("returnZonePrefab", "ProjectileReturnZone", 0, 96.0),
+    15: ("billyConnollyPrefab", "SummonBillyConnolly", 3, 0.0),
+    16: ("macheteSprayProjectile", "BrocheteMachete", None, 0.0),
+    17: (None, "GroundShockwave", 25, 64.0),
+    18: (None, "FlameWallExplosion", 25, 48.0),
+    19: (None, "TimeSlow", 0, 0.0),
+    20: (None, "SuperSoldierSerum", 25, 56.0),
+    22: ("rocketGrenade", "RocketGrenade", None, None),
+    23: ("boomerang", "Boomerang", None, 0.0),
+    24: ("throwingKnife", "FivePointPalm", 28, 48.0),
+    25: ("martiniGlass", "MartiniGlass", None, None),
+    26: ("shoulderCannonBullet", "PredabroStealth", None, 24.0),
+    27: (None, "JetpackBlastOff", 20, 44.0),
+    28: ("swordPrefab", "BroveheartFreedom", 14, 96.0),
+    29: (None, "MatildaStrike", 25, 56.0),
+    30: (None, "LightningDash", 18, 60.0),
+    31: (None, "QuickeningStorm", 28, 110.0),
+    33: ("barageProjectile", "TankAirstrike", 18, 48.0),
+    34: (None, "FlurryKick", 15, 42.0),
+    35: ("chakramPrefab", "Chakram", None, 0.0),
+    36: ("specialGrenade", "FreezeBomb", 10, 64.0),
+    37: ("specialSniperBulletPrefab", "RemoteSniper", None, 0.0),
+    38: ("teleportOutAnimation", "TeleFrag", 30, 36.0),
+    39: ("specialGrenade", "GrenadeHolyWater", None, None),
+    40: ("guitarGunSprite", "MariachiSerenade", 15, 110.0),
+    41: ("specialGrenade", "StickySwarm", None, None),
+    42: ("macheteSprayProjectile", "BroxmasSpecialKnife", 5, 0.0),
+    43: ("remoteControlVehiclePrefab", "RemoteControlExplosiveCar", 50, 50.0),
+    44: ("specialProjectile", "DrunkRocket", 12, 36.0),
+    45: (None, "KnifeDash", 16, 42.0),
+}
+
+
+def special_info(src, ct, idx, textures) -> dict:
+    """Reads the bro prefab's authentic special prefab/texture & stats."""
+    # Extract auxiliary special textures used by multi-form / multi-gadget bros.
+    if idx == 10:
+        if "brominator_anim Metal" in textures:
+            save_rgba("bros/10_metal_body.rgba", textures["brominator_anim Metal"])
+        if "brominator_gun_anim Metal" in textures:
+            save_rgba("bros/10_metal_gun.rgba", textures["brominator_gun_anim Metal"])
+        if "avatar_brominator_ulti" in textures:
+            av = textures["avatar_brominator_ulti"].convert("RGBA")
+            save_rgba("props/avatar_10_metal.rgba", av.crop((0, 0, 32, 64)))
+    elif idx == 13:
+        if "avatar_AshBrolliamsBloody" in textures:
+            av = textures["avatar_AshBrolliamsBloody"].convert("RGBA")
+            save_rgba("props/avatar_13_bloody.rgba", av.crop((0, 0, 32, 64)))
+    elif idx == 25:
+        _extract_special_ref(src, ct.get("tearGasGrenade"), idx, textures, "special/25_teargas.rgba")
+    elif idx == 26:
+        if "Predabro_Stealth_anim" in textures:
+            save_rgba("bros/26_stealth_body.rgba", textures["Predabro_Stealth_anim"])
+        if "Predabro_Stealth_gun_anim" in textures:
+            save_rgba("bros/26_stealth_gun.rgba", textures["Predabro_Stealth_gun_anim"])
+
+    info = dict(
+        sclass="None",
+        sprite=None,
+        frame_w=16.0,
+        frame_h=16.0,
+        frames=1,
+        draw_w=16.0,
+        draw_h=16.0,
+        damage=0,
+        range=0.0,
+    )
+    if idx in CUSTOM_SPECIAL_REFS:
+        field, canonical_class, dmg_ov, rng_ov = CUSTOM_SPECIAL_REFS[idx]
+        if field is not None:
+            res = _extract_special_ref(src, ct.get(field), idx, textures)
+            if res is not None:
+                info.update(res)
+        info["sclass"] = canonical_class
+        if dmg_ov is not None:
+            info["damage"] = dmg_ov
+        if rng_ov is not None:
+            info["range"] = rng_ov
+        return info
+
+    res = _extract_special_ref(src, ct.get("specialGrenade"), idx, textures)
+    if res is not None:
+        if res["damage"] == 0:
+            res["damage"] = 25
+        if res["range"] == 0.0:
+            res["range"] = 48.0
+        info.update(res)
     return info
 
 

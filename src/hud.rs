@@ -122,6 +122,7 @@ pub fn update_hud_pips(player: Query<&Player>, mut pips: Query<(&HudGrenadePip, 
 #[allow(clippy::type_complexity)]
 pub fn update_hud_avatar(
     hud: Res<HudSprites>,
+    buffs: Option<Res<crate::player::ActiveSpecialBuffs>>,
     player: Query<(&Player, Option<&PlayerLife>, Option<&PlayerMelee>)>,
     mut avatar_q: Query<&mut Sprite, With<HudAvatar>>,
 ) {
@@ -131,7 +132,10 @@ pub fn update_hud_avatar(
     if life.is_some_and(|l| l.dead) {
         return;
     }
-    let desired = if player.gun_frame >= 2 {
+    let alt_active = buffs.is_some_and(|b| b.metal_timer > 0.0 || b.rampage_timer > 0.0);
+    let desired = if alt_active && let Some(alt) = hud.alt_avatar.as_ref() {
+        alt
+    } else if player.gun_frame >= 2 {
         &hud.fire_avatar_2
     } else if player.gun_frame > 0 || player.using_special || melee.is_some_and(|m| m.timer > 0.0) {
         &hud.fire_avatar_1
