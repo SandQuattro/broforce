@@ -878,6 +878,7 @@ pub fn update_mooks(
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
     extraction: Option<Res<ExtractionState>>,
+    time_slow: Option<Res<crate::player::TimeSlow>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     player_q: Query<(&Transform, Option<&PlayerIntro>, Option<&PlayerLife>), With<Player>>,
@@ -902,7 +903,12 @@ pub fn update_mooks(
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;
     }
-    let dt = time.delta_secs().clamp(0.0, 0.0334);
+    let slow = if time_slow.is_some_and(|ts| ts.timer > 0.0) {
+        0.25
+    } else {
+        1.0
+    };
+    let dt = time.delta_secs().clamp(0.0, 0.0334) * slow;
     let boarded = extraction.is_some_and(|e| e.is_boarded());
     let mut targets: Vec<Vec2> = Vec::new();
     if !boarded
@@ -1107,6 +1113,7 @@ pub fn update_enemy_bullets(
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
     extraction: Option<Res<ExtractionState>>,
+    time_slow: Option<Res<crate::player::TimeSlow>>,
     mut player_q: Query<(
         &mut Player,
         &mut Transform,
@@ -1119,7 +1126,12 @@ pub fn update_enemy_bullets(
         return;
     }
     let boarded = extraction.is_some_and(|e| e.is_boarded());
-    let dt = time.delta_secs().clamp(0.0, 0.0334);
+    let slow = if time_slow.is_some_and(|ts| ts.timer > 0.0) {
+        0.25
+    } else {
+        1.0
+    };
+    let dt = time.delta_secs().clamp(0.0, 0.0334) * slow;
     let world_size = grid.world_size();
     for (entity, mut bullet, mut tf, _sprite) in &mut bullets {
         bullet.life -= dt;

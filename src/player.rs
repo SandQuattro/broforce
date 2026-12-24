@@ -31,7 +31,12 @@ use crate::vfx::{CameraShake, VfxEvent, emit_vfx};
 // Original `Rambo` prefab + `TestVanDammeAnim` constants.
 const BODY_SIZE: f32 = 32.0;
 pub(crate) const SPRITE_OFFSET_Y: f32 = 15.0;
-const COLLIDER_HALF: Vec2 = Vec2::new(5.0, 9.5); // size (10, 19), centre (0, 9.5)
+#[cfg(test)]
+const COLLIDER_HALF: Vec2 = Vec2::new(5.0, 9.5); // Unity BoxCollider (combat hitbox)
+/// Terrain movement box: 10×14 px (< 16 px tile) matching `TestVanDammeAnim`'s
+/// feet/waist terrain raycasts so the hero can walk and crawl through any
+/// 1-tile-high tunnel chewed with bullets or melee.
+const TERRAIN_HALF: Vec2 = Vec2::new(5.0, 7.0);
 #[cfg(test)]
 const RUN_SPEED: f32 = 110.0;
 const RUN_ACCEL: f32 = 220.0; // speed * 2
@@ -83,6 +88,59 @@ pub enum Action {
 /// `Player1Bubble` ReactionBubble timing from the original: flies in from
 /// yStart-5 to yStart during the first tween, holds, then rises by 5 and
 /// disappears after `life` (1.5 s) of clamped 0.033 s ticks.
+/// Active slow-motion effect (`TimeBro` / `Anderbro` special): slows Mooks
+/// and enemy bullets to 25% speed while `timer > 0.0`.
+#[derive(Resource, Default)]
+pub struct TimeSlow {
+    pub timer: f32,
+}
+
+/// Distinct per-bro special behaviors: overrides the leftover `BroBase`
+/// `specialGrenade` field for bros whose original C# `UseSpecial()` performs a
+/// custom ability (rockets, dash, Noisy Cricket, time-slow, jetpack, etc.).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BroSpecialKind {
+    Grenade,
+    RocketBarrage,
+    TurkeyBomb,
+    SwordDash,
+    GuidedMissile,
+    NoisyCricket,
+    MetalMode,
+    LockOnVolley,
+    WhipCrack,
+    ChainsawCharge,
+    TimeSlow,
+    TwinVolley,
+    MacheteFan,
+    ShockwaveSlash,
+    FlameCone,
+    JetpackBoost,
+    Chakram,
+}
+
+pub fn special_kind(def: &BroDef) -> BroSpecialKind {
+    match def.id {
+        1 => BroSpecialKind::RocketBarrage, // Brommando: 4-rocket barrage
+        5 => BroSpecialKind::TurkeyBomb,    // MacBrover: explosive lure decoy
+        6 | 24 => BroSpecialKind::SwordDash, // Brode & TheBrode: katana dash
+        7 => BroSpecialKind::GuidedMissile, // BroDredd: homing super-missile
+        8 => BroSpecialKind::NoisyCricket,  // BroInBlack: huge blast + recoil
+        10 => BroSpecialKind::MetalMode,    // Brominator: T-800 invuln + burst
+        11 => BroSpecialKind::LockOnVolley, // Brobocop: 5 homing rounds
+        12 => BroSpecialKind::WhipCrack,    // Indiana: long piercing stun whip
+        13 => BroSpecialKind::ChainsawCharge, // Ash: chainsaw forward charge
+        14 | 19 => BroSpecialKind::TimeSlow, // Anderbro & TimeBro: bullet time
+        15 => BroSpecialKind::TwinVolley,   // Boondock: 6-shot twin fan
+        16 => BroSpecialKind::MacheteFan,   // Brochete: 5-machete fan
+        17 | 31 => BroSpecialKind::ShockwaveSlash, // Bronan & Brolander
+        18 => BroSpecialKind::FlameCone,    // Ripbro: 8-jet flamethrower cone
+        27 => BroSpecialKind::JetpackBoost, // Brocketeer: upward rocket boost
+        35 => BroSpecialKind::Chakram,      // Xebro: boomerang chakram
+        _ => BroSpecialKind::Grenade,
+    }
+}
+
 /// Selected playable hero definition (chosen at startup / bro switch).
 #[derive(Resource, Clone, Copy)]
 pub struct ActiveBroDef(pub BroDef);
@@ -505,8 +563,11 @@ pub struct PlayerFeedback<'w> {
     pub cutscene: Option<Res<'w, CutsceneState>>,
     pub fail: Option<Res<'w, crate::flow::MissionFail>>,
     pub extraction: Option<Res<'w, ExtractionState>>,
+    pub time_slow: Option<ResMut<'w, TimeSlow>>,
     pub sfx: Option<ResMut<'w, Messages<Sfx>>>,
     pub vfx: Option<ResMut<'w, Messages<VfxEvent>>>,
+    pub booms: Option<ResMut<'w, Messages<Explosion>>>,
+    pub stuns: Option<ResMut<'w, Messages<FlashStun>>>,
     pub terrain_hp: Option<ResMut<'w, TerrainHealth>>,
     pub dirty: Option<ResMut<'w, crate::terrain::TerrainDirty>>,
     pub level: Option<Res<'w, LevelData>>,
@@ -566,6 +627,11 @@ pub fn update_player(
     };
     let knife_stab_height = def.knife_climb_stab_height;
     let t = time.delta_secs().clamp(0.0, MAX_DT);
+    if let Some(ts) = fb.time_slow.as_deref_mut()
+        && ts.timer > 0.0
+    {
+        ts.timer = (ts.timer - t).max(0.0);
+    }
 
     // Quick respawn on `R`; falling into a bottomless chasm kills the hero.
     let mut pos = transform.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
@@ -626,11 +692,13 @@ pub fn update_player(
     }
 
     // --- Special attack (PressSpecial / AnimateSpecial). ---
+    let skind = special_kind(&def);
+    let can_use_special = skind != BroSpecialKind::Grenade || def.special.class != "None";
     if input.special_just_pressed
         && !player.using_special
         && !melee_active
         && player.special_ammo > 0
-        && def.special.class != "None"
+        && can_use_special
         && !player.on_ladder
         && player.wall_dir == 0
     {
@@ -716,7 +784,7 @@ pub fn update_player(
             emit_sfx(&mut fb.sfx, Sfx::Jump);
         } else {
             let (moved, hit_x, hit_y) =
-                move_and_collide(&grid, new_pos, COLLIDER_HALF, player.vel * t);
+                move_and_collide(&grid, new_pos, TERRAIN_HALF, player.vel * t);
             new_pos = moved;
             if hit_x {
                 player.vel.x = 0.0;
@@ -758,7 +826,7 @@ pub fn update_player(
             } else {
                 0
             };
-            if push_dir != 0 && grid.wall_touching(new_pos, COLLIDER_HALF, push_dir) {
+            if push_dir != 0 && grid.wall_touching(new_pos, TERRAIN_HALF, push_dir) {
                 player.wall_dir = push_dir;
             }
             wall_climbing = player.wall_dir != 0 && (input.move_y > 0.0 || input.jump_held);
@@ -833,10 +901,9 @@ pub fn update_player(
         }
 
         // --- Swept AABB move & collide against terrain grid. ---
-        // Original BoxCollider stays 10x19 while ducking (only head/waist
-        // heights change for ray checks), so movement uses the same box.
-        let active_half = COLLIDER_HALF;
-        let (moved, hit_x, hit_y) = move_and_collide(&grid, new_pos, active_half, player.vel * t);
+        // Terrain collision uses 10x14 (< 16px tile) so 1-tile-high tunnels
+        // carved by bullets are always walkable/crawlable like original Broforce.
+        let (moved, hit_x, hit_y) = move_and_collide(&grid, new_pos, TERRAIN_HALF, player.vel * t);
         new_pos = moved;
         if hit_x {
             player.vel.x = 0.0;
@@ -846,7 +913,7 @@ pub fn update_player(
             player.vel.y = 0.0;
         }
 
-        let grounded = standing_on_solid(&grid, new_pos, COLLIDER_HALF.x) && player.vel.y <= 0.0;
+        let grounded = standing_on_solid(&grid, new_pos, TERRAIN_HALF.x) && player.vel.y <= 0.0;
         if grounded {
             player.vel.y = 0.0;
         }
@@ -858,7 +925,7 @@ pub fn update_player(
 
     // Clamp horizontally within level bounds so the player can never leave the map.
     let world_w = grid.world_size().x;
-    new_pos.x = new_pos.x.clamp(COLLIDER_HALF.x, world_w - COLLIDER_HALF.x);
+    new_pos.x = new_pos.x.clamp(TERRAIN_HALF.x, world_w - TERRAIN_HALF.x);
 
     // --- Action state & animation cadence. ---
     let new_action = if player.on_ladder {
@@ -1025,70 +1092,397 @@ pub fn update_player(
     }
     player.was_fire = fire;
 
-    // --- Special attack: frame 4 releases the grenade, frame 7 ends. ---
+    // --- Special attack: frame 4 releases the bro's unique special, frame 7 ends. ---
     if player.using_special {
         if player.frame >= 4 && !player.special_thrown {
             player.special_thrown = true;
-            let has_special = def.special.class != "None";
-            if has_special {
-                player.special_ammo = player.special_ammo.saturating_sub(1);
-                emit_sfx(&mut fb.sfx, Sfx::Melee);
-            }
+            player.special_ammo = player.special_ammo.saturating_sub(1);
             let sign = player.facing.signum();
-            let (gx, gy, vx, vy) = if player.ducking {
-                (new_pos.x + sign * 6.0, new_pos.y + 3.0, sign * 30.0, 70.0)
-            } else {
-                (new_pos.x + sign * 8.0, new_pos.y + 8.0, sign * 200.0, 150.0)
-            };
-            // Per-bro `specialGrenade`: fall back to the standard grenade for
-            // slots without a grenade prefab (BroInBlack/Xebro custom specials
-            // are not implemented yet).
+            let origin = new_pos + Vec2::new(sign * 10.0, 8.0);
             let sdef = def.special;
             let simage = sprites
                 .special
                 .clone()
                 .unwrap_or_else(|| sprites.grenade.clone());
-            if !has_special {
-                // BroInBlack (`specialGrenade = null`): original `UseSpecial`
-                // plays the empty click and returns without spending ammo.
-            } else if sdef.class == "Chakram" {
-                // `Xebro.ThrowChakram`: 140 px/s start, accelerates to 200,
-                // returns and is caught after ~0.45 s.
-                let pdef = chakram_def(sdef);
+            let pimage = sprites.projectile.clone().unwrap_or_else(|| simage.clone());
+            let mut spawn_special_proj = |pos: Vec2,
+                                          vel: Vec2,
+                                          pdef: bro_defs::ProjectileDef,
+                                          pierce: i32,
+                                          img: Handle<Image>,
+                                          visible: bool| {
                 commands.spawn((
                     Bullet {
-                        vel: Vec2::new(sign * 140.0, 0.0),
+                        vel,
                         life: pdef.life,
                         anim_time: 0.0,
                         def: pdef,
-                        pierce_left: 6,
+                        pierce_left: pierce,
                         hit_cooldown: 0.0,
                     },
                     Sprite {
-                        image: simage,
-                        rect: Some(Rect::new(0.0, 0.0, sdef.frame_w, sdef.frame_h)),
-                        custom_size: Some(Vec2::new(sdef.draw_w, sdef.draw_h)),
+                        image: img,
+                        rect: Some(Rect::new(0.0, 0.0, pdef.frame_w, pdef.frame_h)),
+                        custom_size: Some(Vec2::new(pdef.draw_w, pdef.draw_h)),
+                        color: if visible { Color::WHITE } else { Color::NONE },
+                        flip_x: vel.x < 0.0 || (vel.x == 0.0 && sign < 0.0),
                         ..default()
                     },
-                    Transform::from_xyz(new_pos.x + sign * 6.5, new_pos.y + 6.5, Z_BULLET),
+                    Transform::from_xyz(pos.x, pos.y, Z_BULLET),
                 ));
-            } else {
-                commands.spawn((
-                    Grenade {
-                        vel: Vec2::new(vx, vy),
-                        life: GRENADE_LIFE,
-                        spin: sign * 12.0,
-                        def: sdef,
-                        stuck: false,
-                    },
-                    Sprite {
-                        image: simage,
-                        rect: Some(Rect::new(0.0, 0.0, sdef.frame_w, sdef.frame_h)),
-                        custom_size: Some(Vec2::new(sdef.draw_w, sdef.draw_h)),
-                        ..default()
-                    },
-                    Transform::from_xyz(gx, gy, Z_BULLET - 0.2),
-                ));
+            };
+
+            match skind {
+                BroSpecialKind::RocketBarrage => {
+                    // Brommando: 4-rocket salvo in a vertical fan.
+                    emit_sfx(&mut fb.sfx, Sfx::Rocket);
+                    emit_vfx(
+                        &mut fb.vfx,
+                        VfxEvent::MuzzleFlash {
+                            pos: origin,
+                            facing: sign,
+                        },
+                    );
+                    let mut rdef = def.projectile;
+                    rdef.explode_range = rdef.explode_range.max(32.0);
+                    rdef.damage = rdef.damage.max(10);
+                    for (i, vy) in [-48.0_f32, -16.0, 16.0, 48.0].into_iter().enumerate() {
+                        spawn_special_proj(
+                            origin + Vec2::new(sign * (i as f32 * 4.0), 0.0),
+                            Vec2::new(sign * 340.0, vy),
+                            rdef,
+                            1,
+                            pimage.clone(),
+                            true,
+                        );
+                    }
+                }
+                BroSpecialKind::TurkeyBomb => {
+                    // MacBrover: explosive turkey decoy lures Mooks then detonates.
+                    emit_sfx(&mut fb.sfx, Sfx::Melee);
+                    let drop = new_pos + Vec2::new(sign * 14.0, 8.0);
+                    commands.spawn((
+                        Sprite {
+                            image: simage,
+                            rect: Some(Rect::new(0.0, 0.0, sdef.frame_w, sdef.frame_h)),
+                            custom_size: Some(Vec2::new(sdef.draw_w, sdef.draw_h)),
+                            ..default()
+                        },
+                        Transform::from_xyz(drop.x, drop.y + 7.0, Z_BULLET - 0.1),
+                        HologramDecoy { timer: 1.55 },
+                    ));
+                    commands.spawn((
+                        DelayExplosion {
+                            timer: 1.5,
+                            radius: 56.0,
+                            damage: 30,
+                        },
+                        Transform::from_xyz(drop.x, drop.y, Z_BULLET - 0.2),
+                    ));
+                }
+                BroSpecialKind::SwordDash | BroSpecialKind::ChainsawCharge => {
+                    // Brode / TheBrode / Ash: invulnerable forward dash slash.
+                    emit_sfx(&mut fb.sfx, Sfx::Melee);
+                    player.vel.x = sign
+                        * if skind == BroSpecialKind::SwordDash {
+                            420.0
+                        } else {
+                            340.0
+                        };
+                    player.vel.y = player.vel.y.max(45.0);
+                    if let Some(l) = life.as_deref_mut() {
+                        l.invuln = l.invuln.max(0.45);
+                    }
+                    let dash_def = bro_defs::ProjectileDef {
+                        class: "None",
+                        sprite: None,
+                        frame_w: 16.0,
+                        frame_h: 16.0,
+                        frames: 1,
+                        draw_w: 24.0,
+                        draw_h: 20.0,
+                        damage: 12,
+                        life: 0.22,
+                        size: 14.0,
+                        affect_scenery: false,
+                        wide: true,
+                        horizontal: true,
+                        explode_range: 0.0,
+                        gravity: 0.0,
+                        bounce_x: 0.0,
+                        bounce_y: 0.0,
+                        friction: 0.0,
+                        max_penetrations: 10,
+                    };
+                    spawn_special_proj(
+                        origin,
+                        Vec2::new(sign * 360.0, 0.0),
+                        dash_def,
+                        10,
+                        Handle::default(),
+                        false,
+                    );
+                }
+                BroSpecialKind::GuidedMissile => {
+                    // BroDredd: homing explosive super-missile.
+                    emit_sfx(&mut fb.sfx, Sfx::Rocket);
+                    emit_vfx(
+                        &mut fb.vfx,
+                        VfxEvent::MuzzleFlash {
+                            pos: origin,
+                            facing: sign,
+                        },
+                    );
+                    let mut mdef = def.projectile;
+                    mdef.class = "BulletSeeking";
+                    mdef.explode_range = 48.0;
+                    mdef.damage = 25;
+                    mdef.life = 1.4;
+                    spawn_special_proj(
+                        origin,
+                        Vec2::new(sign * 260.0, 20.0),
+                        mdef,
+                        1,
+                        pimage,
+                        true,
+                    );
+                }
+                BroSpecialKind::NoisyCricket => {
+                    // BroInBlack: colossal blast + violent recoil knockback!
+                    emit_sfx(&mut fb.sfx, Sfx::Rocket);
+                    emit_vfx(
+                        &mut fb.vfx,
+                        VfxEvent::MuzzleFlash {
+                            pos: origin,
+                            facing: sign,
+                        },
+                    );
+                    player.vel.x = -sign * 260.0;
+                    player.vel.y = 140.0;
+                    player.grounded = false;
+                    let mut cdef = def.projectile;
+                    cdef.damage = 30;
+                    cdef.explode_range = 56.0;
+                    cdef.size = 12.0;
+                    cdef.wide = true;
+                    cdef.life = 0.7;
+                    spawn_special_proj(origin, Vec2::new(sign * 440.0, 0.0), cdef, 1, pimage, true);
+                }
+                BroSpecialKind::MetalMode => {
+                    // Brominator: T-800 invulnerability + rapid minigun burst.
+                    emit_sfx(&mut fb.sfx, Sfx::Shotgun);
+                    emit_vfx(
+                        &mut fb.vfx,
+                        VfxEvent::MuzzleFlash {
+                            pos: origin,
+                            facing: sign,
+                        },
+                    );
+                    if let Some(l) = life.as_deref_mut() {
+                        l.invuln = l.invuln.max(4.0);
+                    }
+                    for vy in [-55.0_f32, -33.0, -11.0, 11.0, 33.0, 55.0] {
+                        spawn_special_proj(
+                            origin,
+                            Vec2::new(sign * 420.0, vy),
+                            def.projectile,
+                            2,
+                            pimage.clone(),
+                            true,
+                        );
+                    }
+                }
+                BroSpecialKind::LockOnVolley => {
+                    // Brobocop: 5 seeking lock-on rounds.
+                    emit_sfx(&mut fb.sfx, Sfx::Rifle);
+                    emit_vfx(
+                        &mut fb.vfx,
+                        VfxEvent::MuzzleFlash {
+                            pos: origin,
+                            facing: sign,
+                        },
+                    );
+                    let mut ldef = def.projectile;
+                    ldef.class = "BulletSeeking";
+                    ldef.damage = ldef.damage.max(4);
+                    ldef.life = 0.85;
+                    for vy in [-90.0_f32, -45.0, 0.0, 45.0, 90.0] {
+                        spawn_special_proj(
+                            origin,
+                            Vec2::new(sign * 340.0, vy),
+                            ldef,
+                            1,
+                            pimage.clone(),
+                            true,
+                        );
+                    }
+                }
+                BroSpecialKind::WhipCrack => {
+                    // Indiana Brones: wide piercing whip crack + enemy stun.
+                    emit_sfx(&mut fb.sfx, Sfx::Melee);
+                    let wdef = bro_defs::ProjectileDef {
+                        class: "None",
+                        sprite: None,
+                        frame_w: 16.0,
+                        frame_h: 16.0,
+                        frames: 1,
+                        draw_w: 32.0,
+                        draw_h: 16.0,
+                        damage: 8,
+                        life: 0.14,
+                        size: 16.0,
+                        affect_scenery: false,
+                        wide: true,
+                        horizontal: true,
+                        explode_range: 0.0,
+                        gravity: 0.0,
+                        bounce_x: 0.0,
+                        bounce_y: 0.0,
+                        friction: 0.0,
+                        max_penetrations: 8,
+                    };
+                    spawn_special_proj(
+                        origin + Vec2::new(sign * 14.0, 0.0),
+                        Vec2::new(sign * 260.0, 0.0),
+                        wdef,
+                        8,
+                        Handle::default(),
+                        false,
+                    );
+                    if let Some(stuns) = fb.stuns.as_deref_mut() {
+                        stuns.write(FlashStun {
+                            pos: origin + Vec2::new(sign * 32.0, 0.0),
+                            radius: 64.0,
+                        });
+                    }
+                }
+                BroSpecialKind::TimeSlow => {
+                    // TimeBro / Anderbro: bullet-time slow-motion for 3.5 s.
+                    emit_sfx(&mut fb.sfx, Sfx::Melee);
+                    if let Some(ts) = fb.time_slow.as_deref_mut() {
+                        ts.timer = 3.5;
+                    }
+                    if def.id == 14
+                        && let Some(stuns) = fb.stuns.as_deref_mut()
+                    {
+                        stuns.write(FlashStun {
+                            pos: new_pos,
+                            radius: 96.0,
+                        });
+                    }
+                }
+                BroSpecialKind::TwinVolley => {
+                    // Boondock Bros: 6-shot rapid twin fan.
+                    emit_sfx(&mut fb.sfx, Sfx::Shotgun);
+                    emit_vfx(
+                        &mut fb.vfx,
+                        VfxEvent::MuzzleFlash {
+                            pos: origin,
+                            facing: sign,
+                        },
+                    );
+                    for vy in [-75.0_f32, -45.0, -15.0, 15.0, 45.0, 75.0] {
+                        spawn_special_proj(
+                            origin,
+                            Vec2::new(sign * 420.0, vy),
+                            def.projectile,
+                            2,
+                            pimage.clone(),
+                            true,
+                        );
+                    }
+                }
+                BroSpecialKind::MacheteFan => {
+                    // Brochete: 5 piercing machetes in a fan.
+                    emit_sfx(&mut fb.sfx, Sfx::Melee);
+                    let mut mdef = def.projectile;
+                    mdef.damage = mdef.damage.max(6);
+                    mdef.life = 0.55;
+                    for ang in [-0.42_f32, -0.21, 0.0, 0.21, 0.42] {
+                        let v = Vec2::from_angle(ang).rotate(Vec2::new(sign * 340.0, 0.0));
+                        spawn_special_proj(origin, v, mdef, 4, pimage.clone(), true);
+                    }
+                }
+                BroSpecialKind::ShockwaveSlash => {
+                    // Bronan / Brolander: explosive ground shockwave.
+                    emit_sfx(&mut fb.sfx, Sfx::Melee);
+                    let mut sw = def.projectile;
+                    sw.damage = 20;
+                    sw.explode_range = 44.0;
+                    sw.life = 0.22;
+                    sw.wide = true;
+                    spawn_special_proj(origin, Vec2::new(sign * 320.0, 0.0), sw, 6, pimage, true);
+                }
+                BroSpecialKind::FlameCone => {
+                    // Ellen Ripbro: 8 piercing flame jets in a wide cone.
+                    emit_sfx(&mut fb.sfx, Sfx::Flame);
+                    emit_vfx(
+                        &mut fb.vfx,
+                        VfxEvent::MuzzleFlash {
+                            pos: origin,
+                            facing: sign,
+                        },
+                    );
+                    let mut fdef = def.projectile;
+                    fdef.damage = fdef.damage.max(3);
+                    fdef.life = 0.35;
+                    fdef.wide = true;
+                    for i in 0..8 {
+                        let ang = -0.45 + (i as f32 / 7.0) * 0.9;
+                        let v = Vec2::from_angle(ang).rotate(Vec2::new(sign * 290.0, 0.0));
+                        spawn_special_proj(origin, v, fdef, 4, pimage.clone(), true);
+                    }
+                }
+                BroSpecialKind::JetpackBoost => {
+                    // Brocketeer: rocket jump + downward blast under boots.
+                    emit_sfx(&mut fb.sfx, Sfx::Rocket);
+                    player.vel.y = 390.0;
+                    player.grounded = false;
+                    if let Some(booms) = fb.booms.as_deref_mut() {
+                        booms.write(Explosion {
+                            pos: new_pos - Vec2::new(0.0, 6.0),
+                            radius: 36.0,
+                            damage: 15,
+                        });
+                    }
+                }
+                BroSpecialKind::Chakram => {
+                    // `Xebro.ThrowChakram`: boomerang disc that returns and is caught.
+                    emit_sfx(&mut fb.sfx, Sfx::Melee);
+                    let pdef = chakram_def(sdef);
+                    spawn_special_proj(
+                        new_pos + Vec2::new(sign * 6.5, 6.5),
+                        Vec2::new(sign * 140.0, 0.0),
+                        pdef,
+                        6,
+                        simage,
+                        true,
+                    );
+                }
+                BroSpecialKind::Grenade => {
+                    emit_sfx(&mut fb.sfx, Sfx::Melee);
+                    let (gx, gy, vx, vy) = if player.ducking {
+                        (new_pos.x + sign * 6.0, new_pos.y + 3.0, sign * 30.0, 70.0)
+                    } else {
+                        (new_pos.x + sign * 8.0, new_pos.y + 8.0, sign * 200.0, 150.0)
+                    };
+                    commands.spawn((
+                        Grenade {
+                            vel: Vec2::new(vx, vy),
+                            life: GRENADE_LIFE,
+                            spin: sign * 12.0,
+                            def: sdef,
+                            stuck: false,
+                        },
+                        Sprite {
+                            image: simage,
+                            rect: Some(Rect::new(0.0, 0.0, sdef.frame_w, sdef.frame_h)),
+                            custom_size: Some(Vec2::new(sdef.draw_w, sdef.draw_h)),
+                            ..default()
+                        },
+                        Transform::from_xyz(gx, gy, Z_BULLET - 0.2),
+                    ));
+                }
             }
         }
         if player.frame >= 7 {
@@ -1359,10 +1753,10 @@ pub fn update_player_life(
             let pos = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
             player.vel.x = apply_ground_friction(player.vel.x, dt);
             player.vel.y = (player.vel.y - GRAVITY * dt).max(-400.0);
-            let (moved, _, hit_y) = move_and_collide(grid, pos, COLLIDER_HALF, player.vel * dt);
+            let (moved, _, hit_y) = move_and_collide(grid, pos, TERRAIN_HALF, player.vel * dt);
             tf.translation.x = moved.x;
             tf.translation.y = moved.y + SPRITE_OFFSET_Y;
-            if (hit_y && player.vel.y < 0.0) || standing_on_solid(grid, moved, COLLIDER_HALF.x) {
+            if (hit_y && player.vel.y < 0.0) || standing_on_solid(grid, moved, TERRAIN_HALF.x) {
                 player.grounded = true;
                 player.vel = Vec2::ZERO;
                 body.rect = Some(frame_rect(5, 0));
@@ -1800,10 +2194,15 @@ pub fn update_bullets(
             }
         }
         if def.class == "BulletSeeking" {
+            let seek_range = if def.explode_range > 0.0 {
+                220.0
+            } else {
+                140.0
+            };
             let nearest = targets
                 .iter()
                 .copied()
-                .filter(|t| t.distance(prev) <= 80.0)
+                .filter(|t| t.distance(prev) <= seek_range)
                 .min_by(|a, b| {
                     a.distance_squared(prev)
                         .partial_cmp(&b.distance_squared(prev))
@@ -3302,7 +3701,7 @@ mod tests {
             app.world_mut().query::<&Bullet>().iter(app.world()).count(),
             0
         );
-        // BroInBlack (`special.class == "None"`) never enters using_special.
+        // BroInBlack (`NoisyCricket`) fires a massive blast and kicks backward!
         app.world_mut()
             .entity_mut(pe)
             .get_mut::<Player>()
@@ -3316,7 +3715,21 @@ mod tests {
                 ..Default::default()
             },
         );
-        assert!(!app.world().get::<Player>(pe).unwrap().using_special);
+        assert!(app.world().get::<Player>(pe).unwrap().using_special);
+        for _ in 0..16 {
+            step_app(&mut app, PlayerInput::default());
+        }
+        assert!(
+            app.world().get::<Player>(pe).unwrap().vel.x < -50.0,
+            "Noisy Cricket kicks BroInBlack backward"
+        );
+        assert!(
+            app.world_mut()
+                .query::<&Bullet>()
+                .iter(app.world())
+                .any(|b| b.def.explode_range >= 50.0),
+            "Noisy Cricket spawns a massive explosive blast"
+        );
         // Falling into a bottomless chasm kills the hero via PlayerLife.
         app.world_mut()
             .entity_mut(pe)
@@ -3493,5 +3906,201 @@ mod tests {
         }
         assert_eq!(app.world().resource::<TerrainGrid>().raw(4, 2), 0);
         assert!(app.world().resource::<crate::terrain::TerrainDirty>().0);
+    }
+
+    #[test]
+    fn unique_bro_specials_replace_generic_grenade() {
+        // Brommando (id=1) fires a 4-rocket barrage, NOT a grenade.
+        let mut app = flat_test_app();
+        app.insert_resource(ActiveBroDef(bro_defs::BROS[1]));
+        app.insert_resource(TimeSlow::default());
+        app.add_message::<Explosion>();
+        step_app(
+            &mut app,
+            PlayerInput {
+                special_just_pressed: true,
+                ..Default::default()
+            },
+        );
+        for _ in 0..20 {
+            step_app(&mut app, PlayerInput::default());
+        }
+        assert_eq!(
+            app.world_mut()
+                .query::<&Grenade>()
+                .iter(app.world())
+                .count(),
+            0,
+            "Brommando special does not throw a generic grenade"
+        );
+        assert_eq!(
+            app.world_mut().query::<&Bullet>().iter(app.world()).count(),
+            4,
+            "Brommando special fires a 4-rocket salvo"
+        );
+
+        // TimeBro (id=19) activates bullet-time TimeSlow.
+        app.insert_resource(ActiveBroDef(bro_defs::BROS[19]));
+        step_app(
+            &mut app,
+            PlayerInput {
+                special_just_pressed: true,
+                ..Default::default()
+            },
+        );
+        for _ in 0..20 {
+            step_app(&mut app, PlayerInput::default());
+        }
+        assert!(
+            app.world().resource::<TimeSlow>().timer > 2.5,
+            "TimeBro activates slow-motion"
+        );
+
+        // Brocketeer (id=27) rocket-jumps upward and blasts below boots.
+        app.insert_resource(ActiveBroDef(bro_defs::BROS[27]));
+        step_app(
+            &mut app,
+            PlayerInput {
+                special_just_pressed: true,
+                ..Default::default()
+            },
+        );
+        let mut peak_y = 0.0_f32;
+        for _ in 0..25 {
+            step_app(&mut app, PlayerInput::default());
+            peak_y = peak_y.max(player_state(&mut app).0.y);
+        }
+        assert!(
+            peak_y > 40.0,
+            "Brocketeer jetpack launches high (peak_y={peak_y})"
+        );
+    }
+
+    #[test]
+    fn e2e_real_level1a_chew_1tile_tunnel_through_cliff_and_walk_through() {
+        let path = crate::assets::local_assets_dir().join("levels/level1a.full");
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            return;
+        };
+        let level = crate::level::parse_level(&text).expect("level1a parses");
+        let grid = TerrainGrid::from_level(&level);
+        let hp = TerrainHealth::from_grid(&grid);
+        // Start just before the Level1a dirt cliff (col 22, row 10 top y=168).
+        let mut app = app_with_grid(grid, Vec2::new(22.0 * TILE, 168.0));
+        app.insert_resource(hp);
+        app.insert_resource(crate::terrain::TerrainDirty::default());
+        app.add_message::<Explosion>();
+        app.add_message::<FlashStun>();
+        app.add_systems(Update, update_bullets.after(update_player));
+
+        // Hold Right + Fire: Rambro must chew a 1-tile tunnel through cols 23..=38
+        // and walk all the way through to the checkpoint clearing at col 40+!
+        for i in 0..520 {
+            step_app(
+                &mut app,
+                PlayerInput {
+                    move_x: 1.0,
+                    fire_held: true,
+                    fire_just_pressed: i == 0,
+                    ..Default::default()
+                },
+            );
+        }
+        let (pos, grounded, _) = player_state(&mut app);
+        assert!(
+            pos.x > 39.0 * TILE,
+            "Rambro must chew through the 16-tile dirt cliff and emerge at col 40+ (got x={:.1}, col={:.1})",
+            pos.x,
+            pos.x / TILE
+        );
+        assert!(
+            grounded,
+            "standing cleanly on the floor after exiting tunnel"
+        );
+    }
+
+    #[test]
+    fn e2e_real_level1a_knife_climb_first_cliff_to_ladder() {
+        let path = crate::assets::local_assets_dir().join("levels/level1a.full");
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            return;
+        };
+        let level = crate::level::parse_level(&text).expect("level1a parses");
+        let grid = TerrainGrid::from_level(&level);
+        // Stand at col 22 on row 10 (y=168), jump against the 6-tile cliff at col 23 (rows 11..16, top y=264).
+        let mut app = app_with_grid(grid, Vec2::new(22.0 * TILE, 168.0));
+        // Settle onto ground first.
+        for _ in 0..4 {
+            step_app(&mut app, PlayerInput::default());
+        }
+        // Jump into the cliff face while holding Right + Up.
+        step_app(
+            &mut app,
+            PlayerInput {
+                move_x: 1.0,
+                move_y: 1.0,
+                jump_just_pressed: true,
+                jump_button_just_pressed: false,
+                jump_held: true,
+                ..Default::default()
+            },
+        );
+        let mut max_y = 168.0_f32;
+        for _ in 0..260 {
+            step_app(
+                &mut app,
+                PlayerInput {
+                    move_x: 1.0,
+                    move_y: 1.0,
+                    jump_held: true,
+                    ..Default::default()
+                },
+            );
+            let (pos, _, _) = player_state(&mut app);
+            max_y = max_y.max(pos.y);
+            if pos.y >= 263.5 && pos.x >= 23.0 * TILE {
+                break;
+            }
+        }
+        let (pos, _, _) = player_state(&mut app);
+        assert!(
+            max_y >= 263.5,
+            "knife wall-climb must scale the 6-tile cliff to y=264 (max_y={max_y:.1}, final={pos:?})"
+        );
+    }
+
+    #[test]
+    fn e2e_real_level1a_fortress_ladders_reach_satan_roof() {
+        let path = crate::assets::local_assets_dir().join("levels/level1a.full");
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            return;
+        };
+        let level = crate::level::parse_level(&text).expect("level1a parses");
+        let grid = TerrainGrid::from_level(&level);
+        // Verify each fortress ladder climbs cleanly onto its upper platform:
+        // c57 (rows 18..20 -> y=328), c46 (rows 21..23 -> y=376), c60 (rows 24..26 -> y=424 Satan roof).
+        for (col, start_y, target_y, exit_left) in [
+            (57.0, 280.0, 328.0, true),
+            (46.0, 328.0, 376.0, false),
+            (60.0, 376.0, 424.0, true),
+        ] {
+            let mut app = app_with_grid(grid.clone(), Vec2::new(col * TILE, start_y));
+            for _ in 0..80 {
+                step_app(&mut app, hold(true, false, false, false));
+            }
+            let mut landed = false;
+            for _ in 0..140 {
+                step_app(&mut app, hold(true, false, exit_left, !exit_left));
+                let (pos, grounded, on_ladder) = player_state(&mut app);
+                if grounded && !on_ladder && (pos.y - target_y).abs() < 0.5 {
+                    landed = true;
+                    break;
+                }
+            }
+            assert!(
+                landed,
+                "ladder col {col} must step cleanly onto floor y={target_y}"
+            );
+        }
     }
 }

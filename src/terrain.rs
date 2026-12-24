@@ -451,11 +451,11 @@ pub fn collides_solid_centered(grid: &TerrainGrid, center: Vec2, half: Vec2) -> 
 }
 
 /// Swept ray/box probe along `from -> to` so fast projectiles cannot tunnel
-/// through 16px walls on frame drops.
+/// through 16px walls on frame drops (includes `from` for point-blank shots).
 pub fn sweep_solid_centered(grid: &TerrainGrid, from: Vec2, to: Vec2, half: Vec2) -> bool {
     let diff = to - from;
     let steps = ((diff.length() / 4.0).ceil() as usize).max(1);
-    for i in 1..=steps {
+    for i in 0..=steps {
         let p = from + diff * (i as f32 / steps as f32);
         if collides_solid_centered(grid, p, half) {
             return true;
@@ -474,7 +474,7 @@ pub fn sweep_hit_solid_cell(
 ) -> Option<(usize, usize, Vec2)> {
     let diff = to - from;
     let steps = ((diff.length() / 4.0).ceil() as usize).max(1);
-    for i in 1..=steps {
+    for i in 0..=steps {
         let p = from + diff * (i as f32 / steps as f32);
         let (tx0, tx1, ty0, ty1) = overlapping_cells(p - half, p + half);
         for ty in ty0..=ty1 {

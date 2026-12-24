@@ -45,10 +45,10 @@ use parallax::{
     update_parallax_layers,
 };
 use player::{
-    ActiveBroDef, Explosion, FlashStun, PendingBroSwitch, PlayerLives, apply_bro_switch, cycle_bro,
-    follow_camera, spawn_player, update_barrel_explosions, update_bullets, update_delay_explosions,
-    update_grenades, update_hologram_decoys, update_player, update_player_bubble,
-    update_player_life,
+    ActiveBroDef, Explosion, FlashStun, PendingBroSwitch, PlayerLives, TimeSlow, apply_bro_switch,
+    cycle_bro, follow_camera, spawn_player, update_barrel_explosions, update_bullets,
+    update_delay_explosions, update_grenades, update_hologram_decoys, update_player,
+    update_player_bubble, update_player_life,
 };
 use terrain::{TerrainDirty, TerrainGrid, TerrainHealth, rebuild_terrain, spawn_terrain};
 use vfx::{CameraShake, VfxEvent, VfxSprites, spawn_vfx, update_vfx};
@@ -337,6 +337,7 @@ fn setup(
     commands.insert_resource(ExtractionState::default());
     commands.insert_resource(vfx_sprites);
     commands.insert_resource(CameraShake::default());
+    commands.insert_resource(TimeSlow::default());
     commands.insert_resource(sound_bank);
     commands.insert_resource(MusicState::default());
     commands.insert_resource(grid);

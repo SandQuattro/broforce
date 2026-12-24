@@ -168,6 +168,7 @@ pub struct RestartState<'w> {
     pub extraction: ResMut<'w, ExtractionState>,
     pub music: ResMut<'w, MusicState>,
     pub shake: ResMut<'w, CameraShake>,
+    pub time_slow: ResMut<'w, crate::player::TimeSlow>,
     pub explosions: ResMut<'w, Messages<crate::player::Explosion>>,
     pub stuns: ResMut<'w, Messages<crate::player::FlashStun>>,
     pub sfx: ResMut<'w, Messages<Sfx>>,
@@ -196,6 +197,7 @@ pub fn restart_level(
     state.music.current = MusicTrack::None;
     state.music.heli_playing = false;
     *state.shake = CameraShake::default();
+    state.time_slow.timer = 0.0;
     state.explosions.clear();
     state.stuns.clear();
     state.sfx.clear();
