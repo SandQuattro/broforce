@@ -410,25 +410,83 @@ pub fn update_swaying_foliage(
 /// Combat visual effect requests dispatched from gameplay systems.
 #[derive(Message, Clone, Copy, Debug)]
 pub enum VfxEvent {
-    Explosion { pos: Vec2, radius: f32 },
-    NoisyExplosion { pos: Vec2, radius: f32 },
-    NoisyBeamSegment { pos: Vec2, frame_time: f32 },
-    NoisyMuzzleKick { pos: Vec2, facing: f32 },
-    ShellCasing { pos: Vec2, facing: f32 },
-    PlasmaTrail { pos: Vec2 },
-    RocketSmoke { pos: Vec2 },
-    BloodBurst { pos: Vec2, count: u8, big: bool },
-    GibSplat { pos: Vec2, vel: Vec2 },
-    BloodDrop { pos: Vec2, vel: Vec2 },
-    WoodDebris { pos: Vec2 },
-    CageDebris { pos: Vec2 },
-    FoliageDebris { pos: Vec2, big: bool },
-    TileChip { pos: Vec2, wood: bool, count: u8 },
-    MuzzleFlash { pos: Vec2, facing: f32 },
-    AlertBubble { pos: Vec2 },
-    FlamePuff { pos: Vec2 },
-    BarrelSparks { pos: Vec2 },
-    CeilingDebris { pos: Vec2, stone: bool },
+    Explosion {
+        pos: Vec2,
+        radius: f32,
+    },
+    NoisyExplosion {
+        pos: Vec2,
+        radius: f32,
+    },
+    NoisyBeamSegment {
+        pos: Vec2,
+        frame_time: f32,
+    },
+    NoisyMuzzleKick {
+        pos: Vec2,
+        facing: f32,
+    },
+    ShellCasing {
+        pos: Vec2,
+        facing: f32,
+    },
+    PlasmaTrail {
+        pos: Vec2,
+    },
+    RocketSmoke {
+        pos: Vec2,
+    },
+    BloodBurst {
+        pos: Vec2,
+        count: u8,
+        big: bool,
+    },
+    GibSplat {
+        pos: Vec2,
+        vel: Vec2,
+    },
+    BloodDrop {
+        pos: Vec2,
+        vel: Vec2,
+    },
+    WoodDebris {
+        pos: Vec2,
+    },
+    CageDebris {
+        pos: Vec2,
+    },
+    FoliageDebris {
+        pos: Vec2,
+        big: bool,
+    },
+    TileChip {
+        pos: Vec2,
+        wood: bool,
+        count: u8,
+    },
+    MuzzleFlash {
+        pos: Vec2,
+        facing: f32,
+    },
+    AlertBubble {
+        pos: Vec2,
+    },
+    FlamePuff {
+        pos: Vec2,
+    },
+    BarrelSparks {
+        pos: Vec2,
+    },
+    CeilingDebris {
+        pos: Vec2,
+        stone: bool,
+    },
+    /// Dark demonic smoke wisps released by `Satan.ShootOffEvilSpunk` /
+    /// `EvilParticle` during fade-in and death disintegration.
+    EvilSpunk {
+        pos: Vec2,
+        count: u8,
+    },
 }
 
 /// Helper so gameplay systems can emit VFX without failing in minimal headless
@@ -1561,6 +1619,64 @@ pub fn spawn_vfx(
                             bounce: 0.35,
                         },
                     ));
+                }
+            }
+            VfxEvent::EvilSpunk { pos, count } => {
+                // `Satan.ShootOffEvilSpunk` + `EvilParticle`: rising dark
+                // demonic smoke wisps & glowing crimson embers.
+                for _ in 0..count {
+                    commands.spawn((
+                        Sprite {
+                            image: sprites.smoke.clone(),
+                            rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+                            custom_size: Some(Vec2::splat(18.0 + next_unit(&mut rng) * 8.0)),
+                            color: Color::srgba(0.16, 0.03, 0.12, 0.85),
+                            flip_x: next_unit(&mut rng) > 0.5,
+                            ..default()
+                        },
+                        Transform::from_xyz(
+                            pos.x + (next_unit(&mut rng) * 2.0 - 1.0) * 10.0,
+                            pos.y + next_unit(&mut rng) * 8.0,
+                            next_z(&mut seq, 1.8),
+                        ),
+                        AnimatedVfx {
+                            frame_w: 32.0,
+                            frame_h: 32.0,
+                            start_frame: 0,
+                            frames: 13,
+                            frame_time: 0.042,
+                            delay: 0.0,
+                            elapsed: 0.0,
+                            vel: Vec2::new(
+                                (next_unit(&mut rng) * 2.0 - 1.0) * 28.0,
+                                36.0 + next_unit(&mut rng) * 44.0,
+                            ),
+                        },
+                    ));
+                    if active_debris < MAX_DEBRIS {
+                        active_debris += 1;
+                        let life = 0.45 + next_unit(&mut rng) * 0.4;
+                        commands.spawn((
+                            Sprite {
+                                image: sprites.blood_drop.clone(),
+                                custom_size: Some(Vec2::splat(3.5)),
+                                color: Color::srgb(0.85, 0.08, 0.25),
+                                ..default()
+                            },
+                            Transform::from_xyz(pos.x, pos.y + 4.0, next_z(&mut seq, 1.85)),
+                            DebrisParticle {
+                                vel: Vec2::new(
+                                    (next_unit(&mut rng) * 2.0 - 1.0) * 75.0,
+                                    55.0 + next_unit(&mut rng) * 85.0,
+                                ),
+                                spin: 0.0,
+                                life,
+                                max_life: life,
+                                half: Vec2::splat(1.5),
+                                bounce: 0.2,
+                            },
+                        ));
+                    }
                 }
             }
         }

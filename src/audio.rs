@@ -448,11 +448,9 @@ mod tests {
         app.world_mut().spawn((
             Transform::from_xyz(800.0, 430.0, 0.0),
             PureEvil {
-                health: 8,
+                health: 3,
                 alive: true,
                 vel_y: 0.0,
-                taunt_timer: 3.0,
-                taunt_frame: -1,
                 anim_counter: 0.0,
             },
         ));

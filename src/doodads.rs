@@ -148,8 +148,6 @@ pub struct PureEvil {
     pub health: i32,
     pub alive: bool,
     pub vel_y: f32,
-    pub taunt_timer: f32,
-    pub taunt_frame: i32,
     pub anim_counter: f32,
 }
 
@@ -222,16 +220,31 @@ pub struct MookCorpse {
     pub blood_tick: f32,
 }
 
-/// Lively Satan (`PureEvil`) boss state (`Satan.AnimateRunning`, `BackSomersault`,
-/// `FadeInMysteriously`, `ShootOffEvilSpunk`).
+/// Authentic `Satan` (`PureEvil`) + `SatanAI` state (`Satan.cs` + `SatanAI.cs`):
+/// - Unarmed comic villain (`UseFire() {}` is empty); `SatanAI.GetInput`
+///   intercepts `Fire` into `special1 = true` (maniacal laughing frames 17..20).
+/// - Panics and flees when hit/knocked back (`BackSomersault`).
+/// - Blocks the final checkpoint within `96 px` while alive (`CheckPoint.IsBlockedByUnit`).
+/// - On bullet death, plays the 22-frame dramatic disintegration (`AnimateDeath`,
+///   cols 25..45) shooting dark `EvilParticle` wisps (`ShootOffEvilSpunk`);
+///   on explosion/overkill, gibs with blood + 8 `EvilSpunk` wisps (`Satan.Gib`).
 #[derive(Component, Debug, Clone)]
 pub struct SatanAi {
     pub home_x: f32,
     pub vel_x: f32,
     pub facing: f32,
     pub flee_dir: f32,
-    pub attack_cd: f32,
-    pub teleport_cd: f32,
+    pub using_special: bool,
+    pub laugh_frame: i32,
+    pub laugh_count: i32,
+    pub panic_timer: f32,
+    pub patrol_timer: f32,
+    pub fade_in_frames: i32,
+    pub fade_counter: f32,
+    pub dead_frames: i32,
+    pub death_frame: i32,
+    pub death_counter: f32,
+    pub evil_spunk_count: u8,
     pub invuln: f32,
     pub run_frame: i32,
     pub run_counter: f32,
@@ -244,8 +257,17 @@ impl SatanAi {
             vel_x: 0.0,
             facing: -1.0,
             flee_dir: 1.0,
-            attack_cd: 1.6,
-            teleport_cd: 0.0,
+            using_special: false,
+            laugh_frame: 0,
+            laugh_count: 0,
+            panic_timer: 0.0,
+            patrol_timer: 1.2,
+            fade_in_frames: 0,
+            fade_counter: 0.0,
+            dead_frames: 0,
+            death_frame: 0,
+            death_counter: 0.0,
+            evil_spunk_count: 0,
             invuln: 0.0,
             run_frame: 0,
             run_counter: 0.0,
@@ -515,11 +537,9 @@ fn spawn_pure_evil(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2, 
         },
         Transform::from_xyz(pos.x, ground_y + SPRITE_OFFSET_Y, Z_ENEMY),
         PureEvil {
-            health: 8,
+            health: 3, // `BroforceObject.health = 3` (dies easily like original Satan!)
             alive: true,
             vel_y: 0.0,
-            taunt_timer: 3.0,
-            taunt_frame: -1,
             anim_counter: 0.0,
         },
         SatanAi::new(pos.x),
@@ -685,14 +705,15 @@ pub fn update_checkpoints(
         if !active_hero {
             continue;
         }
-        // CheckPoint.IsBlockedByUnit: nearest evil unit within 64 px keeps
-        // the checkpoint inactive until it is killed.
+        // `CheckPoint.IsBlockedByUnit`: Satan (`IsEvil()`) blocks the final
+        // checkpoint within `96 px` while alive; nearby Mooks within `64 px`
+        // also keep checkpoints contested.
         let blocked = mooks
             .iter()
             .any(|(m, tf)| m.alive && tf.translation.truncate().distance(cp.cell) < 64.0)
             || evils
                 .iter()
-                .any(|(e, tf)| e.alive && tf.translation.truncate().distance(cp.cell) < 64.0);
+                .any(|(e, tf)| e.alive && tf.translation.truncate().distance(cp.cell) < 96.0);
         let near = (feet.x - cp_tf.translation.x).abs() < 16.0
             && feet.y >= cp_tf.translation.y - 24.0
             && feet.y <= cp_tf.translation.y + 48.0;
@@ -1058,24 +1079,57 @@ pub fn resolve_doodad_hits(
                     sp,
                 ) {
                     hit_evils.push(entity);
-                    evil.health -= bullet.def.damage.max(1);
+                    let dmg = bullet.def.damage.max(1);
+                    evil.health -= dmg;
                     if evil.health <= 0 {
                         evil.alive = false;
-                        commands.entity(entity).try_despawn();
                         emit_sfx(&mut sfx, Sfx::SatanDeath);
-                        emit_sfx(&mut sfx, Sfx::GibSplat);
-                        emit_vfx(
-                            &mut vfx,
-                            VfxEvent::BloodBurst {
-                                pos: tf.translation.truncate(),
-                                count: 16,
-                                big: true,
-                            },
-                        );
+                        let pos = tf.translation.truncate();
+                        if dmg >= 6 || sai.is_none() {
+                            // `Satan.Gib`: overkill/heavy shot gibs instantly with 8 EvilParticles.
+                            commands.entity(entity).try_despawn();
+                            emit_sfx(&mut sfx, Sfx::GibSplat);
+                            emit_vfx(
+                                &mut vfx,
+                                VfxEvent::GibSplat {
+                                    pos,
+                                    vel: bullet.vel * 0.4,
+                                },
+                            );
+                            emit_vfx(&mut vfx, VfxEvent::EvilSpunk { pos, count: 8 });
+                        } else if let Some(s) = sai.as_deref_mut() {
+                            // `Satan.AnimateDeath`: falls to ground then plays 22-frame
+                            // dramatic soul-disintegration animation (`cols 25..45`).
+                            s.using_special = false;
+                            s.vel_x = if bullet.vel.x.abs() > 1.0 {
+                                bullet.vel.x.signum() * 55.0
+                            } else {
+                                -s.facing * 45.0
+                            };
+                            evil.vel_y = 95.0;
+                            s.dead_frames = 0;
+                            s.death_frame = 0;
+                            s.death_counter = 0.0;
+                            emit_vfx(
+                                &mut vfx,
+                                VfxEvent::BloodBurst {
+                                    pos,
+                                    count: 8,
+                                    big: false,
+                                },
+                            );
+                        }
                     } else if let Some(s) = sai.as_deref_mut() {
-                        // Taking a hit makes Satan flinch & flee in the knockback direction.
+                        // `Satan.BackSomersault`: cancels laugh, panics and flees away!
+                        s.using_special = false;
+                        s.panic_timer = 1.6;
                         if bullet.vel.x.abs() > 1.0 {
                             s.flee_dir = bullet.vel.x.signum();
+                        } else {
+                            s.flee_dir = -s.facing;
+                        }
+                        if evil.vel_y == 0.0 {
+                            evil.vel_y = 135.0;
                         }
                         emit_vfx(
                             &mut vfx,
@@ -1122,7 +1176,6 @@ pub fn update_pure_evil(
     mut commands: Commands,
     time: Res<Time>,
     grid: Option<Res<TerrainGrid>>,
-    sprites: Option<Res<DoodadSprites>>,
     clock: EnemyClock,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
@@ -1149,119 +1202,171 @@ pub fn update_pure_evil(
     let dt = time.delta_secs().clamp(0.0, 0.05) * slow;
     let player_pos = player_q.single().ok().map(|tf| tf.translation.truncate());
     for (entity, mut evil, mut ai_opt, mut tf, mut sprite) in &mut evil_q {
+        let mut feet = feet_of(&tf, SPRITE_OFFSET_Y);
+
+        // `Satan.AnimateDeath` (`Satan.cs:135-169`): dead Satan falls (col 4),
+        // lies flat for 6 frames (col 5), then plays the 22-frame soul-leaving
+        // disintegration (`cols 25..45`) shooting dark `EvilSpunk` wisps!
         if !evil.alive {
+            let Some(ai) = ai_opt.as_deref_mut() else {
+                commands.entity(entity).try_despawn();
+                continue;
+            };
+            let mut grounded = true;
+            if let Some(grid) = grid.as_deref() {
+                grounded = standing_on_solid(grid, feet, MOOK_HALF.x) && evil.vel_y <= 0.0;
+                if !grounded || ai.vel_x.abs() > 1.0 {
+                    evil.vel_y = (evil.vel_y - MOOK_GRAVITY * dt).max(MOOK_MAX_FALL);
+                    let (moved, hit_x, hit_y) = move_and_collide(
+                        grid,
+                        feet,
+                        MOOK_HALF,
+                        Vec2::new(ai.vel_x * dt, evil.vel_y * dt),
+                    );
+                    if hit_x {
+                        ai.vel_x = 0.0;
+                    }
+                    if hit_y && evil.vel_y < 0.0 {
+                        evil.vel_y = 0.0;
+                        ai.vel_x *= 0.4;
+                        grounded = true;
+                    }
+                    feet = moved;
+                    tf.translation.x = moved.x;
+                    tf.translation.y = moved.y + SPRITE_OFFSET_Y;
+                    if moved.y < -TILE * 3.0 {
+                        commands.entity(entity).try_despawn();
+                        continue;
+                    }
+                }
+            }
+            if !grounded {
+                ai.dead_frames = 0;
+                sprite.rect = Some(frame_rect(4, 0, 32.0));
+                continue;
+            }
+            ai.vel_x = 0.0;
+            ai.death_counter += dt;
+            if ai.dead_frames <= 6 {
+                sprite.rect = Some(frame_rect(5, 0, 32.0));
+                while ai.death_counter >= 0.055 {
+                    ai.death_counter -= 0.055;
+                    ai.dead_frames += 1;
+                    if ai.dead_frames > 6 {
+                        ai.invuln = 99.0;
+                        ai.death_frame = 0;
+                        break;
+                    }
+                }
+            } else {
+                while ai.death_counter >= 0.055 {
+                    ai.death_counter -= 0.055;
+                    ai.death_frame += 1;
+                    if ai.death_frame % 3 == 1 && ai.evil_spunk_count < 8 {
+                        ai.evil_spunk_count += 1;
+                        emit_vfx(
+                            &mut vfx,
+                            VfxEvent::EvilSpunk {
+                                pos: tf.translation.truncate(),
+                                count: 1,
+                            },
+                        );
+                    }
+                }
+                if ai.death_frame > 21 {
+                    commands.entity(entity).try_despawn();
+                } else {
+                    let col = (25 + ai.death_frame).min(45) as usize;
+                    sprite.rect = Some(frame_rect(col, 0, 32.0));
+                }
+            }
             continue;
         }
-        let mut feet = feet_of(&tf, SPRITE_OFFSET_Y);
-        let mut running = false;
 
+        // `Satan.FadeInMysteriously` (`Satan.cs:76-92`): 18-frame row-1 materialization.
+        if let Some(ai) = ai_opt.as_deref_mut()
+            && ai.fade_in_frames > 0
+        {
+            ai.invuln = 0.2;
+            ai.fade_counter += dt;
+            while ai.fade_counter >= 0.0445 && ai.fade_in_frames > 0 {
+                ai.fade_counter -= 0.0445;
+                let col = (35 - ai.fade_in_frames).clamp(17, 34) as usize;
+                sprite.rect = Some(frame_rect(col, 1, 32.0));
+                ai.fade_in_frames -= 1;
+                if ai.fade_in_frames <= 0 {
+                    ai.invuln = 0.0;
+                }
+            }
+            continue;
+        }
+
+        let mut running = false;
         if let Some(ai) = ai_opt.as_deref_mut() {
             if ai.invuln > 0.0 {
                 ai.invuln = (ai.invuln - dt).max(0.0);
-                sprite.color = Color::srgba(1.0, 0.5, 0.85, 0.65);
-            } else if sprite.color != Color::WHITE {
-                sprite.color = Color::WHITE;
-            }
-            if ai.teleport_cd > 0.0 {
-                ai.teleport_cd = (ai.teleport_cd - dt).max(0.0);
             }
             let dist_to_player = player_pos
                 .map(|p| p.distance(tf.translation.truncate()))
                 .unwrap_or(9999.0);
-            let engaged = dist_to_player < 260.0 || evil.health < 8;
+            let sees_player = player_pos.is_some_and(|pp| {
+                dist_to_player < 230.0
+                    && (pp.y - tf.translation.y).abs() < 96.0
+                    && grid.as_deref().is_none_or(|g| {
+                        !sweep_solid_centered(g, tf.translation.truncate(), pp, Vec2::splat(2.0))
+                    })
+            });
 
-            // `Satan.FadeInMysteriously`: shadow teleport across the roof when hurt below 50% HP.
-            if engaged
-                && evil.health <= 4
-                && ai.teleport_cd <= 0.0
-                && let Some(grid) = grid.as_deref()
-            {
-                let old_center = tf.translation.truncate();
-                let side = if feet.x > ai.home_x { -1.0 } else { 1.0 };
-                let mut target_x = ai.home_x + side * 64.0;
-                for step in (1..=4).rev() {
-                    let cand = ai.home_x + side * (16.0 * step as f32);
-                    if standing_on_solid(grid, Vec2::new(cand, feet.y), MOOK_HALF.x) {
-                        target_x = cand;
-                        break;
-                    }
-                }
-                emit_vfx(&mut vfx, VfxEvent::FlamePuff { pos: old_center });
-                feet.x = target_x;
-                tf.translation.x = target_x;
-                ai.invuln = 0.4;
-                ai.teleport_cd = 4.5;
+            if ai.panic_timer > 0.0 {
+                // Panicked flight after being hit (`Satan.BackSomersault`).
+                ai.panic_timer = (ai.panic_timer - dt).max(0.0);
+                ai.using_special = false;
+                ai.vel_x = ai.flee_dir * 92.0;
+                ai.facing = ai.flee_dir;
+                running = true;
+            } else if ai.using_special {
+                // `SatanAI.GetInput`: instead of firing a gun, Satan stands in
+                // place and laughs maniacally (`Satan.AnimateSpecial`, cols 17..20)!
                 ai.vel_x = 0.0;
-                emit_sfx(&mut sfx, Sfx::SatanLaugh);
-                emit_vfx(
-                    &mut vfx,
-                    VfxEvent::FlamePuff {
-                        pos: Vec2::new(target_x, feet.y + SPRITE_OFFSET_Y),
-                    },
-                );
-            }
-
-            if engaged {
-                // Flee / pace across the fortress roof and somersault-hop if cornered.
                 if let Some(pp) = player_pos {
                     let dx = pp.x - feet.x;
-                    if dx.abs() < 75.0 {
-                        ai.flee_dir = if dx >= 0.0 { -1.0 } else { 1.0 };
-                        if let Some(grid) = grid.as_deref()
-                            && standing_on_solid(grid, feet, MOOK_HALF.x)
-                            && evil.vel_y == 0.0
-                            && dx.abs() < 42.0
-                        {
-                            // `Satan.BackSomersault` escape hop!
-                            evil.vel_y = 205.0;
-                        }
-                    } else if (feet.x - ai.home_x).abs() > 72.0 {
-                        ai.flee_dir = (ai.home_x - feet.x).signum();
+                    if dx.abs() > 4.0 {
+                        ai.facing = dx.signum();
                     }
-                    ai.facing = if dx.abs() > 4.0 {
-                        dx.signum()
-                    } else {
-                        ai.flee_dir
-                    };
                 }
-                ai.vel_x = ai.flee_dir * 78.0;
-                running = true;
-
-                // `Satan.ShootOffEvilSpunk`: hurls 3 crimson hellfire orbs toward hero.
-                ai.attack_cd -= dt;
-                if ai.attack_cd <= 0.0
-                    && let Some(pp) = player_pos
-                    && let Some(sp) = sprites.as_deref()
-                    && dist_to_player < 250.0
-                {
-                    ai.attack_cd = 2.1;
-                    evil.taunt_frame = 0;
-                    evil.anim_counter = 0.0;
-                    emit_sfx(&mut sfx, Sfx::SatanLaugh);
-                    let origin = feet + Vec2::new(ai.facing * 10.0, 12.0);
-                    let base_dir = (pp - origin).normalize_or_zero();
-                    for ang in [-0.22_f32, 0.0, 0.22] {
-                        let v = Vec2::from_angle(ang).rotate(base_dir) * (ENEMY_BULLET_SPEED * 0.9);
-                        commands.spawn((
-                            EnemyBullet {
-                                vel: v,
-                                life: ENEMY_BULLET_LIFE * 1.15,
-                            },
-                            Sprite {
-                                image: sp.bullet.clone(),
-                                rect: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
-                                custom_size: Some(Vec2::splat(15.0)),
-                                color: Color::srgb(1.0, 0.2, 0.45),
-                                flip_x: v.x < 0.0,
-                                ..default()
-                            },
-                            Transform::from_xyz(origin.x, origin.y, Z_ENEMY_BULLET),
-                        ));
-                    }
-                    emit_vfx(&mut vfx, VfxEvent::FlamePuff { pos: origin });
-                }
-            } else {
+            } else if sees_player {
+                // Trigger maniacal laugh (`special1 = true`, `PlaySpecialSound(0.4f)`).
+                ai.using_special = true;
+                ai.laugh_frame = 0;
+                ai.laugh_count = 0;
+                evil.anim_counter = 0.0;
                 ai.vel_x = 0.0;
+                if let Some(pp) = player_pos {
+                    let dx = pp.x - feet.x;
+                    if dx.abs() > 4.0 {
+                        ai.facing = dx.signum();
+                    }
+                }
+                emit_sfx(&mut sfx, Sfx::SatanLaugh);
+            } else {
+                // Calm rooftop patrol near the final checkpoint.
+                ai.patrol_timer -= dt;
+                if ai.patrol_timer <= 0.0 {
+                    if ai.vel_x.abs() > 1.0 {
+                        ai.vel_x = 0.0;
+                        ai.patrol_timer = 1.4;
+                    } else {
+                        if (feet.x - ai.home_x).abs() > 44.0 {
+                            ai.flee_dir = (ai.home_x - feet.x).signum();
+                        } else {
+                            ai.flee_dir = -ai.flee_dir;
+                        }
+                        ai.facing = ai.flee_dir;
+                        ai.vel_x = ai.flee_dir * 52.0;
+                        ai.patrol_timer = 0.85;
+                    }
+                }
+                running = ai.vel_x.abs() > 1.0;
             }
             sprite.flip_x = ai.facing < 0.0;
         }
@@ -1276,18 +1381,14 @@ pub fn update_pure_evil(
                 let (moved, hit_x, hit_y) =
                     move_and_collide(grid, feet, MOOK_HALF, Vec2::new(vx * dt, evil.vel_y * dt));
                 if let Some(ai) = ai_opt.as_deref_mut() {
-                    if hit_x {
-                        ai.flee_dir = -ai.flee_dir;
-                        ai.vel_x = 0.0;
-                    } else if grounded_before
+                    let ledge_ahead = grounded_before
                         && vx.abs() > 1.0
                         && !standing_on_solid(
                             grid,
                             Vec2::new(moved.x + vx.signum() * 8.0, moved.y),
                             MOOK_HALF.x,
-                        )
-                    {
-                        // Don't accidentally walk off the roof edge while pacing.
+                        );
+                    if hit_x || ledge_ahead {
                         ai.flee_dir = -ai.flee_dir;
                         ai.vel_x = 0.0;
                     }
@@ -1304,42 +1405,44 @@ pub fn update_pure_evil(
                 }
             }
         }
-        if evil.taunt_frame >= 0 {
-            evil.anim_counter += dt;
-            while evil.anim_counter >= 0.0333 {
-                evil.anim_counter -= 0.0333;
-                evil.taunt_frame += 1;
-                if evil.taunt_frame >= 8 {
-                    evil.taunt_frame = -1;
-                    evil.taunt_timer = 3.0;
-                    break;
+
+        if let Some(ai) = ai_opt.as_deref_mut() {
+            if ai.using_special {
+                // `Satan.AnimateSpecial` (`Satan.cs:54-73`): `frameRate = 0.0333`,
+                // cols `17..20`, 15 frames per cycle x 8 cycles.
+                evil.anim_counter += dt;
+                while evil.anim_counter >= 0.0333 {
+                    evil.anim_counter -= 0.0333;
+                    let col = 17 + (ai.laugh_frame % 4) as usize;
+                    sprite.rect = Some(frame_rect(col, 0, 32.0));
+                    ai.laugh_frame += 1;
+                    if ai.laugh_frame >= 15 {
+                        ai.laugh_frame = 0;
+                        ai.laugh_count += 1;
+                        if ai.laugh_count > 8 {
+                            ai.using_special = false;
+                            ai.laugh_count = 0;
+                            ai.patrol_timer = 0.4;
+                            sprite.rect = Some(frame_rect(0, 0, 32.0));
+                            break;
+                        }
+                    }
                 }
-            }
-            if evil.taunt_frame >= 0 {
-                // Satan.AnimateSpecial: cols 17..20 (laugh loop).
-                let col = 17 + (evil.taunt_frame % 4) as usize;
+            } else if running {
+                // `Satan.AnimateRunning` (`Satan.cs:40-52`): `frameRate = 0.044455`,
+                // cols `1..3` on row 0!
+                ai.run_counter += dt;
+                while ai.run_counter >= 0.044455 {
+                    ai.run_counter -= 0.044455;
+                    ai.run_frame += 1;
+                }
+                let col = 1 + (ai.run_frame.max(0) % 3) as usize;
                 sprite.rect = Some(frame_rect(col, 0, 32.0));
             } else {
                 sprite.rect = Some(frame_rect(0, 0, 32.0));
             }
-        } else if running && let Some(ai) = ai_opt.as_deref_mut() {
-            ai.run_counter += dt;
-            while ai.run_counter >= 0.0445 {
-                ai.run_counter -= 0.0445;
-                ai.run_frame += 1;
-            }
-            let col = (ai.run_frame.max(0) % 8) as usize;
-            sprite.rect = Some(frame_rect(col, 1, 32.0));
         } else {
-            evil.taunt_timer -= dt;
             sprite.rect = Some(frame_rect(0, 0, 32.0));
-            if evil.taunt_timer <= 0.0 {
-                evil.taunt_frame = 0;
-                evil.anim_counter = 0.0;
-                if player_pos.is_some_and(|p| p.distance(tf.translation.truncate()) < 320.0) {
-                    emit_sfx(&mut sfx, Sfx::SatanLaugh);
-                }
-            }
         }
     }
 }
@@ -2431,14 +2534,15 @@ pub fn apply_explosions(
                     commands.entity(entity).try_despawn();
                     emit_sfx(&mut sfx, Sfx::SatanDeath);
                     emit_sfx(&mut sfx, Sfx::GibSplat);
+                    let pos = tf.translation.truncate();
                     emit_vfx(
                         &mut vfx,
-                        VfxEvent::BloodBurst {
-                            pos: tf.translation.truncate(),
-                            count: 16,
-                            big: true,
+                        VfxEvent::GibSplat {
+                            pos,
+                            vel: (pos - boom.pos).normalize_or_zero() * 140.0,
                         },
                     );
+                    emit_vfx(&mut vfx, VfxEvent::EvilSpunk { pos, count: 8 });
                 }
             }
         }
@@ -3306,11 +3410,17 @@ mod tests {
         }
         assert_eq!(count::<Mook>(&mut app), 0, "all mooks killed");
 
-        for _ in 0..8 {
+        for _ in 0..3 {
             spawn_bullet(&mut app, evil_pos);
             app.update();
         }
-        assert_eq!(count::<PureEvil>(&mut app), 0, "8 bullets kill PureEvil");
+        assert!(
+            app.world_mut()
+                .query::<&PureEvil>()
+                .iter(app.world())
+                .all(|e| !e.alive),
+            "3 rifle bullets kill PureEvil (Satan)"
+        );
         app.update();
         {
             let mut q = app.world_mut().query::<&Checkpoint>();
@@ -3318,7 +3428,10 @@ mod tests {
                 .iter(app.world())
                 .find(|c| c.cell == final_cp_cell)
                 .unwrap();
-            assert!(cp.activated, "checkpoint unlocks after Satan dies");
+            assert!(
+                cp.activated,
+                "checkpoint unlocks immediately after Satan dies"
+            );
         }
     }
     #[test]
@@ -4166,8 +4279,10 @@ mod tests {
             "fatal blast launches a physics MookCorpse"
         );
 
-        // 2. Lively Satan boss fight: place hero near Satan on the roof and hurt Satan
-        // below 50% HP -> Satan teleports across the roof and hurls 3 crimson hellfire orbs!
+        // 2. Authentic `Satan` + `SatanAI` behavior (`Satan.cs` + `SatanAI.cs`):
+        // place hero near Satan on the roof -> Satan stops and laughs maniacally
+        // (cols 17..20) WITHOUT firing any `EnemyBullet`, panics/flees on hit,
+        // and plays his 22-frame dramatic death disintegration (`cols 25..45`)!
         let (evil_e, evil_pos) = app
             .world_mut()
             .query::<(Entity, &PureEvil, &Transform)>()
@@ -4175,11 +4290,6 @@ mod tests {
             .next()
             .map(|(e, _, tf)| (e, tf.translation.truncate()))
             .expect("Level1a has Satan");
-        app.world_mut().get_mut::<PureEvil>(evil_e).unwrap().health = 4;
-        app.world_mut()
-            .get_mut::<SatanAi>(evil_e)
-            .unwrap()
-            .attack_cd = 0.05;
         app.world_mut().spawn((
             Player {
                 spawn: evil_pos - Vec2::new(90.0, 0.0),
@@ -4211,20 +4321,26 @@ mod tests {
         for _ in 0..8 {
             app.update();
         }
-        let new_evil_x = app.world().get::<Transform>(evil_e).unwrap().translation.x;
         assert!(
-            (new_evil_x - evil_pos.x).abs() > 20.0,
-            "hurt Satan teleports/flees across the roof ({} -> {})",
-            evil_pos.x,
-            new_evil_x
+            app.world().get::<SatanAi>(evil_e).unwrap().using_special,
+            "SatanAI intercepts Fire into maniacal laugh (special1)"
         );
-        assert!(
+        assert_eq!(
             app.world_mut()
                 .query::<&EnemyBullet>()
                 .iter(app.world())
-                .count()
-                >= 3,
-            "Satan hurls a 3-orb crimson hellfire volley toward the player"
+                .count(),
+            0,
+            "Satan is unarmed (`UseFire() {{}}`) and fires zero bullets"
+        );
+        // Trigger `AnimateDeath` and advance through all 22 soul-disintegration frames.
+        app.world_mut().get_mut::<PureEvil>(evil_e).unwrap().alive = false;
+        for _ in 0..110 {
+            app.update();
+        }
+        assert!(
+            app.world().get_entity(evil_e).is_err(),
+            "Satan despawns cleanly after his 22-frame AnimateDeath sequence"
         );
     }
 
