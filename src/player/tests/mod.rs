@@ -1,0 +1,1194 @@
+use super::movement::*;
+use super::weapons::*;
+use super::*;
+
+mod bros;
+
+#[test]
+fn running_uses_row_one_and_eight_frames() {
+    assert_eq!(body_frame(Action::Run, 0, Vec2::ZERO), (0, 1));
+    assert_eq!(body_frame(Action::Run, 7, Vec2::ZERO), (7, 1));
+    assert_eq!(body_frame(Action::Run, 8, Vec2::ZERO), (0, 1));
+}
+
+#[test]
+fn idle_and_duck_idle_stay_planted_on_single_frame() {
+    for f in 0..8 {
+        assert_eq!(body_frame(Action::Idle, f, Vec2::ZERO), (0, 0));
+        assert_eq!(body_frame(Action::DuckIdle, f, Vec2::ZERO), (6, 0));
+    }
+}
+
+#[test]
+fn duck_and_climb_use_original_sheet_rows() {
+    assert_eq!(body_frame(Action::DuckIdle, 0, Vec2::ZERO), (6, 0));
+    assert_eq!(body_frame(Action::DuckRun, 0, Vec2::ZERO), (8, 1));
+    assert_eq!(body_frame(Action::Ladder, 0, Vec2::ZERO), (0, 5));
+    assert_eq!(body_frame(Action::Ladder, 3, Vec2::new(0.0, 90.0)), (3, 5));
+    assert_eq!(body_frame(Action::Ladder, 4, Vec2::new(0.0, -90.0)), (9, 5));
+    assert_eq!(body_frame(Action::WallDrag, 0, Vec2::ZERO), (12, 2));
+    assert_eq!(body_frame(Action::WallClimb, 2, Vec2::ZERO), (14, 2));
+}
+
+#[test]
+fn jump_frames_follow_original_velocity_branches() {
+    // Rising fast, moving horizontally.
+    assert_eq!(body_frame(Action::Air, 1, Vec2::new(80.0, 40.0)), (1, 2));
+    // useNewFrames=1: fast fall while moving x uses 3..5 row 2;
+    // static fall uses 9..11 row 2.
+    assert_eq!(body_frame(Action::Air, 5, Vec2::new(80.0, -100.0)), (5, 2));
+    assert_eq!(body_frame(Action::Air, 5, Vec2::new(0.0, -100.0)), (11, 2));
+}
+
+#[test]
+fn horizontal_acceleration_reaches_run_speed() {
+    let mut x = 0.0;
+    for _ in 0..120 {
+        x = accel_right(x, RUN_SPEED, 1.0 / 60.0);
+        assert!(x <= RUN_SPEED);
+    }
+    assert!((x - RUN_SPEED).abs() < 0.01);
+    let mut left = 0.0;
+    for _ in 0..120 {
+        left = accel_left(left, RUN_SPEED, 1.0 / 60.0);
+    }
+    assert!((left + RUN_SPEED).abs() < 0.01);
+}
+
+#[test]
+fn chakram_returns_to_xebro_and_is_caught() {
+    use std::time::Duration;
+    let mut grid = TerrainGrid {
+        width: 9,
+        height: 9,
+        cells: vec![vec![0; 9]; 9],
+        back: vec![vec![0; 9]; 9],
+        ..default()
+    };
+    grid.cells[0][1] = 2;
+    let mut app = App::new();
+    app.add_message::<Explosion>();
+    app.add_message::<FlashStun>();
+    app.insert_resource(grid);
+    app.insert_resource(Time::<()>::default());
+    app.insert_resource(crate::flow::ScreenFlash::default());
+    app.add_systems(
+        Update,
+        (
+            |mut time: ResMut<Time>| {
+                time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+            },
+            update_bullets,
+        )
+            .chain(),
+    );
+    let player_pos = Vec2::new(72.0, 24.0);
+    app.world_mut().spawn((
+        Player {
+            spawn: player_pos,
+            vel: Vec2::ZERO,
+            facing: 1.0,
+            grounded: true,
+            ducking: false,
+            on_ladder: false,
+            wall_dir: 0,
+            action: Action::Idle,
+            frame: 0,
+            frame_counter: 0.0,
+            frame_rate: 0.0667,
+            coyote: 0.0,
+            jump_buffer: 0.0,
+            jump_hold: 0.0,
+            fire_counter: 0.0,
+            was_fire: false,
+            gun_frame: 0,
+            gun_counter: 0.0,
+            knife_hand: 0,
+            last_knife_stab_y: 0.0,
+            special_ammo: 3,
+            using_special: false,
+            special_thrown: false,
+        },
+        Transform::from_xyz(player_pos.x, player_pos.y + SPRITE_OFFSET_Y, 0.0),
+    ));
+    let sdef = bro_defs::BROS[35].special;
+    assert_eq!(sdef.class, "Chakram");
+    let cdef = chakram_def(sdef);
+    let chakram = app
+        .world_mut()
+        .spawn((
+            Bullet {
+                vel: Vec2::new(140.0, 0.0),
+                life: cdef.life,
+                anim_time: 0.5,
+                def: cdef,
+                pierce_left: 6,
+                hit_cooldown: 0.0,
+            },
+            Transform::from_xyz(player_pos.x + 60.0, player_pos.y + 6.0, 0.0),
+            Sprite::default(),
+        ))
+        .id();
+    app.update();
+    let bullet = app.world().get::<Bullet>(chakram).expect("chakram alive");
+    assert!(
+        bullet.vel.x < 0.0,
+        "returns left toward Xebro: {:?}",
+        bullet.vel
+    );
+    for _ in 0..40 {
+        app.update();
+    }
+    assert!(app.world().get_entity(chakram).is_err(), "caught on return");
+}
+
+#[test]
+fn grenade_specials_split_and_linger() {
+    use std::time::Duration;
+    let mut grid = TerrainGrid {
+        width: 9,
+        height: 9,
+        cells: vec![vec![0; 9]; 9],
+        back: vec![vec![0; 9]; 9],
+        ..default()
+    };
+    for cell in &mut grid.cells[0][..] {
+        *cell = 2;
+    }
+    let mut app = App::new();
+    app.add_message::<Explosion>();
+    app.add_message::<FlashStun>();
+    app.insert_resource(grid);
+    app.insert_resource(Time::<()>::default());
+    app.insert_resource(crate::flow::ScreenFlash::default());
+    app.add_systems(
+        Update,
+        (
+            |mut time: ResMut<Time>| {
+                time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+            },
+            update_grenades,
+            update_delay_explosions,
+        )
+            .chain(),
+    );
+    // Cluster grenade splits into 3 short-fuse bomblets.
+    let cluster = bro_defs::BROS[2].special;
+    assert_eq!(cluster.class, "GrenadeCluster");
+    app.world_mut().spawn((
+        Grenade {
+            vel: Vec2::ZERO,
+            life: 0.01,
+            spin: 0.0,
+            def: cluster,
+            stuck: false,
+        },
+        Sprite::default(),
+        Transform::from_xyz(72.0, 60.0, 0.0),
+    ));
+    app.update();
+    let mut q = app.world_mut().query::<(&Grenade, &Transform)>();
+    let (children, delays) = q
+        .iter(app.world())
+        .fold((0, 0), |(g, d), (_gren, _tf)| (g + 1, d));
+    assert_eq!(children, 3, "cluster spawns 3 bomblets");
+    assert_eq!(delays, 0);
+
+    // Molotov (`DirtyBrory`, id=32) detonates on bounce and leaves lingering fire ticks.
+    let molotov = bro_defs::BROS[32].special;
+    assert_eq!(molotov.class, "GrenadeMolotov");
+    app.world_mut().spawn((
+        Grenade {
+            vel: Vec2::new(0.0, -200.0),
+            life: 1.8,
+            spin: 0.0,
+            def: molotov,
+            stuck: false,
+        },
+        Sprite::default(),
+        Transform::from_xyz(72.0, 12.0, 0.0),
+    ));
+    app.update();
+    let mut dq = app.world_mut().query::<&DelayExplosion>();
+    let delays = dq.iter(app.world()).count();
+    assert!(delays >= 3, "molotov leaves delayed fire explosions");
+
+    // FlashBang triggers the white screen flash overlay.
+    let flashbang = bro_defs::BROS[4].special;
+    assert_eq!(flashbang.class, "FlashBang");
+    app.world_mut().spawn((
+        Grenade {
+            vel: Vec2::ZERO,
+            life: 0.01,
+            spin: 0.0,
+            def: flashbang,
+            stuck: false,
+        },
+        Sprite::default(),
+        Transform::from_xyz(72.0, 60.0, 0.0),
+    ));
+    app.update();
+    assert!(app.world().resource::<crate::flow::ScreenFlash>().timer > 0.0);
+    let stuns: Vec<_> = app
+        .world_mut()
+        .resource_mut::<Messages<FlashStun>>()
+        .drain()
+        .collect();
+    assert_eq!(stuns.len(), 1, "FlashBang emits a stun pulse");
+    assert_eq!(stuns[0].radius, 48.0);
+
+    // Hologram grenade spawns a temporary decoy of the active bro.
+    let hologram = bro_defs::BROS[9].special;
+    assert_eq!(hologram.class, "GrenadeHologram");
+    app.world_mut().spawn((
+        Grenade {
+            vel: Vec2::ZERO,
+            life: 0.01,
+            spin: 0.0,
+            def: hologram,
+            stuck: false,
+        },
+        Sprite::default(),
+        Transform::from_xyz(72.0, 60.0, 0.0),
+    ));
+    app.update();
+    let mut dq = app.world_mut().query::<&HologramDecoy>();
+    assert!(dq.iter(app.world()).count() >= 1, "hologram decoy spawned");
+
+    // Airstrike spawns three falling rockets above the blast.
+    let airstrike = bro_defs::BROS[3].special;
+    assert_eq!(airstrike.class, "GrenadeAirstrike");
+    app.world_mut().spawn((
+        Grenade {
+            vel: Vec2::ZERO,
+            life: 0.01,
+            spin: 0.0,
+            def: airstrike,
+            stuck: false,
+        },
+        Sprite::default(),
+        Transform::from_xyz(72.0, 60.0, 0.0),
+    ));
+    app.update();
+    let mut bq = app.world_mut().query::<&Bullet>();
+    let rockets: Vec<_> = bq.iter(app.world()).collect();
+    assert_eq!(rockets.len(), 3, "airstrike spawns 3 falling rockets");
+    assert!(
+        rockets
+            .iter()
+            .all(|b| b.vel.y < 0.0 && b.def.explode_range == 48.0)
+    );
+}
+
+#[test]
+fn toll_broad_fires_six_scattered_pellets() {
+    let right = toll_broad_pellets(1.0);
+    assert_eq!(right.len(), 6);
+    assert!(right.iter().any(|(v, _)| v.y > 0.0));
+    assert!(right.iter().any(|(v, _)| v.y < 0.0));
+    assert_eq!(right[0].1, 3);
+    assert_eq!(right[1].1, 5);
+    assert!(right.iter().all(|(v, d)| v.x > 0.0 && *d >= 3));
+    let left = toll_broad_pellets(-1.0);
+    assert!(left.iter().all(|(v, _)| v.x < 0.0));
+    assert!(left.iter().any(|(v, _)| v.y > 0.0));
+}
+
+#[test]
+fn in_place_bro_swap_keeps_transform() {
+    use crate::assets::HudSprites;
+    let root = local_assets_dir();
+    if !root.join("bros/1_body.rgba").exists() || !root.join("props/avatar_1.rgba").exists() {
+        return;
+    }
+    let mut app = App::new();
+    let mut images = Assets::<Image>::default();
+    let def0 = bro_defs::BROS[0];
+    let def1 = bro_defs::BROS[1];
+    let sprites = PlayerSprites::load(&root, &mut images, &def0);
+    let hud = HudSprites::load(&root, &mut images, &def0);
+    app.insert_resource(images);
+    app.insert_resource(sprites);
+    app.insert_resource(hud);
+    app.insert_resource(ActiveBroDef(def0));
+    app.insert_resource(PendingBroSwitch(Some(def1), false));
+    app.add_systems(Update, apply_bro_switch);
+    let p = app
+        .world_mut()
+        .spawn((
+            Sprite::default(),
+            Transform::from_xyz(123.0, 45.0, 0.0),
+            Player {
+                spawn: Vec2::new(48.0, 8.0),
+                vel: Vec2::new(30.0, -10.0),
+                facing: -1.0,
+                grounded: true,
+                ducking: true,
+                on_ladder: false,
+                wall_dir: 0,
+                action: Action::DuckRun,
+                frame: 4,
+                frame_counter: 0.0,
+                frame_rate: IDLE_FRAME_RATE,
+                coyote: 0.0,
+                jump_buffer: 0.0,
+                jump_hold: 0.0,
+                fire_counter: 0.0,
+                was_fire: false,
+                gun_frame: 0,
+                gun_counter: 0.0,
+                knife_hand: 0,
+                last_knife_stab_y: 0.0,
+                special_ammo: 0,
+                using_special: false,
+                special_thrown: false,
+            },
+        ))
+        .id();
+    app.update();
+    assert_eq!(app.world().resource::<ActiveBroDef>().0.id, def1.id);
+    let tf = app.world().entity(p).get::<Transform>().unwrap();
+    assert!((tf.translation.x - 123.0).abs() < 0.01);
+    assert!((tf.translation.y - 45.0).abs() < 0.01);
+    let player = app.world().entity(p).get::<Player>().unwrap();
+    assert_eq!(player.vel, Vec2::ZERO);
+    assert_eq!(player.action, Action::Idle);
+    assert_eq!(player.special_ammo, def1.special_ammo);
+}
+
+#[test]
+fn cycle_bro_system_swaps_sheets_and_hud_pips() {
+    use crate::assets::HudSprites;
+    let root = local_assets_dir();
+    if !root.join("bros/1_body.rgba").exists() || !root.join("props/avatar_1.rgba").exists() {
+        return; // assets/local is a gitignored local cache
+    }
+    let mut app = App::new();
+    let mut images = Assets::<Image>::default();
+    let def0 = bro_defs::BROS[0];
+    let sprites = PlayerSprites::load(&root, &mut images, &def0);
+    let hud = HudSprites::load(&root, &mut images, &def0);
+    app.insert_resource(images);
+    app.insert_resource(sprites);
+    app.insert_resource(hud);
+    app.insert_resource(ActiveBroDef(def0));
+    app.insert_resource(PendingBroSwitch::default());
+    app.insert_resource(PlayerInput {
+        cycle_bro_just_pressed: true,
+        ..Default::default()
+    });
+    app.add_systems(Update, (cycle_bro, apply_bro_switch).chain());
+    let spawn = Vec2::new(48.0, 8.0);
+    let p = app
+        .world_mut()
+        .spawn((
+            Sprite::default(),
+            Transform::from_xyz(100.0, 100.0, 0.0),
+            Player {
+                spawn,
+                vel: Vec2::ZERO,
+                facing: 1.0,
+                grounded: true,
+                ducking: false,
+                on_ladder: false,
+                wall_dir: 0,
+                action: Action::Idle,
+                frame: 0,
+                frame_counter: 0.0,
+                frame_rate: IDLE_FRAME_RATE,
+                coyote: 0.0,
+                jump_buffer: 0.0,
+                jump_hold: 0.0,
+                fire_counter: 0.0,
+                was_fire: false,
+                gun_frame: 0,
+                gun_counter: 0.0,
+                knife_hand: 0,
+                last_knife_stab_y: 0.0,
+                special_ammo: 6,
+                using_special: false,
+                special_thrown: false,
+            },
+        ))
+        .id();
+    let gun = app.world_mut().spawn((Sprite::default(), GunVisual)).id();
+    let avatar = app.world_mut().spawn((Sprite::default(), HudAvatar)).id();
+    let mut pips = vec![];
+    for i in 0..6 {
+        pips.push(
+            app.world_mut()
+                .spawn((Sprite::default(), HudGrenadePip(i), Visibility::Inherited))
+                .id(),
+        );
+    }
+    app.update();
+    let def1 = bro_defs::BROS[1];
+    assert_eq!(app.world().resource::<ActiveBroDef>().0.id, def1.id);
+    let tf = app.world().entity(p).get::<Transform>().unwrap();
+    assert!((tf.translation.x - spawn.x).abs() < 0.01);
+    assert!(app.world().entity(gun).get::<Sprite>().unwrap().image != Handle::default());
+    assert!(app.world().entity(avatar).get::<Sprite>().unwrap().image != Handle::default());
+    let visible = pips
+        .iter()
+        .filter(|e| *app.world().entity(**e).get::<Visibility>().unwrap() == Visibility::Inherited)
+        .count();
+    assert_eq!(visible, def1.special_ammo.min(6) as usize);
+}
+
+#[test]
+fn bro_roster_cycles_through_all_48_and_wraps() {
+    let mut def = bro_defs::BROS[0];
+    for _ in 0..bro_defs::BROS.len() {
+        def = next_bro_def(def);
+    }
+    assert_eq!(def.id, bro_defs::BROS[0].id);
+    assert_eq!(next_bro_def(bro_defs::BROS[0]).id, bro_defs::BROS[1].id);
+    assert_eq!(
+        next_bro_def(*bro_defs::BROS.last().unwrap()).id,
+        bro_defs::BROS[0].id
+    );
+}
+
+#[test]
+fn gun_offsets_match_set_gun_position_calls() {
+    assert_eq!(gun_offset(Action::Idle, 0.0), Vec2::ZERO);
+    assert_eq!(gun_offset(Action::Run, 0.0), Vec2::ZERO);
+    assert_eq!(gun_offset(Action::DuckIdle, 0.0), Vec2::new(2.0, -1.0));
+    assert_eq!(gun_offset(Action::DuckRun, 0.0), Vec2::new(2.0, -1.0));
+    assert_eq!(gun_offset(Action::Air, 40.0), Vec2::ZERO);
+    assert_eq!(gun_offset(Action::Air, 0.0), Vec2::new(0.0, 1.0));
+    assert_eq!(gun_offset(Action::Air, -80.0), Vec2::new(0.0, 2.0));
+}
+
+#[test]
+fn horizontal_accel_matches_add_speed_formulas() {
+    // First frame from rest: clamp to 25, +2*speed*t, and when under 50
+    // the reverse/turn bonus +2.6*speed*t is also applied.
+    let first = accel_right(0.0, RUN_SPEED, 1.0 / 60.0);
+    let expected = 25.0 + (RUN_ACCEL + RUN_REVERSE_ACCEL) / 60.0;
+    assert!((first - expected).abs() < 1e-3, "first={first}");
+    // Above 50 only the +2*speed*t term applies.
+    let before = 80.0;
+    let after = accel_right(before, RUN_SPEED, 1.0 / 60.0);
+    assert!((after - (before + RUN_ACCEL / 60.0)).abs() < 1e-3);
+    // Mirrored left formula enforces -25 start and -2.6*speed turn bonus.
+    let left = accel_left(0.0, RUN_SPEED, 1.0 / 60.0);
+    assert!((left + expected).abs() < 1e-3, "left={left}");
+}
+
+#[test]
+fn solid_half_extents_match_original_box_collider() {
+    assert_eq!(COLLIDER_HALF.x, 5.0);
+    assert_eq!(COLLIDER_HALF.y, 9.5);
+}
+#[test]
+fn knife_wall_drag_and_climb_frames_match_original_sheet() {
+    // AnimateWallDrag: even hand cols 12..16, odd hand 22..26 on row 2.
+    assert_eq!(wall_drag_frame(0, 0, 0.0), (12, 2));
+    assert_eq!(wall_drag_frame(4, 0, 0.0), (16, 2));
+    assert_eq!(wall_drag_frame(3, 1, 0.0), (25, 2));
+    // Fast rise clamps to cols 12/13 or 22/23.
+    assert_eq!(wall_drag_frame(4, 0, 120.0), (13, 2));
+    assert_eq!(wall_drag_frame(4, 1, 120.0), (23, 2));
+
+    // AnimateWallClimb: frames 0..7 use 12..16 / 22..26; frames >= 8
+    // stretch the arm upward with 16..21 / 26..31 as climbed grows.
+    assert_eq!(wall_climb_frame(0, 0, 0.0), (12, 2));
+    assert_eq!(wall_climb_frame(2, 0, 0.0), (14, 2));
+    assert_eq!(wall_climb_frame(2, 1, 0.0), (24, 2));
+    assert_eq!(wall_climb_frame(8, 0, 0.0), (16, 2));
+    assert_eq!(wall_climb_frame(8, 0, 10.0), (21, 2));
+    assert_eq!(wall_climb_frame(9, 1, 4.0), (28, 2));
+}
+
+#[test]
+fn knife_wall_climb_boost_hold_and_hand_switch() {
+    let mut player = Player {
+        spawn: Vec2::ZERO,
+        vel: Vec2::ZERO,
+        facing: 1.0,
+        grounded: false,
+        ducking: false,
+        on_ladder: false,
+        wall_dir: 1,
+        action: Action::WallClimb,
+        frame: 8,
+        frame_counter: 0.0,
+        frame_rate: WALL_CLIMB_FRAME_RATE,
+        coyote: 0.0,
+        jump_buffer: 0.0,
+        jump_hold: 0.0,
+        fire_counter: 0.0,
+        was_fire: false,
+        gun_frame: 0,
+        gun_counter: 0.0,
+        knife_hand: 0,
+        last_knife_stab_y: 0.0,
+        special_ammo: 6,
+        using_special: false,
+        special_thrown: false,
+    };
+    animate_knife_wall_climb(&mut player, 100.0, KNIFE_CLIMB_STAB_HEIGHT);
+    assert_eq!(player.vel.y, WALL_CLIMB_BOOST);
+    assert_eq!(player.frame_rate, WALL_CLIMB_BOOST_RATE);
+    assert_eq!(player.last_knife_stab_y, 100.0 + KNIFE_CLIMB_STAB_HEIGHT);
+
+    // Frame 1 holds while rising fast.
+    player.frame = 1;
+    player.vel.y = 50.0;
+    animate_knife_wall_climb(&mut player, 101.0, KNIFE_CLIMB_STAB_HEIGHT);
+    assert_eq!(player.frame, 0);
+    assert_eq!(player.frame_rate, WALL_CLIMB_HOLD_RATE);
+
+    // Climbing 12+ px past the stab resets the cycle and swaps hands.
+    player.frame = 9;
+    player.vel.y = 40.0;
+    animate_knife_wall_climb(
+        &mut player,
+        100.0 + KNIFE_CLIMB_STAB_HEIGHT + 12.5,
+        KNIFE_CLIMB_STAB_HEIGHT,
+    );
+    assert_eq!(player.frame, -1);
+    assert_eq!(player.knife_hand, 1);
+}
+// --- Headless end-to-end simulation of the real `update_player` system ---
+
+fn ladder_test_app() -> App {
+    let mut grid = TerrainGrid {
+        width: 7,
+        height: 9,
+        cells: vec![vec![0; 7]; 9],
+        back: vec![vec![0; 7]; 9],
+        ..default()
+    };
+    // Ground floor (top edge y = 8).
+    for cell in &mut grid.cells[0][..] {
+        *cell = 2;
+    }
+    // Ladder column x=3 (world x=48), rows 1..=4 (vertical span 8..72).
+    for row in &mut grid.cells[1..=4] {
+        row[3] = 6;
+    }
+    // Platform at the ladder top (row 4 top edge y = 72) around the shaft.
+    for x in [1, 2, 4, 5] {
+        grid.cells[4][x] = 2;
+    }
+
+    let spawn = Vec2::new(48.0, 8.0);
+    app_with_grid(grid, spawn)
+}
+
+fn app_with_grid(grid: TerrainGrid, spawn: Vec2) -> App {
+    use std::time::Duration;
+
+    let mut app = App::new();
+    app.insert_resource(grid);
+    app.insert_resource(Time::<()>::default());
+    app.insert_resource(PlayerInput::default());
+    app.insert_resource(PlayerSprites {
+        body: Handle::default(),
+        gun: Handle::default(),
+        alt_body: None,
+        alt_gun: None,
+        projectile: None,
+        special: None,
+        alt_special: None,
+        indicator: Handle::default(),
+        grenade: Handle::default(),
+    });
+    app.add_systems(Update, update_player);
+    app.world_mut().spawn((
+        Sprite::default(),
+        Transform::from_xyz(spawn.x, spawn.y + SPRITE_OFFSET_Y, Z_PLAYER),
+        Player {
+            spawn,
+            vel: Vec2::ZERO,
+            facing: 1.0,
+            grounded: false,
+            ducking: false,
+            on_ladder: false,
+            wall_dir: 0,
+            action: Action::Idle,
+            frame: 0,
+            frame_counter: 0.0,
+            frame_rate: IDLE_FRAME_RATE,
+            coyote: 0.0,
+            jump_buffer: 0.0,
+            jump_hold: 0.0,
+            fire_counter: 0.0,
+            was_fire: false,
+            gun_frame: 0,
+            gun_counter: 0.0,
+            knife_hand: 0,
+            last_knife_stab_y: 0.0,
+            special_ammo: 6,
+            using_special: false,
+            special_thrown: false,
+        },
+    ));
+    app.add_systems(
+        Update,
+        (|mut time: ResMut<Time>| {
+            time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+        })
+        .before(update_player),
+    );
+    app
+}
+
+fn step_app(app: &mut App, input: PlayerInput) {
+    app.insert_resource(input);
+    app.update();
+}
+
+fn player_state(app: &mut App) -> (Vec2, bool, bool) {
+    let mut q = app
+        .world_mut()
+        .query_filtered::<(&Transform, &Player), Without<GunVisual>>();
+    let (tf, p) = q.single(app.world()).unwrap();
+    (
+        tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y),
+        p.grounded,
+        p.on_ladder,
+    )
+}
+
+fn hold(up: bool, down: bool, left: bool, right: bool) -> PlayerInput {
+    PlayerInput {
+        move_x: if left {
+            -1.0
+        } else if right {
+            1.0
+        } else {
+            0.0
+        },
+        move_y: if up {
+            1.0
+        } else if down {
+            -1.0
+        } else {
+            0.0
+        },
+        ..Default::default()
+    }
+}
+
+#[test]
+fn e2e_ladder_climb_with_side_input_keeps_climbing() {
+    let mut app = ladder_test_app();
+    let start = player_state(&mut app).0;
+    // Early frames: still gripping the ladder while moving up and right.
+    for _ in 0..8 {
+        step_app(&mut app, hold(true, false, false, true));
+    }
+    let (pos, _, on_ladder) = player_state(&mut app);
+    assert!(
+        on_ladder,
+        "still gripping the ladder early in the sideways drift"
+    );
+    assert!(
+        pos.y > start.y + 2.0,
+        "holding up + right must still climb (start {start:?}, now {pos:?})"
+    );
+    assert!(
+        pos.x > start.x,
+        "holding right moves the bro right on the ladder"
+    );
+
+    // Continuing right dismounts sideways while keeping climb progress.
+    for _ in 0..40 {
+        step_app(&mut app, hold(true, false, false, true));
+    }
+    let (pos, grounded, on_ladder) = player_state(&mut app);
+    assert!(
+        !on_ladder,
+        "holding right must let the bro leave the ladder sideways"
+    );
+    assert!(pos.x > start.x + 4.0, "sideways exit moved right ({pos:?})");
+    assert!(
+        grounded && (pos.y - start.y).abs() < 0.5,
+        "after dismounting sideways the bro lands on the floor ({pos:?})"
+    );
+}
+
+#[test]
+fn e2e_ladder_top_launches_above_the_ledge() {
+    let mut app = ladder_test_app();
+    let mut max_y: f32 = 0.0;
+    for _ in 0..150 {
+        step_app(&mut app, hold(true, false, false, false));
+        let (pos, _, _) = player_state(&mut app);
+        max_y = max_y.max(pos.y);
+    }
+    assert!(
+        max_y > 72.5,
+        "climbing to the top must retain upward momentum over the ledge top (max_y={max_y})"
+    );
+}
+
+#[test]
+fn e2e_ladder_top_step_onto_platform_sideways() {
+    let mut app = ladder_test_app();
+    for _ in 0..40 {
+        step_app(&mut app, hold(true, false, false, false));
+    }
+    let (near_top, _, _) = player_state(&mut app);
+    assert!(
+        near_top.y > 55.0,
+        "reached near ladder top first ({near_top:?})"
+    );
+    let mut landed = false;
+    for _ in 0..140 {
+        step_app(&mut app, hold(true, false, true, false));
+        let (pos, grounded, on_ladder) = player_state(&mut app);
+        if grounded && !on_ladder && pos.y > 70.0 && pos.x < 48.0 {
+            landed = true;
+            assert!(
+                (pos.y - 72.0).abs() < 0.5,
+                "landed on platform top ({pos:?})"
+            );
+            break;
+        }
+    }
+    assert!(
+        landed,
+        "holding up + left at ladder top must step onto the platform"
+    );
+}
+#[test]
+fn player_bubble_tweens_rises_and_hides_after_life() {
+    use std::time::Duration;
+    let mut app = App::new();
+    app.insert_resource(Time::<()>::default());
+    app.add_systems(
+        Update,
+        (
+            |mut time: ResMut<Time>| {
+                time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+            },
+            update_player_bubble,
+        )
+            .chain(),
+    );
+    let bubble = app
+        .world_mut()
+        .spawn((
+            Sprite::default(),
+            Transform::from_xyz(1.0, 16.0, 1.0),
+            Visibility::Visible,
+            PlayerBubble { counter: 0.0 },
+        ))
+        .id();
+    // First 0.18s: rises from yStart-5 (centre 16) to yStart (centre 21).
+    for _ in 0..12 {
+        app.update();
+    }
+    let tf = app.world().entity(bubble).get::<Transform>().unwrap();
+    let vis = app.world().entity(bubble).get::<Visibility>().unwrap();
+    assert!(
+        tf.translation.y > 20.5 && tf.translation.y < 21.2,
+        "y={}",
+        tf.translation.y
+    );
+    assert_eq!(*vis, Visibility::Visible);
+    // Hold at yStart.
+    for _ in 0..60 {
+        app.update();
+    }
+    let tf = app.world().entity(bubble).get::<Transform>().unwrap();
+    assert!(
+        (tf.translation.y - 21.0).abs() < 0.01,
+        "y={}",
+        tf.translation.y
+    );
+    // Last 0.18s rises to centre 26, then hides after 1.5s.
+    for _ in 0..16 {
+        app.update();
+    }
+    let tf = app.world().entity(bubble).get::<Transform>().unwrap();
+    assert!(
+        tf.translation.y > 24.4 && tf.translation.y <= 26.01,
+        "y={}",
+        tf.translation.y
+    );
+    for _ in 0..4 {
+        app.update();
+    }
+    let vis = app.world().entity(bubble).get::<Visibility>().unwrap();
+    assert_eq!(*vis, Visibility::Hidden);
+}
+
+fn flat_test_app() -> App {
+    let mut grid = TerrainGrid {
+        width: 20,
+        height: 9,
+        cells: vec![vec![0; 20]; 9],
+        back: vec![vec![0; 20]; 9],
+        ..default()
+    };
+    for cell in &mut grid.cells[0][..] {
+        *cell = 2;
+    }
+    app_with_grid(grid, Vec2::new(48.0, 8.0))
+}
+
+fn player_full(app: &mut App) -> (Player, Vec2) {
+    let mut q = app
+        .world_mut()
+        .query_filtered::<(&Transform, &Player), Without<GunVisual>>();
+    let (tf, p) = q.single(app.world()).unwrap();
+    (
+        p.clone(),
+        tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y),
+    )
+}
+
+#[test]
+fn e2e_duck_run_uses_new_ducking_frames_and_rate() {
+    let mut app = flat_test_app();
+    for _ in 0..20 {
+        step_app(&mut app, hold(false, false, false, false));
+    }
+    for _ in 0..20 {
+        step_app(&mut app, hold(false, true, false, true));
+    }
+    let (p, _) = player_full(&mut app);
+    assert!(p.ducking);
+    assert_eq!(p.action, Action::DuckRun);
+    assert!((p.frame_rate - 0.025).abs() < 1e-6, "rate={}", p.frame_rate);
+    // max speed is the ordinary bro speed (GetSpeed), not halved.
+    assert!(
+        p.vel.x > 100.0 && p.vel.x <= RUN_SPEED + 0.01,
+        "vx={}",
+        p.vel.x
+    );
+}
+
+#[test]
+fn e2e_air_keeps_horizontal_momentum_and_frame_rate() {
+    let mut app = flat_test_app();
+    for _ in 0..20 {
+        step_app(&mut app, hold(false, false, false, false));
+    }
+    for _ in 0..40 {
+        step_app(&mut app, hold(false, false, false, true));
+    }
+    let (running, _) = player_full(&mut app);
+    assert_eq!(running.action, Action::Run);
+    let rate_before = running.frame_rate;
+    let vx_before = running.vel.x;
+    let mut jump = PlayerInput {
+        move_x: 1.0,
+        jump_just_pressed: true,
+        jump_held: true,
+        ..Default::default()
+    };
+    step_app(&mut app, jump);
+    jump.jump_just_pressed = false;
+    jump.move_x = 0.0;
+    jump.jump_held = true;
+    for _ in 0..12 {
+        step_app(&mut app, jump);
+    }
+    let (air, _) = player_full(&mut app);
+    assert_eq!(air.action, Action::Air);
+    // RunAirFriction is empty in the original: horizontal speed persists.
+    assert!(
+        (air.vel.x - vx_before).abs() < 0.01,
+        "vx={} before={vx_before}",
+        air.vel.x
+    );
+    // AnimateActualJumpingFrames does not set frameRate: keep running rate.
+    assert!((air.frame_rate - rate_before).abs() < 1e-6);
+}
+
+#[test]
+fn e2e_special_throw_spends_ammo_and_spawns_grenade() {
+    let mut app = flat_test_app();
+    for _ in 0..20 {
+        step_app(&mut app, hold(false, false, false, false));
+    }
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let (p, _) = player_full(&mut app);
+    assert!(p.using_special);
+    for _ in 0..30 {
+        step_app(&mut app, hold(false, false, false, false));
+    }
+    let (p, _) = player_full(&mut app);
+    assert!(!p.using_special);
+    assert_eq!(p.special_ammo, 5);
+    let mut q = app.world_mut().query::<&Grenade>();
+    assert_eq!(q.iter(app.world()).count(), 1, "one grenade thrown");
+}
+
+#[test]
+fn e2e_jump_peak_matches_original_ballistics() {
+    // Original: yI = jumpForce (260), gravity 1100*t, no release cut.
+    // Peak height = 260^2 / (2 * 1100) ~= 30.73 px.
+    let peak_for = |hold_jump: bool| -> f32 {
+        let mut grid = TerrainGrid {
+            width: 9,
+            height: 9,
+            cells: vec![vec![0; 9]; 9],
+            back: vec![vec![0; 9]; 9],
+            ..default()
+        };
+        for cell in &mut grid.cells[0][..] {
+            *cell = 2;
+        }
+        let spawn = Vec2::new(72.0, 8.0);
+        let mut app = app_with_grid(grid, spawn);
+        for _ in 0..20 {
+            step_app(&mut app, hold(false, false, false, false));
+        }
+        let (start, _, _) = player_state(&mut app);
+        let mut max_y = start.y;
+        let mut input = PlayerInput {
+            jump_just_pressed: true,
+            jump_held: true,
+            ..Default::default()
+        };
+        step_app(&mut app, input);
+        input.jump_just_pressed = false;
+        input.jump_held = hold_jump;
+        for _ in 0..80 {
+            step_app(&mut app, input);
+            let (pos, _, _) = player_state(&mut app);
+            max_y = max_y.max(pos.y);
+        }
+        max_y - start.y
+    };
+    let tapped = peak_for(false);
+    let held = peak_for(true);
+    assert!(
+        (tapped - 260.0_f32 * 260.0 / (2.0 * 1100.0)).abs() < 3.0,
+        "tap jump must match 260/1100 short hop ~30.7 px (got {tapped})"
+    );
+    assert!(
+        held > 52.0 && held < 65.0,
+        "holding jump for jump_time=0.123s must match original ~58 px (~3.6-tile) peak (got {held})"
+    );
+    assert!(
+        held > tapped + 20.0,
+        "holding jump must jump substantially higher than tap (tapped={tapped}, held={held})"
+    );
+}
+
+#[test]
+fn e2e_ladder_top_hops_and_lands_on_ladder_without_falling_through() {
+    let mut app = ladder_test_app();
+    // Climb up past the top of the ladder (ledge top = 72.0): holding Up
+    // pops the hero well above the ledge via `jumpTime = 0.07`!
+    let mut max_y = 0.0_f32;
+    for _ in 0..90 {
+        step_app(&mut app, hold(true, false, false, false));
+        let (pos, _, _) = player_state(&mut app);
+        max_y = max_y.max(pos.y);
+    }
+    assert!(
+        max_y > 95.0,
+        "exiting ladder top while holding Up must pop high above ledge 72.0 (max_y={max_y})"
+    );
+
+    // Release all input: hero must fall back down and STAND ON TOP of the
+    // ladder at y = 72.0 instead of falling down the shaft!
+    for _ in 0..80 {
+        step_app(&mut app, hold(false, false, false, false));
+    }
+    let (pos, grounded, on_ladder) = player_state(&mut app);
+    assert!(
+        grounded && !on_ladder,
+        "must land grounded on ladder top (pos={pos:?}, grounded={grounded}, on_ladder={on_ladder})"
+    );
+    assert!(
+        (pos.y - 72.0).abs() < 0.8,
+        "must stay on ladder top y=72.0 without falling through (got {})",
+        pos.y
+    );
+
+    // Pressing Down climbs back down the ladder cleanly!
+    for _ in 0..6 {
+        step_app(&mut app, hold(false, true, false, false));
+    }
+    let (down_pos, _, on_ladder_down) = player_state(&mut app);
+    assert!(
+        on_ladder_down && down_pos.y < 68.0,
+        "pressing Down on ladder top must climb back down (pos={down_pos:?}, on_ladder={on_ladder_down})"
+    );
+}
+
+#[test]
+fn e2e_real_level1a_ladder_climb_and_top_step() {
+    let path = crate::assets::local_assets_dir().join("levels/level1a.full");
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return; // assets/local is a gitignored local cache
+    };
+    let level = crate::level::parse_level(&text).expect("level1a parses");
+    let grid = TerrainGrid::from_level(&level);
+    // Ladder at column 53 spans rows 10..=17 (world y 152..280); the
+    // platform at row 17 has solid blocks on both sides (x=52 and x=54).
+    let spawn = Vec2::new(53.0 * TILE, 152.0);
+    let mut app = app_with_grid(grid, spawn);
+    for _ in 0..100 {
+        step_app(&mut app, hold(true, false, false, false));
+    }
+    let (near_top, _, _) = player_state(&mut app);
+    assert!(
+        near_top.y > 250.0,
+        "climbed the real Level1a ladder to the top (feet={near_top:?})"
+    );
+    let mut landed = false;
+    for _ in 0..180 {
+        step_app(&mut app, hold(true, false, true, false));
+        let (pos, grounded, on_ladder) = player_state(&mut app);
+        if grounded && !on_ladder && (pos.y - 280.0).abs() < 0.5 && pos.x < 848.0 {
+            landed = true;
+            break;
+        }
+    }
+    assert!(
+        landed,
+        "holding up+left at the top of real Level1a ladder steps onto the platform"
+    );
+}
+
+#[test]
+fn accel_left_and_right_are_symmetric_above_50() {
+    let dt = 1.0 / 60.0;
+    let r = accel_right(80.0, RUN_SPEED, dt);
+    let l = accel_left(-80.0, RUN_SPEED, dt);
+    assert!(
+        (r + l).abs() < 1e-4,
+        "left/right acceleration must be symmetric (r={r}, l={l})"
+    );
+}
+
+#[test]
+fn cycle_bro_advances_through_multiple_bros() {
+    let mut app = App::new();
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[0]));
+    app.insert_resource(PendingBroSwitch::default());
+    app.insert_resource(PlayerInput {
+        cycle_bro_just_pressed: true,
+        ..Default::default()
+    });
+    app.add_systems(Update, cycle_bro);
+
+    app.update();
+    let b1 = app
+        .world_mut()
+        .resource_mut::<PendingBroSwitch>()
+        .0
+        .take()
+        .unwrap();
+    assert_eq!(b1.id, bro_defs::BROS[1].id);
+    app.world_mut().resource_mut::<ActiveBroDef>().0 = b1;
+
+    app.update();
+    let b2 = app
+        .world_mut()
+        .resource_mut::<PendingBroSwitch>()
+        .0
+        .take()
+        .unwrap();
+    assert_eq!(b2.id, bro_defs::BROS[2].id);
+    app.world_mut().resource_mut::<ActiveBroDef>().0 = b2;
+
+    app.update();
+    let b3 = app
+        .world_mut()
+        .resource_mut::<PendingBroSwitch>()
+        .0
+        .take()
+        .unwrap();
+    assert_eq!(b3.id, bro_defs::BROS[3].id);
+}
+
+#[test]
+fn broheart_zero_fire_rate_does_not_hang() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[28]));
+    assert_eq!(bro_defs::BROS[28].name, "Broheart");
+    assert_eq!(bro_defs::BROS[28].fire_rate, 0.0);
+    for i in 0..4 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+    let bullets = app.world_mut().query::<&Bullet>().iter(app.world()).count();
+    assert_eq!(bullets, 1, "fires one projectile cleanly without hanging");
+}
+
+#[test]
+fn grenade_wall_bounce_preserves_y_velocity_and_spins_continuously() {
+    use std::time::Duration;
+    let mut grid = TerrainGrid {
+        width: 8,
+        height: 8,
+        cells: vec![vec![0; 8]; 8],
+        back: vec![vec![0; 8]; 8],
+        ..default()
+    };
+    for row in &mut grid.cells {
+        row[5] = 1; // vertical wall at x = 80 (left edge 72)
+    }
+    let mut app = App::new();
+    app.add_message::<Explosion>();
+    app.add_message::<FlashStun>();
+    app.insert_resource(grid);
+    app.insert_resource(Time::<()>::default());
+    app.add_systems(
+        Update,
+        (
+            |mut time: ResMut<Time>| {
+                time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+            },
+            update_grenades,
+        )
+            .chain(),
+    );
+    let g = app
+        .world_mut()
+        .spawn((
+            Grenade {
+                vel: Vec2::new(200.0, 150.0),
+                life: 1.8,
+                spin: 12.0,
+                def: bro_defs::BROS[0].special,
+                stuck: false,
+            },
+            Sprite::default(),
+            Transform::from_xyz(66.0, 64.0, 0.0),
+        ))
+        .id();
+    app.update();
+    let gren = app.world().get::<Grenade>(g).unwrap();
+    assert!(gren.vel.x < 0.0, "bounced horizontally off wall");
+    assert!(
+        gren.vel.y > 100.0,
+        "vertical velocity must not flip on pure wall hit (vy={})",
+        gren.vel.y
+    );
+    // After 10 more frames at spin=12 rad/s (~2.2 rad total), rotation must
+    // pass 1.5 rad (broken `Quat::from_rotation_z(spin*dt + q.z)` stalled < 1.1).
+    for _ in 0..10 {
+        app.update();
+    }
+    let rot = app.world().get::<Transform>(g).unwrap().rotation;
+    let angle = rot.to_euler(EulerRot::ZYX).0.abs();
+    assert!(
+        angle > 1.5,
+        "grenade keeps spinning cleanly (angle={angle})"
+    );
+}

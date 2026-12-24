@@ -1,0 +1,862 @@
+//! Rambro (BroType 0) — playable hero reconstructed from the original `Rambo`
+//! prefab and `TestVanDammeAnim` / `BroBase` / `Rambro` movement rules.
+//!
+//! Frame sheets are the original `RAMBO_anim` (32×32 grid) and
+//! `RAMBRO_gun_anim` textures; row/column rules follow
+//! `AnimateActualIdleFrames`, `AnimateActualNewRunningFrames`,
+//! `AnimateActualJumpingFrames`, `AnimateActualIdleDuckingFrames`,
+//! `AnimateActualDuckingRunning`, `AnimateClimbingLadder`,
+//! `AnimateWallDrag`/`AnimateWallClimb` (knife-climbing frames), and
+//! `SetGunSprite` / `RunGun`.
+
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::*;
+use bevy::window::PrimaryWindow;
+
+use crate::assets::bro_defs::{self, BroDef};
+use crate::assets::{HudSprites, PlayerSprites, local_assets_dir};
+use crate::audio::{Sfx, emit_sfx};
+use crate::cutscene::CutsceneState;
+use crate::extraction::ExtractionState;
+use crate::hud::{HudAvatar, HudGrenadePip};
+use crate::input::PlayerInput;
+use crate::level::LevelData;
+use crate::parallax::{ParallaxCamera, TILE, VIEW_HALF_WIDTH};
+use crate::terrain::{
+    OneWayPlatforms, TerrainGrid, TerrainHealth, move_and_collide, standing_on_solid,
+};
+use crate::vfx::{CameraShake, VfxEvent, emit_vfx};
+
+use self::movement::{apply_ground_friction, frame_rect};
+
+// Original `Rambo` prefab + `TestVanDammeAnim` constants.
+const BODY_SIZE: f32 = 32.0;
+pub(crate) const SPRITE_OFFSET_Y: f32 = 15.0;
+#[cfg(test)]
+const COLLIDER_HALF: Vec2 = Vec2::new(5.0, 9.5); // Unity BoxCollider (combat hitbox)
+/// Terrain movement box: 10×14 px (< 16 px tile) matching `TestVanDammeAnim`'s
+/// feet/waist terrain raycasts so the hero can walk and crawl through any
+/// 1-tile-high tunnel chewed with bullets or melee.
+const TERRAIN_HALF: Vec2 = Vec2::new(5.0, 7.0);
+#[cfg(test)]
+const RUN_SPEED: f32 = 110.0;
+const RUN_ACCEL: f32 = 220.0; // speed * 2
+const RUN_REVERSE_ACCEL: f32 = 286.0; // speed * 2.6
+const GROUND_FRICTION: f32 = 25.0;
+const GRAVITY: f32 = 1100.0;
+const WALL_DRAG_MAX_FALL: f32 = -40.0; // ClampWallDragYI
+#[cfg(test)]
+const KNIFE_CLIMB_STAB_HEIGHT: f32 = 18.0; // knifeClimbStabHeight
+const WALL_CLIMB_BOOST: f32 = 190.0; // AnimateWallClimb: yI = 190 on frame 8
+const KNIFE_RESET_CLIMB: f32 = 12.0; // AnimateWallClimb hand switch threshold
+const WALL_JUMP_X: f32 = 125.0;
+const WALL_JUMP_Y: f32 = 255.0;
+const GUN_ANIM_STEP: f32 = 0.0334; // TestVanDammeAnim.RunGun
+const BULLET_SPEED: f32 = 400.0;
+const BULLET_SPREAD: f32 = 20.0; // UseFire Random.Range(-20, 20)
+const BULLET_ANIM_RATE: f32 = 0.04;
+const BULLET_HALF: Vec2 = Vec2::new(3.0, 2.5);
+const IDLE_FRAME_RATE: f32 = 0.0667;
+const RUN_FRAME_RATE: f32 = 0.025; // runningFrameRate
+const LADDER_UP_FRAME_RATE: f32 = 0.02; // AnimateClimbingLadder (old frames)
+const LADDER_DOWN_FRAME_RATE: f32 = 0.033;
+const WALL_CLIMB_FRAME_RATE: f32 = 0.033;
+const WALL_CLIMB_BOOST_RATE: f32 = 0.02;
+const WALL_CLIMB_HOLD_RATE: f32 = 0.0222;
+const MAX_DT: f32 = 0.0334; // TestVanDammeAnim.SetDeltaTime
+const SPECIAL_FRAME_RATE: f32 = 0.0334; // AnimateSpecial (new throwing frames)
+const MELEE_DURATION: f32 = 0.20; // 6 frames of row 10 @ 0.0333s
+const MELEE_COOLDOWN: f32 = 0.26;
+const MELEE_STRIKE_AT: f32 = 0.14;
+const GRENADE_HALF: Vec2 = Vec2::new(4.0, 4.0);
+const GRENADE_LIFE: f32 = 1.8;
+
+pub const Z_PLAYER: f32 = -90.0;
+pub const Z_BULLET: f32 = -85.0;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    Idle,
+    Run,
+    Air,
+    DuckIdle,
+    DuckRun,
+    Ladder,
+    WallDrag,
+    WallClimb,
+}
+
+/// `Player1Bubble` ReactionBubble timing from the original: flies in from
+/// yStart-5 to yStart during the first tween, holds, then rises by 5 and
+/// disappears after `life` (1.5 s) of clamped 0.033 s ticks.
+/// Active slow-motion effect (`TimeBro` special): slows Mooks and enemy
+/// bullets to 25% speed while `timer > 0.0`.
+#[derive(Resource, Default)]
+pub struct TimeSlow {
+    pub timer: f32,
+}
+
+pub mod bros;
+mod movement;
+mod specials;
+#[cfg(test)]
+mod tests;
+mod update;
+mod weapons;
+
+#[cfg(test)]
+pub use bros::brobocop::BrobocopTargetVisual;
+pub use bros::brobocop::{BrobocopTargeting, update_brobocop_targeting};
+pub use bros::indiana::{IndianaWhipVisual, WhipPhase};
+pub use specials::{
+    BarrelExplosion, BroSpecialKind, Explosion, FlashStun, FreezePulse, HologramDecoy,
+    NoisyExplosion, special_kind, update_barrel_explosions, update_delay_explosions,
+    update_grenades, update_hologram_decoys, update_rc_cars, update_special_buffs,
+    update_special_retriggers, update_teleport_fx,
+};
+#[cfg(test)]
+pub use specials::{DelayExplosion, Grenade, RemoteControlCar};
+pub use update::update_player;
+pub use weapons::update_bullets;
+
+/// Active per-bro timed special forms/modes (`Brominator` T-800 Metal Mode +
+/// minigun spin-up/recoil, `Brobocop` Auto-9 charge-up burst, `Brodator`
+/// Stealth Cloak, `Broniversal` Serum, `Ash` Chainsaw Rampage, `Anderbro`
+/// Bullet Return Zone, `DoubleBroSeven` cycling spy gadget index).
+#[derive(Resource, Default)]
+pub struct ActiveSpecialBuffs {
+    pub metal_timer: f32,
+    pub stealth_timer: f32,
+    pub serum_timer: f32,
+    pub rampage_timer: f32,
+    pub rampage_tick: f32,
+    pub return_zone_timer: f32,
+    pub bond_gadget: u8,
+    pub retriggered_this_frame: bool,
+    /// `Brominator` (10) minigun wind-up timer (`miniGunFireDelay = 0.35s`).
+    pub minigun_delay: f32,
+    /// `Brominator` (10) ramping backward recoil multiplier (`1.0..=12.0`).
+    pub minigun_pushback: f32,
+    /// `Brominator` (10) barrel spin-down visual timer (`1.5s`).
+    pub minigun_wind_down: f32,
+    pub minigun_wind_counter: f32,
+    pub minigun_wind_frame: usize,
+    /// `Brobocop` (11) Auto-9 hold-to-charge burst (`0..=2.65s` -> `3..=35` shots).
+    pub brobocop_charging: bool,
+    pub brobocop_charge_time: f32,
+    pub brobocop_charge_ready: bool,
+    pub brobocop_burst_left: u32,
+    pub brobocop_burst_timer: f32,
+    pub brobocop_burst_round: u32,
+    /// `Brade` (6), `Anderbro` (14), `Bronan` (17): melee bullet-deflection window (`Blade.DeflectProjectiles`).
+    pub deflect_timer: f32,
+    /// `Brommando` (1): staggered 4-rocket `DrunkRocket` barrage (`0.1333s` spacing).
+    pub brommando_barrage_left: u8,
+    pub brommando_barrage_timer: f32,
+    pub brommando_barrage_dir: f32,
+    /// `Ash Brolliams` (13): 2-shot double-barrel Boomstick + `0.50s` reload.
+    pub ash_shots_left: u8,
+    pub ash_reload_timer: f32,
+    /// `TimeBro` (19) & `Broniversal` (20): 3-round primary burst state.
+    pub burst_left: u8,
+    pub burst_timer: f32,
+    /// `BroHard` (4) & `Snake` (9): alternating dual-SMG muzzle toggle.
+    pub dual_muzzle_alt: bool,
+    /// `Bronan` (17): hold-to-charge Great-Sword wave (`0..=0.60s`).
+    pub bronan_charging: bool,
+    pub bronan_charge_time: f32,
+    /// `BroDredd` (7): true while steering his `RemoteRocket` special missile.
+    pub remote_rocket_active: bool,
+    /// `DirtyBrory` (32): 6-shot `.44 Magnum` cylinder + `0.90s` reload.
+    pub dirty_shots_left: u8,
+    pub dirty_reload_timer: f32,
+    /// `TheBrocketeer` (27): mid-air jetpack hover fuel (`1.5s`, recharges on landing).
+    pub jetpack_fuel: f32,
+    pub jetpack_fx_tick: f32,
+    /// `Brodator` (26): hold-to-charge throwing spear (`0..=0.55s`).
+    pub spear_charging: bool,
+    pub spear_charge_time: f32,
+    /// `IndianaBrones` (12): authentic whip windup, wall-clipped crack, and
+    /// overhead block pendulum swing (`IndianaBrones.cs`).
+    pub whip_phase: WhipPhase,
+    pub whip_gun_frame: i32,
+    pub whip_gun_counter: f32,
+    pub whip_last_time: f32,
+    pub whip_from_jump: bool,
+    pub whip_hit_point: Vec2,
+    pub whip_hit_cell: Option<(usize, usize)>,
+    pub whip_attach_cell: Option<(usize, usize)>,
+    pub whip_dir: Vec2,
+    pub whip_extend_time: f32,
+    pub whip_draw_timer: f32,
+    pub whip_angle: f32,
+    pub whip_rot_speed: f32,
+    pub whip_range: f32,
+    pub whip_jump_swing_timer: f32,
+    pub whip_release_boost: f32,
+    pub whip_deflect_center: Vec2,
+    pub whip_deflect_half: f32,
+}
+
+impl ActiveSpecialBuffs {
+    pub fn clear_modes(&mut self) {
+        self.metal_timer = 0.0;
+        self.stealth_timer = 0.0;
+        self.serum_timer = 0.0;
+        self.rampage_timer = 0.0;
+        self.rampage_tick = 0.0;
+        self.return_zone_timer = 0.0;
+        self.bond_gadget = 0;
+        self.retriggered_this_frame = false;
+        self.minigun_delay = 0.0;
+        self.minigun_pushback = 1.0;
+        self.minigun_wind_down = 0.0;
+        self.minigun_wind_counter = 0.0;
+        self.minigun_wind_frame = 0;
+        self.brobocop_charging = false;
+        self.brobocop_charge_time = 0.0;
+        self.brobocop_charge_ready = false;
+        self.brobocop_burst_left = 0;
+        self.brobocop_burst_timer = 0.0;
+        self.brobocop_burst_round = 1;
+        self.deflect_timer = 0.0;
+        self.brommando_barrage_left = 0;
+        self.brommando_barrage_timer = 0.0;
+        self.brommando_barrage_dir = 1.0;
+        self.ash_shots_left = 2;
+        self.ash_reload_timer = 0.0;
+        self.burst_left = 0;
+        self.burst_timer = 0.0;
+        self.dual_muzzle_alt = false;
+        self.bronan_charging = false;
+        self.bronan_charge_time = 0.0;
+        self.remote_rocket_active = false;
+        self.dirty_shots_left = 6;
+        self.dirty_reload_timer = 0.0;
+        self.jetpack_fuel = 1.5;
+        self.jetpack_fx_tick = 0.0;
+        self.spear_charging = false;
+        self.spear_charge_time = 0.0;
+        self.whip_phase = WhipPhase::Inactive;
+        self.whip_gun_frame = 0;
+        self.whip_gun_counter = 0.0;
+        self.whip_last_time = 1.0;
+        self.whip_from_jump = false;
+        self.whip_hit_point = Vec2::ZERO;
+        self.whip_hit_cell = None;
+        self.whip_attach_cell = None;
+        self.whip_dir = Vec2::X;
+        self.whip_extend_time = 0.0;
+        self.whip_draw_timer = 0.0;
+        self.whip_angle = 0.0;
+        self.whip_rot_speed = 0.0;
+        self.whip_range = 64.0;
+        self.whip_jump_swing_timer = 0.0;
+        self.whip_release_boost = 0.0;
+        self.whip_deflect_center = Vec2::ZERO;
+        self.whip_deflect_half = 0.0;
+    }
+}
+
+/// Selected playable hero definition (chosen at startup / bro switch).
+#[derive(Resource, Clone, Copy)]
+pub struct ActiveBroDef(pub BroDef);
+
+/// Number of player lives shown in HUD (`LIVES N`); cage rescues add +1.
+#[derive(Resource)]
+pub struct PlayerLives(pub u32);
+
+/// Requested bro swap handled by `apply_bro_switch`.
+/// `.0` is the target bro; `.1` is true for respawns that return to the
+/// checkpoint (`RespawnBro` after death), false for in-place swaps (rescues
+/// and debug cycling keep the current transform).
+#[derive(Resource, Default)]
+pub struct PendingBroSwitch(pub Option<BroDef>, pub bool);
+
+/// Health/invulnerability state for the hero (original heroes die in one hit).
+#[derive(Component, Default)]
+pub struct PlayerLife {
+    pub dead: bool,
+    pub timer: f32,
+    pub invuln: f32,
+    /// Set once the death has deducted a life, shown the skull avatar and
+    /// switched the body to the death frame.
+    pub hit_applied: bool,
+}
+
+/// Marker on the player entity while the HeroTransport intro has not released
+/// the bro yet (hidden, frozen, camera stays at start position).
+#[derive(Component)]
+pub struct PlayerIntro {
+    pub pending: bool,
+}
+
+/// Knife melee slash state (`V`/`F`/`U`/RMB): plays row 10 cols 0..5 and
+/// spawns a wide high-damage slash hitbox + chips adjacent destructible tiles.
+#[derive(Component, Default)]
+pub struct PlayerMelee {
+    pub timer: f32,
+    pub cooldown: f32,
+    pub struck: bool,
+}
+
+#[derive(Component)]
+pub struct PlayerBubble {
+    pub counter: f32,
+}
+
+#[derive(Component, Clone)]
+pub struct Player {
+    pub spawn: Vec2,
+    pub vel: Vec2,
+    pub facing: f32,
+    pub grounded: bool,
+    pub ducking: bool,
+    pub on_ladder: bool,
+    /// `-1` clinging to left wall, `+1` clinging to right wall, `0` none.
+    pub wall_dir: i32,
+    pub action: Action,
+    pub frame: i32,
+    pub frame_counter: f32,
+    pub frame_rate: f32,
+    pub coyote: f32,
+    pub jump_buffer: f32,
+    /// Remaining variable-height jump hold window (`TestVanDammeAnim.jumpTime`).
+    /// Initialised to `def.jump_time` (`0.123 s`) on ground jump and `0.07 s`
+    /// while climbing a ladder (`IsOverLadder`), keeping `vel.y >= jump_force`
+    /// while the jump key stays held.
+    pub jump_hold: f32,
+    pub fire_counter: f32,
+    pub was_fire: bool,
+    pub gun_frame: i32,
+    pub gun_counter: f32,
+    /// Alternating wall-climb hand (`TestVanDammeAnim.knifeHand`).
+    pub knife_hand: i32,
+    /// Last knife stab height (`TestVanDammeAnim.lastKnifeClimbStabY`).
+    pub last_knife_stab_y: f32,
+    pub special_ammo: u8,
+    pub using_special: bool,
+    pub special_thrown: bool,
+}
+
+#[derive(Component)]
+pub struct GunVisual;
+
+#[derive(Component)]
+pub struct Bullet {
+    pub vel: Vec2,
+    pub life: f32,
+    pub anim_time: f32,
+    pub def: bro_defs::ProjectileDef,
+    pub pierce_left: i32,
+    pub hit_cooldown: f32,
+}
+
+pub(crate) fn reset_state(player: &mut Player) {
+    player.vel = Vec2::ZERO;
+    player.facing = 1.0;
+    player.grounded = false;
+    player.ducking = false;
+    player.on_ladder = false;
+    player.wall_dir = 0;
+    player.action = Action::Idle;
+    player.frame = 0;
+    player.frame_counter = 0.0;
+    player.frame_rate = IDLE_FRAME_RATE;
+    player.coyote = 0.0;
+    player.jump_buffer = 0.0;
+    player.jump_hold = 0.0;
+    player.fire_counter = 0.0;
+    player.was_fire = false;
+    player.gun_frame = 0;
+    player.gun_counter = 0.0;
+    player.knife_hand = 0;
+    player.last_knife_stab_y = 0.0;
+    player.using_special = false;
+    player.special_thrown = false;
+}
+
+pub(crate) fn reset_to_spawn(player: &mut Player, transform: &mut Transform) {
+    reset_state(player);
+    transform.translation.x = player.spawn.x;
+    transform.translation.y = player.spawn.y + SPRITE_OFFSET_Y;
+}
+
+pub fn spawn_player(
+    commands: &mut Commands,
+    sprites: &PlayerSprites,
+    level: &LevelData,
+    bro: &BroDef,
+) -> Entity {
+    let spawn = Vec2::new(
+        level.spawn_tile.0 as f32 * TILE,
+        level.spawn_tile.1 as f32 * TILE,
+    );
+    let body = commands
+        .spawn((
+            Sprite {
+                image: sprites.body.clone(),
+                rect: Some(frame_rect(0, 0)),
+                custom_size: Some(Vec2::splat(BODY_SIZE)),
+                ..default()
+            },
+            Transform::from_xyz(spawn.x, spawn.y + SPRITE_OFFSET_Y, Z_PLAYER),
+            Visibility::Hidden,
+            PlayerIntro { pending: true },
+            PlayerLife::default(),
+            PlayerMelee::default(),
+            Player {
+                spawn,
+                vel: Vec2::ZERO,
+                facing: 1.0,
+                grounded: false,
+                ducking: false,
+                on_ladder: false,
+                wall_dir: 0,
+                action: Action::Idle,
+                frame: 0,
+                frame_counter: 0.0,
+                frame_rate: IDLE_FRAME_RATE,
+                coyote: 0.0,
+                jump_buffer: 0.0,
+                jump_hold: 0.0,
+                fire_counter: 0.07,
+                was_fire: false,
+                gun_frame: 0,
+                gun_counter: 0.0,
+                knife_hand: 0,
+                last_knife_stab_y: 0.0,
+                special_ammo: bro.special_ammo.max(1),
+                using_special: false,
+                special_thrown: false,
+            },
+        ))
+        .id();
+    commands.spawn((
+        GunVisual,
+        Sprite {
+            image: sprites.gun.clone(),
+            rect: Some(frame_rect(0, 0)),
+            custom_size: Some(Vec2::splat(BODY_SIZE)),
+            ..default()
+        },
+        Transform::from_xyz(spawn.x, spawn.y + SPRITE_OFFSET_Y, Z_PLAYER + 0.1),
+        Visibility::Hidden,
+    ));
+    commands.spawn((
+        IndianaWhipVisual,
+        Sprite {
+            image: sprites.special.clone().unwrap_or_default(),
+            custom_size: Some(Vec2::new(64.0, 8.0)),
+            ..default()
+        },
+        Transform::from_xyz(spawn.x, spawn.y + 8.0, Z_PLAYER + 0.05),
+        Visibility::Hidden,
+    ));
+    // `Player1Bubble` is a child of the hero at local (1, 15) in original
+    // feet-space; our transform is already feet + SPRITE_OFFSET_Y (15).
+    commands.entity(body).with_children(|parent| {
+        parent.spawn((
+            Sprite {
+                image: sprites.indicator.clone(),
+                custom_size: Some(Vec2::splat(32.0)),
+                ..default()
+            },
+            // SpriteSM vertices span local y 0..32 (origin at bottom).
+            Transform::from_xyz(1.0, 16.0, 1.0),
+            PlayerBubble { counter: 0.0 },
+        ));
+    });
+    body
+}
+
+#[derive(SystemParam)]
+pub struct PlayerFeedback<'w> {
+    pub cutscene: Option<Res<'w, CutsceneState>>,
+    pub fail: Option<Res<'w, crate::flow::MissionFail>>,
+    pub extraction: Option<Res<'w, ExtractionState>>,
+    pub hitstop: Option<Res<'w, crate::vfx::HitStop>>,
+    pub time_slow: Option<ResMut<'w, TimeSlow>>,
+    pub buffs: Option<ResMut<'w, ActiveSpecialBuffs>>,
+    pub flash: Option<ResMut<'w, crate::flow::ScreenFlash>>,
+    pub sfx: Option<ResMut<'w, Messages<Sfx>>>,
+    pub vfx: Option<ResMut<'w, Messages<VfxEvent>>>,
+    pub booms: Option<ResMut<'w, Messages<Explosion>>>,
+    pub stuns: Option<ResMut<'w, Messages<FlashStun>>>,
+    pub terrain_hp: Option<ResMut<'w, TerrainHealth>>,
+    pub dirty: Option<ResMut<'w, crate::terrain::TerrainDirty>>,
+    pub bridges: Option<ResMut<'w, crate::terrain::PendingBridgeCollapse>>,
+    pub collapses: Option<ResMut<'w, crate::terrain::PendingBlockCollapse>>,
+    pub platforms: Option<Res<'w, OneWayPlatforms>>,
+    pub level: Option<Res<'w, LevelData>>,
+    pub shake: Option<ResMut<'w, crate::vfx::CameraShake>>,
+}
+
+/// Handles the death delay, lives--, HUD update, checkpoint respawn and first-
+/// appearance cutscene/roster switch for the respawned bro.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn update_player_life(
+    time: Res<Time>,
+    grid: Option<Res<TerrainGrid>>,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    mut lives: ResMut<PlayerLives>,
+    hud: Res<HudSprites>,
+    mut pending: ResMut<PendingBroSwitch>,
+    active: Option<Res<ActiveBroDef>>,
+    mut cutscene_queue: ResMut<crate::cutscene::CutsceneQueue>,
+    mut seen_intros: ResMut<crate::cutscene::SeenIntros>,
+    mut fail: ResMut<crate::flow::MissionFail>,
+    mut set: ParamSet<(
+        Query<&mut Sprite, With<crate::hud::HudLivesText>>,
+        Query<&mut Sprite, With<crate::hud::HudAvatar>>,
+        Query<
+            (
+                &mut PlayerLife,
+                &mut Player,
+                &mut Transform,
+                &mut Sprite,
+                &mut Visibility,
+            ),
+            Without<GunVisual>,
+        >,
+        Query<(&mut Transform, &mut Visibility), With<GunVisual>>,
+    )>,
+) {
+    let dt = time.delta_secs().clamp(0.0, 0.0334);
+    let (dead, hit_applied, grounded) = {
+        let mut pq = set.p2();
+        let Ok((mut life, player, _, _, _)) = pq.single_mut() else {
+            return;
+        };
+        if life.invuln > 0.0 {
+            life.invuln = (life.invuln - dt).max(0.0);
+        }
+        (life.dead, life.hit_applied, player.grounded)
+    };
+    if !dead {
+        return;
+    }
+    if !hit_applied {
+        // `PlayerHasDiedRPC` -> `Player.RemoveLife`: the life is spent at the
+        // moment of death, HUD shows LIVES N and the skull avatar, and the
+        // body switches to the original death frame (col 4 falling / col 5
+        // grounded; `AnimateDeath`).
+        lives.0 = lives.0.saturating_sub(1);
+        emit_sfx(&mut sfx, Sfx::Hurt);
+        let digit = (lives.0 as usize).min(9);
+        if let Some(handle) = hud.lives.get(digit) {
+            for mut text in &mut set.p0() {
+                text.image = handle.clone();
+            }
+        }
+        for mut avatar in &mut set.p1() {
+            avatar.image = hud.dead_avatar.clone();
+        }
+        {
+            let mut pq = set.p2();
+            if let Ok((mut life, _player, tf, mut body, _vis)) = pq.single_mut() {
+                life.hit_applied = true;
+                body.rect = Some(frame_rect(if grounded { 5 } else { 4 }, 0));
+                emit_vfx(
+                    &mut vfx,
+                    VfxEvent::BloodBurst {
+                        pos: tf.translation.truncate(),
+                        count: 10,
+                        big: true,
+                    },
+                );
+            }
+        }
+        for (_, mut gv) in &mut set.p3() {
+            *gv = Visibility::Hidden;
+        }
+    }
+    let timer = {
+        let mut pq = set.p2();
+        let Ok((mut life, mut player, mut tf, mut body, _)) = pq.single_mut() else {
+            return;
+        };
+        // Let a corpse fall if airborne OR if the floor beneath it was destroyed.
+        if let Some(grid) = grid.as_deref() {
+            let pos = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
+            if player.grounded && !standing_on_solid(grid, pos, TERRAIN_HALF.x) {
+                player.grounded = false;
+                body.rect = Some(frame_rect(4, 0));
+            }
+            if !player.grounded {
+                player.vel.x = apply_ground_friction(player.vel.x, dt);
+                player.vel.y = (player.vel.y - GRAVITY * dt).max(-400.0);
+                let (moved, _, hit_y) = move_and_collide(grid, pos, TERRAIN_HALF, player.vel * dt);
+                tf.translation.x = moved.x;
+                tf.translation.y = moved.y + SPRITE_OFFSET_Y;
+                if (hit_y && player.vel.y < 0.0) || standing_on_solid(grid, moved, TERRAIN_HALF.x) {
+                    player.grounded = true;
+                    player.vel = Vec2::ZERO;
+                    body.rect = Some(frame_rect(5, 0));
+                }
+            }
+        }
+        life.timer -= dt;
+        life.timer
+    };
+    if timer > 0.0 {
+        return;
+    }
+    if lives.0 == 0 {
+        if !fail.active {
+            fail.active = true;
+            fail.timer = 0.0;
+            fail.overlay_spawned = false;
+            fail.restart = false;
+        }
+        return;
+    }
+    let mut respawn_pos = Vec2::ZERO;
+    {
+        let mut pq = set.p2();
+        if let Ok((mut life, mut player, mut tf, mut body, mut vis)) = pq.single_mut() {
+            life.dead = false;
+            life.timer = 0.0;
+            life.invuln = 1.0;
+            life.hit_applied = false;
+            reset_to_spawn(&mut player, &mut tf);
+            body.rect = Some(frame_rect(0, 0));
+            respawn_pos = tf.translation.truncate();
+            *vis = Visibility::Inherited;
+        }
+    }
+    for (mut gtf, mut gv) in &mut set.p3() {
+        gtf.translation.x = respawn_pos.x;
+        gtf.translation.y = respawn_pos.y;
+        *gv = Visibility::Inherited;
+    }
+    for mut avatar in &mut set.p1() {
+        avatar.image = hud.avatar.clone();
+    }
+    let current = active.map(|a| a.0).unwrap_or(bro_defs::BROS[0]);
+    let next = next_bro_def(current);
+    pending.0 = Some(next);
+    pending.1 = true;
+    if let Some(slot) = seen_intros.0.get_mut(next.id)
+        && !*slot
+        && crate::assets::bro_intros::by_id(next.id).is_some()
+    {
+        *slot = true;
+        cutscene_queue.0 = Some(next.id);
+    }
+}
+
+/// Next `BroDef` in the 48-slot roster (cycles back to 0).
+pub fn next_bro_def(def: BroDef) -> BroDef {
+    let pos = bro_defs::BROS
+        .iter()
+        .position(|b| b.id == def.id)
+        .unwrap_or(0);
+    bro_defs::BROS[(pos + 1) % bro_defs::BROS.len()]
+}
+
+/// `Tab` debug switch: queues the next playable BroDef in the roster.
+pub fn cycle_bro(
+    input: Res<PlayerInput>,
+    active: Res<ActiveBroDef>,
+    mut pending: ResMut<PendingBroSwitch>,
+) {
+    if input.cycle_bro_just_pressed {
+        let cur = pending.0.unwrap_or(active.0);
+        pending.0 = Some(next_bro_def(cur));
+        pending.1 = true;
+    }
+}
+
+/// Applies a queued bro swap: sheets, HUD portrait/icons/pips, respawn.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn apply_bro_switch(
+    mut pending: ResMut<PendingBroSwitch>,
+    mut images: ResMut<Assets<Image>>,
+    mut sprites: ResMut<PlayerSprites>,
+    mut active: ResMut<ActiveBroDef>,
+    mut hud: ResMut<HudSprites>,
+    mut buffs: Option<ResMut<ActiveSpecialBuffs>>,
+    mut set: ParamSet<(
+        Query<
+            (
+                &mut Player,
+                &mut Transform,
+                &mut Sprite,
+                Option<&PlayerIntro>,
+            ),
+            Without<GunVisual>,
+        >,
+        Query<(&mut Transform, &mut Sprite), With<GunVisual>>,
+        Query<&mut Sprite, With<HudAvatar>>,
+        Query<(&HudGrenadePip, &mut Sprite, &mut Visibility)>,
+    )>,
+) {
+    if pending.0.is_none() {
+        return;
+    }
+    if set
+        .p0()
+        .iter()
+        .any(|(_, _, _, intro)| intro.is_some_and(|i| i.pending))
+    {
+        return;
+    }
+    let Some(def) = pending.0.take() else {
+        return;
+    };
+    let at_spawn = std::mem::take(&mut pending.1);
+    active.0 = def;
+    if let Some(b) = buffs.as_deref_mut() {
+        b.clear_modes();
+    }
+    let root = local_assets_dir();
+    *sprites = PlayerSprites::load(&root, &mut images, &def);
+    hud.refresh(&root, &mut images, &def);
+    let mut synced_pos = None;
+    let ammo = def.special_ammo.max(1);
+    {
+        let mut player_q = set.p0();
+        if let Ok((mut player, mut tf, mut body, _)) = player_q.single_mut() {
+            if at_spawn {
+                reset_to_spawn(&mut player, &mut tf);
+            } else {
+                reset_state(&mut player);
+            }
+            player.special_ammo = ammo;
+            body.image = sprites.body.clone();
+            body.rect = Some(frame_rect(0, 0));
+            body.color = Color::WHITE;
+            synced_pos = Some(tf.translation.truncate());
+        }
+    }
+    {
+        let mut gun_q = set.p1();
+        if let Ok((mut gtf, mut gun)) = gun_q.single_mut() {
+            gun.image = sprites.gun.clone();
+            gun.rect = Some(frame_rect(0, 0));
+            gun.custom_size = Some(Vec2::splat(BODY_SIZE));
+            gun.color = Color::WHITE;
+            if let Some(p) = synced_pos {
+                gtf.translation.x = p.x;
+                gtf.translation.y = p.y;
+            }
+        }
+    }
+    {
+        let mut avatar_q = set.p2();
+        if let Ok(mut avatar) = avatar_q.single_mut() {
+            avatar.image = hud.avatar.clone();
+        }
+    }
+    for (pip, mut sprite, mut vis) in set.p3().iter_mut() {
+        sprite.image = hud.grenade.clone();
+        *vis = if pip.0 < ammo as usize {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+    }
+}
+
+/// `ReactionBubble.Update` for the P1 indicator: tween yStart-5 -> yStart,
+/// hold, then yStart -> yStart+5 and deactivate after `life = 1.5` seconds.
+pub fn update_player_bubble(
+    time: Res<Time>,
+    cutscene: Option<Res<CutsceneState>>,
+    fail: Option<Res<crate::flow::MissionFail>>,
+    mut bubbles: Query<(&mut PlayerBubble, &mut Transform, &mut Visibility)>,
+) {
+    if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
+        return;
+    }
+    const LIFE: f32 = 1.5;
+    const TWEEN: f32 = 0.18;
+    const Y_START: f32 = 20.0;
+    // Bubble is a child of our player transform (feet + SPRITE_OFFSET_Y), so
+    // the SpriteSM centre (bottom-origin +16) sits at original y + 1.
+    let t = time.delta_secs().clamp(0.0, 0.033);
+    for (mut bubble, mut tf, mut vis) in &mut bubbles {
+        bubble.counter += t;
+        if bubble.counter >= LIFE {
+            *vis = Visibility::Hidden;
+            continue;
+        }
+        let c = bubble.counter;
+        let y = if c < TWEEN {
+            (Y_START - 5.0) + (5.0 * c / TWEEN)
+        } else if c < LIFE - TWEEN {
+            Y_START
+        } else {
+            (Y_START + 5.0) - (5.0 * ((LIFE - c) / TWEEN))
+        };
+        tf.translation.y = y + 1.0;
+    }
+}
+
+/// Camera follow matching the original view bounds (`SortOfFollow` subset):
+/// horizontal lead/clamp at the fixed 454-unit width and vertical clamp within
+/// the level height so the camera never shows empty void beyond map edges.
+#[allow(clippy::type_complexity)]
+pub fn follow_camera(
+    time: Res<Time>,
+    grid: Res<TerrainGrid>,
+    triggers: Option<Res<crate::triggers::TriggerRuntime>>,
+    mut shake: Option<ResMut<CameraShake>>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    player_q: Query<(&Transform, Option<&PlayerIntro>), (With<Player>, Without<ParallaxCamera>)>,
+    mut cam_q: Query<&mut Transform, With<ParallaxCamera>>,
+) {
+    let Ok(mut cam) = cam_q.single_mut() else {
+        return;
+    };
+    // Optional static camera override for visual parity captures: BF_CAM="x,y".
+    if let Ok(spec) = std::env::var("BF_CAM")
+        && let Some((x, y)) = spec.split_once(',')
+        && let (Ok(x), Ok(y)) = (x.trim().parse::<f32>(), y.trim().parse::<f32>())
+    {
+        cam.translation.x = x;
+        cam.translation.y = y;
+        return;
+    }
+    let Ok((player_tf, intro)) = player_q.single() else {
+        return;
+    };
+    if intro.is_some_and(|i| i.pending) {
+        return;
+    }
+    let aspect = windows
+        .single()
+        .map(|w| w.width() / w.height().max(1.0))
+        .unwrap_or(16.0 / 9.0);
+    let half_height = VIEW_HALF_WIDTH / aspect.max(0.1);
+    let world = grid.world_size();
+    // Original HeroController.GetGetFollowPosition + SortOfFollow.LateUpdate:
+    // followPos is the hero's transform position (feet) with no lead offset;
+    // scripted `CameraMove` triggers temporarily override the target position.
+    let feet = triggers
+        .as_deref()
+        .and_then(|tr| tr.camera_override.as_ref().map(|c| c.target))
+        .unwrap_or_else(|| player_tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y));
+    let max_x = (world.x - VIEW_HALF_WIDTH).max(VIEW_HALF_WIDTH);
+    let max_y = (world.y - half_height).max(half_height);
+    let target = Vec2::new(
+        feet.x.clamp(VIEW_HALF_WIDTH, max_x),
+        feet.y.clamp(half_height, max_y),
+    );
+    let dt = time.delta_secs().clamp(0.0, 0.0334);
+    let prev_shake = shake
+        .as_deref()
+        .map(|s| s.last_offset)
+        .unwrap_or(Vec2::ZERO);
+    let base_cam = cam.translation.truncate() - prev_shake;
+    let alpha = (dt * 10.0).min(1.0);
+    let next_base = base_cam.lerp(target, alpha);
+    let next_shake = shake
+        .as_deref_mut()
+        .map(|s| s.step(dt))
+        .unwrap_or(Vec2::ZERO);
+    cam.translation.x = next_base.x + next_shake.x;
+    cam.translation.y = next_base.y + next_shake.y;
+}

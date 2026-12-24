@@ -1,0 +1,512 @@
+//! Primary projectile helpers and bullet simulation (`update_bullets`).
+
+use crate::assets::bro_defs;
+use crate::audio::{Sfx, emit_sfx};
+use crate::cutscene::CutsceneState;
+use crate::parallax::TILE;
+use crate::terrain::{
+    CellDamageResult, TerrainGrid, TerrainHealth, collides_solid_centered, damage_terrain_cell,
+    sweep_hit_solid_cell, sweep_solid_centered,
+};
+use crate::vfx::{VfxEvent, emit_vfx};
+
+use super::*;
+
+/// Spawn a primary player projectile consistently across standard weapons,
+/// Brominator/BroCeasar miniguns, and BroboCop Auto-9 charged bursts.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn spawn_primary_shot(
+    commands: &mut Commands,
+    pos: Vec2,
+    vel: Vec2,
+    pdef: bro_defs::ProjectileDef,
+    pierce: i32,
+    image: Option<Handle<Image>>,
+    color: Color,
+    facing_left: bool,
+) {
+    commands.spawn((
+        Bullet {
+            vel,
+            life: pdef.life,
+            anim_time: 0.0,
+            def: pdef,
+            pierce_left: pierce,
+            hit_cooldown: 0.0,
+        },
+        Sprite {
+            image: image.unwrap_or_default(),
+            rect: Some(Rect::new(0.0, 0.0, pdef.frame_w, pdef.frame_h)),
+            custom_size: Some(Vec2::new(pdef.draw_w, pdef.draw_h)),
+            color,
+            flip_x: facing_left,
+            ..default()
+        },
+        Transform::from_xyz(pos.x, pos.y, Z_BULLET),
+    ));
+}
+
+pub(super) fn spread_next(state: &mut u32) -> f32 {
+    *state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+    let unit = ((*state >> 8) as f32) / ((1u32 << 24) as f32);
+    (unit * 2.0 - 1.0) * BULLET_SPREAD
+}
+
+/// `TollBroad.FireWeapon`: 6 flameProjectiles scattered in a cone plus the
+/// main projectile (damage 5). Returns `(velocity, damage)` for the pellets.
+pub(super) fn toll_broad_pellets(facing: f32) -> Vec<(Vec2, i32)> {
+    const ANGLES: [f32; 6] = [-0.5, -0.3, -0.12, 0.12, 0.3, 0.5];
+    const SPEEDS: [f32; 6] = [260.0, 260.0, 260.0, 260.0, 140.0, 260.0];
+    const DAMAGE: [i32; 6] = [3, 5, 5, 5, 5, 5];
+    (0..6)
+        .map(|i| {
+            let v = Vec2::from_angle(ANGLES[i]).rotate(Vec2::new(facing * SPEEDS[i], 0.0));
+            (v, DAMAGE[i])
+        })
+        .collect()
+}
+
+pub(super) fn chakram_def(sdef: bro_defs::SpecialDef) -> bro_defs::ProjectileDef {
+    bro_defs::ProjectileDef {
+        class: "Chakram",
+        sprite: sdef.sprite,
+        frame_w: sdef.frame_w,
+        frame_h: sdef.frame_h,
+        frames: sdef.frames,
+        draw_w: sdef.draw_w,
+        draw_h: sdef.draw_h,
+        damage: sdef.damage,
+        life: 1.2,
+        size: 5.0,
+        affect_scenery: false,
+        wide: true,
+        horizontal: false,
+        explode_range: 0.0,
+        gravity: 0.0,
+        bounce_x: 0.0,
+        bounce_y: 0.0,
+        friction: 0.0,
+        max_penetrations: 6,
+    }
+}
+
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn update_bullets(
+    mut commands: Commands,
+    time: Res<Time>,
+    cutscene: Option<Res<CutsceneState>>,
+    fail: Option<Res<crate::flow::MissionFail>>,
+    mut grid: ResMut<TerrainGrid>,
+    mut terrain_hp: Option<ResMut<TerrainHealth>>,
+    mut dirty: Option<ResMut<crate::terrain::TerrainDirty>>,
+    mut bridges: Option<ResMut<crate::terrain::PendingBridgeCollapse>>,
+    mut collapses: Option<ResMut<crate::terrain::PendingBlockCollapse>>,
+    mut ricochet_rng: Local<u32>,
+    level: Option<Res<LevelData>>,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    mut booms: MessageWriter<Explosion>,
+    mut noisy_booms: Option<ResMut<Messages<NoisyExplosion>>>,
+    mut set: ParamSet<(
+        Query<(Entity, &mut Bullet, &mut Transform, &mut Sprite)>,
+        Query<&Transform, Or<(With<crate::doodads::Mook>, With<crate::doodads::PureEvil>)>>,
+        Query<(&Transform, Option<&PlayerLife>), With<Player>>,
+    )>,
+) {
+    if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
+        return;
+    }
+    let dt = time.delta_secs().clamp(0.0, MAX_DT);
+    let world_size = grid.world_size();
+    let targets: Vec<Vec2> = set
+        .p1()
+        .iter()
+        .map(|tf| tf.translation.truncate() - Vec2::new(0.0, 5.5))
+        .collect();
+    let player_pos: Option<Vec2> = set
+        .p2()
+        .iter()
+        .find(|(_, life)| life.is_none_or(|l| !l.dead))
+        .map(|(tf, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y - 6.5));
+    for (entity, mut bullet, mut transform, mut sprite) in &mut set.p0() {
+        bullet.life -= dt;
+        bullet.anim_time += dt;
+        if bullet.hit_cooldown > 0.0 {
+            bullet.hit_cooldown = (bullet.hit_cooldown - dt).max(0.0);
+        }
+        let def = bullet.def;
+        if def.gravity > 0.0 {
+            bullet.vel.y -= def.gravity * dt;
+        }
+        let prev = transform.translation.truncate();
+        if matches!(
+            def.class,
+            "Rocket" | "DrunkRocket" | "RemoteRocket" | "RocketTankbro"
+        ) {
+            // `Rocket.RunSmokeTrail` + smooth rocket booster acceleration!
+            if !matches!(def.class, "RemoteRocket" | "RocketTankbro") {
+                let sign = if bullet.vel.x >= 0.0 { 1.0 } else { -1.0 };
+                bullet.vel.x = sign * (bullet.vel.x.abs() + 360.0 * dt).min(380.0);
+            }
+            if def.class == "DrunkRocket" {
+                // `DrunkRocket`: sinusoidal erratic vertical weave in flight
+                // with a slight upward bias so staggered rockets don't nosedive
+                // into flat ground right in front of Brommando.
+                bullet.vel.y = (bullet.anim_time * 16.0).sin() * 62.0 + 10.0;
+            }
+            let prev_tick = ((bullet.anim_time - dt).max(0.0) / 0.045).floor() as i32;
+            let cur_tick = (bullet.anim_time / 0.045).floor() as i32;
+            if cur_tick > prev_tick {
+                let back = -bullet.vel.normalize_or_zero() * 6.0;
+                emit_vfx(&mut vfx, VfxEvent::RocketSmoke { pos: prev + back });
+            }
+        }
+        if matches!(def.class, "Chakram" | "Boomerang") {
+            let turn_at = if def.class == "Boomerang" { 0.38 } else { 0.45 };
+            let ret_speed = if def.class == "Boomerang" {
+                240.0
+            } else {
+                200.0
+            };
+            if bullet.anim_time < turn_at {
+                let speed = (bullet.vel.length() + 400.0 * dt).min(ret_speed);
+                let dir = bullet.vel.normalize_or_zero();
+                bullet.vel = dir * speed;
+            } else if let Some(target) = player_pos {
+                let delta = target - prev;
+                // Caught by hero on return.
+                if delta.length() <= 14.0 {
+                    commands.entity(entity).try_despawn();
+                    continue;
+                }
+                bullet.vel = delta.normalize_or_zero() * ret_speed;
+            }
+        }
+        if def.class == "BulletSeeking" {
+            let seek_range = if def.explode_range > 0.0 {
+                220.0
+            } else {
+                140.0
+            };
+            let nearest = targets
+                .iter()
+                .copied()
+                .filter(|t| t.distance(prev) <= seek_range)
+                .min_by(|a, b| {
+                    a.distance_squared(prev)
+                        .partial_cmp(&b.distance_squared(prev))
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                });
+            if let Some(target) = nearest {
+                let speed = bullet.vel.length();
+                let dir = (target - prev).normalize_or_zero();
+                let desired = dir * speed;
+                let k = (dt * 10.0).clamp(0.0, 1.0);
+                bullet.vel = bullet.vel.lerp(desired, k);
+            }
+        }
+        let mut next = prev + bullet.vel * dt;
+        let frames = def.frames.max(1);
+        let frame_idx = ((bullet.anim_time / BULLET_ANIM_RATE) as usize) % frames as usize;
+        sprite.rect = Some(Rect::new(
+            frame_idx as f32 * def.frame_w,
+            0.0,
+            (frame_idx + 1) as f32 * def.frame_w,
+            def.frame_h,
+        ));
+        let left_facing_art = matches!(
+            def.class,
+            "Rocket"
+                | "DrunkRocket"
+                | "RemoteRocket"
+                | "RocketTankbro"
+                | "PlasmaBullet"
+                | "NoisyCricket"
+                | "BroveheartSword"
+                | "BroxmasSpecialKnife"
+        ) || (def.class == "BulletSeeking"
+            && def.sprite.is_some_and(|s| {
+                matches!(s, "special/7.rgba" | "special/26.rgba" | "special/37.rgba")
+            }));
+        if bullet.vel.x.abs() > 1.0 {
+            sprite.flip_x = if left_facing_art {
+                bullet.vel.x > 0.0
+            } else {
+                bullet.vel.x < 0.0
+            };
+        }
+        if def.class != "RemoteRocket"
+            && bullet.vel.y.abs() > 40.0
+            && matches!(
+                def.class,
+                "BulletRambro" | "BroxmasSpecialKnife" | "BrocheteMachete" | "RocketTankbro"
+            )
+        {
+            let ang = if bullet.vel.x >= 0.0 {
+                bullet.vel.y.atan2(bullet.vel.x.max(0.01))
+            } else {
+                (-bullet.vel.y).atan2(-bullet.vel.x)
+            };
+            transform.rotation = Quat::from_rotation_z(ang);
+        }
+        let half = Vec2::new(
+            BULLET_HALF.x * (def.size / 8.0) * if def.wide { 1.6 } else { 1.0 },
+            BULLET_HALF.y * (def.size / 8.0),
+        );
+        let bouncy = def.gravity > 0.0 && (def.bounce_x > 0.0 || def.bounce_y > 0.0);
+        let mut hit_wall = false;
+        let mut wall_hit_pos: Option<Vec2> = None;
+        if def.affect_scenery {
+            if bouncy {
+                let mut nx = next.x;
+                let mut ny = next.y;
+                if collides_solid_centered(&grid, Vec2::new(nx, prev.y), half) {
+                    if matches!(def.class, "SachelPack" | "GrenadeStickyPrimary") {
+                        // Sticky dynamite/grenade clings to walls!
+                        bullet.vel = Vec2::ZERO;
+                    } else {
+                        bullet.vel.x = -bullet.vel.x * def.bounce_x;
+                    }
+                    nx = prev.x;
+                }
+                if collides_solid_centered(&grid, Vec2::new(nx, ny), half) {
+                    if matches!(def.class, "SachelPack" | "GrenadeStickyPrimary")
+                        && (bullet.vel.y > 0.0 || def.class == "GrenadeStickyPrimary")
+                    {
+                        // Sticks to ceiling/floor!
+                        bullet.vel = Vec2::ZERO;
+                    } else {
+                        bullet.vel.y = -bullet.vel.y * def.bounce_y;
+                        if bullet.vel.y.abs() < 25.0 {
+                            bullet.vel.y = 0.0;
+                        }
+                        bullet.vel.x *= def.friction;
+                    }
+                    ny = prev.y;
+                }
+                next = Vec2::new(nx, ny);
+            } else {
+                hit_wall = sweep_solid_centered(&grid, prev, next, half);
+                if hit_wall
+                    && let Some((tx, ty, hit_pos)) = sweep_hit_solid_cell(&grid, prev, next, half)
+                {
+                    wall_hit_pos = Some(hit_pos);
+                    if def.class == "FlameBullet"
+                        && matches!(grid.raw(tx as i32, ty as i32), 1 | 4 | 18 | 43)
+                    {
+                        commands.spawn((
+                            crate::doodads::FirePatch::new(2.0, 1),
+                            Transform::from_xyz(tx as f32 * TILE, ty as f32 * TILE + 8.0, 0.0),
+                        ));
+                    }
+                    if grid.raw(tx as i32, ty as i32) == 16 {
+                        let variant =
+                            crate::terrain::barrel_variant_at(&grid, level.as_deref(), tx, ty);
+                        grid.cells[ty][tx] = 0;
+                        if let Some(hp) = terrain_hp.as_deref_mut()
+                            && ty < hp.height
+                            && tx < hp.width
+                        {
+                            hp.hp[ty][tx] = 0;
+                        }
+                        if let Some(dirty) = dirty.as_deref_mut() {
+                            dirty.0 = true;
+                        }
+                        let (radius, fire) = match variant {
+                            2 => (64.0, false),
+                            1 => (48.0, true),
+                            _ => (48.0, false),
+                        };
+                        commands.spawn((
+                            BarrelExplosion {
+                                timer: 0.24,
+                                radius,
+                                damage: 25,
+                                fire,
+                            },
+                            Transform::from_xyz(tx as f32 * TILE, ty as f32 * TILE, 0.0),
+                        ));
+                        emit_vfx(
+                            &mut vfx,
+                            VfxEvent::BarrelSparks {
+                                pos: Vec2::new(tx as f32 * TILE, ty as f32 * TILE),
+                            },
+                        );
+                    } else if let Some(hp) = terrain_hp.as_deref_mut() {
+                        match damage_terrain_cell(&mut grid, hp, tx, ty, def.damage) {
+                            CellDamageResult::Destroyed(raw) => {
+                                if let Some(dirty) = dirty.as_deref_mut() {
+                                    dirty.0 = true;
+                                }
+                                if let Some(pending) = bridges.as_deref_mut() {
+                                    crate::terrain::schedule_bridge_crumble(
+                                        &grid,
+                                        pending,
+                                        tx,
+                                        ty,
+                                        raw == 4,
+                                    );
+                                }
+                                if let Some(pending) = collapses.as_deref_mut() {
+                                    crate::terrain::schedule_collapse_above(
+                                        &grid, pending, tx, ty, raw, 0.55,
+                                    );
+                                }
+                                let wood = matches!(raw, 4 | 18);
+                                emit_sfx(
+                                    &mut sfx,
+                                    if wood {
+                                        Sfx::TileBreakWood
+                                    } else if matches!(raw, 2 | 8 | 21) {
+                                        Sfx::TileBreakStone
+                                    } else {
+                                        Sfx::TileBreakDirt
+                                    },
+                                );
+                                emit_vfx(
+                                    &mut vfx,
+                                    VfxEvent::TileChip {
+                                        pos: hit_pos,
+                                        wood,
+                                        count: 5,
+                                    },
+                                );
+                            }
+                            CellDamageResult::Chipped(raw) => {
+                                emit_vfx(
+                                    &mut vfx,
+                                    VfxEvent::TileChip {
+                                        pos: hit_pos,
+                                        wood: matches!(raw, 4 | 18),
+                                        count: 2,
+                                    },
+                                );
+                            }
+                            CellDamageResult::None | CellDamageResult::IgnitedBarrel => {}
+                        }
+                        // Rare grazing ricochet / overlap-sphere nibble: angled
+                        // or deflected bullets occasionally bite a 1-HP chip off
+                        // the terrain cell directly above or below the impact,
+                        // producing organic jagged Broforce tunnels.
+                        *ricochet_rng = ricochet_rng
+                            .wrapping_mul(1_664_525)
+                            .wrapping_add(1_013_904_223 ^ (tx as u32) ^ ((ty as u32) << 8));
+                        let roll = ((*ricochet_rng >> 8) as f32) / ((1u32 << 24) as f32);
+                        let graze_chance = if bullet.vel.y.abs() > 28.0 {
+                            0.45
+                        } else {
+                            0.24
+                        };
+                        if roll < graze_chance {
+                            let go_up = if bullet.vel.y > 8.0 {
+                                true
+                            } else if bullet.vel.y < -8.0 {
+                                false
+                            } else {
+                                (*ricochet_rng & 1) == 0
+                            };
+                            let ny = if go_up {
+                                (ty + 1).min(grid.height.saturating_sub(1))
+                            } else {
+                                ty.saturating_sub(1)
+                            };
+                            if ny != ty
+                                && grid.raw(tx as i32, ny as i32) != 16
+                                && grid.raw(tx as i32, ny as i32) != 6
+                            {
+                                match damage_terrain_cell(&mut grid, hp, tx, ny, 1) {
+                                    CellDamageResult::Destroyed(nraw) => {
+                                        if let Some(dirty) = dirty.as_deref_mut() {
+                                            dirty.0 = true;
+                                        }
+                                        if let Some(pending) = bridges.as_deref_mut() {
+                                            crate::terrain::schedule_bridge_crumble(
+                                                &grid,
+                                                pending,
+                                                tx,
+                                                ny,
+                                                nraw == 4,
+                                            );
+                                        }
+                                        if let Some(pending) = collapses.as_deref_mut() {
+                                            crate::terrain::schedule_collapse_above(
+                                                &grid, pending, tx, ny, nraw, 0.45,
+                                            );
+                                        }
+                                        emit_vfx(
+                                            &mut vfx,
+                                            VfxEvent::TileChip {
+                                                pos: Vec2::new(tx as f32 * TILE, ny as f32 * TILE),
+                                                wood: matches!(nraw, 4 | 18),
+                                                count: 4,
+                                            },
+                                        );
+                                    }
+                                    CellDamageResult::Chipped(nraw) => {
+                                        emit_vfx(
+                                            &mut vfx,
+                                            VfxEvent::TileChip {
+                                                pos: Vec2::new(tx as f32 * TILE, ny as f32 * TILE),
+                                                wood: matches!(nraw, 4 | 18),
+                                                count: 2,
+                                            },
+                                        );
+                                    }
+                                    CellDamageResult::None | CellDamageResult::IgnitedBarrel => {}
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // `NoisyCricket.RunBeam`: lay down vibrating 16x8 cyan sine-wave beam
+        // segments every 16 px along the flight path with progressively longer
+        // linger (`puffLife += 0.05; frameRate = puffLife / 8`).
+        if def.class == "NoisyCricket" {
+            let end_pos = wall_hit_pos.unwrap_or(next);
+            let step_len = (end_pos.x - prev.x).abs();
+            let dir = if bullet.vel.x >= 0.0 { 1.0 } else { -1.0 };
+            let speed = bullet.vel.x.abs().max(1.0);
+            let prev_dist = ((bullet.anim_time - dt).max(0.0)) * speed;
+            let cur_dist = prev_dist + step_len;
+            let first_k = (prev_dist / 16.0).floor() as i32 + 1;
+            let last_k = (cur_dist / 16.0).floor() as i32;
+            for k in first_k..=last_k {
+                let d = (k as f32 * 16.0 - prev_dist).clamp(0.0, step_len);
+                let seg_pos = Vec2::new(prev.x + dir * (d + 8.0), prev.y);
+                let ft = 0.025 + (k.max(0) as f32 * 0.0055);
+                emit_vfx(
+                    &mut vfx,
+                    VfxEvent::NoisyBeamSegment {
+                        pos: seg_pos,
+                        frame_time: ft,
+                    },
+                );
+            }
+        } else if def.class == "PlasmaBullet" {
+            emit_vfx(&mut vfx, VfxEvent::PlasmaTrail { pos: next });
+        }
+        transform.translation.x = next.x;
+        transform.translation.y = next.y;
+        let out_of_bounds =
+            next.x < 0.0 || next.y < 0.0 || next.x > world_size.x || next.y > world_size.y;
+        if bullet.life <= 0.0 || out_of_bounds || hit_wall {
+            if def.explode_range > 0.0 && !out_of_bounds {
+                let boom = Explosion {
+                    pos: wall_hit_pos.unwrap_or(next),
+                    radius: def.explode_range,
+                    damage: def.damage.max(1),
+                };
+                if def.class == "NoisyCricket"
+                    && let Some(nb) = noisy_booms.as_deref_mut()
+                {
+                    nb.write(NoisyExplosion(boom));
+                } else {
+                    booms.write(boom);
+                }
+            }
+            commands.entity(entity).try_despawn();
+        }
+    }
+}

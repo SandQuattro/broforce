@@ -1,0 +1,1918 @@
+use super::*;
+
+#[test]
+fn early_roster_audit_parity_brommando_broracus_macbrover_dredd_indiana_ash_bronan() {
+    // 1) Brommando (id=1): slow 0.85s RPG that launches at 150 px/s, accelerates,
+    //    and special launches staggered 4-rocket DrunkRocket barrage.
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[1]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.add_message::<Explosion>();
+    app.add_message::<VfxEvent>();
+    app.add_message::<Sfx>();
+    app.add_systems(
+        Update,
+        (
+            update_special_buffs.after(update_player),
+            update_bullets.after(update_special_buffs),
+        ),
+    );
+    for i in 0..10 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+    assert_eq!(
+        app.world_mut().query::<&Bullet>().iter(app.world()).count(),
+        1,
+        "Brommando RPG fires once in 0.16s (weighty 0.85s cadence, not machine gun)"
+    );
+    // Special launches 1 rocket immediately + 3 staggered rockets over 0.45s.
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    for _ in 0..40 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    let drunks = app
+        .world_mut()
+        .query::<&Bullet>()
+        .iter(app.world())
+        .filter(|b| b.def.class == "DrunkRocket")
+        .count();
+    assert!(
+        drunks >= 3,
+        "Brommando staggered DrunkRocket barrage fires follow-up rockets ({drunks})"
+    );
+
+    // 2) Broracus (id=2): billowing 2-stream short-range flamethrower (120..150 px/s).
+    let mut app2 = flat_test_app();
+    app2.insert_resource(ActiveBroDef(bro_defs::BROS[2]));
+    app2.insert_resource(ActiveSpecialBuffs::default());
+    for i in 0..4 {
+        step_app(
+            &mut app2,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+    let flames: Vec<f32> = app2
+        .world_mut()
+        .query::<&Bullet>()
+        .iter(app2.world())
+        .map(|b| b.vel.x)
+        .collect();
+    assert!(
+        flames.len() >= 2 && flames.iter().all(|&vx| vx > 100.0 && vx < 200.0),
+        "Broracus fires dual short-range flame streams ({flames:?})"
+    );
+
+    // 3) MacBrover (id=5): arcing sticky dynamite (`vy > 80`, `vx ~ 100`).
+    let mut app5 = flat_test_app();
+    app5.insert_resource(ActiveBroDef(bro_defs::BROS[5]));
+    app5.insert_resource(ActiveSpecialBuffs::default());
+    for i in 0..4 {
+        step_app(
+            &mut app5,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+    let dyn_vel = app5
+        .world_mut()
+        .query::<&Bullet>()
+        .iter(app5.world())
+        .next()
+        .expect("dynamite thrown")
+        .vel;
+    assert!(
+        dyn_vel.x > 80.0 && dyn_vel.x < 140.0 && dyn_vel.y > 80.0,
+        "MacBrover arcs dynamite instead of shooting flat 400 px/s ({dyn_vel:?})"
+    );
+
+    // 4) BroDredd (id=7): steerable RemoteRocket turns upward when holding Up!
+    let mut app7 = flat_test_app();
+    app7.insert_resource(ActiveBroDef(bro_defs::BROS[7]));
+    app7.insert_resource(ActiveSpecialBuffs::default());
+    app7.add_message::<Explosion>();
+    app7.add_systems(
+        Update,
+        (
+            update_special_retriggers.before(update_player),
+            update_special_buffs.after(update_player),
+        ),
+    );
+    step_app(
+        &mut app7,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    for _ in 0..16 {
+        step_app(
+            &mut app7,
+            PlayerInput {
+                move_y: 1.0,
+                ..Default::default()
+            },
+        );
+    }
+    let rvel = app7
+        .world_mut()
+        .query::<&Bullet>()
+        .iter(app7.world())
+        .find(|b| b.def.class == "RemoteRocket")
+        .expect("RemoteRocket active")
+        .vel;
+    assert!(
+        rvel.y > 80.0,
+        "holding Up steers BroDredd's RemoteRocket upward ({rvel:?})"
+    );
+
+    // 5) Indiana Brones (id=12): Primary = Whip (Sfx::Whip + FlashStun),
+    //    Special = 800 px/s Magnum (Sfx::Magnum + recoil!).
+    let mut app12 = flat_test_app();
+    app12.insert_resource(ActiveBroDef(bro_defs::BROS[12]));
+    app12.insert_resource(ActiveSpecialBuffs::default());
+    app12.add_message::<FlashStun>();
+    app12.add_message::<Sfx>();
+    let pe12 = app12
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app12.world())
+        .unwrap();
+    let mut sfx12 = Vec::new();
+    for i in 0..4 {
+        step_app(
+            &mut app12,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        sfx12.extend(app12.world_mut().resource_mut::<Messages<Sfx>>().drain());
+    }
+    assert!(
+        sfx12.contains(&Sfx::Whip),
+        "Indiana Brones primary cracks his whip"
+    );
+    step_app(
+        &mut app12,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    sfx12.extend(app12.world_mut().resource_mut::<Messages<Sfx>>().drain());
+    assert!(
+        app12.world().get::<Player>(pe12).unwrap().vel.x < -20.0,
+        "Magnum kicks Indiana backward immediately on PressSpecial"
+    );
+    for _ in 0..4 {
+        step_app(&mut app12, PlayerInput::default());
+        sfx12.extend(app12.world_mut().resource_mut::<Messages<Sfx>>().drain());
+    }
+    assert!(
+        sfx12.contains(&Sfx::Magnum),
+        "Indiana Brones special fires his .44 Magnum"
+    );
+    assert!(
+        app12
+            .world_mut()
+            .query::<&Bullet>()
+            .iter(app12.world())
+            .any(|b| b.vel.x >= 750.0 && b.def.damage == 15 && b.def.explode_range == 0.0),
+        "Magnum slug flies at 800 px/s with exact BulletSnakeBroskin damage=15 and no explosion"
+    );
+
+    // 6) Ash Brolliams (id=13): double-barrel Boomstick fires 2 shots then reloads!
+    let mut app13 = flat_test_app();
+    app13.insert_resource(ActiveBroDef(bro_defs::BROS[13]));
+    app13.insert_resource(ActiveSpecialBuffs::default());
+    app13.add_message::<Sfx>();
+    let mut sfx13 = Vec::new();
+    for i in 0..16 {
+        step_app(
+            &mut app13,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        sfx13.extend(app13.world_mut().resource_mut::<Messages<Sfx>>().drain());
+    }
+    assert!(sfx13.contains(&Sfx::Shotgun));
+    assert!(
+        sfx13.contains(&Sfx::Reload),
+        "Ash reloads after emptying both shotgun barrels"
+    );
+
+    // 7) Bronan (id=17): holding Fire >= 0.55s charges Great-Sword shockwave!
+    let mut app17 = flat_test_app();
+    app17.insert_resource(ActiveBroDef(bro_defs::BROS[17]));
+    app17.insert_resource(ActiveSpecialBuffs::default());
+    app17.add_message::<Explosion>();
+    for i in 0..38 {
+        step_app(
+            &mut app17,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+    step_app(&mut app17, PlayerInput::default());
+    assert!(
+        app17
+            .world_mut()
+            .query::<&Bullet>()
+            .iter(app17.world())
+            .any(|b| b.def.damage >= 18 && b.def.explode_range >= 28.0),
+        "releasing charged Bronan Great-Sword unleashes explosive giant wave"
+    );
+}
+
+#[test]
+fn late_roster_audit_parity_21_to_47() {
+    // 1) ColJamesBrodock (id=21): arcing bouncing Grenade Launcher (NOT shotgun!).
+    let mut app21 = flat_test_app();
+    app21.insert_resource(ActiveBroDef(bro_defs::BROS[21]));
+    app21.insert_resource(ActiveSpecialBuffs::default());
+    app21.add_message::<Sfx>();
+    let mut sfx21 = Vec::new();
+    for i in 0..4 {
+        step_app(
+            &mut app21,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        sfx21.extend(app21.world_mut().resource_mut::<Messages<Sfx>>().drain());
+    }
+    let b21: Vec<_> = app21
+        .world_mut()
+        .query::<&Bullet>()
+        .iter(app21.world())
+        .collect();
+    assert_eq!(b21.len(), 1, "Broddock launches 1 grenade, not 5 pellets");
+    assert!(b21[0].def.gravity >= 350.0 && b21[0].def.explode_range >= 40.0);
+    assert!(sfx21.contains(&Sfx::Cannon));
+
+    // 2) CherryBroling (id=22): mid-air leg machine-gun fires DOWNWARD & hovers!
+    let mut app22 = flat_test_app();
+    app22.insert_resource(ActiveBroDef(bro_defs::BROS[22]));
+    app22.insert_resource(ActiveSpecialBuffs::default());
+    let pe22 = app22
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app22.world())
+        .unwrap();
+    // Lift Cherry into mid-air with downward fall velocity, then hold Fire.
+    {
+        let mut tf = app22.world_mut().get_mut::<Transform>(pe22).unwrap();
+        tf.translation.y = 80.0;
+        let mut p = app22.world_mut().get_mut::<Player>(pe22).unwrap();
+        p.grounded = false;
+        p.vel.y = -40.0;
+    }
+    for i in 0..10 {
+        step_app(
+            &mut app22,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+    assert!(
+        app22
+            .world_mut()
+            .query::<&Bullet>()
+            .iter(app22.world())
+            .any(|b| b.vel.y <= -350.0),
+        "Cherry fires prosthetic leg machine-gun downward in mid-air"
+    );
+
+    // 3) Brodator (id=26): hold Fire >= 0.45s charges high-velocity skewering spear!
+    let mut app26 = flat_test_app();
+    app26.insert_resource(ActiveBroDef(bro_defs::BROS[26]));
+    app26.insert_resource(ActiveSpecialBuffs::default());
+    for i in 0..32 {
+        step_app(
+            &mut app26,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+    step_app(&mut app26, PlayerInput::default());
+    assert!(
+        app26
+            .world_mut()
+            .query::<&Bullet>()
+            .iter(app26.world())
+            .any(|b| b.vel.x >= 540.0 && b.def.damage >= 18 && b.pierce_left >= 8),
+        "charged Brodator spear flies at 560 px/s with damage 18 and 8 pierce"
+    );
+
+    // 4) TheBrocketeer (id=27): holding Jump in mid-air hovers on jetpack!
+    let mut app27 = flat_test_app();
+    app27.insert_resource(ActiveBroDef(bro_defs::BROS[27]));
+    app27.insert_resource(ActiveSpecialBuffs {
+        jetpack_fuel: 1.5,
+        ..Default::default()
+    });
+    app27.add_message::<Sfx>();
+    let pe27 = app27
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app27.world())
+        .unwrap();
+    {
+        let mut tf = app27.world_mut().get_mut::<Transform>(pe27).unwrap();
+        tf.translation.y = 70.0;
+        let mut p = app27.world_mut().get_mut::<Player>(pe27).unwrap();
+        p.grounded = false;
+        p.vel.y = -20.0;
+    }
+    let mut sfx27 = Vec::new();
+    for _ in 0..12 {
+        step_app(
+            &mut app27,
+            PlayerInput {
+                jump_held: true,
+                ..Default::default()
+            },
+        );
+        sfx27.extend(app27.world_mut().resource_mut::<Messages<Sfx>>().drain());
+    }
+    assert!(
+        app27.world().get::<Player>(pe27).unwrap().vel.y > 40.0,
+        "Brocketeer jetpack counters gravity and lifts upward"
+    );
+    assert!(
+        app27.world().resource::<ActiveSpecialBuffs>().jetpack_fuel < 1.4,
+        "jetpack burns fuel while hovering"
+    );
+    assert!(sfx27.contains(&Sfx::Jetpack));
+
+    // 5) DirtyBrory (id=32): 6-shot 750 px/s .44 Magnum then reloads!
+    let mut app32 = flat_test_app();
+    app32.insert_resource(ActiveBroDef(bro_defs::BROS[32]));
+    app32.insert_resource(ActiveSpecialBuffs::default());
+    app32.add_message::<Sfx>();
+    let mut sfx32 = Vec::new();
+    for i in 0..95 {
+        step_app(
+            &mut app32,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        sfx32.extend(app32.world_mut().resource_mut::<Messages<Sfx>>().drain());
+    }
+    assert!(sfx32.contains(&Sfx::Magnum));
+    assert!(
+        sfx32.contains(&Sfx::Reload),
+        "Dirty Brory reloads his 6-shot .44 Magnum cylinder"
+    );
+    assert!(
+        app32
+            .world_mut()
+            .query::<&Bullet>()
+            .iter(app32.world())
+            .any(|b| b.vel.x >= 740.0 && b.def.damage >= 14),
+        "Dirty Brory fires 750 px/s high-impact Magnum slugs"
+    );
+
+    // 6) BurtBrommer (id=37): 1100 px/s .50 cal Elephant Gun + heavy recoil!
+    let mut app37 = flat_test_app();
+    app37.insert_resource(ActiveBroDef(bro_defs::BROS[37]));
+    app37.insert_resource(ActiveSpecialBuffs::default());
+    app37.add_message::<Sfx>();
+    let pe37 = app37
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app37.world())
+        .unwrap();
+    let mut sfx37 = Vec::new();
+    for i in 0..4 {
+        step_app(
+            &mut app37,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        sfx37.extend(app37.world_mut().resource_mut::<Messages<Sfx>>().drain());
+    }
+    assert!(sfx37.contains(&Sfx::Sniper));
+    assert!(
+        app37
+            .world_mut()
+            .query::<&Bullet>()
+            .iter(app37.world())
+            .any(|b| b.vel.x >= 1050.0 && b.def.damage >= 20),
+        "Burt Brommer fires 1100 px/s .50 cal rounds"
+    );
+    assert!(
+        app37.world().get::<Player>(pe37).unwrap().vel.x < -40.0,
+        "Elephant Gun kicks Burt backward"
+    );
+
+    // 7) LeeBroxmas (id=42): 3-knife primary burst + 12-knife 520 px/s Special!
+    let mut app42 = flat_test_app();
+    app42.insert_resource(ActiveBroDef(bro_defs::BROS[42]));
+    app42.insert_resource(ActiveSpecialBuffs::default());
+    for i in 0..4 {
+        step_app(
+            &mut app42,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+    assert_eq!(
+        app42
+            .world_mut()
+            .query::<&Bullet>()
+            .iter(app42.world())
+            .count(),
+        3,
+        "LeeBroxmas throws a 3-knife spread on primary"
+    );
+    step_app(
+        &mut app42,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    for _ in 0..14 {
+        step_app(&mut app42, PlayerInput::default());
+    }
+    assert!(
+        app42
+            .world_mut()
+            .query::<&Bullet>()
+            .iter(app42.world())
+            .count()
+            >= 15,
+        "LeeBroxmas special adds a 12-knife fan"
+    );
+
+    // 8) BroCaesar (id=44): 0.45s minigun spin-up & backward recoil!
+    let mut app44 = flat_test_app();
+    app44.insert_resource(ActiveBroDef(bro_defs::BROS[44]));
+    app44.insert_resource(ActiveSpecialBuffs::default());
+    app44.add_message::<Sfx>();
+    let pe44 = app44
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app44.world())
+        .unwrap();
+    let mut sfx44 = Vec::new();
+    for i in 0..14 {
+        step_app(
+            &mut app44,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        sfx44.extend(app44.world_mut().resource_mut::<Messages<Sfx>>().drain());
+    }
+    assert!(sfx44.contains(&Sfx::MinigunWindup));
+    assert_eq!(
+        app44
+            .world_mut()
+            .query::<&Bullet>()
+            .iter(app44.world())
+            .count(),
+        0,
+        "BroCaesar minigun spins up for 0.45s before firing"
+    );
+    for _ in 0..32 {
+        step_app(
+            &mut app44,
+            PlayerInput {
+                fire_held: true,
+                ..Default::default()
+            },
+        );
+    }
+    assert!(
+        app44
+            .world_mut()
+            .query::<&Bullet>()
+            .iter(app44.world())
+            .count()
+            >= 5,
+        "BroCaesar minigun roars after spin-up"
+    );
+    assert!(
+        app44.world().get::<Player>(pe44).unwrap().vel.x < -30.0,
+        "BroCaesar minigun pushes him backward"
+    );
+}
+
+#[test]
+fn brominator_minigun_spins_up_ejects_shells_and_pushes_backward() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[10]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.add_message::<VfxEvent>();
+    app.add_message::<Sfx>();
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+
+    let mut all_sfx = Vec::new();
+    let mut all_vfx = Vec::new();
+    // First 12 frames (~0.20s < 0.35s wind-up): plays windup SFX, NO bullets yet!
+    for i in 0..12 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        all_sfx.extend(app.world_mut().resource_mut::<Messages<Sfx>>().drain());
+        all_vfx.extend(app.world_mut().resource_mut::<Messages<VfxEvent>>().drain());
+    }
+    assert!(all_sfx.contains(&Sfx::MinigunWindup));
+    assert_eq!(
+        app.world_mut().query::<&Bullet>().iter(app.world()).count(),
+        0,
+        "minigun must spin up for 0.35s before firing bullets"
+    );
+
+    // Hold for another 25 frames (~0.42s): bullets pour out, brass shells eject,
+    // and ramping recoil pushes Brominator backward (`vel.x < -30`)!
+    for _ in 0..25 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                ..Default::default()
+            },
+        );
+        all_sfx.extend(app.world_mut().resource_mut::<Messages<Sfx>>().drain());
+        all_vfx.extend(app.world_mut().resource_mut::<Messages<VfxEvent>>().drain());
+    }
+    let bullets = app.world_mut().query::<&Bullet>().iter(app.world()).count();
+    assert!(
+        bullets >= 6,
+        "spun-up minigun fires rapid stream ({bullets})"
+    );
+    assert!(
+        app.world().get::<Player>(pe).unwrap().vel.x < -30.0,
+        "minigun recoil pushes Brominator backward (vel.x={})",
+        app.world().get::<Player>(pe).unwrap().vel.x
+    );
+    assert!(
+        all_vfx
+            .iter()
+            .any(|e| matches!(e, VfxEvent::ShellCasing { .. })),
+        "minigun ejects brass shell casings"
+    );
+
+    // Release fire: plays MinigunWinddown SFX.
+    step_app(&mut app, PlayerInput::default());
+    all_sfx.extend(app.world_mut().resource_mut::<Messages<Sfx>>().drain());
+    assert!(all_sfx.contains(&Sfx::MinigunWinddown));
+}
+
+#[test]
+fn brobocop_charge_burst_and_targeting_lock_on_volley() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[11]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.add_message::<Explosion>();
+    app.add_message::<VfxEvent>();
+    app.add_message::<Sfx>();
+    app.add_systems(
+        Update,
+        (
+            update_special_retriggers.before(update_player),
+            update_brobocop_targeting.after(update_player),
+        ),
+    );
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    let ppos = app
+        .world()
+        .get::<Transform>(pe)
+        .unwrap()
+        .translation
+        .truncate();
+
+    // 1) Primary Auto-9 charge-up: hold fire for ~0.6s, release -> fires multi-round burst!
+    let mut all_sfx = Vec::new();
+    for i in 0..36 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        all_sfx.extend(app.world_mut().resource_mut::<Messages<Sfx>>().drain());
+    }
+    assert!(all_sfx.contains(&Sfx::BrobocopCharge));
+    assert_eq!(
+        app.world_mut().query::<&Bullet>().iter(app.world()).count(),
+        0,
+        "charging Auto-9 holds shots until release"
+    );
+    for _ in 0..22 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    let burst_bullets = app.world_mut().query::<&Bullet>().iter(app.world()).count();
+    assert!(
+        burst_bullets >= 6,
+        "releasing charged Auto-9 fires rapid multi-round burst ({burst_bullets})"
+    );
+    // Clear primary bullets before testing special.
+    let old: Vec<Entity> = app
+        .world_mut()
+        .query_filtered::<Entity, With<Bullet>>()
+        .iter(app.world())
+        .collect();
+    for e in old {
+        app.world_mut().entity_mut(e).despawn();
+    }
+
+    // 2) Special: spawn a Mook ahead, activate RobrocopTargetingSystem, sweep & lock, then fire!
+    let dummy_gun = app.world_mut().spawn_empty().id();
+    let mook_e = app
+        .world_mut()
+        .spawn((
+            crate::doodads::Mook {
+                vel: Vec2::ZERO,
+                facing: -1.0,
+                grounded: true,
+                frame: 0,
+                frame_counter: 0.0,
+                gun_frame: 0,
+                fire_timer: 1.0,
+                fire_anim: 0.0,
+                alive: true,
+                home_x: ppos.x + 80.0,
+                patrol_dir: -1.0,
+                gun: dummy_gun,
+                stun: 0.0,
+            },
+            Transform::from_xyz(ppos.x + 70.0, ppos.y, 0.0),
+        ))
+        .id();
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    // Let special animation reach frame 4 and sweep crosshair over the Mook.
+    for _ in 0..45 {
+        step_app(&mut app, PlayerInput::default());
+        all_sfx.extend(app.world_mut().resource_mut::<Messages<Sfx>>().drain());
+    }
+    let locked_count = app
+        .world_mut()
+        .query::<&BrobocopTargeting>()
+        .iter(app.world())
+        .next()
+        .map(|t| t.locked.len())
+        .unwrap_or(0);
+    assert!(
+        locked_count >= 1 && all_sfx.contains(&Sfx::TargetLock),
+        "sweeping green crosshair locks onto Mook with TargetLock SFX (locked={locked_count})"
+    );
+    assert!(
+        app.world_mut()
+            .query::<&BrobocopTargetVisual>()
+            .iter(app.world())
+            .count()
+            >= 5,
+        "scan lines, crosshair box, label, and lock bracket spawned"
+    );
+
+    // 2nd Special press triggers FireSpecial immediately without spending extra ammo!
+    let ammo_before = app.world().get::<Player>(pe).unwrap().special_ammo;
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    for _ in 0..8 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    assert_eq!(
+        app.world().get::<Player>(pe).unwrap().special_ammo,
+        ammo_before,
+        "2nd Special press fires locked volley without spending extra ammo"
+    );
+    assert!(
+        app.world_mut().query::<&Bullet>().iter(app.world()).count() >= 1,
+        "Brobocop fires lock-on Auto-9 round straight at locked Mook"
+    );
+    let _ = mook_e;
+}
+
+#[test]
+fn noisy_cricket_fires_invisible_700px_beam_with_heavy_recoil_and_blue_blast() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[8]));
+    app.add_message::<Explosion>();
+    app.add_message::<NoisyExplosion>();
+    app.add_message::<VfxEvent>();
+    app.add_message::<Sfx>();
+    app.add_systems(Update, update_bullets.after(update_player));
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+
+    let mut all_vfx = Vec::new();
+    let mut all_sfx = Vec::new();
+    let mut all_noisy = Vec::new();
+    for i in 0..18 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: i < 3,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        if i == 2 {
+            // Verify recoil kick and invisible 700 px/s carrier right after firing!
+            let p = app.world().get::<Player>(pe).unwrap();
+            assert!(
+                p.vel.x < -120.0 && p.vel.y > 80.0 && !p.grounded,
+                "Noisy Cricket blasts Bro in Black backward and upward (vel={:?})",
+                p.vel
+            );
+            let mut bq = app.world_mut().query::<(&Bullet, &Sprite)>();
+            let (b, sp) = bq.iter(app.world()).next().expect("NoisyCricket spawned");
+            assert_eq!(b.def.class, "NoisyCricket");
+            assert!(
+                (b.vel.x - 700.0).abs() < 1.0,
+                "exact 700 px/s speed ({})",
+                b.vel.x
+            );
+            assert_eq!(
+                sp.color,
+                Color::NONE,
+                "MeshRenderer disabled: no rocket sprite drawn"
+            );
+        }
+        all_vfx.extend(app.world_mut().resource_mut::<Messages<VfxEvent>>().drain());
+        all_sfx.extend(app.world_mut().resource_mut::<Messages<Sfx>>().drain());
+        all_noisy.extend(
+            app.world_mut()
+                .resource_mut::<Messages<NoisyExplosion>>()
+                .drain(),
+        );
+    }
+    assert!(all_sfx.contains(&Sfx::NoisyCricket));
+    assert!(
+        all_vfx
+            .iter()
+            .any(|e| matches!(e, VfxEvent::NoisyMuzzleKick { .. })),
+        "muzzle kick VFX emitted"
+    );
+    let beam_segs = all_vfx
+        .iter()
+        .filter(|e| matches!(e, VfxEvent::NoisyBeamSegment { .. }))
+        .count();
+    assert!(
+        beam_segs >= 5,
+        "continuous 16px sine-wave beam segments along flight ({beam_segs})"
+    );
+    assert!(
+        !all_noisy.is_empty(),
+        "NoisyCricket detonates into a blue plasma NoisyExplosion"
+    );
+}
+
+#[test]
+fn chasm_fall_kills_hero_and_special_blocks_fire() {
+    let mut app = flat_test_app();
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut().entity_mut(pe).insert(PlayerLife::default());
+    // Start special throw while also holding fire: primary gun must not fire.
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            fire_held: true,
+            fire_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        app.world_mut().query::<&Bullet>().iter(app.world()).count(),
+        0
+    );
+    // BroInBlack (`Brononymous`, id=8): primary is Noisy Cricket (explosive + recoil!),
+    // and special is Neuralyzer (wide stun + white flash!).
+    app.world_mut()
+        .entity_mut(pe)
+        .get_mut::<Player>()
+        .unwrap()
+        .using_special = false;
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[8]));
+    app.insert_resource(crate::flow::ScreenFlash::default());
+    app.add_message::<FlashStun>();
+    for i in 0..3 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+    assert!(
+        app.world().get::<Player>(pe).unwrap().vel.x < -50.0,
+        "Noisy Cricket primary kicks BroInBlack backward"
+    );
+    assert!(
+        app.world_mut()
+            .query::<&Bullet>()
+            .iter(app.world())
+            .any(|b| b.def.class == "NoisyCricket" && b.def.explode_range >= 25.0),
+        "Noisy Cricket spawns an explosive primary shot"
+    );
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert!(app.world().get::<Player>(pe).unwrap().using_special);
+    let mut neural_stuns = Vec::new();
+    for _ in 0..16 {
+        step_app(&mut app, PlayerInput::default());
+        neural_stuns.extend(
+            app.world_mut()
+                .resource_mut::<Messages<FlashStun>>()
+                .drain(),
+        );
+    }
+    assert!(
+        app.world().resource::<crate::flow::ScreenFlash>().timer > 0.0,
+        "Neuralyzer triggers bright screen flash"
+    );
+    assert_eq!(neural_stuns.len(), 1, "Neuralyzer emits a stun pulse");
+    assert!(neural_stuns[0].radius >= 120.0);
+    // Falling into a bottomless chasm kills the hero via PlayerLife.
+    app.world_mut()
+        .entity_mut(pe)
+        .get_mut::<Transform>()
+        .unwrap()
+        .translation
+        .y = -TILE * 4.0 + SPRITE_OFFSET_Y;
+    step_app(&mut app, PlayerInput::default());
+    assert!(app.world().get::<PlayerLife>(pe).unwrap().dead);
+}
+
+#[test]
+fn up_key_on_wall_starts_knife_climb_without_wall_kick() {
+    let mut grid = TerrainGrid {
+        width: 8,
+        height: 8,
+        cells: vec![vec![0; 8]; 8],
+        back: vec![vec![0; 8]; 8],
+        ..default()
+    };
+    grid.cells[0].fill(1);
+    for row in &mut grid.cells[1..7] {
+        row[4] = 1; // vertical wall at x=64 (left edge 56)
+    }
+    // Start airborne flush against the wall with a stale high frame (> 8).
+    let mut app = app_with_grid(grid, Vec2::new(51.0, 40.0));
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut()
+        .entity_mut(pe)
+        .get_mut::<Player>()
+        .unwrap()
+        .frame = 12;
+    // Simulate pressing W/ArrowUp + Right (jump_just_pressed = true,
+    // jump_button_just_pressed = false, move_y = 1.0).
+    step_app(
+        &mut app,
+        PlayerInput {
+            move_x: 1.0,
+            move_y: 1.0,
+            jump_just_pressed: true,
+            jump_button_just_pressed: false,
+            jump_held: true,
+            ..Default::default()
+        },
+    );
+    let (p, _) = player_full(&mut app);
+    assert_eq!(
+        p.action,
+        Action::WallClimb,
+        "pressing Up against a wall climbs instead of wall-kicking"
+    );
+    assert!(
+        p.frame >= 0 && p.frame <= 1,
+        "frame reset cleanly on climb entry"
+    );
+    assert!(
+        p.last_knife_stab_y > 50.0,
+        "last_knife_stab_y initialized to wall height ({})",
+        p.last_knife_stab_y
+    );
+}
+
+#[test]
+fn knife_melee_plays_row_10_spawns_hitbox_and_breaks_adjacent_wood() {
+    let mut grid = TerrainGrid {
+        width: 8,
+        height: 6,
+        cells: vec![vec![0; 8]; 6],
+        back: vec![vec![0; 8]; 6],
+        ..default()
+    };
+    grid.cells[0].fill(1);
+    grid.cells[1][4] = 18; // wooden block at x=64 (left edge 56), HP=3
+    let hp = TerrainHealth::from_grid(&grid);
+    let mut app = app_with_grid(grid, Vec2::new(48.0, 8.0));
+    app.insert_resource(hp);
+    app.insert_resource(crate::terrain::TerrainDirty::default());
+    app.add_message::<Sfx>();
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut()
+        .entity_mut(pe)
+        .insert(PlayerMelee::default());
+
+    // Trigger melee slash (`V`) and step to peak of swing.
+    step_app(
+        &mut app,
+        PlayerInput {
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let rect = app.world().get::<Sprite>(pe).unwrap().rect.unwrap();
+    assert_eq!(rect.min.y, 10.0 * 32.0, "melee uses row 10 slash frames");
+    for _ in 0..5 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    assert_eq!(
+        app.world_mut().query::<&Bullet>().iter(app.world()).count(),
+        1,
+        "melee spawns wide slash hitbox"
+    );
+    assert_eq!(
+        app.world().resource::<TerrainGrid>().raw(4, 1),
+        0,
+        "knife slash breaks adjacent 3-HP wood block"
+    );
+    assert!(app.world().resource::<crate::terrain::TerrainDirty>().0);
+}
+
+#[test]
+fn bullets_erode_and_destroy_dirt_and_bridge_blocks() {
+    use std::time::Duration;
+    let mut grid = TerrainGrid {
+        width: 8,
+        height: 5,
+        cells: vec![vec![0; 8]; 5],
+        back: vec![vec![0; 8]; 5],
+        ..default()
+    };
+    grid.cells[1][4] = 1; // dirt (HP = 4)
+    grid.cells[2][4] = 4; // bridge (HP = 3)
+    let hp = TerrainHealth::from_grid(&grid);
+    let mut app = App::new();
+    app.add_message::<Explosion>();
+    app.add_message::<FlashStun>();
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+    app.insert_resource(Time::<()>::default());
+    app.insert_resource(grid);
+    app.insert_resource(hp);
+    app.insert_resource(crate::terrain::TerrainDirty::default());
+    app.add_systems(
+        Update,
+        (
+            |mut time: ResMut<Time>| {
+                time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+            },
+            update_bullets,
+        )
+            .chain(),
+    );
+    let shoot = |app: &mut App, y: f32| {
+        app.world_mut().spawn((
+            Bullet {
+                vel: Vec2::new(400.0, 0.0),
+                life: 0.45,
+                anim_time: 0.0,
+                def: bro_defs::BROS[0].projectile, // damage = 1
+                pierce_left: 1,
+                hit_cooldown: 0.0,
+            },
+            Sprite::default(),
+            Transform::from_xyz(50.0, y, 0.0),
+        ));
+        for _ in 0..3 {
+            app.update();
+        }
+    };
+    // 3 bullets chip dirt (HP 4 -> 1), 4th destroys it.
+    for _ in 0..3 {
+        shoot(&mut app, 16.0);
+    }
+    assert_eq!(app.world().resource::<TerrainGrid>().raw(4, 1), 1);
+    shoot(&mut app, 16.0);
+    assert_eq!(app.world().resource::<TerrainGrid>().raw(4, 1), 0);
+    // 3 bullets destroy bridge (HP = 3).
+    for _ in 0..3 {
+        shoot(&mut app, 32.0);
+    }
+    assert_eq!(app.world().resource::<TerrainGrid>().raw(4, 2), 0);
+    assert!(app.world().resource::<crate::terrain::TerrainDirty>().0);
+}
+
+#[test]
+fn unique_bro_specials_replace_generic_grenade() {
+    // Brommando (id=1) fires a 4-rocket barrage, NOT a grenade.
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[1]));
+    app.insert_resource(TimeSlow::default());
+    app.add_message::<Explosion>();
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    for _ in 0..20 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    assert_eq!(
+        app.world_mut()
+            .query::<&Grenade>()
+            .iter(app.world())
+            .count(),
+        0,
+        "Brommando special does not throw a generic grenade"
+    );
+    assert_eq!(
+        app.world_mut().query::<&Bullet>().iter(app.world()).count(),
+        4,
+        "Brommando special fires a 4-rocket salvo"
+    );
+
+    // TimeBro (id=19) activates bullet-time TimeSlow.
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[19]));
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    for _ in 0..20 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    assert!(
+        app.world().resource::<TimeSlow>().timer > 2.5,
+        "TimeBro activates slow-motion"
+    );
+
+    // Brocketeer (id=27) rocket-jumps upward and blasts below boots.
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[27]));
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let mut peak_y = 0.0_f32;
+    for _ in 0..25 {
+        step_app(&mut app, PlayerInput::default());
+        peak_y = peak_y.max(player_state(&mut app).0.y);
+    }
+    assert!(
+        peak_y > 40.0,
+        "Brocketeer jetpack launches high (peak_y={peak_y})"
+    );
+}
+
+#[test]
+fn all_48_bros_have_authentic_specials_and_extracted_sprites() {
+    let root = crate::assets::local_assets_dir();
+    if !root.join("special/0.rgba").exists() {
+        return;
+    }
+    assert_eq!(bro_defs::BROS.len(), 48);
+    for b in bro_defs::BROS {
+        assert_ne!(
+            b.special.class, "None",
+            "bro {} ({}) must have a real special class",
+            b.id, b.name
+        );
+        if let Some(rel) = b.special.sprite {
+            let (w, h, _) = crate::assets::read_rgba_file(&root.join(rel))
+                .unwrap_or_else(|e| panic!("missing special sprite for {}: {e}", b.name));
+            assert!(w > 0 && h > 0);
+        }
+    }
+    for aux in [
+        "bros/10_metal_body.rgba",
+        "bros/10_metal_gun.rgba",
+        "props/avatar_10_metal.rgba",
+        "props/avatar_13_bloody.rgba",
+        "special/25_teargas.rgba",
+        "bros/26_stealth_body.rgba",
+        "bros/26_stealth_gun.rgba",
+    ] {
+        let (w, h, _) = crate::assets::read_rgba_file(&root.join(aux))
+            .unwrap_or_else(|e| panic!("missing auxiliary special texture {aux}: {e}"));
+        assert!(w > 0 && h > 0);
+    }
+}
+
+#[test]
+fn authentic_special_mechanics_turkey_boomerang_telefrag_rc_buggy_and_bond() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.insert_resource(crate::flow::ScreenFlash::default());
+    app.add_message::<Explosion>();
+    app.add_message::<FlashStun>();
+    app.add_message::<FreezePulse>();
+    app.add_systems(
+        Update,
+        (
+            update_special_retriggers.before(update_player),
+            update_bullets.after(update_player),
+            update_grenades.after(update_player),
+            update_rc_cars.after(update_player),
+            update_teleport_fx.after(update_player),
+        ),
+    );
+
+    // 1. MacBrover (5): throws Turkey decoy, 2nd press detonates it early without spending extra ammo.
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[5]));
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut().get_mut::<Player>(pe).unwrap().special_ammo = 3;
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    for _ in 0..18 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    assert_eq!(app.world().get::<Player>(pe).unwrap().special_ammo, 2);
+    assert_eq!(
+        app.world_mut()
+            .query::<&Grenade>()
+            .iter(app.world())
+            .filter(|g| g.def.class == "SachelPackTurkey")
+            .count(),
+        1,
+        "MacBrover spawns a SachelPackTurkey grenade decoy"
+    );
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        app.world_mut()
+            .query::<&Grenade>()
+            .iter(app.world())
+            .count(),
+        0,
+        "2nd Special press detonates MacBrover's turkey immediately"
+    );
+    assert_eq!(
+        app.world().get::<Player>(pe).unwrap().special_ammo,
+        2,
+        "detonating turkey does not spend extra ammo"
+    );
+
+    // 2. Snake (9): 2nd Special press teleports Snake to an active HologramDecoy!
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[9]));
+    app.world_mut().spawn((
+        HologramDecoy { timer: 4.0 },
+        Transform::from_xyz(180.0, 48.0, 0.0),
+    ));
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let snake_x = app.world().get::<Transform>(pe).unwrap().translation.x;
+    assert!(
+        (snake_x - 180.0).abs() < 2.0,
+        "Snake teleports directly to active hologram decoy (x={snake_x})"
+    );
+
+    // 3. BroMax (23): Boomerang flies out, reverses, and is caught!
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[23]));
+    app.world_mut().get_mut::<Player>(pe).unwrap().special_ammo = 3;
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let mut saw_out = false;
+    let mut saw_return = false;
+    for _ in 0..80 {
+        step_app(&mut app, PlayerInput::default());
+        for b in app.world_mut().query::<&Bullet>().iter(app.world()) {
+            if b.def.class == "Boomerang" {
+                if b.vel.x > 0.0 {
+                    saw_out = true;
+                }
+                if b.vel.x < 0.0 {
+                    saw_return = true;
+                }
+            }
+        }
+    }
+    assert!(
+        saw_out && saw_return,
+        "BroMax boomerang flies out and returns"
+    );
+
+    // 4. SethBrondle (38): TeleFrag teleports hero forward & emits blast!
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[38]));
+    let before_x = player_state(&mut app).0.x;
+    app.world_mut()
+        .resource_mut::<Messages<Explosion>>()
+        .clear();
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let mut saw_tele_boom = false;
+    for _ in 0..18 {
+        step_app(&mut app, PlayerInput::default());
+        if app
+            .world_mut()
+            .resource_mut::<Messages<Explosion>>()
+            .drain()
+            .next()
+            .is_some()
+        {
+            saw_tele_boom = true;
+        }
+    }
+    let after_x = player_state(&mut app).0.x;
+    assert!(
+        after_x > before_x + 48.0,
+        "SethBrondle TeleFrag teleports forward ({before_x} -> {after_x})"
+    );
+    assert!(saw_tele_boom, "TeleFrag emits explosion at arrival");
+
+    // 5. BronnarJensen (43): spawns RC explosive buggy that drives along terrain!
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[43]));
+    app.world_mut().get_mut::<Player>(pe).unwrap().special_ammo = 3;
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    for _ in 0..20 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    let car_x0 = app
+        .world_mut()
+        .query::<(&RemoteControlCar, &Transform)>()
+        .iter(app.world())
+        .next()
+        .expect("BronnarJensen spawns RC buggy")
+        .1
+        .translation
+        .x;
+    for _ in 0..15 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    let car_x1 = app
+        .world_mut()
+        .query::<(&RemoteControlCar, &Transform)>()
+        .iter(app.world())
+        .next()
+        .expect("RC buggy still driving")
+        .1
+        .translation
+        .x;
+    assert!(
+        car_x1 > car_x0 + 15.0,
+        "RC buggy drives forward along terrain"
+    );
+
+    // 6. DoubleBroSeven (25): cycles 4 spy gadgets across consecutive uses!
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[25]));
+    app.world_mut().get_mut::<Player>(pe).unwrap().special_ammo = 4;
+    app.world_mut()
+        .resource_mut::<ActiveSpecialBuffs>()
+        .bond_gadget = 0;
+    for expected_next in [1u8, 2, 3, 0] {
+        step_app(
+            &mut app,
+            PlayerInput {
+                special_just_pressed: true,
+                ..Default::default()
+            },
+        );
+        for _ in 0..18 {
+            step_app(&mut app, PlayerInput::default());
+        }
+        assert_eq!(
+            app.world().resource::<ActiveSpecialBuffs>().bond_gadget,
+            expected_next
+        );
+    }
+}
+
+#[test]
+fn e2e_real_level1a_chew_1tile_tunnel_through_cliff_and_walk_through() {
+    let path = crate::assets::local_assets_dir().join("levels/level1a.full");
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return;
+    };
+    let level = crate::level::parse_level(&text).expect("level1a parses");
+    let grid = TerrainGrid::from_level(&level);
+    let hp = TerrainHealth::from_grid(&grid);
+    // Start just before the Level1a dirt cliff (col 22, row 10 top y=168).
+    let mut app = app_with_grid(grid, Vec2::new(22.0 * TILE, 168.0));
+    app.insert_resource(hp);
+    app.insert_resource(crate::terrain::TerrainDirty::default());
+    app.add_message::<Explosion>();
+    app.add_message::<FlashStun>();
+    app.add_systems(Update, update_bullets.after(update_player));
+
+    // Hold Right + Fire: Rambro must chew a 1-tile tunnel through cols 23..=38
+    // and walk all the way through to the checkpoint clearing at col 40+!
+    for i in 0..520 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                move_x: 1.0,
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+    let (pos, grounded, _) = player_state(&mut app);
+    assert!(
+        pos.x > 39.0 * TILE,
+        "Rambro must chew through the 16-tile dirt cliff and emerge at col 40+ (got x={:.1}, col={:.1})",
+        pos.x,
+        pos.x / TILE
+    );
+    assert!(
+        grounded,
+        "standing cleanly on the floor after exiting tunnel"
+    );
+}
+
+#[test]
+fn e2e_real_level1a_knife_climb_first_cliff_to_ladder() {
+    let path = crate::assets::local_assets_dir().join("levels/level1a.full");
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return;
+    };
+    let level = crate::level::parse_level(&text).expect("level1a parses");
+    let grid = TerrainGrid::from_level(&level);
+    // Stand at col 22 on row 10 (y=168), jump against the 6-tile cliff at col 23 (rows 11..16, top y=264).
+    let mut app = app_with_grid(grid, Vec2::new(22.0 * TILE, 168.0));
+    // Settle onto ground first.
+    for _ in 0..4 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    // Jump into the cliff face while holding Right + Up.
+    step_app(
+        &mut app,
+        PlayerInput {
+            move_x: 1.0,
+            move_y: 1.0,
+            jump_just_pressed: true,
+            jump_button_just_pressed: false,
+            jump_held: true,
+            ..Default::default()
+        },
+    );
+    let mut max_y = 168.0_f32;
+    for _ in 0..260 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                move_x: 1.0,
+                move_y: 1.0,
+                jump_held: true,
+                ..Default::default()
+            },
+        );
+        let (pos, _, _) = player_state(&mut app);
+        max_y = max_y.max(pos.y);
+        if pos.y >= 263.5 && pos.x >= 23.0 * TILE {
+            break;
+        }
+    }
+    let (pos, _, _) = player_state(&mut app);
+    assert!(
+        max_y >= 263.5,
+        "knife wall-climb must scale the 6-tile cliff to y=264 (max_y={max_y:.1}, final={pos:?})"
+    );
+}
+
+#[test]
+fn e2e_real_level1a_fortress_ladders_reach_satan_roof() {
+    let path = crate::assets::local_assets_dir().join("levels/level1a.full");
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return;
+    };
+    let level = crate::level::parse_level(&text).expect("level1a parses");
+    let grid = TerrainGrid::from_level(&level);
+    // Verify each fortress ladder climbs cleanly onto its upper platform:
+    // c57 (rows 18..20 -> y=328), c46 (rows 21..23 -> y=376), c60 (rows 24..26 -> y=424 Satan roof).
+    for (col, start_y, target_y, exit_left) in [
+        (57.0, 280.0, 328.0, true),
+        (46.0, 328.0, 376.0, false),
+        (60.0, 376.0, 424.0, true),
+    ] {
+        let mut app = app_with_grid(grid.clone(), Vec2::new(col * TILE, start_y));
+        for _ in 0..80 {
+            step_app(&mut app, hold(true, false, false, false));
+        }
+        let mut landed = false;
+        for _ in 0..140 {
+            step_app(&mut app, hold(true, false, exit_left, !exit_left));
+            let (pos, grounded, on_ladder) = player_state(&mut app);
+            if grounded && !on_ladder && (pos.y - target_y).abs() < 0.5 {
+                landed = true;
+                break;
+            }
+        }
+        assert!(
+            landed,
+            "ladder col {col} must step cleanly onto floor y={target_y}"
+        );
+    }
+}
+
+#[test]
+fn shotgun_spread_and_bullet_grazing_chip_above_and_below() {
+    let mut grid = TerrainGrid {
+        width: 10,
+        height: 8,
+        cells: vec![vec![0; 10]; 8],
+        back: vec![vec![0; 10]; 8],
+        ..default()
+    };
+    grid.cells[0].fill(1);
+    grid.cells[1].fill(1);
+    for row in &mut grid.cells[2..=5] {
+        row[5..=8].fill(1);
+    }
+    let hp = TerrainHealth::from_grid(&grid);
+    // Stand on top of row 1 (y = 24.0), shooting right into the dirt wall at col 5.
+    let mut app = app_with_grid(grid, Vec2::new(2.0 * TILE, 24.0));
+    app.insert_resource(hp);
+    app.insert_resource(crate::terrain::TerrainDirty::default());
+    app.insert_resource(crate::terrain::PendingBlockCollapse::default());
+    app.add_message::<Explosion>();
+    app.add_systems(
+        Update,
+        (
+            update_bullets.after(update_player),
+            crate::terrain::update_block_collapse.after(update_bullets),
+        ),
+    );
+
+    // 1. Brodell Walker (id=3) fires a 5-pellet vertical shotgun spread.
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[3]));
+    for i in 0..4 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+    let pellets = app.world_mut().query::<&Bullet>().iter(app.world()).count();
+    assert!(
+        pellets >= 5,
+        "Brodell Walker fires a multi-pellet shotgun fan (got {pellets})"
+    );
+
+    // 2. Sustained rifle fire (Rambro) into the wall chews chunks both on
+    // the aim row (row 2) AND grazes/crumbles adjacent rows (row 1 or row 3).
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[0]));
+    for _ in 0..90 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                ..Default::default()
+            },
+        );
+    }
+    let g = app.world().resource::<TerrainGrid>();
+    let hp_res = app.world().resource::<TerrainHealth>();
+    assert_eq!(g.raw(5, 2), 0, "aim row dirt at (5, 2) destroyed");
+    let neighbor_affected = g.raw(5, 3) == 0
+        || g.raw(5, 1) == 0
+        || hp_res.hp[3][5] < crate::terrain::initial_cell_hp(1)
+        || hp_res.hp[1][5] < crate::terrain::initial_cell_hp(1);
+    assert!(
+        neighbor_affected,
+        "sustained fire must also chip/crumble cells above or below the aim line"
+    );
+}
+
+#[test]
+fn indiana_whip_windup_wall_clip_deflect_and_terrain_chip() {
+    // Dirt floor on rows 0..=1, solid dirt wall at col 5 (x=80, left face x=72)
+    // on rows 2..=5. Indiana stands at col 2 (x=32, y=24), 40 px from the wall.
+    let mut grid = TerrainGrid {
+        width: 10,
+        height: 8,
+        cells: vec![vec![0; 10]; 8],
+        back: vec![vec![0; 10]; 8],
+        ..default()
+    };
+    grid.cells[0].fill(1);
+    grid.cells[1].fill(1);
+    for row in &mut grid.cells[2..=5] {
+        row[5..=8].fill(1);
+    }
+    let hp = TerrainHealth::from_grid(&grid);
+    let init_hp = hp.hp[2][5];
+    let mut app = app_with_grid(grid, Vec2::new(2.0 * TILE, 24.0));
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[12]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.insert_resource(hp);
+    app.insert_resource(crate::terrain::TerrainDirty::default());
+    app.insert_resource(crate::terrain::PendingBridgeCollapse::default());
+    app.insert_resource(crate::terrain::PendingBlockCollapse::default());
+    app.insert_resource(CameraShake::default());
+    app.add_message::<FlashStun>();
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+    app.add_systems(Update, update_special_buffs.after(update_player));
+    app.world_mut()
+        .spawn((GunVisual, Sprite::default(), Transform::default()));
+
+    // Let Indiana settle grounded on row 1 (y=24).
+    for _ in 0..8 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    let (p_start, _) = player_full(&mut app);
+    assert!(p_start.grounded);
+
+    // Spawn an incoming enemy bullet halfway between Indiana and the wall.
+    let ebullet = app
+        .world_mut()
+        .spawn((
+            crate::doodads::EnemyBullet {
+                vel: Vec2::new(-180.0, 0.0),
+                life: 1.0,
+            },
+            Transform::from_xyz(56.0, 32.0, Z_BULLET),
+        ))
+        .id();
+
+    // Press Fire (2 ticks to clear `GUN_ANIM_STEP` pre-warm) -> enters 8-frame 64×64 whip windup.
+    for i in 0..3 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+    let b_wind = app.world().resource::<ActiveSpecialBuffs>();
+    assert_eq!(b_wind.whip_phase, WhipPhase::Windup);
+    assert!(b_wind.whip_gun_frame >= 6);
+    let gun_sprite = app
+        .world_mut()
+        .query_filtered::<&Sprite, With<GunVisual>>()
+        .single(app.world())
+        .unwrap();
+    let rect = gun_sprite.rect.expect("whip windup sets 64x64 rect");
+    assert!(
+        (rect.height() - 64.0).abs() < 0.01 && (rect.min.y - 64.0).abs() < 0.01,
+        "whip windup uses y=64..128 64x64 row from 12_gun.rgba (got {rect:?})"
+    );
+
+    // Advance through frames 7 -> 0 (0.16s = ~10 frames at 1/60s) to trigger
+    // `StartWhip` (frame 2) and `UseWhip` (frame 0).
+    let mut saw_whip_hitboxes = false;
+    let mut max_hitbox_x = 0.0_f32;
+    for _ in 0..14 {
+        step_app(&mut app, PlayerInput::default());
+        for (bul, tf) in app
+            .world_mut()
+            .query::<(&Bullet, &Transform)>()
+            .iter(app.world())
+        {
+            if bul.def.damage == 5 {
+                saw_whip_hitboxes = true;
+                max_hitbox_x = max_hitbox_x.max(tf.translation.x);
+            }
+        }
+    }
+
+    let b_end = app.world().resource::<ActiveSpecialBuffs>();
+    assert_eq!(b_end.whip_phase, WhipPhase::Inactive);
+    assert_eq!(b_end.whip_hit_cell, Some((5, 2)));
+    assert!(
+        b_end.whip_hit_point.x <= 73.0,
+        "whip raycast must clip at wall face x=72 (got x={})",
+        b_end.whip_hit_point.x
+    );
+    assert!(saw_whip_hitboxes, "whip crack spawns damage=5 hitboxes");
+    assert!(
+        max_hitbox_x <= 73.0,
+        "whip hitboxes must not pierce past the wall (max_x={max_hitbox_x})"
+    );
+    let hp_after = app.world().resource::<TerrainHealth>().hp[2][5];
+    assert_eq!(
+        hp_after,
+        init_hp - 2,
+        "whip crack deals exact damage=2 to struck terrain cell"
+    );
+    // Enemy bullet in the whip span was deflected by `update_special_buffs`
+    // (despawned as an enemy bullet and replaced by a reflected friendly bullet)!
+    assert!(
+        app.world()
+            .get::<crate::doodads::EnemyBullet>(ebullet)
+            .is_none(),
+        "whip crack must deflect (despawn) incoming enemy bullets along the whip span"
+    );
+    assert!(
+        app.world_mut()
+            .query::<&Bullet>()
+            .iter(app.world())
+            .any(|b| b.vel.x > 100.0 && b.def.damage != 5),
+        "deflected enemy bullet spawns a reflected player projectile"
+    );
+}
+
+#[test]
+fn indiana_midair_whip_grapples_ceiling_swings_and_launches_on_release() {
+    // Open canyon: floor on row 0, overhead ceiling block at col 6, row 7 (x=96, y=112).
+    let mut grid = TerrainGrid {
+        width: 14,
+        height: 10,
+        cells: vec![vec![0; 14]; 10],
+        back: vec![vec![0; 14]; 10],
+        ..default()
+    };
+    grid.cells[0].fill(1);
+    grid.cells[7][5..=8].fill(1);
+    // Start Indiana airborne at (x=48, y=56), below and left of the ceiling ledge.
+    let mut app = app_with_grid(grid, Vec2::new(48.0, 56.0));
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[12]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.insert_resource(CameraShake::default());
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+    app.add_systems(Update, update_special_buffs.after(update_player));
+    app.world_mut()
+        .spawn((GunVisual, Sprite::default(), Transform::default()));
+
+    // Hold Fire in mid-air -> windup reaches frame 2 -> TryAttachToBlock latches onto ceiling!
+    let mut attached = false;
+    for i in 0..16 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                move_x: 1.0,
+                ..Default::default()
+            },
+        );
+        if app.world().resource::<ActiveSpecialBuffs>().whip_phase == WhipPhase::Attached {
+            attached = true;
+            break;
+        }
+    }
+    assert!(
+        attached,
+        "mid-air Fire below overhead ceiling must latch Indiana's whip"
+    );
+    let (x_at_attach, y_at_attach) = {
+        let (pos, _, _) = player_state(&mut app);
+        (pos.x, pos.y)
+    };
+    let anchor_cell = app
+        .world()
+        .resource::<ActiveSpecialBuffs>()
+        .whip_hit_cell
+        .expect("attached whip tracks anchor cell");
+    assert_eq!(anchor_cell.1, 7, "latched onto ceiling row 7");
+
+    // Keep holding Fire + Right to swing across the gap for ~0.45s.
+    for _ in 0..27 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                move_x: 1.0,
+                ..Default::default()
+            },
+        );
+    }
+    assert_eq!(
+        app.world().resource::<ActiveSpecialBuffs>().whip_phase,
+        WhipPhase::Attached
+    );
+    let (pos_swing, grounded_swing, _) = player_state(&mut app);
+    assert!(!grounded_swing, "Indiana stays airborne while swinging");
+    assert!(
+        pos_swing.x > x_at_attach + 16.0,
+        "pendulum swing moves Indiana horizontally across gap (from {x_at_attach} to {})",
+        pos_swing.x
+    );
+    assert!(
+        pos_swing.y > 16.0 && (pos_swing.y - y_at_attach).abs() < 80.0,
+        "whip holds Indiana suspended instead of falling to floor (y={})",
+        pos_swing.y
+    );
+
+    // Release Fire -> detaches with tangential launch velocity!
+    step_app(&mut app, PlayerInput::default());
+    assert_eq!(
+        app.world().resource::<ActiveSpecialBuffs>().whip_phase,
+        WhipPhase::Inactive
+    );
+    let (p_launch, _) = player_full(&mut app);
+    assert!(
+        p_launch.vel.length() > 40.0,
+        "releasing Fire launches Indiana tangentially (vel={:?})",
+        p_launch.vel
+    );
+
+    // Re-attach and destroy the anchor cell -> must auto-detach!
+    {
+        let mut b = app.world_mut().resource_mut::<ActiveSpecialBuffs>();
+        b.whip_phase = WhipPhase::Attached;
+        b.whip_attach_cell = Some(anchor_cell);
+        b.whip_hit_cell = Some(anchor_cell);
+        b.whip_hit_point = Vec2::new(anchor_cell.0 as f32 * TILE, anchor_cell.1 as f32 * TILE);
+        b.whip_range = 64.0;
+    }
+    app.world_mut().resource_mut::<TerrainGrid>().cells[anchor_cell.1][anchor_cell.0] = 0;
+    step_app(
+        &mut app,
+        PlayerInput {
+            fire_held: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        app.world().resource::<ActiveSpecialBuffs>().whip_phase,
+        WhipPhase::Inactive,
+        "destroying the anchored ceiling block must detach the whip"
+    );
+}
+
+#[test]
+fn indiana_magnum_special_fires_instantly_without_explosion_even_while_swinging() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[12]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.insert_resource(CameraShake::default());
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+
+    // Put Indiana in an active grapple swing to verify `.44 Magnum` fires
+    // mid-swing without freezing or detaching!
+    {
+        let mut b = app.world_mut().resource_mut::<ActiveSpecialBuffs>();
+        b.whip_phase = WhipPhase::Attached;
+        b.whip_hit_cell = None;
+        b.whip_hit_point = Vec2::new(80.0, 120.0);
+        b.whip_range = 72.0;
+        b.whip_angle = -0.3;
+    }
+
+    let ammo_before = player_full(&mut app).0.special_ammo;
+    step_app(
+        &mut app,
+        PlayerInput {
+            fire_held: true,
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+
+    let (p, _) = player_full(&mut app);
+    assert!(
+        !p.using_special,
+        "Indiana's .44 Magnum special fires immediately without entering grenade-throw state"
+    );
+    assert_eq!(p.special_ammo, ammo_before - 1);
+    assert_eq!(p.gun_frame, 3, "revolver recoil frame set to 3");
+    assert_eq!(
+        app.world().resource::<ActiveSpecialBuffs>().whip_phase,
+        WhipPhase::Attached,
+        "shooting .44 Magnum mid-swing keeps whip attached"
+    );
+    let bullets: Vec<&Bullet> = app
+        .world_mut()
+        .query::<&Bullet>()
+        .iter(app.world())
+        .collect();
+    assert_eq!(bullets.len(), 1);
+    assert_eq!(bullets[0].def.damage, 15);
+    assert_eq!(bullets[0].def.explode_range, 0.0);
+    assert!(bullets[0].vel.x.abs() >= 799.0);
+    assert!(bullets[0].pierce_left >= 8);
+}
