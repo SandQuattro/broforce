@@ -12,8 +12,10 @@ use crate::assets::{
     HudSprites, L1Background, L1TerrainSprites, PlayerSprites, local_assets_dir, read_rgba_file,
     rgba_to_image,
 };
+use crate::audio::{HeliLoopAudio, MusicPlayer, MusicState, MusicTrack, Sfx};
 use crate::cutscene::{CutsceneQueue, CutsceneState};
 use crate::doodads::{DoodadSprites, spawn_doodads};
+use crate::extraction::ExtractionState;
 use crate::hud::spawn_hud;
 use crate::intro::{GoClips, spawn_intro};
 use crate::level::LevelData;
@@ -161,18 +163,23 @@ pub struct RestartState<'w> {
     pub parallax: ResMut<'w, ParallaxXOffset>,
     pub screen_flash: ResMut<'w, ScreenFlash>,
     pub dirty: ResMut<'w, crate::terrain::TerrainDirty>,
+    pub extraction: ResMut<'w, ExtractionState>,
+    pub music: ResMut<'w, MusicState>,
     pub explosions: ResMut<'w, Messages<crate::player::Explosion>>,
     pub stuns: ResMut<'w, Messages<crate::player::FlashStun>>,
+    pub sfx: ResMut<'w, Messages<Sfx>>,
 }
 
 /// Rebuilds all non-camera entities and restarts the level with the next bro
 /// and a fresh life counter (`GameModeController.RestartLevel`).
+#[allow(clippy::type_complexity)]
 pub fn restart_level(
     mut commands: Commands,
     mut assets: RestartAssets,
     mut state: RestartState,
     mut cam_q: Query<(Entity, &mut Transform), With<ParallaxCamera>>,
     entities: Query<Entity, (With<Transform>, Without<ParallaxCamera>)>,
+    audio_entities: Query<Entity, Or<(With<MusicPlayer>, With<HeliLoopAudio>)>>,
 ) {
     if !state.fail.restart {
         return;
@@ -181,9 +188,16 @@ pub fn restart_level(
     state.fail.timer = 0.0;
     state.fail.overlay_spawned = false;
     state.fail.restart = false;
+    state.extraction.reset();
+    state.music.current = MusicTrack::None;
+    state.music.heli_playing = false;
     state.explosions.clear();
     state.stuns.clear();
+    state.sfx.clear();
     for e in &entities {
+        commands.entity(e).try_despawn();
+    }
+    for e in &audio_entities {
         commands.entity(e).try_despawn();
     }
     let Ok((cam_e, mut cam_tf)) = cam_q.single_mut() else {

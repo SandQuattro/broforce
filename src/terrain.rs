@@ -848,6 +848,16 @@ pub fn barrel_variant_at(
         .unwrap_or(0)
 }
 
+/// Detailed result of explosion terrain carving, including broken material
+/// flags for audio playback and cleared barrel cells for chain reactions.
+pub struct CarvedTerrain {
+    pub changed: bool,
+    pub dirt: bool,
+    pub stone: bool,
+    pub wood: bool,
+    pub barrels: Vec<(Vec2, usize)>,
+}
+
 /// Explosion carving: clears destructible foreground cells whose centre lies
 /// inside `radius` around `center`. Returns cleared barrel cells (`raw == 16`)
 /// so the caller can schedule their chain-reaction explosions.
@@ -857,17 +867,34 @@ pub fn destroy_terrain_circle_with_barrels(
     center: Vec2,
     radius: f32,
 ) -> (bool, Vec<(Vec2, usize)>) {
-    destroy_terrain_circle_with_barrels_and_level(grid, None, center, radius)
+    let res = carve_terrain_circle(grid, None, center, radius);
+    (res.changed, res.barrels)
 }
 
+#[cfg(test)]
 pub fn destroy_terrain_circle_with_barrels_and_level(
     grid: &mut TerrainGrid,
     level: Option<&LevelData>,
     center: Vec2,
     radius: f32,
 ) -> (bool, Vec<(Vec2, usize)>) {
-    let mut changed = false;
-    let mut barrels = Vec::new();
+    let res = carve_terrain_circle(grid, level, center, radius);
+    (res.changed, res.barrels)
+}
+
+pub fn carve_terrain_circle(
+    grid: &mut TerrainGrid,
+    level: Option<&LevelData>,
+    center: Vec2,
+    radius: f32,
+) -> CarvedTerrain {
+    let mut out = CarvedTerrain {
+        changed: false,
+        dirt: false,
+        stone: false,
+        wood: false,
+        barrels: Vec::new(),
+    };
     let variants = match level {
         Some(lvl) if lvl.width == grid.width && lvl.height == grid.height => {
             barrel_variants_from_cells(lvl.width, lvl.height, &lvl.raw_terrain)
@@ -891,14 +918,20 @@ pub fn destroy_terrain_circle_with_barrels_and_level(
             let cell = Vec2::new(x as f32 * TILE, y as f32 * TILE);
             if cell.distance(center) <= r {
                 grid.cells[y as usize][x as usize] = 0;
-                changed = true;
+                out.changed = true;
+                match raw {
+                    1 | 43 => out.dirt = true,
+                    2 | 8 | 21 => out.stone = true,
+                    4 | 16 | 18 => out.wood = true,
+                    _ => {}
+                }
                 if raw == 16 {
-                    barrels.push((cell, variants[x as usize][y as usize]));
+                    out.barrels.push((cell, variants[x as usize][y as usize]));
                 }
             }
         }
     }
-    (changed, barrels)
+    out
 }
 
 /// Re-renders all terrain after `destroy_terrain_circle` cleared cells.

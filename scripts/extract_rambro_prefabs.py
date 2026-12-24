@@ -31,6 +31,12 @@ TEXTURES = {
     "BROVIL_anim": "enemies/satan_body.rgba",
     "mook2_anim": "enemies/mook_body.rgba",
     "mook_gun_anim": "enemies/mook_gun.rgba",
+    # Extraction helicopter prefab sheets and Area Liberated victory banner.
+    "Helicopter_spin": "props/heli_spin_sheet.rgba",
+    "Helicopter_Rotor_Spin": "props/heli_rotor_sheet.rgba",
+    "Mookcopter_SideBlade": "props/heli_tail_blade.rgba",
+    "helicopter_ropeladder": "props/heli_ladder_rung.rgba",
+    "areaLiberated": "props/area_liberated.rgba",
 }
 
 MAGIC = b"BRGA"

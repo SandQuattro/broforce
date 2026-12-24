@@ -12,7 +12,9 @@ use bevy::prelude::*;
 
 use crate::assets::HudSprites;
 use crate::assets::{L1TerrainSprites, read_rgba_file, rgba_to_image};
+use crate::audio::{Sfx, emit_sfx};
 use crate::cutscene::{CutsceneQueue, CutsceneState, SeenIntros};
+use crate::extraction::ExtractionState;
 use crate::hud::HudLivesText;
 use crate::level::{Doodad, LevelData};
 use crate::parallax::TILE;
@@ -116,6 +118,7 @@ pub struct SaveMeBubble {
 #[derive(Component)]
 pub struct Checkpoint {
     pub cell: Vec2,
+    pub is_final: bool,
     pub activated: bool,
     pub rise: f32,
     pub anim_time: f32,
@@ -177,10 +180,27 @@ pub fn spawn_doodads(
     grid: &TerrainGrid,
     level: &LevelData,
 ) {
+    // The rightmost checkpoint guards the Satan finale and summons the
+    // extraction helicopter once activated.
+    let final_cp_x = level
+        .doodads
+        .iter()
+        .filter(|d| d.dtype == 3)
+        .map(|d| d.x)
+        .max();
     for d in &level.doodads {
         let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
         match d.dtype {
-            1..=3 => spawn_cage_or_checkpoint(commands, sprites, terrain, d, pos),
+            1..=3 => {
+                spawn_cage_or_checkpoint(
+                    commands,
+                    sprites,
+                    terrain,
+                    d,
+                    pos,
+                    final_cp_x == Some(d.x),
+                );
+            }
             4 => spawn_pure_evil(commands, sprites, pos, ground_top_at(grid, pos)),
             5 => spawn_mook(commands, sprites, pos, ground_top_at(grid, pos)),
             _ => {}
@@ -208,6 +228,7 @@ fn spawn_cage_or_checkpoint(
     terrain: &L1TerrainSprites,
     d: &Doodad,
     pos: Vec2,
+    is_final: bool,
 ) {
     match d.dtype {
         1 => {
@@ -304,6 +325,7 @@ fn spawn_cage_or_checkpoint(
             commands.spawn((
                 Checkpoint {
                     cell: pos,
+                    is_final,
                     activated: false,
                     rise: 0.0,
                     anim_time: 0.0,
@@ -404,10 +426,14 @@ fn feet_of(transform: &Transform, offset_y: f32) -> Vec2 {
     transform.translation.truncate() - Vec2::new(0.0, offset_y)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn update_checkpoints(
     time: Res<Time>,
+    grid: Option<Res<TerrainGrid>>,
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
+    mut extraction: Option<ResMut<ExtractionState>>,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut player_q: Query<
         (
             &mut Player,
@@ -430,6 +456,10 @@ pub fn update_checkpoints(
     let active_hero = !intro.is_some_and(|i| i.pending) && !life.is_some_and(|l| l.dead);
     let feet = feet_of(player_tf, SPRITE_OFFSET_Y);
     let dt = time.delta_secs().clamp(0.0, 0.05);
+    let world_size = grid
+        .as_deref()
+        .map(TerrainGrid::world_size)
+        .unwrap_or(Vec2::new(76.0 * TILE, 38.0 * TILE));
     for (mut cp, cp_tf) in &mut checkpoint_q {
         if cp.activated {
             cp.rise = (cp.rise + FLAG_RAISE_SPEED * dt).min(FLAG_RAISE);
@@ -455,6 +485,12 @@ pub fn update_checkpoints(
             cp.rise = 0.0;
             cp.anim_time = 0.0;
             player.spawn = cp.cell;
+            emit_sfx(&mut sfx, Sfx::Checkpoint);
+            if cp.is_final
+                && let Some(ext) = extraction.as_deref_mut()
+            {
+                ext.call(cp.cell, world_size);
+            }
         }
     }
 }
@@ -583,6 +619,8 @@ pub fn resolve_doodad_hits(
     grid: Option<Res<TerrainGrid>>,
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
+    extraction: Option<Res<ExtractionState>>,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut booms: MessageWriter<crate::player::Explosion>,
     mut bullets: Query<(Entity, &Transform, &mut crate::player::Bullet)>,
     player_q: Query<(&Transform, Option<&PlayerIntro>, Option<&PlayerLife>), With<Player>>,
@@ -601,8 +639,9 @@ pub fn resolve_doodad_hits(
         .as_deref()
         .map(|t| t.delta_secs().clamp(0.0, 0.0334))
         .unwrap_or(0.0);
+    let boarded = extraction.is_some_and(|e| e.is_boarded());
     let player_feet = player_q.single().ok().and_then(|(tf, intro, life)| {
-        if intro.is_some_and(|i| i.pending) || life.is_some_and(|l| l.dead) {
+        if boarded || intro.is_some_and(|i| i.pending) || life.is_some_and(|l| l.dead) {
             None
         } else {
             Some(feet_of(tf, SPRITE_OFFSET_Y))
@@ -619,6 +658,7 @@ pub fn resolve_doodad_hits(
         });
         if touched {
             break_cage(&mut commands, &mut cage, &mut vis, &mut rescues);
+            emit_sfx(&mut sfx, Sfx::TileBreakWood);
         }
     }
 
@@ -662,6 +702,7 @@ pub fn resolve_doodad_hits(
                     )
                 {
                     break_cage(&mut commands, &mut cage, &mut vis, &mut rescues);
+                    emit_sfx(&mut sfx, Sfx::TileBreakWood);
                     any_hit = true;
                     hit_pos = sp;
                     bullet.pierce_left -= 1;
@@ -682,6 +723,8 @@ pub fn resolve_doodad_hits(
                     mook.alive = false;
                     commands.entity(entity).try_despawn();
                     commands.entity(mook.gun).try_despawn();
+                    emit_sfx(&mut sfx, Sfx::MookDeath);
+                    emit_sfx(&mut sfx, Sfx::GibSplat);
                     any_hit = true;
                     hit_pos = sp;
                     bullet.pierce_left -= 1;
@@ -704,6 +747,8 @@ pub fn resolve_doodad_hits(
                     if evil.health <= 0 {
                         evil.alive = false;
                         commands.entity(entity).try_despawn();
+                        emit_sfx(&mut sfx, Sfx::SatanDeath);
+                        emit_sfx(&mut sfx, Sfx::GibSplat);
                     }
                     any_hit = true;
                     hit_pos = sp;
@@ -729,18 +774,22 @@ pub fn resolve_doodad_hits(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn update_pure_evil(
     mut commands: Commands,
     time: Res<Time>,
     grid: Option<Res<TerrainGrid>>,
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
+    player_q: Query<&Transform, (With<Player>, Without<PureEvil>)>,
     mut evil_q: Query<(Entity, &mut PureEvil, &mut Transform, &mut Sprite)>,
 ) {
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;
     }
     let dt = time.delta_secs().clamp(0.0, 0.05);
+    let player_pos = player_q.single().ok().map(|tf| tf.translation.truncate());
     for (entity, mut evil, mut tf, mut sprite) in &mut evil_q {
         if !evil.alive {
             continue;
@@ -787,6 +836,9 @@ pub fn update_pure_evil(
             if evil.taunt_timer <= 0.0 {
                 evil.taunt_frame = 0;
                 evil.anim_counter = 0.0;
+                if player_pos.is_some_and(|p| p.distance(tf.translation.truncate()) < 320.0) {
+                    emit_sfx(&mut sfx, Sfx::SatanLaugh);
+                }
             }
         }
     }
@@ -800,6 +852,8 @@ pub fn update_mooks(
     sprites: Res<DoodadSprites>,
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
+    extraction: Option<Res<ExtractionState>>,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
     player_q: Query<(&Transform, Option<&PlayerIntro>, Option<&PlayerLife>), With<Player>>,
     decoy_q: Query<
         &Transform,
@@ -823,8 +877,10 @@ pub fn update_mooks(
         return;
     }
     let dt = time.delta_secs().clamp(0.0, 0.0334);
+    let boarded = extraction.is_some_and(|e| e.is_boarded());
     let mut targets: Vec<Vec2> = Vec::new();
-    if let Ok((tf, intro, life)) = player_q.single()
+    if !boarded
+        && let Ok((tf, intro, life)) = player_q.single()
         && !intro.is_some_and(|i| i.pending)
         && !life.is_some_and(|l| l.dead)
     {
@@ -973,6 +1029,7 @@ pub fn update_mooks(
                     },
                     Transform::from_xyz(muzzle.x, muzzle.y, Z_ENEMY_BULLET),
                 ));
+                emit_sfx(&mut sfx, Sfx::Rifle);
             }
             if mook.fire_anim > 0.0 {
                 mook.fire_anim -= dt;
@@ -986,6 +1043,9 @@ pub fn update_mooks(
             gun_tf.translation.y = pos.y + SPRITE_OFFSET_Y;
             gun_sprite.flip_x = mook.facing < 0.0;
             if alert {
+                if *gun_vis == Visibility::Hidden {
+                    emit_sfx(&mut sfx, Sfx::MookAlert);
+                }
                 *gun_vis = Visibility::Inherited;
                 let col = if mook.fire_anim > 0.0 {
                     ((mook.fire_anim / 0.04).ceil() as usize).clamp(1, 4)
@@ -1000,12 +1060,14 @@ pub fn update_mooks(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn update_enemy_bullets(
     mut commands: Commands,
     time: Res<Time>,
     grid: Res<TerrainGrid>,
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
+    extraction: Option<Res<ExtractionState>>,
     mut player_q: Query<(
         &mut Player,
         &mut Transform,
@@ -1017,6 +1079,7 @@ pub fn update_enemy_bullets(
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;
     }
+    let boarded = extraction.is_some_and(|e| e.is_boarded());
     let dt = time.delta_secs().clamp(0.0, 0.0334);
     let world_size = grid.world_size();
     for (entity, mut bullet, mut tf, _sprite) in &mut bullets {
@@ -1028,7 +1091,8 @@ pub fn update_enemy_bullets(
         let out = next.x < 0.0 || next.y < 0.0 || next.x > world_size.x || next.y > world_size.y;
         let samples = bullet_sweep_samples(Some(&grid), prev, next, Vec2::splat(3.0), true);
         let mut hit = false;
-        if let Ok((mut player, mut player_tf, intro, life)) = player_q.single_mut()
+        if !boarded
+            && let Ok((mut player, mut player_tf, intro, life)) = player_q.single_mut()
             && !intro.is_some_and(|i| i.pending)
             && !life.as_deref().is_some_and(|l| l.dead)
         {
@@ -1071,6 +1135,7 @@ pub fn update_rescue(
     active: Option<Res<ActiveBroDef>>,
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
     player_q: Query<(&Transform, Option<&PlayerIntro>, Option<&PlayerLife>), With<Player>>,
     mut rescues: Query<
         (&mut Rescue, &mut Sprite, &mut Transform, &mut Visibility),
@@ -1168,6 +1233,7 @@ pub fn update_rescue(
                     r.done = true;
                     *vis = Visibility::Hidden;
                     lives.0 += 1;
+                    emit_sfx(&mut sfx, Sfx::Rescue);
                     let digit = (lives.0 as usize).min(9);
                     if let Some(handle) = hud_sprites.lives.get(digit) {
                         for mut text in &mut lives_text {
@@ -1219,6 +1285,7 @@ pub fn apply_explosions(
     mut grid: ResMut<TerrainGrid>,
     level: Option<Res<LevelData>>,
     mut dirty: ResMut<crate::terrain::TerrainDirty>,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut cages: Query<
         (&mut Cage, &Transform, &mut Visibility),
         (Without<Mook>, Without<PureEvil>, Without<Rescue>),
@@ -1228,16 +1295,26 @@ pub fn apply_explosions(
     mut evils: Query<(Entity, &mut PureEvil, &Transform), Without<Mook>>,
 ) {
     for boom in events.read() {
-        let (changed, barrels) = crate::terrain::destroy_terrain_circle_with_barrels_and_level(
+        emit_sfx(&mut sfx, Sfx::Explosion);
+        let carved = crate::terrain::carve_terrain_circle(
             &mut grid,
             level.as_deref(),
             boom.pos,
             boom.radius,
         );
-        if changed {
+        if carved.changed {
             dirty.0 = true;
+            if carved.dirt {
+                emit_sfx(&mut sfx, Sfx::TileBreakDirt);
+            }
+            if carved.stone {
+                emit_sfx(&mut sfx, Sfx::TileBreakStone);
+            }
+            if carved.wood {
+                emit_sfx(&mut sfx, Sfx::TileBreakWood);
+            }
         }
-        for (pos, variant) in barrels {
+        for (pos, variant) in carved.barrels {
             // 2 = propane (larger blast), 1 = oil (leaves burning patches).
             let (radius, fire) = match variant {
                 2 => (64.0, false),
@@ -1259,6 +1336,7 @@ pub fn apply_explosions(
                 && tf.translation.truncate().distance(boom.pos) <= boom.radius + CAGE_HALF.x
             {
                 break_cage(&mut commands, &mut cage, &mut vis, &mut rescues);
+                emit_sfx(&mut sfx, Sfx::TileBreakWood);
             }
         }
         for (entity, mut mook, tf) in &mut mooks {
@@ -1266,6 +1344,8 @@ pub fn apply_explosions(
                 mook.alive = false;
                 commands.entity(entity).try_despawn();
                 commands.entity(mook.gun).try_despawn();
+                emit_sfx(&mut sfx, Sfx::MookDeath);
+                emit_sfx(&mut sfx, Sfx::GibSplat);
             }
         }
         for (entity, mut evil, tf) in &mut evils {
@@ -1274,6 +1354,8 @@ pub fn apply_explosions(
                 if evil.health <= 0 {
                     evil.alive = false;
                     commands.entity(entity).try_despawn();
+                    emit_sfx(&mut sfx, Sfx::SatanDeath);
+                    emit_sfx(&mut sfx, Sfx::GibSplat);
                 }
             }
         }
@@ -2593,5 +2675,63 @@ mod tests {
         assert_eq!(app.world().resource::<TerrainGrid>().raw(4, 1), 0);
         assert!(app.world().resource::<crate::terrain::TerrainDirty>().0);
         assert_eq!(count::<crate::player::BarrelExplosion>(&mut app), 1);
+    }
+
+    #[test]
+    fn final_checkpoint_calls_extraction_helicopter_and_emits_sfx() {
+        let Some(level) = real_level() else {
+            return;
+        };
+        let mut app = spawn_world(level);
+        app.add_message::<crate::audio::Sfx>();
+        app.insert_resource(ExtractionState::default());
+
+        let evil_pos = {
+            let mut q = app.world_mut().query::<(&PureEvil, &Transform)>();
+            q.single(app.world()).unwrap().1.translation.truncate()
+        };
+        let mook_positions: Vec<Vec2> = {
+            let mut q = app.world_mut().query::<(&Mook, &Transform)>();
+            q.iter(app.world())
+                .map(|(_, tf)| tf.translation.truncate())
+                .collect()
+        };
+        let final_cp = Vec2::new(49.0 * TILE, 27.0 * TILE);
+        let (player, ptf) = test_player(Vec2::new(final_cp.x, final_cp.y - 8.0));
+        app.world_mut().spawn((player, ptf, Sprite::default()));
+        // Clear Satan and guarding mooks so the final checkpoint unlocks.
+        let mut pdef = crate::assets::bro_defs::BROS[0].projectile;
+        pdef.damage = 10;
+        for target in std::iter::once(evil_pos).chain(mook_positions) {
+            app.world_mut().spawn((
+                Bullet {
+                    vel: Vec2::ZERO,
+                    life: 1.0,
+                    anim_time: 0.0,
+                    def: pdef,
+                    pierce_left: 1,
+                    hit_cooldown: 0.0,
+                },
+                Transform::from_xyz(target.x, target.y, 0.0),
+            ));
+        }
+        advance_app(&mut app);
+        app.add_systems(Update, (resolve_doodad_hits, update_checkpoints).chain());
+        app.update();
+        app.update();
+
+        assert_eq!(
+            app.world().resource::<ExtractionState>().phase,
+            crate::extraction::ExtractionPhase::Approaching,
+            "activating the final checkpoint summons the extraction helicopter"
+        );
+        let sfx: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<crate::audio::Sfx>>()
+            .drain()
+            .collect();
+        assert!(sfx.contains(&crate::audio::Sfx::SatanDeath));
+        assert!(sfx.contains(&crate::audio::Sfx::GibSplat));
+        assert!(sfx.contains(&crate::audio::Sfx::Checkpoint));
     }
 }

@@ -1,8 +1,10 @@
 //! Broforce-like rewrite: exact Mission 1 backdrop plus playable Rambro.
 
 mod assets;
+mod audio;
 mod cutscene;
 mod doodads;
+mod extraction;
 mod flow;
 mod hud;
 mod input;
@@ -24,12 +26,14 @@ use bevy::{
 
 use assets::bro_defs;
 use assets::{HudSprites, L1Background, L1TerrainSprites, PlayerSprites, local_assets_dir};
+use audio::{MusicState, Sfx, SoundBank, play_sfx, update_music};
 use cutscene::{CutsceneQueue, CutsceneState, SeenIntros, start_cutscene, update_cutscene};
 use doodads::{
     DoodadSprites, apply_explosions, apply_flash_stun, resolve_doodad_hits, spawn_doodads,
     update_checkpoint_flags, update_checkpoints, update_enemy_bullets, update_mooks,
     update_pure_evil, update_rescue, update_saveme_bubbles,
 };
+use extraction::{ExtractionSprites, ExtractionState, debug_trigger_extraction, update_extraction};
 use flow::{MissionFail, ScreenFlash, restart_level, update_mission_fail, update_screen_flash};
 use hud::{spawn_hud, update_hud_pips};
 use input::{PlayerInput, read_player_input};
@@ -78,6 +82,7 @@ fn main() {
         .init_resource::<PlayerInput>()
         .add_message::<Explosion>()
         .add_message::<FlashStun>()
+        .add_message::<Sfx>()
         .add_systems(Startup, (maximize_window, setup))
         .add_systems(
             Update,
@@ -112,13 +117,20 @@ fn main() {
                 )
                     .chain(),
                 (
+                    debug_trigger_extraction,
+                    update_extraction,
                     update_barrel_explosions,
                     apply_flash_stun,
                     apply_explosions,
                     rebuild_terrain,
+                )
+                    .chain(),
+                (
                     update_mission_fail,
                     update_screen_flash,
                     restart_level,
+                    play_sfx,
+                    update_music,
                     follow_camera,
                     update_parallax_layers,
                     auto_screenshot,
@@ -235,6 +247,8 @@ fn setup(
     let rambro = PlayerSprites::load(&root, &mut images, &bro_def);
     let hud_sprites = HudSprites::load(&root, &mut images, &bro_def);
     let doodads = DoodadSprites::load(&root, &mut images);
+    let extraction_sprites = ExtractionSprites::load(&root, &mut images);
+    let sound_bank = SoundBank::load(&asset_server);
     let grid = TerrainGrid::from_level(&level);
 
     // Optional static camera override (`BF_CAM="x,y"`) is applied immediately
@@ -308,6 +322,10 @@ fn setup(
     commands.insert_resource(seen_intros);
     commands.insert_resource(hud_sprites);
     commands.insert_resource(doodads);
+    commands.insert_resource(extraction_sprites);
+    commands.insert_resource(ExtractionState::default());
+    commands.insert_resource(sound_bank);
+    commands.insert_resource(MusicState::default());
     commands.insert_resource(grid);
     commands.insert_resource(ParallaxXOffset::default());
     commands.insert_resource(MissionFail::default());

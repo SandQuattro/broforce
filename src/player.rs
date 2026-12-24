@@ -14,7 +14,9 @@ use bevy::window::PrimaryWindow;
 
 use crate::assets::bro_defs::{self, BroDef};
 use crate::assets::{HudSprites, PlayerSprites, local_assets_dir};
+use crate::audio::{Sfx, emit_sfx, weapon_sfx};
 use crate::cutscene::CutsceneState;
+use crate::extraction::ExtractionState;
 use crate::hud::{HudAvatar, HudGrenadePip};
 use crate::input::PlayerInput;
 use crate::level::LevelData;
@@ -491,6 +493,8 @@ pub fn update_player(
     active_bro: Option<Res<ActiveBroDef>>,
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
+    extraction: Option<Res<ExtractionState>>,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
     grid: Res<TerrainGrid>,
     mut rng: Local<u32>,
     mut player_q: Query<(
@@ -515,7 +519,10 @@ pub fn update_player(
     if life.as_deref().is_some_and(|l| l.dead) {
         return;
     }
-    if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
+    if cutscene.is_some_and(|c| c.active)
+        || fail.is_some_and(|f| f.active)
+        || extraction.is_some_and(|e| e.is_boarded())
+    {
         return;
     }
     let def = active_bro.map(|a| a.0).unwrap_or(bro_defs::BROS[0]);
@@ -650,6 +657,7 @@ pub fn update_player(
             player.on_ladder = false;
             player.vel.y = jump_force * 0.92;
             player.vel.x = input.move_x * run_speed;
+            emit_sfx(&mut sfx, Sfx::Jump);
         } else {
             let (moved, hit_x, hit_y) =
                 move_and_collide(&grid, new_pos, COLLIDER_HALF, player.vel * t);
@@ -721,6 +729,7 @@ pub fn update_player(
             player.ducking = false;
             player.coyote = 0.0;
             player.jump_buffer = 0.0;
+            emit_sfx(&mut sfx, Sfx::Jump);
         } else if player.jump_buffer > 0.0 && player.wall_dir != 0 && explicit_wall_jump {
             // Broforce wall-kick: launch up & away from the cliff face.
             let away = -(player.wall_dir as f32);
@@ -729,6 +738,7 @@ pub fn update_player(
             player.facing = away;
             player.wall_dir = 0;
             player.jump_buffer = 0.0;
+            emit_sfx(&mut sfx, Sfx::Jump);
         }
 
         // --- Gravity / knife wall-climb (ApplyWallClimbingGravity). ---
@@ -929,6 +939,7 @@ pub fn update_player(
                 image.clone(),
                 color,
             );
+            emit_sfx(&mut sfx, weapon_sfx(pdef.class, def.id));
             if def.id == 46 {
                 for (pel_vel, pel_damage) in toll_broad_pellets(player.facing) {
                     let mut pd = pdef;
@@ -955,6 +966,7 @@ pub fn update_player(
             let has_special = def.special.class != "None";
             if has_special {
                 player.special_ammo = player.special_ammo.saturating_sub(1);
+                emit_sfx(&mut sfx, Sfx::Melee);
             }
             let sign = player.facing.signum();
             let (gx, gy, vx, vy) = if player.ducking {
@@ -1075,6 +1087,7 @@ pub fn update_player(
 pub fn update_player_life(
     time: Res<Time>,
     grid: Option<Res<TerrainGrid>>,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut lives: ResMut<PlayerLives>,
     hud: Res<HudSprites>,
     mut pending: ResMut<PendingBroSwitch>,
@@ -1118,6 +1131,7 @@ pub fn update_player_life(
         // body switches to the original death frame (col 4 falling / col 5
         // grounded; `AnimateDeath`).
         lives.0 = lives.0.saturating_sub(1);
+        emit_sfx(&mut sfx, Sfx::Hurt);
         let digit = (lives.0 as usize).min(9);
         if let Some(handle) = hud.lives.get(digit) {
             for mut text in &mut set.p0() {
