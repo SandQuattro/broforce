@@ -15,7 +15,8 @@
 use bevy::audio::{AudioPlayer, AudioSource, PlaybackSettings};
 use bevy::prelude::*;
 
-use crate::assets::L1TerrainSprites;
+use crate::assets::{L1TerrainSprites, local_assets_dir, read_rgba_file, rgba_to_image};
+use crate::parallax::ParallaxCamera;
 use crate::player::{Action, Player, PlayerBubble, PlayerIntro, SPRITE_OFFSET_Y};
 use crate::terrain::Z_FOREGROUND_DOODADS;
 
@@ -23,6 +24,23 @@ const MAX_DT: f32 = 0.0334;
 const TRUCK_Z: f32 = Z_FOREGROUND_DOODADS - 0.4;
 const TARGET_X: f32 = 80.0;
 const START_Y: f32 = 168.0;
+
+/// Horizontal jagged level-start wipe (`Fader.FadeHorizontalSwipe`,
+/// `BlackTriangleSwipeHorizontal` sweeping right at `1450 px/s`).
+#[derive(Component)]
+pub struct IntroSwipe {
+    pub timer: f32,
+}
+
+/// Kinetic horizontal speed-lines streaking across the screen while the
+/// `HeroTransport` truck enters and launches the hero into Mission 1!
+#[derive(Component)]
+pub struct IntroSpeedLine {
+    pub speed: f32,
+    pub life: f32,
+    pub max_life: f32,
+    pub base_alpha: f32,
+}
 
 #[derive(Component)]
 pub struct IntroTruck {
@@ -34,6 +52,7 @@ pub struct IntroTruck {
     pub frame_counter: f32,
     pub frame: i32,
     pub released: bool,
+    pub fx_spawned: bool,
     pub even: Handle<Image>,
     pub odd: Handle<Image>,
 }
@@ -88,6 +107,7 @@ pub fn spawn_intro(commands: &mut Commands, art: &L1TerrainSprites, go: GoClips)
             frame_counter: 0.0,
             frame: 0,
             released: false,
+            fx_spawned: false,
             even: even.image.clone(),
             odd: odd.image.clone(),
         },
@@ -95,12 +115,22 @@ pub fn spawn_intro(commands: &mut Commands, art: &L1TerrainSprites, go: GoClips)
     commands.insert_resource(go);
 }
 
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn update_intro(
     time: Res<Time>,
     mut commands: Commands,
     mut go: ResMut<GoClips>,
+    mut images: Option<ResMut<Assets<Image>>>,
     cutscene: Option<Res<crate::cutscene::CutsceneState>>,
+    cam_q: Query<Entity, With<ParallaxCamera>>,
+    mut swipes: Query<
+        (Entity, &mut IntroSwipe, &mut Transform),
+        (Without<IntroTruck>, Without<Player>),
+    >,
+    mut lines: Query<
+        (Entity, &mut IntroSpeedLine, &mut Transform, &mut Sprite),
+        (Without<IntroTruck>, Without<IntroSwipe>, Without<Player>),
+    >,
     mut set: ParamSet<(
         Query<(&mut IntroTruck, &mut Sprite, &mut Transform)>,
         Query<(
@@ -116,12 +146,42 @@ pub fn update_intro(
         return;
     }
     let t = time.delta_secs().clamp(0.0, MAX_DT);
+
+    // Step horizontal black jagged wipe (`Fader.FadeHorizontalSwipe`).
+    for (ent, mut sw, mut tf) in &mut swipes {
+        sw.timer += t;
+        tf.translation.x += 1450.0 * t;
+        if sw.timer >= 0.48 {
+            commands.entity(ent).try_despawn();
+        }
+    }
+
+    // Step kinetic horizontal speed-lines racing across the screen on truck launch!
+    for (ent, mut ln, mut tf, mut sp) in &mut lines {
+        ln.life -= t;
+        if ln.life <= 0.0 {
+            commands.entity(ent).try_despawn();
+            continue;
+        }
+        tf.translation.x += ln.speed * t;
+        if tf.translation.x > 300.0 {
+            tf.translation.x -= 600.0;
+        }
+        let fade = (ln.life / (ln.max_life * 0.45)).clamp(0.0, 1.0);
+        sp.color = Color::srgba(1.0, 1.0, 1.0, ln.base_alpha * fade);
+    }
+
     let mut release: Option<(f32, f32)> = None;
+    let mut spawn_fx = false;
     {
         let mut truck_q = set.p0();
         let Ok((mut truck, mut sprite, mut tf)) = truck_q.single_mut() else {
             return;
         };
+        if truck.entering && !truck.fx_spawned {
+            truck.fx_spawned = true;
+            spawn_fx = true;
+        }
         if truck.entering {
             truck.frame_counter += t;
             while truck.frame_counter > 0.0667 {
@@ -149,6 +209,69 @@ pub fn update_intro(
             truck.released = true;
             release = Some((truck.x + 16.0, truck.y + 24.0));
         }
+    }
+
+    if spawn_fx && let (Ok(cam), Some(imgs)) = (cam_q.single(), images.as_deref_mut()) {
+        let white = imgs.add(rgba_to_image(1, 1, vec![255, 255, 255, 255], false));
+        let root = local_assets_dir();
+        let swipe_img = read_rgba_file(&root.join("props/swipe_horizontal.rgba"))
+            .ok()
+            .map(|(w, h, px)| imgs.add(rgba_to_image(w, h, px, false)));
+        commands.entity(cam).with_children(|p| {
+            // Original `Fader.FadeHorizontalSwipe` jagged black curtain sweeping right!
+            // `BlackTriangleSwipeHorizontal` has solid black on the left and jagged
+            // teeth on the right, so `flip_x: true` puts the teeth on the leading
+            // left edge and joins the solid right half seamlessly into the curtain.
+            if let Some(sw) = swipe_img {
+                p.spawn((
+                    Sprite {
+                        image: sw,
+                        flip_x: true,
+                        custom_size: Some(Vec2::new(84.0, 320.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(-230.0, 0.0, 566.0),
+                    IntroSwipe { timer: 0.0 },
+                ));
+                p.spawn((
+                    Sprite {
+                        image: white.clone(),
+                        color: Color::BLACK,
+                        custom_size: Some(Vec2::new(560.0, 320.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(80.0, 0.0, 565.0),
+                    IntroSwipe { timer: 0.0 },
+                ));
+            }
+            // 14 crisp horizontal racing speed-lines across the viewport during
+            // truck entry & hero launch!
+            for i in 0..14 {
+                let f = i as f32;
+                let y = -98.0 + (f * 15.3);
+                let x = -280.0 + ((i * 79) % 520) as f32;
+                let len = 46.0 + ((i * 37) % 74) as f32;
+                let thick = if i % 3 == 0 { 2.4 } else { 1.4 };
+                let speed = 520.0 + ((i * 53) % 340) as f32;
+                let alpha = if i % 2 == 0 { 0.72 } else { 0.48 };
+                let life = 0.78 + (i % 4) as f32 * 0.07;
+                p.spawn((
+                    Sprite {
+                        image: white.clone(),
+                        color: Color::srgba(1.0, 1.0, 1.0, alpha),
+                        custom_size: Some(Vec2::new(len, thick)),
+                        ..default()
+                    },
+                    Transform::from_xyz(x, y, 540.0 + f * 0.01),
+                    IntroSpeedLine {
+                        speed,
+                        life,
+                        max_life: life,
+                        base_alpha: alpha,
+                    },
+                ));
+            }
+        });
     }
 
     if let Some((rx, ry)) = release {
@@ -225,6 +348,7 @@ mod tests {
                     frame_counter: 0.0,
                     frame: 0,
                     released: false,
+                    fx_spawned: true,
                     even: Handle::default(),
                     odd: Handle::default(),
                 },

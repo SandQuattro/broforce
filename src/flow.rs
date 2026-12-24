@@ -173,6 +173,9 @@ pub struct RestartState<'w> {
     pub music: ResMut<'w, MusicState>,
     pub shake: ResMut<'w, CameraShake>,
     pub time_slow: ResMut<'w, crate::player::TimeSlow>,
+    pub stats: ResMut<'w, crate::menu::MissionStats>,
+    pub menu: ResMut<'w, crate::menu::MenuState>,
+    pub distortion: ResMut<'w, crate::vfx::DistortionWaves>,
     pub explosions: ResMut<'w, Messages<crate::player::Explosion>>,
     pub stuns: ResMut<'w, Messages<crate::player::FlashStun>>,
     pub sfx: ResMut<'w, Messages<Sfx>>,
@@ -202,6 +205,9 @@ pub fn restart_level(
     state.music.heli_playing = false;
     *state.shake = CameraShake::default();
     state.time_slow.timer = 0.0;
+    state.stats.reset();
+    state.menu.spawned_for = None;
+    state.distortion.waves.clear();
     state.explosions.clear();
     state.stuns.clear();
     state.sfx.clear();
@@ -226,7 +232,11 @@ pub fn restart_level(
     assets.buffs.clear_modes();
     assets.hitstop.timer = 0.0;
     state.dirty.0 = false;
-    let next = next_bro_def(state.active.0);
+    let next = if std::mem::take(&mut state.menu.keep_bro_on_restart) {
+        state.active.0
+    } else {
+        next_bro_def(state.active.0)
+    };
     state.active.0 = next;
     let root = local_assets_dir();
     *assets.sprites = PlayerSprites::load(&root, &mut assets.images, &next);

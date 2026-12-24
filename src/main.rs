@@ -10,6 +10,7 @@ mod hud;
 mod input;
 mod intro;
 mod level;
+mod menu;
 mod parallax;
 mod player;
 mod terrain;
@@ -42,6 +43,10 @@ use hud::{spawn_hud, update_hud_avatar, update_hud_pips, update_hud_rescue_indic
 use input::{PlayerInput, read_player_input};
 use intro::{GoClips, spawn_intro, update_intro};
 use level::parse_level;
+use menu::{
+    MenuAssets, MenuState, MissionStats, initial_game_screen, is_playing, tick_mission_stats,
+    update_menu_and_pause,
+};
 use parallax::{
     ParallaxCamera, ParallaxXOffset, START_CAMERA, VIEW_HALF_WIDTH, spawn_background,
     update_parallax_layers,
@@ -94,6 +99,9 @@ fn main() {
         .add_plugins(FullscreenMaterialPlugin::<DistortionUniform>::default())
         .init_resource::<PlayerInput>()
         .init_resource::<DistortionWaves>()
+        .init_resource::<MenuState>()
+        .init_resource::<MissionStats>()
+        .insert_resource(initial_game_screen())
         .add_message::<Explosion>()
         .add_message::<NoisyExplosion>()
         .add_message::<FlashStun>()
@@ -104,76 +112,80 @@ fn main() {
         .add_systems(
             Update,
             (
+                update_menu_and_pause,
+                restart_level,
                 (
-                    read_player_input,
-                    cycle_bro,
-                    update_rescue,
-                    start_cutscene,
-                    update_cutscene,
-                    apply_bro_switch,
-                    update_intro,
+                    (
+                        read_player_input,
+                        cycle_bro,
+                        update_rescue,
+                        start_cutscene,
+                        update_cutscene,
+                        apply_bro_switch,
+                        update_intro,
+                        tick_mission_stats,
+                    )
+                        .chain(),
+                    (
+                        update_hitstop,
+                        update_special_retriggers,
+                        update_player,
+                        update_special_buffs,
+                        update_brobocop_targeting,
+                        update_player_bubble,
+                        update_hud_pips,
+                        update_hud_avatar,
+                        update_hud_rescue_indicator,
+                        resolve_doodad_hits,
+                        update_checkpoints,
+                    )
+                        .chain(),
+                    (
+                        update_checkpoint_flags,
+                        update_pure_evil,
+                        update_mooks,
+                        update_mook_corpses,
+                        update_saveme_bubbles,
+                        update_bullets,
+                        update_grenades,
+                        update_rc_cars,
+                        update_teleport_fx,
+                        update_delay_explosions,
+                        update_hologram_decoys,
+                        update_enemy_bullets,
+                    )
+                        .chain(),
+                    (
+                        debug_kill_player,
+                        debug_demo_blast,
+                        update_player_life,
+                        debug_trigger_extraction,
+                        update_extraction,
+                        update_barrel_explosions,
+                        apply_flash_stun,
+                        apply_freeze_pulse,
+                        apply_explosions,
+                        update_bridge_collapse,
+                        update_block_collapse,
+                        rebuild_terrain,
+                    )
+                        .chain(),
+                    (update_falling_blocks, update_fire_patches).chain(),
+                    (
+                        spawn_vfx,
+                        update_swaying_foliage,
+                        update_vfx,
+                        update_mission_fail,
+                        update_screen_flash,
+                        follow_camera,
+                        update_distortion_waves,
+                        update_parallax_layers,
+                    )
+                        .chain(),
                 )
-                    .chain(),
-                (
-                    update_hitstop,
-                    update_special_retriggers,
-                    update_player,
-                    update_special_buffs,
-                    update_brobocop_targeting,
-                    update_player_bubble,
-                    update_hud_pips,
-                    update_hud_avatar,
-                    update_hud_rescue_indicator,
-                    resolve_doodad_hits,
-                    update_checkpoints,
-                )
-                    .chain(),
-                (
-                    update_checkpoint_flags,
-                    update_pure_evil,
-                    update_mooks,
-                    update_mook_corpses,
-                    update_saveme_bubbles,
-                    update_bullets,
-                    update_grenades,
-                    update_rc_cars,
-                    update_teleport_fx,
-                    update_delay_explosions,
-                    update_hologram_decoys,
-                    update_enemy_bullets,
-                )
-                    .chain(),
-                (
-                    debug_kill_player,
-                    debug_demo_blast,
-                    update_player_life,
-                    debug_trigger_extraction,
-                    update_extraction,
-                    update_barrel_explosions,
-                    apply_flash_stun,
-                    apply_freeze_pulse,
-                    apply_explosions,
-                    update_bridge_collapse,
-                    update_block_collapse,
-                    rebuild_terrain,
-                )
-                    .chain(),
-                (update_falling_blocks, update_fire_patches).chain(),
-                (
-                    spawn_vfx,
-                    update_swaying_foliage,
-                    update_vfx,
-                    update_mission_fail,
-                    update_screen_flash,
-                    restart_level,
-                    play_sfx,
-                    update_music,
-                    follow_camera,
-                    update_distortion_waves,
-                    update_parallax_layers,
-                    auto_screenshot,
-                )
-                    .chain(),
+                    .chain()
+                    .run_if(is_playing),
+                (play_sfx, update_music, auto_screenshot).chain(),
             )
                 .chain(),
         )
@@ -310,6 +322,7 @@ fn setup(
     let doodads = DoodadSprites::load(&root, &mut images);
     let extraction_sprites = ExtractionSprites::load(&root, &mut images);
     let vfx_sprites = VfxSprites::load(&root, &mut images);
+    let menu_assets = MenuAssets::load(&root, &mut images);
     let sound_bank = SoundBank::load(&asset_server);
     let grid = TerrainGrid::from_level(&level);
     let terrain_hp = TerrainHealth::from_grid(&grid);
@@ -389,6 +402,7 @@ fn setup(
     commands.insert_resource(extraction_sprites);
     commands.insert_resource(ExtractionState::default());
     commands.insert_resource(vfx_sprites);
+    commands.insert_resource(menu_assets);
     commands.insert_resource(CameraShake::default());
     commands.insert_resource(HitStop::default());
     commands.insert_resource(TimeSlow::default());

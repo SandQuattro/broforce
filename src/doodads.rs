@@ -4117,6 +4117,7 @@ mod tests {
         app.insert_resource(CutsceneState {
             active: true,
             timer: 0.0,
+            ..default()
         });
         let (player, ptf) = test_player(Vec2::new(64.0, 32.0));
         let pe = app

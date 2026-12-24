@@ -93,6 +93,7 @@ pub fn weapon_sfx(projectile_class: &str, bro_id: usize) -> Sfx {
 #[derive(Resource, Clone)]
 pub struct SoundBank {
     pub sfx: [Handle<AudioSource>; SFX_COUNT],
+    pub music_menu: Handle<AudioSource>,
     pub music_action: Handle<AudioSource>,
     pub music_boss: Handle<AudioSource>,
     pub music_victory: Handle<AudioSource>,
@@ -139,6 +140,7 @@ impl SoundBank {
                 clip("checkpoint"),
                 clip("rescue"),
             ],
+            music_menu: clip("music_menu"),
             music_action: clip("music_action"),
             music_boss: clip("music_boss"),
             music_victory: clip("victory"),
@@ -242,6 +244,7 @@ pub fn play_sfx(
 pub enum MusicTrack {
     #[default]
     None,
+    Menu,
     Action,
     Boss,
     Victory,
@@ -267,6 +270,7 @@ pub fn update_music(
     mut commands: Commands,
     bank: Option<Res<SoundBank>>,
     mut state: ResMut<MusicState>,
+    screen: Option<Res<crate::menu::GameScreen>>,
     fail: Res<MissionFail>,
     extraction: Res<ExtractionState>,
     player_q: Query<&Transform, With<Player>>,
@@ -277,18 +281,24 @@ pub fn update_music(
     let Some(bank) = bank else {
         return;
     };
-    let near_boss = player_q.single().ok().is_some_and(|ptf| {
-        let feet = ptf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
-        evil_q.iter().any(|(e, etf)| {
-            if !e.alive {
-                return false;
-            }
-            let d = etf.translation.truncate() - feet;
-            d.x.abs() < 240.0 && d.y.abs() < 120.0
-        })
-    });
+    let on_menu = screen
+        .as_deref()
+        .is_some_and(|&s| s == crate::menu::GameScreen::MainMenu);
+    let near_boss = !on_menu
+        && player_q.single().ok().is_some_and(|ptf| {
+            let feet = ptf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
+            evil_q.iter().any(|(e, etf)| {
+                if !e.alive {
+                    return false;
+                }
+                let d = etf.translation.truncate() - feet;
+                d.x.abs() < 240.0 && d.y.abs() < 120.0
+            })
+        });
 
-    let desired = if fail.active {
+    let desired = if on_menu {
+        MusicTrack::Menu
+    } else if fail.active {
         MusicTrack::Silent
     } else if extraction.is_boarded() {
         MusicTrack::Victory
@@ -304,6 +314,13 @@ pub fn update_music(
         }
         state.current = desired;
         match desired {
+            MusicTrack::Menu => {
+                commands.spawn((
+                    AudioPlayer::new(bank.music_menu.clone()),
+                    PlaybackSettings::LOOP.with_volume(Volume::Linear(0.32)),
+                    MusicPlayer,
+                ));
+            }
             MusicTrack::Action => {
                 commands.spawn((
                     AudioPlayer::new(bank.music_action.clone()),
@@ -386,6 +403,7 @@ mod tests {
         let mut app = App::new();
         app.insert_resource(SoundBank {
             sfx: std::array::from_fn(|_| Handle::default()),
+            music_menu: Handle::default(),
             music_action: Handle::default(),
             music_boss: Handle::default(),
             music_victory: Handle::default(),

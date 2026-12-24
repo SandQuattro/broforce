@@ -1361,6 +1361,21 @@ def extract_extra_scene_vfx(app_path: Path) -> None:
             sa / "scenesother.assetbundle",
             {"sparkParticle": "vfx/spark_particle.rgba"},
         ),
+        (
+            sa / "scenesshared.assetbundle",
+            {
+                "flagShadows": "cutscenes/flag_shadows.rgba",
+                "letterbox": "cutscenes/letterbox.rgba",
+            },
+        ),
+        (
+            sa / "sharedtextures.assetbundle",
+            {"BlackTriangleSwipeHorizontal": "props/swipe_horizontal.rgba"},
+        ),
+        (
+            sa / "scenesmenus.assetbundle",
+            {"flagUSSprite": "props/menu_flag.rgba"},
+        ),
     ]
     for bundle_path, mapping in bundles:
         if not bundle_path.exists():
@@ -1378,6 +1393,16 @@ def extract_extra_scene_vfx(app_path: Path) -> None:
                     break
         if pending:
             print(f"WARNING: missing scene VFX in {bundle_path.name}: {sorted(pending)}")
+
+    # Extract final crisp BROFORCE logo frame from `MenuLogoAnimation` (2048x2048).
+    menus_bundle = sa / "scenesmenus.assetbundle"
+    if menus_bundle.exists():
+        env = UnityPy.load(str(menus_bundle))
+        for obj in env.objects:
+            if obj.type.name == "Texture2D" and obj.peek_name() == "MenuLogoAnimation":
+                img = obj.read().image.convert("RGBA")
+                save_rgba("props/menu_logo.rgba", img.crop((984, 1704, 1250, 1842)))
+                break
 
 
 def main() -> None:

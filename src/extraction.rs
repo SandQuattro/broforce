@@ -236,6 +236,7 @@ fn spawn_victory_overlay(
     cam: Entity,
     sprites: &ExtractionSprites,
     white: Handle<Image>,
+    stats_line: String,
 ) {
     const WORLD_W: f32 = 454.0;
     const BAR_H: f32 = 160.0;
@@ -244,7 +245,7 @@ fn spawn_victory_overlay(
         p.spawn((
             Sprite {
                 image: white.clone(),
-                color: Color::srgba(0.0, 0.0, 0.0, 0.32),
+                color: Color::srgba(0.0, 0.0, 0.0, 0.36),
                 custom_size: Some(Vec2::new(800.0, 600.0)),
                 ..default()
             },
@@ -271,9 +272,40 @@ fn spawn_victory_overlay(
                 custom_size: Some(Vec2::new(340.0, 85.0)),
                 ..default()
             },
-            Transform::from_xyz(0.0, 6.0, 604.0).with_scale(Vec3::splat(1.5)),
+            Transform::from_xyz(0.0, 22.0, 604.0).with_scale(Vec3::splat(1.5)),
             VictoryOverlay,
             VictoryBanner,
+        ));
+        // Mission summary panel (`TIME`, `KILLS`, `BROS RESCUED`) + action prompts.
+        p.spawn((
+            Sprite {
+                image: white,
+                color: Color::srgba(0.02, 0.05, 0.14, 0.86),
+                custom_size: Some(Vec2::new(330.0, 44.0)),
+                ..default()
+            },
+            Transform::from_xyz(0.0, -48.0, 604.0),
+            VictoryOverlay,
+        ));
+        p.spawn((
+            Text2d::new(stats_line),
+            TextFont {
+                font_size: bevy::text::FontSize::Px(20.0),
+                ..default()
+            },
+            TextColor(Color::srgb(1.0, 0.90, 0.28)),
+            Transform::from_xyz(0.0, -40.0, 605.0).with_scale(Vec3::splat(0.54)),
+            VictoryOverlay,
+        ));
+        p.spawn((
+            Text2d::new("[ENTER / SPACE / Z] PLAY AGAIN    |    [ESC] MAIN MENU"),
+            TextFont {
+                font_size: bevy::text::FontSize::Px(16.0),
+                ..default()
+            },
+            TextColor(Color::srgb(0.86, 0.92, 1.0)),
+            Transform::from_xyz(0.0, -58.0, 605.0).with_scale(Vec3::splat(0.46)),
+            VictoryOverlay,
         ));
     });
 }
@@ -308,6 +340,9 @@ pub fn update_extraction(
     mut commands: Commands,
     time: Res<Time>,
     input: Option<Res<PlayerInput>>,
+    keys: Option<Res<ButtonInput<KeyCode>>>,
+    stats: Option<Res<crate::menu::MissionStats>>,
+    mut screen: Option<ResMut<crate::menu::GameScreen>>,
     sprites: Option<Res<ExtractionSprites>>,
     hud: Option<Res<HudSprites>>,
     mut images: Option<ResMut<Assets<Image>>>,
@@ -502,7 +537,11 @@ pub fn update_extraction(
                             })
                             .unwrap_or_default()
                     });
-                    spawn_victory_overlay(&mut commands, cam, sprites, white);
+                    let summary = stats
+                        .as_deref()
+                        .map(crate::menu::MissionStats::format_summary)
+                        .unwrap_or_else(|| "MISSION COMPLETE!".to_string());
+                    spawn_victory_overlay(&mut commands, cam, sprites, white, summary);
                 }
             }
 
@@ -515,11 +554,22 @@ pub fn update_extraction(
                 }
             }
 
+            let to_menu = extraction.timer >= VICTORY_SKIP_DELAY
+                && keys
+                    .as_deref()
+                    .is_some_and(|k| k.just_pressed(KeyCode::Escape));
             let skip = extraction.timer >= VICTORY_SKIP_DELAY
-                && input.as_deref().is_some_and(|i| {
+                && (input.as_deref().is_some_and(|i| {
                     i.jump_button_just_pressed || i.fire_just_pressed || i.respawn_just_pressed
-                });
-            if extraction.timer >= VICTORY_AUTO_RESTART || skip {
+                }) || keys
+                    .as_deref()
+                    .is_some_and(|k| k.just_pressed(KeyCode::Enter)));
+            if to_menu {
+                if let Some(sc) = screen.as_deref_mut() {
+                    *sc = crate::menu::GameScreen::MainMenu;
+                }
+                fail.restart = true;
+            } else if extraction.timer >= VICTORY_AUTO_RESTART || skip {
                 fail.restart = true;
             }
         }
