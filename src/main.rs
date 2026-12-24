@@ -47,10 +47,10 @@ use parallax::{
 use player::{
     ActiveBroDef, ActiveSpecialBuffs, Explosion, FlashStun, FreezePulse, NoisyExplosion,
     PendingBroSwitch, PlayerLives, TimeSlow, apply_bro_switch, cycle_bro, follow_camera,
-    spawn_player, update_barrel_explosions, update_bullets, update_delay_explosions,
-    update_grenades, update_hologram_decoys, update_player, update_player_bubble,
-    update_player_life, update_rc_cars, update_special_buffs, update_special_retriggers,
-    update_teleport_fx,
+    spawn_player, update_barrel_explosions, update_brobocop_targeting, update_bullets,
+    update_delay_explosions, update_grenades, update_hologram_decoys, update_player,
+    update_player_bubble, update_player_life, update_rc_cars, update_special_buffs,
+    update_special_retriggers, update_teleport_fx,
 };
 use terrain::{
     PendingBlockCollapse, PendingBridgeCollapse, TerrainDirty, TerrainGrid, TerrainHealth,
@@ -112,6 +112,7 @@ fn main() {
                     update_special_retriggers,
                     update_player,
                     update_special_buffs,
+                    update_brobocop_targeting,
                     update_player_bubble,
                     update_hud_pips,
                     update_hud_avatar,

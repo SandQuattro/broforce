@@ -926,6 +926,7 @@ def extract_vfx_and_projectiles(bank: dict[str, list[Image.Image]]) -> None:
         "vfx/flame_blue.rgba": "flame_blue",
         "vfx/spark_blue_1.rgba": "SparkBitBlueFire",
         "vfx/spark_blue_2.rgba": "SparkBitBlueFire 2",
+        "vfx/brobocop_targeting.rgba": "brobocop_targeting",
     }
     for rel, tex_name in extra_sprites.items():
         if tex_name in bank:
@@ -1264,6 +1265,12 @@ AUDIO_FROM_SHAREDSOUNDS: dict[str, str] = {
     "audio/shotgun.wav": "Shotgun_Shot01_ShortLoudLow",
     "audio/rocket.wav": "RocketLauncher_Shot35_Short_Punchy",
     "audio/noisy_cricket.wav": "Gun_AssaultRifle_PowerShot1_BASS2_Cricket",
+    "audio/minigun_windup.wav": "MinigunWindup2",
+    "audio/minigun_winddown.wav": "MiniGunWindown",
+    "audio/brobocop_charge.wav": "AmmoLoading9",
+    "audio/brobocop_charge_ready.wav": "AmmoLoadingFinish1",
+    "audio/target_beep.wav": "beep",
+    "audio/target_lock.wav": "beepTriple",
     "audio/flame.wav": "FlameThrower_ShotBurst3_Shorter",
     "audio/explosion.wav": "ExplosionBig1_Slow_Short_Violent",
     "audio/jump.wav": "Foot_Dirt2_BootJump3_short",

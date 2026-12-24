@@ -39,6 +39,8 @@ pub struct VfxSprites {
     pub flame_blue: Handle<Image>,
     pub spark_blue_1: Handle<Image>,
     pub spark_blue_2: Handle<Image>,
+    pub shell_casing: Handle<Image>,
+    pub brobocop_targeting: Handle<Image>,
     pub muzzle_flash: Handle<Image>,
     pub exclamation: Handle<Image>,
 }
@@ -77,6 +79,7 @@ impl VfxSprites {
             flesh_bit_med: load_opt("vfx/flesh_bit_med.rgba", images, &flesh_bit),
             flesh_bit,
             boulder_gibs: load_opt("vfx/boulder_gibs.rgba", images, &dirt_shrapnel),
+            shell_casing: load_opt("vfx/shell_casing.rgba", images, &dirt_shrapnel),
             dirt_shrapnel,
             grass_shrapnel: load("vfx/grass_shrapnel.rgba", images),
             wood_shrapnel: load("vfx/wood_shrapnel.rgba", images),
@@ -87,6 +90,7 @@ impl VfxSprites {
             flame_blue: load_opt("vfx/flame_blue.rgba", images, &explosion_small),
             spark_blue_1: load_opt("vfx/spark_blue_1.rgba", images, &explosion_small),
             spark_blue_2: load_opt("vfx/spark_blue_2.rgba", images, &explosion_small),
+            brobocop_targeting: load_opt("vfx/brobocop_targeting.rgba", images, &explosion_small),
             muzzle_flash: load("vfx/muzzle_flash.rgba", images),
             exclamation: load("vfx/exclamation.rgba", images),
         }
@@ -152,6 +156,8 @@ pub enum VfxEvent {
     NoisyExplosion { pos: Vec2, radius: f32 },
     NoisyBeamSegment { pos: Vec2, frame_time: f32 },
     NoisyMuzzleKick { pos: Vec2, facing: f32 },
+    ShellCasing { pos: Vec2, facing: f32 },
+    PlasmaTrail { pos: Vec2 },
     BloodBurst { pos: Vec2, count: u8, big: bool },
     GibSplat { pos: Vec2, vel: Vec2 },
     BloodDrop { pos: Vec2, vel: Vec2 },
@@ -597,6 +603,56 @@ pub fn spawn_vfx(
                             max_life: life,
                             half: Vec2::splat(1.5),
                             bounce: 0.5,
+                        },
+                    ));
+                }
+            }
+            VfxEvent::ShellCasing { pos, facing } => {
+                // `Brominator.FireWeapon`: ejected spinning brass minigun shells.
+                if active_debris < MAX_DEBRIS {
+                    active_debris += 1;
+                    let life = 0.55 + next_unit(&mut rng) * 0.45;
+                    commands.spawn((
+                        Sprite {
+                            image: sprites.shell_casing.clone(),
+                            custom_size: Some(Vec2::new(4.0, 2.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 1.3)),
+                        DebrisParticle {
+                            vel: Vec2::new(
+                                -facing * (35.0 + next_unit(&mut rng) * 45.0),
+                                60.0 + next_unit(&mut rng) * 55.0,
+                            ),
+                            spin: (next_unit(&mut rng) * 2.0 - 1.0) * 24.0,
+                            life,
+                            max_life: life,
+                            half: Vec2::splat(1.2),
+                            bounce: 0.45,
+                        },
+                    ));
+                }
+            }
+            VfxEvent::PlasmaTrail { pos } => {
+                // Ellen Ripbro (`PlasmaBullet`, `MeshRenderer.m_Enabled = False`):
+                // crisp cyan pulse-rifle tracer bolt + spark.
+                if active_debris < MAX_DEBRIS {
+                    active_debris += 1;
+                    let life = 0.1 + next_unit(&mut rng) * 0.08;
+                    commands.spawn((
+                        Sprite {
+                            image: sprites.spark_blue_1.clone(),
+                            custom_size: Some(Vec2::new(8.0, 3.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 2.3)),
+                        DebrisParticle {
+                            vel: Vec2::new(0.0, (next_unit(&mut rng) - 0.5) * 18.0),
+                            spin: 0.0,
+                            life,
+                            max_life: life,
+                            half: Vec2::splat(1.0),
+                            bounce: 0.1,
                         },
                     ));
                 }
@@ -1137,6 +1193,8 @@ mod tests {
             flame_blue: Handle::default(),
             spark_blue_1: Handle::default(),
             spark_blue_2: Handle::default(),
+            shell_casing: Handle::default(),
+            brobocop_targeting: Handle::default(),
             muzzle_flash: Handle::default(),
             exclamation: Handle::default(),
         }

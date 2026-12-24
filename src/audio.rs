@@ -18,6 +18,12 @@ pub enum Sfx {
     Shotgun,
     Rocket,
     NoisyCricket,
+    MinigunWindup,
+    MinigunWinddown,
+    BrobocopCharge,
+    BrobocopChargeReady,
+    TargetBeep,
+    TargetLock,
     Flame,
     Melee,
     Jump,
@@ -35,7 +41,7 @@ pub enum Sfx {
     Rescue,
 }
 
-const SFX_COUNT: usize = 19;
+const SFX_COUNT: usize = 25;
 
 /// Helper so gameplay systems can emit SFX without failing in minimal headless
 /// tests that do not register `Messages<Sfx>`.
@@ -77,6 +83,12 @@ impl SoundBank {
                 clip("shotgun"),
                 clip("rocket"),
                 clip("noisy_cricket"),
+                clip("minigun_windup"),
+                clip("minigun_winddown"),
+                clip("brobocop_charge"),
+                clip("brobocop_charge_ready"),
+                clip("target_beep"),
+                clip("target_lock"),
                 clip("flame"),
                 clip("melee"),
                 clip("jump"),
@@ -106,8 +118,20 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         Sfx::Rifle | Sfx::Flame | Sfx::TileBreakDirt | Sfx::TileBreakStone | Sfx::TileBreakWood => {
             0.35
         }
-        Sfx::Jump | Sfx::Melee | Sfx::GibSplat => 0.45,
-        Sfx::Shotgun | Sfx::Rocket | Sfx::MookAlert | Sfx::MookDeath | Sfx::Hurt => 0.55,
+        Sfx::Jump
+        | Sfx::Melee
+        | Sfx::GibSplat
+        | Sfx::MinigunWindup
+        | Sfx::MinigunWinddown
+        | Sfx::BrobocopCharge
+        | Sfx::TargetBeep => 0.45,
+        Sfx::Shotgun
+        | Sfx::Rocket
+        | Sfx::MookAlert
+        | Sfx::MookDeath
+        | Sfx::Hurt
+        | Sfx::BrobocopChargeReady
+        | Sfx::TargetLock => 0.55,
         Sfx::Explosion
         | Sfx::NoisyCricket
         | Sfx::SatanLaugh
@@ -119,7 +143,10 @@ fn sfx_volume(sfx: Sfx) -> f32 {
 
 fn sfx_cooldown(sfx: Sfx) -> f32 {
     match sfx {
-        Sfx::Rifle | Sfx::Flame => 0.04,
+        Sfx::Rifle | Sfx::Flame => 0.03,
+        Sfx::MinigunWindup | Sfx::MinigunWinddown | Sfx::BrobocopCharge => 0.25,
+        Sfx::TargetBeep => 0.25,
+        Sfx::TargetLock => 0.06,
         Sfx::TileBreakDirt | Sfx::TileBreakStone | Sfx::TileBreakWood => 0.08,
         Sfx::Explosion => 0.06,
         Sfx::GibSplat | Sfx::MookDeath => 0.05,

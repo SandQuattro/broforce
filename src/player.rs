@@ -95,9 +95,10 @@ pub struct TimeSlow {
     pub timer: f32,
 }
 
-/// Active per-bro timed special forms/modes (`Brominator` T-800 Metal Mode,
-/// `Brodator` Stealth Cloak, `Broniversal` Serum, `Ash` Chainsaw Rampage,
-/// `Anderbro` Bullet Return Zone, `DoubleBroSeven` cycling spy gadget index).
+/// Active per-bro timed special forms/modes (`Brominator` T-800 Metal Mode +
+/// minigun spin-up/recoil, `Brobocop` Auto-9 charge-up burst, `Brodator`
+/// Stealth Cloak, `Broniversal` Serum, `Ash` Chainsaw Rampage, `Anderbro`
+/// Bullet Return Zone, `DoubleBroSeven` cycling spy gadget index).
 #[derive(Resource, Default)]
 pub struct ActiveSpecialBuffs {
     pub metal_timer: f32,
@@ -108,6 +109,21 @@ pub struct ActiveSpecialBuffs {
     pub return_zone_timer: f32,
     pub bond_gadget: u8,
     pub retriggered_this_frame: bool,
+    /// `Brominator` (10) minigun wind-up timer (`miniGunFireDelay = 0.35s`).
+    pub minigun_delay: f32,
+    /// `Brominator` (10) ramping backward recoil multiplier (`1.0..=12.0`).
+    pub minigun_pushback: f32,
+    /// `Brominator` (10) barrel spin-down visual timer (`1.5s`).
+    pub minigun_wind_down: f32,
+    pub minigun_wind_counter: f32,
+    pub minigun_wind_frame: usize,
+    /// `Brobocop` (11) Auto-9 hold-to-charge burst (`0..=2.65s` -> `3..=35` shots).
+    pub brobocop_charging: bool,
+    pub brobocop_charge_time: f32,
+    pub brobocop_charge_ready: bool,
+    pub brobocop_burst_left: u32,
+    pub brobocop_burst_timer: f32,
+    pub brobocop_burst_round: u32,
 }
 
 impl ActiveSpecialBuffs {
@@ -120,6 +136,17 @@ impl ActiveSpecialBuffs {
         self.return_zone_timer = 0.0;
         self.bond_gadget = 0;
         self.retriggered_this_frame = false;
+        self.minigun_delay = 0.0;
+        self.minigun_pushback = 1.0;
+        self.minigun_wind_down = 0.0;
+        self.minigun_wind_counter = 0.0;
+        self.minigun_wind_frame = 0;
+        self.brobocop_charging = false;
+        self.brobocop_charge_time = 0.0;
+        self.brobocop_charge_ready = false;
+        self.brobocop_burst_left = 0;
+        self.brobocop_burst_timer = 0.0;
+        self.brobocop_burst_round = 1;
     }
 }
 
@@ -694,7 +721,8 @@ pub fn update_player(
     } else if serum_on {
         def.speed.max(135.0)
     } else if metal_on {
-        def.speed * 1.25
+        // `Brominator.UseSpecialRPC`: heavy unstoppable T-800 walk (`originalSpeed * 0.7`).
+        def.speed * 0.7
     } else {
         def.speed
     };
@@ -909,7 +937,14 @@ pub fn update_player(
         } else if input.move_x > 0.0 {
             player.vel.x = accel_right(player.vel.x, run_speed, t);
         } else if player.grounded {
-            player.vel.x = apply_ground_friction(player.vel.x, t);
+            let minigun_recoiling = def.id == 10
+                && input.fire_held
+                && fb.buffs.as_deref().is_some_and(|b| b.minigun_delay <= 0.0);
+            if !minigun_recoiling {
+                player.vel.x = apply_ground_friction(player.vel.x, t);
+            } else {
+                player.vel.x *= (1.0 - 3.5 * t).max(0.0);
+            }
         }
 
         // --- Wall-slide / wall-climb probe (essential Broforce mechanic). ---
@@ -1087,125 +1122,119 @@ pub fn update_player(
     let can_fire =
         !player.on_ladder && player.wall_dir == 0 && !player.using_special && !melee_active;
     let fire = can_fire && input.fire_held;
-    if fire && (!player.was_fire || input.fire_just_pressed) {
-        player.fire_counter = fire_rate - GUN_ANIM_STEP;
-    }
-    if fire {
-        player.fire_counter += t;
-        while player.fire_counter >= fire_rate {
-            player.fire_counter -= fire_rate;
-            player.gun_frame = 3; // FireWeapon: gunFrame = 3, SetGunSprite(3, 0)
-            player.gun_counter = 0.0;
-            let muzzle_y = if player.ducking { 6.0 } else { 8.0 };
-            let jitter_y = spread_next(&mut rng) * 0.12; // ±2.4 px muzzle jitter
-            let mut pdef = def.projectile;
-            let is_noisy = pdef.class == "NoisyCricket";
-            let origin = if is_noisy {
-                // `Brononymous.UseFire`: `X + facing * 14`, `Y + 9.5`.
-                new_pos + Vec2::new(player.facing * 14.0, if player.ducking { 6.5 } else { 9.5 })
-            } else {
-                new_pos + Vec2::new(player.facing * 10.0, muzzle_y + jitter_y)
-            };
-            if def.id == 46 {
-                // `TollBroad.FireWeapon` sets main projectile damage to 5.
-                pdef.damage = 5;
-            }
-            let image = sprites.projectile.clone();
-            let spread_mult = if def.id == 10 { 2.5 } else { 1.35 };
-            let bullet_vel = if is_noisy {
-                // `Brononymous.UseFire`: `700 px/s` pure horizontal sonic plasma carrier.
-                Vec2::new(player.facing * 700.0, 0.0)
-            } else {
-                Vec2::new(
-                    player.facing * BULLET_SPEED,
-                    spread_next(&mut rng) * spread_mult,
-                )
-            };
-            let pierce = match pdef.class {
-                "BulletSnakeBroskin" | "BulletShockWave" | "None" => {
-                    pdef.max_penetrations.max(1) as i32
-                }
-                "FlameShotgunProjectile" => 6,
-                _ => 1,
-            };
-            // Xebro has no projectile sprite: spawn a transparent melee hitbox
-            // at the sword offset (`Xebro.SwingSwordEnemies`, +8 x / +6 y).
-            // `NoisyCricket` has `MeshRenderer.m_Enabled = False` in its Unity
-            // prefab: its visual is the cyan sine-wave beam (`NoisyCricket.RunBeam`)
-            // and expanding blue plasma ring (`NoisyCricket.MakeEffects`), never a rocket!
-            let (spawn_pos, vel, color) = if is_noisy {
-                (origin, bullet_vel, Color::NONE)
-            } else if pdef.sprite.is_some() {
-                (origin, bullet_vel, Color::WHITE)
-            } else {
-                (
-                    new_pos + Vec2::new(player.facing * 8.0, 6.0),
-                    Vec2::ZERO,
-                    Color::NONE,
-                )
-            };
-            let facing_left = player.facing < 0.0;
-            let spawn_bullet = |commands: &mut Commands,
-                                pos: Vec2,
-                                vel: Vec2,
-                                def: bro_defs::ProjectileDef,
-                                pierce: i32,
-                                image: Option<Handle<Image>>,
-                                color: Color| {
-                commands.spawn((
-                    Bullet {
-                        vel,
-                        life: def.life,
-                        anim_time: 0.0,
-                        def,
-                        pierce_left: pierce,
-                        hit_cooldown: 0.0,
-                    },
-                    Sprite {
-                        image: image.unwrap_or_default(),
-                        rect: Some(Rect::new(0.0, 0.0, def.frame_w, def.frame_h)),
-                        custom_size: Some(Vec2::new(def.draw_w, def.draw_h)),
-                        color,
-                        flip_x: facing_left,
-                        ..default()
-                    },
-                    Transform::from_xyz(pos.x, pos.y, Z_BULLET),
-                ));
-            };
-            spawn_bullet(
-                &mut commands,
-                spawn_pos,
+    let is_brominator = def.id == 10;
+    let is_brobocop = def.id == 11;
+
+    // Helper for spawning primary projectiles consistently across standard,
+    // Brominator minigun, and Brobocop Auto-9 charged bursts.
+    let spawn_primary_shot = |commands: &mut Commands,
+                              pos: Vec2,
+                              vel: Vec2,
+                              pdef: bro_defs::ProjectileDef,
+                              pierce: i32,
+                              image: Option<Handle<Image>>,
+                              color: Color,
+                              facing_left: bool| {
+        commands.spawn((
+            Bullet {
                 vel,
-                pdef,
-                pierce,
-                image.clone(),
+                life: pdef.life,
+                anim_time: 0.0,
+                def: pdef,
+                pierce_left: pierce,
+                hit_cooldown: 0.0,
+            },
+            Sprite {
+                image: image.unwrap_or_default(),
+                rect: Some(Rect::new(0.0, 0.0, pdef.frame_w, pdef.frame_h)),
+                custom_size: Some(Vec2::new(pdef.draw_w, pdef.draw_h)),
                 color,
-            );
-            // `Brononymous.FireWeapon`: massive Noisy Cricket kickback!
-            // Original IL: `yI += 150f`, `xIBlast = -facing * 150f` (lets Bro in
-            // Black blast backwards and even recoil-hover through mid-air!).
-            if is_noisy {
-                player.vel.y = (player.vel.y + 150.0).min(260.0);
-                player.vel.x = (player.vel.x - player.facing * 185.0).clamp(-260.0, 260.0);
-                player.grounded = false;
+                flip_x: facing_left,
+                ..default()
+            },
+            Transform::from_xyz(pos.x, pos.y, Z_BULLET),
+        ));
+    };
+
+    if is_brominator {
+        // `Brominator.RunFiring` & `RunGun`:
+        // 1) Holding fire plays `MinigunWindup2` and spins up barrel for
+        //    `miniGunFireDelay = 0.35s` (`0.117s` in Metal Mode) before bullets fire.
+        // 2) Once spun up, roars at `0.033s` (30 rps), ejects spinning brass shells,
+        //    and ramps `pushBackForceM` (`1.0 -> 12.0` at `+6/s`) pushing Brominator
+        //    backward (and slightly upward in mid-air)!
+        // 3) Releasing fire plays `MiniGunWindown` and winds the barrel down over 1.5s.
+        let windup_target = if metal_on { 0.35 / 3.0 } else { 0.35 };
+        let mut should_fire_bullets = false;
+        let mut pushback = 1.0_f32;
+        if let Some(b) = fb.buffs.as_deref_mut() {
+            if fire {
+                if !player.was_fire {
+                    b.minigun_delay = windup_target;
+                    b.minigun_pushback = 1.0;
+                    emit_sfx(&mut fb.sfx, Sfx::MinigunWindup);
+                }
+                b.minigun_wind_down = 1.5;
+                b.minigun_wind_counter += t;
+                while b.minigun_wind_counter >= 0.0334 {
+                    b.minigun_wind_counter -= 0.0334;
+                    b.minigun_wind_frame = b.minigun_wind_frame.wrapping_add(1);
+                }
+                if b.minigun_delay > 0.0 {
+                    b.minigun_delay = (b.minigun_delay - t).max(0.0);
+                    player.fire_counter = 0.0;
+                } else {
+                    should_fire_bullets = true;
+                    b.minigun_pushback = (b.minigun_pushback + 6.0 * t).clamp(1.0, 12.0);
+                    pushback = b.minigun_pushback;
+                }
+            } else {
+                if player.was_fire {
+                    emit_sfx(&mut fb.sfx, Sfx::MinigunWinddown);
+                }
+                b.minigun_pushback = 1.0;
+                b.minigun_delay = windup_target;
+                if b.minigun_wind_down > 0.0 {
+                    b.minigun_wind_down = (b.minigun_wind_down - t).max(0.0);
+                    b.minigun_wind_counter += t * b.minigun_wind_down;
+                    while b.minigun_wind_counter >= 0.0667 {
+                        b.minigun_wind_counter -= 0.0667;
+                        b.minigun_wind_frame = b.minigun_wind_frame.wrapping_add(1);
+                    }
+                }
             }
-            emit_sfx(&mut fb.sfx, weapon_sfx(pdef.class, def.id));
-            if is_noisy {
-                emit_vfx(
-                    &mut fb.vfx,
-                    VfxEvent::NoisyMuzzleKick {
-                        pos: origin,
-                        facing: player.facing,
-                    },
+        } else if fire {
+            should_fire_bullets = true;
+        }
+        if should_fire_bullets {
+            player.fire_counter += t;
+            while player.fire_counter >= fire_rate {
+                player.fire_counter -= fire_rate;
+                player.gun_frame = 3;
+                player.gun_counter = 0.0;
+                let muzzle_y = if player.ducking { 6.0 } else { 8.0 };
+                let jitter_y = spread_next(&mut rng) * 0.14;
+                let origin = new_pos + Vec2::new(player.facing * 12.0, muzzle_y + jitter_y);
+                let vel = Vec2::new(player.facing * BULLET_SPEED, spread_next(&mut rng) * 2.5);
+                spawn_primary_shot(
+                    &mut commands,
+                    origin,
+                    vel,
+                    def.projectile,
+                    1,
+                    sprites.projectile.clone(),
+                    Color::WHITE,
+                    player.facing < 0.0,
                 );
-                emit_vfx(
-                    &mut fb.vfx,
-                    VfxEvent::NoisyBeamSegment {
-                        pos: origin + Vec2::new(player.facing * 8.0, 0.0),
-                        frame_time: 0.025,
-                    },
-                );
-            } else if pdef.sprite.is_some() {
+                // `Brominator.FireWeapon`: ramping backward pushback & mid-air lift!
+                let mult = if metal_on { 12.0 } else { 9.5 };
+                let max_slide = if player.grounded { 160.0 } else { 220.0 };
+                player.vel.x =
+                    (player.vel.x - player.facing * (mult * pushback)).clamp(-max_slide, max_slide);
+                if !player.grounded {
+                    player.vel.y = (player.vel.y + (3.5 * pushback).clamp(4.0, 18.0)).min(220.0);
+                }
+                emit_sfx(&mut fb.sfx, Sfx::Rifle);
                 emit_vfx(
                     &mut fb.vfx,
                     VfxEvent::MuzzleFlash {
@@ -1213,39 +1242,225 @@ pub fn update_player(
                         facing: player.facing,
                     },
                 );
+                emit_vfx(
+                    &mut fb.vfx,
+                    VfxEvent::ShellCasing {
+                        pos: origin - Vec2::new(player.facing * 5.0, 0.0),
+                        facing: player.facing,
+                    },
+                );
             }
-            if def.id == 46 {
-                for (pel_vel, pel_damage) in toll_broad_pellets(player.facing) {
-                    let mut pd = pdef;
-                    pd.damage = pel_damage;
-                    spawn_bullet(
-                        &mut commands,
-                        origin,
-                        pel_vel,
-                        pd,
-                        6,
-                        image.clone(),
-                        Color::WHITE,
+        }
+    } else if is_brobocop {
+        // `Brobocop.RunFiring` & `UseFire`:
+        // - Hold fire to charge Auto-9 (`0..2.65s`, `AmmoLoading9` -> `AmmoLoadingFinish1`).
+        // - Release fire (or quick tap) to unleash a 3..35-round rapid Auto-9 burst
+        //   (`burstDelay = 0.0333s`, 1.25x bullet velocity = 500 px/s)!
+        let mut shots_now = 0u32;
+        if let Some(b) = fb.buffs.as_deref_mut() {
+            if fire && b.brobocop_burst_left == 0 {
+                if !b.brobocop_charging {
+                    b.brobocop_charging = true;
+                    b.brobocop_charge_time = 0.0;
+                    b.brobocop_charge_ready = false;
+                    emit_sfx(&mut fb.sfx, Sfx::BrobocopCharge);
+                }
+                b.brobocop_charge_time = (b.brobocop_charge_time + t).min(2.65);
+                if b.brobocop_charge_time >= 2.65 && !b.brobocop_charge_ready {
+                    b.brobocop_charge_ready = true;
+                    emit_sfx(&mut fb.sfx, Sfx::BrobocopChargeReady);
+                }
+            } else if !fire && b.brobocop_charging {
+                b.brobocop_charging = false;
+                let total = if b.brobocop_charge_time < 0.25 {
+                    3
+                } else {
+                    ((b.brobocop_charge_time / 0.075).round() as u32).clamp(3, 35)
+                };
+                b.brobocop_burst_left = total;
+                b.brobocop_burst_round = if total >= 15 { 2 } else { 1 };
+                b.brobocop_burst_timer = 0.0;
+                b.brobocop_charge_time = 0.0;
+                b.brobocop_charge_ready = false;
+            }
+            if b.brobocop_burst_left > 0 && can_fire {
+                b.brobocop_burst_timer -= t;
+                if b.brobocop_burst_timer <= 0.0 {
+                    b.brobocop_burst_timer = 0.0333;
+                    shots_now = b.brobocop_burst_round.min(b.brobocop_burst_left);
+                    b.brobocop_burst_left -= shots_now;
+                }
+            }
+        } else if fire && (!player.was_fire || input.fire_just_pressed) {
+            shots_now = 1;
+        }
+        for _ in 0..shots_now {
+            player.gun_frame = 3;
+            player.gun_counter = 0.0;
+            let muzzle_y = if player.ducking { 6.0 } else { 8.5 };
+            let origin = new_pos + Vec2::new(player.facing * 10.0, muzzle_y);
+            let vel = Vec2::new(
+                player.facing * (BULLET_SPEED * 1.25),
+                spread_next(&mut rng) * 0.7,
+            );
+            spawn_primary_shot(
+                &mut commands,
+                origin,
+                vel,
+                def.projectile,
+                1,
+                sprites.projectile.clone(),
+                Color::WHITE,
+                player.facing < 0.0,
+            );
+            emit_sfx(&mut fb.sfx, Sfx::Rifle);
+            emit_vfx(
+                &mut fb.vfx,
+                VfxEvent::MuzzleFlash {
+                    pos: origin,
+                    facing: player.facing,
+                },
+            );
+        }
+    } else {
+        if fire && (!player.was_fire || input.fire_just_pressed) {
+            player.fire_counter = fire_rate - GUN_ANIM_STEP;
+        }
+        if fire {
+            player.fire_counter += t;
+            while player.fire_counter >= fire_rate {
+                player.fire_counter -= fire_rate;
+                player.gun_frame = 3; // FireWeapon: gunFrame = 3, SetGunSprite(3, 0)
+                player.gun_counter = 0.0;
+                let muzzle_y = if player.ducking { 6.0 } else { 8.0 };
+                let jitter_y = spread_next(&mut rng) * 0.12; // ±2.4 px muzzle jitter
+                let mut pdef = def.projectile;
+                let is_noisy = pdef.class == "NoisyCricket";
+                let is_plasma = pdef.class == "PlasmaBullet";
+                let origin = if is_noisy {
+                    // `Brononymous.UseFire`: `X + facing * 14`, `Y + 9.5`.
+                    new_pos
+                        + Vec2::new(player.facing * 14.0, if player.ducking { 6.5 } else { 9.5 })
+                } else {
+                    new_pos + Vec2::new(player.facing * 10.0, muzzle_y + jitter_y)
+                };
+                if def.id == 46 {
+                    // `TollBroad.FireWeapon` sets main projectile damage to 5.
+                    pdef.damage = 5;
+                }
+                let image = sprites.projectile.clone();
+                let spread_mult = 1.35;
+                let bullet_vel = if is_noisy {
+                    // `Brononymous.UseFire`: `700 px/s` pure horizontal sonic plasma carrier.
+                    Vec2::new(player.facing * 700.0, 0.0)
+                } else if is_plasma {
+                    Vec2::new(player.facing * 520.0, spread_next(&mut rng) * 0.5)
+                } else {
+                    Vec2::new(
+                        player.facing * BULLET_SPEED,
+                        spread_next(&mut rng) * spread_mult,
+                    )
+                };
+                let pierce = match pdef.class {
+                    "BulletSnakeBroskin" | "BulletShockWave" | "None" => {
+                        pdef.max_penetrations.max(1) as i32
+                    }
+                    "FlameShotgunProjectile" => 6,
+                    _ => 1,
+                };
+                // Xebro has no projectile sprite; `NoisyCricket` and `PlasmaBullet`
+                // both have `MeshRenderer.m_Enabled = False` in their Unity prefabs
+                // (never render their inherited placeholder Rocket mesh!).
+                let (spawn_pos, vel, color) = if is_noisy || is_plasma {
+                    (origin, bullet_vel, Color::NONE)
+                } else if pdef.sprite.is_some() {
+                    (origin, bullet_vel, Color::WHITE)
+                } else {
+                    (
+                        new_pos + Vec2::new(player.facing * 8.0, 6.0),
+                        Vec2::ZERO,
+                        Color::NONE,
+                    )
+                };
+                let facing_left = player.facing < 0.0;
+                spawn_primary_shot(
+                    &mut commands,
+                    spawn_pos,
+                    vel,
+                    pdef,
+                    pierce,
+                    image.clone(),
+                    color,
+                    facing_left,
+                );
+                // `Brononymous.FireWeapon`: massive Noisy Cricket kickback!
+                if is_noisy {
+                    player.vel.y = (player.vel.y + 150.0).min(260.0);
+                    player.vel.x = (player.vel.x - player.facing * 185.0).clamp(-260.0, 260.0);
+                    player.grounded = false;
+                }
+                emit_sfx(&mut fb.sfx, weapon_sfx(pdef.class, def.id));
+                if is_noisy {
+                    emit_vfx(
+                        &mut fb.vfx,
+                        VfxEvent::NoisyMuzzleKick {
+                            pos: origin,
+                            facing: player.facing,
+                        },
+                    );
+                    emit_vfx(
+                        &mut fb.vfx,
+                        VfxEvent::NoisyBeamSegment {
+                            pos: origin + Vec2::new(player.facing * 8.0, 0.0),
+                            frame_time: 0.025,
+                        },
+                    );
+                } else if is_plasma {
+                    emit_vfx(&mut fb.vfx, VfxEvent::PlasmaTrail { pos: origin });
+                } else if pdef.sprite.is_some() {
+                    emit_vfx(
+                        &mut fb.vfx,
+                        VfxEvent::MuzzleFlash {
+                            pos: origin,
+                            facing: player.facing,
+                        },
                     );
                 }
-            } else if matches!(def.id, 3 | 13 | 21 | 23 | 40) {
-                // Shotgun bros (`BrodellWalker.FireWeapon`, `AshBrolliams`,
-                // `ColJamesBrodock`, `BroMax`, `Desperabro`): extra angled
-                // pellets fan vertically so blasts bite chunks above and below.
-                for vy in [-52.0_f32, -24.0, 24.0, 52.0] {
-                    let pel_vel = Vec2::new(
-                        player.facing * (BULLET_SPEED * 0.85),
-                        vy + spread_next(&mut rng) * 0.6,
-                    );
-                    spawn_bullet(
-                        &mut commands,
-                        origin,
-                        pel_vel,
-                        pdef,
-                        pierce,
-                        image.clone(),
-                        Color::WHITE,
-                    );
+                if def.id == 46 {
+                    for (pel_vel, pel_damage) in toll_broad_pellets(player.facing) {
+                        let mut pd = pdef;
+                        pd.damage = pel_damage;
+                        spawn_primary_shot(
+                            &mut commands,
+                            origin,
+                            pel_vel,
+                            pd,
+                            6,
+                            image.clone(),
+                            Color::WHITE,
+                            facing_left,
+                        );
+                    }
+                } else if matches!(def.id, 3 | 13 | 21 | 23 | 40) {
+                    // Shotgun bros (`BrodellWalker.FireWeapon`, `AshBrolliams`,
+                    // `ColJamesBrodock`, `BroMax`, `Desperabro`): extra angled
+                    // pellets fan vertically so blasts bite chunks above and below.
+                    for vy in [-52.0_f32, -24.0, 24.0, 52.0] {
+                        let pel_vel = Vec2::new(
+                            player.facing * (BULLET_SPEED * 0.85),
+                            vy + spread_next(&mut rng) * 0.6,
+                        );
+                        spawn_primary_shot(
+                            &mut commands,
+                            origin,
+                            pel_vel,
+                            pdef,
+                            pierce,
+                            image.clone(),
+                            Color::WHITE,
+                            facing_left,
+                        );
+                    }
                 }
             }
         }
@@ -1527,46 +1742,22 @@ pub fn update_player(
                         },
                     );
                     if let Some(b) = fb.buffs.as_deref_mut() {
-                        b.metal_timer = 6.0;
+                        b.metal_timer = 5.5;
                     }
                     if let Some(l) = life.as_deref_mut() {
                         l.invuln = l.invuln.max(6.0);
                     }
-                    for vy in [-44.0_f32, -22.0, 0.0, 22.0, 44.0] {
-                        spawn_special_proj(
-                            origin,
-                            Vec2::new(sign * 420.0, vy),
-                            def.projectile,
-                            2,
-                            pimage.clone(),
-                            true,
-                        );
-                    }
                 }
                 BroSpecialKind::LockOnVolley => {
-                    // Brobocop (11): auto-targeting lock-on seeking burst.
-                    emit_sfx(&mut fb.sfx, Sfx::Rifle);
-                    emit_vfx(
-                        &mut fb.vfx,
-                        VfxEvent::MuzzleFlash {
-                            pos: origin,
-                            facing: sign,
-                        },
-                    );
-                    let mut ldef = def.projectile;
-                    ldef.class = "BulletSeeking";
-                    ldef.damage = ldef.damage.max(5);
-                    ldef.life = 0.95;
-                    for vy in [-90.0_f32, -45.0, 0.0, 45.0, 90.0] {
-                        spawn_special_proj(
-                            origin,
-                            Vec2::new(sign * 350.0, vy),
-                            ldef,
-                            1,
-                            pimage.clone(),
-                            true,
-                        );
-                    }
+                    // Brobocop (11): `RobrocopTargetingSystem`! Spawns the sweeping
+                    // neon-green RoboCop crosshair + laser scan lines that lock onto
+                    // enemies/cages and fire a homing volley on 2nd Special press
+                    // or after 5.0 s (`Brobocop.UseSpecial` / `FireSpecial`).
+                    emit_sfx(&mut fb.sfx, Sfx::TargetBeep);
+                    commands.spawn(BrobocopTargeting::new(
+                        new_pos + Vec2::new(sign * 18.0, 10.0),
+                        Vec2::new(sign, 0.0),
+                    ));
                 }
                 BroSpecialKind::IndianaRevolver => {
                     // Indiana Brones (12): heavy piercing revolver fan + real `indierope` whip crack!
@@ -2525,7 +2716,17 @@ pub fn update_player(
             gun_tf.translation.x = new_pos.x + off.x * player.facing;
             gun_tf.translation.y = new_pos.y + SPRITE_OFFSET_Y + off.y;
             gun_sprite.flip_x = player.facing < 0.0;
-            let (gun_col, gun_row) = if player.gun_frame > 0 {
+            let (gun_col, gun_row) = if is_brominator && let Some(b) = fb.buffs.as_deref() {
+                // `Brominator.RunGun`: row 0 cols 1..7 roaring muzzle flames while
+                // firing; row 1 cols 0..14 spinning minigun barrel during wind-up/down.
+                if fire && b.minigun_delay <= 0.0 {
+                    (1 + (b.minigun_wind_frame % 7), 0)
+                } else if (fire && b.minigun_delay > 0.0) || b.minigun_wind_down > 0.0 {
+                    (b.minigun_wind_frame % 15, 1)
+                } else {
+                    (0, 0)
+                }
+            } else if player.gun_frame > 0 {
                 (player.gun_frame as usize, 0)
             } else if matches!(player.action, Action::DuckRun) {
                 // AnimateActualDuckingRunning: SetGunSprite(8 + frame % 8, 1).
@@ -2536,6 +2737,21 @@ pub fn update_player(
                 (0, 0)
             };
             gun_sprite.rect = Some(frame_rect(gun_col, gun_row));
+            if is_brobocop
+                && let Some(b) = fb.buffs.as_deref()
+                && b.brobocop_charging
+            {
+                let blink = (b.brobocop_charge_time.powf(1.5) * 15.0).sin() > 0.0;
+                gun_sprite.color = if b.brobocop_charge_ready {
+                    Color::srgb(1.0, 0.35, 0.35)
+                } else if blink {
+                    Color::srgb(1.0, 0.65, 0.65)
+                } else {
+                    Color::WHITE
+                };
+            } else if gun_sprite.color != Color::WHITE {
+                gun_sprite.color = Color::WHITE;
+            }
         }
     }
 }
@@ -2775,9 +2991,62 @@ pub struct Explosion {
 #[derive(Message, Clone, Copy, Debug)]
 pub struct NoisyExplosion(pub Explosion);
 
+/// `RobrocopTargetingSystem` active state for Brobocop (`id=11`) special:
+/// sweeps a neon-green crosshair & scan lines at `125 px/s`, locks green `[ ]`
+/// reticles onto Mooks/Satan/Cages within range, and fires a rapid homing Auto-9
+/// volley at every locked target on 2nd Special press or timer/range expiry.
+#[derive(Component)]
+pub struct BrobocopTargeting {
+    pub pos: Vec2,
+    pub dir: Vec2,
+    pub timer: f32,
+    pub beep_timer: f32,
+    pub text_visible: bool,
+    pub firing: bool,
+    pub fire_timer: f32,
+    pub visuals_spawned: bool,
+    pub h_line: Option<Entity>,
+    pub v_line: Option<Entity>,
+    pub reticle: Option<Entity>,
+    pub label: Option<Entity>,
+    pub locked: Vec<Entity>,
+    pub lock_markers: Vec<(Entity, Entity)>,
+}
+
+impl BrobocopTargeting {
+    pub fn new(pos: Vec2, dir: Vec2) -> Self {
+        Self {
+            pos,
+            dir: if dir.length_squared() > 0.01 {
+                dir.normalize()
+            } else {
+                Vec2::X
+            },
+            timer: 5.0,
+            beep_timer: 0.333,
+            text_visible: true,
+            firing: false,
+            fire_timer: 0.0,
+            visuals_spawned: false,
+            h_line: None,
+            v_line: None,
+            reticle: None,
+            label: None,
+            locked: Vec::new(),
+            lock_markers: Vec::new(),
+        }
+    }
+}
+
+/// Tag on Brobocop's green scan lines, crosshair box, `TARGETING.` label, and
+/// locked-enemy `[ ]` brackets so they never conflict with gameplay queries.
+#[derive(Component)]
+pub struct BrobocopTargetVisual;
+
 /// Handles 2nd-press triggers BEFORE `update_player` spends ammo:
 /// - MacBrover (5): detonate active Turkey decoy immediately.
 /// - Snake Broskin (9): teleport to active Hologram decoy.
+/// - Brobocop (11): execute `Brobocop.FireSpecial` on all locked targets immediately.
 /// - Bronnar Jensen (43): detonate active RC Buggy immediately.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_special_retriggers(
@@ -2792,6 +3061,7 @@ pub fn update_special_retriggers(
         Query<(Entity, &Grenade, &Transform)>,
         Query<(Entity, &HologramDecoy, &Transform), Without<Grenade>>,
         Query<(Entity, &RemoteControlCar, &Transform)>,
+        Query<&mut BrobocopTargeting>,
     )>,
 ) {
     let Some(b) = buffs.as_deref_mut() else {
@@ -2802,6 +3072,20 @@ pub fn update_special_retriggers(
         return;
     }
     let def_id = active_bro.map(|a| a.0.id).unwrap_or(0);
+    if def_id == 11 {
+        let mut fired_any = false;
+        for mut tgt in &mut set.p4() {
+            if !tgt.firing {
+                tgt.firing = true;
+                tgt.fire_timer = 0.0;
+                fired_any = true;
+            }
+        }
+        if fired_any {
+            b.retriggered_this_frame = true;
+        }
+        return;
+    }
     if def_id == 5 {
         let turkeys: Vec<(Entity, Vec2, f32, i32)> = set
             .p1()
@@ -2863,6 +3147,380 @@ pub fn update_special_retriggers(
             }
             emit_sfx(&mut sfx, Sfx::Explosion);
             b.retriggered_this_frame = true;
+        }
+    }
+}
+
+/// Drives Brobocop's (`id=11`) authentic `RobrocopTargetingSystem`:
+/// sweeps the neon-green laser scan lines & `TARGETING.` reticle at `125 px/s`,
+/// locks green `[ ]` brackets onto nearby Mooks/Satan/Cages with `beepTriple`,
+/// then unleashes a rapid targeted Auto-9 volley (`ShootSpecialEnumerator`).
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn update_brobocop_targeting(
+    mut commands: Commands,
+    time: Res<Time>,
+    input: Res<PlayerInput>,
+    active_bro: Option<Res<ActiveBroDef>>,
+    sprites: Res<PlayerSprites>,
+    vfx_sprites: Option<Res<crate::vfx::VfxSprites>>,
+    cutscene: Option<Res<CutsceneState>>,
+    fail: Option<Res<crate::flow::MissionFail>>,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    mut tgt_q: Query<(Entity, &mut BrobocopTargeting)>,
+    mut set: ParamSet<(
+        Query<(&mut Player, &Transform, Option<&PlayerLife>), Without<BrobocopTargetVisual>>,
+        Query<(&mut Transform, &mut Visibility), With<BrobocopTargetVisual>>,
+        Query<
+            (Entity, &Transform, &crate::doodads::Mook),
+            (Without<BrobocopTargetVisual>, Without<Player>),
+        >,
+        Query<
+            (Entity, &Transform, &crate::doodads::PureEvil),
+            (Without<BrobocopTargetVisual>, Without<Player>),
+        >,
+        Query<
+            (Entity, &Transform, &crate::doodads::Cage),
+            (Without<BrobocopTargetVisual>, Without<Player>),
+        >,
+    )>,
+) {
+    if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
+        return;
+    }
+    if tgt_q.is_empty() {
+        return;
+    }
+    let dt = time.delta_secs().clamp(0.0, MAX_DT);
+    let bro_ok = active_bro.as_deref().is_some_and(|a| a.0.id == 11);
+    let player_info = {
+        let pq = set.p0();
+        pq.single().ok().and_then(|(p, tf, life)| {
+            if life.is_some_and(|l| l.dead) {
+                None
+            } else {
+                Some((
+                    tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y),
+                    p.facing,
+                ))
+            }
+        })
+    };
+    let Some((player_feet, _player_facing)) = player_info.filter(|_| bro_ok) else {
+        // Bro swapped or died: clean up targeting overlay cleanly.
+        for (e, tgt) in &tgt_q {
+            for h in [tgt.h_line, tgt.v_line, tgt.reticle, tgt.label]
+                .into_iter()
+                .flatten()
+            {
+                commands.entity(h).try_despawn();
+            }
+            for &(_, marker) in &tgt.lock_markers {
+                commands.entity(marker).try_despawn();
+            }
+            commands.entity(e).try_despawn();
+        }
+        return;
+    };
+
+    // Snapshot candidate targets (alive Mooks, alive Satan, unbroken Cages).
+    let mut candidates: Vec<(Entity, Vec2)> = Vec::new();
+    for (e, tf, m) in &set.p2() {
+        if m.alive {
+            candidates.push((e, tf.translation.truncate()));
+        }
+    }
+    for (e, tf, ev) in &set.p3() {
+        if ev.alive {
+            candidates.push((e, tf.translation.truncate()));
+        }
+    }
+    for (e, tf, c) in &set.p4() {
+        if !c.broken {
+            candidates.push((e, tf.translation.truncate()));
+        }
+    }
+
+    let z_scan = Z_BULLET + 5.0;
+    let green_line = Color::srgba(0.28, 1.0, 0.56, 0.72);
+    let tex = vfx_sprites.as_deref().map(|v| v.brobocop_targeting.clone());
+
+    for (entity, mut tgt) in &mut tgt_q {
+        if !tgt.visuals_spawned {
+            tgt.visuals_spawned = true;
+            let h = commands
+                .spawn((
+                    BrobocopTargetVisual,
+                    Sprite::from_color(green_line, Vec2::new(620.0, 1.5)),
+                    Transform::from_xyz(tgt.pos.x, tgt.pos.y, z_scan),
+                ))
+                .id();
+            let v = commands
+                .spawn((
+                    BrobocopTargetVisual,
+                    Sprite::from_color(green_line, Vec2::new(1.5, 420.0)),
+                    Transform::from_xyz(tgt.pos.x, tgt.pos.y, z_scan + 0.01),
+                ))
+                .id();
+            let ret = if let Some(img) = tex.clone() {
+                commands
+                    .spawn((
+                        BrobocopTargetVisual,
+                        Sprite {
+                            image: img,
+                            rect: Some(Rect::new(16.0, 0.0, 48.0, 32.0)),
+                            custom_size: Some(Vec2::splat(34.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(tgt.pos.x, tgt.pos.y, z_scan + 0.02),
+                    ))
+                    .id()
+            } else {
+                commands
+                    .spawn((
+                        BrobocopTargetVisual,
+                        Sprite::from_color(green_line, Vec2::splat(20.0)),
+                        Transform::from_xyz(tgt.pos.x, tgt.pos.y, z_scan + 0.02),
+                    ))
+                    .id()
+            };
+            let lbl = if let Some(img) = tex.clone() {
+                commands
+                    .spawn((
+                        BrobocopTargetVisual,
+                        Sprite {
+                            image: img,
+                            rect: Some(Rect::new(1.0, 35.0, 141.0, 48.0)),
+                            custom_size: Some(Vec2::new(62.0, 6.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(tgt.pos.x, tgt.pos.y - 22.0, z_scan + 0.03),
+                    ))
+                    .id()
+            } else {
+                commands
+                    .spawn((
+                        BrobocopTargetVisual,
+                        Sprite::from_color(green_line, Vec2::new(40.0, 4.0)),
+                        Transform::from_xyz(tgt.pos.x, tgt.pos.y - 22.0, z_scan + 0.03),
+                    ))
+                    .id()
+            };
+            tgt.h_line = Some(h);
+            tgt.v_line = Some(v);
+            tgt.reticle = Some(ret);
+            tgt.label = Some(lbl);
+        }
+
+        if !tgt.firing {
+            tgt.timer -= dt;
+            // Sweep at `RobrocopTargetingSystem.speed = 125 px/s`; arrows/WASD steer!
+            let steer = Vec2::new(input.move_x, input.move_y);
+            if steer.length_squared() > 0.01 {
+                tgt.dir = steer.normalize();
+            }
+            let dir = tgt.dir;
+            tgt.pos += dir * 125.0 * dt;
+
+            // `RobrocopTargetingSystem.Update`: beep + blink `TARGETING.` every 0.333s.
+            tgt.beep_timer -= dt;
+            if tgt.beep_timer <= 0.0 {
+                tgt.beep_timer = 0.333;
+                tgt.text_visible = !tgt.text_visible;
+                emit_sfx(&mut sfx, Sfx::TargetBeep);
+            }
+
+            // Lock onto nearby Mooks, Satan, and Cages within scanning radius.
+            const SCAN_RADIUS: f32 = 34.0;
+            for &(cand_e, cand_pos) in &candidates {
+                if tgt.locked.len() < 12
+                    && !tgt.locked.contains(&cand_e)
+                    && cand_pos.distance(tgt.pos) <= SCAN_RADIUS
+                {
+                    tgt.locked.push(cand_e);
+                    let marker = if let Some(img) = tex.clone() {
+                        commands
+                            .spawn((
+                                BrobocopTargetVisual,
+                                Sprite {
+                                    image: img,
+                                    rect: Some(Rect::new(16.0, 0.0, 48.0, 32.0)),
+                                    custom_size: Some(Vec2::splat(26.0)),
+                                    color: Color::srgb(0.45, 1.0, 0.65),
+                                    ..default()
+                                },
+                                Transform::from_xyz(
+                                    cand_pos.x,
+                                    cand_pos.y,
+                                    z_scan + 0.05 + tgt.locked.len() as f32 * 1e-3,
+                                ),
+                            ))
+                            .id()
+                    } else {
+                        commands
+                            .spawn((
+                                BrobocopTargetVisual,
+                                Sprite::from_color(green_line, Vec2::splat(16.0)),
+                                Transform::from_xyz(cand_pos.x, cand_pos.y, z_scan + 0.05),
+                            ))
+                            .id()
+                    };
+                    tgt.lock_markers.push((cand_e, marker));
+                    emit_sfx(&mut sfx, Sfx::TargetLock);
+                }
+            }
+
+            // Sync scan line, crosshair box, label, and locked `[ ]` marker transforms.
+            {
+                let mut vq = set.p1();
+                for h in [tgt.h_line, tgt.v_line, tgt.reticle].into_iter().flatten() {
+                    if let Ok((mut tf, _)) = vq.get_mut(h) {
+                        tf.translation.x = tgt.pos.x;
+                        tf.translation.y = tgt.pos.y;
+                    }
+                }
+                if let Some(lbl) = tgt.label
+                    && let Ok((mut tf, mut vis)) = vq.get_mut(lbl)
+                {
+                    tf.translation.x = tgt.pos.x;
+                    tf.translation.y = tgt.pos.y - 22.0;
+                    *vis = if tgt.text_visible {
+                        Visibility::Inherited
+                    } else {
+                        Visibility::Hidden
+                    };
+                }
+                for &(target_e, marker_e) in &tgt.lock_markers {
+                    if let Some(&(_, tpos)) = candidates.iter().find(|&&(e, _)| e == target_e)
+                        && let Ok((mut tf, _)) = vq.get_mut(marker_e)
+                    {
+                        tf.translation.x = tpos.x;
+                        tf.translation.y = tpos.y;
+                    }
+                }
+            }
+
+            if tgt.timer <= 0.0 || tgt.pos.distance(player_feet) > 260.0 {
+                tgt.firing = true;
+                tgt.fire_timer = 0.0;
+            }
+        } else {
+            // `Brobocop.FireSpecial` (`ShootSpecialEnumerator`): hide scanner HUD
+            // and rapidly snipe every locked target with lethal Auto-9 rounds!
+            for h in [
+                tgt.h_line.take(),
+                tgt.v_line.take(),
+                tgt.reticle.take(),
+                tgt.label.take(),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                commands.entity(h).try_despawn();
+            }
+            tgt.fire_timer -= dt;
+            if tgt.fire_timer <= 0.0 {
+                tgt.fire_timer = 0.065;
+                let bro_def = active_bro
+                    .as_deref()
+                    .map(|a| a.0)
+                    .unwrap_or(bro_defs::BROS[11]);
+                let pimage = sprites.projectile.clone().unwrap_or_default();
+                let mut ldef = bro_def.projectile;
+                ldef.class = "BulletSeeking";
+                ldef.damage = 12;
+                ldef.life = 1.1;
+                ldef.affect_scenery = false;
+
+                if let Some(next_target) = tgt.locked.first().copied() {
+                    tgt.locked.remove(0);
+                    if let Some(pos_idx) = tgt
+                        .lock_markers
+                        .iter()
+                        .position(|&(te, _)| te == next_target)
+                    {
+                        let (_, marker_e) = tgt.lock_markers.remove(pos_idx);
+                        commands.entity(marker_e).try_despawn();
+                    }
+                    let origin = player_feet + Vec2::new(0.0, 9.0);
+                    let target_pos = candidates
+                        .iter()
+                        .find(|&&(e, _)| e == next_target)
+                        .map(|&(_, p)| p)
+                        .unwrap_or(tgt.pos);
+                    let dir = (target_pos - origin).normalize_or_zero();
+                    let sign = if dir.x < 0.0 { -1.0 } else { 1.0 };
+                    if let Ok((mut p, _, _)) = set.p0().single_mut() {
+                        p.facing = sign;
+                        p.gun_frame = 3;
+                        p.gun_counter = 0.0;
+                    }
+                    commands.spawn((
+                        Bullet {
+                            vel: dir * 560.0,
+                            life: ldef.life,
+                            anim_time: 0.0,
+                            def: ldef,
+                            pierce_left: 1,
+                            hit_cooldown: 0.0,
+                        },
+                        Sprite {
+                            image: pimage,
+                            rect: Some(Rect::new(0.0, 0.0, ldef.frame_w, ldef.frame_h)),
+                            custom_size: Some(Vec2::new(ldef.draw_w, ldef.draw_h)),
+                            flip_x: dir.x < 0.0,
+                            ..default()
+                        },
+                        Transform::from_xyz(origin.x + sign * 10.0, origin.y, Z_BULLET),
+                    ));
+                    emit_sfx(&mut sfx, Sfx::Rifle);
+                    emit_vfx(
+                        &mut vfx,
+                        VfxEvent::MuzzleFlash {
+                            pos: origin + Vec2::new(sign * 10.0, 0.0),
+                            facing: sign,
+                        },
+                    );
+                } else {
+                    // If fired with zero locks, unleash a quick 5-round seeking fan ahead.
+                    if tgt.lock_markers.is_empty() && tgt.timer > 0.0 {
+                        let sign = if tgt.dir.x < 0.0 { -1.0 } else { 1.0 };
+                        let origin = player_feet + Vec2::new(sign * 10.0, 9.0);
+                        for vy in [-80.0_f32, -40.0, 0.0, 40.0, 80.0] {
+                            commands.spawn((
+                                Bullet {
+                                    vel: Vec2::new(sign * 420.0, vy),
+                                    life: 0.85,
+                                    anim_time: 0.0,
+                                    def: ldef,
+                                    pierce_left: 1,
+                                    hit_cooldown: 0.0,
+                                },
+                                Sprite {
+                                    image: pimage.clone(),
+                                    rect: Some(Rect::new(0.0, 0.0, ldef.frame_w, ldef.frame_h)),
+                                    custom_size: Some(Vec2::new(ldef.draw_w, ldef.draw_h)),
+                                    flip_x: sign < 0.0,
+                                    ..default()
+                                },
+                                Transform::from_xyz(origin.x, origin.y, Z_BULLET),
+                            ));
+                        }
+                        emit_sfx(&mut sfx, Sfx::Rifle);
+                        emit_vfx(
+                            &mut vfx,
+                            VfxEvent::MuzzleFlash {
+                                pos: origin,
+                                facing: sign,
+                            },
+                        );
+                    }
+                    for &(_, marker_e) in &tgt.lock_markers {
+                        commands.entity(marker_e).try_despawn();
+                    }
+                    commands.entity(entity).try_despawn();
+                }
+            }
         }
     }
 }
@@ -3818,6 +4476,8 @@ pub fn update_bullets(
                     },
                 );
             }
+        } else if def.class == "PlasmaBullet" {
+            emit_vfx(&mut vfx, VfxEvent::PlasmaTrail { pos: next });
         }
         transform.translation.x = next.x;
         transform.translation.y = next.y;
@@ -5187,6 +5847,221 @@ mod tests {
             angle > 1.5,
             "grenade keeps spinning cleanly (angle={angle})"
         );
+    }
+
+    #[test]
+    fn brominator_minigun_spins_up_ejects_shells_and_pushes_backward() {
+        let mut app = flat_test_app();
+        app.insert_resource(ActiveBroDef(bro_defs::BROS[10]));
+        app.insert_resource(ActiveSpecialBuffs::default());
+        app.add_message::<VfxEvent>();
+        app.add_message::<Sfx>();
+        let pe = app
+            .world_mut()
+            .query_filtered::<Entity, With<Player>>()
+            .single(app.world())
+            .unwrap();
+
+        let mut all_sfx = Vec::new();
+        let mut all_vfx = Vec::new();
+        // First 12 frames (~0.20s < 0.35s wind-up): plays windup SFX, NO bullets yet!
+        for i in 0..12 {
+            step_app(
+                &mut app,
+                PlayerInput {
+                    fire_held: true,
+                    fire_just_pressed: i == 0,
+                    ..Default::default()
+                },
+            );
+            all_sfx.extend(app.world_mut().resource_mut::<Messages<Sfx>>().drain());
+            all_vfx.extend(app.world_mut().resource_mut::<Messages<VfxEvent>>().drain());
+        }
+        assert!(all_sfx.contains(&Sfx::MinigunWindup));
+        assert_eq!(
+            app.world_mut().query::<&Bullet>().iter(app.world()).count(),
+            0,
+            "minigun must spin up for 0.35s before firing bullets"
+        );
+
+        // Hold for another 25 frames (~0.42s): bullets pour out, brass shells eject,
+        // and ramping recoil pushes Brominator backward (`vel.x < -30`)!
+        for _ in 0..25 {
+            step_app(
+                &mut app,
+                PlayerInput {
+                    fire_held: true,
+                    ..Default::default()
+                },
+            );
+            all_sfx.extend(app.world_mut().resource_mut::<Messages<Sfx>>().drain());
+            all_vfx.extend(app.world_mut().resource_mut::<Messages<VfxEvent>>().drain());
+        }
+        let bullets = app.world_mut().query::<&Bullet>().iter(app.world()).count();
+        assert!(
+            bullets >= 6,
+            "spun-up minigun fires rapid stream ({bullets})"
+        );
+        assert!(
+            app.world().get::<Player>(pe).unwrap().vel.x < -30.0,
+            "minigun recoil pushes Brominator backward (vel.x={})",
+            app.world().get::<Player>(pe).unwrap().vel.x
+        );
+        assert!(
+            all_vfx
+                .iter()
+                .any(|e| matches!(e, VfxEvent::ShellCasing { .. })),
+            "minigun ejects brass shell casings"
+        );
+
+        // Release fire: plays MinigunWinddown SFX.
+        step_app(&mut app, PlayerInput::default());
+        all_sfx.extend(app.world_mut().resource_mut::<Messages<Sfx>>().drain());
+        assert!(all_sfx.contains(&Sfx::MinigunWinddown));
+    }
+
+    #[test]
+    fn brobocop_charge_burst_and_targeting_lock_on_volley() {
+        let mut app = flat_test_app();
+        app.insert_resource(ActiveBroDef(bro_defs::BROS[11]));
+        app.insert_resource(ActiveSpecialBuffs::default());
+        app.add_message::<Explosion>();
+        app.add_message::<VfxEvent>();
+        app.add_message::<Sfx>();
+        app.add_systems(
+            Update,
+            (
+                update_special_retriggers.before(update_player),
+                update_brobocop_targeting.after(update_player),
+            ),
+        );
+        let pe = app
+            .world_mut()
+            .query_filtered::<Entity, With<Player>>()
+            .single(app.world())
+            .unwrap();
+        let ppos = app
+            .world()
+            .get::<Transform>(pe)
+            .unwrap()
+            .translation
+            .truncate();
+
+        // 1) Primary Auto-9 charge-up: hold fire for ~0.6s, release -> fires multi-round burst!
+        let mut all_sfx = Vec::new();
+        for i in 0..36 {
+            step_app(
+                &mut app,
+                PlayerInput {
+                    fire_held: true,
+                    fire_just_pressed: i == 0,
+                    ..Default::default()
+                },
+            );
+            all_sfx.extend(app.world_mut().resource_mut::<Messages<Sfx>>().drain());
+        }
+        assert!(all_sfx.contains(&Sfx::BrobocopCharge));
+        assert_eq!(
+            app.world_mut().query::<&Bullet>().iter(app.world()).count(),
+            0,
+            "charging Auto-9 holds shots until release"
+        );
+        for _ in 0..22 {
+            step_app(&mut app, PlayerInput::default());
+        }
+        let burst_bullets = app.world_mut().query::<&Bullet>().iter(app.world()).count();
+        assert!(
+            burst_bullets >= 6,
+            "releasing charged Auto-9 fires rapid multi-round burst ({burst_bullets})"
+        );
+        // Clear primary bullets before testing special.
+        let old: Vec<Entity> = app
+            .world_mut()
+            .query_filtered::<Entity, With<Bullet>>()
+            .iter(app.world())
+            .collect();
+        for e in old {
+            app.world_mut().entity_mut(e).despawn();
+        }
+
+        // 2) Special: spawn a Mook ahead, activate RobrocopTargetingSystem, sweep & lock, then fire!
+        let dummy_gun = app.world_mut().spawn_empty().id();
+        let mook_e = app
+            .world_mut()
+            .spawn((
+                crate::doodads::Mook {
+                    vel: Vec2::ZERO,
+                    facing: -1.0,
+                    grounded: true,
+                    frame: 0,
+                    frame_counter: 0.0,
+                    gun_frame: 0,
+                    fire_timer: 1.0,
+                    fire_anim: 0.0,
+                    alive: true,
+                    home_x: ppos.x + 80.0,
+                    patrol_dir: -1.0,
+                    gun: dummy_gun,
+                    stun: 0.0,
+                },
+                Transform::from_xyz(ppos.x + 70.0, ppos.y, 0.0),
+            ))
+            .id();
+
+        step_app(
+            &mut app,
+            PlayerInput {
+                special_just_pressed: true,
+                ..Default::default()
+            },
+        );
+        // Let special animation reach frame 4 and sweep crosshair over the Mook.
+        for _ in 0..45 {
+            step_app(&mut app, PlayerInput::default());
+            all_sfx.extend(app.world_mut().resource_mut::<Messages<Sfx>>().drain());
+        }
+        let locked_count = app
+            .world_mut()
+            .query::<&BrobocopTargeting>()
+            .iter(app.world())
+            .next()
+            .map(|t| t.locked.len())
+            .unwrap_or(0);
+        assert!(
+            locked_count >= 1 && all_sfx.contains(&Sfx::TargetLock),
+            "sweeping green crosshair locks onto Mook with TargetLock SFX (locked={locked_count})"
+        );
+        assert!(
+            app.world_mut()
+                .query::<&BrobocopTargetVisual>()
+                .iter(app.world())
+                .count()
+                >= 5,
+            "scan lines, crosshair box, label, and lock bracket spawned"
+        );
+
+        // 2nd Special press triggers FireSpecial immediately without spending extra ammo!
+        let ammo_before = app.world().get::<Player>(pe).unwrap().special_ammo;
+        step_app(
+            &mut app,
+            PlayerInput {
+                special_just_pressed: true,
+                ..Default::default()
+            },
+        );
+        for _ in 0..8 {
+            step_app(&mut app, PlayerInput::default());
+        }
+        assert_eq!(
+            app.world().get::<Player>(pe).unwrap().special_ammo,
+            ammo_before,
+            "2nd Special press fires locked volley without spending extra ammo"
+        );
+        assert!(
+            app.world_mut().query::<&Bullet>().iter(app.world()).count() >= 1,
+            "Brobocop fires lock-on Auto-9 round straight at locked Mook"
+        );
+        let _ = mook_e;
     }
 
     #[test]

@@ -38,18 +38,26 @@ const STICK_DEADZONE: f32 = 0.28;
 
 /// Merges keyboard, mouse, and connected gamepad state into [`PlayerInput`].
 pub fn read_player_input(
+    time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
     gamepads: Query<&Gamepad>,
     mut out: ResMut<PlayerInput>,
-    mut auto_fire_frames: Local<u32>,
+    mut auto_state: Local<(u32, f32, bool)>,
 ) {
     *out = sample_input(&keys, &mouse, gamepads.iter());
     if std::env::var_os("BF_AUTO_FIRE").is_some() {
-        *auto_fire_frames += 1;
+        auto_state.0 += 1;
         out.fire_held = true;
-        if *auto_fire_frames == 1 {
+        if auto_state.0 == 1 {
             out.fire_just_pressed = true;
+        }
+    }
+    if std::env::var_os("BF_AUTO_SPECIAL").is_some() && !auto_state.2 {
+        auto_state.1 += time.delta_secs();
+        if auto_state.1 >= 1.05 {
+            auto_state.2 = true;
+            out.special_just_pressed = true;
         }
     }
 }
