@@ -724,12 +724,11 @@ pub fn resolve_doodad_hits(
     time: Option<Res<Time>>,
     grid: Option<Res<TerrainGrid>>,
     sprites: Option<Res<DoodadSprites>>,
-    cutscene: Option<Res<CutsceneState>>,
-    fail: Option<Res<crate::flow::MissionFail>>,
-    extraction: Option<Res<ExtractionState>>,
+    clock: EnemyClock,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut booms: MessageWriter<crate::player::Explosion>,
+    mut noisy_booms: Option<ResMut<Messages<crate::player::NoisyExplosion>>>,
     mut bullets: Query<(Entity, &Transform, &mut crate::player::Bullet)>,
     player_q: Query<(&Transform, Option<&PlayerIntro>, Option<&PlayerLife>), With<Player>>,
     mut cages: Query<
@@ -746,14 +745,14 @@ pub fn resolve_doodad_hits(
         (With<PureEvil>, Without<Player>),
     >,
 ) {
-    if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
+    if clock.cutscene.is_some_and(|c| c.active) || clock.fail.is_some_and(|f| f.active) {
         return;
     }
     let dt = time
         .as_deref()
         .map(|t| t.delta_secs().clamp(0.0, 0.0334))
         .unwrap_or(0.0);
-    let boarded = extraction.is_some_and(|e| e.is_boarded());
+    let boarded = clock.extraction.is_some_and(|e| e.is_boarded());
     let player_feet = player_q.single().ok().and_then(|(tf, intro, life)| {
         if boarded || intro.is_some_and(|i| i.pending) || life.is_some_and(|l| l.dead) {
             None
@@ -952,11 +951,18 @@ pub fn resolve_doodad_hits(
         }
         if consumed {
             if bullet.def.explode_range > 0.0 {
-                booms.write(crate::player::Explosion {
+                let boom = crate::player::Explosion {
                     pos: hit_pos,
                     radius: bullet.def.explode_range,
                     damage: bullet.def.damage.max(1),
-                });
+                };
+                if bullet.def.class == "NoisyCricket"
+                    && let Some(nb) = noisy_booms.as_deref_mut()
+                {
+                    nb.write(crate::player::NoisyExplosion(boom));
+                } else {
+                    booms.write(boom);
+                }
             }
             commands.entity(bullet_entity).try_despawn();
         } else if any_hit {
@@ -1938,6 +1944,7 @@ pub fn apply_freeze_pulse(
 pub fn apply_explosions(
     mut commands: Commands,
     mut events: MessageReader<crate::player::Explosion>,
+    mut noisy_events: Option<ResMut<Messages<crate::player::NoisyExplosion>>>,
     mut grid: ResMut<TerrainGrid>,
     level: Option<Res<LevelData>>,
     sprites: Option<Res<DoodadSprites>>,
@@ -1969,13 +1976,25 @@ pub fn apply_explosions(
         ),
     >,
 ) {
-    for boom in events.read() {
+    let mut all_booms: Vec<(crate::player::Explosion, bool)> =
+        events.read().map(|&b| (b, false)).collect();
+    if let Some(nb) = noisy_events.as_deref_mut() {
+        all_booms.extend(nb.drain().map(|b| (b.0, true)));
+    }
+    for (boom, is_noisy) in all_booms {
         emit_sfx(&mut sfx, Sfx::Explosion);
         emit_vfx(
             &mut vfx,
-            VfxEvent::Explosion {
-                pos: boom.pos,
-                radius: boom.radius,
+            if is_noisy {
+                VfxEvent::NoisyExplosion {
+                    pos: boom.pos,
+                    radius: boom.radius,
+                }
+            } else {
+                VfxEvent::Explosion {
+                    pos: boom.pos,
+                    radius: boom.radius,
+                }
             },
         );
         let carved = crate::terrain::carve_terrain_circle(
@@ -2080,7 +2099,7 @@ pub fn apply_explosions(
                 let away = if mpos.x >= boom.pos.x { 1.0 } else { -1.0 };
                 ex.panic = ex.panic.max(2.4);
                 ex.panic_dir = away;
-                if boom.radius >= 32.0 && dist <= boom.radius * 1.45 {
+                if (boom.radius >= 32.0 || is_noisy) && dist <= boom.radius * 1.45 {
                     ex.burning = ex.burning.max(2.2);
                 }
                 emit_vfx(

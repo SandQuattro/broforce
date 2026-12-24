@@ -34,6 +34,11 @@ pub struct VfxSprites {
     pub boulder_gibs: Handle<Image>,
     pub flame_puff: Handle<Image>,
     pub spark_particle: Handle<Image>,
+    pub noisy_beam: Handle<Image>,
+    pub noisy_ball: Handle<Image>,
+    pub flame_blue: Handle<Image>,
+    pub spark_blue_1: Handle<Image>,
+    pub spark_blue_2: Handle<Image>,
     pub muzzle_flash: Handle<Image>,
     pub exclamation: Handle<Image>,
 }
@@ -77,6 +82,11 @@ impl VfxSprites {
             wood_shrapnel: load("vfx/wood_shrapnel.rgba", images),
             flame_puff: load_opt("vfx/flame_puff.rgba", images, &explosion_small),
             spark_particle: load_opt("vfx/spark_particle.rgba", images, &explosion_small),
+            noisy_beam: load_opt("vfx/noisy_beam.rgba", images, &explosion_small),
+            noisy_ball: load_opt("vfx/noisy_ball.rgba", images, &explosion_small),
+            flame_blue: load_opt("vfx/flame_blue.rgba", images, &explosion_small),
+            spark_blue_1: load_opt("vfx/spark_blue_1.rgba", images, &explosion_small),
+            spark_blue_2: load_opt("vfx/spark_blue_2.rgba", images, &explosion_small),
             muzzle_flash: load("vfx/muzzle_flash.rgba", images),
             exclamation: load("vfx/exclamation.rgba", images),
         }
@@ -139,6 +149,9 @@ impl CameraShake {
 #[derive(Message, Clone, Copy, Debug)]
 pub enum VfxEvent {
     Explosion { pos: Vec2, radius: f32 },
+    NoisyExplosion { pos: Vec2, radius: f32 },
+    NoisyBeamSegment { pos: Vec2, frame_time: f32 },
+    NoisyMuzzleKick { pos: Vec2, facing: f32 },
     BloodBurst { pos: Vec2, count: u8, big: bool },
     GibSplat { pos: Vec2, vel: Vec2 },
     BloodDrop { pos: Vec2, vel: Vec2 },
@@ -332,6 +345,258 @@ pub fn spawn_vfx(
                             max_life: life,
                             half: sz * 0.4,
                             bounce: 0.4,
+                        },
+                    ));
+                }
+            }
+            VfxEvent::NoisyBeamSegment { pos, frame_time } => {
+                // `NoisyCricket.RunBeam` (`Noisy Cricket Beam`: 16x8, 9 frames vibrating
+                // cyan sine-wave beam) + `RunCricketEffects` blue electric sparks.
+                commands.spawn((
+                    Sprite {
+                        image: sprites.noisy_beam.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 16.0, 8.0)),
+                        custom_size: Some(Vec2::new(16.0, 10.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 2.35)),
+                    AnimatedVfx {
+                        frame_w: 16.0,
+                        frame_h: 8.0,
+                        start_frame: 0,
+                        frames: 9,
+                        frame_time: frame_time.clamp(0.018, 0.055),
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel: Vec2::ZERO,
+                    },
+                ));
+                for i in 0..2 {
+                    if active_debris >= MAX_DEBRIS {
+                        break;
+                    }
+                    active_debris += 1;
+                    let ang = next_unit(&mut rng) * std::f32::consts::TAU;
+                    let spd = 35.0 + next_unit(&mut rng) * 75.0;
+                    let img = if i % 2 == 0 {
+                        sprites.spark_blue_1.clone()
+                    } else {
+                        sprites.spark_blue_2.clone()
+                    };
+                    let life = 0.16 + next_unit(&mut rng) * 0.22;
+                    commands.spawn((
+                        Sprite {
+                            image: img,
+                            custom_size: Some(Vec2::splat(3.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 2.4)),
+                        DebrisParticle {
+                            vel: Vec2::new(ang.cos() * spd, ang.sin() * spd),
+                            spin: 0.0,
+                            life,
+                            max_life: life,
+                            half: Vec2::splat(1.2),
+                            bounce: 0.4,
+                        },
+                    ));
+                }
+            }
+            VfxEvent::NoisyMuzzleKick { pos, facing } => {
+                // `Brononymous.FireWeapon`: rumbleAmountPerShot = 0.80 + crisp cyan
+                // plasma discharge pop at the tiny silver pistol barrel.
+                if let Some(s) = shake.as_deref_mut() {
+                    s.add(0.42);
+                }
+                commands.spawn((
+                    Sprite {
+                        image: sprites.noisy_ball.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+                        custom_size: Some(Vec2::splat(22.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x + facing * 2.0, pos.y, next_z(&mut seq, 2.55)),
+                    AnimatedVfx {
+                        frame_w: 32.0,
+                        frame_h: 32.0,
+                        start_frame: 0,
+                        frames: 7,
+                        frame_time: 0.02,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel: Vec2::ZERO,
+                    },
+                ));
+                for i in 0..5 {
+                    if active_debris >= MAX_DEBRIS {
+                        break;
+                    }
+                    active_debris += 1;
+                    let spread = (next_unit(&mut rng) * 2.0 - 1.0) * 1.1;
+                    let spd = 90.0 + next_unit(&mut rng) * 130.0;
+                    let img = if i % 2 == 0 {
+                        sprites.spark_blue_1.clone()
+                    } else {
+                        sprites.spark_blue_2.clone()
+                    };
+                    let life = 0.18 + next_unit(&mut rng) * 0.22;
+                    commands.spawn((
+                        Sprite {
+                            image: img,
+                            custom_size: Some(Vec2::splat(3.2)),
+                            ..default()
+                        },
+                        Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 2.5)),
+                        DebrisParticle {
+                            vel: Vec2::new(facing * spread.cos() * spd, spread.sin() * spd + 30.0),
+                            spin: 0.0,
+                            life,
+                            max_life: life,
+                            half: Vec2::splat(1.2),
+                            bounce: 0.45,
+                        },
+                    ));
+                }
+            }
+            VfxEvent::NoisyExplosion { pos, radius } => {
+                // `NoisyCricket.MakeEffects`: huge camera shake (`0.9`), expanding
+                // `Noisy Cricket Ball` plasma ring + outer distortion shockwave +
+                // 6x `flame_blue` electric blue plasma fireballs + smoke + blue sparks!
+                if let Some(s) = shake.as_deref_mut() {
+                    s.add(0.88);
+                }
+                if let Some(hs) = hitstop.as_deref_mut() {
+                    hs.trigger(0.032);
+                }
+                let scale = (radius / 28.0).clamp(0.85, 1.6);
+                // Core blinding white-to-cyan expanding shockwave orb (`Noisy Cricket Ball`).
+                commands.spawn((
+                    Sprite {
+                        image: sprites.noisy_ball.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+                        custom_size: Some(Vec2::splat(44.0 * scale)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 2.3)),
+                    AnimatedVfx {
+                        frame_w: 32.0,
+                        frame_h: 32.0,
+                        start_frame: 0,
+                        frames: 7,
+                        frame_time: 0.0333,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel: Vec2::ZERO,
+                    },
+                ));
+                // Outer sonic shockwave ring (`Quick Distortion Wobble` / `CreateExplosionRangePop`).
+                commands.spawn((
+                    Sprite {
+                        image: sprites.noisy_ball.clone(),
+                        rect: Some(Rect::new(64.0, 0.0, 96.0, 32.0)),
+                        custom_size: Some(Vec2::splat(68.0 * scale)),
+                        color: Color::srgba(0.65, 0.95, 1.0, 0.78),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 2.25)),
+                    Visibility::Hidden,
+                    AnimatedVfx {
+                        frame_w: 32.0,
+                        frame_h: 32.0,
+                        start_frame: 2,
+                        frames: 5,
+                        frame_time: 0.034,
+                        delay: 0.035,
+                        elapsed: 0.0,
+                        vel: Vec2::ZERO,
+                    },
+                ));
+                // 6x `flame_blue` electric blue plasma fireballs (`fire1`/`fire2`/`fire3` x2).
+                for i in 0..6 {
+                    let ang = (i as f32 / 6.0) * std::f32::consts::TAU + next_unit(&mut rng) * 0.65;
+                    let dist = radius * (0.2 + next_unit(&mut rng) * 0.35);
+                    let off = Vec2::new(ang.cos(), ang.sin()) * dist;
+                    let delay = 0.03 + next_unit(&mut rng) * 0.14;
+                    commands.spawn((
+                        Sprite {
+                            image: sprites.flame_blue.clone(),
+                            rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+                            custom_size: Some(Vec2::splat(
+                                (28.0 + next_unit(&mut rng) * 10.0) * scale,
+                            )),
+                            flip_x: next_unit(&mut rng) > 0.5,
+                            ..default()
+                        },
+                        Transform::from_xyz(pos.x + off.x, pos.y + off.y, next_z(&mut seq, 2.15)),
+                        Visibility::Hidden,
+                        AnimatedVfx {
+                            frame_w: 32.0,
+                            frame_h: 32.0,
+                            start_frame: 0,
+                            frames: 10,
+                            frame_time: 0.0334,
+                            delay,
+                            elapsed: 0.0,
+                            vel: Vec2::new(off.x * 1.4, 24.0 + off.y * 1.1),
+                        },
+                    ));
+                }
+                // Rising smoke puffs (`smoke1` / `smoke2`).
+                for _ in 0..3 {
+                    let ox = (next_unit(&mut rng) * 2.0 - 1.0) * radius * 0.35;
+                    let oy = (next_unit(&mut rng) * 2.0 - 1.0) * radius * 0.25;
+                    let delay = 0.05 + next_unit(&mut rng) * 0.1;
+                    commands.spawn((
+                        Sprite {
+                            image: sprites.smoke.clone(),
+                            rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+                            custom_size: Some(Vec2::splat(26.0 + next_unit(&mut rng) * 10.0)),
+                            color: Color::srgba(0.85, 0.95, 1.0, 0.78),
+                            ..default()
+                        },
+                        Transform::from_xyz(pos.x + ox, pos.y + oy, next_z(&mut seq, 0.85)),
+                        Visibility::Hidden,
+                        AnimatedVfx {
+                            frame_w: 32.0,
+                            frame_h: 32.0,
+                            start_frame: 0,
+                            frames: 13,
+                            frame_time: 0.035,
+                            delay,
+                            elapsed: 0.0,
+                            vel: Vec2::new(ox * 1.1, 34.0 + next_unit(&mut rng) * 22.0),
+                        },
+                    ));
+                }
+                // 14x electric blue sparks (`SparkBitBlueFire` / `SparkBitBlueFire 2`)
+                // + terrain debris chunks.
+                for i in 0..14 {
+                    if active_debris >= MAX_DEBRIS {
+                        break;
+                    }
+                    active_debris += 1;
+                    let ang = next_unit(&mut rng) * std::f32::consts::TAU;
+                    let spd = 120.0 + next_unit(&mut rng) * 140.0;
+                    let img = if i % 2 == 0 {
+                        sprites.spark_blue_1.clone()
+                    } else {
+                        sprites.spark_blue_2.clone()
+                    };
+                    let life = 0.35 + next_unit(&mut rng) * 0.45;
+                    commands.spawn((
+                        Sprite {
+                            image: img,
+                            custom_size: Some(Vec2::splat(3.5)),
+                            ..default()
+                        },
+                        Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 1.5)),
+                        DebrisParticle {
+                            vel: Vec2::new(ang.cos() * spd, ang.sin() * spd + 55.0),
+                            spin: 0.0,
+                            life,
+                            max_life: life,
+                            half: Vec2::splat(1.5),
+                            bounce: 0.5,
                         },
                     ));
                 }
@@ -867,6 +1132,11 @@ mod tests {
             boulder_gibs: Handle::default(),
             flame_puff: Handle::default(),
             spark_particle: Handle::default(),
+            noisy_beam: Handle::default(),
+            noisy_ball: Handle::default(),
+            flame_blue: Handle::default(),
+            spark_blue_1: Handle::default(),
+            spark_blue_2: Handle::default(),
             muzzle_flash: Handle::default(),
             exclamation: Handle::default(),
         }
@@ -1067,5 +1337,52 @@ mod tests {
             27,
             "GibSplat (8 flesh gibs + 18 blood drops) + 1 BloodDrop = 27 particles"
         );
+    }
+
+    #[test]
+    fn noisy_cricket_vfx_spawns_cyan_beam_plasma_ball_and_blue_sparks() {
+        let mut app = App::new();
+        app.add_message::<VfxEvent>();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(test_sprites());
+        app.insert_resource(CameraShake::default());
+        app.insert_resource(HitStop::default());
+        app.add_systems(Update, spawn_vfx);
+        {
+            let mut msgs = app.world_mut().resource_mut::<Messages<VfxEvent>>();
+            msgs.write(VfxEvent::NoisyMuzzleKick {
+                pos: Vec2::new(60.0, 40.0),
+                facing: 1.0,
+            });
+            msgs.write(VfxEvent::NoisyBeamSegment {
+                pos: Vec2::new(76.0, 40.0),
+                frame_time: 0.025,
+            });
+            msgs.write(VfxEvent::NoisyExplosion {
+                pos: Vec2::new(140.0, 40.0),
+                radius: 28.0,
+            });
+        }
+        app.update();
+        let anims = app
+            .world_mut()
+            .query::<&AnimatedVfx>()
+            .iter(app.world())
+            .count();
+        let sparks = app
+            .world_mut()
+            .query::<&DebrisParticle>()
+            .iter(app.world())
+            .count();
+        assert!(
+            anims >= 13,
+            "muzzle pop + beam segment + ball + wobble + 6 blue flames + 3 smoke ({anims})"
+        );
+        assert_eq!(
+            sparks, 21,
+            "5 muzzle sparks + 2 beam sparks + 14 explosion blue sparks = 21"
+        );
+        assert!(app.world().resource::<CameraShake>().trauma > 1.0);
+        assert!(app.world().resource::<HitStop>().active());
     }
 }

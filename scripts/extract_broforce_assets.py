@@ -914,12 +914,18 @@ def extract_vfx_and_projectiles(bank: dict[str, list[Image.Image]]) -> None:
     save_rgba("vfx/gib_head.rgba", mook_gibs_cell.crop((5, 4, 12, 12)))
     save_rgba("vfx/gib_torso.rgba", mook_gibs_cell.crop((3, 18, 15, 28)))
 
-    # Additional authentic HUD +1 cage indicator & ceiling boulder gibs from sharedtextures.
+    # Additional authentic HUD +1 cage indicator, ceiling boulder gibs, and
+    # Bro in Black (`Brononymous`) Noisy Cricket beam/ball/blue-flame/sparks!
     extra_sprites = {
         "props/hud_savelife_plus1.rgba": "HuD_savelife+1",
         "props/hud_savelife_circle.rgba": "HUD_savelifecircle",
         "props/hud_arrow_white.rgba": "ArrowWhite",
         "vfx/boulder_gibs.rgba": "Boulder Large Gibs",
+        "vfx/noisy_beam.rgba": "Noisy Cricket Beam",
+        "vfx/noisy_ball.rgba": "Noisy Cricket Ball",
+        "vfx/flame_blue.rgba": "flame_blue",
+        "vfx/spark_blue_1.rgba": "SparkBitBlueFire",
+        "vfx/spark_blue_2.rgba": "SparkBitBlueFire 2",
     }
     for rel, tex_name in extra_sprites.items():
         if tex_name in bank:
@@ -1257,6 +1263,7 @@ AUDIO_FROM_SHAREDSOUNDS: dict[str, str] = {
     "audio/rifle.wav": "Assault_Rifle_Super_Quick1",
     "audio/shotgun.wav": "Shotgun_Shot01_ShortLoudLow",
     "audio/rocket.wav": "RocketLauncher_Shot35_Short_Punchy",
+    "audio/noisy_cricket.wav": "Gun_AssaultRifle_PowerShot1_BASS2_Cricket",
     "audio/flame.wav": "FlameThrower_ShotBurst3_Shorter",
     "audio/explosion.wav": "ExplosionBig1_Slow_Short_Violent",
     "audio/jump.wav": "Foot_Dirt2_BootJump3_short",

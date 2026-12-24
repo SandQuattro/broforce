@@ -707,7 +707,10 @@ pub fn update_player(
     let jump_time = def.jump_time;
     // Some melee bros (e.g. Broheart) leave `fireRate = 0` in their prefab;
     // guard against an infinite `while fire_counter >= fire_rate` loop.
-    let fire_rate = if def.fire_rate > 0.0 {
+    // `Brononymous.UseFire` sets `fireDelay = 0.20` on top of `fireRate = 0.10`.
+    let fire_rate = if def.projectile.class == "NoisyCricket" {
+        0.30
+    } else if def.fire_rate > 0.0 {
         def.fire_rate.max(0.033)
     } else {
         0.25
@@ -1095,18 +1098,29 @@ pub fn update_player(
             player.gun_counter = 0.0;
             let muzzle_y = if player.ducking { 6.0 } else { 8.0 };
             let jitter_y = spread_next(&mut rng) * 0.12; // ±2.4 px muzzle jitter
-            let origin = new_pos + Vec2::new(player.facing * 10.0, muzzle_y + jitter_y);
             let mut pdef = def.projectile;
+            let is_noisy = pdef.class == "NoisyCricket";
+            let origin = if is_noisy {
+                // `Brononymous.UseFire`: `X + facing * 14`, `Y + 9.5`.
+                new_pos + Vec2::new(player.facing * 14.0, if player.ducking { 6.5 } else { 9.5 })
+            } else {
+                new_pos + Vec2::new(player.facing * 10.0, muzzle_y + jitter_y)
+            };
             if def.id == 46 {
                 // `TollBroad.FireWeapon` sets main projectile damage to 5.
                 pdef.damage = 5;
             }
             let image = sprites.projectile.clone();
             let spread_mult = if def.id == 10 { 2.5 } else { 1.35 };
-            let bullet_vel = Vec2::new(
-                player.facing * BULLET_SPEED,
-                spread_next(&mut rng) * spread_mult,
-            );
+            let bullet_vel = if is_noisy {
+                // `Brononymous.UseFire`: `700 px/s` pure horizontal sonic plasma carrier.
+                Vec2::new(player.facing * 700.0, 0.0)
+            } else {
+                Vec2::new(
+                    player.facing * BULLET_SPEED,
+                    spread_next(&mut rng) * spread_mult,
+                )
+            };
             let pierce = match pdef.class {
                 "BulletSnakeBroskin" | "BulletShockWave" | "None" => {
                     pdef.max_penetrations.max(1) as i32
@@ -1116,7 +1130,12 @@ pub fn update_player(
             };
             // Xebro has no projectile sprite: spawn a transparent melee hitbox
             // at the sword offset (`Xebro.SwingSwordEnemies`, +8 x / +6 y).
-            let (spawn_pos, vel, color) = if pdef.sprite.is_some() {
+            // `NoisyCricket` has `MeshRenderer.m_Enabled = False` in its Unity
+            // prefab: its visual is the cyan sine-wave beam (`NoisyCricket.RunBeam`)
+            // and expanding blue plasma ring (`NoisyCricket.MakeEffects`), never a rocket!
+            let (spawn_pos, vel, color) = if is_noisy {
+                (origin, bullet_vel, Color::NONE)
+            } else if pdef.sprite.is_some() {
                 (origin, bullet_vel, Color::WHITE)
             } else {
                 (
@@ -1162,14 +1181,31 @@ pub fn update_player(
                 image.clone(),
                 color,
             );
-            // `Brononymous` (BroInBlack): Noisy Cricket kicks the hero backward!
-            if pdef.class == "NoisyCricket" {
-                player.vel.x = -player.facing * 155.0;
-                player.vel.y = player.vel.y.max(45.0);
+            // `Brononymous.FireWeapon`: massive Noisy Cricket kickback!
+            // Original IL: `yI += 150f`, `xIBlast = -facing * 150f` (lets Bro in
+            // Black blast backwards and even recoil-hover through mid-air!).
+            if is_noisy {
+                player.vel.y = (player.vel.y + 150.0).min(260.0);
+                player.vel.x = (player.vel.x - player.facing * 185.0).clamp(-260.0, 260.0);
                 player.grounded = false;
             }
             emit_sfx(&mut fb.sfx, weapon_sfx(pdef.class, def.id));
-            if pdef.sprite.is_some() {
+            if is_noisy {
+                emit_vfx(
+                    &mut fb.vfx,
+                    VfxEvent::NoisyMuzzleKick {
+                        pos: origin,
+                        facing: player.facing,
+                    },
+                );
+                emit_vfx(
+                    &mut fb.vfx,
+                    VfxEvent::NoisyBeamSegment {
+                        pos: origin + Vec2::new(player.facing * 8.0, 0.0),
+                        frame_time: 0.025,
+                    },
+                );
+            } else if pdef.sprite.is_some() {
                 emit_vfx(
                     &mut fb.vfx,
                     VfxEvent::MuzzleFlash {
@@ -2728,12 +2764,16 @@ pub struct TeleportFx {
     pub frame_h: f32,
 }
 
-#[derive(Message)]
+#[derive(Message, Clone, Copy, Debug)]
 pub struct Explosion {
     pub pos: Vec2,
     pub radius: f32,
     pub damage: i32,
 }
+
+/// Blue plasma sonic explosion emitted by Bro in Black's `NoisyCricket`.
+#[derive(Message, Clone, Copy, Debug)]
+pub struct NoisyExplosion(pub Explosion);
 
 /// Handles 2nd-press triggers BEFORE `update_player` spends ammo:
 /// - MacBrover (5): detonate active Turkey decoy immediately.
@@ -3453,6 +3493,7 @@ pub fn update_bullets(
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut booms: MessageWriter<Explosion>,
+    mut noisy_booms: Option<ResMut<Messages<NoisyExplosion>>>,
     mut set: ParamSet<(
         Query<(Entity, &mut Bullet, &mut Transform, &mut Sprite)>,
         Query<&Transform, Or<(With<crate::doodads::Mook>, With<crate::doodads::PureEvil>)>>,
@@ -3568,6 +3609,7 @@ pub fn update_bullets(
         );
         let bouncy = def.gravity > 0.0 && (def.bounce_x > 0.0 || def.bounce_y > 0.0);
         let mut hit_wall = false;
+        let mut wall_hit_pos: Option<Vec2> = None;
         if def.affect_scenery {
             if bouncy {
                 let mut nx = next.x;
@@ -3590,6 +3632,7 @@ pub fn update_bullets(
                 if hit_wall
                     && let Some((tx, ty, hit_pos)) = sweep_hit_solid_cell(&grid, prev, next, half)
                 {
+                    wall_hit_pos = Some(hit_pos);
                     if grid.raw(tx as i32, ty as i32) == 16 {
                         let variant =
                             crate::terrain::barrel_variant_at(&grid, level.as_deref(), tx, ty);
@@ -3751,17 +3794,49 @@ pub fn update_bullets(
                 }
             }
         }
+        // `NoisyCricket.RunBeam`: lay down vibrating 16x8 cyan sine-wave beam
+        // segments every 16 px along the flight path with progressively longer
+        // linger (`puffLife += 0.05; frameRate = puffLife / 8`).
+        if def.class == "NoisyCricket" {
+            let end_pos = wall_hit_pos.unwrap_or(next);
+            let step_len = (end_pos.x - prev.x).abs();
+            let dir = if bullet.vel.x >= 0.0 { 1.0 } else { -1.0 };
+            let speed = bullet.vel.x.abs().max(1.0);
+            let prev_dist = ((bullet.anim_time - dt).max(0.0)) * speed;
+            let cur_dist = prev_dist + step_len;
+            let first_k = (prev_dist / 16.0).floor() as i32 + 1;
+            let last_k = (cur_dist / 16.0).floor() as i32;
+            for k in first_k..=last_k {
+                let d = (k as f32 * 16.0 - prev_dist).clamp(0.0, step_len);
+                let seg_pos = Vec2::new(prev.x + dir * (d + 8.0), prev.y);
+                let ft = 0.025 + (k.max(0) as f32 * 0.0055);
+                emit_vfx(
+                    &mut vfx,
+                    VfxEvent::NoisyBeamSegment {
+                        pos: seg_pos,
+                        frame_time: ft,
+                    },
+                );
+            }
+        }
         transform.translation.x = next.x;
         transform.translation.y = next.y;
         let out_of_bounds =
             next.x < 0.0 || next.y < 0.0 || next.x > world_size.x || next.y > world_size.y;
         if bullet.life <= 0.0 || out_of_bounds || hit_wall {
             if def.explode_range > 0.0 && !out_of_bounds {
-                booms.write(Explosion {
-                    pos: next,
+                let boom = Explosion {
+                    pos: wall_hit_pos.unwrap_or(next),
                     radius: def.explode_range,
                     damage: def.damage.max(1),
-                });
+                };
+                if def.class == "NoisyCricket"
+                    && let Some(nb) = noisy_booms.as_deref_mut()
+                {
+                    nb.write(NoisyExplosion(boom));
+                } else {
+                    booms.write(boom);
+                }
             }
             commands.entity(entity).try_despawn();
         }
@@ -5111,6 +5186,84 @@ mod tests {
         assert!(
             angle > 1.5,
             "grenade keeps spinning cleanly (angle={angle})"
+        );
+    }
+
+    #[test]
+    fn noisy_cricket_fires_invisible_700px_beam_with_heavy_recoil_and_blue_blast() {
+        let mut app = flat_test_app();
+        app.insert_resource(ActiveBroDef(bro_defs::BROS[8]));
+        app.add_message::<Explosion>();
+        app.add_message::<NoisyExplosion>();
+        app.add_message::<VfxEvent>();
+        app.add_message::<Sfx>();
+        app.add_systems(Update, update_bullets.after(update_player));
+        let pe = app
+            .world_mut()
+            .query_filtered::<Entity, With<Player>>()
+            .single(app.world())
+            .unwrap();
+
+        let mut all_vfx = Vec::new();
+        let mut all_sfx = Vec::new();
+        let mut all_noisy = Vec::new();
+        for i in 0..18 {
+            step_app(
+                &mut app,
+                PlayerInput {
+                    fire_held: i < 3,
+                    fire_just_pressed: i == 0,
+                    ..Default::default()
+                },
+            );
+            if i == 2 {
+                // Verify recoil kick and invisible 700 px/s carrier right after firing!
+                let p = app.world().get::<Player>(pe).unwrap();
+                assert!(
+                    p.vel.x < -120.0 && p.vel.y > 80.0 && !p.grounded,
+                    "Noisy Cricket blasts Bro in Black backward and upward (vel={:?})",
+                    p.vel
+                );
+                let mut bq = app.world_mut().query::<(&Bullet, &Sprite)>();
+                let (b, sp) = bq.iter(app.world()).next().expect("NoisyCricket spawned");
+                assert_eq!(b.def.class, "NoisyCricket");
+                assert!(
+                    (b.vel.x - 700.0).abs() < 1.0,
+                    "exact 700 px/s speed ({})",
+                    b.vel.x
+                );
+                assert_eq!(
+                    sp.color,
+                    Color::NONE,
+                    "MeshRenderer disabled: no rocket sprite drawn"
+                );
+            }
+            all_vfx.extend(app.world_mut().resource_mut::<Messages<VfxEvent>>().drain());
+            all_sfx.extend(app.world_mut().resource_mut::<Messages<Sfx>>().drain());
+            all_noisy.extend(
+                app.world_mut()
+                    .resource_mut::<Messages<NoisyExplosion>>()
+                    .drain(),
+            );
+        }
+        assert!(all_sfx.contains(&Sfx::NoisyCricket));
+        assert!(
+            all_vfx
+                .iter()
+                .any(|e| matches!(e, VfxEvent::NoisyMuzzleKick { .. })),
+            "muzzle kick VFX emitted"
+        );
+        let beam_segs = all_vfx
+            .iter()
+            .filter(|e| matches!(e, VfxEvent::NoisyBeamSegment { .. }))
+            .count();
+        assert!(
+            beam_segs >= 5,
+            "continuous 16px sine-wave beam segments along flight ({beam_segs})"
+        );
+        assert!(
+            !all_noisy.is_empty(),
+            "NoisyCricket detonates into a blue plasma NoisyExplosion"
         );
     }
 

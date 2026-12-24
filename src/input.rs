@@ -42,8 +42,16 @@ pub fn read_player_input(
     mouse: Res<ButtonInput<MouseButton>>,
     gamepads: Query<&Gamepad>,
     mut out: ResMut<PlayerInput>,
+    mut auto_fire_frames: Local<u32>,
 ) {
     *out = sample_input(&keys, &mouse, gamepads.iter());
+    if std::env::var_os("BF_AUTO_FIRE").is_some() {
+        *auto_fire_frames += 1;
+        out.fire_held = true;
+        if *auto_fire_frames == 1 {
+            out.fire_just_pressed = true;
+        }
+    }
 }
 
 /// Pure input sampling helper (kept decoupled from Bevy `Res` for unit tests).

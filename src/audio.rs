@@ -17,6 +17,7 @@ pub enum Sfx {
     Rifle = 0,
     Shotgun,
     Rocket,
+    NoisyCricket,
     Flame,
     Melee,
     Jump,
@@ -34,7 +35,7 @@ pub enum Sfx {
     Rescue,
 }
 
-const SFX_COUNT: usize = 18;
+const SFX_COUNT: usize = 19;
 
 /// Helper so gameplay systems can emit SFX without failing in minimal headless
 /// tests that do not register `Messages<Sfx>`.
@@ -50,6 +51,7 @@ pub fn weapon_sfx(projectile_class: &str, bro_id: usize) -> Sfx {
         return Sfx::Shotgun;
     }
     match projectile_class {
+        "NoisyCricket" => Sfx::NoisyCricket,
         "Rocket" | "SachelPack" | "DemolitionBroBomb" | "GrenadeStickyPrimary" => Sfx::Rocket,
         "FlameBullet" => Sfx::Flame,
         "None" | "BulletShockWave" => Sfx::Melee,
@@ -74,6 +76,7 @@ impl SoundBank {
                 clip("rifle"),
                 clip("shotgun"),
                 clip("rocket"),
+                clip("noisy_cricket"),
                 clip("flame"),
                 clip("melee"),
                 clip("jump"),
@@ -105,7 +108,12 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         }
         Sfx::Jump | Sfx::Melee | Sfx::GibSplat => 0.45,
         Sfx::Shotgun | Sfx::Rocket | Sfx::MookAlert | Sfx::MookDeath | Sfx::Hurt => 0.55,
-        Sfx::Explosion | Sfx::SatanLaugh | Sfx::SatanDeath | Sfx::Checkpoint | Sfx::Rescue => 0.65,
+        Sfx::Explosion
+        | Sfx::NoisyCricket
+        | Sfx::SatanLaugh
+        | Sfx::SatanDeath
+        | Sfx::Checkpoint
+        | Sfx::Rescue => 0.65,
     }
 }
 
@@ -263,6 +271,7 @@ mod tests {
     fn weapon_sfx_maps_projectile_classes_to_expected_clips() {
         assert_eq!(weapon_sfx("BulletRambro", 0), Sfx::Rifle);
         assert_eq!(weapon_sfx("Rocket", 1), Sfx::Rocket);
+        assert_eq!(weapon_sfx("NoisyCricket", 8), Sfx::NoisyCricket);
         assert_eq!(weapon_sfx("FlameBullet", 2), Sfx::Flame);
         assert_eq!(weapon_sfx("FlameShotgunProjectile", 46), Sfx::Shotgun);
         assert_eq!(weapon_sfx("BulletRambro", 46), Sfx::Shotgun);
