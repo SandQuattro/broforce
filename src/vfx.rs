@@ -4,11 +4,20 @@
 
 use std::path::Path;
 
+use bevy::core_pipeline::fullscreen_material::FullscreenMaterial;
+use bevy::core_pipeline::schedule::{Core2d, Core2dSystems};
+use bevy::core_pipeline::tonemapping::tonemapping;
+use bevy::ecs::schedule::{IntoScheduleConfigs, ScheduleConfigs, ScheduleLabel};
+use bevy::ecs::system::BoxedSystem;
 use bevy::prelude::*;
+use bevy::render::extract_component::ExtractComponent;
+use bevy::render::render_resource::ShaderType;
+use bevy::shader::ShaderRef;
 
 use crate::assets::{read_rgba_file, rgba_to_image};
 use crate::cutscene::CutsceneState;
 use crate::flow::MissionFail;
+use crate::parallax::{ParallaxCamera, VIEW_HALF_WIDTH};
 use crate::terrain::{TerrainGrid, collides_solid_centered};
 
 pub const Z_VFX: f32 = -78.0;
@@ -149,6 +158,111 @@ impl CameraShake {
     }
 }
 
+/// Fullscreen space-warp post-process uniform attached to `Camera2d`.
+///
+/// Matches Broforce's `AssMouthDistortionEffect` + `Quick Distortion Wobble`
+/// (`SphereBlur1` displacement ring) spawned by `NoisyCricket.MakeEffects`.
+#[derive(Component, ExtractComponent, Clone, Copy, ShaderType, Default, Debug)]
+#[extract_app(bevy::render::RenderApp)]
+pub struct DistortionUniform {
+    /// Up to 4 simultaneous shockwave rings: `(center_u, center_v, radius_v, strength)`.
+    pub waves: [Vec4; 4],
+    /// `(aspect_ratio, 0, 0, 0)`.
+    pub params: Vec4,
+}
+
+impl FullscreenMaterial for DistortionUniform {
+    fn fragment_shader() -> ShaderRef {
+        "shaders/distortion.wgsl".into()
+    }
+
+    fn schedule() -> impl ScheduleLabel + Clone {
+        Core2d
+    }
+
+    fn schedule_configs(system: ScheduleConfigs<BoxedSystem>) -> ScheduleConfigs<BoxedSystem> {
+        system
+            .in_set(Core2dSystems::PostProcess)
+            .before(tonemapping)
+    }
+}
+
+/// Live world-space shockwave ring mirroring `DistortionGrow` (`Quick Distortion Wobble`).
+#[derive(Clone, Copy, Debug)]
+pub struct ActiveDistortionWave {
+    pub world_pos: Vec2,
+    /// Current diameter in Broforce world pixels (`startSize = 64.0`).
+    pub size: f32,
+    /// Expansion speed in px/s (`growRate = 800.0`, decayed by `lerpDecrease = 2.0`).
+    pub grow_rate: f32,
+    /// Remaining distortion intensity (`alpha = 0.20`, fades to `0` over `~0.38s`).
+    pub alpha: f32,
+}
+
+/// Resource tracking active space-warp shockwave rings projected into `DistortionUniform`.
+#[derive(Resource, Default, Debug)]
+pub struct DistortionWaves {
+    pub waves: Vec<ActiveDistortionWave>,
+}
+
+impl DistortionWaves {
+    /// Spawns Broforce's exact `Quick Distortion Wobble` (`wobblePuff` on `NoisyCricket`).
+    pub fn spawn_noisy_wobble(&mut self, world_pos: Vec2) {
+        if self.waves.len() >= 4 {
+            self.waves.remove(0);
+        }
+        self.waves.push(ActiveDistortionWave {
+            world_pos,
+            size: 64.0,
+            grow_rate: 800.0,
+            alpha: 0.20,
+        });
+    }
+}
+
+/// Steps all active `DistortionGrow` shockwaves and uploads screen-space UV rings
+/// to the main `Camera2d`'s [`DistortionUniform`].
+pub fn update_distortion_waves(
+    time: Res<Time>,
+    cutscene: Option<Res<CutsceneState>>,
+    mut waves: ResMut<DistortionWaves>,
+    mut cam_q: Query<(&Camera, &Transform, &mut DistortionUniform), With<ParallaxCamera>>,
+) {
+    let dt = if cutscene.is_some_and(|c| c.active) {
+        0.0
+    } else {
+        time.delta_secs().clamp(0.0, 0.05)
+    };
+    for w in &mut waves.waves {
+        w.size += w.grow_rate * dt;
+        w.grow_rate = (w.grow_rate * (1.0 - 2.0 * dt).max(0.0)).max(0.0);
+        w.alpha = (w.alpha - 0.52 * dt).max(0.0);
+    }
+    waves.waves.retain(|w| w.alpha > 0.002);
+
+    let Ok((camera, cam_tf, mut uniform)) = cam_q.single_mut() else {
+        return;
+    };
+    let aspect = camera
+        .logical_viewport_size()
+        .filter(|s| s.y > 1.0)
+        .map(|s| s.x / s.y)
+        .unwrap_or(1728.0 / 990.0);
+    let half_w = VIEW_HALF_WIDTH;
+    let half_h = half_w / aspect.max(0.1);
+    let cam_pos = cam_tf.translation.truncate();
+
+    uniform.waves = [Vec4::ZERO; 4];
+    uniform.params = Vec4::new(aspect, 0.0, 0.0, 0.0);
+    for (slot, w) in uniform.waves.iter_mut().zip(waves.waves.iter()) {
+        let u = 0.5 + (w.world_pos.x - cam_pos.x) / (2.0 * half_w);
+        let v = 0.5 - (w.world_pos.y - cam_pos.y) / (2.0 * half_h);
+        let radius_v = (w.size * 0.5) / (2.0 * half_h);
+        let strength = w.alpha * 0.20;
+        *slot = Vec4::new(u, v, radius_v, strength);
+    }
+}
+
 /// Combat visual effect requests dispatched from gameplay systems.
 #[derive(Message, Clone, Copy, Debug)]
 pub enum VfxEvent {
@@ -224,6 +338,7 @@ pub fn spawn_vfx(
     sprites: Option<Res<VfxSprites>>,
     mut shake: Option<ResMut<CameraShake>>,
     mut hitstop: Option<ResMut<HitStop>>,
+    mut distortion: Option<ResMut<DistortionWaves>>,
     mut reader: MessageReader<VfxEvent>,
     debris_q: Query<(), With<DebrisParticle>>,
     mut rng: Local<u32>,
@@ -474,6 +589,9 @@ pub fn spawn_vfx(
                 }
                 if let Some(hs) = hitstop.as_deref_mut() {
                     hs.trigger(0.032);
+                }
+                if let Some(dist) = distortion.as_deref_mut() {
+                    dist.spawn_noisy_wobble(pos);
                 }
                 let scale = (radius / 28.0).clamp(0.85, 1.6);
                 // Core blinding white-to-cyan expanding shockwave orb (`Noisy Cricket Ball`).
@@ -1429,6 +1547,7 @@ mod tests {
         app.insert_resource(test_sprites());
         app.insert_resource(CameraShake::default());
         app.insert_resource(HitStop::default());
+        app.insert_resource(DistortionWaves::default());
         app.add_systems(Update, spawn_vfx);
         {
             let mut msgs = app.world_mut().resource_mut::<Messages<VfxEvent>>();
@@ -1466,5 +1585,54 @@ mod tests {
         );
         assert!(app.world().resource::<CameraShake>().trauma > 1.0);
         assert!(app.world().resource::<HitStop>().active());
+        let dw = &app.world().resource::<DistortionWaves>().waves;
+        assert_eq!(dw.len(), 1, "NoisyExplosion spawns Quick Distortion Wobble");
+        assert!((dw[0].size - 64.0).abs() < 0.01);
+        assert!((dw[0].grow_rate - 800.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn distortion_wave_expands_projects_to_uv_and_fades_out() {
+        use std::time::Duration;
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        let mut waves = DistortionWaves::default();
+        waves.spawn_noisy_wobble(Vec2::new(100.0, 50.0));
+        app.insert_resource(waves);
+        app.add_systems(Update, update_distortion_waves);
+        let cam = app
+            .world_mut()
+            .spawn((
+                Camera::default(),
+                ParallaxCamera,
+                Transform::from_xyz(100.0, 50.0, 0.0),
+                DistortionUniform::default(),
+            ))
+            .id();
+
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_secs_f32(0.05));
+        app.update();
+        let u = app.world().get::<DistortionUniform>(cam).unwrap();
+        assert!((u.waves[0].x - 0.5).abs() < 0.01, "centered u");
+        assert!((u.waves[0].y - 0.5).abs() < 0.01, "centered v");
+        assert!(u.waves[0].z > 0.15, "radius expanded ({})", u.waves[0].z);
+        assert!(
+            u.waves[0].w > 0.03,
+            "warp strength active ({})",
+            u.waves[0].w
+        );
+
+        // After 0.5s total the wave finishes and clears the uniform slot cleanly.
+        for _ in 0..10 {
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(Duration::from_secs_f32(0.05));
+            app.update();
+        }
+        let u_end = app.world().get::<DistortionUniform>(cam).unwrap();
+        assert_eq!(u_end.waves[0].w, 0.0);
+        assert!(app.world().resource::<DistortionWaves>().waves.is_empty());
     }
 }

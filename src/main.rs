@@ -19,6 +19,7 @@ use std::fs;
 
 use bevy::{
     camera::{ImageRenderTarget, RenderTarget, ScalingMode},
+    core_pipeline::fullscreen_material::FullscreenMaterialPlugin,
     prelude::*,
     render::render_resource::{TextureFormat, TextureUsages},
     render::view::screenshot::{Screenshot, save_to_disk},
@@ -56,7 +57,10 @@ use terrain::{
     PendingBlockCollapse, PendingBridgeCollapse, TerrainDirty, TerrainGrid, TerrainHealth,
     rebuild_terrain, spawn_terrain, update_block_collapse, update_bridge_collapse,
 };
-use vfx::{CameraShake, HitStop, VfxEvent, VfxSprites, spawn_vfx, update_hitstop, update_vfx};
+use vfx::{
+    CameraShake, DistortionUniform, DistortionWaves, HitStop, VfxEvent, VfxSprites, spawn_vfx,
+    update_distortion_waves, update_hitstop, update_vfx,
+};
 
 const LEVEL_FILE: &str = "levels/level1a.full";
 
@@ -86,7 +90,9 @@ fn main() {
                 })
                 .set(ImagePlugin::default_nearest()),
         )
+        .add_plugins(FullscreenMaterialPlugin::<DistortionUniform>::default())
         .init_resource::<PlayerInput>()
+        .init_resource::<DistortionWaves>()
         .add_message::<Explosion>()
         .add_message::<NoisyExplosion>()
         .add_message::<FlashStun>()
@@ -160,6 +166,7 @@ fn main() {
                     play_sfx,
                     update_music,
                     follow_camera,
+                    update_distortion_waves,
                     update_parallax_layers,
                     auto_screenshot,
                 )
@@ -337,6 +344,7 @@ fn setup(
             ..OrthographicProjection::default_2d()
         }),
         ParallaxCamera,
+        DistortionUniform::default(),
         Transform::from_xyz(initial_cam.x, initial_cam.y, 0.0),
     ));
     if let Some(target) = offscreen {
