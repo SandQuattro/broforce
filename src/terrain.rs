@@ -55,6 +55,14 @@ pub struct TerrainDirty(pub bool);
 /// Delay between consecutive domino-collapsing bridge planks (`BridgeBlock.CrumbleBridge`).
 pub const BRIDGE_CRUMBLE_DELAY: f32 = 0.09;
 
+/// Delay before an unsupported block above a collapsed block crumbles
+/// (`Block.collapseDelayTime = 0.20` in `Block..ctor`).
+pub const BLOCK_COLLAPSE_DELAY: f32 = 0.20;
+
+/// Multiplier applied to `collapseChance` for each successive row upward
+/// (`Block.collapseChanceMultiplier = 0.5` on Jungle block prefabs).
+pub const BLOCK_COLLAPSE_MULTIPLIER: f32 = 0.5;
+
 /// Scheduled bridge plank collapse propagating away from a broken plank or
 /// destroyed cliff anchor.
 #[derive(Debug, Clone, Copy)]
@@ -66,6 +74,197 @@ pub struct BridgeCrumble {
 
 #[derive(Resource, Default, Debug)]
 pub struct PendingBridgeCollapse(pub Vec<BridgeCrumble>);
+
+/// Scheduled overhead terrain crumble (`Block.DelayedCollapseAbove`).
+#[derive(Debug, Clone, Copy)]
+pub struct BlockCollapse {
+    pub x: usize,
+    pub y: usize,
+    pub timer: f32,
+    pub chance: f32,
+    pub below_raw: u8,
+}
+
+#[derive(Resource, Default, Debug)]
+pub struct PendingBlockCollapse {
+    pub queue: Vec<BlockCollapse>,
+    pub rng_state: u64,
+}
+
+impl PendingBlockCollapse {
+    fn next_unit(&mut self, x: usize, y: usize) -> f32 {
+        if self.rng_state == 0 {
+            self.rng_state = 0x517C_C1B7_2722_0A95;
+        }
+        self.rng_state = self
+            .rng_state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407 ^ ((x as u64) << 16) ^ (y as u64));
+        ((self.rng_state >> 40) as f32) / ((1u32 << 24) as f32)
+    }
+}
+
+/// True when `above_raw` can crumble after `below_raw` collapses
+/// (`Block.DelayedCollapseAbove`).
+fn can_collapse_above(below_raw: u8, above_raw: u8) -> (bool, bool) {
+    match above_raw {
+        // Barrels, wooden blocks, and bridges above a destroyed block always fall.
+        4 | 16 | 18 => (true, true),
+        // Earth / CaveEarth crumbles above Earth / CaveEarth / CaveRock.
+        1 | 43 => (matches!(below_raw, 1 | 21 | 43), false),
+        // CaveRock crumbles above CaveRock / Earth.
+        21 => (matches!(below_raw, 1 | 21 | 43), false),
+        // Brick / BigBlock crumbles above Brick / BigBlock.
+        2 | 8 => (matches!(below_raw, 2 | 8), false),
+        _ => (false, false),
+    }
+}
+
+/// Schedules `Block.DelayedCollapseAbove` for the block directly above `(cx, cy)`.
+pub fn schedule_collapse_above(
+    grid: &TerrainGrid,
+    pending: &mut PendingBlockCollapse,
+    cx: usize,
+    cy: usize,
+    below_raw: u8,
+    chance: f32,
+) {
+    let ny = cy + 1;
+    if cx >= grid.width || ny >= grid.height || chance < 0.12 {
+        return;
+    }
+    let above_raw = grid.cells[ny][cx];
+    if above_raw == 0 || above_raw == 6 {
+        return;
+    }
+    let (eligible, guaranteed) = can_collapse_above(below_raw, above_raw);
+    if !eligible {
+        return;
+    }
+    if pending.queue.iter().any(|c| c.x == cx && c.y == ny) {
+        return;
+    }
+    pending.queue.push(BlockCollapse {
+        x: cx,
+        y: ny,
+        timer: BLOCK_COLLAPSE_DELAY,
+        chance: if guaranteed { 1.0 } else { chance },
+        below_raw,
+    });
+}
+
+/// Runs `Block.DelayedCollapseAbove` after `collapseDelayTime` (0.20 s) so
+/// shooting or blasting through terrain naturally crumbles jagged chunks from
+/// the ceiling above and drops unsupported barrels/crates.
+#[allow(clippy::too_many_arguments)]
+pub fn update_block_collapse(
+    mut commands: Commands,
+    time: Res<Time>,
+    cutscene: Option<Res<crate::cutscene::CutsceneState>>,
+    fail: Option<Res<crate::flow::MissionFail>>,
+    level: Option<Res<LevelData>>,
+    mut grid: ResMut<TerrainGrid>,
+    mut terrain_hp: Option<ResMut<TerrainHealth>>,
+    mut dirty: ResMut<TerrainDirty>,
+    mut pending: ResMut<PendingBlockCollapse>,
+    mut bridges: Option<ResMut<PendingBridgeCollapse>>,
+    mut sfx: Option<ResMut<Messages<crate::audio::Sfx>>>,
+    mut vfx: Option<ResMut<Messages<crate::vfx::VfxEvent>>>,
+) {
+    if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
+        return;
+    }
+    if pending.queue.is_empty() {
+        return;
+    }
+    let dt = time.delta_secs().clamp(0.0, 0.0334);
+    let mut ready = Vec::new();
+    let mut i = 0;
+    while i < pending.queue.len() {
+        pending.queue[i].timer -= dt;
+        if pending.queue[i].timer <= 0.0 {
+            ready.push(pending.queue.swap_remove(i));
+        } else {
+            i += 1;
+        }
+    }
+    for item in ready {
+        if item.x >= grid.width || item.y >= grid.height {
+            continue;
+        }
+        let raw = grid.cells[item.y][item.x];
+        if raw == 0 || raw == 6 {
+            continue;
+        }
+        let (eligible, guaranteed) = can_collapse_above(item.below_raw, raw);
+        if !eligible {
+            continue;
+        }
+        let roll = pending.next_unit(item.x, item.y);
+        if !guaranteed && roll > item.chance {
+            continue;
+        }
+        grid.cells[item.y][item.x] = 0;
+        promote_collapsed_background(&mut grid, item.x, item.y, raw);
+        if let Some(hp) = terrain_hp.as_deref_mut()
+            && item.y < hp.height
+            && item.x < hp.width
+        {
+            hp.hp[item.y][item.x] = 0;
+        }
+        dirty.0 = true;
+        let pos = Vec2::new(item.x as f32 * TILE, item.y as f32 * TILE);
+        if raw == 16 {
+            let variant = barrel_variant_at(&grid, level.as_deref(), item.x, item.y);
+            let (radius, fire) = match variant {
+                2 => (64.0, false),
+                1 => (48.0, true),
+                _ => (48.0, false),
+            };
+            commands.spawn((
+                crate::player::BarrelExplosion {
+                    timer: 0.15,
+                    radius,
+                    damage: 25,
+                    fire,
+                },
+                Transform::from_xyz(pos.x, pos.y, 0.0),
+            ));
+        } else {
+            let wood = matches!(raw, 4 | 18);
+            crate::audio::emit_sfx(
+                &mut sfx,
+                if wood {
+                    crate::audio::Sfx::TileBreakWood
+                } else if matches!(raw, 2 | 8 | 21) {
+                    crate::audio::Sfx::TileBreakStone
+                } else {
+                    crate::audio::Sfx::TileBreakDirt
+                },
+            );
+            crate::vfx::emit_vfx(
+                &mut vfx,
+                crate::vfx::VfxEvent::TileChip {
+                    pos,
+                    wood,
+                    count: 5,
+                },
+            );
+        }
+        if let Some(bp) = bridges.as_deref_mut() {
+            schedule_bridge_crumble(&grid, bp, item.x, item.y, raw == 4);
+        }
+        // Propagate upward with halved probability (`collapseChanceMultiplier = 0.5`).
+        schedule_collapse_above(
+            &grid,
+            &mut pending,
+            item.x,
+            item.y,
+            raw,
+            item.chance * BLOCK_COLLAPSE_MULTIPLIER,
+        );
+    }
+}
 
 /// Per-cell remaining HP for bullet/melee terrain erosion (matches Broforce
 /// material durability: dirt 4, bridge/wood 3, stone 10, big block 24, barrel 1).
@@ -1936,5 +2135,59 @@ mod tests {
             );
         }
         assert_eq!(g.raw(1, 2), 1, "left dirt cliff anchor remains solid");
+    }
+
+    #[test]
+    fn overhead_earth_crumbles_with_delay_and_drops_unsupported_wood() {
+        let mut grid = TerrainGrid {
+            width: 6,
+            height: 6,
+            cells: vec![vec![0; 6]; 6],
+            back: vec![vec![0; 6]; 6],
+        };
+        // Column 2: dirt at row 1..=3, wood crate at row 4.
+        grid.cells[1][2] = 1;
+        grid.cells[2][2] = 1;
+        grid.cells[3][2] = 1;
+        grid.cells[4][2] = 18;
+
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(grid);
+        app.insert_resource(TerrainDirty::default());
+        app.insert_resource(PendingBridgeCollapse::default());
+        app.insert_resource(PendingBlockCollapse::default());
+        app.add_message::<crate::audio::Sfx>();
+        app.add_message::<crate::vfx::VfxEvent>();
+        app.add_systems(Update, update_block_collapse);
+
+        // Destroy (2, 1) and schedule overhead collapse with guaranteed initial roll (1.0).
+        {
+            let mut g = app.world_mut().resource_mut::<TerrainGrid>();
+            g.cells[1][2] = 0;
+            g.back[1][2] = 7;
+        }
+        {
+            let g = app.world().resource::<TerrainGrid>().clone();
+            let mut p = app.world_mut().resource_mut::<PendingBlockCollapse>();
+            schedule_collapse_above(&g, &mut p, 2, 1, 1, 1.0);
+        }
+        for _ in 0..35 {
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(std::time::Duration::from_secs_f64(1.0 / 60.0));
+            app.update();
+        }
+        let g = app.world().resource::<TerrainGrid>();
+        assert_eq!(
+            g.raw(2, 2),
+            0,
+            "directly overhead dirt crumbled after 0.20s"
+        );
+        assert_eq!(
+            g.back_raw(2, 2),
+            7,
+            "crumbled overhead dirt leaves dark passable background"
+        );
     }
 }

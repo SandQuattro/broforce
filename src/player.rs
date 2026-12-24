@@ -631,6 +631,7 @@ pub struct PlayerFeedback<'w> {
     pub terrain_hp: Option<ResMut<'w, TerrainHealth>>,
     pub dirty: Option<ResMut<'w, crate::terrain::TerrainDirty>>,
     pub bridges: Option<ResMut<'w, crate::terrain::PendingBridgeCollapse>>,
+    pub collapses: Option<ResMut<'w, crate::terrain::PendingBlockCollapse>>,
     pub level: Option<Res<'w, LevelData>>,
 }
 
@@ -1091,14 +1092,19 @@ pub fn update_player(
             player.gun_frame = 3; // FireWeapon: gunFrame = 3, SetGunSprite(3, 0)
             player.gun_counter = 0.0;
             let muzzle_y = if player.ducking { 6.0 } else { 8.0 };
-            let origin = new_pos + Vec2::new(player.facing * 10.0, muzzle_y);
+            let jitter_y = spread_next(&mut rng) * 0.12; // ±2.4 px muzzle jitter
+            let origin = new_pos + Vec2::new(player.facing * 10.0, muzzle_y + jitter_y);
             let mut pdef = def.projectile;
             if def.id == 46 {
                 // `TollBroad.FireWeapon` sets main projectile damage to 5.
                 pdef.damage = 5;
             }
             let image = sprites.projectile.clone();
-            let bullet_vel = Vec2::new(player.facing * BULLET_SPEED, spread_next(&mut rng));
+            let spread_mult = if def.id == 10 { 2.5 } else { 1.35 };
+            let bullet_vel = Vec2::new(
+                player.facing * BULLET_SPEED,
+                spread_next(&mut rng) * spread_mult,
+            );
             let pierce = match pdef.class {
                 "BulletSnakeBroskin" | "BulletShockWave" | "None" => {
                     pdef.max_penetrations.max(1) as i32
@@ -1180,6 +1186,25 @@ pub fn update_player(
                         pel_vel,
                         pd,
                         6,
+                        image.clone(),
+                        Color::WHITE,
+                    );
+                }
+            } else if matches!(def.id, 3 | 13 | 21 | 23 | 40) {
+                // Shotgun bros (`BrodellWalker.FireWeapon`, `AshBrolliams`,
+                // `ColJamesBrodock`, `BroMax`, `Desperabro`): extra angled
+                // pellets fan vertically so blasts bite chunks above and below.
+                for vy in [-52.0_f32, -24.0, 24.0, 52.0] {
+                    let pel_vel = Vec2::new(
+                        player.facing * (BULLET_SPEED * 0.85),
+                        vy + spread_next(&mut rng) * 0.6,
+                    );
+                    spawn_bullet(
+                        &mut commands,
+                        origin,
+                        pel_vel,
+                        pdef,
+                        pierce,
                         image.clone(),
                         Color::WHITE,
                     );
@@ -2375,6 +2400,11 @@ pub fn update_player(
                                 raw == 4,
                             );
                         }
+                        if let Some(pending) = fb.collapses.as_deref_mut() {
+                            crate::terrain::schedule_collapse_above(
+                                &grid, pending, tx, ty, raw, 0.55,
+                            );
+                        }
                         let wood = matches!(raw, 4 | 18);
                         emit_sfx(
                             &mut fb.sfx,
@@ -3393,6 +3423,8 @@ pub fn update_bullets(
     mut terrain_hp: Option<ResMut<TerrainHealth>>,
     mut dirty: Option<ResMut<crate::terrain::TerrainDirty>>,
     mut bridges: Option<ResMut<crate::terrain::PendingBridgeCollapse>>,
+    mut collapses: Option<ResMut<crate::terrain::PendingBlockCollapse>>,
+    mut ricochet_rng: Local<u32>,
     level: Option<Res<LevelData>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
@@ -3576,6 +3608,11 @@ pub fn update_bullets(
                                         raw == 4,
                                     );
                                 }
+                                if let Some(pending) = collapses.as_deref_mut() {
+                                    crate::terrain::schedule_collapse_above(
+                                        &grid, pending, tx, ty, raw, 0.55,
+                                    );
+                                }
                                 let wood = matches!(raw, 4 | 18);
                                 emit_sfx(
                                     &mut sfx,
@@ -3607,6 +3644,78 @@ pub fn update_bullets(
                                 );
                             }
                             CellDamageResult::None | CellDamageResult::IgnitedBarrel => {}
+                        }
+                        // Rare grazing ricochet / overlap-sphere nibble: angled
+                        // or deflected bullets occasionally bite a 1-HP chip off
+                        // the terrain cell directly above or below the impact,
+                        // producing organic jagged Broforce tunnels.
+                        *ricochet_rng = ricochet_rng
+                            .wrapping_mul(1_664_525)
+                            .wrapping_add(1_013_904_223 ^ (tx as u32) ^ ((ty as u32) << 8));
+                        let roll = ((*ricochet_rng >> 8) as f32) / ((1u32 << 24) as f32);
+                        let graze_chance = if bullet.vel.y.abs() > 28.0 {
+                            0.45
+                        } else {
+                            0.24
+                        };
+                        if roll < graze_chance {
+                            let go_up = if bullet.vel.y > 8.0 {
+                                true
+                            } else if bullet.vel.y < -8.0 {
+                                false
+                            } else {
+                                (*ricochet_rng & 1) == 0
+                            };
+                            let ny = if go_up {
+                                (ty + 1).min(grid.height.saturating_sub(1))
+                            } else {
+                                ty.saturating_sub(1)
+                            };
+                            if ny != ty
+                                && grid.raw(tx as i32, ny as i32) != 16
+                                && grid.raw(tx as i32, ny as i32) != 6
+                            {
+                                match damage_terrain_cell(&mut grid, hp, tx, ny, 1) {
+                                    CellDamageResult::Destroyed(nraw) => {
+                                        if let Some(dirty) = dirty.as_deref_mut() {
+                                            dirty.0 = true;
+                                        }
+                                        if let Some(pending) = bridges.as_deref_mut() {
+                                            crate::terrain::schedule_bridge_crumble(
+                                                &grid,
+                                                pending,
+                                                tx,
+                                                ny,
+                                                nraw == 4,
+                                            );
+                                        }
+                                        if let Some(pending) = collapses.as_deref_mut() {
+                                            crate::terrain::schedule_collapse_above(
+                                                &grid, pending, tx, ny, nraw, 0.45,
+                                            );
+                                        }
+                                        emit_vfx(
+                                            &mut vfx,
+                                            VfxEvent::TileChip {
+                                                pos: Vec2::new(tx as f32 * TILE, ny as f32 * TILE),
+                                                wood: matches!(nraw, 4 | 18),
+                                                count: 4,
+                                            },
+                                        );
+                                    }
+                                    CellDamageResult::Chipped(nraw) => {
+                                        emit_vfx(
+                                            &mut vfx,
+                                            VfxEvent::TileChip {
+                                                pos: Vec2::new(tx as f32 * TILE, ny as f32 * TILE),
+                                                wood: matches!(nraw, 4 | 18),
+                                                count: 2,
+                                            },
+                                        );
+                                    }
+                                    CellDamageResult::None | CellDamageResult::IgnitedBarrel => {}
+                                }
+                            }
                         }
                     }
                 }
@@ -5671,5 +5780,76 @@ mod tests {
                 "ladder col {col} must step cleanly onto floor y={target_y}"
             );
         }
+    }
+
+    #[test]
+    fn shotgun_spread_and_bullet_grazing_chip_above_and_below() {
+        let mut grid = TerrainGrid {
+            width: 10,
+            height: 8,
+            cells: vec![vec![0; 10]; 8],
+            back: vec![vec![0; 10]; 8],
+        };
+        grid.cells[0].fill(1);
+        grid.cells[1].fill(1);
+        for row in &mut grid.cells[2..=5] {
+            row[5..=8].fill(1);
+        }
+        let hp = TerrainHealth::from_grid(&grid);
+        // Stand on top of row 1 (y = 24.0), shooting right into the dirt wall at col 5.
+        let mut app = app_with_grid(grid, Vec2::new(2.0 * TILE, 24.0));
+        app.insert_resource(hp);
+        app.insert_resource(crate::terrain::TerrainDirty::default());
+        app.insert_resource(crate::terrain::PendingBlockCollapse::default());
+        app.add_message::<Explosion>();
+        app.add_systems(
+            Update,
+            (
+                update_bullets.after(update_player),
+                crate::terrain::update_block_collapse.after(update_bullets),
+            ),
+        );
+
+        // 1. Brodell Walker (id=3) fires a 5-pellet vertical shotgun spread.
+        app.insert_resource(ActiveBroDef(bro_defs::BROS[3]));
+        for i in 0..4 {
+            step_app(
+                &mut app,
+                PlayerInput {
+                    fire_held: true,
+                    fire_just_pressed: i == 0,
+                    ..Default::default()
+                },
+            );
+        }
+        let pellets = app.world_mut().query::<&Bullet>().iter(app.world()).count();
+        assert!(
+            pellets >= 5,
+            "Brodell Walker fires a multi-pellet shotgun fan (got {pellets})"
+        );
+
+        // 2. Sustained rifle fire (Rambro) into the wall chews chunks both on
+        // the aim row (row 2) AND grazes/crumbles adjacent rows (row 1 or row 3).
+        app.insert_resource(ActiveBroDef(bro_defs::BROS[0]));
+        for _ in 0..90 {
+            step_app(
+                &mut app,
+                PlayerInput {
+                    fire_held: true,
+                    ..Default::default()
+                },
+            );
+        }
+        let g = app.world().resource::<TerrainGrid>();
+        let hp_res = app.world().resource::<TerrainHealth>();
+        assert_eq!(g.raw(5, 2), 0, "aim row dirt at (5, 2) destroyed");
+        let neighbor_affected = g.raw(5, 3) == 0
+            || g.raw(5, 1) == 0
+            || hp_res.hp[3][5] < crate::terrain::initial_cell_hp(1)
+            || hp_res.hp[1][5] < crate::terrain::initial_cell_hp(1);
+        assert!(
+            neighbor_affected,
+            "sustained fire must also chip/crumble cells above or below the aim line"
+        );
     }
 }

@@ -52,8 +52,8 @@ use player::{
     update_rc_cars, update_special_buffs, update_special_retriggers, update_teleport_fx,
 };
 use terrain::{
-    PendingBridgeCollapse, TerrainDirty, TerrainGrid, TerrainHealth, rebuild_terrain,
-    spawn_terrain, update_bridge_collapse,
+    PendingBlockCollapse, PendingBridgeCollapse, TerrainDirty, TerrainGrid, TerrainHealth,
+    rebuild_terrain, spawn_terrain, update_block_collapse, update_bridge_collapse,
 };
 use vfx::{CameraShake, VfxEvent, VfxSprites, spawn_vfx, update_vfx};
 
@@ -141,6 +141,7 @@ fn main() {
                     apply_freeze_pulse,
                     apply_explosions,
                     update_bridge_collapse,
+                    update_block_collapse,
                     rebuild_terrain,
                 )
                     .chain(),
@@ -383,5 +384,6 @@ fn setup(
     commands.insert_resource(ScreenFlash::default());
     commands.insert_resource(TerrainDirty::default());
     commands.insert_resource(PendingBridgeCollapse::default());
+    commands.insert_resource(PendingBlockCollapse::default());
     commands.insert_resource(level);
 }

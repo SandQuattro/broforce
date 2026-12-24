@@ -147,6 +147,7 @@ pub struct RestartAssets<'w> {
     pub grid: ResMut<'w, TerrainGrid>,
     pub terrain_hp: ResMut<'w, TerrainHealth>,
     pub bridges: ResMut<'w, crate::terrain::PendingBridgeCollapse>,
+    pub collapses: ResMut<'w, crate::terrain::PendingBlockCollapse>,
     pub buffs: ResMut<'w, crate::player::ActiveSpecialBuffs>,
     pub bg: Res<'w, L1Background>,
     pub terrain_art: Res<'w, L1TerrainSprites>,
@@ -220,6 +221,7 @@ pub fn restart_level(
     *assets.grid = TerrainGrid::from_level(&assets.level);
     *assets.terrain_hp = TerrainHealth::from_grid(&assets.grid);
     assets.bridges.0.clear();
+    assets.collapses.queue.clear();
     assets.buffs.clear_modes();
     state.dirty.0 = false;
     let next = next_bro_def(state.active.0);
