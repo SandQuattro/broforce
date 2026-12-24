@@ -986,20 +986,63 @@ pub fn spawn_vfx(
                     let ang = std::f32::consts::PI * (0.08 + next_unit(&mut rng) * 0.84);
                     let spd = 80.0 + next_unit(&mut rng) * 185.0;
                     let is_gib = i < gibs;
-                    let (img, sz) = if is_gib {
+                    // `FleshBitSmall1/2` (16x16 = 4x4 of 4x4), `FleshBitMedium1`
+                    // (32x32 = 4x4 of 8x8), and `FleshBitSmall3` (8x8 = 4x4 of 2x2)
+                    // are 4x4 gore animation sheets; slice one flying chunk cell
+                    // from rows 0..2 instead of rendering the whole 16-cell sheet.
+                    let col = ((next_unit(&mut rng) * 4.0) as usize).min(3) as f32;
+                    let row = if next_unit(&mut rng) < 0.65 { 0.0 } else { 1.0 };
+                    let (img, rect, sz) = if is_gib {
                         match i % 4 {
-                            0 => (sprites.flesh_bit_1.clone(), Vec2::splat(8.0)),
-                            1 => (sprites.flesh_bit_2.clone(), Vec2::splat(8.0)),
-                            2 if big => (sprites.flesh_bit_med.clone(), Vec2::splat(11.0)),
-                            _ => (sprites.flesh_bit.clone(), Vec2::splat(7.0)),
+                            0 => (
+                                sprites.flesh_bit_1.clone(),
+                                Some(Rect::new(
+                                    col * 4.0,
+                                    row * 4.0,
+                                    (col + 1.0) * 4.0,
+                                    (row + 1.0) * 4.0,
+                                )),
+                                Vec2::splat(5.0),
+                            ),
+                            1 => (
+                                sprites.flesh_bit_2.clone(),
+                                Some(Rect::new(
+                                    col * 4.0,
+                                    row * 4.0,
+                                    (col + 1.0) * 4.0,
+                                    (row + 1.0) * 4.0,
+                                )),
+                                Vec2::splat(5.0),
+                            ),
+                            2 if big => (
+                                sprites.flesh_bit_med.clone(),
+                                Some(Rect::new(
+                                    col * 8.0,
+                                    row * 8.0,
+                                    (col + 1.0) * 8.0,
+                                    (row + 1.0) * 8.0,
+                                )),
+                                Vec2::splat(8.0),
+                            ),
+                            _ => (
+                                sprites.flesh_bit.clone(),
+                                Some(Rect::new(
+                                    col * 2.0,
+                                    row * 2.0,
+                                    (col + 1.0) * 2.0,
+                                    (row + 1.0) * 2.0,
+                                )),
+                                Vec2::splat(3.5),
+                            ),
                         }
                     } else {
-                        (sprites.blood_drop.clone(), Vec2::splat(3.5))
+                        (sprites.blood_drop.clone(), None, Vec2::splat(3.5))
                     };
                     let life = 0.65 + next_unit(&mut rng) * 0.7;
                     commands.spawn((
                         Sprite {
                             image: img,
+                            rect,
                             custom_size: Some(sz),
                             ..default()
                         },
@@ -1059,15 +1102,53 @@ pub fn spawn_vfx(
                     } else {
                         90.0 + next_unit(&mut rng) * 170.0
                     };
-                    let (img, sz) = if is_gib {
+                    let col = ((next_unit(&mut rng) * 4.0) as usize).min(3) as f32;
+                    let row = if next_unit(&mut rng) < 0.65 { 0.0 } else { 1.0 };
+                    let (img, rect, sz) = if is_gib {
                         match i % 4 {
-                            0 => (sprites.flesh_bit_1.clone(), Vec2::splat(8.0)),
-                            1 => (sprites.flesh_bit_2.clone(), Vec2::splat(8.0)),
-                            2 => (sprites.flesh_bit_med.clone(), Vec2::splat(11.0)),
-                            _ => (sprites.flesh_bit.clone(), Vec2::splat(7.0)),
+                            0 => (
+                                sprites.flesh_bit_1.clone(),
+                                Some(Rect::new(
+                                    col * 4.0,
+                                    row * 4.0,
+                                    (col + 1.0) * 4.0,
+                                    (row + 1.0) * 4.0,
+                                )),
+                                Vec2::splat(5.0),
+                            ),
+                            1 => (
+                                sprites.flesh_bit_2.clone(),
+                                Some(Rect::new(
+                                    col * 4.0,
+                                    row * 4.0,
+                                    (col + 1.0) * 4.0,
+                                    (row + 1.0) * 4.0,
+                                )),
+                                Vec2::splat(5.0),
+                            ),
+                            2 => (
+                                sprites.flesh_bit_med.clone(),
+                                Some(Rect::new(
+                                    col * 8.0,
+                                    row * 8.0,
+                                    (col + 1.0) * 8.0,
+                                    (row + 1.0) * 8.0,
+                                )),
+                                Vec2::splat(8.0),
+                            ),
+                            _ => (
+                                sprites.flesh_bit.clone(),
+                                Some(Rect::new(
+                                    col * 2.0,
+                                    row * 2.0,
+                                    (col + 1.0) * 2.0,
+                                    (row + 1.0) * 2.0,
+                                )),
+                                Vec2::splat(3.5),
+                            ),
                         }
                     } else {
-                        (sprites.blood_drop.clone(), Vec2::splat(3.8))
+                        (sprites.blood_drop.clone(), None, Vec2::splat(3.8))
                     };
                     let life = if is_gib {
                         1.2 + next_unit(&mut rng) * 1.0
@@ -1077,6 +1158,7 @@ pub fn spawn_vfx(
                     commands.spawn((
                         Sprite {
                             image: img,
+                            rect,
                             custom_size: Some(sz),
                             ..default()
                         },
