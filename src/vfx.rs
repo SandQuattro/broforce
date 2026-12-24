@@ -140,6 +140,8 @@ impl CameraShake {
 pub enum VfxEvent {
     Explosion { pos: Vec2, radius: f32 },
     BloodBurst { pos: Vec2, count: u8, big: bool },
+    GibSplat { pos: Vec2, vel: Vec2 },
+    BloodDrop { pos: Vec2, vel: Vec2 },
     WoodDebris { pos: Vec2 },
     TileChip { pos: Vec2, wood: bool, count: u8 },
     MuzzleFlash { pos: Vec2, facing: f32 },
@@ -401,6 +403,116 @@ pub fn spawn_vfx(
                             max_life: life,
                             half: Vec2::splat(2.0),
                             bounce: if is_gib { 0.35 } else { 0.15 },
+                        },
+                    ));
+                }
+            }
+            VfxEvent::GibSplat { pos, vel } => {
+                // `TestVanDammeAnim.CreateGibEffects`: blood burst + flying spinning
+                // flesh chunks (`FleshBitSmall1/2/3`, `FleshBitMedium1`) + blood fountain.
+                if let Some(s) = shake.as_deref_mut() {
+                    s.add(0.24);
+                }
+                commands.spawn((
+                    Sprite {
+                        image: sprites.blood_explode.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+                        custom_size: Some(Vec2::splat(38.0)),
+                        flip_x: next_unit(&mut rng) > 0.5,
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 1.65)),
+                    AnimatedVfx {
+                        frame_w: 32.0,
+                        frame_h: 32.0,
+                        start_frame: 0,
+                        frames: 8,
+                        frame_time: 0.032,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel: Vec2::ZERO,
+                    },
+                ));
+                let gibs = 8usize;
+                let drops = 18usize;
+                for i in 0..(gibs + drops) {
+                    if active_debris >= MAX_DEBRIS {
+                        break;
+                    }
+                    active_debris += 1;
+                    let is_gib = i < gibs;
+                    let ang = std::f32::consts::PI * (0.06 + next_unit(&mut rng) * 0.88);
+                    let spd = if is_gib {
+                        110.0 + next_unit(&mut rng) * 160.0
+                    } else {
+                        90.0 + next_unit(&mut rng) * 170.0
+                    };
+                    let (img, sz) = if is_gib {
+                        match i % 4 {
+                            0 => (sprites.flesh_bit_1.clone(), Vec2::splat(8.0)),
+                            1 => (sprites.flesh_bit_2.clone(), Vec2::splat(8.0)),
+                            2 => (sprites.flesh_bit_med.clone(), Vec2::splat(11.0)),
+                            _ => (sprites.flesh_bit.clone(), Vec2::splat(7.0)),
+                        }
+                    } else {
+                        (sprites.blood_drop.clone(), Vec2::splat(3.8))
+                    };
+                    let life = if is_gib {
+                        1.2 + next_unit(&mut rng) * 1.0
+                    } else {
+                        0.7 + next_unit(&mut rng) * 0.7
+                    };
+                    commands.spawn((
+                        Sprite {
+                            image: img,
+                            custom_size: Some(sz),
+                            ..default()
+                        },
+                        Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 1.25)),
+                        DebrisParticle {
+                            vel: Vec2::new(
+                                ang.cos() * spd + vel.x * 0.35,
+                                ang.sin() * spd + vel.y.abs() * 0.12,
+                            ),
+                            spin: if is_gib {
+                                (next_unit(&mut rng) * 2.0 - 1.0) * 18.0
+                            } else {
+                                0.0
+                            },
+                            life,
+                            max_life: life,
+                            half: if is_gib {
+                                Vec2::splat(2.5)
+                            } else {
+                                Vec2::splat(1.8)
+                            },
+                            bounce: if is_gib { 0.38 } else { 0.18 },
+                        },
+                    ));
+                }
+            }
+            VfxEvent::BloodDrop { pos, vel } => {
+                if active_debris < MAX_DEBRIS {
+                    active_debris += 1;
+                    let life = 0.35 + next_unit(&mut rng) * 0.3;
+                    commands.spawn((
+                        Sprite {
+                            image: sprites.blood_drop.clone(),
+                            custom_size: Some(Vec2::splat(3.5)),
+                            ..default()
+                        },
+                        Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 1.15)),
+                        DebrisParticle {
+                            vel: vel
+                                + Vec2::new(
+                                    (next_unit(&mut rng) * 2.0 - 1.0) * 30.0,
+                                    10.0 + next_unit(&mut rng) * 25.0,
+                                ),
+                            spin: 0.0,
+                            life,
+                            max_life: life,
+                            half: Vec2::splat(1.5),
+                            bounce: 0.15,
                         },
                     ));
                 }
@@ -916,6 +1028,44 @@ mod tests {
                 .iter(app.world())
                 .count(),
             0
+        );
+    }
+
+    #[test]
+    fn gib_splat_and_blood_drop_spawn_flesh_and_blood_particles() {
+        let mut app = App::new();
+        app.add_message::<VfxEvent>();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(test_sprites());
+        app.insert_resource(CameraShake::default());
+        app.add_systems(Update, spawn_vfx);
+        {
+            let mut msgs = app.world_mut().resource_mut::<Messages<VfxEvent>>();
+            msgs.write(VfxEvent::GibSplat {
+                pos: Vec2::new(64.0, 32.0),
+                vel: Vec2::new(40.0, -380.0),
+            });
+            msgs.write(VfxEvent::BloodDrop {
+                pos: Vec2::new(64.0, 56.0),
+                vel: Vec2::new(10.0, -100.0),
+            });
+        }
+        app.update();
+        assert_eq!(
+            app.world_mut()
+                .query::<&AnimatedVfx>()
+                .iter(app.world())
+                .count(),
+            1,
+            "GibSplat spawns blood burst sheet"
+        );
+        assert_eq!(
+            app.world_mut()
+                .query::<&DebrisParticle>()
+                .iter(app.world())
+                .count(),
+            27,
+            "GibSplat (8 flesh gibs + 18 blood drops) + 1 BloodDrop = 27 particles"
         );
     }
 }

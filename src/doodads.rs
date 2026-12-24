@@ -43,6 +43,9 @@ const MOOK_HALF: Vec2 = Vec2::new(5.0, 9.5);
 const MOOK_SPEED: f32 = 42.0;
 const MOOK_GRAVITY: f32 = 1100.0;
 const MOOK_MAX_FALL: f32 = -400.0;
+// `Mook.fallDeathThreshold = -350f`: falling corpses/mooks hitting ground at or
+// below this downward speed splat/gib into blood and flying flesh chunks.
+const CORPSE_FALL_GIB_SPEED: f32 = -350.0;
 const ENEMY_BULLET_SPEED: f32 = 170.0;
 const ENEMY_BULLET_LIFE: f32 = 1.1;
 
@@ -452,9 +455,11 @@ fn spawn_mook_corpse(
     impulse: Vec2,
     facing: f32,
 ) {
+    static CORPSE_Z_SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let Some(sprites) = sprites else {
         return;
     };
+    let seq = CORPSE_Z_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % 500;
     commands.spawn((
         Sprite {
             image: sprites.mook_body.clone(),
@@ -463,10 +468,10 @@ fn spawn_mook_corpse(
             flip_x: facing < 0.0,
             ..default()
         },
-        Transform::from_xyz(pos.x, pos.y, Z_ENEMY - 0.3),
+        Transform::from_xyz(pos.x, pos.y, Z_ENEMY - 0.3 - (seq as f32) * 1e-4),
         MookCorpse {
             vel: impulse,
-            life: 5.0,
+            life: 12.0,
             grounded: false,
             blood_tick: 0.0,
         },
@@ -1449,24 +1454,16 @@ pub fn update_mooks(
         }
         if died_from_fall {
             mook.alive = false;
-            let cpos = Vec2::new(moved.x, moved.y + SPRITE_OFFSET_Y);
-            spawn_mook_corpse(
-                &mut commands,
-                Some(&sprites),
-                cpos,
-                Vec2::new(mook.vel.x * 0.5, 70.0),
-                mook.facing,
-            );
+            let cpos = Vec2::new(moved.x, moved.y + 8.0);
             commands.entity(entity).try_despawn();
             commands.entity(mook.gun).try_despawn();
             emit_sfx(&mut sfx, Sfx::MookDeath);
             emit_sfx(&mut sfx, Sfx::GibSplat);
             emit_vfx(
                 &mut vfx,
-                VfxEvent::BloodBurst {
+                VfxEvent::GibSplat {
                     pos: cpos,
-                    count: 8,
-                    big: false,
+                    vel: mook.vel,
                 },
             );
             continue;
@@ -1586,12 +1583,16 @@ pub fn update_mooks(
     }
 }
 
-/// Simulates flying/bouncing Mook corpses launched by bullets or explosions.
+/// Simulates flying/falling Mook corpses (`TestVanDammeAnim.RunDeadGravity` +
+/// `Mook.FallDamage`): ungrounds whenever terrain breaks underneath, trails
+/// blood droplets, bounces on soft landings, and gibs into flying flesh chunks
+/// and blood spray on hard impact (`vel.y <= -350`).
 pub fn update_mook_corpses(
     mut commands: Commands,
     time: Res<Time>,
     grid: Option<Res<TerrainGrid>>,
     clock: EnemyClock,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut q: Query<(Entity, &mut MookCorpse, &mut Transform, &mut Sprite)>,
 ) {
@@ -1608,16 +1609,55 @@ pub fn update_mook_corpses(
             commands.entity(entity).try_despawn();
             continue;
         }
+        let feet = feet_of(&tf, SPRITE_OFFSET_Y);
+        if c.grounded
+            && let Some(grid) = grid.as_deref()
+            && !standing_on_solid(grid, feet, MOOK_HALF.x)
+        {
+            // Floor beneath the corpse was destroyed: unground and fall!
+            c.grounded = false;
+            sprite.rect = Some(frame_rect(4, 0, 32.0));
+        }
         if !c.grounded {
             c.vel.y = (c.vel.y - MOOK_GRAVITY * dt).max(MOOK_MAX_FALL);
-            let feet = feet_of(&tf, SPRITE_OFFSET_Y);
             if let Some(grid) = grid.as_deref() {
                 let (moved, hit_x, hit_y) = move_and_collide(grid, feet, MOOK_HALF, c.vel * dt);
                 if hit_x {
+                    if c.vel.x.abs() > 240.0 {
+                        emit_vfx(
+                            &mut vfx,
+                            VfxEvent::BloodBurst {
+                                pos: Vec2::new(moved.x, moved.y + 8.0),
+                                count: 5,
+                                big: false,
+                            },
+                        );
+                    }
                     c.vel.x = -c.vel.x * 0.45;
                 }
                 if hit_y && c.vel.y < 0.0 {
-                    if c.vel.y.abs() > 140.0 {
+                    if c.vel.y <= CORPSE_FALL_GIB_SPEED {
+                        // Hard fall impact (`yI <= -350`, `Mook.FallDamage` + `Gib`):
+                        // splatter the corpse into flying flesh chunks and blood!
+                        commands.entity(entity).try_despawn();
+                        emit_sfx(&mut sfx, Sfx::GibSplat);
+                        emit_vfx(
+                            &mut vfx,
+                            VfxEvent::GibSplat {
+                                pos: Vec2::new(moved.x, moved.y + 8.0),
+                                vel: c.vel,
+                            },
+                        );
+                        continue;
+                    } else if c.vel.y.abs() > 140.0 {
+                        emit_vfx(
+                            &mut vfx,
+                            VfxEvent::BloodBurst {
+                                pos: Vec2::new(moved.x, moved.y + 6.0),
+                                count: 4,
+                                big: false,
+                            },
+                        );
                         c.vel.y = -c.vel.y * 0.35;
                         c.vel.x *= 0.65;
                     } else {
@@ -1638,13 +1678,12 @@ pub fn update_mook_corpses(
             }
             c.blood_tick -= dt;
             if c.blood_tick <= 0.0 {
-                c.blood_tick = 0.09;
+                c.blood_tick = 0.07;
                 emit_vfx(
                     &mut vfx,
-                    VfxEvent::TileChip {
+                    VfxEvent::BloodDrop {
                         pos: tf.translation.truncate(),
-                        wood: false,
-                        count: 1,
+                        vel: c.vel * 0.25,
                     },
                 );
             }
@@ -1912,8 +1951,23 @@ pub fn apply_explosions(
         (Without<Mook>, Without<PureEvil>, Without<Rescue>),
     >,
     mut rescues: Query<&mut Rescue>,
-    mut mooks: Query<(Entity, &mut Mook, Option<&mut MookExtra>, &Transform), Without<PureEvil>>,
-    mut evils: Query<(Entity, &mut PureEvil, Option<&mut SatanAi>, &Transform), Without<Mook>>,
+    mut mooks: Query<
+        (Entity, &mut Mook, Option<&mut MookExtra>, &Transform),
+        (Without<PureEvil>, Without<MookCorpse>),
+    >,
+    mut evils: Query<
+        (Entity, &mut PureEvil, Option<&mut SatanAi>, &Transform),
+        (Without<Mook>, Without<MookCorpse>),
+    >,
+    mut corpses: Query<
+        (Entity, &mut MookCorpse, &Transform),
+        (
+            Without<Mook>,
+            Without<PureEvil>,
+            Without<Cage>,
+            Without<Rescue>,
+        ),
+    >,
 ) {
     for boom in events.read() {
         emit_sfx(&mut sfx, Sfx::Explosion);
@@ -2034,6 +2088,36 @@ pub fn apply_explosions(
                     VfxEvent::AlertBubble {
                         pos: mpos + Vec2::new(0.0, 14.0),
                     },
+                );
+            }
+        }
+        for (centity, mut corpse, ctf) in &mut corpses {
+            let cpos = ctf.translation.truncate();
+            let dist = cpos.distance(boom.pos);
+            if dist <= boom.radius {
+                // Direct explosion on a corpse pushes health below `gibThreshold (-10)`:
+                // blow it into flying flesh chunks and blood!
+                let dir = (cpos - boom.pos).normalize_or_zero();
+                commands.entity(centity).try_despawn();
+                emit_sfx(&mut sfx, Sfx::GibSplat);
+                emit_vfx(
+                    &mut vfx,
+                    VfxEvent::GibSplat {
+                        pos: cpos,
+                        vel: dir * 200.0,
+                    },
+                );
+            } else if dist <= boom.radius * 1.8 {
+                // Outer blast shockwave ungrounds and hurls the corpse away.
+                let dir = (cpos - boom.pos).normalize_or_zero();
+                corpse.grounded = false;
+                corpse.vel = Vec2::new(
+                    if dir.x.abs() > 0.1 {
+                        dir.x * 220.0
+                    } else {
+                        120.0
+                    },
+                    170.0 + dir.y.max(0.0) * 120.0,
                 );
             }
         }
@@ -3281,6 +3365,202 @@ mod tests {
                 >= 3,
             "Satan hurls a 3-orb crimson hellfire volley toward the player"
         );
+    }
+
+    #[test]
+    fn grounded_mook_corpse_falls_when_floor_under_it_breaks() {
+        let mut grid = TerrainGrid {
+            width: 8,
+            height: 8,
+            cells: vec![vec![0; 8]; 8],
+            back: vec![vec![0; 8]; 8],
+        };
+        grid.cells[0].fill(1);
+        grid.cells[3][4] = 1; // upper floor at y=48 (top=56)
+
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(grid);
+        app.add_message::<VfxEvent>();
+        app.add_systems(
+            Update,
+            (
+                |mut time: ResMut<Time>| {
+                    time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+                },
+                update_mook_corpses,
+            )
+                .chain(),
+        );
+        let ce = app
+            .world_mut()
+            .spawn((
+                MookCorpse {
+                    vel: Vec2::ZERO,
+                    life: 5.0,
+                    grounded: true,
+                    blood_tick: 0.0,
+                },
+                Sprite::default(),
+                Transform::from_xyz(4.0 * TILE, 56.0 + SPRITE_OFFSET_Y, Z_ENEMY),
+            ))
+            .id();
+
+        // Floor intact -> stays grounded at y=56 + SPRITE_OFFSET_Y.
+        app.update();
+        assert!(app.world().get::<MookCorpse>(ce).unwrap().grounded);
+        let y0 = app.world().get::<Transform>(ce).unwrap().translation.y;
+
+        // Destroy the floor block underneath the grounded corpse.
+        app.world_mut().resource_mut::<TerrainGrid>().cells[3][4] = 0;
+        for _ in 0..35 {
+            app.update();
+        }
+        let y1 = app.world().get::<Transform>(ce).unwrap().translation.y;
+        assert!(
+            y1 < y0 - 30.0,
+            "corpse must fall when its floor breaks ({y0} -> {y1})"
+        );
+        assert!(
+            app.world().get::<MookCorpse>(ce).unwrap().grounded,
+            "corpse lands cleanly on the lower floor"
+        );
+    }
+
+    #[test]
+    fn mook_corpse_gibs_into_blood_and_flesh_on_high_fall_impact() {
+        let mut grid = TerrainGrid {
+            width: 8,
+            height: 10,
+            cells: vec![vec![0; 8]; 10],
+            back: vec![vec![0; 8]; 10],
+        };
+        grid.cells[0].fill(1);
+        grid.cells[6][4] = 1; // 6-tile drop (~96 px -> reaches -400 <= -350)
+
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(grid);
+        app.add_message::<VfxEvent>();
+        app.add_message::<Sfx>();
+        app.add_systems(
+            Update,
+            (
+                |mut time: ResMut<Time>| {
+                    time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+                },
+                update_mook_corpses,
+            )
+                .chain(),
+        );
+        let ce = app
+            .world_mut()
+            .spawn((
+                MookCorpse {
+                    vel: Vec2::ZERO,
+                    life: 12.0,
+                    grounded: true,
+                    blood_tick: 0.0,
+                },
+                Sprite::default(),
+                Transform::from_xyz(4.0 * TILE, 6.0 * TILE + 8.0 + SPRITE_OFFSET_Y, Z_ENEMY),
+            ))
+            .id();
+
+        // Break the high ledge under the corpse; it falls and gibs on hard landing.
+        app.world_mut().resource_mut::<TerrainGrid>().cells[6][4] = 0;
+        let mut all_vfx = Vec::new();
+        let mut all_sfx = Vec::new();
+        for _ in 0..45 {
+            app.update();
+            all_vfx.extend(app.world_mut().resource_mut::<Messages<VfxEvent>>().drain());
+            all_sfx.extend(app.world_mut().resource_mut::<Messages<Sfx>>().drain());
+        }
+        assert!(
+            app.world().get_entity(ce).is_err(),
+            "corpse despawns after splattering on high-speed impact"
+        );
+        assert!(
+            all_vfx
+                .iter()
+                .any(|e| matches!(e, VfxEvent::GibSplat { .. })),
+            "hard corpse impact emits GibSplat with blood and flesh chunks"
+        );
+        assert!(
+            all_vfx
+                .iter()
+                .any(|e| matches!(e, VfxEvent::BloodDrop { .. })),
+            "falling corpse trails red BloodDrop particles"
+        );
+        assert!(all_sfx.contains(&Sfx::GibSplat));
+    }
+
+    #[test]
+    fn explosion_gibs_nearby_corpse_and_tosses_outer_corpse() {
+        let grid = TerrainGrid {
+            width: 16,
+            height: 8,
+            cells: vec![vec![0; 16]; 8],
+            back: vec![vec![0; 16]; 8],
+        };
+        let mut app = App::new();
+        app.add_message::<crate::player::Explosion>();
+        app.add_message::<VfxEvent>();
+        app.add_message::<Sfx>();
+        app.insert_resource(grid);
+        app.insert_resource(crate::terrain::TerrainDirty::default());
+        app.add_systems(Update, apply_explosions);
+
+        let near = app
+            .world_mut()
+            .spawn((
+                MookCorpse {
+                    vel: Vec2::ZERO,
+                    life: 12.0,
+                    grounded: true,
+                    blood_tick: 0.0,
+                },
+                Transform::from_xyz(110.0, 40.0, Z_ENEMY),
+            ))
+            .id();
+        let outer = app
+            .world_mut()
+            .spawn((
+                MookCorpse {
+                    vel: Vec2::ZERO,
+                    life: 12.0,
+                    grounded: true,
+                    blood_tick: 0.0,
+                },
+                Transform::from_xyz(165.0, 40.0, Z_ENEMY),
+            ))
+            .id();
+
+        app.world_mut()
+            .resource_mut::<Messages<crate::player::Explosion>>()
+            .write(crate::player::Explosion {
+                pos: Vec2::new(100.0, 40.0),
+                radius: 48.0,
+                damage: 25,
+            });
+        app.update();
+
+        assert!(
+            app.world().get_entity(near).is_err(),
+            "corpse inside blast radius is blown to bits (gibbed)"
+        );
+        let outer_c = app.world().get::<MookCorpse>(outer).unwrap();
+        assert!(
+            !outer_c.grounded && outer_c.vel.x > 100.0 && outer_c.vel.y > 100.0,
+            "corpse in outer shockwave is ungrounded and tossed away ({:?})",
+            outer_c.vel
+        );
+        let vfx: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<VfxEvent>>()
+            .drain()
+            .collect();
+        assert!(vfx.iter().any(|e| matches!(e, VfxEvent::GibSplat { .. })));
     }
 
     #[test]

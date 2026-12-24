@@ -2589,20 +2589,24 @@ pub fn update_player_life(
         let Ok((mut life, mut player, mut tf, mut body, _)) = pq.single_mut() else {
             return;
         };
-        // Let an airborne corpse fall to the ground instead of freezing in mid-air.
-        if let Some(grid) = grid.as_deref()
-            && !player.grounded
-        {
+        // Let a corpse fall if airborne OR if the floor beneath it was destroyed.
+        if let Some(grid) = grid.as_deref() {
             let pos = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
-            player.vel.x = apply_ground_friction(player.vel.x, dt);
-            player.vel.y = (player.vel.y - GRAVITY * dt).max(-400.0);
-            let (moved, _, hit_y) = move_and_collide(grid, pos, TERRAIN_HALF, player.vel * dt);
-            tf.translation.x = moved.x;
-            tf.translation.y = moved.y + SPRITE_OFFSET_Y;
-            if (hit_y && player.vel.y < 0.0) || standing_on_solid(grid, moved, TERRAIN_HALF.x) {
-                player.grounded = true;
-                player.vel = Vec2::ZERO;
-                body.rect = Some(frame_rect(5, 0));
+            if player.grounded && !standing_on_solid(grid, pos, TERRAIN_HALF.x) {
+                player.grounded = false;
+                body.rect = Some(frame_rect(4, 0));
+            }
+            if !player.grounded {
+                player.vel.x = apply_ground_friction(player.vel.x, dt);
+                player.vel.y = (player.vel.y - GRAVITY * dt).max(-400.0);
+                let (moved, _, hit_y) = move_and_collide(grid, pos, TERRAIN_HALF, player.vel * dt);
+                tf.translation.x = moved.x;
+                tf.translation.y = moved.y + SPRITE_OFFSET_Y;
+                if (hit_y && player.vel.y < 0.0) || standing_on_solid(grid, moved, TERRAIN_HALF.x) {
+                    player.grounded = true;
+                    player.vel = Vec2::ZERO;
+                    body.rect = Some(frame_rect(5, 0));
+                }
             }
         }
         life.timer -= dt;
