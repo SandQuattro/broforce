@@ -399,3 +399,23 @@ All work lands on `feat/bro-parity-17-47`, branched from `master`, with one comm
 - **P6** — Lee Broxmas (42), Broffy (39), Brodator (26), Brofessional (29); ends with green `make check && make build && make verify-level`.
 - **P7** — Cherry (22), Brocketeer (27), Seth Brondle (38), Bro Caesar (44); ends with green `make check && make build && make verify-level`.
 - **P8** — Double Bro Seven (25), Burt Brommer (37), Tank Bro (33); ends with green `make check && make build && make verify-level`.
+
+## As-built notes
+
+Deviations and runtime findings reconciled against `Assembly-CSharp.dll` and serialized Unity prefabs during execution:
+
+- **Plan table C11 deviations (all accepted from decompiled C# + prefabs):**
+  - `disarmedGunMaterial`: drawn only by Broheart (28) (`BroveHeart.cs:90`); extracted-only for Broniversal Soldier (20) (`20_gun_disarmed.rgba`); omitted for other bros since `BroBase.cs:857` hides the gun object during melee.
+  - `Viscera` (`39_viscera.rgba`): extracted-only for Broffy (39) since only `Brochete.cs:447` renders viscera.
+  - Brolander (31): fires no ground shockwave because `TheBrolander.RunGun` overrides the only method that emits one.
+  - Bronan (17): single uppercut row (`punchCount` is never written in C#).
+  - Tank Bro (33) tank: prefab `cannonFireSpeed = 44` (overriding C# default / spec 80); shell launch velocity `(135*dir, 135)` (overriding 150/150); enter/exit via `Melee`, gun toggle via `Special`.
+  - Shared legacy branches retained for early roster only: `KatanaDash` kept for Brade (6), `DrunkRocketBarrage` kept for Brommando (1), `burst_left`/`burst_timer` kept for Brobocop (11); all late-roster IDs removed.
+  - `bro_projectiles_match_original_prefabs` assertions updated for ids `24, 33, 36, 37, 38, 39, 43` where legacy assertions checked placeholder classes or wrong gravity.
+- **Additional implementation & gate findings:**
+  - `T4.3` (Trent Broser, 47) promoted from `light` to `heavy` because it writes production code, and id `47` was added to `alt_special` (`special/7.rgba`) in `src/assets/mod.rs` so bombardment rockets render with the missile sprite.
+  - `BroneyRoss` (41), `LeeBroxmas` (42), and `BroCeasar` (44) gun-sheet column shifts (`+9`, `+12`, `+11`) correspond to one-armed ladder/zipline hanging in C#; regular ducking uses standard `TestVanDammeAnim` frames.
+  - `MatildaTargettingWave` (`ExplosionTargettingWave` Unity material) has `_TintColor.a = 0.08235` (2× shader effective alpha `0.165`), applied in `src/vfx.rs` during `T6.G` after inspecting `p6-29-special.png`.
+  - `MapController.DamageGround` (`MapController.cs:88`) calls `Physics.OverlapSphere(..., range * 0.5f)`. Added `damage_ground_range` in `src/player/bros/mod.rs` after the Opus 5.6 branch review and converted all 13 late-roster ground-damage call sites (plus removed Brodator's duplicate full-radius `Explosion` terrain carve on self-destruct).
+  - Bottomless-chasm deaths (`feet_y < -TILE * 3.0`) bypass `bros::intercept_death` and clear active modes (`b.clear_modes()`), and `TankBroTank` chasm eject triggers at `-TILE * 2.5` (`-40 px`) before the hero's `-48 px` death floor.
+  - Manual interactive Tank Bro playtest (`T8.G`) could not be driven by a human during autonomous `/fullsend`; covered by headless e2e tests (`tank_bro_enters_drives_fires_and_leaves`, `tank_bro_beacon_drops_the_tank_on_flat_ground`, `tank_bro_tank_stays_after_its_owner_dies`, `bro_switch_while_piloting_the_tank_frees_the_hero`) and visually verified live capture `p8-33-tank.png`.

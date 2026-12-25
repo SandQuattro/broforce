@@ -1,7 +1,7 @@
 # Fullsend: 1-to-1 Bro Parity (17..=47) Implementation Plan v1.0
 
 **Date:** 2026-12-25
-**Status:** in-progress
+**Status:** done
 **Spec:** ./spec.md
 **Goal:** Replace every placeholder for bros 17..=47 with a dedicated module that matches the shipped original in primary, special, melee, passives and sprites.
 **Architecture:** Each bro owns one file in `src/player/bros/` and one nested state in `ActiveSpecialBuffs`. `update_player` reaches the modules through a small set of `match`-by-id hooks in `src/player/bros/mod.rs`. Entities that outlive the player's frame run in one new `.chain()` group in `src/main.rs`, and each of those systems takes `BroEntityEnv`.
