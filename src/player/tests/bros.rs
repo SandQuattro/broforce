@@ -7480,6 +7480,7 @@ fn broheart_freedom_panics_mooks_for_six_point_seven_seconds() {
 fn clear_modes_resets_late_roster_state() {
     use crate::player::bros::bro_lee::{AirDash, BroLeeState};
     use crate::player::bros::broc_snipes::{AttackDir, BrocCombo, BrocSnipesState, DashState};
+    use crate::player::bros::broden::BrodenState;
     use crate::player::bros::broheart::{BroheartState, ThrowStance};
     use crate::player::bros::brolander::BrolanderState;
     use crate::player::bros::bronan::{BronanState, SlamPhase, SmashState};
@@ -7662,12 +7663,42 @@ fn clear_modes_resets_late_roster_state() {
             last_kiai_time: 3.4,
             prev_vel_x: 80.0,
         },
+        broden: BrodenState {
+            shocks: 3,
+            shock_counter: 0.05,
+            dash_time: 0.35,
+            dash_tick: 0.02,
+            dash_y: 24.0,
+            dash_cooldown: 0.4,
+            dash_target: Some(Entity::PLACEHOLDER),
+            spin_frame: Some(4),
+            uppercut_frame: Some(5),
+            uppercut_counter: 0.01,
+            teleport_frame: Some(10),
+            teleport_to: Vec2::new(112.0, 8.0),
+            last_down_press: 0.12,
+            has_electrified_unit: true,
+            dash_elapsed: 0.25,
+            spin_counter: 0.01,
+            spin_up_time: 0.08,
+            uppercut_hit: true,
+            uppercut_played_sound: true,
+            uppercut_followup: true,
+            uppercut_last_try_frame: 5,
+            teleport_counter: 0.02,
+            was_down: true,
+            prev_vel_x: 90.0,
+            prev_vel_y: 120.0,
+            idle_spark_counter: 0.3,
+            shock_bullet_clear: Some(Vec2::new(80.0, 20.0)),
+        },
         ..Default::default()
     };
     buffs.clear_modes();
     assert_eq!(buffs.bronan, BronanState::default());
     assert_eq!(buffs.the_brode, TheBrodeState::default());
     assert_eq!(buffs.broheart, BroheartState::default());
+    assert_eq!(buffs.broden, BrodenState::default());
     assert_eq!(buffs.brolander, BrolanderState::default());
     assert_eq!(buffs.bro_lee, BroLeeState::default());
     assert_eq!(buffs.xebro, XebroState::default());
@@ -8963,5 +8994,224 @@ fn bro_lee_air_dash_is_limited_per_direction_then_falls_back_to_knife() {
         (x_after_second - x_before_second) < 30.0,
         "second forward Melee press must not give another air-dash burst (dx={:.1})",
         x_after_second - x_before_second
+    );
+}
+
+#[test]
+fn broden_press_fires_four_branching_shocks() {
+    let mut app = bro_app(30);
+    let p = {
+        let mut q = app.world_mut().query::<(&Player, &Transform)>();
+        let (_, tf) = q.single(app.world()).unwrap();
+        tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y)
+    };
+    let m1 = spawn_mook(&mut app, Vec2::new(p.x + 50.0, 8.0), 7);
+    let m2 = spawn_mook(&mut app, Vec2::new(p.x + 90.0, 8.0), 3);
+    // Settle one frame so `StrikeHits.enemies` contains both Mooks.
+    step_app(&mut app, PlayerInput::default());
+    let _ = app
+        .world_mut()
+        .resource_mut::<Messages<Sfx>>()
+        .drain()
+        .count();
+
+    let mut electric_shocks = 0usize;
+    let steps = (0.40_f32 * 60.0).round() as usize;
+    for i in 0..steps {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: i == 0,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        assert!(
+            bullets(&mut app).is_empty(),
+            "Broden primary shock must not spawn a visible bullet (Broden.cs:441-465)"
+        );
+        for sfx in app.world_mut().resource_mut::<Messages<Sfx>>().drain() {
+            if sfx == Sfx::Electric {
+                electric_shocks += 1;
+            }
+        }
+    }
+
+    assert_eq!(
+        electric_shocks, 4,
+        "single Fire press must fire 4 shocks over 0.4 s (Broden.cs:73-93, maxElectricShocks = 4)"
+    );
+    assert!(
+        app.world().get_entity(m1).is_err(),
+        "Mook at +50 px must die from Broden's 4 shocks (Broden.cs:444-450)"
+    );
+    assert!(
+        app.world().get_entity(m2).is_err(),
+        "Mook 40 px behind the first (+90 px) must die from branching chain lightning (Broden.cs:449)"
+    );
+}
+
+#[test]
+fn broden_dash_explodes_at_the_end_and_spins_back() {
+    let mut app = bro_app(30);
+    // Place a 24-HP stone block wall at col 9, row 1 (x = 144, ~96 px ahead of spawn x = 48).
+    {
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        grid.cells[1][9] = 8;
+        grid.cells[2][9] = 8;
+    }
+    {
+        let mut hp = app.world_mut().resource_mut::<TerrainHealth>();
+        hp.hp[1][9] = 24;
+        hp.hp[2][9] = 24;
+    }
+    let ammo_before = player_ammo(&mut app);
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+
+    let mut saw_spin_back_vx = false;
+    for _ in 0..42 {
+        step_app(&mut app, PlayerInput::default());
+        let pl = app
+            .world_mut()
+            .query_filtered::<&Player, Without<GunVisual>>()
+            .single(app.world())
+            .unwrap();
+        if pl.vel.x < -50.0 {
+            saw_spin_back_vx = true;
+            break;
+        }
+    }
+
+    let ammo_after = player_ammo(&mut app);
+    assert_eq!(
+        ammo_after,
+        ammo_before - 1,
+        "Broden dash must spend 1 special ammo (Broden.cs:395)"
+    );
+    let wall_hp = app.world().resource::<TerrainHealth>().hp[1][9];
+    let wall_raw = app.world().resource::<TerrainGrid>().cells[1][9];
+    assert!(
+        wall_raw == 0 || 24 - wall_hp >= 15,
+        "dash end must deal 15 ground damage to wall cell (raw={wall_raw}, hp={wall_hp}; Broden.cs:209)"
+    );
+    assert!(
+        saw_spin_back_vx,
+        "Broden must spin backward with negative vx after facing-right dash (Broden.cs:168)"
+    );
+}
+
+#[test]
+fn broden_double_down_teleports_behind_the_nearest_mook() {
+    let mut app = bro_app(30);
+    let p = {
+        let mut q = app.world_mut().query::<(&Player, &Transform)>();
+        let (_, tf) = q.single(app.world()).unwrap();
+        tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y)
+    };
+    let mook_x = p.x + 60.0;
+    let _mook = spawn_mook(&mut app, Vec2::new(mook_x, 8.0), 4);
+    step_app(&mut app, PlayerInput::default());
+
+    // Double-tap Down within 0.2 s (`Broden.cs:594-601`).
+    run_for(
+        &mut app,
+        0.033,
+        PlayerInput {
+            move_y: -1.0,
+            ..Default::default()
+        },
+    );
+    run_for(&mut app, 0.033, PlayerInput::default());
+    step_app(
+        &mut app,
+        PlayerInput {
+            move_y: -1.0,
+            ..Default::default()
+        },
+    );
+
+    // Midway through teleport (FL ~10 @ 0.025 s), player must be hidden.
+    run_for(&mut app, 0.20, PlayerInput::default());
+    assert!(
+        app.world().resource::<ActiveSpecialBuffs>().hides_player(),
+        "hides_player() must be true midway through Broden teleport (Broden.cs:623-626)"
+    );
+
+    // Finish teleport (~0.50 s total).
+    run_for(&mut app, 0.45, PlayerInput::default());
+    assert!(
+        !app.world().resource::<ActiveSpecialBuffs>().hides_player(),
+        "hides_player() must clear once Broden teleport reaches FL25 (Broden.cs:322-330)"
+    );
+    let (end_pos, end_facing) = {
+        let mut q = app
+            .world_mut()
+            .query_filtered::<(&Player, &Transform), Without<GunVisual>>();
+        let (pl, tf) = q.single(app.world()).unwrap();
+        (
+            tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y),
+            pl.facing,
+        )
+    };
+    assert!(
+        end_pos.x > mook_x,
+        "Broden must teleport behind Mook at {mook_x}, ended at {:.1} (Broden.cs:245-256)",
+        end_pos.x
+    );
+    assert!(
+        end_facing < 0.0,
+        "Broden must turn to face Mook after teleporting behind it (facing={end_facing}; Broden.cs:257-259)"
+    );
+
+    // Wall safety: solid wall 2 cells thick with no free cell behind it must leave
+    // Broden outside solid terrain.
+    let mut wall_app = bro_app(30);
+    {
+        let mut grid = wall_app.world_mut().resource_mut::<TerrainGrid>();
+        for row in grid.cells.iter_mut().skip(1) {
+            for cell in row.iter_mut().skip(4) {
+                *cell = 2;
+            }
+        }
+    }
+    step_app(&mut wall_app, PlayerInput::default());
+    run_for(
+        &mut wall_app,
+        0.033,
+        PlayerInput {
+            move_y: -1.0,
+            ..Default::default()
+        },
+    );
+    run_for(&mut wall_app, 0.033, PlayerInput::default());
+    step_app(
+        &mut wall_app,
+        PlayerInput {
+            move_y: -1.0,
+            ..Default::default()
+        },
+    );
+    run_for(&mut wall_app, 0.65, PlayerInput::default());
+    let wall_feet = {
+        let mut q = wall_app
+            .world_mut()
+            .query_filtered::<&Transform, With<Player>>();
+        q.single(wall_app.world()).unwrap().translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y)
+    };
+    let grid = wall_app.world().resource::<TerrainGrid>();
+    assert!(
+        !crate::terrain::collides_solid_centered(
+            grid,
+            wall_feet + Vec2::new(0.0, TERRAIN_HALF.y),
+            TERRAIN_HALF
+        ),
+        "Broden teleport against solid wall must leave hero outside solid terrain (feet={wall_feet:?})"
     );
 }

@@ -1713,7 +1713,7 @@ pub fn update_mooks(
     };
     let dt = time.delta_secs().clamp(0.0, 0.0334) * slow;
     let boarded = clock.extraction.is_some_and(|e| e.is_boarded());
-    let stealthed = clock.buffs.is_some_and(|b| b.stealth_timer > 0.0);
+    let stealthed = clock.buffs.is_some_and(|b| b.hides_player());
     let mut targets: Vec<Vec2> = Vec::new();
     if !boarded
         && !stealthed

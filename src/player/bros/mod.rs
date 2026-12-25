@@ -26,6 +26,7 @@ pub mod brobocop;
 pub mod broc_snipes;
 pub mod brochete;
 pub mod brodell;
+pub mod broden;
 pub mod brohard;
 pub mod broheart;
 pub mod broinblack;
@@ -369,12 +370,19 @@ pub(crate) fn uses_knife(id: usize) -> bool {
     matches!(id, 0 | 1 | 34 | 45)
 }
 
+/// Returns `true` for `BrocSnipes`-lineage combo bros with close-range
+/// 10 px deflect (`BrocSnipes.cs:195-208`).
+pub(crate) fn uses_broc_deflect(id: usize) -> bool {
+    matches!(id, 24 | 34 | 45)
+}
+
 /// Called each live frame before input is applied (passive timers, Fire-to-cancel).
 pub(crate) fn run_frame(ctx: &mut BroCtx) {
     match ctx.def.id {
         17 => bronan::run_frame(ctx),
         24 => the_brode::run_frame(ctx),
         28 => broheart::run_frame(ctx),
+        30 => broden::run_frame(ctx),
         31 => brolander::run_frame(ctx),
         34 => bro_lee::run_frame(ctx),
         35 => xebro::run_frame(ctx),
@@ -389,6 +397,7 @@ pub(crate) fn input_locked(id: usize, b: &ActiveSpecialBuffs) -> bool {
     match id {
         17 => bronan::input_locked(b),
         24 => the_brode::input_locked(b),
+        30 => broden::input_locked(b),
         31 => brolander::input_locked(b),
         34 => bro_lee::input_locked(b),
         45 => broc_snipes::input_locked(b),
@@ -411,6 +420,7 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
         17 => bronan::run_movement(ctx, run_speed),
         24 => the_brode::run_movement(ctx, run_speed),
         28 => broheart::run_movement(ctx, run_speed),
+        30 => broden::run_movement(ctx, run_speed),
         31 => brolander::run_movement(ctx, run_speed),
         34 => bro_lee::run_movement(ctx, run_speed),
         35 => xebro::run_movement(ctx, run_speed),
@@ -425,6 +435,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         17 => bronan::run_primary(ctx),
         24 => the_brode::run_primary(ctx),
         28 => broheart::run_primary(ctx),
+        30 => broden::run_primary(ctx),
         31 => brolander::run_primary(ctx),
         34 => bro_lee::run_primary(ctx),
         35 => xebro::run_primary(ctx),
@@ -452,6 +463,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
         }
         24 => the_brode::run_special(ctx),
         28 => broheart::run_special(ctx),
+        30 => broden::run_special(ctx),
         31 => brolander::run_special(ctx),
         34 => bro_lee::run_special(ctx),
         35 => xebro::run_special(ctx),
@@ -469,6 +481,7 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
         }
         24 => the_brode::start_melee(ctx),
         28 => broheart::start_melee(ctx),
+        30 => broden::start_melee(ctx),
         31 => brolander::start_melee(ctx),
         34 => bro_lee::start_melee(ctx),
         35 => xebro::start_melee(ctx),
@@ -482,6 +495,7 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
         17 => bronan::tick_smash(ctx, &bronan::BRONAN_SMASH),
         24 => the_brode::tick_melee(ctx),
         28 => broheart::tick_melee(ctx),
+        30 => broden::tick_melee(ctx),
         31 => brolander::tick_melee(ctx),
         35 => xebro::tick_melee(ctx),
         _ => {}
@@ -494,6 +508,7 @@ pub(crate) fn body_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> O
         17 => bronan::body_look(b),
         24 => the_brode::body_look(b),
         28 => broheart::body_look(b),
+        30 => broden::body_look(b),
         31 => brolander::body_look(b),
         34 => bro_lee::body_look(b, player),
         35 => xebro::body_look(b),
@@ -508,6 +523,7 @@ pub(crate) fn gun_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Op
         17 => Some(bronan::gun_look(b, player)),
         24 => Some(the_brode::gun_look(b, player)),
         28 => Some(broheart::gun_look(b, player)),
+        30 => Some(broden::gun_look(b, player)),
         31 => Some(brolander::gun_look(b, player)),
         34 => Some(bro_lee::gun_look(b, player)),
         35 => Some(xebro::gun_look(b, player)),
@@ -522,6 +538,7 @@ pub(crate) fn run_dead(ctx: &mut BroCtx) {
         17 => bronan::run_dead(ctx),
         24 => the_brode::run_dead(ctx),
         28 => broheart::run_dead(ctx),
+        30 => broden::run_dead(ctx),
         31 => brolander::run_dead(ctx),
         34 => bro_lee::run_dead(ctx),
         35 => xebro::run_dead(ctx),
@@ -546,6 +563,7 @@ pub(crate) fn intercept_death(
             life.invuln = life.invuln.max(0.05);
             true
         }
+        30 => broden::intercept_death(b, life),
         31 => brolander::intercept_death(b, life, player),
         _ => false,
     }

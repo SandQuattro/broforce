@@ -53,7 +53,7 @@ pub fn special_kind(def: &BroDef) -> BroSpecialKind {
         0 | 2 | 3 | 4 | 9 | 21 | 32 | 36 | 39 | 46 | 47 => BroSpecialKind::Grenade,
         1 | 33 | 44 => BroSpecialKind::DrunkRocketBarrage, // Brommando, TankBro, BroCaesar
         5 => BroSpecialKind::TurkeyBomb,                   // MacBrover: explosive TURKEY decoy
-        6 | 30 => BroSpecialKind::KatanaDash,              // Brade, Broden
+        6 => BroSpecialKind::KatanaDash,                   // Brade
         7 => BroSpecialKind::RemoteRocket,                 // BroDredd: rocket_dredd homing
         8 => BroSpecialKind::Neuralyzer,                   // BroInBlack (Brononymous): Neuralyzer
         10 => BroSpecialKind::MetalMode,                   // Brominator: T-800 Metal Mode
@@ -564,14 +564,37 @@ pub fn update_special_buffs(
         }
     }
 
+    // Broden (`id = 30`): primary shock destroys enemy bullets in half `(32, 12)` (`Broden.cs:454, 461`).
+    if let Some(clear_center) = b.broden.shock_bullet_clear.take() {
+        let doomed: Vec<Entity> = set
+            .p2()
+            .iter()
+            .filter(|(_, _, tf)| {
+                let d = tf.translation.truncate() - clear_center;
+                d.x.abs() <= 32.0 && d.y.abs() <= 12.0
+            })
+            .map(|(e, _, _)| e)
+            .collect();
+        for e in doomed {
+            commands.entity(e).try_despawn();
+        }
+    }
+
     // Anderbro (`Nebro`) ReturnZone, Brolander Quickening deflect (half 48 at
-    // `(X, Y+24)`), BrocSnipes deflect (10 px / 16 px during dash at `(X+6*dir, Y+6)`),
-    // OR Brade/Anderbro/Bronan/Indiana melee/whip bullet deflection:
+    // `(X, Y+24)`), Broden dash deflect (radius 16 at `(X+dir, Y+6)`), BrocSnipes
+    // deflect (10 px / 16 px during dash at `(X+6*dir, Y+6)`), OR Brade/Anderbro/
+    // Bronan/Indiana melee/whip bullet deflection:
     let broc_dash = b.broc_snipes.combo.dash.active;
+    let broden_dash = b.broden.dash_time > 0.0;
     let is_broc = active_bro
         .as_deref()
-        .is_some_and(|a| matches!(a.0.id, 24 | 34 | 45));
-    if b.return_zone_timer > 0.0 || b.deflect_timer > 0.0 || b.brolander.zapping || broc_dash {
+        .is_some_and(|a| super::bros::uses_broc_deflect(a.0.id));
+    if b.return_zone_timer > 0.0
+        || b.deflect_timer > 0.0
+        || b.brolander.zapping
+        || broc_dash
+        || broden_dash
+    {
         let is_zone = b.return_zone_timer > 0.0;
         let is_quickening = !is_zone && b.brolander.zapping;
         let use_custom_deflect = !is_zone && !is_quickening && b.whip_deflect_half > 0.0;
@@ -579,6 +602,8 @@ pub fn update_special_buffs(
             player_pos + Vec2::new(0.0, 9.0)
         } else if is_quickening {
             player_pos + Vec2::new(0.0, 24.0)
+        } else if broden_dash {
+            player_pos + Vec2::new(facing * 1.0, 6.0)
         } else if broc_dash || is_broc {
             player_pos + Vec2::new(facing * 6.0, 6.0)
         } else if use_custom_deflect {
@@ -590,7 +615,7 @@ pub fn update_special_buffs(
             72.0
         } else if is_quickening {
             48.0
-        } else if broc_dash {
+        } else if broden_dash || broc_dash {
             16.0
         } else if is_broc {
             10.0
@@ -1611,9 +1636,9 @@ pub(super) fn execute_special_release(
                     ));
                 }
                 BroSpecialKind::KatanaDash => {
-                    // Brade (6), Broden (30 Lightning Dash).
+                    // Brade (6).
                     emit_sfx(&mut fb.sfx, Sfx::Melee);
-                    let dash_speed = if def.id == 30 { 440.0 } else { 410.0 };
+                    let dash_speed = 410.0;
                     let dy = player.vel.y.max(45.0);
                     player.vel.x = sign * dash_speed;
                     player.vel.y = dy;
@@ -1650,26 +1675,6 @@ pub(super) fn execute_special_release(
                         Handle::default(),
                         false,
                     );
-                    if def.id == 30 {
-                        // Broden: Lightning Dash shocks & stuns along the path.
-                        if let Some(fl) = fb.flash.as_deref_mut() {
-                            fl.timer = fl.timer.max(0.14);
-                        }
-                        if let Some(stuns) = fb.stuns.as_deref_mut() {
-                            stuns.write(FlashStun {
-                                pos: new_pos + Vec2::new(sign * 40.0, 8.0),
-                                radius: 72.0,
-                            });
-                        }
-                        commands.spawn((
-                            DelayExplosion {
-                                timer: 0.12,
-                                radius: 44.0,
-                                damage: 18,
-                            },
-                            Transform::from_xyz(new_pos.x + sign * 48.0, new_pos.y + 8.0, 0.0),
-                        ));
-                    }
                 }
                 BroSpecialKind::RemoteRocket => {
                     super::bros::dredd::spawn_remote_rocket(

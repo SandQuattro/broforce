@@ -194,7 +194,6 @@ pub fn update_player(
         21 => 0.48, // ColJamesBrodock: grenade launcher
         23 => 0.48, // BroMax: heavy sawed-off shotgun (`TollBroad` fireDelay 0.40)
         26 => 0.36, // Brodator: chargeable throwing spear
-        30 => 0.22, // Broden: chain-lightning bolts
         32 => 0.25, // DirtyBrory: 6-shot .44 Magnum (+ 0.90s reload)
         33 => 0.95, // TankBro: heavy tank cannon (`fireDelay = 1.1`)
         36 => 0.55, // DemolitionBro: bouncing time-bomb launcher
@@ -1497,17 +1496,6 @@ pub fn update_player(
                 // `BroGummer`: devastating `.50 cal` Elephant Gun round.
                 pdef.damage = pdef.damage.max(20);
                 pdef.max_penetrations = 8;
-            } else if def.id == 30 {
-                // `Broden`: chain-lightning electric bolts + mini-zap stun!
-                pdef.damage = pdef.damage.max(6);
-                pdef.max_penetrations = 4;
-                pdef.life = 0.26;
-                if let Some(stuns) = fb.stuns.as_deref_mut() {
-                    stuns.write(FlashStun {
-                        pos: origin + Vec2::new(player.facing * 26.0, 0.0),
-                        radius: 44.0,
-                    });
-                }
             } else if def.id == 46 {
                 // `TollBroad.FireWeapon` sets main projectile damage to 5.
                 pdef.damage = 5;
@@ -1559,7 +1547,6 @@ pub fn update_player(
                     23 | 46 => Vec2::new(player.facing * 300.0, spread_next(&mut rng) * 0.6),
                     25 => Vec2::new(player.facing * 320.0, 0.0), // Suppressed PPK
                     29 => Vec2::new(player.facing * 340.0, 0.0), // Brofessional pistol
-                    30 => Vec2::new(player.facing * 380.0, spread_next(&mut rng) * 0.6),
                     32 => Vec2::new(player.facing * 750.0, 0.0), // Dirty Brory .44
                     33 => Vec2::new(player.facing * 280.0, 0.0), // Tank Bro cannon
                     36 => Vec2::new(player.facing * 165.0 + player.vel.x * 0.5, 115.0),
@@ -1581,7 +1568,7 @@ pub fn update_player(
                 }
                 "FlameShotgunProjectile" => 6,
                 _ => {
-                    if matches!(def.id, 14 | 30 | 35 | 39) {
+                    if matches!(def.id, 14 | 35 | 39) {
                         pdef.max_penetrations.max(3) as i32
                     } else {
                         1
@@ -1592,8 +1579,6 @@ pub fn update_player(
                 (origin, bullet_vel, Color::NONE)
             } else if cherry_air_hover {
                 (new_pos + Vec2::new(0.0, 2.0), bullet_vel, Color::WHITE)
-            } else if def.id == 30 {
-                (origin, bullet_vel, Color::srgb(0.45, 0.92, 1.0))
             } else if pdef.sprite.is_some() {
                 (origin, bullet_vel, Color::WHITE)
             } else {
@@ -1665,15 +1650,6 @@ pub fn update_player(
                     VfxEvent::NoisyBeamSegment {
                         pos: origin + Vec2::new(player.facing * 8.0, 0.0),
                         frame_time: 0.025,
-                    },
-                );
-            } else if def.id == 30 {
-                // Broden electric arc crackle!
-                emit_vfx(
-                    &mut fb.vfx,
-                    VfxEvent::NoisyBeamSegment {
-                        pos: origin + Vec2::new(player.facing * 10.0, 0.0),
-                        frame_time: 0.02,
                     },
                 );
             } else if is_plasma {

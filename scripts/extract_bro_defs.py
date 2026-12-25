@@ -364,7 +364,7 @@ CUSTOM_SPECIAL_REFS: dict[int, tuple[str | None, str, int | None, float | None]]
     27: (None, "JetpackBlastOff", 20, 44.0),
     28: ("swordPrefab", "BroveheartSword", None, 0.0),
     29: (None, "MatildaStrike", 25, 56.0),
-    30: (None, "LightningDash", 18, 60.0),
+    30: (None, "Broden", 0, 0.0),
     31: (None, "ElectricZap", 0, 0.0),
     33: ("barageProjectile", "TankAirstrike", 18, 48.0),
     34: (None, "BroLee", 0, 0.0),
