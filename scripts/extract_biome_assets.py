@@ -314,6 +314,30 @@ def extract_biome_tiles_and_enemies() -> int:
             save_brga(portal_dir / f"{out_name}.rgba", tex)
         count += 1
 
+    # Interactive level gadgets, pilotable MookMech, Sandworm & Mammoth bosses.
+    inter_dir = OUT / "interactive"
+    interactive_textures = [
+        ("mook_armoured", "ArmouredMook_Anim"),
+        ("city_elevator", "CityElevator"),
+        ("giant_elevator", "GiantElevator"),
+        ("elevator_wires", "ElevatorWires"),
+        ("alarm_system", "jungle_AlarmSystem"),
+        ("alarm_tower", "jungle_AlarmTower"),
+        ("alarm_pulse", "RedAlarmExplosion6"),
+        ("wall_of_guns", "WallOfGunsSimple"),
+        ("wall_of_guns_destroyed", "WallOfGuns Destroiyed 2"),
+        ("sandworm_face", "alien_wurmface_anim"),
+        ("sandworm_body", "wurm_sheet"),
+        ("mammoth_tank", "mook_tank_mammoth_chassis"),
+    ]
+    for out_name, tex_name in interactive_textures:
+        tex = find_texture(tex_name)
+        if tex is None:
+            print(f"  WARN: missing interactive texture {tex_name!r}")
+            continue
+        save_brga(inter_dir / f"{out_name}.rgba", tex)
+        count += 1
+
     return count
 
 

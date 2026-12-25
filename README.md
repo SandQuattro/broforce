@@ -2,7 +2,7 @@
 
 **Broforce rebuilt from scratch in Rust + Bevy `0.20.1` for Apple Silicon.**
 
-Blow holes through jungle cliffs, city blocks, burning forests, volcanic Hell plateaus, and purple Alien hives. Collapse wooden bridges in domino chains, ride steel ziplines over chasms, and drop iron cages onto enemy squads. Liberate **seventeen full campaign missions** across **5 biomes** (Jungle, City, Burning Jungle, Hell, and Forest / Alien Hive) with **Truck, Helicopter drop-off, and Hell Portal intros** and all **48 playable bros**, running natively on Metal.
+Blow holes through jungle cliffs, city blocks, burning forests, volcanic Hell plateaus, and purple Alien hives. Collapse wooden bridges in domino chains, ride steel ziplines & elevators, hijack jetpack enemy **MookMechs**, and battle the **Terrorcopter**, **Alien Sandworm**, and **Mammoth Tank** bosses across **twenty full campaign missions** and **5 biomes** with **Truck, Helicopter drop-off, and Hell Portal intros** and all **48 playable bros**, running natively on Metal.
 
 Every sprite, prefab, sound effect, and binary mission map extracts locally from your own copy of `/Applications/Broforce.app` into gitignored `assets/local/` (OpenMW model). No original game files live in this repository.
 
@@ -23,7 +23,7 @@ BF_LEVEL=1 BF_BRO=8 ./target/release/broforce-rs   # Bridge Ambush as Bro in Bla
 
 ## What's Playable Today
 
-### Seventeen Campaign Missions Across 5 Biomes (`WM_Intro`..`WM_AlienMission4`)
+### Twenty Campaign Missions Across 5 Biomes (`WM_Intro`..`WM_KazakhstanRainy`)
 
 Parsed directly from the original binary `Campaign` and `MapData` files, with **Mission 1 (`Level1a`) verified byte-for-byte** against `/Applications/Broforce.app`:
 
@@ -46,6 +46,9 @@ Parsed directly from the original binary `Campaign` and `MapData` files, with **
 | 15 | **Gates of Hell** | `14` / `level_hell1` | **Hell** volcanic sky & **Helicopter drop-off** over chasm, `HellEarth`/Temple bricks, `ZMookSkinless` |
 | 16 | **Alien Hive** | `15` / `level_alien1` | **Forest + Alien Hive**: `AlienEarth`, explosive eggs, Xenomorphs, Facehuggers, Melters & Brute |
 | 17 | **Hell Portal** | `16` / `level_hell_portal` | **Hell Portal** intro (`HeroLevelEnterPortal`), demonic ruins, cages & Satan finale |
+| 18 | **Sandworm Boss** | `17` / `level_sandworm` | Segmented terrain-carving **Alien Sandworm** boss fight (`180 HP`) & alarm tower |
+| 19 | **Mech & Mammoth** | `18` / `level_mammoth` | Pilotable jetpack **MookMechs**, burning jungle alarms & **Mammoth Tank** boss (`220 HP`) |
+| 20 | **Turret Fortress** | `19` / `level_turrets` | Rideable **Elevators**, sliding **`WallOfGuns`** bunker turrets & alarm tower |
 
 ### All 48 Bros — 1-to-1 Parity Against `Assembly-CSharp.dll`
 
@@ -91,7 +94,7 @@ make extract-all     # dump the full Texture2D/AudioClip/TextAsset catalog into 
 make decompile       # decompile Assembly-CSharp.dll into assets/local/decompiled/ (ilspycmd)
 make verify-level    # byte-for-byte check of Level1a against the original TextAsset
 make compare         # pixel-compare our Level1a start frame against the live original via MCP
-make check           # cargo fmt --check + clippy -D warnings + 302 unit/e2e tests
+make check           # cargo fmt --check + clippy -D warnings + 305 unit/e2e tests
 make build           # release build
 make run             # build release and launch ./target/release/broforce-rs
 ```
@@ -103,11 +106,11 @@ Beyond Broforce parity, the repository doubles as a battle-tested 2D action-plat
 - **Deterministic tile physics (`src/terrain.rs`, `src/player/movement.rs`):** Custom swept AABB collision without heavy physics-engine jitter — no tunneling through thin floors, one-way platforms, ladders, wall-drag/wall-climb, coyote time, jump buffering, and variable hold-to-jump arcs.
 - **Full environmental destructibility & juice (`src/doodads.rs`, `src/vfx.rs`):** 256-mask broken-backwall autotiling, bullet tunnel carving, domino bridge collapses, delayed overhead ceiling crumbles, crushing falling blocks/cages, spreading `FirePatch` flames, blast-swaying foliage, gore ballistics, hitstop, trauma screen shake, and a fullscreen WGSL shockwave distortion shader (`assets/shaders/distortion.wgsl`).
 - **Modular hero & mission architecture (`src/player/bros/`, `src/level.rs`, `src/triggers.rs`):** Levels, scripted triggers, camera, parallax, cutscenes, HUD, and audio are decoupled from any single map, while deep hero mechanics (pendulum whip, camera-guided rockets, sticky Mook dynamite, Matrix bullet-return orbs, 4-way air-dash) live in clean per-bro modules.
-- **Fast automated verification:** 302 headless e2e tests run in ~2 s alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
+- **Fast automated verification:** 305 headless e2e tests run in ~2 s alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
 
 ## Architecture
 
 - **Core loop & world:** `src/main.rs` (Bevy app, system chains, offscreen capture hooks), `src/input.rs`, `src/save.rs` (persistent campaign progress, volume, modes, and key bindings), `src/level.rs` (campaign registry and binary-extracted `.full` parser), `src/triggers.rs` (`TriggerManager`), `src/parallax.rs`, `src/terrain.rs`.
-- **Combat & AI:** `src/player/` (`mod.rs`, `movement.rs`, `weapons.rs`, `specials.rs`, `update.rs`, dedicated `bros/*.rs` modules, and `tests/*.rs`), `src/doodads.rs` (cages, checkpoints, Mooks, Satan, corpses, fire, falling blocks), `src/enemies.rs` (interactive doors, ammo crates, MookDoors, spikes, landmines, MookTrucks, and Terrorcopter boss).
+- **Combat & AI:** `src/player/` (`mod.rs`, `movement.rs`, `weapons.rs`, `specials.rs`, `update.rs`, dedicated `bros/*.rs` modules, and `tests/*.rs`), `src/doodads.rs` (cages, checkpoints, Mooks, Aliens, Satan, corpses, fire, falling blocks), `src/enemies.rs` (doors, ammo crates, MookDoors, spikes, landmines, MookTrucks, Tanks, Ziplines, Terrorcopter boss), `src/bosses.rs` (Elevators, Alarms, WallOfGuns turrets, pilotable MookMech, Alien Sandworm & Mammoth Tank bosses).
 - **VFX, audio & UI:** `src/vfx.rs` + `assets/shaders/distortion.wgsl`, `src/audio.rs`, `src/menu.rs`, `src/hud.rs`, `src/intro.rs`, `src/cutscene.rs`, `src/extraction.rs`, `src/flow.rs`.
 - **Assets & scripts:** `src/assets/` (`BRGA` loader + generated prefab tables) and `scripts/` (UnityPy extractors and byte-for-byte level verifier).

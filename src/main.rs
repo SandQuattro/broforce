@@ -2,6 +2,7 @@
 
 mod assets;
 mod audio;
+mod bosses;
 mod cutscene;
 mod doodads;
 mod enemies;
@@ -31,6 +32,11 @@ use bevy::{
 use assets::bro_defs;
 use assets::{HudSprites, L1Background, L1TerrainSprites, PlayerSprites, local_assets_dir};
 use audio::{MusicState, Sfx, SoundBank, play_sfx, update_music};
+use bosses::{
+    InteractiveSprites, PilotedMech, spawn_interactive_and_bosses,
+    update_elevators_alarms_and_turrets, update_pilotable_mechs,
+    update_sandworm_and_mammoth_bosses,
+};
 use cutscene::{CutsceneQueue, CutsceneState, SeenIntros, start_cutscene, update_cutscene};
 use doodads::{
     DoodadSprites, apply_explosions, apply_flash_stun, apply_freeze_pulse, resolve_doodad_hits,
@@ -114,6 +120,7 @@ fn main() {
         .init_resource::<terrain::OneWayPlatforms>()
         .init_resource::<BarrelPushState>()
         .init_resource::<ZiplineRide>()
+        .init_resource::<PilotedMech>()
         .init_resource::<DistortionWaves>()
         .init_resource::<MenuState>()
         .init_resource::<MissionStats>()
@@ -179,6 +186,12 @@ fn main() {
                         update_hologram_decoys,
                         update_boondock_companions,
                         update_enemy_bullets,
+                    )
+                        .chain(),
+                    (
+                        update_elevators_alarms_and_turrets,
+                        update_pilotable_mechs,
+                        update_sandworm_and_mammoth_bosses,
                     )
                         .chain(),
                     (
@@ -371,6 +384,7 @@ fn setup(
     let rambro = PlayerSprites::load(&root, &mut images, &bro_def);
     let hud_sprites = HudSprites::load(&root, &mut images, &bro_def);
     let doodads = DoodadSprites::load(&root, &mut images);
+    let interactive_sprites = InteractiveSprites::load(&root, &mut images);
     let extraction_sprites = ExtractionSprites::load(&root, &mut images);
     let vfx_sprites = VfxSprites::load(&root, &mut images);
     let menu_assets = MenuAssets::load(&root, &mut images);
@@ -448,6 +462,8 @@ fn setup(
         &grid,
         &level,
     );
+    spawn_interactive_and_bosses(&mut commands, &interactive_sprites, &grid, &level);
+    commands.insert_resource(interactive_sprites);
     // `level` is moved into a resource after spawning all world content.
     commands.insert_resource(bg);
     commands.insert_resource(terrain_art);

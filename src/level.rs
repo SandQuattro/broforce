@@ -106,6 +106,21 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         display_name: "17. HELL PORTAL",
         file: "levels/level_hell_portal.full",
     },
+    CampaignMission {
+        id: "level_sandworm",
+        display_name: "18. SANDWORM BOSS",
+        file: "levels/level_sandworm.full",
+    },
+    CampaignMission {
+        id: "level_mammoth",
+        display_name: "19. MECH & MAMMOTH",
+        file: "levels/level_mammoth.full",
+    },
+    CampaignMission {
+        id: "level_turrets",
+        display_name: "20. TURRET FORTRESS",
+        file: "levels/level_turrets.full",
+    },
 ];
 
 /// Original `LevelTheme` (`LevelTheme.cs`) biome palette selector.

@@ -170,6 +170,7 @@ pub struct RestartAssets<'w> {
     pub sprites: ResMut<'w, PlayerSprites>,
     pub hud_sprites: ResMut<'w, HudSprites>,
     pub doodads_assets: Res<'w, DoodadSprites>,
+    pub interactive_sprites: Option<Res<'w, crate::bosses::InteractiveSprites>>,
     pub extraction_sprites: Option<Res<'w, ExtractionSprites>>,
     pub images: ResMut<'w, Assets<Image>>,
 }
@@ -189,6 +190,7 @@ pub struct RestartState<'w> {
     pub dirty: ResMut<'w, crate::terrain::TerrainDirty>,
     pub extraction: ResMut<'w, ExtractionState>,
     pub zipline: Option<ResMut<'w, crate::enemies::ZiplineRide>>,
+    pub piloted_mech: Option<ResMut<'w, crate::bosses::PilotedMech>>,
     pub music: ResMut<'w, MusicState>,
     pub shake: ResMut<'w, CameraShake>,
     pub time_slow: ResMut<'w, crate::player::TimeSlow>,
@@ -224,6 +226,9 @@ pub fn restart_level(
     state.extraction.reset();
     if let Some(z) = state.zipline.as_deref_mut() {
         *z = crate::enemies::ZiplineRide::default();
+    }
+    if let Some(pm) = state.piloted_mech.as_deref_mut() {
+        *pm = crate::bosses::PilotedMech::default();
     }
     state.music.current = MusicTrack::None;
     state.music.heli_playing = false;
@@ -335,4 +340,12 @@ pub fn restart_level(
         &assets.grid,
         &assets.level,
     );
+    if let Some(inter) = assets.interactive_sprites.as_deref() {
+        crate::bosses::spawn_interactive_and_bosses(
+            &mut commands,
+            inter,
+            &assets.grid,
+            &assets.level,
+        );
+    }
 }
