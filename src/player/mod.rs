@@ -156,9 +156,21 @@ pub struct ActiveSpecialBuffs {
     pub brommando_barrage_left: u8,
     pub brommando_barrage_timer: f32,
     pub brommando_barrage_dir: f32,
-    /// `Ash Brolliams` (13): 2-shot double-barrel Boomstick + `0.50s` reload.
+    /// `Ash Brolliams` (13): 2-shot Boomstick burst + `0.50 s` reload,
+    /// `5.5 s` Chainsaw Rampage, and custom chainsaw impale/slam melee (`AshBrolliams.cs`).
     pub ash_shots_left: u8,
     pub ash_reload_timer: f32,
+    pub ash_auto_second: bool,
+    pub ash_rampage_frame: usize,
+    pub ash_rampage_frame_delay: f32,
+    pub ash_rampage_hit_last: bool,
+    pub ash_melee_active: bool,
+    pub ash_melee_frame: i32,
+    pub ash_melee_counter: f32,
+    pub ash_melee_loops: u8,
+    pub ash_melee_air: bool,
+    pub ash_melee_hit_timer: f32,
+    pub ash_melee_jump_struck: bool,
     /// `TimeBro` (19) & `Broniversal` (20): 3-round primary burst state.
     pub burst_left: u8,
     pub burst_timer: f32,
@@ -252,6 +264,17 @@ impl ActiveSpecialBuffs {
         self.brommando_barrage_dir = 1.0;
         self.ash_shots_left = 2;
         self.ash_reload_timer = 0.0;
+        self.ash_auto_second = false;
+        self.ash_rampage_frame = 0;
+        self.ash_rampage_frame_delay = 0.0;
+        self.ash_rampage_hit_last = false;
+        self.ash_melee_active = false;
+        self.ash_melee_frame = 0;
+        self.ash_melee_counter = 0.0;
+        self.ash_melee_loops = 0;
+        self.ash_melee_air = false;
+        self.ash_melee_hit_timer = 0.0;
+        self.ash_melee_jump_struck = false;
         self.burst_left = 0;
         self.burst_timer = 0.0;
         self.dual_muzzle_alt = false;

@@ -356,7 +356,6 @@ pub fn update_special_buffs(
     b.metal_timer = (b.metal_timer - dt).max(0.0);
     b.stealth_timer = (b.stealth_timer - dt).max(0.0);
     b.serum_timer = (b.serum_timer - dt).max(0.0);
-    b.rampage_timer = (b.rampage_timer - dt).max(0.0);
     b.return_zone_timer = (b.return_zone_timer - dt).max(0.0);
     b.deflect_timer = (b.deflect_timer - dt).max(0.0);
 
@@ -409,50 +408,6 @@ pub fn update_special_buffs(
             } else {
                 Color::WHITE
             };
-        }
-    }
-
-    // Ash Brolliams: continuous chainsaw shred hitbox while on rampage.
-    if b.rampage_timer > 0.0 {
-        b.rampage_tick -= dt;
-        if b.rampage_tick <= 0.0 {
-            b.rampage_tick = 0.08;
-            let saw_def = bro_defs::ProjectileDef {
-                class: "None",
-                sprite: None,
-                frame_w: 16.0,
-                frame_h: 16.0,
-                frames: 1,
-                draw_w: 24.0,
-                draw_h: 20.0,
-                damage: 8,
-                life: 0.07,
-                size: 14.0,
-                affect_scenery: false,
-                wide: true,
-                horizontal: true,
-                explode_range: 0.0,
-                gravity: 0.0,
-                bounce_x: 0.0,
-                bounce_y: 0.0,
-                friction: 0.0,
-                max_penetrations: 8,
-            };
-            commands.spawn((
-                Bullet {
-                    vel: Vec2::new(facing * 120.0, 0.0),
-                    life: saw_def.life,
-                    anim_time: 0.0,
-                    def: saw_def,
-                    pierce_left: 8,
-                    hit_cooldown: 0.0,
-                },
-                Sprite {
-                    color: Color::NONE,
-                    ..default()
-                },
-                Transform::from_xyz(player_pos.x + facing * 14.0, player_pos.y + 9.0, Z_BULLET),
-            ));
         }
     }
 
@@ -1412,18 +1367,7 @@ pub(super) fn execute_special_release(
                     // can fire his `.44 Magnum` while running, jumping, or swinging!
                 }
                 BroSpecialKind::ChainsawRampage => {
-                    // Ash Brolliams (13) `UseSpecial`: full `5.5s` Chainsaw Rampage
-                    // (invuln, speed 160, bloody HUD portrait, `chainsaw_fulltilt`,
-                    // continuous forward chainsaw shred!).
-                    emit_sfx(&mut fb.sfx, Sfx::Chainsaw);
-                    if let Some(b) = fb.buffs.as_deref_mut() {
-                        b.rampage_timer = 5.5;
-                        b.rampage_tick = 0.0;
-                    }
-                    if let Some(l) = life {
-                        l.invuln = l.invuln.max(5.5);
-                    }
-                    player.vel.x = sign * 240.0;
+                    super::bros::ash::start_rampage(player, fb, life);
                 }
                 BroSpecialKind::BulletReturnZone => {
                     // Anderbro (`Nebro`, 14): ProjectileReturnZone catches & reflects

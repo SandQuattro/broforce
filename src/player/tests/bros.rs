@@ -202,13 +202,14 @@ fn early_roster_audit_parity_brommando_broracus_macbrover_dredd_indiana_ash_bron
         "Magnum slug flies at 800 px/s with exact BulletSnakeBroskin damage=15 and no explosion"
     );
 
-    // 6) Ash Brolliams (id=13): double-barrel Boomstick fires 2 shots then reloads!
+    // 6) Ash Brolliams (id=13): double-barrel Boomstick fires 2 shots then reloads
+    //    (ejecting 2 shells + playing Sfx::Reload at 0.15 s remaining)!
     let mut app13 = flat_test_app();
     app13.insert_resource(ActiveBroDef(bro_defs::BROS[13]));
     app13.insert_resource(ActiveSpecialBuffs::default());
     app13.add_message::<Sfx>();
     let mut sfx13 = Vec::new();
-    for i in 0..16 {
+    for i in 0..42 {
         step_app(
             &mut app13,
             PlayerInput {
@@ -2637,5 +2638,297 @@ fn brade_custom_melee_throws_knife_and_chains_followup() {
     assert!(
         knife_count >= 1,
         "Brade custom melee throws a 250 px/s damage=3 ThrowingKnife"
+    );
+}
+
+#[test]
+fn ash_boomstick_fires_2shot_5pellet_fan_then_reloads_and_ejects_two_shells() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[13]));
+    let mut b = ActiveSpecialBuffs::default();
+    b.clear_modes();
+    app.insert_resource(b);
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+
+    for _ in 0..6 {
+        step_app(&mut app, PlayerInput::default());
+    }
+
+    // Brief tap fires barrel 1, then `ash_auto_second` automatically fires barrel 2!
+    let mut all_sfx = Vec::new();
+    let mut shell_count = 0usize;
+    for i in 0..55 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: i < 4,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        all_sfx.extend(app.world_mut().resource_mut::<Messages<Sfx>>().drain());
+        for ev in app.world_mut().resource_mut::<Messages<VfxEvent>>().drain() {
+            if matches!(ev, VfxEvent::ShellCasing { .. }) {
+                shell_count += 1;
+            }
+        }
+    }
+
+    let pellets: Vec<&Bullet> = app
+        .world_mut()
+        .query::<&Bullet>()
+        .iter(app.world())
+        .collect();
+    assert_eq!(
+        pellets.len(),
+        10,
+        "2-barrel Boomstick burst spawns exact 2x5 = 10 pellets"
+    );
+    assert!(
+        pellets.iter().any(|p| p.vel.y > 40.0) && pellets.iter().any(|p| p.vel.y < -40.0),
+        "Boomstick spreads pellets across ±50 vertical fan"
+    );
+    assert!(
+        all_sfx.contains(&Sfx::Shotgun) && all_sfx.contains(&Sfx::Reload),
+        "Boomstick plays Shotgun + delayed Reload at 0.15 s left"
+    );
+    assert_eq!(
+        shell_count, 2,
+        "reload ejects exactly 2 spent shotgun shells"
+    );
+}
+
+#[test]
+fn ash_chainsaw_rampage_auto_charges_shreds_walls_deflects_bullets_and_grants_post_invuln() {
+    let mut grid = TerrainGrid {
+        width: 12,
+        height: 6,
+        cells: vec![vec![0; 12]; 6],
+        back: vec![vec![0; 12]; 6],
+        ..default()
+    };
+    grid.cells[0].fill(1);
+    grid.cells[1].fill(1);
+    for row in &mut grid.cells[2..=4] {
+        row[5] = 1; // dirt wall directly ahead in Rampage path!
+    }
+    let hp = TerrainHealth::from_grid(&grid);
+    let mut app = app_with_grid(grid, Vec2::new(2.0 * TILE, 24.0));
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[13]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.insert_resource(hp);
+    app.insert_resource(crate::terrain::TerrainDirty::default());
+    app.add_message::<FlashStun>();
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+    app.add_systems(Update, update_special_buffs.after(update_player));
+    app.world_mut()
+        .spawn((GunVisual, Sprite::default(), Transform::default()));
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut().entity_mut(pe).insert(PlayerLife::default());
+
+    for _ in 0..6 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    let x_start = player_state(&mut app).0.x;
+
+    // Trigger Chainsaw Rampage!
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let ebullet = app
+        .world_mut()
+        .spawn((
+            crate::doodads::EnemyBullet {
+                vel: Vec2::new(-180.0, 0.0),
+                life: 1.0,
+            },
+            Transform::from_xyz(x_start + 30.0, 32.0, Z_BULLET),
+        ))
+        .id();
+
+    let mut saw_rampage_gun = false;
+    let mut saw_panic = false;
+    // Release all movement keys — Ash must AUTO-CHARGE forward into & through the wall!
+    for _ in 0..48 {
+        step_app(&mut app, PlayerInput::default());
+        let gsp = app
+            .world_mut()
+            .query_filtered::<&Sprite, With<GunVisual>>()
+            .single(app.world())
+            .unwrap();
+        if let Some(r) = gsp.rect
+            && r.min.y < 1.0
+            && r.min.x >= 11.0 * 32.0 - 0.5
+        {
+            saw_rampage_gun = true;
+        }
+        if app
+            .world_mut()
+            .resource_mut::<Messages<FlashStun>>()
+            .drain()
+            .next()
+            .is_some()
+        {
+            saw_panic = true;
+        }
+    }
+
+    let x_after = player_state(&mut app).0.x;
+    assert!(
+        x_after > x_start + 50.0,
+        "Chainsaw Rampage auto-charges forward without movement input (x: {x_start} -> {x_after})"
+    );
+    assert_eq!(
+        app.world().resource::<TerrainGrid>().raw(5, 2),
+        0,
+        "Chainsaw Rampage carves through dirt wall at col 5"
+    );
+    assert!(
+        app.world()
+            .get::<crate::doodads::EnemyBullet>(ebullet)
+            .is_none(),
+        "Chainsaw Rampage deflects incoming enemy bullets"
+    );
+    assert!(saw_rampage_gun, "Rampage renders chainsaw gun cols 11..=17");
+    assert!(saw_panic, "Rampage panics nearby Mooks");
+
+    // Fast-forward rampage end -> grants exact 0.5 s post-rampage invulnerability!
+    app.world_mut().get_mut::<PlayerLife>(pe).unwrap().invuln = 0.0;
+    app.world_mut()
+        .resource_mut::<ActiveSpecialBuffs>()
+        .rampage_timer = 0.01;
+    step_app(&mut app, PlayerInput::default());
+    assert!(
+        app.world().get::<PlayerLife>(pe).unwrap().invuln >= 0.45,
+        "ending Chainsaw Rampage grants 0.5 s post-rampage invulnerability"
+    );
+}
+
+#[test]
+fn ash_custom_chainsaw_melee_ground_impale_and_jumping_slam() {
+    let mut grid = TerrainGrid {
+        width: 8,
+        height: 6,
+        cells: vec![vec![0; 8]; 6],
+        back: vec![vec![0; 8]; 6],
+        ..default()
+    };
+    grid.cells[0].fill(1);
+    grid.cells[1].fill(1);
+    for row in &mut grid.cells[2..=4] {
+        row[3] = 1; // dirt wall (HP 4) right in front of Ash!
+    }
+    let hp = TerrainHealth::from_grid(&grid);
+    let mut app = app_with_grid(grid, Vec2::new(28.0, 24.0));
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[13]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.insert_resource(hp);
+    app.insert_resource(crate::terrain::TerrainDirty::default());
+    app.add_message::<FlashStun>();
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut()
+        .entity_mut(pe)
+        .insert(PlayerMelee::default());
+
+    for _ in 0..6 {
+        step_app(&mut app, PlayerInput::default());
+    }
+
+    // 1) Grounded impaling chainsaw melee: row 8 cols 24..=31, destroys wall with damage=8!
+    let mut saw_row8 = false;
+    let mut saw_impale = false;
+    for i in 0..32 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                melee_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        let sp = app
+            .world_mut()
+            .query_filtered::<&Sprite, With<Player>>()
+            .single(app.world())
+            .unwrap();
+        if let Some(r) = sp.rect
+            && (r.min.y - 8.0 * 32.0).abs() < 0.5
+            && r.min.x >= 24.0 * 32.0 - 0.5
+        {
+            saw_row8 = true;
+        }
+        if app
+            .world_mut()
+            .query::<&Bullet>()
+            .iter(app.world())
+            .any(|b| b.def.damage == 4)
+        {
+            saw_impale = true;
+        }
+    }
+    assert!(saw_row8, "ground chainsaw melee renders row 8 cols 24..=31");
+    assert!(
+        saw_impale,
+        "ground chainsaw melee deals damage=4 impale strikes"
+    );
+    assert_eq!(
+        app.world().resource::<TerrainGrid>().raw(3, 2),
+        0,
+        "ground chainsaw TryMeleeTerrain(8) shreds adjacent dirt wall immediately"
+    );
+
+    // 2) Airborne jumping chainsaw slam: row 9 cols 24..=31!
+    for _ in 0..30 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    step_app(
+        &mut app,
+        PlayerInput {
+            jump_just_pressed: true,
+            jump_held: true,
+            ..Default::default()
+        },
+    );
+    let mut saw_row9 = false;
+    for i in 0..14 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                jump_held: true,
+                melee_just_pressed: i == 1,
+                melee_held: i >= 1,
+                ..Default::default()
+            },
+        );
+        let sp = app
+            .world_mut()
+            .query_filtered::<&Sprite, With<Player>>()
+            .single(app.world())
+            .unwrap();
+        if let Some(r) = sp.rect
+            && (r.min.y - 9.0 * 32.0).abs() < 0.5
+            && r.min.x >= 24.0 * 32.0 - 0.5
+        {
+            saw_row9 = true;
+        }
+    }
+    assert!(
+        saw_row9,
+        "airborne chainsaw slam renders row 9 cols 24..=31"
     );
 }

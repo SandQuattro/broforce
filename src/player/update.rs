@@ -12,7 +12,7 @@ use crate::terrain::{
 };
 use crate::vfx::{VfxEvent, emit_vfx};
 
-use super::bros::{brade, brobocop, brominator, dredd, indiana};
+use super::bros::{ash, brade, brobocop, brominator, dredd, indiana};
 use super::movement::*;
 use super::specials::execute_special_release;
 use super::weapons::*;
@@ -179,6 +179,9 @@ pub fn update_player(
             {
                 brade::start_throwing_knife_melee(b);
                 m.cooldown = 0.14;
+            } else if def.id == 13 {
+                ash::start_chainsaw_melee(&player, &mut fb);
+                m.cooldown = MELEE_COOLDOWN;
             } else {
                 m.timer = MELEE_DURATION;
                 m.cooldown = MELEE_COOLDOWN;
@@ -191,8 +194,11 @@ pub fn update_player(
         def.id == 7 && fb.buffs.as_deref().is_some_and(|b| b.dredd_tazer_active);
     let brade_knife_active =
         def.id == 6 && fb.buffs.as_deref().is_some_and(|b| b.brade_knife_active);
-    let melee_active =
-        melee.as_deref().is_some_and(|m| m.timer > 0.0) || dredd_tazer_active || brade_knife_active;
+    let ash_melee_active = def.id == 13 && fb.buffs.as_deref().is_some_and(|b| b.ash_melee_active);
+    let melee_active = melee.as_deref().is_some_and(|m| m.timer > 0.0)
+        || dredd_tazer_active
+        || brade_knife_active
+        || ash_melee_active;
 
     // --- Frame counter (TestVanDammeAnim.Update). ---
     player.frame_counter += t;
@@ -208,10 +214,12 @@ pub fn update_player(
             .buffs
             .as_deref()
             .is_some_and(|b| b.remote_rocket_active || b.remote_rocket_delay > 0.0);
-    let move_x = if remote_steering || dredd_tazer_active {
-        0.0
+    let (move_x, run_speed) = if def.id == 13 && rampage_on {
+        ash::rampage_move_and_speed(player.facing, input.move_x, def.speed)
+    } else if remote_steering || dredd_tazer_active || ash_melee_active {
+        (0.0, run_speed)
     } else {
-        input.move_x
+        (input.move_x, run_speed)
     };
     if def.id == 7
         && move_x.abs() > 0.1
@@ -832,23 +840,27 @@ pub fn update_player(
             );
             emit_sfx(&mut fb.sfx, Sfx::Melee);
         }
+    } else if def.id == 13 {
+        ash::run_boomstick_firing(
+            &mut commands,
+            &mut player,
+            &def,
+            &sprites,
+            &mut fb,
+            &mut rng,
+            new_pos,
+            fire,
+            fire_rate,
+            can_fire,
+            t,
+        );
     } else {
-        // Tick Ash's (13) double-barrel reload, Dirty Brory's (32) 6-shot
-        // Magnum cylinder reload, and TimeBro (19) / Broniversal (20) 3-round bursts.
+        // Tick Dirty Brory's (32) 6-shot Magnum cylinder reload, and
+        // TimeBro (19) / Broniversal (20) 3-round bursts.
         let mut reload_blocked = false;
         let mut extra_burst_fire = false;
         if let Some(b) = fb.buffs.as_deref_mut() {
-            if def.id == 13 {
-                if b.ash_reload_timer > 0.0 {
-                    b.ash_reload_timer = (b.ash_reload_timer - t).max(0.0);
-                    reload_blocked = true;
-                    if b.ash_reload_timer <= 0.0 {
-                        b.ash_shots_left = 2;
-                    }
-                } else if b.ash_shots_left == 0 {
-                    b.ash_shots_left = 2;
-                }
-            } else if def.id == 32 {
+            if def.id == 32 {
                 if b.dirty_reload_timer > 0.0 {
                     b.dirty_reload_timer = (b.dirty_reload_timer - t).max(0.0);
                     reload_blocked = true;
@@ -878,23 +890,7 @@ pub fn update_player(
                 player.fire_counter -= fire_rate;
                 shots_to_fire += 1;
                 if let Some(b) = fb.buffs.as_deref_mut() {
-                    if def.id == 13 {
-                        b.ash_shots_left = b.ash_shots_left.saturating_sub(1);
-                        if b.ash_shots_left == 0 {
-                            b.ash_reload_timer = 0.50;
-                            emit_sfx(&mut fb.sfx, Sfx::Reload);
-                            for dx in [4.0_f32, 7.0] {
-                                emit_vfx(
-                                    &mut fb.vfx,
-                                    VfxEvent::ShellCasing {
-                                        pos: new_pos + Vec2::new(-player.facing * dx, 9.0),
-                                        facing: player.facing,
-                                    },
-                                );
-                            }
-                            break;
-                        }
-                    } else if def.id == 32 {
+                    if def.id == 32 {
                         b.dirty_shots_left = b.dirty_shots_left.saturating_sub(1);
                         if b.dirty_shots_left == 0 {
                             b.dirty_reload_timer = 0.90;
@@ -1368,6 +1364,27 @@ pub fn update_player(
         );
     }
 
+    if def.id == 13 {
+        ash::tick_rampage(
+            &mut commands,
+            &player,
+            &mut grid,
+            &mut fb,
+            life.as_deref_mut(),
+            new_pos,
+            t,
+        );
+        ash::tick_chainsaw_melee(
+            &mut commands,
+            &mut player,
+            &mut grid,
+            &mut fb,
+            &input,
+            new_pos,
+            t,
+        );
+    }
+
     // --- Knife melee strike at peak of slash arc. ---
     if let Some(m) = melee.as_deref_mut()
         && m.timer > 0.0
@@ -1509,6 +1526,8 @@ pub fn update_player(
         brade::dash_body_frame(b)
     } else if brade_knife_active && let Some(b) = fb.buffs.as_deref() {
         brade::throwing_knife_body_frame(b)
+    } else if ash_melee_active && let Some(b) = fb.buffs.as_deref() {
+        ash::melee_body_frame(b)
     } else if dredd_tazer_active && let Some(b) = fb.buffs.as_deref() {
         dredd::tazer_body_frame(b)
     } else if let Some(m) = melee.as_deref()
@@ -1544,7 +1563,8 @@ pub fn update_player(
                 .buffs
                 .as_deref()
                 .is_some_and(|b| b.whip_phase == WhipPhase::Windup && b.whip_gun_frame >= 1);
-        if !can_fire && !indiana_whip_windup && !brade_dashing {
+        let ash_rampage_gun = def.id == 13 && rampage_on;
+        if !can_fire && !indiana_whip_windup && !brade_dashing && !ash_rampage_gun {
             *gun_vis = Visibility::Hidden;
         } else if indiana_whip_windup && let Some(b) = fb.buffs.as_deref() {
             indiana::update_whip_gun_sprite(
@@ -1565,6 +1585,8 @@ pub fn update_player(
             gun_sprite.flip_x = player.facing < 0.0;
             let (gun_col, gun_row) = if brade_dashing && let Some(b) = fb.buffs.as_deref() {
                 brade::dash_gun_frame(b)
+            } else if ash_rampage_gun && let Some(b) = fb.buffs.as_deref() {
+                ash::rampage_gun_frame(b)
             } else if is_minigun && let Some(b) = fb.buffs.as_deref() {
                 brominator::minigun_gun_frame(b, fire)
             } else if player.gun_frame > 0 {
