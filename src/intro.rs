@@ -13,15 +13,142 @@
 //!   (`go`, `lets go`, `lets go 2`, `go go go`, `go go go 2`).
 
 use bevy::audio::{AudioPlayer, AudioSource, PlaybackSettings};
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::assets::{L1TerrainSprites, local_assets_dir, read_rgba_file, rgba_to_image};
-use crate::parallax::ParallaxCamera;
+use crate::audio::{Sfx, emit_sfx};
+use crate::extraction::{ExtractionSprites, Z_HELI};
+use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{Action, Player, PlayerBubble, PlayerIntro, SPRITE_OFFSET_Y};
 use crate::terrain::{OneWayPlatform, OneWayPlatforms, TerrainGrid, Z_FOREGROUND_DOODADS};
+use crate::vfx::{DistortionWaves, VfxEvent, emit_vfx};
 
 const MAX_DT: f32 = 0.0334;
 const TRUCK_Z: f32 = Z_FOREGROUND_DOODADS - 0.4;
+const PORTAL_Z: f32 = Z_FOREGROUND_DOODADS + 1.2;
+const HELI_FRAME_W: f32 = 96.0;
+const HELI_FRAME_H: f32 = 64.0;
+const HELI_ROTOR_W: f32 = 96.0;
+const HELI_ROTOR_H: f32 = 16.0;
+const HELI_ROTOR_TIME: f32 = 0.0167;
+const HELI_TAIL_SPIN: f32 = 3000.0_f32.to_radians();
+
+/// Resolved level-start hero insertion mode (`HeroSpawnMode.cs` + `Map.AddBroToHeroTransport`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IntroMode {
+    Truck,
+    Helicopter,
+    Portal,
+    Instant,
+}
+
+/// Exact `Map.ShouldTheBrosArriveByHeli(startLocation)`: marches left in 16 px
+/// steps from `destination`; if a solid wall blocks the truck's path OR there
+/// is an open chasm with no road underneath, the hero arrives by Helicopter!
+pub fn should_arrive_by_heli(grid: &TerrainGrid, destination: Vec2) -> bool {
+    let mut x = destination.x;
+    let row_body = ((destination.y + 4.0 + TILE * 0.5) / TILE).floor() as i32;
+    let row_floor = ((destination.y - 12.0 + TILE * 0.5) / TILE).floor() as i32;
+    while x > 0.0 {
+        let col = ((x + TILE * 0.5) / TILE).floor() as i32;
+        if grid.is_solid(col, row_body) {
+            return true;
+        }
+        if !grid.is_solid(col, row_floor) {
+            return true;
+        }
+        x -= TILE;
+    }
+    false
+}
+
+/// Resolves `IntroMode` from `BF_INTRO` override or `LevelMeta::spawn_mode`
+/// (`HeroSpawnMode`: `0 = Auto`, `1 = Truck`, `2 = Helicopter`, `3 = Portal`, `4 = SpawnPoint`).
+pub fn resolve_intro_mode(spawn_mode: u8, grid: &TerrainGrid, destination: Vec2) -> IntroMode {
+    if let Ok(ov) = std::env::var("BF_INTRO") {
+        match ov.trim().to_ascii_lowercase().as_str() {
+            "truck" => return IntroMode::Truck,
+            "heli" | "helicopter" => return IntroMode::Helicopter,
+            "portal" => return IntroMode::Portal,
+            "instant" | "spawn" => return IntroMode::Instant,
+            _ => {}
+        }
+    }
+    match spawn_mode {
+        1 => IntroMode::Truck,
+        2 => IntroMode::Helicopter,
+        3 => IntroMode::Portal,
+        4 => IntroMode::Instant,
+        _ => {
+            if should_arrive_by_heli(grid, destination) {
+                IntroMode::Helicopter
+            } else {
+                IntroMode::Truck
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeliDropPhase {
+    Approaching,
+    Hovering,
+    Departing,
+}
+
+/// `Helicopter.DropOffHeliInstance`: flies in from upper-left to `destination + (0, 70)`,
+/// hovers briefly while releasing the hero off the dangling rope ladder, then climbs away!
+#[derive(Component)]
+pub struct IntroHeli {
+    pub pos: Vec2,
+    pub vel: Vec2,
+    pub target: Vec2,
+    pub phase: HeliDropPhase,
+    pub timer: f32,
+    pub rotor_time: f32,
+    pub released: bool,
+    pub fx_spawned: bool,
+}
+
+#[derive(Component)]
+pub struct IntroHeliTopRotor;
+
+#[derive(Component)]
+pub struct IntroHeliTailRotor;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PortalPhase {
+    Opening,
+    Closing,
+}
+
+/// `HeroLevelEnterPortal` + `HellEndPortal`: swirling crimson/pentagram Hell
+/// portal that opens with crackling lightning, launches the hero out (`vx = 60, vy = 360..430`),
+/// and collapses back into the void.
+#[derive(Component)]
+pub struct IntroPortal {
+    pub pos: Vec2,
+    pub phase: PortalPhase,
+    pub timer: f32,
+    pub scale: f32,
+    pub zap_timer: f32,
+    pub released: bool,
+    pub fx_spawned: bool,
+}
+
+#[derive(Component)]
+pub struct IntroPortalLayer {
+    pub spin_speed: f32,
+    pub base_scale: f32,
+    pub is_lightning: bool,
+}
+
+#[derive(Component)]
+pub struct IntroPortalRing {
+    pub life: f32,
+    pub max_life: f32,
+}
 #[cfg(test)]
 const TARGET_X: f32 = 80.0;
 #[cfg(test)]
@@ -132,6 +259,224 @@ impl GoClips {
         self.rng = self.rng.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         ((self.rng >> 8) as f32) / ((1u32 << 24) as f32)
     }
+}
+
+/// Spawns the level-start transport matching `HeroSpawnMode` (`Truck`,
+/// `Helicopter` drop-off, swirling `Hell` `Portal`, or `Instant` spawn point).
+#[allow(clippy::too_many_arguments)]
+pub fn spawn_intro_for_level(
+    commands: &mut Commands,
+    art: &L1TerrainSprites,
+    heli_art: Option<&ExtractionSprites>,
+    images: &mut Assets<Image>,
+    go: GoClips,
+    grid: &TerrainGrid,
+    spawn_mode: u8,
+    destination: Vec2,
+) {
+    match resolve_intro_mode(spawn_mode, grid, destination) {
+        IntroMode::Truck => spawn_intro(commands, art, go, destination),
+        IntroMode::Helicopter => {
+            if let Some(ha) = heli_art {
+                spawn_heli_intro(commands, ha, go, destination);
+            } else {
+                spawn_intro(commands, art, go, destination);
+            }
+        }
+        IntroMode::Portal => spawn_portal_intro(commands, images, go, destination),
+        IntroMode::Instant => {
+            commands.insert_resource(OneWayPlatforms(Vec::new()));
+            commands.insert_resource(go);
+            commands.spawn((
+                Transform::from_xyz(destination.x, destination.y, PORTAL_Z),
+                IntroPortal {
+                    pos: destination,
+                    phase: PortalPhase::Closing,
+                    timer: 0.01,
+                    scale: 0.0,
+                    zap_timer: 9.0,
+                    released: false,
+                    fx_spawned: true,
+                },
+            ));
+        }
+    }
+}
+
+fn spawn_heli_intro(
+    commands: &mut Commands,
+    ha: &ExtractionSprites,
+    go: GoClips,
+    destination: Vec2,
+) {
+    let target = Vec2::new(destination.x, destination.y + 70.0);
+    let start = target + Vec2::new(-185.0, 128.0);
+    let root = commands
+        .spawn((
+            Sprite {
+                image: ha.body.clone(),
+                rect: Some(Rect::new(0.0, 0.0, HELI_FRAME_W, HELI_FRAME_H)),
+                custom_size: Some(Vec2::new(HELI_FRAME_W, HELI_FRAME_H)),
+                ..default()
+            },
+            Transform::from_xyz(start.x, start.y + 34.0, Z_HELI),
+            IntroHeli {
+                pos: start,
+                vel: Vec2::new(190.0, -120.0),
+                target,
+                phase: HeliDropPhase::Approaching,
+                timer: 0.0,
+                rotor_time: 0.0,
+                released: false,
+                fx_spawned: false,
+            },
+        ))
+        .id();
+    commands.entity(root).with_children(|p| {
+        p.spawn((
+            Sprite {
+                image: ha.rotor.clone(),
+                rect: Some(Rect::new(0.0, 0.0, HELI_ROTOR_W, HELI_ROTOR_H)),
+                custom_size: Some(Vec2::new(HELI_ROTOR_W, HELI_ROTOR_H)),
+                ..default()
+            },
+            Transform::from_xyz(0.0, 7.0, 0.2),
+            IntroHeliTopRotor,
+        ));
+        p.spawn((
+            Sprite {
+                image: ha.tail_blade.clone(),
+                custom_size: Some(Vec2::splat(32.0)),
+                ..default()
+            },
+            Transform::from_xyz(-34.0, -4.24, 0.1),
+            IntroHeliTailRotor,
+        ));
+        for i in 0..7 {
+            p.spawn((
+                Sprite {
+                    image: ha.ladder_rung.clone(),
+                    custom_size: Some(Vec2::splat(8.0)),
+                    ..default()
+                },
+                Transform::from_xyz(8.0, -34.95 - (i as f32) * 8.0, -0.1 - (i as f32) * 1e-3),
+            ));
+        }
+    });
+    commands.insert_resource(OneWayPlatforms(Vec::new()));
+    commands.insert_resource(go);
+}
+
+fn load_portal_img(root: &std::path::Path, rel: &str, images: &mut Assets<Image>) -> Handle<Image> {
+    match read_rgba_file(&root.join(rel)) {
+        Ok((w, h, px)) => images.add(rgba_to_image(w, h, px, true)),
+        Err(_) => images.add(rgba_to_image(2, 2, [220, 40, 30, 220].repeat(4), true)),
+    }
+}
+
+fn spawn_portal_intro(
+    commands: &mut Commands,
+    images: &mut Assets<Image>,
+    go: GoClips,
+    destination: Vec2,
+) {
+    let root_dir = local_assets_dir();
+    let glow = load_portal_img(&root_dir, "biomes/portal/glow.rgba", images);
+    let tendrils = load_portal_img(&root_dir, "biomes/portal/tendrils.rgba", images);
+    let penta = load_portal_img(&root_dir, "biomes/portal/penta_mask.rgba", images);
+    let dot = load_portal_img(&root_dir, "biomes/portal/dot.rgba", images);
+    let lightning = load_portal_img(&root_dir, "biomes/portal/lightning.rgba", images);
+
+    let center = Vec2::new(destination.x, destination.y + 34.0);
+    let parent = commands
+        .spawn((
+            Transform::from_xyz(center.x, center.y, PORTAL_Z),
+            Visibility::Inherited,
+            IntroPortal {
+                pos: center,
+                phase: PortalPhase::Opening,
+                timer: 1.35,
+                scale: 0.05,
+                zap_timer: 0.22,
+                released: false,
+                fx_spawned: false,
+            },
+        ))
+        .id();
+    commands.entity(parent).with_children(|p| {
+        p.spawn((
+            Sprite {
+                image: glow,
+                color: Color::srgba(0.95, 0.16, 0.10, 0.85),
+                custom_size: Some(Vec2::splat(112.0)),
+                ..default()
+            },
+            Transform::from_xyz(0.0, 0.0, 0.01).with_scale(Vec3::splat(0.05)),
+            IntroPortalLayer {
+                spin_speed: 1.1,
+                base_scale: 1.0,
+                is_lightning: false,
+            },
+        ));
+        p.spawn((
+            Sprite {
+                image: tendrils,
+                color: Color::srgba(1.0, 0.34, 0.12, 0.90),
+                custom_size: Some(Vec2::splat(88.0)),
+                ..default()
+            },
+            Transform::from_xyz(0.0, 0.0, 0.02).with_scale(Vec3::splat(0.05)),
+            IntroPortalLayer {
+                spin_speed: -2.9,
+                base_scale: 1.0,
+                is_lightning: false,
+            },
+        ));
+        p.spawn((
+            Sprite {
+                image: penta,
+                color: Color::srgba(1.0, 0.72, 0.22, 0.92),
+                custom_size: Some(Vec2::splat(72.0)),
+                ..default()
+            },
+            Transform::from_xyz(0.0, 0.0, 0.03).with_scale(Vec3::splat(0.05)),
+            IntroPortalLayer {
+                spin_speed: 1.8,
+                base_scale: 1.0,
+                is_lightning: false,
+            },
+        ));
+        p.spawn((
+            Sprite {
+                image: dot,
+                color: Color::srgba(1.0, 0.95, 0.72, 0.95),
+                custom_size: Some(Vec2::splat(30.0)),
+                ..default()
+            },
+            Transform::from_xyz(0.0, 0.0, 0.04).with_scale(Vec3::splat(0.05)),
+            IntroPortalLayer {
+                spin_speed: -4.2,
+                base_scale: 1.0,
+                is_lightning: false,
+            },
+        ));
+        p.spawn((
+            Sprite {
+                image: lightning,
+                color: Color::srgba(1.0, 0.92, 0.80, 0.0),
+                custom_size: Some(Vec2::splat(118.0)),
+                ..default()
+            },
+            Transform::from_xyz(0.0, 0.0, 0.05).with_scale(Vec3::splat(0.05)),
+            IntroPortalLayer {
+                spin_speed: 0.7,
+                base_scale: 1.0,
+                is_lightning: true,
+            },
+        ));
+    });
+    commands.insert_resource(OneWayPlatforms(Vec::new()));
+    commands.insert_resource(go);
 }
 
 /// Spawns the truck at `destination - (24, 0)` and installs the Go audio clips.
@@ -390,6 +735,380 @@ pub fn update_intro(
         }
         // ReactionBubble starts fresh when the hero is released.
         for (mut bubble, mut vis) in set.p2().iter_mut() {
+            bubble.counter = 0.0;
+            *vis = Visibility::Inherited;
+        }
+        if !go.clips.is_empty() {
+            let idx = ((go.unit() * go.clips.len() as f32) as usize).min(go.clips.len() - 1);
+            commands.spawn((
+                AudioPlayer::new(go.clips[idx].clone()),
+                PlaybackSettings::DESPAWN,
+            ));
+        }
+    }
+}
+
+#[derive(SystemParam)]
+pub struct IntroFx<'w> {
+    pub images: Option<ResMut<'w, Assets<Image>>>,
+    pub cutscene: Option<Res<'w, crate::cutscene::CutsceneState>>,
+    pub distortion: Option<ResMut<'w, DistortionWaves>>,
+    pub sfx: Option<ResMut<'w, Messages<Sfx>>>,
+    pub vfx: Option<ResMut<'w, Messages<VfxEvent>>>,
+}
+
+/// Steps `HeroSpawnMode::Helicopter` (`IntroHeli`) and `HeroSpawnMode::Portal`
+/// (`IntroPortal`) intro sequences alongside `update_intro`.
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+pub fn update_heli_and_portal_intro(
+    time: Res<Time>,
+    mut commands: Commands,
+    mut go: ResMut<GoClips>,
+    mut fx: IntroFx,
+    cam_q: Query<Entity, With<ParallaxCamera>>,
+    mut heli_q: Query<
+        (Entity, &mut IntroHeli, &mut Transform),
+        (
+            Without<IntroHeliTopRotor>,
+            Without<IntroHeliTailRotor>,
+            Without<IntroPortal>,
+            Without<IntroPortalLayer>,
+            Without<IntroPortalRing>,
+            Without<Player>,
+        ),
+    >,
+    mut top_rotor_q: Query<
+        &mut Sprite,
+        (
+            With<IntroHeliTopRotor>,
+            Without<IntroHeliTailRotor>,
+            Without<IntroPortalLayer>,
+            Without<IntroPortalRing>,
+        ),
+    >,
+    mut tail_rotor_q: Query<
+        &mut Transform,
+        (
+            With<IntroHeliTailRotor>,
+            Without<IntroHeli>,
+            Without<IntroPortal>,
+            Without<IntroPortalLayer>,
+            Without<IntroPortalRing>,
+            Without<Player>,
+        ),
+    >,
+    mut portal_q: Query<
+        (Entity, &mut IntroPortal),
+        (
+            Without<IntroHeli>,
+            Without<IntroPortalLayer>,
+            Without<IntroPortalRing>,
+            Without<Player>,
+        ),
+    >,
+    mut portal_layers_q: Query<
+        (&IntroPortalLayer, &mut Transform, &mut Sprite),
+        (
+            Without<IntroHeli>,
+            Without<IntroHeliTailRotor>,
+            Without<IntroPortal>,
+            Without<IntroPortalRing>,
+            Without<Player>,
+        ),
+    >,
+    mut ring_q: Query<
+        (Entity, &mut IntroPortalRing, &mut Transform, &mut Sprite),
+        (
+            Without<IntroHeli>,
+            Without<IntroHeliTailRotor>,
+            Without<IntroPortal>,
+            Without<IntroPortalLayer>,
+            Without<Player>,
+        ),
+    >,
+    mut player_q: Query<
+        (
+            &mut PlayerIntro,
+            &mut Player,
+            &mut Transform,
+            &mut Visibility,
+        ),
+        (
+            Without<IntroHeli>,
+            Without<IntroHeliTailRotor>,
+            Without<IntroPortal>,
+            Without<IntroPortalLayer>,
+            Without<IntroPortalRing>,
+        ),
+    >,
+    mut bubble_q: Query<(&mut PlayerBubble, &mut Visibility), Without<Player>>,
+) {
+    if fx.cutscene.as_deref().is_some_and(|c| c.active) {
+        return;
+    }
+    let t = time.delta_secs().clamp(0.0, MAX_DT);
+
+    // Step expanding portal release shockwave ring.
+    for (ent, mut ring, mut tf, mut sp) in &mut ring_q {
+        ring.life -= t;
+        if ring.life <= 0.0 {
+            commands.entity(ent).try_despawn();
+            continue;
+        }
+        let prog = 1.0 - (ring.life / ring.max_life).clamp(0.0, 1.0);
+        tf.scale = Vec3::splat(0.35 + prog * 1.45);
+        sp.color.set_alpha((1.0 - prog) * 0.9);
+    }
+
+    let mut spawn_fx = false;
+    let mut release: Option<(Vec2, Vec2)> = None;
+
+    // --- Helicopter Drop-Off (`Helicopter.cs` DropOffHeliInstance) ---
+    for (ent, mut heli, mut tf) in &mut heli_q {
+        if !heli.fx_spawned {
+            heli.fx_spawned = true;
+            spawn_fx = true;
+        }
+        heli.rotor_time += t;
+        let rotor_frame = ((heli.rotor_time / HELI_ROTOR_TIME) as usize) % 4;
+        for mut sp in &mut top_rotor_q {
+            sp.rect = Some(Rect::new(
+                rotor_frame as f32 * HELI_ROTOR_W,
+                0.0,
+                (rotor_frame + 1) as f32 * HELI_ROTOR_W,
+                HELI_ROTOR_H,
+            ));
+        }
+        for mut rtf in &mut tail_rotor_q {
+            rtf.rotate_z(-HELI_TAIL_SPIN * t);
+        }
+
+        match heli.phase {
+            HeliDropPhase::Approaching => {
+                let to_target = heli.target - heli.pos;
+                let dist = to_target.length();
+                let desired = to_target * 4.2;
+                let k = (t * 6.5).min(1.0);
+                let cur_vel = heli.vel;
+                heli.vel = cur_vel + (desired - cur_vel) * k;
+                let v = heli.vel;
+                heli.pos += v * t;
+                tf.rotation = Quat::from_rotation_z((-v.x * 0.00055).clamp(-0.14, 0.14));
+                if dist <= 14.0 {
+                    heli.phase = HeliDropPhase::Hovering;
+                    heli.timer = 0.18;
+                }
+            }
+            HeliDropPhase::Hovering => {
+                heli.timer -= t;
+                let bob = (heli.rotor_time * 7.0).sin() * 2.5;
+                heli.vel *= (1.0 - t * 8.0).max(0.0);
+                let v = heli.vel;
+                heli.pos += v * t;
+                tf.rotation = Quat::from_rotation_z(0.0);
+                tf.translation.y = heli.pos.y + 34.0 + bob;
+                if heli.timer <= 0.0 {
+                    if !heli.released {
+                        heli.released = true;
+                        let drop_pos = Vec2::new(heli.pos.x + 8.0, heli.pos.y - 38.0);
+                        release = Some((drop_pos, Vec2::new(v.x + 35.0, 75.0)));
+                    }
+                    heli.phase = HeliDropPhase::Departing;
+                    heli.timer = 0.0;
+                }
+            }
+            HeliDropPhase::Departing => {
+                heli.timer += t;
+                heli.vel.x += 175.0 * t;
+                heli.vel.y += 220.0 * t;
+                let v = heli.vel;
+                heli.pos += v * t;
+                tf.rotation = Quat::from_rotation_z(-0.11);
+                if heli.pos.distance(heli.target) > 420.0 || heli.timer > 3.5 {
+                    commands.entity(ent).try_despawn();
+                    continue;
+                }
+            }
+        }
+        tf.translation.x = heli.pos.x;
+        if heli.phase != HeliDropPhase::Hovering {
+            tf.translation.y = heli.pos.y + 34.0;
+        }
+    }
+
+    // --- Hell Portal Entry (`HeroLevelEnterPortal.cs` + `HellEndPortal.cs`) ---
+    for (ent, mut portal) in &mut portal_q {
+        if !portal.fx_spawned {
+            portal.fx_spawned = true;
+            spawn_fx = true;
+            if let Some(dw) = fx.distortion.as_deref_mut() {
+                dw.spawn_noisy_wobble(portal.pos);
+            }
+        }
+        let mut zap_flash = false;
+        match portal.phase {
+            PortalPhase::Opening => {
+                portal.timer -= t;
+                portal.scale = (portal.scale + t * 2.2).min(1.0);
+                portal.zap_timer -= t;
+                if portal.zap_timer <= 0.0 {
+                    portal.zap_timer = 0.34;
+                    zap_flash = true;
+                    emit_sfx(&mut fx.sfx, Sfx::Electric);
+                    emit_vfx(&mut fx.vfx, VfxEvent::FlamePuff { pos: portal.pos });
+                }
+                if portal.timer <= 0.0 {
+                    portal.phase = PortalPhase::Closing;
+                    portal.timer = 0.85;
+                    if !portal.released {
+                        portal.released = true;
+                        let bump = go.unit() * 70.0;
+                        release = Some((
+                            Vec2::new(portal.pos.x, portal.pos.y - 16.0),
+                            Vec2::new(60.0, 360.0 + bump),
+                        ));
+                        emit_sfx(&mut fx.sfx, Sfx::Explosion);
+                        if let Some(dw) = fx.distortion.as_deref_mut() {
+                            dw.spawn_noisy_wobble(portal.pos);
+                        }
+                        if let Some(imgs) = fx.images.as_deref_mut() {
+                            let ring_img = load_portal_img(
+                                &local_assets_dir(),
+                                "biomes/portal/explode_ring.rgba",
+                                imgs,
+                            );
+                            commands.spawn((
+                                Sprite {
+                                    image: ring_img,
+                                    color: Color::srgba(1.0, 0.45, 0.15, 0.9),
+                                    custom_size: Some(Vec2::splat(96.0)),
+                                    ..default()
+                                },
+                                Transform::from_xyz(portal.pos.x, portal.pos.y, PORTAL_Z + 0.2),
+                                IntroPortalRing {
+                                    life: 0.38,
+                                    max_life: 0.38,
+                                },
+                            ));
+                        }
+                    }
+                }
+            }
+            PortalPhase::Closing => {
+                if !portal.released {
+                    // `IntroMode::Instant` releases immediately on first tick.
+                    portal.released = true;
+                    release = Some((portal.pos, Vec2::ZERO));
+                }
+                portal.timer -= t;
+                portal.scale = (portal.scale - t * 1.45).max(0.0);
+                if portal.timer <= 0.0 {
+                    commands.entity(ent).try_despawn();
+                    continue;
+                }
+            }
+        }
+        let pulse = 1.0 + (time.elapsed_secs() * 9.0).sin() * 0.05;
+        for (layer, mut ltf, mut lsp) in &mut portal_layers_q {
+            ltf.rotate_z(layer.spin_speed * t);
+            ltf.scale = Vec3::splat((portal.scale * layer.base_scale * pulse).max(0.001));
+            if layer.is_lightning {
+                if zap_flash {
+                    lsp.color.set_alpha(0.95);
+                } else {
+                    let a = (lsp.color.alpha() - t * 3.8).max(0.0);
+                    lsp.color.set_alpha(a);
+                }
+            }
+        }
+    }
+
+    if spawn_fx && let (Ok(cam), Some(imgs)) = (cam_q.single(), fx.images.as_deref_mut()) {
+        let white = imgs.add(rgba_to_image(1, 1, vec![255, 255, 255, 255], false));
+        let root = local_assets_dir();
+        let swipe_img = read_rgba_file(&root.join("props/swipe_horizontal.rgba"))
+            .ok()
+            .map(|(w, h, px)| imgs.add(rgba_to_image(w, h, px, false)));
+        commands.entity(cam).with_children(|p| {
+            if let Some(sw) = swipe_img {
+                p.spawn((
+                    Sprite {
+                        image: sw,
+                        flip_x: true,
+                        custom_size: Some(Vec2::new(84.0, 320.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(-230.0, 0.0, 566.0),
+                    IntroSwipe { timer: 0.0 },
+                ));
+                p.spawn((
+                    Sprite {
+                        image: white.clone(),
+                        color: Color::BLACK,
+                        custom_size: Some(Vec2::new(560.0, 320.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(80.0, 0.0, 565.0),
+                    IntroSwipe { timer: 0.0 },
+                ));
+            }
+            for i in 0..10 {
+                let f = i as f32;
+                let y = -90.0 + (f * 19.5);
+                let x = -280.0 + ((i * 89) % 520) as f32;
+                let len = 42.0 + ((i * 37) % 68) as f32;
+                let speed = 500.0 + ((i * 53) % 300) as f32;
+                let alpha = if i % 2 == 0 { 0.65 } else { 0.42 };
+                let life = 0.72 + (i % 4) as f32 * 0.06;
+                p.spawn((
+                    Sprite {
+                        image: white.clone(),
+                        color: Color::srgba(1.0, 1.0, 1.0, alpha),
+                        custom_size: Some(Vec2::new(len, 1.8)),
+                        ..default()
+                    },
+                    Transform::from_xyz(x, y, 540.0 + f * 0.01),
+                    IntroSpeedLine {
+                        speed,
+                        life,
+                        max_life: life,
+                        base_alpha: alpha,
+                    },
+                ));
+            }
+        });
+    }
+
+    if let Some((rpos, rvel)) = release {
+        if let Ok((mut intro, mut player, mut tf, mut vis)) = player_q.single_mut()
+            && intro.pending
+        {
+            intro.pending = false;
+            let custom_spawn = std::env::var("BF_SPAWN_AT").ok().and_then(|s| {
+                let (sx, sy) = s.split_once(',')?;
+                Some((
+                    sx.trim().parse::<f32>().ok()?,
+                    sy.trim().parse::<f32>().ok()?,
+                ))
+            });
+            if let Some((sx, sy)) = custom_spawn {
+                player.vel = Vec2::ZERO;
+                tf.translation.x = sx;
+                tf.translation.y = sy + SPRITE_OFFSET_Y;
+            } else {
+                player.vel = rvel;
+                tf.translation.x = rpos.x;
+                tf.translation.y = rpos.y + SPRITE_OFFSET_Y;
+            }
+            player.grounded = false;
+            player.ducking = false;
+            player.on_ladder = false;
+            player.wall_dir = 0;
+            player.action = Action::Air;
+            player.facing = 1.0;
+            *vis = Visibility::Inherited;
+        }
+        for (mut bubble, mut vis) in &mut bubble_q {
             bubble.counter = 0.0;
             *vis = Visibility::Inherited;
         }
@@ -729,6 +1448,193 @@ mod tests {
             (ground_y - START_Y).abs() < 0.6,
             "holding Down on truck roof should drop to ground {}, got {ground_y}",
             START_Y
+        );
+    }
+
+    #[test]
+    fn should_arrive_by_heli_detects_chasm_and_blocking_wall() {
+        let mut grid = TerrainGrid {
+            width: 12,
+            height: 8,
+            cells: vec![vec![0; 12]; 8],
+            back: vec![vec![0; 12]; 8],
+            ..Default::default()
+        };
+        // Flat continuous road from col 0..=8 at row 3 -> Truck!
+        grid.cells[3][..=8].fill(1);
+        let dest = Vec2::new(80.0, 3.0 * TILE + TILE * 0.5);
+        assert!(!should_arrive_by_heli(&grid, dest));
+        assert_eq!(resolve_intro_mode(0, &grid, dest), IntroMode::Truck);
+        assert_eq!(resolve_intro_mode(2, &grid, dest), IntroMode::Helicopter);
+        assert_eq!(resolve_intro_mode(3, &grid, dest), IntroMode::Portal);
+
+        // Break a chasm at col 2 -> Helicopter!
+        grid.cells[3][2] = 0;
+        assert!(should_arrive_by_heli(&grid, dest));
+        assert_eq!(resolve_intro_mode(0, &grid, dest), IntroMode::Helicopter);
+
+        // Restore road, place blocking wall at col 3, row 4 -> Helicopter!
+        grid.cells[3][2] = 1;
+        grid.cells[4][3] = 2;
+        assert!(should_arrive_by_heli(&grid, dest));
+    }
+
+    fn test_hidden_player(spawn: Vec2) -> (Sprite, Transform, Visibility, PlayerIntro, Player) {
+        (
+            Sprite::default(),
+            Transform::from_xyz(spawn.x, spawn.y + SPRITE_OFFSET_Y, 0.0),
+            Visibility::Hidden,
+            PlayerIntro { pending: true },
+            Player {
+                spawn,
+                vel: Vec2::ZERO,
+                facing: 1.0,
+                grounded: false,
+                ducking: false,
+                on_ladder: false,
+                wall_dir: 0,
+                action: Action::Idle,
+                frame: 0,
+                frame_counter: 0.0,
+                frame_rate: 0.0667,
+                coyote: 0.0,
+                jump_buffer: 0.0,
+                jump_hold: 0.0,
+                fire_counter: 0.0,
+                was_fire: false,
+                gun_frame: 0,
+                gun_counter: 0.0,
+                knife_hand: 0,
+                last_knife_stab_y: 0.0,
+                special_ammo: 6,
+                using_special: false,
+                special_thrown: false,
+            },
+        )
+    }
+
+    #[test]
+    fn heli_drop_intro_approaches_releases_hero_and_departs() {
+        use std::time::Duration;
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(GoClips {
+            clips: vec![],
+            rng: 7,
+        });
+        app.add_systems(
+            Update,
+            (
+                |mut time: ResMut<Time>| {
+                    time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+                },
+                update_heli_and_portal_intro,
+            )
+                .chain(),
+        );
+        let target = Vec2::new(304.0, 174.0);
+        let heli = app
+            .world_mut()
+            .spawn((
+                Sprite::default(),
+                Transform::from_xyz(target.x - 180.0, target.y + 120.0, Z_HELI),
+                IntroHeli {
+                    pos: target + Vec2::new(-180.0, 120.0),
+                    vel: Vec2::new(190.0, -120.0),
+                    target,
+                    phase: HeliDropPhase::Approaching,
+                    timer: 0.0,
+                    rotor_time: 0.0,
+                    released: false,
+                    fx_spawned: true,
+                },
+            ))
+            .id();
+        let player = app
+            .world_mut()
+            .spawn(test_hidden_player(Vec2::new(304.0, 104.0)))
+            .id();
+        let mut released = false;
+        for _ in 0..240 {
+            app.update();
+            if !app
+                .world()
+                .entity(player)
+                .get::<PlayerIntro>()
+                .unwrap()
+                .pending
+            {
+                released = true;
+            }
+        }
+        assert!(released, "helicopter drop-off must release the hero");
+        assert_eq!(
+            *app.world().entity(player).get::<Visibility>().unwrap(),
+            Visibility::Inherited
+        );
+        assert!(
+            app.world().get_entity(heli).is_err(),
+            "helicopter should fly off-screen and despawn cleanly after drop-off"
+        );
+    }
+
+    #[test]
+    fn portal_intro_opens_launches_hero_and_closes() {
+        use std::time::Duration;
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(GoClips {
+            clips: vec![],
+            rng: 13,
+        });
+        app.add_systems(
+            Update,
+            (
+                |mut time: ResMut<Time>| {
+                    time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+                },
+                update_heli_and_portal_intro,
+            )
+                .chain(),
+        );
+        let center = Vec2::new(160.0, 140.0);
+        let portal = app
+            .world_mut()
+            .spawn((
+                Transform::from_xyz(center.x, center.y, PORTAL_Z),
+                IntroPortal {
+                    pos: center,
+                    phase: PortalPhase::Opening,
+                    timer: 1.0,
+                    scale: 0.05,
+                    zap_timer: 0.3,
+                    released: false,
+                    fx_spawned: true,
+                },
+            ))
+            .id();
+        let player = app
+            .world_mut()
+            .spawn(test_hidden_player(Vec2::new(160.0, 104.0)))
+            .id();
+        for _ in 0..160 {
+            app.update();
+        }
+        assert!(
+            !app.world()
+                .entity(player)
+                .get::<PlayerIntro>()
+                .unwrap()
+                .pending,
+            "portal intro must release hero"
+        );
+        let p = app.world().entity(player).get::<Player>().unwrap();
+        assert_eq!(p.action, Action::Air);
+        assert!((p.vel.x - 60.0).abs() < 0.01);
+        assert!((360.0..=430.0).contains(&p.vel.y));
+        assert!(
+            app.world().get_entity(portal).is_err(),
+            "portal must close and despawn after releasing hero"
         );
     }
 }

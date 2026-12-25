@@ -101,6 +101,11 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         display_name: "16. ALIEN HIVE",
         file: "levels/level_alien1.full",
     },
+    CampaignMission {
+        id: "level_hell_portal",
+        display_name: "17. HELL PORTAL",
+        file: "levels/level_hell_portal.full",
+    },
 ];
 
 /// Original `LevelTheme` (`LevelTheme.cs`) biome palette selector.
@@ -678,12 +683,16 @@ mod tests {
             assert!(lvl.width >= 60 && lvl.height >= 36, "{}", m.id);
             let ts = lvl.truck_start();
             assert!(
-                ts.x >= 80.0 && ts.x < lvl.width as f32 * TILE && ts.y >= 100.0,
+                ts.x >= 80.0 && ts.x < lvl.width as f32 * TILE && ts.y >= 24.0,
                 "{} {ts:?}",
                 m.id
             );
             if i < 4 {
-                assert!((ts.x - 80.0).abs() < 0.01, "{} {ts:?}", m.id);
+                assert!(
+                    (ts.x - 80.0).abs() < 0.01 && ts.y >= 100.0,
+                    "{} {ts:?}",
+                    m.id
+                );
             }
             assert!(!lvl.doodads.is_empty(), "{} doodads", m.id);
             if i > 0 {

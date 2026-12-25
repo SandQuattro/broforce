@@ -50,7 +50,7 @@ use extraction::{
 use flow::{MissionFail, ScreenFlash, restart_level, update_mission_fail, update_screen_flash};
 use hud::{spawn_hud, update_hud_avatar, update_hud_pips, update_hud_rescue_indicator};
 use input::{PlayerInput, read_player_input};
-use intro::{GoClips, spawn_intro, update_intro};
+use intro::{GoClips, spawn_intro_for_level, update_heli_and_portal_intro, update_intro};
 use level::{CampaignState, initial_campaign_state, load_mission_level};
 use menu::{
     MenuAssets, MenuState, MissionStats, initial_game_screen, is_playing, tick_mission_stats,
@@ -143,6 +143,7 @@ fn main() {
                         update_cutscene,
                         apply_bro_switch,
                         update_intro,
+                        update_heli_and_portal_intro,
                         tick_mission_stats,
                     )
                         .chain(),
@@ -426,10 +427,14 @@ fn setup(
     );
     spawn_background(&mut commands, &bg, &level.doodads, initial_cam);
     spawn_terrain(&mut commands, &terrain_art, &grid, &level);
-    spawn_intro(
+    spawn_intro_for_level(
         &mut commands,
         &terrain_art,
+        Some(&extraction_sprites),
+        &mut images,
         GoClips::new(&asset_server),
+        &grid,
+        level.meta.spawn_mode,
         level.truck_start(),
     );
     spawn_player(&mut commands, &rambro, &level, &bro_def);

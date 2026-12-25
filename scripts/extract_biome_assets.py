@@ -269,6 +269,51 @@ def extract_biome_tiles_and_enemies() -> int:
         save_brga(enemies_dir / f"{out_name}.rgba", tex)
         count += 1
 
+    # Authentic Hell Portal intro textures (`HeroLevelEnterPortal` + `HellEndPortal`).
+    # Unity renders these with additive shaders where black is transparent; convert
+    # luminance to alpha with a smooth radial falloff so rotating layers never show
+    # dark square corners under standard alpha blending.
+    portal_dir = OUT / "portal"
+    portal_textures = [
+        ("penta_mask", "portalPentaMask", True),
+        ("tendrils", "portalTendrilsSoft", True),
+        ("explode_ring", "portalExplodeRing", True),
+        ("glow", "HellBackgroundGlow", True),
+        ("lightning", "HellBackgroundLightning", True),
+        ("dot", "portalDot", False),
+    ]
+    for out_name, tex_name, additive in portal_textures:
+        tex = find_texture(tex_name)
+        if tex is None:
+            print(f"  WARN: missing portal texture {tex_name!r}")
+            continue
+        if additive:
+            w, h = tex.size
+            cx, cy = (w - 1) * 0.5, (h - 1) * 0.5
+            rad = min(w, h) * 0.48
+            src = tex.get_flattened_data()
+            out_px = []
+            for idx, (r, g, b, a) in enumerate(src):
+                y, x = divmod(idx, w)
+                dist = ((x - cx) ** 2 + (y - cy) ** 2) ** 0.5 / rad
+                edge = max(0.0, min(1.0, (1.0 - dist) * 3.5))
+                lum = max(r, g, b)
+                na = int(min(255, (lum if a >= 250 else min(a, lum)) * edge))
+                if na > 0:
+                    # Brighten RGB slightly to preserve additive glow punch.
+                    nr = min(255, int(r * 255 / max(lum, 1)))
+                    ng = min(255, int(g * 255 / max(lum, 1)))
+                    nb = min(255, int(b * 255 / max(lum, 1)))
+                    out_px.append((nr, ng, nb, na))
+                else:
+                    out_px.append((0, 0, 0, 0))
+            clean = Image.new("RGBA", (w, h))
+            clean.putdata(out_px)
+            save_brga(portal_dir / f"{out_name}.rgba", clean)
+        else:
+            save_brga(portal_dir / f"{out_name}.rgba", tex)
+        count += 1
+
     return count
 
 

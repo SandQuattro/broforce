@@ -2,7 +2,7 @@
 
 **Broforce rebuilt from scratch in Rust + Bevy `0.20.1` for Apple Silicon.**
 
-Blow holes through jungle cliffs, city blocks, burning forests, volcanic Hell plateaus, and purple Alien hives. Collapse wooden bridges in domino chains, ride steel ziplines over chasms, and drop iron cages onto enemy squads. Liberate **sixteen full campaign missions** across **5 biomes** (Jungle, City, Burning Jungle, Hell, and Forest / Alien Hive) with all **48 playable bros**, running natively on Metal.
+Blow holes through jungle cliffs, city blocks, burning forests, volcanic Hell plateaus, and purple Alien hives. Collapse wooden bridges in domino chains, ride steel ziplines over chasms, and drop iron cages onto enemy squads. Liberate **seventeen full campaign missions** across **5 biomes** (Jungle, City, Burning Jungle, Hell, and Forest / Alien Hive) with **Truck, Helicopter drop-off, and Hell Portal intros** and all **48 playable bros**, running natively on Metal.
 
 Every sprite, prefab, sound effect, and binary mission map extracts locally from your own copy of `/Applications/Broforce.app` into gitignored `assets/local/` (OpenMW model). No original game files live in this repository.
 
@@ -23,7 +23,7 @@ BF_LEVEL=1 BF_BRO=8 ./target/release/broforce-rs   # Bridge Ambush as Bro in Bla
 
 ## What's Playable Today
 
-### Sixteen Campaign Missions Across 5 Biomes (`WM_Intro`..`WM_AlienMission4`)
+### Seventeen Campaign Missions Across 5 Biomes (`WM_Intro`..`WM_AlienMission4`)
 
 Parsed directly from the original binary `Campaign` and `MapData` files, with **Mission 1 (`Level1a`) verified byte-for-byte** against `/Applications/Broforce.app`:
 
@@ -43,8 +43,9 @@ Parsed directly from the original binary `Campaign` and `MapData` files, with **
 | 12 | **Mook Launcher** | `11` / `level_mooklauncher` | Rideable steel **Ziplines** & 80 HP mortar **Mook Launcher Tank** |
 | 13 | **City Assault** | `12` / `level_city1` | **City** skyline parallax, `CityBrick`/`CityRoad`/`MetalBridge`/`MetalLadder`, ziplines |
 | 14 | **Burning Jungle** | `13` / `level_burning1` | **BurningJungle** fiery sky & charred palms, embers, bombardment triggers |
-| 15 | **Gates of Hell** | `14` / `level_hell1` | **Hell** volcanic sky & dead trees, `HellEarth`/`Skulls`/Temple bricks, `ZMookSkinless` |
+| 15 | **Gates of Hell** | `14` / `level_hell1` | **Hell** volcanic sky & **Helicopter drop-off** over chasm, `HellEarth`/Temple bricks, `ZMookSkinless` |
 | 16 | **Alien Hive** | `15` / `level_alien1` | **Forest + Alien Hive**: `AlienEarth`, explosive eggs, Xenomorphs, Facehuggers, Melters & Brute |
+| 17 | **Hell Portal** | `16` / `level_hell_portal` | **Hell Portal** intro (`HeroLevelEnterPortal`), demonic ruins, cages & Satan finale |
 
 ### All 48 Bros — 1-to-1 Parity Against `Assembly-CSharp.dll`
 
@@ -90,7 +91,7 @@ make extract-all     # dump the full Texture2D/AudioClip/TextAsset catalog into 
 make decompile       # decompile Assembly-CSharp.dll into assets/local/decompiled/ (ilspycmd)
 make verify-level    # byte-for-byte check of Level1a against the original TextAsset
 make compare         # pixel-compare our Level1a start frame against the live original via MCP
-make check           # cargo fmt --check + clippy -D warnings + 299 unit/e2e tests
+make check           # cargo fmt --check + clippy -D warnings + 302 unit/e2e tests
 make build           # release build
 make run             # build release and launch ./target/release/broforce-rs
 ```
@@ -102,7 +103,7 @@ Beyond Broforce parity, the repository doubles as a battle-tested 2D action-plat
 - **Deterministic tile physics (`src/terrain.rs`, `src/player/movement.rs`):** Custom swept AABB collision without heavy physics-engine jitter — no tunneling through thin floors, one-way platforms, ladders, wall-drag/wall-climb, coyote time, jump buffering, and variable hold-to-jump arcs.
 - **Full environmental destructibility & juice (`src/doodads.rs`, `src/vfx.rs`):** 256-mask broken-backwall autotiling, bullet tunnel carving, domino bridge collapses, delayed overhead ceiling crumbles, crushing falling blocks/cages, spreading `FirePatch` flames, blast-swaying foliage, gore ballistics, hitstop, trauma screen shake, and a fullscreen WGSL shockwave distortion shader (`assets/shaders/distortion.wgsl`).
 - **Modular hero & mission architecture (`src/player/bros/`, `src/level.rs`, `src/triggers.rs`):** Levels, scripted triggers, camera, parallax, cutscenes, HUD, and audio are decoupled from any single map, while deep hero mechanics (pendulum whip, camera-guided rockets, sticky Mook dynamite, Matrix bullet-return orbs, 4-way air-dash) live in clean per-bro modules.
-- **Fast automated verification:** 299 headless e2e tests run in ~2 s alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
+- **Fast automated verification:** 302 headless e2e tests run in ~2 s alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
 
 ## Architecture
 

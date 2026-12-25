@@ -18,7 +18,7 @@ use crate::doodads::{DoodadSprites, spawn_doodads};
 use crate::enemies::spawn_world_hazards_and_bosses;
 use crate::extraction::{ExtractionSprites, ExtractionState};
 use crate::hud::spawn_hud;
-use crate::intro::{GoClips, spawn_intro};
+use crate::intro::{GoClips, spawn_intro_for_level};
 use crate::level::{CampaignState, LevelData, load_mission_level};
 use crate::parallax::{ParallaxCamera, ParallaxXOffset, spawn_background};
 use crate::player::{ActiveBroDef, BroUnlocks, PendingBroSwitch, PlayerLives, spawn_player};
@@ -308,10 +308,14 @@ pub fn restart_level(
         &assets.grid,
         &assets.level,
     );
-    spawn_intro(
+    spawn_intro_for_level(
         &mut commands,
         &assets.terrain_art,
+        assets.extraction_sprites.as_deref(),
+        &mut assets.images,
         GoClips::new(&assets.asset_server),
+        &assets.grid,
+        assets.level.meta.spawn_mode,
         assets.level.truck_start(),
     );
     spawn_player(&mut commands, &assets.sprites, &assets.level, &next);

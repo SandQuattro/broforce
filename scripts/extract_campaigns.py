@@ -646,7 +646,7 @@ def main() -> None:
         ),
         ("WM_City1(mouse)", {0: "level_city1"}),
         ("WM_Bombardment(mouse)", {0: "level_burning1"}),
-        ("WM_Hell", {2: "level_hell1"}),
+        ("WM_Hell", {2: "level_hell1", 7: "level_hell_portal"}),
         ("WM_AlienMission4(mouse)", {1: "level_alien1"}),
     ]
     for camp_name, slug_map in campaigns:
