@@ -1,5 +1,6 @@
 //! Dedicated modules for bros with deep, self-contained mechanics.
 
+pub mod anderbro;
 pub mod ash;
 pub mod brade;
 pub mod brobocop;

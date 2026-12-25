@@ -366,6 +366,7 @@ impl PlayerSprites {
         };
         let alt_special = match def.id {
             12 => load_optional_image(root, images, "props/indiana_whip_rope.rgba"),
+            14 => load_optional_image(root, images, "props/anderbro_return_zone.rgba"),
             25 => load_optional_image(root, images, "special/25_teargas.rgba"),
             _ => None,
         };

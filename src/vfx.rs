@@ -487,6 +487,11 @@ pub enum VfxEvent {
         pos: Vec2,
         count: u8,
     },
+    /// Standalone fullscreen space-warp shockwave ring (`DistortionWobbleRing`,
+    /// used by Anderbro's `ProjectileReturnZone` and `MakeDashBlast`).
+    DistortionRing {
+        pos: Vec2,
+    },
 }
 
 /// Helper so gameplay systems can emit VFX without failing in minimal headless
@@ -555,6 +560,11 @@ pub fn spawn_vfx(
     let mut active_debris = debris_q.iter().count();
     for &ev in reader.read() {
         match ev {
+            VfxEvent::DistortionRing { pos } => {
+                if let Some(dist) = distortion.as_deref_mut() {
+                    dist.spawn_blast_wobble(pos);
+                }
+            }
             VfxEvent::Explosion { pos, radius } => {
                 let scale = (radius / 36.0).clamp(0.65, 1.85);
                 if let Some(s) = shake.as_deref_mut() {

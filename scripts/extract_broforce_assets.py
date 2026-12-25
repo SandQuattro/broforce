@@ -214,6 +214,7 @@ def extract_extra_scene_vfx(app_path: Path) -> None:
         "Gazibo": ("props/roof_block.rgba", (64, 16, 80, 32)),
         "Steel": ("props/steel_block.rgba", (0, 0, 16, 16)),
         "Whip": ("props/indiana_whip_rope.rgba", None),
+        "GreenBallSuckBigger BlackWhite": ("props/anderbro_return_zone.rgba", None),
     }
     env_all = UnityPy.load(str(sa))
     for obj in env_all.objects:

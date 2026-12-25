@@ -2932,3 +2932,276 @@ fn ash_custom_chainsaw_melee_ground_impale_and_jumping_slam() {
         "airborne chainsaw slam renders row 9 cols 24..=31"
     );
 }
+
+#[test]
+fn anderbro_kungfu_punch_alternates_hands_shatters_wall_and_deflects_bullets() {
+    let mut grid = TerrainGrid {
+        width: 8,
+        height: 6,
+        cells: vec![vec![0; 8]; 6],
+        back: vec![vec![0; 8]; 6],
+        ..default()
+    };
+    grid.cells[0].fill(1);
+    grid.cells[1].fill(1);
+    for row in &mut grid.cells[2..=4] {
+        row[3] = 1; // dirt wall (HP 4) -> one-punched by Anderbro's damage=9 punch!
+    }
+    let hp = TerrainHealth::from_grid(&grid);
+    let mut app = app_with_grid(grid, Vec2::new(28.0, 24.0));
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[14]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.insert_resource(hp);
+    app.insert_resource(crate::terrain::TerrainDirty::default());
+    app.insert_resource(CameraShake::default());
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+    app.add_systems(Update, update_special_buffs.after(update_player));
+    app.world_mut()
+        .spawn((GunVisual, Sprite::default(), Transform::default()));
+
+    for _ in 0..6 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    let ebullet = app
+        .world_mut()
+        .spawn((
+            crate::doodads::EnemyBullet {
+                vel: Vec2::new(-180.0, 0.0),
+                life: 1.0,
+            },
+            Transform::from_xyz(36.0, 32.0, Z_BULLET),
+        ))
+        .id();
+
+    let mut saw_right_hand = false;
+    let mut saw_left_hand = false;
+    for i in 0..24 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        let gsp = app
+            .world_mut()
+            .query_filtered::<&Sprite, With<GunVisual>>()
+            .single(app.world())
+            .unwrap();
+        if let Some(r) = gsp.rect
+            && r.min.y < 1.0
+        {
+            if r.min.x >= 1.0 * 32.0 - 0.5 && r.min.x <= 5.0 * 32.0 + 0.5 {
+                saw_left_hand = true;
+            }
+            if r.min.x >= 6.0 * 32.0 - 0.5 && r.min.x <= 10.0 * 32.0 + 0.5 {
+                saw_right_hand = true;
+            }
+        }
+    }
+
+    assert_eq!(
+        app.world().resource::<TerrainGrid>().raw(3, 2),
+        0,
+        "Anderbro's damage=9 kung-fu punch shatters adjacent dirt wall"
+    );
+    assert!(
+        app.world()
+            .get::<crate::doodads::EnemyBullet>(ebullet)
+            .is_none(),
+        "kung-fu punch deflects incoming enemy bullets"
+    );
+    assert!(
+        saw_left_hand && saw_right_hand,
+        "kung-fu punch alternates cols 1..=5 and cols 6..=10 (left={saw_left_hand}, right={saw_right_hand})"
+    );
+}
+
+#[test]
+fn anderbro_return_zone_holds_open_palm_pose_spawns_green_orb_and_reflects_bullets() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[14]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+    app.add_systems(Update, update_special_buffs.after(update_player));
+    app.world_mut()
+        .spawn((GunVisual, Sprite::default(), Transform::default()));
+
+    for _ in 0..6 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let mut saw_open_palm = false;
+    let mut saw_orb = false;
+    let mut saw_distortion = false;
+    for _ in 0..24 {
+        step_app(&mut app, PlayerInput::default());
+        let gsp = app
+            .world_mut()
+            .query_filtered::<&Sprite, With<GunVisual>>()
+            .single(app.world())
+            .unwrap();
+        if let Some(r) = gsp.rect
+            && (r.min.y - 3.0 * 32.0).abs() < 0.5
+            && r.min.x < 0.5
+        {
+            saw_open_palm = true;
+        }
+        if app
+            .world_mut()
+            .query::<&ReturnZoneVisual>()
+            .iter(app.world())
+            .next()
+            .is_some()
+        {
+            saw_orb = true;
+        }
+        for ev in app.world_mut().resource_mut::<Messages<VfxEvent>>().drain() {
+            if matches!(ev, VfxEvent::DistortionRing { .. }) {
+                saw_distortion = true;
+            }
+        }
+    }
+    assert!(
+        saw_orb,
+        "ReturnZone spawns Matrix green ReturnZoneVisual orb"
+    );
+    assert!(
+        saw_open_palm,
+        "active ReturnZone holds Neo's row 3 col 0 open-palm pose"
+    );
+    assert!(saw_distortion, "ReturnZone emits DistortionWave shockwave");
+}
+
+#[test]
+fn anderbro_4way_airdash_blasts_wall_and_down_slam_triggers_superhero_landing() {
+    let mut grid = TerrainGrid {
+        width: 12,
+        height: 10,
+        cells: vec![vec![0; 12]; 10],
+        back: vec![vec![0; 12]; 10],
+        ..default()
+    };
+    grid.cells[0].fill(1);
+    grid.cells[1].fill(1);
+    for row in &mut grid.cells[2..=6] {
+        row[6] = 1; // dirt wall on col 6
+    }
+    let hp = TerrainHealth::from_grid(&grid);
+    // Start Anderbro airborne at (x=48, y=56), facing right toward wall at col 6 (x=96).
+    let mut app = app_with_grid(grid, Vec2::new(48.0, 56.0));
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[14]));
+    let mut b = ActiveSpecialBuffs::default();
+    b.clear_modes();
+    app.insert_resource(b);
+    app.insert_resource(hp);
+    app.insert_resource(crate::terrain::TerrainDirty::default());
+    app.insert_resource(CameraShake::default());
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+    app.add_systems(Update, update_special_buffs.after(update_player));
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut()
+        .entity_mut(pe)
+        .insert((PlayerMelee::default(), PlayerLife::default()));
+
+    // 1) Mid-air Melee + Right -> Superman horizontal air-dash -> slams wall at col 6 -> MakeDashBlast!
+    step_app(
+        &mut app,
+        PlayerInput {
+            move_x: 1.0,
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .anderbro_airdash_dir,
+        AirDashDir::Right
+    );
+    for _ in 0..20 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    assert_eq!(
+        app.world().resource::<TerrainGrid>().raw(6, 3),
+        0,
+        "Right Air-Dash wall impact MakeDashBlast destroys dirt wall at col 6"
+    );
+
+    // 2) Land to reset `airdash_available`, jump, then Melee + Down -> meteor ground slam!
+    for _ in 0..35 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    assert!(
+        app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .anderbro_airdash_available,
+        "landing resets Matrix air-dash availability"
+    );
+    step_app(
+        &mut app,
+        PlayerInput {
+            jump_just_pressed: true,
+            jump_held: true,
+            ..Default::default()
+        },
+    );
+    for _ in 0..6 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                jump_held: true,
+                ..Default::default()
+            },
+        );
+    }
+    step_app(
+        &mut app,
+        PlayerInput {
+            move_y: -1.0,
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .anderbro_airdash_dir,
+        AirDashDir::Down
+    );
+    let mut saw_stamp = false;
+    for _ in 0..20 {
+        step_app(&mut app, PlayerInput::default());
+        if app
+            .world()
+            .resource::<ActiveSpecialBuffs>()
+            .anderbro_stamp_timer
+            > 0.1
+        {
+            saw_stamp = true;
+            break;
+        }
+    }
+    assert!(
+        saw_stamp,
+        "Down Air-Dash landing triggers MakeDashBlast + 0.40 s superhero stamp pose"
+    );
+    assert!(
+        app.world().get::<PlayerLife>(pe).unwrap().invuln >= 0.25,
+        "Down Air-Dash landing grants 0.33 s downSlamInvulnerabilityTime"
+    );
+}

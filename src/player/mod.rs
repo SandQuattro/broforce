@@ -104,6 +104,7 @@ mod tests;
 mod update;
 mod weapons;
 
+pub use bros::anderbro::{AirDashDir, ReturnZoneVisual};
 pub use bros::brade::BradeAfterimage;
 #[cfg(test)]
 pub use bros::brobocop::BrobocopTargetVisual;
@@ -171,6 +172,18 @@ pub struct ActiveSpecialBuffs {
     pub ash_melee_air: bool,
     pub ash_melee_hit_timer: f32,
     pub ash_melee_jump_struck: bool,
+    /// `Anderbro` (14, `Nebro.cs`): alternating left/right kung-fu punches,
+    /// Matrix `ProjectileReturnZone` cooldown, and 4-way air-dash + ground slam.
+    pub anderbro_punch_index: u8,
+    pub anderbro_punch_frame: i32,
+    pub anderbro_punch_counter: f32,
+    pub anderbro_zone_cooldown: f32,
+    pub anderbro_airdash_available: bool,
+    pub anderbro_airdash_dir: AirDashDir,
+    pub anderbro_airdash_timer: f32,
+    pub anderbro_airdash_tick: f32,
+    pub anderbro_airdash_fade: f32,
+    pub anderbro_stamp_timer: f32,
     /// `TimeBro` (19) & `Broniversal` (20): 3-round primary burst state.
     pub burst_left: u8,
     pub burst_timer: f32,
@@ -275,6 +288,16 @@ impl ActiveSpecialBuffs {
         self.ash_melee_air = false;
         self.ash_melee_hit_timer = 0.0;
         self.ash_melee_jump_struck = false;
+        self.anderbro_punch_index = 0;
+        self.anderbro_punch_frame = 0;
+        self.anderbro_punch_counter = 0.0;
+        self.anderbro_zone_cooldown = 0.0;
+        self.anderbro_airdash_available = true;
+        self.anderbro_airdash_dir = AirDashDir::None;
+        self.anderbro_airdash_timer = 0.0;
+        self.anderbro_airdash_tick = 0.0;
+        self.anderbro_airdash_fade = 0.0;
+        self.anderbro_stamp_timer = 0.0;
         self.burst_left = 0;
         self.burst_timer = 0.0;
         self.dual_muzzle_alt = false;

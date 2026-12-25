@@ -12,7 +12,7 @@ use crate::terrain::{
 };
 use crate::vfx::{VfxEvent, emit_vfx};
 
-use super::bros::{ash, brade, brobocop, brominator, dredd, indiana};
+use super::bros::{anderbro, ash, brade, brobocop, brominator, dredd, indiana};
 use super::movement::*;
 use super::specials::execute_special_release;
 use super::weapons::*;
@@ -182,6 +182,8 @@ pub fn update_player(
             } else if def.id == 13 {
                 ash::start_chainsaw_melee(&player, &mut fb);
                 m.cooldown = MELEE_COOLDOWN;
+            } else if def.id == 14 && anderbro::try_start_airdash(&mut player, &mut fb, &input) {
+                m.cooldown = MELEE_COOLDOWN;
             } else {
                 m.timer = MELEE_DURATION;
                 m.cooldown = MELEE_COOLDOWN;
@@ -306,6 +308,11 @@ pub fn update_player(
             .buffs
             .as_deref()
             .is_some_and(|b| b.brade_dash_timer > 0.0);
+    let anderbro_airdash = def.id == 14
+        && fb
+            .buffs
+            .as_deref()
+            .is_some_and(|b| b.anderbro_airdash_dir != AirDashDir::None);
     let indiana_swinging = def.id == 12
         && !player.grounded
         && fb
@@ -322,6 +329,19 @@ pub fn update_player(
             &mut fb,
             life.as_deref_mut(),
             &mut new_pos,
+            t,
+        );
+    } else if anderbro_airdash {
+        anderbro::step_airdash_movement(
+            &mut commands,
+            &mut player,
+            &sprites,
+            &mut grid,
+            &mut fb,
+            life.as_deref_mut(),
+            &mut new_pos,
+            def.speed,
+            jump_force,
             t,
         );
     } else if player.on_ladder {
@@ -690,7 +710,8 @@ pub fn update_player(
         && !player.using_special
         && !melee_active
         && !remote_steering
-        && !brade_dashing;
+        && !brade_dashing
+        && !anderbro_airdash;
     let fire = can_fire && input.fire_held;
     let is_minigun = matches!(def.id, 10 | 44);
     let is_brobocop = def.id == 11;
@@ -970,6 +991,17 @@ pub fn update_player(
 
             if def.id == 12 {
                 indiana::start_whip_windup(&mut player, &mut fb);
+                continue;
+            }
+
+            if def.id == 14 {
+                anderbro::start_kungfu_punch(
+                    &mut commands,
+                    &mut player,
+                    &mut grid,
+                    &mut fb,
+                    new_pos,
+                );
                 continue;
             }
 
@@ -1385,6 +1417,12 @@ pub fn update_player(
         );
     }
 
+    if def.id == 14
+        && let Some(b) = fb.buffs.as_deref_mut()
+    {
+        anderbro::tick_passive(&player, b, t);
+    }
+
     // --- Knife melee strike at peak of slash arc. ---
     if let Some(m) = melee.as_deref_mut()
         && m.timer > 0.0
@@ -1537,6 +1575,16 @@ pub fn update_player(
         let elapsed = (MELEE_DURATION - m.timer).max(0.0);
         let col = ((elapsed / MELEE_DURATION) * 6.0).floor().clamp(0.0, 5.0) as usize;
         (col, 10)
+    } else if def.id == 14
+        && player.grounded
+        && player.vel.x.abs() < 5.0
+        && fb
+            .buffs
+            .as_deref()
+            .is_some_and(|b| b.anderbro_stamp_timer > 0.0)
+        && let Some(b) = fb.buffs.as_deref()
+    {
+        anderbro::stamp_body_frame(b)
     } else if player.using_special {
         // AnimateSpecial (useNewThrowingFrames = 1): cols 17..24 row 4.
         (17 + player.frame.clamp(0, 7) as usize, 4)
@@ -1579,7 +1627,7 @@ pub fn update_player(
             *gun_vis = Visibility::Inherited;
             gun_sprite.custom_size = Some(Vec2::splat(BODY_SIZE));
             let off = gun_offset(player.action, player.vel.y);
-            let gun_x_bias = if def.id == 6 { 4.0 } else { 0.0 };
+            let gun_x_bias = if matches!(def.id, 6 | 14) { 4.0 } else { 0.0 };
             gun_tf.translation.x = new_pos.x + (off.x + gun_x_bias) * player.facing;
             gun_tf.translation.y = new_pos.y + SPRITE_OFFSET_Y + off.y;
             gun_sprite.flip_x = player.facing < 0.0;
@@ -1587,6 +1635,11 @@ pub fn update_player(
                 brade::dash_gun_frame(b)
             } else if ash_rampage_gun && let Some(b) = fb.buffs.as_deref() {
                 ash::rampage_gun_frame(b)
+            } else if def.id == 14
+                && let Some(b) = fb.buffs.as_deref()
+                && let Some(f) = anderbro::gun_frame(&player, b)
+            {
+                f
             } else if is_minigun && let Some(b) = fb.buffs.as_deref() {
                 brominator::minigun_gun_frame(b, fire)
             } else if player.gun_frame > 0 {

@@ -315,8 +315,22 @@ pub fn update_special_buffs(
     mut booms: Option<ResMut<Messages<Explosion>>>,
     mut stuns: Option<ResMut<Messages<FlashStun>>>,
     mut set: ParamSet<(
-        Query<(&Player, &Transform, &mut Sprite), (Without<GunVisual>, Without<IndianaWhipVisual>)>,
-        Query<&mut Sprite, (With<GunVisual>, Without<IndianaWhipVisual>)>,
+        Query<
+            (&Player, &Transform, &mut Sprite),
+            (
+                Without<GunVisual>,
+                Without<IndianaWhipVisual>,
+                Without<ReturnZoneVisual>,
+            ),
+        >,
+        Query<
+            &mut Sprite,
+            (
+                With<GunVisual>,
+                Without<IndianaWhipVisual>,
+                Without<ReturnZoneVisual>,
+            ),
+        >,
         Query<(Entity, &crate::doodads::EnemyBullet, &Transform)>,
         Query<
             (
@@ -330,11 +344,17 @@ pub fn update_special_buffs(
                 Without<Player>,
                 Without<GunVisual>,
                 Without<IndianaWhipVisual>,
+                Without<ReturnZoneVisual>,
             ),
         >,
         Query<
             (&mut Transform, &mut Sprite, &mut Visibility),
-            (With<IndianaWhipVisual>, Without<Player>, Without<GunVisual>),
+            (
+                With<IndianaWhipVisual>,
+                Without<Player>,
+                Without<GunVisual>,
+                Without<ReturnZoneVisual>,
+            ),
         >,
         Query<
             (Entity, &mut BradeAfterimage, &mut Sprite),
@@ -342,6 +362,16 @@ pub fn update_special_buffs(
                 Without<Player>,
                 Without<GunVisual>,
                 Without<IndianaWhipVisual>,
+                Without<ReturnZoneVisual>,
+            ),
+        >,
+        Query<
+            (Entity, &mut ReturnZoneVisual, &mut Transform, &mut Sprite),
+            (
+                Without<Player>,
+                Without<GunVisual>,
+                Without<IndianaWhipVisual>,
+                Without<BradeAfterimage>,
             ),
         >,
     )>,
@@ -489,10 +519,23 @@ pub fn update_special_buffs(
         );
     }
 
-    // Fade out Brade's katana-dash afterimages (`CreateFaderTrailInstance`).
+    // Fade out Brade / Anderbro afterimages (`CreateFaderTrailInstance`).
     {
         let mut aq = set.p5();
         super::bros::brade::update_afterimages(&mut commands, &mut aq, dt);
+    }
+
+    // Track Anderbro's glowing Matrix `ProjectileReturnZone` orb.
+    {
+        let mut zq = set.p6();
+        super::bros::anderbro::update_return_zone_visual(
+            &mut commands,
+            &mut zq,
+            player_pos,
+            facing,
+            b.return_zone_timer,
+            dt,
+        );
     }
 
     // `IndianaBrones.DrawWhip` (`IndianaBrones.cs:700-762`)
@@ -1370,24 +1413,9 @@ pub(super) fn execute_special_release(
                     super::bros::ash::start_rampage(player, fb, life);
                 }
                 BroSpecialKind::BulletReturnZone => {
-                    // Anderbro (`Nebro`, 14): ProjectileReturnZone catches & reflects
-                    // enemy bullets back as lethal player bullets for 2.2 s!
-                    emit_sfx(&mut fb.sfx, Sfx::Melee);
-                    if let Some(b) = fb.buffs.as_deref_mut() {
-                        b.return_zone_timer = 2.2;
-                    }
-                    if let Some(l) = life {
-                        l.invuln = l.invuln.max(2.2);
-                    }
-                    if let Some(fl) = fb.flash.as_deref_mut() {
-                        fl.timer = fl.timer.max(0.14);
-                    }
-                    if let Some(stuns) = fb.stuns.as_deref_mut() {
-                        stuns.write(FlashStun {
-                            pos: new_pos,
-                            radius: 88.0,
-                        });
-                    }
+                    super::bros::anderbro::activate_return_zone(
+                        commands, player, sprites, fb, life, new_pos,
+                    );
                 }
                 BroSpecialKind::SummonTwinBro => {
                     // Boondock Bros (15): summons Billy Connolly buddy sprite + 6-round twin volley.
