@@ -2164,7 +2164,7 @@ pub const BROS: &[BroDef] = &[
             max_penetrations: 3,
         },
         special: SpecialDef {
-            class: "RemoteSniper",
+            class: "BulletGuidedRobrocop",
             sprite: Some("special/37.rgba"),
             frame_w: 16.0,
             frame_h: 16.0,

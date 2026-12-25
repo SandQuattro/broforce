@@ -45,6 +45,7 @@ pub mod broney_ross;
 pub mod broniversal;
 pub mod bronnar_jensen;
 pub mod broracus;
+pub mod burt_brommer;
 pub mod cherry;
 pub mod demolition_bro;
 pub mod desperabro;
@@ -124,6 +125,8 @@ pub type BroShotQuery = (
     Option<&'static mut bronnar_jensen::StickyPrimaryGrenade>,
     Option<&'static mut brodator::PredabroSpearState>,
     Option<&'static seth_brondle::SlimeShot>,
+    Option<&'static mut burt_brommer::GuidedShot>,
+    Option<&'static mut burt_brommer::WallPierce>,
 );
 
 /// Nested query element appended to `update_grenades` for bro-specific grenade states.
@@ -422,6 +425,13 @@ pub(crate) fn uses_broc_deflect(id: usize) -> bool {
 
 /// Called each live frame before input is applied (passive timers, Fire-to-cancel).
 pub(crate) fn run_frame(ctx: &mut BroCtx) {
+    if ctx.def.id != 37
+        && let Some(b) = ctx.fb.buffs.as_deref_mut()
+        && (b.burt_brommer.reticle_entity.is_some() || !b.burt_brommer.mark_entities.is_empty())
+    {
+        burt_brommer::despawn_markers(ctx.commands, &mut b.burt_brommer);
+        b.burt_brommer.aiming = false;
+    }
     match ctx.def.id {
         17 => bronan::run_frame(ctx),
         18 => ripbro::run_frame(ctx),
@@ -442,6 +452,7 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
         34 => bro_lee::run_frame(ctx),
         35 => xebro::run_frame(ctx),
         36 => demolition_bro::run_frame(ctx),
+        37 => burt_brommer::run_frame(ctx),
         38 => seth_brondle::run_frame(ctx),
         39 => broffy::run_frame(ctx),
         40 => desperabro::run_frame(ctx),
@@ -465,6 +476,7 @@ pub(crate) fn input_locked(id: usize, b: &ActiveSpecialBuffs) -> bool {
         30 => broden::input_locked(b),
         31 => brolander::input_locked(b),
         34 => bro_lee::input_locked(b),
+        37 => burt_brommer::input_locked(b),
         42 => lee_broxmas::input_locked(b),
         43 => bronnar_jensen::input_locked(b),
         44 => bro_caesar::input_locked(b),
@@ -521,6 +533,7 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
         32 => dirty_brory::run_movement(ctx, run_speed),
         34 => bro_lee::run_movement(ctx, run_speed),
         35 => xebro::run_movement(ctx, run_speed),
+        37 => burt_brommer::run_movement(ctx, run_speed),
         38 => seth_brondle::run_movement(ctx, run_speed),
         39 => broffy::run_movement(ctx, run_speed),
         40 => desperabro::run_movement(ctx, run_speed),
@@ -553,6 +566,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         34 => bro_lee::run_primary(ctx),
         35 => xebro::run_primary(ctx),
         36 => demolition_bro::run_primary(ctx),
+        37 => burt_brommer::run_primary(ctx),
         38 => seth_brondle::run_primary(ctx),
         39 => broffy::run_primary(ctx),
         40 => desperabro::run_primary(ctx),
@@ -600,6 +614,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
         31 => brolander::run_special(ctx),
         34 => bro_lee::run_special(ctx),
         35 => xebro::run_special(ctx),
+        37 => burt_brommer::run_special(ctx),
         38 => seth_brondle::run_special(ctx),
         39 => broffy::run_special(ctx),
         40 => desperabro::run_special(ctx),
@@ -634,6 +649,7 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
         32 => dirty_brory::start_melee(ctx),
         34 => bro_lee::start_melee(ctx),
         35 => xebro::start_melee(ctx),
+        37 => burt_brommer::start_melee(ctx),
         38 => seth_brondle::start_melee(ctx),
         39 => broffy::start_melee(ctx),
         40 => desperabro::start_melee(ctx),
@@ -659,6 +675,7 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
         31 => brolander::tick_melee(ctx),
         32 => dirty_brory::tick_melee(ctx),
         35 => xebro::tick_melee(ctx),
+        37 => burt_brommer::tick_melee(ctx),
         39 => broffy::tick_melee(ctx),
         40 => desperabro::tick_melee(ctx),
         _ => {}
@@ -687,6 +704,7 @@ pub(crate) fn body_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> O
         34 => bro_lee::body_look(b, player),
         35 => xebro::body_look(b),
         36 => demolition_bro::body_look(b, player),
+        37 => burt_brommer::body_look(b),
         38 => seth_brondle::body_look(b, player),
         39 => broffy::body_look(b),
         40 => desperabro::body_look(b),
@@ -720,6 +738,7 @@ pub(crate) fn gun_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Op
         34 => Some(bro_lee::gun_look(b, player)),
         35 => Some(xebro::gun_look(b, player)),
         36 => Some(demolition_bro::gun_look(b, player)),
+        37 => Some(burt_brommer::gun_look(b, player)),
         38 => Some(seth_brondle::gun_look(b, player)),
         39 => Some(broffy::gun_look(b, player)),
         40 => Some(desperabro::gun_look(b, player)),
@@ -756,6 +775,7 @@ pub(crate) fn run_dead(ctx: &mut BroCtx) {
         34 => bro_lee::run_dead(ctx),
         35 => xebro::run_dead(ctx),
         36 => demolition_bro::run_dead(ctx),
+        37 => burt_brommer::run_dead(ctx),
         38 => seth_brondle::run_dead(ctx),
         39 => broffy::run_dead(ctx),
         40 => desperabro::run_dead(ctx),

@@ -28,7 +28,6 @@ pub enum BroSpecialKind {
     BulletReturnZone,
     SummonTwinBro,
     Chakram,
-    RemoteSniper,
 }
 
 pub fn special_kind(def: &BroDef) -> BroSpecialKind {
@@ -51,7 +50,6 @@ pub fn special_kind(def: &BroDef) -> BroSpecialKind {
         14 => BroSpecialKind::BulletReturnZone,       // Anderbro (Nebro): Reflect enemy bullets
         15 => BroSpecialKind::SummonTwinBro,          // Boondock: Billy Connolly twin burst
         35 => BroSpecialKind::Chakram,                // Xebro: Chakram boomerang
-        37 => BroSpecialKind::RemoteSniper,           // Burt Brommer: Guided Remote Bullet
         _ => BroSpecialKind::Grenade,
     }
 }
@@ -2295,41 +2293,6 @@ pub(super) fn execute_special_release(
                 }
                 BroSpecialKind::Chakram => {
                     // Handled by `bros::xebro::run_special` (`Xebro.cs:465-490`).
-                }
-                BroSpecialKind::RemoteSniper => {
-                    // Burt Brommer (`BroGummer`, 37): guided anti-materiel `Remote Bullet`
-                    // (`remoteProjectileSpeed = 800`, piercing, `Sfx::Sniper`, heavy kickback!).
-                    emit_sfx(&mut fb.sfx, Sfx::Sniper);
-                    emit_vfx(
-                        &mut fb.vfx,
-                        VfxEvent::MuzzleFlash {
-                            pos: origin,
-                            facing: sign,
-                        },
-                    );
-                    let sn = bro_defs::ProjectileDef {
-                        class: "BulletSeeking",
-                        sprite: sdef.sprite,
-                        frame_w: sdef.frame_w,
-                        frame_h: sdef.frame_h,
-                        frames: sdef.frames,
-                        draw_w: sdef.draw_w,
-                        draw_h: sdef.draw_h,
-                        damage: sdef.damage.max(28),
-                        life: 1.5,
-                        size: 8.0,
-                        affect_scenery: true,
-                        wide: false,
-                        horizontal: true,
-                        explode_range: 20.0,
-                        gravity: 0.0,
-                        bounce_x: 0.0,
-                        bounce_y: 0.0,
-                        friction: 0.0,
-                        max_penetrations: 10,
-                    };
-                    spawn_special_proj(origin, Vec2::new(sign * 800.0, 0.0), sn, 10, simage, true);
-                    player.vel.x = (player.vel.x - sign * 110.0).clamp(-220.0, 220.0);
                 }
                 BroSpecialKind::Grenade => {
                     if def.id == 0 {

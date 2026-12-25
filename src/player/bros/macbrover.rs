@@ -118,14 +118,14 @@ impl TurkeyLure {
 }
 
 /// Outcome of `SachelPack.CheckSpawnPoint()` wall/ceiling proximity sticking.
-struct SpawnStick {
-    stuck_left: bool,
-    stuck_right: bool,
-    stuck_up: bool,
+pub(crate) struct SpawnStick {
+    pub(crate) stuck_left: bool,
+    pub(crate) stuck_right: bool,
+    pub(crate) stuck_up: bool,
 }
 
 impl SpawnStick {
-    fn any(&self) -> bool {
+    pub(crate) fn any(&self) -> bool {
         self.stuck_left || self.stuck_right || self.stuck_up
     }
 }
@@ -134,7 +134,7 @@ impl SpawnStick {
 /// - Throwing left (`vx < 0`): raycast `16 px` left from `(x + 6, y)`
 /// - Throwing right (`vx > 0`): raycast `12 px` right from `(x - 6, y)`
 /// - If neither stuck: raycast `26 px` up from `(x, y - 6)`
-fn check_spawn_stick(
+pub(crate) fn check_spawn_stick(
     grid: &TerrainGrid,
     pos: &mut Vec2,
     vel: &mut Vec2,
@@ -172,7 +172,7 @@ fn check_spawn_stick(
 }
 
 /// Exact `Projectile.SetRotation` for `SachelPack`: aligns sprite along flight arc.
-fn sachel_rotation(vel: Vec2) -> (Quat, bool) {
+pub(crate) fn sachel_rotation(vel: Vec2) -> (Quat, bool) {
     if vel.length_squared() < 25.0 {
         return (Quat::IDENTITY, false);
     }
@@ -406,7 +406,7 @@ pub(crate) fn detonate_turkey(
 /// Re-verifies wall/ceiling support for a stuck `SachelPack` / `SachelPackTurkey`
 /// (`SachelPack.HitWalls`). If the supporting terrain tile was destroyed,
 /// unsticks the explosive so gravity pulls it down.
-fn verify_wall_stick(
+pub(crate) fn verify_wall_stick(
     grid: &TerrainGrid,
     pos: &mut Vec2,
     vel: &mut Vec2,

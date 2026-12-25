@@ -93,7 +93,13 @@ pub fn update_bullets(
             super::bros::BroShotQuery,
         )>,
         Query<
-            (&Transform, Option<&mut crate::doodads::MookExtra>),
+            (
+                Entity,
+                &Transform,
+                Option<&crate::doodads::Mook>,
+                Option<&crate::doodads::PureEvil>,
+                Option<&mut crate::doodads::MookExtra>,
+            ),
             Or<(With<crate::doodads::Mook>, With<crate::doodads::PureEvil>)>,
         >,
         Query<(&mut Player, &Transform, Option<&PlayerLife>)>,
@@ -107,11 +113,15 @@ pub fn update_bullets(
     }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
     let world_size = grid.world_size();
-    let targets: Vec<Vec2> = set
-        .p1()
-        .iter()
-        .map(|(tf, _)| tf.translation.truncate() - Vec2::new(0.0, 5.5))
-        .collect();
+    let mut targets: Vec<Vec2> = Vec::new();
+    let mut living_targets: Vec<(Entity, Vec2)> = Vec::new();
+    for (e, tf, mook, evil, _) in &set.p1() {
+        let center = tf.translation.truncate() - Vec2::new(0.0, 5.5);
+        targets.push(center);
+        if mook.is_none_or(|m| m.alive) && evil.is_none_or(|ev| ev.alive) {
+            living_targets.push((e, center));
+        }
+    }
     let player_feet: Option<Vec2> = set
         .p2()
         .iter()
@@ -148,6 +158,8 @@ pub fn update_bullets(
             mut sticky_primary,
             mut predabro_spear,
             slime_shot,
+            mut guided_shot,
+            mut wall_pierce,
         ),
     ) in &mut set.p0()
     {
@@ -350,6 +362,22 @@ pub fn update_bullets(
             continue;
         }
         if let Some(sticky) = sachel.as_deref_mut() {
+            if bullet.def.class == "SachelPackSmall" {
+                super::bros::burt_brommer::step_satchel(
+                    &mut commands,
+                    entity,
+                    &mut bullet,
+                    sticky,
+                    &mut transform,
+                    &mut sprite,
+                    &grid,
+                    &mut booms,
+                    &mut sfx,
+                    &mut vfx,
+                    dt,
+                );
+                continue;
+            }
             super::bros::macbrover::step_sachel_pack_bullet(
                 &mut commands,
                 entity,
@@ -430,7 +458,9 @@ pub fn update_bullets(
                 emit_vfx(&mut vfx, VfxEvent::RocketSmoke { pos: prev + back });
             }
         }
-        if let Some(seek) = dredd_seek.as_deref_mut() {
+        if let Some(gs) = guided_shot.as_deref_mut() {
+            super::bros::burt_brommer::step_guided_shot(&mut bullet, gs, prev, &living_targets, dt);
+        } else if let Some(seek) = dredd_seek.as_deref_mut() {
             super::bros::dredd::step_seeking_bullet(
                 &mut bullet,
                 seek,
@@ -485,6 +515,7 @@ pub fn update_bullets(
                 | "BroxmasSpecialKnife"
                 | "BrocheteMachete"
                 | "BulletPredabroShoulderCannon"
+                | "BulletGuidedRobrocop"
         ) || (def.class == "BulletSeeking"
             && def.sprite.is_some_and(|s| {
                 matches!(s, "special/7.rgba" | "special/26.rgba" | "special/37.rgba")
@@ -499,6 +530,7 @@ pub fn update_bullets(
         if def.class != "RemoteRocket"
             && (def.class == "BroxmasSpecialKnife"
                 || def.class == "BulletPredabroShoulderCannon"
+                || def.class == "BulletGuidedRobrocop"
                 || bullet.vel.y.abs() > 40.0)
             && matches!(
                 def.class,
@@ -507,6 +539,7 @@ pub fn update_bullets(
                     | "BrocheteMachete"
                     | "RocketTankbro"
                     | "BulletPredabroShoulderCannon"
+                    | "BulletGuidedRobrocop"
             )
         {
             let ang = if bullet.vel.x >= 0.0 {
@@ -548,7 +581,11 @@ pub fn update_bullets(
                 {
                     wall_hit_pos = Some(hit_pos);
                     wall_hit_cell = Some((tx, ty));
-                    if def.class == "FlameBullet"
+                    let skip_same_wall = wall_pierce
+                        .as_deref()
+                        .is_some_and(|wp| wp.last_cell == Some((tx, ty)));
+                    if !skip_same_wall
+                        && def.class == "FlameBullet"
                         && matches!(grid.raw(tx as i32, ty as i32), 1 | 4 | 18 | 43)
                     {
                         commands.spawn((
@@ -556,7 +593,9 @@ pub fn update_bullets(
                             Transform::from_xyz(tx as f32 * TILE, ty as f32 * TILE + 8.0, 0.0),
                         ));
                     }
-                    if grid.raw(tx as i32, ty as i32) == 16 {
+                    if skip_same_wall {
+                        // Already damaged this wall cell while penetrating it on an earlier frame.
+                    } else if grid.raw(tx as i32, ty as i32) == 16 {
                         let variant =
                             crate::terrain::barrel_variant_at(&grid, level.as_deref(), tx, ty);
                         grid.cells[ty][tx] = 0;
@@ -736,6 +775,22 @@ pub fn update_bullets(
         } else if matches!(def.class, "PlasmaBullet" | "BulletPredabroShoulderCannon") {
             emit_vfx(&mut vfx, VfxEvent::PlasmaTrail { pos: next });
         }
+        // `BulletGuidedRobrocop` (`isBroGummerBullet = true`) & `BulletSnakeBroskin`
+        // (`maxWallPenetrations = 1`): penetrate walls after applying block damage.
+        if hit_wall && guided_shot.is_some() {
+            hit_wall = false;
+            if let Some(hpos) = wall_hit_pos {
+                emit_vfx(&mut vfx, VfxEvent::ElectricSparks { pos: hpos });
+            }
+        } else if hit_wall && let Some(wp) = wall_pierce.as_deref_mut() {
+            if wall_hit_cell == wp.last_cell {
+                hit_wall = false;
+            } else if wp.left > 0 {
+                wp.left -= 1;
+                wp.last_cell = wall_hit_cell;
+                hit_wall = false;
+            }
+        }
         // `DreddBullet.HitWalls`: ricochet Bro Dredd's Lawgiver rounds up to
         // `maxBounceCount = 2` times off non-barrel walls after `0.066 s`.
         if hit_wall
@@ -829,7 +884,7 @@ pub fn update_bullets(
         let cr2 =
             super::bros::xebro::CHAKRAM_PANIC_RADIUS * super::bros::xebro::CHAKRAM_PANIC_RADIUS;
         let gr2 = super::bros::broddock::PANIC_RADIUS * super::bros::broddock::PANIC_RADIUS;
-        for (tf, extra) in &mut set.p1() {
+        for (_, tf, _, _, extra) in &mut set.p1() {
             let Some(mut ex) = extra else {
                 continue;
             };

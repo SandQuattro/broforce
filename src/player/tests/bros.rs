@@ -437,7 +437,7 @@ fn late_roster_audit_parity_21_to_47() {
         "Dirty Brory fires 750 px/s damage-4 penetrating Magnum slugs (DirtyHarry.cs:28, 52)"
     );
 
-    // 6) BurtBrommer (id=37): 1100 px/s .50 cal Elephant Gun + heavy recoil!
+    // 6) BurtBrommer (id=37): 1200 px/s .50 cal Elephant Gun + heavy recoil!
     let mut app37 = flat_test_app();
     app37.insert_resource(ActiveBroDef(bro_defs::BROS[37]));
     app37.insert_resource(ActiveSpecialBuffs::default());
@@ -448,6 +448,7 @@ fn late_roster_audit_parity_21_to_47() {
         .single(app37.world())
         .unwrap();
     let mut sfx37 = Vec::new();
+    let mut min_vx = 0.0_f32;
     for i in 0..4 {
         step_app(
             &mut app37,
@@ -457,6 +458,7 @@ fn late_roster_audit_parity_21_to_47() {
                 ..Default::default()
             },
         );
+        min_vx = min_vx.min(app37.world().get::<Player>(pe37).unwrap().vel.x);
         sfx37.extend(app37.world_mut().resource_mut::<Messages<Sfx>>().drain());
     }
     assert!(sfx37.contains(&Sfx::Sniper));
@@ -465,12 +467,12 @@ fn late_roster_audit_parity_21_to_47() {
             .world_mut()
             .query::<&Bullet>()
             .iter(app37.world())
-            .any(|b| b.vel.x >= 1050.0 && b.def.damage >= 20),
-        "Burt Brommer fires 1100 px/s .50 cal rounds"
+            .any(|b| b.vel.x >= 1150.0 && b.def.damage == 6 && b.pierce_left == 3),
+        "Burt Brommer fires 1200 px/s damage-6 penetrating .50 cal rounds (BroGummer.cs:103)"
     );
     assert!(
-        app37.world().get::<Player>(pe37).unwrap().vel.x < -40.0,
-        "Elephant Gun kicks Burt backward"
+        min_vx <= -100.0,
+        "Elephant Gun kicks Burt backward with -110 push, got min_vx={min_vx}"
     );
 
     // 7) LeeBroxmas (id=42): sequential 3-knife primary throw (`LeeBroxmas.cs:32-91`)
@@ -15008,5 +15010,403 @@ fn double_bro_seven_balaclava_hides_him_for_five_seconds() {
     assert!(
         !app.world().resource::<ActiveSpecialBuffs>().hides_player(),
         "hides_player() must be false at 5.8 s after balaclava removal (DoubleBroSeven.cs:123-134)"
+    );
+}
+
+#[test]
+fn burt_fires_a_piercing_round_with_recoil() {
+    let mut app = bro_app(37);
+    run_for(&mut app, 0.05, PlayerInput::default());
+
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+
+    // First shot while holding fire, facing right.
+    step_app(
+        &mut app,
+        PlayerInput {
+            fire_held: true,
+            fire_just_pressed: true,
+            ..Default::default()
+        },
+    );
+
+    let first_shots: Vec<(Entity, Bullet)> = app
+        .world_mut()
+        .query::<(Entity, &Bullet)>()
+        .iter(app.world())
+        .map(|(e, b)| (e, b.clone()))
+        .collect();
+    assert_eq!(
+        first_shots.len(),
+        1,
+        "Burt should fire one Elephant Gun round"
+    );
+    let (first_id, ref first_b) = first_shots[0];
+    assert!(
+        (first_b.vel.x - 1200.0).abs() < 1.0,
+        "Elephant Gun vx must be 1200 px/s, got {}",
+        first_b.vel.x
+    );
+    assert!(
+        first_b.vel.y.abs() <= 10.0,
+        "Elephant Gun vy must be within ±10, got {}",
+        first_b.vel.y
+    );
+    assert_eq!(first_b.def.damage, 6, "Elephant Gun prefab damage is 6");
+    assert_eq!(
+        first_b.pierce_left, 3,
+        "Elephant Gun prefab maxPenetrations is 3"
+    );
+    assert!(
+        app.world().get::<Player>(pe).unwrap().vel.x < 0.0,
+        "Elephant Gun must recoil Burt backward (vx < 0) when facing right"
+    );
+
+    // Hold fire continuously and record the exact time the second distinct bullet appears.
+    let mut second_shot_time: Option<f32> = None;
+    for step in 1..=30 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                ..Default::default()
+            },
+        );
+        let new_shot = app
+            .world_mut()
+            .query::<(Entity, &Bullet)>()
+            .iter(app.world())
+            .any(|(e, _)| e != first_id);
+        if new_shot {
+            second_shot_time = Some(step as f32 / 60.0);
+            break;
+        }
+    }
+    let t2 = second_shot_time.expect("second Elephant Gun shot must fire while holding fire");
+    assert!(
+        t2 >= 0.3 - 1e-3,
+        "next shot must fire no earlier than 0.3 s (extraFireDelay), got {t2:.4} s"
+    );
+
+    // Verify 1 wall penetration: bullet damages & passes through 1 brick wall to kill a Mook behind it.
+    let mut app_wall = bro_app(37);
+    {
+        let mut grid = app_wall.world_mut().resource_mut::<TerrainGrid>();
+        grid.cells[1][5] = 2; // Brick wall (HP 10) at col 5 (x = 80), 1 tile thick.
+    }
+    let hp = TerrainHealth::from_grid(app_wall.world().resource::<TerrainGrid>());
+    app_wall.insert_resource(hp);
+    run_for(&mut app_wall, 0.05, PlayerInput::default());
+    let behind_wall = spawn_mook(&mut app_wall, Vec2::new(108.0, 8.0), 5);
+    step_app(
+        &mut app_wall,
+        PlayerInput {
+            fire_held: true,
+            fire_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    run_for(&mut app_wall, 0.15, PlayerInput::default());
+    assert!(
+        app_wall.world().resource::<TerrainHealth>().hp[1][5] < 10,
+        "Elephant Gun round must damage the penetrated wall"
+    );
+    assert!(
+        app_wall
+            .world()
+            .get::<crate::doodads::Mook>(behind_wall)
+            .is_none_or(|m| !m.alive),
+        "Elephant Gun round must penetrate 1 wall and kill a Mook behind it (BulletSnakeBroskin maxWallPenetrations = 1)"
+    );
+}
+
+#[test]
+fn burt_reticle_marks_and_the_guided_shot_kills() {
+    use crate::player::bros::burt_brommer::{BurtMark, BurtReticle, GuidedShot};
+
+    let mut app = bro_app(37);
+    run_for(&mut app, 0.05, PlayerInput::default());
+
+    let start_pos = app
+        .world_mut()
+        .query_filtered::<&Transform, With<Player>>()
+        .single(app.world())
+        .unwrap()
+        .translation
+        .truncate()
+        - Vec2::new(0.0, SPRITE_OFFSET_Y);
+    let ammo0 = app
+        .world_mut()
+        .query::<&Player>()
+        .single(app.world())
+        .unwrap()
+        .special_ammo;
+
+    let mook = spawn_mook(&mut app, Vec2::new(start_pos.x + 60.0, start_pos.y), 5);
+    // Prime StrikeHits.enemies with the living Mook.
+    step_app(&mut app, PlayerInput::default());
+
+    // Start targeting system with Special.
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let ammo_after = app
+        .world_mut()
+        .query::<&Player>()
+        .single(app.world())
+        .unwrap()
+        .special_ammo;
+    assert_eq!(ammo_after, ammo0 - 1, "Special must consume 1 ammo");
+    assert_eq!(
+        app.world_mut()
+            .query::<&BurtReticle>()
+            .iter(app.world())
+            .count(),
+        1,
+        "BurtReticle must spawn while aiming"
+    );
+    {
+        let player = app
+            .world_mut()
+            .query::<&Player>()
+            .single(app.world())
+            .unwrap()
+            .clone();
+        let buffs = app.world().resource::<ActiveSpecialBuffs>();
+        assert_eq!(
+            crate::player::bros::burt_brommer::body_look(buffs).map(|l| l.cell),
+            Some((0, 9)),
+            "body_look must be cell (0, 9) while aiming"
+        );
+        let gun = crate::player::bros::burt_brommer::gun_look(buffs, &player);
+        assert!(
+            !gun.hidden && gun.cell == (12, 0),
+            "gun_look must hold frame 12 while aiming"
+        );
+    }
+
+    // Sweep for 0.6 s with no directional key: reticle moves +75 px across the Mook at +60 px.
+    run_for(&mut app, 0.6, PlayerInput::default());
+
+    let pos_after_aim = app
+        .world_mut()
+        .query_filtered::<&Transform, With<Player>>()
+        .single(app.world())
+        .unwrap()
+        .translation
+        .truncate()
+        - Vec2::new(0.0, SPRITE_OFFSET_Y);
+    assert!(
+        (pos_after_aim - start_pos).length() < 0.5,
+        "hero must stand still while aiming (moved from {start_pos:?} to {pos_after_aim:?})"
+    );
+    assert!(
+        app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .burt_brommer
+            .marks
+            .contains(&mook),
+        "Mook at +60 px must be marked after 0.6 s sweep"
+    );
+    assert!(
+        app.world_mut()
+            .query::<&BurtMark>()
+            .iter(app.world())
+            .any(|m| m.target == mook),
+        "BurtMark visual must exist for the marked Mook"
+    );
+
+    // Press Fire to launch the guided shot and let it fly up to 1.0 s.
+    step_app(
+        &mut app,
+        PlayerInput {
+            fire_held: true,
+            fire_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        app.world_mut()
+            .query::<&BurtReticle>()
+            .iter(app.world())
+            .count(),
+        0,
+        "BurtReticle must despawn when aiming ends"
+    );
+    assert_eq!(
+        app.world_mut()
+            .query::<&BurtMark>()
+            .iter(app.world())
+            .count(),
+        0,
+        "BurtMark must despawn when aiming ends"
+    );
+
+    run_for(&mut app, 1.0, PlayerInput::default());
+    let mook_dead = app
+        .world()
+        .get::<crate::doodads::Mook>(mook)
+        .is_none_or(|m| !m.alive);
+    assert!(
+        mook_dead,
+        "guided sniper shot must kill the marked Mook within 1 s"
+    );
+
+    // Without any key press, the guided shot must auto-fire at 5.0 s (tolerance 0.1 s).
+    let mut app_auto = bro_app(37);
+    run_for(&mut app_auto, 0.05, PlayerInput::default());
+    step_app(
+        &mut app_auto,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let mut auto_fire_time: Option<f32> = None;
+    for step in 1..=360 {
+        step_app(&mut app_auto, PlayerInput::default());
+        let has_shot = !app_auto
+            .world_mut()
+            .query::<&GuidedShot>()
+            .iter(app_auto.world())
+            .collect::<Vec<_>>()
+            .is_empty();
+        if has_shot {
+            auto_fire_time = Some(step as f32 / 60.0);
+            break;
+        }
+    }
+    let t_auto = auto_fire_time.expect("guided shot must auto-fire after 5 s");
+    assert!(
+        (t_auto - 5.0).abs() <= 0.1,
+        "auto-fire must happen at 5.0 ± 0.1 s, got {t_auto:.4} s"
+    );
+}
+
+#[test]
+fn burt_plants_a_satchel_on_a_mook_else_punches() {
+    // 1) Living Mook at +8 px: Burt plants a sticky satchel on the Mook; it dies after 1 s.
+    let mut app = bro_app(37);
+    run_for(&mut app, 0.05, PlayerInput::default());
+    let start_pos = app
+        .world_mut()
+        .query_filtered::<&Transform, With<Player>>()
+        .single(app.world())
+        .unwrap()
+        .translation
+        .truncate()
+        - Vec2::new(0.0, SPRITE_OFFSET_Y);
+    let mook = spawn_mook(&mut app, Vec2::new(start_pos.x + 8.0, start_pos.y), 5);
+    // Prime StrikeHits.enemies with the living Mook.
+    step_app(&mut app, PlayerInput::default());
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let stuck_on_mook = app
+        .world_mut()
+        .query::<&SachelPackSticky>()
+        .iter(app.world())
+        .any(|s| s.stuck_unit == Some(mook));
+    assert!(
+        stuck_on_mook,
+        "Mook at +8 px must carry Burt's planted SachelPackSticky"
+    );
+    assert!(
+        app.world()
+            .get::<crate::doodads::Mook>(mook)
+            .is_some_and(|m| m.alive),
+        "Mook must still be alive right after the satchel is planted"
+    );
+
+    run_for(&mut app, 1.15, PlayerInput::default());
+    let mook_dead = app
+        .world()
+        .get::<crate::doodads::Mook>(mook)
+        .is_none_or(|m| !m.alive);
+    assert!(
+        mook_dead,
+        "Mook carrying Burt's planted satchel must die after 1 s fuse"
+    );
+
+    // 2) No Mook and no wall: no SachelPackSticky exists and buffs.punch is active.
+    let mut app_punch = bro_app(37);
+    run_for(&mut app_punch, 0.05, PlayerInput::default());
+    step_app(
+        &mut app_punch,
+        PlayerInput {
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        app_punch
+            .world_mut()
+            .query::<&SachelPackSticky>()
+            .iter(app_punch.world())
+            .count(),
+        0,
+        "no SachelPackSticky may spawn when no Mook or wall is in front"
+    );
+    assert!(
+        app_punch
+            .world()
+            .resource::<ActiveSpecialBuffs>()
+            .punch
+            .active,
+        "buffs.punch must be active when melee falls back to punch"
+    );
+
+    // 3) Adjacent wall with no Mook: walk up to wall and plant a wall-stuck SachelPackSticky.
+    let mut app_wall = bro_app(37);
+    {
+        let mut grid = app_wall.world_mut().resource_mut::<TerrainGrid>();
+        grid.cells[1][4] = 2; // Brick wall in front of x = 48 (col 4 left face at x = 56).
+    }
+    let hp = TerrainHealth::from_grid(app_wall.world().resource::<TerrainGrid>());
+    app_wall.insert_resource(hp);
+    run_for(
+        &mut app_wall,
+        0.15,
+        PlayerInput {
+            move_x: 1.0,
+            ..Default::default()
+        },
+    );
+    step_app(
+        &mut app_wall,
+        PlayerInput {
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert!(
+        app_wall
+            .world_mut()
+            .query::<&SachelPackSticky>()
+            .iter(app_wall.world())
+            .any(|s| s.is_wall_stuck()),
+        "melee facing an adjacent wall must plant a wall-stuck SachelPackSticky"
+    );
+    assert!(
+        app_wall
+            .world()
+            .resource::<ActiveSpecialBuffs>()
+            .burt_brommer
+            .plant_cooldown
+            > 0.4,
+        "planting a satchel must set the 0.5 s cooldown"
     );
 }

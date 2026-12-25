@@ -193,7 +193,6 @@ pub fn update_player(
         }
         16 => 0.19, // Brochete: serialized fireRate 0.19 (+0.42s on even double-throws)
         33 => 0.95, // TankBro: heavy tank cannon (`fireDelay = 1.1`)
-        37 => 0.78, // BurtBrommer: .50 cal elephant gun (`fireDelay = 0.80`)
         _ => {
             if def.fire_rate > 0.0 {
                 def.fire_rate.max(0.033)
@@ -1311,11 +1310,6 @@ pub fn update_player(
                 continue;
             }
 
-            if def.id == 37 {
-                // `BroGummer`: devastating `.50 cal` Elephant Gun round.
-                pdef.damage = pdef.damage.max(20);
-                pdef.max_penetrations = 8;
-            }
             if def.id == 14 {
                 // Anderbro (`Nebro.FireWeapon`): kung-fu melee punch wave + bullet deflection
                 // + mid-air forward punch air-dash!
@@ -1352,7 +1346,6 @@ pub fn update_player(
                 16 => Vec2::new(player.facing * 270.0, 0.0), // Machete
                 20 => Vec2::new(player.facing * 420.0, spread_next(&mut rng) * 0.8),
                 33 => Vec2::new(player.facing * 280.0, 0.0), // Tank Bro cannon
-                37 => Vec2::new(player.facing * 1100.0, 0.0), // Burt .50 cal
                 _ => Vec2::new(player.facing * BULLET_SPEED, spread_next(&mut rng) * 1.35),
             };
             let pierce = match pdef.class {
@@ -1395,9 +1388,6 @@ pub fn update_player(
                 player.vel.y = (player.vel.y + 150.0).min(260.0);
                 player.vel.x = (player.vel.x - player.facing * 185.0).clamp(-260.0, 260.0);
                 player.grounded = false;
-            } else if def.id == 37 {
-                // Burt Brommer `.50 cal` Elephant Gun massive kickback (`xIBlast = 110`).
-                player.vel.x = (player.vel.x - player.facing * 135.0).clamp(-220.0, 220.0);
             } else if def.id == 33 {
                 // Tank Bro heavy cannon recoil.
                 player.vel.x = (player.vel.x - player.facing * 110.0).clamp(-200.0, 200.0);
@@ -1411,7 +1401,7 @@ pub fn update_player(
                 },
             );
             // Brass shell casings for bullet/shotgun weapons.
-            if matches!(def.id, 0 | 3 | 20 | 22 | 27 | 37) {
+            if matches!(def.id, 0 | 3 | 20 | 22 | 27) {
                 emit_vfx(
                     &mut fb.vfx,
                     VfxEvent::ShellCasing {

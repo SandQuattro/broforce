@@ -422,6 +422,8 @@ pub struct ActiveSpecialBuffs {
     pub xebro: bros::xebro::XebroState,
     /// `DemolitionBro` (36) remote bomb handle, detonation latch, fire delay, gun frame, and somersault state.
     pub demolition_bro: bros::demolition_bro::DemolitionBroState,
+    /// `BurtBrommer` (37) Elephant Gun delay/recoil, sniper reticle targeting/marks, and sticky satchel cooldown.
+    pub burt_brommer: bros::burt_brommer::BurtBrommerState,
     /// `BrondleFly` (38) insect hover, ceiling hang, open-mouth slime spit, bloody form, and TeleFrag camera lerp.
     pub seth_brondle: bros::seth_brondle::SethBrondleState,
     /// `Broffy` (39) stake gun swing, standing/dashing knife melee, holy-water blessing, halo, and revive state.
@@ -609,6 +611,7 @@ impl ActiveSpecialBuffs {
         self.bro_lee = Default::default();
         self.xebro = Default::default();
         self.demolition_bro = Default::default();
+        self.burt_brommer = Default::default();
         self.seth_brondle = Default::default();
         self.broffy = Default::default();
         self.desperabro = Default::default();
@@ -1146,6 +1149,7 @@ pub fn cycle_bro(
 /// Applies a queued bro swap: sheets, HUD portrait/icons/pips, respawn.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn apply_bro_switch(
+    mut commands: Commands,
     mut pending: ResMut<PendingBroSwitch>,
     mut images: ResMut<Assets<Image>>,
     mut sprites: ResMut<PlayerSprites>,
@@ -1183,6 +1187,7 @@ pub fn apply_bro_switch(
     let at_spawn = std::mem::take(&mut pending.1);
     active.0 = def;
     if let Some(b) = buffs.as_deref_mut() {
+        bros::burt_brommer::despawn_markers(&mut commands, &mut b.burt_brommer);
         b.clear_modes();
     }
     let root = local_assets_dir();

@@ -584,7 +584,10 @@ mod tests {
         assert_eq!(demo_s.class, "FlashBang");
         assert_eq!(demo_s.damage, 25);
         assert_eq!(demo_s.range, 48.0);
-        assert_eq!(by_id(37).unwrap().special.class, "RemoteSniper");
+        let burt_s = by_id(37).unwrap().special;
+        assert_eq!(burt_s.class, "BulletGuidedRobrocop");
+        assert_eq!(burt_s.damage, 25);
+        assert!(burt_s.sprite.is_some());
         // `BrondleFly.cs:233-349` & `BrondleFly.prefab teleportOutAnimation` (`BrondleFly_teleport`,
         // damage = 0, range = 0; unit telefrag is direct 500-force damage, not an explosion).
         let seth_s = by_id(38).unwrap().special;
