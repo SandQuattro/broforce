@@ -54,20 +54,6 @@ pub(super) fn spread_next(state: &mut u32) -> f32 {
     (unit * 2.0 - 1.0) * BULLET_SPREAD
 }
 
-/// `TollBroad.FireWeapon`: 6 flameProjectiles scattered in a cone plus the
-/// main projectile (damage 5). Returns `(velocity, damage)` for the pellets.
-pub(super) fn toll_broad_pellets(facing: f32) -> Vec<(Vec2, i32)> {
-    const ANGLES: [f32; 6] = [-0.5, -0.3, -0.12, 0.12, 0.3, 0.5];
-    const SPEEDS: [f32; 6] = [260.0, 260.0, 260.0, 260.0, 140.0, 260.0];
-    const DAMAGE: [i32; 6] = [3, 5, 5, 5, 5, 5];
-    (0..6)
-        .map(|i| {
-            let v = Vec2::from_angle(ANGLES[i]).rotate(Vec2::new(facing * SPEEDS[i], 0.0));
-            (v, DAMAGE[i])
-        })
-        .collect()
-}
-
 #[derive(SystemParam)]
 pub struct ShotEnv<'w> {
     pub cutscene: Option<Res<'w, CutsceneState>>,
@@ -142,7 +128,7 @@ pub fn update_bullets(
         mut brommando_rocket,
         mut drunk_state,
         mut bombardment_rocket,
-        (strike_box, mut shock_wave, mut chakram_state),
+        (strike_box, mut shock_wave, mut chakram_state, mut dragon_pellet),
     ) in &mut set.p0()
     {
         if strike_box.is_some() {
@@ -606,6 +592,22 @@ pub fn update_bullets(
             hit_wall = false;
             next = bounced;
             emit_vfx(&mut vfx, VfxEvent::PlasmaTrail { pos: hpos });
+        }
+        if let Some(dp) = dragon_pellet.as_deref_mut()
+            && def.class == "FlameShotgunProjectile"
+        {
+            // `FlameShotgunProjectile.Update` (`FlameShotgunProjectile.cs:20-26`):
+            // emit a flame puff at `(X, Y + 6)` every `> 8 px` traveled.
+            dp.puff_dist += (next - prev).length();
+            if dp.puff_dist > super::bros::toll_broad::PUFF_DISTANCE {
+                dp.puff_dist -= super::bros::toll_broad::PUFF_DISTANCE;
+                emit_vfx(
+                    &mut vfx,
+                    VfxEvent::FlamePuff {
+                        pos: next + Vec2::new(0.0, 6.0),
+                    },
+                );
+            }
         }
         transform.translation.x = next.x;
         transform.translation.y = next.y;

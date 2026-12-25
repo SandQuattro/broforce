@@ -143,6 +143,7 @@ pub use bros::rambro::RambroFragGrenade;
 pub use bros::rambro::RambroKnifeStance;
 #[cfg(test)]
 pub use bros::snake::{SnakeHoloDance, SnakeHoloGhost};
+pub use bros::toll_broad::DragonPellet;
 #[cfg(test)]
 pub use bros::xebro::ChakramState;
 pub use bros::{ShockWaveState, StrikeBox, StrikeHit, StrikeHits};
@@ -153,7 +154,7 @@ pub use specials::{
     update_special_retriggers, update_teleport_fx,
 };
 #[cfg(test)]
-pub use specials::{DelayExplosion, Grenade, RemoteControlCar};
+pub use specials::{DelayExplosion, Grenade, MolotovFire, RemoteControlCar};
 pub use update::update_player;
 pub use weapons::update_bullets;
 
@@ -404,6 +405,8 @@ pub struct ActiveSpecialBuffs {
     pub xebro: bros::xebro::XebroState,
     /// `BroctorDeath` (45) `BrocSnipes` directional combo and impale dash state.
     pub broc_snipes: bros::broc_snipes::BrocSnipesState,
+    /// `TollBroad` (46) dragon's-breath fire delay, gun recoil, and bullet clear state.
+    pub toll_broad: bros::toll_broad::TollBroadState,
 }
 
 impl ActiveSpecialBuffs {
@@ -568,6 +571,7 @@ impl ActiveSpecialBuffs {
         self.bro_lee = Default::default();
         self.xebro = Default::default();
         self.broc_snipes = Default::default();
+        self.toll_broad = Default::default();
     }
 }
 

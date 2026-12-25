@@ -7486,6 +7486,7 @@ fn clear_modes_resets_late_roster_state() {
     use crate::player::bros::bronan::{BronanState, SlamPhase, SmashState};
     use crate::player::bros::ripbro::RipbroState;
     use crate::player::bros::the_brode::{PalmPhase, TheBrodeState};
+    use crate::player::bros::toll_broad::TollBroadState;
     use crate::player::bros::xebro::XebroState;
 
     let mut buffs = ActiveSpecialBuffs {
@@ -7698,6 +7699,12 @@ fn clear_modes_resets_late_roster_state() {
             special_counter: 0.02,
             ammo_delay: 0.15,
         },
+        toll_broad: TollBroadState {
+            fire_delay: 0.35,
+            gun_frame: 5,
+            gun_counter: 0.02,
+            bullet_clear: Some([Vec2::new(65.0, 26.0), Vec2::new(79.0, 26.0)]),
+        },
         ..Default::default()
     };
     buffs.clear_modes();
@@ -7710,6 +7717,7 @@ fn clear_modes_resets_late_roster_state() {
     assert_eq!(buffs.bro_lee, BroLeeState::default());
     assert_eq!(buffs.xebro, XebroState::default());
     assert_eq!(buffs.broc_snipes, BrocSnipesState::default());
+    assert_eq!(buffs.toll_broad, TollBroadState::default());
 }
 
 fn brolander_swing_kill(app: &mut App, pos: Vec2, hp: i32) {
@@ -9425,5 +9433,200 @@ fn ripbro_special_spawns_wall_on_frame_three() {
     assert!(
         !p.using_special,
         "Ripbro special animation must finish at FL6 (EllenRipbro.cs:38-43)"
+    );
+}
+
+#[test]
+fn toll_broad_third_pellet_keeps_prefab_damage() {
+    use std::collections::HashSet;
+
+    let mut app = bro_app(46);
+    run_for(&mut app, 0.05, PlayerInput::default());
+
+    let mut seen: HashSet<Entity> = HashSet::new();
+    let collect_new = |app: &mut App, seen: &mut HashSet<Entity>| -> Vec<Bullet> {
+        let mut q = app
+            .world_mut()
+            .query_filtered::<(Entity, &Bullet, &Sprite, Option<&Visibility>), Without<StrikeBox>>(
+            );
+        let mut fresh: Vec<(Entity, Bullet)> = q
+            .iter(app.world())
+            .filter(|(e, _, sp, vis)| {
+                sp.color.alpha() > 0.0
+                    && vis.is_none_or(|v| *v != Visibility::Hidden)
+                    && seen.insert(*e)
+            })
+            .map(|(e, b, _, _)| (e, b.clone()))
+            .collect();
+        fresh.sort_by_key(|(e, _)| e.index());
+        fresh.into_iter().map(|(_, b)| b).collect()
+    };
+
+    // Single Fire press must immediately spawn 5 visible dragon-breath bullets
+    // (`TollBroad.cs:15, 39-48`, `TestVanDammeAnim.cs:6127-6129`).
+    step_app(
+        &mut app,
+        PlayerInput {
+            fire_held: true,
+            fire_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let shot1 = collect_new(&mut app, &mut seen);
+    assert_eq!(
+        shot1.len(),
+        5,
+        "one press must spawn 5 visible bullets (4 flameProjectiles + 1 main, TollBroad.cs:39-48), got {}",
+        shot1.len()
+    );
+
+    let damages: Vec<i32> = shot1.iter().map(|b| b.def.damage).collect();
+    assert_eq!(
+        damages,
+        vec![3, 5, 1, 5, 5],
+        "pellet 3 must keep prefab damage 1 due to double SetDamage(5) on pellet 2 (TollBroad.cs:41-45)"
+    );
+
+    let expected_vx = [178.2_f32, 178.2, 168.3, 89.1, 360.0];
+    for (i, (b, exp)) in shot1.iter().zip(expected_vx).enumerate() {
+        assert!(
+            (b.vel.x - exp).abs() <= 0.5,
+            "pellet {i} vx must be ~{exp} (±0.5), got {:.2}",
+            b.vel.x
+        );
+    }
+
+    // Repeatedly pressing Fire must not produce the next shot earlier than 0.4 s
+    // (`TollBroad.cs:18`: `fireDelay = 0.4f`).
+    let mut second_shot_time: Option<f32> = None;
+    for step in 1..=36 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: true,
+                ..Default::default()
+            },
+        );
+        let fresh = collect_new(&mut app, &mut seen);
+        if !fresh.is_empty() && second_shot_time.is_none() {
+            second_shot_time = Some(step as f32 / 60.0);
+            break;
+        }
+    }
+    let next_t =
+        second_shot_time.expect("TollBroad must fire a second shot once fireDelay (0.4 s) expires");
+    assert!(
+        next_t >= 0.4 - 1e-4,
+        "next shot must come no earlier than 0.4 s (TollBroad.cs:18), came at {next_t:.3} s"
+    );
+}
+
+#[test]
+fn toll_broad_close_blast_clears_enemy_bullets() {
+    let mut app = bro_app(46);
+    run_for(&mut app, 0.05, PlayerInput::default());
+    let (feet, _, _) = player_state(&mut app);
+
+    let near = app
+        .world_mut()
+        .spawn((
+            crate::doodads::EnemyBullet {
+                vel: Vec2::new(-170.0, 0.0),
+                life: 1.1,
+            },
+            Sprite::default(),
+            Transform::from_xyz(feet.x + 20.0, feet.y + 10.0, Z_BULLET),
+        ))
+        .id();
+    let far = app
+        .world_mut()
+        .spawn((
+            crate::doodads::EnemyBullet {
+                vel: Vec2::new(-170.0, 0.0),
+                life: 1.1,
+            },
+            Sprite::default(),
+            Transform::from_xyz(feet.x + 90.0, feet.y + 10.0, Z_BULLET),
+        ))
+        .id();
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            fire_held: true,
+            fire_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    step_app(&mut app, PlayerInput::default());
+
+    assert!(
+        app.world().get_entity(near).is_err(),
+        "EnemyBullet at +20 px must be destroyed by TollBroad close blast (TollBroad.cs:35-36)"
+    );
+    assert!(
+        app.world().get_entity(far).is_ok(),
+        "distant EnemyBullet at +90 px must remain untouched"
+    );
+}
+
+#[test]
+fn toll_broad_cluster_throws_three_waves_of_fire() {
+    use std::collections::HashSet;
+
+    let mut app = bro_app(46);
+    // Keep the thrown cluster grenade inside the test room so it completes all
+    // 3 waves instead of sliding off the right edge of the 20-tile flat floor.
+    {
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        for row in 1..grid.height {
+            grid.cells[row][16] = 2;
+        }
+        let hp = TerrainHealth::from_grid(&grid);
+        app.insert_resource(hp);
+    }
+    run_for(&mut app, 0.05, PlayerInput::default());
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+
+    let mut seen: HashSet<Entity> = HashSet::new();
+    let mut child_spawns: Vec<(f32, &'static str)> = Vec::new();
+
+    for step in 1..=180 {
+        step_app(&mut app, PlayerInput::default());
+        let t = step as f32 / 60.0;
+        let mut q = app
+            .world_mut()
+            .query_filtered::<(Entity, &Grenade), With<MolotovFire>>();
+        for (e, g) in q.iter(app.world()) {
+            if seen.insert(e) {
+                child_spawns.push((t, g.def.class));
+            }
+        }
+    }
+
+    assert_eq!(
+        child_spawns.len(),
+        9,
+        "TollBroad GrenadeCluster must spawn 9 MolotovFire children across 3 waves (GrenadeCluster.cs:18-41), got {}",
+        child_spawns.len()
+    );
+    assert!(
+        child_spawns
+            .iter()
+            .all(|(_, class)| *class == "GrenadeMolotovFire"),
+        "all 9 cluster children must be GrenadeMolotovFire, got {child_spawns:?}"
+    );
+    let span = child_spawns.last().unwrap().0 - child_spawns.first().unwrap().0;
+    assert!(
+        (span - 0.4).abs() <= 0.05,
+        "first and last wave must be 0.4 s apart (±0.05, waveDelay=0.2 x 2), got {span:.3} s ({child_spawns:?})"
     );
 }

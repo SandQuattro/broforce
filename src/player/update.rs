@@ -201,7 +201,6 @@ pub fn update_player(
         40 => 0.45, // Desperabro: alternating dual sawed-off shotguns
         42 => 0.42, // LeeBroxmas: 3-knife throwing burst (`fireDelay = 0.42`)
         43 => 0.58, // BronnarJensen: sticky grenade launcher (`fireDelay = 0.60`)
-        46 => 0.48, // TollBroad: AA-12 explosive shotgun (`fireDelay = 0.40`)
         47 => 0.15, // TrentBroser: 800 px/s heavy rifle (`fireDelay = 0.05`)
         _ => {
             if def.fire_rate > 0.0 {
@@ -1496,9 +1495,6 @@ pub fn update_player(
                 // `BroGummer`: devastating `.50 cal` Elephant Gun round.
                 pdef.damage = pdef.damage.max(20);
                 pdef.max_penetrations = 8;
-            } else if def.id == 46 {
-                // `TollBroad.FireWeapon` sets main projectile damage to 5.
-                pdef.damage = 5;
             }
             if def.id == 14 {
                 // Anderbro (`Nebro.FireWeapon`): kung-fu melee punch wave + bullet deflection
@@ -1543,7 +1539,7 @@ pub fn update_player(
                     16 | 42 => Vec2::new(player.facing * 270.0, 0.0), // Machete/knife
                     20 => Vec2::new(player.facing * 420.0, spread_next(&mut rng) * 0.8),
                     21 => Vec2::new(player.facing * 250.0 + player.vel.x * 0.4, 65.0),
-                    23 | 46 => Vec2::new(player.facing * 300.0, spread_next(&mut rng) * 0.6),
+                    23 => Vec2::new(player.facing * 300.0, spread_next(&mut rng) * 0.6),
                     25 => Vec2::new(player.facing * 320.0, 0.0), // Suppressed PPK
                     29 => Vec2::new(player.facing * 340.0, 0.0), // Brofessional pistol
                     32 => Vec2::new(player.facing * 750.0, 0.0), // Dirty Brory .44
@@ -1611,7 +1607,7 @@ pub fn update_player(
             } else if def.id == 33 {
                 // Tank Bro heavy cannon recoil.
                 player.vel.x = (player.vel.x - player.facing * 110.0).clamp(-200.0, 200.0);
-            } else if matches!(def.id, 23 | 32 | 46) {
+            } else if matches!(def.id, 23 | 32) {
                 // Heavy shotgun / .44 Magnum kickback.
                 player.vel.x = (player.vel.x - player.facing * 55.0).clamp(-180.0, 180.0);
             }
@@ -1626,7 +1622,7 @@ pub fn update_player(
             // Brass shell casings for bullet/shotgun weapons.
             if matches!(
                 def.id,
-                0 | 3 | 20 | 22 | 23 | 25 | 27 | 29 | 32 | 37 | 40 | 41 | 46 | 47
+                0 | 3 | 20 | 22 | 23 | 25 | 27 | 29 | 32 | 37 | 40 | 41 | 47
             ) {
                 emit_vfx(
                     &mut fb.vfx,
@@ -1664,22 +1660,7 @@ pub fn update_player(
                     },
                 );
             }
-            if def.id == 46 {
-                for (pel_vel, pel_damage) in toll_broad_pellets(player.facing) {
-                    let mut pd = pdef;
-                    pd.damage = pel_damage;
-                    spawn_primary_shot(
-                        &mut commands,
-                        origin,
-                        pel_vel,
-                        pd,
-                        6,
-                        image.clone(),
-                        Color::WHITE,
-                        facing_left,
-                    );
-                }
-            } else if def.id == 42 {
+            if def.id == 42 {
                 // `LeeBroxmas.FireWeapon`: throws 3-knife spread (`0, +20, -20`).
                 for vy in [-22.0_f32, 22.0] {
                     spawn_primary_shot(

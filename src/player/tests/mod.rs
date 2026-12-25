@@ -263,20 +263,6 @@ fn grenade_specials_split_and_linger() {
 }
 
 #[test]
-fn toll_broad_fires_six_scattered_pellets() {
-    let right = toll_broad_pellets(1.0);
-    assert_eq!(right.len(), 6);
-    assert!(right.iter().any(|(v, _)| v.y > 0.0));
-    assert!(right.iter().any(|(v, _)| v.y < 0.0));
-    assert_eq!(right[0].1, 3);
-    assert_eq!(right[1].1, 5);
-    assert!(right.iter().all(|(v, d)| v.x > 0.0 && *d >= 3));
-    let left = toll_broad_pellets(-1.0);
-    assert!(left.iter().all(|(v, _)| v.x < 0.0));
-    assert!(left.iter().any(|(v, _)| v.y > 0.0));
-}
-
-#[test]
 fn in_place_bro_swap_keeps_transform() {
     use crate::assets::HudSprites;
     let root = local_assets_dir();

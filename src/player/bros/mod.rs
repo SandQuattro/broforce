@@ -46,6 +46,7 @@ pub mod rambro;
 pub mod ripbro;
 pub mod snake;
 pub mod the_brode;
+pub mod toll_broad;
 pub mod xebro;
 
 /// Stationary single-frame hitbox attached to an invisible `Bullet` by [`spawn_strike`].
@@ -96,6 +97,13 @@ pub type BroShotQuery = (
     Option<&'static StrikeBox>,
     Option<&'static mut ShockWaveState>,
     Option<&'static mut xebro::ChakramState>,
+    Option<&'static mut toll_broad::DragonPellet>,
+);
+
+/// Nested query element appended to `update_grenades` for bro-specific grenade states.
+pub type BroGrenadeQuery = (
+    Option<&'static mut super::specials::ClusterWaves>,
+    Option<&'static super::specials::MolotovFire>,
 );
 
 /// Spawns an invisible, stationary single-frame [`Bullet`] with [`StrikeBox`].
@@ -369,7 +377,7 @@ pub(crate) struct GunLook {
 /// Returns `true` for bros that reuse the 3-stance `BroBase` combat knife
 /// (`rambro::*_knife_*`).
 pub(crate) fn uses_knife(id: usize) -> bool {
-    matches!(id, 0 | 1 | 18 | 34 | 45)
+    matches!(id, 0 | 1 | 18 | 34 | 45 | 46)
 }
 
 /// Returns `true` for `BrocSnipes`-lineage combo bros with close-range
@@ -390,6 +398,7 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
         34 => bro_lee::run_frame(ctx),
         35 => xebro::run_frame(ctx),
         45 => broc_snipes::run_frame(ctx),
+        46 => toll_broad::run_frame(ctx),
         _ => {}
     }
 }
@@ -444,6 +453,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         34 => bro_lee::run_primary(ctx),
         35 => xebro::run_primary(ctx),
         45 => broc_snipes::run_primary(ctx),
+        46 => toll_broad::run_primary(ctx),
         _ => false,
     }
 }
@@ -535,6 +545,7 @@ pub(crate) fn gun_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Op
         34 => Some(bro_lee::gun_look(b, player)),
         35 => Some(xebro::gun_look(b, player)),
         45 => Some(broc_snipes::gun_look(b, player)),
+        46 => Some(toll_broad::gun_look(b, player)),
         _ => None,
     }
 }
@@ -551,6 +562,7 @@ pub(crate) fn run_dead(ctx: &mut BroCtx) {
         34 => bro_lee::run_dead(ctx),
         35 => xebro::run_dead(ctx),
         45 => broc_snipes::run_dead(ctx),
+        46 => toll_broad::run_dead(ctx),
         _ => {}
     }
 }

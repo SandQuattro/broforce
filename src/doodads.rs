@@ -877,6 +877,7 @@ pub fn resolve_doodad_hits(
             Option<&crate::player::StrikeBox>,
             Option<&mut crate::player::ShockWaveState>,
             Option<&mut ShockWaveHitList>,
+            Option<&mut crate::player::DragonPellet>,
         ),
         (
             Without<Player>,
@@ -940,6 +941,7 @@ pub fn resolve_doodad_hits(
         strike_box,
         mut shock_wave,
         mut sw_hits,
+        mut dragon_pellet,
     ) in &mut bullets
     {
         if let Some(sticky) = sachel.as_deref_mut() {
@@ -1073,6 +1075,9 @@ pub fn resolve_doodad_hits(
                     || !mook.alive
                     || hit_mooks.contains(&entity)
                     || sw_hits.as_deref().is_some_and(|hl| hl.0.contains(&entity))
+                    || dragon_pellet
+                        .as_deref()
+                        .is_some_and(|dp| dp.hit.contains(&entity))
                 {
                     continue;
                 }
@@ -1094,8 +1099,15 @@ pub fn resolve_doodad_hits(
                     };
                     let pre_hp = extra.as_deref().map(|e| e.hp).unwrap_or(1);
                     let max_hp = kind_max_hp.max(pre_hp);
-                    let is_fire =
-                        matches!(bullet.def.class, "FlameBullet" | "FlameShotgunProjectile");
+                    let is_dragon_main =
+                        dragon_pellet.is_some() && bullet.def.class == "FlameShotgunProjectile";
+                    let is_fire = !is_dragon_main
+                        && matches!(bullet.def.class, "FlameBullet" | "FlameShotgunProjectile");
+                    let unit_dmg = if is_dragon_main {
+                        crate::player::bros::toll_broad::MAIN_UNIT_DAMAGE
+                    } else {
+                        bullet.def.damage.max(1)
+                    };
                     if is_fire
                         && let Some(ex) = extra.as_deref_mut()
                         && ex.burning <= 0.0
@@ -1122,7 +1134,7 @@ pub fn resolve_doodad_hits(
                         if let Some(ex) = extra.as_deref_mut() {
                             is_suicide = ex.kind == MookKind::Suicide;
                             if ex.hp > 1 {
-                                ex.hp -= bullet.def.damage.max(1);
+                                ex.hp -= unit_dmg;
                                 if ex.hp > 0 {
                                     survived = true;
                                 }
@@ -1147,13 +1159,18 @@ pub fn resolve_doodad_hits(
                             }
                             let impulse = if let Some(sb) = strike_box {
                                 sb.force
+                            } else if is_dragon_main {
+                                Vec2::new(
+                                    bullet.vel.x,
+                                    crate::player::bros::toll_broad::MAIN_KNOCK_Y,
+                                )
                             } else {
                                 let dir = if bullet.vel.x.abs() > 1.0 {
                                     bullet.vel.x.signum()
                                 } else {
                                     -mook.facing
                                 };
-                                Vec2::new(dir * (140.0 + bullet.def.damage as f32 * 18.0), 130.0)
+                                Vec2::new(dir * (140.0 + unit_dmg as f32 * 18.0), 130.0)
                             };
                             if is_suicide {
                                 booms.write(crate::player::Explosion {
@@ -1210,6 +1227,9 @@ pub fn resolve_doodad_hits(
                     || !evil.alive
                     || hit_evils.contains(&entity)
                     || sw_hits.as_deref().is_some_and(|hl| hl.0.contains(&entity))
+                    || dragon_pellet
+                        .as_deref()
+                        .is_some_and(|dp| dp.hit.contains(&entity))
                 {
                     continue;
                 }
@@ -1223,7 +1243,13 @@ pub fn resolve_doodad_hits(
                 ) {
                     hit_evils.push(entity);
                     let pre_hp = evil.health.max(3);
-                    let dmg = bullet.def.damage.max(1);
+                    let dmg = if dragon_pellet.is_some()
+                        && bullet.def.class == "FlameShotgunProjectile"
+                    {
+                        crate::player::bros::toll_broad::MAIN_UNIT_DAMAGE
+                    } else {
+                        bullet.def.damage.max(1)
+                    };
                     let force_vel = strike_box.map(|sb| sb.force).unwrap_or(bullet.vel);
                     evil.health -= dmg;
                     if evil.health <= 0 {
@@ -1324,7 +1350,10 @@ pub fn resolve_doodad_hits(
             }
             commands.entity(bullet_entity).try_despawn();
         } else if any_hit {
-            if shock_wave.is_some() {
+            if let Some(dp) = dragon_pellet.as_deref_mut() {
+                dp.hit.extend(hit_mooks);
+                dp.hit.extend(hit_evils);
+            } else if shock_wave.is_some() {
                 if let Some(hl) = sw_hits.as_deref_mut() {
                     hl.0.extend(hit_mooks);
                     hl.0.extend(hit_evils);
