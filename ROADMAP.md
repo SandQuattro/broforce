@@ -79,6 +79,12 @@ Bringing each playable bro to exact C# + serialized Unity prefab parity (primary
 - [ ] **Local 2–4 player co-op.** Multi-hero `PlayerIndex` queries, dynamic shared camera framing/zoom, split HUD portraits, cage-revive for fallen teammates, and co-op ally buffs (Time Bro, Broniversal, Broheart).
 - [ ] **Reusable 2D platformer engine core.** Decouple the deterministic tile-physics & destructible-world core from Broforce-only formats: add standard LDtk/Tiled (JSON) + PNG asset loaders and scene/level hot-reload for original Rust platformers.
 
+### Optional Broforce Campaign Polish
+
+- [ ] **Dynamic weather & lightning.** Slanted rain particles, thunder SFX, and screen lightning flashes on rainy/Kazakhstan/night missions (`WM_KazakhstanRainy`).
+- [ ] **Remaining intermediate campaign missions.** Extract and wire the rest of the mid-campaign levels between major boss encounters for a complete start-to-finish campaign run.
+- [ ] **Post-Mega Satan victory finale & credits screen.** Dedicated campaign-complete celebration sequence and scrolling credits after defeating Mega Satan.
+
 ## Verification
 
 `make check` (`cargo fmt --check` + `clippy -D warnings` + `cargo test --locked`), `make build`, `make verify-level`, and live offscreen visual checks of `./target/release/broforce-rs` stay green on every commit.
