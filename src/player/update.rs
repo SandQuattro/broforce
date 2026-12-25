@@ -198,7 +198,6 @@ pub fn update_player(
         32 => 0.25, // DirtyBrory: 6-shot .44 Magnum (+ 0.90s reload)
         33 => 0.95, // TankBro: heavy tank cannon (`fireDelay = 1.1`)
         34 => 0.16, // BroLee: rapid martial-arts flurry
-        35 => 0.24, // Xebro: fast sword slashes (`RunGun` melee cadence)
         36 => 0.55, // DemolitionBro: bouncing time-bomb launcher
         37 => 0.78, // BurtBrommer: .50 cal elephant gun (`fireDelay = 0.80`)
         40 => 0.45, // Desperabro: alternating dual sawed-off shotguns
@@ -1513,9 +1512,9 @@ pub fn update_player(
             } else if def.id == 46 {
                 // `TollBroad.FireWeapon` sets main projectile damage to 5.
                 pdef.damage = 5;
-            } else if matches!(def.id, 24 | 34 | 35 | 45) {
-                // Melee & blade masters (`TheBrode` 24, `BroLee` 34, `Xebro` 35,
-                // `BrocSnipes` 45): fast piercing melee arc + bullet deflection (`DeflectProjectiles`)!
+            } else if matches!(def.id, 24 | 34 | 45) {
+                // Melee & blade masters (`TheBrode` 24, `BroLee` 34, `BrocSnipes` 45):
+                // fast piercing melee arc + bullet deflection (`DeflectProjectiles`)!
                 pdef.life = 0.09;
                 pdef.damage = pdef.damage.max(6);
                 pdef.max_penetrations = 6;
@@ -1573,7 +1572,7 @@ pub fn update_player(
                     20 => Vec2::new(player.facing * 420.0, spread_next(&mut rng) * 0.8),
                     21 => Vec2::new(player.facing * 250.0 + player.vel.x * 0.4, 65.0),
                     23 | 46 => Vec2::new(player.facing * 300.0, spread_next(&mut rng) * 0.6),
-                    24 | 34 | 35 | 45 => Vec2::new(player.facing * 360.0, 0.0),
+                    24 | 34 | 45 => Vec2::new(player.facing * 360.0, 0.0),
                     25 => Vec2::new(player.facing * 320.0, 0.0), // Suppressed PPK
                     29 => Vec2::new(player.facing * 340.0, 0.0), // Brofessional pistol
                     30 => Vec2::new(player.facing * 380.0, spread_next(&mut rng) * 0.6),

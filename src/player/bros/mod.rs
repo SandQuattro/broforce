@@ -40,6 +40,7 @@ pub mod macbrover;
 pub mod punch;
 pub mod rambro;
 pub mod snake;
+pub mod xebro;
 
 /// Stationary single-frame hitbox attached to an invisible `Bullet` by [`spawn_strike`].
 #[derive(Component, Debug, Clone, Copy)]
@@ -76,10 +77,19 @@ pub struct ShockWaveState {
     pub last_pierce: i32,
 }
 
+/// Outcome returned by bro-specific projectile steppers in `update_bullets`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShotOutcome {
+    Keep,
+    Despawn,
+    Caught,
+}
+
 /// Nested query element appended to `update_bullets` for bro-specific shot states.
 pub type BroShotQuery = (
     Option<&'static StrikeBox>,
     Option<&'static mut ShockWaveState>,
+    Option<&'static mut xebro::ChakramState>,
 );
 
 /// Spawns an invisible, stationary single-frame [`Bullet`] with [`StrikeBox`].
@@ -356,6 +366,7 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
         17 => bronan::run_frame(ctx),
         28 => broheart::run_frame(ctx),
         31 => brolander::run_frame(ctx),
+        35 => xebro::run_frame(ctx),
         _ => {}
     }
 }
@@ -384,6 +395,7 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
         17 => bronan::run_movement(ctx, run_speed),
         28 => broheart::run_movement(ctx, run_speed),
         31 => brolander::run_movement(ctx, run_speed),
+        35 => xebro::run_movement(ctx, run_speed),
         _ => Motion::default(),
     }
 }
@@ -394,6 +406,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         17 => bronan::run_primary(ctx),
         28 => broheart::run_primary(ctx),
         31 => brolander::run_primary(ctx),
+        35 => xebro::run_primary(ctx),
         _ => false,
     }
 }
@@ -417,6 +430,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
         }
         28 => broheart::run_special(ctx),
         31 => brolander::run_special(ctx),
+        35 => xebro::run_special(ctx),
         _ => false,
     }
 }
@@ -430,6 +444,7 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
         }
         28 => broheart::start_melee(ctx),
         31 => brolander::start_melee(ctx),
+        35 => xebro::start_melee(ctx),
         _ => false,
     }
 }
@@ -440,6 +455,7 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
         17 => bronan::tick_smash(ctx, &bronan::BRONAN_SMASH),
         28 => broheart::tick_melee(ctx),
         31 => brolander::tick_melee(ctx),
+        35 => xebro::tick_melee(ctx),
         _ => {}
     }
 }
@@ -450,6 +466,7 @@ pub(crate) fn body_look(id: usize, b: &ActiveSpecialBuffs, _player: &Player) -> 
         17 => bronan::body_look(b),
         28 => broheart::body_look(b),
         31 => brolander::body_look(b),
+        35 => xebro::body_look(b),
         _ => None,
     }
 }
@@ -460,6 +477,7 @@ pub(crate) fn gun_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Op
         17 => Some(bronan::gun_look(b, player)),
         28 => Some(broheart::gun_look(b, player)),
         31 => Some(brolander::gun_look(b, player)),
+        35 => Some(xebro::gun_look(b, player)),
         _ => None,
     }
 }
@@ -470,6 +488,7 @@ pub(crate) fn run_dead(ctx: &mut BroCtx) {
         17 => bronan::run_dead(ctx),
         28 => broheart::run_dead(ctx),
         31 => brolander::run_dead(ctx),
+        35 => xebro::run_dead(ctx),
         _ => {}
     }
 }

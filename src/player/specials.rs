@@ -9,7 +9,6 @@ use crate::input::PlayerInput;
 use crate::terrain::{TerrainGrid, collides_solid_centered, move_and_collide};
 use crate::vfx::{VfxEvent, emit_vfx};
 
-use super::weapons::chakram_def;
 use super::*;
 
 /// Distinct per-bro special behaviors matching each hero's original C#
@@ -2060,17 +2059,7 @@ pub(super) fn execute_special_release(
                     }
                 }
                 BroSpecialKind::Chakram => {
-                    // `Xebro.ThrowChakram` (35): boomerang disc that returns and is caught.
-                    emit_sfx(&mut fb.sfx, Sfx::Melee);
-                    let pdef = chakram_def(sdef);
-                    spawn_special_proj(
-                        new_pos + Vec2::new(sign * 6.5, 6.5),
-                        Vec2::new(sign * 140.0, 0.0),
-                        pdef,
-                        6,
-                        simage,
-                        true,
-                    );
+                    // Handled by `bros::xebro::run_special` (`Xebro.cs:465-490`).
                 }
                 BroSpecialKind::RemoteSniper => {
                     // Burt Brommer (`BroGummer`, 37): guided anti-materiel `Remote Bullet`

@@ -57,89 +57,71 @@ fn horizontal_acceleration_reaches_run_speed() {
 
 #[test]
 fn chakram_returns_to_xebro_and_is_caught() {
-    use std::time::Duration;
-    let mut grid = TerrainGrid {
-        width: 9,
-        height: 9,
-        cells: vec![vec![0; 9]; 9],
-        back: vec![vec![0; 9]; 9],
-        ..default()
-    };
-    grid.cells[0][1] = 2;
-    let mut app = App::new();
-    app.add_message::<Explosion>();
-    app.add_message::<FlashStun>();
-    app.insert_resource(grid);
-    app.insert_resource(Time::<()>::default());
-    app.insert_resource(crate::flow::ScreenFlash::default());
-    app.add_systems(
-        Update,
-        (
-            |mut time: ResMut<Time>| {
-                time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
-            },
-            update_bullets,
-        )
-            .chain(),
-    );
-    let player_pos = Vec2::new(72.0, 24.0);
-    app.world_mut().spawn((
-        Player {
-            spawn: player_pos,
-            vel: Vec2::ZERO,
-            facing: 1.0,
-            grounded: true,
-            ducking: false,
-            on_ladder: false,
-            wall_dir: 0,
-            action: Action::Idle,
-            frame: 0,
-            frame_counter: 0.0,
-            frame_rate: 0.0667,
-            coyote: 0.0,
-            jump_buffer: 0.0,
-            jump_hold: 0.0,
-            fire_counter: 0.0,
-            was_fire: false,
-            gun_frame: 0,
-            gun_counter: 0.0,
-            knife_hand: 0,
-            last_knife_stab_y: 0.0,
-            special_ammo: 3,
-            using_special: false,
-            special_thrown: false,
-        },
-        Transform::from_xyz(player_pos.x, player_pos.y + SPRITE_OFFSET_Y, 0.0),
-    ));
-    let sdef = bro_defs::BROS[35].special;
-    assert_eq!(sdef.class, "Chakram");
-    let cdef = chakram_def(sdef);
-    let chakram = app
-        .world_mut()
-        .spawn((
-            Bullet {
-                vel: Vec2::new(140.0, 0.0),
-                life: cdef.life,
-                anim_time: 0.5,
-                def: cdef,
-                pierce_left: 6,
-                hit_cooldown: 0.0,
-            },
-            Transform::from_xyz(player_pos.x + 60.0, player_pos.y + 6.0, 0.0),
-            Sprite::default(),
-        ))
-        .id();
-    app.update();
-    let bullet = app.world().get::<Bullet>(chakram).expect("chakram alive");
-    assert!(
-        bullet.vel.x < 0.0,
-        "returns left toward Xebro: {:?}",
-        bullet.vel
-    );
-    for _ in 0..40 {
-        app.update();
+    let mut app = bro_app(35);
+    assert_eq!(bro_defs::BROS[35].special.class, "Chakram");
+    assert_eq!(player_ammo(&mut app), 1);
+
+    // Build a floor (row 0, already solid), wall (col 5, rows 1..=2), and
+    // ceiling (row 2, cols 2..=5) so the Chakram bounces off floor and wall,
+    // reverses direction, and returns to Xebro (`Chakram.cs:294-384`).
+    {
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        for row in &mut grid.cells[1..=2] {
+            row[5] = 2;
+        }
+        grid.cells[2][2..=5].fill(2);
     }
-    assert!(app.world().get_entity(chakram).is_err(), "caught on return");
+
+    // Throw through input (`Xebro.UseSpecial` / `ThrowChakram`, `Xebro.cs:465-490`).
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+
+    let mut saw_floor_bounce = false;
+    let mut saw_wall_bounce = false;
+    let mut max_bounces = 0u8;
+    let mut caught = false;
+
+    for _ in 0..120 {
+        step_app(&mut app, PlayerInput::default());
+        let mut q = app.world_mut().query::<(&Bullet, &ChakramState)>();
+        let mut active = false;
+        for (b, cs) in q.iter(app.world()) {
+            active = true;
+            max_bounces = max_bounces.max(cs.bounces);
+            if cs.bounces >= 1 && b.vel.y > 0.0 {
+                saw_floor_bounce = true;
+            }
+            if cs.bounces >= 2 && b.vel.x < 0.0 {
+                saw_wall_bounce = true;
+            }
+        }
+        if saw_wall_bounce && !active {
+            caught = true;
+            break;
+        }
+    }
+
+    assert!(saw_floor_bounce, "Chakram must bounce up off the floor");
+    assert!(
+        saw_wall_bounce && max_bounces >= 2,
+        "Chakram must bounce left off the wall (max_bounces={max_bounces})"
+    );
+    assert!(
+        caught,
+        "Chakram must be caught on return (Chakram.cs:369-384)"
+    );
+    // One more tick for `run_frame` to consume `chakram_caught` and restore ammo.
+    step_app(&mut app, PlayerInput::default());
+    assert_eq!(
+        player_ammo(&mut app),
+        1,
+        "caught Chakram must restore Xebro's ammo to 1 (Xebro.cs:492-496)"
+    );
 }
 
 #[test]

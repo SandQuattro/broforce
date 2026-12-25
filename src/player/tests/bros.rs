@@ -7481,6 +7481,7 @@ fn clear_modes_resets_late_roster_state() {
     use crate::player::bros::broheart::{BroheartState, ThrowStance};
     use crate::player::bros::brolander::BrolanderState;
     use crate::player::bros::bronan::{BronanState, SlamPhase, SmashState};
+    use crate::player::bros::xebro::XebroState;
 
     let mut buffs = ActiveSpecialBuffs {
         bronan: BronanState {
@@ -7550,12 +7551,31 @@ fn clear_modes_resets_late_roster_state() {
             leveled_up_trail_count: 7,
             last_zapped: Some(Entity::PLACEHOLDER),
         },
+        xebro: XebroState {
+            gun_frame: 6,
+            gun_counter: 0.02,
+            flipping: true,
+            flip_frame: 12,
+            flip_counter: 0.01,
+            chakram_out: true,
+            chakram_caught: true,
+            flip_melee: true,
+            has_flipped: true,
+            flip_press_window: 0.15,
+            has_hit_with_slice: true,
+            has_hit_with_wall: true,
+            has_played_attack_hit_sound: true,
+            was_grounded: true,
+            prev_vel_y: 120.0,
+            flip_speed_mult: 1.33,
+        },
         ..Default::default()
     };
     buffs.clear_modes();
     assert_eq!(buffs.bronan, BronanState::default());
     assert_eq!(buffs.broheart, BroheartState::default());
     assert_eq!(buffs.brolander, BrolanderState::default());
+    assert_eq!(buffs.xebro, XebroState::default());
 }
 
 fn brolander_swing_kill(app: &mut App, pos: Vec2, hp: i32) {
@@ -7850,5 +7870,214 @@ fn brolander_quickening_drains_while_held() {
     assert!(
         !app.world().get::<Player>(pe).unwrap().using_special,
         "releasing Special must end Quickening within 0.1 s"
+    );
+}
+
+#[test]
+fn xebro_sword_reaches_thirty_two_pixels_without_projectile() {
+    let mut app = bro_app(35);
+    run_for(&mut app, 0.1, PlayerInput::default());
+
+    let p0 = player_state(&mut app).0;
+    let wall_col = ((p0.x + 32.0) / TILE).round() as usize;
+    let wall_row = 1usize;
+    app.world_mut().resource_mut::<TerrainGrid>().cells[wall_row][wall_col] = 2;
+    app.world_mut().resource_mut::<TerrainHealth>().hp[wall_row][wall_col] = 10;
+
+    let mut saw_visible_bullet = false;
+    // Frame 0: press Fire to start sword swing (`gunFrame = 8`, step `0.04 s`,
+    // `Xebro.cs:135, 499-531`).
+    step_app(
+        &mut app,
+        PlayerInput {
+            fire_just_pressed: true,
+            fire_held: true,
+            ..Default::default()
+        },
+    );
+    saw_visible_bullet |= !bullets(&mut app).is_empty();
+
+    // 8 more frames (~0.133 s after press, still < 0.16 s): no damage yet (`Xebro.cs:528`).
+    for _ in 0..8 {
+        step_app(&mut app, PlayerInput::default());
+        saw_visible_bullet |= !bullets(&mut app).is_empty();
+    }
+    let hp_early = app.world().resource::<TerrainHealth>().hp[wall_row][wall_col];
+    assert_eq!(
+        hp_early, 10,
+        "sword must deal no wall damage before 0.16 s (Xebro.cs:499-531)"
+    );
+
+    // Finish the swing (~0.35 s more): wall at +32 px loses exactly 4 hp
+    // (`Xebro.prefab groundSwordDamage = 4`, `Xebro.cs:606-611`).
+    for _ in 0..22 {
+        step_app(&mut app, PlayerInput::default());
+        saw_visible_bullet |= !bullets(&mut app).is_empty();
+    }
+    let hp_after = app.world().resource::<TerrainHealth>().hp[wall_row][wall_col];
+    assert_eq!(
+        hp_after, 6,
+        "wall cell at +32 px must lose 4 hp on one swing (Xebro.cs:606-611, got hp={hp_after})"
+    );
+    assert!(
+        !saw_visible_bullet,
+        "Xebro sword swing must not spawn any visible projectile (Xebro.cs:627)"
+    );
+}
+
+#[test]
+fn xebro_chakram_flies_diagonally_down_and_catch_returns_ammo() {
+    let mut app = bro_app(35);
+    assert_eq!(
+        player_ammo(&mut app),
+        1,
+        "Xebro starts with 1 Chakram (Xebro.prefab originalSpecialAmmo = 1)"
+    );
+
+    // Enclosed wall at col 5 and ceiling at row 2 so the bounced Chakram returns cleanly.
+    {
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        for row in &mut grid.cells[1..=2] {
+            row[5] = 2;
+        }
+        grid.cells[2][2..=5].fill(2);
+    }
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+
+    let mut first_vel: Option<Vec2> = None;
+    let mut saw_zero_ammo = false;
+    for _ in 0..25 {
+        step_app(&mut app, PlayerInput::default());
+        if player_ammo(&mut app) == 0 {
+            saw_zero_ammo = true;
+        }
+        if first_vel.is_none() {
+            for (b, _) in bullets(&mut app) {
+                if b.def.class == "Chakram" {
+                    first_vel = Some(b.vel);
+                    break;
+                }
+            }
+        }
+    }
+    assert!(
+        saw_zero_ammo,
+        "throwing Chakram must consume ammo from 1 to 0 (Xebro.cs:469)"
+    );
+    let vel = first_vel.expect("Chakram projectile must spawn on Special");
+    assert!(
+        vel.x > 0.0 && vel.y < 0.0 && (vel.x.abs() - vel.y.abs()).abs() < 1.0,
+        "first Chakram velocity must fly diagonally down-right with equal |vx| and |vy|, got {vel:?} (Xebro.cs:484-485)"
+    );
+
+    // Wait for bounce-back and catch (`Chakram.cs:369-384`, `Xebro.cs:492-496`).
+    run_for(&mut app, 1.5, PlayerInput::default());
+    let still_flying = bullets(&mut app)
+        .into_iter()
+        .any(|(b, _)| b.def.class == "Chakram");
+    assert!(!still_flying, "Chakram must be despawned once caught");
+    assert_eq!(
+        player_ammo(&mut app),
+        1,
+        "catching the Chakram must return ammo to 1 (Xebro.cs:494)"
+    );
+}
+
+#[test]
+fn xebro_fire_with_direction_starts_flip_and_melee_flips_while_chakram_is_out() {
+    // Part 1: Fire + direction starts the flip attack (`Xebro.cs:161-165, 250-372`).
+    let mut app = bro_app(35);
+    run_for(&mut app, 0.1, PlayerInput::default());
+
+    let mut saw_flipping = false;
+    let mut max_feet_y = 0.0_f32;
+    let mut saw_row_10 = false;
+    for i in 0..32 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                move_x: 1.0,
+                fire_just_pressed: i == 0,
+                fire_held: i == 0,
+                ..Default::default()
+            },
+        );
+        if buffs(&app).xebro.flipping {
+            saw_flipping = true;
+            let row = {
+                let mut q = app.world_mut().query_filtered::<&Sprite, With<Player>>();
+                let rect = q.single(app.world()).unwrap().rect.unwrap();
+                (rect.min.y / BODY_SIZE).round() as usize
+            };
+            if row == 10 {
+                saw_row_10 = true;
+            }
+        }
+        max_feet_y = max_feet_y.max(player_state(&mut app).0.y);
+    }
+    assert!(saw_flipping, "Fire + direction must enter flip attack");
+    assert!(
+        max_feet_y > 20.0,
+        "flip attack must lift feet above 20 px (got {max_feet_y:.2})"
+    );
+    assert!(saw_row_10, "flip attack body cell must use row 10");
+
+    // Part 2: While Chakram is out, melee starts the flip attack (`Xebro.cs:488`).
+    let mut app2 = bro_app(35);
+    step_app(
+        &mut app2,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    run_for(&mut app2, 0.30, PlayerInput::default());
+    assert!(
+        buffs(&app2).xebro.chakram_out,
+        "Chakram must be marked out after throw"
+    );
+
+    let mut melee_saw_flipping = false;
+    let mut melee_max_y = 0.0_f32;
+    let mut melee_saw_row_10 = false;
+    for i in 0..32 {
+        step_app(
+            &mut app2,
+            PlayerInput {
+                melee_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        if buffs(&app2).xebro.flipping {
+            melee_saw_flipping = true;
+            let row = {
+                let mut q = app2.world_mut().query_filtered::<&Sprite, With<Player>>();
+                let rect = q.single(app2.world()).unwrap().rect.unwrap();
+                (rect.min.y / BODY_SIZE).round() as usize
+            };
+            if row == 10 {
+                melee_saw_row_10 = true;
+            }
+        }
+        melee_max_y = melee_max_y.max(player_state(&mut app2).0.y);
+    }
+    assert!(
+        melee_saw_flipping,
+        "melee while Chakram is out must start the flip attack (Xebro.cs:488)"
+    );
+    assert!(
+        melee_max_y > 20.0,
+        "melee flip while Chakram is out must lift feet above 20 px (got {melee_max_y:.2})"
+    );
+    assert!(
+        melee_saw_row_10,
+        "melee flip while Chakram is out must use row 10"
     );
 }

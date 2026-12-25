@@ -140,6 +140,8 @@ pub use bros::rambro::RambroFragGrenade;
 pub use bros::rambro::RambroKnifeStance;
 #[cfg(test)]
 pub use bros::snake::{SnakeHoloDance, SnakeHoloGhost};
+#[cfg(test)]
+pub use bros::xebro::ChakramState;
 pub use bros::{ShockWaveState, StrikeBox, StrikeHit, StrikeHits};
 pub use specials::{
     BarrelExplosion, BroSpecialKind, Explosion, FlashStun, FreezePulse, HologramDecoy,
@@ -386,6 +388,8 @@ pub struct ActiveSpecialBuffs {
     pub broheart: bros::broheart::BroheartState,
     /// `Brolander` (31) sword swings, kill-powered Quickening, and resurrection state.
     pub brolander: bros::brolander::BrolanderState,
+    /// `Xebro` (35) sword swings, flip attack, and Chakram catch/out state.
+    pub xebro: bros::xebro::XebroState,
 }
 
 impl ActiveSpecialBuffs {
@@ -538,6 +542,7 @@ impl ActiveSpecialBuffs {
         self.bronan = Default::default();
         self.broheart = Default::default();
         self.brolander = Default::default();
+        self.xebro = Default::default();
     }
 }
 

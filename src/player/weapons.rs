@@ -68,35 +68,10 @@ pub(super) fn toll_broad_pellets(facing: f32) -> Vec<(Vec2, i32)> {
         .collect()
 }
 
-pub(super) fn chakram_def(sdef: bro_defs::SpecialDef) -> bro_defs::ProjectileDef {
-    bro_defs::ProjectileDef {
-        class: "Chakram",
-        sprite: sdef.sprite,
-        frame_w: sdef.frame_w,
-        frame_h: sdef.frame_h,
-        frames: sdef.frames,
-        draw_w: sdef.draw_w,
-        draw_h: sdef.draw_h,
-        damage: sdef.damage,
-        life: 1.2,
-        size: 5.0,
-        affect_scenery: false,
-        wide: true,
-        horizontal: false,
-        explode_range: 0.0,
-        gravity: 0.0,
-        bounce_x: 0.0,
-        bounce_y: 0.0,
-        friction: 0.0,
-        max_penetrations: 6,
-    }
-}
-
 #[derive(SystemParam)]
 pub struct ShotEnv<'w> {
     pub cutscene: Option<Res<'w, CutsceneState>>,
     pub fail: Option<Res<'w, crate::flow::MissionFail>>,
-    #[allow(dead_code)]
     pub buffs: Option<ResMut<'w, ActiveSpecialBuffs>>,
 }
 
@@ -104,7 +79,7 @@ pub struct ShotEnv<'w> {
 pub fn update_bullets(
     mut commands: Commands,
     time: Res<Time>,
-    env: ShotEnv,
+    mut env: ShotEnv,
     mut grid: ResMut<TerrainGrid>,
     mut terrain_hp: Option<ResMut<TerrainHealth>>,
     mut dirty: Option<ResMut<crate::terrain::TerrainDirty>>,
@@ -130,7 +105,10 @@ pub fn update_bullets(
             Option<&mut super::bros::brodell::BombardmentRocket>,
             super::bros::BroShotQuery,
         )>,
-        Query<&Transform, Or<(With<crate::doodads::Mook>, With<crate::doodads::PureEvil>)>>,
+        Query<
+            (&Transform, Option<&mut crate::doodads::MookExtra>),
+            Or<(With<crate::doodads::Mook>, With<crate::doodads::PureEvil>)>,
+        >,
         Query<(&Transform, Option<&PlayerLife>), With<Player>>,
     )>,
 ) {
@@ -144,13 +122,15 @@ pub fn update_bullets(
     let targets: Vec<Vec2> = set
         .p1()
         .iter()
-        .map(|tf| tf.translation.truncate() - Vec2::new(0.0, 5.5))
+        .map(|(tf, _)| tf.translation.truncate() - Vec2::new(0.0, 5.5))
         .collect();
-    let player_pos: Option<Vec2> = set
+    let player_feet: Option<Vec2> = set
         .p2()
         .iter()
         .find(|(_, life)| life.is_none_or(|l| !l.dead))
-        .map(|(tf, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y - 6.5));
+        .map(|(tf, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y));
+    let player_pos: Option<Vec2> = player_feet.map(|f| f + Vec2::new(0.0, 6.5));
+    let mut chakram_panic_positions: Vec<Vec2> = Vec::new();
     for (
         entity,
         mut bullet,
@@ -162,11 +142,48 @@ pub fn update_bullets(
         mut brommando_rocket,
         mut drunk_state,
         mut bombardment_rocket,
-        (strike_box, mut shock_wave),
+        (strike_box, mut shock_wave, mut chakram_state),
     ) in &mut set.p0()
     {
         if strike_box.is_some() {
             commands.entity(entity).try_despawn();
+            continue;
+        }
+        if let Some(cs) = chakram_state.as_deref_mut() {
+            // `Xebro.Death` / `OnDisable` (`Xebro.cs:62-75, 588-599`): kill active
+            // Chakram when Xebro dies or is swapped out (`chakram_out == false`).
+            let owner_feet = if env.buffs.as_deref().is_some_and(|b| !b.xebro.chakram_out) {
+                None
+            } else {
+                player_feet
+            };
+            match super::bros::xebro::step_chakram(
+                &mut bullet,
+                cs,
+                &mut transform,
+                &mut sprite,
+                &grid,
+                owner_feet,
+                world_size,
+                &mut sfx,
+                &mut vfx,
+                dt,
+            ) {
+                super::bros::ShotOutcome::Keep => {
+                    if cs.hidden_for <= 0.0 {
+                        chakram_panic_positions.push(transform.translation.truncate());
+                    }
+                }
+                super::bros::ShotOutcome::Despawn => {
+                    commands.entity(entity).try_despawn();
+                }
+                super::bros::ShotOutcome::Caught => {
+                    if let Some(b) = env.buffs.as_deref_mut() {
+                        b.xebro.chakram_caught = true;
+                    }
+                    commands.entity(entity).try_despawn();
+                }
+            }
             continue;
         }
         if let Some(sticky) = sachel.as_deref_mut() {
@@ -250,13 +267,9 @@ pub fn update_bullets(
                 emit_vfx(&mut vfx, VfxEvent::RocketSmoke { pos: prev + back });
             }
         }
-        if matches!(def.class, "Chakram" | "Boomerang") {
-            let turn_at = if def.class == "Boomerang" { 0.38 } else { 0.45 };
-            let ret_speed = if def.class == "Boomerang" {
-                240.0
-            } else {
-                200.0
-            };
+        if def.class == "Boomerang" {
+            let turn_at = 0.38;
+            let ret_speed = 240.0;
             if bullet.anim_time < turn_at {
                 let speed = (bullet.vel.length() + 400.0 * dt).min(ret_speed);
                 let dir = bullet.vel.normalize_or_zero();
@@ -622,6 +635,22 @@ pub fn update_bullets(
                 }
             }
             commands.entity(entity).try_despawn();
+        }
+    }
+    if !chakram_panic_positions.is_empty() {
+        let r2 =
+            super::bros::xebro::CHAKRAM_PANIC_RADIUS * super::bros::xebro::CHAKRAM_PANIC_RADIUS;
+        for (tf, extra) in &mut set.p1() {
+            let Some(mut ex) = extra else {
+                continue;
+            };
+            let mpos = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y - 8.0);
+            for &cpos in &chakram_panic_positions {
+                if mpos.distance_squared(cpos) <= r2 {
+                    ex.panic = ex.panic.max(1.0);
+                    ex.panic_dir = if mpos.x >= cpos.x { 1.0 } else { -1.0 };
+                }
+            }
         }
     }
 }
