@@ -53,30 +53,30 @@ pub fn special_kind(def: &BroDef) -> BroSpecialKind {
         0 | 2 | 3 | 4 | 9 | 21 | 32 | 36 | 39 | 46 | 47 => BroSpecialKind::Grenade,
         1 | 33 | 44 => BroSpecialKind::DrunkRocketBarrage, // Brommando, TankBro, BroCaesar
         5 => BroSpecialKind::TurkeyBomb,                   // MacBrover: explosive TURKEY decoy
-        6 | 24 | 30 | 34 | 45 => BroSpecialKind::KatanaDash, // Brade, TheBrode, Broden, BroLee, BroctorDeath
-        7 => BroSpecialKind::RemoteRocket,                   // BroDredd: rocket_dredd homing
-        8 => BroSpecialKind::Neuralyzer,                     // BroInBlack (Brononymous): Neuralyzer
-        10 => BroSpecialKind::MetalMode,                     // Brominator: T-800 Metal Mode
-        11 => BroSpecialKind::LockOnVolley,                  // Brobocop: Auto-lock burst
-        12 => BroSpecialKind::IndianaRevolver, // Indiana: Revolver fan + indierope whip
-        13 => BroSpecialKind::ChainsawRampage, // Ash: Chainsaw Rampage
+        6 | 24 | 30 | 34 => BroSpecialKind::KatanaDash,    // Brade, TheBrode, Broden, BroLee
+        7 => BroSpecialKind::RemoteRocket,                 // BroDredd: rocket_dredd homing
+        8 => BroSpecialKind::Neuralyzer,                   // BroInBlack (Brononymous): Neuralyzer
+        10 => BroSpecialKind::MetalMode,                   // Brominator: T-800 Metal Mode
+        11 => BroSpecialKind::LockOnVolley,                // Brobocop: Auto-lock burst
+        12 => BroSpecialKind::IndianaRevolver,             // Indiana: Revolver fan + indierope whip
+        13 => BroSpecialKind::ChainsawRampage,             // Ash: Chainsaw Rampage
         14 => BroSpecialKind::BulletReturnZone, // Anderbro (Nebro): Reflect enemy bullets
-        15 => BroSpecialKind::SummonTwinBro,   // Boondock: Billy Connolly twin burst
-        16 | 42 => BroSpecialKind::MacheteFan, // Brochete (6) & LeeBroxmas (4)
-        18 | 29 => BroSpecialKind::FlameWall,  // Ellen Ripbro & The Brofessional
-        19 => BroSpecialKind::TimeSlow,        // TimeBro: Bullet Time
+        15 => BroSpecialKind::SummonTwinBro,    // Boondock: Billy Connolly twin burst
+        16 | 42 => BroSpecialKind::MacheteFan,  // Brochete (6) & LeeBroxmas (4)
+        18 | 29 => BroSpecialKind::FlameWall,   // Ellen Ripbro & The Brofessional
+        19 => BroSpecialKind::TimeSlow,         // TimeBro: Bullet Time
         20 => BroSpecialKind::SuperSoldierSerum, // Broniversal: Serum + ReviveBlast
         22 => BroSpecialKind::SomersaultRocket, // Cherry Broling: Flip + RocketGrenade
-        23 => BroSpecialKind::Boomerang,       // BroMax: Boomerang return & catch
-        25 => BroSpecialKind::SpyGadgets,      // DoubleBroSeven: 4 cycling gadgets
-        26 => BroSpecialKind::StealthCloak,    // Brodator: Stealth + Shoulder Plasma
-        27 => BroSpecialKind::JetpackBlastOff, // Brocketeer: Jetpack + FlameWall
-        35 => BroSpecialKind::Chakram,         // Xebro: Chakram boomerang
-        37 => BroSpecialKind::RemoteSniper,    // Burt Brommer: Guided Remote Bullet
-        38 => BroSpecialKind::TeleFrag,        // Seth Brondle: TeleFrag teleport
+        23 => BroSpecialKind::Boomerang,        // BroMax: Boomerang return & catch
+        25 => BroSpecialKind::SpyGadgets,       // DoubleBroSeven: 4 cycling gadgets
+        26 => BroSpecialKind::StealthCloak,     // Brodator: Stealth + Shoulder Plasma
+        27 => BroSpecialKind::JetpackBlastOff,  // Brocketeer: Jetpack + FlameWall
+        35 => BroSpecialKind::Chakram,          // Xebro: Chakram boomerang
+        37 => BroSpecialKind::RemoteSniper,     // Burt Brommer: Guided Remote Bullet
+        38 => BroSpecialKind::TeleFrag,         // Seth Brondle: TeleFrag teleport
         40 => BroSpecialKind::MariachiSerenade, // Desperabro: Guitar serenade + barrage
-        41 => BroSpecialKind::StickySwarm,     // Broney Ross: 3-sticky-grenade swarm
-        43 => BroSpecialKind::RcBuggy,         // Bronnar Jensen: Dolph RC explosive car
+        41 => BroSpecialKind::StickySwarm,      // Broney Ross: 3-sticky-grenade swarm
+        43 => BroSpecialKind::RcBuggy,          // Bronnar Jensen: Dolph RC explosive car
         _ => BroSpecialKind::Grenade,
     }
 }
@@ -197,7 +197,8 @@ pub fn update_special_retriggers(
     let def_id = active_bro.map(|a| a.0.id).unwrap_or(0);
     // `TestVanDammeAnim.PressHighFiveMelee` -> `ThrowBackGrenade`: knife/kick/whip/bat bros
     // kick/throw a nearby live grenade within 20 px instead of slashing air.
-    if matches!(def_id, 0 | 1 | 3 | 4 | 9) && input.melee_just_pressed {
+    if (super::bros::uses_knife(def_id) || matches!(def_id, 3 | 4 | 9)) && input.melee_just_pressed
+    {
         let player_info = set
             .p0()
             .single()
@@ -564,8 +565,11 @@ pub fn update_special_buffs(
     }
 
     // Anderbro (`Nebro`) ReturnZone, Brolander Quickening deflect (half 48 at
-    // `(X, Y+24)`), OR Brade/Anderbro/Bronan/Indiana melee/whip bullet deflection:
-    if b.return_zone_timer > 0.0 || b.deflect_timer > 0.0 || b.brolander.zapping {
+    // `(X, Y+24)`), BrocSnipes deflect (10 px / 16 px during dash at `(X+6*dir, Y+6)`),
+    // OR Brade/Anderbro/Bronan/Indiana melee/whip bullet deflection:
+    let broc_dash = b.broc_snipes.combo.dash.active;
+    let is_broc = active_bro.as_deref().is_some_and(|a| a.0.id == 45);
+    if b.return_zone_timer > 0.0 || b.deflect_timer > 0.0 || b.brolander.zapping || broc_dash {
         let is_zone = b.return_zone_timer > 0.0;
         let is_quickening = !is_zone && b.brolander.zapping;
         let use_custom_deflect = !is_zone && !is_quickening && b.whip_deflect_half > 0.0;
@@ -573,6 +577,8 @@ pub fn update_special_buffs(
             player_pos + Vec2::new(0.0, 9.0)
         } else if is_quickening {
             player_pos + Vec2::new(0.0, 24.0)
+        } else if broc_dash || is_broc {
+            player_pos + Vec2::new(facing * 6.0, 6.0)
         } else if use_custom_deflect {
             b.whip_deflect_center
         } else {
@@ -582,6 +588,10 @@ pub fn update_special_buffs(
             72.0
         } else if is_quickening {
             48.0
+        } else if broc_dash {
+            16.0
+        } else if is_broc {
+            10.0
         } else if use_custom_deflect {
             b.whip_deflect_half + 8.0
         } else {
@@ -1600,7 +1610,7 @@ pub(super) fn execute_special_release(
                 }
                 BroSpecialKind::KatanaDash => {
                     // Brade (6), TheBrode (24 Five-Point Palm), Broden (30 Lightning Dash),
-                    // BroLee (34 directional flurry kick), BroctorDeath (45 Knife Dash).
+                    // BroLee (34 directional flurry kick).
                     emit_sfx(&mut fb.sfx, Sfx::Melee);
                     let dash_speed = if def.id == 30 { 440.0 } else { 410.0 };
                     let dy = if def.id == 34 && input.move_y.abs() > 0.1 {

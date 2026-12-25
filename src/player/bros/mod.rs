@@ -22,6 +22,7 @@ pub mod ash;
 pub mod boondock;
 pub mod brade;
 pub mod brobocop;
+pub mod broc_snipes;
 pub mod brochete;
 pub mod brodell;
 pub mod brohard;
@@ -360,6 +361,12 @@ pub(crate) struct GunLook {
     pub hidden: bool,
 }
 
+/// Returns `true` for bros that reuse the 3-stance `BroBase` combat knife
+/// (`rambro::*_knife_*`).
+pub(crate) fn uses_knife(id: usize) -> bool {
+    matches!(id, 0 | 1 | 45)
+}
+
 /// Called each live frame before input is applied (passive timers, Fire-to-cancel).
 pub(crate) fn run_frame(ctx: &mut BroCtx) {
     match ctx.def.id {
@@ -367,6 +374,7 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
         28 => broheart::run_frame(ctx),
         31 => brolander::run_frame(ctx),
         35 => xebro::run_frame(ctx),
+        45 => broc_snipes::run_frame(ctx),
         _ => {}
     }
 }
@@ -377,6 +385,7 @@ pub(crate) fn input_locked(id: usize, b: &ActiveSpecialBuffs) -> bool {
     match id {
         17 => bronan::input_locked(b),
         31 => brolander::input_locked(b),
+        45 => broc_snipes::input_locked(b),
         _ => false,
     }
 }
@@ -396,6 +405,7 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
         28 => broheart::run_movement(ctx, run_speed),
         31 => brolander::run_movement(ctx, run_speed),
         35 => xebro::run_movement(ctx, run_speed),
+        45 => broc_snipes::run_movement(ctx, run_speed),
         _ => Motion::default(),
     }
 }
@@ -407,6 +417,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         28 => broheart::run_primary(ctx),
         31 => brolander::run_primary(ctx),
         35 => xebro::run_primary(ctx),
+        45 => broc_snipes::run_primary(ctx),
         _ => false,
     }
 }
@@ -431,6 +442,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
         28 => broheart::run_special(ctx),
         31 => brolander::run_special(ctx),
         35 => xebro::run_special(ctx),
+        45 => broc_snipes::run_special(ctx),
         _ => false,
     }
 }
@@ -467,6 +479,7 @@ pub(crate) fn body_look(id: usize, b: &ActiveSpecialBuffs, _player: &Player) -> 
         28 => broheart::body_look(b),
         31 => brolander::body_look(b),
         35 => xebro::body_look(b),
+        45 => broc_snipes::body_look(b),
         _ => None,
     }
 }
@@ -478,6 +491,7 @@ pub(crate) fn gun_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Op
         28 => Some(broheart::gun_look(b, player)),
         31 => Some(brolander::gun_look(b, player)),
         35 => Some(xebro::gun_look(b, player)),
+        45 => Some(broc_snipes::gun_look(b, player)),
         _ => None,
     }
 }
@@ -489,6 +503,7 @@ pub(crate) fn run_dead(ctx: &mut BroCtx) {
         28 => broheart::run_dead(ctx),
         31 => brolander::run_dead(ctx),
         35 => xebro::run_dead(ctx),
+        45 => broc_snipes::run_dead(ctx),
         _ => {}
     }
 }

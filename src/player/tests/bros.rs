@@ -7478,6 +7478,7 @@ fn broheart_freedom_panics_mooks_for_six_point_seven_seconds() {
 
 #[test]
 fn clear_modes_resets_late_roster_state() {
+    use crate::player::bros::broc_snipes::{AttackDir, BrocCombo, BrocSnipesState, DashState};
     use crate::player::bros::broheart::{BroheartState, ThrowStance};
     use crate::player::bros::brolander::BrolanderState;
     use crate::player::bros::bronan::{BronanState, SlamPhase, SmashState};
@@ -7569,6 +7570,40 @@ fn clear_modes_resets_late_roster_state() {
             prev_vel_y: 120.0,
             flip_speed_mult: 1.33,
         },
+        broc_snipes: BrocSnipesState {
+            combo: BrocCombo {
+                attack: Some(AttackDir::Up),
+                attack_frame: 3,
+                attack_counter: 0.02,
+                has_attacked: [true, true, true],
+                queued: true,
+                gun_frame: 4,
+                gun_counter: 0.01,
+                x_extra: 90.0,
+                sprite_row: 6,
+                pause: 0.1,
+                dash: DashState {
+                    active: true,
+                    time: 0.3,
+                    tick: 0.02,
+                    lock_y: 48.0,
+                    target: Some(Entity::PLACEHOLDER),
+                    cooldown: 0.4,
+                    flip_frame: Some(7),
+                },
+                attack_has_hit: true,
+                has_hit_with_slice: true,
+                has_hit_with_wall: true,
+                has_played_attack_hit_sound: true,
+                deflect_energy: 0.3,
+                deflect_counter: 0.2,
+                was_grounded: true,
+                prev_vel_y: 120.0,
+                flip_counter: 0.01,
+                dash_frame: 5,
+                dash_frame_counter: 0.01,
+            },
+        },
         ..Default::default()
     };
     buffs.clear_modes();
@@ -7576,6 +7611,7 @@ fn clear_modes_resets_late_roster_state() {
     assert_eq!(buffs.broheart, BroheartState::default());
     assert_eq!(buffs.brolander, BrolanderState::default());
     assert_eq!(buffs.xebro, XebroState::default());
+    assert_eq!(buffs.broc_snipes, BrocSnipesState::default());
 }
 
 fn brolander_swing_kill(app: &mut App, pos: Vec2, hp: i32) {
@@ -8079,5 +8115,359 @@ fn xebro_fire_with_direction_starts_flip_and_melee_flips_while_chakram_is_out() 
     assert!(
         melee_saw_row_10,
         "melee flip while Chakram is out must use row 10"
+    );
+}
+
+#[test]
+fn broc_snipes_each_direction_has_its_own_hit_box() {
+    use crate::doodads::MookCorpse;
+
+    fn lift_above_floor(app: &mut App, target_y: f32) -> Vec2 {
+        for i in 0..30 {
+            step_app(
+                app,
+                PlayerInput {
+                    jump_just_pressed: i == 0,
+                    jump_held: true,
+                    ..Default::default()
+                },
+            );
+            let p = player_state(app).0;
+            if p.y >= target_y {
+                return p;
+            }
+        }
+        player_state(app).0
+    }
+
+    fn assert_force_close(got: Vec2, want: Vec2, label: &str) {
+        let tol_x = (want.x.abs() * 0.05).max(1.0);
+        let tol_y = (want.y.abs() * 0.05).max(1.0);
+        assert!(
+            (got.x - want.x).abs() <= tol_x && (got.y - want.y).abs() <= tol_y,
+            "{label}: expected corpse force ~{want:?} (±5%), got {got:?}"
+        );
+    }
+
+    let mut forces: Vec<Vec2> = Vec::new();
+
+    // 1) Neutral (`BrocSnipes.cs:70-112, 169-179`): hit centre (+10, +6.5), force (420, 360).
+    {
+        let mut app = bro_app(45);
+        app.insert_resource(crate::DoodadSprites::default());
+        let p = lift_above_floor(&mut app, 48.0);
+        let mook = spawn_mook(&mut app, p + Vec2::new(10.0, 6.5), 1);
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_just_pressed: true,
+                fire_held: true,
+                ..Default::default()
+            },
+        );
+        assert!(
+            app.world().get_entity(mook).is_err(),
+            "Neutral slash must kill Mook at (+10, +6.5) (BrocSnipes.cs:76, 169)"
+        );
+        let corpse = app
+            .world_mut()
+            .query::<&MookCorpse>()
+            .iter(app.world())
+            .next()
+            .expect("Neutral slash must spawn MookCorpse");
+        assert_force_close(corpse.vel, Vec2::new(420.0, 360.0), "Neutral");
+        forces.push(corpse.vel);
+    }
+
+    // 2) Up (`BrocSnipes.cs:234-255, 350-369`): hit centre (+6, +12), force (80, 1100);
+    //    Mook at (+6, -20) survives.
+    {
+        let mut app = bro_app(45);
+        app.insert_resource(crate::DoodadSprites::default());
+        let p = lift_above_floor(&mut app, 48.0);
+        let victim = spawn_mook(&mut app, p + Vec2::new(6.0, 12.0), 1);
+        let survivor = spawn_mook(&mut app, p + Vec2::new(6.0, -20.0), 1);
+        run_for(
+            &mut app,
+            0.35,
+            PlayerInput {
+                move_y: 1.0,
+                fire_just_pressed: true,
+                fire_held: true,
+                ..Default::default()
+            },
+        );
+        assert!(
+            app.world().get_entity(victim).is_err(),
+            "Up attack must kill Mook at (+6, +12) (BrocSnipes.cs:238)"
+        );
+        assert!(
+            app.world().get_entity(survivor).is_ok(),
+            "Mook with feet at (+6, -20) must survive the Up attack (BrocSnipes.cs:238)"
+        );
+        let corpse = app
+            .world_mut()
+            .query::<&MookCorpse>()
+            .iter(app.world())
+            .next()
+            .expect("Up attack must spawn MookCorpse");
+        assert_force_close(corpse.vel, Vec2::new(80.0, 1100.0), "Up");
+        forces.push(corpse.vel);
+    }
+
+    // 3) Down (`BrocSnipes.cs:260-281, 370-383`): hit centre (+6, +4), force (120, 100);
+    //    Mook at (+6, +22) survives.
+    {
+        let mut app = bro_app(45);
+        app.insert_resource(crate::DoodadSprites::default());
+        let _ = lift_above_floor(&mut app, 48.0);
+        step_app(
+            &mut app,
+            PlayerInput {
+                move_y: -1.0,
+                fire_just_pressed: true,
+                fire_held: true,
+                ..Default::default()
+            },
+        );
+        // Advance through windup frames 0..2 so Mooks are placed at the hero's strike-time feet.
+        run_for(&mut app, 0.12, PlayerInput::default());
+        let p_strike = player_state(&mut app).0;
+        let victim = spawn_mook(&mut app, p_strike + Vec2::new(6.0, 4.0), 1);
+        let survivor = spawn_mook(&mut app, p_strike + Vec2::new(6.0, 22.0), 1);
+        run_for(&mut app, 0.25, PlayerInput::default());
+        assert!(
+            app.world().get_entity(victim).is_err(),
+            "Down attack must kill Mook at (+6, +4) (BrocSnipes.cs:265)"
+        );
+        assert!(
+            app.world().get_entity(survivor).is_ok(),
+            "Mook with feet at (+6, +22) must survive the Down attack (BrocSnipes.cs:265)"
+        );
+        let corpse = app
+            .world_mut()
+            .query::<&MookCorpse>()
+            .iter(app.world())
+            .next()
+            .expect("Down attack must spawn MookCorpse");
+        assert_force_close(corpse.vel, Vec2::new(120.0, 100.0), "Down");
+        forces.push(corpse.vel);
+    }
+
+    // 4) Forward (`BrocSnipes.cs:209-230, 384-420`): hit centre (+7, +7), force (420, 160).
+    {
+        let mut app = bro_app(45);
+        app.insert_resource(crate::DoodadSprites::default());
+        let _ = lift_above_floor(&mut app, 48.0);
+        step_app(
+            &mut app,
+            PlayerInput {
+                move_x: 1.0,
+                fire_just_pressed: true,
+                fire_held: true,
+                ..Default::default()
+            },
+        );
+        run_for(&mut app, 0.12, PlayerInput::default());
+        let p_strike = player_state(&mut app).0;
+        let victim = spawn_mook(&mut app, p_strike + Vec2::new(7.0, 7.0), 1);
+        run_for(&mut app, 0.25, PlayerInput::default());
+        assert!(
+            app.world().get_entity(victim).is_err(),
+            "Forward attack must kill Mook at (+7, +7) (BrocSnipes.cs:212)"
+        );
+        let corpse = app
+            .world_mut()
+            .query::<&MookCorpse>()
+            .iter(app.world())
+            .next()
+            .expect("Forward attack must spawn MookCorpse");
+        assert_force_close(corpse.vel, Vec2::new(420.0, 160.0), "Forward");
+        forces.push(corpse.vel);
+    }
+
+    for i in 0..forces.len() {
+        for j in (i + 1)..forces.len() {
+            assert!(
+                forces[i].distance(forces[j]) > 10.0,
+                "all four directional forces must differ: {:?} vs {:?}",
+                forces[i],
+                forces[j]
+            );
+        }
+    }
+}
+
+#[test]
+fn broc_snipes_directional_attack_works_once_until_landing() {
+    fn player_vy(app: &mut App) -> f32 {
+        app.world_mut()
+            .query::<&Player>()
+            .single(app.world())
+            .unwrap()
+            .vel
+            .y
+    }
+
+    let mut app = bro_app(45);
+    // Jump into the air.
+    run_for(
+        &mut app,
+        0.15,
+        PlayerInput {
+            jump_just_pressed: true,
+            jump_held: true,
+            ..Default::default()
+        },
+    );
+    assert!(
+        !player_state(&mut app).1,
+        "hero must be airborne before first Up attack"
+    );
+
+    // First Up press in air raises vy to ~240 on strike frame 2 (`BrocSnipes.cs:513`).
+    let mut first_peak_vy = f32::NEG_INFINITY;
+    for i in 0..16 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                move_y: 1.0,
+                fire_just_pressed: i == 0,
+                fire_held: i == 0,
+                ..Default::default()
+            },
+        );
+        first_peak_vy = first_peak_vy.max(player_vy(&mut app));
+    }
+    assert!(
+        first_peak_vy >= 200.0,
+        "first Up attack in air must boost vy to ~240, got {first_peak_vy:.1} (BrocSnipes.cs:513)"
+    );
+
+    // Finish first Up attack while still airborne (10 frames ~0.50 s total; 0.27 s already elapsed).
+    run_for(&mut app, 0.30, PlayerInput::default());
+    let vy_before_second = player_vy(&mut app);
+    let grounded_mid = player_state(&mut app).1;
+    assert!(
+        !grounded_mid,
+        "hero must still be airborne before second Up press"
+    );
+
+    // Second Up press in the same jump must NOT raise vy again (`BrocSnipes.cs:350`).
+    let mut prev_vy = vy_before_second;
+    for i in 0..16 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                move_y: 1.0,
+                fire_just_pressed: i == 0,
+                fire_held: i == 0,
+                ..Default::default()
+            },
+        );
+        let grounded = player_state(&mut app).1;
+        let vy = player_vy(&mut app);
+        if grounded {
+            break;
+        }
+        assert!(
+            vy <= prev_vy + 1.0,
+            "second Up press in air must not raise vy (prev={prev_vy:.1}, now={vy:.1})"
+        );
+        prev_vy = vy;
+    }
+
+    // Land on the floor (`StopAirDashing` resets `hasAttackedUpwards`, `BrocSnipes.cs:552-557`).
+    for _ in 0..90 {
+        step_app(&mut app, PlayerInput::default());
+        if player_state(&mut app).1 {
+            break;
+        }
+    }
+    assert!(player_state(&mut app).1, "hero must have landed");
+
+    // Jump again and confirm Up attack raises vy once more.
+    run_for(
+        &mut app,
+        0.15,
+        PlayerInput {
+            jump_just_pressed: true,
+            jump_held: true,
+            ..Default::default()
+        },
+    );
+    let mut after_land_peak_vy = f32::NEG_INFINITY;
+    for i in 0..16 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                move_y: 1.0,
+                fire_just_pressed: i == 0,
+                fire_held: i == 0,
+                ..Default::default()
+            },
+        );
+        after_land_peak_vy = after_land_peak_vy.max(player_vy(&mut app));
+    }
+    assert!(
+        after_land_peak_vy >= 200.0,
+        "after landing, Up attack must raise vy again (got {after_land_peak_vy:.1})"
+    );
+}
+
+#[test]
+fn broc_snipes_impale_dash_carries_first_mook() {
+    let mut app = bro_app(45);
+    step_app(&mut app, PlayerInput::default());
+
+    let start_pos = player_state(&mut app).0;
+    let start_ammo = player_ammo(&mut app);
+    let mook_spawn_x = start_pos.x + 56.0;
+    let mook = spawn_mook(&mut app, Vec2::new(mook_spawn_x, start_pos.y), 5);
+    step_app(&mut app, PlayerInput::default());
+
+    // Start impale dash (`BrocSnipes.cs:806-822, 428-484`).
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        player_ammo(&mut app),
+        start_ammo - 1,
+        "impale dash must consume 1 special ammo (BrocSnipes.cs:817)"
+    );
+
+    // Mid-dash (0.35 s = 21 frames): Mook has been impaled and carried forward.
+    run_for(&mut app, 0.35, PlayerInput::default());
+    let carried_x = app
+        .world()
+        .get::<Transform>(mook)
+        .expect("impaled Mook must remain carried until dash ends")
+        .translation
+        .x;
+    assert!(
+        carried_x > mook_spawn_x + 12.0,
+        "impale dash must carry Mook forward from {mook_spawn_x:.1}, got {carried_x:.1}"
+    );
+
+    // Finish the 0.50 s dash (remaining 0.15 s = 9 frames).
+    run_for(&mut app, 0.15, PlayerInput::default());
+    let end_pos = player_state(&mut app).0;
+    let dx = (end_pos.x - start_pos.x).abs();
+    let dy = (end_pos.y - start_pos.y).abs();
+    assert!(
+        (100.0..=130.0).contains(&dx),
+        "impale dash must move feet 100..=130 px in 0.5 s, got {dx:.1}"
+    );
+    assert!(
+        dy < 1.0,
+        "impale dash must lock Y within 1 px during 0.5 s, got dy={dy:.2}"
+    );
+    assert!(
+        app.world().get_entity(mook).is_err(),
+        "impaled Mook must be dead at the end of the dash (BrocSnipes.cs:471)"
     );
 }

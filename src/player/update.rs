@@ -274,7 +274,7 @@ pub fn update_player(
             && !player.on_ladder
             && player.wall_dir == 0
         {
-            let threw_grenade = matches!(def.id, 0 | 1 | 3 | 4 | 9 | 15)
+            let threw_grenade = (bros::uses_knife(def.id) || matches!(def.id, 3 | 4 | 9 | 15))
                 && fb
                     .buffs
                     .as_deref_mut()
@@ -282,7 +282,7 @@ pub fn update_player(
                     .unwrap_or(false);
             if threw_grenade {
                 m.cooldown = 0.14;
-            } else if matches!(def.id, 0 | 1) && fb.buffs.is_some() {
+            } else if bros::uses_knife(def.id) && fb.buffs.is_some() {
                 rambro::start_knife_melee(&player, &input, &mut fb);
                 m.cooldown = 0.0;
             } else if def.id == 3 && fb.buffs.is_some() {
@@ -366,7 +366,7 @@ pub fn update_player(
     let broracus_melee_active =
         def.id == 2 && fb.buffs.as_deref().is_some_and(|b| b.broracus_melee_active);
     // `TestVanDammeAnim.UseFire`: pressing Fire cancels BroBase knife/kick melee immediately.
-    if matches!(def.id, 0 | 1)
+    if bros::uses_knife(def.id)
         && input.fire_held
         && !player.on_ladder
         && player.wall_dir == 0
@@ -417,7 +417,7 @@ pub fn update_player(
         brochete::cancel_disembowel_melee(b);
     }
     let rambro_knife_active =
-        matches!(def.id, 0 | 1) && fb.buffs.as_deref().is_some_and(|b| b.rambro_knife_active);
+        bros::uses_knife(def.id) && fb.buffs.as_deref().is_some_and(|b| b.rambro_knife_active);
     let brodell_kick_active =
         def.id == 3 && fb.buffs.as_deref().is_some_and(|b| b.brodell_kick_active);
     let brohard_whip_active =
@@ -1512,8 +1512,8 @@ pub fn update_player(
             } else if def.id == 46 {
                 // `TollBroad.FireWeapon` sets main projectile damage to 5.
                 pdef.damage = 5;
-            } else if matches!(def.id, 24 | 34 | 45) {
-                // Melee & blade masters (`TheBrode` 24, `BroLee` 34, `BrocSnipes` 45):
+            } else if matches!(def.id, 24 | 34) {
+                // Melee & blade masters (`TheBrode` 24, `BroLee` 34):
                 // fast piercing melee arc + bullet deflection (`DeflectProjectiles`)!
                 pdef.life = 0.09;
                 pdef.damage = pdef.damage.max(6);
@@ -1572,7 +1572,7 @@ pub fn update_player(
                     20 => Vec2::new(player.facing * 420.0, spread_next(&mut rng) * 0.8),
                     21 => Vec2::new(player.facing * 250.0 + player.vel.x * 0.4, 65.0),
                     23 | 46 => Vec2::new(player.facing * 300.0, spread_next(&mut rng) * 0.6),
-                    24 | 34 | 45 => Vec2::new(player.facing * 360.0, 0.0),
+                    24 | 34 => Vec2::new(player.facing * 360.0, 0.0),
                     25 => Vec2::new(player.facing * 320.0, 0.0), // Suppressed PPK
                     29 => Vec2::new(player.facing * 340.0, 0.0), // Brofessional pistol
                     30 => Vec2::new(player.facing * 380.0, spread_next(&mut rng) * 0.6),
@@ -1597,7 +1597,7 @@ pub fn update_player(
                 }
                 "FlameShotgunProjectile" => 6,
                 _ => {
-                    if matches!(def.id, 14 | 24 | 30 | 34 | 35 | 39 | 45) {
+                    if matches!(def.id, 14 | 24 | 30 | 34 | 35 | 39) {
                         pdef.max_penetrations.max(3) as i32
                     } else {
                         1
@@ -1695,7 +1695,7 @@ pub fn update_player(
             } else if is_plasma {
                 emit_vfx(&mut fb.vfx, VfxEvent::PlasmaTrail { pos: origin });
             } else if pdef.sprite.is_some()
-                && !matches!(def.id, 5 | 6 | 14 | 16 | 24 | 34 | 35 | 38 | 39 | 42 | 45)
+                && !matches!(def.id, 5 | 6 | 14 | 16 | 24 | 34 | 35 | 38 | 39 | 42)
             {
                 emit_vfx(
                     &mut fb.vfx,
@@ -1828,7 +1828,7 @@ pub fn update_player(
         new_pos = ctx.pos;
     }
 
-    if matches!(def.id, 0 | 1) {
+    if bros::uses_knife(def.id) {
         rambro::tick_knife_melee(&mut commands, &player, &mut grid, &mut fb, new_pos, t);
     }
 
@@ -2086,7 +2086,7 @@ pub fn update_player(
         brobocop::melee_body_frame(b)
     } else if broracus_melee_active && let Some(b) = fb.buffs.as_deref() {
         broracus::melee_body_frame(b)
-    } else if matches!(def.id, 0 | 1)
+    } else if bros::uses_knife(def.id)
         && let Some(b) = fb.buffs.as_deref()
         && b.rambro_knife_active
     {

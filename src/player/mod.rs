@@ -390,6 +390,8 @@ pub struct ActiveSpecialBuffs {
     pub brolander: bros::brolander::BrolanderState,
     /// `Xebro` (35) sword swings, flip attack, and Chakram catch/out state.
     pub xebro: bros::xebro::XebroState,
+    /// `BroctorDeath` (45) `BrocSnipes` directional combo and impale dash state.
+    pub broc_snipes: bros::broc_snipes::BrocSnipesState,
 }
 
 impl ActiveSpecialBuffs {
@@ -543,6 +545,7 @@ impl ActiveSpecialBuffs {
         self.broheart = Default::default();
         self.brolander = Default::default();
         self.xebro = Default::default();
+        self.broc_snipes = Default::default();
     }
 }
 
