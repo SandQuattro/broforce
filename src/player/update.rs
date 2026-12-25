@@ -12,7 +12,7 @@ use crate::terrain::{
 };
 use crate::vfx::{VfxEvent, emit_vfx};
 
-use super::bros::{brobocop, brominator, dredd, indiana};
+use super::bros::{brade, brobocop, brominator, dredd, indiana};
 use super::movement::*;
 use super::specials::execute_special_release;
 use super::weapons::*;
@@ -174,6 +174,11 @@ pub fn update_player(
             {
                 dredd::start_tazer_melee(&player, b);
                 m.cooldown = MELEE_COOLDOWN;
+            } else if def.id == 6
+                && let Some(b) = fb.buffs.as_deref_mut()
+            {
+                brade::start_throwing_knife_melee(b);
+                m.cooldown = 0.14;
             } else {
                 m.timer = MELEE_DURATION;
                 m.cooldown = MELEE_COOLDOWN;
@@ -184,7 +189,10 @@ pub fn update_player(
     }
     let dredd_tazer_active =
         def.id == 7 && fb.buffs.as_deref().is_some_and(|b| b.dredd_tazer_active);
-    let melee_active = melee.as_deref().is_some_and(|m| m.timer > 0.0) || dredd_tazer_active;
+    let brade_knife_active =
+        def.id == 6 && fb.buffs.as_deref().is_some_and(|b| b.brade_knife_active);
+    let melee_active =
+        melee.as_deref().is_some_and(|m| m.timer > 0.0) || dredd_tazer_active || brade_knife_active;
 
     // --- Frame counter (TestVanDammeAnim.Update). ---
     player.frame_counter += t;
@@ -246,6 +254,8 @@ pub fn update_player(
                 &mut rng,
                 pos,
             );
+        } else if def.id == 6 {
+            brade::try_start_dash(&mut player, &mut fb, pos);
         } else {
             player.using_special = true;
             player.special_thrown = false;
@@ -283,6 +293,11 @@ pub fn update_player(
 
     let mut new_pos = pos;
     let mut wall_climbing = false;
+    let brade_dashing = def.id == 6
+        && fb
+            .buffs
+            .as_deref()
+            .is_some_and(|b| b.brade_dash_timer > 0.0);
     let indiana_swinging = def.id == 12
         && !player.grounded
         && fb
@@ -290,7 +305,18 @@ pub fn update_player(
             .as_deref()
             .is_some_and(|b| b.whip_phase == WhipPhase::Attached);
 
-    if player.on_ladder {
+    if brade_dashing {
+        brade::step_dash_movement(
+            &mut commands,
+            &mut player,
+            &sprites,
+            &mut grid,
+            &mut fb,
+            life.as_deref_mut(),
+            &mut new_pos,
+            t,
+        );
+    } else if player.on_ladder {
         // Original RunClimbingLadder: horizontal input moves the bro sideways
         // (so he can dismount off the ladder) while a 5/s decay keeps the
         // sideways drift gentle; only holding Down snaps to the ladder centre.
@@ -655,7 +681,8 @@ pub fn update_player(
         && player.wall_dir == 0
         && !player.using_special
         && !melee_active
-        && !remote_steering;
+        && !remote_steering
+        && !brade_dashing;
     let fire = can_fire && input.fire_held;
     let is_minigun = matches!(def.id, 10 | 44);
     let is_brobocop = def.id == 11;
@@ -918,6 +945,11 @@ pub fn update_player(
             } else {
                 new_pos + Vec2::new(player.facing * dual_x, muzzle_y + jitter_y)
             };
+
+            if def.id == 6 {
+                brade::start_katana_slash(&mut commands, &mut player, &mut grid, &mut fb, new_pos);
+                continue;
+            }
 
             if def.id == 7 {
                 let parity = fb
@@ -1320,6 +1352,10 @@ pub fn update_player(
         world_w,
     );
 
+    if def.id == 6 {
+        brade::tick_katana_passive(&mut commands, &player, &mut grid, &mut fb, new_pos, t);
+        brade::tick_throwing_knife_melee(&mut commands, &player, &sprites, &mut fb, new_pos, t);
+    }
     if def.id == 7 {
         dredd::tick_tazer_melee(
             &mut commands,
@@ -1469,7 +1505,11 @@ pub fn update_player(
     transform.translation.x = new_pos.x;
     transform.translation.y = new_pos.y + SPRITE_OFFSET_Y;
     body_sprite.flip_x = player.facing < 0.0;
-    let (body_col, body_row) = if dredd_tazer_active && let Some(b) = fb.buffs.as_deref() {
+    let (body_col, body_row) = if brade_dashing && let Some(b) = fb.buffs.as_deref() {
+        brade::dash_body_frame(b)
+    } else if brade_knife_active && let Some(b) = fb.buffs.as_deref() {
+        brade::throwing_knife_body_frame(b)
+    } else if dredd_tazer_active && let Some(b) = fb.buffs.as_deref() {
         dredd::tazer_body_frame(b)
     } else if let Some(m) = melee.as_deref()
         && m.timer > 0.0
@@ -1504,7 +1544,7 @@ pub fn update_player(
                 .buffs
                 .as_deref()
                 .is_some_and(|b| b.whip_phase == WhipPhase::Windup && b.whip_gun_frame >= 1);
-        if !can_fire && !indiana_whip_windup {
+        if !can_fire && !indiana_whip_windup && !brade_dashing {
             *gun_vis = Visibility::Hidden;
         } else if indiana_whip_windup && let Some(b) = fb.buffs.as_deref() {
             indiana::update_whip_gun_sprite(
@@ -1519,10 +1559,13 @@ pub fn update_player(
             *gun_vis = Visibility::Inherited;
             gun_sprite.custom_size = Some(Vec2::splat(BODY_SIZE));
             let off = gun_offset(player.action, player.vel.y);
-            gun_tf.translation.x = new_pos.x + off.x * player.facing;
+            let gun_x_bias = if def.id == 6 { 4.0 } else { 0.0 };
+            gun_tf.translation.x = new_pos.x + (off.x + gun_x_bias) * player.facing;
             gun_tf.translation.y = new_pos.y + SPRITE_OFFSET_Y + off.y;
             gun_sprite.flip_x = player.facing < 0.0;
-            let (gun_col, gun_row) = if is_minigun && let Some(b) = fb.buffs.as_deref() {
+            let (gun_col, gun_row) = if brade_dashing && let Some(b) = fb.buffs.as_deref() {
+                brade::dash_gun_frame(b)
+            } else if is_minigun && let Some(b) = fb.buffs.as_deref() {
                 brominator::minigun_gun_frame(b, fire)
             } else if player.gun_frame > 0 {
                 (player.gun_frame as usize, 0)

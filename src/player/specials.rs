@@ -336,6 +336,14 @@ pub fn update_special_buffs(
             (&mut Transform, &mut Sprite, &mut Visibility),
             (With<IndianaWhipVisual>, Without<Player>, Without<GunVisual>),
         >,
+        Query<
+            (Entity, &mut BradeAfterimage, &mut Sprite),
+            (
+                Without<Player>,
+                Without<GunVisual>,
+                Without<IndianaWhipVisual>,
+            ),
+        >,
     )>,
 ) {
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
@@ -524,6 +532,12 @@ pub fn update_special_buffs(
             &mut rq,
             dt,
         );
+    }
+
+    // Fade out Brade's katana-dash afterimages (`CreateFaderTrailInstance`).
+    {
+        let mut aq = set.p5();
+        super::bros::brade::update_afterimages(&mut commands, &mut aq, dt);
     }
 
     // `IndianaBrones.DrawWhip` (`IndianaBrones.cs:700-762`)

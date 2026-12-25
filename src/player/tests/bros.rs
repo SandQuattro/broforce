@@ -2382,3 +2382,260 @@ fn indiana_whip_point_blank_against_wall_never_panics() {
         b.whip_hit_point
     );
 }
+
+#[test]
+fn brade_katana_slash_damages_walls_and_deflects_with_recharging_energy() {
+    // Dirt wall at col 3 (left face x=40); Brade stands at x=28 (12 px from wall).
+    let mut grid = TerrainGrid {
+        width: 8,
+        height: 6,
+        cells: vec![vec![0; 8]; 6],
+        back: vec![vec![0; 8]; 6],
+        ..default()
+    };
+    grid.cells[0].fill(1);
+    grid.cells[1].fill(1);
+    for row in &mut grid.cells[2..=4] {
+        row[3] = 1;
+    }
+    let hp = TerrainHealth::from_grid(&grid);
+    let init_hp = hp.hp[2][3];
+    let mut app = app_with_grid(grid, Vec2::new(28.0, 24.0));
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[6]));
+    let mut init_buffs = ActiveSpecialBuffs::default();
+    init_buffs.clear_modes();
+    app.insert_resource(init_buffs);
+    app.insert_resource(hp);
+    app.insert_resource(crate::terrain::TerrainDirty::default());
+    app.insert_resource(CameraShake::default());
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+    app.add_systems(Update, update_special_buffs.after(update_player));
+
+    for _ in 0..6 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    let ebullet = app
+        .world_mut()
+        .spawn((
+            crate::doodads::EnemyBullet {
+                vel: Vec2::new(-180.0, 0.0),
+                life: 1.0,
+            },
+            Transform::from_xyz(36.0, 32.0, Z_BULLET),
+        ))
+        .id();
+
+    for i in 0..4 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+
+    let (p, _) = player_full(&mut app);
+    assert!(p.gun_frame >= 4, "katana slash sets 6-frame gun swing");
+    let hp_after = app.world().resource::<TerrainHealth>().hp[2][3];
+    assert_eq!(
+        hp_after,
+        init_hp - 2,
+        "serialized Blade.prefab groundSwordDamage=2 chips wall by 2"
+    );
+    assert!(
+        app.world()
+            .get::<crate::doodads::EnemyBullet>(ebullet)
+            .is_none(),
+        "katana slash consumes deflectProjectilesEnergy to deflect enemy bullets"
+    );
+    assert!(
+        app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .brade_deflect_energy
+            < 0.1,
+        "deflect energy resets on swing and recharges over time"
+    );
+}
+
+#[test]
+fn brade_special_dash_flies_level_carves_walls_invuln_and_spawns_afterimages() {
+    // Open chasm on cols 4..=5 with a destructible dirt wall on col 6!
+    let mut grid = TerrainGrid {
+        width: 12,
+        height: 8,
+        cells: vec![vec![0; 12]; 8],
+        back: vec![vec![0; 12]; 8],
+        ..default()
+    };
+    grid.cells[0][0..=3].fill(1);
+    grid.cells[1][0..=3].fill(1);
+    grid.cells[0][6..=10].fill(1);
+    grid.cells[1][6..=10].fill(1);
+    for row in &mut grid.cells[2..=4] {
+        row[6] = 1; // dirt wall (HP 4) right in Brade's dash path!
+    }
+    let hp = TerrainHealth::from_grid(&grid);
+    let mut app = app_with_grid(grid, Vec2::new(2.0 * TILE, 24.0));
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[6]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.insert_resource(hp);
+    app.insert_resource(crate::terrain::TerrainDirty::default());
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+    app.add_systems(Update, update_special_buffs.after(update_player));
+    app.world_mut()
+        .spawn((GunVisual, Sprite::default(), Transform::default()));
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut().entity_mut(pe).insert(PlayerLife::default());
+
+    for _ in 0..6 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    let y_start = player_state(&mut app).0.y;
+    let ammo_before = player_full(&mut app).0.special_ammo;
+
+    // Press Special -> instant 0.50 s horizontal dash (`240 px/s`, no 4-frame throw delay)!
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(player_full(&mut app).0.special_ammo, ammo_before - 1);
+    assert!(
+        app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .brade_dash_timer
+            > 0.4,
+        "Brade's dash starts immediately on frame 0"
+    );
+
+    let mut saw_dash_body = false;
+    let mut saw_spin_gun = false;
+    let mut saw_afterimage = false;
+    for _ in 0..28 {
+        step_app(&mut app, PlayerInput::default());
+        let body_sp = app
+            .world_mut()
+            .query_filtered::<&Sprite, With<Player>>()
+            .single(app.world())
+            .unwrap();
+        if let Some(r) = body_sp.rect
+            && r.min.y < 1.0
+            && (r.min.x >= 23.0 * 32.0 - 0.5 && r.min.x <= 24.0 * 32.0 + 0.5)
+        {
+            saw_dash_body = true;
+        }
+        let gun_sp = app
+            .world_mut()
+            .query_filtered::<&Sprite, With<GunVisual>>()
+            .single(app.world())
+            .unwrap();
+        if let Some(r) = gun_sp.rect
+            && r.min.y < 1.0
+            && r.min.x >= 11.0 * 32.0 - 0.5
+        {
+            saw_spin_gun = true;
+        }
+        if app
+            .world_mut()
+            .query::<&BradeAfterimage>()
+            .iter(app.world())
+            .next()
+            .is_some()
+        {
+            saw_afterimage = true;
+        }
+    }
+
+    let (pos_end, _, _) = player_state(&mut app);
+    assert!(
+        (pos_end.y - y_start).abs() < 1.0,
+        "katana dash stays locked at constant altitude across the chasm (y_start={y_start}, y_end={})",
+        pos_end.y
+    );
+    assert!(
+        pos_end.x > 6.0 * TILE,
+        "katana dash slices straight through the dirt wall at col 6 (x={})",
+        pos_end.x
+    );
+    assert_eq!(
+        app.world().resource::<TerrainGrid>().raw(6, 2),
+        0,
+        "dash carves destructible terrain at col 6"
+    );
+    assert!(
+        app.world().get::<PlayerLife>(pe).unwrap().invuln >= 0.25,
+        "dash maintains 0.30 s invulnerability grace"
+    );
+    assert!(saw_dash_body, "dash renders red-cape body cols 23..=24");
+    assert!(
+        saw_spin_gun,
+        "dash renders spinning katana gun cols 11..=18"
+    );
+    assert!(saw_afterimage, "dash spawns fading BradeAfterimage ghosts");
+}
+
+#[test]
+fn brade_custom_melee_throws_knife_and_chains_followup() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[6]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut()
+        .entity_mut(pe)
+        .insert(PlayerMelee::default());
+
+    for _ in 0..6 {
+        step_app(&mut app, PlayerInput::default());
+    }
+
+    let mut saw_row6 = false;
+    let mut knife_count = 0usize;
+    for i in 0..24 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                melee_just_pressed: i == 0 || i == 9,
+                ..Default::default()
+            },
+        );
+        let body_sp = app
+            .world_mut()
+            .query_filtered::<&Sprite, With<Player>>()
+            .single(app.world())
+            .unwrap();
+        if let Some(r) = body_sp.rect
+            && (r.min.y - 6.0 * 32.0).abs() < 0.5
+            && r.min.x >= 25.0 * 32.0 - 0.5
+        {
+            saw_row6 = true;
+        }
+        knife_count = knife_count.max(
+            app.world_mut()
+                .query::<&Bullet>()
+                .iter(app.world())
+                .filter(|b| b.def.class == "ThrowingKnife" && b.def.damage == 3 && b.vel.x >= 249.0)
+                .count(),
+        );
+    }
+    assert!(saw_row6, "Brade custom melee renders row 6 cols 25..=31");
+    assert!(
+        knife_count >= 1,
+        "Brade custom melee throws a 250 px/s damage=3 ThrowingKnife"
+    );
+}

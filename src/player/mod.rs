@@ -104,6 +104,7 @@ mod tests;
 mod update;
 mod weapons;
 
+pub use bros::brade::BradeAfterimage;
 #[cfg(test)]
 pub use bros::brobocop::BrobocopTargetVisual;
 pub use bros::brobocop::{BrobocopTargeting, update_brobocop_targeting};
@@ -187,6 +188,21 @@ pub struct ActiveSpecialBuffs {
     /// `Brodator` (26): hold-to-charge throwing spear (`0..=0.55s`).
     pub spear_charging: bool,
     pub spear_charge_time: f32,
+    /// `Brade` (6): katana deflection energy, horizontal dash-slash, and
+    /// `ThrowingKnife` custom melee (`Blade.cs`).
+    pub brade_deflect_energy: f32,
+    pub brade_hit_wall: bool,
+    pub brade_dash_timer: f32,
+    pub brade_dash_cooldown: f32,
+    pub brade_dash_y: f32,
+    pub brade_dash_tick: f32,
+    pub brade_dash_frame: usize,
+    pub brade_dash_frame_counter: f32,
+    pub brade_knife_active: bool,
+    pub brade_knife_frame: i32,
+    pub brade_knife_counter: f32,
+    pub brade_knife_thrown: bool,
+    pub brade_knife_followup: bool,
     /// `IndianaBrones` (12): authentic whip windup, wall-clipped crack, and
     /// overhead block pendulum swing (`IndianaBrones.cs`).
     pub whip_phase: WhipPhase,
@@ -256,6 +272,19 @@ impl ActiveSpecialBuffs {
         self.jetpack_fx_tick = 0.0;
         self.spear_charging = false;
         self.spear_charge_time = 0.0;
+        self.brade_deflect_energy = bros::brade::DEFLECT_MAX_ENERGY;
+        self.brade_hit_wall = false;
+        self.brade_dash_timer = 0.0;
+        self.brade_dash_cooldown = 0.0;
+        self.brade_dash_y = 0.0;
+        self.brade_dash_tick = 0.0;
+        self.brade_dash_frame = 0;
+        self.brade_dash_frame_counter = 0.0;
+        self.brade_knife_active = false;
+        self.brade_knife_frame = 0;
+        self.brade_knife_counter = 0.0;
+        self.brade_knife_thrown = false;
+        self.brade_knife_followup = false;
         self.whip_phase = WhipPhase::Inactive;
         self.whip_gun_frame = 0;
         self.whip_gun_counter = 0.0;
