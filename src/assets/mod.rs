@@ -336,6 +336,28 @@ impl HudSprites {
     }
 }
 
+/// Base sprite sheet kind used as a fallback when an extra sheet file is absent.
+#[allow(dead_code)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExtraBase {
+    Body,
+    Gun,
+}
+
+/// Extra per-bro sprite sheets in the exact same order as `EXTRA_SHEETS` in
+/// `scripts/extract_bro_defs.py`. A missing file falls back to the base sheet
+/// of that kind so indices never shift.
+pub fn extra_sheets(id: usize) -> &'static [(&'static str, ExtraBase)] {
+    match id {
+        #[cfg(test)]
+        usize::MAX => &[
+            ("bros/test_missing_body.rgba", ExtraBase::Body),
+            ("bros/test_missing_gun.rgba", ExtraBase::Gun),
+        ],
+        _ => &[],
+    }
+}
+
 /// Active hero sprite sheets (loaded from the selected `BroDef`) and shared
 /// friendly bullet / P1 bubble textures.
 #[derive(Resource, Clone)]
@@ -344,6 +366,7 @@ pub struct PlayerSprites {
     pub gun: Handle<Image>,
     pub alt_body: Option<Handle<Image>>,
     pub alt_gun: Option<Handle<Image>>,
+    pub extra: Vec<Handle<Image>>,
     pub projectile: Option<Handle<Image>>,
     pub special: Option<Handle<Image>>,
     pub alt_special: Option<Handle<Image>>,
@@ -376,15 +399,27 @@ impl PlayerSprites {
             25 => load_optional_image(root, images, "special/25_teargas.rgba"),
             _ => None,
         };
+        let body = images.add(load_image(root, def.body, false));
+        let gun = images.add(load_image(
+            root,
+            def.gun.unwrap_or("bros/0_gun.rgba"),
+            false,
+        ));
+        let extra = extra_sheets(def.id)
+            .iter()
+            .map(|&(rel, base)| {
+                load_optional_image(root, images, rel).unwrap_or_else(|| match base {
+                    ExtraBase::Body => body.clone(),
+                    ExtraBase::Gun => gun.clone(),
+                })
+            })
+            .collect();
         Self {
-            body: images.add(load_image(root, def.body, false)),
-            gun: images.add(load_image(
-                root,
-                def.gun.unwrap_or("bros/0_gun.rgba"),
-                false,
-            )),
+            body,
+            gun,
             alt_body,
             alt_gun,
+            extra,
             projectile: def
                 .projectile
                 .sprite

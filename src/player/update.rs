@@ -13,8 +13,8 @@ use crate::terrain::{
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::bros::{
-    anderbro, ash, boondock, brade, brobocop, brochete, brodell, brohard, broinblack, brominator,
-    brommando, broracus, dredd, indiana, macbrover, rambro, snake,
+    self, BroCtx, anderbro, ash, boondock, brade, brobocop, brochete, brodell, brohard, broinblack,
+    brominator, brommando, broracus, dredd, indiana, macbrover, rambro, snake,
 };
 use super::movement::*;
 use super::specials::execute_special_release;
@@ -52,7 +52,26 @@ pub fn update_player(
     if intro.is_some_and(|i| i.pending) {
         return;
     }
+    let def = active_bro.map(|a| a.0).unwrap_or(bro_defs::BROS[0]);
+    let t = time.delta_secs().clamp(0.0, MAX_DT);
+    let real_input = *input;
     if life.as_deref().is_some_and(|l| l.dead) {
+        let mut ctx = BroCtx {
+            commands: &mut commands,
+            player: &mut player,
+            def: &def,
+            sprites: &sprites,
+            grid: &mut grid,
+            fb: &mut fb,
+            input: &real_input,
+            life: life.as_deref_mut(),
+            rng: &mut rng,
+            pos: transform.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y),
+            t,
+        };
+        bros::run_dead(&mut ctx);
+        transform.translation.x = ctx.pos.x;
+        transform.translation.y = ctx.pos.y + SPRITE_OFFSET_Y;
         return;
     }
     if fb.cutscene.as_deref().is_some_and(|c| c.active)
@@ -62,7 +81,60 @@ pub fn update_player(
     {
         return;
     }
-    let def = active_bro.map(|a| a.0).unwrap_or(bro_defs::BROS[0]);
+    if let Some(ts) = fb.time_slow.as_deref_mut()
+        && ts.timer > 0.0
+    {
+        ts.timer = (ts.timer - t).max(0.0);
+    }
+
+    // Quick respawn on `R`; falling into a bottomless chasm kills the hero.
+    let mut pos = transform.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
+    if real_input.respawn_just_pressed {
+        reset_to_spawn(&mut player, &mut transform);
+        if let Some(m) = melee.as_deref_mut() {
+            *m = PlayerMelee::default();
+        }
+        pos = player.spawn;
+    } else if pos.y < -TILE * 3.0 {
+        if let Some(l) = life.as_deref_mut() {
+            l.dead = true;
+            l.timer = 1.8;
+            l.hit_applied = false;
+            if let Some(m) = melee.as_deref_mut() {
+                *m = PlayerMelee::default();
+            }
+            return;
+        }
+        reset_to_spawn(&mut player, &mut transform);
+        pos = player.spawn;
+    }
+
+    {
+        let mut ctx = BroCtx {
+            commands: &mut commands,
+            player: &mut player,
+            def: &def,
+            sprites: &sprites,
+            grid: &mut grid,
+            fb: &mut fb,
+            input: &real_input,
+            life: life.as_deref_mut(),
+            rng: &mut rng,
+            pos,
+            t,
+        };
+        bros::run_frame(&mut ctx);
+        pos = ctx.pos;
+    }
+    let locked = fb
+        .buffs
+        .as_deref()
+        .is_some_and(|b| bros::input_locked(def.id, b));
+    let input = if locked {
+        PlayerInput::default()
+    } else {
+        real_input
+    };
     let (metal_on, serum_on, rampage_on, boondock_enraged) = fb
         .buffs
         .as_deref()
@@ -75,7 +147,12 @@ pub fn update_player(
             )
         })
         .unwrap_or((false, false, false, false));
-    let run_speed = if rampage_on {
+    let (speed_scale, jump_scale) = fb
+        .buffs
+        .as_deref()
+        .map(|b| bros::stat_scale(def.id, b))
+        .unwrap_or((1.0, 1.0));
+    let run_speed = (if rampage_on {
         def.speed.max(160.0)
     } else if boondock_enraged {
         def.speed * boondock::ENRAGED_SPEED_MULT
@@ -86,12 +163,12 @@ pub fn update_player(
         def.speed * 0.7
     } else {
         def.speed
-    };
-    let jump_force = if serum_on {
+    }) * speed_scale;
+    let jump_force = (if serum_on {
         def.jump_force * 1.12
     } else {
         def.jump_force
-    };
+    }) * jump_scale;
     let max_fall_speed = def.max_fall_speed;
     let jump_time = def.jump_time;
     // Exact effective fire cadence matching `fireRate + fireDelay` in each
@@ -139,34 +216,6 @@ pub fn update_player(
         }
     };
     let knife_stab_height = def.knife_climb_stab_height;
-    let t = time.delta_secs().clamp(0.0, MAX_DT);
-    if let Some(ts) = fb.time_slow.as_deref_mut()
-        && ts.timer > 0.0
-    {
-        ts.timer = (ts.timer - t).max(0.0);
-    }
-
-    // Quick respawn on `R`; falling into a bottomless chasm kills the hero.
-    let mut pos = transform.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
-    if input.respawn_just_pressed {
-        reset_to_spawn(&mut player, &mut transform);
-        if let Some(m) = melee.as_deref_mut() {
-            *m = PlayerMelee::default();
-        }
-        pos = player.spawn;
-    } else if pos.y < -TILE * 3.0 {
-        if let Some(l) = life.as_deref_mut() {
-            l.dead = true;
-            l.timer = 1.8;
-            l.hit_applied = false;
-            if let Some(m) = melee.as_deref_mut() {
-                *m = PlayerMelee::default();
-            }
-            return;
-        }
-        reset_to_spawn(&mut player, &mut transform);
-        pos = player.spawn;
-    }
 
     // `SnakeBroskin.Update`: while fading to Hologram (`0.75 s`), freeze Snake,
     // hide body/gun, and warp to `(holo.x, holo.y)` with a 20-dmg telefrag on finish!
@@ -275,10 +324,32 @@ pub fn update_player(
             } else if def.id == 14 && anderbro::try_start_airdash(&mut player, &mut fb, &input) {
                 m.cooldown = MELEE_COOLDOWN;
             } else {
-                m.timer = MELEE_DURATION;
-                m.cooldown = MELEE_COOLDOWN;
-                m.struck = false;
-                emit_sfx(&mut fb.sfx, Sfx::Melee);
+                let handled = {
+                    let mut ctx = BroCtx {
+                        commands: &mut commands,
+                        player: &mut player,
+                        def: &def,
+                        sprites: &sprites,
+                        grid: &mut grid,
+                        fb: &mut fb,
+                        input: &real_input,
+                        life: life.as_deref_mut(),
+                        rng: &mut rng,
+                        pos,
+                        t,
+                    };
+                    let ok = bros::start_melee(&mut ctx);
+                    pos = ctx.pos;
+                    ok
+                };
+                if handled {
+                    m.cooldown = 0.0;
+                } else {
+                    m.timer = MELEE_DURATION;
+                    m.cooldown = MELEE_COOLDOWN;
+                    m.struck = false;
+                    emit_sfx(&mut fb.sfx, Sfx::Melee);
+                }
             }
         }
     }
@@ -754,6 +825,25 @@ pub fn update_player(
             player.jump_hold = 0.0;
         }
 
+        let motion = {
+            let mut ctx = BroCtx {
+                commands: &mut commands,
+                player: &mut player,
+                def: &def,
+                sprites: &sprites,
+                grid: &mut grid,
+                fb: &mut fb,
+                input: &real_input,
+                life: life.as_deref_mut(),
+                rng: &mut rng,
+                pos: new_pos,
+                t,
+            };
+            let m = bros::run_movement(&mut ctx, run_speed);
+            new_pos = ctx.pos;
+            m
+        };
+
         // --- Gravity / knife wall-climb / Brocketeer (27) jetpack hover. ---
         if player.grounded
             && def.id == 27
@@ -824,7 +914,8 @@ pub fn update_player(
                 player.vel = Vec2::ZERO;
             } else {
                 // ApplyNormalGravity (via ApplyFallingGravity): constant 1100*t.
-                player.vel.y = (player.vel.y - GRAVITY * t).max(max_fall_speed);
+                player.vel.y = (player.vel.y - GRAVITY * motion.gravity * t)
+                    .max(max_fall_speed * motion.max_fall);
                 if def.id == 10
                     && let Some(b) = fb.buffs.as_deref()
                 {
@@ -1007,7 +1098,28 @@ pub fn update_player(
     let is_bronan = def.id == 17;
     let is_brodator = def.id == 26;
 
-    if is_minigun {
+    let primary_handled = {
+        let mut ctx = BroCtx {
+            commands: &mut commands,
+            player: &mut player,
+            def: &def,
+            sprites: &sprites,
+            grid: &mut grid,
+            fb: &mut fb,
+            input: &real_input,
+            life: life.as_deref_mut(),
+            rng: &mut rng,
+            pos: new_pos,
+            t,
+        };
+        let ok = bros::run_primary(&mut ctx);
+        new_pos = ctx.pos;
+        ok
+    };
+
+    if primary_handled {
+        // Handled by per-bro primary hook.
+    } else if is_minigun {
         brominator::run_minigun_firing(
             &mut commands,
             &mut player,
@@ -1738,18 +1850,25 @@ pub fn update_player(
         );
     }
 
-    let brochete_handled_special = def.id == 16
-        && brochete::tick_machete_spray(
-            &mut commands,
-            &mut player,
-            &def,
-            &sprites,
-            &input,
-            &mut fb,
-            new_pos,
+    let special_handled = {
+        let mut ctx = BroCtx {
+            commands: &mut commands,
+            player: &mut player,
+            def: &def,
+            sprites: &sprites,
+            grid: &mut grid,
+            fb: &mut fb,
+            input: &real_input,
+            life: life.as_deref_mut(),
+            rng: &mut rng,
+            pos: new_pos,
             t,
-        );
-    if !brochete_handled_special {
+        };
+        let ok = bros::run_special(&mut ctx);
+        new_pos = ctx.pos;
+        ok
+    };
+    if !special_handled {
         execute_special_release(
             &mut commands,
             &mut player,
@@ -1763,6 +1882,24 @@ pub fn update_player(
             &mut new_pos,
             world_w,
         );
+    }
+
+    {
+        let mut ctx = BroCtx {
+            commands: &mut commands,
+            player: &mut player,
+            def: &def,
+            sprites: &sprites,
+            grid: &mut grid,
+            fb: &mut fb,
+            input: &real_input,
+            life: life.as_deref_mut(),
+            rng: &mut rng,
+            pos: new_pos,
+            t,
+        };
+        bros::tick_melee(&mut ctx);
+        new_pos = ctx.pos;
     }
 
     if matches!(def.id, 0 | 1) {
@@ -1993,7 +2130,25 @@ pub fn update_player(
     transform.translation.x = new_pos.x;
     transform.translation.y = new_pos.y + SPRITE_OFFSET_Y;
     body_sprite.flip_x = player.facing < 0.0;
-    let (body_col, body_row) = if brade_dashing && let Some(b) = fb.buffs.as_deref() {
+    let custom_body_look = fb
+        .buffs
+        .as_deref()
+        .and_then(|b| bros::body_look(def.id, b, &player));
+    if let Some(look) = custom_body_look {
+        if let Some(idx) = look.sheet
+            && let Some(img) = sprites.extra.get(idx)
+            && body_sprite.image != *img
+        {
+            body_sprite.image = img.clone();
+        } else if look.sheet.is_none() && sprites.extra.iter().any(|h| *h == body_sprite.image) {
+            body_sprite.image = sprites.body.clone();
+        }
+    } else if sprites.extra.iter().any(|h| *h == body_sprite.image) {
+        body_sprite.image = sprites.body.clone();
+    }
+    let (body_col, body_row) = if let Some(look) = custom_body_look {
+        look.cell
+    } else if brade_dashing && let Some(b) = fb.buffs.as_deref() {
         brade::dash_body_frame(b)
     } else if brade_knife_active && let Some(b) = fb.buffs.as_deref() {
         brade::throwing_knife_body_frame(b)
@@ -2086,90 +2241,126 @@ pub fn update_player(
     }
 
     if let Ok((mut gun_tf, mut gun_sprite, mut gun_vis)) = gun_q.single_mut() {
-        let indiana_whip_windup = def.id == 12
-            && fb
-                .buffs
-                .as_deref()
-                .is_some_and(|b| b.whip_phase == WhipPhase::Windup && b.whip_gun_frame >= 1);
-        let ash_rampage_gun = def.id == 13 && rampage_on;
-        let snake_glider_hides_gun =
-            def.id == 9 && fb.buffs.as_deref().is_some_and(|b| b.snake_glider_active);
-        if (!can_fire || snake_glider_hides_gun)
-            && !indiana_whip_windup
-            && !brade_dashing
-            && !ash_rampage_gun
-        {
-            *gun_vis = Visibility::Hidden;
-        } else if indiana_whip_windup && let Some(b) = fb.buffs.as_deref() {
-            indiana::update_whip_gun_sprite(
-                &player,
-                b,
-                new_pos,
-                &mut gun_tf,
-                &mut gun_sprite,
-                &mut gun_vis,
-            );
-        } else {
-            *gun_vis = Visibility::Inherited;
-            gun_sprite.custom_size = Some(Vec2::splat(BODY_SIZE));
-            let off = gun_offset(player.action, player.vel.y);
-            let gun_x_bias = match def.id {
-                6 | 14 => 4.0,
-                16 => brochete::GUN_X_OFFSET,
-                _ => 0.0,
-            };
-            gun_tf.translation.x = new_pos.x + (off.x + gun_x_bias) * player.facing;
-            gun_tf.translation.y = new_pos.y + SPRITE_OFFSET_Y + off.y;
-            gun_sprite.flip_x = player.facing < 0.0;
-            let (gun_col, gun_row) = if brade_dashing && let Some(b) = fb.buffs.as_deref() {
-                brade::dash_gun_frame(b)
-            } else if ash_rampage_gun && let Some(b) = fb.buffs.as_deref() {
-                ash::rampage_gun_frame(b)
-            } else if def.id == 14
-                && let Some(b) = fb.buffs.as_deref()
-                && let Some(f) = anderbro::gun_frame(&player, b)
-            {
-                f
-            } else if is_minigun && let Some(b) = fb.buffs.as_deref() {
-                brominator::minigun_gun_frame(&player, b, fire)
-            } else if player.gun_frame > 0 {
-                (player.gun_frame as usize, 0)
-            } else if matches!(player.action, Action::DuckRun) {
-                // AnimateActualDuckingRunning: SetGunSprite(8 + frame % 8, 1).
-                (8 + (player.frame.max(0) % 8) as usize, 1)
-            } else if player.action == Action::Run {
-                ((player.frame.max(0) % 8) as usize, 1)
+        let custom_gun_look = fb
+            .buffs
+            .as_deref()
+            .and_then(|b| bros::gun_look(def.id, b, &player));
+        if let Some(look) = custom_gun_look {
+            if look.hidden {
+                *gun_vis = Visibility::Hidden;
             } else {
-                (0, 0)
-            };
-            gun_sprite.rect = Some(frame_rect(gun_col, gun_row));
-            if is_brobocop
-                && let Some(b) = fb.buffs.as_deref()
-                && b.brobocop_charging
+                *gun_vis = Visibility::Inherited;
+                let desired_img = look
+                    .sheet
+                    .and_then(|idx| sprites.extra.get(idx))
+                    .unwrap_or(&sprites.gun);
+                if gun_sprite.image != *desired_img {
+                    gun_sprite.image = desired_img.clone();
+                }
+                let off = gun_offset(player.action, player.vel.y);
+                gun_sprite.custom_size = Some(look.size);
+                gun_sprite.flip_x = player.facing < 0.0;
+                gun_tf.translation.x = new_pos.x + (off.x + look.offset.x) * player.facing;
+                gun_tf.translation.y = new_pos.y + SPRITE_OFFSET_Y + off.y + look.offset.y;
+                gun_sprite.rect = Some(Rect::new(
+                    look.cell.0 as f32 * look.size.x,
+                    look.cell.1 as f32 * look.size.y,
+                    (look.cell.0 + 1) as f32 * look.size.x,
+                    (look.cell.1 + 1) as f32 * look.size.y,
+                ));
+                if gun_sprite.color != Color::WHITE {
+                    gun_sprite.color = Color::WHITE;
+                }
+            }
+        } else {
+            if sprites.extra.iter().any(|h| *h == gun_sprite.image) {
+                gun_sprite.image = sprites.gun.clone();
+            }
+            let indiana_whip_windup = def.id == 12
+                && fb
+                    .buffs
+                    .as_deref()
+                    .is_some_and(|b| b.whip_phase == WhipPhase::Windup && b.whip_gun_frame >= 1);
+            let ash_rampage_gun = def.id == 13 && rampage_on;
+            let snake_glider_hides_gun =
+                def.id == 9 && fb.buffs.as_deref().is_some_and(|b| b.snake_glider_active);
+            if (!can_fire || snake_glider_hides_gun)
+                && !indiana_whip_windup
+                && !brade_dashing
+                && !ash_rampage_gun
             {
-                gun_sprite.color = brobocop::charge_gun_color(b, time.elapsed_secs());
-            } else if is_bronan
-                && let Some(b) = fb.buffs.as_deref()
-                && b.bronan_charging
-            {
-                gun_sprite.color = if b.bronan_charge_time >= 0.55 {
-                    Color::srgb(1.0, 0.92, 0.4)
-                } else {
-                    Color::srgb(1.0, 0.95, 0.78)
+                *gun_vis = Visibility::Hidden;
+            } else if indiana_whip_windup && let Some(b) = fb.buffs.as_deref() {
+                indiana::update_whip_gun_sprite(
+                    &player,
+                    b,
+                    new_pos,
+                    &mut gun_tf,
+                    &mut gun_sprite,
+                    &mut gun_vis,
+                );
+            } else {
+                *gun_vis = Visibility::Inherited;
+                gun_sprite.custom_size = Some(Vec2::splat(BODY_SIZE));
+                let off = gun_offset(player.action, player.vel.y);
+                let gun_x_bias = match def.id {
+                    6 | 14 => 4.0,
+                    16 => brochete::GUN_X_OFFSET,
+                    _ => 0.0,
                 };
-            } else if is_brodator
-                && let Some(b) = fb.buffs.as_deref()
-                && b.spear_charging
-            {
-                gun_sprite.color = if b.spear_charge_time >= 0.45 {
-                    Color::srgb(0.45, 0.92, 1.0)
+                gun_tf.translation.x = new_pos.x + (off.x + gun_x_bias) * player.facing;
+                gun_tf.translation.y = new_pos.y + SPRITE_OFFSET_Y + off.y;
+                gun_sprite.flip_x = player.facing < 0.0;
+                let (gun_col, gun_row) = if brade_dashing && let Some(b) = fb.buffs.as_deref() {
+                    brade::dash_gun_frame(b)
+                } else if ash_rampage_gun && let Some(b) = fb.buffs.as_deref() {
+                    ash::rampage_gun_frame(b)
+                } else if def.id == 14
+                    && let Some(b) = fb.buffs.as_deref()
+                    && let Some(f) = anderbro::gun_frame(&player, b)
+                {
+                    f
+                } else if is_minigun && let Some(b) = fb.buffs.as_deref() {
+                    brominator::minigun_gun_frame(&player, b, fire)
+                } else if player.gun_frame > 0 {
+                    (player.gun_frame as usize, 0)
+                } else if matches!(player.action, Action::DuckRun) {
+                    // AnimateActualDuckingRunning: SetGunSprite(8 + frame % 8, 1).
+                    (8 + (player.frame.max(0) % 8) as usize, 1)
+                } else if player.action == Action::Run {
+                    ((player.frame.max(0) % 8) as usize, 1)
                 } else {
-                    Color::srgb(0.8, 0.95, 1.0)
+                    (0, 0)
                 };
-            } else if boondock_enraged {
-                gun_sprite.color = boondock::enraged_tint(time.elapsed_secs());
-            } else if gun_sprite.color != Color::WHITE {
-                gun_sprite.color = Color::WHITE;
+                gun_sprite.rect = Some(frame_rect(gun_col, gun_row));
+                if is_brobocop
+                    && let Some(b) = fb.buffs.as_deref()
+                    && b.brobocop_charging
+                {
+                    gun_sprite.color = brobocop::charge_gun_color(b, time.elapsed_secs());
+                } else if is_bronan
+                    && let Some(b) = fb.buffs.as_deref()
+                    && b.bronan_charging
+                {
+                    gun_sprite.color = if b.bronan_charge_time >= 0.55 {
+                        Color::srgb(1.0, 0.92, 0.4)
+                    } else {
+                        Color::srgb(1.0, 0.95, 0.78)
+                    };
+                } else if is_brodator
+                    && let Some(b) = fb.buffs.as_deref()
+                    && b.spear_charging
+                {
+                    gun_sprite.color = if b.spear_charge_time >= 0.45 {
+                        Color::srgb(0.45, 0.92, 1.0)
+                    } else {
+                        Color::srgb(0.8, 0.95, 1.0)
+                    };
+                } else if boondock_enraged {
+                    gun_sprite.color = boondock::enraged_tint(time.elapsed_secs());
+                } else if gun_sprite.color != Color::WHITE {
+                    gun_sprite.color = Color::WHITE;
+                }
             }
         }
     }

@@ -612,7 +612,7 @@ pub struct Player {
 #[derive(Component)]
 pub struct GunVisual;
 
-#[derive(Component)]
+#[derive(Component, Clone)]
 pub struct Bullet {
     pub vel: Vec2,
     pub life: f32,
@@ -762,6 +762,30 @@ pub struct PlayerFeedback<'w> {
     pub shake: Option<ResMut<'w, crate::vfx::CameraShake>>,
 }
 
+/// Shared system parameter bundle for dedicated per-bro entity update systems.
+#[allow(dead_code)]
+#[derive(SystemParam)]
+pub struct BroEntityEnv<'w> {
+    pub active_bro: Option<Res<'w, ActiveBroDef>>,
+    pub sprites: Option<Res<'w, PlayerSprites>>,
+    pub vfx_sprites: Option<Res<'w, crate::vfx::VfxSprites>>,
+    pub input: Option<Res<'w, PlayerInput>>,
+    pub fb: PlayerFeedback<'w>,
+}
+
+#[allow(dead_code)]
+impl BroEntityEnv<'_> {
+    pub fn paused(&self) -> bool {
+        self.fb.cutscene.as_deref().is_some_and(|c| c.active)
+            || self.fb.fail.as_deref().is_some_and(|f| f.active)
+            || self.fb.hitstop.as_deref().is_some_and(|h| h.active())
+    }
+
+    pub fn owner_is(&self, id: usize) -> bool {
+        self.active_bro.as_deref().is_some_and(|a| a.0.id == id)
+    }
+}
+
 /// Handles the death delay, lives--, HUD update, checkpoint respawn and first-
 /// appearance cutscene/roster switch for the respawned bro.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -867,6 +891,14 @@ pub fn update_player_life(
             b.boondock_promote_trail = true;
             return;
         }
+    }
+    if !hit_applied
+        && let Some(a) = active.as_deref()
+        && let Some(b) = buffs.as_deref_mut()
+        && let Ok((mut life, mut player, _, _, _)) = set.p2().single_mut()
+        && bros::intercept_death(a.0.id, b, &mut life, &mut player, dt)
+    {
+        return;
     }
     if !hit_applied {
         // `PlayerHasDiedRPC` -> `Player.RemoveLife`: the life is spent at the

@@ -29,6 +29,59 @@ DEFAULT_APP = "/Applications/Broforce.app"
 OUT_ROOT = Path(__file__).resolve().parent.parent / "assets" / "local"
 MAGIC = b"BRGA"
 
+# Exact 48 BroType slots in enum order ->
+# (body_anim_texture, gun_anim_texture_or_None, avatar_texture_or_None)
+BRO_SHEETS: list[tuple[str, str | None, str | None]] = [
+    ("RAMBO_anim", "RAMBRO_gun_anim", "avatar_rambo 1"),                      # 0  Rambro
+    ("BROMMANDO_anim", "BROMMANDO_gun_anim", "avatar_commando"),              # 1  Brommando
+    ("BABROACUS_anim", "BABROACUS_gun_anim", None),                           # 2  Broracus
+    ("CHUCKBRO_anim", "CHUCKBRO_gun_anim", None),                             # 3  Brodell
+    ("BROCEWILLIS_anim", "BROCEWILLIS_gun_anim", None),                       # 4  BroHard
+    ("MCBROVER_anim", "MCBROVER_gun_anim", None),                             # 5  MacBrover
+    ("BLADE_anim", "BLADE_gun_anim", None),                                   # 6  Brade
+    ("BRODREAD_anim", "BRODREAD_gun_anim", None),                             # 7  BroDredd
+    ("BRONONAMOUS_anim", "BRONONAMOUS_gun_anim", "avatar_willsmith"),         # 8  BroInBlack
+    ("SNAKEBROSKIN_anim", "SNAKEBROSKIN_gun_anim", None),                     # 9  Snake
+    ("brominator_anim", "brominator_gun_anim", "avatar_brominator"),          # 10 Brominator
+    ("BROBOCOP_anim", "BROBOCOP_gun_anim", None),                             # 11 Brobocop
+    ("indiannabrones_anim", "indiannabrones_gun_anim", None),                 # 12 Indiana
+    ("ash_brolliams_anim", "ash_brolliams_gun_anim", None),                   # 13 Ash
+    ("neobro_anim", "neobro_gun_anim", None),                                 # 14 Anderbro
+    ("boondockbro_connor_anim", "boondockbro_leeroy_gun_anim", "avatar_boondockbro1"),  # 15 Boondock
+    ("Brochete_anim", "Brochete_Gun_anim", None),                             # 16 Brochete
+    ("BRONAN_anim", "BRONAN_gun_anim 1", None),                               # 17 Bronan
+    ("Ripbro_Anim", "Ellen Ripbro Gun Anim", None),                           # 18 Ripbro
+    ("Time Bro Van Damme Anim", "Time Bro Van Damme Gun Anim", None),         # 19 TimeBro
+    ("Broniversal Soldier Anim", "Broniversal Soldier Gun Anim", None),       # 20 Broniversal
+    ("Col James Brodock anim", "Col James Broddock gun_anim", None),          # 21 Broddock
+    ("CherryBroling Anim", "CherryBroling Gun Anim", None),                   # 22 Cherry
+    ("BroMax_anim", "BroMax_gun_anim", None),                                 # 23 BroMax
+    ("TheBrode_anim", "TheBrode_gun_anim", None),                             # 24 TheBrode
+    ("00Bro7_anim", "00Bro7_Gun_anim", None),                                 # 25 DoubleBroSeven
+    ("Predabro_anim", "Predabro_gun_anim", None),                             # 26 Brodator
+    ("Brocketeer_anim", "Brocketeer_gun_anim", None),                         # 27 Brocketeer
+    ("BROVEHEART_anim", "BROVEHEART_gun_anim", None),                         # 28 Broheart
+    ("The Brofessional_anim", "The Brofessional gun_anim", None),             # 29 Brofessional
+    ("Broden_anim", "Broden_gun_anim", None),                                 # 30 Broden
+    ("The Brolander_anim", "The Brolander_gun_anim", None),                   # 31 Brolander
+    ("DirtyHarry_anim", "DirtyHarry_Gun_anim", None),                         # 32 DirtyBrory
+    ("TANKBRO_ANIM", "TankBro_gun_anim", None),                               # 33 TankBro
+    ("BroLee_anim", "BroLee_gun_anim", None),                                 # 34 BroLee
+    ("Xebro_anim", "Xebro_gun_anim", None),                                   # 35 Xebro
+    ("DemolitionBro_anim", "DemolitionBro_gun_anim", "avatar_DemolitionBro"), # 36 DemolitionBro
+    ("BroGummer_anim", "BroGummer_gun_anim", "avatar_BroGummer"),             # 37 BurtBrommer
+    ("BrondleFly_anim", "BrondleFly_gun_anim", None),                         # 38 SethBrondle
+    ("Broffy_animFlex", "Broffy_gun_anim", "avatar_Broffy"),                  # 39 Broffy
+    ("Desperabro_anim", "Desperabro_gun_anim", "avatar_Desperabro"),          # 40 Desperabro
+    ("BroneyRoss_anim", "BroneyRoss_gun_anim", None),                         # 41 BroneyRoss
+    ("LeeBroxmass_anim", "LeeBroxmass_gun_anim", None),                       # 42 LeeBroxmas
+    ("BronnarJensen_anim", "BronnarJensen_gun_anim", None),                   # 43 BronnarJensen
+    ("HaleTheBro_anim", "HaleTheBro_gun_anim", None),                         # 44 BroCaesar
+    ("Broc_anim", "Broc_gun_anim", None),                                     # 45 BroctorDeath
+    ("TollBroad_anim", "TollBroad_gun_anim", None),                           # 46 TollBroad
+    ("TrentBroser_anim", "TrentBroser_gun_anim", None),                       # 47 TrentBroser
+]
+
 
 def save_rgba(rel_path: str, img: Image.Image) -> None:
     rgba = img.convert("RGBA")

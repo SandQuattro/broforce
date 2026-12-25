@@ -590,6 +590,7 @@ fn app_with_grid(grid: TerrainGrid, spawn: Vec2) -> App {
         gun: Handle::default(),
         alt_body: None,
         alt_gun: None,
+        extra: Vec::new(),
         projectile: None,
         special: None,
         alt_special: None,
@@ -830,6 +831,175 @@ fn flat_test_app() -> App {
         *cell = 2;
     }
     app_with_grid(grid, Vec2::new(48.0, 8.0))
+}
+
+#[allow(dead_code)]
+fn bro_app(id: usize) -> App {
+    let mut app = flat_test_app();
+    let def = *bro_defs::by_id(id).unwrap_or(&bro_defs::BROS[0]);
+    let extra_len = crate::assets::extra_sheets(id).len();
+    app.world_mut().resource_mut::<PlayerSprites>().extra = vec![Handle::default(); extra_len];
+    let terrain_hp = TerrainHealth::from_grid(app.world().resource::<TerrainGrid>());
+    app.insert_resource(ActiveBroDef(def));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.insert_resource(TimeSlow::default());
+    app.insert_resource(crate::flow::ScreenFlash::default());
+    app.insert_resource(terrain_hp);
+    app.insert_resource(crate::terrain::TerrainDirty::default());
+    app.insert_resource(crate::terrain::PendingBridgeCollapse::default());
+    app.insert_resource(crate::terrain::PendingBlockCollapse::default());
+    app.insert_resource(crate::terrain::OneWayPlatforms::default());
+    app.insert_resource(crate::vfx::CameraShake::default());
+    app.insert_resource(crate::vfx::HitStop::default());
+    app.insert_resource(crate::vfx::DistortionWaves::default());
+    app.add_message::<Explosion>();
+    app.add_message::<NoisyExplosion>();
+    app.add_message::<NeuraliserPulse>();
+    app.add_message::<FlashStun>();
+    app.add_message::<FreezePulse>();
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut()
+        .entity_mut(pe)
+        .insert((PlayerLife::default(), PlayerMelee::default()));
+    app.world_mut().get_mut::<Player>(pe).unwrap().special_ammo = def.special_ammo.max(1);
+    app.world_mut().spawn((
+        GunVisual,
+        Sprite::default(),
+        Transform::from_xyz(48.0, 8.0 + SPRITE_OFFSET_Y, Z_PLAYER + 0.1),
+        Visibility::Inherited,
+    ));
+
+    app.add_systems(
+        Update,
+        (crate::vfx::update_hitstop, update_special_retriggers)
+            .chain()
+            .before(update_player),
+    );
+    app.add_systems(
+        Update,
+        (
+            (
+                update_special_buffs,
+                update_brobocop_targeting,
+                update_brochete_machetes,
+                crate::doodads::resolve_doodad_hits,
+            )
+                .chain(),
+            (
+                update_bullets,
+                update_grenades,
+                update_rc_cars,
+                update_teleport_fx,
+                update_delay_explosions,
+                update_hologram_decoys,
+                update_boondock_companions,
+            )
+                .chain(),
+            (
+                update_barrel_explosions,
+                crate::doodads::apply_flash_stun,
+                crate::doodads::apply_freeze_pulse,
+                crate::doodads::apply_explosions,
+            )
+                .chain(),
+        )
+            .chain()
+            .after(update_player),
+    );
+    app
+}
+
+#[allow(dead_code)]
+fn run_for(app: &mut App, seconds: f32, input: PlayerInput) {
+    let steps = if seconds <= 0.0 {
+        0
+    } else {
+        (seconds * 60.0).round().max(1.0) as usize
+    };
+    let mut held = input;
+    held.jump_just_pressed = false;
+    held.jump_button_just_pressed = false;
+    held.fire_just_pressed = false;
+    held.respawn_just_pressed = false;
+    held.cycle_bro_just_pressed = false;
+    held.special_just_pressed = false;
+    held.melee_just_pressed = false;
+    for i in 0..steps {
+        step_app(app, if i == 0 { input } else { held });
+    }
+}
+
+#[allow(dead_code)]
+fn spawn_mook(app: &mut App, feet: Vec2, hp: i32) -> Entity {
+    let gun = app
+        .world_mut()
+        .spawn((
+            crate::doodads::MookGun,
+            Sprite::default(),
+            Transform::from_xyz(feet.x, feet.y + SPRITE_OFFSET_Y, 0.0),
+            Visibility::Inherited,
+        ))
+        .id();
+    app.world_mut()
+        .spawn((
+            crate::doodads::Mook {
+                vel: Vec2::ZERO,
+                facing: -1.0,
+                grounded: true,
+                frame: 0,
+                frame_counter: 0.0,
+                gun_frame: 0,
+                fire_timer: 1.0,
+                fire_anim: 0.0,
+                alive: true,
+                home_x: feet.x,
+                patrol_dir: -1.0,
+                gun,
+                stun: 0.0,
+            },
+            crate::doodads::MookExtra {
+                kind: crate::doodads::MookKind::Regular,
+                hp,
+                ..Default::default()
+            },
+            Sprite::default(),
+            Transform::from_xyz(feet.x, feet.y + SPRITE_OFFSET_Y, 0.0),
+            Visibility::Inherited,
+        ))
+        .id()
+}
+
+#[allow(dead_code)]
+fn bullets(app: &mut App) -> Vec<(Bullet, Vec2)> {
+    let mut q = app
+        .world_mut()
+        .query::<(&Bullet, &Transform, &Sprite, Option<&Visibility>)>();
+    q.iter(app.world())
+        .filter(|(_, _, sprite, vis)| {
+            sprite.color.alpha() > 0.0 && vis.is_none_or(|v| *v != Visibility::Hidden)
+        })
+        .map(|(b, tf, _, _)| (b.clone(), tf.translation.truncate()))
+        .collect()
+}
+
+#[allow(dead_code)]
+fn player_ammo(app: &mut App) -> u8 {
+    let mut q = app
+        .world_mut()
+        .query_filtered::<&Player, Without<GunVisual>>();
+    q.single(app.world()).unwrap().special_ammo
+}
+
+#[allow(dead_code)]
+fn buffs(app: &App) -> &ActiveSpecialBuffs {
+    app.world().resource::<ActiveSpecialBuffs>()
 }
 
 fn player_full(app: &mut App) -> (Player, Vec2) {

@@ -538,6 +538,7 @@ mod tests {
             gun: Handle::default(),
             alt_body: None,
             alt_gun: None,
+            extra: Vec::new(),
             projectile: None,
             special: None,
             alt_special: None,

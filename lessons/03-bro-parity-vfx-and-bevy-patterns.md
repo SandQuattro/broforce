@@ -7,13 +7,15 @@ Distilled from bringing the first **16 bros (`0..=15`)** to 1-to-1 original pari
 Splitting the monolithic `src/player.rs` into `src/player/{mod,movement,weapons,specials,update}.rs` plus dedicated `src/player/bros/<bro>.rs` modules kept 16 deep hero implementations isolated and regression-free:
 
 - Put all C#-verified constants, custom components, firing helpers, melee state machines, and companion/special AI in `src/player/bros/<bro>.rs`.
-- Reuse `PlayerSprites` optional slots (`alt_body`, `alt_gun`, `alt_special`) for alternate forms, second brothers (`Boondock`: Murphy body + Billy Connolly gun), or extra special sprites (`Brodell`: `rocket_dredd`, `Indiana`: `Whip.png`) instead of adding global fields.
-- Reset every new `ActiveSpecialBuffs` field inside `ActiveSpecialBuffs::clear_modes()` so swapping bros (`Tab` or cage rescue) never leaks state.
+- For bros `17..=47`, store per-bro state in a nested `<Bro>State` struct on `ActiveSpecialBuffs` (reset in `clear_modes()`), wire behavior through the central hooks in `src/player/bros/mod.rs` (`run_frame`, `input_locked`, `stat_scale`, `run_movement`, `run_primary`, `run_special`, `start_melee`, `tick_melee`, `body_look`, `gun_look`, `run_dead`, `intercept_death`), and declare extra sprite sheets via `EXTRA_SHEETS` (`scripts/extract_bro_defs.py`) + `extra_sheets(id)` (`src/assets/mod.rs`, `PlayerSprites.extra`) instead of growing flat fields or ad-hoc `update.rs` branches.
+- Opening-roster bros (`0..=16`) continue to use `PlayerSprites` optional slots (`alt_body`, `alt_gun`, `alt_special`) and their existing `ActiveSpecialBuffs` fields, all reset inside `ActiveSpecialBuffs::clear_modes()` so swapping bros (`Tab` or cage rescue) never leaks state.
 
 ## 2. Check Both Decompiled C# *and* Unity Prefab/Material Properties
 
 Decompiled C# tells you the logic, but Unity serialized prefabs and `Material` assets hold the actual visual truth:
 
+- **The prefab value beats the C# default:** serialized Unity prefab fields override C# field initializers at runtime, so always verify `fireRate`, `fireDelay`, `damage`, `specialAmmo`, `range`, `life`, and `SpriteSM` dimensions in the prefab before coding.
+- **A method counts only if the shipped game can reach it:** decompiled classes sometimes retain dead or bypassed methods. Verify live reachability before porting — for example, Dirty Brory (`DirtyHarry`) has baseball-bat melee code in C#, but the shipped prefab/inheritance path never reaches it.
 - **Materials change colors completely:** `SnakeBroskin.hologramMaterial` (`SnakeBroSkinHologram`) has `_Color = (0, 1, 0, 1)` (pure luminous emerald green) paired with `Hologram BG.png` (`48×48`, 6-frame intro beam + 2-frame shimmering projector cone). Checking the prefab saved us from shipping a dark cyan silhouette.
 - **4×4 particle atlases (`GridSheet`):** `FleshBitSmall1/2`, `FleshBitMedium1`, `Boulder Large Gibs`, `DirtBitSmall/2`, and `PlumePuffAnim` are **4×4 sprite grids**, not single sprites or horizontal strips. Always slice one cell `(col * w, row * h)` or attach `GridSheet { cols: 4 }` for animated puffs.
 - **Alternating dual-wield `RunGun` (`BroHard`, `SnakeBroskin`, `BoondockBro`):** back-hand shots set `gunFrame = 6` and decay `6 -> 5 -> 4 -> 0`, explicitly skipping `3` (`if gunFrame == 3 { gunFrame = 0; }`). Let each bro module own its `dual_muzzle_alt` toggle — never toggle it in both the generic firing loop and the bro module.
@@ -41,4 +43,4 @@ Original Broforce feels explosive because **every single destroyed or collapsing
 
 ## 5. Fast Live Verification With Offscreen Screenshots
 
-`auto_screenshot` (`BF_SCREENSHOT`) saves the PNG after `BF_SHOT_DELAY` (combinable with `BF_BRO`, `BF_LEVEL`, `BF_CAM`, `BF_AUTO_FIRE`, `BF_AUTO_SPECIAL`, `BF_KILL_AT`) but keeps the Bevy app running. Launch `./target/release/broforce-rs` in the background, poll until `[ -s "$png" ]`, sleep `0.15 s`, then `kill $pid`, check stdout/stderr for `warn|error|panic|missing`, and visually inspect every rendered frame with `read_file`.
+`auto_screenshot` (`BF_SCREENSHOT`) saves the PNG after `BF_SHOT_DELAY` (combinable with `BF_BRO`, `BF_LEVEL`, `BF_CAM`, `BF_KILL_AT`, and the four capture hooks: `BF_AUTO_FIRE=1` held from frame 1, `BF_AUTO_FIRE=tap` repeating 0.25 s held / 0.35 s released from 1.5 s on, `BF_AUTO_SPECIAL=1` once at 1.05 s, and `BF_AUTO_MELEE=1` once at 1.05 s) but keeps the Bevy app running. Launch `./target/release/broforce-rs` in the background, poll until `[ -s "$png" ]`, sleep `0.15 s`, then `kill $pid`, check stdout/stderr for `warn|error|panic|missing`, and visually inspect every rendered frame with `read_file`.

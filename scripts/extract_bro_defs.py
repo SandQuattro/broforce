@@ -68,6 +68,12 @@ ICON_TEXTURES = [
     "HaleTheBro", "Broc", "BABroracus", "BrodelWalker",
 ]
 
+# Extra per-bro sprite sheets extracted alongside the base body/gun sheets:
+# `bro_id -> [(source_texture_name, output_rel_path), ...]`.
+# Must stay in the same order as `extra_sheets(id)` in `src/assets/mod.rs`.
+EXTRA_SHEETS: dict[int, list[tuple[str, str]]] = {}
+
+
 def display_names() -> dict[int, str]:
     text = (ROOT / "scripts" / "extract_broforce_assets.py").read_text()
     start = text.find("BRO_SHEETS:")
@@ -494,6 +500,14 @@ def main() -> None:
                 special=special_info(pref[0], ct, idx, textures),
             )
         )
+
+    for idx, pairs in EXTRA_SHEETS.items():
+        for tex_name, rel_path in pairs:
+            if tex_name not in textures:
+                sys.exit(
+                    f"ERROR: missing EXTRA_SHEETS texture {tex_name!r} for bro {idx}"
+                )
+            save_rgba(rel_path, textures[tex_name])
 
     if missing:
         print("WARNING missing prefabs:", missing)

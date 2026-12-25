@@ -6696,3 +6696,126 @@ fn brochete_disembowel_custom_melee_uses_row_8_lunges_and_deals_25_damage() {
         "PerformDisembowelAttack emits 25-damage disembowelment slash hitbox"
     );
 }
+
+#[test]
+fn extra_sheets_fall_back_to_base_sheet() {
+    let id = usize::MAX;
+    let specs = crate::assets::extra_sheets(id);
+    assert!(
+        !specs.is_empty(),
+        "test sentinel id must register extra sheets"
+    );
+    let root = std::env::temp_dir().join(format!(
+        "broforce_rs_empty_extra_sheets_{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).expect("create empty temp dir");
+
+    let mut def = bro_defs::BROS[0];
+    def.id = id;
+    let mut images = Assets::<Image>::default();
+    let sprites = PlayerSprites::load(&root, &mut images, &def);
+    let _ = std::fs::remove_dir_all(&root);
+
+    assert_eq!(sprites.extra.len(), specs.len());
+    for (handle, &(_, base)) in sprites.extra.iter().zip(specs.iter()) {
+        let expected = match base {
+            crate::assets::ExtraBase::Body => &sprites.body,
+            crate::assets::ExtraBase::Gun => &sprites.gun,
+        };
+        assert_eq!(handle, expected);
+    }
+}
+
+#[test]
+fn bro_hooks_leave_opening_roster_untouched() {
+    #[derive(Resource, Default)]
+    struct Checked(usize);
+
+    fn verify_hooks(
+        mut commands: Commands,
+        sprites: Res<PlayerSprites>,
+        mut grid: ResMut<TerrainGrid>,
+        mut fb: PlayerFeedback,
+        input: Res<PlayerInput>,
+        mut checked: ResMut<Checked>,
+    ) {
+        let mut rng = 1u32;
+        let mut life = PlayerLife::default();
+        let mut player = Player {
+            spawn: Vec2::new(48.0, 8.0),
+            vel: Vec2::ZERO,
+            facing: 1.0,
+            grounded: true,
+            ducking: false,
+            on_ladder: false,
+            wall_dir: 0,
+            action: Action::Idle,
+            frame: 0,
+            frame_counter: 0.0,
+            frame_rate: IDLE_FRAME_RATE,
+            coyote: 0.0,
+            jump_buffer: 0.0,
+            jump_hold: 0.0,
+            fire_counter: 0.0,
+            was_fire: false,
+            gun_frame: 0,
+            gun_counter: 0.0,
+            knife_hand: 0,
+            last_knife_stab_y: 0.0,
+            special_ammo: 3,
+            using_special: false,
+            special_thrown: false,
+        };
+        for id in 0..=15 {
+            let def = bro_defs::BROS[id];
+            {
+                let b = fb.buffs.as_deref().unwrap();
+                assert_eq!(
+                    crate::player::bros::stat_scale(id, b),
+                    (1.0, 1.0),
+                    "id={id}"
+                );
+                assert_eq!(
+                    crate::player::bros::body_look(id, b, &player),
+                    None,
+                    "id={id}"
+                );
+            }
+            let mut ctx = crate::player::bros::BroCtx {
+                commands: &mut commands,
+                player: &mut player,
+                def: &def,
+                sprites: &sprites,
+                grid: &mut grid,
+                fb: &mut fb,
+                input: &input,
+                life: Some(&mut life),
+                rng: &mut rng,
+                pos: Vec2::new(48.0, 8.0),
+                t: 1.0 / 60.0,
+            };
+            assert!(
+                !crate::player::bros::run_special(&mut ctx),
+                "run_special id={id}"
+            );
+            assert!(
+                !crate::player::bros::run_primary(&mut ctx),
+                "run_primary id={id}"
+            );
+            assert!(
+                !crate::player::bros::start_melee(&mut ctx),
+                "start_melee id={id}"
+            );
+            checked.0 += 1;
+        }
+    }
+
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.insert_resource(Checked::default());
+    app.add_systems(Update, verify_hooks);
+    app.update();
+    assert_eq!(app.world().resource::<Checked>().0, 16);
+}

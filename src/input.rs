@@ -38,6 +38,17 @@ pub struct PlayerInput {
 
 const STICK_DEADZONE: f32 = 0.28;
 
+#[derive(Default)]
+pub struct AutoInputState {
+    fire_frames: u32,
+    fire_elapsed: f32,
+    fire_was_held: bool,
+    special_elapsed: f32,
+    special_done: bool,
+    melee_elapsed: f32,
+    melee_done: bool,
+}
+
 /// Merges keyboard, mouse, and connected gamepad state into [`PlayerInput`].
 pub fn read_player_input(
     time: Res<Time>,
@@ -45,21 +56,43 @@ pub fn read_player_input(
     mouse: Res<ButtonInput<MouseButton>>,
     gamepads: Query<&Gamepad>,
     mut out: ResMut<PlayerInput>,
-    mut auto_state: Local<(u32, f32, bool)>,
+    mut auto_state: Local<AutoInputState>,
 ) {
     *out = sample_input(&keys, &mouse, gamepads.iter());
-    if std::env::var_os("BF_AUTO_FIRE").is_some() {
-        auto_state.0 += 1;
-        out.fire_held = true;
-        if auto_state.0 == 1 {
-            out.fire_just_pressed = true;
+    let dt = time.delta_secs();
+    if let Ok(mode) = std::env::var("BF_AUTO_FIRE") {
+        if mode == "tap" {
+            auto_state.fire_elapsed += dt;
+            let held =
+                auto_state.fire_elapsed >= 1.5 && ((auto_state.fire_elapsed - 1.5) % 0.60) < 0.25;
+            if held {
+                out.fire_held = true;
+                if !auto_state.fire_was_held {
+                    out.fire_just_pressed = true;
+                }
+            }
+            auto_state.fire_was_held = held;
+        } else {
+            auto_state.fire_frames += 1;
+            out.fire_held = true;
+            if auto_state.fire_frames == 1 {
+                out.fire_just_pressed = true;
+            }
         }
     }
-    if std::env::var_os("BF_AUTO_SPECIAL").is_some() && !auto_state.2 {
-        auto_state.1 += time.delta_secs();
-        if auto_state.1 >= 1.05 {
-            auto_state.2 = true;
+    if std::env::var_os("BF_AUTO_SPECIAL").is_some() && !auto_state.special_done {
+        auto_state.special_elapsed += dt;
+        if auto_state.special_elapsed >= 1.05 {
+            auto_state.special_done = true;
             out.special_just_pressed = true;
+        }
+    }
+    if std::env::var_os("BF_AUTO_MELEE").is_some() && !auto_state.melee_done {
+        auto_state.melee_elapsed += dt;
+        if auto_state.melee_elapsed >= 1.05 {
+            auto_state.melee_done = true;
+            out.melee_just_pressed = true;
+            out.melee_held = true;
         }
     }
 }
