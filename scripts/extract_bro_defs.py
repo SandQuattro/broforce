@@ -72,6 +72,7 @@ ICON_TEXTURES = [
 # `bro_id -> [(source_texture_name, output_rel_path), ...]`.
 # Must stay in the same order as `extra_sheets(id)` in `src/assets/mod.rs`.
 EXTRA_SHEETS: dict[int, list[tuple[str, str]]] = {
+    20: [("Broniversal Soldier Gun Disarmed Anim", "bros/20_gun_disarmed.rgba")],
     28: [("BROVEHEART_gun_anim_disarmed", "bros/28_gun_disarmed.rgba")],
     40: [
         ("Desperabro_guitar_anim", "bros/40_guitar.rgba"),
@@ -362,7 +363,7 @@ CUSTOM_SPECIAL_REFS: dict[int, tuple[str | None, str, int | None, float | None]]
     17: (None, "ExplosionGroundWave", 0, 0.0),
     18: (None, "FlameWallExplosion", 3, 0.0),
     19: (None, "TimeBroVanDamme", 0, 0.0),
-    20: (None, "SuperSoldierSerum", 25, 56.0),
+    20: (None, "ReviveBlast", 0, 0.0),
     22: ("rocketGrenade", "RocketGrenade", None, None),
     23: ("boomerang", "Boomerang", None, 0.0),
     24: ("throwingKnife", "TheBrode", None, 0.0),

@@ -128,6 +128,7 @@ pub use bros::broinblack::NoisyCricketState;
 pub use bros::broinblack::{NeuraliserBeam, NeuraliserPulse};
 #[cfg(test)]
 pub use bros::brommando::{BrommandoRocket, DrunkRocketState};
+pub use bros::broniversal::{RevivedAlly, RevivedAllyGun, update_revived_allies};
 #[cfg(test)]
 pub use bros::broracus::{FlameWaveCloud, FlameWaveGrenade};
 pub use bros::desperabro::update_desperabro_band;
@@ -161,13 +162,12 @@ pub use weapons::update_bullets;
 
 /// Active per-bro timed special forms/modes (`Brominator` T-800 Metal Mode +
 /// minigun spin-up/recoil, `Brobocop` Auto-9 charge-up burst, `Brodator`
-/// Stealth Cloak, `Broniversal` Serum, `Ash` Chainsaw Rampage, `Anderbro`
-/// Bullet Return Zone, `DoubleBroSeven` cycling spy gadget index).
+/// Stealth Cloak, `Ash` Chainsaw Rampage, `Anderbro` Bullet Return Zone,
+/// `DoubleBroSeven` cycling spy gadget index).
 #[derive(Resource, Default)]
 pub struct ActiveSpecialBuffs {
     pub metal_timer: f32,
     pub stealth_timer: f32,
-    pub serum_timer: f32,
     pub rampage_timer: f32,
     pub rampage_tick: f32,
     pub return_zone_timer: f32,
@@ -294,7 +294,7 @@ pub struct ActiveSpecialBuffs {
     pub anderbro_airdash_tick: f32,
     pub anderbro_airdash_fade: f32,
     pub anderbro_stamp_timer: f32,
-    /// `TimeBro` (19) & `Broniversal` (20): 3-round primary burst state.
+    /// Shared primary burst state (kept for Brobocop).
     pub burst_left: u8,
     pub burst_timer: f32,
     /// `BroHard` (4) & `Snake` (9): alternating dual-SMG muzzle toggle.
@@ -395,6 +395,8 @@ pub struct ActiveSpecialBuffs {
     pub ripbro: bros::ripbro::RipbroState,
     /// `TimeBro` (19) 6-round sustained burst rifle and unscaled-time boost state.
     pub time_bro: bros::time_bro::TimeBroState,
+    /// `Broniversal` (20) 3-round burst, super-soldier serum, death grace, and revive state.
+    pub broniversal: bros::broniversal::BroniversalState,
     /// `BroMax` (23) dragon's-breath shotgun, boomerang throw, and catch grab state.
     pub bro_max: bros::bro_max::BroMaxState,
     /// `TheBrode` (24) `BrocSnipes` directional combo, Five-Point Palm special,
@@ -428,7 +430,6 @@ impl ActiveSpecialBuffs {
     pub fn clear_modes(&mut self) {
         self.metal_timer = 0.0;
         self.stealth_timer = 0.0;
-        self.serum_timer = 0.0;
         self.rampage_timer = 0.0;
         self.rampage_tick = 0.0;
         self.return_zone_timer = 0.0;
@@ -575,6 +576,7 @@ impl ActiveSpecialBuffs {
         self.bronan = Default::default();
         self.ripbro = Default::default();
         self.time_bro = Default::default();
+        self.broniversal = Default::default();
         self.bro_max = Default::default();
         self.the_brode = Default::default();
         self.broheart = Default::default();

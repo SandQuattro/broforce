@@ -29,7 +29,6 @@ pub enum BroSpecialKind {
     SummonTwinBro,
     MacheteFan,
     FlameWall,
-    SuperSoldierSerum,
     SomersaultRocket,
     SpyGadgets,
     StealthCloak,
@@ -61,7 +60,6 @@ pub fn special_kind(def: &BroDef) -> BroSpecialKind {
         15 => BroSpecialKind::SummonTwinBro,    // Boondock: Billy Connolly twin burst
         16 | 42 => BroSpecialKind::MacheteFan,  // Brochete (6) & LeeBroxmas (4)
         29 => BroSpecialKind::FlameWall,        // The Brofessional
-        20 => BroSpecialKind::SuperSoldierSerum, // Broniversal: Serum + ReviveBlast
         22 => BroSpecialKind::SomersaultRocket, // Cherry Broling: Flip + RocketGrenade
         25 => BroSpecialKind::SpyGadgets,       // DoubleBroSeven: 4 cycling gadgets
         26 => BroSpecialKind::StealthCloak,     // Brodator: Stealth + Shoulder Plasma
@@ -338,7 +336,7 @@ pub fn update_special_retriggers(
 }
 
 /// Ticks timed special forms (`Brominator` Metal Mode, `Brodator` Stealth Cloak,
-/// `Broniversal` Serum, `Ash` Chainsaw Rampage, `Anderbro` Bullet Return Zone),
+/// `Ash` Chainsaw Rampage, `Anderbro` Bullet Return Zone),
 /// swaps body/gun sheets while active, shreds enemies in front during Ash's
 /// rampage, and reflects `EnemyBullet`s during Anderbro's return zone.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -446,7 +444,6 @@ pub fn update_special_buffs(
     b.metal_timer = (b.metal_timer - dt).max(0.0);
     let metal_ended = was_metal && b.metal_timer <= 0.0;
     b.stealth_timer = (b.stealth_timer - dt).max(0.0);
-    b.serum_timer = (b.serum_timer - dt).max(0.0);
     b.return_zone_timer = (b.return_zone_timer - dt).max(0.0);
     b.deflect_timer = (b.deflect_timer - dt).max(0.0);
 
@@ -477,8 +474,6 @@ pub fn update_special_buffs(
             Color::srgba(0.75, 0.9, 1.0, 0.45)
         } else if b.return_zone_timer > 0.0 {
             Color::srgb(0.75, 1.0, 0.85)
-        } else if b.serum_timer > 0.0 {
-            Color::srgb(1.0, 0.92, 0.65)
         } else {
             Color::WHITE
         };
@@ -1989,29 +1984,6 @@ pub(super) fn execute_special_release(
                                 0.0,
                             ),
                         ));
-                    }
-                }
-                BroSpecialKind::SuperSoldierSerum => {
-                    // Broniversal Soldier (20): 6.0 s super-soldier serum + radial ReviveBlast.
-                    emit_sfx(&mut fb.sfx, Sfx::Explosion);
-                    if let Some(b) = fb.buffs.as_deref_mut() {
-                        b.serum_timer = 6.0;
-                    }
-                    if let Some(l) = life {
-                        l.invuln = l.invuln.max(6.0);
-                    }
-                    if let Some(booms) = fb.booms.as_deref_mut() {
-                        booms.write(Explosion {
-                            pos: new_pos + Vec2::new(0.0, 8.0),
-                            radius: 56.0,
-                            damage: 25,
-                        });
-                    }
-                    if let Some(stuns) = fb.stuns.as_deref_mut() {
-                        stuns.write(FlashStun {
-                            pos: new_pos,
-                            radius: 88.0,
-                        });
                     }
                 }
                 BroSpecialKind::SomersaultRocket => {

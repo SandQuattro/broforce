@@ -580,6 +580,84 @@ fn spawn_mook_corpse(
     ));
 }
 
+/// Despawns a `MookCorpse` and spawns a friendly zombie [`crate::player::RevivedAlly`]
+/// using the original Mook body/gun sheets (`TestVanDammeAnim.Revive`,
+/// `BroniversalSoldier.cs:96-104, 466-532`).
+pub fn revive_corpse(
+    commands: &mut Commands,
+    sprites: Option<&DoodadSprites>,
+    corpse: Entity,
+    feet: Vec2,
+    facing: f32,
+    seed: u32,
+) -> Entity {
+    static ALLY_Z_SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    commands.entity(corpse).try_despawn();
+    let seq = ALLY_Z_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % 500;
+    let mut s = if seed == 0 { 0x4E51_7E20 } else { seed };
+    let mut next = || -> f32 {
+        s = s.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        ((s >> 8) as f32) / ((1u32 << 24) as f32)
+    };
+    let sign = if next() < 0.5 { -1.0 } else { 1.0 };
+    // `TestVanDammeAnim.Awake` (`:1144-1145`): offset ±(14..28), timer_offset 2..21.
+    let offset_x = sign * (14.0 + next() * 14.0);
+    let timer_offset = 2 + (next() * 19.0) as usize;
+    let tint = Color::srgb(0.65, 0.92, 0.72);
+    let body_img = sprites.map(|sp| sp.mook_body.clone()).unwrap_or_default();
+    let gun_img = sprites.map(|sp| sp.mook_gun.clone()).unwrap_or_default();
+
+    let gun = commands
+        .spawn((
+            Sprite {
+                image: gun_img,
+                rect: Some(frame_rect(0, 0, 32.0)),
+                custom_size: Some(Vec2::splat(32.0)),
+                flip_x: facing < 0.0,
+                color: tint,
+                ..default()
+            },
+            Transform::from_xyz(0.0, 0.0, 0.05),
+            crate::player::RevivedAllyGun,
+        ))
+        .id();
+
+    let parent = commands
+        .spawn((
+            Sprite {
+                image: body_img,
+                rect: Some(frame_rect(1, 2, 32.0)),
+                custom_size: Some(Vec2::splat(32.0)),
+                flip_x: facing < 0.0,
+                color: tint,
+                ..default()
+            },
+            Transform::from_xyz(
+                feet.x,
+                feet.y + SPRITE_OFFSET_Y,
+                crate::player::Z_PLAYER - 0.4 - (seq as f32) * 1e-4,
+            ),
+            crate::player::RevivedAlly {
+                vel: Vec2::new(0.0, 120.0),
+                facing,
+                fire_delay: 0.0,
+                copy_delay: 0.0,
+                offset_x,
+                grounded: false,
+                life: 1,
+                timer_offset,
+                gun_entity: Some(gun),
+                gun_frame: 0,
+                gun_counter: 0.0,
+                run_time: 0.0,
+                rng: s.max(1),
+            },
+        ))
+        .id();
+    commands.entity(parent).add_child(gun);
+    parent
+}
+
 /// Spawns a Mook (`Regular`, `Suicide`, or `BigGuy`), optionally dropping in
 /// under a visible `Parachute` canopy (`SpawnMooks` triggers in `Level2b`/`Level2`).
 pub fn spawn_mook_entity(

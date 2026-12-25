@@ -145,18 +145,17 @@ pub fn update_player(
     } else {
         real_input
     };
-    let (metal_on, serum_on, rampage_on, boondock_enraged) = fb
+    let (metal_on, rampage_on, boondock_enraged) = fb
         .buffs
         .as_deref()
         .map(|b| {
             (
                 b.metal_timer > 0.0,
-                b.serum_timer > 0.0,
                 b.rampage_timer > 0.0,
                 def.id == 15 && b.boondock_enraged_timer > 0.0,
             )
         })
-        .unwrap_or((false, false, false, false));
+        .unwrap_or((false, false, false));
     let (speed_scale, jump_scale) = fb
         .buffs
         .as_deref()
@@ -166,19 +165,13 @@ pub fn update_player(
         def.speed.max(160.0)
     } else if boondock_enraged {
         def.speed * boondock::ENRAGED_SPEED_MULT
-    } else if serum_on {
-        def.speed.max(135.0)
     } else if metal_on {
         // `Brominator.UseSpecialRPC`: heavy unstoppable T-800 walk (`originalSpeed * 0.7`).
         def.speed * 0.7
     } else {
         def.speed
     }) * speed_scale;
-    let jump_force = (if serum_on {
-        def.jump_force * 1.12
-    } else {
-        def.jump_force
-    }) * jump_scale;
+    let jump_force = def.jump_force * jump_scale;
     let max_fall_speed = def.max_fall_speed;
     let jump_time = def.jump_time;
     // Exact effective fire cadence matching `fireRate + fireDelay` in each
@@ -199,7 +192,6 @@ pub fn update_player(
             }
         }
         16 => 0.19, // Brochete: serialized fireRate 0.19 (+0.42s on even double-throws)
-        20 => 0.33, // Broniversal: 3-round burst cycle
         21 => 0.48, // ColJamesBrodock: grenade launcher
         26 => 0.36, // Brodator: chargeable throwing spear
         32 => 0.25, // DirtyBrory: 6-shot .44 Magnum (+ 0.90s reload)
@@ -1226,52 +1218,38 @@ pub fn update_player(
             t,
         );
     } else {
-        // Tick Dirty Brory's (32) 6-shot Magnum cylinder reload, and
-        // Broniversal (20) 3-round burst.
+        // Tick Dirty Brory's (32) 6-shot Magnum cylinder reload.
         let mut reload_blocked = false;
-        let mut extra_burst_fire = false;
-        if let Some(b) = fb.buffs.as_deref_mut() {
-            if def.id == 32 {
-                if b.dirty_reload_timer > 0.0 {
-                    b.dirty_reload_timer = (b.dirty_reload_timer - t).max(0.0);
-                    reload_blocked = true;
-                    if b.dirty_reload_timer <= 0.0 {
-                        b.dirty_shots_left = 6;
-                    }
-                } else if b.dirty_shots_left == 0 {
+        if let Some(b) = fb.buffs.as_deref_mut()
+            && def.id == 32
+        {
+            if b.dirty_reload_timer > 0.0 {
+                b.dirty_reload_timer = (b.dirty_reload_timer - t).max(0.0);
+                reload_blocked = true;
+                if b.dirty_reload_timer <= 0.0 {
                     b.dirty_shots_left = 6;
                 }
-            }
-            if def.id == 20 && b.burst_left > 0 && can_fire {
-                b.burst_timer -= t;
-                if b.burst_timer <= 0.0 {
-                    b.burst_timer = 0.07;
-                    b.burst_left -= 1;
-                    extra_burst_fire = true;
-                }
+            } else if b.dirty_shots_left == 0 {
+                b.dirty_shots_left = 6;
             }
         }
         if fire && (!player.was_fire || input.fire_just_pressed) {
             player.fire_counter = fire_rate - GUN_ANIM_STEP;
         }
-        let mut shots_to_fire = usize::from(extra_burst_fire);
+        let mut shots_to_fire = 0usize;
         if fire && !reload_blocked {
             player.fire_counter += t;
             while player.fire_counter >= fire_rate {
                 player.fire_counter -= fire_rate;
                 shots_to_fire += 1;
-                if let Some(b) = fb.buffs.as_deref_mut() {
-                    if def.id == 32 {
-                        b.dirty_shots_left = b.dirty_shots_left.saturating_sub(1);
-                        if b.dirty_shots_left == 0 {
-                            b.dirty_reload_timer = 0.90;
-                            emit_sfx(&mut fb.sfx, Sfx::Reload);
-                            break;
-                        }
-                    } else if def.id == 20 {
-                        // Queue 2 follow-up shots for an authentic 3-round burst!
-                        b.burst_left = 2;
-                        b.burst_timer = 0.07;
+                if def.id == 32
+                    && let Some(b) = fb.buffs.as_deref_mut()
+                {
+                    b.dirty_shots_left = b.dirty_shots_left.saturating_sub(1);
+                    if b.dirty_shots_left == 0 {
+                        b.dirty_reload_timer = 0.90;
+                        emit_sfx(&mut fb.sfx, Sfx::Reload);
+                        break;
                     }
                 }
             }

@@ -349,6 +349,7 @@ pub enum ExtraBase {
 /// of that kind so indices never shift.
 pub fn extra_sheets(id: usize) -> &'static [(&'static str, ExtraBase)] {
     match id {
+        20 => &[("bros/20_gun_disarmed.rgba", ExtraBase::Gun)],
         28 => &[("bros/28_gun_disarmed.rgba", ExtraBase::Gun)],
         40 => &[
             ("bros/40_guitar.rgba", ExtraBase::Gun),

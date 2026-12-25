@@ -63,6 +63,7 @@ pub struct VfxSprites {
     pub hologram_bg: Handle<Image>,
     pub red_warning: Handle<Image>,
     pub brobocop_targeting: Handle<Image>,
+    pub revive_blast: Handle<Image>,
     pub muzzle_flash: Handle<Image>,
     pub exclamation: Handle<Image>,
 }
@@ -131,6 +132,7 @@ impl VfxSprites {
             spark_blue_1: load_opt("vfx/spark_blue_1.rgba", images, &explosion_small),
             spark_blue_2: load_opt("vfx/spark_blue_2.rgba", images, &explosion_small),
             brobocop_targeting: load_opt("vfx/brobocop_targeting.rgba", images, &explosion_small),
+            revive_blast: load_opt("vfx/revive_blast.rgba", images, &explosion_small),
             muzzle_flash: load("vfx/muzzle_flash.rgba", images),
             exclamation: load("vfx/exclamation.rgba", images),
         }
@@ -2495,6 +2497,7 @@ mod tests {
             hologram_bg: Handle::default(),
             red_warning: Handle::default(),
             brobocop_targeting: Handle::default(),
+            revive_blast: Handle::default(),
             muzzle_flash: Handle::default(),
             exclamation: Handle::default(),
         }

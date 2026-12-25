@@ -1201,6 +1201,7 @@ fn all_48_bros_have_authentic_specials_and_extracted_sprites() {
         "props/avatar_10_metal.rgba",
         "props/avatar_13_bloody.rgba",
         "special/25_teargas.rgba",
+        "bros/20_gun_disarmed.rgba",
         "bros/26_stealth_body.rgba",
         "bros/26_stealth_gun.rgba",
         "bros/28_gun_disarmed.rgba",
@@ -7466,6 +7467,7 @@ fn clear_modes_resets_late_roster_state() {
     use crate::player::bros::broheart::{BroheartState, ThrowStance};
     use crate::player::bros::brolander::BrolanderState;
     use crate::player::bros::bronan::{BronanState, SlamPhase, SmashState};
+    use crate::player::bros::broniversal::BroniversalState;
     use crate::player::bros::desperabro::{DesperabroState, MeleeStance};
     use crate::player::bros::ripbro::RipbroState;
     use crate::player::bros::the_brode::{PalmPhase, TheBrodeState};
@@ -7691,6 +7693,21 @@ fn clear_modes_resets_late_roster_state() {
             boost_time: 1.8,
             shot_count: 11,
         },
+        broniversal: BroniversalState {
+            burst_left: 2,
+            burst_timer: 0.04,
+            fire_delay: 0.25,
+            serum_time: 4.2,
+            revive_tick: 0.05,
+            death_grace: 0.33,
+            self_revive_used: true,
+            frenzy_kills: 5,
+            in_death_grace: true,
+            grace_expired: true,
+            serum_fx_tick: 0.1,
+            firing_inputs: vec![true, false, true],
+            pending_serum_revive: Some(Vec2::new(64.0, 8.0)),
+        },
         van_damme_kick: VanDammeKickState {
             active: true,
             frame: 5,
@@ -7774,6 +7791,7 @@ fn clear_modes_resets_late_roster_state() {
     assert_eq!(buffs.bronan, BronanState::default());
     assert_eq!(buffs.ripbro, RipbroState::default());
     assert_eq!(buffs.time_bro, TimeBroState::default());
+    assert_eq!(buffs.broniversal, BroniversalState::default());
     assert_eq!(buffs.van_damme_kick, VanDammeKickState::default());
     assert_eq!(buffs.bro_max, BroMaxState::default());
     assert_eq!(buffs.the_brode, TheBrodeState::default());
@@ -7939,7 +7957,7 @@ fn attach_life_system(app: &mut App, lives: u32) {
     app.insert_resource(crate::cutscene::CutsceneQueue(None));
     app.insert_resource(crate::cutscene::SeenIntros::default());
     app.insert_resource(crate::flow::MissionFail::default());
-    app.add_systems(Update, update_player_life.after(update_electric_zaps));
+    app.add_systems(Update, update_player_life.after(update_revived_allies));
 }
 
 #[test]
@@ -10376,5 +10394,248 @@ fn van_damme_kick_hits_once_after_frame_four() {
     assert_eq!(
         hp, 5,
         "Van Damme kick must deal exactly 5 damage once (VanDammeBro.cs:148), remaining hp={hp}"
+    );
+}
+
+#[test]
+fn broniversal_burst_is_three_rounds() {
+    use std::collections::HashSet;
+
+    let mut app = bro_app(20);
+    run_for(&mut app, 0.05, PlayerInput::default());
+
+    let mut seen: HashSet<Entity> = HashSet::new();
+    let mut shots: Vec<(usize, f32)> = Vec::new();
+    for frame in 0..45 {
+        let inp = PlayerInput {
+            fire_held: true,
+            fire_just_pressed: frame == 0,
+            ..Default::default()
+        };
+        step_app(&mut app, inp);
+        let mut q = app
+            .world_mut()
+            .query_filtered::<(Entity, &Bullet), Without<StrikeBox>>();
+        for (e, b) in q.iter(app.world()) {
+            if seen.insert(e) {
+                shots.push((frame, b.vel.x));
+            }
+        }
+    }
+
+    assert!(
+        shots.len() >= 4,
+        "expected at least 4 shots while holding Fire, got {}",
+        shots.len()
+    );
+    for (i, &(_, vx)) in shots.iter().take(3).enumerate() {
+        assert!(
+            (vx - 420.0).abs() < 1e-3,
+            "burst round {} must have vx = 420 (BroniversalSoldier.cs:114, 293), got {vx}",
+            i + 1
+        );
+    }
+    let burst_span = (shots[2].0 - shots[0].0) as f32 / 60.0;
+    assert!(
+        burst_span <= 0.16 + 1e-4,
+        "3-round burst must finish within 0.16 s (BroniversalSoldier.cs:110-115), got {burst_span:.4}s"
+    );
+    let gap_to_4th = (shots[3].0 - shots[2].0) as f32 / 60.0;
+    assert!(
+        gap_to_4th >= 0.30 - 1e-4,
+        "4th round must fire no earlier than 0.30 s after the 3rd (extraFireDelay = 0.30), got {gap_to_4th:.4}s"
+    );
+}
+
+#[test]
+fn broniversal_serum_lasts_six_and_a_half_seconds_and_revives_corpses() {
+    use crate::player::bros::broniversal::RevivedAlly;
+
+    let mut app = bro_app(20);
+    app.insert_resource(crate::doodads::DoodadSprites::default());
+    run_for(&mut app, 0.05, PlayerInput::default());
+
+    let hero_feet = player_full(&mut app).1;
+    app.world_mut().spawn((
+        crate::doodads::MookCorpse {
+            vel: Vec2::ZERO,
+            life: 12.0,
+            grounded: true,
+            blood_tick: 0.0,
+        },
+        Sprite::default(),
+        Transform::from_xyz(hero_feet.x + 40.0, hero_feet.y + SPRITE_OFFSET_Y, 0.0),
+    ));
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let mut activated = false;
+    for _ in 0..16 {
+        step_app(&mut app, PlayerInput::default());
+        if buffs(&app).broniversal.serum_time > 0.0 {
+            activated = true;
+            break;
+        }
+    }
+    assert!(
+        activated,
+        "Broniversal special must activate serum_time (BroniversalSoldier.cs:441)"
+    );
+
+    // Let ReviveBlast expand across 40 px and revive the MookCorpse.
+    let mut elapsed = 0.0_f32;
+    let step_dt = |app: &mut App, elapsed: &mut f32, secs: f32, inp: PlayerInput| {
+        let frames = (secs * 60.0).round() as usize;
+        let mut held = inp;
+        held.fire_just_pressed = false;
+        held.special_just_pressed = false;
+        for i in 0..frames {
+            step_app(app, if i == 0 { inp } else { held });
+        }
+        *elapsed += frames as f32 / 60.0;
+    };
+
+    step_dt(&mut app, &mut elapsed, 0.6, PlayerInput::default());
+    let corpses_left = app
+        .world_mut()
+        .query::<&crate::doodads::MookCorpse>()
+        .iter(app.world())
+        .count();
+    let allies = app
+        .world_mut()
+        .query::<&RevivedAlly>()
+        .iter(app.world())
+        .count();
+    assert_eq!(corpses_left, 0, "MookCorpse 40 px away must be revived");
+    assert_eq!(
+        allies, 1,
+        "ReviveBlast must spawn one RevivedAlly (ReviveBlast.cs:66-76)"
+    );
+
+    // Hero fires -> RevivedAlly copies firing input with delay and fires its own bullet.
+    let mut ally_fired = false;
+    for i in 0..36 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        elapsed += 1.0 / 60.0;
+        let mut bq = app
+            .world_mut()
+            .query_filtered::<&Bullet, Without<StrikeBox>>();
+        if bq
+            .iter(app.world())
+            .any(|b| b.def.class == "BulletMook" && b.vel.x.abs() > 100.0)
+        {
+            ally_fired = true;
+            break;
+        }
+    }
+    assert!(
+        ally_fired,
+        "RevivedAlly must fire when the hero fires (BroniversalSoldier.cs:466-477)"
+    );
+
+    // Advance to 6.4 s after activation: serum must still be active.
+    let to_64 = (6.4 - elapsed).max(0.0);
+    step_dt(&mut app, &mut elapsed, to_64, PlayerInput::default());
+    assert!(
+        buffs(&app).broniversal.serum_time > 0.0,
+        "serum_time must still be > 0 at {elapsed:.2} s (serumDuration = 6.5), got {}",
+        buffs(&app).broniversal.serum_time
+    );
+
+    // Advance to 6.6 s: serum must have expired.
+    let to_66 = (6.6 - elapsed).max(0.0);
+    step_dt(&mut app, &mut elapsed, to_66, PlayerInput::default());
+    assert_eq!(
+        buffs(&app).broniversal.serum_time,
+        0.0,
+        "serum_time must reach 0 by {elapsed:.2} s (serumDuration = 6.5)"
+    );
+}
+
+#[test]
+fn broniversal_can_revive_himself_in_the_death_grace() {
+    let setup_frenzy = || {
+        let mut app = bro_app(20);
+        attach_life_system(&mut app, 2);
+        run_for(&mut app, 0.05, PlayerInput::default());
+        step_app(
+            &mut app,
+            PlayerInput {
+                special_just_pressed: true,
+                ..Default::default()
+            },
+        );
+        for _ in 0..16 {
+            step_app(&mut app, PlayerInput::default());
+            if buffs(&app).broniversal.serum_time > 0.0 {
+                break;
+            }
+        }
+        assert!(buffs(&app).broniversal.serum_time > 0.0);
+        let pe = app
+            .world_mut()
+            .query_filtered::<Entity, With<Player>>()
+            .single(app.world())
+            .unwrap();
+        {
+            let mut life = app.world_mut().get_mut::<PlayerLife>(pe).unwrap();
+            life.dead = true;
+            life.timer = 1.8;
+            life.hit_applied = false;
+        }
+        (app, pe)
+    };
+
+    // 1) Killed with serum active, Special after 0.3 s: alive, same lives.
+    let (mut app1, pe1) = setup_frenzy();
+    run_for(&mut app1, 0.30, PlayerInput::default());
+    step_app(
+        &mut app1,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert!(
+        !app1.world().get::<PlayerLife>(pe1).unwrap().dead,
+        "Special at 0.3 s during death grace must revive Broniversal (BroniversalSoldier.cs:145-161, 213-220)"
+    );
+    assert_eq!(
+        app1.world().resource::<PlayerLives>().0,
+        2,
+        "self-revive in death grace must not spend a life (BroniversalSoldier.cs:251-257)"
+    );
+
+    // 2) Killed with serum active, Special after 0.65 s (> 0.6267 s): one life lost.
+    let (mut app2, pe2) = setup_frenzy();
+    run_for(&mut app2, 0.65, PlayerInput::default());
+    step_app(
+        &mut app2,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    run_for(&mut app2, 0.05, PlayerInput::default());
+    assert!(
+        app2.world().get::<PlayerLife>(pe2).unwrap().dead,
+        "Special after 0.65 s (> 0.6267 s grace cutoff) must not revive Broniversal"
+    );
+    assert_eq!(
+        app2.world().resource::<PlayerLives>().0,
+        1,
+        "missing the death grace window must deduct one life"
     );
 }
