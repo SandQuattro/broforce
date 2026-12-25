@@ -572,19 +572,17 @@ pub fn update_special_buffs(
     // bullet deflection (`Blade.DeflectProjectiles`, `IndianaBrones.UseWhip`):
     if b.return_zone_timer > 0.0 || b.deflect_timer > 0.0 {
         let is_zone = b.return_zone_timer > 0.0;
-        let is_indiana_whip = !is_zone
-            && active_bro.as_deref().is_some_and(|a| a.0.id == 12)
-            && b.whip_deflect_half > 0.0;
+        let use_custom_deflect = !is_zone && b.whip_deflect_half > 0.0;
         let center = if is_zone {
             player_pos + Vec2::new(0.0, 9.0)
-        } else if is_indiana_whip {
+        } else if use_custom_deflect {
             b.whip_deflect_center
         } else {
             player_pos + Vec2::new(facing * 12.0, 9.0)
         };
         let rad = if is_zone {
             72.0
-        } else if is_indiana_whip {
+        } else if use_custom_deflect {
             b.whip_deflect_half + 8.0
         } else {
             28.0

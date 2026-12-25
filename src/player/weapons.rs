@@ -92,12 +92,19 @@ pub(super) fn chakram_def(sdef: bro_defs::SpecialDef) -> bro_defs::ProjectileDef
     }
 }
 
+#[derive(SystemParam)]
+pub struct ShotEnv<'w> {
+    pub cutscene: Option<Res<'w, CutsceneState>>,
+    pub fail: Option<Res<'w, crate::flow::MissionFail>>,
+    #[allow(dead_code)]
+    pub buffs: Option<ResMut<'w, ActiveSpecialBuffs>>,
+}
+
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_bullets(
     mut commands: Commands,
     time: Res<Time>,
-    cutscene: Option<Res<CutsceneState>>,
-    fail: Option<Res<crate::flow::MissionFail>>,
+    env: ShotEnv,
     mut grid: ResMut<TerrainGrid>,
     mut terrain_hp: Option<ResMut<TerrainHealth>>,
     mut dirty: Option<ResMut<crate::terrain::TerrainDirty>>,
@@ -121,12 +128,15 @@ pub fn update_bullets(
             Option<&mut super::bros::brommando::BrommandoRocket>,
             Option<&mut super::bros::brommando::DrunkRocketState>,
             Option<&mut super::bros::brodell::BombardmentRocket>,
+            super::bros::BroShotQuery,
         )>,
         Query<&Transform, Or<(With<crate::doodads::Mook>, With<crate::doodads::PureEvil>)>>,
         Query<(&Transform, Option<&PlayerLife>), With<Player>>,
     )>,
 ) {
-    if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
+    if env.cutscene.as_deref().is_some_and(|c| c.active)
+        || env.fail.as_deref().is_some_and(|f| f.active)
+    {
         return;
     }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
@@ -152,8 +162,13 @@ pub fn update_bullets(
         mut brommando_rocket,
         mut drunk_state,
         mut bombardment_rocket,
+        (strike_box, mut shock_wave),
     ) in &mut set.p0()
     {
+        if strike_box.is_some() {
+            commands.entity(entity).try_despawn();
+            continue;
+        }
         if let Some(sticky) = sachel.as_deref_mut() {
             super::bros::macbrover::step_sachel_pack_bullet(
                 &mut commands,
@@ -172,6 +187,17 @@ pub fn update_bullets(
         }
         bullet.life -= dt;
         bullet.anim_time += dt;
+        if let Some(sw) = shock_wave.as_deref_mut() {
+            if bullet.pierce_left < sw.last_pierce {
+                let lost = sw.last_pierce - bullet.pierce_left;
+                bullet.def.damage = (bullet.def.damage - lost).max(1);
+                sw.last_pierce = bullet.pierce_left;
+            }
+            if sw.full_life > 0.0 {
+                let alpha = ((1.0 - bullet.life / sw.full_life) * 3.0).clamp(0.0, 1.0);
+                sprite.color = sprite.color.with_alpha(alpha);
+            }
+        }
         if bullet.hit_cooldown > 0.0 {
             bullet.hit_cooldown = (bullet.hit_cooldown - dt).max(0.0);
         }

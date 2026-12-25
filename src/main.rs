@@ -51,12 +51,12 @@ use parallax::{
 };
 use player::{
     ActiveBroDef, ActiveSpecialBuffs, Explosion, FlashStun, FreezePulse, NeuraliserPulse,
-    NoisyExplosion, PendingBroSwitch, PlayerLives, TimeSlow, apply_bro_switch, cycle_bro,
-    follow_camera, spawn_player, update_barrel_explosions, update_boondock_companions,
+    NoisyExplosion, PendingBroSwitch, PlayerLives, StrikeHits, TimeSlow, apply_bro_switch,
+    cycle_bro, follow_camera, spawn_player, update_barrel_explosions, update_boondock_companions,
     update_brobocop_targeting, update_brochete_machetes, update_bullets, update_delay_explosions,
-    update_grenades, update_hologram_decoys, update_player, update_player_bubble,
-    update_player_life, update_rc_cars, update_special_buffs, update_special_retriggers,
-    update_teleport_fx,
+    update_electric_zaps, update_grenades, update_ground_waves, update_hologram_decoys,
+    update_player, update_player_bubble, update_player_life, update_rc_cars, update_special_buffs,
+    update_special_retriggers, update_teleport_fx,
 };
 use terrain::{
     PendingBlockCollapse, PendingBridgeCollapse, TerrainDirty, TerrainGrid, TerrainHealth,
@@ -160,6 +160,7 @@ fn main() {
                         update_enemy_bullets,
                     )
                         .chain(),
+                    (update_ground_waves, update_electric_zaps).chain(),
                     (
                         debug_kill_player,
                         debug_demo_blast,
@@ -428,6 +429,7 @@ fn setup(
     commands.insert_resource(HitStop::default());
     commands.insert_resource(TimeSlow::default());
     commands.insert_resource(ActiveSpecialBuffs::default());
+    commands.insert_resource(StrikeHits::default());
     commands.insert_resource(sound_bank);
     commands.insert_resource(MusicState::default());
     commands.insert_resource(grid);

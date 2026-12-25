@@ -544,6 +544,20 @@ pub enum VfxEvent {
     DistortionRing {
         pos: Vec2,
     },
+    /// Rising dust plume emitted by `ExplosionGroundWave` (`CreateGroundExplodePoofEffect`).
+    GroundWavePoof {
+        pos: Vec2,
+        height_loss: f32,
+        giant: bool,
+    },
+    /// Crisp white impact flash (`EffectsController.CreateProjectilePopWhiteEffect`).
+    WhitePop {
+        pos: Vec2,
+    },
+    /// Cyan electric spark burst emitted at `ElectricZap` impact points.
+    ElectricSparks {
+        pos: Vec2,
+    },
 }
 
 /// Helper so gameplay systems can emit VFX without failing in minimal headless
@@ -639,6 +653,116 @@ pub fn spawn_vfx(
             VfxEvent::DistortionRing { pos } => {
                 if let Some(dist) = distortion.as_deref_mut() {
                     dist.spawn_blast_wobble(pos);
+                }
+            }
+            VfxEvent::GroundWavePoof {
+                pos,
+                height_loss,
+                giant,
+            } => {
+                let base_h = if giant { 34.0 } else { 22.0 };
+                let h = (base_h - height_loss).max(8.0);
+                let w = if giant { 24.0 } else { 18.0 };
+                commands.spawn((
+                    Sprite {
+                        image: sprites.smoke.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+                        custom_size: Some(Vec2::new(w, h)),
+                        color: Color::srgba(0.86, 0.78, 0.66, 0.85),
+                        flip_x: next_unit(&mut rng) > 0.5,
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y + h * 0.45, next_z(&mut seq, 1.4)),
+                    AnimatedVfx {
+                        frame_w: 32.0,
+                        frame_h: 32.0,
+                        start_frame: 0,
+                        frames: 13,
+                        frame_time: 0.026,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel: Vec2::new((next_unit(&mut rng) * 2.0 - 1.0) * 10.0, 22.0),
+                    },
+                ));
+                let chips = if giant { 4 } else { 2 };
+                for _ in 0..chips {
+                    if active_debris >= MAX_DEBRIS {
+                        break;
+                    }
+                    active_debris += 1;
+                    let ang = std::f32::consts::PI * (0.25 + next_unit(&mut rng) * 0.5);
+                    let spd = (if giant { 90.0 } else { 55.0 }) + next_unit(&mut rng) * 70.0;
+                    let life = 0.28 + next_unit(&mut rng) * 0.28;
+                    commands.spawn((
+                        Sprite {
+                            image: sprites.dirt_bit_dot.clone(),
+                            custom_size: Some(Vec2::splat(3.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(pos.x, pos.y + 4.0, next_z(&mut seq, 1.5)),
+                        DebrisParticle {
+                            vel: Vec2::new(ang.cos() * spd, ang.sin() * spd),
+                            spin: 0.0,
+                            life,
+                            max_life: life,
+                            half: Vec2::splat(1.5),
+                            bounce: 0.3,
+                        },
+                    ));
+                }
+            }
+            VfxEvent::WhitePop { pos } => {
+                commands.spawn((
+                    Sprite {
+                        image: sprites.muzzle_flash.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
+                        custom_size: Some(Vec2::splat(16.0)),
+                        color: Color::srgba(1.0, 1.0, 1.0, 0.95),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 2.6)),
+                    AnimatedVfx {
+                        frame_w: 16.0,
+                        frame_h: 16.0,
+                        start_frame: 0,
+                        frames: 4,
+                        frame_time: 0.02,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel: Vec2::ZERO,
+                    },
+                ));
+            }
+            VfxEvent::ElectricSparks { pos } => {
+                for i in 0..8 {
+                    if active_debris >= MAX_DEBRIS {
+                        break;
+                    }
+                    active_debris += 1;
+                    let ang = next_unit(&mut rng) * std::f32::consts::TAU;
+                    let spd = 85.0 + next_unit(&mut rng) * 110.0;
+                    let img = if i % 2 == 0 {
+                        sprites.spark_blue_1.clone()
+                    } else {
+                        sprites.spark_blue_2.clone()
+                    };
+                    let life = 0.22 + next_unit(&mut rng) * 0.25;
+                    commands.spawn((
+                        Sprite {
+                            image: img,
+                            custom_size: Some(Vec2::splat(3.5)),
+                            ..default()
+                        },
+                        Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 1.6)),
+                        DebrisParticle {
+                            vel: Vec2::new(ang.cos() * spd, ang.sin() * spd + 35.0),
+                            spin: 0.0,
+                            life,
+                            max_life: life,
+                            half: Vec2::splat(1.5),
+                            bounce: 0.45,
+                        },
+                    ));
                 }
             }
             VfxEvent::Explosion { pos, radius } => {

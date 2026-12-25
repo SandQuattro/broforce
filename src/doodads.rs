@@ -851,6 +851,11 @@ fn bullet_sweep_samples(
     out
 }
 
+/// Per-bullet hit list attached to `BulletShockWave` shots so each penetration
+/// hits a given Mook at most once across frames without a `0.1 s` cooldown.
+#[derive(Component, Default)]
+pub struct ShockWaveHitList(Vec<Entity>);
+
 /// Bullet and player-contact handling for cages, mooks and PureEvil.
 #[allow(clippy::too_many_arguments)]
 pub fn resolve_doodad_hits(
@@ -869,6 +874,9 @@ pub fn resolve_doodad_hits(
             &mut Transform,
             &mut crate::player::Bullet,
             Option<&mut crate::player::SachelPackSticky>,
+            Option<&crate::player::StrikeBox>,
+            Option<&mut crate::player::ShockWaveState>,
+            Option<&mut ShockWaveHitList>,
         ),
         (
             Without<Player>,
@@ -891,6 +899,7 @@ pub fn resolve_doodad_hits(
         (Entity, &mut PureEvil, &Transform, Option<&mut SatanAi>),
         (With<PureEvil>, Without<Player>),
     >,
+    mut strikes: Option<ResMut<crate::player::StrikeHits>>,
 ) {
     if clock.cutscene.is_some_and(|c| c.active) || clock.fail.is_some_and(|f| f.active) {
         return;
@@ -923,7 +932,16 @@ pub fn resolve_doodad_hits(
         }
     }
 
-    for (bullet_entity, mut bullet_tf, mut bullet, mut sachel) in &mut bullets {
+    for (
+        bullet_entity,
+        mut bullet_tf,
+        mut bullet,
+        mut sachel,
+        strike_box,
+        mut shock_wave,
+        mut sw_hits,
+    ) in &mut bullets
+    {
         if let Some(sticky) = sachel.as_deref_mut() {
             // `SachelPack`: either rides on its stuck Mook (`HitWalls` transform
             // follow + detach on death) or tries to stick to a living Mook in
@@ -998,7 +1016,9 @@ pub fn resolve_doodad_hits(
         }
         let p = bullet_tf.translation.truncate();
         let def = bullet.def;
-        let bhalf = if def.sprite.is_none() {
+        let bhalf = if let Some(sb) = strike_box {
+            sb.half
+        } else if def.sprite.is_none() {
             // Melee sword swing hitbox (Xebro): full 20x20 arc.
             Vec2::new(10.0, 10.0)
         } else {
@@ -1017,6 +1037,7 @@ pub fn resolve_doodad_hits(
         let mut consumed = false;
         let mut any_hit = false;
         let mut hit_pos = p;
+        let mut hit_mooks: Vec<Entity> = Vec::new();
         let mut hit_evils: Vec<Entity> = Vec::new();
         for &sp in &samples {
             if consumed {
@@ -1048,7 +1069,11 @@ pub fn resolve_doodad_hits(
                 }
             }
             for (entity, mut mook, tf, mut extra) in &mut mooks {
-                if consumed || !mook.alive {
+                if consumed
+                    || !mook.alive
+                    || hit_mooks.contains(&entity)
+                    || sw_hits.as_deref().is_some_and(|hl| hl.0.contains(&entity))
+                {
                     continue;
                 }
                 // `BrocheteMachete` impales & drags non-heavy Mooks via `update_brochete_machetes`!
@@ -1062,6 +1087,13 @@ pub fn resolve_doodad_hits(
                     Vec2::new(9.0, 11.0) + bhalf,
                     sp,
                 ) {
+                    hit_mooks.push(entity);
+                    let kind_max_hp = match extra.as_deref().map(|e| e.kind) {
+                        Some(MookKind::BigGuy) => 8,
+                        _ => 1,
+                    };
+                    let pre_hp = extra.as_deref().map(|e| e.hp).unwrap_or(1);
+                    let max_hp = kind_max_hp.max(pre_hp);
                     let is_fire =
                         matches!(bullet.def.class, "FlameBullet" | "FlameShotgunProjectile");
                     if is_fire
@@ -1113,13 +1145,16 @@ pub fn resolve_doodad_hits(
                             {
                                 commands.entity(para).try_despawn();
                             }
-                            let dir = if bullet.vel.x.abs() > 1.0 {
-                                bullet.vel.x.signum()
+                            let impulse = if let Some(sb) = strike_box {
+                                sb.force
                             } else {
-                                -mook.facing
+                                let dir = if bullet.vel.x.abs() > 1.0 {
+                                    bullet.vel.x.signum()
+                                } else {
+                                    -mook.facing
+                                };
+                                Vec2::new(dir * (140.0 + bullet.def.damage as f32 * 18.0), 130.0)
                             };
-                            let impulse =
-                                Vec2::new(dir * (140.0 + bullet.def.damage as f32 * 18.0), 130.0);
                             if is_suicide {
                                 booms.write(crate::player::Explosion {
                                     pos: mpos,
@@ -1148,17 +1183,34 @@ pub fn resolve_doodad_hits(
                                 },
                             );
                         }
+                        if let (Some(sb), Some(sh)) = (strike_box, strikes.as_deref_mut()) {
+                            sh.hits.push(crate::player::StrikeHit {
+                                tag: sb.tag,
+                                target: entity,
+                                pos: feet_of(tf, SPRITE_OFFSET_Y),
+                                killed: !survived,
+                                max_hp,
+                            });
+                        }
                     }
                     any_hit = true;
                     hit_pos = sp;
                     bullet.pierce_left -= 1;
+                    if let Some(sw) = shock_wave.as_deref_mut() {
+                        bullet.def.damage = (bullet.def.damage - 1).max(1);
+                        sw.last_pierce = bullet.pierce_left;
+                    }
                     if bullet.pierce_left <= 0 {
                         consumed = true;
                     }
                 }
             }
             for (entity, mut evil, tf, mut sai) in &mut evils {
-                if consumed || !evil.alive || hit_evils.contains(&entity) {
+                if consumed
+                    || !evil.alive
+                    || hit_evils.contains(&entity)
+                    || sw_hits.as_deref().is_some_and(|hl| hl.0.contains(&entity))
+                {
                     continue;
                 }
                 if sai.as_deref().is_some_and(|s| s.invuln > 0.0) {
@@ -1170,7 +1222,9 @@ pub fn resolve_doodad_hits(
                     sp,
                 ) {
                     hit_evils.push(entity);
+                    let pre_hp = evil.health.max(3);
                     let dmg = bullet.def.damage.max(1);
+                    let force_vel = strike_box.map(|sb| sb.force).unwrap_or(bullet.vel);
                     evil.health -= dmg;
                     if evil.health <= 0 {
                         evil.alive = false;
@@ -1184,7 +1238,7 @@ pub fn resolve_doodad_hits(
                                 &mut vfx,
                                 VfxEvent::GibSplat {
                                     pos,
-                                    vel: bullet.vel * 0.4,
+                                    vel: force_vel * 0.4,
                                 },
                             );
                             emit_vfx(&mut vfx, VfxEvent::EvilSpunk { pos, count: 8 });
@@ -1192,8 +1246,8 @@ pub fn resolve_doodad_hits(
                             // `Satan.AnimateDeath`: falls to ground then plays 22-frame
                             // dramatic soul-disintegration animation (`cols 25..45`).
                             s.using_special = false;
-                            s.vel_x = if bullet.vel.x.abs() > 1.0 {
-                                bullet.vel.x.signum() * 55.0
+                            s.vel_x = if force_vel.x.abs() > 1.0 {
+                                force_vel.x.signum() * 55.0
                             } else {
                                 -s.facing * 45.0
                             };
@@ -1214,8 +1268,8 @@ pub fn resolve_doodad_hits(
                         // `Satan.BackSomersault`: cancels laugh, panics and flees away!
                         s.using_special = false;
                         s.panic_timer = 1.6;
-                        if bullet.vel.x.abs() > 1.0 {
-                            s.flee_dir = bullet.vel.x.signum();
+                        if force_vel.x.abs() > 1.0 {
+                            s.flee_dir = force_vel.x.signum();
                         } else {
                             s.flee_dir = -s.facing;
                         }
@@ -1231,9 +1285,22 @@ pub fn resolve_doodad_hits(
                             },
                         );
                     }
+                    if let (Some(sb), Some(sh)) = (strike_box, strikes.as_deref_mut()) {
+                        sh.hits.push(crate::player::StrikeHit {
+                            tag: sb.tag,
+                            target: entity,
+                            pos: feet_of(tf, SPRITE_OFFSET_Y),
+                            killed: !evil.alive,
+                            max_hp: pre_hp,
+                        });
+                    }
                     any_hit = true;
                     hit_pos = sp;
                     bullet.pierce_left -= 1;
+                    if let Some(sw) = shock_wave.as_deref_mut() {
+                        bullet.def.damage = (bullet.def.damage - 1).max(1);
+                        sw.last_pierce = bullet.pierce_left;
+                    }
                     if bullet.pierce_left <= 0 {
                         consumed = true;
                     }
@@ -1257,7 +1324,29 @@ pub fn resolve_doodad_hits(
             }
             commands.entity(bullet_entity).try_despawn();
         } else if any_hit {
-            bullet.hit_cooldown = 0.1;
+            if shock_wave.is_some() {
+                if let Some(hl) = sw_hits.as_deref_mut() {
+                    hl.0.extend(hit_mooks);
+                    hl.0.extend(hit_evils);
+                } else {
+                    let mut list = hit_mooks;
+                    list.extend(hit_evils);
+                    commands
+                        .entity(bullet_entity)
+                        .insert(ShockWaveHitList(list));
+                }
+            } else {
+                bullet.hit_cooldown = 0.1;
+            }
+        }
+    }
+
+    if let Some(sh) = strikes.as_deref_mut() {
+        sh.enemies.clear();
+        for (entity, mook, tf, _) in &mooks {
+            if mook.alive {
+                sh.enemies.push((entity, feet_of(tf, SPRITE_OFFSET_Y)));
+            }
         }
     }
 }

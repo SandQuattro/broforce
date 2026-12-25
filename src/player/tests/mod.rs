@@ -842,6 +842,7 @@ fn bro_app(id: usize) -> App {
     let terrain_hp = TerrainHealth::from_grid(app.world().resource::<TerrainGrid>());
     app.insert_resource(ActiveBroDef(def));
     app.insert_resource(ActiveSpecialBuffs::default());
+    app.insert_resource(StrikeHits::default());
     app.insert_resource(TimeSlow::default());
     app.insert_resource(crate::flow::ScreenFlash::default());
     app.insert_resource(terrain_hp);
@@ -902,6 +903,7 @@ fn bro_app(id: usize) -> App {
                 update_boondock_companions,
             )
                 .chain(),
+            (update_ground_waves, update_electric_zaps).chain(),
             (
                 update_barrel_explosions,
                 crate::doodads::apply_flash_stun,
@@ -980,7 +982,8 @@ fn spawn_mook(app: &mut App, feet: Vec2, hp: i32) -> Entity {
 fn bullets(app: &mut App) -> Vec<(Bullet, Vec2)> {
     let mut q = app
         .world_mut()
-        .query::<(&Bullet, &Transform, &Sprite, Option<&Visibility>)>();
+        .query_filtered::<(&Bullet, &Transform, &Sprite, Option<&Visibility>), Without<StrikeBox>>(
+        );
     q.iter(app.world())
         .filter(|(_, _, sprite, vis)| {
             sprite.color.alpha() > 0.0 && vis.is_none_or(|v| *v != Visibility::Hidden)

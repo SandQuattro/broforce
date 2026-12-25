@@ -6819,3 +6819,196 @@ fn bro_hooks_leave_opening_roster_untouched() {
     app.update();
     assert_eq!(app.world().resource::<Checked>().0, 16);
 }
+
+#[test]
+fn strike_box_uses_its_own_half_extents() {
+    let mut app = bro_app(0);
+    step_app(&mut app, PlayerInput::default());
+
+    let near = spawn_mook(&mut app, Vec2::new(114.0, 8.0), 1);
+    let far = spawn_mook(&mut app, Vec2::new(130.0, 8.0), 1);
+    let strike = {
+        let mut cmds = app.world_mut().commands();
+        crate::player::bros::spawn_strike(
+            &mut cmds,
+            "test_strike",
+            Vec2::new(100.0, 8.0 + SPRITE_OFFSET_Y - 2.0),
+            Vec2::new(6.0, 12.0),
+            4,
+            8,
+            Vec2::new(250.0, 250.0),
+        )
+    };
+    app.world_mut().flush();
+
+    step_app(&mut app, PlayerInput::default());
+
+    assert!(
+        app.world().get_entity(near).is_err(),
+        "Mook 14 px away horizontally must be killed by half (6, 12)"
+    );
+    assert!(
+        app.world().get_entity(far).is_ok(),
+        "Mook 30 px away horizontally must survive"
+    );
+    assert!(
+        app.world().get_entity(strike).is_err(),
+        "StrikeBox must despawn in update_bullets"
+    );
+    let strikes = app.world().resource::<StrikeHits>();
+    assert_eq!(strikes.hits.len(), 1);
+    assert_eq!(strikes.hits[0].tag, "test_strike");
+    assert_eq!(strikes.hits[0].target, near);
+    assert!(strikes.hits[0].killed);
+    assert_eq!(strikes.enemies.len(), 1);
+    assert_eq!(strikes.enemies[0].0, far);
+}
+
+#[test]
+fn ground_wave_giant_climbs_one_step_and_stops_at_range() {
+    let mut app = bro_app(17);
+    {
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        grid.cells[1][8..20].fill(2);
+        let hp = TerrainHealth::from_grid(&grid);
+        app.insert_resource(hp);
+    }
+
+    let origin = Vec2::new(96.0, 8.0);
+    let left_mook = spawn_mook(&mut app, Vec2::new(origin.x - 40.0, 8.0), 1);
+    let step_mook = spawn_mook(&mut app, Vec2::new(origin.x + 40.0, 24.0), 1);
+    let far_mook = spawn_mook(&mut app, Vec2::new(origin.x + 100.0, 24.0), 1);
+    let wave = {
+        let mut cmds = app.world_mut().commands();
+        crate::player::bros::ground_wave::spawn_ground_wave(
+            &mut cmds,
+            crate::player::bros::ground_wave::WaveKind::Giant,
+            origin,
+            48.0,
+            false,
+            true,
+        )
+    };
+    app.world_mut().flush();
+
+    run_for(&mut app, 1.0, PlayerInput::default());
+
+    assert!(
+        app.world().get_entity(step_mook).is_err(),
+        "Giant wave must climb the 1-cell step and kill Mook at +40 px"
+    );
+    assert!(
+        app.world().get_entity(left_mook).is_ok(),
+        "Right-only wave must leave Mook at -40 px alive"
+    );
+    assert!(
+        app.world().get_entity(far_mook).is_ok(),
+        "Range-48 wave must stop before Mook at +100 px"
+    );
+    assert!(
+        app.world().get_entity(wave).is_err(),
+        "Ground wave entity must despawn within 1.0 s"
+    );
+}
+
+#[test]
+fn shock_wave_loses_one_damage_per_hit() {
+    let mut app = bro_app(17);
+    let m1 = spawn_mook(&mut app, Vec2::new(100.0, 8.0), 8);
+    let m2 = spawn_mook(&mut app, Vec2::new(116.0, 8.0), 8);
+    let m3 = spawn_mook(&mut app, Vec2::new(132.0, 8.0), 8);
+
+    let pdef = bro_defs::ProjectileDef {
+        class: "BulletShockWave",
+        sprite: Some("proj/17.rgba"),
+        frame_w: 16.0,
+        frame_h: 16.0,
+        frames: 2,
+        draw_w: 24.0,
+        draw_h: 24.0,
+        damage: 3,
+        life: 0.11,
+        size: 6.0,
+        affect_scenery: true,
+        wide: true,
+        horizontal: true,
+        explode_range: 0.0,
+        gravity: 0.0,
+        bounce_x: 0.0,
+        bounce_y: 0.0,
+        friction: 0.0,
+        max_penetrations: 3,
+    };
+    let wave = app
+        .world_mut()
+        .spawn((
+            Bullet {
+                vel: Vec2::new(400.0, 0.0),
+                life: 0.11,
+                anim_time: 0.0,
+                def: pdef,
+                pierce_left: 3,
+                hit_cooldown: 0.0,
+            },
+            ShockWaveState {
+                full_life: 0.11,
+                last_pierce: 3,
+            },
+            Sprite::default(),
+            Transform::from_xyz(80.0, 18.0, Z_BULLET),
+        ))
+        .id();
+
+    run_for(&mut app, 0.20, PlayerInput::default());
+
+    let hp1 = app
+        .world()
+        .get::<crate::doodads::MookExtra>(m1)
+        .expect("m1 alive")
+        .hp;
+    let hp2 = app
+        .world()
+        .get::<crate::doodads::MookExtra>(m2)
+        .expect("m2 alive")
+        .hp;
+    let hp3 = app
+        .world()
+        .get::<crate::doodads::MookExtra>(m3)
+        .expect("m3 alive")
+        .hp;
+    assert_eq!((hp1, hp2, hp3), (5, 6, 7));
+    assert!(
+        app.world().get_entity(wave).is_err(),
+        "ShockWave must despawn after 3 penetrations"
+    );
+}
+
+#[test]
+fn electric_zap_expires_after_max_life() {
+    let mut app = bro_app(30);
+    let zap = {
+        let mut cmds = app.world_mut().commands();
+        crate::player::bros::electric_zap::spawn_zap(
+            &mut cmds,
+            Vec2::new(48.0, 20.0),
+            Vec2::new(120.0, 24.0),
+            crate::player::bros::electric_zap::ZapStyle {
+                reposition: (0.04, 0.07),
+            },
+            42,
+        )
+    };
+    app.world_mut().flush();
+
+    run_for(&mut app, 0.10, PlayerInput::default());
+    assert!(
+        app.world().get_entity(zap).is_ok(),
+        "ElectricZap must still exist after 0.10 s"
+    );
+
+    run_for(&mut app, 0.10, PlayerInput::default());
+    assert!(
+        app.world().get_entity(zap).is_err(),
+        "ElectricZap must expire after 0.20 s (> MaxLife 0.15 s)"
+    );
+}

@@ -128,6 +128,8 @@ pub use bros::brommando::{BrommandoRocket, DrunkRocketState};
 #[cfg(test)]
 pub use bros::broracus::{FlameWaveCloud, FlameWaveGrenade};
 pub use bros::dredd::{DreddSeekingState, RemoteRocketState};
+pub use bros::electric_zap::update_electric_zaps;
+pub use bros::ground_wave::update_ground_waves;
 pub use bros::indiana::{IndianaWhipVisual, WhipPhase};
 pub use bros::macbrover::{SachelPackSticky, TurkeyLure};
 #[cfg(test)]
@@ -135,6 +137,7 @@ pub use bros::rambro::RambroFragGrenade;
 pub use bros::rambro::RambroKnifeStance;
 #[cfg(test)]
 pub use bros::snake::{SnakeHoloDance, SnakeHoloGhost};
+pub use bros::{ShockWaveState, StrikeBox, StrikeHit, StrikeHits};
 pub use specials::{
     BarrelExplosion, BroSpecialKind, Explosion, FlashStun, FreezePulse, HologramDecoy,
     NoisyExplosion, special_kind, update_barrel_explosions, update_delay_explosions,
@@ -375,6 +378,8 @@ pub struct ActiveSpecialBuffs {
     pub brochete_melee_counter: f32,
     pub brochete_melee_hit: bool,
     pub brochete_melee_followup: bool,
+    /// Shared `BroBase` punch melee state (`bros/punch.rs`).
+    pub punch: bros::punch::PunchState,
 }
 
 impl ActiveSpecialBuffs {
@@ -525,6 +530,7 @@ impl ActiveSpecialBuffs {
         self.brochete_melee_counter = 0.0;
         self.brochete_melee_hit = false;
         self.brochete_melee_followup = false;
+        self.punch = Default::default();
     }
 }
 
@@ -760,6 +766,7 @@ pub struct PlayerFeedback<'w> {
     pub platforms: Option<Res<'w, OneWayPlatforms>>,
     pub level: Option<Res<'w, LevelData>>,
     pub shake: Option<ResMut<'w, crate::vfx::CameraShake>>,
+    pub strikes: Option<ResMut<'w, StrikeHits>>,
 }
 
 /// Shared system parameter bundle for dedicated per-bro entity update systems.

@@ -3,11 +3,19 @@
 use bevy::prelude::*;
 
 use crate::assets::PlayerSprites;
-use crate::assets::bro_defs::BroDef;
+use crate::assets::bro_defs::{self, BroDef};
+use crate::audio::{Sfx, emit_sfx};
 use crate::input::PlayerInput;
-use crate::terrain::TerrainGrid;
+use crate::parallax::TILE;
+use crate::terrain::{
+    CellDamageResult, TerrainGrid, cell_bounds, damage_terrain_cell, overlapping_cells,
+    schedule_bridge_crumble, schedule_collapse_above, sweep_hit_solid_cell,
+};
+use crate::vfx::{VfxEvent, emit_vfx};
 
-use super::{ActiveSpecialBuffs, Player, PlayerFeedback, PlayerLife};
+use super::{
+    ActiveSpecialBuffs, BarrelExplosion, Bullet, Player, PlayerFeedback, PlayerLife, Z_BULLET,
+};
 
 pub mod anderbro;
 pub mod ash;
@@ -22,10 +30,268 @@ pub mod brominator;
 pub mod brommando;
 pub mod broracus;
 pub mod dredd;
+pub mod electric_zap;
+pub mod ground_wave;
 pub mod indiana;
 pub mod macbrover;
+pub mod punch;
 pub mod rambro;
 pub mod snake;
+
+/// Stationary single-frame hitbox attached to an invisible `Bullet` by [`spawn_strike`].
+#[derive(Component, Debug, Clone, Copy)]
+pub struct StrikeBox {
+    pub half: Vec2,
+    pub force: Vec2,
+    pub tag: &'static str,
+}
+
+/// Recorded unit hit produced by a [`StrikeBox`] during `resolve_doodad_hits`.
+#[allow(dead_code)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StrikeHit {
+    pub tag: &'static str,
+    pub target: Entity,
+    pub pos: Vec2,
+    pub killed: bool,
+    pub max_hp: i32,
+}
+
+/// Shared hit-feedback resource filled by `resolve_doodad_hits` and consumed by
+/// bro hooks on the next `update_player`.
+#[derive(Resource, Default, Debug, Clone)]
+pub struct StrikeHits {
+    pub hits: Vec<StrikeHit>,
+    pub enemies: Vec<(Entity, Vec2)>,
+}
+
+/// Per-shot state for `BulletShockWave`: fades sprite alpha in over lifetime
+/// and drops damage by 1 on each penetration.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct ShockWaveState {
+    pub full_life: f32,
+    pub last_pierce: i32,
+}
+
+/// Nested query element appended to `update_bullets` for bro-specific shot states.
+pub type BroShotQuery = (
+    Option<&'static StrikeBox>,
+    Option<&'static mut ShockWaveState>,
+);
+
+/// Spawns an invisible, stationary single-frame [`Bullet`] with [`StrikeBox`].
+/// Resolved in `resolve_doodad_hits` and immediately despawned in `update_bullets`.
+pub fn spawn_strike(
+    commands: &mut Commands,
+    tag: &'static str,
+    center: Vec2,
+    half: Vec2,
+    damage: i32,
+    pierce: i32,
+    force: Vec2,
+) -> Entity {
+    let pierce_clamped = pierce.max(1);
+    let def = bro_defs::ProjectileDef {
+        class: "StrikeBox",
+        sprite: None,
+        frame_w: 1.0,
+        frame_h: 1.0,
+        frames: 1,
+        draw_w: 1.0,
+        draw_h: 1.0,
+        damage,
+        life: 0.05,
+        size: 8.0,
+        affect_scenery: false,
+        wide: false,
+        horizontal: true,
+        explode_range: 0.0,
+        gravity: 0.0,
+        bounce_x: 0.0,
+        bounce_y: 0.0,
+        friction: 0.0,
+        max_penetrations: pierce_clamped as u32,
+    };
+    commands
+        .spawn((
+            Bullet {
+                vel: Vec2::ZERO,
+                life: def.life,
+                anim_time: 0.0,
+                def,
+                pierce_left: pierce_clamped,
+                hit_cooldown: 0.0,
+            },
+            StrikeBox { half, force, tag },
+            Sprite {
+                color: Color::NONE,
+                ..default()
+            },
+            Transform::from_xyz(center.x, center.y, Z_BULLET),
+        ))
+        .id()
+}
+
+/// Applies melee/ground-wave damage to a single terrain cell `(tx, ty)`,
+/// igniting barrels and scheduling bridge/collapse cascades just like
+/// `rambro::try_knife_terrain`.
+pub(crate) fn damage_single_cell(
+    commands: &mut Commands,
+    grid: &mut TerrainGrid,
+    fb: &mut PlayerFeedback,
+    tx: usize,
+    ty: usize,
+    hit_pos: Vec2,
+    damage: i32,
+) -> bool {
+    if tx >= grid.width || ty >= grid.height {
+        return false;
+    }
+    let raw = grid.raw(tx as i32, ty as i32);
+    if raw == 16 || raw == 17 {
+        let variant = crate::terrain::barrel_variant_at(grid, fb.level.as_deref(), tx, ty);
+        grid.cells[ty][tx] = 0;
+        if let Some(hp) = fb.terrain_hp.as_deref_mut()
+            && ty < hp.height
+            && tx < hp.width
+        {
+            hp.hp[ty][tx] = 0;
+        }
+        if let Some(d) = fb.dirty.as_deref_mut() {
+            d.0 = true;
+        }
+        let (radius, fire) = match variant {
+            2 => (64.0, false),
+            1 => (48.0, true),
+            _ => (48.0, false),
+        };
+        commands.spawn((
+            BarrelExplosion {
+                timer: 0.24,
+                radius,
+                damage: 25,
+                fire,
+            },
+            Transform::from_xyz(tx as f32 * TILE, ty as f32 * TILE, 0.0),
+        ));
+        emit_vfx(
+            &mut fb.vfx,
+            VfxEvent::BarrelSparks {
+                pos: Vec2::new(tx as f32 * TILE, ty as f32 * TILE),
+            },
+        );
+        return true;
+    }
+    if let Some(hp) = fb.terrain_hp.as_deref_mut() {
+        match damage_terrain_cell(grid, hp, tx, ty, damage) {
+            CellDamageResult::Destroyed(raw) => {
+                if let Some(d) = fb.dirty.as_deref_mut() {
+                    d.0 = true;
+                }
+                if let Some(pending) = fb.bridges.as_deref_mut() {
+                    schedule_bridge_crumble(grid, pending, tx, ty, raw == 4);
+                }
+                if let Some(pending) = fb.collapses.as_deref_mut() {
+                    schedule_collapse_above(grid, pending, tx, ty, raw, 0.55);
+                }
+                let wood = matches!(raw, 4 | 18);
+                emit_sfx(
+                    &mut fb.sfx,
+                    if wood {
+                        Sfx::TileBreakWood
+                    } else if matches!(raw, 2 | 8 | 21) {
+                        Sfx::TileBreakStone
+                    } else {
+                        Sfx::TileBreakDirt
+                    },
+                );
+                emit_vfx(
+                    &mut fb.vfx,
+                    VfxEvent::TileChip {
+                        pos: hit_pos,
+                        wood,
+                        count: 5,
+                    },
+                );
+                return true;
+            }
+            CellDamageResult::Chipped(raw) => {
+                emit_vfx(
+                    &mut fb.vfx,
+                    VfxEvent::TileChip {
+                        pos: hit_pos,
+                        wood: matches!(raw, 4 | 18),
+                        count: 2,
+                    },
+                );
+                return true;
+            }
+            CellDamageResult::None | CellDamageResult::IgnitedBarrel => {}
+        }
+    }
+    false
+}
+
+/// Damages the first solid terrain cell intersected by the ray `from..=to`.
+#[allow(dead_code)]
+pub fn strike_wall(
+    commands: &mut Commands,
+    grid: &mut TerrainGrid,
+    fb: &mut PlayerFeedback,
+    from: Vec2,
+    to: Vec2,
+    damage: i32,
+) -> bool {
+    let Some((tx, ty, hit_pos)) = sweep_hit_solid_cell(grid, from, to, Vec2::splat(3.0)) else {
+        return false;
+    };
+    damage_single_cell(commands, grid, fb, tx, ty, hit_pos, damage)
+}
+
+/// Damages every solid terrain cell whose AABB touches the circle `(center, radius)`,
+/// igniting any barrels hit.
+#[allow(dead_code)]
+pub fn damage_ground(
+    commands: &mut Commands,
+    grid: &mut TerrainGrid,
+    fb: &mut PlayerFeedback,
+    center: Vec2,
+    radius: f32,
+    damage: i32,
+) -> bool {
+    if grid.width == 0 || grid.height == 0 {
+        return false;
+    }
+    let r = radius.max(0.0);
+    let r2 = r * r;
+    let (tx0, tx1, ty0, ty1) = overlapping_cells(center - Vec2::splat(r), center + Vec2::splat(r));
+    let mut hit_any = false;
+    for ty in ty0.max(0)..=ty1.min(grid.height as i32 - 1) {
+        for tx in tx0.max(0)..=tx1.min(grid.width as i32 - 1) {
+            if !grid.is_solid(tx, ty) {
+                continue;
+            }
+            let (cmin, cmax) = cell_bounds(tx, ty);
+            let closest = center.clamp(cmin, cmax);
+            if closest.distance_squared(center) > r2 {
+                continue;
+            }
+            let hit_pos = Vec2::new(tx as f32 * TILE, ty as f32 * TILE);
+            if damage_single_cell(
+                commands,
+                grid,
+                fb,
+                tx as usize,
+                ty as usize,
+                hit_pos,
+                damage,
+            ) {
+                hit_any = true;
+            }
+        }
+    }
+    hit_any
+}
 
 /// Shared mutable context passed to per-bro hooks from `update_player`.
 #[allow(dead_code)]
