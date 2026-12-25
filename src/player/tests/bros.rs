@@ -2329,3 +2329,56 @@ fn dredd_tazer_melee_loops_custom_row8_sparks_stuns_and_escalates_damage() {
         "releasing Melee exits tazer cleanly after shock cycles"
     );
 }
+
+#[test]
+fn indiana_whip_point_blank_against_wall_never_panics() {
+    // Indiana standing 6 px from a solid wall (dist < 16.0): update_whip_visual
+    // must clamp safely without panicking (`min = 16.0 > max = 6.0`).
+    let mut grid = TerrainGrid {
+        width: 8,
+        height: 6,
+        cells: vec![vec![0; 8]; 6],
+        back: vec![vec![0; 8]; 6],
+        ..default()
+    };
+    grid.cells[0].fill(1);
+    grid.cells[1].fill(1);
+    for row in &mut grid.cells[2..=4] {
+        row[3] = 1; // wall left face at x = 3*16 - 8 = 40.0
+    }
+    let hp = TerrainHealth::from_grid(&grid);
+    // Stand Indiana right up against the wall at x = 34.0 (6 px from wall face).
+    let mut app = app_with_grid(grid, Vec2::new(34.0, 24.0));
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[12]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.insert_resource(hp);
+    app.insert_resource(crate::terrain::TerrainDirty::default());
+    app.insert_resource(CameraShake::default());
+    app.add_message::<FlashStun>();
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+    app.add_systems(Update, update_special_buffs.after(update_player));
+    app.world_mut().spawn((
+        IndianaWhipVisual,
+        Sprite::default(),
+        Transform::default(),
+        Visibility::Hidden,
+    ));
+
+    for i in 0..18 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+    let b = app.world().resource::<ActiveSpecialBuffs>();
+    assert!(
+        b.whip_hit_point.x <= 41.0,
+        "point-blank whip clips flush at wall without panicking (hit={:?})",
+        b.whip_hit_point
+    );
+}

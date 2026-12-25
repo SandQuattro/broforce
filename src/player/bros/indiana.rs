@@ -554,7 +554,8 @@ pub(crate) fn update_whip_visual(
         if let Some(wave_img) = sprites.special.clone() {
             wsp.image = wave_img;
         }
-        let shown = (b.whip_extend_time * 1280.0).clamp(16.0, dist.min(WHIP_RANGE));
+        let max_shown = dist.min(WHIP_RANGE);
+        let shown = (b.whip_extend_time * 1280.0).clamp(max_shown.min(16.0), max_shown);
         wsp.rect = Some(Rect::new(128.0 - shown, 0.0, 128.0, 8.0));
         wsp.flip_x = false;
         wsp.custom_size = Some(Vec2::new(shown, 8.0));
