@@ -204,6 +204,7 @@ pub struct MookExtra {
     pub parachute: Option<Entity>,
     pub flash_timer: f32,
     pub suicide_armed: bool,
+    pub suicide_timer: f32,
     pub panic: f32,
     pub panic_dir: f32,
     pub burning: f32,
@@ -2105,17 +2106,21 @@ pub fn update_mooks(
         let mut dir = 0.0;
         let mut speed_mult = 1.0;
         let mut detonate_suicide = false;
+        let mut charging_suicide = false;
         if stunned || dancing {
             // FlashBang / Freeze stun or Mariachi dance: stand still, no turning or firing.
         } else if kind == MookKind::Suicide
             && (alert || extra.as_deref().is_some_and(|e| e.suicide_armed))
         {
-            // `MookSuicide`: screams, flashes red/white, charges hero at ~3x speed,
-            // and detonates in a 40 px blast within 18 px!
+            // `MookSuicide` + `SuicideAI.cs`: screams, flashes red/white, charges
+            // straight off ledges & ladder shafts at ~140 px/s with a 4.0 s fuse,
+            // and detonates within 24 px of the hero (or when the fuse expires).
+            charging_suicide = true;
             speed_mult = 2.95;
             if let Some(ex) = extra.as_deref_mut() {
                 if !ex.suicide_armed {
                     ex.suicide_armed = true;
+                    ex.suicide_timer = 4.0;
                     emit_sfx(&mut sfx, Sfx::MookAlert);
                     emit_vfx(
                         &mut vfx,
@@ -2123,6 +2128,10 @@ pub fn update_mooks(
                             pos: pos + Vec2::new(0.0, 28.0),
                         },
                     );
+                }
+                ex.suicide_timer -= dt;
+                if ex.suicide_timer <= 0.0 {
+                    detonate_suicide = true;
                 }
                 let prev_flash = ex.flash_timer;
                 ex.flash_timer += dt;
@@ -2141,7 +2150,7 @@ pub fn update_mooks(
                 if dx.abs() > 2.0 {
                     mook.facing = dx.signum();
                 }
-                if dx.abs() <= 18.0 && target.is_some_and(|t| (t.y - pos.y).abs() < 26.0) {
+                if dx.abs() <= 24.0 && target.is_some_and(|t| (t.y - pos.y).abs() <= 24.0) {
                     detonate_suicide = true;
                 }
             }
@@ -2220,6 +2229,30 @@ pub fn update_mooks(
             continue;
         }
 
+        // Ledge & ladder-shaft edge check BEFORE horizontal acceleration
+        // (`PolymorphicAI.SetupAvailableGridPoints` + `MookSuicide.GetGroundHeightGround`):
+        // - Charging `MookSuicide`, panicking, burning, and turkey-attracted Mooks
+        //   run straight off cliffs and ladder shafts!
+        // - Alerted gun Mooks halt cleanly at the edge and shoot (no creeping).
+        // - Calmly patrolling Mooks reverse cleanly at the edge.
+        let ignore_ledges = charging_suicide || panicking || burning || attracted_turkey.is_some();
+        if !ignore_ledges && dir != 0.0 && mook.grounded {
+            let lead_x = pos.x + dir * (MOOK_HALF.x + 2.0);
+            let lead_col = ((lead_x + TILE * 0.5) / TILE).floor() as i32;
+            let below_row = ((pos.y - 0.5 + TILE * 0.5) / TILE).floor() as i32;
+            if !grid.is_solid(lead_col, below_row) {
+                if alert {
+                    dir = 0.0;
+                    mook.vel.x = 0.0;
+                } else {
+                    mook.patrol_dir = -mook.patrol_dir;
+                    mook.facing = mook.patrol_dir;
+                    dir = mook.patrol_dir;
+                    mook.vel.x = 0.0;
+                }
+            }
+        }
+
         // Gravity (gentle -48 px/s while parachuting) + movement against terrain.
         if on_chute {
             mook.vel.y = (mook.vel.y - MOOK_GRAVITY * 0.25 * dt).max(-48.0);
@@ -2237,9 +2270,17 @@ pub fn update_mooks(
         let (moved, hit_x, hit_y) = move_and_collide(&grid, pos, MOOK_HALF, delta);
         if hit_x {
             mook.vel.x = 0.0;
-            mook.patrol_dir = -mook.patrol_dir;
-            if let Some(ex) = extra.as_deref_mut() {
-                ex.panic_dir = -ex.panic_dir;
+            if charging_suicide {
+                // `SuicideAI.cs:148`: wall-blocked bomber burns fuse 3.5x faster
+                // and detonates against the wall instead of pacing away.
+                if let Some(ex) = extra.as_deref_mut() {
+                    ex.suicide_timer -= dt * 2.5;
+                }
+            } else {
+                mook.patrol_dir = -mook.patrol_dir;
+                if let Some(ex) = extra.as_deref_mut() {
+                    ex.panic_dir = -ex.panic_dir;
+                }
             }
         }
         if hit_y {
@@ -2258,7 +2299,7 @@ pub fn update_mooks(
         if let Some(ex) = extra.as_deref_mut() {
             if ex.was_grounded && !mook.grounded {
                 ex.fall_start_y = pos.y;
-                if !panicking && !burning {
+                if !charging_suicide && !panicking && !burning {
                     ex.panic = ex.panic.max(1.6);
                     ex.panic_dir = mook.facing;
                     emit_sfx(&mut sfx, Sfx::MookPanic);
@@ -2309,18 +2350,6 @@ pub fn update_mooks(
             continue;
         }
 
-        let probe_x = moved.x + dir * 6.0;
-        if !burning
-            && dir != 0.0
-            && mook.grounded
-            && !standing_on_solid(&grid, Vec2::new(probe_x, moved.y), MOOK_HALF.x)
-        {
-            mook.patrol_dir = -mook.patrol_dir;
-            if let Some(ex) = extra.as_deref_mut() {
-                ex.panic_dir = -ex.panic_dir;
-            }
-            mook.vel.x = 0.0;
-        }
         pos = moved;
         if pos.y < -TILE * 3.0 {
             mook.alive = false;
@@ -6733,6 +6762,182 @@ mod tests {
         assert!(
             count::<FirePatch>(&mut app) >= 1,
             "oil barrel (variant=1) must spawn a FirePatch on impact detonation"
+        );
+    }
+
+    #[test]
+    fn suicide_mook_charges_off_cliff_and_ladder_without_stalling() {
+        // Ledge at row 4 cols 0..=4, ladder shaft at col 5 (raw=6), solid floor at row 0.
+        let mut grid = TerrainGrid {
+            width: 12,
+            height: 8,
+            cells: vec![vec![0; 12]; 8],
+            back: vec![vec![0; 12]; 8],
+            steel_on_collapse: Default::default(),
+            collapsed_doodads: Default::default(),
+            pending_doodad_gibs: Vec::new(),
+            barrel_overrides: Default::default(),
+        };
+        grid.cells[0].fill(1);
+        grid.cells[4][..=4].fill(1);
+        for row in &mut grid.cells[1..=4] {
+            row[5] = 6; // ladder shaft
+        }
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(grid);
+        app.insert_resource(DoodadSprites::default());
+        app.add_message::<crate::player::Explosion>();
+        app.add_message::<crate::player::EnemyExplosion>();
+        app.add_message::<crate::audio::Sfx>();
+        app.add_message::<crate::vfx::VfxEvent>();
+        // Hero standing across the ladder shaft on the right.
+        let (player, ptf) = test_player(Vec2::new(136.0, 72.0));
+        app.world_mut().spawn((player, ptf, Sprite::default()));
+        // Suicide Mook standing right next to the ledge/ladder edge at col 4 (x = 64, y = 72).
+        let gun = app
+            .world_mut()
+            .spawn((Sprite::default(), Transform::default(), Visibility::Hidden))
+            .id();
+        let me = app
+            .world_mut()
+            .spawn((
+                Mook {
+                    home_x: 64.0,
+                    vel: Vec2::ZERO,
+                    facing: 1.0,
+                    patrol_dir: 1.0,
+                    grounded: true,
+                    alive: true,
+                    fire_timer: 0.5,
+                    fire_anim: 0.0,
+                    frame: 0,
+                    frame_counter: 0.0,
+                    stun: 0.0,
+                    gun,
+                    gun_frame: 0,
+                },
+                MookExtra {
+                    kind: MookKind::Suicide,
+                    hp: 1,
+                    was_grounded: true,
+                    ..default()
+                },
+                Sprite::default(),
+                Transform::from_xyz(64.0, 72.0 + SPRITE_OFFSET_Y, 0.0),
+            ))
+            .id();
+        app.add_systems(Update, update_mooks);
+
+        let mut fell_past_ledge = false;
+        let mut detonated = false;
+        for _ in 0..90 {
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(Duration::from_secs_f64(1.0 / 60.0));
+            app.update();
+            if let Ok(ent) = app.world().get_entity(me)
+                && let Some(tf) = ent.get::<Transform>()
+                && tf.translation.x > 76.0
+                && tf.translation.y - SPRITE_OFFSET_Y < 66.0
+            {
+                fell_past_ledge = true;
+            }
+            if !app
+                .world_mut()
+                .resource_mut::<Messages<crate::player::EnemyExplosion>>()
+                .is_empty()
+            {
+                detonated = true;
+                break;
+            }
+        }
+        assert!(
+            fell_past_ledge,
+            "charging MookSuicide must run straight off the ledge/ladder without stalling"
+        );
+        assert!(
+            detonated,
+            "MookSuicide falling down the ladder shaft must detonate on hard impact"
+        );
+    }
+
+    #[test]
+    fn alerted_regular_mook_stops_cleanly_at_cliff_edge_without_creeping() {
+        let mut grid = TerrainGrid {
+            width: 12,
+            height: 6,
+            cells: vec![vec![0; 12]; 6],
+            back: vec![vec![0; 12]; 6],
+            steel_on_collapse: Default::default(),
+            collapsed_doodads: Default::default(),
+            pending_doodad_gibs: Vec::new(),
+            barrel_overrides: Default::default(),
+        };
+        grid.cells[2][..=4].fill(1);
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(grid);
+        app.insert_resource(DoodadSprites::default());
+        app.add_message::<crate::player::Explosion>();
+        app.add_message::<crate::player::EnemyExplosion>();
+        app.add_message::<crate::audio::Sfx>();
+        app.add_message::<crate::vfx::VfxEvent>();
+        // Hero far to the right across the chasm (`dx > 64`).
+        let (player, ptf) = test_player(Vec2::new(150.0, 40.0));
+        app.world_mut().spawn((player, ptf, Sprite::default()));
+        let gun = app
+            .world_mut()
+            .spawn((Sprite::default(), Transform::default(), Visibility::Hidden))
+            .id();
+        let me = app
+            .world_mut()
+            .spawn((
+                Mook {
+                    home_x: 64.0,
+                    vel: Vec2::ZERO,
+                    facing: 1.0,
+                    patrol_dir: 1.0,
+                    grounded: true,
+                    alive: true,
+                    fire_timer: 5.0,
+                    fire_anim: 0.0,
+                    frame: 0,
+                    frame_counter: 0.0,
+                    stun: 0.0,
+                    gun,
+                    gun_frame: 0,
+                },
+                MookExtra {
+                    kind: MookKind::Regular,
+                    hp: 1,
+                    was_grounded: true,
+                    ..default()
+                },
+                Sprite::default(),
+                Transform::from_xyz(66.0, 40.0 + SPRITE_OFFSET_Y, 0.0),
+            ))
+            .id();
+        app.add_systems(Update, update_mooks);
+
+        for _ in 0..60 {
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(Duration::from_secs_f64(1.0 / 60.0));
+            app.update();
+        }
+        let mook = app.world().get::<Mook>(me).unwrap();
+        let tf = app.world().get::<Transform>(me).unwrap();
+        assert!(mook.grounded, "alerted regular Mook must stay on the cliff");
+        assert!(
+            mook.vel.x.abs() < 0.01,
+            "alerted regular Mook must halt cleanly at cliff edge (vel.x = {})",
+            mook.vel.x
+        );
+        assert!(
+            tf.translation.x <= 72.0,
+            "alerted regular Mook must not creep over cliff edge (x = {})",
+            tf.translation.x
         );
     }
 }
