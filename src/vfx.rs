@@ -22,7 +22,7 @@ use crate::terrain::{TerrainGrid, collides_solid_centered};
 
 pub const Z_VFX: f32 = -78.0;
 const Z_VFX_STEP: f32 = 1e-4;
-const MAX_DEBRIS: usize = 260;
+const MAX_DEBRIS: usize = 1200;
 const DEBRIS_GRAVITY: f32 = 680.0;
 const MAX_DT: f32 = 0.0334;
 
@@ -38,12 +38,18 @@ pub struct VfxSprites {
     pub flesh_bit_2: Handle<Image>,
     pub flesh_bit_med: Handle<Image>,
     pub dirt_shrapnel: Handle<Image>,
+    pub dirt_bit_1: Handle<Image>,
+    pub dirt_bit_2: Handle<Image>,
+    pub dirt_bit_dot: Handle<Image>,
     pub grass_shrapnel: Handle<Image>,
     pub wood_shrapnel: Handle<Image>,
     pub metal_shrapnel: Handle<Image>,
     pub boulder_gibs: Handle<Image>,
     pub flame_puff: Handle<Image>,
+    pub plume_puff: Handle<Image>,
     pub spark_particle: Handle<Image>,
+    pub spark_fire_1: Handle<Image>,
+    pub spark_fire_2: Handle<Image>,
     pub noisy_beam: Handle<Image>,
     pub noisy_ball: Handle<Image>,
     pub flame_blue: Handle<Image>,
@@ -100,12 +106,18 @@ impl VfxSprites {
             flashbang_puff: load_opt("vfx/flashbang_puff.rgba", images, &explosion_small),
             hologram_bg: load_opt("vfx/hologram_bg.rgba", images, &explosion_small),
             red_warning: load_opt("vfx/red_warning.rgba", images, &explosion_small),
+            dirt_bit_1: load_opt("vfx/dirt_bit_1.rgba", images, &dirt_shrapnel),
+            dirt_bit_2: load_opt("vfx/dirt_bit_2.rgba", images, &dirt_shrapnel),
+            dirt_bit_dot: load_opt("vfx/dirt_bit_dot.rgba", images, &dirt_shrapnel),
             dirt_shrapnel,
             grass_shrapnel: load("vfx/grass_shrapnel.rgba", images),
             wood_shrapnel: load("vfx/wood_shrapnel.rgba", images),
             metal_shrapnel: load_opt("vfx/metal_shrapnel.rgba", images, &explosion_small),
             flame_puff: load_opt("vfx/flame_puff.rgba", images, &explosion_small),
+            plume_puff: load_opt("vfx/plume_puff.rgba", images, &explosion_small),
             spark_particle: load_opt("vfx/spark_particle.rgba", images, &explosion_small),
+            spark_fire_1: load_opt("vfx/spark_fire_1.rgba", images, &explosion_small),
+            spark_fire_2: load_opt("vfx/spark_fire_2.rgba", images, &explosion_small),
             noisy_beam: load_opt("vfx/noisy_beam.rgba", images, &explosion_small),
             noisy_ball: load_opt("vfx/noisy_ball.rgba", images, &explosion_small),
             flame_blue: load_opt("vfx/flame_blue.rgba", images, &explosion_small),
@@ -417,12 +429,27 @@ pub fn update_swaying_foliage(
     }
 }
 
+/// Terrain block material for `Block.EffectsDestroyed` / `BridgeBlock.EffectsDestroyed`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BlockDebrisKind {
+    Dirt,
+    Stone,
+    Wood,
+}
+
 /// Combat visual effect requests dispatched from gameplay systems.
 #[derive(Message, Clone, Copy, Debug)]
 pub enum VfxEvent {
     Explosion {
         pos: Vec2,
         radius: f32,
+    },
+    /// Per-tile destruction shower (`Block.EffectsDestroyed` / `BridgeBlock.EffectsDestroyed`):
+    /// 25 dirt/stone particles (dots + 4x4 clods) or 24 wood splinters per destroyed tile!
+    BlockDestroyed {
+        pos: Vec2,
+        kind: BlockDebrisKind,
+        blast_origin: Vec2,
     },
     NoisyExplosion {
         pos: Vec2,
@@ -552,6 +579,21 @@ pub struct DebrisParticle {
     pub bounce: f32,
 }
 
+/// Optional 2D sprite-sheet grid layout (`cols` columns per row) for
+/// `AnimatedVfx` sheets like `PlumePuffAnim` (`32x32` = 4x4 of `8x8`).
+#[derive(Component, Clone, Copy, Debug)]
+pub struct GridSheet {
+    pub cols: usize,
+}
+
+/// Optional arcing smoke-plume emitter attached to fast explosion shrapnel
+/// (`EffectsController.CreatePlumes` -> `PlumePuffAnim` fire-to-smoke trails).
+#[derive(Component, Clone, Copy, Debug)]
+pub struct PlumeTrail {
+    pub timer: f32,
+    pub interval: f32,
+}
+
 /// Optional authentic `Shrapnel` override for Rambro's `MachineGunShell`
 /// casings: `500 px/s²` gravity and crisp 90° right-angle rotation snapping
 /// (`rotateAtRightAngles = true`, `Shrapnel.cs:251`).
@@ -634,13 +676,13 @@ pub fn spawn_vfx(
                     },
                 ));
                 // Orbiting secondary fireballs (`ExplosionSmallBall`: frames 1..20).
-                let puff_count = if radius >= 44.0 { 4 } else { 2 };
+                let puff_count = if radius >= 44.0 { 6 } else { 3 };
                 for i in 0..puff_count {
                     let ang = (i as f32 / puff_count as f32) * std::f32::consts::TAU
                         + next_unit(&mut rng) * 0.9;
-                    let dist = radius * (0.28 + next_unit(&mut rng) * 0.34);
+                    let dist = radius * (0.25 + next_unit(&mut rng) * 0.42);
                     let off = Vec2::new(ang.cos(), ang.sin()) * dist;
-                    let delay = 0.03 + next_unit(&mut rng) * 0.07;
+                    let delay = 0.02 + next_unit(&mut rng) * 0.09;
                     commands.spawn((
                         Sprite {
                             image: sprites.explosion_small.clone(),
@@ -663,15 +705,16 @@ pub fn spawn_vfx(
                     ));
                 }
                 // Rising dark smoke puffs (`smoke1`: 13 frames of 32x32).
-                for _ in 0..3 {
-                    let ox = (next_unit(&mut rng) * 2.0 - 1.0) * radius * 0.45;
-                    let oy = (next_unit(&mut rng) * 2.0 - 1.0) * radius * 0.3;
-                    let delay = 0.06 + next_unit(&mut rng) * 0.1;
+                let smoke_count = if radius >= 44.0 { 5 } else { 3 };
+                for _ in 0..smoke_count {
+                    let ox = (next_unit(&mut rng) * 2.0 - 1.0) * radius * 0.5;
+                    let oy = (next_unit(&mut rng) * 2.0 - 1.0) * radius * 0.35;
+                    let delay = 0.05 + next_unit(&mut rng) * 0.12;
                     commands.spawn((
                         Sprite {
                             image: sprites.smoke.clone(),
                             rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
-                            custom_size: Some(Vec2::splat(28.0 + next_unit(&mut rng) * 14.0)),
+                            custom_size: Some(Vec2::splat(28.0 + next_unit(&mut rng) * 16.0)),
                             color: Color::srgba(1.0, 1.0, 1.0, 0.85),
                             ..default()
                         },
@@ -689,24 +732,113 @@ pub fn spawn_vfx(
                         },
                     ));
                 }
-                // Flying dirt & grass chunks.
-                let chunks = if radius >= 44.0 { 10 } else { 6 };
+                // `EffectsController.CreateSparkShower` (`BarrelBlock.Explode`: 45..70
+                // hot yellow→orange→red sparks bursting from the blast core).
+                let spark_count = if radius >= 44.0 { 55 } else { 28 };
+                for i in 0..spark_count {
+                    if active_debris >= MAX_DEBRIS {
+                        break;
+                    }
+                    active_debris += 1;
+                    let ang = next_unit(&mut rng) * std::f32::consts::TAU;
+                    let spd = 70.0 + next_unit(&mut rng) * 210.0;
+                    let red_t = (1.0 - next_unit(&mut rng)) * 0.6;
+                    let col = Color::srgb(1.0, 1.0 - red_t * 0.82, 0.30 * (1.0 - red_t));
+                    let img = if i % 2 == 0 {
+                        sprites.spark_fire_1.clone()
+                    } else {
+                        sprites.spark_fire_2.clone()
+                    };
+                    let life = 0.28 + next_unit(&mut rng) * 0.55;
+                    let ox = (next_unit(&mut rng) * 2.0 - 1.0) * 6.0;
+                    let oy = (next_unit(&mut rng) * 2.0 - 1.0) * 6.0;
+                    commands.spawn((
+                        Sprite {
+                            image: img,
+                            custom_size: Some(Vec2::splat(2.5 + next_unit(&mut rng) * 1.2)),
+                            color: col,
+                            ..default()
+                        },
+                        Transform::from_xyz(pos.x + ox, pos.y + oy, next_z(&mut seq, 2.35)),
+                        DebrisParticle {
+                            vel: Vec2::new(ang.cos() * spd, ang.sin() * spd + 115.0),
+                            spin: 0.0,
+                            life,
+                            max_life: life,
+                            half: Vec2::splat(1.2),
+                            bounce: 0.55,
+                        },
+                    ));
+                }
+                // `EffectsController.CreatePlumes` (`BarrelBlock.Explode`: 3 fast arcing
+                // smoke-plume trails flung upward leaving `PlumePuffAnim` fire→smoke clouds).
+                let plume_count = if radius >= 44.0 { 3 } else { 2 };
+                for i in 0..plume_count {
+                    if active_debris >= MAX_DEBRIS {
+                        break;
+                    }
+                    active_debris += 1;
+                    let frac = (i as f32 + 0.5) / plume_count as f32;
+                    let ang = std::f32::consts::PI * (0.18 + frac * 0.64)
+                        + (next_unit(&mut rng) * 2.0 - 1.0) * 0.14;
+                    let spd =
+                        (if radius >= 44.0 { 260.0 } else { 200.0 }) + next_unit(&mut rng) * 70.0;
+                    let life = 0.42 + next_unit(&mut rng) * 0.28;
+                    commands.spawn((
+                        Sprite {
+                            image: sprites.spark_fire_1.clone(),
+                            custom_size: Some(Vec2::splat(3.5)),
+                            color: Color::srgb(1.0, 0.85, 0.25),
+                            ..default()
+                        },
+                        Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 2.1)),
+                        DebrisParticle {
+                            vel: Vec2::new(ang.cos() * spd, ang.sin() * spd),
+                            spin: 0.0,
+                            life,
+                            max_life: life,
+                            half: Vec2::splat(2.0),
+                            bounce: 0.3,
+                        },
+                        PlumeTrail {
+                            timer: 0.0,
+                            interval: 0.026,
+                        },
+                    ));
+                }
+                // Baseline flying dirt & grass chunks (even for mid-air blasts; carved
+                // tiles also emit per-tile `BlockDestroyed` showers of 24-25 particles).
+                let chunks = if radius >= 44.0 { 14 } else { 8 };
                 for i in 0..chunks {
                     if active_debris >= MAX_DEBRIS {
                         break;
                     }
                     active_debris += 1;
-                    let ang = std::f32::consts::PI * (0.1 + next_unit(&mut rng) * 0.8);
-                    let spd = 90.0 + next_unit(&mut rng) * 190.0;
-                    let (img, sz) = if i % 3 == 0 {
-                        (sprites.grass_shrapnel.clone(), Vec2::new(8.0, 4.0))
+                    let ang = std::f32::consts::PI * (0.08 + next_unit(&mut rng) * 0.84);
+                    let spd = 95.0 + next_unit(&mut rng) * 200.0;
+                    let (img, rect, sz) = if i % 4 == 0 {
+                        (sprites.grass_shrapnel.clone(), None, Vec2::new(8.0, 4.0))
+                    } else if i % 2 == 0 {
+                        let col = ((next_unit(&mut rng) * 4.0) as usize).min(3) as f32;
+                        let row = if next_unit(&mut rng) < 0.65 { 0.0 } else { 1.0 };
+                        (
+                            sprites.dirt_bit_1.clone(),
+                            Some(Rect::new(
+                                col * 4.0,
+                                row * 4.0,
+                                (col + 1.0) * 4.0,
+                                (row + 1.0) * 4.0,
+                            )),
+                            Vec2::splat(4.5),
+                        )
                     } else {
-                        (sprites.dirt_shrapnel.clone(), Vec2::new(5.0, 5.0))
+                        (sprites.dirt_shrapnel.clone(), None, Vec2::splat(4.5))
                     };
-                    let life = 0.55 + next_unit(&mut rng) * 0.65;
+                    let life = 0.55 + next_unit(&mut rng) * 0.70;
                     commands.spawn((
                         Sprite {
                             image: img,
+                            rect,
                             custom_size: Some(sz),
                             ..default()
                         },
@@ -720,6 +852,151 @@ pub fn spawn_vfx(
                             bounce: 0.4,
                         },
                     ));
+                }
+            }
+            VfxEvent::BlockDestroyed {
+                pos,
+                kind,
+                blast_origin,
+            } => {
+                // Exact `Block.EffectsDestroyed` (`25` dirt/stone particles: dust dots +
+                // 4x4 dirt/boulder chunks) and `BridgeBlock.EffectsDestroyed` (`24` wood
+                // splinters) per carved tile!
+                let away = (pos - blast_origin).normalize_or_zero();
+                match kind {
+                    BlockDebrisKind::Wood => {
+                        for _ in 0..24 {
+                            if active_debris >= MAX_DEBRIS {
+                                break;
+                            }
+                            active_debris += 1;
+                            let ox = (next_unit(&mut rng) * 2.0 - 1.0) * 9.0;
+                            let oy = (next_unit(&mut rng) * 2.0 - 1.0) * 9.0;
+                            let ang = std::f32::consts::PI * (0.08 + next_unit(&mut rng) * 0.84);
+                            let spd = 85.0 + next_unit(&mut rng) * 170.0;
+                            let life = 0.55 + next_unit(&mut rng) * 0.65;
+                            let w = 6.0 + next_unit(&mut rng) * 3.0;
+                            commands.spawn((
+                                Sprite {
+                                    image: sprites.wood_shrapnel.clone(),
+                                    custom_size: Some(Vec2::new(w, 4.0)),
+                                    ..default()
+                                },
+                                Transform::from_xyz(pos.x + ox, pos.y + oy, next_z(&mut seq, 1.35)),
+                                DebrisParticle {
+                                    vel: Vec2::new(
+                                        ang.cos() * spd + away.x * 75.0,
+                                        ang.sin() * spd + away.y * 45.0 + 35.0,
+                                    ),
+                                    spin: (next_unit(&mut rng) * 2.0 - 1.0) * 22.0,
+                                    life,
+                                    max_life: life,
+                                    half: Vec2::new(3.0, 2.0),
+                                    bounce: 0.42,
+                                },
+                            ));
+                        }
+                    }
+                    BlockDebrisKind::Dirt | BlockDebrisKind::Stone => {
+                        let stone = kind == BlockDebrisKind::Stone;
+                        for i in 0..25 {
+                            if active_debris >= MAX_DEBRIS {
+                                break;
+                            }
+                            active_debris += 1;
+                            let ox = (next_unit(&mut rng) * 2.0 - 1.0) * 6.0;
+                            let oy = (next_unit(&mut rng) * 2.0 - 1.0) * 6.0;
+                            let ang = next_unit(&mut rng) * std::f32::consts::TAU;
+                            let is_dot = i < 10;
+                            let spd = if is_dot {
+                                105.0 + next_unit(&mut rng) * 185.0
+                            } else {
+                                75.0 + next_unit(&mut rng) * 155.0
+                            };
+                            let (img, rect, sz, tint) = if is_dot {
+                                (
+                                    sprites.dirt_bit_dot.clone(),
+                                    None,
+                                    Vec2::splat(2.5),
+                                    if stone {
+                                        Color::srgb(0.68, 0.70, 0.74)
+                                    } else {
+                                        Color::WHITE
+                                    },
+                                )
+                            } else if i < 13 && stone {
+                                let cell = ((next_unit(&mut rng) * 16.0) as usize).min(15);
+                                let gx = (cell % 4) as f32 * 8.0;
+                                let gy = (cell / 4) as f32 * 8.0;
+                                (
+                                    sprites.boulder_gibs.clone(),
+                                    Some(Rect::new(gx, gy, gx + 8.0, gy + 8.0)),
+                                    Vec2::splat(6.5),
+                                    Color::WHITE,
+                                )
+                            } else if i < 13 {
+                                (
+                                    sprites.grass_shrapnel.clone(),
+                                    None,
+                                    Vec2::new(7.0, 3.5),
+                                    Color::WHITE,
+                                )
+                            } else {
+                                let col = ((next_unit(&mut rng) * 4.0) as usize).min(3) as f32;
+                                let row = if next_unit(&mut rng) < 0.65 { 0.0 } else { 1.0 };
+                                let sheet = if i % 2 == 0 {
+                                    sprites.dirt_bit_1.clone()
+                                } else {
+                                    sprites.dirt_bit_2.clone()
+                                };
+                                (
+                                    sheet,
+                                    Some(Rect::new(
+                                        col * 4.0,
+                                        row * 4.0,
+                                        (col + 1.0) * 4.0,
+                                        (row + 1.0) * 4.0,
+                                    )),
+                                    Vec2::splat(4.5),
+                                    if stone {
+                                        Color::srgb(0.66, 0.68, 0.72)
+                                    } else {
+                                        Color::WHITE
+                                    },
+                                )
+                            };
+                            let life = if is_dot {
+                                0.40 + next_unit(&mut rng) * 0.45
+                            } else {
+                                0.65 + next_unit(&mut rng) * 0.75
+                            };
+                            commands.spawn((
+                                Sprite {
+                                    image: img,
+                                    rect,
+                                    custom_size: Some(sz),
+                                    color: tint,
+                                    ..default()
+                                },
+                                Transform::from_xyz(pos.x + ox, pos.y + oy, next_z(&mut seq, 1.4)),
+                                DebrisParticle {
+                                    vel: Vec2::new(
+                                        ang.cos() * spd + away.x * 85.0,
+                                        ang.sin().abs() * spd * 0.85 + away.y * 50.0 + 40.0,
+                                    ),
+                                    spin: if is_dot {
+                                        0.0
+                                    } else {
+                                        (next_unit(&mut rng) * 2.0 - 1.0) * 18.0
+                                    },
+                                    life,
+                                    max_life: life,
+                                    half: sz * 0.4,
+                                    bounce: if is_dot { 0.25 } else { 0.40 },
+                                },
+                            ));
+                        }
+                    }
                 }
             }
             VfxEvent::NoisyBeamSegment { pos, frame_time } => {
@@ -1393,25 +1670,27 @@ pub fn spawn_vfx(
                 }
             }
             VfxEvent::WoodDebris { pos } => {
-                // `WoodShrpnell.png` is an 8x4 wooden splinter.
-                for _ in 0..6 {
+                // `BridgeBlock.EffectsCollapse`: `CreateWoodParticles(X, Y, 24, 9f, 20f, ...)`.
+                for _ in 0..20 {
                     if active_debris >= MAX_DEBRIS {
                         break;
                     }
                     active_debris += 1;
-                    let ang = std::f32::consts::PI * (0.12 + next_unit(&mut rng) * 0.76);
-                    let spd = 80.0 + next_unit(&mut rng) * 130.0;
-                    let life = 0.6 + next_unit(&mut rng) * 0.5;
+                    let ox = (next_unit(&mut rng) * 2.0 - 1.0) * 9.0;
+                    let oy = (next_unit(&mut rng) * 2.0 - 1.0) * 6.0;
+                    let ang = std::f32::consts::PI * (0.10 + next_unit(&mut rng) * 0.80);
+                    let spd = 65.0 + next_unit(&mut rng) * 135.0;
+                    let life = 0.6 + next_unit(&mut rng) * 0.55;
                     commands.spawn((
                         Sprite {
                             image: sprites.wood_shrapnel.clone(),
-                            custom_size: Some(Vec2::new(8.0, 4.0)),
+                            custom_size: Some(Vec2::new(6.5 + next_unit(&mut rng) * 2.5, 4.0)),
                             ..default()
                         },
-                        Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 1.3)),
+                        Transform::from_xyz(pos.x + ox, pos.y + oy, next_z(&mut seq, 1.3)),
                         DebrisParticle {
                             vel: Vec2::new(ang.cos() * spd, ang.sin() * spd),
-                            spin: (next_unit(&mut rng) * 2.0 - 1.0) * 15.0,
+                            spin: (next_unit(&mut rng) * 2.0 - 1.0) * 16.0,
                             life,
                             max_life: life,
                             half: Vec2::new(3.0, 2.0),
@@ -1525,26 +1804,54 @@ pub fn spawn_vfx(
                 }
             }
             VfxEvent::TileChip { pos, wood, count } => {
-                for _ in 0..count {
+                // `count >= 5` marks a full tile break (`Block.EffectsDestroyed` -> 20-24
+                // particles); `count <= 4` marks bullet/melee chipping (`CreateDirtParticles`).
+                let burst = if count >= 5 {
+                    20usize
+                } else {
+                    (count as usize).max(3)
+                };
+                for i in 0..burst {
                     if active_debris >= MAX_DEBRIS {
                         break;
                     }
                     active_debris += 1;
-                    let ang = std::f32::consts::PI * (0.1 + next_unit(&mut rng) * 0.8);
-                    let spd = 55.0 + next_unit(&mut rng) * 110.0;
-                    let life = 0.3 + next_unit(&mut rng) * 0.35;
-                    let (img, sz) = if wood {
-                        (sprites.wood_shrapnel.clone(), Vec2::new(7.0, 3.5))
+                    let ox = (next_unit(&mut rng) * 2.0 - 1.0) * 5.0;
+                    let oy = (next_unit(&mut rng) * 2.0 - 1.0) * 5.0;
+                    let ang = std::f32::consts::PI * (0.08 + next_unit(&mut rng) * 0.84);
+                    let spd = 55.0 + next_unit(&mut rng) * 135.0;
+                    let life = 0.35 + next_unit(&mut rng) * 0.45;
+                    let (img, rect, sz) = if wood {
+                        (sprites.wood_shrapnel.clone(), None, Vec2::new(7.0, 3.5))
+                    } else if i % 3 == 0 {
+                        (sprites.dirt_bit_dot.clone(), None, Vec2::splat(2.5))
                     } else {
-                        (sprites.dirt_shrapnel.clone(), Vec2::splat(4.0))
+                        let col = ((next_unit(&mut rng) * 4.0) as usize).min(3) as f32;
+                        let row = if next_unit(&mut rng) < 0.65 { 0.0 } else { 1.0 };
+                        let sheet = if i % 2 == 0 {
+                            sprites.dirt_bit_1.clone()
+                        } else {
+                            sprites.dirt_bit_2.clone()
+                        };
+                        (
+                            sheet,
+                            Some(Rect::new(
+                                col * 4.0,
+                                row * 4.0,
+                                (col + 1.0) * 4.0,
+                                (row + 1.0) * 4.0,
+                            )),
+                            Vec2::splat(4.2),
+                        )
                     };
                     commands.spawn((
                         Sprite {
                             image: img,
+                            rect,
                             custom_size: Some(sz),
                             ..default()
                         },
-                        Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 1.35)),
+                        Transform::from_xyz(pos.x + ox, pos.y + oy, next_z(&mut seq, 1.35)),
                         DebrisParticle {
                             vel: Vec2::new(ang.cos() * spd, ang.sin() * spd),
                             spin: (next_unit(&mut rng) * 2.0 - 1.0) * 16.0,
@@ -1698,44 +2005,78 @@ pub fn spawn_vfx(
                         vel: Vec2::new(0.0, -14.0),
                     },
                 ));
-                for i in 0..5 {
+                // `Block.EffectsCollapse`: `CreateDirtParticles(X, Y, 20, 5f, 50f, 0f, 0f)` ->
+                // 8 dust dots + 9 4x4 dirt clods + 3 heavy boulder chunks per crumbling tile!
+                for i in 0..20 {
                     if active_debris >= MAX_DEBRIS {
                         break;
                     }
                     active_debris += 1;
-                    let heavy = i < 2;
-                    // `Boulder Large Gibs.png` is a 4x4 atlas of 8x8 rock chunks.
-                    let (img, rect, sz) = if heavy {
+                    let is_heavy = i < 3;
+                    let is_dot = i >= 12;
+                    let (img, rect, sz) = if is_heavy {
                         let cell = ((next_unit(&mut rng) * 16.0) as usize).min(15);
                         let gx = (cell % 4) as f32 * 8.0;
                         let gy = (cell / 4) as f32 * 8.0;
                         (
                             sprites.boulder_gibs.clone(),
                             Some(Rect::new(gx, gy, gx + 8.0, gy + 8.0)),
-                            Vec2::splat(if stone { 8.0 } else { 6.5 }),
+                            Vec2::splat(if stone { 7.5 } else { 6.0 }),
                         )
+                    } else if is_dot {
+                        (sprites.dirt_bit_dot.clone(), None, Vec2::splat(2.5))
                     } else {
-                        (sprites.dirt_shrapnel.clone(), None, Vec2::splat(4.5))
+                        let col = ((next_unit(&mut rng) * 4.0) as usize).min(3) as f32;
+                        let row = if next_unit(&mut rng) < 0.65 { 0.0 } else { 1.0 };
+                        let sheet = if i % 2 == 0 {
+                            sprites.dirt_bit_1.clone()
+                        } else {
+                            sprites.dirt_bit_2.clone()
+                        };
+                        (
+                            sheet,
+                            Some(Rect::new(
+                                col * 4.0,
+                                row * 4.0,
+                                (col + 1.0) * 4.0,
+                                (row + 1.0) * 4.0,
+                            )),
+                            Vec2::splat(4.5),
+                        )
                     };
-                    let life = 0.6 + next_unit(&mut rng) * 0.55;
+                    let life = if is_dot {
+                        0.45 + next_unit(&mut rng) * 0.40
+                    } else {
+                        0.60 + next_unit(&mut rng) * 0.55
+                    };
                     commands.spawn((
                         Sprite {
                             image: img,
                             rect,
                             custom_size: Some(sz),
+                            color: if stone && !is_heavy {
+                                Color::srgb(0.68, 0.70, 0.74)
+                            } else {
+                                Color::WHITE
+                            },
                             ..default()
                         },
                         Transform::from_xyz(
                             pos.x + (next_unit(&mut rng) * 2.0 - 1.0) * 6.0,
-                            pos.y - 2.0,
+                            pos.y + (next_unit(&mut rng) * 2.0 - 1.0) * 5.0 - 2.0,
                             next_z(&mut seq, 1.45),
                         ),
                         DebrisParticle {
                             vel: Vec2::new(
-                                (next_unit(&mut rng) * 2.0 - 1.0) * 55.0,
-                                -20.0 - next_unit(&mut rng) * 60.0,
+                                (next_unit(&mut rng) * 2.0 - 1.0)
+                                    * if is_dot { 70.0 } else { 55.0 },
+                                -10.0 - next_unit(&mut rng) * 65.0,
                             ),
-                            spin: (next_unit(&mut rng) * 2.0 - 1.0) * 14.0,
+                            spin: if is_dot {
+                                0.0
+                            } else {
+                                (next_unit(&mut rng) * 2.0 - 1.0) * 15.0
+                            },
                             life,
                             max_life: life,
                             half: sz * 0.4,
@@ -1807,11 +2148,12 @@ pub fn spawn_vfx(
 }
 
 /// Advances active sprite-sheet VFX and ballistic debris particles.
-#[allow(clippy::type_complexity)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_vfx(
     mut commands: Commands,
     time: Res<Time>,
     grid: Option<Res<TerrainGrid>>,
+    sprites: Option<Res<VfxSprites>>,
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<MissionFail>>,
     mut anims: Query<(
@@ -1820,6 +2162,7 @@ pub fn update_vfx(
         &mut Sprite,
         &mut Transform,
         &mut Visibility,
+        Option<&GridSheet>,
     )>,
     mut debris: Query<
         (
@@ -1828,16 +2171,18 @@ pub fn update_vfx(
             &mut Sprite,
             &mut Transform,
             Option<&mut RightAngleShrapnel>,
+            Option<&mut PlumeTrail>,
         ),
         Without<AnimatedVfx>,
     >,
+    mut seq: Local<u32>,
 ) {
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;
     }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
 
-    for (entity, mut vfx, mut sprite, mut tf, mut vis) in &mut anims {
+    for (entity, mut vfx, mut sprite, mut tf, mut vis, grid_sheet) in &mut anims {
         if vfx.delay > 0.0 {
             vfx.delay -= dt;
             if vfx.delay <= 0.0 {
@@ -1854,16 +2199,23 @@ pub fn update_vfx(
             commands.entity(entity).try_despawn();
             continue;
         }
-        let col = (vfx.start_frame + frame) as f32;
+        let idx = vfx.start_frame + frame;
+        let (col, row) = if let Some(gs) = grid_sheet
+            && gs.cols > 0
+        {
+            ((idx % gs.cols) as f32, (idx / gs.cols) as f32)
+        } else {
+            (idx as f32, 0.0)
+        };
         sprite.rect = Some(Rect::new(
             col * vfx.frame_w,
-            0.0,
+            row * vfx.frame_h,
             (col + 1.0) * vfx.frame_w,
-            vfx.frame_h,
+            (row + 1.0) * vfx.frame_h,
         ));
     }
 
-    for (entity, mut p, mut sprite, mut tf, mut shrapnel) in &mut debris {
+    for (entity, mut p, mut sprite, mut tf, mut shrapnel, mut plume) in &mut debris {
         p.life -= dt;
         if p.life <= 0.0 {
             commands.entity(entity).try_despawn();
@@ -1893,6 +2245,34 @@ pub fn update_vfx(
         }
         tf.translation.x = next.x;
         tf.translation.y = next.y;
+        if let Some(pl) = plume.as_deref_mut() {
+            pl.timer -= dt;
+            if pl.timer <= 0.0
+                && let Some(sp) = sprites.as_deref()
+            {
+                pl.timer = pl.interval;
+                commands.spawn((
+                    Sprite {
+                        image: sp.plume_puff.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 8.0, 8.0)),
+                        custom_size: Some(Vec2::splat(11.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(next.x, next.y, next_z(&mut seq, 1.95)),
+                    AnimatedVfx {
+                        frame_w: 8.0,
+                        frame_h: 8.0,
+                        start_frame: 0,
+                        frames: 16,
+                        frame_time: 0.025,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel: Vec2::new(0.0, 14.0),
+                    },
+                    GridSheet { cols: 4 },
+                ));
+            }
+        }
         if let Some(s) = shrapnel.as_deref_mut() {
             s.angle += p.spin * dt;
             let snapped =
@@ -1902,7 +2282,7 @@ pub fn update_vfx(
             tf.rotate_z(p.spin * dt);
         }
         let fade = (p.life / (p.max_life * 0.35)).clamp(0.0, 1.0);
-        sprite.color = Color::srgba(1.0, 1.0, 1.0, fade);
+        sprite.color.set_alpha(fade);
     }
 }
 
@@ -1923,12 +2303,18 @@ mod tests {
             flesh_bit_2: Handle::default(),
             flesh_bit_med: Handle::default(),
             dirt_shrapnel: Handle::default(),
+            dirt_bit_1: Handle::default(),
+            dirt_bit_2: Handle::default(),
+            dirt_bit_dot: Handle::default(),
             grass_shrapnel: Handle::default(),
             wood_shrapnel: Handle::default(),
             metal_shrapnel: Handle::default(),
             boulder_gibs: Handle::default(),
             flame_puff: Handle::default(),
+            plume_puff: Handle::default(),
             spark_particle: Handle::default(),
+            spark_fire_1: Handle::default(),
+            spark_fire_2: Handle::default(),
             noisy_beam: Handle::default(),
             noisy_ball: Handle::default(),
             flame_blue: Handle::default(),
@@ -2289,6 +2675,77 @@ mod tests {
             tf.translation.x > 120.5,
             "rotating around trunk root shifts crown x right (x={})",
             tf.translation.x
+        );
+    }
+
+    #[test]
+    fn explosion_and_block_collapse_emit_original_particle_density_and_plumes() {
+        let mut app = App::new();
+        app.add_message::<VfxEvent>();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(test_sprites());
+        app.insert_resource(CameraShake::default());
+        app.add_systems(Update, (spawn_vfx, update_vfx).chain());
+
+        {
+            let mut msgs = app.world_mut().resource_mut::<Messages<VfxEvent>>();
+            msgs.write(VfxEvent::Explosion {
+                pos: Vec2::new(100.0, 100.0),
+                radius: 48.0,
+            });
+            msgs.write(VfxEvent::BlockDestroyed {
+                pos: Vec2::new(116.0, 100.0),
+                kind: BlockDebrisKind::Dirt,
+                blast_origin: Vec2::new(100.0, 100.0),
+            });
+            msgs.write(VfxEvent::BlockDestroyed {
+                pos: Vec2::new(132.0, 100.0),
+                kind: BlockDebrisKind::Wood,
+                blast_origin: Vec2::new(100.0, 100.0),
+            });
+            msgs.write(VfxEvent::CeilingDebris {
+                pos: Vec2::new(116.0, 116.0),
+                stone: false,
+            });
+        }
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_secs_f32(1.0 / 60.0));
+        app.update();
+
+        // 55 sparks + 3 plumes + 14 chunks + 25 dirt + 24 wood + 20 ceiling = 141 debris!
+        let debris_count = app
+            .world_mut()
+            .query::<&DebrisParticle>()
+            .iter(app.world())
+            .count();
+        assert!(
+            debris_count >= 135,
+            "explosion + per-tile destruction + ceiling crumble should emit >= 135 particles, got {debris_count}"
+        );
+        let plume_count = app
+            .world_mut()
+            .query::<&PlumeTrail>()
+            .iter(app.world())
+            .count();
+        assert_eq!(
+            plume_count, 3,
+            "large explosion launches 3 smoke-plume trails"
+        );
+
+        // Advance two frames -> PlumeTrail emits 4x4 GridSheet PlumePuffAnim puffs!
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_secs_f32(0.03));
+        app.update();
+        let grid_puffs = app
+            .world_mut()
+            .query::<&GridSheet>()
+            .iter(app.world())
+            .count();
+        assert!(
+            grid_puffs >= 3,
+            "arcing plumes should trail 4x4 PlumePuffAnim clouds, got {grid_puffs}"
         );
     }
 }

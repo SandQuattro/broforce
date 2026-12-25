@@ -65,6 +65,8 @@ def extract_shared_textures(app_path: Path) -> None:
         "flame_blue": "vfx/flame_blue.rgba",
         "SparkBitBlueFire": "vfx/spark_blue_1.rgba",
         "SparkBitBlueFire 2": "vfx/spark_blue_2.rgba",
+        "SparkBitFire": "vfx/spark_fire_1.rgba",
+        "SparkBitFire2": "vfx/spark_fire_2.rgba",
         "brobocop_targeting": "vfx/brobocop_targeting.rgba",
         "grenadegLOW": "vfx/grenade_glow.rgba",
         "FlashBangGlow": "vfx/flashbang_glow.rgba",
@@ -221,6 +223,10 @@ def extract_extra_scene_vfx(app_path: Path) -> None:
         "white BallBeam": ("props/neuraliser_beam.rgba", None),
         "puff_WarningRed Bigger": ("vfx/red_warning.rgba", None),
         "WhiteBallsExplosion": ("vfx/flashbang_puff.rgba", None),
+        "DirtBitSmall": ("vfx/dirt_bit_1.rgba", None),
+        "DirtBitSmall2": ("vfx/dirt_bit_2.rgba", None),
+        "DirtBitSmall3": ("vfx/dirt_bit_dot.rgba", None),
+        "PlumePuffAnim": ("vfx/plume_puff.rgba", None),
     }
     env_all = UnityPy.load(str(sa))
     for obj in env_all.objects:

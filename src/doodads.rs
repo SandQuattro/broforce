@@ -2566,6 +2566,23 @@ pub fn apply_explosions(
         );
         if carved.changed {
             dirty.0 = true;
+            // `Block.EffectsDestroyed` / `BridgeBlock.EffectsDestroyed`: every carved
+            // tile emits its own 24-25 particle dirt/stone/wood destruction shower!
+            for &(cx, cy, raw) in &carved.collapsed {
+                let kind = match raw {
+                    4 | 16 | 17 | 18 | 20 => crate::vfx::BlockDebrisKind::Wood,
+                    2 | 8 | 12 | 21 => crate::vfx::BlockDebrisKind::Stone,
+                    _ => crate::vfx::BlockDebrisKind::Dirt,
+                };
+                emit_vfx(
+                    &mut vfx,
+                    VfxEvent::BlockDestroyed {
+                        pos: Vec2::new(cx as f32 * TILE, cy as f32 * TILE),
+                        kind,
+                        blast_origin: boom.pos,
+                    },
+                );
+            }
             if let Some(pending) = bridges.as_deref_mut() {
                 for &(cx, cy, raw) in &carved.collapsed {
                     crate::terrain::schedule_bridge_crumble(&grid, pending, cx, cy, raw == 4);
