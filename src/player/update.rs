@@ -1095,7 +1095,6 @@ pub fn update_player(
     let fire = can_fire && input.fire_held;
     let is_minigun = matches!(def.id, 10 | 44);
     let is_brobocop = def.id == 11;
-    let is_bronan = def.id == 17;
     let is_brodator = def.id == 26;
 
     let primary_handled = {
@@ -1148,69 +1147,6 @@ pub fn update_player(
             can_fire,
             t,
         );
-    } else if is_bronan {
-        // `BronanTheBrobarian.RunGun` / `FireWeapon`:
-        // - Tap Fire: quick great-sword slash + `BulletShockWave` (`250 px/s`)
-        //   that deflects enemy bullets (`Blade.DeflectProjectiles`).
-        // - Hold Fire (`>= 0.55s`) & release: CHARGED GREAT-SWORD WAVE — huge
-        //   piercing shockwave + minor ground blast + screen shake!
-        let mut release_slash: Option<bool> = None;
-        if let Some(b) = fb.buffs.as_deref_mut() {
-            if fire {
-                if !b.bronan_charging {
-                    b.bronan_charging = true;
-                    b.bronan_charge_time = 0.0;
-                }
-                b.bronan_charge_time = (b.bronan_charge_time + t).min(1.0);
-            } else if b.bronan_charging {
-                let charged = b.bronan_charge_time >= 0.55;
-                b.bronan_charging = false;
-                b.bronan_charge_time = 0.0;
-                b.deflect_timer = 0.25;
-                release_slash = Some(charged);
-            }
-        } else if fire && (!player.was_fire || input.fire_just_pressed) {
-            release_slash = Some(false);
-        }
-        if let Some(charged) = release_slash {
-            player.gun_frame = 3;
-            player.gun_counter = 0.0;
-            let origin = new_pos + Vec2::new(player.facing * 14.0, 9.0);
-            let mut sdef = def.projectile;
-            if charged {
-                sdef.damage = 18;
-                sdef.draw_w = 34.0;
-                sdef.draw_h = 34.0;
-                sdef.life = 0.34;
-                sdef.explode_range = 32.0;
-                sdef.max_penetrations = 8;
-                emit_sfx(&mut fb.sfx, Sfx::Explosion);
-                if let Some(booms) = fb.booms.as_deref_mut() {
-                    booms.write(Explosion {
-                        pos: origin + Vec2::new(player.facing * 20.0, -2.0),
-                        radius: 28.0,
-                        damage: 14,
-                    });
-                }
-            } else {
-                sdef.damage = sdef.damage.max(6);
-                emit_sfx(&mut fb.sfx, Sfx::SwordSlash);
-            }
-            spawn_primary_shot(
-                &mut commands,
-                origin,
-                Vec2::new(player.facing * if charged { 320.0 } else { 250.0 }, 0.0),
-                sdef,
-                sdef.max_penetrations.max(4) as i32,
-                sprites.projectile.clone(),
-                if charged {
-                    Color::srgb(1.0, 0.9, 0.5)
-                } else {
-                    Color::WHITE
-                },
-                player.facing < 0.0,
-            );
-        }
     } else if is_brodator {
         // `Predabro.RunFiring` (26): hold Fire to charge throwing spear (`>= 0.45s`),
         // release to hurl a high-velocity skewering spear (`560 px/s`, `damage = 18`,
@@ -2338,15 +2274,6 @@ pub fn update_player(
                     && b.brobocop_charging
                 {
                     gun_sprite.color = brobocop::charge_gun_color(b, time.elapsed_secs());
-                } else if is_bronan
-                    && let Some(b) = fb.buffs.as_deref()
-                    && b.bronan_charging
-                {
-                    gun_sprite.color = if b.bronan_charge_time >= 0.55 {
-                        Color::srgb(1.0, 0.92, 0.4)
-                    } else {
-                        Color::srgb(1.0, 0.95, 0.78)
-                    };
                 } else if is_brodator
                     && let Some(b) = fb.buffs.as_deref()
                     && b.spear_charging

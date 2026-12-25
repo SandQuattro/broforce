@@ -29,7 +29,6 @@ pub enum BroSpecialKind {
     BulletReturnZone,
     SummonTwinBro,
     MacheteFan,
-    GroundShockwave,
     FlameWall,
     TimeSlow,
     SuperSoldierSerum,
@@ -67,7 +66,6 @@ pub fn special_kind(def: &BroDef) -> BroSpecialKind {
         14 => BroSpecialKind::BulletReturnZone, // Anderbro (Nebro): Reflect enemy bullets
         15 => BroSpecialKind::SummonTwinBro,   // Boondock: Billy Connolly twin burst
         16 | 42 => BroSpecialKind::MacheteFan, // Brochete (6) & LeeBroxmas (4)
-        17 => BroSpecialKind::GroundShockwave, // Bronan: Ground Wave + Huge Shockwave
         18 | 29 => BroSpecialKind::FlameWall,  // Ellen Ripbro & The Brofessional
         19 => BroSpecialKind::TimeSlow,        // TimeBro: Bullet Time
         20 => BroSpecialKind::SuperSoldierSerum, // Broniversal: Serum + ReviveBlast
@@ -1759,50 +1757,6 @@ pub(super) fn execute_special_release(
                             let ang = -0.68 + (i as f32 / 11.0) * 1.36;
                             let v = Vec2::from_angle(ang).rotate(Vec2::new(sign * 520.0, 0.0));
                             spawn_special_proj(origin, v, mdef, 4, simage.clone(), true);
-                        }
-                    }
-                }
-                BroSpecialKind::GroundShockwave => {
-                    // Bronan (17) `PressSpecial`/`UseSpecial`: leaps up & forward
-                    // (`yI = 260, xIBlast = 180`), hot flash, and slams a huge
-                    // bidirectional shockwave (`leftWave` + `rightWave`)!
-                    emit_sfx(&mut fb.sfx, Sfx::Explosion);
-                    player.vel.y = 240.0;
-                    player.vel.x = sign * 165.0;
-                    player.grounded = false;
-                    if let Some(l) = life {
-                        l.invuln = l.invuln.max(0.5);
-                    }
-                    if let Some(fl) = fb.flash.as_deref_mut() {
-                        fl.timer = fl.timer.max(0.18);
-                    }
-                    if let Some(booms) = fb.booms.as_deref_mut() {
-                        booms.write(Explosion {
-                            pos: new_pos + Vec2::new(0.0, 6.0),
-                            radius: 56.0,
-                            damage: 25,
-                        });
-                    }
-                    if let Some(stuns) = fb.stuns.as_deref_mut() {
-                        stuns.write(FlashStun {
-                            pos: new_pos,
-                            radius: 112.0,
-                        });
-                    }
-                    for dir in [-1.0_f32, 1.0] {
-                        for step in 1..=3 {
-                            commands.spawn((
-                                DelayExplosion {
-                                    timer: 0.09 * step as f32,
-                                    radius: 36.0,
-                                    damage: 20,
-                                },
-                                Transform::from_xyz(
-                                    new_pos.x + dir * (28.0 * step as f32),
-                                    new_pos.y + 4.0,
-                                    0.0,
-                                ),
-                            ));
                         }
                     }
                 }

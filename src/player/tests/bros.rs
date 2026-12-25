@@ -226,12 +226,14 @@ fn early_roster_audit_parity_brommando_broracus_macbrover_dredd_indiana_ash_bron
         "Ash reloads after emptying both shotgun barrels"
     );
 
-    // 7) Bronan (id=17): holding Fire >= 0.55s charges Great-Sword shockwave!
+    // 7) Bronan (id=17): holding Fire charges `BronanTheBrobarian.RunGun` /
+    //    `FireWeapon` (`BronanTheBrobarian.cs:365-378, 424-433`), releasing a
+    //    faster, higher-damage `BulletShockWave` (base dmg 3 + clamp(mash^2*3, 0, 30)).
     let mut app17 = flat_test_app();
     app17.insert_resource(ActiveBroDef(bro_defs::BROS[17]));
     app17.insert_resource(ActiveSpecialBuffs::default());
     app17.add_message::<Explosion>();
-    for i in 0..38 {
+    for i in 0..60 {
         step_app(
             &mut app17,
             PlayerInput {
@@ -241,14 +243,18 @@ fn early_roster_audit_parity_brommando_broracus_macbrover_dredd_indiana_ash_bron
             },
         );
     }
-    step_app(&mut app17, PlayerInput::default());
+    for _ in 0..4 {
+        step_app(&mut app17, PlayerInput::default());
+    }
     assert!(
         app17
             .world_mut()
             .query::<&Bullet>()
             .iter(app17.world())
-            .any(|b| b.def.damage >= 18 && b.def.explode_range >= 28.0),
-        "releasing charged Bronan Great-Sword unleashes explosive giant wave"
+            .any(|b| b.def.class == "BulletShockWave"
+                && b.def.damage > 3
+                && (b.vel.x.abs() - 166.7).abs() < 2.0),
+        "releasing charged Bronan Great-Sword unleashes a faster, boosted BulletShockWave (BronanTheBrobarian.cs:424-433)"
     );
 }
 
@@ -7011,4 +7017,250 @@ fn electric_zap_expires_after_max_life() {
         app.world().get_entity(zap).is_err(),
         "ElectricZap must expire after 0.20 s (> MaxLife 0.15 s)"
     );
+}
+
+#[test]
+fn bronan_three_charge_levels_give_three_wave_speeds() {
+    let fire_in = PlayerInput {
+        fire_held: true,
+        fire_just_pressed: true,
+        ..Default::default()
+    };
+    let expected = [(0.1_f32, 83.3_f32), (1.0, 166.7), (2.4, 250.0)];
+    for (hold_secs, want_speed) in expected {
+        let mut app = bro_app(17);
+        run_for(&mut app, hold_secs, fire_in);
+        let mut wave: Option<(f32, i32)> = None;
+        for _ in 0..8 {
+            step_app(&mut app, PlayerInput::default());
+            if let Some(b) = app
+                .world_mut()
+                .query::<&Bullet>()
+                .iter(app.world())
+                .find(|b| b.def.class == "BulletShockWave")
+            {
+                wave = Some((b.vel.x.abs(), b.def.damage));
+                break;
+            }
+        }
+        let (speed, damage) = wave.unwrap_or_else(|| {
+            panic!("expected BulletShockWave after holding Fire {hold_secs}s and releasing")
+        });
+        assert!(
+            (speed - want_speed).abs() <= 1.0,
+            "hold {hold_secs}s: expected wave speed ~{want_speed}, got {speed}"
+        );
+        if hold_secs <= 0.2 {
+            assert_eq!(
+                damage, 3,
+                "hold {hold_secs}s: base BulletShockWave damage must be 3 (BronanTheBrobarian.cs:430)"
+            );
+        }
+    }
+}
+
+#[test]
+fn bronan_slam_sends_one_giant_wave_forward() {
+    use crate::player::bros::ground_wave::{ExplosionGroundWave, WaveKind};
+    use std::collections::HashSet;
+
+    let mut app = bro_app(17);
+    // Walk right so both -60 px and +60 px lie over solid floor, then settle.
+    run_for(
+        &mut app,
+        0.7,
+        PlayerInput {
+            move_x: 1.0,
+            ..Default::default()
+        },
+    );
+    run_for(&mut app, 0.2, PlayerInput::default());
+
+    let p = {
+        let mut q = app.world_mut().query::<(&Player, &Transform)>();
+        let (_, tf) = q.single(app.world()).unwrap();
+        tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y)
+    };
+    let ammo_before = app
+        .world_mut()
+        .query::<&Player>()
+        .single(app.world())
+        .unwrap()
+        .special_ammo;
+
+    let mook_front = spawn_mook(&mut app, Vec2::new(p.x + 60.0, 8.0), 4);
+    let mook_back = spawn_mook(&mut app, Vec2::new(p.x - 60.0, 8.0), 4);
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let ammo_after_launch = app
+        .world_mut()
+        .query::<&Player>()
+        .single(app.world())
+        .unwrap()
+        .special_ammo;
+    assert_eq!(
+        ammo_after_launch, ammo_before,
+        "Bronan slam must spend ammo on landing, not launch (BronanTheBrobarian.cs:275)"
+    );
+
+    let mut giant_waves: HashSet<Entity> = HashSet::new();
+    let mut saw_left_true = false;
+    for _ in 0..90 {
+        step_app(&mut app, PlayerInput::default());
+        let mut wq = app.world_mut().query::<(Entity, &ExplosionGroundWave)>();
+        for (e, w) in wq.iter(app.world()) {
+            if w.kind == WaveKind::Giant {
+                giant_waves.insert(e);
+                if w.left_wave {
+                    saw_left_true = true;
+                }
+            }
+        }
+    }
+
+    let ammo_after = app
+        .world_mut()
+        .query::<&Player>()
+        .single(app.world())
+        .unwrap()
+        .special_ammo;
+    assert_eq!(ammo_after, ammo_before - 1, "slam spends 1 ammo on landing");
+    assert_eq!(
+        giant_waves.len(),
+        1,
+        "slam spawns exactly one Giant wave, got {}",
+        giant_waves.len()
+    );
+    assert!(
+        !saw_left_true,
+        "facing-right Giant wave must have left_wave == false (BronanTheBrobarian.cs:279)"
+    );
+    assert!(
+        app.world().get_entity(mook_front).is_err(),
+        "Giant wave must kill Mook at +60 px"
+    );
+    assert!(
+        app.world().get_entity(mook_back).is_ok(),
+        "forward-only Giant wave must spare Mook at -60 px"
+    );
+}
+
+#[test]
+fn bronan_uppercut_hits_on_frame_three_and_air_smash_blasts_on_landing() {
+    // Part 1: Grounded uppercut — no hit before 0.075 s, kill by 0.20 s.
+    let mut app = bro_app(17);
+    let p = {
+        let mut q = app.world_mut().query::<(&Player, &Transform)>();
+        let (_, tf) = q.single(app.world()).unwrap();
+        tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y)
+    };
+    let mook = spawn_mook(&mut app, Vec2::new(p.x + 10.0, 8.0), 4);
+    run_for(
+        &mut app,
+        0.06,
+        PlayerInput {
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let hp_early = app
+        .world()
+        .get::<crate::doodads::MookExtra>(mook)
+        .expect("mook must not be killed before 0.075 s")
+        .hp;
+    assert_eq!(hp_early, 4, "no uppercut hit before 0.075 s");
+
+    run_for(&mut app, 0.14, PlayerInput::default());
+    assert!(
+        app.world().get_entity(mook).is_err(),
+        "uppercut must kill Mook by 0.20 s (BronanTheBrobarian.cs:496)"
+    );
+
+    // Part 2: Airborne meteor smash — two Mooks within 40 px die on landing.
+    let mut air = bro_app(17);
+    run_for(
+        &mut air,
+        0.5,
+        PlayerInput {
+            move_x: 1.0,
+            ..Default::default()
+        },
+    );
+    run_for(&mut air, 0.15, PlayerInput::default());
+    run_for(
+        &mut air,
+        0.22,
+        PlayerInput {
+            jump_held: true,
+            jump_just_pressed: true,
+            jump_button_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let air_pos = {
+        let mut q = air.world_mut().query::<(&Player, &Transform)>();
+        let (pl, tf) = q.single(air.world()).unwrap();
+        assert!(!pl.grounded, "Bronan must be airborne before air smash");
+        tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y)
+    };
+    let m_left = spawn_mook(&mut air, Vec2::new(air_pos.x - 32.0, 8.0), 6);
+    let m_right = spawn_mook(&mut air, Vec2::new(air_pos.x + 32.0, 8.0), 6);
+
+    run_for(
+        &mut air,
+        0.65,
+        PlayerInput {
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert!(
+        air.world().get_entity(m_left).is_err(),
+        "air smash landing blast must kill Mook at -32 px"
+    );
+    assert!(
+        air.world().get_entity(m_right).is_err(),
+        "air smash landing blast must kill Mook at +32 px"
+    );
+}
+
+#[test]
+fn clear_modes_resets_late_roster_state() {
+    use crate::player::bros::bronan::{BronanState, SlamPhase, SmashState};
+
+    let mut buffs = ActiveSpecialBuffs {
+        bronan: BronanState {
+            charging: true,
+            hold_time: 2.5,
+            gun_frame: 9,
+            gun_counter: 0.02,
+            has_shown_max_charge: true,
+            release_hop_pending: true,
+            deflect_energy: 0.3,
+            slam: SlamPhase::ReadyForBlast,
+            slam_frame: 2,
+            slam_counter: 0.01,
+            slam_facing: -1.0,
+            stamp_delay: 0.4,
+            smash: SmashState {
+                active: true,
+                smashing: true,
+                frame: 4,
+                counter: -0.2,
+                hit: true,
+                followup: true,
+                blasted: true,
+                target_x: Some(120.0),
+            },
+        },
+        ..Default::default()
+    };
+    buffs.clear_modes();
+    assert_eq!(buffs.bronan, BronanState::default());
 }

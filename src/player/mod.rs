@@ -289,9 +289,6 @@ pub struct ActiveSpecialBuffs {
     pub burst_timer: f32,
     /// `BroHard` (4) & `Snake` (9): alternating dual-SMG muzzle toggle.
     pub dual_muzzle_alt: bool,
-    /// `Bronan` (17): hold-to-charge Great-Sword wave (`0..=0.60s`).
-    pub bronan_charging: bool,
-    pub bronan_charge_time: f32,
     /// `BroDredd` (7): true while steering his `RemoteRocket` special missile,
     /// plus `0.25 s` post-control input lock (`controllingProjectileDelay`).
     pub remote_rocket_active: bool,
@@ -380,6 +377,8 @@ pub struct ActiveSpecialBuffs {
     pub brochete_melee_followup: bool,
     /// Shared `BroBase` punch melee state (`bros/punch.rs`).
     pub punch: bros::punch::PunchState,
+    /// `Bronan` (17) primary charge, shared leap-slam, and `meleeType = 10` state.
+    pub bronan: bros::bronan::BronanState,
 }
 
 impl ActiveSpecialBuffs {
@@ -457,8 +456,6 @@ impl ActiveSpecialBuffs {
         self.burst_left = 0;
         self.burst_timer = 0.0;
         self.dual_muzzle_alt = false;
-        self.bronan_charging = false;
-        self.bronan_charge_time = 0.0;
         self.remote_rocket_active = false;
         self.remote_rocket_delay = 0.0;
         self.dredd_tazer_active = false;
@@ -531,6 +528,7 @@ impl ActiveSpecialBuffs {
         self.brochete_melee_hit = false;
         self.brochete_melee_followup = false;
         self.punch = Default::default();
+        self.bronan = Default::default();
     }
 }
 

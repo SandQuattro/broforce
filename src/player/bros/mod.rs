@@ -28,6 +28,7 @@ pub mod brohard;
 pub mod broinblack;
 pub mod brominator;
 pub mod brommando;
+pub mod bronan;
 pub mod broracus;
 pub mod dredd;
 pub mod electric_zap;
@@ -348,18 +349,19 @@ pub(crate) struct GunLook {
 }
 
 /// Called each live frame before input is applied (passive timers, Fire-to-cancel).
-#[allow(clippy::match_single_binding)]
+#[allow(clippy::single_match)]
 pub(crate) fn run_frame(ctx: &mut BroCtx) {
     match ctx.def.id {
+        17 => bronan::run_frame(ctx),
         _ => {}
     }
 }
 
 /// Returning `true` replaces the hero's input with `PlayerInput::default()` while
 /// `ctx.input` keeps the real input.
-#[allow(clippy::match_single_binding)]
-pub(crate) fn input_locked(id: usize, _b: &ActiveSpecialBuffs) -> bool {
+pub(crate) fn input_locked(id: usize, b: &ActiveSpecialBuffs) -> bool {
     match id {
+        17 => bronan::input_locked(b),
         _ => false,
     }
 }
@@ -373,17 +375,17 @@ pub(crate) fn stat_scale(id: usize, _b: &ActiveSpecialBuffs) -> (f32, f32) {
 }
 
 /// Called after horizontal input and before gravity; may write `ctx.player.vel`.
-#[allow(clippy::match_single_binding)]
-pub(crate) fn run_movement(ctx: &mut BroCtx, _run_speed: f32) -> Motion {
+pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
     match ctx.def.id {
+        17 => bronan::run_movement(ctx, run_speed),
         _ => Motion::default(),
     }
 }
 
 /// Returning `true` skips the generic primary firing block.
-#[allow(clippy::match_single_binding)]
 pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
     match ctx.def.id {
+        17 => bronan::run_primary(ctx),
         _ => false,
     }
 }
@@ -401,61 +403,75 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
             ctx.pos,
             ctx.t,
         ),
+        17 => {
+            bronan::tick_slam(ctx, |_| {});
+            true
+        }
         _ => false,
     }
 }
 
 /// Returning `true` skips the generic knife slash and sets `m.cooldown = 0.0`.
-#[allow(clippy::match_single_binding)]
 pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
     match ctx.def.id {
+        17 => {
+            bronan::start_smash(ctx);
+            true
+        }
         _ => false,
     }
 }
 
 /// Per-frame melee update called after movement.
-#[allow(clippy::match_single_binding)]
+#[allow(clippy::single_match)]
 pub(crate) fn tick_melee(ctx: &mut BroCtx) {
     match ctx.def.id {
+        17 => bronan::tick_smash(ctx, &bronan::BRONAN_SMASH),
         _ => {}
     }
 }
 
 /// Optional body sprite override checked first in the body frame chain.
-#[allow(clippy::match_single_binding)]
-pub(crate) fn body_look(id: usize, _b: &ActiveSpecialBuffs, _player: &Player) -> Option<BodyLook> {
+pub(crate) fn body_look(id: usize, b: &ActiveSpecialBuffs, _player: &Player) -> Option<BodyLook> {
     match id {
+        17 => bronan::body_look(b),
         _ => None,
     }
 }
 
 /// Optional gun sprite override checked first in the gun sprite section.
-#[allow(clippy::match_single_binding)]
-pub(crate) fn gun_look(id: usize, _b: &ActiveSpecialBuffs, _player: &Player) -> Option<GunLook> {
+pub(crate) fn gun_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Option<GunLook> {
     match id {
+        17 => Some(bronan::gun_look(b, player)),
         _ => None,
     }
 }
 
 /// Called in the `life.dead` early return of `update_player`.
-#[allow(clippy::match_single_binding)]
+#[allow(clippy::single_match)]
 pub(crate) fn run_dead(ctx: &mut BroCtx) {
     match ctx.def.id {
+        17 => bronan::run_dead(ctx),
         _ => {}
     }
 }
 
 /// Called in `update_player_life` before `!hit_applied`; returning `true` cancels
 /// life loss for this frame.
-#[allow(clippy::match_single_binding)]
 pub(crate) fn intercept_death(
     id: usize,
-    _b: &mut ActiveSpecialBuffs,
-    _life: &mut PlayerLife,
+    b: &mut ActiveSpecialBuffs,
+    life: &mut PlayerLife,
     _player: &mut Player,
     _dt: f32,
 ) -> bool {
     match id {
+        17 if b.bronan.slam != bronan::SlamPhase::Idle => {
+            life.dead = false;
+            life.hit_applied = false;
+            life.invuln = life.invuln.max(0.05);
+            true
+        }
         _ => false,
     }
 }
