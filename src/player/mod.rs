@@ -130,6 +130,7 @@ pub use bros::broinblack::{NeuraliserBeam, NeuraliserPulse};
 pub use bros::brommando::{BrommandoRocket, DrunkRocketState};
 #[cfg(test)]
 pub use bros::broracus::{FlameWaveCloud, FlameWaveGrenade};
+pub use bros::desperabro::update_desperabro_band;
 pub use bros::dredd::{DreddSeekingState, RemoteRocketState};
 pub use bros::electric_zap::update_electric_zaps;
 #[cfg(test)]
@@ -405,6 +406,8 @@ pub struct ActiveSpecialBuffs {
     pub bro_lee: bros::bro_lee::BroLeeState,
     /// `Xebro` (35) sword swings, flip attack, and Chakram catch/out state.
     pub xebro: bros::xebro::XebroState,
+    /// `Desperabro` (40) alternating sawed-off shotguns, Mariachi serenade, slide roll, and knife melee state.
+    pub desperabro: bros::desperabro::DesperabroState,
     /// `BroctorDeath` (45) `BrocSnipes` directional combo and impale dash state.
     pub broc_snipes: bros::broc_snipes::BrocSnipesState,
     /// `TollBroad` (46) dragon's-breath fire delay, gun recoil, and bullet clear state.
@@ -573,6 +576,7 @@ impl ActiveSpecialBuffs {
         self.brolander = Default::default();
         self.bro_lee = Default::default();
         self.xebro = Default::default();
+        self.desperabro = Default::default();
         self.broc_snipes = Default::default();
         self.toll_broad = Default::default();
     }

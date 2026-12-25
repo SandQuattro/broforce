@@ -876,6 +876,7 @@ fn bro_app(id: usize) -> App {
                 update_broveheart_sword,
                 update_electric_zaps,
                 update_flame_walls,
+                update_desperabro_band,
             )
                 .chain(),
             (

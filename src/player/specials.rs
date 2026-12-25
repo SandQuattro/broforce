@@ -38,7 +38,6 @@ pub enum BroSpecialKind {
     Chakram,
     RemoteSniper,
     TeleFrag,
-    MariachiSerenade,
     StickySwarm,
     RcBuggy,
 }
@@ -72,7 +71,6 @@ pub fn special_kind(def: &BroDef) -> BroSpecialKind {
         35 => BroSpecialKind::Chakram,          // Xebro: Chakram boomerang
         37 => BroSpecialKind::RemoteSniper,     // Burt Brommer: Guided Remote Bullet
         38 => BroSpecialKind::TeleFrag,         // Seth Brondle: TeleFrag teleport
-        40 => BroSpecialKind::MariachiSerenade, // Desperabro: Guitar serenade + barrage
         41 => BroSpecialKind::StickySwarm,      // Broney Ross: 3-sticky-grenade swarm
         43 => BroSpecialKind::RcBuggy,          // Bronnar Jensen: Dolph RC explosive car
         _ => BroSpecialKind::Grenade,
@@ -2324,37 +2322,6 @@ pub(super) fn execute_special_release(
                             radius: sdef.range.max(36.0),
                             damage: sdef.damage.max(30),
                         });
-                    }
-                }
-                BroSpecialKind::MariachiSerenade => {
-                    // Desperabro (40): Mariachi guitar serenade charms/stuns enemies
-                    // then unleashes a delayed barrage of blasts!
-                    emit_sfx(&mut fb.sfx, Sfx::Shotgun);
-                    if let Some(stuns) = fb.stuns.as_deref_mut() {
-                        stuns.write(FlashStun {
-                            pos: new_pos,
-                            radius: sdef.range.max(115.0),
-                        });
-                    }
-                    for vy in [-48.0_f32, -16.0, 16.0, 48.0] {
-                        spawn_special_proj(
-                            origin,
-                            Vec2::new(sign * 360.0, vy),
-                            def.projectile,
-                            2,
-                            pimage.clone(),
-                            true,
-                        );
-                    }
-                    for (i, dx) in [36.0_f32, 72.0, 108.0].into_iter().enumerate() {
-                        commands.spawn((
-                            DelayExplosion {
-                                timer: 0.35 + 0.14 * i as f32,
-                                radius: 36.0,
-                                damage: 22,
-                            },
-                            Transform::from_xyz(new_pos.x + sign * dx, new_pos.y + 8.0, 0.0),
-                        ));
                     }
                 }
                 BroSpecialKind::StickySwarm => {

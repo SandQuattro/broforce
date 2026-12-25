@@ -350,6 +350,13 @@ pub enum ExtraBase {
 pub fn extra_sheets(id: usize) -> &'static [(&'static str, ExtraBase)] {
     match id {
         28 => &[("bros/28_gun_disarmed.rgba", ExtraBase::Gun)],
+        40 => &[
+            ("bros/40_guitar.rgba", ExtraBase::Gun),
+            ("bros/40_campa.rgba", ExtraBase::Body),
+            ("bros/40_campa_guitar.rgba", ExtraBase::Gun),
+            ("bros/40_quino.rgba", ExtraBase::Body),
+            ("bros/40_quino_guitar.rgba", ExtraBase::Gun),
+        ],
         #[cfg(test)]
         usize::MAX => &[
             ("bros/test_missing_body.rgba", ExtraBase::Body),

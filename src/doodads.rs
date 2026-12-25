@@ -211,6 +211,7 @@ pub struct MookExtra {
     pub was_grounded: bool,
     pub fall_start_y: f32,
     pub attracted: bool,
+    pub dance: f32,
 }
 
 /// Physics corpse launched away from fatal bullets/explosions; bounces off
@@ -1789,9 +1790,10 @@ pub fn update_mooks(
             }
         }
 
-        // Tick burning & panic timers.
+        // Tick burning, panic & dance timers.
         let mut burning = false;
         let mut panicking = false;
+        let mut dancing = false;
         let mut burn_expired = false;
         if let Some(ex) = extra.as_deref_mut() {
             if ex.burning > 0.0 {
@@ -1814,6 +1816,10 @@ pub fn update_mooks(
             if ex.panic > 0.0 {
                 panicking = true;
                 ex.panic = (ex.panic - dt).max(0.0);
+            }
+            if ex.dance > 0.0 {
+                dancing = true;
+                ex.dance = (ex.dance - dt).max(0.0);
             }
         }
         if burn_expired {
@@ -1856,7 +1862,7 @@ pub fn update_mooks(
         // `SachelPackTurkey` (`Map.AttractMooks(X, Y, 200f, 100f)`): Mooks within
         // 200×100 px enter `MentalState.Attracted`, forget the hero, do not shoot,
         // and walk straight up to the delicious turkey decoy!
-        let attracted_turkey = if stunned || panicking || burning {
+        let attracted_turkey = if stunned || dancing || panicking || burning {
             None
         } else {
             turkeys
@@ -1876,7 +1882,7 @@ pub fn update_mooks(
 
         // Hologram decoys and the hero are equally valid alert targets when
         // within range and unobstructed by solid terrain (superseded by turkey lure).
-        let target = if stunned || panicking || burning || attracted_turkey.is_some() {
+        let target = if stunned || dancing || panicking || burning || attracted_turkey.is_some() {
             None
         } else {
             let eye = pos + Vec2::new(0.0, 10.0);
@@ -1909,8 +1915,8 @@ pub fn update_mooks(
         let mut dir = 0.0;
         let mut speed_mult = 1.0;
         let mut detonate_suicide = false;
-        if stunned {
-            // FlashBang / Freeze stun: stand still, no firing.
+        if stunned || dancing {
+            // FlashBang / Freeze stun or Mariachi dance: stand still, no turning or firing.
         } else if kind == MookKind::Suicide
             && (alert || extra.as_deref().is_some_and(|e| e.suicide_armed))
         {
@@ -2166,7 +2172,7 @@ pub fn update_mooks(
         ));
 
         // Gun + firing animation when the player is in sight (Suicide Mooks charge instead of shooting).
-        if alert && kind != MookKind::Suicide && !stunned && !panicking && !burning {
+        if alert && kind != MookKind::Suicide && !stunned && !dancing && !panicking && !burning {
             mook.fire_timer -= dt;
             if mook.fire_timer <= 0.0 {
                 mook.fire_timer = 0.9;

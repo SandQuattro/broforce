@@ -73,6 +73,13 @@ ICON_TEXTURES = [
 # Must stay in the same order as `extra_sheets(id)` in `src/assets/mod.rs`.
 EXTRA_SHEETS: dict[int, list[tuple[str, str]]] = {
     28: [("BROVEHEART_gun_anim_disarmed", "bros/28_gun_disarmed.rgba")],
+    40: [
+        ("Desperabro_guitar_anim", "bros/40_guitar.rgba"),
+        ("DesperabroSpecial1_anim", "bros/40_campa.rgba"),
+        ("DesperabroSpecial1_guitar_anim", "bros/40_campa_guitar.rgba"),
+        ("DesperabroSpecial2_anim", "bros/40_quino.rgba"),
+        ("DesperabroSpecial2_guitar_anim", "bros/40_quino_guitar.rgba"),
+    ],
 }
 
 
@@ -373,7 +380,7 @@ CUSTOM_SPECIAL_REFS: dict[int, tuple[str | None, str, int | None, float | None]]
     37: ("specialSniperBulletPrefab", "RemoteSniper", None, 0.0),
     38: ("teleportOutAnimation", "TeleFrag", 30, 36.0),
     39: ("specialGrenade", "GrenadeHolyWater", None, None),
-    40: ("guitarGunSprite", "MariachiSerenade", 15, 110.0),
+    40: ("guitarGunSprite", "Desperabro", 0, 0.0),
     41: ("specialGrenade", "StickySwarm", None, None),
     42: ("macheteSprayProjectile", "BroxmasSpecialKnife", 5, 0.0),
     43: ("remoteControlVehiclePrefab", "RemoteControlExplosiveCar", 50, 50.0),

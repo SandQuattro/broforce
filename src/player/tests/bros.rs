@@ -1202,6 +1202,11 @@ fn all_48_bros_have_authentic_specials_and_extracted_sprites() {
         "bros/26_stealth_body.rgba",
         "bros/26_stealth_gun.rgba",
         "bros/28_gun_disarmed.rgba",
+        "bros/40_guitar.rgba",
+        "bros/40_campa.rgba",
+        "bros/40_campa_guitar.rgba",
+        "bros/40_quino.rgba",
+        "bros/40_quino_guitar.rgba",
     ] {
         let (w, h, _) = crate::assets::read_rgba_file(&root.join(aux))
             .unwrap_or_else(|e| panic!("missing auxiliary special texture {aux}: {e}"));
@@ -7459,6 +7464,7 @@ fn clear_modes_resets_late_roster_state() {
     use crate::player::bros::broheart::{BroheartState, ThrowStance};
     use crate::player::bros::brolander::BrolanderState;
     use crate::player::bros::bronan::{BronanState, SlamPhase, SmashState};
+    use crate::player::bros::desperabro::{DesperabroState, MeleeStance};
     use crate::player::bros::ripbro::RipbroState;
     use crate::player::bros::the_brode::{PalmPhase, TheBrodeState};
     use crate::player::bros::toll_broad::TollBroadState;
@@ -7693,6 +7699,50 @@ fn clear_modes_resets_late_roster_state() {
             gun_counter: 0.02,
             bullet_clear: Some([Vec2::new(65.0, 26.0), Vec2::new(79.0, 26.0)]),
         },
+        desperabro: DesperabroState {
+            hand: -1,
+            hand_reset: 0.12,
+            fire_delay: 0.3,
+            serenade_time: 1.5,
+            dance_tick: 0.02,
+            guitar_frame: 14,
+            idle_time: 2.0,
+            rolling_frames: 9,
+            roll_counter: 0.01,
+            dash_cooldown: 0.4,
+            gunfight_time: 1.2,
+            serenading: true,
+            guitar_counter: 0.02,
+            slide_extra_speed: 45.0,
+            dashing: true,
+            was_dashing: true,
+            last_tap_dir: 1,
+            tap_timer: 0.1,
+            was_move_x: 1,
+            was_grounded: true,
+            prev_vel_y: -220.0,
+            roll_deflect_pos: Some((Vec2::new(54.0, 14.0), 1.0)),
+            melee_active: true,
+            melee_frame: 3,
+            melee_counter: 0.01,
+            melee_hit: true,
+            melee_followup: true,
+            melee_stance: MeleeStance::Dashing,
+            gun_frame: 2,
+            gun_counter: 0.01,
+            finish_serenade_cooldown: 0.6,
+            last_attack_cooldown: 0.8,
+            idle_guitar_playing: true,
+            idle_guitar_elapsed: 1.3,
+            idle_frame_accum: 0.03,
+            idle_frames: 9,
+            ended_serenade_this_frame: true,
+            pending_band_spawn: Some((Vec2::new(48.0, 8.0), true)),
+            pending_serenade_end: Some(Vec2::new(48.0, 8.0)),
+            pending_death_band_fight: true,
+            death_band_triggered: true,
+            pending_dance_pulse: Some((Vec2::new(48.0, 8.0), Vec2::new(200.0, 64.0), 0.2)),
+        },
         ..Default::default()
     };
     buffs.clear_modes();
@@ -7705,6 +7755,7 @@ fn clear_modes_resets_late_roster_state() {
     assert_eq!(buffs.brolander, BrolanderState::default());
     assert_eq!(buffs.bro_lee, BroLeeState::default());
     assert_eq!(buffs.xebro, XebroState::default());
+    assert_eq!(buffs.desperabro, DesperabroState::default());
     assert_eq!(buffs.broc_snipes, BrocSnipesState::default());
     assert_eq!(buffs.toll_broad, TollBroadState::default());
 }
@@ -9839,5 +9890,221 @@ fn bro_max_missed_boomerang_drops_behind_the_start() {
         player_ammo(&mut app),
         2,
         "uncaught Boomerang must not restore ammo"
+    );
+}
+
+#[test]
+fn desperabro_fires_exactly_four_pellets() {
+    let mut app = bro_app(40);
+    // `Desperabro.cs:246-285` + `Desperabro` prefab (`bulletSpeed = 240`, `damage = 3`, `life = 0.15`):
+    // Shot 1 uses hand +1 at `(X + 17*dir, Y + 8)` and sets `fire_delay = 0.05 s`.
+    step_app(
+        &mut app,
+        PlayerInput {
+            fire_held: true,
+            fire_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let shot1 = bullets(&mut app);
+    assert_eq!(
+        shot1.len(),
+        4,
+        "Desperabro primary must fire exactly 4 pellets, got {} (Desperabro.cs:269-272)",
+        shot1.len()
+    );
+    let mut vxs: Vec<f32> = shot1.iter().map(|(b, _)| b.vel.x).collect();
+    vxs.sort_by(|a, b| a.total_cmp(b));
+    let mut abs_vys: Vec<f32> = shot1.iter().map(|(b, _)| b.vel.y.abs()).collect();
+    abs_vys.sort_by(|a, b| a.total_cmp(b));
+    for (got, exp) in vxs.iter().zip([240.0_f32, 240.0, 264.0, 264.0]) {
+        assert!(
+            (*got - exp).abs() < 0.5,
+            "expected vx={exp}, got {vxs:?} (Desperabro.cs:269-272, prefab bulletSpeed=240)"
+        );
+    }
+    for (got, exp) in abs_vys.iter().zip([25.0_f32, 25.0, 75.0, 75.0]) {
+        assert!(
+            (*got - exp).abs() < 0.5,
+            "expected |vy|={exp}, got {abs_vys:?} (Desperabro.cs:269-272)"
+        );
+    }
+    assert!(
+        shot1.iter().all(|(b, _)| b.def.damage == 3),
+        "each BulletDesperabro pellet must deal 3 damage (BulletDesperabro prefab damage=3)"
+    );
+    let muzzle1_x = shot1
+        .iter()
+        .find(|(b, _)| (b.vel.x - 240.0).abs() < 0.5)
+        .unwrap()
+        .1
+        .x;
+
+    // Wait 0.067 s (past 0.05 s fire_delay, before 0.2 s hand_reset), then press Fire again.
+    run_for(&mut app, 0.067, PlayerInput::default());
+    step_app(
+        &mut app,
+        PlayerInput {
+            fire_held: true,
+            fire_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let shot2: Vec<_> = bullets(&mut app)
+        .into_iter()
+        .filter(|(b, _)| b.life > 0.12)
+        .collect();
+    assert_eq!(
+        shot2.len(),
+        4,
+        "second Desperabro press must fire 4 alternating-hand pellets, got {}",
+        shot2.len()
+    );
+    let muzzle2_x = shot2
+        .iter()
+        .find(|(b, _)| (b.vel.x - 240.0).abs() < 0.5)
+        .unwrap()
+        .1
+        .x;
+    assert!(
+        ((muzzle1_x - muzzle2_x).abs() - 12.0).abs() < 0.5,
+        "alternating hands must fire from muzzles 12 px apart (muzzle1={muzzle1_x:.2}, muzzle2={muzzle2_x:.2}, Desperabro.cs:268)"
+    );
+}
+
+#[test]
+fn desperabro_serenade_makes_mooks_dance_and_calls_two_bandmates() {
+    use crate::player::bros::desperabro::{BandKind, BandMember};
+
+    let mut app = bro_app(40);
+    let (p, ammo_before) = {
+        let (pl, pos) = player_full(&mut app);
+        (pos, pl.special_ammo)
+    };
+    let mook = spawn_mook(&mut app, Vec2::new(p.x + 150.0, 8.0), 10);
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    run_for(&mut app, 0.2, PlayerInput::default());
+
+    assert_eq!(
+        player_ammo(&mut app),
+        ammo_before - 1,
+        "serenade must spend 1 special ammo (Desperabro.cs:316)"
+    );
+    let dance = app
+        .world()
+        .get::<crate::doodads::MookExtra>(mook)
+        .expect("Mook alive")
+        .dance;
+    assert!(
+        dance > 0.0,
+        "Mook at +150 px must be dancing during serenade, got dance={dance} (Desperabro.cs:170)"
+    );
+    let mut bq = app.world_mut().query::<&BandMember>();
+    let members: Vec<BandKind> = bq.iter(app.world()).map(|m| m.kind).collect();
+    assert_eq!(
+        members.iter().filter(|&&k| k == BandKind::Campa).count(),
+        1,
+        "serenade must summon exactly one Campa (Desperabro.cs:605-621)"
+    );
+    assert_eq!(
+        members.iter().filter(|&&k| k == BandKind::Quino).count(),
+        1,
+        "serenade must summon exactly one Quino (Desperabro.cs:606-622)"
+    );
+
+    // Run 4.1 s more (total 4.3 s > 4.2 s): serenade must be finished.
+    run_for(&mut app, 4.1, PlayerInput::default());
+    assert!(
+        !buffs(&app).desperabro.serenading,
+        "serenade must finish after 4.2 s (Desperabro.cs:173)"
+    );
+}
+
+#[test]
+fn desperabro_fire_ends_serenade_with_musical_wave() {
+    use crate::player::bros::desperabro::BandMember;
+    use crate::player::bros::ground_wave::{ExplosionGroundWave, WaveKind};
+
+    let mut app = bro_app(40);
+    app.insert_resource(crate::doodads::DoodadSprites::default());
+    app.add_systems(
+        Update,
+        crate::doodads::update_mooks
+            .after(update_player)
+            .before(update_desperabro_band),
+    );
+    let p = player_full(&mut app).1;
+    let mook = spawn_mook(&mut app, Vec2::new(p.x + 150.0, 8.0), 40);
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    run_for(&mut app, 1.0, PlayerInput::default());
+    assert!(
+        app.world()
+            .get::<crate::doodads::MookExtra>(mook)
+            .unwrap()
+            .dance
+            > 0.0,
+        "Mook must be dancing at 1.0 s into serenade"
+    );
+
+    // Press Fire at 1.0 s to end serenade early and unleash the Musical ground wave.
+    step_app(
+        &mut app,
+        PlayerInput {
+            fire_held: true,
+            fire_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert!(
+        !buffs(&app).desperabro.serenading,
+        "Fire must end serenade early (Desperabro.cs:248-252)"
+    );
+    let mut wq = app.world_mut().query::<&ExplosionGroundWave>();
+    let musical_waves = wq
+        .iter(app.world())
+        .filter(|w| w.kind == WaveKind::Musical)
+        .count();
+    assert_eq!(
+        musical_waves, 1,
+        "ending serenade must spawn exactly one Musical ground wave (Desperabro.cs:552)"
+    );
+
+    // After > 0.2 s, Mook dance timer must decay to 0 and not be renewed.
+    run_for(&mut app, 0.35, PlayerInput::default());
+    let dance_after = app
+        .world()
+        .get::<crate::doodads::MookExtra>(mook)
+        .expect("Mook still alive")
+        .dance;
+    assert_eq!(
+        dance_after, 0.0,
+        "dance must no longer be renewed after serenade ends, got {dance_after}"
+    );
+
+    // Switching bro away from Desperabro must despawn all BandMember companions.
+    app.world_mut().resource_mut::<ActiveBroDef>().0 = bro_defs::BROS[0];
+    step_app(&mut app, PlayerInput::default());
+    let remaining = app
+        .world_mut()
+        .query::<&BandMember>()
+        .iter(app.world())
+        .count();
+    assert_eq!(
+        remaining, 0,
+        "no BandMember may remain after switching away from Desperabro"
     );
 }

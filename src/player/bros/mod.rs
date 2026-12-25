@@ -36,6 +36,7 @@ pub mod brominator;
 pub mod brommando;
 pub mod bronan;
 pub mod broracus;
+pub mod desperabro;
 pub mod dredd;
 pub mod electric_zap;
 pub mod flame_wall;
@@ -400,6 +401,7 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
         31 => brolander::run_frame(ctx),
         34 => bro_lee::run_frame(ctx),
         35 => xebro::run_frame(ctx),
+        40 => desperabro::run_frame(ctx),
         45 => broc_snipes::run_frame(ctx),
         46 => toll_broad::run_frame(ctx),
         _ => {}
@@ -420,11 +422,28 @@ pub(crate) fn input_locked(id: usize, b: &ActiveSpecialBuffs) -> bool {
     }
 }
 
+/// Returns `false` when a bro temporarily disables ducking (e.g., Desperabro serenade).
+pub(crate) fn can_duck(id: usize, b: &ActiveSpecialBuffs) -> bool {
+    match id {
+        40 => desperabro::can_duck(b),
+        _ => true,
+    }
+}
+
+/// Returns `false` when a bro temporarily disables wall climbing/dragging.
+pub(crate) fn can_wall_climb(id: usize, b: &ActiveSpecialBuffs) -> bool {
+    match id {
+        40 => desperabro::can_wall_climb(b),
+        _ => true,
+    }
+}
+
 /// Run-speed and jump-force multipliers applied to `run_speed` and `jump_force`.
 pub(crate) fn stat_scale(id: usize, b: &ActiveSpecialBuffs) -> (f32, f32) {
     match id {
         24 => the_brode::stat_scale(b),
         31 => brolander::stat_scale(b),
+        40 => desperabro::stat_scale(b),
         _ => (1.0, 1.0),
     }
 }
@@ -440,6 +459,7 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
         31 => brolander::run_movement(ctx, run_speed),
         34 => bro_lee::run_movement(ctx, run_speed),
         35 => xebro::run_movement(ctx, run_speed),
+        40 => desperabro::run_movement(ctx, run_speed),
         45 => broc_snipes::run_movement(ctx, run_speed),
         _ => Motion::default(),
     }
@@ -457,6 +477,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         31 => brolander::run_primary(ctx),
         34 => bro_lee::run_primary(ctx),
         35 => xebro::run_primary(ctx),
+        40 => desperabro::run_primary(ctx),
         45 => broc_snipes::run_primary(ctx),
         46 => toll_broad::run_primary(ctx),
         _ => false,
@@ -488,6 +509,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
         31 => brolander::run_special(ctx),
         34 => bro_lee::run_special(ctx),
         35 => xebro::run_special(ctx),
+        40 => desperabro::run_special(ctx),
         45 => broc_snipes::run_special(ctx),
         _ => false,
     }
@@ -507,6 +529,7 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
         31 => brolander::start_melee(ctx),
         34 => bro_lee::start_melee(ctx),
         35 => xebro::start_melee(ctx),
+        40 => desperabro::start_melee(ctx),
         _ => false,
     }
 }
@@ -521,6 +544,7 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
         30 => broden::tick_melee(ctx),
         31 => brolander::tick_melee(ctx),
         35 => xebro::tick_melee(ctx),
+        40 => desperabro::tick_melee(ctx),
         _ => {}
     }
 }
@@ -537,6 +561,7 @@ pub(crate) fn body_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> O
         31 => brolander::body_look(b),
         34 => bro_lee::body_look(b, player),
         35 => xebro::body_look(b),
+        40 => desperabro::body_look(b),
         45 => broc_snipes::body_look(b),
         _ => None,
     }
@@ -554,6 +579,7 @@ pub(crate) fn gun_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Op
         31 => Some(brolander::gun_look(b, player)),
         34 => Some(bro_lee::gun_look(b, player)),
         35 => Some(xebro::gun_look(b, player)),
+        40 => Some(desperabro::gun_look(b, player)),
         45 => Some(broc_snipes::gun_look(b, player)),
         46 => Some(toll_broad::gun_look(b, player)),
         _ => None,
@@ -572,6 +598,7 @@ pub(crate) fn run_dead(ctx: &mut BroCtx) {
         31 => brolander::run_dead(ctx),
         34 => bro_lee::run_dead(ctx),
         35 => xebro::run_dead(ctx),
+        40 => desperabro::run_dead(ctx),
         45 => broc_snipes::run_dead(ctx),
         46 => toll_broad::run_dead(ctx),
         _ => {}

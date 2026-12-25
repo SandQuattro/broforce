@@ -197,7 +197,6 @@ pub fn update_player(
         33 => 0.95, // TankBro: heavy tank cannon (`fireDelay = 1.1`)
         36 => 0.55, // DemolitionBro: bouncing time-bomb launcher
         37 => 0.78, // BurtBrommer: .50 cal elephant gun (`fireDelay = 0.80`)
-        40 => 0.45, // Desperabro: alternating dual sawed-off shotguns
         42 => 0.42, // LeeBroxmas: 3-knife throwing burst (`fireDelay = 0.42`)
         43 => 0.58, // BronnarJensen: sticky grenade launcher (`fireDelay = 0.60`)
         47 => 0.15, // TrentBroser: 800 px/s heavy rifle (`fireDelay = 0.05`)
@@ -734,7 +733,12 @@ pub fn update_player(
             player.grounded = false;
             player.coyote = 0.0;
         }
-        player.ducking = def.can_duck && player.grounded && on_solid_start && input.move_y < 0.0;
+        let allow_duck = def.can_duck
+            && fb
+                .buffs
+                .as_deref()
+                .is_none_or(|b| bros::can_duck(def.id, b));
+        player.ducking = allow_duck && player.grounded && on_solid_start && input.move_y < 0.0;
 
         // --- Horizontal velocity (CalculateMovement: same AddSpeed in air,
         // RunGroundFriction only on the ground, RunAirFriction is a no-op). ---
@@ -755,7 +759,12 @@ pub fn update_player(
 
         // --- Wall-slide / wall-climb probe (essential Broforce mechanic). ---
         player.wall_dir = 0;
-        if def.can_wall_climb && !player.grounded {
+        let allow_wall_climb = def.can_wall_climb
+            && fb
+                .buffs
+                .as_deref()
+                .is_none_or(|b| bros::can_wall_climb(def.id, b));
+        if allow_wall_climb && !player.grounded {
             let push_dir = if input.move_x > 0.0 {
                 1
             } else if input.move_x < 0.0 {
@@ -1267,8 +1276,8 @@ pub fn update_player(
             let is_noisy = pdef.class == "NoisyCricket";
             let is_plasma = pdef.class == "PlasmaBullet";
 
-            // Dual-wielding alternating muzzles (`Desperabro` 40, `BroneyRoss` 41).
-            let dual_x = if matches!(def.id, 40 | 41) {
+            // Dual-wielding alternating muzzles (`BroneyRoss` 41).
+            let dual_x = if def.id == 41 {
                 let alt = fb
                     .buffs
                     .as_deref_mut()
@@ -1277,13 +1286,7 @@ pub fn update_player(
                         b.dual_muzzle_alt
                     })
                     .unwrap_or(false);
-                if def.id == 41 {
-                    if alt { 16.5 } else { 5.5 }
-                } else if alt {
-                    12.5
-                } else {
-                    4.5
-                }
+                if alt { 16.5 } else { 5.5 }
             } else {
                 10.0
             };
@@ -1549,7 +1552,6 @@ pub fn update_player(
                         55.0 + spread_next(&mut rng) * 0.8,
                     ),
                     39 => Vec2::new(player.facing * 400.0, 0.0), // Broffy stake
-                    40 => Vec2::new(player.facing * 360.0, spread_next(&mut rng) * 0.6),
                     43 => Vec2::new(player.facing * 300.0 + player.vel.x * 0.3, 65.0),
                     47 => Vec2::new(player.facing * 800.0, spread_next(&mut rng) * 0.4),
                     _ => Vec2::new(player.facing * BULLET_SPEED, spread_next(&mut rng) * 1.35),
@@ -1618,10 +1620,7 @@ pub fn update_player(
                 },
             );
             // Brass shell casings for bullet/shotgun weapons.
-            if matches!(
-                def.id,
-                0 | 3 | 20 | 22 | 25 | 27 | 29 | 32 | 37 | 40 | 41 | 47
-            ) {
+            if matches!(def.id, 0 | 3 | 20 | 22 | 25 | 27 | 29 | 32 | 37 | 41 | 47) {
                 emit_vfx(
                     &mut fb.vfx,
                     VfxEvent::ShellCasing {
@@ -1672,10 +1671,10 @@ pub fn update_player(
                         facing_left,
                     );
                 }
-            } else if matches!(def.id, 3 | 13 | 40) {
-                // Shotgun bros (`BrodellWalker`, `AshBrolliams`, `Desperabro`):
+            } else if matches!(def.id, 3 | 13) {
+                // Shotgun bros (`BrodellWalker`, `AshBrolliams`):
                 // authentic 5-pellet cone!
-                let base_spd = if def.id == 40 { 360.0 } else { 300.0 };
+                let base_spd = 300.0;
                 for (spd_m, vy) in [
                     (0.93_f32, -50.0_f32),
                     (0.96, -24.0),
