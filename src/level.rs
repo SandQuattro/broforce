@@ -61,6 +61,26 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         display_name: "8. TERRORCOPTER BOSS",
         file: "levels/level_kopterboss.full",
     },
+    CampaignMission {
+        id: "level_dogs",
+        display_name: "9. DOG KENNELS",
+        file: "levels/level_dogs.full",
+    },
+    CampaignMission {
+        id: "level_propane",
+        display_name: "10. PROPANE GAUNTLET",
+        file: "levels/level_propane.full",
+    },
+    CampaignMission {
+        id: "level_scout",
+        display_name: "11. SCOUT & TANK",
+        file: "levels/level_scout.full",
+    },
+    CampaignMission {
+        id: "level_mooklauncher",
+        display_name: "12. MOOK LAUNCHER",
+        file: "levels/level_mooklauncher.full",
+    },
 ];
 
 /// Active campaign mission index (`0..CAMPAIGN_MISSIONS.len()`).

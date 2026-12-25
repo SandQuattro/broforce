@@ -640,6 +640,10 @@ def main() -> None:
             "WM_Mission1(mouse)",
             ["level3b", "level_suicide", "level_trucks", "level_kopterboss"],
         ),
+        (
+            "WM_Mission2 (mouse)",
+            ["level_dogs", "level_propane", "level_scout", "level_mooklauncher"],
+        ),
     ]
     for camp_name, slug_overrides in campaigns:
         raw = load_text_asset_bytes(camp_name)

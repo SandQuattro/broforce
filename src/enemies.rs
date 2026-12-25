@@ -13,9 +13,10 @@ use crate::assets::HudSprites;
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{
     DoodadSprites, EnemyBullet, EnemyClock, Mook, MookKind, Z_DOODAD, Z_ENEMY, Z_ENEMY_BULLET,
-    spawn_mook_entity,
+    spawn_mook_entity, spawn_mook_with_vel,
 };
 use crate::extraction::{ExtractionPhase, ExtractionSprites, ExtractionState};
+use crate::input::PlayerInput;
 use crate::level::LevelData;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{
@@ -134,6 +135,47 @@ pub struct EnemyBomb {
     pub life: f32,
 }
 
+#[derive(Component, Debug, Clone)]
+pub struct EnemyRocket {
+    pub vel: Vec2,
+    pub life: f32,
+    pub smoke_tick: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TankKind {
+    Rocket,
+    MookLauncher,
+}
+
+#[derive(Component, Debug, Clone)]
+pub struct MookTank {
+    pub kind: TankKind,
+    pub hp: i32,
+    pub dead: bool,
+    pub vel: Vec2,
+    pub facing: f32,
+    pub fire_timer: f32,
+    pub wave_left: u8,
+    pub wave_tick: f32,
+    pub anim_timer: f32,
+    pub anim_frame: usize,
+}
+
+#[derive(Component, Debug, Clone)]
+pub struct ZipLineCable {
+    pub start: Vec2,
+    pub end: Vec2,
+}
+
+#[derive(Resource, Default, Debug, Clone)]
+pub struct ZiplineRide {
+    pub cable: Option<Entity>,
+    pub t: f32,
+    pub dir: f32,
+    pub cooldown: f32,
+}
+
 fn ground_top_at(grid: &TerrainGrid, pos: Vec2) -> f32 {
     let tx = ((pos.x + TILE * 0.5) / TILE).floor() as i32;
     let mut ty = ((pos.y + TILE * 0.5) / TILE).floor() as i32;
@@ -158,6 +200,7 @@ pub fn spawn_world_hazards_and_bosses(
     sprites: &DoodadSprites,
     terrain_art: Option<&crate::assets::L1TerrainSprites>,
     heli_sprites: Option<&ExtractionSprites>,
+    hud_sprites: Option<&HudSprites>,
     grid: &TerrainGrid,
     level: &LevelData,
 ) {
@@ -171,6 +214,7 @@ pub fn spawn_world_hazards_and_bosses(
         .and_then(|a| a.sets.doors.first())
         .map(|p| p.size)
         .unwrap_or(Vec2::new(16.0, 32.0));
+    let mut zipline_anchors: Vec<Vec2> = Vec::new();
 
     for (doodad_idx, d) in level.doodads.iter().enumerate() {
         let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
@@ -271,31 +315,83 @@ pub fn spawn_world_hazards_and_bosses(
                     ));
                 }
             }
-            // `Vehicle` (`dtype == 7`): `var == 2` (or fallback) -> `MookTruck`.
+            // `Vehicle` (`dtype == 7`): `0` = Rocket Tank, `1` = Mook Launcher Tank, `2+` = MookTruck.
             7 => {
                 let gy = ground_top_at(grid, pos);
                 let z = next_z(Z_VEHICLE, &mut seq);
-                commands.spawn((
-                    Sprite {
-                        image: sprites.mook_truck.clone(),
-                        rect: Some(Rect::new(0.0, 0.0, 74.0, 64.0)),
-                        custom_size: Some(Vec2::new(74.0, 64.0)),
-                        ..default()
-                    },
-                    Transform::from_xyz(pos.x, gy + 32.0, z),
-                    MookTruck {
-                        hp: 20,
-                        dead: false,
-                        vel: Vec2::ZERO,
-                        grounded: true,
-                        facing: -1.0,
-                        mooks_spawned: 0,
-                        max_mooks: 7,
-                        spawn_timer: 0.6,
-                        anim_timer: 0.0,
-                        anim_frame: 0,
-                    },
-                ));
+                if d.variation == 0 || d.variation == 1 {
+                    let kind = if d.variation == 1 {
+                        TankKind::MookLauncher
+                    } else {
+                        TankKind::Rocket
+                    };
+                    let hp = if kind == TankKind::MookLauncher {
+                        80
+                    } else {
+                        48
+                    };
+                    let mut ent = commands.spawn((
+                        Sprite {
+                            image: sprites.mook_tank_chassis.clone(),
+                            rect: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+                            custom_size: Some(Vec2::splat(64.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(pos.x, gy + 24.0, z),
+                        MookTank {
+                            kind,
+                            hp,
+                            dead: false,
+                            vel: Vec2::ZERO,
+                            facing: -1.0,
+                            fire_timer: 1.2,
+                            wave_left: 0,
+                            wave_tick: 0.0,
+                            anim_timer: 0.0,
+                            anim_frame: 0,
+                        },
+                    ));
+                    if kind == TankKind::MookLauncher {
+                        ent.with_children(|p| {
+                            p.spawn((
+                                Sprite {
+                                    image: sprites.mook_tank_mortar.clone(),
+                                    rect: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+                                    custom_size: Some(Vec2::splat(64.0)),
+                                    ..default()
+                                },
+                                Transform::from_xyz(0.0, 12.0, 0.15),
+                            ));
+                        });
+                    }
+                } else {
+                    commands.spawn((
+                        Sprite {
+                            image: sprites.mook_truck.clone(),
+                            rect: Some(Rect::new(0.0, 0.0, 74.0, 64.0)),
+                            custom_size: Some(Vec2::new(74.0, 64.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(pos.x, gy + 32.0, z),
+                        MookTruck {
+                            hp: 20,
+                            dead: false,
+                            vel: Vec2::ZERO,
+                            grounded: true,
+                            facing: -1.0,
+                            mooks_spawned: 0,
+                            max_mooks: 7,
+                            spawn_timer: 0.6,
+                            anim_timer: 0.0,
+                            anim_frame: 0,
+                        },
+                    ));
+                }
+            }
+            // `Zipline` (`dtype == 43`): collect anchor poles and pair into steel cables below.
+            43 => {
+                let gy = ground_top_at(grid, pos);
+                zipline_anchors.push(Vec2::new(pos.x, gy));
             }
             // `Miniboss` (`dtype == 9`): `var == 1` (or default) -> `Mookopter` Terrorcopter!
             9 => {
@@ -360,6 +456,50 @@ pub fn spawn_world_hazards_and_bosses(
             }
             _ => {}
         }
+    }
+
+    // Pair consecutive `Zipline` anchor poles (`ZiplinePoint.SetupZipline`) into
+    // rideable steel cables with end posts.
+    zipline_anchors.sort_by(|a, b| a.x.total_cmp(&b.x));
+    let cable_img = hud_sprites.map(|h| h.white.clone()).unwrap_or_default();
+    for &[a, b] in zipline_anchors.as_chunks::<2>().0 {
+        let (start, end) = if a.y >= b.y { (a, b) } else { (b, a) };
+        let z_a = next_z(Z_HAZARD, &mut seq);
+        commands.spawn((
+            Sprite {
+                image: sprites.zipline_point.clone(),
+                custom_size: Some(Vec2::new(16.0, 32.0)),
+                ..default()
+            },
+            Transform::from_xyz(start.x, start.y + 16.0, z_a),
+        ));
+        let z_b = next_z(Z_HAZARD, &mut seq);
+        commands.spawn((
+            Sprite {
+                image: sprites.zipline_point.clone(),
+                custom_size: Some(Vec2::new(16.0, 32.0)),
+                flip_x: true,
+                ..default()
+            },
+            Transform::from_xyz(end.x, end.y + 16.0, z_b),
+        ));
+        let p0 = start + Vec2::new(0.0, 24.0);
+        let p1 = end + Vec2::new(0.0, 24.0);
+        let diff = p1 - p0;
+        let len = diff.length().max(1.0);
+        let mid = (p0 + p1) * 0.5;
+        let angle = diff.y.atan2(diff.x);
+        let z_cable = next_z(Z_HAZARD + 0.15, &mut seq);
+        commands.spawn((
+            Sprite {
+                image: cable_img.clone(),
+                color: Color::srgb(0.24, 0.27, 0.32),
+                custom_size: Some(Vec2::new(len, 2.2)),
+                ..default()
+            },
+            Transform::from_xyz(mid.x, mid.y, z_cable).with_rotation(Quat::from_rotation_z(angle)),
+            ZipLineCable { start: p0, end: p1 },
+        ));
     }
 }
 
@@ -1398,6 +1538,352 @@ pub fn update_vehicles_and_bosses(
     }
 }
 
+/// Updates armored `MookTank`s (`Rocket` & `MookLauncher`), flying `EnemyRocket`s,
+/// and interactive `ZipLineCable` rides (`ZipLine.cs`).
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn update_tanks_and_ziplines(
+    mut commands: Commands,
+    time: Res<Time>,
+    clock: BossClock,
+    input: Option<Res<PlayerInput>>,
+    mut ride: Option<ResMut<ZiplineRide>>,
+    mut io: BossIo,
+    mut boom_cursor: Local<bevy::ecs::message::MessageCursor<Explosion>>,
+    mut player_q: Query<
+        (
+            &mut Player,
+            &mut Transform,
+            Option<&PlayerIntro>,
+            Option<&PlayerLife>,
+        ),
+        (
+            Without<MookTank>,
+            Without<EnemyRocket>,
+            Without<ZipLineCable>,
+        ),
+    >,
+    mut bullets: Query<
+        (Entity, &mut Bullet, &Transform, Option<&StrikeBox>),
+        (Without<MookTank>, Without<EnemyRocket>, Without<Player>),
+    >,
+    mut tanks: Query<
+        (&mut MookTank, &mut Transform, &mut Sprite),
+        (Without<Player>, Without<EnemyRocket>, Without<ZipLineCable>),
+    >,
+    mut rockets: Query<
+        (Entity, &mut EnemyRocket, &mut Transform),
+        (Without<Player>, Without<MookTank>, Without<ZipLineCable>),
+    >,
+    cables: Query<(Entity, &ZipLineCable)>,
+) {
+    if clock.cutscene.is_some_and(|c| c.active)
+        || clock.fail.is_some_and(|f| f.active)
+        || clock.hitstop.is_some_and(|h| h.active())
+    {
+        return;
+    }
+    let slow = if clock.time_slow.is_some_and(|ts| ts.timer > 0.0) {
+        0.25
+    } else {
+        1.0
+    };
+    let dt = time.delta_secs().clamp(0.0, 0.0334) * slow;
+    let raw_dt = time.delta_secs().clamp(0.0, 0.0334);
+    let blasts: Vec<Explosion> = boom_cursor.read(&io.booms).copied().collect();
+    let hard = clock.settings.as_deref().is_some_and(|s| s.mode.is_hard());
+    let hero_feet = player_q
+        .single()
+        .ok()
+        .filter(|(_, _, intro, life)| {
+            !intro.is_some_and(|i| i.pending) && !life.is_some_and(|l| l.dead)
+        })
+        .map(|(_, tf, _, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y));
+
+    // 1) Bullets & explosions vs `MookTank`.
+    for (be, mut bullet, btf, strike) in &mut bullets {
+        let bp = btf.translation.truncate();
+        let dmg = bullet.def.damage.max(1);
+        let mut consumed = false;
+        for (mut tk, ttf, _) in &mut tanks {
+            if tk.dead {
+                continue;
+            }
+            if rect_hit(ttf.translation.truncate(), Vec2::new(30.0, 24.0), bp) {
+                tk.hp -= dmg;
+                emit_sfx(&mut io.sfx, Sfx::TileBreakStone);
+                emit_vfx(&mut io.vfx, VfxEvent::BarrelSparks { pos: bp });
+                if strike.is_none() {
+                    bullet.pierce_left -= 1;
+                    if bullet.pierce_left <= 0 {
+                        consumed = true;
+                    }
+                }
+                break;
+            }
+        }
+        if consumed {
+            commands.entity(be).try_despawn();
+        }
+    }
+    for boom in &blasts {
+        for (mut tk, ttf, _) in &mut tanks {
+            if !tk.dead && ttf.translation.truncate().distance(boom.pos) <= boom.radius + 32.0 {
+                tk.hp -= (boom.damage / 2).max(5);
+            }
+        }
+    }
+
+    // 2) `MookTank` AI: roll toward hero + fire rocket salvos or Mook waves!
+    for (mut tk, mut tf, mut sp) in &mut tanks {
+        let feet = tf.translation.truncate() - Vec2::new(0.0, 24.0);
+        if !tk.dead && tk.hp <= 0 {
+            tk.dead = true;
+            tk.vel = Vec2::new(0.0, 220.0);
+            sp.rect = Some(Rect::new(9.0 * 64.0, 0.0, 10.0 * 64.0, 64.0));
+            io.booms.write(Explosion {
+                pos: tf.translation.truncate(),
+                radius: 56.0,
+                damage: 30,
+            });
+            emit_sfx(&mut io.sfx, Sfx::Explosion);
+        }
+        if tk.dead {
+            tk.vel.y = (tk.vel.y - GRAVITY * dt).max(-360.0);
+            let (moved, _, hit_y) =
+                move_and_collide(&io.grid, feet, Vec2::new(26.0, 14.0), tk.vel * dt);
+            tf.translation.x = moved.x;
+            tf.translation.y = moved.y + 24.0;
+            if hit_y && tk.vel.y < 0.0 {
+                tk.vel = Vec2::ZERO;
+            }
+            continue;
+        }
+        let mut rolling = false;
+        if let Some(hf) = hero_feet {
+            let dx = hf.x - feet.x;
+            let dy = (hf.y - feet.y).abs();
+            if dx.abs() <= 280.0 && dy <= 140.0 {
+                if dx.abs() > 4.0 {
+                    tk.facing = dx.signum();
+                }
+                if dx.abs() > 115.0 {
+                    let lead_col = ((feet.x + tk.facing * 30.0 + TILE * 0.5) / TILE).floor() as i32;
+                    let below_row = ((feet.y - 1.0 + TILE * 0.5) / TILE).floor() as i32;
+                    if io.grid.is_solid(lead_col, below_row) {
+                        tk.vel.x = tk.facing * 75.0;
+                        rolling = true;
+                    } else {
+                        tk.vel.x = 0.0;
+                    }
+                } else {
+                    tk.vel.x = 0.0;
+                }
+                if tk.wave_left == 0 {
+                    tk.fire_timer -= dt;
+                    if tk.fire_timer <= 0.0 {
+                        tk.wave_left = match tk.kind {
+                            TankKind::Rocket => 3,
+                            TankKind::MookLauncher => {
+                                if hard {
+                                    5
+                                } else {
+                                    3
+                                }
+                            }
+                        };
+                        tk.wave_tick = 0.0;
+                        tk.fire_timer = if hard { 1.7 } else { 2.2 };
+                    }
+                }
+                if tk.wave_left > 0 {
+                    tk.wave_tick -= dt;
+                    if tk.wave_tick <= 0.0 {
+                        tk.wave_left -= 1;
+                        tk.wave_tick = match tk.kind {
+                            TankKind::Rocket => 0.24,
+                            TankKind::MookLauncher => 0.34,
+                        };
+                        match tk.kind {
+                            TankKind::Rocket => {
+                                let muzzle = feet + Vec2::new(tk.facing * 26.0, 22.0);
+                                let spd = if hard { 195.0 } else { 155.0 };
+                                let img = io
+                                    .sprites
+                                    .as_deref()
+                                    .map(|s| s.enemy_rocket.clone())
+                                    .unwrap_or_default();
+                                commands.spawn((
+                                    EnemyRocket {
+                                        vel: Vec2::new(tk.facing * spd, 0.0),
+                                        life: 2.6,
+                                        smoke_tick: 0.0,
+                                    },
+                                    Sprite {
+                                        image: img,
+                                        rect: Some(Rect::new(0.0, 0.0, 32.0, 16.0)),
+                                        custom_size: Some(Vec2::new(22.0, 11.0)),
+                                        flip_x: tk.facing < 0.0,
+                                        ..default()
+                                    },
+                                    Transform::from_xyz(muzzle.x, muzzle.y, Z_ENEMY_BULLET + 0.1),
+                                ));
+                                emit_sfx(&mut io.sfx, Sfx::Rocket);
+                                emit_vfx(
+                                    &mut io.vfx,
+                                    VfxEvent::MuzzleFlash {
+                                        pos: muzzle,
+                                        facing: tk.facing,
+                                    },
+                                );
+                            }
+                            TankKind::MookLauncher => {
+                                // `TankMookLauncher.FireWeapon`: catapults tumbling Mooks in a high arc!
+                                if let Some(ds) = io.sprites.as_deref() {
+                                    let scale = (0.25 + dx.abs() / 220.0).clamp(0.45, 1.25);
+                                    let spawn_p = feet + Vec2::new(tk.facing * 12.0, 36.0);
+                                    let launch_v =
+                                        Vec2::new(tk.facing * 200.0 * scale, 240.0 * scale);
+                                    spawn_mook_with_vel(
+                                        &mut commands,
+                                        ds,
+                                        spawn_p,
+                                        launch_v,
+                                        MookKind::Regular,
+                                        false,
+                                        true,
+                                    );
+                                    emit_sfx(&mut io.sfx, Sfx::Cannon);
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                tk.vel.x = 0.0;
+            }
+        }
+        tk.vel.y = (tk.vel.y - GRAVITY * dt).max(-360.0);
+        let (moved, hit_x, hit_y) =
+            move_and_collide(&io.grid, feet, Vec2::new(26.0, 14.0), tk.vel * dt);
+        if hit_x {
+            tk.vel.x = 0.0;
+        }
+        if hit_y && tk.vel.y < 0.0 {
+            tk.vel.y = 0.0;
+        }
+        tf.translation.x = moved.x;
+        tf.translation.y = moved.y + 24.0;
+        sp.flip_x = tk.facing > 0.0;
+        if rolling {
+            tk.anim_timer += dt;
+            if tk.anim_timer >= 0.05 {
+                tk.anim_timer -= 0.05;
+                tk.anim_frame = (tk.anim_frame + 1) % 2;
+            }
+            sp.rect = Some(Rect::new(
+                tk.anim_frame as f32 * 64.0,
+                0.0,
+                (tk.anim_frame + 1) as f32 * 64.0,
+                64.0,
+            ));
+        }
+    }
+
+    // 3) Flying `EnemyRocket` projectiles (`MookBazooka` & `MookTankRockets`).
+    let world_size = io.grid.world_size();
+    for (re, mut rk, mut tf) in &mut rockets {
+        rk.life -= dt;
+        rk.smoke_tick -= dt;
+        let next = tf.translation.truncate() + rk.vel * dt;
+        tf.translation.x = next.x;
+        tf.translation.y = next.y;
+        if rk.smoke_tick <= 0.0 {
+            rk.smoke_tick = 0.05;
+            emit_vfx(&mut io.vfx, VfxEvent::RocketSmoke { pos: next });
+        }
+        let tx = ((next.x + TILE * 0.5) / TILE).floor() as i32;
+        let ty = ((next.y + TILE * 0.5) / TILE).floor() as i32;
+        let hit_hero = hero_feet.is_some_and(|hf| hf.distance(next) <= 13.0);
+        let out = next.x < 0.0 || next.y < 0.0 || next.x > world_size.x || next.y > world_size.y;
+        if rk.life <= 0.0 || out || io.grid.is_solid(tx, ty) || hit_hero {
+            commands.entity(re).try_despawn();
+            io.booms.write(Explosion {
+                pos: next,
+                radius: 30.0,
+                damage: 25,
+            });
+            io.enemy_booms.write(EnemyExplosion {
+                pos: next,
+                radius: 30.0,
+                damage: 25,
+            });
+            emit_sfx(&mut io.sfx, Sfx::Explosion);
+        }
+    }
+
+    // 4) Interactive `ZipLineCable` latching & riding (`ZipLine.cs`: `200 px/s` downhill, `60 px/s` uphill).
+    if let (Some(ride), Some(inp)) = (ride.as_deref_mut(), input.as_deref()) {
+        if ride.cooldown > 0.0 {
+            ride.cooldown = (ride.cooldown - raw_dt).max(0.0);
+        }
+        if let Ok((mut player, mut ptf, intro, life)) = player_q.single_mut() {
+            let alive = !intro.is_some_and(|i| i.pending) && !life.is_some_and(|l| l.dead);
+            if !alive {
+                ride.cable = None;
+            } else if let Some(cable_e) = ride.cable {
+                if let Ok((_, cable)) = cables.get(cable_e) {
+                    let seg = cable.end - cable.start;
+                    let len = seg.length().max(1.0);
+                    let going_down = ride.dir >= 0.0;
+                    let spd = if going_down { 200.0 } else { 60.0 };
+                    ride.t += ride.dir * (spd / len) * raw_dt;
+                    if inp.move_x.abs() > 0.2 {
+                        let want_dir = if seg.x >= 0.0 {
+                            inp.move_x.signum()
+                        } else {
+                            -inp.move_x.signum()
+                        };
+                        ride.dir = want_dir;
+                    }
+                    let cable_pt = cable.start.lerp(cable.end, ride.t.clamp(0.0, 1.0));
+                    ptf.translation.x = cable_pt.x;
+                    ptf.translation.y = cable_pt.y - 18.0 + SPRITE_OFFSET_Y;
+                    player.vel = Vec2::ZERO;
+                    player.grounded = false;
+                    if inp.jump_button_just_pressed {
+                        ride.cable = None;
+                        ride.cooldown = 0.35;
+                        player.vel.y = 220.0;
+                        emit_sfx(&mut io.sfx, Sfx::Jump);
+                    } else if inp.move_y < -0.5 || ride.t <= 0.0 || ride.t >= 1.0 {
+                        ride.cable = None;
+                        ride.cooldown = 0.35;
+                        player.vel = seg.normalize_or_zero() * (ride.dir * 120.0);
+                    }
+                } else {
+                    ride.cable = None;
+                }
+            } else if ride.cooldown <= 0.0 && (!player.grounded || inp.move_y > 0.5) {
+                let hands = ptf.translation.truncate() + Vec2::new(0.0, 4.0);
+                for (ce, cable) in &cables {
+                    let seg = cable.end - cable.start;
+                    let len_sq = seg.length_squared().max(1.0);
+                    let t = ((hands - cable.start).dot(seg) / len_sq).clamp(0.0, 1.0);
+                    let closest = cable.start + seg * t;
+                    if closest.distance(hands) <= 14.0 {
+                        ride.cable = Some(ce);
+                        ride.t = t;
+                        ride.dir = 1.0;
+                        player.vel = Vec2::ZERO;
+                        emit_sfx(&mut io.sfx, Sfx::TargetBeep);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn spawn_enemy_bomb(commands: &mut Commands, sprites: Option<&DoodadSprites>, pos: Vec2, vx: f32) {
     let img = sprites.map(|s| s.bullet.clone()).unwrap_or_default();
     commands.spawn((
@@ -1797,5 +2283,108 @@ mod tests {
             ExtractionPhase::Leaving,
             "destroying Terrorcopter triggers AREA LIBERATED finale"
         );
+    }
+
+    #[test]
+    fn rocket_tank_fires_rockets_and_zipline_carries_hero_along_cable() {
+        let mut app = App::new();
+        app.add_message::<Explosion>();
+        app.add_message::<EnemyExplosion>();
+        app.add_message::<Sfx>();
+        app.add_message::<VfxEvent>();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(flat_grid());
+        app.insert_resource(DoodadSprites::default());
+        app.insert_resource(PlayerInput {
+            move_y: 1.0,
+            ..Default::default()
+        });
+        app.insert_resource(ZiplineRide::default());
+        app.world_mut().spawn((
+            Sprite::default(),
+            Transform::from_xyz(240.0, 48.0, Z_VEHICLE),
+            MookTank {
+                kind: TankKind::Rocket,
+                hp: 48,
+                dead: false,
+                vel: Vec2::ZERO,
+                facing: -1.0,
+                fire_timer: 0.02,
+                wave_left: 0,
+                wave_tick: 0.0,
+                anim_timer: 0.0,
+                anim_frame: 0,
+            },
+        ));
+        app.world_mut().spawn(ZipLineCable {
+            start: Vec2::new(60.0, 80.0),
+            end: Vec2::new(220.0, 40.0),
+        });
+        let player_e = app
+            .world_mut()
+            .spawn((
+                Player {
+                    spawn: Vec2::new(64.0, 62.0),
+                    vel: Vec2::ZERO,
+                    facing: 1.0,
+                    grounded: false,
+                    ducking: false,
+                    on_ladder: false,
+                    wall_dir: 0,
+                    action: crate::player::Action::Air,
+                    frame: 0,
+                    frame_counter: 0.0,
+                    frame_rate: 0.0667,
+                    coyote: 0.0,
+                    jump_buffer: 0.0,
+                    jump_hold: 0.0,
+                    fire_counter: 0.0,
+                    was_fire: false,
+                    gun_frame: 0,
+                    gun_counter: 0.0,
+                    knife_hand: 0,
+                    last_knife_stab_y: 0.0,
+                    special_ammo: 3,
+                    using_special: false,
+                    special_thrown: false,
+                },
+                PlayerLife {
+                    dead: false,
+                    timer: 0.0,
+                    invuln: 0.0,
+                    hit_applied: false,
+                },
+                Transform::from_xyz(64.0, 76.0, 0.0),
+            ))
+            .id();
+        app.add_systems(
+            Update,
+            (
+                |mut t: ResMut<Time>| t.advance_by(Duration::from_secs_f64(1.0 / 60.0)),
+                update_tanks_and_ziplines,
+            )
+                .chain(),
+        );
+
+        for _ in 0..15 {
+            app.update();
+        }
+        let rockets = app
+            .world_mut()
+            .query::<&EnemyRocket>()
+            .iter(app.world())
+            .count();
+        assert!(rockets >= 1, "Rocket Tank fired EnemyRocket salvo");
+        assert!(
+            app.world().resource::<ZiplineRide>().cable.is_some(),
+            "hero latched onto zipline cable"
+        );
+        let x_now = app
+            .world()
+            .get::<Transform>(player_e)
+            .unwrap()
+            .translation
+            .x;
+        assert!(x_now > 90.0, "zipline carried hero downhill: x={x_now}");
     }
 }

@@ -529,7 +529,7 @@ impl TerrainGrid {
     pub fn from_level(level: &LevelData) -> Self {
         let mut steel_on_collapse = HashSet::new();
         for d in &level.doodads {
-            if d.dtype == 3 {
+            if d.dtype == 3 || d.dtype == 43 {
                 let ty = d.y - 1;
                 if ty >= 0 && (ty as usize) < level.height {
                     for dx in -1..=1 {

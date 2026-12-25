@@ -40,7 +40,8 @@ use doodads::{
     update_saveme_bubbles,
 };
 use enemies::{
-    spawn_world_hazards_and_bosses, update_hazards_and_doors, update_vehicles_and_bosses,
+    ZiplineRide, spawn_world_hazards_and_bosses, update_hazards_and_doors,
+    update_tanks_and_ziplines, update_vehicles_and_bosses,
 };
 use extraction::{
     ExtractionSprites, ExtractionState, animate_victory_overlay, debug_trigger_extraction,
@@ -111,6 +112,7 @@ fn main() {
         .init_resource::<PlayerInput>()
         .init_resource::<terrain::OneWayPlatforms>()
         .init_resource::<BarrelPushState>()
+        .init_resource::<ZiplineRide>()
         .init_resource::<DistortionWaves>()
         .init_resource::<MenuState>()
         .init_resource::<MissionStats>()
@@ -164,6 +166,7 @@ fn main() {
                         update_mooks,
                         update_hazards_and_doors,
                         update_vehicles_and_bosses,
+                        update_tanks_and_ziplines,
                         update_mook_corpses,
                         update_saveme_bubbles,
                         update_bullets,
@@ -434,6 +437,7 @@ fn setup(
         &doodads,
         Some(&terrain_art),
         Some(&extraction_sprites),
+        Some(&hud_sprites),
         &grid,
         &level,
     );

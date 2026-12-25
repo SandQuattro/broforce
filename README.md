@@ -2,7 +2,7 @@
 
 **Broforce rebuilt from scratch in Rust + Bevy `0.20.1` for Apple Silicon.**
 
-Blow holes through jungle cliffs, collapse wooden bridges in domino chains, and drop iron cages onto enemy squads. Liberate **eight full Jungle campaign missions** (culminating in the **Terrorcopter** boss fight) with all **48 playable bros**, running natively on Metal.
+Blow holes through jungle cliffs, collapse wooden bridges in domino chains, ride steel ziplines over chasms, and drop iron cages onto enemy squads. Liberate **twelve full Jungle campaign missions** (including the **Terrorcopter** boss, **Rocket Tanks**, and **Mook Launcher**) with all **48 playable bros**, running natively on Metal.
 
 Every sprite, prefab, sound effect, and binary mission map extracts locally from your own copy of `/Applications/Broforce.app` into gitignored `assets/local/` (OpenMW model). No original game files live in this repository.
 
@@ -23,7 +23,7 @@ BF_LEVEL=1 BF_BRO=8 ./target/release/broforce-rs   # Bridge Ambush as Bro in Bla
 
 ## What's Playable Today
 
-### Eight Campaign Missions (`WM_Intro` + `WM_Mission1`)
+### Twelve Campaign Missions (`WM_Intro` + `WM_Mission1` + `WM_Mission2`)
 
 Parsed directly from the original binary `Campaign` and `MapData` files, with **Mission 1 (`Level1a`) verified byte-for-byte** against `/Applications/Broforce.app`:
 
@@ -37,6 +37,10 @@ Parsed directly from the original binary `Campaign` and `MapData` files, with **
 | 6 | **Bomber Valley** | `5` / `level_suicide` | Dense suicide-bomber & oil-barrel chain-reaction gauntlet |
 | 7 | **Convoy Run** | `6` / `level_trucks` | `MineFieldSign` + `LandMine` terraces & 4 armored `MookTruck` convoys |
 | 8 | **Terrorcopter Boss** | `7` / `level_kopterboss` | Multi-stage **Terrorcopter (`Mookopter`)** gunship boss fight & crash finale |
+| 9 | **Dog Kennels** | `8` / `level_dogs` | 30 leaping `MookDog`s, 7 landmines, and 3 `MookDoor` bunkers |
+| 10 | **Propane Gauntlet** | `9` / `level_propane` | Suicide bombers, `MookBigGuy` patrols & chain-detonating propane tanks |
+| 11 | **Scout & Tank** | `10` / `level_scout` | Long-range `MookScout` snipers, `MookTruck`, and armored **Rocket Tank** |
+| 12 | **Mook Launcher** | `11` / `level_mooklauncher` | Rideable steel **Ziplines** & 80 HP mortar **Mook Launcher Tank** |
 
 ### All 48 Bros — 1-to-1 Parity Against `Assembly-CSharp.dll`
 
@@ -55,7 +59,7 @@ Every bro (`0..47`) ships with a dedicated module in `src/player/bros/`, origina
 ### Enemies, Triggers & Full Mission Loop
 
 - **Scripted triggers:** `Area`, `OnScreen`, and `Time` triggers execute collapses, fires, explosions, parachute drops, bombardments, and scripted camera pans.
-- **Enemy roster, vehicles & bosses (`src/doodads.rs`, `src/enemies.rs`):** Patrolling/meleeing `Mook`s (parryable by blade bros), sprinting/exploding `MookSuicide` bombers, `25 HP` rapid-minigun `MookBigGuy`s, leaping `MookDog`s, frontal-blocking `MookRiotShield`s, `MookParachute` drops, troop-deploying armored `MookTruck`s, interactive `DoorDoodad`s / `AmmoCrate`s / `MookDoor`s / `Spikes` / `LandMine`s, and the **Terrorcopter (`Mookopter`)** boss with top-of-screen HP bar, minigun strafing passes, carpet bombs, and 15-blast crash victory.
+- **Enemy roster, vehicles, ziplines & bosses (`src/doodads.rs`, `src/enemies.rs`):** Patrolling/meleeing `Mook`s (parryable by blade bros), sprinting/exploding `MookSuicide` bombers, `25 HP` rapid-minigun `MookBigGuy`s, leaping `MookDog`s, frontal-blocking `MookRiotShield`s, long-range `MookScout`s, `MookGrenadier`s, `MookBazooka` RPG troopers, hovering `MookJetpack` troopers, `MookParachute` drops, troop-deploying `MookTruck`s, armored **Rocket Tanks** & **Mook Launcher Tanks**, rideable **Ziplines**, interactive `DoorDoodad`s / `AmmoCrate`s / `MookDoor`s / `Spikes` / `LandMine`s, and the **Terrorcopter (`Mookopter`)** boss with top-of-screen HP bar, minigun strafing passes, carpet bombs, and 15-blast crash victory.
 - **Authentic Satan (`PureEvil`):** This unarmed comic villain blocks the final checkpoint and laughs maniacally on sight. When hit, he flees in panic and dies in his 22-frame demonic disintegration animation.
 - **Presentation, saves & audio:** Includes a waving-flag Main Menu (`MODE: NORMAL / HARD / IRONBRO`, live `VOLUME`, `[LIBERATED]` mission markers, and `CONTROLS` key rebinding), Pause Menu (`Esc`), persistent disk saves (`progress.json`), horizontal intro wipe with speed-lines, and 3.55 s bro rescue cutscenes. A reactive HUD portrait, `+1` offscreen cage indicator, authentic `LevelOverScreen` `AREA LIBERATED` finale (flag-masked 3D title, torn comic edges, Mook/Satan kill icons, crimson clock, `UnlockDisplay` progress bar, and `P1` pixel flag), 48/48 announcer voiceovers, per-bro `SoundHolder` + `SoundHolderVoice` banks, and 473+ original WAV clips complete the loop.
 
@@ -82,7 +86,7 @@ make extract-all     # dump the full Texture2D/AudioClip/TextAsset catalog into 
 make decompile       # decompile Assembly-CSharp.dll into assets/local/decompiled/ (ilspycmd)
 make verify-level    # byte-for-byte check of Level1a against the original TextAsset
 make compare         # pixel-compare our Level1a start frame against the live original via MCP
-make check           # cargo fmt --check + clippy -D warnings + 295 unit/e2e tests
+make check           # cargo fmt --check + clippy -D warnings + 297 unit/e2e tests
 make build           # release build
 make run             # build release and launch ./target/release/broforce-rs
 ```
@@ -94,7 +98,7 @@ Beyond Broforce parity, the repository doubles as a battle-tested 2D action-plat
 - **Deterministic tile physics (`src/terrain.rs`, `src/player/movement.rs`):** Custom swept AABB collision without heavy physics-engine jitter — no tunneling through thin floors, one-way platforms, ladders, wall-drag/wall-climb, coyote time, jump buffering, and variable hold-to-jump arcs.
 - **Full environmental destructibility & juice (`src/doodads.rs`, `src/vfx.rs`):** 256-mask broken-backwall autotiling, bullet tunnel carving, domino bridge collapses, delayed overhead ceiling crumbles, crushing falling blocks/cages, spreading `FirePatch` flames, blast-swaying foliage, gore ballistics, hitstop, trauma screen shake, and a fullscreen WGSL shockwave distortion shader (`assets/shaders/distortion.wgsl`).
 - **Modular hero & mission architecture (`src/player/bros/`, `src/level.rs`, `src/triggers.rs`):** Levels, scripted triggers, camera, parallax, cutscenes, HUD, and audio are decoupled from any single map, while deep hero mechanics (pendulum whip, camera-guided rockets, sticky Mook dynamite, Matrix bullet-return orbs, 4-way air-dash) live in clean per-bro modules.
-- **Fast automated verification:** 295 headless e2e tests run in ~2 s alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
+- **Fast automated verification:** 297 headless e2e tests run in ~2 s alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
 
 ## Architecture
 

@@ -188,6 +188,7 @@ pub struct RestartState<'w> {
     pub screen_flash: ResMut<'w, ScreenFlash>,
     pub dirty: ResMut<'w, crate::terrain::TerrainDirty>,
     pub extraction: ResMut<'w, ExtractionState>,
+    pub zipline: Option<ResMut<'w, crate::enemies::ZiplineRide>>,
     pub music: ResMut<'w, MusicState>,
     pub shake: ResMut<'w, CameraShake>,
     pub time_slow: ResMut<'w, crate::player::TimeSlow>,
@@ -221,6 +222,9 @@ pub fn restart_level(
     state.fail.overlay_spawned = false;
     state.fail.restart = false;
     state.extraction.reset();
+    if let Some(z) = state.zipline.as_deref_mut() {
+        *z = crate::enemies::ZiplineRide::default();
+    }
     state.music.current = MusicTrack::None;
     state.music.heli_playing = false;
     *state.shake = CameraShake::default();
@@ -321,6 +325,7 @@ pub fn restart_level(
         &assets.doodads_assets,
         Some(&assets.terrain_art),
         assets.extraction_sprites.as_deref(),
+        Some(&assets.hud_sprites),
         &assets.grid,
         &assets.level,
     );
