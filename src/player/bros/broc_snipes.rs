@@ -61,7 +61,7 @@ use super::super::{
     Action, ActiveSpecialBuffs, BODY_SIZE, Player, SPRITE_OFFSET_Y, TERRAIN_HALF, Z_PLAYER,
 };
 use super::brade::BradeAfterimage;
-use super::{BodyLook, BroCtx, GunLook, Motion, damage_ground, spawn_strike, strike_wall};
+use super::{BodyLook, BroCtx, GunLook, Motion, damage_ground_range, spawn_strike, strike_wall};
 
 /// Directional combo attack mode (`BrocSnipes.cs:25-33`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -882,7 +882,7 @@ pub(crate) fn tick_impale_dash(ctx: &mut BroCtx, c: &mut BrocCombo) -> bool {
     c.dash.tick += ctx.t;
     while c.dash.tick >= DASH_TICK_STEP {
         c.dash.tick -= DASH_TICK_STEP;
-        damage_ground(
+        damage_ground_range(
             ctx.commands,
             ctx.grid,
             ctx.fb,

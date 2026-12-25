@@ -137,6 +137,9 @@ pub fn update_player(
             if let Some(m) = melee.as_deref_mut() {
                 *m = PlayerMelee::default();
             }
+            if let Some(b) = fb.buffs.as_deref_mut() {
+                b.clear_modes();
+            }
             return;
         }
         reset_to_spawn(&mut player, &mut transform);

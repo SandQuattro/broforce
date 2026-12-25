@@ -788,7 +788,8 @@ pub(crate) fn step_boomerang(
     } else if !bs.dropped
         && bs.has_reached_apex
         && bs.apex_time > 0.0
-        && damage_boomerang_ground(env, next, APEX_GROUND_RADIUS, 1)
+        // `MapController.DamageGround(..., 6f)` uses `range * 0.5f` (`MapController.cs:88`).
+        && damage_boomerang_ground(env, next, APEX_GROUND_RADIUS * 0.5, 1)
     {
         send_vfx(&mut env.vfx, VfxEvent::BarrelSparks { pos: next });
         let min_hold = dt.min(bs.apex_time);

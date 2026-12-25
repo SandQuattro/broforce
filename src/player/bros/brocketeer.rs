@@ -43,7 +43,7 @@ use super::super::{
 use super::flame_wall::{LIFTOFF_WALL_SMALL, WallDir, spawn_flame_wall};
 use super::ground_wave::{WaveKind, spawn_ground_wave};
 use super::punch::{self, PunchParams};
-use super::{BodyLook, BroCtx, GunLook, Motion, damage_ground, spawn_strike};
+use super::{BodyLook, BroCtx, GunLook, Motion, damage_ground_range, spawn_strike};
 
 /// `TheBrocketeer` prefab `hoverDuration = 2.2`.
 pub const HOVER_DURATION: f32 = 2.2;
@@ -364,7 +364,7 @@ fn make_dash_blast(ctx: &mut BroCtx, point: Vec2, dir: f32) {
         32,
         Vec2::new(BLAST_UNIT_FORCE.x * dir, BLAST_UNIT_FORCE.y),
     );
-    damage_ground(
+    damage_ground_range(
         ctx.commands,
         ctx.grid,
         ctx.fb,

@@ -68,7 +68,7 @@ use super::broc_snipes::{
     AttackDir, BROC_COMBO, BrocCombo, ComboParams, ENEMY_HIT_RADIUS, UP_PRE_STRIKE_STEP,
     arm_deflect, clear_hit_flags, fire_neutral, run_gun, unity_strike_rect, wall_ray,
 };
-use super::{BodyLook, BroCtx, GunLook, Motion, damage_ground, spawn_strike};
+use super::{BodyLook, BroCtx, GunLook, Motion, damage_ground_range, spawn_strike};
 
 /// 4-way air-dash runtime state (`BroLee.cs:109-143, 581-614, 864-898`,
 /// `TestVanDammeAnim.cs:5797-5898, 7138-7260`).
@@ -1024,7 +1024,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
 
         // `BroLee.RunFiring` (`BroLee.cs:204-207`): carve ground every tick while in special.
         if s.special_active {
-            damage_ground(
+            damage_ground_range(
                 ctx.commands,
                 ctx.grid,
                 ctx.fb,
@@ -1114,6 +1114,11 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
 
 /// Starts BroLee's 15-hit Dragon Kick special chain (`BroLee.cs:829-849, 945-1002`).
 pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
+    let knife_active = ctx
+        .fb
+        .buffs
+        .as_deref()
+        .is_some_and(|b| b.rambro_knife_active);
     with_state(ctx, |ctx, s| {
         if s.special_active {
             ctx.player.using_special = true;
@@ -1124,7 +1129,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
         if !ctx.player.using_special && !ladder_trigger {
             return;
         }
-        if ctx.player.special_ammo == 0 {
+        if knife_active || ctx.player.special_ammo == 0 {
             ctx.player.using_special = false;
             ctx.player.special_thrown = false;
             return;

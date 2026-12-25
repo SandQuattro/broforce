@@ -57,7 +57,7 @@ use super::super::specials::{ClusterChild, ClusterWaves, Explosion, Grenade};
 use super::super::{
     Action, ActiveSpecialBuffs, BODY_SIZE, Bullet, ChuckKickStance, GUN_ANIM_STEP, Player, Z_BULLET,
 };
-use super::{BodyLook, BroCtx, GunLook, Motion, ShotOutcome, brodell, damage_ground};
+use super::{BodyLook, BroCtx, GunLook, Motion, ShotOutcome, brodell, damage_ground_range};
 
 /// Index into `PlayerSprites.extra` for `Col James Broddock gun_anim_cooking`
 /// (`bros/21_gun_cooking.rgba`, C5).
@@ -163,7 +163,7 @@ fn use_fire(ctx: &mut BroCtx) {
     // `GrenadePrimaryFire.Launch` (`GrenadePrimaryFire.cs:17-20`): crush wall if spawned inside.
     let wall_r = pdef.size + 1.0;
     if collides_solid_centered(ctx.grid, origin, Vec2::splat(wall_r)) {
-        damage_ground(
+        damage_ground_range(
             ctx.commands,
             ctx.grid,
             ctx.fb,

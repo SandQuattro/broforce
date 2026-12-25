@@ -46,7 +46,8 @@ use super::super::{
 };
 use super::ground_wave::{ExplosionGroundWave, WaveKind, spawn_ground_wave};
 use super::{
-    BodyLook, BroCtx, GunLook, Motion, ShockWaveState, damage_ground, spawn_strike, strike_wall,
+    BodyLook, BroCtx, GunLook, Motion, ShockWaveState, damage_ground_range, spawn_strike,
+    strike_wall,
 };
 
 const HEAD_HEIGHT: f32 = 12.0;
@@ -483,7 +484,7 @@ pub(crate) fn start_slam(ctx: &mut BroCtx, params: &SlamParams) {
         return;
     }
 
-    damage_ground(
+    damage_ground_range(
         ctx.commands,
         ctx.grid,
         ctx.fb,
@@ -962,7 +963,7 @@ fn make_smash_blast(ctx: &mut BroCtx, params: &SmashParams) {
         16,
         Vec2::new(300.0, 240.0),
     );
-    damage_ground(ctx.commands, ctx.grid, ctx.fb, ctx.pos, 25.0, 15);
+    damage_ground_range(ctx.commands, ctx.grid, ctx.fb, ctx.pos, 25.0, 15);
     spawn_ground_wave(
         ctx.commands,
         WaveKind::Poof,

@@ -358,6 +358,20 @@ pub fn damage_ground(
     hit_any
 }
 
+/// Matches Unity `MapController.DamageGround(..., float range, ...)`
+/// (`MapController.cs:88`), which queries `Physics.OverlapSphere(..., range * 0.5f)`.
+#[allow(dead_code)]
+pub(crate) fn damage_ground_range(
+    commands: &mut Commands,
+    grid: &mut TerrainGrid,
+    fb: &mut PlayerFeedback,
+    center: Vec2,
+    range: f32,
+    damage: i32,
+) -> bool {
+    damage_ground(commands, grid, fb, center, range * 0.5, damage)
+}
+
 /// Shared mutable context passed to per-bro hooks from `update_player`.
 #[allow(dead_code)]
 pub(crate) struct BroCtx<'a, 'w, 's, 'f> {

@@ -51,7 +51,7 @@ use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::weapons::spawn_primary_shot;
 use super::super::{Action, ActiveSpecialBuffs, BODY_SIZE, GUN_ANIM_STEP, Player};
-use super::{BroCtx, GunLook, damage_ground, spawn_strike};
+use super::{BroCtx, GunLook, damage_ground_range, spawn_strike};
 
 pub(crate) const MUZZLE_OFFSET_X: f32 = 10.0;
 pub(crate) const MUZZLE_OFFSET_Y: f32 = 8.0;
@@ -143,7 +143,7 @@ pub(crate) fn fire_dragon_breath(ctx: &mut BroCtx, origin: Vec2) {
 
     // Close blast terrain erosion (`TollBroad.cs:31-34`).
     for (dx, dmg) in [(4.0_f32, 15), (10.0, 10), (16.0, 7), (22.0, 5)] {
-        damage_ground(
+        damage_ground_range(
             ctx.commands,
             ctx.grid,
             ctx.fb,

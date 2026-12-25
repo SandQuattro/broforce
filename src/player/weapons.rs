@@ -138,6 +138,8 @@ pub fn update_bullets(
     let mut chakram_panic_positions: Vec<Vec2> = Vec::new();
     let mut cooked_panic_positions: Vec<Vec2> = Vec::new();
     let mut demolition_knocks: Vec<Vec2> = Vec::new();
+    let mut newly_stuck_spears: Vec<(Entity, Vec2)> = Vec::new();
+    let mut stuck_spears: Vec<(Entity, Vec2)> = Vec::new();
     for (
         entity,
         mut bullet,
@@ -305,11 +307,19 @@ pub fn update_bullets(
                 &mut transform,
                 &mut sprite,
                 &mut s_env,
+                &living_targets,
                 world_size,
                 dt,
             ) == super::bros::ShotOutcome::Despawn
             {
                 commands.entity(entity).try_despawn();
+            } else {
+                if let Some(at) = spear.just_stuck_at.take() {
+                    newly_stuck_spears.push((entity, at));
+                }
+                if spear.stuck {
+                    stuck_spears.push((entity, transform.translation.truncate()));
+                }
             }
             continue;
         }
@@ -875,6 +885,28 @@ pub fn update_bullets(
                 }
             }
             commands.entity(entity).try_despawn();
+        }
+    }
+    // `PredabroSpear.DestroyNearBySpears` (`PredabroSpear.cs:54-68`):
+    // when a spear sticks, despawn other stuck spears within 9 px.
+    if !newly_stuck_spears.is_empty() {
+        let r2 = super::bros::brodator::SPEAR_NEARBY_DESTROY_RADIUS
+            * super::bros::brodator::SPEAR_NEARBY_DESTROY_RADIUS;
+        let mut despawned_spears: Vec<Entity> = Vec::new();
+        for &(new_e, around) in &newly_stuck_spears {
+            if despawned_spears.contains(&new_e) {
+                continue;
+            }
+            for &(other_e, opos) in &stuck_spears {
+                if other_e != new_e
+                    && !despawned_spears.contains(&other_e)
+                    && opos.distance_squared(around) <= r2
+                {
+                    despawned_spears.push(other_e);
+                    commands.entity(other_e).try_despawn();
+                    emit_vfx(&mut vfx, VfxEvent::WhitePop { pos: opos });
+                }
+            }
         }
     }
     if !demolition_knocks.is_empty()

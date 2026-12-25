@@ -931,15 +931,20 @@ pub fn update_player_life(
     )>,
 ) {
     let dt = time.delta_secs().clamp(0.0, 0.0334);
-    let (dead, hit_applied, grounded) = {
+    let (dead, hit_applied, grounded, feet_y) = {
         let mut pq = set.p2();
-        let Ok((mut life, player, _, _, _)) = pq.single_mut() else {
+        let Ok((mut life, player, tf, _, _)) = pq.single_mut() else {
             return;
         };
         if life.invuln > 0.0 {
             life.invuln = (life.invuln - dt).max(0.0);
         }
-        (life.dead, life.hit_applied, player.grounded)
+        (
+            life.dead,
+            life.hit_applied,
+            player.grounded,
+            tf.translation.y - SPRITE_OFFSET_Y,
+        )
     };
     if !dead {
         return;
@@ -1004,7 +1009,11 @@ pub fn update_player_life(
             return;
         }
     }
+    // Falling into a bottomless chasm (`feet_y < -TILE * 3.0`) always kills
+    // the hero and deducts a life rather than letting slam/resurrection hooks
+    // cancel death.
     if !hit_applied
+        && feet_y >= -TILE * 3.0
         && let Some(a) = active.as_deref()
         && let Some(b) = buffs.as_deref_mut()
         && let Ok((mut life, mut player, _, mut body, _)) = set.p2().single_mut()

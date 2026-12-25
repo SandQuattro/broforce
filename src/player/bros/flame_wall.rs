@@ -32,7 +32,7 @@ use crate::vfx::{VfxEvent, Z_VFX, emit_vfx};
 use super::super::{
     BroEntityEnv, FreezePulse, MAX_DT, Player, PlayerFeedback, PlayerLife, SPRITE_OFFSET_Y,
 };
-use super::{damage_ground, damage_single_cell, demolition_bro, spawn_strike};
+use super::{damage_ground_range, damage_single_cell, demolition_bro, spawn_strike};
 
 const UNIT_HIT_RADIUS: f32 = 12.0;
 const SHOT_HIT_RADIUS: f32 = 9.0;
@@ -557,7 +557,7 @@ fn apply_cell_effect(
                 Vec2::new(100.0 * dir_col as f32, 100.0 * dir_row as f32),
             );
             if wall.params.block_damage > 0 {
-                damage_ground(
+                damage_ground_range(
                     commands,
                     grid,
                     fb,
@@ -682,6 +682,9 @@ fn apply_cell_effect(
                             ..default()
                         }
                     };
+                    let target_z = Z_VFX
+                        + 1.5
+                        + (wall.marked_units.len() + wall.marked_objects.len()) as f32 * 0.001;
                     commands.spawn((
                         MatildaTarget {
                             victim,
@@ -690,7 +693,7 @@ fn apply_cell_effect(
                             dir: shot_dir,
                         },
                         sprite,
-                        Transform::from_xyz(mfeet.x, mfeet.y + 8.0, Z_VFX + 1.5),
+                        Transform::from_xyz(mfeet.x, mfeet.y + 8.0, target_z),
                     ));
                     emit_sfx(&mut fb.sfx, Sfx::TargetBeep);
                 } else {
@@ -714,6 +717,9 @@ fn apply_cell_effect(
                         let delay = MATILDA_TIME
                             * (1.0 - MATILDA_VARIANCE
                                 + next_unit(&mut wall.rng) * MATILDA_VARIANCE * 2.0);
+                        let target_z = Z_VFX
+                            + 1.5
+                            + (wall.marked_units.len() + wall.marked_objects.len()) as f32 * 0.001;
                         commands.spawn((
                             MatildaTarget {
                                 victim,
@@ -725,7 +731,7 @@ fn apply_cell_effect(
                                 color: Color::NONE,
                                 ..default()
                             },
-                            Transform::from_xyz(cpos.x, cpos.y, Z_VFX + 1.5),
+                            Transform::from_xyz(cpos.x, cpos.y, target_z),
                         ));
                         emit_sfx(&mut fb.sfx, Sfx::TargetBeep);
                     }
@@ -1399,7 +1405,7 @@ pub fn update_flame_walls(
                 // `BombermanStyleExplosion.EffectFirstUpdate` (`BombermanStyleExplosion.cs:23-32`):
                 // origin cell `damage_ground` `groundDamageAmount + 3` (`6`) in radius `16`.
                 let origin_center = Vec2::new(col as f32 * TILE, row as f32 * TILE);
-                damage_ground(
+                damage_ground_range(
                     &mut commands,
                     &mut grid,
                     fb,

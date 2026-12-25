@@ -65,10 +65,10 @@ use super::super::movement::{
 };
 use super::super::weapons::spawn_primary_shot;
 use super::super::{
-    ActiveSpecialBuffs, BODY_SIZE, BroEntityEnv, Bullet, Explosion, GRAVITY, MAX_DT, Player,
-    PlayerLife, SPRITE_OFFSET_Y, TERRAIN_HALF, Z_BULLET, Z_PLAYER,
+    ActiveSpecialBuffs, BODY_SIZE, BroEntityEnv, Bullet, GRAVITY, MAX_DT, Player, PlayerLife,
+    SPRITE_OFFSET_Y, TERRAIN_HALF, Z_BULLET, Z_PLAYER,
 };
-use super::{BodyLook, BroCtx, GunLook, ShotOutcome, damage_ground, spawn_strike};
+use super::{BodyLook, BroCtx, GunLook, ShotOutcome, damage_ground_range, spawn_strike};
 
 /// Indices into `PlayerSprites.extra` matching `EXTRA_SHEETS[26]` and `extra_sheets(26)`.
 pub const EXTRA_CANNON: usize = 0;
@@ -92,6 +92,7 @@ pub const SPEAR_LIFE: f32 = 0.3;
 pub const SPEAR_FIRE_DELAY: f32 = 0.4;
 pub const SPEAR_THROW_TIME: f32 = 0.066;
 pub const SPEAR_STICK_OFFSET: f32 = 5.0;
+pub const SPEAR_NEARBY_DESTROY_RADIUS: f32 = 9.0;
 pub const SPEAR_CRUSH_RADIUS: f32 = 16.0;
 pub const SPEAR_CRUSH_LIFE_BONUS: f32 = 0.05;
 pub const SPEAR_UNIT_LIFE_BONUS: f32 = 0.15;
@@ -214,11 +215,18 @@ pub enum BrodatorVisual {
 }
 
 /// Per-shot state for `PredabroSpear` (`PredabroSpear.cs:5-11`).
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub struct PredabroSpearState {
     pub crush_left: u8,
     pub stuck: bool,
     pub charged: bool,
+    /// Solid terrain cell `(tx, ty)` this spear is embedded in (`PredabroSpear.Stick`).
+    pub stuck_cell: Option<(i32, i32)>,
+    /// Heavy unit entity this spear is embedded in (`PredabroSpear.HitUnits`).
+    pub stuck_victim: Option<Entity>,
+    /// World point where the spear just stuck, consumed by `update_bullets` to
+    /// destroy nearby stuck spears within 9 px (`PredabroSpear.DestroyNearBySpears`).
+    pub just_stuck_at: Option<Vec2>,
 }
 
 /// Mutable terrain/VFX bundle passed into [`step_spear`] from `update_bullets`.
@@ -343,6 +351,9 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
             crush_left: crush,
             stuck: false,
             charged,
+            stuck_cell: None,
+            stuck_victim: None,
+            just_stuck_at: None,
         });
         emit_sfx(&mut ctx.fb.sfx, Sfx::Melee);
         emit_vfx(
@@ -489,8 +500,11 @@ fn trigger_self_destruct(ctx: &mut BroCtx) {
     }
     let pos = ctx.pos;
     // `Predabro.SelfDestructRPC` (`Predabro.cs:652-664`):
-    // ground damage 25 radius 100, units within (150, 133) damage 25 force (100, 400).
-    damage_ground(
+    // `MapController.DamageGround(..., 100f)` carves terrain in `100 * 0.5 = 50 px`
+    // (`MapController.cs:88`), while `Map.ExplodeUnits` hits units within `(150, 133)`
+    // for 25 damage and force `(100, 400)`. Do not emit a duplicate `Explosion`
+    // message, which would carve terrain a second time at full radius 100.
+    damage_ground_range(
         ctx.commands,
         ctx.grid,
         ctx.fb,
@@ -507,13 +521,6 @@ fn trigger_self_destruct(ctx: &mut BroCtx) {
         64,
         SELF_DESTRUCT_FORCE,
     );
-    if let Some(booms) = ctx.fb.booms.as_deref_mut() {
-        booms.write(Explosion {
-            pos,
-            radius: SELF_DESTRUCT_RADIUS,
-            damage: SELF_DESTRUCT_DAMAGE,
-        });
-    }
     emit_sfx(&mut ctx.fb.sfx, Sfx::Explosion);
     emit_sfx(&mut ctx.fb.sfx, Sfx::GibSplat);
     emit_vfx(
@@ -730,8 +737,9 @@ fn crush_spear_ground(env: &mut SpearEnv, center: Vec2, radius: f32, damage: i32
 }
 
 /// Steps a `PredabroSpear` projectile (`PredabroSpear.cs:21-203`):
-/// crushes wall cells in radius `16` while `crush_left > 0` (`+0.05 s` life),
-/// then sticks `5 px` deep into walls.
+/// crushes wall cells in `MapController.DamageGround` range `16` (`radius 8`)
+/// while `crush_left > 0` (`+0.05 s` life), then sticks `5 px` deep into walls
+/// and despawns once its supporting tile or heavy unit is gone.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn step_spear(
     bullet: &mut Bullet,
@@ -739,11 +747,27 @@ pub(crate) fn step_spear(
     transform: &mut Transform,
     sprite: &mut Sprite,
     env: &mut SpearEnv,
+    living_targets: &[(Entity, Vec2)],
     world_size: Vec2,
     dt: f32,
 ) -> ShotOutcome {
     if spear.stuck {
         bullet.vel = Vec2::ZERO;
+        let still_supported = if let Some((tx, ty)) = spear.stuck_cell {
+            env.grid.is_solid(tx, ty)
+        } else if let Some(victim) = spear.stuck_victim {
+            living_targets.iter().any(|&(e, _)| e == victim)
+        } else {
+            false
+        };
+        if !still_supported {
+            if let Some(vfx) = env.vfx.as_deref_mut() {
+                vfx.write(VfxEvent::WhitePop {
+                    pos: transform.translation.truncate(),
+                });
+            }
+            return ShotOutcome::Despawn;
+        }
         return ShotOutcome::Keep;
     }
     bullet.life -= dt;
@@ -758,11 +782,17 @@ pub(crate) fn step_spear(
     }
 
     let half = Vec2::new(3.0, 2.0);
-    if let Some((_tx, _ty, hit_pos)) = sweep_hit_solid_cell(env.grid, prev, next, half) {
+    if let Some((tx, ty, hit_pos)) = sweep_hit_solid_cell(env.grid, prev, next, half) {
         if spear.crush_left > 0 {
             spear.crush_left -= 1;
             bullet.life += SPEAR_CRUSH_LIFE_BONUS;
-            crush_spear_ground(env, hit_pos, SPEAR_CRUSH_RADIUS, bullet.def.damage.max(1));
+            // `MapController.DamageGround(..., 16f)` uses `range * 0.5f` (`MapController.cs:88`).
+            crush_spear_ground(
+                env,
+                hit_pos,
+                SPEAR_CRUSH_RADIUS * 0.5,
+                bullet.def.damage.max(1),
+            );
             if let Some(vfx) = env.vfx.as_deref_mut() {
                 vfx.write(VfxEvent::WhitePop { pos: hit_pos });
             }
@@ -772,6 +802,9 @@ pub(crate) fn step_spear(
             // `PredabroSpear.Stick` (`PredabroSpear.cs:37-51`): stick 5 px deep.
             let dir = if bullet.vel.x >= 0.0 { 1.0 } else { -1.0 };
             spear.stuck = true;
+            spear.stuck_cell = Some((tx as i32, ty as i32));
+            spear.stuck_victim = None;
+            spear.just_stuck_at = Some(hit_pos);
             bullet.vel = Vec2::ZERO;
             bullet.pierce_left = 0;
             bullet.life = f32::INFINITY;

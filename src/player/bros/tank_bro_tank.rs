@@ -40,7 +40,7 @@ use super::tank_bro::{
     BLAST_DAMAGE, BLAST_FORCE, BLAST_GROUND_DAMAGE, BLAST_GROW_STEP, BLAST_MAX_SIZE, BLAST_RATE,
     BazookaBlast, EXTRA_TANK, EXTRA_TURRET, TankInput,
 };
-use super::{damage_ground, spawn_strike};
+use super::{damage_ground_range, spawn_strike};
 
 pub(crate) const TANK_CELL_SIZE: f32 = 48.0;
 pub(crate) const TANK_OFFSET_Y: f32 = 20.0;
@@ -675,7 +675,7 @@ pub fn update_tankbro_tank(
             }
             for (be, pos, size, mut hit_list, finish) in active_blasts {
                 let half = Vec2::new(size, size * 0.55);
-                damage_ground(
+                damage_ground_range(
                     &mut commands,
                     &mut grid,
                     &mut env.fb,
@@ -1145,7 +1145,9 @@ pub fn update_tankbro_tank(
         }
 
         // Bottom chasm check only (never cull off-screen left or top!).
-        if feet.y < -TILE * 4.0 {
+        // Threshold `-TILE * 2.5` (-40 px) sits above player chasm death
+        // (`-TILE * 3.0`, -48 px) so a piloting Tank Bro ejects cleanly.
+        if feet.y < -TILE * 2.5 {
             if piloted_now {
                 do_eject = Some((Vec2::new(feet.x, -6.0), Vec2::new(0.0, 150.0)));
                 piloting = None;
@@ -1414,7 +1416,7 @@ pub fn update_tankbro_tank(
             );
         }
         for (gpos, grad, gdmg) in cw.ground_hits {
-            damage_ground(&mut commands, &mut grid, &mut env.fb, gpos, grad, gdmg);
+            damage_ground_range(&mut commands, &mut grid, &mut env.fb, gpos, grad, gdmg);
         }
     }
 

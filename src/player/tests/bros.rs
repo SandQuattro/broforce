@@ -13093,10 +13093,14 @@ fn brodator_cannon_locks_and_kills_and_refunds_without_target() {
 
 #[test]
 fn brodator_self_destructs_after_death() {
-    // 1) Killed, then Fire after 2 beeps (~1.9 s): emits Explosion with radius 100 (`Predabro.cs:609-664`).
+    // 1) Killed, then Fire after 2 beeps (~1.9 s): emits visual explosion radius 100,
+    //    carves terrain at `MapController.DamageGround` radius `100 * 0.5 = 50` (not 100),
+    //    and kills units within `(150, 133)` (`Predabro.cs:609-664`).
     let mut app1 = bro_app(26);
     attach_life_system(&mut app1, 2);
     run_for(&mut app1, 0.05, PlayerInput::default());
+    let (hero_pos, _, _) = player_state(&mut app1);
+    let far_mook = spawn_mook(&mut app1, hero_pos + Vec2::new(100.0, 0.0), 1);
     let pe1 = app1
         .world_mut()
         .query_filtered::<Entity, With<Player>>()
@@ -13117,6 +13121,11 @@ fn brodator_self_destructs_after_death() {
     );
     let _ = app1
         .world_mut()
+        .resource_mut::<Messages<VfxEvent>>()
+        .drain()
+        .collect::<Vec<_>>();
+    let _ = app1
+        .world_mut()
         .resource_mut::<Messages<Explosion>>()
         .drain()
         .collect::<Vec<_>>();
@@ -13128,14 +13137,45 @@ fn brodator_self_destructs_after_death() {
             ..Default::default()
         },
     );
-    let booms1: Vec<Explosion> = app1
+    let vfx1: Vec<VfxEvent> = app1
+        .world_mut()
+        .resource_mut::<Messages<VfxEvent>>()
+        .drain()
+        .collect();
+    assert!(
+        vfx1.iter().any(
+            |v| matches!(v, VfxEvent::Explosion { radius, .. } if (*radius - 100.0).abs() < 0.5)
+        ),
+        "pressing Fire after 2 beeps must emit VfxEvent::Explosion with radius 100 (Predabro.cs:609-660), got {vfx1:?}"
+    );
+    let dup_booms: Vec<Explosion> = app1
         .world_mut()
         .resource_mut::<Messages<Explosion>>()
         .drain()
         .collect();
     assert!(
-        booms1.iter().any(|b| (b.radius - 100.0).abs() < 0.5),
-        "pressing Fire after 2 beeps must emit Explosion with radius 100 (Predabro.cs:609-660), got {booms1:?}"
+        dup_booms.is_empty(),
+        "self-destruct must not emit a duplicate terrain-carving Explosion message, got {dup_booms:?}"
+    );
+    {
+        let grid = app1.world().resource::<TerrainGrid>();
+        let hero_col = (hero_pos.x / TILE).round() as i32;
+        assert!(
+            !grid.is_solid(hero_col, 0),
+            "floor directly under Brodator (<= 50 px) must be carved"
+        );
+        assert!(
+            grid.is_solid(hero_col + 5, 0),
+            "floor 80 px away (> 50 px half-range) must remain intact (MapController.cs:88)"
+        );
+    }
+    assert!(
+        app1.world().get_entity(far_mook).is_err()
+            || app1
+                .world()
+                .get::<crate::doodads::Mook>(far_mook)
+                .is_none_or(|m| !m.alive),
+        "Mook 100 px away (within 150x133 strike) must be killed by self-destruct"
     );
 
     // 2) Without Fire: no life lost while beeps <= 5 (~3.2 s), explodes at beep 7 (~3.7 s).
@@ -13159,11 +13199,14 @@ fn brodator_self_destructs_after_death() {
     for _ in 0..260 {
         step_app(&mut app2, PlayerInput::default());
         let beeps = buffs(&app2).brodator.beeps;
-        let booms: Vec<Explosion> = app2
+        let vfx_ev: Vec<VfxEvent> = app2
             .world_mut()
-            .resource_mut::<Messages<Explosion>>()
+            .resource_mut::<Messages<VfxEvent>>()
             .drain()
             .collect();
+        let has_boom = vfx_ev.iter().any(
+            |v| matches!(v, VfxEvent::Explosion { radius, .. } if (*radius - 100.0).abs() < 0.5),
+        );
         if beeps <= 5 {
             assert_eq!(
                 app2.world().resource::<PlayerLives>().0,
@@ -13173,12 +13216,12 @@ fn brodator_self_destructs_after_death() {
             if beeps == 5 {
                 saw_beep5_alive = true;
             }
-            if booms.iter().any(|b| (b.radius - 100.0).abs() < 0.5) {
+            if has_boom {
                 early_boom = true;
             }
-        } else if beeps == 6 && booms.iter().any(|b| (b.radius - 100.0).abs() < 0.5) {
+        } else if beeps == 6 && has_boom {
             early_boom = true;
-        } else if beeps >= 7 && booms.iter().any(|b| (b.radius - 100.0).abs() < 0.5) {
+        } else if beeps >= 7 && has_boom {
             beep7_boom = true;
         }
     }
@@ -16145,4 +16188,170 @@ fn teleports_never_end_in_solid_cells() {
             assert_feet_clear(&mut app, 38, thick, "TeleFrag special");
         }
     }
+}
+
+#[test]
+fn chasm_fall_kills_hero_even_during_slam_or_quickening() {
+    // 1) Bronan (17) mid-slam falling below `-TILE * 3.0` must die and deduct a life.
+    {
+        let mut app = bro_app(17);
+        attach_life_system(&mut app, 2);
+        run_for(&mut app, 0.05, PlayerInput::default());
+        app.world_mut()
+            .resource_mut::<ActiveSpecialBuffs>()
+            .bronan
+            .slam = crate::player::bros::bronan::SlamPhase::ReadyForBlast;
+        let pe = app
+            .world_mut()
+            .query_filtered::<Entity, With<Player>>()
+            .single(app.world())
+            .unwrap();
+        app.world_mut()
+            .get_mut::<Transform>(pe)
+            .unwrap()
+            .translation
+            .y = -TILE * 3.5 + SPRITE_OFFSET_Y;
+
+        step_app(&mut app, PlayerInput::default());
+
+        let life = app.world().get::<PlayerLife>(pe).unwrap();
+        assert!(life.dead, "Bronan falling into chasm mid-slam must die");
+        assert!(
+            life.hit_applied,
+            "Bronan chasm death must deduct a life (no slam death-intercept softlock)"
+        );
+        assert_eq!(app.world().resource::<PlayerLives>().0, 1);
+        assert_eq!(
+            buffs(&app).bronan.slam,
+            crate::player::bros::bronan::SlamPhase::Idle,
+            "chasm death must clear active slam state"
+        );
+    }
+
+    // 2) Bro Caesar (44) mid-slam falling below `-TILE * 3.0` must die and deduct a life.
+    {
+        let mut app = bro_app(44);
+        attach_life_system(&mut app, 2);
+        run_for(&mut app, 0.05, PlayerInput::default());
+        app.world_mut()
+            .resource_mut::<ActiveSpecialBuffs>()
+            .bro_caesar
+            .slam = crate::player::bros::bronan::SlamPhase::Leaping;
+        let pe = app
+            .world_mut()
+            .query_filtered::<Entity, With<Player>>()
+            .single(app.world())
+            .unwrap();
+        app.world_mut()
+            .get_mut::<Transform>(pe)
+            .unwrap()
+            .translation
+            .y = -TILE * 3.5 + SPRITE_OFFSET_Y;
+
+        step_app(&mut app, PlayerInput::default());
+
+        let life = app.world().get::<PlayerLife>(pe).unwrap();
+        assert!(life.dead, "Bro Caesar falling into chasm mid-slam must die");
+        assert!(
+            life.hit_applied,
+            "Bro Caesar chasm death must deduct a life (no slam death-intercept softlock)"
+        );
+        assert_eq!(app.world().resource::<PlayerLives>().0, 1);
+        assert_eq!(
+            buffs(&app).bro_caesar.slam,
+            crate::player::bros::bronan::SlamPhase::Idle,
+            "chasm death must clear Bro Caesar's active slam state"
+        );
+    }
+
+    // 3) Brolander (31) with >= 2 Quickening charges falling below `-TILE * 3.0`
+    //    must die and deduct a life instead of resurrecting in the bottomless pit.
+    {
+        let mut app = bro_app(31);
+        attach_life_system(&mut app, 2);
+        run_for(&mut app, 0.05, PlayerInput::default());
+        let pe = app
+            .world_mut()
+            .query_filtered::<Entity, With<Player>>()
+            .single(app.world())
+            .unwrap();
+        app.world_mut().get_mut::<Player>(pe).unwrap().special_ammo = 2;
+        app.world_mut()
+            .get_mut::<Transform>(pe)
+            .unwrap()
+            .translation
+            .y = -TILE * 3.5 + SPRITE_OFFSET_Y;
+
+        step_app(&mut app, PlayerInput::default());
+
+        let life = app.world().get::<PlayerLife>(pe).unwrap();
+        assert!(
+            life.dead,
+            "Brolander falling into chasm with 2 charges must stay dead"
+        );
+        assert!(
+            life.hit_applied,
+            "Brolander chasm death must deduct a life rather than resurrecting in pit"
+        );
+        assert_eq!(app.world().resource::<PlayerLives>().0, 1);
+    }
+}
+
+#[test]
+fn bro_lee_special_on_ladder_during_knife_does_not_softlock() {
+    let mut app = bro_app(34);
+    run_for(&mut app, 0.05, PlayerInput::default());
+    // Place a vertical ladder column at the hero's column so Bro Lee stays on the ladder.
+    let hero_col = (player_state(&mut app).0.x / TILE).round() as usize;
+    {
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        for row in &mut grid.back[1..=5] {
+            row[hero_col] = 5;
+        }
+    }
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    {
+        let mut p = app.world_mut().get_mut::<Player>(pe).unwrap();
+        p.on_ladder = true;
+        p.grounded = false;
+        p.wall_dir = 0;
+    }
+    {
+        let mut b = app.world_mut().resource_mut::<ActiveSpecialBuffs>();
+        b.rambro_knife_active = true;
+        b.rambro_knife_frame = 1;
+        b.rambro_knife_counter = 0.0;
+    }
+
+    let ammo_before = player_ammo(&mut app);
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+
+    assert!(
+        !buffs(&app).bro_lee.special_active,
+        "Bro Lee must not enter special_active from a ladder while knife melee is active"
+    );
+    assert!(
+        !crate::player::bros::input_locked(34, buffs(&app)),
+        "Bro Lee must not become input-locked (softlocked) after pressing Special on ladder during knife"
+    );
+    assert_eq!(
+        player_ammo(&mut app),
+        ammo_before,
+        "special ammo must not be consumed when knife blocks ladder special"
+    );
+
+    // Let the knife animation finish and verify input remains unlocked and movement works.
+    run_for(&mut app, 0.4, PlayerInput::default());
+    assert!(!buffs(&app).bro_lee.special_active);
+    assert!(!crate::player::bros::input_locked(34, buffs(&app)));
 }

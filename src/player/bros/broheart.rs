@@ -39,7 +39,7 @@ use super::super::{
     Action, ActiveSpecialBuffs, BroEntityEnv, Bullet, MAX_DT, Player, PlayerLife, SPRITE_OFFSET_Y,
     Z_BULLET,
 };
-use super::{BodyLook, BroCtx, GunLook, Motion, damage_ground, spawn_strike, strike_wall};
+use super::{BodyLook, BroCtx, GunLook, Motion, damage_ground_range, spawn_strike, strike_wall};
 
 /// Index of `BROVEHEART_gun_anim_disarmed` in `PlayerSprites.extra` (C5).
 pub(crate) const EXTRA_DISARMED: usize = 0;
@@ -400,7 +400,7 @@ fn start_firing_armed(ctx: &mut BroCtx) {
         // `SwingSwordGround` (`BroveHeart.cs:195-210`):
         // extra ground damage 6 r=17 at (+9, +9) and 4 r=8 at (+20, +5),
         // plus unit cleave damage 10 r=20 at (+5*dir, 0), force (420*dir, 360).
-        damage_ground(
+        damage_ground_range(
             ctx.commands,
             ctx.grid,
             ctx.fb,
@@ -408,7 +408,7 @@ fn start_firing_armed(ctx: &mut BroCtx) {
             17.0,
             6,
         );
-        damage_ground(
+        damage_ground_range(
             ctx.commands,
             ctx.grid,
             ctx.fb,

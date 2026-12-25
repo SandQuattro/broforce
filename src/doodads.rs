@@ -985,6 +985,9 @@ pub fn resolve_doodad_hits(
     if clock.cutscene.is_some_and(|c| c.active) || clock.fail.is_some_and(|f| f.active) {
         return;
     }
+    if let Some(sh) = strikes.as_deref_mut() {
+        sh.hits.clear();
+    }
     let dt = time
         .as_deref()
         .map(|t| t.delta_secs().clamp(0.0, 0.0334))
@@ -1301,6 +1304,9 @@ pub fn resolve_doodad_hits(
                             // stick 5 px deep into heavy units instead of despawning.
                             let dir = if bullet.vel.x >= 0.0 { 1.0 } else { -1.0 };
                             spear.stuck = true;
+                            spear.stuck_cell = None;
+                            spear.stuck_victim = Some(entity);
+                            spear.just_stuck_at = Some(sp);
                             bullet.vel = Vec2::ZERO;
                             bullet.life = f32::INFINITY;
                             bullet.pierce_left = 0;
