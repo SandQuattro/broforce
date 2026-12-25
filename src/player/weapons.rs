@@ -443,7 +443,7 @@ pub fn update_bullets(
             };
         }
         if def.class != "RemoteRocket"
-            && bullet.vel.y.abs() > 40.0
+            && (def.class == "BroxmasSpecialKnife" || bullet.vel.y.abs() > 40.0)
             && matches!(
                 def.class,
                 "BulletRambro" | "BroxmasSpecialKnife" | "BrocheteMachete" | "RocketTankbro"
@@ -530,7 +530,12 @@ pub fn update_bullets(
                             },
                         );
                     } else if let Some(hp) = terrain_hp.as_deref_mut() {
-                        match damage_terrain_cell(&mut grid, hp, tx, ty, def.damage) {
+                        let block_dmg = if def.class == "BroxmasSpecialKnife" {
+                            super::bros::lee_broxmas::SPECIAL_KNIFE_BLOCK_DAMAGE
+                        } else {
+                            def.damage
+                        };
+                        match damage_terrain_cell(&mut grid, hp, tx, ty, block_dmg) {
                             CellDamageResult::Destroyed(raw) => {
                                 if let Some(dirty) = dirty.as_deref_mut() {
                                     dirty.0 = true;

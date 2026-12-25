@@ -1160,8 +1160,8 @@ pub fn resolve_doodad_hits(
                 {
                     continue;
                 }
-                // `BrocheteMachete` impales & drags non-heavy Mooks via `update_brochete_machetes`!
-                if def.class == "BrocheteMachete"
+                // `BrocheteMachete` & `BroxmasSpecialKnife` impale & drag non-heavy Mooks via `update_brochete_machetes`!
+                if matches!(def.class, "BrocheteMachete" | "BroxmasSpecialKnife")
                     && !extra.as_deref().is_some_and(|e| e.kind == MookKind::BigGuy)
                 {
                     continue;

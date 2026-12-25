@@ -470,28 +470,31 @@ fn late_roster_audit_parity_21_to_47() {
         "Elephant Gun kicks Burt backward"
     );
 
-    // 7) LeeBroxmas (id=42): 3-knife primary burst + 12-knife 520 px/s Special!
+    // 7) LeeBroxmas (id=42): sequential 3-knife primary throw (`LeeBroxmas.cs:32-91`)
+    //    and 5-pass 15-knife `BroxmasSpecialKnife` spray (`LeeBroxmas.cs:115-173, 338-351`).
     let mut app42 = flat_test_app();
     app42.insert_resource(ActiveBroDef(bro_defs::BROS[42]));
     app42.insert_resource(ActiveSpecialBuffs::default());
-    for i in 0..4 {
-        step_app(
-            &mut app42,
-            PlayerInput {
-                fire_held: true,
-                fire_just_pressed: i == 0,
-                ..Default::default()
-            },
-        );
+    step_app(
+        &mut app42,
+        PlayerInput {
+            fire_held: true,
+            fire_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    for _ in 0..18 {
+        step_app(&mut app42, PlayerInput::default());
     }
     assert_eq!(
         app42
             .world_mut()
             .query::<&Bullet>()
             .iter(app42.world())
+            .filter(|b| b.def.class == "BrocheteMachete")
             .count(),
         3,
-        "LeeBroxmas throws a 3-knife spread on primary"
+        "LeeBroxmas throws 3 sequential BrocheteMachete knives on primary (LeeBroxmas.cs:32-91)"
     );
     step_app(
         &mut app42,
@@ -500,17 +503,18 @@ fn late_roster_audit_parity_21_to_47() {
             ..Default::default()
         },
     );
-    for _ in 0..14 {
+    for _ in 0..35 {
         step_app(&mut app42, PlayerInput::default());
     }
-    assert!(
+    assert_eq!(
         app42
             .world_mut()
             .query::<&Bullet>()
             .iter(app42.world())
-            .count()
-            >= 15,
-        "LeeBroxmas special adds a 12-knife fan"
+            .filter(|b| b.def.class == "BroxmasSpecialKnife")
+            .count(),
+        15,
+        "LeeBroxmas special throws 15 BroxmasSpecialKnife knives over 5 passes (LeeBroxmas.cs:115-173, 338-351)"
     );
 
     // 8) BroCaesar (id=44): 0.45s minigun spin-up & backward recoil!
@@ -7510,6 +7514,7 @@ fn clear_modes_resets_late_roster_state() {
     use crate::player::bros::demolition_bro::DemolitionBroState;
     use crate::player::bros::desperabro::{DesperabroState, MeleeStance};
     use crate::player::bros::dirty_brory::DirtyBroryState;
+    use crate::player::bros::lee_broxmas::LeeBroxmasState;
     use crate::player::bros::ripbro::RipbroState;
     use crate::player::bros::the_brode::{PalmPhase, TheBrodeState};
     use crate::player::bros::time_bro::TimeBroState;
@@ -7863,6 +7868,16 @@ fn clear_modes_resets_late_roster_state() {
             special_counter: 0.01,
             thrown: 2,
         },
+        lee_broxmas: LeeBroxmasState {
+            fire_count: 5,
+            fire_delay: 0.42,
+            gun_frame: 7,
+            gun_counter: 0.02,
+            spray_frame: Some(2),
+            spray_counter: 0.01,
+            passes_left: 3,
+            spray_count: 4,
+        },
         bronnar_jensen: BronnarJensenState {
             car: Some(Entity::PLACEHOLDER),
             drive: DriveInput {
@@ -7899,6 +7914,7 @@ fn clear_modes_resets_late_roster_state() {
     assert_eq!(buffs.demolition_bro, DemolitionBroState::default());
     assert_eq!(buffs.desperabro, DesperabroState::default());
     assert_eq!(buffs.broney_ross, BroneyRossState::default());
+    assert_eq!(buffs.lee_broxmas, LeeBroxmasState::default());
     assert_eq!(buffs.bronnar_jensen, BronnarJensenState::default());
     assert_eq!(buffs.broc_snipes, BrocSnipesState::default());
     assert_eq!(buffs.toll_broad, TollBroadState::default());
@@ -12392,5 +12408,243 @@ fn broney_ross_stickies_explode_in_sequence() {
     assert!(
         panicked,
         "Mook stuck by GrenadeSticky must panic (GrenadeSticky.cs:145-156)"
+    );
+}
+
+#[test]
+fn lee_broxmas_throws_three_knives_in_sequence() {
+    use std::collections::HashSet;
+
+    // 1) One Fire press throws 3 knives in sequence at vx = 270, vy in a
+    //    rotation of (+20, 0, -20), spaced at least 0.05 s apart (`LeeBroxmas.cs:32-91`).
+    let mut app = bro_app(42);
+    run_for(&mut app, 0.05, PlayerInput::default());
+
+    let dt = 1.0_f32 / 60.0;
+    let mut seen: HashSet<Entity> = HashSet::new();
+    let mut throws: Vec<(f32, Vec2)> = Vec::new();
+    for step in 0..30 {
+        let elapsed = step as f32 * dt;
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: step == 0,
+                fire_just_pressed: step == 0,
+                ..Default::default()
+            },
+        );
+        let mut q = app.world_mut().query::<(Entity, &Bullet)>();
+        for (e, b) in q.iter(app.world()) {
+            if seen.insert(e) {
+                throws.push((elapsed, b.vel));
+            }
+        }
+    }
+
+    assert_eq!(
+        throws.len(),
+        3,
+        "one Fire press must throw 3 knives in sequence (LeeBroxmas.cs:32-91), got {}",
+        throws.len()
+    );
+    for (i, &(_, vel)) in throws.iter().enumerate() {
+        assert!(
+            (vel.x - 270.0).abs() <= 1.0,
+            "knife {i} vx must be 270 (LeeBroxmas.cs:15, 83), got {}",
+            vel.x
+        );
+    }
+    let vys: Vec<i32> = throws.iter().map(|(_, v)| v.y.round() as i32).collect();
+    let valid_rotations = [[20, 0, -20], [0, -20, 20], [-20, 20, 0]];
+    assert!(
+        valid_rotations
+            .iter()
+            .any(|r| r.as_slice() == vys.as_slice()),
+        "3-knife sequence vy must be a rotation of [20, 0, -20] (LeeBroxmas.cs:55-67), got {vys:?}"
+    );
+    for i in 1..3 {
+        let gap = throws[i].0 - throws[i - 1].0;
+        assert!(
+            gap >= 0.05,
+            "knives {} and {} must be at least 0.05 s apart (LeeBroxmas.cs:76-89), got {gap:.4} s",
+            i - 1,
+            i
+        );
+    }
+
+    // 2) Holding Fire must delay the next series by at least 0.42 s (`LeeBroxmas.cs:36-39`).
+    let mut hold_app = bro_app(42);
+    run_for(&mut hold_app, 0.05, PlayerInput::default());
+    let mut seen_hold: HashSet<Entity> = HashSet::new();
+    let mut series_times: Vec<f32> = Vec::new();
+    for step in 0..60 {
+        let elapsed = step as f32 * dt;
+        step_app(
+            &mut hold_app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: step == 0,
+                ..Default::default()
+            },
+        );
+        let mut q = hold_app.world_mut().query::<(Entity, &Bullet)>();
+        for (e, _) in q.iter(hold_app.world()) {
+            if seen_hold.insert(e) {
+                series_times.push(elapsed);
+            }
+        }
+    }
+    assert!(
+        series_times.len() >= 6,
+        "holding Fire for 1.0 s must produce at least two 3-knife series, got {} knives",
+        series_times.len()
+    );
+    let next_series_gap = series_times[3] - series_times[0];
+    assert!(
+        next_series_gap >= 0.42,
+        "second 3-knife series must start no earlier than 0.42 s after first (LeeBroxmas.cs:36-39), got {next_series_gap:.4} s"
+    );
+}
+
+#[test]
+fn lee_broxmas_spray_throws_fifteen_knives() {
+    use std::collections::HashSet;
+
+    let mut app = bro_app(42);
+    // Jump into the air so we verify the spray suspends Lee Broxmas mid-air (`LeeBroxmas.cs:325-336`).
+    run_for(
+        &mut app,
+        0.20,
+        PlayerInput {
+            jump_held: true,
+            jump_just_pressed: true,
+            jump_button_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let (start_pos, _, grounded) = player_state(&mut app);
+    assert!(
+        !grounded,
+        "Lee Broxmas must be airborne before starting spray"
+    );
+    let start_ammo = player_ammo(&mut app);
+
+    let mut seen: HashSet<Entity> = HashSet::new();
+    let mut knives: Vec<Vec2> = Vec::new();
+    let mut max_drift: f32 = 0.0;
+
+    for step in 0..45 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                special_just_pressed: step == 0,
+                move_x: if step > 0 { 1.0 } else { 0.0 },
+                ..Default::default()
+            },
+        );
+        let spraying = app
+            .world_mut()
+            .query::<&Player>()
+            .single(app.world())
+            .unwrap()
+            .using_special;
+        if spraying {
+            let (pos_now, _, _) = player_state(&mut app);
+            max_drift = max_drift.max(pos_now.distance(start_pos));
+        }
+        let mut q = app.world_mut().query::<(Entity, &Bullet)>();
+        for (e, b) in q.iter(app.world()) {
+            if b.def.class == "BroxmasSpecialKnife" && seen.insert(e) {
+                knives.push(b.vel);
+            }
+        }
+    }
+
+    assert_eq!(
+        knives.len(),
+        15,
+        "Lee Broxmas spray must throw exactly 15 BroxmasSpecialKnife bullets (5 passes x 3, LeeBroxmas.cs:115-173), got {}",
+        knives.len()
+    );
+    for (i, &vel) in knives.iter().enumerate() {
+        assert!(
+            vel.x > 0.0 && vel.y > 0.0,
+            "spray knife {i} must launch with vx > 0 and vy > 0 (LeeBroxmas.cs:338-351), got {vel:?}"
+        );
+    }
+    assert!(
+        max_drift <= 1.0,
+        "hero must remain frozen in place in the air during spray (tolerance 1 px, LeeBroxmas.cs:325-336), drifted {max_drift:.3} px"
+    );
+    assert_eq!(
+        player_ammo(&mut app),
+        start_ammo - 1,
+        "special ammo must drop by 1 at end of spray (LeeBroxmas.cs:161-172, 272-280)"
+    );
+}
+
+#[test]
+fn lee_broxmas_death_stops_the_spray() {
+    use std::collections::HashSet;
+
+    let mut app = bro_app(42);
+    run_for(&mut app, 0.05, PlayerInput::default());
+    let start_ammo = player_ammo(&mut app);
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+
+    let mut seen: HashSet<Entity> = HashSet::new();
+    // Start spray and run for 0.20 s (12 frames @ 60 fps), then kill Lee Broxmas.
+    for step in 0..12 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                special_just_pressed: step == 0,
+                ..Default::default()
+            },
+        );
+        let mut q = app.world_mut().query::<(Entity, &Bullet)>();
+        for (e, b) in q.iter(app.world()) {
+            if b.def.class == "BroxmasSpecialKnife" {
+                seen.insert(e);
+            }
+        }
+    }
+
+    let count_at_death = seen.len();
+    assert_eq!(
+        player_ammo(&mut app),
+        start_ammo,
+        "ammo must not drop until spray finishes or is stopped by death (LeeBroxmas.cs:161-172, 272-280)"
+    );
+
+    app.world_mut().get_mut::<PlayerLife>(pe).unwrap().dead = true;
+    for _ in 0..35 {
+        step_app(&mut app, PlayerInput::default());
+        let mut q = app.world_mut().query::<(Entity, &Bullet)>();
+        for (e, b) in q.iter(app.world()) {
+            if b.def.class == "BroxmasSpecialKnife" {
+                seen.insert(e);
+            }
+        }
+    }
+
+    assert_eq!(
+        seen.len(),
+        count_at_death,
+        "no additional spray knives may spawn after death (LeeBroxmas.cs:272-293)"
+    );
+    assert!(
+        !seen.is_empty() && seen.len() < 15,
+        "death after 0.2 s must stop the spray before all 15 knives are thrown (LeeBroxmas.cs:272-293), got {}",
+        seen.len()
+    );
+    assert_eq!(
+        player_ammo(&mut app),
+        start_ammo - 1,
+        "death during spray must still spend 1 special ammo (LeeBroxmas.cs:272-293)"
     );
 }

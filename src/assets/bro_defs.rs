@@ -2451,7 +2451,7 @@ pub const BROS: &[BroDef] = &[
             frames: 6,
             draw_w: 16.0,
             draw_h: 16.0,
-            damage: 5,
+            damage: 3,
             range: 0.0,
         },
         avatar: "props/avatar_42.rgba",

@@ -102,7 +102,7 @@ fn next_unit(rng: &mut u32) -> f32 {
     ((*rng >> 8) as f32) / ((1u32 << 24) as f32)
 }
 
-fn spawn_machete(
+pub(crate) fn spawn_machete(
     commands: &mut Commands,
     def: &BroDef,
     sprites: &PlayerSprites,

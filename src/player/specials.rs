@@ -27,7 +27,6 @@ pub enum BroSpecialKind {
     ChainsawRampage,
     BulletReturnZone,
     SummonTwinBro,
-    MacheteFan,
     FlameWall,
     SomersaultRocket,
     SpyGadgets,
@@ -57,7 +56,6 @@ pub fn special_kind(def: &BroDef) -> BroSpecialKind {
         13 => BroSpecialKind::ChainsawRampage,             // Ash: Chainsaw Rampage
         14 => BroSpecialKind::BulletReturnZone, // Anderbro (Nebro): Reflect enemy bullets
         15 => BroSpecialKind::SummonTwinBro,    // Boondock: Billy Connolly twin burst
-        16 | 42 => BroSpecialKind::MacheteFan,  // Brochete (6) & LeeBroxmas (4)
         29 => BroSpecialKind::FlameWall,        // The Brofessional
         22 => BroSpecialKind::SomersaultRocket, // Cherry Broling: Flip + RocketGrenade
         25 => BroSpecialKind::SpyGadgets,       // DoubleBroSeven: 4 cycling gadgets
@@ -2289,46 +2287,6 @@ pub(super) fn execute_special_release(
                         commands, sprites, fb, new_pos, sign,
                     ) {
                         player.special_ammo = player.special_ammo.saturating_add(1);
-                    }
-                }
-                BroSpecialKind::MacheteFan => {
-                    // Brochete (16: authentic `knifeSprayCount = 12` 180-degree fan at 320 px/s!)
-                    // & LeeBroxmas (42: 4-knife spray).
-                    emit_sfx(&mut fb.sfx, Sfx::Melee);
-                    let mdef = bro_defs::ProjectileDef {
-                        class: sdef.class,
-                        sprite: sdef.sprite,
-                        frame_w: sdef.frame_w,
-                        frame_h: sdef.frame_h,
-                        frames: sdef.frames,
-                        draw_w: sdef.draw_w,
-                        draw_h: sdef.draw_h,
-                        damage: sdef.damage.max(5),
-                        life: 0.65,
-                        size: 8.0,
-                        affect_scenery: false,
-                        wide: true,
-                        horizontal: true,
-                        explode_range: 0.0,
-                        gravity: 0.0,
-                        bounce_x: 0.0,
-                        bounce_y: 0.0,
-                        friction: 0.0,
-                        max_penetrations: 4,
-                    };
-                    if def.id == 16 {
-                        for i in 0..12 {
-                            let ang = -0.82 + (i as f32 / 11.0) * 1.64;
-                            let v = Vec2::from_angle(ang).rotate(Vec2::new(sign * 320.0, 0.0));
-                            spawn_special_proj(origin, v, mdef, 4, simage.clone(), true);
-                        }
-                    } else {
-                        // `LeeBroxmas` (42): authentic `knifeSprayCount = 12` at `520 px/s`!
-                        for i in 0..12 {
-                            let ang = -0.68 + (i as f32 / 11.0) * 1.36;
-                            let v = Vec2::from_angle(ang).rotate(Vec2::new(sign * 520.0, 0.0));
-                            spawn_special_proj(origin, v, mdef, 4, simage.clone(), true);
-                        }
                     }
                 }
                 BroSpecialKind::FlameWall => {

@@ -195,7 +195,6 @@ pub fn update_player(
         26 => 0.36, // Brodator: chargeable throwing spear
         33 => 0.95, // TankBro: heavy tank cannon (`fireDelay = 1.1`)
         37 => 0.78, // BurtBrommer: .50 cal elephant gun (`fireDelay = 0.80`)
-        42 => 0.42, // LeeBroxmas: 3-knife throwing burst (`fireDelay = 0.42`)
         _ => {
             if def.fire_rate > 0.0 {
                 def.fire_rate.max(0.033)
@@ -1446,7 +1445,7 @@ pub fn update_player(
                     8 => Vec2::new(player.facing * 700.0, 0.0), // NoisyCricket
                     9 => Vec2::new(player.facing * 300.0, spread_next(&mut rng) * 2.2),
                     14 => Vec2::new(player.facing * 240.0, 0.0), // Anderbro punch
-                    16 | 42 => Vec2::new(player.facing * 270.0, 0.0), // Machete/knife
+                    16 => Vec2::new(player.facing * 270.0, 0.0), // Machete
                     20 => Vec2::new(player.facing * 420.0, spread_next(&mut rng) * 0.8),
                     25 => Vec2::new(player.facing * 320.0, 0.0), // Suppressed PPK
                     29 => Vec2::new(player.facing * 340.0, 0.0), // Brofessional pistol
@@ -1546,9 +1545,7 @@ pub fn update_player(
                 );
             } else if is_plasma {
                 emit_vfx(&mut fb.vfx, VfxEvent::PlasmaTrail { pos: origin });
-            } else if pdef.sprite.is_some()
-                && !matches!(def.id, 5 | 6 | 14 | 16 | 35 | 38 | 39 | 42)
-            {
+            } else if pdef.sprite.is_some() && !matches!(def.id, 5 | 6 | 14 | 16 | 35 | 38 | 39) {
                 emit_vfx(
                     &mut fb.vfx,
                     VfxEvent::MuzzleFlash {
@@ -1557,21 +1554,7 @@ pub fn update_player(
                     },
                 );
             }
-            if def.id == 42 {
-                // `LeeBroxmas.FireWeapon`: throws 3-knife spread (`0, +20, -20`).
-                for vy in [-22.0_f32, 22.0] {
-                    spawn_primary_shot(
-                        &mut commands,
-                        origin,
-                        Vec2::new(player.facing * 270.0, vy),
-                        pdef,
-                        pierce,
-                        image.clone(),
-                        Color::WHITE,
-                        facing_left,
-                    );
-                }
-            } else if matches!(def.id, 3 | 13) {
+            if matches!(def.id, 3 | 13) {
                 // Shotgun bros (`BrodellWalker`, `AshBrolliams`):
                 // authentic 5-pellet cone!
                 let base_spd = 300.0;

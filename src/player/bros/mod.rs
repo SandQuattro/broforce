@@ -48,6 +48,7 @@ pub mod electric_zap;
 pub mod flame_wall;
 pub mod ground_wave;
 pub mod indiana;
+pub mod lee_broxmas;
 pub mod macbrover;
 pub mod punch;
 pub mod rambro;
@@ -395,7 +396,7 @@ pub(crate) struct GunLook {
 /// Returns `true` for bros that reuse the 3-stance `BroBase` combat knife
 /// (`rambro::*_knife_*`).
 pub(crate) fn uses_knife(id: usize) -> bool {
-    matches!(id, 0 | 1 | 18 | 34 | 36 | 41 | 43 | 45 | 46 | 47)
+    matches!(id, 0 | 1 | 18 | 34 | 36 | 41 | 42 | 43 | 45 | 46 | 47)
 }
 
 /// Returns `true` for `BrocSnipes`-lineage combo bros with close-range
@@ -439,6 +440,7 @@ pub(crate) fn input_locked(id: usize, b: &ActiveSpecialBuffs) -> bool {
         30 => broden::input_locked(b),
         31 => brolander::input_locked(b),
         34 => bro_lee::input_locked(b),
+        42 => lee_broxmas::input_locked(b),
         43 => bronnar_jensen::input_locked(b),
         45 => broc_snipes::input_locked(b),
         _ => false,
@@ -488,6 +490,7 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
         34 => bro_lee::run_movement(ctx, run_speed),
         35 => xebro::run_movement(ctx, run_speed),
         40 => desperabro::run_movement(ctx, run_speed),
+        42 => lee_broxmas::run_movement(ctx, run_speed),
         45 => broc_snipes::run_movement(ctx, run_speed),
         _ => Motion::default(),
     }
@@ -512,6 +515,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         36 => demolition_bro::run_primary(ctx),
         40 => desperabro::run_primary(ctx),
         41 => broney_ross::run_primary(ctx),
+        42 => lee_broxmas::run_primary(ctx),
         43 => bronnar_jensen::run_primary(ctx),
         45 => broc_snipes::run_primary(ctx),
         46 => toll_broad::run_primary(ctx),
@@ -550,6 +554,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
         35 => xebro::run_special(ctx),
         40 => desperabro::run_special(ctx),
         41 => broney_ross::run_special(ctx),
+        42 => lee_broxmas::run_special(ctx),
         43 => bronnar_jensen::run_special(ctx),
         45 => broc_snipes::run_special(ctx),
         _ => false,
@@ -617,6 +622,7 @@ pub(crate) fn body_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> O
         36 => demolition_bro::body_look(b, player),
         40 => desperabro::body_look(b),
         41 => broney_ross::body_look(b),
+        42 => lee_broxmas::body_look(b),
         45 => broc_snipes::body_look(b),
         _ => None,
     }
@@ -641,6 +647,7 @@ pub(crate) fn gun_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Op
         36 => Some(demolition_bro::gun_look(b, player)),
         40 => Some(desperabro::gun_look(b, player)),
         41 => Some(broney_ross::gun_look(b, player)),
+        42 => Some(lee_broxmas::gun_look(b, player)),
         43 => Some(bronnar_jensen::gun_look(b, player)),
         45 => Some(broc_snipes::gun_look(b, player)),
         46 => Some(toll_broad::gun_look(b, player)),
@@ -668,6 +675,7 @@ pub(crate) fn run_dead(ctx: &mut BroCtx) {
         36 => demolition_bro::run_dead(ctx),
         40 => desperabro::run_dead(ctx),
         41 => broney_ross::run_dead(ctx),
+        42 => lee_broxmas::run_dead(ctx),
         43 => bronnar_jensen::run_dead(ctx),
         45 => broc_snipes::run_dead(ctx),
         46 => toll_broad::run_dead(ctx),
