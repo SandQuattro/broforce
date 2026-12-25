@@ -202,9 +202,9 @@ pub fn update_special_retriggers(
     b.retriggered_this_frame = false;
     b.rambro_threw_grenade = false;
     let def_id = active_bro.map(|a| a.0.id).unwrap_or(0);
-    // `TestVanDammeAnim.PressHighFiveMelee` -> `ThrowBackGrenade`: knife bros
+    // `TestVanDammeAnim.PressHighFiveMelee` -> `ThrowBackGrenade`: knife/kick bros
     // kick/throw a nearby live grenade within 20 px instead of slashing air.
-    if matches!(def_id, 0 | 1) && input.melee_just_pressed {
+    if matches!(def_id, 0 | 1 | 3) && input.melee_just_pressed {
         let player_info = set
             .p0()
             .single()
@@ -717,11 +717,24 @@ pub fn update_rc_cars(
 }
 
 /// Animates and expires short-lived special VFX sprites (`BrondleFly_teleport`,
-/// `indierope`, twin bro summon).
+/// `indierope`, twin bro summon, and Brodell Walker's Red/White/Blue airstrike lasers).
+#[allow(clippy::type_complexity)]
 pub fn update_teleport_fx(
     mut commands: Commands,
     time: Res<Time>,
-    mut q: Query<(Entity, &mut TeleportFx, &mut Sprite)>,
+    mut q: Query<
+        (Entity, &mut TeleportFx, &mut Sprite),
+        Without<super::bros::brodell::AirstrikeLaserBeam>,
+    >,
+    mut airstrike_lasers: Query<
+        (
+            Entity,
+            &mut super::bros::brodell::AirstrikeLaserBeam,
+            &mut Sprite,
+            &mut Transform,
+        ),
+        Without<TeleportFx>,
+    >,
 ) {
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
     for (entity, mut fx, mut sprite) in &mut q {
@@ -742,6 +755,7 @@ pub fn update_teleport_fx(
             ));
         }
     }
+    super::bros::brodell::tick_airstrike_lasers(&mut commands, &mut airstrike_lasers, dt);
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -768,6 +782,7 @@ pub fn update_grenades(
             Option<&mut super::bros::macbrover::TurkeyLure>,
             Option<&super::bros::broracus::FlameWaveGrenade>,
             Option<&mut super::bros::rambro::RambroFragGrenade>,
+            Option<&mut super::bros::brodell::AirstrikeBeacon>,
         ),
         (
             Without<super::bros::broracus::FlameWaveCloud>,
@@ -793,7 +808,35 @@ pub fn update_grenades(
     }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
     let world = grid.world_size();
-    for (entity, mut g, mut tf, mut sprite, mut turkey, flame_wave_tag, mut rambro_frag) in &mut q {
+    for (
+        entity,
+        mut g,
+        mut tf,
+        mut sprite,
+        mut turkey,
+        flame_wave_tag,
+        mut rambro_frag,
+        mut airstrike_beacon,
+    ) in &mut q
+    {
+        if let Some(beacon) = airstrike_beacon.as_deref_mut() {
+            super::bros::brodell::step_airstrike_beacon(
+                &mut commands,
+                entity,
+                &mut g,
+                beacon,
+                &mut tf,
+                &mut sprite,
+                &grid,
+                sprites.as_deref(),
+                vfx_sprites.as_deref(),
+                &mut mooks,
+                &mut sfx,
+                &mut vfx,
+                dt,
+            );
+            continue;
+        }
         if let Some(frag) = rambro_frag.as_deref_mut() {
             super::bros::rambro::step_frag_grenade(
                 &mut commands,
@@ -2187,6 +2230,10 @@ pub(super) fn execute_special_release(
                         );
                     } else if def.id == 2 {
                         super::bros::broracus::spawn_flame_wave_grenade(
+                            commands, player, sdef, simage, fb, new_pos, sign,
+                        );
+                    } else if def.id == 3 {
+                        super::bros::brodell::spawn_airstrike_beacon(
                             commands, player, sdef, simage, fb, new_pos, sign,
                         );
                     } else {

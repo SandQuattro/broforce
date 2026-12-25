@@ -5159,3 +5159,296 @@ fn brommando_special_fires_5_anchored_drunk_rockets_with_exact_accelerating_weav
         "DrunkRocket weaves vertically and pitches its sprite along velocity"
     );
 }
+
+#[test]
+fn brodell_shotgun_fires_exact_5_pellet_asymmetric_cone_and_ejects_shell() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(*bro_defs::by_id(3).unwrap()));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    {
+        let mut tf = app.world_mut().get_mut::<Transform>(pe).unwrap();
+        tf.translation.x = 64.0;
+        tf.translation.y = 8.0 + SPRITE_OFFSET_Y;
+    }
+
+    step_app(&mut app, PlayerInput::default());
+    let mut shells: Vec<Vec2> = Vec::new();
+    for i in 0..3 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        let mut vr = app.world_mut().resource_mut::<Messages<VfxEvent>>();
+        for ev in vr.drain() {
+            if let VfxEvent::RambroShellCasing { pos, .. } = ev {
+                shells.push(pos);
+            }
+        }
+    }
+
+    let pellets: Vec<(Vec2, i32, f32)> = app
+        .world_mut()
+        .query::<&Bullet>()
+        .iter(app.world())
+        .map(|b| (b.vel, b.def.damage, b.def.life))
+        .collect();
+    assert_eq!(
+        pellets.len(),
+        5,
+        "BrodellWalker.FireWeapon fires exact 5-pellet shotgun blast"
+    );
+    assert!(
+        (pellets[0].0.x - 249.0).abs() < 0.1 && pellets[0].0.y >= 40.0 && pellets[0].0.y <= 75.0,
+        "pellet 1 matches (0.83*300, +40..+75): {:?}",
+        pellets[0].0
+    );
+    assert!(
+        (pellets[1].0.x - 270.0).abs() < 0.1 && pellets[1].0.y >= 2.0 && pellets[1].0.y <= 17.0,
+        "pellet 2 matches (0.90*300, +2..+17): {:?}",
+        pellets[1].0
+    );
+    assert!(
+        (pellets[2].0.x - 270.0).abs() < 0.1 && pellets[2].0.y <= -2.0 && pellets[2].0.y >= -17.0,
+        "pellet 3 matches (0.90*300, -17..-2): {:?}",
+        pellets[2].0
+    );
+    assert!(
+        (pellets[3].0.x - 255.0).abs() < 0.1 && pellets[3].0.y <= -40.0 && pellets[3].0.y >= -75.0,
+        "pellet 4 matches (0.85*300, -75..-40): {:?}",
+        pellets[3].0
+    );
+    assert!(
+        (pellets[4].0.x - 255.0).abs() < 0.1 && pellets[4].0.y >= -50.0 && pellets[4].0.y <= 30.0,
+        "pellet 5 matches (0.85*300, -50..+30): {:?}",
+        pellets[4].0
+    );
+    for (_, dmg, life) in &pellets {
+        assert_eq!(*dmg, 3);
+        assert!((*life - 0.30).abs() < 0.01);
+    }
+    assert_eq!(shells.len(), 1, "shotgun ejects 1 shell per blast");
+    assert!(
+        (shells[0].x - (64.0 + 9.0)).abs() < 0.5 && (shells[0].y - (8.0 + 14.0)).abs() < 0.5,
+        "shotgun shell spawns at (X + 9*dir, Y + 14), got {:?}",
+        shells[0]
+    );
+}
+
+#[test]
+fn brodell_airstrike_beacon_summons_5_diagonal_red_white_blue_missiles_and_burns_ground() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(*bro_defs::by_id(3).unwrap()));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.insert_resource(crate::flow::ScreenFlash::default());
+    app.add_message::<Explosion>();
+    app.add_message::<FlashStun>();
+    app.add_message::<FreezePulse>();
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+    app.add_systems(
+        Update,
+        (
+            update_grenades.after(update_player),
+            update_bullets.after(update_grenades),
+        ),
+    );
+
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    {
+        let mut tf = app.world_mut().get_mut::<Transform>(pe).unwrap();
+        tf.translation.x = 64.0;
+        tf.translation.y = 8.0 + SPRITE_OFFSET_Y;
+    }
+
+    // Throw GrenadeAirstrike beacon.
+    step_app(&mut app, PlayerInput::default());
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    for _ in 0..12 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    let beacon_ent = app
+        .world_mut()
+        .query_filtered::<Entity, With<AirstrikeBeacon>>()
+        .single(app.world())
+        .expect("Brodell throws AirstrikeBeacon");
+
+    // Fast-forward beacon fuse to trigger GrenadeAirstrike.Death():
+    // beacon must NOT explode terrain itself, and must summon 5 diagonal
+    // Red/White/Blue BombardmentRockets + 5 AirstrikeLaserBeams!
+    app.world_mut().get_mut::<Grenade>(beacon_ent).unwrap().life = 0.01;
+    step_app(&mut app, PlayerInput::default());
+
+    let beacon_booms = app
+        .world_mut()
+        .resource_mut::<Messages<Explosion>>()
+        .drain()
+        .count();
+    assert_eq!(
+        beacon_booms, 0,
+        "GrenadeAirstrike beacon itself does not explode terrain"
+    );
+
+    let rockets: Vec<(Vec2, u8)> = app
+        .world_mut()
+        .query::<(&Bullet, &BombardmentRocket)>()
+        .iter(app.world())
+        .map(|(b, r)| (b.vel, r.color_slot))
+        .collect();
+    assert_eq!(
+        rockets.len(),
+        5,
+        "GrenadeAirstrike summons 5 diagonal RocketBombardment missiles"
+    );
+    let slots: Vec<u8> = rockets.iter().map(|(_, s)| *s).collect();
+    assert_eq!(
+        slots,
+        vec![0, 1, 2, 0, 1],
+        "RedWhiteAndBlue cycles Red -> White -> Blue -> Red -> White"
+    );
+    for (vel, _) in &rockets {
+        assert!(
+            vel.x >= 200.0 && vel.x <= 230.0 && (vel.x + vel.y).abs() < 0.01,
+            "airstrike missile dives at 45° (+num, -num) with num in 200..230, got {vel:?}"
+        );
+    }
+    assert_eq!(
+        app.world_mut()
+            .query::<&AirstrikeLaserBeam>()
+            .iter(app.world())
+            .count(),
+        5,
+        "each missile projects a Red/White/Blue targeting laser beam"
+    );
+
+    // Step ~3.5 s so the diagonal missiles descend from offscreen upper-left,
+    // impact the floor (without being prematurely culled!), explode (`28 px` / `10 dmg`),
+    // and ignite `FirePatch` ground flames (`BurnGround_Local`)!
+    let mut impacts = 0usize;
+    for _ in 0..220 {
+        step_app(&mut app, PlayerInput::default());
+        let mut br = app.world_mut().resource_mut::<Messages<Explosion>>();
+        for ev in br.drain() {
+            if (ev.radius - 28.0).abs() < 0.01 && ev.damage == 10 {
+                impacts += 1;
+            }
+        }
+    }
+    assert!(
+        impacts >= 3,
+        "diagonal RocketBombardment missiles survive offscreen descent and impact floor (got {impacts})"
+    );
+    assert!(
+        app.world_mut()
+            .query::<&crate::doodads::FirePatch>()
+            .iter(app.world())
+            .count()
+            >= 3,
+        "RocketBombardment.MakeEffects scorches craters with FirePatch flames"
+    );
+}
+
+#[test]
+fn brodell_chuck_norris_roundhouse_kick_hops_pauses_bursts_and_launches() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(*bro_defs::by_id(3).unwrap()));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut()
+        .entity_mut(pe)
+        .insert(PlayerMelee::default());
+    {
+        let mut tf = app.world_mut().get_mut::<Transform>(pe).unwrap();
+        tf.translation.x = 3.0 * TILE;
+        tf.translation.y = 8.0 + SPRITE_OFFSET_Y;
+    }
+
+    // Dashing roundhouse kick: grounded + moving right -> row 8 cols 24..=31,
+    // frame-2 hop (`yI = 150`), frame-3 pause (`xI = 0`), frame-4 `1.5×` burst,
+    // and 5-damage (350+, +460) ChuckRoundhouseKick hitbox!
+    step_app(&mut app, PlayerInput::default());
+    step_app(
+        &mut app,
+        PlayerInput {
+            move_x: 1.0,
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let rect = app.world().get::<Sprite>(pe).unwrap().rect.unwrap();
+    assert_eq!(rect.min.y, 8.0 * 32.0, "dashing ChuckKick uses row 8");
+    assert!(rect.min.x >= 24.0 * 32.0 && rect.min.x <= 31.0 * 32.0);
+
+    let mut saw_hop = false;
+    let mut saw_pause = false;
+    let mut saw_burst = false;
+    let mut saw_kick_hitbox = false;
+    for _ in 0..35 {
+        step_app(&mut app, PlayerInput::default());
+        let p = app.world().get::<Player>(pe).unwrap();
+        let b = app.world().resource::<ActiveSpecialBuffs>();
+        if p.vel.y > 100.0 {
+            saw_hop = true;
+        }
+        if b.brodell_kick_frame == 3 && p.vel.x.abs() < 1.0 {
+            saw_pause = true;
+        }
+        if b.brodell_kick_frame == 4 && p.vel.x >= 140.0 {
+            saw_burst = true;
+        }
+        if app
+            .world_mut()
+            .query::<&Bullet>()
+            .iter(app.world())
+            .any(|bl| {
+                bl.def.class == "ChuckRoundhouseKick" && bl.def.damage == 5 && bl.vel.y >= 450.0
+            })
+        {
+            saw_kick_hitbox = true;
+        }
+    }
+    assert!(
+        saw_hop,
+        "dashing ChuckKick hops upward (`yI = 150`) on frame 2"
+    );
+    assert!(
+        saw_pause,
+        "NorrisBro frame 3 pauses horizontal speed (`0.125 s`)"
+    );
+    assert!(
+        saw_burst,
+        "NorrisBro frame 4 bursts forward at 1.5x prePauseXI"
+    );
+    assert!(
+        saw_kick_hitbox,
+        "PerformRoundHouseKickAttack spawns 5-dmg (350+, 460) launch hitbox"
+    );
+}

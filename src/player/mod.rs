@@ -109,6 +109,9 @@ pub use bros::brade::BradeAfterimage;
 #[cfg(test)]
 pub use bros::brobocop::BrobocopTargetVisual;
 pub use bros::brobocop::{BrobocopTargeting, update_brobocop_targeting};
+pub use bros::brodell::ChuckKickStance;
+#[cfg(test)]
+pub use bros::brodell::{AirstrikeBeacon, AirstrikeLaserBeam, BombardmentRocket};
 #[cfg(test)]
 pub use bros::broinblack::NoisyCricketState;
 pub use bros::broinblack::{NeuraliserBeam, NeuraliserPulse};
@@ -190,8 +193,8 @@ pub struct ActiveSpecialBuffs {
     pub broracus_melee_counter: f32,
     pub broracus_melee_hit: bool,
     pub broracus_melee_followup: bool,
-    /// `Rambro` (0): authentic 3-stance `BroBase` combat knife (`Standing` row 0
-    /// cols 25..=31, `Dashing`/`Jumping` row 5 cols 17..=23) + live grenade throwback.
+    /// `Rambro` (0) & `Brommando` (1): authentic 3-stance `BroBase` combat knife
+    /// (`Standing` row 0 cols 25..=31, `Dashing`/`Jumping` row 5 cols 17..=23) + throwback.
     pub rambro_knife_active: bool,
     pub rambro_knife_stance: RambroKnifeStance,
     pub rambro_knife_frame: i32,
@@ -200,6 +203,17 @@ pub struct ActiveSpecialBuffs {
     pub rambro_knife_hit: bool,
     pub rambro_knife_hit_terrain: bool,
     pub rambro_threw_grenade: bool,
+    /// `Brodell Walker` (3, `NorrisBro.cs`): Chuck Norris Roundhouse Kick
+    /// (`row 8/9 cols 24..=31`, frame-2 hop, frame-3 dramatic pause, frame-4 `1.5×` burst).
+    pub brodell_kick_active: bool,
+    pub brodell_kick_stance: ChuckKickStance,
+    pub brodell_kick_frame: i32,
+    pub brodell_kick_counter: f32,
+    pub brodell_kick_frame_rate: f32,
+    pub brodell_kick_followup: bool,
+    pub brodell_kick_hit: bool,
+    pub brodell_kick_jumped: bool,
+    pub brodell_kick_pre_vel: Vec2,
     /// `Brade` (6), `Anderbro` (14), `Bronan` (17): melee bullet-deflection window (`Blade.DeflectProjectiles`).
     pub deflect_timer: f32,
     /// `Brommando` (1): anchored staggered 5-rocket `DrunkRocket` barrage (`0.1333 s`).

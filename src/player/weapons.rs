@@ -120,6 +120,7 @@ pub fn update_bullets(
             Option<&mut super::bros::broinblack::NoisyCricketState>,
             Option<&mut super::bros::brommando::BrommandoRocket>,
             Option<&mut super::bros::brommando::DrunkRocketState>,
+            Option<&mut super::bros::brodell::BombardmentRocket>,
         )>,
         Query<&Transform, Or<(With<crate::doodads::Mook>, With<crate::doodads::PureEvil>)>>,
         Query<(&Transform, Option<&PlayerLife>), With<Player>>,
@@ -150,6 +151,7 @@ pub fn update_bullets(
         mut noisy_state,
         mut brommando_rocket,
         mut drunk_state,
+        mut bombardment_rocket,
     ) in &mut set.p0()
     {
         if let Some(sticky) = sachel.as_deref_mut() {
@@ -184,6 +186,16 @@ pub fn update_bullets(
             super::bros::brommando::step_drunk_rocket(
                 &mut bullet,
                 drunk,
+                &mut transform,
+                &mut sprite,
+                prev,
+                &mut vfx,
+                dt,
+            );
+        } else if let Some(bomb) = bombardment_rocket.as_deref_mut() {
+            super::bros::brodell::step_bombardment_rocket(
+                &bullet,
+                bomb,
                 &mut transform,
                 &mut sprite,
                 prev,
@@ -280,6 +292,7 @@ pub fn update_bullets(
             "Rocket"
                 | "DrunkRocket"
                 | "RemoteRocket"
+                | "RocketBombardment"
                 | "RocketTankbro"
                 | "PlasmaBullet"
                 | "NoisyCricket"
@@ -556,12 +569,17 @@ pub fn update_bullets(
         }
         transform.translation.x = next.x;
         transform.translation.y = next.y;
-        let out_of_bounds =
-            next.x < 0.0 || next.y < 0.0 || next.x > world_size.x || next.y > world_size.y;
+        let is_bombardment = bombardment_rocket.is_some();
+        let out_of_bounds = if is_bombardment {
+            next.y < -64.0 || next.x > world_size.x + 128.0
+        } else {
+            next.x < 0.0 || next.y < 0.0 || next.x > world_size.x || next.y > world_size.y
+        };
         if bullet.life <= 0.0 || out_of_bounds || hit_wall {
             if def.explode_range > 0.0 && !out_of_bounds {
+                let impact = wall_hit_pos.unwrap_or(next);
                 let boom = Explosion {
-                    pos: wall_hit_pos.unwrap_or(next),
+                    pos: impact,
                     radius: def.explode_range,
                     damage: def.damage.max(1),
                 };
@@ -571,6 +589,9 @@ pub fn update_bullets(
                     nb.write(NoisyExplosion(boom));
                 } else {
                     booms.write(boom);
+                }
+                if is_bombardment {
+                    super::bros::brodell::on_bombardment_impact(&mut commands, impact, &mut vfx);
                 }
             }
             commands.entity(entity).try_despawn();

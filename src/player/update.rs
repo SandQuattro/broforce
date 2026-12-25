@@ -13,8 +13,8 @@ use crate::terrain::{
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::bros::{
-    anderbro, ash, brade, brobocop, broinblack, brominator, brommando, broracus, dredd, indiana,
-    macbrover, rambro,
+    anderbro, ash, brade, brobocop, brodell, broinblack, brominator, brommando, broracus, dredd,
+    indiana, macbrover, rambro,
 };
 use super::movement::*;
 use super::specials::execute_special_release;
@@ -95,7 +95,7 @@ pub fn update_player(
     // bro's original C# `UseFire()` (`Assembly-CSharp.dll`).
     let fire_rate = match def.id {
         1 => brommando::RPG_FIRE_CADENCE, // Brommando: fireDelay 0.60 + fireRate 0.10
-        3 => 0.30,  // BrodellWalker: fireDelay 0.20 + fireRate 0.10 (pump shotgun!)
+        3 => brodell::SHOTGUN_CADENCE,    // BrodellWalker: fireDelay 0.20 + fireRate 0.10
         5 => 0.50,  // MacBrover: fireDelay 0.30 + fireRate 0.20 (sticky dynamite!)
         7 => 0.27,  // BroDredd: fireDelay 0.10 + fireRate 0.17 (Lawgiver!)
         8 => 0.30,  // BroInBlack: fireDelay 0.20 + fireRate 0.10 (Noisy Cricket!)
@@ -172,7 +172,7 @@ pub fn update_player(
             && !player.on_ladder
             && player.wall_dir == 0
         {
-            let threw_grenade = matches!(def.id, 0 | 1)
+            let threw_grenade = matches!(def.id, 0 | 1 | 3)
                 && fb
                     .buffs
                     .as_deref_mut()
@@ -182,6 +182,9 @@ pub fn update_player(
                 m.cooldown = 0.14;
             } else if matches!(def.id, 0 | 1) && fb.buffs.is_some() {
                 rambro::start_knife_melee(&player, &input, &mut fb);
+                m.cooldown = 0.0;
+            } else if def.id == 3 && fb.buffs.is_some() {
+                brodell::start_roundhouse_kick(&player, &input, &mut fb);
                 m.cooldown = 0.0;
             } else if def.id == 2 {
                 broracus::start_custom_melee(&player, &mut fb);
@@ -229,7 +232,7 @@ pub fn update_player(
         def.id == 11 && fb.buffs.as_deref().is_some_and(|b| b.brobocop_melee_active);
     let broracus_melee_active =
         def.id == 2 && fb.buffs.as_deref().is_some_and(|b| b.broracus_melee_active);
-    // `TestVanDammeAnim.UseFire`: pressing Fire cancels BroBase knife melee immediately.
+    // `TestVanDammeAnim.UseFire`: pressing Fire cancels BroBase knife/kick melee immediately.
     if matches!(def.id, 0 | 1)
         && input.fire_held
         && !player.on_ladder
@@ -240,8 +243,20 @@ pub fn update_player(
     {
         rambro::cancel_knife_melee(b);
     }
+    if def.id == 3
+        && input.fire_held
+        && !player.on_ladder
+        && player.wall_dir == 0
+        && !player.using_special
+        && let Some(b) = fb.buffs.as_deref_mut()
+        && b.brodell_kick_active
+    {
+        brodell::cancel_roundhouse_kick(b);
+    }
     let rambro_knife_active =
         matches!(def.id, 0 | 1) && fb.buffs.as_deref().is_some_and(|b| b.rambro_knife_active);
+    let brodell_kick_active =
+        def.id == 3 && fb.buffs.as_deref().is_some_and(|b| b.brodell_kick_active);
     let melee_active = melee.as_deref().is_some_and(|m| m.timer > 0.0)
         || dredd_tazer_active
         || brade_knife_active
@@ -249,7 +264,8 @@ pub fn update_player(
         || brominator_melee_active
         || brobocop_melee_active
         || broracus_melee_active
-        || rambro_knife_active;
+        || rambro_knife_active
+        || brodell_kick_active;
 
     // --- Frame counter (TestVanDammeAnim.Update). ---
     player.frame_counter += t;
@@ -275,6 +291,11 @@ pub fn update_player(
             .buffs
             .as_deref()
             .is_some_and(|b| b.rambro_knife_stance != RambroKnifeStance::Jumping);
+    let brodell_kick_locks_move = brodell_kick_active
+        && fb
+            .buffs
+            .as_deref()
+            .is_some_and(|b| b.brodell_kick_stance != ChuckKickStance::Jumping);
     let (move_x, run_speed) = if def.id == 13 && rampage_on {
         ash::rampage_move_and_speed(player.facing, input.move_x, def.speed)
     } else if remote_steering
@@ -285,6 +306,7 @@ pub fn update_player(
         || brobocop_melee_active
         || broracus_melee_active
         || rambro_knife_locks_move
+        || brodell_kick_locks_move
     {
         (0.0, run_speed)
     } else {
@@ -685,6 +707,8 @@ pub fn update_player(
             broracus::apply_melee_dash(&mut player, b, run_speed);
         } else if rambro_knife_active && let Some(b) = fb.buffs.as_deref_mut() {
             rambro::apply_knife_movement(&mut player, b, run_speed);
+        } else if brodell_kick_active && let Some(b) = fb.buffs.as_deref_mut() {
+            brodell::apply_roundhouse_movement(&mut player, b, run_speed);
         }
 
         // --- Swept AABB move & collide against terrain grid + one-way platforms. ---
@@ -1076,6 +1100,19 @@ pub fn update_player(
 
             if def.id == 1 {
                 brommando::fire_rpg(&mut commands, &mut player, &def, &sprites, &mut fb, new_pos);
+                continue;
+            }
+
+            if def.id == 3 {
+                brodell::fire_shotgun(
+                    &mut commands,
+                    &mut player,
+                    &def,
+                    &sprites,
+                    &mut fb,
+                    &mut rng,
+                    new_pos,
+                );
                 continue;
             }
 
@@ -1506,6 +1543,18 @@ pub fn update_player(
         rambro::tick_knife_melee(&mut commands, &player, &mut grid, &mut fb, new_pos, t);
     }
 
+    if def.id == 3 {
+        brodell::tick_roundhouse_kick(
+            &mut commands,
+            &mut player,
+            &mut grid,
+            &mut fb,
+            &input,
+            new_pos,
+            t,
+        );
+    }
+
     if def.id == 2 {
         broracus::tick_custom_melee(&mut commands, &player, &mut grid, &mut fb, new_pos, t);
     }
@@ -1723,6 +1772,11 @@ pub fn update_player(
         && b.rambro_knife_active
     {
         rambro::knife_body_frame(b)
+    } else if def.id == 3
+        && let Some(b) = fb.buffs.as_deref()
+        && b.brodell_kick_active
+    {
+        brodell::roundhouse_body_frame(b)
     } else if dredd_tazer_active && let Some(b) = fb.buffs.as_deref() {
         dredd::tazer_body_frame(b)
     } else if let Some(m) = melee.as_deref()
