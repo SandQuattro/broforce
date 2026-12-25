@@ -418,6 +418,7 @@ fn setup(
     commands.insert_resource(terrain_art);
     commands.insert_resource(rambro);
     commands.insert_resource(ActiveBroDef(bro_def));
+    commands.insert_resource(player::BroUnlocks::new_with_starting(bro_def.id));
     commands.insert_resource(PlayerLives(1));
     commands.insert_resource(PendingBroSwitch::default());
     commands.insert_resource(CutsceneQueue(

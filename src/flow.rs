@@ -20,7 +20,7 @@ use crate::hud::spawn_hud;
 use crate::intro::{GoClips, spawn_intro};
 use crate::level::{CampaignState, LevelData, load_mission_level};
 use crate::parallax::{ParallaxCamera, ParallaxXOffset, spawn_background};
-use crate::player::{ActiveBroDef, PendingBroSwitch, PlayerLives, next_bro_def, spawn_player};
+use crate::player::{ActiveBroDef, BroUnlocks, PendingBroSwitch, PlayerLives, spawn_player};
 use crate::vfx::{CameraShake, VfxEvent};
 
 use crate::terrain::{TerrainGrid, TerrainHealth, spawn_terrain};
@@ -164,6 +164,7 @@ pub struct RestartAssets<'w> {
 pub struct RestartState<'w> {
     pub fail: ResMut<'w, MissionFail>,
     pub active: ResMut<'w, ActiveBroDef>,
+    pub unlocks: Option<ResMut<'w, BroUnlocks>>,
     pub lives: ResMut<'w, PlayerLives>,
     pub pending: ResMut<'w, PendingBroSwitch>,
     pub cutscene_queue: ResMut<'w, CutsceneQueue>,
@@ -239,9 +240,14 @@ pub fn restart_level(
     assets.hitstop.timer = 0.0;
     state.dirty.0 = false;
     let next = if std::mem::take(&mut state.menu.keep_bro_on_restart) {
+        if let Some(u) = state.unlocks.as_deref_mut() {
+            u.ensure_unlocked(state.active.0.id);
+        }
         state.active.0
+    } else if let Some(u) = state.unlocks.as_deref_mut() {
+        u.select_next_bro(state.active.0.id, false).0
     } else {
-        next_bro_def(state.active.0)
+        state.active.0
     };
     state.active.0 = next;
     *assets.sprites = PlayerSprites::load(&root, &mut assets.images, &next);

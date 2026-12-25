@@ -20,8 +20,8 @@ use crate::hud::HudLivesText;
 use crate::level::{Doodad, LevelData};
 use crate::parallax::TILE;
 use crate::player::{
-    ActiveBroDef, PendingBroSwitch, Player, PlayerIntro, PlayerLife, PlayerLives, SPRITE_OFFSET_Y,
-    next_bro_def, reset_to_spawn,
+    ActiveBroDef, BroUnlocks, PendingBroSwitch, Player, PlayerIntro, PlayerLife, PlayerLives,
+    SPRITE_OFFSET_Y, next_bro_def, reset_to_spawn,
 };
 use crate::terrain::{
     TerrainGrid, collides_solid_centered, move_and_collide, standing_on_solid, sweep_solid_centered,
@@ -2611,6 +2611,7 @@ pub fn update_rescue(
     hud_sprites: ResMut<HudSprites>,
     mut lives_text: Query<&mut Sprite, (With<HudLivesText>, Without<Rescue>)>,
     mut pending: ResMut<PendingBroSwitch>,
+    mut unlocks: Option<ResMut<BroUnlocks>>,
     mut cutscene_queue: ResMut<CutsceneQueue>,
     mut seen_intros: ResMut<SeenIntros>,
 ) {
@@ -2706,16 +2707,24 @@ pub fn update_rescue(
                             text.image = handle.clone();
                         }
                     }
-                    // Swap in place to the next bro in the roster and play
-                    // their BroIntroRoot cutscene the first time they join.
+                    // `HeroController.SwapBro` + `HeroUnlockController.FreeBro` /
+                    // `CheckFreedBrosUnlocks(announce: true)`: unlock new bros
+                    // at original rescue thresholds, swap in place, and play
+                    // `BroIntroRoot` only for newly unlocked bros.
                     let cur = pending
                         .0
                         .or_else(|| active.as_ref().map(|a| a.0))
                         .unwrap_or(crate::assets::bro_defs::BROS[0]);
-                    let next = next_bro_def(cur);
+                    let (next, play_intro) = if let Some(u) = unlocks.as_deref_mut() {
+                        u.free_bro();
+                        u.select_next_bro(cur.id, true)
+                    } else {
+                        (next_bro_def(cur), true)
+                    };
                     pending.0 = Some(next);
                     pending.1 = false;
-                    if let Some(slot) = seen_intros.0.get_mut(next.id)
+                    if play_intro
+                        && let Some(slot) = seen_intros.0.get_mut(next.id)
                         && !*slot
                         && crate::assets::bro_intros::by_id(next.id).is_some()
                     {
@@ -4044,6 +4053,7 @@ mod tests {
         app.insert_resource(images);
         app.insert_resource(hud);
         app.insert_resource(ActiveBroDef(def0));
+        app.insert_resource(BroUnlocks::default());
         app.insert_resource(PlayerLives(2));
         app.insert_resource(PendingBroSwitch::default());
         app.insert_resource(CutsceneQueue::default());
@@ -4156,14 +4166,46 @@ mod tests {
             normal_avatar
         );
         let next = app.world().resource::<PendingBroSwitch>().0;
+        // Before freeing any cage, only Rambro (id 0) is unlocked, so death
+        // respawns as Rambro with no intro cutscene (`Player.RespawnBro(false)`).
         assert_eq!(
             next.map(|d| d.id),
-            Some(crate::assets::bro_defs::BROS[1].id)
+            Some(crate::assets::bro_defs::BROS[0].id)
         );
-        assert_eq!(
-            app.world().resource::<CutsceneQueue>().0,
-            Some(crate::assets::bro_defs::BROS[1].id)
-        );
+        assert_eq!(app.world().resource::<CutsceneQueue>().0, None);
+    }
+
+    #[test]
+    fn bro_unlocks_match_original_rescue_progression_and_death_pool() {
+        let mut unlocks = BroUnlocks::default();
+        // Start: only Rambro (0) is unlocked; dying respawns Rambro, no intro.
+        let (b0, intro0) = unlocks.select_next_bro(0, false);
+        assert_eq!((b0.id, intro0), (0, false));
+
+        // 1st rescue (`freed_bros = 1`): unlocks Brommando (1) + plays intro.
+        unlocks.free_bro();
+        let (b1, intro1) = unlocks.select_next_bro(0, true);
+        assert_eq!(b1.id, 1);
+        assert!(intro1);
+
+        // Dying as Brommando respawns strictly from unlocked pool {0, 1} -> Rambro (0),
+        // never an unopened bro like B.A. Broracus (2), and plays no intro.
+        let (respawn, intro_r) = unlocks.select_next_bro(1, false);
+        assert_eq!(respawn.id, 0);
+        assert!(!intro_r);
+
+        // 2nd rescue (`freed_bros = 2`, below threshold 3): no new bro unlocked,
+        // swaps within unlocked pool {0, 1} without intro.
+        unlocks.free_bro();
+        let (b2, intro2) = unlocks.select_next_bro(0, true);
+        assert_eq!(b2.id, 1);
+        assert!(!intro2);
+
+        // 3rd rescue (`freed_bros = 3`): unlocks B.A. Broracus (2) + plays intro.
+        unlocks.free_bro();
+        let (b3, intro3) = unlocks.select_next_bro(1, true);
+        assert_eq!(b3.id, 2);
+        assert!(intro3);
     }
 
     #[test]
@@ -5117,6 +5159,7 @@ mod tests {
         app.insert_resource(doodads);
         app.insert_resource(hud);
         app.insert_resource(ActiveBroDef(crate::assets::bro_defs::BROS[0]));
+        app.insert_resource(BroUnlocks::default());
         app.insert_resource(PlayerLives(1));
         app.insert_resource(PendingBroSwitch::default());
         app.insert_resource(CutsceneQueue::default());
