@@ -27,7 +27,6 @@ pub enum BroSpecialKind {
     ChainsawRampage,
     BulletReturnZone,
     SummonTwinBro,
-    SomersaultRocket,
     SpyGadgets,
     JetpackBlastOff,
     Chakram,
@@ -54,7 +53,6 @@ pub fn special_kind(def: &BroDef) -> BroSpecialKind {
         13 => BroSpecialKind::ChainsawRampage,             // Ash: Chainsaw Rampage
         14 => BroSpecialKind::BulletReturnZone, // Anderbro (Nebro): Reflect enemy bullets
         15 => BroSpecialKind::SummonTwinBro,    // Boondock: Billy Connolly twin burst
-        22 => BroSpecialKind::SomersaultRocket, // Cherry Broling: Flip + RocketGrenade
         25 => BroSpecialKind::SpyGadgets,       // DoubleBroSeven: 4 cycling gadgets
         27 => BroSpecialKind::JetpackBlastOff,  // Brocketeer: Jetpack + FlameWall
         35 => BroSpecialKind::Chakram,          // Xebro: Chakram boomerang
@@ -2358,47 +2356,6 @@ pub(super) fn execute_special_release(
                         commands, sprites, fb, new_pos, sign,
                     ) {
                         player.special_ammo = player.special_ammo.saturating_add(1);
-                    }
-                }
-                BroSpecialKind::SomersaultRocket => {
-                    // Cherry Broling (22): invulnerable somersault + 2 RocketGrenades!
-                    emit_sfx(&mut fb.sfx, Sfx::Rocket);
-                    player.vel.y = 260.0;
-                    player.vel.x = -sign * 80.0;
-                    player.grounded = false;
-                    if let Some(l) = life {
-                        l.invuln = l.invuln.max(0.55);
-                    }
-                    let rdef = bro_defs::ProjectileDef {
-                        class: "Rocket",
-                        sprite: sdef.sprite,
-                        frame_w: sdef.frame_w,
-                        frame_h: sdef.frame_h,
-                        frames: sdef.frames,
-                        draw_w: sdef.draw_w,
-                        draw_h: sdef.draw_h,
-                        damage: sdef.damage.max(15),
-                        life: 0.75,
-                        size: 8.0,
-                        affect_scenery: true,
-                        wide: false,
-                        horizontal: false,
-                        explode_range: sdef.range.max(48.0),
-                        gravity: 0.0,
-                        bounce_x: 0.0,
-                        bounce_y: 0.0,
-                        friction: 0.0,
-                        max_penetrations: 0,
-                    };
-                    for (vx, vy) in [(sign * 220.0, -180.0), (sign * 120.0, -240.0)] {
-                        spawn_special_proj(
-                            origin,
-                            Vec2::new(vx, vy),
-                            rdef,
-                            1,
-                            simage.clone(),
-                            true,
-                        );
                     }
                 }
                 BroSpecialKind::SpyGadgets => {

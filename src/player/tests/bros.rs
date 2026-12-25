@@ -295,7 +295,8 @@ fn late_roster_audit_parity_21_to_47() {
     assert_eq!(b21[0].def.explode_range, 40.0);
     assert!(sfx21.contains(&Sfx::Cannon));
 
-    // 2) CherryBroling (id=22): mid-air leg machine-gun fires DOWNWARD & hovers!
+    // 2) CherryBroling (id=22): mid-air leg machine-gun fires downward at
+    //    `fireDownDirection = (0, -370)` + `0.33 * yI` and hovers (`CherryBroling.cs:276-293, 320`).
     let mut app22 = flat_test_app();
     app22.insert_resource(ActiveBroDef(bro_defs::BROS[22]));
     app22.insert_resource(ActiveSpecialBuffs::default());
@@ -327,8 +328,8 @@ fn late_roster_audit_parity_21_to_47() {
             .world_mut()
             .query::<&Bullet>()
             .iter(app22.world())
-            .any(|b| b.vel.y <= -350.0),
-        "Cherry fires prosthetic leg machine-gun downward in mid-air"
+            .any(|b| b.vel.y <= -350.0 && b.def.damage == 2),
+        "Cherry fires prosthetic leg machine-gun downward in mid-air (CherryBroling.cs:276-293, 320; CherryBroling.prefab projectile damage=2)"
     );
 
     // 3) Brodator (id=26): hold Fire >= 0.5 s charges high-velocity skewering spear!
@@ -7523,6 +7524,7 @@ fn clear_modes_resets_late_roster_state() {
     use crate::player::bros::broney_ross::BroneyRossState;
     use crate::player::bros::broniversal::BroniversalState;
     use crate::player::bros::bronnar_jensen::{BronnarJensenState, DriveInput};
+    use crate::player::bros::cherry::CherryState;
     use crate::player::bros::demolition_bro::DemolitionBroState;
     use crate::player::bros::desperabro::{DesperabroState, MeleeStance};
     use crate::player::bros::dirty_brory::DirtyBroryState;
@@ -7778,6 +7780,29 @@ fn clear_modes_resets_late_roster_state() {
             flip_frame: Some(7),
             flip_counter: 0.01,
         },
+        cherry: CherryState {
+            aim: Vec2::new(-160.0, -330.0),
+            fire_counter: 0.05,
+            fire_delay: 0.1,
+            gun_frame: 3,
+            gun_counter: 0.02,
+            hover_sin: 1.2,
+            boost_time: 0.8,
+            flip_frame: Some(4),
+            flip_counter: 0.02,
+            kick_frame: Some(9),
+            kick_counter: 0.01,
+            kick_hit: true,
+            kick_jumping: true,
+            kick_facing: -1.0,
+            kick_target_x: Some(80.0),
+            kick_followup: true,
+            kick_played_miss: true,
+            was_grounded: true,
+            prev_vel_x: 110.0,
+            prev_facing: -1.0,
+            holding_down_ground: true,
+        },
         van_damme_kick: VanDammeKickState {
             active: true,
             frame: 5,
@@ -7972,6 +7997,8 @@ fn clear_modes_resets_late_roster_state() {
     assert_eq!(buffs.time_bro, TimeBroState::default());
     assert_eq!(buffs.broniversal, BroniversalState::default());
     assert_eq!(buffs.broddock, BroddockState::default());
+    assert_eq!(buffs.cherry, CherryState::default());
+    assert_eq!(buffs.cherry.aim, Vec2::new(0.0, -370.0));
     assert_eq!(buffs.van_damme_kick, VanDammeKickState::default());
     assert_eq!(buffs.bro_max, BroMaxState::default());
     assert_eq!(buffs.the_brode, TheBrodeState::default());
@@ -13508,5 +13535,220 @@ fn brofessional_teleport_does_not_pass_a_thick_wall() {
                 .get::<crate::doodads::Mook>(mook_pass)
                 .is_none_or(|m| !m.alive),
         "Mook behind a 3-cell wall must be killed by Brofessional's stab (TheBrofessional.cs:281, 540)"
+    );
+}
+
+#[test]
+fn cherry_fires_down_in_the_air_and_hovers() {
+    use std::collections::HashSet;
+
+    let mut app_fire = bro_app(22);
+    let mut app_fall = bro_app(22);
+    run_for(&mut app_fire, 0.05, PlayerInput::default());
+    run_for(&mut app_fall, 0.05, PlayerInput::default());
+
+    let jump = PlayerInput {
+        jump_just_pressed: true,
+        jump_button_just_pressed: true,
+        jump_held: true,
+        ..Default::default()
+    };
+    run_for(&mut app_fire, 0.24, jump);
+    run_for(&mut app_fall, 0.24, jump);
+    run_for(&mut app_fire, 0.06, PlayerInput::default());
+    run_for(&mut app_fall, 0.06, PlayerInput::default());
+
+    let (start_pos, _, _) = player_state(&mut app_fire);
+    assert!(
+        start_pos.y >= 48.0,
+        "Cherry should start >= 40 px above the floor (Y=8), got {}",
+        start_pos.y
+    );
+
+    let mut seen: HashSet<Entity> = HashSet::new();
+    let mut bullet_vys: Vec<f32> = Vec::new();
+    for i in 0..60 {
+        step_app(
+            &mut app_fire,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        let mut q = app_fire
+            .world_mut()
+            .query_filtered::<(Entity, &Bullet), Without<StrikeBox>>();
+        for (e, b) in q.iter(app_fire.world()) {
+            if seen.insert(e) {
+                bullet_vys.push(b.vel.y);
+            }
+        }
+    }
+    run_for(&mut app_fall, 1.0, PlayerInput::default());
+
+    assert!(
+        bullet_vys.len() >= 8,
+        "expected sustained downward burst over 1 s at fireRate 0.0925 s, got {} bullets (CherryBroling.cs:153-165)",
+        bullet_vys.len()
+    );
+    assert!(
+        bullet_vys.iter().all(|&vy| vy < -300.0),
+        "every mid-air Cherry bullet must have vy < -300, got {bullet_vys:?} (CherryBroling.cs:276-280, 320)"
+    );
+    let (fire_pos, _, _) = player_state(&mut app_fire);
+    let (fall_pos, _, _) = player_state(&mut app_fall);
+    assert!(
+        fire_pos.y >= fall_pos.y + 20.0,
+        "Cherry hovering with Fire held must end >= 20 px higher than without Fire: fire_y={} fall_y={} (CherryBroling.cs:281-293)",
+        fire_pos.y,
+        fall_pos.y
+    );
+
+    // On the floor with Down held, bullets fire horizontally at vx = 400 * dir
+    // and Left/Right are ignored while firing (`CherryBroling.cs:146, 233-235`).
+    let mut app_down = bro_app(22);
+    run_for(&mut app_down, 0.05, PlayerInput::default());
+    let mut down_vxs: Vec<f32> = Vec::new();
+    let mut down_seen: HashSet<Entity> = HashSet::new();
+    for i in 0..15 {
+        step_app(
+            &mut app_down,
+            PlayerInput {
+                move_y: -1.0,
+                move_x: -1.0,
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        let mut q = app_down
+            .world_mut()
+            .query_filtered::<(Entity, &Bullet), Without<StrikeBox>>();
+        for (e, b) in q.iter(app_down.world()) {
+            if down_seen.insert(e) {
+                down_vxs.push(b.vel.x);
+            }
+        }
+    }
+    assert!(
+        !down_vxs.is_empty(),
+        "Cherry grounded with Down + Fire must fire bullets (CherryBroling.cs:233-235)"
+    );
+    assert!(
+        down_vxs.iter().all(|&vx| (vx - 400.0).abs() < 1e-2),
+        "Cherry grounded with Down held must fire bullets with vx == 400 (ignoring Left/Right), got {down_vxs:?} (CherryBroling.cs:146, 235)"
+    );
+}
+
+#[test]
+fn cherry_special_fires_rocket_and_somersaults() {
+    let mut app = bro_app(22);
+    let mut app_ref = bro_app(22);
+    run_for(&mut app, 0.05, PlayerInput::default());
+    run_for(&mut app_ref, 0.05, PlayerInput::default());
+
+    let jump = PlayerInput {
+        jump_just_pressed: true,
+        jump_button_just_pressed: true,
+        jump_held: true,
+        ..Default::default()
+    };
+    run_for(&mut app, 0.22, jump);
+    run_for(&mut app_ref, 0.22, jump);
+
+    let ammo_before = player_ammo(&mut app);
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    step_app(&mut app_ref, PlayerInput::default());
+
+    assert_eq!(
+        player_ammo(&mut app),
+        ammo_before - 1,
+        "Cherry special must spend 1 ammo (CherryBroling.cs:377)"
+    );
+
+    let rockets: Vec<Bullet> = bullets(&mut app)
+        .into_iter()
+        .map(|(b, _)| b)
+        .filter(|b| b.def.class == "Rocket")
+        .collect();
+    assert_eq!(
+        rockets.len(),
+        1,
+        "Cherry special must fire exactly 1 Rocket bullet (CherryBroling.cs:400)"
+    );
+    assert!(
+        (rockets[0].vel.y - (-444.0)).abs() <= 5.0,
+        "Cherry Rocket must have vy == -444 (±5), got {} (CherryBroling.cs:400)",
+        rockets[0].vel.y
+    );
+
+    let (p_after, _) = player_full(&mut app);
+    let (p_ref, _) = player_full(&mut app_ref);
+    let vy_growth = p_after.vel.y - p_ref.vel.y;
+    assert!(
+        (vy_growth - 185.0).abs() <= 1.0,
+        "Cherry vy must grow by 185 (-0.5 * -370), got delta {} (CherryBroling.cs:397)",
+        vy_growth
+    );
+
+    let body_rect = app
+        .world_mut()
+        .query_filtered::<&Sprite, (With<Player>, Without<GunVisual>)>()
+        .single(app.world())
+        .unwrap()
+        .rect
+        .expect("Cherry body sprite rect");
+    let body_row = (body_rect.min.y / BODY_SIZE).round() as usize;
+    assert_eq!(
+        body_row, 7,
+        "Cherry special somersault must render body row 7 (CherryBroling.cs:360)"
+    );
+}
+
+#[test]
+fn cherry_knife_kick_bounces_off_a_mook() {
+    let mut app = bro_app(22);
+    run_for(&mut app, 0.05, PlayerInput::default());
+    let (start_pos, _, _) = player_state(&mut app);
+    let mook = spawn_mook(&mut app, Vec2::new(start_pos.x + 16.0, 8.0), 8);
+    // Prime StrikeHits.enemies with the heavy Mook.
+    step_app(&mut app, PlayerInput::default());
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+
+    let mut max_vy = f32::NEG_INFINITY;
+    for _ in 0..30 {
+        step_app(&mut app, PlayerInput::default());
+        let (p, _) = player_full(&mut app);
+        if p.vel.y > max_vy {
+            max_vy = p.vel.y;
+        }
+    }
+
+    assert!(
+        app.world().get_entity(mook).is_err()
+            || app
+                .world()
+                .get::<crate::doodads::Mook>(mook)
+                .is_none_or(|m| !m.alive),
+        "heavy Mook (hp 8) at +16 px must die from one Cherry knife-kick (CherryBroling.cs:425)"
+    );
+    assert!(
+        (max_vy - 400.0).abs() <= 1.0,
+        "Cherry knife-kick hit must bounce hero with vy == 400, got max_vy={} (CherryBroling.cs:433)",
+        max_vy
     );
 }

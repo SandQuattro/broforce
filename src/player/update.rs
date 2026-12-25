@@ -1374,34 +1374,26 @@ pub fn update_player(
             }
 
             let image = sprites.projectile.clone();
-            let cherry_air_hover = def.id == 22 && !player.grounded;
-            let bullet_vel = if cherry_air_hover {
-                // `CherryBroling.UseFire`: mid-air prosthetic leg machine-gun
-                // aims downward (`(0, -370)` or angled `(±240, -300)`) and
-                // hovers Cherry upward on recoil!
-                Vec2::new(input.move_x * 240.0 + spread_next(&mut rng) * 1.4, -370.0)
-            } else {
-                match def.id {
-                    1 => Vec2::new(player.facing * 150.0, 0.0), // Brommando RPG
-                    3 | 13 => Vec2::new(player.facing * 300.0, spread_next(&mut rng) * 0.5),
-                    4 => Vec2::new(player.facing * 450.0, spread_next(&mut rng) * 1.4),
-                    5 => Vec2::new(player.facing * 100.0 + player.vel.x * 0.7, 105.0),
-                    6 => Vec2::new(player.facing * 250.0, 0.0),
-                    7 => Vec2::new(player.facing * 320.0, spread_next(&mut rng) * 0.5),
-                    8 => Vec2::new(player.facing * 700.0, 0.0), // NoisyCricket
-                    9 => Vec2::new(player.facing * 300.0, spread_next(&mut rng) * 2.2),
-                    14 => Vec2::new(player.facing * 240.0, 0.0), // Anderbro punch
-                    16 => Vec2::new(player.facing * 270.0, 0.0), // Machete
-                    20 => Vec2::new(player.facing * 420.0, spread_next(&mut rng) * 0.8),
-                    25 => Vec2::new(player.facing * 320.0, 0.0), // Suppressed PPK
-                    33 => Vec2::new(player.facing * 280.0, 0.0), // Tank Bro cannon
-                    37 => Vec2::new(player.facing * 1100.0, 0.0), // Burt .50 cal
-                    38 => Vec2::new(
-                        player.facing * 165.0 + player.vel.x * 0.6,
-                        55.0 + spread_next(&mut rng) * 0.8,
-                    ),
-                    _ => Vec2::new(player.facing * BULLET_SPEED, spread_next(&mut rng) * 1.35),
-                }
+            let bullet_vel = match def.id {
+                1 => Vec2::new(player.facing * 150.0, 0.0), // Brommando RPG
+                3 | 13 => Vec2::new(player.facing * 300.0, spread_next(&mut rng) * 0.5),
+                4 => Vec2::new(player.facing * 450.0, spread_next(&mut rng) * 1.4),
+                5 => Vec2::new(player.facing * 100.0 + player.vel.x * 0.7, 105.0),
+                6 => Vec2::new(player.facing * 250.0, 0.0),
+                7 => Vec2::new(player.facing * 320.0, spread_next(&mut rng) * 0.5),
+                8 => Vec2::new(player.facing * 700.0, 0.0), // NoisyCricket
+                9 => Vec2::new(player.facing * 300.0, spread_next(&mut rng) * 2.2),
+                14 => Vec2::new(player.facing * 240.0, 0.0), // Anderbro punch
+                16 => Vec2::new(player.facing * 270.0, 0.0), // Machete
+                20 => Vec2::new(player.facing * 420.0, spread_next(&mut rng) * 0.8),
+                25 => Vec2::new(player.facing * 320.0, 0.0), // Suppressed PPK
+                33 => Vec2::new(player.facing * 280.0, 0.0), // Tank Bro cannon
+                37 => Vec2::new(player.facing * 1100.0, 0.0), // Burt .50 cal
+                38 => Vec2::new(
+                    player.facing * 165.0 + player.vel.x * 0.6,
+                    55.0 + spread_next(&mut rng) * 0.8,
+                ),
+                _ => Vec2::new(player.facing * BULLET_SPEED, spread_next(&mut rng) * 1.35),
             };
             let pierce = match pdef.class {
                 "BulletSnakeBroskin" | "BulletShockWave" | "None" => {
@@ -1418,8 +1410,6 @@ pub fn update_player(
             };
             let (spawn_pos, vel, color) = if is_noisy || is_plasma || def.id == 14 {
                 (origin, bullet_vel, Color::NONE)
-            } else if cherry_air_hover {
-                (new_pos + Vec2::new(0.0, 2.0), bullet_vel, Color::WHITE)
             } else if pdef.sprite.is_some() {
                 (origin, bullet_vel, Color::WHITE)
             } else {
@@ -1445,8 +1435,6 @@ pub fn update_player(
                 player.vel.y = (player.vel.y + 150.0).min(260.0);
                 player.vel.x = (player.vel.x - player.facing * 185.0).clamp(-260.0, 260.0);
                 player.grounded = false;
-            } else if cherry_air_hover {
-                player.vel.y = (player.vel.y + 48.0).min(175.0);
             } else if def.id == 37 {
                 // Burt Brommer `.50 cal` Elephant Gun massive kickback (`xIBlast = 110`).
                 player.vel.x = (player.vel.x - player.facing * 135.0).clamp(-220.0, 220.0);

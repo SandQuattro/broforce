@@ -1324,7 +1324,7 @@ pub const BROS: &[BroDef] = &[
             max_penetrations: 0,
         },
         special: SpecialDef {
-            class: "RocketGrenade",
+            class: "Rocket",
             sprite: Some("special/22.rgba"),
             frame_w: 16.0,
             frame_h: 16.0,

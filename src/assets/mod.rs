@@ -549,6 +549,17 @@ mod tests {
         assert_eq!(by_id(8).unwrap().projectile.class, "NoisyCricket");
         assert_eq!(by_id(8).unwrap().special.class, "Neuraliser");
         assert_eq!(by_id(9).unwrap().special.class, "GrenadeHologram");
+        // `CherryBroling.prefab rocketGrenade` (`Rocket`, `damage = 10`, `range = 48.0`)
+        // & `projectile` (`BulletRambro`, `damage = 2`, `life = 0.35`).
+        let cherry_p = by_id(22).unwrap().projectile;
+        assert_eq!(cherry_p.class, "BulletRambro");
+        assert_eq!(cherry_p.damage, 2);
+        assert!((cherry_p.life - 0.35).abs() < 1e-3);
+        let cherry_s = by_id(22).unwrap().special;
+        assert_eq!(cherry_s.class, "Rocket");
+        assert_eq!(cherry_s.damage, 10);
+        assert_eq!(cherry_s.range, 48.0);
+        assert!(cherry_s.sprite.is_some());
         assert_eq!(by_id(23).unwrap().special.class, "Boomerang");
         // `TheBrode.cs:15, 254` & `TheBrode.prefab throwingKnife` (`damage = 3`, `range = 0`).
         let brode_s = by_id(24).unwrap().special;

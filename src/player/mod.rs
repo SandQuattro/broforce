@@ -397,6 +397,8 @@ pub struct ActiveSpecialBuffs {
     pub broniversal: bros::broniversal::BroniversalState,
     /// `Broddock` (21) cookable primary grenade, overcook flip, and cluster special state.
     pub broddock: bros::broddock::BroddockState,
+    /// `CherryBroling` (22) hover aim, somersault flip, and bouncing knife-kick melee state.
+    pub cherry: bros::cherry::CherryState,
     /// `BroMax` (23) dragon's-breath shotgun, boomerang throw, and catch grab state.
     pub bro_max: bros::bro_max::BroMaxState,
     /// `TheBrode` (24) `BrocSnipes` directional combo, Five-Point Palm special,
@@ -591,6 +593,7 @@ impl ActiveSpecialBuffs {
         self.time_bro = Default::default();
         self.broniversal = Default::default();
         self.broddock = Default::default();
+        self.cherry = Default::default();
         self.bro_max = Default::default();
         self.the_brode = Default::default();
         self.brodator = Default::default();
