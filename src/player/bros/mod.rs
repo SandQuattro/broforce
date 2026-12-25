@@ -51,6 +51,7 @@ pub mod snake;
 pub mod the_brode;
 pub mod time_bro;
 pub mod toll_broad;
+pub mod trent_broser;
 pub mod van_damme_kick;
 pub mod xebro;
 
@@ -383,7 +384,7 @@ pub(crate) struct GunLook {
 /// Returns `true` for bros that reuse the 3-stance `BroBase` combat knife
 /// (`rambro::*_knife_*`).
 pub(crate) fn uses_knife(id: usize) -> bool {
-    matches!(id, 0 | 1 | 18 | 34 | 45 | 46)
+    matches!(id, 0 | 1 | 18 | 34 | 45 | 46 | 47)
 }
 
 /// Returns `true` for `BrocSnipes`-lineage combo bros with close-range
@@ -490,6 +491,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         40 => desperabro::run_primary(ctx),
         45 => broc_snipes::run_primary(ctx),
         46 => toll_broad::run_primary(ctx),
+        47 => trent_broser::run_primary(ctx),
         _ => false,
     }
 }
@@ -602,6 +604,7 @@ pub(crate) fn gun_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Op
         40 => Some(desperabro::gun_look(b, player)),
         45 => Some(broc_snipes::gun_look(b, player)),
         46 => Some(toll_broad::gun_look(b, player)),
+        47 => Some(trent_broser::gun_look(b, player)),
         _ => None,
     }
 }

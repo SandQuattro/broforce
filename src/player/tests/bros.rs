@@ -10639,3 +10639,161 @@ fn broniversal_can_revive_himself_in_the_death_grace() {
         "missing the death grace window must deduct one life"
     );
 }
+
+#[test]
+fn trent_broser_fires_fast_penetrating_rounds() {
+    use std::collections::HashSet;
+
+    let mut app = bro_app(47);
+    run_for(&mut app, 0.05, PlayerInput::default());
+    let hero_feet = player_full(&mut app).1;
+
+    let mut seen: HashSet<Entity> = HashSet::new();
+    let mut shots: Vec<(usize, Vec2, Vec2, i32, f32, i32)> = Vec::new();
+    let mut peak_shake = 0.0_f32;
+    let mut all_sfx = Vec::new();
+    let mut all_vfx = Vec::new();
+
+    for frame in 0..24 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: frame == 0,
+                ..Default::default()
+            },
+        );
+        peak_shake = peak_shake.max(app.world().resource::<crate::vfx::CameraShake>().trauma);
+        all_sfx.extend(app.world_mut().resource_mut::<Messages<Sfx>>().drain());
+        all_vfx.extend(app.world_mut().resource_mut::<Messages<VfxEvent>>().drain());
+
+        let mut q = app
+            .world_mut()
+            .query_filtered::<(Entity, &Bullet, &Transform), Without<StrikeBox>>();
+        for (e, b, tf) in q.iter(app.world()) {
+            if seen.insert(e) {
+                shots.push((
+                    frame,
+                    tf.translation.truncate(),
+                    b.vel,
+                    b.def.damage,
+                    b.def.life,
+                    b.pierce_left,
+                ));
+            }
+        }
+    }
+
+    assert!(
+        shots.len() >= 4,
+        "holding Fire for 0.40 s at 0.1 s cadence must fire at least 4 rounds (TrentBroser.cs:11-17), got {}",
+        shots.len()
+    );
+    let dt = 1.0_f32 / 60.0;
+    for (i, &(_, pos, vel, dmg, life, pierce)) in shots.iter().enumerate() {
+        assert!(
+            (vel.x - 800.0).abs() < 1e-3,
+            "shot {i} vx must be 800 (TrentBroser.cs:13), got {}",
+            vel.x
+        );
+        assert!(
+            vel.y.abs() <= 30.0 + 1e-4,
+            "shot {i} |vy| must be <= 30 (TrentBroser.cs:13), got {}",
+            vel.y
+        );
+        assert_eq!(dmg, 4, "shot {i} damage must be 4 (prefab), got {dmg}");
+        assert!(
+            (life - 0.3).abs() < 1e-3,
+            "shot {i} life must be 0.3 s (prefab), got {life}"
+        );
+        assert_eq!(
+            pierce, 2,
+            "shot {i} pierce_left must be 2 (prefab maxPenetrations), got {pierce}"
+        );
+        let spawn_pos = pos - vel * dt;
+        assert!(
+            (spawn_pos.x - (hero_feet.x + 14.0)).abs() < 0.25
+                && (spawn_pos.y - (hero_feet.y + 8.5)).abs() < 0.25,
+            "shot {i} muzzle must be (X+14, Y+8.5) = ({}, {}), got {spawn_pos:?}",
+            hero_feet.x + 14.0,
+            hero_feet.y + 8.5
+        );
+    }
+
+    for pair in shots.windows(2) {
+        let gap = (pair[1].0 - pair[0].0) as f32 / 60.0;
+        assert!(
+            (gap - 0.10).abs() <= 0.02,
+            "shots must maintain 0.1 s cadence (TrentBroser.cs:14), got gap={gap:.4}s between frames {} and {}",
+            pair[0].0,
+            pair[1].0
+        );
+    }
+
+    assert!(
+        peak_shake >= 0.04,
+        "TrentBroser.UseFire must add 0.05 camera shake (TrentBroser.cs:17), got {peak_shake}"
+    );
+    assert!(
+        all_sfx.contains(&Sfx::Rifle),
+        "TrentBroser.UseFire must emit Sfx::Rifle (TrentBroser.cs:15)"
+    );
+    assert!(
+        all_vfx
+            .iter()
+            .any(|v| matches!(v, VfxEvent::MuzzleFlash { .. })),
+        "TrentBroser.FireWeapon must emit MuzzleFlash"
+    );
+}
+
+#[test]
+fn trent_broser_grenade_calls_five_rockets() {
+    let mut app = bro_app(47);
+    run_for(&mut app, 0.05, PlayerInput::default());
+    let ammo_before = player_ammo(&mut app);
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    run_for(&mut app, 0.35, PlayerInput::default());
+
+    assert_eq!(
+        player_ammo(&mut app),
+        ammo_before - 1,
+        "throwing Trent's airstrike grenade must spend 1 special ammo"
+    );
+    assert_eq!(
+        app.world_mut()
+            .query::<&AirstrikeBeacon>()
+            .iter(app.world())
+            .count(),
+        1,
+        "Trent's special must spawn an AirstrikeBeacon via brodell::spawn_airstrike_beacon"
+    );
+
+    // Let the beacon land and its 2.0 s fuse expire to summon the 5 rockets.
+    run_for(&mut app, 2.0, PlayerInput::default());
+
+    let rockets: Vec<Vec2> = app
+        .world_mut()
+        .query::<(&Bullet, &BombardmentRocket)>()
+        .iter(app.world())
+        .map(|(b, _)| b.vel)
+        .collect();
+    assert_eq!(
+        rockets.len(),
+        5,
+        "GrenadeAirstrike beacon must call 5 BombardmentRocket entities (GrenadeAirstrike.cs:31-47), got {}",
+        rockets.len()
+    );
+    for vel in rockets {
+        assert!(
+            vel.x >= 200.0 && vel.x <= 230.0 && (vel.x + vel.y).abs() < 0.01,
+            "each BombardmentRocket must dive at 45 degrees (+num, -num) with num in 200..230, got {vel:?}"
+        );
+    }
+}

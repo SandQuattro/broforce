@@ -2349,7 +2349,7 @@ pub(super) fn execute_special_release(
                         super::bros::broracus::spawn_flame_wave_grenade(
                             commands, player, sdef, simage, fb, new_pos, sign,
                         );
-                    } else if def.id == 3 {
+                    } else if matches!(def.id, 3 | 47) {
                         super::bros::brodell::spawn_airstrike_beacon(
                             commands, player, sdef, simage, fb, new_pos, sign,
                         );

@@ -200,7 +200,6 @@ pub fn update_player(
         37 => 0.78, // BurtBrommer: .50 cal elephant gun (`fireDelay = 0.80`)
         42 => 0.42, // LeeBroxmas: 3-knife throwing burst (`fireDelay = 0.42`)
         43 => 0.58, // BronnarJensen: sticky grenade launcher (`fireDelay = 0.60`)
-        47 => 0.15, // TrentBroser: 800 px/s heavy rifle (`fireDelay = 0.05`)
         _ => {
             if def.fire_rate > 0.0 {
                 def.fire_rate.max(0.033)
@@ -1540,7 +1539,6 @@ pub fn update_player(
                     ),
                     39 => Vec2::new(player.facing * 400.0, 0.0), // Broffy stake
                     43 => Vec2::new(player.facing * 300.0 + player.vel.x * 0.3, 65.0),
-                    47 => Vec2::new(player.facing * 800.0, spread_next(&mut rng) * 0.4),
                     _ => Vec2::new(player.facing * BULLET_SPEED, spread_next(&mut rng) * 1.35),
                 }
             };
@@ -1607,7 +1605,7 @@ pub fn update_player(
                 },
             );
             // Brass shell casings for bullet/shotgun weapons.
-            if matches!(def.id, 0 | 3 | 20 | 22 | 25 | 27 | 29 | 32 | 37 | 41 | 47) {
+            if matches!(def.id, 0 | 3 | 20 | 22 | 25 | 27 | 29 | 32 | 37 | 41) {
                 emit_vfx(
                     &mut fb.vfx,
                     VfxEvent::ShellCasing {
