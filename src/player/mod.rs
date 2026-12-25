@@ -384,6 +384,8 @@ pub struct ActiveSpecialBuffs {
     pub bronan: bros::bronan::BronanState,
     /// `Broheart` (28) Claymore swing, sword throw/disarmed state, and FREEDOM aura.
     pub broheart: bros::broheart::BroheartState,
+    /// `Brolander` (31) sword swings, kill-powered Quickening, and resurrection state.
+    pub brolander: bros::brolander::BrolanderState,
 }
 
 impl ActiveSpecialBuffs {
@@ -535,6 +537,7 @@ impl ActiveSpecialBuffs {
         self.punch = Default::default();
         self.bronan = Default::default();
         self.broheart = Default::default();
+        self.brolander = Default::default();
     }
 }
 
@@ -662,6 +665,17 @@ pub(crate) fn reset_to_spawn(player: &mut Player, transform: &mut Transform) {
     transform.translation.y = player.spawn.y + SPRITE_OFFSET_Y;
 }
 
+/// Starting special ammo on spawn or bro switch.
+/// Brolander (`id = 31`, `TheBrolander.prefab`: `originalSpecialAmmo = 0`)
+/// begins empty and gains 1 charge per 5 kills (`TheBrolander.cs:557-573`).
+pub fn starting_ammo(def: &BroDef) -> u8 {
+    if def.id == 31 {
+        0
+    } else {
+        def.special_ammo.max(1)
+    }
+}
+
 pub fn spawn_player(
     commands: &mut Commands,
     sprites: &PlayerSprites,
@@ -706,7 +720,7 @@ pub fn spawn_player(
                 gun_counter: 0.0,
                 knife_hand: 0,
                 last_knife_stab_y: 0.0,
-                special_ammo: bro.special_ammo.max(1),
+                special_ammo: starting_ammo(bro),
                 using_special: false,
                 special_thrown: false,
             },
@@ -906,9 +920,15 @@ pub fn update_player_life(
     if !hit_applied
         && let Some(a) = active.as_deref()
         && let Some(b) = buffs.as_deref_mut()
-        && let Ok((mut life, mut player, _, _, _)) = set.p2().single_mut()
+        && let Ok((mut life, mut player, _, mut body, _)) = set.p2().single_mut()
         && bros::intercept_death(a.0.id, b, &mut life, &mut player, dt)
     {
+        if life.dead {
+            body.rect = Some(frame_rect(if grounded { 5 } else { 4 }, 0));
+            for (_, mut gv) in &mut set.p3() {
+                *gv = Visibility::Hidden;
+            }
+        }
         return;
     }
     if !hit_applied {
@@ -1089,7 +1109,7 @@ pub fn apply_bro_switch(
     *sprites = PlayerSprites::load(&root, &mut images, &def);
     hud.refresh(&root, &mut images, &def);
     let mut synced_pos = None;
-    let ammo = def.special_ammo.max(1);
+    let ammo = starting_ammo(&def);
     {
         let mut player_q = set.p0();
         if let Ok((mut player, mut tf, mut body, _)) = player_q.single_mut() {

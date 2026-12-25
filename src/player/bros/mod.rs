@@ -27,6 +27,7 @@ pub mod brodell;
 pub mod brohard;
 pub mod broheart;
 pub mod broinblack;
+pub mod brolander;
 pub mod brominator;
 pub mod brommando;
 pub mod bronan;
@@ -350,11 +351,11 @@ pub(crate) struct GunLook {
 }
 
 /// Called each live frame before input is applied (passive timers, Fire-to-cancel).
-#[allow(clippy::single_match)]
 pub(crate) fn run_frame(ctx: &mut BroCtx) {
     match ctx.def.id {
         17 => bronan::run_frame(ctx),
         28 => broheart::run_frame(ctx),
+        31 => brolander::run_frame(ctx),
         _ => {}
     }
 }
@@ -364,14 +365,15 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
 pub(crate) fn input_locked(id: usize, b: &ActiveSpecialBuffs) -> bool {
     match id {
         17 => bronan::input_locked(b),
+        31 => brolander::input_locked(b),
         _ => false,
     }
 }
 
 /// Run-speed and jump-force multipliers applied to `run_speed` and `jump_force`.
-#[allow(clippy::match_single_binding)]
-pub(crate) fn stat_scale(id: usize, _b: &ActiveSpecialBuffs) -> (f32, f32) {
+pub(crate) fn stat_scale(id: usize, b: &ActiveSpecialBuffs) -> (f32, f32) {
     match id {
+        31 => brolander::stat_scale(b),
         _ => (1.0, 1.0),
     }
 }
@@ -381,6 +383,7 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
     match ctx.def.id {
         17 => bronan::run_movement(ctx, run_speed),
         28 => broheart::run_movement(ctx, run_speed),
+        31 => brolander::run_movement(ctx, run_speed),
         _ => Motion::default(),
     }
 }
@@ -390,6 +393,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
     match ctx.def.id {
         17 => bronan::run_primary(ctx),
         28 => broheart::run_primary(ctx),
+        31 => brolander::run_primary(ctx),
         _ => false,
     }
 }
@@ -412,6 +416,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
             true
         }
         28 => broheart::run_special(ctx),
+        31 => brolander::run_special(ctx),
         _ => false,
     }
 }
@@ -424,16 +429,17 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
             true
         }
         28 => broheart::start_melee(ctx),
+        31 => brolander::start_melee(ctx),
         _ => false,
     }
 }
 
 /// Per-frame melee update called after movement.
-#[allow(clippy::single_match)]
 pub(crate) fn tick_melee(ctx: &mut BroCtx) {
     match ctx.def.id {
         17 => bronan::tick_smash(ctx, &bronan::BRONAN_SMASH),
         28 => broheart::tick_melee(ctx),
+        31 => brolander::tick_melee(ctx),
         _ => {}
     }
 }
@@ -443,6 +449,7 @@ pub(crate) fn body_look(id: usize, b: &ActiveSpecialBuffs, _player: &Player) -> 
     match id {
         17 => bronan::body_look(b),
         28 => broheart::body_look(b),
+        31 => brolander::body_look(b),
         _ => None,
     }
 }
@@ -452,16 +459,17 @@ pub(crate) fn gun_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Op
     match id {
         17 => Some(bronan::gun_look(b, player)),
         28 => Some(broheart::gun_look(b, player)),
+        31 => Some(brolander::gun_look(b, player)),
         _ => None,
     }
 }
 
 /// Called in the `life.dead` early return of `update_player`.
-#[allow(clippy::single_match)]
 pub(crate) fn run_dead(ctx: &mut BroCtx) {
     match ctx.def.id {
         17 => bronan::run_dead(ctx),
         28 => broheart::run_dead(ctx),
+        31 => brolander::run_dead(ctx),
         _ => {}
     }
 }
@@ -472,7 +480,7 @@ pub(crate) fn intercept_death(
     id: usize,
     b: &mut ActiveSpecialBuffs,
     life: &mut PlayerLife,
-    _player: &mut Player,
+    player: &mut Player,
     _dt: f32,
 ) -> bool {
     match id {
@@ -482,6 +490,7 @@ pub(crate) fn intercept_death(
             life.invuln = life.invuln.max(0.05);
             true
         }
+        31 => brolander::intercept_death(b, life, player),
         _ => false,
     }
 }

@@ -7479,6 +7479,7 @@ fn broheart_freedom_panics_mooks_for_six_point_seven_seconds() {
 #[test]
 fn clear_modes_resets_late_roster_state() {
     use crate::player::bros::broheart::{BroheartState, ThrowStance};
+    use crate::player::bros::brolander::BrolanderState;
     use crate::player::bros::bronan::{BronanState, SlamPhase, SmashState};
 
     let mut buffs = ActiveSpecialBuffs {
@@ -7525,9 +7526,329 @@ fn clear_modes_resets_late_roster_state() {
             deflect_energy: 0.3,
             deflect_counter: 0.2,
         },
+        brolander: BrolanderState {
+            gun_frame: 5,
+            gun_counter: 0.02,
+            kills: 12,
+            zapping: true,
+            zap_frame: 8,
+            zap_counter: 0.01,
+            zaps: 9,
+            zap_angle: 0.7,
+            resurrect_timer: 1.4,
+            punch_charge: 2.0,
+            ammo: 2,
+            resurrecting: true,
+            deflect_energy: 0.3,
+            deflect_counter: 0.1,
+            has_hit_with_slice: true,
+            has_hit_with_wall: true,
+            level_up_zap_time: 0.5,
+            level_up_zap_counter: 0.1,
+            level_up_zap_count: 3,
+            leveled_up_counter: 0.03,
+            leveled_up_trail_count: 7,
+            last_zapped: Some(Entity::PLACEHOLDER),
+        },
         ..Default::default()
     };
     buffs.clear_modes();
     assert_eq!(buffs.bronan, BronanState::default());
     assert_eq!(buffs.broheart, BroheartState::default());
+    assert_eq!(buffs.brolander, BrolanderState::default());
+}
+
+fn brolander_swing_kill(app: &mut App, pos: Vec2, hp: i32) {
+    let mook = spawn_mook(app, Vec2::new(pos.x + 14.0, 8.0), hp);
+    let swings = ((hp + 3) / 4).max(1);
+    for _ in 0..swings {
+        step_app(
+            app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: true,
+                ..Default::default()
+            },
+        );
+        run_for(app, 0.28, PlayerInput::default());
+    }
+    assert!(
+        app.world().get_entity(mook).is_err(),
+        "Brolander sword swing must kill Mook (hp={hp}) at +14 px"
+    );
+}
+
+#[test]
+fn brolander_starts_empty_and_gains_one_charge_per_five_kills() {
+    let mut app = bro_app(31);
+    assert_eq!(
+        player_ammo(&mut app),
+        0,
+        "Brolander must start with 0 special ammo (TheBrolander.prefab originalSpecialAmmo=0)"
+    );
+    let scale0 = crate::player::bros::stat_scale(31, buffs(&app));
+    assert!(
+        (scale0.0 - 0.85).abs() < 1e-4,
+        "at 0 kills speed scale must be 0.85, got {} (TheBrolander.cs:589)",
+        scale0.0
+    );
+
+    // Also verify switching to id 31 resets ammo to 0 via apply_bro_switch.
+    let root = local_assets_dir();
+    if root.join("bros/31_body.rgba").exists() && root.join("props/avatar_31.rgba").exists() {
+        let mut sw = App::new();
+        let mut images = Assets::<Image>::default();
+        let def0 = bro_defs::BROS[0];
+        let def31 = bro_defs::BROS[31];
+        let sprites = PlayerSprites::load(&root, &mut images, &def0);
+        let hud = crate::assets::HudSprites::load(&root, &mut images, &def0);
+        sw.insert_resource(images);
+        sw.insert_resource(sprites);
+        sw.insert_resource(hud);
+        sw.insert_resource(ActiveBroDef(def0));
+        sw.insert_resource(ActiveSpecialBuffs::default());
+        sw.insert_resource(PendingBroSwitch(Some(def31), false));
+        sw.add_systems(Update, apply_bro_switch);
+        let p = sw
+            .world_mut()
+            .spawn((
+                Sprite::default(),
+                Transform::from_xyz(48.0, 8.0 + SPRITE_OFFSET_Y, 0.0),
+                Player {
+                    spawn: Vec2::new(48.0, 8.0),
+                    vel: Vec2::ZERO,
+                    facing: 1.0,
+                    grounded: true,
+                    ducking: false,
+                    on_ladder: false,
+                    wall_dir: 0,
+                    action: Action::Idle,
+                    frame: 0,
+                    frame_counter: 0.0,
+                    frame_rate: IDLE_FRAME_RATE,
+                    coyote: 0.0,
+                    jump_buffer: 0.0,
+                    jump_hold: 0.0,
+                    fire_counter: 0.0,
+                    was_fire: false,
+                    gun_frame: 0,
+                    gun_counter: 0.0,
+                    knife_hand: 0,
+                    last_knife_stab_y: 0.0,
+                    special_ammo: 6,
+                    using_special: false,
+                    special_thrown: false,
+                },
+            ))
+            .id();
+        sw.update();
+        assert_eq!(
+            sw.world().get::<Player>(p).unwrap().special_ammo,
+            0,
+            "switching to Brolander must set special_ammo to 0"
+        );
+    }
+
+    // Kill 5 Mooks with sword swings; no visible bullet may ever spawn.
+    for _ in 0..5 {
+        let pos = player_state(&mut app).0;
+        let mook = spawn_mook(&mut app, Vec2::new(pos.x + 14.0, 8.0), 4);
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: true,
+                ..Default::default()
+            },
+        );
+        assert!(
+            bullets(&mut app).is_empty(),
+            "Brolander swing must never spawn a visible bullet (TheBrolander.cs:485-544)"
+        );
+        for _ in 0..18 {
+            step_app(&mut app, PlayerInput::default());
+            assert!(
+                bullets(&mut app).is_empty(),
+                "Brolander swing must never spawn a visible bullet during RunGun"
+            );
+        }
+        assert!(
+            app.world().get_entity(mook).is_err(),
+            "Mook killed by sword"
+        );
+    }
+
+    assert_eq!(
+        player_ammo(&mut app),
+        1,
+        "5 sword kills must grant 1 Quickening charge (TheBrolander.cs:557-573)"
+    );
+    let scale5 = crate::player::bros::stat_scale(31, buffs(&app));
+    assert!(
+        scale5.0 > 0.98,
+        "at 5 kills speed scale must exceed 0.98, got {} (TheBrolander.cs:589)",
+        scale5.0
+    );
+}
+
+fn attach_life_system(app: &mut App, lives: u32) {
+    app.insert_resource(PlayerLives(lives));
+    app.insert_resource(crate::assets::HudSprites {
+        avatar: Handle::default(),
+        fire_avatar_1: Handle::default(),
+        fire_avatar_2: Handle::default(),
+        dead_avatar: Handle::default(),
+        alt_avatar: None,
+        grenade: Handle::default(),
+        white: Handle::default(),
+        rescue_circle: Handle::default(),
+        rescue_plus1: Handle::default(),
+        rescue_arrow: Handle::default(),
+        lives: vec![Handle::default(); 10],
+    });
+    app.insert_resource(PendingBroSwitch::default());
+    app.insert_resource(crate::cutscene::CutsceneQueue(None));
+    app.insert_resource(crate::cutscene::SeenIntros::default());
+    app.insert_resource(crate::flow::MissionFail::default());
+    app.add_systems(Update, update_player_life.after(update_electric_zaps));
+}
+
+#[test]
+fn brolander_resurrects_only_with_two_charges() {
+    // 1) Killed with 1 ammo -> loses a life.
+    let mut app1 = bro_app(31);
+    attach_life_system(&mut app1, 2);
+    for _ in 0..5 {
+        let pos = player_state(&mut app1).0;
+        brolander_swing_kill(&mut app1, pos, 4);
+    }
+    assert_eq!(player_ammo(&mut app1), 1);
+    let pe1 = app1
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app1.world())
+        .unwrap();
+    {
+        let mut life = app1.world_mut().get_mut::<PlayerLife>(pe1).unwrap();
+        life.dead = true;
+        life.timer = 1.8;
+        life.hit_applied = false;
+    }
+    run_for(&mut app1, 0.2, PlayerInput::default());
+    assert_eq!(
+        app1.world().resource::<PlayerLives>().0,
+        1,
+        "killed with 1 ammo must deduct a life (TheBrolander.cs:793-801)"
+    );
+
+    // 2) Killed with 2 ammo -> resurrects after 2.6 s with 0 ammo and same lives.
+    let mut app2 = bro_app(31);
+    attach_life_system(&mut app2, 2);
+    for _ in 0..10 {
+        let pos = player_state(&mut app2).0;
+        brolander_swing_kill(&mut app2, pos, 4);
+    }
+    assert_eq!(player_ammo(&mut app2), 2);
+    let pe2 = app2
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app2.world())
+        .unwrap();
+    {
+        let mut life = app2.world_mut().get_mut::<PlayerLife>(pe2).unwrap();
+        life.dead = true;
+        life.timer = 1.8;
+        life.hit_applied = false;
+    }
+    run_for(&mut app2, 2.7, PlayerInput::default());
+    assert!(
+        !app2.world().get::<PlayerLife>(pe2).unwrap().dead,
+        "killed with 2 ammo must stand again after 2.7 s (TheBrolander.cs:200-221)"
+    );
+    assert_eq!(
+        player_ammo(&mut app2),
+        0,
+        "resurrection clears special ammo to 0"
+    );
+    assert_eq!(
+        app2.world().resource::<PlayerLives>().0,
+        2,
+        "resurrection must not spend a life (TheBrolander.cs:798-801)"
+    );
+}
+
+#[test]
+fn brolander_quickening_drains_while_held() {
+    use crate::player::bros::electric_zap::ElectricZap;
+    use std::collections::HashSet;
+
+    let mut app = bro_app(31);
+    for _ in 0..10 {
+        let pos = player_state(&mut app).0;
+        brolander_swing_kill(&mut app, pos, 4);
+    }
+    assert_eq!(player_ammo(&mut app), 2);
+
+    // Let Brolander settle on the floor before channeling Quickening.
+    run_for(&mut app, 0.25, PlayerInput::default());
+    let p = player_state(&mut app).0;
+    let mook = spawn_mook(&mut app, Vec2::new(p.x + 60.0, 8.0), 5);
+
+    let mut seen_zaps: HashSet<Entity> = HashSet::new();
+    let mut pair_ticks = 0u32;
+    let mut saw_non_pair = false;
+
+    for i in 0..95 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                special_just_pressed: i == 0,
+                special_held: true,
+                ..Default::default()
+            },
+        );
+        let mut new_this_frame = 0usize;
+        for e in app
+            .world_mut()
+            .query_filtered::<Entity, With<ElectricZap>>()
+            .iter(app.world())
+        {
+            if seen_zaps.insert(e) {
+                new_this_frame += 1;
+            }
+        }
+        if new_this_frame > 0 {
+            if new_this_frame.is_multiple_of(2) {
+                pair_ticks += 1;
+            } else {
+                saw_non_pair = true;
+            }
+        }
+    }
+
+    assert!(
+        pair_ticks >= 3 && !saw_non_pair,
+        "Quickening must spawn ElectricZap entities in mirrored pairs (pair_ticks={pair_ticks}, non_pair={saw_non_pair})"
+    );
+    assert!(
+        app.world().get_entity(mook).is_err(),
+        "Quickening must kill a Mook at +60 px (TheBrolander.cs:418-444)"
+    );
+    assert!(
+        player_ammo(&mut app) < 2,
+        "holding Quickening through 15 zaps must drain ammo (got {})",
+        player_ammo(&mut app)
+    );
+
+    // Releasing Special ends Quickening within 0.1 s.
+    run_for(&mut app, 0.1, PlayerInput::default());
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    assert!(
+        !app.world().get::<Player>(pe).unwrap().using_special,
+        "releasing Special must end Quickening within 0.1 s"
+    );
 }

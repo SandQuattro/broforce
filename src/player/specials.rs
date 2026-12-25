@@ -37,7 +37,6 @@ pub enum BroSpecialKind {
     SpyGadgets,
     StealthCloak,
     JetpackBlastOff,
-    QuickeningStorm,
     Chakram,
     RemoteSniper,
     TeleFrag,
@@ -73,7 +72,6 @@ pub fn special_kind(def: &BroDef) -> BroSpecialKind {
         25 => BroSpecialKind::SpyGadgets,      // DoubleBroSeven: 4 cycling gadgets
         26 => BroSpecialKind::StealthCloak,    // Brodator: Stealth + Shoulder Plasma
         27 => BroSpecialKind::JetpackBlastOff, // Brocketeer: Jetpack + FlameWall
-        31 => BroSpecialKind::QuickeningStorm, // Brolander: Chain Lightning Storm
         35 => BroSpecialKind::Chakram,         // Xebro: Chakram boomerang
         37 => BroSpecialKind::RemoteSniper,    // Burt Brommer: Guided Remote Bullet
         38 => BroSpecialKind::TeleFrag,        // Seth Brondle: TeleFrag teleport
@@ -566,13 +564,16 @@ pub fn update_special_buffs(
         }
     }
 
-    // Anderbro (`Nebro`) ReturnZone OR Brade/Anderbro/Bronan/Indiana melee/whip
-    // bullet deflection (`Blade.DeflectProjectiles`, `IndianaBrones.UseWhip`):
-    if b.return_zone_timer > 0.0 || b.deflect_timer > 0.0 {
+    // Anderbro (`Nebro`) ReturnZone, Brolander Quickening deflect (half 48 at
+    // `(X, Y+24)`), OR Brade/Anderbro/Bronan/Indiana melee/whip bullet deflection:
+    if b.return_zone_timer > 0.0 || b.deflect_timer > 0.0 || b.brolander.zapping {
         let is_zone = b.return_zone_timer > 0.0;
-        let use_custom_deflect = !is_zone && b.whip_deflect_half > 0.0;
+        let is_quickening = !is_zone && b.brolander.zapping;
+        let use_custom_deflect = !is_zone && !is_quickening && b.whip_deflect_half > 0.0;
         let center = if is_zone {
             player_pos + Vec2::new(0.0, 9.0)
+        } else if is_quickening {
+            player_pos + Vec2::new(0.0, 24.0)
         } else if use_custom_deflect {
             b.whip_deflect_center
         } else {
@@ -580,6 +581,8 @@ pub fn update_special_buffs(
         };
         let rad = if is_zone {
             72.0
+        } else if is_quickening {
+            48.0
         } else if use_custom_deflect {
             b.whip_deflect_half + 8.0
         } else {
@@ -2054,29 +2057,6 @@ pub(super) fn execute_special_release(
                             radius: 44.0,
                             damage: 20,
                         });
-                    }
-                }
-                BroSpecialKind::QuickeningStorm => {
-                    // The Brolander (31): Quickening lightning storm zaps enemies in 110 px!
-                    emit_sfx(&mut fb.sfx, Sfx::Explosion);
-                    if let Some(fl) = fb.flash.as_deref_mut() {
-                        fl.timer = fl.timer.max(0.24);
-                    }
-                    if let Some(stuns) = fb.stuns.as_deref_mut() {
-                        stuns.write(FlashStun {
-                            pos: new_pos,
-                            radius: 120.0,
-                        });
-                    }
-                    for (i, dx) in [-72.0_f32, -28.0, 28.0, 72.0].into_iter().enumerate() {
-                        commands.spawn((
-                            DelayExplosion {
-                                timer: 0.06 * (i as f32 + 1.0),
-                                radius: 42.0,
-                                damage: 28,
-                            },
-                            Transform::from_xyz(new_pos.x + dx, new_pos.y + 8.0, 0.0),
-                        ));
                     }
                 }
                 BroSpecialKind::Chakram => {

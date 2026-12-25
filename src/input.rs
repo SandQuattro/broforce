@@ -30,6 +30,8 @@ pub struct PlayerInput {
     pub cycle_bro_just_pressed: bool,
     /// Special attack pressed (`X`/`L`, gamepad East).
     pub special_just_pressed: bool,
+    /// Special attack currently held (e.g., Brolander's Quickening channel).
+    pub special_held: bool,
     /// Knife / custom melee attack pressed (`V`/`F`/`U`/RMB, gamepad North/R1).
     pub melee_just_pressed: bool,
     /// Melee attack currently held (e.g., Bro Dredd's continuous stun baton).
@@ -85,6 +87,7 @@ pub fn read_player_input(
         if auto_state.special_elapsed >= 1.05 {
             auto_state.special_done = true;
             out.special_just_pressed = true;
+            out.special_held = true;
         }
     }
     if std::env::var_os("BF_AUTO_MELEE").is_some() && !auto_state.melee_done {
@@ -131,6 +134,7 @@ pub fn sample_input<'a>(
     let cycle_bro_just_pressed = keys.just_pressed(KeyCode::Tab);
     let mut special_just_pressed =
         keys.just_pressed(KeyCode::KeyX) || keys.just_pressed(KeyCode::KeyL);
+    let mut special_held = keys.pressed(KeyCode::KeyX) || keys.pressed(KeyCode::KeyL);
     let mut melee_just_pressed = keys.just_pressed(KeyCode::KeyV)
         || keys.just_pressed(KeyCode::KeyF)
         || keys.just_pressed(KeyCode::KeyU)
@@ -175,6 +179,9 @@ pub fn sample_input<'a>(
         if pad.just_pressed(GamepadButton::East) {
             special_just_pressed = true;
         }
+        if pad.pressed(GamepadButton::East) {
+            special_held = true;
+        }
         if pad.just_pressed(GamepadButton::North) || pad.just_pressed(GamepadButton::RightTrigger) {
             melee_just_pressed = true;
         }
@@ -205,6 +212,7 @@ pub fn sample_input<'a>(
         respawn_just_pressed,
         cycle_bro_just_pressed,
         special_just_pressed,
+        special_held,
         melee_just_pressed,
         melee_held,
     }

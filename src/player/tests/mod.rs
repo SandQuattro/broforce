@@ -869,7 +869,7 @@ fn bro_app(id: usize) -> App {
     app.world_mut()
         .entity_mut(pe)
         .insert((PlayerLife::default(), PlayerMelee::default()));
-    app.world_mut().get_mut::<Player>(pe).unwrap().special_ammo = def.special_ammo.max(1);
+    app.world_mut().get_mut::<Player>(pe).unwrap().special_ammo = starting_ammo(&def);
     app.world_mut().spawn((
         GunVisual,
         Sprite::default(),

@@ -394,7 +394,7 @@ fn setup(
         &mut commands,
         cam_entity,
         &hud_sprites,
-        bro_def.special_ammo as usize,
+        player::starting_ammo(&bro_def) as usize,
     );
     spawn_background(&mut commands, &bg, &level.doodads, initial_cam);
     spawn_terrain(&mut commands, &terrain_art, &grid, &level);

@@ -1513,11 +1513,10 @@ pub fn update_player(
             } else if def.id == 46 {
                 // `TollBroad.FireWeapon` sets main projectile damage to 5.
                 pdef.damage = 5;
-            } else if matches!(def.id, 24 | 31 | 34 | 35 | 45) {
-                // Melee & blade masters (`TheBrode` 24, `TheBrolander` 31,
-                // `BroLee` 34, `Xebro` 35, `BrocSnipes` 45):
-                // fast piercing melee arc + bullet deflection (`DeflectProjectiles`)!
-                pdef.life = if def.id == 31 { 0.14 } else { 0.09 };
+            } else if matches!(def.id, 24 | 34 | 35 | 45) {
+                // Melee & blade masters (`TheBrode` 24, `BroLee` 34, `Xebro` 35,
+                // `BrocSnipes` 45): fast piercing melee arc + bullet deflection (`DeflectProjectiles`)!
+                pdef.life = 0.09;
                 pdef.damage = pdef.damage.max(6);
                 pdef.max_penetrations = 6;
                 pdef.wide = true;
@@ -1564,7 +1563,7 @@ pub fn update_player(
                     3 | 13 => Vec2::new(player.facing * 300.0, spread_next(&mut rng) * 0.5),
                     4 | 41 => Vec2::new(player.facing * 450.0, spread_next(&mut rng) * 1.4),
                     5 => Vec2::new(player.facing * 100.0 + player.vel.x * 0.7, 105.0),
-                    6 | 31 => Vec2::new(player.facing * 250.0, 0.0),
+                    6 => Vec2::new(player.facing * 250.0, 0.0),
                     7 | 19 => Vec2::new(player.facing * 320.0, spread_next(&mut rng) * 0.5),
                     8 => Vec2::new(player.facing * 700.0, 0.0), // NoisyCricket
                     9 => Vec2::new(player.facing * 300.0, spread_next(&mut rng) * 2.2),
@@ -1599,7 +1598,7 @@ pub fn update_player(
                 }
                 "FlameShotgunProjectile" => 6,
                 _ => {
-                    if matches!(def.id, 14 | 24 | 30 | 31 | 34 | 35 | 39 | 45) {
+                    if matches!(def.id, 14 | 24 | 30 | 34 | 35 | 39 | 45) {
                         pdef.max_penetrations.max(3) as i32
                     } else {
                         1
@@ -1697,10 +1696,7 @@ pub fn update_player(
             } else if is_plasma {
                 emit_vfx(&mut fb.vfx, VfxEvent::PlasmaTrail { pos: origin });
             } else if pdef.sprite.is_some()
-                && !matches!(
-                    def.id,
-                    5 | 6 | 14 | 16 | 24 | 31 | 34 | 35 | 38 | 39 | 42 | 45
-                )
+                && !matches!(def.id, 5 | 6 | 14 | 16 | 24 | 34 | 35 | 38 | 39 | 42 | 45)
             {
                 emit_vfx(
                     &mut fb.vfx,
