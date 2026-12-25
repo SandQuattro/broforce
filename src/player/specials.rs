@@ -842,6 +842,71 @@ pub fn update_teleport_fx(
 /// Spawns 3 cluster children for one `GrenadeCluster.Death` wave
 /// (`GrenadeCluster.cs:31-41`): angles `PI/2 + (±0.1, -0.2..-0.5, +0.2..+0.5)`
 /// and speed `200 + (40..115) * force_m`.
+fn cluster_child_def(
+    parent_def: bro_defs::SpecialDef,
+    child: ClusterChild,
+) -> (bro_defs::SpecialDef, bool) {
+    match child {
+        ClusterChild::MolotovFire => (
+            bro_defs::SpecialDef {
+                class: "GrenadeMolotovFire",
+                damage: 1,
+                range: 48.0,
+                ..parent_def
+            },
+            true,
+        ),
+        ClusterChild::Shrapnel => (
+            bro_defs::SpecialDef {
+                class: "GrenadeSmall",
+                damage: 25,
+                range: 25.0,
+                ..parent_def
+            },
+            false,
+        ),
+    }
+}
+
+fn spawn_molotov_children(
+    commands: &mut Commands,
+    pos: Vec2,
+    parent_def: bro_defs::SpecialDef,
+    sprite: &Sprite,
+    parent: Entity,
+    elapsed: f32,
+) {
+    let mut seed = (parent.to_bits() as u32) ^ 0x4D4F_4C4F_u32 ^ elapsed.to_bits();
+    let mut next_unit = || -> f32 {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        ((seed >> 8) as f32) / ((1u32 << 24) as f32)
+    };
+    let (child_def, _) = cluster_child_def(parent_def, ClusterChild::MolotovFire);
+    let base_angle = 0.3 - next_unit() * 0.5;
+    let spawn_pos = Vec2::new(pos.x, pos.y + 2.0);
+    // `GrenadeMolotov.Death` (`GrenadeMolotov.cs:54-65`): 4 `GrenadeMolotovFire`
+    // children at `base + (0, 0.8 + rand*0.2, 1.6 + rand*0.2, 2.4 + rand*0.2)`
+    // with speed `210..260`.
+    for (i, offset) in [0.0_f32, 0.8, 1.6, 2.4].into_iter().enumerate() {
+        let jitter = if i == 0 { 0.0 } else { next_unit() * 0.2 };
+        let ang = base_angle + offset + jitter;
+        let speed = 210.0 + next_unit() * 50.0;
+        let vel = Vec2::new(ang.cos(), ang.sin()) * speed;
+        commands.spawn((
+            Grenade {
+                vel,
+                life: GRENADE_LIFE,
+                spin: 10.0,
+                def: child_def,
+                stuck: false,
+            },
+            MolotovFire,
+            sprite.clone(),
+            Transform::from_xyz(spawn_pos.x, spawn_pos.y, Z_BULLET - 0.2),
+        ));
+    }
+}
+
 fn spawn_cluster_wave_children(
     commands: &mut Commands,
     pos: Vec2,
@@ -864,26 +929,7 @@ fn spawn_cluster_wave_children(
         base_angle - 0.2 - next_unit() * 0.3,
         base_angle + 0.2 + next_unit() * 0.3,
     ];
-    let (child_def, is_molotov) = match waves.child {
-        ClusterChild::MolotovFire => (
-            bro_defs::SpecialDef {
-                class: "GrenadeMolotovFire",
-                damage: 1,
-                range: 48.0,
-                ..parent_def
-            },
-            true,
-        ),
-        ClusterChild::Shrapnel => (
-            bro_defs::SpecialDef {
-                class: "GrenadeSmall",
-                damage: 25,
-                range: 25.0,
-                ..parent_def
-            },
-            false,
-        ),
-    };
+    let (child_def, is_molotov) = cluster_child_def(parent_def, waves.child);
     for ang in angles {
         let speed = 200.0 + (40.0 + next_unit() * 75.0) * waves.force_m;
         let vel = Vec2::new(ang.cos(), ang.sin()) * speed;
@@ -916,7 +962,10 @@ pub fn update_grenades(
     mut booms: MessageWriter<Explosion>,
     mut stuns: MessageWriter<FlashStun>,
     mut freezes: Option<MessageWriter<FreezePulse>>,
-    mut flash: Option<ResMut<crate::flow::ScreenFlash>>,
+    mut screen_fx: (
+        Option<ResMut<crate::flow::ScreenFlash>>,
+        Option<ResMut<crate::vfx::CameraShake>>,
+    ),
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     sprites: Option<Res<PlayerSprites>>,
@@ -1008,7 +1057,7 @@ pub fn update_grenades(
                 sprites.as_deref(),
                 vfx_sprites.as_deref(),
                 &mut mooks,
-                &mut flash,
+                &mut screen_fx.0,
                 &mut sfx,
                 &mut vfx,
                 dt,
@@ -1072,7 +1121,30 @@ pub fn update_grenades(
         let prev = tf.translation.truncate();
         let mut next = prev;
         let mut detonate = false;
-        if !g.stuck {
+        // `GrenadeMolotov.RunMovement` (`GrenadeMolotov.cs:70-79`): detonate on
+        // any living enemy unit within 24 px before running normal movement.
+        if !g.stuck && def.class == "GrenadeMolotov" {
+            let hit_unit = mooks.iter().any(|(_, mook, _, mtf)| {
+                if !mook.alive {
+                    return false;
+                }
+                let mcenter = mtf.translation.truncate() - Vec2::new(0.0, 5.5);
+                mcenter.distance_squared(prev) <= 24.0 * 24.0
+            });
+            if hit_unit {
+                super::bros::spawn_strike(
+                    &mut commands,
+                    "molotov_contact",
+                    prev,
+                    Vec2::splat(24.0),
+                    1,
+                    16,
+                    Vec2::ZERO,
+                );
+                detonate = true;
+            }
+        }
+        if !g.stuck && !detonate {
             g.vel.y -= GRAVITY * dt;
             next = prev + g.vel * dt;
             let hit_x = collides_solid_centered(&grid, Vec2::new(next.x, prev.y), GRENADE_HALF);
@@ -1090,6 +1162,12 @@ pub fn update_grenades(
                 | "GrenadeSmall" => {
                     let hit_y =
                         collides_solid_centered(&grid, Vec2::new(prev.x, next.y), GRENADE_HALF);
+                    if hit_x {
+                        next.x = prev.x;
+                    }
+                    if hit_y {
+                        next.y = prev.y;
+                    }
                     if hit_x || hit_y {
                         detonate = true;
                     }
@@ -1097,6 +1175,12 @@ pub fn update_grenades(
                 _ if molotov_fire.is_some() => {
                     let hit_y =
                         collides_solid_centered(&grid, Vec2::new(prev.x, next.y), GRENADE_HALF);
+                    if hit_x {
+                        next.x = prev.x;
+                    }
+                    if hit_y {
+                        next.y = prev.y;
+                    }
                     if hit_x || hit_y {
                         detonate = true;
                     }
@@ -1217,9 +1301,64 @@ pub fn update_grenades(
                 commands.entity(entity).try_despawn();
                 continue;
             }
+            if !out && def.class == "GrenadeMolotov" {
+                // `GrenadeMolotov.Death` + `MakeEffects` (`GrenadeMolotov.cs:8-68`):
+                // 3 fire damage in radius 12, burn ground in radius `def.range` (64),
+                // fire/smoke/shrapnel VFX + 0.2 shake, then 4 `MolotovFire` children.
+                super::bros::spawn_strike(
+                    &mut commands,
+                    "molotov",
+                    next,
+                    Vec2::splat(12.0),
+                    3,
+                    16,
+                    Vec2::ZERO,
+                );
+                let burn_range = if def.range > 0.0 { def.range } else { 64.0 };
+                let steps = (burn_range / TILE).round().max(1.0) as i32;
+                for s in -steps..=steps {
+                    commands.spawn((
+                        crate::doodads::FirePatch::new(2.8, 2),
+                        Transform::from_xyz(next.x + s as f32 * TILE, next.y, 0.0),
+                    ));
+                }
+                let fx_r = burn_range * 0.25;
+                for offset in [
+                    Vec2::new(-fx_r, 4.0),
+                    Vec2::new(-fx_r * 0.5, 10.0),
+                    Vec2::new(0.0, 6.0),
+                    Vec2::new(fx_r * 0.5, 10.0),
+                    Vec2::new(fx_r, 4.0),
+                    Vec2::new(0.0, 14.0),
+                ] {
+                    emit_vfx(&mut vfx, VfxEvent::FlamePuff { pos: next + offset });
+                }
+                for offset in [
+                    Vec2::new(-fx_r * 0.7, 12.0),
+                    Vec2::new(0.0, 16.0),
+                    Vec2::new(fx_r * 0.7, 12.0),
+                ] {
+                    emit_vfx(&mut vfx, VfxEvent::RocketSmoke { pos: next + offset });
+                }
+                emit_vfx(&mut vfx, VfxEvent::BarrelSparks { pos: next });
+                if let Some(sh) = screen_fx.1.as_deref_mut() {
+                    sh.add(0.2);
+                }
+                emit_sfx(&mut sfx, Sfx::Flame);
+                spawn_molotov_children(
+                    &mut commands,
+                    next,
+                    def,
+                    &sprite,
+                    entity,
+                    time.elapsed_secs(),
+                );
+                commands.entity(entity).try_despawn();
+                continue;
+            }
             if g.life <= 0.0 || detonate {
                 if def.class == "FlashBang" {
-                    if let Some(flash) = flash.as_mut() {
+                    if let Some(flash) = screen_fx.0.as_mut() {
                         flash.timer = 0.25;
                     }
                     stuns.write(FlashStun {
@@ -1227,7 +1366,7 @@ pub fn update_grenades(
                         radius: def.range,
                     });
                 } else if def.class == "FreezeBomb" {
-                    if let Some(flash) = flash.as_mut() {
+                    if let Some(flash) = screen_fx.0.as_mut() {
                         flash.timer = 0.16;
                     }
                     stuns.write(FlashStun {
@@ -1279,7 +1418,7 @@ pub fn update_grenades(
                             ));
                         }
                     }
-                    "GrenadeMolotov" | "GrenadeTearGas" | "MartiniGlass" | "GrenadeHolyWater" => {
+                    "GrenadeTearGas" | "MartiniGlass" | "GrenadeHolyWater" => {
                         if matches!(def.class, "GrenadeTearGas" | "GrenadeHolyWater") {
                             stuns.write(FlashStun {
                                 pos: next,
@@ -1295,14 +1434,6 @@ pub fn update_grenades(
                                 },
                                 Transform::from_xyz(next.x, next.y, Z_BULLET - 0.2),
                             ));
-                        }
-                        if def.class == "GrenadeMolotov" {
-                            for dx in [-16.0_f32, 0.0, 16.0] {
-                                commands.spawn((
-                                    crate::doodads::FirePatch::new(2.8, 2),
-                                    Transform::from_xyz(next.x + dx, next.y, 0.0),
-                                ));
-                            }
                         }
                     }
                     "GrenadeHologram" => {

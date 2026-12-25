@@ -156,7 +156,7 @@ pub use specials::{
     update_special_retriggers, update_teleport_fx,
 };
 #[cfg(test)]
-pub use specials::{DelayExplosion, Grenade, MolotovFire, RemoteControlCar};
+pub use specials::{Grenade, MolotovFire, RemoteControlCar};
 pub use update::update_player;
 pub use weapons::update_bullets;
 
@@ -311,9 +311,6 @@ pub struct ActiveSpecialBuffs {
     pub dredd_tazer_hits: u32,
     pub dredd_tazer_air: bool,
     pub dredd_shot_parity: u8,
-    /// `DirtyBrory` (32): 6-shot `.44 Magnum` cylinder + `0.90s` reload.
-    pub dirty_shots_left: u8,
-    pub dirty_reload_timer: f32,
     /// `TheBrocketeer` (27): mid-air jetpack hover fuel (`1.5s`, recharges on landing).
     pub jetpack_fuel: f32,
     pub jetpack_fx_tick: f32,
@@ -408,6 +405,8 @@ pub struct ActiveSpecialBuffs {
     pub broden: bros::broden::BrodenState,
     /// `Brolander` (31) sword swings, kill-powered Quickening, and resurrection state.
     pub brolander: bros::brolander::BrolanderState,
+    /// `DirtyBrory` (32) 6-shot `.44 Magnum` cylinder, staged `1.6 s` reload, and gun frame state.
+    pub dirty_brory: bros::dirty_brory::DirtyBroryState,
     /// `BroLee` (34) directional combo, 15-hit Dragon Kick special chain, and 4-way air dash state.
     pub bro_lee: bros::bro_lee::BroLeeState,
     /// `Xebro` (35) sword swings, flip attack, and Chakram catch/out state.
@@ -509,8 +508,6 @@ impl ActiveSpecialBuffs {
         self.dredd_tazer_hits = 0;
         self.dredd_tazer_air = false;
         self.dredd_shot_parity = 0;
-        self.dirty_shots_left = 6;
-        self.dirty_reload_timer = 0.0;
         self.jetpack_fuel = 1.5;
         self.jetpack_fx_tick = 0.0;
         self.spear_charging = false;
@@ -582,6 +579,7 @@ impl ActiveSpecialBuffs {
         self.broheart = Default::default();
         self.broden = Default::default();
         self.brolander = Default::default();
+        self.dirty_brory = Default::default();
         self.bro_lee = Default::default();
         self.xebro = Default::default();
         self.desperabro = Default::default();

@@ -176,7 +176,9 @@ fn grenade_specials_split_and_linger() {
     assert_eq!(children, 3, "cluster spawns 3 bomblets");
     assert_eq!(delays, 0);
 
-    // Molotov (`DirtyBrory`, id=32) detonates on bounce and leaves lingering fire ticks.
+    // Molotov (`DirtyBrory`, id=32) detonates on first bounce, burns ground
+    // across radius 64, and splits into 4 `GrenadeMolotovFire` children
+    // (`GrenadeMolotov.cs:46-84`).
     let molotov = bro_defs::BROS[32].special;
     assert_eq!(molotov.class, "GrenadeMolotov");
     app.world_mut().spawn((
@@ -191,9 +193,26 @@ fn grenade_specials_split_and_linger() {
         Transform::from_xyz(72.0, 12.0, 0.0),
     ));
     app.update();
-    let mut dq = app.world_mut().query::<&DelayExplosion>();
-    let delays = dq.iter(app.world()).count();
-    assert!(delays >= 3, "molotov leaves delayed fire explosions");
+    let mut mq = app
+        .world_mut()
+        .query_filtered::<&Grenade, With<MolotovFire>>();
+    let molotov_children: Vec<f32> = mq.iter(app.world()).map(|g| g.vel.length()).collect();
+    assert_eq!(
+        molotov_children.len(),
+        4,
+        "molotov splits into 4 MolotovFire children on first bounce (GrenadeMolotov.cs:54-65)"
+    );
+    assert!(
+        molotov_children
+            .iter()
+            .all(|&spd| (205.0..=265.0).contains(&spd)),
+        "molotov children must launch at 210..260 px/s, got {molotov_children:?}"
+    );
+    let mut pq = app.world_mut().query::<&crate::doodads::FirePatch>();
+    assert!(
+        pq.iter(app.world()).count() >= 5,
+        "molotov burns ground across radius 64 (GrenadeMolotov.cs:50)"
+    );
 
     // FlashBang triggers the white screen flash overlay.
     let flashbang = bro_defs::BROS[4].special;
@@ -252,7 +271,9 @@ fn grenade_specials_split_and_linger() {
         Transform::from_xyz(72.0, 60.0, 0.0),
     ));
     app.update();
-    let mut bq = app.world_mut().query::<&Bullet>();
+    let mut bq = app
+        .world_mut()
+        .query_filtered::<&Bullet, Without<StrikeBox>>();
     let rockets: Vec<_> = bq.iter(app.world()).collect();
     assert_eq!(rockets.len(), 3, "airstrike spawns 3 falling rockets");
     assert!(

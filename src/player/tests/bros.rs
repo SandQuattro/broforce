@@ -387,13 +387,16 @@ fn late_roster_audit_parity_21_to_47() {
     );
     assert!(sfx27.contains(&Sfx::Jetpack));
 
-    // 5) DirtyBrory (id=32): 6-shot 750 px/s .44 Magnum then reloads!
+    // 5) DirtyBrory (id=32): 6-shot 750 px/s .44 Magnum (`damage = 4`, `2`
+    //    penetrations, `DirtyHarry.cs:25-105`), then `1.6 s` staged reload
+    //    (reload sound at `0.45 s` remaining).
     let mut app32 = flat_test_app();
     app32.insert_resource(ActiveBroDef(bro_defs::BROS[32]));
     app32.insert_resource(ActiveSpecialBuffs::default());
     app32.add_message::<Sfx>();
     let mut sfx32 = Vec::new();
-    for i in 0..95 {
+    let mut saw_magnum_slug = false;
+    for i in 0..160 {
         step_app(
             &mut app32,
             PlayerInput {
@@ -403,19 +406,23 @@ fn late_roster_audit_parity_21_to_47() {
             },
         );
         sfx32.extend(app32.world_mut().resource_mut::<Messages<Sfx>>().drain());
+        if app32
+            .world_mut()
+            .query::<&Bullet>()
+            .iter(app32.world())
+            .any(|b| b.vel.x >= 740.0 && b.def.damage == 4 && b.pierce_left == 2)
+        {
+            saw_magnum_slug = true;
+        }
     }
     assert!(sfx32.contains(&Sfx::Magnum));
     assert!(
         sfx32.contains(&Sfx::Reload),
-        "Dirty Brory reloads his 6-shot .44 Magnum cylinder"
+        "Dirty Brory reloads his 6-shot .44 Magnum cylinder (DirtyHarry.cs:86)"
     );
     assert!(
-        app32
-            .world_mut()
-            .query::<&Bullet>()
-            .iter(app32.world())
-            .any(|b| b.vel.x >= 740.0 && b.def.damage >= 14),
-        "Dirty Brory fires 750 px/s high-impact Magnum slugs"
+        saw_magnum_slug,
+        "Dirty Brory fires 750 px/s damage-4 penetrating Magnum slugs (DirtyHarry.cs:28, 52)"
     );
 
     // 6) BurtBrommer (id=37): 1100 px/s .50 cal Elephant Gun + heavy recoil!
@@ -7469,6 +7476,7 @@ fn clear_modes_resets_late_roster_state() {
     use crate::player::bros::bronan::{BronanState, SlamPhase, SmashState};
     use crate::player::bros::broniversal::BroniversalState;
     use crate::player::bros::desperabro::{DesperabroState, MeleeStance};
+    use crate::player::bros::dirty_brory::DirtyBroryState;
     use crate::player::bros::ripbro::RipbroState;
     use crate::player::bros::the_brode::{PalmPhase, TheBrodeState};
     use crate::player::bros::time_bro::TimeBroState;
@@ -7741,6 +7749,14 @@ fn clear_modes_resets_late_roster_state() {
             gun_counter: 0.02,
             bullet_clear: Some([Vec2::new(65.0, 26.0), Vec2::new(79.0, 26.0)]),
         },
+        dirty_brory: DirtyBroryState {
+            rounds: 2,
+            fire_delay: 0.75,
+            reload_delay: 0.9,
+            reload_stage: 2,
+            gun_frame: 11,
+            gun_counter: 0.02,
+        },
         desperabro: DesperabroState {
             hand: -1,
             hand_reset: 0.12,
@@ -7798,6 +7814,7 @@ fn clear_modes_resets_late_roster_state() {
     assert_eq!(buffs.broheart, BroheartState::default());
     assert_eq!(buffs.broden, BrodenState::default());
     assert_eq!(buffs.brolander, BrolanderState::default());
+    assert_eq!(buffs.dirty_brory, DirtyBroryState::default());
     assert_eq!(buffs.bro_lee, BroLeeState::default());
     assert_eq!(buffs.xebro, XebroState::default());
     assert_eq!(buffs.desperabro, DesperabroState::default());
@@ -10796,4 +10813,365 @@ fn trent_broser_grenade_calls_five_rockets() {
             "each BombardmentRocket must dive at 45 degrees (+num, -num) with num in 200..230, got {vel:?}"
         );
     }
+}
+
+#[test]
+fn dirty_brory_reloads_in_one_point_six_seconds_after_six_shots() {
+    use std::collections::HashSet;
+
+    let mut app = bro_app(32);
+    run_for(&mut app, 0.05, PlayerInput::default());
+    let hero_feet = player_full(&mut app).1;
+
+    let mut seen: HashSet<Entity> = HashSet::new();
+    let mut shots: Vec<(usize, Vec2, Vec2, i32, f32, i32)> = Vec::new();
+    let mut peak_shake = 0.0_f32;
+    let mut all_sfx = Vec::new();
+    let mut all_vfx = Vec::new();
+    let mut saw_click_frame_2 = false;
+    let mut saw_reload_frame_11 = false;
+    let mut saw_reload_frame_0_after_11 = false;
+    let mut reload_shells = 0usize;
+    let mut reload_sfx_time: Option<f32> = None;
+
+    // Press Fire every 0.2 s (12 frames at 60 Hz) for 3.0 s (180 frames).
+    for frame in 0..180 {
+        let press = frame % 12 == 0;
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: press,
+                fire_just_pressed: press,
+                ..Default::default()
+            },
+        );
+        peak_shake = peak_shake.max(app.world().resource::<crate::vfx::CameraShake>().trauma);
+        let frame_sfx: Vec<Sfx> = app
+            .world_mut()
+            .resource_mut::<Messages<Sfx>>()
+            .drain()
+            .collect();
+        let frame_vfx: Vec<VfxEvent> = app
+            .world_mut()
+            .resource_mut::<Messages<VfxEvent>>()
+            .drain()
+            .collect();
+
+        let gun_cell = app
+            .world_mut()
+            .query_filtered::<&Sprite, With<GunVisual>>()
+            .single(app.world())
+            .ok()
+            .and_then(|s| s.rect)
+            .map(|r| {
+                (
+                    (r.min.x / BODY_SIZE).round() as usize,
+                    (r.min.y / BODY_SIZE).round() as usize,
+                )
+            });
+
+        let mut q = app
+            .world_mut()
+            .query_filtered::<(Entity, &Bullet, &Transform), Without<StrikeBox>>();
+        for (e, b, tf) in q.iter(app.world()) {
+            if seen.insert(e) {
+                shots.push((
+                    frame,
+                    tf.translation.truncate(),
+                    b.vel,
+                    b.def.damage,
+                    b.def.life,
+                    b.pierce_left,
+                ));
+            }
+        }
+
+        if shots.len() == 6 {
+            let since_sixth = (frame - shots[5].0) as f32 / 60.0;
+            if press && since_sixth > 0.1 && since_sixth < 0.9 && gun_cell == Some((2, 0)) {
+                saw_click_frame_2 = true;
+            }
+            if gun_cell == Some((11, 0)) {
+                saw_reload_frame_11 = true;
+            } else if saw_reload_frame_11 && gun_cell == Some((0, 0)) && since_sixth >= 1.45 {
+                saw_reload_frame_0_after_11 = true;
+            }
+            reload_shells += frame_vfx
+                .iter()
+                .filter(|v| matches!(v, VfxEvent::ShellCasing { .. }))
+                .count();
+            if since_sixth >= 1.0 && frame_sfx.contains(&Sfx::Reload) && reload_sfx_time.is_none() {
+                reload_sfx_time = Some(since_sixth);
+            }
+        }
+
+        all_sfx.extend(frame_sfx);
+        all_vfx.extend(frame_vfx);
+        if shots.len() >= 7 {
+            break;
+        }
+    }
+
+    assert!(
+        shots.len() >= 7,
+        "pressing Fire every 0.2 s for 3 s must fire 6 rounds, reload 1.6 s, then fire the 7th (DirtyHarry.cs:25-105), got {}",
+        shots.len()
+    );
+
+    let dt = 1.0_f32 / 60.0;
+    for (i, &(_, pos, vel, dmg, life, pierce)) in shots.iter().take(7).enumerate() {
+        assert!(
+            (vel.x - 750.0).abs() < 1e-3,
+            "shot {i} vx must be 750 (DirtyHarry.cs:28), got {}",
+            vel.x
+        );
+        assert!(
+            vel.y.abs() <= 10.0 + 1e-4,
+            "shot {i} |vy| must be <= 10 (DirtyHarry.cs:52), got {}",
+            vel.y
+        );
+        assert_eq!(dmg, 4, "shot {i} damage must be 4 (prefab), got {dmg}");
+        assert!(
+            (life - 0.3).abs() < 1e-3,
+            "shot {i} life must be 0.3 s (prefab), got {life}"
+        );
+        assert_eq!(
+            pierce, 2,
+            "shot {i} pierce_left must be 2 (prefab maxPenetrations), got {pierce}"
+        );
+        let spawn_pos = pos - vel * dt;
+        assert!(
+            (spawn_pos.x - (hero_feet.x + 14.0)).abs() < 0.25
+                && (spawn_pos.y - (hero_feet.y + 8.5)).abs() < 0.25,
+            "shot {i} muzzle must be (X+14, Y+8.5) = ({}, {}), got {spawn_pos:?}",
+            hero_feet.x + 14.0,
+            hero_feet.y + 8.5
+        );
+    }
+
+    let gap_6_to_7 = (shots[6].0 - shots[5].0) as f32 / 60.0;
+    assert!(
+        (1.46..=1.75).contains(&gap_6_to_7),
+        "7th shot must arrive between 1.46 s and 1.75 s after the 6th (DirtyHarry.cs:56-57), got {gap_6_to_7:.4} s"
+    );
+    assert!(
+        saw_click_frame_2,
+        "pressing Fire while fire_delay > 0.55 must show gun frame 2 (DirtyHarry.cs:39-42)"
+    );
+    assert!(
+        saw_reload_frame_11,
+        "reload at 0.6 s left must show gun frame 11 (DirtyHarry.cs:74-75)"
+    );
+    assert_eq!(
+        reload_shells, 6,
+        "reload at 0.6 s left must eject 6 shell casings (DirtyHarry.cs:76), got {reload_shells}"
+    );
+    assert!(
+        reload_sfx_time.is_some_and(|t| (1.10..=1.25).contains(&t)),
+        "reload sound must play around 0.45 s left (~1.15 s after 6th shot, DirtyHarry.cs:86), got {reload_sfx_time:?}"
+    );
+    assert!(
+        saw_reload_frame_0_after_11,
+        "reload at 0.1 s left must return gun sprite to frame 0 (DirtyHarry.cs:96-97)"
+    );
+    assert!(
+        peak_shake >= 0.14,
+        "DirtyHarry.UseFire must add 0.15 camera shake (DirtyHarry.cs:31), got {peak_shake}"
+    );
+    assert!(
+        all_sfx.contains(&Sfx::Magnum),
+        "DirtyHarry.UseFire must emit Sfx::Magnum (DirtyHarry.cs:29)"
+    );
+    assert!(
+        all_vfx
+            .iter()
+            .any(|v| matches!(v, VfxEvent::MuzzleFlash { .. })),
+        "DirtyHarry.FireWeapon must emit MuzzleFlash (DirtyHarry.cs:51)"
+    );
+}
+
+#[test]
+fn dirty_brory_melee_is_a_punch() {
+    let mut app = bro_app(32);
+    run_for(&mut app, 0.05, PlayerInput::default());
+    let hero_feet = player_full(&mut app).1;
+    let mook = spawn_mook(&mut app, Vec2::new(hero_feet.x + 14.0, 8.0), 10);
+
+    let mut saw_punch_cell = false;
+    let mut saw_bat_row = false;
+    let mut saw_gun_hidden = false;
+
+    for frame in 0..30 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                melee_just_pressed: frame == 0,
+                ..Default::default()
+            },
+        );
+        let rect = app
+            .world_mut()
+            .query_filtered::<&Sprite, With<Player>>()
+            .single(app.world())
+            .unwrap()
+            .rect
+            .unwrap();
+        let col = (rect.min.x / BODY_SIZE).round() as usize;
+        let row = (rect.min.y / BODY_SIZE).round() as usize;
+        if row == 8 && (25..=33).contains(&col) {
+            saw_punch_cell = true;
+            let gun_vis = *app
+                .world_mut()
+                .query_filtered::<&Visibility, With<GunVisual>>()
+                .single(app.world())
+                .unwrap();
+            if gun_vis == Visibility::Hidden {
+                saw_gun_hidden = true;
+            }
+        }
+        if matches!(row, 5 | 6) {
+            saw_bat_row = true;
+        }
+    }
+
+    assert!(
+        saw_punch_cell,
+        "DirtyBrory melee must use BroBase punch row 8 cols 25..=33 (prefab meleeType = Punch)"
+    );
+    assert!(
+        !saw_bat_row,
+        "DirtyBrory must never display bat rows 5 or 6 (DirtyHarry.cs:107-204 is unreachable)"
+    );
+    assert!(
+        saw_gun_hidden,
+        "DirtyBrory gun must be hidden during punch melee (C5)"
+    );
+    let hp_after = app
+        .world()
+        .get::<crate::doodads::MookExtra>(mook)
+        .expect("Mook with hp 10 must survive a single 4-dmg punch")
+        .hp;
+    assert_eq!(
+        hp_after, 6,
+        "DirtyBrory punch melee must deal 4 damage (10 -> 6, BroBase.PerformPunchAttack), got hp={hp_after}"
+    );
+}
+
+#[test]
+fn dirty_brory_molotov_splits_into_four_fires() {
+    use std::collections::HashSet;
+
+    let mut app = bro_app(32);
+    {
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        for row in 1..grid.height {
+            grid.cells[row][16] = 2;
+        }
+        let hp = TerrainHealth::from_grid(&grid);
+        app.insert_resource(hp);
+    }
+    run_for(&mut app, 0.05, PlayerInput::default());
+    let ammo_before = player_ammo(&mut app);
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+
+    let mut seen: HashSet<Entity> = HashSet::new();
+    let mut children: Vec<(Vec2, &'static str)> = Vec::new();
+    let mut saw_fire_patches = 0usize;
+
+    for _ in 0..120 {
+        step_app(&mut app, PlayerInput::default());
+        let mut q = app
+            .world_mut()
+            .query_filtered::<(Entity, &Grenade), With<MolotovFire>>();
+        for (e, g) in q.iter(app.world()) {
+            if seen.insert(e) {
+                children.push((g.vel, g.def.class));
+            }
+        }
+        let patches = app
+            .world_mut()
+            .query::<&crate::doodads::FirePatch>()
+            .iter(app.world())
+            .count();
+        saw_fire_patches = saw_fire_patches.max(patches);
+    }
+
+    assert_eq!(
+        player_ammo(&mut app),
+        ammo_before - 1,
+        "throwing Dirty Brory's Molotov must spend 1 special ammo"
+    );
+    assert_eq!(
+        children.len(),
+        4,
+        "GrenadeMolotov must split into 4 MolotovFire children on first bounce (GrenadeMolotov.cs:54-65), got {}",
+        children.len()
+    );
+    for (i, (vel, class)) in children.iter().enumerate() {
+        assert_eq!(
+            *class, "GrenadeMolotovFire",
+            "child {i} must be GrenadeMolotovFire"
+        );
+        let speed = vel.length();
+        assert!(
+            (205.0..=265.0).contains(&speed),
+            "child {i} speed must be in 210..=260 (GrenadeMolotov.cs:55-64), got {speed:.2}"
+        );
+    }
+    assert!(
+        saw_fire_patches >= 3,
+        "GrenadeMolotov must burn ground across radius 64 (GrenadeMolotov.cs:50), got {saw_fire_patches}"
+    );
+
+    // Part 2: Molotov also detonates on any living enemy unit within 24 px
+    // (`GrenadeMolotov.RunMovement`, `GrenadeMolotov.cs:70-79`).
+    let mut app2 = bro_app(32);
+    run_for(&mut app2, 0.05, PlayerInput::default());
+    let hero_feet = player_full(&mut app2).1;
+    let target = spawn_mook(&mut app2, Vec2::new(hero_feet.x + 28.0, 8.0), 10);
+    step_app(
+        &mut app2,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let mut seen2: HashSet<Entity> = HashSet::new();
+    for _ in 0..35 {
+        step_app(&mut app2, PlayerInput::default());
+        let mut q = app2
+            .world_mut()
+            .query_filtered::<(Entity, &Grenade), With<MolotovFire>>();
+        for (e, _) in q.iter(app2.world()) {
+            seen2.insert(e);
+        }
+        if seen2.len() == 4 {
+            break;
+        }
+    }
+    assert_eq!(
+        seen2.len(),
+        4,
+        "Molotov hitting a unit within 24 px must detonate and spawn 4 MolotovFire children (GrenadeMolotov.cs:70-79), got {}",
+        seen2.len()
+    );
+    // Step one more frame so `resolve_doodad_hits` resolves the StrikeBoxes
+    // spawned by `update_grenades` on the detonation frame.
+    step_app(&mut app2, PlayerInput::default());
+    let hp_after = app2
+        .world()
+        .get::<crate::doodads::MookExtra>(target)
+        .expect("10-hp mook must survive initial Molotov fire impact")
+        .hp;
+    assert!(
+        hp_after < 10,
+        "Molotov unit-proximity detonation must damage the target mook (GrenadeMolotov.cs:51, 72), got hp={hp_after}"
+    );
 }

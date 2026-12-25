@@ -194,7 +194,6 @@ pub fn update_player(
         16 => 0.19, // Brochete: serialized fireRate 0.19 (+0.42s on even double-throws)
         21 => 0.48, // ColJamesBrodock: grenade launcher
         26 => 0.36, // Brodator: chargeable throwing spear
-        32 => 0.25, // DirtyBrory: 6-shot .44 Magnum (+ 0.90s reload)
         33 => 0.95, // TankBro: heavy tank cannon (`fireDelay = 1.1`)
         36 => 0.55, // DemolitionBro: bouncing time-bomb launcher
         37 => 0.78, // BurtBrommer: .50 cal elephant gun (`fireDelay = 0.80`)
@@ -1217,40 +1216,15 @@ pub fn update_player(
             t,
         );
     } else {
-        // Tick Dirty Brory's (32) 6-shot Magnum cylinder reload.
-        let mut reload_blocked = false;
-        if let Some(b) = fb.buffs.as_deref_mut()
-            && def.id == 32
-        {
-            if b.dirty_reload_timer > 0.0 {
-                b.dirty_reload_timer = (b.dirty_reload_timer - t).max(0.0);
-                reload_blocked = true;
-                if b.dirty_reload_timer <= 0.0 {
-                    b.dirty_shots_left = 6;
-                }
-            } else if b.dirty_shots_left == 0 {
-                b.dirty_shots_left = 6;
-            }
-        }
         if fire && (!player.was_fire || input.fire_just_pressed) {
             player.fire_counter = fire_rate - GUN_ANIM_STEP;
         }
         let mut shots_to_fire = 0usize;
-        if fire && !reload_blocked {
+        if fire {
             player.fire_counter += t;
             while player.fire_counter >= fire_rate {
                 player.fire_counter -= fire_rate;
                 shots_to_fire += 1;
-                if def.id == 32
-                    && let Some(b) = fb.buffs.as_deref_mut()
-                {
-                    b.dirty_shots_left = b.dirty_shots_left.saturating_sub(1);
-                    if b.dirty_shots_left == 0 {
-                        b.dirty_reload_timer = 0.90;
-                        emit_sfx(&mut fb.sfx, Sfx::Reload);
-                        break;
-                    }
-                }
             }
         }
         for _ in 0..shots_to_fire {
@@ -1475,10 +1449,6 @@ pub fn update_player(
                 // `BrondleFly`: arcing corrosive acid slime spit.
                 pdef.gravity = 320.0;
                 pdef.life = 0.85;
-            } else if def.id == 32 {
-                // `DirtyHarry`: high-impact piercing .44 Magnum round.
-                pdef.damage = pdef.damage.max(14);
-                pdef.max_penetrations = 4;
             } else if def.id == 37 {
                 // `BroGummer`: devastating `.50 cal` Elephant Gun round.
                 pdef.damage = pdef.damage.max(20);
@@ -1529,7 +1499,6 @@ pub fn update_player(
                     21 => Vec2::new(player.facing * 250.0 + player.vel.x * 0.4, 65.0),
                     25 => Vec2::new(player.facing * 320.0, 0.0), // Suppressed PPK
                     29 => Vec2::new(player.facing * 340.0, 0.0), // Brofessional pistol
-                    32 => Vec2::new(player.facing * 750.0, 0.0), // Dirty Brory .44
                     33 => Vec2::new(player.facing * 280.0, 0.0), // Tank Bro cannon
                     36 => Vec2::new(player.facing * 165.0 + player.vel.x * 0.5, 115.0),
                     37 => Vec2::new(player.facing * 1100.0, 0.0), // Burt .50 cal
@@ -1592,9 +1561,6 @@ pub fn update_player(
             } else if def.id == 33 {
                 // Tank Bro heavy cannon recoil.
                 player.vel.x = (player.vel.x - player.facing * 110.0).clamp(-200.0, 200.0);
-            } else if def.id == 32 {
-                // Heavy .44 Magnum kickback.
-                player.vel.x = (player.vel.x - player.facing * 55.0).clamp(-180.0, 180.0);
             }
             emit_sfx(
                 &mut fb.sfx,
@@ -1605,7 +1571,7 @@ pub fn update_player(
                 },
             );
             // Brass shell casings for bullet/shotgun weapons.
-            if matches!(def.id, 0 | 3 | 20 | 22 | 25 | 27 | 29 | 32 | 37 | 41) {
+            if matches!(def.id, 0 | 3 | 20 | 22 | 25 | 27 | 29 | 37 | 41) {
                 emit_vfx(
                     &mut fb.vfx,
                     VfxEvent::ShellCasing {

@@ -38,6 +38,7 @@ pub mod bronan;
 pub mod broniversal;
 pub mod broracus;
 pub mod desperabro;
+pub mod dirty_brory;
 pub mod dredd;
 pub mod electric_zap;
 pub mod flame_wall;
@@ -405,6 +406,7 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
         28 => broheart::run_frame(ctx),
         30 => broden::run_frame(ctx),
         31 => brolander::run_frame(ctx),
+        32 => dirty_brory::run_frame(ctx),
         34 => bro_lee::run_frame(ctx),
         35 => xebro::run_frame(ctx),
         40 => desperabro::run_frame(ctx),
@@ -466,6 +468,7 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
         28 => broheart::run_movement(ctx, run_speed),
         30 => broden::run_movement(ctx, run_speed),
         31 => brolander::run_movement(ctx, run_speed),
+        32 => dirty_brory::run_movement(ctx, run_speed),
         34 => bro_lee::run_movement(ctx, run_speed),
         35 => xebro::run_movement(ctx, run_speed),
         40 => desperabro::run_movement(ctx, run_speed),
@@ -486,6 +489,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         28 => broheart::run_primary(ctx),
         30 => broden::run_primary(ctx),
         31 => brolander::run_primary(ctx),
+        32 => dirty_brory::run_primary(ctx),
         34 => bro_lee::run_primary(ctx),
         35 => xebro::run_primary(ctx),
         40 => desperabro::run_primary(ctx),
@@ -543,6 +547,7 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
         28 => broheart::start_melee(ctx),
         30 => broden::start_melee(ctx),
         31 => brolander::start_melee(ctx),
+        32 => dirty_brory::start_melee(ctx),
         34 => bro_lee::start_melee(ctx),
         35 => xebro::start_melee(ctx),
         40 => desperabro::start_melee(ctx),
@@ -561,6 +566,7 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
         28 => broheart::tick_melee(ctx),
         30 => broden::tick_melee(ctx),
         31 => brolander::tick_melee(ctx),
+        32 => dirty_brory::tick_melee(ctx),
         35 => xebro::tick_melee(ctx),
         40 => desperabro::tick_melee(ctx),
         _ => {}
@@ -579,6 +585,7 @@ pub(crate) fn body_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> O
         28 => broheart::body_look(b),
         30 => broden::body_look(b),
         31 => brolander::body_look(b),
+        32 => dirty_brory::body_look(b),
         34 => bro_lee::body_look(b, player),
         35 => xebro::body_look(b),
         40 => desperabro::body_look(b),
@@ -599,6 +606,7 @@ pub(crate) fn gun_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Op
         28 => Some(broheart::gun_look(b, player)),
         30 => Some(broden::gun_look(b, player)),
         31 => Some(brolander::gun_look(b, player)),
+        32 => Some(dirty_brory::gun_look(b, player)),
         34 => Some(bro_lee::gun_look(b, player)),
         35 => Some(xebro::gun_look(b, player)),
         40 => Some(desperabro::gun_look(b, player)),
@@ -621,6 +629,7 @@ pub(crate) fn run_dead(ctx: &mut BroCtx) {
         28 => broheart::run_dead(ctx),
         30 => broden::run_dead(ctx),
         31 => brolander::run_dead(ctx),
+        32 => dirty_brory::run_dead(ctx),
         34 => bro_lee::run_dead(ctx),
         35 => xebro::run_dead(ctx),
         40 => desperabro::run_dead(ctx),
