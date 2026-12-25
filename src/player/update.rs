@@ -181,6 +181,9 @@ pub fn update_player(
             {
                 brade::start_throwing_knife_melee(b);
                 m.cooldown = 0.14;
+            } else if def.id == 10 {
+                brominator::start_custom_melee(&player, &mut fb);
+                m.cooldown = 0.14;
             } else if def.id == 13 {
                 ash::start_chainsaw_melee(&player, &mut fb);
                 m.cooldown = MELEE_COOLDOWN;
@@ -199,10 +202,16 @@ pub fn update_player(
     let brade_knife_active =
         def.id == 6 && fb.buffs.as_deref().is_some_and(|b| b.brade_knife_active);
     let ash_melee_active = def.id == 13 && fb.buffs.as_deref().is_some_and(|b| b.ash_melee_active);
+    let brominator_melee_active = def.id == 10
+        && fb
+            .buffs
+            .as_deref()
+            .is_some_and(|b| b.brominator_melee_active);
     let melee_active = melee.as_deref().is_some_and(|m| m.timer > 0.0)
         || dredd_tazer_active
         || brade_knife_active
-        || ash_melee_active;
+        || ash_melee_active
+        || brominator_melee_active;
 
     // --- Frame counter (TestVanDammeAnim.Update). ---
     player.frame_counter += t;
@@ -220,7 +229,7 @@ pub fn update_player(
             .is_some_and(|b| b.remote_rocket_active || b.remote_rocket_delay > 0.0);
     let (move_x, run_speed) = if def.id == 13 && rampage_on {
         ash::rampage_move_and_speed(player.facing, input.move_x, def.speed)
-    } else if remote_steering || dredd_tazer_active || ash_melee_active {
+    } else if remote_steering || dredd_tazer_active || ash_melee_active || brominator_melee_active {
         (0.0, run_speed)
     } else {
         (input.move_x, run_speed)
@@ -241,7 +250,8 @@ pub fn update_player(
 
     // --- Special attack (PressSpecial / AnimateSpecial). ---
     let skind = special_kind(&def);
-    let can_use_special = skind != BroSpecialKind::Grenade || def.special.class != "None";
+    let can_use_special = (skind != BroSpecialKind::Grenade || def.special.class != "None")
+        && !(def.id == 10 && metal_on);
     let retriggered = fb
         .buffs
         .as_deref_mut()
@@ -601,6 +611,11 @@ pub fn update_player(
             } else {
                 // ApplyNormalGravity (via ApplyFallingGravity): constant 1100*t.
                 player.vel.y = (player.vel.y - GRAVITY * t).max(max_fall_speed);
+                if def.id == 10
+                    && let Some(b) = fb.buffs.as_deref()
+                {
+                    brominator::apply_smash_gravity(&mut player, b, t);
+                }
             }
         }
 
@@ -738,6 +753,7 @@ pub fn update_player(
             &def,
             &sprites,
             &mut fb,
+            &input,
             &mut rng,
             new_pos,
             fire,
@@ -1435,6 +1451,18 @@ pub fn update_player(
         );
     }
 
+    if def.id == 10 {
+        brominator::tick_custom_melee(
+            &mut commands,
+            &player,
+            &mut grid,
+            &mut fb,
+            life.as_deref_mut(),
+            new_pos,
+            t,
+        );
+    }
+
     if def.id == 13 {
         ash::tick_rampage(
             &mut commands,
@@ -1605,6 +1633,8 @@ pub fn update_player(
         brade::throwing_knife_body_frame(b)
     } else if ash_melee_active && let Some(b) = fb.buffs.as_deref() {
         ash::melee_body_frame(b)
+    } else if brominator_melee_active && let Some(b) = fb.buffs.as_deref() {
+        brominator::melee_body_frame(b)
     } else if dredd_tazer_active && let Some(b) = fb.buffs.as_deref() {
         dredd::tazer_body_frame(b)
     } else if let Some(m) = melee.as_deref()
@@ -1680,7 +1710,7 @@ pub fn update_player(
             {
                 f
             } else if is_minigun && let Some(b) = fb.buffs.as_deref() {
-                brominator::minigun_gun_frame(b, fire)
+                brominator::minigun_gun_frame(&player, b, fire)
             } else if player.gun_frame > 0 {
                 (player.gun_frame as usize, 0)
             } else if matches!(player.action, Action::DuckRun) {

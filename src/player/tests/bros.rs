@@ -3943,3 +3943,270 @@ fn broinblack_neuraliser_beam_grows_strobes_stops_at_walls_and_blinds_9s() {
         "Mook behind solid wall is protected from Neuraliser beam"
     );
 }
+
+#[test]
+fn brominator_metal_mode_blocks_respend_marches_forward_and_grants_post_grace() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[10]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.add_message::<Explosion>();
+    app.add_systems(Update, update_special_buffs.after(update_player));
+
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut().get_mut::<Player>(pe).unwrap().special_ammo = 2;
+    app.world_mut().entity_mut(pe).insert(PlayerLife::default());
+    app.world_mut().spawn((
+        GunVisual,
+        Sprite::default(),
+        Transform::default(),
+        Visibility::Inherited,
+    ));
+
+    // 1) Activate T-800 Metal Mode (4-frame AnimateSpecial -> 5.5 s Metal Mode).
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    for _ in 0..16 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    assert_eq!(
+        app.world().get::<Player>(pe).unwrap().special_ammo,
+        1,
+        "activating Metal Mode spends 1 special ammo"
+    );
+    assert!(
+        app.world().resource::<ActiveSpecialBuffs>().metal_timer > 5.0,
+        "Metal Mode lasts 5.5 s"
+    );
+
+    // 2) Pressing Special again while already in Metal Mode must NOT spend ammo!
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    for _ in 0..12 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    assert_eq!(
+        app.world().get::<Player>(pe).unwrap().special_ammo,
+        1,
+        "Brominator.UseSpecial ignores re-activation while already in Metal Mode"
+    );
+
+    // 3) Metal Mode windup is 1/3 (`~0.117 s` -> 8 frames) and holding forward
+    // marches T-800 forward even while blasting full-auto minigun!
+    let mut saw_windup_col = false;
+    let mut saw_fire_col = false;
+    for i in 0..18 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                move_x: 1.0,
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        let gun_rect = app
+            .world_mut()
+            .query_filtered::<&Sprite, With<GunVisual>>()
+            .single(app.world())
+            .unwrap()
+            .rect
+            .unwrap();
+        let col = (gun_rect.min.x / 32.0).round() as usize;
+        let row = (gun_rect.min.y / 32.0).round() as usize;
+        if row == 0 && (7..=8).contains(&col) {
+            saw_windup_col = true;
+        }
+        if row == 0 && (3..=6).contains(&col) {
+            saw_fire_col = true;
+        }
+    }
+    assert!(
+        saw_windup_col && saw_fire_col,
+        "Brominator.RunGun uses row 0 cols 7..=8 windup and cols 3..=6 firing (windup={saw_windup_col}, fire={saw_fire_col})"
+    );
+    let bullets = app.world_mut().query::<&Bullet>().iter(app.world()).count();
+    assert!(
+        bullets >= 2,
+        "Metal Mode 1/3 minigun spin-up fires bullets well before 0.35 s ({bullets})"
+    );
+    assert!(
+        app.world().get::<Player>(pe).unwrap().vel.x > 30.0,
+        "Metal Mode T-800 marches forward while firing full-auto (vel={:?})",
+        app.world().get::<Player>(pe).unwrap().vel
+    );
+
+    // 4) When Metal Mode expires, Brominator gets explicit 0.5 s post-metal grace!
+    app.world_mut()
+        .resource_mut::<ActiveSpecialBuffs>()
+        .metal_timer = 0.01;
+    app.world_mut().get_mut::<PlayerLife>(pe).unwrap().invuln = 0.0;
+    step_app(&mut app, PlayerInput::default());
+    assert_eq!(
+        app.world().resource::<ActiveSpecialBuffs>().metal_timer,
+        0.0
+    );
+    assert!(
+        app.world().get::<PlayerLife>(pe).unwrap().invuln >= 0.45,
+        "Metal Mode expiry grants 0.5 s post-metal invulnerability grace"
+    );
+}
+
+#[test]
+fn brominator_custom_melee_uppercut_chains_and_air_meteor_smash_craters_floor() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[10]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.insert_resource(crate::terrain::TerrainDirty::default());
+    app.add_message::<Explosion>();
+    app.add_message::<crate::vfx::VfxEvent>();
+    app.add_systems(
+        Update,
+        crate::doodads::apply_explosions.after(update_player),
+    );
+
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut()
+        .entity_mut(pe)
+        .insert((PlayerMelee::default(), PlayerLife::default()));
+    // Settle onto the floor before testing ground Uppercut.
+    step_app(&mut app, PlayerInput::default());
+
+    // 1) Ground Uppercut (`row 8` / `row 9`, `cols 24..=31`, `vy = 750`, combo chain!).
+    step_app(
+        &mut app,
+        PlayerInput {
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let first_row = app
+        .world()
+        .resource::<ActiveSpecialBuffs>()
+        .brominator_melee_row;
+    assert!(
+        matches!(first_row, 8 | 9),
+        "ground uppercut uses row 8 or 9 (got {first_row})"
+    );
+    let mut saw_uppercut_hitbox = false;
+    let mut saw_second_row = false;
+    for step in 0..38 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                melee_just_pressed: step == 10,
+                ..Default::default()
+            },
+        );
+        if app
+            .world_mut()
+            .query::<&Bullet>()
+            .iter(app.world())
+            .any(|b| b.def.class == "BrominatorUppercut" && b.vel.y >= 700.0 && b.def.damage == 4)
+        {
+            saw_uppercut_hitbox = true;
+        }
+        let b = app.world().resource::<ActiveSpecialBuffs>();
+        if b.brominator_melee_active && b.brominator_melee_row != first_row {
+            saw_second_row = true;
+        }
+    }
+    assert!(
+        saw_uppercut_hitbox,
+        "PerformUpperCut spawns 4-damage +750 vy skyward uppercut hitbox"
+    );
+    assert!(
+        saw_second_row,
+        "tapping melee mid-uppercut chains follow-up punch into alternate row"
+    );
+
+    // 2) Wait for ground combo to finish, then jump and trigger Airborne Meteor Smash (`row 10`).
+    for _ in 0..25 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    step_app(
+        &mut app,
+        PlayerInput {
+            jump_just_pressed: true,
+            jump_held: true,
+            ..Default::default()
+        },
+    );
+    for _ in 0..7 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                jump_held: true,
+                ..Default::default()
+            },
+        );
+    }
+    step_app(
+        &mut app,
+        PlayerInput {
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    {
+        let b = app.world().resource::<ActiveSpecialBuffs>();
+        assert!(
+            b.brominator_melee_active
+                && b.brominator_melee_smashing
+                && b.brominator_melee_row == 10,
+            "airborne melee triggers row 10 T-800 Meteor Smash"
+        );
+    }
+    let mut saw_smash_wave = false;
+    let mut saw_distortion = false;
+    for _ in 0..35 {
+        step_app(&mut app, PlayerInput::default());
+        if app
+            .world_mut()
+            .query::<&Bullet>()
+            .iter(app.world())
+            .any(|b| b.def.class == "BrominatorSmashWave" && b.def.damage == 10)
+        {
+            saw_smash_wave = true;
+        }
+        for ev in app
+            .world_mut()
+            .resource_mut::<Messages<crate::vfx::VfxEvent>>()
+            .drain()
+        {
+            if matches!(ev, crate::vfx::VfxEvent::DistortionRing { .. }) {
+                saw_distortion = true;
+            }
+        }
+    }
+    assert!(
+        saw_smash_wave,
+        "MakeSmashBlast spawns 64 px / 10 dmg enemy crush shockwave on landing"
+    );
+    assert!(
+        saw_distortion,
+        "MakeSmashBlast emits ground wave / distortion shockwave"
+    );
+    assert!(
+        app.world().get::<PlayerLife>(pe).unwrap().invuln >= 0.01
+            || app.world().resource::<crate::terrain::TerrainDirty>().0,
+        "MakeSmashBlast carves floor crater and grants landing invulnerability"
+    );
+}

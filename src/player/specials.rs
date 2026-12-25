@@ -316,7 +316,7 @@ pub fn update_special_buffs(
     mut neural_pulses: Option<ResMut<Messages<NeuraliserPulse>>>,
     mut set: ParamSet<(
         Query<
-            (&Player, &Transform, &mut Sprite),
+            (&Player, &Transform, &mut Sprite, Option<&mut PlayerLife>),
             (
                 Without<GunVisual>,
                 Without<IndianaWhipVisual>,
@@ -399,7 +399,9 @@ pub fn update_special_buffs(
         return;
     };
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
+    let was_metal = b.metal_timer > 0.0;
     b.metal_timer = (b.metal_timer - dt).max(0.0);
+    let metal_ended = was_metal && b.metal_timer <= 0.0;
     b.stealth_timer = (b.stealth_timer - dt).max(0.0);
     b.serum_timer = (b.serum_timer - dt).max(0.0);
     b.return_zone_timer = (b.return_zone_timer - dt).max(0.0);
@@ -407,9 +409,17 @@ pub fn update_special_buffs(
 
     let (player_pos, facing) = {
         let mut pq = set.p0();
-        let Ok((player, tf, mut body)) = pq.single_mut() else {
+        let Ok((player, tf, mut body, mut life)) = pq.single_mut() else {
             return;
         };
+        if let Some(l) = life.as_deref_mut() {
+            if b.metal_timer > 0.0 {
+                l.invuln = l.invuln.max(0.15);
+            } else if metal_ended {
+                // `Brominator.Update`: `SetInvulnerable(0.5f)` upon reverting to human.
+                l.invuln = l.invuln.max(super::bros::brominator::METAL_END_INVULN);
+            }
+        }
         let use_alt = (b.metal_timer > 0.0 || b.stealth_timer > 0.0) && sprites.alt_body.is_some();
         let desired_body = if use_alt {
             sprites.alt_body.as_ref().unwrap()
@@ -1420,22 +1430,7 @@ pub(super) fn execute_special_release(
                     );
                 }
                 BroSpecialKind::MetalMode => {
-                    // Brominator (10): 6.0 s T-800 Metal Mode (swaps body/gun/avatar
-                    // to authentic metal sheets, full invuln, speed boost + burst).
-                    emit_sfx(&mut fb.sfx, Sfx::Shotgun);
-                    emit_vfx(
-                        &mut fb.vfx,
-                        VfxEvent::MuzzleFlash {
-                            pos: origin,
-                            facing: sign,
-                        },
-                    );
-                    if let Some(b) = fb.buffs.as_deref_mut() {
-                        b.metal_timer = 5.5;
-                    }
-                    if let Some(l) = life {
-                        l.invuln = l.invuln.max(6.0);
-                    }
+                    super::bros::brominator::activate_metal_mode(fb, life, origin, sign);
                 }
                 BroSpecialKind::LockOnVolley => {
                     // Brobocop (11): `RobrocopTargetingSystem`! Spawns the sweeping

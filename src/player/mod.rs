@@ -148,6 +148,17 @@ pub struct ActiveSpecialBuffs {
     pub minigun_wind_down: f32,
     pub minigun_wind_counter: f32,
     pub minigun_wind_frame: usize,
+    /// `Brominator` (10): custom Uppercut Punch (`row 8/9`) & Airborne T-800
+    /// Meteor Smash (`row 10`, `Brominator.cs:372-569`).
+    pub brominator_melee_active: bool,
+    pub brominator_melee_smashing: bool,
+    pub brominator_melee_frame: i32,
+    pub brominator_melee_counter: f32,
+    pub brominator_melee_row: usize,
+    pub brominator_melee_hit: bool,
+    pub brominator_melee_followup: bool,
+    pub brominator_smash_blasted: bool,
+    pub brominator_punch_alt: bool,
     /// `Brobocop` (11) Auto-9 hold-to-charge burst (`0..=2.65s` -> `3..=35` shots).
     pub brobocop_charging: bool,
     pub brobocop_charge_time: f32,
@@ -269,6 +280,15 @@ impl ActiveSpecialBuffs {
         self.minigun_wind_down = 0.0;
         self.minigun_wind_counter = 0.0;
         self.minigun_wind_frame = 0;
+        self.brominator_melee_active = false;
+        self.brominator_melee_smashing = false;
+        self.brominator_melee_frame = 0;
+        self.brominator_melee_counter = 0.0;
+        self.brominator_melee_row = 8;
+        self.brominator_melee_hit = false;
+        self.brominator_melee_followup = false;
+        self.brominator_smash_blasted = false;
+        self.brominator_punch_alt = false;
         self.brobocop_charging = false;
         self.brobocop_charge_time = 0.0;
         self.brobocop_charge_ready = false;
