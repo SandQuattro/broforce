@@ -105,6 +105,9 @@ mod update;
 mod weapons;
 
 pub use bros::anderbro::{AirDashDir, ReturnZoneVisual};
+pub use bros::boondock::update_boondock_companions;
+#[cfg(test)]
+pub use bros::boondock::{BoondockCompanion, BoondockCompanionKind};
 pub use bros::brade::BradeAfterimage;
 #[cfg(test)]
 pub use bros::brobocop::BrobocopTargetVisual;
@@ -339,6 +342,18 @@ pub struct ActiveSpecialBuffs {
     pub whip_release_boost: f32,
     pub whip_deflect_center: Vec2,
     pub whip_deflect_half: f32,
+    /// `BoondockBro` (15): dual-brother follow history, Enraged mode (`5.6 s`,
+    /// `1.5×` speed, `4×` fire rate), `SwitchToLeadBro` promotion, and Father
+    /// Il Duce (`BillyConnolly`) companion state.
+    pub boondock_enraged_timer: f32,
+    pub boondock_enrage_pos: Vec2,
+    pub boondock_lead_is_murphy: bool,
+    pub boondock_initial_spawned: bool,
+    pub boondock_trail_alive: bool,
+    pub boondock_trail_pos: Vec2,
+    pub boondock_connolly_alive: bool,
+    pub boondock_promote_trail: bool,
+    pub boondock_history: Vec<bros::boondock::BoondockTrailSample>,
 }
 
 impl ActiveSpecialBuffs {
@@ -464,6 +479,15 @@ impl ActiveSpecialBuffs {
         self.whip_release_boost = 0.0;
         self.whip_deflect_center = Vec2::ZERO;
         self.whip_deflect_half = 0.0;
+        self.boondock_enraged_timer = 0.0;
+        self.boondock_enrage_pos = Vec2::ZERO;
+        self.boondock_lead_is_murphy = false;
+        self.boondock_initial_spawned = false;
+        self.boondock_trail_alive = false;
+        self.boondock_trail_pos = Vec2::ZERO;
+        self.boondock_connolly_alive = false;
+        self.boondock_promote_trail = false;
+        self.boondock_history.clear();
     }
 }
 
@@ -766,6 +790,46 @@ pub fn update_player_life(
         b.snake_fade_to_holo = true;
         b.snake_fade_timer = bros::snake::TELEPORT_FADE_TIME;
         return;
+    }
+    // `BoondockBro.ReduceLives` -> `SwitchToLeadBro`: if Lead Bro takes lethal
+    // damage (not out-of-bounds) while Trailing Bro is alive, Trailing Bro takes
+    // over seamlessly (zero lives spent!) and enters ENRAGED MODE (`5.6 s`, `4×`
+    // fire rate, `1.5×` speed).
+    if !hit_applied
+        && active.as_deref().is_some_and(|a| a.0.id == 15)
+        && let Some(b) = buffs.as_deref_mut()
+        && b.boondock_trail_alive
+    {
+        let mut old_pos = Vec2::ZERO;
+        let mut oob = false;
+        if let Ok((_, _, tf, _, _)) = set.p2().single_mut() {
+            old_pos = tf.translation.truncate();
+            oob = old_pos.y < -32.0;
+        }
+        if !oob {
+            let promote_pos = b.boondock_trail_pos;
+            emit_sfx(&mut sfx, Sfx::Hurt);
+            emit_vfx(
+                &mut vfx,
+                VfxEvent::BloodBurst {
+                    pos: old_pos,
+                    count: 10,
+                    big: true,
+                },
+            );
+            if let Ok((mut life, mut player, mut tf, _, _)) = set.p2().single_mut() {
+                life.dead = false;
+                life.hit_applied = false;
+                player.vel = Vec2::ZERO;
+                tf.translation.x = promote_pos.x;
+                tf.translation.y = promote_pos.y + SPRITE_OFFSET_Y;
+                bros::boondock::trigger_enraged(b, promote_pos, Some(&mut life));
+            }
+            b.boondock_lead_is_murphy = !b.boondock_lead_is_murphy;
+            b.boondock_trail_alive = false;
+            b.boondock_promote_trail = true;
+            return;
+        }
     }
     if !hit_applied {
         // `PlayerHasDiedRPC` -> `Player.RemoveLife`: the life is spent at the

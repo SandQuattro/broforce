@@ -6072,3 +6072,341 @@ fn snake_spiked_baseball_bat_melee_uses_row_9_lunges_and_launches_homerun() {
         "PerformBaseBallBatHit spawns 5-dmg (450, 220) home-run hitbox"
     );
 }
+
+#[test]
+fn boondock_dual_pistols_auto_spawns_murphy_and_doubles_firepower() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[15]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.add_systems(Update, update_boondock_companions.after(update_player));
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut()
+        .entity_mut(pe)
+        .insert(PlayerMelee::default());
+    {
+        let mut tf = app.world_mut().get_mut::<Transform>(pe).unwrap();
+        tf.translation.x = 6.0 * TILE;
+        tf.translation.y = 8.0 + SPRITE_OFFSET_Y;
+    }
+
+    // 1) First live frame auto-spawns Trailing Bro (Murphy) behind Lead Bro!
+    step_app(&mut app, PlayerInput::default());
+    let trails: Vec<_> = app
+        .world_mut()
+        .query::<&BoondockCompanion>()
+        .iter(app.world())
+        .collect();
+    assert_eq!(
+        trails.len(),
+        1,
+        "BoondockBro.Start auto-spawns Trailing Bro (Murphy)"
+    );
+    assert_eq!(trails[0].kind, BoondockCompanionKind::TrailingBro);
+    assert!(
+        trails[0].gun_entity.is_some(),
+        "Trailing Bro spawns its own child gun sprite"
+    );
+
+    // 2) Holding Fire: Lead Bro alternates gunFrame 3 vs 6, AND Trailing Bro
+    // mirrors dual-pistol fire after the 0.15s CopyCat delay!
+    let mut saw_front = false;
+    let mut saw_back = false;
+    for i in 0..24 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        let gf = app.world().get::<Player>(pe).unwrap().gun_frame;
+        if gf == 3 {
+            saw_front = true;
+        }
+        if gf == 6 {
+            saw_back = true;
+        }
+    }
+    assert!(
+        saw_front && saw_back,
+        "BoondockBro alternates front (gunFrame 3) and back (gunFrame 6) dual pistols"
+    );
+    let bullets: Vec<_> = app
+        .world_mut()
+        .query::<&Bullet>()
+        .iter(app.world())
+        .filter(|b| b.def.class == "BulletRambro" && b.def.damage == 1)
+        .collect();
+    assert!(
+        bullets.len() >= 4,
+        "both Connor and Murphy fire together (got {} live bullets)",
+        bullets.len()
+    );
+
+    // 3) Custom PistolWhipBro melee uses row 8 cols 27..=31!
+    step_app(
+        &mut app,
+        PlayerInput {
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let rect = app.world().get::<Sprite>(pe).unwrap().rect.unwrap();
+    assert_eq!(
+        rect.min.y,
+        8.0 * 32.0,
+        "BoondockBro inherits PistolWhipBro row 8"
+    );
+    assert!(
+        rect.min.x >= 27.0 * 32.0 && rect.min.x <= 31.0 * 32.0,
+        "BoondockBro melee uses cols 27..=31"
+    );
+}
+
+#[test]
+fn boondock_brother_promotion_and_enraged_4x_fire_rate_on_death() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[15]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.insert_resource(PlayerLives(2));
+    app.insert_resource(crate::assets::HudSprites {
+        avatar: Handle::default(),
+        fire_avatar_1: Handle::default(),
+        fire_avatar_2: Handle::default(),
+        alt_avatar: None,
+        dead_avatar: Handle::default(),
+        grenade: Handle::default(),
+        white: Handle::default(),
+        rescue_circle: Handle::default(),
+        rescue_plus1: Handle::default(),
+        rescue_arrow: Handle::default(),
+        lives: vec![Handle::default(); 10],
+    });
+    app.insert_resource(PendingBroSwitch::default());
+    app.insert_resource(crate::cutscene::CutsceneQueue(None));
+    app.insert_resource(crate::cutscene::SeenIntros::default());
+    app.insert_resource(crate::flow::MissionFail::default());
+    app.insert_resource(crate::flow::ScreenFlash::default());
+    app.add_systems(
+        Update,
+        (update_boondock_companions, update_player_life)
+            .chain()
+            .after(update_player),
+    );
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut().entity_mut(pe).insert(PlayerLife::default());
+    {
+        let mut tf = app.world_mut().get_mut::<Transform>(pe).unwrap();
+        tf.translation.x = 6.0 * TILE;
+        tf.translation.y = 8.0 + SPRITE_OFFSET_Y;
+    }
+
+    // Auto-spawn Murphy, then apply lethal damage to Lead Bro (Connor)!
+    step_app(&mut app, PlayerInput::default());
+    assert!(
+        app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .boondock_trail_alive
+    );
+    app.world_mut().get_mut::<PlayerLife>(pe).unwrap().dead = true;
+    step_app(&mut app, PlayerInput::default());
+    step_app(&mut app, PlayerInput::default());
+
+    assert_eq!(
+        app.world().resource::<PlayerLives>().0,
+        2,
+        "SwitchToLeadBro promotes Murphy without spending a player life!"
+    );
+    assert!(
+        !app.world().get::<PlayerLife>(pe).unwrap().dead,
+        "promoted brother continues fighting alive"
+    );
+    let b = app.world().resource::<ActiveSpecialBuffs>();
+    assert!(
+        b.boondock_lead_is_murphy && !b.boondock_trail_alive,
+        "Lead Bro promoted to Murphy and old trailing companion consumed"
+    );
+    assert!(
+        b.boondock_enraged_timer > 5.0,
+        "SwitchToLeadBro triggers 5.6s ENRAGED MODE (timer={})",
+        b.boondock_enraged_timer
+    );
+
+    // Advance past the 0.6s rage-shake freeze, then hold Fire for 0.25s -> 4x fire rate (~6 shots)!
+    for _ in 0..42 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    let b_after_freeze = app
+        .world()
+        .resource::<ActiveSpecialBuffs>()
+        .boondock_enraged_timer;
+    assert!(
+        b_after_freeze > 4.0 && b_after_freeze <= 5.0,
+        "past rage freeze, still enraged (timer={b_after_freeze})"
+    );
+    for i in 0..16 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+    let rage_bullets = app
+        .world_mut()
+        .query::<&Bullet>()
+        .iter(app.world())
+        .filter(|b| b.def.class == "BulletRambro")
+        .count();
+    assert!(
+        rage_bullets >= 5,
+        "ENRAGED 4x fire rate (0.0375s) fires >= 5 rounds in 0.25s (got {rage_bullets})"
+    );
+}
+
+#[test]
+fn boondock_dual_mode_special_resurrects_fallen_bro_and_summons_aggro_billy_connolly() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[15]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.add_systems(Update, update_boondock_companions.after(update_player));
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    {
+        let mut tf = app.world_mut().get_mut::<Transform>(pe).unwrap();
+        tf.translation.x = 5.0 * TILE;
+        tf.translation.y = 8.0 + SPRITE_OFFSET_Y;
+        let mut p = app.world_mut().get_mut::<Player>(pe).unwrap();
+        p.special_ammo = 2;
+    }
+
+    // 1) Auto-spawn Trailing Bro, then despawn it to simulate fallen brother.
+    step_app(&mut app, PlayerInput::default());
+    let trail_ent: Entity = app
+        .world_mut()
+        .query_filtered::<Entity, With<BoondockCompanion>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut().entity_mut(trail_ent).despawn();
+    step_app(&mut app, PlayerInput::default());
+    assert!(
+        !app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .boondock_trail_alive
+    );
+
+    // 2) Special while alone resurrects the fallen brother!
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    for _ in 0..26 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    assert!(
+        app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .boondock_trail_alive,
+        "BoondockBro.UseSpecial resurrects fallen brother when alone"
+    );
+    assert_eq!(app.world().get::<Player>(pe).unwrap().special_ammo, 1);
+
+    // 3) Special while both brothers are alive summons Father Il Duce (BillyConnolly)!
+    // Place a live Mook within 140 px so Billy immediately enters Aggro and shoots 5-dmg rounds!
+    let dummy_gun = app.world_mut().spawn_empty().id();
+    app.world_mut().spawn((
+        crate::doodads::Mook {
+            vel: Vec2::ZERO,
+            facing: -1.0,
+            grounded: true,
+            frame: 0,
+            frame_counter: 0.0,
+            gun_frame: 0,
+            fire_timer: 1.0,
+            fire_anim: 0.0,
+            alive: true,
+            home_x: 11.0 * TILE,
+            patrol_dir: -1.0,
+            gun: dummy_gun,
+            stun: 0.0,
+        },
+        Transform::from_xyz(11.0 * TILE, 8.0 + SPRITE_OFFSET_Y, Z_PLAYER),
+    ));
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let mut saw_billy_heavy_shot = false;
+    for _ in 0..35 {
+        step_app(&mut app, PlayerInput::default());
+        if app
+            .world_mut()
+            .query::<&Bullet>()
+            .iter(app.world())
+            .any(|b| b.def.class == "BulletRambro" && b.def.damage == 5)
+        {
+            saw_billy_heavy_shot = true;
+        }
+    }
+    assert!(
+        app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .boondock_connolly_alive,
+        "BoondockBro.UseSpecial summons BillyConnolly when both brothers are alive"
+    );
+    assert!(
+        saw_billy_heavy_shot,
+        "BillyConnolly enters Aggro within 140px and fires heavy damage=5 pistol rounds"
+    );
+
+    // 4) Enemy bullet hits BillyConnolly -> Billy dies and enrages the brothers!
+    let mut billy_pos = Vec2::ZERO;
+    for (mut c, mut tf) in app
+        .world_mut()
+        .query::<(&mut BoondockCompanion, &mut Transform)>()
+        .iter_mut(app.world_mut())
+    {
+        if c.kind == BoondockCompanionKind::BillyConnolly {
+            c.invuln = 0.0;
+            tf.translation.x = 12.0 * TILE;
+            billy_pos = tf.translation.truncate();
+        }
+    }
+    app.world_mut().spawn((
+        crate::doodads::EnemyBullet {
+            vel: Vec2::ZERO,
+            life: 1.0,
+        },
+        Transform::from_xyz(billy_pos.x, billy_pos.y - 2.0, Z_BULLET),
+    ));
+    step_app(&mut app, PlayerInput::default());
+    let b = app.world().resource::<ActiveSpecialBuffs>();
+    assert!(
+        !b.boondock_connolly_alive,
+        "EnemyBullet kills BillyConnolly"
+    );
+    assert!(
+        b.boondock_enraged_timer > 5.0,
+        "BillyConnolly.ReduceLives triggers 5.6s ENRAGED MODE on surviving brothers!"
+    );
+}

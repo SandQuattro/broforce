@@ -358,6 +358,10 @@ impl PlayerSprites {
                 load_optional_image(root, images, "bros/10_metal_body.rgba"),
                 load_optional_image(root, images, "bros/10_metal_gun.rgba"),
             ),
+            15 => (
+                load_optional_image(root, images, "bros/15_murphy_body.rgba"),
+                load_optional_image(root, images, "bros/15_connolly_gun.rgba"),
+            ),
             26 => (
                 load_optional_image(root, images, "bros/26_stealth_body.rgba"),
                 load_optional_image(root, images, "bros/26_stealth_gun.rgba"),

@@ -1716,47 +1716,12 @@ pub(super) fn execute_special_release(
                     );
                 }
                 BroSpecialKind::SummonTwinBro => {
-                    // Boondock Bros (15): summons Billy Connolly buddy sprite + 6-round twin volley.
-                    emit_sfx(&mut fb.sfx, Sfx::Shotgun);
-                    emit_vfx(
-                        &mut fb.vfx,
-                        VfxEvent::MuzzleFlash {
-                            pos: origin,
-                            facing: sign,
-                        },
-                    );
-                    for vy in [-60.0_f32, -36.0, -12.0, 12.0, 36.0, 60.0] {
-                        spawn_special_proj(
-                            origin,
-                            Vec2::new(sign * 420.0, vy),
-                            def.projectile,
-                            2,
-                            pimage.clone(),
-                            true,
-                        );
-                    }
-                    if sprites.special.is_some() {
-                        commands.spawn((
-                            TeleportFx {
-                                timer: 1.8,
-                                duration: 1.8,
-                                frames: 1,
-                                frame_w: 32.0,
-                                frame_h: 32.0,
-                            },
-                            Sprite {
-                                image: simage,
-                                rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
-                                custom_size: Some(Vec2::splat(32.0)),
-                                flip_x: sign < 0.0,
-                                ..default()
-                            },
-                            Transform::from_xyz(
-                                new_pos.x - sign * 16.0,
-                                new_pos.y + SPRITE_OFFSET_Y,
-                                Z_PLAYER - 0.1,
-                            ),
-                        ));
+                    // `BoondockBro.UseSpecial`: resurrects fallen brother if dead,
+                    // otherwise summons Father Il Duce (`BillyConnolly`)!
+                    if !super::bros::boondock::activate_special(
+                        commands, sprites, fb, new_pos, sign,
+                    ) {
+                        player.special_ammo = player.special_ammo.saturating_add(1);
                     }
                 }
                 BroSpecialKind::MacheteFan => {

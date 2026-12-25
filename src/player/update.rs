@@ -13,8 +13,8 @@ use crate::terrain::{
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::bros::{
-    anderbro, ash, brade, brobocop, brodell, brohard, broinblack, brominator, brommando, broracus,
-    dredd, indiana, macbrover, rambro, snake,
+    anderbro, ash, boondock, brade, brobocop, brodell, brohard, broinblack, brominator, brommando,
+    broracus, dredd, indiana, macbrover, rambro, snake,
 };
 use super::movement::*;
 use super::specials::execute_special_release;
@@ -63,7 +63,7 @@ pub fn update_player(
         return;
     }
     let def = active_bro.map(|a| a.0).unwrap_or(bro_defs::BROS[0]);
-    let (metal_on, serum_on, rampage_on) = fb
+    let (metal_on, serum_on, rampage_on, boondock_enraged) = fb
         .buffs
         .as_deref()
         .map(|b| {
@@ -71,11 +71,14 @@ pub fn update_player(
                 b.metal_timer > 0.0,
                 b.serum_timer > 0.0,
                 b.rampage_timer > 0.0,
+                def.id == 15 && b.boondock_enraged_timer > 0.0,
             )
         })
-        .unwrap_or((false, false, false));
+        .unwrap_or((false, false, false, false));
     let run_speed = if rampage_on {
         def.speed.max(160.0)
+    } else if boondock_enraged {
+        def.speed * boondock::ENRAGED_SPEED_MULT
     } else if serum_on {
         def.speed.max(135.0)
     } else if metal_on {
@@ -101,6 +104,13 @@ pub fn update_player(
         8 => 0.30,  // BroInBlack: fireDelay 0.20 + fireRate 0.10 (Noisy Cricket!)
         12 => 0.30, // IndianaBrones: whip crack cadence
         13 => 0.15, // AshBrolliams: 0.15s between double-barrel shots (+ 0.50s reload)
+        15 => {
+            if boondock_enraged {
+                boondock::BASE_FIRE_RATE / boondock::ENRAGED_FIRE_RATE_DIV
+            } else {
+                boondock::BASE_FIRE_RATE
+            }
+        }
         16 => 0.42, // Brochete: fireDelay 0.42s heavy machete throw
         19 => 0.24, // TimeBro: 3-round burst cycle
         20 => 0.33, // Broniversal: 3-round burst cycle
@@ -183,6 +193,26 @@ pub fn update_player(
         body_sprite.color = Color::WHITE;
     }
 
+    // `BoondockBro.Update`: first 0.6 s of ENRAGED (`timer > 5.0`) freezes in
+    // place with ±1 px rage-shake and pulsing crimson tint!
+    if def.id == 15
+        && let Some(b) = fb.buffs.as_deref()
+        && b.boondock_enraged_timer > boondock::ENRAGED_FREEZE_ABOVE
+    {
+        let tint = boondock::enraged_tint(time.elapsed_secs());
+        body_sprite.color = tint;
+        let jx = (spread_next(&mut rng) / 20.0).clamp(-1.0, 1.0);
+        let jy = (spread_next(&mut rng) / 20.0).clamp(-1.0, 1.0);
+        transform.translation.x = b.boondock_enrage_pos.x + jx;
+        transform.translation.y = b.boondock_enrage_pos.y + SPRITE_OFFSET_Y + jy;
+        if let Ok((mut gun_tf, mut gun_sprite, _)) = gun_q.single_mut() {
+            gun_tf.translation.x = transform.translation.x;
+            gun_tf.translation.y = transform.translation.y;
+            gun_sprite.color = tint;
+        }
+        return;
+    }
+
     // --- Knife / custom melee slash timer & trigger (`V`/`F`/`U`/RMB). ---
     if let Some(m) = melee.as_deref_mut() {
         if m.cooldown > 0.0 {
@@ -197,7 +227,7 @@ pub fn update_player(
             && !player.on_ladder
             && player.wall_dir == 0
         {
-            let threw_grenade = matches!(def.id, 0 | 1 | 3 | 4 | 9)
+            let threw_grenade = matches!(def.id, 0 | 1 | 3 | 4 | 9 | 15)
                 && fb
                     .buffs
                     .as_deref_mut()
@@ -211,7 +241,7 @@ pub fn update_player(
             } else if def.id == 3 && fb.buffs.is_some() {
                 brodell::start_roundhouse_kick(&player, &input, &mut fb);
                 m.cooldown = 0.0;
-            } else if def.id == 4 && fb.buffs.is_some() {
+            } else if matches!(def.id, 4 | 15) && fb.buffs.is_some() {
                 brohard::start_pistol_whip(&player, &input, &mut fb);
                 m.cooldown = 0.0;
             } else if def.id == 9 && fb.buffs.is_some() {
@@ -284,7 +314,7 @@ pub fn update_player(
     {
         brodell::cancel_roundhouse_kick(b);
     }
-    if def.id == 4
+    if matches!(def.id, 4 | 15)
         && input.fire_held
         && !player.on_ladder
         && player.wall_dir == 0
@@ -309,7 +339,7 @@ pub fn update_player(
     let brodell_kick_active =
         def.id == 3 && fb.buffs.as_deref().is_some_and(|b| b.brodell_kick_active);
     let brohard_whip_active =
-        def.id == 4 && fb.buffs.as_deref().is_some_and(|b| b.brohard_whip_active);
+        matches!(def.id, 4 | 15) && fb.buffs.as_deref().is_some_and(|b| b.brohard_whip_active);
     let snake_bat_active = def.id == 9 && fb.buffs.as_deref().is_some_and(|b| b.snake_bat_active);
     let melee_active = melee.as_deref().is_some_and(|m| m.timer > 0.0)
         || dredd_tazer_active
@@ -913,8 +943,8 @@ pub fn update_player(
         player.gun_counter -= GUN_ANIM_STEP;
         if player.gun_frame > 0 {
             player.gun_frame -= 1;
-            // `BroHard.RunGun` & `SnakeBroskin`: back-gun frames 6->5->4 skip 3 straight back to 0!
-            if matches!(def.id, 4 | 9) && player.gun_frame == 3 {
+            // `BroHard.RunGun`, `SnakeBroskin` & `BoondockBro`: back-gun frames 6->5->4 skip 3 straight back to 0!
+            if matches!(def.id, 4 | 9 | 15) && player.gun_frame == 3 {
                 player.gun_frame = 0;
             }
         }
@@ -1222,8 +1252,17 @@ pub fn update_player(
                 continue;
             }
 
-            if def.id == 4 {
-                brohard::tick_pistol_whip(&mut commands, &player, &mut grid, &mut fb, new_pos, t);
+            if def.id == 15 {
+                boondock::fire_dual_pistols(
+                    &mut commands,
+                    &mut player,
+                    &def,
+                    &sprites,
+                    &mut fb,
+                    &mut rng,
+                    new_pos,
+                );
+                continue;
             }
 
             if def.id == 6 {
@@ -1682,7 +1721,7 @@ pub fn update_player(
         broracus::tick_custom_melee(&mut commands, &player, &mut grid, &mut fb, new_pos, t);
     }
 
-    if def.id == 4 {
+    if matches!(def.id, 4 | 15) {
         brohard::tick_pistol_whip(&mut commands, &player, &mut grid, &mut fb, new_pos, t);
     }
 
@@ -1908,7 +1947,7 @@ pub fn update_player(
         && b.brodell_kick_active
     {
         brodell::roundhouse_body_frame(b)
-    } else if def.id == 4
+    } else if matches!(def.id, 4 | 15)
         && let Some(b) = fb.buffs.as_deref()
         && b.brohard_whip_active
     {
@@ -1962,6 +2001,11 @@ pub fn update_player(
         }
     };
     body_sprite.rect = Some(frame_rect(body_col, body_row));
+    if boondock_enraged {
+        body_sprite.color = boondock::enraged_tint(time.elapsed_secs());
+    } else if def.id == 15 && body_sprite.color != Color::WHITE {
+        body_sprite.color = Color::WHITE;
+    }
 
     if let Ok((mut gun_tf, mut gun_sprite, mut gun_vis)) = gun_q.single_mut() {
         let indiana_whip_windup = def.id == 12
@@ -2040,6 +2084,8 @@ pub fn update_player(
                 } else {
                     Color::srgb(0.8, 0.95, 1.0)
                 };
+            } else if boondock_enraged {
+                gun_sprite.color = boondock::enraged_tint(time.elapsed_secs());
             } else if gun_sprite.color != Color::WHITE {
                 gun_sprite.color = Color::WHITE;
             }
