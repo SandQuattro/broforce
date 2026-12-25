@@ -15,7 +15,8 @@ use crate::assets::{
 use crate::audio::{HeliLoopAudio, MusicPlayer, MusicState, MusicTrack, Sfx, emit_sfx};
 use crate::cutscene::{CutsceneQueue, CutsceneState};
 use crate::doodads::{DoodadSprites, spawn_doodads};
-use crate::extraction::ExtractionState;
+use crate::enemies::spawn_world_hazards_and_bosses;
+use crate::extraction::{ExtractionSprites, ExtractionState};
 use crate::hud::spawn_hud;
 use crate::intro::{GoClips, spawn_intro};
 use crate::level::{CampaignState, LevelData, load_mission_level};
@@ -169,6 +170,7 @@ pub struct RestartAssets<'w> {
     pub sprites: ResMut<'w, PlayerSprites>,
     pub hud_sprites: ResMut<'w, HudSprites>,
     pub doodads_assets: Res<'w, DoodadSprites>,
+    pub extraction_sprites: Option<Res<'w, ExtractionSprites>>,
     pub images: ResMut<'w, Assets<Image>>,
 }
 
@@ -311,6 +313,14 @@ pub fn restart_level(
         &mut commands,
         &assets.doodads_assets,
         &assets.terrain_art,
+        &assets.grid,
+        &assets.level,
+    );
+    spawn_world_hazards_and_bosses(
+        &mut commands,
+        &assets.doodads_assets,
+        Some(&assets.terrain_art),
+        assets.extraction_sprites.as_deref(),
         &assets.grid,
         &assets.level,
     );

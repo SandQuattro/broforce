@@ -1758,9 +1758,7 @@ pub fn carve_terrain_circle(
     // breakable surface props (skull stakes, crates, bushes, indoor props, doors).
     if let Some(lvl) = level {
         for (i, d) in lvl.doodads.iter().enumerate() {
-            if !matches!(d.dtype, 11 | 12 | 13 | 26 | 40 | 46)
-                || grid.collapsed_doodads.contains(&i)
-            {
+            if !matches!(d.dtype, 11 | 12 | 13 | 40 | 46) || grid.collapsed_doodads.contains(&i) {
                 continue;
             }
             let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
@@ -1821,7 +1819,7 @@ pub fn update_falling_slabs(
 /// (`Doodad.AttachDownwards` within 3 tiles / 48 px, plus side-block & stacked
 /// support for `DoodadScaffolding`, `dtype == 28`).
 fn is_decorative_doodad_type(dtype: u16) -> bool {
-    matches!(dtype, 11 | 12 | 13 | 14 | 26 | 28 | 40 | 46)
+    matches!(dtype, 11 | 12 | 13 | 14 | 28 | 40 | 46)
 }
 
 fn doodad_supported(level: &LevelData, grid: &TerrainGrid, d: &crate::level::Doodad) -> bool {
@@ -2189,7 +2187,6 @@ pub fn spawn_terrain(
             46 => (&art.crate_doodads, Z_FOREGROUND_DOODADS - 0.5),
             40 => (&art.pure_evil_decor, Z_FOREGROUND_DOODADS - 0.5),
             28 => (&art.scaffolding_background, Z_FOREGROUND_DOODADS - 0.7),
-            26 => (&art.sets.doors, Z_FOREGROUND_DOODADS - 0.5),
             _ => continue,
         };
         if list.is_empty()

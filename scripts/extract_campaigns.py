@@ -634,40 +634,42 @@ def load_text_asset_bytes(name: str) -> bytes:
 
 
 def main() -> None:
-    raw = load_text_asset_bytes("WM_Intro(mouse)")
-    camp = load_campaign(raw)
-    print(
-        f"Parsed {camp['name']!r}: {len(camp['levels'])} levels "
-        f"({camp['bytes_read']}/{camp['bytes_total']} bytes)"
-    )
-    slugs = []
-    for idx, lvl in enumerate(camp["levels"]):
-        slug = lvl["name"].lower().replace(" ", "_")
-        # Keep `level1a.full` intact (verified by `verify_level1a.py`), and write
-        # all WM_Intro missions to `assets/local/levels/<slug>.full`!
-        out_path = OUT / "levels" / f"{slug}.full"
-        if slug != "level1a":
-            write_level_full(lvl, out_path)
-        slugs.append((slug, lvl["name"]))
-        d_counts: dict[str, int] = {}
-        for d in lvl["doodads"]:
-            if not d["only_hard"]:
-                d_counts[d["type"]] = d_counts.get(d["type"], 0) + 1
-        ent_trigs = sum(1 for d in lvl["doodads"] if d["trigger"] is not None)
+    campaigns = [
+        ("WM_Intro(mouse)", ["level1a", "level1", "level2b", "level2"]),
+        (
+            "WM_Mission1(mouse)",
+            ["level3b", "level_suicide", "level_trucks", "level_kopterboss"],
+        ),
+    ]
+    for camp_name, slug_overrides in campaigns:
+        raw = load_text_asset_bytes(camp_name)
+        camp = load_campaign(raw)
         print(
-            f"  [{idx}] {lvl['name']:12s} {lvl['width']}x{lvl['height']} "
-            f"theme={lvl['theme']} spawn_mode={lvl['hero_spawn_mode']} "
-            f"probs={lvl['probs']} triggers={len(lvl['triggers'])}+{ent_trigs}ent"
+            f"Parsed {camp['name']!r}: {len(camp['levels'])} levels "
+            f"({camp['bytes_read']}/{camp['bytes_total']} bytes)"
         )
-        print(f"       doodads: {dict(sorted(d_counts.items()))}")
-        for tr in lvl["triggers"]:
-            acts = [(a["type"], a.get("time_offset", 0), a.get("col"), a.get("row")) for a in tr["actions"]]
-            print(f"       TRIG {tr['type']} {tr['bottom_left']}..{tr['upper_right']} once={tr['only_once']} acts={acts}")
-        for d in lvl["doodads"]:
-            if d["trigger"] is not None:
-                tr = d["trigger"]
-                acts = [(a["type"], a.get("time_offset", 0)) for a in tr["actions"]]
-                print(f"       ENT_TRIG on {d['type']}@({d['col']},{d['row']}) {tr['type']} acts={acts}")
+        for idx, lvl in enumerate(camp["levels"]):
+            slug = (
+                slug_overrides[idx]
+                if idx < len(slug_overrides)
+                else lvl["name"].lower().replace(" ", "_")
+            )
+            # Keep `level1a.full` intact (verified by `verify_level1a.py`), and write
+            # all other missions to `assets/local/levels/<slug>.full`!
+            out_path = OUT / "levels" / f"{slug}.full"
+            if slug != "level1a":
+                write_level_full(lvl, out_path)
+            d_counts: dict[str, int] = {}
+            for d in lvl["doodads"]:
+                if not d["only_hard"]:
+                    d_counts[d["type"]] = d_counts.get(d["type"], 0) + 1
+            ent_trigs = sum(1 for d in lvl["doodads"] if d["trigger"] is not None)
+            print(
+                f"  [{idx}] {lvl['name']:18s} -> {slug:16s} {lvl['width']}x{lvl['height']} "
+                f"theme={lvl['theme']} spawn_mode={lvl['hero_spawn_mode']} "
+                f"probs={lvl['probs']} triggers={len(lvl['triggers'])}+{ent_trigs}ent"
+            )
+            print(f"       doodads: {dict(sorted(d_counts.items()))}")
 
 
 if __name__ == "__main__":

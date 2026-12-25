@@ -19,7 +19,7 @@ pub struct CampaignMission {
     pub file: &'static str,
 }
 
-/// Ordered `WM_Intro(mouse)` campaign missions.
+/// Ordered Jungle campaign missions (`WM_Intro(mouse)` + `WM_Mission1(mouse)`).
 pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
     CampaignMission {
         id: "level1a",
@@ -40,6 +40,26 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         id: "level2",
         display_name: "4. FORTRESS SUMMIT",
         file: "levels/level2.full",
+    },
+    CampaignMission {
+        id: "level3b",
+        display_name: "5. OUTPOST ASSAULT",
+        file: "levels/level3b.full",
+    },
+    CampaignMission {
+        id: "level_suicide",
+        display_name: "6. BOMBER VALLEY",
+        file: "levels/level_suicide.full",
+    },
+    CampaignMission {
+        id: "level_trucks",
+        display_name: "7. CONVOY RUN",
+        file: "levels/level_trucks.full",
+    },
+    CampaignMission {
+        id: "level_kopterboss",
+        display_name: "8. TERRORCOPTER BOSS",
+        file: "levels/level_kopterboss.full",
     },
 ];
 

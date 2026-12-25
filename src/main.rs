@@ -4,6 +4,7 @@ mod assets;
 mod audio;
 mod cutscene;
 mod doodads;
+mod enemies;
 mod extraction;
 mod flow;
 mod hud;
@@ -37,6 +38,9 @@ use doodads::{
     update_falling_blocks, update_falling_cages, update_fire_patches, update_mook_corpses,
     update_mooks, update_propane_rockets, update_pure_evil, update_rescue, update_rolling_barrels,
     update_saveme_bubbles,
+};
+use enemies::{
+    spawn_world_hazards_and_bosses, update_hazards_and_doors, update_vehicles_and_bosses,
 };
 use extraction::{
     ExtractionSprites, ExtractionState, animate_victory_overlay, debug_trigger_extraction,
@@ -158,6 +162,8 @@ fn main() {
                         update_checkpoint_flags,
                         update_pure_evil,
                         update_mooks,
+                        update_hazards_and_doors,
+                        update_vehicles_and_bosses,
                         update_mook_corpses,
                         update_saveme_bubbles,
                         update_bullets,
@@ -423,6 +429,14 @@ fn setup(
     );
     spawn_player(&mut commands, &rambro, &level, &bro_def);
     spawn_doodads(&mut commands, &doodads, &terrain_art, &grid, &level);
+    spawn_world_hazards_and_bosses(
+        &mut commands,
+        &doodads,
+        Some(&terrain_art),
+        Some(&extraction_sprites),
+        &grid,
+        &level,
+    );
     // `level` is moved into a resource after spawning all world content.
     commands.insert_resource(bg);
     commands.insert_resource(terrain_art);

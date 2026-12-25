@@ -11,6 +11,7 @@ use bevy::prelude::*;
 
 use crate::assets::bro_audio::{self, ALL_CLIPS, BRO_AUDIO};
 use crate::doodads::PureEvil;
+use crate::enemies::Terrorcopter;
 use crate::extraction::ExtractionState;
 use crate::flow::MissionFail;
 use crate::player::{ActiveBroDef, Player, SPRITE_OFFSET_Y};
@@ -499,6 +500,7 @@ pub fn update_music(
     extraction: Res<ExtractionState>,
     player_q: Query<&Transform, With<Player>>,
     evil_q: Query<(&PureEvil, &Transform)>,
+    kopter_q: Query<&Terrorcopter>,
     mut music_q: Query<(Entity, Option<&mut AudioSink>), With<MusicPlayer>>,
     mut heli_q: Query<
         (Entity, Option<&mut AudioSink>),
@@ -519,16 +521,17 @@ pub fn update_music(
         .as_deref()
         .is_some_and(|&s| s == crate::menu::GameScreen::MainMenu);
     let near_boss = !on_menu
-        && player_q.single().ok().is_some_and(|ptf| {
-            let feet = ptf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
-            evil_q.iter().any(|(e, etf)| {
-                if !e.alive {
-                    return false;
-                }
-                let d = etf.translation.truncate() - feet;
-                d.x.abs() < 240.0 && d.y.abs() < 120.0
-            })
-        });
+        && (kopter_q.iter().any(|k| !k.dead && k.alerted)
+            || player_q.single().ok().is_some_and(|ptf| {
+                let feet = ptf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
+                evil_q.iter().any(|(e, etf)| {
+                    if !e.alive {
+                        return false;
+                    }
+                    let d = etf.translation.truncate() - feet;
+                    d.x.abs() < 240.0 && d.y.abs() < 120.0
+                })
+            }));
 
     let desired = if on_menu {
         MusicTrack::Menu
