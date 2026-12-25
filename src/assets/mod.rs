@@ -350,6 +350,7 @@ pub enum ExtraBase {
 pub fn extra_sheets(id: usize) -> &'static [(&'static str, ExtraBase)] {
     match id {
         20 => &[("bros/20_gun_disarmed.rgba", ExtraBase::Gun)],
+        21 => &[("bros/21_gun_cooking.rgba", ExtraBase::Gun)],
         28 => &[("bros/28_gun_disarmed.rgba", ExtraBase::Gun)],
         40 => &[
             ("bros/40_guitar.rgba", ExtraBase::Gun),
@@ -505,6 +506,14 @@ mod tests {
         assert_eq!(sticky.class, "GrenadeStickyPrimary");
         assert_eq!(sticky.gravity, 600.0);
         assert!((sticky.bounce_y - 0.5).abs() < 1e-3);
+        // `ColJamesBrodock.prefab primaryGrenade` (`GrenadePrimaryFire`, damage 15, range 40, frictionM 0.6).
+        let broddock = by_id(21).unwrap().projectile;
+        assert_eq!(broddock.class, "GrenadePrimaryFire");
+        assert_eq!(broddock.damage, 15);
+        assert_eq!(broddock.explode_range, 40.0);
+        assert_eq!(broddock.gravity, 600.0);
+        assert!((broddock.life - 1.5).abs() < 1e-3);
+        assert!((broddock.friction - 0.6).abs() < 1e-3);
         let slime = by_id(38).unwrap().projectile;
         assert_eq!(slime.gravity, 1800.0);
         assert!(

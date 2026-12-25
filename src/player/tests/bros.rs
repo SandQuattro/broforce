@@ -260,7 +260,8 @@ fn early_roster_audit_parity_brommando_broracus_macbrover_dredd_indiana_ash_bron
 
 #[test]
 fn late_roster_audit_parity_21_to_47() {
-    // 1) ColJamesBrodock (id=21): arcing bouncing Grenade Launcher (NOT shotgun!).
+    // 1) ColJamesBrodock (id=21): cookable primary GrenadePrimaryFire launcher
+    // (`ColJamesBrodock.cs:121-172`: press cooks, release throws).
     let mut app21 = flat_test_app();
     app21.insert_resource(ActiveBroDef(bro_defs::BROS[21]));
     app21.insert_resource(ActiveSpecialBuffs::default());
@@ -277,13 +278,21 @@ fn late_roster_audit_parity_21_to_47() {
         );
         sfx21.extend(app21.world_mut().resource_mut::<Messages<Sfx>>().drain());
     }
+    // Release Fire to throw the cooked grenade (`ColJamesBrodock.cs:165-172`).
+    step_app(&mut app21, PlayerInput::default());
+    sfx21.extend(app21.world_mut().resource_mut::<Messages<Sfx>>().drain());
     let b21: Vec<_> = app21
         .world_mut()
         .query::<&Bullet>()
         .iter(app21.world())
         .collect();
-    assert_eq!(b21.len(), 1, "Broddock launches 1 grenade, not 5 pellets");
-    assert!(b21[0].def.gravity >= 350.0 && b21[0].def.explode_range >= 40.0);
+    assert_eq!(
+        b21.len(),
+        1,
+        "Broddock throws 1 cooked GrenadePrimaryFire on release (ColJamesBrodock.cs:165-185)"
+    );
+    assert_eq!(b21[0].def.gravity, 600.0);
+    assert_eq!(b21[0].def.explode_range, 40.0);
     assert!(sfx21.contains(&Sfx::Cannon));
 
     // 2) CherryBroling (id=22): mid-air leg machine-gun fires DOWNWARD & hovers!
@@ -1209,6 +1218,7 @@ fn all_48_bros_have_authentic_specials_and_extracted_sprites() {
         "props/avatar_13_bloody.rgba",
         "special/25_teargas.rgba",
         "bros/20_gun_disarmed.rgba",
+        "bros/21_gun_cooking.rgba",
         "bros/26_stealth_body.rgba",
         "bros/26_stealth_gun.rgba",
         "bros/28_gun_disarmed.rgba",
@@ -7470,6 +7480,7 @@ fn clear_modes_resets_late_roster_state() {
     use crate::player::bros::bro_lee::{AirDash, BroLeeState};
     use crate::player::bros::bro_max::BroMaxState;
     use crate::player::bros::broc_snipes::{AttackDir, BrocCombo, BrocSnipesState, DashState};
+    use crate::player::bros::broddock::BroddockState;
     use crate::player::bros::broden::BrodenState;
     use crate::player::bros::broheart::{BroheartState, ThrowStance};
     use crate::player::bros::brolander::BrolanderState;
@@ -7716,6 +7727,18 @@ fn clear_modes_resets_late_roster_state() {
             firing_inputs: vec![true, false, true],
             pending_serum_revive: Some(Vec2::new(64.0, 8.0)),
         },
+        broddock: BroddockState {
+            cooking: true,
+            cook_time: 1.1,
+            rumbled: true,
+            fire_delay: 0.25,
+            gun_frame: 5,
+            gun_counter: 0.02,
+            special_frame: Some(3),
+            special_counter: 0.01,
+            flip_frame: Some(7),
+            flip_counter: 0.01,
+        },
         van_damme_kick: VanDammeKickState {
             active: true,
             frame: 5,
@@ -7808,6 +7831,7 @@ fn clear_modes_resets_late_roster_state() {
     assert_eq!(buffs.ripbro, RipbroState::default());
     assert_eq!(buffs.time_bro, TimeBroState::default());
     assert_eq!(buffs.broniversal, BroniversalState::default());
+    assert_eq!(buffs.broddock, BroddockState::default());
     assert_eq!(buffs.van_damme_kick, VanDammeKickState::default());
     assert_eq!(buffs.bro_max, BroMaxState::default());
     assert_eq!(buffs.the_brode, TheBrodeState::default());
@@ -11173,5 +11197,282 @@ fn dirty_brory_molotov_splits_into_four_fires() {
     assert!(
         hp_after < 10,
         "Molotov unit-proximity detonation must damage the target mook (GrenadeMolotov.cs:51, 72), got hp={hp_after}"
+    );
+}
+
+#[test]
+fn broddock_cooking_shortens_the_fuse() {
+    // 1) Hold Fire for 0.05 s (<= 0.15 s threshold) -> full fuse `(2 + r) * 0.5` in 1.0..=1.5 s.
+    let mut short_app = bro_app(21);
+    run_for(&mut short_app, 0.05, PlayerInput::default());
+    run_for(
+        &mut short_app,
+        0.05,
+        PlayerInput {
+            fire_held: true,
+            fire_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    // Release Fire -> throws cooked grenade (`ColJamesBrodock.cs:165-172`).
+    step_app(&mut short_app, PlayerInput::default());
+
+    let short_bullets: Vec<Bullet> = short_app
+        .world_mut()
+        .query_filtered::<&Bullet, With<CookedGrenade>>()
+        .iter(short_app.world())
+        .cloned()
+        .collect();
+    assert_eq!(
+        short_bullets.len(),
+        1,
+        "releasing Fire after 0.05 s cook must throw exactly 1 grenade (ColJamesBrodock.cs:165-185)"
+    );
+    let sb = &short_bullets[0];
+    assert_eq!(
+        sb.def.class, "GrenadePrimaryFire",
+        "Broddock primary must use primaryGrenade GrenadePrimaryFire (ColJamesBrodock.prefab)"
+    );
+    assert!(
+        (1.0..=1.5).contains(&sb.life),
+        "0.05 s cook (<= 0.15 s) must keep remaining life in 1.0..=1.5 s (ColJamesBrodock.cs:183, Shrapnel.cs:204), got {:.4}",
+        sb.life
+    );
+    assert!(
+        (sb.vel.x - 200.0).abs() < 1e-3 && (sb.vel.y - 95.0).abs() < 1e-3,
+        "standing primary launch velocity must be (200, 95) (ColJamesBrodock.prefab shootGrenadeSpeedX/Y), got {:?}",
+        sb.vel
+    );
+
+    // 2) Hold Fire for 0.9 s (> 0.15 s) -> shortened fuse `base * (1 - 0.9 / 1.5)` in 0.4..=0.6 s.
+    let mut long_app = bro_app(21);
+    run_for(&mut long_app, 0.05, PlayerInput::default());
+    run_for(
+        &mut long_app,
+        0.9,
+        PlayerInput {
+            fire_held: true,
+            fire_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    step_app(&mut long_app, PlayerInput::default());
+
+    let long_bullets: Vec<Bullet> = long_app
+        .world_mut()
+        .query_filtered::<&Bullet, With<CookedGrenade>>()
+        .iter(long_app.world())
+        .cloned()
+        .collect();
+    assert_eq!(
+        long_bullets.len(),
+        1,
+        "releasing Fire after 0.9 s cook must throw exactly 1 grenade (ColJamesBrodock.cs:165-185)"
+    );
+    let lb = &long_bullets[0];
+    assert!(
+        (0.4..=0.6).contains(&lb.life),
+        "0.9 s cook must shorten remaining life to 0.4..=0.6 s (ColJamesBrodock.cs:183), got {:.4}",
+        lb.life
+    );
+    assert!(
+        (lb.vel.x - 200.0).abs() < 1e-3 && (lb.vel.y - 95.0).abs() < 1e-3,
+        "standing primary launch velocity after 0.9 s cook must be (200, 95), got {:?}",
+        lb.vel
+    );
+
+    // 3) Ducking + Down throw uses short arc `(60, 25)` from `Y + 7` (`ColJamesBrodock.cs:96-99`).
+    let mut duck_app = bro_app(21);
+    run_for(&mut duck_app, 0.05, PlayerInput::default());
+    let feet_y = player_full(&mut duck_app).1.y;
+    run_for(
+        &mut duck_app,
+        0.05,
+        PlayerInput {
+            move_y: -1.0,
+            fire_held: true,
+            fire_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    step_app(
+        &mut duck_app,
+        PlayerInput {
+            move_y: -1.0,
+            ..Default::default()
+        },
+    );
+    let (db, dtf) = duck_app
+        .world_mut()
+        .query_filtered::<(&Bullet, &Transform), With<CookedGrenade>>()
+        .iter(duck_app.world())
+        .next()
+        .expect("ducking release must spawn CookedGrenade");
+    assert!(
+        (db.vel.x - 60.0).abs() < 1e-3 && (db.vel.y - 25.0).abs() < 1e-3,
+        "ducking + Down launch velocity must be (60, 25) (ColJamesBrodock.cs:98), got {:?}",
+        db.vel
+    );
+    assert!(
+        (dtf.translation.y - (feet_y + 7.0)).abs() < 0.25,
+        "ducking + Down spawn Y must be Y + 7 (ColJamesBrodock.cs:98), got {:.2} vs {:.2}",
+        dtf.translation.y,
+        feet_y + 7.0
+    );
+}
+
+#[test]
+fn broddock_overcooked_grenade_leaves_by_itself() {
+    use std::collections::HashSet;
+
+    let mut app = bro_app(21);
+    run_for(&mut app, 0.05, PlayerInput::default());
+
+    let mut seen: HashSet<Entity> = HashSet::new();
+    let mut saw_somersault = false;
+    let steps = (1.6_f32 * 60.0).round() as usize;
+    for i in 0..steps {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        let mut q = app
+            .world_mut()
+            .query_filtered::<(Entity, &Bullet), Without<StrikeBox>>();
+        for (e, _) in q.iter(app.world()) {
+            seen.insert(e);
+        }
+        let pe = app
+            .world_mut()
+            .query_filtered::<Entity, With<Player>>()
+            .single(app.world())
+            .unwrap();
+        if let Some(rect) = app.world().get::<Sprite>(pe).and_then(|s| s.rect) {
+            let col = (rect.min.x / 32.0).round() as usize;
+            let row = (rect.min.y / 32.0).round() as usize;
+            if row == 10 && (10..=21).contains(&col) {
+                saw_somersault = true;
+            }
+        }
+    }
+
+    let vel = player_full(&mut app).0.vel;
+    assert_eq!(
+        seen.len(),
+        1,
+        "holding Fire for 1.6 s must throw exactly 1 overcooked grenade at 1.5 s (ColJamesBrodock.cs:145-160), got {}",
+        seen.len()
+    );
+    assert!(
+        vel.y > 0.0,
+        "overcooked grenade at 1.5 s must launch Broddock upward (vy > 0, ColJamesBrodock.cs:147-158), got vy={:.2}",
+        vel.y
+    );
+    assert!(
+        saw_somersault,
+        "overcooked grenade must trigger front somersault cells (10..=21, 10) (ColJamesBrodock.cs:157, 217)"
+    );
+
+    // Death while cooking throws the grenade exactly once (`ColJamesBrodock.cs:187-194`).
+    let mut death_app = bro_app(21);
+    run_for(&mut death_app, 0.05, PlayerInput::default());
+    run_for(
+        &mut death_app,
+        0.4,
+        PlayerInput {
+            fire_held: true,
+            fire_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let pe = death_app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(death_app.world())
+        .unwrap();
+    death_app
+        .world_mut()
+        .get_mut::<PlayerLife>(pe)
+        .unwrap()
+        .dead = true;
+    let mut death_seen: HashSet<Entity> = HashSet::new();
+    for _ in 0..5 {
+        step_app(
+            &mut death_app,
+            PlayerInput {
+                fire_held: true,
+                ..Default::default()
+            },
+        );
+        let mut q = death_app
+            .world_mut()
+            .query_filtered::<(Entity, &Bullet), With<CookedGrenade>>();
+        for (e, _) in q.iter(death_app.world()) {
+            death_seen.insert(e);
+        }
+    }
+    assert_eq!(
+        death_seen.len(),
+        1,
+        "dying while cooking must throw the grenade exactly once (ColJamesBrodock.cs:187-194), got {}",
+        death_seen.len()
+    );
+}
+
+#[test]
+fn broddock_special_uses_the_primary_arc() {
+    use crate::player::specials::{ClusterChild, ClusterWaves};
+
+    let mut app = bro_app(21);
+    run_for(&mut app, 0.05, PlayerInput::default());
+    let ammo_before = player_ammo(&mut app);
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+
+    assert_eq!(
+        player_ammo(&mut app),
+        ammo_before - 1,
+        "Broddock special must deduct 1 ammo immediately on FL0 (ColJamesBrodock.cs:44, 72-75)"
+    );
+
+    let grenades: Vec<(Vec2, &'static str, Option<ClusterWaves>)> = app
+        .world_mut()
+        .query::<(&Grenade, Option<&ClusterWaves>)>()
+        .iter(app.world())
+        .map(|(g, cw)| (g.vel, g.def.class, cw.copied()))
+        .collect();
+    assert_eq!(
+        grenades.len(),
+        1,
+        "Broddock special must spawn 1 GrenadeCluster on FL0 (ColJamesBrodock.cs:46-54, 72-75)"
+    );
+    let (vel, class, waves) = grenades[0];
+    assert_eq!(class, "GrenadeCluster");
+    // Account for the single `update_grenades` gravity step (`GRAVITY * dt`) in the same frame.
+    let dt = 1.0_f32 / 60.0;
+    let launch_vel = Vec2::new(vel.x, vel.y + GRAVITY * dt);
+    assert!(
+        (launch_vel.x - 200.0).abs() < 1e-3 && (launch_vel.y - 95.0).abs() < 1e-3,
+        "GrenadeCluster must launch on Broddock's primary arc (200, 95) (ColJamesBrodock.cs:53), got {launch_vel:?}"
+    );
+    assert_eq!(
+        waves,
+        Some(ClusterWaves {
+            left: 3,
+            delay: 0.2,
+            force_m: 0.5,
+            child: ClusterChild::Shrapnel,
+        }),
+        "Broddock GrenadeCluster must carry 3-wave Shrapnel ClusterWaves (GrenadeCluster.cs:10-41)"
     );
 }

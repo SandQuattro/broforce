@@ -116,6 +116,7 @@ pub fn update_bullets(
         .find(|(_, life)| life.is_none_or(|l| !l.dead))
         .map(|(tf, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y));
     let mut chakram_panic_positions: Vec<Vec2> = Vec::new();
+    let mut cooked_panic_positions: Vec<Vec2> = Vec::new();
     for (
         entity,
         mut bullet,
@@ -127,11 +128,42 @@ pub fn update_bullets(
         mut brommando_rocket,
         mut drunk_state,
         mut bombardment_rocket,
-        (strike_box, mut shock_wave, mut chakram_state, mut dragon_pellet, mut boomerang_state),
+        (
+            strike_box,
+            mut shock_wave,
+            mut chakram_state,
+            mut dragon_pellet,
+            mut boomerang_state,
+            cooked_grenade,
+        ),
     ) in &mut set.p0()
     {
         if strike_box.is_some() {
             commands.entity(entity).try_despawn();
+            continue;
+        }
+        if cooked_grenade.is_some() {
+            let (outcome, panic) = super::bros::broddock::step_cooked_grenade(
+                &mut bullet,
+                &mut transform,
+                &mut sprite,
+                &grid,
+                world_size,
+                &mut booms,
+                &mut sfx,
+                &mut vfx,
+                dt,
+            );
+            match outcome {
+                super::bros::ShotOutcome::Keep => {
+                    if panic {
+                        cooked_panic_positions.push(transform.translation.truncate());
+                    }
+                }
+                super::bros::ShotOutcome::Despawn | super::bros::ShotOutcome::Caught => {
+                    commands.entity(entity).try_despawn();
+                }
+            }
             continue;
         }
         if let Some(cs) = chakram_state.as_deref_mut() {
@@ -655,18 +687,25 @@ pub fn update_bullets(
             commands.entity(entity).try_despawn();
         }
     }
-    if !chakram_panic_positions.is_empty() {
-        let r2 =
+    if !chakram_panic_positions.is_empty() || !cooked_panic_positions.is_empty() {
+        let cr2 =
             super::bros::xebro::CHAKRAM_PANIC_RADIUS * super::bros::xebro::CHAKRAM_PANIC_RADIUS;
+        let gr2 = super::bros::broddock::PANIC_RADIUS * super::bros::broddock::PANIC_RADIUS;
         for (tf, extra) in &mut set.p1() {
             let Some(mut ex) = extra else {
                 continue;
             };
             let mpos = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y - 8.0);
             for &cpos in &chakram_panic_positions {
-                if mpos.distance_squared(cpos) <= r2 {
+                if mpos.distance_squared(cpos) <= cr2 {
                     ex.panic = ex.panic.max(1.0);
                     ex.panic_dir = if mpos.x >= cpos.x { 1.0 } else { -1.0 };
+                }
+            }
+            for &gpos in &cooked_panic_positions {
+                if mpos.distance_squared(gpos) <= gr2 {
+                    ex.panic = ex.panic.max(0.9);
+                    ex.panic_dir = if mpos.x >= gpos.x { 1.0 } else { -1.0 };
                 }
             }
         }

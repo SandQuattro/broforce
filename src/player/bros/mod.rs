@@ -26,6 +26,7 @@ pub mod bro_max;
 pub mod brobocop;
 pub mod broc_snipes;
 pub mod brochete;
+pub mod broddock;
 pub mod brodell;
 pub mod broden;
 pub mod brohard;
@@ -106,6 +107,7 @@ pub type BroShotQuery = (
     Option<&'static mut xebro::ChakramState>,
     Option<&'static mut toll_broad::DragonPellet>,
     Option<&'static mut bro_max::BoomerangState>,
+    Option<&'static broddock::CookedGrenade>,
 );
 
 /// Nested query element appended to `update_grenades` for bro-specific grenade states.
@@ -401,6 +403,7 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
         18 => ripbro::run_frame(ctx),
         19 => time_bro::run_frame(ctx),
         20 => broniversal::run_frame(ctx),
+        21 => broddock::run_frame(ctx),
         23 => bro_max::run_frame(ctx),
         24 => the_brode::run_frame(ctx),
         28 => broheart::run_frame(ctx),
@@ -463,6 +466,7 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
         17 => bronan::run_movement(ctx, run_speed),
         19 => time_bro::run_movement(ctx, run_speed),
         20 => broniversal::run_movement(ctx, run_speed),
+        21 => broddock::run_movement(ctx, run_speed),
         23 => bro_max::run_movement(ctx, run_speed),
         24 => the_brode::run_movement(ctx, run_speed),
         28 => broheart::run_movement(ctx, run_speed),
@@ -484,6 +488,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         18 => ripbro::run_primary(ctx),
         19 => time_bro::run_primary(ctx),
         20 => broniversal::run_primary(ctx),
+        21 => broddock::run_primary(ctx),
         23 => bro_max::run_primary(ctx),
         24 => the_brode::run_primary(ctx),
         28 => broheart::run_primary(ctx),
@@ -520,6 +525,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
         18 => ripbro::run_special(ctx),
         19 => time_bro::run_special(ctx),
         20 => broniversal::run_special(ctx),
+        21 => broddock::run_special(ctx),
         23 => bro_max::run_special(ctx),
         24 => the_brode::run_special(ctx),
         28 => broheart::run_special(ctx),
@@ -542,6 +548,7 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
         }
         19 => time_bro::start_melee(ctx),
         20 => broniversal::start_melee(ctx),
+        21 => broddock::start_melee(ctx),
         23 => bro_max::start_melee(ctx),
         24 => the_brode::start_melee(ctx),
         28 => broheart::start_melee(ctx),
@@ -561,6 +568,7 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
         17 => bronan::tick_smash(ctx, &bronan::BRONAN_SMASH),
         19 => time_bro::tick_melee(ctx),
         20 => broniversal::tick_melee(ctx),
+        21 => broddock::tick_melee(ctx),
         23 => bro_max::tick_melee(ctx),
         24 => the_brode::tick_melee(ctx),
         28 => broheart::tick_melee(ctx),
@@ -580,6 +588,7 @@ pub(crate) fn body_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> O
         18 => ripbro::body_look(b),
         19 => time_bro::body_look(b),
         20 => broniversal::body_look(b),
+        21 => broddock::body_look(b, player),
         23 => bro_max::body_look(b),
         24 => the_brode::body_look(b),
         28 => broheart::body_look(b),
@@ -601,6 +610,7 @@ pub(crate) fn gun_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Op
         18 => Some(ripbro::gun_look(b, player)),
         19 => Some(time_bro::gun_look(b, player)),
         20 => Some(broniversal::gun_look(b, player)),
+        21 => Some(broddock::gun_look(b, player)),
         23 => Some(bro_max::gun_look(b, player)),
         24 => Some(the_brode::gun_look(b, player)),
         28 => Some(broheart::gun_look(b, player)),
@@ -624,6 +634,7 @@ pub(crate) fn run_dead(ctx: &mut BroCtx) {
         18 => ripbro::run_dead(ctx),
         19 => time_bro::run_dead(ctx),
         20 => broniversal::run_dead(ctx),
+        21 => broddock::run_dead(ctx),
         23 => bro_max::run_dead(ctx),
         24 => the_brode::run_dead(ctx),
         28 => broheart::run_dead(ctx),

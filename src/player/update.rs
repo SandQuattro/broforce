@@ -192,7 +192,6 @@ pub fn update_player(
             }
         }
         16 => 0.19, // Brochete: serialized fireRate 0.19 (+0.42s on even double-throws)
-        21 => 0.48, // ColJamesBrodock: grenade launcher
         26 => 0.36, // Brodator: chargeable throwing spear
         33 => 0.95, // TankBro: heavy tank cannon (`fireDelay = 1.1`)
         36 => 0.55, // DemolitionBro: bouncing time-bomb launcher
@@ -268,7 +267,7 @@ pub fn update_player(
             && !player.on_ladder
             && player.wall_dir == 0
         {
-            let threw_grenade = (bros::uses_knife(def.id) || matches!(def.id, 3 | 4 | 9 | 15))
+            let threw_grenade = (bros::uses_knife(def.id) || matches!(def.id, 3 | 4 | 9 | 15 | 21))
                 && fb
                     .buffs
                     .as_deref_mut()
@@ -1415,18 +1414,7 @@ pub fn update_player(
                 continue;
             }
 
-            if def.id == 21 {
-                // `ColJamesBrodock`: authentic arcing bouncing Grenade Launcher
-                // (`shootGrenadeSpeedX = 250, shootGrenadeSpeedY = 60`), NOT a shotgun!
-                pdef.gravity = 380.0;
-                pdef.bounce_x = 0.55;
-                pdef.bounce_y = 0.55;
-                pdef.friction = 0.85;
-                pdef.explode_range = 42.0;
-                pdef.damage = pdef.damage.max(18);
-                pdef.life = 1.15;
-                pdef.affect_scenery = true;
-            } else if def.id == 36 {
+            if def.id == 36 {
                 // `DemolitionBro`: arcing bouncing time-bomb (`vx = 165, vy = 115`).
                 pdef.gravity = 380.0;
                 pdef.bounce_x = 0.6;
@@ -1496,7 +1484,6 @@ pub fn update_player(
                     14 => Vec2::new(player.facing * 240.0, 0.0), // Anderbro punch
                     16 | 42 => Vec2::new(player.facing * 270.0, 0.0), // Machete/knife
                     20 => Vec2::new(player.facing * 420.0, spread_next(&mut rng) * 0.8),
-                    21 => Vec2::new(player.facing * 250.0 + player.vel.x * 0.4, 65.0),
                     25 => Vec2::new(player.facing * 320.0, 0.0), // Suppressed PPK
                     29 => Vec2::new(player.facing * 340.0, 0.0), // Brofessional pistol
                     33 => Vec2::new(player.facing * 280.0, 0.0), // Tank Bro cannon

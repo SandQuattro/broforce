@@ -115,6 +115,8 @@ pub use bros::brobocop::{BrobocopTargeting, update_brobocop_targeting};
 pub use bros::brochete::update_brochete_machetes;
 #[cfg(test)]
 pub use bros::brochete::{MacheteAfterimage, MacheteImpaled, MacheteProjectile};
+#[cfg(test)]
+pub use bros::broddock::CookedGrenade;
 pub use bros::brodell::ChuckKickStance;
 #[cfg(test)]
 pub use bros::brodell::{AirstrikeBeacon, AirstrikeLaserBeam, BombardmentRocket};
@@ -394,6 +396,8 @@ pub struct ActiveSpecialBuffs {
     pub time_bro: bros::time_bro::TimeBroState,
     /// `Broniversal` (20) 3-round burst, super-soldier serum, death grace, and revive state.
     pub broniversal: bros::broniversal::BroniversalState,
+    /// `Broddock` (21) cookable primary grenade, overcook flip, and cluster special state.
+    pub broddock: bros::broddock::BroddockState,
     /// `BroMax` (23) dragon's-breath shotgun, boomerang throw, and catch grab state.
     pub bro_max: bros::bro_max::BroMaxState,
     /// `TheBrode` (24) `BrocSnipes` directional combo, Five-Point Palm special,
@@ -574,6 +578,7 @@ impl ActiveSpecialBuffs {
         self.ripbro = Default::default();
         self.time_bro = Default::default();
         self.broniversal = Default::default();
+        self.broddock = Default::default();
         self.bro_max = Default::default();
         self.the_brode = Default::default();
         self.broheart = Default::default();

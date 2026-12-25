@@ -73,6 +73,7 @@ ICON_TEXTURES = [
 # Must stay in the same order as `extra_sheets(id)` in `src/assets/mod.rs`.
 EXTRA_SHEETS: dict[int, list[tuple[str, str]]] = {
     20: [("Broniversal Soldier Gun Disarmed Anim", "bros/20_gun_disarmed.rgba")],
+    21: [("Col James Broddock gun_anim_cooking", "bros/21_gun_cooking.rgba")],
     28: [("BROVEHEART_gun_anim_disarmed", "bros/28_gun_disarmed.rgba")],
     40: [
         ("Desperabro_guitar_anim", "bros/40_guitar.rgba"),
@@ -185,7 +186,8 @@ def projectile_info(src, ct, idx, textures) -> dict:
         friction=0.0,
         max_penetrations=0,
     )
-    pobj = E.R.resolve(src, ct.get("projectile"))
+    proj_field = "primaryGrenade" if idx == 21 else "projectile"
+    pobj = E.R.resolve(src, ct.get(proj_field))
     if pobj is None or pobj.type.name != "MonoBehaviour":
         # Xebro has no projectile prefab: his primary is a sword slash
         # (`Xebro.SwingSwordEnemies`: enemySwordDamage 5, range 21x16 at +8).
@@ -218,6 +220,16 @@ def projectile_info(src, ct, idx, textures) -> dict:
         info["bounce_x"] = float(pc.get("bounceXM", 0.0) or 0.0)
         info["bounce_y"] = float(pc.get("bounceYM", 0.0) or 0.0)
         info["friction"] = float(pc.get("frictionM", 0.0) or 0.0)
+    elif info["pclass"] == "GrenadePrimaryFire":
+        # `ColJamesBrodock.prefab primaryGrenade` (`GrenadePrimaryFire.cs`, `Grenade.cs`):
+        # upper-bound fuse `(2 + 1) * lifeM (0.5) = 1.5 s`, gravity 600,
+        # wall/floor bounce 0.6/0.4, serialized `frictionM = 0.6`.
+        info["life"] = 1.5
+        info["size"] = float(pc.get("size", 4.0) or 4.0)
+        info["gravity"] = 600.0
+        info["bounce_x"] = 0.6
+        info["bounce_y"] = 0.4
+        info["friction"] = float(pc.get("frictionM", 0.6) or 0.6)
     info["max_penetrations"] = int(pc.get("maxPenetrations", 0) or 0)
 
     tex_name = None

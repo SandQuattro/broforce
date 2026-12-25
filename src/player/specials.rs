@@ -211,7 +211,8 @@ pub fn update_special_retriggers(
     let def_id = active_bro.map(|a| a.0.id).unwrap_or(0);
     // `TestVanDammeAnim.PressHighFiveMelee` -> `ThrowBackGrenade`: knife/kick/whip/bat bros
     // kick/throw a nearby live grenade within 20 px instead of slashing air.
-    if (super::bros::uses_knife(def_id) || matches!(def_id, 3 | 4 | 9)) && input.melee_just_pressed
+    if (super::bros::uses_knife(def_id) || matches!(def_id, 3 | 4 | 9 | 21))
+        && input.melee_just_pressed
     {
         let player_info = set
             .p0()
@@ -2494,16 +2495,10 @@ pub(super) fn execute_special_release(
                         );
                     } else {
                         emit_sfx(&mut fb.sfx, Sfx::Melee);
-                        let launch_x = if def.id == 21 { 235.0 } else { 200.0 };
                         let (gx, gy, vx, vy) = if player.ducking {
                             (new_pos.x + sign * 6.0, new_pos.y + 3.0, sign * 30.0, 70.0)
                         } else {
-                            (
-                                new_pos.x + sign * 8.0,
-                                new_pos.y + 8.0,
-                                sign * launch_x,
-                                150.0,
-                            )
+                            (new_pos.x + sign * 8.0, new_pos.y + 8.0, sign * 200.0, 150.0)
                         };
                         let grenade_entity = commands
                             .spawn((
@@ -2529,13 +2524,6 @@ pub(super) fn execute_special_release(
                                 delay: 0.2,
                                 force_m: 0.5,
                                 child: ClusterChild::MolotovFire,
-                            });
-                        } else if def.id == 21 {
-                            commands.entity(grenade_entity).insert(ClusterWaves {
-                                left: 3,
-                                delay: 0.2,
-                                force_m: 0.5,
-                                child: ClusterChild::Shrapnel,
                             });
                         }
                     }
