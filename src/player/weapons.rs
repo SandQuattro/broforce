@@ -60,6 +60,8 @@ pub struct ShotEnv<'w> {
     pub fail: Option<Res<'w, crate::flow::MissionFail>>,
     pub buffs: Option<ResMut<'w, ActiveSpecialBuffs>>,
     pub active_bro: Option<Res<'w, ActiveBroDef>>,
+    pub shake: Option<ResMut<'w, CameraShake>>,
+    pub flash: Option<ResMut<'w, crate::flow::ScreenFlash>>,
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -160,6 +162,7 @@ pub fn update_bullets(
             slime_shot,
             mut guided_shot,
             mut wall_pierce,
+            tank_shell,
         ),
     ) in &mut set.p0()
     {
@@ -438,10 +441,13 @@ pub fn update_bullets(
             );
         } else if matches!(
             def.class,
-            "Rocket" | "DrunkRocket" | "RemoteRocket" | "RocketTankbro"
+            "Rocket" | "DrunkRocket" | "RemoteRocket" | "RocketTankbro" | "RocketMassive"
         ) {
             // `Rocket.RunSmokeTrail` + smooth rocket booster acceleration!
-            if !matches!(def.class, "RemoteRocket" | "RocketTankbro") {
+            if def.class == "RocketMassive" {
+                let sign = if bullet.vel.x >= 0.0 { 1.0 } else { -1.0 };
+                bullet.vel.x += sign * super::bros::tank_bro_tank::CANNON_ACCEL * dt;
+            } else if !matches!(def.class, "RemoteRocket" | "RocketTankbro") {
                 let sign = if bullet.vel.x >= 0.0 { 1.0 } else { -1.0 };
                 bullet.vel.x = sign * (bullet.vel.x.abs() + 360.0 * dt).min(380.0);
             }
@@ -509,6 +515,7 @@ pub fn update_bullets(
                 | "RemoteRocket"
                 | "RocketBombardment"
                 | "RocketTankbro"
+                | "RocketMassive"
                 | "PlasmaBullet"
                 | "NoisyCricket"
                 | "BroveheartSword"
@@ -528,19 +535,21 @@ pub fn update_bullets(
             };
         }
         if def.class != "RemoteRocket"
-            && (def.class == "BroxmasSpecialKnife"
+            && (tank_shell.is_some()
+                || def.class == "BroxmasSpecialKnife"
                 || def.class == "BulletPredabroShoulderCannon"
                 || def.class == "BulletGuidedRobrocop"
                 || bullet.vel.y.abs() > 40.0)
-            && matches!(
-                def.class,
-                "BulletRambro"
-                    | "BroxmasSpecialKnife"
-                    | "BrocheteMachete"
-                    | "RocketTankbro"
-                    | "BulletPredabroShoulderCannon"
-                    | "BulletGuidedRobrocop"
-            )
+            && (tank_shell.is_some()
+                || matches!(
+                    def.class,
+                    "BulletRambro"
+                        | "BroxmasSpecialKnife"
+                        | "BrocheteMachete"
+                        | "RocketTankbro"
+                        | "BulletPredabroShoulderCannon"
+                        | "BulletGuidedRobrocop"
+                ))
         {
             let ang = if bullet.vel.x >= 0.0 {
                 bullet.vel.y.atan2(bullet.vel.x.max(0.01))
@@ -829,13 +838,25 @@ pub fn update_bullets(
         transform.translation.x = next.x;
         transform.translation.y = next.y;
         let is_bombardment = bombardment_rocket.is_some();
-        let out_of_bounds = if is_bombardment {
+        let no_left_top_cull =
+            is_bombardment || tank_shell.is_some() || def.class == "RocketMassive";
+        let out_of_bounds = if no_left_top_cull {
             next.y < -64.0 || next.x > world_size.x + 128.0
         } else {
             next.x < 0.0 || next.y < 0.0 || next.x > world_size.x || next.y > world_size.y
         };
         if bullet.life <= 0.0 || out_of_bounds || hit_wall {
-            if def.explode_range > 0.0 && !out_of_bounds {
+            if !out_of_bounds && def.class == "RocketTankbro" {
+                let impact = wall_hit_pos.unwrap_or(next);
+                super::bros::tank_bro::spawn_bazooka_blast(
+                    &mut commands,
+                    impact,
+                    &mut sfx,
+                    &mut vfx,
+                    &mut env.shake,
+                    &mut env.flash,
+                );
+            } else if def.explode_range > 0.0 && !out_of_bounds {
                 let impact = wall_hit_pos.unwrap_or(next);
                 let boom = Explosion {
                     pos: impact,

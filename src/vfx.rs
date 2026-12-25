@@ -608,6 +608,15 @@ pub enum VfxEvent {
         width: f32,
         color: Color,
     },
+    /// Pink smoke plumes emitted by Tank Bro's `callInTank` beacon (`GrenadeAirstrike.MakeEffects`).
+    PinkPlumes {
+        pos: Vec2,
+    },
+    /// Expanding blast flash ring (`EffectsController.CreateExplosionRangePop`, used by `TankbroBazookaBlast`).
+    ExplosionRangePop {
+        pos: Vec2,
+        radius: f32,
+    },
 }
 
 /// Helper so gameplay systems can emit VFX without failing in minimal headless
@@ -2388,6 +2397,59 @@ pub fn spawn_vfx(
                         },
                     ));
                 }
+            }
+            VfxEvent::PinkPlumes { pos } => {
+                // `GrenadeAirstrike.MakeEffects` (`callInTank = true`): rising pink signal smoke.
+                for _ in 0..18 {
+                    let ox = (next_unit(&mut rng) * 2.0 - 1.0) * 6.0;
+                    let oy = next_unit(&mut rng) * 5.0;
+                    let vy = 18.0 + next_unit(&mut rng) * 28.0;
+                    let vx = (next_unit(&mut rng) * 2.0 - 1.0) * 16.0;
+                    let sz = 12.0 + next_unit(&mut rng) * 12.0;
+                    commands.spawn((
+                        Sprite {
+                            image: sprites.smoke.clone(),
+                            rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+                            custom_size: Some(Vec2::splat(sz)),
+                            color: Color::srgba(1.0, 0.42, 0.78, 0.85),
+                            ..default()
+                        },
+                        Transform::from_xyz(pos.x + ox, pos.y + oy, next_z(&mut seq, 1.35)),
+                        AnimatedVfx {
+                            frame_w: 32.0,
+                            frame_h: 32.0,
+                            start_frame: 0,
+                            frames: 13,
+                            frame_time: 0.04,
+                            delay: next_unit(&mut rng) * 0.12,
+                            elapsed: 0.0,
+                            vel: Vec2::new(vx, vy),
+                        },
+                    ));
+                }
+            }
+            VfxEvent::ExplosionRangePop { pos, radius } => {
+                let diam = (radius * 1.4).max(32.0);
+                commands.spawn((
+                    Sprite {
+                        image: sprites.explosion_large.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+                        custom_size: Some(Vec2::splat(diam)),
+                        color: Color::srgba(1.0, 0.85, 0.55, 0.82),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 1.6)),
+                    AnimatedVfx {
+                        frame_w: 64.0,
+                        frame_h: 64.0,
+                        start_frame: 0,
+                        frames: 14,
+                        frame_time: 0.018,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel: Vec2::ZERO,
+                    },
+                ));
             }
             VfxEvent::LaserBeam {
                 start,

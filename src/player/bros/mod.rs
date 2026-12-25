@@ -63,6 +63,8 @@ pub mod rambro;
 pub mod ripbro;
 pub mod seth_brondle;
 pub mod snake;
+pub mod tank_bro;
+pub mod tank_bro_tank;
 pub mod the_brode;
 pub mod time_bro;
 pub mod toll_broad;
@@ -127,6 +129,7 @@ pub type BroShotQuery = (
     Option<&'static seth_brondle::SlimeShot>,
     Option<&'static mut burt_brommer::GuidedShot>,
     Option<&'static mut burt_brommer::WallPierce>,
+    Option<&'static tank_bro_tank::TankShell>,
 );
 
 /// Nested query element appended to `update_grenades` for bro-specific grenade states.
@@ -138,6 +141,7 @@ pub type BroGrenadeQuery = (
     Option<&'static mut broney_ross::StickyUnit>,
     Option<&'static broffy::HolyWaterVial>,
     Option<&'static double_bro_seven::MartiniShard>,
+    Option<&'static tank_bro::TankBeacon>,
 );
 
 /// Spawns an invisible, stationary single-frame [`Bullet`] with [`StrikeBox`].
@@ -449,6 +453,7 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
         30 => broden::run_frame(ctx),
         31 => brolander::run_frame(ctx),
         32 => dirty_brory::run_frame(ctx),
+        33 => tank_bro::run_frame(ctx),
         34 => bro_lee::run_frame(ctx),
         35 => xebro::run_frame(ctx),
         36 => demolition_bro::run_frame(ctx),
@@ -475,6 +480,7 @@ pub(crate) fn input_locked(id: usize, b: &ActiveSpecialBuffs) -> bool {
         29 => brofessional::input_locked(b),
         30 => broden::input_locked(b),
         31 => brolander::input_locked(b),
+        33 => tank_bro::input_locked(b),
         34 => bro_lee::input_locked(b),
         37 => burt_brommer::input_locked(b),
         42 => lee_broxmas::input_locked(b),
@@ -531,6 +537,7 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
         30 => broden::run_movement(ctx, run_speed),
         31 => brolander::run_movement(ctx, run_speed),
         32 => dirty_brory::run_movement(ctx, run_speed),
+        33 => tank_bro::run_movement(ctx, run_speed),
         34 => bro_lee::run_movement(ctx, run_speed),
         35 => xebro::run_movement(ctx, run_speed),
         37 => burt_brommer::run_movement(ctx, run_speed),
@@ -563,6 +570,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         30 => broden::run_primary(ctx),
         31 => brolander::run_primary(ctx),
         32 => dirty_brory::run_primary(ctx),
+        33 => tank_bro::run_primary(ctx),
         34 => bro_lee::run_primary(ctx),
         35 => xebro::run_primary(ctx),
         36 => demolition_bro::run_primary(ctx),
@@ -647,6 +655,7 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
         30 => broden::start_melee(ctx),
         31 => brolander::start_melee(ctx),
         32 => dirty_brory::start_melee(ctx),
+        33 => tank_bro::start_melee(ctx),
         34 => bro_lee::start_melee(ctx),
         35 => xebro::start_melee(ctx),
         37 => burt_brommer::start_melee(ctx),
@@ -674,6 +683,7 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
         30 => broden::tick_melee(ctx),
         31 => brolander::tick_melee(ctx),
         32 => dirty_brory::tick_melee(ctx),
+        33 => tank_bro::tick_melee(ctx),
         35 => xebro::tick_melee(ctx),
         37 => burt_brommer::tick_melee(ctx),
         39 => broffy::tick_melee(ctx),
@@ -701,6 +711,7 @@ pub(crate) fn body_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> O
         30 => broden::body_look(b),
         31 => brolander::body_look(b),
         32 => dirty_brory::body_look(b),
+        33 => tank_bro::body_look(b),
         34 => bro_lee::body_look(b, player),
         35 => xebro::body_look(b),
         36 => demolition_bro::body_look(b, player),
@@ -735,6 +746,7 @@ pub(crate) fn gun_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Op
         30 => Some(broden::gun_look(b, player)),
         31 => Some(brolander::gun_look(b, player)),
         32 => Some(dirty_brory::gun_look(b, player)),
+        33 => Some(tank_bro::gun_look(b, player)),
         34 => Some(bro_lee::gun_look(b, player)),
         35 => Some(xebro::gun_look(b, player)),
         36 => Some(demolition_bro::gun_look(b, player)),
@@ -772,6 +784,7 @@ pub(crate) fn run_dead(ctx: &mut BroCtx) {
         30 => broden::run_dead(ctx),
         31 => brolander::run_dead(ctx),
         32 => dirty_brory::run_dead(ctx),
+        33 => tank_bro::run_dead(ctx),
         34 => bro_lee::run_dead(ctx),
         35 => xebro::run_dead(ctx),
         36 => demolition_bro::run_dead(ctx),

@@ -703,8 +703,24 @@ fn find_smash_target_x(ctx: &BroCtx) -> Option<f32> {
     })
 }
 
+fn smash_slot(id: usize, b: &ActiveSpecialBuffs) -> &SmashState {
+    if id == 33 {
+        &b.tank_bro.smash
+    } else {
+        &b.bronan.smash
+    }
+}
+
+fn smash_slot_mut(id: usize, b: &mut ActiveSpecialBuffs) -> &mut SmashState {
+    if id == 33 {
+        &mut b.tank_bro.smash
+    } else {
+        &mut b.bronan.smash
+    }
+}
+
 /// Begins the shared `meleeType = 10` uppercut / airborne meteor smash
-/// (`BronanTheBrobarian.cs:518-561`).
+/// (`BronanTheBrobarian.cs:518-561`, `TankBro.cs:261-298`).
 pub(crate) fn start_smash(ctx: &mut BroCtx) {
     let on_ground = ctx.player.grounded
         || (ctx.player.vel.y <= 0.0 && standing_on_solid(ctx.grid, ctx.pos, TERRAIN_HALF.x));
@@ -717,14 +733,15 @@ pub(crate) fn start_smash(ctx: &mut BroCtx) {
     let Some(b) = ctx.fb.buffs.as_deref_mut() else {
         return;
     };
-    if b.bronan.slam != SlamPhase::Idle || b.bronan.stamp_delay > 0.0 {
+    if ctx.def.id == 17 && (b.bronan.slam != SlamPhase::Idle || b.bronan.stamp_delay > 0.0) {
         return;
     }
-    if b.bronan.smash.active && !b.bronan.smash.smashing && b.bronan.smash.frame <= 4 {
-        b.bronan.smash.followup = true;
+    let sm = smash_slot_mut(ctx.def.id, b);
+    if sm.active && !sm.smashing && sm.frame <= 4 {
+        sm.followup = true;
         return;
     }
-    b.bronan.smash = SmashState {
+    *sm = SmashState {
         active: true,
         smashing,
         frame: 0,
@@ -743,7 +760,7 @@ pub(crate) fn smash_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
     let Some(b) = ctx.fb.buffs.as_deref() else {
         return Motion::default();
     };
-    let sm = &b.bronan.smash;
+    let sm = smash_slot(ctx.def.id, b);
     if !sm.active {
         return Motion::default();
     }
@@ -785,7 +802,7 @@ pub(crate) fn tick_smash(ctx: &mut BroCtx, params: &SmashParams) {
     }
     if struck_unit {
         if let Some(b) = ctx.fb.buffs.as_deref_mut() {
-            b.bronan.smash.hit = true;
+            smash_slot_mut(ctx.def.id, b).hit = true;
         }
         emit_sfx(&mut ctx.fb.sfx, Sfx::Melee);
         emit_vfx(
@@ -800,7 +817,7 @@ pub(crate) fn tick_smash(ctx: &mut BroCtx, params: &SmashParams) {
         let Some(b) = ctx.fb.buffs.as_deref_mut() else {
             return;
         };
-        let sm = &mut b.bronan.smash;
+        let sm = smash_slot_mut(ctx.def.id, b);
         if !sm.active {
             return;
         }
@@ -883,16 +900,24 @@ pub(crate) fn tick_smash(ctx: &mut BroCtx, params: &SmashParams) {
                 ctx.player.vel.y + params.uppercut_add.y,
             ),
         );
-        if strike_wall(
+        let hit_terrain = strike_wall(
             ctx.commands,
             ctx.grid,
             ctx.fb,
             ctx.pos + Vec2::new(-4.0 * dir, 6.0),
             ctx.pos + Vec2::new(16.0 * dir, 6.0),
             3,
-        ) && let Some(b) = ctx.fb.buffs.as_deref_mut()
-        {
-            b.bronan.smash.hit = true;
+        ) || (ctx.def.id == 33
+            && strike_wall(
+                ctx.commands,
+                ctx.grid,
+                ctx.fb,
+                ctx.pos + Vec2::new(-4.0 * dir, 12.0),
+                ctx.pos + Vec2::new(16.0 * dir, 12.0),
+                3,
+            ));
+        if hit_terrain && let Some(b) = ctx.fb.buffs.as_deref_mut() {
+            smash_slot_mut(ctx.def.id, b).hit = true;
         }
     }
 
@@ -915,7 +940,7 @@ pub(crate) fn tick_smash(ctx: &mut BroCtx, params: &SmashParams) {
             3,
         ) && let Some(b) = ctx.fb.buffs.as_deref_mut()
         {
-            b.bronan.smash.hit = true;
+            smash_slot_mut(ctx.def.id, b).hit = true;
         }
     }
 
@@ -955,9 +980,9 @@ fn make_smash_blast(ctx: &mut BroCtx, params: &SmashParams) {
 }
 
 /// Body sprite cell `(24 + clamp(FL, 0, 8), 8 | 10)` for `meleeType = 10`.
-pub(crate) fn smash_cell(b: &ActiveSpecialBuffs) -> (usize, usize) {
-    let col = (24 + b.bronan.smash.frame.clamp(0, 8) as usize).min(31);
-    let row = if b.bronan.smash.smashing { 10 } else { 8 };
+pub(crate) fn smash_cell(sm: &SmashState) -> (usize, usize) {
+    let col = (24 + sm.frame.clamp(0, 8) as usize).min(31);
+    let row = if sm.smashing { 10 } else { 8 };
     (col, row)
 }
 
@@ -966,7 +991,7 @@ pub(crate) fn body_look(b: &ActiveSpecialBuffs) -> Option<BodyLook> {
     if b.bronan.smash.active {
         Some(BodyLook {
             sheet: None,
-            cell: smash_cell(b),
+            cell: smash_cell(&b.bronan.smash),
         })
     } else if b.bronan.slam != SlamPhase::Idle {
         Some(BodyLook {

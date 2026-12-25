@@ -15410,3 +15410,483 @@ fn burt_plants_a_satchel_on_a_mook_else_punches() {
         "planting a satchel must set the 0.5 s cooldown"
     );
 }
+
+#[test]
+fn tank_bro_rocket_leaves_a_growing_blast() {
+    let mut app = bro_app(33);
+    // Keep indestructible steel under Tank Bro's spawn (cols 0..=4) so the 72 px
+    // blast at +70 px doesn't drop him through the 1-row test floor into the pit.
+    {
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        grid.cells[0][..=4].fill(13);
+    }
+    let hp = TerrainHealth::from_grid(app.world().resource::<TerrainGrid>());
+    app.insert_resource(hp);
+    run_for(&mut app, 0.05, PlayerInput::default());
+
+    let hero_feet = player_state(&mut app).0;
+    // Rocket spawns at (hero.x + 16, hero.y + 13), flies at vx=90 for life=0.6 s -> impact ~ hero.x + 70.
+    let expected_impact_x = hero_feet.x + 16.0 + 90.0 * 0.6;
+    let mook = spawn_mook(
+        &mut app,
+        Vec2::new(expected_impact_x + 68.0, hero_feet.y),
+        5,
+    );
+
+    // Fire 1st rocket.
+    step_app(
+        &mut app,
+        PlayerInput {
+            fire_held: true,
+            fire_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let shots = bullets(&mut app);
+    let rocket = shots
+        .iter()
+        .find(|(b, _)| b.def.class == "RocketTankbro")
+        .expect("TankBro must fire a RocketTankbro");
+    assert!(
+        (rocket.0.vel.x - 90.0).abs() < 0.5,
+        "RocketTankbro vx must be 90, got {}",
+        rocket.0.vel.x
+    );
+
+    // Wait until the rocket dies and spawns a BazookaBlast; verify no 2nd shot fires before 1.1 s.
+    let mut elapsed = 0.0_f32;
+    let mut impact_time: Option<f32> = None;
+    let mut second_shot_time: Option<f32> = None;
+    let mut prev_rockets = 1usize;
+    for _ in 0..90 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                ..Default::default()
+            },
+        );
+        elapsed += 1.0 / 60.0;
+        let cur_rockets = bullets(&mut app)
+            .into_iter()
+            .filter(|(b, _)| b.def.class == "RocketTankbro")
+            .count();
+        if cur_rockets > prev_rockets && second_shot_time.is_none() {
+            second_shot_time = Some(elapsed);
+        }
+        prev_rockets = cur_rockets;
+        if impact_time.is_none()
+            && app
+                .world_mut()
+                .query::<&crate::player::bros::tank_bro::BazookaBlast>()
+                .iter(app.world())
+                .count()
+                > 0
+        {
+            impact_time = Some(elapsed);
+            break;
+        }
+    }
+    let t_impact = impact_time.expect("RocketTankbro death must spawn a BazookaBlast");
+    assert!(
+        second_shot_time.is_none(),
+        "must not fire a 2nd rocket before impact ({t_impact:.3} s), fired at {second_shot_time:?}"
+    );
+
+    // 0.05 s after impact: blast size is still 48 px (< 68 px), Mook must be alive.
+    run_for(
+        &mut app,
+        0.05,
+        PlayerInput {
+            fire_held: true,
+            ..Default::default()
+        },
+    );
+    elapsed += 0.05;
+    assert!(
+        app.world()
+            .get::<crate::doodads::Mook>(mook)
+            .is_some_and(|m| m.alive),
+        "Mook at 68 px must still be alive 0.05 s after impact"
+    );
+
+    // 0.40 s after impact: blast grew 48 -> 56 -> 64 -> 72 px, Mook must be dead.
+    for _ in 0..21 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                ..Default::default()
+            },
+        );
+        elapsed += 1.0 / 60.0;
+        let cur_rockets = bullets(&mut app)
+            .into_iter()
+            .filter(|(b, _)| b.def.class == "RocketTankbro")
+            .count();
+        if cur_rockets > prev_rockets && second_shot_time.is_none() {
+            second_shot_time = Some(elapsed);
+        }
+        prev_rockets = cur_rockets;
+    }
+    let mook_dead = app
+        .world()
+        .get::<crate::doodads::Mook>(mook)
+        .is_none_or(|m| !m.alive);
+    assert!(
+        mook_dead,
+        "Mook at 68 px must be dead by 0.4 s after impact as BazookaBlast grows to 72 px"
+    );
+
+    // Continue holding Fire until 2nd shot arrives and verify cadence >= 1.1 s.
+    for _ in 0..60 {
+        if second_shot_time.is_some() {
+            break;
+        }
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                ..Default::default()
+            },
+        );
+        elapsed += 1.0 / 60.0;
+        let cur_rockets = bullets(&mut app)
+            .into_iter()
+            .filter(|(b, _)| b.def.class == "RocketTankbro")
+            .count();
+        if cur_rockets > prev_rockets {
+            second_shot_time = Some(elapsed);
+            break;
+        }
+        prev_rockets = cur_rockets;
+    }
+    let t2 = second_shot_time.expect("2nd rocket must fire when holding Fire");
+    assert!(
+        t2 >= 1.08,
+        "next TankBro rocket must fire no earlier than 1.1 s, got {t2:.4} s"
+    );
+}
+
+#[test]
+fn tank_bro_beacon_drops_the_tank_on_flat_ground() {
+    let mut app = bro_app(33);
+    run_for(&mut app, 0.05, PlayerInput::default());
+    assert_eq!(
+        player_ammo(&mut app),
+        1,
+        "TankBro starts with 1 special ammo"
+    );
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+
+    let mut last_beacon_x: Option<f32> = None;
+    let mut landed = false;
+    for _ in 0..240 {
+        step_app(&mut app, PlayerInput::default());
+        assert_eq!(
+            app.world_mut()
+                .query::<&BombardmentRocket>()
+                .iter(app.world())
+                .count(),
+            0,
+            "TankBro beacon must never spawn BombardmentRocket"
+        );
+        let mut bq = app
+            .world_mut()
+            .query_filtered::<&Transform, With<crate::player::bros::tank_bro::TankBeacon>>();
+        if let Some(tf) = bq.iter(app.world()).next() {
+            last_beacon_x = Some(tf.translation.x);
+        }
+        let mut tq = app
+            .world_mut()
+            .query::<(&crate::player::bros::tank_bro_tank::TankBroTank, &Transform)>();
+        if let Some((tank, _)) = tq.iter(app.world()).next()
+            && tank.grounded
+        {
+            landed = true;
+            break;
+        }
+    }
+
+    assert_eq!(
+        player_ammo(&mut app),
+        0,
+        "throwing beacon spends 1 ammo (1 -> 0)"
+    );
+    let beacon_x = last_beacon_x.expect("TankBeacon grenade must have spawned");
+    assert!(landed, "TankBroTank must drop and land on flat ground");
+
+    let mut tq = app
+        .world_mut()
+        .query::<(&crate::player::bros::tank_bro_tank::TankBroTank, &Transform)>();
+    let tanks: Vec<_> = tq
+        .iter(app.world())
+        .map(|(t, tf)| (t.grounded, tf.translation.truncate()))
+        .collect();
+    assert_eq!(tanks.len(), 1, "exactly one TankBroTank must land");
+    let tank_feet = tanks[0].1 - Vec2::new(0.0, crate::player::bros::tank_bro_tank::TANK_OFFSET_Y);
+    assert!(
+        (tank_feet.x - beacon_x).abs() <= 5.0 * TILE,
+        "tank must land within 5 columns of beacon (tank_x={}, beacon_x={beacon_x})",
+        tank_feet.x
+    );
+    let grid = app.world().resource::<TerrainGrid>();
+    assert!(
+        !crate::terrain::collides_solid_centered(
+            grid,
+            tank_feet + Vec2::new(0.0, 14.0),
+            Vec2::new(11.0, 13.5),
+        ),
+        "landed tank must not sit inside solid cells (tank_feet={tank_feet:?})"
+    );
+}
+
+#[test]
+fn tank_bro_enters_drives_fires_and_leaves() {
+    let mut app = bro_app(33);
+    run_for(&mut app, 0.05, PlayerInput::default());
+
+    // Call in the tank and wait for it to land.
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let mut tank_entity = None;
+    for _ in 0..240 {
+        step_app(&mut app, PlayerInput::default());
+        let mut tq = app
+            .world_mut()
+            .query::<(Entity, &crate::player::bros::tank_bro_tank::TankBroTank)>();
+        if let Some((e, t)) = tq.iter(app.world()).next()
+            && t.grounded
+        {
+            tank_entity = Some(e);
+            break;
+        }
+    }
+    let tank_e = tank_entity.expect("tank must land");
+
+    // Walk hero over next to the tank.
+    for _ in 0..180 {
+        let tank_x = app.world().get::<Transform>(tank_e).unwrap().translation.x;
+        let hero_x = player_state(&mut app).0.x;
+        let dx = tank_x - hero_x;
+        if dx.abs() <= 8.0 {
+            break;
+        }
+        step_app(
+            &mut app,
+            PlayerInput {
+                move_x: dx.signum(),
+                ..Default::default()
+            },
+        );
+    }
+
+    // Melee next to the tank sets piloting.
+    step_app(
+        &mut app,
+        PlayerInput {
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        buffs(&app).tank_bro.piloting,
+        Some(tank_e),
+        "Melee next to the tank must set piloting"
+    );
+
+    // Hold Right for 1 s: tank moves 40..=80 px and hero moves with it.
+    let tank_x0 = app.world().get::<Transform>(tank_e).unwrap().translation.x;
+    run_for(
+        &mut app,
+        1.0,
+        PlayerInput {
+            move_x: 1.0,
+            ..Default::default()
+        },
+    );
+    let tank_x1 = app.world().get::<Transform>(tank_e).unwrap().translation.x;
+    let hero_x1 = player_state(&mut app).0.x;
+    let moved = tank_x1 - tank_x0;
+    assert!(
+        (40.0..=80.0).contains(&moved),
+        "Right for 1 s must move the tank 40..=80 px, got {moved:.2}"
+    );
+    assert!(
+        (hero_x1 - tank_x1).abs() <= 4.0,
+        "hero must move with the tank (hero_x={hero_x1}, tank_x={tank_x1})"
+    );
+
+    // Fire spawns one TankShell with velocity (135, 135).
+    let mut shell_vel: Option<Vec2> = None;
+    for i in 0..45 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_just_pressed: i == 0,
+                fire_held: i == 0,
+                ..Default::default()
+            },
+        );
+        let mut sq = app
+            .world_mut()
+            .query_filtered::<&Bullet, With<crate::player::bros::tank_bro_tank::TankShell>>();
+        let shells: Vec<_> = sq.iter(app.world()).collect();
+        if !shells.is_empty() {
+            assert_eq!(shells.len(), 1, "Fire must spawn exactly one TankShell");
+            shell_vel = Some(shells[0].vel);
+            break;
+        }
+    }
+    let sv = shell_vel.expect("Fire while piloting must spawn a TankShell");
+    assert!(
+        (sv.x - 135.0).abs() < 1.0 && (sv.y - 135.0).abs() < 1.0,
+        "TankShell velocity must be (135, 135), got {sv:?}"
+    );
+
+    // Special switches gun (costs no ammo), then Fire spawns a cannon rocket with vx = 44.
+    let ammo_before = player_ammo(&mut app);
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        player_ammo(&mut app),
+        ammo_before,
+        "switching tank gun must cost no ammo"
+    );
+    run_for(&mut app, 0.75, PlayerInput::default());
+
+    let mut cannon_vx: Option<f32> = None;
+    for i in 0..60 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_just_pressed: i == 0,
+                fire_held: i == 0,
+                ..Default::default()
+            },
+        );
+        let shots = bullets(&mut app);
+        if let Some((b, _)) = shots.iter().find(|(b, _)| b.def.class == "RocketMassive") {
+            cannon_vx = Some(b.vel.x);
+            break;
+        }
+    }
+    let cvx = cannon_vx.expect("Special then Fire must spawn a RocketMassive cannon shot");
+    assert!(
+        (cvx - 44.0).abs() < 1.0,
+        "Tank cannon rocket vx must be 44 (prefab cannonFireSpeed), got {cvx}"
+    );
+
+    // Melee again clears piloting; hero has vy = 130 above the tank.
+    let tank_feet_before = app
+        .world()
+        .get::<Transform>(tank_e)
+        .unwrap()
+        .translation
+        .truncate()
+        - Vec2::new(0.0, crate::player::bros::tank_bro_tank::TANK_OFFSET_Y);
+    step_app(
+        &mut app,
+        PlayerInput {
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert!(
+        buffs(&app).tank_bro.piloting.is_none(),
+        "Melee after >= 0.2 s must clear piloting"
+    );
+    let (hero, hero_feet) = player_full(&mut app);
+    assert!(
+        (hero.vel.y - 130.0).abs() < 2.0,
+        "leaving the tank must eject hero with vy = 130, got {}",
+        hero.vel.y
+    );
+    assert!(
+        hero_feet.y >= tank_feet_before.y + 28.0,
+        "hero must appear above the tank (hero_y={}, tank_y={})",
+        hero_feet.y,
+        tank_feet_before.y
+    );
+}
+
+#[test]
+fn tank_bro_tank_stays_after_its_owner_dies() {
+    let mut app = bro_app(33);
+    run_for(&mut app, 0.05, PlayerInput::default());
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let mut landed = false;
+    for _ in 0..240 {
+        step_app(&mut app, PlayerInput::default());
+        let mut tq = app
+            .world_mut()
+            .query::<&crate::player::bros::tank_bro_tank::TankBroTank>();
+        if let Some(t) = tq.iter(app.world()).next()
+            && t.grounded
+        {
+            landed = true;
+            break;
+        }
+    }
+    assert!(landed, "pilotless tank must land");
+
+    // Kill Tank Bro.
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    {
+        let mut life = app.world_mut().get_mut::<PlayerLife>(pe).unwrap();
+        life.dead = true;
+        life.timer = 1.8;
+        life.hit_applied = false;
+    }
+
+    // 1 s after death, pilotless tank must still exist.
+    run_for(&mut app, 1.0, PlayerInput::default());
+    assert_eq!(
+        app.world_mut()
+            .query::<&crate::player::bros::tank_bro_tank::TankBroTank>()
+            .iter(app.world())
+            .count(),
+        1,
+        "pilotless tank must still exist 1 s after Tank Bro dies"
+    );
+
+    // Switching to another bro removes it.
+    app.world_mut().resource_mut::<ActiveBroDef>().0 = bro_defs::BROS[0];
+    step_app(&mut app, PlayerInput::default());
+    assert_eq!(
+        app.world_mut()
+            .query::<&crate::player::bros::tank_bro_tank::TankBroTank>()
+            .iter(app.world())
+            .count(),
+        0,
+        "switching to another bro must remove the TankBroTank"
+    );
+}

@@ -550,7 +550,7 @@ fn spawn_pure_evil(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2, 
     ));
 }
 
-fn spawn_mook_corpse(
+pub(crate) fn spawn_mook_corpse(
     commands: &mut Commands,
     sprites: Option<&DoodadSprites>,
     pos: Vec2,
@@ -1434,7 +1434,18 @@ pub fn resolve_doodad_hits(
             }
         }
         if consumed && !predabro_spear.as_deref().is_some_and(|s| s.stuck) {
-            if bullet.def.explode_range > 0.0 {
+            if bullet.def.class == "RocketTankbro" {
+                let mut no_shake = None;
+                let mut no_flash = None;
+                crate::player::bros::tank_bro::spawn_bazooka_blast(
+                    &mut commands,
+                    hit_pos,
+                    &mut sfx,
+                    &mut vfx,
+                    &mut no_shake,
+                    &mut no_flash,
+                );
+            } else if bullet.def.explode_range > 0.0 {
                 let boom = crate::player::Explosion {
                     pos: hit_pos,
                     radius: bullet.def.explode_range,
@@ -2477,7 +2488,7 @@ pub fn update_mook_corpses(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_enemy_bullets(
     mut commands: Commands,
     time: Res<Time>,
@@ -2489,6 +2500,14 @@ pub fn update_enemy_bullets(
         Option<&PlayerIntro>,
         Option<&mut crate::player::PlayerLife>,
     )>,
+    mut tanks: Query<
+        (
+            Entity,
+            &mut crate::player::bros::tank_bro_tank::TankBroTank,
+            &Transform,
+        ),
+        (Without<Player>, Without<EnemyBullet>),
+    >,
     mut bullets: Query<(Entity, &mut EnemyBullet, &mut Transform, &mut Sprite), Without<Player>>,
 ) {
     if clock.cutscene.is_some_and(|c| c.active)
@@ -2505,6 +2524,7 @@ pub fn update_enemy_bullets(
     };
     let dt = time.delta_secs().clamp(0.0, 0.0334) * slow;
     let world_size = grid.world_size();
+    let piloted_tank = clock.buffs.as_deref().and_then(|b| b.tank_bro.piloting);
     for (entity, mut bullet, mut tf, _sprite) in &mut bullets {
         bullet.life -= dt;
         let prev = tf.translation.truncate();
@@ -2514,7 +2534,24 @@ pub fn update_enemy_bullets(
         let out = next.x < 0.0 || next.y < 0.0 || next.x > world_size.x || next.y > world_size.y;
         let samples = bullet_sweep_samples(Some(&grid), prev, next, Vec2::splat(3.0), true);
         let mut hit = false;
-        if !boarded
+        // Both piloted and pilotless TankBroTank entities absorb enemy bullets.
+        for (te, mut tank, ttf) in &mut tanks {
+            let tank_feet = ttf.translation.truncate()
+                - Vec2::new(0.0, crate::player::bros::tank_bro_tank::TANK_OFFSET_Y);
+            let tank_center = tank_feet + Vec2::new(0.0, 14.0);
+            if samples
+                .iter()
+                .any(|&sp| rect_contains(tank_center, Vec2::new(15.0, 15.0), sp))
+            {
+                let is_piloted = piloted_tank == Some(te);
+                crate::player::bros::tank_bro_tank::damage_tank(&mut tank, 1, false, is_piloted);
+                hit = true;
+                break;
+            }
+        }
+        if !hit
+            && !boarded
+            && piloted_tank.is_none()
             && let Ok((mut player, mut player_tf, intro, life)) = player_q.single_mut()
             && !intro.is_some_and(|i| i.pending)
             && !life.as_deref().is_some_and(|l| l.dead)

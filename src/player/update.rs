@@ -35,6 +35,7 @@ pub fn update_player(
         &mut Player,
         &mut Transform,
         &mut Sprite,
+        Option<&mut Visibility>,
         Option<&PlayerIntro>,
         Option<&mut PlayerLife>,
         Option<&mut PlayerMelee>,
@@ -44,7 +45,7 @@ pub fn update_player(
         (With<GunVisual>, Without<Player>),
     >,
 ) {
-    let Ok((mut player, mut transform, mut body_sprite, intro, mut life, mut melee)) =
+    let Ok((mut player, mut transform, mut body_sprite, mut body_vis, intro, mut life, mut melee)) =
         player_q.single_mut()
     else {
         return;
@@ -192,7 +193,6 @@ pub fn update_player(
             }
         }
         16 => 0.19, // Brochete: serialized fireRate 0.19 (+0.42s on even double-throws)
-        33 => 0.95, // TankBro: heavy tank cannon (`fireDelay = 1.1`)
         _ => {
             if def.fire_rate > 0.0 {
                 def.fire_rate.max(0.033)
@@ -1345,7 +1345,6 @@ pub fn update_player(
                 14 => Vec2::new(player.facing * 240.0, 0.0), // Anderbro punch
                 16 => Vec2::new(player.facing * 270.0, 0.0), // Machete
                 20 => Vec2::new(player.facing * 420.0, spread_next(&mut rng) * 0.8),
-                33 => Vec2::new(player.facing * 280.0, 0.0), // Tank Bro cannon
                 _ => Vec2::new(player.facing * BULLET_SPEED, spread_next(&mut rng) * 1.35),
             };
             let pierce = match pdef.class {
@@ -1388,9 +1387,6 @@ pub fn update_player(
                 player.vel.y = (player.vel.y + 150.0).min(260.0);
                 player.vel.x = (player.vel.x - player.facing * 185.0).clamp(-260.0, 260.0);
                 player.grounded = false;
-            } else if def.id == 33 {
-                // Tank Bro heavy cannon recoil.
-                player.vel.x = (player.vel.x - player.facing * 110.0).clamp(-200.0, 200.0);
             }
             emit_sfx(
                 &mut fb.sfx,
@@ -1862,10 +1858,29 @@ pub fn update_player(
         }
     };
     body_sprite.rect = Some(frame_rect(body_col, body_row));
-    if boondock_enraged {
-        body_sprite.color = boondock::enraged_tint(time.elapsed_secs());
-    } else if def.id == 15 && body_sprite.color != Color::WHITE {
-        body_sprite.color = Color::WHITE;
+    let piloting_tank = def.id == 33
+        && fb
+            .buffs
+            .as_deref()
+            .is_some_and(|b| b.tank_bro.piloting.is_some());
+    if piloting_tank {
+        if let Some(v) = body_vis.as_deref_mut() {
+            *v = Visibility::Hidden;
+        }
+        body_sprite.color = Color::NONE;
+    } else {
+        if let Some(v) = body_vis.as_deref_mut()
+            && *v == Visibility::Hidden
+        {
+            *v = Visibility::Inherited;
+        }
+        if boondock_enraged {
+            body_sprite.color = boondock::enraged_tint(time.elapsed_secs());
+        } else if (def.id == 15 || body_sprite.color == Color::NONE)
+            && body_sprite.color != Color::WHITE
+        {
+            body_sprite.color = Color::WHITE;
+        }
     }
 
     if let Ok((mut gun_tf, mut gun_sprite, mut gun_vis)) = gun_q.single_mut() {

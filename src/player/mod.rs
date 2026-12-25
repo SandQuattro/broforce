@@ -150,6 +150,7 @@ pub use bros::rambro::RambroFragGrenade;
 pub use bros::rambro::RambroKnifeStance;
 #[cfg(test)]
 pub use bros::snake::{SnakeHoloDance, SnakeHoloGhost};
+pub use bros::tank_bro_tank::update_tankbro_tank;
 pub use bros::toll_broad::DragonPellet;
 #[cfg(test)]
 pub use bros::xebro::ChakramState;
@@ -416,6 +417,8 @@ pub struct ActiveSpecialBuffs {
     pub brolander: bros::brolander::BrolanderState,
     /// `DirtyBrory` (32) 6-shot `.44 Magnum` cylinder, staged `1.6 s` reload, and gun frame state.
     pub dirty_brory: bros::dirty_brory::DirtyBroryState,
+    /// `TankBro` (33) heavy bazooka, `meleeType = 10` smash, and pilotable tank state.
+    pub tank_bro: bros::tank_bro::TankBroState,
     /// `BroLee` (34) directional combo, 15-hit Dragon Kick special chain, and 4-way air dash state.
     pub bro_lee: bros::bro_lee::BroLeeState,
     /// `Xebro` (35) sword swings, flip attack, and Chakram catch/out state.
@@ -608,6 +611,7 @@ impl ActiveSpecialBuffs {
         self.broden = Default::default();
         self.brolander = Default::default();
         self.dirty_brory = Default::default();
+        self.tank_bro = Default::default();
         self.bro_lee = Default::default();
         self.xebro = Default::default();
         self.demolition_bro = Default::default();
@@ -1163,10 +1167,11 @@ pub fn apply_bro_switch(
                 &mut Transform,
                 &mut Sprite,
                 Option<&PlayerIntro>,
+                Option<&mut Visibility>,
             ),
             Without<GunVisual>,
         >,
-        Query<(&mut Transform, &mut Sprite), With<GunVisual>>,
+        Query<(&mut Transform, &mut Sprite, Option<&mut Visibility>), With<GunVisual>>,
         Query<&mut Sprite, With<HudAvatar>>,
         Query<(&HudGrenadePip, &mut Sprite, &mut Visibility)>,
     )>,
@@ -1177,7 +1182,7 @@ pub fn apply_bro_switch(
     if set
         .p0()
         .iter()
-        .any(|(_, _, _, intro)| intro.is_some_and(|i| i.pending))
+        .any(|(_, _, _, intro, _)| intro.is_some_and(|i| i.pending))
     {
         return;
     }
@@ -1197,7 +1202,7 @@ pub fn apply_bro_switch(
     let ammo = starting_ammo(&def);
     {
         let mut player_q = set.p0();
-        if let Ok((mut player, mut tf, mut body, _)) = player_q.single_mut() {
+        if let Ok((mut player, mut tf, mut body, _, vis)) = player_q.single_mut() {
             if at_spawn {
                 reset_to_spawn(&mut player, &mut tf);
             } else {
@@ -1207,16 +1212,22 @@ pub fn apply_bro_switch(
             body.image = sprites.body.clone();
             body.rect = Some(frame_rect(0, 0));
             body.color = Color::WHITE;
+            if let Some(mut v) = vis {
+                *v = Visibility::Inherited;
+            }
             synced_pos = Some(tf.translation.truncate());
         }
     }
     {
         let mut gun_q = set.p1();
-        if let Ok((mut gtf, mut gun)) = gun_q.single_mut() {
+        if let Ok((mut gtf, mut gun, gvis)) = gun_q.single_mut() {
             gun.image = sprites.gun.clone();
             gun.rect = Some(frame_rect(0, 0));
             gun.custom_size = Some(Vec2::splat(BODY_SIZE));
             gun.color = Color::WHITE;
+            if let Some(mut gv) = gvis {
+                *gv = Visibility::Inherited;
+            }
             if let Some(p) = synced_pos {
                 gtf.translation.x = p.x;
                 gtf.translation.y = p.y;

@@ -58,7 +58,7 @@ use player::{
     update_electric_zaps, update_flame_walls, update_grenades, update_ground_waves,
     update_hologram_decoys, update_player, update_player_bubble, update_player_life,
     update_rc_cars, update_revived_allies, update_special_buffs, update_special_retriggers,
-    update_teleport_fx,
+    update_tankbro_tank, update_teleport_fx,
 };
 use terrain::{
     PendingBlockCollapse, PendingBridgeCollapse, TerrainDirty, TerrainGrid, TerrainHealth,
@@ -170,6 +170,7 @@ fn main() {
                         update_desperabro_band,
                         update_revived_allies,
                         update_brodator_targeting,
+                        update_tankbro_tank,
                     )
                         .chain(),
                     (

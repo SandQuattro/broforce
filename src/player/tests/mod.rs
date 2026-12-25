@@ -900,6 +900,7 @@ fn bro_app(id: usize) -> App {
                 update_desperabro_band,
                 update_revived_allies,
                 update_brodator_targeting,
+                update_tankbro_tank,
             )
                 .chain(),
             (

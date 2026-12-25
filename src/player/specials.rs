@@ -34,22 +34,23 @@ pub fn special_kind(def: &BroDef) -> BroSpecialKind {
     match def.id {
         // 0 Rambro (Grenade), 2 Broracus (Cluster), 3 Brodell (Airstrike),
         // 4 BroHard (FlashBang), 9 Snake (Hologram+Teleport), 21 Broddock (Cluster),
-        // 32 DirtyBrory (Molotov), 36 DemolitionBro (FreezeBomb),
-        // 39 Broffy (HolyWater), 41 BroneyRoss (GrenadeSticky),
-        // 46 TollBroad (Cluster), 47 TrentBroser (Airstrike)
-        0 | 2 | 3 | 4 | 9 | 21 | 32 | 36 | 39 | 41 | 46 | 47 => BroSpecialKind::Grenade,
-        1 | 33 => BroSpecialKind::DrunkRocketBarrage, // Brommando, TankBro
-        5 => BroSpecialKind::TurkeyBomb,              // MacBrover: explosive TURKEY decoy
-        6 => BroSpecialKind::KatanaDash,              // Brade
-        7 => BroSpecialKind::RemoteRocket,            // BroDredd: rocket_dredd homing
-        8 => BroSpecialKind::Neuralyzer,              // BroInBlack (Brononymous): Neuralyzer
-        10 => BroSpecialKind::MetalMode,              // Brominator: T-800 Metal Mode
-        11 => BroSpecialKind::LockOnVolley,           // Brobocop: Auto-lock burst
-        12 => BroSpecialKind::IndianaRevolver,        // Indiana: Revolver fan + indierope whip
-        13 => BroSpecialKind::ChainsawRampage,        // Ash: Chainsaw Rampage
-        14 => BroSpecialKind::BulletReturnZone,       // Anderbro (Nebro): Reflect enemy bullets
-        15 => BroSpecialKind::SummonTwinBro,          // Boondock: Billy Connolly twin burst
-        35 => BroSpecialKind::Chakram,                // Xebro: Chakram boomerang
+        // 32 DirtyBrory (Molotov), 33 TankBro (callInTank Beacon),
+        // 36 DemolitionBro (FreezeBomb), 39 Broffy (HolyWater),
+        // 41 BroneyRoss (GrenadeSticky), 46 TollBroad (Cluster),
+        // 47 TrentBroser (Airstrike)
+        0 | 2 | 3 | 4 | 9 | 21 | 32 | 33 | 36 | 39 | 41 | 46 | 47 => BroSpecialKind::Grenade,
+        1 => BroSpecialKind::DrunkRocketBarrage, // Brommando
+        5 => BroSpecialKind::TurkeyBomb,         // MacBrover: explosive TURKEY decoy
+        6 => BroSpecialKind::KatanaDash,         // Brade
+        7 => BroSpecialKind::RemoteRocket,       // BroDredd: rocket_dredd homing
+        8 => BroSpecialKind::Neuralyzer,         // BroInBlack (Brononymous): Neuralyzer
+        10 => BroSpecialKind::MetalMode,         // Brominator: T-800 Metal Mode
+        11 => BroSpecialKind::LockOnVolley,      // Brobocop: Auto-lock burst
+        12 => BroSpecialKind::IndianaRevolver,   // Indiana: Revolver fan + indierope whip
+        13 => BroSpecialKind::ChainsawRampage,   // Ash: Chainsaw Rampage
+        14 => BroSpecialKind::BulletReturnZone,  // Anderbro (Nebro): Reflect enemy bullets
+        15 => BroSpecialKind::SummonTwinBro,     // Boondock: Billy Connolly twin burst
+        35 => BroSpecialKind::Chakram,           // Xebro: Chakram boomerang
         _ => BroSpecialKind::Grenade,
     }
 }
@@ -1184,6 +1185,7 @@ pub fn update_grenades(
             mut sticky_unit,
             holy_water_vial,
             martini_shard,
+            tank_beacon,
         ),
     ) in &mut q
     {
@@ -1432,6 +1434,13 @@ pub fn update_grenades(
                                 g.vel.x *= 0.65;
                                 if g.vel.y.abs() < 25.0 {
                                     g.vel.y = 0.0;
+                                }
+                            } else if tank_beacon.is_some() {
+                                // `GrenadeAirstrike.prefab` (`callInTank = 1`): `frictionM = 0.6`.
+                                g.vel.x *= 0.6;
+                                if g.vel.y.abs() < 25.0 {
+                                    g.vel.y = 0.0;
+                                    g.vel.x *= 0.5;
                                 }
                             }
                             next.y = prev.y;
@@ -1690,6 +1699,26 @@ pub fn update_grenades(
                 }
                 emit_sfx(&mut sfx, Sfx::Electric);
                 emit_vfx(&mut vfx, VfxEvent::FreezeSpreadPuff { pos: next });
+                commands.entity(entity).try_despawn();
+                continue;
+            }
+            if !out && tank_beacon.is_some() {
+                // `GrenadeAirstrike.Death` (`callInTank = true`, `GrenadeAirstrike.cs:23-26, 65-163`):
+                // spawns `TankBroTank` on the lowest equal-height pair of 5 columns,
+                // emits pink smoke plumes without damaging terrain or spawning rockets.
+                let dir = if g.vel.x < 0.0 { -1.0 } else { 1.0 };
+                super::bros::tank_bro_tank::spawn_call_in_tank(
+                    &mut commands,
+                    &grid,
+                    next,
+                    dir,
+                    sprites.as_deref(),
+                );
+                if let Some(sh) = screen_fx.1.as_deref_mut() {
+                    sh.add(0.1);
+                }
+                emit_sfx(&mut sfx, Sfx::Explosion);
+                emit_vfx(&mut vfx, VfxEvent::PinkPlumes { pos: next });
                 commands.entity(entity).try_despawn();
                 continue;
             }
@@ -2115,62 +2144,6 @@ pub(super) fn execute_special_release(
                         super::bros::brommando::start_drunk_barrage(
                             commands, sdef, simage, fb, new_pos, sign,
                         );
-                    } else if def.id == 33 {
-                        emit_sfx(&mut fb.sfx, Sfx::Rocket);
-                        emit_vfx(
-                            &mut fb.vfx,
-                            VfxEvent::MuzzleFlash {
-                                pos: origin,
-                                facing: sign,
-                            },
-                        );
-                        let rdef = bro_defs::ProjectileDef {
-                            class: "DrunkRocket",
-                            sprite: sdef.sprite,
-                            frame_w: sdef.frame_w,
-                            frame_h: sdef.frame_h,
-                            frames: sdef.frames,
-                            draw_w: sdef.draw_w,
-                            draw_h: sdef.draw_h,
-                            damage: sdef.damage.max(10),
-                            life: 1.7,
-                            size: 8.0,
-                            affect_scenery: true,
-                            wide: false,
-                            horizontal: true,
-                            explode_range: sdef.range.max(28.0),
-                            gravity: 0.0,
-                            bounce_x: 0.0,
-                            bounce_y: 0.0,
-                            friction: 0.0,
-                            max_penetrations: 0,
-                        };
-                        // `TankBro.UseSpecial`: heavy 6-shell falling tank barrage (`barageCount`)!
-                        for step in 0..6 {
-                            let dx = sign * (42.0 + step as f32 * 26.0);
-                            commands.spawn((
-                                Bullet {
-                                    vel: Vec2::new(sign * 35.0, -290.0),
-                                    life: 1.5,
-                                    anim_time: 0.0,
-                                    def: rdef,
-                                    pierce_left: 1,
-                                    hit_cooldown: 0.0,
-                                },
-                                Sprite {
-                                    image: simage.clone(),
-                                    rect: Some(Rect::new(0.0, 0.0, rdef.frame_w, rdef.frame_h)),
-                                    custom_size: Some(Vec2::new(rdef.draw_w, rdef.draw_h)),
-                                    flip_x: sign > 0.0,
-                                    ..default()
-                                },
-                                Transform::from_xyz(
-                                    new_pos.x + dx,
-                                    new_pos.y + 150.0 + step as f32 * 24.0,
-                                    Z_BULLET,
-                                ),
-                            ));
-                        }
                     }
                 }
                 BroSpecialKind::TurkeyBomb => {
@@ -2340,7 +2313,11 @@ pub(super) fn execute_special_release(
                                 Transform::from_xyz(gx, gy, Z_BULLET - 0.2),
                             ))
                             .id();
-                        if def.id == 36 {
+                        if def.id == 33 {
+                            commands
+                                .entity(grenade_entity)
+                                .insert(super::bros::tank_bro::TankBeacon);
+                        } else if def.id == 36 {
                             commands
                                 .entity(grenade_entity)
                                 .insert(super::bros::demolition_bro::FreezeBomb);

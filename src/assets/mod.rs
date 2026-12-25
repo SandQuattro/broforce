@@ -360,6 +360,10 @@ pub fn extra_sheets(id: usize) -> &'static [(&'static str, ExtraBase)] {
             ("bros/26_symbols.rgba", ExtraBase::Gun),
         ],
         28 => &[("bros/28_gun_disarmed.rgba", ExtraBase::Gun)],
+        33 => &[
+            ("bros/33_tank.rgba", ExtraBase::Body),
+            ("bros/33_tank_gun.rgba", ExtraBase::Gun),
+        ],
         38 => &[
             ("bros/38_bloody.rgba", ExtraBase::Body),
             ("bros/38_mouth.rgba", ExtraBase::Body),
@@ -578,6 +582,16 @@ mod tests {
         assert_eq!(by_id(25).unwrap().special.class, "MartiniGlass");
         assert_eq!(by_id(32).unwrap().special.class, "GrenadeMolotov");
         assert_eq!(by_id(32).unwrap().special.range, 64.0);
+        // `TankBro.prefab specialGrenade` (`GrenadeAirstrike`, `callInTank = 1`, damage 25, range 48)
+        // & `projectile` (`RocketTankbro`, damage 2, life 0.6).
+        let tank_p = by_id(33).unwrap().projectile;
+        assert_eq!(tank_p.class, "RocketTankbro");
+        assert_eq!(tank_p.damage, 2);
+        assert!((tank_p.life - 0.6).abs() < 1e-3);
+        let tank_s = by_id(33).unwrap().special;
+        assert_eq!(tank_s.class, "GrenadeAirstrike");
+        assert_eq!(tank_s.damage, 25);
+        assert_eq!(tank_s.range, 48.0);
         // `DemolitionBro.prefab specialGrenade` (`DemolitionBroFreezeBomb`: `FlashBang`,
         // `damage = 25`, `range = 48.0`).
         let demo_s = by_id(36).unwrap().special;
