@@ -843,6 +843,7 @@ fn bro_app(id: usize) -> App {
     app.insert_resource(crate::vfx::HitStop::default());
     app.insert_resource(crate::vfx::DistortionWaves::default());
     app.add_message::<Explosion>();
+    app.add_message::<EnemyExplosion>();
     app.add_message::<NoisyExplosion>();
     app.add_message::<NeuraliserPulse>();
     app.add_message::<FlashStun>();

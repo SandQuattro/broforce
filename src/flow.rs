@@ -192,6 +192,8 @@ pub struct RestartState<'w> {
     pub menu: ResMut<'w, crate::menu::MenuState>,
     pub distortion: ResMut<'w, crate::vfx::DistortionWaves>,
     pub explosions: ResMut<'w, Messages<crate::player::Explosion>>,
+    pub enemy_explosions: Option<ResMut<'w, Messages<crate::player::EnemyExplosion>>>,
+    pub barrel_push: Option<ResMut<'w, crate::terrain::BarrelPushState>>,
     pub stuns: ResMut<'w, Messages<crate::player::FlashStun>>,
     pub sfx: ResMut<'w, Messages<Sfx>>,
     pub vfx: ResMut<'w, Messages<VfxEvent>>,
@@ -224,6 +226,12 @@ pub fn restart_level(
     state.menu.spawned_for = None;
     state.distortion.waves.clear();
     state.explosions.clear();
+    if let Some(eb) = state.enemy_explosions.as_deref_mut() {
+        eb.clear();
+    }
+    if let Some(bp) = state.barrel_push.as_deref_mut() {
+        *bp = crate::terrain::BarrelPushState::default();
+    }
     state.stuns.clear();
     state.sfx.clear();
     state.vfx.clear();

@@ -37,7 +37,7 @@ const COLLIDER_HALF: Vec2 = Vec2::new(5.0, 9.5); // Unity BoxCollider (combat hi
 /// Terrain movement box: 10×14 px (< 16 px tile) matching `TestVanDammeAnim`'s
 /// feet/waist terrain raycasts so the hero can walk and crawl through any
 /// 1-tile-high tunnel chewed with bullets or melee.
-const TERRAIN_HALF: Vec2 = Vec2::new(5.0, 7.0);
+pub(crate) const TERRAIN_HALF: Vec2 = Vec2::new(5.0, 7.0);
 #[cfg(test)]
 const RUN_SPEED: f32 = 110.0;
 const RUN_ACCEL: f32 = 220.0; // speed * 2
@@ -156,8 +156,8 @@ pub use bros::toll_broad::DragonPellet;
 pub use bros::xebro::ChakramState;
 pub use bros::{ShockWaveState, StrikeBox, StrikeHit, StrikeHits};
 pub use specials::{
-    BarrelExplosion, BroSpecialKind, Explosion, FlashStun, FreezePulse, HologramDecoy,
-    NoisyExplosion, special_kind, update_barrel_explosions, update_delay_explosions,
+    BarrelExplosion, BroSpecialKind, EnemyExplosion, Explosion, FlashStun, FreezePulse,
+    HologramDecoy, NoisyExplosion, special_kind, update_barrel_explosions, update_delay_explosions,
     update_grenades, update_hologram_decoys, update_rc_cars, update_special_buffs,
     update_special_retriggers, update_teleport_fx,
 };
@@ -455,6 +455,17 @@ impl ActiveSpecialBuffs {
             || self.broden.teleport_frame.is_some()
             || self.brofessional.teleport != bros::brofessional::TeleportPhase::None
             || self.double_bro_seven.balaclava_time > 0.0
+    }
+
+    /// Returns `true` while an active special form, dash, or teleport makes the
+    /// hero invulnerable to enemy attacks (`TestVanDammeAnim.invulnerable`).
+    pub fn is_invulnerable(&self) -> bool {
+        self.metal_timer > 0.0
+            || self.rampage_timer > 0.0
+            || self.brade_dash_timer > 0.0
+            || self.anderbro_airdash_timer > 0.0
+            || self.broden.teleport_frame.is_some()
+            || self.brofessional.teleport != bros::brofessional::TeleportPhase::None
     }
 
     pub fn clear_modes(&mut self) {

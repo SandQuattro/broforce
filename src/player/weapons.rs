@@ -618,6 +618,7 @@ pub fn update_bullets(
                         let variant =
                             crate::terrain::barrel_variant_at(&grid, level.as_deref(), tx, ty);
                         grid.cells[ty][tx] = 0;
+                        grid.barrel_overrides.remove(&(tx, ty));
                         if let Some(hp) = terrain_hp.as_deref_mut()
                             && ty < hp.height
                             && tx < hp.width

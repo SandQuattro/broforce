@@ -7,7 +7,7 @@
 //! Layer order follows the original Unity z offsets: background walls behind,
 //! centre tile pieces, decorative/edge overlays in front.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use bevy::prelude::*;
 
@@ -110,8 +110,8 @@ impl PendingBlockCollapse {
 /// (`Block.DelayedCollapseAbove`).
 fn can_collapse_above(below_raw: u8, above_raw: u8) -> (bool, bool) {
     match above_raw {
-        // Barrels, wooden blocks, and bridges above a destroyed block always fall.
-        4 | 16 | 18 => (true, true),
+        // Barrels, propane tanks, wooden blocks, and bridges above a destroyed block always fall.
+        4 | 16 | 17 | 18 => (true, true),
         // Earth / CaveEarth crumbles above Earth / CaveEarth / CaveRock.
         1 | 43 => (matches!(below_raw, 1 | 21 | 43), false),
         // CaveRock crumbles above CaveRock / Earth.
@@ -160,6 +160,89 @@ pub fn schedule_collapse_above(
     });
 }
 
+/// Accumulated horizontal push progress against a standing barrel
+/// (`FallingBlock.Push` / `Block.RunPushLogic`).
+#[derive(Resource, Default, Debug)]
+pub struct BarrelPushState {
+    pub cell: Option<(usize, usize)>,
+    pub force: f32,
+}
+
+/// Phase of a detached [`RollingBarrel`] (`FallingBlock.cs:270-460`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BarrelPhase {
+    Rolling,
+    Falling,
+}
+
+/// Physical barrel block rolling 90° across a cell or falling down open space /
+/// ladders (`FallingBlock.cs:270-460`, `BarrelBlock.cs:145-153`).
+#[derive(Component, Debug, Clone)]
+pub struct RollingBarrel {
+    pub raw: u8,
+    pub variant: usize,
+    pub phase: BarrelPhase,
+    pub z_angle: f32,
+    pub z_angle_vel: f32,
+    pub z_angle_target: f32,
+    pub pivot: Vec2,
+    pub start_pos: Vec2,
+    pub start_col: usize,
+    pub row: usize,
+    pub roll_dir: i32,
+    pub rolled_onto_units: bool,
+    pub vel_y: f32,
+}
+
+/// True when a barrel at `(col, row)` has solid non-ladder support directly
+/// underneath (`FallingBlock.cs:999`: ladders `raw == 6` do NOT support barrels).
+pub fn is_barrel_supported(grid: &TerrainGrid, col: usize, row: usize) -> bool {
+    row > 0
+        && grid.is_solid(col as i32, row as i32 - 1)
+        && grid.raw(col as i32, row as i32 - 1) != 6
+}
+
+/// Spawns a physical [`RollingBarrel`] sprite using `L1TerrainSprites` when
+/// available (falling back to a default sprite in headless tests) with a
+/// unique `z` above terrain.
+pub fn spawn_rolling_barrel(
+    commands: &mut Commands,
+    art: Option<&L1TerrainSprites>,
+    barrel: RollingBarrel,
+    pos: Vec2,
+    z_seq: u32,
+) -> Entity {
+    let z = crate::vfx::Z_VFX + 0.45 + (z_seq as f32) * Z_UNIQUE_STEP;
+    let sprite = if let Some(art) = art {
+        if barrel.raw == 17 {
+            Sprite {
+                image: art.propane_barrel.clone(),
+                custom_size: Some(Vec2::new(TILE, TILE * 2.0)),
+                ..default()
+            }
+        } else if let Some(piece) = art.sets.barrels.get(barrel.variant) {
+            Sprite {
+                image: piece.image.clone(),
+                custom_size: Some(piece.size),
+                ..default()
+            }
+        } else {
+            Sprite {
+                custom_size: Some(Vec2::splat(TILE)),
+                ..default()
+            }
+        }
+    } else {
+        Sprite {
+            custom_size: Some(Vec2::splat(TILE)),
+            ..default()
+        }
+    };
+    commands
+        .spawn((barrel, sprite, Transform::from_xyz(pos.x, pos.y, z)))
+        .id()
+}
+
 /// Physical falling terrain chunk spawned when an overhead block collapses
 /// (`Block.Collapse`): falls with gravity, crushes Mooks/Cages/Satan below,
 /// and shatters on ground impact.
@@ -180,6 +263,7 @@ pub fn update_block_collapse(
     fail: Option<Res<crate::flow::MissionFail>>,
     level: Option<Res<LevelData>>,
     vfx_sprites: Option<Res<crate::vfx::VfxSprites>>,
+    terrain_art: Option<Res<L1TerrainSprites>>,
     mut grid: ResMut<TerrainGrid>,
     mut terrain_hp: Option<ResMut<TerrainHealth>>,
     mut dirty: ResMut<TerrainDirty>,
@@ -187,6 +271,7 @@ pub fn update_block_collapse(
     mut bridges: Option<ResMut<PendingBridgeCollapse>>,
     mut sfx: Option<ResMut<Messages<crate::audio::Sfx>>>,
     mut vfx: Option<ResMut<Messages<crate::vfx::VfxEvent>>>,
+    mut z_seq: Local<u32>,
 ) {
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;
@@ -221,6 +306,11 @@ pub fn update_block_collapse(
         if !guaranteed && roll > item.chance {
             continue;
         }
+        let variant = if raw == 16 || raw == 17 {
+            barrel_variant_at(&grid, level.as_deref(), item.x, item.y)
+        } else {
+            0
+        };
         let replaced_with_steel = grid.collapse_cell(item.x, item.y);
         if let Some(hp) = terrain_hp.as_deref_mut()
             && item.y < hp.height
@@ -230,22 +320,29 @@ pub fn update_block_collapse(
         }
         dirty.0 = true;
         let pos = Vec2::new(item.x as f32 * TILE, item.y as f32 * TILE);
-        if raw == 16 && !replaced_with_steel {
-            let variant = barrel_variant_at(&grid, level.as_deref(), item.x, item.y);
-            let (radius, fire) = match variant {
-                2 => (64.0, false),
-                1 => (48.0, true),
-                _ => (48.0, false),
-            };
-            commands.spawn((
-                crate::player::BarrelExplosion {
-                    timer: 0.15,
-                    radius,
-                    damage: 25,
-                    fire,
+        if (raw == 16 || raw == 17) && !replaced_with_steel {
+            *z_seq = z_seq.wrapping_add(1);
+            spawn_rolling_barrel(
+                &mut commands,
+                terrain_art.as_deref(),
+                RollingBarrel {
+                    raw,
+                    variant,
+                    phase: BarrelPhase::Falling,
+                    z_angle: 0.0,
+                    z_angle_vel: 0.0,
+                    z_angle_target: 0.0,
+                    pivot: pos,
+                    start_pos: pos,
+                    start_col: item.x,
+                    row: item.y,
+                    roll_dir: 0,
+                    rolled_onto_units: false,
+                    vel_y: -40.0,
                 },
-                Transform::from_xyz(pos.x, pos.y, 0.0),
-            ));
+                pos,
+                *z_seq,
+            );
         } else {
             let wood = matches!(raw, 4 | 18);
             crate::audio::emit_sfx(
@@ -387,6 +484,7 @@ pub fn damage_terrain_cell(
     }
     if raw == 16 || raw == 17 {
         grid.cells[y][x] = 0;
+        grid.barrel_overrides.remove(&(x, y));
         health.hp[y][x] = 0;
         return CellDamageResult::IgnitedBarrel;
     }
@@ -422,6 +520,9 @@ pub struct TerrainGrid {
     /// World positions + `dtype` of freshly collapsed decorative doodads queued
     /// for gib/splinter VFX & wood-break SFX in `rebuild_terrain`.
     pub pending_doodad_gibs: Vec<(Vec2, u16)>,
+    /// Preserved barrel variant (`0` normal, `1` oil, `2` red/propane) for
+    /// barrels that were pushed/rolled onto a new `(col, row)` cell.
+    pub barrel_overrides: HashMap<(usize, usize), usize>,
 }
 
 impl TerrainGrid {
@@ -451,6 +552,7 @@ impl TerrainGrid {
             steel_on_collapse,
             collapsed_doodads: HashSet::new(),
             pending_doodad_gibs: Vec::new(),
+            barrel_overrides: HashMap::new(),
         }
     }
 
@@ -458,6 +560,7 @@ impl TerrainGrid {
     /// turned it into indestructible `Steel` (`13`), or `false` if it became air.
     pub fn collapse_cell(&mut self, x: usize, y: usize) -> bool {
         let raw = self.cells[y][x];
+        self.barrel_overrides.remove(&(x, y));
         if self.steel_on_collapse.remove(&(x, y)) {
             self.cells[y][x] = 13;
             true
@@ -1435,17 +1538,27 @@ pub fn barrel_variants_from_cells(
 }
 
 pub fn barrel_variants(grid: &TerrainGrid) -> Vec<Vec<usize>> {
-    barrel_variants_from_cells(grid.width, grid.height, &grid.cells)
+    let mut out = barrel_variants_from_cells(grid.width, grid.height, &grid.cells);
+    for (&(x, y), &v) in &grid.barrel_overrides {
+        if x < grid.width && y < grid.height {
+            out[x][y] = v;
+        }
+    }
+    out
 }
 
-/// Resolves a barrel's original variant from immutable `LevelData` when
-/// available so destroying one barrel never shifts the variants of others.
+/// Resolves a barrel's original variant from rolled overrides first, then
+/// immutable `LevelData` when available so destroying or rolling one barrel
+/// never shifts the variants of others.
 pub fn barrel_variant_at(
     grid: &TerrainGrid,
     level: Option<&LevelData>,
     x: usize,
     y: usize,
 ) -> usize {
+    if let Some(&v) = grid.barrel_overrides.get(&(x, y)) {
+        return v;
+    }
     let variants = match level {
         Some(lvl) if lvl.width == grid.width && lvl.height == grid.height => {
             barrel_variants_from_cells(lvl.width, lvl.height, &lvl.raw_terrain)
@@ -1614,6 +1727,18 @@ pub fn carve_terrain_circle(
             }
             let cell = Vec2::new(x as f32 * TILE, y as f32 * TILE);
             if cell.distance(center) <= r {
+                let barrel_variant = if raw == 16 {
+                    Some(
+                        grid.barrel_overrides
+                            .get(&(x as usize, y as usize))
+                            .copied()
+                            .unwrap_or(variants[x as usize][y as usize]),
+                    )
+                } else if raw == 17 {
+                    Some(2)
+                } else {
+                    None
+                };
                 grid.collapse_cell(x as usize, y as usize);
                 out.collapsed.push((x as usize, y as usize, raw));
                 out.changed = true;
@@ -1623,10 +1748,8 @@ pub fn carve_terrain_circle(
                     4 | 16 | 17 | 18 | 20 => out.wood = true,
                     _ => {}
                 }
-                if raw == 16 {
-                    out.barrels.push((cell, variants[x as usize][y as usize]));
-                } else if raw == 17 {
-                    out.barrels.push((cell, 2));
+                if let Some(v) = barrel_variant {
+                    out.barrels.push((cell, v));
                 }
             }
         }
@@ -1964,7 +2087,11 @@ pub fn spawn_terrain(
                     ));
                 }
                 16 => {
-                    let variant = barrel_variants[x][y];
+                    let variant = grid
+                        .barrel_overrides
+                        .get(&(x, y))
+                        .copied()
+                        .unwrap_or(barrel_variants[x][y]);
                     if let Some(piece) = sets.barrels.get(variant) {
                         spawn_piece(commands, piece, cell, Z_TERRAIN, &mut seq);
                     }

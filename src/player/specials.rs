@@ -156,6 +156,15 @@ pub struct Explosion {
     pub damage: i32,
 }
 
+/// Hostile explosion emitted by enemy bombers (`MookSuicide.cs:204-260`) that
+/// damages tanks and kills the hero unless invulnerable.
+#[derive(Message, Clone, Copy, Debug)]
+pub struct EnemyExplosion {
+    pub pos: Vec2,
+    pub radius: f32,
+    pub damage: i32,
+}
+
 /// Blue plasma sonic explosion emitted by Bro in Black's `NoisyCricket`.
 #[derive(Message, Clone, Copy, Debug)]
 pub struct NoisyExplosion(pub Explosion);

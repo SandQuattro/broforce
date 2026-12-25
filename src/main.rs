@@ -34,7 +34,8 @@ use doodads::{
     DoodadSprites, apply_explosions, apply_flash_stun, apply_freeze_pulse, resolve_doodad_hits,
     spawn_doodads, update_checkpoint_flags, update_checkpoints, update_enemy_bullets,
     update_falling_blocks, update_falling_cages, update_fire_patches, update_mook_corpses,
-    update_mooks, update_propane_rockets, update_pure_evil, update_rescue, update_saveme_bubbles,
+    update_mooks, update_propane_rockets, update_pure_evil, update_rescue, update_rolling_barrels,
+    update_saveme_bubbles,
 };
 use extraction::{ExtractionSprites, ExtractionState, debug_trigger_extraction, update_extraction};
 use flow::{MissionFail, ScreenFlash, restart_level, update_mission_fail, update_screen_flash};
@@ -50,19 +51,19 @@ use parallax::{
     ParallaxCamera, ParallaxXOffset, VIEW_HALF_WIDTH, spawn_background, update_parallax_layers,
 };
 use player::{
-    ActiveBroDef, ActiveSpecialBuffs, Explosion, FlashStun, FreezePulse, NeuraliserPulse,
-    NoisyExplosion, PendingBroSwitch, PlayerLives, StrikeHits, TimeSlow, apply_bro_switch,
-    cycle_bro, follow_camera, spawn_player, update_barrel_explosions, update_boondock_companions,
-    update_brobocop_targeting, update_brochete_machetes, update_brodator_targeting,
-    update_broveheart_sword, update_bullets, update_delay_explosions, update_desperabro_band,
-    update_electric_zaps, update_flame_walls, update_grenades, update_ground_waves,
-    update_hologram_decoys, update_player, update_player_bubble, update_player_life,
-    update_rc_cars, update_revived_allies, update_special_buffs, update_special_retriggers,
-    update_tankbro_tank, update_teleport_fx,
+    ActiveBroDef, ActiveSpecialBuffs, EnemyExplosion, Explosion, FlashStun, FreezePulse,
+    NeuraliserPulse, NoisyExplosion, PendingBroSwitch, PlayerLives, StrikeHits, TimeSlow,
+    apply_bro_switch, cycle_bro, follow_camera, spawn_player, update_barrel_explosions,
+    update_boondock_companions, update_brobocop_targeting, update_brochete_machetes,
+    update_brodator_targeting, update_broveheart_sword, update_bullets, update_delay_explosions,
+    update_desperabro_band, update_electric_zaps, update_flame_walls, update_grenades,
+    update_ground_waves, update_hologram_decoys, update_player, update_player_bubble,
+    update_player_life, update_rc_cars, update_revived_allies, update_special_buffs,
+    update_special_retriggers, update_tankbro_tank, update_teleport_fx,
 };
 use terrain::{
-    PendingBlockCollapse, PendingBridgeCollapse, TerrainDirty, TerrainGrid, TerrainHealth,
-    rebuild_terrain, spawn_terrain, update_block_collapse, update_bridge_collapse,
+    BarrelPushState, PendingBlockCollapse, PendingBridgeCollapse, TerrainDirty, TerrainGrid,
+    TerrainHealth, rebuild_terrain, spawn_terrain, update_block_collapse, update_bridge_collapse,
     update_falling_slabs,
 };
 use triggers::{TriggerRuntime, update_triggers};
@@ -100,6 +101,7 @@ fn main() {
         .add_plugins(FullscreenMaterialPlugin::<DistortionUniform>::default())
         .init_resource::<PlayerInput>()
         .init_resource::<terrain::OneWayPlatforms>()
+        .init_resource::<BarrelPushState>()
         .init_resource::<DistortionWaves>()
         .init_resource::<MenuState>()
         .init_resource::<MissionStats>()
@@ -107,6 +109,7 @@ fn main() {
         .insert_resource(initial_campaign_state())
         .insert_resource(initial_game_screen())
         .add_message::<Explosion>()
+        .add_message::<EnemyExplosion>()
         .add_message::<NoisyExplosion>()
         .add_message::<NeuraliserPulse>()
         .add_message::<FlashStun>()
@@ -192,6 +195,7 @@ fn main() {
                         update_triggers,
                         update_falling_slabs,
                         update_falling_blocks,
+                        update_rolling_barrels,
                         update_falling_cages,
                         update_propane_rockets,
                         update_fire_patches,
