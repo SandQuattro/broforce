@@ -58,6 +58,7 @@ pub mod macbrover;
 pub mod punch;
 pub mod rambro;
 pub mod ripbro;
+pub mod seth_brondle;
 pub mod snake;
 pub mod the_brode;
 pub mod time_bro;
@@ -120,6 +121,7 @@ pub type BroShotQuery = (
     Option<&'static demolition_bro::DemolitionBomb>,
     Option<&'static mut bronnar_jensen::StickyPrimaryGrenade>,
     Option<&'static mut brodator::PredabroSpearState>,
+    Option<&'static seth_brondle::SlimeShot>,
 );
 
 /// Nested query element appended to `update_grenades` for bro-specific grenade states.
@@ -403,7 +405,10 @@ pub(crate) struct GunLook {
 /// Returns `true` for bros that reuse the 3-stance `BroBase` combat knife
 /// (`rambro::*_knife_*`).
 pub(crate) fn uses_knife(id: usize) -> bool {
-    matches!(id, 0 | 1 | 18 | 26 | 34 | 36 | 41 | 42 | 43 | 45 | 46 | 47)
+    matches!(
+        id,
+        0 | 1 | 18 | 26 | 34 | 36 | 38 | 41 | 42 | 43 | 45 | 46 | 47
+    )
 }
 
 /// Returns `true` for `BrocSnipes`-lineage combo bros with close-range
@@ -433,6 +438,7 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
         34 => bro_lee::run_frame(ctx),
         35 => xebro::run_frame(ctx),
         36 => demolition_bro::run_frame(ctx),
+        38 => seth_brondle::run_frame(ctx),
         39 => broffy::run_frame(ctx),
         40 => desperabro::run_frame(ctx),
         41 => broney_ross::run_frame(ctx),
@@ -506,6 +512,7 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
         32 => dirty_brory::run_movement(ctx, run_speed),
         34 => bro_lee::run_movement(ctx, run_speed),
         35 => xebro::run_movement(ctx, run_speed),
+        38 => seth_brondle::run_movement(ctx, run_speed),
         39 => broffy::run_movement(ctx, run_speed),
         40 => desperabro::run_movement(ctx, run_speed),
         42 => lee_broxmas::run_movement(ctx, run_speed),
@@ -535,6 +542,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         34 => bro_lee::run_primary(ctx),
         35 => xebro::run_primary(ctx),
         36 => demolition_bro::run_primary(ctx),
+        38 => seth_brondle::run_primary(ctx),
         39 => broffy::run_primary(ctx),
         40 => desperabro::run_primary(ctx),
         41 => broney_ross::run_primary(ctx),
@@ -579,6 +587,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
         31 => brolander::run_special(ctx),
         34 => bro_lee::run_special(ctx),
         35 => xebro::run_special(ctx),
+        38 => seth_brondle::run_special(ctx),
         39 => broffy::run_special(ctx),
         40 => desperabro::run_special(ctx),
         41 => broney_ross::run_special(ctx),
@@ -610,6 +619,7 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
         32 => dirty_brory::start_melee(ctx),
         34 => bro_lee::start_melee(ctx),
         35 => xebro::start_melee(ctx),
+        38 => seth_brondle::start_melee(ctx),
         39 => broffy::start_melee(ctx),
         40 => desperabro::start_melee(ctx),
         _ => false,
@@ -660,6 +670,7 @@ pub(crate) fn body_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> O
         34 => bro_lee::body_look(b, player),
         35 => xebro::body_look(b),
         36 => demolition_bro::body_look(b, player),
+        38 => seth_brondle::body_look(b, player),
         39 => broffy::body_look(b),
         40 => desperabro::body_look(b),
         41 => broney_ross::body_look(b),
@@ -690,6 +701,7 @@ pub(crate) fn gun_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Op
         34 => Some(bro_lee::gun_look(b, player)),
         35 => Some(xebro::gun_look(b, player)),
         36 => Some(demolition_bro::gun_look(b, player)),
+        38 => Some(seth_brondle::gun_look(b, player)),
         39 => Some(broffy::gun_look(b, player)),
         40 => Some(desperabro::gun_look(b, player)),
         41 => Some(broney_ross::gun_look(b, player)),
@@ -723,6 +735,7 @@ pub(crate) fn run_dead(ctx: &mut BroCtx) {
         34 => bro_lee::run_dead(ctx),
         35 => xebro::run_dead(ctx),
         36 => demolition_bro::run_dead(ctx),
+        38 => seth_brondle::run_dead(ctx),
         39 => broffy::run_dead(ctx),
         40 => desperabro::run_dead(ctx),
         41 => broney_ross::run_dead(ctx),

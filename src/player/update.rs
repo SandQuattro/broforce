@@ -1311,11 +1311,7 @@ pub fn update_player(
                 continue;
             }
 
-            if def.id == 38 {
-                // `BrondleFly`: arcing corrosive acid slime spit.
-                pdef.gravity = 320.0;
-                pdef.life = 0.85;
-            } else if def.id == 37 {
+            if def.id == 37 {
                 // `BroGummer`: devastating `.50 cal` Elephant Gun round.
                 pdef.damage = pdef.damage.max(20);
                 pdef.max_penetrations = 8;
@@ -1358,10 +1354,6 @@ pub fn update_player(
                 25 => Vec2::new(player.facing * 320.0, 0.0), // Suppressed PPK
                 33 => Vec2::new(player.facing * 280.0, 0.0), // Tank Bro cannon
                 37 => Vec2::new(player.facing * 1100.0, 0.0), // Burt .50 cal
-                38 => Vec2::new(
-                    player.facing * 165.0 + player.vel.x * 0.6,
-                    55.0 + spread_next(&mut rng) * 0.8,
-                ),
                 _ => Vec2::new(player.facing * BULLET_SPEED, spread_next(&mut rng) * 1.35),
             };
             let pierce = match pdef.class {
@@ -1446,7 +1438,7 @@ pub fn update_player(
                 );
             } else if is_plasma {
                 emit_vfx(&mut fb.vfx, VfxEvent::PlasmaTrail { pos: origin });
-            } else if pdef.sprite.is_some() && !matches!(def.id, 5 | 6 | 14 | 16 | 35 | 38) {
+            } else if pdef.sprite.is_some() && !matches!(def.id, 5 | 6 | 14 | 16 | 35) {
                 emit_vfx(
                     &mut fb.vfx,
                     VfxEvent::MuzzleFlash {

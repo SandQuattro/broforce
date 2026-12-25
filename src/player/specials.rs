@@ -30,7 +30,6 @@ pub enum BroSpecialKind {
     SpyGadgets,
     Chakram,
     RemoteSniper,
-    TeleFrag,
 }
 
 pub fn special_kind(def: &BroDef) -> BroSpecialKind {
@@ -55,7 +54,6 @@ pub fn special_kind(def: &BroDef) -> BroSpecialKind {
         25 => BroSpecialKind::SpyGadgets,       // DoubleBroSeven: 4 cycling gadgets
         35 => BroSpecialKind::Chakram,          // Xebro: Chakram boomerang
         37 => BroSpecialKind::RemoteSniper,     // Burt Brommer: Guided Remote Bullet
-        38 => BroSpecialKind::TeleFrag,         // Seth Brondle: TeleFrag teleport
         _ => BroSpecialKind::Grenade,
     }
 }
@@ -2042,9 +2040,9 @@ pub(super) fn execute_special_release(
     life: Option<&mut PlayerLife>,
     skind: BroSpecialKind,
     pos_out: &mut Vec2,
-    world_w: f32,
+    _world_w: f32,
 ) {
-    let mut new_pos = *pos_out;
+    let new_pos = *pos_out;
     if player.using_special {
         if player.frame >= 4 && !player.special_thrown {
             player.special_thrown = true;
@@ -2507,61 +2505,6 @@ pub(super) fn execute_special_release(
                     };
                     spawn_special_proj(origin, Vec2::new(sign * 800.0, 0.0), sn, 10, simage, true);
                     player.vel.x = (player.vel.x - sign * 110.0).clamp(-220.0, 220.0);
-                }
-                BroSpecialKind::TeleFrag => {
-                    // Seth Brondle (`BrondleFly`, 38): teleports ~96 px forward with
-                    // `BrondleFly_teleport` (64x32x6) VFX and TeleFrags enemies at destination!
-                    emit_sfx(&mut fb.sfx, Sfx::Explosion);
-                    let old_pos = new_pos;
-                    let max_steps = 6;
-                    let mut dest = old_pos;
-                    for step in 1..=max_steps {
-                        let cand = Vec2::new(
-                            (old_pos.x + sign * 16.0 * step as f32)
-                                .clamp(TERRAIN_HALF.x, world_w - TERRAIN_HALF.x),
-                            old_pos.y,
-                        );
-                        if !collides_solid_centered(
-                            grid,
-                            cand + Vec2::new(0.0, TERRAIN_HALF.y),
-                            TERRAIN_HALF,
-                        ) {
-                            dest = cand;
-                        } else {
-                            break;
-                        }
-                    }
-                    new_pos = dest;
-                    if let Some(l) = life {
-                        l.invuln = l.invuln.max(0.4);
-                    }
-                    if sprites.special.is_some() {
-                        for p in [old_pos, dest] {
-                            commands.spawn((
-                                TeleportFx {
-                                    timer: 0.24,
-                                    duration: 0.24,
-                                    frames: sdef.frames.max(1),
-                                    frame_w: sdef.frame_w,
-                                    frame_h: sdef.frame_h,
-                                },
-                                Sprite {
-                                    image: simage.clone(),
-                                    rect: Some(Rect::new(0.0, 0.0, sdef.frame_w, sdef.frame_h)),
-                                    custom_size: Some(Vec2::new(sdef.draw_w, sdef.draw_h)),
-                                    ..default()
-                                },
-                                Transform::from_xyz(p.x, p.y + SPRITE_OFFSET_Y, Z_BULLET),
-                            ));
-                        }
-                    }
-                    if let Some(booms) = fb.booms.as_deref_mut() {
-                        booms.write(Explosion {
-                            pos: dest + Vec2::new(0.0, 8.0),
-                            radius: sdef.range.max(36.0),
-                            damage: sdef.damage.max(30),
-                        });
-                    }
                 }
                 BroSpecialKind::Grenade => {
                     if def.id == 0 {

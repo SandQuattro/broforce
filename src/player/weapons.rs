@@ -147,11 +147,37 @@ pub fn update_bullets(
             demolition_bomb,
             mut sticky_primary,
             mut predabro_spear,
+            slime_shot,
         ),
     ) in &mut set.p0()
     {
         if strike_box.is_some() {
             commands.entity(entity).try_despawn();
+            continue;
+        }
+        if slime_shot.is_some() {
+            let mut s_env = super::bros::seth_brondle::SlimeEnv {
+                commands: &mut commands,
+                grid: &mut grid,
+                terrain_hp: terrain_hp.as_deref_mut(),
+                dirty: dirty.as_deref_mut(),
+                bridges: bridges.as_deref_mut(),
+                collapses: collapses.as_deref_mut(),
+                level: level.as_deref(),
+                sfx: sfx.as_deref_mut(),
+                vfx: vfx.as_deref_mut(),
+            };
+            if super::bros::seth_brondle::step_slime_shot(
+                &mut bullet,
+                &mut transform,
+                &mut sprite,
+                &mut s_env,
+                world_size,
+                dt,
+            ) == super::bros::ShotOutcome::Despawn
+            {
+                commands.entity(entity).try_despawn();
+            }
             continue;
         }
         if demolition_bomb.is_some() {

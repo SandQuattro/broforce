@@ -359,6 +359,13 @@ pub fn extra_sheets(id: usize) -> &'static [(&'static str, ExtraBase)] {
             ("bros/26_symbols.rgba", ExtraBase::Gun),
         ],
         28 => &[("bros/28_gun_disarmed.rgba", ExtraBase::Gun)],
+        38 => &[
+            ("bros/38_bloody.rgba", ExtraBase::Body),
+            ("bros/38_mouth.rgba", ExtraBase::Body),
+            ("bros/38_mouth_bloody.rgba", ExtraBase::Body),
+            ("bros/38_mouth_gun.rgba", ExtraBase::Gun),
+            ("bros/38_teleport_in.rgba", ExtraBase::Body),
+        ],
         39 => &[
             ("bros/39_halo.rgba", ExtraBase::Body),
             ("bros/39_viscera.rgba", ExtraBase::Body),
@@ -577,7 +584,13 @@ mod tests {
         assert_eq!(demo_s.damage, 25);
         assert_eq!(demo_s.range, 48.0);
         assert_eq!(by_id(37).unwrap().special.class, "RemoteSniper");
-        assert_eq!(by_id(38).unwrap().special.class, "TeleFrag");
+        // `BrondleFly.cs:233-349` & `BrondleFly.prefab teleportOutAnimation` (`BrondleFly_teleport`,
+        // damage = 0, range = 0; unit telefrag is direct 500-force damage, not an explosion).
+        let seth_s = by_id(38).unwrap().special;
+        assert_eq!(seth_s.class, "BrondleFly");
+        assert_eq!(seth_s.damage, 0);
+        assert_eq!(seth_s.range, 0.0);
+        assert!(seth_s.sprite.is_some());
         // `Broffy.prefab specialGrenade` (`GrenadeTearGas`, `isHolyWater = 1`, `damage = 25`, `range = 48`).
         let broffy_s = by_id(39).unwrap().special;
         assert_eq!(broffy_s.class, "GrenadeTearGas");

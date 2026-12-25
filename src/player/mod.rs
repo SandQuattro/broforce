@@ -421,6 +421,8 @@ pub struct ActiveSpecialBuffs {
     pub xebro: bros::xebro::XebroState,
     /// `DemolitionBro` (36) remote bomb handle, detonation latch, fire delay, gun frame, and somersault state.
     pub demolition_bro: bros::demolition_bro::DemolitionBroState,
+    /// `BrondleFly` (38) insect hover, ceiling hang, open-mouth slime spit, bloody form, and TeleFrag camera lerp.
+    pub seth_brondle: bros::seth_brondle::SethBrondleState,
     /// `Broffy` (39) stake gun swing, standing/dashing knife melee, holy-water blessing, halo, and revive state.
     pub broffy: bros::broffy::BroffyState,
     /// `Desperabro` (40) alternating sawed-off shotguns, Mariachi serenade, slide roll, and knife melee state.
@@ -603,6 +605,7 @@ impl ActiveSpecialBuffs {
         self.bro_lee = Default::default();
         self.xebro = Default::default();
         self.demolition_bro = Default::default();
+        self.seth_brondle = Default::default();
         self.broffy = Default::default();
         self.desperabro = Default::default();
         self.broney_ross = Default::default();
@@ -1270,6 +1273,8 @@ pub fn follow_camera(
     grid: Res<TerrainGrid>,
     triggers: Option<Res<crate::triggers::TriggerRuntime>>,
     mut shake: Option<ResMut<CameraShake>>,
+    active_bro: Option<Res<ActiveBroDef>>,
+    buffs: Option<Res<ActiveSpecialBuffs>>,
     windows: Query<&Window, With<PrimaryWindow>>,
     player_q: Query<
         (&Transform, Option<&PlayerIntro>),
@@ -1320,7 +1325,16 @@ pub fn follow_camera(
         .as_deref()
         .and_then(|tr| tr.camera_override.as_ref().map(|c| c.target))
         .or_else(|| remote_q.iter().next().map(|tf| tf.translation.truncate()))
-        .unwrap_or_else(|| player_tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y));
+        .unwrap_or_else(|| {
+            let raw = player_tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
+            if active_bro.as_deref().is_some_and(|a| a.0.id == 38)
+                && let Some(b) = buffs.as_deref()
+            {
+                bros::seth_brondle::camera_follow_pos(b, raw)
+            } else {
+                raw
+            }
+        });
     let max_x = (world.x - VIEW_HALF_WIDTH).max(VIEW_HALF_WIDTH);
     let max_y = (world.y - half_height).max(half_height);
     let target = Vec2::new(

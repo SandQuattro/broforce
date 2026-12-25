@@ -1235,6 +1235,11 @@ fn all_48_bros_have_authentic_specials_and_extracted_sprites() {
         "bros/26_target.rgba",
         "bros/26_symbols.rgba",
         "bros/28_gun_disarmed.rgba",
+        "bros/38_bloody.rgba",
+        "bros/38_mouth.rgba",
+        "bros/38_mouth_bloody.rgba",
+        "bros/38_mouth_gun.rgba",
+        "bros/38_teleport_in.rgba",
         "bros/39_halo.rgba",
         "bros/39_viscera.rgba",
         "bros/40_guitar.rgba",
@@ -1344,8 +1349,10 @@ fn authentic_special_mechanics_turkey_boomerang_telefrag_rc_buggy_and_bond() {
     // (`BroMax.cs:14-67`, `Boomerang.cs:111-161, 425-443`) are now covered by
     // `bro_max_boomerang_catch_returns_ammo` and `bro_max_missed_boomerang_drops_behind_the_start`.
 
-    // 4. SethBrondle (38): TeleFrag teleports hero forward & emits blast!
+    // 4. SethBrondle (38): TeleFrag blinks 80 px forward with camera lerp and no terrain explosion
+    // (`BrondleFly.cs:257-349`: direct unit telefrag damage, not an explosion).
     app.insert_resource(ActiveBroDef(bro_defs::BROS[38]));
+    app.world_mut().get_mut::<Player>(pe).unwrap().special_ammo = 6;
     let before_x = player_state(&mut app).0.x;
     app.world_mut()
         .resource_mut::<Messages<Explosion>>()
@@ -1372,10 +1379,18 @@ fn authentic_special_mechanics_turkey_boomerang_telefrag_rc_buggy_and_bond() {
     }
     let after_x = player_state(&mut app).0.x;
     assert!(
-        after_x > before_x + 48.0,
-        "SethBrondle TeleFrag teleports forward ({before_x} -> {after_x})"
+        (after_x - (before_x + 80.0)).abs() <= 2.0,
+        "SethBrondle TeleFrag teleports 80 px forward ({before_x} -> {after_x}) (BrondleFly.cs:269-270)"
     );
-    assert!(saw_tele_boom, "TeleFrag emits explosion at arrival");
+    assert!(
+        !saw_tele_boom,
+        "TeleFrag does not emit a terrain Explosion (BrondleFly.cs:257-349)"
+    );
+    assert_eq!(
+        app.world().get::<Player>(pe).unwrap().special_ammo,
+        5,
+        "80 px TeleFrag spends 1 ammo (BrondleFly.cs:325-328)"
+    );
 
     // 5. BronnarJensen (43): spawns player-driven RC explosive buggy (`BronnarJensen.cs:24-74, 114-142`).
     app.insert_resource(ActiveBroDef(bro_defs::BROS[43]));
@@ -7532,6 +7547,7 @@ fn clear_modes_resets_late_roster_state() {
     use crate::player::bros::dirty_brory::DirtyBroryState;
     use crate::player::bros::lee_broxmas::LeeBroxmasState;
     use crate::player::bros::ripbro::RipbroState;
+    use crate::player::bros::seth_brondle::SethBrondleState;
     use crate::player::bros::the_brode::{PalmPhase, TheBrodeState};
     use crate::player::bros::time_bro::TimeBroState;
     use crate::player::bros::toll_broad::TollBroadState;
@@ -8011,6 +8027,29 @@ fn clear_modes_resets_late_roster_state() {
             pressed_up: true,
             pressed_down: true,
         },
+        seth_brondle: SethBrondleState {
+            hovering: true,
+            hovered: true,
+            hover_time: 2.5,
+            hover_frame: 4,
+            hover_counter: 0.02,
+            mouth_time: 0.15,
+            bloody: true,
+            hanging: true,
+            hang_time: 0.3,
+            blink_cooldown: 0.08,
+            camera_from: Vec2::new(48.0, 8.0),
+            camera_lerp: 0.4,
+            mouth_frame: 2,
+            mouth_counter: 0.01,
+            jump_cooldown: 0.04,
+            hang_cooldown: 0.1,
+            was_grounded: true,
+            was_coyote: true,
+            was_wall_dir: 1,
+            prev_vel_x: 90.0,
+            wall_climbed: 6.0,
+        },
         ..Default::default()
     };
     buffs.clear_modes();
@@ -8041,6 +8080,8 @@ fn clear_modes_resets_late_roster_state() {
     assert_eq!(buffs.bronnar_jensen, BronnarJensenState::default());
     assert_eq!(buffs.broc_snipes, BrocSnipesState::default());
     assert_eq!(buffs.toll_broad, TollBroadState::default());
+    assert_eq!(buffs.seth_brondle, SethBrondleState::default());
+    assert_eq!(buffs.seth_brondle.camera_lerp, 1.0);
 }
 
 fn brolander_swing_kill(app: &mut App, pos: Vec2, hp: i32) {
@@ -14071,5 +14112,246 @@ fn brocketeer_jetpack_punch_throws_mooks_back() {
     assert!(
         saw_backward_vel && min_x_after_hit < hit_x - 1.0,
         "Brocketeer must recoil backward after JetpackPunch hit: hit_x={hit_x:.2} min_x={min_x_after_hit:.2} saw_backward_vel={saw_backward_vel} (BroBase.cs:1079-1080)"
+    );
+}
+
+#[test]
+fn seth_brondle_telefrag_replaces_the_mook() {
+    let mut app = bro_app(38);
+    run_for(&mut app, 0.05, PlayerInput::default());
+    let (start_pos, _, _) = player_state(&mut app);
+    let mook_pos = Vec2::new(start_pos.x + 60.0, 8.0);
+    let mook = spawn_mook(&mut app, mook_pos, 4);
+    // Prime StrikeHits.enemies with the living Mook.
+    step_app(&mut app, PlayerInput::default());
+
+    let ammo_before = player_ammo(&mut app);
+    assert_eq!(ammo_before, 6, "BrondleFly.prefab originalSpecialAmmo = 6");
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    run_for(&mut app, 0.25, PlayerInput::default());
+
+    assert!(
+        app.world().get_entity(mook).is_err()
+            || app
+                .world()
+                .get::<crate::doodads::Mook>(mook)
+                .is_none_or(|m| !m.alive),
+        "Mook at +60 px must die to Seth Brondle's TeleFrag (BrondleFly.cs:269-322)"
+    );
+    let (pos, _, _) = player_state(&mut app);
+    assert!(
+        (pos - mook_pos).length() <= 2.0,
+        "Seth Brondle must stand at the telefragged Mook's position {mook_pos:?}, got {pos:?} (BrondleFly.cs:312, 330)"
+    );
+    assert_eq!(
+        player_ammo(&mut app),
+        ammo_before - 1,
+        "TeleFrag moving 60 px (> 16 px) must spend 1 ammo (BrondleFly.cs:325-328)"
+    );
+    let (player, _) = player_full(&mut app);
+    let buffs = app.world().resource::<ActiveSpecialBuffs>();
+    let look = super::super::bros::body_look(38, buffs, &player)
+        .expect("bloody Seth Brondle must override body_look");
+    assert_eq!(
+        look.sheet,
+        Some(super::super::bros::seth_brondle::EXTRA_BLOODY),
+        "Seth Brondle must switch to EXTRA_BLOODY after a telefrag kill (BrondleFly.cs:319-321)"
+    );
+}
+
+#[test]
+fn seth_brondle_short_teleport_costs_no_ammo() {
+    // 1) Blocked ahead: solid wall at cols 5..=12 leaves only col 4 (16 px away) open.
+    let mut blocked_app = bro_app(38);
+    {
+        let mut grid = blocked_app.world_mut().resource_mut::<TerrainGrid>();
+        grid.width = 30;
+        grid.height = 16;
+        grid.cells = vec![vec![0; grid.width]; grid.height];
+        grid.back = vec![vec![0; grid.width]; grid.height];
+        for cell in &mut grid.cells[0][..] {
+            *cell = 2;
+        }
+        for row in &mut grid.cells[1..12] {
+            for cell in &mut row[5..=12] {
+                *cell = 2;
+            }
+        }
+        let hp = TerrainHealth::from_grid(&grid);
+        blocked_app.insert_resource(hp);
+    }
+    run_for(&mut blocked_app, 0.05, PlayerInput::default());
+    assert_eq!(player_ammo(&mut blocked_app), 6);
+    step_app(
+        &mut blocked_app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    run_for(&mut blocked_app, 0.25, PlayerInput::default());
+    assert_eq!(
+        player_ammo(&mut blocked_app),
+        6,
+        "teleporting <= 16 px must not spend ammo (BrondleFly.cs:325-328)"
+    );
+    let (blocked_pos, _, _) = player_state(&mut blocked_app);
+    let blocked_grid = blocked_app.world().resource::<TerrainGrid>();
+    assert!(
+        !crate::terrain::collides_solid_centered(
+            blocked_grid,
+            blocked_pos + Vec2::new(0.0, TERRAIN_HALF.y),
+            TERRAIN_HALF,
+        ),
+        "Seth Brondle must remain outside solid cells after short teleport, pos={blocked_pos:?}"
+    );
+
+    // 2) Open floor: moves 80 px forward and spends 1 ammo.
+    let mut open_app = bro_app(38);
+    run_for(&mut open_app, 0.05, PlayerInput::default());
+    let (start_pos, _, _) = player_state(&mut open_app);
+    assert_eq!(player_ammo(&mut open_app), 6);
+    step_app(
+        &mut open_app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    run_for(&mut open_app, 0.25, PlayerInput::default());
+    let (open_pos, _, _) = player_state(&mut open_app);
+    assert!(
+        (open_pos.x - (start_pos.x + 80.0)).abs() <= 2.0,
+        "in open space Seth Brondle must teleport 80 px forward ({} -> {}, expected {}) (BrondleFly.cs:269-270)",
+        start_pos.x,
+        open_pos.x,
+        start_pos.x + 80.0
+    );
+    assert_eq!(
+        player_ammo(&mut open_app),
+        5,
+        "80 px teleport in open space must spend 1 ammo (BrondleFly.cs:325-328)"
+    );
+}
+
+#[test]
+fn seth_brondle_hovers_for_four_seconds() {
+    let mut app = bro_app(38);
+    run_for(&mut app, 0.05, PlayerInput::default());
+
+    // First Jump from ground.
+    run_for(
+        &mut app,
+        0.15,
+        PlayerInput {
+            jump_just_pressed: true,
+            jump_button_just_pressed: true,
+            jump_held: true,
+            ..Default::default()
+        },
+    );
+    // Second Jump press in the air starts 4 s hover.
+    step_app(
+        &mut app,
+        PlayerInput {
+            jump_just_pressed: true,
+            jump_button_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert!(
+        app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .seth_brondle
+            .hovering,
+        "second Jump press in the air must start hover (BrondleFly.cs:456-472)"
+    );
+    let (hover_start, _, _) = player_state(&mut app);
+
+    // Hold within 40 px of the start height for 3.5 s.
+    run_for(&mut app, 3.5, PlayerInput::default());
+    let (pos_35, _, _) = player_state(&mut app);
+    assert!(
+        (pos_35.y - hover_start.y).abs() <= 40.0,
+        "hover must hold height within 40 px for 3.5 s (start={}, at 3.5 s={}) (BrondleFly.cs:505-515)",
+        hover_start.y,
+        pos_35.y
+    );
+    assert!(
+        app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .seth_brondle
+            .hovering,
+        "hovering must still be true at 3.5 s (BrondleFly.cs:58, 175)"
+    );
+
+    // At 4.1 s total, hover must have expired.
+    run_for(&mut app, 0.6, PlayerInput::default());
+    assert!(
+        !app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .seth_brondle
+            .hovering,
+        "hovering must be false at 4.1 s (BrondleFly.cs:175-180)"
+    );
+
+    // A third Jump press cancels hover immediately with +90 vy boost.
+    let mut cancel_app = bro_app(38);
+    run_for(&mut cancel_app, 0.05, PlayerInput::default());
+    run_for(
+        &mut cancel_app,
+        0.15,
+        PlayerInput {
+            jump_just_pressed: true,
+            jump_button_just_pressed: true,
+            jump_held: true,
+            ..Default::default()
+        },
+    );
+    step_app(
+        &mut cancel_app,
+        PlayerInput {
+            jump_just_pressed: true,
+            jump_button_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert!(
+        cancel_app
+            .world()
+            .resource::<ActiveSpecialBuffs>()
+            .seth_brondle
+            .hovering
+    );
+    run_for(&mut cancel_app, 0.2, PlayerInput::default());
+    assert!(
+        cancel_app
+            .world()
+            .resource::<ActiveSpecialBuffs>()
+            .seth_brondle
+            .hovering
+    );
+    step_app(
+        &mut cancel_app,
+        PlayerInput {
+            jump_just_pressed: true,
+            jump_button_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert!(
+        !cancel_app
+            .world()
+            .resource::<ActiveSpecialBuffs>()
+            .seth_brondle
+            .hovering,
+        "third Jump press must cancel hover at once (BrondleFly.cs:474-484)"
     );
 }
