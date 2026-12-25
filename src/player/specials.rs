@@ -37,7 +37,6 @@ pub enum BroSpecialKind {
     RemoteSniper,
     TeleFrag,
     StickySwarm,
-    RcBuggy,
 }
 
 pub fn special_kind(def: &BroDef) -> BroSpecialKind {
@@ -68,7 +67,6 @@ pub fn special_kind(def: &BroDef) -> BroSpecialKind {
         37 => BroSpecialKind::RemoteSniper,     // Burt Brommer: Guided Remote Bullet
         38 => BroSpecialKind::TeleFrag,         // Seth Brondle: TeleFrag teleport
         41 => BroSpecialKind::StickySwarm,      // Broney Ross: 3-sticky-grenade swarm
-        43 => BroSpecialKind::RcBuggy,          // Bronnar Jensen: Dolph RC explosive car
         _ => BroSpecialKind::Grenade,
     }
 }
@@ -142,13 +140,18 @@ pub struct FreezePulse {
     pub radius: f32,
 }
 
-/// Bronnar Jensen's RC Explosive Buggy (`Dolph_Buggy_anim`, 32×32).
+/// Bronnar Jensen's drivable RC Explosive Buggy (`Dolph_Buggy_anim`, 32×32,
+/// `RemoteControlExplosiveCar.cs:1-113`).
 #[derive(Component)]
 pub struct RemoteControlCar {
     pub vel: Vec2,
     pub dir: f32,
     pub life: f32,
     pub anim_time: f32,
+    pub noise_delay: f32,
+    pub grounded: bool,
+    pub jump_hold: f32,
+    pub was_jump: bool,
     pub damage: i32,
     pub range: f32,
 }
@@ -179,7 +182,6 @@ pub struct NoisyExplosion(pub Explosion);
 /// - MacBrover (5): detonate active Turkey decoy immediately.
 /// - Snake Broskin (9): teleport to active Hologram decoy.
 /// - Brobocop (11): execute `Brobocop.FireSpecial` on all locked targets immediately.
-/// - Bronnar Jensen (43): detonate active RC Buggy immediately.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_special_retriggers(
     mut commands: Commands,
@@ -193,7 +195,6 @@ pub fn update_special_retriggers(
         Query<(&mut Player, &mut Transform, Option<&PlayerLife>)>,
         Query<(Entity, &mut Grenade, &mut Transform)>,
         Query<(Entity, &HologramDecoy, &Transform), Without<Grenade>>,
-        Query<(Entity, &RemoteControlCar, &Transform)>,
         Query<&mut BrobocopTargeting>,
         Query<(
             Entity,
@@ -239,7 +240,7 @@ pub fn update_special_retriggers(
         return;
     }
     if def_id == 7 {
-        let mut rq = set.p5();
+        let mut rq = set.p4();
         if super::bros::dredd::trigger_remote_rocket_retrigger(
             &mut commands,
             b,
@@ -253,7 +254,7 @@ pub fn update_special_retriggers(
     }
     if def_id == 11 {
         let mut fired_any = false;
-        for mut tgt in &mut set.p4() {
+        for mut tgt in &mut set.p3() {
             if !tgt.firing {
                 tgt.firing = true;
                 tgt.fire_timer = 0.0;
@@ -313,24 +314,6 @@ pub fn update_special_retriggers(
                 player.frame_counter = 0.0;
                 player.frame_rate = super::bros::snake::FLIP_OFF_FRAME_RATE;
             }
-            b.retriggered_this_frame = true;
-        }
-    } else if def_id == 43 {
-        let cars: Vec<(Entity, Vec2, f32, i32)> = set
-            .p3()
-            .iter()
-            .map(|(e, c, tf)| (e, tf.translation.truncate(), c.range, c.damage))
-            .collect();
-        if !cars.is_empty() {
-            for (e, pos, radius, damage) in cars {
-                booms.write(Explosion {
-                    pos,
-                    radius,
-                    damage,
-                });
-                commands.entity(e).try_despawn();
-            }
-            emit_sfx(&mut sfx, Sfx::Explosion);
             b.retriggered_this_frame = true;
         }
     }
@@ -732,69 +715,223 @@ pub fn update_special_buffs(
     }
 }
 
-/// Drives Bronnar Jensen's RC Explosive Buggy along terrain and detonates on
-/// enemy contact or fuse end.
-#[allow(clippy::type_complexity)]
+/// Drives Bronnar Jensen's player-controlled RC Explosive Buggy along terrain,
+/// panics nearby Mooks every `0.05 s`, and detonates on command, owner death,
+/// enemy fire, or `10 s` fuse expiry (`RemoteControlExplosiveCar.cs:20-113`).
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_rc_cars(
     mut commands: Commands,
     time: Res<Time>,
     grid: Res<TerrainGrid>,
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
+    mut buffs: Option<ResMut<ActiveSpecialBuffs>>,
     mut booms: MessageWriter<Explosion>,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    mut shake: Option<ResMut<CameraShake>>,
     mut set: ParamSet<(
         Query<(Entity, &mut RemoteControlCar, &mut Transform, &mut Sprite)>,
-        Query<&Transform, Or<(With<crate::doodads::Mook>, With<crate::doodads::PureEvil>)>>,
+        Query<
+            (
+                Entity,
+                &crate::doodads::Mook,
+                Option<&mut crate::doodads::MookExtra>,
+                &Transform,
+            ),
+            Without<RemoteControlCar>,
+        >,
+        Query<(Entity, &Transform), With<crate::doodads::EnemyBullet>>,
     )>,
 ) {
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;
     }
+
+    // If `ActiveSpecialBuffs` says no car is owned (e.g., after a bro switch
+    // calling `clear_modes`), despawn any leftover RC car immediately.
+    if let Some(b) = buffs.as_deref_mut()
+        && b.bronnar_jensen.car.is_none()
+    {
+        let stale: Vec<Entity> = set.p0().iter().map(|(e, _, _, _)| e).collect();
+        for e in stale {
+            commands.entity(e).try_despawn();
+        }
+        return;
+    }
+
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
     let world = grid.world_size();
-    let enemies: Vec<Vec2> = set
-        .p1()
+    let (drive, explode_req) = buffs
+        .as_deref()
+        .map(|b| (b.bronnar_jensen.drive, b.bronnar_jensen.explode))
+        .unwrap_or_default();
+
+    let enemy_shots: Vec<(Entity, Vec2)> = set
+        .p2()
         .iter()
-        .map(|tf| tf.translation.truncate() - Vec2::new(0.0, 5.5))
+        .map(|(e, tf)| (e, tf.translation.truncate()))
         .collect();
+
     let car_half = Vec2::new(7.0, 6.0);
+    let mut panic_centers: Vec<Vec2> = Vec::new();
+    let mut detonations: Vec<(Vec2, i32, f32)> = Vec::new();
+    let mut any_live_car = false;
+
     for (entity, mut car, mut tf, mut sprite) in &mut set.p0() {
         car.life -= dt;
         car.anim_time += dt;
-        car.vel.x = car.dir * 130.0;
-        car.vel.y = (car.vel.y - GRAVITY * dt).max(-360.0);
-        let feet = tf.translation.truncate() - Vec2::new(0.0, 16.0);
+
+        // Player-driven horizontal acceleration & ground friction
+        // (`TestVanDammeAnim.CalculateMovement`, `speed = 130`).
+        if drive.left && !drive.right {
+            car.dir = -1.0;
+            car.vel.x =
+                super::movement::accel_left(car.vel.x, super::bros::bronnar_jensen::CAR_SPEED, dt);
+        } else if drive.right && !drive.left {
+            car.dir = 1.0;
+            car.vel.x =
+                super::movement::accel_right(car.vel.x, super::bros::bronnar_jensen::CAR_SPEED, dt);
+        } else if car.grounded {
+            car.vel.x = apply_ground_friction(car.vel.x, dt);
+        }
+
+        // Player-driven jump (`_jumpForce = 260`, `jumpTime = 0.123`).
+        let jump_pressed = drive.jump && !car.was_jump;
+        if jump_pressed && car.grounded {
+            car.vel.y = super::bros::bronnar_jensen::CAR_JUMP_FORCE;
+            car.grounded = false;
+            car.jump_hold = super::bros::bronnar_jensen::CAR_JUMP_TIME;
+            emit_sfx(&mut sfx, Sfx::Jump);
+        }
+        if drive.jump && !car.grounded && car.jump_hold > 0.0 {
+            car.vel.y = car.vel.y.max(super::bros::bronnar_jensen::CAR_JUMP_FORCE);
+            car.jump_hold = (car.jump_hold - dt).max(0.0);
+        } else {
+            car.jump_hold = 0.0;
+        }
+        car.was_jump = drive.jump;
+
+        car.vel.y = (car.vel.y - GRAVITY * dt).max(super::bros::bronnar_jensen::CAR_MAX_FALL_SPEED);
+
+        let feet = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
         let (moved, hit_x, hit_y) = move_and_collide(&grid, feet, car_half, car.vel * dt);
         if hit_x {
-            car.dir = -car.dir;
+            car.vel.x = 0.0;
         }
-        if hit_y && car.vel.y < 0.0 {
+        if hit_y && car.vel.y > 0.0 {
             car.vel.y = 0.0;
+            car.jump_hold = 0.0;
         }
-        let center = moved + Vec2::new(0.0, 8.0);
-        let hit_enemy = enemies.iter().any(|&e| e.distance(center) <= 18.0);
+        let grounded = (hit_y && car.vel.y <= 0.0)
+            || (standing_on_solid(&grid, moved, car_half.x) && car.vel.y <= 0.0);
+        if grounded {
+            car.vel.y = 0.0;
+            car.jump_hold = 0.0;
+        }
+        car.grounded = grounded;
+
+        let center = moved + Vec2::new(0.0, 6.0);
+        let hit_by_shot = enemy_shots.iter().find_map(|&(se, sp)| {
+            if (sp.x - center.x).abs() <= car_half.x + 3.0
+                && (sp.y - center.y).abs() <= car_half.y + 3.0
+            {
+                Some(se)
+            } else {
+                None
+            }
+        });
+        if let Some(se) = hit_by_shot {
+            commands.entity(se).try_despawn();
+        }
+
         let out = moved.x < -32.0 || moved.y < -64.0 || moved.x > world.x + 32.0;
-        if car.life <= 0.0 || hit_enemy || out {
-            if car.life <= 0.0 || hit_enemy {
-                booms.write(Explosion {
-                    pos: center,
-                    radius: car.range,
-                    damage: car.damage,
-                });
+        if explode_req || car.life <= 0.0 || hit_by_shot.is_some() || out {
+            if !out {
+                super::bros::bronnar_jensen::detonate_rc_car(
+                    &mut commands,
+                    center,
+                    car.damage,
+                    car.range,
+                    &mut booms,
+                    &mut sfx,
+                    &mut vfx,
+                    &mut shake,
+                );
+                detonations.push((center, car.damage, car.range));
             }
             commands.entity(entity).try_despawn();
             continue;
         }
+
+        any_live_car = true;
+        car.noise_delay -= dt;
+        if car.noise_delay < 0.0 {
+            panic_centers.push(moved);
+            car.noise_delay = super::bros::bronnar_jensen::CAR_PANIC_INTERVAL;
+        }
+
         tf.translation.x = moved.x;
-        tf.translation.y = moved.y + 16.0;
+        tf.translation.y = moved.y + SPRITE_OFFSET_Y;
         sprite.flip_x = car.dir < 0.0;
-        let frame = ((car.anim_time / 0.05) as usize) % 4;
+        let frame = if car.vel.x.abs() > 5.0 {
+            ((car.anim_time / 0.025) as usize) % 4
+        } else {
+            0
+        };
         sprite.rect = Some(Rect::new(
             frame as f32 * 32.0,
             0.0,
             (frame + 1) as f32 * 32.0,
             32.0,
         ));
+    }
+
+    if !any_live_car && let Some(b) = buffs.as_deref_mut() {
+        b.bronnar_jensen.car = None;
+        b.bronnar_jensen.explode = false;
+        b.bronnar_jensen.drive = super::bros::bronnar_jensen::DriveInput::default();
+    }
+
+    // Panic Mooks within 48 px every 0.05 s and ignite Mooks within blast range
+    // (`RemoteControlExplosiveCar.cs:56-60, 100`).
+    if !panic_centers.is_empty() || !detonations.is_empty() {
+        let pr2 = super::bros::bronnar_jensen::CAR_PANIC_RADIUS
+            * super::bros::bronnar_jensen::CAR_PANIC_RADIUS;
+        for (_, mook, extra, mtf) in &mut set.p1() {
+            if !mook.alive {
+                continue;
+            }
+            let Some(mut ex) = extra else {
+                continue;
+            };
+            let mpos = mtf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
+            for &cpos in &panic_centers {
+                if mpos.distance_squared(cpos) <= pr2 {
+                    ex.panic = ex.panic.max(1.0);
+                    ex.panic_dir = if mpos.x >= cpos.x { 1.0 } else { -1.0 };
+                }
+            }
+            for &(bpos, _, brange) in &detonations {
+                if (mpos + Vec2::new(0.0, 8.0)).distance(bpos) <= brange {
+                    ex.burning = ex
+                        .burning
+                        .max(super::bros::bronnar_jensen::CAR_BURN_DURATION);
+                }
+            }
+        }
+    }
+
+    // `Map.HitProjectiles` within blast range (`RemoteControlExplosiveCar.cs:101`).
+    if !detonations.is_empty() {
+        for (se, sp) in enemy_shots {
+            if detonations
+                .iter()
+                .any(|&(bpos, _, brange)| sp.distance(bpos) <= brange)
+            {
+                commands.entity(se).try_despawn();
+            }
+        }
     }
 }
 
@@ -2442,33 +2579,6 @@ pub(super) fn execute_special_release(
                             Transform::from_xyz(origin.x, origin.y, Z_BULLET - 0.2),
                         ));
                     }
-                }
-                BroSpecialKind::RcBuggy => {
-                    // Bronnar Jensen (43): deploys real `Dolph_Buggy_anim` (32x32x17) RC car
-                    // that drives along terrain and detonates on enemies, fuse, or 2nd press!
-                    emit_sfx(&mut fb.sfx, Sfx::Melee);
-                    commands.spawn((
-                        RemoteControlCar {
-                            vel: Vec2::new(sign * 130.0, 40.0),
-                            dir: sign,
-                            life: 4.5,
-                            anim_time: 0.0,
-                            damage: sdef.damage.max(50),
-                            range: sdef.range.max(50.0),
-                        },
-                        Sprite {
-                            image: simage,
-                            rect: Some(Rect::new(0.0, 0.0, sdef.frame_w, sdef.frame_h)),
-                            custom_size: Some(Vec2::new(sdef.draw_w, sdef.draw_h)),
-                            flip_x: sign < 0.0,
-                            ..default()
-                        },
-                        Transform::from_xyz(
-                            new_pos.x + sign * 14.0,
-                            new_pos.y + 16.0,
-                            Z_BULLET - 0.1,
-                        ),
-                    ));
                 }
                 BroSpecialKind::Grenade => {
                     if def.id == 0 {

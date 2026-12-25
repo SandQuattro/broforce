@@ -2493,7 +2493,7 @@ pub const BROS: &[BroDef] = &[
             wide: false,
             horizontal: true,
             explode_range: 40.0,
-            gravity: 600.0,
+            gravity: 500.0,
             bounce_x: 0.750,
             bounce_y: 0.500,
             friction: 0.500,

@@ -145,6 +145,7 @@ pub fn update_bullets(
             mut boomerang_state,
             cooked_grenade,
             demolition_bomb,
+            mut sticky_primary,
         ),
     ) in &mut set.p0()
     {
@@ -276,6 +277,23 @@ pub fn update_bullets(
                     commands.entity(entity).try_despawn();
                 }
             }
+            continue;
+        }
+        if let (Some(sticky), Some(sp)) = (sachel.as_deref_mut(), sticky_primary.as_deref_mut()) {
+            super::bros::bronnar_jensen::step_sticky_grenade(
+                &mut commands,
+                entity,
+                &mut bullet,
+                sticky,
+                sp,
+                &mut transform,
+                &mut sprite,
+                &grid,
+                &mut booms,
+                &mut sfx,
+                &mut vfx,
+                dt,
+            );
             continue;
         }
         if let Some(sticky) = sachel.as_deref_mut() {
@@ -451,25 +469,15 @@ pub fn update_bullets(
                 let mut nx = next.x;
                 let mut ny = next.y;
                 if collides_solid_centered(&grid, Vec2::new(nx, prev.y), half) {
-                    if def.class == "GrenadeStickyPrimary" {
-                        // Sticky grenade clings to walls!
-                        bullet.vel = Vec2::ZERO;
-                    } else {
-                        bullet.vel.x = -bullet.vel.x * def.bounce_x;
-                    }
+                    bullet.vel.x = -bullet.vel.x * def.bounce_x;
                     nx = prev.x;
                 }
                 if collides_solid_centered(&grid, Vec2::new(nx, ny), half) {
-                    if def.class == "GrenadeStickyPrimary" {
-                        // Sticks to ceiling/floor!
-                        bullet.vel = Vec2::ZERO;
-                    } else {
-                        bullet.vel.y = -bullet.vel.y * def.bounce_y;
-                        if bullet.vel.y.abs() < 25.0 {
-                            bullet.vel.y = 0.0;
-                        }
-                        bullet.vel.x *= def.friction;
+                    bullet.vel.y = -bullet.vel.y * def.bounce_y;
+                    if bullet.vel.y.abs() < 25.0 {
+                        bullet.vel.y = 0.0;
                     }
+                    bullet.vel.x *= def.friction;
                     ny = prev.y;
                 }
                 next = Vec2::new(nx, ny);

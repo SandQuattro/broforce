@@ -214,9 +214,15 @@ def projectile_info(src, ct, idx, textures) -> dict:
     rng = pc.get("range", 0.0)
     info["explode_range"] = float(rng) if isinstance(rng, (int, float)) and rng > 0 else 0.0
     info["gravity"] = float(pc.get("gravityM", 0.0) or 0.0)
-    if info["pclass"] in ("SachelPack", "DemolitionBroBomb", "GrenadeStickyPrimary"):
+    if info["pclass"] in ("SachelPack", "DemolitionBroBomb"):
         # `SachelPack.ApplyGravity`: yI -= 600 * t.
         info["gravity"] = info["gravity"] or 600.0
+        info["bounce_x"] = float(pc.get("bounceXM", 0.0) or 0.0)
+        info["bounce_y"] = float(pc.get("bounceYM", 0.0) or 0.0)
+        info["friction"] = float(pc.get("frictionM", 0.0) or 0.0)
+    elif info["pclass"] == "GrenadeStickyPrimary":
+        # `GrenadeStickyPrimary.ApplyGravity` (`GrenadeStickyPrimary.cs:29-32`): yI -= 500 * t.
+        info["gravity"] = info["gravity"] or 500.0
         info["bounce_x"] = float(pc.get("bounceXM", 0.0) or 0.0)
         info["bounce_y"] = float(pc.get("bounceYM", 0.0) or 0.0)
         info["friction"] = float(pc.get("frictionM", 0.0) or 0.0)

@@ -502,9 +502,10 @@ mod tests {
         assert_eq!(bomb.class, "DemolitionBroBomb");
         assert_eq!(bomb.gravity, 600.0);
         assert!((bomb.bounce_x - 0.75).abs() < 1e-3);
+        // `GrenadeStickyPrimary.ApplyGravity` (`GrenadeStickyPrimary.cs:29-32`): `yI -= 500f * t`.
         let sticky = by_id(43).unwrap().projectile;
         assert_eq!(sticky.class, "GrenadeStickyPrimary");
-        assert_eq!(sticky.gravity, 600.0);
+        assert_eq!(sticky.gravity, 500.0);
         assert!((sticky.bounce_y - 0.5).abs() < 1e-3);
         // `ColJamesBrodock.prefab primaryGrenade` (`GrenadePrimaryFire`, damage 15, range 40, frictionM 0.6).
         let broddock = by_id(21).unwrap().projectile;

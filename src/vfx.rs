@@ -585,6 +585,13 @@ pub enum VfxEvent {
     FreezeSpreadPuff {
         pos: Vec2,
     },
+    /// Standalone arcing smoke-plume burst (`EffectsController.CreatePlumes`,
+    /// e.g. `RemoteControlExplosiveCar.MakeEffects`: 5 plumes @ `360 px/s`).
+    Plumes {
+        pos: Vec2,
+        count: u8,
+        speed: f32,
+    },
 }
 
 /// Helper so gameplay systems can emit VFX without failing in minimal headless
@@ -809,6 +816,41 @@ pub fn spawn_vfx(
                         vel: Vec2::ZERO,
                     },
                 ));
+            }
+            VfxEvent::Plumes { pos, count, speed } => {
+                let n = count.max(1) as usize;
+                for i in 0..n {
+                    if active_debris >= MAX_DEBRIS {
+                        break;
+                    }
+                    active_debris += 1;
+                    let frac = (i as f32 + 0.5) / n as f32;
+                    let ang = std::f32::consts::PI * (0.14 + frac * 0.72)
+                        + (next_unit(&mut rng) * 2.0 - 1.0) * 0.14;
+                    let spd = speed * (0.85 + next_unit(&mut rng) * 0.30);
+                    let life = 0.45 + next_unit(&mut rng) * 0.30;
+                    commands.spawn((
+                        Sprite {
+                            image: sprites.spark_fire_1.clone(),
+                            custom_size: Some(Vec2::splat(3.5)),
+                            color: Color::srgb(1.0, 0.85, 0.25),
+                            ..default()
+                        },
+                        Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 2.1)),
+                        DebrisParticle {
+                            vel: Vec2::new(ang.cos() * spd, ang.sin() * spd),
+                            spin: 0.0,
+                            life,
+                            max_life: life,
+                            half: Vec2::splat(2.0),
+                            bounce: 0.3,
+                        },
+                        PlumeTrail {
+                            timer: 0.0,
+                            interval: 0.024,
+                        },
+                    ));
+                }
             }
             VfxEvent::ElectricSparks { pos } => {
                 for i in 0..8 {

@@ -1362,7 +1362,7 @@ fn authentic_special_mechanics_turkey_boomerang_telefrag_rc_buggy_and_bond() {
     );
     assert!(saw_tele_boom, "TeleFrag emits explosion at arrival");
 
-    // 5. BronnarJensen (43): spawns RC explosive buggy that drives along terrain!
+    // 5. BronnarJensen (43): spawns player-driven RC explosive buggy (`BronnarJensen.cs:24-74, 114-142`).
     app.insert_resource(ActiveBroDef(bro_defs::BROS[43]));
     app.world_mut().get_mut::<Player>(pe).unwrap().special_ammo = 3;
     step_app(
@@ -1372,7 +1372,7 @@ fn authentic_special_mechanics_turkey_boomerang_telefrag_rc_buggy_and_bond() {
             ..Default::default()
         },
     );
-    for _ in 0..20 {
+    for _ in 0..10 {
         step_app(&mut app, PlayerInput::default());
     }
     let car_x0 = app
@@ -1385,7 +1385,13 @@ fn authentic_special_mechanics_turkey_boomerang_telefrag_rc_buggy_and_bond() {
         .translation
         .x;
     for _ in 0..15 {
-        step_app(&mut app, PlayerInput::default());
+        step_app(
+            &mut app,
+            PlayerInput {
+                move_x: 1.0,
+                ..Default::default()
+            },
+        );
     }
     let car_x1 = app
         .world_mut()
@@ -1398,7 +1404,20 @@ fn authentic_special_mechanics_turkey_boomerang_telefrag_rc_buggy_and_bond() {
         .x;
     assert!(
         car_x1 > car_x0 + 15.0,
-        "RC buggy drives forward along terrain"
+        "RC buggy drives forward along terrain when Right is held (BronnarJensen.cs:114-142)"
+    );
+    // Clear BronnarJensen state before switching to DoubleBroSeven (simulates `apply_bro_switch`).
+    app.world_mut()
+        .resource_mut::<ActiveSpecialBuffs>()
+        .clear_modes();
+    step_app(&mut app, PlayerInput::default());
+    assert_eq!(
+        app.world_mut()
+            .query::<&RemoteControlCar>()
+            .iter(app.world())
+            .count(),
+        0,
+        "bro switch clears car handle and despawns live RC car"
     );
 
     // 6. DoubleBroSeven (25): cycles 4 spy gadgets across consecutive uses!
@@ -7486,6 +7505,7 @@ fn clear_modes_resets_late_roster_state() {
     use crate::player::bros::brolander::BrolanderState;
     use crate::player::bros::bronan::{BronanState, SlamPhase, SmashState};
     use crate::player::bros::broniversal::BroniversalState;
+    use crate::player::bros::bronnar_jensen::{BronnarJensenState, DriveInput};
     use crate::player::bros::demolition_bro::DemolitionBroState;
     use crate::player::bros::desperabro::{DesperabroState, MeleeStance};
     use crate::player::bros::dirty_brory::DirtyBroryState;
@@ -7834,6 +7854,22 @@ fn clear_modes_resets_late_roster_state() {
             death_band_triggered: true,
             pending_dance_pulse: Some((Vec2::new(48.0, 8.0), Vec2::new(200.0, 64.0), 0.2)),
         },
+        bronnar_jensen: BronnarJensenState {
+            car: Some(Entity::PLACEHOLDER),
+            drive: DriveInput {
+                left: false,
+                right: true,
+                jump: true,
+            },
+            car_age: 1.2,
+            explode: true,
+            lock_time: 0.25,
+            special_frame: Some(3),
+            special_counter: 0.02,
+            fire_delay: 0.4,
+            gun_frame: 3,
+            gun_counter: 0.01,
+        },
         ..Default::default()
     };
     buffs.clear_modes();
@@ -7853,6 +7889,7 @@ fn clear_modes_resets_late_roster_state() {
     assert_eq!(buffs.xebro, XebroState::default());
     assert_eq!(buffs.demolition_bro, DemolitionBroState::default());
     assert_eq!(buffs.desperabro, DesperabroState::default());
+    assert_eq!(buffs.bronnar_jensen, BronnarJensenState::default());
     assert_eq!(buffs.broc_snipes, BrocSnipesState::default());
     assert_eq!(buffs.toll_broad, TollBroadState::default());
 }
@@ -11710,5 +11747,328 @@ fn demolition_bro_freeze_grenade_freezes_on_first_bounce() {
         "frozen Mook must not move for 2 s (FreezeExplosion.prefab freezeUnits=1), moved from {} to {}",
         pos_at_freeze.x,
         pos_after.x
+    );
+}
+
+#[test]
+fn bronnar_drives_the_car_and_explodes_it_on_the_second_press() {
+    let mut app = bro_app(43);
+    // Widen the test arena so the car has plenty of flat runway to drive right.
+    {
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        grid.width = 40;
+        for row in &mut grid.cells {
+            row.resize(40, 0);
+        }
+        for row in &mut grid.back {
+            row.resize(40, 0);
+        }
+        grid.cells[0].fill(2);
+    }
+    run_for(&mut app, 0.1, PlayerInput::default());
+    let (hero_start, _, _) = player_state(&mut app);
+
+    // Launch RC car on FL0 via Special (`BronnarJensen.cs:24-74`).
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let car_x0 = app
+        .world_mut()
+        .query::<(&RemoteControlCar, &Transform)>()
+        .iter(app.world())
+        .next()
+        .expect("Special must spawn a RemoteControlCar on FL0 (BronnarJensen.cs:35-74)")
+        .1
+        .translation
+        .x;
+
+    // Drive Right for 0.3 s, then press Fire at ~0.3 s: must NOT explode before 0.56 s
+    // (`BronnarJensen.cs:133`).
+    run_for(
+        &mut app,
+        0.3,
+        PlayerInput {
+            move_x: 1.0,
+            ..Default::default()
+        },
+    );
+    step_app(
+        &mut app,
+        PlayerInput {
+            move_x: 1.0,
+            fire_just_pressed: true,
+            fire_held: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        app.world_mut()
+            .query::<&RemoteControlCar>()
+            .iter(app.world())
+            .count(),
+        1,
+        "Fire press at 0.3 s must not explode the RC car before 0.56 s (BronnarJensen.cs:133)"
+    );
+
+    // Finish the remaining 0.2 s of Right input (0.5 s total driving Right).
+    for _ in 0..11 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                move_x: 1.0,
+                ..Default::default()
+            },
+        );
+    }
+    let car_x1 = app
+        .world_mut()
+        .query::<(&RemoteControlCar, &Transform)>()
+        .iter(app.world())
+        .next()
+        .expect("RC car must still be alive at 0.5 s")
+        .1
+        .translation
+        .x;
+    let (hero_mid, _, _) = player_state(&mut app);
+    let car_dx = car_x1 - car_x0;
+    assert!(
+        (50.0..=70.0).contains(&car_dx),
+        "holding Right for 0.5 s at speed 130 must move the RC car by 50..=70 px (got {car_dx})"
+    );
+    assert!(
+        (hero_mid.x - hero_start.x).abs() < 1.0,
+        "hero must stand still while driving the RC car (BronnarJensen.cs:114-142), moved {} -> {}",
+        hero_start.x,
+        hero_mid.x
+    );
+
+    // Wait to ~0.8 s, place a Mook 30 px from the car, and press Fire to detonate.
+    run_for(&mut app, 0.3, PlayerInput::default());
+    let car_pos_before_boom = app
+        .world_mut()
+        .query::<(&RemoteControlCar, &Transform)>()
+        .iter(app.world())
+        .next()
+        .expect("RC car must still be alive at 0.8 s")
+        .1
+        .translation
+        .truncate();
+    let mook = spawn_mook(&mut app, Vec2::new(car_pos_before_boom.x + 30.0, 8.0), 5);
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            fire_just_pressed: true,
+            fire_held: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        app.world_mut()
+            .query::<&RemoteControlCar>()
+            .iter(app.world())
+            .count(),
+        0,
+        "Fire press at 0.8 s (> 0.56 s) must detonate and remove the RC car (BronnarJensen.cs:133-138)"
+    );
+    assert!(
+        app.world().get::<crate::doodads::Mook>(mook).is_none(),
+        "RC car detonation (damage 50, range 50) must kill a Mook 30 px away (RemoteControlExplosiveCar.cs:92-112)"
+    );
+}
+
+#[test]
+fn bronnar_car_explodes_when_its_owner_dies() {
+    let mut app = bro_app(43);
+    app.add_systems(
+        Update,
+        crate::doodads::update_enemy_bullets.after(update_boondock_companions),
+    );
+    run_for(&mut app, 0.1, PlayerInput::default());
+    let (hero_feet, _, _) = player_state(&mut app);
+
+    // Launch RC car and drive it away from the hero.
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    run_for(
+        &mut app,
+        0.35,
+        PlayerInput {
+            move_x: 1.0,
+            ..Default::default()
+        },
+    );
+    let car_pos = app
+        .world_mut()
+        .query::<(&RemoteControlCar, &Transform)>()
+        .iter(app.world())
+        .next()
+        .expect("RC car must be alive before hero death")
+        .1
+        .translation
+        .truncate();
+
+    app.world_mut()
+        .resource_mut::<Messages<Explosion>>()
+        .clear();
+
+    // Spawn a fatal EnemyBullet hitting the hero (`BronnarJensen.Death`, `BronnarJensen.cs:157-164`).
+    app.world_mut().spawn((
+        crate::doodads::EnemyBullet {
+            vel: Vec2::new(-180.0, 0.0),
+            life: 1.0,
+        },
+        Sprite::default(),
+        Transform::from_xyz(hero_feet.x + 8.0, hero_feet.y + 9.5, Z_BULLET),
+    ));
+
+    let mut booms: Vec<Explosion> = Vec::new();
+    for _ in 0..8 {
+        step_app(&mut app, PlayerInput::default());
+        booms.extend(
+            app.world_mut()
+                .resource_mut::<Messages<Explosion>>()
+                .drain(),
+        );
+    }
+
+    assert_eq!(
+        app.world_mut()
+            .query::<&RemoteControlCar>()
+            .iter(app.world())
+            .count(),
+        0,
+        "owner death must explode and remove the RC car (BronnarJensen.cs:157-164)"
+    );
+    let car_boom = booms.iter().find(|b| (b.radius - 50.0).abs() < 1e-2);
+    assert!(
+        car_boom.is_some(),
+        "owner death must write an Explosion with radius 50 (booms={booms:?})"
+    );
+    let boom_pos = car_boom.unwrap().pos;
+    assert!(
+        (boom_pos.x - car_pos.x).abs() < 20.0
+            && (boom_pos.y - (car_pos.y - SPRITE_OFFSET_Y)).abs() < 20.0,
+        "Explosion must be written at the RC car (car_pos={car_pos:?}, boom_pos={boom_pos:?})"
+    );
+}
+
+#[test]
+fn bronnar_sticky_grenade_sticks_to_side_walls() {
+    let mut app = bro_app(43);
+    // Place a vertical solid wall at col 7 (x = 112, left face x = 104), rows 1..=5.
+    {
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        for row in &mut grid.cells[1..=5] {
+            row[7] = 2;
+        }
+    }
+    run_for(&mut app, 0.1, PlayerInput::default());
+
+    // Fire first sticky grenade (`BronnarJensen.cs:76-109`).
+    step_app(
+        &mut app,
+        PlayerInput {
+            fire_just_pressed: true,
+            fire_held: true,
+            ..Default::default()
+        },
+    );
+    let first = app
+        .world_mut()
+        .query_filtered::<(Entity, &Bullet), Without<StrikeBox>>()
+        .iter(app.world())
+        .next()
+        .expect("Fire must spawn a GrenadeStickyPrimary")
+        .0;
+
+    let mut stuck_pos: Option<Vec2> = None;
+    let mut stuck_held_frames = 0u32;
+    let mut exploded_at: Option<f32> = None;
+    let mut second_fired_early = false;
+    let mut second_fired_after_delay = false;
+
+    for step in 1..=120 {
+        let elapsed = step as f32 / 60.0;
+        // Attempt a second shot at 0.30 s (must be blocked by fireDelay = 0.6 s)
+        // and again at 0.65 s (must succeed).
+        let try_early = step == 18;
+        let try_ready = step == 39;
+        let input = if try_early || try_ready {
+            PlayerInput {
+                fire_just_pressed: true,
+                fire_held: true,
+                ..Default::default()
+            }
+        } else {
+            PlayerInput::default()
+        };
+        step_app(&mut app, input);
+
+        let all_ids: Vec<Entity> = app
+            .world_mut()
+            .query_filtered::<Entity, (With<Bullet>, Without<StrikeBox>)>()
+            .iter(app.world())
+            .collect();
+        if try_early && all_ids.iter().any(|&e| e != first) {
+            second_fired_early = true;
+        }
+        if try_ready && all_ids.iter().any(|&e| e != first) {
+            second_fired_after_delay = true;
+        }
+
+        if let (Some(b), Some(tf)) = (
+            app.world().get::<Bullet>(first),
+            app.world().get::<Transform>(first),
+        ) {
+            let pos = tf.translation.truncate();
+            if b.vel == Vec2::ZERO && pos.x > 96.0 && pos.x < 108.0 {
+                if let Some(sp) = stuck_pos {
+                    if sp.distance(pos) < 0.5 {
+                        stuck_held_frames += 1;
+                    }
+                } else {
+                    stuck_pos = Some(pos);
+                }
+            }
+        } else if exploded_at.is_none() {
+            let booms: Vec<Explosion> = app
+                .world_mut()
+                .resource_mut::<Messages<Explosion>>()
+                .drain()
+                .collect();
+            if booms
+                .iter()
+                .any(|b| (b.radius - 40.0).abs() < 1e-2 && b.damage == 15)
+            {
+                exploded_at = Some(elapsed);
+            }
+        }
+    }
+
+    assert!(
+        stuck_pos.is_some() && stuck_held_frames >= 30,
+        "sticky grenade must stop on the side wall and stay clung there (stuck_pos={stuck_pos:?}, held={stuck_held_frames}, GrenadeStickyPrimary.cs:81-118)"
+    );
+    assert!(
+        exploded_at.is_some_and(|t| (t - 1.5).abs() <= 0.1),
+        "sticky grenade must explode 1.5 s after launch (±0.1 s), exploded_at={exploded_at:?} (GrenadeStickyPrimary.prefab life=1.5)"
+    );
+    assert!(
+        !second_fired_early,
+        "next shot must not fire before fireDelay = 0.6 s (BronnarJensen.cs:84)"
+    );
+    assert!(
+        second_fired_after_delay,
+        "next shot must fire once fireDelay = 0.6 s has elapsed (BronnarJensen.cs:84)"
     );
 }
