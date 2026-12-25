@@ -172,7 +172,9 @@ pub struct Mook {
 pub struct MookGun;
 
 #[derive(Component)]
-pub struct MookParachute;
+pub struct MookParachute {
+    pub owner: Entity,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum MookKind {
@@ -626,7 +628,7 @@ pub fn spawn_mook_entity(
                     ..default()
                 },
                 Transform::from_xyz(feet.x, feet.y + SPRITE_OFFSET_Y + 20.0, Z_ENEMY - 0.1),
-                MookParachute,
+                MookParachute { owner: body },
             ))
             .id()
     });
@@ -1592,9 +1594,8 @@ pub fn update_mooks(
         ),
     >,
     mut para_q: Query<
-        &mut Transform,
+        (Entity, &MookParachute, &mut Transform),
         (
-            With<MookParachute>,
             Without<Mook>,
             Without<MookGun>,
             Without<Player>,
@@ -1693,6 +1694,9 @@ pub fn update_mooks(
         }
         if burn_expired {
             mook.alive = false;
+            if let Some(para) = extra.as_deref_mut().and_then(|e| e.parachute.take()) {
+                commands.entity(para).try_despawn();
+            }
             let cpos = tf.translation.truncate();
             spawn_mook_corpse(
                 &mut commands,
@@ -1938,13 +1942,20 @@ pub fn update_mooks(
                         },
                     );
                 }
-            } else if !ex.was_grounded && mook.grounded && ex.fall_start_y - moved.y >= 56.0 {
+            } else if !on_chute
+                && !ex.was_grounded
+                && mook.grounded
+                && ex.fall_start_y - moved.y >= 56.0
+            {
                 died_from_fall = true;
             }
             ex.was_grounded = mook.grounded;
         }
         if died_from_fall {
             mook.alive = false;
+            if let Some(para) = extra.as_deref_mut().and_then(|e| e.parachute.take()) {
+                commands.entity(para).try_despawn();
+            }
             let cpos = Vec2::new(moved.x, moved.y + 8.0);
             commands.entity(entity).try_despawn();
             commands.entity(mook.gun).try_despawn();
@@ -1975,6 +1986,9 @@ pub fn update_mooks(
         pos = moved;
         if pos.y < -TILE * 3.0 {
             mook.alive = false;
+            if let Some(para) = extra.as_deref_mut().and_then(|e| e.parachute.take()) {
+                commands.entity(para).try_despawn();
+            }
             commands.entity(entity).try_despawn();
             commands.entity(mook.gun).try_despawn();
             continue;
@@ -2013,7 +2027,7 @@ pub fn update_mooks(
                 commands.entity(para).try_despawn();
                 ex.parachute = None;
                 ex.fall_start_y = moved.y;
-            } else if let Ok(mut ptf) = para_q.get_mut(para) {
+            } else if let Ok((_, _, mut ptf)) = para_q.get_mut(para) {
                 ptf.translation.x = moved.x;
                 ptf.translation.y = moved.y + SPRITE_OFFSET_Y + 20.0;
             }
@@ -2090,6 +2104,17 @@ pub fn update_mooks(
             } else {
                 *gun_vis = Visibility::Hidden;
             }
+        }
+    }
+
+    // `Parachute.Update`: never allow an orphaned canopy to hang in midair after
+    // its owning Mook has landed, exploded, been crushed, or despawned.
+    for (para_e, para, _) in &para_q {
+        let attached = mook_q.get(para.owner).is_ok_and(|(_, m, ex, _, _)| {
+            m.alive && ex.is_some_and(|e| e.parachute == Some(para_e))
+        });
+        if !attached {
+            commands.entity(para_e).try_despawn();
         }
     }
 }
@@ -2630,6 +2655,9 @@ pub fn apply_explosions(
             let dist = mpos.distance(boom.pos);
             if dist <= boom.radius {
                 mook.alive = false;
+                if let Some(para) = extra.as_deref_mut().and_then(|e| e.parachute.take()) {
+                    commands.entity(para).try_despawn();
+                }
                 let dir = (mpos - boom.pos).normalize_or_zero();
                 let impulse = Vec2::new(
                     if dir.x.abs() > 0.1 {
@@ -5392,6 +5420,99 @@ mod tests {
         assert!(
             h_y < 40.0,
             "Hobro fell down to the lower floor with the cage (y={h_y})"
+        );
+    }
+
+    #[test]
+    fn parachuting_mook_lands_safely_and_never_leaves_orphaned_parachutes() {
+        let mut grid = TerrainGrid {
+            width: 12,
+            height: 14,
+            cells: vec![vec![0; 12]; 14],
+            back: vec![vec![0; 12]; 14],
+            ..default()
+        };
+        grid.cells[0].fill(1);
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(grid);
+        app.insert_resource(crate::terrain::TerrainDirty::default());
+        app.insert_resource(DoodadSprites::default());
+        app.add_message::<crate::player::Explosion>();
+        app.add_systems(Update, (update_mooks, apply_explosions).chain());
+
+        // 1) Spawn a parachuting Mook 100 px above the floor (> 56 px fall-death height):
+        // it must drift gently down, survive landing, and immediately despawn its parachute!
+        let mook_a = {
+            let w = app.world_mut();
+            let sprites = w.resource::<DoodadSprites>().clone();
+            let mut cmds = w.commands();
+            let e = spawn_mook_entity(
+                &mut cmds,
+                &sprites,
+                Vec2::new(4.0 * TILE, 112.0),
+                MookKind::Regular,
+                true,
+                false,
+            );
+            w.flush();
+            e
+        };
+        assert_eq!(count::<MookParachute>(&mut app), 1);
+
+        // Descend ~2.5 s at -48 px/s until landing on y = 8.
+        for _ in 0..160 {
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(Duration::from_secs_f64(1.0 / 60.0));
+            app.update();
+        }
+        assert!(
+            app.world()
+                .get::<Mook>(mook_a)
+                .is_some_and(|m| m.alive && m.grounded),
+            "parachuting Mook survives >56 px descent and lands alive"
+        );
+        assert_eq!(
+            count::<MookParachute>(&mut app),
+            0,
+            "parachute despawns cleanly once the Mook touches ground"
+        );
+
+        // 2) Spawn a 2nd parachuting Mook and blow it up midair -> parachute must ALSO vanish!
+        let _mook_b = {
+            let w = app.world_mut();
+            let sprites = w.resource::<DoodadSprites>().clone();
+            let mut cmds = w.commands();
+            let e = spawn_mook_entity(
+                &mut cmds,
+                &sprites,
+                Vec2::new(7.0 * TILE, 112.0),
+                MookKind::Regular,
+                true,
+                false,
+            );
+            w.flush();
+            e
+        };
+        assert_eq!(count::<MookParachute>(&mut app), 1);
+        app.world_mut()
+            .resource_mut::<Messages<crate::player::Explosion>>()
+            .write(crate::player::Explosion {
+                pos: Vec2::new(7.0 * TILE, 112.0 + SPRITE_OFFSET_Y),
+                radius: 48.0,
+                damage: 25,
+            });
+        for _ in 0..3 {
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(Duration::from_secs_f64(1.0 / 60.0));
+            app.update();
+        }
+        assert_eq!(
+            count::<MookParachute>(&mut app),
+            0,
+            "midair explosion never leaves an orphaned parachute hanging in the sky"
         );
     }
 }
