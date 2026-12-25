@@ -358,44 +358,44 @@ fn late_roster_audit_parity_21_to_47() {
         "charged Brodator spear flies at 664 px/s with damage 13 and 4 pierce (Predabro.cs:193, chargedSpearProectilePrefab)"
     );
 
-    // 4) TheBrocketeer (id=27): holding Jump in mid-air hovers on jetpack!
-    let mut app27 = flat_test_app();
-    app27.insert_resource(ActiveBroDef(bro_defs::BROS[27]));
-    app27.insert_resource(ActiveSpecialBuffs {
-        jetpack_fuel: 1.5,
-        ..Default::default()
-    });
-    app27.add_message::<Sfx>();
-    let pe27 = app27
-        .world_mut()
-        .query_filtered::<Entity, With<Player>>()
-        .single(app27.world())
-        .unwrap();
-    {
-        let mut tf = app27.world_mut().get_mut::<Transform>(pe27).unwrap();
-        tf.translation.y = 70.0;
-        let mut p = app27.world_mut().get_mut::<Player>(pe27).unwrap();
-        p.grounded = false;
-        p.vel.y = -20.0;
-    }
+    // 4) TheBrocketeer (id=27): ground jump triggers BlastOff (`hover_time = 2.2`,
+    //    `hover_sin = 20`, `LIFTOFF_WALL_SMALL`) and holding Jump runs jetpack
+    //    hover thrust (`TheBrocketeer.cs:135-197, 286-305`, `TheBrocketeer` prefab
+    //    `hoverDuration = 2.2`).
+    let mut app27 = bro_app(27);
+    let mut app27_no_hover = bro_app(27);
     let mut sfx27 = Vec::new();
-    for _ in 0..12 {
-        step_app(
-            &mut app27,
-            PlayerInput {
-                jump_held: true,
-                ..Default::default()
-            },
-        );
+    for i in 0..45 {
+        let jump_in = PlayerInput {
+            jump_just_pressed: i == 0,
+            jump_button_just_pressed: i == 0,
+            jump_held: true,
+            ..Default::default()
+        };
+        let tap_in = PlayerInput {
+            jump_just_pressed: i == 0,
+            jump_button_just_pressed: i == 0,
+            jump_held: i == 0,
+            ..Default::default()
+        };
+        step_app(&mut app27, jump_in);
+        step_app(&mut app27_no_hover, tap_in);
         sfx27.extend(app27.world_mut().resource_mut::<Messages<Sfx>>().drain());
     }
+    let y_hover = player_state(&mut app27).0.y;
+    let y_tap = player_state(&mut app27_no_hover).0.y;
     assert!(
-        app27.world().get::<Player>(pe27).unwrap().vel.y > 40.0,
-        "Brocketeer jetpack counters gravity and lifts upward"
+        y_hover > y_tap + 20.0,
+        "Brocketeer jetpack hover lifts significantly higher than a tap jump: hover={y_hover} tap={y_tap} (TheBrocketeer.cs:146-197)"
     );
+    let ht27 = app27
+        .world()
+        .resource::<ActiveSpecialBuffs>()
+        .brocketeer
+        .hover_time;
     assert!(
-        app27.world().resource::<ActiveSpecialBuffs>().jetpack_fuel < 1.4,
-        "jetpack burns fuel while hovering"
+        ht27 > 0.0 && ht27 < 2.2,
+        "jetpack burns hover_time from 2.2 s while hovering, got {ht27} (TheBrocketeer.cs:156, prefab hoverDuration=2.2)"
     );
     assert!(sfx27.contains(&Sfx::Jetpack));
 
@@ -1179,7 +1179,8 @@ fn unique_bro_specials_replace_generic_grenade() {
         "TimeBro activates 2.0 s slow-motion (TimeBroVanDamme.cs:138), got {ts_timer}"
     );
 
-    // Brocketeer (id=27) rocket-jumps upward and blasts below boots.
+    // Brocketeer (id=27) ground special launches upward (`yI = 300` + `BlastOff`
+    // `+100`) before entering downward dive (`TheBrocketeer.cs:313-333, 390-444`).
     app.insert_resource(ActiveBroDef(bro_defs::BROS[27]));
     step_app(
         &mut app,
@@ -1195,7 +1196,7 @@ fn unique_bro_specials_replace_generic_grenade() {
     }
     assert!(
         peak_y > 40.0,
-        "Brocketeer jetpack launches high (peak_y={peak_y})"
+        "Brocketeer ground special launches high (peak_y={peak_y}) (TheBrocketeer.cs:324, 139)"
     );
 }
 
@@ -7513,6 +7514,7 @@ fn clear_modes_resets_late_roster_state() {
     use crate::player::bros::bro_lee::{AirDash, BroLeeState};
     use crate::player::bros::bro_max::BroMaxState;
     use crate::player::bros::broc_snipes::{AttackDir, BrocCombo, BrocSnipesState, DashState};
+    use crate::player::bros::brocketeer::{BrocketeerState, DivePhase};
     use crate::player::bros::brodator::BrodatorState;
     use crate::player::bros::broddock::BroddockState;
     use crate::player::bros::broden::BrodenState;
@@ -7969,6 +7971,27 @@ fn clear_modes_resets_late_roster_state() {
             start_scan_pending: true,
             was_dead_fire: true,
         },
+        brocketeer: BrocketeerState {
+            hover_time: 1.8,
+            hover_sin: 12.0,
+            thrust_dir: Vec2::new(160.0, -330.0),
+            thrust_tick: 0.02,
+            flame_tick: 0.01,
+            dive: DivePhase::Dive,
+            suspended: 0.25,
+            dive_tick: 0.015,
+            trail_tick: 0.02,
+            stamp_time: 0.4,
+            stamp_frame: 2,
+            stamp_counter: 0.05,
+            flame_count: 5,
+            dive_dir: -1.0,
+            x_blast: -90.0,
+            applied_x_blast: -90.0,
+            was_grounded: true,
+            was_coyote: true,
+            had_jump_buf: true,
+        },
         brofessional: BrofessionalState {
             gun_frame: 3,
             gun_counter: 0.02,
@@ -7993,6 +8016,7 @@ fn clear_modes_resets_late_roster_state() {
     buffs.clear_modes();
     assert_eq!(buffs.bronan, BronanState::default());
     assert_eq!(buffs.brodator, BrodatorState::default());
+    assert_eq!(buffs.brocketeer, BrocketeerState::default());
     assert_eq!(buffs.ripbro, RipbroState::default());
     assert_eq!(buffs.time_bro, TimeBroState::default());
     assert_eq!(buffs.broniversal, BroniversalState::default());
@@ -13750,5 +13774,302 @@ fn cherry_knife_kick_bounces_off_a_mook() {
         (max_vy - 400.0).abs() <= 1.0,
         "Cherry knife-kick hit must bounce hero with vy == 400, got max_vy={} (CherryBroling.cs:433)",
         max_vy
+    );
+}
+
+#[test]
+fn brocketeer_hover_lasts_two_point_two_seconds() {
+    let mut app = bro_app(27);
+    {
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        grid.height = 20;
+        grid.cells = vec![vec![0; grid.width]; grid.height];
+        grid.back = vec![vec![0; grid.width]; grid.height];
+        for cell in &mut grid.cells[0][..] {
+            *cell = 2;
+        }
+        // Two-tile starting ledge at row 14 (top Y = 232) over the row-0 floor (top Y = 8).
+        grid.cells[14][2] = 2;
+        grid.cells[14][3] = 2;
+        let hp = TerrainHealth::from_grid(&grid);
+        app.insert_resource(hp);
+    }
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    {
+        let mut tf = app.world_mut().get_mut::<Transform>(pe).unwrap();
+        tf.translation.x = 48.0;
+        tf.translation.y = 232.0 + SPRITE_OFFSET_Y;
+        let mut p = app.world_mut().get_mut::<Player>(pe).unwrap();
+        p.grounded = true;
+        p.vel = Vec2::ZERO;
+    }
+
+    // Ground jump right off the ledge while holding Jump (`TheBrocketeer.cs:135-197, 286-305`,
+    // `TheBrocketeer` prefab `hoverDuration = 2.2`).
+    let jump_right = PlayerInput {
+        jump_just_pressed: true,
+        jump_button_just_pressed: true,
+        jump_held: true,
+        move_x: 1.0,
+        ..Default::default()
+    };
+    let hover = PlayerInput {
+        jump_held: true,
+        ..Default::default()
+    };
+
+    let mut min_y_first_2s = f32::INFINITY;
+    for i in 0..120 {
+        let inp = if i == 0 {
+            jump_right
+        } else if i < 15 {
+            PlayerInput {
+                jump_held: true,
+                move_x: 1.0,
+                ..Default::default()
+            }
+        } else {
+            hover
+        };
+        step_app(&mut app, inp);
+        let (pos, _, _) = player_state(&mut app);
+        min_y_first_2s = min_y_first_2s.min(pos.y);
+    }
+    assert!(
+        min_y_first_2s > 8.5,
+        "Brocketeer feet must stay above the floor (Y=8) for at least 2 s while hovering, min_y={min_y_first_2s} (TheBrocketeer.cs:146-197)"
+    );
+
+    // 2.1 s total (126 frames): hover_time must still be > 0.
+    run_for(&mut app, 0.10, hover);
+    let ht_21 = app
+        .world()
+        .resource::<ActiveSpecialBuffs>()
+        .brocketeer
+        .hover_time;
+    assert!(
+        ht_21 > 0.0,
+        "Brocketeer hover_time must be > 0 at 2.1 s, got {ht_21} (TheBrocketeer prefab hoverDuration=2.2)"
+    );
+
+    // 2.3 s total (138 frames): hover_time must have reached 0.
+    run_for(&mut app, 0.20, hover);
+    let ht_23 = app
+        .world()
+        .resource::<ActiveSpecialBuffs>()
+        .brocketeer
+        .hover_time;
+    assert_eq!(
+        ht_23, 0.0,
+        "Brocketeer hover_time must be 0 at 2.3 s, got {ht_23} (TheBrocketeer prefab hoverDuration=2.2)"
+    );
+}
+
+#[test]
+fn brocketeer_dive_blasts_on_impact() {
+    use crate::player::bros::brocketeer::DivePhase;
+
+    let mut app = bro_app(27);
+    {
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        grid.width = 30;
+        grid.height = 16;
+        grid.cells = vec![vec![0; grid.width]; grid.height];
+        grid.back = vec![vec![0; grid.width]; grid.height];
+        for cell in &mut grid.cells[0][..] {
+            *cell = 2;
+        }
+        // Starting ledge at row 5 (top Y = 88, 80 px above floor Y = 8).
+        grid.cells[5][2] = 2;
+        grid.cells[5][3] = 2;
+        let hp = TerrainHealth::from_grid(&grid);
+        app.insert_resource(hp);
+    }
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    {
+        let mut tf = app.world_mut().get_mut::<Transform>(pe).unwrap();
+        tf.translation.x = 52.0;
+        tf.translation.y = 88.0 + SPRITE_OFFSET_Y;
+        let mut p = app.world_mut().get_mut::<Player>(pe).unwrap();
+        p.grounded = true;
+        p.vel = Vec2::ZERO;
+    }
+
+    // Walk right off the 80 px ledge into mid-air over the open floor.
+    run_for(
+        &mut app,
+        0.18,
+        PlayerInput {
+            move_x: 1.0,
+            ..Default::default()
+        },
+    );
+    let (air_pos, _, _) = player_state(&mut app);
+    assert!(
+        !player_full(&mut app).0.grounded && air_pos.y >= 76.0,
+        "Brocketeer should be airborne ~80 px above floor, got y={}",
+        air_pos.y
+    );
+
+    let ammo_before = player_ammo(&mut app);
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        player_ammo(&mut app),
+        ammo_before - 1,
+        "Brocketeer special must spend 1 ammo (TheBrocketeer.cs:319)"
+    );
+
+    let mut saw_dive = false;
+    let mut tested_second_press = false;
+    let mut mook: Option<Entity> = None;
+    let mut impact_x = 0.0_f32;
+    let mut landing_invuln = 0.0_f32;
+    let mut landed_after_dive = false;
+
+    for _ in 0..120 {
+        let dive_phase = app.world().resource::<ActiveSpecialBuffs>().brocketeer.dive;
+        let press_again = dive_phase == DivePhase::Dive && !tested_second_press;
+        if press_again {
+            tested_second_press = true;
+        }
+        step_app(
+            &mut app,
+            PlayerInput {
+                special_just_pressed: press_again,
+                ..Default::default()
+            },
+        );
+        if press_again {
+            assert_eq!(
+                player_ammo(&mut app),
+                ammo_before - 1,
+                "second Special press during dive must cost 0 ammo (TheBrocketeer.cs:317)"
+            );
+        }
+
+        let phase_now = app.world().resource::<ActiveSpecialBuffs>().brocketeer.dive;
+        let (p, _) = player_full(&mut app);
+        let (pos, _, _) = player_state(&mut app);
+        if phase_now == DivePhase::Dive && !p.grounded {
+            assert!(
+                (p.vel.x - p.vel.y.abs()).abs() < 1e-3,
+                "during right-facing dive vx must equal |vy|, got vel={:?} (TheBrocketeer.cs:422-429)",
+                p.vel
+            );
+            if !saw_dive {
+                saw_dive = true;
+                // Dive is 45 degrees (vx == |vy|), so landing X is pos.x + (pos.y - 8.0).
+                let predicted_impact_x = pos.x + (pos.y - 8.0);
+                mook = Some(spawn_mook(
+                    &mut app,
+                    Vec2::new(predicted_impact_x + 60.0, 8.0),
+                    4,
+                ));
+            }
+        }
+        if saw_dive && phase_now == DivePhase::None && p.grounded {
+            landed_after_dive = true;
+            impact_x = pos.x;
+            landing_invuln = app.world().get::<PlayerLife>(pe).unwrap().invuln;
+            break;
+        }
+    }
+
+    assert!(saw_dive, "Brocketeer must enter DivePhase::Dive");
+    assert!(
+        tested_second_press,
+        "test must exercise second Special press during dive"
+    );
+    assert!(landed_after_dive, "Brocketeer must land after dive");
+    assert!(
+        landing_invuln > 0.0,
+        "Brocketeer must have life.invuln > 0 on dive landing, got {landing_invuln} (TheBrocketeer.cs:274)"
+    );
+
+    // Step one more frame so `resolve_doodad_hits` resolves the blast StrikeBox.
+    step_app(&mut app, PlayerInput::default());
+    let mook_e = mook.expect("mook spawned 60 px from impact");
+    assert!(
+        app.world().get_entity(mook_e).is_err()
+            || app
+                .world()
+                .get::<crate::doodads::Mook>(mook_e)
+                .is_none_or(|m| !m.alive),
+        "Mook 60 px from impact (impact_x={impact_x:.1}) must die from 25-dmg blast within (80, 30) (TheBrocketeer.cs:544)"
+    );
+}
+
+#[test]
+fn brocketeer_jetpack_punch_throws_mooks_back() {
+    let mut app = bro_app(27);
+    app.insert_resource(crate::doodads::DoodadSprites::default());
+    run_for(&mut app, 0.05, PlayerInput::default());
+    let (start_pos, _, _) = player_state(&mut app);
+    let mook = spawn_mook(&mut app, Vec2::new(start_pos.x + 14.0, 8.0), 8);
+    // Prime StrikeHits.enemies with the heavy Mook.
+    step_app(&mut app, PlayerInput::default());
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+
+    let mut corpse_vx: Option<f32> = None;
+    let mut x_at_hit: Option<f32> = None;
+    let mut min_x_after_hit = f32::INFINITY;
+    let mut saw_backward_vel = false;
+
+    for _ in 0..30 {
+        step_app(&mut app, PlayerInput::default());
+        if corpse_vx.is_none() {
+            let mut q = app.world_mut().query::<&crate::doodads::MookCorpse>();
+            if let Some(c) = q.iter(app.world()).next() {
+                corpse_vx = Some(c.vel.x);
+                x_at_hit = Some(player_state(&mut app).0.x);
+            }
+        } else {
+            let (p, _) = player_full(&mut app);
+            let (pos, _, _) = player_state(&mut app);
+            if p.vel.x < -10.0 {
+                saw_backward_vel = true;
+            }
+            min_x_after_hit = min_x_after_hit.min(pos.x);
+        }
+    }
+
+    assert!(
+        app.world().get_entity(mook).is_err()
+            || app
+                .world()
+                .get::<crate::doodads::Mook>(mook)
+                .is_none_or(|m| !m.alive),
+        "heavy Mook (hp 8) at +14 px must die from one JetpackPunch (BroBase.cs:1060-1065)"
+    );
+    let cvx = corpse_vx.expect("fatal JetpackPunch must spawn a MookCorpse");
+    assert!(
+        (cvx - 600.0).abs() <= 1.0,
+        "JetpackPunch corpse must start with vx == 600, got {cvx} (BroBase.cs:1061-1065)"
+    );
+    let hit_x = x_at_hit.unwrap();
+    assert!(
+        saw_backward_vel && min_x_after_hit < hit_x - 1.0,
+        "Brocketeer must recoil backward after JetpackPunch hit: hit_x={hit_x:.2} min_x={min_x_after_hit:.2} saw_backward_vel={saw_backward_vel} (BroBase.cs:1079-1080)"
     );
 }

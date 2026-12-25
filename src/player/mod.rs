@@ -315,9 +315,6 @@ pub struct ActiveSpecialBuffs {
     pub dredd_tazer_hits: u32,
     pub dredd_tazer_air: bool,
     pub dredd_shot_parity: u8,
-    /// `TheBrocketeer` (27): mid-air jetpack hover fuel (`1.5s`, recharges on landing).
-    pub jetpack_fuel: f32,
-    pub jetpack_fx_tick: f32,
     /// `Brade` (6): katana deflection energy, horizontal dash-slash, and
     /// `ThrowingKnife` custom melee (`Blade.cs`).
     pub brade_deflect_energy: f32,
@@ -406,6 +403,8 @@ pub struct ActiveSpecialBuffs {
     pub the_brode: bros::the_brode::TheBrodeState,
     /// `Brodator` (26) charged spear, stealth radar, shoulder cannon, and self-destruct state.
     pub brodator: bros::brodator::BrodatorState,
+    /// `TheBrocketeer` (27) jetpack hover, dive-bomb air dash, and ground-slam stamp state.
+    pub brocketeer: bros::brocketeer::BrocketeerState,
     /// `Broheart` (28) Claymore swing, sword throw/disarmed state, and FREEDOM aura.
     pub broheart: bros::broheart::BroheartState,
     /// `Brofessional` (29) silenced pistol, Matilda wave special, stealth teleport, and stab melee state.
@@ -528,8 +527,6 @@ impl ActiveSpecialBuffs {
         self.dredd_tazer_hits = 0;
         self.dredd_tazer_air = false;
         self.dredd_shot_parity = 0;
-        self.jetpack_fuel = 1.5;
-        self.jetpack_fx_tick = 0.0;
         self.brade_deflect_energy = bros::brade::DEFLECT_MAX_ENERGY;
         self.brade_hit_wall = false;
         self.brade_dash_timer = 0.0;
@@ -597,6 +594,7 @@ impl ActiveSpecialBuffs {
         self.bro_max = Default::default();
         self.the_brode = Default::default();
         self.brodator = Default::default();
+        self.brocketeer = Default::default();
         self.broheart = Default::default();
         self.brofessional = Default::default();
         self.broden = Default::default();

@@ -28,7 +28,6 @@ pub enum BroSpecialKind {
     BulletReturnZone,
     SummonTwinBro,
     SpyGadgets,
-    JetpackBlastOff,
     Chakram,
     RemoteSniper,
     TeleFrag,
@@ -54,7 +53,6 @@ pub fn special_kind(def: &BroDef) -> BroSpecialKind {
         14 => BroSpecialKind::BulletReturnZone, // Anderbro (Nebro): Reflect enemy bullets
         15 => BroSpecialKind::SummonTwinBro,    // Boondock: Billy Connolly twin burst
         25 => BroSpecialKind::SpyGadgets,       // DoubleBroSeven: 4 cycling gadgets
-        27 => BroSpecialKind::JetpackBlastOff,  // Brocketeer: Jetpack + FlameWall
         35 => BroSpecialKind::Chakram,          // Xebro: Chakram boomerang
         37 => BroSpecialKind::RemoteSniper,     // Burt Brommer: Guided Remote Bullet
         38 => BroSpecialKind::TeleFrag,         // Seth Brondle: TeleFrag teleport
@@ -2470,22 +2468,6 @@ pub(super) fn execute_special_release(
                                 });
                             }
                         }
-                    }
-                }
-                BroSpecialKind::JetpackBlastOff => {
-                    // The Brocketeer (27): Jetpack BlastOff + downward flame wall.
-                    emit_sfx(&mut fb.sfx, Sfx::Rocket);
-                    player.vel.y = 390.0;
-                    player.grounded = false;
-                    if let Some(l) = life {
-                        l.invuln = l.invuln.max(0.4);
-                    }
-                    if let Some(booms) = fb.booms.as_deref_mut() {
-                        booms.write(Explosion {
-                            pos: new_pos - Vec2::new(0.0, 6.0),
-                            radius: 44.0,
-                            damage: 20,
-                        });
                     }
                 }
                 BroSpecialKind::Chakram => {

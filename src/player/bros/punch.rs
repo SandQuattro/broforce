@@ -92,13 +92,11 @@ pub(crate) fn start_punch(ctx: &mut BroCtx, params: &PunchParams) {
     }
 }
 
-/// Advances the punch frame clock, holds (FL1 +0.0334, FL3 +0.0334, FL5 +0.1002),
-/// spawns the FL3 strike box and wall hit, and handles follow-up restart at FL1.
-#[allow(dead_code)]
-pub(crate) fn tick_punch(ctx: &mut BroCtx, params: &PunchParams) {
+/// Consumes any enemy hit reported by the previous frame's `"punch"` StrikeBox
+/// and applies hit VFX/SFX plus `JetpackPunch` upward/backward recoil
+/// (`BroBase.PerformPunchAttack`, `BroBase.cs:1066-1081`).
+pub(crate) fn consume_punch_hit(ctx: &mut BroCtx, params: &PunchParams) {
     let dir = ctx.player.facing;
-
-    // Consume any enemy hit reported by the previous frame's `"punch"` StrikeBox.
     let mut struck_unit = false;
     if let Some(sh) = ctx.fb.strikes.as_deref_mut() {
         let before = sh.hits.len();
@@ -108,10 +106,12 @@ pub(crate) fn tick_punch(ctx: &mut BroCtx, params: &PunchParams) {
     if struck_unit {
         if let Some(b) = ctx.fb.buffs.as_deref_mut() {
             b.punch.hit = true;
+            b.punch.target_x = None;
             if params.jetpack {
                 b.punch.jet_blast_x = -90.0 * dir;
             }
         }
+        emit_sfx(&mut ctx.fb.sfx, Sfx::Melee);
         emit_vfx(
             &mut ctx.fb.vfx,
             VfxEvent::WhitePop {
@@ -120,11 +120,22 @@ pub(crate) fn tick_punch(ctx: &mut BroCtx, params: &PunchParams) {
         );
         if params.jetpack {
             ctx.player.vel.y += 80.0;
+            ctx.player.grounded = false;
             if let Some(shake) = ctx.fb.shake.as_deref_mut() {
                 shake.add(0.3);
             }
         }
     }
+}
+
+/// Advances the punch frame clock, holds (FL1 +0.0334, FL3 +0.0334, FL5 +0.1002),
+/// spawns the FL3 strike box and wall hit, and handles follow-up restart at FL1.
+#[allow(dead_code)]
+pub(crate) fn tick_punch(ctx: &mut BroCtx, params: &PunchParams) {
+    let dir = ctx.player.facing;
+
+    // Consume any enemy hit reported by the previous frame's `"punch"` StrikeBox.
+    consume_punch_hit(ctx, params);
 
     let next_target = find_nearest_target_x(ctx);
     let (should_strike, emit_jet_flame) = {
@@ -236,6 +247,7 @@ pub(crate) fn tick_punch(ctx: &mut BroCtx, params: &PunchParams) {
             }
             if params.jetpack {
                 ctx.player.vel.y += 80.0;
+                ctx.player.grounded = false;
             }
         }
     }
@@ -254,7 +266,7 @@ pub(crate) fn punch_movement(ctx: &mut BroCtx, run_speed: f32) {
     if !b.punch.active {
         return;
     }
-    if b.punch.target_x.is_none() && b.punch.frame <= 4 {
+    if b.punch.target_x.is_none() && !b.punch.hit && b.punch.frame <= 4 {
         b.punch.target_x = nearest;
     }
     if b.punch.jumping {
@@ -270,12 +282,14 @@ pub(crate) fn punch_movement(ctx: &mut BroCtx, run_speed: f32) {
             ctx.player.vel.x = ((tx - 8.0 * dir - ctx.pos.x) / 0.1).clamp(-max_vx, max_vx);
         } else if b.punch.jet_blast_x.abs() > 1.0 {
             ctx.player.vel.x = b.punch.jet_blast_x;
-            if b.punch.dashing {
+            if b.punch.hit {
+                b.punch.jet_blast_x *= (1.0 - ctx.t * 14.0).max(0.0);
+            } else if b.punch.dashing {
                 ctx.player.vel.y = 0.0;
             }
         } else {
             ctx.player.vel.x = dir * run_speed;
-            if b.punch.dashing {
+            if b.punch.dashing && !b.punch.hit {
                 ctx.player.vel.y = 0.0;
             }
         }

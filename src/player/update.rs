@@ -841,40 +841,9 @@ pub fn update_player(
             m
         };
 
-        // --- Gravity / knife wall-climb / Brocketeer (27) jetpack hover. ---
-        if player.grounded
-            && def.id == 27
-            && let Some(b) = fb.buffs.as_deref_mut()
-        {
-            b.jetpack_fuel = 1.5;
-        }
+        // --- Gravity / knife wall-climb. ---
         if !player.grounded {
-            let mut jetpack_hovering = false;
-            if def.id == 27
-                && input.jump_held
-                && player.wall_dir == 0
-                && player.vel.y <= 140.0
-                && let Some(b) = fb.buffs.as_deref_mut()
-                && b.jetpack_fuel > 0.0
-            {
-                jetpack_hovering = true;
-                b.jetpack_fuel = (b.jetpack_fuel - t).max(0.0);
-                player.vel.y = (player.vel.y + 1350.0 * t).min(115.0);
-                b.jetpack_fx_tick -= t;
-                if b.jetpack_fx_tick <= 0.0 {
-                    b.jetpack_fx_tick = 0.06;
-                    emit_sfx(&mut fb.sfx, Sfx::Jetpack);
-                    emit_vfx(
-                        &mut fb.vfx,
-                        VfxEvent::RocketSmoke {
-                            pos: new_pos + Vec2::new(-player.facing * 3.0, 1.0),
-                        },
-                    );
-                }
-            }
-            if jetpack_hovering {
-                // Buoyant jetpack thrust replaces gravity while fuel lasts.
-            } else if player.wall_dir != 0 && wall_climbing {
+            if player.wall_dir != 0 && wall_climbing {
                 if player.action != Action::WallClimb {
                     player.frame = 0;
                     player.frame_counter = 0.0;

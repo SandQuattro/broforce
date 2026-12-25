@@ -398,7 +398,7 @@ CUSTOM_SPECIAL_REFS: dict[int, tuple[str | None, str, int | None, float | None]]
     24: ("throwingKnife", "TheBrode", None, 0.0),
     25: ("martiniGlass", "MartiniGlass", None, None),
     26: ("shoulderCannonBullet", "BulletPredabroShoulderCannon", None, 0.0),
-    27: (None, "JetpackBlastOff", 20, 44.0),
+    27: (None, "TheBrocketeer", 0, 0.0),
     28: ("swordPrefab", "BroveheartSword", None, 0.0),
     29: (None, "MatildaTargettingWave", 0, 0.0),
     30: (None, "Broden", 0, 0.0),
