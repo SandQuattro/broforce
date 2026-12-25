@@ -184,6 +184,9 @@ pub fn update_player(
             } else if def.id == 10 {
                 brominator::start_custom_melee(&player, &mut fb);
                 m.cooldown = 0.14;
+            } else if def.id == 11 {
+                brobocop::start_custom_melee(&player, &mut fb);
+                m.cooldown = 0.14;
             } else if def.id == 13 {
                 ash::start_chainsaw_melee(&player, &mut fb);
                 m.cooldown = MELEE_COOLDOWN;
@@ -207,11 +210,14 @@ pub fn update_player(
             .buffs
             .as_deref()
             .is_some_and(|b| b.brominator_melee_active);
+    let brobocop_melee_active =
+        def.id == 11 && fb.buffs.as_deref().is_some_and(|b| b.brobocop_melee_active);
     let melee_active = melee.as_deref().is_some_and(|m| m.timer > 0.0)
         || dredd_tazer_active
         || brade_knife_active
         || ash_melee_active
-        || brominator_melee_active;
+        || brominator_melee_active
+        || brobocop_melee_active;
 
     // --- Frame counter (TestVanDammeAnim.Update). ---
     player.frame_counter += t;
@@ -227,9 +233,20 @@ pub fn update_player(
             .buffs
             .as_deref()
             .is_some_and(|b| b.remote_rocket_active || b.remote_rocket_delay > 0.0);
+    let brobocop_targeting = def.id == 11
+        && fb
+            .buffs
+            .as_deref()
+            .is_some_and(|b| b.brobocop_targeting_active);
     let (move_x, run_speed) = if def.id == 13 && rampage_on {
         ash::rampage_move_and_speed(player.facing, input.move_x, def.speed)
-    } else if remote_steering || dredd_tazer_active || ash_melee_active || brominator_melee_active {
+    } else if remote_steering
+        || brobocop_targeting
+        || dredd_tazer_active
+        || ash_melee_active
+        || brominator_melee_active
+        || brobocop_melee_active
+    {
         (0.0, run_speed)
     } else {
         (input.move_x, run_speed)
@@ -251,7 +268,8 @@ pub fn update_player(
     // --- Special attack (PressSpecial / AnimateSpecial). ---
     let skind = special_kind(&def);
     let can_use_special = (skind != BroSpecialKind::Grenade || def.special.class != "None")
-        && !(def.id == 10 && metal_on);
+        && !(def.id == 10 && metal_on)
+        && !brobocop_targeting;
     let retriggered = fb
         .buffs
         .as_deref_mut()
@@ -504,7 +522,7 @@ pub fn update_player(
         } else {
             player.coyote = (player.coyote - t).max(0.0);
         }
-        if input.jump_just_pressed {
+        if input.jump_just_pressed && !brobocop_targeting {
             player.jump_buffer = jump_time;
         } else {
             player.jump_buffer = (player.jump_buffer - t).max(0.0);
@@ -617,6 +635,11 @@ pub fn update_player(
                     brominator::apply_smash_gravity(&mut player, b, t);
                 }
             }
+        }
+
+        // Apply BroboCop's forward cyborg punch lunge (`Brobocop.RunCustomMeleeMovement`).
+        if brobocop_melee_active && let Some(b) = fb.buffs.as_deref() {
+            brobocop::apply_melee_lunge(&mut player, b, run_speed);
         }
 
         // --- Swept AABB move & collide against terrain grid + one-way platforms. ---
@@ -738,6 +761,7 @@ pub fn update_player(
         && !player.using_special
         && !melee_active
         && !remote_steering
+        && !brobocop_targeting
         && !brade_dashing
         && !anderbro_airdash;
     let fire = can_fire && input.fire_held;
@@ -1463,6 +1487,10 @@ pub fn update_player(
         );
     }
 
+    if def.id == 11 {
+        brobocop::tick_custom_melee(&mut commands, &player, &mut grid, &mut fb, new_pos, t);
+    }
+
     if def.id == 13 {
         ash::tick_rampage(
             &mut commands,
@@ -1635,6 +1663,8 @@ pub fn update_player(
         ash::melee_body_frame(b)
     } else if brominator_melee_active && let Some(b) = fb.buffs.as_deref() {
         brominator::melee_body_frame(b)
+    } else if brobocop_melee_active && let Some(b) = fb.buffs.as_deref() {
+        brobocop::melee_body_frame(b)
     } else if dredd_tazer_active && let Some(b) = fb.buffs.as_deref() {
         dredd::tazer_body_frame(b)
     } else if let Some(m) = melee.as_deref()
@@ -1726,14 +1756,7 @@ pub fn update_player(
                 && let Some(b) = fb.buffs.as_deref()
                 && b.brobocop_charging
             {
-                let blink = (b.brobocop_charge_time.powf(1.5) * 15.0).sin() > 0.0;
-                gun_sprite.color = if b.brobocop_charge_ready {
-                    Color::srgb(1.0, 0.35, 0.35)
-                } else if blink {
-                    Color::srgb(1.0, 0.65, 0.65)
-                } else {
-                    Color::WHITE
-                };
+                gun_sprite.color = brobocop::charge_gun_color(b, time.elapsed_secs());
             } else if is_bronan
                 && let Some(b) = fb.buffs.as_deref()
                 && b.bronan_charging

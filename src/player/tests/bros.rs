@@ -4210,3 +4210,205 @@ fn brominator_custom_melee_uppercut_chains_and_air_meteor_smash_craters_floor() 
         "MakeSmashBlast carves floor crater and grants landing invulnerability"
     );
 }
+
+#[test]
+fn brobocop_auto9_full_charge_fires_35_rounds_with_progressive_spread_and_delay() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[11]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.add_message::<Sfx>();
+
+    // Hold fire for 2.75 s (165 ticks) to reach full charge (`2.65 s`).
+    let mut saw_ready_sfx = false;
+    for i in 0..165 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        for s in app.world_mut().resource_mut::<Messages<Sfx>>().drain() {
+            if s == Sfx::BrobocopChargeReady {
+                saw_ready_sfx = true;
+            }
+        }
+    }
+    assert!(
+        saw_ready_sfx
+            && app
+                .world()
+                .resource::<ActiveSpecialBuffs>()
+                .brobocop_charge_ready,
+        "holding Auto-9 for 2.65 s triggers BrobocopChargeReady"
+    );
+
+    // Release fire -> exact `Brobocop.UseFire` formula queues 35 rounds at 4 per burst tick!
+    step_app(&mut app, PlayerInput::default());
+    {
+        let b = app.world().resource::<ActiveSpecialBuffs>();
+        assert_eq!(
+            b.brobocop_burst_round, 4,
+            "full charge fires 4 bullets per burst tick"
+        );
+        assert!(
+            b.brobocop_burst_left >= 31,
+            "full charge queues 35-round burst (remaining after tick 1: {})",
+            b.brobocop_burst_left
+        );
+    }
+
+    for _ in 0..25 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    let bullets: Vec<(i32, f32)> = app
+        .world_mut()
+        .query::<&Bullet>()
+        .iter(app.world())
+        .map(|b| (b.def.damage, b.def.life))
+        .collect();
+    assert_eq!(
+        bullets.len(),
+        35,
+        "full Auto-9 charge unleashes exactly 35 bullets"
+    );
+    assert!(
+        bullets
+            .iter()
+            .all(|&(dmg, life)| dmg == 3 && (life - 0.45).abs() < 0.01),
+        "Bullet BroboCop uses serialized damage = 3, life = 0.45 s"
+    );
+    let b = app.world().resource::<ActiveSpecialBuffs>();
+    assert!(
+        b.brobocop_variation >= 2.0,
+        "progressive bulletVariation ramps during burst (got {})",
+        b.brobocop_variation
+    );
+    assert!(
+        b.brobocop_fire_delay > 0.0,
+        "post-burst 0.25 s fireDelay activates after burst finishes"
+    );
+}
+
+#[test]
+fn brobocop_targeting_freezes_hero_builds_4edge_frame_and_punch_lunges() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[11]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.add_message::<Explosion>();
+    app.add_message::<VfxEvent>();
+    app.add_message::<Sfx>();
+    app.add_systems(
+        Update,
+        (
+            update_special_retriggers.before(update_player),
+            update_brobocop_targeting.after(update_player),
+        ),
+    );
+
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut()
+        .entity_mut(pe)
+        .insert(PlayerMelee::default());
+    step_app(&mut app, PlayerInput::default());
+
+    // 1) Activate targeting: freezes BroboCop's walking/jumping while arrows steer crosshair!
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    for _ in 0..15 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    assert!(
+        app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .brobocop_targeting_active,
+        "RobrocopTargetingSystem locks hero movement while scanning"
+    );
+    let visual_count = app
+        .world_mut()
+        .query::<&BrobocopTargetVisual>()
+        .iter(app.world())
+        .count();
+    assert!(
+        visual_count >= 8,
+        "targeting HUD spawns h_line, v_line, 4-edge viewport frame, reticle, and label (got {visual_count})"
+    );
+    let start_x = app.world().get::<Transform>(pe).unwrap().translation.x;
+    for i in 0..10 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                move_x: 1.0,
+                move_y: 1.0,
+                jump_just_pressed: i == 0,
+                jump_held: true,
+                ..Default::default()
+            },
+        );
+    }
+    let after_x = app.world().get::<Transform>(pe).unwrap().translation.x;
+    assert!(
+        (after_x - start_x).abs() < 1.0 && app.world().get::<Player>(pe).unwrap().grounded,
+        "directional input & jump steer crosshair without moving BroboCop ({start_x} -> {after_x})"
+    );
+
+    // 2nd Special closes targeting cleanly.
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    for _ in 0..6 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    assert!(
+        !app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .brobocop_targeting_active
+    );
+
+    // 2) Custom Cyborg Punch melee (`meleeType = 11`): lunges at 1.7x speed + spawns 4-dmg punch!
+    step_app(
+        &mut app,
+        PlayerInput {
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let mut saw_lunge = false;
+    let mut saw_punch = false;
+    for _ in 0..24 {
+        step_app(&mut app, PlayerInput::default());
+        if app.world().get::<Player>(pe).unwrap().vel.x.abs() > 150.0 {
+            saw_lunge = true;
+        }
+        if app
+            .world_mut()
+            .query::<&Bullet>()
+            .iter(app.world())
+            .any(|b| b.def.class == "BrobocopPunch" && b.def.damage == 4)
+        {
+            saw_punch = true;
+        }
+    }
+    assert!(
+        saw_lunge,
+        "BroboCop ground punch lunges forward at 1.7x speed on frames 2..=5"
+    );
+    assert!(
+        saw_punch,
+        "PerformBroboCopPunchAttack spawns 4-damage cyborg punch on frame 4"
+    );
+}

@@ -1438,8 +1438,11 @@ pub(super) fn execute_special_release(
                     // enemies/cages and fire a homing volley on 2nd Special press
                     // or after 5.0 s (`Brobocop.UseSpecial` / `FireSpecial`).
                     emit_sfx(&mut fb.sfx, Sfx::TargetBeep);
+                    if let Some(b) = fb.buffs.as_deref_mut() {
+                        b.brobocop_targeting_active = true;
+                    }
                     commands.spawn(BrobocopTargeting::new(
-                        new_pos + Vec2::new(sign * 18.0, 10.0),
+                        new_pos + Vec2::new(0.0, 6.5),
                         Vec2::new(sign, 0.0),
                     ));
                 }

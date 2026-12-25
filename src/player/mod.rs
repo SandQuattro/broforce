@@ -159,13 +159,23 @@ pub struct ActiveSpecialBuffs {
     pub brominator_melee_followup: bool,
     pub brominator_smash_blasted: bool,
     pub brominator_punch_alt: bool,
-    /// `Brobocop` (11) Auto-9 hold-to-charge burst (`0..=2.65s` -> `3..=35` shots).
+    /// `Brobocop` (11) Auto-9 hold-to-charge burst (`0..=2.65s` -> `4..=35` shots),
+    /// targeting-system movement lock, and custom lunging cyborg punch (`Brobocop.cs`).
     pub brobocop_charging: bool,
     pub brobocop_charge_time: f32,
     pub brobocop_charge_ready: bool,
     pub brobocop_burst_left: u32,
     pub brobocop_burst_timer: f32,
     pub brobocop_burst_round: u32,
+    pub brobocop_variation: f32,
+    pub brobocop_fire_delay: f32,
+    pub brobocop_targeting_active: bool,
+    pub brobocop_melee_active: bool,
+    pub brobocop_melee_air: bool,
+    pub brobocop_melee_frame: i32,
+    pub brobocop_melee_counter: f32,
+    pub brobocop_melee_hit: bool,
+    pub brobocop_melee_followup: bool,
     /// `Brade` (6), `Anderbro` (14), `Bronan` (17): melee bullet-deflection window (`Blade.DeflectProjectiles`).
     pub deflect_timer: f32,
     /// `Brommando` (1): staggered 4-rocket `DrunkRocket` barrage (`0.1333s` spacing).
@@ -295,6 +305,15 @@ impl ActiveSpecialBuffs {
         self.brobocop_burst_left = 0;
         self.brobocop_burst_timer = 0.0;
         self.brobocop_burst_round = 1;
+        self.brobocop_variation = 0.0;
+        self.brobocop_fire_delay = 0.0;
+        self.brobocop_targeting_active = false;
+        self.brobocop_melee_active = false;
+        self.brobocop_melee_air = false;
+        self.brobocop_melee_frame = 0;
+        self.brobocop_melee_counter = 0.0;
+        self.brobocop_melee_hit = false;
+        self.brobocop_melee_followup = false;
         self.deflect_timer = 0.0;
         self.brommando_barrage_left = 0;
         self.brommando_barrage_timer = 0.0;
