@@ -131,7 +131,6 @@ pub const RIPBRO_WALL: FlameWallParams = FlameWallParams {
 
 /// Small liftoff flame wall shared by DoubleBroSeven (`id = 25`) and
 /// Brocketeer (`id = 27`).
-#[allow(dead_code)]
 pub const LIFTOFF_WALL_SMALL: FlameWallParams = FlameWallParams {
     shape: FloodShape::Open,
     effect: FloodEffect::Fire,
@@ -206,7 +205,6 @@ pub const MATILDA_WAVE: FlameWallParams = FlameWallParams {
 };
 
 /// Allowed horizontal flood direction (`DirectionEnum`).
-#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WallDir {
     Left,

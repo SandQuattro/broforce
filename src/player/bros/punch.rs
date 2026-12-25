@@ -37,7 +37,6 @@ pub struct PunchParams {
 }
 
 /// Default `BroBase.PerformPunchAttack` parameters (`damage = 4`, `force = (250, 250)`).
-#[allow(dead_code)]
 pub const DEFAULT_PUNCH: PunchParams = PunchParams {
     damage: 4,
     force: Vec2::new(250.0, 250.0),
@@ -64,7 +63,6 @@ fn find_nearest_target_x(ctx: &BroCtx) -> Option<f32> {
 }
 
 /// Begins a new punch or queues a follow-up combo press after FL4 (`BroBase.StartPunch`).
-#[allow(dead_code)]
 pub(crate) fn start_punch(ctx: &mut BroCtx, params: &PunchParams) {
     let target_x = find_nearest_target_x(ctx);
     let grounded = ctx.player.grounded;
@@ -130,7 +128,6 @@ pub(crate) fn consume_punch_hit(ctx: &mut BroCtx, params: &PunchParams) {
 
 /// Advances the punch frame clock, holds (FL1 +0.0334, FL3 +0.0334, FL5 +0.1002),
 /// spawns the FL3 strike box and wall hit, and handles follow-up restart at FL1.
-#[allow(dead_code)]
 pub(crate) fn tick_punch(ctx: &mut BroCtx, params: &PunchParams) {
     let dir = ctx.player.facing;
 
@@ -256,7 +253,6 @@ pub(crate) fn tick_punch(ctx: &mut BroCtx, params: &PunchParams) {
 /// Applies `BroBase.RunPunchMovement` / `RunJetPackPunchMovement`:
 /// `dir * run_speed` until FL4 (or target lunge `(target_x - 8*dir - X) / 0.1`
 /// capped at `1.7 * run_speed`), then `0` after FL4.
-#[allow(dead_code)]
 pub(crate) fn punch_movement(ctx: &mut BroCtx, run_speed: f32) {
     let dir = ctx.player.facing;
     let nearest = find_nearest_target_x(ctx);
@@ -302,13 +298,11 @@ pub(crate) fn punch_movement(ctx: &mut BroCtx, run_speed: f32) {
 }
 
 /// Body sprite cell `(25 + clamp(FL, 0, 8), 8)` for `BroBase.AnimatePunch`.
-#[allow(dead_code)]
 pub fn punch_cell(b: &ActiveSpecialBuffs) -> (usize, usize) {
     (25 + b.punch.frame.clamp(0, 8) as usize, 8)
 }
 
 /// Clears punch melee state (`BroBase.CancelMelee`).
-#[allow(dead_code)]
 pub fn cancel_punch(b: &mut ActiveSpecialBuffs) {
     b.punch = PunchState::default();
 }

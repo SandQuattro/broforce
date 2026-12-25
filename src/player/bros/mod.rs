@@ -81,7 +81,6 @@ pub struct StrikeBox {
 }
 
 /// Recorded unit hit produced by a [`StrikeBox`] during `resolve_doodad_hits`.
-#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct StrikeHit {
     pub tag: &'static str,
@@ -298,7 +297,6 @@ pub(crate) fn damage_single_cell(
 }
 
 /// Damages the first solid terrain cell intersected by the ray `from..=to`.
-#[allow(dead_code)]
 pub fn strike_wall(
     commands: &mut Commands,
     grid: &mut TerrainGrid,
@@ -315,7 +313,6 @@ pub fn strike_wall(
 
 /// Damages every solid terrain cell whose AABB touches the circle `(center, radius)`,
 /// igniting any barrels hit.
-#[allow(dead_code)]
 pub fn damage_ground(
     commands: &mut Commands,
     grid: &mut TerrainGrid,
@@ -360,7 +357,6 @@ pub fn damage_ground(
 
 /// Matches Unity `MapController.DamageGround(..., float range, ...)`
 /// (`MapController.cs:88`), which queries `Physics.OverlapSphere(..., range * 0.5f)`.
-#[allow(dead_code)]
 pub(crate) fn damage_ground_range(
     commands: &mut Commands,
     grid: &mut TerrainGrid,
@@ -373,7 +369,6 @@ pub(crate) fn damage_ground_range(
 }
 
 /// Shared mutable context passed to per-bro hooks from `update_player`.
-#[allow(dead_code)]
 pub(crate) struct BroCtx<'a, 'w, 's, 'f> {
     pub commands: &'a mut Commands<'w, 's>,
     pub player: &'a mut Player,
@@ -406,7 +401,6 @@ impl Default for Motion {
 }
 
 /// Body sprite override returned by [`body_look`].
-#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct BodyLook {
     /// Optional index into `PlayerSprites.extra`.
@@ -415,7 +409,6 @@ pub(crate) struct BodyLook {
 }
 
 /// Gun sprite override returned by [`gun_look`].
-#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct GunLook {
     /// Optional index into `PlayerSprites.extra`.

@@ -16,7 +16,6 @@ use super::{damage_single_cell, spawn_strike};
 /// Ground-wave prefab variants matching `ExplosionGroundWave`,
 /// `ExplosionShockWave`, `ExplosionMusicalShockWave`, and
 /// `ExplosionShockWave Giant`.
-#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WaveKind {
     Poof,
@@ -26,7 +25,6 @@ pub enum WaveKind {
 }
 
 impl WaveKind {
-    #[allow(dead_code)]
     const fn params(self) -> (f32, f32, f32, i32) {
         // (wave_rate, vertical_range, max_height_loss, ignore_gap_count)
         match self {
@@ -85,7 +83,6 @@ pub struct ExplosionGroundWave {
 
 /// Spawns a new `ExplosionGroundWave` crawling left and/or right from `origin`
 /// up to `range` world pixels.
-#[allow(dead_code)]
 pub fn spawn_ground_wave(
     commands: &mut Commands,
     kind: WaveKind,

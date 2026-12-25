@@ -10,17 +10,14 @@ use super::super::{ActiveBroDef, MAX_DT, PlayerFeedback, Z_BULLET};
 /// Maximum sideways node jitter in pixels (`ElectricZap.MaxDeviation`).
 pub const MAX_DEVIATION: f32 = 2.0;
 /// Total arc lifetime in seconds (`ElectricZap.MaxLife`).
-#[allow(dead_code)]
 pub const MAX_LIFE: f32 = 0.15;
 
 /// Brolander chain-lightning reposition cadence (`0.04..0.07 s`).
-#[allow(dead_code)]
 pub const BROLANDER_ZAP: ZapStyle = ZapStyle {
     reposition: (0.04, 0.07),
 };
 
 /// Broden chain-lightning reposition cadence (`0.03..0.033 s`).
-#[allow(dead_code)]
 pub const BRODEN_ZAP: ZapStyle = ZapStyle {
     reposition: (0.03, 0.033),
 };
@@ -62,7 +59,6 @@ fn next_range(seed: &mut u32, lo: f32, hi: f32) -> f32 {
     }
 }
 
-#[allow(dead_code)]
 fn build_nodes(from: Vec2, to: Vec2, rng: &mut u32) -> Vec<Vec2> {
     let delta = to - from;
     let dist = delta.length();
@@ -97,7 +93,6 @@ fn segment_transform(a: Vec2, b: Vec2, index: usize) -> (Transform, f32) {
 
 /// Spawns a jagged [`ElectricZap`] arc from `from` to `to` with deterministic
 /// jitter seeded by `seed`.
-#[allow(dead_code)]
 pub fn spawn_zap(
     commands: &mut Commands,
     from: Vec2,
