@@ -7515,6 +7515,7 @@ fn clear_modes_resets_late_roster_state() {
     use crate::player::bros::brodator::BrodatorState;
     use crate::player::bros::broddock::BroddockState;
     use crate::player::bros::broden::BrodenState;
+    use crate::player::bros::brofessional::{BrofessionalState, TeleportPhase};
     use crate::player::bros::broffy::BroffyState;
     use crate::player::bros::broheart::{BroheartState, ThrowStance};
     use crate::player::bros::brolander::BrolanderState;
@@ -7943,6 +7944,25 @@ fn clear_modes_resets_late_roster_state() {
             start_scan_pending: true,
             was_dead_fire: true,
         },
+        brofessional: BrofessionalState {
+            gun_frame: 3,
+            gun_counter: 0.02,
+            special_frame: Some(4),
+            special_counter: -0.1,
+            melee_queued: true,
+            teleport: TeleportPhase::Out,
+            teleport_frame: 7,
+            teleport_counter: 0.01,
+            hold_frames: 12,
+            target: Some(Entity::PLACEHOLDER),
+            dir: -1.0,
+            stab_frame: Some(4),
+            stab_counter: 0.02,
+            stab_hit: true,
+            melee_delay: 0.4,
+            pressed_up: true,
+            pressed_down: true,
+        },
         ..Default::default()
     };
     buffs.clear_modes();
@@ -7956,6 +7976,7 @@ fn clear_modes_resets_late_roster_state() {
     assert_eq!(buffs.bro_max, BroMaxState::default());
     assert_eq!(buffs.the_brode, TheBrodeState::default());
     assert_eq!(buffs.broheart, BroheartState::default());
+    assert_eq!(buffs.brofessional, BrofessionalState::default());
     assert_eq!(buffs.broden, BrodenState::default());
     assert_eq!(buffs.brolander, BrolanderState::default());
     assert_eq!(buffs.dirty_brory, DirtyBroryState::default());
@@ -13269,5 +13290,223 @@ fn brodator_self_destructs_after_death() {
     assert!(
         beep7_boom,
         "without Fire, Brodator must self-destruct with radius 100 at beep 7 (Predabro.cs:633-636)"
+    );
+}
+
+#[test]
+fn brofessional_matilda_wave_marks_then_executes() {
+    let mut app = bro_app(29);
+    // Walk right so a Mook at -60 px stays well inside the 20-cell test grid.
+    run_for(
+        &mut app,
+        0.75,
+        PlayerInput {
+            move_x: 1.0,
+            ..Default::default()
+        },
+    );
+    run_for(&mut app, 0.25, PlayerInput::default());
+    let (ppos, _, _) = player_state(&mut app);
+    let ammo_before = player_ammo(&mut app);
+
+    let mook_60 = spawn_mook(&mut app, Vec2::new(ppos.x + 60.0, 8.0), 1);
+    let mook_120 = spawn_mook(&mut app, Vec2::new(ppos.x + 120.0, 8.0), 1);
+    let mook_back = spawn_mook(&mut app, Vec2::new(ppos.x - 60.0, 8.0), 1);
+
+    // Press Special to launch MatildaTargettingWave (`TheBrofessional.cs:49-105`).
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    // At 1.0 s after pressing Special: wave has marked both Mooks ahead, but
+    // Matilda's sniper delay (`1.25 s ±30%`, `MatildaTarget.cs:19`) has not fired yet.
+    run_for(&mut app, 1.0, PlayerInput::default());
+    assert_eq!(
+        player_ammo(&mut app),
+        ammo_before - 1,
+        "MatildaTargettingWave must spend 1 special ammo (TheBrofessional.cs:93)"
+    );
+    assert!(
+        app.world()
+            .get::<crate::doodads::Mook>(mook_60)
+            .is_some_and(|m| m.alive),
+        "Mook at +60 px must still be alive at 1.0 s before Matilda executes (MatildaTarget.cs:19)"
+    );
+    assert!(
+        app.world()
+            .get::<crate::doodads::Mook>(mook_120)
+            .is_some_and(|m| m.alive),
+        "Mook at +120 px must still be alive at 1.0 s before Matilda executes (MatildaTarget.cs:19)"
+    );
+
+    // By 4.0 s total, Matilda must have executed both forward Mooks while sparing the rear Mook.
+    run_for(&mut app, 3.0, PlayerInput::default());
+    assert!(
+        app.world().get_entity(mook_60).is_err()
+            || app
+                .world()
+                .get::<crate::doodads::Mook>(mook_60)
+                .is_none_or(|m| !m.alive),
+        "Mook at +60 px must be dead by 4.0 s after MatildaTargettingWave (MatildaTarget.cs:43)"
+    );
+    assert!(
+        app.world().get_entity(mook_120).is_err()
+            || app
+                .world()
+                .get::<crate::doodads::Mook>(mook_120)
+                .is_none_or(|m| !m.alive),
+        "Mook at +120 px must be dead by 4.0 s after MatildaTargettingWave (MatildaTarget.cs:43)"
+    );
+    assert!(
+        app.world()
+            .get::<crate::doodads::Mook>(mook_back)
+            .is_some_and(|m| m.alive),
+        "Mook at -60 px behind Brofessional must survive the rightward wave (TheBrofessional.cs:96)"
+    );
+}
+
+#[test]
+fn brofessional_teleports_behind_the_mook_and_stabs() {
+    let mut app = bro_app(29);
+    run_for(&mut app, 0.05, PlayerInput::default());
+    let (start_pos, _, _) = player_state(&mut app);
+    let mook_x = start_pos.x + 100.0;
+    let mook = spawn_mook(&mut app, Vec2::new(mook_x, 8.0), 1);
+    // Let resolve_doodad_hits populate StrikeHits.enemies.
+    step_app(&mut app, PlayerInput::default());
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    // Teleport out (9 * 0.025 = 0.225 s) + teleport in (5 * 0.033 = 0.165 s) + stab (~0.35 s).
+    run_for(&mut app, 0.9, PlayerInput::default());
+
+    let (end_pos, _, _) = player_state(&mut app);
+    let facing = app
+        .world_mut()
+        .query::<&Player>()
+        .single(app.world())
+        .unwrap()
+        .facing;
+    assert!(
+        (end_pos.x - (mook_x + 15.0)).abs() <= 2.0,
+        "Brofessional must land at mook_x + 15 ({}) within tolerance 2, got {} (TheBrofessional.cs:378)",
+        mook_x + 15.0,
+        end_pos.x
+    );
+    assert!(
+        facing < 0.0,
+        "Brofessional must face left toward the Mook after teleporting behind it (TheBrofessional.cs:380)"
+    );
+    assert!(
+        app.world().get_entity(mook).is_err()
+            || app
+                .world()
+                .get::<crate::doodads::Mook>(mook)
+                .is_none_or(|m| !m.alive),
+        "Mook must die from Brofessional's post-teleport stab (TheBrofessional.cs:540)"
+    );
+}
+
+#[test]
+fn brofessional_teleport_does_not_pass_a_thick_wall() {
+    // 1) 4-cell wall between hero (col 3, x=48) and Mook (col 11, x=176): blocked (`CanTeleportTo(..., 4)`).
+    let mut blocked_app = bro_app(29);
+    {
+        let mut grid = blocked_app.world_mut().resource_mut::<TerrainGrid>();
+        for row in &mut grid.cells[1..=4] {
+            row[5..=8].fill(2);
+        }
+    }
+    let mook_blocked = spawn_mook(&mut blocked_app, Vec2::new(176.0, 8.0), 1);
+    run_for(&mut blocked_app, 0.05, PlayerInput::default());
+
+    step_app(
+        &mut blocked_app,
+        PlayerInput {
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    run_for(&mut blocked_app, 0.9, PlayerInput::default());
+
+    let (pos_blocked, _, _) = player_state(&mut blocked_app);
+    let wall_left_edge = 5.0 * TILE - TILE * 0.5; // 72.0
+    assert!(
+        pos_blocked.x < wall_left_edge,
+        "4-cell wall must keep Brofessional on his side (x < {wall_left_edge}), got {} (TheBrofessional.cs:281)",
+        pos_blocked.x
+    );
+    {
+        let grid = blocked_app.world().resource::<TerrainGrid>();
+        assert!(
+            !crate::terrain::collides_solid_centered(
+                grid,
+                pos_blocked + Vec2::new(0.0, TERRAIN_HALF.y),
+                TERRAIN_HALF,
+            ),
+            "Brofessional must never be left inside a solid cell (pos={pos_blocked:?})"
+        );
+    }
+    assert!(
+        blocked_app
+            .world()
+            .get::<crate::doodads::Mook>(mook_blocked)
+            .is_some_and(|m| m.alive),
+        "Mook behind a 4-cell wall must survive (TheBrofessional.cs:281)"
+    );
+
+    // 2) 3-cell wall between hero (col 3, x=48) and Mook (col 11, x=176): passes (`3 < 4`).
+    let mut pass_app = bro_app(29);
+    {
+        let mut grid = pass_app.world_mut().resource_mut::<TerrainGrid>();
+        for row in &mut grid.cells[1..=4] {
+            row[5..=7].fill(2);
+        }
+    }
+    let mook_pass = spawn_mook(&mut pass_app, Vec2::new(176.0, 8.0), 1);
+    run_for(&mut pass_app, 0.05, PlayerInput::default());
+
+    step_app(
+        &mut pass_app,
+        PlayerInput {
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    run_for(&mut pass_app, 0.9, PlayerInput::default());
+
+    let (pos_pass, _, _) = player_state(&mut pass_app);
+    let wall_right_edge = 7.0 * TILE + TILE * 0.5; // 120.0
+    assert!(
+        pos_pass.x > wall_right_edge,
+        "3-cell wall must allow Brofessional to pass through (x > {wall_right_edge}), got {} (TheBrofessional.cs:189-231)",
+        pos_pass.x
+    );
+    {
+        let grid = pass_app.world().resource::<TerrainGrid>();
+        assert!(
+            !crate::terrain::collides_solid_centered(
+                grid,
+                pos_pass + Vec2::new(0.0, TERRAIN_HALF.y),
+                TERRAIN_HALF,
+            ),
+            "Brofessional must land outside solid cells after passing a 3-cell wall (pos={pos_pass:?})"
+        );
+    }
+    assert!(
+        pass_app.world().get_entity(mook_pass).is_err()
+            || pass_app
+                .world()
+                .get::<crate::doodads::Mook>(mook_pass)
+                .is_none_or(|m| !m.alive),
+        "Mook behind a 3-cell wall must be killed by Brofessional's stab (TheBrofessional.cs:281, 540)"
     );
 }

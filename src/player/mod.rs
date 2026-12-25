@@ -406,6 +406,8 @@ pub struct ActiveSpecialBuffs {
     pub brodator: bros::brodator::BrodatorState,
     /// `Broheart` (28) Claymore swing, sword throw/disarmed state, and FREEDOM aura.
     pub broheart: bros::broheart::BroheartState,
+    /// `Brofessional` (29) silenced pistol, Matilda wave special, stealth teleport, and stab melee state.
+    pub brofessional: bros::brofessional::BrofessionalState,
     /// `Broden` (30) 4-shock branching lightning, impale dash, uppercut, and teleport state.
     pub broden: bros::broden::BrodenState,
     /// `Brolander` (31) sword swings, kill-powered Quickening, and resurrection state.
@@ -438,7 +440,9 @@ impl ActiveSpecialBuffs {
     /// Returns `true` while enemies should treat the hero as hidden/stealthed
     /// (`TestVanDammeAnim.IsInStealthMode`).
     pub fn hides_player(&self) -> bool {
-        self.brodator.stealth_time > 0.0 || self.broden.teleport_frame.is_some()
+        self.brodator.stealth_time > 0.0
+            || self.broden.teleport_frame.is_some()
+            || self.brofessional.teleport != bros::brofessional::TeleportPhase::None
     }
 
     pub fn clear_modes(&mut self) {
@@ -591,6 +595,7 @@ impl ActiveSpecialBuffs {
         self.the_brode = Default::default();
         self.brodator = Default::default();
         self.broheart = Default::default();
+        self.brofessional = Default::default();
         self.broden = Default::default();
         self.brolander = Default::default();
         self.dirty_brory = Default::default();

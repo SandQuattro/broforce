@@ -1,6 +1,7 @@
 //! Shared `FlameWallExplosion` / `FlashBangExplosion` / `BombermanStyleExplosion`
-//! / `HolyWaterExplosion` flood-fill system used by Ellen Ripbro (`id = 18`),
-//! Demolition Bro (`id = 36`), Broffy (`id = 39`), and later liftoff specials (T6.4).
+//! / `HolyWaterExplosion` / `MatildaTargettingWave` flood-fill system used by
+//! Ellen Ripbro (`id = 18`), The Brofessional (`id = 29`), Demolition Bro
+//! (`id = 36`), Broffy (`id = 39`), and later liftoff specials.
 //!
 //! Sources:
 //! - `FlameWallExplosion.cs:117-441` (`Setup`, `Start`, `RunPoints`,
@@ -15,6 +16,11 @@
 //!   `maxTimeOverride = 27.0`, floor-hugging spread `dr in -1..=1`, persistent wet
 //!   cells pruned when `!Map.IsBlockSolid(c, r - 1)`, `0.2 s` blessing tick sets
 //!   `blessed = 1.7 s` within `24 px`)
+//! - `MatildaTargettingWave.cs:1-58`, `MatildaTarget.cs:1-64`
+//!   (`MatildaTargettingWallWave` prefab: `16` cols, `3` rows, `totalExplosions = 52`,
+//!   `explosionRate = 0.07`, marks next closest unmarked Mook/object within `(20, 20)`;
+//!   `MatildaTarget`: `assasinationTime = 1.25 ± 30%`, `9` unit damage / `20` object
+//!   damage, force `(500*dir, 201)`, up to 3 shots `0.3..0.6 s` apart)
 
 use bevy::prelude::*;
 
@@ -44,10 +50,29 @@ const HOLY_WATER_BLESS_DURATION: f32 = 1.7;
 const MAX_PUFF_DELAY: f32 = 0.04;
 const FORCE_DAMAGE_GROUND_CHANCE: f32 = 0.15;
 const STEP_SHAKE: f32 = 0.2;
+const MATILDA_MARK_RANGE: f32 = 20.0;
+const MATILDA_TIME: f32 = 1.25;
+const MATILDA_VARIANCE: f32 = 0.30;
+const MATILDA_UNIT_DAMAGE: i32 = 9;
+const MATILDA_OBJECT_DAMAGE: i32 = 20;
+const MATILDA_FORCE_X: f32 = 500.0;
+const MATILDA_FORCE_Y: f32 = 201.0;
+const MATILDA_MAX_SHOTS: u8 = 3;
+const MATILDA_FOLLOWUP_MIN: f32 = 0.3;
+const MATILDA_FOLLOWUP_MAX: f32 = 0.6;
 
 /// Visual water shimmer strip spawned on each wet floor cell of [`HOLY_WATER`].
 #[derive(Component, Debug, Clone, Copy, Default)]
 pub struct HolyWaterPuddleVisual;
+
+/// Delayed sniper execution mark spawned by [`MATILDA_WAVE`] (`MatildaTarget.cs:1-64`).
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct MatildaTarget {
+    pub victim: Entity,
+    pub delay: f32,
+    pub shots_left: u8,
+    pub dir: f32,
+}
 
 /// Flood expansion topology (`FlameWallExplosion` and subclasses).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,6 +96,8 @@ pub enum FloodEffect {
     Freeze,
     /// Persistent holy water floor puddle (`HolyWaterExplosion`): blesses heroes within `24 px` for `1.7 s`.
     HolyWater,
+    /// Non-damaging assassination wave (`MatildaTargettingWave`): marks closest unmarked Mook/object in `(20, 20)`.
+    Mark,
 }
 
 /// Static prefab parameters for a [`FlameWallExplosion`].
@@ -163,6 +190,21 @@ pub const HOLY_WATER: FlameWallParams = FlameWallParams {
     block_damage: 0,
 };
 
+/// `MatildaTargettingWallWave` prefab (`MatildaTargettingWave.cs`,
+/// `TheBrofessional.matildaTargettingWavePrefab`).
+pub const MATILDA_WAVE: FlameWallParams = FlameWallParams {
+    shape: FloodShape::Open,
+    effect: FloodEffect::Mark,
+    max_columns: 16,
+    max_rows: 3,
+    total: 52,
+    rate: 0.07,
+    damage: 0,
+    damage_shots: false,
+    burn_ground: false,
+    block_damage: 0,
+};
+
 /// Allowed horizontal flood direction (`DirectionEnum`).
 #[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -198,6 +240,8 @@ pub struct FlameWallExplosion {
     burn_blocks: Vec<(i32, i32)>,
     persistent: Vec<(i32, i32)>,
     puddle_visuals: Vec<((i32, i32), Entity)>,
+    marked_units: Vec<Entity>,
+    marked_objects: Vec<Entity>,
     bless_timer: f32,
     counter: f32,
     elapsed: f32,
@@ -237,6 +281,8 @@ pub fn spawn_flame_wall(
                 burn_blocks: Vec::new(),
                 persistent: Vec::new(),
                 puddle_visuals: Vec::new(),
+                marked_units: Vec::new(),
+                marked_objects: Vec::new(),
                 bless_timer: 0.0,
                 counter: 0.0,
                 elapsed: 0.0,
@@ -279,8 +325,10 @@ fn bless_hero_in_puddle(
         (&mut Player, &Transform, Option<&PlayerLife>),
         (
             Without<FlameWallExplosion>,
+            Without<MatildaTarget>,
             Without<crate::doodads::EnemyBullet>,
             Without<crate::doodads::Mook>,
+            Without<crate::doodads::Cage>,
         ),
     >,
 ) {
@@ -347,17 +395,31 @@ fn apply_cell_effect(
     commands: &mut Commands,
     grid: &mut TerrainGrid,
     fb: &mut PlayerFeedback,
+    vfx_sprites: Option<&crate::vfx::VfxSprites>,
     enemy_shots: &mut [(Entity, Vec2, bool)],
     freezes: &mut Option<MessageWriter<FreezePulse>>,
     mooks: &mut Query<
         (
+            Entity,
             &mut crate::doodads::Mook,
             Option<&mut crate::doodads::MookExtra>,
             &Transform,
         ),
         (
             Without<FlameWallExplosion>,
+            Without<MatildaTarget>,
             Without<crate::doodads::EnemyBullet>,
+            Without<Player>,
+            Without<crate::doodads::Cage>,
+        ),
+    >,
+    cages: &Query<
+        (Entity, &crate::doodads::Cage, &Transform),
+        (
+            Without<FlameWallExplosion>,
+            Without<MatildaTarget>,
+            Without<crate::doodads::EnemyBullet>,
+            Without<crate::doodads::Mook>,
             Without<Player>,
         ),
     >,
@@ -365,8 +427,10 @@ fn apply_cell_effect(
         (&mut Player, &Transform, Option<&PlayerLife>),
         (
             Without<FlameWallExplosion>,
+            Without<MatildaTarget>,
             Without<crate::doodads::EnemyBullet>,
             Without<crate::doodads::Mook>,
+            Without<crate::doodads::Cage>,
         ),
     >,
     active_bro_id: usize,
@@ -447,7 +511,7 @@ fn apply_cell_effect(
         FloodEffect::Blast => {
             // `BombermanStyleExplosion.CreateFlashBangPoint` (`BombermanStyleExplosion.cs:16-19`):
             // bonus knock-up `100` within `32 px` on living Mooks and the hero.
-            for (mut mook, _, mtf) in mooks.iter_mut() {
+            for (_, mut mook, _, mtf) in mooks.iter_mut() {
                 if !mook.alive {
                     continue;
                 }
@@ -531,7 +595,7 @@ fn apply_cell_effect(
             }
             let fr2 = FREEZE_RADIUS * FREEZE_RADIUS;
             let pr2 = FREEZE_PANIC_RADIUS * FREEZE_PANIC_RADIUS;
-            for (mut mook, extra, mtf) in mooks.iter_mut() {
+            for (_, mut mook, extra, mtf) in mooks.iter_mut() {
                 if !mook.alive {
                     continue;
                 }
@@ -561,6 +625,113 @@ fn apply_cell_effect(
             }
             emit_vfx(&mut fb.vfx, VfxEvent::ElectricSparks { pos: center });
         }
+        FloodEffect::Mark => {
+            // `MatildaTargettingWave.TryAssassinateUnits` (`MatildaTargettingWave.cs:17-57`,
+            // `FlameWallExplosion.cs:321-337, 384`): emit `TargettingWaveEffect` and mark
+            // the next closest unmarked Mook (or object) within `(20, 20)`.
+            emit_vfx(
+                &mut fb.vfx,
+                VfxEvent::TargettingWavePuff {
+                    pos: center,
+                    dir_col,
+                    dir_row,
+                },
+            );
+            if active_bro_id == 29 {
+                let mark_y = center.y - TILE * 0.5;
+                let shot_dir = if wall.dir == WallDir::Left { -1.0 } else { 1.0 };
+                let mut best_mook: Option<(f32, Entity, Vec2)> = None;
+                for (me, mook, _, mtf) in mooks.iter() {
+                    if !mook.alive || wall.marked_units.contains(&me) {
+                        continue;
+                    }
+                    let mfeet = mtf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
+                    let in_dir = match wall.dir {
+                        WallDir::Right => mfeet.x >= wall.origin.x - 5.0,
+                        WallDir::Left => mfeet.x <= wall.origin.x + 5.0,
+                        WallDir::Any => true,
+                    };
+                    if !in_dir {
+                        continue;
+                    }
+                    let dx = (mfeet.x - center.x).abs();
+                    let dy = (mfeet.y - mark_y).abs();
+                    if dx <= MATILDA_MARK_RANGE && dy <= MATILDA_MARK_RANGE {
+                        let dist = dx + dy;
+                        if best_mook.is_none_or(|(b, _, _)| dist < b) {
+                            best_mook = Some((dist, me, mfeet));
+                        }
+                    }
+                }
+                if let Some((_, victim, mfeet)) = best_mook {
+                    wall.marked_units.push(victim);
+                    let delay = MATILDA_TIME
+                        * (1.0 - MATILDA_VARIANCE
+                            + next_unit(&mut wall.rng) * MATILDA_VARIANCE * 2.0);
+                    let sprite = if let Some(vs) = vfx_sprites {
+                        Sprite {
+                            image: vs.brobocop_targeting.clone(),
+                            rect: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
+                            custom_size: Some(Vec2::splat(16.0)),
+                            color: Color::srgba(1.0, 0.25, 0.25, 0.9),
+                            ..default()
+                        }
+                    } else {
+                        Sprite {
+                            color: Color::NONE,
+                            ..default()
+                        }
+                    };
+                    commands.spawn((
+                        MatildaTarget {
+                            victim,
+                            delay,
+                            shots_left: MATILDA_MAX_SHOTS,
+                            dir: shot_dir,
+                        },
+                        sprite,
+                        Transform::from_xyz(mfeet.x, mfeet.y + 8.0, Z_VFX + 1.5),
+                    ));
+                    emit_sfx(&mut fb.sfx, Sfx::TargetBeep);
+                } else {
+                    let mut best_obj: Option<(f32, Entity, Vec2)> = None;
+                    for (ce, cage, ctf) in cages.iter() {
+                        if cage.broken || wall.marked_objects.contains(&ce) {
+                            continue;
+                        }
+                        let cpos = ctf.translation.truncate();
+                        let dx = (cpos.x - center.x).abs();
+                        let dy = (cpos.y - center.y).abs();
+                        if dx <= MATILDA_MARK_RANGE && dy <= MATILDA_MARK_RANGE {
+                            let dist = dx + dy;
+                            if best_obj.is_none_or(|(b, _, _)| dist < b) {
+                                best_obj = Some((dist, ce, cpos));
+                            }
+                        }
+                    }
+                    if let Some((_, victim, cpos)) = best_obj {
+                        wall.marked_objects.push(victim);
+                        let delay = MATILDA_TIME
+                            * (1.0 - MATILDA_VARIANCE
+                                + next_unit(&mut wall.rng) * MATILDA_VARIANCE * 2.0);
+                        commands.spawn((
+                            MatildaTarget {
+                                victim,
+                                delay,
+                                shots_left: 1,
+                                dir: shot_dir,
+                            },
+                            Sprite {
+                                color: Color::NONE,
+                                ..default()
+                            },
+                            Transform::from_xyz(cpos.x, cpos.y, Z_VFX + 1.5),
+                        ));
+                        emit_sfx(&mut fb.sfx, Sfx::TargetBeep);
+                    }
+                }
+            }
+        }
     }
     wall.explosions_remaining -= 1;
 }
@@ -570,17 +741,31 @@ fn run_points(
     commands: &mut Commands,
     grid: &mut TerrainGrid,
     fb: &mut PlayerFeedback,
+    vfx_sprites: Option<&crate::vfx::VfxSprites>,
     enemy_shots: &mut [(Entity, Vec2, bool)],
     freezes: &mut Option<MessageWriter<FreezePulse>>,
     mooks: &mut Query<
         (
+            Entity,
             &mut crate::doodads::Mook,
             Option<&mut crate::doodads::MookExtra>,
             &Transform,
         ),
         (
             Without<FlameWallExplosion>,
+            Without<MatildaTarget>,
             Without<crate::doodads::EnemyBullet>,
+            Without<Player>,
+            Without<crate::doodads::Cage>,
+        ),
+    >,
+    cages: &Query<
+        (Entity, &crate::doodads::Cage, &Transform),
+        (
+            Without<FlameWallExplosion>,
+            Without<MatildaTarget>,
+            Without<crate::doodads::EnemyBullet>,
+            Without<crate::doodads::Mook>,
             Without<Player>,
         ),
     >,
@@ -588,8 +773,10 @@ fn run_points(
         (&mut Player, &Transform, Option<&PlayerLife>),
         (
             Without<FlameWallExplosion>,
+            Without<MatildaTarget>,
             Without<crate::doodads::EnemyBullet>,
             Without<crate::doodads::Mook>,
+            Without<crate::doodads::Cage>,
         ),
     >,
     active_bro_id: usize,
@@ -603,7 +790,7 @@ fn run_points(
     let mut spawned_any = false;
 
     match wall.params.shape {
-        FloodShape::Open if wall.params.effect == FloodEffect::Fire => {
+        FloodShape::Open if matches!(wall.params.effect, FloodEffect::Fire | FloodEffect::Mark) => {
             for pt in prev {
                 if wall.explosions_remaining <= 0 {
                     break;
@@ -626,9 +813,11 @@ fn run_points(
                                     commands,
                                     grid,
                                     fb,
+                                    vfx_sprites,
                                     enemy_shots,
                                     freezes,
                                     mooks,
+                                    cages,
                                     player_q,
                                     active_bro_id,
                                     wall,
@@ -670,9 +859,11 @@ fn run_points(
                                     commands,
                                     grid,
                                     fb,
+                                    vfx_sprites,
                                     enemy_shots,
                                     freezes,
                                     mooks,
+                                    cages,
                                     player_q,
                                     active_bro_id,
                                     wall,
@@ -730,9 +921,11 @@ fn run_points(
                         commands,
                         grid,
                         fb,
+                        vfx_sprites,
                         enemy_shots,
                         freezes,
                         mooks,
+                        cages,
                         player_q,
                         active_bro_id,
                         wall,
@@ -799,9 +992,11 @@ fn run_points(
                         commands,
                         grid,
                         fb,
+                        vfx_sprites,
                         enemy_shots,
                         freezes,
                         mooks,
+                        cages,
                         player_q,
                         active_bro_id,
                         wall,
@@ -841,9 +1036,11 @@ fn run_points(
                                 commands,
                                 grid,
                                 fb,
+                                vfx_sprites,
                                 enemy_shots,
                                 freezes,
                                 mooks,
+                                cages,
                                 player_q,
                                 active_bro_id,
                                 wall,
@@ -880,9 +1077,11 @@ fn run_points(
                                 commands,
                                 grid,
                                 fb,
+                                vfx_sprites,
                                 enemy_shots,
                                 freezes,
                                 mooks,
+                                cages,
                                 player_q,
                                 active_bro_id,
                                 wall,
@@ -928,6 +1127,7 @@ fn run_points(
                     sh.add(STEP_SHAKE);
                 }
             }
+            FloodEffect::Mark => {}
         }
     } else if wall.params.effect != FloodEffect::HolyWater || wall.dir != WallDir::Any {
         wall.max_time = 0.0;
@@ -954,7 +1154,7 @@ fn flush_burn_blocks(
     }
 }
 
-/// Steps all active [`FlameWallExplosion`] flood-fill waves.
+/// Steps all active [`FlameWallExplosion`] flood-fill waves and [`MatildaTarget`] marks.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_flame_walls(
     mut commands: Commands,
@@ -962,23 +1162,48 @@ pub fn update_flame_walls(
     mut grid: ResMut<TerrainGrid>,
     mut env: BroEntityEnv,
     mut freezes: Option<MessageWriter<FreezePulse>>,
+    mut matilda_rng: Local<u32>,
     mut walls: Query<(Entity, &mut FlameWallExplosion)>,
+    mut matilda_targets: Query<
+        (Entity, &mut MatildaTarget, &mut Transform),
+        (
+            Without<FlameWallExplosion>,
+            Without<crate::doodads::EnemyBullet>,
+            Without<crate::doodads::Mook>,
+            Without<crate::doodads::Cage>,
+            Without<Player>,
+        ),
+    >,
     enemy_bullets: Query<
         (Entity, &Transform),
         (
             With<crate::doodads::EnemyBullet>,
             Without<FlameWallExplosion>,
+            Without<MatildaTarget>,
         ),
     >,
     mut mooks: Query<
         (
+            Entity,
             &mut crate::doodads::Mook,
             Option<&mut crate::doodads::MookExtra>,
             &Transform,
         ),
         (
             Without<FlameWallExplosion>,
+            Without<MatildaTarget>,
             Without<crate::doodads::EnemyBullet>,
+            Without<Player>,
+            Without<crate::doodads::Cage>,
+        ),
+    >,
+    cages: Query<
+        (Entity, &crate::doodads::Cage, &Transform),
+        (
+            Without<FlameWallExplosion>,
+            Without<MatildaTarget>,
+            Without<crate::doodads::EnemyBullet>,
+            Without<crate::doodads::Mook>,
             Without<Player>,
         ),
     >,
@@ -986,8 +1211,10 @@ pub fn update_flame_walls(
         (&mut Player, &Transform, Option<&PlayerLife>),
         (
             Without<FlameWallExplosion>,
+            Without<MatildaTarget>,
             Without<crate::doodads::EnemyBullet>,
             Without<crate::doodads::Mook>,
+            Without<crate::doodads::Cage>,
         ),
     >,
 ) {
@@ -996,6 +1223,8 @@ pub fn update_flame_walls(
     }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
     let active_bro_id = env.active_bro.as_deref().map(|a| a.0.id).unwrap_or(0);
+    let is_brofessional = env.owner_is(29);
+    let vfx_sprites = env.vfx_sprites.as_deref();
     let fb = &mut env.fb;
     let mut shots: Vec<(Entity, Vec2, bool)> = enemy_bullets
         .iter()
@@ -1025,12 +1254,16 @@ pub fn update_flame_walls(
                     (row - wall.params.max_rows).clamp(0, gh),
                     (row + wall.params.max_rows + 1).clamp(0, gh),
                 ),
-                FloodShape::Open if wall.params.effect != FloodEffect::Fire => (
-                    (col - wall.params.max_columns).clamp(0, gw),
-                    (col + wall.params.max_columns + 1).clamp(0, gw),
-                    (row - wall.params.max_rows).clamp(0, gh),
-                    (row + wall.params.max_rows + 1).clamp(0, gh),
-                ),
+                FloodShape::Open
+                    if !matches!(wall.params.effect, FloodEffect::Fire | FloodEffect::Mark) =>
+                {
+                    (
+                        (col - wall.params.max_columns).clamp(0, gw),
+                        (col + wall.params.max_columns + 1).clamp(0, gw),
+                        (row - wall.params.max_rows).clamp(0, gh),
+                        (row + wall.params.max_rows + 1).clamp(0, gh),
+                    )
+                }
                 FloodShape::Open => {
                     let (mc, xc) = match wall.dir {
                         WallDir::Right => (
@@ -1086,7 +1319,9 @@ pub fn update_flame_walls(
                 let ve = spawn_puddle_visual(&mut commands, col, row, 0.0);
                 wall.puddle_visuals.push(((col, row), ve));
             }
-            if wall.params.effect == FloodEffect::Fire && wall.dir == WallDir::Any {
+            if matches!(wall.params.effect, FloodEffect::Fire | FloodEffect::Mark)
+                && wall.dir == WallDir::Any
+            {
                 let rows = (wall.params.max_rows - 1).max(1);
                 for i in 0..rows {
                     let r = row + i;
@@ -1114,9 +1349,11 @@ pub fn update_flame_walls(
                     &mut commands,
                     &mut grid,
                     fb,
+                    vfx_sprites,
                     &mut shots,
                     &mut freezes,
                     &mut mooks,
+                    &cages,
                     &mut player_q,
                     active_bro_id,
                     &mut wall,
@@ -1130,9 +1367,11 @@ pub fn update_flame_walls(
                 &mut commands,
                 &mut grid,
                 fb,
+                vfx_sprites,
                 &mut shots,
                 &mut freezes,
                 &mut mooks,
+                &cages,
                 &mut player_q,
                 active_bro_id,
                 &mut wall,
@@ -1186,9 +1425,11 @@ pub fn update_flame_walls(
                     &mut commands,
                     &mut grid,
                     fb,
+                    vfx_sprites,
                     &mut shots,
                     &mut freezes,
                     &mut mooks,
+                    &cages,
                     &mut player_q,
                     active_bro_id,
                     &mut wall,
@@ -1227,6 +1468,92 @@ pub fn update_flame_walls(
         if done {
             despawn_puddle_visuals(&mut commands, &mut wall);
             commands.entity(entity).try_despawn();
+        }
+    }
+
+    // Step active `MatildaTarget` marks (`MatildaTarget.cs:29-62`); despawn all
+    // marks immediately when Brofessional is no longer the active bro.
+    if !is_brofessional {
+        for (te, _, _) in &mut matilda_targets {
+            commands.entity(te).try_despawn();
+        }
+        return;
+    }
+
+    for (te, mut mt, mut ttf) in &mut matilda_targets {
+        if let Ok((_, mook, extra, mtf)) = mooks.get(mt.victim) {
+            if !mook.alive {
+                commands.entity(te).try_despawn();
+                continue;
+            }
+            let mfeet = mtf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
+            ttf.translation.x = mfeet.x;
+            ttf.translation.y = mfeet.y + 8.0;
+            mt.delay -= dt;
+            if mt.delay <= 0.0 {
+                let hit_pos = mfeet + Vec2::new(0.0, 8.0);
+                spawn_strike(
+                    &mut commands,
+                    "matilda_shot",
+                    hit_pos,
+                    Vec2::splat(6.0),
+                    MATILDA_UNIT_DAMAGE,
+                    1,
+                    Vec2::new(MATILDA_FORCE_X * mt.dir, MATILDA_FORCE_Y),
+                );
+                emit_vfx(
+                    &mut fb.vfx,
+                    VfxEvent::WhitePop {
+                        pos: hit_pos + Vec2::new(0.0, 2.0),
+                    },
+                );
+                emit_sfx(&mut fb.sfx, Sfx::Sniper);
+                mt.shots_left = mt.shots_left.saturating_sub(1);
+                let cur_hp = extra.map(|e| e.hp).unwrap_or(1);
+                if cur_hp > MATILDA_UNIT_DAMAGE && mt.shots_left > 0 {
+                    mt.delay = MATILDA_FOLLOWUP_MIN
+                        + next_unit(&mut matilda_rng)
+                            * (MATILDA_FOLLOWUP_MAX - MATILDA_FOLLOWUP_MIN);
+                } else {
+                    commands.entity(te).try_despawn();
+                }
+            }
+        } else if let Ok((_, cage, ctf)) = cages.get(mt.victim) {
+            if cage.broken {
+                commands.entity(te).try_despawn();
+                continue;
+            }
+            let cpos = ctf.translation.truncate();
+            ttf.translation.x = cpos.x;
+            ttf.translation.y = cpos.y;
+            mt.delay -= dt;
+            if mt.delay <= 0.0 {
+                spawn_strike(
+                    &mut commands,
+                    "matilda_obj",
+                    cpos,
+                    Vec2::splat(8.0),
+                    MATILDA_OBJECT_DAMAGE,
+                    1,
+                    Vec2::ZERO,
+                );
+                emit_vfx(
+                    &mut fb.vfx,
+                    VfxEvent::WhitePop {
+                        pos: cpos + Vec2::new(0.0, 2.0),
+                    },
+                );
+                emit_vfx(
+                    &mut fb.vfx,
+                    VfxEvent::BarrelSparks {
+                        pos: cpos + Vec2::new(0.0, 2.0),
+                    },
+                );
+                emit_sfx(&mut fb.sfx, Sfx::Sniper);
+                commands.entity(te).try_despawn();
+            }
+        } else {
+            commands.entity(te).try_despawn();
         }
     }
 }

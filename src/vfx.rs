@@ -65,6 +65,7 @@ pub struct VfxSprites {
     pub brobocop_targeting: Handle<Image>,
     pub revive_blast: Handle<Image>,
     pub demolition_freeze_puff: Handle<Image>,
+    pub targetting_wave: Handle<Image>,
     pub muzzle_flash: Handle<Image>,
     pub exclamation: Handle<Image>,
 }
@@ -139,6 +140,7 @@ impl VfxSprites {
                 images,
                 &explosion_small,
             ),
+            targetting_wave: load_opt("vfx/targetting_wave.rgba", images, &explosion_small),
             muzzle_flash: load("vfx/muzzle_flash.rgba", images),
             exclamation: load("vfx/exclamation.rgba", images),
         }
@@ -585,6 +587,13 @@ pub enum VfxEvent {
     FreezeSpreadPuff {
         pos: Vec2,
     },
+    /// `MatildaTargettingWave` cell wave (`TargettingWaveEffect`,
+    /// 16×64, 32 frames @ `0.011 s`, `rotateExplosionSprite = 1`).
+    TargettingWavePuff {
+        pos: Vec2,
+        dir_col: i32,
+        dir_row: i32,
+    },
     /// Standalone arcing smoke-plume burst (`EffectsController.CreatePlumes`,
     /// e.g. `RemoteControlExplosiveCar.MakeEffects`: 5 plumes @ `360 px/s`).
     Plumes {
@@ -811,6 +820,41 @@ pub fn spawn_vfx(
                         start_frame: 0,
                         frames: 8,
                         frame_time: 0.045,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel: Vec2::ZERO,
+                    },
+                ));
+            }
+            VfxEvent::TargettingWavePuff {
+                pos,
+                dir_col,
+                dir_row,
+            } => {
+                let angle = if dir_row < 0 {
+                    std::f32::consts::PI
+                } else if dir_col > 0 {
+                    -std::f32::consts::FRAC_PI_2
+                } else if dir_col < 0 {
+                    std::f32::consts::FRAC_PI_2
+                } else {
+                    0.0
+                };
+                commands.spawn((
+                    Sprite {
+                        image: sprites.targetting_wave.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 16.0, 64.0)),
+                        custom_size: Some(Vec2::new(16.0, 64.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 1.9))
+                        .with_rotation(Quat::from_rotation_z(angle)),
+                    AnimatedVfx {
+                        frame_w: 16.0,
+                        frame_h: 64.0,
+                        start_frame: 0,
+                        frames: 32,
+                        frame_time: 0.011,
                         delay: 0.0,
                         elapsed: 0.0,
                         vel: Vec2::ZERO,
@@ -2573,6 +2617,7 @@ mod tests {
             brobocop_targeting: Handle::default(),
             revive_blast: Handle::default(),
             demolition_freeze_puff: Handle::default(),
+            targetting_wave: Handle::default(),
             muzzle_flash: Handle::default(),
             exclamation: Handle::default(),
         }

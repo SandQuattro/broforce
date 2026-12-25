@@ -129,6 +129,7 @@ def extract_shared_textures(app_path: Path) -> None:
         "Hologram BG": "vfx/hologram_bg.rgba",
         "puff_ReviveBlast": "vfx/revive_blast.rgba",
         "DemolitionSpecialSpread": "vfx/demolition_freeze_puff.rgba",
+        "TargettingWaveEffect": "vfx/targetting_wave.rgba",
         "boondockbro_murphy_anim": "bros/15_murphy_body.rgba",
         "boondockbro_leeroy_gun_anim": "bros/15_connolly_gun.rgba",
     }

@@ -27,7 +27,6 @@ pub enum BroSpecialKind {
     ChainsawRampage,
     BulletReturnZone,
     SummonTwinBro,
-    FlameWall,
     SomersaultRocket,
     SpyGadgets,
     JetpackBlastOff,
@@ -55,7 +54,6 @@ pub fn special_kind(def: &BroDef) -> BroSpecialKind {
         13 => BroSpecialKind::ChainsawRampage,             // Ash: Chainsaw Rampage
         14 => BroSpecialKind::BulletReturnZone, // Anderbro (Nebro): Reflect enemy bullets
         15 => BroSpecialKind::SummonTwinBro,    // Boondock: Billy Connolly twin burst
-        29 => BroSpecialKind::FlameWall,        // The Brofessional
         22 => BroSpecialKind::SomersaultRocket, // Cherry Broling: Flip + RocketGrenade
         25 => BroSpecialKind::SpyGadgets,       // DoubleBroSeven: 4 cycling gadgets
         27 => BroSpecialKind::JetpackBlastOff,  // Brocketeer: Jetpack + FlameWall
@@ -2360,31 +2358,6 @@ pub(super) fn execute_special_release(
                         commands, sprites, fb, new_pos, sign,
                     ) {
                         player.special_ammo = player.special_ammo.saturating_add(1);
-                    }
-                }
-                BroSpecialKind::FlameWall => {
-                    // The Brofessional (29): marching FlameWallExplosion!
-                    emit_sfx(&mut fb.sfx, Sfx::Flame);
-                    emit_vfx(
-                        &mut fb.vfx,
-                        VfxEvent::MuzzleFlash {
-                            pos: origin,
-                            facing: sign,
-                        },
-                    );
-                    for step in 1..=5 {
-                        commands.spawn((
-                            DelayExplosion {
-                                timer: 0.08 * step as f32,
-                                radius: 34.0,
-                                damage: 22,
-                            },
-                            Transform::from_xyz(
-                                new_pos.x + sign * (24.0 * step as f32),
-                                new_pos.y + 6.0,
-                                0.0,
-                            ),
-                        ));
                     }
                 }
                 BroSpecialKind::SomersaultRocket => {
