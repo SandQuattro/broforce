@@ -27,7 +27,6 @@ pub enum BroSpecialKind {
     ChainsawRampage,
     BulletReturnZone,
     SummonTwinBro,
-    Chakram,
 }
 
 pub fn special_kind(def: &BroDef) -> BroSpecialKind {
@@ -50,7 +49,6 @@ pub fn special_kind(def: &BroDef) -> BroSpecialKind {
         13 => BroSpecialKind::ChainsawRampage,   // Ash: Chainsaw Rampage
         14 => BroSpecialKind::BulletReturnZone,  // Anderbro (Nebro): Reflect enemy bullets
         15 => BroSpecialKind::SummonTwinBro,     // Boondock: Billy Connolly twin burst
-        35 => BroSpecialKind::Chakram,           // Xebro: Chakram boomerang
         _ => BroSpecialKind::Grenade,
     }
 }
@@ -2263,9 +2261,6 @@ pub(super) fn execute_special_release(
                     ) {
                         player.special_ammo = player.special_ammo.saturating_add(1);
                     }
-                }
-                BroSpecialKind::Chakram => {
-                    // Handled by `bros::xebro::run_special` (`Xebro.cs:465-490`).
                 }
                 BroSpecialKind::Grenade => {
                     if def.id == 0 {

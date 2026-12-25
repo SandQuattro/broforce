@@ -1154,6 +1154,16 @@ fn flush_burn_blocks(
     }
 }
 
+fn flame_wall_owned_by(params: &FlameWallParams, active_bro_id: usize) -> bool {
+    match params.effect {
+        FloodEffect::Fire if params.burn_ground => active_bro_id == 18,
+        FloodEffect::Fire => matches!(active_bro_id, 25 | 27),
+        FloodEffect::Blast | FloodEffect::Freeze => active_bro_id == 36,
+        FloodEffect::HolyWater => active_bro_id == 39,
+        FloodEffect::Mark => active_bro_id == 29,
+    }
+}
+
 /// Steps all active [`FlameWallExplosion`] flood-fill waves and [`MatildaTarget`] marks.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_flame_walls(
@@ -1222,7 +1232,8 @@ pub fn update_flame_walls(
         return;
     }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
-    let active_bro_id = env.active_bro.as_deref().map(|a| a.0.id).unwrap_or(0);
+    let active_bro_opt = env.active_bro.as_deref().map(|a| a.0.id);
+    let active_bro_id = active_bro_opt.unwrap_or(0);
     let is_brofessional = env.owner_is(29);
     let vfx_sprites = env.vfx_sprites.as_deref();
     let fb = &mut env.fb;
@@ -1232,6 +1243,11 @@ pub fn update_flame_walls(
         .collect();
 
     for (entity, mut wall) in &mut walls {
+        if active_bro_opt.is_some_and(|id| !flame_wall_owned_by(wall.params, id)) {
+            despawn_puddle_visuals(&mut commands, &mut wall);
+            commands.entity(entity).try_despawn();
+            continue;
+        }
         let is_holy = wall.params.effect == FloodEffect::HolyWater;
         if !wall.initialized {
             wall.initialized = true;

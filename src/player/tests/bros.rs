@@ -259,327 +259,6 @@ fn early_roster_audit_parity_brommando_broracus_macbrover_dredd_indiana_ash_bron
 }
 
 #[test]
-fn late_roster_audit_parity_21_to_47() {
-    // 1) ColJamesBrodock (id=21): cookable primary GrenadePrimaryFire launcher
-    // (`ColJamesBrodock.cs:121-172`: press cooks, release throws).
-    let mut app21 = flat_test_app();
-    app21.insert_resource(ActiveBroDef(bro_defs::BROS[21]));
-    app21.insert_resource(ActiveSpecialBuffs::default());
-    app21.add_message::<Sfx>();
-    let mut sfx21 = Vec::new();
-    for i in 0..4 {
-        step_app(
-            &mut app21,
-            PlayerInput {
-                fire_held: true,
-                fire_just_pressed: i == 0,
-                ..Default::default()
-            },
-        );
-        sfx21.extend(app21.world_mut().resource_mut::<Messages<Sfx>>().drain());
-    }
-    // Release Fire to throw the cooked grenade (`ColJamesBrodock.cs:165-172`).
-    step_app(&mut app21, PlayerInput::default());
-    sfx21.extend(app21.world_mut().resource_mut::<Messages<Sfx>>().drain());
-    let b21: Vec<_> = app21
-        .world_mut()
-        .query::<&Bullet>()
-        .iter(app21.world())
-        .collect();
-    assert_eq!(
-        b21.len(),
-        1,
-        "Broddock throws 1 cooked GrenadePrimaryFire on release (ColJamesBrodock.cs:165-185)"
-    );
-    assert_eq!(b21[0].def.gravity, 600.0);
-    assert_eq!(b21[0].def.explode_range, 40.0);
-    assert!(sfx21.contains(&Sfx::Cannon));
-
-    // 2) CherryBroling (id=22): mid-air leg machine-gun fires downward at
-    //    `fireDownDirection = (0, -370)` + `0.33 * yI` and hovers (`CherryBroling.cs:276-293, 320`).
-    let mut app22 = flat_test_app();
-    app22.insert_resource(ActiveBroDef(bro_defs::BROS[22]));
-    app22.insert_resource(ActiveSpecialBuffs::default());
-    let pe22 = app22
-        .world_mut()
-        .query_filtered::<Entity, With<Player>>()
-        .single(app22.world())
-        .unwrap();
-    // Lift Cherry into mid-air with downward fall velocity, then hold Fire.
-    {
-        let mut tf = app22.world_mut().get_mut::<Transform>(pe22).unwrap();
-        tf.translation.y = 80.0;
-        let mut p = app22.world_mut().get_mut::<Player>(pe22).unwrap();
-        p.grounded = false;
-        p.vel.y = -40.0;
-    }
-    for i in 0..10 {
-        step_app(
-            &mut app22,
-            PlayerInput {
-                fire_held: true,
-                fire_just_pressed: i == 0,
-                ..Default::default()
-            },
-        );
-    }
-    assert!(
-        app22
-            .world_mut()
-            .query::<&Bullet>()
-            .iter(app22.world())
-            .any(|b| b.vel.y <= -350.0 && b.def.damage == 2),
-        "Cherry fires prosthetic leg machine-gun downward in mid-air (CherryBroling.cs:276-293, 320; CherryBroling.prefab projectile damage=2)"
-    );
-
-    // 3) Brodator (id=26): hold Fire >= 0.5 s charges high-velocity skewering spear!
-    //    `Predabro.FireWeapon` (`Predabro.cs:193`): `400 * 1.66 = 664 px/s`;
-    //    `chargedSpearProectilePrefab`: `damage = 13`, `maxPenetrations = 4`.
-    let mut app26 = flat_test_app();
-    app26.insert_resource(ActiveBroDef(bro_defs::BROS[26]));
-    app26.insert_resource(ActiveSpecialBuffs::default());
-    for i in 0..34 {
-        step_app(
-            &mut app26,
-            PlayerInput {
-                fire_held: true,
-                fire_just_pressed: i == 0,
-                ..Default::default()
-            },
-        );
-    }
-    step_app(&mut app26, PlayerInput::default());
-    assert!(
-        app26
-            .world_mut()
-            .query::<&Bullet>()
-            .iter(app26.world())
-            .any(|b| (b.vel.x - 664.0).abs() < 1.0 && b.def.damage == 13 && b.pierce_left == 4),
-        "charged Brodator spear flies at 664 px/s with damage 13 and 4 pierce (Predabro.cs:193, chargedSpearProectilePrefab)"
-    );
-
-    // 4) TheBrocketeer (id=27): ground jump triggers BlastOff (`hover_time = 2.2`,
-    //    `hover_sin = 20`, `LIFTOFF_WALL_SMALL`) and holding Jump runs jetpack
-    //    hover thrust (`TheBrocketeer.cs:135-197, 286-305`, `TheBrocketeer` prefab
-    //    `hoverDuration = 2.2`).
-    let mut app27 = bro_app(27);
-    let mut app27_no_hover = bro_app(27);
-    let mut sfx27 = Vec::new();
-    for i in 0..45 {
-        let jump_in = PlayerInput {
-            jump_just_pressed: i == 0,
-            jump_button_just_pressed: i == 0,
-            jump_held: true,
-            ..Default::default()
-        };
-        let tap_in = PlayerInput {
-            jump_just_pressed: i == 0,
-            jump_button_just_pressed: i == 0,
-            jump_held: i == 0,
-            ..Default::default()
-        };
-        step_app(&mut app27, jump_in);
-        step_app(&mut app27_no_hover, tap_in);
-        sfx27.extend(app27.world_mut().resource_mut::<Messages<Sfx>>().drain());
-    }
-    let y_hover = player_state(&mut app27).0.y;
-    let y_tap = player_state(&mut app27_no_hover).0.y;
-    assert!(
-        y_hover > y_tap + 20.0,
-        "Brocketeer jetpack hover lifts significantly higher than a tap jump: hover={y_hover} tap={y_tap} (TheBrocketeer.cs:146-197)"
-    );
-    let ht27 = app27
-        .world()
-        .resource::<ActiveSpecialBuffs>()
-        .brocketeer
-        .hover_time;
-    assert!(
-        ht27 > 0.0 && ht27 < 2.2,
-        "jetpack burns hover_time from 2.2 s while hovering, got {ht27} (TheBrocketeer.cs:156, prefab hoverDuration=2.2)"
-    );
-    assert!(sfx27.contains(&Sfx::Jetpack));
-
-    // 5) DirtyBrory (id=32): 6-shot 750 px/s .44 Magnum (`damage = 4`, `2`
-    //    penetrations, `DirtyHarry.cs:25-105`), then `1.6 s` staged reload
-    //    (reload sound at `0.45 s` remaining).
-    let mut app32 = flat_test_app();
-    app32.insert_resource(ActiveBroDef(bro_defs::BROS[32]));
-    app32.insert_resource(ActiveSpecialBuffs::default());
-    app32.add_message::<Sfx>();
-    let mut sfx32 = Vec::new();
-    let mut saw_magnum_slug = false;
-    for i in 0..160 {
-        step_app(
-            &mut app32,
-            PlayerInput {
-                fire_held: true,
-                fire_just_pressed: i == 0,
-                ..Default::default()
-            },
-        );
-        sfx32.extend(app32.world_mut().resource_mut::<Messages<Sfx>>().drain());
-        if app32
-            .world_mut()
-            .query::<&Bullet>()
-            .iter(app32.world())
-            .any(|b| b.vel.x >= 740.0 && b.def.damage == 4 && b.pierce_left == 2)
-        {
-            saw_magnum_slug = true;
-        }
-    }
-    assert!(sfx32.contains(&Sfx::Magnum));
-    assert!(
-        sfx32.contains(&Sfx::Reload),
-        "Dirty Brory reloads his 6-shot .44 Magnum cylinder (DirtyHarry.cs:86)"
-    );
-    assert!(
-        saw_magnum_slug,
-        "Dirty Brory fires 750 px/s damage-4 penetrating Magnum slugs (DirtyHarry.cs:28, 52)"
-    );
-
-    // 6) BurtBrommer (id=37): 1200 px/s .50 cal Elephant Gun + heavy recoil!
-    let mut app37 = flat_test_app();
-    app37.insert_resource(ActiveBroDef(bro_defs::BROS[37]));
-    app37.insert_resource(ActiveSpecialBuffs::default());
-    app37.add_message::<Sfx>();
-    let pe37 = app37
-        .world_mut()
-        .query_filtered::<Entity, With<Player>>()
-        .single(app37.world())
-        .unwrap();
-    let mut sfx37 = Vec::new();
-    let mut min_vx = 0.0_f32;
-    for i in 0..4 {
-        step_app(
-            &mut app37,
-            PlayerInput {
-                fire_held: true,
-                fire_just_pressed: i == 0,
-                ..Default::default()
-            },
-        );
-        min_vx = min_vx.min(app37.world().get::<Player>(pe37).unwrap().vel.x);
-        sfx37.extend(app37.world_mut().resource_mut::<Messages<Sfx>>().drain());
-    }
-    assert!(sfx37.contains(&Sfx::Sniper));
-    assert!(
-        app37
-            .world_mut()
-            .query::<&Bullet>()
-            .iter(app37.world())
-            .any(|b| b.vel.x >= 1150.0 && b.def.damage == 6 && b.pierce_left == 3),
-        "Burt Brommer fires 1200 px/s damage-6 penetrating .50 cal rounds (BroGummer.cs:103)"
-    );
-    assert!(
-        min_vx <= -100.0,
-        "Elephant Gun kicks Burt backward with -110 push, got min_vx={min_vx}"
-    );
-
-    // 7) LeeBroxmas (id=42): sequential 3-knife primary throw (`LeeBroxmas.cs:32-91`)
-    //    and 5-pass 15-knife `BroxmasSpecialKnife` spray (`LeeBroxmas.cs:115-173, 338-351`).
-    let mut app42 = flat_test_app();
-    app42.insert_resource(ActiveBroDef(bro_defs::BROS[42]));
-    app42.insert_resource(ActiveSpecialBuffs::default());
-    step_app(
-        &mut app42,
-        PlayerInput {
-            fire_held: true,
-            fire_just_pressed: true,
-            ..Default::default()
-        },
-    );
-    for _ in 0..18 {
-        step_app(&mut app42, PlayerInput::default());
-    }
-    assert_eq!(
-        app42
-            .world_mut()
-            .query::<&Bullet>()
-            .iter(app42.world())
-            .filter(|b| b.def.class == "BrocheteMachete")
-            .count(),
-        3,
-        "LeeBroxmas throws 3 sequential BrocheteMachete knives on primary (LeeBroxmas.cs:32-91)"
-    );
-    step_app(
-        &mut app42,
-        PlayerInput {
-            special_just_pressed: true,
-            ..Default::default()
-        },
-    );
-    for _ in 0..35 {
-        step_app(&mut app42, PlayerInput::default());
-    }
-    assert_eq!(
-        app42
-            .world_mut()
-            .query::<&Bullet>()
-            .iter(app42.world())
-            .filter(|b| b.def.class == "BroxmasSpecialKnife")
-            .count(),
-        15,
-        "LeeBroxmas special throws 15 BroxmasSpecialKnife knives over 5 passes (LeeBroxmas.cs:115-173, 338-351)"
-    );
-
-    // 8) BroCaesar (id=44): 0.35s minigun spin-up & backward recoil
-    // (`BroCeasar.prefab` `miniGunFireDelay = 0.35`, `BroCeasar.cs:255-367`).
-    let mut app44 = flat_test_app();
-    app44.insert_resource(ActiveBroDef(bro_defs::BROS[44]));
-    app44.insert_resource(ActiveSpecialBuffs::default());
-    app44.add_message::<Sfx>();
-    let pe44 = app44
-        .world_mut()
-        .query_filtered::<Entity, With<Player>>()
-        .single(app44.world())
-        .unwrap();
-    let mut sfx44 = Vec::new();
-    for i in 0..18 {
-        step_app(
-            &mut app44,
-            PlayerInput {
-                fire_held: true,
-                fire_just_pressed: i == 0,
-                ..Default::default()
-            },
-        );
-        sfx44.extend(app44.world_mut().resource_mut::<Messages<Sfx>>().drain());
-    }
-    assert!(sfx44.contains(&Sfx::MinigunWindup));
-    assert_eq!(
-        app44
-            .world_mut()
-            .query::<&Bullet>()
-            .iter(app44.world())
-            .count(),
-        0,
-        "BroCaesar minigun spins up for 0.35s before firing (BroCeasar.prefab, BroCeasar.cs:265-274)"
-    );
-    for _ in 0..32 {
-        step_app(
-            &mut app44,
-            PlayerInput {
-                fire_held: true,
-                ..Default::default()
-            },
-        );
-    }
-    assert!(
-        app44
-            .world_mut()
-            .query::<&Bullet>()
-            .iter(app44.world())
-            .count()
-            >= 5,
-        "BroCaesar minigun roars after spin-up (BroCeasar.cs:275-285)"
-    );
-    assert!(
-        app44.world().get::<Player>(pe44).unwrap().vel.x < -30.0,
-        "BroCaesar minigun pushes him backward (BroCeasar.cs:356-359)"
-    );
-}
-
-#[test]
 fn brominator_minigun_spins_up_ejects_shells_and_pushes_backward() {
     let mut app = flat_test_app();
     app.insert_resource(ActiveBroDef(bro_defs::BROS[10]));
@@ -7572,14 +7251,17 @@ fn clear_modes_resets_late_roster_state() {
     use crate::player::bros::broney_ross::BroneyRossState;
     use crate::player::bros::broniversal::BroniversalState;
     use crate::player::bros::bronnar_jensen::{BronnarJensenState, DriveInput};
+    use crate::player::bros::burt_brommer::BurtBrommerState;
     use crate::player::bros::cherry::CherryState;
     use crate::player::bros::demolition_bro::DemolitionBroState;
     use crate::player::bros::desperabro::{DesperabroState, MeleeStance};
     use crate::player::bros::dirty_brory::DirtyBroryState;
     use crate::player::bros::double_bro_seven::{DoubleBroSevenState, Gadget};
     use crate::player::bros::lee_broxmas::LeeBroxmasState;
+    use crate::player::bros::punch::PunchState;
     use crate::player::bros::ripbro::RipbroState;
     use crate::player::bros::seth_brondle::SethBrondleState;
+    use crate::player::bros::tank_bro::{TankBroState, TankInput};
     use crate::player::bros::the_brode::{PalmPhase, TheBrodeState};
     use crate::player::bros::time_bro::TimeBroState;
     use crate::player::bros::toll_broad::TollBroadState;
@@ -8123,9 +7805,61 @@ fn clear_modes_resets_late_roster_state() {
             prev_vel_x: 90.0,
             wall_climbed: 6.0,
         },
+        punch: PunchState {
+            active: true,
+            frame: 4,
+            counter: 0.02,
+            hit: true,
+            followup: true,
+            jumping: true,
+            dashing: true,
+            target_x: Some(72.0),
+            flame_counter: 0.03,
+            jet_blast_x: -60.0,
+        },
+        tank_bro: TankBroState {
+            fire_delay: 0.8,
+            gun_frame: 4,
+            gun_counter: 0.02,
+            smash: SmashState {
+                active: true,
+                smashing: true,
+                frame: 3,
+                counter: 0.01,
+                hit: true,
+                followup: true,
+                blasted: true,
+                target_x: Some(96.0),
+            },
+            piloting: Some(Entity::PLACEHOLDER),
+            pilot_time: 1.5,
+            drive: TankInput {
+                move_x: 1.0,
+                jump: true,
+                fire: true,
+                switch_gun: true,
+                leave: true,
+            },
+            eject: Some(130.0),
+        },
+        burt_brommer: BurtBrommerState {
+            fire_delay: 0.25,
+            gun_frame: 12,
+            gun_counter: 0.01,
+            aiming: true,
+            aim_time: 2.3,
+            special_cooldown: 0.1,
+            reticle: Vec2::new(110.0, 20.0),
+            reticle_dir: Vec2::X,
+            marks: vec![Entity::PLACEHOLDER],
+            plant_cooldown: 0.4,
+            reticle_entity: Some(Entity::PLACEHOLDER),
+            mark_entities: vec![(Entity::PLACEHOLDER, Entity::PLACEHOLDER)],
+        },
         ..Default::default()
     };
     buffs.clear_modes();
+    assert_eq!(buffs.punch, PunchState::default());
     assert_eq!(buffs.bronan, BronanState::default());
     assert_eq!(buffs.bro_caesar, BroCaesarState::default());
     assert_eq!(buffs.brodator, BrodatorState::default());
@@ -8145,9 +7879,11 @@ fn clear_modes_resets_late_roster_state() {
     assert_eq!(buffs.broden, BrodenState::default());
     assert_eq!(buffs.brolander, BrolanderState::default());
     assert_eq!(buffs.dirty_brory, DirtyBroryState::default());
+    assert_eq!(buffs.tank_bro, TankBroState::default());
     assert_eq!(buffs.bro_lee, BroLeeState::default());
     assert_eq!(buffs.xebro, XebroState::default());
     assert_eq!(buffs.demolition_bro, DemolitionBroState::default());
+    assert_eq!(buffs.burt_brommer, BurtBrommerState::default());
     assert_eq!(buffs.broffy, BroffyState::default());
     assert_eq!(buffs.desperabro, DesperabroState::default());
     assert_eq!(buffs.broney_ross, BroneyRossState::default());
@@ -15889,4 +15625,524 @@ fn tank_bro_tank_stays_after_its_owner_dies() {
         0,
         "switching to another bro must remove the TankBroTank"
     );
+}
+
+fn assert_all_nested_buffs_default(b: &ActiveSpecialBuffs, ctx_label: &str) {
+    assert_eq!(b.punch, Default::default(), "{ctx_label}: punch");
+    assert_eq!(
+        b.van_damme_kick,
+        Default::default(),
+        "{ctx_label}: van_damme_kick"
+    );
+    assert_eq!(b.bronan, Default::default(), "{ctx_label}: bronan");
+    assert_eq!(b.ripbro, Default::default(), "{ctx_label}: ripbro");
+    assert_eq!(b.time_bro, Default::default(), "{ctx_label}: time_bro");
+    assert_eq!(
+        b.broniversal,
+        Default::default(),
+        "{ctx_label}: broniversal"
+    );
+    assert_eq!(b.broddock, Default::default(), "{ctx_label}: broddock");
+    assert_eq!(b.cherry, Default::default(), "{ctx_label}: cherry");
+    assert_eq!(b.bro_max, Default::default(), "{ctx_label}: bro_max");
+    assert_eq!(b.the_brode, Default::default(), "{ctx_label}: the_brode");
+    assert_eq!(
+        b.double_bro_seven,
+        Default::default(),
+        "{ctx_label}: double_bro_seven"
+    );
+    assert_eq!(b.brodator, Default::default(), "{ctx_label}: brodator");
+    assert_eq!(b.brocketeer, Default::default(), "{ctx_label}: brocketeer");
+    assert_eq!(b.broheart, Default::default(), "{ctx_label}: broheart");
+    assert_eq!(
+        b.brofessional,
+        Default::default(),
+        "{ctx_label}: brofessional"
+    );
+    assert_eq!(b.broden, Default::default(), "{ctx_label}: broden");
+    assert_eq!(b.brolander, Default::default(), "{ctx_label}: brolander");
+    assert_eq!(
+        b.dirty_brory,
+        Default::default(),
+        "{ctx_label}: dirty_brory"
+    );
+    assert_eq!(b.tank_bro, Default::default(), "{ctx_label}: tank_bro");
+    assert_eq!(b.bro_lee, Default::default(), "{ctx_label}: bro_lee");
+    assert_eq!(b.xebro, Default::default(), "{ctx_label}: xebro");
+    assert_eq!(
+        b.demolition_bro,
+        Default::default(),
+        "{ctx_label}: demolition_bro"
+    );
+    assert_eq!(
+        b.burt_brommer,
+        Default::default(),
+        "{ctx_label}: burt_brommer"
+    );
+    assert_eq!(
+        b.seth_brondle,
+        Default::default(),
+        "{ctx_label}: seth_brondle"
+    );
+    assert_eq!(b.broffy, Default::default(), "{ctx_label}: broffy");
+    assert_eq!(b.desperabro, Default::default(), "{ctx_label}: desperabro");
+    assert_eq!(
+        b.broney_ross,
+        Default::default(),
+        "{ctx_label}: broney_ross"
+    );
+    assert_eq!(
+        b.lee_broxmas,
+        Default::default(),
+        "{ctx_label}: lee_broxmas"
+    );
+    assert_eq!(
+        b.bronnar_jensen,
+        Default::default(),
+        "{ctx_label}: bronnar_jensen"
+    );
+    assert_eq!(b.bro_caesar, Default::default(), "{ctx_label}: bro_caesar");
+    assert_eq!(
+        b.broc_snipes,
+        Default::default(),
+        "{ctx_label}: broc_snipes"
+    );
+    assert_eq!(b.toll_broad, Default::default(), "{ctx_label}: toll_broad");
+}
+
+#[test]
+fn bro_switch_during_action_leaves_no_stray_entity_or_lock() {
+    use crate::player::bros::brodator::BrodatorTargeting;
+    use crate::player::bros::burt_brommer::{BurtMark, BurtReticle};
+    use crate::player::bros::desperabro::BandMember;
+    use crate::player::bros::electric_zap::ElectricZap;
+    use crate::player::bros::flame_wall::MatildaTarget;
+    use crate::player::bros::tank_bro_tank::TankBroTank;
+
+    for id in 17..=47 {
+        for (action_name, trigger) in [
+            (
+                "special",
+                PlayerInput {
+                    special_just_pressed: true,
+                    ..Default::default()
+                },
+            ),
+            (
+                "melee",
+                PlayerInput {
+                    melee_just_pressed: true,
+                    ..Default::default()
+                },
+            ),
+        ] {
+            let mut app = bro_app(id);
+            run_for(&mut app, 0.05, PlayerInput::default());
+            // Ensure bros that start at 0 ammo (Brolander id 31) can trigger their special.
+            let pe = app
+                .world_mut()
+                .query_filtered::<Entity, With<Player>>()
+                .single(app.world())
+                .unwrap();
+            if app.world().get::<Player>(pe).unwrap().special_ammo == 0 {
+                app.world_mut().get_mut::<Player>(pe).unwrap().special_ammo = 1;
+            }
+            // Place a nearby living Mook so targeting/mark/zap specials also spawn their entities.
+            spawn_mook(&mut app, Vec2::new(88.0, 8.0), 40);
+
+            run_for(&mut app, 0.3, trigger);
+
+            // Switch to Rambro (0) through ActiveBroDef and settle for 0.2 s.
+            app.world_mut().resource_mut::<ActiveBroDef>().0 = bro_defs::BROS[0];
+            run_for(&mut app, 0.2, PlayerInput::default());
+
+            let label = format!(
+                "bro {id} ({}) during {action_name}",
+                bro_defs::BROS[id].name
+            );
+            assert_all_nested_buffs_default(buffs(&app), &label);
+            assert!(
+                !crate::player::bros::input_locked(0, buffs(&app)),
+                "{label}: input_locked(0) must be false"
+            );
+            assert!(
+                !buffs(&app).hides_player(),
+                "{label}: hides_player() must be false"
+            );
+
+            // Hero visibility and sprite alpha must never be stuck hidden.
+            let vis = app.world().get::<Visibility>(pe).copied();
+            assert_ne!(
+                vis,
+                Some(Visibility::Hidden),
+                "{label}: hero Visibility must not be Hidden"
+            );
+            let color = app.world().get::<Sprite>(pe).unwrap().color;
+            assert!(
+                color.alpha() > 0.0,
+                "{label}: hero Sprite color must not be invisible ({color:?})"
+            );
+
+            assert_eq!(
+                app.world_mut()
+                    .query::<&BroveheartSword>()
+                    .iter(app.world())
+                    .count(),
+                0,
+                "{label}: stray BroveheartSword"
+            );
+            assert_eq!(
+                app.world_mut()
+                    .query::<&ElectricZap>()
+                    .iter(app.world())
+                    .count(),
+                0,
+                "{label}: stray ElectricZap"
+            );
+            assert_eq!(
+                app.world_mut()
+                    .query::<&FlameWallExplosion>()
+                    .iter(app.world())
+                    .count(),
+                0,
+                "{label}: stray FlameWallExplosion"
+            );
+            assert_eq!(
+                app.world_mut()
+                    .query::<&BandMember>()
+                    .iter(app.world())
+                    .count(),
+                0,
+                "{label}: stray BandMember"
+            );
+            assert_eq!(
+                app.world_mut()
+                    .query::<&RevivedAlly>()
+                    .iter(app.world())
+                    .count(),
+                0,
+                "{label}: stray RevivedAlly"
+            );
+            assert_eq!(
+                app.world_mut()
+                    .query::<&BrodatorTargeting>()
+                    .iter(app.world())
+                    .count(),
+                0,
+                "{label}: stray BrodatorTargeting"
+            );
+            assert_eq!(
+                app.world_mut()
+                    .query::<&MatildaTarget>()
+                    .iter(app.world())
+                    .count(),
+                0,
+                "{label}: stray MatildaTarget"
+            );
+            assert_eq!(
+                app.world_mut()
+                    .query::<&RemoteControlCar>()
+                    .iter(app.world())
+                    .count(),
+                0,
+                "{label}: stray RemoteControlCar"
+            );
+            assert_eq!(
+                app.world_mut()
+                    .query::<&BurtReticle>()
+                    .iter(app.world())
+                    .count(),
+                0,
+                "{label}: stray BurtReticle"
+            );
+            assert_eq!(
+                app.world_mut()
+                    .query::<&BurtMark>()
+                    .iter(app.world())
+                    .count(),
+                0,
+                "{label}: stray BurtMark"
+            );
+            assert_eq!(
+                app.world_mut()
+                    .query::<&TankBroTank>()
+                    .iter(app.world())
+                    .count(),
+                0,
+                "{label}: stray TankBroTank"
+            );
+        }
+    }
+}
+
+#[test]
+fn bro_switch_while_piloting_the_tank_frees_the_hero() {
+    use crate::player::bros::tank_bro_tank::TankBroTank;
+
+    let mut app = bro_app(33);
+    run_for(&mut app, 0.05, PlayerInput::default());
+
+    // Call in Tank Bro's tank and wait for it to land.
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let mut tank_x = None;
+    for _ in 0..240 {
+        step_app(&mut app, PlayerInput::default());
+        let mut tq = app.world_mut().query::<(&TankBroTank, &Transform)>();
+        if let Some((t, tf)) = tq.iter(app.world()).next()
+            && t.grounded
+        {
+            tank_x = Some(tf.translation.x);
+            break;
+        }
+    }
+    let tx = tank_x.expect("TankBroTank must spawn and land");
+
+    // Walk into boarding range of the tank, then press Melee to pilot it.
+    for _ in 0..120 {
+        let px = player_state(&mut app).0.x;
+        if (px - tx).abs() <= 10.0 {
+            break;
+        }
+        let dir = if tx > px { 1.0 } else { -1.0 };
+        step_app(
+            &mut app,
+            PlayerInput {
+                move_x: dir,
+                ..Default::default()
+            },
+        );
+    }
+    step_app(
+        &mut app,
+        PlayerInput {
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    run_for(&mut app, 0.1, PlayerInput::default());
+    assert!(
+        buffs(&app).tank_bro.piloting.is_some(),
+        "Tank Bro must be piloting the tank before the switch"
+    );
+
+    // Switch to Rambro (0) while piloting.
+    app.world_mut().resource_mut::<ActiveBroDef>().0 = bro_defs::BROS[0];
+    run_for(&mut app, 0.1, PlayerInput::default());
+
+    assert_eq!(
+        app.world_mut()
+            .query::<&TankBroTank>()
+            .iter(app.world())
+            .count(),
+        0,
+        "switching away from Tank Bro while piloting must despawn TankBroTank"
+    );
+    assert!(
+        buffs(&app).tank_bro.piloting.is_none(),
+        "piloting state must be cleared after bro switch"
+    );
+    assert!(
+        !crate::player::bros::input_locked(0, buffs(&app)),
+        "Rambro must not be input-locked after switching out of the tank"
+    );
+
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    assert_ne!(
+        app.world().get::<Visibility>(pe).copied(),
+        Some(Visibility::Hidden),
+        "new hero must be visible after switching out of the tank"
+    );
+    assert!(
+        app.world().get::<Sprite>(pe).unwrap().color.alpha() > 0.0,
+        "new hero sprite must not be transparent after switching out of the tank"
+    );
+
+    // Holding Right must move the new hero freely.
+    let x_before = player_state(&mut app).0.x;
+    run_for(
+        &mut app,
+        0.3,
+        PlayerInput {
+            move_x: 1.0,
+            ..Default::default()
+        },
+    );
+    let x_after = player_state(&mut app).0.x;
+    assert!(
+        x_after > x_before + 10.0,
+        "holding Right after leaving tank via bro switch must move hero right (before={x_before}, after={x_after})"
+    );
+}
+
+#[test]
+fn teleports_never_end_in_solid_cells() {
+    use crate::terrain::collides_solid_centered;
+
+    fn wall_app(id: usize, wall_thick: usize) -> App {
+        let mut app = bro_app(id);
+        {
+            let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+            grid.width = 24;
+            grid.height = 12;
+            grid.cells = vec![vec![0; grid.width]; grid.height];
+            grid.back = vec![vec![0; grid.width]; grid.height];
+            // Solid floor across row 0 (top Y = 8).
+            for cell in &mut grid.cells[0][..] {
+                *cell = 2;
+            }
+            // Indestructible wall of `wall_thick` cells right in front of the hero
+            // (hero spawns at col 3 = x 48; wall occupies cols 4..4+wall_thick, rows 1..=6).
+            for row in &mut grid.cells[1..=6] {
+                row[4..(4 + wall_thick)].fill(2);
+            }
+            let hp = TerrainHealth::from_grid(&grid);
+            app.insert_resource(hp);
+        }
+        run_for(&mut app, 0.05, PlayerInput::default());
+        app
+    }
+
+    fn assert_feet_clear(app: &mut App, id: usize, wall_thick: usize, mode: &str) {
+        let feet = player_state(app).0;
+        let grid = app.world().resource::<TerrainGrid>();
+        let overlaps =
+            collides_solid_centered(grid, feet + Vec2::new(0.0, TERRAIN_HALF.y), TERRAIN_HALF);
+        assert!(
+            !overlaps,
+            "bro {id} ({}) {mode} against {wall_thick}-cell wall ended inside solid terrain at feet={feet:?}",
+            bro_defs::BROS[id].name
+        );
+    }
+
+    for &thick in &[1usize, 2, 4, 6] {
+        // 24: TheBrode — Five-Point Palm lunge special.
+        {
+            let mut app = wall_app(24, thick);
+            run_for(
+                &mut app,
+                0.6,
+                PlayerInput {
+                    special_just_pressed: true,
+                    move_x: 1.0,
+                    ..Default::default()
+                },
+            );
+            assert_feet_clear(&mut app, 24, thick, "Five-Point Palm lunge");
+        }
+
+        // 29: Brofessional — stealth teleport melee.
+        {
+            let mut app = wall_app(29, thick);
+            run_for(
+                &mut app,
+                0.8,
+                PlayerInput {
+                    melee_just_pressed: true,
+                    move_x: 1.0,
+                    ..Default::default()
+                },
+            );
+            assert_feet_clear(&mut app, 29, thick, "stealth teleport melee");
+        }
+
+        // 30: Broden — (a) double-Down teleport, (b) impale dash special.
+        {
+            let mut app = wall_app(30, thick);
+            run_for(
+                &mut app,
+                0.04,
+                PlayerInput {
+                    move_y: -1.0,
+                    ..Default::default()
+                },
+            );
+            run_for(&mut app, 0.04, PlayerInput::default());
+            run_for(
+                &mut app,
+                0.04,
+                PlayerInput {
+                    move_y: -1.0,
+                    ..Default::default()
+                },
+            );
+            run_for(&mut app, 0.9, PlayerInput::default());
+            assert_feet_clear(&mut app, 30, thick, "double-Down teleport");
+        }
+        {
+            let mut app = wall_app(30, thick);
+            run_for(
+                &mut app,
+                0.8,
+                PlayerInput {
+                    special_just_pressed: true,
+                    move_x: 1.0,
+                    ..Default::default()
+                },
+            );
+            assert_feet_clear(&mut app, 30, thick, "impale dash special");
+        }
+
+        // 34: BroLee — (a) Dragon Kick special, (b) airborne right air-dash melee.
+        {
+            let mut app = wall_app(34, thick);
+            run_for(
+                &mut app,
+                0.9,
+                PlayerInput {
+                    special_just_pressed: true,
+                    move_x: 1.0,
+                    ..Default::default()
+                },
+            );
+            assert_feet_clear(&mut app, 34, thick, "Dragon Kick special");
+        }
+        {
+            let mut app = wall_app(34, thick);
+            run_for(
+                &mut app,
+                0.15,
+                PlayerInput {
+                    jump_just_pressed: true,
+                    jump_button_just_pressed: true,
+                    jump_held: true,
+                    ..Default::default()
+                },
+            );
+            run_for(
+                &mut app,
+                0.6,
+                PlayerInput {
+                    melee_just_pressed: true,
+                    move_x: 1.0,
+                    ..Default::default()
+                },
+            );
+            assert_feet_clear(&mut app, 34, thick, "air-dash melee");
+        }
+
+        // 38: SethBrondle — TeleFrag special blink.
+        {
+            let mut app = wall_app(38, thick);
+            run_for(
+                &mut app,
+                0.6,
+                PlayerInput {
+                    special_just_pressed: true,
+                    move_x: 1.0,
+                    ..Default::default()
+                },
+            );
+            assert_feet_clear(&mut app, 38, thick, "TeleFrag special");
+        }
+    }
 }

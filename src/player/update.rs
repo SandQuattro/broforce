@@ -31,6 +31,7 @@ pub fn update_player(
     mut fb: PlayerFeedback,
     mut grid: ResMut<TerrainGrid>,
     mut rng: Local<u32>,
+    mut last_bro_id: Local<Option<usize>>,
     mut player_q: Query<(
         &mut Player,
         &mut Transform,
@@ -54,6 +55,28 @@ pub fn update_player(
         return;
     }
     let def = active_bro.map(|a| a.0).unwrap_or(bro_defs::BROS[0]);
+    if let Some(prev_id) = *last_bro_id
+        && prev_id != def.id
+    {
+        if let Some(b) = fb.buffs.as_deref_mut() {
+            bros::burt_brommer::despawn_markers(&mut commands, &mut b.burt_brommer);
+            b.clear_modes();
+        }
+        player.using_special = false;
+        player.special_thrown = false;
+        if let Some(m) = melee.as_deref_mut() {
+            *m = PlayerMelee::default();
+        }
+        if let Some(v) = body_vis.as_deref_mut()
+            && *v == Visibility::Hidden
+        {
+            *v = Visibility::Inherited;
+        }
+        if body_sprite.color == Color::NONE {
+            body_sprite.color = Color::WHITE;
+        }
+    }
+    *last_bro_id = Some(def.id);
     let max_dt = if def.id == 19
         || fb
             .buffs
@@ -1344,7 +1367,6 @@ pub fn update_player(
                 9 => Vec2::new(player.facing * 300.0, spread_next(&mut rng) * 2.2),
                 14 => Vec2::new(player.facing * 240.0, 0.0), // Anderbro punch
                 16 => Vec2::new(player.facing * 270.0, 0.0), // Machete
-                20 => Vec2::new(player.facing * 420.0, spread_next(&mut rng) * 0.8),
                 _ => Vec2::new(player.facing * BULLET_SPEED, spread_next(&mut rng) * 1.35),
             };
             let pierce = match pdef.class {
@@ -1353,7 +1375,7 @@ pub fn update_player(
                 }
                 "FlameShotgunProjectile" => 6,
                 _ => {
-                    if matches!(def.id, 14 | 35) {
+                    if def.id == 14 {
                         pdef.max_penetrations.max(3) as i32
                     } else {
                         1
@@ -1367,7 +1389,7 @@ pub fn update_player(
             } else {
                 (
                     new_pos + Vec2::new(player.facing * 8.0, 6.0),
-                    if def.id == 35 { bullet_vel } else { Vec2::ZERO },
+                    Vec2::ZERO,
                     Color::NONE,
                 )
             };
@@ -1397,7 +1419,7 @@ pub fn update_player(
                 },
             );
             // Brass shell casings for bullet/shotgun weapons.
-            if matches!(def.id, 0 | 3 | 20 | 22 | 27) {
+            if matches!(def.id, 0 | 3) {
                 emit_vfx(
                     &mut fb.vfx,
                     VfxEvent::ShellCasing {
@@ -1423,7 +1445,7 @@ pub fn update_player(
                 );
             } else if is_plasma {
                 emit_vfx(&mut fb.vfx, VfxEvent::PlasmaTrail { pos: origin });
-            } else if pdef.sprite.is_some() && !matches!(def.id, 5 | 6 | 14 | 16 | 35) {
+            } else if pdef.sprite.is_some() && !matches!(def.id, 5 | 6 | 14 | 16) {
                 emit_vfx(
                     &mut fb.vfx,
                     VfxEvent::MuzzleFlash {
