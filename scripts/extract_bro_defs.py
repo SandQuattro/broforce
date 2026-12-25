@@ -389,7 +389,6 @@ CUSTOM_SPECIAL_REFS: dict[int, tuple[str | None, str, int | None, float | None]]
     33: ("barageProjectile", "TankAirstrike", 18, 48.0),
     34: (None, "BroLee", 0, 0.0),
     35: ("chakramPrefab", "Chakram", None, 0.0),
-    36: ("specialGrenade", "FreezeBomb", 10, 64.0),
     37: ("specialSniperBulletPrefab", "RemoteSniper", None, 0.0),
     38: ("teleportOutAnimation", "TeleFrag", 30, 36.0),
     39: ("specialGrenade", "GrenadeHolyWater", None, None),

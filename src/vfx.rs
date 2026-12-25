@@ -64,6 +64,7 @@ pub struct VfxSprites {
     pub red_warning: Handle<Image>,
     pub brobocop_targeting: Handle<Image>,
     pub revive_blast: Handle<Image>,
+    pub demolition_freeze_puff: Handle<Image>,
     pub muzzle_flash: Handle<Image>,
     pub exclamation: Handle<Image>,
 }
@@ -133,6 +134,11 @@ impl VfxSprites {
             spark_blue_2: load_opt("vfx/spark_blue_2.rgba", images, &explosion_small),
             brobocop_targeting: load_opt("vfx/brobocop_targeting.rgba", images, &explosion_small),
             revive_blast: load_opt("vfx/revive_blast.rgba", images, &explosion_small),
+            demolition_freeze_puff: load_opt(
+                "vfx/demolition_freeze_puff.rgba",
+                images,
+                &explosion_small,
+            ),
             muzzle_flash: load("vfx/muzzle_flash.rgba", images),
             exclamation: load("vfx/exclamation.rgba", images),
         }
@@ -574,6 +580,11 @@ pub enum VfxEvent {
         dir: i32,
         delay: f32,
     },
+    /// `FreezeExplosion` cell puff (`DemolitionSpecialSpread`,
+    /// 16×16, 8 frames @ `0.045 s`, `SpriteSM.offset.y = +8`).
+    FreezeSpreadPuff {
+        pos: Vec2,
+    },
 }
 
 /// Helper so gameplay systems can emit VFX without failing in minimal headless
@@ -775,6 +786,27 @@ pub fn spawn_vfx(
                         delay,
                         elapsed: 0.0,
                         vel: Vec2::new(dir as f32 * 66.0, 0.0),
+                    },
+                ));
+            }
+            VfxEvent::FreezeSpreadPuff { pos } => {
+                commands.spawn((
+                    Sprite {
+                        image: sprites.demolition_freeze_puff.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
+                        custom_size: Some(Vec2::splat(16.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y + 8.0, next_z(&mut seq, 1.9)),
+                    AnimatedVfx {
+                        frame_w: 16.0,
+                        frame_h: 16.0,
+                        start_frame: 0,
+                        frames: 8,
+                        frame_time: 0.045,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel: Vec2::ZERO,
                     },
                 ));
             }
@@ -2498,6 +2530,7 @@ mod tests {
             red_warning: Handle::default(),
             brobocop_targeting: Handle::default(),
             revive_blast: Handle::default(),
+            demolition_freeze_puff: Handle::default(),
             muzzle_flash: Handle::default(),
             exclamation: Handle::default(),
         }

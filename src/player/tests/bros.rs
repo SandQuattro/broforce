@@ -7486,6 +7486,7 @@ fn clear_modes_resets_late_roster_state() {
     use crate::player::bros::brolander::BrolanderState;
     use crate::player::bros::bronan::{BronanState, SlamPhase, SmashState};
     use crate::player::bros::broniversal::BroniversalState;
+    use crate::player::bros::demolition_bro::DemolitionBroState;
     use crate::player::bros::desperabro::{DesperabroState, MeleeStance};
     use crate::player::bros::dirty_brory::DirtyBroryState;
     use crate::player::bros::ripbro::RipbroState;
@@ -7780,6 +7781,15 @@ fn clear_modes_resets_late_roster_state() {
             gun_frame: 11,
             gun_counter: 0.02,
         },
+        demolition_bro: DemolitionBroState {
+            bomb: Some(Entity::PLACEHOLDER),
+            detonate: true,
+            fire_delay: 0.45,
+            gun_frame: 3,
+            gun_counter: 0.02,
+            flip_frame: Some(5),
+            flip_counter: 0.01,
+        },
         desperabro: DesperabroState {
             hand: -1,
             hand_reset: 0.12,
@@ -7841,6 +7851,7 @@ fn clear_modes_resets_late_roster_state() {
     assert_eq!(buffs.dirty_brory, DirtyBroryState::default());
     assert_eq!(buffs.bro_lee, BroLeeState::default());
     assert_eq!(buffs.xebro, XebroState::default());
+    assert_eq!(buffs.demolition_bro, DemolitionBroState::default());
     assert_eq!(buffs.desperabro, DesperabroState::default());
     assert_eq!(buffs.broc_snipes, BrocSnipesState::default());
     assert_eq!(buffs.toll_broad, TollBroadState::default());
@@ -11474,5 +11485,230 @@ fn broddock_special_uses_the_primary_arc() {
             child: ClusterChild::Shrapnel,
         }),
         "Broddock GrenadeCluster must carry 3-wave Shrapnel ClusterWaves (GrenadeCluster.cs:10-41)"
+    );
+}
+
+#[test]
+fn demolition_bro_second_press_detonates_the_bomb() {
+    let mut app = bro_app(36);
+    run_for(&mut app, 0.05, PlayerInput::default());
+
+    // First press spawns one bomb with velocity (100, 100) (`DemolitionBro.cs:29, 47`).
+    step_app(
+        &mut app,
+        PlayerInput {
+            fire_held: true,
+            fire_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let shots = bullets(&mut app);
+    let bomb_count = app
+        .world_mut()
+        .query_filtered::<Entity, With<DemolitionBomb>>()
+        .iter(app.world())
+        .count();
+    assert_eq!(
+        shots.len(),
+        1,
+        "first Fire press must spawn exactly one DemolitionBroBomb (DemolitionBro.cs:29)"
+    );
+    assert_eq!(bomb_count, 1, "bomb must carry DemolitionBomb marker");
+    let v = shots[0].0.vel;
+    assert!(
+        (v.x - 100.0).abs() < 1e-2 && (v.y - 100.0).abs() < 1e-2,
+        "DemolitionBroBomb must launch with velocity (100, 100) (DemolitionBro.cs:29), got {v:?}"
+    );
+
+    // Wait 0.5 s, place a Mook 40 px away in the same row, then press Fire a second time.
+    run_for(&mut app, 0.5, PlayerInput::default());
+    let mid_shots = bullets(&mut app);
+    assert_eq!(mid_shots.len(), 1, "bomb must still be alive at 0.5 s");
+    let bomb_pos = mid_shots[0].1;
+    let mook = spawn_mook(&mut app, Vec2::new(bomb_pos.x + 40.0, 8.0), 3);
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            fire_held: true,
+            fire_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert!(
+        bullets(&mut app).is_empty(),
+        "second Fire press must detonate and remove the active bomb (DemolitionBro.cs:19-25)"
+    );
+
+    // A third press before 0.65 s (`fireDelay = 0.65f`) must do nothing.
+    run_for(&mut app, 0.3, PlayerInput::default());
+    step_app(
+        &mut app,
+        PlayerInput {
+            fire_held: true,
+            fire_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert!(
+        bullets(&mut app).is_empty(),
+        "third Fire press before 0.65 s fireDelay must do nothing (DemolitionBro.cs:24)"
+    );
+
+    // Within 0.6 s of detonation, the cross blast kills the Mook 40 px away.
+    run_for(&mut app, 0.3, PlayerInput::default());
+    let alive = app
+        .world()
+        .get::<crate::doodads::Mook>(mook)
+        .is_some_and(|m| m.alive);
+    assert!(
+        !alive,
+        "BombermanStyleExplosion cross blast must kill Mook 40 px away within 0.6 s (BombermanStyleExplosion.cs:35-62)"
+    );
+}
+
+#[test]
+fn demolition_bro_cross_blast_spares_the_diagonal() {
+    let mut app = bro_app(36);
+    run_for(&mut app, 0.05, PlayerInput::default());
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            fire_held: true,
+            fire_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    run_for(&mut app, 0.5, PlayerInput::default());
+    let bomb_pos = bullets(&mut app)
+        .first()
+        .expect("bomb must exist before detonation")
+        .1;
+
+    let mook_east = spawn_mook(&mut app, Vec2::new(bomb_pos.x + 48.0, 8.0), 3);
+    let mook_diag = spawn_mook(&mut app, Vec2::new(bomb_pos.x + 48.0, 8.0 + 48.0), 3);
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            fire_held: true,
+            fire_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    run_for(&mut app, 0.6, PlayerInput::default());
+
+    let east_alive = app
+        .world()
+        .get::<crate::doodads::Mook>(mook_east)
+        .is_some_and(|m| m.alive);
+    assert!(
+        !east_alive,
+        "Mook at (+48, 0) along the cross arm must die (BombermanStyleExplosion.cs:39-48)"
+    );
+
+    let diag_alive = app
+        .world()
+        .get::<crate::doodads::Mook>(mook_diag)
+        .is_some_and(|m| m.alive);
+    let diag_hp = app
+        .world()
+        .get::<crate::doodads::MookExtra>(mook_diag)
+        .map(|e| e.hp)
+        .unwrap_or(0);
+    assert!(
+        diag_alive && diag_hp == 3,
+        "Mook at (+48, +48) off the cross axes must survive untouched (BombermanStyleExplosion.cs:39-60), alive={diag_alive} hp={diag_hp}"
+    );
+}
+
+#[test]
+fn demolition_bro_freeze_grenade_freezes_on_first_bounce() {
+    let mut app = bro_app(36);
+    app.insert_resource(crate::doodads::DoodadSprites::default());
+    app.add_systems(Update, crate::doodads::update_mooks.after(update_player));
+    run_for(&mut app, 0.05, PlayerInput::default());
+
+    let ammo_before = player_ammo(&mut app);
+    // Freeze grenade thrown from (56, 16) with (200, 150) lands near x = 115 px.
+    let mook = spawn_mook(&mut app, Vec2::new(124.0, 8.0), 5);
+    app.world_mut()
+        .get_mut::<crate::doodads::Mook>(mook)
+        .unwrap()
+        .fire_timer = 10.0;
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+
+    // Step until the grenade spawns and then detonates on its first bounce (< 0.7 s).
+    let mut saw_grenade = false;
+    let mut impacted_at = None;
+    for step in 0..45 {
+        step_app(&mut app, PlayerInput::default());
+        let count = app
+            .world_mut()
+            .query_filtered::<&Grenade, With<FreezeBomb>>()
+            .iter(app.world())
+            .count();
+        if count > 0 {
+            saw_grenade = true;
+        } else if saw_grenade {
+            impacted_at = Some(step as f32 / 60.0);
+            break;
+        }
+    }
+    assert!(saw_grenade, "Special must throw a FreezeBomb grenade");
+    assert!(
+        impacted_at.is_some_and(|t| t < 0.7),
+        "FreezeBomb must die on first bounce well before full fuse (DemolitionBroFreezeBomb.prefab deathOnBounce=1), impacted_at={impacted_at:?}"
+    );
+    assert_eq!(
+        player_ammo(&mut app),
+        ammo_before - 1,
+        "FreezeBomb must spend 1 special ammo"
+    );
+
+    // Advance one frame so the initial FreezePulse is processed, then snapshot position.
+    step_app(&mut app, PlayerInput::default());
+    let pos_at_freeze = app
+        .world()
+        .get::<Transform>(mook)
+        .expect("Mook must survive FreezeBomb")
+        .translation
+        .truncate();
+
+    // Run for 2.0 s: Mook within 24 px of impact must not move and keeps full hp.
+    run_for(&mut app, 2.0, PlayerInput::default());
+    let mook_ref = app
+        .world()
+        .get::<crate::doodads::Mook>(mook)
+        .expect("Mook must still exist after 2 s");
+    let mook_extra = app
+        .world()
+        .get::<crate::doodads::MookExtra>(mook)
+        .expect("MookExtra must exist");
+    let pos_after = app
+        .world()
+        .get::<Transform>(mook)
+        .unwrap()
+        .translation
+        .truncate();
+
+    assert!(mook_ref.alive, "FreezeExplosion must not kill the Mook");
+    assert_eq!(
+        mook_extra.hp, 5,
+        "FreezeExplosion deals 0 damage; Mook must keep full hp (FreezeExplosion.prefab damageUnits=0)"
+    );
+    assert!(
+        (pos_after.x - pos_at_freeze.x).abs() < 1e-2,
+        "frozen Mook must not move for 2 s (FreezeExplosion.prefab freezeUnits=1), moved from {} to {}",
+        pos_at_freeze.x,
+        pos_after.x
     );
 }

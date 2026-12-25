@@ -962,7 +962,6 @@ pub fn update_grenades(
     fail: Option<Res<crate::flow::MissionFail>>,
     mut booms: MessageWriter<Explosion>,
     mut stuns: MessageWriter<FlashStun>,
-    mut freezes: Option<MessageWriter<FreezePulse>>,
     mut screen_fx: (
         Option<ResMut<crate::flow::ScreenFlash>>,
         Option<ResMut<crate::vfx::CameraShake>>,
@@ -1028,7 +1027,7 @@ pub fn update_grenades(
         mut airstrike_beacon,
         mut flashbang_gren,
         snake_holo_tag,
-        (mut cluster_waves, molotov_fire),
+        (mut cluster_waves, molotov_fire, freeze_bomb),
     ) in &mut q
     {
         if snake_holo_tag.is_some() {
@@ -1173,7 +1172,7 @@ pub fn update_grenades(
                         detonate = true;
                     }
                 }
-                _ if molotov_fire.is_some() => {
+                _ if molotov_fire.is_some() || freeze_bomb.is_some() => {
                     let hit_y =
                         collides_solid_centered(&grid, Vec2::new(prev.x, next.y), GRENADE_HALF);
                     if hit_x {
@@ -1357,6 +1356,24 @@ pub fn update_grenades(
                 commands.entity(entity).try_despawn();
                 continue;
             }
+            if !out && freeze_bomb.is_some() {
+                // `FlashBang.MakeEffects` (`FlashBang.cs:13-21`) for Demolition Bro's
+                // `DemolitionBroFreezeBomb` (`FreezeExplosion` prefab): spawns `FREEZE_CLOUD`
+                // without damaging units or terrain.
+                super::bros::flame_wall::spawn_flame_wall(
+                    &mut commands,
+                    &super::bros::flame_wall::FREEZE_CLOUD,
+                    next + Vec2::new(0.0, 1.0),
+                    super::bros::flame_wall::WallDir::Any,
+                );
+                if let Some(sh) = screen_fx.1.as_deref_mut() {
+                    sh.add(0.4);
+                }
+                emit_sfx(&mut sfx, Sfx::Electric);
+                emit_vfx(&mut vfx, VfxEvent::FreezeSpreadPuff { pos: next });
+                commands.entity(entity).try_despawn();
+                continue;
+            }
             if g.life <= 0.0 || detonate {
                 if def.class == "FlashBang" {
                     if let Some(flash) = screen_fx.0.as_mut() {
@@ -1365,25 +1382,6 @@ pub fn update_grenades(
                     stuns.write(FlashStun {
                         pos: next,
                         radius: def.range,
-                    });
-                } else if def.class == "FreezeBomb" {
-                    if let Some(flash) = screen_fx.0.as_mut() {
-                        flash.timer = 0.16;
-                    }
-                    stuns.write(FlashStun {
-                        pos: next,
-                        radius: def.range.max(64.0),
-                    });
-                    if let Some(fr) = freezes.as_mut() {
-                        fr.write(FreezePulse {
-                            pos: next,
-                            radius: def.range.max(72.0),
-                        });
-                    }
-                    booms.write(Explosion {
-                        pos: next,
-                        radius: 28.0,
-                        damage: def.damage.max(10),
                     });
                 } else {
                     booms.write(Explosion {
@@ -2518,7 +2516,11 @@ pub(super) fn execute_special_release(
                                 Transform::from_xyz(gx, gy, Z_BULLET - 0.2),
                             ))
                             .id();
-                        if def.id == 46 {
+                        if def.id == 36 {
+                            commands
+                                .entity(grenade_entity)
+                                .insert(super::bros::demolition_bro::FreezeBomb);
+                        } else if def.id == 46 {
                             commands.entity(grenade_entity).insert(ClusterWaves {
                                 left: 3,
                                 delay: 0.2,

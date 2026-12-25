@@ -59,6 +59,7 @@ pub struct ShotEnv<'w> {
     pub cutscene: Option<Res<'w, CutsceneState>>,
     pub fail: Option<Res<'w, crate::flow::MissionFail>>,
     pub buffs: Option<ResMut<'w, ActiveSpecialBuffs>>,
+    pub active_bro: Option<Res<'w, ActiveBroDef>>,
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -95,7 +96,8 @@ pub fn update_bullets(
             (&Transform, Option<&mut crate::doodads::MookExtra>),
             Or<(With<crate::doodads::Mook>, With<crate::doodads::PureEvil>)>,
         >,
-        Query<(&Transform, Option<&PlayerLife>), With<Player>>,
+        Query<(&mut Player, &Transform, Option<&PlayerLife>)>,
+        Query<&Transform, With<ParallaxCamera>>,
     )>,
 ) {
     if env.cutscene.as_deref().is_some_and(|c| c.active)
@@ -113,10 +115,17 @@ pub fn update_bullets(
     let player_feet: Option<Vec2> = set
         .p2()
         .iter()
-        .find(|(_, life)| life.is_none_or(|l| !l.dead))
-        .map(|(tf, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y));
+        .find(|(_, _, life)| life.is_none_or(|l| !l.dead))
+        .map(|(_, tf, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y));
+    let view_center: Option<Vec2> = set
+        .p3()
+        .iter()
+        .next()
+        .map(|tf| tf.translation.truncate())
+        .or(player_feet);
     let mut chakram_panic_positions: Vec<Vec2> = Vec::new();
     let mut cooked_panic_positions: Vec<Vec2> = Vec::new();
+    let mut demolition_knocks: Vec<Vec2> = Vec::new();
     for (
         entity,
         mut bullet,
@@ -135,11 +144,43 @@ pub fn update_bullets(
             mut dragon_pellet,
             mut boomerang_state,
             cooked_grenade,
+            demolition_bomb,
         ),
     ) in &mut set.p0()
     {
         if strike_box.is_some() {
             commands.entity(entity).try_despawn();
+            continue;
+        }
+        if demolition_bomb.is_some() {
+            let detonate_now = env.buffs.as_deref().is_some_and(|b| {
+                b.demolition_bro.detonate && b.demolition_bro.bomb == Some(entity)
+            });
+            let (outcome, exploded_at) = super::bros::demolition_bro::step_bomb(
+                &mut commands,
+                &mut bullet,
+                &mut transform,
+                &grid,
+                world_size,
+                view_center,
+                detonate_now,
+                &mut booms,
+                &mut sfx,
+                &mut vfx,
+                dt,
+            );
+            if outcome != super::bros::ShotOutcome::Keep {
+                if let Some(b) = env.buffs.as_deref_mut()
+                    && (b.demolition_bro.bomb == Some(entity) || detonate_now)
+                {
+                    b.demolition_bro.bomb = None;
+                    b.demolition_bro.detonate = false;
+                }
+                if let Some(boom_pos) = exploded_at {
+                    demolition_knocks.push(boom_pos);
+                }
+                commands.entity(entity).try_despawn();
+            }
             continue;
         }
         if cooked_grenade.is_some() {
@@ -685,6 +726,30 @@ pub fn update_bullets(
                 }
             }
             commands.entity(entity).try_despawn();
+        }
+    }
+    if !demolition_knocks.is_empty()
+        && let Ok((mut player, ptf, life)) = set.p2().single_mut()
+        && !life.is_some_and(|l| l.dead)
+    {
+        let pcenter = ptf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y - 8.0);
+        let is_demo = env.active_bro.as_deref().is_some_and(|a| a.0.id == 36);
+        for boom_pos in demolition_knocks {
+            let delta = pcenter - boom_pos;
+            if delta.length() <= super::bros::demolition_bro::BOMB_SELF_KNOCK_RADIUS {
+                let push_x = if delta.x.abs() > 1.0 {
+                    delta.x.signum() * super::bros::demolition_bro::BOMB_SELF_KNOCK_X
+                } else {
+                    0.0
+                };
+                let dv = Vec2::new(push_x, super::bros::demolition_bro::BOMB_SELF_KNOCK_Y);
+                if is_demo && let Some(b) = env.buffs.as_deref_mut() {
+                    super::bros::demolition_bro::apply_knock(&mut player, b, dv);
+                } else {
+                    player.vel += dv;
+                    player.grounded = false;
+                }
+            }
         }
     }
     if !chakram_panic_positions.is_empty() || !cooked_panic_positions.is_empty() {

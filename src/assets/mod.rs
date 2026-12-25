@@ -547,7 +547,12 @@ mod tests {
         assert_eq!(by_id(25).unwrap().special.class, "MartiniGlass");
         assert_eq!(by_id(32).unwrap().special.class, "GrenadeMolotov");
         assert_eq!(by_id(32).unwrap().special.range, 64.0);
-        assert_eq!(by_id(36).unwrap().special.class, "FreezeBomb");
+        // `DemolitionBro.prefab specialGrenade` (`DemolitionBroFreezeBomb`: `FlashBang`,
+        // `damage = 25`, `range = 48.0`).
+        let demo_s = by_id(36).unwrap().special;
+        assert_eq!(demo_s.class, "FlashBang");
+        assert_eq!(demo_s.damage, 25);
+        assert_eq!(demo_s.range, 48.0);
         assert_eq!(by_id(37).unwrap().special.class, "RemoteSniper");
         assert_eq!(by_id(38).unwrap().special.class, "TeleFrag");
         assert_eq!(by_id(39).unwrap().special.class, "GrenadeHolyWater");

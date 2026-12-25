@@ -38,6 +38,7 @@ pub mod brommando;
 pub mod bronan;
 pub mod broniversal;
 pub mod broracus;
+pub mod demolition_bro;
 pub mod desperabro;
 pub mod dirty_brory;
 pub mod dredd;
@@ -108,12 +109,14 @@ pub type BroShotQuery = (
     Option<&'static mut toll_broad::DragonPellet>,
     Option<&'static mut bro_max::BoomerangState>,
     Option<&'static broddock::CookedGrenade>,
+    Option<&'static demolition_bro::DemolitionBomb>,
 );
 
 /// Nested query element appended to `update_grenades` for bro-specific grenade states.
 pub type BroGrenadeQuery = (
     Option<&'static mut super::specials::ClusterWaves>,
     Option<&'static super::specials::MolotovFire>,
+    Option<&'static demolition_bro::FreezeBomb>,
 );
 
 /// Spawns an invisible, stationary single-frame [`Bullet`] with [`StrikeBox`].
@@ -387,7 +390,7 @@ pub(crate) struct GunLook {
 /// Returns `true` for bros that reuse the 3-stance `BroBase` combat knife
 /// (`rambro::*_knife_*`).
 pub(crate) fn uses_knife(id: usize) -> bool {
-    matches!(id, 0 | 1 | 18 | 34 | 45 | 46 | 47)
+    matches!(id, 0 | 1 | 18 | 34 | 36 | 45 | 46 | 47)
 }
 
 /// Returns `true` for `BrocSnipes`-lineage combo bros with close-range
@@ -412,6 +415,7 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
         32 => dirty_brory::run_frame(ctx),
         34 => bro_lee::run_frame(ctx),
         35 => xebro::run_frame(ctx),
+        36 => demolition_bro::run_frame(ctx),
         40 => desperabro::run_frame(ctx),
         45 => broc_snipes::run_frame(ctx),
         46 => toll_broad::run_frame(ctx),
@@ -497,6 +501,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         32 => dirty_brory::run_primary(ctx),
         34 => bro_lee::run_primary(ctx),
         35 => xebro::run_primary(ctx),
+        36 => demolition_bro::run_primary(ctx),
         40 => desperabro::run_primary(ctx),
         45 => broc_snipes::run_primary(ctx),
         46 => toll_broad::run_primary(ctx),
@@ -597,6 +602,7 @@ pub(crate) fn body_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> O
         32 => dirty_brory::body_look(b),
         34 => bro_lee::body_look(b, player),
         35 => xebro::body_look(b),
+        36 => demolition_bro::body_look(b, player),
         40 => desperabro::body_look(b),
         45 => broc_snipes::body_look(b),
         _ => None,
@@ -619,6 +625,7 @@ pub(crate) fn gun_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Op
         32 => Some(dirty_brory::gun_look(b, player)),
         34 => Some(bro_lee::gun_look(b, player)),
         35 => Some(xebro::gun_look(b, player)),
+        36 => Some(demolition_bro::gun_look(b, player)),
         40 => Some(desperabro::gun_look(b, player)),
         45 => Some(broc_snipes::gun_look(b, player)),
         46 => Some(toll_broad::gun_look(b, player)),
@@ -643,6 +650,7 @@ pub(crate) fn run_dead(ctx: &mut BroCtx) {
         32 => dirty_brory::run_dead(ctx),
         34 => bro_lee::run_dead(ctx),
         35 => xebro::run_dead(ctx),
+        36 => demolition_bro::run_dead(ctx),
         40 => desperabro::run_dead(ctx),
         45 => broc_snipes::run_dead(ctx),
         46 => toll_broad::run_dead(ctx),

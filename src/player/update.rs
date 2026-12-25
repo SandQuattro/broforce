@@ -194,7 +194,6 @@ pub fn update_player(
         16 => 0.19, // Brochete: serialized fireRate 0.19 (+0.42s on even double-throws)
         26 => 0.36, // Brodator: chargeable throwing spear
         33 => 0.95, // TankBro: heavy tank cannon (`fireDelay = 1.1`)
-        36 => 0.55, // DemolitionBro: bouncing time-bomb launcher
         37 => 0.78, // BurtBrommer: .50 cal elephant gun (`fireDelay = 0.80`)
         42 => 0.42, // LeeBroxmas: 3-knife throwing burst (`fireDelay = 0.42`)
         43 => 0.58, // BronnarJensen: sticky grenade launcher (`fireDelay = 0.60`)
@@ -1414,17 +1413,7 @@ pub fn update_player(
                 continue;
             }
 
-            if def.id == 36 {
-                // `DemolitionBro`: arcing bouncing time-bomb (`vx = 165, vy = 115`).
-                pdef.gravity = 380.0;
-                pdef.bounce_x = 0.6;
-                pdef.bounce_y = 0.65;
-                pdef.friction = 0.88;
-                pdef.explode_range = pdef.explode_range.max(40.0);
-                pdef.damage = pdef.damage.max(18);
-                pdef.life = 1.35;
-                pdef.affect_scenery = true;
-            } else if def.id == 43 {
+            if def.id == 43 {
                 // `BronnarJensen`: arcing sticky grenade launcher (`300, 60`).
                 pdef.gravity = 380.0;
                 pdef.bounce_x = 0.2;
@@ -1487,7 +1476,6 @@ pub fn update_player(
                     25 => Vec2::new(player.facing * 320.0, 0.0), // Suppressed PPK
                     29 => Vec2::new(player.facing * 340.0, 0.0), // Brofessional pistol
                     33 => Vec2::new(player.facing * 280.0, 0.0), // Tank Bro cannon
-                    36 => Vec2::new(player.facing * 165.0 + player.vel.x * 0.5, 115.0),
                     37 => Vec2::new(player.facing * 1100.0, 0.0), // Burt .50 cal
                     38 => Vec2::new(
                         player.facing * 165.0 + player.vel.x * 0.6,
