@@ -102,10 +102,11 @@ Workflow:
 - **Always launch and playtest/verify the real built game after finishing any
   gameplay, rendering, audio, or UI task.** Unit tests alone are not enough:
   run `./target/release/broforce-rs` (or `make run` / offscreen captures with
-  `BF_SCREENSHOT`, `BF_CAM`, `BF_BRO`, `BF_CUTSCENE`, `BF_EXTRACT`,
-  `BF_KILL_AT`), check runtime stdout/stderr for warnings, panics, or missing
-  assets, and visually inspect the rendered frames for the exact features you
-  changed before reporting completion.
+  `BF_SCREENSHOT`, `BF_SHOT_DELAY`, `BF_CAM`, `BF_BRO`, `BF_LEVEL`,
+  `BF_AUTO_FIRE`, `BF_AUTO_SPECIAL`, `BF_CUTSCENE`, `BF_EXTRACT`, `BF_KILL_AT`),
+  check runtime stdout/stderr for warnings, panics, or missing assets, and
+  visually inspect the rendered frames for the exact features you changed
+  before reporting completion.
 - Verify gameplay behavior with headless e2e tests on the real `Level1a` and
   real systems (`update_player`, `read_player_input`, `resolve_doodad_hits`,
   `update_bullets`, etc.), not just direct state injection.
@@ -117,8 +118,13 @@ Workflow:
 
 ## Code
 
-- Stick to the existing `src/` layout: `main.rs`, `player.rs`, `terrain.rs`,
-  `parallax.rs`, `level.rs`, `input.rs`, `doodads.rs`, `assets/`.
+- Stick to the existing `src/` layout: `main.rs`, `player/` (`mod.rs`,
+  `movement.rs`, `weapons.rs`, `specials.rs`, `update.rs`, `bros/*.rs`,
+  `tests/*.rs`), `terrain.rs`, `parallax.rs`, `level.rs`, `triggers.rs`,
+  `input.rs`, `doodads.rs`, `vfx.rs`, `audio.rs`, `hud.rs`, `menu.rs`,
+  `intro.rs`, `cutscene.rs`, `extraction.rs`, `flow.rs`, `assets/`.
+- Follow `docs/bro-parity-guide.md` and `lessons/01..03` when porting bros,
+  VFX, or level mechanics.
 - Change only the necessary files/lines; avoid drive-by refactoring.
 - Chain systems in `main.rs` with `.chain()` in the required order; remember
   that deferred `Commands` apply at sync points between systems.
