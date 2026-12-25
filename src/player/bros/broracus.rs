@@ -216,13 +216,14 @@ pub(crate) fn spawn_flame_wave_cloud(commands: &mut Commands, pos: Vec2, grid: &
     commands.spawn(FlameWaveCloud::new(pos, grid));
 }
 
-/// Steps all active `FlameWaveCloud` BFS flood-fill fire waves (`FlashBangExplosion.RunPoints`).
-pub(crate) fn tick_flame_wave_clouds(
+/// Steps one `FlameWaveCloud` BFS flood-fill fire wave (`FlashBangExplosion.RunPoints`).
+pub(crate) fn step_flame_wave_cloud(
     commands: &mut Commands,
+    entity: Entity,
+    wave: &mut FlameWaveCloud,
     grid: &TerrainGrid,
     sfx: &mut Option<ResMut<Messages<Sfx>>>,
     vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
-    waves: &mut Query<(Entity, &mut FlameWaveCloud), Without<Grenade>>,
     dt: f32,
 ) {
     let fire_hitbox_def = bro_defs::ProjectileDef {
@@ -247,89 +248,87 @@ pub(crate) fn tick_flame_wave_clouds(
         max_penetrations: 8,
     };
 
-    for (entity, mut wave) in waves.iter_mut() {
-        wave.elapsed += dt;
-        wave.counter += dt;
-        if wave.counter >= FLAME_WAVE_RATE {
-            wave.counter -= FLAME_WAVE_RATE;
-            let current = std::mem::take(&mut wave.frontier);
-            let mut next_front: Vec<(usize, usize, i32, i32)> = Vec::new();
-            let mut expanded_any = false;
+    wave.elapsed += dt;
+    wave.counter += dt;
+    if wave.counter >= FLAME_WAVE_RATE {
+        wave.counter -= FLAME_WAVE_RATE;
+        let current = std::mem::take(&mut wave.frontier);
+        let mut next_front: Vec<(usize, usize, i32, i32)> = Vec::new();
+        let mut expanded_any = false;
 
-            for (c, r, dc, dr) in current {
-                // Expand to 4 cardinal neighbors without backtracking (`FlashBangExplosion.RunPoints`).
-                let dirs: [(i32, i32); 4] = [(-1, 0), (1, 0), (0, -1), (0, 1)];
-                for (nx_d, ny_d) in dirs {
-                    if wave.remaining == 0 {
-                        break;
-                    }
-                    if (nx_d < 0 && dc > 0)
-                        || (nx_d > 0 && dc < 0)
-                        || (ny_d < 0 && dr > 0)
-                        || (ny_d > 0 && dr < 0)
-                    {
-                        continue;
-                    }
-                    let nc = c as i32 + nx_d;
-                    let nr = r as i32 + ny_d;
-                    if nc < 0 || nr < 0 || nc >= grid.width as i32 || nr >= grid.height as i32 {
-                        continue;
-                    }
-                    let key = (nc as usize, nr as usize);
-                    if wave.visited.contains(&key) || grid.is_solid(nc, nr) {
-                        continue;
-                    }
-                    wave.visited.insert(key);
-                    wave.remaining -= 1;
-                    wave.cells_ignited += 1;
-                    expanded_any = true;
-                    next_front.push((key.0, key.1, nx_d, ny_d));
+        for (c, r, dc, dr) in current {
+            // Expand to 4 cardinal neighbors without backtracking (`FlashBangExplosion.RunPoints`).
+            let dirs: [(i32, i32); 4] = [(-1, 0), (1, 0), (0, -1), (0, 1)];
+            for (nx_d, ny_d) in dirs {
+                if wave.remaining == 0 {
+                    break;
+                }
+                if (nx_d < 0 && dc > 0)
+                    || (nx_d > 0 && dc < 0)
+                    || (ny_d < 0 && dr > 0)
+                    || (ny_d > 0 && dr < 0)
+                {
+                    continue;
+                }
+                let nc = c as i32 + nx_d;
+                let nr = r as i32 + ny_d;
+                if nc < 0 || nr < 0 || nc >= grid.width as i32 || nr >= grid.height as i32 {
+                    continue;
+                }
+                let key = (nc as usize, nr as usize);
+                if wave.visited.contains(&key) || grid.is_solid(nc, nr) {
+                    continue;
+                }
+                wave.visited.insert(key);
+                wave.remaining -= 1;
+                wave.cells_ignited += 1;
+                expanded_any = true;
+                next_front.push((key.0, key.1, nx_d, ny_d));
 
-                    let wx = nc as f32 * TILE;
-                    let wy = nr as f32 * TILE;
-                    emit_vfx(
-                        vfx,
-                        VfxEvent::FlamePuff {
-                            pos: Vec2::new(wx, wy),
-                        },
-                    );
-                    emit_vfx(
-                        vfx,
-                        VfxEvent::FlamePuff {
-                            pos: Vec2::new(wx + nx_d as f32 * 4.0, wy + 5.0),
-                        },
-                    );
-                    commands.spawn((
-                        Bullet {
-                            vel: Vec2::new(nx_d as f32 * 40.0, ny_d as f32 * 40.0),
-                            life: fire_hitbox_def.life,
-                            anim_time: 0.0,
-                            def: fire_hitbox_def,
-                            pierce_left: 8,
-                            hit_cooldown: 0.0,
-                        },
-                        Sprite {
-                            color: Color::NONE,
-                            ..default()
-                        },
-                        Transform::from_xyz(wx, wy, Z_BULLET),
-                    ));
-                    // `burnGround`: ignite ground `FirePatch` on floor-supported cells!
-                    if nr > 0 && grid.is_solid(nc, nr - 1) {
-                        commands.spawn((FirePatch::new(2.4, 1), Transform::from_xyz(wx, wy, 0.0)));
-                    }
+                let wx = nc as f32 * TILE;
+                let wy = nr as f32 * TILE;
+                emit_vfx(
+                    vfx,
+                    VfxEvent::FlamePuff {
+                        pos: Vec2::new(wx, wy),
+                    },
+                );
+                emit_vfx(
+                    vfx,
+                    VfxEvent::FlamePuff {
+                        pos: Vec2::new(wx + nx_d as f32 * 4.0, wy + 5.0),
+                    },
+                );
+                commands.spawn((
+                    Bullet {
+                        vel: Vec2::new(nx_d as f32 * 40.0, ny_d as f32 * 40.0),
+                        life: fire_hitbox_def.life,
+                        anim_time: 0.0,
+                        def: fire_hitbox_def,
+                        pierce_left: 8,
+                        hit_cooldown: 0.0,
+                    },
+                    Sprite {
+                        color: Color::NONE,
+                        ..default()
+                    },
+                    Transform::from_xyz(wx, wy, Z_BULLET),
+                ));
+                // `burnGround`: ignite ground `FirePatch` on floor-supported cells!
+                if nr > 0 && grid.is_solid(nc, nr - 1) {
+                    commands.spawn((FirePatch::new(2.4, 1), Transform::from_xyz(wx, wy, 0.0)));
                 }
             }
-
-            if expanded_any {
-                emit_sfx(sfx, Sfx::Flame);
-            }
-            wave.frontier = next_front;
         }
 
-        if wave.remaining == 0 || wave.frontier.is_empty() || wave.elapsed >= FLAME_WAVE_MAX_TIME {
-            commands.entity(entity).try_despawn();
+        if expanded_any {
+            emit_sfx(sfx, Sfx::Flame);
         }
+        wave.frontier = next_front;
+    }
+
+    if wave.remaining == 0 || wave.frontier.is_empty() || wave.elapsed >= FLAME_WAVE_MAX_TIME {
+        commands.entity(entity).try_despawn();
     }
 }
 

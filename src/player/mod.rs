@@ -113,6 +113,8 @@ pub use bros::brodell::ChuckKickStance;
 #[cfg(test)]
 pub use bros::brodell::{AirstrikeBeacon, AirstrikeLaserBeam, BombardmentRocket};
 #[cfg(test)]
+pub use bros::brohard::FlashBangGrenade;
+#[cfg(test)]
 pub use bros::broinblack::NoisyCricketState;
 pub use bros::broinblack::{NeuraliserBeam, NeuraliserPulse};
 #[cfg(test)]
@@ -214,6 +216,13 @@ pub struct ActiveSpecialBuffs {
     pub brodell_kick_hit: bool,
     pub brodell_kick_jumped: bool,
     pub brodell_kick_pre_vel: Vec2,
+    /// `Bro Hard` (4, `PistolWhipBro.cs`): custom Pistol Whip (`row 8 cols 27..=31`).
+    pub brohard_whip_active: bool,
+    pub brohard_whip_stance: RambroKnifeStance,
+    pub brohard_whip_frame: i32,
+    pub brohard_whip_counter: f32,
+    pub brohard_whip_followup: bool,
+    pub brohard_whip_hit: bool,
     /// `Brade` (6), `Anderbro` (14), `Bronan` (17): melee bullet-deflection window (`Blade.DeflectProjectiles`).
     pub deflect_timer: f32,
     /// `Brommando` (1): anchored staggered 5-rocket `DrunkRocket` barrage (`0.1333 s`).

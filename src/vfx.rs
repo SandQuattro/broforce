@@ -51,6 +51,8 @@ pub struct VfxSprites {
     pub spark_blue_2: Handle<Image>,
     pub shell_casing: Handle<Image>,
     pub grenade_glow: Handle<Image>,
+    pub flashbang_glow: Handle<Image>,
+    pub flashbang_puff: Handle<Image>,
     pub red_warning: Handle<Image>,
     pub brobocop_targeting: Handle<Image>,
     pub muzzle_flash: Handle<Image>,
@@ -93,6 +95,8 @@ impl VfxSprites {
             boulder_gibs: load_opt("vfx/boulder_gibs.rgba", images, &dirt_shrapnel),
             shell_casing: load_opt("vfx/shell_casing.rgba", images, &dirt_shrapnel),
             grenade_glow: load_opt("vfx/grenade_glow.rgba", images, &explosion_small),
+            flashbang_glow: load_opt("vfx/flashbang_glow.rgba", images, &explosion_small),
+            flashbang_puff: load_opt("vfx/flashbang_puff.rgba", images, &explosion_small),
             red_warning: load_opt("vfx/red_warning.rgba", images, &explosion_small),
             dirt_shrapnel,
             grass_shrapnel: load("vfx/grass_shrapnel.rgba", images),
@@ -443,6 +447,10 @@ pub enum VfxEvent {
     },
     /// `Grenade.CreateWarningEffect` (`puff_WarningRed Bigger`, 32×32×6 @ 0.025 s).
     RedWarningPulse {
+        pos: Vec2,
+    },
+    /// `FlashBangExplosion.lightExplosion` (`WhiteBallsExplosion`, 40×64×21 @ 0.02223 s).
+    FlashBangPuff {
         pos: Vec2,
     },
     PlasmaTrail {
@@ -1044,6 +1052,28 @@ pub fn spawn_vfx(
                         start_frame: 0,
                         frames: 6,
                         frame_time: 0.025,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel: Vec2::ZERO,
+                    },
+                ));
+            }
+            VfxEvent::FlashBangPuff { pos } => {
+                // `ExplosionPuffWhite` (`WhiteBallsExplosion`, 40×64, 21 frames @ 0.02223 s).
+                commands.spawn((
+                    Sprite {
+                        image: sprites.flashbang_puff.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 40.0, 64.0)),
+                        custom_size: Some(Vec2::new(40.0, 64.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y + 8.0, next_z(&mut seq, 2.65)),
+                    AnimatedVfx {
+                        frame_w: 40.0,
+                        frame_h: 64.0,
+                        start_frame: 0,
+                        frames: 21,
+                        frame_time: 0.02223,
                         delay: 0.0,
                         elapsed: 0.0,
                         vel: Vec2::ZERO,
@@ -1904,6 +1934,8 @@ mod tests {
             spark_blue_2: Handle::default(),
             shell_casing: Handle::default(),
             grenade_glow: Handle::default(),
+            flashbang_glow: Handle::default(),
+            flashbang_puff: Handle::default(),
             red_warning: Handle::default(),
             brobocop_targeting: Handle::default(),
             muzzle_flash: Handle::default(),

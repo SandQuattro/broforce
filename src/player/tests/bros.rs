@@ -5452,3 +5452,299 @@ fn brodell_chuck_norris_roundhouse_kick_hops_pauses_bursts_and_launches() {
         "PerformRoundHouseKickAttack spawns 5-dmg (350+, 460) launch hitbox"
     );
 }
+
+#[test]
+fn brohard_dual_smgs_alternate_muzzles_gun_frames_and_skip_3_in_rungun() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(*bro_defs::by_id(4).unwrap()));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    {
+        let mut tf = app.world_mut().get_mut::<Transform>(pe).unwrap();
+        tf.translation.x = 64.0;
+        tf.translation.y = 8.0 + SPRITE_OFFSET_Y;
+    }
+
+    step_app(&mut app, PlayerInput::default());
+
+    // 1) Fire back gun (`frontgun == false` initially): muzzle at X + 4.5, gun_frame == 6!
+    for i in 0..3 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+    let gun_frame_back = app.world().get::<Player>(pe).unwrap().gun_frame;
+    assert_eq!(
+        gun_frame_back, 6,
+        "back SMG sets gunFrame = 6 (BroHard.FireWeapon)"
+    );
+    let back_bullet = app
+        .world_mut()
+        .query::<(&Bullet, &Transform)>()
+        .iter(app.world())
+        .next()
+        .map(|(b, tf)| (tf.translation.truncate(), b.vel, b.def.life))
+        .expect("back SMG spawns bullet");
+    assert!(
+        (back_bullet.0.x - (64.0 + 4.5)).abs() < 0.2 && (back_bullet.0.y - (8.0 + 8.5)).abs() < 0.2,
+        "back SMG muzzle at (X + 4.5, Y + 8.5), got {:?}",
+        back_bullet.0
+    );
+    assert!(
+        (back_bullet.1.length() - 450.0).abs() < 1.0 && (back_bullet.2 - 0.22).abs() < 0.01,
+        "BroHard SMG round speed is 450 px/s, life 0.22 s: {:?}",
+        back_bullet
+    );
+
+    // 2) Stop firing and verify `BroHard.RunGun` decays 6 -> 5 -> 4 -> 0 (NEVER lands on 3!).
+    let mut visited_frames = Vec::new();
+    for _ in 0..10 {
+        step_app(&mut app, PlayerInput::default());
+        visited_frames.push(app.world().get::<Player>(pe).unwrap().gun_frame);
+    }
+    assert!(
+        !visited_frames.contains(&3) && *visited_frames.last().unwrap() == 0,
+        "BroHard.RunGun skips gunFrame 3 when decaying back-gun 6->5->4->0: {visited_frames:?}"
+    );
+
+    // 3) Fire front gun next: muzzle at X + 12.5, gun_frame == 3!
+    for i in 0..3 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+    assert_eq!(
+        app.world().get::<Player>(pe).unwrap().gun_frame,
+        3,
+        "front SMG sets gunFrame = 3"
+    );
+    assert!(
+        app.world_mut()
+            .query::<&Transform>()
+            .iter(app.world())
+            .any(|tf| (tf.translation.x - (64.0 + 12.5)).abs() < 0.2),
+        "front SMG fires from (X + 12.5, Y + 8.5)"
+    );
+}
+
+#[test]
+fn brohard_flashbang_bfs_cloud_blinds_mooks_around_corners_without_destroying_terrain() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(*bro_defs::by_id(4).unwrap()));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.insert_resource(crate::flow::ScreenFlash::default());
+    app.add_message::<Explosion>();
+    app.add_message::<FlashStun>();
+    app.add_message::<FreezePulse>();
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+    app.add_systems(Update, update_grenades.after(update_player));
+
+    // Place a half-height solid wall at col 8 (row 1 only) so the BFS FlashBangCloud
+    // has to wrap up and over the cover to blind a Mook at col 9, row 1!
+    {
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        grid.cells[1][8] = 1;
+    }
+    let mook_gun = app.world_mut().spawn_empty().id();
+    let mook_ent = app
+        .world_mut()
+        .spawn((
+            crate::doodads::Mook {
+                vel: Vec2::ZERO,
+                facing: -1.0,
+                grounded: true,
+                frame: 0,
+                frame_counter: 0.0,
+                gun_frame: 0,
+                fire_timer: 1.0,
+                fire_anim: 0.0,
+                alive: true,
+                home_x: 9.0 * TILE,
+                patrol_dir: -1.0,
+                gun: mook_gun,
+                stun: 0.0,
+            },
+            crate::doodads::MookExtra {
+                hp: 3,
+                ..Default::default()
+            },
+            Transform::from_xyz(9.0 * TILE, 8.0 + 15.0, 0.0),
+        ))
+        .id();
+
+    // Throw FlashBang, place it right before the wall at col 7, row 1, and detonate.
+    step_app(&mut app, PlayerInput::default());
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    for _ in 0..12 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    let fbe = app
+        .world_mut()
+        .query_filtered::<Entity, With<FlashBangGrenade>>()
+        .single(app.world())
+        .expect("Bro Hard throws FlashBangGrenade");
+    {
+        let mut tf = app.world_mut().get_mut::<Transform>(fbe).unwrap();
+        tf.translation.x = 7.0 * TILE;
+        tf.translation.y = 1.0 * TILE;
+        let mut g = app.world_mut().get_mut::<Grenade>(fbe).unwrap();
+        g.vel = Vec2::ZERO;
+        g.life = 0.01;
+    }
+
+    let mut white_puffs = 0usize;
+    let mut booms = 0usize;
+    for _ in 0..40 {
+        step_app(&mut app, PlayerInput::default());
+        let mut vr = app.world_mut().resource_mut::<Messages<VfxEvent>>();
+        for ev in vr.drain() {
+            if matches!(ev, VfxEvent::FlashBangPuff { .. }) {
+                white_puffs += 1;
+            }
+        }
+        booms += app
+            .world_mut()
+            .resource_mut::<Messages<Explosion>>()
+            .drain()
+            .count();
+    }
+    assert_eq!(booms, 0, "FlashBang does not destroy terrain");
+    assert_eq!(
+        app.world().resource::<TerrainGrid>().cells[1][8],
+        1,
+        "solid wall remains intact"
+    );
+    assert!(
+        white_puffs >= 15,
+        "BFS FlashBangCloud emits WhiteBallsExplosion puffs across open cells (got {white_puffs})"
+    );
+    let mook_stun = app
+        .world()
+        .get::<crate::doodads::Mook>(mook_ent)
+        .unwrap()
+        .stun;
+    assert!(
+        mook_stun >= 8.5,
+        "FlashBangCloud wraps around cover to blind Mook for 9.0 s (got stun={mook_stun})"
+    );
+}
+
+#[test]
+fn brohard_pistol_whip_uses_row_8_cols_27_31_lunges_and_cancels_on_fire() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(*bro_defs::by_id(4).unwrap()));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut()
+        .entity_mut(pe)
+        .insert(PlayerMelee::default());
+    {
+        let mut tf = app.world_mut().get_mut::<Transform>(pe).unwrap();
+        tf.translation.x = 3.0 * TILE;
+        tf.translation.y = 8.0 + SPRITE_OFFSET_Y;
+    }
+
+    // Dashing Pistol Whip: row 8 cols 27..=31, forward lunge, 4-dmg (150, 0) hitbox!
+    step_app(&mut app, PlayerInput::default());
+    step_app(
+        &mut app,
+        PlayerInput {
+            move_x: 1.0,
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let rect = app.world().get::<Sprite>(pe).unwrap().rect.unwrap();
+    assert_eq!(rect.min.y, 8.0 * 32.0, "PistolWhip uses row 8");
+    assert!(
+        rect.min.x >= 27.0 * 32.0 && rect.min.x <= 31.0 * 32.0,
+        "PistolWhip uses cols 27..=31 (got x={})",
+        rect.min.x
+    );
+
+    let mut saw_lunge = false;
+    let mut saw_whip_hitbox = false;
+    for _ in 0..20 {
+        step_app(&mut app, PlayerInput::default());
+        if app.world().get::<Player>(pe).unwrap().vel.x >= 100.0 {
+            saw_lunge = true;
+        }
+        if app
+            .world_mut()
+            .query::<&Bullet>()
+            .iter(app.world())
+            .any(|b| b.def.class == "PistolWhip" && b.def.damage == 4 && b.vel.x >= 145.0)
+        {
+            saw_whip_hitbox = true;
+        }
+    }
+    assert!(
+        saw_lunge,
+        "dashing PistolWhip lunges forward via RunKnifeMeleeMovement"
+    );
+    assert!(
+        saw_whip_hitbox,
+        "PerformPistolWhip spawns 4-dmg (150, 0) hitbox on frame 3"
+    );
+
+    // Start another Pistol Whip and verify Fire cancels it immediately into Dual SMGs.
+    step_app(
+        &mut app,
+        PlayerInput {
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert!(
+        app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .brohard_whip_active
+    );
+    for i in 0..2 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+    assert!(
+        !app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .brohard_whip_active,
+        "Fire cancels active PistolWhip immediately"
+    );
+}
