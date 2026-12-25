@@ -167,7 +167,7 @@ const ENEMY_HIT_RADIUS: f32 = 13.0;
 const GROUND_HIT_RADIUS: f32 = 5.0;
 const DEFLECT_MAX_ENERGY: f32 = 0.45;
 const DEFLECT_RECHARGE_RATE: f32 = 0.5;
-const GUN_X_OFFSET: f32 = 4.0;
+pub(crate) const GUN_X_OFFSET: f32 = 4.0;
 
 const DASH_DURATION: f32 = 0.5;
 const DASH_COOLDOWN: f32 = 0.55;
@@ -209,6 +209,11 @@ fn dir_tag(idx: usize) -> &'static str {
 }
 
 fn spawn_fader_trail(ctx: &mut BroCtx, c: &BrocCombo, p: &ComboParams) {
+    // `TheBrode.CreateFaderTrailInstance` (`TheBrode.cs:109-115`): only spawns
+    // fader trails while `usingSpecial` is active.
+    if ctx.def.id == 24 && !ctx.player.using_special {
+        return;
+    }
     let cell = combo_cell(c, p).unwrap_or((0, 0));
     ctx.commands.spawn((
         BradeAfterimage {
@@ -430,6 +435,10 @@ fn step_attack_frames(ctx: &mut BroCtx, c: &mut BrocCombo, p: &ComboParams) {
     while let Some(cur_idx) = c.attack.and_then(dir_index) {
         let rate = if cur_idx == 0 && c.attack_frame < p.strike[0] {
             UP_PRE_STRIKE_STEP
+        } else if cur_idx == 2 && c.attack_frame < p.strike[2] {
+            // Pre-strike forward cadence stays `0.045 s` even when a subclass
+            // overrides post-strike forward cadence (`TheBrode.cs:178-194`).
+            BROC_COMBO.step[2]
         } else {
             p.step[cur_idx]
         };
@@ -969,9 +978,9 @@ fn with_combo<R>(ctx: &mut BroCtx, f: impl FnOnce(&mut BroCtx, &mut BrocCombo) -
     out
 }
 
-/// Consumes `StrikeHits` for Broctor Death's neutral/directional/dash strikes
-/// and cancels any active directional combo if knife melee starts.
-pub(crate) fn run_frame(ctx: &mut BroCtx) {
+/// Consumes `StrikeHits` for shared `BrocSnipes` neutral/directional combo
+/// strikes and plays hit SFX / screen shake (`BrocSnipes.cs:156-185, 209-282`).
+pub(crate) fn consume_combo_hits(ctx: &mut BroCtx, c: &mut BrocCombo) {
     let mut hit_neutral = false;
     let mut hit_dir: Option<usize> = None;
     if let Some(sh) = ctx.fb.strikes.as_deref_mut() {
@@ -999,35 +1008,26 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
 
     let mut do_shake = false;
     let mut do_slice_sfx = false;
-    if let Some(b) = ctx.fb.buffs.as_deref_mut() {
-        let c = &mut b.broc_snipes.combo;
-        if b.rambro_knife_active {
-            c.attack = None;
-            c.attack_frame = 0;
-            c.attack_counter = 0.0;
-            c.x_extra = 0.0;
+    if hit_neutral {
+        if !c.has_hit_with_slice {
+            do_shake = true;
         }
-        if hit_neutral {
-            if !c.has_hit_with_slice {
-                do_shake = true;
-            }
-            c.has_hit_with_slice = true;
-            c.attack_has_hit = true;
-            if !c.has_played_attack_hit_sound {
-                c.has_played_attack_hit_sound = true;
-                do_slice_sfx = true;
-            }
+        c.has_hit_with_slice = true;
+        c.attack_has_hit = true;
+        if !c.has_played_attack_hit_sound {
+            c.has_played_attack_hit_sound = true;
+            do_slice_sfx = true;
         }
-        if let Some(idx) = hit_dir {
-            if !c.has_hit_with_slice {
-                do_slice_sfx = true;
-            }
-            c.has_hit_with_slice = true;
-            c.attack_has_hit = true;
-            for (j, flag) in c.has_attacked.iter_mut().enumerate() {
-                if j != idx {
-                    *flag = false;
-                }
+    }
+    if let Some(idx) = hit_dir {
+        if !c.has_hit_with_slice {
+            do_slice_sfx = true;
+        }
+        c.has_hit_with_slice = true;
+        c.attack_has_hit = true;
+        for (j, flag) in c.has_attacked.iter_mut().enumerate() {
+            if j != idx {
+                *flag = false;
             }
         }
     }
@@ -1038,6 +1038,21 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
     if do_shake && let Some(sh) = ctx.fb.shake.as_deref_mut() {
         sh.add(0.15);
     }
+}
+
+/// Consumes `StrikeHits` for Broctor Death's neutral/directional/dash strikes
+/// and cancels any active directional combo if knife melee starts.
+pub(crate) fn run_frame(ctx: &mut BroCtx) {
+    if let Some(b) = ctx.fb.buffs.as_deref_mut()
+        && b.rambro_knife_active
+    {
+        let c = &mut b.broc_snipes.combo;
+        c.attack = None;
+        c.attack_frame = 0;
+        c.attack_counter = 0.0;
+        c.x_extra = 0.0;
+    }
+    with_combo(ctx, consume_combo_hits);
 }
 
 pub(crate) fn input_locked(b: &ActiveSpecialBuffs) -> bool {

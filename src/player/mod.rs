@@ -384,6 +384,9 @@ pub struct ActiveSpecialBuffs {
     pub punch: bros::punch::PunchState,
     /// `Bronan` (17) primary charge, shared leap-slam, and `meleeType = 10` state.
     pub bronan: bros::bronan::BronanState,
+    /// `TheBrode` (24) `BrocSnipes` directional combo, Five-Point Palm special,
+    /// and `ThrowingKnife` custom melee state.
+    pub the_brode: bros::the_brode::TheBrodeState,
     /// `Broheart` (28) Claymore swing, sword throw/disarmed state, and FREEDOM aura.
     pub broheart: bros::broheart::BroheartState,
     /// `Brolander` (31) sword swings, kill-powered Quickening, and resurrection state.
@@ -542,6 +545,7 @@ impl ActiveSpecialBuffs {
         self.brochete_melee_followup = false;
         self.punch = Default::default();
         self.bronan = Default::default();
+        self.the_brode = Default::default();
         self.broheart = Default::default();
         self.brolander = Default::default();
         self.xebro = Default::default();

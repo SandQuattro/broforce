@@ -7482,6 +7482,7 @@ fn clear_modes_resets_late_roster_state() {
     use crate::player::bros::broheart::{BroheartState, ThrowStance};
     use crate::player::bros::brolander::BrolanderState;
     use crate::player::bros::bronan::{BronanState, SlamPhase, SmashState};
+    use crate::player::bros::the_brode::{PalmPhase, TheBrodeState};
     use crate::player::bros::xebro::XebroState;
 
     let mut buffs = ActiveSpecialBuffs {
@@ -7604,10 +7605,34 @@ fn clear_modes_resets_late_roster_state() {
                 dash_frame_counter: 0.01,
             },
         },
+        the_brode: TheBrodeState {
+            combo: BrocCombo {
+                attack: Some(AttackDir::Forward),
+                attack_frame: 3,
+                attack_counter: 0.01,
+                has_attacked: [true, false, true],
+                queued: true,
+                gun_frame: 3,
+                gun_counter: 0.01,
+                x_extra: 90.0,
+                ..Default::default()
+            },
+            palm: PalmPhase::Lunge,
+            palm_frame: 3,
+            palm_counter: 0.02,
+            palm_tries: 7,
+            special_delay: 1.2,
+            knife_frame: Some(2),
+            knife_counter: 0.01,
+            palm_check_pending: true,
+            knife_thrown: true,
+            knife_followup: true,
+        },
         ..Default::default()
     };
     buffs.clear_modes();
     assert_eq!(buffs.bronan, BronanState::default());
+    assert_eq!(buffs.the_brode, TheBrodeState::default());
     assert_eq!(buffs.broheart, BroheartState::default());
     assert_eq!(buffs.brolander, BrolanderState::default());
     assert_eq!(buffs.xebro, XebroState::default());
@@ -8469,5 +8494,161 @@ fn broc_snipes_impale_dash_carries_first_mook() {
     assert!(
         app.world().get_entity(mook).is_err(),
         "impaled Mook must be dead at the end of the dash (BrocSnipes.cs:471)"
+    );
+}
+
+#[test]
+fn the_brode_palm_hit_spends_ammo_and_grants_invulnerability() {
+    let mut app = bro_app(24);
+    step_app(&mut app, PlayerInput::default());
+
+    let start_pos = player_state(&mut app).0;
+    assert_eq!(
+        player_ammo(&mut app),
+        5,
+        "TheBrode starts with 5 special ammo (TheBrode.prefab originalSpecialAmmo = 5)"
+    );
+    let _mook = spawn_mook(&mut app, Vec2::new(start_pos.x + 20.0, start_pos.y), 5);
+    step_app(&mut app, PlayerInput::default());
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    run_for(&mut app, 0.35, PlayerInput::default());
+
+    assert_eq!(
+        player_ammo(&mut app),
+        4,
+        "Five-Point Palm hit must spend 1 special ammo (TheBrode.cs:30)"
+    );
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    let invuln = app.world().get::<PlayerLife>(pe).unwrap().invuln;
+    assert!(
+        invuln > 1.5,
+        "Five-Point Palm hit must grant 2 s invulnerability (> 1.5 s remaining), got {invuln:.2} (TheBrode.cs:31-32)"
+    );
+}
+
+#[test]
+fn the_brode_missed_palm_delays_special_for_one_and_a_half_seconds() {
+    let mut app = bro_app(24);
+    step_app(&mut app, PlayerInput::default());
+    assert_eq!(player_ammo(&mut app), 5);
+
+    // Trigger Five-Point Palm with no target in range.
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+
+    // Wait for the 10-try miss animation to finish (`TheBrode.cs:35-44, 77-97`).
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    let mut finished = false;
+    for _ in 0..50 {
+        step_app(&mut app, PlayerInput::default());
+        if !app.world().get::<Player>(pe).unwrap().using_special {
+            finished = true;
+            break;
+        }
+    }
+    assert!(finished, "missed Five-Point Palm must finish by FL7");
+    assert_eq!(
+        player_ammo(&mut app),
+        5,
+        "missed Five-Point Palm must not spend ammo (TheBrode.cs:35-44)"
+    );
+
+    // 1.0 s after the miss: specialDelay (1.5 s) is still active -> second press does nothing.
+    run_for(&mut app, 1.0, PlayerInput::default());
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert!(
+        !app.world().get::<Player>(pe).unwrap().using_special,
+        "special press at 1.0 s after miss must be blocked by 1.5 s specialDelay (TheBrode.cs:42, 119)"
+    );
+
+    // 1.6 s after the miss (0.6 s later): specialDelay has expired -> press starts a new palm.
+    run_for(&mut app, 0.6, PlayerInput::default());
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert!(
+        app.world().get::<Player>(pe).unwrap().using_special,
+        "special press at 1.6 s after miss must start a new palm (TheBrode.cs:42, 119)"
+    );
+}
+
+#[test]
+fn the_brode_melee_throws_knife() {
+    let mut app = bro_app(24);
+    step_app(&mut app, PlayerInput::default());
+
+    // `TheBrode.StartCustomMelee` (`TheBrode.cs:201`) sets `counter = -0.05`,
+    // `AnimateCustomMelee` (`TheBrode.cs:221-224, 232, 239`) holds FL1 by
+    // `-0.0334` at `frameRate = 0.025`, so FL3 throws `ThrowingKnife` at
+    // `0.075 + 0.0584 + 0.025 = 0.1584 s` (10 frames at 60 FPS = 0.167 s).
+    let mut spawned_at: Option<(f32, f32, i32, f32)> = None;
+    let mut knife_count = 0usize;
+    for i in 0..18 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                melee_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        let knives: Vec<_> = bullets(&mut app)
+            .into_iter()
+            .filter(|(b, _)| b.def.class == "ThrowingKnife")
+            .collect();
+        if !knives.is_empty() && spawned_at.is_none() {
+            let (b, _) = &knives[0];
+            spawned_at = Some(((i + 1) as f32 / 60.0, b.vel.x, b.def.damage, b.def.life));
+            knife_count = knives.len();
+        }
+    }
+
+    let (t, vx, dmg, life) =
+        spawned_at.expect("TheBrode melee must spawn a ThrowingKnife bullet (TheBrode.cs:239-255)");
+    assert_eq!(knife_count, 1, "exactly one ThrowingKnife bullet per melee");
+    assert!(
+        (0.14..=0.20).contains(&t),
+        "ThrowingKnife must spawn at FL3 (~0.167 s with -0.05 start and -0.0334 FL1 hold, TheBrode.cs:201, 221-224, 239), got {t:.3} s"
+    );
+    assert!(
+        (vx - 250.0).abs() < 1.0,
+        "ThrowingKnife speed must be 250 px/s (TheBrode.cs:254), got {vx:.1}"
+    );
+    assert_eq!(
+        dmg, 3,
+        "ThrowingKnife damage must be 3 (TheBrode.prefab throwingKnife)"
+    );
+    assert!(
+        (life - 0.2).abs() < 1e-3,
+        "ThrowingKnife life must be 0.2 s (TheBrode.prefab throwingKnife), got {life}"
     );
 }

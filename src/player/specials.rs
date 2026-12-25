@@ -53,7 +53,7 @@ pub fn special_kind(def: &BroDef) -> BroSpecialKind {
         0 | 2 | 3 | 4 | 9 | 21 | 32 | 36 | 39 | 46 | 47 => BroSpecialKind::Grenade,
         1 | 33 | 44 => BroSpecialKind::DrunkRocketBarrage, // Brommando, TankBro, BroCaesar
         5 => BroSpecialKind::TurkeyBomb,                   // MacBrover: explosive TURKEY decoy
-        6 | 24 | 30 | 34 => BroSpecialKind::KatanaDash,    // Brade, TheBrode, Broden, BroLee
+        6 | 30 | 34 => BroSpecialKind::KatanaDash,         // Brade, Broden, BroLee
         7 => BroSpecialKind::RemoteRocket,                 // BroDredd: rocket_dredd homing
         8 => BroSpecialKind::Neuralyzer,                   // BroInBlack (Brononymous): Neuralyzer
         10 => BroSpecialKind::MetalMode,                   // Brominator: T-800 Metal Mode
@@ -568,7 +568,9 @@ pub fn update_special_buffs(
     // `(X, Y+24)`), BrocSnipes deflect (10 px / 16 px during dash at `(X+6*dir, Y+6)`),
     // OR Brade/Anderbro/Bronan/Indiana melee/whip bullet deflection:
     let broc_dash = b.broc_snipes.combo.dash.active;
-    let is_broc = active_bro.as_deref().is_some_and(|a| a.0.id == 45);
+    let is_broc = active_bro
+        .as_deref()
+        .is_some_and(|a| matches!(a.0.id, 24 | 45));
     if b.return_zone_timer > 0.0 || b.deflect_timer > 0.0 || b.brolander.zapping || broc_dash {
         let is_zone = b.return_zone_timer > 0.0;
         let is_quickening = !is_zone && b.brolander.zapping;
@@ -1609,8 +1611,7 @@ pub(super) fn execute_special_release(
                     ));
                 }
                 BroSpecialKind::KatanaDash => {
-                    // Brade (6), TheBrode (24 Five-Point Palm), Broden (30 Lightning Dash),
-                    // BroLee (34 directional flurry kick).
+                    // Brade (6), Broden (30 Lightning Dash), BroLee (34 directional flurry kick).
                     emit_sfx(&mut fb.sfx, Sfx::Melee);
                     let dash_speed = if def.id == 30 { 440.0 } else { 410.0 };
                     let dy = if def.id == 34 && input.move_y.abs() > 0.1 {
@@ -1653,17 +1654,7 @@ pub(super) fn execute_special_release(
                         Handle::default(),
                         false,
                     );
-                    if def.id == 24 {
-                        // TheBrode: Five-Point Palm Exploding Heart delayed blast ahead.
-                        commands.spawn((
-                            DelayExplosion {
-                                timer: 0.45,
-                                radius: 48.0,
-                                damage: 28,
-                            },
-                            Transform::from_xyz(new_pos.x + sign * 56.0, new_pos.y + 8.0, 0.0),
-                        ));
-                    } else if def.id == 30 {
+                    if def.id == 30 {
                         // Broden: Lightning Dash shocks & stuns along the path.
                         if let Some(fl) = fb.flash.as_deref_mut() {
                             fl.timer = fl.timer.max(0.14);

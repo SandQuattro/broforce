@@ -521,7 +521,12 @@ mod tests {
         assert_eq!(by_id(8).unwrap().special.class, "Neuraliser");
         assert_eq!(by_id(9).unwrap().special.class, "GrenadeHologram");
         assert_eq!(by_id(23).unwrap().special.class, "Boomerang");
-        assert_eq!(by_id(24).unwrap().special.class, "FivePointPalm");
+        // `TheBrode.cs:15, 254` & `TheBrode.prefab throwingKnife` (`damage = 3`, `range = 0`).
+        let brode_s = by_id(24).unwrap().special;
+        assert_eq!(brode_s.class, "TheBrode");
+        assert_eq!(brode_s.damage, 3);
+        assert_eq!(brode_s.range, 0.0);
+        assert!(brode_s.sprite.is_some());
         assert_eq!(by_id(25).unwrap().special.class, "MartiniGlass");
         assert_eq!(by_id(32).unwrap().special.class, "GrenadeMolotov");
         assert_eq!(by_id(32).unwrap().special.range, 64.0);
