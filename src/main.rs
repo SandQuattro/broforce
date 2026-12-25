@@ -13,6 +13,7 @@ mod level;
 mod menu;
 mod parallax;
 mod player;
+mod save;
 mod terrain;
 mod triggers;
 mod vfx;
@@ -37,7 +38,10 @@ use doodads::{
     update_mooks, update_propane_rockets, update_pure_evil, update_rescue, update_rolling_barrels,
     update_saveme_bubbles,
 };
-use extraction::{ExtractionSprites, ExtractionState, debug_trigger_extraction, update_extraction};
+use extraction::{
+    ExtractionSprites, ExtractionState, animate_victory_overlay, debug_trigger_extraction,
+    update_extraction,
+};
 use flow::{MissionFail, ScreenFlash, restart_level, update_mission_fail, update_screen_flash};
 use hud::{spawn_hud, update_hud_avatar, update_hud_pips, update_hud_rescue_indicator};
 use input::{PlayerInput, read_player_input};
@@ -61,6 +65,7 @@ use player::{
     update_player_life, update_rc_cars, update_revived_allies, update_special_buffs,
     update_special_retriggers, update_tankbro_tank, update_teleport_fx,
 };
+use save::{CampaignProgress, GameSettings, load_initial_save, persist_progress};
 use terrain::{
     BarrelPushState, PendingBlockCollapse, PendingBridgeCollapse, TerrainDirty, TerrainGrid,
     TerrainHealth, rebuild_terrain, spawn_terrain, update_block_collapse, update_bridge_collapse,
@@ -182,6 +187,7 @@ fn main() {
                         update_player_life,
                         debug_trigger_extraction,
                         update_extraction,
+                        animate_victory_overlay,
                         update_barrel_explosions,
                         apply_flash_stun,
                         apply_freeze_pulse,
@@ -215,7 +221,7 @@ fn main() {
                 )
                     .chain()
                     .run_if(is_playing),
-                (play_sfx, update_music, auto_screenshot).chain(),
+                (play_sfx, update_music, persist_progress, auto_screenshot).chain(),
             )
                 .chain(),
         )
@@ -421,8 +427,36 @@ fn setup(
     commands.insert_resource(bg);
     commands.insert_resource(terrain_art);
     commands.insert_resource(rambro);
+    let saved = load_initial_save();
+    let unlocks = if let Some(ref s) = saved {
+        player::BroUnlocks::from_save(
+            s.freed_bros,
+            s.unlocked.clone(),
+            s.yet_to_be_played.clone(),
+            bro_def.id,
+        )
+    } else {
+        player::BroUnlocks::new_with_starting(bro_def.id)
+    };
+    let settings = saved
+        .as_ref()
+        .map(|s| GameSettings {
+            volume_pct: s.volume_pct,
+            mode: s.mode,
+            keys: s.keys,
+        })
+        .unwrap_or_default();
+    let progress = saved
+        .as_ref()
+        .map(|s| CampaignProgress {
+            completed_missions: s.completed_missions.clone(),
+            dirty: false,
+        })
+        .unwrap_or_default();
     commands.insert_resource(ActiveBroDef(bro_def));
-    commands.insert_resource(player::BroUnlocks::new_with_starting(bro_def.id));
+    commands.insert_resource(unlocks);
+    commands.insert_resource(settings);
+    commands.insert_resource(progress);
     commands.insert_resource(PlayerLives(1));
     commands.insert_resource(PendingBroSwitch::default());
     commands.insert_resource(CutsceneQueue(

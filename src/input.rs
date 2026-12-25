@@ -6,6 +6,8 @@
 
 use bevy::prelude::*;
 
+use crate::save::{ControlAction, GameSettings, KeyBindings};
+
 /// Aggregated per-frame player input state read by gameplay systems.
 #[derive(Resource, Debug, Default, Clone, Copy, PartialEq)]
 pub struct PlayerInput {
@@ -57,10 +59,12 @@ pub fn read_player_input(
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
     gamepads: Query<&Gamepad>,
+    settings: Option<Res<GameSettings>>,
     mut out: ResMut<PlayerInput>,
     mut auto_state: Local<AutoInputState>,
 ) {
-    *out = sample_input(&keys, &mouse, gamepads.iter());
+    let bindings = settings.as_deref().map(|s| s.keys).unwrap_or_default();
+    *out = sample_input_with_bindings(&keys, &mouse, gamepads.iter(), &bindings);
     let dt = time.delta_secs();
     if let Ok(mode) = std::env::var("BF_AUTO_FIRE") {
         if mode == "tap" {
@@ -100,48 +104,73 @@ pub fn read_player_input(
     }
 }
 
-/// Pure input sampling helper (kept decoupled from Bevy `Res` for unit tests).
+/// Pure input sampling helper using default key bindings.
+#[cfg(test)]
 pub fn sample_input<'a>(
     keys: &ButtonInput<KeyCode>,
     mouse: &ButtonInput<MouseButton>,
     gamepads: impl IntoIterator<Item = &'a Gamepad>,
 ) -> PlayerInput {
-    let mut left = keys.pressed(KeyCode::ArrowLeft) || keys.pressed(KeyCode::KeyA);
-    let mut right = keys.pressed(KeyCode::ArrowRight) || keys.pressed(KeyCode::KeyD);
-    let mut up = keys.pressed(KeyCode::ArrowUp) || keys.pressed(KeyCode::KeyW);
-    let mut down = keys.pressed(KeyCode::ArrowDown) || keys.pressed(KeyCode::KeyS);
+    sample_input_with_bindings(keys, mouse, gamepads, &KeyBindings::default())
+}
 
-    let mut jump_button_just_pressed = keys.just_pressed(KeyCode::Space)
-        || keys.just_pressed(KeyCode::KeyC)
-        || keys.just_pressed(KeyCode::KeyK);
-    let mut jump_just_pressed = jump_button_just_pressed
-        || keys.just_pressed(KeyCode::ArrowUp)
-        || keys.just_pressed(KeyCode::KeyW);
-    let mut jump_held = keys.pressed(KeyCode::Space)
-        || keys.pressed(KeyCode::ArrowUp)
-        || keys.pressed(KeyCode::KeyW)
-        || keys.pressed(KeyCode::KeyC)
-        || keys.pressed(KeyCode::KeyK);
+/// Pure input sampling helper honoring custom [`KeyBindings`] while preserving
+/// convenient secondary keys (WASD / J / K / L / F / U) whenever that action
+/// remains at its default primary binding and no other action claimed the key.
+pub fn sample_input_with_bindings<'a>(
+    keys: &ButtonInput<KeyCode>,
+    mouse: &ButtonInput<MouseButton>,
+    gamepads: impl IntoIterator<Item = &'a Gamepad>,
+    bindings: &KeyBindings,
+) -> PlayerInput {
+    let alt_pressed = |action: ControlAction, alts: &[KeyCode]| -> bool {
+        bindings.is_default(action)
+            && alts
+                .iter()
+                .any(|&k| !bindings.is_primary_bound(k) && keys.pressed(k))
+    };
+    let alt_just_pressed = |action: ControlAction, alts: &[KeyCode]| -> bool {
+        bindings.is_default(action)
+            && alts
+                .iter()
+                .any(|&k| !bindings.is_primary_bound(k) && keys.just_pressed(k))
+    };
 
-    let mut fire_held = keys.pressed(KeyCode::KeyZ)
-        || keys.pressed(KeyCode::KeyJ)
+    let mut left =
+        keys.pressed(bindings.left) || alt_pressed(ControlAction::Left, &[KeyCode::KeyA]);
+    let mut right =
+        keys.pressed(bindings.right) || alt_pressed(ControlAction::Right, &[KeyCode::KeyD]);
+    let mut up = keys.pressed(bindings.up) || alt_pressed(ControlAction::Up, &[KeyCode::KeyW]);
+    let mut down =
+        keys.pressed(bindings.down) || alt_pressed(ControlAction::Down, &[KeyCode::KeyS]);
+
+    let up_just_pressed =
+        keys.just_pressed(bindings.up) || alt_just_pressed(ControlAction::Up, &[KeyCode::KeyW]);
+    let mut jump_button_just_pressed = keys.just_pressed(bindings.jump)
+        || alt_just_pressed(ControlAction::Jump, &[KeyCode::KeyC, KeyCode::KeyK]);
+    let mut jump_just_pressed = jump_button_just_pressed || up_just_pressed;
+    let mut jump_held = keys.pressed(bindings.jump)
+        || up
+        || alt_pressed(ControlAction::Jump, &[KeyCode::KeyC, KeyCode::KeyK]);
+
+    let mut fire_held = keys.pressed(bindings.fire)
+        || alt_pressed(ControlAction::Fire, &[KeyCode::KeyJ])
         || mouse.pressed(MouseButton::Left);
-    let mut fire_just_pressed = keys.just_pressed(KeyCode::KeyZ)
-        || keys.just_pressed(KeyCode::KeyJ)
+    let mut fire_just_pressed = keys.just_pressed(bindings.fire)
+        || alt_just_pressed(ControlAction::Fire, &[KeyCode::KeyJ])
         || mouse.just_pressed(MouseButton::Left);
 
-    let mut respawn_just_pressed = keys.just_pressed(KeyCode::KeyR);
+    let mut respawn_just_pressed = keys.just_pressed(bindings.respawn);
     let cycle_bro_just_pressed = keys.just_pressed(KeyCode::Tab);
-    let mut special_just_pressed =
-        keys.just_pressed(KeyCode::KeyX) || keys.just_pressed(KeyCode::KeyL);
-    let mut special_held = keys.pressed(KeyCode::KeyX) || keys.pressed(KeyCode::KeyL);
-    let mut melee_just_pressed = keys.just_pressed(KeyCode::KeyV)
-        || keys.just_pressed(KeyCode::KeyF)
-        || keys.just_pressed(KeyCode::KeyU)
+    let mut special_just_pressed = keys.just_pressed(bindings.special)
+        || alt_just_pressed(ControlAction::Special, &[KeyCode::KeyL]);
+    let mut special_held =
+        keys.pressed(bindings.special) || alt_pressed(ControlAction::Special, &[KeyCode::KeyL]);
+    let mut melee_just_pressed = keys.just_pressed(bindings.melee)
+        || alt_just_pressed(ControlAction::Melee, &[KeyCode::KeyF, KeyCode::KeyU])
         || mouse.just_pressed(MouseButton::Right);
-    let mut melee_held = keys.pressed(KeyCode::KeyV)
-        || keys.pressed(KeyCode::KeyF)
-        || keys.pressed(KeyCode::KeyU)
+    let mut melee_held = keys.pressed(bindings.melee)
+        || alt_pressed(ControlAction::Melee, &[KeyCode::KeyF, KeyCode::KeyU])
         || mouse.pressed(MouseButton::Right);
 
     for pad in gamepads {
@@ -254,5 +283,28 @@ mod tests {
         assert_eq!(inp2.move_x, -1.0);
         assert!(inp2.fire_held);
         assert!(inp2.respawn_just_pressed);
+    }
+
+    #[test]
+    fn custom_key_bindings_override_defaults_without_alt_conflicts() {
+        let mut kb = KeyBindings::default();
+        // Rebind FIRE to F (which is normally a MELEE alt key).
+        kb.set(ControlAction::Fire, KeyCode::KeyF);
+        let mut keys = ButtonInput::<KeyCode>::default();
+        let mouse = ButtonInput::<MouseButton>::default();
+
+        // Pressing F fires and must NOT trigger melee!
+        keys.press(KeyCode::KeyF);
+        let inp = sample_input_with_bindings(&keys, &mouse, std::iter::empty(), &kb);
+        assert!(inp.fire_held);
+        assert!(inp.fire_just_pressed);
+        assert!(!inp.melee_held);
+        assert!(!inp.melee_just_pressed);
+
+        // Old default Z no longer fires once FIRE was customized.
+        keys.reset_all();
+        keys.press(KeyCode::KeyZ);
+        let inp_old = sample_input_with_bindings(&keys, &mouse, std::iter::empty(), &kb);
+        assert!(!inp_old.fire_held);
     }
 }

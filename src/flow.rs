@@ -177,6 +177,7 @@ pub struct RestartState<'w> {
     pub fail: ResMut<'w, MissionFail>,
     pub active: ResMut<'w, ActiveBroDef>,
     pub unlocks: Option<ResMut<'w, BroUnlocks>>,
+    pub settings: Option<Res<'w, crate::save::GameSettings>>,
     pub lives: ResMut<'w, PlayerLives>,
     pub pending: ResMut<'w, PendingBroSwitch>,
     pub cutscene_queue: ResMut<'w, CutsceneQueue>,
@@ -259,13 +260,21 @@ pub fn restart_level(
     assets.buffs.clear_modes();
     assets.hitstop.timer = 0.0;
     state.dirty.0 = false;
+    let ironbro = state
+        .settings
+        .as_deref()
+        .is_some_and(|s| s.mode.is_ironbro());
     let next = if std::mem::take(&mut state.menu.keep_bro_on_restart) {
         if let Some(u) = state.unlocks.as_deref_mut() {
             u.ensure_unlocked(state.active.0.id);
         }
         state.active.0
     } else if let Some(u) = state.unlocks.as_deref_mut() {
-        u.select_next_bro(state.active.0.id, false).0
+        if ironbro && !u.has_alive_ironbro() {
+            u.reset_ironbro();
+        }
+        u.select_next_bro_for_mode(state.active.0.id, false, ironbro)
+            .0
     } else {
         state.active.0
     };

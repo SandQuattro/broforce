@@ -700,6 +700,8 @@ pub struct BroUnlocks {
     pub unlocked: Vec<usize>,
     pub yet_to_be_played: Vec<usize>,
     pub recently_chosen: Vec<usize>,
+    /// Bros permanently lost during the current Ironbro run.
+    pub dead_ironbros: Vec<usize>,
     rng: u32,
 }
 
@@ -718,10 +720,65 @@ impl BroUnlocks {
             unlocked: vec![0],
             yet_to_be_played: Vec::new(),
             recently_chosen: vec![start_id],
+            dead_ironbros: Vec::new(),
             rng: 0xB40F_04CE,
         };
         s.ensure_unlocked(start_id);
         s
+    }
+
+    /// Reconstructs progression from a persisted disk save while ensuring
+    /// Rambro (`0`) and `start_id` remain unlocked.
+    pub fn from_save(
+        freed_bros: u32,
+        mut unlocked: Vec<usize>,
+        yet_to_be_played: Vec<usize>,
+        start_id: usize,
+    ) -> Self {
+        if !unlocked.contains(&0) {
+            unlocked.insert(0, 0);
+        }
+        let mut s = Self {
+            freed_bros,
+            unlocked,
+            yet_to_be_played,
+            recently_chosen: vec![start_id],
+            dead_ironbros: Vec::new(),
+            rng: 0xB40F_04CE,
+        };
+        s.ensure_unlocked(start_id);
+        s
+    }
+
+    pub fn reset_ironbro(&mut self) {
+        self.dead_ironbros.clear();
+    }
+
+    pub fn mark_ironbro_dead(&mut self, id: usize) {
+        if !self.dead_ironbros.contains(&id) {
+            self.dead_ironbros.push(id);
+        }
+    }
+
+    pub fn has_alive_ironbro(&self) -> bool {
+        self.unlocked
+            .iter()
+            .any(|id| !self.dead_ironbros.contains(id))
+    }
+
+    /// Returns `(next_bro_id, prev_threshold, next_threshold, rescues_left)`
+    /// matching `UnlockDisplay.cs` progress bar calculation, or `None` once
+    /// every campaign interval has been unlocked.
+    pub fn next_unlock_progress(&self) -> Option<(usize, u32, u32, u32)> {
+        let mut prev = 0u32;
+        for &(threshold, id) in HERO_UNLOCK_INTERVALS {
+            if self.freed_bros < threshold {
+                let left = threshold.saturating_sub(self.freed_bros);
+                return Some((id, prev, threshold, left));
+            }
+            prev = threshold;
+        }
+        None
     }
 
     /// Ensures `id` is in the unlocked pool (`Player.SpawnHero`, `Player.cs:695`).
@@ -753,7 +810,18 @@ impl BroUnlocks {
     /// - `swapping_bro = false` (death respawn / mission restart): ignores
     ///   `yet_to_be_played`, picks strictly from `unlocked` while avoiding
     ///   repeats via `recently_chosen`, and returns `play_intro = false`.
+    #[cfg(test)]
     pub fn select_next_bro(&mut self, current_id: usize, swapping_bro: bool) -> (BroDef, bool) {
+        self.select_next_bro_for_mode(current_id, swapping_bro, false)
+    }
+
+    /// Selects the next bro with optional `ironbro` permadeath filtering.
+    pub fn select_next_bro_for_mode(
+        &mut self,
+        current_id: usize,
+        swapping_bro: bool,
+        ironbro: bool,
+    ) -> (BroDef, bool) {
         if swapping_bro
             && let Some(pos) = self
                 .yet_to_be_played
@@ -762,10 +830,20 @@ impl BroUnlocks {
                 .or_else(|| (!self.yet_to_be_played.is_empty()).then_some(0))
         {
             let id = self.yet_to_be_played.remove(pos);
+            self.dead_ironbros.retain(|&d| d != id);
             self.ensure_unlocked(id);
             self.record_chosen(id);
             let def = *bro_defs::by_id(id).unwrap_or(&bro_defs::BROS[0]);
             return (def, true);
+        }
+        // In Ironbro mode, rescuing a bro revives one fallen comrade if no
+        // brand-new bro was unlocked on this cage.
+        if swapping_bro && ironbro && !self.dead_ironbros.is_empty() {
+            let revived = self.dead_ironbros.remove(0);
+            self.ensure_unlocked(revived);
+            self.record_chosen(revived);
+            let def = *bro_defs::by_id(revived).unwrap_or(&bro_defs::BROS[0]);
+            return (def, false);
         }
 
         let mut candidates: Vec<usize> = self
@@ -773,6 +851,7 @@ impl BroUnlocks {
             .iter()
             .copied()
             .filter(|id| !self.yet_to_be_played.contains(id))
+            .filter(|id| !ironbro || !self.dead_ironbros.contains(id))
             .collect();
         if candidates.is_empty() {
             candidates.push(current_id);
@@ -1108,6 +1187,7 @@ pub fn update_player_life(
     active: Option<Res<ActiveBroDef>>,
     mut buffs: Option<ResMut<ActiveSpecialBuffs>>,
     mut unlocks: Option<ResMut<BroUnlocks>>,
+    settings: Option<Res<crate::save::GameSettings>>,
     mut fail: ResMut<crate::flow::MissionFail>,
     mut set: ParamSet<(
         Query<&mut Sprite, With<crate::hud::HudLivesText>>,
@@ -1228,6 +1308,15 @@ pub fn update_player_life(
         // body switches to the original death frame (col 4 falling / col 5
         // grounded; `AnimateDeath`).
         lives.0 = lives.0.saturating_sub(1);
+        if settings.as_deref().is_some_and(|s| s.mode.is_ironbro())
+            && let Some(a) = active.as_deref()
+            && let Some(u) = unlocks.as_deref_mut()
+        {
+            u.mark_ironbro_dead(a.0.id);
+            if !u.has_alive_ironbro() {
+                lives.0 = 0;
+            }
+        }
         emit_sfx(&mut sfx, Sfx::Hurt);
         let digit = (lives.0 as usize).min(9);
         if let Some(handle) = hud.lives.get(digit) {
@@ -1320,10 +1409,11 @@ pub fn update_player_life(
         avatar.image = hud.avatar.clone();
     }
     let current = active.map(|a| a.0).unwrap_or(bro_defs::BROS[0]);
+    let ironbro = settings.as_deref().is_some_and(|s| s.mode.is_ironbro());
     // `Player.RespawnBro(swappingBro: false)` (`Player.cs:483-489`):
     // respawn strictly from already-unlocked bros; never unlock or play an intro.
     let next = if let Some(u) = unlocks.as_deref_mut() {
-        u.select_next_bro(current.id, false).0
+        u.select_next_bro_for_mode(current.id, false, ironbro).0
     } else {
         current
     };

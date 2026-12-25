@@ -53,9 +53,11 @@ Every bro (`0..47`) ships with a dedicated module in `src/player/bros/`, origina
 - **Scripted triggers:** `Area`, `OnScreen`, and `Time` triggers execute collapses, fires, explosions, parachute drops, bombardments, and scripted camera pans.
 - **Enemy roster:** Patrolling and panicking `Mook`s, sprinting/exploding `MookSuicide` bombers, armored `MookBigGuy` bruisers, and `MookParachute` drops.
 - **Authentic Satan (`PureEvil`):** This unarmed comic villain blocks the final checkpoint and laughs maniacally on sight. When hit, he flees in panic and dies in his 22-frame demonic disintegration animation.
-- **Presentation & audio:** Includes a waving-flag Main Menu, Pause Menu (`Esc`), horizontal intro wipe with speed-lines, and 3.55 s bro rescue cutscenes. A reactive HUD portrait, `+1` offscreen cage indicator, `AREA LIBERATED` chopper finale (`TIME | KILLS | BROS RESCUED`), 48/48 announcer voiceovers, per-bro `SoundHolder` + `SoundHolderVoice` banks, and 473+ original WAV clips complete the loop.
+- **Presentation, saves & audio:** Includes a waving-flag Main Menu (`MODE: NORMAL / HARD / IRONBRO`, live `VOLUME`, `[LIBERATED]` mission markers, and `CONTROLS` key rebinding), Pause Menu (`Esc`), persistent disk saves (`progress.json`), horizontal intro wipe with speed-lines, and 3.55 s bro rescue cutscenes. A reactive HUD portrait, `+1` offscreen cage indicator, authentic `LevelOverScreen` `AREA LIBERATED` finale (flag-masked 3D title, torn comic edges, Mook/Satan kill icons, crimson clock, `UnlockDisplay` progress bar, and `P1` pixel flag), 48/48 announcer voiceovers, per-bro `SoundHolder` + `SoundHolderVoice` banks, and 473+ original WAV clips complete the loop.
 
 ## Controls
+
+All keyboard bindings are rebindable in-game via **Main Menu / Pause → `CONTROLS`** (persisted automatically to `progress.json` with conflict swapping and `RESET DEFAULTS`). Default bindings:
 
 | Action | Keyboard | Gamepad |
 |---|---|---|
@@ -76,7 +78,7 @@ make extract-all     # dump the full Texture2D/AudioClip/TextAsset catalog into 
 make decompile       # decompile Assembly-CSharp.dll into assets/local/decompiled/ (ilspycmd)
 make verify-level    # byte-for-byte check of Level1a against the original TextAsset
 make compare         # pixel-compare our Level1a start frame against the live original via MCP
-make check           # cargo fmt --check + clippy -D warnings + 277 unit/e2e tests
+make check           # cargo fmt --check + clippy -D warnings + 290 unit/e2e tests
 make build           # release build
 make run             # build release and launch ./target/release/broforce-rs
 ```
@@ -88,11 +90,11 @@ Beyond Broforce parity, the repository doubles as a battle-tested 2D action-plat
 - **Deterministic tile physics (`src/terrain.rs`, `src/player/movement.rs`):** Custom swept AABB collision without heavy physics-engine jitter — no tunneling through thin floors, one-way platforms, ladders, wall-drag/wall-climb, coyote time, jump buffering, and variable hold-to-jump arcs.
 - **Full environmental destructibility & juice (`src/doodads.rs`, `src/vfx.rs`):** 256-mask broken-backwall autotiling, bullet tunnel carving, domino bridge collapses, delayed overhead ceiling crumbles, crushing falling blocks/cages, spreading `FirePatch` flames, blast-swaying foliage, gore ballistics, hitstop, trauma screen shake, and a fullscreen WGSL shockwave distortion shader (`assets/shaders/distortion.wgsl`).
 - **Modular hero & mission architecture (`src/player/bros/`, `src/level.rs`, `src/triggers.rs`):** Levels, scripted triggers, camera, parallax, cutscenes, HUD, and audio are decoupled from any single map, while deep hero mechanics (pendulum whip, camera-guided rockets, sticky Mook dynamite, Matrix bullet-return orbs, 4-way air-dash) live in clean per-bro modules.
-- **Fast automated verification:** 277 headless e2e tests run in ~2 s alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
+- **Fast automated verification:** 290 headless e2e tests run in ~2 s alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
 
 ## Architecture
 
-- **Core loop & world:** `src/main.rs` (Bevy app, system chains, offscreen capture hooks), `src/input.rs`, `src/level.rs` (campaign registry and binary-extracted `.full` parser), `src/triggers.rs` (`TriggerManager`), `src/parallax.rs`, `src/terrain.rs`.
+- **Core loop & world:** `src/main.rs` (Bevy app, system chains, offscreen capture hooks), `src/input.rs`, `src/save.rs` (persistent campaign progress, volume, modes, and key bindings), `src/level.rs` (campaign registry and binary-extracted `.full` parser), `src/triggers.rs` (`TriggerManager`), `src/parallax.rs`, `src/terrain.rs`.
 - **Combat & AI:** `src/player/` (`mod.rs`, `movement.rs`, `weapons.rs`, `specials.rs`, `update.rs`, dedicated `bros/*.rs` modules, and `tests/*.rs`), `src/doodads.rs` (cages, checkpoints, Mooks, Satan, corpses, fire, falling blocks).
 - **VFX, audio & UI:** `src/vfx.rs` + `assets/shaders/distortion.wgsl`, `src/audio.rs`, `src/menu.rs`, `src/hud.rs`, `src/intro.rs`, `src/cutscene.rs`, `src/extraction.rs`, `src/flow.rs`.
 - **Assets & scripts:** `src/assets/` (`BRGA` loader + generated prefab tables) and `scripts/` (UnityPy extractors and byte-for-byte level verifier).

@@ -24,7 +24,11 @@ use crate::extraction::ExtractionState;
 use crate::flow::MissionFail;
 use crate::level::{CAMPAIGN_MISSIONS, CampaignState};
 use crate::parallax::ParallaxCamera;
-use crate::player::{ActiveBroDef, PendingBroSwitch};
+use crate::player::{ActiveBroDef, BroUnlocks, PendingBroSwitch};
+use crate::save::{
+    CampaignProgress, ControlAction, GameSettings, KeyBindings, first_bindable_just_pressed,
+    key_display_label,
+};
 
 const WORLD_W: f32 = 454.0;
 const WORLD_H: f32 = 260.0;
@@ -41,7 +45,7 @@ pub enum GameScreen {
 /// Returns the startup screen: `MainMenu` for normal interactive launches,
 /// `Playing` when automation/capture env vars are set (unless `BF_MENU=1`/`BF_PAUSE=1`).
 pub fn initial_game_screen() -> GameScreen {
-    if std::env::var_os("BF_MENU").is_some() {
+    if std::env::var_os("BF_MENU").is_some() || std::env::var_os("BF_CONTROLS").is_some() {
         return GameScreen::MainMenu;
     }
     if std::env::var_os("BF_PAUSE").is_some() {
@@ -77,6 +81,7 @@ pub fn is_playing(screen: Option<Res<GameScreen>>) -> bool {
 pub struct MissionStats {
     pub elapsed: f32,
     pub kills: u32,
+    pub satan_killed: bool,
     pub rescues: u32,
 }
 
@@ -85,6 +90,7 @@ impl MissionStats {
         *self = Self::default();
     }
 
+    #[cfg(test)]
     pub fn format_summary(&self) -> String {
         let total = self.elapsed.max(0.0);
         let mins = (total / 60.0).floor() as u32;
@@ -106,7 +112,11 @@ pub fn tick_mission_stats(
 ) {
     for &ev in sfx.read() {
         match ev {
-            Sfx::MookDeath | Sfx::SatanDeath => stats.kills += 1,
+            Sfx::MookDeath => stats.kills += 1,
+            Sfx::SatanDeath => {
+                stats.kills += 1;
+                stats.satan_killed = true;
+            }
             Sfx::Rescue => stats.rescues += 1,
             _ => {}
         }
@@ -145,12 +155,22 @@ impl MenuAssets {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpawnedMenu {
+    Main,
+    Paused,
+    Controls(GameScreen),
+}
+
 #[derive(Resource, Debug)]
 pub struct MenuState {
     pub selected: usize,
+    pub prev_selected: usize,
     pub selected_bro: usize,
     pub selected_mission: usize,
-    pub spawned_for: Option<GameScreen>,
+    pub controls_open: bool,
+    pub rebinding: Option<usize>,
+    pub spawned_for: Option<SpawnedMenu>,
     pub anim_time: f32,
     pub keep_bro_on_restart: bool,
 }
@@ -159,8 +179,11 @@ impl Default for MenuState {
     fn default() -> Self {
         Self {
             selected: 0,
+            prev_selected: 0,
             selected_bro: 0,
             selected_mission: 0,
+            controls_open: std::env::var_os("BF_CONTROLS").is_some(),
+            rebinding: None,
             spawned_for: None,
             anim_time: 0.0,
             keep_bro_on_restart: false,
@@ -178,12 +201,13 @@ pub enum MenuVisual {
     Item(usize),
 }
 
-fn spawn_menu_item(
+fn spawn_menu_item_scaled(
     parent: &mut ChildSpawnerCommands,
     idx: usize,
     label: String,
     y: f32,
     selected: bool,
+    scale: f32,
 ) {
     let color = if selected {
         Color::srgb(1.0, 0.88, 0.22)
@@ -202,10 +226,48 @@ fn spawn_menu_item(
             ..default()
         },
         TextColor(color),
-        Transform::from_xyz(0.0, y, 710.0).with_scale(Vec3::splat(0.62)),
+        Transform::from_xyz(0.0, y, 710.0 + idx as f32 * 0.05).with_scale(Vec3::splat(scale)),
         MenuOverlay,
         MenuVisual::Item(idx),
     ));
+}
+
+fn spawn_menu_item(
+    parent: &mut ChildSpawnerCommands,
+    idx: usize,
+    label: String,
+    y: f32,
+    selected: bool,
+) {
+    spawn_menu_item_scaled(parent, idx, label, y, selected, 0.50);
+}
+
+fn control_row_label(idx: usize, settings: GameSettings, rebinding: Option<usize>) -> String {
+    if let Some(&action) = ControlAction::ALL.get(idx) {
+        if rebinding == Some(idx) {
+            format!("{} :  [ PRESS KEY ... ]", action.label())
+        } else {
+            format!(
+                "{} :  [ {} ]",
+                action.label(),
+                key_display_label(settings.keys.get(action))
+            )
+        }
+    } else if idx == ControlAction::ALL.len() {
+        "RESET DEFAULTS".to_string()
+    } else {
+        "BACK".to_string()
+    }
+}
+
+fn mission_label(idx: usize, progress: Option<&CampaignProgress>) -> String {
+    let m = idx % CAMPAIGN_MISSIONS.len();
+    let name = CAMPAIGN_MISSIONS[m].display_name;
+    if progress.is_some_and(|p| p.is_completed(m)) {
+        format!("MISSION: < {name} [LIBERATED] >")
+    } else {
+        format!("MISSION: < {name} >")
+    }
 }
 
 fn spawn_main_menu_ui(
@@ -213,6 +275,8 @@ fn spawn_main_menu_ui(
     cam: Entity,
     assets: &MenuAssets,
     state: &MenuState,
+    settings: GameSettings,
+    progress: Option<&CampaignProgress>,
 ) {
     let bro_name = bro_defs::BROS[state.selected_bro % bro_defs::BROS.len()]
         .name
@@ -255,42 +319,55 @@ fn spawn_main_menu_ui(
         p.spawn((
             Sprite {
                 image: assets.logo.clone(),
-                custom_size: Some(Vec2::new(224.0, 116.0)),
+                custom_size: Some(Vec2::new(192.0, 100.0)),
                 ..default()
             },
-            Transform::from_xyz(0.0, 48.0, 705.0),
+            Transform::from_xyz(0.0, 66.0, 705.0),
             MenuOverlay,
             MenuVisual::Logo,
         ));
         // Dark arcade menu box behind options.
-        let mission_name =
-            CAMPAIGN_MISSIONS[state.selected_mission % CAMPAIGN_MISSIONS.len()].display_name;
         p.spawn((
             Sprite {
                 image: assets.white.clone(),
-                color: Color::srgba(0.0, 0.02, 0.08, 0.78),
-                custom_size: Some(Vec2::new(286.0, 100.0)),
+                color: Color::srgba(0.0, 0.02, 0.08, 0.82),
+                custom_size: Some(Vec2::new(330.0, 114.0)),
                 ..default()
             },
-            Transform::from_xyz(0.0, -48.0, 706.0),
+            Transform::from_xyz(0.0, -46.0, 706.0),
             MenuOverlay,
         ));
-        spawn_menu_item(p, 0, "PLAY CAMPAIGN".into(), -15.0, state.selected == 0);
+        spawn_menu_item(p, 0, "PLAY CAMPAIGN".into(), 0.0, state.selected == 0);
         spawn_menu_item(
             p,
             1,
-            format!("MISSION: < {mission_name} >"),
-            -37.0,
+            mission_label(state.selected_mission, progress),
+            -15.0,
             state.selected == 1,
         );
         spawn_menu_item(
             p,
             2,
             format!("BRO: < {bro_name} >"),
-            -59.0,
+            -30.0,
             state.selected == 2,
         );
-        spawn_menu_item(p, 3, "QUIT".into(), -81.0, state.selected == 3);
+        spawn_menu_item(
+            p,
+            3,
+            format!("MODE: < {} >", settings.mode.label()),
+            -45.0,
+            state.selected == 3,
+        );
+        spawn_menu_item(
+            p,
+            4,
+            format!("VOLUME: < {}% >", settings.volume_pct),
+            -60.0,
+            state.selected == 4,
+        );
+        spawn_menu_item(p, 5, "CONTROLS".into(), -75.0, state.selected == 5);
+        spawn_menu_item(p, 6, "QUIT".into(), -90.0, state.selected == 6);
 
         p.spawn((
             Text2d::new("ARROWS / WASD: SELECT   |   ENTER / Z / SPACE: CONFIRM"),
@@ -299,7 +376,7 @@ fn spawn_main_menu_ui(
                 ..default()
             },
             TextColor(Color::srgb(0.75, 0.82, 0.92)),
-            Transform::from_xyz(0.0, -106.0, 710.0).with_scale(Vec3::splat(0.42)),
+            Transform::from_xyz(0.0, -112.0, 711.0).with_scale(Vec3::splat(0.40)),
             MenuOverlay,
         ));
     });
@@ -310,6 +387,7 @@ fn spawn_pause_menu_ui(
     cam: Entity,
     assets: &MenuAssets,
     state: &MenuState,
+    settings: GameSettings,
 ) {
     commands.entity(cam).with_children(|p| {
         p.spawn((
@@ -326,7 +404,7 @@ fn spawn_pause_menu_ui(
             Sprite {
                 image: assets.white.clone(),
                 color: Color::srgba(0.02, 0.05, 0.14, 0.92),
-                custom_size: Some(Vec2::new(220.0, 126.0)),
+                custom_size: Some(Vec2::new(244.0, 158.0)),
                 ..default()
             },
             Transform::from_xyz(0.0, -4.0, 704.0),
@@ -339,12 +417,107 @@ fn spawn_pause_menu_ui(
                 ..default()
             },
             TextColor(Color::srgb(1.0, 0.88, 0.22)),
-            Transform::from_xyz(0.0, 38.0, 710.0).with_scale(Vec3::splat(0.68)),
+            Transform::from_xyz(0.0, 52.0, 709.0).with_scale(Vec3::splat(0.66)),
             MenuOverlay,
         ));
-        spawn_menu_item(p, 0, "RESUME".into(), 2.0, state.selected == 0);
-        spawn_menu_item(p, 1, "RESTART MISSION".into(), -24.0, state.selected == 1);
-        spawn_menu_item(p, 2, "MAIN MENU".into(), -50.0, state.selected == 2);
+        spawn_menu_item(p, 0, "RESUME".into(), 20.0, state.selected == 0);
+        spawn_menu_item(
+            p,
+            1,
+            format!("VOLUME: < {}% >", settings.volume_pct),
+            0.0,
+            state.selected == 1,
+        );
+        spawn_menu_item(p, 2, "CONTROLS".into(), -20.0, state.selected == 2);
+        spawn_menu_item(p, 3, "RESTART MISSION".into(), -40.0, state.selected == 3);
+        spawn_menu_item(p, 4, "MAIN MENU".into(), -60.0, state.selected == 4);
+    });
+}
+
+fn spawn_controls_menu_ui(
+    commands: &mut Commands,
+    cam: Entity,
+    assets: &MenuAssets,
+    state: &MenuState,
+    settings: GameSettings,
+    from_main_menu: bool,
+) {
+    commands.entity(cam).with_children(|p| {
+        if from_main_menu {
+            p.spawn((
+                Sprite {
+                    image: assets.flag.clone(),
+                    custom_size: Some(Vec2::new(WORLD_W * 1.12, WORLD_H * 1.12)),
+                    ..default()
+                },
+                Transform::from_xyz(0.0, 0.0, 700.0),
+                MenuOverlay,
+            ));
+            for idx in 0..2 {
+                p.spawn((
+                    Sprite {
+                        image: assets.flag_shadows.clone(),
+                        color: Color::srgba(1.0, 1.0, 1.0, 0.22),
+                        custom_size: Some(Vec2::new(SHADOW_TILE_W, WORLD_H * 1.16)),
+                        ..default()
+                    },
+                    Transform::from_xyz(idx as f32 * SHADOW_TILE_W, 0.0, 701.0 + idx as f32 * 0.1),
+                    MenuOverlay,
+                    MenuVisual::FlagShadow(idx),
+                ));
+            }
+        }
+        p.spawn((
+            Sprite {
+                image: assets.white.clone(),
+                color: Color::srgba(0.01, 0.02, 0.06, 0.72),
+                custom_size: Some(Vec2::new(WORLD_W + 160.0, WORLD_H + 160.0)),
+                ..default()
+            },
+            Transform::from_xyz(0.0, 0.0, 702.0),
+            MenuOverlay,
+        ));
+        p.spawn((
+            Sprite {
+                image: assets.white.clone(),
+                color: Color::srgba(0.02, 0.05, 0.14, 0.94),
+                custom_size: Some(Vec2::new(310.0, 214.0)),
+                ..default()
+            },
+            Transform::from_xyz(0.0, 0.0, 704.0),
+            MenuOverlay,
+        ));
+        p.spawn((
+            Text2d::new("CONTROLS"),
+            TextFont {
+                font_size: FontSize::Px(28.0),
+                ..default()
+            },
+            TextColor(Color::srgb(1.0, 0.88, 0.22)),
+            Transform::from_xyz(0.0, 88.0, 709.0).with_scale(Vec3::splat(0.62)),
+            MenuOverlay,
+        ));
+        for idx in 0..11 {
+            let y = 64.0 - idx as f32 * 14.5;
+            spawn_menu_item_scaled(
+                p,
+                idx,
+                control_row_label(idx, settings, state.rebinding),
+                y,
+                state.selected == idx,
+                0.45,
+            );
+        }
+        p.spawn((
+            Text2d::new("ENTER / SPACE: REBIND KEY   |   ESC: CANCEL / BACK"),
+            TextFont {
+                font_size: FontSize::Px(15.0),
+                ..default()
+            },
+            TextColor(Color::srgb(0.75, 0.82, 0.92)),
+            Transform::from_xyz(0.0, -98.0, 712.0).with_scale(Vec3::splat(0.38)),
+            MenuOverlay,
+        ));
     });
 }
 
@@ -355,7 +528,10 @@ pub struct MenuGameRefs<'w> {
     extraction: Option<Res<'w, ExtractionState>>,
     active_bro: Option<ResMut<'w, ActiveBroDef>>,
     pending_bro: Option<ResMut<'w, PendingBroSwitch>>,
+    unlocks: Option<ResMut<'w, BroUnlocks>>,
     campaign: Option<ResMut<'w, CampaignState>>,
+    settings: Option<ResMut<'w, GameSettings>>,
+    progress: Option<Res<'w, CampaignProgress>>,
     sfx: Option<ResMut<'w, Messages<Sfx>>>,
 }
 
@@ -421,99 +597,185 @@ pub fn update_menu_and_pause(
         *announced_title = true;
         emit_sfx(&mut refs.sfx, Sfx::AnnouncerBroforce);
     }
-    match *screen {
-        GameScreen::Playing => {
-            let blocked = refs.cutscene.as_deref().is_some_and(|c| c.active)
-                || refs.fail.as_deref().is_some_and(|f| f.active)
-                || refs.extraction.as_deref().is_some_and(|e| e.is_boarded());
-            if esc && !blocked {
-                *screen = GameScreen::Paused;
-                state.selected = 0;
+    if *screen != GameScreen::Playing && state.controls_open {
+        if let Some(slot) = state.rebinding {
+            if esc {
+                state.rebinding = None;
                 emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
+            } else if let Some(new_key) = first_bindable_just_pressed(&keys) {
+                if let (Some(&action), Some(gs)) =
+                    (ControlAction::ALL.get(slot), refs.settings.as_deref_mut())
+                {
+                    gs.keys.set(action, new_key);
+                }
+                state.rebinding = None;
+                emit_sfx(&mut refs.sfx, Sfx::TargetLock);
             }
-        }
-        GameScreen::MainMenu => {
+        } else if esc {
+            state.controls_open = false;
+            state.selected = state.prev_selected;
+            emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
+        } else {
             if up {
-                state.selected = (state.selected + 3) % 4;
+                state.selected = (state.selected + 10) % 11;
                 emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
             } else if down {
-                state.selected = (state.selected + 1) % 4;
-                emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
-            }
-            if state.selected == 1 && (left || right) {
-                let len = CAMPAIGN_MISSIONS.len();
-                state.selected_mission = if right {
-                    (state.selected_mission + 1) % len
-                } else {
-                    (state.selected_mission + len - 1) % len
-                };
-                emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
-            } else if state.selected == 2 && (left || right) {
-                let len = bro_defs::BROS.len();
-                state.selected_bro = if right {
-                    (state.selected_bro + 1) % len
-                } else {
-                    (state.selected_bro + len - 1) % len
-                };
+                state.selected = (state.selected + 1) % 11;
                 emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
             }
             if confirm {
-                emit_sfx(&mut refs.sfx, Sfx::TargetLock);
                 match state.selected {
-                    0..=2 => {
-                        let chosen = bro_defs::BROS[state.selected_bro % bro_defs::BROS.len()];
-                        if let Some(ab) = refs.active_bro.as_deref_mut() {
-                            ab.0 = chosen;
+                    0..=8 => {
+                        state.rebinding = Some(state.selected);
+                        emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
+                    }
+                    9 => {
+                        if let Some(gs) = refs.settings.as_deref_mut() {
+                            gs.keys = KeyBindings::default();
                         }
-                        if let Some(pb) = refs.pending_bro.as_deref_mut() {
-                            pb.0 = Some(chosen);
-                            pb.1 = false;
-                        }
-                        if let Some(camp) = refs.campaign.as_deref_mut() {
-                            camp.index = state.selected_mission % CAMPAIGN_MISSIONS.len();
-                        }
-                        state.keep_bro_on_restart = true;
-                        if let Some(f) = refs.fail.as_deref_mut() {
-                            f.restart = true;
-                        }
-                        *screen = GameScreen::Playing;
+                        emit_sfx(&mut refs.sfx, Sfx::TargetLock);
                     }
                     _ => {
-                        exit.write(AppExit::Success);
+                        state.controls_open = false;
+                        state.selected = state.prev_selected;
+                        emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
                     }
                 }
             }
         }
-        GameScreen::Paused => {
-            if esc {
-                *screen = GameScreen::Playing;
-                emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
-            } else {
+    } else {
+        match *screen {
+            GameScreen::Playing => {
+                let blocked = refs.cutscene.as_deref().is_some_and(|c| c.active)
+                    || refs.fail.as_deref().is_some_and(|f| f.active)
+                    || refs.extraction.as_deref().is_some_and(|e| e.is_boarded());
+                if esc && !blocked {
+                    *screen = GameScreen::Paused;
+                    state.selected = 0;
+                    state.controls_open = false;
+                    state.rebinding = None;
+                    emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
+                }
+            }
+            GameScreen::MainMenu => {
                 if up {
-                    state.selected = (state.selected + 2) % 3;
+                    state.selected = (state.selected + 6) % 7;
                     emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
                 } else if down {
-                    state.selected = (state.selected + 1) % 3;
+                    state.selected = (state.selected + 1) % 7;
+                    emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
+                }
+                if state.selected == 1 && (left || right) {
+                    let len = CAMPAIGN_MISSIONS.len();
+                    state.selected_mission = if right {
+                        (state.selected_mission + 1) % len
+                    } else {
+                        (state.selected_mission + len - 1) % len
+                    };
+                    emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
+                } else if state.selected == 2 && (left || right) {
+                    let len = bro_defs::BROS.len();
+                    state.selected_bro = if right {
+                        (state.selected_bro + 1) % len
+                    } else {
+                        (state.selected_bro + len - 1) % len
+                    };
+                    emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
+                } else if state.selected == 3 && (left || right) {
+                    if let Some(gs) = refs.settings.as_deref_mut() {
+                        gs.mode = if right {
+                            gs.mode.next()
+                        } else {
+                            gs.mode.prev()
+                        };
+                    }
+                    emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
+                } else if state.selected == 4 && (left || right) {
+                    if let Some(gs) = refs.settings.as_deref_mut() {
+                        gs.adjust_volume(if right { 10 } else { -10 });
+                    }
                     emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
                 }
                 if confirm {
                     emit_sfx(&mut refs.sfx, Sfx::TargetLock);
                     match state.selected {
-                        0 => *screen = GameScreen::Playing,
-                        1 => {
+                        0..=4 => {
+                            let chosen = bro_defs::BROS[state.selected_bro % bro_defs::BROS.len()];
+                            if let Some(ab) = refs.active_bro.as_deref_mut() {
+                                ab.0 = chosen;
+                            }
+                            if let Some(pb) = refs.pending_bro.as_deref_mut() {
+                                pb.0 = Some(chosen);
+                                pb.1 = false;
+                            }
+                            if let Some(u) = refs.unlocks.as_deref_mut() {
+                                u.reset_ironbro();
+                                u.ensure_unlocked(chosen.id);
+                            }
+                            if let Some(camp) = refs.campaign.as_deref_mut() {
+                                camp.index = state.selected_mission % CAMPAIGN_MISSIONS.len();
+                            }
                             state.keep_bro_on_restart = true;
                             if let Some(f) = refs.fail.as_deref_mut() {
                                 f.restart = true;
                             }
                             *screen = GameScreen::Playing;
                         }
-                        _ => {
+                        5 => {
+                            state.prev_selected = state.selected;
+                            state.controls_open = true;
+                            state.rebinding = None;
                             state.selected = 0;
-                            state.keep_bro_on_restart = true;
-                            if let Some(f) = refs.fail.as_deref_mut() {
-                                f.restart = true;
+                        }
+                        _ => {
+                            exit.write(AppExit::Success);
+                        }
+                    }
+                }
+            }
+            GameScreen::Paused => {
+                if esc {
+                    *screen = GameScreen::Playing;
+                    emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
+                } else {
+                    if up {
+                        state.selected = (state.selected + 4) % 5;
+                        emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
+                    } else if down {
+                        state.selected = (state.selected + 1) % 5;
+                        emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
+                    }
+                    if state.selected == 1 && (left || right) {
+                        if let Some(gs) = refs.settings.as_deref_mut() {
+                            gs.adjust_volume(if right { 10 } else { -10 });
+                        }
+                        emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
+                    }
+                    if confirm {
+                        emit_sfx(&mut refs.sfx, Sfx::TargetLock);
+                        match state.selected {
+                            0 | 1 => *screen = GameScreen::Playing,
+                            2 => {
+                                state.prev_selected = state.selected;
+                                state.controls_open = true;
+                                state.rebinding = None;
+                                state.selected = 0;
                             }
-                            *screen = GameScreen::MainMenu;
+                            3 => {
+                                state.keep_bro_on_restart = true;
+                                if let Some(f) = refs.fail.as_deref_mut() {
+                                    f.restart = true;
+                                }
+                                *screen = GameScreen::Playing;
+                            }
+                            _ => {
+                                state.selected = 0;
+                                state.keep_bro_on_restart = true;
+                                if let Some(f) = refs.fail.as_deref_mut() {
+                                    f.restart = true;
+                                }
+                                *screen = GameScreen::MainMenu;
+                            }
                         }
                     }
                 }
@@ -521,13 +783,24 @@ pub fn update_menu_and_pause(
         }
     }
 
-    if *screen == GameScreen::MainMenu && state.selected == 2 && *last_selected != 2 {
+    if *screen == GameScreen::MainMenu
+        && !state.controls_open
+        && state.selected == 2
+        && *last_selected != 2
+    {
         emit_sfx(&mut refs.sfx, Sfx::AnnouncerChooseBro);
     }
     *last_selected = state.selected;
 
-    // 2) Spawn / despawn overlay entities when GameScreen changes.
-    let want = (*screen != GameScreen::Playing).then_some(*screen);
+    let cur_settings = refs.settings.as_deref().copied().unwrap_or_default();
+
+    // 2) Spawn / despawn overlay entities when GameScreen or submenu changes.
+    let want = match (*screen, state.controls_open) {
+        (GameScreen::Playing, _) => None,
+        (sc, true) => Some(SpawnedMenu::Controls(sc)),
+        (GameScreen::MainMenu, false) => Some(SpawnedMenu::Main),
+        (GameScreen::Paused, false) => Some(SpawnedMenu::Paused),
+    };
     if state.spawned_for != want {
         for e in &overlays {
             commands.entity(e).try_despawn();
@@ -535,26 +808,40 @@ pub fn update_menu_and_pause(
         state.spawned_for = want;
         if let (Some(target), Some(assets), Ok(cam)) = (want, assets.as_deref(), cam_q.single()) {
             match target {
-                GameScreen::MainMenu => spawn_main_menu_ui(&mut commands, cam, assets, &state),
-                GameScreen::Paused => spawn_pause_menu_ui(&mut commands, cam, assets, &state),
-                GameScreen::Playing => {}
+                SpawnedMenu::Main => spawn_main_menu_ui(
+                    &mut commands,
+                    cam,
+                    assets,
+                    &state,
+                    cur_settings,
+                    refs.progress.as_deref(),
+                ),
+                SpawnedMenu::Paused => {
+                    spawn_pause_menu_ui(&mut commands, cam, assets, &state, cur_settings)
+                }
+                SpawnedMenu::Controls(sc) => spawn_controls_menu_ui(
+                    &mut commands,
+                    cam,
+                    assets,
+                    &state,
+                    cur_settings,
+                    sc == GameScreen::MainMenu,
+                ),
             }
         }
         return;
     }
 
     // 3) Animate waving flag shadow, pulsing logo, and live selection highlight.
-    if want.is_none() {
+    let Some(active_menu) = want else {
         return;
-    }
+    };
     let scroll = (state.anim_time * 180.0).rem_euclid(SHADOW_TILE_W);
     let logo_scale = 1.0 + (state.anim_time * 3.0).sin() * 0.025;
     let bro_name = bro_defs::BROS[state.selected_bro % bro_defs::BROS.len()]
         .name
         .to_uppercase();
 
-    let mission_name =
-        CAMPAIGN_MISSIONS[state.selected_mission % CAMPAIGN_MISSIONS.len()].display_name;
     for (vis, mut tf, text, color) in &mut visuals {
         match *vis {
             MenuVisual::FlagShadow(idx) => {
@@ -565,14 +852,30 @@ pub fn update_menu_and_pause(
             }
             MenuVisual::Item(idx) => {
                 let is_sel = idx == state.selected;
-                let base = match (*screen, idx) {
-                    (GameScreen::MainMenu, 0) => "PLAY CAMPAIGN".to_string(),
-                    (GameScreen::MainMenu, 1) => format!("MISSION: < {mission_name} >"),
-                    (GameScreen::MainMenu, 2) => format!("BRO: < {bro_name} >"),
-                    (GameScreen::MainMenu, _) => "QUIT".to_string(),
-                    (GameScreen::Paused, 0) => "RESUME".to_string(),
-                    (GameScreen::Paused, 1) => "RESTART MISSION".to_string(),
-                    _ => "MAIN MENU".to_string(),
+                let is_rebinding =
+                    matches!(active_menu, SpawnedMenu::Controls(_)) && state.rebinding == Some(idx);
+                let base = match (active_menu, idx) {
+                    (SpawnedMenu::Controls(_), i) => {
+                        control_row_label(i, cur_settings, state.rebinding)
+                    }
+                    (SpawnedMenu::Main, 0) => "PLAY CAMPAIGN".to_string(),
+                    (SpawnedMenu::Main, 1) => {
+                        mission_label(state.selected_mission, refs.progress.as_deref())
+                    }
+                    (SpawnedMenu::Main, 2) => format!("BRO: < {bro_name} >"),
+                    (SpawnedMenu::Main, 3) => format!("MODE: < {} >", cur_settings.mode.label()),
+                    (SpawnedMenu::Main, 4) => {
+                        format!("VOLUME: < {}% >", cur_settings.volume_pct)
+                    }
+                    (SpawnedMenu::Main, 5) => "CONTROLS".to_string(),
+                    (SpawnedMenu::Main, _) => "QUIT".to_string(),
+                    (SpawnedMenu::Paused, 0) => "RESUME".to_string(),
+                    (SpawnedMenu::Paused, 1) => {
+                        format!("VOLUME: < {}% >", cur_settings.volume_pct)
+                    }
+                    (SpawnedMenu::Paused, 2) => "CONTROLS".to_string(),
+                    (SpawnedMenu::Paused, 3) => "RESTART MISSION".to_string(),
+                    (SpawnedMenu::Paused, _) => "MAIN MENU".to_string(),
                 };
                 if let Some(mut t) = text {
                     t.0 = if is_sel {
@@ -582,7 +885,9 @@ pub fn update_menu_and_pause(
                     };
                 }
                 if let Some(mut c) = color {
-                    c.0 = if is_sel {
+                    c.0 = if is_rebinding {
+                        Color::srgb(0.32, 0.92, 1.0)
+                    } else if is_sel {
                         Color::srgb(1.0, 0.88, 0.22)
                     } else {
                         Color::srgb(0.92, 0.94, 0.98)
@@ -602,6 +907,7 @@ mod tests {
         let s = MissionStats {
             elapsed: 74.5,
             kills: 11,
+            satan_killed: false,
             rescues: 2,
         };
         assert_eq!(
@@ -675,5 +981,93 @@ mod tests {
             .press(KeyCode::Escape);
         app.update();
         assert_eq!(*app.world().resource::<GameScreen>(), GameScreen::Playing);
+    }
+
+    #[test]
+    fn menu_adjusts_game_mode_and_volume_in_main_and_pause() {
+        let mut app = App::new();
+        app.add_message::<AppExit>();
+        app.add_message::<Sfx>();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(ButtonInput::<KeyCode>::default());
+        app.insert_resource(GameScreen::MainMenu);
+        app.insert_resource(MenuState::default());
+        app.insert_resource(MissionFail::default());
+        app.insert_resource(GameSettings::default());
+        app.insert_resource(ActiveBroDef(bro_defs::BROS[0]));
+        app.add_systems(Update, update_menu_and_pause);
+
+        let press = |app: &mut App, key: KeyCode| {
+            app.world_mut()
+                .resource_mut::<ButtonInput<KeyCode>>()
+                .press(key);
+            app.update();
+            app.world_mut()
+                .resource_mut::<ButtonInput<KeyCode>>()
+                .reset_all();
+        };
+
+        // Row 3 = MODE: Normal -> Hard -> Ironbro
+        for _ in 0..3 {
+            press(&mut app, KeyCode::ArrowDown);
+        }
+        assert_eq!(app.world().resource::<MenuState>().selected, 3);
+        press(&mut app, KeyCode::ArrowRight);
+        assert_eq!(
+            app.world().resource::<GameSettings>().mode,
+            crate::save::GameMode::Hard
+        );
+        press(&mut app, KeyCode::ArrowRight);
+        assert_eq!(
+            app.world().resource::<GameSettings>().mode,
+            crate::save::GameMode::Ironbro
+        );
+
+        // Row 4 = VOLUME: 100% -> 80%
+        press(&mut app, KeyCode::ArrowDown);
+        assert_eq!(app.world().resource::<MenuState>().selected, 4);
+        press(&mut app, KeyCode::ArrowLeft);
+        press(&mut app, KeyCode::ArrowLeft);
+        assert_eq!(app.world().resource::<GameSettings>().volume_pct, 80);
+
+        // Enter Playing, then Pause -> Row 1 = VOLUME -> 70%
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(*app.world().resource::<GameScreen>(), GameScreen::Playing);
+        press(&mut app, KeyCode::Escape);
+        assert_eq!(*app.world().resource::<GameScreen>(), GameScreen::Paused);
+        press(&mut app, KeyCode::ArrowDown);
+        assert_eq!(app.world().resource::<MenuState>().selected, 1);
+        press(&mut app, KeyCode::ArrowLeft);
+        assert_eq!(app.world().resource::<GameSettings>().volume_pct, 70);
+
+        // Pause -> Row 2 = CONTROLS -> open, rebind FIRE (row 5) to KeyF, then reset & back!
+        press(&mut app, KeyCode::ArrowDown);
+        assert_eq!(app.world().resource::<MenuState>().selected, 2);
+        press(&mut app, KeyCode::Enter);
+        assert!(app.world().resource::<MenuState>().controls_open);
+        for _ in 0..5 {
+            press(&mut app, KeyCode::ArrowDown);
+        }
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(app.world().resource::<MenuState>().rebinding, Some(5));
+        press(&mut app, KeyCode::KeyF);
+        assert_eq!(app.world().resource::<MenuState>().rebinding, None);
+        assert_eq!(
+            app.world().resource::<GameSettings>().keys.fire,
+            KeyCode::KeyF
+        );
+        // Move to RESET DEFAULTS (row 9) and confirm.
+        for _ in 0..4 {
+            press(&mut app, KeyCode::ArrowDown);
+        }
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(
+            app.world().resource::<GameSettings>().keys.fire,
+            KeyCode::KeyZ
+        );
+        // Press Esc -> closes CONTROLS back to Paused menu.
+        press(&mut app, KeyCode::Escape);
+        assert!(!app.world().resource::<MenuState>().controls_open);
+        assert_eq!(*app.world().resource::<GameScreen>(), GameScreen::Paused);
     }
 }

@@ -4,7 +4,9 @@
 //! (`music_menu`, `music_action`, `music_boss`, `victory`, plus looping
 //! `heli_loop` during extraction).
 
-use bevy::audio::{AudioPlayer, AudioSource, PlaybackSettings, Volume};
+use bevy::audio::{
+    AudioPlayer, AudioSink, AudioSinkPlayback, AudioSource, PlaybackSettings, Volume,
+};
 use bevy::prelude::*;
 
 use crate::assets::bro_audio::{self, ALL_CLIPS, BRO_AUDIO};
@@ -12,6 +14,7 @@ use crate::doodads::PureEvil;
 use crate::extraction::ExtractionState;
 use crate::flow::MissionFail;
 use crate::player::{ActiveBroDef, Player, SPRITE_OFFSET_Y};
+use crate::save::GameSettings;
 
 /// Gameplay sound effect and announcer events dispatched across systems.
 #[allow(dead_code)]
@@ -407,6 +410,7 @@ pub fn play_sfx(
     time: Res<Time>,
     bank: Option<Res<SoundBank>>,
     active_bro: Option<Res<ActiveBroDef>>,
+    settings: Option<Res<GameSettings>>,
     mut reader: MessageReader<Sfx>,
     mut state: Local<SfxPlaybackState>,
 ) {
@@ -414,6 +418,7 @@ pub fn play_sfx(
         reader.clear();
         return;
     };
+    let vol_scale = settings.as_deref().map(|s| s.volume_scale()).unwrap_or(1.0);
     let bro_id = active_bro.map(|a| a.0.id).unwrap_or(0);
     let now = time.elapsed_secs();
     for &sfx in reader.read() {
@@ -446,7 +451,11 @@ pub fn play_sfx(
         if announcer {
             state.last_announcer = now;
         }
-        let mut settings = PlaybackSettings::DESPAWN.with_volume(Volume::Linear(sfx_volume(sfx)));
+        let vol = sfx_volume(sfx) * vol_scale;
+        if vol <= 0.0001 {
+            continue;
+        }
+        let mut settings = PlaybackSettings::DESPAWN.with_volume(Volume::Linear(vol));
         if !announcer {
             settings = settings.with_speed(state.next_pitch());
         }
@@ -484,16 +493,27 @@ pub fn update_music(
     mut commands: Commands,
     bank: Option<Res<SoundBank>>,
     mut state: ResMut<MusicState>,
+    settings: Option<Res<GameSettings>>,
     screen: Option<Res<crate::menu::GameScreen>>,
     fail: Res<MissionFail>,
     extraction: Res<ExtractionState>,
     player_q: Query<&Transform, With<Player>>,
     evil_q: Query<(&PureEvil, &Transform)>,
-    music_q: Query<Entity, With<MusicPlayer>>,
-    heli_q: Query<Entity, With<HeliLoopAudio>>,
+    mut music_q: Query<(Entity, Option<&mut AudioSink>), With<MusicPlayer>>,
+    mut heli_q: Query<
+        (Entity, Option<&mut AudioSink>),
+        (With<HeliLoopAudio>, Without<MusicPlayer>),
+    >,
 ) {
     let Some(bank) = bank else {
         return;
+    };
+    let vol_scale = settings.as_deref().map(|s| s.volume_scale()).unwrap_or(1.0);
+    let track_base_vol = |t: MusicTrack| match t {
+        MusicTrack::Menu | MusicTrack::Boss => 0.32,
+        MusicTrack::Action => 0.28,
+        MusicTrack::Victory => 0.55,
+        MusicTrack::Silent | MusicTrack::None => 0.0,
     };
     let on_menu = screen
         .as_deref()
@@ -523,40 +543,48 @@ pub fn update_music(
     };
 
     if desired != state.current {
-        for e in &music_q {
+        for (e, _) in &music_q {
             commands.entity(e).try_despawn();
         }
         state.current = desired;
+        let v = Volume::Linear(track_base_vol(desired) * vol_scale);
         match desired {
             MusicTrack::Menu => {
                 commands.spawn((
                     AudioPlayer::new(bank.music_menu.clone()),
-                    PlaybackSettings::LOOP.with_volume(Volume::Linear(0.32)),
+                    PlaybackSettings::LOOP.with_volume(v),
                     MusicPlayer,
                 ));
             }
             MusicTrack::Action => {
                 commands.spawn((
                     AudioPlayer::new(bank.music_action.clone()),
-                    PlaybackSettings::LOOP.with_volume(Volume::Linear(0.28)),
+                    PlaybackSettings::LOOP.with_volume(v),
                     MusicPlayer,
                 ));
             }
             MusicTrack::Boss => {
                 commands.spawn((
                     AudioPlayer::new(bank.music_boss.clone()),
-                    PlaybackSettings::LOOP.with_volume(Volume::Linear(0.32)),
+                    PlaybackSettings::LOOP.with_volume(v),
                     MusicPlayer,
                 ));
             }
             MusicTrack::Victory => {
                 commands.spawn((
                     AudioPlayer::new(bank.music_victory.clone()),
-                    PlaybackSettings::ONCE.with_volume(Volume::Linear(0.55)),
+                    PlaybackSettings::ONCE.with_volume(v),
                     MusicPlayer,
                 ));
             }
             MusicTrack::Silent | MusicTrack::None => {}
+        }
+    } else if settings.as_ref().is_some_and(|s| s.is_changed()) {
+        let v = Volume::Linear(track_base_vol(state.current) * vol_scale);
+        for (_, sink) in &mut music_q {
+            if let Some(mut s) = sink {
+                s.set_volume(v);
+            }
         }
     }
 
@@ -565,13 +593,20 @@ pub fn update_music(
         state.heli_playing = true;
         commands.spawn((
             AudioPlayer::new(bank.heli_loop.clone()),
-            PlaybackSettings::LOOP.with_volume(Volume::Linear(0.35)),
+            PlaybackSettings::LOOP.with_volume(Volume::Linear(0.35 * vol_scale)),
             HeliLoopAudio,
         ));
     } else if !want_heli && state.heli_playing {
         state.heli_playing = false;
-        for e in &heli_q {
+        for (e, _) in &heli_q {
             commands.entity(e).try_despawn();
+        }
+    } else if want_heli && settings.as_ref().is_some_and(|s| s.is_changed()) {
+        let v = Volume::Linear(0.35 * vol_scale);
+        for (_, sink) in &mut heli_q {
+            if let Some(mut s) = sink {
+                s.set_volume(v);
+            }
         }
     }
 }

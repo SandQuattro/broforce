@@ -288,6 +288,7 @@ pub struct EnemyClock<'w> {
     pub time_slow: Option<Res<'w, crate::player::TimeSlow>>,
     pub buffs: Option<Res<'w, crate::player::ActiveSpecialBuffs>>,
     pub hitstop: Option<Res<'w, crate::vfx::HitStop>>,
+    pub settings: Option<Res<'w, crate::save::GameSettings>>,
 }
 
 #[derive(Component)]
@@ -2410,15 +2411,21 @@ pub fn update_mooks(
 
         // Gun + firing animation when the player is in sight (Suicide Mooks charge instead of shooting).
         if alert && kind != MookKind::Suicide && !stunned && !dancing && !panicking && !burning {
+            let hard = clock.settings.as_deref().is_some_and(|s| s.mode.is_hard());
             mook.fire_timer -= dt;
             if mook.fire_timer <= 0.0 {
-                mook.fire_timer = 0.9;
+                mook.fire_timer = if hard { 0.63 } else { 0.9 };
                 mook.fire_anim = 0.12;
                 mook.gun_frame = 3;
                 let muzzle = pos + Vec2::new(mook.facing * 10.0, 10.0);
+                let bullet_speed = if hard {
+                    ENEMY_BULLET_SPEED * 1.25
+                } else {
+                    ENEMY_BULLET_SPEED
+                };
                 commands.spawn((
                     EnemyBullet {
-                        vel: Vec2::new(mook.facing * ENEMY_BULLET_SPEED, 0.0),
+                        vel: Vec2::new(mook.facing * bullet_speed, 0.0),
                         life: ENEMY_BULLET_LIFE,
                     },
                     Sprite {
@@ -2784,6 +2791,7 @@ pub fn update_rescue(
     mut lives_text: Query<&mut Sprite, (With<HudLivesText>, Without<Rescue>)>,
     mut pending: ResMut<PendingBroSwitch>,
     mut unlocks: Option<ResMut<BroUnlocks>>,
+    settings: Option<Res<crate::save::GameSettings>>,
     mut cutscene_queue: ResMut<CutsceneQueue>,
     mut seen_intros: ResMut<SeenIntros>,
 ) {
@@ -2887,9 +2895,10 @@ pub fn update_rescue(
                         .0
                         .or_else(|| active.as_ref().map(|a| a.0))
                         .unwrap_or(crate::assets::bro_defs::BROS[0]);
+                    let ironbro = settings.as_deref().is_some_and(|s| s.mode.is_ironbro());
                     let (next, play_intro) = if let Some(u) = unlocks.as_deref_mut() {
                         u.free_bro();
-                        u.select_next_bro(cur.id, true)
+                        u.select_next_bro_for_mode(cur.id, true, ironbro)
                     } else {
                         (next_bro_def(cur), true)
                     };
