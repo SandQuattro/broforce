@@ -2388,7 +2388,7 @@ pub const BROS: &[BroDef] = &[
             max_penetrations: 0,
         },
         special: SpecialDef {
-            class: "StickySwarm",
+            class: "GrenadeSticky",
             sprite: Some("special/41.rgba"),
             frame_w: 16.0,
             frame_h: 16.0,

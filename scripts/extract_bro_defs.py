@@ -399,7 +399,7 @@ CUSTOM_SPECIAL_REFS: dict[int, tuple[str | None, str, int | None, float | None]]
     38: ("teleportOutAnimation", "TeleFrag", 30, 36.0),
     39: ("specialGrenade", "GrenadeHolyWater", None, None),
     40: ("guitarGunSprite", "Desperabro", 0, 0.0),
-    41: ("specialGrenade", "StickySwarm", None, None),
+    41: ("specialGrenade", "GrenadeSticky", None, None),
     42: ("macheteSprayProjectile", "BroxmasSpecialKnife", 5, 0.0),
     43: ("remoteControlVehiclePrefab", "RemoteControlExplosiveCar", 50, 50.0),
     44: ("specialProjectile", "DrunkRocket", 12, 36.0),

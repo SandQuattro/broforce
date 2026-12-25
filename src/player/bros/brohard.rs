@@ -118,6 +118,45 @@ fn next_unit(rng: &mut u32) -> f32 {
     ((*rng >> 8) as f32) / ((1u32 << 24) as f32)
 }
 
+/// Spawns one circular-spray dual-SMG round (`450 px/s` at `-0.05..+0.15` rad),
+/// rifle SFX, and muzzle flash (`BroHard.FireWeapon` / `BroneyRoss.FireWeapon`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn spawn_dual_smg_shot(
+    commands: &mut Commands,
+    def: &BroDef,
+    sprites: &PlayerSprites,
+    fb: &mut PlayerFeedback,
+    rng: &mut u32,
+    muzzle: Vec2,
+    dir: f32,
+) {
+    // `Math.Point3OnCircle(Random.value * 0.2f - 0.05f, 450f)`:
+    // angle in [-0.05, +0.15] rad, `x` oriented along facing, `y = sin(angle) * 450`.
+    let angle = next_unit(rng) * 0.20 - 0.05;
+    let vx = dir * (angle.cos().abs() * SMG_SPEED);
+    let vy = angle.sin() * SMG_SPEED;
+
+    spawn_primary_shot(
+        commands,
+        muzzle,
+        Vec2::new(vx, vy),
+        def.projectile,
+        1,
+        sprites.projectile.clone(),
+        Color::WHITE,
+        dir < 0.0,
+    );
+
+    emit_sfx(&mut fb.sfx, Sfx::Rifle);
+    emit_vfx(
+        &mut fb.vfx,
+        VfxEvent::MuzzleFlash {
+            pos: muzzle,
+            facing: dir,
+        },
+    );
+}
+
 /// `BroHard.UseFire` + `FireWeapon`: alternating front/back dual SMGs with
 /// exact `gunFrame` (`3` vs `6`) and upward-biased `450 px/s` circular spray.
 #[allow(clippy::too_many_arguments)]
@@ -152,31 +191,7 @@ pub(crate) fn fire_dual_smg(
     };
     let muzzle = Vec2::new(pos.x + dir * muzzle_x, pos.y + SMG_MUZZLE_Y);
 
-    // `Math.Point3OnCircle(Random.value * 0.2f - 0.05f, 450f)`:
-    // angle in [-0.05, +0.15] rad, `x` oriented along facing, `y = sin(angle) * 450`.
-    let angle = next_unit(rng) * 0.20 - 0.05;
-    let vx = dir * (angle.cos().abs() * SMG_SPEED);
-    let vy = angle.sin() * SMG_SPEED;
-
-    spawn_primary_shot(
-        commands,
-        muzzle,
-        Vec2::new(vx, vy),
-        def.projectile,
-        1,
-        sprites.projectile.clone(),
-        Color::WHITE,
-        dir < 0.0,
-    );
-
-    emit_sfx(&mut fb.sfx, Sfx::Rifle);
-    emit_vfx(
-        &mut fb.vfx,
-        VfxEvent::MuzzleFlash {
-            pos: muzzle,
-            facing: dir,
-        },
-    );
+    spawn_dual_smg_shot(commands, def, sprites, fb, rng, muzzle, dir);
 }
 
 /// Spawns Bro Hard's `FlashBang` grenade (`life = 2.5 s`, `500 px/s²` gravity).

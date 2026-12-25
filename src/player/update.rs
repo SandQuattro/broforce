@@ -1233,25 +1233,10 @@ pub fn update_player(
             let is_noisy = pdef.class == "NoisyCricket";
             let is_plasma = pdef.class == "PlasmaBullet";
 
-            // Dual-wielding alternating muzzles (`BroneyRoss` 41).
-            let dual_x = if def.id == 41 {
-                let alt = fb
-                    .buffs
-                    .as_deref_mut()
-                    .map(|b| {
-                        b.dual_muzzle_alt = !b.dual_muzzle_alt;
-                        b.dual_muzzle_alt
-                    })
-                    .unwrap_or(false);
-                if alt { 16.5 } else { 5.5 }
-            } else {
-                10.0
-            };
-
             let origin = if is_noisy {
                 new_pos + Vec2::new(player.facing * 14.0, if player.ducking { 6.5 } else { 9.5 })
             } else {
-                new_pos + Vec2::new(player.facing * dual_x, muzzle_y + jitter_y)
+                new_pos + Vec2::new(player.facing * 10.0, muzzle_y + jitter_y)
             };
 
             if def.id == 0 {
@@ -1454,7 +1439,7 @@ pub fn update_player(
                 match def.id {
                     1 => Vec2::new(player.facing * 150.0, 0.0), // Brommando RPG
                     3 | 13 => Vec2::new(player.facing * 300.0, spread_next(&mut rng) * 0.5),
-                    4 | 41 => Vec2::new(player.facing * 450.0, spread_next(&mut rng) * 1.4),
+                    4 => Vec2::new(player.facing * 450.0, spread_next(&mut rng) * 1.4),
                     5 => Vec2::new(player.facing * 100.0 + player.vel.x * 0.7, 105.0),
                     6 => Vec2::new(player.facing * 250.0, 0.0),
                     7 => Vec2::new(player.facing * 320.0, spread_next(&mut rng) * 0.5),
@@ -1535,7 +1520,7 @@ pub fn update_player(
                 },
             );
             // Brass shell casings for bullet/shotgun weapons.
-            if matches!(def.id, 0 | 3 | 20 | 22 | 25 | 27 | 29 | 37 | 41) {
+            if matches!(def.id, 0 | 3 | 20 | 22 | 25 | 27 | 29 | 37) {
                 emit_vfx(
                     &mut fb.vfx,
                     VfxEvent::ShellCasing {

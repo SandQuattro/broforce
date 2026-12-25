@@ -7504,6 +7504,7 @@ fn clear_modes_resets_late_roster_state() {
     use crate::player::bros::broheart::{BroheartState, ThrowStance};
     use crate::player::bros::brolander::BrolanderState;
     use crate::player::bros::bronan::{BronanState, SlamPhase, SmashState};
+    use crate::player::bros::broney_ross::BroneyRossState;
     use crate::player::bros::broniversal::BroniversalState;
     use crate::player::bros::bronnar_jensen::{BronnarJensenState, DriveInput};
     use crate::player::bros::demolition_bro::DemolitionBroState;
@@ -7854,6 +7855,14 @@ fn clear_modes_resets_late_roster_state() {
             death_band_triggered: true,
             pending_dance_pulse: Some((Vec2::new(48.0, 8.0), Vec2::new(200.0, 64.0), 0.2)),
         },
+        broney_ross: BroneyRossState {
+            rear_hand: true,
+            gun_frame: 6,
+            gun_counter: 0.02,
+            special_frame: Some(3),
+            special_counter: 0.01,
+            thrown: 2,
+        },
         bronnar_jensen: BronnarJensenState {
             car: Some(Entity::PLACEHOLDER),
             drive: DriveInput {
@@ -7889,6 +7898,7 @@ fn clear_modes_resets_late_roster_state() {
     assert_eq!(buffs.xebro, XebroState::default());
     assert_eq!(buffs.demolition_bro, DemolitionBroState::default());
     assert_eq!(buffs.desperabro, DesperabroState::default());
+    assert_eq!(buffs.broney_ross, BroneyRossState::default());
     assert_eq!(buffs.bronnar_jensen, BronnarJensenState::default());
     assert_eq!(buffs.broc_snipes, BrocSnipesState::default());
     assert_eq!(buffs.toll_broad, TollBroadState::default());
@@ -12070,5 +12080,317 @@ fn bronnar_sticky_grenade_sticks_to_side_walls() {
     assert!(
         second_fired_after_delay,
         "next shot must fire once fireDelay = 0.6 s has elapsed (BronnarJensen.cs:84)"
+    );
+}
+
+#[test]
+fn broney_ross_alternates_two_muzzles() {
+    use std::collections::HashSet;
+
+    let mut app = bro_app(41);
+    run_for(&mut app, 0.1, PlayerInput::default());
+    let (hero_feet, _, _) = player_state(&mut app);
+
+    let dt = 1.0_f32 / 60.0;
+    let mut seen: HashSet<Entity> = HashSet::new();
+    let mut shots: Vec<(f32, Vec2, Vec2, i32, f32)> = Vec::new();
+    let mut flashes: Vec<Vec2> = Vec::new();
+
+    for step in 0..27 {
+        let elapsed = step as f32 * dt;
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_just_pressed: step == 0,
+                fire_held: true,
+                ..Default::default()
+            },
+        );
+        for ev in app.world_mut().resource_mut::<Messages<VfxEvent>>().drain() {
+            if let VfxEvent::MuzzleFlash { pos, .. } = ev {
+                flashes.push(pos);
+            }
+        }
+        let mut q = app
+            .world_mut()
+            .query_filtered::<(Entity, &Bullet, &Transform), Without<StrikeBox>>();
+        for (e, b, tf) in q.iter(app.world()) {
+            if seen.insert(e) {
+                // `update_bullets` steps newly spawned rounds once in the same frame.
+                let spawn_pos = tf.translation.truncate() - b.vel * dt;
+                shots.push((elapsed, spawn_pos, b.vel, b.def.damage, b.def.life));
+            }
+        }
+    }
+
+    assert!(
+        shots.len() >= 4,
+        "holding Fire for 0.45 s at fireRate 0.1 s must fire at least 4 shots, got {}",
+        shots.len()
+    );
+    let four = &shots[..4];
+    let x_offsets: Vec<f32> = four.iter().map(|s| s.1.x - hero_feet.x).collect();
+    let phase_a = [5.5_f32, 16.5, 5.5, 16.5];
+    let phase_b = [16.5_f32, 5.5, 16.5, 5.5];
+    let matches_a = x_offsets
+        .iter()
+        .zip(phase_a)
+        .all(|(got, exp)| (got - exp).abs() < 0.25);
+    let matches_b = x_offsets
+        .iter()
+        .zip(phase_b)
+        .all(|(got, exp)| (got - exp).abs() < 0.25);
+    assert!(
+        matches_a || matches_b,
+        "four shots must alternate muzzle X offsets 5.5 and 16.5 (got {x_offsets:?}, BroneyRoss.cs:22)"
+    );
+    for (idx, (_, spawn_pos, vel, dmg, life)) in four.iter().enumerate() {
+        assert!(
+            ((spawn_pos.y - hero_feet.y) - 9.5).abs() < 0.25,
+            "shot {idx} muzzle Y offset must be 9.5, got {} (BroneyRoss.cs:22)",
+            spawn_pos.y - hero_feet.y
+        );
+        assert!(
+            (vel.length() - 450.0).abs() <= 1.0,
+            "shot {idx} speed must be 450 px/s (±1), got {} (BroneyRoss.cs:37)",
+            vel.length()
+        );
+        let angle = vel.y.atan2(vel.x.abs());
+        assert!(
+            (-0.055..=0.155).contains(&angle),
+            "shot {idx} spray angle must lie in [-0.05, +0.15] rad, got {angle} (BroneyRoss.cs:37)"
+        );
+        assert_eq!(
+            *dmg, 2,
+            "Broney Ross primary bullet prefab damage must be 2"
+        );
+        assert!(
+            (*life - 0.22).abs() < 0.01,
+            "Broney Ross primary bullet prefab life must be 0.22 s, got {life}"
+        );
+    }
+    for i in 1..4 {
+        let gap = four[i].0 - four[i - 1].0;
+        assert!(
+            (gap - 0.1).abs() <= 0.02,
+            "shots {} and {} must be 0.1 s apart, got {gap:.4} s (BroneyRoss prefab fireRate=0.1)",
+            i - 1,
+            i
+        );
+    }
+    assert!(
+        flashes.len() >= 4,
+        "every shot must emit a MuzzleFlash VFX (got {}, BroneyRoss.cs:46)",
+        flashes.len()
+    );
+}
+
+#[test]
+fn broney_ross_throws_three_stickies_one_by_one() {
+    use std::collections::HashSet;
+
+    let mut app = bro_app(41);
+    run_for(&mut app, 0.1, PlayerInput::default());
+    let start_ammo = player_ammo(&mut app);
+    assert_eq!(start_ammo, 3);
+
+    let dt = 1.0_f32 / 60.0;
+    let mut seen: HashSet<Entity> = HashSet::new();
+    let mut throws: Vec<(f32, Vec2, u8)> = Vec::new();
+
+    for step in 0..45 {
+        let elapsed = step as f32 * dt;
+        step_app(
+            &mut app,
+            PlayerInput {
+                special_just_pressed: step == 0,
+                ..Default::default()
+            },
+        );
+        let ammo_now = player_ammo(&mut app);
+        let mut q = app.world_mut().query::<(Entity, &Grenade)>();
+        for (e, g) in q.iter(app.world()) {
+            if seen.insert(e) {
+                // `update_grenades` applies one step of Shrapnel gravity (500 px/s^2) in the same frame.
+                let launch_vel = Vec2::new(g.vel.x, g.vel.y + 500.0 * dt);
+                throws.push((elapsed, launch_vel, ammo_now));
+            }
+        }
+    }
+
+    assert_eq!(
+        throws.len(),
+        3,
+        "Broney Ross special must throw 3 sticky grenades one by one (BroneyRoss.cs:104-150), got {}",
+        throws.len()
+    );
+
+    let expected_vels = [
+        Vec2::new(115.0, 105.0),
+        Vec2::new(160.0, 130.0),
+        Vec2::new(200.0, 155.0),
+    ];
+    for (i, ((_, vel, ammo), exp)) in throws.iter().zip(expected_vels).enumerate() {
+        assert!(
+            (vel.x - exp.x).abs() <= 1.0 && (vel.y - exp.y).abs() <= 1.0,
+            "throw {i} velocity must be {exp:?}, got {vel:?} (BroneyRoss.cs:104-116)"
+        );
+        if i < 2 {
+            assert_eq!(
+                *ammo, start_ammo,
+                "ammo must not drop on throw {i} (BroneyRoss.cs:96-99)"
+            );
+        } else {
+            assert_eq!(
+                *ammo,
+                start_ammo - 1,
+                "ammo must drop by 1 on the third throw (BroneyRoss.cs:96-99)"
+            );
+        }
+    }
+    for i in 1..3 {
+        let gap = throws[i].0 - throws[i - 1].0;
+        assert!(
+            gap >= 0.09,
+            "throws {} and {} must be at least 0.09 s apart (3 frames @ 0.0334 s), got {gap:.4} s (BroneyRoss.cs:143-151)",
+            i - 1,
+            i
+        );
+    }
+}
+
+#[test]
+fn broney_ross_stickies_explode_in_sequence() {
+    use std::collections::HashMap;
+
+    let mut app = bro_app(41);
+    // Indestructible steel wall (`raw = 13`) at col 5 (left face x = 72) right in front of Broney Ross (x = 48).
+    {
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        for row in &mut grid.cells[1..=8] {
+            row[5] = 13;
+        }
+    }
+    let terrain_hp = TerrainHealth::from_grid(app.world().resource::<TerrainGrid>());
+    app.insert_resource(terrain_hp);
+    run_for(&mut app, 0.1, PlayerInput::default());
+
+    let dt = 1.0_f32 / 60.0;
+    let mut spawn_order: Vec<Entity> = Vec::new();
+    let mut stick_times: HashMap<Entity, f32> = HashMap::new();
+    let mut boom_times: Vec<f32> = Vec::new();
+
+    for step in 0..160 {
+        let elapsed = step as f32 * dt;
+        step_app(
+            &mut app,
+            PlayerInput {
+                special_just_pressed: step == 0,
+                ..Default::default()
+            },
+        );
+        let mut q = app.world_mut().query::<(Entity, &Grenade)>();
+        for (e, g) in q.iter(app.world()) {
+            if !spawn_order.contains(&e) {
+                spawn_order.push(e);
+            }
+            if g.stuck {
+                stick_times.entry(e).or_insert(elapsed);
+            }
+        }
+        for boom in app
+            .world_mut()
+            .resource_mut::<Messages<Explosion>>()
+            .drain()
+        {
+            if boom.damage == 25 && (boom.radius - 48.0).abs() < 1e-2 {
+                boom_times.push(elapsed);
+            }
+        }
+    }
+
+    assert_eq!(spawn_order.len(), 3, "must spawn 3 sticky grenades");
+    assert_eq!(
+        stick_times.len(),
+        3,
+        "all 3 sticky grenades must stick to the wall (got {stick_times:?})"
+    );
+    assert_eq!(
+        boom_times.len(),
+        3,
+        "all 3 sticky grenades must emit damage=25, range=48 Explosion messages (got {boom_times:?})"
+    );
+
+    let fuses: Vec<f32> = spawn_order
+        .iter()
+        .enumerate()
+        .map(|(i, e)| boom_times[i] - stick_times[e])
+        .collect();
+    for (i, (&fuse, exp)) in fuses.iter().zip([1.00_f32, 1.25, 1.50]).enumerate() {
+        assert!(
+            (fuse - exp).abs() <= 0.1,
+            "sticky {i} fuse from stick must be {exp:.2} s (±0.1 s), got {fuse:.3} s (GrenadeSticky.cs:31-34)"
+        );
+    }
+    let gap01 = fuses[1] - fuses[0];
+    let gap12 = fuses[2] - fuses[1];
+    assert!(
+        (gap01 - 0.25).abs() <= 0.1 && (gap12 - 0.25).abs() <= 0.1,
+        "stick-corrected explosion gaps must be 0.25 s (±0.1 s), got gap01={gap01:.3} s, gap12={gap12:.3} s (GrenadeSticky.cs:31-34)"
+    );
+
+    // Also verify a sticky attaching to a living Mook panics it (`GrenadeSticky.cs:145-156`).
+    let mut mook_app = bro_app(41);
+    run_for(&mut mook_app, 0.1, PlayerInput::default());
+    let (feet, _, _) = player_state(&mut mook_app);
+    let mook_gun = mook_app.world_mut().spawn_empty().id();
+    let mook_entity = mook_app
+        .world_mut()
+        .spawn((
+            crate::doodads::Mook {
+                vel: Vec2::ZERO,
+                facing: -1.0,
+                grounded: true,
+                frame: 0,
+                frame_counter: 0.0,
+                gun_frame: 0,
+                fire_timer: 2.0,
+                fire_anim: 0.0,
+                alive: true,
+                home_x: feet.x + 28.0,
+                patrol_dir: -1.0,
+                gun: mook_gun,
+                stun: 0.0,
+            },
+            crate::doodads::MookExtra {
+                hp: 3,
+                ..Default::default()
+            },
+            Sprite::default(),
+            Transform::from_xyz(feet.x + 28.0, feet.y + SPRITE_OFFSET_Y, Z_PLAYER),
+        ))
+        .id();
+    step_app(
+        &mut mook_app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let mut panicked = false;
+    for _ in 0..40 {
+        step_app(&mut mook_app, PlayerInput::default());
+        if let Some(ex) = mook_app
+            .world()
+            .get::<crate::doodads::MookExtra>(mook_entity)
+            && ex.panic > 0.0
+        {
+            panicked = true;
+            break;
+        }
+    }
+    assert!(
+        panicked,
+        "Mook stuck by GrenadeSticky must panic (GrenadeSticky.cs:145-156)"
     );
 }

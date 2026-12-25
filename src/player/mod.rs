@@ -421,6 +421,8 @@ pub struct ActiveSpecialBuffs {
     pub demolition_bro: bros::demolition_bro::DemolitionBroState,
     /// `Desperabro` (40) alternating sawed-off shotguns, Mariachi serenade, slide roll, and knife melee state.
     pub desperabro: bros::desperabro::DesperabroState,
+    /// `BroneyRoss` (41) alternating dual handguns and 3-sticky-grenade swarm state.
+    pub broney_ross: bros::broney_ross::BroneyRossState,
     /// `BronnarJensen` (43) drivable RC explosive car, input lock, sticky launcher delay, and gun state.
     pub bronnar_jensen: bros::bronnar_jensen::BronnarJensenState,
     /// `BroctorDeath` (45) `BrocSnipes` directional combo and impale dash state.
@@ -595,6 +597,7 @@ impl ActiveSpecialBuffs {
         self.xebro = Default::default();
         self.demolition_bro = Default::default();
         self.desperabro = Default::default();
+        self.broney_ross = Default::default();
         self.bronnar_jensen = Default::default();
         self.broc_snipes = Default::default();
         self.toll_broad = Default::default();

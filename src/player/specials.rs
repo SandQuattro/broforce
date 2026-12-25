@@ -36,7 +36,6 @@ pub enum BroSpecialKind {
     Chakram,
     RemoteSniper,
     TeleFrag,
-    StickySwarm,
 }
 
 pub fn special_kind(def: &BroDef) -> BroSpecialKind {
@@ -44,8 +43,9 @@ pub fn special_kind(def: &BroDef) -> BroSpecialKind {
         // 0 Rambro (Grenade), 2 Broracus (Cluster), 3 Brodell (Airstrike),
         // 4 BroHard (FlashBang), 9 Snake (Hologram+Teleport), 21 Broddock (Cluster),
         // 32 DirtyBrory (Molotov), 36 DemolitionBro (FreezeBomb),
-        // 39 Broffy (HolyWater), 46 TollBroad (Cluster), 47 TrentBroser (Airstrike)
-        0 | 2 | 3 | 4 | 9 | 21 | 32 | 36 | 39 | 46 | 47 => BroSpecialKind::Grenade,
+        // 39 Broffy (HolyWater), 41 BroneyRoss (GrenadeSticky),
+        // 46 TollBroad (Cluster), 47 TrentBroser (Airstrike)
+        0 | 2 | 3 | 4 | 9 | 21 | 32 | 36 | 39 | 41 | 46 | 47 => BroSpecialKind::Grenade,
         1 | 33 | 44 => BroSpecialKind::DrunkRocketBarrage, // Brommando, TankBro, BroCaesar
         5 => BroSpecialKind::TurkeyBomb,                   // MacBrover: explosive TURKEY decoy
         6 => BroSpecialKind::KatanaDash,                   // Brade
@@ -66,7 +66,6 @@ pub fn special_kind(def: &BroDef) -> BroSpecialKind {
         35 => BroSpecialKind::Chakram,          // Xebro: Chakram boomerang
         37 => BroSpecialKind::RemoteSniper,     // Burt Brommer: Guided Remote Bullet
         38 => BroSpecialKind::TeleFrag,         // Seth Brondle: TeleFrag teleport
-        41 => BroSpecialKind::StickySwarm,      // Broney Ross: 3-sticky-grenade swarm
         _ => BroSpecialKind::Grenade,
     }
 }
@@ -1164,7 +1163,7 @@ pub fn update_grenades(
         mut airstrike_beacon,
         mut flashbang_gren,
         snake_holo_tag,
-        (mut cluster_waves, molotov_fire, freeze_bomb),
+        (mut cluster_waves, molotov_fire, freeze_bomb, swarm_sticky, mut sticky_unit),
     ) in &mut q
     {
         if snake_holo_tag.is_some() {
@@ -1281,8 +1280,42 @@ pub fn update_grenades(
                 detonate = true;
             }
         }
-        if !g.stuck && !detonate {
-            g.vel.y -= GRAVITY * dt;
+        // `GrenadeSticky` unit-tracking & terrain-support check (`GrenadeSticky.cs:38-168`).
+        let mut attached_to_unit = false;
+        if def.class == "GrenadeSticky" {
+            if let Some(su) = sticky_unit.as_deref_mut()
+                && let Some((target, offset)) = su.target
+            {
+                if let Ok((_, mook, _, mtf)) = mooks.get_mut(target)
+                    && mook.alive
+                {
+                    next = mtf.translation.truncate() + offset;
+                    g.vel = Vec2::ZERO;
+                    g.spin = 0.0;
+                    attached_to_unit = true;
+                } else {
+                    su.target = None;
+                    su.sticky_to_units = false;
+                }
+            } else if g.stuck {
+                // `GrenadeSticky.CheckStuck` (`GrenadeSticky.cs:54-95`): probes
+                // `±size` with radius `size` (total reach `2 * size`) and unsticks
+                // if supporting terrain was destroyed.
+                if !collides_solid_centered(&grid, prev, GRENADE_HALF * 2.0) {
+                    g.stuck = false;
+                } else {
+                    g.vel = Vec2::ZERO;
+                    g.spin = 0.0;
+                }
+            }
+        }
+        if !g.stuck && !attached_to_unit && !detonate {
+            let grav = if def.class == "GrenadeSticky" {
+                super::bros::broney_ross::STICKY_GRAVITY
+            } else {
+                GRAVITY
+            };
+            g.vel.y -= grav * dt;
             next = prev + g.vel * dt;
             let hit_x = collides_solid_centered(&grid, Vec2::new(next.x, prev.y), GRENADE_HALF);
             match def.class {
@@ -1290,9 +1323,28 @@ pub fn update_grenades(
                     let hit_y =
                         collides_solid_centered(&grid, Vec2::new(prev.x, next.y), GRENADE_HALF);
                     if hit_x || hit_y {
+                        // Snap flush against the struck surface (`Map.ConstrainToBlocks`).
+                        let mut lo = 0.0_f32;
+                        let mut hi = 1.0_f32;
+                        for _ in 0..4 {
+                            let mid = 0.5 * (lo + hi);
+                            let probe = prev.lerp(next, mid);
+                            if collides_solid_centered(&grid, probe, GRENADE_HALF) {
+                                hi = mid;
+                            } else {
+                                lo = mid;
+                            }
+                        }
                         g.stuck = true;
                         g.vel = Vec2::ZERO;
-                        next = prev;
+                        g.spin = 0.0;
+                        next = prev.lerp(next, lo);
+                        let fuse =
+                            1.0 + 0.25 * swarm_sticky.map(|s| f32::from(s.index)).unwrap_or(0.0);
+                        if g.life > fuse {
+                            g.life = fuse;
+                        }
+                        emit_sfx(&mut sfx, Sfx::TileBreakWood);
                     }
                 }
                 "GrenadeMolotov" | "MartiniGlass" | "GrenadeHolyWater" | "GrenadeMolotovFire"
@@ -1339,6 +1391,57 @@ pub fn update_grenades(
                         }
                         next.y = prev.y;
                     }
+                }
+            }
+        }
+        // `GrenadeSticky.TryStickToUnit` (`GrenadeSticky.cs:128-162`): stick to
+        // a living Mook on contact, clamp fuse to `1 + 0.25 * index`, and panic it.
+        if def.class == "GrenadeSticky"
+            && !g.stuck
+            && !attached_to_unit
+            && !detonate
+            && sticky_unit.as_deref().is_none_or(|su| su.sticky_to_units)
+        {
+            for (me, mook, extra, mtf) in mooks.iter_mut() {
+                if !mook.alive {
+                    continue;
+                }
+                let mcenter = mtf.translation.truncate() - Vec2::new(0.0, 5.5);
+                if (next.x - mcenter.x).abs() <= 8.0 && (next.y - mcenter.y).abs() <= 12.0 {
+                    let fuse = 1.0 + 0.25 * swarm_sticky.map(|s| f32::from(s.index)).unwrap_or(0.0);
+                    if g.life > fuse {
+                        g.life = fuse;
+                    }
+                    let panic_dir = if g.vel.x.abs() > 1.0 {
+                        g.vel.x.signum()
+                    } else {
+                        1.0
+                    };
+                    if let Some(mut ex) = extra {
+                        ex.panic = ex.panic.max(g.life + 0.2);
+                        ex.panic_dir = panic_dir;
+                    }
+                    let offset = next - mtf.translation.truncate();
+                    if let Some(su) = sticky_unit.as_deref_mut() {
+                        su.target = Some((me, offset));
+                    } else {
+                        commands
+                            .entity(entity)
+                            .insert(super::bros::broney_ross::StickyUnit {
+                                target: Some((me, offset)),
+                                sticky_to_units: true,
+                            });
+                    }
+                    g.vel = Vec2::ZERO;
+                    g.spin = 0.0;
+                    emit_sfx(&mut sfx, Sfx::TileBreakWood);
+                    emit_vfx(
+                        &mut vfx,
+                        VfxEvent::AlertBubble {
+                            pos: mtf.translation.truncate() + Vec2::new(0.0, 14.0),
+                        },
+                    );
+                    break;
                 }
             }
         }
@@ -2552,32 +2655,6 @@ pub(super) fn execute_special_release(
                             radius: sdef.range.max(36.0),
                             damage: sdef.damage.max(30),
                         });
-                    }
-                }
-                BroSpecialKind::StickySwarm => {
-                    // Broney Ross (41): throws a 3-grenade sticky swarm!
-                    emit_sfx(&mut fb.sfx, Sfx::Melee);
-                    let st_def = bro_defs::SpecialDef {
-                        class: "GrenadeSticky",
-                        ..sdef
-                    };
-                    for (vx, vy) in [(160.0_f32, 130.0), (210.0, 160.0), (260.0, 120.0)] {
-                        commands.spawn((
-                            Grenade {
-                                vel: Vec2::new(sign * vx, vy),
-                                life: 1.4,
-                                spin: sign * 12.0,
-                                def: st_def,
-                                stuck: false,
-                            },
-                            Sprite {
-                                image: simage.clone(),
-                                rect: Some(Rect::new(0.0, 0.0, sdef.frame_w, sdef.frame_h)),
-                                custom_size: Some(Vec2::new(sdef.draw_w, sdef.draw_h)),
-                                ..default()
-                            },
-                            Transform::from_xyz(origin.x, origin.y, Z_BULLET - 0.2),
-                        ));
                     }
                 }
                 BroSpecialKind::Grenade => {
