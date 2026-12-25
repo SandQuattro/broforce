@@ -903,7 +903,12 @@ fn bro_app(id: usize) -> App {
                 update_boondock_companions,
             )
                 .chain(),
-            (update_ground_waves, update_electric_zaps).chain(),
+            (
+                update_ground_waves,
+                update_broveheart_sword,
+                update_electric_zaps,
+            )
+                .chain(),
             (
                 update_barrel_explosions,
                 crate::doodads::apply_flash_stun,
@@ -1287,9 +1292,13 @@ fn cycle_bro_advances_through_multiple_bros() {
 fn broheart_zero_fire_rate_does_not_hang() {
     let mut app = flat_test_app();
     app.insert_resource(ActiveBroDef(bro_defs::BROS[28]));
+    app.insert_resource(ActiveSpecialBuffs::default());
     assert_eq!(bro_defs::BROS[28].name, "Broheart");
     assert_eq!(bro_defs::BROS[28].fire_rate, 0.0);
-    for i in 0..4 {
+    // `BroveHeart.Awake` (`BroveHeart.cs:119`) sets `fireRate = 0`; `RunGun`
+    // (`BroveHeart.cs:474-519`) winds up for 0.05 + 0.125 = 0.175 s before
+    // frame 4 spawns a melee `StrikeBox` (no visible projectile).
+    for i in 0..14 {
         step_app(
             &mut app,
             PlayerInput {
@@ -1299,8 +1308,19 @@ fn broheart_zero_fire_rate_does_not_hang() {
             },
         );
     }
-    let bullets = app.world_mut().query::<&Bullet>().iter(app.world()).count();
-    assert_eq!(bullets, 1, "fires one projectile cleanly without hanging");
+    let strikes = app
+        .world_mut()
+        .query::<&StrikeBox>()
+        .iter(app.world())
+        .count();
+    assert_eq!(
+        strikes, 1,
+        "fires one melee StrikeBox cleanly without hanging (BroveHeart.cs:119, 474-519)"
+    );
+    assert!(
+        bullets(&mut app).is_empty(),
+        "Broheart Claymore never spawns a visible bullet (BroveHeart.cs:191)"
+    );
 }
 
 #[test]

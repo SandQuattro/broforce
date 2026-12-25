@@ -1201,6 +1201,7 @@ fn all_48_bros_have_authentic_specials_and_extracted_sprites() {
         "special/25_teargas.rgba",
         "bros/26_stealth_body.rgba",
         "bros/26_stealth_gun.rgba",
+        "bros/28_gun_disarmed.rgba",
     ] {
         let (w, h, _) = crate::assets::read_rgba_file(&root.join(aux))
             .unwrap_or_else(|e| panic!("missing auxiliary special texture {aux}: {e}"));
@@ -7231,7 +7232,253 @@ fn bronan_uppercut_hits_on_frame_three_and_air_smash_blasts_on_landing() {
 }
 
 #[test]
+fn broheart_claymore_strikes_once_per_swing_without_projectile() {
+    let mut app = bro_app(28);
+    let p = {
+        let mut q = app.world_mut().query::<(&Player, &Transform)>();
+        let (_, tf) = q.single(app.world()).unwrap();
+        tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y)
+    };
+    let mook = spawn_mook(&mut app, Vec2::new(p.x + 20.0, 8.0), 8);
+
+    // One Fire press: windup is frame 6 (0.05 s) + frame 5 (0.125 s) = 0.175 s
+    // (`BroveHeart.cs:474-519`), so no hit happens before 0.17 s.
+    step_app(
+        &mut app,
+        PlayerInput {
+            fire_held: true,
+            fire_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert!(
+        bullets(&mut app).is_empty(),
+        "Claymore swing must not spawn a visible bullet (BroveHeart.cs:191)"
+    );
+
+    run_for(&mut app, 0.15, PlayerInput::default());
+    assert!(
+        bullets(&mut app).is_empty(),
+        "Claymore swing must produce 0 visible bullets during windup"
+    );
+    let hp_early = app
+        .world()
+        .get::<crate::doodads::MookExtra>(mook)
+        .expect("Mook must not be hit before 0.17 s (BroveHeart.cs:474-519)")
+        .hp;
+    assert_eq!(hp_early, 8, "no Claymore hit before 0.17 s");
+
+    // Finish the swing; frame 4 strikes once for enemySwordDamage = 8.
+    run_for(&mut app, 0.25, PlayerInput::default());
+    assert!(
+        bullets(&mut app).is_empty(),
+        "Claymore swing must produce 0 visible bullets after striking"
+    );
+    assert!(
+        app.world().get_entity(mook).is_err(),
+        "single Claymore swing must kill Mook with hp 8 at +20 px (BroveHeart.cs:214)"
+    );
+}
+
+#[test]
+fn broheart_throws_sword_fights_with_fists_and_picks_it_up() {
+    let mut app = bro_app(28);
+    // Give distinct handle for extra sheet so we also verify `update_special_buffs`
+    // does not clobber `EXTRA_DISARMED` back to `sprites.gun`.
+    let mut images = Assets::<Image>::default();
+    let disarmed_handle: Handle<Image> = images.add(crate::assets::rgba_to_image(
+        2,
+        2,
+        [255, 255, 255, 255].repeat(4),
+        false,
+    ));
+    app.world_mut().resource_mut::<PlayerSprites>().extra[0] = disarmed_handle.clone();
+
+    // Press Melee to throw the Claymore (`BroveHeart.cs:699-777`).
+    let mut spawned_speed: Option<f32> = None;
+    for i in 0..16 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                melee_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        if spawned_speed.is_none() {
+            let swords: Vec<_> = app
+                .world_mut()
+                .query::<&BroveheartSword>()
+                .iter(app.world())
+                .collect();
+            if !swords.is_empty() {
+                assert_eq!(
+                    swords.len(),
+                    1,
+                    "melee must spawn exactly one BroveheartSword"
+                );
+                spawned_speed = Some(swords[0].vel.x.abs());
+            }
+        }
+    }
+    let speed = spawned_speed.expect("melee must spawn a BroveheartSword at FL4");
+    assert!(
+        (speed - 270.0).abs() <= 1.0,
+        "thrown BroveheartSword speed must be 270 px/s, got {speed} (BroveHeart.cs:772)"
+    );
+
+    // Finish throw animation and let sword land/stick on the floor.
+    run_for(&mut app, 0.55, PlayerInput::default());
+    assert!(
+        app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .broheart
+            .disarmed,
+        "Broheart must be disarmed after FL6 (BroveHeart.cs:779-782)"
+    );
+    let gun_img = app
+        .world_mut()
+        .query_filtered::<&Sprite, With<GunVisual>>()
+        .single(app.world())
+        .unwrap()
+        .image
+        .clone();
+    assert_eq!(
+        gun_img, disarmed_handle,
+        "update_special_buffs must preserve EXTRA_DISARMED gun sheet while disarmed"
+    );
+
+    // Punch a Mook with hp 10 while disarmed: deals 2 or 5 damage, NOT 8 (`BroveHeart.cs:229, 244`).
+    let p = {
+        let mut q = app.world_mut().query::<(&Player, &Transform)>();
+        let (_, tf) = q.single(app.world()).unwrap();
+        tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y)
+    };
+    let mook = spawn_mook(&mut app, Vec2::new(p.x + 12.0, 8.0), 10);
+    step_app(
+        &mut app,
+        PlayerInput {
+            fire_held: true,
+            fire_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    run_for(&mut app, 0.30, PlayerInput::default());
+    let hp_after = app
+        .world()
+        .get::<crate::doodads::MookExtra>(mook)
+        .expect("Mook with hp 10 must survive a single disarmed punch")
+        .hp;
+    let dealt = 10 - hp_after;
+    assert!(
+        dealt == 2 || dealt == 5,
+        "disarmed punch must deal 2 or 5 damage, not 8; dealt {dealt} (BroveHeart.cs:229, 244)"
+    );
+
+    // Walk right onto the landed/stuck sword to pick it up (`BroveheartSword.cs:347-387`).
+    let sword_x = app
+        .world_mut()
+        .query::<(&BroveheartSword, &Transform)>()
+        .iter(app.world())
+        .next()
+        .expect("sword must remain in world with no lifetime")
+        .1
+        .translation
+        .x;
+    assert!(
+        sword_x > p.x,
+        "thrown sword should have landed ahead of Broheart"
+    );
+    run_for(
+        &mut app,
+        2.0,
+        PlayerInput {
+            move_x: 1.0,
+            ..Default::default()
+        },
+    );
+    assert!(
+        !app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .broheart
+            .disarmed,
+        "walking onto the landed sword must clear disarmed (BroveHeart.cs:801-808)"
+    );
+    assert_eq!(
+        app.world_mut()
+            .query::<&BroveheartSword>()
+            .iter(app.world())
+            .count(),
+        0,
+        "picked-up sword must despawn"
+    );
+}
+
+#[test]
+fn broheart_freedom_panics_mooks_for_six_point_seven_seconds() {
+    let mut app = bro_app(28);
+    let (p, ammo_before) = {
+        let mut q = app.world_mut().query::<(&Player, &Transform)>();
+        let (pl, tf) = q.single(app.world()).unwrap();
+        (
+            tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y),
+            pl.special_ammo,
+        )
+    };
+    let mook = spawn_mook(&mut app, Vec2::new(p.x + 80.0, 8.0), 4);
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    // Run 3.0 s: AnimateSpecial triggers UseSpecial at FL4, aura grows from 24 to 96 px.
+    run_for(&mut app, 3.0, PlayerInput::default());
+    let ammo_after = app
+        .world_mut()
+        .query::<&Player>()
+        .single(app.world())
+        .unwrap()
+        .special_ammo;
+    assert_eq!(
+        ammo_after,
+        ammo_before - 1,
+        "FREEDOM must spend 1 special ammo (BroveHeart.cs:678)"
+    );
+    let panic_at_3s = app
+        .world()
+        .get::<crate::doodads::MookExtra>(mook)
+        .expect("Mook alive")
+        .panic;
+    assert!(
+        panic_at_3s > 0.0,
+        "Mook at +80 px must be panicked at 3 s (aura reaches 96 px, BroveHeart.cs:439-449)"
+    );
+    assert!(
+        app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .broheart
+            .freedom_time
+            > 0.0,
+        "FREEDOM must still be active at 3 s"
+    );
+
+    // Run 4.0 s more (6.85 s after activation > 6.7 s): freedom_time must be 0.
+    run_for(&mut app, 4.0, PlayerInput::default());
+    assert_eq!(
+        app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .broheart
+            .freedom_time,
+        0.0,
+        "freedom_time must reach 0 after 6.7 s (BroveHeart.cs:414, 682)"
+    );
+}
+
+#[test]
 fn clear_modes_resets_late_roster_state() {
+    use crate::player::bros::broheart::{BroheartState, ThrowStance};
     use crate::player::bros::bronan::{BronanState, SlamPhase, SmashState};
 
     let mut buffs = ActiveSpecialBuffs {
@@ -7259,8 +7506,28 @@ fn clear_modes_resets_late_roster_state() {
                 target_x: Some(120.0),
             },
         },
+        broheart: BroheartState {
+            gun_frame: 4,
+            gun_counter: 0.03,
+            disarmed: true,
+            throw_frame: 3,
+            throw_counter: 0.01,
+            freedom_time: 4.5,
+            aura_radius: 72.0,
+            aura_tick: 0.04,
+            throwing_sword: true,
+            throw_stance: ThrowStance::Dashing,
+            sword_spawned: true,
+            has_started_firing: true,
+            has_hit_with_slice: true,
+            has_hit_with_wall: true,
+            has_played_attack_hit_sound: true,
+            deflect_energy: 0.3,
+            deflect_counter: 0.2,
+        },
         ..Default::default()
     };
     buffs.clear_modes();
     assert_eq!(buffs.bronan, BronanState::default());
+    assert_eq!(buffs.broheart, BroheartState::default());
 }

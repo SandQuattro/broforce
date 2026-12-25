@@ -71,7 +71,9 @@ ICON_TEXTURES = [
 # Extra per-bro sprite sheets extracted alongside the base body/gun sheets:
 # `bro_id -> [(source_texture_name, output_rel_path), ...]`.
 # Must stay in the same order as `extra_sheets(id)` in `src/assets/mod.rs`.
-EXTRA_SHEETS: dict[int, list[tuple[str, str]]] = {}
+EXTRA_SHEETS: dict[int, list[tuple[str, str]]] = {
+    28: [("BROVEHEART_gun_anim_disarmed", "bros/28_gun_disarmed.rgba")],
+}
 
 
 def display_names() -> dict[int, str]:
@@ -360,7 +362,7 @@ CUSTOM_SPECIAL_REFS: dict[int, tuple[str | None, str, int | None, float | None]]
     25: ("martiniGlass", "MartiniGlass", None, None),
     26: ("shoulderCannonBullet", "PredabroStealth", None, 24.0),
     27: (None, "JetpackBlastOff", 20, 44.0),
-    28: ("swordPrefab", "BroveheartFreedom", 14, 96.0),
+    28: ("swordPrefab", "BroveheartSword", None, 0.0),
     29: (None, "MatildaStrike", 25, 56.0),
     30: (None, "LightningDash", 18, 60.0),
     31: (None, "QuickeningStorm", 28, 110.0),

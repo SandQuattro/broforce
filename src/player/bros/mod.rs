@@ -25,6 +25,7 @@ pub mod brobocop;
 pub mod brochete;
 pub mod brodell;
 pub mod brohard;
+pub mod broheart;
 pub mod broinblack;
 pub mod brominator;
 pub mod brommando;
@@ -353,6 +354,7 @@ pub(crate) struct GunLook {
 pub(crate) fn run_frame(ctx: &mut BroCtx) {
     match ctx.def.id {
         17 => bronan::run_frame(ctx),
+        28 => broheart::run_frame(ctx),
         _ => {}
     }
 }
@@ -378,6 +380,7 @@ pub(crate) fn stat_scale(id: usize, _b: &ActiveSpecialBuffs) -> (f32, f32) {
 pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
     match ctx.def.id {
         17 => bronan::run_movement(ctx, run_speed),
+        28 => broheart::run_movement(ctx, run_speed),
         _ => Motion::default(),
     }
 }
@@ -386,6 +389,7 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
 pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
     match ctx.def.id {
         17 => bronan::run_primary(ctx),
+        28 => broheart::run_primary(ctx),
         _ => false,
     }
 }
@@ -407,6 +411,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
             bronan::tick_slam(ctx, |_| {});
             true
         }
+        28 => broheart::run_special(ctx),
         _ => false,
     }
 }
@@ -418,6 +423,7 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
             bronan::start_smash(ctx);
             true
         }
+        28 => broheart::start_melee(ctx),
         _ => false,
     }
 }
@@ -427,6 +433,7 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
 pub(crate) fn tick_melee(ctx: &mut BroCtx) {
     match ctx.def.id {
         17 => bronan::tick_smash(ctx, &bronan::BRONAN_SMASH),
+        28 => broheart::tick_melee(ctx),
         _ => {}
     }
 }
@@ -435,6 +442,7 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
 pub(crate) fn body_look(id: usize, b: &ActiveSpecialBuffs, _player: &Player) -> Option<BodyLook> {
     match id {
         17 => bronan::body_look(b),
+        28 => broheart::body_look(b),
         _ => None,
     }
 }
@@ -443,6 +451,7 @@ pub(crate) fn body_look(id: usize, b: &ActiveSpecialBuffs, _player: &Player) -> 
 pub(crate) fn gun_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Option<GunLook> {
     match id {
         17 => Some(bronan::gun_look(b, player)),
+        28 => Some(broheart::gun_look(b, player)),
         _ => None,
     }
 }
@@ -452,6 +461,7 @@ pub(crate) fn gun_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Op
 pub(crate) fn run_dead(ctx: &mut BroCtx) {
     match ctx.def.id {
         17 => bronan::run_dead(ctx),
+        28 => broheart::run_dead(ctx),
         _ => {}
     }
 }

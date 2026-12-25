@@ -37,7 +37,6 @@ pub enum BroSpecialKind {
     SpyGadgets,
     StealthCloak,
     JetpackBlastOff,
-    FreedomWarcry,
     QuickeningStorm,
     Chakram,
     RemoteSniper,
@@ -74,7 +73,6 @@ pub fn special_kind(def: &BroDef) -> BroSpecialKind {
         25 => BroSpecialKind::SpyGadgets,      // DoubleBroSeven: 4 cycling gadgets
         26 => BroSpecialKind::StealthCloak,    // Brodator: Stealth + Shoulder Plasma
         27 => BroSpecialKind::JetpackBlastOff, // Brocketeer: Jetpack + FlameWall
-        28 => BroSpecialKind::FreedomWarcry,   // Broveheart: FREEDOM scare + Claymore
         31 => BroSpecialKind::QuickeningStorm, // Brolander: Chain Lightning Storm
         35 => BroSpecialKind::Chakram,         // Xebro: Chakram boomerang
         37 => BroSpecialKind::RemoteSniper,    // Burt Brommer: Guided Remote Bullet
@@ -452,13 +450,14 @@ pub fn update_special_buffs(
             }
         }
         let use_alt = (b.metal_timer > 0.0 || b.stealth_timer > 0.0) && sprites.alt_body.is_some();
-        let desired_body = if use_alt {
-            sprites.alt_body.as_ref().unwrap()
-        } else {
-            &sprites.body
-        };
-        if body.image != *desired_body {
-            body.image = desired_body.clone();
+        let is_extra_body = sprites.extra.iter().any(|h| *h == body.image);
+        if use_alt {
+            let desired = sprites.alt_body.as_ref().unwrap();
+            if body.image != *desired {
+                body.image = desired.clone();
+            }
+        } else if !is_extra_body && body.image != sprites.body {
+            body.image = sprites.body.clone();
         }
         let desired_color = if b.stealth_timer > 0.0 {
             Color::srgba(0.75, 0.9, 1.0, 0.45)
@@ -482,13 +481,14 @@ pub fn update_special_buffs(
         if let Ok(mut gun) = gq.single_mut() {
             let use_alt =
                 (b.metal_timer > 0.0 || b.stealth_timer > 0.0) && sprites.alt_gun.is_some();
-            let desired_gun = if use_alt {
-                sprites.alt_gun.as_ref().unwrap()
-            } else {
-                &sprites.gun
-            };
-            if gun.image != *desired_gun {
-                gun.image = desired_gun.clone();
+            let is_extra_gun = sprites.extra.iter().any(|h| *h == gun.image);
+            if use_alt {
+                let desired = sprites.alt_gun.as_ref().unwrap();
+                if gun.image != *desired {
+                    gun.image = desired.clone();
+                }
+            } else if !is_extra_gun && gun.image != sprites.gun {
+                gun.image = sprites.gun.clone();
             }
             gun.color = if b.stealth_timer > 0.0 {
                 Color::srgba(0.75, 0.9, 1.0, 0.45)
@@ -2055,48 +2055,6 @@ pub(super) fn execute_special_release(
                             damage: 20,
                         });
                     }
-                }
-                BroSpecialKind::FreedomWarcry => {
-                    // Broveheart (28): FREEDOM warcry scares/stuns enemies + throws 32x32 Claymore!
-                    emit_sfx(&mut fb.sfx, Sfx::Melee);
-                    if let Some(fl) = fb.flash.as_deref_mut() {
-                        fl.timer = fl.timer.max(0.12);
-                    }
-                    if let Some(stuns) = fb.stuns.as_deref_mut() {
-                        stuns.write(FlashStun {
-                            pos: new_pos,
-                            radius: 110.0,
-                        });
-                    }
-                    let swdef = bro_defs::ProjectileDef {
-                        class: "BroveheartSword",
-                        sprite: sdef.sprite,
-                        frame_w: sdef.frame_w,
-                        frame_h: sdef.frame_h,
-                        frames: sdef.frames,
-                        draw_w: sdef.draw_w,
-                        draw_h: sdef.draw_h,
-                        damage: sdef.damage.max(14),
-                        life: 0.75,
-                        size: 14.0,
-                        affect_scenery: false,
-                        wide: true,
-                        horizontal: true,
-                        explode_range: 0.0,
-                        gravity: 220.0,
-                        bounce_x: 0.0,
-                        bounce_y: 0.0,
-                        friction: 0.0,
-                        max_penetrations: 8,
-                    };
-                    spawn_special_proj(
-                        origin,
-                        Vec2::new(sign * 320.0, 70.0),
-                        swdef,
-                        8,
-                        simage,
-                        true,
-                    );
                 }
                 BroSpecialKind::QuickeningStorm => {
                     // The Brolander (31): Quickening lightning storm zaps enemies in 110 px!

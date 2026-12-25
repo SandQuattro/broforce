@@ -121,6 +121,9 @@ pub use bros::brodell::{AirstrikeBeacon, AirstrikeLaserBeam, BombardmentRocket};
 #[cfg(test)]
 pub use bros::brohard::FlashBangGrenade;
 #[cfg(test)]
+pub use bros::broheart::BroveheartSword;
+pub use bros::broheart::update_broveheart_sword;
+#[cfg(test)]
 pub use bros::broinblack::NoisyCricketState;
 pub use bros::broinblack::{NeuraliserBeam, NeuraliserPulse};
 #[cfg(test)]
@@ -379,6 +382,8 @@ pub struct ActiveSpecialBuffs {
     pub punch: bros::punch::PunchState,
     /// `Bronan` (17) primary charge, shared leap-slam, and `meleeType = 10` state.
     pub bronan: bros::bronan::BronanState,
+    /// `Broheart` (28) Claymore swing, sword throw/disarmed state, and FREEDOM aura.
+    pub broheart: bros::broheart::BroheartState,
 }
 
 impl ActiveSpecialBuffs {
@@ -529,6 +534,7 @@ impl ActiveSpecialBuffs {
         self.brochete_melee_followup = false;
         self.punch = Default::default();
         self.bronan = Default::default();
+        self.broheart = Default::default();
     }
 }
 
