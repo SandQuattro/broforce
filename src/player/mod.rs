@@ -113,6 +113,8 @@ pub use bros::brobocop::{BrobocopTargeting, update_brobocop_targeting};
 pub use bros::broinblack::NoisyCricketState;
 pub use bros::broinblack::{NeuraliserBeam, NeuraliserPulse};
 #[cfg(test)]
+pub use bros::brommando::{BrommandoRocket, DrunkRocketState};
+#[cfg(test)]
 pub use bros::broracus::{FlameWaveCloud, FlameWaveGrenade};
 pub use bros::dredd::{DreddSeekingState, RemoteRocketState};
 pub use bros::indiana::{IndianaWhipVisual, WhipPhase};
@@ -200,10 +202,12 @@ pub struct ActiveSpecialBuffs {
     pub rambro_threw_grenade: bool,
     /// `Brade` (6), `Anderbro` (14), `Bronan` (17): melee bullet-deflection window (`Blade.DeflectProjectiles`).
     pub deflect_timer: f32,
-    /// `Brommando` (1): staggered 4-rocket `DrunkRocket` barrage (`0.1333s` spacing).
+    /// `Brommando` (1): anchored staggered 5-rocket `DrunkRocket` barrage (`0.1333 s`).
     pub brommando_barrage_left: u8,
     pub brommando_barrage_timer: f32,
     pub brommando_barrage_dir: f32,
+    pub brommando_barrage_pos: Vec2,
+    pub brommando_barrage_seq: u32,
     /// `Ash Brolliams` (13): 2-shot Boomstick burst + `0.50 s` reload,
     /// `5.5 s` Chainsaw Rampage, and custom chainsaw impale/slam melee (`AshBrolliams.cs`).
     pub ash_shots_left: u8,

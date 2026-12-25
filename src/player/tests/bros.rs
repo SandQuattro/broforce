@@ -1100,11 +1100,13 @@ fn bullets_erode_and_destroy_dirt_and_bridge_blocks() {
 
 #[test]
 fn unique_bro_specials_replace_generic_grenade() {
-    // Brommando (id=1) fires a 4-rocket barrage, NOT a grenade.
+    // Brommando (id=1) fires a 5-rocket staggered barrage, NOT a grenade.
     let mut app = flat_test_app();
     app.insert_resource(ActiveBroDef(bro_defs::BROS[1]));
+    app.insert_resource(ActiveSpecialBuffs::default());
     app.insert_resource(TimeSlow::default());
     app.add_message::<Explosion>();
+    app.add_systems(Update, update_special_buffs.after(update_player));
     step_app(
         &mut app,
         PlayerInput {
@@ -1112,7 +1114,7 @@ fn unique_bro_specials_replace_generic_grenade() {
             ..Default::default()
         },
     );
-    for _ in 0..20 {
+    for _ in 0..50 {
         step_app(&mut app, PlayerInput::default());
     }
     assert_eq!(
@@ -1125,8 +1127,8 @@ fn unique_bro_specials_replace_generic_grenade() {
     );
     assert_eq!(
         app.world_mut().query::<&Bullet>().iter(app.world()).count(),
-        4,
-        "Brommando special fires a 4-rocket salvo"
+        5,
+        "Brommando special fires a 5-rocket staggered salvo"
     );
 
     // TimeBro (id=19) activates bullet-time TimeSlow.
@@ -4949,5 +4951,211 @@ fn rambro_three_stance_knife_melee_combo_dash_and_fire_cancel() {
             .iter(app.world())
             .any(|b| b.def.class == "BulletRambro"),
         "canceling knife with Fire immediately fires M60"
+    );
+}
+
+#[test]
+fn brommando_rpg_fires_constant_150_speed_070_cadence_and_explodes_on_expiry() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(*bro_defs::by_id(1).unwrap()));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.add_message::<Explosion>();
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+    app.add_systems(Update, update_bullets.after(update_player));
+
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    {
+        let mut tf = app.world_mut().get_mut::<Transform>(pe).unwrap();
+        tf.translation.x = 48.0;
+        tf.translation.y = 8.0 + SPRITE_OFFSET_Y;
+    }
+
+    // Settle, then fire first RPG.
+    step_app(&mut app, PlayerInput::default());
+    for i in 0..3 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+    let (re, spawn_pos, spawn_vel) = {
+        let mut q = app
+            .world_mut()
+            .query::<(Entity, &Bullet, &Transform, &BrommandoRocket)>();
+        let (e, b, tf, _) = q
+            .single(app.world())
+            .expect("Brommando spawns BrommandoRocket");
+        (e, tf.translation.truncate(), b.vel)
+    };
+    assert!(
+        (spawn_pos.x - (48.0 + 12.0)).abs() < 4.0 && (spawn_pos.y - (8.0 + 9.0)).abs() < 1.0,
+        "RPG spawns at exact (X + 12*dir, Y + 9), got {spawn_pos:?}"
+    );
+    assert!(
+        (spawn_vel.x - 150.0).abs() < 0.01 && spawn_vel.y == 0.0,
+        "RPG launches at constant 150 px/s, got {spawn_vel:?}"
+    );
+
+    // Step 0.30 s while NOT holding fire: speed MUST remain 150 px/s (no booster acceleration),
+    // and RocketSmoke emits every 0.0334 s!
+    let mut smoke_puffs = 0usize;
+    for _ in 0..18 {
+        step_app(&mut app, PlayerInput::default());
+        let mut vr = app.world_mut().resource_mut::<Messages<VfxEvent>>();
+        for ev in vr.drain() {
+            if matches!(ev, VfxEvent::RocketSmoke { .. }) {
+                smoke_puffs += 1;
+            }
+        }
+    }
+    let mid_vel = app.world().get::<Bullet>(re).unwrap().vel;
+    assert!(
+        (mid_vel.x - 150.0).abs() < 0.01,
+        "Rocket.cs stays constant 150 px/s in flight (got {mid_vel:?})"
+    );
+    assert!(
+        smoke_puffs >= 6,
+        "Rocket.RunSmokeTrail emits smoke every 0.0334 s (got {smoke_puffs})"
+    );
+
+    // Step past life = 0.62 s: rocket detonates midair with 32 px / 10 dmg Explosion.
+    let mut saw_boom = false;
+    for _ in 0..25 {
+        step_app(&mut app, PlayerInput::default());
+        let mut br = app.world_mut().resource_mut::<Messages<Explosion>>();
+        for ev in br.drain() {
+            if (ev.radius - 32.0).abs() < 0.01 && ev.damage == 10 {
+                saw_boom = true;
+            }
+        }
+    }
+    assert!(
+        saw_boom,
+        "Brommando RPG detonates in 32 px / 10 dmg blast on lifetime expiry"
+    );
+
+    // Hold Fire continuously for 1.50 s: at 0.70 s cadence (`fireDelay 0.60 + fireRate 0.10`),
+    // at least 3 shots fire (whereas 0.85 s only fired 2).
+    let mut shots = 0usize;
+    for i in 0..92 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        let mut vr = app.world_mut().resource_mut::<Messages<VfxEvent>>();
+        for ev in vr.drain() {
+            if matches!(ev, VfxEvent::MuzzleFlash { .. }) {
+                shots += 1;
+            }
+        }
+    }
+    assert!(
+        shots >= 3,
+        "0.70 s RPG cadence fires >=3 rounds in 1.5 s (got {shots})"
+    );
+}
+
+#[test]
+fn brommando_special_fires_5_anchored_drunk_rockets_with_exact_accelerating_weave() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(*bro_defs::by_id(1).unwrap()));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.add_message::<Explosion>();
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+    app.add_systems(
+        Update,
+        (
+            update_special_buffs.after(update_player),
+            update_bullets.after(update_special_buffs),
+        ),
+    );
+
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    {
+        let mut tf = app.world_mut().get_mut::<Transform>(pe).unwrap();
+        tf.translation.x = 48.0;
+        tf.translation.y = 8.0 + SPRITE_OFFSET_Y;
+    }
+
+    // Trigger Special at x = 48.0, then after rocket #1 spawns on frame 4, run LEFT
+    // so Brommando moves far away from the anchored `(specialX, specialY)`!
+    step_app(&mut app, PlayerInput::default());
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+
+    let mut spawn_positions: Vec<Vec2> = Vec::new();
+    let mut seen: std::collections::HashSet<Entity> = std::collections::HashSet::new();
+    let mut saw_accel = false;
+    let mut saw_weave_and_pitch = false;
+
+    for i in 0..55 {
+        // After special animation finishes (~16 frames), run left to verify anchor independence!
+        let move_x = if i >= 16 { -1.0 } else { 0.0 };
+        step_app(
+            &mut app,
+            PlayerInput {
+                move_x,
+                ..Default::default()
+            },
+        );
+        let mut q = app
+            .world_mut()
+            .query::<(Entity, &Bullet, &DrunkRocketState, &Transform)>();
+        for (e, b, dr, tf) in q.iter(app.world()) {
+            if seen.insert(e) {
+                spawn_positions.push(tf.translation.truncate());
+            }
+            if dr.speed > 195.0 {
+                saw_accel = true;
+            }
+            if b.vel.y.abs() > 15.0 && tf.rotation.to_euler(EulerRot::XYZ).2.abs() > 0.05 {
+                saw_weave_and_pitch = true;
+            }
+        }
+    }
+
+    assert_eq!(
+        spawn_positions.len(),
+        5,
+        "Brommando.UseSpecial + Update fires 5 total DrunkRockets (1 + 4 staggered), got {}",
+        spawn_positions.len()
+    );
+    let anchor = Vec2::new(48.0 + 16.0, 8.0 + 6.5);
+    for (idx, p) in spawn_positions.iter().enumerate() {
+        assert!(
+            (p.x - anchor.x).abs() < 6.0 && (p.y - anchor.y).abs() < 2.0,
+            "DrunkRocket #{idx} must launch from anchored (specialX, specialY)={anchor:?}, got {p:?}"
+        );
+    }
+    assert!(
+        saw_accel,
+        "DrunkRocket accelerates at +100 px/s² from 150 px/s"
+    );
+    assert!(
+        saw_weave_and_pitch,
+        "DrunkRocket weaves vertically and pitches its sprite along velocity"
     );
 }

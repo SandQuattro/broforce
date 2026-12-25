@@ -118,6 +118,8 @@ pub fn update_bullets(
             Option<&mut DreddSeekingState>,
             Option<&mut super::bros::macbrover::SachelPackSticky>,
             Option<&mut super::bros::broinblack::NoisyCricketState>,
+            Option<&mut super::bros::brommando::BrommandoRocket>,
+            Option<&mut super::bros::brommando::DrunkRocketState>,
         )>,
         Query<&Transform, Or<(With<crate::doodads::Mook>, With<crate::doodads::PureEvil>)>>,
         Query<(&Transform, Option<&PlayerLife>), With<Player>>,
@@ -146,6 +148,8 @@ pub fn update_bullets(
         mut dredd_seek,
         mut sachel,
         mut noisy_state,
+        mut brommando_rocket,
+        mut drunk_state,
     ) in &mut set.p0()
     {
         if let Some(sticky) = sachel.as_deref_mut() {
@@ -174,7 +178,19 @@ pub fn update_bullets(
             bullet.vel.y -= def.gravity * dt;
         }
         let prev = transform.translation.truncate();
-        if matches!(
+        if let Some(rocket) = brommando_rocket.as_deref_mut() {
+            super::bros::brommando::step_primary_rocket(&bullet, rocket, prev, &mut vfx, dt);
+        } else if let Some(drunk) = drunk_state.as_deref_mut() {
+            super::bros::brommando::step_drunk_rocket(
+                &mut bullet,
+                drunk,
+                &mut transform,
+                &mut sprite,
+                prev,
+                &mut vfx,
+                dt,
+            );
+        } else if matches!(
             def.class,
             "Rocket" | "DrunkRocket" | "RemoteRocket" | "RocketTankbro"
         ) {

@@ -6,6 +6,7 @@ pub mod brade;
 pub mod brobocop;
 pub mod broinblack;
 pub mod brominator;
+pub mod brommando;
 pub mod broracus;
 pub mod dredd;
 pub mod indiana;

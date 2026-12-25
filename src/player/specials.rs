@@ -202,9 +202,9 @@ pub fn update_special_retriggers(
     b.retriggered_this_frame = false;
     b.rambro_threw_grenade = false;
     let def_id = active_bro.map(|a| a.0.id).unwrap_or(0);
-    // `TestVanDammeAnim.PressHighFiveMelee` -> `ThrowBackGrenade`: Rambro kicks/throws
-    // a nearby live grenade within 20 px instead of slashing air.
-    if def_id == 0 && input.melee_just_pressed {
+    // `TestVanDammeAnim.PressHighFiveMelee` -> `ThrowBackGrenade`: knife bros
+    // kick/throw a nearby live grenade within 20 px instead of slashing air.
+    if matches!(def_id, 0 | 1) && input.melee_just_pressed {
         let player_info = set
             .p0()
             .single()
@@ -492,65 +492,25 @@ pub fn update_special_buffs(
         }
     }
 
-    // Brommando (`id=1`): staggered follow-up DrunkRockets spaced `0.1333s` apart!
+    // Brommando (`id=1`): anchored staggered follow-up DrunkRockets (`0.1333 s`).
     if b.brommando_barrage_left > 0 {
-        b.brommando_barrage_timer -= dt;
-        if b.brommando_barrage_timer <= 0.0 {
-            b.brommando_barrage_timer = 0.1333;
-            let idx = 4 - b.brommando_barrage_left;
-            b.brommando_barrage_left -= 1;
-            let dir = b.brommando_barrage_dir;
-            let sdef = active_bro
-                .as_deref()
-                .map(|a| a.0.special)
-                .unwrap_or(bro_defs::BROS[1].special);
-            let simage = sprites
-                .special
-                .clone()
-                .unwrap_or_else(|| sprites.grenade.clone());
-            let rdef = bro_defs::ProjectileDef {
-                class: "DrunkRocket",
-                sprite: sdef.sprite,
-                frame_w: sdef.frame_w,
-                frame_h: sdef.frame_h,
-                frames: sdef.frames,
-                draw_w: sdef.draw_w,
-                draw_h: sdef.draw_h,
-                damage: sdef.damage.max(10),
-                life: 1.7,
-                size: 8.0,
-                affect_scenery: true,
-                wide: false,
-                horizontal: true,
-                explode_range: sdef.range.max(28.0),
-                gravity: 0.0,
-                bounce_x: 0.0,
-                bounce_y: 0.0,
-                friction: 0.0,
-                max_penetrations: 0,
-            };
-            let pos = player_pos + Vec2::new(dir * 14.0, 9.0);
-            commands.spawn((
-                Bullet {
-                    vel: Vec2::new(dir * 150.0, 12.0 + ((idx as f32) - 1.5) * 8.0),
-                    life: rdef.life,
-                    anim_time: idx as f32 * 0.25,
-                    def: rdef,
-                    pierce_left: 1,
-                    hit_cooldown: 0.0,
-                },
-                Sprite {
-                    image: simage,
-                    rect: Some(Rect::new(0.0, 0.0, rdef.frame_w, rdef.frame_h)),
-                    custom_size: Some(Vec2::new(rdef.draw_w, rdef.draw_h)),
-                    flip_x: dir > 0.0,
-                    ..default()
-                },
-                Transform::from_xyz(pos.x, pos.y, Z_BULLET),
-            ));
-            emit_sfx(&mut sfx, Sfx::Rocket);
-            emit_vfx(&mut vfx, VfxEvent::MuzzleFlash { pos, facing: dir });
-        }
+        let sdef = active_bro
+            .as_deref()
+            .map(|a| a.0.special)
+            .unwrap_or(bro_defs::BROS[1].special);
+        let simage = sprites
+            .special
+            .clone()
+            .unwrap_or_else(|| sprites.grenade.clone());
+        super::bros::brommando::tick_drunk_barrage(
+            &mut commands,
+            &mut b,
+            sdef,
+            simage,
+            &mut sfx,
+            &mut vfx,
+            dt,
+        );
     }
 
     // BroDredd (`id=7`): 4-way crisp RemoteRocket steering, nose-forward rotation,
@@ -1262,63 +1222,40 @@ pub(super) fn execute_special_release(
 
             match skind {
                 BroSpecialKind::DrunkRocketBarrage => {
-                    // Brommando (1): authentic staggered 4-rocket `DrunkRocket` barrage
-                    // spaced `0.1333s` apart (`Brommando.UseSpecial` / `Update`),
-                    // launching at `150 px/s` with accelerating wavy flight!
-                    emit_sfx(&mut fb.sfx, Sfx::Rocket);
-                    emit_vfx(
-                        &mut fb.vfx,
-                        VfxEvent::MuzzleFlash {
-                            pos: origin,
-                            facing: sign,
-                        },
-                    );
-                    let rdef = bro_defs::ProjectileDef {
-                        class: "DrunkRocket",
-                        sprite: sdef.sprite,
-                        frame_w: sdef.frame_w,
-                        frame_h: sdef.frame_h,
-                        frames: sdef.frames,
-                        draw_w: sdef.draw_w,
-                        draw_h: sdef.draw_h,
-                        damage: sdef.damage.max(10),
-                        life: 1.7,
-                        size: 8.0,
-                        affect_scenery: true,
-                        wide: false,
-                        horizontal: true,
-                        explode_range: sdef.range.max(28.0),
-                        gravity: 0.0,
-                        bounce_x: 0.0,
-                        bounce_y: 0.0,
-                        friction: 0.0,
-                        max_penetrations: 0,
-                    };
-                    if def.id == 1
-                        && let Some(b) = fb.buffs.as_deref_mut()
-                    {
-                        commands.spawn((
-                            Bullet {
-                                vel: Vec2::new(sign * 150.0, 0.0),
-                                life: rdef.life,
-                                anim_time: 0.0,
-                                def: rdef,
-                                pierce_left: 1,
-                                hit_cooldown: 0.0,
-                            },
-                            Sprite {
-                                image: simage.clone(),
-                                rect: Some(Rect::new(0.0, 0.0, rdef.frame_w, rdef.frame_h)),
-                                custom_size: Some(Vec2::new(rdef.draw_w, rdef.draw_h)),
-                                flip_x: sign > 0.0,
-                                ..default()
-                            },
-                            Transform::from_xyz(origin.x, origin.y, Z_BULLET),
-                        ));
-                        b.brommando_barrage_left = 3;
-                        b.brommando_barrage_timer = 0.1333;
-                        b.brommando_barrage_dir = sign;
+                    if def.id == 1 {
+                        super::bros::brommando::start_drunk_barrage(
+                            commands, sdef, simage, fb, new_pos, sign,
+                        );
                     } else if def.id == 33 {
+                        emit_sfx(&mut fb.sfx, Sfx::Rocket);
+                        emit_vfx(
+                            &mut fb.vfx,
+                            VfxEvent::MuzzleFlash {
+                                pos: origin,
+                                facing: sign,
+                            },
+                        );
+                        let rdef = bro_defs::ProjectileDef {
+                            class: "DrunkRocket",
+                            sprite: sdef.sprite,
+                            frame_w: sdef.frame_w,
+                            frame_h: sdef.frame_h,
+                            frames: sdef.frames,
+                            draw_w: sdef.draw_w,
+                            draw_h: sdef.draw_h,
+                            damage: sdef.damage.max(10),
+                            life: 1.7,
+                            size: 8.0,
+                            affect_scenery: true,
+                            wide: false,
+                            horizontal: true,
+                            explode_range: sdef.range.max(28.0),
+                            gravity: 0.0,
+                            bounce_x: 0.0,
+                            bounce_y: 0.0,
+                            friction: 0.0,
+                            max_penetrations: 0,
+                        };
                         // `TankBro.UseSpecial`: heavy 6-shell falling tank barrage (`barageCount`)!
                         for step in 0..6 {
                             let dx = sign * (42.0 + step as f32 * 26.0);
@@ -1346,6 +1283,35 @@ pub(super) fn execute_special_release(
                             ));
                         }
                     } else {
+                        emit_sfx(&mut fb.sfx, Sfx::Rocket);
+                        emit_vfx(
+                            &mut fb.vfx,
+                            VfxEvent::MuzzleFlash {
+                                pos: origin,
+                                facing: sign,
+                            },
+                        );
+                        let rdef = bro_defs::ProjectileDef {
+                            class: "DrunkRocket",
+                            sprite: sdef.sprite,
+                            frame_w: sdef.frame_w,
+                            frame_h: sdef.frame_h,
+                            frames: sdef.frames,
+                            draw_w: sdef.draw_w,
+                            draw_h: sdef.draw_h,
+                            damage: sdef.damage.max(10),
+                            life: 1.7,
+                            size: 8.0,
+                            affect_scenery: true,
+                            wide: false,
+                            horizontal: true,
+                            explode_range: sdef.range.max(28.0),
+                            gravity: 0.0,
+                            bounce_x: 0.0,
+                            bounce_y: 0.0,
+                            friction: 0.0,
+                            max_penetrations: 0,
+                        };
                         // `BroCeasar` (44): leaps forward (`210, 160`) + DrunkRocket salvo +
                         // bidirectional ground shockwave!
                         player.vel.x = sign * 210.0;

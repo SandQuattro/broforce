@@ -13,8 +13,8 @@ use crate::terrain::{
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::bros::{
-    anderbro, ash, brade, brobocop, broinblack, brominator, broracus, dredd, indiana, macbrover,
-    rambro,
+    anderbro, ash, brade, brobocop, broinblack, brominator, brommando, broracus, dredd, indiana,
+    macbrover, rambro,
 };
 use super::movement::*;
 use super::specials::execute_special_release;
@@ -94,7 +94,7 @@ pub fn update_player(
     // Exact effective fire cadence matching `fireRate + fireDelay` in each
     // bro's original C# `UseFire()` (`Assembly-CSharp.dll`).
     let fire_rate = match def.id {
-        1 => 0.85,  // Brommando: fireDelay 0.75 + fireRate 0.10 (weighty RPG!)
+        1 => brommando::RPG_FIRE_CADENCE, // Brommando: fireDelay 0.60 + fireRate 0.10
         3 => 0.30,  // BrodellWalker: fireDelay 0.20 + fireRate 0.10 (pump shotgun!)
         5 => 0.50,  // MacBrover: fireDelay 0.30 + fireRate 0.20 (sticky dynamite!)
         7 => 0.27,  // BroDredd: fireDelay 0.10 + fireRate 0.17 (Lawgiver!)
@@ -172,7 +172,7 @@ pub fn update_player(
             && !player.on_ladder
             && player.wall_dir == 0
         {
-            let threw_grenade = def.id == 0
+            let threw_grenade = matches!(def.id, 0 | 1)
                 && fb
                     .buffs
                     .as_deref_mut()
@@ -180,7 +180,7 @@ pub fn update_player(
                     .unwrap_or(false);
             if threw_grenade {
                 m.cooldown = 0.14;
-            } else if def.id == 0 && fb.buffs.is_some() {
+            } else if matches!(def.id, 0 | 1) && fb.buffs.is_some() {
                 rambro::start_knife_melee(&player, &input, &mut fb);
                 m.cooldown = 0.0;
             } else if def.id == 2 {
@@ -229,8 +229,8 @@ pub fn update_player(
         def.id == 11 && fb.buffs.as_deref().is_some_and(|b| b.brobocop_melee_active);
     let broracus_melee_active =
         def.id == 2 && fb.buffs.as_deref().is_some_and(|b| b.broracus_melee_active);
-    // `TestVanDammeAnim.UseFire`: pressing Fire cancels Rambro's knife melee immediately.
-    if def.id == 0
+    // `TestVanDammeAnim.UseFire`: pressing Fire cancels BroBase knife melee immediately.
+    if matches!(def.id, 0 | 1)
         && input.fire_held
         && !player.on_ladder
         && player.wall_dir == 0
@@ -241,7 +241,7 @@ pub fn update_player(
         rambro::cancel_knife_melee(b);
     }
     let rambro_knife_active =
-        def.id == 0 && fb.buffs.as_deref().is_some_and(|b| b.rambro_knife_active);
+        matches!(def.id, 0 | 1) && fb.buffs.as_deref().is_some_and(|b| b.rambro_knife_active);
     let melee_active = melee.as_deref().is_some_and(|m| m.timer > 0.0)
         || dredd_tazer_active
         || brade_knife_active
@@ -1074,6 +1074,11 @@ pub fn update_player(
                 continue;
             }
 
+            if def.id == 1 {
+                brommando::fire_rpg(&mut commands, &mut player, &def, &sprites, &mut fb, new_pos);
+                continue;
+            }
+
             if def.id == 6 {
                 brade::start_katana_slash(&mut commands, &mut player, &mut grid, &mut fb, new_pos);
                 continue;
@@ -1497,7 +1502,7 @@ pub fn update_player(
         world_w,
     );
 
-    if def.id == 0 {
+    if matches!(def.id, 0 | 1) {
         rambro::tick_knife_melee(&mut commands, &player, &mut grid, &mut fb, new_pos, t);
     }
 
@@ -1713,7 +1718,7 @@ pub fn update_player(
         brobocop::melee_body_frame(b)
     } else if broracus_melee_active && let Some(b) = fb.buffs.as_deref() {
         broracus::melee_body_frame(b)
-    } else if def.id == 0
+    } else if matches!(def.id, 0 | 1)
         && let Some(b) = fb.buffs.as_deref()
         && b.rambro_knife_active
     {
