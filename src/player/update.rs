@@ -1455,7 +1455,6 @@ pub fn update_player(
                         player.facing * 165.0 + player.vel.x * 0.6,
                         55.0 + spread_next(&mut rng) * 0.8,
                     ),
-                    39 => Vec2::new(player.facing * 400.0, 0.0), // Broffy stake
                     _ => Vec2::new(player.facing * BULLET_SPEED, spread_next(&mut rng) * 1.35),
                 }
             };
@@ -1465,7 +1464,7 @@ pub fn update_player(
                 }
                 "FlameShotgunProjectile" => 6,
                 _ => {
-                    if matches!(def.id, 14 | 35 | 39) {
+                    if matches!(def.id, 14 | 35) {
                         pdef.max_penetrations.max(3) as i32
                     } else {
                         1
@@ -1545,7 +1544,7 @@ pub fn update_player(
                 );
             } else if is_plasma {
                 emit_vfx(&mut fb.vfx, VfxEvent::PlasmaTrail { pos: origin });
-            } else if pdef.sprite.is_some() && !matches!(def.id, 5 | 6 | 14 | 16 | 35 | 38 | 39) {
+            } else if pdef.sprite.is_some() && !matches!(def.id, 5 | 6 | 14 | 16 | 35 | 38) {
                 emit_vfx(
                     &mut fb.vfx,
                     VfxEvent::MuzzleFlash {

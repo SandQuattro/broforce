@@ -29,6 +29,7 @@ pub mod brochete;
 pub mod broddock;
 pub mod brodell;
 pub mod broden;
+pub mod broffy;
 pub mod brohard;
 pub mod broheart;
 pub mod broinblack;
@@ -123,6 +124,7 @@ pub type BroGrenadeQuery = (
     Option<&'static demolition_bro::FreezeBomb>,
     Option<&'static broney_ross::SwarmSticky>,
     Option<&'static mut broney_ross::StickyUnit>,
+    Option<&'static broffy::HolyWaterVial>,
 );
 
 /// Spawns an invisible, stationary single-frame [`Bullet`] with [`StrikeBox`].
@@ -422,6 +424,7 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
         34 => bro_lee::run_frame(ctx),
         35 => xebro::run_frame(ctx),
         36 => demolition_bro::run_frame(ctx),
+        39 => broffy::run_frame(ctx),
         40 => desperabro::run_frame(ctx),
         41 => broney_ross::run_frame(ctx),
         43 => bronnar_jensen::run_frame(ctx),
@@ -489,6 +492,7 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
         32 => dirty_brory::run_movement(ctx, run_speed),
         34 => bro_lee::run_movement(ctx, run_speed),
         35 => xebro::run_movement(ctx, run_speed),
+        39 => broffy::run_movement(ctx, run_speed),
         40 => desperabro::run_movement(ctx, run_speed),
         42 => lee_broxmas::run_movement(ctx, run_speed),
         45 => broc_snipes::run_movement(ctx, run_speed),
@@ -513,6 +517,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         34 => bro_lee::run_primary(ctx),
         35 => xebro::run_primary(ctx),
         36 => demolition_bro::run_primary(ctx),
+        39 => broffy::run_primary(ctx),
         40 => desperabro::run_primary(ctx),
         41 => broney_ross::run_primary(ctx),
         42 => lee_broxmas::run_primary(ctx),
@@ -552,6 +557,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
         31 => brolander::run_special(ctx),
         34 => bro_lee::run_special(ctx),
         35 => xebro::run_special(ctx),
+        39 => broffy::run_special(ctx),
         40 => desperabro::run_special(ctx),
         41 => broney_ross::run_special(ctx),
         42 => lee_broxmas::run_special(ctx),
@@ -579,6 +585,7 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
         32 => dirty_brory::start_melee(ctx),
         34 => bro_lee::start_melee(ctx),
         35 => xebro::start_melee(ctx),
+        39 => broffy::start_melee(ctx),
         40 => desperabro::start_melee(ctx),
         _ => false,
     }
@@ -598,6 +605,7 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
         31 => brolander::tick_melee(ctx),
         32 => dirty_brory::tick_melee(ctx),
         35 => xebro::tick_melee(ctx),
+        39 => broffy::tick_melee(ctx),
         40 => desperabro::tick_melee(ctx),
         _ => {}
     }
@@ -620,6 +628,7 @@ pub(crate) fn body_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> O
         34 => bro_lee::body_look(b, player),
         35 => xebro::body_look(b),
         36 => demolition_bro::body_look(b, player),
+        39 => broffy::body_look(b),
         40 => desperabro::body_look(b),
         41 => broney_ross::body_look(b),
         42 => lee_broxmas::body_look(b),
@@ -645,6 +654,7 @@ pub(crate) fn gun_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Op
         34 => Some(bro_lee::gun_look(b, player)),
         35 => Some(xebro::gun_look(b, player)),
         36 => Some(demolition_bro::gun_look(b, player)),
+        39 => Some(broffy::gun_look(b, player)),
         40 => Some(desperabro::gun_look(b, player)),
         41 => Some(broney_ross::gun_look(b, player)),
         42 => Some(lee_broxmas::gun_look(b, player)),
@@ -673,6 +683,7 @@ pub(crate) fn run_dead(ctx: &mut BroCtx) {
         34 => bro_lee::run_dead(ctx),
         35 => xebro::run_dead(ctx),
         36 => demolition_bro::run_dead(ctx),
+        39 => broffy::run_dead(ctx),
         40 => desperabro::run_dead(ctx),
         41 => broney_ross::run_dead(ctx),
         42 => lee_broxmas::run_dead(ctx),
@@ -702,6 +713,7 @@ pub(crate) fn intercept_death(
         20 => broniversal::intercept_death(b, life, player),
         30 => broden::intercept_death(b, life),
         31 => brolander::intercept_death(b, life, player),
+        39 => broffy::intercept_death(b, life, player),
         _ => false,
     }
 }

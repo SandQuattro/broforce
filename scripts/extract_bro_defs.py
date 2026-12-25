@@ -75,6 +75,10 @@ EXTRA_SHEETS: dict[int, list[tuple[str, str]]] = {
     20: [("Broniversal Soldier Gun Disarmed Anim", "bros/20_gun_disarmed.rgba")],
     21: [("Col James Broddock gun_anim_cooking", "bros/21_gun_cooking.rgba")],
     28: [("BROVEHEART_gun_anim_disarmed", "bros/28_gun_disarmed.rgba")],
+    39: [
+        ("BroffyHalo", "bros/39_halo.rgba"),
+        ("Viscera", "bros/39_viscera.rgba"),
+    ],
     40: [
         ("Desperabro_guitar_anim", "bros/40_guitar.rgba"),
         ("DesperabroSpecial1_anim", "bros/40_campa.rgba"),
@@ -397,7 +401,7 @@ CUSTOM_SPECIAL_REFS: dict[int, tuple[str | None, str, int | None, float | None]]
     35: ("chakramPrefab", "Chakram", None, 0.0),
     37: ("specialSniperBulletPrefab", "RemoteSniper", None, 0.0),
     38: ("teleportOutAnimation", "TeleFrag", 30, 36.0),
-    39: ("specialGrenade", "GrenadeHolyWater", None, None),
+    39: ("specialGrenade", "GrenadeTearGas", None, None),
     40: ("guitarGunSprite", "Desperabro", 0, 0.0),
     41: ("specialGrenade", "GrenadeSticky", None, None),
     42: ("macheteSprayProjectile", "BroxmasSpecialKnife", None, 0.0),

@@ -1226,6 +1226,8 @@ fn all_48_bros_have_authentic_specials_and_extracted_sprites() {
         "bros/26_stealth_body.rgba",
         "bros/26_stealth_gun.rgba",
         "bros/28_gun_disarmed.rgba",
+        "bros/39_halo.rgba",
+        "bros/39_viscera.rgba",
         "bros/40_guitar.rgba",
         "bros/40_campa.rgba",
         "bros/40_campa_guitar.rgba",
@@ -7505,6 +7507,7 @@ fn clear_modes_resets_late_roster_state() {
     use crate::player::bros::broc_snipes::{AttackDir, BrocCombo, BrocSnipesState, DashState};
     use crate::player::bros::broddock::BroddockState;
     use crate::player::bros::broden::BrodenState;
+    use crate::player::bros::broffy::BroffyState;
     use crate::player::bros::broheart::{BroheartState, ThrowStance};
     use crate::player::bros::brolander::BrolanderState;
     use crate::player::bros::bronan::{BronanState, SlamPhase, SmashState};
@@ -7816,6 +7819,23 @@ fn clear_modes_resets_late_roster_state() {
             flip_frame: Some(5),
             flip_counter: 0.01,
         },
+        broffy: BroffyState {
+            gun_frame: 5,
+            gun_counter: 0.02,
+            melee_frame: Some(4),
+            melee_counter: 0.01,
+            dashing: true,
+            airborne: true,
+            melee_hit: true,
+            blessed: 1.5,
+            revive_delay: 0.4,
+            halo_time: 0.3,
+            melee_target_x: Some(80.0),
+            reviving: true,
+            halo_entity: Some(Entity::PLACEHOLDER),
+            melee_followup: true,
+            fire_count: 3,
+        },
         desperabro: DesperabroState {
             hand: -1,
             hand_reset: 0.12,
@@ -7912,6 +7932,7 @@ fn clear_modes_resets_late_roster_state() {
     assert_eq!(buffs.bro_lee, BroLeeState::default());
     assert_eq!(buffs.xebro, XebroState::default());
     assert_eq!(buffs.demolition_bro, DemolitionBroState::default());
+    assert_eq!(buffs.broffy, BroffyState::default());
     assert_eq!(buffs.desperabro, DesperabroState::default());
     assert_eq!(buffs.broney_ross, BroneyRossState::default());
     assert_eq!(buffs.lee_broxmas, LeeBroxmasState::default());
@@ -12646,5 +12667,291 @@ fn lee_broxmas_death_stops_the_spray() {
         player_ammo(&mut app),
         start_ammo - 1,
         "death during spray must still spend 1 special ammo (LeeBroxmas.cs:272-293)"
+    );
+}
+
+#[test]
+fn broffy_stake_leaves_on_gun_frame_three() {
+    let mut app = bro_app(39);
+    run_for(&mut app, 0.05, PlayerInput::default());
+
+    // Single Fire press: `UseFire` sets `gunFrame = 7`; stake spawns on `gunFrame == 3`
+    // (`Broffy.cs:12-37`), so none exists at 0.10 s and one exists at 0.17 s.
+    step_app(
+        &mut app,
+        PlayerInput {
+            fire_held: true,
+            fire_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    run_for(&mut app, 0.10 - (1.0 / 60.0), PlayerInput::default());
+    let at_010 = bullets(&mut app);
+    assert!(
+        at_010.is_empty(),
+        "Broffy must not spawn a stake by 0.10 s (gunFrame still > 3, Broffy.cs:17-37), got {}",
+        at_010.len()
+    );
+
+    run_for(&mut app, 0.07, PlayerInput::default());
+    let at_017 = bullets(&mut app);
+    assert_eq!(
+        at_017.len(),
+        1,
+        "Broffy must spawn exactly one stake by 0.17 s (gunFrame == 3, Broffy.cs:29-36), got {}",
+        at_017.len()
+    );
+    let (stake, _) = &at_017[0];
+    assert!(
+        (stake.vel.x - 400.0).abs() <= 1.0,
+        "Broffy stake vx must be 400 * dir (Broffy.cs:9), got {}",
+        stake.vel.x
+    );
+    assert!(
+        stake.vel.y.abs() <= 8.0,
+        "Broffy stake vy must be within ±8 (Broffy.cs:9), got {}",
+        stake.vel.y
+    );
+    assert_eq!(
+        stake.def.damage, 7,
+        "Broffy stake prefab damage must be 7 (Broffy.prefab projectile)"
+    );
+}
+
+#[test]
+fn broffy_dashing_knife_kicks_and_standing_knife_does_not() {
+    // 1) Standing knife kills a 1-HP Mook with zero corpse launch velocity (`Broffy.cs:49-58`).
+    let mut stand_app = bro_app(39);
+    stand_app.insert_resource(crate::doodads::DoodadSprites::default());
+    run_for(&mut stand_app, 0.05, PlayerInput::default());
+    let stand_pos = player_state(&mut stand_app).0;
+    spawn_mook(&mut stand_app, stand_pos + Vec2::new(14.0, 0.0), 1);
+
+    step_app(
+        &mut stand_app,
+        PlayerInput {
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    run_for(&mut stand_app, 0.40, PlayerInput::default());
+
+    let stand_corpses: Vec<Vec2> = stand_app
+        .world_mut()
+        .query::<&crate::doodads::MookCorpse>()
+        .iter(stand_app.world())
+        .map(|c| c.vel)
+        .collect();
+    assert_eq!(
+        stand_corpses.len(),
+        1,
+        "standing Broffy knife must kill the Mook in front (Broffy.cs:58)"
+    );
+    assert_eq!(
+        stand_corpses[0],
+        Vec2::ZERO,
+        "standing Broffy knife must launch the corpse with zero velocity (Broffy.cs:49-58), got {:?}",
+        stand_corpses[0]
+    );
+
+    // 2) Standing knife deals 4 damage to a heavy Mook (`Broffy.cs:58`).
+    let mut stand_heavy = bro_app(39);
+    run_for(&mut stand_heavy, 0.05, PlayerInput::default());
+    let pos_sh = player_state(&mut stand_heavy).0;
+    let heavy_s = spawn_mook(&mut stand_heavy, pos_sh + Vec2::new(14.0, 0.0), 8);
+    stand_heavy
+        .world_mut()
+        .get_mut::<crate::doodads::MookExtra>(heavy_s)
+        .unwrap()
+        .kind = crate::doodads::MookKind::BigGuy;
+
+    step_app(
+        &mut stand_heavy,
+        PlayerInput {
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    run_for(&mut stand_heavy, 0.40, PlayerInput::default());
+    assert_eq!(
+        stand_heavy
+            .world()
+            .get::<crate::doodads::MookExtra>(heavy_s)
+            .unwrap()
+            .hp,
+        4,
+        "standing Broffy knife must deal exactly 4 damage to a heavy Mook (Broffy.cs:58)"
+    );
+
+    // 3) Dashing knife kills a 1-HP Mook and kicks its corpse with vx > 250, vy > 200 (`Broffy.cs:52-58`).
+    let mut dash_app = bro_app(39);
+    dash_app.insert_resource(crate::doodads::DoodadSprites::default());
+    run_for(&mut dash_app, 0.05, PlayerInput::default());
+    let dash_pos = player_state(&mut dash_app).0;
+    spawn_mook(&mut dash_app, dash_pos + Vec2::new(28.0, 0.0), 1);
+
+    step_app(
+        &mut dash_app,
+        PlayerInput {
+            move_x: 1.0,
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    run_for(&mut dash_app, 0.45, PlayerInput::default());
+
+    let dash_corpses: Vec<Vec2> = dash_app
+        .world_mut()
+        .query::<&crate::doodads::MookCorpse>()
+        .iter(dash_app.world())
+        .map(|c| c.vel)
+        .collect();
+    assert_eq!(
+        dash_corpses.len(),
+        1,
+        "dashing Broffy knife must kill the Mook ahead (Broffy.cs:58)"
+    );
+    assert!(
+        dash_corpses[0].x > 250.0 && dash_corpses[0].y > 200.0,
+        "dashing Broffy knife must kick the corpse with vx > 250 and vy > 200 (300, 240, Broffy.cs:52-58), got {:?}",
+        dash_corpses[0]
+    );
+
+    // 4) Dashing knife deals 4 damage to a heavy Mook (`Broffy.cs:58`).
+    let mut dash_heavy = bro_app(39);
+    run_for(&mut dash_heavy, 0.05, PlayerInput::default());
+    let pos_dh = player_state(&mut dash_heavy).0;
+    let heavy_d = spawn_mook(&mut dash_heavy, pos_dh + Vec2::new(28.0, 0.0), 8);
+    dash_heavy
+        .world_mut()
+        .get_mut::<crate::doodads::MookExtra>(heavy_d)
+        .unwrap()
+        .kind = crate::doodads::MookKind::BigGuy;
+
+    step_app(
+        &mut dash_heavy,
+        PlayerInput {
+            move_x: 1.0,
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    run_for(&mut dash_heavy, 0.45, PlayerInput::default());
+    assert_eq!(
+        dash_heavy
+            .world()
+            .get::<crate::doodads::MookExtra>(heavy_d)
+            .unwrap()
+            .hp,
+        4,
+        "dashing Broffy knife must deal exactly 4 damage to a heavy Mook (Broffy.cs:58)"
+    );
+}
+
+#[test]
+fn broffy_holy_water_brings_the_hero_back() {
+    // 1) Inside puddle: ammo -1, Mook keeps its HP, killed Broffy stands after 0.8 s with same lives.
+    let mut app = bro_app(39);
+    attach_life_system(&mut app, 2);
+    run_for(&mut app, 0.05, PlayerInput::default());
+    let start_pos = player_state(&mut app).0;
+    let start_ammo = player_ammo(&mut app);
+    let mook_e = spawn_mook(&mut app, start_pos + Vec2::new(16.0, 0.0), 5);
+
+    // Duck-throw drops the holy water vial right at Broffy's feet (`Broffy.cs:182-185`).
+    step_app(
+        &mut app,
+        PlayerInput {
+            move_y: -1.0,
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    run_for(
+        &mut app,
+        0.55,
+        PlayerInput {
+            move_y: -1.0,
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        player_ammo(&mut app),
+        start_ammo - 1,
+        "throwing holy water must spend 1 special ammo (Broffy.cs:178)"
+    );
+    assert_eq!(
+        app.world()
+            .get::<crate::doodads::MookExtra>(mook_e)
+            .unwrap()
+            .hp,
+        5,
+        "normal Mook standing in holy water puddle must keep all its HP (HolyWaterExplosion.cs:37)"
+    );
+
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    {
+        let mut life = app.world_mut().get_mut::<PlayerLife>(pe).unwrap();
+        life.dead = true;
+        life.timer = 1.8;
+        life.hit_applied = false;
+    }
+    run_for(&mut app, 0.80, PlayerInput::default());
+    assert!(
+        !app.world().get::<PlayerLife>(pe).unwrap().dead,
+        "Broffy killed inside holy water puddle must stand back up after 0.8 s (TestVanDammeAnim.cs:9768-9771)"
+    );
+    assert_eq!(
+        app.world().resource::<PlayerLives>().0,
+        2,
+        "holy water revive must keep the same number of lives (BroBase.cs:1653-1660)"
+    );
+
+    // 2) Killed 100+ px away from the puddle: loses one life.
+    let mut far_app = bro_app(39);
+    attach_life_system(&mut far_app, 2);
+    run_for(&mut far_app, 0.05, PlayerInput::default());
+    step_app(
+        &mut far_app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    run_for(&mut far_app, 1.0, PlayerInput::default());
+    let hero_x = player_state(&mut far_app).0.x;
+    let puddle_x = far_app
+        .world_mut()
+        .query::<&FlameWallExplosion>()
+        .iter(far_app.world())
+        .next()
+        .expect("standing holy water throw must spawn a FlameWallExplosion puddle")
+        .origin
+        .x;
+    assert!(
+        (puddle_x - hero_x).abs() >= 100.0,
+        "standing throw puddle must land at least 100 px away from Broffy, got {:.1} px",
+        (puddle_x - hero_x).abs()
+    );
+    let pe_far = far_app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(far_app.world())
+        .unwrap();
+    {
+        let mut life = far_app.world_mut().get_mut::<PlayerLife>(pe_far).unwrap();
+        life.dead = true;
+        life.timer = 1.8;
+        life.hit_applied = false;
+    }
+    run_for(&mut far_app, 0.80, PlayerInput::default());
+    assert_eq!(
+        far_app.world().resource::<PlayerLives>().0,
+        1,
+        "Broffy killed 100+ px away from the holy water puddle must lose one life"
     );
 }

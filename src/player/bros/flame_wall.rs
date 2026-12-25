@@ -1,6 +1,6 @@
 //! Shared `FlameWallExplosion` / `FlashBangExplosion` / `BombermanStyleExplosion`
-//! flood-fill system used by Ellen Ripbro (`id = 18`), Demolition Bro (`id = 36`),
-//! and later liftoff/flooding specials (T6.2, T6.4).
+//! / `HolyWaterExplosion` flood-fill system used by Ellen Ripbro (`id = 18`),
+//! Demolition Bro (`id = 36`), Broffy (`id = 39`), and later liftoff specials (T6.4).
 //!
 //! Sources:
 //! - `FlameWallExplosion.cs:117-441` (`Setup`, `Start`, `RunPoints`,
@@ -11,16 +11,20 @@
 //! - `FlashBangExplosion.cs:115-580` (`FreezeExplosion` prefab: `totalExplosions = 80`,
 //!   `explosionRate = 0.2`, `freezeUnits = 1` radius `24` / `2.5 s`, `isScary = 1`
 //!   panic radius `32`, `DemolitionSpecialSpread` `16×16` × 8 @ `0.045 s`, offset `+8`)
+//! - `HolyWaterExplosion.cs:1-138` (`totalExplosions = 7`, `explosionRate = 0.1`,
+//!   `maxTimeOverride = 27.0`, floor-hugging spread `dr in -1..=1`, persistent wet
+//!   cells pruned when `!Map.IsBlockSolid(c, r - 1)`, `0.2 s` blessing tick sets
+//!   `blessed = 1.7 s` within `24 px`)
 
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::parallax::TILE;
 use crate::terrain::TerrainGrid;
-use crate::vfx::{VfxEvent, emit_vfx};
+use crate::vfx::{VfxEvent, Z_VFX, emit_vfx};
 
 use super::super::{
-    ActiveBroDef, FreezePulse, MAX_DT, Player, PlayerFeedback, PlayerLife, SPRITE_OFFSET_Y,
+    BroEntityEnv, FreezePulse, MAX_DT, Player, PlayerFeedback, PlayerLife, SPRITE_OFFSET_Y,
 };
 use super::{damage_ground, damage_single_cell, demolition_bro, spawn_strike};
 
@@ -33,9 +37,17 @@ const BLAST_BONUS_KNOCK_Y: f32 = 100.0;
 const FREEZE_RADIUS: f32 = 24.0;
 const FREEZE_PANIC_RADIUS: f32 = 32.0;
 const FREEZE_DURATION: f32 = 2.5;
+const HOLY_WATER_MAX_TIME: f32 = 27.0;
+const HOLY_WATER_BLESS_INTERVAL: f32 = 0.2;
+const HOLY_WATER_BLESS_RADIUS: f32 = 24.0;
+const HOLY_WATER_BLESS_DURATION: f32 = 1.7;
 const MAX_PUFF_DELAY: f32 = 0.04;
 const FORCE_DAMAGE_GROUND_CHANCE: f32 = 0.15;
 const STEP_SHAKE: f32 = 0.2;
+
+/// Visual water shimmer strip spawned on each wet floor cell of [`HOLY_WATER`].
+#[derive(Component, Debug, Clone, Copy, Default)]
+pub struct HolyWaterPuddleVisual;
 
 /// Flood expansion topology (`FlameWallExplosion` and subclasses).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +56,8 @@ pub enum FloodShape {
     Open,
     /// Four-way cardinal cross limited to `range` cells along origin row/col (`BombermanStyleExplosion.RunPoints`).
     Cross { range: i32 },
+    /// Floor-hugging horizontal spread with ±1 cell steps (`HolyWaterExplosion.RunPoints`).
+    Floor,
 }
 
 /// Per-cell effect payload applied by each newly flooded cell.
@@ -55,6 +69,8 @@ pub enum FloodEffect {
     Blast,
     /// Non-damaging freeze cloud (`FreezeExplosion`): `FreezePulse`, panic within `32 px`, frost puffs.
     Freeze,
+    /// Persistent holy water floor puddle (`HolyWaterExplosion`): blesses heroes within `24 px` for `1.7 s`.
+    HolyWater,
 }
 
 /// Static prefab parameters for a [`FlameWallExplosion`].
@@ -132,6 +148,21 @@ pub const FREEZE_CLOUD: FlameWallParams = FlameWallParams {
     block_damage: 0,
 };
 
+/// `HolyWaterExplosion` prefab (`HolyWaterExplosion.cs`,
+/// `Broffy.prefab specialGrenade.tearGasExplosion`).
+pub const HOLY_WATER: FlameWallParams = FlameWallParams {
+    shape: FloodShape::Floor,
+    effect: FloodEffect::HolyWater,
+    max_columns: 20,
+    max_rows: 10,
+    total: 7,
+    rate: 0.1,
+    damage: 0,
+    damage_shots: false,
+    burn_ground: false,
+    block_damage: 0,
+};
+
 /// Allowed horizontal flood direction (`DirectionEnum`).
 #[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -165,6 +196,9 @@ pub struct FlameWallExplosion {
     used: Vec<bool>,
     active: Vec<FloodPoint>,
     burn_blocks: Vec<(i32, i32)>,
+    persistent: Vec<(i32, i32)>,
+    puddle_visuals: Vec<((i32, i32), Entity)>,
+    bless_timer: f32,
     counter: f32,
     elapsed: f32,
     max_time: f32,
@@ -180,6 +214,11 @@ pub fn spawn_flame_wall(
     dir: WallDir,
 ) -> Entity {
     let seed = ((origin.x.to_bits() ^ origin.y.to_bits().rotate_left(13)) | 1) ^ 0x4657_414C;
+    let max_time = if params.effect == FloodEffect::HolyWater {
+        HOLY_WATER_MAX_TIME
+    } else {
+        params.total as f32 * params.rate
+    };
     commands
         .spawn((
             FlameWallExplosion {
@@ -196,15 +235,76 @@ pub fn spawn_flame_wall(
                 used: Vec::new(),
                 active: Vec::new(),
                 burn_blocks: Vec::new(),
+                persistent: Vec::new(),
+                puddle_visuals: Vec::new(),
+                bless_timer: 0.0,
                 counter: 0.0,
                 elapsed: 0.0,
-                max_time: params.total as f32 * params.rate,
+                max_time,
                 explosions_remaining: params.total as i32,
                 rng: seed,
             },
             Transform::from_xyz(origin.x, origin.y, 0.0),
         ))
         .id()
+}
+
+fn has_floor_below(grid: &TerrainGrid, col: i32, row: i32) -> bool {
+    row > 0 && (grid.is_solid(col, row - 1) || grid.is_ladder(col, row - 1))
+}
+
+fn spawn_puddle_visual(commands: &mut Commands, col: i32, row: i32, z_jitter: f32) -> Entity {
+    commands
+        .spawn((
+            HolyWaterPuddleVisual,
+            Sprite {
+                color: Color::srgba(0.55, 0.90, 1.0, 0.65),
+                custom_size: Some(Vec2::new(TILE, 4.0)),
+                ..default()
+            },
+            Transform::from_xyz(
+                col as f32 * TILE,
+                row as f32 * TILE - TILE * 0.5 + 2.0,
+                Z_VFX - 1.0 + z_jitter,
+            ),
+        ))
+        .id()
+}
+
+#[allow(clippy::type_complexity)]
+fn bless_hero_in_puddle(
+    wall: &FlameWallExplosion,
+    fb: &mut PlayerFeedback,
+    player_q: &Query<
+        (&mut Player, &Transform, Option<&PlayerLife>),
+        (
+            Without<FlameWallExplosion>,
+            Without<crate::doodads::EnemyBullet>,
+            Without<crate::doodads::Mook>,
+        ),
+    >,
+) {
+    let Ok((_, ptf, life)) = player_q.single() else {
+        return;
+    };
+    if life.is_some_and(|l| l.dead) {
+        return;
+    }
+    let hero_feet = ptf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
+    let inside = wall.persistent.iter().any(|&(c, r)| {
+        let cell = Vec2::new(c as f32 * TILE, r as f32 * TILE);
+        (hero_feet.x - cell.x).abs() < HOLY_WATER_BLESS_RADIUS
+            && (hero_feet.y - cell.y).abs() < HOLY_WATER_BLESS_RADIUS
+    });
+    if inside && let Some(b) = fb.buffs.as_deref_mut() {
+        b.broffy.blessed = b.broffy.blessed.max(HOLY_WATER_BLESS_DURATION);
+    }
+}
+
+fn despawn_puddle_visuals(commands: &mut Commands, wall: &mut FlameWallExplosion) {
+    for (_, ve) in wall.puddle_visuals.drain(..) {
+        commands.entity(ve).try_despawn();
+    }
 }
 
 fn world_to_cell(v: f32) -> i32 {
@@ -449,6 +549,18 @@ fn apply_cell_effect(
             }
             emit_vfx(&mut fb.vfx, VfxEvent::FreezeSpreadPuff { pos: center });
         }
+        FloodEffect::HolyWater => {
+            // `HolyWaterExplosion.RunPoints` (`HolyWaterExplosion.cs:71-96`):
+            // records persistent wet floor cell and emits holy shimmer VFX.
+            // Normal Mooks take no damage (hell-unit damage is out of scope).
+            if !wall.persistent.contains(&(col, row)) {
+                wall.persistent.push((col, row));
+                let z_jit = (wall.puddle_visuals.len() as f32) * 1e-4;
+                let ve = spawn_puddle_visual(commands, col, row, z_jit);
+                wall.puddle_visuals.push(((col, row), ve));
+            }
+            emit_vfx(&mut fb.vfx, VfxEvent::ElectricSparks { pos: center });
+        }
     }
     wall.explosions_remaining -= 1;
 }
@@ -483,6 +595,9 @@ fn run_points(
     active_bro_id: usize,
     wall: &mut FlameWallExplosion,
 ) {
+    if wall.params.shape == FloodShape::Floor && wall.explosions_remaining <= 0 {
+        return;
+    }
     let prev = std::mem::take(&mut wall.active);
     let mut next: Vec<FloodPoint> = Vec::with_capacity(prev.len() * 2);
     let mut spawned_any = false;
@@ -705,6 +820,89 @@ fn run_points(
                 }
             }
         }
+        FloodShape::Floor => {
+            // Floor-hugging left/right spread with ±1 row steps (`HolyWaterExplosion.cs:62-97`).
+            for pt in prev {
+                if pt.dir_col <= 0 && wall.dir != WallDir::Right {
+                    let nc = pt.col - 1;
+                    if nc >= wall.min_col && nc < wall.max_col {
+                        for dr in -1..=1 {
+                            let nr = pt.row + dr;
+                            if nr < wall.min_row
+                                || nr >= wall.max_row
+                                || wall.is_used(nc, nr)
+                                || grid.is_solid(nc, nr)
+                                || !has_floor_below(grid, nc, nr)
+                            {
+                                continue;
+                            }
+                            wall.mark_used(nc, nr);
+                            apply_cell_effect(
+                                commands,
+                                grid,
+                                fb,
+                                enemy_shots,
+                                freezes,
+                                mooks,
+                                player_q,
+                                active_bro_id,
+                                wall,
+                                nc,
+                                nr,
+                                -1,
+                                0,
+                            );
+                            next.push(FloodPoint {
+                                col: nc,
+                                row: nr,
+                                dir_col: -1,
+                                dir_row: 0,
+                            });
+                            spawned_any = true;
+                        }
+                    }
+                }
+                if pt.dir_col >= 0 && wall.dir != WallDir::Left {
+                    let nc = pt.col + 1;
+                    if nc >= wall.min_col && nc < wall.max_col {
+                        for dr in -1..=1 {
+                            let nr = pt.row + dr;
+                            if nr < wall.min_row
+                                || nr >= wall.max_row
+                                || wall.is_used(nc, nr)
+                                || grid.is_solid(nc, nr)
+                                || !has_floor_below(grid, nc, nr)
+                            {
+                                continue;
+                            }
+                            wall.mark_used(nc, nr);
+                            apply_cell_effect(
+                                commands,
+                                grid,
+                                fb,
+                                enemy_shots,
+                                freezes,
+                                mooks,
+                                player_q,
+                                active_bro_id,
+                                wall,
+                                nc,
+                                nr,
+                                1,
+                                0,
+                            );
+                            next.push(FloodPoint {
+                                col: nc,
+                                row: nr,
+                                dir_col: 1,
+                                dir_row: 0,
+                            });
+                            spawned_any = true;
+                        }
+                    }
+                }
+            }
+        }
     }
 
     wall.active = next;
@@ -725,8 +923,13 @@ fn run_points(
             FloodEffect::Freeze => {
                 emit_sfx(&mut fb.sfx, Sfx::Electric);
             }
+            FloodEffect::HolyWater => {
+                if let Some(sh) = fb.shake.as_deref_mut() {
+                    sh.add(STEP_SHAKE);
+                }
+            }
         }
-    } else {
+    } else if wall.params.effect != FloodEffect::HolyWater || wall.dir != WallDir::Any {
         wall.max_time = 0.0;
     }
 }
@@ -757,8 +960,7 @@ pub fn update_flame_walls(
     mut commands: Commands,
     time: Res<Time>,
     mut grid: ResMut<TerrainGrid>,
-    mut fb: PlayerFeedback,
-    active_bro: Option<Res<ActiveBroDef>>,
+    mut env: BroEntityEnv,
     mut freezes: Option<MessageWriter<FreezePulse>>,
     mut walls: Query<(Entity, &mut FlameWallExplosion)>,
     enemy_bullets: Query<
@@ -789,20 +991,19 @@ pub fn update_flame_walls(
         ),
     >,
 ) {
-    if fb.cutscene.as_deref().is_some_and(|c| c.active)
-        || fb.fail.as_deref().is_some_and(|f| f.active)
-        || fb.hitstop.as_deref().is_some_and(|h| h.active())
-    {
+    if env.paused() {
         return;
     }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
-    let active_bro_id = active_bro.map(|a| a.0.id).unwrap_or(0);
+    let active_bro_id = env.active_bro.as_deref().map(|a| a.0.id).unwrap_or(0);
+    let fb = &mut env.fb;
     let mut shots: Vec<(Entity, Vec2, bool)> = enemy_bullets
         .iter()
         .map(|(e, tf)| (e, tf.translation.truncate(), false))
         .collect();
 
     for (entity, mut wall) in &mut walls {
+        let is_holy = wall.params.effect == FloodEffect::HolyWater;
         if !wall.initialized {
             wall.initialized = true;
             let gw = grid.width as i32;
@@ -817,6 +1018,12 @@ pub fn update_flame_walls(
                     (col + range + 1).clamp(0, gw),
                     (row - range).clamp(0, gh),
                     (row + range + 1).clamp(0, gh),
+                ),
+                FloodShape::Floor => (
+                    (col - wall.params.max_columns).clamp(0, gw),
+                    (col + wall.params.max_columns + 1).clamp(0, gw),
+                    (row - wall.params.max_rows).clamp(0, gh),
+                    (row + wall.params.max_rows + 1).clamp(0, gh),
                 ),
                 FloodShape::Open if wall.params.effect != FloodEffect::Fire => (
                     (col - wall.params.max_columns).clamp(0, gw),
@@ -852,9 +1059,14 @@ pub fn update_flame_walls(
             wall.min_row = min_r;
             wall.max_row = max_r;
             wall.explosions_remaining = wall.params.total as i32;
-            wall.max_time = wall.params.total as f32 * wall.params.rate;
+            wall.max_time = if is_holy {
+                HOLY_WATER_MAX_TIME
+            } else {
+                wall.params.total as f32 * wall.params.rate
+            };
             wall.elapsed = 0.0;
             wall.counter = 0.0;
+            wall.bless_timer = 0.0;
 
             if min_c >= max_c
                 || min_r >= max_r
@@ -869,6 +1081,11 @@ pub fn update_flame_walls(
             let cells = ((max_c - min_c) * (max_r - min_r)) as usize;
             wall.used = vec![false; cells];
             wall.mark_used(col, row);
+            if is_holy && !grid.is_solid(col, row) && has_floor_below(&grid, col, row) {
+                wall.persistent.push((col, row));
+                let ve = spawn_puddle_visual(&mut commands, col, row, 0.0);
+                wall.puddle_visuals.push(((col, row), ve));
+            }
             if wall.params.effect == FloodEffect::Fire && wall.dir == WallDir::Any {
                 let rows = (wall.params.max_rows - 1).max(1);
                 for i in 0..rows {
@@ -896,7 +1113,7 @@ pub fn update_flame_walls(
                 apply_cell_effect(
                     &mut commands,
                     &mut grid,
-                    &mut fb,
+                    fb,
                     &mut shots,
                     &mut freezes,
                     &mut mooks,
@@ -912,7 +1129,7 @@ pub fn update_flame_walls(
             run_points(
                 &mut commands,
                 &mut grid,
-                &mut fb,
+                fb,
                 &mut shots,
                 &mut freezes,
                 &mut mooks,
@@ -920,6 +1137,9 @@ pub fn update_flame_walls(
                 active_bro_id,
                 &mut wall,
             );
+            if is_holy {
+                bless_hero_in_puddle(&wall, fb, &player_q);
+            }
             if wall.params.effect == FloodEffect::Blast && wall.params.block_damage > 0 {
                 // `BombermanStyleExplosion.EffectFirstUpdate` (`BombermanStyleExplosion.cs:23-32`):
                 // origin cell `damage_ground` `groundDamageAmount + 3` (`6`) in radius `16`.
@@ -927,7 +1147,7 @@ pub fn update_flame_walls(
                 damage_ground(
                     &mut commands,
                     &mut grid,
-                    &mut fb,
+                    fb,
                     origin_center,
                     BLAST_GROUND_RADIUS,
                     wall.params.block_damage + 3,
@@ -941,11 +1161,17 @@ pub fn update_flame_walls(
                     }
                 }
             }
-            flush_burn_blocks(&mut commands, &mut grid, &mut fb, &mut wall);
-            if wall.elapsed > wall.max_time
-                || wall.explosions_remaining <= 0
-                || wall.active.is_empty()
-            {
+            flush_burn_blocks(&mut commands, &mut grid, fb, &mut wall);
+            let done = if is_holy {
+                wall.elapsed > wall.max_time
+                    || (wall.active.is_empty() && wall.persistent.is_empty())
+            } else {
+                wall.elapsed > wall.max_time
+                    || wall.explosions_remaining <= 0
+                    || wall.active.is_empty()
+            };
+            if done {
+                despawn_puddle_visuals(&mut commands, &mut wall);
                 commands.entity(entity).try_despawn();
             }
             continue;
@@ -955,21 +1181,51 @@ pub fn update_flame_walls(
         wall.counter += dt;
         if wall.counter >= wall.params.rate {
             wall.counter -= wall.params.rate;
-            run_points(
-                &mut commands,
-                &mut grid,
-                &mut fb,
-                &mut shots,
-                &mut freezes,
-                &mut mooks,
-                &mut player_q,
-                active_bro_id,
-                &mut wall,
-            );
+            if !is_holy || (!wall.active.is_empty() && wall.explosions_remaining > 0) {
+                run_points(
+                    &mut commands,
+                    &mut grid,
+                    fb,
+                    &mut shots,
+                    &mut freezes,
+                    &mut mooks,
+                    &mut player_q,
+                    active_bro_id,
+                    &mut wall,
+                );
+            }
         }
-        flush_burn_blocks(&mut commands, &mut grid, &mut fb, &mut wall);
-        if wall.elapsed > wall.max_time || wall.explosions_remaining <= 0 || wall.active.is_empty()
-        {
+        if is_holy {
+            // `HolyWaterExplosion.Update` (`HolyWaterExplosion.cs:51-57`):
+            // drop any wet cell whose supporting floor block disappeared.
+            let w = &mut *wall;
+            w.persistent
+                .retain(|&(c, r)| r > 0 && grid.is_solid(c, r - 1));
+            w.puddle_visuals.retain(|&(cell, ve)| {
+                if w.persistent.contains(&cell) {
+                    true
+                } else {
+                    commands.entity(ve).try_despawn();
+                    false
+                }
+            });
+
+            // `HolyWaterExplosion.Update` (`HolyWaterExplosion.cs:40-49`):
+            // every `0.2 s`, bless heroes within `24 px` of any wet cell (`blessed = 1.7 s`).
+            wall.bless_timer += dt;
+            if wall.bless_timer >= HOLY_WATER_BLESS_INTERVAL {
+                wall.bless_timer -= HOLY_WATER_BLESS_INTERVAL;
+                bless_hero_in_puddle(&wall, fb, &player_q);
+            }
+        }
+        flush_burn_blocks(&mut commands, &mut grid, fb, &mut wall);
+        let done = if is_holy {
+            wall.elapsed > wall.max_time || (wall.active.is_empty() && wall.persistent.is_empty())
+        } else {
+            wall.elapsed > wall.max_time || wall.explosions_remaining <= 0 || wall.active.is_empty()
+        };
+        if done {
+            despawn_puddle_visuals(&mut commands, &mut wall);
             commands.entity(entity).try_despawn();
         }
     }

@@ -336,6 +336,20 @@ pub fn update_special_buffs(
     mut booms: Option<ResMut<Messages<Explosion>>>,
     mut stuns: Option<ResMut<Messages<FlashStun>>>,
     mut neural_pulses: Option<ResMut<Messages<NeuraliserPulse>>>,
+    mut broffy_halos: Query<
+        (Entity, &mut Transform, &mut Sprite),
+        (
+            With<super::bros::broffy::BroffyHalo>,
+            Without<Player>,
+            Without<GunVisual>,
+            Without<crate::doodads::EnemyBullet>,
+            Without<Bullet>,
+            Without<IndianaWhipVisual>,
+            Without<BradeAfterimage>,
+            Without<ReturnZoneVisual>,
+            Without<NeuraliserBeam>,
+        ),
+    >,
     mut set: ParamSet<(
         Query<
             (&Player, &Transform, &mut Sprite, Option<&mut PlayerLife>),
@@ -428,11 +442,12 @@ pub fn update_special_buffs(
     b.return_zone_timer = (b.return_zone_timer - dt).max(0.0);
     b.deflect_timer = (b.deflect_timer - dt).max(0.0);
 
-    let (player_pos, facing) = {
+    let (player_pos, facing, hero_alive) = {
         let mut pq = set.p0();
         let Ok((player, tf, mut body, mut life)) = pq.single_mut() else {
             return;
         };
+        let alive = life.as_deref().is_none_or(|l| !l.dead);
         if let Some(l) = life.as_deref_mut() {
             if b.metal_timer > 0.0 {
                 l.invuln = l.invuln.max(0.15);
@@ -464,6 +479,7 @@ pub fn update_special_buffs(
         (
             tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y),
             player.facing.signum(),
+            alive,
         )
     };
     {
@@ -697,6 +713,21 @@ pub fn update_special_buffs(
                 ));
             }
         }
+    }
+
+    // Sync Broffy's `EXTRA_HALO` (`BroffyHalo`) while `blessed > 0`, and clean
+    // it up on expiry, death, or bro switch (`BroHalo.cs:1-54`).
+    {
+        let active_id = active_bro.as_deref().map(|a| a.0.id).unwrap_or(0);
+        super::bros::broffy::sync_halo(
+            &mut commands,
+            active_id,
+            hero_alive,
+            player_pos,
+            &sprites,
+            &mut b,
+            &mut broffy_halos,
+        );
     }
 
     // Step Bro in Black's growing, black/white strobing `Neuraliser` flash beam.
@@ -1161,7 +1192,14 @@ pub fn update_grenades(
         mut airstrike_beacon,
         mut flashbang_gren,
         snake_holo_tag,
-        (mut cluster_waves, molotov_fire, freeze_bomb, swarm_sticky, mut sticky_unit),
+        (
+            mut cluster_waves,
+            molotov_fire,
+            freeze_bomb,
+            swarm_sticky,
+            mut sticky_unit,
+            holy_water_vial,
+        ),
     ) in &mut q
     {
         if snake_holo_tag.is_some() {
@@ -1308,7 +1346,9 @@ pub fn update_grenades(
             }
         }
         if !g.stuck && !attached_to_unit && !detonate {
-            let grav = if def.class == "GrenadeSticky" {
+            let grav = if holy_water_vial.is_some() {
+                super::bros::broffy::VIAL_GRAVITY
+            } else if def.class == "GrenadeSticky" {
                 super::bros::broney_ross::STICKY_GRAVITY
             } else {
                 GRAVITY
@@ -1316,78 +1356,98 @@ pub fn update_grenades(
             g.vel.y -= grav * dt;
             next = prev + g.vel * dt;
             let hit_x = collides_solid_centered(&grid, Vec2::new(next.x, prev.y), GRENADE_HALF);
-            match def.class {
-                "GrenadeSticky" => {
-                    let hit_y =
-                        collides_solid_centered(&grid, Vec2::new(prev.x, next.y), GRENADE_HALF);
-                    if hit_x || hit_y {
-                        // Snap flush against the struck surface (`Map.ConstrainToBlocks`).
-                        let mut lo = 0.0_f32;
-                        let mut hi = 1.0_f32;
-                        for _ in 0..4 {
-                            let mid = 0.5 * (lo + hi);
-                            let probe = prev.lerp(next, mid);
-                            if collides_solid_centered(&grid, probe, GRENADE_HALF) {
-                                hi = mid;
-                            } else {
-                                lo = mid;
-                            }
-                        }
-                        g.stuck = true;
-                        g.vel = Vec2::ZERO;
-                        g.spin = 0.0;
-                        next = prev.lerp(next, lo);
-                        let fuse =
-                            1.0 + 0.25 * swarm_sticky.map(|s| f32::from(s.index)).unwrap_or(0.0);
-                        if g.life > fuse {
-                            g.life = fuse;
-                        }
-                        emit_sfx(&mut sfx, Sfx::TileBreakWood);
-                    }
+            if holy_water_vial.is_some() {
+                // `GrenadeTearGas.Bounce` (`GrenadeTearGas.cs:21-33`) with
+                // `bounceOffWallsAndCeilings = 1`: bounce off walls & ceilings,
+                // shatter on the first floor contact (`hit_y && vel.y <= 0`).
+                if hit_x {
+                    g.vel.x *= -0.6;
+                    g.vel.y *= 0.8;
+                    next.x = prev.x;
                 }
-                "GrenadeMolotov" | "MartiniGlass" | "GrenadeHolyWater" | "GrenadeMolotovFire"
-                | "GrenadeSmall" => {
-                    let hit_y =
-                        collides_solid_centered(&grid, Vec2::new(prev.x, next.y), GRENADE_HALF);
-                    if hit_x {
-                        next.x = prev.x;
-                    }
-                    if hit_y {
-                        next.y = prev.y;
-                    }
-                    if hit_x || hit_y {
+                let hit_y = collides_solid_centered(&grid, Vec2::new(next.x, next.y), GRENADE_HALF);
+                if hit_y {
+                    next.y = prev.y;
+                    if g.vel.y > 0.0 {
+                        g.vel.y *= -0.4;
+                        g.vel.x *= 0.8;
+                    } else {
                         detonate = true;
                     }
                 }
-                _ if molotov_fire.is_some() || freeze_bomb.is_some() => {
-                    let hit_y =
-                        collides_solid_centered(&grid, Vec2::new(prev.x, next.y), GRENADE_HALF);
-                    if hit_x {
-                        next.x = prev.x;
-                    }
-                    if hit_y {
-                        next.y = prev.y;
-                    }
-                    if hit_x || hit_y {
-                        detonate = true;
-                    }
-                }
-                _ => {
-                    if hit_x {
-                        g.vel.x = -g.vel.x * 0.4;
-                        next.x = prev.x;
-                    }
-                    let hit_y =
-                        collides_solid_centered(&grid, Vec2::new(next.x, next.y), GRENADE_HALF);
-                    if hit_y {
-                        g.vel.y = -g.vel.y * 0.4;
-                        if def.class == "SachelPackTurkey" {
-                            g.vel.x *= 0.65;
-                            if g.vel.y.abs() < 25.0 {
-                                g.vel.y = 0.0;
+            } else {
+                match def.class {
+                    "GrenadeSticky" => {
+                        let hit_y =
+                            collides_solid_centered(&grid, Vec2::new(prev.x, next.y), GRENADE_HALF);
+                        if hit_x || hit_y {
+                            // Snap flush against the struck surface (`Map.ConstrainToBlocks`).
+                            let mut lo = 0.0_f32;
+                            let mut hi = 1.0_f32;
+                            for _ in 0..4 {
+                                let mid = 0.5 * (lo + hi);
+                                let probe = prev.lerp(next, mid);
+                                if collides_solid_centered(&grid, probe, GRENADE_HALF) {
+                                    hi = mid;
+                                } else {
+                                    lo = mid;
+                                }
                             }
+                            g.stuck = true;
+                            g.vel = Vec2::ZERO;
+                            g.spin = 0.0;
+                            next = prev.lerp(next, lo);
+                            let fuse = 1.0
+                                + 0.25 * swarm_sticky.map(|s| f32::from(s.index)).unwrap_or(0.0);
+                            if g.life > fuse {
+                                g.life = fuse;
+                            }
+                            emit_sfx(&mut sfx, Sfx::TileBreakWood);
                         }
-                        next.y = prev.y;
+                    }
+                    "GrenadeMolotov" | "MartiniGlass" | "GrenadeMolotovFire" | "GrenadeSmall" => {
+                        let hit_y =
+                            collides_solid_centered(&grid, Vec2::new(prev.x, next.y), GRENADE_HALF);
+                        if hit_x {
+                            next.x = prev.x;
+                        }
+                        if hit_y {
+                            next.y = prev.y;
+                        }
+                        if hit_x || hit_y {
+                            detonate = true;
+                        }
+                    }
+                    _ if molotov_fire.is_some() || freeze_bomb.is_some() => {
+                        let hit_y =
+                            collides_solid_centered(&grid, Vec2::new(prev.x, next.y), GRENADE_HALF);
+                        if hit_x {
+                            next.x = prev.x;
+                        }
+                        if hit_y {
+                            next.y = prev.y;
+                        }
+                        if hit_x || hit_y {
+                            detonate = true;
+                        }
+                    }
+                    _ => {
+                        if hit_x {
+                            g.vel.x = -g.vel.x * 0.4;
+                            next.x = prev.x;
+                        }
+                        let hit_y =
+                            collides_solid_centered(&grid, Vec2::new(next.x, next.y), GRENADE_HALF);
+                        if hit_y {
+                            g.vel.y = -g.vel.y * 0.4;
+                            if def.class == "SachelPackTurkey" {
+                                g.vel.x *= 0.65;
+                                if g.vel.y.abs() < 25.0 {
+                                    g.vel.y = 0.0;
+                                }
+                            }
+                            next.y = prev.y;
+                        }
                     }
                 }
             }
@@ -1594,6 +1654,23 @@ pub fn update_grenades(
                 commands.entity(entity).try_despawn();
                 continue;
             }
+            if !out && holy_water_vial.is_some() {
+                // `GrenadeTearGas.Death` + `MakeEffects` (`GrenadeTearGas.cs:38-59`):
+                // shatters into a `HolyWaterExplosion` floor puddle without damaging
+                // normal Mooks or terrain.
+                super::bros::flame_wall::spawn_flame_wall(
+                    &mut commands,
+                    &super::bros::flame_wall::HOLY_WATER,
+                    next + Vec2::new(0.0, 1.0),
+                    super::bros::flame_wall::WallDir::Any,
+                );
+                emit_sfx(&mut sfx, Sfx::TileBreakWood);
+                emit_sfx(&mut sfx, Sfx::Electric);
+                emit_vfx(&mut vfx, VfxEvent::WhitePop { pos: next });
+                emit_vfx(&mut vfx, VfxEvent::ElectricSparks { pos: next });
+                commands.entity(entity).try_despawn();
+                continue;
+            }
             if !out && freeze_bomb.is_some() {
                 // `FlashBang.MakeEffects` (`FlashBang.cs:13-21`) for Demolition Bro's
                 // `DemolitionBroFreezeBomb` (`FreezeExplosion` prefab): spawns `FREEZE_CLOUD`
@@ -1655,8 +1732,8 @@ pub fn update_grenades(
                             ));
                         }
                     }
-                    "GrenadeTearGas" | "MartiniGlass" | "GrenadeHolyWater" => {
-                        if matches!(def.class, "GrenadeTearGas" | "GrenadeHolyWater") {
+                    "GrenadeTearGas" | "MartiniGlass" => {
+                        if def.class == "GrenadeTearGas" {
                             stuns.write(FlashStun {
                                 pos: next,
                                 radius: def.range.max(64.0),

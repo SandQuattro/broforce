@@ -352,6 +352,10 @@ pub fn extra_sheets(id: usize) -> &'static [(&'static str, ExtraBase)] {
         20 => &[("bros/20_gun_disarmed.rgba", ExtraBase::Gun)],
         21 => &[("bros/21_gun_cooking.rgba", ExtraBase::Gun)],
         28 => &[("bros/28_gun_disarmed.rgba", ExtraBase::Gun)],
+        39 => &[
+            ("bros/39_halo.rgba", ExtraBase::Body),
+            ("bros/39_viscera.rgba", ExtraBase::Body),
+        ],
         40 => &[
             ("bros/40_guitar.rgba", ExtraBase::Gun),
             ("bros/40_campa.rgba", ExtraBase::Body),
@@ -556,7 +560,11 @@ mod tests {
         assert_eq!(demo_s.range, 48.0);
         assert_eq!(by_id(37).unwrap().special.class, "RemoteSniper");
         assert_eq!(by_id(38).unwrap().special.class, "TeleFrag");
-        assert_eq!(by_id(39).unwrap().special.class, "GrenadeHolyWater");
+        // `Broffy.prefab specialGrenade` (`GrenadeTearGas`, `isHolyWater = 1`, `damage = 25`, `range = 48`).
+        let broffy_s = by_id(39).unwrap().special;
+        assert_eq!(broffy_s.class, "GrenadeTearGas");
+        assert_eq!(broffy_s.damage, 25);
+        assert_eq!(broffy_s.range, 48.0);
         assert_eq!(
             by_id(43).unwrap().special.class,
             "RemoteControlExplosiveCar"

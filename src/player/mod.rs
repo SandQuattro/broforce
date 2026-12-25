@@ -419,6 +419,8 @@ pub struct ActiveSpecialBuffs {
     pub xebro: bros::xebro::XebroState,
     /// `DemolitionBro` (36) remote bomb handle, detonation latch, fire delay, gun frame, and somersault state.
     pub demolition_bro: bros::demolition_bro::DemolitionBroState,
+    /// `Broffy` (39) stake gun swing, standing/dashing knife melee, holy-water blessing, halo, and revive state.
+    pub broffy: bros::broffy::BroffyState,
     /// `Desperabro` (40) alternating sawed-off shotguns, Mariachi serenade, slide roll, and knife melee state.
     pub desperabro: bros::desperabro::DesperabroState,
     /// `BroneyRoss` (41) alternating dual handguns and 3-sticky-grenade swarm state.
@@ -598,6 +600,7 @@ impl ActiveSpecialBuffs {
         self.bro_lee = Default::default();
         self.xebro = Default::default();
         self.demolition_bro = Default::default();
+        self.broffy = Default::default();
         self.desperabro = Default::default();
         self.broney_ross = Default::default();
         self.lee_broxmas = Default::default();
