@@ -1051,6 +1051,12 @@ pub fn resolve_doodad_hits(
                 if consumed || !mook.alive {
                     continue;
                 }
+                // `BrocheteMachete` impales & drags non-heavy Mooks via `update_brochete_machetes`!
+                if def.class == "BrocheteMachete"
+                    && !extra.as_deref().is_some_and(|e| e.kind == MookKind::BigGuy)
+                {
+                    continue;
+                }
                 if rect_contains(
                     tf.translation.truncate() - Vec2::new(0.0, 2.0),
                     Vec2::new(9.0, 11.0) + bhalf,

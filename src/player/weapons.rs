@@ -298,6 +298,7 @@ pub fn update_bullets(
                 | "NoisyCricket"
                 | "BroveheartSword"
                 | "BroxmasSpecialKnife"
+                | "BrocheteMachete"
         ) || (def.class == "BulletSeeking"
             && def.sprite.is_some_and(|s| {
                 matches!(s, "special/7.rgba" | "special/26.rgba" | "special/37.rgba")

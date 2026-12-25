@@ -112,6 +112,9 @@ pub use bros::brade::BradeAfterimage;
 #[cfg(test)]
 pub use bros::brobocop::BrobocopTargetVisual;
 pub use bros::brobocop::{BrobocopTargeting, update_brobocop_targeting};
+pub use bros::brochete::update_brochete_machetes;
+#[cfg(test)]
+pub use bros::brochete::{MacheteAfterimage, MacheteImpaled, MacheteProjectile};
 pub use bros::brodell::ChuckKickStance;
 #[cfg(test)]
 pub use bros::brodell::{AirstrikeBeacon, AirstrikeLaserBeam, BombardmentRocket};
@@ -354,6 +357,24 @@ pub struct ActiveSpecialBuffs {
     pub boondock_connolly_alive: bool,
     pub boondock_promote_trail: bool,
     pub boondock_history: Vec<bros::boondock::BoondockTrailSample>,
+    /// `Brochete` (16): double-throw `fireCount`, steerable 8-way super-machete
+    /// spray (`Brochete.AnimateSpecial4Frame`), and disembowelment melee (`meleeType = 2`).
+    pub brochete_fire_count: u32,
+    pub brochete_spray_active: bool,
+    pub brochete_spray_left: u8,
+    pub brochete_spray_angle: f32,
+    pub brochete_spray_last_angle: f32,
+    pub brochete_spray_frame: i32,
+    pub brochete_spray_counter: f32,
+    pub brochete_spray_rate: f32,
+    pub brochete_spray_shot_index: i32,
+    pub brochete_melee_active: bool,
+    pub brochete_melee_air: bool,
+    pub brochete_melee_dashing: bool,
+    pub brochete_melee_frame: i32,
+    pub brochete_melee_counter: f32,
+    pub brochete_melee_hit: bool,
+    pub brochete_melee_followup: bool,
 }
 
 impl ActiveSpecialBuffs {
@@ -488,6 +509,22 @@ impl ActiveSpecialBuffs {
         self.boondock_connolly_alive = false;
         self.boondock_promote_trail = false;
         self.boondock_history.clear();
+        self.brochete_fire_count = 0;
+        self.brochete_spray_active = false;
+        self.brochete_spray_left = 0;
+        self.brochete_spray_angle = 0.0;
+        self.brochete_spray_last_angle = 0.0;
+        self.brochete_spray_frame = 0;
+        self.brochete_spray_counter = 0.0;
+        self.brochete_spray_rate = bros::brochete::SPRAY_FRAME_RATE;
+        self.brochete_spray_shot_index = -1;
+        self.brochete_melee_active = false;
+        self.brochete_melee_air = false;
+        self.brochete_melee_dashing = false;
+        self.brochete_melee_frame = 0;
+        self.brochete_melee_counter = 0.0;
+        self.brochete_melee_hit = false;
+        self.brochete_melee_followup = false;
     }
 }
 

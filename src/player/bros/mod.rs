@@ -5,6 +5,7 @@ pub mod ash;
 pub mod boondock;
 pub mod brade;
 pub mod brobocop;
+pub mod brochete;
 pub mod brodell;
 pub mod brohard;
 pub mod broinblack;

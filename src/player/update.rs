@@ -13,8 +13,8 @@ use crate::terrain::{
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::bros::{
-    anderbro, ash, boondock, brade, brobocop, brodell, brohard, broinblack, brominator, brommando,
-    broracus, dredd, indiana, macbrover, rambro, snake,
+    anderbro, ash, boondock, brade, brobocop, brochete, brodell, brohard, broinblack, brominator,
+    brommando, broracus, dredd, indiana, macbrover, rambro, snake,
 };
 use super::movement::*;
 use super::specials::execute_special_release;
@@ -111,7 +111,7 @@ pub fn update_player(
                 boondock::BASE_FIRE_RATE
             }
         }
-        16 => 0.42, // Brochete: fireDelay 0.42s heavy machete throw
+        16 => 0.19, // Brochete: serialized fireRate 0.19 (+0.42s on even double-throws)
         19 => 0.24, // TimeBro: 3-round burst cycle
         20 => 0.33, // Broniversal: 3-round burst cycle
         21 => 0.48, // ColJamesBrodock: grenade launcher
@@ -247,6 +247,9 @@ pub fn update_player(
             } else if def.id == 9 && fb.buffs.is_some() {
                 snake::start_baseball_bat(&player, &input, &mut fb);
                 m.cooldown = 0.0;
+            } else if def.id == 16 && fb.buffs.is_some() {
+                brochete::start_disembowel_melee(&player, &input, &mut fb);
+                m.cooldown = 0.0;
             } else if def.id == 2 {
                 broracus::start_custom_melee(&player, &mut fb);
                 m.cooldown = 0.14;
@@ -334,6 +337,16 @@ pub fn update_player(
     {
         snake::cancel_baseball_bat(b);
     }
+    if def.id == 16
+        && input.fire_held
+        && !player.on_ladder
+        && player.wall_dir == 0
+        && !player.using_special
+        && let Some(b) = fb.buffs.as_deref_mut()
+        && b.brochete_melee_active
+    {
+        brochete::cancel_disembowel_melee(b);
+    }
     let rambro_knife_active =
         matches!(def.id, 0 | 1) && fb.buffs.as_deref().is_some_and(|b| b.rambro_knife_active);
     let brodell_kick_active =
@@ -341,6 +354,8 @@ pub fn update_player(
     let brohard_whip_active =
         matches!(def.id, 4 | 15) && fb.buffs.as_deref().is_some_and(|b| b.brohard_whip_active);
     let snake_bat_active = def.id == 9 && fb.buffs.as_deref().is_some_and(|b| b.snake_bat_active);
+    let brochete_melee_active =
+        def.id == 16 && fb.buffs.as_deref().is_some_and(|b| b.brochete_melee_active);
     let melee_active = melee.as_deref().is_some_and(|m| m.timer > 0.0)
         || dredd_tazer_active
         || brade_knife_active
@@ -351,7 +366,8 @@ pub fn update_player(
         || rambro_knife_active
         || brodell_kick_active
         || brohard_whip_active
-        || snake_bat_active;
+        || snake_bat_active
+        || brochete_melee_active;
 
     // --- Frame counter (TestVanDammeAnim.Update). ---
     player.frame_counter += t;
@@ -392,6 +408,10 @@ pub fn update_player(
             .buffs
             .as_deref()
             .is_some_and(|b| b.snake_bat_stance != RambroKnifeStance::Jumping);
+    let brochete_melee_locks_move =
+        brochete_melee_active && fb.buffs.as_deref().is_some_and(|b| !b.brochete_melee_air);
+    let brochete_spraying =
+        def.id == 16 && fb.buffs.as_deref().is_some_and(|b| b.brochete_spray_active);
     let snake_gliding_now =
         def.id == 9 && fb.buffs.as_deref().is_some_and(|b| b.snake_glider_active);
     let (move_x, run_speed) = if def.id == 13 && rampage_on {
@@ -407,6 +427,8 @@ pub fn update_player(
         || brodell_kick_locks_move
         || brohard_whip_locks_move
         || snake_bat_locks_move
+        || brochete_melee_locks_move
+        || brochete_spraying
         || snake_gliding_now
     {
         (0.0, run_speed)
@@ -469,6 +491,10 @@ pub fn update_player(
             );
         } else if def.id == 6 {
             brade::try_start_dash(&mut player, &mut fb, pos);
+        } else if def.id == 16
+            && let Some(b) = fb.buffs.as_deref_mut()
+        {
+            brochete::start_machete_spray(&mut player, b, &input);
         } else {
             player.using_special = true;
             player.special_thrown = false;
@@ -793,6 +819,9 @@ pub fn update_player(
                 && snake::step_glider_gravity(&mut player, b, &input, t)
             {
                 // Snake Broskin Hang Glider aerodynamic pitch/stall flight!
+            } else if brochete_spraying {
+                // `Brochete.CalculateMovement`: suspends mid-air (`xI = 0, yI = 0`) while spraying!
+                player.vel = Vec2::ZERO;
             } else {
                 // ApplyNormalGravity (via ApplyFallingGravity): constant 1100*t.
                 player.vel.y = (player.vel.y - GRAVITY * t).max(max_fall_speed);
@@ -819,6 +848,8 @@ pub fn update_player(
             brohard::apply_pistol_whip_movement(&mut player, b, run_speed);
         } else if snake_bat_active && let Some(b) = fb.buffs.as_deref_mut() {
             snake::apply_baseball_bat_movement(&mut player, b, run_speed);
+        } else if brochete_melee_active && let Some(b) = fb.buffs.as_deref() {
+            brochete::apply_melee_movement(&mut player, b, run_speed);
         }
 
         // --- Swept AABB move & collide against terrain grid + one-way platforms. ---
@@ -938,14 +969,27 @@ pub fn update_player(
     }
 
     // --- Firing (BroBase.Update order: RunGun, then RunFiring). ---
-    player.gun_counter += t;
-    while player.gun_counter > GUN_ANIM_STEP {
-        player.gun_counter -= GUN_ANIM_STEP;
-        if player.gun_frame > 0 {
-            player.gun_frame -= 1;
-            // `BroHard.RunGun`, `SnakeBroskin` & `BoondockBro`: back-gun frames 6->5->4 skip 3 straight back to 0!
-            if matches!(def.id, 4 | 9 | 15) && player.gun_frame == 3 {
-                player.gun_frame = 0;
+    if def.id == 16 {
+        brochete::tick_run_gun(
+            &mut commands,
+            &mut player,
+            &def,
+            &sprites,
+            &mut fb,
+            &mut rng,
+            new_pos,
+            t,
+        );
+    } else {
+        player.gun_counter += t;
+        while player.gun_counter > GUN_ANIM_STEP {
+            player.gun_counter -= GUN_ANIM_STEP;
+            if player.gun_frame > 0 {
+                player.gun_frame -= 1;
+                // `BroHard.RunGun`, `SnakeBroskin` & `BoondockBro`: back-gun frames 6->5->4 skip 3 straight back to 0!
+                if matches!(def.id, 4 | 9 | 15) && player.gun_frame == 3 {
+                    player.gun_frame = 0;
+                }
             }
         }
     }
@@ -1262,6 +1306,13 @@ pub fn update_player(
                     &mut rng,
                     new_pos,
                 );
+                continue;
+            }
+
+            if def.id == 16
+                && let Some(b) = fb.buffs.as_deref_mut()
+            {
+                brochete::start_primary_throw(&mut player, b);
                 continue;
             }
 
@@ -1687,19 +1738,32 @@ pub fn update_player(
         );
     }
 
-    execute_special_release(
-        &mut commands,
-        &mut player,
-        &def,
-        &sprites,
-        &grid,
-        &mut fb,
-        &input,
-        life.as_deref_mut(),
-        skind,
-        &mut new_pos,
-        world_w,
-    );
+    let brochete_handled_special = def.id == 16
+        && brochete::tick_machete_spray(
+            &mut commands,
+            &mut player,
+            &def,
+            &sprites,
+            &input,
+            &mut fb,
+            new_pos,
+            t,
+        );
+    if !brochete_handled_special {
+        execute_special_release(
+            &mut commands,
+            &mut player,
+            &def,
+            &sprites,
+            &grid,
+            &mut fb,
+            &input,
+            life.as_deref_mut(),
+            skind,
+            &mut new_pos,
+            world_w,
+        );
+    }
 
     if matches!(def.id, 0 | 1) {
         rambro::tick_knife_melee(&mut commands, &player, &mut grid, &mut fb, new_pos, t);
@@ -1723,6 +1787,10 @@ pub fn update_player(
 
     if matches!(def.id, 4 | 15) {
         brohard::tick_pistol_whip(&mut commands, &player, &mut grid, &mut fb, new_pos, t);
+    }
+
+    if def.id == 16 {
+        brochete::tick_disembowel_melee(&mut commands, &player, &mut grid, &mut fb, new_pos, t);
     }
 
     if def.id == 6 {
@@ -1957,6 +2025,11 @@ pub fn update_player(
         && b.snake_bat_active
     {
         snake::bat_body_frame(b)
+    } else if def.id == 16
+        && let Some(b) = fb.buffs.as_deref()
+        && b.brochete_melee_active
+    {
+        brochete::melee_body_frame(b)
     } else if dredd_tazer_active && let Some(b) = fb.buffs.as_deref() {
         dredd::tazer_body_frame(b)
     } else if let Some(m) = melee.as_deref()
@@ -1979,6 +2052,11 @@ pub fn update_player(
     } else if player.using_special {
         if def.id == 9 && fb.buffs.as_deref().is_some_and(|b| b.snake_flipping_off) {
             snake::flip_off_body_frame(player.frame)
+        } else if def.id == 16
+            && let Some(b) = fb.buffs.as_deref()
+            && b.brochete_spray_active
+        {
+            brochete::spray_body_frame(b)
         } else {
             // AnimateSpecial (useNewThrowingFrames = 1): cols 17..24 row 4.
             (17 + player.frame.clamp(0, 7) as usize, 4)
@@ -2035,7 +2113,11 @@ pub fn update_player(
             *gun_vis = Visibility::Inherited;
             gun_sprite.custom_size = Some(Vec2::splat(BODY_SIZE));
             let off = gun_offset(player.action, player.vel.y);
-            let gun_x_bias = if matches!(def.id, 6 | 14) { 4.0 } else { 0.0 };
+            let gun_x_bias = match def.id {
+                6 | 14 => 4.0,
+                16 => brochete::GUN_X_OFFSET,
+                _ => 0.0,
+            };
             gun_tf.translation.x = new_pos.x + (off.x + gun_x_bias) * player.facing;
             gun_tf.translation.y = new_pos.y + SPRITE_OFFSET_Y + off.y;
             gun_sprite.flip_x = player.facing < 0.0;

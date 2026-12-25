@@ -6410,3 +6410,289 @@ fn boondock_dual_mode_special_resurrects_fallen_bro_and_summons_aggro_billy_conn
         "BillyConnolly.ReduceLives triggers 5.6s ENRAGED MODE on surviving brothers!"
     );
 }
+
+#[test]
+fn brochete_double_throw_run_gun_and_impaling_wall_slam_unimpale() {
+    let mut app = flat_test_app();
+    // Place a solid wall at col 10 so the impaled Mook slams into it and gibs!
+    {
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        for row in grid.cells.iter_mut().take(6).skip(1) {
+            row[10] = 1;
+        }
+    }
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[16]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.add_message::<Explosion>();
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+    app.add_systems(
+        Update,
+        (update_brochete_machetes, update_bullets)
+            .chain()
+            .after(update_player),
+    );
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    {
+        let mut tf = app.world_mut().get_mut::<Transform>(pe).unwrap();
+        tf.translation.x = 3.0 * TILE;
+        tf.translation.y = 8.0 + SPRITE_OFFSET_Y;
+    }
+
+    // Spawn a regular Mook at col 6 between Brochete (col 3) and the wall (col 10).
+    let dummy_gun = app.world_mut().spawn_empty().id();
+    let mook_ent = app
+        .world_mut()
+        .spawn((
+            crate::doodads::Mook {
+                vel: Vec2::ZERO,
+                facing: -1.0,
+                grounded: true,
+                frame: 0,
+                frame_counter: 0.0,
+                gun_frame: 0,
+                fire_timer: 1.0,
+                fire_anim: 0.0,
+                alive: true,
+                home_x: 6.0 * TILE,
+                patrol_dir: -1.0,
+                gun: dummy_gun,
+                stun: 0.0,
+            },
+            crate::doodads::MookExtra {
+                hp: 3,
+                ..Default::default()
+            },
+            Transform::from_xyz(6.0 * TILE, 8.0 + SPRITE_OFFSET_Y, Z_PLAYER),
+            Visibility::Inherited,
+        ))
+        .id();
+
+    // Hold Fire across 3 frames (~0.05s > GUN_ANIM_STEP) -> gunFrame = 9 -> RunGun throws TWO machetes!
+    step_app(&mut app, PlayerInput::default());
+    for i in 0..3 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+    assert_eq!(
+        app.world().get::<Player>(pe).unwrap().gun_frame,
+        9,
+        "Brochete.UseFire starts 9-frame double-throw swing"
+    );
+
+    let mut max_live_machetes = 0usize;
+    let mut saw_impaled = false;
+    for _ in 0..45 {
+        step_app(&mut app, PlayerInput::default());
+        let cnt = app
+            .world_mut()
+            .query::<&MacheteProjectile>()
+            .iter(app.world())
+            .count();
+        max_live_machetes = max_live_machetes.max(cnt);
+        if app.world().get::<MacheteImpaled>(mook_ent).is_some() {
+            saw_impaled = true;
+        }
+    }
+    assert!(
+        max_live_machetes >= 2,
+        "single Brochete throw releases 2 machetes (gunFrame 7 and 3), saw {max_live_machetes}"
+    );
+    assert!(
+        saw_impaled,
+        "BrocheteMachete impales non-heavy Mook and drags it forward"
+    );
+    assert!(
+        !app.world()
+            .get::<crate::doodads::Mook>(mook_ent)
+            .unwrap()
+            .alive,
+        "wall-slam Unimpale(8) kills and gibs the impaled Mook"
+    );
+}
+
+#[test]
+fn brochete_steerable_8way_super_machete_spray_and_afterimage_trails() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[16]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.add_message::<Explosion>();
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+    app.add_systems(
+        Update,
+        (update_brochete_machetes, update_bullets)
+            .chain()
+            .after(update_player),
+    );
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    {
+        let mut tf = app.world_mut().get_mut::<Transform>(pe).unwrap();
+        tf.translation.x = 5.0 * TILE;
+        tf.translation.y = 4.0 * TILE + SPRITE_OFFSET_Y;
+        app.world_mut().get_mut::<Player>(pe).unwrap().special_ammo = 3;
+    }
+
+    // Trigger Special mid-air while steering Up -> suspends mid-air, steers upward,
+    // throws >= 12 superMachetes at 400 px/s with fading MacheteAfterimage trails!
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let y_start = app.world().get::<Transform>(pe).unwrap().translation.y;
+    let mut saw_row7 = false;
+    let mut saw_upward_super = false;
+    let mut saw_afterimage = false;
+    let mut total_spawned = 0usize;
+    let mut seen: std::collections::HashSet<Entity> = std::collections::HashSet::new();
+
+    for _ in 0..50 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                move_y: 1.0,
+                ..Default::default()
+            },
+        );
+        if app
+            .world()
+            .resource::<ActiveSpecialBuffs>()
+            .brochete_spray_active
+        {
+            let rect = app.world().get::<Sprite>(pe).unwrap().rect.unwrap();
+            if (rect.min.y - 7.0 * 32.0).abs() < 0.1 {
+                saw_row7 = true;
+            }
+            let y_now = app.world().get::<Transform>(pe).unwrap().translation.y;
+            assert!(
+                (y_now - y_start).abs() < 1.0,
+                "Brochete suspends mid-air during machete spray (y {y_start} -> {y_now})"
+            );
+        }
+        for (e, b, mp) in app
+            .world_mut()
+            .query::<(Entity, &Bullet, &MacheteProjectile)>()
+            .iter(app.world())
+        {
+            if mp.super_machete && seen.insert(e) {
+                total_spawned += 1;
+                if b.vel.y > 200.0 && b.vel.length() > 380.0 {
+                    saw_upward_super = true;
+                }
+            }
+        }
+        if app
+            .world_mut()
+            .query::<&MacheteAfterimage>()
+            .iter(app.world())
+            .next()
+            .is_some()
+        {
+            saw_afterimage = true;
+        }
+    }
+    assert!(
+        saw_row7,
+        "Brochete.AnimateSpecial renders directional row 7 frames"
+    );
+    assert!(
+        total_spawned >= 12,
+        "knifeSprayCount=6 throws >= 12 super-machetes (got {total_spawned})"
+    );
+    assert!(
+        saw_upward_super,
+        "holding Up during spray smoothly steers 400 px/s super-machetes upward"
+    );
+    assert!(
+        saw_afterimage,
+        "superMachete RunTrail spawns fading MacheteAfterimage ghosts every 12 px"
+    );
+    assert_eq!(
+        app.world().get::<Player>(pe).unwrap().special_ammo,
+        2,
+        "completing spray spends 1 special ammo (3 -> 2)"
+    );
+}
+
+#[test]
+fn brochete_disembowel_custom_melee_uses_row_8_lunges_and_deals_25_damage() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[16]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut()
+        .entity_mut(pe)
+        .insert(PlayerMelee::default());
+    {
+        let mut tf = app.world_mut().get_mut::<Transform>(pe).unwrap();
+        tf.translation.x = 4.0 * TILE;
+        tf.translation.y = 8.0 + SPRITE_OFFSET_Y;
+    }
+
+    step_app(&mut app, PlayerInput::default());
+    step_app(
+        &mut app,
+        PlayerInput {
+            move_x: 1.0,
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let rect = app.world().get::<Sprite>(pe).unwrap().rect.unwrap();
+    assert_eq!(
+        rect.min.y,
+        8.0 * 32.0,
+        "Brochete disembowel melee uses row 8"
+    );
+    assert!(
+        rect.min.x >= 25.0 * 32.0 && rect.min.x <= 31.0 * 32.0,
+        "Brochete melee uses cols 25..=31 (got x={})",
+        rect.min.x
+    );
+
+    let mut saw_lunge = false;
+    let mut saw_disembowel = false;
+    for _ in 0..28 {
+        step_app(&mut app, PlayerInput::default());
+        if app.world().get::<Player>(pe).unwrap().vel.x >= 200.0 {
+            saw_lunge = true;
+        }
+        if app
+            .world_mut()
+            .query::<&Bullet>()
+            .iter(app.world())
+            .any(|b| b.def.class == "BrocheteDisembowel" && b.def.damage == 25)
+        {
+            saw_disembowel = true;
+        }
+    }
+    assert!(saw_lunge, "dashing disembowel lunges forward at 2.0x speed");
+    assert!(
+        saw_disembowel,
+        "PerformDisembowelAttack emits 25-damage disembowelment slash hitbox"
+    );
+}
