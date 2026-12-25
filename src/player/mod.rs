@@ -112,6 +112,8 @@ pub use bros::brobocop::{BrobocopTargeting, update_brobocop_targeting};
 #[cfg(test)]
 pub use bros::broinblack::NoisyCricketState;
 pub use bros::broinblack::{NeuraliserBeam, NeuraliserPulse};
+#[cfg(test)]
+pub use bros::broracus::{FlameWaveCloud, FlameWaveGrenade};
 pub use bros::dredd::{DreddSeekingState, RemoteRocketState};
 pub use bros::indiana::{IndianaWhipVisual, WhipPhase};
 pub use bros::macbrover::{SachelPackSticky, TurkeyLure};
@@ -176,6 +178,13 @@ pub struct ActiveSpecialBuffs {
     pub brobocop_melee_counter: f32,
     pub brobocop_melee_hit: bool,
     pub brobocop_melee_followup: bool,
+    /// `B.A. Broracus` (2): custom Mr. T wall-smashing Dash-Punch (`BaBroracus.cs`).
+    pub broracus_melee_active: bool,
+    pub broracus_melee_air: bool,
+    pub broracus_melee_frame: i32,
+    pub broracus_melee_counter: f32,
+    pub broracus_melee_hit: bool,
+    pub broracus_melee_followup: bool,
     /// `Brade` (6), `Anderbro` (14), `Bronan` (17): melee bullet-deflection window (`Blade.DeflectProjectiles`).
     pub deflect_timer: f32,
     /// `Brommando` (1): staggered 4-rocket `DrunkRocket` barrage (`0.1333s` spacing).
@@ -314,6 +323,12 @@ impl ActiveSpecialBuffs {
         self.brobocop_melee_counter = 0.0;
         self.brobocop_melee_hit = false;
         self.brobocop_melee_followup = false;
+        self.broracus_melee_active = false;
+        self.broracus_melee_air = false;
+        self.broracus_melee_frame = 0;
+        self.broracus_melee_counter = 0.0;
+        self.broracus_melee_hit = false;
+        self.broracus_melee_followup = false;
         self.deflect_timer = 0.0;
         self.brommando_barrage_left = 0;
         self.brommando_barrage_timer = 0.0;

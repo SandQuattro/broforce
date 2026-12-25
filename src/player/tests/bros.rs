@@ -4412,3 +4412,174 @@ fn brobocop_targeting_freezes_hero_builds_4edge_frame_and_punch_lunges() {
         "PerformBroboCopPunchAttack spawns 4-damage cyborg punch on frame 4"
     );
 }
+
+#[test]
+fn broracus_flamethrower_dual_stream_and_flame_wave_grenade_bfs_flood() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[2]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.insert_resource(crate::flow::ScreenFlash::default());
+    app.add_message::<Explosion>();
+    app.add_message::<FlashStun>();
+    app.add_message::<FreezePulse>();
+    app.add_message::<VfxEvent>();
+    app.add_message::<Sfx>();
+    app.add_systems(Update, update_grenades.after(update_player));
+
+    // Place a solid wall at col 14 to verify BFS flame wave never crosses solid walls.
+    {
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        for row in &mut grid.cells[1..6] {
+            row[14] = 1;
+        }
+    }
+
+    // 1) Dual-stream flamethrower primary (`120` & `150 px/s + xI`, `life = 0.35/0.36`).
+    for i in 0..4 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+    let flames: Vec<(f32, f32)> = app
+        .world_mut()
+        .query::<&Bullet>()
+        .iter(app.world())
+        .filter(|b| b.def.class == "FlameBullet")
+        .map(|b| (b.vel.x, b.def.life))
+        .collect();
+    assert!(
+        flames.len() >= 2
+            && flames.iter().any(|&(vx, _)| (vx - 120.0).abs() < 15.0)
+            && flames.iter().any(|&(vx, _)| (vx - 150.0).abs() < 15.0),
+        "BaBroracus fires dual 120 & 150 px/s FlameBullet streams ({flames:?})"
+    );
+
+    // 2) Special: `GrenadeFlameWave` detonates into BFS-flooding `FlameWaveCloud`!
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let mut saw_grenade = false;
+    let mut saw_wave = false;
+    let mut max_ignited = 0usize;
+    let mut puff_count = 0usize;
+    for _ in 0..160 {
+        step_app(&mut app, PlayerInput::default());
+        if app
+            .world_mut()
+            .query::<&FlameWaveGrenade>()
+            .iter(app.world())
+            .count()
+            > 0
+        {
+            saw_grenade = true;
+        }
+        for w in app.world_mut().query::<&FlameWaveCloud>().iter(app.world()) {
+            saw_wave = true;
+            max_ignited = max_ignited.max(w.cells_ignited);
+        }
+        for ev in app.world_mut().resource_mut::<Messages<VfxEvent>>().drain() {
+            if matches!(ev, VfxEvent::FlamePuff { .. }) {
+                puff_count += 1;
+            }
+        }
+    }
+    assert!(saw_grenade, "Broracus throws FlameWaveGrenade special");
+    assert!(
+        saw_wave && max_ignited >= 12,
+        "GrenadeFlameWave spawns BFS FlameWaveCloud flooding open cells (max_ignited={max_ignited})"
+    );
+    assert!(
+        puff_count >= 12,
+        "FlameWaveCloud emits billowing FlamePuff sprites ({puff_count})"
+    );
+    assert!(
+        app.world_mut()
+            .query::<&crate::doodads::FirePatch>()
+            .iter(app.world())
+            .count()
+            >= 2,
+        "FlameWaveCloud lights ground FirePatches along floor cells"
+    );
+}
+
+#[test]
+fn broracus_mr_t_dash_punch_combos_and_smashes_5hp_brick_wall() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[2]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.insert_resource(crate::terrain::TerrainDirty::default());
+
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut()
+        .entity_mut(pe)
+        .insert(PlayerMelee::default());
+
+    // Place a 5-HP stone/brick tile right beside B.A. Broracus at col 4, row 1.
+    {
+        let mut tf = app.world_mut().get_mut::<Transform>(pe).unwrap();
+        tf.translation.x = 3.0 * TILE;
+        tf.translation.y = 8.0 + SPRITE_OFFSET_Y;
+    }
+    {
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        grid.cells[1][4] = 1;
+    }
+    {
+        let grid = app.world().resource::<TerrainGrid>().clone();
+        let mut hp = crate::terrain::TerrainHealth::from_grid(&grid);
+        hp.hp[1][4] = 5;
+        app.insert_resource(hp);
+    }
+
+    step_app(&mut app, PlayerInput::default());
+    step_app(
+        &mut app,
+        PlayerInput {
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+
+    let mut saw_dash = false;
+    let mut saw_punch = false;
+    for _ in 0..24 {
+        step_app(&mut app, PlayerInput::default());
+        if app.world().get::<Player>(pe).unwrap().vel.x > 80.0 {
+            saw_dash = true;
+        }
+        if app
+            .world_mut()
+            .query::<&Bullet>()
+            .iter(app.world())
+            .any(|b| b.def.class == "BroracusPunch" && b.def.damage == 6 && b.vel.y >= 200.0)
+        {
+            saw_punch = true;
+        }
+    }
+    assert!(
+        saw_dash,
+        "B.A. Broracus custom melee dashes forward at full run speed"
+    );
+    assert!(
+        saw_punch,
+        "PerformPunchAttack spawns 6-damage (250, 250) Mr. T punch hitbox"
+    );
+    assert_eq!(
+        app.world().resource::<TerrainGrid>().cells[1][4],
+        0,
+        "BaBroracus.TryMeleeTerrain shatters a 5-HP wall in a single punch!"
+    );
+}

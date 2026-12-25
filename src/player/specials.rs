@@ -773,20 +773,25 @@ pub fn update_grenades(
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     sprites: Option<Res<PlayerSprites>>,
-    mut q: Query<(
-        Entity,
-        &mut Grenade,
-        &mut Transform,
-        &mut Sprite,
-        Option<&mut super::bros::macbrover::TurkeyLure>,
-    )>,
+    mut q: Query<
+        (
+            Entity,
+            &mut Grenade,
+            &mut Transform,
+            &mut Sprite,
+            Option<&mut super::bros::macbrover::TurkeyLure>,
+            Option<&super::bros::broracus::FlameWaveGrenade>,
+        ),
+        Without<super::bros::broracus::FlameWaveCloud>,
+    >,
+    mut flame_waves: Query<(Entity, &mut super::bros::broracus::FlameWaveCloud), Without<Grenade>>,
 ) {
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;
     }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
     let world = grid.world_size();
-    for (entity, mut g, mut tf, mut sprite, mut turkey) in &mut q {
+    for (entity, mut g, mut tf, mut sprite, mut turkey, flame_wave_tag) in &mut q {
         if let Some(lure) = turkey.as_deref_mut() {
             super::bros::macbrover::step_turkey_grenade(
                 &mut commands,
@@ -898,6 +903,11 @@ pub fn update_grenades(
                     });
                 }
                 match def.class {
+                    "GrenadeCluster" if flame_wave_tag.is_some() => {
+                        // B.A. Broracus `GrenadeFlameWave`: spawns BFS-flooding
+                        // `flameWaveExplosion` cloud through open corridors!
+                        super::bros::broracus::spawn_flame_wave_cloud(&mut commands, next, &grid);
+                    }
                     "GrenadeCluster" => {
                         // GrenadeCluster splits into three short-fuse bomblets.
                         let child = bro_defs::SpecialDef {
@@ -1023,6 +1033,15 @@ pub fn update_grenades(
             tf.rotate_z(g.spin * dt);
         }
     }
+
+    super::bros::broracus::tick_flame_wave_clouds(
+        &mut commands,
+        &grid,
+        &mut sfx,
+        &mut vfx,
+        &mut flame_waves,
+        dt,
+    );
 }
 
 pub fn update_hologram_decoys(
@@ -2135,34 +2154,40 @@ pub(super) fn execute_special_release(
                     ));
                 }
                 BroSpecialKind::Grenade => {
-                    emit_sfx(&mut fb.sfx, Sfx::Melee);
-                    let launch_x = if def.id == 21 { 235.0 } else { 200.0 };
-                    let (gx, gy, vx, vy) = if player.ducking {
-                        (new_pos.x + sign * 6.0, new_pos.y + 3.0, sign * 30.0, 70.0)
+                    if def.id == 2 {
+                        super::bros::broracus::spawn_flame_wave_grenade(
+                            commands, player, sdef, simage, fb, new_pos, sign,
+                        );
                     } else {
-                        (
-                            new_pos.x + sign * 8.0,
-                            new_pos.y + 8.0,
-                            sign * launch_x,
-                            150.0,
-                        )
-                    };
-                    commands.spawn((
-                        Grenade {
-                            vel: Vec2::new(vx, vy),
-                            life: GRENADE_LIFE,
-                            spin: sign * 12.0,
-                            def: sdef,
-                            stuck: false,
-                        },
-                        Sprite {
-                            image: simage,
-                            rect: Some(Rect::new(0.0, 0.0, sdef.frame_w, sdef.frame_h)),
-                            custom_size: Some(Vec2::new(sdef.draw_w, sdef.draw_h)),
-                            ..default()
-                        },
-                        Transform::from_xyz(gx, gy, Z_BULLET - 0.2),
-                    ));
+                        emit_sfx(&mut fb.sfx, Sfx::Melee);
+                        let launch_x = if def.id == 21 { 235.0 } else { 200.0 };
+                        let (gx, gy, vx, vy) = if player.ducking {
+                            (new_pos.x + sign * 6.0, new_pos.y + 3.0, sign * 30.0, 70.0)
+                        } else {
+                            (
+                                new_pos.x + sign * 8.0,
+                                new_pos.y + 8.0,
+                                sign * launch_x,
+                                150.0,
+                            )
+                        };
+                        commands.spawn((
+                            Grenade {
+                                vel: Vec2::new(vx, vy),
+                                life: GRENADE_LIFE,
+                                spin: sign * 12.0,
+                                def: sdef,
+                                stuck: false,
+                            },
+                            Sprite {
+                                image: simage,
+                                rect: Some(Rect::new(0.0, 0.0, sdef.frame_w, sdef.frame_h)),
+                                custom_size: Some(Vec2::new(sdef.draw_w, sdef.draw_h)),
+                                ..default()
+                            },
+                            Transform::from_xyz(gx, gy, Z_BULLET - 0.2),
+                        ));
+                    }
                 }
             }
         }

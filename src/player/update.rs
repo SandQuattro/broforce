@@ -13,7 +13,7 @@ use crate::terrain::{
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::bros::{
-    anderbro, ash, brade, brobocop, broinblack, brominator, dredd, indiana, macbrover,
+    anderbro, ash, brade, brobocop, broinblack, brominator, broracus, dredd, indiana, macbrover,
 };
 use super::movement::*;
 use super::specials::execute_special_release;
@@ -171,7 +171,10 @@ pub fn update_player(
             && !player.on_ladder
             && player.wall_dir == 0
         {
-            if def.id == 7
+            if def.id == 2 {
+                broracus::start_custom_melee(&player, &mut fb);
+                m.cooldown = 0.14;
+            } else if def.id == 7
                 && let Some(b) = fb.buffs.as_deref_mut()
             {
                 dredd::start_tazer_melee(&player, b);
@@ -212,12 +215,15 @@ pub fn update_player(
             .is_some_and(|b| b.brominator_melee_active);
     let brobocop_melee_active =
         def.id == 11 && fb.buffs.as_deref().is_some_and(|b| b.brobocop_melee_active);
+    let broracus_melee_active =
+        def.id == 2 && fb.buffs.as_deref().is_some_and(|b| b.broracus_melee_active);
     let melee_active = melee.as_deref().is_some_and(|m| m.timer > 0.0)
         || dredd_tazer_active
         || brade_knife_active
         || ash_melee_active
         || brominator_melee_active
-        || brobocop_melee_active;
+        || brobocop_melee_active
+        || broracus_melee_active;
 
     // --- Frame counter (TestVanDammeAnim.Update). ---
     player.frame_counter += t;
@@ -246,6 +252,7 @@ pub fn update_player(
         || ash_melee_active
         || brominator_melee_active
         || brobocop_melee_active
+        || broracus_melee_active
     {
         (0.0, run_speed)
     } else {
@@ -637,9 +644,12 @@ pub fn update_player(
             }
         }
 
-        // Apply BroboCop's forward cyborg punch lunge (`Brobocop.RunCustomMeleeMovement`).
+        // Apply BroboCop's forward cyborg punch lunge (`Brobocop.RunCustomMeleeMovement`)
+        // and B.A. Broracus's Mr. T dash-punch (`BaBroracus.RunCustomMeleeMovement`).
         if brobocop_melee_active && let Some(b) = fb.buffs.as_deref() {
             brobocop::apply_melee_lunge(&mut player, b, run_speed);
+        } else if broracus_melee_active && let Some(b) = fb.buffs.as_deref() {
+            broracus::apply_melee_dash(&mut player, b, run_speed);
         }
 
         // --- Swept AABB move & collide against terrain grid + one-way platforms. ---
@@ -1016,6 +1026,10 @@ pub fn update_player(
                 new_pos + Vec2::new(player.facing * dual_x, muzzle_y + jitter_y)
             };
 
+            if def.id == 2 {
+                broracus::tick_custom_melee(&mut commands, &player, &mut grid, &mut fb, new_pos, t);
+            }
+
             if def.id == 6 {
                 brade::start_katana_slash(&mut commands, &mut player, &mut grid, &mut fb, new_pos);
                 continue;
@@ -1084,35 +1098,15 @@ pub fn update_player(
                 continue;
             }
 
-            // BaBroracus (`id=2`): billowing 2-stream short-range flamethrower cone
-            // (`120 px/s + xI` and `150 px/s + xI` with vertical scatter).
             if def.id == 2 {
-                let image = sprites.projectile.clone();
-                let facing_left = player.facing < 0.0;
-                for (base_vx, y_off, spread_y) in [(120.0_f32, 6.0, 30.0), (150.0, 7.0, 35.0)] {
-                    let fpos = new_pos + Vec2::new(player.facing * 11.0, y_off);
-                    let fvel = Vec2::new(
-                        player.facing * base_vx + player.vel.x * 0.55,
-                        spread_next(&mut rng) * (spread_y / BULLET_SPREAD),
-                    );
-                    spawn_primary_shot(
-                        &mut commands,
-                        fpos,
-                        fvel,
-                        pdef,
-                        1,
-                        image.clone(),
-                        Color::WHITE,
-                        facing_left,
-                    );
-                }
-                emit_sfx(&mut fb.sfx, Sfx::Flame);
-                emit_vfx(
-                    &mut fb.vfx,
-                    VfxEvent::MuzzleFlash {
-                        pos: origin,
-                        facing: player.facing,
-                    },
+                broracus::fire_flamethrower(
+                    &mut commands,
+                    &mut player,
+                    &def,
+                    &sprites,
+                    &mut fb,
+                    &mut rng,
+                    new_pos,
                 );
                 continue;
             }
@@ -1459,6 +1453,10 @@ pub fn update_player(
         world_w,
     );
 
+    if def.id == 2 {
+        broracus::tick_custom_melee(&mut commands, &player, &mut grid, &mut fb, new_pos, t);
+    }
+
     if def.id == 6 {
         brade::tick_katana_passive(&mut commands, &player, &mut grid, &mut fb, new_pos, t);
         brade::tick_throwing_knife_melee(&mut commands, &player, &sprites, &mut fb, new_pos, t);
@@ -1665,6 +1663,8 @@ pub fn update_player(
         brominator::melee_body_frame(b)
     } else if brobocop_melee_active && let Some(b) = fb.buffs.as_deref() {
         brobocop::melee_body_frame(b)
+    } else if broracus_melee_active && let Some(b) = fb.buffs.as_deref() {
+        broracus::melee_body_frame(b)
     } else if dredd_tazer_active && let Some(b) = fb.buffs.as_deref() {
         dredd::tazer_body_frame(b)
     } else if let Some(m) = melee.as_deref()
