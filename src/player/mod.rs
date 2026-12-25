@@ -387,10 +387,14 @@ pub struct ActiveSpecialBuffs {
     pub brochete_melee_followup: bool,
     /// Shared `BroBase` punch melee state (`bros/punch.rs`).
     pub punch: bros::punch::PunchState,
+    /// Shared `VanDammeBro` kick melee state (`bros/van_damme_kick.rs`).
+    pub van_damme_kick: bros::van_damme_kick::VanDammeKickState,
     /// `Bronan` (17) primary charge, shared leap-slam, and `meleeType = 10` state.
     pub bronan: bros::bronan::BronanState,
     /// `EllenRipbro` (18) FL3 `FlameWallExplosion` special and `0.2 s` ammo delay state.
     pub ripbro: bros::ripbro::RipbroState,
+    /// `TimeBro` (19) 6-round sustained burst rifle and unscaled-time boost state.
+    pub time_bro: bros::time_bro::TimeBroState,
     /// `BroMax` (23) dragon's-breath shotgun, boomerang throw, and catch grab state.
     pub bro_max: bros::bro_max::BroMaxState,
     /// `TheBrode` (24) `BrocSnipes` directional combo, Five-Point Palm special,
@@ -567,8 +571,10 @@ impl ActiveSpecialBuffs {
         self.brochete_melee_hit = false;
         self.brochete_melee_followup = false;
         self.punch = Default::default();
+        self.van_damme_kick = Default::default();
         self.bronan = Default::default();
         self.ripbro = Default::default();
+        self.time_bro = Default::default();
         self.bro_max = Default::default();
         self.the_brode = Default::default();
         self.broheart = Default::default();

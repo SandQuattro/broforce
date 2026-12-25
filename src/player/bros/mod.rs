@@ -48,7 +48,9 @@ pub mod rambro;
 pub mod ripbro;
 pub mod snake;
 pub mod the_brode;
+pub mod time_bro;
 pub mod toll_broad;
+pub mod van_damme_kick;
 pub mod xebro;
 
 /// Stationary single-frame hitbox attached to an invisible `Bullet` by [`spawn_strike`].
@@ -394,6 +396,7 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
     match ctx.def.id {
         17 => bronan::run_frame(ctx),
         18 => ripbro::run_frame(ctx),
+        19 => time_bro::run_frame(ctx),
         23 => bro_max::run_frame(ctx),
         24 => the_brode::run_frame(ctx),
         28 => broheart::run_frame(ctx),
@@ -452,6 +455,7 @@ pub(crate) fn stat_scale(id: usize, b: &ActiveSpecialBuffs) -> (f32, f32) {
 pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
     match ctx.def.id {
         17 => bronan::run_movement(ctx, run_speed),
+        19 => time_bro::run_movement(ctx, run_speed),
         23 => bro_max::run_movement(ctx, run_speed),
         24 => the_brode::run_movement(ctx, run_speed),
         28 => broheart::run_movement(ctx, run_speed),
@@ -470,6 +474,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
     match ctx.def.id {
         17 => bronan::run_primary(ctx),
         18 => ripbro::run_primary(ctx),
+        19 => time_bro::run_primary(ctx),
         23 => bro_max::run_primary(ctx),
         24 => the_brode::run_primary(ctx),
         28 => broheart::run_primary(ctx),
@@ -502,6 +507,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
             true
         }
         18 => ripbro::run_special(ctx),
+        19 => time_bro::run_special(ctx),
         23 => bro_max::run_special(ctx),
         24 => the_brode::run_special(ctx),
         28 => broheart::run_special(ctx),
@@ -522,6 +528,7 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
             bronan::start_smash(ctx);
             true
         }
+        19 => time_bro::start_melee(ctx),
         23 => bro_max::start_melee(ctx),
         24 => the_brode::start_melee(ctx),
         28 => broheart::start_melee(ctx),
@@ -538,6 +545,7 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
 pub(crate) fn tick_melee(ctx: &mut BroCtx) {
     match ctx.def.id {
         17 => bronan::tick_smash(ctx, &bronan::BRONAN_SMASH),
+        19 => time_bro::tick_melee(ctx),
         23 => bro_max::tick_melee(ctx),
         24 => the_brode::tick_melee(ctx),
         28 => broheart::tick_melee(ctx),
@@ -554,6 +562,7 @@ pub(crate) fn body_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> O
     match id {
         17 => bronan::body_look(b),
         18 => ripbro::body_look(b),
+        19 => time_bro::body_look(b),
         23 => bro_max::body_look(b),
         24 => the_brode::body_look(b),
         28 => broheart::body_look(b),
@@ -572,6 +581,7 @@ pub(crate) fn gun_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Op
     match id {
         17 => Some(bronan::gun_look(b, player)),
         18 => Some(ripbro::gun_look(b, player)),
+        19 => Some(time_bro::gun_look(b, player)),
         23 => Some(bro_max::gun_look(b, player)),
         24 => Some(the_brode::gun_look(b, player)),
         28 => Some(broheart::gun_look(b, player)),
@@ -591,6 +601,7 @@ pub(crate) fn run_dead(ctx: &mut BroCtx) {
     match ctx.def.id {
         17 => bronan::run_dead(ctx),
         18 => ripbro::run_dead(ctx),
+        19 => time_bro::run_dead(ctx),
         23 => bro_max::run_dead(ctx),
         24 => the_brode::run_dead(ctx),
         28 => broheart::run_dead(ctx),

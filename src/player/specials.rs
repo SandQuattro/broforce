@@ -29,7 +29,6 @@ pub enum BroSpecialKind {
     SummonTwinBro,
     MacheteFan,
     FlameWall,
-    TimeSlow,
     SuperSoldierSerum,
     SomersaultRocket,
     SpyGadgets,
@@ -62,7 +61,6 @@ pub fn special_kind(def: &BroDef) -> BroSpecialKind {
         15 => BroSpecialKind::SummonTwinBro,    // Boondock: Billy Connolly twin burst
         16 | 42 => BroSpecialKind::MacheteFan,  // Brochete (6) & LeeBroxmas (4)
         29 => BroSpecialKind::FlameWall,        // The Brofessional
-        19 => BroSpecialKind::TimeSlow,         // TimeBro: Bullet Time
         20 => BroSpecialKind::SuperSoldierSerum, // Broniversal: Serum + ReviveBlast
         22 => BroSpecialKind::SomersaultRocket, // Cherry Broling: Flip + RocketGrenade
         25 => BroSpecialKind::SpyGadgets,       // DoubleBroSeven: 4 cycling gadgets
@@ -1991,13 +1989,6 @@ pub(super) fn execute_special_release(
                                 0.0,
                             ),
                         ));
-                    }
-                }
-                BroSpecialKind::TimeSlow => {
-                    // TimeBro (19): bullet-time slow-motion for 4.0 s.
-                    emit_sfx(&mut fb.sfx, Sfx::Melee);
-                    if let Some(ts) = fb.time_slow.as_deref_mut() {
-                        ts.timer = 4.0;
                     }
                 }
                 BroSpecialKind::SuperSoldierSerum => {

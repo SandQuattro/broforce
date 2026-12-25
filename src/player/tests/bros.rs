@@ -1137,7 +1137,8 @@ fn unique_bro_specials_replace_generic_grenade() {
         "Brommando special fires a 5-rocket staggered salvo"
     );
 
-    // TimeBro (id=19) activates bullet-time TimeSlow.
+    // TimeBro (id=19) activates bullet-time TimeSlow (2.0 s at FL4;
+    // TimeBroVanDamme.cs:138, HeroController.cs:2130-2135).
     app.insert_resource(ActiveBroDef(bro_defs::BROS[19]));
     step_app(
         &mut app,
@@ -1149,9 +1150,10 @@ fn unique_bro_specials_replace_generic_grenade() {
     for _ in 0..20 {
         step_app(&mut app, PlayerInput::default());
     }
+    let ts_timer = app.world().resource::<TimeSlow>().timer;
     assert!(
-        app.world().resource::<TimeSlow>().timer > 2.5,
-        "TimeBro activates slow-motion"
+        ts_timer > 1.5 && ts_timer <= 2.0,
+        "TimeBro activates 2.0 s slow-motion (TimeBroVanDamme.cs:138), got {ts_timer}"
     );
 
     // Brocketeer (id=27) rocket-jumps upward and blasts below boots.
@@ -7467,7 +7469,9 @@ fn clear_modes_resets_late_roster_state() {
     use crate::player::bros::desperabro::{DesperabroState, MeleeStance};
     use crate::player::bros::ripbro::RipbroState;
     use crate::player::bros::the_brode::{PalmPhase, TheBrodeState};
+    use crate::player::bros::time_bro::TimeBroState;
     use crate::player::bros::toll_broad::TollBroadState;
+    use crate::player::bros::van_damme_kick::{KickKind, VanDammeKickState};
     use crate::player::bros::xebro::XebroState;
 
     let mut buffs = ActiveSpecialBuffs {
@@ -7680,6 +7684,27 @@ fn clear_modes_resets_late_roster_state() {
             special_counter: 0.02,
             ammo_delay: 0.15,
         },
+        time_bro: TimeBroState {
+            burst_left: 4,
+            burst_timer: 0.02,
+            fire_delay: 0.3,
+            boost_time: 1.8,
+            shot_count: 11,
+        },
+        van_damme_kick: VanDammeKickState {
+            active: true,
+            frame: 5,
+            counter: 0.01,
+            kind: KickKind::Split,
+            hit: true,
+            follow_up: true,
+            jumping: true,
+            dashing: true,
+            rising: true,
+            has_jumped: true,
+            target_x: Some(96.0),
+            played_miss: true,
+        },
         bro_max: BroMaxState {
             shotgun: TollBroadState {
                 fire_delay: 0.35,
@@ -7748,6 +7773,8 @@ fn clear_modes_resets_late_roster_state() {
     buffs.clear_modes();
     assert_eq!(buffs.bronan, BronanState::default());
     assert_eq!(buffs.ripbro, RipbroState::default());
+    assert_eq!(buffs.time_bro, TimeBroState::default());
+    assert_eq!(buffs.van_damme_kick, VanDammeKickState::default());
     assert_eq!(buffs.bro_max, BroMaxState::default());
     assert_eq!(buffs.the_brode, TheBrodeState::default());
     assert_eq!(buffs.broheart, BroheartState::default());
@@ -10106,5 +10133,248 @@ fn desperabro_fire_ends_serenade_with_musical_wave() {
     assert_eq!(
         remaining, 0,
         "no BandMember may remain after switching away from Desperabro"
+    );
+}
+
+#[test]
+fn time_bro_press_fires_six_rounds_then_pauses() {
+    use std::collections::HashSet;
+
+    // 1. One-frame Fire press fires the full 6-round burst within 0.25 s
+    //    (TimeBroVanDamme.cs:37-87).
+    let mut app = bro_app(19);
+    run_for(&mut app, 0.05, PlayerInput::default());
+    let mut seen: HashSet<Entity> = HashSet::new();
+    let mut vels: Vec<Vec2> = Vec::new();
+    for frame in 0..15 {
+        let inp = if frame == 0 {
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: true,
+                ..Default::default()
+            }
+        } else {
+            PlayerInput::default()
+        };
+        step_app(&mut app, inp);
+        let mut q = app
+            .world_mut()
+            .query_filtered::<(Entity, &Bullet), Without<StrikeBox>>();
+        for (e, b) in q.iter(app.world()) {
+            if seen.insert(e) {
+                assert_eq!(
+                    b.def.damage, 2,
+                    "BulletTimeBro prefab damage must be 2 (TimeBroVanDamme prefab)"
+                );
+                assert!(
+                    (b.def.life - 0.333).abs() < 1e-3,
+                    "BulletTimeBro prefab life must be 0.333, got {}",
+                    b.def.life
+                );
+                assert!(
+                    (b.def.size - 12.0).abs() < 1e-3,
+                    "BulletTimeBro prefab size must be 12, got {}",
+                    b.def.size
+                );
+                vels.push(b.vel);
+            }
+        }
+    }
+    assert_eq!(
+        seen.len(),
+        6,
+        "one-frame press must fire exactly 6 rounds within 0.25 s (TimeBroVanDamme.cs:62), got {}",
+        seen.len()
+    );
+    let expected_vy = [-15.0_f32, -2.0, 11.0, 15.0, -12.0, 1.0];
+    for (i, (&v, &evy)) in vels.iter().zip(expected_vy.iter()).enumerate() {
+        assert!(
+            (v.x - 320.0).abs() < 1e-3 && (v.y - evy).abs() < 1e-3,
+            "round {i} velocity must be (320, {evy}), got {v:?} (TimeBroVanDamme.cs:73)"
+        );
+    }
+
+    // Extra 0.20 s without Fire must not spawn a 7th bullet.
+    for _ in 0..12 {
+        step_app(&mut app, PlayerInput::default());
+        let mut q = app
+            .world_mut()
+            .query_filtered::<Entity, (With<Bullet>, Without<StrikeBox>)>();
+        for e in q.iter(app.world()) {
+            seen.insert(e);
+        }
+    }
+    assert_eq!(
+        seen.len(),
+        6,
+        "releasing Fire after one frame must not fire past 6 rounds, got {}",
+        seen.len()
+    );
+
+    // 2. Holding Fire continuously pauses at least 0.4 s between the 6th and
+    //    7th rounds (TimeBroVanDamme.cs:65).
+    let mut app = bro_app(19);
+    run_for(&mut app, 0.05, PlayerInput::default());
+    let mut seen: HashSet<Entity> = HashSet::new();
+    let mut frame_6th: Option<usize> = None;
+    let mut frame_7th: Option<usize> = None;
+    for frame in 0..50 {
+        let inp = PlayerInput {
+            fire_held: true,
+            fire_just_pressed: frame == 0,
+            ..Default::default()
+        };
+        step_app(&mut app, inp);
+        let mut q = app
+            .world_mut()
+            .query_filtered::<Entity, (With<Bullet>, Without<StrikeBox>)>();
+        for e in q.iter(app.world()) {
+            if seen.insert(e) {
+                if seen.len() == 6 {
+                    frame_6th = Some(frame);
+                } else if seen.len() == 7 {
+                    frame_7th = Some(frame);
+                }
+            }
+        }
+    }
+    let f6 = frame_6th.expect("6th bullet must spawn while holding Fire");
+    let f7 = frame_7th.expect("7th bullet must spawn after 0.4 s pause while holding Fire");
+    let gap = (f7 - f6) as f32 / 60.0;
+    assert!(
+        gap >= 0.4 - 1e-4,
+        "7th bullet must fire no earlier than 0.4 s after the 6th (gap={gap:.4}s, f6={f6}, f7={f7}, TimeBroVanDamme.cs:65)"
+    );
+}
+
+#[test]
+fn time_bro_special_slows_mooks_but_not_the_hero() {
+    fn run_case(use_special: bool) -> (f32, f32, f32, u8, u8) {
+        let mut app = bro_app(19);
+        app.insert_resource(crate::doodads::DoodadSprites::default());
+        app.add_systems(Update, crate::doodads::update_mooks.after(update_player));
+        run_for(&mut app, 0.05, PlayerInput::default());
+        let mook = spawn_mook(&mut app, Vec2::new(220.0, 8.0), 10);
+        let ammo_before = player_ammo(&mut app);
+        let mut peak_slow = 0.0_f32;
+
+        if use_special {
+            step_app(
+                &mut app,
+                PlayerInput {
+                    special_just_pressed: true,
+                    ..Default::default()
+                },
+            );
+            for _ in 0..16 {
+                step_app(&mut app, PlayerInput::default());
+                peak_slow = peak_slow.max(app.world().resource::<TimeSlow>().timer);
+            }
+        } else {
+            for _ in 0..17 {
+                step_app(&mut app, PlayerInput::default());
+            }
+        }
+
+        let ammo_after = player_ammo(&mut app);
+        let hero_x0 = player_full(&mut app).1.x;
+        let mook_x0 = app.world().get::<Transform>(mook).unwrap().translation.x;
+
+        run_for(
+            &mut app,
+            0.6,
+            PlayerInput {
+                move_x: 1.0,
+                ..Default::default()
+            },
+        );
+
+        let hero_dx = (player_full(&mut app).1.x - hero_x0).abs();
+        let mook_dx = (app.world().get::<Transform>(mook).unwrap().translation.x - mook_x0).abs();
+        (peak_slow, hero_dx, mook_dx, ammo_before, ammo_after)
+    }
+
+    let (_, hero_dx_normal, mook_dx_normal, _, _) = run_case(false);
+    let (peak_slow, hero_dx_slow, mook_dx_slow, ammo_before, ammo_after) = run_case(true);
+
+    assert!(
+        (peak_slow - 2.0).abs() < 1e-4,
+        "TimeBro special must set TimeSlow.timer to 2.0 (TimeBroVanDamme.cs:138), got {peak_slow}"
+    );
+    assert_eq!(
+        ammo_after,
+        ammo_before - 1,
+        "TimeBro special must spend 1 ammo (TimeBroVanDamme.cs:136)"
+    );
+    assert!(
+        hero_dx_normal > 20.0 && (hero_dx_slow - hero_dx_normal).abs() <= 2.0,
+        "hero must cover the same distance during TimeSlow (normal={hero_dx_normal:.2}, slow={hero_dx_slow:.2}, TimeBroVanDamme.cs:26-35)"
+    );
+    assert!(
+        mook_dx_normal > 5.0 && mook_dx_slow < mook_dx_normal * 0.5,
+        "TimeSlow must slow Mooks (normal={mook_dx_normal:.2}, slow={mook_dx_slow:.2})"
+    );
+}
+
+#[test]
+fn van_damme_kick_hits_once_after_frame_four() {
+    // 1. Regular Mook (1 hp): no kill before 0.10 s, one kill by 0.20 s
+    //    (VanDammeBro.cs:71-74, 148).
+    let mut app = bro_app(19);
+    run_for(&mut app, 0.05, PlayerInput::default());
+    let p = player_full(&mut app).1;
+    let mook = spawn_mook(&mut app, Vec2::new(p.x + 12.0, 8.0), 1);
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            melee_just_pressed: true,
+            melee_held: true,
+            ..Default::default()
+        },
+    );
+    // Total elapsed after 6 frames = 0.10 s: still before FL5.
+    for _ in 0..5 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    assert!(
+        app.world()
+            .get::<crate::doodads::Mook>(mook)
+            .is_some_and(|m| m.alive),
+        "Van Damme kick must not kill before 0.10 s (FL <= 4, VanDammeBro.cs:71)"
+    );
+
+    // 6 more frames (total 0.20 s): FL5 hit must kill the Mook.
+    for _ in 0..6 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    assert!(
+        app.world().get::<crate::doodads::Mook>(mook).is_none(),
+        "Van Damme kick must kill Mook by 0.20 s (VanDammeBro.cs:71-74, 148)"
+    );
+
+    // 2. Heavy Mook (10 hp): hit exactly once for 5 damage across the entire kick.
+    let mut app = bro_app(19);
+    run_for(&mut app, 0.05, PlayerInput::default());
+    let p = player_full(&mut app).1;
+    let heavy = spawn_mook(&mut app, Vec2::new(p.x + 12.0, 8.0), 10);
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            melee_just_pressed: true,
+            melee_held: true,
+            ..Default::default()
+        },
+    );
+    run_for(&mut app, 0.35, PlayerInput::default());
+    let hp = app
+        .world()
+        .get::<crate::doodads::MookExtra>(heavy)
+        .expect("heavy Mook (10 hp) must survive a single 5-dmg kick")
+        .hp;
+    assert_eq!(
+        hp, 5,
+        "Van Damme kick must deal exactly 5 damage once (VanDammeBro.cs:148), remaining hp={hp}"
     );
 }

@@ -1156,7 +1156,7 @@ pub const BROS: &[BroDef] = &[
             max_penetrations: 0,
         },
         special: SpecialDef {
-            class: "TimeSlow",
+            class: "TimeBroVanDamme",
             sprite: None,
             frame_w: 16.0,
             frame_h: 16.0,

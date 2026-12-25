@@ -53,7 +53,17 @@ pub fn update_player(
         return;
     }
     let def = active_bro.map(|a| a.0).unwrap_or(bro_defs::BROS[0]);
-    let t = time.delta_secs().clamp(0.0, MAX_DT);
+    let max_dt = if def.id == 19
+        || fb
+            .buffs
+            .as_deref()
+            .is_some_and(|b| b.time_bro.boost_time > 0.0)
+    {
+        bros::time_bro::UNSCALED_MAX_DT
+    } else {
+        MAX_DT
+    };
+    let t = time.delta_secs().clamp(0.0, max_dt);
     let real_input = *input;
     if life.as_deref().is_some_and(|l| l.dead) {
         let mut ctx = BroCtx {
@@ -189,7 +199,6 @@ pub fn update_player(
             }
         }
         16 => 0.19, // Brochete: serialized fireRate 0.19 (+0.42s on even double-throws)
-        19 => 0.24, // TimeBro: 3-round burst cycle
         20 => 0.33, // Broniversal: 3-round burst cycle
         21 => 0.48, // ColJamesBrodock: grenade launcher
         26 => 0.36, // Brodator: chargeable throwing spear
@@ -1218,7 +1227,7 @@ pub fn update_player(
         );
     } else {
         // Tick Dirty Brory's (32) 6-shot Magnum cylinder reload, and
-        // TimeBro (19) / Broniversal (20) 3-round bursts.
+        // Broniversal (20) 3-round burst.
         let mut reload_blocked = false;
         let mut extra_burst_fire = false;
         if let Some(b) = fb.buffs.as_deref_mut() {
@@ -1233,10 +1242,10 @@ pub fn update_player(
                     b.dirty_shots_left = 6;
                 }
             }
-            if matches!(def.id, 19 | 20) && b.burst_left > 0 && can_fire {
+            if def.id == 20 && b.burst_left > 0 && can_fire {
                 b.burst_timer -= t;
                 if b.burst_timer <= 0.0 {
-                    b.burst_timer = if def.id == 19 { 0.035 } else { 0.07 };
+                    b.burst_timer = 0.07;
                     b.burst_left -= 1;
                     extra_burst_fire = true;
                 }
@@ -1259,10 +1268,10 @@ pub fn update_player(
                             emit_sfx(&mut fb.sfx, Sfx::Reload);
                             break;
                         }
-                    } else if matches!(def.id, 19 | 20) {
+                    } else if def.id == 20 {
                         // Queue 2 follow-up shots for an authentic 3-round burst!
                         b.burst_left = 2;
-                        b.burst_timer = if def.id == 19 { 0.035 } else { 0.07 };
+                        b.burst_timer = 0.07;
                     }
                 }
             }
@@ -1534,7 +1543,7 @@ pub fn update_player(
                     4 | 41 => Vec2::new(player.facing * 450.0, spread_next(&mut rng) * 1.4),
                     5 => Vec2::new(player.facing * 100.0 + player.vel.x * 0.7, 105.0),
                     6 => Vec2::new(player.facing * 250.0, 0.0),
-                    7 | 19 => Vec2::new(player.facing * 320.0, spread_next(&mut rng) * 0.5),
+                    7 => Vec2::new(player.facing * 320.0, spread_next(&mut rng) * 0.5),
                     8 => Vec2::new(player.facing * 700.0, 0.0), // NoisyCricket
                     9 => Vec2::new(player.facing * 300.0, spread_next(&mut rng) * 2.2),
                     14 => Vec2::new(player.facing * 240.0, 0.0), // Anderbro punch
