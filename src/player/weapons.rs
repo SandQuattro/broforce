@@ -115,7 +115,6 @@ pub fn update_bullets(
         .iter()
         .find(|(_, life)| life.is_none_or(|l| !l.dead))
         .map(|(tf, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y));
-    let player_pos: Option<Vec2> = player_feet.map(|f| f + Vec2::new(0.0, 6.5));
     let mut chakram_panic_positions: Vec<Vec2> = Vec::new();
     for (
         entity,
@@ -128,7 +127,7 @@ pub fn update_bullets(
         mut brommando_rocket,
         mut drunk_state,
         mut bombardment_rocket,
-        (strike_box, mut shock_wave, mut chakram_state, mut dragon_pellet),
+        (strike_box, mut shock_wave, mut chakram_state, mut dragon_pellet, mut boomerang_state),
     ) in &mut set.p0()
     {
         if strike_box.is_some() {
@@ -166,6 +165,40 @@ pub fn update_bullets(
                 super::bros::ShotOutcome::Caught => {
                     if let Some(b) = env.buffs.as_deref_mut() {
                         b.xebro.chakram_caught = true;
+                    }
+                    commands.entity(entity).try_despawn();
+                }
+            }
+            continue;
+        }
+        if let Some(bs) = boomerang_state.as_deref_mut() {
+            let mut b_env = super::bros::bro_max::BoomerangEnv {
+                commands: &mut commands,
+                grid: &mut grid,
+                terrain_hp: terrain_hp.as_deref_mut(),
+                dirty: dirty.as_deref_mut(),
+                bridges: bridges.as_deref_mut(),
+                collapses: collapses.as_deref_mut(),
+                level: level.as_deref(),
+                sfx: sfx.as_deref_mut(),
+                vfx: vfx.as_deref_mut(),
+            };
+            match super::bros::bro_max::step_boomerang(
+                &mut bullet,
+                bs,
+                &mut transform,
+                &mut sprite,
+                &mut b_env,
+                player_feet,
+                dt,
+            ) {
+                super::bros::ShotOutcome::Keep => {}
+                super::bros::ShotOutcome::Despawn => {
+                    commands.entity(entity).try_despawn();
+                }
+                super::bros::ShotOutcome::Caught => {
+                    if let Some(b) = env.buffs.as_deref_mut() {
+                        b.bro_max.caught = true;
                     }
                     commands.entity(entity).try_despawn();
                 }
@@ -251,23 +284,6 @@ pub fn update_bullets(
             if cur_tick > prev_tick {
                 let back = -bullet.vel.normalize_or_zero() * 6.0;
                 emit_vfx(&mut vfx, VfxEvent::RocketSmoke { pos: prev + back });
-            }
-        }
-        if def.class == "Boomerang" {
-            let turn_at = 0.38;
-            let ret_speed = 240.0;
-            if bullet.anim_time < turn_at {
-                let speed = (bullet.vel.length() + 400.0 * dt).min(ret_speed);
-                let dir = bullet.vel.normalize_or_zero();
-                bullet.vel = dir * speed;
-            } else if let Some(target) = player_pos {
-                let delta = target - prev;
-                // Caught by hero on return.
-                if delta.length() <= 14.0 {
-                    commands.entity(entity).try_despawn();
-                    continue;
-                }
-                bullet.vel = delta.normalize_or_zero() * ret_speed;
             }
         }
         if let Some(seek) = dredd_seek.as_deref_mut() {

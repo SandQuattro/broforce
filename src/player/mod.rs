@@ -390,6 +390,8 @@ pub struct ActiveSpecialBuffs {
     pub bronan: bros::bronan::BronanState,
     /// `EllenRipbro` (18) FL3 `FlameWallExplosion` special and `0.2 s` ammo delay state.
     pub ripbro: bros::ripbro::RipbroState,
+    /// `BroMax` (23) dragon's-breath shotgun, boomerang throw, and catch grab state.
+    pub bro_max: bros::bro_max::BroMaxState,
     /// `TheBrode` (24) `BrocSnipes` directional combo, Five-Point Palm special,
     /// and `ThrowingKnife` custom melee state.
     pub the_brode: bros::the_brode::TheBrodeState,
@@ -564,6 +566,7 @@ impl ActiveSpecialBuffs {
         self.punch = Default::default();
         self.bronan = Default::default();
         self.ripbro = Default::default();
+        self.bro_max = Default::default();
         self.the_brode = Default::default();
         self.broheart = Default::default();
         self.broden = Default::default();

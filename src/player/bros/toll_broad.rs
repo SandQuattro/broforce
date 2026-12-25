@@ -53,10 +53,10 @@ use super::super::weapons::spawn_primary_shot;
 use super::super::{Action, ActiveSpecialBuffs, BODY_SIZE, GUN_ANIM_STEP, Player};
 use super::{BroCtx, GunLook, damage_ground, spawn_strike};
 
-const MUZZLE_OFFSET_X: f32 = 10.0;
-const MUZZLE_OFFSET_Y: f32 = 8.0;
+pub(crate) const MUZZLE_OFFSET_X: f32 = 10.0;
+pub(crate) const MUZZLE_OFFSET_Y: f32 = 8.0;
 const BASE_SPEED_X: f32 = 300.0;
-const FIRE_DELAY: f32 = 0.4;
+pub(crate) const FIRE_DELAY: f32 = 0.4;
 const GUN_RECOIL_FRAME: i32 = 5;
 
 const FLAME_PELLET_LIVES: [f32; 3] = [0.35, 0.36, 0.35];
@@ -108,9 +108,14 @@ pub(crate) fn fire_dragon_breath(ctx: &mut BroCtx, origin: Vec2) {
     ctx.player.gun_frame = GUN_RECOIL_FRAME;
     ctx.player.gun_counter = 0.0;
     if let Some(b) = ctx.fb.buffs.as_deref_mut() {
-        b.toll_broad.gun_frame = GUN_RECOIL_FRAME;
-        b.toll_broad.gun_counter = 0.0;
-        b.toll_broad.bullet_clear = Some([
+        let st = if ctx.def.id == 23 {
+            &mut b.bro_max.shotgun
+        } else {
+            &mut b.toll_broad
+        };
+        st.gun_frame = GUN_RECOIL_FRAME;
+        st.gun_counter = 0.0;
+        st.bullet_clear = Some([
             origin + Vec2::new(7.0 * dir, 10.0),
             origin + Vec2::new(21.0 * dir, 10.0),
         ]);

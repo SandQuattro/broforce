@@ -32,7 +32,6 @@ pub enum BroSpecialKind {
     TimeSlow,
     SuperSoldierSerum,
     SomersaultRocket,
-    Boomerang,
     SpyGadgets,
     StealthCloak,
     JetpackBlastOff,
@@ -67,7 +66,6 @@ pub fn special_kind(def: &BroDef) -> BroSpecialKind {
         19 => BroSpecialKind::TimeSlow,         // TimeBro: Bullet Time
         20 => BroSpecialKind::SuperSoldierSerum, // Broniversal: Serum + ReviveBlast
         22 => BroSpecialKind::SomersaultRocket, // Cherry Broling: Flip + RocketGrenade
-        23 => BroSpecialKind::Boomerang,        // BroMax: Boomerang return & catch
         25 => BroSpecialKind::SpyGadgets,       // DoubleBroSeven: 4 cycling gadgets
         26 => BroSpecialKind::StealthCloak,     // Brodator: Stealth + Shoulder Plasma
         27 => BroSpecialKind::JetpackBlastOff,  // Brocketeer: Jetpack + FlameWall
@@ -604,7 +602,13 @@ pub fn update_special_buffs(
 
     // TollBroad / BroMax (`TollBroad.cs:35-36`, `Map.cs:1553-1556`): close blast
     // destroys enemy bullets within `range 10 + projectileSize 8` at `+7` and `+21`.
-    if let Some(centers) = b.toll_broad.bullet_clear.take() {
+    for centers in [
+        b.toll_broad.bullet_clear.take(),
+        b.bro_max.shotgun.bullet_clear.take(),
+    ]
+    .into_iter()
+    .flatten()
+    {
         let doomed: Vec<(Entity, Vec2)> = set
             .p2()
             .iter()
@@ -2061,39 +2065,6 @@ pub(super) fn execute_special_release(
                             true,
                         );
                     }
-                }
-                BroSpecialKind::Boomerang => {
-                    // Bro Max (23): throws real `Boomerang` (16x16x8) that returns & is caught!
-                    emit_sfx(&mut fb.sfx, Sfx::Melee);
-                    let bdef = bro_defs::ProjectileDef {
-                        class: "Boomerang",
-                        sprite: sdef.sprite,
-                        frame_w: sdef.frame_w,
-                        frame_h: sdef.frame_h,
-                        frames: sdef.frames,
-                        draw_w: sdef.draw_w,
-                        draw_h: sdef.draw_h,
-                        damage: sdef.damage.max(6),
-                        life: 1.5,
-                        size: 8.0,
-                        affect_scenery: false,
-                        wide: true,
-                        horizontal: false,
-                        explode_range: 0.0,
-                        gravity: 0.0,
-                        bounce_x: 0.0,
-                        bounce_y: 0.0,
-                        friction: 0.0,
-                        max_penetrations: 8,
-                    };
-                    spawn_special_proj(
-                        origin,
-                        Vec2::new(sign * 240.0, 20.0),
-                        bdef,
-                        8,
-                        simage,
-                        true,
-                    );
                 }
                 BroSpecialKind::SpyGadgets => {
                     // DoubleBroSeven (25): cycles 4 authentic Bond gadgets:

@@ -192,7 +192,6 @@ pub fn update_player(
         19 => 0.24, // TimeBro: 3-round burst cycle
         20 => 0.33, // Broniversal: 3-round burst cycle
         21 => 0.48, // ColJamesBrodock: grenade launcher
-        23 => 0.48, // BroMax: heavy sawed-off shotgun (`TollBroad` fireDelay 0.40)
         26 => 0.36, // Brodator: chargeable throwing spear
         32 => 0.25, // DirtyBrory: 6-shot .44 Magnum (+ 0.90s reload)
         33 => 0.95, // TankBro: heavy tank cannon (`fireDelay = 1.1`)
@@ -1539,7 +1538,6 @@ pub fn update_player(
                     16 | 42 => Vec2::new(player.facing * 270.0, 0.0), // Machete/knife
                     20 => Vec2::new(player.facing * 420.0, spread_next(&mut rng) * 0.8),
                     21 => Vec2::new(player.facing * 250.0 + player.vel.x * 0.4, 65.0),
-                    23 => Vec2::new(player.facing * 300.0, spread_next(&mut rng) * 0.6),
                     25 => Vec2::new(player.facing * 320.0, 0.0), // Suppressed PPK
                     29 => Vec2::new(player.facing * 340.0, 0.0), // Brofessional pistol
                     32 => Vec2::new(player.facing * 750.0, 0.0), // Dirty Brory .44
@@ -1607,8 +1605,8 @@ pub fn update_player(
             } else if def.id == 33 {
                 // Tank Bro heavy cannon recoil.
                 player.vel.x = (player.vel.x - player.facing * 110.0).clamp(-200.0, 200.0);
-            } else if matches!(def.id, 23 | 32) {
-                // Heavy shotgun / .44 Magnum kickback.
+            } else if def.id == 32 {
+                // Heavy .44 Magnum kickback.
                 player.vel.x = (player.vel.x - player.facing * 55.0).clamp(-180.0, 180.0);
             }
             emit_sfx(
@@ -1622,7 +1620,7 @@ pub fn update_player(
             // Brass shell casings for bullet/shotgun weapons.
             if matches!(
                 def.id,
-                0 | 3 | 20 | 22 | 23 | 25 | 27 | 29 | 32 | 37 | 40 | 41 | 47
+                0 | 3 | 20 | 22 | 25 | 27 | 29 | 32 | 37 | 40 | 41 | 47
             ) {
                 emit_vfx(
                     &mut fb.vfx,
@@ -1674,8 +1672,8 @@ pub fn update_player(
                         facing_left,
                     );
                 }
-            } else if matches!(def.id, 3 | 13 | 23 | 40) {
-                // Shotgun bros (`BrodellWalker`, `AshBrolliams`, `BroMax`, `Desperabro`):
+            } else if matches!(def.id, 3 | 13 | 40) {
+                // Shotgun bros (`BrodellWalker`, `AshBrolliams`, `Desperabro`):
                 // authentic 5-pellet cone!
                 let base_spd = if def.id == 40 { 360.0 } else { 300.0 };
                 for (spd_m, vy) in [

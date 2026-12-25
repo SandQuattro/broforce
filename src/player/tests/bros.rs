@@ -1300,35 +1300,9 @@ fn authentic_special_mechanics_turkey_boomerang_telefrag_rc_buggy_and_bond() {
         "Snake teleports directly to active hologram decoy (x={snake_x})"
     );
 
-    // 3. BroMax (23): Boomerang flies out, reverses, and is caught!
-    app.insert_resource(ActiveBroDef(bro_defs::BROS[23]));
-    app.world_mut().get_mut::<Player>(pe).unwrap().special_ammo = 3;
-    step_app(
-        &mut app,
-        PlayerInput {
-            special_just_pressed: true,
-            ..Default::default()
-        },
-    );
-    let mut saw_out = false;
-    let mut saw_return = false;
-    for _ in 0..80 {
-        step_app(&mut app, PlayerInput::default());
-        for b in app.world_mut().query::<&Bullet>().iter(app.world()) {
-            if b.def.class == "Boomerang" {
-                if b.vel.x > 0.0 {
-                    saw_out = true;
-                }
-                if b.vel.x < 0.0 {
-                    saw_return = true;
-                }
-            }
-        }
-    }
-    assert!(
-        saw_out && saw_return,
-        "BroMax boomerang flies out and returns"
-    );
+    // 3. BroMax (23) boomerang throw, apex hold, return, catch, and drop physics
+    // (`BroMax.cs:14-67`, `Boomerang.cs:111-161, 425-443`) are now covered by
+    // `bro_max_boomerang_catch_returns_ammo` and `bro_max_missed_boomerang_drops_behind_the_start`.
 
     // 4. SethBrondle (38): TeleFrag teleports hero forward & emits blast!
     app.insert_resource(ActiveBroDef(bro_defs::BROS[38]));
@@ -7479,6 +7453,7 @@ fn broheart_freedom_panics_mooks_for_six_point_seven_seconds() {
 #[test]
 fn clear_modes_resets_late_roster_state() {
     use crate::player::bros::bro_lee::{AirDash, BroLeeState};
+    use crate::player::bros::bro_max::BroMaxState;
     use crate::player::bros::broc_snipes::{AttackDir, BrocCombo, BrocSnipesState, DashState};
     use crate::player::bros::broden::BrodenState;
     use crate::player::bros::broheart::{BroheartState, ThrowStance};
@@ -7699,6 +7674,19 @@ fn clear_modes_resets_late_roster_state() {
             special_counter: 0.02,
             ammo_delay: 0.15,
         },
+        bro_max: BroMaxState {
+            shotgun: TollBroadState {
+                fire_delay: 0.35,
+                gun_frame: 5,
+                gun_counter: 0.02,
+                bullet_clear: Some([Vec2::new(65.0, 26.0), Vec2::new(79.0, 26.0)]),
+            },
+            throw_frame: Some(3),
+            throw_counter: 0.01,
+            grab_frame: Some(2),
+            grab_counter: 0.02,
+            caught: true,
+        },
         toll_broad: TollBroadState {
             fire_delay: 0.35,
             gun_frame: 5,
@@ -7710,6 +7698,7 @@ fn clear_modes_resets_late_roster_state() {
     buffs.clear_modes();
     assert_eq!(buffs.bronan, BronanState::default());
     assert_eq!(buffs.ripbro, RipbroState::default());
+    assert_eq!(buffs.bro_max, BroMaxState::default());
     assert_eq!(buffs.the_brode, TheBrodeState::default());
     assert_eq!(buffs.broheart, BroheartState::default());
     assert_eq!(buffs.broden, BrodenState::default());
@@ -9628,5 +9617,227 @@ fn toll_broad_cluster_throws_three_waves_of_fire() {
     assert!(
         (span - 0.4).abs() <= 0.05,
         "first and last wave must be 0.4 s apart (±0.05, waveDelay=0.2 x 2), got {span:.3} s ({child_spawns:?})"
+    );
+}
+
+#[test]
+fn bro_max_fires_dragon_breath() {
+    use std::collections::HashSet;
+
+    let mut app = bro_app(23);
+    run_for(&mut app, 0.05, PlayerInput::default());
+
+    let mut seen: HashSet<Entity> = HashSet::new();
+    let collect_new = |app: &mut App, seen: &mut HashSet<Entity>| -> Vec<Bullet> {
+        let mut q = app
+            .world_mut()
+            .query_filtered::<(Entity, &Bullet, &Sprite, Option<&Visibility>), Without<StrikeBox>>(
+            );
+        let mut fresh: Vec<(Entity, Bullet)> = q
+            .iter(app.world())
+            .filter(|(e, _, sp, vis)| {
+                sp.color.alpha() > 0.0
+                    && vis.is_none_or(|v| *v != Visibility::Hidden)
+                    && seen.insert(*e)
+            })
+            .map(|(e, b, _, _)| (e, b.clone()))
+            .collect();
+        fresh.sort_by_key(|(e, _)| e.index());
+        fresh.into_iter().map(|(_, b)| b).collect()
+    };
+
+    // BroMax inherits `TollBroad.UseFire` / `FireWeapon` (`BroMax.cs:3`, `TollBroad.cs:13-50`).
+    step_app(
+        &mut app,
+        PlayerInput {
+            fire_held: true,
+            fire_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let shot = collect_new(&mut app, &mut seen);
+    assert_eq!(
+        shot.len(),
+        5,
+        "BroMax Fire must spawn 5 visible dragon-breath bullets (TollBroad.cs:39-48), got {}",
+        shot.len()
+    );
+    let damages: Vec<i32> = shot.iter().map(|b| b.def.damage).collect();
+    assert_eq!(
+        damages,
+        vec![3, 5, 1, 5, 5],
+        "BroMax must share Toll Broad's exact dragon-breath damage list [3, 5, 1, 5, 5] (BroMax.cs:3, TollBroad.cs:39-48)"
+    );
+}
+
+#[test]
+fn bro_max_boomerang_catch_returns_ammo() {
+    let mut app = bro_app(23);
+    run_for(&mut app, 0.05, PlayerInput::default());
+
+    assert_eq!(
+        player_ammo(&mut app),
+        3,
+        "BroMax starts with 3 special ammo (BroMax prefab originalSpecialAmmo = 3)"
+    );
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+
+    let mut saw_thrown_ammo = false;
+    let mut saw_positive_vx = false;
+    let mut saw_negative_vx = false;
+    let mut caught_step: Option<usize> = None;
+
+    // Throw takes ~0.133 s (FL4), outbound 0.75 s, apex hold 2.0 s, return ~0.75 s (~3.65 s total).
+    for step in 1..=260 {
+        step_app(&mut app, PlayerInput::default());
+        let ammo = player_ammo(&mut app);
+        let mut active = false;
+        for b in app.world_mut().query::<&Bullet>().iter(app.world()) {
+            if b.def.class == "Boomerang" {
+                active = true;
+                if b.vel.x > 10.0 {
+                    saw_positive_vx = true;
+                }
+                if b.vel.x < -10.0 {
+                    saw_negative_vx = true;
+                }
+            }
+        }
+        if active && ammo == 2 {
+            saw_thrown_ammo = true;
+        }
+        if saw_negative_vx && !active {
+            caught_step = Some(step);
+            break;
+        }
+    }
+
+    assert!(
+        saw_thrown_ammo,
+        "ammo must drop from 3 to 2 when Boomerang spawns (BroMax.cs:19)"
+    );
+    assert!(
+        saw_positive_vx && saw_negative_vx,
+        "Boomerang vx must change sign from positive to negative (Boomerang.cs:126-140)"
+    );
+    assert!(
+        caught_step.is_some(),
+        "Boomerang must return and be caught by BroMax (Boomerang.cs:425-443)"
+    );
+
+    // One tick for `run_frame` to consume `caught` and restore ammo + start grab animation.
+    step_app(&mut app, PlayerInput::default());
+    assert_eq!(
+        player_ammo(&mut app),
+        3,
+        "catching Boomerang must restore ammo to 3 (BroMax.cs:31-33)"
+    );
+}
+
+#[test]
+fn bro_max_missed_boomerang_drops_behind_the_start() {
+    let mut app = bro_app(23);
+    // Add an elevated ledge on row 3 (y = 40..56, top 56) above cols 4..=6 (x = 56..104)
+    // so BroMax can jump up out of catch range (|dy| >= 14 from Y + 10) while the
+    // boomerang flies cleanly underneath at y = 23.
+    {
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        grid.cells[3][4..=6].fill(2);
+        let hp = TerrainHealth::from_grid(&grid);
+        app.insert_resource(hp);
+    }
+    run_for(&mut app, 0.05, PlayerInput::default());
+
+    // Run right past col 6 so there is room behind the throw for the 48 px drop threshold.
+    run_for(
+        &mut app,
+        0.65,
+        PlayerInput {
+            move_x: 1.0,
+            ..Default::default()
+        },
+    );
+    let (throw_feet, _, _) = player_state(&mut app);
+
+    // Throw boomerang right, then wait for FL7 throw completion.
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    run_for(&mut app, 0.25, PlayerInput::default());
+    assert_eq!(player_ammo(&mut app), 2, "ammo must be 2 after throw");
+
+    // Jump straight up clear of the ledge underside, then drift left onto the row-3 ledge.
+    step_app(
+        &mut app,
+        PlayerInput {
+            jump_held: true,
+            jump_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    run_for(
+        &mut app,
+        0.22,
+        PlayerInput {
+            jump_held: true,
+            ..Default::default()
+        },
+    );
+    run_for(
+        &mut app,
+        0.45,
+        PlayerInput {
+            move_x: -1.0,
+            ..Default::default()
+        },
+    );
+    let (ledge_feet, _, _) = player_state(&mut app);
+    assert!(
+        ledge_feet.y >= 55.0,
+        "hero must stand on the row-3 ledge (y=56) out of catch range, got y={:.1}",
+        ledge_feet.y
+    );
+
+    // Wait the remainder of 6.0 s total since throw: boomerang must drop behind
+    // start_x - 48, settle on the floor (y = 8 + heightOffGround 5 = 13), and never expire.
+    run_for(&mut app, 5.2, PlayerInput::default());
+
+    let mut q = app.world_mut().query::<(&Bullet, &Transform)>();
+    let boomerangs: Vec<(Vec2, Vec2)> = q
+        .iter(app.world())
+        .filter(|(b, _)| b.def.class == "Boomerang")
+        .map(|(b, tf)| (tf.translation.truncate(), b.vel))
+        .collect();
+    assert_eq!(
+        boomerangs.len(),
+        1,
+        "missed Boomerang must never expire and still exist after 6 s (Boomerang.cs:348-350)"
+    );
+    let (bpos, bvel) = boomerangs[0];
+    assert!(
+        bpos.x < throw_feet.x + 6.0 - 48.0,
+        "Boomerang must drop more than 48 px behind spawn x={:.1}, got x={:.1} (Boomerang.cs:76, 148-158)",
+        throw_feet.x + 6.0,
+        bpos.x
+    );
+    assert!(
+        (bpos.y - 13.0).abs() <= 2.0 && bvel.length() <= 2.0,
+        "Boomerang must rest on the floor (y ≈ 13.0, vel ≈ 0), got pos={bpos:?} vel={bvel:?} (Boomerang.cs:279-307)"
+    );
+    assert_eq!(
+        player_ammo(&mut app),
+        2,
+        "uncaught Boomerang must not restore ammo"
     );
 }
