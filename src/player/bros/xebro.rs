@@ -1111,7 +1111,7 @@ pub(crate) fn step_chakram(
             emit_vfx(vfx, VfxEvent::WhitePop { pos: next });
             cs.bounce_fx_cooldown = 0.05;
         }
-        emit_sfx(sfx, Sfx::TileBreakStone);
+        emit_sfx(sfx, Sfx::ChakramRicochet);
 
         if cs.returning_from_offscreen {
             cs.returning_from_offscreen = false;
@@ -1155,7 +1155,7 @@ pub(crate) fn step_chakram(
         let cdx = (pfeet.x - next.x).abs();
         let cdy = (pfeet.y + 10.0 - next.y).abs();
         if cdx < 9.0 && cdy < 14.0 {
-            emit_sfx(sfx, Sfx::Melee);
+            emit_sfx(sfx, Sfx::ChakramCatch);
             return ShotOutcome::Caught;
         }
     }

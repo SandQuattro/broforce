@@ -34,6 +34,7 @@ pub struct CutsceneState {
     pub timer: f32,
     pub bark_played: bool,
     pub bark_path: Option<&'static str>,
+    pub bro_id: usize,
 }
 
 #[derive(Resource)]
@@ -301,6 +302,7 @@ pub fn start_cutscene(
     state.timer = 0.0;
     state.bark_played = false;
     state.bark_path = intro.bark;
+    state.bro_id = id;
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -311,6 +313,7 @@ pub fn update_cutscene(
     input: Option<Res<PlayerInput>>,
     keys: Option<Res<ButtonInput<KeyCode>>>,
     asset_server: Option<Res<AssetServer>>,
+    bank: Option<Res<crate::audio::SoundBank>>,
     overlays: Query<Entity, With<CutsceneOverlay>>,
     mut parts: Query<(&CutscenePart, &mut Transform, Option<&mut Sprite>)>,
 ) {
@@ -321,13 +324,19 @@ pub fn update_cutscene(
     let t = state.timer;
 
     // Play the announcer's bro-name bark right as the red title slams onto screen.
-    if !state.bark_played
-        && t >= 0.42
-        && let (Some(bark), Some(assets)) = (state.bark_path, asset_server.as_deref())
-    {
-        state.bark_played = true;
-        let handle: Handle<AudioSource> = assets.load(format!("local/{bark}"));
-        commands.spawn((AudioPlayer::new(handle), PlaybackSettings::DESPAWN));
+    if !state.bark_played && t >= 0.42 {
+        let seed = (time.elapsed_secs() * 1000.0) as u32;
+        let handle: Option<Handle<AudioSource>> = bank
+            .as_deref()
+            .and_then(|b| b.announcer_clip_for_bro(state.bro_id, seed))
+            .or_else(|| {
+                let (bark, assets) = (state.bark_path?, asset_server.as_deref()?);
+                Some(assets.load(format!("local/{bark}")))
+            });
+        if let Some(handle) = handle {
+            state.bark_played = true;
+            commands.spawn((AudioPlayer::new(handle), PlaybackSettings::DESPAWN));
+        }
     }
 
     // Allow player skip after a short 0.45 s lock so accidental taps never eat it.
@@ -466,6 +475,7 @@ mod tests {
             timer: 0.0,
             bark_played: false,
             bark_path: None,
+            bro_id: 0,
         });
         app.insert_resource(PlayerInput::default());
         app.add_systems(Update, update_cutscene);

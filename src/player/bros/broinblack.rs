@@ -231,7 +231,7 @@ pub(crate) fn fire_neuraliser(
         feet.x + dir * NEURALISER_OFFSET_X,
         feet.y + NEURALISER_OFFSET_Y,
     );
-    emit_sfx(&mut fb.sfx, Sfx::Melee);
+    emit_sfx(&mut fb.sfx, Sfx::Neuraliser);
     if let Some(fl) = fb.flash.as_deref_mut() {
         fl.timer = fl.timer.max(0.06);
     }

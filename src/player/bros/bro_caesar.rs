@@ -355,7 +355,7 @@ fn fire_weapon(ctx: &mut BroCtx, recoil: f32, during_special: bool) {
         ctx.player.vel.y += (3.0 * recoil).clamp(3.0, 16.0);
     }
 
-    emit_sfx(&mut ctx.fb.sfx, Sfx::Rifle);
+    emit_sfx(&mut ctx.fb.sfx, Sfx::BroPrimary);
     emit_vfx(
         &mut ctx.fb.vfx,
         VfxEvent::MuzzleFlash {

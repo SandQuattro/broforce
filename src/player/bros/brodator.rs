@@ -355,7 +355,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
             stuck_victim: None,
             just_stuck_at: None,
         });
-        emit_sfx(&mut ctx.fb.sfx, Sfx::Melee);
+        emit_sfx(&mut ctx.fb.sfx, Sfx::BroPrimary);
         emit_vfx(
             &mut ctx.fb.vfx,
             VfxEvent::MuzzleFlash {
@@ -391,7 +391,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
     st.charge_time = 0.0;
     st.forget_mooks_pending = true;
     st.start_scan_pending = true;
-    emit_sfx(&mut ctx.fb.sfx, Sfx::Electric);
+    emit_sfx(&mut ctx.fb.sfx, Sfx::BroSpecial);
     emit_vfx(
         &mut ctx.fb.vfx,
         VfxEvent::WhitePop {

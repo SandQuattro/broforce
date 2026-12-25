@@ -6,6 +6,8 @@
 //! little-endian u32 height, then top-down RGBA8 pixels.
 
 #[allow(dead_code)]
+pub mod bro_audio;
+#[allow(dead_code)]
 pub mod bro_defs;
 #[allow(dead_code)]
 pub mod bro_intros;

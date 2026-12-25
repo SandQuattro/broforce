@@ -350,7 +350,7 @@ fn spawn_tank_shell(
         },
         Transform::from_xyz(pos.x, pos.y, Z_BULLET),
     ));
-    emit_sfx(sfx, Sfx::Cannon);
+    emit_sfx(sfx, Sfx::TankCannon);
     emit_vfx(vfx, VfxEvent::MuzzleFlash { pos, facing: dir });
 }
 
@@ -408,7 +408,7 @@ fn spawn_tank_cannon(
         },
         Transform::from_xyz(pos.x, pos.y, Z_BULLET),
     ));
-    emit_sfx(sfx, Sfx::Rocket);
+    emit_sfx(sfx, Sfx::TankCannon);
     emit_vfx(vfx, VfxEvent::MuzzleFlash { pos, facing: dir });
 }
 

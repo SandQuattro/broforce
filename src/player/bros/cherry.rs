@@ -576,7 +576,7 @@ fn use_fire(ctx: &mut BroCtx) {
         }
     }
 
-    emit_sfx(&mut ctx.fb.sfx, Sfx::Rifle);
+    emit_sfx(&mut ctx.fb.sfx, Sfx::BroPrimary);
     emit_vfx(
         &mut ctx.fb.vfx,
         VfxEvent::MuzzleFlash {

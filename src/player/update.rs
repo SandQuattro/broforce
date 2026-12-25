@@ -1413,14 +1413,15 @@ pub fn update_player(
                 player.vel.x = (player.vel.x - player.facing * 185.0).clamp(-260.0, 260.0);
                 player.grounded = false;
             }
-            emit_sfx(
-                &mut fb.sfx,
-                if def.id == 14 {
-                    Sfx::Melee
-                } else {
-                    weapon_sfx(pdef.class, def.id)
-                },
-            );
+            let shot_sfx = if def.id == 14 {
+                Sfx::Melee
+            } else {
+                match weapon_sfx(pdef.class, def.id) {
+                    Sfx::Rifle => Sfx::BroPrimary,
+                    other => other,
+                }
+            };
+            emit_sfx(&mut fb.sfx, shot_sfx);
             // Brass shell casings for bullet/shotgun weapons.
             if matches!(def.id, 0 | 3) {
                 emit_vfx(

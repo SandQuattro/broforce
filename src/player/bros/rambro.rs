@@ -143,7 +143,7 @@ pub(crate) fn fire_m60(
         dir < 0.0,
     );
 
-    emit_sfx(&mut fb.sfx, Sfx::Rifle);
+    emit_sfx(&mut fb.sfx, Sfx::BroPrimary);
     emit_vfx(
         &mut fb.vfx,
         VfxEvent::RambroShellCasing {

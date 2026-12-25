@@ -805,10 +805,12 @@ pub fn update_checkpoints(
             cp.anim_time = 0.0;
             player.spawn = cp.cell;
             emit_sfx(&mut sfx, Sfx::Checkpoint);
-            if cp.is_final
-                && let Some(ext) = extraction.as_deref_mut()
-            {
-                ext.call(cp.cell, world_size);
+            if cp.is_final {
+                if let Some(ext) = extraction.as_deref_mut() {
+                    ext.call(cp.cell, world_size);
+                }
+            } else {
+                emit_sfx(&mut sfx, Sfx::AnnouncerEncouragement);
             }
         }
     }
@@ -1204,7 +1206,7 @@ pub fn resolve_doodad_hits(
                         } else {
                             -mook.facing
                         };
-                        emit_sfx(&mut sfx, Sfx::MookAlert);
+                        emit_sfx(&mut sfx, Sfx::MookPanic);
                         emit_vfx(
                             &mut vfx,
                             VfxEvent::FlamePuff {
@@ -1919,7 +1921,7 @@ pub fn update_mooks(
                 ex.burning = 2.2;
                 ex.panic = 2.2;
                 ex.panic_dir = -mook.facing;
-                emit_sfx(&mut sfx, Sfx::MookAlert);
+                emit_sfx(&mut sfx, Sfx::MookPanic);
             }
         }
 
@@ -2198,6 +2200,7 @@ pub fn update_mooks(
                 if !panicking && !burning {
                     ex.panic = ex.panic.max(1.6);
                     ex.panic_dir = mook.facing;
+                    emit_sfx(&mut sfx, Sfx::MookPanic);
                     emit_vfx(
                         &mut vfx,
                         VfxEvent::AlertBubble {
@@ -2726,10 +2729,13 @@ pub fn update_rescue(
                     if play_intro
                         && let Some(slot) = seen_intros.0.get_mut(next.id)
                         && !*slot
-                        && crate::assets::bro_intros::by_id(next.id).is_some()
                     {
                         *slot = true;
-                        cutscene_queue.0 = Some(next.id);
+                        if crate::assets::bro_intros::by_id(next.id).is_some() {
+                            cutscene_queue.0 = Some(next.id);
+                        } else {
+                            emit_sfx(&mut sfx, Sfx::AnnouncerBro);
+                        }
                     }
                 }
             }
@@ -3005,11 +3011,15 @@ pub fn apply_explosions(
                 && let Some(ex) = extra.as_deref_mut()
             {
                 // Shockwave outside lethal radius panics (and ignites close) Mooks!
+                let was_panicked = ex.panic > 0.0 || ex.burning > 0.0;
                 let away = if mpos.x >= boom.pos.x { 1.0 } else { -1.0 };
                 ex.panic = ex.panic.max(2.4);
                 ex.panic_dir = away;
                 if (boom.radius >= 32.0 || is_noisy) && dist <= boom.radius * 1.45 {
                     ex.burning = ex.burning.max(2.2);
+                }
+                if !was_panicked {
+                    emit_sfx(&mut sfx, Sfx::MookPanic);
                 }
                 emit_vfx(
                     &mut vfx,
@@ -3569,10 +3579,14 @@ pub fn update_fire_patches(
                 if mtf.translation.truncate().distance(surface_pos) <= 18.0
                     && let Some(ex) = extra.as_deref_mut()
                 {
+                    let was_burning = ex.burning > 0.0;
                     ex.burning = ex.burning.max(2.2);
                     ex.panic = ex.panic.max(2.0);
                     if ex.panic_dir == 0.0 {
                         ex.panic_dir = if mook.facing >= 0.0 { 1.0 } else { -1.0 };
+                    }
+                    if !was_burning {
+                        emit_sfx(&mut sfx, Sfx::MookPanic);
                     }
                 }
             }

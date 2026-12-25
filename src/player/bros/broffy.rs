@@ -649,7 +649,7 @@ pub(crate) fn run_dead(ctx: &mut BroCtx) {
         ctx.player.vel.y = REVIVE_VY;
         ctx.player.grounded = false;
         let fx_pos = ctx.pos + Vec2::new(0.0, 10.0);
-        emit_sfx(&mut ctx.fb.sfx, Sfx::Rescue);
+        emit_sfx(&mut ctx.fb.sfx, Sfx::BroffyResuscitate);
         emit_vfx(&mut ctx.fb.vfx, VfxEvent::WhitePop { pos: fx_pos });
         emit_vfx(&mut ctx.fb.vfx, VfxEvent::ElectricSparks { pos: fx_pos });
         return;

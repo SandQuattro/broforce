@@ -176,7 +176,7 @@ pub(crate) fn fire_dual_pistols(
         Vec2::new(dir * PRIMARY_SPEED, vy),
         PRIMARY_DAMAGE,
     );
-    emit_sfx(&mut fb.sfx, Sfx::Rifle);
+    emit_sfx(&mut fb.sfx, Sfx::BroPrimary);
     emit_vfx(
         &mut fb.vfx,
         VfxEvent::MuzzleFlash {
@@ -830,7 +830,7 @@ pub fn update_boondock_companions(
                 Vec2::new(comp.facing * PRIMARY_SPEED, vy),
                 dmg,
             );
-            emit_sfx(&mut env.sfx, Sfx::Rifle);
+            emit_sfx(&mut env.sfx, Sfx::BroPrimary);
             emit_vfx(
                 &mut env.vfx,
                 VfxEvent::MuzzleFlash {

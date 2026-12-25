@@ -358,7 +358,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
             b.double_bro_seven.gun_frame = 3;
             b.double_bro_seven.gun_counter = 0.0;
         }
-        emit_sfx(&mut ctx.fb.sfx, Sfx::Rifle);
+        emit_sfx(&mut ctx.fb.sfx, Sfx::BroPrimary);
         emit_vfx(
             &mut ctx.fb.vfx,
             VfxEvent::MuzzleFlash {
@@ -825,7 +825,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
                     st.laser_sfx_timer -= ctx.t;
                     if st.laser_sfx_timer <= 0.0 {
                         st.laser_sfx_timer = 0.14;
-                        emit_sfx(&mut ctx.fb.sfx, Sfx::Electric);
+                        emit_sfx(&mut ctx.fb.sfx, Sfx::LaserBeam);
                     }
                     st.laser_speed += LASER_ACCEL * ctx.t;
                     let next_angle = st.laser_angle - st.laser_speed * ctx.t;

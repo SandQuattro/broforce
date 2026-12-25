@@ -1,0 +1,450 @@
+#!/usr/bin/env python3
+"""Extract complete original Broforce audio banks (per-bro SoundHolder +
+SoundHolderVoice, SoundHolderAnnouncer for all 48 bros + announcer events,
+multi-variant world SFX, and signature special SFX) into `assets/local/audio/bank/`
+and generate `src/assets/bro_audio.rs`.
+
+All AudioClips are extracted from `/Applications/Broforce.app` (gitignored).
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import extract_bro_defs as D  # noqa: E402
+import extract_broforce_assets as A  # noqa: E402
+import extract_level1_prefabs as E  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT_DIR = ROOT / "assets" / "local" / "audio" / "bank"
+RS_OUT = ROOT / "src" / "assets" / "bro_audio.rs"
+
+# Maps our 48-bro IDs (0..=47) to their SoundHolderAnnouncer field name.
+# The 6 bros added after the CAB announcer snapshot (35..=40) fall back to their
+# direct AudioClip names in sharedsounds.assetbundle below.
+ANNOUNCER_FIELDS: dict[int, str] = {
+    0: "Rambro",
+    1: "Brommando",
+    2: "BaBroracus",
+    3: "BrodellWalker",
+    4: "BroHard",
+    5: "McBrover",
+    6: "Blade",
+    7: "BroDredd",
+    8: "Brononymous",
+    9: "SnakeBroSkin",
+    10: "Brominator",
+    11: "Brobocop",
+    12: "IndianaBrones",
+    13: "AshBrolliams",
+    14: "Nebro",
+    15: "BoondockBros",
+    16: "Brochete",
+    17: "BronanTheBrobarian",
+    18: "EllenRipbro",
+    19: "TimeCopVanDamme",
+    20: "BroniversalSoldier",
+    21: "ColJamesBroddock",
+    22: "CherryBroling",
+    23: "MadMaxBrotansky",
+    24: "TheBrode",
+    25: "DoubleBroSeven",
+    26: "Predabro",
+    27: "TheBrocketeer",
+    28: "BroHeart",
+    29: "TheBrofessional",
+    30: "Broden",
+    31: "TheBrolander",
+    32: "DirtyBrory",
+    33: "TankBro",
+    34: "BroLee",
+    41: "BroneyRoss",
+    42: "LeeBroxmas",
+    43: "BronnarJensen",
+    44: "HaleTheBro",
+    45: "Broc",
+    46: "TollBroad",
+    47: "TrentBroser",
+}
+
+ANNOUNCER_DIRECT_CLIPS: dict[int, list[str]] = {
+    35: ["Xebro Warrior Princess2"],
+    36: ["Demolition Bro1"],
+    37: ["Burt Brommer1"],
+    38: ["Seth Brondle2"],
+    39: ["Broffy Vampire Slayer1"],
+    40: ["Desperabro3"],
+}
+
+# Female Expendabro/TankBro fallback voice when SoundHolderVoice is unset on prefab.
+FEMALE_VOICE_IDS = {18, 22, 24, 33, 35, 39, 46}
+
+# World & signature SFX clip lists (deduplicated into the same bank).
+EXTRA_BANKS: dict[str, list[str]] = {
+    "ANNOUNCER_BROFORCE": ["BROFORCE no guitar"],
+    "WORLD_EXPLOSION": [
+        "ExplosionBig1_Slow_Short_Violent",
+        "ExplosionMediumBig1_Short",
+        "ExplosionBigFadeSlow1",
+        "ExplosionBigFadeSlow2",
+    ],
+    "WORLD_MOOK_DEATH": [
+        "Medium Mook Death",
+        "Medium Mook Death2",
+        "Medium Mook Death3",
+        "Medium Mook Death4",
+        "Medium Mook Death5",
+        "Medium Mook Death6",
+    ],
+    "WORLD_MOOK_ALERT": [
+        "Medium Mook Huh",
+        "Medium Mook Huh2",
+        "Medium Mook Huh3",
+        "Medium Mook Huh4",
+        "Medium Mook Huh5",
+        "Medium Mook Huh6",
+    ],
+    "WORLD_GIB_SPLAT": [
+        "Blood_Splat_Gib01_Short",
+        "Blood_Splat_Gib09_Short",
+        "Blood_Splat_Gib13_Short",
+        "Blood_Splat_Gib18_Short",
+    ],
+    "WORLD_DIRT_BREAK": [
+        "SandBreak1_Shorter",
+        "SandBreak2_Low_Shorter",
+        "SandBreak4_Shorter_Soft",
+        "SandBreak6_Puff_Short",
+        "SandBreak8_Puff_Soft",
+    ],
+    "WORLD_WOOD_BREAK": [
+        "Hit_SwordStabWood_Rumble1_Short",
+        "Hit_SwordStabWood_Rumble2_Short",
+    ],
+    "WORLD_STONE_BREAK": [
+        "BrounceStone3_Metal2_Short",
+        "BrounceStone3_Metal2",
+        "BrounceStone3",
+    ],
+    "WORLD_SATAN_LAUGH": [
+        "Beefy Satan Laugh2",
+        "Beefy Satan Laugh3",
+        "Beefy Satan Laugh4",
+    ],
+    "WORLD_SATAN_DEATH": [
+        "Beefy Satan Death1",
+        "Beefy Satan Death2",
+        "Beefy Satan Death4",
+        "Beefy Satan Death5",
+    ],
+    "WORLD_GRENADE_BOUNCE": [
+        "MetalGrenadeBounce1_low",
+        "MetalGrenadeBounce2_low",
+    ],
+    "WORLD_MOOK_PANIC": [
+        "Heavy Mook Panic Scream1",
+        "Heavy Mook Panic Scream2",
+        "Heavy Mook Panic Scream3",
+        "Heavy Mook Panic Scream4",
+    ],
+    "SIG_NEURALISER": ["Neuraliser"],
+    "SIG_HOLO_ACTIVATE": ["BF_Snake_Holo_Activate"],
+    "SIG_HOLO_TELEPORT": ["BF_Snake_Holo_Teleport"],
+    "SIG_MARIACHI_JINGLE": ["Desperabro_-_Band_Jingle_v1-01"],
+    "SIG_GUITAR_MELEE": [
+        "Desperabro_GuitarMelee_B_01",
+        "Desperabro_GuitarMelee_B_02",
+        "Desperabro_GuitarMelee_B_03",
+        "Desperabro_GuitarMelee_B_04",
+    ],
+    "SIG_HOLY_WATER_SMASH": [
+        "Broffy - Holy water bottle Smash -01",
+        "Broffy - Holy water bottle Smash -02",
+        "Broffy - Holy water bottle Smash -03",
+        "Broffy - Holy water bottle Smash -04",
+    ],
+    "SIG_BROFFY_RESUSCITATE": ["Broffy_-_Resuscitate"],
+    "SIG_AIR_FREEZE": [
+        "DemolitionBro_AirFreeze_B_01",
+        "DemolitionBro_AirFreeze_B_02",
+        "DemolitionBro_AirFreeze_B_03",
+        "DemolitionBro_AirFreeze_B_04",
+    ],
+    "SIG_CHAKRAM_RICOCHET": [
+        "Xebro_Chakram_Ricochet_02_Short",
+        "Xebro_Chakram_Ricochet_05_Short",
+        "Xebro_Chakram_Ricochet_07_Short",
+        "Xebro_Chakram_Ricochet_11_Short",
+        "Xebro_Chakram_Ricochet_13_Short",
+    ],
+    "SIG_CHAKRAM_CATCH": ["Xebro_Chakram_Catch_01"],
+    "SIG_LASER_BEAM": ["LaserBeam_Loop46_Start1second"],
+    "SIG_TANK_CANNON": ["Cannon1", "Cannon2"],
+    "SIG_TELEPORT_ZAP": ["LaserRifle_Shot04"],
+    "SIG_FOCUS_BREATH": [
+        "Burt Brommer Focus Breath (Stereo)",
+        "Burt Brommer Focus Breath (Stereo)2",
+        "Burt Brommer Focus Breath (Stereo)3",
+    ],
+}
+
+ANNOUNCER_EVENT_FIELDS: dict[str, str] = {
+    "ANNOUNCER_CHOOSE_BRO": "chooseYourBro",
+    "ANNOUNCER_GO": "go",
+    "ANNOUNCER_GO_DESPERATE": "goDesperate",
+    "ANNOUNCER_MISSION_FAILED": "missionFailed",
+    "ANNOUNCER_MISSION_FAILED_DESPERATE": "missionFailedDesperate",
+    "ANNOUNCER_CELEBRATION": "celebration",
+    "ANNOUNCER_ENCOURAGEMENT": "encouragement",
+    "ANNOUNCER_SATAN_LAUGH": "satanLaugh",
+}
+
+
+def slugify(name: str) -> str:
+    s = re.sub(r"[^a-zA-Z0-9]+", "_", name.strip()).strip("_").lower()
+    return s or "clip"
+
+
+def resolve_clip_list(src, tree: dict, field: str, limit: int = 8) -> list[str]:
+    out: list[str] = []
+    seen: set[str] = set()
+    for ptr in tree.get(field, []) or []:
+        c = E.R.resolve(src, ptr)
+        if c is not None and c.type.name == "AudioClip":
+            nm = c.peek_name()
+            if nm and nm not in seen:
+                seen.add(nm)
+                out.append(nm)
+                if len(out) >= limit:
+                    break
+    return out
+
+
+def find_announcer() -> tuple[object | None, dict]:
+    for obj in E.R.env.objects:
+        if obj.type.name != "MonoBehaviour":
+            continue
+        try:
+            tt = obj.read_typetree()
+        except Exception:
+            continue
+        if "missionFailed" in tt and "Rambro" in tt and "celebration" in tt:
+            return obj, tt
+    return None, {}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Extract complete Broforce audio bank")
+    parser.add_argument("--force", action="store_true", help="Overwrite existing WAV files")
+    args = parser.parse_args()
+
+    # Build AudioClip object map across all loaded StreamingAssets.
+    clip_objs: dict[str, object] = {}
+    for obj in E.R.env.objects:
+        if obj.type.name == "AudioClip":
+            nm = obj.peek_name()
+            if nm and nm not in clip_objs:
+                clip_objs[nm] = obj
+
+    prefabs = D.find_prefabs()
+    ann_obj, ann_tt = find_announcer()
+    if ann_obj is None:
+        raise RuntimeError("SoundHolderAnnouncer not found in StreamingAssets")
+
+    # Gather canonical Male (Rambro) & Female (Broffy) SoundHolderVoice fallbacks
+    # for the few prefabs (Expendabros 41..=47) whose prefab omits soundHolderVoice.
+    def read_voice_bank(body_name: str) -> dict[str, list[str]]:
+        mb, ct = prefabs[body_name]
+        shv = E.R.resolve(mb, ct.get("soundHolderVoice"))
+        if shv is None:
+            return {}
+        shv_tt = shv.read_typetree()
+        return {
+            "death": resolve_clip_list(shv, shv_tt, "deaths", limit=4),
+            "effort": resolve_clip_list(shv, shv_tt, "effortGrunt", limit=4),
+            "yeah": resolve_clip_list(shv, shv_tt, "yeahs", limit=4),
+            "melee": resolve_clip_list(shv, shv_tt, "meleeGrunt", limit=4),
+            "throw": resolve_clip_list(shv, shv_tt, "throwLightGrunt", limit=4),
+        }
+
+    male_voice = read_voice_bank(A.BRO_SHEETS[0][0])
+    female_voice = read_voice_bank(A.BRO_SHEETS[39][0])
+
+    # Collect every needed clip name + per-bro structures.
+    needed: dict[str, int] = {}
+    ordered_clips: list[str] = []
+
+    def intern(names: list[str]) -> list[int]:
+        idxs: list[int] = []
+        for nm in names:
+            if nm not in clip_objs:
+                continue
+            if nm not in needed:
+                needed[nm] = len(ordered_clips)
+                ordered_clips.append(nm)
+            idx = needed[nm]
+            if idx not in idxs:
+                idxs.append(idx)
+        return idxs
+
+    bro_rows: list[dict[str, list[int]]] = []
+    for idx, (body_name, _, _) in enumerate(A.BRO_SHEETS):
+        mb, ct = prefabs[body_name]
+        sh = E.R.resolve(mb, ct.get("soundHolder"))
+        sh_tt = sh.read_typetree() if sh else {}
+        voice = read_voice_bank(body_name)
+        fallback = female_voice if idx in FEMALE_VOICE_IDS else male_voice
+
+        attack = resolve_clip_list(sh, sh_tt, "attackSounds", limit=5) if sh else []
+        special = (
+            resolve_clip_list(sh, sh_tt, "specialAttackSounds", limit=4)
+            or resolve_clip_list(sh, sh_tt, "specialSounds", limit=4)
+            if sh
+            else []
+        )
+        special2 = resolve_clip_list(sh, sh_tt, "special2Sounds", limit=4) if sh else []
+        melee = (
+            resolve_clip_list(sh, sh_tt, "meleeHitSound", limit=4)
+            or voice.get("melee")
+            or fallback.get("melee", [])
+            if sh
+            else fallback.get("melee", [])
+        )
+        miss = resolve_clip_list(sh, sh_tt, "missSounds", limit=4) if sh else []
+        dash = resolve_clip_list(sh, sh_tt, "dashSounds", limit=4) if sh else []
+        throw = (
+            resolve_clip_list(sh, sh_tt, "throwSounds", limit=4)
+            or voice.get("throw")
+            or fallback.get("throw", [])
+            if sh
+            else fallback.get("throw", [])
+        )
+        defend = resolve_clip_list(sh, sh_tt, "defendSounds", limit=4) if sh else []
+        death = voice.get("death") or fallback.get("death", [])
+        effort = voice.get("effort") or fallback.get("effort", [])
+        yeah = voice.get("yeah") or fallback.get("yeah", [])
+
+        if idx in ANNOUNCER_FIELDS:
+            ann_names = resolve_clip_list(ann_obj, ann_tt, ANNOUNCER_FIELDS[idx], limit=6)
+        else:
+            ann_names = ANNOUNCER_DIRECT_CLIPS.get(idx, [])
+
+        bro_rows.append(
+            {
+                "attack": intern(attack),
+                "special": intern(special),
+                "special2": intern(special2),
+                "melee": intern(melee),
+                "miss": intern(miss),
+                "dash": intern(dash),
+                "throw": intern(throw),
+                "defend": intern(defend),
+                "death": intern(death),
+                "effort": intern(effort),
+                "yeah": intern(yeah),
+                "announcer": intern(ann_names),
+            }
+        )
+
+    event_banks: dict[str, list[int]] = {}
+    for const_name, field in ANNOUNCER_EVENT_FIELDS.items():
+        event_banks[const_name] = intern(resolve_clip_list(ann_obj, ann_tt, field, limit=12))
+    for const_name, names in EXTRA_BANKS.items():
+        event_banks[const_name] = intern(names)
+
+    # Extract deduplicated WAVs into assets/local/audio/bank/<slug>.wav.
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    used_slugs: dict[str, str] = {}
+    clip_paths: list[str] = []
+    written = 0
+    reused = 0
+    for nm in ordered_clips:
+        base = slugify(nm)
+        slug = base
+        n = 2
+        while slug in used_slugs and used_slugs[slug] != nm:
+            slug = f"{base}_{n}"
+            n += 1
+        used_slugs[slug] = nm
+        rel = f"local/audio/bank/{slug}.wav"
+        out_path = OUT_DIR / f"{slug}.wav"
+        clip_paths.append(rel)
+        if out_path.exists() and out_path.stat().st_size > 0 and not args.force:
+            reused += 1
+            continue
+        d = clip_objs[nm].read()
+        samples = d.samples
+        if not samples:
+            raise RuntimeError(f"AudioClip {nm!r} decoded to empty samples")
+        out_path.write_bytes(next(iter(samples.values())))
+        written += 1
+
+    # Emit generated Rust table src/assets/bro_audio.rs.
+    def fmt_slice(idxs: list[int]) -> str:
+        return "&[" + ", ".join(str(i) for i in idxs) + "]"
+
+    lines: list[str] = [
+        "//! Generated by `scripts/extract_audio_bank.py`. Do not edit by hand.",
+        "",
+        "#[derive(Debug, Clone, Copy)]",
+        "pub struct BroSoundDef {",
+        "    pub attack: &'static [u16],",
+        "    pub special: &'static [u16],",
+        "    pub special2: &'static [u16],",
+        "    pub melee: &'static [u16],",
+        "    pub miss: &'static [u16],",
+        "    pub dash: &'static [u16],",
+        "    pub throw: &'static [u16],",
+        "    pub defend: &'static [u16],",
+        "    pub death: &'static [u16],",
+        "    pub effort: &'static [u16],",
+        "    pub yeah: &'static [u16],",
+        "    pub announcer: &'static [u16],",
+        "}",
+        "",
+        "pub const ALL_CLIPS: &[&str] = &[",
+    ]
+    for rel in clip_paths:
+        lines.append(f'    "{rel}",')
+    lines.append("];")
+    lines.append("")
+    lines.append("pub const BRO_AUDIO: [BroSoundDef; 48] = [")
+    for idx, row in enumerate(bro_rows):
+        lines.append(f"    // id = {idx}")
+        lines.append("    BroSoundDef {")
+        for field in (
+            "attack",
+            "special",
+            "special2",
+            "melee",
+            "miss",
+            "dash",
+            "throw",
+            "defend",
+            "death",
+            "effort",
+            "yeah",
+            "announcer",
+        ):
+            lines.append(f"        {field}: {fmt_slice(row[field])},")
+        lines.append("    },")
+    lines.append("];")
+    lines.append("")
+    for const_name in sorted(event_banks):
+        lines.append(f"pub const {const_name}: &[u16] = {fmt_slice(event_banks[const_name])};")
+    lines.append("")
+
+    RS_OUT.write_text("\n".join(lines))
+    empty_ann = [i for i, r in enumerate(bro_rows) if not r["announcer"]]
+    print(
+        f"Extracted {len(clip_paths)} unique WAVs ({written} written, {reused} cached) -> {OUT_DIR}"
+    )
+    print(f"Wrote {RS_OUT} (48 bros, empty announcer ids: {empty_ann})")
+
+
+if __name__ == "__main__":
+    main()

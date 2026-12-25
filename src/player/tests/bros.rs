@@ -10825,8 +10825,8 @@ fn trent_broser_fires_fast_penetrating_rounds() {
         "TrentBroser.UseFire must add 0.05 camera shake (TrentBroser.cs:17), got {peak_shake}"
     );
     assert!(
-        all_sfx.contains(&Sfx::Rifle),
-        "TrentBroser.UseFire must emit Sfx::Rifle (TrentBroser.cs:15)"
+        all_sfx.contains(&Sfx::BroPrimary),
+        "TrentBroser.UseFire must emit Sfx::BroPrimary (TrentBroser.cs:15)"
     );
     assert!(
         all_vfx

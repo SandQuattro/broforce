@@ -1349,6 +1349,7 @@ pub fn update_grenades(
                     g.vel.x *= -0.6;
                     g.vel.y *= 0.8;
                     next.x = prev.x;
+                    emit_sfx(&mut sfx, Sfx::GrenadeBounce);
                 }
                 let hit_y = collides_solid_centered(&grid, Vec2::new(next.x, next.y), GRENADE_HALF);
                 if hit_y {
@@ -1356,6 +1357,7 @@ pub fn update_grenades(
                     if g.vel.y > 0.0 {
                         g.vel.y *= -0.4;
                         g.vel.x *= 0.8;
+                        emit_sfx(&mut sfx, Sfx::GrenadeBounce);
                     } else {
                         detonate = true;
                     }
@@ -1420,13 +1422,16 @@ pub fn update_grenades(
                         }
                     }
                     _ => {
+                        let mut bounced = false;
                         if hit_x {
                             g.vel.x = -g.vel.x * 0.4;
                             next.x = prev.x;
+                            bounced = g.vel.x.abs() > 15.0;
                         }
                         let hit_y =
                             collides_solid_centered(&grid, Vec2::new(next.x, next.y), GRENADE_HALF);
                         if hit_y {
+                            let impact_vy = g.vel.y.abs();
                             g.vel.y = -g.vel.y * 0.4;
                             if def.class == "SachelPackTurkey" {
                                 g.vel.x *= 0.65;
@@ -1442,6 +1447,12 @@ pub fn update_grenades(
                                 }
                             }
                             next.y = prev.y;
+                            if impact_vy > 30.0 {
+                                bounced = true;
+                            }
+                        }
+                        if bounced {
+                            emit_sfx(&mut sfx, Sfx::GrenadeBounce);
                         }
                     }
                 }
@@ -1659,8 +1670,7 @@ pub fn update_grenades(
                     next + Vec2::new(0.0, 1.0),
                     super::bros::flame_wall::WallDir::Any,
                 );
-                emit_sfx(&mut sfx, Sfx::TileBreakWood);
-                emit_sfx(&mut sfx, Sfx::Electric);
+                emit_sfx(&mut sfx, Sfx::HolyWaterSmash);
                 emit_vfx(&mut vfx, VfxEvent::WhitePop { pos: next });
                 emit_vfx(&mut vfx, VfxEvent::ElectricSparks { pos: next });
                 commands.entity(entity).try_despawn();
@@ -1695,7 +1705,7 @@ pub fn update_grenades(
                 if let Some(sh) = screen_fx.1.as_deref_mut() {
                     sh.add(0.4);
                 }
-                emit_sfx(&mut sfx, Sfx::Electric);
+                emit_sfx(&mut sfx, Sfx::AirFreeze);
                 emit_vfx(&mut vfx, VfxEvent::FreezeSpreadPuff { pos: next });
                 commands.entity(entity).try_despawn();
                 continue;

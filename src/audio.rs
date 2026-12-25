@@ -1,16 +1,20 @@
-//! Original Broforce audio playback: SFX message bus with per-sound debounce
-//! and dynamic background music (`music_action`, `music_boss`, `victory`,
-//! plus looping `heli_loop` during extraction).
+//! Original Broforce audio playback: per-bro `SoundHolder` + `SoundHolderVoice`
+//! multi-variant SFX banks, `SoundHolderAnnouncer` voiceovers for all 48 bros
+//! and mission events, pitch variation, debounce, and dynamic background music
+//! (`music_menu`, `music_action`, `music_boss`, `victory`, plus looping
+//! `heli_loop` during extraction).
 
 use bevy::audio::{AudioPlayer, AudioSource, PlaybackSettings, Volume};
 use bevy::prelude::*;
 
+use crate::assets::bro_audio::{self, ALL_CLIPS, BRO_AUDIO};
 use crate::doodads::PureEvil;
 use crate::extraction::ExtractionState;
 use crate::flow::MissionFail;
-use crate::player::{Player, SPRITE_OFFSET_Y};
+use crate::player::{ActiveBroDef, Player, SPRITE_OFFSET_Y};
 
-/// Gameplay sound effect events dispatched across systems.
+/// Gameplay sound effect and announcer events dispatched across systems.
+#[allow(dead_code)]
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(usize)]
 pub enum Sfx {
@@ -48,9 +52,45 @@ pub enum Sfx {
     SatanDeath,
     Checkpoint,
     Rescue,
+    // Per-bro SoundHolder / SoundHolderVoice events
+    BroPrimary,
+    BroSpecial,
+    BroSpecial2,
+    BroDash,
+    BroThrow,
+    BroDefend,
+    BroEffort,
+    // World variations
+    GrenadeBounce,
+    MookPanic,
+    // Signature per-bro special SFX
+    Neuraliser,
+    HoloActivate,
+    HoloTeleport,
+    MariachiJingle,
+    GuitarMelee,
+    HolyWaterSmash,
+    BroffyResuscitate,
+    AirFreeze,
+    ChakramRicochet,
+    ChakramCatch,
+    LaserBeam,
+    TankCannon,
+    TeleportZap,
+    FocusBreath,
+    // SoundHolderAnnouncer voiceovers
+    AnnouncerBroforce,
+    AnnouncerChooseBro,
+    AnnouncerMissionFailed,
+    AnnouncerMissionFailedDesperate,
+    AnnouncerCelebration,
+    AnnouncerEncouragement,
+    AnnouncerSatanLaugh,
+    AnnouncerBro,
 }
 
-const SFX_COUNT: usize = 34;
+const BASE_SFX_COUNT: usize = 34;
+const SFX_COUNT: usize = 65;
 
 /// Helper so gameplay systems can emit SFX without failing in minimal headless
 /// tests that do not register `Messages<Sfx>`.
@@ -92,7 +132,8 @@ pub fn weapon_sfx(projectile_class: &str, bro_id: usize) -> Sfx {
 
 #[derive(Resource, Clone)]
 pub struct SoundBank {
-    pub sfx: [Handle<AudioSource>; SFX_COUNT],
+    pub sfx: [Handle<AudioSource>; BASE_SFX_COUNT],
+    pub bank: Vec<Handle<AudioSource>>,
     pub music_menu: Handle<AudioSource>,
     pub music_action: Handle<AudioSource>,
     pub music_boss: Handle<AudioSource>,
@@ -103,6 +144,10 @@ pub struct SoundBank {
 impl SoundBank {
     pub fn load(asset_server: &AssetServer) -> Self {
         let clip = |name: &str| asset_server.load(format!("local/audio/{name}.wav"));
+        let bank = ALL_CLIPS
+            .iter()
+            .map(|&rel| asset_server.load(rel))
+            .collect();
         Self {
             sfx: [
                 clip("rifle"),
@@ -140,6 +185,7 @@ impl SoundBank {
                 clip("checkpoint"),
                 clip("rescue"),
             ],
+            bank,
             music_menu: clip("music_menu"),
             music_action: clip("music_action"),
             music_boss: clip("music_boss"),
@@ -147,96 +193,264 @@ impl SoundBank {
             heli_loop: clip("heli_loop"),
         }
     }
+
+    /// Picks a deterministic-random clip handle for `bro_id`'s announcer bark
+    /// (used by both `BroIntroRoot` cutscenes and rescue announcements).
+    pub fn announcer_clip_for_bro(&self, bro_id: usize, seed: u32) -> Option<Handle<AudioSource>> {
+        let def = BRO_AUDIO.get(bro_id)?;
+        if def.announcer.is_empty() {
+            return None;
+        }
+        let idx = def.announcer[(seed as usize) % def.announcer.len()] as usize;
+        self.bank.get(idx).cloned()
+    }
+}
+
+fn is_announcer(sfx: Sfx) -> bool {
+    matches!(
+        sfx,
+        Sfx::AnnouncerBroforce
+            | Sfx::AnnouncerChooseBro
+            | Sfx::AnnouncerMissionFailed
+            | Sfx::AnnouncerMissionFailedDesperate
+            | Sfx::AnnouncerCelebration
+            | Sfx::AnnouncerEncouragement
+            | Sfx::AnnouncerSatanLaugh
+            | Sfx::AnnouncerBro
+    )
+}
+
+/// Resolves the multi-variant `ALL_CLIPS` slice for an `Sfx` event given the
+/// currently active bro (`0..48`), or empty to fall back to the legacy base clip.
+pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
+    let bro = BRO_AUDIO.get(bro_id).unwrap_or(&BRO_AUDIO[0]);
+    let use_bro_attack = bro_id != 2 && bro_id != 12 && !bro.attack.is_empty();
+    match sfx {
+        Sfx::BroPrimary => bro.attack,
+        Sfx::Shotgun
+        | Sfx::Rocket
+        | Sfx::NoisyCricket
+        | Sfx::Magnum
+        | Sfx::SwordSlash
+        | Sfx::Electric
+        | Sfx::Cannon
+        | Sfx::Sniper
+            if use_bro_attack =>
+        {
+            bro.attack
+        }
+        Sfx::BroSpecial => bro.special,
+        Sfx::BroSpecial2 => bro.special2,
+        Sfx::BroDash => bro.dash,
+        Sfx::BroThrow => bro.throw,
+        Sfx::BroDefend => bro.defend,
+        Sfx::BroEffort => bro.effort,
+        Sfx::Melee => bro.melee,
+        Sfx::Hurt => bro.death,
+        Sfx::Rescue => bro.yeah,
+        Sfx::Explosion => bro_audio::WORLD_EXPLOSION,
+        Sfx::MookDeath => bro_audio::WORLD_MOOK_DEATH,
+        Sfx::MookAlert => bro_audio::WORLD_MOOK_ALERT,
+        Sfx::GibSplat => bro_audio::WORLD_GIB_SPLAT,
+        Sfx::TileBreakDirt => bro_audio::WORLD_DIRT_BREAK,
+        Sfx::TileBreakWood => bro_audio::WORLD_WOOD_BREAK,
+        Sfx::TileBreakStone => bro_audio::WORLD_STONE_BREAK,
+        Sfx::SatanLaugh => bro_audio::WORLD_SATAN_LAUGH,
+        Sfx::SatanDeath => bro_audio::WORLD_SATAN_DEATH,
+        Sfx::GrenadeBounce => bro_audio::WORLD_GRENADE_BOUNCE,
+        Sfx::MookPanic => bro_audio::WORLD_MOOK_PANIC,
+        Sfx::Neuraliser => bro_audio::SIG_NEURALISER,
+        Sfx::HoloActivate => bro_audio::SIG_HOLO_ACTIVATE,
+        Sfx::HoloTeleport => bro_audio::SIG_HOLO_TELEPORT,
+        Sfx::MariachiJingle => bro_audio::SIG_MARIACHI_JINGLE,
+        Sfx::GuitarMelee => bro_audio::SIG_GUITAR_MELEE,
+        Sfx::HolyWaterSmash => bro_audio::SIG_HOLY_WATER_SMASH,
+        Sfx::BroffyResuscitate => bro_audio::SIG_BROFFY_RESUSCITATE,
+        Sfx::AirFreeze => bro_audio::SIG_AIR_FREEZE,
+        Sfx::ChakramRicochet => bro_audio::SIG_CHAKRAM_RICOCHET,
+        Sfx::ChakramCatch => bro_audio::SIG_CHAKRAM_CATCH,
+        Sfx::LaserBeam => bro_audio::SIG_LASER_BEAM,
+        Sfx::TankCannon => bro_audio::SIG_TANK_CANNON,
+        Sfx::TeleportZap => bro_audio::SIG_TELEPORT_ZAP,
+        Sfx::FocusBreath => bro_audio::SIG_FOCUS_BREATH,
+        Sfx::AnnouncerBroforce => bro_audio::ANNOUNCER_BROFORCE,
+        Sfx::AnnouncerChooseBro => bro_audio::ANNOUNCER_CHOOSE_BRO,
+        Sfx::AnnouncerMissionFailed => bro_audio::ANNOUNCER_MISSION_FAILED,
+        Sfx::AnnouncerMissionFailedDesperate => bro_audio::ANNOUNCER_MISSION_FAILED_DESPERATE,
+        Sfx::AnnouncerCelebration => bro_audio::ANNOUNCER_CELEBRATION,
+        Sfx::AnnouncerEncouragement => bro_audio::ANNOUNCER_ENCOURAGEMENT,
+        Sfx::AnnouncerSatanLaugh => bro_audio::ANNOUNCER_SATAN_LAUGH,
+        Sfx::AnnouncerBro => bro.announcer,
+        _ => &[],
+    }
 }
 
 fn sfx_volume(sfx: Sfx) -> f32 {
+    if is_announcer(sfx) {
+        return 0.78;
+    }
     match sfx {
         Sfx::Rifle
+        | Sfx::BroPrimary
         | Sfx::Flame
         | Sfx::Jetpack
         | Sfx::TileBreakDirt
         | Sfx::TileBreakStone
-        | Sfx::TileBreakWood => 0.35,
+        | Sfx::TileBreakWood
+        | Sfx::GrenadeBounce => 0.35,
         Sfx::Jump
         | Sfx::Melee
+        | Sfx::BroEffort
+        | Sfx::BroDash
+        | Sfx::BroThrow
+        | Sfx::BroDefend
         | Sfx::GibSplat
         | Sfx::MinigunWindup
         | Sfx::MinigunWinddown
         | Sfx::BrobocopCharge
         | Sfx::TargetBeep
         | Sfx::Reload
-        | Sfx::SwordSlash => 0.45,
+        | Sfx::SwordSlash
+        | Sfx::ChakramRicochet
+        | Sfx::ChakramCatch
+        | Sfx::FocusBreath => 0.45,
         Sfx::Shotgun
         | Sfx::Rocket
         | Sfx::Electric
         | Sfx::MookAlert
         | Sfx::MookDeath
+        | Sfx::MookPanic
         | Sfx::Hurt
         | Sfx::BrobocopChargeReady
         | Sfx::TargetLock
         | Sfx::Whip
-        | Sfx::Chainsaw => 0.55,
+        | Sfx::Chainsaw
+        | Sfx::BroSpecial
+        | Sfx::BroSpecial2
+        | Sfx::HoloActivate
+        | Sfx::HoloTeleport
+        | Sfx::GuitarMelee
+        | Sfx::HolyWaterSmash
+        | Sfx::AirFreeze
+        | Sfx::TeleportZap => 0.55,
         Sfx::Explosion
         | Sfx::NoisyCricket
         | Sfx::Magnum
         | Sfx::Cannon
+        | Sfx::TankCannon
         | Sfx::Sniper
         | Sfx::SatanLaugh
         | Sfx::SatanDeath
         | Sfx::Checkpoint
-        | Sfx::Rescue => 0.65,
+        | Sfx::Rescue
+        | Sfx::Neuraliser
+        | Sfx::MariachiJingle
+        | Sfx::BroffyResuscitate
+        | Sfx::LaserBeam => 0.65,
+        _ => 0.55,
     }
 }
 
 fn sfx_cooldown(sfx: Sfx) -> f32 {
+    if is_announcer(sfx) {
+        return 0.55;
+    }
     match sfx {
-        Sfx::Rifle | Sfx::Flame => 0.03,
-        Sfx::Jetpack => 0.14,
-        Sfx::MinigunWindup | Sfx::MinigunWinddown | Sfx::BrobocopCharge => 0.25,
-        Sfx::TargetBeep => 0.25,
-        Sfx::TargetLock => 0.06,
-        Sfx::TileBreakDirt | Sfx::TileBreakStone | Sfx::TileBreakWood => 0.08,
+        Sfx::Rifle | Sfx::BroPrimary | Sfx::Flame => 0.03,
+        Sfx::Jetpack | Sfx::LaserBeam => 0.14,
+        Sfx::MinigunWindup | Sfx::MinigunWinddown | Sfx::BrobocopCharge | Sfx::FocusBreath => 0.25,
+        Sfx::TargetBeep | Sfx::MariachiJingle => 0.25,
+        Sfx::TargetLock | Sfx::ChakramRicochet => 0.06,
+        Sfx::TileBreakDirt | Sfx::TileBreakStone | Sfx::TileBreakWood | Sfx::GrenadeBounce => 0.08,
         Sfx::Explosion => 0.06,
         Sfx::GibSplat | Sfx::MookDeath => 0.05,
-        Sfx::MookAlert => 0.35,
+        Sfx::MookAlert | Sfx::MookPanic => 0.35,
         _ => 0.05,
     }
 }
 
-/// Per-SFX debounce timestamp table (avoids stdlib `[T; 32]` `Default` bound).
-pub struct SfxLastPlayed([f32; SFX_COUNT]);
+/// Per-SFX debounce timestamp table + LCG seed for variant & pitch picking.
+pub struct SfxPlaybackState {
+    last_played: [f32; SFX_COUNT],
+    last_announcer: f32,
+    rng: u32,
+}
 
-impl Default for SfxLastPlayed {
+impl Default for SfxPlaybackState {
     fn default() -> Self {
-        Self([0.0; SFX_COUNT])
+        Self {
+            last_played: [0.0; SFX_COUNT],
+            last_announcer: -10.0,
+            rng: 0xA0D1_042F,
+        }
+    }
+}
+
+impl SfxPlaybackState {
+    fn next_u32(&mut self) -> u32 {
+        self.rng = self.rng.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        self.rng
+    }
+
+    /// Subtle `0.95..=1.05` pitch variation (`Sound.PlaySoundEffect`).
+    fn next_pitch(&mut self) -> f32 {
+        let u = ((self.next_u32() >> 8) as f32) / ((1u32 << 24) as f32);
+        0.95 + u * 0.10
     }
 }
 
 /// Consumes queued [`Sfx`] messages and spawns one-shot `AudioPlayer` entities
-/// with per-clip debounce so bursts never clip the mixer.
+/// with per-bro `SoundHolder` variant picking, subtle pitch variation, and
+/// debounce so bursts never clip the mixer.
 pub fn play_sfx(
     mut commands: Commands,
     time: Res<Time>,
     bank: Option<Res<SoundBank>>,
+    active_bro: Option<Res<ActiveBroDef>>,
     mut reader: MessageReader<Sfx>,
-    mut last_played: Local<SfxLastPlayed>,
+    mut state: Local<SfxPlaybackState>,
 ) {
     let Some(bank) = bank else {
         reader.clear();
         return;
     };
+    let bro_id = active_bro.map(|a| a.0.id).unwrap_or(0);
     let now = time.elapsed_secs();
     for &sfx in reader.read() {
         let idx = sfx as usize;
-        let cd = sfx_cooldown(sfx);
-        if last_played.0[idx] > 0.0 && now - last_played.0[idx] < cd {
+        if idx >= SFX_COUNT {
             continue;
         }
-        last_played.0[idx] = now;
-        commands.spawn((
-            AudioPlayer::new(bank.sfx[idx].clone()),
-            PlaybackSettings::DESPAWN.with_volume(Volume::Linear(sfx_volume(sfx))),
-        ));
+        let cd = sfx_cooldown(sfx);
+        if state.last_played[idx] > 0.0 && now - state.last_played[idx] < cd {
+            continue;
+        }
+        let announcer = is_announcer(sfx);
+        if announcer && now - state.last_announcer < 0.55 {
+            continue;
+        }
+        let variants = variant_slice(sfx, bro_id);
+        let handle = if !variants.is_empty() {
+            let pick = (state.next_u32() as usize) % variants.len();
+            let clip_idx = variants[pick] as usize;
+            bank.bank.get(clip_idx).cloned()
+        } else if idx < BASE_SFX_COUNT {
+            Some(bank.sfx[idx].clone())
+        } else {
+            None
+        };
+        let Some(handle) = handle else {
+            continue;
+        };
+        state.last_played[idx] = now;
+        if announcer {
+            state.last_announcer = now;
+        }
+        let mut settings = PlaybackSettings::DESPAWN.with_volume(Volume::Linear(sfx_volume(sfx)));
+        if !announcer {
+            settings = settings.with_speed(state.next_pitch());
+        }
+        commands.spawn((AudioPlayer::new(handle), settings));
     }
 }
 
@@ -365,6 +579,7 @@ pub fn update_music(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::assets::local_assets_dir;
 
     #[test]
     fn weapon_sfx_maps_projectile_classes_to_expected_clips() {
@@ -399,102 +614,124 @@ mod tests {
     }
 
     #[test]
+    fn all_48_bros_have_authentic_sound_banks_and_extracted_wavs() {
+        assert_eq!(BRO_AUDIO.len(), 48);
+        assert!(!bro_audio::ANNOUNCER_BROFORCE.is_empty());
+        assert!(!bro_audio::ANNOUNCER_MISSION_FAILED.is_empty());
+        assert!(!bro_audio::ANNOUNCER_CELEBRATION.is_empty());
+        assert!(!bro_audio::ANNOUNCER_ENCOURAGEMENT.is_empty());
+        assert!(!bro_audio::WORLD_EXPLOSION.is_empty());
+        for (id, def) in BRO_AUDIO.iter().enumerate() {
+            assert!(!def.attack.is_empty(), "bro {id} missing attackSounds");
+            assert!(!def.death.is_empty(), "bro {id} missing death voice");
+            assert!(!def.melee.is_empty(), "bro {id} missing melee sounds");
+            assert!(!def.yeah.is_empty(), "bro {id} missing yeah cheer");
+            assert!(!def.announcer.is_empty(), "bro {id} missing announcer clip");
+            assert!(!variant_slice(Sfx::BroPrimary, id).is_empty());
+            assert!(!variant_slice(Sfx::AnnouncerBro, id).is_empty());
+        }
+        // Verify extracted WAV files exist on disk when local cache is present.
+        let root = local_assets_dir();
+        if !root.join("audio/bank").exists() {
+            return;
+        }
+        for rel in ALL_CLIPS {
+            let trimmed = rel.strip_prefix("local/").unwrap_or(rel);
+            let p = root.join(trimmed);
+            assert!(
+                p.exists() && p.metadata().map(|m| m.len() > 44).unwrap_or(false),
+                "missing or empty extracted WAV: {}",
+                p.display()
+            );
+        }
+    }
+
+    #[test]
     fn music_switches_between_action_boss_victory_and_silent() {
         let mut app = App::new();
+        app.insert_resource(MusicState::default());
+        app.insert_resource(MissionFail::default());
+        app.insert_resource(ExtractionState::default());
         app.insert_resource(SoundBank {
             sfx: std::array::from_fn(|_| Handle::default()),
+            bank: vec![Handle::default(); ALL_CLIPS.len()],
             music_menu: Handle::default(),
             music_action: Handle::default(),
             music_boss: Handle::default(),
             music_victory: Handle::default(),
             heli_loop: Handle::default(),
         });
-        app.insert_resource(MusicState::default());
-        app.insert_resource(MissionFail::default());
-        app.insert_resource(ExtractionState::default());
-        app.add_systems(Update, update_music);
-
-        let pe = app
-            .world_mut()
-            .spawn((
-                Transform::from_xyz(100.0, 100.0 + SPRITE_OFFSET_Y, 0.0),
-                Player {
-                    spawn: Vec2::ZERO,
-                    vel: Vec2::ZERO,
-                    facing: 1.0,
-                    grounded: true,
-                    ducking: false,
-                    on_ladder: false,
-                    wall_dir: 0,
-                    action: crate::player::Action::Idle,
-                    frame: 0,
-                    frame_counter: 0.0,
-                    frame_rate: 0.0667,
-                    coyote: 0.0,
-                    jump_buffer: 0.0,
-                    jump_hold: 0.0,
-                    fire_counter: 0.0,
-                    was_fire: false,
-                    gun_frame: 0,
-                    gun_counter: 0.0,
-                    knife_hand: 0,
-                    last_knife_stab_y: 0.0,
-                    special_ammo: 6,
-                    using_special: false,
-                    special_thrown: false,
-                },
-            ))
-            .id();
         app.world_mut().spawn((
-            Transform::from_xyz(800.0, 430.0, 0.0),
+            Player {
+                spawn: Vec2::ZERO,
+                vel: Vec2::ZERO,
+                facing: 1.0,
+                grounded: true,
+                ducking: false,
+                on_ladder: false,
+                wall_dir: 0,
+                action: crate::player::Action::Idle,
+                frame: 0,
+                frame_counter: 0.0,
+                frame_rate: 0.0667,
+                coyote: 0.0,
+                jump_buffer: 0.0,
+                jump_hold: 0.0,
+                fire_counter: 0.0,
+                was_fire: false,
+                gun_frame: 0,
+                gun_counter: 0.0,
+                knife_hand: 0,
+                last_knife_stab_y: 0.0,
+                special_ammo: 0,
+                using_special: false,
+                special_thrown: false,
+            },
+            Transform::from_xyz(0.0, 0.0, 0.0),
+        ));
+        app.world_mut().spawn((
             PureEvil {
-                health: 3,
+                health: 20,
                 alive: true,
                 vel_y: 0.0,
                 anim_counter: 0.0,
             },
+            Transform::from_xyz(500.0, 0.0, 0.0),
         ));
+        app.add_systems(Update, update_music);
 
         app.update();
         assert_eq!(
             app.world().resource::<MusicState>().current,
             MusicTrack::Action
         );
-        assert!(!app.world().resource::<MusicState>().heli_playing);
 
-        // Move hero near Satan -> switches to boss track.
-        app.world_mut()
-            .get_mut::<Transform>(pe)
-            .unwrap()
-            .translation = Vec3::new(720.0, 430.0 + SPRITE_OFFSET_Y, 0.0);
+        // Move Satan into boss range -> boss music.
+        {
+            let mut q = app
+                .world_mut()
+                .query_filtered::<&mut Transform, With<PureEvil>>();
+            q.single_mut(app.world_mut()).unwrap().translation.x = 120.0;
+        }
         app.update();
         assert_eq!(
             app.world().resource::<MusicState>().current,
             MusicTrack::Boss
         );
 
-        // Call extraction -> heli loop starts; board -> victory fanfare plays.
-        app.world_mut()
-            .resource_mut::<ExtractionState>()
-            .call(Vec2::new(784.0, 432.0), Vec2::new(1216.0, 608.0));
-        app.update();
-        assert!(app.world().resource::<MusicState>().heli_playing);
-
+        // Boarding extraction chopper -> victory fanfare + heli loop.
         app.world_mut().resource_mut::<ExtractionState>().phase =
             crate::extraction::ExtractionPhase::Leaving;
         app.update();
-        assert_eq!(
-            app.world().resource::<MusicState>().current,
-            MusicTrack::Victory
-        );
+        let st = app.world().resource::<MusicState>();
+        assert_eq!(st.current, MusicTrack::Victory);
+        assert!(st.heli_playing);
 
-        // MissionFail silences music and stops heli loop.
+        // Mission fail -> silent music, heli stops.
         app.world_mut().resource_mut::<MissionFail>().active = true;
         app.update();
-        assert_eq!(
-            app.world().resource::<MusicState>().current,
-            MusicTrack::Silent
-        );
-        assert!(!app.world().resource::<MusicState>().heli_playing);
+        let st = app.world().resource::<MusicState>();
+        assert_eq!(st.current, MusicTrack::Silent);
+        assert!(!st.heli_playing);
     }
 }

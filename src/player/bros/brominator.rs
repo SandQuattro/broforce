@@ -203,7 +203,7 @@ pub(crate) fn run_minigun_firing(
             if !metal_on && !player.grounded {
                 player.vel.y = (player.vel.y + (3.0 * pushback).clamp(3.0, 16.0)).min(220.0);
             }
-            emit_sfx(&mut fb.sfx, Sfx::Rifle);
+            emit_sfx(&mut fb.sfx, Sfx::BroPrimary);
             emit_vfx(
                 &mut fb.vfx,
                 VfxEvent::MuzzleFlash {

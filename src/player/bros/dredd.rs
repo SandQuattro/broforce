@@ -117,7 +117,7 @@ pub(crate) fn fire_lawgiver(
         },
         Transform::from_xyz(origin.x, origin.y, Z_BULLET),
     ));
-    emit_sfx(&mut fb.sfx, Sfx::Rifle);
+    emit_sfx(&mut fb.sfx, Sfx::BroPrimary);
     emit_vfx(
         &mut fb.vfx,
         VfxEvent::MuzzleFlash {

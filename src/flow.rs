@@ -12,7 +12,7 @@ use crate::assets::{
     HudSprites, L1Background, L1TerrainSprites, PlayerSprites, local_assets_dir, read_rgba_file,
     rgba_to_image,
 };
-use crate::audio::{HeliLoopAudio, MusicPlayer, MusicState, MusicTrack, Sfx};
+use crate::audio::{HeliLoopAudio, MusicPlayer, MusicState, MusicTrack, Sfx, emit_sfx};
 use crate::cutscene::{CutsceneQueue, CutsceneState};
 use crate::doodads::{DoodadSprites, spawn_doodads};
 use crate::extraction::ExtractionState;
@@ -86,12 +86,15 @@ pub fn update_screen_flash(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn update_mission_fail(
     time: Res<Time>,
     mut commands: Commands,
     mut fail: ResMut<MissionFail>,
     mut images: ResMut<Assets<Image>>,
     hud: Option<Res<HudSprites>>,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut fail_count: Local<u32>,
     cam_q: Query<Entity, With<ParallaxCamera>>,
 ) {
     if !fail.active {
@@ -133,6 +136,15 @@ pub fn update_mission_fail(
                 ));
             }
         });
+        *fail_count += 1;
+        emit_sfx(
+            &mut sfx,
+            if *fail_count >= 3 {
+                Sfx::AnnouncerMissionFailedDesperate
+            } else {
+                Sfx::AnnouncerMissionFailed
+            },
+        );
         fail.overlay_spawned = true;
     }
     if fail.timer >= FAIL_SCREEN_TIME {

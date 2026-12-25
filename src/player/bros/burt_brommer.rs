@@ -441,7 +441,7 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
     }
 
     if start_beep {
-        emit_sfx(&mut ctx.fb.sfx, Sfx::TargetBeep);
+        emit_sfx(&mut ctx.fb.sfx, Sfx::FocusBreath);
     }
     for _ in 0..lock_count {
         emit_sfx(&mut ctx.fb.sfx, Sfx::TargetLock);

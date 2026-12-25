@@ -147,7 +147,7 @@ pub(crate) fn spawn_dual_smg_shot(
         dir < 0.0,
     );
 
-    emit_sfx(&mut fb.sfx, Sfx::Rifle);
+    emit_sfx(&mut fb.sfx, Sfx::BroPrimary);
     emit_vfx(
         &mut fb.vfx,
         VfxEvent::MuzzleFlash {

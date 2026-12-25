@@ -578,7 +578,7 @@ pub fn update_brobocop_targeting(
                         },
                         Transform::from_xyz(origin.x + sign * 10.0, origin.y, Z_BULLET),
                     ));
-                    emit_sfx(&mut sfx, Sfx::Rifle);
+                    emit_sfx(&mut sfx, Sfx::BroPrimary);
                     emit_vfx(
                         &mut vfx,
                         VfxEvent::MuzzleFlash {
@@ -693,7 +693,7 @@ pub(crate) fn run_auto9_firing(
             Color::WHITE,
             player.facing < 0.0,
         );
-        emit_sfx(&mut fb.sfx, Sfx::Rifle);
+        emit_sfx(&mut fb.sfx, Sfx::BroPrimary);
         emit_vfx(
             &mut fb.vfx,
             VfxEvent::MuzzleFlash {

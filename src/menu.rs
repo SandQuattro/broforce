@@ -370,6 +370,8 @@ pub fn update_menu_and_pause(
     assets: Option<Res<MenuAssets>>,
     mut refs: MenuGameRefs,
     mut exit: MessageWriter<AppExit>,
+    mut announced_title: Local<bool>,
+    mut last_selected: Local<usize>,
     cam_q: Query<Entity, With<ParallaxCamera>>,
     overlays: Query<Entity, With<MenuOverlay>>,
     mut visuals: Query<(
@@ -415,6 +417,10 @@ pub fn update_menu_and_pause(
         || pad_confirm;
 
     // 1) Handle state transitions & input.
+    if *screen == GameScreen::MainMenu && !*announced_title {
+        *announced_title = true;
+        emit_sfx(&mut refs.sfx, Sfx::AnnouncerBroforce);
+    }
     match *screen {
         GameScreen::Playing => {
             let blocked = refs.cutscene.as_deref().is_some_and(|c| c.active)
@@ -514,6 +520,11 @@ pub fn update_menu_and_pause(
             }
         }
     }
+
+    if *screen == GameScreen::MainMenu && state.selected == 2 && *last_selected != 2 {
+        emit_sfx(&mut refs.sfx, Sfx::AnnouncerChooseBro);
+    }
+    *last_selected = state.selected;
 
     // 2) Spawn / despawn overlay entities when GameScreen changes.
     let want = (*screen != GameScreen::Playing).then_some(*screen);

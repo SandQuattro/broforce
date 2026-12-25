@@ -171,7 +171,7 @@ pub(crate) fn fire_silenced_smgs(
         dir < 0.0,
     );
 
-    emit_sfx(&mut fb.sfx, Sfx::Rifle);
+    emit_sfx(&mut fb.sfx, Sfx::BroPrimary);
     emit_vfx(
         &mut fb.vfx,
         VfxEvent::MuzzleFlash {
@@ -342,7 +342,7 @@ fn activate_hologram_decoy(
 ) {
     let image = sprites.map(|s| s.body.clone()).unwrap_or_default();
     let bg_img = vfx_sprites.map(|v| v.hologram_bg.clone());
-    emit_sfx(sfx, Sfx::Melee);
+    emit_sfx(sfx, Sfx::HoloActivate);
     // Floor top is `pos.y - GRENADE_HALF.y` (`pos.y - 4.0`).
     // `DecoyHologram`: `Hologram BG` metal base sits flush on the floor (`+24` center
     // for 48×48 sprite), while Snake's green dancing body sits inside the cone
@@ -446,7 +446,7 @@ pub(crate) fn finish_teleport_to_hologram(
     let dest = b.snake_holo_pos;
     *pos_out = dest;
     player.vel = Vec2::ZERO;
-    emit_sfx(&mut fb.sfx, Sfx::Melee);
+    emit_sfx(&mut fb.sfx, Sfx::HoloTeleport);
     if let Some(booms) = fb.booms.as_deref_mut() {
         booms.write(Explosion {
             pos: dest + Vec2::new(0.0, 8.0),

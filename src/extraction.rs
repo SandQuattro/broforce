@@ -14,6 +14,7 @@ use std::path::Path;
 use bevy::prelude::*;
 
 use crate::assets::{HudSprites, read_rgba_file, rgba_to_image};
+use crate::audio::{Sfx, emit_sfx};
 use crate::flow::MissionFail;
 use crate::input::PlayerInput;
 use crate::parallax::{ParallaxCamera, TILE};
@@ -355,6 +356,7 @@ pub fn update_extraction(
     mut images: Option<ResMut<Assets<Image>>>,
     mut extraction: ResMut<ExtractionState>,
     mut fail: ResMut<MissionFail>,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut booms: MessageWriter<Explosion>,
     cam_q: Query<Entity, With<ParallaxCamera>>,
     mut set: ParamSet<(
@@ -535,6 +537,7 @@ pub fn update_extraction(
             // Spawn the `"AREA LIBERATED"` banner after the getaway starts.
             if !extraction.overlay_spawned && extraction.timer >= BANNER_DELAY {
                 extraction.overlay_spawned = true;
+                emit_sfx(&mut sfx, Sfx::AnnouncerCelebration);
                 if let (Some(sprites), Ok(cam)) = (sprites.as_deref(), cam_q.single()) {
                     let white = hud.as_deref().map(|h| h.white.clone()).unwrap_or_else(|| {
                         images

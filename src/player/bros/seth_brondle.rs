@@ -679,7 +679,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
                     facing: dir,
                 },
             );
-            emit_sfx(&mut ctx.fb.sfx, Sfx::Melee);
+            emit_sfx(&mut ctx.fb.sfx, Sfx::BroPrimary);
         }
     });
 
@@ -998,6 +998,7 @@ fn execute_telefrag(ctx: &mut BroCtx, st: &mut SethBrondleState) {
             },
         );
         emit_sfx(&mut ctx.fb.sfx, Sfx::GibSplat);
+        emit_sfx(&mut ctx.fb.sfx, Sfx::TeleportZap);
         if let Some(shake) = ctx.fb.shake.as_deref_mut() {
             shake.add(0.35);
         }
@@ -1047,7 +1048,7 @@ fn execute_telefrag(ctx: &mut BroCtx, st: &mut SethBrondleState) {
             pos: ctx.pos + Vec2::new(0.0, 10.0),
         },
     );
-    emit_sfx(&mut ctx.fb.sfx, Sfx::Electric);
+    emit_sfx(&mut ctx.fb.sfx, Sfx::TeleportZap);
 
     ctx.player.using_special = false;
     ctx.player.special_thrown = false;

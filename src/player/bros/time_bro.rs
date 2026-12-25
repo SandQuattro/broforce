@@ -167,7 +167,7 @@ fn fire_round(ctx: &mut BroCtx) {
         Color::WHITE,
         dir < 0.0,
     );
-    emit_sfx(&mut ctx.fb.sfx, Sfx::Rifle);
+    emit_sfx(&mut ctx.fb.sfx, Sfx::BroPrimary);
     emit_vfx(
         &mut ctx.fb.vfx,
         VfxEvent::MuzzleFlash {

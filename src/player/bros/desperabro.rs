@@ -279,7 +279,7 @@ fn start_serenading(ctx: &mut BroCtx) {
     ctx.player.wall_dir = 0;
     ctx.player.using_special = false;
     ctx.player.special_thrown = false;
-    emit_sfx(&mut ctx.fb.sfx, Sfx::Rescue);
+    emit_sfx(&mut ctx.fb.sfx, Sfx::MariachiJingle);
 }
 
 /// Triggers `Desperabro.FinishSerenadingAndUnleashHell` (`Desperabro.cs:535-561`):
@@ -566,7 +566,7 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
     }
 
     if roll_strum_sfx {
-        emit_sfx(&mut ctx.fb.sfx, Sfx::Melee);
+        emit_sfx(&mut ctx.fb.sfx, Sfx::GuitarMelee);
     }
     if serenade_expired {
         finish_serenading_and_unleash_hell(ctx);
@@ -825,7 +825,7 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
     } else {
         MeleeStance::Standing
     };
-    emit_sfx(&mut ctx.fb.sfx, Sfx::Melee);
+    emit_sfx(&mut ctx.fb.sfx, Sfx::GuitarMelee);
     true
 }
 
@@ -844,7 +844,7 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
         && !b.desperabro.melee_hit
     {
         b.desperabro.melee_hit = true;
-        emit_sfx(&mut ctx.fb.sfx, Sfx::Melee);
+        emit_sfx(&mut ctx.fb.sfx, Sfx::GuitarMelee);
     }
 
     let active = ctx

@@ -107,7 +107,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
             Color::NONE,
             dir < 0.0,
         );
-        emit_sfx(&mut ctx.fb.sfx, Sfx::Rifle);
+        emit_sfx(&mut ctx.fb.sfx, Sfx::BroPrimary);
         emit_vfx(
             &mut ctx.fb.vfx,
             VfxEvent::MuzzleFlash {
