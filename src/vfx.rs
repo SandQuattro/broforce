@@ -601,6 +601,13 @@ pub enum VfxEvent {
         count: u8,
         speed: f32,
     },
+    /// Directed laser beam segment (`DoubleBroSeven.StepLaser` `LineRenderer`).
+    LaserBeam {
+        start: Vec2,
+        end: Vec2,
+        width: f32,
+        color: Color,
+    },
 }
 
 /// Helper so gameplay systems can emit VFX without failing in minimal headless
@@ -634,6 +641,13 @@ pub struct DebrisParticle {
     pub max_life: f32,
     pub half: Vec2,
     pub bounce: f32,
+}
+
+/// Short-lived rotated solid-color beam sprite (e.g. Bond's Laser Wrist Watch).
+#[derive(Component, Clone, Copy, Debug)]
+pub struct BeamFade {
+    pub life: f32,
+    pub max_life: f32,
 }
 
 /// Optional 2D sprite-sheet grid layout (`cols` columns per row) for
@@ -2375,6 +2389,52 @@ pub fn spawn_vfx(
                     ));
                 }
             }
+            VfxEvent::LaserBeam {
+                start,
+                end,
+                width,
+                color,
+            } => {
+                let delta = end - start;
+                let len = delta.length();
+                if len > 0.5 && width > 0.05 {
+                    let mid = (start + end) * 0.5;
+                    let angle = delta.y.atan2(delta.x);
+                    let rot = Quat::from_rotation_z(angle);
+                    commands.spawn((
+                        Sprite {
+                            color,
+                            custom_size: Some(Vec2::new(len, width)),
+                            ..default()
+                        },
+                        Transform {
+                            translation: Vec3::new(mid.x, mid.y, next_z(&mut seq, 2.1)),
+                            rotation: rot,
+                            ..default()
+                        },
+                        BeamFade {
+                            life: 0.045,
+                            max_life: 0.045,
+                        },
+                    ));
+                    commands.spawn((
+                        Sprite {
+                            color: Color::srgba(1.0, 0.85, 0.85, color.alpha()),
+                            custom_size: Some(Vec2::new(len, (width * 0.4).max(1.0))),
+                            ..default()
+                        },
+                        Transform {
+                            translation: Vec3::new(mid.x, mid.y, next_z(&mut seq, 2.12)),
+                            rotation: rot,
+                            ..default()
+                        },
+                        BeamFade {
+                            life: 0.045,
+                            max_life: 0.045,
+                        },
+                    ));
+                }
+            }
             VfxEvent::EvilSpunk { pos, count } => {
                 // `Satan.ShootOffEvilSpunk` + `EvilParticle`: rising dark
                 // demonic smoke wisps & glowing crimson embers.
@@ -2463,14 +2523,25 @@ pub fn update_vfx(
             Option<&mut RightAngleShrapnel>,
             Option<&mut PlumeTrail>,
         ),
-        Without<AnimatedVfx>,
+        (Without<AnimatedVfx>, Without<BeamFade>),
     >,
+    mut beams: Query<(Entity, &mut BeamFade, &mut Sprite), Without<AnimatedVfx>>,
     mut seq: Local<u32>,
 ) {
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;
     }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
+
+    for (entity, mut beam, mut sprite) in &mut beams {
+        beam.life -= dt;
+        if beam.life <= 0.0 {
+            commands.entity(entity).try_despawn();
+            continue;
+        }
+        let a = (beam.life / beam.max_life).clamp(0.0, 1.0);
+        sprite.color = sprite.color.with_alpha(a);
+    }
 
     for (entity, mut vfx, mut sprite, mut tf, mut vis, grid_sheet) in &mut anims {
         if vfx.delay > 0.0 {

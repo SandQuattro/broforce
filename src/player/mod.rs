@@ -167,15 +167,13 @@ pub use weapons::update_bullets;
 
 /// Active per-bro timed special forms/modes (`Brominator` T-800 Metal Mode +
 /// minigun spin-up/recoil, `Brobocop` Auto-9 charge-up burst, `Brodator`
-/// Stealth Cloak, `Ash` Chainsaw Rampage, `Anderbro` Bullet Return Zone,
-/// `DoubleBroSeven` cycling spy gadget index).
+/// Stealth Cloak, `Ash` Chainsaw Rampage, `Anderbro` Bullet Return Zone).
 #[derive(Resource, Default)]
 pub struct ActiveSpecialBuffs {
     pub metal_timer: f32,
     pub rampage_timer: f32,
     pub rampage_tick: f32,
     pub return_zone_timer: f32,
-    pub bond_gadget: u8,
     pub retriggered_this_frame: bool,
     /// `Brominator` (10) minigun wind-up timer (`miniGunFireDelay = 0.35s`).
     pub minigun_delay: f32,
@@ -401,6 +399,9 @@ pub struct ActiveSpecialBuffs {
     /// `TheBrode` (24) `BrocSnipes` directional combo, Five-Point Palm special,
     /// and `ThrowingKnife` custom melee state.
     pub the_brode: bros::the_brode::TheBrodeState,
+    /// `DoubleBroSeven` (25) ammo-selected spy gadgets (Martini, Jetpack, Laser,
+    /// Balaclava, TearGas), drunk idle counter, and gun recoil state.
+    pub double_bro_seven: bros::double_bro_seven::DoubleBroSevenState,
     /// `Brodator` (26) charged spear, stealth radar, shoulder cannon, and self-destruct state.
     pub brodator: bros::brodator::BrodatorState,
     /// `TheBrocketeer` (27) jetpack hover, dive-bomb air dash, and ground-slam stamp state.
@@ -448,6 +449,7 @@ impl ActiveSpecialBuffs {
         self.brodator.stealth_time > 0.0
             || self.broden.teleport_frame.is_some()
             || self.brofessional.teleport != bros::brofessional::TeleportPhase::None
+            || self.double_bro_seven.balaclava_time > 0.0
     }
 
     pub fn clear_modes(&mut self) {
@@ -455,7 +457,6 @@ impl ActiveSpecialBuffs {
         self.rampage_timer = 0.0;
         self.rampage_tick = 0.0;
         self.return_zone_timer = 0.0;
-        self.bond_gadget = 0;
         self.retriggered_this_frame = false;
         self.minigun_delay = 0.0;
         self.minigun_pushback = 1.0;
@@ -597,6 +598,7 @@ impl ActiveSpecialBuffs {
         self.cherry = Default::default();
         self.bro_max = Default::default();
         self.the_brode = Default::default();
+        self.double_bro_seven = Default::default();
         self.brodator = Default::default();
         self.brocketeer = Default::default();
         self.broheart = Default::default();

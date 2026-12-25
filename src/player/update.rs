@@ -1351,7 +1351,6 @@ pub fn update_player(
                 14 => Vec2::new(player.facing * 240.0, 0.0), // Anderbro punch
                 16 => Vec2::new(player.facing * 270.0, 0.0), // Machete
                 20 => Vec2::new(player.facing * 420.0, spread_next(&mut rng) * 0.8),
-                25 => Vec2::new(player.facing * 320.0, 0.0), // Suppressed PPK
                 33 => Vec2::new(player.facing * 280.0, 0.0), // Tank Bro cannon
                 37 => Vec2::new(player.facing * 1100.0, 0.0), // Burt .50 cal
                 _ => Vec2::new(player.facing * BULLET_SPEED, spread_next(&mut rng) * 1.35),
@@ -1412,7 +1411,7 @@ pub fn update_player(
                 },
             );
             // Brass shell casings for bullet/shotgun weapons.
-            if matches!(def.id, 0 | 3 | 20 | 22 | 25 | 27 | 37) {
+            if matches!(def.id, 0 | 3 | 20 | 22 | 27 | 37) {
                 emit_vfx(
                     &mut fb.vfx,
                     VfxEvent::ShellCasing {

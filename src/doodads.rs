@@ -1842,7 +1842,24 @@ pub fn update_mooks(
     };
     let dt = time.delta_secs().clamp(0.0, 0.0334) * slow;
     let boarded = clock.extraction.is_some_and(|e| e.is_boarded());
-    let stealthed = clock.buffs.is_some_and(|b| b.hides_player());
+    let stealthed = clock.buffs.as_ref().is_some_and(|b| b.hides_player());
+    let forget_player = clock
+        .buffs
+        .as_ref()
+        .is_some_and(|b| b.double_bro_seven.forget_mooks_pending);
+    if forget_player {
+        for (_, mut mook, mut extra, tf, _) in &mut mook_q {
+            if !mook.alive {
+                continue;
+            }
+            mook.fire_timer = mook.fire_timer.max(1.2);
+            mook.home_x = tf.translation.x;
+            if let Some(ex) = extra.as_deref_mut() {
+                ex.attracted = false;
+                ex.suicide_armed = false;
+            }
+        }
+    }
     let mut targets: Vec<Vec2> = Vec::new();
     if !boarded
         && !stealthed

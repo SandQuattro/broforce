@@ -49,6 +49,7 @@ pub mod cherry;
 pub mod demolition_bro;
 pub mod desperabro;
 pub mod dirty_brory;
+pub mod double_bro_seven;
 pub mod dredd;
 pub mod electric_zap;
 pub mod flame_wall;
@@ -133,6 +134,7 @@ pub type BroGrenadeQuery = (
     Option<&'static broney_ross::SwarmSticky>,
     Option<&'static mut broney_ross::StickyUnit>,
     Option<&'static broffy::HolyWaterVial>,
+    Option<&'static double_bro_seven::MartiniShard>,
 );
 
 /// Spawns an invisible, stationary single-frame [`Bullet`] with [`StrikeBox`].
@@ -429,6 +431,7 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
         22 => cherry::run_frame(ctx),
         23 => bro_max::run_frame(ctx),
         24 => the_brode::run_frame(ctx),
+        25 => double_bro_seven::run_frame(ctx),
         26 => brodator::run_frame(ctx),
         27 => brocketeer::run_frame(ctx),
         28 => broheart::run_frame(ctx),
@@ -457,6 +460,7 @@ pub(crate) fn input_locked(id: usize, b: &ActiveSpecialBuffs) -> bool {
     match id {
         17 => bronan::input_locked(b),
         24 => the_brode::input_locked(b),
+        25 => double_bro_seven::input_locked(b),
         29 => brofessional::input_locked(b),
         30 => broden::input_locked(b),
         31 => brolander::input_locked(b),
@@ -508,6 +512,7 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
         22 => cherry::run_movement(ctx, run_speed),
         23 => bro_max::run_movement(ctx, run_speed),
         24 => the_brode::run_movement(ctx, run_speed),
+        25 => double_bro_seven::run_movement(ctx, run_speed),
         27 => brocketeer::run_movement(ctx, run_speed),
         28 => broheart::run_movement(ctx, run_speed),
         29 => brofessional::run_movement(ctx, run_speed),
@@ -537,6 +542,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         22 => cherry::run_primary(ctx),
         23 => bro_max::run_primary(ctx),
         24 => the_brode::run_primary(ctx),
+        25 => double_bro_seven::run_primary(ctx),
         26 => brodator::run_primary(ctx),
         27 => brocketeer::run_primary(ctx),
         28 => broheart::run_primary(ctx),
@@ -585,6 +591,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
         22 => cherry::run_special(ctx),
         23 => bro_max::run_special(ctx),
         24 => the_brode::run_special(ctx),
+        25 => double_bro_seven::run_special(ctx),
         26 => brodator::run_special(ctx),
         27 => brocketeer::run_special(ctx),
         28 => broheart::run_special(ctx),
@@ -618,6 +625,7 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
         22 => cherry::start_melee(ctx),
         23 => bro_max::start_melee(ctx),
         24 => the_brode::start_melee(ctx),
+        25 => double_bro_seven::start_melee(ctx),
         27 => brocketeer::start_melee(ctx),
         28 => broheart::start_melee(ctx),
         29 => brofessional::start_melee(ctx),
@@ -643,6 +651,7 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
         22 => cherry::tick_melee(ctx),
         23 => bro_max::tick_melee(ctx),
         24 => the_brode::tick_melee(ctx),
+        25 => double_bro_seven::tick_melee(ctx),
         27 => brocketeer::tick_melee(ctx),
         28 => broheart::tick_melee(ctx),
         29 => brofessional::tick_melee(ctx),
@@ -667,6 +676,7 @@ pub(crate) fn body_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> O
         22 => cherry::body_look(b, player),
         23 => bro_max::body_look(b),
         24 => the_brode::body_look(b),
+        25 => double_bro_seven::body_look(b, player),
         26 => brodator::body_look(b, player),
         27 => brocketeer::body_look(b, player),
         28 => broheart::body_look(b),
@@ -699,6 +709,7 @@ pub(crate) fn gun_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Op
         22 => Some(cherry::gun_look(b, player)),
         23 => Some(bro_max::gun_look(b, player)),
         24 => Some(the_brode::gun_look(b, player)),
+        25 => Some(double_bro_seven::gun_look(b, player)),
         26 => Some(brodator::gun_look(b, player)),
         27 => Some(brocketeer::gun_look(b, player)),
         28 => Some(broheart::gun_look(b, player)),
@@ -734,6 +745,7 @@ pub(crate) fn run_dead(ctx: &mut BroCtx) {
         22 => cherry::run_dead(ctx),
         23 => bro_max::run_dead(ctx),
         24 => the_brode::run_dead(ctx),
+        25 => double_bro_seven::run_dead(ctx),
         26 => brodator::run_dead(ctx),
         27 => brocketeer::run_dead(ctx),
         28 => broheart::run_dead(ctx),

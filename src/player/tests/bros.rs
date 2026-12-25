@@ -1228,6 +1228,7 @@ fn all_48_bros_have_authentic_specials_and_extracted_sprites() {
         "special/25_teargas.rgba",
         "bros/20_gun_disarmed.rgba",
         "bros/21_gun_cooking.rgba",
+        "bros/25_balaclava.rgba",
         "bros/26_stealth_body.rgba",
         "bros/26_stealth_gun.rgba",
         "bros/26_cannon.rgba",
@@ -1451,13 +1452,32 @@ fn authentic_special_mechanics_turkey_boomerang_telefrag_rc_buggy_and_bond() {
         "bro switch clears car handle and despawns live RC car"
     );
 
-    // 6. DoubleBroSeven (25): cycles 4 spy gadgets across consecutive uses!
+    // 6. DoubleBroSeven (25): ammo selects Martini (4), Jetpack (3), Laser (2),
+    // Balaclava (1) in order (`DoubleBroSeven.cs:327`, `DoubleBroSevenSpecialType.cs:1-10`).
     app.insert_resource(ActiveBroDef(bro_defs::BROS[25]));
     app.world_mut().get_mut::<Player>(pe).unwrap().special_ammo = 4;
-    app.world_mut()
-        .resource_mut::<ActiveSpecialBuffs>()
-        .bond_gadget = 0;
-    for expected_next in [1u8, 2, 3, 0] {
+    for (expected_gadget, wait_steps, expected_ammo) in [
+        (
+            crate::player::bros::double_bro_seven::Gadget::Martini,
+            55,
+            3u8,
+        ),
+        (
+            crate::player::bros::double_bro_seven::Gadget::Jetpack,
+            150,
+            2u8,
+        ),
+        (
+            crate::player::bros::double_bro_seven::Gadget::Laser,
+            120,
+            1u8,
+        ),
+        (
+            crate::player::bros::double_bro_seven::Gadget::Balaclava,
+            25,
+            0u8,
+        ),
+    ] {
         step_app(
             &mut app,
             PlayerInput {
@@ -1465,12 +1485,19 @@ fn authentic_special_mechanics_turkey_boomerang_telefrag_rc_buggy_and_bond() {
                 ..Default::default()
             },
         );
-        for _ in 0..18 {
+        assert_eq!(
+            app.world()
+                .resource::<ActiveSpecialBuffs>()
+                .double_bro_seven
+                .gadget,
+            expected_gadget
+        );
+        for _ in 0..wait_steps {
             step_app(&mut app, PlayerInput::default());
         }
         assert_eq!(
-            app.world().resource::<ActiveSpecialBuffs>().bond_gadget,
-            expected_next
+            app.world().get::<Player>(pe).unwrap().special_ammo,
+            expected_ammo
         );
     }
 }
@@ -7547,6 +7574,7 @@ fn clear_modes_resets_late_roster_state() {
     use crate::player::bros::demolition_bro::DemolitionBroState;
     use crate::player::bros::desperabro::{DesperabroState, MeleeStance};
     use crate::player::bros::dirty_brory::DirtyBroryState;
+    use crate::player::bros::double_bro_seven::{DoubleBroSevenState, Gadget};
     use crate::player::bros::lee_broxmas::LeeBroxmasState;
     use crate::player::bros::ripbro::RipbroState;
     use crate::player::bros::seth_brondle::SethBrondleState;
@@ -8046,6 +8074,30 @@ fn clear_modes_resets_late_roster_state() {
             pressed_up: true,
             pressed_down: true,
         },
+        double_bro_seven: DoubleBroSevenState {
+            gadget: Gadget::Laser,
+            frame: 9,
+            counter: 0.02,
+            martinis: 3,
+            fuel: 0.5,
+            laser_angle: 180.0,
+            laser_speed: 160.0,
+            laser_target: Some(IVec2::new(6, 2)),
+            laser_repeat: 4,
+            balaclava_time: 3.2,
+            removing: true,
+            gun_frame: 3,
+            gun_counter: 0.01,
+            jetpack_activated: true,
+            laser_unit_target: Some(Entity::PLACEHOLDER),
+            laser_last_hit: Some(Vec2::new(96.0, 24.0)),
+            laser_width: 4.0,
+            laser_beam_end: Vec2::new(128.0, 24.0),
+            laser_sfx_timer: 0.08,
+            plume_timer: 0.02,
+            teargas_thrown: true,
+            forget_mooks_pending: true,
+        },
         seth_brondle: SethBrondleState {
             hovering: true,
             hovered: true,
@@ -8085,6 +8137,7 @@ fn clear_modes_resets_late_roster_state() {
     assert_eq!(buffs.van_damme_kick, VanDammeKickState::default());
     assert_eq!(buffs.bro_max, BroMaxState::default());
     assert_eq!(buffs.the_brode, TheBrodeState::default());
+    assert_eq!(buffs.double_bro_seven, DoubleBroSevenState::default());
     assert_eq!(buffs.broheart, BroheartState::default());
     assert_eq!(buffs.brofessional, BrofessionalState::default());
     assert_eq!(buffs.broden, BrodenState::default());
@@ -14607,5 +14660,353 @@ fn bro_caesar_special_slams_without_rocket() {
         ammo_after,
         ammo_before - 1,
         "BroCaesar slam must deduct 1 ammo on landing (BroCeasar.cs:376)"
+    );
+}
+
+#[test]
+fn double_bro_seven_ammo_selects_the_gadget() {
+    use crate::player::bros::double_bro_seven::{Gadget, MartiniShard, gadget_for_ammo};
+
+    assert_eq!(gadget_for_ammo(5), Gadget::TearGas);
+    assert_eq!(gadget_for_ammo(4), Gadget::Martini);
+    assert_eq!(gadget_for_ammo(3), Gadget::Jetpack);
+    assert_eq!(gadget_for_ammo(2), Gadget::Laser);
+    assert_eq!(gadget_for_ammo(1), Gadget::Balaclava);
+    assert_eq!(gadget_for_ammo(0), Gadget::None);
+
+    let mut app = bro_app(25);
+    run_for(&mut app, 0.05, PlayerInput::default());
+    let start_ammo = app
+        .world_mut()
+        .query::<&Player>()
+        .single(app.world())
+        .unwrap()
+        .special_ammo;
+    assert_eq!(
+        start_ammo, 4,
+        "DoubleBroSeven prefab originalSpecialAmmo is 4"
+    );
+
+    let press_special = PlayerInput {
+        special_just_pressed: true,
+        ..Default::default()
+    };
+
+    // Press 1 (ammo 4): Martini -> spawns MartiniShard glass, increments martinis, ammo -> 3.
+    step_app(&mut app, press_special);
+    assert_eq!(
+        app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .double_bro_seven
+            .gadget,
+        Gadget::Martini,
+        "4 ammo selects Martini (DoubleBroSevenSpecialType.cs:8)"
+    );
+    let mut saw_martini_glass = false;
+    for _ in 0..60 {
+        step_app(&mut app, PlayerInput::default());
+        if app
+            .world_mut()
+            .query::<&MartiniShard>()
+            .iter(app.world())
+            .count()
+            > 0
+        {
+            saw_martini_glass = true;
+        }
+    }
+    assert!(
+        saw_martini_glass,
+        "Martini FL10 must throw empty glass with MartiniShard (DoubleBroSeven.cs:452-458, 507)"
+    );
+    assert_eq!(
+        app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .double_bro_seven
+            .martinis,
+        1,
+        "Martini FL5 must increment martinis counter (DoubleBroSeven.cs:503)"
+    );
+    assert_eq!(
+        app.world_mut()
+            .query::<&Player>()
+            .single(app.world())
+            .unwrap()
+            .special_ammo,
+        3
+    );
+
+    // Press 2 (ammo 3): Jetpack -> launches upward & spawns FlameWallExplosion, ammo -> 2.
+    step_app(&mut app, press_special);
+    assert_eq!(
+        app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .double_bro_seven
+            .gadget,
+        Gadget::Jetpack,
+        "3 ammo selects Jetpack (DoubleBroSevenSpecialType.cs:6)"
+    );
+    let mut peak_y = 0.0_f32;
+    let mut saw_flame_wall = false;
+    for _ in 0..160 {
+        step_app(&mut app, PlayerInput::default());
+        let y = app
+            .world_mut()
+            .query_filtered::<&Transform, With<Player>>()
+            .single(app.world())
+            .unwrap()
+            .translation
+            .y
+            - SPRITE_OFFSET_Y;
+        peak_y = peak_y.max(y);
+        if app
+            .world_mut()
+            .query::<&FlameWallExplosion>()
+            .iter(app.world())
+            .count()
+            > 0
+        {
+            saw_flame_wall = true;
+        }
+    }
+    assert!(
+        saw_flame_wall,
+        "Jetpack FL5 must spawn LIFTOFF_WALL_SMALL flame wall (DoubleBroSeven.cs:439-442)"
+    );
+    assert!(
+        peak_y > 60.0,
+        "Jetpack must lift Bond high above the floor (peak_y={peak_y})"
+    );
+    assert_eq!(
+        app.world_mut()
+            .query::<&Player>()
+            .single(app.world())
+            .unwrap()
+            .special_ammo,
+        2
+    );
+
+    // Press 3 (ammo 2): Laser -> sweeps 265..=120 degrees, ammo -> 1.
+    step_app(&mut app, press_special);
+    assert_eq!(
+        app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .double_bro_seven
+            .gadget,
+        Gadget::Laser,
+        "2 ammo selects Laser (DoubleBroSevenSpecialType.cs:5)"
+    );
+    let mut saw_angle_drop = false;
+    for _ in 0..120 {
+        step_app(&mut app, PlayerInput::default());
+        let st = &app
+            .world()
+            .resource::<ActiveSpecialBuffs>()
+            .double_bro_seven;
+        if st.gadget == Gadget::Laser && st.laser_angle < 200.0 {
+            saw_angle_drop = true;
+        }
+    }
+    assert!(
+        saw_angle_drop,
+        "Laser watch must sweep from 265 down to 120 degrees (DoubleBroSeven.cs:159-167)"
+    );
+    assert_eq!(
+        app.world_mut()
+            .query::<&Player>()
+            .single(app.world())
+            .unwrap()
+            .special_ammo,
+        1
+    );
+
+    // Press 4 (ammo 1): Balaclava -> puts on mask, hides player, ammo -> 0.
+    step_app(&mut app, press_special);
+    assert_eq!(
+        app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .double_bro_seven
+            .gadget,
+        Gadget::Balaclava,
+        "1 ammo selects Balaclava (DoubleBroSevenSpecialType.cs:4)"
+    );
+    run_for(&mut app, 0.3, PlayerInput::default());
+    assert!(
+        app.world().resource::<ActiveSpecialBuffs>().hides_player(),
+        "Balaclava must enable hides_player() (DoubleBroSeven.cs:177-180)"
+    );
+    assert_eq!(
+        app.world_mut()
+            .query::<&Player>()
+            .single(app.world())
+            .unwrap()
+            .special_ammo,
+        0,
+        "ammo must end at 0 after all four gadgets"
+    );
+}
+
+#[test]
+fn double_bro_seven_laser_sweeps_through_a_wall() {
+    let mut app = bro_app(25);
+    // Build a vertical brick wall in front of Bond (col 6, rows 1..=5, each HP 10)
+    // and spawn a Mook behind it at +80 px (x = 48 + 80 = 128).
+    {
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        for row in &mut grid.cells[1..=5] {
+            row[6] = 2; // Brick (initial HP = 10)
+        }
+    }
+    let initial_hp = TerrainHealth::from_grid(app.world().resource::<TerrainGrid>());
+    app.insert_resource(initial_hp.clone());
+
+    let hero_feet = app
+        .world_mut()
+        .query_filtered::<&Transform, With<Player>>()
+        .single(app.world())
+        .unwrap()
+        .translation
+        .truncate()
+        - Vec2::new(0.0, SPRITE_OFFSET_Y);
+    let mook_entity = spawn_mook(&mut app, Vec2::new(hero_feet.x + 80.0, hero_feet.y), 5);
+
+    let press_special = PlayerInput {
+        special_just_pressed: true,
+        ..Default::default()
+    };
+
+    // Bring ammo from 4 -> 3 (Martini) -> 2 (Jetpack) through real special presses.
+    step_app(&mut app, press_special);
+    run_for(&mut app, 1.0, PlayerInput::default());
+    step_app(&mut app, press_special);
+    run_for(&mut app, 2.8, PlayerInput::default());
+
+    assert_eq!(
+        app.world_mut()
+            .query::<&Player>()
+            .single(app.world())
+            .unwrap()
+            .special_ammo,
+        2,
+        "must reach 2 ammo via real Martini + Jetpack presses before firing Laser"
+    );
+
+    // Trigger Laser Watch (ammo 2 -> 1) and let the sweep finish.
+    step_app(&mut app, press_special);
+    run_for(&mut app, 2.0, PlayerInput::default());
+
+    let hp_after = app.world().resource::<TerrainHealth>();
+    let damaged_wall_cells = (1..=5)
+        .filter(|&row| hp_after.hp[row][6] < initial_hp.hp[row][6])
+        .count();
+    assert!(
+        damaged_wall_cells >= 3,
+        "Laser watch must damage at least 3 wall cells in front (got {damaged_wall_cells})"
+    );
+
+    let mook_dead = app
+        .world()
+        .get::<crate::doodads::Mook>(mook_entity)
+        .is_none_or(|m| !m.alive);
+    assert!(
+        mook_dead,
+        "Laser watch sweep must kill Mook at +80 px through the wall (DoubleBroSeven.cs:189-254)"
+    );
+}
+
+#[test]
+fn double_bro_seven_balaclava_hides_him_for_five_seconds() {
+    use crate::player::bros::double_bro_seven::{EXTRA_BALACLAVA, MartiniShard, body_look};
+
+    let mut app = bro_app(25);
+    run_for(&mut app, 0.05, PlayerInput::default());
+
+    let hero_feet = app
+        .world_mut()
+        .query_filtered::<&Transform, With<Player>>()
+        .single(app.world())
+        .unwrap()
+        .translation
+        .truncate()
+        - Vec2::new(0.0, SPRITE_OFFSET_Y);
+
+    // Spawn a Mook right where the thrown Martini glass lands (~40 px in front).
+    let bystander = spawn_mook(&mut app, Vec2::new(hero_feet.x + 40.0, hero_feet.y), 5);
+
+    let press_special = PlayerInput {
+        special_just_pressed: true,
+        ..Default::default()
+    };
+
+    // 1. Martini (ammo 4 -> 3): glass breaks without hurting anyone.
+    step_app(&mut app, press_special);
+    run_for(&mut app, 1.4, PlayerInput::default());
+    assert_eq!(
+        app.world_mut()
+            .query::<&MartiniShard>()
+            .iter(app.world())
+            .count(),
+        0,
+        "Martini glass must have shattered on impact"
+    );
+    let (alive, hp) = {
+        let m = app.world().get::<crate::doodads::Mook>(bystander).unwrap();
+        let ex = app
+            .world()
+            .get::<crate::doodads::MookExtra>(bystander)
+            .unwrap();
+        (m.alive, ex.hp)
+    };
+    assert!(
+        alive && hp == 5,
+        "Martini glass must break without damaging Mooks (MartiniGlass.cs:16-26), got alive={alive} hp={hp}"
+    );
+
+    // 2. Spend Jetpack (ammo 3 -> 2) and Laser (ammo 2 -> 1) via real presses.
+    step_app(&mut app, press_special);
+    run_for(&mut app, 2.8, PlayerInput::default());
+    step_app(&mut app, press_special);
+    run_for(&mut app, 2.0, PlayerInput::default());
+    assert_eq!(
+        app.world_mut()
+            .query::<&Player>()
+            .single(app.world())
+            .unwrap()
+            .special_ammo,
+        1
+    );
+
+    // 3. Balaclava (ammo 1 -> 0): hides Bond for 5 s and uses EXTRA_BALACLAVA.
+    step_app(&mut app, press_special);
+    run_for(&mut app, 0.3, PlayerInput::default());
+
+    let look = {
+        let player = app
+            .world_mut()
+            .query::<&Player>()
+            .single(app.world())
+            .unwrap()
+            .clone();
+        let buffs = app.world().resource::<ActiveSpecialBuffs>();
+        body_look(buffs, &player)
+    };
+    assert_eq!(
+        look.and_then(|l| l.sheet),
+        Some(EXTRA_BALACLAVA),
+        "body_look must use EXTRA_BALACLAVA while wearing balaclava (DoubleBroSeven.cs:412-417)"
+    );
+
+    // At 4.5 s total (0.3 + 4.2): still hidden!
+    run_for(&mut app, 4.2, PlayerInput::default());
+    assert!(
+        app.world().resource::<ActiveSpecialBuffs>().hides_player(),
+        "hides_player() must still be true at 4.5 s (DoubleBroSeven.cs:123-134, 364)"
+    );
+
+    // At 5.8 s total (4.5 + 1.3): balaclava expired and removed!
+    run_for(&mut app, 1.3, PlayerInput::default());
+    assert!(
+        !app.world().resource::<ActiveSpecialBuffs>().hides_player(),
+        "hides_player() must be false at 5.8 s after balaclava removal (DoubleBroSeven.cs:123-134)"
     );
 }

@@ -74,6 +74,7 @@ ICON_TEXTURES = [
 EXTRA_SHEETS: dict[int, list[tuple[str, str]]] = {
     20: [("Broniversal Soldier Gun Disarmed Anim", "bros/20_gun_disarmed.rgba")],
     21: [("Col James Broddock gun_anim_cooking", "bros/21_gun_cooking.rgba")],
+    25: [("00Bro7_Balaclava_anim", "bros/25_balaclava.rgba")],
     26: [
         ("PredabroShoulderCannon", "bros/26_cannon.rgba"),
         ("Predabro Search Ring", "bros/26_ring.rgba"),

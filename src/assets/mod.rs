@@ -351,6 +351,7 @@ pub fn extra_sheets(id: usize) -> &'static [(&'static str, ExtraBase)] {
     match id {
         20 => &[("bros/20_gun_disarmed.rgba", ExtraBase::Gun)],
         21 => &[("bros/21_gun_cooking.rgba", ExtraBase::Gun)],
+        25 => &[("bros/25_balaclava.rgba", ExtraBase::Body)],
         26 => &[
             ("bros/26_cannon.rgba", ExtraBase::Gun),
             ("bros/26_ring.rgba", ExtraBase::Gun),

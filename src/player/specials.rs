@@ -27,7 +27,6 @@ pub enum BroSpecialKind {
     ChainsawRampage,
     BulletReturnZone,
     SummonTwinBro,
-    SpyGadgets,
     Chakram,
     RemoteSniper,
 }
@@ -51,7 +50,6 @@ pub fn special_kind(def: &BroDef) -> BroSpecialKind {
         13 => BroSpecialKind::ChainsawRampage,        // Ash: Chainsaw Rampage
         14 => BroSpecialKind::BulletReturnZone,       // Anderbro (Nebro): Reflect enemy bullets
         15 => BroSpecialKind::SummonTwinBro,          // Boondock: Billy Connolly twin burst
-        25 => BroSpecialKind::SpyGadgets,             // DoubleBroSeven: 4 cycling gadgets
         35 => BroSpecialKind::Chakram,                // Xebro: Chakram boomerang
         37 => BroSpecialKind::RemoteSniper,           // Burt Brommer: Guided Remote Bullet
         _ => BroSpecialKind::Grenade,
@@ -1187,6 +1185,7 @@ pub fn update_grenades(
             swarm_sticky,
             mut sticky_unit,
             holy_water_vial,
+            martini_shard,
         ),
     ) in &mut q
     {
@@ -1393,7 +1392,7 @@ pub fn update_grenades(
                             emit_sfx(&mut sfx, Sfx::TileBreakWood);
                         }
                     }
-                    "GrenadeMolotov" | "MartiniGlass" | "GrenadeMolotovFire" | "GrenadeSmall" => {
+                    "GrenadeMolotov" | "GrenadeMolotovFire" | "GrenadeSmall" => {
                         let hit_y =
                             collides_solid_centered(&grid, Vec2::new(prev.x, next.y), GRENADE_HALF);
                         if hit_x {
@@ -1406,7 +1405,10 @@ pub fn update_grenades(
                             detonate = true;
                         }
                     }
-                    _ if molotov_fire.is_some() || freeze_bomb.is_some() => {
+                    _ if molotov_fire.is_some()
+                        || freeze_bomb.is_some()
+                        || martini_shard.is_some() =>
+                    {
                         let hit_y =
                             collides_solid_centered(&grid, Vec2::new(prev.x, next.y), GRENADE_HALF);
                         if hit_x {
@@ -1659,6 +1661,22 @@ pub fn update_grenades(
                 commands.entity(entity).try_despawn();
                 continue;
             }
+            if !out && martini_shard.is_some() {
+                // `MartiniGlass.Death` + `MakeEffects` (`MartiniGlass.cs:16-26`):
+                // shatters into harmless glass shards without damaging units or terrain.
+                emit_sfx(&mut sfx, Sfx::TileBreakStone);
+                emit_vfx(
+                    &mut vfx,
+                    VfxEvent::TileChip {
+                        pos: next,
+                        wood: false,
+                        count: 6,
+                    },
+                );
+                emit_vfx(&mut vfx, VfxEvent::WhitePop { pos: next });
+                commands.entity(entity).try_despawn();
+                continue;
+            }
             if !out && freeze_bomb.is_some() {
                 // `FlashBang.MakeEffects` (`FlashBang.cs:13-21`) for Demolition Bro's
                 // `DemolitionBroFreezeBomb` (`FreezeExplosion` prefab): spawns `FREEZE_CLOUD`
@@ -1720,13 +1738,11 @@ pub fn update_grenades(
                             ));
                         }
                     }
-                    "GrenadeTearGas" | "MartiniGlass" => {
-                        if def.class == "GrenadeTearGas" {
-                            stuns.write(FlashStun {
-                                pos: next,
-                                radius: def.range.max(64.0),
-                            });
-                        }
+                    "GrenadeTearGas" => {
+                        stuns.write(FlashStun {
+                            pos: next,
+                            radius: def.range.max(64.0),
+                        });
                         for step in 1..=3 {
                             commands.spawn((
                                 DelayExplosion {
@@ -2068,7 +2084,6 @@ pub(super) fn execute_special_release(
                 .special
                 .clone()
                 .unwrap_or_else(|| sprites.grenade.clone());
-            let pimage = sprites.projectile.clone().unwrap_or_else(|| simage.clone());
             let mut spawn_special_proj = |pos: Vec2,
                                           vel: Vec2,
                                           pdef: bro_defs::ProjectileDef,
@@ -2276,120 +2291,6 @@ pub(super) fn execute_special_release(
                         commands, sprites, fb, new_pos, sign,
                     ) {
                         player.special_ammo = player.special_ammo.saturating_add(1);
-                    }
-                }
-                BroSpecialKind::SpyGadgets => {
-                    // DoubleBroSeven (25): cycles 4 authentic Bond gadgets:
-                    // 0 = Martini Glass bomb, 1 = Tear Gas grenade,
-                    // 2 = Laser Watch sweep, 3 = Jetpack BlastOff.
-                    let gadget = fb
-                        .buffs
-                        .as_deref_mut()
-                        .map(|b| {
-                            let cur = b.bond_gadget % 4;
-                            b.bond_gadget = (cur + 1) % 4;
-                            cur
-                        })
-                        .unwrap_or(0);
-                    match gadget {
-                        0 => {
-                            // Martini Glass explosive cocktail.
-                            emit_sfx(&mut fb.sfx, Sfx::Melee);
-                            let mdef = bro_defs::SpecialDef {
-                                class: "MartiniGlass",
-                                ..sdef
-                            };
-                            commands.spawn((
-                                Grenade {
-                                    vel: Vec2::new(sign * 210.0, 140.0),
-                                    life: GRENADE_LIFE,
-                                    spin: sign * 14.0,
-                                    def: mdef,
-                                    stuck: false,
-                                },
-                                Sprite {
-                                    image: simage,
-                                    rect: Some(Rect::new(0.0, 0.0, sdef.frame_w, sdef.frame_h)),
-                                    custom_size: Some(Vec2::new(sdef.draw_w, sdef.draw_h)),
-                                    ..default()
-                                },
-                                Transform::from_xyz(origin.x, origin.y, Z_BULLET - 0.2),
-                            ));
-                        }
-                        1 => {
-                            // Tear Gas grenade (`special/25_teargas.rgba`).
-                            emit_sfx(&mut fb.sfx, Sfx::Melee);
-                            let tg_img = sprites.alt_special.clone().unwrap_or(simage);
-                            let tg_def = bro_defs::SpecialDef {
-                                class: "GrenadeTearGas",
-                                range: 64.0,
-                                ..sdef
-                            };
-                            commands.spawn((
-                                Grenade {
-                                    vel: Vec2::new(sign * 195.0, 145.0),
-                                    life: 1.4,
-                                    spin: sign * 12.0,
-                                    def: tg_def,
-                                    stuck: false,
-                                },
-                                Sprite {
-                                    image: tg_img,
-                                    rect: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
-                                    custom_size: Some(Vec2::splat(16.0)),
-                                    ..default()
-                                },
-                                Transform::from_xyz(origin.x, origin.y, Z_BULLET - 0.2),
-                            ));
-                        }
-                        2 => {
-                            // Laser Watch piercing beam sweep!
-                            emit_sfx(&mut fb.sfx, Sfx::Rifle);
-                            let ldef = bro_defs::ProjectileDef {
-                                class: "BulletSnakeBroskin",
-                                sprite: def.projectile.sprite,
-                                frame_w: def.projectile.frame_w,
-                                frame_h: def.projectile.frame_h,
-                                frames: def.projectile.frames,
-                                draw_w: 28.0,
-                                draw_h: 6.0,
-                                damage: 18,
-                                life: 0.32,
-                                size: 10.0,
-                                affect_scenery: true,
-                                wide: true,
-                                horizontal: true,
-                                explode_range: 24.0,
-                                gravity: 0.0,
-                                bounce_x: 0.0,
-                                bounce_y: 0.0,
-                                friction: 0.0,
-                                max_penetrations: 10,
-                            };
-                            for vy in [-30.0_f32, 0.0, 30.0] {
-                                spawn_special_proj(
-                                    origin,
-                                    Vec2::new(sign * 560.0, vy),
-                                    ldef,
-                                    10,
-                                    pimage.clone(),
-                                    true,
-                                );
-                            }
-                        }
-                        _ => {
-                            // Jetpack Escape!
-                            emit_sfx(&mut fb.sfx, Sfx::Rocket);
-                            player.vel.y = 385.0;
-                            player.grounded = false;
-                            if let Some(booms) = fb.booms.as_deref_mut() {
-                                booms.write(Explosion {
-                                    pos: new_pos - Vec2::new(0.0, 6.0),
-                                    radius: 40.0,
-                                    damage: 20,
-                                });
-                            }
-                        }
                     }
                 }
                 BroSpecialKind::Chakram => {
