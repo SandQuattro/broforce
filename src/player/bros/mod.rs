@@ -4,6 +4,7 @@ pub mod anderbro;
 pub mod ash;
 pub mod brade;
 pub mod brobocop;
+pub mod broinblack;
 pub mod brominator;
 pub mod dredd;
 pub mod indiana;

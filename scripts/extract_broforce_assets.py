@@ -215,6 +215,7 @@ def extract_extra_scene_vfx(app_path: Path) -> None:
         "Steel": ("props/steel_block.rgba", (0, 0, 16, 16)),
         "Whip": ("props/indiana_whip_rope.rgba", None),
         "GreenBallSuckBigger BlackWhite": ("props/anderbro_return_zone.rgba", None),
+        "white BallBeam": ("props/neuraliser_beam.rgba", None),
     }
     env_all = UnityPy.load(str(sa))
     for obj in env_all.objects:

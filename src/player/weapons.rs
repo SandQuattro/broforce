@@ -24,26 +24,28 @@ pub(super) fn spawn_primary_shot(
     image: Option<Handle<Image>>,
     color: Color,
     facing_left: bool,
-) {
-    commands.spawn((
-        Bullet {
-            vel,
-            life: pdef.life,
-            anim_time: 0.0,
-            def: pdef,
-            pierce_left: pierce,
-            hit_cooldown: 0.0,
-        },
-        Sprite {
-            image: image.unwrap_or_default(),
-            rect: Some(Rect::new(0.0, 0.0, pdef.frame_w, pdef.frame_h)),
-            custom_size: Some(Vec2::new(pdef.draw_w, pdef.draw_h)),
-            color,
-            flip_x: facing_left,
-            ..default()
-        },
-        Transform::from_xyz(pos.x, pos.y, Z_BULLET),
-    ));
+) -> Entity {
+    commands
+        .spawn((
+            Bullet {
+                vel,
+                life: pdef.life,
+                anim_time: 0.0,
+                def: pdef,
+                pierce_left: pierce,
+                hit_cooldown: 0.0,
+            },
+            Sprite {
+                image: image.unwrap_or_default(),
+                rect: Some(Rect::new(0.0, 0.0, pdef.frame_w, pdef.frame_h)),
+                custom_size: Some(Vec2::new(pdef.draw_w, pdef.draw_h)),
+                color,
+                flip_x: facing_left,
+                ..default()
+            },
+            Transform::from_xyz(pos.x, pos.y, Z_BULLET),
+        ))
+        .id()
 }
 
 pub(super) fn spread_next(state: &mut u32) -> f32 {
@@ -115,6 +117,7 @@ pub fn update_bullets(
             &mut Sprite,
             Option<&mut DreddSeekingState>,
             Option<&mut super::bros::macbrover::SachelPackSticky>,
+            Option<&mut super::bros::broinblack::NoisyCricketState>,
         )>,
         Query<&Transform, Or<(With<crate::doodads::Mook>, With<crate::doodads::PureEvil>)>>,
         Query<(&Transform, Option<&PlayerLife>), With<Player>>,
@@ -135,7 +138,15 @@ pub fn update_bullets(
         .iter()
         .find(|(_, life)| life.is_none_or(|l| !l.dead))
         .map(|(tf, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y - 6.5));
-    for (entity, mut bullet, mut transform, mut sprite, mut dredd_seek, mut sachel) in &mut set.p0()
+    for (
+        entity,
+        mut bullet,
+        mut transform,
+        mut sprite,
+        mut dredd_seek,
+        mut sachel,
+        mut noisy_state,
+    ) in &mut set.p0()
     {
         if let Some(sticky) = sachel.as_deref_mut() {
             super::bros::macbrover::step_sachel_pack_bullet(
@@ -494,30 +505,17 @@ pub fn update_bullets(
                 }
             }
         }
-        // `NoisyCricket.RunBeam`: lay down vibrating 16x8 cyan sine-wave beam
-        // segments every 16 px along the flight path with progressively longer
-        // linger (`puffLife += 0.05; frameRate = puffLife / 8`).
-        if def.class == "NoisyCricket" {
-            let end_pos = wall_hit_pos.unwrap_or(next);
-            let step_len = (end_pos.x - prev.x).abs();
-            let dir = if bullet.vel.x >= 0.0 { 1.0 } else { -1.0 };
-            let speed = bullet.vel.x.abs().max(1.0);
-            let prev_dist = ((bullet.anim_time - dt).max(0.0)) * speed;
-            let cur_dist = prev_dist + step_len;
-            let first_k = (prev_dist / 16.0).floor() as i32 + 1;
-            let last_k = (cur_dist / 16.0).floor() as i32;
-            for k in first_k..=last_k {
-                let d = (k as f32 * 16.0 - prev_dist).clamp(0.0, step_len);
-                let seg_pos = Vec2::new(prev.x + dir * (d + 8.0), prev.y);
-                let ft = 0.025 + (k.max(0) as f32 * 0.0055);
-                emit_vfx(
-                    &mut vfx,
-                    VfxEvent::NoisyBeamSegment {
-                        pos: seg_pos,
-                        frame_time: ft,
-                    },
-                );
-            }
+        // `NoisyCricket.RunBeam` + `RunCricketEffects`: lay down vibrating 16x8
+        // cyan sine-wave beam segments every 16 px with progressively longer
+        // linger (`puffLife += 0.05; frameRate = puffLife / 8`) + blue sparks.
+        if let Some(ns) = noisy_state.as_deref_mut() {
+            super::bros::broinblack::step_noisy_cricket_beam(
+                &bullet,
+                ns,
+                wall_hit_pos.unwrap_or(next),
+                &mut vfx,
+                dt,
+            );
         } else if def.class == "PlasmaBullet" {
             emit_vfx(&mut vfx, VfxEvent::PlasmaTrail { pos: next });
         }

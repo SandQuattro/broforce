@@ -3689,3 +3689,257 @@ fn macbrover_turkey_special_throws_instantly_lures_mooks_and_detonates_at_zero_a
         "SachelPackTurkey massive blast ignites ground FirePatches"
     );
 }
+
+#[test]
+fn broinblack_noisy_cricket_progressive_beam_recoil_and_ground_fire_burn() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[8]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.insert_resource(crate::terrain::TerrainDirty::default());
+    app.add_message::<Explosion>();
+    app.add_message::<NoisyExplosion>();
+    app.add_message::<crate::vfx::VfxEvent>();
+    app.add_systems(
+        Update,
+        (
+            update_bullets.after(update_player),
+            crate::doodads::apply_explosions.after(update_bullets),
+        ),
+    );
+
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+
+    for i in 0..4 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+
+    let p = app.world().get::<Player>(pe).unwrap();
+    assert!(
+        p.vel.x < -100.0 && p.vel.y > 100.0 && !p.grounded,
+        "NoisyCricket launches BroInBlack backward and upward (vel={:?})",
+        p.vel
+    );
+    assert_eq!(
+        app.world_mut()
+            .query::<&NoisyCricketState>()
+            .iter(app.world())
+            .count(),
+        1,
+        "NoisyCricket projectile attaches NoisyCricketState"
+    );
+
+    let mut beam_times: Vec<f32> = Vec::new();
+    let mut spark_count = 0usize;
+    let mut saw_noisy_vfx = false;
+    for _ in 0..18 {
+        step_app(&mut app, PlayerInput::default());
+        for ev in app
+            .world_mut()
+            .resource_mut::<Messages<crate::vfx::VfxEvent>>()
+            .drain()
+        {
+            match ev {
+                crate::vfx::VfxEvent::NoisyBeamSegment { frame_time, .. } => {
+                    beam_times.push(frame_time);
+                }
+                crate::vfx::VfxEvent::PlasmaTrail { .. } => {
+                    spark_count += 1;
+                }
+                crate::vfx::VfxEvent::NoisyExplosion { .. } => {
+                    saw_noisy_vfx = true;
+                }
+                _ => {}
+            }
+        }
+    }
+
+    assert!(
+        beam_times.len() >= 5,
+        "NoisyCricket lays down 16px beam segments ({beam_times:?})"
+    );
+    assert!(
+        beam_times.last().unwrap() > beam_times.first().unwrap(),
+        "NoisyCricket.RunBeam progressively increases puffLife along beam ({beam_times:?})"
+    );
+    assert!(
+        spark_count >= 3,
+        "NoisyCricket.RunCricketEffects emits blue trail sparks ({spark_count})"
+    );
+    assert!(
+        saw_noisy_vfx,
+        "NoisyCricket detonates with VfxEvent::NoisyExplosion"
+    );
+    assert!(
+        app.world_mut()
+            .query::<&crate::doodads::FirePatch>()
+            .iter(app.world())
+            .count()
+            >= 1,
+        "NoisyCricket.MakeEffects sets ground alight with FirePatch"
+    );
+}
+
+#[test]
+fn broinblack_neuraliser_beam_grows_strobes_stops_at_walls_and_blinds_9s() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[8]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.insert_resource(crate::flow::ScreenFlash::default());
+    app.add_message::<Explosion>();
+    app.add_message::<FlashStun>();
+    app.add_message::<NeuraliserPulse>();
+    app.add_message::<crate::vfx::VfxEvent>();
+    app.add_systems(
+        Update,
+        (
+            update_special_buffs.after(update_player),
+            crate::doodads::apply_flash_stun.after(update_special_buffs),
+        ),
+    );
+
+    // Place a solid wall at col = 8 (x = 128), one Mook in front (col = 6) and
+    // one Mook behind the wall (col = 11).
+    {
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        for row in &mut grid.cells[1..5] {
+            row[8] = 1;
+        }
+    }
+    let gun1 = app
+        .world_mut()
+        .spawn((
+            Sprite::default(),
+            Transform::default(),
+            crate::doodads::MookGun,
+        ))
+        .id();
+    let gun2 = app
+        .world_mut()
+        .spawn((
+            Sprite::default(),
+            Transform::default(),
+            crate::doodads::MookGun,
+        ))
+        .id();
+    let front_mook = app
+        .world_mut()
+        .spawn((
+            crate::doodads::Mook {
+                alive: true,
+                vel: Vec2::ZERO,
+                facing: -1.0,
+                grounded: true,
+                home_x: 6.0 * TILE,
+                patrol_dir: -1.0,
+                frame: 0,
+                frame_counter: 0.0,
+                fire_timer: 1.0,
+                fire_anim: 0.0,
+                gun_frame: 0,
+                gun: gun1,
+                stun: 0.0,
+            },
+            Sprite::default(),
+            Transform::from_xyz(6.0 * TILE, 8.0 + SPRITE_OFFSET_Y, 0.0),
+        ))
+        .id();
+    let behind_wall_mook = app
+        .world_mut()
+        .spawn((
+            crate::doodads::Mook {
+                alive: true,
+                vel: Vec2::ZERO,
+                facing: -1.0,
+                grounded: true,
+                home_x: 11.0 * TILE,
+                patrol_dir: -1.0,
+                frame: 0,
+                frame_counter: 0.0,
+                fire_timer: 1.0,
+                fire_anim: 0.0,
+                gun_frame: 0,
+                gun: gun2,
+                stun: 0.0,
+            },
+            Sprite::default(),
+            Transform::from_xyz(11.0 * TILE, 8.0 + SPRITE_OFFSET_Y, 0.0),
+        ))
+        .id();
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+
+    let mut saw_white = false;
+    let mut saw_black = false;
+    let mut saw_shrink = false;
+    let mut max_grown_x = 0.0_f32;
+    for _ in 0..40 {
+        step_app(&mut app, PlayerInput::default());
+        let mut q = app.world_mut().query::<(&NeuraliserBeam, &Sprite)>();
+        if let Some((beam, sp)) = q.iter(app.world()).next() {
+            max_grown_x = max_grown_x.max(beam.grown_to_x);
+            if sp.color == Color::WHITE {
+                saw_white = true;
+            }
+            if sp.color == Color::BLACK {
+                saw_black = true;
+            }
+            if !beam.growing && sp.custom_size.is_some_and(|s| s.y < 15.5) {
+                saw_shrink = true;
+            }
+        }
+    }
+
+    assert!(
+        saw_white && saw_black,
+        "NeuraliserBeam strobes pure white and black (white={saw_white}, black={saw_black})"
+    );
+    assert!(
+        saw_shrink,
+        "NeuraliserBeam shrinks vertically from 16px to 0 over flashTime = 0.11 s"
+    );
+    assert!(
+        (7.0 * TILE..=8.0 * TILE + 1.0).contains(&max_grown_x),
+        "NeuraliserBeam stops dead at the solid wall at col 8 (max_grown_x={max_grown_x})"
+    );
+    assert_eq!(
+        app.world_mut()
+            .query::<&NeuraliserBeam>()
+            .iter(app.world())
+            .count(),
+        0,
+        "NeuraliserBeam despawns cleanly after flashing phase"
+    );
+    assert!(
+        app.world()
+            .get::<crate::doodads::Mook>(front_mook)
+            .unwrap()
+            .stun
+            >= 8.5,
+        "Mook in front of wall is blinded for 9.0 s by Neuraliser"
+    );
+    assert_eq!(
+        app.world()
+            .get::<crate::doodads::Mook>(behind_wall_mook)
+            .unwrap()
+            .stun,
+        0.0,
+        "Mook behind solid wall is protected from Neuraliser beam"
+    );
+}

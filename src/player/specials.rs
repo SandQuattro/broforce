@@ -305,6 +305,7 @@ pub fn update_special_buffs(
     input: Option<Res<PlayerInput>>,
     sprites: Res<PlayerSprites>,
     active_bro: Option<Res<ActiveBroDef>>,
+    grid: Option<Res<TerrainGrid>>,
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
     buffs: Option<ResMut<ActiveSpecialBuffs>>,
@@ -312,6 +313,7 @@ pub fn update_special_buffs(
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut booms: Option<ResMut<Messages<Explosion>>>,
     mut stuns: Option<ResMut<Messages<FlashStun>>>,
+    mut neural_pulses: Option<ResMut<Messages<NeuraliserPulse>>>,
     mut set: ParamSet<(
         Query<
             (&Player, &Transform, &mut Sprite),
@@ -319,6 +321,7 @@ pub fn update_special_buffs(
                 Without<GunVisual>,
                 Without<IndianaWhipVisual>,
                 Without<ReturnZoneVisual>,
+                Without<NeuraliserBeam>,
             ),
         >,
         Query<
@@ -327,6 +330,7 @@ pub fn update_special_buffs(
                 With<GunVisual>,
                 Without<IndianaWhipVisual>,
                 Without<ReturnZoneVisual>,
+                Without<NeuraliserBeam>,
             ),
         >,
         Query<(Entity, &crate::doodads::EnemyBullet, &Transform)>,
@@ -343,6 +347,7 @@ pub fn update_special_buffs(
                 Without<GunVisual>,
                 Without<IndianaWhipVisual>,
                 Without<ReturnZoneVisual>,
+                Without<NeuraliserBeam>,
             ),
         >,
         Query<
@@ -352,6 +357,7 @@ pub fn update_special_buffs(
                 Without<Player>,
                 Without<GunVisual>,
                 Without<ReturnZoneVisual>,
+                Without<NeuraliserBeam>,
             ),
         >,
         Query<
@@ -361,6 +367,7 @@ pub fn update_special_buffs(
                 Without<GunVisual>,
                 Without<IndianaWhipVisual>,
                 Without<ReturnZoneVisual>,
+                Without<NeuraliserBeam>,
             ),
         >,
         Query<
@@ -370,6 +377,17 @@ pub fn update_special_buffs(
                 Without<GunVisual>,
                 Without<IndianaWhipVisual>,
                 Without<BradeAfterimage>,
+                Without<NeuraliserBeam>,
+            ),
+        >,
+        Query<
+            (Entity, &mut NeuraliserBeam, &mut Transform, &mut Sprite),
+            (
+                Without<Player>,
+                Without<GunVisual>,
+                Without<IndianaWhipVisual>,
+                Without<BradeAfterimage>,
+                Without<ReturnZoneVisual>,
             ),
         >,
     )>,
@@ -622,6 +640,18 @@ pub fn update_special_buffs(
                 ));
             }
         }
+    }
+
+    // Step Bro in Black's growing, black/white strobing `Neuraliser` flash beam.
+    {
+        let mut nq = set.p7();
+        super::bros::broinblack::tick_neuraliser_beams(
+            &mut commands,
+            grid.as_deref(),
+            &mut neural_pulses,
+            &mut nq,
+            dt,
+        );
     }
 }
 
@@ -1385,18 +1415,9 @@ pub(super) fn execute_special_release(
                     );
                 }
                 BroSpecialKind::Neuralyzer => {
-                    // BroInBlack (`Brononymous`, 8): Neuralyzer flash wipes/stuns
-                    // all enemies in a huge forward cone!
-                    emit_sfx(&mut fb.sfx, Sfx::Melee);
-                    if let Some(fl) = fb.flash.as_deref_mut() {
-                        fl.timer = fl.timer.max(0.28);
-                    }
-                    if let Some(stuns) = fb.stuns.as_deref_mut() {
-                        stuns.write(FlashStun {
-                            pos: new_pos + Vec2::new(sign * 56.0, 8.0),
-                            radius: sdef.range.max(120.0),
-                        });
-                    }
+                    super::bros::broinblack::fire_neuraliser(
+                        commands, sprites, grid, fb, new_pos, sign,
+                    );
                 }
                 BroSpecialKind::MetalMode => {
                     // Brominator (10): 6.0 s T-800 Metal Mode (swaps body/gun/avatar

@@ -2419,12 +2419,36 @@ pub fn update_rescue(
 /// damages PureEvil; friendly fire is off.
 pub fn apply_flash_stun(
     mut events: MessageReader<crate::player::FlashStun>,
+    mut neural_pulses: Option<ResMut<Messages<crate::player::NeuraliserPulse>>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut mooks: Query<(&mut Mook, &Transform)>,
 ) {
     for ev in events.read() {
         for (mut mook, tf) in &mut mooks {
             if mook.alive && tf.translation.truncate().distance(ev.pos) <= ev.radius {
                 mook.stun = mook.stun.max(3.0);
+            }
+        }
+    }
+    if let Some(np) = neural_pulses.as_deref_mut() {
+        for ev in np.drain() {
+            for (mut mook, tf) in &mut mooks {
+                let mpos = tf.translation.truncate();
+                if mook.alive
+                    && (mpos.x - ev.pos.x).abs() <= ev.radius + 8.0
+                    && (mpos.y - ev.pos.y).abs() <= ev.radius + 10.0
+                {
+                    let newly_blinded = mook.stun < ev.blind_time * 0.5;
+                    mook.stun = mook.stun.max(ev.blind_time);
+                    if newly_blinded {
+                        emit_vfx(
+                            &mut vfx,
+                            VfxEvent::AlertBubble {
+                                pos: mpos + Vec2::new(0.0, 14.0),
+                            },
+                        );
+                    }
+                }
             }
         }
     }
@@ -2502,6 +2526,13 @@ pub fn apply_explosions(
                 }
             },
         );
+        if is_noisy {
+            // `NoisyCricket.MakeEffects`: `BurnUnitsAround(..., range * 1.4, setGroundAlight: true)`.
+            commands.spawn((
+                FirePatch::new(1.8, 1),
+                Transform::from_xyz(boom.pos.x, boom.pos.y, 0.0),
+            ));
+        }
         let carved = crate::terrain::carve_terrain_circle(
             &mut grid,
             level.as_deref(),

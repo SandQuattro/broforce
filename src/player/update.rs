@@ -12,7 +12,9 @@ use crate::terrain::{
 };
 use crate::vfx::{VfxEvent, emit_vfx};
 
-use super::bros::{anderbro, ash, brade, brobocop, brominator, dredd, indiana, macbrover};
+use super::bros::{
+    anderbro, ash, brade, brobocop, broinblack, brominator, dredd, indiana, macbrover,
+};
 use super::movement::*;
 use super::specials::execute_special_release;
 use super::weapons::*;
@@ -1010,6 +1012,18 @@ pub fn update_player(
                     &mut fb,
                     new_pos,
                     parity,
+                );
+                continue;
+            }
+
+            if def.id == 8 {
+                broinblack::fire_noisy_cricket(
+                    &mut commands,
+                    &mut player,
+                    &def,
+                    &sprites,
+                    &mut fb,
+                    new_pos,
                 );
                 continue;
             }

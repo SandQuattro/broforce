@@ -109,6 +109,9 @@ pub use bros::brade::BradeAfterimage;
 #[cfg(test)]
 pub use bros::brobocop::BrobocopTargetVisual;
 pub use bros::brobocop::{BrobocopTargeting, update_brobocop_targeting};
+#[cfg(test)]
+pub use bros::broinblack::NoisyCricketState;
+pub use bros::broinblack::{NeuraliserBeam, NeuraliserPulse};
 pub use bros::dredd::{DreddSeekingState, RemoteRocketState};
 pub use bros::indiana::{IndianaWhipVisual, WhipPhase};
 pub use bros::macbrover::{SachelPackSticky, TurkeyLure};
