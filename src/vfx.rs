@@ -845,6 +845,9 @@ pub fn spawn_vfx(
                         image: sprites.targetting_wave.clone(),
                         rect: Some(Rect::new(0.0, 0.0, 16.0, 64.0)),
                         custom_size: Some(Vec2::new(16.0, 64.0)),
+                        // `ExplosionTargettingWave` material uses `_TintColor = (0.5, 0.5, 0.5, 0.08235)`
+                        // with Unity's 2× Particles shader -> effective alpha `~0.165`.
+                        color: Color::srgba(1.0, 1.0, 1.0, 0.165),
                         ..default()
                     },
                     Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 1.9))
