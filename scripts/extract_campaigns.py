@@ -645,11 +645,21 @@ def main() -> None:
             {0: "level_dogs", 1: "level_propane", 2: "level_scout", 3: "level_mooklauncher"},
         ),
         ("WM_City1(mouse)", {0: "level_city1"}),
+        ("WM_City2(mouse)", {4: "level_skyfortress"}),
         ("WM_Bombardment(mouse)", {0: "level_burning1", 2: "level_mammoth"}),
-        ("WM_Hell", {2: "level_hell1", 7: "level_hell_portal"}),
+        (
+            "WM_Hell",
+            {
+                2: "level_hell1",
+                7: "level_hell_portal",
+                11: "level_beefysatan",
+                13: "level_megasatan",
+            },
+        ),
         ("WM_AlienMission1(mouse)", {5: "level_sandworm"}),
+        ("WM_AlienMission2(mouse)", {4: "level_alienqueen"}),
         ("WM_AlienMission4(mouse)", {1: "level_alien1"}),
-        ("WM_KazakhstanRainy(mouse)", {2: "level_turrets"}),
+        ("WM_KazakhstanRainy(mouse)", {2: "level_turrets", 3: "level_goliath"}),
     ]
     for camp_name, slug_map in campaigns:
         raw = load_text_asset_bytes(camp_name)

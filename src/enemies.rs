@@ -393,9 +393,10 @@ pub fn spawn_world_hazards_and_bosses(
                 let gy = ground_top_at(grid, pos);
                 zipline_anchors.push(Vec2::new(pos.x, gy));
             }
-            // `Miniboss` (`dtype == 9`): `var == 0` -> `MammothTankBoss` (in `src/bosses.rs`);
-            // `var >= 1` -> `Mookopter` Terrorcopter!
-            9 if d.variation != 0 => {
+            // `Miniboss` (`dtype == 9`): `var == 0` -> `MammothTankBoss`,
+            // `var == 1 | 2` -> `Mookopter` Terrorcopter, `var == 3` -> `MammothKopterBoss`,
+            // `var == 4` -> `GoliathMechBoss`.
+            9 if d.variation == 1 || d.variation == 2 => {
                 let z = next_z(Z_BOSS, &mut seq);
                 let rotor_img = heli_sprites.map(|h| h.rotor.clone()).unwrap_or_default();
                 let tail_img = heli_sprites

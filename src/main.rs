@@ -7,6 +7,7 @@ mod cutscene;
 mod doodads;
 mod enemies;
 mod extraction;
+mod final_bosses;
 mod flow;
 mod hud;
 mod input;
@@ -53,6 +54,7 @@ use extraction::{
     ExtractionSprites, ExtractionState, animate_victory_overlay, debug_trigger_extraction,
     update_extraction,
 };
+use final_bosses::{FinalBossSprites, spawn_final_bosses, update_final_bosses};
 use flow::{MissionFail, ScreenFlash, restart_level, update_mission_fail, update_screen_flash};
 use hud::{spawn_hud, update_hud_avatar, update_hud_pips, update_hud_rescue_indicator};
 use input::{PlayerInput, read_player_input};
@@ -192,6 +194,7 @@ fn main() {
                         update_elevators_alarms_and_turrets,
                         update_pilotable_mechs,
                         update_sandworm_and_mammoth_bosses,
+                        update_final_bosses,
                     )
                         .chain(),
                     (
@@ -385,6 +388,7 @@ fn setup(
     let hud_sprites = HudSprites::load(&root, &mut images, &bro_def);
     let doodads = DoodadSprites::load(&root, &mut images);
     let interactive_sprites = InteractiveSprites::load(&root, &mut images);
+    let final_boss_sprites = FinalBossSprites::load(&root, &mut images);
     let extraction_sprites = ExtractionSprites::load(&root, &mut images);
     let vfx_sprites = VfxSprites::load(&root, &mut images);
     let menu_assets = MenuAssets::load(&root, &mut images);
@@ -463,7 +467,16 @@ fn setup(
         &level,
     );
     spawn_interactive_and_bosses(&mut commands, &interactive_sprites, &grid, &level);
+    spawn_final_bosses(
+        &mut commands,
+        &final_boss_sprites,
+        &doodads,
+        Some(&extraction_sprites),
+        &grid,
+        &level,
+    );
     commands.insert_resource(interactive_sprites);
+    commands.insert_resource(final_boss_sprites);
     // `level` is moved into a resource after spawning all world content.
     commands.insert_resource(bg);
     commands.insert_resource(terrain_art);

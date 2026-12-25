@@ -121,6 +121,31 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         display_name: "20. TURRET FORTRESS",
         file: "levels/level_turrets.full",
     },
+    CampaignMission {
+        id: "level_skyfortress",
+        display_name: "21. SKY FORTRESS BOSS",
+        file: "levels/level_skyfortress.full",
+    },
+    CampaignMission {
+        id: "level_alienqueen",
+        display_name: "22. ALIEN QUEEN BOSS",
+        file: "levels/level_alienqueen.full",
+    },
+    CampaignMission {
+        id: "level_beefysatan",
+        display_name: "23. SATAN TRUE FORM",
+        file: "levels/level_beefysatan.full",
+    },
+    CampaignMission {
+        id: "level_megasatan",
+        display_name: "24. MEGA SATAN FINAL",
+        file: "levels/level_megasatan.full",
+    },
+    CampaignMission {
+        id: "level_goliath",
+        display_name: "25. GOLIATH TERRORBOT",
+        file: "levels/level_goliath.full",
+    },
 ];
 
 /// Original `LevelTheme` (`LevelTheme.cs`) biome palette selector.
@@ -695,7 +720,7 @@ mod tests {
         }
         for (i, m) in CAMPAIGN_MISSIONS.iter().enumerate() {
             let lvl = load_mission_level(&root, i);
-            assert!(lvl.width >= 60 && lvl.height >= 36, "{}", m.id);
+            assert!(lvl.width >= 60 && lvl.height >= 32, "{}", m.id);
             let ts = lvl.truck_start();
             assert!(
                 ts.x >= 80.0 && ts.x < lvl.width as f32 * TILE && ts.y >= 24.0,

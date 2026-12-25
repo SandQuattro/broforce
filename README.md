@@ -2,7 +2,7 @@
 
 **Broforce rebuilt from scratch in Rust + Bevy `0.20.1` for Apple Silicon.**
 
-Blow holes through jungle cliffs, city blocks, burning forests, volcanic Hell plateaus, and purple Alien hives. Collapse wooden bridges in domino chains, ride steel ziplines & elevators, hijack jetpack enemy **MookMechs**, and battle the **Terrorcopter**, **Alien Sandworm**, and **Mammoth Tank** bosses across **twenty full campaign missions** and **5 biomes** with **Truck, Helicopter drop-off, and Hell Portal intros** and all **48 playable bros**, running natively on Metal.
+Blow holes through jungle cliffs, city blocks, burning forests, volcanic Hell plateaus, and purple Alien hives. Collapse wooden bridges in domino chains, ride steel ziplines & elevators, hijack jetpack enemy **MookMechs**, and battle the full campaign boss roster — **Terrorcopter**, **Alien Sandworm**, **Mammoth Tank**, **Mammoth Kopter**, **Alien Queen**, **Satan True Form**, **Mega Satan**, and **Goliath Mech** — across **twenty-five full campaign missions** and **5 biomes** with **Truck, Helicopter drop-off, and Hell Portal intros** and all **48 playable bros**, running natively on Metal.
 
 Every sprite, prefab, sound effect, and binary mission map extracts locally from your own copy of `/Applications/Broforce.app` into gitignored `assets/local/` (OpenMW model). No original game files live in this repository.
 
@@ -23,7 +23,7 @@ BF_LEVEL=1 BF_BRO=8 ./target/release/broforce-rs   # Bridge Ambush as Bro in Bla
 
 ## What's Playable Today
 
-### Twenty Campaign Missions Across 5 Biomes (`WM_Intro`..`WM_KazakhstanRainy`)
+### Twenty-Five Campaign Missions Across 5 Biomes (`WM_Intro`..`WM_Hell`)
 
 Parsed directly from the original binary `Campaign` and `MapData` files, with **Mission 1 (`Level1a`) verified byte-for-byte** against `/Applications/Broforce.app`:
 
@@ -49,6 +49,11 @@ Parsed directly from the original binary `Campaign` and `MapData` files, with **
 | 18 | **Sandworm Boss** | `17` / `level_sandworm` | Segmented terrain-carving **Alien Sandworm** boss fight (`180 HP`) & alarm tower |
 | 19 | **Mech & Mammoth** | `18` / `level_mammoth` | Pilotable jetpack **MookMechs**, burning jungle alarms & **Mammoth Tank** boss (`220 HP`) |
 | 20 | **Turret Fortress** | `19` / `level_turrets` | Rideable **Elevators**, sliding **`WallOfGuns`** bunker turrets & alarm tower |
+| 21 | **Sky Fortress Boss** | `20` / `level_skyfortress` | Twin-rotor **Mammoth Kopter** gunship boss (`260 HP`) over the floating Sky Fortress |
+| 22 | **Alien Queen Boss** | `21` / `level_alienqueen` | **Alien Queen (`AlienSlugBoss`)** (`280 HP`), Phase-2 damaged form, acid & Xenomorph eggs |
+| 23 | **Satan True Form** | `22` / `level_beefysatan` | 2-phase transforming **Beefy Satan** (`300 HP`), fiery Stage 2, `SatanLaserBeam` & leap stomps |
+| 24 | **Mega Satan Final** | `23` / `level_megasatan` | Towering multi-part **Mega Satan** final boss (`420 HP`), sweeping third-eye lasers & `Rain of Fire` |
+| 25 | **Goliath Terrorbot** | `24` / `level_goliath` | Fortress summit showdown against the armored **Goliath Mech** (`300 HP`) |
 
 ### All 48 Bros — 1-to-1 Parity Against `Assembly-CSharp.dll`
 
@@ -67,7 +72,7 @@ Every bro (`0..47`) ships with a dedicated module in `src/player/bros/`, origina
 ### Enemies, Triggers & Full Mission Loop
 
 - **Scripted triggers:** `Area`, `OnScreen`, and `Time` triggers execute collapses, fires, explosions, parachute drops, bombardments, and scripted camera pans.
-- **Enemy roster, vehicles, ziplines & bosses (`src/doodads.rs`, `src/enemies.rs`):** Patrolling/meleeing `Mook`s (parryable by blade bros), sprinting/exploding `MookSuicide` bombers, `25 HP` rapid-minigun `MookBigGuy`s, leaping `MookDog`s, frontal-blocking `MookRiotShield`s, long-range `MookScout`s, `MookGrenadier`s, `MookBazooka` RPG troopers, hovering `MookJetpack` troopers, `MookParachute` drops, troop-deploying `MookTruck`s, armored **Rocket Tanks** & **Mook Launcher Tanks**, rideable **Ziplines**, interactive `DoorDoodad`s / `AmmoCrate`s / `MookDoor`s / `Spikes` / `LandMine`s, and the **Terrorcopter (`Mookopter`)** boss with top-of-screen HP bar, minigun strafing passes, carpet bombs, and 15-blast crash victory.
+- **Enemy roster, vehicles, ziplines & bosses (`src/doodads.rs`, `src/enemies.rs`, `src/bosses.rs`, `src/final_bosses.rs`):** Patrolling/meleeing `Mook`s (parryable by blade bros), sprinting/exploding `MookSuicide` bombers, `25 HP` rapid-minigun `MookBigGuy`s, leaping `MookDog`s, frontal-blocking `MookRiotShield`s, long-range `MookScout`s, `MookGrenadier`s, `MookBazooka` RPG troopers, hovering `MookJetpack` troopers, `MookParachute` drops, Aliens (`Xenomorph`, `Facehugger`, `Melter`, `Brute`, explosive eggs), troop-deploying `MookTruck`s, armored **Rocket Tanks** & **Mook Launcher Tanks**, pilotable jetpack **MookMechs**, rideable **Ziplines** & **Elevators**, `Alarm` towers, `WallOfGuns` turrets, and 8 full campaign boss fights (**Terrorcopter**, **Alien Sandworm**, **Mammoth Tank**, **Mammoth Kopter**, **Alien Queen**, **Satan True Form**, **Mega Satan**, and **Goliath Mech**), each with a top-of-screen boss HP bar and explosion-chain extraction victory.
 - **Authentic Satan (`PureEvil`):** This unarmed comic villain blocks the final checkpoint and laughs maniacally on sight. When hit, he flees in panic and dies in his 22-frame demonic disintegration animation.
 - **Presentation, saves & audio:** Includes a waving-flag Main Menu (`MODE: NORMAL / HARD / IRONBRO`, live `VOLUME`, `[LIBERATED]` mission markers, and `CONTROLS` key rebinding), Pause Menu (`Esc`), persistent disk saves (`progress.json`), horizontal intro wipe with speed-lines, and 3.55 s bro rescue cutscenes. A reactive HUD portrait, `+1` offscreen cage indicator, authentic `LevelOverScreen` `AREA LIBERATED` finale (flag-masked 3D title, torn comic edges, Mook/Satan kill icons, crimson clock, `UnlockDisplay` progress bar, and `P1` pixel flag), 48/48 announcer voiceovers, per-bro `SoundHolder` + `SoundHolderVoice` banks, and 473+ original WAV clips complete the loop.
 
@@ -94,7 +99,7 @@ make extract-all     # dump the full Texture2D/AudioClip/TextAsset catalog into 
 make decompile       # decompile Assembly-CSharp.dll into assets/local/decompiled/ (ilspycmd)
 make verify-level    # byte-for-byte check of Level1a against the original TextAsset
 make compare         # pixel-compare our Level1a start frame against the live original via MCP
-make check           # cargo fmt --check + clippy -D warnings + 305 unit/e2e tests
+make check           # cargo fmt --check + clippy -D warnings + 307 unit/e2e tests
 make build           # release build
 make run             # build release and launch ./target/release/broforce-rs
 ```
@@ -106,11 +111,11 @@ Beyond Broforce parity, the repository doubles as a battle-tested 2D action-plat
 - **Deterministic tile physics (`src/terrain.rs`, `src/player/movement.rs`):** Custom swept AABB collision without heavy physics-engine jitter — no tunneling through thin floors, one-way platforms, ladders, wall-drag/wall-climb, coyote time, jump buffering, and variable hold-to-jump arcs.
 - **Full environmental destructibility & juice (`src/doodads.rs`, `src/vfx.rs`):** 256-mask broken-backwall autotiling, bullet tunnel carving, domino bridge collapses, delayed overhead ceiling crumbles, crushing falling blocks/cages, spreading `FirePatch` flames, blast-swaying foliage, gore ballistics, hitstop, trauma screen shake, and a fullscreen WGSL shockwave distortion shader (`assets/shaders/distortion.wgsl`).
 - **Modular hero & mission architecture (`src/player/bros/`, `src/level.rs`, `src/triggers.rs`):** Levels, scripted triggers, camera, parallax, cutscenes, HUD, and audio are decoupled from any single map, while deep hero mechanics (pendulum whip, camera-guided rockets, sticky Mook dynamite, Matrix bullet-return orbs, 4-way air-dash) live in clean per-bro modules.
-- **Fast automated verification:** 305 headless e2e tests run in ~2 s alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
+- **Fast automated verification:** 307 headless e2e tests run in ~2 s alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
 
 ## Architecture
 
 - **Core loop & world:** `src/main.rs` (Bevy app, system chains, offscreen capture hooks), `src/input.rs`, `src/save.rs` (persistent campaign progress, volume, modes, and key bindings), `src/level.rs` (campaign registry and binary-extracted `.full` parser), `src/triggers.rs` (`TriggerManager`), `src/parallax.rs`, `src/terrain.rs`.
-- **Combat & AI:** `src/player/` (`mod.rs`, `movement.rs`, `weapons.rs`, `specials.rs`, `update.rs`, dedicated `bros/*.rs` modules, and `tests/*.rs`), `src/doodads.rs` (cages, checkpoints, Mooks, Aliens, Satan, corpses, fire, falling blocks), `src/enemies.rs` (doors, ammo crates, MookDoors, spikes, landmines, MookTrucks, Tanks, Ziplines, Terrorcopter boss), `src/bosses.rs` (Elevators, Alarms, WallOfGuns turrets, pilotable MookMech, Alien Sandworm & Mammoth Tank bosses).
+- **Combat & AI:** `src/player/` (`mod.rs`, `movement.rs`, `weapons.rs`, `specials.rs`, `update.rs`, dedicated `bros/*.rs` modules, and `tests/*.rs`), `src/doodads.rs` (cages, checkpoints, Mooks, Aliens, Satan, corpses, fire, falling blocks), `src/enemies.rs` (doors, ammo crates, MookDoors, spikes, landmines, MookTrucks, Tanks, Ziplines, Terrorcopter boss), `src/bosses.rs` (Elevators, Alarms, WallOfGuns turrets, pilotable MookMech, Alien Sandworm & Mammoth Tank bosses), `src/final_bosses.rs` (Mammoth Kopter, Alien Queen, Beefy Satan, Mega Satan & Goliath Mech bosses).
 - **VFX, audio & UI:** `src/vfx.rs` + `assets/shaders/distortion.wgsl`, `src/audio.rs`, `src/menu.rs`, `src/hud.rs`, `src/intro.rs`, `src/cutscene.rs`, `src/extraction.rs`, `src/flow.rs`.
 - **Assets & scripts:** `src/assets/` (`BRGA` loader + generated prefab tables) and `scripts/` (UnityPy extractors and byte-for-byte level verifier).

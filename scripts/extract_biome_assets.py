@@ -329,6 +329,19 @@ def extract_biome_tiles_and_enemies() -> int:
         ("sandworm_face", "alien_wurmface_anim"),
         ("sandworm_body", "wurm_sheet"),
         ("mammoth_tank", "mook_tank_mammoth_chassis"),
+        # Remaining iconic campaign bosses (Goliath Mech, Alien Queen, Beefy Satan, Mega Satan)
+        ("goliath_mech", "mechMook_turn_anim_new"),
+        ("goliath_gun", "mechMook_chaingun_front_anim"),
+        ("alien_queen_pristine", "AlienSlugBoss_Pristine"),
+        ("alien_queen_damaged", "AlienSlugBoss_Damaged"),
+        ("alien_queen_arm", "Alien_slugboss_arm_anime"),
+        ("satan_stage1", "Satan Miniboss Stage1"),
+        ("satan_stage2", "Satan Miniboss Stage2"),
+        ("mega_satan_head", "SatanHead"),
+        ("mega_satan_head_damaged", "SatanHead Damaged"),
+        ("mega_satan_body", "SatanBody"),
+        ("mega_satan_arms", "SatanArms"),
+        ("satan_laser", "Laser Satan Ray"),
     ]
     for out_name, tex_name in interactive_textures:
         tex = find_texture(tex_name)

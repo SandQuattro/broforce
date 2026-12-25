@@ -171,6 +171,7 @@ pub struct RestartAssets<'w> {
     pub hud_sprites: ResMut<'w, HudSprites>,
     pub doodads_assets: Res<'w, DoodadSprites>,
     pub interactive_sprites: Option<Res<'w, crate::bosses::InteractiveSprites>>,
+    pub final_boss_sprites: Option<Res<'w, crate::final_bosses::FinalBossSprites>>,
     pub extraction_sprites: Option<Res<'w, ExtractionSprites>>,
     pub images: ResMut<'w, Assets<Image>>,
 }
@@ -344,6 +345,16 @@ pub fn restart_level(
         crate::bosses::spawn_interactive_and_bosses(
             &mut commands,
             inter,
+            &assets.grid,
+            &assets.level,
+        );
+    }
+    if let Some(fb) = assets.final_boss_sprites.as_deref() {
+        crate::final_bosses::spawn_final_bosses(
+            &mut commands,
+            fb,
+            &assets.doodads_assets,
+            assets.extraction_sprites.as_deref(),
             &assets.grid,
             &assets.level,
         );
