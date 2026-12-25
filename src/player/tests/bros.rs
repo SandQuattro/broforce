@@ -1270,7 +1270,7 @@ fn authentic_special_mechanics_turkey_boomerang_telefrag_rc_buggy_and_bond() {
         "detonating turkey does not spend extra ammo"
     );
 
-    // 2. Snake (9): 2nd Special press teleports Snake to an active HologramDecoy!
+    // 2. Snake (9): 2nd Special press flips off then teleports to active HologramDecoy!
     app.insert_resource(ActiveBroDef(bro_defs::BROS[9]));
     app.world_mut().spawn((
         HologramDecoy { timer: 4.0 },
@@ -1283,6 +1283,10 @@ fn authentic_special_mechanics_turkey_boomerang_telefrag_rc_buggy_and_bond() {
             ..Default::default()
         },
     );
+    // Step through flipping-off taunt (4 * 0.075s = 0.30s) + 0.75s hologram fade!
+    for _ in 0..75 {
+        step_app(&mut app, PlayerInput::default());
+    }
     let snake_x = app.world().get::<Transform>(pe).unwrap().translation.x;
     assert!(
         (snake_x - 180.0).abs() < 2.0,
@@ -5746,5 +5750,325 @@ fn brohard_pistol_whip_uses_row_8_cols_27_31_lunges_and_cancels_on_fire() {
             .resource::<ActiveSpecialBuffs>()
             .brohard_whip_active,
         "Fire cancels active PistolWhip immediately"
+    );
+}
+
+#[test]
+fn snake_dual_silenced_smgs_and_hang_glider_aerodynamics() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(*bro_defs::by_id(9).unwrap()));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    {
+        let mut tf = app.world_mut().get_mut::<Transform>(pe).unwrap();
+        tf.translation.x = 64.0;
+        tf.translation.y = 8.0 + SPRITE_OFFSET_Y;
+    }
+
+    // 1) Silenced dual MAC-10s: alternating gun_frame (6 vs 3) and 750 px/s BulletBroHard!
+    step_app(&mut app, PlayerInput::default());
+    for i in 0..3 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+    assert_eq!(
+        app.world().get::<Player>(pe).unwrap().gun_frame,
+        6,
+        "Snake back MAC-10 sets gunFrame = 6"
+    );
+    let b0 = app
+        .world_mut()
+        .query::<&Bullet>()
+        .iter(app.world())
+        .next()
+        .expect("Snake spawns BulletBroHard");
+    assert!(
+        (b0.vel.length() - 750.0).abs() < 2.0 && (b0.def.life - 0.07).abs() < 0.005,
+        "BulletBroHard (runProjectileCount=5) flies at 750 px/s for 0.07 s (got vel={:?}, life={})",
+        b0.vel,
+        b0.def.life
+    );
+
+    // 2) Hang Glider: launch high in air descending, hold Jump -> activates glider (row 9 cols 0..=18),
+    //    holding Up pitches nose up, and firing folds the glider cleanly!
+    {
+        let mut tf = app.world_mut().get_mut::<Transform>(pe).unwrap();
+        tf.translation.y = 140.0 + SPRITE_OFFSET_Y;
+        let mut p = app.world_mut().get_mut::<Player>(pe).unwrap();
+        p.grounded = false;
+        p.vel = Vec2::new(140.0, -90.0);
+    }
+    step_app(
+        &mut app,
+        PlayerInput {
+            jump_held: true,
+            move_y: 1.0,
+            ..Default::default()
+        },
+    );
+    assert!(
+        app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .snake_glider_active,
+        "holding Jump while falling deploys Snake's Hang Glider"
+    );
+    let rect = app.world().get::<Sprite>(pe).unwrap().rect.unwrap();
+    assert_eq!(rect.min.y, 9.0 * 32.0, "Hang Glider uses row 9");
+    assert!(
+        rect.min.x <= 18.0 * 32.0,
+        "Hang Glider uses 19 pitch cols 0..=18 (got x={})",
+        rect.min.x
+    );
+    let vy_before = app.world().get::<Player>(pe).unwrap().vel.y;
+    for _ in 0..8 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                jump_held: true,
+                move_y: 1.0,
+                ..Default::default()
+            },
+        );
+    }
+    let vy_after = app.world().get::<Player>(pe).unwrap().vel.y;
+    assert!(
+        vy_after > vy_before,
+        "holding Up while gliding pitches nose up (vy {vy_before} -> {vy_after})"
+    );
+}
+
+#[test]
+fn snake_hologram_floor_activation_flipping_off_teleport_and_lethal_autosave() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(*bro_defs::by_id(9).unwrap()));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.insert_resource(PlayerLives(1));
+    app.insert_resource(PendingBroSwitch::default());
+    app.insert_resource(crate::cutscene::CutsceneQueue(None));
+    app.insert_resource(crate::cutscene::SeenIntros::default());
+    app.insert_resource(crate::flow::MissionFail::default());
+    app.insert_resource(crate::flow::ScreenFlash::default());
+    app.insert_resource(crate::assets::HudSprites {
+        avatar: Handle::default(),
+        fire_avatar_1: Handle::default(),
+        fire_avatar_2: Handle::default(),
+        dead_avatar: Handle::default(),
+        alt_avatar: None,
+        grenade: Handle::default(),
+        rescue_circle: Handle::default(),
+        rescue_plus1: Handle::default(),
+        rescue_arrow: Handle::default(),
+        lives: Vec::new(),
+        white: Handle::default(),
+    });
+    app.add_message::<Explosion>();
+    app.add_message::<FlashStun>();
+    app.add_message::<FreezePulse>();
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+    app.add_systems(
+        Update,
+        (
+            update_special_retriggers.before(update_player),
+            update_grenades.after(update_player),
+            update_hologram_decoys.after(update_grenades),
+            update_player_life.after(update_hologram_decoys),
+        ),
+    );
+
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut().entity_mut(pe).insert(PlayerLife::default());
+    {
+        let mut tf = app.world_mut().get_mut::<Transform>(pe).unwrap();
+        tf.translation.x = 48.0;
+        tf.translation.y = 8.0 + SPRITE_OFFSET_Y;
+    }
+
+    // 1) Throw GrenadeHologram: lands on floor -> immediately activates 15s dancing HologramDecoy!
+    step_app(&mut app, PlayerInput::default());
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    for _ in 0..55 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    let holo_x = {
+        let mut q = app
+            .world_mut()
+            .query::<(&HologramDecoy, &SnakeHoloDance, &Transform)>();
+        let (hd, _, tf) = q
+            .single(app.world())
+            .expect("GrenadeHologram activates 28-frame dancing HologramDecoy on floor touch");
+        assert!(hd.timer > 12.0, "activated hologram has 15s life");
+        tf.translation.x
+    };
+    assert!(
+        holo_x > 120.0,
+        "hologram grenade landed far ahead of Snake (x={holo_x})"
+    );
+
+    // 2) Set ammo to 0 and press Special: flips off (row 10 cols 25..=28), spawns ghost,
+    //    warps to holo_x after 0.75 s with a 20-dmg / 16-px telefrag Explosion!
+    app.world_mut().get_mut::<Player>(pe).unwrap().special_ammo = 0;
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let flip_rect = app.world().get::<Sprite>(pe).unwrap().rect.unwrap();
+    assert_eq!(
+        flip_rect.min.y,
+        10.0 * 32.0,
+        "2nd Special plays Snake's flipping-off taunt (row 10)"
+    );
+    assert!(flip_rect.min.x >= 25.0 * 32.0);
+
+    let mut saw_ghost = false;
+    let mut saw_telefrag = false;
+    for _ in 0..80 {
+        step_app(&mut app, PlayerInput::default());
+        if app
+            .world_mut()
+            .query::<&SnakeHoloGhost>()
+            .iter(app.world())
+            .count()
+            > 0
+        {
+            saw_ghost = true;
+        }
+        let mut br = app.world_mut().resource_mut::<Messages<Explosion>>();
+        for ev in br.drain() {
+            if (ev.radius - 16.0).abs() < 0.01 && ev.damage == 20 {
+                saw_telefrag = true;
+            }
+        }
+    }
+    assert!(saw_ghost, "teleport spawns fading cyan SnakeHoloGhost");
+    assert!(saw_telefrag, "arrival emits 20-dmg / 16-px telefrag burst");
+    let final_x = app.world().get::<Transform>(pe).unwrap().translation.x;
+    assert!(
+        (final_x - holo_x).abs() < 3.0,
+        "Snake warped to hologram x={holo_x}, got {final_x}"
+    );
+
+    // 3) Auto-save on lethal damage (`SnakeBroskin.Damage`): spawn a new HologramDecoy at x=80,
+    //    mark Snake dead -> update_player_life cancels death and auto-teleports Snake to x=80!
+    app.world_mut().spawn((
+        HologramDecoy { timer: 10.0 },
+        SnakeHoloDance::default(),
+        Sprite::default(),
+        Transform::from_xyz(80.0, 8.0 + SPRITE_OFFSET_Y - 4.0, Z_BULLET - 0.1),
+    ));
+    step_app(&mut app, PlayerInput::default());
+    {
+        let mut l = app.world_mut().get_mut::<PlayerLife>(pe).unwrap();
+        l.dead = true;
+        l.hit_applied = false;
+    }
+    for _ in 0..55 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    assert!(
+        !app.world().get::<PlayerLife>(pe).unwrap().dead,
+        "active Hologram auto-saves Snake from lethal damage!"
+    );
+    assert_eq!(app.world().resource::<PlayerLives>().0, 1);
+    let saved_x = app.world().get::<Transform>(pe).unwrap().translation.x;
+    assert!(
+        (saved_x - 80.0).abs() < 3.0,
+        "auto-save warps Snake to hologram x=80, got {saved_x}"
+    );
+}
+
+#[test]
+fn snake_spiked_baseball_bat_melee_uses_row_9_lunges_and_launches_homerun() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(*bro_defs::by_id(9).unwrap()));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut()
+        .entity_mut(pe)
+        .insert(PlayerMelee::default());
+    {
+        let mut tf = app.world_mut().get_mut::<Transform>(pe).unwrap();
+        tf.translation.x = 3.0 * TILE;
+        tf.translation.y = 8.0 + SPRITE_OFFSET_Y;
+    }
+
+    step_app(&mut app, PlayerInput::default());
+    step_app(
+        &mut app,
+        PlayerInput {
+            move_x: 1.0,
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let rect = app.world().get::<Sprite>(pe).unwrap().rect.unwrap();
+    assert_eq!(rect.min.y, 9.0 * 32.0, "Spiked Baseball Bat uses row 9");
+    assert!(
+        rect.min.x >= 24.0 * 32.0 && rect.min.x <= 31.0 * 32.0,
+        "Spiked Baseball Bat uses cols 24..=31 (got x={})",
+        rect.min.x
+    );
+
+    let mut saw_lunge = false;
+    let mut saw_bat_hitbox = false;
+    for _ in 0..25 {
+        step_app(&mut app, PlayerInput::default());
+        if app.world().get::<Player>(pe).unwrap().vel.x >= 100.0 {
+            saw_lunge = true;
+        }
+        if app
+            .world_mut()
+            .query::<&Bullet>()
+            .iter(app.world())
+            .any(|b| {
+                b.def.class == "SnakeBaseballBat"
+                    && b.def.damage == 5
+                    && b.vel.x >= 440.0
+                    && b.vel.y >= 210.0
+            })
+        {
+            saw_bat_hitbox = true;
+        }
+    }
+    assert!(
+        saw_lunge,
+        "dashing bat swing lunges forward on frames 2..=4"
+    );
+    assert!(
+        saw_bat_hitbox,
+        "PerformBaseBallBatHit spawns 5-dmg (450, 220) home-run hitbox"
     );
 }

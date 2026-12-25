@@ -14,3 +14,4 @@ pub mod dredd;
 pub mod indiana;
 pub mod macbrover;
 pub mod rambro;
+pub mod snake;

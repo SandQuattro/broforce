@@ -202,9 +202,9 @@ pub fn update_special_retriggers(
     b.retriggered_this_frame = false;
     b.rambro_threw_grenade = false;
     let def_id = active_bro.map(|a| a.0.id).unwrap_or(0);
-    // `TestVanDammeAnim.PressHighFiveMelee` -> `ThrowBackGrenade`: knife/kick/whip bros
+    // `TestVanDammeAnim.PressHighFiveMelee` -> `ThrowBackGrenade`: knife/kick/whip/bat bros
     // kick/throw a nearby live grenade within 20 px instead of slashing air.
-    if matches!(def_id, 0 | 1 | 3 | 4) && input.melee_just_pressed {
+    if matches!(def_id, 0 | 1 | 3 | 4 | 9) && input.melee_just_pressed {
         let player_info = set
             .p0()
             .single()
@@ -286,16 +286,24 @@ pub fn update_special_retriggers(
             .iter()
             .next()
             .map(|(e, _, tf)| (e, tf.translation.truncate()));
-        if let Some((de, dpos)) = decoy {
-            if let Ok((mut player, mut tf, life)) = set.p0().single_mut()
+        if let Some((_, dpos)) = decoy {
+            // `SnakeBroskin.PressSpecial`: start flipping-off taunt (`row 10 cols 25..=28`)
+            // even at 0 special ammo; frame 4 triggers `StartTeleportToHologram` (`0.75 s`)!
+            b.snake_holo_active = true;
+            b.snake_holo_pos = Vec2::new(dpos.x, (dpos.y - SPRITE_OFFSET_Y + 4.0).max(8.0));
+            b.snake_glider_active = false;
+            if !b.snake_fade_to_holo
+                && let Ok((mut player, _, life)) = set.p0().single_mut()
                 && !life.is_some_and(|l| l.dead)
+                && !player.using_special
             {
-                tf.translation.x = dpos.x;
-                tf.translation.y = dpos.y;
-                player.vel = Vec2::ZERO;
+                b.snake_flipping_off = true;
+                player.using_special = true;
+                player.special_thrown = false;
+                player.frame = 0;
+                player.frame_counter = 0.0;
+                player.frame_rate = super::bros::snake::FLIP_OFF_FRAME_RATE;
             }
-            commands.entity(de).try_despawn();
-            emit_sfx(&mut sfx, Sfx::Melee);
             b.retriggered_this_frame = true;
         }
     } else if def_id == 43 {
@@ -784,6 +792,7 @@ pub fn update_grenades(
             Option<&mut super::bros::rambro::RambroFragGrenade>,
             Option<&mut super::bros::brodell::AirstrikeBeacon>,
             Option<&mut super::bros::brohard::FlashBangGrenade>,
+            Option<&super::bros::snake::SnakeHoloGrenade>,
         ),
         (
             Without<super::bros::broracus::FlameWaveCloud>,
@@ -827,8 +836,24 @@ pub fn update_grenades(
         mut rambro_frag,
         mut airstrike_beacon,
         mut flashbang_gren,
+        snake_holo_tag,
     ) in &mut q
     {
+        if snake_holo_tag.is_some() {
+            super::bros::snake::step_holo_grenade(
+                &mut commands,
+                entity,
+                &mut g,
+                &mut tf,
+                &mut sprite,
+                &grid,
+                sprites.as_deref(),
+                vfx_sprites.as_deref(),
+                &mut sfx,
+                dt,
+            );
+            continue;
+        }
         if let Some(fb_gren) = flashbang_gren.as_deref_mut() {
             super::bros::brohard::step_flashbang_grenade(
                 &mut commands,
@@ -1154,22 +1179,105 @@ pub fn update_grenades(
     }
 }
 
+#[allow(clippy::type_complexity)]
+#[allow(clippy::too_many_arguments)]
 pub fn update_hologram_decoys(
     mut commands: Commands,
     time: Res<Time>,
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
-    mut q: Query<(Entity, &mut HologramDecoy)>,
+    mut buffs: Option<ResMut<ActiveSpecialBuffs>>,
+    mut q: Query<
+        (
+            Entity,
+            &mut HologramDecoy,
+            &Transform,
+            Option<(&mut super::bros::snake::SnakeHoloDance, &mut Sprite)>,
+        ),
+        (
+            Without<super::bros::snake::SnakeHoloGhost>,
+            Without<super::bros::snake::SnakeHoloBg>,
+        ),
+    >,
+    mut bgs: Query<
+        &mut Sprite,
+        (
+            With<super::bros::snake::SnakeHoloBg>,
+            Without<HologramDecoy>,
+            Without<super::bros::snake::SnakeHoloGhost>,
+        ),
+    >,
+    mut ghosts: Query<
+        (Entity, &mut super::bros::snake::SnakeHoloGhost, &mut Sprite),
+        (
+            Without<HologramDecoy>,
+            Without<super::bros::snake::SnakeHoloBg>,
+        ),
+    >,
 ) {
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;
     }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
-    for (entity, mut decoy) in &mut q {
+    let consume = buffs
+        .as_deref_mut()
+        .map(|b| std::mem::take(&mut b.snake_holo_consume))
+        .unwrap_or(false);
+    let mut live_pos: Option<Vec2> = None;
+    for (entity, mut decoy, tf, dance_opt) in &mut q {
         decoy.timer -= dt;
-        if decoy.timer <= 0.0 {
+        if consume || decoy.timer <= 0.0 {
             commands.entity(entity).try_despawn();
+            continue;
         }
+        if live_pos.is_none() {
+            let p = tf.translation.truncate();
+            live_pos = Some(Vec2::new(p.x, (p.y - SPRITE_OFFSET_Y - 2.0).max(8.0)));
+        }
+        if let Some((mut dance, mut sprite)) = dance_opt {
+            dance.anim_time += dt;
+            let tick = (dance.anim_time / super::bros::snake::HOLO_DANCE_FRAME_RATE) as usize;
+            let bg_frame = if tick < super::bros::snake::HOLO_INTRO_FRAMES {
+                // `DecoyHologram.SetFrame`: intro beam frames `0..5`, Snake hidden.
+                sprite.color = Color::srgba(0.15, 1.0, 0.25, 0.0);
+                tick
+            } else {
+                // Active dance: Snake `row 11 cols 0..=27`, projector cone `6..=7`.
+                let f = (tick - super::bros::snake::HOLO_INTRO_FRAMES)
+                    % super::bros::snake::HOLO_DANCE_FRAMES;
+                sprite.rect = Some(super::movement::frame_rect(f, 11));
+                sprite.color = super::bros::snake::HOLO_GREEN;
+                6 + (f % 2)
+            };
+            if let Some(bg_ent) = dance.bg
+                && let Ok(mut bg_sprite) = bgs.get_mut(bg_ent)
+            {
+                let sz = super::bros::snake::HOLO_BG_SIZE;
+                bg_sprite.rect = Some(Rect::new(
+                    bg_frame as f32 * sz,
+                    0.0,
+                    (bg_frame + 1) as f32 * sz,
+                    sz,
+                ));
+            }
+        }
+    }
+    if let Some(b) = buffs.as_deref_mut() {
+        if let Some(p) = live_pos {
+            b.snake_holo_active = true;
+            b.snake_holo_pos = p;
+        } else {
+            b.snake_holo_active = false;
+        }
+    }
+    for (ge, mut ghost, mut sprite) in &mut ghosts {
+        ghost.life -= dt;
+        if ghost.life <= 0.0 {
+            commands.entity(ge).try_despawn();
+            continue;
+        }
+        let a = (ghost.life / ghost.max_life).clamp(0.0, 1.0) * 0.90;
+        sprite.color = Color::srgba(0.15, 1.0, 0.25, a);
     }
 }
 
@@ -1273,6 +1381,20 @@ pub(super) fn execute_special_release(
     if player.using_special {
         if player.frame >= 4 && !player.special_thrown {
             player.special_thrown = true;
+            if def.id == 9
+                && fb
+                    .buffs
+                    .as_deref()
+                    .is_some_and(|b| b.snake_flipping_off && b.snake_holo_active)
+            {
+                if let Some(b) = fb.buffs.as_deref_mut() {
+                    super::bros::snake::start_teleport_to_hologram(
+                        commands, player, b, sprites, life, new_pos,
+                    );
+                }
+                *pos_out = new_pos;
+                return;
+            }
             player.special_ammo = player.special_ammo.saturating_sub(1);
             let sign = player.facing.signum();
             let origin = new_pos + Vec2::new(sign * 10.0, 8.0);
@@ -2284,6 +2406,10 @@ pub(super) fn execute_special_release(
                         );
                     } else if def.id == 4 {
                         super::bros::brohard::spawn_flashbang_grenade(
+                            commands, player, sdef, simage, fb, new_pos, sign,
+                        );
+                    } else if def.id == 9 {
+                        super::bros::snake::spawn_holo_grenade(
                             commands, player, sdef, simage, fb, new_pos, sign,
                         );
                     } else {

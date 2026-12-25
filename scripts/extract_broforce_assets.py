@@ -68,6 +68,7 @@ def extract_shared_textures(app_path: Path) -> None:
         "brobocop_targeting": "vfx/brobocop_targeting.rgba",
         "grenadegLOW": "vfx/grenade_glow.rgba",
         "FlashBangGlow": "vfx/flashbang_glow.rgba",
+        "Hologram BG": "vfx/hologram_bg.rgba",
     }
     wanted_special = {"MachineGunShell", "grenade"}
 

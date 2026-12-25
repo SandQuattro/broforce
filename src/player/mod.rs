@@ -127,6 +127,8 @@ pub use bros::macbrover::{SachelPackSticky, TurkeyLure};
 #[cfg(test)]
 pub use bros::rambro::RambroFragGrenade;
 pub use bros::rambro::RambroKnifeStance;
+#[cfg(test)]
+pub use bros::snake::{SnakeHoloDance, SnakeHoloGhost};
 pub use specials::{
     BarrelExplosion, BroSpecialKind, Explosion, FlashStun, FreezePulse, HologramDecoy,
     NoisyExplosion, special_kind, update_barrel_explosions, update_delay_explosions,
@@ -223,6 +225,21 @@ pub struct ActiveSpecialBuffs {
     pub brohard_whip_counter: f32,
     pub brohard_whip_followup: bool,
     pub brohard_whip_hit: bool,
+    /// `Snake Broskin` (9, `SnakeBroskin.cs`): Hang Glider (`row 9 cols 0..=18`),
+    /// Hologram decoy + flipping-off teleport + auto-save, and Spiked Bat melee (`row 9 cols 24..=31`).
+    pub snake_glider_active: bool,
+    pub snake_holo_active: bool,
+    pub snake_holo_pos: Vec2,
+    pub snake_holo_consume: bool,
+    pub snake_flipping_off: bool,
+    pub snake_fade_to_holo: bool,
+    pub snake_fade_timer: f32,
+    pub snake_bat_active: bool,
+    pub snake_bat_stance: RambroKnifeStance,
+    pub snake_bat_frame: i32,
+    pub snake_bat_counter: f32,
+    pub snake_bat_followup: bool,
+    pub snake_bat_hit: bool,
     /// `Brade` (6), `Anderbro` (14), `Bronan` (17): melee bullet-deflection window (`Blade.DeflectProjectiles`).
     pub deflect_timer: f32,
     /// `Brommando` (1): anchored staggered 5-rocket `DrunkRocket` barrage (`0.1333 s`).
@@ -696,6 +713,7 @@ pub fn update_player_life(
     hud: Res<HudSprites>,
     mut pending: ResMut<PendingBroSwitch>,
     active: Option<Res<ActiveBroDef>>,
+    mut buffs: Option<ResMut<ActiveSpecialBuffs>>,
     mut cutscene_queue: ResMut<crate::cutscene::CutsceneQueue>,
     mut seen_intros: ResMut<crate::cutscene::SeenIntros>,
     mut fail: ResMut<crate::flow::MissionFail>,
@@ -727,6 +745,26 @@ pub fn update_player_life(
         (life.dead, life.hit_applied, player.grounded)
     };
     if !dead {
+        return;
+    }
+    // `SnakeBroskin.Damage`: lethal hit while a HologramDecoy is active cancels
+    // death and automatically teleports Snake to his Hologram!
+    if !hit_applied
+        && active.as_deref().is_some_and(|a| a.0.id == 9)
+        && let Some(b) = buffs.as_deref_mut()
+        && b.snake_holo_active
+        && !b.snake_fade_to_holo
+    {
+        if let Ok((mut life, mut player, _, _, _)) = set.p2().single_mut() {
+            life.dead = false;
+            life.hit_applied = false;
+            life.invuln = life.invuln.max(bros::snake::TELEPORT_FADE_TIME + 0.15);
+            player.vel = Vec2::ZERO;
+        }
+        b.snake_glider_active = false;
+        b.snake_flipping_off = false;
+        b.snake_fade_to_holo = true;
+        b.snake_fade_timer = bros::snake::TELEPORT_FADE_TIME;
         return;
     }
     if !hit_applied {

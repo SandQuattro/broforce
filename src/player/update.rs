@@ -14,7 +14,7 @@ use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::bros::{
     anderbro, ash, brade, brobocop, brodell, brohard, broinblack, brominator, brommando, broracus,
-    dredd, indiana, macbrover, rambro,
+    dredd, indiana, macbrover, rambro, snake,
 };
 use super::movement::*;
 use super::specials::execute_special_release;
@@ -158,6 +158,31 @@ pub fn update_player(
         pos = player.spawn;
     }
 
+    // `SnakeBroskin.Update`: while fading to Hologram (`0.75 s`), freeze Snake,
+    // hide body/gun, and warp to `(holo.x, holo.y)` with a 20-dmg telefrag on finish!
+    if def.id == 9 && fb.buffs.as_deref().is_some_and(|b| b.snake_fade_to_holo) {
+        let finished = if let Some(b) = fb.buffs.as_deref_mut() {
+            b.snake_fade_timer -= t;
+            b.snake_fade_timer <= 0.0
+        } else {
+            false
+        };
+        body_sprite.color = Color::NONE;
+        if let Ok((_, _, mut gun_vis)) = gun_q.single_mut() {
+            *gun_vis = Visibility::Hidden;
+        }
+        if finished {
+            body_sprite.color = Color::WHITE;
+            let mut dest = pos;
+            snake::finish_teleport_to_hologram(&mut player, &mut fb, &mut dest);
+            transform.translation.x = dest.x;
+            transform.translation.y = dest.y + SPRITE_OFFSET_Y;
+        }
+        return;
+    } else if def.id == 9 && body_sprite.color == Color::NONE {
+        body_sprite.color = Color::WHITE;
+    }
+
     // --- Knife / custom melee slash timer & trigger (`V`/`F`/`U`/RMB). ---
     if let Some(m) = melee.as_deref_mut() {
         if m.cooldown > 0.0 {
@@ -172,7 +197,7 @@ pub fn update_player(
             && !player.on_ladder
             && player.wall_dir == 0
         {
-            let threw_grenade = matches!(def.id, 0 | 1 | 3 | 4)
+            let threw_grenade = matches!(def.id, 0 | 1 | 3 | 4 | 9)
                 && fb
                     .buffs
                     .as_deref_mut()
@@ -188,6 +213,9 @@ pub fn update_player(
                 m.cooldown = 0.0;
             } else if def.id == 4 && fb.buffs.is_some() {
                 brohard::start_pistol_whip(&player, &input, &mut fb);
+                m.cooldown = 0.0;
+            } else if def.id == 9 && fb.buffs.is_some() {
+                snake::start_baseball_bat(&player, &input, &mut fb);
                 m.cooldown = 0.0;
             } else if def.id == 2 {
                 broracus::start_custom_melee(&player, &mut fb);
@@ -266,12 +294,23 @@ pub fn update_player(
     {
         brohard::cancel_pistol_whip(b);
     }
+    if def.id == 9
+        && input.fire_held
+        && !player.on_ladder
+        && player.wall_dir == 0
+        && !player.using_special
+        && let Some(b) = fb.buffs.as_deref_mut()
+        && b.snake_bat_active
+    {
+        snake::cancel_baseball_bat(b);
+    }
     let rambro_knife_active =
         matches!(def.id, 0 | 1) && fb.buffs.as_deref().is_some_and(|b| b.rambro_knife_active);
     let brodell_kick_active =
         def.id == 3 && fb.buffs.as_deref().is_some_and(|b| b.brodell_kick_active);
     let brohard_whip_active =
         def.id == 4 && fb.buffs.as_deref().is_some_and(|b| b.brohard_whip_active);
+    let snake_bat_active = def.id == 9 && fb.buffs.as_deref().is_some_and(|b| b.snake_bat_active);
     let melee_active = melee.as_deref().is_some_and(|m| m.timer > 0.0)
         || dredd_tazer_active
         || brade_knife_active
@@ -281,7 +320,8 @@ pub fn update_player(
         || broracus_melee_active
         || rambro_knife_active
         || brodell_kick_active
-        || brohard_whip_active;
+        || brohard_whip_active
+        || snake_bat_active;
 
     // --- Frame counter (TestVanDammeAnim.Update). ---
     player.frame_counter += t;
@@ -317,6 +357,13 @@ pub fn update_player(
             .buffs
             .as_deref()
             .is_some_and(|b| b.brohard_whip_stance != RambroKnifeStance::Jumping);
+    let snake_bat_locks_move = snake_bat_active
+        && fb
+            .buffs
+            .as_deref()
+            .is_some_and(|b| b.snake_bat_stance != RambroKnifeStance::Jumping);
+    let snake_gliding_now =
+        def.id == 9 && fb.buffs.as_deref().is_some_and(|b| b.snake_glider_active);
     let (move_x, run_speed) = if def.id == 13 && rampage_on {
         ash::rampage_move_and_speed(player.facing, input.move_x, def.speed)
     } else if remote_steering
@@ -329,6 +376,8 @@ pub fn update_player(
         || rambro_knife_locks_move
         || brodell_kick_locks_move
         || brohard_whip_locks_move
+        || snake_bat_locks_move
+        || snake_gliding_now
     {
         (0.0, run_speed)
     } else {
@@ -709,6 +758,11 @@ pub fn update_player(
                     player.frame = 1;
                 }
                 player.vel.y = (player.vel.y - GRAVITY * t).max(WALL_DRAG_MAX_FALL);
+            } else if def.id == 9
+                && let Some(b) = fb.buffs.as_deref_mut()
+                && snake::step_glider_gravity(&mut player, b, &input, t)
+            {
+                // Snake Broskin Hang Glider aerodynamic pitch/stall flight!
             } else {
                 // ApplyNormalGravity (via ApplyFallingGravity): constant 1100*t.
                 player.vel.y = (player.vel.y - GRAVITY * t).max(max_fall_speed);
@@ -733,6 +787,8 @@ pub fn update_player(
             brodell::apply_roundhouse_movement(&mut player, b, run_speed);
         } else if brohard_whip_active && let Some(b) = fb.buffs.as_deref_mut() {
             brohard::apply_pistol_whip_movement(&mut player, b, run_speed);
+        } else if snake_bat_active && let Some(b) = fb.buffs.as_deref_mut() {
+            snake::apply_baseball_bat_movement(&mut player, b, run_speed);
         }
 
         // --- Swept AABB move & collide against terrain grid + one-way platforms. ---
@@ -781,6 +837,11 @@ pub fn update_player(
         player.grounded = grounded;
         if grounded {
             player.wall_dir = 0;
+            if def.id == 9
+                && let Some(b) = fb.buffs.as_deref_mut()
+            {
+                b.snake_glider_active = false;
+            }
         }
     }
 
@@ -817,7 +878,12 @@ pub fn update_player(
         // only the states that own a cadence write `frameRate`.
     }
     if player.using_special {
-        player.frame_rate = SPECIAL_FRAME_RATE;
+        player.frame_rate =
+            if def.id == 9 && fb.buffs.as_deref().is_some_and(|b| b.snake_flipping_off) {
+                snake::FLIP_OFF_FRAME_RATE
+            } else {
+                SPECIAL_FRAME_RATE
+            };
     } else {
         match player.action {
             Action::Idle | Action::DuckIdle => player.frame_rate = IDLE_FRAME_RATE,
@@ -847,8 +913,8 @@ pub fn update_player(
         player.gun_counter -= GUN_ANIM_STEP;
         if player.gun_frame > 0 {
             player.gun_frame -= 1;
-            // `BroHard.RunGun`: back-gun frames 6->5->4 skip 3 straight back to 0!
-            if def.id == 4 && player.gun_frame == 3 {
+            // `BroHard.RunGun` & `SnakeBroskin`: back-gun frames 6->5->4 skip 3 straight back to 0!
+            if matches!(def.id, 4 | 9) && player.gun_frame == 3 {
                 player.gun_frame = 0;
             }
         }
@@ -1085,8 +1151,8 @@ pub fn update_player(
             let is_noisy = pdef.class == "NoisyCricket";
             let is_plasma = pdef.class == "PlasmaBullet";
 
-            // Dual-wielding alternating muzzles (`Snake` 9, `Desperabro` 40, `BroneyRoss` 41).
-            let dual_x = if matches!(def.id, 9 | 40 | 41) {
+            // Dual-wielding alternating muzzles (`Desperabro` 40, `BroneyRoss` 41).
+            let dual_x = if matches!(def.id, 40 | 41) {
                 let alt = fb
                     .buffs
                     .as_deref_mut()
@@ -1207,6 +1273,19 @@ pub fn update_player(
                     &def,
                     &sprites,
                     &mut fb,
+                    new_pos,
+                );
+                continue;
+            }
+
+            if def.id == 9 {
+                snake::fire_silenced_smgs(
+                    &mut commands,
+                    &mut player,
+                    &def,
+                    &sprites,
+                    &mut fb,
+                    &mut rng,
                     new_pos,
                 );
                 continue;
@@ -1623,6 +1702,10 @@ pub fn update_player(
         );
     }
 
+    if def.id == 9 {
+        snake::tick_baseball_bat(&mut commands, &player, &mut grid, &mut fb, new_pos, t);
+    }
+
     if def.id == 10 {
         brominator::tick_custom_melee(
             &mut commands,
@@ -1830,6 +1913,11 @@ pub fn update_player(
         && b.brohard_whip_active
     {
         brohard::pistol_whip_body_frame(b)
+    } else if def.id == 9
+        && let Some(b) = fb.buffs.as_deref()
+        && b.snake_bat_active
+    {
+        snake::bat_body_frame(b)
     } else if dredd_tazer_active && let Some(b) = fb.buffs.as_deref() {
         dredd::tazer_body_frame(b)
     } else if let Some(m) = melee.as_deref()
@@ -1850,8 +1938,14 @@ pub fn update_player(
     {
         anderbro::stamp_body_frame(b)
     } else if player.using_special {
-        // AnimateSpecial (useNewThrowingFrames = 1): cols 17..24 row 4.
-        (17 + player.frame.clamp(0, 7) as usize, 4)
+        if def.id == 9 && fb.buffs.as_deref().is_some_and(|b| b.snake_flipping_off) {
+            snake::flip_off_body_frame(player.frame)
+        } else {
+            // AnimateSpecial (useNewThrowingFrames = 1): cols 17..24 row 4.
+            (17 + player.frame.clamp(0, 7) as usize, 4)
+        }
+    } else if def.id == 9 && fb.buffs.as_deref().is_some_and(|b| b.snake_glider_active) {
+        snake::glider_body_frame(player.vel)
     } else {
         match player.action {
             Action::WallDrag => wall_drag_frame(player.frame, player.knife_hand, player.vel.y),
@@ -1876,7 +1970,13 @@ pub fn update_player(
                 .as_deref()
                 .is_some_and(|b| b.whip_phase == WhipPhase::Windup && b.whip_gun_frame >= 1);
         let ash_rampage_gun = def.id == 13 && rampage_on;
-        if !can_fire && !indiana_whip_windup && !brade_dashing && !ash_rampage_gun {
+        let snake_glider_hides_gun =
+            def.id == 9 && fb.buffs.as_deref().is_some_and(|b| b.snake_glider_active);
+        if (!can_fire || snake_glider_hides_gun)
+            && !indiana_whip_windup
+            && !brade_dashing
+            && !ash_rampage_gun
+        {
             *gun_vis = Visibility::Hidden;
         } else if indiana_whip_windup && let Some(b) = fb.buffs.as_deref() {
             indiana::update_whip_gun_sprite(
