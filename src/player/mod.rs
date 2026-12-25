@@ -433,6 +433,8 @@ pub struct ActiveSpecialBuffs {
     pub lee_broxmas: bros::lee_broxmas::LeeBroxmasState,
     /// `BronnarJensen` (43) drivable RC explosive car, input lock, sticky launcher delay, and gun state.
     pub bronnar_jensen: bros::bronnar_jensen::BronnarJensenState,
+    /// `BroCeasar` (44) minigun spin-up/recoil, leap-slam, and backward burst state.
+    pub bro_caesar: bros::bro_caesar::BroCaesarState,
     /// `BroctorDeath` (45) `BrocSnipes` directional combo and impale dash state.
     pub broc_snipes: bros::broc_snipes::BrocSnipesState,
     /// `TollBroad` (46) dragon's-breath fire delay, gun recoil, and bullet clear state.
@@ -611,6 +613,7 @@ impl ActiveSpecialBuffs {
         self.broney_ross = Default::default();
         self.lee_broxmas = Default::default();
         self.bronnar_jensen = Default::default();
+        self.bro_caesar = Default::default();
         self.broc_snipes = Default::default();
         self.toll_broad = Default::default();
     }

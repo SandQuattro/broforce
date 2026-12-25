@@ -741,7 +741,7 @@ pub fn update_player(
         } else if move_x > 0.0 {
             player.vel.x = accel_right(player.vel.x, run_speed, t);
         } else if player.grounded {
-            let minigun_recoiling = matches!(def.id, 10 | 44)
+            let minigun_recoiling = def.id == 10
                 && input.fire_held
                 && fb.buffs.as_deref().is_some_and(|b| b.minigun_delay <= 0.0);
             if !minigun_recoiling {
@@ -1059,7 +1059,7 @@ pub fn update_player(
         && !brade_dashing
         && !anderbro_airdash;
     let fire = can_fire && input.fire_held;
-    let is_minigun = matches!(def.id, 10 | 44);
+    let is_minigun = def.id == 10;
     let is_brobocop = def.id == 11;
 
     let primary_handled = {

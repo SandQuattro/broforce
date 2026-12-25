@@ -66,6 +66,35 @@ pub enum SlamPhase {
     Landing,
 }
 
+/// Configurable per-bro parameters for the shared leap-slam special
+/// (`BronanTheBrobarian.cs:111-297`, `BroCeasar.cs:50-396`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct SlamParams {
+    pub ground_damage: i32,
+    pub ground_radius: f32,
+    pub launch: Vec2,
+    pub blast_x: f32,
+    pub air_waves: bool,
+}
+
+/// Bronan's leap-slam parameters (`BronanTheBrobarian.cs:119-145, 269`).
+pub(crate) const BRONAN_SLAM: SlamParams = SlamParams {
+    ground_damage: 20,
+    ground_radius: 16.0,
+    launch: Vec2::new(90.0, 210.0),
+    blast_x: 0.0,
+    air_waves: true,
+};
+
+/// Bro Caesar's leap-slam parameters (`BroCeasar.cs:220-243, 370`).
+pub(crate) const CAESAR_SLAM: SlamParams = SlamParams {
+    ground_damage: 20,
+    ground_radius: 16.0,
+    launch: Vec2::new(110.0, 230.0),
+    blast_x: 140.0,
+    air_waves: false,
+};
+
 /// Shared `meleeType = 10` state (grounded uppercut + airborne meteor smash).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SmashState {
@@ -410,83 +439,160 @@ fn fire_weapon(ctx: &mut BroCtx, hold_time: f32) {
     }
 }
 
-/// Begins the shared leap-slam special (`BronanTheBrobarian.cs:111-157`).
-pub(crate) fn start_slam(ctx: &mut BroCtx) {
+struct SlamSlot<'a> {
+    slam: &'a mut SlamPhase,
+    frame: &'a mut i32,
+    counter: &'a mut f32,
+    stamp_delay: &'a mut f32,
+    gun_frame: &'a mut i32,
+}
+
+fn slam_slot(id: usize, b: &mut ActiveSpecialBuffs) -> SlamSlot<'_> {
+    if id == 44 {
+        SlamSlot {
+            slam: &mut b.bro_caesar.slam,
+            frame: &mut b.bro_caesar.slam_frame,
+            counter: &mut b.bro_caesar.slam_counter,
+            stamp_delay: &mut b.bro_caesar.stamp_delay,
+            gun_frame: &mut b.bro_caesar.gun_frame,
+        }
+    } else {
+        SlamSlot {
+            slam: &mut b.bronan.slam,
+            frame: &mut b.bronan.slam_frame,
+            counter: &mut b.bronan.slam_counter,
+            stamp_delay: &mut b.bronan.stamp_delay,
+            gun_frame: &mut b.bronan.gun_frame,
+        }
+    }
+}
+
+/// Begins the shared leap-slam special (`BronanTheBrobarian.cs:111-157`,
+/// `BroCeasar.cs:213-253`).
+pub(crate) fn start_slam(ctx: &mut BroCtx, params: &SlamParams) {
     let can_start = ctx.player.special_ammo > 0
-        && ctx
-            .fb
-            .buffs
-            .as_deref()
-            .is_some_and(|b| b.bronan.slam == SlamPhase::Idle && !b.bronan.smash.active);
+        && ctx.fb.buffs.as_deref().is_some_and(|b| {
+            if ctx.def.id == 44 {
+                b.bro_caesar.slam == SlamPhase::Idle && !b.rambro_knife_active
+            } else {
+                b.bronan.slam == SlamPhase::Idle && !b.bronan.smash.active
+            }
+        });
     if !can_start {
         ctx.player.using_special = false;
         return;
     }
 
-    damage_ground(ctx.commands, ctx.grid, ctx.fb, ctx.pos, 16.0, 20);
+    damage_ground(
+        ctx.commands,
+        ctx.grid,
+        ctx.fb,
+        ctx.pos,
+        params.ground_radius,
+        params.ground_damage,
+    );
     spawn_ground_wave(ctx.commands, WaveKind::Poof, ctx.pos, 2.0, true, true);
     emit_sfx(&mut ctx.fb.sfx, Sfx::Jump);
 
     let dir = ctx.player.facing;
-    let dashing = ctx.player.vel.x.abs() > ctx.def.speed * 0.5;
     ctx.player.on_ladder = false;
-    if dashing {
-        ctx.player.vel.y = 280.0;
-        ctx.player.vel.x = dir * 200.0;
+    if params.blast_x != 0.0 {
+        ctx.player.vel.y = params.launch.y;
+        ctx.player.vel.x = dir * (params.launch.x + params.blast_x);
     } else {
-        ctx.player.vel.y = 210.0;
-        ctx.player.vel.x = dir * 90.0;
+        let dashing = ctx.player.vel.x.abs() > ctx.def.speed * 0.5;
+        if dashing {
+            ctx.player.vel.y = 280.0;
+            ctx.player.vel.x = dir * 200.0;
+        } else {
+            ctx.player.vel.y = params.launch.y;
+            ctx.player.vel.x = dir * params.launch.x;
+        }
     }
     ctx.player.grounded = false;
     ctx.player.using_special = true;
 
     if let Some(b) = ctx.fb.buffs.as_deref_mut() {
-        b.bronan.slam = SlamPhase::Leaping;
-        b.bronan.slam_frame = 0;
-        b.bronan.slam_counter = 0.0;
-        b.bronan.slam_facing = dir;
-        b.bronan.charging = false;
-        b.bronan.hold_time = 0.0;
-        b.bronan.release_hop_pending = false;
+        if ctx.def.id == 44 {
+            let cs = &mut b.bro_caesar;
+            cs.slam = SlamPhase::Leaping;
+            cs.slam_frame = 0;
+            cs.slam_counter = 0.0;
+            cs.burst_time = super::bro_caesar::SPECIAL_BURST_TIME;
+            cs.recoil = 1.0;
+            cs.fire_counter = 0.0;
+            cs.wind_up = 0.0;
+            cs.x_blast = dir * params.blast_x;
+            cs.applied_x_blast = cs.x_blast;
+        } else {
+            b.bronan.slam = SlamPhase::Leaping;
+            b.bronan.slam_frame = 0;
+            b.bronan.slam_counter = 0.0;
+            b.bronan.slam_facing = dir;
+            b.bronan.charging = false;
+            b.bronan.hold_time = 0.0;
+            b.bronan.release_hop_pending = false;
+        }
     }
 }
 
 /// Advances the shared leap-slam animation and landing shockwave
-/// (`BronanTheBrobarian.cs:206-297`). Calls `on_air(ctx)` each airborne tick
-/// (used by Bro Caesar's mid-air minigun fire). Returns `true` when slam is
-/// active or just launched.
-pub(crate) fn tick_slam(ctx: &mut BroCtx, on_air: fn(&mut BroCtx)) -> bool {
+/// (`BronanTheBrobarian.cs:206-297`, `BroCeasar.cs:50-112, 369-396`).
+/// Calls `on_air(ctx)` each airborne tick (used by Bro Caesar's mid-air
+/// minigun fire). Returns `true` when slam is active or just launched.
+pub(crate) fn tick_slam(ctx: &mut BroCtx, params: &SlamParams, on_air: fn(&mut BroCtx)) -> bool {
     let phase = ctx
         .fb
         .buffs
         .as_deref()
-        .map(|b| b.bronan.slam)
+        .map(|b| {
+            if ctx.def.id == 44 {
+                b.bro_caesar.slam
+            } else {
+                b.bronan.slam
+            }
+        })
         .unwrap_or(SlamPhase::Idle);
 
     if phase == SlamPhase::Idle {
         if ctx.player.using_special {
-            start_slam(ctx);
+            start_slam(ctx, params);
             return true;
         }
         return false;
     }
 
-    // `Land()` (`BronanTheBrobarian.cs:256-297`)
+    // `Land()` (`BronanTheBrobarian.cs:256-297`, `BroCeasar.cs:100-112, 369-396`)
     if phase == SlamPhase::ReadyForBlast && ctx.player.grounded {
         let dir = ctx.player.facing;
         if let Some(b) = ctx.fb.buffs.as_deref_mut() {
-            b.bronan.slam = SlamPhase::Landing;
-            b.bronan.slam_frame = 3;
-            b.bronan.slam_counter = 0.0;
-            b.bronan.stamp_delay = 0.4;
+            let slot = slam_slot(ctx.def.id, b);
+            *slot.slam = SlamPhase::Landing;
+            *slot.frame = 3;
+            *slot.counter = 0.0;
+            *slot.stamp_delay = 0.4;
+            if ctx.def.id == 44 {
+                b.bro_caesar.x_blast = 0.0;
+                b.bro_caesar.applied_x_blast = 0.0;
+                b.bro_caesar.burst_time = 0.0;
+                b.bro_caesar.recoil = 1.0;
+                b.bro_caesar.wind_up = super::bro_caesar::MINI_GUN_FIRE_DELAY;
+            }
         }
-        spawn_air_giant_wave(
-            ctx.commands,
-            Vec2::new(ctx.pos.x - 12.0 * dir, ctx.pos.y + HEAD_HEIGHT),
-            144.0,
-            dir < 0.0,
-            dir > 0.0,
-        );
+        let head_h = if ctx.def.id == 44 { 15.0 } else { HEAD_HEIGHT };
+        let origin = Vec2::new(ctx.pos.x - 12.0 * dir, ctx.pos.y + head_h);
+        if params.air_waves {
+            spawn_air_giant_wave(ctx.commands, origin, 144.0, dir < 0.0, dir > 0.0);
+        } else {
+            spawn_ground_wave(
+                ctx.commands,
+                WaveKind::Giant,
+                origin,
+                144.0,
+                dir < 0.0,
+                dir > 0.0,
+            );
+        }
         if let Some(fl) = ctx.fb.flash.as_deref_mut() {
             fl.timer = fl.timer.max(0.18);
         }
@@ -504,42 +610,49 @@ pub(crate) fn tick_slam(ctx: &mut BroCtx, on_air: fn(&mut BroCtx)) -> bool {
     let mut still_airborne = false;
 
     if let Some(b) = ctx.fb.buffs.as_deref_mut() {
-        let br = &mut b.bronan;
-        br.slam_counter += ctx.t;
+        let is_caesar = ctx.def.id == 44;
+        let slot = slam_slot(ctx.def.id, b);
+        *slot.counter += ctx.t;
         loop {
-            let step = if br.slam_frame == 0 { 0.18 } else { 0.034 };
-            if br.slam_counter < step {
+            let step = if *slot.frame == 0 {
+                0.18
+            } else if is_caesar && *slot.frame == 3 {
+                0.1
+            } else {
+                0.034
+            };
+            if *slot.counter < step {
                 break;
             }
-            br.slam_counter -= step;
-            br.slam_frame += 1;
-            if br.slam_frame > 0 {
-                spawn_trail = Some((br.slam_frame.clamp(0, 8) as usize, 7));
+            *slot.counter -= step;
+            *slot.frame += 1;
+            if *slot.frame > 0 {
+                spawn_trail = Some(((*slot.frame).clamp(0, 8) as usize, 7));
             }
-            if br.slam_frame == 2 && br.slam == SlamPhase::Leaping {
-                br.slam = SlamPhase::ReadyForBlast;
+            if *slot.frame == 2 && *slot.slam == SlamPhase::Leaping {
+                *slot.slam = SlamPhase::ReadyForBlast;
             }
-            if br.slam == SlamPhase::ReadyForBlast && br.slam_frame > 2 {
-                br.slam_frame = 2;
+            if *slot.slam == SlamPhase::ReadyForBlast && *slot.frame > 2 {
+                *slot.frame = 2;
                 break;
             }
-            if br.slam == SlamPhase::Landing {
-                if br.slam_frame == 8 {
-                    br.slam_counter -= 0.15;
+            if *slot.slam == SlamPhase::Landing {
+                if *slot.frame == 8 {
+                    *slot.counter -= 0.15;
                 }
-                if br.slam_frame >= 10 {
-                    br.slam = SlamPhase::Idle;
-                    br.slam_frame = 0;
-                    br.slam_counter = 0.0;
-                    br.stamp_delay = 0.0;
-                    br.gun_frame = 0;
+                if *slot.frame >= 10 {
+                    *slot.slam = SlamPhase::Idle;
+                    *slot.frame = 0;
+                    *slot.counter = 0.0;
+                    *slot.stamp_delay = 0.0;
+                    *slot.gun_frame = 0;
                     ctx.player.using_special = false;
                     ctx.player.frame = 0;
                     break;
                 }
             }
         }
-        still_airborne = matches!(br.slam, SlamPhase::Leaping | SlamPhase::ReadyForBlast);
+        still_airborne = matches!(*slot.slam, SlamPhase::Leaping | SlamPhase::ReadyForBlast);
     }
 
     if let Some((col, row)) = spawn_trail {

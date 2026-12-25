@@ -520,7 +520,8 @@ fn late_roster_audit_parity_21_to_47() {
         "LeeBroxmas special throws 15 BroxmasSpecialKnife knives over 5 passes (LeeBroxmas.cs:115-173, 338-351)"
     );
 
-    // 8) BroCaesar (id=44): 0.45s minigun spin-up & backward recoil!
+    // 8) BroCaesar (id=44): 0.35s minigun spin-up & backward recoil
+    // (`BroCeasar.prefab` `miniGunFireDelay = 0.35`, `BroCeasar.cs:255-367`).
     let mut app44 = flat_test_app();
     app44.insert_resource(ActiveBroDef(bro_defs::BROS[44]));
     app44.insert_resource(ActiveSpecialBuffs::default());
@@ -550,7 +551,7 @@ fn late_roster_audit_parity_21_to_47() {
             .iter(app44.world())
             .count(),
         0,
-        "BroCaesar minigun spins up for 0.45s before firing"
+        "BroCaesar minigun spins up for 0.35s before firing (BroCeasar.prefab, BroCeasar.cs:265-274)"
     );
     for _ in 0..32 {
         step_app(
@@ -568,11 +569,11 @@ fn late_roster_audit_parity_21_to_47() {
             .iter(app44.world())
             .count()
             >= 5,
-        "BroCaesar minigun roars after spin-up"
+        "BroCaesar minigun roars after spin-up (BroCeasar.cs:275-285)"
     );
     assert!(
         app44.world().get::<Player>(pe44).unwrap().vel.x < -30.0,
-        "BroCaesar minigun pushes him backward"
+        "BroCaesar minigun pushes him backward (BroCeasar.cs:356-359)"
     );
 }
 
@@ -7526,6 +7527,7 @@ fn broheart_freedom_panics_mooks_for_six_point_seven_seconds() {
 
 #[test]
 fn clear_modes_resets_late_roster_state() {
+    use crate::player::bros::bro_caesar::BroCaesarState;
     use crate::player::bros::bro_lee::{AirDash, BroLeeState};
     use crate::player::bros::bro_max::BroMaxState;
     use crate::player::bros::broc_snipes::{AttackDir, BrocCombo, BrocSnipesState, DashState};
@@ -7966,6 +7968,23 @@ fn clear_modes_resets_late_roster_state() {
             gun_frame: 3,
             gun_counter: 0.01,
         },
+        bro_caesar: BroCaesarState {
+            wind_up: 0.2,
+            fire_counter: 0.02,
+            spin: 5,
+            spin_counter: 0.01,
+            recoil: 6.0,
+            wind_down: 1.2,
+            gun_frame: 3,
+            gun_counter: 0.01,
+            slam: SlamPhase::ReadyForBlast,
+            slam_frame: 2,
+            slam_counter: 0.02,
+            stamp_delay: 0.4,
+            burst_time: 0.3,
+            x_blast: -80.0,
+            applied_x_blast: -80.0,
+        },
         brodator: BrodatorState {
             charge_time: 0.55,
             holding: true,
@@ -8054,6 +8073,7 @@ fn clear_modes_resets_late_roster_state() {
     };
     buffs.clear_modes();
     assert_eq!(buffs.bronan, BronanState::default());
+    assert_eq!(buffs.bro_caesar, BroCaesarState::default());
     assert_eq!(buffs.brodator, BrodatorState::default());
     assert_eq!(buffs.brocketeer, BrocketeerState::default());
     assert_eq!(buffs.ripbro, RipbroState::default());
@@ -14353,5 +14373,239 @@ fn seth_brondle_hovers_for_four_seconds() {
             .seth_brondle
             .hovering,
         "third Jump press must cancel hover at once (BrondleFly.cs:474-484)"
+    );
+}
+
+#[test]
+fn bro_caesar_minigun_winds_up_first() {
+    use std::collections::HashSet;
+
+    let mut app = bro_app(44);
+    run_for(&mut app, 0.05, PlayerInput::default());
+
+    let mut seen: HashSet<Entity> = HashSet::new();
+    let mut bullet_stats: Vec<(i32, f32)> = Vec::new();
+
+    // First 20 frames (0.333 s < 0.35 s prefab miniGunFireDelay): zero bullets.
+    for i in 0..20 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        let mut bq = app.world_mut().query::<(Entity, &Bullet)>();
+        for (e, b) in bq.iter(app.world()) {
+            if seen.insert(e) {
+                bullet_stats.push((b.def.damage, b.vel.x));
+            }
+        }
+    }
+    assert!(
+        seen.is_empty(),
+        "BroCaesar minigun must not fire before 0.33 s wind-up (BroCeasar.prefab miniGunFireDelay=0.35), got {}",
+        seen.len()
+    );
+
+    // Remaining 40 frames (up to 1.0 s total holding fire): >= 17 bullets, damage 2, vx 400.
+    for _ in 0..40 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                ..Default::default()
+            },
+        );
+        let mut bq = app.world_mut().query::<(Entity, &Bullet)>();
+        for (e, b) in bq.iter(app.world()) {
+            if seen.insert(e) {
+                bullet_stats.push((b.def.damage, b.vel.x));
+            }
+        }
+    }
+    assert!(
+        bullet_stats.len() >= 17,
+        "BroCaesar minigun must fire at least 17 bullets by 1.0 s (BroCeasar.cs:275-285), got {}",
+        bullet_stats.len()
+    );
+    for (dmg, vx) in &bullet_stats {
+        assert_eq!(
+            *dmg, 2,
+            "BroCaesar bullet damage must be 2 (BroCeasar.prefab)"
+        );
+        assert!(
+            (*vx - 400.0).abs() < 0.1,
+            "BroCaesar bullet vx must be 400 (BroCeasar.cs:319), got {vx}"
+        );
+    }
+
+    // In the air, firing slows BroCaesar's fall (`yI += clamp(3*m, 3, 16)`, BroCeasar.cs:360-364).
+    let mut air_idle = bro_app(44);
+    run_for(&mut air_idle, 0.05, PlayerInput::default());
+    step_app(
+        &mut air_idle,
+        PlayerInput {
+            jump_just_pressed: true,
+            jump_button_just_pressed: true,
+            jump_held: true,
+            ..Default::default()
+        },
+    );
+    run_for(&mut air_idle, 0.45, PlayerInput::default());
+    let (idle_pos, _, _) = player_state(&mut air_idle);
+
+    let mut air_fire = bro_app(44);
+    run_for(&mut air_fire, 0.05, PlayerInput::default());
+    // Spin up on the ground first so bullets fire immediately on jump.
+    for i in 0..24 {
+        step_app(
+            &mut air_fire,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+    step_app(
+        &mut air_fire,
+        PlayerInput {
+            jump_just_pressed: true,
+            jump_button_just_pressed: true,
+            jump_held: true,
+            fire_held: true,
+            ..Default::default()
+        },
+    );
+    run_for(
+        &mut air_fire,
+        0.45,
+        PlayerInput {
+            fire_held: true,
+            ..Default::default()
+        },
+    );
+    let (fire_pos, _, _) = player_state(&mut air_fire);
+    assert!(
+        fire_pos.y > idle_pos.y + 10.0,
+        "BroCaesar must fall more slowly while firing in the air (idle y={}, firing y={}) (BroCeasar.cs:360-364)",
+        idle_pos.y,
+        fire_pos.y
+    );
+}
+
+#[test]
+fn bro_caesar_special_slams_without_rocket() {
+    use crate::player::bros::ground_wave::{ExplosionGroundWave, WaveKind};
+    use std::collections::HashSet;
+
+    let mut app = bro_app(44);
+    run_for(&mut app, 0.05, PlayerInput::default());
+
+    let ammo_before = app
+        .world_mut()
+        .query::<&Player>()
+        .single(app.world())
+        .unwrap()
+        .special_ammo;
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let ammo_after_launch = app
+        .world_mut()
+        .query::<&Player>()
+        .single(app.world())
+        .unwrap()
+        .special_ammo;
+    assert_eq!(
+        ammo_after_launch, ammo_before,
+        "BroCaesar slam must spend ammo on landing, not launch (BroCeasar.cs:376)"
+    );
+
+    let mut seen_bullets: HashSet<Entity> = HashSet::new();
+    let mut leap_vels: Vec<Vec2> = Vec::new();
+    let mut saw_explosive_bullet = false;
+    let mut giant_waves: HashSet<Entity> = HashSet::new();
+    let mut saw_left_true = false;
+    let mut saw_right_true = false;
+    let mut saw_air_waves = false;
+
+    for _ in 0..90 {
+        step_app(&mut app, PlayerInput::default());
+        {
+            let mut bq = app.world_mut().query::<(Entity, &Bullet)>();
+            for (e, b) in bq.iter(app.world()) {
+                if b.def.explode_range > 0.0 {
+                    saw_explosive_bullet = true;
+                }
+                if seen_bullets.insert(e) && b.def.class != "StrikeBox" {
+                    leap_vels.push(b.vel);
+                }
+            }
+        }
+        {
+            let mut wq = app.world_mut().query::<(Entity, &ExplosionGroundWave)>();
+            for (e, w) in wq.iter(app.world()) {
+                if w.kind == WaveKind::Giant {
+                    giant_waves.insert(e);
+                    if w.left_wave {
+                        saw_left_true = true;
+                    }
+                    if w.right_wave {
+                        saw_right_true = true;
+                    }
+                    if w.create_air_waves {
+                        saw_air_waves = true;
+                    }
+                }
+            }
+        }
+    }
+
+    assert!(
+        !saw_explosive_bullet,
+        "BroCaesar special must never spawn an explosive rocket (specialProjectile is unused, BroCeasar.cs:29)"
+    );
+    assert!(
+        !leap_vels.is_empty(),
+        "BroCaesar special leap must fire backward-down minigun bullets (BroCeasar.cs:165-174, 340-346)"
+    );
+    for vel in &leap_vels {
+        assert!(
+            vel.x < 0.0 && vel.y < 0.0,
+            "BroCaesar leap bullets must fire backward and down (vx < 0, vy < 0), got {vel:?}"
+        );
+    }
+    assert_eq!(
+        giant_waves.len(),
+        1,
+        "BroCaesar landing must spawn exactly one Giant wave (BroCeasar.cs:370), got {}",
+        giant_waves.len()
+    );
+    assert!(
+        !saw_left_true && saw_right_true,
+        "BroCaesar Giant wave must travel forward only (BroCeasar.cs:379-386)"
+    );
+    assert!(
+        !saw_air_waves,
+        "BroCaesar Giant wave must have create_air_waves == false (BroCeasar.cs:370)"
+    );
+    let ammo_after = app
+        .world_mut()
+        .query::<&Player>()
+        .single(app.world())
+        .unwrap()
+        .special_ammo;
+    assert_eq!(
+        ammo_after,
+        ammo_before - 1,
+        "BroCaesar slam must deduct 1 ammo on landing (BroCeasar.cs:376)"
     );
 }

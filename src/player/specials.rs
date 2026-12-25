@@ -40,20 +40,20 @@ pub fn special_kind(def: &BroDef) -> BroSpecialKind {
         // 39 Broffy (HolyWater), 41 BroneyRoss (GrenadeSticky),
         // 46 TollBroad (Cluster), 47 TrentBroser (Airstrike)
         0 | 2 | 3 | 4 | 9 | 21 | 32 | 36 | 39 | 41 | 46 | 47 => BroSpecialKind::Grenade,
-        1 | 33 | 44 => BroSpecialKind::DrunkRocketBarrage, // Brommando, TankBro, BroCaesar
-        5 => BroSpecialKind::TurkeyBomb,                   // MacBrover: explosive TURKEY decoy
-        6 => BroSpecialKind::KatanaDash,                   // Brade
-        7 => BroSpecialKind::RemoteRocket,                 // BroDredd: rocket_dredd homing
-        8 => BroSpecialKind::Neuralyzer,                   // BroInBlack (Brononymous): Neuralyzer
-        10 => BroSpecialKind::MetalMode,                   // Brominator: T-800 Metal Mode
-        11 => BroSpecialKind::LockOnVolley,                // Brobocop: Auto-lock burst
-        12 => BroSpecialKind::IndianaRevolver,             // Indiana: Revolver fan + indierope whip
-        13 => BroSpecialKind::ChainsawRampage,             // Ash: Chainsaw Rampage
-        14 => BroSpecialKind::BulletReturnZone, // Anderbro (Nebro): Reflect enemy bullets
-        15 => BroSpecialKind::SummonTwinBro,    // Boondock: Billy Connolly twin burst
-        25 => BroSpecialKind::SpyGadgets,       // DoubleBroSeven: 4 cycling gadgets
-        35 => BroSpecialKind::Chakram,          // Xebro: Chakram boomerang
-        37 => BroSpecialKind::RemoteSniper,     // Burt Brommer: Guided Remote Bullet
+        1 | 33 => BroSpecialKind::DrunkRocketBarrage, // Brommando, TankBro
+        5 => BroSpecialKind::TurkeyBomb,              // MacBrover: explosive TURKEY decoy
+        6 => BroSpecialKind::KatanaDash,              // Brade
+        7 => BroSpecialKind::RemoteRocket,            // BroDredd: rocket_dredd homing
+        8 => BroSpecialKind::Neuralyzer,              // BroInBlack (Brononymous): Neuralyzer
+        10 => BroSpecialKind::MetalMode,              // Brominator: T-800 Metal Mode
+        11 => BroSpecialKind::LockOnVolley,           // Brobocop: Auto-lock burst
+        12 => BroSpecialKind::IndianaRevolver,        // Indiana: Revolver fan + indierope whip
+        13 => BroSpecialKind::ChainsawRampage,        // Ash: Chainsaw Rampage
+        14 => BroSpecialKind::BulletReturnZone,       // Anderbro (Nebro): Reflect enemy bullets
+        15 => BroSpecialKind::SummonTwinBro,          // Boondock: Billy Connolly twin burst
+        25 => BroSpecialKind::SpyGadgets,             // DoubleBroSeven: 4 cycling gadgets
+        35 => BroSpecialKind::Chakram,                // Xebro: Chakram boomerang
+        37 => BroSpecialKind::RemoteSniper,           // Burt Brommer: Guided Remote Bullet
         _ => BroSpecialKind::Grenade,
     }
 }
@@ -2156,82 +2156,6 @@ pub(super) fn execute_special_release(
                                     new_pos.y + 150.0 + step as f32 * 24.0,
                                     Z_BULLET,
                                 ),
-                            ));
-                        }
-                    } else {
-                        emit_sfx(&mut fb.sfx, Sfx::Rocket);
-                        emit_vfx(
-                            &mut fb.vfx,
-                            VfxEvent::MuzzleFlash {
-                                pos: origin,
-                                facing: sign,
-                            },
-                        );
-                        let rdef = bro_defs::ProjectileDef {
-                            class: "DrunkRocket",
-                            sprite: sdef.sprite,
-                            frame_w: sdef.frame_w,
-                            frame_h: sdef.frame_h,
-                            frames: sdef.frames,
-                            draw_w: sdef.draw_w,
-                            draw_h: sdef.draw_h,
-                            damage: sdef.damage.max(10),
-                            life: 1.7,
-                            size: 8.0,
-                            affect_scenery: true,
-                            wide: false,
-                            horizontal: true,
-                            explode_range: sdef.range.max(28.0),
-                            gravity: 0.0,
-                            bounce_x: 0.0,
-                            bounce_y: 0.0,
-                            friction: 0.0,
-                            max_penetrations: 0,
-                        };
-                        // `BroCeasar` (44): leaps forward (`210, 160`) + DrunkRocket salvo +
-                        // bidirectional ground shockwave!
-                        player.vel.x = sign * 210.0;
-                        player.vel.y = 160.0;
-                        player.grounded = false;
-                        if let Some(l) = life {
-                            l.invuln = l.invuln.max(0.45);
-                        }
-                        for (i, vy) in [-42.0_f32, -14.0, 14.0, 42.0].into_iter().enumerate() {
-                            let pos = origin + Vec2::new(sign * (i as f32 * 4.0), 0.0);
-                            commands.spawn((
-                                Bullet {
-                                    vel: Vec2::new(sign * 200.0, vy),
-                                    life: rdef.life,
-                                    anim_time: i as f32 * 0.22,
-                                    def: rdef,
-                                    pierce_left: 1,
-                                    hit_cooldown: 0.0,
-                                },
-                                Sprite {
-                                    image: simage.clone(),
-                                    rect: Some(Rect::new(0.0, 0.0, rdef.frame_w, rdef.frame_h)),
-                                    custom_size: Some(Vec2::new(rdef.draw_w, rdef.draw_h)),
-                                    flip_x: sign > 0.0,
-                                    ..default()
-                                },
-                                Transform::from_xyz(pos.x, pos.y, Z_BULLET),
-                            ));
-                        }
-                        if let Some(booms) = fb.booms.as_deref_mut() {
-                            booms.write(Explosion {
-                                pos: new_pos + Vec2::new(sign * 20.0, 6.0),
-                                radius: 48.0,
-                                damage: 20,
-                            });
-                        }
-                        for dir in [-1.0_f32, 1.0] {
-                            commands.spawn((
-                                DelayExplosion {
-                                    timer: 0.10,
-                                    radius: 36.0,
-                                    damage: 18,
-                                },
-                                Transform::from_xyz(new_pos.x + dir * 34.0, new_pos.y + 4.0, 0.0),
                             ));
                         }
                     }

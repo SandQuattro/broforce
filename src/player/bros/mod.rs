@@ -21,6 +21,7 @@ pub mod anderbro;
 pub mod ash;
 pub mod boondock;
 pub mod brade;
+pub mod bro_caesar;
 pub mod bro_lee;
 pub mod bro_max;
 pub mod brobocop;
@@ -407,7 +408,7 @@ pub(crate) struct GunLook {
 pub(crate) fn uses_knife(id: usize) -> bool {
     matches!(
         id,
-        0 | 1 | 18 | 26 | 34 | 36 | 38 | 41 | 42 | 43 | 45 | 46 | 47
+        0 | 1 | 18 | 26 | 34 | 36 | 38 | 41 | 42 | 43 | 44 | 45 | 46 | 47
     )
 }
 
@@ -443,6 +444,7 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
         40 => desperabro::run_frame(ctx),
         41 => broney_ross::run_frame(ctx),
         43 => bronnar_jensen::run_frame(ctx),
+        44 => bro_caesar::run_frame(ctx),
         45 => broc_snipes::run_frame(ctx),
         46 => toll_broad::run_frame(ctx),
         _ => {}
@@ -461,6 +463,7 @@ pub(crate) fn input_locked(id: usize, b: &ActiveSpecialBuffs) -> bool {
         34 => bro_lee::input_locked(b),
         42 => lee_broxmas::input_locked(b),
         43 => bronnar_jensen::input_locked(b),
+        44 => bro_caesar::input_locked(b),
         45 => broc_snipes::input_locked(b),
         _ => false,
     }
@@ -479,6 +482,7 @@ pub(crate) fn can_wall_climb(id: usize, b: &ActiveSpecialBuffs) -> bool {
     match id {
         27 => brocketeer::can_wall_climb(b),
         40 => desperabro::can_wall_climb(b),
+        44 => bro_caesar::can_wall_climb(b),
         _ => true,
     }
 }
@@ -516,6 +520,7 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
         39 => broffy::run_movement(ctx, run_speed),
         40 => desperabro::run_movement(ctx, run_speed),
         42 => lee_broxmas::run_movement(ctx, run_speed),
+        44 => bro_caesar::run_movement(ctx, run_speed),
         45 => broc_snipes::run_movement(ctx, run_speed),
         _ => Motion::default(),
     }
@@ -548,6 +553,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         41 => broney_ross::run_primary(ctx),
         42 => lee_broxmas::run_primary(ctx),
         43 => bronnar_jensen::run_primary(ctx),
+        44 => bro_caesar::run_primary(ctx),
         45 => broc_snipes::run_primary(ctx),
         46 => toll_broad::run_primary(ctx),
         47 => trent_broser::run_primary(ctx),
@@ -569,7 +575,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
             ctx.t,
         ),
         17 => {
-            bronan::tick_slam(ctx, |_| {});
+            bronan::tick_slam(ctx, &bronan::BRONAN_SLAM, |_| {});
             true
         }
         18 => ripbro::run_special(ctx),
@@ -593,6 +599,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
         41 => broney_ross::run_special(ctx),
         42 => lee_broxmas::run_special(ctx),
         43 => bronnar_jensen::run_special(ctx),
+        44 => bro_caesar::run_special(ctx),
         45 => broc_snipes::run_special(ctx),
         _ => false,
     }
@@ -675,6 +682,7 @@ pub(crate) fn body_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> O
         40 => desperabro::body_look(b),
         41 => broney_ross::body_look(b),
         42 => lee_broxmas::body_look(b),
+        44 => bro_caesar::body_look(b),
         45 => broc_snipes::body_look(b),
         _ => None,
     }
@@ -707,6 +715,7 @@ pub(crate) fn gun_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Op
         41 => Some(broney_ross::gun_look(b, player)),
         42 => Some(lee_broxmas::gun_look(b, player)),
         43 => Some(bronnar_jensen::gun_look(b, player)),
+        44 => Some(bro_caesar::gun_look(b, player)),
         45 => Some(broc_snipes::gun_look(b, player)),
         46 => Some(toll_broad::gun_look(b, player)),
         47 => Some(trent_broser::gun_look(b, player)),
@@ -741,6 +750,7 @@ pub(crate) fn run_dead(ctx: &mut BroCtx) {
         41 => broney_ross::run_dead(ctx),
         42 => lee_broxmas::run_dead(ctx),
         43 => bronnar_jensen::run_dead(ctx),
+        44 => bro_caesar::run_dead(ctx),
         45 => broc_snipes::run_dead(ctx),
         46 => toll_broad::run_dead(ctx),
         _ => {}
@@ -769,6 +779,12 @@ pub(crate) fn intercept_death(
         30 => broden::intercept_death(b, life),
         31 => brolander::intercept_death(b, life, player),
         39 => broffy::intercept_death(b, life, player),
+        44 if b.bro_caesar.slam != bronan::SlamPhase::Idle => {
+            life.dead = false;
+            life.hit_applied = false;
+            life.invuln = life.invuln.max(0.05);
+            true
+        }
         _ => false,
     }
 }
