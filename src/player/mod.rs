@@ -115,6 +115,7 @@ pub use bros::brobocop::{BrobocopTargeting, update_brobocop_targeting};
 pub use bros::brochete::update_brochete_machetes;
 #[cfg(test)]
 pub use bros::brochete::{MacheteAfterimage, MacheteImpaled, MacheteProjectile};
+pub use bros::brodator::{PredabroSpearState, update_brodator_targeting};
 #[cfg(test)]
 pub use bros::broddock::CookedGrenade;
 pub use bros::brodell::ChuckKickStance;
@@ -171,7 +172,6 @@ pub use weapons::update_bullets;
 #[derive(Resource, Default)]
 pub struct ActiveSpecialBuffs {
     pub metal_timer: f32,
-    pub stealth_timer: f32,
     pub rampage_timer: f32,
     pub rampage_tick: f32,
     pub return_zone_timer: f32,
@@ -318,9 +318,6 @@ pub struct ActiveSpecialBuffs {
     /// `TheBrocketeer` (27): mid-air jetpack hover fuel (`1.5s`, recharges on landing).
     pub jetpack_fuel: f32,
     pub jetpack_fx_tick: f32,
-    /// `Brodator` (26): hold-to-charge throwing spear (`0..=0.55s`).
-    pub spear_charging: bool,
-    pub spear_charge_time: f32,
     /// `Brade` (6): katana deflection energy, horizontal dash-slash, and
     /// `ThrowingKnife` custom melee (`Blade.cs`).
     pub brade_deflect_energy: f32,
@@ -405,6 +402,8 @@ pub struct ActiveSpecialBuffs {
     /// `TheBrode` (24) `BrocSnipes` directional combo, Five-Point Palm special,
     /// and `ThrowingKnife` custom melee state.
     pub the_brode: bros::the_brode::TheBrodeState,
+    /// `Brodator` (26) charged spear, stealth radar, shoulder cannon, and self-destruct state.
+    pub brodator: bros::brodator::BrodatorState,
     /// `Broheart` (28) Claymore swing, sword throw/disarmed state, and FREEDOM aura.
     pub broheart: bros::broheart::BroheartState,
     /// `Broden` (30) 4-shock branching lightning, impale dash, uppercut, and teleport state.
@@ -439,12 +438,11 @@ impl ActiveSpecialBuffs {
     /// Returns `true` while enemies should treat the hero as hidden/stealthed
     /// (`TestVanDammeAnim.IsInStealthMode`).
     pub fn hides_player(&self) -> bool {
-        self.stealth_timer > 0.0 || self.broden.teleport_frame.is_some()
+        self.brodator.stealth_time > 0.0 || self.broden.teleport_frame.is_some()
     }
 
     pub fn clear_modes(&mut self) {
         self.metal_timer = 0.0;
-        self.stealth_timer = 0.0;
         self.rampage_timer = 0.0;
         self.rampage_tick = 0.0;
         self.return_zone_timer = 0.0;
@@ -526,8 +524,6 @@ impl ActiveSpecialBuffs {
         self.dredd_shot_parity = 0;
         self.jetpack_fuel = 1.5;
         self.jetpack_fx_tick = 0.0;
-        self.spear_charging = false;
-        self.spear_charge_time = 0.0;
         self.brade_deflect_energy = bros::brade::DEFLECT_MAX_ENERGY;
         self.brade_hit_wall = false;
         self.brade_dash_timer = 0.0;
@@ -593,6 +589,7 @@ impl ActiveSpecialBuffs {
         self.broddock = Default::default();
         self.bro_max = Default::default();
         self.the_brode = Default::default();
+        self.brodator = Default::default();
         self.broheart = Default::default();
         self.broden = Default::default();
         self.brolander = Default::default();

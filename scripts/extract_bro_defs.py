@@ -74,6 +74,13 @@ ICON_TEXTURES = [
 EXTRA_SHEETS: dict[int, list[tuple[str, str]]] = {
     20: [("Broniversal Soldier Gun Disarmed Anim", "bros/20_gun_disarmed.rgba")],
     21: [("Col James Broddock gun_anim_cooking", "bros/21_gun_cooking.rgba")],
+    26: [
+        ("PredabroShoulderCannon", "bros/26_cannon.rgba"),
+        ("Predabro Search Ring", "bros/26_ring.rgba"),
+        ("Predabro_anim glitch 2", "bros/26_glitch.rgba"),
+        ("PredabroTarget", "bros/26_target.rgba"),
+        ("PredabroSymbols", "bros/26_symbols.rgba"),
+    ],
     28: [("BROVEHEART_gun_anim_disarmed", "bros/28_gun_disarmed.rgba")],
     39: [
         ("BroffyHalo", "bros/39_halo.rgba"),
@@ -390,7 +397,7 @@ CUSTOM_SPECIAL_REFS: dict[int, tuple[str | None, str, int | None, float | None]]
     23: ("boomerang", "Boomerang", None, 0.0),
     24: ("throwingKnife", "TheBrode", None, 0.0),
     25: ("martiniGlass", "MartiniGlass", None, None),
-    26: ("shoulderCannonBullet", "PredabroStealth", None, 24.0),
+    26: ("shoulderCannonBullet", "BulletPredabroShoulderCannon", None, 0.0),
     27: (None, "JetpackBlastOff", 20, 44.0),
     28: ("swordPrefab", "BroveheartSword", None, 0.0),
     29: (None, "MatildaStrike", 25, 56.0),

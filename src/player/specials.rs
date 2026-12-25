@@ -30,7 +30,6 @@ pub enum BroSpecialKind {
     FlameWall,
     SomersaultRocket,
     SpyGadgets,
-    StealthCloak,
     JetpackBlastOff,
     Chakram,
     RemoteSniper,
@@ -59,7 +58,6 @@ pub fn special_kind(def: &BroDef) -> BroSpecialKind {
         29 => BroSpecialKind::FlameWall,        // The Brofessional
         22 => BroSpecialKind::SomersaultRocket, // Cherry Broling: Flip + RocketGrenade
         25 => BroSpecialKind::SpyGadgets,       // DoubleBroSeven: 4 cycling gadgets
-        26 => BroSpecialKind::StealthCloak,     // Brodator: Stealth + Shoulder Plasma
         27 => BroSpecialKind::JetpackBlastOff,  // Brocketeer: Jetpack + FlameWall
         35 => BroSpecialKind::Chakram,          // Xebro: Chakram boomerang
         37 => BroSpecialKind::RemoteSniper,     // Burt Brommer: Guided Remote Bullet
@@ -438,7 +436,6 @@ pub fn update_special_buffs(
     let was_metal = b.metal_timer > 0.0;
     b.metal_timer = (b.metal_timer - dt).max(0.0);
     let metal_ended = was_metal && b.metal_timer <= 0.0;
-    b.stealth_timer = (b.stealth_timer - dt).max(0.0);
     b.return_zone_timer = (b.return_zone_timer - dt).max(0.0);
     b.deflect_timer = (b.deflect_timer - dt).max(0.0);
 
@@ -456,7 +453,7 @@ pub fn update_special_buffs(
                 l.invuln = l.invuln.max(super::bros::brominator::METAL_END_INVULN);
             }
         }
-        let use_alt = (b.metal_timer > 0.0 || b.stealth_timer > 0.0) && sprites.alt_body.is_some();
+        let use_alt = b.metal_timer > 0.0 && sprites.alt_body.is_some();
         let is_extra_body = sprites.extra.iter().any(|h| *h == body.image);
         if use_alt {
             let desired = sprites.alt_body.as_ref().unwrap();
@@ -466,8 +463,8 @@ pub fn update_special_buffs(
         } else if !is_extra_body && body.image != sprites.body {
             body.image = sprites.body.clone();
         }
-        let desired_color = if b.stealth_timer > 0.0 {
-            Color::srgba(0.75, 0.9, 1.0, 0.45)
+        let desired_color = if b.brodator.stealth_time > 0.0 {
+            super::bros::brodator::stealth_glitch_color(&b.brodator)
         } else if b.return_zone_timer > 0.0 {
             Color::srgb(0.75, 1.0, 0.85)
         } else {
@@ -485,8 +482,7 @@ pub fn update_special_buffs(
     {
         let mut gq = set.p1();
         if let Ok(mut gun) = gq.single_mut() {
-            let use_alt =
-                (b.metal_timer > 0.0 || b.stealth_timer > 0.0) && sprites.alt_gun.is_some();
+            let use_alt = b.metal_timer > 0.0 && sprites.alt_gun.is_some();
             let is_extra_gun = sprites.extra.iter().any(|h| *h == gun.image);
             if use_alt {
                 let desired = sprites.alt_gun.as_ref().unwrap();
@@ -496,8 +492,8 @@ pub fn update_special_buffs(
             } else if !is_extra_gun && gun.image != sprites.gun {
                 gun.image = sprites.gun.clone();
             }
-            gun.color = if b.stealth_timer > 0.0 {
-                Color::srgba(0.75, 0.9, 1.0, 0.45)
+            gun.color = if b.brodator.stealth_time > 0.0 {
+                super::bros::brodator::stealth_glitch_color(&b.brodator)
             } else {
                 Color::WHITE
             };
@@ -2545,43 +2541,6 @@ pub(super) fn execute_special_release(
                             }
                         }
                     }
-                }
-                BroSpecialKind::StealthCloak => {
-                    // Brodator (`Predabro`, 26): 4.5 s Stealth Cloak (swaps to stealth
-                    // sheets & hides from Mooks) + fires blue shoulder plasma bolt (`Bullet4blue`)!
-                    emit_sfx(&mut fb.sfx, Sfx::Rocket);
-                    if let Some(b) = fb.buffs.as_deref_mut() {
-                        b.stealth_timer = 4.5;
-                    }
-                    let bdef = bro_defs::ProjectileDef {
-                        class: "BulletSeeking",
-                        sprite: sdef.sprite,
-                        frame_w: sdef.frame_w,
-                        frame_h: sdef.frame_h,
-                        frames: sdef.frames,
-                        draw_w: sdef.draw_w,
-                        draw_h: sdef.draw_h,
-                        damage: sdef.damage.max(12),
-                        life: 1.0,
-                        size: 8.0,
-                        affect_scenery: true,
-                        wide: false,
-                        horizontal: true,
-                        explode_range: 28.0,
-                        gravity: 0.0,
-                        bounce_x: 0.0,
-                        bounce_y: 0.0,
-                        friction: 0.0,
-                        max_penetrations: 0,
-                    };
-                    spawn_special_proj(
-                        origin + Vec2::new(0.0, 4.0),
-                        Vec2::new(sign * 380.0, 0.0),
-                        bdef,
-                        1,
-                        simage,
-                        true,
-                    );
                 }
                 BroSpecialKind::JetpackBlastOff => {
                     // The Brocketeer (27): Jetpack BlastOff + downward flame wall.

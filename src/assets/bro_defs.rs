@@ -1548,7 +1548,7 @@ pub const BROS: &[BroDef] = &[
             max_penetrations: 1,
         },
         special: SpecialDef {
-            class: "PredabroStealth",
+            class: "BulletPredabroShoulderCannon",
             sprite: Some("special/26.rgba"),
             frame_w: 32.0,
             frame_h: 16.0,
@@ -1556,7 +1556,7 @@ pub const BROS: &[BroDef] = &[
             draw_w: 32.0,
             draw_h: 16.0,
             damage: 10,
-            range: 24.0,
+            range: 0.0,
         },
         avatar: "props/avatar_26.rgba",
         dead_avatar: "props/avatar_26_dead.rgba",

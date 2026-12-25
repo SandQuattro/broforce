@@ -331,11 +331,13 @@ fn late_roster_audit_parity_21_to_47() {
         "Cherry fires prosthetic leg machine-gun downward in mid-air"
     );
 
-    // 3) Brodator (id=26): hold Fire >= 0.45s charges high-velocity skewering spear!
+    // 3) Brodator (id=26): hold Fire >= 0.5 s charges high-velocity skewering spear!
+    //    `Predabro.FireWeapon` (`Predabro.cs:193`): `400 * 1.66 = 664 px/s`;
+    //    `chargedSpearProectilePrefab`: `damage = 13`, `maxPenetrations = 4`.
     let mut app26 = flat_test_app();
     app26.insert_resource(ActiveBroDef(bro_defs::BROS[26]));
     app26.insert_resource(ActiveSpecialBuffs::default());
-    for i in 0..32 {
+    for i in 0..34 {
         step_app(
             &mut app26,
             PlayerInput {
@@ -351,8 +353,8 @@ fn late_roster_audit_parity_21_to_47() {
             .world_mut()
             .query::<&Bullet>()
             .iter(app26.world())
-            .any(|b| b.vel.x >= 540.0 && b.def.damage >= 18 && b.pierce_left >= 8),
-        "charged Brodator spear flies at 560 px/s with damage 18 and 8 pierce"
+            .any(|b| (b.vel.x - 664.0).abs() < 1.0 && b.def.damage == 13 && b.pierce_left == 4),
+        "charged Brodator spear flies at 664 px/s with damage 13 and 4 pierce (Predabro.cs:193, chargedSpearProectilePrefab)"
     );
 
     // 4) TheBrocketeer (id=27): holding Jump in mid-air hovers on jetpack!
@@ -1225,6 +1227,11 @@ fn all_48_bros_have_authentic_specials_and_extracted_sprites() {
         "bros/21_gun_cooking.rgba",
         "bros/26_stealth_body.rgba",
         "bros/26_stealth_gun.rgba",
+        "bros/26_cannon.rgba",
+        "bros/26_ring.rgba",
+        "bros/26_glitch.rgba",
+        "bros/26_target.rgba",
+        "bros/26_symbols.rgba",
         "bros/28_gun_disarmed.rgba",
         "bros/39_halo.rgba",
         "bros/39_viscera.rgba",
@@ -7505,6 +7512,7 @@ fn clear_modes_resets_late_roster_state() {
     use crate::player::bros::bro_lee::{AirDash, BroLeeState};
     use crate::player::bros::bro_max::BroMaxState;
     use crate::player::bros::broc_snipes::{AttackDir, BrocCombo, BrocSnipesState, DashState};
+    use crate::player::bros::brodator::BrodatorState;
     use crate::player::bros::broddock::BroddockState;
     use crate::player::bros::broden::BrodenState;
     use crate::player::bros::broffy::BroffyState;
@@ -7914,10 +7922,32 @@ fn clear_modes_resets_late_roster_state() {
             gun_frame: 3,
             gun_counter: 0.01,
         },
+        brodator: BrodatorState {
+            charge_time: 0.55,
+            holding: true,
+            fire_delay: 0.3,
+            throw_time: 0.05,
+            stealth_time: 3.5,
+            pulse_timer: 1.1,
+            scanning: true,
+            found_target: true,
+            glitch_timer: 0.02,
+            glitch_frame: 5,
+            beeps: 4,
+            beep_timer: 0.25,
+            beep_interval: 0.4,
+            self_destructed: true,
+            forget_mooks_pending: true,
+            attract_mooks_pending: true,
+            spawn_symbol_pending: Some(3),
+            start_scan_pending: true,
+            was_dead_fire: true,
+        },
         ..Default::default()
     };
     buffs.clear_modes();
     assert_eq!(buffs.bronan, BronanState::default());
+    assert_eq!(buffs.brodator, BrodatorState::default());
     assert_eq!(buffs.ripbro, RipbroState::default());
     assert_eq!(buffs.time_bro, TimeBroState::default());
     assert_eq!(buffs.broniversal, BroniversalState::default());
@@ -8093,7 +8123,7 @@ fn attach_life_system(app: &mut App, lives: u32) {
     app.insert_resource(crate::cutscene::CutsceneQueue(None));
     app.insert_resource(crate::cutscene::SeenIntros::default());
     app.insert_resource(crate::flow::MissionFail::default());
-    app.add_systems(Update, update_player_life.after(update_revived_allies));
+    app.add_systems(Update, update_player_life.after(update_brodator_targeting));
 }
 
 #[test]
@@ -12953,5 +12983,291 @@ fn broffy_holy_water_brings_the_hero_back() {
         far_app.world().resource::<PlayerLives>().0,
         1,
         "Broffy killed 100+ px away from the holy water puddle must lose one life"
+    );
+}
+
+#[test]
+fn brodator_spear_changes_prefab_at_half_a_second() {
+    // 1) Hold Fire for 0.4 s (< 0.5 s): no spear leaves while held; release
+    //    throws uncharged spear at 400 px/s, damage 5, 1 penetration (`Predabro.cs:156-195`).
+    let mut short_app = bro_app(26);
+    run_for(&mut short_app, 0.05, PlayerInput::default());
+    let hold_steps = (0.40_f32 * 60.0).round() as usize;
+    for i in 0..hold_steps {
+        step_app(
+            &mut short_app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        assert!(
+            bullets(&mut short_app).is_empty(),
+            "no spear may leave while Fire is held (Predabro.cs:156-171)"
+        );
+    }
+    step_app(&mut short_app, PlayerInput::default());
+    let short_shots = bullets(&mut short_app);
+    assert_eq!(
+        short_shots.len(),
+        1,
+        "releasing Fire after 0.4 s must throw 1 uncharged spear"
+    );
+    let (short_b, _) = &short_shots[0];
+    assert!(
+        (short_b.vel.x - 400.0).abs() < 1.0,
+        "uncharged Brodator spear must fly at 400 px/s (Predabro.cs:173), got {}",
+        short_b.vel.x
+    );
+    assert_eq!(
+        short_b.def.damage, 5,
+        "uncharged Brodator spear must deal 5 damage (PredabroSpear prefab)"
+    );
+    assert_eq!(
+        short_b.pierce_left, 1,
+        "uncharged Brodator spear must have 1 penetration (PredabroSpear prefab)"
+    );
+
+    // 2) Hold Fire for 0.6 s (>= 0.5 s): no spear leaves while held; release
+    //    throws charged spear at 664 px/s, damage 13, 4 penetrations (`Predabro.cs:193`).
+    let mut long_app = bro_app(26);
+    run_for(&mut long_app, 0.05, PlayerInput::default());
+    let long_steps = (0.60_f32 * 60.0).round() as usize;
+    for i in 0..long_steps {
+        step_app(
+            &mut long_app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        assert!(
+            bullets(&mut long_app).is_empty(),
+            "no spear may leave while Fire is held (Predabro.cs:156-171)"
+        );
+    }
+    step_app(&mut long_app, PlayerInput::default());
+    let long_shots = bullets(&mut long_app);
+    assert_eq!(
+        long_shots.len(),
+        1,
+        "releasing Fire after 0.6 s must throw 1 charged spear"
+    );
+    let (long_b, _) = &long_shots[0];
+    assert!(
+        (long_b.vel.x - 664.0).abs() < 1.0,
+        "charged Brodator spear must fly at 664 px/s (400 * 1.66, Predabro.cs:193), got {}",
+        long_b.vel.x
+    );
+    assert_eq!(
+        long_b.def.damage, 13,
+        "charged Brodator spear must deal 13 damage (chargedSpearProectilePrefab)"
+    );
+    assert_eq!(
+        long_b.pierce_left, 4,
+        "charged Brodator spear must have pierce_left == 4 (chargedSpearProectilePrefab)"
+    );
+}
+
+#[test]
+fn brodator_cannon_locks_and_kills_and_refunds_without_target() {
+    // 1) Mook at 120 px in front dies within 2 s, one behind survives, ammo stays 1.
+    let mut app = bro_app(26);
+    run_for(&mut app, 0.05, PlayerInput::default());
+    let hero_pos = player_state(&mut app).0;
+    assert_eq!(
+        player_ammo(&mut app),
+        2,
+        "Predabro starts with 2 special ammo"
+    );
+    let front_mook = spawn_mook(&mut app, hero_pos + Vec2::new(120.0, 0.0), 1);
+    let back_mook = spawn_mook(&mut app, hero_pos - Vec2::new(32.0, 0.0), 1);
+
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert!(
+        buffs(&app).hides_player(),
+        "hides_player() must be true while Brodator stealth scan runs (Predabro.cs:198-201)"
+    );
+
+    let mut saw_hidden_mid_scan = false;
+    let mut front_died = false;
+    for i in 0..120 {
+        step_app(&mut app, PlayerInput::default());
+        if i == 20 && buffs(&app).hides_player() {
+            saw_hidden_mid_scan = true;
+        }
+        if app.world().get_entity(front_mook).is_err()
+            || app
+                .world()
+                .get::<crate::doodads::Mook>(front_mook)
+                .is_none_or(|m| !m.alive)
+        {
+            front_died = true;
+        }
+    }
+    assert!(
+        saw_hidden_mid_scan,
+        "hides_player() must stay true while the radar scan is running"
+    );
+    assert!(
+        front_died,
+        "shoulder cannon must lock on and kill the Mook 120 px in front within 2 s (Predabro.cs:350-436)"
+    );
+    assert!(
+        app.world()
+            .get::<crate::doodads::Mook>(back_mook)
+            .is_some_and(|m| m.alive),
+        "Mook behind Brodator must survive the shoulder cannon scan (Predabro.cs:544-549)"
+    );
+    // Let the scan finish (pulse_timer > 1.3 once target is gone => ~1.45 s total).
+    run_for(&mut app, 2.0, PlayerInput::default());
+    assert!(
+        !buffs(&app).hides_player(),
+        "hides_player() must clear once the scan ends (Predabro.cs:223-242)"
+    );
+    assert_eq!(
+        player_ammo(&mut app),
+        1,
+        "ammo must remain 1 after targeting a Mook (Predabro.cs:239-241)"
+    );
+
+    // 2) Empty level: ammo is refunded back to 2 after 1.6 s (pulse_timer > 1.3 at 0.9/s => 1.44 s).
+    let mut empty_app = bro_app(26);
+    run_for(&mut empty_app, 0.05, PlayerInput::default());
+    assert_eq!(player_ammo(&mut empty_app), 2);
+    step_app(
+        &mut empty_app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(player_ammo(&mut empty_app), 1);
+    assert!(
+        buffs(&empty_app).hides_player(),
+        "hides_player() must be true while scanning an empty level"
+    );
+    run_for(&mut empty_app, 1.6, PlayerInput::default());
+    assert_eq!(
+        player_ammo(&mut empty_app),
+        2,
+        "ammo must be refunded to 2 after 1.6 s with no target (Predabro.cs:239-241, 456-459)"
+    );
+    assert!(
+        !buffs(&empty_app).hides_player(),
+        "stealth must end once empty scan finishes"
+    );
+}
+
+#[test]
+fn brodator_self_destructs_after_death() {
+    // 1) Killed, then Fire after 2 beeps (~1.9 s): emits Explosion with radius 100 (`Predabro.cs:609-664`).
+    let mut app1 = bro_app(26);
+    attach_life_system(&mut app1, 2);
+    run_for(&mut app1, 0.05, PlayerInput::default());
+    let pe1 = app1
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app1.world())
+        .unwrap();
+    {
+        let mut life = app1.world_mut().get_mut::<PlayerLife>(pe1).unwrap();
+        life.dead = true;
+        life.timer = 1.8;
+        life.hit_applied = false;
+    }
+    // Beep 1 at 1.0 s, beep 2 at 1.8 s.
+    run_for(&mut app1, 1.9, PlayerInput::default());
+    assert_eq!(
+        app1.world().resource::<PlayerLives>().0,
+        2,
+        "no life must be lost while beeps <= 5 (Predabro.cs:629-632, 666-672)"
+    );
+    let _ = app1
+        .world_mut()
+        .resource_mut::<Messages<Explosion>>()
+        .drain()
+        .collect::<Vec<_>>();
+    step_app(
+        &mut app1,
+        PlayerInput {
+            fire_held: true,
+            fire_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let booms1: Vec<Explosion> = app1
+        .world_mut()
+        .resource_mut::<Messages<Explosion>>()
+        .drain()
+        .collect();
+    assert!(
+        booms1.iter().any(|b| (b.radius - 100.0).abs() < 0.5),
+        "pressing Fire after 2 beeps must emit Explosion with radius 100 (Predabro.cs:609-660), got {booms1:?}"
+    );
+
+    // 2) Without Fire: no life lost while beeps <= 5 (~3.2 s), explodes at beep 7 (~3.7 s).
+    let mut app2 = bro_app(26);
+    attach_life_system(&mut app2, 2);
+    run_for(&mut app2, 0.05, PlayerInput::default());
+    let pe2 = app2
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app2.world())
+        .unwrap();
+    {
+        let mut life = app2.world_mut().get_mut::<PlayerLife>(pe2).unwrap();
+        life.dead = true;
+        life.timer = 1.8;
+        life.hit_applied = false;
+    }
+    let mut early_boom = false;
+    let mut beep7_boom = false;
+    let mut saw_beep5_alive = false;
+    for _ in 0..260 {
+        step_app(&mut app2, PlayerInput::default());
+        let beeps = buffs(&app2).brodator.beeps;
+        let booms: Vec<Explosion> = app2
+            .world_mut()
+            .resource_mut::<Messages<Explosion>>()
+            .drain()
+            .collect();
+        if beeps <= 5 {
+            assert_eq!(
+                app2.world().resource::<PlayerLives>().0,
+                2,
+                "no life may be lost while beeps <= 5 (beeps={beeps}, Predabro.cs:629-632)"
+            );
+            if beeps == 5 {
+                saw_beep5_alive = true;
+            }
+            if booms.iter().any(|b| (b.radius - 100.0).abs() < 0.5) {
+                early_boom = true;
+            }
+        } else if beeps == 6 && booms.iter().any(|b| (b.radius - 100.0).abs() < 0.5) {
+            early_boom = true;
+        } else if beeps >= 7 && booms.iter().any(|b| (b.radius - 100.0).abs() < 0.5) {
+            beep7_boom = true;
+        }
+    }
+    assert!(
+        saw_beep5_alive,
+        "countdown must reach beep 5 without losing a life"
+    );
+    assert!(
+        !early_boom,
+        "self-destruct without Fire must not explode before beep 7"
+    );
+    assert!(
+        beep7_boom,
+        "without Fire, Brodator must self-destruct with radius 100 at beep 7 (Predabro.cs:633-636)"
     );
 }

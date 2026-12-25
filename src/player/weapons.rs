@@ -146,6 +146,7 @@ pub fn update_bullets(
             cooked_grenade,
             demolition_bomb,
             mut sticky_primary,
+            mut predabro_spear,
         ),
     ) in &mut set.p0()
     {
@@ -242,6 +243,32 @@ pub fn update_bullets(
                     }
                     commands.entity(entity).try_despawn();
                 }
+            }
+            continue;
+        }
+        if let Some(spear) = predabro_spear.as_deref_mut() {
+            let mut s_env = super::bros::brodator::SpearEnv {
+                commands: &mut commands,
+                grid: &mut grid,
+                terrain_hp: terrain_hp.as_deref_mut(),
+                dirty: dirty.as_deref_mut(),
+                bridges: bridges.as_deref_mut(),
+                collapses: collapses.as_deref_mut(),
+                level: level.as_deref(),
+                sfx: sfx.as_deref_mut(),
+                vfx: vfx.as_deref_mut(),
+            };
+            if super::bros::brodator::step_spear(
+                &mut bullet,
+                spear,
+                &mut transform,
+                &mut sprite,
+                &mut s_env,
+                world_size,
+                dt,
+            ) == super::bros::ShotOutcome::Despawn
+            {
+                commands.entity(entity).try_despawn();
             }
             continue;
         }
@@ -431,6 +458,7 @@ pub fn update_bullets(
                 | "BroveheartSword"
                 | "BroxmasSpecialKnife"
                 | "BrocheteMachete"
+                | "BulletPredabroShoulderCannon"
         ) || (def.class == "BulletSeeking"
             && def.sprite.is_some_and(|s| {
                 matches!(s, "special/7.rgba" | "special/26.rgba" | "special/37.rgba")
@@ -443,10 +471,16 @@ pub fn update_bullets(
             };
         }
         if def.class != "RemoteRocket"
-            && (def.class == "BroxmasSpecialKnife" || bullet.vel.y.abs() > 40.0)
+            && (def.class == "BroxmasSpecialKnife"
+                || def.class == "BulletPredabroShoulderCannon"
+                || bullet.vel.y.abs() > 40.0)
             && matches!(
                 def.class,
-                "BulletRambro" | "BroxmasSpecialKnife" | "BrocheteMachete" | "RocketTankbro"
+                "BulletRambro"
+                    | "BroxmasSpecialKnife"
+                    | "BrocheteMachete"
+                    | "RocketTankbro"
+                    | "BulletPredabroShoulderCannon"
             )
         {
             let ang = if bullet.vel.x >= 0.0 {
@@ -673,7 +707,7 @@ pub fn update_bullets(
                 &mut vfx,
                 dt,
             );
-        } else if def.class == "PlasmaBullet" {
+        } else if matches!(def.class, "PlasmaBullet" | "BulletPredabroShoulderCannon") {
             emit_vfx(&mut vfx, VfxEvent::PlasmaTrail { pos: next });
         }
         // `DreddBullet.HitWalls`: ricochet Bro Dredd's Lawgiver rounds up to

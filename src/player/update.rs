@@ -192,7 +192,6 @@ pub fn update_player(
             }
         }
         16 => 0.19, // Brochete: serialized fireRate 0.19 (+0.42s on even double-throws)
-        26 => 0.36, // Brodator: chargeable throwing spear
         33 => 0.95, // TankBro: heavy tank cannon (`fireDelay = 1.1`)
         37 => 0.78, // BurtBrommer: .50 cal elephant gun (`fireDelay = 0.80`)
         _ => {
@@ -1093,7 +1092,6 @@ pub fn update_player(
     let fire = can_fire && input.fire_held;
     let is_minigun = matches!(def.id, 10 | 44);
     let is_brobocop = def.id == 11;
-    let is_brodator = def.id == 26;
 
     let primary_handled = {
         let mut ctx = BroCtx {
@@ -1145,58 +1143,6 @@ pub fn update_player(
             can_fire,
             t,
         );
-    } else if is_brodator {
-        // `Predabro.RunFiring` (26): hold Fire to charge throwing spear (`>= 0.45s`),
-        // release to hurl a high-velocity skewering spear (`560 px/s`, `damage = 18`,
-        // `pierce = 8`); quick tap throws a standard `400 px/s` spear!
-        let mut release_spear: Option<bool> = None;
-        if let Some(b) = fb.buffs.as_deref_mut() {
-            if fire {
-                if !b.spear_charging {
-                    b.spear_charging = true;
-                    b.spear_charge_time = 0.0;
-                }
-                b.spear_charge_time = (b.spear_charge_time + t).min(0.8);
-            } else if b.spear_charging {
-                let charged = b.spear_charge_time >= 0.45;
-                b.spear_charging = false;
-                b.spear_charge_time = 0.0;
-                release_spear = Some(charged);
-            }
-        } else if fire && (!player.was_fire || input.fire_just_pressed) {
-            release_spear = Some(false);
-        }
-        if let Some(charged) = release_spear {
-            player.gun_frame = 3;
-            player.gun_counter = 0.0;
-            let origin = new_pos + Vec2::new(player.facing * 12.0, 9.0);
-            let mut sp = def.projectile;
-            let speed = if charged {
-                sp.damage = 18;
-                sp.max_penetrations = 8;
-                sp.life = 0.9;
-                560.0
-            } else {
-                sp.damage = sp.damage.max(8);
-                sp.max_penetrations = 2;
-                400.0
-            };
-            spawn_primary_shot(
-                &mut commands,
-                origin,
-                Vec2::new(player.facing * speed, 0.0),
-                sp,
-                sp.max_penetrations as i32,
-                sprites.projectile.clone(),
-                if charged {
-                    Color::srgb(0.6, 0.92, 1.0)
-                } else {
-                    Color::WHITE
-                },
-                player.facing < 0.0,
-            );
-            emit_sfx(&mut fb.sfx, Sfx::Melee);
-        }
     } else if def.id == 13 {
         ash::run_boomstick_firing(
             &mut commands,
@@ -2083,15 +2029,6 @@ pub fn update_player(
                     && b.brobocop_charging
                 {
                     gun_sprite.color = brobocop::charge_gun_color(b, time.elapsed_secs());
-                } else if is_brodator
-                    && let Some(b) = fb.buffs.as_deref()
-                    && b.spear_charging
-                {
-                    gun_sprite.color = if b.spear_charge_time >= 0.45 {
-                        Color::srgb(0.45, 0.92, 1.0)
-                    } else {
-                        Color::srgb(0.8, 0.95, 1.0)
-                    };
                 } else if boondock_enraged {
                     gun_sprite.color = boondock::enraged_tint(time.elapsed_secs());
                 } else if gun_sprite.color != Color::WHITE {

@@ -957,6 +957,7 @@ pub fn resolve_doodad_hits(
             Option<&mut crate::player::ShockWaveState>,
             Option<&mut ShockWaveHitList>,
             Option<&mut crate::player::DragonPellet>,
+            Option<&mut crate::player::PredabroSpearState>,
         ),
         (
             Without<Player>,
@@ -1021,6 +1022,7 @@ pub fn resolve_doodad_hits(
         mut shock_wave,
         mut sw_hits,
         mut dragon_pellet,
+        mut predabro_spear,
     ) in &mut bullets
     {
         if let Some(sticky) = sachel.as_deref_mut() {
@@ -1092,7 +1094,7 @@ pub fn resolve_doodad_hits(
             }
             continue;
         }
-        if bullet.hit_cooldown > 0.0 {
+        if bullet.hit_cooldown > 0.0 || predabro_spear.as_deref().is_some_and(|s| s.stuck) {
             continue;
         }
         let p = bullet_tf.translation.truncate();
@@ -1121,7 +1123,7 @@ pub fn resolve_doodad_hits(
         let mut hit_mooks: Vec<Entity> = Vec::new();
         let mut hit_evils: Vec<Entity> = Vec::new();
         for &sp in &samples {
-            if consumed {
+            if consumed || predabro_spear.as_deref().is_some_and(|s| s.stuck) {
                 break;
             }
             for (_entity, mut cage, tf, mut vis) in &mut cages {
@@ -1291,6 +1293,25 @@ pub fn resolve_doodad_hits(
                     }
                     any_hit = true;
                     hit_pos = sp;
+                    let is_heavy_mook =
+                        extra.as_deref().is_some_and(|e| e.kind == MookKind::BigGuy);
+                    if let Some(spear) = predabro_spear.as_deref_mut() {
+                        if is_heavy_mook {
+                            // `PredabroSpear.HitUnits` (`PredabroSpear.cs:135-146`):
+                            // stick 5 px deep into heavy units instead of despawning.
+                            let dir = if bullet.vel.x >= 0.0 { 1.0 } else { -1.0 };
+                            spear.stuck = true;
+                            bullet.vel = Vec2::ZERO;
+                            bullet.life = f32::INFINITY;
+                            bullet.pierce_left = 0;
+                            bullet_tf.translation.x =
+                                sp.x - dir * crate::player::bros::brodator::SPEAR_STICK_OFFSET;
+                            bullet_tf.translation.y = sp.y;
+                            emit_vfx(&mut vfx, VfxEvent::WhitePop { pos: sp });
+                            break;
+                        }
+                        bullet.life += crate::player::bros::brodator::SPEAR_UNIT_LIFE_BONUS;
+                    }
                     bullet.pierce_left -= 1;
                     if let Some(sw) = shock_wave.as_deref_mut() {
                         bullet.def.damage = (bullet.def.damage - 1).max(1);
@@ -1412,7 +1433,7 @@ pub fn resolve_doodad_hits(
                 }
             }
         }
-        if consumed {
+        if consumed && !predabro_spear.as_deref().is_some_and(|s| s.stuck) {
             if bullet.def.explode_range > 0.0 {
                 let boom = crate::player::Explosion {
                     pos: hit_pos,

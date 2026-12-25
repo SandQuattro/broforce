@@ -26,6 +26,7 @@ pub mod bro_max;
 pub mod brobocop;
 pub mod broc_snipes;
 pub mod brochete;
+pub mod brodator;
 pub mod broddock;
 pub mod brodell;
 pub mod broden;
@@ -115,6 +116,7 @@ pub type BroShotQuery = (
     Option<&'static broddock::CookedGrenade>,
     Option<&'static demolition_bro::DemolitionBomb>,
     Option<&'static mut bronnar_jensen::StickyPrimaryGrenade>,
+    Option<&'static mut brodator::PredabroSpearState>,
 );
 
 /// Nested query element appended to `update_grenades` for bro-specific grenade states.
@@ -398,7 +400,7 @@ pub(crate) struct GunLook {
 /// Returns `true` for bros that reuse the 3-stance `BroBase` combat knife
 /// (`rambro::*_knife_*`).
 pub(crate) fn uses_knife(id: usize) -> bool {
-    matches!(id, 0 | 1 | 18 | 34 | 36 | 41 | 42 | 43 | 45 | 46 | 47)
+    matches!(id, 0 | 1 | 18 | 26 | 34 | 36 | 41 | 42 | 43 | 45 | 46 | 47)
 }
 
 /// Returns `true` for `BrocSnipes`-lineage combo bros with close-range
@@ -417,6 +419,7 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
         21 => broddock::run_frame(ctx),
         23 => bro_max::run_frame(ctx),
         24 => the_brode::run_frame(ctx),
+        26 => brodator::run_frame(ctx),
         28 => broheart::run_frame(ctx),
         30 => broden::run_frame(ctx),
         31 => brolander::run_frame(ctx),
@@ -510,6 +513,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         21 => broddock::run_primary(ctx),
         23 => bro_max::run_primary(ctx),
         24 => the_brode::run_primary(ctx),
+        26 => brodator::run_primary(ctx),
         28 => broheart::run_primary(ctx),
         30 => broden::run_primary(ctx),
         31 => brolander::run_primary(ctx),
@@ -552,6 +556,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
         21 => broddock::run_special(ctx),
         23 => bro_max::run_special(ctx),
         24 => the_brode::run_special(ctx),
+        26 => brodator::run_special(ctx),
         28 => broheart::run_special(ctx),
         30 => broden::run_special(ctx),
         31 => brolander::run_special(ctx),
@@ -621,6 +626,7 @@ pub(crate) fn body_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> O
         21 => broddock::body_look(b, player),
         23 => bro_max::body_look(b),
         24 => the_brode::body_look(b),
+        26 => brodator::body_look(b, player),
         28 => broheart::body_look(b),
         30 => broden::body_look(b),
         31 => brolander::body_look(b),
@@ -647,6 +653,7 @@ pub(crate) fn gun_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Op
         21 => Some(broddock::gun_look(b, player)),
         23 => Some(bro_max::gun_look(b, player)),
         24 => Some(the_brode::gun_look(b, player)),
+        26 => Some(brodator::gun_look(b, player)),
         28 => Some(broheart::gun_look(b, player)),
         30 => Some(broden::gun_look(b, player)),
         31 => Some(brolander::gun_look(b, player)),
@@ -676,6 +683,7 @@ pub(crate) fn run_dead(ctx: &mut BroCtx) {
         21 => broddock::run_dead(ctx),
         23 => bro_max::run_dead(ctx),
         24 => the_brode::run_dead(ctx),
+        26 => brodator::run_dead(ctx),
         28 => broheart::run_dead(ctx),
         30 => broden::run_dead(ctx),
         31 => brolander::run_dead(ctx),
@@ -711,6 +719,7 @@ pub(crate) fn intercept_death(
             true
         }
         20 => broniversal::intercept_death(b, life, player),
+        26 => brodator::intercept_death(b, life, player),
         30 => broden::intercept_death(b, life),
         31 => brolander::intercept_death(b, life, player),
         39 => broffy::intercept_death(b, life, player),

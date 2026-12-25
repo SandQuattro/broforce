@@ -53,11 +53,12 @@ use player::{
     ActiveBroDef, ActiveSpecialBuffs, Explosion, FlashStun, FreezePulse, NeuraliserPulse,
     NoisyExplosion, PendingBroSwitch, PlayerLives, StrikeHits, TimeSlow, apply_bro_switch,
     cycle_bro, follow_camera, spawn_player, update_barrel_explosions, update_boondock_companions,
-    update_brobocop_targeting, update_brochete_machetes, update_broveheart_sword, update_bullets,
-    update_delay_explosions, update_desperabro_band, update_electric_zaps, update_flame_walls,
-    update_grenades, update_ground_waves, update_hologram_decoys, update_player,
-    update_player_bubble, update_player_life, update_rc_cars, update_revived_allies,
-    update_special_buffs, update_special_retriggers, update_teleport_fx,
+    update_brobocop_targeting, update_brochete_machetes, update_brodator_targeting,
+    update_broveheart_sword, update_bullets, update_delay_explosions, update_desperabro_band,
+    update_electric_zaps, update_flame_walls, update_grenades, update_ground_waves,
+    update_hologram_decoys, update_player, update_player_bubble, update_player_life,
+    update_rc_cars, update_revived_allies, update_special_buffs, update_special_retriggers,
+    update_teleport_fx,
 };
 use terrain::{
     PendingBlockCollapse, PendingBridgeCollapse, TerrainDirty, TerrainGrid, TerrainHealth,
@@ -168,6 +169,7 @@ fn main() {
                         update_flame_walls,
                         update_desperabro_band,
                         update_revived_allies,
+                        update_brodator_targeting,
                     )
                         .chain(),
                     (
