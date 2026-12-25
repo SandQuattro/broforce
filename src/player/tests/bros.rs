@@ -502,7 +502,7 @@ fn late_roster_audit_parity_21_to_47() {
         .single(app44.world())
         .unwrap();
     let mut sfx44 = Vec::new();
-    for i in 0..14 {
+    for i in 0..18 {
         step_app(
             &mut app44,
             PlayerInput {
@@ -2905,7 +2905,7 @@ fn ash_custom_chainsaw_melee_ground_impale_and_jumping_slam() {
         },
     );
     let mut saw_row9 = false;
-    for i in 0..14 {
+    for i in 0..18 {
         step_app(
             &mut app,
             PlayerInput {
@@ -4581,5 +4581,373 @@ fn broracus_mr_t_dash_punch_combos_and_smashes_5hp_brick_wall() {
         app.world().resource::<TerrainGrid>().cells[1][4],
         0,
         "BaBroracus.TryMeleeTerrain shatters a 5-HP wall in a single punch!"
+    );
+}
+
+#[test]
+fn rambro_m60_fires_exact_spread_and_ejects_right_angle_brass_shells() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(*bro_defs::by_id(0).unwrap()));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.add_message::<VfxEvent>();
+    app.add_message::<Sfx>();
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    {
+        let mut tf = app.world_mut().get_mut::<Transform>(pe).unwrap();
+        tf.translation.x = 64.0;
+        tf.translation.y = 8.0 + SPRITE_OFFSET_Y;
+    }
+
+    // Settle on ground, then hold Fire for 0.35 s (3+ M60 rounds @ 0.10 s).
+    step_app(&mut app, PlayerInput::default());
+    let mut shells: Vec<Vec2> = Vec::new();
+    let mut muzzle_flashes = 0usize;
+    for i in 0..18 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        let mut mr = app.world_mut().resource_mut::<Messages<VfxEvent>>();
+        for ev in mr.drain() {
+            match ev {
+                VfxEvent::RambroShellCasing { pos, .. } => shells.push(pos),
+                VfxEvent::MuzzleFlash { .. } => muzzle_flashes += 1,
+                _ => {}
+            }
+        }
+    }
+    let bullets: Vec<(Vec2, i32)> = app
+        .world_mut()
+        .query::<&Bullet>()
+        .iter(app.world())
+        .filter(|b| b.def.class == "BulletRambro")
+        .map(|b| (b.vel, b.def.damage))
+        .collect();
+    assert!(
+        bullets.len() >= 3,
+        "M60 fires at 0.10 s cadence (got {})",
+        bullets.len()
+    );
+    for (vel, dmg) in &bullets {
+        assert_eq!(*dmg, 1, "BulletRambro base damage is 1");
+        assert!(
+            (vel.x - 400.0).abs() < 0.01 && vel.y.abs() <= 20.001,
+            "M60 velocity matches exact (400, Random.Range(-20, 20)): {vel:?}"
+        );
+    }
+    assert_eq!(
+        shells.len(),
+        bullets.len(),
+        "every Rambro M60 shot ejects one MachineGunShell brass casing"
+    );
+    assert_eq!(muzzle_flashes, bullets.len());
+    for pos in &shells {
+        assert!(
+            (pos.x - (64.0 - 5.0)).abs() < 0.5 && (pos.y - (8.0 + 11.0)).abs() < 0.5,
+            "shell spawns over Rambro's shoulder at (X - 5*dir, Y + 11), got {pos:?}"
+        );
+    }
+}
+
+#[test]
+fn rambro_frag_grenade_has_500_gravity_enemy_bonk_warning_pulse_and_throwback() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(*bro_defs::by_id(0).unwrap()));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.insert_resource(crate::flow::ScreenFlash::default());
+    app.add_message::<Explosion>();
+    app.add_message::<FlashStun>();
+    app.add_message::<FreezePulse>();
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+    app.add_systems(
+        Update,
+        (
+            update_special_retriggers.before(update_player),
+            update_grenades.after(update_player),
+        ),
+    );
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    {
+        let mut tf = app.world_mut().get_mut::<Transform>(pe).unwrap();
+        tf.translation.x = 64.0;
+        tf.translation.y = 8.0 + SPRITE_OFFSET_Y;
+    }
+
+    // 1) Throw Rambro's frag grenade standing: verify 2.0 s fuse and 500 px/s² arc.
+    step_app(&mut app, PlayerInput::default());
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    for _ in 0..12 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    let (ge, init_life, init_vel) = {
+        let mut q = app
+            .world_mut()
+            .query::<(Entity, &Grenade, &RambroFragGrenade)>();
+        let (e, g, _) = q
+            .single(app.world())
+            .expect("Rambro throws authentic RambroFragGrenade");
+        (e, g.life, g.vel)
+    };
+    assert!(
+        init_life > 1.85 && init_life <= 2.0,
+        "Grenade.prefab lifeM = 0.8 gives 2.0 s fuse (got {init_life})"
+    );
+    assert!(init_vel.x > 190.0 && init_vel.y > 100.0);
+
+    // Step 0.65 s so the 500 px/s² arc lands far past 100 px (whereas 1100 px/s² fell at ~54 px).
+    for _ in 0..38 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    let landed_x = app.world().get::<Transform>(ge).unwrap().translation.x;
+    assert!(
+        landed_x > 165.0,
+        "500 px/s² Shrapnel gravity carries grenade >100 px forward (x={landed_x})"
+    );
+
+    // 2) Place a living Mook right underneath a falling grenade to verify BounceOffEnemies,
+    //    then let fuse drop below 0.5 s to verify RedWarningPulse + Mook panic + detonation.
+    let mook_gun = app.world_mut().spawn_empty().id();
+    let mook_ent = app
+        .world_mut()
+        .spawn((
+            crate::doodads::Mook {
+                vel: Vec2::ZERO,
+                facing: -1.0,
+                grounded: true,
+                frame: 0,
+                frame_counter: 0.0,
+                gun_frame: 0,
+                fire_timer: 1.0,
+                fire_anim: 0.0,
+                alive: true,
+                home_x: 180.0,
+                patrol_dir: -1.0,
+                gun: mook_gun,
+                stun: 0.0,
+            },
+            crate::doodads::MookExtra {
+                hp: 5,
+                ..Default::default()
+            },
+            Transform::from_xyz(180.0, 8.0 + 15.0, 0.0),
+        ))
+        .id();
+
+    {
+        let mut g = app.world_mut().get_mut::<Grenade>(ge).unwrap();
+        g.vel = Vec2::new(60.0, -160.0);
+        g.life = 0.85;
+        let mut tf = app.world_mut().get_mut::<Transform>(ge).unwrap();
+        tf.translation.x = 180.0;
+        tf.translation.y = 20.0;
+    }
+    let mut saw_warning_pulse = false;
+    let mut saw_mook_bonk = false;
+    let mut saw_mook_panic = false;
+    let mut saw_blast = false;
+    for _ in 0..65 {
+        step_app(&mut app, PlayerInput::default());
+        if let Some(g) = app.world().get::<Grenade>(ge)
+            && g.vel.y > 90.0
+        {
+            saw_mook_bonk = true;
+        }
+        if app
+            .world()
+            .get::<crate::doodads::MookExtra>(mook_ent)
+            .is_some_and(|ex| ex.panic > 0.1)
+        {
+            saw_mook_panic = true;
+        }
+        let mut vr = app.world_mut().resource_mut::<Messages<VfxEvent>>();
+        for ev in vr.drain() {
+            if matches!(ev, VfxEvent::RedWarningPulse { .. }) {
+                saw_warning_pulse = true;
+            }
+        }
+        let mut br = app.world_mut().resource_mut::<Messages<Explosion>>();
+        for ev in br.drain() {
+            if ev.radius == 48.0 && ev.damage == 25 {
+                saw_blast = true;
+            }
+        }
+    }
+    assert!(
+        saw_mook_bonk,
+        "falling grenade bonks Mook and bounces up (+140 vy)"
+    );
+    assert!(
+        saw_warning_pulse,
+        "RunWarnings emits puff_WarningRed Bigger pulse"
+    );
+    assert!(
+        saw_mook_panic,
+        "life < 0.5 s panics nearby Mooks within 28 px"
+    );
+    assert!(saw_blast, "grenade detonates in 48 px / 25 dmg blast");
+
+    // 3) ThrowBackGrenade: spawn a low-fuse grenade within 20 px of Rambro and press Melee.
+    let tb_ent = app
+        .world_mut()
+        .spawn((
+            Grenade {
+                vel: Vec2::new(-10.0, 0.0),
+                life: 0.25,
+                spin: 0.0,
+                def: bro_defs::by_id(0).unwrap().special,
+                stuck: false,
+            },
+            RambroFragGrenade::default(),
+            Sprite::default(),
+            Transform::from_xyz(72.0, 14.0, Z_BULLET - 0.2),
+        ))
+        .id();
+    step_app(
+        &mut app,
+        PlayerInput {
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let tb_g = app.world().get::<Grenade>(tb_ent).unwrap();
+    assert!(
+        tb_g.vel.x >= 180.0 && tb_g.life >= 0.65,
+        "melee near live grenade kicks it forward with >=0.7s min life (vel={:?}, life={})",
+        tb_g.vel,
+        tb_g.life
+    );
+}
+
+#[test]
+fn rambro_three_stance_knife_melee_combo_dash_and_fire_cancel() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(*bro_defs::by_id(0).unwrap()));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.add_message::<Sfx>();
+    app.add_message::<VfxEvent>();
+
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut()
+        .entity_mut(pe)
+        .insert(PlayerMelee::default());
+    {
+        let mut tf = app.world_mut().get_mut::<Transform>(pe).unwrap();
+        tf.translation.x = 3.0 * TILE;
+        tf.translation.y = 8.0 + SPRITE_OFFSET_Y;
+    }
+
+    // Place a 4-HP dirt block at col 4, row 1 right in front of Rambro.
+    {
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        grid.cells[1][4] = 1;
+        let hp = crate::terrain::TerrainHealth::from_grid(&grid);
+        app.insert_resource(hp);
+    }
+
+    // 1) Standing knife: row 0 cols 25..=31 + 2-damage terrain hit + combo follow-up.
+    step_app(&mut app, PlayerInput::default());
+    step_app(
+        &mut app,
+        PlayerInput {
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let stand_rect = app.world().get::<Sprite>(pe).unwrap().rect.unwrap();
+    assert_eq!(stand_rect.min.y, 0.0, "standing knife uses row 0");
+    assert!(
+        stand_rect.min.x >= 25.0 * 32.0,
+        "standing knife uses cols 25..=31 (got x={})",
+        stand_rect.min.x
+    );
+    // Queue follow-up on frame <= 3 and let both slashes strike the 4-HP dirt block (2 + 2 = broken!).
+    for i in 0..42 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                melee_just_pressed: i == 5,
+                ..Default::default()
+            },
+        );
+    }
+    assert_eq!(
+        app.world().resource::<TerrainGrid>().cells[1][4],
+        0,
+        "two chained 2-dmg BroBase.TryMeleeTerrain knife slashes break a 4-HP dirt block"
+    );
+
+    // 2) Dashing knife (grounded + move_x): row 5 cols 17..=23 + forward lunge + Fire cancels melee!
+    for _ in 0..6 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    step_app(
+        &mut app,
+        PlayerInput {
+            move_x: 1.0,
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let dash_rect = app.world().get::<Sprite>(pe).unwrap().rect.unwrap();
+    assert_eq!(
+        dash_rect.min.y,
+        5.0 * 32.0,
+        "dashing knife uses row 5 (cols 17..=23)"
+    );
+    assert!(dash_rect.min.x >= 17.0 * 32.0 && dash_rect.min.x <= 23.0 * 32.0);
+    // Advance into frame 2..3 lunge, then cancel immediately with Fire!
+    let mut saw_lunge = false;
+    for _ in 0..12 {
+        step_app(&mut app, PlayerInput::default());
+        if app.world().get::<Player>(pe).unwrap().vel.x >= 100.0 {
+            saw_lunge = true;
+        }
+    }
+    assert!(saw_lunge, "dashing knife lunges forward at full run speed");
+    for i in 0..3 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+    assert!(
+        !app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .rambro_knife_active,
+        "TestVanDammeAnim.UseFire cancels active knife melee immediately"
+    );
+    assert!(
+        app.world_mut()
+            .query::<&Bullet>()
+            .iter(app.world())
+            .any(|b| b.def.class == "BulletRambro"),
+        "canceling knife with Fire immediately fires M60"
     );
 }

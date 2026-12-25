@@ -184,7 +184,7 @@ pub fn update_special_retriggers(
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut set: ParamSet<(
         Query<(&mut Player, &mut Transform, Option<&PlayerLife>)>,
-        Query<(Entity, &Grenade, &Transform)>,
+        Query<(Entity, &mut Grenade, &mut Transform)>,
         Query<(Entity, &HologramDecoy, &Transform), Without<Grenade>>,
         Query<(Entity, &RemoteControlCar, &Transform)>,
         Query<&mut BrobocopTargeting>,
@@ -200,10 +200,35 @@ pub fn update_special_retriggers(
         return;
     };
     b.retriggered_this_frame = false;
+    b.rambro_threw_grenade = false;
+    let def_id = active_bro.map(|a| a.0.id).unwrap_or(0);
+    // `TestVanDammeAnim.PressHighFiveMelee` -> `ThrowBackGrenade`: Rambro kicks/throws
+    // a nearby live grenade within 20 px instead of slashing air.
+    if def_id == 0 && input.melee_just_pressed {
+        let player_info = set
+            .p0()
+            .single()
+            .ok()
+            .filter(|(_, _, life)| !life.is_some_and(|l| l.dead))
+            .map(|(p, tf, _)| {
+                (
+                    tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y),
+                    p.facing,
+                    p.using_special || p.on_ladder || p.wall_dir != 0,
+                )
+            });
+        if let Some((ppos, dir, blocked)) = player_info
+            && !blocked
+        {
+            let mut gq = set.p1();
+            if super::bros::rambro::try_throw_back_grenade(ppos, dir, &mut gq, &mut sfx) {
+                b.rambro_threw_grenade = true;
+            }
+        }
+    }
     if !input.special_just_pressed {
         return;
     }
-    let def_id = active_bro.map(|a| a.0.id).unwrap_or(0);
     if def_id == 7 {
         let mut rq = set.p5();
         if super::bros::dredd::trigger_remote_rocket_retrigger(
@@ -773,6 +798,7 @@ pub fn update_grenades(
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     sprites: Option<Res<PlayerSprites>>,
+    vfx_sprites: Option<Res<crate::vfx::VfxSprites>>,
     mut q: Query<
         (
             Entity,
@@ -781,8 +807,24 @@ pub fn update_grenades(
             &mut Sprite,
             Option<&mut super::bros::macbrover::TurkeyLure>,
             Option<&super::bros::broracus::FlameWaveGrenade>,
+            Option<&mut super::bros::rambro::RambroFragGrenade>,
         ),
-        Without<super::bros::broracus::FlameWaveCloud>,
+        (
+            Without<super::bros::broracus::FlameWaveCloud>,
+            Without<crate::doodads::Mook>,
+        ),
+    >,
+    mut mooks: Query<
+        (
+            Entity,
+            &mut crate::doodads::Mook,
+            Option<&mut crate::doodads::MookExtra>,
+            &Transform,
+        ),
+        (
+            Without<Grenade>,
+            Without<super::bros::broracus::FlameWaveCloud>,
+        ),
     >,
     mut flame_waves: Query<(Entity, &mut super::bros::broracus::FlameWaveCloud), Without<Grenade>>,
 ) {
@@ -791,7 +833,26 @@ pub fn update_grenades(
     }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
     let world = grid.world_size();
-    for (entity, mut g, mut tf, mut sprite, mut turkey, flame_wave_tag) in &mut q {
+    for (entity, mut g, mut tf, mut sprite, mut turkey, flame_wave_tag, mut rambro_frag) in &mut q {
+        if let Some(frag) = rambro_frag.as_deref_mut() {
+            super::bros::rambro::step_frag_grenade(
+                &mut commands,
+                entity,
+                &mut g,
+                frag,
+                &mut tf,
+                &mut sprite,
+                &grid,
+                sprites.as_deref(),
+                vfx_sprites.as_deref(),
+                &mut mooks,
+                &mut booms,
+                &mut sfx,
+                &mut vfx,
+                dt,
+            );
+            continue;
+        }
         if let Some(lure) = turkey.as_deref_mut() {
             super::bros::macbrover::step_turkey_grenade(
                 &mut commands,
@@ -2154,7 +2215,11 @@ pub(super) fn execute_special_release(
                     ));
                 }
                 BroSpecialKind::Grenade => {
-                    if def.id == 2 {
+                    if def.id == 0 {
+                        super::bros::rambro::spawn_frag_grenade(
+                            commands, player, sdef, simage, fb, new_pos, sign,
+                        );
+                    } else if def.id == 2 {
                         super::bros::broracus::spawn_flame_wave_grenade(
                             commands, player, sdef, simage, fb, new_pos, sign,
                         );

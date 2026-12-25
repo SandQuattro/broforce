@@ -50,6 +50,8 @@ pub struct VfxSprites {
     pub spark_blue_1: Handle<Image>,
     pub spark_blue_2: Handle<Image>,
     pub shell_casing: Handle<Image>,
+    pub grenade_glow: Handle<Image>,
+    pub red_warning: Handle<Image>,
     pub brobocop_targeting: Handle<Image>,
     pub muzzle_flash: Handle<Image>,
     pub exclamation: Handle<Image>,
@@ -90,6 +92,8 @@ impl VfxSprites {
             flesh_bit,
             boulder_gibs: load_opt("vfx/boulder_gibs.rgba", images, &dirt_shrapnel),
             shell_casing: load_opt("vfx/shell_casing.rgba", images, &dirt_shrapnel),
+            grenade_glow: load_opt("vfx/grenade_glow.rgba", images, &explosion_small),
+            red_warning: load_opt("vfx/red_warning.rgba", images, &explosion_small),
             dirt_shrapnel,
             grass_shrapnel: load("vfx/grass_shrapnel.rgba", images),
             wood_shrapnel: load("vfx/wood_shrapnel.rgba", images),
@@ -430,6 +434,17 @@ pub enum VfxEvent {
         pos: Vec2,
         facing: f32,
     },
+    /// `Rambro.FireWeapon` exact `MachineGunShell` `Shrapnel` ejection:
+    /// high over-the-shoulder arc `(-80*dir ± 30, +170 ± 30)`, `500 px/s²`
+    /// gravity, `2.0..3.0 s` lifetime, and 90° right-angle pixel tumbling.
+    RambroShellCasing {
+        pos: Vec2,
+        facing: f32,
+    },
+    /// `Grenade.CreateWarningEffect` (`puff_WarningRed Bigger`, 32×32×6 @ 0.025 s).
+    RedWarningPulse {
+        pos: Vec2,
+    },
     PlasmaTrail {
         pos: Vec2,
     },
@@ -525,6 +540,15 @@ pub struct DebrisParticle {
     pub max_life: f32,
     pub half: Vec2,
     pub bounce: f32,
+}
+
+/// Optional authentic `Shrapnel` override for Rambro's `MachineGunShell`
+/// casings: `500 px/s²` gravity and crisp 90° right-angle rotation snapping
+/// (`rotateAtRightAngles = true`, `Shrapnel.cs:251`).
+#[derive(Component)]
+pub struct RightAngleShrapnel {
+    pub angle: f32,
+    pub gravity: f32,
 }
 
 fn next_unit(seed: &mut u32) -> f32 {
@@ -968,6 +992,63 @@ pub fn spawn_vfx(
                         },
                     ));
                 }
+            }
+            VfxEvent::RambroShellCasing { pos, facing } => {
+                // Exact `Rambro.FireWeapon` + `MachineGunShell` (`Shrapnel.cs`):
+                // CreateShrapnel(bulletShell, x - 15*dir, y + 3, 1, 30, 1, -80*dir, 170)
+                // -> gravity 500 px/s², life 2.0..3.0 s, bounceM 0.4, 90° snap spin.
+                if active_debris < MAX_DEBRIS {
+                    active_debris += 1;
+                    let life = 2.0 + next_unit(&mut rng);
+                    let ang = next_unit(&mut rng) * std::f32::consts::TAU;
+                    let ox = ang.cos();
+                    let oy = ang.sin();
+                    let vx = -facing * 80.0 + ox * 30.0;
+                    let vy = 170.0 + oy * 30.0;
+                    let spin_deg = -vx.signum() * (200.0 + next_unit(&mut rng) * 300.0);
+                    commands.spawn((
+                        Sprite {
+                            image: sprites.shell_casing.clone(),
+                            custom_size: Some(Vec2::new(3.0, 1.5)),
+                            ..default()
+                        },
+                        Transform::from_xyz(pos.x + ox, pos.y + oy, next_z(&mut seq, 1.3)),
+                        DebrisParticle {
+                            vel: Vec2::new(vx, vy),
+                            spin: spin_deg.to_radians(),
+                            life,
+                            max_life: life,
+                            half: Vec2::splat(1.0),
+                            bounce: 0.4,
+                        },
+                        RightAngleShrapnel {
+                            angle: 0.0,
+                            gravity: 500.0,
+                        },
+                    ));
+                }
+            }
+            VfxEvent::RedWarningPulse { pos } => {
+                // `Puff Warning Puff`: `puff_WarningRed Bigger` 32×32, 6 frames @ 0.025 s.
+                commands.spawn((
+                    Sprite {
+                        image: sprites.red_warning.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+                        custom_size: Some(Vec2::splat(32.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 2.7)),
+                    AnimatedVfx {
+                        frame_w: 32.0,
+                        frame_h: 32.0,
+                        start_frame: 0,
+                        frames: 6,
+                        frame_time: 0.025,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel: Vec2::ZERO,
+                    },
+                ));
             }
             VfxEvent::PlasmaTrail { pos } => {
                 // Ellen Ripbro (`PlasmaBullet`, `MeshRenderer.m_Enabled = False`):
@@ -1694,6 +1775,7 @@ pub fn spawn_vfx(
 }
 
 /// Advances active sprite-sheet VFX and ballistic debris particles.
+#[allow(clippy::type_complexity)]
 pub fn update_vfx(
     mut commands: Commands,
     time: Res<Time>,
@@ -1708,7 +1790,13 @@ pub fn update_vfx(
         &mut Visibility,
     )>,
     mut debris: Query<
-        (Entity, &mut DebrisParticle, &mut Sprite, &mut Transform),
+        (
+            Entity,
+            &mut DebrisParticle,
+            &mut Sprite,
+            &mut Transform,
+            Option<&mut RightAngleShrapnel>,
+        ),
         Without<AnimatedVfx>,
     >,
 ) {
@@ -1743,13 +1831,17 @@ pub fn update_vfx(
         ));
     }
 
-    for (entity, mut p, mut sprite, mut tf) in &mut debris {
+    for (entity, mut p, mut sprite, mut tf, mut shrapnel) in &mut debris {
         p.life -= dt;
         if p.life <= 0.0 {
             commands.entity(entity).try_despawn();
             continue;
         }
-        p.vel.y -= DEBRIS_GRAVITY * dt;
+        let gravity = shrapnel
+            .as_deref()
+            .map(|s| s.gravity)
+            .unwrap_or(DEBRIS_GRAVITY);
+        p.vel.y -= gravity * dt;
         let prev = tf.translation.truncate();
         let mut next = prev + p.vel * dt;
         if let Some(grid) = grid.as_deref() {
@@ -1769,7 +1861,12 @@ pub fn update_vfx(
         }
         tf.translation.x = next.x;
         tf.translation.y = next.y;
-        if p.spin != 0.0 {
+        if let Some(s) = shrapnel.as_deref_mut() {
+            s.angle += p.spin * dt;
+            let snapped =
+                (s.angle / std::f32::consts::FRAC_PI_2).round() * std::f32::consts::FRAC_PI_2;
+            tf.rotation = Quat::from_rotation_z(snapped);
+        } else if p.spin != 0.0 {
             tf.rotate_z(p.spin * dt);
         }
         let fade = (p.life / (p.max_life * 0.35)).clamp(0.0, 1.0);
@@ -1806,6 +1903,8 @@ mod tests {
             spark_blue_1: Handle::default(),
             spark_blue_2: Handle::default(),
             shell_casing: Handle::default(),
+            grenade_glow: Handle::default(),
+            red_warning: Handle::default(),
             brobocop_targeting: Handle::default(),
             muzzle_flash: Handle::default(),
             exclamation: Handle::default(),

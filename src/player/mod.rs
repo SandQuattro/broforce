@@ -117,6 +117,9 @@ pub use bros::broracus::{FlameWaveCloud, FlameWaveGrenade};
 pub use bros::dredd::{DreddSeekingState, RemoteRocketState};
 pub use bros::indiana::{IndianaWhipVisual, WhipPhase};
 pub use bros::macbrover::{SachelPackSticky, TurkeyLure};
+#[cfg(test)]
+pub use bros::rambro::RambroFragGrenade;
+pub use bros::rambro::RambroKnifeStance;
 pub use specials::{
     BarrelExplosion, BroSpecialKind, Explosion, FlashStun, FreezePulse, HologramDecoy,
     NoisyExplosion, special_kind, update_barrel_explosions, update_delay_explosions,
@@ -185,6 +188,16 @@ pub struct ActiveSpecialBuffs {
     pub broracus_melee_counter: f32,
     pub broracus_melee_hit: bool,
     pub broracus_melee_followup: bool,
+    /// `Rambro` (0): authentic 3-stance `BroBase` combat knife (`Standing` row 0
+    /// cols 25..=31, `Dashing`/`Jumping` row 5 cols 17..=23) + live grenade throwback.
+    pub rambro_knife_active: bool,
+    pub rambro_knife_stance: RambroKnifeStance,
+    pub rambro_knife_frame: i32,
+    pub rambro_knife_counter: f32,
+    pub rambro_knife_followup: bool,
+    pub rambro_knife_hit: bool,
+    pub rambro_knife_hit_terrain: bool,
+    pub rambro_threw_grenade: bool,
     /// `Brade` (6), `Anderbro` (14), `Bronan` (17): melee bullet-deflection window (`Blade.DeflectProjectiles`).
     pub deflect_timer: f32,
     /// `Brommando` (1): staggered 4-rocket `DrunkRocket` barrage (`0.1333s` spacing).
