@@ -2013,6 +2013,7 @@ pub fn update_barrel_explosions(
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
     mut booms: MessageWriter<Explosion>,
+    mut enemy_booms: Option<ResMut<Messages<EnemyExplosion>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut spark_tick: Local<f32>,
     mut q: Query<(Entity, &mut BarrelExplosion, &Transform)>,
@@ -2040,6 +2041,15 @@ pub fn update_barrel_explosions(
             radius: b.radius,
             damage: b.damage,
         });
+        // `BarrelBlock.Explode` (`BarrelBlock.cs:131`): barrels also deal lethal
+        // `playerNum = -1` blast damage to heroes within `range`.
+        if let Some(eb) = enemy_booms.as_deref_mut() {
+            eb.write(EnemyExplosion {
+                pos,
+                radius: b.radius,
+                damage: 1,
+            });
+        }
         if b.fire {
             for step in 1..=3 {
                 commands.spawn((

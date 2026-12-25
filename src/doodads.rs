@@ -2620,6 +2620,7 @@ pub fn update_enemy_bullets(
     >,
     mut bullets: Query<(Entity, &mut EnemyBullet, &mut Transform, &mut Sprite), Without<Player>>,
     mut enemy_booms: Option<MessageReader<crate::player::EnemyExplosion>>,
+    mut own_booms: Option<MessageReader<crate::player::Explosion>>,
 ) {
     if clock.cutscene.is_some_and(|c| c.active)
         || clock.fail.is_some_and(|f| f.active)
@@ -2731,6 +2732,33 @@ pub fn update_enemy_bullets(
         }
         if hit {
             commands.entity(entity).try_despawn();
+        }
+    }
+
+    // `Map.ExplodeUnits` (`Map.cs:3919-3926`): player's own rockets/grenades/
+    // dynamite do NOT deal friendly-fire damage in Campaign, but `knockSelf: true`
+    // launches the hero with the blast shockwave (enabling rocket-jumps & bomb knockback).
+    if let Some(booms) = own_booms.as_mut() {
+        for boom in booms.read() {
+            if !boarded
+                && piloted_tank.is_none()
+                && let Ok((mut player, player_tf, intro, life)) = player_q.single_mut()
+                && !intro.is_some_and(|i| i.pending)
+                && !life.as_deref().is_some_and(|l| l.dead)
+            {
+                let feet = feet_of(&player_tf, SPRITE_OFFSET_Y);
+                let center = feet + Vec2::new(0.0, 9.5);
+                let diff = center - boom.pos;
+                let dist = diff.length();
+                if dist < boom.radius * 1.15 {
+                    let denom = dist.max(65.0);
+                    let kx = (diff.x / denom) * 240.0;
+                    let ky = (diff.y / denom) * 240.0 + 220.0;
+                    player.vel.x = (player.vel.x + kx).clamp(-280.0, 280.0);
+                    player.vel.y = (player.vel.y + ky).clamp(-400.0, 340.0);
+                    player.grounded = false;
+                }
+            }
         }
     }
 }
@@ -3263,6 +3291,7 @@ pub fn update_propane_rockets(
     mut terrain_hp: Option<ResMut<crate::terrain::TerrainHealth>>,
     mut dirty: Option<ResMut<crate::terrain::TerrainDirty>>,
     mut booms: Option<ResMut<Messages<crate::player::Explosion>>>,
+    mut enemy_booms: Option<ResMut<Messages<crate::player::EnemyExplosion>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut rockets: Query<(Entity, &mut PropaneRocket, &mut Transform)>,
 ) {
@@ -3309,12 +3338,20 @@ pub fn update_propane_rockets(
             false
         };
         if rk.timer <= 0.0 || hit_ceiling {
+            let pos = tf.translation.truncate();
             commands.entity(ent).try_despawn();
             if let Some(b) = booms.as_deref_mut() {
                 b.write(crate::player::Explosion {
-                    pos: tf.translation.truncate(),
+                    pos,
                     radius: 64.0,
                     damage: 35,
+                });
+            }
+            if let Some(eb) = enemy_booms.as_deref_mut() {
+                eb.write(crate::player::EnemyExplosion {
+                    pos,
+                    radius: 64.0,
+                    damage: 1,
                 });
             }
         }
@@ -3453,6 +3490,7 @@ pub struct RollingBarrelEnv<'w> {
     pub terrain_art: Option<Res<'w, L1TerrainSprites>>,
     pub shake: Option<ResMut<'w, crate::vfx::CameraShake>>,
     pub booms: Option<ResMut<'w, Messages<crate::player::Explosion>>>,
+    pub enemy_booms: Option<ResMut<'w, Messages<crate::player::EnemyExplosion>>>,
     pub sfx: Option<ResMut<'w, Messages<Sfx>>>,
     pub vfx: Option<ResMut<'w, Messages<VfxEvent>>>,
 }
@@ -3472,6 +3510,13 @@ fn detonate_rolling_barrel(
                 pos,
                 radius: 52.0,
                 damage: 25,
+            });
+        }
+        if let Some(eb) = env.enemy_booms.as_deref_mut() {
+            eb.write(crate::player::EnemyExplosion {
+                pos,
+                radius: 52.0,
+                damage: 1,
             });
         }
         commands.spawn((
@@ -3498,6 +3543,13 @@ fn detonate_rolling_barrel(
                 pos,
                 radius,
                 damage: 25,
+            });
+        }
+        if let Some(eb) = env.enemy_booms.as_deref_mut() {
+            eb.write(crate::player::EnemyExplosion {
+                pos,
+                radius,
+                damage: 1,
             });
         }
         emit_vfx(&mut env.vfx, VfxEvent::BarrelSparks { pos });
@@ -6938,6 +6990,113 @@ mod tests {
             tf.translation.x <= 72.0,
             "alerted regular Mook must not creep over cliff edge (x = {})",
             tf.translation.x
+        );
+    }
+
+    #[test]
+    fn barrel_explosion_kills_player_while_own_explosion_only_knocks_self() {
+        let mut grid = TerrainGrid {
+            width: 10,
+            height: 6,
+            cells: vec![vec![0; 10]; 6],
+            back: vec![vec![0; 10]; 6],
+            ..default()
+        };
+        grid.cells[0].fill(1);
+
+        // 1) Own Explosion (rocket/grenade) knocks the hero upward & away without killing!
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(grid.clone());
+        app.insert_resource(crate::player::ActiveSpecialBuffs::default());
+        app.add_message::<crate::player::Explosion>();
+        app.add_message::<crate::player::EnemyExplosion>();
+        let (player, ptf) = test_player(Vec2::new(64.0, 8.0));
+        let pe = app
+            .world_mut()
+            .spawn((
+                player,
+                ptf,
+                Sprite::default(),
+                PlayerLife {
+                    dead: false,
+                    timer: 0.0,
+                    invuln: 0.0,
+                    hit_applied: false,
+                },
+            ))
+            .id();
+        app.add_systems(Update, update_enemy_bullets);
+        app.world_mut()
+            .resource_mut::<Messages<crate::player::Explosion>>()
+            .write(crate::player::Explosion {
+                pos: Vec2::new(50.0, 8.0),
+                radius: 48.0,
+                damage: 25,
+            });
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_secs_f64(1.0 / 60.0));
+        app.update();
+        assert!(
+            !app.world().get::<PlayerLife>(pe).unwrap().dead,
+            "player's own explosion must NOT kill hero in Campaign (`DoesPlayerNumDamage`)"
+        );
+        let p = app.world().get::<Player>(pe).unwrap();
+        assert!(
+            p.vel.x > 30.0 && p.vel.y > 150.0 && !p.grounded,
+            "player's own explosion must launch hero via knockSelf (vel={:?}, grounded={})",
+            p.vel,
+            p.grounded
+        );
+
+        // 2) BarrelExplosion emits EnemyExplosion (`BarrelBlock.cs:131`) and kills hero in range!
+        let mut app2 = App::new();
+        app2.insert_resource(Time::<()>::default());
+        app2.insert_resource(grid);
+        app2.insert_resource(crate::player::ActiveSpecialBuffs::default());
+        app2.add_message::<crate::player::Explosion>();
+        app2.add_message::<crate::player::EnemyExplosion>();
+        app2.add_message::<VfxEvent>();
+        let (player2, ptf2) = test_player(Vec2::new(64.0, 8.0));
+        let pe2 = app2
+            .world_mut()
+            .spawn((
+                player2,
+                ptf2,
+                Sprite::default(),
+                PlayerLife {
+                    dead: false,
+                    timer: 0.0,
+                    invuln: 0.0,
+                    hit_applied: false,
+                },
+            ))
+            .id();
+        app2.world_mut().spawn((
+            crate::player::BarrelExplosion {
+                timer: 0.01,
+                radius: 48.0,
+                damage: 25,
+                fire: false,
+            },
+            Transform::from_xyz(52.0, 8.0, 0.0),
+        ));
+        app2.add_systems(
+            Update,
+            (
+                crate::player::update_barrel_explosions,
+                update_enemy_bullets,
+            )
+                .chain(),
+        );
+        app2.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_secs_f64(1.0 / 60.0));
+        app2.update();
+        assert!(
+            app2.world().get::<PlayerLife>(pe2).unwrap().dead,
+            "exploding barrel within range must kill vulnerable hero (`BarrelBlock.cs:131`)"
         );
     }
 }
