@@ -21,6 +21,7 @@ pub mod anderbro;
 pub mod ash;
 pub mod boondock;
 pub mod brade;
+pub mod bro_lee;
 pub mod brobocop;
 pub mod broc_snipes;
 pub mod brochete;
@@ -365,7 +366,7 @@ pub(crate) struct GunLook {
 /// Returns `true` for bros that reuse the 3-stance `BroBase` combat knife
 /// (`rambro::*_knife_*`).
 pub(crate) fn uses_knife(id: usize) -> bool {
-    matches!(id, 0 | 1 | 45)
+    matches!(id, 0 | 1 | 34 | 45)
 }
 
 /// Called each live frame before input is applied (passive timers, Fire-to-cancel).
@@ -375,6 +376,7 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
         24 => the_brode::run_frame(ctx),
         28 => broheart::run_frame(ctx),
         31 => brolander::run_frame(ctx),
+        34 => bro_lee::run_frame(ctx),
         35 => xebro::run_frame(ctx),
         45 => broc_snipes::run_frame(ctx),
         _ => {}
@@ -388,6 +390,7 @@ pub(crate) fn input_locked(id: usize, b: &ActiveSpecialBuffs) -> bool {
         17 => bronan::input_locked(b),
         24 => the_brode::input_locked(b),
         31 => brolander::input_locked(b),
+        34 => bro_lee::input_locked(b),
         45 => broc_snipes::input_locked(b),
         _ => false,
     }
@@ -409,6 +412,7 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
         24 => the_brode::run_movement(ctx, run_speed),
         28 => broheart::run_movement(ctx, run_speed),
         31 => brolander::run_movement(ctx, run_speed),
+        34 => bro_lee::run_movement(ctx, run_speed),
         35 => xebro::run_movement(ctx, run_speed),
         45 => broc_snipes::run_movement(ctx, run_speed),
         _ => Motion::default(),
@@ -422,6 +426,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         24 => the_brode::run_primary(ctx),
         28 => broheart::run_primary(ctx),
         31 => brolander::run_primary(ctx),
+        34 => bro_lee::run_primary(ctx),
         35 => xebro::run_primary(ctx),
         45 => broc_snipes::run_primary(ctx),
         _ => false,
@@ -448,6 +453,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
         24 => the_brode::run_special(ctx),
         28 => broheart::run_special(ctx),
         31 => brolander::run_special(ctx),
+        34 => bro_lee::run_special(ctx),
         35 => xebro::run_special(ctx),
         45 => broc_snipes::run_special(ctx),
         _ => false,
@@ -464,6 +470,7 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
         24 => the_brode::start_melee(ctx),
         28 => broheart::start_melee(ctx),
         31 => brolander::start_melee(ctx),
+        34 => bro_lee::start_melee(ctx),
         35 => xebro::start_melee(ctx),
         _ => false,
     }
@@ -482,12 +489,13 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
 }
 
 /// Optional body sprite override checked first in the body frame chain.
-pub(crate) fn body_look(id: usize, b: &ActiveSpecialBuffs, _player: &Player) -> Option<BodyLook> {
+pub(crate) fn body_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Option<BodyLook> {
     match id {
         17 => bronan::body_look(b),
         24 => the_brode::body_look(b),
         28 => broheart::body_look(b),
         31 => brolander::body_look(b),
+        34 => bro_lee::body_look(b, player),
         35 => xebro::body_look(b),
         45 => broc_snipes::body_look(b),
         _ => None,
@@ -501,6 +509,7 @@ pub(crate) fn gun_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Op
         24 => Some(the_brode::gun_look(b, player)),
         28 => Some(broheart::gun_look(b, player)),
         31 => Some(brolander::gun_look(b, player)),
+        34 => Some(bro_lee::gun_look(b, player)),
         35 => Some(xebro::gun_look(b, player)),
         45 => Some(broc_snipes::gun_look(b, player)),
         _ => None,
@@ -514,6 +523,7 @@ pub(crate) fn run_dead(ctx: &mut BroCtx) {
         24 => the_brode::run_dead(ctx),
         28 => broheart::run_dead(ctx),
         31 => brolander::run_dead(ctx),
+        34 => bro_lee::run_dead(ctx),
         35 => xebro::run_dead(ctx),
         45 => broc_snipes::run_dead(ctx),
         _ => {}

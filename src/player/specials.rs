@@ -53,7 +53,7 @@ pub fn special_kind(def: &BroDef) -> BroSpecialKind {
         0 | 2 | 3 | 4 | 9 | 21 | 32 | 36 | 39 | 46 | 47 => BroSpecialKind::Grenade,
         1 | 33 | 44 => BroSpecialKind::DrunkRocketBarrage, // Brommando, TankBro, BroCaesar
         5 => BroSpecialKind::TurkeyBomb,                   // MacBrover: explosive TURKEY decoy
-        6 | 30 | 34 => BroSpecialKind::KatanaDash,         // Brade, Broden, BroLee
+        6 | 30 => BroSpecialKind::KatanaDash,              // Brade, Broden
         7 => BroSpecialKind::RemoteRocket,                 // BroDredd: rocket_dredd homing
         8 => BroSpecialKind::Neuralyzer,                   // BroInBlack (Brononymous): Neuralyzer
         10 => BroSpecialKind::MetalMode,                   // Brominator: T-800 Metal Mode
@@ -570,7 +570,7 @@ pub fn update_special_buffs(
     let broc_dash = b.broc_snipes.combo.dash.active;
     let is_broc = active_bro
         .as_deref()
-        .is_some_and(|a| matches!(a.0.id, 24 | 45));
+        .is_some_and(|a| matches!(a.0.id, 24 | 34 | 45));
     if b.return_zone_timer > 0.0 || b.deflect_timer > 0.0 || b.brolander.zapping || broc_dash {
         let is_zone = b.return_zone_timer > 0.0;
         let is_quickening = !is_zone && b.brolander.zapping;
@@ -1381,7 +1381,7 @@ pub(super) fn execute_special_release(
     sprites: &PlayerSprites,
     grid: &TerrainGrid,
     fb: &mut PlayerFeedback,
-    input: &PlayerInput,
+    _input: &PlayerInput,
     life: Option<&mut PlayerLife>,
     skind: BroSpecialKind,
     pos_out: &mut Vec2,
@@ -1611,14 +1611,10 @@ pub(super) fn execute_special_release(
                     ));
                 }
                 BroSpecialKind::KatanaDash => {
-                    // Brade (6), Broden (30 Lightning Dash), BroLee (34 directional flurry kick).
+                    // Brade (6), Broden (30 Lightning Dash).
                     emit_sfx(&mut fb.sfx, Sfx::Melee);
                     let dash_speed = if def.id == 30 { 440.0 } else { 410.0 };
-                    let dy = if def.id == 34 && input.move_y.abs() > 0.1 {
-                        input.move_y.signum() * 240.0
-                    } else {
-                        player.vel.y.max(45.0)
-                    };
+                    let dy = player.vel.y.max(45.0);
                     player.vel.x = sign * dash_speed;
                     player.vel.y = dy;
                     player.grounded = false;
@@ -1648,7 +1644,7 @@ pub(super) fn execute_special_release(
                     };
                     spawn_special_proj(
                         origin,
-                        Vec2::new(sign * dash_speed, if def.id == 34 { dy * 0.5 } else { 0.0 }),
+                        Vec2::new(sign * dash_speed, 0.0),
                         dash_def,
                         12,
                         Handle::default(),

@@ -159,11 +159,11 @@ pub(crate) const BROC_COMBO: ComboParams = ComboParams {
     enemy_damage: 5,
 };
 
-const UP_PRE_STRIKE_STEP: f32 = 0.0667;
+pub(crate) const UP_PRE_STRIKE_STEP: f32 = 0.0667;
 const NEUTRAL_GROUND_DAMAGE: i32 = 2;
 const NEUTRAL_HIT_CENTER: Vec2 = Vec2::new(10.0, 6.5);
 const NEUTRAL_FORCE: Vec2 = Vec2::new(420.0, 360.0);
-const ENEMY_HIT_RADIUS: f32 = 13.0;
+pub(crate) const ENEMY_HIT_RADIUS: f32 = 13.0;
 const GROUND_HIT_RADIUS: f32 = 5.0;
 const DEFLECT_MAX_ENERGY: f32 = 0.45;
 const DEFLECT_RECHARGE_RATE: f32 = 0.5;
@@ -184,7 +184,7 @@ const CHIMNEY_FLIP_STEP: f32 = 0.033;
 
 /// Maps Unity `Map.HitUnits(range, x, y)` (`Map.cs:1596-1600`: Mook center at
 /// `Y + 8`, half `(8, 8)`) onto `doodads.rs` `StrikeBox` (`Y + 13`, `(9, 11)`).
-fn unity_strike_rect(center: Vec2, radius: f32) -> (Vec2, Vec2) {
+pub(crate) fn unity_strike_rect(center: Vec2, radius: f32) -> (Vec2, Vec2) {
     (
         Vec2::new(center.x, center.y + 5.0),
         Vec2::new((radius - 1.0).max(1.0), (radius - 3.0).max(1.0)),
@@ -232,19 +232,25 @@ fn spawn_fader_trail(ctx: &mut BroCtx, c: &BrocCombo, p: &ComboParams) {
     ));
 }
 
-fn clear_hit_flags(c: &mut BrocCombo) {
+pub(crate) fn clear_hit_flags(c: &mut BrocCombo) {
     c.attack_has_hit = false;
     c.has_hit_with_slice = false;
     c.has_hit_with_wall = false;
 }
 
-fn arm_deflect(ctx: &mut BroCtx, duration: f32) {
+pub(crate) fn arm_deflect(ctx: &mut BroCtx, duration: f32) {
     if let Some(b) = ctx.fb.buffs.as_deref_mut() {
         b.deflect_timer = b.deflect_timer.max(duration);
     }
 }
 
-fn wall_ray(ctx: &mut BroCtx, c: &mut BrocCombo, from: Vec2, to: Vec2, damage: i32) -> bool {
+pub(crate) fn wall_ray(
+    ctx: &mut BroCtx,
+    c: &mut BrocCombo,
+    from: Vec2,
+    to: Vec2,
+    damage: i32,
+) -> bool {
     if strike_wall(ctx.commands, ctx.grid, ctx.fb, from, to, damage) {
         if !c.has_hit_with_wall {
             if let Some(sh) = ctx.fb.shake.as_deref_mut() {
@@ -276,7 +282,7 @@ fn swing_neutral_strike(ctx: &mut BroCtx, p: &ComboParams, radius: f32) {
     );
 }
 
-fn fire_neutral(ctx: &mut BroCtx, c: &mut BrocCombo, p: &ComboParams) {
+pub(crate) fn fire_neutral(ctx: &mut BroCtx, c: &mut BrocCombo, p: &ComboParams) {
     let dir = ctx.player.facing;
     clear_hit_flags(c);
     c.attack = Some(AttackDir::Neutral);
@@ -520,7 +526,7 @@ fn step_attack_frames(ctx: &mut BroCtx, c: &mut BrocCombo, p: &ComboParams) {
     }
 }
 
-fn run_gun(ctx: &mut BroCtx, c: &mut BrocCombo, p: &ComboParams) {
+pub(crate) fn run_gun(ctx: &mut BroCtx, c: &mut BrocCombo, p: &ComboParams) {
     if c.dash.active {
         return;
     }

@@ -391,6 +391,8 @@ pub struct ActiveSpecialBuffs {
     pub broheart: bros::broheart::BroheartState,
     /// `Brolander` (31) sword swings, kill-powered Quickening, and resurrection state.
     pub brolander: bros::brolander::BrolanderState,
+    /// `BroLee` (34) directional combo, 15-hit Dragon Kick special chain, and 4-way air dash state.
+    pub bro_lee: bros::bro_lee::BroLeeState,
     /// `Xebro` (35) sword swings, flip attack, and Chakram catch/out state.
     pub xebro: bros::xebro::XebroState,
     /// `BroctorDeath` (45) `BrocSnipes` directional combo and impale dash state.
@@ -548,6 +550,7 @@ impl ActiveSpecialBuffs {
         self.the_brode = Default::default();
         self.broheart = Default::default();
         self.brolander = Default::default();
+        self.bro_lee = Default::default();
         self.xebro = Default::default();
         self.broc_snipes = Default::default();
     }

@@ -7478,6 +7478,7 @@ fn broheart_freedom_panics_mooks_for_six_point_seven_seconds() {
 
 #[test]
 fn clear_modes_resets_late_roster_state() {
+    use crate::player::bros::bro_lee::{AirDash, BroLeeState};
     use crate::player::bros::broc_snipes::{AttackDir, BrocCombo, BrocSnipesState, DashState};
     use crate::player::bros::broheart::{BroheartState, ThrowStance};
     use crate::player::bros::brolander::BrolanderState;
@@ -7628,6 +7629,39 @@ fn clear_modes_resets_late_roster_state() {
             knife_thrown: true,
             knife_followup: true,
         },
+        bro_lee: BroLeeState {
+            combo: BrocCombo {
+                attack: Some(AttackDir::Forward),
+                attack_frame: 2,
+                attack_counter: 0.02,
+                has_attacked: [true, true, true],
+                queued: true,
+                gun_frame: 11,
+                gun_counter: 0.01,
+                x_extra: 200.0,
+                sprite_row: 1,
+                pause: 0.2,
+                ..Default::default()
+            },
+            chain_left: 12,
+            chain_target: Some(Vec2::new(100.0, 20.0)),
+            airdash: AirDash {
+                dir: Some(AttackDir::Forward),
+                left: true,
+                time: 0.2,
+                delay: 0.05,
+                used: [true, true, true, true],
+            },
+            special_active: true,
+            has_hit_this_attack: true,
+            special_vel: Vec2::new(60.0, -250.0),
+            chain_boost: Vec2::new(128.0, 0.0),
+            last_free_pos: Vec2::new(48.0, 8.0),
+            fader_trail_delay: 0.02,
+            elapsed: 3.5,
+            last_kiai_time: 3.4,
+            prev_vel_x: 80.0,
+        },
         ..Default::default()
     };
     buffs.clear_modes();
@@ -7635,6 +7669,7 @@ fn clear_modes_resets_late_roster_state() {
     assert_eq!(buffs.the_brode, TheBrodeState::default());
     assert_eq!(buffs.broheart, BroheartState::default());
     assert_eq!(buffs.brolander, BrolanderState::default());
+    assert_eq!(buffs.bro_lee, BroLeeState::default());
     assert_eq!(buffs.xebro, XebroState::default());
     assert_eq!(buffs.broc_snipes, BrocSnipesState::default());
 }
@@ -8650,5 +8685,283 @@ fn the_brode_melee_throws_knife() {
     assert!(
         (life - 0.2).abs() < 1e-3,
         "ThrowingKnife life must be 0.2 s (TheBrode.prefab throwingKnife), got {life}"
+    );
+}
+
+#[test]
+fn bro_lee_hit_pauses_fall_and_resets_directions() {
+    let mut app = bro_app(34);
+
+    // Jump high into the air so BroLee stays airborne through the first kick,
+    // the 0.2 s hit pause, and the follow-up forward kick.
+    run_for(
+        &mut app,
+        0.22,
+        PlayerInput {
+            jump_just_pressed: true,
+            jump_held: true,
+            ..Default::default()
+        },
+    );
+    let (p_air, grounded_air, _) = player_state(&mut app);
+    assert!(!grounded_air && p_air.y > 40.0, "hero must be high in air");
+
+    // Place a Mook directly in the path of the Forward air kick (`BroLee.cs:258`).
+    let mook = spawn_mook(&mut app, p_air + Vec2::new(24.0, 0.0), 1);
+
+    // Start first Forward air kick (`BroLee.cs:535-563`).
+    step_app(
+        &mut app,
+        PlayerInput {
+            move_x: 1.0,
+            fire_just_pressed: true,
+            fire_held: true,
+            ..Default::default()
+        },
+    );
+
+    // Advance until the Mook is killed on the forward strike frame (FL2..5).
+    let mut hit_frame = None;
+    for i in 0..16 {
+        step_app(&mut app, PlayerInput::default());
+        if app.world().get_entity(mook).is_err() {
+            hit_frame = Some(i);
+            break;
+        }
+    }
+    assert!(
+        hit_frame.is_some(),
+        "air forward kick must hit and kill the Mook ahead (BroLee.cs:258)"
+    );
+
+    // Step one frame so `run_frame` consumes `StrikeHits` and activates `postAttackHitPauseTime = 0.2 s`.
+    step_app(&mut app, PlayerInput::default());
+
+    // For 0.18 s after the hit, `vy` must stay 0 and hero must remain airborne
+    // (`BroLee.cs:145-151, 271, 276-277`).
+    for step in 0..11 {
+        let (pl, _) = player_full(&mut app);
+        assert!(
+            !pl.grounded,
+            "hero must stay airborne during hit pause (step={step})"
+        );
+        assert!(
+            pl.vel.y.abs() < 1e-3,
+            "hit pause must keep vy == 0 for 0.18 s (BroLee.cs:147, 271, 277), step={step} vy={:.2}",
+            pl.vel.y
+        );
+        step_app(&mut app, PlayerInput::default());
+    }
+
+    // Wait for the first Forward kick animation to finish while still airborne.
+    for _ in 0..10 {
+        step_app(&mut app, PlayerInput::default());
+        if buffs(&app).bro_lee.combo.attack.is_none() {
+            break;
+        }
+    }
+    assert!(
+        !player_state(&mut app).1,
+        "hero must still be airborne before second forward kick"
+    );
+
+    // Because the hit reset all `has_attacked` flags (`BroLee.cs:266-268`),
+    // a second Forward kick must be accepted before landing!
+    let x_before_second = player_state(&mut app).0.x;
+    step_app(
+        &mut app,
+        PlayerInput {
+            move_x: 1.0,
+            fire_just_pressed: true,
+            fire_held: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        buffs(&app).bro_lee.combo.attack,
+        Some(crate::player::bros::broc_snipes::AttackDir::Forward),
+        "second forward kick must be accepted in air after hit resets has_attacked (BroLee.cs:266-268)"
+    );
+    run_for(&mut app, 0.10, PlayerInput::default());
+    let x_after_second = player_state(&mut app).0.x;
+    assert!(
+        x_after_second > x_before_second + 12.0,
+        "second forward kick must lunge hero forward (before={x_before_second:.1}, after={x_after_second:.1})"
+    );
+}
+
+#[test]
+fn bro_lee_special_stops_at_fifteen_hits() {
+    let mut app = bro_app(34);
+
+    // Expand floor width so 20 Mooks spaced 44 px apart fit cleanly on row 0.
+    // Note on spacing: `BroLee.cs:258` uses `Map.HitUnits(..., range: 13f, ..., penetrates: true)`,
+    // giving a ±21 px (42 px) horizontal cleave span with Mook half-width 9 (`Map.cs:1597`).
+    // 44 px spacing (> 42 px) ensures each of the 15 chain steps (`BroLee.cs:838, 945-996`)
+    // hits exactly 1 Mook instead of cleaving multiple Mooks per kick.
+    {
+        let mut grid = TerrainGrid {
+            width: 68,
+            height: 9,
+            cells: vec![vec![0; 68]; 9],
+            back: vec![vec![0; 68]; 9],
+            ..default()
+        };
+        grid.cells[0].fill(2);
+        let hp = TerrainHealth::from_grid(&grid);
+        app.insert_resource(grid);
+        app.insert_resource(hp);
+    }
+
+    let start_pos = player_state(&mut app).0;
+    let start_ammo = player_ammo(&mut app);
+    let mooks: Vec<Entity> = (0..20)
+        .map(|i| {
+            spawn_mook(
+                &mut app,
+                Vec2::new(start_pos.x + 24.0 + i as f32 * 44.0, 8.0),
+                1,
+            )
+        })
+        .collect();
+
+    // Prime `StrikeHits.enemies` with all 20 Mooks.
+    step_app(&mut app, PlayerInput::default());
+
+    // Trigger Dragon Kick special (`BroLee.cs:829-849, 945-1002`).
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        player_ammo(&mut app),
+        start_ammo - 1,
+        "BroLee special must spend 1 special ammo (BroLee.cs:839)"
+    );
+
+    // Run long enough for all 15 chain kicks (~15 * 0.37 s = 5.55 s) to complete.
+    run_for(&mut app, 6.5, PlayerInput::default());
+
+    let dead = mooks
+        .iter()
+        .filter(|&&e| app.world().get_entity(e).is_err())
+        .count();
+    assert_eq!(
+        dead, 15,
+        "BroLee special chain must stop at exactly 15 hits (BroLee.cs:838, 947, 995), got {dead} dead"
+    );
+    assert!(
+        !player_full(&mut app).0.using_special,
+        "BroLee special must finish after 15 chain steps"
+    );
+}
+
+#[test]
+fn bro_lee_air_dash_is_limited_per_direction_then_falls_back_to_knife() {
+    let mut app = bro_app(34);
+    run_for(&mut app, 0.05, PlayerInput::default());
+
+    // On the ground, Melee starts the BroBase combat knife (`BroLee.cs:894-897`).
+    step_app(
+        &mut app,
+        PlayerInput {
+            move_x: 1.0,
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert!(
+        buffs(&app).rambro_knife_active,
+        "on the ground, Melee must start the combat knife (BroLee.cs:894-897)"
+    );
+    run_for(&mut app, 0.35, PlayerInput::default());
+
+    // Jump into the air.
+    run_for(
+        &mut app,
+        0.22,
+        PlayerInput {
+            jump_just_pressed: true,
+            jump_held: true,
+            ..Default::default()
+        },
+    );
+    assert!(
+        !player_state(&mut app).1,
+        "hero must be airborne before first forward air dash"
+    );
+
+    // First forward Melee press in the air triggers AirDashRight (`BroLee.cs:109-113, 873-879`).
+    let x_before_first = player_state(&mut app).0.x;
+    let mut saw_delay_cell = false;
+    let mut saw_dash_cell = false;
+    for i in 0..20 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                move_x: if i == 0 { 1.0 } else { 0.0 },
+                melee_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+        let rect = app
+            .world_mut()
+            .query_filtered::<&Sprite, With<Player>>()
+            .single(app.world())
+            .unwrap()
+            .rect
+            .unwrap();
+        let col = (rect.min.x / BODY_SIZE).round() as usize;
+        let row = (rect.min.y / BODY_SIZE).round() as usize;
+        if (col, row) == (18, 5) {
+            saw_delay_cell = true;
+        }
+        if (col, row) == (0, 5) {
+            saw_dash_cell = true;
+        }
+    }
+    let x_after_first = player_state(&mut app).0.x;
+    assert!(
+        saw_delay_cell && saw_dash_cell,
+        "forward air dash must show delay cell (18, 5) then dash cell (0, 5) (BroLee.cs:588-595)"
+    );
+    assert!(
+        x_after_first - x_before_first >= 40.0,
+        "first forward air dash must move hero strongly right (dx={:.1})",
+        x_after_first - x_before_first
+    );
+    assert!(
+        !player_state(&mut app).1,
+        "hero must still be airborne before second forward Melee press"
+    );
+
+    // Second forward Melee press in the same jump: Right air dash is already used,
+    // so it must NOT air-dash again and must fall back to the combat knife!
+    let x_before_second = player_state(&mut app).0.x;
+    step_app(
+        &mut app,
+        PlayerInput {
+            move_x: 1.0,
+            melee_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert!(
+        buffs(&app).bro_lee.airdash.dir.is_none() && buffs(&app).bro_lee.airdash.time == 0.0,
+        "second forward press in the same jump must not start another air dash (TestVanDammeAnim.cs:5807)"
+    );
+    assert!(
+        buffs(&app).rambro_knife_active,
+        "second forward Melee press with no dash left must fall back to the combat knife (BroLee.cs:894-897)"
+    );
+    run_for(&mut app, 0.15, PlayerInput::default());
+    let x_after_second = player_state(&mut app).0.x;
+    assert!(
+        (x_after_second - x_before_second) < 30.0,
+        "second forward Melee press must not give another air-dash burst (dx={:.1})",
+        x_after_second - x_before_second
     );
 }
