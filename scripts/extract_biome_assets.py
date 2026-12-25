@@ -1,0 +1,293 @@
+#!/usr/bin/env python3
+"""
+Extracts authentic multi-biome backgrounds (City, BurningJungle, Forest, Hell),
+biome-specific terrain tiles (City, Hell, Alien), and Alien/Hell enemy sheets
+from `/Applications/Broforce.app` into gitignored `assets/local/biomes/`.
+
+Reuses the exact Unity prefab composition pipeline from
+`scripts/extract_level1_prefabs.py` without touching `level1_prefabs.rs` or
+`Level1a` outputs so Mission 1 stays 100% byte-for-byte intact.
+
+Usage:
+    uv run --with UnityPy --with Pillow python3 scripts/extract_biome_assets.py
+"""
+
+from __future__ import annotations
+
+import struct
+from pathlib import Path
+
+from PIL import Image
+
+import extract_level1_prefabs as el1
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "assets" / "local" / "biomes"
+
+THEMEHOLDERS = {
+    "city": -7929249493625210574,
+    "burning_jungle": 5537550319809204922,
+    "forest": -3043908484749651337,
+    "hell": -6087027985247222328,
+}
+
+BG_FIELDS = [
+    ("parallaxClouds", "parallax_clouds"),
+    ("parallax1", "parallax1"),
+    ("parallax2", "parallax2"),
+    ("parallax3", "parallax3"),
+    ("parallaxCloudDoodads", "clouds"),
+    ("treesBackground", "trees_background"),
+    ("treeBushesBackground", "tree_bushes_background"),
+    ("foliageBackground", "foliage_background"),
+    ("trees", "trees"),
+]
+
+
+def save_brga(path: Path, img: Image.Image) -> None:
+    im = img.convert("RGBA")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    header = struct.pack("<4sII", b"BRGA", im.width, im.height)
+    path.write_bytes(header + im.tobytes())
+
+
+def find_texture(name: str) -> Image.Image | None:
+    for obj in el1.R.env.objects:
+        if obj.type.name == "Texture2D":
+            d = obj.read()
+            if getattr(d, "m_Name", None) == name:
+                try:
+                    return d.image.convert("RGBA")
+                except Exception:
+                    return None
+    return None
+
+
+def find_themeholder(pid: int):
+    for objs in el1.R.by_file.values():
+        if pid in objs:
+            return objs[pid]
+    return None
+
+
+def extract_theme_bg(
+    slug: str,
+    pid: int,
+    tex_overrides: dict[str, Image.Image] | None = None,
+) -> int:
+    th = find_themeholder(pid)
+    if th is None:
+        raise RuntimeError(f"ThemeHolder {slug} (pid={pid}) not found")
+    tt = th.read_typetree()
+
+    # Temporarily patch material_texture when a biome swaps its parallax atlas
+    # at runtime (e.g. BurningJungle swaps `parallax_Jungle_Daylight` ->
+    # `parallax_Jungle_Burning`, which shares the exact 1024x1024 UV layout).
+    orig_mat_tex = el1.material_texture
+    if tex_overrides:
+
+        def patched_mat_tex(owner, mat_ptr):
+            res = orig_mat_tex(owner, mat_ptr)
+            if res is not None:
+                img, nm = res
+                if nm in tex_overrides:
+                    return tex_overrides[nm], nm
+            return res
+
+        el1.material_texture = patched_mat_tex
+
+    manifest_lines: list[str] = []
+    count = 0
+    bg_dir = OUT / slug / "bg"
+    try:
+        # Sky (uses scaled composition just like Level1a).
+        sky_root = el1.R.resolve(th, tt["sky"])
+        if sky_root is not None:
+            px, py = el1.prefab_parallax(sky_root)
+            pieces = el1.collect_prefab(sky_root)
+            res = el1.composite(pieces)
+            if res is not None:
+                img, ox, oy = res
+                # Sky prefabs apply root Transform localScale in Unity (e.g. 2x/4x).
+                s_go = sky_root
+                if s_go.type.name != "GameObject":
+                    s_go = el1.R.resolve(s_go, s_go.read_typetree().get("m_GameObject"))
+                sx, sy = 1.0, 1.0
+                if s_go is not None:
+                    for c in el1.go_components(s_go):
+                        if c.type.name == "Transform":
+                            sc = c.read_typetree().get("m_LocalScale", {})
+                            sx = abs(float(sc.get("x", 1.0)))
+                            sy = abs(float(sc.get("y", 1.0)))
+                            break
+                rel = f"biomes/{slug}/bg/sky_0.rgba"
+                save_brga(bg_dir / "sky_0.rgba", img)
+                manifest_lines.append(
+                    f"sky {rel} {ox * sx:.1f} {oy * sy:.1f} {img.width * sx:.1f} {img.height * sy:.1f} {px:.3f} {py:.3f}"
+                )
+                count += 1
+
+        for fld, tag in BG_FIELDS:
+            arr = tt.get(fld) or []
+            for i, ptr in enumerate(arr):
+                root = el1.R.resolve(th, ptr)
+                if root is None:
+                    continue
+                skip = ("Seagull",) if fld == "trees" else ()
+                pieces = el1.collect_prefab(root, skip_names=skip)
+                res = el1.composite(pieces)
+                if res is None:
+                    continue
+                img, ox, oy = res
+                px, py = el1.prefab_parallax(root)
+                fname = f"{tag}_{i}.rgba"
+                rel = f"biomes/{slug}/bg/{fname}"
+                save_brga(bg_dir / fname, img)
+                manifest_lines.append(
+                    f"{tag} {rel} {float(ox):.1f} {float(oy):.1f} {float(img.width):.1f} {float(img.height):.1f} {px:.3f} {py:.3f}"
+                )
+                count += 1
+    finally:
+        el1.material_texture = orig_mat_tex
+
+    (bg_dir / "manifest.txt").write_text("\n".join(manifest_lines) + "\n", encoding="utf-8")
+    return count
+
+
+def crop_tile(tex: Image.Image, x: int, y: int, w: int = 16, h: int = 16) -> Image.Image:
+    x = max(0, min(x, tex.width - w))
+    y = max(0, min(y, tex.height - h))
+    return tex.crop((x, y, x + w, y + h))
+
+
+def find_opaque_16(tex: Image.Image, prefer_y: int = 0) -> Image.Image:
+    """Find a clean, subtle, opaque 16x16 interior tile (avoiding bright skull/prop decor tiles)."""
+    candidates = []
+    for y in range(prefer_y, tex.height - 15, 16):
+        for x in range(0, tex.width - 15, 16):
+            tile = tex.crop((x, y, x + 16, y + 16))
+            alpha = list(tile.getchannel("A").get_flattened_data())
+            if min(alpha) <= 200:
+                continue
+            rgb = list(tile.get_flattened_data())
+            uniq = len(set(rgb))
+            if uniq < 3:
+                continue
+            lums = [0.3 * r + 0.6 * g + 0.1 * b for (r, g, b, _) in rgb]
+            spread = max(lums) - min(lums)
+            # Clean interior dirt/brick has gentle grain (spread ~15..65) rather
+            # than stark white skull/bone decals (spread > 90).
+            candidates.append((abs(spread - 35.0), -min(uniq, 16), tile))
+    if candidates:
+        candidates.sort(key=lambda item: (item[0], item[1]))
+        return candidates[0][2]
+    return crop_tile(tex, 0, 0, 16, 16)
+
+
+def find_top_edge_16(tex: Image.Image) -> Image.Image:
+    """Pick the first visible 16x16 surface/top tile from row 0..3."""
+    for y in range(0, min(64, tex.height - 15), 16):
+        for x in range(0, tex.width - 15, 16):
+            tile = tex.crop((x, y, x + 16, y + 16))
+            alpha = list(tile.getchannel("A").get_flattened_data())
+            opaque = sum(1 for a in alpha if a > 180)
+            if opaque >= 180:
+                return tile
+    return find_opaque_16(tex)
+
+
+def extract_biome_tiles_and_enemies() -> int:
+    count = 0
+    tiles_dir = OUT / "tiles"
+    enemies_dir = OUT / "enemies"
+
+    # Authentic 16x16 tile crops directly from original Broforce biome atlases.
+    tile_specs = [
+        # City tiles
+        ("city_earth", "city_dirt", "opaque"),
+        ("city_earth_top", "city_dirt", "top"),
+        ("city_brick", "city_bricks", "opaque"),
+        ("city_brick_back", "city_bricks_Dark", "opaque"),
+        ("city_road", "Urban_RoadRock", "opaque"),
+        ("city_sewer", "city_sewer_bricks", "opaque"),
+        ("city_vault", "city_sewer_Dark", "opaque"),
+        # Hell tiles
+        ("hell_earth", "Hell Dirt", "opaque"),
+        ("hell_earth_top", "Hell Dirt", "top"),
+        ("hell_earth_back", "Hell Earth Background", "opaque"),
+        ("hell_brick", "Hell_Temple_bricks_Foreground", "opaque"),
+        ("hell_brick_back", "Hell_Temple_bricks_Background", "opaque"),
+        ("hell_bunker", "Hell_Bunker_bricks_Foreground", "opaque"),
+        ("hell_rock", "Hell_Rock", "opaque"),
+        ("hell_big", "Hell BigBlock", "opaque"),
+        ("hell_falling", "Hell FallingBlock", "top"),
+        ("hell_spikes", "SpikesHellInfront", "top"),
+        # Alien Hive tiles
+        ("alien_earth", "AlienEarth TiledCentre", "opaque"),
+        ("alien_earth_top", "AlienEarth", "top"),
+        ("alien_earth_back", "AlienEarthBackground", "opaque"),
+        ("alien_dirt", "AlienDirt", "opaque"),
+        ("alien_flesh", "Alien Flesh Block", "opaque"),
+        ("alien_ladder", "Alien Ladder", "top"),
+    ]
+    for out_name, tex_name, mode in tile_specs:
+        tex = find_texture(tex_name)
+        if tex is None:
+            print(f"  WARN: missing texture {tex_name!r}")
+            continue
+        tile = find_top_edge_16(tex) if mode == "top" else find_opaque_16(tex)
+        save_brga(tiles_dir / f"{out_name}.rgba", tile)
+        count += 1
+
+    # Alien Egg & Explosive Alien Egg (first 32x32 frame from 512x128 sprite sheet).
+    for out_name, tex_name in [
+        ("alien_egg", "alien_egg_anim 1"),
+        ("alien_egg_explosive", "alien_egg_explosive_anim"),
+    ]:
+        tex = find_texture(tex_name)
+        if tex is not None:
+            save_brga(tiles_dir / f"{out_name}.rgba", tex.crop((0, 0, 32, 32)))
+            count += 1
+
+    # Authentic full enemy animation sheets for Hell & Alien biomes.
+    enemy_sheets = [
+        ("mook_skinless", "mook2_anim_skinless"),
+        ("hell_dog", "mookHellDog_anim"),
+        ("hell_boomer", "mookHellBoomer_anim"),
+        ("hell_lost_soul", "Hell_LostSoul_Anim"),
+        ("alien_facehugger", "Face Hugger_anim"),
+        ("alien_xenomorph", "alien_xenomorph_med_anim"),
+        ("alien_brute", "Brute_Alien_Anim"),
+        ("alien_melter", "Alien Melter Anim"),
+        ("alien_mosquito", "Alien Mosquito Anim"),
+    ]
+    for out_name, tex_name in enemy_sheets:
+        tex = find_texture(tex_name)
+        if tex is None:
+            print(f"  WARN: missing enemy sheet {tex_name!r}")
+            continue
+        save_brga(enemies_dir / f"{out_name}.rgba", tex)
+        count += 1
+
+    return count
+
+
+def main() -> None:
+    burning_atlas = find_texture("parallax_Jungle_Burning")
+    overrides_by_biome = {
+        "burning_jungle": (
+            {"parallax_Jungle_Daylight": burning_atlas} if burning_atlas is not None else None
+        ),
+    }
+    total = 0
+    for slug, pid in THEMEHOLDERS.items():
+        n = extract_theme_bg(slug, pid, overrides_by_biome.get(slug))
+        print(f"Biome {slug:16s}: extracted {n} composed background/tree prefabs")
+        total += n
+    n_tiles = extract_biome_tiles_and_enemies()
+    print(f"Biome tiles & enemies: extracted {n_tiles} sprites")
+    print(f"Total biome assets written under {OUT}: {total + n_tiles}")
+
+
+if __name__ == "__main__":
+    main()

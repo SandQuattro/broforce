@@ -110,14 +110,17 @@ impl PendingBlockCollapse {
 /// (`Block.DelayedCollapseAbove`).
 fn can_collapse_above(below_raw: u8, above_raw: u8) -> (bool, bool) {
     match above_raw {
-        // Barrels, propane tanks, wooden blocks, and bridges above a destroyed block always fall.
-        4 | 16 | 17 | 18 => (true, true),
-        // Earth / CaveEarth crumbles above Earth / CaveEarth / CaveRock.
-        1 | 43 => (matches!(below_raw, 1 | 21 | 43), false),
-        // CaveRock crumbles above CaveRock / Earth.
-        21 => (matches!(below_raw, 1 | 21 | 43), false),
-        // Brick / BigBlock crumbles above Brick / BigBlock.
-        2 | 8 => (matches!(below_raw, 2 | 8), false),
+        // Barrels, propane tanks, wooden blocks, bridges, and alien eggs above a destroyed block always fall.
+        4 | 5 | 16 | 17 | 18 | 26 | 40 | 42 | 61 => (true, true),
+        // Earth / CaveEarth / HellEarth / AlienEarth / CityEarth crumbles above earth-class blocks.
+        1 | 14 | 43 | 44 | 47 | 52 | 57 | 83 => (
+            matches!(below_raw, 1 | 14 | 21 | 43 | 44 | 47 | 48 | 52 | 57),
+            false,
+        ),
+        // CaveRock / HellRock crumbles above rock/earth.
+        21 | 48 => (matches!(below_raw, 1 | 21 | 43 | 47 | 48), false),
+        // Brick / BigBlock / CityBrick / Bunker / Vault crumbles above brick-class blocks.
+        2 | 3 | 8 | 50 | 59 | 78 => (matches!(below_raw, 2 | 3 | 8 | 50 | 59 | 78), false),
         _ => (false, false),
     }
 }
@@ -421,14 +424,15 @@ pub enum CellDamageResult {
 
 pub fn initial_cell_hp(raw: u8) -> i32 {
     match raw {
-        1 | 43 => 4,  // Earth / CaveEarth
-        4 | 18 => 3,  // Bridge / Wood
-        12 | 20 => 4, // FallingBlock / Roof
-        19 => 6,      // Tyre
-        2 | 21 => 10, // Stone / Brick / CaveRock
-        8 => 24,      // BrickBlockBig
-        16 | 17 => 1, // Barrel / PropaneBarrel
-        _ => 0,       // Empty, indestructible ladder (6), or Steel (13)
+        1 | 14 | 43 | 44 | 45 | 46 | 47 | 52 | 57 | 83 => 4, // Earth / AlienEarth / HellEarth / CityEarth / Sandbag
+        4 | 5 | 18 | 30 | 32 | 36 | 40 | 61 => 3, // Bridge / Wood / Thatch / AlienFlesh / MetalBridge
+        12 | 20 => 4,                             // FallingBlock / Roof
+        19 => 6,                                  // Tyre
+        2 | 3 | 21 | 28 | 31 | 34 | 48 | 50 | 53 | 59 | 78 => 10, // Stone / Bunker / CityBrick / CityRoad / HellRock / Vault
+        8 => 24,                                                  // BrickBlockBig
+        26 | 37 | 42 => 2, // AlienEgg / AlienExplodingFlesh / AlienEggExplosive
+        16 | 17 => 1,      // Barrel / PropaneBarrel
+        _ => 0,            // Empty, indestructible ladders (6/39/63/64/65), or Steel (13)
     }
 }
 
@@ -453,9 +457,11 @@ impl TerrainHealth {
 /// `BrickBlockBackgroundPrefabs` = 9; bridges, wood, and barrels leave air).
 pub fn collapsed_back_raw(raw: u8) -> u8 {
     match raw {
-        1 | 21 | 43 => 7, // Earth, CaveRock, CaveEarth -> dark earth background
-        2 | 8 => 9,       // Brick, BrickBlockBig -> dark brick background
-        _ => 0,           // Bridge (4), Wood (18), Barrel (16), Ladder (6) -> empty
+        1 | 21 | 43 | 44 | 47 | 48 | 57 | 78 => 7, // Earth / HellEarth / CityEarth / CaveRock -> dark earth background
+        2 | 8 | 34 => 9,   // Brick / BrickBlockBig / Statue -> dark brick background
+        3 | 50 | 59 => 69, // CityBrick / Bunker / Vault -> dark city brick background
+        14 | 36 | 37 | 52 => 41, // AlienEarth / AlienFlesh -> alien hive background
+        _ => 0,            // Bridges, wood, barrels, ladders, eggs -> empty
     }
 }
 
@@ -479,10 +485,10 @@ pub fn damage_terrain_cell(
         return CellDamageResult::None;
     }
     let raw = grid.cells[y][x];
-    if raw == 0 || raw == 6 || raw == 13 {
+    if raw == 0 || matches!(raw, 6 | 13 | 39 | 63 | 64 | 65) {
         return CellDamageResult::None;
     }
-    if raw == 16 || raw == 17 {
+    if matches!(raw, 16 | 17 | 37 | 42) {
         grid.cells[y][x] = 0;
         grid.barrel_overrides.remove(&(x, y));
         health.hp[y][x] = 0;
@@ -604,20 +610,43 @@ impl TerrainGrid {
                 6 | 7 => 7,
                 _ => 5,
             },
-            4 => 12,
-            6 => 16,
+            3 => 38,                     // Bunker
+            4 | 5 | 40 | 61 => 12,       // Bridge / Bridge2 / AlienBridge / MetalBridge
+            6 | 39 | 63 | 64 | 65 => 16, // Ladder / AlienLadder / MetalLadder / CityLadder / DesertLadder
             7 => 3,
             8 => 18,
             9 => 8,
             12 => 22, // FallingBlock
             13 => 48, // Steel (indestructible)
+            14 => 55, // AlienEarth
             16 => 26,
             17 => 27, // PropaneBarrel
             18 => 33,
             19 => 34, // Tyre
             20 => 35, // Roof
             21 => 42,
+            26 => 47, // AlienEgg
+            28 => 49, // Pipe
+            30 => 51, // HutScaffolding
+            31 => 60, // FactoryRoof
+            32 => 52, // ThatchRoof
+            34 => 54, // Statue
+            36 => 62, // AlienFlesh
+            37 => 63, // AlienExplodingFlesh
+            42 => 68, // AlienEggExplosive
             43 => 69,
+            44 => 70,  // Skulls (Hell)
+            45 => 71,  // Bones (Hell)
+            46 => 72,  // Corpses (Hell)
+            47 => 74,  // HellEarth
+            48 => 75,  // HellRock
+            50 => 77,  // Vault (City)
+            52 => 79,  // AlienDirt
+            53 => 80,  // SmallCageBlock
+            57 => 83,  // CityEarth
+            59 => 85,  // CityBrick
+            78 => 104, // CityRoad
+            83 => 109, // Sandbag
             _ => 4,
         }
     }
@@ -640,20 +669,43 @@ impl TerrainGrid {
                 }
             }
             2 => 7,
-            4 => 12,
-            6 => 16,
+            3 => 38,
+            4 | 5 | 40 | 61 => 12,
+            6 | 39 | 63 | 64 | 65 => 16,
             7 => 3,
             8 => 18,
             9 => 8,
             12 => 22,
             13 => 48,
+            14 => 55,
             16 => 26,
             17 => 27,
             18 => 33,
             19 => 34,
             20 => 35,
             21 => 42,
+            26 => 47,
+            28 => 49,
+            30 => 51,
+            31 => 60,
+            32 => 52,
+            34 => 54,
+            36 => 62,
+            37 => 63,
+            42 => 68,
             43 => 2,
+            44 => 70,
+            45 => 71,
+            46 => 72,
+            47 => 74,
+            48 => 75,
+            50 => 77,
+            52 => 79,
+            53 => 80,
+            57 => 83,
+            59 => 85,
+            78 => 104,
+            83 => 109,
             _ => 4,
         }
     }
@@ -1722,7 +1774,7 @@ pub fn carve_terrain_circle(
                 continue;
             }
             let raw = grid.cells[y as usize][x as usize];
-            if raw == 0 || raw == 6 || raw == 13 {
+            if raw == 0 || matches!(raw, 6 | 13 | 39 | 63 | 64 | 65) {
                 continue;
             }
             let cell = Vec2::new(x as f32 * TILE, y as f32 * TILE);
@@ -1734,7 +1786,7 @@ pub fn carve_terrain_circle(
                             .copied()
                             .unwrap_or(variants[x as usize][y as usize]),
                     )
-                } else if raw == 17 {
+                } else if matches!(raw, 17 | 37 | 42) {
                     Some(2)
                 } else {
                     None
@@ -1743,9 +1795,11 @@ pub fn carve_terrain_circle(
                 out.collapsed.push((x as usize, y as usize, raw));
                 out.changed = true;
                 match raw {
-                    1 | 43 => out.dirt = true,
-                    2 | 8 | 12 | 21 => out.stone = true,
-                    4 | 16 | 17 | 18 | 20 => out.wood = true,
+                    1 | 14 | 43 | 44 | 45 | 46 | 47 | 52 | 57 | 83 => out.dirt = true,
+                    2 | 3 | 8 | 12 | 21 | 28 | 31 | 34 | 48 | 50 | 53 | 59 | 78 => out.stone = true,
+                    4 | 5 | 16 | 17 | 18 | 20 | 26 | 30 | 32 | 36 | 37 | 40 | 42 | 61 => {
+                        out.wood = true
+                    }
                     _ => {}
                 }
                 if let Some(v) = barrel_variant {
@@ -1932,15 +1986,107 @@ pub fn spawn_terrain(
 ) {
     let mut seq = 0u32;
     let sets = &art.sets;
+    let bt = &art.biome_tiles;
+    let theme = level.biome_theme();
+    let is_city = theme == crate::level::BiomeTheme::City;
+    let is_hell = theme == crate::level::BiomeTheme::Hell;
+
+    let spawn_tile_img = |commands: &mut Commands,
+                          image: &Handle<Image>,
+                          cell: Vec2,
+                          z: f32,
+                          color: Color,
+                          size: Vec2,
+                          seq: &mut u32| {
+        let z = z + (*seq as f32) * Z_UNIQUE_STEP;
+        *seq += 1;
+        commands.spawn((
+            Sprite {
+                image: image.clone(),
+                color,
+                custom_size: Some(size),
+                ..default()
+            },
+            Transform::from_xyz(cell.x, cell.y, z),
+            TerrainPiece,
+        ));
+    };
 
     // Background walls first (behind every foreground tile).
     for y in 0..grid.height {
         for x in 0..grid.width {
             let back = grid.back_raw(x as i32, y as i32);
+            if back == 0 {
+                continue;
+            }
+            let cell = Vec2::new(x as f32 * TILE, y as f32 * TILE);
             let mut rng = Rng::for_cell(x, y, 0);
             match back {
+                7 if is_hell => spawn_tile_img(
+                    commands,
+                    &bt.hell_earth_back,
+                    cell,
+                    Z_BACKWALL,
+                    Color::WHITE,
+                    Vec2::splat(TILE),
+                    &mut seq,
+                ),
+                9 if is_hell => spawn_tile_img(
+                    commands,
+                    &bt.hell_brick_back,
+                    cell,
+                    Z_BACKWALL,
+                    Color::WHITE,
+                    Vec2::splat(TILE),
+                    &mut seq,
+                ),
                 7 => spawn_backwall(commands, grid, &sets.earth_back, x, y, &mut rng, &mut seq),
+                9 if is_city => spawn_tile_img(
+                    commands,
+                    &bt.city_brick_back,
+                    cell,
+                    Z_BACKWALL,
+                    Color::WHITE,
+                    Vec2::splat(TILE),
+                    &mut seq,
+                ),
                 9 => spawn_backwall(commands, grid, &sets.brick_back, x, y, &mut rng, &mut seq),
+                10 | 11 | 25 | 29 | 51 | 69 => spawn_tile_img(
+                    commands,
+                    if matches!(back, 51 | 11) {
+                        &bt.city_vault
+                    } else {
+                        &bt.city_brick_back
+                    },
+                    cell,
+                    Z_BACKWALL,
+                    Color::srgb(0.88, 0.88, 0.92),
+                    Vec2::splat(TILE),
+                    &mut seq,
+                ),
+                33 => spawn_backwall(commands, grid, &sets.earth_back, x, y, &mut rng, &mut seq),
+                41 => spawn_tile_img(
+                    commands,
+                    &bt.alien_earth_back,
+                    cell,
+                    Z_BACKWALL,
+                    Color::WHITE,
+                    Vec2::splat(TILE),
+                    &mut seq,
+                ),
+                49 => spawn_tile_img(
+                    commands,
+                    if is_hell {
+                        &bt.hell_brick_back
+                    } else {
+                        &bt.city_vault
+                    },
+                    cell,
+                    Z_BACKWALL,
+                    Color::srgb(0.82, 0.80, 0.82),
+                    Vec2::splat(TILE),
+                    &mut seq,
+                ),
                 _ => {}
             }
         }
@@ -1965,7 +2111,34 @@ pub fn spawn_terrain(
             let mut rng = Rng::for_cell(x, y, 1);
             let cell = Vec2::new(x as f32 * TILE, y as f32 * TILE);
             let gt = grid.block_ground_type(x as i32, y as i32);
+            let top_open = !grid.is_block_solid_terrain(x as i32, y as i32 + 1);
             match raw {
+                1 if is_city => spawn_tile_img(
+                    commands,
+                    if top_open {
+                        &bt.city_earth_top
+                    } else {
+                        &bt.city_earth
+                    },
+                    cell,
+                    Z_TERRAIN,
+                    Color::WHITE,
+                    Vec2::splat(TILE),
+                    &mut seq,
+                ),
+                1 if is_hell => spawn_tile_img(
+                    commands,
+                    if top_open {
+                        &bt.hell_earth_top
+                    } else {
+                        &bt.hell_earth
+                    },
+                    cell,
+                    Z_TERRAIN,
+                    Color::WHITE,
+                    Vec2::splat(TILE),
+                    &mut seq,
+                ),
                 1 => dirt_show_foreground(
                     commands,
                     grid,
@@ -1976,6 +2149,24 @@ pub fn spawn_terrain(
                     false,
                     true,
                     &mut rng,
+                    &mut seq,
+                ),
+                2 if is_hell => spawn_tile_img(
+                    commands,
+                    &bt.hell_brick,
+                    cell,
+                    Z_TERRAIN,
+                    Color::WHITE,
+                    Vec2::splat(TILE),
+                    &mut seq,
+                ),
+                2 if is_city => spawn_tile_img(
+                    commands,
+                    &bt.city_brick,
+                    cell,
+                    Z_TERRAIN,
+                    Color::WHITE,
+                    Vec2::splat(TILE),
                     &mut seq,
                 ),
                 2 => {
@@ -1995,7 +2186,22 @@ pub fn spawn_terrain(
                         &mut seq,
                     );
                 }
-                4 => {
+                3 | 50 => spawn_tile_img(
+                    commands,
+                    if is_hell {
+                        &bt.hell_bunker
+                    } else if is_city || raw == 50 {
+                        &bt.city_vault
+                    } else {
+                        &bt.city_sewer
+                    },
+                    cell,
+                    Z_TERRAIN,
+                    Color::WHITE,
+                    Vec2::splat(TILE),
+                    &mut seq,
+                ),
+                4 | 5 | 40 | 61 => {
                     // BridgeWithGirders.FirstFrame + OffsetSprite: deck frame
                     // flips by column parity and by missing neighbour blocks;
                     // railing frame comes from one of 6 bridgepole frames;
@@ -2013,8 +2219,26 @@ pub fn spawn_terrain(
                     };
                     let x_idx = if x % 2 == 0 { 1 } else { 0 };
                     let deck_idx = y_idx * 2 + x_idx;
+                    let bridge_tint = match raw {
+                        61 => Color::srgb(0.74, 0.80, 0.88), // MetalBridge
+                        40 => Color::srgb(0.58, 0.85, 0.52), // AlienBridge
+                        _ if is_hell => Color::srgb(0.85, 0.45, 0.35),
+                        _ => Color::WHITE,
+                    };
                     if let Some(deck) = art.bridge_deck.get(deck_idx) {
-                        spawn_piece(commands, deck, cell, Z_TERRAIN + 5.0, &mut seq);
+                        if bridge_tint == Color::WHITE {
+                            spawn_piece(commands, deck, cell, Z_TERRAIN + 5.0, &mut seq);
+                        } else {
+                            spawn_tile_img(
+                                commands,
+                                &deck.image,
+                                cell + deck.center,
+                                Z_TERRAIN + 5.0,
+                                bridge_tint,
+                                deck.size,
+                                &mut seq,
+                            );
+                        }
                     }
                     if let Some(hanging) = &art.bridge_hanging {
                         spawn_piece(commands, hanging, cell, Z_TERRAIN + 4.9, &mut seq);
@@ -2034,7 +2258,16 @@ pub fn spawn_terrain(
                         spawn_piece(commands, right_rail, cell, Z_TERRAIN + 5.1, &mut seq);
                     }
                 }
-                6 => {
+                39 => spawn_tile_img(
+                    commands,
+                    &bt.alien_ladder,
+                    cell,
+                    Z_TERRAIN,
+                    Color::WHITE,
+                    Vec2::splat(TILE),
+                    &mut seq,
+                ),
+                6 | 63 | 64 | 65 => {
                     let above_ladder =
                         matches!(grid.raw(x as i32, y as i32 + 1), 6 | 39 | 63 | 64 | 65);
                     let left_floor = grid.is_block_floor(x as i32 - 1, y as i32);
@@ -2055,35 +2288,72 @@ pub fn spawn_terrain(
                         sets.ladder_top_alone.first()
                     };
                     if let Some(piece) = piece {
-                        spawn_piece(commands, piece, cell, Z_TERRAIN, &mut seq);
+                        if matches!(raw, 63 | 64) {
+                            spawn_tile_img(
+                                commands,
+                                &piece.image,
+                                cell + piece.center,
+                                Z_TERRAIN,
+                                Color::srgb(0.72, 0.78, 0.86),
+                                piece.size,
+                                &mut seq,
+                            );
+                        } else {
+                            spawn_piece(commands, piece, cell, Z_TERRAIN, &mut seq);
+                        }
                     }
                 }
+                8 if is_hell => spawn_tile_img(
+                    commands,
+                    &bt.hell_big,
+                    cell,
+                    Z_TERRAIN,
+                    Color::WHITE,
+                    Vec2::splat(TILE),
+                    &mut seq,
+                ),
                 8 => spawn_big_block(commands, grid, art, x, y, &mut rng, &mut seq),
                 12 => {
-                    seq += 1;
-                    commands.spawn((
-                        Sprite {
-                            image: art.falling_block.clone(),
-                            custom_size: Some(Vec2::splat(TILE)),
-                            ..default()
-                        },
-                        Transform::from_xyz(cell.x, cell.y, Z_TERRAIN + seq as f32 * Z_UNIQUE_STEP),
-                        TerrainPiece,
-                    ));
+                    let img = if is_hell {
+                        &bt.hell_falling
+                    } else {
+                        &art.falling_block
+                    };
+                    spawn_tile_img(
+                        commands,
+                        img,
+                        cell,
+                        Z_TERRAIN,
+                        Color::WHITE,
+                        Vec2::splat(TILE),
+                        &mut seq,
+                    );
                 }
                 13 => {
                     // Indestructible riveted steel block (`Steel.png`, `blockPrefabSteel`).
-                    seq += 1;
-                    commands.spawn((
-                        Sprite {
-                            image: art.steel_block.clone(),
-                            custom_size: Some(Vec2::splat(TILE)),
-                            ..default()
-                        },
-                        Transform::from_xyz(cell.x, cell.y, Z_TERRAIN + seq as f32 * Z_UNIQUE_STEP),
-                        TerrainPiece,
-                    ));
+                    spawn_tile_img(
+                        commands,
+                        &art.steel_block,
+                        cell,
+                        Z_TERRAIN,
+                        Color::WHITE,
+                        Vec2::splat(TILE),
+                        &mut seq,
+                    );
                 }
+                14 => spawn_tile_img(
+                    commands,
+                    if top_open {
+                        &bt.alien_earth_top
+                    } else {
+                        &bt.alien_earth
+                    },
+                    cell,
+                    Z_TERRAIN,
+                    Color::WHITE,
+                    Vec2::splat(TILE),
+                    &mut seq,
+                ),
                 16 => {
                     let variant = grid
                         .barrel_overrides
@@ -2096,22 +2366,17 @@ pub fn spawn_terrain(
                 }
                 17 => {
                     // `PropaneBlock`: 16x32 vertical propane tank (`offset_y = +8`).
-                    seq += 1;
-                    commands.spawn((
-                        Sprite {
-                            image: art.propane_barrel.clone(),
-                            custom_size: Some(Vec2::new(TILE, TILE * 2.0)),
-                            ..default()
-                        },
-                        Transform::from_xyz(
-                            cell.x,
-                            cell.y + TILE * 0.5,
-                            Z_TERRAIN + seq as f32 * Z_UNIQUE_STEP,
-                        ),
-                        TerrainPiece,
-                    ));
+                    spawn_tile_img(
+                        commands,
+                        &art.propane_barrel,
+                        Vec2::new(cell.x, cell.y + TILE * 0.5),
+                        Z_TERRAIN,
+                        Color::WHITE,
+                        Vec2::new(TILE, TILE * 2.0),
+                        &mut seq,
+                    );
                 }
-                18 => {
+                18 | 30 => {
                     if let Some(piece) = sets.wood.first() {
                         spawn_piece(commands, piece, cell, Z_TERRAIN, &mut seq);
                     }
@@ -2119,35 +2384,39 @@ pub fn spawn_terrain(
                 19 => {
                     // Bouncy tyre block.
                     if let Some(piece) = sets.wood.first() {
-                        seq += 1;
-                        commands.spawn((
-                            Sprite {
-                                image: piece.image.clone(),
-                                color: Color::srgb(0.18, 0.19, 0.22),
-                                custom_size: Some(Vec2::splat(TILE)),
-                                ..default()
-                            },
-                            Transform::from_xyz(
-                                cell.x,
-                                cell.y,
-                                Z_TERRAIN + seq as f32 * Z_UNIQUE_STEP,
-                            ),
-                            TerrainPiece,
-                        ));
+                        spawn_tile_img(
+                            commands,
+                            &piece.image,
+                            cell,
+                            Z_TERRAIN,
+                            Color::srgb(0.18, 0.19, 0.22),
+                            Vec2::splat(TILE),
+                            &mut seq,
+                        );
                     }
                 }
-                20 => {
-                    seq += 1;
-                    commands.spawn((
-                        Sprite {
-                            image: art.roof_block.clone(),
-                            custom_size: Some(Vec2::splat(TILE)),
-                            ..default()
-                        },
-                        Transform::from_xyz(cell.x, cell.y, Z_TERRAIN + seq as f32 * Z_UNIQUE_STEP),
-                        TerrainPiece,
-                    ));
-                }
+                20 | 32 => spawn_tile_img(
+                    commands,
+                    &art.roof_block,
+                    cell,
+                    Z_TERRAIN,
+                    if raw == 32 {
+                        Color::srgb(0.90, 0.78, 0.45)
+                    } else {
+                        Color::WHITE
+                    },
+                    Vec2::splat(TILE),
+                    &mut seq,
+                ),
+                21 if is_hell => spawn_tile_img(
+                    commands,
+                    &bt.hell_rock,
+                    cell,
+                    Z_TERRAIN,
+                    Color::WHITE,
+                    Vec2::splat(TILE),
+                    &mut seq,
+                ),
                 21 => dirt_show_foreground(
                     commands,
                     grid,
@@ -2158,6 +2427,54 @@ pub fn spawn_terrain(
                     false,
                     false,
                     &mut rng,
+                    &mut seq,
+                ),
+                26 | 42 => spawn_tile_img(
+                    commands,
+                    if raw == 42 {
+                        &bt.alien_egg_explosive
+                    } else {
+                        &bt.alien_egg
+                    },
+                    Vec2::new(cell.x, cell.y + 4.0),
+                    Z_TERRAIN + 2.0,
+                    Color::WHITE,
+                    Vec2::splat(24.0),
+                    &mut seq,
+                ),
+                28 | 31 => spawn_tile_img(
+                    commands,
+                    &bt.city_sewer,
+                    cell,
+                    Z_TERRAIN,
+                    Color::srgb(0.88, 0.90, 0.94),
+                    Vec2::splat(TILE),
+                    &mut seq,
+                ),
+                34 | 53 => spawn_tile_img(
+                    commands,
+                    if is_hell {
+                        &bt.hell_bunker
+                    } else {
+                        &bt.city_brick
+                    },
+                    cell,
+                    Z_TERRAIN,
+                    Color::WHITE,
+                    Vec2::splat(TILE),
+                    &mut seq,
+                ),
+                36 | 37 => spawn_tile_img(
+                    commands,
+                    &bt.alien_flesh,
+                    cell,
+                    Z_TERRAIN,
+                    if raw == 37 {
+                        Color::srgb(0.65, 1.0, 0.50)
+                    } else {
+                        Color::WHITE
+                    },
+                    Vec2::splat(TILE),
                     &mut seq,
                 ),
                 43 => dirt_show_foreground(
@@ -2172,15 +2489,98 @@ pub fn spawn_terrain(
                     &mut rng,
                     &mut seq,
                 ),
+                44..=47 => spawn_tile_img(
+                    commands,
+                    if top_open {
+                        &bt.hell_earth_top
+                    } else {
+                        &bt.hell_earth
+                    },
+                    cell,
+                    Z_TERRAIN,
+                    if raw == 44 {
+                        Color::srgb(0.95, 0.88, 0.82)
+                    } else {
+                        Color::WHITE
+                    },
+                    Vec2::splat(TILE),
+                    &mut seq,
+                ),
+                48 => spawn_tile_img(
+                    commands,
+                    &bt.hell_rock,
+                    cell,
+                    Z_TERRAIN,
+                    Color::WHITE,
+                    Vec2::splat(TILE),
+                    &mut seq,
+                ),
+                52 => spawn_tile_img(
+                    commands,
+                    &bt.alien_dirt,
+                    cell,
+                    Z_TERRAIN,
+                    Color::WHITE,
+                    Vec2::splat(TILE),
+                    &mut seq,
+                ),
+                57 => spawn_tile_img(
+                    commands,
+                    if top_open {
+                        &bt.city_earth_top
+                    } else {
+                        &bt.city_earth
+                    },
+                    cell,
+                    Z_TERRAIN,
+                    Color::WHITE,
+                    Vec2::splat(TILE),
+                    &mut seq,
+                ),
+                59 => spawn_tile_img(
+                    commands,
+                    &bt.city_brick,
+                    cell,
+                    Z_TERRAIN,
+                    Color::WHITE,
+                    Vec2::splat(TILE),
+                    &mut seq,
+                ),
+                78 => spawn_tile_img(
+                    commands,
+                    &bt.city_road,
+                    cell,
+                    Z_TERRAIN,
+                    Color::WHITE,
+                    Vec2::splat(TILE),
+                    &mut seq,
+                ),
+                83 => spawn_tile_img(
+                    commands,
+                    &bt.city_earth_top,
+                    cell,
+                    Z_TERRAIN,
+                    Color::srgb(0.92, 0.84, 0.65),
+                    Vec2::splat(TILE),
+                    &mut seq,
+                ),
                 _ => {}
             }
         }
     }
 
+    let biome_trees = match theme {
+        crate::level::BiomeTheme::BurningJungle if !art.burning_trees.is_empty() => {
+            &art.burning_trees
+        }
+        crate::level::BiomeTheme::Hell if !art.hell_trees.is_empty() => &art.hell_trees,
+        _ => &art.trees,
+    };
+
     // Foreground doodads (trees, bushes, crates, ...) placed by Map.PlaceDoodad.
     for (doodad_idx, d) in level.doodads.iter().enumerate() {
         let (list, z) = match d.dtype {
-            14 => (&art.trees, Z_FOREGROUND_DOODADS - 0.6),
+            14 => (biome_trees, Z_FOREGROUND_DOODADS - 0.6),
             13 => (&art.tree_bushes, Z_FOREGROUND_DOODADS - 0.5),
             11 => (&art.outdoor_doodads, Z_FOREGROUND_DOODADS - 0.5),
             12 => (&art.indoor_doodads, Z_FOREGROUND_DOODADS - 0.5),

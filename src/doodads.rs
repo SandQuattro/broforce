@@ -90,6 +90,12 @@ pub struct DoodadSprites {
     pub bullet: Handle<Image>,
     pub saveme_sheet: Handle<Image>,
     pub hobro_sheet: Handle<Image>,
+    pub mook_skinless: Handle<Image>,
+    pub alien_facehugger: Handle<Image>,
+    pub alien_xenomorph: Handle<Image>,
+    pub alien_brute: Handle<Image>,
+    pub alien_melter: Handle<Image>,
+    pub alien_mosquito: Handle<Image>,
 }
 
 impl DoodadSprites {
@@ -104,14 +110,30 @@ impl DoodadSprites {
                 }
             }
         };
+        let load_opt =
+            |rel: &str, images: &mut Assets<Image>, fallback: &Handle<Image>| -> Handle<Image> {
+                let path = root.join(rel);
+                match read_rgba_file(&path) {
+                    Ok((w, h, px)) => images.add(rgba_to_image(w, h, px, false)),
+                    Err(_) => fallback.clone(),
+                }
+            };
+        let mook_body = load("enemies/mook_body.rgba", images);
+        let mook_dog = load("props/mook_dog.rgba", images);
         Self {
             satan: load("enemies/satan_body.rgba", images),
-            mook_body: load("enemies/mook_body.rgba", images),
+            mook_skinless: load_opt("biomes/enemies/mook_skinless.rgba", images, &mook_body),
+            alien_facehugger: load_opt("biomes/enemies/alien_facehugger.rgba", images, &mook_dog),
+            alien_xenomorph: load_opt("biomes/enemies/alien_xenomorph.rgba", images, &mook_body),
+            alien_brute: load_opt("biomes/enemies/alien_brute.rgba", images, &mook_body),
+            alien_melter: load_opt("biomes/enemies/alien_melter.rgba", images, &mook_body),
+            alien_mosquito: load_opt("biomes/enemies/alien_mosquito.rgba", images, &mook_body),
+            mook_body,
             mook_gun: load("enemies/mook_gun.rgba", images),
             mook_suicide: load("props/mook_suicide.rgba", images),
             mook_big: load("props/mook_big.rgba", images),
             mook_big_gun: load("props/mook_big_gun.rgba", images),
-            mook_dog: load("props/mook_dog.rgba", images),
+            mook_dog,
             mook_shield: load("props/mook_shield.rgba", images),
             mook_scout: load("props/mook_scout.rgba", images),
             mook_grenadier: load("props/mook_grenadier.rgba", images),
@@ -242,6 +264,51 @@ pub enum MookKind {
     /// `MookJetpack` (`variation = 9`): 3 HP hovering jetpack trooper that
     /// explodes on death.
     Jetpack,
+    /// `ZMookSkinless` (`variation = 12` in Hell): 3 HP ferocious skinless Hell trooper.
+    Skinless,
+    /// `ZAlienFaceHugger` (`DoodadType::Alien`, `variation = 0`): 1 HP leaping facehugger.
+    AlienFaceHugger,
+    /// `ZAlienXenomorph` (`DoodadType::Alien`, `variation = 1`): 5 HP fast `85 px/s` stalker (`48×48`).
+    AlienXenomorph,
+    /// `ZAlienBrute` (`DoodadType::Alien`, `variation = 2`): heavy armored Alien Brute (`64×64`).
+    AlienBrute,
+    /// `ZAlienMelter` (`DoodadType::Alien`, `variation = 3`): 3 HP acid-lobbing melter.
+    AlienMelter,
+    /// `ZAlienMosquito` (`DoodadType::Alien`, `variation = 4`): 3 HP hovering alien mosquito.
+    AlienMosquito,
+}
+
+impl MookKind {
+    pub fn is_alien(self) -> bool {
+        matches!(
+            self,
+            Self::AlienFaceHugger
+                | Self::AlienXenomorph
+                | Self::AlienBrute
+                | Self::AlienMelter
+                | Self::AlienMosquito
+        )
+    }
+
+    pub fn is_melee_charger(self) -> bool {
+        matches!(
+            self,
+            Self::Dog | Self::AlienFaceHugger | Self::AlienXenomorph | Self::AlienBrute
+        )
+    }
+
+    pub fn is_hoverer(self) -> bool {
+        matches!(self, Self::Jetpack | Self::AlienMosquito)
+    }
+
+    pub fn frame_dims(self) -> (f32, f32, f32) {
+        match self {
+            Self::BigGuy => (36.0, 32.0, SPRITE_OFFSET_Y),
+            Self::AlienXenomorph => (48.0, 48.0, 23.0),
+            Self::AlienBrute => (64.0, 64.0, 31.0),
+            _ => (32.0, 32.0, SPRITE_OFFSET_Y),
+        }
+    }
 }
 
 /// Jet-propelled flying propane tank (`PropaneBlock.Launch`, `flyingTime = 1.25 s`).
@@ -415,6 +482,19 @@ pub fn spawn_doodads(
                 let gy = ground_top_at(grid, pos);
                 spawn_mook_entity(commands, sprites, Vec2::new(pos.x, gy), kind, false, false);
             }
+            6 => {
+                let kind = match d.variation {
+                    0 => MookKind::AlienFaceHugger,
+                    1 => MookKind::AlienXenomorph,
+                    2 => MookKind::AlienBrute,
+                    3 => MookKind::AlienMelter,
+                    4 => MookKind::AlienMosquito,
+                    _ if d.variant_index(2) == 0 => MookKind::AlienFaceHugger,
+                    _ => MookKind::AlienXenomorph,
+                };
+                let gy = ground_top_at(grid, pos);
+                spawn_mook_entity(commands, sprites, Vec2::new(pos.x, gy), kind, false, false);
+            }
             _ => {}
         }
     }
@@ -433,6 +513,7 @@ fn pick_mook_kind(d: &Doodad, level: &LevelData) -> MookKind {
         7 => return MookKind::Grenadier,
         8 => return MookKind::Bazooka,
         9 => return MookKind::Jetpack,
+        12 => return MookKind::Skinless,
         _ => {}
     }
     let roll = (d.variant_index(1000) as f32) / 1000.0;
@@ -762,63 +843,43 @@ pub fn spawn_mook_with_vel(
     parachute: bool,
     alerted: bool,
 ) -> Entity {
-    let (sheet, gun_sheet, frame_w, hp) = match kind {
-        MookKind::Regular => (sprites.mook_body.clone(), sprites.mook_gun.clone(), 32.0, 1),
-        MookKind::Suicide => (
-            sprites.mook_suicide.clone(),
-            sprites.mook_gun.clone(),
-            32.0,
-            1,
-        ),
-        MookKind::RiotShield => (
-            sprites.mook_body.clone(),
-            sprites.mook_shield.clone(),
-            32.0,
-            3,
-        ),
-        MookKind::BigGuy => (
-            sprites.mook_big.clone(),
-            sprites.mook_big_gun.clone(),
-            36.0,
-            25,
-        ),
-        MookKind::Scout => (
-            sprites.mook_scout.clone(),
-            sprites.mook_gun.clone(),
-            32.0,
-            3,
-        ),
-        MookKind::Dog => (sprites.mook_dog.clone(), sprites.mook_gun.clone(), 32.0, 1),
-        MookKind::Grenadier => (
-            sprites.mook_grenadier.clone(),
-            sprites.mook_gun.clone(),
-            32.0,
-            15,
-        ),
+    let (sheet, gun_sheet, hp) = match kind {
+        MookKind::Regular => (sprites.mook_body.clone(), sprites.mook_gun.clone(), 1),
+        MookKind::Suicide => (sprites.mook_suicide.clone(), sprites.mook_gun.clone(), 1),
+        MookKind::RiotShield => (sprites.mook_body.clone(), sprites.mook_shield.clone(), 3),
+        MookKind::BigGuy => (sprites.mook_big.clone(), sprites.mook_big_gun.clone(), 25),
+        MookKind::Scout => (sprites.mook_scout.clone(), sprites.mook_gun.clone(), 3),
+        MookKind::Dog => (sprites.mook_dog.clone(), sprites.mook_gun.clone(), 1),
+        MookKind::Grenadier => (sprites.mook_grenadier.clone(), sprites.mook_gun.clone(), 15),
         MookKind::Bazooka => (
             sprites.mook_bazooka.clone(),
             sprites.mook_bazooka_gun.clone(),
-            32.0,
             4,
         ),
-        MookKind::Jetpack => (
-            sprites.mook_jetpack.clone(),
+        MookKind::Jetpack => (sprites.mook_jetpack.clone(), sprites.mook_gun.clone(), 3),
+        MookKind::Skinless => (sprites.mook_skinless.clone(), sprites.mook_gun.clone(), 3),
+        MookKind::AlienFaceHugger => (
+            sprites.alien_facehugger.clone(),
             sprites.mook_gun.clone(),
-            32.0,
-            3,
+            1,
         ),
+        MookKind::AlienXenomorph => (sprites.alien_xenomorph.clone(), sprites.mook_gun.clone(), 5),
+        MookKind::AlienBrute => (sprites.alien_brute.clone(), sprites.mook_gun.clone(), 45),
+        MookKind::AlienMelter => (sprites.alien_melter.clone(), sprites.mook_gun.clone(), 3),
+        MookKind::AlienMosquito => (sprites.alien_mosquito.clone(), sprites.mook_gun.clone(), 3),
     };
+    let (frame_w, frame_h, offset_y) = kind.frame_dims();
     let seq = MOOK_Z_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % 500;
     let z_body = Z_ENEMY + (seq as f32) * 0.004;
     let body = commands
         .spawn((
             Sprite {
                 image: sheet,
-                rect: Some(Rect::new(0.0, 0.0, frame_w, 32.0)),
-                custom_size: Some(Vec2::new(frame_w, 32.0)),
+                rect: Some(Rect::new(0.0, 0.0, frame_w, frame_h)),
+                custom_size: Some(Vec2::new(frame_w, frame_h)),
                 ..default()
             },
-            Transform::from_xyz(feet.x, feet.y + SPRITE_OFFSET_Y, z_body),
+            Transform::from_xyz(feet.x, feet.y + offset_y, z_body),
         ))
         .id();
     let gun_vis = if kind == MookKind::RiotShield {
@@ -834,7 +895,7 @@ pub fn spawn_mook_with_vel(
                 custom_size: Some(Vec2::splat(32.0)),
                 ..default()
             },
-            Transform::from_xyz(feet.x, feet.y + SPRITE_OFFSET_Y, z_body + 0.002),
+            Transform::from_xyz(feet.x, feet.y + offset_y, z_body + 0.002),
             gun_vis,
             MookGun,
         ))
@@ -848,7 +909,7 @@ pub fn spawn_mook_with_vel(
                     custom_size: Some(Vec2::splat(32.0)),
                     ..default()
                 },
-                Transform::from_xyz(feet.x, feet.y + SPRITE_OFFSET_Y + 20.0, z_body - 0.002),
+                Transform::from_xyz(feet.x, feet.y + offset_y + 20.0, z_body - 0.002),
                 MookParachute { owner: body },
             ))
             .id()
@@ -878,13 +939,13 @@ pub fn spawn_mook_with_vel(
             kind,
             hp,
             has_shield: kind == MookKind::RiotShield,
-            jetpack_y: if kind == MookKind::Jetpack {
+            jetpack_y: if kind.is_hoverer() {
                 feet.y + 48.0
             } else {
                 0.0
             },
             parachute: para_entity,
-            was_grounded: !parachute && kind != MookKind::Jetpack,
+            was_grounded: !parachute && !kind.is_hoverer(),
             fall_start_y: feet.y,
             ..Default::default()
         },
@@ -2206,7 +2267,8 @@ pub fn update_mooks(
         if !mook.alive {
             continue;
         }
-        let mut pos = feet_of(&tf, SPRITE_OFFSET_Y);
+        let kind_init = extra.as_deref().map(|e| e.kind).unwrap_or_default();
+        let mut pos = feet_of(&tf, kind_init.frame_dims().2);
 
         // `Mook.BurnOthers`: catch fire if brushing past another burning Mook.
         if let Some(ex) = extra.as_deref_mut()
@@ -2462,29 +2524,52 @@ pub fn update_mooks(
             if dx.abs() > 2.0 {
                 mook.facing = dx.signum();
             }
-            if kind == MookKind::Dog {
-                // `MookDog` + `DogAI`: sprints at `awareRunSpeed = 140 px/s`,
-                // leaps toward the hero within `42 px` (`jumpWhileAttacking`),
-                // and deals a lethal lunge bite on contact.
-                speed_mult = 2.9;
+            if kind.is_melee_charger() {
+                // `MookDog`, `AlienFaceHugger`, `AlienXenomorph`, `AlienBrute`:
+                // aggressive melee stalkers/chargers that pounce toward the hero.
+                speed_mult = match kind {
+                    MookKind::AlienBrute => 1.15,
+                    MookKind::AlienXenomorph => 2.35,
+                    MookKind::AlienFaceHugger => 2.15,
+                    _ => 2.9,
+                };
                 if dx.abs() > 8.0 {
                     dir = mook.facing;
                 }
                 let dy_abs = target.map(|t| (t.y - pos.y).abs()).unwrap_or(999.0);
                 let ready = extra.as_deref().is_none_or(|e| e.melee_cooldown <= 0.0);
-                if ready && mook.grounded && dx.abs() <= 44.0 && dy_abs <= 28.0 {
-                    mook.vel.y = 145.0;
-                    mook.vel.x = mook.facing * 175.0;
+                let leap_range = if kind == MookKind::AlienBrute {
+                    34.0
+                } else {
+                    46.0
+                };
+                if ready && mook.grounded && dx.abs() <= leap_range && dy_abs <= 30.0 {
+                    mook.vel.y = if kind == MookKind::AlienBrute {
+                        115.0
+                    } else {
+                        155.0
+                    };
+                    mook.vel.x = mook.facing
+                        * if kind == MookKind::AlienBrute {
+                            130.0
+                        } else {
+                            175.0
+                        };
                     mook.grounded = false;
                     if let Some(ex) = extra.as_deref_mut() {
                         ex.melee_cooldown = 0.75;
                     }
                     emit_sfx(&mut sfx, Sfx::MookAlert);
                 }
+                let hit_rx = if kind == MookKind::AlienBrute {
+                    22.0
+                } else {
+                    15.0
+                };
                 if let Some(hf) = hero_feet
                     && !piloted_tank
-                    && (hf.x - pos.x).abs() <= 15.0
-                    && (hf.y - pos.y).abs() <= 22.0
+                    && (hf.x - pos.x).abs() <= hit_rx
+                    && (hf.y - pos.y).abs() <= 24.0
                 {
                     if hero_deflecting {
                         mook.stun = mook.stun.max(0.6);
@@ -2502,14 +2587,18 @@ pub fn update_mooks(
                 if dx.abs() > 96.0 {
                     dir = mook.facing;
                 }
-            } else if kind == MookKind::Scout {
-                // `ScoutMook`: agile `80 px/s` hunter keeping mid-range distance.
-                speed_mult = 1.9;
+            } else if kind == MookKind::Scout || kind == MookKind::Skinless {
+                // `ScoutMook` / `ZMookSkinless`: agile hunter keeping mid-range distance.
+                speed_mult = if kind == MookKind::Skinless {
+                    1.55
+                } else {
+                    1.9
+                };
                 if dx.abs() > 110.0 {
                     dir = mook.facing;
                 }
-            } else if kind == MookKind::Jetpack {
-                // `MookJetpack`: hovers above ground tracking horizontally.
+            } else if kind.is_hoverer() {
+                // `MookJetpack` / `AlienMosquito`: hovers above ground tracking horizontally.
                 speed_mult = 1.65;
                 if dx.abs() > 72.0 {
                     dir = mook.facing;
@@ -2603,8 +2692,8 @@ pub fn update_mooks(
             }
         }
 
-        // Gravity (gentle -48 px/s while parachuting; hover thrust for Jetpack Mooks).
-        if kind == MookKind::Jetpack && !stunned && !burning {
+        // Gravity (gentle -48 px/s while parachuting; hover thrust for Jetpack / Mosquito).
+        if kind.is_hoverer() && !stunned && !burning {
             let target_y = extra
                 .as_deref()
                 .map(|e| e.jetpack_y)
@@ -2612,7 +2701,9 @@ pub fn update_mooks(
                 .unwrap_or(pos.y + 40.0);
             let bob = (time.elapsed_secs() * 4.0 + pos.x * 0.05).sin() * 6.0;
             mook.vel.y = ((target_y + bob - pos.y) * 5.0).clamp(-90.0, 110.0);
-            if let Some(ex) = extra.as_deref_mut() {
+            if kind == MookKind::Jetpack
+                && let Some(ex) = extra.as_deref_mut()
+            {
                 ex.jetpack_vfx -= dt;
                 if ex.jetpack_vfx <= 0.0 {
                     ex.jetpack_vfx = 0.09;
@@ -2670,8 +2761,8 @@ pub fn update_mooks(
             if ex.was_grounded && !mook.grounded {
                 ex.fall_start_y = pos.y;
                 if !charging_suicide
-                    && kind != MookKind::Dog
-                    && kind != MookKind::Jetpack
+                    && !kind.is_melee_charger()
+                    && !kind.is_hoverer()
                     && !panicking
                     && !burning
                 {
@@ -2735,8 +2826,9 @@ pub fn update_mooks(
             commands.entity(mook.gun).try_despawn();
             continue;
         }
+        let (frame_w, frame_h, offset_y) = kind.frame_dims();
         tf.translation.x = pos.x;
-        tf.translation.y = pos.y + SPRITE_OFFSET_Y;
+        tf.translation.y = pos.y + offset_y;
         sprite.flip_x = mook.facing < 0.0;
 
         // Animation: idle col 0 / row 0, run row 1 cols 0..7 (faster when panicking),
@@ -2789,19 +2881,18 @@ pub fn update_mooks(
             }
         }
 
-        let frame_w = if kind == MookKind::BigGuy { 36.0 } else { 32.0 };
         sprite.rect = Some(Rect::new(
             body_col as f32 * frame_w,
-            body_row as f32 * 32.0,
+            body_row as f32 * frame_h,
             (body_col + 1) as f32 * frame_w,
-            (body_row + 1) as f32 * 32.0,
+            (body_row + 1) as f32 * frame_h,
         ));
 
         // Gun + firing animation when the player is in sight
-        // (Suicide Mooks & Attack Dogs charge instead of shooting; disarmed RiotShields panic).
+        // (Suicide Mooks & melee chargers lunge instead of shooting; disarmed RiotShields panic).
         let can_shoot = alert
             && kind != MookKind::Suicide
-            && kind != MookKind::Dog
+            && !kind.is_melee_charger()
             && (kind != MookKind::RiotShield || extra.as_deref().is_none_or(|e| e.has_shield))
             && !stunned
             && !dancing
@@ -2865,8 +2956,8 @@ pub fn update_mooks(
                             facing: mook.facing,
                         },
                     );
-                } else if kind == MookKind::Grenadier {
-                    // `MookGrenadier`: lobs arcing `EnemyBomb` grenade toward hero!
+                } else if kind == MookKind::Grenadier || kind == MookKind::AlienMelter {
+                    // `MookGrenadier` / `AlienMelter`: lobs arcing grenade / acid glob!
                     mook.fire_timer = if hard { 1.1 } else { 1.5 };
                     mook.fire_anim = 0.16;
                     let throw_vx = (dx.clamp(-160.0, 160.0) * 1.15).clamp(-190.0, 190.0);
@@ -2887,7 +2978,11 @@ pub fn update_mooks(
                             image: sprites.bullet.clone(),
                             rect: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
                             custom_size: Some(Vec2::splat(12.0)),
-                            color: Color::srgb(0.45, 0.85, 0.25),
+                            color: if kind == MookKind::AlienMelter {
+                                Color::srgb(0.30, 1.0, 0.20)
+                            } else {
+                                Color::srgb(0.45, 0.85, 0.25)
+                            },
                             ..default()
                         },
                         Transform::from_xyz(muzzle.x, muzzle.y, Z_ENEMY_BULLET),
@@ -2990,7 +3085,7 @@ pub fn update_mooks(
             if show_shield {
                 *gun_vis = Visibility::Inherited;
                 gun_sprite.rect = Some(frame_rect(0, 0, 32.0));
-            } else if can_shoot {
+            } else if can_shoot && !kind.is_alien() {
                 if *gun_vis == Visibility::Hidden {
                     emit_sfx(&mut sfx, Sfx::MookAlert);
                     emit_vfx(

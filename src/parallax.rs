@@ -193,9 +193,9 @@ pub fn spawn_background(
 
     for d in doodads {
         let (list, z): (&[L1Piece], f32) = match d.dtype {
-            15 => (&bg.parallax3, Z_PARALLAX3),
-            16 => (&bg.parallax2, Z_PARALLAX2),
-            17 => (&bg.parallax1, Z_PARALLAX1),
+            15 | 62 => (&bg.parallax3, Z_PARALLAX3),
+            16 | 61 => (&bg.parallax2, Z_PARALLAX2),
+            17 | 60 => (&bg.parallax1, Z_PARALLAX1),
             18 => (&bg.clouds, Z_CLOUDS),
             19 => (&bg.trees_background, Z_TREES_BG),
             20 => (&bg.tree_bushes_background, Z_BUSHES_BG),

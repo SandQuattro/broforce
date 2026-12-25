@@ -124,7 +124,8 @@ pub(crate) fn load_list(
         .collect()
 }
 
-/// Background prefabs used by Mission 1 (`Level1a`).
+/// Background prefabs used by the active biome (`Level1a` Jungle or extracted
+/// `ThemeHolder` prefabs for City, BurningJungle, Forest, and Hell).
 #[derive(Resource, Clone)]
 pub struct L1Background {
     pub sky: Option<L1Piece>,
@@ -136,6 +137,7 @@ pub struct L1Background {
     pub trees_background: Vec<L1Piece>,
     pub tree_bushes_background: Vec<L1Piece>,
     pub foliage_background: Vec<L1Piece>,
+    pub biome_trees: Vec<L1Piece>,
 }
 
 impl L1Background {
@@ -157,14 +159,166 @@ impl L1Background {
                 false,
             ),
             foliage_background: load_list(root, level1_prefabs::FOLIAGE_BACKGROUND, images, false),
+            biome_trees: Vec::new(),
+        }
+    }
+
+    pub fn load_for_theme(
+        root: &Path,
+        theme: crate::level::BiomeTheme,
+        images: &mut Assets<Image>,
+    ) -> Self {
+        if theme == crate::level::BiomeTheme::Jungle {
+            return Self::load(root, images);
+        }
+        let manifest_path = root
+            .join("biomes")
+            .join(theme.slug())
+            .join("bg")
+            .join("manifest.txt");
+        let Ok(text) = fs::read_to_string(&manifest_path) else {
+            return Self::load(root, images);
+        };
+        let mut out = Self {
+            sky: None,
+            parallax_clouds: Vec::new(),
+            parallax1: Vec::new(),
+            parallax2: Vec::new(),
+            parallax3: Vec::new(),
+            clouds: Vec::new(),
+            trees_background: Vec::new(),
+            tree_bushes_background: Vec::new(),
+            foliage_background: Vec::new(),
+            biome_trees: Vec::new(),
+        };
+        for line in text.lines() {
+            let parts: Vec<&str> = line.split_whitespace().collect();
+            if parts.len() != 8 {
+                continue;
+            }
+            let tag = parts[0];
+            let file = parts[1];
+            let Ok(ox) = parts[2].parse::<f32>() else {
+                continue;
+            };
+            let Ok(oy) = parts[3].parse::<f32>() else {
+                continue;
+            };
+            let Ok(w) = parts[4].parse::<f32>() else {
+                continue;
+            };
+            let Ok(h) = parts[5].parse::<f32>() else {
+                continue;
+            };
+            let Ok(px) = parts[6].parse::<f32>() else {
+                continue;
+            };
+            let Ok(py) = parts[7].parse::<f32>() else {
+                continue;
+            };
+            let linear = tag == "sky";
+            let piece = L1Piece {
+                image: images.add(load_image(root, file, linear)),
+                center: Vec2::new(ox + w * 0.5, oy + h * 0.5),
+                size: Vec2::new(w, h),
+                parallax: Vec2::new(px, py),
+            };
+            match tag {
+                "sky" if out.sky.is_none() => out.sky = Some(piece),
+                "parallax_clouds" => out.parallax_clouds.push(piece),
+                "parallax1" => out.parallax1.push(piece),
+                "parallax2" => out.parallax2.push(piece),
+                "parallax3" => out.parallax3.push(piece),
+                "clouds" => out.clouds.push(piece),
+                "trees_background" => out.trees_background.push(piece),
+                "tree_bushes_background" => out.tree_bushes_background.push(piece),
+                "foliage_background" => out.foliage_background.push(piece),
+                "trees" => out.biome_trees.push(piece),
+                _ => {}
+            }
+        }
+        if out.sky.is_none() {
+            return Self::load(root, images);
+        }
+        out
+    }
+}
+
+/// Authentic biome-specific terrain tiles extracted from `/Applications/Broforce.app`
+/// (`City`, `Hell`, and `Alien` atlases).
+#[derive(Clone, Default)]
+pub struct BiomeTileSprites {
+    pub city_earth: Handle<Image>,
+    pub city_earth_top: Handle<Image>,
+    pub city_brick: Handle<Image>,
+    pub city_brick_back: Handle<Image>,
+    pub city_road: Handle<Image>,
+    pub city_sewer: Handle<Image>,
+    pub city_vault: Handle<Image>,
+    pub hell_earth: Handle<Image>,
+    pub hell_earth_top: Handle<Image>,
+    pub hell_earth_back: Handle<Image>,
+    pub hell_brick: Handle<Image>,
+    pub hell_brick_back: Handle<Image>,
+    pub hell_bunker: Handle<Image>,
+    pub hell_rock: Handle<Image>,
+    pub hell_big: Handle<Image>,
+    pub hell_falling: Handle<Image>,
+    pub alien_earth: Handle<Image>,
+    pub alien_earth_top: Handle<Image>,
+    pub alien_earth_back: Handle<Image>,
+    pub alien_dirt: Handle<Image>,
+    pub alien_flesh: Handle<Image>,
+    pub alien_ladder: Handle<Image>,
+    pub alien_egg: Handle<Image>,
+    pub alien_egg_explosive: Handle<Image>,
+}
+
+impl BiomeTileSprites {
+    pub fn load(root: &Path, images: &mut Assets<Image>) -> Self {
+        let opt = |rel: &str, images: &mut Assets<Image>| -> Handle<Image> {
+            let path = root.join(rel);
+            match read_rgba_file(&path) {
+                Ok((w, h, px)) => images.add(rgba_to_image(w, h, px, false)),
+                Err(_) => images.add(rgba_to_image(2, 2, [120, 120, 120, 255].repeat(4), false)),
+            }
+        };
+        Self {
+            city_earth: opt("biomes/tiles/city_earth.rgba", images),
+            city_earth_top: opt("biomes/tiles/city_earth_top.rgba", images),
+            city_brick: opt("biomes/tiles/city_brick.rgba", images),
+            city_brick_back: opt("biomes/tiles/city_brick_back.rgba", images),
+            city_road: opt("biomes/tiles/city_road.rgba", images),
+            city_sewer: opt("biomes/tiles/city_sewer.rgba", images),
+            city_vault: opt("biomes/tiles/city_vault.rgba", images),
+            hell_earth: opt("biomes/tiles/hell_earth.rgba", images),
+            hell_earth_top: opt("biomes/tiles/hell_earth_top.rgba", images),
+            hell_earth_back: opt("biomes/tiles/hell_earth_back.rgba", images),
+            hell_brick: opt("biomes/tiles/hell_brick.rgba", images),
+            hell_brick_back: opt("biomes/tiles/hell_brick_back.rgba", images),
+            hell_bunker: opt("biomes/tiles/hell_bunker.rgba", images),
+            hell_rock: opt("biomes/tiles/hell_rock.rgba", images),
+            hell_big: opt("biomes/tiles/hell_big.rgba", images),
+            hell_falling: opt("biomes/tiles/hell_falling.rgba", images),
+            alien_earth: opt("biomes/tiles/alien_earth.rgba", images),
+            alien_earth_top: opt("biomes/tiles/alien_earth_top.rgba", images),
+            alien_earth_back: opt("biomes/tiles/alien_earth_back.rgba", images),
+            alien_dirt: opt("biomes/tiles/alien_dirt.rgba", images),
+            alien_flesh: opt("biomes/tiles/alien_flesh.rgba", images),
+            alien_ladder: opt("biomes/tiles/alien_ladder.rgba", images),
+            alien_egg: opt("biomes/tiles/alien_egg.rgba", images),
+            alien_egg_explosive: opt("biomes/tiles/alien_egg_explosive.rgba", images),
         }
     }
 }
 
-/// Level 1 terrain prefab sets, bridge, ladders and foreground doodads.
+/// Level 1 terrain prefab sets, bridge, ladders, biome tiles and foreground doodads.
 #[derive(Resource)]
 pub struct L1TerrainSprites {
     pub sets: terrain_sets::TerrainSets,
+    pub biome_tiles: BiomeTileSprites,
+    pub burning_trees: Vec<L1Piece>,
+    pub hell_trees: Vec<L1Piece>,
     pub bridge_deck: Vec<L1Piece>,
     pub bridge_railing: Vec<L1Piece>,
     pub bridge_railing_right: Option<L1Piece>,
@@ -193,8 +347,35 @@ impl L1TerrainSprites {
     pub fn load(root: &Path, images: &mut Assets<Image>) -> Self {
         let mut ladders = load_list(root, level1_prefabs::LADDER_0, images, false);
         ladders.extend(load_list(root, level1_prefabs::LADDER_1, images, false));
+        let load_biome_trees = |slug: &str, images: &mut Assets<Image>| -> Vec<L1Piece> {
+            let path = root.join("biomes").join(slug).join("bg/manifest.txt");
+            let Ok(text) = fs::read_to_string(&path) else {
+                return Vec::new();
+            };
+            text.lines()
+                .filter_map(|line| {
+                    let p: Vec<&str> = line.split_whitespace().collect();
+                    if p.len() != 8 || p[0] != "trees" {
+                        return None;
+                    }
+                    let ox: f32 = p[2].parse().ok()?;
+                    let oy: f32 = p[3].parse().ok()?;
+                    let w: f32 = p[4].parse().ok()?;
+                    let h: f32 = p[5].parse().ok()?;
+                    Some(L1Piece {
+                        image: images.add(load_image(root, p[1], false)),
+                        center: Vec2::new(ox + w * 0.5, oy + h * 0.5),
+                        size: Vec2::new(w, h),
+                        parallax: Vec2::ZERO,
+                    })
+                })
+                .collect()
+        };
         Self {
             sets: terrain_sets::TerrainSets::load(root, images),
+            biome_tiles: BiomeTileSprites::load(root, images),
+            burning_trees: load_biome_trees("burning_jungle", images),
+            hell_trees: load_biome_trees("hell", images),
             bridge_deck: load_list(root, level1_prefabs::BRIDGE_DECK, images, false),
             bridge_railing: load_list(root, level1_prefabs::BRIDGE_RAILING, images, false),
             bridge_railing_right: level1_prefabs::BRIDGE_RAILING_RIGHT

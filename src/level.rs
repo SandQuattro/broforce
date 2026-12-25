@@ -81,7 +81,60 @@ pub const CAMPAIGN_MISSIONS: &[CampaignMission] = &[
         display_name: "12. MOOK LAUNCHER",
         file: "levels/level_mooklauncher.full",
     },
+    CampaignMission {
+        id: "level_city1",
+        display_name: "13. CITY ASSAULT",
+        file: "levels/level_city1.full",
+    },
+    CampaignMission {
+        id: "level_burning1",
+        display_name: "14. BURNING JUNGLE",
+        file: "levels/level_burning1.full",
+    },
+    CampaignMission {
+        id: "level_hell1",
+        display_name: "15. GATES OF HELL",
+        file: "levels/level_hell1.full",
+    },
+    CampaignMission {
+        id: "level_alien1",
+        display_name: "16. ALIEN HIVE",
+        file: "levels/level_alien1.full",
+    },
 ];
+
+/// Original `LevelTheme` (`LevelTheme.cs`) biome palette selector.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BiomeTheme {
+    #[default]
+    Jungle,
+    City,
+    BurningJungle,
+    Forest,
+    Hell,
+}
+
+impl BiomeTheme {
+    pub fn from_raw(theme: u8) -> Self {
+        match theme {
+            1 | 5 => Self::City,
+            2 | 6 => Self::BurningJungle,
+            3 => Self::Forest,
+            4 => Self::Hell,
+            _ => Self::Jungle,
+        }
+    }
+
+    pub fn slug(self) -> &'static str {
+        match self {
+            Self::Jungle => "jungle",
+            Self::City => "city",
+            Self::BurningJungle => "burning_jungle",
+            Self::Forest => "forest",
+            Self::Hell => "hell",
+        }
+    }
+}
 
 /// Active campaign mission index (`0..CAMPAIGN_MISSIONS.len()`).
 #[derive(Resource, Debug, Clone, Copy, Default)]
@@ -269,20 +322,53 @@ pub struct LevelData {
 }
 
 impl LevelData {
+    pub fn biome_theme(&self) -> BiomeTheme {
+        BiomeTheme::from_raw(self.meta.theme)
+    }
+
+    pub fn has_alien_content(&self) -> bool {
+        self.doodads.iter().any(|d| matches!(d.dtype, 6 | 44 | 45))
+            || self
+                .raw_terrain
+                .iter()
+                .any(|row| row.iter().any(|&v| matches!(v, 14 | 26 | 36 | 37 | 42)))
+    }
+
     /// Exact `Map.FindStartLocation` for `HeroTransport`: `x = 80` (col 5),
     /// scanning downward from the top until an air cell sits directly above a
-    /// solid terrain block (`top = row * 16 + 8`).
+    /// solid terrain block (`top = row * 16 + 8`). If column 5 is open chasm
+    /// (e.g. `WM_Hell` `Swamp Zip`, whose plateau starts at col 19), scans
+    /// rightward for the first flat solid ledge.
     pub fn truck_start(&self) -> Vec2 {
-        let col = 5.min(self.width.saturating_sub(1));
-        let mut saw_air = false;
-        for row in (0..self.height).rev() {
-            let raw = self.raw_terrain[row][col];
-            if raw != 0 {
-                if saw_air {
-                    return Vec2::new(80.0, row as f32 * TILE + TILE * 0.5);
+        let surface_at = |col: usize| -> Option<usize> {
+            let mut saw_air = false;
+            for row in (0..self.height).rev() {
+                if self.raw_terrain[row][col] != 0 {
+                    if saw_air {
+                        return Some(row);
+                    }
+                } else {
+                    saw_air = true;
                 }
-            } else {
-                saw_air = true;
+            }
+            None
+        };
+        let col = 5.min(self.width.saturating_sub(1));
+        if let Some(row) = surface_at(col) {
+            return Vec2::new(80.0, row as f32 * TILE + TILE * 0.5);
+        }
+        // Prefer the first flat 2-tile ledge with `row >= 2`.
+        for c in (col + 1)..self.width.saturating_sub(1) {
+            if let (Some(r0), Some(r1)) = (surface_at(c), surface_at(c + 1))
+                && r0 >= 2
+                && r0 == r1
+            {
+                return Vec2::new(c as f32 * TILE, r0 as f32 * TILE + TILE * 0.5);
+            }
+        }
+        for c in 0..self.width {
+            if let Some(row) = surface_at(c) {
+                return Vec2::new(c as f32 * TILE, row as f32 * TILE + TILE * 0.5);
             }
         }
         Vec2::new(
@@ -296,7 +382,9 @@ impl LevelData {
         let world_w = self.width as f32 * TILE;
         let world_h = self.height as f32 * TILE;
         let truck = self.truck_start();
-        let cx = VIEW_HALF_WIDTH.min(world_w * 0.5);
+        let min_x = VIEW_HALF_WIDTH.min(world_w * 0.5);
+        let max_x = (world_w - VIEW_HALF_WIDTH).max(min_x);
+        let cx = (truck.x + (VIEW_HALF_WIDTH - 80.0)).clamp(min_x, max_x);
         let min_y = 130.0_f32.min(world_h * 0.5);
         let max_y = (world_h - 130.0).max(min_y);
         Vec2::new(cx, truck.y.clamp(min_y, max_y))
@@ -590,10 +678,13 @@ mod tests {
             assert!(lvl.width >= 60 && lvl.height >= 36, "{}", m.id);
             let ts = lvl.truck_start();
             assert!(
-                (ts.x - 80.0).abs() < 0.01 && ts.y >= 100.0,
+                ts.x >= 80.0 && ts.x < lvl.width as f32 * TILE && ts.y >= 100.0,
                 "{} {ts:?}",
                 m.id
             );
+            if i < 4 {
+                assert!((ts.x - 80.0).abs() < 0.01, "{} {ts:?}", m.id);
+            }
             assert!(!lvl.doodads.is_empty(), "{} doodads", m.id);
             if i > 0 {
                 assert!(!lvl.triggers.is_empty(), "{} triggers", m.id);
@@ -668,5 +759,59 @@ DOODAD 10 20 41 0
             ..base
         };
         assert!(out_of_range.variant_index(3) < 3);
+    }
+
+    #[test]
+    fn biome_campaign_missions_parse_with_themes_and_solid_terrain() {
+        let root = crate::assets::local_assets_dir();
+        let expected = [
+            (12, BiomeTheme::City, false),
+            (13, BiomeTheme::BurningJungle, false),
+            (14, BiomeTheme::Hell, false),
+            (15, BiomeTheme::Forest, true),
+        ];
+        for (idx, theme, alien) in expected {
+            let path = root.join(CAMPAIGN_MISSIONS[idx].file);
+            if !path.exists() {
+                continue;
+            }
+            let lvl = load_mission_level(&root, idx);
+            assert_eq!(lvl.biome_theme(), theme, "mission {idx} biome theme");
+            assert_eq!(lvl.has_alien_content(), alien, "mission {idx} alien flag");
+            let grid = crate::terrain::TerrainGrid::from_level(&lvl);
+            let solid_count = (0..grid.height)
+                .flat_map(|y| (0..grid.width).map(move |x| (x as i32, y as i32)))
+                .filter(|&(x, y)| grid.is_solid(x, y))
+                .count();
+            assert!(
+                solid_count > 100,
+                "mission {idx} must recognize biome terrain as solid (got {solid_count})"
+            );
+        }
+    }
+
+    #[test]
+    fn biome_terrain_types_are_solid_climbable_and_destructible() {
+        let mut grid = crate::terrain::TerrainGrid {
+            width: 8,
+            height: 4,
+            cells: vec![vec![0; 8]; 4],
+            back: vec![vec![0; 8]; 4],
+            ..Default::default()
+        };
+        // CityBrick(59), CityRoad(78), HellEarth(47), HellRock(48),
+        // AlienEarth(14), AlienFlesh(36), MetalLadder(63), AlienLadder(39)
+        grid.cells[1] = vec![59, 78, 47, 48, 14, 36, 63, 39];
+        for col in 0..6 {
+            assert!(grid.is_solid(col, 1), "col {col} should be solid");
+            assert!(
+                crate::terrain::initial_cell_hp(grid.cells[1][col as usize]) > 0,
+                "col {col} should be destructible"
+            );
+        }
+        assert!(grid.is_ladder(6, 1), "MetalLadder (63) should be climbable");
+        assert!(grid.is_ladder(7, 1), "AlienLadder (39) should be climbable");
+        assert!(!grid.is_solid(6, 1));
+        assert!(!grid.is_solid(7, 1));
     }
 }

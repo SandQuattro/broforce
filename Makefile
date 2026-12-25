@@ -20,6 +20,7 @@ extract-all: ## Dump the complete original Broforce asset catalog (textures, aud
 extract-assets: ## Extract sprites, audio WAVs & WM_Intro levels locally from /Applications/Broforce.app (gitignored)
 	uv run --with UnityPy --with Pillow python3 scripts/extract_broforce_assets.py
 	uv run --with UnityPy --with Pillow python3 scripts/extract_level1_prefabs.py
+	uv run --with UnityPy --with Pillow python3 scripts/extract_biome_assets.py
 	uv run --with UnityPy python3 scripts/extract_campaigns.py
 	uv run --with UnityPy --with Pillow python3 scripts/extract_rambro_prefabs.py
 	uv run --with UnityPy --with Pillow python3 scripts/extract_bro_defs.py

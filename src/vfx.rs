@@ -2709,6 +2709,106 @@ pub fn update_vfx(
     }
 }
 
+/// Ambient biome atmosphere particles: rising glowing fire embers in
+/// `BurningJungle` and `Hell`, and drifting bioluminescent hive spores in
+/// Alien missions (zero particles in normal Jungle/City so `Level1a` stays crisp).
+#[allow(clippy::too_many_arguments)]
+pub fn update_biome_ambience(
+    mut commands: Commands,
+    time: Res<Time>,
+    level: Option<Res<crate::level::LevelData>>,
+    sprites: Option<Res<VfxSprites>>,
+    cutscene: Option<Res<CutsceneState>>,
+    fail: Option<Res<MissionFail>>,
+    cam_q: Query<&Transform, With<ParallaxCamera>>,
+    mut timer: Local<f32>,
+    mut rng: Local<u64>,
+    mut seq: Local<u32>,
+) {
+    if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
+        return;
+    }
+    let (Some(level), Some(sprites)) = (level, sprites) else {
+        return;
+    };
+    let theme = level.biome_theme();
+    let fiery = matches!(
+        theme,
+        crate::level::BiomeTheme::BurningJungle | crate::level::BiomeTheme::Hell
+    );
+    let alien = !fiery && level.has_alien_content();
+    if !fiery && !alien {
+        return;
+    }
+    let Ok(cam) = cam_q.single() else {
+        return;
+    };
+    let dt = time.delta_secs().clamp(0.0, MAX_DT);
+    *timer -= dt;
+    if *timer > 0.0 {
+        return;
+    }
+    *timer = if fiery { 0.10 } else { 0.18 };
+    if *rng == 0 {
+        *rng = 0xB10E_E4B3_9F11_7733;
+    }
+    let mut unit = || -> f32 {
+        *rng = rng
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        ((*rng >> 40) as f32) / ((1u32 << 24) as f32)
+    };
+    let cx = cam.translation.x;
+    let cy = cam.translation.y;
+    let x = cx + (unit() * 2.0 - 1.0) * VIEW_HALF_WIDTH;
+    let y = cy - 125.0 + unit() * 220.0;
+    let (img, color, size, vel, life) = if fiery {
+        let hot = unit() > 0.45;
+        (
+            if hot {
+                sprites.spark_fire_1.clone()
+            } else {
+                sprites.spark_fire_2.clone()
+            },
+            if theme == crate::level::BiomeTheme::Hell {
+                Color::srgba(1.0, 0.38, 0.15, 0.90)
+            } else {
+                Color::srgba(1.0, 0.65, 0.18, 0.85)
+            },
+            2.2 + unit() * 2.2,
+            Vec2::new(14.0 + unit() * 22.0, 18.0 + unit() * 26.0),
+            1.4 + unit() * 1.1,
+        )
+    } else {
+        (
+            sprites.spark_particle.clone(),
+            Color::srgba(0.45, 1.0, 0.38, 0.72),
+            2.0 + unit() * 1.8,
+            Vec2::new((unit() - 0.5) * 18.0, 10.0 + unit() * 14.0),
+            1.8 + unit() * 1.2,
+        )
+    };
+    commands.spawn((
+        Sprite {
+            image: img,
+            color,
+            custom_size: Some(Vec2::splat(size)),
+            ..default()
+        },
+        Transform::from_xyz(x, y, next_z(&mut seq, 2.4)),
+        AnimatedVfx {
+            frame_w: 8.0,
+            frame_h: 8.0,
+            start_frame: 0,
+            frames: 1,
+            frame_time: life,
+            delay: 0.0,
+            elapsed: 0.0,
+            vel,
+        },
+    ));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

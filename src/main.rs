@@ -79,7 +79,8 @@ use terrain::{
 use triggers::{TriggerRuntime, update_triggers};
 use vfx::{
     CameraShake, DistortionUniform, DistortionWaves, HitStop, VfxEvent, VfxSprites, spawn_vfx,
-    update_distortion_waves, update_hitstop, update_swaying_foliage, update_vfx,
+    update_biome_ambience, update_distortion_waves, update_hitstop, update_swaying_foliage,
+    update_vfx,
 };
 
 fn main() {
@@ -218,6 +219,7 @@ fn main() {
                         .chain(),
                     (
                         spawn_vfx,
+                        update_biome_ambience,
                         update_swaying_foliage,
                         update_vfx,
                         update_mission_fail,
@@ -358,7 +360,7 @@ fn setup(
     let level = load_mission_level(&root, campaign.index);
     menu_state.selected_mission = campaign.index;
     trigger_rt.reset(level.triggers.len());
-    let bg = L1Background::load(&root, &mut images);
+    let bg = L1Background::load_for_theme(&root, level.biome_theme(), &mut images);
     let terrain_art = L1TerrainSprites::load(&root, &mut images);
     let bro_id = std::env::var("BF_BRO")
         .ok()

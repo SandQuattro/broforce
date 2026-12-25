@@ -165,7 +165,7 @@ pub struct RestartAssets<'w> {
     pub collapses: ResMut<'w, crate::terrain::PendingBlockCollapse>,
     pub buffs: ResMut<'w, crate::player::ActiveSpecialBuffs>,
     pub hitstop: ResMut<'w, crate::vfx::HitStop>,
-    pub bg: Res<'w, L1Background>,
+    pub bg: ResMut<'w, L1Background>,
     pub terrain_art: Res<'w, L1TerrainSprites>,
     pub sprites: ResMut<'w, PlayerSprites>,
     pub hud_sprites: ResMut<'w, HudSprites>,
@@ -253,6 +253,8 @@ pub fn restart_level(
     };
     let root = local_assets_dir();
     *assets.level = load_mission_level(&root, assets.campaign.index);
+    *assets.bg =
+        L1Background::load_for_theme(&root, assets.level.biome_theme(), &mut assets.images);
     assets.triggers.reset(assets.level.triggers.len());
     let init_cam = assets.level.initial_camera();
     cam_tf.translation.x = init_cam.x;

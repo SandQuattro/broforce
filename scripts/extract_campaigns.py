@@ -635,29 +635,29 @@ def load_text_asset_bytes(name: str) -> bytes:
 
 def main() -> None:
     campaigns = [
-        ("WM_Intro(mouse)", ["level1a", "level1", "level2b", "level2"]),
+        ("WM_Intro(mouse)", {0: "level1a", 1: "level1", 2: "level2b", 3: "level2"}),
         (
             "WM_Mission1(mouse)",
-            ["level3b", "level_suicide", "level_trucks", "level_kopterboss"],
+            {0: "level3b", 1: "level_suicide", 2: "level_trucks", 3: "level_kopterboss"},
         ),
         (
             "WM_Mission2 (mouse)",
-            ["level_dogs", "level_propane", "level_scout", "level_mooklauncher"],
+            {0: "level_dogs", 1: "level_propane", 2: "level_scout", 3: "level_mooklauncher"},
         ),
+        ("WM_City1(mouse)", {0: "level_city1"}),
+        ("WM_Bombardment(mouse)", {0: "level_burning1"}),
+        ("WM_Hell", {2: "level_hell1"}),
+        ("WM_AlienMission4(mouse)", {1: "level_alien1"}),
     ]
-    for camp_name, slug_overrides in campaigns:
+    for camp_name, slug_map in campaigns:
         raw = load_text_asset_bytes(camp_name)
         camp = load_campaign(raw)
         print(
             f"Parsed {camp['name']!r}: {len(camp['levels'])} levels "
             f"({camp['bytes_read']}/{camp['bytes_total']} bytes)"
         )
-        for idx, lvl in enumerate(camp["levels"]):
-            slug = (
-                slug_overrides[idx]
-                if idx < len(slug_overrides)
-                else lvl["name"].lower().replace(" ", "_")
-            )
+        for idx, slug in slug_map.items():
+            lvl = camp["levels"][idx]
             # Keep `level1a.full` intact (verified by `verify_level1a.py`), and write
             # all other missions to `assets/local/levels/<slug>.full`!
             out_path = OUT / "levels" / f"{slug}.full"
@@ -669,7 +669,7 @@ def main() -> None:
                     d_counts[d["type"]] = d_counts.get(d["type"], 0) + 1
             ent_trigs = sum(1 for d in lvl["doodads"] if d["trigger"] is not None)
             print(
-                f"  [{idx}] {lvl['name']:18s} -> {slug:16s} {lvl['width']}x{lvl['height']} "
+                f"  [{idx}] {lvl['name']:22s} -> {slug:16s} {lvl['width']}x{lvl['height']} "
                 f"theme={lvl['theme']} spawn_mode={lvl['hero_spawn_mode']} "
                 f"probs={lvl['probs']} triggers={len(lvl['triggers'])}+{ent_trigs}ent"
             )
