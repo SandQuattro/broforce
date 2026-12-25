@@ -114,6 +114,7 @@ pub fn update_bullets(
             &mut Transform,
             &mut Sprite,
             Option<&mut DreddSeekingState>,
+            Option<&mut super::bros::macbrover::SachelPackSticky>,
         )>,
         Query<&Transform, Or<(With<crate::doodads::Mook>, With<crate::doodads::PureEvil>)>>,
         Query<(&Transform, Option<&PlayerLife>), With<Player>>,
@@ -134,7 +135,24 @@ pub fn update_bullets(
         .iter()
         .find(|(_, life)| life.is_none_or(|l| !l.dead))
         .map(|(tf, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y - 6.5));
-    for (entity, mut bullet, mut transform, mut sprite, mut dredd_seek) in &mut set.p0() {
+    for (entity, mut bullet, mut transform, mut sprite, mut dredd_seek, mut sachel) in &mut set.p0()
+    {
+        if let Some(sticky) = sachel.as_deref_mut() {
+            super::bros::macbrover::step_sachel_pack_bullet(
+                &mut commands,
+                entity,
+                &mut bullet,
+                sticky,
+                &mut transform,
+                &mut sprite,
+                &grid,
+                &mut booms,
+                &mut sfx,
+                &mut vfx,
+                dt,
+            );
+            continue;
+        }
         bullet.life -= dt;
         bullet.anim_time += dt;
         if bullet.hit_cooldown > 0.0 {
@@ -278,8 +296,8 @@ pub fn update_bullets(
                 let mut nx = next.x;
                 let mut ny = next.y;
                 if collides_solid_centered(&grid, Vec2::new(nx, prev.y), half) {
-                    if matches!(def.class, "SachelPack" | "GrenadeStickyPrimary") {
-                        // Sticky dynamite/grenade clings to walls!
+                    if def.class == "GrenadeStickyPrimary" {
+                        // Sticky grenade clings to walls!
                         bullet.vel = Vec2::ZERO;
                     } else {
                         bullet.vel.x = -bullet.vel.x * def.bounce_x;
@@ -287,9 +305,7 @@ pub fn update_bullets(
                     nx = prev.x;
                 }
                 if collides_solid_centered(&grid, Vec2::new(nx, ny), half) {
-                    if matches!(def.class, "SachelPack" | "GrenadeStickyPrimary")
-                        && (bullet.vel.y > 0.0 || def.class == "GrenadeStickyPrimary")
-                    {
+                    if def.class == "GrenadeStickyPrimary" {
                         // Sticks to ceiling/floor!
                         bullet.vel = Vec2::ZERO;
                     } else {

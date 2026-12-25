@@ -12,7 +12,7 @@ use crate::terrain::{
 };
 use crate::vfx::{VfxEvent, emit_vfx};
 
-use super::bros::{anderbro, ash, brade, brobocop, brominator, dredd, indiana};
+use super::bros::{anderbro, ash, brade, brobocop, brominator, dredd, indiana, macbrover};
 use super::movement::*;
 use super::specials::execute_special_release;
 use super::weapons::*;
@@ -262,6 +262,17 @@ pub fn update_player(
                 &sprites,
                 &mut fb,
                 &mut rng,
+                pos,
+            );
+        } else if def.id == 5 {
+            macbrover::throw_turkey_special(
+                &mut commands,
+                &mut player,
+                &def,
+                &sprites,
+                &grid,
+                &input,
+                &mut fb,
                 pos,
             );
         } else if def.id == 6 {
@@ -965,6 +976,20 @@ pub fn update_player(
 
             if def.id == 6 {
                 brade::start_katana_slash(&mut commands, &mut player, &mut grid, &mut fb, new_pos);
+                continue;
+            }
+
+            if def.id == 5 {
+                macbrover::fire_dynamite(
+                    &mut commands,
+                    &mut player,
+                    &def,
+                    &sprites,
+                    &grid,
+                    &input,
+                    &mut fb,
+                    new_pos,
+                );
                 continue;
             }
 

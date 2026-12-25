@@ -232,29 +232,27 @@ pub fn update_special_retriggers(
         return;
     }
     if def_id == 5 {
-        let turkeys: Vec<(Entity, Vec2, f32, i32)> = set
+        let turkeys: Vec<(Entity, Vec2)> = set
             .p1()
             .iter()
             .filter(|(_, g, _)| g.def.class == "SachelPackTurkey")
-            .map(|(e, g, tf)| {
-                (
-                    e,
-                    tf.translation.truncate(),
-                    g.def.range.max(80.0),
-                    g.def.damage.max(35),
-                )
-            })
+            .map(|(e, _, tf)| (e, tf.translation.truncate()))
             .collect();
         if !turkeys.is_empty() {
-            for (e, pos, radius, damage) in turkeys {
-                booms.write(Explosion {
+            for (e, pos) in turkeys {
+                super::bros::macbrover::detonate_turkey(
+                    &mut commands,
+                    &mut booms,
+                    &mut sfx,
+                    &mut vfx,
                     pos,
-                    radius,
-                    damage,
-                });
+                );
                 commands.entity(e).try_despawn();
             }
-            emit_sfx(&mut sfx, Sfx::Explosion);
+            if let Ok((mut player, _, _)) = set.p0().single_mut() {
+                player.gun_frame = 3;
+                player.gun_counter = 0.0;
+            }
             b.retriggered_this_frame = true;
         }
     } else if def_id == 9 {
@@ -721,7 +719,7 @@ pub fn update_teleport_fx(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_grenades(
     mut commands: Commands,
     time: Res<Time>,
@@ -732,15 +730,39 @@ pub fn update_grenades(
     mut stuns: MessageWriter<FlashStun>,
     mut freezes: Option<MessageWriter<FreezePulse>>,
     mut flash: Option<ResMut<crate::flow::ScreenFlash>>,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     sprites: Option<Res<PlayerSprites>>,
-    mut q: Query<(Entity, &mut Grenade, &mut Transform, &mut Sprite)>,
+    mut q: Query<(
+        Entity,
+        &mut Grenade,
+        &mut Transform,
+        &mut Sprite,
+        Option<&mut super::bros::macbrover::TurkeyLure>,
+    )>,
 ) {
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;
     }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
     let world = grid.world_size();
-    for (entity, mut g, mut tf, mut sprite) in &mut q {
+    for (entity, mut g, mut tf, mut sprite, mut turkey) in &mut q {
+        if let Some(lure) = turkey.as_deref_mut() {
+            super::bros::macbrover::step_turkey_grenade(
+                &mut commands,
+                entity,
+                &mut g,
+                lure,
+                &mut tf,
+                &mut sprite,
+                &grid,
+                &mut booms,
+                &mut sfx,
+                &mut vfx,
+                dt,
+            );
+            continue;
+        }
         let def = g.def;
         let prev = tf.translation.truncate();
         let mut next = prev;

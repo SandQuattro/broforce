@@ -58,7 +58,7 @@ const SAVEME_INTERVAL: f32 = 1.5;
 const SAVEME_POP_TIME: f32 = 0.6;
 
 /// Extra sprite handles for gameplay doodads not covered by the terrain set.
-#[derive(Resource, Clone)]
+#[derive(Resource, Clone, Default)]
 pub struct DoodadSprites {
     pub satan: Handle<Image>,
     pub mook_body: Handle<Image>,
@@ -208,6 +208,7 @@ pub struct MookExtra {
     pub burn_vfx: f32,
     pub was_grounded: bool,
     pub fall_start_y: f32,
+    pub attracted: bool,
 }
 
 /// Physics corpse launched away from fatal bullets/explosions; bounces off
@@ -860,7 +861,20 @@ pub fn resolve_doodad_hits(
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut booms: MessageWriter<crate::player::Explosion>,
     mut noisy_booms: Option<ResMut<Messages<crate::player::NoisyExplosion>>>,
-    mut bullets: Query<(Entity, &Transform, &mut crate::player::Bullet)>,
+    mut bullets: Query<
+        (
+            Entity,
+            &mut Transform,
+            &mut crate::player::Bullet,
+            Option<&mut crate::player::SachelPackSticky>,
+        ),
+        (
+            Without<Player>,
+            Without<Cage>,
+            Without<Mook>,
+            Without<PureEvil>,
+        ),
+    >,
     player_q: Query<(&Transform, Option<&PlayerIntro>, Option<&PlayerLife>), With<Player>>,
     mut cages: Query<
         (Entity, &mut Cage, &Transform, &mut Visibility),
@@ -907,7 +921,76 @@ pub fn resolve_doodad_hits(
         }
     }
 
-    for (bullet_entity, bullet_tf, mut bullet) in &mut bullets {
+    for (bullet_entity, mut bullet_tf, mut bullet, mut sachel) in &mut bullets {
+        if let Some(sticky) = sachel.as_deref_mut() {
+            // `SachelPack`: either rides on its stuck Mook (`HitWalls` transform
+            // follow + detach on death) or tries to stick to a living Mook in
+            // flight (`TryStickToUnit` -> `StickToUnit` panic/alert), never
+            // instant-killing on contact before its 1.0 s fuse expires.
+            if let Some(me) = sticky.stuck_unit {
+                if let Ok((_, mook, mtf, _)) = mooks.get(me)
+                    && mook.alive
+                {
+                    let mpos = mtf.translation.truncate();
+                    let sign = if mook.facing < 0.0 { -1.0 } else { 1.0 };
+                    bullet_tf.translation.x = mpos.x + sticky.stuck_local_offset.x * sign;
+                    bullet_tf.translation.y = mpos.y + sticky.stuck_local_offset.y;
+                    bullet.vel = mook.vel;
+                } else {
+                    sticky.stuck_unit = None;
+                    sticky.sticky_to_units = false;
+                }
+                continue;
+            }
+            if sticky.sticky_to_units {
+                let p = bullet_tf.translation.truncate();
+                let samples = bullet_sweep_samples(
+                    grid.as_deref(),
+                    p,
+                    p + bullet.vel * dt,
+                    Vec2::splat(2.0),
+                    true,
+                );
+                let throw_vx = bullet.vel.x;
+                'sachel_scan: for &sp in &samples {
+                    for (entity, mook, tf, mut extra) in &mut mooks {
+                        if !mook.alive {
+                            continue;
+                        }
+                        let mpos = tf.translation.truncate();
+                        if rect_contains(mpos - Vec2::new(0.0, 2.0), Vec2::new(10.0, 12.0), sp) {
+                            let sign = if mook.facing < 0.0 { -1.0 } else { 1.0 };
+                            sticky.stuck_unit = Some(entity);
+                            sticky.stuck_local_offset = Vec2::new(
+                                ((sp.x - mpos.x) * sign).clamp(-6.0, 6.0),
+                                (sp.y - mpos.y).clamp(-8.0, 10.0),
+                            );
+                            bullet_tf.translation.x = mpos.x + sticky.stuck_local_offset.x * sign;
+                            bullet_tf.translation.y = mpos.y + sticky.stuck_local_offset.y;
+                            bullet.vel = Vec2::ZERO;
+                            if let Some(ex) = extra.as_deref_mut() {
+                                ex.panic = ex.panic.max(bullet.life + 0.25);
+                                ex.panic_dir = if throw_vx.abs() > 1.0 {
+                                    throw_vx.signum()
+                                } else {
+                                    mook.facing
+                                };
+                            }
+                            emit_sfx(&mut sfx, Sfx::TileBreakWood);
+                            emit_sfx(&mut sfx, Sfx::MookAlert);
+                            emit_vfx(
+                                &mut vfx,
+                                VfxEvent::AlertBubble {
+                                    pos: mpos + Vec2::new(0.0, 14.0),
+                                },
+                            );
+                            break 'sachel_scan;
+                        }
+                    }
+                }
+            }
+            continue;
+        }
         if bullet.hit_cooldown > 0.0 {
             continue;
         }
@@ -1456,7 +1539,10 @@ pub fn update_mooks(
     clock: EnemyClock,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
-    player_q: Query<(&Transform, Option<&PlayerIntro>, Option<&PlayerLife>), With<Player>>,
+    player_q: Query<
+        (&Transform, Option<&PlayerIntro>, Option<&PlayerLife>),
+        (With<Player>, Without<crate::player::TurkeyLure>),
+    >,
     decoy_q: Query<
         &Transform,
         (
@@ -1465,6 +1551,18 @@ pub fn update_mooks(
             Without<Mook>,
             Without<MookGun>,
             Without<MookParachute>,
+            Without<crate::player::TurkeyLure>,
+        ),
+    >,
+    turkey_q: Query<
+        &Transform,
+        (
+            With<crate::player::TurkeyLure>,
+            Without<Player>,
+            Without<Mook>,
+            Without<MookGun>,
+            Without<MookParachute>,
+            Without<crate::player::HologramDecoy>,
         ),
     >,
     mut mook_q: Query<
@@ -1480,6 +1578,7 @@ pub fn update_mooks(
             Without<MookGun>,
             Without<MookParachute>,
             Without<Player>,
+            Without<crate::player::TurkeyLure>,
         ),
     >,
     mut gun_q: Query<
@@ -1489,6 +1588,7 @@ pub fn update_mooks(
             Without<Mook>,
             Without<MookParachute>,
             Without<Player>,
+            Without<crate::player::TurkeyLure>,
         ),
     >,
     mut para_q: Query<
@@ -1499,6 +1599,7 @@ pub fn update_mooks(
             Without<MookGun>,
             Without<Player>,
             Without<crate::player::HologramDecoy>,
+            Without<crate::player::TurkeyLure>,
         ),
     >,
     mut booms: Option<ResMut<Messages<crate::player::Explosion>>>,
@@ -1529,6 +1630,10 @@ pub fn update_mooks(
     for tf in &decoy_q {
         targets.push(feet_of(tf, SPRITE_OFFSET_Y));
     }
+    let turkeys: Vec<Vec2> = turkey_q
+        .iter()
+        .map(|tf| tf.translation.truncate())
+        .collect();
 
     // Collect currently burning Mook positions for `Mook.BurnOthers` fire spread.
     let burning_positions: Vec<(Entity, Vec2)> = mook_q
@@ -1620,9 +1725,30 @@ pub fn update_mooks(
             sprite.color = Color::WHITE;
         }
 
+        // `SachelPackTurkey` (`Map.AttractMooks(X, Y, 200f, 100f)`): Mooks within
+        // 200×100 px enter `MentalState.Attracted`, forget the hero, do not shoot,
+        // and walk straight up to the delicious turkey decoy!
+        let attracted_turkey = if stunned || panicking || burning {
+            None
+        } else {
+            turkeys
+                .iter()
+                .copied()
+                .filter(|t| {
+                    (t.x - pos.x).abs() <= crate::player::bros::macbrover::TURKEY_ATTRACT_X + 8.0
+                        && (t.y - (pos.y + 8.0)).abs()
+                            <= crate::player::bros::macbrover::TURKEY_ATTRACT_Y + 8.0
+                })
+                .min_by(|a, b| {
+                    a.distance_squared(pos)
+                        .partial_cmp(&b.distance_squared(pos))
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                })
+        };
+
         // Hologram decoys and the hero are equally valid alert targets when
-        // within range and unobstructed by solid terrain.
-        let target = if stunned || panicking || burning {
+        // within range and unobstructed by solid terrain (superseded by turkey lure).
+        let target = if stunned || panicking || burning || attracted_turkey.is_some() {
             None
         } else {
             let eye = pos + Vec2::new(0.0, 10.0);
@@ -1703,7 +1829,30 @@ pub fn update_mooks(
                 dir = ex.panic_dir;
                 mook.facing = dir.signum();
             }
+        } else if let Some(tpos) = attracted_turkey {
+            if let Some(ex) = extra.as_deref_mut()
+                && !ex.attracted
+            {
+                ex.attracted = true;
+                emit_sfx(&mut sfx, Sfx::MookAlert);
+                emit_vfx(
+                    &mut vfx,
+                    VfxEvent::AlertBubble {
+                        pos: pos + Vec2::new(0.0, 28.0),
+                    },
+                );
+            }
+            let tdx = tpos.x - pos.x;
+            if tdx.abs() > 2.0 {
+                mook.facing = tdx.signum();
+            }
+            if tdx.abs() > 10.0 {
+                dir = mook.facing;
+            }
         } else if alert {
+            if let Some(ex) = extra.as_deref_mut() {
+                ex.attracted = false;
+            }
             if dx.abs() > 2.0 {
                 mook.facing = dx.signum();
             }
@@ -1711,6 +1860,9 @@ pub fn update_mooks(
                 dir = mook.facing;
             }
         } else {
+            if let Some(ex) = extra.as_deref_mut() {
+                ex.attracted = false;
+            }
             if (pos.x - mook.home_x).abs() > 32.0 {
                 mook.patrol_dir = (mook.home_x - pos.x).signum();
             }

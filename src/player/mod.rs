@@ -111,6 +111,7 @@ pub use bros::brobocop::BrobocopTargetVisual;
 pub use bros::brobocop::{BrobocopTargeting, update_brobocop_targeting};
 pub use bros::dredd::{DreddSeekingState, RemoteRocketState};
 pub use bros::indiana::{IndianaWhipVisual, WhipPhase};
+pub use bros::macbrover::{SachelPackSticky, TurkeyLure};
 pub use specials::{
     BarrelExplosion, BroSpecialKind, Explosion, FlashStun, FreezePulse, HologramDecoy,
     NoisyExplosion, special_kind, update_barrel_explosions, update_delay_explosions,

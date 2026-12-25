@@ -3205,3 +3205,487 @@ fn anderbro_4way_airdash_blasts_wall_and_down_slam_triggers_superhero_landing() 
         "Down Air-Dash landing grants 0.33 s downSlamInvulnerabilityTime"
     );
 }
+
+#[test]
+fn macbrover_dynamite_arcs_duck_lobs_sticks_to_wall_and_unsticks_when_wall_breaks() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[5]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.add_message::<Explosion>();
+    app.add_systems(Update, update_bullets.after(update_player));
+
+    // 1) Standing throw: exact `McBrover.UseFire` arc (`vx = 100`, `vy = 100`, `life = 1.0`).
+    for i in 0..4 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+    let (standing_vel, standing_life) = {
+        let mut q = app.world_mut().query::<(&Bullet, &SachelPackSticky)>();
+        let (b, s) = q
+            .iter(app.world())
+            .next()
+            .expect("standing dynamite spawned");
+        assert!(s.sticky_to_units && !s.is_wall_stuck());
+        (b.vel, b.life)
+    };
+    assert!(
+        (standing_vel.x - 100.0).abs() < 1.0 && standing_vel.y > 75.0 && standing_vel.y <= 100.0,
+        "standing SachelPack throws at ~(100, 100) then falls under 600 px/s^2 gravity, got {standing_vel:?}"
+    );
+    assert!((standing_life - 1.0).abs() < 0.05);
+
+    // Clear projectile and reset fire cooldown for ducking short-lob check.
+    let old: Vec<Entity> = app
+        .world_mut()
+        .query_filtered::<Entity, With<Bullet>>()
+        .iter(app.world())
+        .collect();
+    for e in old {
+        app.world_mut().despawn(e);
+    }
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut().get_mut::<Player>(pe).unwrap().fire_counter = 0.0;
+    app.world_mut().get_mut::<Player>(pe).unwrap().was_fire = false;
+
+    // 2) Ducking short-lob (`down && grounded && ducking`): `(vx * 0.5, 70)`.
+    step_app(
+        &mut app,
+        PlayerInput {
+            move_y: -1.0,
+            ..Default::default()
+        },
+    );
+    for i in 0..4 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                move_y: -1.0,
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+    let duck_vel = app
+        .world_mut()
+        .query::<&Bullet>()
+        .iter(app.world())
+        .next()
+        .expect("ducking dynamite spawned")
+        .vel;
+    assert!(
+        (duck_vel.x - 50.0).abs() < 1.0 && duck_vel.y > 45.0 && duck_vel.y <= 70.0,
+        "ducking SachelPack short-lobs at ~(50, 70), got {duck_vel:?}"
+    );
+
+    // 3) Point-blank wall stick (`CheckSpawnPoint`): place a solid wall 1 tile to the right.
+    let old: Vec<Entity> = app
+        .world_mut()
+        .query_filtered::<Entity, With<Bullet>>()
+        .iter(app.world())
+        .collect();
+    for e in old {
+        app.world_mut().despawn(e);
+    }
+    {
+        let mut p = app.world_mut().get_mut::<Player>(pe).unwrap();
+        p.fire_counter = 0.0;
+        p.was_fire = false;
+        p.facing = 1.0;
+        p.ducking = false;
+    }
+    {
+        let mut tf = app.world_mut().get_mut::<Transform>(pe).unwrap();
+        tf.translation.x = 4.0 * TILE;
+        tf.translation.y = 8.0 + SPRITE_OFFSET_Y;
+    }
+    {
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        grid.cells[1][5] = 1;
+        grid.cells[2][5] = 1;
+    }
+    for i in 0..4 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+    let (stick_entity, stuck_y) = {
+        let mut q = app
+            .world_mut()
+            .query::<(Entity, &Bullet, &SachelPackSticky, &Transform)>();
+        let (e, b, s, tf) = q.iter(app.world()).next().expect("wall-stuck dynamite");
+        assert!(
+            s.stuck_right && !s.sticky_to_units && b.vel == Vec2::ZERO,
+            "SachelPack sticks right onto adjacent wall ({s:?}, vel={:?})",
+            b.vel
+        );
+        (e, tf.translation.y)
+    };
+
+    // 4) Destroying the wall tile unsticks the dynamite so gravity pulls it down.
+    {
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        grid.cells[1][5] = 0;
+        grid.cells[2][5] = 0;
+    }
+    for _ in 0..5 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    let s_after = *app
+        .world()
+        .get::<SachelPackSticky>(stick_entity)
+        .expect("dynamite still ticking after wall removed");
+    let y_after = app
+        .world()
+        .get::<Transform>(stick_entity)
+        .unwrap()
+        .translation
+        .y;
+    assert!(
+        !s_after.is_wall_stuck() && y_after < stuck_y,
+        "destroying wall unsticks SachelPack and lets it fall ({s_after:?}, y {stuck_y} -> {y_after})"
+    );
+
+    // 5) Fuse expiry detonates in 28 px / 25 dmg blast + spawns ground FirePatch.
+    for _ in 0..70 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    assert_eq!(
+        app.world_mut()
+            .query::<&SachelPackSticky>()
+            .iter(app.world())
+            .count(),
+        0,
+        "dynamite detonated after 1.0 s fuse"
+    );
+    assert!(
+        app.world_mut()
+            .query::<&crate::doodads::FirePatch>()
+            .iter(app.world())
+            .count()
+            >= 1,
+        "SachelPack detonation sets ground alight with FirePatch"
+    );
+}
+
+#[test]
+fn macbrover_dynamite_sticks_to_mook_panics_follows_and_detonates() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[5]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.insert_resource(crate::DoodadSprites::default());
+    app.insert_resource(crate::terrain::TerrainDirty::default());
+    app.add_message::<Explosion>();
+    app.add_message::<crate::vfx::VfxEvent>();
+    app.add_systems(
+        Update,
+        (
+            update_bullets.after(update_player),
+            crate::doodads::update_mooks.after(update_bullets),
+            crate::doodads::resolve_doodad_hits.after(crate::doodads::update_mooks),
+            crate::doodads::apply_explosions.after(crate::doodads::resolve_doodad_hits),
+        ),
+    );
+
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    {
+        let mut tf = app.world_mut().get_mut::<Transform>(pe).unwrap();
+        tf.translation.x = 4.0 * TILE;
+        tf.translation.y = 8.0 + SPRITE_OFFSET_Y;
+    }
+
+    // Spawn a living Mook ~28 px ahead of MacBrover.
+    let gun_e = app
+        .world_mut()
+        .spawn((
+            Sprite::default(),
+            Transform::default(),
+            crate::doodads::MookGun,
+        ))
+        .id();
+    let mook_start_x = 4.0 * TILE + 26.0;
+    let mook_e = app
+        .world_mut()
+        .spawn((
+            crate::doodads::Mook {
+                alive: true,
+                vel: Vec2::ZERO,
+                facing: -1.0,
+                grounded: true,
+                home_x: mook_start_x,
+                patrol_dir: -1.0,
+                frame: 0,
+                frame_counter: 0.0,
+                fire_timer: 1.0,
+                fire_anim: 0.0,
+                gun_frame: 0,
+                gun: gun_e,
+                stun: 0.0,
+            },
+            crate::doodads::MookExtra {
+                hp: 1,
+                was_grounded: true,
+                fall_start_y: 8.0,
+                ..Default::default()
+            },
+            Sprite::default(),
+            Transform::from_xyz(mook_start_x, 8.0 + SPRITE_OFFSET_Y, 0.0),
+        ))
+        .id();
+
+    for i in 0..4 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: i == 0,
+                ..Default::default()
+            },
+        );
+    }
+
+    let mut stuck_at_step = None;
+    for step in 0..25 {
+        step_app(&mut app, PlayerInput::default());
+        if let Some(s) = app
+            .world_mut()
+            .query::<&SachelPackSticky>()
+            .iter(app.world())
+            .next()
+            && s.stuck_unit == Some(mook_e)
+        {
+            stuck_at_step = Some(step);
+            break;
+        }
+    }
+    assert!(
+        stuck_at_step.is_some(),
+        "SachelPack sticks to living Mook in flight instead of instant-killing on contact"
+    );
+    assert!(
+        app.world()
+            .get::<crate::doodads::Mook>(mook_e)
+            .unwrap()
+            .alive,
+        "Mook stays alive while lit dynamite is stuck to it"
+    );
+    assert!(
+        app.world()
+            .get::<crate::doodads::MookExtra>(mook_e)
+            .unwrap()
+            .panic
+            > 0.5,
+        "stuck SachelPack makes Mook panic (`SachelPack.StickToUnit`)"
+    );
+
+    // Let panicking Mook sprint for 22 ticks and confirm dynamite rides along.
+    for _ in 0..22 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    let mook_pos = app
+        .world()
+        .get::<Transform>(mook_e)
+        .unwrap()
+        .translation
+        .truncate();
+    let dyn_pos = app
+        .world_mut()
+        .query_filtered::<&Transform, With<SachelPackSticky>>()
+        .iter(app.world())
+        .next()
+        .expect("dynamite still riding on panicking Mook")
+        .translation
+        .truncate();
+    assert!(
+        (mook_pos.x - mook_start_x).abs() > 8.0,
+        "panicking Mook sprints away with lit dynamite ({mook_start_x} -> {})",
+        mook_pos.x
+    );
+    assert!(
+        dyn_pos.distance(mook_pos) < 14.0,
+        "stuck SachelPack tracks Mook position (mook={mook_pos:?}, dyn={dyn_pos:?})"
+    );
+
+    // Let fuse expire -> blast kills the Mook!
+    for _ in 0..65 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    assert!(
+        app.world().get::<crate::doodads::Mook>(mook_e).is_none(),
+        "stuck SachelPack detonates on fuse expiry and kills the Mook"
+    );
+}
+
+#[test]
+fn macbrover_turkey_special_throws_instantly_lures_mooks_and_detonates_at_zero_ammo() {
+    let mut app = flat_test_app();
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[5]));
+    app.insert_resource(ActiveSpecialBuffs::default());
+    app.insert_resource(crate::DoodadSprites::default());
+    app.insert_resource(crate::flow::ScreenFlash::default());
+    app.add_message::<Explosion>();
+    app.add_message::<FlashStun>();
+    app.add_message::<FreezePulse>();
+    app.add_message::<crate::vfx::VfxEvent>();
+    app.add_systems(
+        Update,
+        (
+            update_special_retriggers.before(update_player),
+            update_grenades.after(update_player),
+            crate::doodads::update_mooks.after(update_grenades),
+        ),
+    );
+
+    let pe = app
+        .world_mut()
+        .query_filtered::<Entity, With<Player>>()
+        .single(app.world())
+        .unwrap();
+    app.world_mut().get_mut::<Player>(pe).unwrap().special_ammo = 1;
+    {
+        let mut tf = app.world_mut().get_mut::<Transform>(pe).unwrap();
+        tf.translation.x = 3.0 * TILE;
+        tf.translation.y = 8.0 + SPRITE_OFFSET_Y;
+    }
+
+    // 1) Instant `PressSpecial()`: turkey spawns on the VERY FIRST frame with `life ~ 6.0 s`.
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        app.world().get::<Player>(pe).unwrap().special_ammo,
+        0,
+        "throwing turkey spends 1 special ammo (now 0)"
+    );
+    let (turkey_e, turkey_life) = {
+        let mut q = app.world_mut().query::<(Entity, &Grenade, &TurkeyLure)>();
+        let (e, g, _) = q
+            .iter(app.world())
+            .next()
+            .expect("SachelPackTurkey spawns immediately on PressSpecial without windup");
+        (e, g.life)
+    };
+    assert!(
+        (turkey_life - 6.0).abs() < 0.1,
+        "SachelPackTurkey uses serialized 6.0 s fuse, got {turkey_life}"
+    );
+
+    // 2) Spawn a Mook 120 px away (within 200x100 `Map.AttractMooks` range):
+    // Mook enters `Attracted` state, walks straight toward the turkey, and fires 0 bullets.
+    let gun_e = app
+        .world_mut()
+        .spawn((
+            Sprite::default(),
+            Transform::default(),
+            crate::doodads::MookGun,
+        ))
+        .id();
+    let mook_start_x = 12.0 * TILE;
+    let mook_e = app
+        .world_mut()
+        .spawn((
+            crate::doodads::Mook {
+                alive: true,
+                vel: Vec2::ZERO,
+                facing: 1.0,
+                grounded: true,
+                home_x: mook_start_x,
+                patrol_dir: 1.0,
+                frame: 0,
+                frame_counter: 0.0,
+                fire_timer: 0.05,
+                fire_anim: 0.0,
+                gun_frame: 0,
+                gun: gun_e,
+                stun: 0.0,
+            },
+            crate::doodads::MookExtra {
+                hp: 1,
+                was_grounded: true,
+                fall_start_y: 8.0,
+                ..Default::default()
+            },
+            Sprite::default(),
+            Transform::from_xyz(mook_start_x, 8.0 + SPRITE_OFFSET_Y, 0.0),
+        ))
+        .id();
+
+    for _ in 0..45 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    let mook_x = app.world().get::<Transform>(mook_e).unwrap().translation.x;
+    let turkey_x = app
+        .world()
+        .get::<Transform>(turkey_e)
+        .unwrap()
+        .translation
+        .x;
+    assert!(
+        app.world()
+            .get::<crate::doodads::MookExtra>(mook_e)
+            .unwrap()
+            .attracted,
+        "Mook within 200x100 px is attracted to SachelPackTurkey"
+    );
+    assert!(
+        (mook_x - turkey_x).abs() < (mook_start_x - turkey_x).abs() - 16.0,
+        "attracted Mook walks toward the turkey ({mook_start_x} -> {mook_x}, turkey={turkey_x})"
+    );
+    assert_eq!(
+        app.world_mut()
+            .query::<&crate::doodads::EnemyBullet>()
+            .iter(app.world())
+            .count(),
+        0,
+        "attracted Mook forgets hero and does not shoot at the turkey"
+    );
+
+    // 3) 2nd Special press detonates the turkey IMMEDIATELY even when `special_ammo == 0`!
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        app.world_mut()
+            .query::<&TurkeyLure>()
+            .iter(app.world())
+            .count(),
+        0,
+        "2nd Special detonates SachelPackTurkey immediately even at 0 special ammo"
+    );
+    assert_eq!(app.world().get::<Player>(pe).unwrap().special_ammo, 0);
+    assert!(
+        app.world_mut()
+            .query::<&crate::doodads::FirePatch>()
+            .iter(app.world())
+            .count()
+            >= 3,
+        "SachelPackTurkey massive blast ignites ground FirePatches"
+    );
+}
