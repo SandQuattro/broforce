@@ -7484,6 +7484,7 @@ fn clear_modes_resets_late_roster_state() {
     use crate::player::bros::broheart::{BroheartState, ThrowStance};
     use crate::player::bros::brolander::BrolanderState;
     use crate::player::bros::bronan::{BronanState, SlamPhase, SmashState};
+    use crate::player::bros::ripbro::RipbroState;
     use crate::player::bros::the_brode::{PalmPhase, TheBrodeState};
     use crate::player::bros::xebro::XebroState;
 
@@ -7692,10 +7693,16 @@ fn clear_modes_resets_late_roster_state() {
             idle_spark_counter: 0.3,
             shock_bullet_clear: Some(Vec2::new(80.0, 20.0)),
         },
+        ripbro: RipbroState {
+            special_frame: Some(4),
+            special_counter: 0.02,
+            ammo_delay: 0.15,
+        },
         ..Default::default()
     };
     buffs.clear_modes();
     assert_eq!(buffs.bronan, BronanState::default());
+    assert_eq!(buffs.ripbro, RipbroState::default());
     assert_eq!(buffs.the_brode, TheBrodeState::default());
     assert_eq!(buffs.broheart, BroheartState::default());
     assert_eq!(buffs.broden, BrodenState::default());
@@ -9213,5 +9220,210 @@ fn broden_double_down_teleports_behind_the_nearest_mook() {
             TERRAIN_HALF
         ),
         "Broden teleport against solid wall must leave hero outside solid terrain (feet={wall_feet:?})"
+    );
+}
+
+#[test]
+fn flame_wall_floods_one_side_and_stops_at_solid_cells() {
+    let mut app = bro_app(18);
+    run_for(&mut app, 0.1, PlayerInput::default());
+    let (origin, _, _) = player_state(&mut app);
+
+    // Build a full-height solid wall at column 13 (x = 208).
+    {
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        for row in 1..grid.height {
+            grid.cells[row][13] = 2;
+        }
+        let hp = TerrainHealth::from_grid(&grid);
+        app.insert_resource(hp);
+    }
+
+    let mook_behind_origin = spawn_mook(&mut app, Vec2::new(origin.x - 40.0, 8.0), 1);
+    let mook_near_right = spawn_mook(&mut app, Vec2::new(origin.x + 40.0, 8.0), 1);
+    let mook_far_right = spawn_mook(&mut app, Vec2::new(origin.x + 120.0, 8.0), 1);
+    let mook_behind_wall = spawn_mook(&mut app, Vec2::new(240.0, 8.0), 1);
+
+    // Enemy bullet in the wall's path should be cleared (`damage_shots = true`,
+    // `FlameWallExplosion.cs:378`).
+    let enemy_shot = app
+        .world_mut()
+        .spawn((
+            crate::doodads::EnemyBullet {
+                vel: Vec2::new(-100.0, 0.0),
+                life: 2.0,
+            },
+            Sprite::default(),
+            Transform::from_xyz(112.0, 16.0, Z_BULLET),
+        ))
+        .id();
+
+    // Trigger Ripbro's `RIPBRO_WALL` to the right through real input (`EllenRipbro.cs:72-91`).
+    step_app(
+        &mut app,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    run_for(&mut app, 1.5, PlayerInput::default());
+
+    assert!(
+        app.world()
+            .get::<crate::doodads::Mook>(mook_near_right)
+            .is_none(),
+        "RIPBRO_WALL to the right must kill Mook at +40 px (FlameWallExplosion.cs:374)"
+    );
+    assert!(
+        app.world()
+            .get::<crate::doodads::Mook>(mook_far_right)
+            .is_none(),
+        "RIPBRO_WALL to the right must kill Mook at +120 px (FlameWallExplosion.cs:374)"
+    );
+    assert!(
+        app.world()
+            .get::<crate::doodads::Mook>(mook_behind_origin)
+            .is_some_and(|m| m.alive),
+        "RIPBRO_WALL to the right must spare Mook at -40 px (FlameWallExplosion.cs:127-134)"
+    );
+    assert!(
+        app.world()
+            .get::<crate::doodads::Mook>(mook_behind_wall)
+            .is_some_and(|m| m.alive),
+        "RIPBRO_WALL must stop at a full-height solid wall and spare Mook behind it (FlameWallExplosion.cs:268-306)"
+    );
+    assert!(
+        app.world()
+            .get::<crate::doodads::EnemyBullet>(enemy_shot)
+            .is_none(),
+        "RIPBRO_WALL with damage_shots must destroy enemy bullets in radius 9 (FlameWallExplosion.cs:378)"
+    );
+}
+
+#[test]
+fn ripbro_plasma_leaves_at_seven_hundred() {
+    use std::collections::HashSet;
+
+    let mut app = bro_app(18);
+    run_for(&mut app, 0.1, PlayerInput::default());
+    let (feet, _, _) = player_state(&mut app);
+
+    let mut seen: HashSet<Entity> = HashSet::new();
+    let mut fired: Vec<(usize, Bullet, Vec2)> = Vec::new();
+    for step in 0..36 {
+        step_app(
+            &mut app,
+            PlayerInput {
+                fire_held: true,
+                fire_just_pressed: step == 0,
+                ..Default::default()
+            },
+        );
+        let mut q = app
+            .world_mut()
+            .query_filtered::<(Entity, &Bullet, &Transform), Without<StrikeBox>>();
+        for (e, b, tf) in q.iter(app.world()) {
+            if seen.insert(e) {
+                let spawn_pos = tf.translation.truncate() - b.vel * b.anim_time;
+                fired.push((step, b.clone(), spawn_pos));
+            }
+        }
+    }
+
+    assert_eq!(
+        fired.len(),
+        3,
+        "holding fire for 0.60 s at 0.2 s cadence must fire 3 PlasmaBullets (EllenRipbro.prefab fireRate=0.2; got {})",
+        fired.len()
+    );
+    for pair in fired.windows(2) {
+        let dt_steps = pair[1].0 - pair[0].0;
+        assert!(
+            (11..=13).contains(&dt_steps),
+            "shots must be spaced by ~0.2 s (12 frames @ 60 fps), got {dt_steps} frames"
+        );
+    }
+    for (_, b, spawn_pos) in &fired {
+        assert!(
+            (b.vel.x - 700.0).abs() < 0.1 && b.vel.y.abs() < 0.1,
+            "Ripbro PlasmaBullet velocity must be (700, 0), got {:?} (EllenRipbro.cs:22)",
+            b.vel
+        );
+        assert!(
+            ((spawn_pos.x - feet.x) - 12.0).abs() < 0.5
+                && ((spawn_pos.y - feet.y) - 7.5).abs() < 0.5,
+            "Ripbro muzzle must be at (X + 12*dir, Y + 7.5), got offset {:?} (EllenRipbro.cs:22)",
+            *spawn_pos - feet
+        );
+        assert_eq!(b.def.damage, 2, "PlasmaBullet prefab damage must be 2");
+        assert!(
+            (b.def.life - 0.18).abs() < 1e-4,
+            "PlasmaBullet prefab life must be 0.18"
+        );
+        assert!(
+            (b.def.size - 8.0).abs() < 1e-4,
+            "PlasmaBullet prefab size must be 8"
+        );
+        assert!(
+            (b.def.explode_range - 6.0).abs() < 1e-4,
+            "PlasmaBullet prefab range must be 6"
+        );
+    }
+}
+
+#[test]
+fn ripbro_special_spawns_wall_on_frame_three() {
+    let mut app = bro_app(18);
+    run_for(&mut app, 0.1, PlayerInput::default());
+    assert_eq!(player_ammo(&mut app), 3);
+
+    // 0.08 s after pressing Special: FL < 3 -> no FlameWallExplosion yet.
+    run_for(
+        &mut app,
+        0.08,
+        PlayerInput {
+            special_just_pressed: true,
+            ..Default::default()
+        },
+    );
+    let walls_at_008 = app
+        .world_mut()
+        .query::<&FlameWallExplosion>()
+        .iter(app.world())
+        .count();
+    assert_eq!(
+        walls_at_008, 0,
+        "no FlameWallExplosion must exist at 0.08 s before FL3 (EllenRipbro.cs:34)"
+    );
+    assert_eq!(player_ammo(&mut app), 3);
+
+    // 0.12 s total: FL3 reached -> one wall spawned, ammo still 3 (0.2 s delay).
+    run_for(&mut app, 0.04, PlayerInput::default());
+    let walls_at_012 = app
+        .world_mut()
+        .query::<&FlameWallExplosion>()
+        .iter(app.world())
+        .count();
+    assert_eq!(
+        walls_at_012, 1,
+        "one FlameWallExplosion must exist at 0.12 s on FL3 (EllenRipbro.cs:34, 79)"
+    );
+    assert_eq!(
+        player_ammo(&mut app),
+        3,
+        "ammo must still be 3 at 0.12 s during 0.2 s delay (EllenRipbro.cs:78, 96-103)"
+    );
+
+    // 0.35 s total: 0.2 s delay expired -> ammo decremented to 2.
+    run_for(&mut app, 0.23, PlayerInput::default());
+    assert_eq!(
+        player_ammo(&mut app),
+        2,
+        "ammo must drop to 2 at 0.35 s after 0.2 s delay (EllenRipbro.cs:96-103)"
+    );
+    let (p, _) = player_full(&mut app);
+    assert!(
+        !p.using_special,
+        "Ripbro special animation must finish at FL6 (EllenRipbro.cs:38-43)"
     );
 }

@@ -1541,7 +1541,6 @@ pub fn update_player(
                     9 => Vec2::new(player.facing * 300.0, spread_next(&mut rng) * 2.2),
                     14 => Vec2::new(player.facing * 240.0, 0.0), // Anderbro punch
                     16 | 42 => Vec2::new(player.facing * 270.0, 0.0), // Machete/knife
-                    18 => Vec2::new(player.facing * 700.0, spread_next(&mut rng) * 0.4),
                     20 => Vec2::new(player.facing * 420.0, spread_next(&mut rng) * 0.8),
                     21 => Vec2::new(player.facing * 250.0 + player.vel.x * 0.4, 65.0),
                     23 | 46 => Vec2::new(player.facing * 300.0, spread_next(&mut rng) * 0.6),

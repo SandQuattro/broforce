@@ -37,11 +37,13 @@ pub mod bronan;
 pub mod broracus;
 pub mod dredd;
 pub mod electric_zap;
+pub mod flame_wall;
 pub mod ground_wave;
 pub mod indiana;
 pub mod macbrover;
 pub mod punch;
 pub mod rambro;
+pub mod ripbro;
 pub mod snake;
 pub mod the_brode;
 pub mod xebro;
@@ -367,7 +369,7 @@ pub(crate) struct GunLook {
 /// Returns `true` for bros that reuse the 3-stance `BroBase` combat knife
 /// (`rambro::*_knife_*`).
 pub(crate) fn uses_knife(id: usize) -> bool {
-    matches!(id, 0 | 1 | 34 | 45)
+    matches!(id, 0 | 1 | 18 | 34 | 45)
 }
 
 /// Returns `true` for `BrocSnipes`-lineage combo bros with close-range
@@ -380,6 +382,7 @@ pub(crate) fn uses_broc_deflect(id: usize) -> bool {
 pub(crate) fn run_frame(ctx: &mut BroCtx) {
     match ctx.def.id {
         17 => bronan::run_frame(ctx),
+        18 => ripbro::run_frame(ctx),
         24 => the_brode::run_frame(ctx),
         28 => broheart::run_frame(ctx),
         30 => broden::run_frame(ctx),
@@ -433,6 +436,7 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
 pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
     match ctx.def.id {
         17 => bronan::run_primary(ctx),
+        18 => ripbro::run_primary(ctx),
         24 => the_brode::run_primary(ctx),
         28 => broheart::run_primary(ctx),
         30 => broden::run_primary(ctx),
@@ -461,6 +465,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
             bronan::tick_slam(ctx, |_| {});
             true
         }
+        18 => ripbro::run_special(ctx),
         24 => the_brode::run_special(ctx),
         28 => broheart::run_special(ctx),
         30 => broden::run_special(ctx),
@@ -506,6 +511,7 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
 pub(crate) fn body_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Option<BodyLook> {
     match id {
         17 => bronan::body_look(b),
+        18 => ripbro::body_look(b),
         24 => the_brode::body_look(b),
         28 => broheart::body_look(b),
         30 => broden::body_look(b),
@@ -521,6 +527,7 @@ pub(crate) fn body_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> O
 pub(crate) fn gun_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Option<GunLook> {
     match id {
         17 => Some(bronan::gun_look(b, player)),
+        18 => Some(ripbro::gun_look(b, player)),
         24 => Some(the_brode::gun_look(b, player)),
         28 => Some(broheart::gun_look(b, player)),
         30 => Some(broden::gun_look(b, player)),
@@ -536,6 +543,7 @@ pub(crate) fn gun_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Op
 pub(crate) fn run_dead(ctx: &mut BroCtx) {
     match ctx.def.id {
         17 => bronan::run_dead(ctx),
+        18 => ripbro::run_dead(ctx),
         24 => the_brode::run_dead(ctx),
         28 => broheart::run_dead(ctx),
         30 => broden::run_dead(ctx),

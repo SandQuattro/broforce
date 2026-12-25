@@ -132,6 +132,9 @@ pub use bros::brommando::{BrommandoRocket, DrunkRocketState};
 pub use bros::broracus::{FlameWaveCloud, FlameWaveGrenade};
 pub use bros::dredd::{DreddSeekingState, RemoteRocketState};
 pub use bros::electric_zap::update_electric_zaps;
+#[cfg(test)]
+pub use bros::flame_wall::FlameWallExplosion;
+pub use bros::flame_wall::update_flame_walls;
 pub use bros::ground_wave::update_ground_waves;
 pub use bros::indiana::{IndianaWhipVisual, WhipPhase};
 pub use bros::macbrover::{SachelPackSticky, TurkeyLure};
@@ -384,6 +387,8 @@ pub struct ActiveSpecialBuffs {
     pub punch: bros::punch::PunchState,
     /// `Bronan` (17) primary charge, shared leap-slam, and `meleeType = 10` state.
     pub bronan: bros::bronan::BronanState,
+    /// `EllenRipbro` (18) FL3 `FlameWallExplosion` special and `0.2 s` ammo delay state.
+    pub ripbro: bros::ripbro::RipbroState,
     /// `TheBrode` (24) `BrocSnipes` directional combo, Five-Point Palm special,
     /// and `ThrowingKnife` custom melee state.
     pub the_brode: bros::the_brode::TheBrodeState,
@@ -555,6 +560,7 @@ impl ActiveSpecialBuffs {
         self.brochete_melee_followup = false;
         self.punch = Default::default();
         self.bronan = Default::default();
+        self.ripbro = Default::default();
         self.the_brode = Default::default();
         self.broheart = Default::default();
         self.broden = Default::default();

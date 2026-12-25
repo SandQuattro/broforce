@@ -63,7 +63,7 @@ pub fn special_kind(def: &BroDef) -> BroSpecialKind {
         14 => BroSpecialKind::BulletReturnZone, // Anderbro (Nebro): Reflect enemy bullets
         15 => BroSpecialKind::SummonTwinBro,    // Boondock: Billy Connolly twin burst
         16 | 42 => BroSpecialKind::MacheteFan,  // Brochete (6) & LeeBroxmas (4)
-        18 | 29 => BroSpecialKind::FlameWall,   // Ellen Ripbro & The Brofessional
+        29 => BroSpecialKind::FlameWall,        // The Brofessional
         19 => BroSpecialKind::TimeSlow,         // TimeBro: Bullet Time
         20 => BroSpecialKind::SuperSoldierSerum, // Broniversal: Serum + ReviveBlast
         22 => BroSpecialKind::SomersaultRocket, // Cherry Broling: Flip + RocketGrenade
@@ -1765,7 +1765,7 @@ pub(super) fn execute_special_release(
                     }
                 }
                 BroSpecialKind::FlameWall => {
-                    // Ellen Ripbro (18) & The Brofessional (29): marching FlameWallExplosion!
+                    // The Brofessional (29): marching FlameWallExplosion!
                     emit_sfx(&mut fb.sfx, Sfx::Flame);
                     emit_vfx(
                         &mut fb.vfx,

@@ -46,6 +46,7 @@ pub struct VfxSprites {
     pub metal_shrapnel: Handle<Image>,
     pub boulder_gibs: Handle<Image>,
     pub flame_puff: Handle<Image>,
+    pub flame_wall_puffs: [Handle<Image>; 3],
     pub plume_puff: Handle<Image>,
     pub spark_particle: Handle<Image>,
     pub spark_fire_1: Handle<Image>,
@@ -89,6 +90,7 @@ impl VfxSprites {
             };
         let dirt_shrapnel = load("vfx/dirt_shrapnel.rgba", images);
         let explosion_small = load("vfx/explosion_small.rgba", images);
+        let flame_puff = load_opt("vfx/flame_puff.rgba", images, &explosion_small);
         Self {
             explosion_large: load("vfx/explosion_large.rgba", images),
             explosion_small: explosion_small.clone(),
@@ -113,7 +115,12 @@ impl VfxSprites {
             grass_shrapnel: load("vfx/grass_shrapnel.rgba", images),
             wood_shrapnel: load("vfx/wood_shrapnel.rgba", images),
             metal_shrapnel: load_opt("vfx/metal_shrapnel.rgba", images, &explosion_small),
-            flame_puff: load_opt("vfx/flame_puff.rgba", images, &explosion_small),
+            flame_wall_puffs: [
+                load_opt("vfx/flame_wall_1.rgba", images, &flame_puff),
+                load_opt("vfx/flame_wall_2.rgba", images, &flame_puff),
+                load_opt("vfx/flame_wall_3.rgba", images, &flame_puff),
+            ],
+            flame_puff,
             plume_puff: load_opt("vfx/plume_puff.rgba", images, &explosion_small),
             spark_particle: load_opt("vfx/spark_particle.rgba", images, &explosion_small),
             spark_fire_1: load_opt("vfx/spark_fire_1.rgba", images, &explosion_small),
@@ -558,6 +565,13 @@ pub enum VfxEvent {
     ElectricSparks {
         pos: Vec2,
     },
+    /// `FlameWallExplosion` cell puff (`FlameWallTestFlame{7,4rendered,5}`,
+    /// 32×32, 20 frames @ `0.0234 s`, `SpriteSM.offset.y = +6`).
+    FlameWallPuff {
+        pos: Vec2,
+        dir: i32,
+        delay: f32,
+    },
 }
 
 /// Helper so gameplay systems can emit VFX without failing in minimal headless
@@ -730,6 +744,35 @@ pub fn spawn_vfx(
                         delay: 0.0,
                         elapsed: 0.0,
                         vel: Vec2::ZERO,
+                    },
+                ));
+            }
+            VfxEvent::FlameWallPuff { pos, dir, delay } => {
+                let idx = ((next_unit(&mut rng) * 3.0) as usize).min(2);
+                let vis = if delay > 0.0 {
+                    Visibility::Hidden
+                } else {
+                    Visibility::Inherited
+                };
+                commands.spawn((
+                    Sprite {
+                        image: sprites.flame_wall_puffs[idx].clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+                        custom_size: Some(Vec2::splat(32.0)),
+                        flip_x: dir < 0,
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y + 6.0, next_z(&mut seq, 1.9)),
+                    vis,
+                    AnimatedVfx {
+                        frame_w: 32.0,
+                        frame_h: 32.0,
+                        start_frame: 0,
+                        frames: 20,
+                        frame_time: 0.0234,
+                        delay,
+                        elapsed: 0.0,
+                        vel: Vec2::new(dir as f32 * 66.0, 0.0),
                     },
                 ));
             }
@@ -2435,6 +2478,7 @@ mod tests {
             metal_shrapnel: Handle::default(),
             boulder_gibs: Handle::default(),
             flame_puff: Handle::default(),
+            flame_wall_puffs: [Handle::default(), Handle::default(), Handle::default()],
             plume_puff: Handle::default(),
             spark_particle: Handle::default(),
             spark_fire_1: Handle::default(),

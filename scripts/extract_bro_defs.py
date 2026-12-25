@@ -353,7 +353,7 @@ CUSTOM_SPECIAL_REFS: dict[int, tuple[str | None, str, int | None, float | None]]
     15: ("billyConnollyPrefab", "SummonBillyConnolly", 3, 0.0),
     16: ("macheteSprayProjectile", "BrocheteMachete", None, 0.0),
     17: (None, "ExplosionGroundWave", 0, 0.0),
-    18: (None, "FlameWallExplosion", 25, 48.0),
+    18: (None, "FlameWallExplosion", 3, 0.0),
     19: (None, "TimeSlow", 0, 0.0),
     20: (None, "SuperSoldierSerum", 25, 56.0),
     22: ("rocketGrenade", "RocketGrenade", None, None),
