@@ -293,7 +293,9 @@ fn run_jetpack(ctx: &mut BroCtx, st: &mut BrocketeerState) {
         }
         if (st.thrust_dir.x < 0.0 && right) || (st.thrust_dir.x > 0.0 && left) || (!right && !left)
         {
-            st.x_blast = (st.x_blast - st.thrust_dir.x * 0.016).clamp(-200.0, 200.0);
+            let dashing = ctx.fb.buffs.as_deref().is_some_and(|b| b.sprint.active);
+            let push = if dashing { 0.01 } else { 0.016 };
+            st.x_blast = (st.x_blast - st.thrust_dir.x * push).clamp(-200.0, 200.0);
         }
     }
 
@@ -795,7 +797,7 @@ pub(crate) fn gun_look(b: &ActiveSpecialBuffs, player: &Player) -> GunLook {
         (player.gun_frame.clamp(0, 15) as usize, 0)
     } else if player.action == Action::DuckRun {
         (8 + (player.frame.max(0) % 8) as usize, 1)
-    } else if player.action == Action::Run {
+    } else if player.action.is_run() {
         ((player.frame.max(0) % 8) as usize, 1)
     } else {
         (0, 0)

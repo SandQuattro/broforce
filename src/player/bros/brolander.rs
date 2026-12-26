@@ -874,7 +874,7 @@ pub(crate) fn gun_look(b: &ActiveSpecialBuffs, player: &Player) -> GunLook {
         (bl.gun_frame.clamp(0, 7) as usize, 0)
     } else if player.action == Action::DuckRun {
         (8 + (player.frame.max(0) % 8) as usize, 1)
-    } else if player.action == Action::Run {
+    } else if player.action.is_run() {
         ((player.frame.max(0) % 8) as usize, 1)
     } else {
         (0, 0)

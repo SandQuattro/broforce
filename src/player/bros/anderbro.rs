@@ -305,19 +305,33 @@ pub(crate) fn try_start_airdash(
     fb: &mut PlayerFeedback,
     input: &PlayerInput,
 ) -> bool {
-    let Some(b) = fb.buffs.as_deref_mut() else {
-        return false;
-    };
-    if b.anderbro_airdash_dir != AirDashDir::None {
+    if fb
+        .buffs
+        .as_deref()
+        .is_some_and(|b| b.anderbro_airdash_dir != AirDashDir::None)
+    {
         // `Nebro.cs:255`: no knife while dashing.
         return true;
     }
-    if player.grounded || !b.anderbro_airdash_available {
+    !player.grounded && start_airdash(player, fb, input)
+}
+
+/// `TestVanDammeAnim.Airdash`. The dash button (`Nebro.PressDashButton`) starts
+/// it on the ground too, except the slam, which has nowhere to fall there.
+pub(crate) fn start_airdash(
+    player: &mut Player,
+    fb: &mut PlayerFeedback,
+    input: &PlayerInput,
+) -> bool {
+    let Some(b) = fb.buffs.as_deref_mut() else {
+        return false;
+    };
+    if b.anderbro_airdash_dir != AirDashDir::None || !b.anderbro_airdash_available {
         return false;
     }
     let dir = if input.move_y > 0.2 {
         AirDashDir::Up
-    } else if input.move_y < -0.2 {
+    } else if input.move_y < -0.2 && !player.grounded {
         AirDashDir::Down
     } else if input.move_x > 0.2 {
         AirDashDir::Right
@@ -331,6 +345,7 @@ pub(crate) fn try_start_airdash(
     b.anderbro_airdash_timer = AIRDASH_DURATION;
     b.anderbro_airdash_tick = 0.0;
     b.anderbro_airdash_fade = 0.0;
+    player.grounded = false;
     player.wall_dir = 0;
     player.on_ladder = false;
     player.ducking = false;

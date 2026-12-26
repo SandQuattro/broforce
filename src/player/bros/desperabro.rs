@@ -121,7 +121,6 @@ const ROLL_RATE_MID: f32 = 0.08;
 const ROLL_DEFLECT_RADIUS: f32 = 8.0;
 const LAND_ROLL_MIN_VY: f32 = -180.0;
 const LAND_ROLL_EXTRA_M: f32 = 0.3;
-const DASH_TAP_WINDOW: f32 = 0.30;
 const DASH_COOLDOWN_START: f32 = 0.6;
 const DASH_COOLDOWN_DOWN: f32 = 0.7;
 
@@ -196,11 +195,7 @@ pub struct DesperabroState {
     pub serenading: bool,
     pub guitar_counter: f32,
     pub slide_extra_speed: f32,
-    pub dashing: bool,
     pub was_dashing: bool,
-    pub last_tap_dir: i8,
-    pub tap_timer: f32,
-    pub was_move_x: i8,
     pub was_grounded: bool,
     pub prev_vel_y: f32,
     pub roll_deflect_pos: Option<(Vec2, f32)>,
@@ -378,7 +373,7 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
         ctx.player.gun_frame = st.gun_frame;
         ctx.player.gun_counter = st.gun_counter;
 
-        // Double-tap horizontal dash detection (`TestVanDammeAnim.CalculateMovement`).
+        let dashing = b.sprint.active;
         let cur_dir: i8 = if ctx.input.move_x > 0.0 {
             1
         } else if ctx.input.move_x < 0.0 {
@@ -386,18 +381,6 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
         } else {
             0
         };
-        st.tap_timer += ctx.t;
-        if cur_dir != 0 && cur_dir != st.was_move_x {
-            if cur_dir == st.last_tap_dir && st.tap_timer <= DASH_TAP_WINDOW {
-                st.dashing = true;
-            } else {
-                st.last_tap_dir = cur_dir;
-                st.tap_timer = 0.0;
-            }
-        }
-        if cur_dir == 0 {
-            st.dashing = false;
-        }
         // Reversing direction cancels roll (`Desperabro.CheckInput`, `:715-720`).
         if cur_dir != 0 && (cur_dir as f32) != ctx.player.facing {
             st.rolling_frames = 0;
@@ -418,7 +401,7 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
 
         // Dash start triggers slide roll (`Desperabro.StartDashing`, `:345-356`).
         if !st.was_dashing
-            && st.dashing
+            && dashing
             && ctx.player.grounded
             && !st.serenading
             && !st.melee_active
@@ -437,7 +420,7 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
             && !st.melee_active
             && ctx.player.grounded
             && st.dash_cooldown <= 0.0
-            && st.dashing
+            && dashing
             && ctx.input.move_y < 0.0
         {
             st.rolling_frames = ROLL_FRAMES;
@@ -445,8 +428,7 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
             st.dash_cooldown = DASH_COOLDOWN_DOWN;
         }
 
-        st.was_dashing = st.dashing;
-        st.was_move_x = cur_dir;
+        st.was_dashing = dashing;
 
         // Jumping clears rolling (`Desperabro.Update`, `:221-224`, `:337`).
         if !ctx.player.grounded {
@@ -974,7 +956,7 @@ pub(crate) fn gun_look(b: &ActiveSpecialBuffs, player: &Player) -> GunLook {
         (st.gun_frame.clamp(0, 3) as usize, 0)
     } else if player.action == Action::DuckRun {
         (8 + (player.frame.max(0) % 8) as usize, 1)
-    } else if player.action == Action::Run {
+    } else if player.action.is_run() {
         ((player.frame.max(0) % 8) as usize, 1)
     } else {
         (0, 0)

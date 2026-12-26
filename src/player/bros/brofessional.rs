@@ -350,6 +350,9 @@ fn start_custom_melee(ctx: &mut BroCtx, st: &mut BrofessionalState) {
     if st.melee_delay > 0.0 && !ctx.player.grounded {
         return;
     }
+    if let Some(b) = ctx.fb.buffs.as_deref_mut() {
+        b.sprint.active = false;
+    }
     st.pressed_down = ctx.input.move_y < -0.5;
     st.pressed_up = ctx.input.move_y > 0.5;
     let target = calculate_teleport_target(ctx, st);
@@ -1003,7 +1006,7 @@ pub(crate) fn gun_look(b: &ActiveSpecialBuffs, player: &Player) -> GunLook {
         (st.gun_frame.clamp(0, 7) as usize, 0)
     } else if player.action == Action::DuckRun {
         (8 + (player.frame.max(0) % 8) as usize, 1)
-    } else if player.action == Action::Run {
+    } else if player.action.is_run() {
         ((player.frame.max(0) % 8) as usize, 1)
     } else {
         (0, 0)

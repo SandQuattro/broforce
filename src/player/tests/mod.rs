@@ -4,6 +4,7 @@ use super::*;
 
 mod acrobatics;
 mod bros;
+mod sprint;
 mod wall_attacks;
 
 #[test]
