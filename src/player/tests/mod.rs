@@ -4,10 +4,12 @@ use super::*;
 
 mod acrobatics;
 mod anderbro_dash;
+mod barrels;
 mod bro_lee_dash;
 mod bros;
 mod ceiling_hang;
 mod corpse_cages;
+mod crates;
 mod hanging;
 mod hell_dog;
 mod missiles;

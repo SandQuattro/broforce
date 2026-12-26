@@ -10,12 +10,13 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use bevy::prelude::*;
+use bevy::sprite::Anchor;
 
 use crate::assets::terrain_compat::is_terrain_compatible;
 use crate::assets::terrain_mask::background_piece;
 use crate::assets::terrain_sets::{BackgroundSet, ForegroundSet};
 use crate::assets::{L1Piece, L1TerrainSprites};
-use crate::level::LevelData;
+use crate::level::{LevelData, LevelMeta};
 use crate::parallax::TILE;
 
 pub const Z_TERRAIN: f32 = -160.0;
@@ -171,6 +172,20 @@ pub struct BarrelPushState {
     pub force: f32,
 }
 
+/// What a block that was pushed keeps in its new cell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Rolled {
+    /// Barrel variant (`0` normal, `1` oil, `2` red/propane).
+    pub variant: usize,
+    /// Quarter turns to the left, negative to the right.
+    pub turns: i32,
+}
+
+/// Rotation of a block after `turns` quarter turns to the left.
+pub fn quarter_turns(turns: i32) -> Quat {
+    Quat::from_rotation_z(turns as f32 * std::f32::consts::FRAC_PI_2)
+}
+
 /// Phase of a detached [`RollingBarrel`] (`FallingBlock.cs:270-460`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BarrelPhase {
@@ -186,6 +201,8 @@ pub enum BarrelPhase {
 pub struct RollingBarrel {
     pub raw: u8,
     pub variant: usize,
+    /// Quarter turns to the left before this roll.
+    pub turns: i32,
     pub phase: BarrelPhase,
     pub z_angle: f32,
     pub z_angle_vel: f32,
@@ -201,12 +218,47 @@ pub struct RollingBarrel {
     pub fuse: Option<f32>,
 }
 
+impl RollingBarrel {
+    /// Columns from the base cell to the top of a tank that lies on its side.
+    pub fn far_end(&self) -> i32 {
+        if self.raw == 17 {
+            -self.turns.signum()
+        } else {
+            0
+        }
+    }
+}
+
 /// True when a barrel at `(col, row)` has solid non-ladder support directly
 /// underneath (`FallingBlock.cs:999`: ladders `raw == 6` do NOT support barrels).
 pub fn is_barrel_supported(grid: &TerrainGrid, col: usize, row: usize) -> bool {
     row > 0
         && grid.is_solid(col as i32, row as i32 - 1)
         && grid.raw(col as i32, row as i32 - 1) != 6
+}
+
+/// Picture of a barrel, a tank or a crate, for a transform in the center of
+/// its base cell. A tank is two cells tall.
+fn pushable_sprite(art: &L1TerrainSprites, raw: u8, variant: usize) -> (Sprite, Anchor) {
+    let piece = match raw {
+        17 => None,
+        18 => art.sets.wood.first(),
+        _ => art.sets.barrels.get(variant),
+    };
+    let (image, size, anchor) = match piece {
+        Some(piece) => (&piece.image, piece.size, Anchor::CENTER),
+        None => (
+            &art.propane_barrel,
+            Vec2::new(TILE, TILE * 2.0),
+            Anchor(Vec2::new(0.0, -0.25)),
+        ),
+    };
+    let sprite = Sprite {
+        image: image.clone(),
+        custom_size: Some(size),
+        ..default()
+    };
+    (sprite, anchor)
 }
 
 /// Spawns a physical [`RollingBarrel`] sprite using `L1TerrainSprites` when
@@ -220,40 +272,9 @@ pub fn spawn_rolling_barrel(
     z_seq: u32,
 ) -> Entity {
     let z = crate::vfx::Z_VFX + 0.45 + (z_seq as f32) * Z_UNIQUE_STEP;
-    let sprite = if let Some(art) = art {
-        if barrel.raw == 17 {
-            Sprite {
-                image: art.propane_barrel.clone(),
-                custom_size: Some(Vec2::new(TILE, TILE * 2.0)),
-                ..default()
-            }
-        } else if let Some(piece) = art.sets.barrels.get(barrel.variant) {
-            Sprite {
-                image: piece.image.clone(),
-                custom_size: Some(piece.size),
-                ..default()
-            }
-        } else {
-            Sprite {
-                custom_size: Some(Vec2::splat(TILE)),
-                ..default()
-            }
-        }
-    } else {
-        Sprite {
-            custom_size: Some(Vec2::splat(TILE)),
-            ..default()
-        }
-    };
-    // The transform is the center of the bottom cell; a tank is two cells tall.
-    let anchor = if barrel.raw == 17 {
-        bevy::sprite::Anchor(Vec2::new(0.0, -0.25))
-    } else {
-        bevy::sprite::Anchor::CENTER
-    };
-    commands
-        .spawn((barrel, sprite, anchor, Transform::from_xyz(pos.x, pos.y, z)))
-        .id()
+    let look = art.map(|art| pushable_sprite(art, barrel.raw, barrel.variant));
+    let tf = Transform::from_xyz(pos.x, pos.y, z).with_rotation(quarter_turns(barrel.turns));
+    commands.spawn((barrel, look.unwrap_or_default(), tf)).id()
 }
 
 /// Physical falling terrain chunk spawned when an overhead block collapses
@@ -263,6 +284,44 @@ pub fn spawn_rolling_barrel(
 pub struct FallingBlock {
     pub vel_y: f32,
     pub raw: u8,
+}
+
+/// Wide wooden crate (`DoodadCrate`): one block of two columns and one or two
+/// rows. Its cells hold wood (18), and break, fall and stand together.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct WideCrate {
+    /// Index into `LevelData::doodads`.
+    pub doodad: usize,
+    /// Index into the crate prefabs of the theme.
+    pub look: usize,
+    /// The lower left cell.
+    pub col: usize,
+    pub row: usize,
+}
+
+impl WideCrate {
+    /// `Doodad Big Crate`; the other ones are flat and break on landing.
+    pub fn is_big(self) -> bool {
+        self.look == 0
+    }
+
+    fn rows(self) -> usize {
+        if self.is_big() { 2 } else { 1 }
+    }
+
+    fn cols(self) -> std::ops::RangeInclusive<usize> {
+        self.col..=self.col + 1
+    }
+
+    fn cells(self) -> impl Iterator<Item = (usize, usize)> {
+        let rows = self.row..self.row + self.rows();
+        rows.flat_map(move |y| self.cols().map(move |x| (x, y)))
+    }
+
+    /// `health` down to `collapseHealthPoint`, which is -1.
+    fn hp(self) -> i32 {
+        if self.is_big() { 6 } else { 2 }
+    }
 }
 
 /// Runs `Block.DelayedCollapseAbove` after `collapseDelayTime` (0.20 s) so
@@ -288,6 +347,14 @@ pub fn update_block_collapse(
 ) {
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;
+    }
+    if !grid.freed_cells.is_empty() {
+        for (x, y) in std::mem::take(&mut grid.freed_cells) {
+            schedule_collapse_above(&grid, &mut pending, x, y, 18, 1.0);
+            if let Some(bp) = bridges.as_deref_mut() {
+                schedule_bridge_crumble(&grid, bp, x, y, false);
+            }
+        }
     }
     if pending.queue.is_empty() {
         return;
@@ -319,11 +386,61 @@ pub fn update_block_collapse(
         if !guaranteed && roll > item.chance {
             continue;
         }
+        if let Some(i) = grid.crate_at(item.x, item.y) {
+            let wide = grid.crates[i];
+            // `BoulderBlock.DamageGroundUnderneath`: whatever still holds one
+            // half gives way as well, unless it is too hard.
+            for col in wide.cols() {
+                if is_barrel_supported(&grid, col, wide.row)
+                    && let Some(hp) = terrain_hp.as_deref_mut()
+                {
+                    damage_terrain_cell(&mut grid, hp, col, wide.row - 1, 15);
+                    dirty.0 = true;
+                }
+            }
+            if wide
+                .cols()
+                .any(|col| is_barrel_supported(&grid, col, wide.row))
+            {
+                continue;
+            }
+            grid.crates.swap_remove(i);
+            for (x, y) in wide.cells() {
+                grid.cells[y][x] = 0;
+            }
+            dirty.0 = true;
+            *z_seq = z_seq.wrapping_add(1);
+            let piece = terrain_art
+                .as_deref()
+                .and_then(|art| art.crate_doodads.get(wide.look));
+            commands.spawn((
+                FallingBlock { vel_y: 0.0, raw },
+                wide,
+                Sprite {
+                    image: piece.map(|p| p.image.clone()).unwrap_or_default(),
+                    custom_size: piece.map(|p| p.size),
+                    ..default()
+                },
+                // The transform is the center of the lower left cell.
+                Anchor(piece.map_or(Vec2::ZERO, |p| -p.center / p.size)),
+                Transform::from_xyz(
+                    wide.col as f32 * TILE,
+                    wide.row as f32 * TILE,
+                    crate::vfx::Z_VFX + 0.45 + (*z_seq as f32) * Z_UNIQUE_STEP,
+                ),
+            ));
+            for col in wide.cols() {
+                let top = wide.row + wide.rows() - 1;
+                schedule_collapse_above(&grid, &mut pending, col, top, raw, 1.0);
+            }
+            continue;
+        }
         let variant = if raw == 16 || raw == 17 {
             barrel_variant_at(&grid, level.as_deref(), item.x, item.y)
         } else {
             0
         };
+        let turns = grid.rolled.get(&(item.x, item.y)).map_or(0, |r| r.turns);
         let replaced_with_steel = grid.collapse_cell(item.x, item.y);
         if let Some(hp) = terrain_hp.as_deref_mut()
             && item.y < hp.height
@@ -341,6 +458,7 @@ pub fn update_block_collapse(
                 RollingBarrel {
                     raw,
                     variant,
+                    turns,
                     phase: BarrelPhase::Falling,
                     z_angle: 0.0,
                     z_angle_vel: 0.0,
@@ -386,18 +504,24 @@ pub fn update_block_collapse(
                 } else {
                     Color::srgb(0.45, 0.34, 0.22)
                 };
+                let chunk = Sprite {
+                    image: vfx_sprites
+                        .as_deref()
+                        .map(|s| s.dirt_shrapnel.clone())
+                        .unwrap_or_default(),
+                    custom_size: Some(Vec2::splat(13.0)),
+                    color: tint,
+                    ..default()
+                };
+                let sprite = match terrain_art.as_deref() {
+                    Some(art) if raw == 18 => pushable_sprite(art, raw, variant).0,
+                    _ => chunk,
+                };
                 commands.spawn((
                     FallingBlock { vel_y: -20.0, raw },
-                    Sprite {
-                        image: vfx_sprites
-                            .as_deref()
-                            .map(|s| s.dirt_shrapnel.clone())
-                            .unwrap_or_default(),
-                        custom_size: Some(Vec2::splat(13.0)),
-                        color: tint,
-                        ..default()
-                    },
-                    Transform::from_xyz(pos.x, pos.y, crate::vfx::Z_VFX + 0.4),
+                    sprite,
+                    Transform::from_xyz(pos.x, pos.y, crate::vfx::Z_VFX + 0.4)
+                        .with_rotation(quarter_turns(turns)),
                 ));
             }
         }
@@ -449,11 +573,14 @@ pub fn initial_cell_hp(raw: u8) -> i32 {
 
 impl TerrainHealth {
     pub fn from_grid(grid: &TerrainGrid) -> Self {
-        let hp = grid
+        let mut hp: Vec<Vec<i32>> = grid
             .cells
             .iter()
             .map(|row| row.iter().map(|&raw| initial_cell_hp(raw)).collect())
             .collect();
+        for wide in &grid.crates {
+            hp[wide.row][wide.col] = wide.hp();
+        }
         Self {
             width: grid.width,
             height: grid.height,
@@ -514,10 +641,11 @@ pub fn damage_terrain_cell(
     if x >= grid.width || y >= grid.height || x >= health.width || y >= health.height {
         return CellDamageResult::None;
     }
-    let y = if grid.is_propane_top(x as i32, y as i32) {
-        y - 1
+    let wide = grid.crate_at(x, y).map(|i| grid.crates[i]);
+    let (x, y) = if let Some(wide) = wide {
+        (wide.col, wide.row)
     } else {
-        y
+        grid.tank_under(x as i32, y as i32).unwrap_or((x, y))
     };
     let raw = grid.cells[y][x];
     if raw == 0 || matches!(raw, 6 | 13 | 39 | 63 | 64 | 65) {
@@ -528,7 +656,7 @@ pub fn damage_terrain_cell(
         return CellDamageResult::IgnitedBarrel;
     }
     if health.hp[y][x] <= 0 {
-        health.hp[y][x] = initial_cell_hp(raw);
+        health.hp[y][x] = wide.map_or_else(|| initial_cell_hp(raw), WideCrate::hp);
     }
     health.hp[y][x] -= damage.max(1);
     if health.hp[y][x] <= 0 {
@@ -559,13 +687,16 @@ pub struct TerrainGrid {
     /// World positions + `dtype` of freshly collapsed decorative doodads queued
     /// for gib/splinter VFX & wood-break SFX in `rebuild_terrain`.
     pub pending_doodad_gibs: Vec<(Vec2, u16)>,
-    /// Preserved barrel variant (`0` normal, `1` oil, `2` red/propane) for
-    /// barrels that were pushed/rolled onto a new `(col, row)` cell.
-    pub barrel_overrides: HashMap<(usize, usize), usize>,
+    /// Blocks that were pushed onto a new `(col, row)` cell.
+    pub rolled: HashMap<(usize, usize), Rolled>,
     /// Burning explosive cells and the seconds left on their fuses.
     pub lit_barrels: BTreeMap<(usize, usize), f32>,
     /// Cells of the hanging cages: solid, but not terrain.
     pub caged: HashSet<(i32, i32)>,
+    /// The wide crates that stand.
+    pub crates: Vec<WideCrate>,
+    /// Cells of broken wide crates that hold nothing up any more.
+    pub freed_cells: Vec<(usize, usize)>,
 }
 
 impl TerrainGrid {
@@ -590,7 +721,8 @@ impl TerrainGrid {
         // A barrel rolled as propane is the same prefab as `PropaneBarrel`
         // (`Map.PlaceGround`: `blockPrefabBarrels[2]`).
         let mut cells = level.raw_terrain.clone();
-        let variants = barrel_variants_from_cells(level.width, level.height, &level.raw_terrain);
+        let variants =
+            barrel_variants_from_cells(level.width, level.height, &level.raw_terrain, &level.meta);
         for (x, column) in variants.iter().enumerate() {
             for (y, &variant) in column.iter().enumerate() {
                 if variant == 2 {
@@ -598,7 +730,7 @@ impl TerrainGrid {
                 }
             }
         }
-        Self {
+        let mut grid = Self {
             width: level.width,
             height: level.height,
             cells,
@@ -606,17 +738,68 @@ impl TerrainGrid {
             steel_on_collapse,
             collapsed_doodads: HashSet::new(),
             pending_doodad_gibs: Vec::new(),
-            barrel_overrides: HashMap::new(),
+            rolled: HashMap::new(),
             lit_barrels: BTreeMap::new(),
             caged: crate::corpse_cages::covered_cells(level),
+            ..default()
+        };
+        for (doodad, d) in level.doodads.iter().enumerate() {
+            if d.dtype == 46 && d.x >= 0 && d.y >= 0 {
+                grid.stand_crate(WideCrate {
+                    doodad,
+                    look: d.variant_index(4),
+                    col: d.x as usize,
+                    row: d.y as usize,
+                });
+            }
         }
+        grid
+    }
+
+    /// Index of the wide crate that covers `(x, y)`.
+    pub fn crate_at(&self, x: usize, y: usize) -> Option<usize> {
+        self.crates
+            .iter()
+            .position(|wide| wide.cells().any(|cell| cell == (x, y)))
+    }
+
+    /// Fills the cells of a crate. Returns `false` if there is no room.
+    pub fn stand_crate(&mut self, wide: WideCrate) -> bool {
+        let free = |(x, y): (usize, usize)| self.cells.get(y).and_then(|r| r.get(x)) == Some(&0);
+        if !wide.cells().all(free) {
+            return false;
+        }
+        for (x, y) in wide.cells() {
+            self.cells[y][x] = 18;
+            self.rolled.remove(&(x, y));
+        }
+        self.crates.push(wide);
+        true
+    }
+
+    /// Leaves the debris of a crate that is no longer in the grid.
+    pub fn shatter_crate(&mut self, wide: WideCrate) {
+        self.collapsed_doodads.insert(wide.doodad);
+        let debris = wide
+            .cells()
+            .map(|(x, y)| (Vec2::new(x as f32, y as f32) * TILE, 46));
+        self.pending_doodad_gibs.extend(debris);
     }
 
     /// Collapses foreground cell `(x, y)`. Returns `true` if `replaceOnCollapse`
     /// turned it into indestructible `Steel` (`13`), or `false` if it became air.
     pub fn collapse_cell(&mut self, x: usize, y: usize) -> bool {
+        if let Some(i) = self.crate_at(x, y) {
+            let wide = self.crates.swap_remove(i);
+            for (x, y) in wide.cells() {
+                self.cells[y][x] = 0;
+                self.freed_cells.push((x, y));
+            }
+            self.shatter_crate(wide);
+            return false;
+        }
         let raw = self.cells[y][x];
-        self.barrel_overrides.remove(&(x, y));
+        self.rolled.remove(&(x, y));
         self.lit_barrels.remove(&(x, y));
         if self.steel_on_collapse.remove(&(x, y)) {
             self.cells[y][x] = 13;
@@ -763,14 +946,28 @@ impl TerrainGrid {
 
     pub fn is_solid(&self, x: i32, y: i32) -> bool {
         is_solid_gt(self.ground_type(x, y))
-            || self.is_propane_top(x, y)
+            || self.tank_under(x, y).is_some()
             || self.caged.contains(&(x, y))
     }
 
-    /// Upper half of the two-cell propane tank standing in the cell below
-    /// (`PropaneBlock.FirstFrame` assigns itself to `row + 1` as well).
-    fn is_propane_top(&self, x: i32, y: i32) -> bool {
-        self.raw(x, y) == 0 && self.raw(x, y - 1) == 17
+    /// Base cell of the propane tank whose other half covers `(x, y)`: the
+    /// cell above the base, or beside it once the tank rolled onto its side.
+    pub fn tank_under(&self, x: i32, y: i32) -> Option<(usize, usize)> {
+        if self.raw(x, y) != 0 {
+            return None;
+        }
+        let bases = [(x, y - 1), (x - 1, y), (x + 1, y)];
+        bases.into_iter().find_map(|(bx, by)| {
+            if self.raw(bx, by) != 17 {
+                return None;
+            }
+            let base = (bx as usize, by as usize);
+            let end = match self.rolled.get(&base).map_or(0, |r| r.turns.signum()) {
+                0 => (bx, by + 1),
+                turn => (bx - turn, by),
+            };
+            (end == (x, y)).then_some(base)
+        })
     }
 
     pub fn is_ladder(&self, x: i32, y: i32) -> bool {
@@ -1183,12 +1380,9 @@ pub fn sweep_hit_solid_cell(
         for ty in ty0..=ty1 {
             for tx in tx0..=tx1 {
                 if grid.is_solid(tx, ty) {
-                    let base = if grid.is_propane_top(tx, ty) {
-                        ty - 1
-                    } else {
-                        ty
-                    };
-                    return Some((tx as usize, base as usize, p));
+                    let cell = (tx as usize, ty as usize);
+                    let (tx, ty) = grid.tank_under(tx, ty).unwrap_or(cell);
+                    return Some((tx, ty, p));
                 }
             }
         }
@@ -1623,11 +1817,13 @@ fn spawn_big_block(
 }
 
 /// `Map.PlaceGround` barrel variant per cell (column-major counter order):
-/// 0 normal, 1 oil, 2 propane (only when the cell above is empty).
+/// 0 normal, 1 oil, 2 propane (only when the cell above is empty), by the odds
+/// of the level.
 pub fn barrel_variants_from_cells(
     width: usize,
     height: usize,
     cells: &[Vec<u8>],
+    odds: &LevelMeta,
 ) -> Vec<Vec<usize>> {
     let mut out = vec![vec![0usize; height]; width];
     let mut barrel_count = 0usize;
@@ -1641,9 +1837,9 @@ pub fn barrel_variants_from_cells(
             let propane_roll = (product % 57) as f32 / 56.0;
             let oil_roll = (product % 67) as f32 / 66.0;
             let above_empty = y + 1 < height && cells[y + 1][x] == 0;
-            *slot = if 0.4f32 > propane_roll && above_empty {
+            *slot = if odds.propane_prob > propane_roll && above_empty {
                 2
-            } else if 0.5f32 > oil_roll {
+            } else if odds.oil_barrel_prob > oil_roll {
                 1
             } else {
                 0
@@ -1654,10 +1850,11 @@ pub fn barrel_variants_from_cells(
 }
 
 pub fn barrel_variants(grid: &TerrainGrid) -> Vec<Vec<usize>> {
-    let mut out = barrel_variants_from_cells(grid.width, grid.height, &grid.cells);
-    for (&(x, y), &v) in &grid.barrel_overrides {
+    let odds = LevelMeta::default();
+    let mut out = barrel_variants_from_cells(grid.width, grid.height, &grid.cells, &odds);
+    for (&(x, y), rolled) in &grid.rolled {
         if x < grid.width && y < grid.height {
-            out[x][y] = v;
+            out[x][y] = rolled.variant;
         }
     }
     out
@@ -1672,12 +1869,12 @@ pub fn barrel_variant_at(
     x: usize,
     y: usize,
 ) -> usize {
-    if let Some(&v) = grid.barrel_overrides.get(&(x, y)) {
-        return v;
+    if let Some(rolled) = grid.rolled.get(&(x, y)) {
+        return rolled.variant;
     }
     let variants = match level {
         Some(lvl) if lvl.width == grid.width && lvl.height == grid.height => {
-            barrel_variants_from_cells(lvl.width, lvl.height, &lvl.raw_terrain)
+            barrel_variants_from_cells(lvl.width, lvl.height, &lvl.raw_terrain, &lvl.meta)
         }
         _ => barrel_variants(grid),
     };
@@ -1696,7 +1893,7 @@ pub struct CarvedTerrain {
     pub dirt: bool,
     pub stone: bool,
     pub wood: bool,
-    pub barrels: Vec<(Vec2, usize)>,
+    pub barrels: Vec<(Vec2, Rolled)>,
     pub collapsed: Vec<(usize, usize, u8)>,
 }
 
@@ -1791,7 +1988,7 @@ pub fn destroy_terrain_circle_with_barrels(
     grid: &mut TerrainGrid,
     center: Vec2,
     radius: f32,
-) -> (bool, Vec<(Vec2, usize)>) {
+) -> (bool, Vec<(Vec2, Rolled)>) {
     let res = carve_terrain_circle(grid, None, center, radius);
     (res.changed, res.barrels)
 }
@@ -1802,7 +1999,7 @@ pub fn destroy_terrain_circle_with_barrels_and_level(
     level: Option<&LevelData>,
     center: Vec2,
     radius: f32,
-) -> (bool, Vec<(Vec2, usize)>) {
+) -> (bool, Vec<(Vec2, Rolled)>) {
     let res = carve_terrain_circle(grid, level, center, radius);
     (res.changed, res.barrels)
 }
@@ -1823,7 +2020,7 @@ pub fn carve_terrain_circle(
     };
     let variants = match level {
         Some(lvl) if lvl.width == grid.width && lvl.height == grid.height => {
-            barrel_variants_from_cells(lvl.width, lvl.height, &lvl.raw_terrain)
+            barrel_variants_from_cells(lvl.width, lvl.height, &lvl.raw_terrain, &lvl.meta)
         }
         _ => barrel_variants(grid),
     };
@@ -1843,17 +2040,11 @@ pub fn carve_terrain_circle(
             }
             let cell = Vec2::new(x as f32 * TILE, y as f32 * TILE);
             if cell.distance(center) <= r {
-                let barrel_variant = if raw == 16 {
-                    Some(
-                        grid.barrel_overrides
-                            .get(&(x as usize, y as usize))
-                            .copied()
-                            .unwrap_or(variants[x as usize][y as usize]),
-                    )
-                } else if matches!(raw, 17 | 37 | 42) {
-                    Some(2)
-                } else {
-                    None
+                let rolled = grid.rolled.get(&(x as usize, y as usize)).copied();
+                let barrel_variant = match raw {
+                    16 => Some(rolled.map_or(variants[x as usize][y as usize], |r| r.variant)),
+                    17 | 37 | 42 => Some(2),
+                    _ => None,
                 };
                 grid.collapse_cell(x as usize, y as usize);
                 out.collapsed.push((x as usize, y as usize, raw));
@@ -1866,17 +2057,18 @@ pub fn carve_terrain_circle(
                     }
                     _ => {}
                 }
-                if let Some(v) = barrel_variant {
-                    out.barrels.push((cell, v));
+                if let Some(variant) = barrel_variant {
+                    let turns = rolled.map_or(0, |r| r.turns);
+                    out.barrels.push((cell, Rolled { variant, turns }));
                 }
             }
         }
     }
     // `Doodad.Damage` / `Doodad.Collapse`: explosions also shatter nearby
-    // breakable surface props (skull stakes, crates, bushes, indoor props, doors).
+    // breakable surface props (skull stakes, bushes, indoor props, doors).
     if let Some(lvl) = level {
         for (i, d) in lvl.doodads.iter().enumerate() {
-            if !matches!(d.dtype, 11 | 12 | 13 | 40 | 46) || grid.collapsed_doodads.contains(&i) {
+            if !matches!(d.dtype, 11 | 12 | 13 | 40) || grid.collapsed_doodads.contains(&i) {
                 continue;
             }
             let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
@@ -1937,7 +2129,7 @@ pub fn update_falling_slabs(
 /// (`Doodad.AttachDownwards` within 3 tiles / 48 px, plus side-block & stacked
 /// support for `DoodadScaffolding`, `dtype == 28`).
 fn is_decorative_doodad_type(dtype: u16) -> bool {
-    matches!(dtype, 11 | 12 | 13 | 14 | 28 | 40 | 46)
+    matches!(dtype, 11 | 12 | 13 | 14 | 28 | 40)
 }
 
 fn doodad_supported(level: &LevelData, grid: &TerrainGrid, d: &crate::level::Doodad) -> bool {
@@ -2160,7 +2352,7 @@ pub fn spawn_terrain(
     // keep initial variants from immutable `level.raw_terrain` so blowing up one
     // barrel never changes the visual variant of remaining barrels.
     let barrel_variants = if level.width == grid.width && level.height == grid.height {
-        barrel_variants_from_cells(level.width, level.height, &level.raw_terrain)
+        barrel_variants_from_cells(level.width, level.height, &level.raw_terrain, &level.meta)
     } else {
         barrel_variants(grid)
     };
@@ -2176,6 +2368,17 @@ pub fn spawn_terrain(
             let cell = Vec2::new(x as f32 * TILE, y as f32 * TILE);
             let gt = grid.block_ground_type(x as i32, y as i32);
             let top_open = !grid.is_block_solid_terrain(x as i32, y as i32 + 1);
+            if let Some(rolled) = grid.rolled.get(&(x, y)) {
+                let z = Z_TERRAIN + seq as f32 * Z_UNIQUE_STEP;
+                seq += 1;
+                commands.spawn((
+                    pushable_sprite(art, raw, rolled.variant),
+                    Transform::from_xyz(cell.x, cell.y, z)
+                        .with_rotation(quarter_turns(rolled.turns)),
+                    TerrainPiece,
+                ));
+                continue;
+            }
             match raw {
                 1 if is_city => spawn_tile_img(
                     commands,
@@ -2419,12 +2622,7 @@ pub fn spawn_terrain(
                     &mut seq,
                 ),
                 16 => {
-                    let variant = grid
-                        .barrel_overrides
-                        .get(&(x, y))
-                        .copied()
-                        .unwrap_or(barrel_variants[x][y]);
-                    if let Some(piece) = sets.barrels.get(variant) {
+                    if let Some(piece) = sets.barrels.get(barrel_variants[x][y]) {
                         spawn_piece(commands, piece, cell, Z_TERRAIN, &mut seq);
                     }
                 }
@@ -2440,6 +2638,8 @@ pub fn spawn_terrain(
                         &mut seq,
                     );
                 }
+                // A wide crate has a picture of its own.
+                18 if grid.crate_at(x, y).is_some() => {}
                 18 | 30 => {
                     if let Some(piece) = sets.wood.first() {
                         spawn_piece(commands, piece, cell, Z_TERRAIN, &mut seq);
@@ -2641,14 +2841,20 @@ pub fn spawn_terrain(
         _ => &art.trees,
     };
 
-    // Foreground doodads (trees, bushes, crates, ...) placed by Map.PlaceDoodad.
+    for wide in &grid.crates {
+        if let Some(piece) = art.crate_doodads.get(wide.look) {
+            let pos = Vec2::new(wide.col as f32, wide.row as f32) * TILE;
+            spawn_piece(commands, piece, pos, Z_FOREGROUND_DOODADS - 0.5, &mut seq);
+        }
+    }
+
+    // Foreground doodads (trees, bushes, ...) placed by Map.PlaceDoodad.
     for (doodad_idx, d) in level.doodads.iter().enumerate() {
         let (list, z) = match d.dtype {
             14 => (biome_trees, Z_FOREGROUND_DOODADS - 0.6),
             13 => (&art.tree_bushes, Z_FOREGROUND_DOODADS - 0.5),
             11 => (&art.outdoor_doodads, Z_FOREGROUND_DOODADS - 0.5),
             12 => (&art.indoor_doodads, Z_FOREGROUND_DOODADS - 0.5),
-            46 => (&art.crate_doodads, Z_FOREGROUND_DOODADS - 0.5),
             40 => (&art.pure_evil_decor, Z_FOREGROUND_DOODADS - 0.5),
             28 => (&art.scaffolding_background, Z_FOREGROUND_DOODADS - 0.7),
             _ => continue,
