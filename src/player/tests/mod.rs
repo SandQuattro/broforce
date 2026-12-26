@@ -7,7 +7,9 @@ mod anderbro_dash;
 mod bro_lee_dash;
 mod bros;
 mod ceiling_hang;
+mod missiles;
 mod panic;
+mod rings;
 mod sprint;
 mod wall_attacks;
 mod wall_jump;
@@ -859,6 +861,7 @@ fn bro_app(id: usize) -> App {
     app.add_message::<FlashStun>();
     app.add_message::<FreezePulse>();
     app.add_message::<PanicPulse>();
+    app.add_message::<MissileHit>();
     app.add_message::<Sfx>();
     app.add_message::<VfxEvent>();
 

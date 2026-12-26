@@ -1017,8 +1017,9 @@ pub(crate) fn step_chakram(
         emit_sfx(sfx, Sfx::Melee);
         emit_vfx(
             vfx,
-            VfxEvent::WhitePop {
+            VfxEvent::ProjectilePop {
                 pos: transform.translation.truncate(),
+                large: false,
             },
         );
     }
@@ -1107,7 +1108,13 @@ pub(crate) fn step_chakram(
     if hit_x || hit_y {
         bullet.hit_cooldown = 0.0;
         if cs.bounce_fx_cooldown <= 0.0 {
-            emit_vfx(vfx, VfxEvent::WhitePop { pos: next });
+            emit_vfx(
+                vfx,
+                VfxEvent::ProjectilePop {
+                    pos: next,
+                    large: false,
+                },
+            );
             cs.bounce_fx_cooldown = 0.05;
         }
         emit_sfx(sfx, Sfx::ChakramRicochet);

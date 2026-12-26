@@ -48,13 +48,14 @@ use card_look::{CardLookPlugin, update_card_look};
 use cutscene::{CutsceneQueue, CutsceneState, SeenIntros, start_cutscene, update_cutscene};
 use doodads::{
     DoodadSprites, apply_explosions, apply_flash_stun, apply_freeze_pulse, apply_panic_pulses,
-    resolve_doodad_hits, spawn_doodads, update_checkpoint_flags, update_checkpoints,
-    update_enemy_bullets, update_falling_blocks, update_falling_cages, update_fire_patches,
-    update_lit_barrels, update_mook_corpses, update_mooks, update_propane_rockets,
-    update_pure_evil, update_rescue, update_rolling_barrels, update_saveme_bubbles,
+    resolve_doodad_hits, spawn_doodads, update_brute_charges, update_checkpoint_flags,
+    update_checkpoints, update_enemy_bullets, update_falling_blocks, update_falling_cages,
+    update_fire_patches, update_lit_barrels, update_mook_corpses, update_mooks,
+    update_propane_rockets, update_pure_evil, update_rescue, update_rolling_barrels,
+    update_saveme_bubbles,
 };
 use enemies::{
-    ZiplineRide, spawn_world_hazards_and_bosses, update_hazards_and_doors,
+    ZiplineRide, hit_missiles, spawn_world_hazards_and_bosses, update_hazards_and_doors,
     update_tanks_and_ziplines, update_vehicles_and_bosses,
 };
 use extraction::{
@@ -78,9 +79,9 @@ use parallax::{
 };
 use player::{
     ActiveBroDef, ActiveSpecialBuffs, EnemyExplosion, Explosion, FlashStun, FreezePulse,
-    NeuraliserPulse, NoisyExplosion, PanicPulse, PendingBroSwitch, PlayerLives, StrikeHits,
-    TimeSlow, apply_bro_switch, cycle_bro, follow_camera, lower_hanging_body, spawn_player,
-    update_barrel_explosions, update_boondock_companions, update_brobocop_targeting,
+    MissileHit, NeuraliserPulse, NoisyExplosion, PanicPulse, PendingBroSwitch, PlayerLives,
+    StrikeHits, TimeSlow, apply_bro_switch, cycle_bro, follow_camera, lower_hanging_body,
+    spawn_player, update_barrel_explosions, update_boondock_companions, update_brobocop_targeting,
     update_brochete_machetes, update_brodator_targeting, update_broveheart_sword, update_bullets,
     update_delay_explosions, update_desperabro_band, update_electric_zaps, update_flame_walls,
     update_grenades, update_ground_waves, update_hologram_decoys, update_player,
@@ -148,6 +149,7 @@ fn main() {
         .add_message::<FlashStun>()
         .add_message::<FreezePulse>()
         .add_message::<PanicPulse>()
+        .add_message::<MissileHit>()
         .add_message::<Sfx>()
         .add_message::<VfxEvent>()
         .add_systems(Startup, (maximize_window, setup))
@@ -193,8 +195,10 @@ fn main() {
                         update_checkpoint_flags,
                         update_pure_evil,
                         update_mooks,
+                        update_brute_charges,
                         update_hazards_and_doors,
                         update_vehicles_and_bosses,
+                        hit_missiles,
                         update_tanks_and_ziplines,
                         update_mook_corpses,
                         update_saveme_bubbles,

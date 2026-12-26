@@ -766,8 +766,9 @@ pub(crate) fn step_spear(
         };
         if !still_supported {
             if let Some(vfx) = env.vfx.as_deref_mut() {
-                vfx.write(VfxEvent::WhitePop {
+                vfx.write(VfxEvent::ProjectilePop {
                     pos: transform.translation.truncate(),
+                    large: false,
                 });
             }
             return ShotOutcome::Despawn;
@@ -798,7 +799,10 @@ pub(crate) fn step_spear(
                 bullet.def.damage.max(1),
             );
             if let Some(vfx) = env.vfx.as_deref_mut() {
-                vfx.write(VfxEvent::WhitePop { pos: hit_pos });
+                vfx.write(VfxEvent::ProjectilePop {
+                    pos: hit_pos,
+                    large: false,
+                });
             }
             transform.translation.x = next.x;
             transform.translation.y = next.y;
@@ -815,7 +819,10 @@ pub(crate) fn step_spear(
             transform.translation.x = hit_pos.x - dir * SPEAR_STICK_OFFSET;
             transform.translation.y = hit_pos.y;
             if let Some(vfx) = env.vfx.as_deref_mut() {
-                vfx.write(VfxEvent::WhitePop { pos: hit_pos });
+                vfx.write(VfxEvent::ProjectilePop {
+                    pos: hit_pos,
+                    large: false,
+                });
             }
             if let Some(sfx) = env.sfx.as_deref_mut() {
                 sfx.write(Sfx::TileBreakWood);

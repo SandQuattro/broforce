@@ -65,6 +65,38 @@ pub struct ShotEnv<'w> {
     pub panics: Option<ResMut<'w, Messages<PanicPulse>>>,
 }
 
+/// `Projectile.MakeEffects`: the pop where a shot ends. A class that is missing
+/// here has an effect of its own or is a strike and no shot in the original.
+pub(crate) fn emit_shot_end(vfx: &mut Option<ResMut<Messages<VfxEvent>>>, class: &str, pos: Vec2) {
+    let event = match class {
+        "BrocheteMachete"
+        | "BroxmasSpecialKnife"
+        | "BulletBroHard"
+        | "BulletDesperabro"
+        | "BulletGuidedRobrocop"
+        | "BulletRambro"
+        | "BulletSeeking"
+        | "BulletSnakeBroskin"
+        | "Projectile" => VfxEvent::ProjectilePop { pos, large: false },
+        "ThrowingKnife" => VfxEvent::WhitePop { pos },
+        _ => return,
+    };
+    emit_vfx(vfx, event);
+}
+
+/// `raycastHit.point + raycastHit.normal * 3f` for a shot that comes from
+/// `from` and stops at `hit` in front of a solid cell.
+pub(crate) fn ring_at_wall(from: Vec2, hit: Vec2, (tx, ty): (usize, usize)) -> Vec2 {
+    let center = Vec2::new(tx as f32, ty as f32) * TILE;
+    let side = from - center;
+    let out = TILE * 0.5 + 3.0;
+    if side.x.abs() >= side.y.abs() {
+        Vec2::new(center.x + side.x.signum() * out, hit.y)
+    } else {
+        Vec2::new(hit.x, center.y + side.y.signum() * out)
+    }
+}
+
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_bullets(
     mut commands: Commands,
@@ -890,6 +922,13 @@ pub fn update_bullets(
                     super::bros::brodell::on_bombardment_impact(&mut commands, impact, &mut vfx);
                 }
             }
+            if !out_of_bounds {
+                let at = match (wall_hit_pos, wall_hit_cell) {
+                    (Some(hit), Some(cell)) if hit_wall => ring_at_wall(prev, hit, cell),
+                    _ => next,
+                };
+                emit_shot_end(&mut vfx, def.class, at);
+            }
             commands.entity(entity).try_despawn();
         }
     }
@@ -910,7 +949,13 @@ pub fn update_bullets(
                 {
                     despawned_spears.push(other_e);
                     commands.entity(other_e).try_despawn();
-                    emit_vfx(&mut vfx, VfxEvent::WhitePop { pos: opos });
+                    emit_vfx(
+                        &mut vfx,
+                        VfxEvent::ProjectilePop {
+                            pos: opos,
+                            large: false,
+                        },
+                    );
                 }
             }
         }

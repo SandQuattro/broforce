@@ -26,6 +26,7 @@ use crate::level::LevelData;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{
     Bullet, EnemyExplosion, Explosion, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, StrikeBox,
+    emit_shot_end,
 };
 use crate::terrain::{TerrainDirty, TerrainGrid, carve_terrain_circle, move_and_collide};
 use crate::vfx::{VfxEvent, emit_vfx};
@@ -697,6 +698,7 @@ pub fn update_elevators_alarms_and_turrets(
             }
         }
         if consumed {
+            emit_shot_end(&mut io.vfx, b.def.class, bp);
             commands.entity(be).try_despawn();
             continue;
         }
@@ -723,6 +725,7 @@ pub fn update_elevators_alarms_and_turrets(
             }
         }
         if consumed {
+            emit_shot_end(&mut io.vfx, b.def.class, bp);
             commands.entity(be).try_despawn();
         }
     }
@@ -931,6 +934,7 @@ pub fn update_pilotable_mechs(
                 }
                 b.pierce_left -= 1;
                 if b.pierce_left <= 0 {
+                    emit_shot_end(&mut io.vfx, b.def.class, bp);
                     commands.entity(be).try_despawn();
                 }
                 break;
@@ -1336,6 +1340,7 @@ pub fn update_sandworm_and_mammoth_bosses(
         if hit {
             b.pierce_left -= 1;
             if b.pierce_left <= 0 {
+                emit_shot_end(&mut io.vfx, b.def.class, bp);
                 commands.entity(be).try_despawn();
             }
         }
@@ -1589,14 +1594,10 @@ pub fn update_sandworm_and_mammoth_bosses(
                             .map(|s| s.enemy_rocket.clone())
                             .unwrap_or_default();
                         commands.spawn((
-                            EnemyRocket {
-                                vel: Vec2::new(
-                                    m.facing * 155.0,
-                                    (m.salvo_left as f32 - 1.0) * 14.0,
-                                ),
-                                life: 2.5,
-                                smoke_tick: 0.0,
-                            },
+                            EnemyRocket::new(
+                                Vec2::new(m.facing * 155.0, (m.salvo_left as f32 - 1.0) * 14.0),
+                                2.5,
+                            ),
                             Sprite {
                                 image: rimg,
                                 rect: Some(Rect::new(0.0, 0.0, 32.0, 16.0)),

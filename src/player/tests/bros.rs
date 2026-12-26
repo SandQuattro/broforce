@@ -7581,7 +7581,6 @@ fn clear_modes_resets_late_roster_state() {
             prev_vel_x: 90.0,
             prev_vel_y: 120.0,
             idle_spark_counter: 0.3,
-            shock_bullet_clear: Some(Vec2::new(80.0, 20.0)),
         },
         ripbro: RipbroState {
             special_frame: Some(4),
@@ -7665,7 +7664,6 @@ fn clear_modes_resets_late_roster_state() {
                 fire_delay: 0.35,
                 gun_frame: 5,
                 gun_counter: 0.02,
-                bullet_clear: Some([Vec2::new(65.0, 26.0), Vec2::new(79.0, 26.0)]),
             },
             throw_frame: Some(3),
             throw_counter: 0.01,
@@ -7677,7 +7675,6 @@ fn clear_modes_resets_late_roster_state() {
             fire_delay: 0.35,
             gun_frame: 5,
             gun_counter: 0.02,
-            bullet_clear: Some([Vec2::new(65.0, 26.0), Vec2::new(79.0, 26.0)]),
         },
         dirty_brory: DirtyBroryState {
             rounds: 2,
@@ -9528,20 +9525,6 @@ fn flame_wall_floods_one_side_and_stops_at_solid_cells() {
     let mook_far_right = spawn_mook(&mut app, Vec2::new(origin.x + 120.0, 8.0), 1);
     let mook_behind_wall = spawn_mook(&mut app, Vec2::new(240.0, 8.0), 1);
 
-    // Enemy bullet in the wall's path should be cleared (`damage_shots = true`,
-    // `FlameWallExplosion.cs:378`).
-    let enemy_shot = app
-        .world_mut()
-        .spawn((
-            crate::doodads::EnemyBullet {
-                vel: Vec2::new(-100.0, 0.0),
-                life: 2.0,
-            },
-            Sprite::default(),
-            Transform::from_xyz(112.0, 16.0, Z_BULLET),
-        ))
-        .id();
-
     // Trigger Ripbro's `RIPBRO_WALL` to the right through real input (`EllenRipbro.cs:72-91`).
     step_app(
         &mut app,
@@ -9575,12 +9558,6 @@ fn flame_wall_floods_one_side_and_stops_at_solid_cells() {
             .get::<crate::doodads::Mook>(mook_behind_wall)
             .is_some_and(|m| m.alive),
         "RIPBRO_WALL must stop at a full-height solid wall and spare Mook behind it (FlameWallExplosion.cs:268-306)"
-    );
-    assert!(
-        app.world()
-            .get::<crate::doodads::EnemyBullet>(enemy_shot)
-            .is_none(),
-        "RIPBRO_WALL with damage_shots must destroy enemy bullets in radius 9 (FlameWallExplosion.cs:378)"
     );
 }
 
@@ -9795,55 +9772,6 @@ fn toll_broad_third_pellet_keeps_prefab_damage() {
     assert!(
         next_t >= 0.4 - 1e-4,
         "next shot must come no earlier than 0.4 s (TollBroad.cs:18), came at {next_t:.3} s"
-    );
-}
-
-#[test]
-fn toll_broad_close_blast_clears_enemy_bullets() {
-    let mut app = bro_app(46);
-    run_for(&mut app, 0.05, PlayerInput::default());
-    let (feet, _, _) = player_state(&mut app);
-
-    let near = app
-        .world_mut()
-        .spawn((
-            crate::doodads::EnemyBullet {
-                vel: Vec2::new(-170.0, 0.0),
-                life: 1.1,
-            },
-            Sprite::default(),
-            Transform::from_xyz(feet.x + 20.0, feet.y + 10.0, Z_BULLET),
-        ))
-        .id();
-    let far = app
-        .world_mut()
-        .spawn((
-            crate::doodads::EnemyBullet {
-                vel: Vec2::new(-170.0, 0.0),
-                life: 1.1,
-            },
-            Sprite::default(),
-            Transform::from_xyz(feet.x + 90.0, feet.y + 10.0, Z_BULLET),
-        ))
-        .id();
-
-    step_app(
-        &mut app,
-        PlayerInput {
-            fire_held: true,
-            fire_just_pressed: true,
-            ..Default::default()
-        },
-    );
-    step_app(&mut app, PlayerInput::default());
-
-    assert!(
-        app.world().get_entity(near).is_err(),
-        "EnemyBullet at +20 px must be destroyed by TollBroad close blast (TollBroad.cs:35-36)"
-    );
-    assert!(
-        app.world().get_entity(far).is_ok(),
-        "distant EnemyBullet at +90 px must remain untouched"
     );
 }
 

@@ -145,6 +145,33 @@ pub struct PanicPulse {
     pub time: f32,
 }
 
+/// `Map.HitProjectiles` of an attack without a bullet: it damages the enemy
+/// missiles in a box. Without a `delay` a destroyed one explodes at once.
+#[derive(Message, Clone, Copy, Debug)]
+pub struct MissileHit {
+    pub pos: Vec2,
+    pub reach: Vec2,
+    pub damage: i32,
+    pub delay: f32,
+}
+
+pub(crate) fn emit_missile_hit(
+    out: &mut Option<ResMut<Messages<MissileHit>>>,
+    pos: Vec2,
+    reach: Vec2,
+    damage: i32,
+    delay: f32,
+) {
+    if let Some(msgs) = out.as_deref_mut() {
+        msgs.write(MissileHit {
+            pos,
+            reach,
+            damage,
+            delay,
+        });
+    }
+}
+
 pub(crate) fn emit_panic(
     out: &mut Option<ResMut<Messages<PanicPulse>>>,
     pos: Vec2,
@@ -610,49 +637,6 @@ pub fn update_special_buffs(
         }
     }
 
-    // Broden (`id = 30`): primary shock destroys enemy bullets in half `(32, 12)` (`Broden.cs:454, 461`).
-    if let Some(clear_center) = b.broden.shock_bullet_clear.take() {
-        let doomed: Vec<Entity> = set
-            .p2()
-            .iter()
-            .filter(|(_, _, tf)| {
-                let d = tf.translation.truncate() - clear_center;
-                d.x.abs() <= 32.0 && d.y.abs() <= 12.0
-            })
-            .map(|(e, _, _)| e)
-            .collect();
-        for e in doomed {
-            commands.entity(e).try_despawn();
-        }
-    }
-
-    // TollBroad / BroMax (`TollBroad.cs:35-36`, `Map.cs:1553-1556`): close blast
-    // destroys enemy bullets within `range 10 + projectileSize 8` at `+7` and `+21`.
-    for centers in [
-        b.toll_broad.bullet_clear.take(),
-        b.bro_max.shotgun.bullet_clear.take(),
-    ]
-    .into_iter()
-    .flatten()
-    {
-        let doomed: Vec<(Entity, Vec2)> = set
-            .p2()
-            .iter()
-            .filter(|(_, _, tf)| {
-                let p = tf.translation.truncate();
-                centers.iter().any(|&c| {
-                    let d = p - c;
-                    d.x.abs() < 18.0 && d.y.abs() < 18.0
-                })
-            })
-            .map(|(e, _, tf)| (e, tf.translation.truncate()))
-            .collect();
-        for (e, pos) in doomed {
-            commands.entity(e).try_despawn();
-            emit_vfx(&mut vfx, VfxEvent::WhitePop { pos });
-        }
-    }
-
     // Anderbro (`Nebro`) ReturnZone, Brolander Quickening deflect (half 48 at
     // `(X, Y+24)`), Broden dash deflect (radius 16 at `(X+dir, Y+6)`), BrocSnipes
     // deflect (10 px / 16 px during dash at `(X+6*dir, Y+6)`), OR Brade/Anderbro/
@@ -792,6 +776,7 @@ pub fn update_rc_cars(
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut shake: Option<ResMut<CameraShake>>,
     mut panics: Option<ResMut<Messages<PanicPulse>>>,
+    mut missile_hits: Option<ResMut<Messages<MissileHit>>>,
     mut set: ParamSet<(
         Query<(Entity, &mut RemoteControlCar, &mut Transform, &mut Sprite)>,
         Query<
@@ -980,16 +965,9 @@ pub fn update_rc_cars(
         }
     }
 
-    // `Map.HitProjectiles` within blast range (`RemoteControlExplosiveCar.cs:101`).
-    if !detonations.is_empty() {
-        for (se, sp) in enemy_shots {
-            if detonations
-                .iter()
-                .any(|&(bpos, _, brange)| sp.distance(bpos) <= brange)
-            {
-                commands.entity(se).try_despawn();
-            }
-        }
+    // `RemoteControlExplosiveCar.cs:107`.
+    for (at, damage, range) in detonations {
+        emit_missile_hit(&mut missile_hits, at, Vec2::splat(range), damage, 0.25);
     }
 }
 
