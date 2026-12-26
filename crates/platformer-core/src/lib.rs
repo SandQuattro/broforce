@@ -20,6 +20,7 @@ use crate::cutscene::{
     CutsceneDirector, CutsceneFinishedEvent, CutsceneInput, CutsceneLibrary, PlayCutsceneEvent,
     start_cutscene_director, update_cutscene_director,
 };
+use crate::hot_reload::{HotReloadWatcher, ReloadEvent, poll_hot_reload};
 use crate::interact::{
     DoorLockedEvent, EntitySpriteRegistry, Inventory, PendingSceneActions, PickupEvent,
     SceneActionEvent, clear_interact_inputs, dispatch_scene_actions, update_interactables,
@@ -44,9 +45,10 @@ pub enum CoreSystemSet {
 /// Registers the core resources, messages and systems. Runs without render or
 /// audio plugins.
 ///
-/// `Update` runs the [`CoreSystemSet`]s from `Input` to `Camera` in order; games
-/// write their input in `Input`. Gameplay interactions, elevators and bodies are
-/// paused while a cutscene plays.
+/// `Update` runs the [`CoreSystemSet`]s from `HotReload` to `Camera` in order;
+/// games write their input in `Input`. Gameplay interactions, elevators and
+/// bodies are paused while a cutscene plays. Files are reloaded only once a game
+/// watches them through [`HotReloadWatcher`].
 pub struct PlatformerCorePlugin;
 
 impl Plugin for PlatformerCorePlugin {
@@ -65,6 +67,8 @@ impl Plugin for PlatformerCorePlugin {
             .init_resource::<CutsceneLibrary>()
             .init_resource::<CutsceneDirector>()
             .init_resource::<CutsceneInput>()
+            .init_resource::<HotReloadWatcher>()
+            .add_message::<ReloadEvent>()
             .add_message::<PickupEvent>()
             .add_message::<DoorLockedEvent>()
             .add_message::<PlayCutsceneEvent>()
@@ -73,6 +77,7 @@ impl Plugin for PlatformerCorePlugin {
             .configure_sets(
                 Update,
                 (
+                    CoreSystemSet::HotReload,
                     CoreSystemSet::Input,
                     CoreSystemSet::Interact,
                     CoreSystemSet::Cutscene,
@@ -81,6 +86,7 @@ impl Plugin for PlatformerCorePlugin {
                 )
                     .chain(),
             )
+            .add_systems(Update, poll_hot_reload.in_set(CoreSystemSet::HotReload))
             .add_systems(
                 Update,
                 (
