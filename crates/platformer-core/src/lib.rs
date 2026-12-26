@@ -3,6 +3,7 @@
 pub mod assets;
 pub mod camera;
 pub mod curve;
+pub mod cutscene;
 pub mod json;
 pub mod ldtk;
 pub mod physics;
