@@ -33,7 +33,7 @@ Parsed directly from the original binary `Campaign` and `MapData` files, with **
 | 2 | **Burning Bridge** | `1` / `level1` | Scripted `Area` trigger ignites and collapses the main bridge in real time |
 | 3 | **Highland Ambush** | `2` / `level2b` | Vertical `96×128` tower climb, suicide bombers, parachute reinforcements |
 | 4 | **Fortress Summit** | `3` / `level2` | Underground bunker, propane rockets, `MookBigGuy` minigunners & `MookDog`s |
-| 5 | **Outpost Assault** | `4` / `level3b` | `256×64` jungle push, `MookDoor` reinforcement bunkers & `MookTruck` |
+| 5 | **Outpost Assault** | `4` / `level3b` | `256×64` jungle push, `MookDoor` reinforcement bunkers, `MookTruck` & a beehive |
 | 6 | **Bomber Valley** | `5` / `level_suicide` | Dense suicide-bomber & oil-barrel chain-reaction gauntlet |
 | 7 | **Convoy Run** | `6` / `level_trucks` | `MineFieldSign` + `LandMine` terraces & 4 armored `MookTruck` convoys |
 | 8 | **Terrorcopter Boss** | `7` / `level_kopterboss` | Multi-stage **Terrorcopter (`Mookopter`)** gunship boss fight & crash finale |
@@ -45,10 +45,10 @@ Parsed directly from the original binary `Campaign` and `MapData` files, with **
 | 14 | **Burning Jungle** | `13` / `level_burning1` | **BurningJungle** fiery sky & charred palms, embers, bombardment triggers |
 | 15 | **Gates of Hell** | `14` / `level_hell1` | **Hell** volcanic sky & **Helicopter drop-off** over chasm, `HellEarth`/Temple bricks, skinless mooks, undead, hell dogs, bombers, a warlock & boomers |
 | 16 | **Alien Hive** | `15` / `level_alien1` | **Forest + Alien Hive**: `AlienEarth`, explosive eggs, Xenomorphs, Facehuggers, Melters & Brute |
-| 17 | **Hell Portal** | `16` / `level_hell_portal` | **Hell Portal** intro (`HeroLevelEnterPortal`), demonic ruins, lost souls, soul catchers & a brute with walls of flame, a bone worm mini-boss, cages & Satan finale |
+| 17 | **Hell Portal** | `16` / `level_hell_portal` | **Hell Portal** intro (`HeroLevelEnterPortal`), demonic ruins, lost souls, soul catchers & a brute with walls of flame, skull turrets that rise out of the ground, a bone worm mini-boss, cages & Satan finale |
 | 18 | **Sandworm Boss** | `17` / `level_sandworm` | Segmented terrain-carving **Alien Sandworm** boss fight (`180 HP`) & alarm tower |
 | 19 | **Mech & Mammoth** | `18` / `level_mammoth` | Pilotable jetpack **MookMechs**, burning jungle alarms & **Mammoth Tank** boss (`220 HP`) |
-| 20 | **Turret Fortress** | `19` / `level_turrets` | Rideable **Elevators**, sliding **`WallOfGuns`** bunker turrets & alarm tower |
+| 20 | **Turret Fortress** | `19` / `level_turrets` | Rideable **Elevators**, sliding **`WallOfGuns`** bunker turrets, saw blades that roll away when shot off & alarm tower |
 | 21 | **Sky Fortress Boss** | `20` / `level_skyfortress` | Twin-rotor **Mammoth Kopter** gunship boss (`260 HP`) over the floating Sky Fortress |
 | 22 | **Alien Queen Boss** | `21` / `level_alienqueen` | **Alien Queen (`AlienSlugBoss`)** (`280 HP`), Phase-2 damaged form, acid & Xenomorph eggs |
 | 23 | **Satan True Form** | `22` / `level_beefysatan` | 2-phase transforming **Beefy Satan** (`300 HP`), fiery Stage 2, `SatanLaserBeam`, leap stomps & four leaping flame worms |
@@ -102,7 +102,7 @@ make extract-all     # dump the full Texture2D/AudioClip/TextAsset catalog into 
 make decompile       # decompile Assembly-CSharp.dll into assets/local/decompiled/ (ilspycmd)
 make verify-level    # byte-for-byte check of Level1a against the original TextAsset
 make compare         # pixel-compare our Level1a start frame against the live original via MCP
-make check           # cargo fmt --check + clippy -D warnings + 1000 unit/e2e tests
+make check           # cargo fmt --check + clippy -D warnings + 1023 unit/e2e tests
 make build           # release build
 make run             # build release and launch ./target/release/broforce-rs
 make demo            # build release and launch the platformer-core showcase
@@ -127,11 +127,11 @@ Beyond Broforce parity, the repository doubles as a battle-tested 2D action-plat
 - **Deterministic tile physics (`src/terrain.rs`, `src/player/movement.rs`):** Custom swept AABB collision without heavy physics-engine jitter — no tunneling through thin floors, one-way platforms, ladders, wall-drag/wall-climb, coyote time, jump buffering, and variable hold-to-jump arcs.
 - **Full environmental destructibility & juice (`src/doodads.rs`, `src/vfx.rs`):** 256-mask broken-backwall autotiling, bullet tunnel carving, domino bridge collapses, delayed overhead ceiling crumbles, crushing falling crates, slabs, and cages, spreading `FirePatch` flames, blast-swaying foliage, gore ballistics, hitstop, trauma screen shake, and a fullscreen WGSL shockwave distortion shader (`assets/shaders/distortion.wgsl`).
 - **Modular hero & mission architecture (`src/player/bros/`, `src/level.rs`, `src/triggers.rs`):** Levels, scripted triggers, camera, parallax, cutscenes, HUD, and audio are decoupled from any single map, while deep hero mechanics (pendulum whip, camera-guided rockets, sticky Mook dynamite, Matrix bullet-return orbs, 4-way air-dash) live in clean per-bro modules.
-- **Fast automated verification:** 1000 headless unit and e2e tests run in seconds alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
+- **Fast automated verification:** 1023 headless unit and e2e tests run in seconds alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
 
 ## Architecture
 
 - **Core loop & world:** `src/main.rs` (Bevy app, system chains, offscreen capture hooks), `src/input.rs`, `src/save.rs` (persistent campaign progress, volume, modes, and key bindings), `src/level.rs` (campaign registry and binary-extracted `.full` parser), `src/triggers.rs` (`TriggerManager`), `src/parallax.rs`, `src/terrain.rs`.
-- **Combat & AI:** `src/player/` (`mod.rs`, `movement.rs`, `weapons.rs`, `specials.rs`, `update.rs`, dedicated `bros/*.rs` modules, and `tests/*.rs`), `src/doodads.rs` (cages, checkpoints, Mooks, Aliens, Satan, corpses, fire, falling blocks), `src/undead.rs` (dead soldiers of Hell who rise again), `src/hell_dog.rs` (Hell dogs and their eggs), `src/undead_bomber.rs`, `src/warlock.rs` (portals that throw bombers), `src/boomer.rs` + `src/acid.rs` + `src/maggots.rs` (vomit, the melting hero, and what bursts out of a boomer or a soul catcher), `src/lost_soul.rs` (burning skulls that dive at the hero), `src/hell_brute.rs` (walls of flame), `src/flame_worm.rs` (the worms that Satan calls), `src/bone_worm.rs` (the mini-boss of Hell), `src/hanging.rs` (bodies on ropes), `src/gore.rs` (blood and body parts), `src/corpse_cages.rs` (cages on chains), `src/spikes.rs` (spikes), `src/enemies.rs` (doors, ammo crates, MookDoors, landmines, MookTrucks, Tanks, Ziplines, Terrorcopter boss), `src/bosses.rs` (Elevators, Alarms, WallOfGuns turrets, pilotable MookMech, Alien Sandworm & Mammoth Tank bosses), `src/final_bosses.rs` (Mammoth Kopter, Alien Queen, Beefy Satan, Mega Satan & Goliath Mech bosses).
+- **Combat & AI:** `src/player/` (`mod.rs`, `movement.rs`, `weapons.rs`, `specials.rs`, `update.rs`, dedicated `bros/*.rs` modules, and `tests/*.rs`), `src/doodads.rs` (cages, checkpoints, Mooks, Aliens, Satan, corpses, fire, falling blocks), `src/undead.rs` (dead soldiers of Hell who rise again), `src/hell_dog.rs` (Hell dogs and their eggs), `src/undead_bomber.rs`, `src/warlock.rs` (portals that throw bombers), `src/boomer.rs` + `src/acid.rs` + `src/maggots.rs` (vomit, the melting hero, and what bursts out of a boomer or a soul catcher), `src/lost_soul.rs` (burning skulls that dive at the hero), `src/hell_brute.rs` (walls of flame), `src/flame_worm.rs` (the worms that Satan calls), `src/bone_worm.rs` (the mini-boss of Hell), `src/hanging.rs` (bodies on ropes), `src/gore.rs` (blood and body parts), `src/corpse_cages.rs` (cages on chains), `src/spikes.rs` (spikes), `src/saw_blade.rs`, `src/beehive.rs`, `src/soul_turret.rs` (the skull turrets of Hell), `src/blows.rs` (what strikes these solid things), `src/enemies.rs` (doors, ammo crates, MookDoors, landmines, MookTrucks, Tanks, Ziplines, Terrorcopter boss), `src/bosses.rs` (Elevators, Alarms, WallOfGuns turrets, pilotable MookMech, Alien Sandworm & Mammoth Tank bosses), `src/final_bosses.rs` (Mammoth Kopter, Alien Queen, Beefy Satan, Mega Satan & Goliath Mech bosses).
 - **VFX, audio & UI:** `src/vfx.rs` + `assets/shaders/distortion.wgsl`, `src/audio.rs`, `src/menu.rs`, `src/hud.rs`, `src/intro.rs`, `src/cutscene.rs`, `src/boss_cutscene.rs` + `assets/shaders/evil_flag.wgsl`, `src/card_look.rs` + `assets/shaders/card_look.wgsl`, `src/extraction.rs`, `src/flow.rs`.
 - **Assets & scripts:** `src/assets/` (`BRGA` loader + generated prefab tables) and `scripts/` (UnityPy extractors and byte-for-byte level verifier).

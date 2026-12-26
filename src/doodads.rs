@@ -14,6 +14,7 @@ use bevy::prelude::*;
 use crate::assets::HudSprites;
 use crate::assets::{L1TerrainSprites, read_rgba_file, rgba_to_image};
 use crate::audio::{Sfx, emit_sfx};
+use crate::beehive::{hang_beehive, is_beehive};
 use crate::bone_worm::bury_bone_worm;
 use crate::boomer::{self, Bursting, Wobble};
 use crate::cutscene::{CutsceneQueue, CutsceneState, SeenIntros};
@@ -149,6 +150,13 @@ pub struct DoodadSprites {
     pub rope_end: Handle<Image>,
     pub chain: Handle<Image>,
     pub corpse_cages: Handle<Image>,
+    pub saw_blade: Handle<Image>,
+    pub saw_blade_broken: Handle<Image>,
+    pub beehive: Handle<Image>,
+    pub beehive_rope: Handle<Image>,
+    pub soul_turret: Handle<Image>,
+    pub soul_turret_motor: Handle<Image>,
+    pub soul_turret_wall: Handle<Image>,
 }
 
 impl DoodadSprites {
@@ -239,6 +247,13 @@ impl DoodadSprites {
             rope_end: load("hanging/rope_end.rgba", images),
             chain: load("hanging/chain.rgba", images),
             corpse_cages: load("hanging/cages.rgba", images),
+            saw_blade: load("biomes/interactive/saw_blade.rgba", images),
+            saw_blade_broken: load("biomes/interactive/saw_blade_broken.rgba", images),
+            beehive: load("biomes/interactive/beehive.rgba", images),
+            beehive_rope: load("biomes/interactive/beehive_rope.rgba", images),
+            soul_turret: load("biomes/interactive/soul_turret.rgba", images),
+            soul_turret_motor: load("biomes/interactive/soul_turret_motor.rgba", images),
+            soul_turret_wall: load("biomes/interactive/soul_turret_wall.rgba", images),
             mook_body,
             mook_gun,
             mook_suicide: load("props/mook_suicide.rgba", images),
@@ -1226,6 +1241,7 @@ pub fn spawn_doodads(
                         .and_modify(|mut mook| mook.facing = 1.0);
                 }
             }
+            29 if is_beehive(level, d) => hang_beehive(commands, sprites, grid, pos),
             29 => crate::corpse_cages::spawn_corpse_cage(commands, sprites, grid, level, d),
             _ => {}
         }

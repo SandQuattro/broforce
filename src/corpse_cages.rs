@@ -10,6 +10,7 @@ use crate::assets::hanging_prefabs::{
     self as prefabs, CHAIN_BIT_FORCE, CHAIN_BITS, CORPSE_CAGES, Piece,
 };
 use crate::audio::{Sfx, emit_sfx};
+use crate::beehive::is_beehive;
 use crate::doodads::{DoodadSprites, EnemyBullet, EnemyClock, MookKind, Z_DOODAD};
 use crate::hanging::{cell_of, chance, is_frozen};
 use crate::input::PlayerInput;
@@ -19,6 +20,7 @@ use crate::player::{
     Bullet, EnemyExplosion, Explosion, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, StrikeBox,
     bros::spawn_strike,
 };
+use crate::soul_turret::pit_cells;
 use crate::terrain::{TerrainGrid, collides_solid_centered};
 use crate::vfx::{CameraShake, DebrisParticle, VfxEvent, emit_vfx};
 
@@ -141,9 +143,12 @@ fn prefab_of(level: &LevelData, d: &Doodad) -> Option<&'static prefabs::CorpseCa
 /// [`TerrainGrid::caged`] at the start of a level.
 pub fn covered_cells(level: &LevelData) -> HashSet<(i32, i32)> {
     let cages = level.doodads.iter();
+    let hives = level.doodads.iter().filter(|d| is_beehive(level, d));
     cages
         .filter_map(|d| Some((d, prefab_of(level, d)?)))
         .flat_map(|(d, prefab)| (0..prefab.rows).map(|row| (d.x, d.y + row)))
+        .chain(hives.map(|d| (d.x, d.y)))
+        .chain(level.doodads.iter().flat_map(pit_cells))
         .collect()
 }
 

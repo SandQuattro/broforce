@@ -163,11 +163,12 @@ impl LostSoul {
         }
     }
 
-    /// `FlyInDirection` out of the mouth of a bone worm. He dives after that.
-    pub fn spat(hp: i32, vel: Vec2) -> Self {
+    /// `FlyInDirection` out of the mouth of a bone worm or a turret. He dives
+    /// after that `time`.
+    pub fn spat(hp: i32, vel: Vec2, time: f32) -> Self {
         Self {
             flies: true,
-            flight: Some((vel, 0.5)),
+            flight: Some((vel, time)),
             ..Self::new(hp, true)
         }
     }
