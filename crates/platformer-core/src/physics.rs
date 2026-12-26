@@ -8,6 +8,8 @@ use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
 
+use crate::cutscene::CutsceneDirector;
+use crate::interact::{Elevator, step_elevators_substep};
 use crate::tilemap::{MapTileVisual, TileKind, TileMap, TileMapDirty, WorldMap};
 
 /// Overlap below this is contact, not penetration.
@@ -940,32 +942,66 @@ type SimulatedBody = (
 /// Runs the fixed substeps due this frame and synchronizes transforms.
 /// [`MoveResult`] describes this frame only. Without a [`WorldMap`] nothing
 /// moves and button presses are discarded.
+///
+/// Each substep advances the elevators before the bodies. While there is no
+/// [`Elevator`], `moving` is left to the game.
+///
+/// A playing cutscene pauses the simulation, including the frame it ends on, and
+/// drops button presses, so that none of them fires afterwards.
+#[allow(clippy::too_many_arguments)]
 pub fn step_fixed_simulation(
     time: Res<Time>,
     mut clock: ResMut<PhysicsClock>,
     config: Res<PhysicsConfig>,
-    moving: Res<MovingPlatforms>,
+    mut moving: ResMut<MovingPlatforms>,
     world_map: Option<Res<WorldMap>>,
-    mut bodies: Query<SimulatedBody>,
+    cutscene: Option<Res<CutsceneDirector>>,
+    mut bodies: Query<SimulatedBody, Without<Elevator>>,
+    mut elevators: Query<(&mut Elevator, Option<&mut Transform>)>,
 ) {
-    let mut substeps = 0;
-    if world_map.is_some() {
-        clock.accumulator += time.delta_secs().min(0.1);
-        substeps = ((clock.accumulator / clock.fixed_dt).floor() as u32).min(clock.max_substeps);
-        let remainder = clock.accumulator - substeps as f32 * clock.fixed_dt;
-        // Time beyond the substep cap is dropped instead of piling up.
-        clock.accumulator = remainder.min(clock.fixed_dt);
+    for (_, _, mut result, _, _) in &mut bodies {
+        *result = MoveResult::default();
     }
 
-    for (mut body, mut input, mut result, config_override, transform) in &mut bodies {
-        *result = MoveResult::default();
+    if cutscene.is_some_and(|c| c.is_active() || c.ended_this_frame) {
+        for (mut body, mut input, ..) in &mut bodies {
+            input.jump_just_pressed = false;
+            input.up_just_pressed = false;
+            input.roll_just_pressed = false;
+            body.pending_jump = false;
+            body.pending_up = false;
+            body.pending_roll = false;
+            body.jump_buffer_timer = 0.0;
+        }
+        return;
+    }
+
+    for (mut body, mut input, ..) in &mut bodies {
         body.pending_jump |= std::mem::take(&mut input.jump_just_pressed);
         body.pending_up |= std::mem::take(&mut input.up_just_pressed);
         body.pending_roll |= std::mem::take(&mut input.roll_just_pressed);
+    }
 
-        if let Some(world_map) = &world_map {
-            let cfg = config_override.map_or(&*config, |o| &o.0);
-            for substep in 0..substeps {
+    if let Some(world_map) = &world_map {
+        clock.accumulator += time.delta_secs().min(0.1);
+        let substeps =
+            ((clock.accumulator / clock.fixed_dt).floor() as u32).min(clock.max_substeps);
+        let remainder = clock.accumulator - substeps as f32 * clock.fixed_dt;
+        // Time beyond the substep cap is dropped instead of piling up.
+        clock.accumulator = remainder.min(clock.fixed_dt);
+
+        for substep in 0..substeps {
+            if !elevators.is_empty() {
+                step_elevators_substep(
+                    &world_map.tilemap,
+                    &mut moving,
+                    &mut elevators,
+                    &mut bodies.transmute_lens::<&mut PlatformerBody>().query(),
+                    clock.fixed_dt,
+                );
+            }
+            for (mut body, input, mut result, config_override, _) in &mut bodies {
+                let cfg = config_override.map_or(&*config, |o| &o.0);
                 result.combine(step_body(
                     &mut body,
                     &input,
@@ -976,12 +1012,26 @@ pub fn step_fixed_simulation(
                     substep == 0,
                 ));
             }
-        } else {
+        }
+        // Decks exist from the first frame, even before a substep is due.
+        if substeps == 0 && !elevators.is_empty() && moving.platforms.is_empty() {
+            step_elevators_substep(
+                &world_map.tilemap,
+                &mut moving,
+                &mut elevators,
+                &mut bodies.transmute_lens::<&mut PlatformerBody>().query(),
+                0.0,
+            );
+        }
+    } else {
+        for (mut body, ..) in &mut bodies {
             body.pending_jump = false;
             body.pending_up = false;
             body.pending_roll = false;
         }
+    }
 
+    for (body, _, _, _, transform) in &mut bodies {
         if let Some(mut transform) = transform {
             let shown = body.pos + body.visual_offset;
             transform.translation.x = shown.x;
@@ -1670,6 +1720,30 @@ mod tests {
             get::<Transform>(&app, entity).translation,
             Vec3::new(40.0, FLOOR, 7.0)
         );
+    }
+
+    #[test]
+    fn decks_of_the_game_are_kept_while_there_is_no_elevator() {
+        let mut app = app_with(open_floor());
+        let deck = MovingPlatform {
+            id: "raft".into(),
+            min_x: 24.0,
+            max_x: 56.0,
+            prev_top_y: 48.0,
+            cur_top_y: 48.0,
+            delta: Vec2::ZERO,
+        };
+        app.world_mut()
+            .resource_mut::<MovingPlatforms>()
+            .platforms
+            .push(deck.clone());
+        let entity = spawn(&mut app, standing(40.0, 48.0 + SKIN));
+        for _ in 0..3 {
+            frame(&mut app, DT);
+        }
+        let body = get::<PlatformerBody>(&app, entity);
+        assert_eq!(body.on_moving_platform.as_deref(), Some("raft"));
+        assert_eq!(app.world().resource::<MovingPlatforms>().platforms, [deck]);
     }
 
     #[test]
