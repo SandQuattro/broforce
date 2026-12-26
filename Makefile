@@ -34,15 +34,15 @@ build: ## Build release binary
 	cargo build --locked --release
 
 test: ## Run all unit and simulation tests
-	cargo test --locked
+	cargo test --workspace --locked
 
 check: ## Run format check, clippy, and tests
-	cargo fmt --check
-	cargo clippy --locked --all-targets -- -D warnings
-	cargo test --locked
+	cargo fmt --all --check
+	cargo clippy --workspace --locked --all-targets -- -D warnings
+	cargo test --workspace --locked
 
 fmt: ## Format source code with rustfmt
-	cargo fmt
+	cargo fmt --all
 
 clean: ## Remove build artifacts
 	cargo clean

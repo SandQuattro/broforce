@@ -13,6 +13,7 @@
 
 use bevy::audio::{AudioPlayer, AudioSource, PlaybackSettings};
 use bevy::prelude::*;
+use platformer_core::curve::sample_curve;
 
 use crate::assets::{HudSprites, bro_intros, local_assets_dir, read_rgba_file, rgba_to_image};
 use crate::input::PlayerInput;
@@ -67,25 +68,6 @@ pub enum CutscenePart {
 fn load_image(path: &std::path::Path, images: &mut Assets<Image>) -> Option<Handle<Image>> {
     let (w, h, px) = read_rgba_file(path).ok()?;
     Some(images.add(rgba_to_image(w, h, px, false)))
-}
-
-/// Piecewise-linear keyframe interpolation matching Unity `AnimationCurve`.
-fn sample_curve(keys: &[(f32, f32)], t: f32) -> f32 {
-    if keys.is_empty() {
-        return 0.0;
-    }
-    if t <= keys[0].0 {
-        return keys[0].1;
-    }
-    for win in keys.windows(2) {
-        let (t0, v0) = win[0];
-        let (t1, v1) = win[1];
-        if t <= t1 {
-            let u = ((t - t0) / (t1 - t0).max(1e-5)).clamp(0.0, 1.0);
-            return v0 + (v1 - v0) * u;
-        }
-    }
-    keys[keys.len() - 1].1
 }
 
 /// Evaluates `camShake` scale & vertical shake at time `t` (`CLIP: rambro`).
