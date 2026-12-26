@@ -13,6 +13,7 @@ pub mod bro_audio;
 pub mod bro_defs;
 #[allow(dead_code)]
 pub mod bro_intros;
+pub mod hanging_prefabs;
 #[allow(dead_code)]
 pub mod level1_prefabs;
 pub mod terrain_compat;

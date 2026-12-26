@@ -564,6 +564,8 @@ pub struct TerrainGrid {
     pub barrel_overrides: HashMap<(usize, usize), usize>,
     /// Burning explosive cells and the seconds left on their fuses.
     pub lit_barrels: BTreeMap<(usize, usize), f32>,
+    /// Cells of the hanging cages: solid, but not terrain.
+    pub caged: HashSet<(i32, i32)>,
 }
 
 impl TerrainGrid {
@@ -606,6 +608,7 @@ impl TerrainGrid {
             pending_doodad_gibs: Vec::new(),
             barrel_overrides: HashMap::new(),
             lit_barrels: BTreeMap::new(),
+            caged: crate::corpse_cages::covered_cells(level),
         }
     }
 
@@ -759,7 +762,9 @@ impl TerrainGrid {
     }
 
     pub fn is_solid(&self, x: i32, y: i32) -> bool {
-        is_solid_gt(self.ground_type(x, y)) || self.is_propane_top(x, y)
+        is_solid_gt(self.ground_type(x, y))
+            || self.is_propane_top(x, y)
+            || self.caged.contains(&(x, y))
     }
 
     /// Upper half of the two-cell propane tank standing in the cell below

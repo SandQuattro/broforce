@@ -7,6 +7,8 @@ mod anderbro_dash;
 mod bro_lee_dash;
 mod bros;
 mod ceiling_hang;
+mod corpse_cages;
+mod hanging;
 mod missiles;
 mod panic;
 mod rider;

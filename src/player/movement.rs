@@ -611,7 +611,7 @@ fn cell_of(v: f32) -> i32 {
     ((v + TILE * 0.5) / TILE).floor() as i32
 }
 
-pub(super) fn raycast_solid_terrain(
+pub(crate) fn raycast_solid_terrain(
     grid: &TerrainGrid,
     origin: Vec2,
     dir: Vec2,

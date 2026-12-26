@@ -155,6 +155,18 @@ EXTRA_BANKS: dict[str, list[str]] = {
     "WORLD_BODY_FALL": ["Hit_KickPad1", "Hit_KickPad2", "Hit_KickPad3"],
     "WORLD_SKINLESS_GRAB": ["Feral Grab5", "Feral Grab8", "Feral Grab9", "Feral Grab2"],
     "WORLD_SKINLESS_MURMUR": ["Feral Grab8", "Feral Grab9", "Feral Grab4"],
+    # `HangingCorpseCage`: `hitSounds` and `deathSounds`; `Sound.chainJangles`
+    # and `Sound.chainSnap`.
+    "WORLD_CAGE_LAND": ["CarLand1", "CarLand2"],
+    "WORLD_CAGE_BURST": ["GlassCarCrash3", "GlassCarCrash6", "GlassCarCrash5", "GlassCarCrash7"],
+    "WORLD_CHAIN_JANGLE": [
+        "chainJangle2",
+        "chainJangle3",
+        "chainJangle4",
+        "chainJangle5",
+        "chainJangle6",
+    ],
+    "WORLD_CHAIN_SNAP": ["Chain_Break2"],
     "SIG_NEURALISER": ["Neuraliser"],
     "SIG_HOLO_ACTIVATE": ["BF_Snake_Holo_Activate"],
     "SIG_HOLO_TELEPORT": ["BF_Snake_Holo_Teleport"],

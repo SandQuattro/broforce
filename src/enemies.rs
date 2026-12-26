@@ -2099,6 +2099,7 @@ mod tests {
             pending_doodad_gibs: Vec::new(),
             barrel_overrides: Default::default(),
             lit_barrels: Default::default(),
+            caged: Default::default(),
         }
     }
 
