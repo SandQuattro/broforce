@@ -137,8 +137,13 @@ fn melee_with_up_dashes_along_the_wall() {
         .used = [true; 4];
     step_app(&mut app, slide());
     let start = hero(&mut app).1.y;
-    step_app(&mut app, with(press_melee(), climb()));
-    run_for(&mut app, 0.1, climb());
+    // `Airdash`: the direction to the wall would win over Up.
+    let up = PlayerInput {
+        move_y: 1.0,
+        ..default()
+    };
+    step_app(&mut app, with(press_melee(), up));
+    run_for(&mut app, 0.1, up);
     let rise = hero(&mut app).1.y - start;
     assert!(rise > 20.0, "he rose only {rise} px");
 }

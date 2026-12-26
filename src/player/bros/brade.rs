@@ -38,12 +38,41 @@ pub(crate) const THROWING_KNIFE_SPEED: f32 = 250.0;
 pub(crate) const THROWING_KNIFE_DAMAGE: i32 = 3;
 pub(crate) const THROWING_KNIFE_LIFE: f32 = 0.25;
 
-/// Translucent afterimage ghost left behind during Brade's katana dash
-/// (`Blade.CreateFaderTrailInstance`).
+/// Fading copy of the body (`FaderSprite`).
 #[derive(Component)]
 pub struct BradeAfterimage {
     pub timer: f32,
     pub max_time: f32,
+    pub alpha: f32,
+}
+
+/// `maxLife` and `fadeM` of `HeroFaderSprite`, the trail of every bro.
+pub(super) const HERO_FADER: (f32, f32) = (0.3, 0.25);
+
+/// `TestVanDammeAnim.CreateFaderTrailInstance`.
+pub(super) fn fader_trail(
+    sprites: &PlayerSprites,
+    (col, row): (usize, usize),
+    facing: f32,
+    feet: Vec2,
+    (life, alpha): (f32, f32),
+) -> (BradeAfterimage, Sprite, Transform) {
+    (
+        BradeAfterimage {
+            timer: life,
+            max_time: life,
+            alpha,
+        },
+        Sprite {
+            image: sprites.body.clone(),
+            rect: Some(frame_rect(col, row)),
+            custom_size: Some(Vec2::splat(BODY_SIZE)),
+            color: Color::WHITE.with_alpha(alpha),
+            flip_x: facing < 0.0,
+            ..default()
+        },
+        Transform::from_xyz(feet.x, feet.y + SPRITE_OFFSET_Y, Z_PLAYER - 0.5),
+    )
 }
 
 /// Apply `Blade.DealDamageToGround` to one terrain cell (igniting barrels and
@@ -390,21 +419,7 @@ pub(crate) fn step_dash_movement(
 
         // `CreateFaderTrailInstance`: spawn translucent dash afterimage ghost!
         let col = 23 + (dash_frame % 2);
-        commands.spawn((
-            BradeAfterimage {
-                timer: 0.16,
-                max_time: 0.16,
-            },
-            Sprite {
-                image: sprites.body.clone(),
-                rect: Some(frame_rect(col, 0)),
-                custom_size: Some(Vec2::splat(BODY_SIZE)),
-                color: Color::srgba(0.75, 0.85, 1.0, 0.55),
-                flip_x: sign < 0.0,
-                ..default()
-            },
-            Transform::from_xyz(new_pos.x, new_pos.y + SPRITE_OFFSET_Y, Z_PLAYER - 0.5),
-        ));
+        commands.spawn(fader_trail(sprites, (col, 0), sign, *new_pos, HERO_FADER));
     }
 
     let (moved, _, _) = move_and_collide(
@@ -557,8 +572,7 @@ pub(crate) fn update_afterimages<F: bevy::ecs::query::QueryFilter>(
         if ghost.timer <= 0.0 {
             commands.entity(e).try_despawn();
         } else {
-            let alpha = (ghost.timer / ghost.max_time).clamp(0.0, 1.0) * 0.55;
-            sp.color = Color::srgba(0.75, 0.85, 1.0, alpha);
+            sp.color = Color::WHITE.with_alpha(ghost.timer / ghost.max_time * ghost.alpha);
         }
     }
 }

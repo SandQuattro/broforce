@@ -38,12 +38,9 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::terrain::standing_on_solid;
 use crate::vfx::{VfxEvent, emit_vfx};
 
-use super::super::movement::frame_rect;
 use super::super::weapons::spawn_primary_shot;
-use super::super::{
-    Action, ActiveSpecialBuffs, BODY_SIZE, BradeAfterimage, Player, SPRITE_OFFSET_Y, TERRAIN_HALF,
-    Z_PLAYER,
-};
+use super::super::{Action, ActiveSpecialBuffs, BODY_SIZE, Player, TERRAIN_HALF};
+use super::brade::{HERO_FADER, fader_trail};
 use super::ground_wave::{ExplosionGroundWave, WaveKind, spawn_ground_wave};
 use super::{
     BodyLook, BroCtx, GunLook, Motion, ShockWaveState, damage_ground_range, spawn_strike,
@@ -652,20 +649,12 @@ pub(crate) fn tick_slam(ctx: &mut BroCtx, params: &SlamParams, on_air: fn(&mut B
     }
 
     if let Some((col, row)) = spawn_trail {
-        ctx.commands.spawn((
-            BradeAfterimage {
-                timer: 0.14,
-                max_time: 0.14,
-            },
-            Sprite {
-                image: ctx.sprites.body.clone(),
-                rect: Some(frame_rect(col, row)),
-                custom_size: Some(Vec2::splat(BODY_SIZE)),
-                color: Color::srgba(1.0, 0.92, 0.72, 0.45),
-                flip_x: ctx.player.facing < 0.0,
-                ..default()
-            },
-            Transform::from_xyz(ctx.pos.x, ctx.pos.y + SPRITE_OFFSET_Y, Z_PLAYER - 0.5),
+        ctx.commands.spawn(fader_trail(
+            ctx.sprites,
+            (col, row),
+            ctx.player.facing,
+            ctx.pos,
+            HERO_FADER,
         ));
     }
 

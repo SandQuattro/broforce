@@ -4,12 +4,14 @@ use super::*;
 
 mod acrobatics;
 mod anderbro_dash;
+mod bro_lee_dash;
 mod bros;
 mod ceiling_hang;
 mod panic;
 mod sprint;
 mod wall_attacks;
 mod wall_jump;
+mod whip;
 
 #[test]
 fn running_uses_row_one_and_eight_frames() {

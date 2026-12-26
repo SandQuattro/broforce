@@ -372,8 +372,6 @@ pub struct ActiveSpecialBuffs {
     /// Push off the wall at the start of a whip (`xIBlast`): it fades on its
     /// own, whatever direction is held.
     pub whip_blast_x: f32,
-    pub whip_deflect_center: Vec2,
-    pub whip_deflect_half: f32,
     /// `BoondockBro` (15): dual-brother follow history, Enraged mode (`5.6 s`,
     /// `1.5×` speed, `4×` fire rate), `SwitchToLeadBro` promotion, and Father
     /// Il Duce (`BillyConnolly`) companion state.
@@ -604,8 +602,6 @@ impl ActiveSpecialBuffs {
         self.whip_jump_swing_timer = 0.0;
         self.whip_release_boost = 0.0;
         self.whip_blast_x = 0.0;
-        self.whip_deflect_center = Vec2::ZERO;
-        self.whip_deflect_half = 0.0;
         self.boondock_enraged_timer = 0.0;
         self.boondock_enrage_pos = Vec2::ZERO;
         self.boondock_lead_is_murphy = false;

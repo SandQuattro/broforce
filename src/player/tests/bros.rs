@@ -145,7 +145,7 @@ fn early_roster_audit_parity_brommando_broracus_macbrover_dredd_indiana_ash_bron
         "holding Up steers BroDredd's RemoteRocket upward ({rvel:?})"
     );
 
-    // 5) Indiana Brones (id=12): Primary = Whip (Sfx::Whip + FlashStun),
+    // 5) Indiana Brones (id=12): Primary = Whip (Sfx::WhipSwing first),
     //    Special = 800 px/s Magnum (Sfx::Magnum + recoil!).
     let mut app12 = flat_test_app();
     app12.insert_resource(ActiveBroDef(bro_defs::BROS[12]));
@@ -170,8 +170,8 @@ fn early_roster_audit_parity_brommando_broracus_macbrover_dredd_indiana_ash_bron
         sfx12.extend(app12.world_mut().resource_mut::<Messages<Sfx>>().drain());
     }
     assert!(
-        sfx12.contains(&Sfx::Whip),
-        "Indiana Brones primary cracks his whip"
+        sfx12.contains(&Sfx::WhipSwing),
+        "Indiana Brones primary swings his whip"
     );
     step_app(
         &mut app12,
@@ -1462,7 +1462,7 @@ fn shotgun_spread_and_bullet_grazing_chip_above_and_below() {
 }
 
 #[test]
-fn indiana_whip_windup_wall_clip_deflect_and_terrain_chip() {
+fn indiana_whip_windup_wall_clip_and_terrain_chip() {
     // Dirt floor on rows 0..=1, solid dirt wall at col 5 (x=80, left face x=72)
     // on rows 2..=5. Indiana stands at col 2 (x=32, y=24), 40 px from the wall.
     let mut grid = TerrainGrid {
@@ -1509,18 +1509,6 @@ fn indiana_whip_windup_wall_clip_deflect_and_terrain_chip() {
     let (p_start, _) = player_full(&mut app);
     assert!(p_start.grounded);
 
-    // Spawn an incoming enemy bullet halfway between Indiana and the wall.
-    let ebullet = app
-        .world_mut()
-        .spawn((
-            crate::doodads::EnemyBullet {
-                vel: Vec2::new(-180.0, 0.0),
-                life: 1.0,
-            },
-            Transform::from_xyz(56.0, 32.0, Z_BULLET),
-        ))
-        .id();
-
     // Press Fire (2 ticks to clear `GUN_ANIM_STEP` pre-warm) -> enters 8-frame 64×64 whip windup.
     for i in 0..3 {
         step_app(
@@ -1552,14 +1540,14 @@ fn indiana_whip_windup_wall_clip_deflect_and_terrain_chip() {
     let mut max_hitbox_x = 0.0_f32;
     for _ in 0..14 {
         step_app(&mut app, PlayerInput::default());
-        for (bul, tf) in app
+        for (bul, tf, strike) in app
             .world_mut()
-            .query::<(&Bullet, &Transform)>()
+            .query::<(&Bullet, &Transform, &StrikeBox)>()
             .iter(app.world())
         {
             if bul.def.damage == 5 {
                 saw_whip_hitboxes = true;
-                max_hitbox_x = max_hitbox_x.max(tf.translation.x);
+                max_hitbox_x = max_hitbox_x.max(tf.translation.x + strike.half.x);
             }
         }
     }
@@ -1582,21 +1570,6 @@ fn indiana_whip_windup_wall_clip_deflect_and_terrain_chip() {
         hp_after,
         init_hp - 2,
         "whip crack deals exact damage=2 to struck terrain cell"
-    );
-    // Enemy bullet in the whip span was deflected by `update_special_buffs`
-    // (despawned as an enemy bullet and replaced by a reflected friendly bullet)!
-    assert!(
-        app.world()
-            .get::<crate::doodads::EnemyBullet>(ebullet)
-            .is_none(),
-        "whip crack must deflect (despawn) incoming enemy bullets along the whip span"
-    );
-    assert!(
-        app.world_mut()
-            .query::<&Bullet>()
-            .iter(app.world())
-            .any(|b| b.vel.x > 100.0 && b.def.damage != 5),
-        "deflected enemy bullet spawns a reflected player projectile"
     );
 }
 
@@ -9220,18 +9193,11 @@ fn bro_lee_air_dash_is_limited_per_direction_then_falls_back_to_knife() {
     let mut app = bro_app(34);
     run_for(&mut app, 0.05, PlayerInput::default());
 
-    // On the ground, Melee starts the BroBase combat knife (`BroLee.cs:894-897`).
-    step_app(
-        &mut app,
-        PlayerInput {
-            move_x: 1.0,
-            melee_just_pressed: true,
-            ..Default::default()
-        },
-    );
+    // Without a direction, Melee starts the BroBase combat knife (`BroLee.cs:894-897`).
+    step_app(&mut app, press_melee());
     assert!(
         buffs(&app).rambro_knife_active,
-        "on the ground, Melee must start the combat knife (BroLee.cs:894-897)"
+        "without a direction, Melee must start the combat knife (BroLee.cs:894-897)"
     );
     run_for(&mut app, 0.35, PlayerInput::default());
 

@@ -308,6 +308,11 @@ impl MookKind {
         matches!(self, Self::Jetpack | Self::AlienMosquito)
     }
 
+    /// `MookRiotShield.FireWeapon` and `SkinnedMook.UseFire` are empty.
+    fn shoots(self) -> bool {
+        !matches!(self, Self::RiotShield | Self::Skinless)
+    }
+
     /// `MookDog` and the aliens built on it draw their own running frames
     /// without `CreateFootPoofEffect`.
     fn kicks_dust(self) -> bool {
@@ -2659,7 +2664,9 @@ pub fn update_mooks(
                     ex.melee_cooldown = (ex.melee_cooldown - dt).max(0.0);
                 }
             }
-            if dx.abs() > 2.0 {
+            // A skinless mook runs one column past the hero, or up to a wall.
+            let charges = kind == MookKind::Skinless && mook.vel.x != 0.0;
+            if dx.abs() > if charges { TILE } else { 2.0 } {
                 mook.facing = dx.signum();
             }
             if kind.is_melee_charger() {
@@ -2736,13 +2743,13 @@ pub fn update_mooks(
                 if dx.abs() > 96.0 {
                     dir = mook.facing;
                 }
-            } else if kind == MookKind::Scout || kind == MookKind::Skinless {
-                // `ScoutMook` / `ZMookSkinless`: agile hunter keeping mid-range distance.
-                speed_mult = if kind == MookKind::Skinless {
-                    1.55
-                } else {
-                    1.9
-                };
+            } else if kind == MookKind::Skinless {
+                // `SkinlessMookAI.DoAlertedThink`: never stands still.
+                speed_mult = 1.55;
+                dir = mook.facing;
+            } else if kind == MookKind::Scout {
+                // `ScoutMook`: agile hunter keeping mid-range distance.
+                speed_mult = 1.9;
                 if dx.abs() > 110.0 {
                     dir = mook.facing;
                 }
@@ -3075,7 +3082,7 @@ pub fn update_mooks(
 
         // Shooting when the player is in sight
         // (Suicide Mooks & melee chargers lunge instead of shooting; disarmed RiotShields panic).
-        let can_shoot = alert
+        let aims = alert
             && kind != MookKind::Suicide
             && !kind.is_melee_charger()
             && (kind != MookKind::RiotShield || extra.as_deref().is_none_or(|e| e.has_shield))
@@ -3083,7 +3090,7 @@ pub fn update_mooks(
             && !dancing
             && !panicking
             && !burning;
-        if can_shoot {
+        if aims && kind.shoots() {
             let hard = clock.settings.as_deref().is_some_and(|s| s.mode.is_hard());
             mook.fire_timer -= dt;
             if mook.fire_timer <= 0.0 {
@@ -3253,8 +3260,8 @@ pub fn update_mooks(
         }
         let was_aiming = extra
             .as_deref_mut()
-            .is_none_or(|ex| std::mem::replace(&mut ex.aiming, can_shoot));
-        if can_shoot && !was_aiming && !kind.is_alien() {
+            .is_none_or(|ex| std::mem::replace(&mut ex.aiming, aims));
+        if aims && !was_aiming && !kind.is_alien() {
             emit_sfx(&mut sfx, Sfx::MookAlert);
             emit_vfx(
                 &mut vfx,
@@ -8652,6 +8659,64 @@ mod tests {
             let lowering: Vec<_> = (1..=6).map(|col| (col, 3)).collect();
             assert_eq!(cells[..6], lowering, "{kind:?}");
             assert!(cells[6..].iter().all(|cell| cell.1 < 2), "{cells:?}");
+        }
+    }
+
+    /// `SkinnedMook.UseFire` and `MookRiotShield.FireWeapon` are empty: they
+    /// notice the hero but never shoot.
+    #[test]
+    fn skinless_and_shield_mooks_never_shoot() {
+        for (kind, shoots) in [
+            (MookKind::Regular, true),
+            (MookKind::RiotShield, false),
+            (MookKind::Skinless, false),
+        ] {
+            let hero = Some(Vec2::new(420.0, 8.0));
+            let (mut app, enemy) = enemy_on_floor(kind, 8.0, hero, |mook, ex| {
+                mook.fire_timer = 0.0;
+                ex.has_shield = true;
+            });
+            let (mut bullets, mut flashes, mut bubbles) = (0, 0, 0);
+            for _ in 0..90 {
+                step(&mut app);
+                flashes += i32::from(app.world().get::<Mook>(enemy).unwrap().gun_frame > 0);
+                let mut shots = app.world_mut().query::<&EnemyBullet>();
+                bullets = bullets.max(shots.iter(app.world()).count());
+                bubbles += app
+                    .world_mut()
+                    .resource_mut::<Messages<VfxEvent>>()
+                    .drain()
+                    .filter(|event| matches!(event, VfxEvent::AlertBubble { .. }))
+                    .count();
+            }
+            assert_eq!((bullets > 0, flashes > 0), (shoots, shoots), "{kind:?}");
+            assert_eq!(bubbles, 1, "{kind:?} notices the hero once");
+        }
+    }
+
+    /// `SkinlessMookAI.DoAlertedThink`: always one more column towards the
+    /// hero, so he runs past the hero and comes back.
+    #[test]
+    fn a_skinless_mook_runs_to_and_fro_at_the_hero() {
+        for wall in [false, true] {
+            let hero = 420.0;
+            let feet = Some(Vec2::new(hero, 8.0));
+            let (mut app, enemy) = enemy_on_floor(MookKind::Skinless, 8.0, feet, |_, _| {});
+            if wall {
+                let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+                grid.cells[1][28] = 1;
+            }
+            let mut offsets = vec![];
+            for _ in 0..600 {
+                step(&mut app);
+                let x = app.world().get::<Transform>(enemy).unwrap().translation.x;
+                offsets.push(x - hero);
+            }
+            let arrived = offsets.iter().position(|x| x.abs() < 8.0).unwrap();
+            let near = &offsets[arrived..];
+            assert!(near.iter().all(|x| x.abs() < 26.0), "wall: {wall}");
+            let passes = near.windows(2).filter(|w| w[0] * w[1] < 0.0).count();
+            assert!(passes >= 4, "{passes} passes, wall: {wall}");
         }
     }
 

@@ -56,11 +56,11 @@ use crate::parallax::TILE;
 use crate::terrain::{move_and_collide, standing_on_solid, sweep_hit_solid_cell};
 use crate::vfx::{VfxEvent, emit_vfx};
 
-use super::super::movement::{body_frame_with_flags, frame_rect};
+use super::super::movement::body_frame_with_flags;
 use super::super::{
-    Action, ActiveSpecialBuffs, BODY_SIZE, BradeAfterimage, GRAVITY, Player, PlayerLife,
-    SPRITE_OFFSET_Y, TERRAIN_HALF, Z_PLAYER,
+    Action, ActiveSpecialBuffs, BODY_SIZE, GRAVITY, Player, PlayerLife, TERRAIN_HALF,
 };
+use super::brade::{HERO_FADER, fader_trail};
 use super::electric_zap::{BROLANDER_ZAP, spawn_zap};
 use super::punch::{self, PunchParams};
 use super::{BodyLook, BroCtx, GunLook, Motion, damage_single_cell, spawn_strike, strike_wall};
@@ -318,20 +318,12 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
             ctx.player.vel,
             ctx.def.use_new_ducking_frames,
         );
-        ctx.commands.spawn((
-            BradeAfterimage {
-                timer: 0.14,
-                max_time: 0.14,
-            },
-            Sprite {
-                image: ctx.sprites.body.clone(),
-                rect: Some(frame_rect(col, row)),
-                custom_size: Some(Vec2::splat(BODY_SIZE)),
-                color: Color::srgba(0.65, 0.92, 1.0, 0.45),
-                flip_x: ctx.player.facing < 0.0,
-                ..default()
-            },
-            Transform::from_xyz(ctx.pos.x, ctx.pos.y + SPRITE_OFFSET_Y, Z_PLAYER - 0.5),
+        ctx.commands.spawn(fader_trail(
+            ctx.sprites,
+            (col, row),
+            ctx.player.facing,
+            ctx.pos,
+            HERO_FADER,
         ));
     }
 

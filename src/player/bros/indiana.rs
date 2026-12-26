@@ -4,7 +4,7 @@
 //! `.44 Magnum` `PressSpecial` (`BulletSnakeBroskin`).
 
 use crate::assets::PlayerSprites;
-use crate::assets::bro_defs::{self, BroDef};
+use crate::assets::bro_defs::BroDef;
 use crate::audio::{Sfx, emit_sfx};
 use crate::input::PlayerInput;
 use crate::terrain::{
@@ -21,6 +21,14 @@ use super::{damage_ground_range, spawn_strike, strike_wall};
 pub(crate) const WHIP_RANGE: f32 = 128.0;
 pub(crate) const WHIP_MIN_RANGE: f32 = 18.0;
 pub(crate) const WHIP_OFFSET_Y: f32 = 8.0;
+/// Local position of the `Whip` child of `IndianaBrones.prefab`: the hand that
+/// holds the waving whip.
+const WHIP_HAND: Vec2 = Vec2::new(2.0, 9.0);
+/// The whip goes through any number of units (`penetrates: true`).
+const WHIP_VICTIMS: i32 = 99;
+/// `extra_sheets` index of `materialArmless`: the legs under a torso that the
+/// gun sheet draws.
+pub(crate) const EXTRA_ARMLESS: usize = 0;
 
 /// `IndianaBrones` (`id=12`) whip state machine (`WhipState` + `whippingAnimation`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -179,12 +187,11 @@ pub(crate) fn tick_whip_lifecycle(
     input: &PlayerInput,
     t: f32,
 ) {
-    b.whip_last_time = (b.whip_last_time + t).min(5.0);
+    if b.whip_phase == WhipPhase::Inactive {
+        b.whip_last_time = (b.whip_last_time + t).min(5.0);
+    }
     b.whip_draw_timer = (b.whip_draw_timer - t).max(0.0);
     b.whip_release_boost = (b.whip_release_boost - t).max(0.0);
-    if b.whip_draw_timer <= 0.0 && b.whip_phase == WhipPhase::Inactive {
-        b.whip_deflect_half = 0.0;
-    }
     if b.whip_phase == WhipPhase::Attached {
         let block_broken = b
             .whip_attach_cell
@@ -287,7 +294,7 @@ pub(crate) fn start_whip_windup(player: &mut Player, fb: &mut PlayerFeedback) {
             player.vel.y += 70.0;
             player.wall_dir = 0;
         }
-        emit_sfx(&mut fb.sfx, Sfx::Whip);
+        emit_sfx(&mut fb.sfx, Sfx::WhipSwing);
     }
 }
 
@@ -303,180 +310,207 @@ pub(crate) fn tick_whip_windup(
     new_pos: Vec2,
     t: f32,
 ) {
-    if let Some(b) = fb.buffs.as_deref_mut()
-        && b.whip_phase == WhipPhase::Windup
-    {
-        let origin = new_pos + Vec2::new(0.0, WHIP_OFFSET_Y);
-        if b.whip_gun_frame <= 2 {
-            b.whip_extend_time += t * 3.0;
-        }
-        b.whip_gun_counter += t;
-        while b.whip_gun_counter >= 0.02 && b.whip_phase == WhipPhase::Windup {
-            b.whip_gun_counter -= 0.02;
-            b.whip_gun_frame -= 1;
-            if b.whip_gun_frame == 2 {
-                // `IndianaBrones.StartWhip`: try overhead grapple if airborne
-                // & holding Fire, else raycast solid terrain up to 102.4 px.
-                b.whip_extend_time = 0.02;
-                let attached = if (b.whip_from_jump || !player.grounded) && input.fire_held {
-                    try_attach_whip_to_block(grid, origin, player.facing)
+    let Some(b) = fb.buffs.as_deref_mut() else {
+        return;
+    };
+    if b.whip_phase != WhipPhase::Windup {
+        return;
+    }
+    let origin = new_pos + Vec2::new(0.0, WHIP_OFFSET_Y);
+    b.whip_gun_counter += t;
+    while b.whip_gun_counter >= 0.02 && b.whip_phase == WhipPhase::Windup {
+        b.whip_gun_counter -= 0.02;
+        b.whip_gun_frame -= 1;
+        if b.whip_gun_frame == 2 {
+            // `IndianaBrones.StartWhip`: try overhead grapple if airborne
+            // & holding Fire, else whip straight ahead or diagonally up.
+            b.whip_extend_time = 0.02;
+            let attached = if (b.whip_from_jump || !player.grounded) && input.fire_held {
+                try_attach_whip_to_block(grid, origin, player.facing)
+            } else {
+                None
+            };
+            if let Some((hit, cx, cy)) = attached {
+                b.whip_attach_cell = Some((cx, cy));
+                b.whip_hit_cell = Some((cx, cy));
+                b.whip_hit_point = hit;
+                b.whip_dir = (hit - origin).normalize_or_zero();
+                b.whip_range = origin.distance(hit).clamp(WHIP_MIN_RANGE, WHIP_RANGE);
+                emit_sfx(&mut fb.sfx, Sfx::WhipGrapple);
+            } else if !player.grounded && (input.jump_held || input.move_y > 0.3) {
+                b.whip_dir = Vec2::new(player.facing, 1.0).normalize();
+            } else {
+                b.whip_dir = Vec2::new(player.facing, 0.0);
+            }
+        } else if b.whip_gun_frame <= 0 {
+            // `IndianaBrones.UseWhip`: engage pendulum swing if attached &
+            // Fire held, otherwise crack the whip along `origin..=hit_point`!
+            emit_sfx(&mut fb.sfx, Sfx::BroSpecial2);
+            emit_vfx(
+                &mut fb.vfx,
+                VfxEvent::ProjectilePop {
+                    pos: b.whip_hit_point,
+                    large: false,
+                },
+            );
+            if b.whip_attach_cell.is_some() && input.fire_held {
+                b.whip_phase = WhipPhase::Attached;
+                let to_anchor = b.whip_hit_point - origin;
+                b.whip_range = to_anchor.length().clamp(WHIP_MIN_RANGE, WHIP_RANGE);
+                b.whip_angle = to_anchor.x.atan2(to_anchor.y);
+                // `CalculateRotationBasedOnStartingVelocity` with the exact
+                // serialized `IndianaBrones.prefab` override
+                // `velocityToRopeAngularVelocityRatio = -8.0`.
+                let dir_v = Vec2::new(b.whip_angle.sin(), b.whip_angle.cos());
+                let tang = Vec2::new(dir_v.y, -dir_v.x);
+                let spd = player.vel.length();
+                let vn = if spd > 1.0 {
+                    player.vel / spd
                 } else {
-                    None
+                    Vec2::ZERO
                 };
-                if let Some((hit, cx, cy)) = attached {
-                    b.whip_attach_cell = Some((cx, cy));
-                    b.whip_hit_cell = Some((cx, cy));
-                    b.whip_hit_point = hit;
-                    b.whip_dir = (hit - origin).normalize_or_zero();
-                    b.whip_range = origin.distance(hit).clamp(WHIP_MIN_RANGE, WHIP_RANGE);
-                } else {
-                    let dir = if !player.grounded && (input.jump_held || input.move_y > 0.3) {
-                        Vec2::new(player.facing, 1.0).normalize()
-                    } else {
-                        Vec2::new(player.facing, 0.0)
-                    };
-                    b.whip_dir = dir;
-                    let max_d = WHIP_RANGE * 0.8;
-                    if let Some((hit, cx, cy)) = raycast_solid_terrain(grid, origin, dir, max_d) {
-                        b.whip_hit_point = hit;
-                        b.whip_hit_cell = Some((cx, cy));
-                    } else {
-                        b.whip_hit_point = origin + dir * max_d;
-                        b.whip_hit_cell = None;
-                    }
-                }
-            } else if b.whip_gun_frame <= 0 {
-                // `IndianaBrones.UseWhip`: engage pendulum swing if attached &
-                // Fire held, otherwise crack the whip along `origin..=hit_point`!
-                if b.whip_attach_cell.is_some() && input.fire_held {
-                    b.whip_phase = WhipPhase::Attached;
-                    let to_anchor = b.whip_hit_point - origin;
-                    b.whip_range = to_anchor.length().clamp(WHIP_MIN_RANGE, WHIP_RANGE);
-                    b.whip_angle = to_anchor.x.atan2(to_anchor.y);
-                    // `CalculateRotationBasedOnStartingVelocity` with the exact
-                    // serialized `IndianaBrones.prefab` override
-                    // `velocityToRopeAngularVelocityRatio = -8.0`.
-                    let dir_v = Vec2::new(b.whip_angle.sin(), b.whip_angle.cos());
-                    let tang = Vec2::new(dir_v.y, -dir_v.x);
-                    let spd = player.vel.length();
-                    let vn = if spd > 1.0 {
-                        player.vel / spd
-                    } else {
-                        Vec2::ZERO
-                    };
-                    b.whip_rot_speed = ((tang.dot(vn) - (-tang).dot(vn)) / b.whip_range.max(18.0))
-                        * -8.0
-                        * spd.sqrt();
-                    player.vel = Vec2::ZERO;
-                } else {
-                    b.whip_phase = WhipPhase::Inactive;
-                    b.whip_attach_cell = None;
-                    b.whip_draw_timer = 0.08;
-                    b.whip_extend_time = 1.0;
-                    let span = b.whip_hit_point - origin;
-                    let dist = span.length().max(16.0);
-                    let dir = span / dist;
-                    let whip_def = bro_defs::ProjectileDef {
-                        class: "None",
-                        sprite: None,
-                        frame_w: 16.0,
-                        frame_h: 16.0,
-                        frames: 1,
-                        draw_w: 24.0,
-                        draw_h: 16.0,
-                        damage: 5,
-                        life: 0.07,
-                        size: 16.0,
-                        affect_scenery: false,
-                        wide: true,
-                        horizontal: true,
-                        explode_range: 0.0,
-                        gravity: 0.0,
-                        bounce_x: 0.0,
-                        bounce_y: 0.0,
-                        friction: 0.0,
-                        max_penetrations: 8,
-                    };
-                    // Place whip hitboxes strictly inside `origin..=whip_hit_point`.
-                    let count = ((dist / 28.0).ceil() as usize).clamp(1, 4);
-                    for k in 1..=count {
-                        let frac = k as f32 / count as f32;
-                        let p = origin + dir * (dist * frac).min(dist - 4.0).max(8.0);
-                        commands.spawn((
-                            Bullet {
-                                vel: dir * 60.0,
-                                life: whip_def.life,
-                                anim_time: 0.0,
-                                def: whip_def,
-                                pierce_left: 8,
-                                hit_cooldown: 0.0,
-                            },
-                            Sprite {
-                                color: Color::NONE,
-                                custom_size: Some(Vec2::splat(16.0)),
-                                ..default()
-                            },
-                            Transform::from_xyz(p.x, p.y, Z_BULLET),
-                        ));
-                    }
-                    // `Map.HitProjectiles` + `Map.PanicUnits` along the whip span.
-                    let mid = (origin + b.whip_hit_point) * 0.5;
-                    b.deflect_timer = 0.16;
-                    b.whip_deflect_center = mid;
-                    b.whip_deflect_half = (dist * 0.5).max(16.0);
-                    // `IndianaBrones.UseWhip` (`IndianaBrones.cs:626`).
-                    emit_panic(
-                        &mut fb.panics,
-                        Vec2::new(mid.x, new_pos.y),
-                        Vec2::new(span.x.abs() * 0.5, 12.0),
-                        Flee::Side(player.facing.signum()),
-                        1.0,
-                    );
-                    // `IndianaBrones.UseWhip` (line 587): deal `damage = 2` to struck terrain!
-                    if let Some((tx, ty)) = b.whip_hit_cell
-                        && let Some(hp) = fb.terrain_hp.as_deref_mut()
-                    {
-                        match damage_terrain_cell(grid, hp, tx, ty, 2) {
-                            CellDamageResult::IgnitedBarrel => {}
-                            CellDamageResult::Destroyed(raw) => {
-                                if let Some(d) = fb.dirty.as_deref_mut() {
-                                    d.0 = true;
-                                }
-                                if let Some(bp) = fb.bridges.as_deref_mut() {
-                                    schedule_bridge_crumble(grid, bp, tx, ty, raw == 4);
-                                }
-                                if let Some(cp) = fb.collapses.as_deref_mut() {
-                                    schedule_collapse_above(grid, cp, tx, ty, raw, 0.65);
-                                }
-                                emit_vfx(
-                                    &mut fb.vfx,
-                                    VfxEvent::TileChip {
-                                        pos: b.whip_hit_point,
-                                        wood: matches!(raw, 4 | 18),
-                                        count: 4,
-                                    },
-                                );
-                            }
-                            CellDamageResult::Chipped(raw) => {
-                                emit_vfx(
-                                    &mut fb.vfx,
-                                    VfxEvent::TileChip {
-                                        pos: b.whip_hit_point,
-                                        wood: matches!(raw, 4 | 18),
-                                        count: 3,
-                                    },
-                                );
-                            }
-                            CellDamageResult::None => {}
-                        }
-                    }
-                    if let Some(sh) = fb.shake.as_deref_mut() {
-                        sh.add(0.18);
-                    }
-                }
+                b.whip_rot_speed =
+                    ((tang.dot(vn) - (-tang).dot(vn)) / b.whip_range.max(18.0)) * -8.0 * spd.sqrt();
+                player.vel = Vec2::ZERO;
+            } else {
+                b.whip_phase = WhipPhase::Inactive;
+                b.whip_attach_cell = None;
+                b.whip_draw_timer = 0.05;
+                crack_whip(commands, grid, fb, new_pos, player.facing.signum());
+                return;
             }
         }
     }
+    // `DrawWhip` while `Extending`: it casts the ray again in each frame.
+    if b.whip_phase == WhipPhase::Windup && b.whip_gun_frame <= 2 {
+        b.whip_extend_time += t * 3.0;
+        if b.whip_attach_cell.is_none() {
+            let hit = raycast_solid_terrain(grid, origin, b.whip_dir, WHIP_RANGE);
+            b.whip_hit_cell = hit.map(|(_, cx, cy)| (cx, cy));
+            b.whip_hit_point = hit.map_or(origin + b.whip_dir * WHIP_RANGE, |(at, ..)| at);
+        }
+    }
+}
+
+/// The part of `IndianaBrones.UseWhip` for a whip that holds no block: it hits
+/// the units between Indiana and the end of the whip, or else the ground there.
+fn crack_whip(
+    commands: &mut Commands,
+    grid: &mut TerrainGrid,
+    fb: &mut PlayerFeedback,
+    pos: Vec2,
+    dir: f32,
+) {
+    let Some(b) = fb.buffs.as_deref() else {
+        return;
+    };
+    let (end, cell) = (b.whip_hit_point, b.whip_hit_cell);
+    let half = Vec2::new((end.x - pos.x).abs() * 0.5, 5.0);
+    let mid = Vec2::new((pos.x + end.x) * 0.5, pos.y + WHIP_OFFSET_Y);
+    let force = Vec2::new(dir * 50.0, 55.0);
+    spawn_strike(commands, "whip", mid, half, 5, WHIP_VICTIMS, force);
+
+    // The strike lands later in the frame, so look for its victims here.
+    let victims = strike_targets(fb, mid, half);
+    if let Some(strength) = victims
+        .iter()
+        .map(|feet| whip_strength((feet.x - mid.x) * dir, half.x))
+        .reduce(f32::max)
+    {
+        emit_sfx(&mut fb.sfx, Sfx::Whip);
+        if strength > 0.7 {
+            emit_sfx(&mut fb.sfx, Sfx::WhipTip);
+        } else if strength > 0.2 {
+            emit_sfx(&mut fb.sfx, Sfx::WhipTipSoft);
+        }
+        if let Some(sh) = fb.shake.as_deref_mut()
+            && strength > 0.2
+        {
+            sh.add(if strength > 0.7 { 0.5 } else { 0.2 });
+        }
+    } else if let Some((tx, ty)) = cell {
+        emit_sfx(&mut fb.sfx, Sfx::Whip);
+        damage_whipped_cell(grid, fb, end, tx, ty);
+    } else {
+        emit_sfx(&mut fb.sfx, Sfx::BroMiss);
+    }
+    for feet in victims {
+        let strength = whip_strength((feet.x - mid.x) * dir, half.x);
+        if strength > 0.2 {
+            emit_vfx(
+                &mut fb.vfx,
+                VfxEvent::ProjectilePop {
+                    pos: Vec2::new(feet.x, mid.y),
+                    large: strength > 0.7,
+                },
+            );
+        }
+    }
+    emit_panic(
+        &mut fb.panics,
+        Vec2::new(mid.x, pos.y),
+        Vec2::new(half.x, 12.0),
+        Flee::Side(dir),
+        1.0,
+    );
+}
+
+/// `maxDamageM` of `Map.WhipUnits`: the whip is the strongest at its end.
+/// `ahead` is the distance of the unit past the middle of the whip.
+fn whip_strength(ahead: f32, half: f32) -> f32 {
+    let full = half.max(96.0);
+    (ahead + half * 0.5 - full * 0.2).clamp(0.0, full) / full * 1.25
+}
+
+/// `IndianaBrones.UseWhip` deals 2 damage to the ground at the end of the whip.
+fn damage_whipped_cell(
+    grid: &mut TerrainGrid,
+    fb: &mut PlayerFeedback,
+    pos: Vec2,
+    tx: usize,
+    ty: usize,
+) {
+    let Some(hp) = fb.terrain_hp.as_deref_mut() else {
+        return;
+    };
+    let (raw, count) = match damage_terrain_cell(grid, hp, tx, ty, 2) {
+        CellDamageResult::IgnitedBarrel | CellDamageResult::None => return,
+        CellDamageResult::Destroyed(raw) => {
+            if let Some(d) = fb.dirty.as_deref_mut() {
+                d.0 = true;
+            }
+            if let Some(bp) = fb.bridges.as_deref_mut() {
+                schedule_bridge_crumble(grid, bp, tx, ty, raw == 4);
+            }
+            if let Some(cp) = fb.collapses.as_deref_mut() {
+                schedule_collapse_above(grid, cp, tx, ty, raw, 0.65);
+            }
+            (raw, 4)
+        }
+        CellDamageResult::Chipped(raw) => (raw, 3),
+    };
+    emit_vfx(
+        &mut fb.vfx,
+        VfxEvent::TileChip {
+            pos,
+            wood: matches!(raw, 4 | 18),
+            count,
+        },
+    );
+}
+
+/// Feet of the living enemies that a strike box with `half` around `center`
+/// touches.
+fn strike_targets(fb: &PlayerFeedback, center: Vec2, half: Vec2) -> Vec<Vec2> {
+    let reach = half + Vec2::new(9.0, 11.0);
+    let touched = |feet: &Vec2| {
+        let body = feet + Vec2::new(0.0, SPRITE_OFFSET_Y - 2.0);
+        (body - center).abs().cmple(reach).all()
+    };
+    fb.strikes.as_deref().map_or_else(Vec::new, |sh| {
+        let feet = sh.enemies.iter().map(|&(_, feet)| feet);
+        feet.filter(touched).collect()
+    })
 }
 
 /// Render Indiana's pixel-exact `64x64` overhead whip windup frames (`y = 64..128` of `12_gun.rgba`).
@@ -536,13 +570,7 @@ pub(crate) fn strike_pickaxe(
     emit_sfx(&mut fb.sfx, Sfx::Melee);
 
     // The strike lands later in the frame, so look for its target here.
-    let hits_unit = fb.strikes.as_deref().is_some_and(|sh| {
-        sh.enemies.iter().any(|(_, feet)| {
-            let body = *feet + Vec2::new(0.0, SPRITE_OFFSET_Y - 2.0);
-            let reach = HALF + Vec2::new(9.0, 11.0);
-            (body - center).abs().cmple(reach).all()
-        })
-    });
+    let hits_unit = !strike_targets(fb, center, HALF).is_empty();
     let mut dig = |x: f32, y: f32| {
         let point = pos + Vec2::new(dir * x, y);
         damage_ground_range(commands, grid, fb, point, 8.0, 8)
@@ -558,52 +586,57 @@ pub(crate) fn strike_pickaxe(
     in_wall
 }
 
-/// `IndianaBrones.DrawWhip`: update the dedicated whip visual entity (`Whip.png`
-/// taut rope during `Attached` swing, or wall-clipped `indierope.png` during crack).
+/// `IndianaBrones.DrawWhip`: the end of the waving whip (`indierope.png`) grows
+/// out of the hand during the windup. The crack and the swing draw a taut rope:
+/// a `LineRenderer` 2 px wide that repeats `Whip.png` each 4 px.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn update_whip_visual(
     is_indiana: bool,
     b: &ActiveSpecialBuffs,
     sprites: &PlayerSprites,
     player_pos: Vec2,
+    facing: f32,
     wtf: &mut Transform,
     wsp: &mut Sprite,
     wvis: &mut Visibility,
 ) {
     let origin = player_pos + Vec2::new(0.0, WHIP_OFFSET_Y);
     let span = b.whip_hit_point - origin;
-    let dist = span.length();
-    if is_indiana && b.whip_phase == WhipPhase::Attached && dist > 2.0 {
+    let extending = b.whip_phase == WhipPhase::Windup && b.whip_gun_frame <= 2;
+    let taut = b.whip_phase == WhipPhase::Attached || b.whip_draw_timer > 0.0;
+    *wvis = Visibility::Hidden;
+    if !is_indiana || span.length() < 1.0 {
+        return;
+    }
+    if extending && let Some(wave) = &sprites.special {
+        let len = (b.whip_extend_time * 1280.0).min(span.length().min(WHIP_RANGE));
+        let angle = span.y.atan2(span.x * facing) * facing;
+        let hand = player_pos + WHIP_HAND * Vec2::new(facing, 1.0);
+        let mid = hand + span.normalize() * len * 0.5;
+        *wsp = Sprite {
+            image: wave.clone(),
+            rect: Some(Rect::new(128.0 - len, 0.0, 128.0, 8.0)),
+            custom_size: Some(Vec2::new(len, 8.0)),
+            flip_x: facing < 0.0,
+            ..default()
+        };
+        *wtf = Transform::from_translation(mid.extend(Z_PLAYER + 0.15))
+            .with_rotation(Quat::from_rotation_z(angle));
         *wvis = Visibility::Inherited;
-        let rope_img = sprites
-            .alt_special
-            .clone()
-            .or_else(|| sprites.special.clone())
-            .unwrap_or_default();
-        wsp.image = rope_img;
-        wsp.rect = None;
-        wsp.flip_x = false;
-        wsp.custom_size = Some(Vec2::new(dist, 3.0));
+    } else if taut && let Some(rope) = &sprites.alt_special {
         let mid = (origin + b.whip_hit_point) * 0.5;
-        wtf.translation = Vec3::new(mid.x, mid.y, Z_PLAYER + 0.05);
-        wtf.rotation = Quat::from_rotation_z(span.y.atan2(span.x));
-    } else if is_indiana
-        && ((b.whip_phase == WhipPhase::Windup && b.whip_gun_frame <= 2) || b.whip_draw_timer > 0.0)
-        && dist > 2.0
-    {
+        *wsp = Sprite {
+            image: rope.clone(),
+            custom_size: Some(Vec2::new(span.length(), 2.0)),
+            image_mode: SpriteImageMode::Tiled {
+                tile_x: true,
+                tile_y: true,
+                stretch_value: 0.5,
+            },
+            ..default()
+        };
+        *wtf = Transform::from_translation(mid.extend(Z_PLAYER + 0.05))
+            .with_rotation(Quat::from_rotation_z(span.to_angle()));
         *wvis = Visibility::Inherited;
-        if let Some(wave_img) = sprites.special.clone() {
-            wsp.image = wave_img;
-        }
-        let max_shown = dist.min(WHIP_RANGE);
-        let shown = (b.whip_extend_time * 1280.0).clamp(max_shown.min(16.0), max_shown);
-        wsp.rect = Some(Rect::new(128.0 - shown, 0.0, 128.0, 8.0));
-        wsp.flip_x = false;
-        wsp.custom_size = Some(Vec2::new(shown, 8.0));
-        let dir = span / dist;
-        let mid = origin + dir * (shown * 0.5);
-        wtf.translation = Vec3::new(mid.x, mid.y, Z_PLAYER + 0.05);
-        wtf.rotation = Quat::from_rotation_z(dir.y.atan2(dir.x));
-    } else {
-        *wvis = Visibility::Hidden;
     }
 }

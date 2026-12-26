@@ -35,11 +35,8 @@ use crate::parallax::TILE;
 use crate::terrain::TerrainGrid;
 use crate::vfx::{VfxEvent, emit_vfx};
 
-use super::super::movement::frame_rect;
-use super::super::{
-    Action, ActiveSpecialBuffs, BODY_SIZE, BradeAfterimage, Player, SPRITE_OFFSET_Y, TERRAIN_HALF,
-    Z_PLAYER,
-};
+use super::super::{Action, ActiveSpecialBuffs, BODY_SIZE, Player, TERRAIN_HALF};
+use super::brade::{HERO_FADER, fader_trail};
 use super::flame_wall::{LIFTOFF_WALL_SMALL, WallDir, spawn_flame_wall};
 use super::ground_wave::{WaveKind, spawn_ground_wave};
 use super::punch::{self, PunchParams};
@@ -545,20 +542,12 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
             if st.trail_tick >= AIRDASH_FADE_RATE {
                 st.trail_tick -= AIRDASH_FADE_RATE;
                 let col = 3 + (ctx.player.frame.max(0) % 3) as usize;
-                ctx.commands.spawn((
-                    BradeAfterimage {
-                        timer: 0.14,
-                        max_time: 0.14,
-                    },
-                    Sprite {
-                        image: ctx.sprites.body.clone(),
-                        rect: Some(frame_rect(col, 7)),
-                        custom_size: Some(Vec2::splat(BODY_SIZE)),
-                        color: Color::srgba(1.0, 0.92, 0.80, 0.45),
-                        flip_x: ctx.player.facing < 0.0,
-                        ..default()
-                    },
-                    Transform::from_xyz(ctx.pos.x, ctx.pos.y + SPRITE_OFFSET_Y, Z_PLAYER - 0.5),
+                ctx.commands.spawn(fader_trail(
+                    ctx.sprites,
+                    (col, 7),
+                    ctx.player.facing,
+                    ctx.pos,
+                    HERO_FADER,
                 ));
             }
         }

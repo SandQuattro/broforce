@@ -64,6 +64,7 @@ pub enum Sfx {
     BroThrow,
     BroDefend,
     BroEffort,
+    BroMiss,
     // World variations
     GrenadeBounce,
     MookPanic,
@@ -83,6 +84,10 @@ pub enum Sfx {
     TeleportZap,
     FocusBreath,
     DashChargeUp,
+    WhipSwing,
+    WhipTip,
+    WhipTipSoft,
+    WhipGrapple,
     // SoundHolderAnnouncer voiceovers
     AnnouncerBroforce,
     AnnouncerChooseBro,
@@ -95,7 +100,7 @@ pub enum Sfx {
 }
 
 const BASE_SFX_COUNT: usize = 34;
-const SFX_COUNT: usize = 66;
+const SFX_COUNT: usize = 71;
 
 /// Helper so gameplay systems can emit SFX without failing in minimal headless
 /// tests that do not register `Messages<Sfx>`.
@@ -250,6 +255,7 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::BroThrow => bro.throw,
         Sfx::BroDefend => bro.defend,
         Sfx::BroEffort => bro.effort,
+        Sfx::BroMiss => bro.miss,
         Sfx::Melee => bro.melee,
         Sfx::Hurt => bro.death,
         Sfx::Rescue => bro.yeah,
@@ -279,6 +285,10 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::TeleportZap => bro_audio::SIG_TELEPORT_ZAP,
         Sfx::FocusBreath => bro_audio::SIG_FOCUS_BREATH,
         Sfx::DashChargeUp => bro_audio::SIG_DASH_CHARGE_UP,
+        Sfx::WhipSwing => bro.special,
+        Sfx::Whip => bro_audio::SIG_WHIP_CRACK,
+        Sfx::WhipTip | Sfx::WhipTipSoft => bro_audio::SIG_WHIP_TIP,
+        Sfx::WhipGrapple => bro_audio::SIG_WHIP_GRAPPLE,
         Sfx::AnnouncerBroforce => bro_audio::ANNOUNCER_BROFORCE,
         Sfx::AnnouncerChooseBro => bro_audio::ANNOUNCER_CHOOSE_BRO,
         Sfx::AnnouncerMissionFailed => bro_audio::ANNOUNCER_MISSION_FAILED,
@@ -296,6 +306,8 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         return 0.78;
     }
     match sfx {
+        Sfx::WhipTipSoft => 0.2,
+        Sfx::WhipSwing => 0.3,
         Sfx::Rifle
         | Sfx::BroPrimary
         | Sfx::Flame
@@ -310,6 +322,7 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::BroDash
         | Sfx::BroThrow
         | Sfx::BroDefend
+        | Sfx::BroMiss
         | Sfx::GibSplat
         | Sfx::MinigunWindup
         | Sfx::MinigunWinddown

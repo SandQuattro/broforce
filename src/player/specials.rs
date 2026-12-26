@@ -605,7 +605,7 @@ pub fn update_special_buffs(
         let mut wq = set.p4();
         if let Ok((mut wtf, mut wsp, mut wvis)) = wq.single_mut() {
             super::bros::indiana::update_whip_visual(
-                is_indiana, &b, &sprites, player_pos, &mut wtf, &mut wsp, &mut wvis,
+                is_indiana, &b, &sprites, player_pos, facing, &mut wtf, &mut wsp, &mut wvis,
             );
         }
     }
@@ -656,7 +656,7 @@ pub fn update_special_buffs(
     // Anderbro (`Nebro`) ReturnZone, Brolander Quickening deflect (half 48 at
     // `(X, Y+24)`), Broden dash deflect (radius 16 at `(X+dir, Y+6)`), BrocSnipes
     // deflect (10 px / 16 px during dash at `(X+6*dir, Y+6)`), OR Brade/Anderbro/
-    // Bronan/Indiana melee/whip bullet deflection:
+    // Bronan melee bullet deflection:
     let broc_dash = b.broc_snipes.combo.dash.active;
     let broden_dash = b.broden.dash_time > 0.0;
     let is_broc = active_bro
@@ -670,7 +670,6 @@ pub fn update_special_buffs(
     {
         let is_zone = b.return_zone_timer > 0.0;
         let is_quickening = !is_zone && b.brolander.zapping;
-        let use_custom_deflect = !is_zone && !is_quickening && b.whip_deflect_half > 0.0;
         let center = if is_zone {
             player_pos + Vec2::new(0.0, 9.0)
         } else if is_quickening {
@@ -679,8 +678,6 @@ pub fn update_special_buffs(
             player_pos + Vec2::new(facing * 1.0, 6.0)
         } else if broc_dash || is_broc {
             player_pos + Vec2::new(facing * 6.0, 6.0)
-        } else if use_custom_deflect {
-            b.whip_deflect_center
         } else {
             player_pos + Vec2::new(facing * 12.0, 9.0)
         };
@@ -692,8 +689,6 @@ pub fn update_special_buffs(
             16.0
         } else if is_broc {
             10.0
-        } else if use_custom_deflect {
-            b.whip_deflect_half + 8.0
         } else {
             28.0
         };

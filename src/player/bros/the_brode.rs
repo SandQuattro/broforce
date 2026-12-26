@@ -48,13 +48,11 @@ use crate::assets::bro_defs;
 use crate::audio::{Sfx, emit_sfx};
 use crate::vfx::{VfxEvent, emit_vfx};
 
-use super::super::movement::frame_rect;
 use super::super::specials::DelayExplosion;
 use super::super::{
-    Action, ActiveSpecialBuffs, BODY_SIZE, Bullet, Player, RUN_FRAME_RATE, SPRITE_OFFSET_Y,
-    Z_BULLET, Z_PLAYER,
+    Action, ActiveSpecialBuffs, BODY_SIZE, Bullet, Player, RUN_FRAME_RATE, Z_BULLET,
 };
-use super::brade::BradeAfterimage;
+use super::brade::{HERO_FADER, fader_trail};
 use super::broc_snipes::{
     AttackDir, BROC_COMBO, BrocCombo, ComboParams, GUN_X_OFFSET, combo_cell, combo_movement,
     consume_combo_hits, run_combo,
@@ -132,20 +130,12 @@ fn with_combo<R>(ctx: &mut BroCtx, f: impl FnOnce(&mut BroCtx, &mut BrocCombo) -
 
 fn spawn_palm_fader(ctx: &mut BroCtx, palm_frame: i32) {
     let col = 25 + palm_frame.clamp(0, 6) as usize;
-    ctx.commands.spawn((
-        BradeAfterimage {
-            timer: 0.14,
-            max_time: 0.14,
-        },
-        Sprite {
-            image: ctx.sprites.body.clone(),
-            rect: Some(frame_rect(col, 6)),
-            custom_size: Some(Vec2::splat(BODY_SIZE)),
-            color: Color::srgba(0.95, 0.9, 0.55, 0.45),
-            flip_x: ctx.player.facing < 0.0,
-            ..default()
-        },
-        Transform::from_xyz(ctx.pos.x, ctx.pos.y + SPRITE_OFFSET_Y, Z_PLAYER - 0.5),
+    ctx.commands.spawn(fader_trail(
+        ctx.sprites,
+        (col, 6),
+        ctx.player.facing,
+        ctx.pos,
+        HERO_FADER,
     ));
 }
 

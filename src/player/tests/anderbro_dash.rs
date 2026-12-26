@@ -274,3 +274,54 @@ fn a_dash_starts_with_a_poof() {
         assert_eq!(poofs(&mut app, 0.1, melee(second)), [second * -100.0]);
     }
 }
+
+#[test]
+fn a_trail_is_a_pale_copy_of_the_body() {
+    // `HeroFaderSprite`: white, `fadeM = 0.25`, `maxLife = 0.3`;
+    // `BroLee.CreateFaderTrailInstance` sets both to 0.15.
+    let fire = PlayerInput {
+        fire_just_pressed: true,
+        ..held(RIGHT)
+    };
+    let special = PlayerInput {
+        special_just_pressed: true,
+        ..default()
+    };
+    for (id, press, alpha, life) in [
+        (14, melee(RIGHT), 0.25, 0.3),
+        (6, special, 0.25, 0.3),
+        (34, fire, 0.15, 0.15),
+    ] {
+        let mut app = track(id);
+        step_app(&mut app, press);
+        // Shades of every ghost from its first frame to the last one.
+        let mut ghosts = std::collections::BTreeMap::<Entity, Vec<LinearRgba>>::new();
+        for _ in 0..120 {
+            let world = app.world_mut();
+            let mut query = world.query_filtered::<(Entity, &Sprite), With<BradeAfterimage>>();
+            for (ghost, sprite) in query.iter(world) {
+                ghosts
+                    .entry(ghost)
+                    .or_default()
+                    .push(sprite.color.to_linear());
+            }
+            step_app(&mut app, PlayerInput::default());
+        }
+        assert!(!ghosts.is_empty(), "bro {id}");
+        for shades in ghosts.values() {
+            for (frame, shade) in shades.iter().enumerate() {
+                let left = 1.0 - frame as f32 / 60.0 / life;
+                assert_eq!(shade.with_alpha(1.0), LinearRgba::WHITE, "bro {id}");
+                assert!(
+                    (shade.alpha - alpha * left).abs() < 0.03,
+                    "bro {id}: {shade:?}"
+                );
+            }
+            let frames = (life * 60.0) as usize;
+            assert!(
+                (frames - 1..=frames + 1).contains(&shades.len()),
+                "bro {id}"
+            );
+        }
+    }
+}

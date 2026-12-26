@@ -56,11 +56,8 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::terrain::move_and_collide;
 use crate::vfx::{VfxEvent, emit_vfx};
 
-use super::super::movement::frame_rect;
-use super::super::{
-    Action, ActiveSpecialBuffs, BODY_SIZE, Player, SPRITE_OFFSET_Y, TERRAIN_HALF, Z_PLAYER,
-};
-use super::brade::BradeAfterimage;
+use super::super::{Action, ActiveSpecialBuffs, BODY_SIZE, Player, SPRITE_OFFSET_Y, TERRAIN_HALF};
+use super::brade::{HERO_FADER, fader_trail};
 use super::{BodyLook, BroCtx, GunLook, Motion, damage_ground_range, spawn_strike, strike_wall};
 
 /// Directional combo attack mode (`BrocSnipes.cs:25-33`).
@@ -215,20 +212,12 @@ fn spawn_fader_trail(ctx: &mut BroCtx, c: &BrocCombo, p: &ComboParams) {
         return;
     }
     let cell = combo_cell(c, p).unwrap_or((0, 0));
-    ctx.commands.spawn((
-        BradeAfterimage {
-            timer: 0.14,
-            max_time: 0.14,
-        },
-        Sprite {
-            image: ctx.sprites.body.clone(),
-            rect: Some(frame_rect(cell.0, cell.1)),
-            custom_size: Some(Vec2::splat(BODY_SIZE)),
-            color: Color::srgba(0.75, 0.85, 1.0, 0.45),
-            flip_x: ctx.player.facing < 0.0,
-            ..default()
-        },
-        Transform::from_xyz(ctx.pos.x, ctx.pos.y + SPRITE_OFFSET_Y, Z_PLAYER - 0.5),
+    ctx.commands.spawn(fader_trail(
+        ctx.sprites,
+        cell,
+        ctx.player.facing,
+        ctx.pos,
+        HERO_FADER,
     ));
 }
 
