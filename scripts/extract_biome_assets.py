@@ -390,6 +390,23 @@ def extract_biome_tiles_and_enemies() -> int:
         ("soul_turret", "ExperimentalRocketCannonBattery 1"),
         ("soul_turret_motor", "WallOfGunsMotor 1"),
         ("soul_turret_wall", "WallOfGuns Background 1"),
+        # `Villager` and `TorturedVillager` of the City with their `MobileSwitch`.
+        *(
+            (f"villager{look}_{part}", f"CitizenDesert_{sheet}_anim-{look}")
+            for look in (1, 3, 6, 7, 8, 9)
+            for part, sheet in (("armed", "Armed"), ("unarmed", "Disarmed"), ("gun", "Gun"))
+        ),
+        ("villager_man_armed", "villagerArmed_anim"),
+        ("villager_man_unarmed", "villagerDisarmed_anim"),
+        ("villager_woman_armed", "GirlVillagerArmed_anim"),
+        ("villager_woman_unarmed", "GirlVillagerDisarmed_anim"),
+        ("villager_gun", "villagerGun_anim"),
+        ("villager_gun_upgraded", "villagerGunUpgrade_anim"),
+        ("villager_bullet_upgraded", "Bullet Friendly Villager Upgrade"),
+        ("villager_hanging", "Villager Hanging"),
+        ("villager_bubble", "Bubble Gun Villager"),
+        ("promoted_bubble", "Promoted Bubble 2"),
+        ("puff_ring", "DisappearPuffRing"),
     ]
     for out_name, tex_name in interactive_textures:
         tex = find_texture(tex_name)

@@ -50,7 +50,6 @@ const WALL_GRIP_MAX_RISE: f32 = 100.0; // maxWallClimbYI
 const WALL_GRIP_MIN_HEIGHT: f32 = 6.0; // ConstrainToWalls: Y - groundHeight > 6
 const WALL_HOLD_TIME: f32 = 0.2; // wallDragTime after a fresh grip, Up, or Jump
 const WALL_FIRE_HOLD_TIME: f32 = 0.25; // wallDragTime while firing
-#[cfg(test)]
 const KNIFE_CLIMB_STAB_HEIGHT: f32 = 18.0; // knifeClimbStabHeight
 const WALL_CLIMB_BOOST: f32 = 190.0; // AnimateWallClimb: yI = 190 on frame 8
 const KNIFE_RESET_CLIMB: f32 = 12.0; // AnimateWallClimb hand switch threshold
@@ -120,6 +119,7 @@ mod specials;
 #[cfg(test)]
 mod tests;
 mod update;
+pub(crate) mod walker;
 mod weapons;
 
 pub use bros::anderbro::{AirDashDir, ReturnZoneVisual, UsedAirDashes};
@@ -187,7 +187,7 @@ pub use specials::{MolotovFire, RemoteControlCar};
 pub(crate) use specials::{emit_missile_hit, emit_panic, warn_of_grenade};
 pub use update::update_player;
 pub use weapons::update_bullets;
-pub(crate) use weapons::{end_shot, ring_at_wall};
+pub(crate) use weapons::{end_shot, ring_at_wall, spawn_primary_shot};
 
 /// Active per-bro timed special forms/modes (`Brominator` T-800 Metal Mode +
 /// minigun spin-up/recoil, `Brobocop` Auto-9 charge-up burst, `Brodator`
@@ -1093,29 +1093,9 @@ pub fn spawn_player(
             PlayerLife::default(),
             PlayerMelee::default(),
             Player {
-                spawn,
-                vel: Vec2::ZERO,
-                facing: 1.0,
-                grounded: false,
-                ducking: false,
-                on_ladder: false,
-                wall_dir: 0,
-                action: Action::Idle,
-                frame: 0,
-                frame_counter: 0.0,
-                frame_rate: IDLE_FRAME_RATE,
-                coyote: 0.0,
-                jump_buffer: 0.0,
-                jump_hold: 0.0,
                 fire_counter: 0.07,
-                was_fire: false,
-                gun_frame: 0,
-                gun_counter: 0.0,
-                knife_hand: 0,
-                last_knife_stab_y: 0.0,
                 special_ammo: starting_ammo(bro),
-                using_special: false,
-                special_thrown: false,
+                ..Player::standing(spawn)
             },
         ))
         .id();

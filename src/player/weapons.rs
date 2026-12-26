@@ -15,7 +15,7 @@ use super::*;
 /// Spawn a primary player projectile consistently across standard weapons,
 /// Brominator/BroCeasar miniguns, and BroboCop Auto-9 charged bursts.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn spawn_primary_shot(
+pub(crate) fn spawn_primary_shot(
     commands: &mut Commands,
     pos: Vec2,
     vel: Vec2,

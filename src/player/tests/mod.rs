@@ -32,6 +32,7 @@ mod spikes;
 mod sprint;
 mod undead;
 mod undead_bomber;
+mod villagers;
 mod wall_attacks;
 mod wall_jump;
 mod warlock;

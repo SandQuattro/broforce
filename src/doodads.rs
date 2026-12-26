@@ -44,6 +44,7 @@ use crate::undead_bomber::{CHARGE_TIME, Fuse, blow_up};
 use crate::vfx::{
     DustKind, LAND_DUST_MIN_FALL, VfxEvent, emit_vfx, foot_dust, puff_dust, run_dust,
 };
+use crate::villagers::{Credit, Villager, VillagerSprites, place_captive, place_villager};
 use crate::warlock::Lifted;
 
 pub const Z_DOODAD: f32 = -120.0;
@@ -157,6 +158,7 @@ pub struct DoodadSprites {
     pub soul_turret: Handle<Image>,
     pub soul_turret_motor: Handle<Image>,
     pub soul_turret_wall: Handle<Image>,
+    pub villagers: VillagerSprites,
 }
 
 impl DoodadSprites {
@@ -185,6 +187,7 @@ impl DoodadSprites {
             MookKind::AlienBrute => &self.alien_brute,
             MookKind::AlienMelter => &self.alien_melter,
             MookKind::AlienMosquito => &self.alien_mosquito,
+            MookKind::Villager(look) => self.villagers.body(look),
         }
     }
 
@@ -254,6 +257,7 @@ impl DoodadSprites {
             soul_turret: load("biomes/interactive/soul_turret.rgba", images),
             soul_turret_motor: load("biomes/interactive/soul_turret_motor.rgba", images),
             soul_turret_wall: load("biomes/interactive/soul_turret_wall.rgba", images),
+            villagers: VillagerSprites::load(|path| load(path, images)),
             mook_body,
             mook_gun,
             mook_suicide: load("props/mook_suicide.rgba", images),
@@ -433,6 +437,8 @@ pub enum MookKind {
     AlienMelter,
     /// `ZAlienMosquito` (`DoodadType::Alien`, `variation = 4`): 3 HP hovering alien mosquito.
     AlienMosquito,
+    /// The body of a `Villager` ([`crate::villagers`]).
+    Villager(crate::villagers::Look),
 }
 
 impl MookKind {
@@ -528,6 +534,7 @@ impl MookKind {
             Self::AlienMosquito => (60.0, 79.8, 60.0),
             // `BruteHunt::pace` adds the charge.
             Self::AlienBrute => (33.0, 33.0, 33.0),
+            Self::Villager(_) => (80.0, 80.0, 80.0),
         }
     }
 
@@ -637,6 +644,8 @@ impl MookKind {
             Self::Dog | Self::HellDog | Self::AlienMelter => (0, 10),
             Self::AlienFaceHugger => (10, 6),
             Self::AlienBrute => (0, 7),
+            // Only his body is of this kind.
+            Self::Villager(_) => (0, 0),
         }
     }
 
@@ -1241,6 +1250,11 @@ pub fn spawn_doodads(
                         .and_modify(|mut mook| mook.facing = 1.0);
                 }
             }
+            42 => {
+                let feet = Vec2::new(pos.x, ground_top_at(grid, pos));
+                place_villager(commands, sprites, d, feet);
+            }
+            57 if place_captive(commands, sprites, d, pos) => {}
             29 if is_beehive(level, d) => hang_beehive(commands, sprites, grid, pos),
             29 => crate::corpse_cages::spawn_corpse_cage(commands, sprites, grid, level, d),
             _ => {}
@@ -2018,6 +2032,7 @@ pub fn resolve_doodad_hits(
         (With<PureEvil>, Without<Player>),
     >,
     mut strikes: Option<ResMut<crate::player::StrikeHits>>,
+    mut credit: Credit,
 ) {
     if clock.cutscene.is_some_and(|c| c.active) || clock.fail.is_some_and(|f| f.active) {
         return;
@@ -2344,6 +2359,7 @@ pub fn resolve_doodad_hits(
                             }
                         } else {
                             mook.alive = false;
+                            credit.give(bullet_entity);
                             if let Some(para) =
                                 extra.as_deref_mut().and_then(|e| e.parachute.take())
                             {
@@ -3033,9 +3049,9 @@ pub fn update_mooks(
         (With<Player>, Without<crate::player::TurkeyLure>),
     >,
     decoy_q: Query<
-        &Transform,
+        (&Transform, Option<&Villager>),
         (
-            With<crate::player::HologramDecoy>,
+            Or<(With<crate::player::HologramDecoy>, With<Villager>)>,
             Without<Player>,
             Without<Mook>,
             Without<MookGun>,
@@ -3174,8 +3190,10 @@ pub fn update_mooks(
         let hero = hero_feet.is_some_and(reaches);
         (hero, !hero && rider_feet.is_some_and(reaches))
     };
-    for tf in &decoy_q {
-        targets.push(feet_of(tf, SPRITE_OFFSET_Y));
+    for (tf, villager) in &decoy_q {
+        if villager.is_none_or(|villager| villager.is_on_screen) {
+            targets.push(feet_of(tf, SPRITE_OFFSET_Y));
+        }
     }
     let turkeys: Vec<Vec2> = turkey_q
         .iter()

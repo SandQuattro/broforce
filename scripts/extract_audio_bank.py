@@ -335,6 +335,14 @@ EXTRA_BANKS: dict[str, list[str]] = {
         "MetalBreak4_spark",
         "MetalBreak5",
     ],
+    # `SoundHolder Villager`: `attackSounds`, `attack2Sounds`, `deathSounds` and
+    # `special4Sounds`; `MobileSwitch`: `soundEffect` and `activateDelayedSoundEffect`.
+    "WORLD_VILLAGER_SHOT": [f"Gun_Pistol_Shot0{i}_Soft" for i in (1, 2, 3, 5)],
+    "WORLD_VILLAGER_UPGRADED_SHOT": [f"Gun_Pistol_Shot0{i}" for i in (1, 2, 3, 5)],
+    "WORLD_VILLAGER_DEATH": ["bleh2"],
+    "WORLD_VILLAGER_PROMOTED": [f"Gun_Reload_Weapon0{i}_Bass" for i in (3, 7)],
+    "WORLD_VILLAGER_USED": ["Gun_Ammo_Pickup04"],
+    "WORLD_VILLAGER_ARMED": ["Gun_Ammo_Pickup02"],
     "SIG_NEURALISER": ["Neuraliser"],
     "SIG_HOLO_ACTIVATE": ["BF_Snake_Holo_Activate"],
     "SIG_HOLO_TELEPORT": ["BF_Snake_Holo_Teleport"],
