@@ -4,6 +4,7 @@ use super::*;
 
 mod acrobatics;
 mod anderbro_dash;
+mod barrels;
 mod bro_lee_dash;
 mod bros;
 mod ceiling_hang;
