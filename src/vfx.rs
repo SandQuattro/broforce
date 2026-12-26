@@ -22,6 +22,15 @@ use crate::terrain::{TerrainGrid, collides_solid_centered};
 
 pub const Z_VFX: f32 = -78.0;
 const Z_VFX_STEP: f32 = 1e-4;
+/// Dust lies behind the blocks (prefab z 10 against 7..8), so the ground hides
+/// its lower edge. The [`next_z`] sequence adds up to 4.
+const Z_DUST: f32 = -165.0;
+/// The dust shader (`Unlit/Depth Cutout With ColouredImage`) doubles `_TintColor`
+/// (0.866, 0.866, 0.866, 0.3176). The factor above 1 whitens the grey pixels.
+const DUST_TINT: f32 = 1.732;
+const DUST_ALPHA: f32 = 0.635;
+/// `Puff.Update`: `velocity *= 1 - dt * 15`.
+const PUFF_DRAG: f32 = 15.0;
 const MAX_DEBRIS: usize = 1200;
 const DEBRIS_GRAVITY: f32 = 680.0;
 const MAX_DT: f32 = 0.0334;
@@ -48,6 +57,9 @@ pub struct VfxSprites {
     pub flame_puff: Handle<Image>,
     pub flame_wall_puffs: [Handle<Image>; 3],
     pub plume_puff: Handle<Image>,
+    pub foot_poofs: [Handle<Image>; 3],
+    pub jump_poof: Handle<Image>,
+    pub land_poof: Handle<Image>,
     pub spark_particle: Handle<Image>,
     pub spark_fire_1: Handle<Image>,
     pub spark_fire_2: Handle<Image>,
@@ -125,6 +137,13 @@ impl VfxSprites {
             ],
             flame_puff,
             plume_puff: load_opt("vfx/plume_puff.rgba", images, &explosion_small),
+            foot_poofs: [
+                load("vfx/foot_poof_1.rgba", images),
+                load("vfx/foot_poof_2.rgba", images),
+                load("vfx/foot_poof_3.rgba", images),
+            ],
+            jump_poof: load("vfx/jump_poof.rgba", images),
+            land_poof: load("vfx/land_poof.rgba", images),
             spark_particle: load_opt("vfx/spark_particle.rgba", images, &explosion_small),
             spark_fire_1: load_opt("vfx/spark_fire_1.rgba", images, &explosion_small),
             spark_fire_2: load_opt("vfx/spark_fire_2.rgba", images, &explosion_small),
@@ -427,6 +446,48 @@ pub enum BlockDebrisKind {
     Wood,
 }
 
+/// Dust sheets of `EffectsController`: running, jumping, and landing puffs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DustKind {
+    Foot,
+    Jump,
+    Land,
+}
+
+/// Fall speed that raises landing dust (`TestVanDammeAnim.Land`).
+pub const LAND_DUST_MIN_FALL: f32 = 70.0;
+
+pub fn foot_dust(pos: Vec2, vel: Vec2, bloody: bool) -> VfxEvent {
+    VfxEvent::Dust {
+        kind: DustKind::Foot,
+        pos,
+        vel,
+        flip: false,
+        bloody,
+    }
+}
+
+/// Dust kicked backwards by a stride (`AnimateActualNewRunningFrames`).
+pub fn run_dust(feet: Vec2, facing: f32, bloody: bool) -> VfxEvent {
+    foot_dust(
+        feet + Vec2::new(0.0, 2.0),
+        Vec2::new(-60.5 * facing, 1.0),
+        bloody,
+    )
+}
+
+/// Dust of a jump or a landing: it blows against the motion of a unit that moves
+/// faster than 30 px/s.
+pub fn puff_dust(kind: DustKind, feet: Vec2, vel_x: f32, facing: f32, bloody: bool) -> VfxEvent {
+    VfxEvent::Dust {
+        kind,
+        pos: feet,
+        vel: Vec2::ZERO,
+        flip: vel_x.abs() >= 30.0 && facing > 0.0,
+        bloody,
+    }
+}
+
 /// Combat visual effect requests dispatched from gameplay systems.
 #[derive(Message, Clone, Copy, Debug)]
 pub enum VfxEvent {
@@ -540,6 +601,15 @@ pub enum VfxEvent {
         height_loss: f32,
         giant: bool,
     },
+    /// Dust raised by feet (`EffectsController.CreateFootPoofEffect`,
+    /// `CreateJumpPoofEffect`, and `CreateLandPoofEffect`).
+    Dust {
+        kind: DustKind,
+        pos: Vec2,
+        vel: Vec2,
+        flip: bool,
+        bloody: bool,
+    },
     /// Crisp white impact flash (`EffectsController.CreateProjectilePopWhiteEffect`).
     WhitePop {
         pos: Vec2,
@@ -613,6 +683,10 @@ pub struct AnimatedVfx {
     pub elapsed: f32,
     pub vel: Vec2,
 }
+
+/// Slows the puff down with [`PUFF_DRAG`].
+#[derive(Component)]
+pub struct PuffDrag;
 
 /// Ballistic particle (blood droplets, spinning gibs, dirt/grass/wood shrapnel).
 #[derive(Component)]
@@ -749,6 +823,46 @@ pub fn spawn_vfx(
                         },
                     ));
                 }
+            }
+            VfxEvent::Dust {
+                kind,
+                pos,
+                vel,
+                flip,
+                bloody,
+            } => {
+                // Prefab `pixelDimensions`, `offset.y`, `frames`, and `frameRate`.
+                let (image, side, offset_y, frames, frame_time) = match kind {
+                    DustKind::Foot => {
+                        let idx = ((next_unit(&mut rng) * 3.0) as usize).min(2);
+                        (&sprites.foot_poofs[idx], 8.0, 0.0, 8, 0.0334)
+                    }
+                    DustKind::Jump => (&sprites.jump_poof, 16.0, 8.0, 8, 0.045),
+                    DustKind::Land => (&sprites.land_poof, 32.0, 16.0, 12, 0.033),
+                };
+                let rest = if bloody { 0.0 } else { DUST_TINT };
+                commands.spawn((
+                    Sprite {
+                        image: image.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, side, side)),
+                        custom_size: Some(Vec2::splat(side)),
+                        color: Color::srgba(DUST_TINT, rest, rest, DUST_ALPHA),
+                        flip_x: flip,
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y + offset_y, next_z(&mut seq, Z_DUST - Z_VFX)),
+                    AnimatedVfx {
+                        frame_w: side,
+                        frame_h: side,
+                        start_frame: 0,
+                        frames,
+                        frame_time,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel,
+                    },
+                    PuffDrag,
+                ));
             }
             VfxEvent::WhitePop { pos } => {
                 commands.spawn((
@@ -2548,6 +2662,7 @@ pub fn update_vfx(
         &mut Transform,
         &mut Visibility,
         Option<&GridSheet>,
+        Has<PuffDrag>,
     )>,
     mut debris: Query<
         (
@@ -2578,7 +2693,7 @@ pub fn update_vfx(
         sprite.color = sprite.color.with_alpha(a);
     }
 
-    for (entity, mut vfx, mut sprite, mut tf, mut vis, grid_sheet) in &mut anims {
+    for (entity, mut vfx, mut sprite, mut tf, mut vis, grid_sheet, drag) in &mut anims {
         if vfx.delay > 0.0 {
             vfx.delay -= dt;
             if vfx.delay <= 0.0 {
@@ -2590,6 +2705,9 @@ pub fn update_vfx(
         vfx.elapsed += dt;
         tf.translation.x += vfx.vel.x * dt;
         tf.translation.y += vfx.vel.y * dt;
+        if drag {
+            vfx.vel *= 1.0 - PUFF_DRAG * dt;
+        }
         let frame = (vfx.elapsed / vfx.frame_time) as usize;
         if frame >= vfx.frames {
             commands.entity(entity).try_despawn();
@@ -2809,6 +2927,9 @@ mod tests {
             flame_puff: Handle::default(),
             flame_wall_puffs: [Handle::default(), Handle::default(), Handle::default()],
             plume_puff: Handle::default(),
+            foot_poofs: Default::default(),
+            jump_poof: Handle::default(),
+            land_poof: Handle::default(),
             spark_particle: Handle::default(),
             spark_fire_1: Handle::default(),
             spark_fire_2: Handle::default(),
@@ -2846,6 +2967,96 @@ mod tests {
         }
         assert_eq!(shake.trauma, 0.0);
         assert_eq!(shake.step(1.0 / 60.0), Vec2::ZERO);
+    }
+
+    /// Spawns one dust event and returns the app after its first frame.
+    fn dust_app(ev: VfxEvent) -> App {
+        let mut app = App::new();
+        app.add_message::<VfxEvent>();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(test_sprites());
+        app.add_systems(
+            Update,
+            (
+                |mut time: ResMut<Time>| {
+                    time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+                },
+                spawn_vfx,
+                update_vfx,
+            )
+                .chain(),
+        );
+        app.world_mut()
+            .resource_mut::<Messages<VfxEvent>>()
+            .write(ev);
+        app.update();
+        app
+    }
+
+    fn dust_sprite(app: &mut App) -> Option<(Sprite, Vec3)> {
+        let mut q = app
+            .world_mut()
+            .query_filtered::<(&Sprite, &Transform), With<AnimatedVfx>>();
+        q.iter(app.world())
+            .next()
+            .map(|(s, tf)| (s.clone(), tf.translation))
+    }
+
+    #[test]
+    fn dust_uses_the_prefab_cells_offsets_and_lifetimes() {
+        let feet = Vec2::new(100.0, 8.0);
+        // (kind, cell side, prefab offset y, frames x rate)
+        for (kind, side, offset_y, life) in [
+            (DustKind::Foot, 8.0, 0.0, 8.0 * 0.0334),
+            (DustKind::Jump, 16.0, 8.0, 8.0 * 0.045),
+            (DustKind::Land, 32.0, 16.0, 12.0 * 0.033),
+        ] {
+            let mut app = dust_app(VfxEvent::Dust {
+                kind,
+                pos: feet,
+                vel: Vec2::ZERO,
+                flip: true,
+                bloody: false,
+            });
+            let (sprite, pos) = dust_sprite(&mut app).expect("dust sprite");
+            assert_eq!(sprite.custom_size, Some(Vec2::splat(side)), "{kind:?}");
+            assert_eq!(pos.truncate(), feet + Vec2::new(0.0, offset_y), "{kind:?}");
+            assert!(sprite.flip_x);
+            // The blocks hide the dust below their top edge.
+            assert!(pos.z < crate::terrain::Z_TERRAIN && pos.z > crate::terrain::Z_BACKWALL);
+            let steps = (life * 60.0) as usize;
+            for _ in 0..steps - 2 {
+                app.update();
+            }
+            assert!(dust_sprite(&mut app).is_some(), "{kind:?} ended early");
+            for _ in 0..4 {
+                app.update();
+            }
+            assert!(dust_sprite(&mut app).is_none(), "{kind:?} stays");
+        }
+    }
+
+    #[test]
+    fn dust_has_the_prefab_tint_and_turns_red_for_skinless_mooks() {
+        for (bloody, rest) in [(false, 1.732), (true, 0.0)] {
+            let mut app = dust_app(foot_dust(Vec2::ZERO, Vec2::ZERO, bloody));
+            let c = dust_sprite(&mut app).unwrap().0.color.to_srgba();
+            // The shader doubles `_TintColor` = (0.866, 0.866, 0.866, 0.3176).
+            assert!((c.red - 1.732).abs() < 0.001, "{c:?}");
+            assert!((c.green - rest).abs() < 0.001 && (c.blue - rest).abs() < 0.001);
+            assert!((c.alpha - 0.635).abs() < 0.001, "{c:?}");
+        }
+    }
+
+    #[test]
+    fn stride_dust_is_blown_back_and_soon_stops() {
+        let mut app = dust_app(run_dust(Vec2::ZERO, 1.0, false));
+        for _ in 0..13 {
+            app.update();
+        }
+        // `Puff.velocity` decays with 15/s: 60.5 px/s carries it about 4 px.
+        let x = dust_sprite(&mut app).unwrap().1.x;
+        assert!((-4.8..-3.5).contains(&x), "x={x}");
     }
 
     #[test]

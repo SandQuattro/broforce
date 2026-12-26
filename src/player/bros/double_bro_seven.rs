@@ -970,11 +970,12 @@ pub(crate) fn body_look(b: &ActiveSpecialBuffs, player: &Player) -> Option<BodyL
     }
 
     if wearing_balaclava {
-        let cell = match player.action {
+        let ordinary = || match player.action {
             Action::WallDrag => wall_drag_frame(player.frame, player.knife_hand, player.vel.y),
             Action::WallClimb => wall_climb_frame(player.frame, player.knife_hand, 0.0),
             _ => body_frame_with_flags(player.action, player.frame, player.vel, true),
         };
+        let cell = b.acrobatics.body_cell(player).unwrap_or_else(ordinary);
         return Some(BodyLook { sheet, cell });
     }
 

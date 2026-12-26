@@ -2,6 +2,7 @@ use super::movement::*;
 use super::weapons::*;
 use super::*;
 
+mod acrobatics;
 mod bros;
 
 #[test]

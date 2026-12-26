@@ -176,6 +176,7 @@ pub struct CherryState {
     pub prev_vel_x: f32,
     pub prev_facing: f32,
     pub holding_down_ground: bool,
+    pub was_down: bool,
 }
 
 impl Default for CherryState {
@@ -202,6 +203,7 @@ impl Default for CherryState {
             prev_vel_x: 0.0,
             prev_facing: 1.0,
             holding_down_ground: false,
+            was_down: false,
         }
     }
 }
@@ -299,7 +301,13 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
 
     st.prev_vel_x = ctx.player.vel.x;
     st.prev_facing = ctx.player.facing;
-    st.holding_down_ground = ctx.player.grounded && ctx.input.move_y < 0.0;
+    let down = ctx.input.move_y < 0.0;
+    st.holding_down_ground = ctx.player.grounded && down;
+    // `CherryBroling.PressDown`.
+    if down && !st.was_down && ctx.player.grounded && ctx.player.vel.x.abs() > 30.0 {
+        b.acrobatics.start_roll();
+    }
+    st.was_down = down;
 
     // `CherryBroling.Land` (`CherryBroling.cs:74-84`): landing clears
     // somersault and resets `hoverSinCounter = hoverSinStart`.
@@ -414,7 +422,14 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
         && (ctx.input.move_y < 0.0 || (ctx.player.ducking && ctx.input.fire_held))
     {
         ctx.player.facing = st.prev_facing;
-        ctx.player.vel.x = apply_ground_friction(st.prev_vel_x, ctx.t);
+        if ctx.input.move_x != 0.0 {
+            ctx.player.vel.x = if b.acrobatics.roll_frames > 0 {
+                b.acrobatics
+                    .slide(ctx.grid, ctx.pos, st.prev_facing, st.prev_vel_x, ctx.t)
+            } else {
+                apply_ground_friction(st.prev_vel_x, ctx.t)
+            };
+        }
         st.holding_down_ground = true;
     }
 
@@ -935,7 +950,7 @@ pub(crate) fn body_look(b: &ActiveSpecialBuffs, player: &Player) -> Option<BodyL
             cell: (col, 7),
         });
     }
-    if player.action == Action::DuckIdle {
+    if player.action == Action::DuckIdle && b.acrobatics.roll_frames == 0 {
         // `CherryBroling.AnimateActualIdleDuckingFrames` (`CherryBroling.cs:213-220`):
         // col 8, unity row 4 -> repo `(8, 3)`.
         return Some(BodyLook {

@@ -174,6 +174,7 @@ pub use weapons::update_bullets;
 /// Stealth Cloak, `Ash` Chainsaw Rampage, `Anderbro` Bullet Return Zone).
 #[derive(Resource, Default)]
 pub struct ActiveSpecialBuffs {
+    pub acrobatics: movement::Acrobatics,
     pub metal_timer: f32,
     pub rampage_timer: f32,
     pub rampage_tick: f32,

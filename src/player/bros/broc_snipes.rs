@@ -1080,7 +1080,8 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
 }
 
 pub(crate) fn body_look(b: &ActiveSpecialBuffs) -> Option<BodyLook> {
-    if b.rambro_knife_active {
+    // `BrocSnipes.ChangeFrame` draws a chimney flip over the combo attacks.
+    if b.rambro_knife_active || b.acrobatics.flipping {
         return None;
     }
     combo_cell(&b.broc_snipes.combo, &BROC_COMBO).map(|cell| BodyLook { sheet: None, cell })

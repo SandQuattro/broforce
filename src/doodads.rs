@@ -26,7 +26,9 @@ use crate::player::{
 use crate::terrain::{
     TerrainGrid, collides_solid_centered, move_and_collide, standing_on_solid, sweep_solid_centered,
 };
-use crate::vfx::{VfxEvent, emit_vfx};
+use crate::vfx::{
+    DustKind, LAND_DUST_MIN_FALL, VfxEvent, emit_vfx, foot_dust, puff_dust, run_dust,
+};
 
 pub const Z_DOODAD: f32 = -120.0;
 pub const Z_ENEMY: f32 = -89.0;
@@ -299,6 +301,19 @@ impl MookKind {
 
     pub fn is_hoverer(self) -> bool {
         matches!(self, Self::Jetpack | Self::AlienMosquito)
+    }
+
+    /// `MookDog` and the aliens built on it draw their own running frames
+    /// without `CreateFootPoofEffect`.
+    fn kicks_dust(self) -> bool {
+        !matches!(
+            self,
+            Self::Dog
+                | Self::AlienFaceHugger
+                | Self::AlienXenomorph
+                | Self::AlienBrute
+                | Self::AlienMelter
+        )
     }
 
     pub fn frame_dims(self) -> (f32, f32, f32) {
@@ -2075,6 +2090,10 @@ pub fn update_pure_evil(
                 while ai.run_counter >= 0.044455 {
                     ai.run_counter -= 0.044455;
                     ai.run_frame += 1;
+                    if ai.run_frame % 2 == 0 {
+                        let feet = feet_of(&tf, SPRITE_OFFSET_Y);
+                        emit_vfx(&mut vfx, run_dust(feet, ai.facing, false));
+                    }
                 }
                 let col = 1 + (ai.run_frame.max(0) % 3) as usize;
                 sprite.rect = Some(frame_rect(col, 0, 32.0));
@@ -2549,6 +2568,10 @@ pub fn update_mooks(
                     46.0
                 };
                 if ready && mook.grounded && dx.abs() <= leap_range && dy_abs <= 30.0 {
+                    emit_vfx(
+                        &mut vfx,
+                        puff_dust(DustKind::Jump, pos, mook.vel.x, mook.facing, false),
+                    );
                     mook.vel.y = if kind == MookKind::AlienBrute {
                         115.0
                     } else {
@@ -2734,6 +2757,9 @@ pub fn update_mooks(
         };
         let delta = Vec2::new(mook.vel.x * dt, mook.vel.y * dt);
         let (moved, hit_x, hit_y) = move_and_collide(&grid, pos, MOOK_HALF, delta);
+        // `SkinnedMook.GetFootPoofColor`.
+        let bloody = kind == MookKind::Skinless;
+        let landed_with = (hit_y && !mook.grounded).then_some(-mook.vel.y);
         if hit_x {
             mook.vel.x = 0.0;
             if charging_suicide {
@@ -2831,6 +2857,18 @@ pub fn update_mooks(
             commands.entity(mook.gun).try_despawn();
             continue;
         }
+        // `TestVanDammeAnim.Land`.
+        if let Some(fall_speed) = landed_with
+            && fall_speed > LAND_DUST_MIN_FALL
+        {
+            emit_vfx(
+                &mut vfx,
+                puff_dust(DustKind::Land, moved, mook.vel.x, mook.facing, bloody),
+            );
+            if dir != 0.0 {
+                emit_vfx(&mut vfx, foot_dust(moved + Vec2::Y, Vec2::Y, false));
+            }
+        }
         let (frame_w, frame_h, offset_y) = kind.frame_dims();
         tf.translation.x = pos.x;
         tf.translation.y = pos.y + offset_y;
@@ -2847,9 +2885,22 @@ pub fn update_mooks(
             0.0667
         };
         mook.frame_counter += dt;
+        let mut frame_changed = false;
         while mook.frame_counter > rate {
             mook.frame_counter -= rate;
             mook.frame += 1;
+            frame_changed = true;
+        }
+        // The panicking, burning, and charging frames raise no dust
+        // (`Mook.AnimateRunning`, `MookSuicide.AnimateRunning`).
+        if frame_changed
+            && mook.frame % 4 == 0
+            && moving
+            && mook.grounded
+            && kind.kicks_dust()
+            && !(panicking || burning || charging_suicide)
+        {
+            emit_vfx(&mut vfx, run_dust(pos, mook.facing, bloody));
         }
         let (body_col, body_row) = if kind == MookKind::Dog {
             // `MookDog`: row 1 unaware run (`cols 0..7`), row 3 alerted charge (`cols 0..7`).
@@ -7914,6 +7965,209 @@ mod tests {
             "alerted regular Mook must not creep over cliff edge (x = {})",
             tf.translation.x
         );
+    }
+
+    /// Runs one enemy over a long floor (top at y = 8) and returns its dust.
+    fn enemy_dust(
+        kind: MookKind,
+        feet_y: f32,
+        hero: Option<Vec2>,
+        setup: impl Fn(&mut Mook, &mut MookExtra),
+    ) -> Vec<(DustKind, Vec2, Vec2, bool)> {
+        let mut grid = TerrainGrid {
+            width: 60,
+            height: 12,
+            cells: vec![vec![0; 60]; 12],
+            back: vec![vec![0; 60]; 12],
+            ..default()
+        };
+        grid.cells[0].fill(1);
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(grid);
+        app.insert_resource(DoodadSprites::default());
+        app.add_message::<crate::player::Explosion>();
+        app.add_message::<crate::player::EnemyExplosion>();
+        app.add_message::<Sfx>();
+        app.add_message::<VfxEvent>();
+        if let Some(pos) = hero {
+            let (player, tf) = test_player(pos);
+            app.world_mut().spawn((player, tf, Sprite::default()));
+        }
+        let gun = app
+            .world_mut()
+            .spawn((Sprite::default(), Transform::default(), Visibility::Hidden))
+            .id();
+        let mut mook = Mook {
+            vel: Vec2::ZERO,
+            facing: 1.0,
+            grounded: feet_y <= 8.0,
+            frame: 0,
+            frame_counter: 0.0,
+            gun_frame: 0,
+            fire_timer: 5.0,
+            fire_anim: 0.0,
+            alive: true,
+            home_x: 300.0,
+            patrol_dir: 1.0,
+            gun,
+            stun: 0.0,
+        };
+        let mut extra = MookExtra {
+            kind,
+            hp: 1,
+            was_grounded: mook.grounded,
+            fall_start_y: feet_y,
+            ..default()
+        };
+        setup(&mut mook, &mut extra);
+        app.world_mut().spawn((
+            mook,
+            extra,
+            Sprite::default(),
+            Transform::from_xyz(300.0, feet_y + kind.frame_dims().2, 0.0),
+        ));
+        app.add_systems(Update, update_mooks);
+        let mut dust = vec![];
+        for _ in 0..60 {
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(Duration::from_secs_f64(1.0 / 60.0));
+            app.update();
+            for ev in app.world_mut().resource_mut::<Messages<VfxEvent>>().drain() {
+                if let VfxEvent::Dust {
+                    kind,
+                    pos,
+                    vel,
+                    bloody,
+                    ..
+                } = ev
+                {
+                    dust.push((kind, pos, vel, bloody));
+                }
+            }
+        }
+        dust
+    }
+
+    #[test]
+    fn running_enemies_kick_dust_like_the_bros() {
+        for kind in [
+            MookKind::Regular,
+            MookKind::Suicide,
+            MookKind::RiotShield,
+            MookKind::BigGuy,
+            MookKind::Scout,
+            MookKind::Grenadier,
+            MookKind::Bazooka,
+            MookKind::Skinless,
+        ] {
+            let dust = enemy_dust(kind, 8.0, None, |_, _| {});
+            assert!((8..=11).contains(&dust.len()), "{kind:?}: {}", dust.len());
+            for (dust_kind, pos, vel, bloody) in dust {
+                assert_eq!(dust_kind, DustKind::Foot);
+                assert!((pos.y - 10.0).abs() < 0.01, "{kind:?}: {pos}");
+                assert_eq!(vel.x.abs(), 60.5, "{kind:?}");
+                assert_eq!(bloody, kind == MookKind::Skinless, "{kind:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn dogs_aliens_and_frightened_or_charging_mooks_kick_no_dust() {
+        for kind in [
+            MookKind::Dog,
+            MookKind::AlienFaceHugger,
+            MookKind::AlienXenomorph,
+            MookKind::AlienBrute,
+            MookKind::AlienMelter,
+            MookKind::AlienMosquito,
+            MookKind::Jetpack,
+        ] {
+            let dust = enemy_dust(kind, 8.0, None, |_, _| {});
+            assert!(dust.is_empty(), "{kind:?}: {dust:?}");
+        }
+        let panic = enemy_dust(MookKind::Regular, 8.0, None, |_, ex| ex.panic = 9.0);
+        assert!(panic.is_empty(), "{panic:?}");
+        let burning = enemy_dust(MookKind::Regular, 8.0, None, |_, ex| ex.burning = 9.0);
+        assert!(burning.is_empty(), "{burning:?}");
+        let hero = Some(Vec2::new(700.0, 8.0));
+        let charge = enemy_dust(MookKind::Suicide, 8.0, hero, |_, ex| {
+            ex.suicide_armed = true;
+            ex.suicide_timer = 9.0;
+        });
+        assert!(charge.is_empty(), "{charge:?}");
+    }
+
+    #[test]
+    fn a_falling_enemy_raises_landing_dust() {
+        let land = |feet_y| {
+            enemy_dust(MookKind::Regular, feet_y, None, |mook, _| {
+                mook.stun = 9.0;
+            })
+        };
+        let dust = land(40.0);
+        assert_eq!(dust.len(), 1, "{dust:?}");
+        assert_eq!(dust[0].0, DustKind::Land);
+        assert!((dust[0].1.y - 8.0).abs() < 0.01);
+        assert!(land(9.0).is_empty(), "a 1 px drop is below 70 px/s");
+    }
+
+    #[test]
+    fn a_leaping_dog_raises_jump_dust() {
+        let hero = Some(Vec2::new(335.0, 8.0));
+        let dust = enemy_dust(MookKind::Dog, 8.0, hero, |_, _| {});
+        assert_eq!(dust[0].0, DustKind::Jump, "{dust:?}");
+        assert!((dust[0].1.y - 8.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_running_satan_kicks_dust_on_every_second_frame() {
+        let mut grid = TerrainGrid {
+            width: 60,
+            height: 8,
+            cells: vec![vec![0; 60]; 8],
+            back: vec![vec![0; 60]; 8],
+            ..default()
+        };
+        grid.cells[0].fill(1);
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(grid);
+        app.add_message::<Sfx>();
+        app.add_message::<VfxEvent>();
+        app.world_mut().spawn((
+            PureEvil {
+                health: 1,
+                alive: true,
+                vel_y: 0.0,
+                anim_counter: 0.0,
+            },
+            SatanAi {
+                panic_timer: 5.0,
+                flee_dir: 1.0,
+                fade_in_frames: 0,
+                ..SatanAi::new(300.0)
+            },
+            Transform::from_xyz(300.0, 8.0 + SPRITE_OFFSET_Y, 0.0),
+            Sprite::default(),
+        ));
+        app.add_systems(Update, update_pure_evil);
+        let mut dust = 0;
+        for _ in 0..60 {
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(Duration::from_secs_f64(1.0 / 60.0));
+            app.update();
+            dust += app
+                .world_mut()
+                .resource_mut::<Messages<VfxEvent>>()
+                .drain()
+                .filter(|ev| matches!(ev, VfxEvent::Dust { .. }))
+                .count();
+        }
+        // 0.044455 s per frame: about 11 puffs per second.
+        assert!((10..=12).contains(&dust), "dust={dust}");
     }
 
     #[test]
