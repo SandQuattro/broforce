@@ -93,6 +93,7 @@ pub struct DoodadSprites {
     pub saveme_sheet: Handle<Image>,
     pub hobro_sheet: Handle<Image>,
     pub mook_skinless: Handle<Image>,
+    pub mook_skinless_gun: Handle<Image>,
     pub alien_facehugger: Handle<Image>,
     pub alien_xenomorph: Handle<Image>,
     pub alien_brute: Handle<Image>,
@@ -122,16 +123,18 @@ impl DoodadSprites {
             };
         let mook_body = load("enemies/mook_body.rgba", images);
         let mook_dog = load("props/mook_dog.rgba", images);
+        let mook_gun = load("enemies/mook_gun.rgba", images);
         Self {
             satan: load("enemies/satan_body.rgba", images),
             mook_skinless: load_opt("biomes/enemies/mook_skinless.rgba", images, &mook_body),
+            mook_skinless_gun: load_opt("biomes/enemies/mook_skinless_gun.rgba", images, &mook_gun),
             alien_facehugger: load_opt("biomes/enemies/alien_facehugger.rgba", images, &mook_dog),
             alien_xenomorph: load_opt("biomes/enemies/alien_xenomorph.rgba", images, &mook_body),
             alien_brute: load_opt("biomes/enemies/alien_brute.rgba", images, &mook_body),
             alien_melter: load_opt("biomes/enemies/alien_melter.rgba", images, &mook_body),
             alien_mosquito: load_opt("biomes/enemies/alien_mosquito.rgba", images, &mook_body),
             mook_body,
-            mook_gun: load("enemies/mook_gun.rgba", images),
+            mook_gun,
             mook_suicide: load("props/mook_suicide.rgba", images),
             mook_big: load("props/mook_big.rgba", images),
             mook_big_gun: load("props/mook_big_gun.rgba", images),
@@ -222,8 +225,10 @@ pub struct Mook {
     pub grounded: bool,
     pub frame: i32,
     pub frame_counter: f32,
+    /// Column of the shooting row of the gun sheet, counts down to 0 (`gunFrame`).
     pub gun_frame: i32,
     pub fire_timer: f32,
+    /// Time since the last step of `gun_frame` (`gunCounter`).
     pub fire_anim: f32,
     pub alive: bool,
     pub home_x: f32,
@@ -344,6 +349,68 @@ impl MookKind {
         }
     }
 
+    /// Only these prefabs have an enabled gun renderer: it draws the arms with
+    /// the weapon. The other enemies have their arms in the body sheet.
+    fn has_gun_sprite(self) -> bool {
+        matches!(
+            self,
+            Self::Regular
+                | Self::Bazooka
+                | Self::Jetpack
+                | Self::BigGuy
+                | Self::RiotShield
+                | Self::Skinless
+        )
+    }
+
+    /// Subclasses of `MookTrooper` carry the weapon upright until the alert.
+    fn carries_gun_upright(self) -> bool {
+        matches!(self, Self::Regular | Self::Bazooka | Self::Jetpack)
+    }
+
+    /// Cell width of the gun sheet and the shift of the sprite towards the
+    /// facing side (`SpriteSM` of `gunSprite`).
+    fn gun_dims(self) -> (f32, f32) {
+        match self {
+            Self::BigGuy => (36.0, 4.0),
+            _ => (32.0, 0.0),
+        }
+    }
+
+    /// First column and row of the twelve dancing frames
+    /// (`dancingFramesSheetPosition`).
+    fn dance_cell(self) -> (i32, usize) {
+        match self {
+            Self::Regular | Self::RiotShield | Self::Jetpack | Self::Skinless => (15, 13),
+            Self::Bazooka => (0, 12),
+            Self::BigGuy | Self::AlienXenomorph => (0, 6),
+            Self::Scout => (0, 9),
+            Self::Grenadier => (20, 11),
+            Self::Suicide | Self::AlienMosquito => (0, 14),
+            Self::Dog | Self::AlienMelter => (0, 10),
+            Self::AlienFaceHugger => (10, 6),
+            Self::AlienBrute => (0, 7),
+        }
+    }
+
+    /// Body cell in the air (`TestVanDammeAnim.AnimateActualJumpingFrames`).
+    fn jump_cell(self, vel: Vec2, frame: i32) -> (usize, usize) {
+        let rising = vel.y > 20.0;
+        match self {
+            Self::RiotShield => (if rising { 1 } else { 2 }, 0),
+            _ if self.is_alien() => ((frame.max(0) % 4) as usize, 2),
+            _ => {
+                let first = match (vel.x.abs() > 50.0, rising) {
+                    (true, true) => 0,
+                    (true, false) => 3,
+                    (false, true) => 6,
+                    (false, false) => 9,
+                };
+                (first + (frame.max(0) % 3) as usize, 2)
+            }
+        }
+    }
+
     pub fn frame_dims(self) -> (f32, f32, f32) {
         match self {
             Self::BigGuy => (36.0, 32.0, SPRITE_OFFSET_Y),
@@ -386,6 +453,11 @@ pub struct MookExtra {
     pub fall_start_y: f32,
     pub attracted: bool,
     pub dance: f32,
+    /// The hero was in the line of fire in the last frame.
+    pub aiming: bool,
+    /// Frames since the alert in which a trooper brings the weapon down:
+    /// 0 upright, 1 to 6 on the way, 7 level (`MookTrooper.gunAlertFrames`).
+    pub gun_lowering: i32,
 }
 
 /// Physics corpse launched away from fatal bullets/explosions; bounces off
@@ -905,7 +977,11 @@ pub fn spawn_mook_with_vel(
             4,
         ),
         MookKind::Jetpack => (sprites.mook_jetpack.clone(), sprites.mook_gun.clone(), 3),
-        MookKind::Skinless => (sprites.mook_skinless.clone(), sprites.mook_gun.clone(), 3),
+        MookKind::Skinless => (
+            sprites.mook_skinless.clone(),
+            sprites.mook_skinless_gun.clone(),
+            3,
+        ),
         MookKind::AlienFaceHugger => (
             sprites.alien_facehugger.clone(),
             sprites.mook_gun.clone(),
@@ -930,20 +1006,27 @@ pub fn spawn_mook_with_vel(
             Transform::from_xyz(feet.x, feet.y + offset_y, z_body),
         ))
         .id();
-    let gun_vis = if kind == MookKind::RiotShield {
+    let (gun_w, gun_x) = kind.gun_dims();
+    let gun_vis = if kind.has_gun_sprite() {
         Visibility::Inherited
     } else {
         Visibility::Hidden
     };
+    let gun_row = if kind.carries_gun_upright() { 2.0 } else { 0.0 };
     let gun = commands
         .spawn((
             Sprite {
                 image: gun_sheet,
-                rect: Some(frame_rect(0, 0, 32.0)),
-                custom_size: Some(Vec2::splat(32.0)),
+                rect: Some(Rect::new(
+                    0.0,
+                    gun_row * 32.0,
+                    gun_w,
+                    (gun_row + 1.0) * 32.0,
+                )),
+                custom_size: Some(Vec2::new(gun_w, 32.0)),
                 ..default()
             },
-            Transform::from_xyz(feet.x, feet.y + offset_y, z_body + 0.002),
+            Transform::from_xyz(feet.x + gun_x, feet.y + offset_y, z_body + 0.002),
             gun_vis,
             MookGun,
         ))
@@ -2899,9 +2982,12 @@ pub fn update_mooks(
         } else {
             (panicking || burning).then(|| kind.panic_cycle(burning))
         };
+        let airborne = !mook.grounded && !on_chute;
         let rate = if let Some((rate, ..)) = raised_hands {
             rate
-        } else if moving {
+        } else if dancing {
+            0.066
+        } else if moving && !airborne {
             run_rate
         } else {
             0.0667
@@ -2926,6 +3012,10 @@ pub fn update_mooks(
         }
         let (body_col, body_row) = if let Some((_, first, frames, row)) = raised_hands {
             ((first + mook.frame.max(0) % frames) as usize, row)
+        } else if dancing {
+            // `AnimateDancingFrames`.
+            let (first, row) = kind.dance_cell();
+            ((first + mook.frame.max(0) % 12) as usize, row)
         } else if kind == MookKind::Dog {
             // `MookDog`: row 1 unaware run (`cols 0..7`), row 3 alerted charge (`cols 0..7`).
             if !mook.grounded {
@@ -2936,9 +3026,9 @@ pub fn update_mooks(
             } else {
                 (0, 0)
             }
-        } else if !mook.grounded {
-            ((mook.frame.max(0) % 4) as usize, 2)
-        } else if moving {
+        } else if airborne {
+            kind.jump_cell(mook.vel, mook.frame)
+        } else if moving && mook.grounded {
             ((mook.frame.max(0) % run_frames) as usize, run_row)
         } else {
             (0, 0)
@@ -2964,7 +3054,16 @@ pub fn update_mooks(
             (body_row + 1) as f32 * frame_h,
         ));
 
-        // Gun + firing animation when the player is in sight
+        // `RunGun`.
+        if mook.gun_frame > 0 {
+            mook.fire_anim += dt;
+            if mook.fire_anim > 0.0334 {
+                mook.fire_anim -= 0.0334;
+                mook.gun_frame -= 1;
+            }
+        }
+
+        // Shooting when the player is in sight
         // (Suicide Mooks & melee chargers lunge instead of shooting; disarmed RiotShields panic).
         let can_shoot = alert
             && kind != MookKind::Suicide
@@ -2997,7 +3096,6 @@ pub fn update_mooks(
                     } else {
                         0.72
                     };
-                    mook.fire_anim = 0.09;
                     mook.gun_frame = 3;
                     let muzzle = pos + Vec2::new(mook.facing * 17.0, 9.0);
                     let spread_y = ((mook.frame as f32 * 37.0 + pos.x * 0.7).sin() * 22.5) + 7.5;
@@ -3035,7 +3133,6 @@ pub fn update_mooks(
                 } else if kind == MookKind::Grenadier || kind == MookKind::AlienMelter {
                     // `MookGrenadier` / `AlienMelter`: lobs arcing grenade / acid glob!
                     mook.fire_timer = if hard { 1.1 } else { 1.5 };
-                    mook.fire_anim = 0.16;
                     let throw_vx = (dx.clamp(-160.0, 160.0) * 1.15).clamp(-190.0, 190.0);
                     let muzzle = pos + Vec2::new(mook.facing * 8.0, 14.0);
                     commands.spawn((
@@ -3067,7 +3164,6 @@ pub fn update_mooks(
                 } else if kind == MookKind::Bazooka {
                     // `MookBazooka`: fires `120 px/s` RPG rocket (`fireDelay = 1.4 s`, `-40` recoil).
                     mook.fire_timer = if hard { 1.05 } else { 1.4 };
-                    mook.fire_anim = 0.18;
                     mook.gun_frame = 3;
                     mook.vel.x -= mook.facing * 40.0;
                     let muzzle = pos + Vec2::new(mook.facing * 12.0, 10.0);
@@ -3104,7 +3200,6 @@ pub fn update_mooks(
                     } else {
                         0.9
                     };
-                    mook.fire_anim = 0.12;
                     mook.gun_frame = 3;
                     let muzzle = pos + Vec2::new(mook.facing * 10.0, 10.0);
                     let bullet_speed = if is_scout {
@@ -3143,44 +3238,72 @@ pub fn update_mooks(
                     );
                 }
             }
-            if mook.fire_anim > 0.0 {
-                mook.fire_anim -= dt;
-            }
         } else {
             mook.fire_timer = mook.fire_timer.max(0.35);
-            mook.fire_anim = 0.0;
+        }
+        let was_aiming = extra
+            .as_deref_mut()
+            .is_none_or(|ex| std::mem::replace(&mut ex.aiming, can_shoot));
+        if can_shoot && !was_aiming && !kind.is_alien() {
+            emit_sfx(&mut sfx, Sfx::MookAlert);
+            emit_vfx(
+                &mut vfx,
+                VfxEvent::AlertBubble {
+                    pos: pos + Vec2::new(0.0, 28.0),
+                },
+            );
         }
         if let Ok((mut gun_tf, mut gun_sprite, mut gun_vis)) = gun_q.get_mut(mook.gun) {
-            gun_tf.translation.x = pos.x;
-            gun_tf.translation.y = pos.y + SPRITE_OFFSET_Y;
+            let (gun_w, gun_x) = kind.gun_dims();
+            let lift = match mook.vel.y {
+                _ if !airborne => 0.0,
+                y if y > 20.0 => 0.0,
+                y if y < -55.0 => 2.0,
+                _ => 1.0,
+            };
+            gun_tf.translation.x = pos.x + mook.facing * gun_x;
+            gun_tf.translation.y = pos.y + SPRITE_OFFSET_Y + lift;
             gun_sprite.flip_x = mook.facing < 0.0;
-            let show_shield = kind == MookKind::RiotShield
-                && extra.as_deref().is_some_and(|e| e.has_shield)
-                && !panicking
-                && !burning;
-            if show_shield {
-                *gun_vis = Visibility::Inherited;
-                gun_sprite.rect = Some(frame_rect(0, 0, 32.0));
-            } else if can_shoot && !kind.is_alien() {
-                if *gun_vis == Visibility::Hidden {
-                    emit_sfx(&mut sfx, Sfx::MookAlert);
-                    emit_vfx(
-                        &mut vfx,
-                        VfxEvent::AlertBubble {
-                            pos: pos + Vec2::new(0.0, 28.0),
-                        },
-                    );
-                }
-                *gun_vis = Visibility::Inherited;
-                let col = if mook.fire_anim > 0.0 {
-                    ((mook.fire_anim / 0.04).ceil() as usize).clamp(1, 4)
-                } else {
-                    0
-                };
-                gun_sprite.rect = Some(frame_rect(col, 0, 32.0));
+            let running = moving && mook.grounded;
+            // `DeactivateGun`: the arms of these frames are in the body sheet.
+            let hidden = !kind.has_gun_sprite()
+                || raised_hands.is_some()
+                || dancing
+                || kind == MookKind::RiotShield && extra.as_deref().is_some_and(|e| !e.has_shield)
+                || kind == MookKind::Skinless && alert && running;
+            *gun_vis = if hidden {
+                Visibility::Hidden
             } else {
-                *gun_vis = Visibility::Hidden;
-            }
+                Visibility::Inherited
+            };
+            // `MookTrooper.SetGunSprite`.
+            let lowering = match extra.as_deref_mut() {
+                Some(ex) if kind.carries_gun_upright() => {
+                    if mook.gun_frame > 0 {
+                        ex.gun_lowering = 7;
+                    } else if !alert && !stunned {
+                        ex.gun_lowering = 0;
+                    } else if alert && frame_changed {
+                        ex.gun_lowering = (ex.gun_lowering + 1).min(7);
+                    }
+                    ex.gun_lowering
+                }
+                _ => 7,
+            };
+            let run_col = if running { mook.frame.max(0) % 8 } else { 0 };
+            let (gun_col, gun_row) = if kind == MookKind::RiotShield {
+                (0, 0)
+            } else if mook.gun_frame > 0 {
+                (mook.gun_frame, 0)
+            } else {
+                match lowering {
+                    0 => (run_col, 2),
+                    1..=6 => (lowering, 3),
+                    _ => (run_col, i32::from(running)),
+                }
+            };
+            let corner = Vec2::new(gun_col as f32 * gun_w, gun_row as f32 * 32.0);
+            gun_sprite.rect = Some(Rect::from_corners(corner, corner + Vec2::new(gun_w, 32.0)));
         }
     }
 
@@ -8016,7 +8139,12 @@ mod tests {
         }
         let gun = app
             .world_mut()
-            .spawn((Sprite::default(), Transform::default(), Visibility::Hidden))
+            .spawn((
+                Sprite::default(),
+                Transform::default(),
+                Visibility::Hidden,
+                MookGun,
+            ))
             .id();
         let mut mook = Mook {
             vel: Vec2::ZERO,
@@ -8269,6 +8397,279 @@ mod tests {
         let rect = app.world().get::<Sprite>(enemy).unwrap().rect.unwrap();
         assert_eq!(rect.min.y, 0.0);
         assert!((21.0..29.0).contains(&(rect.min.x / 32.0)), "{rect:?}");
+    }
+
+    const ARMED: [MookKind; 6] = [
+        MookKind::Regular,
+        MookKind::Bazooka,
+        MookKind::Jetpack,
+        MookKind::BigGuy,
+        MookKind::RiotShield,
+        MookKind::Skinless,
+    ];
+
+    fn step(app: &mut App) {
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_secs_f64(1.0 / 60.0));
+        app.update();
+    }
+
+    fn cell_of(rect: Rect) -> (i32, i32) {
+        (
+            (rect.min.x / rect.width()).round() as i32,
+            (rect.min.y / rect.height()).round() as i32,
+        )
+    }
+
+    /// Cell of the arms with the weapon, `None` while they are hidden.
+    fn gun_cell(app: &App, enemy: Entity) -> Option<(i32, i32)> {
+        let gun = app.world().get::<Mook>(enemy).unwrap().gun;
+        let shown = *app.world().get::<Visibility>(gun).unwrap() != Visibility::Hidden;
+        shown.then(|| cell_of(app.world().get::<Sprite>(gun).unwrap().rect.unwrap()))
+    }
+
+    fn body_cell(app: &App, enemy: Entity) -> (i32, i32) {
+        cell_of(app.world().get::<Sprite>(enemy).unwrap().rect.unwrap())
+    }
+
+    /// The renderer of `gunSprite` is enabled in six prefabs only: the other
+    /// enemies have their arms in the body sheet.
+    #[test]
+    fn enemies_never_lose_their_arms() {
+        let hero = Some(Vec2::new(420.0, 8.0));
+        for (state, feet_y, hero, stun) in [
+            ("patrol", 8.0, None, 0.0),
+            ("standing", 8.0, None, 9.0),
+            ("falling", 60.0, None, 0.0),
+            ("hero in sight", 8.0, hero, 0.0),
+        ] {
+            for kind in ARMED {
+                let (mut app, enemy) = enemy_on_floor(kind, feet_y, hero, |mook, ex| {
+                    mook.stun = stun;
+                    ex.has_shield = true;
+                });
+                for frame in 0..40 {
+                    step(&mut app);
+                    let running = body_cell(&app, enemy).1 == 1;
+                    // `SkinnedMook.AnimateRunning`: the arms of a charge are in the body.
+                    let charge = kind == MookKind::Skinless && hero.is_some() && running;
+                    assert_eq!(
+                        gun_cell(&app, enemy).is_none(),
+                        charge,
+                        "{kind:?}, {state}, frame {frame}"
+                    );
+                }
+            }
+            for kind in [
+                MookKind::Scout,
+                MookKind::Grenadier,
+                MookKind::Dog,
+                MookKind::AlienMelter,
+            ] {
+                let (mut app, enemy) = enemy_on_floor(kind, feet_y, hero, |mook, _| {
+                    mook.stun = stun;
+                    mook.fire_timer = 0.0;
+                });
+                for _ in 0..40 {
+                    step(&mut app);
+                    assert_eq!(gun_cell(&app, enemy), None, "{kind:?}, {state}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn fear_fire_and_dance_hide_the_weapon() {
+        for kind in ARMED {
+            for state in ["panic", "burning", "dance", "no shield"] {
+                // `AnimateJumping` keeps the arms of a frightened flyer visible.
+                let flies = kind == MookKind::Jetpack && state != "dance";
+                if flies || state == "no shield" && kind != MookKind::RiotShield {
+                    continue;
+                }
+                let (mut app, enemy) = enemy_on_floor(kind, 8.0, None, |_, ex| {
+                    ex.has_shield = state != "no shield";
+                    match state {
+                        "panic" => ex.panic = 9.0,
+                        "burning" => ex.burning = 9.0,
+                        "dance" => ex.dance = 9.0,
+                        _ => {}
+                    }
+                });
+                // The first update still shows the standing cell.
+                step(&mut app);
+                for _ in 0..30 {
+                    step(&mut app);
+                    assert_eq!(gun_cell(&app, enemy), None, "{kind:?}, {state}");
+                }
+            }
+        }
+    }
+
+    /// `AnimateDancingFrames`: the arms of a dancer are in the body sheet.
+    #[test]
+    fn dancing_enemies_play_their_dance() {
+        for (kind, first, row) in [
+            (MookKind::Regular, 15, 13),
+            (MookKind::Jetpack, 15, 13),
+            (MookKind::Bazooka, 0, 12),
+            (MookKind::BigGuy, 0, 6),
+            (MookKind::Scout, 0, 9),
+            (MookKind::Grenadier, 20, 11),
+            (MookKind::Suicide, 0, 14),
+            (MookKind::Dog, 0, 10),
+            (MookKind::AlienBrute, 0, 7),
+        ] {
+            let (mut app, enemy) = enemy_on_floor(kind, 8.0, None, |_, ex| ex.dance = 9.0);
+            let mut seen = std::collections::BTreeSet::new();
+            for _ in 0..60 {
+                step(&mut app);
+                seen.insert(body_cell(&app, enemy));
+            }
+            let cells: std::collections::BTreeSet<_> =
+                (first..first + 12).map(|col| (col, row)).collect();
+            assert_eq!(seen, cells, "{kind:?}");
+        }
+    }
+
+    /// `MookTrooper.SetGunSprite`: the weapon is carried upright, comes down
+    /// in six frames after the alert, and then follows the usual rows.
+    #[test]
+    fn a_trooper_carries_the_weapon_upright_until_he_sees_a_hero() {
+        for kind in [MookKind::Regular, MookKind::Bazooka] {
+            let (mut app, enemy) = enemy_on_floor(kind, 8.0, None, |_, _| {});
+            step(&mut app);
+            assert_eq!(gun_cell(&app, enemy), Some((0, 2)), "{kind:?}");
+            for _ in 0..30 {
+                step(&mut app);
+                let (col, row) = body_cell(&app, enemy);
+                assert_eq!(row, 1, "{kind:?} runs");
+                assert_eq!(gun_cell(&app, enemy), Some((col, 2)), "{kind:?}");
+            }
+            let (player, tf) = test_player(Vec2::new(420.0, 8.0));
+            app.world_mut().spawn((player, tf, Sprite::default()));
+            let mut cells = vec![];
+            for _ in 0..60 {
+                step(&mut app);
+                let cell = gun_cell(&app, enemy).unwrap();
+                if cell.1 != 2 && cells.last() != Some(&cell) {
+                    cells.push(cell);
+                }
+            }
+            let lowering: Vec<_> = (1..=6).map(|col| (col, 3)).collect();
+            assert_eq!(cells[..6], lowering, "{kind:?}");
+            assert!(cells[6..].iter().all(|cell| cell.1 < 2), "{cells:?}");
+        }
+    }
+
+    /// `MookBigGuy` and `SkinnedMook` are no troopers: rows 0 and 1 only.
+    #[test]
+    fn the_bruiser_keeps_the_minigun_level() {
+        for kind in [MookKind::BigGuy, MookKind::Skinless] {
+            let (mut app, enemy) = enemy_on_floor(kind, 8.0, None, |_, _| {});
+            for _ in 0..30 {
+                step(&mut app);
+                let (col, row) = body_cell(&app, enemy);
+                assert_eq!(gun_cell(&app, enemy), Some((col, row)), "{kind:?}");
+            }
+        }
+    }
+
+    /// The gun sprite of the bruiser is 36 px wide and 4 px ahead of the body.
+    #[test]
+    fn the_minigun_is_cut_and_placed_as_in_the_prefab() {
+        for facing in [1.0, -1.0] {
+            let (mut app, enemy) = enemy_on_floor(MookKind::BigGuy, 8.0, None, |mook, _| {
+                mook.facing = facing;
+                mook.stun = 9.0;
+            });
+            step(&mut app);
+            let gun = app.world().get::<Mook>(enemy).unwrap().gun;
+            let rect = app.world().get::<Sprite>(gun).unwrap().rect.unwrap();
+            assert_eq!(rect.size(), Vec2::new(36.0, 32.0));
+            let gun_pos = app.world().get::<Transform>(gun).unwrap().translation;
+            let body_pos = app.world().get::<Transform>(enemy).unwrap().translation;
+            assert_eq!(
+                (gun_pos - body_pos).truncate(),
+                Vec2::new(facing * 4.0, 0.0)
+            );
+        }
+    }
+
+    /// `FireWeapon` sets `gunFrame = 3`; `RunGun` counts it down every 0.0334 s.
+    #[test]
+    fn a_shot_plays_the_gun_frames() {
+        let hero = Some(Vec2::new(420.0, 8.0));
+        let (mut app, enemy) = enemy_on_floor(MookKind::Regular, 8.0, hero, |mook, _| {
+            mook.fire_timer = 0.0;
+        });
+        let mut cells = vec![];
+        for _ in 0..8 {
+            step(&mut app);
+            cells.push(gun_cell(&app, enemy).unwrap());
+        }
+        let shots: Vec<_> = cells.iter().filter(|c| c.1 == 0 && c.0 > 0).collect();
+        assert_eq!(
+            shots,
+            [
+                &(3, 0),
+                &(3, 0),
+                &(3, 0),
+                &(2, 0),
+                &(2, 0),
+                &(1, 0),
+                &(1, 0)
+            ]
+        );
+        // The shot also ends the lowering of the weapon.
+        assert!(cells.iter().all(|c| c.1 < 2), "{cells:?}");
+    }
+
+    /// `AnimateActualJumpingFrames`: body cells and the lift of the arms.
+    #[test]
+    fn airborne_enemies_use_the_jump_cells() {
+        for (vel, cols, lift) in [
+            (Vec2::new(0.0, 200.0), 6..9, 0.0),
+            (Vec2::new(0.0, -20.0), 9..12, 1.0),
+            (Vec2::new(0.0, -200.0), 9..12, 2.0),
+        ] {
+            let (mut app, enemy) = enemy_on_floor(MookKind::Regular, 100.0, None, |mook, _| {
+                mook.vel = vel;
+                mook.stun = 9.0;
+            });
+            step(&mut app);
+            let (col, row) = body_cell(&app, enemy);
+            assert!(cols.contains(&col) && row == 2, "{vel}: {col}, {row}");
+            let gun = app.world().get::<Mook>(enemy).unwrap().gun;
+            let gun_y = app.world().get::<Transform>(gun).unwrap().translation.y;
+            let body_y = app.world().get::<Transform>(enemy).unwrap().translation.y;
+            assert_eq!(gun_y - body_y, lift, "{vel}");
+        }
+    }
+
+    #[test]
+    fn an_enemy_raises_the_alarm_once_when_it_sees_a_hero() {
+        for kind in [MookKind::Regular, MookKind::BigGuy, MookKind::Scout] {
+            let hero = Some(Vec2::new(420.0, 8.0));
+            let (mut app, _) = enemy_on_floor(kind, 8.0, hero, |_, _| {});
+            let mut alarms = (0, 0);
+            for _ in 0..30 {
+                step(&mut app);
+                let world = app.world_mut();
+                alarms.0 += world
+                    .resource_mut::<Messages<Sfx>>()
+                    .drain()
+                    .filter(|sound| *sound == Sfx::MookAlert)
+                    .count();
+                alarms.1 += world
+                    .resource_mut::<Messages<VfxEvent>>()
+                    .drain()
+                    .filter(|ev| matches!(ev, VfxEvent::AlertBubble { .. }))
+                    .count();
+            }
+            assert_eq!(alarms, (1, 1), "{kind:?}");
+        }
     }
 
     #[test]

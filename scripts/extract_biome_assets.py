@@ -252,6 +252,7 @@ def extract_biome_tiles_and_enemies() -> int:
     # Authentic full enemy animation sheets for Hell & Alien biomes.
     enemy_sheets = [
         ("mook_skinless", "mook2_anim_skinless"),
+        ("mook_skinless_gun", "SkinnlessMook_gun_anim"),
         ("hell_dog", "mookHellDog_anim"),
         ("hell_boomer", "mookHellBoomer_anim"),
         ("hell_lost_soul", "Hell_LostSoul_Anim"),
