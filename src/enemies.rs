@@ -20,8 +20,8 @@ use crate::input::PlayerInput;
 use crate::level::LevelData;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{
-    ActiveBroDef, Bullet, EnemyExplosion, Explosion, Player, PlayerIntro, PlayerLife,
-    SPRITE_OFFSET_Y, StrikeBox, starting_ammo,
+    ActiveBroDef, Bullet, EnemyExplosion, Explosion, MissileHit, Player, PlayerIntro, PlayerLife,
+    SPRITE_OFFSET_Y, StrikeBox, StrikeHits, emit_missile_hit, emit_shot_end, starting_ammo,
 };
 use crate::terrain::{TerrainGrid, move_and_collide, standing_on_solid};
 use crate::vfx::{VfxEvent, emit_vfx};
@@ -135,11 +135,128 @@ pub struct EnemyBomb {
     pub life: f32,
 }
 
+/// `projectileSize` and `health` of `Rocket Mook Bazooka` and `Rocket Tank Battery`.
+pub(crate) const MISSILE_SIZE: f32 = 8.0;
+const MISSILE_HEALTH: i32 = 4;
+
 #[derive(Component, Debug, Clone)]
 pub struct EnemyRocket {
     pub vel: Vec2,
     pub life: f32,
     pub smoke_tick: f32,
+    /// Without health the missile belongs to the hero, who shot it down: it
+    /// explodes after `fuse` or at a wall and does not hurt him.
+    pub health: i32,
+    pub fuse: f32,
+    /// Time left of the red flash of a hit.
+    pub hurt: f32,
+}
+
+impl EnemyRocket {
+    pub fn new(vel: Vec2, life: f32) -> Self {
+        Self {
+            vel,
+            life,
+            smoke_tick: 0.0,
+            health: MISSILE_HEALTH,
+            fuse: 0.0,
+            hurt: 0.0,
+        }
+    }
+}
+
+/// `Map.HitProjectiles`: the bullets of the hero and his [`MissileHit`]s damage
+/// the missiles of the enemies. No other shot of theirs can be damaged.
+pub fn hit_missiles(
+    clock: BossClock,
+    mut hits: MessageReader<MissileHit>,
+    mut bullets: Query<(&mut Bullet, &Transform), Without<StrikeBox>>,
+    mut rockets: Query<(&mut EnemyRocket, &Transform)>,
+    mut strikes: Option<ResMut<StrikeHits>>,
+) {
+    if clock.cutscene.is_some_and(|c| c.active)
+        || clock.fail.is_some_and(|f| f.active)
+        || clock.hitstop.is_some_and(|h| h.active())
+    {
+        return;
+    }
+    let mut damage_missiles = |hit: MissileHit| {
+        let mut any = false;
+        for (mut rk, tf) in &mut rockets {
+            let gap = (tf.translation.truncate() - hit.pos).abs() - hit.reach;
+            if rk.health <= 0 || gap.max_element() >= MISSILE_SIZE {
+                continue;
+            }
+            any = true;
+            rk.hurt = 0.0334;
+            rk.health -= hit.damage;
+            rk.fuse = if hit.damage > 100 { 0.0 } else { hit.delay };
+        }
+        any
+    };
+    for (mut bullet, tf) in &mut bullets {
+        let Some(spent) = spent_on_missile(bullet.def.class) else {
+            continue;
+        };
+        let hit = MissileHit {
+            pos: tf.translation.truncate(),
+            reach: Vec2::splat(bullet.def.size),
+            damage: bullet.def.damage.max(1),
+            delay: 0.1,
+        };
+        if bullet.life > 0.0 && damage_missiles(hit) && spent {
+            // `update_bullets` ends it with its own effects.
+            bullet.life = 0.0;
+        }
+    }
+    for &hit in hits.read() {
+        damage_missiles(hit);
+    }
+    if let Some(sh) = strikes.as_deref_mut() {
+        sh.missiles.clear();
+        let alive = rockets.iter().filter(|(rk, _)| rk.health > 0);
+        sh.missiles
+            .extend(alive.map(|(_, tf)| tf.translation.truncate()));
+    }
+}
+
+/// `Projectile.HitProjectiles`: whether a shot ends at the missile that it hits.
+/// `None` for the strikes that are bullets only here.
+fn spent_on_missile(class: &str) -> Option<bool> {
+    match class {
+        "Boomerang"
+        | "BulletGuidedRobrocop"
+        | "BulletShockWave"
+        | "BulletSnakeBroskin"
+        | "Chakram"
+        | "DemolitionBroBomb"
+        | "GrenadeStickyPrimary"
+        | "PredabroSpear"
+        | "SachelPack"
+        | "SachelPackTurkey" => Some(false),
+        "BrocheteMachete"
+        | "BroxmasSpecialKnife"
+        | "BulletBroHard"
+        | "BulletDesperabro"
+        | "BulletPredabroShoulderCannon"
+        | "BulletRambro"
+        | "BulletSeeking"
+        | "BulletTimeBro"
+        | "DrunkRocket"
+        | "FlameBullet"
+        | "FlameShotgunProjectile"
+        | "HeavyShell"
+        | "NoisyCricket"
+        | "PlasmaBullet"
+        | "Projectile"
+        | "RemoteRocket"
+        | "Rocket"
+        | "RocketBombardment"
+        | "RocketMassive"
+        | "RocketTankbro"
+        | "ThrowingKnife" => Some(true),
+        _ => None,
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -647,6 +764,7 @@ pub fn update_hazards_and_doors(
             }
         }
         if consumed {
+            emit_shot_end(&mut io.vfx, bullet.def.class, bp);
             commands.entity(be).try_despawn();
             continue;
         }
@@ -676,6 +794,7 @@ pub fn update_hazards_and_doors(
             }
         }
         if consumed {
+            emit_shot_end(&mut io.vfx, bullet.def.class, bp);
             commands.entity(be).try_despawn();
             continue;
         }
@@ -708,6 +827,7 @@ pub fn update_hazards_and_doors(
             }
         }
         if consumed {
+            emit_shot_end(&mut io.vfx, bullet.def.class, bp);
             commands.entity(be).try_despawn();
             continue;
         }
@@ -726,6 +846,7 @@ pub fn update_hazards_and_doors(
             }
         }
         if consumed {
+            emit_shot_end(&mut io.vfx, bullet.def.class, bp);
             commands.entity(be).try_despawn();
             continue;
         }
@@ -746,6 +867,7 @@ pub fn update_hazards_and_doors(
             }
         }
         if consumed {
+            emit_shot_end(&mut io.vfx, bullet.def.class, bp);
             commands.entity(be).try_despawn();
         }
     }
@@ -925,6 +1047,7 @@ pub struct BossIo<'w> {
     pub vfx: Option<ResMut<'w, Messages<VfxEvent>>>,
     pub booms: ResMut<'w, Messages<Explosion>>,
     pub enemy_booms: MessageWriter<'w, EnemyExplosion>,
+    pub missile_hits: Option<ResMut<'w, Messages<MissileHit>>>,
 }
 
 /// Updates armored `MookTruck`s, `Terrorcopter` (`Mookopter`) boss AI/weapons/death
@@ -1072,6 +1195,7 @@ pub fn update_vehicles_and_bosses(
             }
         }
         if consumed {
+            emit_shot_end(&mut io.vfx, bullet.def.class, bp);
             commands.entity(be).try_despawn();
             continue;
         }
@@ -1094,6 +1218,7 @@ pub fn update_vehicles_and_bosses(
             }
         }
         if consumed {
+            emit_shot_end(&mut io.vfx, bullet.def.class, bp);
             commands.entity(be).try_despawn();
         }
     }
@@ -1573,7 +1698,7 @@ pub fn update_tanks_and_ziplines(
         (Without<Player>, Without<EnemyRocket>, Without<ZipLineCable>),
     >,
     mut rockets: Query<
-        (Entity, &mut EnemyRocket, &mut Transform),
+        (Entity, &mut EnemyRocket, &mut Transform, &mut Sprite),
         (Without<Player>, Without<MookTank>, Without<ZipLineCable>),
     >,
     cables: Query<(Entity, &ZipLineCable)>,
@@ -1624,6 +1749,7 @@ pub fn update_tanks_and_ziplines(
             }
         }
         if consumed {
+            emit_shot_end(&mut io.vfx, bullet.def.class, bp);
             commands.entity(be).try_despawn();
         }
     }
@@ -1715,11 +1841,7 @@ pub fn update_tanks_and_ziplines(
                                     .map(|s| s.enemy_rocket.clone())
                                     .unwrap_or_default();
                                 commands.spawn((
-                                    EnemyRocket {
-                                        vel: Vec2::new(tk.facing * spd, 0.0),
-                                        life: 2.6,
-                                        smoke_tick: 0.0,
-                                    },
+                                    EnemyRocket::new(Vec2::new(tk.facing * spd, 0.0), 2.6),
                                     Sprite {
                                         image: img,
                                         rect: Some(Rect::new(0.0, 0.0, 32.0, 16.0)),
@@ -1793,9 +1915,19 @@ pub fn update_tanks_and_ziplines(
 
     // 3) Flying `EnemyRocket` projectiles (`MookBazooka` & `MookTankRockets`).
     let world_size = io.grid.world_size();
-    for (re, mut rk, mut tf) in &mut rockets {
+    for (re, mut rk, mut tf, mut sp) in &mut rockets {
+        let shot_down = rk.health <= 0;
+        if shot_down {
+            rk.fuse -= dt;
+        }
         rk.life -= dt;
         rk.smoke_tick -= dt;
+        rk.hurt -= dt;
+        sp.color = if rk.hurt > 0.0 {
+            Color::srgb(1.0, 0.0, 0.0)
+        } else {
+            Color::WHITE
+        };
         let next = tf.translation.truncate() + rk.vel * dt;
         tf.translation.x = next.x;
         tf.translation.y = next.y;
@@ -1805,20 +1937,25 @@ pub fn update_tanks_and_ziplines(
         }
         let tx = ((next.x + TILE * 0.5) / TILE).floor() as i32;
         let ty = ((next.y + TILE * 0.5) / TILE).floor() as i32;
-        let hit_hero = hero_feet.is_some_and(|hf| hf.distance(next) <= 13.0);
+        let hit_hero = !shot_down && hero_feet.is_some_and(|hf| hf.distance(next) <= 13.0);
         let out = next.x < 0.0 || next.y < 0.0 || next.x > world_size.x || next.y > world_size.y;
-        if rk.life <= 0.0 || out || io.grid.is_solid(tx, ty) || hit_hero {
+        let timed_out = rk.life <= 0.0 || shot_down && rk.fuse <= 0.0;
+        if timed_out || out || io.grid.is_solid(tx, ty) || hit_hero {
             commands.entity(re).try_despawn();
             io.booms.write(Explosion {
                 pos: next,
                 radius: 30.0,
                 damage: 25,
             });
-            io.enemy_booms.write(EnemyExplosion {
-                pos: next,
-                radius: 30.0,
-                damage: 25,
-            });
+            if shot_down {
+                emit_missile_hit(&mut io.missile_hits, next, Vec2::splat(30.0), 25, 0.25);
+            } else {
+                io.enemy_booms.write(EnemyExplosion {
+                    pos: next,
+                    radius: 30.0,
+                    damage: 25,
+                });
+            }
             emit_sfx(&mut io.sfx, Sfx::Explosion);
         }
     }

@@ -50,7 +50,9 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::weapons::spawn_primary_shot;
-use super::super::{Action, ActiveSpecialBuffs, BODY_SIZE, GUN_ANIM_STEP, Player};
+use super::super::{
+    Action, ActiveSpecialBuffs, BODY_SIZE, GUN_ANIM_STEP, Player, emit_missile_hit,
+};
 use super::{BroCtx, GunLook, damage_ground_range, spawn_strike};
 
 pub(crate) const MUZZLE_OFFSET_X: f32 = 10.0;
@@ -71,9 +73,6 @@ pub struct TollBroadState {
     pub fire_delay: f32,
     pub gun_frame: i32,
     pub gun_counter: f32,
-    /// Two `Map.HitProjectiles` centres (`+7*dir`, `+21*dir` at `origin.y + 10`)
-    /// queued by [`fire_dragon_breath`] and cleared on `update_special_buffs`.
-    pub bullet_clear: Option<[Vec2; 2]>,
 }
 
 /// Per-shot state for Toll Broad / Bro Max dragon's-breath pellets: tracks units
@@ -97,7 +96,7 @@ fn pick_flame_life(rng: &mut u32) -> f32 {
 }
 
 /// Executes `TollBroad.FireWeapon` (`TollBroad.cs:21-50`): close-range fire &
-/// blast strikes, 4 terrain damage probes, 2 enemy-bullet clearing zones, 4
+/// blast strikes, 4 terrain damage probes, 2 hits on enemy missiles, 4
 /// `flameProjectiles`, and 1 main `FlameShotgunProjectile`. Shared with
 /// `BroMax` (`id = 23`).
 pub(crate) fn fire_dragon_breath(ctx: &mut BroCtx, origin: Vec2) {
@@ -115,10 +114,10 @@ pub(crate) fn fire_dragon_breath(ctx: &mut BroCtx, origin: Vec2) {
         };
         st.gun_frame = GUN_RECOIL_FRAME;
         st.gun_counter = 0.0;
-        st.bullet_clear = Some([
-            origin + Vec2::new(7.0 * dir, 10.0),
-            origin + Vec2::new(21.0 * dir, 10.0),
-        ]);
+    }
+    for dx in [7.0, 21.0] {
+        let at = origin + Vec2::new(dx * dir, 10.0);
+        emit_missile_hit(&mut ctx.fb.missile_hits, at, Vec2::splat(10.0), 500, 0.0);
     }
 
     // Close blast unit hits (`TollBroad.cs:29-30`).

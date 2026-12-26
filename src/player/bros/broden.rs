@@ -64,6 +64,7 @@ use crate::vfx::{VfxEvent, emit_vfx};
 use super::super::movement::apply_ground_friction;
 use super::super::{
     Action, ActiveSpecialBuffs, BODY_SIZE, Player, PlayerLife, SPRITE_OFFSET_Y, TERRAIN_HALF,
+    emit_missile_hit,
 };
 use super::brade::{HERO_FADER, fader_trail};
 use super::electric_zap::{BRODEN_ZAP, spawn_zap};
@@ -153,7 +154,6 @@ pub struct BrodenState {
     pub prev_vel_x: f32,
     pub prev_vel_y: f32,
     pub idle_spark_counter: f32,
-    pub shock_bullet_clear: Option<Vec2>,
 }
 
 fn next_unit(rng: &mut u32) -> f32 {
@@ -598,9 +598,6 @@ fn fire_shock(ctx: &mut BroCtx, st: &mut BrodenState) {
         Vec2::new(25.0 * dir, 25.0),
     );
 
-    // Destroy enemy bullets in half (32, 12) (`Broden.cs:454, 461`) via `update_special_buffs`.
-    st.shock_bullet_clear = Some(Vec2::new(fx + dir * 32.0, fy + 12.0));
-
     if let Some(fl) = ctx.fb.flash.as_deref_mut() {
         fl.timer = fl.timer.max(0.06);
     }
@@ -663,6 +660,10 @@ fn fire_shock(ctx: &mut BroCtx, st: &mut BrodenState) {
         }
         st.has_electrified_unit = true;
     } else {
+        // `Broden.cs:456, 463`.
+        let ahead = Vec2::new(fx + dir * 32.0, fy + 12.0);
+        let reach = Vec2::new(32.0, 12.0);
+        emit_missile_hit(&mut ctx.fb.missile_hits, ahead, reach, 10, 0.1);
         // Wall check: 4 rays of length `lightningRange + 12 = 72 px` (`Broden.cs:451-456`).
         let mut wall_hit: Option<(usize, usize, Vec2)> = None;
         for y_off in [8.5_f32, 3.5, 12.5, 17.5] {

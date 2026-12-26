@@ -96,6 +96,8 @@ pub struct StrikeHit {
 pub struct StrikeHits {
     pub hits: Vec<StrikeHit>,
     pub enemies: Vec<(Entity, Vec2)>,
+    /// Missiles that an attack can damage, filled by `hit_missiles`.
+    pub missiles: Vec<Vec2>,
 }
 
 impl StrikeHits {

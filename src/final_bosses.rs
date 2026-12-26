@@ -23,6 +23,7 @@ use crate::level::LevelData;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{
     Bullet, EnemyExplosion, Explosion, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y,
+    emit_shot_end,
 };
 use crate::terrain::{TerrainGrid, move_and_collide};
 use crate::vfx::{DistortionWaves, VfxEvent, emit_vfx};
@@ -723,6 +724,7 @@ pub fn update_final_bosses(
                 );
                 b.pierce_left -= 1;
                 if b.pierce_left <= 0 {
+                    emit_shot_end(&mut io.vfx, b.def.class, bp);
                     commands.entity(be).try_despawn();
                 }
                 break;
@@ -853,11 +855,7 @@ pub fn update_final_bosses(
                                 .unwrap_or_default();
                             for spread in [-16.0, 0.0, 16.0] {
                                 commands.spawn((
-                                    EnemyRocket {
-                                        vel: dir * 165.0 + Vec2::new(0.0, spread),
-                                        life: 2.4,
-                                        smoke_tick: 0.0,
-                                    },
+                                    EnemyRocket::new(dir * 165.0 + Vec2::new(0.0, spread), 2.4),
                                     Sprite {
                                         image: rimg.clone(),
                                         rect: Some(Rect::new(0.0, 0.0, 32.0, 16.0)),
@@ -928,11 +926,7 @@ pub fn update_final_bosses(
                                 .unwrap_or_default();
                             for dy in [-12.0, 12.0] {
                                 commands.spawn((
-                                    EnemyRocket {
-                                        vel: Vec2::new(boss.facing * 175.0, dy),
-                                        life: 2.2,
-                                        smoke_tick: 0.0,
-                                    },
+                                    EnemyRocket::new(Vec2::new(boss.facing * 175.0, dy), 2.2),
                                     Sprite {
                                         image: rimg.clone(),
                                         rect: Some(Rect::new(0.0, 0.0, 32.0, 16.0)),

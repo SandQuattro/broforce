@@ -21,10 +21,11 @@ use crate::level::{Doodad, LevelData};
 use crate::parallax::TILE;
 use crate::player::{
     ActiveBroDef, BroUnlocks, Bullet, PendingBroSwitch, Player, PlayerIntro, PlayerLife,
-    PlayerLives, SPRITE_OFFSET_Y, next_bro_def, reset_to_spawn,
+    PlayerLives, SPRITE_OFFSET_Y, emit_shot_end, next_bro_def, reset_to_spawn, ring_at_wall,
 };
 use crate::terrain::{
-    TerrainGrid, collides_solid_centered, move_and_collide, standing_on_solid, sweep_solid_centered,
+    TerrainGrid, collides_solid_centered, move_and_collide, standing_on_solid,
+    sweep_hit_solid_cell, sweep_solid_centered,
 };
 use crate::vfx::{
     DustKind, LAND_DUST_MIN_FALL, VfxEvent, emit_vfx, foot_dust, puff_dust, run_dust,
@@ -327,9 +328,16 @@ impl MookKind {
             Self::AlienXenomorph => (90.0, 120.0, 63.0),
             Self::AlienMelter => (45.0, 150.0, 31.5),
             Self::AlienMosquito => (60.0, 79.8, 60.0),
-            // The original's alerted brute charges at 160 in short bursts;
-            // without the bursts he keeps the pace of the port.
-            Self::AlienBrute => (33.0, 48.0, 33.0),
+            // `BruteHunt::pace` adds the charge.
+            Self::AlienBrute => (33.0, 33.0, 33.0),
+        }
+    }
+
+    /// `Mook.FallDamage` and `AlienBrute.Land`.
+    fn deadly_fall(self) -> f32 {
+        match self {
+            Self::AlienBrute => 81.0,
+            _ => 56.0,
         }
     }
 
@@ -464,6 +472,226 @@ pub struct PropaneRocket {
     pub smoke_tick: f32,
 }
 
+/// `SteelBlock` in the raw terrain.
+const STEEL: u8 = 13;
+
+/// `halfWidth` of the `AlienBrute`: he keeps this distance from walls.
+const BRUTE_HALF_WIDTH: f32 = 24.0;
+const BRUTE_CHARGE_SPEED: f32 = 160.0;
+/// `attackRangeX` and `attackRangeY`, measured from 6 px behind him and 16 px
+/// above his feet.
+const BRUTE_REACH: Vec2 = Vec2::new(190.0, 64.0);
+
+/// What an `AlienBrute` does after the first sight of a hero (`AlienBruteAI`):
+/// he walks after the hero, charges straight ahead once the hero is in front of
+/// him, skids to a halt, and stands for a while.
+#[derive(Default, Debug, Clone)]
+pub struct BruteHunt {
+    pub on: bool,
+    /// Time left of standing still, and the point he turns to after it.
+    pub rest: f32,
+    look_at: Option<f32>,
+    /// Where he walks, and the time he has been held up by a wall.
+    goal: Option<f32>,
+    held_up: f32,
+    /// Time left of the charge and its age.
+    charge: f32,
+    charge_age: f32,
+    skidding: bool,
+    skid_dust: f32,
+    /// Frames of the rise and of the fall since he left the ground.
+    air_frames: [i32; 2],
+    /// Frames left of the crouch after a hard landing.
+    crouch: i32,
+    /// For [`update_brute_charges`]: a shake of the camera (`SortOfFollow.Shake`)
+    /// and a landing that breaks the ground.
+    shake: f32,
+    slam: bool,
+}
+
+impl BruteHunt {
+    /// `PolymorphicAI.StopAllActions` and a wait.
+    fn halt(&mut self, rest: f32) {
+        *self = Self {
+            on: self.on,
+            rest,
+            shake: self.shake,
+            ..default()
+        };
+    }
+
+    /// `AlienBrute.RunFiring` after `damageDelay`.
+    fn hurts(&self) -> bool {
+        self.charge > 0.0 && self.charge_age > 0.3
+    }
+
+    /// Chooses what to do and returns the direction to walk or to run in.
+    /// `chance` is a random number from 0 to 1.
+    fn think(
+        &mut self,
+        grid: &TerrainGrid,
+        mook: &mut Mook,
+        feet: Vec2,
+        prey: Option<Vec2>,
+        chance: f32,
+        dt: f32,
+    ) -> f32 {
+        // `PolymorphicAI.GetInput`: no steps in the air.
+        let steps = f32::from(u8::from(mook.grounded));
+        // `AlienBruteAI.IsEnemyNearbyInAttackRange`: he needs no line of sight.
+        let in_reach = |mook: &Mook| {
+            prey.filter(|prey| {
+                let ahead = (prey.x - feet.x) * mook.facing + 6.0;
+                let above = prey.y - feet.y - 16.0;
+                mook.grounded
+                    && (0.0..=BRUTE_REACH.x).contains(&ahead)
+                    && above.abs() <= BRUTE_REACH.y
+            })
+        };
+        if self.charge > 0.0 {
+            self.charge -= dt;
+            self.charge_age += dt;
+            if in_reach(mook).is_some() {
+                self.charge = self.charge.max(0.125);
+            }
+            if self.charge > 0.0 {
+                return mook.facing * steps;
+            }
+            self.rest = 0.75 + 0.75 * chance;
+            if mook.vel.x.abs() > 10.0 {
+                self.skidding = true;
+                mook.vel.x = 66.0 * mook.facing;
+            }
+        }
+        if self.rest > 0.0 {
+            self.rest -= dt;
+            if self.rest > 0.0 {
+                return 0.0;
+            }
+            if let Some(x) = self.look_at.take() {
+                mook.facing = if x < feet.x { -1.0 } else { 1.0 };
+            }
+        }
+        let Some(prey) = prey else {
+            // `PolymorphicAI.TryForgetPlayer`.
+            *self = Self::default();
+            return 0.0;
+        };
+        // `PolymorphicAI.IsBlockedForward`.
+        let blocked = |dir: f32| {
+            let from = feet + Vec2::new(0.0, 6.0);
+            wall_ahead(grid, from, dir, BRUTE_HALF_WIDTH + 2.0).is_some()
+        };
+        if let Some(goal) = self.goal {
+            let dir = (goal - feet.x).signum();
+            if blocked(dir) {
+                self.held_up += dt;
+            }
+            if (goal - feet.x).abs() >= BRUTE_HALF_WIDTH && self.held_up <= 0.3 {
+                mook.facing = dir;
+                return dir * steps;
+            }
+            self.goal = None;
+            self.held_up = 0.0;
+        }
+        // `AlienBruteAI.DoAlertedThink`.
+        if let Some(prey) = in_reach(mook) {
+            let way = (prey.x - feet.x).abs() + 60.0 * (0.5 + chance);
+            self.charge = (way / BRUTE_CHARGE_SPEED).clamp(0.3, 1.5);
+            self.charge_age = 0.0;
+            self.look_at = Some(prey.x);
+            return mook.facing;
+        }
+        let towards = if blocked(mook.facing) {
+            chance - 0.5
+        } else {
+            prey.x - feet.x
+        };
+        mook.facing = towards.signum();
+        self.goal = Some(((feet.x / TILE).round() + 3.0 * mook.facing) * TILE);
+        mook.facing * steps
+    }
+
+    /// The speed in the next frame (`AlienBrute.AddSpeedLeft` and `Update`).
+    fn pace(&mut self, mook: &Mook, dir: f32, walk: f32, dt: f32) -> f32 {
+        if !mook.grounded {
+            return mook.vel.x;
+        }
+        if self.skidding {
+            // `skidToHaltDecel`.
+            let left = (mook.vel.x.abs() - 100.0 * dt).max(0.0);
+            self.skidding = left > 0.0;
+            return left * mook.vel.x.signum();
+        }
+        if dir == 0.0 {
+            return ground_friction(mook.vel.x, dt);
+        }
+        let speed = if self.charge > 0.0 {
+            BRUTE_CHARGE_SPEED
+        } else if stomps(mook.frame) {
+            0.0
+        } else {
+            walk
+        };
+        stride(stride(mook.vel.x, dir, speed, dt), dir, speed, dt)
+    }
+
+    /// Time per frame and the body cell.
+    fn pose(&self, mook: &Mook, walks: bool) -> (f32, (usize, usize)) {
+        let frame = mook.frame.max(0);
+        let (rate, col, row) = if !mook.grounded {
+            // `AlienBrute.AnimateActualJumpingFrames`.
+            let [rise, fall] = self.air_frames;
+            let col = match fall {
+                _ if mook.vel.y > 50.0 => rise.min(5),
+                0..3 => 6 + fall,
+                _ => 9 + fall % 3,
+            };
+            (0.0334, col, 2)
+        } else if self.skidding {
+            (0.0333, 12, 2)
+        } else if self.charge > 0.0 {
+            (0.0333, frame % 7, 5)
+        } else if walks {
+            (if stomps(frame) { 0.05 } else { 0.0333 }, frame % 20, 1)
+        } else if self.crouch > 0 {
+            (0.0667, 18 - self.crouch, 2)
+        } else {
+            (0.0667, 0, 0)
+        };
+        (rate, (col as usize, row))
+    }
+}
+
+/// The frames of the walk in which an `AlienBrute` stands on his forelegs.
+fn stomps(frame: i32) -> bool {
+    matches!(frame.rem_euclid(20), 0 | 1 | 10 | 11)
+}
+
+/// `TestVanDammeAnim.AddSpeedLeft`: he starts and turns at 25 px/s.
+fn stride(vel_x: f32, dir: f32, speed: f32, dt: f32) -> f32 {
+    let mut vx = (vel_x * dir).max(25.0) + 2.0 * speed * dt;
+    if vx < 50.0 {
+        vx += 2.6 * speed * dt;
+    }
+    dir * vx.min(speed)
+}
+
+/// `TestVanDammeAnim.RunGroundFriction`.
+fn ground_friction(vel_x: f32, dt: f32) -> f32 {
+    vel_x * (1.0 - 25.0 * dt).max(0.0)
+}
+
+/// The first solid cell of a horizontal ray.
+fn wall_ahead(grid: &TerrainGrid, from: Vec2, dir: f32, reach: f32) -> Option<(i32, i32)> {
+    let cell = |v: f32| ((v + TILE * 0.5) / TILE).floor() as i32;
+    let (first, row) = (cell(from.x), cell(from.y));
+    let last = cell(from.x + dir * reach);
+    (0..=(last - first).abs())
+        .map(|i| (first + i * dir as i32, row))
+        .find(|&(col, row)| grid.is_solid(col, row))
+}
+
 /// Extended Mook runtime state for enemy kind, parachute descent, panic,
 /// burning, fire spread (`BurnOthers`), and fall damage.
 #[derive(Component, Default, Debug, Clone)]
@@ -493,6 +721,8 @@ pub struct MookExtra {
     /// Frames since the alert in which a trooper brings the weapon down:
     /// 0 upright, 1 to 6 on the way, 7 level (`MookTrooper.gunAlertFrames`).
     pub gun_lowering: i32,
+    /// Only for an `AlienBrute`.
+    pub brute: BruteHunt,
 }
 
 /// Physics corpse launched away from fatal bullets/explosions; bounces off
@@ -1777,7 +2007,13 @@ pub fn resolve_doodad_hits(
                             bullet_tf.translation.x =
                                 sp.x - dir * crate::player::bros::brodator::SPEAR_STICK_OFFSET;
                             bullet_tf.translation.y = sp.y;
-                            emit_vfx(&mut vfx, VfxEvent::WhitePop { pos: sp });
+                            emit_vfx(
+                                &mut vfx,
+                                VfxEvent::ProjectilePop {
+                                    pos: sp,
+                                    large: false,
+                                },
+                            );
                             break;
                         }
                         bullet.life += crate::player::bros::brodator::SPEAR_UNIT_LIFE_BONUS;
@@ -1929,6 +2165,7 @@ pub fn resolve_doodad_hits(
                     booms.write(boom);
                 }
             }
+            emit_shot_end(&mut vfx, bullet.def.class, hit_pos);
             commands.entity(bullet_entity).try_despawn();
         } else if any_hit {
             if let Some(dp) = dragon_pellet.as_deref_mut() {
@@ -2554,10 +2791,15 @@ pub fn update_mooks(
 
         // Hologram decoys and the hero are equally valid alert targets when
         // within range and unobstructed by solid terrain (superseded by turkey lure).
-        let sight_x = if extra.as_deref().is_some_and(|e| e.kind == MookKind::Scout) {
-            270.0
-        } else {
-            180.0
+        let sight_x = match kind_init {
+            MookKind::Scout => 270.0,
+            MookKind::AlienBrute => 300.0,
+            _ => 180.0,
+        };
+        // `sightRangeY` of the brute, who sees only what is in front of him.
+        let facing = mook.facing;
+        let notices = |d: Vec2| {
+            kind_init != MookKind::AlienBrute || (d.y - 10.0).abs() <= 20.0 && d.x * facing > -5.0
         };
         let target = if stunned || dancing || panicking || burning || attracted_turkey.is_some() {
             None
@@ -2570,6 +2812,7 @@ pub fn update_mooks(
                     let d = *p - pos;
                     d.x.abs() < sight_x
                         && d.y.abs() < 90.0
+                        && notices(d)
                         && !sweep_solid_centered(
                             &grid,
                             eye,
@@ -2592,8 +2835,13 @@ pub fn update_mooks(
         let mut dir = 0.0;
         let mut detonate_suicide = false;
         let mut charging_suicide = false;
+        let mut touches_hero = false;
+        let hunting = extra.as_deref().is_some_and(|e| e.brute.on);
         if stunned || dancing {
             // FlashBang / Freeze stun or Mariachi dance: stand still, no turning or firing.
+            if hunting && let Some(ex) = extra.as_deref_mut() {
+                ex.brute.halt((ex.brute.rest - dt).max(0.0));
+            }
         } else if kind == MookKind::Suicide
             && (alert || extra.as_deref().is_some_and(|e| e.suicide_armed))
         {
@@ -2646,6 +2894,27 @@ pub fn update_mooks(
             } else {
                 -1.0
             };
+        } else if kind == MookKind::AlienBrute
+            && attracted_turkey.is_none()
+            && let Some(ex) = extra.as_deref_mut()
+            && (alert || hunting || ex.brute.rest > 0.0)
+        {
+            let prey = targets.iter().copied().min_by(|a, b| {
+                let [a, b] = [a, b].map(|p| p.distance_squared(pos));
+                a.total_cmp(&b)
+            });
+            if alert && !hunting {
+                // `PolymorphicAI.FullyAlert`.
+                ex.brute.on = true;
+                ex.brute.halt(0.42);
+                ex.brute.look_at = target.map(|p| p.x);
+            }
+            let chance = (mook.frame as f32 * 37.0 + pos.x * 0.7).sin() * 0.5 + 0.5;
+            dir = ex.brute.think(&grid, &mut mook, pos, prey, chance, dt);
+            touches_hero = ex.brute.hurts()
+                && hero_feet.is_some_and(|hf| {
+                    brute_strikes(pos, mook.facing, hf, MookKind::Regular.unit_size())
+                });
         } else if panicking || burning {
             if let Some(ex) = extra.as_deref_mut() {
                 if ex.panic_dir == 0.0 {
@@ -2687,67 +2956,27 @@ pub fn update_mooks(
                 mook.facing = dx.signum();
             }
             if kind.is_melee_charger() {
-                // `MookDog`, `AlienFaceHugger`, `AlienXenomorph`, `AlienBrute`:
-                // aggressive melee stalkers/chargers that pounce toward the hero.
+                // `MookDog`, `AlienFaceHugger`, `AlienXenomorph`: aggressive melee
+                // stalkers/chargers that pounce toward the hero.
                 if dx.abs() > 8.0 {
                     dir = mook.facing;
                 }
                 let dy_abs = target.map(|t| (t.y - pos.y).abs()).unwrap_or(999.0);
                 let ready = extra.as_deref().is_none_or(|e| e.melee_cooldown <= 0.0);
-                let leap_range = if kind == MookKind::AlienBrute {
-                    34.0
-                } else {
-                    46.0
-                };
-                if ready && mook.grounded && dx.abs() <= leap_range && dy_abs <= 30.0 {
+                if ready && mook.grounded && dx.abs() <= 46.0 && dy_abs <= 30.0 {
                     emit_vfx(
                         &mut vfx,
                         puff_dust(DustKind::Jump, pos, mook.vel.x, mook.facing, false),
                     );
-                    mook.vel.y = if kind == MookKind::AlienBrute {
-                        115.0
-                    } else {
-                        155.0
-                    };
-                    mook.vel.x = mook.facing
-                        * if kind == MookKind::AlienBrute {
-                            130.0
-                        } else {
-                            175.0
-                        };
+                    mook.vel = Vec2::new(mook.facing * 175.0, 155.0);
                     mook.grounded = false;
                     if let Some(ex) = extra.as_deref_mut() {
                         ex.melee_cooldown = 0.75;
                     }
                     emit_sfx(&mut sfx, Sfx::MookAlert);
                 }
-                let hit_rx = if kind == MookKind::AlienBrute {
-                    22.0
-                } else {
-                    15.0
-                };
-                if let Some(hf) = hero_feet
-                    && !piloted_tank
-                    && (hf.x - pos.x).abs() <= hit_rx
-                    && (hf.y - pos.y).abs() <= 24.0
-                {
-                    if hero_metal && kind == MookKind::Dog {
-                        // `Brominator.Damage`: the bite scares the dog itself.
-                        if let Some(ex) = extra.as_deref_mut() {
-                            ex.panic = 2.0;
-                            ex.panic_dir = -mook.facing;
-                        }
-                        emit_sfx(&mut sfx, Sfx::MookPanic);
-                    } else if hero_deflecting {
-                        mook.stun = mook.stun.max(0.6);
-                        mook.vel = Vec2::new(-mook.facing * 110.0, 120.0);
-                        mook.grounded = false;
-                        emit_sfx(&mut sfx, Sfx::Melee);
-                    } else if !hero_invuln {
-                        hero_melee_hit = true;
-                        emit_sfx(&mut sfx, Sfx::Melee);
-                    }
-                }
+                touches_hero = hero_feet
+                    .is_some_and(|hf| (hf.x - pos.x).abs() <= 15.0 && (hf.y - pos.y).abs() <= 24.0);
             } else if kind == MookKind::BigGuy {
                 // `MookBigGuy`: slow heavy advance.
                 if dx.abs() > 96.0 {
@@ -2808,6 +3037,25 @@ pub fn update_mooks(
             }
         }
 
+        if touches_hero && !piloted_tank {
+            if hero_metal && kind == MookKind::Dog {
+                // `Brominator.Damage`: the bite scares the dog itself.
+                if let Some(ex) = extra.as_deref_mut() {
+                    ex.panic = 2.0;
+                    ex.panic_dir = -mook.facing;
+                }
+                emit_sfx(&mut sfx, Sfx::MookPanic);
+            } else if hero_deflecting {
+                mook.stun = mook.stun.max(0.6);
+                mook.vel = Vec2::new(-mook.facing * 110.0, 120.0);
+                mook.grounded = false;
+                emit_sfx(&mut sfx, Sfx::Melee);
+            } else if !hero_invuln {
+                hero_melee_hit = true;
+                emit_sfx(&mut sfx, Sfx::Melee);
+            }
+        }
+
         if detonate_suicide {
             mook.alive = false;
             if let Some(para) = extra.as_deref_mut().and_then(|e| e.parachute.take()) {
@@ -2832,7 +3080,9 @@ pub fn update_mooks(
         //   run straight off cliffs and ladder shafts!
         // - Alerted gun Mooks halt cleanly at the edge and shoot (no creeping).
         // - Calmly patrolling Mooks reverse cleanly at the edge.
-        let ignore_ledges = charging_suicide || panicking || burning || attracted_turkey.is_some();
+        // - A hunting brute walks and charges on over any edge.
+        let ignore_ledges =
+            charging_suicide || panicking || burning || attracted_turkey.is_some() || hunting;
         if !ignore_ledges && dir != 0.0 && mook.grounded {
             let lead_x = pos.x + dir * (MOOK_HALF.x + 2.0);
             let lead_col = ((lead_x + TILE * 0.5) / TILE).floor() as i32;
@@ -2890,7 +3140,11 @@ pub fn update_mooks(
             // `Mook.AddSpeedLeft`.
             speed *= 0.4;
         }
-        mook.vel.x = if !mook.grounded || mook.vel.x.abs() > speed {
+        mook.vel.x = if kind == MookKind::AlienBrute
+            && let Some(ex) = extra.as_deref_mut()
+        {
+            ex.brute.pace(&mook, dir, speed, dt)
+        } else if !mook.grounded || mook.vel.x.abs() > speed {
             // In the air, in a pounce, or thrown by a blast.
             let target_vx = dir * speed;
             let accel = 260.0 * dt;
@@ -2900,18 +3154,28 @@ pub fn update_mooks(
                 (mook.vel.x - accel).max(target_vx)
             }
         } else if dir == 0.0 {
-            // `TestVanDammeAnim.RunGroundFriction`.
-            mook.vel.x * (1.0 - 25.0 * dt).max(0.0)
+            ground_friction(mook.vel.x, dt)
         } else {
-            // `TestVanDammeAnim.AddSpeedLeft`: he starts and turns at 25 px/s.
-            let mut vx = (mook.vel.x * dir).max(25.0) + 2.0 * speed * dt;
-            if vx < 50.0 {
-                vx += 2.6 * speed * dt;
-            }
-            dir * vx.min(speed)
+            stride(mook.vel.x, dir, speed, dt)
         };
-        let delta = Vec2::new(mook.vel.x * dt, mook.vel.y * dt);
+        let mut delta = mook.vel * dt;
+        let mut held = false;
+        if kind == MookKind::AlienBrute && delta.x != 0.0 {
+            // `ConstrainToWalls`: the rays at `waistHeight` and below the head.
+            let side = delta.x.signum();
+            let reach = BRUTE_HALF_WIDTH + delta.x.abs();
+            for height in [10.0, 20.0] {
+                let from = pos + Vec2::new(0.0, height);
+                if let Some((col, _)) = wall_ahead(&grid, from, side, reach) {
+                    let face = col as f32 * TILE - side * TILE * 0.5;
+                    let free = (face - pos.x) * side - BRUTE_HALF_WIDTH;
+                    delta.x = side * free.clamp(0.0, delta.x.abs());
+                    held = true;
+                }
+            }
+        }
         let (moved, hit_x, hit_y) = move_and_collide(&grid, pos, MOOK_HALF, delta);
+        let hit_x = hit_x || held;
         // `SkinnedMook.GetFootPoofColor`.
         let bloody = kind == MookKind::Skinless;
         let landed_with = (hit_y && !mook.grounded).then_some(-mook.vel.y);
@@ -2949,7 +3213,7 @@ pub fn update_mooks(
             } else if !on_chute
                 && !ex.was_grounded
                 && mook.grounded
-                && ex.fall_start_y - moved.y >= 56.0
+                && ex.fall_start_y - moved.y >= kind.deadly_fall()
             {
                 died_from_fall = true;
             }
@@ -3008,6 +3272,37 @@ pub fn update_mooks(
                 emit_vfx(&mut vfx, foot_dust(moved + Vec2::Y, Vec2::Y, false));
             }
         }
+        if kind == MookKind::AlienBrute
+            && let Some(ex) = extra.as_deref_mut()
+        {
+            let brute = &mut ex.brute;
+            if let Some(fall_speed) = landed_with {
+                // `AlienBrute.Land`.
+                if fall_speed > 210.0 {
+                    brute.halt(0.6);
+                    brute.crouch = 6;
+                    brute.slam = fall_speed > 260.0;
+                    mook.vel.x = 0.0;
+                    mook.frame_counter = 0.0;
+                    dir = 0.0;
+                }
+                brute.shake = match fall_speed {
+                    ..=60.0 => 0.0,
+                    ..=210.0 => 0.3,
+                    ..=260.0 => 0.5,
+                    _ => 0.8,
+                };
+            }
+            brute.skid_dust -= dt;
+            if brute.skidding && mook.grounded && brute.skid_dust < 0.0 {
+                brute.skid_dust = 0.03;
+                brute.shake = brute.shake.max(0.05);
+                for x in [12.0, -8.0] {
+                    let at = pos + Vec2::new(x * mook.facing, 2.0);
+                    emit_vfx(&mut vfx, foot_dust(at, mook.vel, false));
+                }
+            }
+        }
         let (frame_w, frame_h, offset_y) = kind.frame_dims();
         tf.translation.x = pos.x;
         tf.translation.y = pos.y + offset_y;
@@ -3023,6 +3318,9 @@ pub fn update_mooks(
         } else if charging_suicide && !burning {
             // `MookSuicide.AnimateRunning` of an alerted bomber.
             Some((0.0334, 21, 8, 0))
+        } else if hunting {
+            // `willPanicWhenOnFire` of the brute is off.
+            None
         } else {
             (panicking || burning).then(|| kind.panic_cycle(burning))
         };
@@ -3031,6 +3329,10 @@ pub fn update_mooks(
             rate
         } else if dancing {
             0.066
+        } else if kind == MookKind::AlienBrute
+            && let Some(ex) = extra.as_deref()
+        {
+            ex.brute.pose(&mook, dir != 0.0).0
         } else if moving && !airborne {
             run_rate
         } else {
@@ -3042,6 +3344,28 @@ pub fn update_mooks(
             mook.frame_counter -= rate;
             mook.frame += 1;
             frame_changed = true;
+        }
+        if kind == MookKind::AlienBrute
+            && let Some(ex) = extra.as_deref_mut()
+        {
+            let brute = &mut ex.brute;
+            if mook.grounded {
+                brute.air_frames = [0, 0];
+            } else if frame_changed {
+                brute.air_frames[usize::from(mook.vel.y <= 50.0)] += 1;
+            }
+            if frame_changed {
+                brute.crouch = (brute.crouch - 1).max(0);
+                let steps = mook.grounded && dir != 0.0;
+                let heavy = if brute.charge > 0.0 {
+                    matches!(mook.frame % 7, 1 | 2 | 4 | 6)
+                } else {
+                    mook.frame % 10 == 0
+                };
+                if steps && heavy {
+                    brute.shake = brute.shake.max(0.1);
+                }
+            }
         }
         // The panicking, burning, and charging frames raise no dust
         // (`Mook.AnimateRunning`, `MookSuicide.AnimateRunning`).
@@ -3070,6 +3394,10 @@ pub fn update_mooks(
             } else {
                 (0, 0)
             }
+        } else if kind == MookKind::AlienBrute
+            && let Some(ex) = extra.as_deref()
+        {
+            ex.brute.pose(&mook, dir != 0.0).1
         } else if airborne {
             kind.jump_cell(mook.vel, mook.frame)
         } else if moving && mook.grounded {
@@ -3213,11 +3541,7 @@ pub fn update_mooks(
                     let muzzle = pos + Vec2::new(mook.facing * 12.0, 10.0);
                     let spd = if hard { 155.0 } else { 125.0 };
                     commands.spawn((
-                        crate::enemies::EnemyRocket {
-                            vel: Vec2::new(mook.facing * spd, 0.0),
-                            life: 2.2,
-                            smoke_tick: 0.0,
-                        },
+                        crate::enemies::EnemyRocket::new(Vec2::new(mook.facing * spd, 0.0), 2.2),
                         Sprite {
                             image: sprites.enemy_rocket.clone(),
                             rect: Some(Rect::new(0.0, 0.0, 32.0, 16.0)),
@@ -3374,6 +3698,149 @@ pub fn update_mooks(
     }
 }
 
+/// `Map.HitLivingUnits` of a charging brute: 7 px around a point in front of
+/// him.
+fn brute_strikes(brute_feet: Vec2, side: f32, feet: Vec2, size: Vec2) -> bool {
+    let gap = feet + Vec2::new(-16.0 * side, size.y * 0.5 - 3.0) - brute_feet;
+    (gap.abs() - 7.0).cmplt(size).all()
+}
+
+/// What an `AlienBrute` runs into (`AlienBrute.Update` and `RunFiring`): the
+/// wall in front of him breaks, a steel one throws him back, and an enemy in
+/// his way takes 20 damage. [`update_mooks`] sees to the hero.
+pub fn update_brute_charges(
+    mut commands: Commands,
+    mut grid: ResMut<TerrainGrid>,
+    mut fb: crate::player::PlayerFeedback,
+    mut enemy_booms: Option<ResMut<Messages<crate::player::EnemyExplosion>>>,
+    sprites: Option<Res<DoodadSprites>>,
+    camera: Query<&Transform, (With<crate::parallax::ParallaxCamera>, Without<Mook>)>,
+    mut mooks: Query<(Entity, &mut Mook, &mut MookExtra, &Transform)>,
+) {
+    if fb.cutscene.as_deref().is_some_and(|c| c.active)
+        || fb.fail.as_deref().is_some_and(|f| f.active)
+        || fb.hitstop.as_deref().is_some_and(|h| h.active())
+    {
+        return;
+    }
+    let mut charges = vec![];
+    for (entity, mut mook, mut ex, tf) in &mut mooks {
+        if !mook.alive || ex.kind != MookKind::AlienBrute {
+            continue;
+        }
+        let feet = feet_of(tf, ex.kind.frame_dims().2);
+        let mut blows = vec![];
+        if std::mem::take(&mut ex.brute.slam) {
+            // `DamageGroundBelow`: 8 px around two points 11 px to the sides.
+            blows.extend([-17.0, -5.0, 5.0, 17.0].map(|x| {
+                let under = ((feet + Vec2::new(x, -1.0)) / TILE).round();
+                (under.x as i32, under.y as i32, 10)
+            }));
+        }
+        if ex.brute.charge > 0.0 && mook.grounded {
+            let walls = [10.0, 23.0].map(|height| {
+                let from = feet + Vec2::new(0.0, height);
+                wall_ahead(&grid, from, mook.facing, BRUTE_HALF_WIDTH + 1.0)
+            });
+            let mut walls = walls.into_iter().flatten().peekable();
+            if walls.peek().is_some() {
+                ex.brute.shake = 0.5;
+            }
+            for (col, row) in walls {
+                blows.push((col, row, 15));
+                if grid.raw(col, row) == STEEL {
+                    daze_brute(&mut mook, &mut ex.brute);
+                }
+            }
+        }
+        for (col, row, damage) in blows {
+            crate::player::bros::damage_single_cell(
+                &mut commands,
+                &mut grid,
+                &mut fb,
+                col as usize,
+                row as usize,
+                Vec2::new(col as f32, row as f32) * TILE,
+                damage,
+            );
+        }
+        if ex.brute.hurts() {
+            charges.push((entity, feet, mook.facing));
+        }
+        let shake = std::mem::take(&mut ex.brute.shake);
+        if let Some(sh) = fb.shake.as_deref_mut()
+            && let Ok(camera) = camera.single()
+        {
+            // `SortOfFollow.Shake` moves the camera by up to 6 px times the
+            // shake, and less for a distant source.
+            let away = (feet - camera.translation.truncate()).abs() / Vec2::new(250.0, 160.0);
+            let near = (Vec2::splat(2.0) - away).clamp(Vec2::ZERO, Vec2::ONE);
+            sh.trauma = sh.trauma.max((shake * near.x * near.y * 0.8).sqrt());
+        }
+    }
+    for (brute, from, side) in charges {
+        let victim = mooks.iter().find(|(entity, mook, ex, tf)| {
+            let feet = feet_of(tf, ex.kind.frame_dims().2);
+            *entity != brute && mook.alive && brute_strikes(from, side, feet, ex.kind.unit_size())
+        });
+        let Some(victim) = victim.map(|(entity, ..)| entity) else {
+            continue;
+        };
+        let Ok([(_, mut brute, mut hunt, _), (_, mut mook, mut ex, tf)]) =
+            mooks.get_many_mut([brute, victim])
+        else {
+            continue;
+        };
+        if ex.kind == MookKind::AlienBrute {
+            // `HeadCollision`.
+            if mook.facing != side {
+                daze_brute(&mut brute, &mut hunt.brute);
+                daze_brute(&mut mook, &mut ex.brute);
+            }
+            continue;
+        }
+        let pos = tf.translation.truncate();
+        ex.hp -= 20;
+        let dies = ex.hp <= 0;
+        emit_sfx(&mut fb.sfx, Sfx::GibSplat);
+        let count = if dies { 8 } else { 4 };
+        let big = false;
+        emit_vfx(&mut fb.vfx, VfxEvent::BloodBurst { pos, count, big });
+        if !dies {
+            continue;
+        }
+        mook.alive = false;
+        if let Some(para) = ex.parachute.take() {
+            commands.entity(para).try_despawn();
+        }
+        commands.entity(victim).try_despawn();
+        commands.entity(mook.gun).try_despawn();
+        if ex.kind == MookKind::Suicide {
+            trigger_suicide_detonation(
+                &mut commands,
+                feet_of(tf, SPRITE_OFFSET_Y),
+                &mut fb.booms,
+                &mut enemy_booms,
+                &mut fb.sfx,
+                &mut fb.vfx,
+            );
+        } else {
+            let impulse = Vec2::new(side * BRUTE_CHARGE_SPEED, 120.0);
+            spawn_mook_corpse(&mut commands, sprites.as_deref(), pos, impulse, mook.facing);
+            emit_sfx(&mut fb.sfx, Sfx::MookDeath);
+        }
+    }
+}
+
+/// `AlienBrute.HeadCollision`: `blindTime` 1.2 s and a wait of 1.6 s.
+fn daze_brute(brute: &mut Mook, hunt: &mut BruteHunt) {
+    hunt.on = true;
+    hunt.halt(1.6);
+    brute.stun = brute.stun.max(1.2);
+    brute.vel = Vec2::new(-70.0 * brute.facing, 50.0);
+    brute.grounded = false;
+}
+
 /// Simulates flying/falling Mook corpses (`TestVanDammeAnim.RunDeadGravity` +
 /// `Mook.FallDamage`): ungrounds whenever terrain breaks underneath, trails
 /// blood droplets, bounces on soft landings, and gibs into flying flesh chunks
@@ -3509,6 +3976,7 @@ pub fn update_enemy_bullets(
     mut bullets: Query<(Entity, &mut EnemyBullet, &mut Transform, &mut Sprite), Without<Player>>,
     mut enemy_booms: Option<MessageReader<crate::player::EnemyExplosion>>,
     mut own_booms: Option<MessageReader<crate::player::Explosion>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
 ) {
     if clock.cutscene.is_some_and(|c| c.active)
         || clock.fail.is_some_and(|f| f.active)
@@ -3613,12 +4081,22 @@ pub fn update_enemy_bullets(
                 hit = true;
             }
         }
+        let mut end = next;
         if !hit {
-            hit = bullet.life <= 0.0
-                || out
-                || sweep_solid_centered(&grid, prev, next, Vec2::new(3.0, 3.0));
+            if let Some((tx, ty, at)) = sweep_hit_solid_cell(&grid, prev, next, Vec2::splat(3.0)) {
+                hit = true;
+                end = ring_at_wall(prev, at, (tx, ty));
+            }
+            hit |= bullet.life <= 0.0 || out;
         }
         if hit {
+            if !out {
+                let pop = VfxEvent::ProjectilePop {
+                    pos: end,
+                    large: false,
+                };
+                emit_vfx(&mut vfx, pop);
+            }
             commands.entity(entity).try_despawn();
         }
     }
@@ -4425,7 +4903,7 @@ pub fn update_falling_blocks(
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut blocks: Query<(Entity, &mut crate::terrain::FallingBlock, &mut Transform)>,
     mut mooks: Query<
-        (Entity, &mut Mook, &Transform),
+        (Entity, &mut Mook, Option<&MookExtra>, &Transform),
         (
             Without<crate::terrain::FallingBlock>,
             Without<PureEvil>,
@@ -4458,8 +4936,11 @@ pub fn update_falling_blocks(
         let pos = tf.translation.truncate();
 
         // Crush alive Mooks underneath into instant bloody gibs!
-        for (me, mut mook, mtf) in &mut mooks {
-            if !mook.alive {
+        for (me, mut mook, extra, mtf) in &mut mooks {
+            // Crumbling earth hurts nobody in the original (`Block.Collapse`),
+            // and a brute brings it down on himself with every wall.
+            let brute = extra.is_some_and(|ex| ex.kind == MookKind::AlienBrute);
+            if !mook.alive || brute {
                 continue;
             }
             let mpos = mtf.translation.truncate();
@@ -8653,6 +9134,280 @@ mod tests {
             let cells: std::collections::BTreeSet<_> =
                 (first..first + 12).map(|col| (col, row)).collect();
             assert_eq!(seen, cells, "{kind:?}");
+        }
+    }
+
+    /// One moment of a brute: position, speed, facing, and body cell.
+    #[derive(Debug, Clone, Copy)]
+    struct BruteFrame {
+        feet: Vec2,
+        vel_x: f32,
+        facing: f32,
+        cell: (i32, i32),
+        hero_dead: bool,
+    }
+
+    /// A brute at x = 300 on a floor with the top at y = 8. He faces right.
+    fn brute_app(hero: Vec2) -> (App, Entity) {
+        let (mut app, brute) =
+            enemy_on_floor(MookKind::AlienBrute, 8.0, Some(hero), |_, ex| ex.hp = 100);
+        let health =
+            crate::terrain::TerrainHealth::from_grid(app.world().resource::<TerrainGrid>());
+        app.insert_resource(health);
+        app.init_resource::<crate::terrain::TerrainDirty>();
+        let world = app.world_mut();
+        if let Ok(player) = world.query_filtered::<Entity, With<Player>>().single(world) {
+            world.entity_mut(player).insert(PlayerLife::default());
+        }
+        app.add_systems(Update, update_brute_charges.after(update_mooks));
+        (app, brute)
+    }
+
+    fn watch_brute(app: &mut App, brute: Entity, seconds: f32) -> Vec<BruteFrame> {
+        let frames = (seconds * 60.0).round() as usize;
+        (0..frames)
+            .map(|_| {
+                step(app);
+                let world = app.world_mut();
+                let hero_dead = world
+                    .query::<&PlayerLife>()
+                    .iter(world)
+                    .any(|life| life.dead);
+                let mook = world.get::<Mook>(brute).unwrap();
+                BruteFrame {
+                    feet: feet_of(world.get::<Transform>(brute).unwrap(), 31.0),
+                    vel_x: mook.vel.x,
+                    facing: mook.facing,
+                    cell: body_cell(app, brute),
+                    hero_dead,
+                }
+            })
+            .collect()
+    }
+
+    /// Too high for the horns of the brute, but in his sight and in reach.
+    const ABOVE_BRUTE: f32 = 34.0;
+
+    /// `AlienBrute.AddSpeedRight`: he stands on the frames 0, 1, 10, and 11,
+    /// which last longer.
+    #[test]
+    fn a_brute_stomps_towards_a_distant_hero() {
+        let (mut app, brute) = brute_app(Vec2::new(590.0, 8.0));
+        // `FullyAlert`: he waits 0.42 s.
+        let frames = watch_brute(&mut app, brute, 0.4);
+        assert!(frames[1..].iter().all(|f| f.vel_x == 0.0), "{frames:?}");
+        let start = frames.last().unwrap().feet.x;
+        let frames = watch_brute(&mut app, brute, 3.0);
+        let pace = (frames.last().unwrap().feet.x - start) / 3.0;
+        assert!((21.0..27.0).contains(&pace), "{pace}");
+        let walk = &frames[4..];
+        assert!(walk.iter().all(|f| f.cell.1 == 1), "{walk:?}");
+        let stands = |f: &BruteFrame| matches!(f.cell.0, 0 | 1 | 10 | 11);
+        for pair in walk.windows(2) {
+            // The first frame after a step still belongs to it.
+            if stands(&pair[0]) == stands(&pair[1]) {
+                let speeds = if stands(&pair[1]) {
+                    0.0..=0.0
+                } else {
+                    25.0..=33.0
+                };
+                assert!(speeds.contains(&pair[1].vel_x), "{pair:?}");
+            }
+        }
+    }
+
+    /// `AlienBruteAI.DoAlertedThink` and `AlienBrute.Update`.
+    #[test]
+    fn a_brute_charges_past_the_hero_skids_and_rests() {
+        let hero = Vec2::new(420.0, ABOVE_BRUTE);
+        let (mut app, brute) = brute_app(hero);
+        let frames = watch_brute(&mut app, brute, 6.0);
+        let first = frames.iter().position(|f| f.cell.1 == 5).unwrap();
+        let time = first as f32 / 60.0;
+        assert!((0.4..0.5).contains(&time), "{time}");
+
+        let charge: Vec<_> = frames[first..]
+            .iter()
+            .take_while(|f| f.cell.1 == 5)
+            .collect();
+        assert!(charge.iter().all(|f| f.facing == 1.0));
+        assert_eq!(charge.iter().map(|f| f.vel_x).fold(0.0, f32::max), 160.0);
+        assert!(charge[20].vel_x == 160.0, "{:?}", charge[20]);
+
+        // `skidToHaltDecel`: from 66 px/s down by 100 px/s a second.
+        let skid: Vec<_> = frames[first + charge.len()..]
+            .iter()
+            .take_while(|f| f.cell == (12, 2))
+            .collect();
+        assert!((38..=41).contains(&skid.len()), "{}", skid.len());
+        assert!(
+            skid[0].vel_x > 62.0 && skid[0].vel_x <= 66.0,
+            "{:?}",
+            skid[0]
+        );
+        assert!(skid[0].feet.x > hero.x, "{:?}", skid[0]);
+
+        // He stands with his back to the hero and only then turns around.
+        let after = &frames[first + charge.len() + skid.len()..];
+        let rest = after.iter().take_while(|f| f.cell == (0, 0)).count();
+        let total = (skid.len() + rest) as f32 / 60.0;
+        assert!((0.73..=1.55).contains(&total), "{total}");
+        assert!(after[..rest - 1].iter().all(|f| f.facing == 1.0));
+        let next = &after[rest + 5];
+        assert_eq!((next.facing, next.cell.1), (-1.0, 5), "{next:?}");
+    }
+
+    /// `AlienBrute.damageDelay`: only a charge hurts, and only after 0.3 s.
+    #[test]
+    fn a_brute_hurts_the_hero_only_in_a_charge() {
+        let (mut app, brute) = brute_app(Vec2::new(340.0, 8.0));
+        let frames = watch_brute(&mut app, brute, 2.0);
+        let first = frames.iter().position(|f| f.cell.1 == 5).unwrap();
+        assert!(frames[..first + 17].iter().all(|f| !f.hero_dead));
+
+        let (mut app, brute) = brute_app(Vec2::new(390.0, 8.0));
+        let frames = watch_brute(&mut app, brute, 2.0);
+        let hit = frames.iter().find(|f| f.hero_dead).expect("the hero dies");
+        // `HitLivingUnits`: 16 px in front of him, 7 px of reach, and the 8 px
+        // of the hero, less the way of one frame or two.
+        let gap = 390.0 - hit.feet.x;
+        assert!((25.6..=31.0).contains(&gap), "{gap}");
+
+        let (mut app, brute) = brute_app(Vec2::new(312.0, 8.0));
+        let mut extra = app.world_mut().get_mut::<MookExtra>(brute).unwrap();
+        extra.brute.on = true;
+        extra.brute.rest = 9.0;
+        let frames = watch_brute(&mut app, brute, 2.0);
+        assert!(frames.iter().all(|f| !f.hero_dead), "a touch does no harm");
+    }
+
+    /// `AlienBrute.Update`: both rays, 25 px ahead at 10 and 23 px above the
+    /// feet, do 15 damage.
+    #[test]
+    fn a_charging_brute_breaks_the_walls_in_his_way() {
+        let hero = Vec2::new(460.0, ABOVE_BRUTE);
+        let (mut app, brute) = brute_app(hero);
+        // The wall is built after he has seen the hero.
+        watch_brute(&mut app, brute, 0.3);
+        for row in 1..=3 {
+            app.world_mut().resource_mut::<TerrainGrid>().cells[row][24] = 1;
+        }
+        let frames = watch_brute(&mut app, brute, 1.6);
+        let grid = app.world().resource::<TerrainGrid>();
+        let column: Vec<u8> = (0..=3).map(|row| grid.cells[row][24]).collect();
+        assert_eq!(column, [1, 0, 0, 1]);
+        let at_wall = frames.iter().find(|f| f.feet.x > 384.0).unwrap();
+        assert_eq!(at_wall.vel_x, 160.0, "{at_wall:?}");
+    }
+
+    /// The earth above a broken wall falls as mere particles in the original.
+    #[test]
+    fn a_brute_survives_the_earth_that_he_brings_down() {
+        for (kind, survives) in [(MookKind::AlienBrute, true), (MookKind::Regular, false)] {
+            let (mut app, enemy) = enemy_on_floor(kind, 8.0, None, |mook, _| mook.stun = 9.0);
+            app.add_systems(Update, update_falling_blocks.after(update_mooks));
+            app.world_mut().spawn((
+                crate::terrain::FallingBlock {
+                    vel_y: -20.0,
+                    raw: 1,
+                },
+                Sprite::default(),
+                Transform::from_xyz(300.0, 60.0, 0.0),
+            ));
+            for _ in 0..60 {
+                step(&mut app);
+            }
+            assert_eq!(app.world().get_entity(enemy).is_ok(), survives, "{kind:?}");
+        }
+    }
+
+    /// `AlienBrute.HeadCollision` of a steel block: `blindTime` 1.2 s and a
+    /// wait of 1.6 s.
+    #[test]
+    fn steel_throws_a_charging_brute_back_and_dazes_him() {
+        let hero = Vec2::new(460.0, ABOVE_BRUTE);
+        let (mut app, brute) = brute_app(hero);
+        watch_brute(&mut app, brute, 0.3);
+        for row in 1..=3 {
+            app.world_mut().resource_mut::<TerrainGrid>().cells[row][24] = 13;
+        }
+        let frames = watch_brute(&mut app, brute, 4.0);
+        let hit = frames.iter().position(|f| f.vel_x == -70.0).unwrap();
+        // The face of the wall is at 376, and he is 24 px wide on each side.
+        let nearest = frames.iter().map(|f| f.feet.x).fold(0.0, f32::max);
+        assert!((349.0..=352.1).contains(&nearest), "{nearest}");
+        let dazed = frames[hit + 1..]
+            .iter()
+            .take_while(|f| f.cell.1 != 5)
+            .count();
+        assert!((94..=98).contains(&dazed), "{dazed}");
+        let grid = app.world().resource::<TerrainGrid>();
+        assert!((1..=3).all(|row| grid.cells[row][24] == 13));
+    }
+
+    /// `Map.HitLivingUnits(-15)` hurts everybody but the brute himself.
+    #[test]
+    fn a_charging_brute_kills_the_enemies_in_his_way() {
+        let hero = Vec2::new(460.0, ABOVE_BRUTE);
+        let (mut app, brute) = brute_app(hero);
+        // The second one stands on a block above the way.
+        app.world_mut().resource_mut::<TerrainGrid>().cells[3][25] = 1;
+        let [near, high] = [8.0, 56.0].map(|y| {
+            let mook = Mook {
+                vel: Vec2::ZERO,
+                facing: -1.0,
+                grounded: true,
+                frame: 0,
+                frame_counter: 0.0,
+                gun_frame: 0,
+                fire_timer: 9.0,
+                fire_anim: 0.0,
+                alive: true,
+                home_x: 400.0,
+                patrol_dir: 0.0,
+                gun: Entity::PLACEHOLDER,
+                stun: 9.0,
+            };
+            let extra = MookExtra { hp: 3, ..default() };
+            app.world_mut()
+                .spawn((
+                    mook,
+                    extra,
+                    Sprite::default(),
+                    Transform::from_xyz(400.0, y + SPRITE_OFFSET_Y, 0.0),
+                ))
+                .id()
+        });
+        watch_brute(&mut app, brute, 1.6);
+        assert!(app.world().get_entity(near).is_err());
+        assert!(app.world().get_entity(high).is_ok());
+        assert_eq!(app.world().get::<MookExtra>(brute).unwrap().hp, 100);
+    }
+
+    /// `AlienBrute.Land`: he rests after a hard landing and dies only of a
+    /// fall of 81 px.
+    #[test]
+    fn a_brute_survives_a_fall_of_four_blocks() {
+        for (feet_y, survives) in [(72.0, true), (104.0, false)] {
+            let (mut app, brute) = enemy_on_floor(MookKind::AlienBrute, feet_y, None, |_, ex| {
+                ex.hp = 100;
+            });
+            let mut landed = vec![];
+            for _ in 0..60 {
+                step(&mut app);
+                if app.world().get_entity(brute).is_err() {
+                    break;
+                }
+                if app.world().get::<Mook>(brute).unwrap().grounded {
+                    landed.push(body_cell(&app, brute));
+                }
+            }
+            assert_eq!(app.world().get_entity(brute).is_ok(), survives, "{feet_y}");
+            if survives {
+                landed.dedup();
+                let crouch: Vec<_> = (12..18).map(|col| (col, 2)).collect();
+                assert_eq!(landed[..6], crouch);
+            }
         }
     }
 

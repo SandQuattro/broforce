@@ -31,7 +31,7 @@ use crate::vfx::{VfxEvent, Z_VFX, emit_vfx};
 
 use super::super::{
     BroEntityEnv, Flee, FreezePulse, MAX_DT, Player, PlayerFeedback, PlayerLife, SPRITE_OFFSET_Y,
-    emit_panic,
+    emit_missile_hit, emit_panic,
 };
 use super::{damage_ground_range, damage_single_cell, demolition_bro, spawn_strike};
 
@@ -395,7 +395,6 @@ fn apply_cell_effect(
     grid: &mut TerrainGrid,
     fb: &mut PlayerFeedback,
     vfx_sprites: Option<&crate::vfx::VfxSprites>,
-    enemy_shots: &mut [(Entity, Vec2, bool)],
     freezes: &mut Option<MessageWriter<FreezePulse>>,
     mooks: &mut Query<
         (
@@ -455,14 +454,9 @@ fn apply_cell_effect(
 
             // Destroy enemy projectiles within radius 9 (`FlameWallExplosion.cs:378`).
             if wall.params.damage_shots {
-                let r2 = SHOT_HIT_RADIUS * SHOT_HIT_RADIUS;
-                for (shot_entity, shot_pos, dead) in enemy_shots.iter_mut() {
-                    if !*dead && shot_pos.distance_squared(center) <= r2 {
-                        *dead = true;
-                        commands.entity(*shot_entity).try_despawn();
-                        emit_vfx(&mut fb.vfx, VfxEvent::WhitePop { pos: *shot_pos });
-                    }
-                }
+                let reach = Vec2::splat(SHOT_HIT_RADIUS);
+                let delay = next_unit(&mut wall.rng) * 0.1;
+                emit_missile_hit(&mut fb.missile_hits, center, reach, 10, delay);
             }
 
             // Ignite flammable ground and barrels around the cell (`FlameWallExplosion.cs:388`).
@@ -545,7 +539,7 @@ fn apply_cell_effect(
             }
 
             // `FlashBangExplosion.CreateFlashBangPoint` (`FlashBangExplosion.cs:447-469`):
-            // unit damage `5` in radius `12`, ground damage `3` in radius `16`, clear enemy shots.
+            // unit damage `5` in radius `12`, ground damage `3` and missile damage `3` in radius `16`.
             spawn_strike(
                 commands,
                 "bomberman_blast",
@@ -566,14 +560,9 @@ fn apply_cell_effect(
                 );
             }
             if wall.params.damage_shots {
-                let r2 = BLAST_SHOT_HIT_RADIUS * BLAST_SHOT_HIT_RADIUS;
-                for (shot_entity, shot_pos, dead) in enemy_shots.iter_mut() {
-                    if !*dead && shot_pos.distance_squared(center) <= r2 {
-                        *dead = true;
-                        commands.entity(*shot_entity).try_despawn();
-                        emit_vfx(&mut fb.vfx, VfxEvent::WhitePop { pos: *shot_pos });
-                    }
-                }
+                let reach = Vec2::splat(BLAST_SHOT_HIT_RADIUS);
+                let damage = wall.params.block_damage;
+                emit_missile_hit(&mut fb.missile_hits, center, reach, damage, 0.1);
             }
             emit_vfx(
                 &mut fb.vfx,
@@ -743,7 +732,6 @@ fn run_points(
     grid: &mut TerrainGrid,
     fb: &mut PlayerFeedback,
     vfx_sprites: Option<&crate::vfx::VfxSprites>,
-    enemy_shots: &mut [(Entity, Vec2, bool)],
     freezes: &mut Option<MessageWriter<FreezePulse>>,
     mooks: &mut Query<
         (
@@ -815,7 +803,6 @@ fn run_points(
                                     grid,
                                     fb,
                                     vfx_sprites,
-                                    enemy_shots,
                                     freezes,
                                     mooks,
                                     cages,
@@ -861,7 +848,6 @@ fn run_points(
                                     grid,
                                     fb,
                                     vfx_sprites,
-                                    enemy_shots,
                                     freezes,
                                     mooks,
                                     cages,
@@ -923,7 +909,6 @@ fn run_points(
                         grid,
                         fb,
                         vfx_sprites,
-                        enemy_shots,
                         freezes,
                         mooks,
                         cages,
@@ -994,7 +979,6 @@ fn run_points(
                         grid,
                         fb,
                         vfx_sprites,
-                        enemy_shots,
                         freezes,
                         mooks,
                         cages,
@@ -1038,7 +1022,6 @@ fn run_points(
                                 grid,
                                 fb,
                                 vfx_sprites,
-                                enemy_shots,
                                 freezes,
                                 mooks,
                                 cages,
@@ -1079,7 +1062,6 @@ fn run_points(
                                 grid,
                                 fb,
                                 vfx_sprites,
-                                enemy_shots,
                                 freezes,
                                 mooks,
                                 cages,
@@ -1185,14 +1167,6 @@ pub fn update_flame_walls(
             Without<Player>,
         ),
     >,
-    enemy_bullets: Query<
-        (Entity, &Transform),
-        (
-            With<crate::doodads::EnemyBullet>,
-            Without<FlameWallExplosion>,
-            Without<MatildaTarget>,
-        ),
-    >,
     mut mooks: Query<
         (
             Entity,
@@ -1238,10 +1212,6 @@ pub fn update_flame_walls(
     let is_brofessional = env.owner_is(29);
     let vfx_sprites = env.vfx_sprites.as_deref();
     let fb = &mut env.fb;
-    let mut shots: Vec<(Entity, Vec2, bool)> = enemy_bullets
-        .iter()
-        .map(|(e, tf)| (e, tf.translation.truncate(), false))
-        .collect();
 
     for (entity, mut wall) in &mut walls {
         if active_bro_opt.is_some_and(|id| !flame_wall_owned_by(wall.params, id)) {
@@ -1367,7 +1337,6 @@ pub fn update_flame_walls(
                     &mut grid,
                     fb,
                     vfx_sprites,
-                    &mut shots,
                     &mut freezes,
                     &mut mooks,
                     &cages,
@@ -1385,7 +1354,6 @@ pub fn update_flame_walls(
                 &mut grid,
                 fb,
                 vfx_sprites,
-                &mut shots,
                 &mut freezes,
                 &mut mooks,
                 &cages,
@@ -1408,14 +1376,13 @@ pub fn update_flame_walls(
                     BLAST_GROUND_RADIUS,
                     wall.params.block_damage + 3,
                 );
-                let r2 = BLAST_SHOT_HIT_RADIUS * BLAST_SHOT_HIT_RADIUS;
-                for (shot_entity, shot_pos, dead) in shots.iter_mut() {
-                    if !*dead && shot_pos.distance_squared(origin_center) <= r2 {
-                        *dead = true;
-                        commands.entity(*shot_entity).try_despawn();
-                        emit_vfx(&mut fb.vfx, VfxEvent::WhitePop { pos: *shot_pos });
-                    }
-                }
+                emit_missile_hit(
+                    &mut fb.missile_hits,
+                    origin_center,
+                    Vec2::splat(BLAST_SHOT_HIT_RADIUS),
+                    wall.params.block_damage,
+                    0.1,
+                );
             }
             flush_burn_blocks(&mut commands, &mut grid, fb, &mut wall);
             let done = if is_holy {
@@ -1443,7 +1410,6 @@ pub fn update_flame_walls(
                     &mut grid,
                     fb,
                     vfx_sprites,
-                    &mut shots,
                     &mut freezes,
                     &mut mooks,
                     &cages,

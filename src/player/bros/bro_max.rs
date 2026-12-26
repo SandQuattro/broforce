@@ -770,7 +770,13 @@ pub(crate) fn step_boomerang(
         if bs.apex_time > 0.0 {
             bs.apex_time = (bs.apex_time - 0.2 * hit_delta as f32).max(0.0);
         }
-        send_vfx(&mut env.vfx, VfxEvent::WhitePop { pos: next });
+        send_vfx(
+            &mut env.vfx,
+            VfxEvent::ProjectilePop {
+                pos: next,
+                large: false,
+            },
+        );
     } else if bs.hit_tick > 0.0 {
         bs.hit_tick = (bs.hit_tick - dt).max(0.0);
     } else if !bs.dropped

@@ -6,6 +6,7 @@
 use crate::assets::PlayerSprites;
 use crate::assets::bro_defs::BroDef;
 use crate::audio::{Sfx, emit_sfx};
+use crate::enemies::MISSILE_SIZE;
 use crate::input::PlayerInput;
 use crate::terrain::{
     CellDamageResult, TerrainGrid, damage_terrain_cell, move_and_collide, schedule_bridge_crumble,
@@ -409,12 +410,19 @@ fn crack_whip(
     let mid = Vec2::new((pos.x + end.x) * 0.5, pos.y + WHIP_OFFSET_Y);
     let force = Vec2::new(dir * 50.0, 55.0);
     spawn_strike(commands, "whip", mid, half, 5, WHIP_VICTIMS, force);
+    let missile_reach = Vec2::new(half.x, 8.0);
+    emit_missile_hit(&mut fb.missile_hits, mid, missile_reach, 15, 0.0);
 
     // The strike lands later in the frame, so look for its victims here.
     let victims = strike_targets(fb, mid, half);
+    let hits_missile = fb.strikes.as_deref().is_some_and(|sh| {
+        let gap = |at: &Vec2| ((at - mid).abs() - missile_reach).max_element();
+        sh.missiles.iter().any(|at| gap(at) < MISSILE_SIZE)
+    });
     if let Some(strength) = victims
         .iter()
         .map(|feet| whip_strength((feet.x - mid.x) * dir, half.x))
+        .chain(hits_missile.then_some(0.0))
         .reduce(f32::max)
     {
         emit_sfx(&mut fb.sfx, Sfx::Whip);
