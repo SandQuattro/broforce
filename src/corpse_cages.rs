@@ -10,7 +10,7 @@ use crate::assets::hanging_prefabs::{
     self as prefabs, CHAIN_BIT_FORCE, CHAIN_BITS, CORPSE_CAGES, Piece,
 };
 use crate::audio::{Sfx, emit_sfx};
-use crate::doodads::{DoodadSprites, EnemyBullet, EnemyClock, Z_DOODAD};
+use crate::doodads::{DoodadSprites, EnemyBullet, EnemyClock, MookKind, Z_DOODAD};
 use crate::hanging::{cell_of, chance, is_frozen};
 use crate::input::PlayerInput;
 use crate::level::{BiomeTheme, Doodad, LevelData};
@@ -414,9 +414,7 @@ pub fn strike_cages(
             if cage.is_whole() && near(center, half) {
                 stopped |= matches!(cage.motion, Motion::Falls(_));
                 if cage.strike(damage) {
-                    let (count, big) = (20, false);
-                    let pos = cage.pos;
-                    emit_vfx(&mut vfx, VfxEvent::BloodBurst { pos, count, big });
+                    emit_vfx(&mut vfx, corpse_blood(cage.pos));
                 }
             }
         }
@@ -458,6 +456,17 @@ fn ground_below(grid: &TerrainGrid, pos: Vec2) -> f32 {
             (top < pos.y - 6.0 && grid.is_solid(col, row)).then_some(top)
         })
         .unwrap_or(f32::NEG_INFINITY)
+}
+
+/// `DoodadDestroyable.MakeEffectsDeath` of a cage with a body in it.
+fn corpse_blood(pos: Vec2) -> VfxEvent {
+    VfxEvent::Blood {
+        kind: MookKind::Regular,
+        pos,
+        count: 20,
+        force: 100.0,
+        vel: Vec2::ZERO,
+    }
 }
 
 /// `Gib.Launch`.
@@ -638,8 +647,7 @@ pub fn update_cages(
                 let image = &sprites.corpse_cages;
                 throw(&mut commands, image, &gib.sprite, cage.pos, vel, gib.life);
             }
-            let (pos, count, big) = (cage.pos, 20, false);
-            emit_vfx(&mut vfx, VfxEvent::BloodBurst { pos, count, big });
+            emit_vfx(&mut vfx, corpse_blood(cage.pos));
             emit_sfx(&mut sfx, Sfx::CageBurst);
         }
         if cage.motion == Motion::Gone && cage.links.iter().all(|link| link.gone) {

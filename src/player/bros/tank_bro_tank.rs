@@ -467,14 +467,6 @@ fn damage_mooks_in_rect(
         }
         if survived {
             emit_sfx(sfx, Sfx::GibSplat);
-            emit_vfx(
-                vfx,
-                VfxEvent::BloodBurst {
-                    pos: mpos,
-                    count: 4,
-                    big: false,
-                },
-            );
         } else {
             mook.alive = false;
             if let Some(para) = extra.as_deref_mut().and_then(|e| e.parachute.take()) {
@@ -494,7 +486,7 @@ fn damage_mooks_in_rect(
                     bm.write(Explosion {
                         pos: mpos,
                         radius: 40.0,
-                        damage: 30,
+                        damage: crate::doodads::SUICIDE_DAMAGE,
                     });
                 }
             } else {
@@ -514,14 +506,12 @@ fn damage_mooks_in_rect(
             let kind = extra.as_deref().map(|e| e.kind).unwrap_or_default();
             emit_sfx(sfx, kind.voice(Sfx::MookDeath));
             emit_sfx(sfx, Sfx::GibSplat);
-            emit_vfx(
-                vfx,
-                VfxEvent::BloodBurst {
-                    pos: mpos,
-                    count: 8,
-                    big: false,
-                },
-            );
+            let feet = mpos - Vec2::new(0.0, kind.frame_dims().2);
+            if is_suicide {
+                crate::gore::blow_apart(vfx, kind, feet);
+            } else {
+                crate::gore::bleed(vfx, kind, feet, impulse);
+            }
         }
     }
     hit_any

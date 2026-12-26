@@ -779,12 +779,7 @@ pub fn update_revived_allies(
     let revivable_corpses: Vec<(Entity, Vec2)> = corpses
         .iter()
         .filter(|(_, c, _)| c.vel.x.abs() < 100.0)
-        .map(|(ce, _, ctf)| {
-            (
-                ce,
-                ctf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y),
-            )
-        })
+        .map(|(ce, c, ctf)| (ce, c.feet(ctf)))
         .collect();
     let mut already_revived: Vec<Entity> = Vec::new();
 

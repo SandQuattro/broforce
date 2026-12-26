@@ -90,6 +90,9 @@ pub struct HologramDecoy {
     pub timer: f32,
 }
 
+/// `BarrelBlock.Explode`: 12 to the enemies, and 1 more to everyone.
+pub const BARREL_DAMAGE: i32 = 13;
+
 /// Barrel chain-reaction explosion (short warning fuse after blast hits it).
 #[derive(Component)]
 pub struct BarrelExplosion {

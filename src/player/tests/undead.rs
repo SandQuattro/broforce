@@ -18,7 +18,7 @@ fn graveyard() -> App {
     let mut app = hall(0, None);
     app.add_systems(
         Update,
-        (raise_undead, animate_rising)
+        (raise_undead, animate_rising, crate::gore::burst_bodies)
             .chain()
             .after(update_mook_corpses),
     );
@@ -72,9 +72,9 @@ fn state(app: &mut App) -> State {
     if let Ok((ex, sprite)) = standing.single(world) {
         return State::Stands(ex.hp, cell(sprite));
     }
-    let mut bodies = world.query::<(&MookCorpse, Option<&Undead>, &Sprite)>();
+    let mut bodies = world.query::<(&MookCorpse, Has<Undead>, &Sprite)>();
     match bodies.single(world) {
-        Ok((_, undead, sprite)) => State::Body(undead.map(|u| u.health), cell(sprite)),
+        Ok((body, rises, sprite)) => State::Body(rises.then_some(body.hp), cell(sprite)),
         Err(_) => State::Gone,
     }
 }
@@ -140,8 +140,10 @@ fn enough_damage_bursts_the_body() {
     let mut app = graveyard();
     undead(&mut app, 60.0);
     blow(&mut app, "", 3);
+    wait(&mut app, 0.3);
     blow(&mut app, "", 10);
     assert_eq!(state(&mut app), State::Body(Some(-10), (5, 0)));
+    wait(&mut app, 0.3);
     blow(&mut app, "", 1);
     assert_eq!(state(&mut app), State::Gone);
 
@@ -165,6 +167,7 @@ fn a_silent_kill_is_final() {
     let mut app = graveyard();
     undead(&mut app, 60.0);
     blow(&mut app, "", 3);
+    wait(&mut app, 0.3);
     blow(&mut app, "brofessional_stab", 1);
     wait(&mut app, 3.0);
     assert!(matches!(state(&mut app), State::Body(None, _)));

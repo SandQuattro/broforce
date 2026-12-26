@@ -785,7 +785,7 @@ pub(crate) fn slime_damage_cell(
             super::super::BarrelExplosion {
                 timer: 0.24,
                 radius,
-                damage: 25,
+                damage: crate::player::BARREL_DAMAGE,
                 fire,
             },
             Transform::from_xyz(tx as f32 * TILE, ty as f32 * TILE, 0.0),
@@ -1054,21 +1054,6 @@ fn execute_telefrag(ctx: &mut BroCtx, st: &mut SethBrondleState) {
             Vec2::new(TELEFRAG_FORCE * ctx.player.facing, TELEFRAG_FORCE),
         );
         st.bloody = true;
-        emit_vfx(
-            &mut ctx.fb.vfx,
-            VfxEvent::BloodBurst {
-                pos: e_feet + Vec2::new(0.0, 10.0),
-                count: 12,
-                big: true,
-            },
-        );
-        emit_vfx(
-            &mut ctx.fb.vfx,
-            VfxEvent::GibSplat {
-                pos: e_feet + Vec2::new(0.0, 10.0),
-                vel: Vec2::new(0.0, 100.0),
-            },
-        );
         emit_sfx(&mut ctx.fb.sfx, Sfx::GibSplat);
         emit_sfx(&mut ctx.fb.sfx, Sfx::TeleportZap);
         if let Some(shake) = ctx.fb.shake.as_deref_mut() {

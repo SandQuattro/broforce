@@ -96,7 +96,7 @@ pub fn crawl_maggots(
     grid: Res<TerrainGrid>,
     heroes: Query<(&Player, &PlayerLife, &Transform), Without<Maggot>>,
     mooks: Query<(&Mook, &Transform), Without<Maggot>>,
-    corpses: Query<&Transform, (With<MookCorpse>, Without<Maggot>)>,
+    corpses: Query<(&MookCorpse, &Transform), Without<Maggot>>,
     grenades: Query<&Transform, (With<Grenade>, Without<Maggot>)>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
@@ -114,10 +114,7 @@ pub fn crawl_maggots(
         .chain(mooks.map(|(mook, tf)| (tf, mook.vel)))
         .map(|(tf, vel)| (feet_of(tf, SPRITE_OFFSET_Y), vel != Vec2::ZERO))
         .collect();
-    let dead: Vec<Vec2> = corpses
-        .iter()
-        .map(|tf| feet_of(tf, SPRITE_OFFSET_Y))
-        .collect();
+    let dead: Vec<Vec2> = corpses.iter().map(|(corpse, tf)| corpse.feet(tf)).collect();
     for (entity, mut maggot, mut tf, mut sprite) in &mut maggots {
         // The bottom of the picture.
         let at = tf.translation.truncate() - Vec2::new(0.0, HALF.y);

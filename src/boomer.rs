@@ -578,13 +578,16 @@ pub fn burst_boomers(
             commands.entity(entity).remove::<Sprite>();
         }
         emit_sfx(&mut sfx, Sfx::GibSplat);
-        let pos = feet + Vec2::new(0.0, 6.0);
-        for x in [-90.0, 90.0] {
-            let vel = Vec2::new(x, 100.0);
-            emit_vfx(&mut vfx, VfxEvent::GibSplat { pos, vel });
+        // `CreateGibEffects`: `CreateGibs` twice, or once for a crush.
+        for _ in 0..if body.crushed { 1 } else { 2 } {
+            let gibs = VfxEvent::Gibs {
+                kind: MookKind::HellBoomer,
+                feet,
+                vel: Vec2::ZERO,
+                crushed: body.crushed,
+            };
+            emit_vfx(&mut vfx, gibs);
         }
-        let (count, big) = (20, true);
-        emit_vfx(&mut vfx, VfxEvent::BloodBurst { pos, count, big });
         if let Some(sprites) = sprites.as_deref() {
             let seed = time.elapsed_secs() + feet.x;
             spawn_maggots(&mut commands, sprites, feet, seed);

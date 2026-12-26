@@ -676,7 +676,7 @@ fn crush_spear_ground(env: &mut SpearEnv, center: Vec2, radius: f32, damage: i32
                     super::super::BarrelExplosion {
                         timer: 0.24,
                         radius: br,
-                        damage: 25,
+                        damage: crate::player::BARREL_DAMAGE,
                         fire,
                     },
                     Transform::from_xyz(hit_pos.x, hit_pos.y, 0.0),

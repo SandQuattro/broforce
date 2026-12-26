@@ -14,6 +14,7 @@ mod enemies;
 mod extraction;
 mod final_bosses;
 mod flow;
+mod gore;
 mod hanging;
 mod hell_dog;
 mod hud;
@@ -78,6 +79,7 @@ use extraction::{
 };
 use final_bosses::{FinalBossSprites, spawn_final_bosses, update_final_bosses};
 use flow::{MissionFail, ScreenFlash, restart_level, update_mission_fail, update_screen_flash};
+use gore::{burst_bodies, fly_drops, fly_parts, spawn_gore};
 use hanging::{hang_victims, update_ropes};
 use hell_dog::{feed_hell_dogs, grow_hell_dogs, lead_hell_dogs, update_hell_dog_eggs};
 use hud::{
@@ -309,10 +311,10 @@ fn main() {
                     )
                         .chain(),
                     (
-                        spawn_vfx,
+                        (burst_bodies, spawn_vfx, spawn_gore).chain(),
                         update_biome_ambience,
                         update_swaying_foliage,
-                        update_vfx,
+                        (update_vfx, fly_parts, fly_drops).chain(),
                         update_mission_fail,
                         update_screen_flash,
                         follow_camera,

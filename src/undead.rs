@@ -14,8 +14,6 @@ use crate::spikes::Impaled;
 use crate::terrain::TerrainGrid;
 use crate::vfx::{VfxEvent, emit_vfx};
 
-/// `gibThreshold`.
-const BURSTS_BELOW: i32 = -10;
 const REACH: Vec2 = Vec2::new(96.0, 24.0);
 const BLINK_TIME: f32 = 0.41;
 /// `Resurrect`.
@@ -29,24 +27,16 @@ const FRAME_TIME: f32 = 0.0333;
 const DAZED: f32 = 1.0;
 
 /// The body of an undead who may stand up again.
-#[derive(Component, Debug)]
+#[derive(Component, Debug, Default)]
 pub struct Undead {
-    /// What is left of his health: 0 or less.
-    pub health: i32,
     /// `resurrectionDelay`, once a hero has come near.
     wakes: Option<f32>,
 }
 
 impl Undead {
-    pub fn new(health: i32) -> Self {
-        Self {
-            health,
-            wakes: None,
-        }
-    }
-
-    pub fn hurt(&mut self, damage: i32) {
-        *self = Self::new(self.health - damage);
+    /// `ResetResurrectionDelay`.
+    pub fn doze(&mut self) {
+        self.wakes = None;
     }
 }
 
@@ -104,16 +94,7 @@ pub fn raise_undead(
         (!away).then(|| feet_of(tf, SPRITE_OFFSET_Y))
     });
     for (entity, mut undead, corpse, tf, mut sprite) in &mut bodies {
-        let pos = tf.translation.truncate();
-        if undead.health < BURSTS_BELOW {
-            commands.entity(entity).try_despawn();
-            emit_sfx(&mut sfx, Sfx::GibSplat);
-            let vel = corpse.vel;
-            emit_vfx(&mut vfx, VfxEvent::GibSplat { pos, vel });
-            continue;
-        }
         if !corpse.grounded {
-            sprite.rect = Some(frame_rect(4, 0, 32.0));
             continue;
         }
         let feet = feet_of(tf, SPRITE_OFFSET_Y);
@@ -123,15 +104,14 @@ pub fn raise_undead(
             let least = if hard { 0.4 } else { 1.0 };
             near.then(|| least + 0.5 * chance(feet.x + time.elapsed_secs()))
         }) else {
-            sprite.rect = Some(frame_rect(5, 0, 32.0));
             continue;
         };
         left -= dt;
         undead.wakes = Some(left);
         if left > 0.0 {
-            let dark = left < BLINK_TIME && left % 0.1 < 0.05;
-            let (col, row) = if dark { (0, RISE_ROW) } else { (5, 0) };
-            sprite.rect = Some(frame_rect(col, row, 32.0));
+            if left < BLINK_TIME && left % 0.1 < 0.05 {
+                sprite.rect = Some(frame_rect(0, RISE_ROW, 32.0));
+            }
             continue;
         }
         commands.entity(entity).try_despawn();
