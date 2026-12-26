@@ -46,6 +46,7 @@ Original Broforce feels explosive because **every single destroyed or collapsing
 - **The clip never ends (`IntroCutsceneController`):** its speed falls from 1 to 0 in the last half second before `FadeoutFrame`. Scrolling flags, letterbox strips, and animated cells run on their own clock and go on.
 - **3D titles (`Text3D`):** they are meshes on layer 11 in front of a perspective camera of their own. The extractor bakes each title for its final pose, and the game only moves and scales the picture. The second line of a subtitle is a child of the first line, so its stage is the nearest ancestor that is not a title.
 - **A card can stay up for minutes.** Every timer that runs under it is a bug: check that a system returns early while `CutsceneState.active`, or give it `run_if(no_boss_card)`.
+- **Fullscreen passes see the overlay, too:** a shockwave that is running when the card starts would stay frozen over its picture. `update_distortion_waves` therefore uploads no waves during a cutscene.
 - **Cells of one sheet:** a sprite `rect` that ends exactly on the border of a cell can show a line of the neighbour cell. Shrink it by a fraction of a pixel.
 
 ## 4. Bevy 0.20 ECS Traps & Clean Patterns
