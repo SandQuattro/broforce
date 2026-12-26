@@ -353,13 +353,10 @@ pub fn spawn_world_entities(
                     .insert(interactable(spawn, "USE", kind));
             }
             "Door" => {
-                let area = area(spawn.pos, spawn.size);
-                let cells = if spawn.size.min_element() > 0.0 {
-                    cells_in(&world_map.tilemap, area)
-                } else {
+                let cells = door_cells(&world_map.tilemap, spawn);
+                if spawn.size.min_element() <= 0.0 {
                     warn!("door {:?} has no size and covers no cell", spawn.id);
-                    Vec::new()
-                };
+                }
                 let original_cells = cells
                     .iter()
                     .map(|&(col, row)| {
@@ -372,9 +369,8 @@ pub fn spawn_world_entities(
                     .iter()
                     .map(|&(col, row)| world_map.tilemap.cell_bounds(col, row))
                     .reduce(|all, cell| all.union(cell))
-                    .unwrap_or(area);
-                let authored = flag(spawn, "open", false);
-                let open = preserved.doors.get(&spawn.id).copied().unwrap_or(authored);
+                    .unwrap_or_else(|| area(spawn.pos, spawn.size));
+                let open = door_open(spawn, preserved);
                 if !open {
                     closed_cells.extend_from_slice(&cells);
                 }
@@ -539,6 +535,21 @@ fn list<T>(
         );
     }
     read
+}
+
+/// The cells a door covers; none when it has no size.
+pub(crate) fn door_cells(tilemap: &TileMap, door: &EntitySpawn) -> Vec<(usize, usize)> {
+    if door.size.min_element() > 0.0 {
+        cells_in(tilemap, area(door.pos, door.size))
+    } else {
+        Vec::new()
+    }
+}
+
+/// Whether a door spawns open: as saved before a reload, else as authored.
+pub(crate) fn door_open(door: &EntitySpawn, preserved: &PreservedWorldState) -> bool {
+    let authored = flag(door, "open", false);
+    preserved.doors.get(&door.id).copied().unwrap_or(authored)
 }
 
 /// The box of an entity placed at its bottom center.

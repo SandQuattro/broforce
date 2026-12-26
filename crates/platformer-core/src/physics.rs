@@ -15,7 +15,7 @@ use crate::tilemap::{MapTileVisual, TileKind, TileMap, TileMapDirty, WorldMap};
 /// Overlap below this is contact, not penetration.
 const CONTACT_EPS: f32 = 1e-3;
 /// Gap kept between a body and the surface that stopped it.
-const SKIN: f32 = 0.05;
+pub(crate) const SKIN: f32 = 0.05;
 /// Largest sweep chunk, in tiles.
 const MAX_CHUNK_TILES: f32 = 0.4;
 /// How far below a deck top the feet may start and still land on it.
@@ -693,6 +693,16 @@ fn try_enter_ladder(
     }
 }
 
+/// True while the column of a body has a ladder cell between its feet and its
+/// chest, which keeps it on the ladder.
+pub(crate) fn reaches_ladder(tilemap: &TileMap, pos: Vec2, half: Vec2) -> bool {
+    let ts = tilemap.tile_size;
+    let col = (pos.x / ts).floor() as isize;
+    let feet_row = ((pos.y - 2.0 * SKIN) / ts).floor() as isize;
+    let chest_row = ((pos.y + half.y) / ts).floor() as isize;
+    (feet_row..=chest_row).any(|row| tilemap.is_ladder(col, row))
+}
+
 /// Climbs, and leaves the ladder at the ground, past its top or past its end.
 fn step_ladder(
     body: &mut PlatformerBody,
@@ -748,7 +758,7 @@ fn step_ladder(
         }
     }
 
-    if !(feet_row..=chest_row).any(|row| tilemap.is_ladder(col, row)) {
+    if !reaches_ladder(tilemap, pos, half) {
         body.on_ladder = false;
         body.drop_through_timer = 0.0;
     }

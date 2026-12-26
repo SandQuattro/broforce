@@ -4,6 +4,7 @@ pub mod assets;
 pub mod camera;
 pub mod curve;
 pub mod cutscene;
+pub mod hot_reload;
 pub mod interact;
 pub mod json;
 pub mod ldtk;
