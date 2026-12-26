@@ -7,7 +7,6 @@ use crate::assets::PlayerSprites;
 use crate::assets::bro_defs::{self, BroDef};
 use crate::audio::{Sfx, emit_sfx};
 use crate::input::PlayerInput;
-use crate::parallax::TILE;
 use crate::terrain::{
     CellDamageResult, TerrainGrid, damage_terrain_cell, move_and_collide, schedule_bridge_crumble,
     schedule_collapse_above, standing_on_solid,
@@ -434,20 +433,7 @@ pub(crate) fn tick_whip_windup(
                         && let Some(hp) = fb.terrain_hp.as_deref_mut()
                     {
                         match damage_terrain_cell(grid, hp, tx, ty, 2) {
-                            CellDamageResult::IgnitedBarrel => {
-                                if let Some(d) = fb.dirty.as_deref_mut() {
-                                    d.0 = true;
-                                }
-                                commands.spawn((
-                                    BarrelExplosion {
-                                        timer: 0.25,
-                                        radius: 48.0,
-                                        damage: 25,
-                                        fire: false,
-                                    },
-                                    Transform::from_xyz(tx as f32 * TILE, ty as f32 * TILE, 0.0),
-                                ));
-                            }
+                            CellDamageResult::IgnitedBarrel => {}
                             CellDamageResult::Destroyed(raw) => {
                                 if let Some(d) = fb.dirty.as_deref_mut() {
                                     d.0 = true;

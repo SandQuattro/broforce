@@ -692,7 +692,7 @@ fn slime_damage_cell(env: &mut SlimeEnv, tx: usize, ty: usize, hit_pos: Vec2, da
         return;
     }
     let raw = env.grid.raw(tx as i32, ty as i32);
-    if raw == 16 || raw == 17 {
+    if raw == 16 {
         let variant = crate::terrain::barrel_variant_at(env.grid, env.level, tx, ty);
         env.grid.cells[ty][tx] = 0;
         if let Some(hp) = env.terrain_hp.as_deref_mut()

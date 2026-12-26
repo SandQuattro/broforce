@@ -212,7 +212,7 @@ pub(crate) fn damage_single_cell(
         return false;
     }
     let raw = grid.raw(tx as i32, ty as i32);
-    if raw == 16 || raw == 17 {
+    if raw == 16 {
         let variant = crate::terrain::barrel_variant_at(grid, fb.level.as_deref(), tx, ty);
         grid.cells[ty][tx] = 0;
         if let Some(hp) = fb.terrain_hp.as_deref_mut()

@@ -1039,7 +1039,9 @@ pub fn update_player(
                 };
             }
             Action::Ladder => {
-                player.frame_rate = if player.vel.y < 0.0 {
+                player.frame_rate = if !def.use_new_ladder_climbing_frames {
+                    LADDER_FRAME_RATE
+                } else if player.vel.y < 0.0 {
                     LADDER_DOWN_FRAME_RATE
                 } else {
                     LADDER_UP_FRAME_RATE
@@ -1075,14 +1077,14 @@ pub fn update_player(
             }
         }
     }
-    let can_fire = !player.on_ladder
-        && player.wall_dir == 0
+    let gun_ready = player.wall_dir == 0
         && !player.using_special
         && !melee_active
         && !remote_steering
         && !brobocop_targeting
         && !brade_dashing
         && !anderbro_airdash;
+    let can_fire = gun_ready && !player.on_ladder;
     let fire = can_fire && input.fire_held;
     let is_minigun = def.id == 10;
     let is_brobocop = def.id == 11;
@@ -1875,6 +1877,15 @@ pub fn update_player(
                 let climbed = new_pos.y + knife_stab_height - player.last_knife_stab_y;
                 wall_climb_frame(player.frame, player.knife_hand, climbed)
             }
+            // `AnimateClimbingLadder` without the new ladder frames: row 0
+            // strides while any direction is held, else the idle frame.
+            Action::Ladder if !def.use_new_ladder_climbing_frames => {
+                if input.move_x != 0.0 || input.move_y != 0.0 {
+                    ((player.frame.max(0) % 4) as usize, 0)
+                } else {
+                    (0, 0)
+                }
+            }
             _ => body_frame_with_flags(
                 player.action,
                 player.frame,
@@ -1910,10 +1921,14 @@ pub fn update_player(
     }
 
     if let Ok((mut gun_tf, mut gun_sprite, mut gun_vis)) = gun_q.single_mut() {
+        // Only the new ladder frames put the gun away while climbing.
+        let gun_on_ladder = !def.use_new_ladder_climbing_frames;
+        let mut gun_player = player.clone();
+        gun_player.on_ladder &= !gun_on_ladder;
         let custom_gun_look = fb
             .buffs
             .as_deref()
-            .and_then(|b| bros::gun_look(def.id, b, &player));
+            .and_then(|b| bros::gun_look(def.id, b, &gun_player));
         if let Some(look) = custom_gun_look {
             if look.hidden {
                 *gun_vis = Visibility::Hidden;
@@ -1953,7 +1968,8 @@ pub fn update_player(
             let ash_rampage_gun = def.id == 13 && rampage_on;
             let snake_glider_hides_gun =
                 def.id == 9 && fb.buffs.as_deref().is_some_and(|b| b.snake_glider_active);
-            if (!can_fire || snake_glider_hides_gun)
+            let gun_shown = gun_ready && (gun_on_ladder || !player.on_ladder);
+            if (!gun_shown || snake_glider_hides_gun)
                 && !indiana_whip_windup
                 && !brade_dashing
                 && !ash_rampage_gun

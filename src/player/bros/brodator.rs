@@ -650,7 +650,7 @@ fn crush_spear_ground(env: &mut SpearEnv, center: Vec2, radius: f32, damage: i32
             let tyu = ty as usize;
             let hit_pos = Vec2::new(tx as f32 * TILE, ty as f32 * TILE);
             let raw = env.grid.raw(tx, ty);
-            if raw == 16 || raw == 17 {
+            if raw == 16 {
                 let variant = crate::terrain::barrel_variant_at(env.grid, env.level, txu, tyu);
                 env.grid.cells[tyu][txu] = 0;
                 if let Some(hp) = env.terrain_hp.as_deref_mut()

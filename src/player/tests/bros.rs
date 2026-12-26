@@ -16355,3 +16355,49 @@ fn bro_lee_special_on_ladder_during_knife_does_not_softlock() {
     assert!(!buffs(&app).bro_lee.special_active);
     assert!(!crate::player::bros::input_locked(34, buffs(&app)));
 }
+
+#[test]
+fn every_bro_stays_visible_with_his_gun_while_climbing_a_ladder() {
+    for def in bro_defs::BROS {
+        let mut app = bro_app(def.id);
+        run_for(&mut app, 0.05, PlayerInput::default());
+        let hero_col = (player_state(&mut app).0.x / TILE).round() as usize;
+        {
+            let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+            for row in &mut grid.cells[1..=5] {
+                row[hero_col] = 6;
+            }
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for _ in 0..24 {
+            run_for(&mut app, 1.0 / 60.0, hold(true, false, false, false));
+            if !player_state(&mut app).2 {
+                continue;
+            }
+            let world = app.world_mut();
+            let rect = world
+                .query_filtered::<&Sprite, With<Player>>()
+                .single(world)
+                .unwrap()
+                .rect
+                .unwrap();
+            seen.insert((
+                (rect.min.x / BODY_SIZE) as usize,
+                (rect.min.y / BODY_SIZE) as usize,
+            ));
+            let gun = world
+                .query_filtered::<&Visibility, With<GunVisual>>()
+                .single(world)
+                .unwrap();
+            assert_ne!(*gun, Visibility::Hidden, "{} lost his gun", def.name);
+        }
+        // `AnimateClimbingLadder` with `useNewLadderClimbingFrames = 0`:
+        // row 0, `frame % 4`. Row 5 is blank on some sheets.
+        assert!(seen.len() > 1, "{} must animate: {seen:?}", def.name);
+        assert!(
+            seen.iter().all(|&(col, row)| row == 0 && col < 4),
+            "{} climbs with frames {seen:?}",
+            def.name
+        );
+    }
+}
