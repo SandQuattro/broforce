@@ -36,7 +36,7 @@ use bevy::prelude::*;
 use crate::assets::{PlayerSprites, bro_defs::BroDef};
 use crate::audio::{Sfx, emit_sfx};
 use crate::cutscene::CutsceneState;
-use crate::doodads::{Mook, MookExtra, MookKind};
+use crate::doodads::{Mook, MookExtra};
 use crate::flow::MissionFail;
 use crate::input::PlayerInput;
 use crate::menu::MissionStats;
@@ -656,7 +656,7 @@ pub fn update_brochete_machetes(
                 if !mook.alive || impaled_opt.is_some() {
                     continue;
                 }
-                let is_heavy = extra.as_deref().is_some_and(|e| e.kind == MookKind::BigGuy);
+                let is_heavy = extra.as_deref().is_some_and(|e| e.kind.is_heavy());
                 if is_heavy {
                     continue;
                 }

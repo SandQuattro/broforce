@@ -753,7 +753,13 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
 }
 
 /// Damages a single solid terrain cell from `SlimeShot` impact (`SlimeDrop.cs:56-59, 86-90`).
-fn slime_damage_cell(env: &mut SlimeEnv, tx: usize, ty: usize, hit_pos: Vec2, damage: i32) {
+pub(crate) fn slime_damage_cell(
+    env: &mut SlimeEnv,
+    tx: usize,
+    ty: usize,
+    hit_pos: Vec2,
+    damage: i32,
+) {
     if tx >= env.grid.width || ty >= env.grid.height {
         return;
     }

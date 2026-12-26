@@ -572,7 +572,8 @@ pub(crate) fn update_afterimages<F: bevy::ecs::query::QueryFilter>(
         if ghost.timer <= 0.0 {
             commands.entity(e).try_despawn();
         } else {
-            sp.color = Color::WHITE.with_alpha(ghost.timer / ghost.max_time * ghost.alpha);
+            sp.color
+                .set_alpha(ghost.timer / ghost.max_time * ghost.alpha);
         }
     }
 }

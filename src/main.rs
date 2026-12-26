@@ -1,7 +1,9 @@
 //! Broforce-like rewrite: exact Mission 1 backdrop plus playable Rambro.
 
+mod acid;
 mod assets;
 mod audio;
+mod boomer;
 mod boss_cutscene;
 mod bosses;
 mod card_look;
@@ -18,6 +20,7 @@ mod hud;
 mod input;
 mod intro;
 mod level;
+mod maggots;
 mod menu;
 mod parallax;
 mod player;
@@ -26,7 +29,9 @@ mod spikes;
 mod terrain;
 mod triggers;
 mod undead;
+mod undead_bomber;
 mod vfx;
+mod warlock;
 
 use bevy::{
     camera::{ImageRenderTarget, RenderTarget, ScalingMode},
@@ -38,9 +43,11 @@ use bevy::{
     window::PrimaryWindow,
 };
 
+use acid::melt_heroes;
 use assets::bro_defs;
 use assets::{HudSprites, L1Background, L1TerrainSprites, PlayerSprites, local_assets_dir};
 use audio::{MusicState, Sfx, SoundBank, play_sfx, update_music};
+use boomer::{burst_boomers, fly_vomit, vomit_at_hero, wobble_boomers};
 use boss_cutscene::{
     BossCard, EvilFlagMaterial, no_boss_card, start_boss_cutscene, update_boss_cutscene,
 };
@@ -78,6 +85,7 @@ use hud::{
 use input::{PlayerInput, read_player_input};
 use intro::{GoClips, spawn_intro_for_level, update_heli_and_portal_intro, update_intro};
 use level::{CampaignState, initial_campaign_state, load_mission_level};
+use maggots::crawl_maggots;
 use menu::{
     MenuAssets, MenuState, MissionStats, initial_game_screen, is_playing, tick_mission_stats,
     update_menu_and_pause,
@@ -105,11 +113,13 @@ use terrain::{
 };
 use triggers::{TriggerRuntime, apply_time_scale, hold_players_still, update_triggers};
 use undead::{animate_rising, raise_undead};
+use undead_bomber::{burn_fuses, leap_undead_bombers};
 use vfx::{
     CameraShake, DistortionUniform, DistortionWaves, HitStop, VfxEvent, VfxSprites, spawn_vfx,
     update_biome_ambience, update_distortion_waves, update_hitstop, update_swaying_foliage,
     update_vfx,
 };
+use warlock::{cast_spells, fly_spells, run_portals};
 
 fn main() {
     App::new()
@@ -188,6 +198,7 @@ fn main() {
                         update_hitstop,
                         update_special_retriggers,
                         update_player,
+                        melt_heroes,
                         lower_hanging_body,
                         update_special_buffs,
                         update_brobocop_targeting,
@@ -212,6 +223,13 @@ fn main() {
                             feed_hell_dogs,
                             update_hell_dog_eggs,
                             grow_hell_dogs,
+                            leap_undead_bombers,
+                            cast_spells,
+                            fly_spells,
+                            run_portals,
+                            vomit_at_hero,
+                            wobble_boomers,
+                            fly_vomit,
                         )
                             .chain(),
                         update_brute_charges,
@@ -226,6 +244,9 @@ fn main() {
                             impale,
                             raise_undead,
                             animate_rising,
+                            burn_fuses,
+                            burst_boomers,
+                            crawl_maggots,
                             update_ropes,
                         )
                             .chain(),

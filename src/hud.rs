@@ -440,6 +440,7 @@ mod tests {
                     broken: false,
                     hobro: Some(rescue_e),
                     bubble: None,
+                    rested: false,
                     falling: false,
                     vel_y: 0.0,
                 },

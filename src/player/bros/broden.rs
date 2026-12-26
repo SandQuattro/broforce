@@ -834,7 +834,7 @@ fn finish_dash(ctx: &mut BroCtx, st: &mut BrodenState) {
         ctx.commands.queue(move |world: &mut World| {
             if let Ok(mut e) = world.get_entity_mut(target)
                 && let Some(mut extra) = e.get_mut::<crate::doodads::MookExtra>()
-                && extra.kind == crate::doodads::MookKind::BigGuy
+                && extra.kind.is_heavy()
             {
                 extra.hp = (extra.hp - DASH_UNIMPALE_HEAVY_BONUS).max(1);
             }
