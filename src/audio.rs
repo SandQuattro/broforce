@@ -158,7 +158,8 @@ pub enum Sfx {
 }
 
 const BASE_SFX_COUNT: usize = 34;
-const SFX_COUNT: usize = 118;
+/// The last one is the last of [`Sfx`].
+const SFX_COUNT: usize = Sfx::AnnouncerBro as usize + 1;
 
 /// Helper so gameplay systems can emit SFX without failing in minimal headless
 /// tests that do not register `Messages<Sfx>`.
@@ -610,9 +611,6 @@ pub fn play_sfx(
     let now = time.elapsed_secs();
     for &sfx in reader.read() {
         let idx = sfx as usize;
-        if idx >= SFX_COUNT {
-            continue;
-        }
         let cd = sfx_cooldown(sfx);
         if state.last_played[idx] > 0.0 && now - state.last_played[idx] < cd {
             continue;
@@ -810,6 +808,18 @@ mod tests {
     use super::*;
     use crate::assets::local_assets_dir;
 
+    fn silent_bank() -> SoundBank {
+        SoundBank {
+            sfx: std::array::from_fn(|_| Handle::default()),
+            bank: vec![Handle::default(); ALL_CLIPS.len()],
+            music_menu: Handle::default(),
+            music_action: Handle::default(),
+            music_boss: Handle::default(),
+            music_victory: Handle::default(),
+            heli_loop: Handle::default(),
+        }
+    }
+
     #[test]
     fn weapon_sfx_maps_projectile_classes_to_expected_clips() {
         assert_eq!(weapon_sfx("BulletRambro", 0), Sfx::Rifle);
@@ -875,21 +885,39 @@ mod tests {
         }
     }
 
+    /// The table of the last starts has a place for every sound.
+    #[test]
+    fn the_announcer_is_heard() {
+        for phrase in [
+            Sfx::AnnouncerBroforce,
+            Sfx::AnnouncerChooseBro,
+            Sfx::AnnouncerMissionFailed,
+            Sfx::AnnouncerMissionFailedDesperate,
+            Sfx::AnnouncerCelebration,
+            Sfx::AnnouncerEncouragement,
+            Sfx::AnnouncerSatanLaugh,
+            Sfx::AnnouncerBro,
+        ] {
+            let mut app = App::new();
+            app.init_resource::<Time>();
+            app.add_message::<Sfx>();
+            app.insert_resource(silent_bank());
+            app.add_systems(Update, play_sfx);
+            app.world_mut().write_message(phrase);
+            app.update();
+            let world = app.world_mut();
+            let players = world.query::<&AudioPlayer>().iter(world).count();
+            assert_eq!(players, 1, "{phrase:?}");
+        }
+    }
+
     #[test]
     fn music_switches_between_action_boss_victory_and_silent() {
         let mut app = App::new();
         app.insert_resource(MusicState::default());
         app.insert_resource(MissionFail::default());
         app.insert_resource(ExtractionState::default());
-        app.insert_resource(SoundBank {
-            sfx: std::array::from_fn(|_| Handle::default()),
-            bank: vec![Handle::default(); ALL_CLIPS.len()],
-            music_menu: Handle::default(),
-            music_action: Handle::default(),
-            music_boss: Handle::default(),
-            music_victory: Handle::default(),
-            heli_loop: Handle::default(),
-        });
+        app.insert_resource(silent_bank());
         app.world_mut().spawn((
             Player {
                 spawn: Vec2::ZERO,
