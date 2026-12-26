@@ -256,7 +256,6 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
         && ctx.input.special_just_pressed
         && ctx.player.special_ammo > 0
         && !punch_active
-        && !ctx.player.on_ladder
         && ctx.player.wall_dir == 0
     {
         if let Some(b) = ctx.fb.buffs.as_deref_mut() {

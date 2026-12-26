@@ -282,6 +282,7 @@ fn cancel_kick(st: &mut CherryState) {
 fn start_somersault(player: &mut Player, st: &mut CherryState) {
     st.flip_frame = Some(0);
     st.flip_counter = 0.0;
+    player.on_ladder = false;
     player.grounded = false;
     player.ducking = false;
     player.action = Action::Air;
@@ -802,7 +803,7 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
         return;
     }
 
-    if ctx.player.wall_dir != 0 || ctx.player.on_ladder {
+    if ctx.player.wall_dir != 0 {
         if let Some(b) = ctx.fb.buffs.as_deref_mut()
             && b.cherry.kick_frame.is_some()
         {

@@ -306,9 +306,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
         .unwrap_or(PalmPhase::None);
 
     if phase == PalmPhase::None {
-        let ladder_trigger =
-            ctx.input.special_just_pressed && ctx.player.on_ladder && ctx.player.wall_dir == 0;
-        if !ctx.player.using_special && !ladder_trigger {
+        if !ctx.player.using_special {
             return true;
         }
         let can_start = ctx.player.special_ammo > 0

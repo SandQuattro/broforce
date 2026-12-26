@@ -724,7 +724,11 @@ fn smash_slot_mut(id: usize, b: &mut ActiveSpecialBuffs) -> &mut SmashState {
 pub(crate) fn start_smash(ctx: &mut BroCtx) {
     let on_ground = ctx.player.grounded
         || (ctx.player.vel.y <= 0.0 && standing_on_solid(ctx.grid, ctx.pos, TERRAIN_HALF.x));
-    let smashing = !on_ground && !ctx.player.on_ladder;
+    // `TankBro.cs:273` punches in place on a ladder, Bronan jumps off it.
+    let smashing = !on_ground && !(ctx.def.id == 33 && ctx.player.on_ladder);
+    if smashing {
+        ctx.player.on_ladder = false;
+    }
     let target_x = if smashing {
         find_smash_target_x(ctx)
     } else {
@@ -870,7 +874,7 @@ pub(crate) fn tick_smash(ctx: &mut BroCtx, params: &SmashParams) {
             let upper = (3..=5).contains(&sm.frame) && !sm.hit;
             (upper, false, false)
         } else {
-            let mid_air = sm.frame == 4 && !sm.hit && !ctx.player.grounded;
+            let mid_air = sm.frame == 4 && !sm.hit && !ctx.player.grounded && !ctx.player.on_ladder;
             let mut land_blast = false;
             if ctx.player.grounded {
                 if sm.frame < 5 {

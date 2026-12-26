@@ -504,6 +504,17 @@ pub(crate) fn update_whip_gun_sprite(
     gun_sprite.color = Color::WHITE;
 }
 
+/// Gun-sheet cell of `IndianaBrones.AnimateMelee`: the pickaxe swing with the
+/// torso, row 0 columns `17..=22`. `meleeCounter` starts at `-0.033`, frame 1
+/// holds for another `0.0667 s`, and frame 4 for `0.0334 s`.
+pub(crate) fn pickaxe_gun_frame(elapsed: f32) -> (usize, usize) {
+    let frame = [0.0667, 0.1667, 0.2, 0.2333, 0.3]
+        .iter()
+        .take_while(|&&end| elapsed >= end)
+        .count();
+    (17 + frame, 0)
+}
+
 /// `IndianaBrones.DrawWhip`: update the dedicated whip visual entity (`Whip.png`
 /// taut rope during `Attached` swing, or wall-clipped `indierope.png` during crack).
 pub(crate) fn update_whip_visual(

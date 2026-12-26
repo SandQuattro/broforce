@@ -215,7 +215,7 @@ pub fn update_special_retriggers(
                 (
                     tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y),
                     p.facing,
-                    p.using_special || p.on_ladder || p.wall_dir != 0,
+                    p.using_special || p.wall_dir != 0,
                 )
             });
         if let Some((ppos, dir, blocked)) = player_info
@@ -1110,6 +1110,42 @@ fn spawn_cluster_wave_children(
     }
 }
 
+/// `Grenade.Launch` (`Grenade.cs:214-285`): a grenade that starts inside a wall
+/// moves back out of it and loses part of its speed. The original runs both
+/// direction checks in a row, so a throw to the right is turned around twice.
+fn launch_out_of_wall(grid: &TerrainGrid, mut pos: Vec2, mut vel: Vec2) -> (Vec2, Vec2) {
+    let inside = |p: Vec2| collides_solid_centered(grid, p, GRENADE_HALF);
+    if !inside(pos) {
+        return (pos, vel);
+    }
+    for dir in [1.0, -1.0] {
+        if vel.x * dir <= 0.0 {
+            continue;
+        }
+        let back = pos - Vec2::new(8.0 * dir, 0.0);
+        if inside(back) {
+            let step = pos + vel * 0.03;
+            if !inside(step) {
+                pos = step;
+            }
+        } else {
+            // `Map.ConstrainToBlocks`: stop flush against the wall.
+            let (mut free, mut blocked) = (back, pos);
+            for _ in 0..6 {
+                let mid = free.midpoint(blocked);
+                if inside(mid) {
+                    blocked = mid;
+                } else {
+                    free = mid;
+                }
+            }
+            pos = free;
+        }
+        vel.x *= -0.6;
+    }
+    (pos, vel)
+}
+
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_grenades(
     mut commands: Commands,
@@ -1196,6 +1232,13 @@ pub fn update_grenades(
         ),
     ) in &mut q
     {
+        // `SachelPackTurkey` is a `Projectile`: it sticks to the wall instead.
+        if g.is_added() && turkey.is_none() {
+            let (pos, vel) = launch_out_of_wall(&grid, tf.translation.truncate(), g.vel);
+            tf.translation.x = pos.x;
+            tf.translation.y = pos.y;
+            g.vel = vel;
+        }
         if snake_holo_tag.is_some() {
             super::bros::snake::step_holo_grenade(
                 &mut commands,

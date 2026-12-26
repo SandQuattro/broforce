@@ -717,6 +717,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
             ctx.player.jump_hold = 0.0;
             ctx.player.grounded = false;
             ctx.player.ducking = false;
+            ctx.player.on_ladder = false;
             ctx.player.vel.x = 0.0;
             if on_ground {
                 ctx.player.vel.y = GROUND_SPECIAL_VY;

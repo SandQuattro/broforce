@@ -35,8 +35,10 @@ use crate::vfx::VfxEvent;
 use super::super::movement::raycast_solid_terrain;
 use super::super::specials::Grenade;
 use super::super::{
-    Bullet, Explosion, Player, PlayerFeedback, PlayerSprites, Z_BULLET, emit_sfx, emit_vfx,
+    ActiveSpecialBuffs, Bullet, Explosion, Player, PlayerFeedback, PlayerSprites, Z_BULLET,
+    emit_sfx, emit_vfx,
 };
+use super::{BodyLook, BroCtx, Motion, punch};
 
 /// `McBrover.UseFire` / `UseSpecial`: spawn offset from feet `(X + 6*dir, Y + 6.5)`.
 pub(crate) const SPAWN_OFFSET_X: f32 = 6.0;
@@ -626,4 +628,36 @@ pub(crate) fn step_turkey_grenade(
         }
         commands.entity(entity).try_despawn();
     }
+}
+
+/// Starts MacBrover's shared `BroBase` punch melee (`McBrover` prefab
+/// `meleeType = Punch`).
+pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
+    punch::start_punch(ctx, &punch::DEFAULT_PUNCH);
+    true
+}
+
+/// Steps the punch melee, cancelling on wall drag.
+pub(crate) fn tick_melee(ctx: &mut BroCtx) {
+    if ctx.player.wall_dir != 0
+        && let Some(b) = ctx.fb.buffs.as_deref_mut()
+        && b.punch.active
+    {
+        punch::cancel_punch(b);
+    }
+    punch::tick_punch(ctx, &punch::DEFAULT_PUNCH);
+}
+
+/// Applies the punch lunge while the melee runs.
+pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
+    punch::punch_movement(ctx, run_speed);
+    Motion::default()
+}
+
+/// Body sprite override: punch melee (`row 8`, cols `25..`).
+pub(crate) fn body_look(b: &ActiveSpecialBuffs) -> Option<BodyLook> {
+    b.punch.active.then(|| BodyLook {
+        sheet: None,
+        cell: punch::punch_cell(b),
+    })
 }

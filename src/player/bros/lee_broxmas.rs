@@ -402,6 +402,8 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
     }
 
     if finished {
+        // `AnimateSpecial4Frame` ends in `ActionState.Jumping`.
+        ctx.player.on_ladder = false;
         ctx.player.special_ammo = ctx.player.special_ammo.saturating_sub(1);
         ctx.player.using_special = false;
         ctx.player.special_thrown = false;

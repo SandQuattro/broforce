@@ -330,11 +330,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
         .buffs
         .as_deref()
         .is_some_and(|b| b.rambro_knife_active);
-    if ctx.player.special_ammo == 0
-        || knife_busy
-        || ctx.player.on_ladder
-        || ctx.player.wall_dir != 0
-    {
+    if ctx.player.special_ammo == 0 || knife_busy || ctx.player.wall_dir != 0 {
         ctx.player.using_special = false;
         ctx.player.special_thrown = false;
         return true;

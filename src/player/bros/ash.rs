@@ -463,7 +463,8 @@ pub(crate) fn tick_chainsaw_melee(
                 if b.ash_melee_frame == 5 {
                     b.ash_melee_counter -= 0.166;
                 }
-                if b.ash_melee_frame >= 4 && !b.ash_melee_jump_struck {
+                // A ladder skips `RunMelee`, so the falling slam never lands there.
+                if b.ash_melee_frame >= 4 && !b.ash_melee_jump_struck && !player.on_ladder {
                     b.ash_melee_jump_struck = true;
                     hit_air = true;
                 }
@@ -485,7 +486,11 @@ pub(crate) fn tick_chainsaw_melee(
                     }
                 }
             }
-            if !b.ash_melee_air && b.ash_melee_frame == 5 && b.ash_melee_hit_timer <= 0.0 {
+            if (!b.ash_melee_air || (player.on_ladder && !b.ash_melee_jump_struck))
+                && b.ash_melee_frame == 5
+                && b.ash_melee_hit_timer <= 0.0
+            {
+                b.ash_melee_jump_struck = true;
                 b.ash_melee_hit_timer = 0.10;
                 hit_ground = true;
             }

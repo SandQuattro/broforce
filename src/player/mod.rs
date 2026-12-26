@@ -66,9 +66,11 @@ const WALL_CLIMB_BOOST_RATE: f32 = 0.02;
 const WALL_CLIMB_HOLD_RATE: f32 = 0.0222;
 const MAX_DT: f32 = 0.0334; // TestVanDammeAnim.SetDeltaTime
 const SPECIAL_FRAME_RATE: f32 = 0.0334; // AnimateSpecial (new throwing frames)
-const MELEE_DURATION: f32 = 0.20; // 6 frames of row 10 @ 0.0333s
+// Indiana's pickaxe swing (`IndianaBrones.AnimateMelee`). It hits on frame 3,
+// 0.2 s in, when `MELEE_STRIKE_AT` is left on the timer.
+const MELEE_DURATION: f32 = 0.3333;
 const MELEE_COOLDOWN: f32 = 0.26;
-const MELEE_STRIKE_AT: f32 = 0.14;
+const MELEE_STRIKE_AT: f32 = 0.1333;
 const GRENADE_HALF: Vec2 = Vec2::new(4.0, 4.0);
 const GRENADE_LIFE: f32 = 1.8;
 
