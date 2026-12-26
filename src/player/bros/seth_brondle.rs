@@ -9,7 +9,9 @@
 //!   - `WallDrag` setter (`:75-91`): wall cling ends hover and resets `hasHovered`
 //!   - `StartFiring` (`:102-106`): primes `fireCounter = fireRate` for immediate spit
 //!   - `CanCheckClimbAlongCeiling` (`:109-112`): `checkCeilingForHangRadius = 6`
-//!     around `(X, Y + headHeight)` (`headHeight = 15`), `-2` while rising
+//!     around `(X, Y + headHeight)` (`headHeight = 15`), `-2` while rising; the
+//!     hang itself is `TestVanDammeAnim.HitCeiling`, `RunHanging`,
+//!     `CheckClimbAlongCeiling`, and `RunCheckHanging`
 //!   - `AnimateHanging` (`:114-118`) & `StopLeftRightInputFromHanging` (`:120-124`):
 //!     hides gun while hanging and tracks idle hang duration (`> 0.2 s` drops slime down)
 //!   - `FireWeapon` (`:126-146`): muzzle `(X + dir * ((hover ? 8 : 7) + (duck ? 3 : 0)),
@@ -63,8 +65,10 @@
 //!   applied directly on impact as `5` primary + `2` second-cell damage)
 
 use bevy::prelude::*;
+use bevy::sprite::Anchor;
 
 use crate::audio::{Sfx, emit_sfx};
+use crate::input::PlayerInput;
 use crate::level::LevelData;
 use crate::parallax::TILE;
 use crate::terrain::{
@@ -74,11 +78,14 @@ use crate::terrain::{
 };
 use crate::vfx::{VfxEvent, emit_vfx};
 
-use super::super::movement::{body_frame_with_flags, wall_climb_frame, wall_drag_frame};
+use super::super::movement::{
+    body_frame_with_flags, solid_above, wall_climb_frame, wall_drag_frame,
+};
 use super::super::specials::TeleportFx;
 use super::super::weapons::spawn_primary_shot;
 use super::super::{
-    Action, ActiveSpecialBuffs, BODY_SIZE, BULLET_ANIM_RATE, Bullet, Player, TERRAIN_HALF, Z_BULLET,
+    Action, ActiveSpecialBuffs, BODY_SIZE, BULLET_ANIM_RATE, Bullet, GRAVITY, Player, TERRAIN_HALF,
+    Z_BULLET,
 };
 use super::{BodyLook, BroCtx, GunLook, Motion, ShotOutcome, spawn_strike};
 
@@ -115,9 +122,29 @@ const AIR_JUMP_DELAY: f32 = 0.05;
 /// `BrondleFly` prefab `checkCeilingForHangRadius = 6`, `headHeight = 15`.
 const CEILING_HANG_RADIUS: f32 = 6.0;
 const HEAD_HEIGHT: f32 = 15.0;
-/// `BrondleFly.cs:132` idle ceiling-hang threshold before slime drops downward.
-const HANG_STILL_DROP_TIME: f32 = 0.2;
-const HANG_RELEASE_COOLDOWN: f32 = 0.15;
+/// `RunHanging`: Up or Jump presses the hero against the ceiling.
+const HANG_PRESS_VY: f32 = 20.0;
+/// `RunHanging`: `hangGrace` that Up or Jump leaves behind.
+const HANG_PRESS_GRACE: f32 = 0.1;
+/// `hangGraceTime`: time to reach the ceiling beyond the lower edge of a wall.
+const HANG_GRACE: f32 = 0.3;
+/// `RunCheckHanging`: rise to that ceiling and slowest fall beside it.
+const HANG_REACH_VY: f32 = 150.0;
+const HANG_REACH_MAX_FALL: f32 = -50.0;
+/// `BrondleFly.cs:132`: a hanging Seth spits forward this long after he has held
+/// a direction and drops the slime otherwise.
+const HANG_AIM_TIME: f32 = 0.2;
+
+/// `FireWeapon` spits 1 px lower. One more px makes up for the head of the port,
+/// which is 1 px lower than `HEAD_HEIGHT`, and one keeps the box of the slime,
+/// which was a ray, clear of the ceiling.
+const HANG_MUZZLE_DROP: f32 = 3.0;
+
+/// Movement without gravity.
+const FLOAT: Motion = Motion {
+    gravity: 0.0,
+    max_fall: 1.0,
+};
 
 /// `BrondleFly.cs:130-133` & `SlimeDrop` prefab constants.
 const SLIME_BASE_SPEED: f32 = 180.0; // 150 * 1.2
@@ -168,14 +195,20 @@ pub struct SethBrondleState {
     pub mouth_time: f32,
     pub bloody: bool,
     pub hanging: bool,
-    pub hang_time: f32,
+    /// `wasHangingMoving`.
+    pub crawling: bool,
+    /// `hangGrace`.
+    pub hang_grace: f32,
+    /// Time left of [`HANG_AIM_TIME`].
+    pub hang_aim: f32,
     pub blink_cooldown: f32,
     pub camera_from: Vec2,
     pub camera_lerp: f32,
     pub(crate) mouth_frame: i32,
     pub(crate) mouth_counter: f32,
     pub(crate) jump_cooldown: f32,
-    pub(crate) hang_cooldown: f32,
+    /// Side of the wall that he pushes against (`constrainedLeft`, `constrainedRight`).
+    pub(crate) wall_side: i32,
     pub(crate) was_grounded: bool,
     pub(crate) was_coyote: bool,
     pub(crate) was_wall_dir: i32,
@@ -194,14 +227,16 @@ impl Default for SethBrondleState {
             mouth_time: 0.0,
             bloody: false,
             hanging: false,
-            hang_time: 0.0,
+            crawling: false,
+            hang_grace: 0.0,
+            hang_aim: 0.0,
             blink_cooldown: 0.0,
             camera_from: Vec2::ZERO,
             camera_lerp: 1.0,
             mouth_frame: 0,
             mouth_counter: 0.0,
             jump_cooldown: 0.0,
-            hang_cooldown: 0.0,
+            wall_side: 0,
             was_grounded: false,
             was_coyote: false,
             was_wall_dir: 0,
@@ -317,34 +352,116 @@ pub fn find_open_spot(grid: &TerrainGrid, target: Vec2, dir: Vec2) -> Option<Vec
     }
 }
 
-/// Returns the ceiling bottom Y if a solid ceiling sits within `radius` px of
-/// Seth's head `(feet.x, feet.y + HEAD_HEIGHT)` (`BrondleFly.CanCheckClimbAlongCeiling`,
-/// `BrondleFly.cs:109-112`).
-fn ceiling_bottom_within(grid: &TerrainGrid, feet: Vec2, radius: f32) -> Option<f32> {
-    if grid.width == 0 || grid.height == 0 {
-        return None;
+/// `BrondleFly.CanCheckClimbAlongCeiling`: solid ground touches the head.
+fn can_hang(ctx: &BroCtx) -> bool {
+    let radius = CEILING_HANG_RADIUS - if ctx.player.vel.y > 0.0 { 2.0 } else { 0.0 };
+    let head = ctx.pos + Vec2::new(0.0, HEAD_HEIGHT);
+    let cell = |v: f32| ((v + TILE * 0.5) / TILE).floor() as i32;
+    let touches = |col: i32, row: i32| {
+        let center = Vec2::new(col as f32, row as f32) * TILE;
+        let gap = ((head - center).abs() - TILE * 0.5).max(Vec2::ZERO);
+        ctx.grid.is_solid(col, row) && gap.length() <= radius
+    };
+    !ctx.player.using_special
+        && ctx.input.move_y >= 0.0
+        && (cell(head.y - radius)..=cell(head.y + radius))
+            .any(|row| (cell(head.x - radius)..=cell(head.x + radius)).any(|col| touches(col, row)))
+}
+
+/// Whether the ground above starts less than `reach` over the chest, `dx` aside.
+fn ceiling_above(ctx: &BroCtx, dx: f32, reach: f32) -> bool {
+    solid_above(ctx.grid, ctx.pos + Vec2::new(dx, 5.0), reach)
+}
+
+/// `TestVanDammeAnim.HitCeiling`: Up or Jump grabs the ceiling, and so does a
+/// hero who has just swung off a wall.
+pub(crate) fn hit_ceiling(b: &mut ActiveSpecialBuffs, player: &Player, input: &PlayerInput) {
+    let st = &mut b.seth_brondle;
+    let up = input.move_y > 0.0 || input.jump_held;
+    if st.hang_grace > 0.0 || (up && input.move_y >= 0.0 && !player.using_special) {
+        st.hanging = true;
+        st.hovering = false;
+        st.hover_time = 0.0;
+        st.hovered = false;
     }
-    let min_bottom = feet.y + TERRAIN_HALF.y * 2.0 - 2.0;
-    let max_bottom = feet.y + HEAD_HEIGHT + radius;
-    let r0 = (((min_bottom + TILE * 0.5) / TILE).floor() as i32).max(0);
-    let r1 = (((max_bottom + TILE * 0.5) / TILE).ceil() as i32).min(grid.height as i32 - 1);
-    let mut best: Option<f32> = None;
-    for dx in [-4.0_f32, 0.0, 4.0] {
-        let col = ((feet.x + dx + TILE * 0.5) / TILE).floor() as i32;
-        if col < 0 || col >= grid.width as i32 {
-            continue;
-        }
-        for row in r0..=r1 {
-            if grid.is_solid(col, row) {
-                let bottom = row as f32 * TILE - TILE * 0.5;
-                if bottom >= min_bottom && bottom <= max_bottom {
-                    best = Some(best.map_or(bottom, |b| b.min(bottom)));
-                    break;
-                }
-            }
+}
+
+/// `TestVanDammeAnim.RunHanging`. Returns `false` when Seth lets go.
+fn run_hanging(ctx: &mut BroCtx, st: &mut SethBrondleState, run_speed: f32) -> bool {
+    let up = ctx.input.move_y > 0.0 || ctx.input.jump_held;
+    // `StopLeftRightInputFromHanging`.
+    let crawls = ctx.input.move_x != 0.0 && !ctx.input.fire_held;
+    let player = &mut *ctx.player;
+    player.jump_hold = 0.0;
+    player.vel.y = if up { HANG_PRESS_VY } else { 0.0 };
+    let pull = match player.frame.rem_euclid(6) {
+        0 => 0.0,
+        1 => 0.8,
+        _ => 0.6,
+    };
+    let drag = if crawls { 8.0 } else { 17.0 };
+    player.vel.x =
+        player.vel.x.clamp(-pull * run_speed, pull * run_speed) * (1.0 - drag * ctx.t).max(0.0);
+    // `AnimateHanging`.
+    player.frame_rate = if crawls { 0.0667 } else { 0.045 };
+    if st.crawling && !crawls {
+        player.frame = 0;
+        player.frame_counter = 0.0;
+    }
+    st.crawling = crawls;
+    if up {
+        st.hang_grace = HANG_PRESS_GRACE;
+    }
+    if !can_hang(ctx) {
+        st.hang_grace = 0.0;
+        return false;
+    }
+    ceiling_above(ctx, 4.0, HEAD_HEIGHT) || ceiling_above(ctx, -4.0, HEAD_HEIGHT)
+}
+
+/// `AnimateHanging` calls `SetSpriteOffset(0, -2)`; one more px makes up for the
+/// head of the port, which is 1 px lower than [`HEAD_HEIGHT`].
+pub fn lower_hanging_body(
+    buffs: Res<ActiveSpecialBuffs>,
+    mut bodies: Query<&mut Anchor, With<Player>>,
+) {
+    let lower = if buffs.seth_brondle.hanging { 3.0 } else { 0.0 };
+    for mut anchor in &mut bodies {
+        anchor.set_if_neq(Anchor(Vec2::new(0.0, lower / BODY_SIZE)));
+    }
+}
+
+/// Swings Seth round the lower edge of a wall onto the ceiling beyond it
+/// (`CheckClimbAlongCeiling`, `RunCheckHanging`). Returns `true` while he rises.
+fn reach_ceiling(ctx: &mut BroCtx, st: &mut SethBrondleState, left_wall: bool) -> bool {
+    let dir = ctx.input.move_x;
+    if left_wall && can_hang(ctx) {
+        let up = ctx.input.move_y > 0.0 || ctx.input.jump_held;
+        let side = dir * (TERRAIN_HALF.x + 4.0);
+        if up && ceiling_above(ctx, 0.0, HEAD_HEIGHT + 16.0) {
+            st.hang_grace = HANG_GRACE * 1.33;
+            ctx.player.vel.y = 50.0;
+        } else if dir != 0.0 && ceiling_above(ctx, side, HEAD_HEIGHT + 14.0) {
+            st.hang_grace = HANG_GRACE;
+            let low = ceiling_above(ctx, side, HEAD_HEIGHT - 5.0);
+            ctx.player.vel.y = if low { 0.0 } else { 50.0 };
         }
     }
-    best
+    if st.hang_grace <= 0.0
+        || dir == 0.0
+        || st.wall_side != 0
+        || !can_hang(ctx)
+        || !ceiling_above(ctx, dir * (TERRAIN_HALF.x + 1.0), HEAD_HEIGHT + 5.0)
+    {
+        return false;
+    }
+    let slowest = if ceiling_above(ctx, dir * 4.0, HEAD_HEIGHT + 5.0) {
+        HANG_REACH_VY
+    } else {
+        HANG_REACH_MAX_FALL
+    };
+    ctx.player.vel.y = (ctx.player.vel.y - GRAVITY * ctx.t).max(slowest);
+    true
 }
 
 /// Blended camera follow target during Seth Brondle's `0.5 s` teleport camera lerp
@@ -385,8 +502,10 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
         if st.jump_cooldown > 0.0 {
             st.jump_cooldown = (st.jump_cooldown - ctx.t).max(0.0);
         }
-        if st.hang_cooldown > 0.0 {
-            st.hang_cooldown = (st.hang_cooldown - ctx.t).max(0.0);
+        st.hang_grace = (st.hang_grace - ctx.t).max(0.0);
+        st.hang_aim = (st.hang_aim - ctx.t).max(0.0);
+        if st.hanging && ctx.input.fire_held && ctx.input.move_x != 0.0 {
+            st.hang_aim = HANG_AIM_TIME;
         }
         if st.mouth_time > 0.0 {
             st.mouth_time = (st.mouth_time - ctx.t).max(0.0);
@@ -409,7 +528,6 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
             st.hover_time = 0.0;
             st.hovered = false;
             st.hanging = false;
-            st.hang_time = 0.0;
         }
         if ctx.player.action == Action::WallClimb {
             st.wall_climbed = (ctx.pos.y + ctx.def.knife_climb_stab_height
@@ -433,6 +551,10 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
             st.jump_cooldown = AIR_JUMP_DELAY;
         }
 
+        let push = ctx.input.move_x as i32;
+        let wall_side = i32::from(ctx.grid.wall_touching(ctx.pos, TERRAIN_HALF, push)) * push;
+        let left_wall = std::mem::replace(&mut st.wall_side, wall_side) != 0 && wall_side == 0;
+
         // `BrondleFly.WallDrag` setter (`BrondleFly.cs:75-91`): wall cling ends hover
         // and refreshes `hovered` so Seth can hover again after wall-jumping.
         if ctx.player.wall_dir != 0 {
@@ -440,7 +562,6 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
             st.hover_time = 0.0;
             st.hovered = false;
             st.hanging = false;
-            st.hang_time = 0.0;
             if ctx.player.action == Action::WallClimb {
                 // `BrondleFly.AnimateWallClimb` (`BrondleFly.cs:400-445`):
                 // 160 px/s boost on FL8 and 0.0225 s cadence for FL < 8 (!= 1).
@@ -462,64 +583,15 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
             st.hover_time = 0.0;
             st.hovered = false;
             st.hanging = false;
-            st.hang_time = 0.0;
             return Motion::default();
         }
 
-        // --- Ceiling hang (`BrondleFly.cs:109-124`, `TestVanDammeAnim.cs:7296-7348`). ---
         if st.hanging {
-            let ceiling = if ctx.player.using_special || ctx.input.move_y < 0.0 || jump_pressed {
-                None
-            } else {
-                ceiling_bottom_within(ctx.grid, ctx.pos, CEILING_HANG_RADIUS)
-            };
-            if let Some(ceiling_y) = ceiling {
-                ctx.pos.y = ceiling_y - TERRAIN_HALF.y * 2.0;
-                ctx.player.vel.y = 0.0;
-                ctx.player.jump_hold = 0.0;
-                if ctx.input.move_x != 0.0 {
-                    st.hang_time = 0.0;
-                    ctx.player.vel.x = ctx.player.vel.x.clamp(-run_speed * 0.6, run_speed * 0.6);
-                    ctx.player.facing = ctx.input.move_x.signum();
-                    ctx.player.frame_rate = 0.0667;
-                } else {
-                    st.hang_time += ctx.t;
-                    ctx.player.vel.x *= (1.0 - 17.0 * ctx.t).max(0.0);
-                    ctx.player.frame_rate = 0.045;
-                }
-                return Motion {
-                    gravity: 0.0,
-                    max_fall: 1.0,
-                };
-            }
-            // Jump or Down or ceiling end releases hang.
-            st.hanging = false;
-            st.hang_time = 0.0;
-            st.hang_cooldown = HANG_RELEASE_COOLDOWN;
-            ctx.player.vel.y = 0.0;
-            ctx.player.jump_buffer = 0.0;
-            return Motion::default();
+            st.hanging = run_hanging(ctx, st, run_speed);
+            return FLOAT;
         }
-
-        // Grab ceiling within 6 px while moving up or hovering (`BrondleFly.cs:109-112`).
-        if !ctx.player.using_special
-            && ctx.input.move_y >= 0.0
-            && st.hang_cooldown <= 0.0
-            && (ctx.player.vel.y > 0.0 || st.hovering)
-            && let Some(ceiling_y) = ceiling_bottom_within(ctx.grid, ctx.pos, CEILING_HANG_RADIUS)
-        {
-            st.hanging = true;
-            st.hang_time = 0.0;
-            st.hovering = false;
-            st.hover_time = 0.0;
-            st.hovered = false;
-            ctx.pos.y = ceiling_y - TERRAIN_HALF.y * 2.0;
-            ctx.player.vel.y = 0.0;
-            ctx.player.jump_hold = 0.0;
-            return Motion {
-                gravity: 0.0,
-                max_fall: 1.0,
-            };
+        if reach_ceiling(ctx, st, left_wall) {
+            return FLOAT;
         }
 
         // --- Hover (`BrondleFly.AirJump`, `BrondleFly.cs:454-489`). ---
@@ -566,10 +638,7 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
                 st.hover_counter -= HOVER_FRAME_RATE;
                 st.hover_frame += 1;
             }
-            return Motion {
-                gravity: 0.0,
-                max_fall: 1.0,
-            };
+            return FLOAT;
         }
 
         Motion::default()
@@ -613,8 +682,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
             let hovering = st.hovering;
             let ducking = ctx.player.ducking;
             let hanging = st.hanging;
-            let drop_down =
-                ctx.input.move_y < 0.0 || (hanging && st.hang_time > HANG_STILL_DROP_TIME);
+            let drop_down = ctx.input.move_y < 0.0 || (hanging && st.hang_aim <= 0.0);
 
             // `BrondleFly.FireWeapon` (`BrondleFly.cs:128-129`) + `TestVanDammeAnim.UseFire` (`y = Y + 8`).
             let spawn_x = ctx.pos.x
@@ -622,7 +690,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
             let spawn_y = ctx.pos.y
                 + 8.0
                 + if !hovering && !ducking { 6.0 } else { 0.0 }
-                + if hanging { -1.0 } else { 0.0 };
+                + if hanging { -HANG_MUZZLE_DROP } else { 0.0 };
 
             let r_mult = 1.0 + next_unit(ctx.rng) * 0.1; // 1.0..1.1
             let r_spread = 0.85 + next_unit(ctx.rng) * 0.3; // 0.85..1.15
@@ -1033,7 +1101,6 @@ fn execute_telefrag(ctx: &mut BroCtx, st: &mut SethBrondleState) {
         ctx.player.vel.y = 0.0;
     }
     st.hanging = false;
-    st.hang_time = 0.0;
 
     // 7) Teleport in overlay at destination + audio (`BrondleFly.cs:343-346`).
     if let Some(in_img) = ctx.sprites.extra.get(EXTRA_TELEPORT_IN).cloned() {
@@ -1085,7 +1152,6 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
         st.hovering = false;
         st.hover_time = 0.0;
         st.hanging = false;
-        st.hang_time = 0.0;
     });
     false
 }
@@ -1109,7 +1175,7 @@ pub(crate) fn body_look(b: &ActiveSpecialBuffs, player: &Player) -> Option<BodyL
     } else if player.using_special {
         (17 + player.frame.clamp(0, 7) as usize, 4)
     } else if st.hanging {
-        if player.vel.x.abs() > 5.0 {
+        if st.crawling {
             (11 + (player.frame.max(0) % 12) as usize, 3)
         } else {
             (23 + player.frame.clamp(0, 5) as usize, 3)
@@ -1127,7 +1193,7 @@ pub(crate) fn body_look(b: &ActiveSpecialBuffs, player: &Player) -> Option<BodyL
 }
 
 /// Gun sprite override (C5): hidden during knife melee, special, ladder, wall climb,
-/// and non-spitting hover/hang; swaps to `EXTRA_MOUTH_GUN` while open-mouth (`0.2 s`).
+/// hang, and non-spitting hover; swaps to `EXTRA_MOUTH_GUN` while open-mouth (`0.2 s`).
 pub(crate) fn gun_look(b: &ActiveSpecialBuffs, player: &Player) -> GunLook {
     let st = &b.seth_brondle;
     let spitting = st.mouth_time > 0.0;
@@ -1135,7 +1201,8 @@ pub(crate) fn gun_look(b: &ActiveSpecialBuffs, player: &Player) -> GunLook {
         || player.using_special
         || player.on_ladder
         || player.wall_dir != 0
-        || ((st.hovering || st.hanging) && !spitting);
+        || st.hanging
+        || (st.hovering && !spitting);
     if spitting {
         return GunLook {
             sheet: Some(EXTRA_MOUTH_GUN),
@@ -1170,7 +1237,6 @@ pub(crate) fn run_dead(ctx: &mut BroCtx) {
         st.hover_time = 0.0;
         st.hovered = false;
         st.hanging = false;
-        st.hang_time = 0.0;
         st.mouth_time = 0.0;
     });
 }

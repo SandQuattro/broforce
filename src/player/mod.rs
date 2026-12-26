@@ -165,6 +165,7 @@ pub use bros::macbrover::{SachelPackSticky, TurkeyLure};
 #[cfg(test)]
 pub use bros::rambro::RambroFragGrenade;
 pub use bros::rambro::RambroKnifeStance;
+pub use bros::seth_brondle::lower_hanging_body;
 #[cfg(test)]
 pub use bros::snake::{SnakeHoloDance, SnakeHoloGhost};
 pub use bros::tank_bro_tank::update_tankbro_tank;

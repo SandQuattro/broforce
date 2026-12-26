@@ -16,7 +16,7 @@ use crate::vfx::{
 
 use super::bros::{
     self, BroCtx, anderbro, ash, boondock, brade, brobocop, brochete, brodell, brohard, broinblack,
-    brominator, brommando, broracus, dredd, indiana, macbrover, rambro, snake,
+    brominator, brommando, broracus, dredd, indiana, macbrover, rambro, seth_brondle, snake,
 };
 use super::movement::*;
 use super::specials::execute_special_release;
@@ -199,6 +199,10 @@ pub fn update_player(
         input.move_x = 0.0;
         input.move_y = 0.0;
     }
+    if input.fire_held && fb.buffs.as_deref().is_some_and(|b| b.seth_brondle.hanging) {
+        // `StopLeftRightInputFromHanging`.
+        input.move_x = 0.0;
+    }
     if remote_steering {
         input.fire_held = false;
         input.fire_just_pressed = false;
@@ -214,7 +218,7 @@ pub fn update_player(
             anderbro::start_airdash(&mut player, &mut fb, &input);
         }
         if let Some(b) = fb.buffs.as_deref_mut()
-            && b.sprint.steer(&player, &input, t)
+            && b.sprint.steer(&player, &input, b.seth_brondle.hanging, t)
         {
             emit_sfx(&mut fb.sfx, Sfx::BroDash);
             emit_vfx(&mut fb.vfx, dash_dust(pos, player.vel.x, player.facing));
@@ -1135,6 +1139,11 @@ pub fn update_player(
             // Head bonk on ceiling stops upward velocity and jump-hold boost immediately.
             player.vel.y = 0.0;
             player.jump_hold = 0.0;
+            if def.id == 38
+                && let Some(b) = fb.buffs.as_deref_mut()
+            {
+                seth_brondle::hit_ceiling(b, &player, &input);
+            }
         }
 
         let fall_speed = -player.vel.y;

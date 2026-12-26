@@ -398,8 +398,14 @@ impl Sprint {
 
     /// Reads the button and the taps (`CheckDashing`, `CalculateMovement`).
     /// Returns `true` when a dash starts.
-    pub(super) fn steer(&mut self, player: &Player, input: &PlayerInput, t: f32) -> bool {
-        let airborne = !player.grounded && !player.on_ladder;
+    pub(super) fn steer(
+        &mut self,
+        player: &Player,
+        input: &PlayerInput,
+        hanging: bool,
+        t: f32,
+    ) -> bool {
+        let airborne = !player.grounded && !player.on_ladder && !hanging;
         let [left, right] = [input.move_x < 0.0, input.move_x > 0.0];
         let mut starts = false;
 
@@ -534,7 +540,7 @@ fn flip_direction(
 
 /// Whether a solid cell starts less than `dist` above `from`. The cell that
 /// contains `from` does not count, as in `Physics.Raycast`.
-fn solid_above(grid: &TerrainGrid, from: Vec2, dist: f32) -> bool {
+pub(super) fn solid_above(grid: &TerrainGrid, from: Vec2, dist: f32) -> bool {
     let col = cell_of(from.x);
     let top = from.y + dist;
     (cell_of(from.y) + 1..)

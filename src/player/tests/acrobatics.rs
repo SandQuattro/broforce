@@ -112,7 +112,7 @@ pub(super) fn body_cell(app: &mut App) -> (usize, usize) {
     )
 }
 
-fn gun_visible(app: &mut App) -> bool {
+pub(super) fn gun_visible(app: &mut App) -> bool {
     let mut q = app
         .world_mut()
         .query_filtered::<&Visibility, With<GunVisual>>();
