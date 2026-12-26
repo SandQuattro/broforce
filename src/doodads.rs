@@ -14,6 +14,7 @@ use bevy::prelude::*;
 use crate::assets::HudSprites;
 use crate::assets::{L1TerrainSprites, read_rgba_file, rgba_to_image};
 use crate::audio::{Sfx, emit_sfx};
+use crate::bone_worm::bury_bone_worm;
 use crate::boomer::{self, Bursting, Wobble};
 use crate::cutscene::{CutsceneQueue, CutsceneState, SeenIntros};
 use crate::extraction::ExtractionState;
@@ -128,6 +129,12 @@ pub struct DoodadSprites {
     pub hell_brute: Handle<Image>,
     pub hell_brute_gun: Handle<Image>,
     pub lost_soul: Handle<Image>,
+    pub flame_worm_head: Handle<Image>,
+    pub flame_worm: Handle<Image>,
+    pub bone_worm_head: Handle<Image>,
+    /// By the heat, and the destroyed one.
+    pub bone_worm: [Handle<Image>; 5],
+    pub worm_fireball: Handle<Image>,
     pub vomit: Handle<Image>,
     pub maggot: Handle<Image>,
     pub maggot_small: Handle<Image>,
@@ -212,6 +219,12 @@ impl DoodadSprites {
             hell_brute: load("biomes/enemies/hell_brute.rgba", images),
             hell_brute_gun: load("biomes/enemies/hell_brute_gun.rgba", images),
             lost_soul: load("biomes/enemies/hell_lost_soul.rgba", images),
+            flame_worm_head: load("biomes/enemies/flame_worm_head.rgba", images),
+            flame_worm: load("biomes/enemies/flame_worm.rgba", images),
+            bone_worm_head: load("biomes/enemies/bone_worm_head.rgba", images),
+            bone_worm: ["", "_1", "_2", "_3", "_destroyed"]
+                .map(|look| load(&format!("biomes/enemies/bone_worm{look}.rgba"), images)),
+            worm_fireball: load("biomes/enemies/worm_fireball.rgba", images),
             vomit: load("biomes/enemies/vomit.rgba", images),
             maggot: load("biomes/enemies/maggot.rgba", images),
             maggot_small: load("biomes/enemies/maggot_small.rgba", images),
@@ -1180,7 +1193,7 @@ pub fn spawn_doodads(
                 let gy = ground_top_at(grid, pos);
                 spawn_mook_entity(commands, sprites, Vec2::new(pos.x, gy), kind, false, false);
             }
-            // `HellEnemy`; the bone worms (7 and 12) are not ported yet.
+            // `HellEnemy`; the worms (7) wait unseen for the call of Satan.
             74 => {
                 // `Mook.Start` looks 32 px down; those who start higher fall.
                 let ground = ground_top_at(grid, pos);
@@ -1199,6 +1212,10 @@ pub fn spawn_doodads(
                     6 => MookKind::HellBigGuy,
                     8 | 9 => MookKind::LostSoul,
                     10 => MookKind::SoulCatcher,
+                    12 => {
+                        bury_bone_worm(commands, sprites, Vec2::new(pos.x, ground));
+                        continue;
+                    }
                     _ => continue,
                 };
                 let mook = spawn_mook_entity(commands, sprites, feet, kind, false, false);

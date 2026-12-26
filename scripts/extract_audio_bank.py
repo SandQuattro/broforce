@@ -268,6 +268,25 @@ EXTRA_BANKS: dict[str, list[str]] = {
     "WORLD_LOST_SOUL_CHARGE": [f"Lost Soul Charge{i}" for i in (1, 2, 5, 3)],
     "WORLD_LOST_SOUL_PANIC": [f"Lost Soul Panic Scream{i}" for i in (1, 2, 3)],
     "WORLD_LOST_SOUL_DEATH": ["Lost Soul Huh4", "Lost Soul Huh5"],
+    # `SoundHolder AlienSandWorm` of the bone worms: `powerUp`, `greeting`,
+    # `panic`, `attack2Sounds`, `attack3Sounds`, `chokeSounds`,
+    # `dismemberSounds`, and `deathSounds`.
+    "WORLD_WORM_RISE": ["BF_BoneWurm_RiseFromBelow"],
+    "WORLD_WORM_GREET": ["Boss Alien Greet"],
+    "WORLD_WORM_PANIC": ["Boss Alien Death Scream5_Short"],
+    "WORLD_WORM_SPIT": [f"Alien Spit Trap{i}" for i in (2, 3, 4, 1)],
+    "WORLD_WORM_VOMIT": [f"Melter_Suction{i}" for i in range(1, 6)],
+    "WORLD_WORM_VOMIT_ROAR": [f"Boss Alien long roar Vomit Loop{i}" for i in (1, 2)],
+    "WORLD_WORM_CRACK": [
+        "Foot_GoopSlime3_Walk10 Soft",
+        "Foot_GoopSlime3_Walk11 Soft",
+        "Foot_GoopSlime3_Walk27 Soft",
+        "Decapitation1_Crack",
+        "Decapitation2_Crack",
+        "Squish_Blood_Flesh02",
+        "Squish_Blood_Flesh01",
+    ],
+    "WORLD_WORM_DEATH": [f"Boss Alien Death Scream{i}" for i in range(1, 5)],
     "WORLD_MAGGOT_SQUISH": ["Squish_WetSlimeHit1", "Squish_WetSlimeHit2"],
     # `SoundHolder Slime`: `attack3Sounds`.
     "WORLD_VOMIT_SPLAT": [

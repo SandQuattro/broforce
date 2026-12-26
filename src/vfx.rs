@@ -233,6 +233,19 @@ pub fn update_hitstop(time: Res<Time>, mut hs: ResMut<HitStop>) {
     }
 }
 
+/// Registers the messages of a blast. They do not age in the freeze that the
+/// blast causes, so whoever stands still then can read them afterwards.
+pub fn keep_blasts<M: Message>(app: &mut App) {
+    app.init_resource::<Messages<M>>();
+    app.add_systems(First, age_blasts::<M>);
+}
+
+fn age_blasts<M: Message>(hitstop: Res<HitStop>, mut blasts: ResMut<Messages<M>>) {
+    if !hitstop.active() {
+        blasts.update();
+    }
+}
+
 pub use platformer_core::camera::CameraShake;
 
 /// Fullscreen space-warp post-process uniform attached to `Camera2d`.
@@ -634,6 +647,15 @@ pub enum VfxEvent {
     BackFlame {
         pos: Vec2,
     },
+    /// The same before the neck of a bone worm.
+    ThroatFlame {
+        pos: Vec2,
+    },
+    /// The head of a bone worm flies apart around its joint.
+    WormHead {
+        pos: Vec2,
+        angle: f32,
+    },
     /// The flash of `EffectsController.CreateSlimeExplosionSmall`.
     SlimePop {
         pos: Vec2,
@@ -895,7 +917,10 @@ pub fn spawn_vfx(
     for &ev in reader.read() {
         match ev {
             // `gore::spawn_gore`.
-            VfxEvent::Gibs { .. } | VfxEvent::Blood { .. } | VfxEvent::BloodGush { .. } => {}
+            VfxEvent::Gibs { .. }
+            | VfxEvent::Blood { .. }
+            | VfxEvent::BloodGush { .. }
+            | VfxEvent::WormHead { .. } => {}
             VfxEvent::DistortionRing { pos } => {
                 if let Some(dist) = distortion.as_deref_mut() {
                     dist.spawn_blast_wobble(pos);
@@ -2036,18 +2061,22 @@ pub fn spawn_vfx(
                     GridSheet { cols: 4 },
                 ));
             }
-            VfxEvent::BackFlame { pos } => {
+            VfxEvent::BackFlame { pos } | VfxEvent::ThroatFlame { pos } => {
                 // `FlameBGParticles1` to `4`: 16×16, 16 frames in the life of the
                 // particle, which rises from rest at 35 px/s².
                 let look = ((next_unit(&mut rng) * 4.0) as usize).min(3);
                 let life = 0.5 + 0.2 * next_unit(&mut rng);
+                let z = match ev {
+                    VfxEvent::ThroatFlame { .. } => crate::flame_worm::Z_WORM + 0.2,
+                    _ => Z_BACK_FLAME,
+                };
                 commands.spawn((
                     Sprite {
                         image: sprites.back_flames[look].clone(),
                         rect: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
                         ..default()
                     },
-                    Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, Z_BACK_FLAME - Z_VFX)),
+                    Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, z - Z_VFX)),
                     AnimatedVfx {
                         frame_w: 16.0,
                         frame_h: 16.0,

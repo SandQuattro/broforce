@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 
 use crate::assets::gib_prefabs::{
-    FACE_HUGGER_GIBS, GibPart, HEAVY_GIBS, SOLDIER_GIBS, XENOMORPH_GIBS,
+    FACE_HUGGER_GIBS, GibPart, HEAVY_GIBS, SOLDIER_GIBS, WORM_HEAD_GIBS, XENOMORPH_GIBS,
 };
 use crate::audio::{Sfx, emit_sfx};
 use crate::boomer::Bursting;
@@ -360,30 +360,56 @@ impl Butcher<'_, '_, '_> {
             let place = Vec2::from(part.sprite.at);
             let strength = 0.8 + 0.4 * Vec2::new(self.unit(), self.unit());
             let vel = place / 16.0 * force * strength + throw;
-            let life = (2.0 + self.unit()) * 2.0;
-            let spin = -vel.x.signum() * (200.0 + 300.0 * self.unit()).to_radians();
-            let [left, top, width, height] = part.sprite.rect;
-            let z = self.depth(Z_PART);
-            self.commands.spawn((
-                FlyingPart {
-                    part,
-                    kind,
-                    vel,
-                    spin,
-                    age: 0.0,
-                    life,
-                    whole_life: life,
-                    bled_at: feet + place,
-                },
-                Sprite {
-                    image: sheet.clone(),
-                    rect: Some(Rect::new(left, top, left + width, top + height)),
-                    custom_size: Some(Vec2::new(width, height)),
-                    ..default()
-                },
-                Transform::from_translation((feet + place).extend(z)),
-            ));
+            self.throw_part(sheet, kind, part, (feet + place, 0.0), vel, false);
         }
+    }
+
+    /// `GibHolder.ExplodeFromPoint`: the parts of the head of a bone worm, whose
+    /// sheet lies upside down.
+    fn behead(&mut self, sheet: &Handle<Image>, joint: Vec2, angle: f32) {
+        for part in &WORM_HEAD_GIBS {
+            let place = Vec2::from_angle(angle).rotate(part.sprite.at.into());
+            let reach = Vec2::splat(200.0);
+            let vel = (place.normalize_or_zero() * 300.0).clamp(-reach, reach);
+            let vel = vel + Vec2::new(30.0, 150.0);
+            let place = (joint + place, angle);
+            self.throw_part(sheet, MookKind::Undead, part, place, vel, true);
+        }
+    }
+
+    fn throw_part(
+        &mut self,
+        sheet: &Handle<Image>,
+        kind: MookKind,
+        part: &'static GibPart,
+        (at, angle): (Vec2, f32),
+        vel: Vec2,
+        flip_y: bool,
+    ) {
+        let life = (2.0 + self.unit()) * 2.0;
+        let spin = -vel.x.signum() * (200.0 + 300.0 * self.unit()).to_radians();
+        let [left, top, width, height] = part.sprite.rect;
+        let z = self.depth(Z_PART);
+        let fly = FlyingPart {
+            part,
+            kind,
+            vel,
+            spin,
+            age: 0.0,
+            life,
+            whole_life: life,
+            bled_at: at,
+        };
+        let sprite = Sprite {
+            image: sheet.clone(),
+            rect: Some(Rect::new(left, top, left + width, top + height)),
+            custom_size: Some(Vec2::new(width, height)),
+            flip_y,
+            ..default()
+        };
+        let tf =
+            Transform::from_translation(at.extend(z)).with_rotation(Quat::from_rotation_z(angle));
+        self.commands.spawn((fly, sprite, tf));
     }
 }
 
@@ -421,6 +447,9 @@ pub fn spawn_gore(
                 vel,
             } => butcher.splash(kind, pos, count, force, vel),
             VfxEvent::BloodGush { kind, pos, vel } => butcher.gush(kind, pos, vel),
+            VfxEvent::WormHead { pos, angle } => {
+                butcher.behead(&bodies.bone_worm_head, pos, angle);
+            }
             _ => {}
         }
     }

@@ -115,6 +115,8 @@ pub struct LostSoul {
     greeting: Option<f32>,
     dive: Option<Dive>,
     lying: f32,
+    /// `forcedFlyingVelocity` and `forcedFlyingInDirectionTime`.
+    flight: Option<(Vec2, f32)>,
     /// Time of the frames, and up to the next flame.
     anim: f32,
     flame: f32,
@@ -155,8 +157,18 @@ impl LostSoul {
             greeting: None,
             dive: None,
             lying: 0.0,
+            flight: None,
             anim: 0.0,
             flame: 0.0,
+        }
+    }
+
+    /// `FlyInDirection` out of the mouth of a bone worm. He dives after that.
+    pub fn spat(hp: i32, vel: Vec2) -> Self {
+        Self {
+            flies: true,
+            flight: Some((vel, 0.5)),
+            ..Self::new(hp, true)
         }
     }
 
@@ -166,6 +178,7 @@ impl LostSoul {
     }
 
     fn fall(&mut self) {
+        self.flight = None;
         self.flies = false;
         self.dive = None;
     }
@@ -411,7 +424,19 @@ pub fn fly_souls(
                 mook.vel.y = TAKE_OFF_SPEED;
             }
         }
-        if is_dancing || soul.dive.is_some() {
+        if let Some((_, left)) = &mut soul.flight {
+            *left -= dt;
+            if *left <= 0.0 {
+                // `ForceStartDiving`.
+                soul.flight = None;
+                soul.prey = hero.unwrap_or(soul.prey);
+                soul.dive(feet, if hard { HARD_DIVE_SPEED } else { DIVE_SPEED });
+                if let Some(dive) = &mut soul.dive {
+                    dive.delay = 0.0;
+                }
+                emit_sfx(&mut sfx, Sfx::LostSoulCharge);
+            }
+        } else if is_dancing || soul.dive.is_some() {
             // He does not think.
         } else if soul.mood == Mood::Alerted {
             // `LostSoulAI.PrepareToDive`.
@@ -470,6 +495,8 @@ pub fn fly_souls(
                 dives = true;
                 mook.vel = dive.fly(feet, hero, dt);
             }
+        } else if let Some((vel, _)) = soul.flight {
+            mook.vel = vel;
         } else if soul.flies {
             let speed = match soul.mood {
                 Mood::Alerted => SPEED * ALERTED,
