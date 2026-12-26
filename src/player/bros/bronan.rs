@@ -223,8 +223,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         })
         .unwrap_or((true, false, true));
 
-    let can_fire = !ctx.player.on_ladder
-        && ctx.player.wall_dir == 0
+    let can_fire = ctx.player.wall_dir == 0
         && !ctx.player.using_special
         && slam_idle
         && !smash_active

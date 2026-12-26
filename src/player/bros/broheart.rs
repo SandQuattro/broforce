@@ -219,8 +219,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         .buffs
         .as_deref()
         .is_some_and(|b| b.broheart.throwing_sword);
-    let can_fire =
-        !ctx.player.on_ladder && ctx.player.wall_dir == 0 && !ctx.player.using_special && !throwing;
+    let can_fire = ctx.player.wall_dir == 0 && !ctx.player.using_special && !throwing;
     let fire = can_fire && ctx.input.fire_held;
 
     let mut trigger_start_firing: Option<bool> = None;

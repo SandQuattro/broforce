@@ -505,7 +505,6 @@ pub fn update_boondock_companions(
 
     let lead_pos = ptf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
     let lead_firing = env.input.as_deref().is_some_and(|i| i.fire_held)
-        && !player.on_ladder
         && player.wall_dir == 0
         && !player.using_special;
 

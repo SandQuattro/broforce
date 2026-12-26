@@ -382,7 +382,6 @@ pub fn update_player(
     // `TestVanDammeAnim.UseFire`: pressing Fire cancels BroBase knife/kick melee immediately.
     if bros::uses_knife(def.id)
         && input.fire_held
-        && !player.on_ladder
         && player.wall_dir == 0
         && !player.using_special
         && let Some(b) = fb.buffs.as_deref_mut()
@@ -392,7 +391,6 @@ pub fn update_player(
     }
     if def.id == 3
         && input.fire_held
-        && !player.on_ladder
         && player.wall_dir == 0
         && !player.using_special
         && let Some(b) = fb.buffs.as_deref_mut()
@@ -402,7 +400,6 @@ pub fn update_player(
     }
     if matches!(def.id, 4 | 15)
         && input.fire_held
-        && !player.on_ladder
         && player.wall_dir == 0
         && !player.using_special
         && let Some(b) = fb.buffs.as_deref_mut()
@@ -412,7 +409,6 @@ pub fn update_player(
     }
     if def.id == 9
         && input.fire_held
-        && !player.on_ladder
         && player.wall_dir == 0
         && !player.using_special
         && let Some(b) = fb.buffs.as_deref_mut()
@@ -422,7 +418,6 @@ pub fn update_player(
     }
     if def.id == 16
         && input.fire_held
-        && !player.on_ladder
         && player.wall_dir == 0
         && !player.using_special
         && let Some(b) = fb.buffs.as_deref_mut()
@@ -601,6 +596,10 @@ pub fn update_player(
     if !player.on_ladder {
         if let Some(col) = ladder_col
             && input.move_y != 0.0
+            && fb
+                .buffs
+                .as_deref()
+                .is_none_or(|b| bros::can_grab_ladder(def.id, b))
         {
             player.on_ladder = true;
             player.grounded = false;
@@ -1084,8 +1083,8 @@ pub fn update_player(
         && !brobocop_targeting
         && !brade_dashing
         && !anderbro_airdash;
-    let can_fire = gun_ready && !player.on_ladder;
-    let fire = can_fire && input.fire_held;
+    // `RunFiring` has no ladder check: bros shoot while climbing.
+    let fire = gun_ready && input.fire_held;
     let is_minigun = def.id == 10;
     let is_brobocop = def.id == 11;
 
@@ -1136,7 +1135,7 @@ pub fn update_player(
             &mut rng,
             new_pos,
             fire,
-            can_fire,
+            gun_ready,
             t,
         );
     } else if def.id == 13 {
@@ -1150,7 +1149,7 @@ pub fn update_player(
             new_pos,
             fire,
             fire_rate,
-            can_fire,
+            gun_ready,
             t,
         );
     } else {

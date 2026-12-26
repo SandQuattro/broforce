@@ -296,8 +296,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         .buffs
         .as_deref()
         .is_some_and(|b| b.van_damme_kick.active);
-    let can_fire =
-        !ctx.player.on_ladder && ctx.player.wall_dir == 0 && !ctx.player.using_special && !busy;
+    let can_fire = ctx.player.wall_dir == 0 && !ctx.player.using_special && !busy;
 
     let fire = ctx.input.fire_held || ctx.input.fire_just_pressed;
     let mut should_fire = false;

@@ -16401,3 +16401,77 @@ fn every_bro_stays_visible_with_his_gun_while_climbing_a_ladder() {
         );
     }
 }
+
+/// Sprite cells and entity count per frame while hanging on a ladder.
+fn ladder_trace(id: usize, input: PlayerInput) -> Vec<(usize, Option<Rect>, Option<Rect>)> {
+    let mut app = bro_app(id);
+    run_for(&mut app, 0.05, PlayerInput::default());
+    let hero_col = (player_state(&mut app).0.x / TILE).round() as usize;
+    {
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        for row in &mut grid.cells[1..=6] {
+            row[hero_col] = 6;
+        }
+    }
+    run_for(&mut app, 0.25, hold(true, false, false, false));
+    assert!(player_state(&mut app).2, "bro {id} must be on the ladder");
+    (0..30)
+        .map(|frame| {
+            let mut step = input;
+            step.fire_just_pressed = input.fire_held && frame == 0;
+            // Charge weapons (Brobocop, Broddock) shoot on release.
+            step.fire_held = input.fire_held && frame < 15;
+            step_app(&mut app, step);
+            let world = app.world_mut();
+            let body = world
+                .query_filtered::<&Sprite, With<Player>>()
+                .single(world)
+                .unwrap()
+                .rect;
+            let gun = world
+                .query_filtered::<&Sprite, With<GunVisual>>()
+                .single(world)
+                .unwrap()
+                .rect;
+            (world.query::<Entity>().iter(world).count(), body, gun)
+        })
+        .collect()
+}
+
+#[test]
+fn every_bro_can_use_his_primary_attack_on_a_ladder() {
+    let silent: Vec<_> = bro_defs::BROS
+        .iter()
+        .filter(|def| {
+            let fire = PlayerInput {
+                fire_held: true,
+                ..default()
+            };
+            ladder_trace(def.id, PlayerInput::default()) == ladder_trace(def.id, fire)
+        })
+        .map(|def| def.name)
+        .collect();
+    assert!(silent.is_empty(), "no ladder attack: {silent:?}");
+}
+
+#[test]
+fn directional_combo_attack_jumps_off_the_ladder() {
+    for id in [24, 34, 45] {
+        let mut app = bro_app(id);
+        run_for(&mut app, 0.05, PlayerInput::default());
+        let hero_col = (player_state(&mut app).0.x / TILE).round() as usize;
+        for row in &mut app.world_mut().resource_mut::<TerrainGrid>().cells[1..=6] {
+            row[hero_col] = 6;
+        }
+        let climb = hold(true, false, false, false);
+        run_for(&mut app, 0.25, climb);
+        assert!(player_state(&mut app).2, "bro {id} must be on the ladder");
+        let attack = PlayerInput {
+            fire_held: true,
+            fire_just_pressed: true,
+            ..climb
+        };
+        run_for(&mut app, 0.05, attack);
+        assert!(!player_state(&mut app).2, "bro {id} must leave the ladder");
+    }
+}

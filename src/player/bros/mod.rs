@@ -506,6 +506,17 @@ pub(crate) fn can_duck(id: usize, b: &ActiveSpecialBuffs) -> bool {
     }
 }
 
+/// Returns `false` during a directional combo attack, which jumps off the
+/// ladder (`IsOverLadder` in `BrocSnipes`, `TheBrode`, and `BroLee`).
+pub(crate) fn can_grab_ladder(id: usize, b: &ActiveSpecialBuffs) -> bool {
+    match id {
+        24 => b.the_brode.combo.attack.is_none(),
+        34 => b.bro_lee.combo.attack.is_none(),
+        45 => b.broc_snipes.combo.attack.is_none(),
+        _ => true,
+    }
+}
+
 /// Returns `false` when a bro temporarily disables wall climbing/dragging.
 pub(crate) fn can_wall_climb(id: usize, b: &ActiveSpecialBuffs) -> bool {
     match id {

@@ -252,7 +252,7 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
 pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
     run_gun(ctx);
 
-    if !ctx.player.using_special && !ctx.player.on_ladder && ctx.input.fire_just_pressed {
+    if !ctx.player.using_special && ctx.input.fire_just_pressed {
         start_firing(ctx);
     }
 
