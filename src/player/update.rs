@@ -215,7 +215,19 @@ pub fn update_player(
                 .as_deref()
                 .is_some_and(|b| b.sprint.button_pressed(&input))
         {
-            anderbro::start_airdash(&mut player, &mut fb, &input);
+            anderbro::start_airdash(&mut BroCtx {
+                commands: &mut commands,
+                player: &mut player,
+                def: &def,
+                sprites: &sprites,
+                grid: &mut grid,
+                fb: &mut fb,
+                input: &input,
+                life: life.as_deref_mut(),
+                rng: &mut rng,
+                pos,
+                t,
+            });
         }
         if let Some(b) = fb.buffs.as_deref_mut()
             && b.sprint.steer(&player, &input, b.seth_brondle.hanging, t)
@@ -731,8 +743,7 @@ pub fn update_player(
             &mut fb,
             life.as_deref_mut(),
             &mut new_pos,
-            def.speed,
-            jump_force,
+            &def,
             t,
         );
     } else if player.on_ladder {
@@ -1000,7 +1011,7 @@ pub fn update_player(
             };
             if player.wall_dir != 0 || wall_jumped {
                 // `ConstrainToWalls` and `Jump` call `SetAirdashAvailable`.
-                b.anderbro_airdash_available = true;
+                b.anderbro_airdash_used = UsedAirDashes::default();
                 b.bro_lee.airdash.used = [false; 4];
             }
         }
@@ -2152,8 +2163,16 @@ pub fn update_player(
             let ash_rampage_gun = def.id == 13 && rampage_on;
             let snake_glider_hides_gun =
                 def.id == 9 && fb.buffs.as_deref().is_some_and(|b| b.snake_glider_active);
-            let gun_shown =
-                gun_ready && gun_player.wall_dir == 0 && (gun_on_ladder || !player.on_ladder);
+            let hands_in_dash = anderbro_airdash
+                && !player.using_special
+                && !melee_active
+                && fb
+                    .buffs
+                    .as_deref()
+                    .is_some_and(|b| anderbro::dash_shows_hands(b, &player));
+            let gun_shown = (gun_ready || hands_in_dash)
+                && gun_player.wall_dir == 0
+                && (gun_on_ladder || !player.on_ladder);
             let indiana_melee = melee
                 .as_deref()
                 .filter(|m| def.id == 12 && m.timer > 0.0)

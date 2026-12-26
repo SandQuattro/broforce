@@ -82,6 +82,7 @@ pub enum Sfx {
     TankCannon,
     TeleportZap,
     FocusBreath,
+    DashChargeUp,
     // SoundHolderAnnouncer voiceovers
     AnnouncerBroforce,
     AnnouncerChooseBro,
@@ -94,7 +95,7 @@ pub enum Sfx {
 }
 
 const BASE_SFX_COUNT: usize = 34;
-const SFX_COUNT: usize = 65;
+const SFX_COUNT: usize = 66;
 
 /// Helper so gameplay systems can emit SFX without failing in minimal headless
 /// tests that do not register `Messages<Sfx>`.
@@ -277,6 +278,7 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::TankCannon => bro_audio::SIG_TANK_CANNON,
         Sfx::TeleportZap => bro_audio::SIG_TELEPORT_ZAP,
         Sfx::FocusBreath => bro_audio::SIG_FOCUS_BREATH,
+        Sfx::DashChargeUp => bro_audio::SIG_DASH_CHARGE_UP,
         Sfx::AnnouncerBroforce => bro_audio::ANNOUNCER_BROFORCE,
         Sfx::AnnouncerChooseBro => bro_audio::ANNOUNCER_CHOOSE_BRO,
         Sfx::AnnouncerMissionFailed => bro_audio::ANNOUNCER_MISSION_FAILED,

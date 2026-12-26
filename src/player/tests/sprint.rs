@@ -12,7 +12,7 @@ fn speed(id: usize) -> f32 {
 }
 
 /// Direction and the dash button.
-fn dash(dir: f32) -> PlayerInput {
+pub(super) fn dash(dir: f32) -> PlayerInput {
     PlayerInput {
         dash_held: true,
         ..run(dir)
@@ -20,7 +20,7 @@ fn dash(dir: f32) -> PlayerInput {
 }
 
 /// A standing bro on a floor that is long enough for a whole sprint.
-fn track(id: usize) -> App {
+pub(super) fn track(id: usize) -> App {
     let mut app = bro_app(id);
     let mut grid = TerrainGrid {
         width: 120,

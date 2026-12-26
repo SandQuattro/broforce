@@ -114,22 +114,33 @@ fn xebro_has_no_melee_on_a_wall() {
 }
 
 #[test]
+fn a_wall_gives_used_air_dashes_back() {
+    // `ConstrainToWalls` calls `SetAirdashAvailable`.
+    let mut app = wall_app(14);
+    app.world_mut()
+        .resource_mut::<ActiveSpecialBuffs>()
+        .anderbro_airdash_used
+        .up = true;
+    step_app(&mut app, slide());
+    assert_eq!(buffs(&app).anderbro_airdash_used, default());
+}
+
+#[test]
 fn melee_with_up_dashes_along_the_wall() {
-    // `Nebro.PressHighFiveMelee` and `BroLee.PressHighFiveMelee`; a wall only
-    // stops the dash that runs into it.
-    for id in [14, 34] {
-        let mut app = wall_app(id);
-        // Hanging on the wall gives a used dash back (`SetAirdashAvailable`).
-        let mut spent = app.world_mut().resource_mut::<ActiveSpecialBuffs>();
-        spent.anderbro_airdash_available = false;
-        spent.bro_lee.airdash.used = [true; 4];
-        step_app(&mut app, slide());
-        let start = hero(&mut app).1.y;
-        step_app(&mut app, with(press_melee(), climb()));
-        run_for(&mut app, 0.1, climb());
-        let rise = hero(&mut app).1.y - start;
-        assert!(rise > 20.0, "bro {id} rose only {rise} px");
-    }
+    // `BroLee.PressHighFiveMelee`; a wall only stops the dash that runs into it.
+    let mut app = wall_app(34);
+    // Hanging on the wall gives a used dash back (`SetAirdashAvailable`).
+    app.world_mut()
+        .resource_mut::<ActiveSpecialBuffs>()
+        .bro_lee
+        .airdash
+        .used = [true; 4];
+    step_app(&mut app, slide());
+    let start = hero(&mut app).1.y;
+    step_app(&mut app, with(press_melee(), climb()));
+    run_for(&mut app, 0.1, climb());
+    let rise = hero(&mut app).1.y - start;
+    assert!(rise > 20.0, "he rose only {rise} px");
 }
 
 #[test]

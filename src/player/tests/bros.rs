@@ -2946,7 +2946,7 @@ fn anderbro_stabs_in_the_air_without_a_direction() {
     step_app(&mut app, press_melee());
     assert_eq!(buffs(&app).anderbro_airdash_dir, AirDashDir::None);
     assert!(buffs(&app).rambro_knife_active);
-    assert!(buffs(&app).anderbro_airdash_available);
+    assert_eq!(buffs(&app).anderbro_airdash_used, default());
     run_for(&mut app, 0.1, PlayerInput::default());
     assert_eq!(player_state(&mut app).0.x, x);
 }
@@ -3011,14 +3011,13 @@ fn anderbro_4way_airdash_blasts_wall_and_down_slam_triggers_superhero_landing() 
         "Right Air-Dash wall impact MakeDashBlast destroys dirt wall at col 6"
     );
 
-    // 2) Land to reset `airdash_available`, jump, then Melee + Down -> meteor ground slam!
+    // 2) Land to get the dashes back, jump, then Melee + Down -> meteor ground slam!
     for _ in 0..35 {
         step_app(&mut app, PlayerInput::default());
     }
-    assert!(
-        app.world()
-            .resource::<ActiveSpecialBuffs>()
-            .anderbro_airdash_available,
+    assert_eq!(
+        buffs(&app).anderbro_airdash_used,
+        default(),
         "landing resets Matrix air-dash availability"
     );
     step_app(
