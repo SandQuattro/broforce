@@ -72,7 +72,6 @@ pub(crate) const WHIP_KNOCK_X: f32 = 150.0;
 #[derive(Component, Debug, Default)]
 pub struct FlashBangGrenade {
     pub flicker_counter: f32,
-    pub panic_counter: f32,
     pub pulse_count: u32,
     pub glow_showing: bool,
     pub bounced_enemies: Vec<Entity>,
@@ -322,24 +321,6 @@ pub(crate) fn step_flashbang_grenade(
     // `Grenade.RunWarnings`: flickers with `FlashBangGlow` + `puff_WarningRed Bigger`.
     if g.life < 1.0 {
         let fast = g.life < 0.5;
-        if fast {
-            fb_gren.panic_counter -= dt;
-            if fb_gren.panic_counter <= 0.0 {
-                fb_gren.panic_counter += 0.045;
-                for (_, mook, extra, mtf) in mooks.iter_mut() {
-                    if !mook.alive {
-                        continue;
-                    }
-                    let mpos = mtf.translation.truncate() - Vec2::new(0.0, 5.5);
-                    if mpos.distance(next) <= 28.0
-                        && let Some(mut ex) = extra
-                    {
-                        ex.panic = ex.panic.max(0.9);
-                        ex.panic_dir = if mpos.x >= next.x { 1.0 } else { -1.0 };
-                    }
-                }
-            }
-        }
         let interval = if fast { 0.0667 } else { 0.133 };
         fb_gren.flicker_counter += dt;
         if fb_gren.flicker_counter > interval {

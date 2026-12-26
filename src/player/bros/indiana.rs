@@ -424,12 +424,14 @@ pub(crate) fn tick_whip_windup(
                     b.deflect_timer = 0.16;
                     b.whip_deflect_center = mid;
                     b.whip_deflect_half = (dist * 0.5).max(16.0);
-                    if let Some(stuns) = fb.stuns.as_deref_mut() {
-                        stuns.write(FlashStun {
-                            pos: mid,
-                            radius: (dist * 0.55).max(24.0),
-                        });
-                    }
+                    // `IndianaBrones.UseWhip` (`IndianaBrones.cs:626`).
+                    emit_panic(
+                        &mut fb.panics,
+                        Vec2::new(mid.x, new_pos.y),
+                        Vec2::new(span.x.abs() * 0.5, 12.0),
+                        Flee::Side(player.facing.signum()),
+                        1.0,
+                    );
                     // `IndianaBrones.UseWhip` (line 587): deal `damage = 2` to struck terrain!
                     if let Some((tx, ty)) = b.whip_hit_cell
                         && let Some(hp) = fb.terrain_hp.as_deref_mut()

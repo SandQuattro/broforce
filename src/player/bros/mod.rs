@@ -98,6 +98,15 @@ pub struct StrikeHits {
     pub enemies: Vec<(Entity, Vec2)>,
 }
 
+impl StrikeHits {
+    /// True with the feet of an enemy inside the box around `center`.
+    pub(crate) fn has_enemy_within(&self, center: Vec2, half: Vec2) -> bool {
+        self.enemies.iter().any(|&(_, feet)| {
+            (feet.x - center.x).abs() <= half.x && (feet.y - center.y).abs() <= half.y
+        })
+    }
+}
+
 /// Per-shot state for `BulletShockWave`: fades sprite alpha in over lifetime
 /// and drops damage by 1 on each penetration.
 #[derive(Component, Debug, Clone, Copy)]

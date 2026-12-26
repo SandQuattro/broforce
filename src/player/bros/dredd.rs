@@ -37,6 +37,8 @@ pub(crate) const REMOTE_ROCKET_SPEED: f32 = 120.0;
 pub(crate) const REMOTE_ROCKET_LIFE: f32 = 6.0;
 pub(crate) const REMOTE_ROCKET_DAMAGE: i32 = 30;
 pub(crate) const REMOTE_ROCKET_RANGE: f32 = 44.0;
+const REMOTE_ROCKET_PANIC_REACH: f32 = 35.0;
+const REMOTE_ROCKET_PANIC_TIME: f32 = 0.1;
 pub(crate) const REMOTE_ROCKET_DETONATE_MIN_AGE: f32 = 0.56;
 pub(crate) const REMOTE_ROCKET_POST_DELAY: f32 = 0.25;
 
@@ -61,7 +63,6 @@ pub struct RemoteRocketState {
     pub elapsed: f32,
     pub double_speed: bool,
     pub smoke_timer: f32,
-    pub panic_timer: f32,
 }
 
 /// `BroDredd.UseFire` (`BroDredd.cs:22-35`): fires a Lawgiver `BulletSeeking`
@@ -428,7 +429,7 @@ pub(crate) fn update_remote_rocket<F: bevy::ecs::query::QueryFilter>(
     sfx: &mut Option<ResMut<Messages<Sfx>>>,
     vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
     booms: &mut Option<ResMut<Messages<Explosion>>>,
-    stuns: &mut Option<ResMut<Messages<FlashStun>>>,
+    panics: &mut Option<ResMut<Messages<PanicPulse>>>,
     rockets: &mut Query<
         (
             Entity,
@@ -451,22 +452,22 @@ pub(crate) fn update_remote_rocket<F: bevy::ecs::query::QueryFilter>(
         let (elapsed, double_speed) = if let Some(mut st) = state {
             st.elapsed += dt;
             st.smoke_timer -= dt;
-            st.panic_timer -= dt;
             if st.smoke_timer <= 0.0 {
                 st.smoke_timer = if st.double_speed { 0.025 } else { 0.055 };
                 let tail = pos - bullet.vel.normalize_or_zero() * 7.0;
                 emit_vfx(vfx, VfxEvent::RocketSmoke { pos: tail });
             }
-            if st.panic_timer <= 0.0 {
-                st.panic_timer = 0.12;
-                if let Some(st_bus) = stuns.as_deref_mut() {
-                    st_bus.write(FlashStun { pos, radius: 35.0 });
-                }
-            }
             (st.elapsed, st.double_speed)
         } else {
             (1.0, false)
         };
+        emit_panic(
+            panics,
+            pos,
+            Vec2::splat(REMOTE_ROCKET_PANIC_REACH),
+            Flee::Away,
+            REMOTE_ROCKET_PANIC_TIME,
+        );
 
         // Manual detonation on `Fire` press after `0.56 s` (`TestVanDammeAnim.cs:9021`).
         if let Some(inp) = input

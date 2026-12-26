@@ -45,7 +45,8 @@ use crate::terrain::{CellDamageResult, TerrainGrid, damage_terrain_cell};
 use crate::vfx::{CameraShake, VfxEvent, emit_vfx};
 
 use super::super::{
-    ActiveSpecialBuffs, Bullet, GUN_ANIM_STEP, Player, PlayerFeedback, SPRITE_OFFSET_Y, Z_BULLET,
+    ActiveSpecialBuffs, Bullet, Flee, GUN_ANIM_STEP, Player, PlayerFeedback, SPRITE_OFFSET_Y,
+    Z_BULLET, emit_panic,
 };
 
 /// `Brochete.prefab` & `Brochete.cs` constants.
@@ -458,6 +459,14 @@ pub(crate) fn tick_disembowel_melee(
     };
 
     if emit_hit {
+        // `Brochete.PerformDisembowelAttack`: the witnesses of a hit panic.
+        if fb
+            .strikes
+            .as_deref()
+            .is_some_and(|s| s.has_enemy_within(hit_pos - Vec2::new(0.0, 8.0), Vec2::splat(16.0)))
+        {
+            emit_panic(&mut fb.panics, pos, Vec2::new(84.0, 24.0), Flee::Away, 2.0);
+        }
         // Spawn short-lived high-damage disembowel hitbox (`damage = 25`).
         let mdef = crate::assets::bro_defs::ProjectileDef {
             class: "BrocheteDisembowel",

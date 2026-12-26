@@ -62,6 +62,7 @@ pub struct ShotEnv<'w> {
     pub active_bro: Option<Res<'w, ActiveBroDef>>,
     pub shake: Option<ResMut<'w, CameraShake>>,
     pub flash: Option<ResMut<'w, crate::flow::ScreenFlash>>,
+    pub panics: Option<ResMut<'w, Messages<PanicPulse>>>,
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -100,7 +101,6 @@ pub fn update_bullets(
                 &Transform,
                 Option<&crate::doodads::Mook>,
                 Option<&crate::doodads::PureEvil>,
-                Option<&mut crate::doodads::MookExtra>,
             ),
             Or<(With<crate::doodads::Mook>, With<crate::doodads::PureEvil>)>,
         >,
@@ -117,7 +117,7 @@ pub fn update_bullets(
     let world_size = grid.world_size();
     let mut targets: Vec<Vec2> = Vec::new();
     let mut living_targets: Vec<(Entity, Vec2)> = Vec::new();
-    for (e, tf, mook, evil, _) in &set.p1() {
+    for (e, tf, mook, evil) in &set.p1() {
         let center = tf.translation.truncate() - Vec2::new(0.0, 5.5);
         targets.push(center);
         if mook.is_none_or(|m| m.alive) && evil.is_none_or(|ev| ev.alive) {
@@ -135,8 +135,6 @@ pub fn update_bullets(
         .next()
         .map(|tf| tf.translation.truncate())
         .or(player_feet);
-    let mut chakram_panic_positions: Vec<Vec2> = Vec::new();
-    let mut cooked_panic_positions: Vec<Vec2> = Vec::new();
     let mut demolition_knocks: Vec<Vec2> = Vec::new();
     let mut newly_stuck_spears: Vec<(Entity, Vec2)> = Vec::new();
     let mut stuck_spears: Vec<(Entity, Vec2)> = Vec::new();
@@ -243,7 +241,7 @@ pub fn update_bullets(
             match outcome {
                 super::bros::ShotOutcome::Keep => {
                     if panic {
-                        cooked_panic_positions.push(transform.translation.truncate());
+                        warn_of_grenade(&mut env.panics, transform.translation.truncate());
                     }
                 }
                 super::bros::ShotOutcome::Despawn | super::bros::ShotOutcome::Caught => {
@@ -274,7 +272,13 @@ pub fn update_bullets(
             ) {
                 super::bros::ShotOutcome::Keep => {
                     if cs.hidden_for <= 0.0 {
-                        chakram_panic_positions.push(transform.translation.truncate());
+                        emit_panic(
+                            &mut env.panics,
+                            transform.translation.truncate(),
+                            Vec2::splat(super::bros::xebro::CHAKRAM_PANIC_RADIUS),
+                            Flee::Away,
+                            super::bros::xebro::CHAKRAM_PANIC_TIME,
+                        );
                     }
                 }
                 super::bros::ShotOutcome::Despawn => {
@@ -930,29 +934,6 @@ pub fn update_bullets(
                 } else {
                     player.vel += dv;
                     player.grounded = false;
-                }
-            }
-        }
-    }
-    if !chakram_panic_positions.is_empty() || !cooked_panic_positions.is_empty() {
-        let cr2 =
-            super::bros::xebro::CHAKRAM_PANIC_RADIUS * super::bros::xebro::CHAKRAM_PANIC_RADIUS;
-        let gr2 = super::bros::broddock::PANIC_RADIUS * super::bros::broddock::PANIC_RADIUS;
-        for (_, tf, _, _, extra) in &mut set.p1() {
-            let Some(mut ex) = extra else {
-                continue;
-            };
-            let mpos = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y - 8.0);
-            for &cpos in &chakram_panic_positions {
-                if mpos.distance_squared(cpos) <= cr2 {
-                    ex.panic = ex.panic.max(1.0);
-                    ex.panic_dir = if mpos.x >= cpos.x { 1.0 } else { -1.0 };
-                }
-            }
-            for &gpos in &cooked_panic_positions {
-                if mpos.distance_squared(gpos) <= gr2 {
-                    ex.panic = ex.panic.max(0.9);
-                    ex.panic_dir = if mpos.x >= gpos.x { 1.0 } else { -1.0 };
                 }
             }
         }

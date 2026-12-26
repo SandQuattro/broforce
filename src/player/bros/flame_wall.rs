@@ -30,7 +30,8 @@ use crate::terrain::TerrainGrid;
 use crate::vfx::{VfxEvent, Z_VFX, emit_vfx};
 
 use super::super::{
-    BroEntityEnv, FreezePulse, MAX_DT, Player, PlayerFeedback, PlayerLife, SPRITE_OFFSET_Y,
+    BroEntityEnv, Flee, FreezePulse, MAX_DT, Player, PlayerFeedback, PlayerLife, SPRITE_OFFSET_Y,
+    emit_panic,
 };
 use super::{damage_ground_range, damage_single_cell, demolition_bro, spawn_strike};
 
@@ -42,7 +43,7 @@ const BLAST_BONUS_KNOCK_RADIUS: f32 = 32.0;
 const BLAST_BONUS_KNOCK_Y: f32 = 100.0;
 const FREEZE_RADIUS: f32 = 24.0;
 const FREEZE_PANIC_RADIUS: f32 = 32.0;
-const FREEZE_DURATION: f32 = 2.5;
+const FREEZE_PANIC_TIME: f32 = 2.0;
 const HOLY_WATER_MAX_TIME: f32 = 27.0;
 const HOLY_WATER_BLESS_INTERVAL: f32 = 0.2;
 const HOLY_WATER_BLESS_RADIUS: f32 = 24.0;
@@ -592,21 +593,17 @@ fn apply_cell_effect(
                 });
             }
             let fr2 = FREEZE_RADIUS * FREEZE_RADIUS;
-            let pr2 = FREEZE_PANIC_RADIUS * FREEZE_PANIC_RADIUS;
-            for (_, mut mook, extra, mtf) in mooks.iter_mut() {
-                if !mook.alive {
-                    continue;
-                }
+            emit_panic(
+                &mut fb.panics,
+                center,
+                Vec2::splat(FREEZE_PANIC_RADIUS),
+                Flee::Away,
+                FREEZE_PANIC_TIME,
+            );
+            for (_, mut mook, _, mtf) in mooks.iter_mut() {
                 let mpos = mtf.translation.truncate() - Vec2::new(0.0, 5.5);
-                let d2 = mpos.distance_squared(center);
-                if d2 <= fr2 {
+                if mook.alive && mpos.distance_squared(center) <= fr2 {
                     mook.vel.x = 0.0;
-                }
-                if d2 <= pr2
-                    && let Some(mut ex) = extra
-                {
-                    ex.panic = ex.panic.max(FREEZE_DURATION);
-                    ex.panic_dir = if mpos.x >= center.x { 1.0 } else { -1.0 };
                 }
             }
             emit_vfx(&mut fb.vfx, VfxEvent::FreezeSpreadPuff { pos: center });

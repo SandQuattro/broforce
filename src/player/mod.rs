@@ -173,13 +173,14 @@ pub use bros::toll_broad::DragonPellet;
 pub use bros::xebro::ChakramState;
 pub use bros::{ShockWaveState, StrikeBox, StrikeHit, StrikeHits};
 pub use specials::{
-    BarrelExplosion, BroSpecialKind, EnemyExplosion, Explosion, FlashStun, FreezePulse,
-    HologramDecoy, NoisyExplosion, special_kind, update_barrel_explosions, update_delay_explosions,
-    update_grenades, update_hologram_decoys, update_rc_cars, update_special_buffs,
-    update_special_retriggers, update_teleport_fx,
+    BarrelExplosion, BroSpecialKind, EnemyExplosion, Explosion, FlashStun, Flee, FreezePulse,
+    HologramDecoy, NoisyExplosion, PanicPulse, special_kind, update_barrel_explosions,
+    update_delay_explosions, update_grenades, update_hologram_decoys, update_rc_cars,
+    update_special_buffs, update_special_retriggers, update_teleport_fx,
 };
 #[cfg(test)]
 pub use specials::{Grenade, MolotovFire, RemoteControlCar};
+pub(crate) use specials::{emit_panic, warn_of_grenade};
 pub use update::update_player;
 pub use weapons::update_bullets;
 
@@ -1166,6 +1167,7 @@ pub struct PlayerFeedback<'w> {
     pub vfx: Option<ResMut<'w, Messages<VfxEvent>>>,
     pub booms: Option<ResMut<'w, Messages<Explosion>>>,
     pub stuns: Option<ResMut<'w, Messages<FlashStun>>>,
+    pub panics: Option<ResMut<'w, Messages<PanicPulse>>>,
     pub terrain_hp: Option<ResMut<'w, TerrainHealth>>,
     pub dirty: Option<ResMut<'w, crate::terrain::TerrainDirty>>,
     pub bridges: Option<ResMut<'w, crate::terrain::PendingBridgeCollapse>>,

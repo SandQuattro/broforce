@@ -95,6 +95,7 @@ const CHAKRAM_OFFSCREEN_DELAY: f32 = 1.5;
 const CHAKRAM_PIERCE_POOL: i32 = 10_000;
 /// Panic radius around an active visible Chakram (`Chakram` prefab `panicRadius = 32`).
 pub(crate) const CHAKRAM_PANIC_RADIUS: f32 = 32.0;
+pub(crate) const CHAKRAM_PANIC_TIME: f32 = 0.1;
 
 /// Per-bro runtime state for Xebro (`id = 35`).
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -725,12 +726,10 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
 }
 
 fn has_mook_in_range(ctx: &BroCtx, center: Vec2, rx: f32, ry: f32) -> bool {
-    let Some(sh) = ctx.fb.strikes.as_deref() else {
-        return false;
-    };
-    sh.enemies
-        .iter()
-        .any(|&(_, feet)| (feet.x - center.x).abs() <= rx && (feet.y - center.y).abs() <= ry)
+    ctx.fb
+        .strikes
+        .as_deref()
+        .is_some_and(|s| s.has_enemy_within(center, Vec2::new(rx, ry)))
 }
 
 /// Per-frame melee update (`Xebro.cs:40-59, 280-286, 301-373`) plus shared

@@ -2567,7 +2567,7 @@ fn ash_chainsaw_rampage_auto_charges_shreds_walls_deflects_bullets_and_grants_po
     app.insert_resource(ActiveSpecialBuffs::default());
     app.insert_resource(hp);
     app.insert_resource(crate::terrain::TerrainDirty::default());
-    app.add_message::<FlashStun>();
+    app.add_message::<PanicPulse>();
     app.add_message::<Sfx>();
     app.add_message::<VfxEvent>();
     app.add_systems(Update, update_special_buffs.after(update_player));
@@ -2622,7 +2622,7 @@ fn ash_chainsaw_rampage_auto_charges_shreds_walls_deflects_bullets_and_grants_po
         }
         if app
             .world_mut()
-            .resource_mut::<Messages<FlashStun>>()
+            .resource_mut::<Messages<PanicPulse>>()
             .drain()
             .next()
             .is_some()
@@ -4534,6 +4534,7 @@ fn rambro_frag_grenade_has_500_gravity_enemy_bonk_warning_pulse_and_throwback() 
     app.add_message::<Explosion>();
     app.add_message::<FlashStun>();
     app.add_message::<FreezePulse>();
+    app.add_message::<PanicPulse>();
     app.add_message::<Sfx>();
     app.add_message::<VfxEvent>();
     app.add_systems(
@@ -4541,6 +4542,7 @@ fn rambro_frag_grenade_has_500_gravity_enemy_bonk_warning_pulse_and_throwback() 
         (
             update_special_retriggers.before(update_player),
             update_grenades.after(update_player),
+            crate::doodads::apply_panic_pulses.after(update_grenades),
         ),
     );
     let pe = app

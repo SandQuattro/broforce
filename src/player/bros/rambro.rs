@@ -83,8 +83,6 @@ pub(crate) const GRENADE_ANGULAR_FRICTION: f32 = 6.0;
 pub(crate) const GRENADE_ENEMY_BOUNCE_MIN_VY: f32 = -120.0;
 pub(crate) const GRENADE_ENEMY_BOUNCE_VY: f32 = 140.0; // 50 + 90 / weight (1.0)
 pub(crate) const GRENADE_ENEMY_BOUNCE_DAMAGE: i32 = 4;
-pub(crate) const GRENADE_PANIC_RADIUS: f32 = 28.0;
-pub(crate) const GRENADE_PANIC_INTERVAL: f32 = 0.045;
 pub(crate) const GRENADE_THROWBACK_RADIUS: f32 = 20.0;
 pub(crate) const GRENADE_THROWBACK_MIN_LIFE: f32 = 0.7;
 
@@ -106,7 +104,6 @@ pub enum RambroKnifeStance {
 #[derive(Component, Debug, Default)]
 pub struct RambroFragGrenade {
     pub flicker_counter: f32,
-    pub panic_counter: f32,
     pub pulse_count: u32,
     pub glow_showing: bool,
     pub bounced_enemies: Vec<Entity>,
@@ -345,24 +342,6 @@ pub(crate) fn step_frag_grenade(
     // and Mook panic within 28 px during the final 0.5 s.
     if g.life < 1.0 {
         let fast = g.life < 0.5;
-        if fast {
-            frag.panic_counter -= dt;
-            if frag.panic_counter <= 0.0 {
-                frag.panic_counter += GRENADE_PANIC_INTERVAL;
-                for (_, mook, extra, mtf) in mooks.iter_mut() {
-                    if !mook.alive {
-                        continue;
-                    }
-                    let mpos = mtf.translation.truncate() - Vec2::new(0.0, 5.5);
-                    if mpos.distance(next) <= GRENADE_PANIC_RADIUS
-                        && let Some(mut ex) = extra
-                    {
-                        ex.panic = ex.panic.max(0.9);
-                        ex.panic_dir = if mpos.x >= next.x { 1.0 } else { -1.0 };
-                    }
-                }
-            }
-        }
         let interval = if fast { 0.0667 } else { 0.133 };
         frag.flicker_counter += dt;
         if frag.flicker_counter > interval {
