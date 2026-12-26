@@ -40,11 +40,10 @@ pub struct InteractiveDoor {
     pub hp: i32,
 }
 
+/// Grants the ammo of a wide crate when the crate (`WideCrate`) breaks.
 #[derive(Component, Debug, Clone)]
 pub struct AmmoCrateSensor {
     pub doodad_idx: usize,
-    pub collected: bool,
-    pub hp: i32,
 }
 
 #[derive(Component, Debug, Clone)]
@@ -350,16 +349,10 @@ pub fn spawn_world_hazards_and_bosses(
                     },
                 ));
             }
-            // `Crate` (`dtype == 46`): refills +1 special ammo when broken/collapsed.
+            // `Crate` (`dtype == 46`): refills +1 special ammo when broken.
             46 => {
-                commands.spawn((
-                    Transform::from_xyz(pos.x, pos.y + 4.0, next_z(Z_HAZARD, &mut seq)),
-                    AmmoCrateSensor {
-                        doodad_idx,
-                        collected: false,
-                        hp: 2,
-                    },
-                ));
+                // The restart of a level removes whatever has a `Transform`.
+                commands.spawn((AmmoCrateSensor { doodad_idx }, Transform::default()));
             }
             // `MookDoor` (`dtype == 10`): enemy reinforcement bunker door (`64x64`).
             10 => {
@@ -642,7 +635,7 @@ pub fn update_hazards_and_doors(
         Without<InteractiveDoor>,
     >,
     mut doors: Query<(Entity, &mut InteractiveDoor, &mut Transform, &mut Sprite)>,
-    mut crates: Query<(Entity, &mut AmmoCrateSensor, &Transform), Without<InteractiveDoor>>,
+    crates: Query<(Entity, &AmmoCrateSensor)>,
     mut mook_doors: Query<
         (Entity, &mut MookDoorEntity, &Transform, &mut Sprite),
         Without<InteractiveDoor>,
@@ -670,7 +663,7 @@ pub fn update_hazards_and_doors(
         .map(|(_, tf, _, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y));
     let mut ammo_granted = 0u8;
 
-    // 1) Bullets & melee vs doors, ammo crates, MookDoors, mines.
+    // 1) Bullets & melee vs doors, MookDoors, mines.
     for (be, mut bullet, btf, strike) in &mut bullets {
         let bp = btf.translation.truncate();
         let dmg = bullet.def.damage.max(1);
@@ -735,36 +728,6 @@ pub fn update_hazards_and_doors(
             continue;
         }
 
-        for (ce, mut cr, ctf) in &mut crates {
-            if cr.collected {
-                continue;
-            }
-            if rect_hit(ctf.translation.truncate(), Vec2::new(12.0, 12.0), bp) {
-                cr.hp -= dmg;
-                if cr.hp <= 0 {
-                    cr.collected = true;
-                    ammo_granted += 1;
-                    commands.entity(ce).try_despawn();
-                    emit_sfx(&mut io.sfx, Sfx::Reload);
-                    emit_vfx(
-                        &mut io.vfx,
-                        VfxEvent::WoodDebris {
-                            pos: ctf.translation.truncate(),
-                        },
-                    );
-                }
-                if !is_melee {
-                    consumed = true;
-                }
-                break;
-            }
-        }
-        if consumed {
-            emit_shot_end(&mut io.vfx, bullet.def.class, bp);
-            commands.entity(be).try_despawn();
-            continue;
-        }
-
         for (_, mut md, mdtf, mut sp) in &mut mook_doors {
             if md.destroyed {
                 continue;
@@ -819,7 +782,7 @@ pub fn update_hazards_and_doors(
         }
     }
 
-    // 2) Explosions shatter doors, crates, MookDoors, and chain-detonate mines.
+    // 2) Explosions shatter doors, MookDoors, and chain-detonate mines.
     for boom in &blasts {
         for (de, mut door, dtf, _) in &mut doors {
             if !door.broken && dtf.translation.truncate().distance(boom.pos) <= boom.radius + 14.0 {
@@ -856,10 +819,9 @@ pub fn update_hazards_and_doors(
         }
     }
 
-    // 3) Crates collapsed by terrain destruction also grant +1 special ammo!
-    for (ce, mut cr, _) in &mut crates {
-        if !cr.collected && io.grid.collapsed_doodads.contains(&cr.doodad_idx) {
-            cr.collected = true;
+    // 3) A broken crate grants +1 special ammo.
+    for (ce, cr) in &crates {
+        if io.grid.collapsed_doodads.contains(&cr.doodad_idx) {
             ammo_granted += 1;
             commands.entity(ce).try_despawn();
             emit_sfx(&mut io.sfx, Sfx::Reload);
@@ -2007,12 +1969,7 @@ mod tests {
             height: 16,
             cells,
             back: vec![vec![0u8; 32]; 16],
-            steel_on_collapse: Default::default(),
-            collapsed_doodads: Default::default(),
-            pending_doodad_gibs: Vec::new(),
-            barrel_overrides: Default::default(),
-            lit_barrels: Default::default(),
-            caged: Default::default(),
+            ..default()
         }
     }
 

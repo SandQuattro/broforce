@@ -5439,10 +5439,16 @@ pub fn update_falling_blocks(
     time: Res<Time>,
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
-    grid: Res<TerrainGrid>,
+    mut grid: ResMut<TerrainGrid>,
+    mut dirty: Option<ResMut<crate::terrain::TerrainDirty>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
-    mut blocks: Query<(Entity, &mut crate::terrain::FallingBlock, &mut Transform)>,
+    mut blocks: Query<(
+        Entity,
+        &mut crate::terrain::FallingBlock,
+        &mut Transform,
+        Option<&crate::terrain::WideCrate>,
+    )>,
     mut mooks: Query<
         (Entity, &mut Mook, Option<&MookExtra>, &Transform),
         (
@@ -5470,11 +5476,19 @@ pub fn update_falling_blocks(
         return;
     }
     let dt = time.delta_secs().clamp(0.0, 0.0334);
-    for (ent, mut fb, mut tf) in &mut blocks {
+    for (ent, mut fb, mut tf, wide) in &mut blocks {
         fb.vel_y = (fb.vel_y - 900.0 * dt).max(-420.0);
         tf.translation.y += fb.vel_y * dt;
-        tf.rotate_z(dt * 3.5);
-        let pos = tf.translation.truncate();
+        if wide.is_none() {
+            tf.rotate_z(dt * 3.5);
+        }
+        let mut pos = tf.translation.truncate();
+        let tx = ((pos.x + TILE * 0.5) / TILE).floor() as i32;
+        // A wide crate reaches one column further to the right.
+        let extra_cols = i32::from(wide.is_some());
+        let extra_half = extra_cols as f32 * TILE * 0.5;
+        pos.x += extra_half;
+        let mut struck = false;
 
         // Crush alive Mooks underneath into instant bloody gibs!
         for (me, mut mook, extra, mtf) in &mut mooks {
@@ -5485,7 +5499,8 @@ pub fn update_falling_blocks(
                 continue;
             }
             let mpos = mtf.translation.truncate();
-            if (pos.x - mpos.x).abs() <= 12.0 && (pos.y - mpos.y).abs() <= 14.0 {
+            if (pos.x - mpos.x).abs() <= 12.0 + extra_half && (pos.y - mpos.y).abs() <= 14.0 {
+                struck = true;
                 mook.alive = false;
                 commands.entity(me).try_despawn();
                 emit_sfx(&mut sfx, Sfx::MookDeath);
@@ -5528,9 +5543,24 @@ pub fn update_falling_blocks(
             }
         }
 
-        let tx = ((pos.x + TILE * 0.5) / TILE).floor() as i32;
         let ty_below = ((pos.y - 6.0 + TILE * 0.5) / TILE).floor() as i32;
-        if pos.y < -64.0 || grid.is_solid(tx, ty_below) {
+        let landed = (tx..=tx + extra_cols).any(|col| grid.is_solid(col, ty_below));
+        if let Some(&(mut wide)) = wide {
+            // `breakOnHitUnit` and `collapseOnLand` of the flat ones.
+            if pos.y < -64.0 || landed || (struck && !wide.is_big()) {
+                wide.row = (ty_below + 1).max(0) as usize;
+                if !(landed && wide.is_big() && grid.stand_crate(wide)) {
+                    grid.shatter_crate(wide);
+                }
+                if let Some(d) = dirty.as_deref_mut() {
+                    d.0 = true;
+                }
+                emit_sfx(&mut sfx, Sfx::TileBreakStone);
+                commands.entity(ent).try_despawn();
+            }
+            continue;
+        }
+        if pos.y < -64.0 || landed {
             let wood = matches!(fb.raw, 4 | 18);
             emit_sfx(
                 &mut sfx,
@@ -9092,12 +9122,7 @@ mod tests {
             height: 8,
             cells: vec![vec![0; 12]; 8],
             back: vec![vec![0; 12]; 8],
-            steel_on_collapse: Default::default(),
-            collapsed_doodads: Default::default(),
-            pending_doodad_gibs: Vec::new(),
-            barrel_overrides: Default::default(),
-            lit_barrels: Default::default(),
-            caged: Default::default(),
+            ..default()
         };
         grid.cells[0].fill(1);
         grid.cells[4][..=4].fill(1);
@@ -9190,12 +9215,7 @@ mod tests {
             height: 6,
             cells: vec![vec![0; 12]; 6],
             back: vec![vec![0; 12]; 6],
-            steel_on_collapse: Default::default(),
-            collapsed_doodads: Default::default(),
-            pending_doodad_gibs: Vec::new(),
-            barrel_overrides: Default::default(),
-            lit_barrels: Default::default(),
-            caged: Default::default(),
+            ..default()
         };
         grid.cells[2][..=4].fill(1);
         let mut app = App::new();
@@ -10564,12 +10584,7 @@ mod tests {
                 height: 10,
                 cells,
                 back: vec![vec![0u8; 20]; 10],
-                steel_on_collapse: Default::default(),
-                collapsed_doodads: Default::default(),
-                pending_doodad_gibs: Vec::new(),
-                barrel_overrides: Default::default(),
-                lit_barrels: Default::default(),
-                caged: Default::default(),
+                ..default()
             }
         };
         // 1) MookBigGuy (`variation = 3`, `25 HP`) fires rapid 0.07 s minigun rounds.
@@ -10691,12 +10706,7 @@ mod tests {
             height: 10,
             cells,
             back: vec![vec![0u8; 20]; 10],
-            steel_on_collapse: Default::default(),
-            collapsed_doodads: Default::default(),
-            pending_doodad_gibs: Vec::new(),
-            barrel_overrides: Default::default(),
-            lit_barrels: Default::default(),
-            caged: Default::default(),
+            ..default()
         };
         let mut app = App::new();
         app.insert_resource(Time::<()>::default());
@@ -10770,12 +10780,7 @@ mod tests {
             height: 12,
             cells,
             back: vec![vec![0u8; 24]; 12],
-            steel_on_collapse: Default::default(),
-            collapsed_doodads: Default::default(),
-            pending_doodad_gibs: Vec::new(),
-            barrel_overrides: Default::default(),
-            lit_barrels: Default::default(),
-            caged: Default::default(),
+            ..default()
         };
         let mut app = App::new();
         app.insert_resource(Time::<()>::default());
