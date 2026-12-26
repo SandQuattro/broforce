@@ -10,11 +10,12 @@ use bevy::asset::RenderAssetUsages;
 use bevy::ecs::schedule::{LogLevel, ScheduleBuildSettings};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-use platformer_core::assets::PngAssetCache;
+use platformer_core::assets::{PngAssetCache, decode_png_bytes};
 use platformer_core::camera::{CameraRig, CameraShake};
 use platformer_core::cutscene::{
     CutsceneDef, CutsceneDirector, CutsceneFinishedEvent, CutsceneInput, CutsceneLibrary,
-    CutsceneOverlay, CutsceneSfxEntity, PlayCutsceneEvent, parse_cutscene_json,
+    CutsceneOverlay, CutsceneSfxEntity, PlayCutsceneEvent, load_cutscene_file, parse_cutscene_json,
+    validate_pcm_wav,
 };
 use platformer_core::hot_reload::{HotReloadWatcher, MapLoaderConfig, ReloadEvent};
 use platformer_core::interact::{
@@ -22,13 +23,14 @@ use platformer_core::interact::{
     PendingSceneActions, PickupEvent, PickupItem, PreservedWorldState, SceneActionEvent,
     TriggerVolume, WorldEntity, spawn_world_entities,
 };
+use platformer_core::ldtk::{LdtkMapping, load_ldtk};
 use platformer_core::physics::{
     MoveInput, MoveResult, MovingPlatforms, PhysicsClock, PlatformerBody,
 };
 use platformer_core::tiled::{TiledMapping, load_tiled};
 use platformer_core::tilemap::{
     EntitySpawn, FieldValue, MapTileVisual, RoomBounds, SceneAction, TileKind, TileMap,
-    TileMapDirty, TriggerEvent, TriggerZone, WorldMap, spawn_tilemap_visuals,
+    TileMapDirty, TriggerEvent, TriggerZone, VisualTile, WorldMap, spawn_tilemap_visuals,
 };
 use platformer_core::{CoreSystemSet, PlatformerCorePlugin};
 
@@ -1183,4 +1185,152 @@ fn a_reload_keeps_the_world_state_and_never_closes_a_door_on_the_player() {
     assert_eq!(ids::<WorldEntity>(&mut app), spawned);
     assert_eq!(ids::<MapTileVisual>(&mut app), tiles);
     assert_eq!(get::<PlatformerBody>(&app, player).pos, body.pos);
+}
+
+/// A file of the demo assets.
+fn demo(file: &str) -> PathBuf {
+    PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/demos/flashback"
+    ))
+    .join(file)
+}
+
+fn station_ldtk() -> WorldMap {
+    load_ldtk(&demo("maps/titan_station.ldtk"), &LdtkMapping::default()).expect("LDtk map")
+}
+
+fn sorted_entities(map: &WorldMap) -> Vec<EntitySpawn> {
+    let mut entities = map.entities.clone();
+    entities.sort_by(|a, b| a.id.cmp(&b.id));
+    entities
+}
+
+/// Tiles in an order that does not depend on the editor.
+fn sorted_tiles(tiles: &[VisualTile]) -> Vec<VisualTile> {
+    let mut tiles = tiles.to_vec();
+    tiles.sort_by_key(|tile| (tile.row, tile.col, tile.src_px.y, tile.src_px.x));
+    tiles
+}
+
+#[test]
+fn titan_station_is_the_same_world_in_ldtk_and_tiled() {
+    let ldtk = station_ldtk();
+    let tiled =
+        load_tiled(&demo("maps/titan_station.tmj"), &TiledMapping::default()).expect("Tiled map");
+
+    let rooms = |map: &WorldMap| {
+        let mut rooms = map.rooms.clone();
+        rooms.sort_by(|a, b| a.id.cmp(&b.id));
+        rooms
+    };
+    let room = |id: &str, x: f32| RoomBounds {
+        id: id.into(),
+        min: Vec2::new(x, 0.0),
+        max: Vec2::new(x + 320.0, 192.0),
+    };
+    let expected = [
+        room("Room_Jungle_Ledge", 0.0),
+        room("Room_Station_Bay", 320.0),
+    ];
+    assert_eq!(rooms(&ldtk), expected);
+    assert_eq!(rooms(&tiled), expected);
+
+    assert_eq!((ldtk.tilemap.width, ldtk.tilemap.height), (40, 12));
+    assert_eq!(ldtk.tile_size, tiled.tile_size);
+    assert_eq!(ldtk.tilemap, tiled.tilemap);
+
+    assert_eq!(ldtk.tilesets, tiled.tilesets);
+    let names: Vec<&str> = ldtk.layers.iter().map(|l| l.name.as_str()).collect();
+    assert_eq!(names, ["Background", "Foreground"]);
+    assert_eq!(ldtk.layers.len(), tiled.layers.len());
+    for (a, b) in ldtk.layers.iter().zip(&tiled.layers) {
+        assert_eq!(
+            (&a.name, a.z_order, a.opacity, a.collision_synced),
+            (&b.name, b.z_order, b.opacity, b.collision_synced)
+        );
+        assert_eq!(sorted_tiles(&a.tiles), sorted_tiles(&b.tiles), "{}", a.name);
+    }
+
+    let (a, b) = (sorted_entities(&ldtk), sorted_entities(&tiled));
+    let kinds: Vec<(&str, &str)> = a.iter().map(|e| (e.id.as_str(), e.kind.as_str())).collect();
+    assert_eq!(
+        kinds,
+        [
+            ("door_bay", "Door"),
+            ("elevator_bay", "Elevator"),
+            ("pickup_beacon", "Pickup"),
+            ("pickup_holocube", "Pickup"),
+            ("pickup_keycard", "Pickup"),
+            ("player_spawn", "PlayerSpawn"),
+            ("switch_bay", "Switch"),
+            ("switch_elev_local", "Switch"),
+        ]
+    );
+    assert_eq!(a.len(), b.len());
+    for (a, b) in a.iter().zip(&b) {
+        assert_eq!((&a.id, &a.kind), (&b.id, &b.kind));
+        assert!(
+            a.pos.abs_diff_eq(b.pos, 1e-3),
+            "{} at {} / {}",
+            a.id,
+            a.pos,
+            b.pos
+        );
+        assert!(
+            a.size.abs_diff_eq(b.size, 1e-3),
+            "{}: {} / {}",
+            a.id,
+            a.size,
+            b.size
+        );
+        assert_eq!(a.fields, b.fields, "{}", a.id);
+    }
+
+    let triggers = |map: &WorldMap| {
+        let mut triggers = map.triggers.clone();
+        triggers.sort_by(|a, b| a.id.cmp(&b.id));
+        triggers
+    };
+    let ids: Vec<String> = triggers(&ldtk).into_iter().map(|t| t.id).collect();
+    assert_eq!(ids, ["trig_enter_bay"]);
+    assert_eq!(triggers(&ldtk), triggers(&tiled));
+}
+
+#[test]
+fn walking_right_from_the_station_spawn_plays_the_prism_cutscene() {
+    let map = station_ldtk();
+    let spawn = map
+        .entities
+        .iter()
+        .find(|entity| entity.kind == "PlayerSpawn")
+        .expect("spawn")
+        .pos;
+    assert_eq!(spawn.y, TS);
+    let (mut app, _) = game(map, spawn.x);
+    let (def, base_dir) =
+        load_cutscene_file(&demo("cutscenes/holocube_memory.cutscene.json")).expect("cutscene");
+    app.world_mut()
+        .resource_mut::<CutsceneLibrary>()
+        .insert(def, base_dir);
+
+    // 41 steps of 60 Hz stay under 0.7 s.
+    pad(&mut app).move_x = 1.0;
+    for _ in 0..41 {
+        if director(&app).is_active() {
+            break;
+        }
+        frame(&mut app);
+    }
+    assert!(app.world().resource::<Inventory>().contains("holocube"));
+    assert!(director(&app).is_active());
+
+    for name in ["pickup", "holocube_chime", "door_open"] {
+        let bytes = fs::read(demo(&format!("sfx/{name}.wav"))).expect(name);
+        validate_pcm_wav(&bytes).unwrap_or_else(|err| panic!("{name}.wav: {err}"));
+    }
+    for name in ["tileset", "explorer", "props", "holocube_bg"] {
+        let bytes = fs::read(demo(&format!("{name}.png"))).expect(name);
+        decode_png_bytes(&bytes).unwrap_or_else(|err| panic!("{name}.png: {err}"));
+    }
 }

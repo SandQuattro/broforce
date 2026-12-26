@@ -1,0 +1,321 @@
+{
+	"compressionlevel": -1,
+	"height": 12,
+	"infinite": false,
+	"layers": [
+		{
+			"data": [
+				9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,
+				9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,9,9,10,10,
+				9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,9,9,10,10,
+				9,10,10,10,10,10,9,9,9,9,9,9,9,9,9,9,9,9,9,9,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,
+				9,9,10,10,10,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,
+				9,9,9,10,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,10,10,10,10,10,10,10,10,10,10,9,9,10,10,10,10,10,10,10,10,
+				9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,10,9,10,10,10,10,10,10,10,10,10,10,10,10,10,9,9,10,10,10,10,10,10,10,10,
+				9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,
+				9,9,9,9,9,9,9,9,9,9,9,9,9,9,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,
+				9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,
+				9,9,9,9,9,9,9,9,9,9,9,9,9,9,10,10,10,10,10,10,10,10,10,10,10,10,9,9,9,9,10,10,10,10,10,10,10,10,10,10,
+				9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10
+			],
+			"height": 12,
+			"id": 1,
+			"name": "Background",
+			"opacity": 1,
+			"type": "tilelayer",
+			"visible": true,
+			"width": 40,
+			"x": 0,
+			"y": 0
+		},
+		{
+			"data": [
+				3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,
+				3,3,3,3,12,0,0,3,3,12,0,0,0,0,12,0,3,3,3,4,4,4,4,4,4,4,4,4,4,4,0,0,13,13,13,0,0,0,0,4,
+				3,3,12,0,0,0,0,12,0,12,0,0,0,0,0,12,0,0,3,4,4,14,14,4,4,4,4,14,14,4,0,0,0,16,0,0,0,0,0,4,
+				3,11,11,11,11,0,0,0,0,0,0,0,0,0,0,0,0,0,12,4,4,11,11,11,11,11,11,11,11,11,11,11,11,16,11,11,11,11,11,4,
+				3,0,0,0,0,0,0,0,0,5,5,6,5,5,5,5,5,0,0,4,4,4,4,14,4,4,14,4,4,4,0,0,0,16,0,0,15,0,15,4,
+				3,0,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0,0,0,4,4,4,4,4,4,4,4,4,4,4,0,0,0,16,0,14,14,14,14,4,
+				3,0,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0,0,0,4,4,0,0,4,0,0,4,4,4,4,0,0,0,16,0,4,4,4,4,4,
+				3,0,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0,0,0,4,4,11,11,4,11,11,4,4,4,4,0,0,0,16,0,4,4,8,8,4,
+				3,0,0,0,0,0,0,0,2,2,2,2,2,2,0,0,0,0,0,16,16,0,0,13,0,0,4,4,4,4,0,0,0,16,0,4,8,8,8,4,
+				3,0,0,0,0,0,0,0,3,3,3,3,3,3,0,0,11,11,11,16,16,0,0,0,0,0,13,13,13,13,0,0,0,16,0,4,8,8,8,4,
+				3,0,0,0,0,0,0,0,3,3,3,3,3,3,0,0,0,0,0,16,16,0,0,0,0,0,0,0,0,0,0,0,0,16,0,4,8,8,8,4,
+				2,2,2,2,2,2,2,2,3,3,3,3,3,3,2,2,2,2,2,4,4,14,14,14,14,14,14,14,14,14,14,14,14,14,14,4,4,4,4,4
+			],
+			"height": 12,
+			"id": 2,
+			"name": "Foreground",
+			"opacity": 1,
+			"type": "tilelayer",
+			"visible": true,
+			"width": 40,
+			"x": 0,
+			"y": 0
+		},
+		{
+			"data": [
+				4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,
+				4,4,4,4,0,0,0,4,4,0,0,0,0,0,0,0,4,4,4,4,4,4,4,4,4,4,4,4,4,4,0,0,4,4,4,0,0,0,0,4,
+				4,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,4,4,4,4,4,4,4,4,4,4,4,4,0,0,0,0,0,0,0,0,0,4,
+				4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,4,4,4,4,4,4,4,4,4,4,4,0,0,0,0,0,0,0,0,0,4,
+				4,0,0,0,0,0,0,0,0,5,5,6,5,5,5,5,5,0,0,4,4,4,4,4,4,4,4,4,4,4,0,0,0,0,0,0,0,0,0,4,
+				4,0,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0,0,0,4,4,4,4,4,4,4,4,4,4,4,0,0,0,0,0,4,4,4,4,4,
+				4,0,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0,0,0,4,4,0,0,4,0,0,4,4,4,4,0,0,0,0,0,4,4,4,4,4,
+				4,0,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0,0,0,4,4,0,0,4,0,0,4,4,4,4,0,0,0,0,0,4,4,4,4,4,
+				4,0,0,0,0,0,0,0,4,4,4,4,4,4,0,0,0,0,0,0,0,0,0,4,0,0,4,4,4,4,0,0,0,0,0,4,4,4,4,4,
+				4,0,0,0,0,0,0,0,4,4,4,4,4,4,0,0,0,0,0,0,0,0,0,0,0,0,4,4,4,4,0,0,0,0,0,4,4,4,4,4,
+				4,0,0,0,0,0,0,0,4,4,4,4,4,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,4,4,4,4,4,
+				4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4
+			],
+			"height": 12,
+			"id": 3,
+			"name": "Collision",
+			"opacity": 1,
+			"type": "tilelayer",
+			"visible": false,
+			"width": 40,
+			"x": 0,
+			"y": 0
+		},
+		{
+			"draworder": "topdown",
+			"id": 4,
+			"name": "Rooms",
+			"objects": [
+				{
+					"height": 192,
+					"id": 1,
+					"name": "Room_Jungle_Ledge",
+					"rotation": 0,
+					"type": "Room",
+					"visible": true,
+					"width": 320,
+					"x": 0,
+					"y": 0
+				},
+				{
+					"height": 192,
+					"id": 2,
+					"name": "Room_Station_Bay",
+					"rotation": 0,
+					"type": "Room",
+					"visible": true,
+					"width": 320,
+					"x": 320,
+					"y": 0
+				}
+			],
+			"opacity": 1,
+			"type": "objectgroup",
+			"visible": true,
+			"x": 0,
+			"y": 0
+		},
+		{
+			"draworder": "topdown",
+			"id": 5,
+			"name": "Entities",
+			"objects": [
+				{
+					"height": 16,
+					"id": 3,
+					"name": "player_spawn",
+					"properties": [{"name": "id", "type": "string", "value": "player_spawn"}],
+					"rotation": 0,
+					"type": "PlayerSpawn",
+					"visible": true,
+					"width": 16,
+					"x": 32,
+					"y": 160
+				},
+				{
+					"height": 16,
+					"id": 4,
+					"name": "pickup_holocube",
+					"properties": [
+						{"name": "cutscene", "type": "string", "value": "holocube_memory"},
+						{"name": "id", "type": "string", "value": "pickup_holocube"},
+						{"name": "item_id", "type": "string", "value": "holocube"},
+						{"name": "label", "type": "string", "value": "ARCHIVE PRISM"},
+						{"name": "require_interact", "type": "bool", "value": false}
+					],
+					"rotation": 0,
+					"type": "Pickup",
+					"visible": true,
+					"width": 16,
+					"x": 96,
+					"y": 160
+				},
+				{
+					"height": 16,
+					"id": 5,
+					"name": "pickup_keycard",
+					"properties": [
+						{"name": "id", "type": "string", "value": "pickup_keycard"},
+						{"name": "item_id", "type": "string", "value": "keycard"},
+						{"name": "label", "type": "string", "value": "ACCESS KEYCARD"},
+						{"name": "require_interact", "type": "bool", "value": false}
+					],
+					"rotation": 0,
+					"type": "Pickup",
+					"visible": true,
+					"width": 16,
+					"x": 240,
+					"y": 48
+				},
+				{
+					"height": 16,
+					"id": 6,
+					"name": "switch_bay",
+					"properties": [
+						{"name": "id", "type": "string", "value": "switch_bay"},
+						{"name": "one_shot", "type": "bool", "value": false},
+						{"name": "prompt", "type": "string", "value": "ACTIVATE"},
+						{"name": "radius", "type": "float", "value": 24.0},
+						{"name": "targets", "type": "string", "value": "elevator_bay"}
+					],
+					"rotation": 0,
+					"type": "Switch",
+					"visible": true,
+					"width": 16,
+					"x": 256,
+					"y": 160
+				},
+				{
+					"height": 48,
+					"id": 7,
+					"name": "trig_enter_bay",
+					"properties": [
+						{"name": "actions", "type": "string", "value": "shake:0.2"},
+						{"name": "event", "type": "string", "value": "on_enter"},
+						{"name": "id", "type": "string", "value": "trig_enter_bay"},
+						{"name": "once", "type": "bool", "value": true}
+					],
+					"rotation": 0,
+					"type": "Trigger",
+					"visible": true,
+					"width": 16,
+					"x": 304,
+					"y": 128
+				},
+				{
+					"height": 32,
+					"id": 8,
+					"name": "door_bay",
+					"properties": [
+						{"name": "id", "type": "string", "value": "door_bay"},
+						{"name": "manual_open", "type": "bool", "value": true},
+						{"name": "open", "type": "bool", "value": false},
+						{"name": "prompt", "type": "string", "value": "UNLOCK"},
+						{"name": "radius", "type": "float", "value": 24.0},
+						{"name": "required_item", "type": "string", "value": "keycard"}
+					],
+					"rotation": 0,
+					"type": "Door",
+					"visible": true,
+					"width": 16,
+					"x": 368,
+					"y": 144
+				},
+				{
+					"height": 8,
+					"id": 9,
+					"name": "elevator_bay",
+					"properties": [
+						{"name": "active", "type": "bool", "value": false},
+						{"name": "deck_h", "type": "float", "value": 8.0},
+						{"name": "deck_w", "type": "float", "value": 32.0},
+						{"name": "id", "type": "string", "value": "elevator_bay"},
+						{"name": "mode", "type": "string", "value": "ping_pong"},
+						{"name": "speed", "type": "float", "value": 60.0},
+						{"name": "wait_secs", "type": "float", "value": 0.6},
+						{"name": "waypoints", "type": "string", "value": "540,180;540,84"}
+					],
+					"rotation": 0,
+					"type": "Elevator",
+					"visible": true,
+					"width": 32,
+					"x": 524,
+					"y": 176
+				},
+				{
+					"height": 16,
+					"id": 10,
+					"name": "switch_elev_local",
+					"properties": [
+						{"name": "id", "type": "string", "value": "switch_elev_local"},
+						{"name": "one_shot", "type": "bool", "value": false},
+						{"name": "prompt", "type": "string", "value": "CALL LIFT"},
+						{"name": "radius", "type": "float", "value": 24.0},
+						{"name": "targets", "type": "string", "value": "elevator_bay"}
+					],
+					"rotation": 0,
+					"type": "Switch",
+					"visible": true,
+					"width": 16,
+					"x": 504,
+					"y": 160
+				},
+				{
+					"height": 16,
+					"id": 11,
+					"name": "pickup_beacon",
+					"properties": [
+						{"name": "id", "type": "string", "value": "pickup_beacon"},
+						{"name": "item_id", "type": "string", "value": "sector2_beacon"},
+						{"name": "label", "type": "string", "value": "SECTOR 2 BEACON"},
+						{"name": "require_interact", "type": "bool", "value": false}
+					],
+					"rotation": 0,
+					"type": "Pickup",
+					"visible": true,
+					"width": 16,
+					"x": 592,
+					"y": 64
+				}
+			],
+			"opacity": 1,
+			"type": "objectgroup",
+			"visible": true,
+			"x": 0,
+			"y": 0
+		}
+	],
+	"nextlayerid": 6,
+	"nextobjectid": 12,
+	"orientation": "orthogonal",
+	"renderorder": "right-down",
+	"tiledversion": "1.10.2",
+	"tileheight": 16,
+	"tilesets": [
+		{
+			"columns": 8,
+			"firstgid": 1,
+			"image": "../tileset.png",
+			"imageheight": 32,
+			"imagewidth": 128,
+			"margin": 0,
+			"name": "Titan_Station",
+			"spacing": 0,
+			"tilecount": 16,
+			"tileheight": 16,
+			"tiles": [
+				{"id": 1, "type": "solid"},
+				{"id": 2, "type": "solid"},
+				{"id": 3, "type": "solid"},
+				{"id": 4, "type": "oneway"},
+				{"id": 5, "type": "ladder"},
+				{"id": 6, "type": "hazard"},
+				{"id": 7, "type": "destructible"},
+				{"id": 12, "type": "solid"},
+				{"id": 13, "type": "solid"}
+			],
+			"tilewidth": 16
+		}
+	],
+	"tilewidth": 16,
+	"type": "map",
+	"version": "1.10",
+	"width": 40
+}
