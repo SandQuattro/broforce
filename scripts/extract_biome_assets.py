@@ -381,6 +381,15 @@ def extract_biome_tiles_and_enemies() -> int:
         ("mega_satan_body", "SatanBody"),
         ("mega_satan_arms", "SatanArms"),
         ("satan_laser", "Laser Satan Ray"),
+        # `SawBlade`, its `GibHolderSawBlade`, and `DoodadBeehive` with its rope.
+        ("saw_blade", "SawBlades"),
+        ("saw_blade_broken", "SawBlades Broken"),
+        ("beehive", "jungle_destructables"),
+        ("beehive_rope", "jungle_Beehive_Rope"),
+        # `Hell Turret - Single Up - Lost Soul`: the skull, the motor, and the wall.
+        ("soul_turret", "ExperimentalRocketCannonBattery 1"),
+        ("soul_turret_motor", "WallOfGunsMotor 1"),
+        ("soul_turret_wall", "WallOfGuns Background 1"),
     ]
     for out_name, tex_name in interactive_textures:
         tex = find_texture(tex_name)

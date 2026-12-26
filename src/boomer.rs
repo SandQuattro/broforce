@@ -26,7 +26,7 @@ use crate::terrain::{
     PendingBlockCollapse, PendingBridgeCollapse, TerrainDirty, TerrainGrid, TerrainHealth,
     sweep_hit_solid_cell,
 };
-use crate::vfx::{VfxEvent, emit_vfx};
+use crate::vfx::{SLIME, VfxEvent, emit_vfx};
 
 /// Width and height of a cell of his sheet.
 pub const CELL: f32 = 36.0;
@@ -560,7 +560,8 @@ pub fn fly_vomit(
             emit_sfx(&mut sfx, Sfx::VomitSplat);
             // `EffectsController.CreateSlimeExplosionSmall`.
             emit_vfx(&mut vfx, VfxEvent::SlimePop { pos: from });
-            let drops = VfxEvent::Slime {
+            let drops = VfxEvent::Dots {
+                color: SLIME,
                 pos: from,
                 spread: Vec2::splat(3.0),
                 force: 120.0,

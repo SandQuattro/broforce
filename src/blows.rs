@@ -1,0 +1,95 @@
+//! What strikes the solid things that are no blocks but lie in the layer of the
+//! ground: the shots end in them, and the blasts dig at them.
+
+use bevy::ecs::message::MessageCursor;
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::*;
+
+use crate::doodads::EnemyBullet;
+use crate::flame_worm::enemy_step;
+use crate::player::{Bullet, Explosion, PlayerFeedback, StrikeBox, end_shot};
+
+/// The collider of a thing: a box with round corners. Without a `half` it is a
+/// circle.
+#[derive(Clone, Copy)]
+pub struct Shell {
+    pub center: Vec2,
+    pub half: Vec2,
+    pub round: f32,
+}
+
+impl Shell {
+    /// Whether it touches a box around a point.
+    pub fn touches(&self, point: Vec2, reach: Vec2) -> bool {
+        let gap = (self.center - point).abs() - self.half - reach;
+        gap.max(Vec2::ZERO).length() <= self.round
+    }
+}
+
+#[derive(SystemParam)]
+pub struct Blows<'w, 's> {
+    pub commands: Commands<'w, 's>,
+    pub fb: PlayerFeedback<'w>,
+    time: Res<'w, Time>,
+    seen: Local<'s, MessageCursor<Explosion>>,
+    shots: Query<
+        'w,
+        's,
+        (
+            Entity,
+            &'static Bullet,
+            &'static Transform,
+            Option<&'static StrikeBox>,
+        ),
+    >,
+    enemy_shots: Query<'w, 's, (Entity, &'static EnemyBullet, &'static Transform)>,
+}
+
+impl Blows<'_, '_> {
+    /// The index of every struck thing with the damage. A shot strikes the first
+    /// one in its way and ends there.
+    pub fn at(&mut self, shells: &[Shell]) -> Vec<(usize, i32)> {
+        let Some(dt) = enemy_step(&self.fb, &self.time) else {
+            return vec![];
+        };
+        let mut struck = vec![];
+        let first = |from: Vec2, way: Vec2| {
+            let steps = (way.length() / 4.0).ceil().max(1.0);
+            (0..=steps as usize).find_map(|i| {
+                let at = from + way * (i as f32 / steps);
+                let hit = |shell: &Shell| shell.touches(at, Vec2::ZERO);
+                shells.iter().position(hit)
+            })
+        };
+        for (shot, bullet, tf, strike) in &self.shots {
+            let from = tf.translation.truncate();
+            let damage = bullet.def.damage.max(1);
+            if let Some(strike) = strike {
+                let all = shells.iter().enumerate();
+                let near = all.filter(|(_, shell)| shell.touches(from, strike.half));
+                struck.extend(near.map(|(i, _)| (i, damage)));
+            } else if let Some(i) = first(from, bullet.vel * dt) {
+                struck.push((i, damage));
+                let (sfx, vfx) = (&mut self.fb.sfx, &mut self.fb.vfx);
+                end_shot(&mut self.commands, sfx, vfx, shot, &bullet.def, from);
+            }
+        }
+        for (shot, bullet, tf) in &self.enemy_shots {
+            if let Some(i) = first(tf.translation.truncate(), bullet.vel * dt) {
+                struck.push((i, 1));
+                self.commands.entity(shot).try_despawn();
+            }
+        }
+        // `MapController.DamageGround` takes half of the range.
+        let blasts = self.fb.booms.as_deref().map(|b| self.seen.read(b));
+        for blast in blasts.into_iter().flatten() {
+            for (i, shell) in shells.iter().enumerate() {
+                let round = shell.round + blast.radius * 0.5;
+                if (Shell { round, ..*shell }).touches(blast.pos, Vec2::ZERO) {
+                    struck.push((i, blast.damage));
+                }
+            }
+        }
+        struck
+    }
+}

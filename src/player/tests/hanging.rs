@@ -7,6 +7,7 @@ use crate::doodads::{
     DoodadSprites, Mook, MookCorpse, MookExtra, MookKind, spawn_doodads, update_mook_corpses,
     update_mooks,
 };
+use crate::enemies::spawn_world_hazards_and_bosses;
 use crate::hanging::{Rope, Strung, hang_victims, update_ropes};
 use crate::level::{Doodad, LevelData, LevelMeta};
 
@@ -314,6 +315,20 @@ pub(super) fn furnish(app: &mut App, theme: u8, doodad: Doodad) {
     world.flush();
     app.insert_resource(grid);
     app.insert_resource(level);
+}
+
+/// The same for the traps and turrets.
+pub(super) fn set_trap(app: &mut App, theme: u8, doodad: Doodad) {
+    furnish(app, theme, doodad);
+    let world = app.world_mut();
+    world.resource_scope(|world, level: Mut<LevelData>| {
+        world.resource_scope(|world, grid: Mut<TerrainGrid>| {
+            let sprites = DoodadSprites::default();
+            let commands = &mut world.commands();
+            spawn_world_hazards_and_bosses(commands, &sprites, None, None, None, &grid, &level);
+        });
+    });
+    world.flush();
 }
 
 /// `level_hell1`: a skinless mook over a pit.

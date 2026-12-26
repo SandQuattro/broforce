@@ -126,6 +126,17 @@ pub enum Sfx {
     VomitSplat,
     MaggotSquish,
     Melt,
+    SawCut,
+    SawLooseCut,
+    SawDetach,
+    SawBounce,
+    SawGrind,
+    SawBreak,
+    BeehiveBurst,
+    TurretRise,
+    TurretStop,
+    TurretShot,
+    TurretBreak,
     // Signature per-bro special SFX
     Neuraliser,
     HoloActivate,
@@ -383,6 +394,17 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::VomitSplat => bro_audio::WORLD_VOMIT_SPLAT,
         Sfx::MaggotSquish => bro_audio::WORLD_MAGGOT_SQUISH,
         Sfx::Melt => bro_audio::WORLD_MELT,
+        Sfx::SawCut => bro_audio::WORLD_SAW_CUT,
+        Sfx::SawLooseCut => bro_audio::WORLD_SAW_LOOSE_CUT,
+        Sfx::SawDetach => bro_audio::WORLD_SAW_DETACH,
+        Sfx::SawBounce => bro_audio::WORLD_SAW_BOUNCE,
+        Sfx::SawGrind => bro_audio::WORLD_SAW_GRIND,
+        Sfx::SawBreak => bro_audio::WORLD_SAW_BREAK,
+        Sfx::BeehiveBurst => bro_audio::WORLD_BEEHIVE_BURST,
+        Sfx::TurretRise => bro_audio::WORLD_TURRET_RISE,
+        Sfx::TurretStop => bro_audio::WORLD_TURRET_STOP,
+        Sfx::TurretShot => bro_audio::WORLD_TURRET_SHOT,
+        Sfx::TurretBreak => bro_audio::WORLD_TURRET_BREAK,
         Sfx::Neuraliser => bro_audio::SIG_NEURALISER,
         Sfx::HoloActivate => bro_audio::SIG_HOLO_ACTIVATE,
         Sfx::HoloTeleport => bro_audio::SIG_HOLO_TELEPORT,
@@ -435,16 +457,16 @@ fn sfx_volume(sfx: Sfx) -> f32 {
     }
     match sfx {
         Sfx::BodyFall => 0.1,
-        Sfx::CageBurst => 0.25,
+        Sfx::CageBurst | Sfx::SawCut => 0.25,
         Sfx::SkinlessGrab => 0.18,
         Sfx::HellDogJump => 0.14,
         Sfx::HellDogMunch => 0.15,
         Sfx::UndeadWake | Sfx::HellDogAlert | Sfx::HellDogPanic => 0.2,
         Sfx::LostSoulDeath | Sfx::WormCrack => 0.14,
-        Sfx::LostSoulAlert => 0.15,
+        Sfx::LostSoulAlert | Sfx::SawLooseCut => 0.15,
         Sfx::LostSoulCharge => 0.16,
         Sfx::LostSoulHit => 0.2,
-        Sfx::PortalOpen => 0.23,
+        Sfx::PortalOpen | Sfx::BeehiveBurst => 0.23,
         Sfx::UndeadPanic
         | Sfx::HellDogBirth
         | Sfx::WarlockPanic
@@ -456,12 +478,15 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::UndeadRise
         | Sfx::HellDogSpit
         | Sfx::WarlockAlert
-        | Sfx::WarlockSpell => 0.3,
+        | Sfx::WarlockSpell
+        | Sfx::SawBounce => 0.3,
         Sfx::HellDogDeath => 0.35,
-        Sfx::BomberLeap => 0.4,
-        Sfx::WormSpit => 0.5,
+        Sfx::BomberLeap | Sfx::SawBreak => 0.4,
+        Sfx::TurretBreak => 0.33,
+        Sfx::TurretRise => 0.45,
+        Sfx::WormSpit | Sfx::TurretStop | Sfx::TurretShot => 0.5,
         Sfx::WormPanic => 0.58,
-        Sfx::BomberCharge | Sfx::PortalClose | Sfx::WormRise => 0.6,
+        Sfx::BomberCharge | Sfx::PortalClose | Sfx::WormRise | Sfx::SawGrind => 0.6,
         Sfx::BomberDizzy => 0.66,
         Sfx::UndeadDeath
         | Sfx::BomberDeath
@@ -470,7 +495,7 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::WormGreet
         | Sfx::WormDeath => 0.7,
         Sfx::FlameWormScream | Sfx::WormVomitRoar => 0.8,
-        Sfx::PortalThrow => 1.0,
+        Sfx::PortalThrow | Sfx::SawDetach => 1.0,
         Sfx::Impale => 0.75,
         Sfx::SkinlessMurmur => 0.16,
         Sfx::WhipTipSoft => 0.2,

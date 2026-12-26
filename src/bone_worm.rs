@@ -77,6 +77,7 @@ const RANGE: f32 = 400.0;
 /// He is under the head there.
 const NEAR: f32 = 128.0;
 const SOUL_SPEED: f32 = 100.0;
+const SOUL_FLIGHT: f32 = 0.5;
 
 /// `vomitDuration`, `vomitRate`, and `vomitFireSpeed`.
 pub const VOMIT_TIME: f32 = 1.5;
@@ -736,7 +737,7 @@ pub fn raise_bone_worms(
             if let Some(sprites) = sprites {
                 let kind = MookKind::LostSoul;
                 let soul = spawn_mook_with_vel(&mut commands, sprites, at, vel, kind, false, true);
-                let flight = LostSoul::spat(kind.health(), vel);
+                let flight = LostSoul::spat(kind.health(), vel, SOUL_FLIGHT);
                 commands.entity(soul).insert(flight);
             }
             bleed(&mut fb, at, 24, 120.0, ahead * 180.0);

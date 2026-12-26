@@ -26,6 +26,8 @@ use crate::player::{
     ActiveBroDef, Bullet, EnemyExplosion, Explosion, MissileHit, Player, PlayerIntro, PlayerLife,
     SPRITE_OFFSET_Y, StrikeBox, StrikeHits, emit_missile_hit, end_shot, starting_ammo,
 };
+use crate::saw_blade::mount_blade;
+use crate::soul_turret::sink_soul_turret;
 use crate::spikes::plant_spikes;
 use crate::terrain::{TerrainGrid, move_and_collide, standing_on_solid};
 use crate::vfx::{VfxEvent, emit_vfx};
@@ -459,6 +461,12 @@ pub fn spawn_world_hazards_and_bosses(
             21 if matches!(d.variation, 0 | 5) => {
                 plant_spikes(commands, sprites, grid, (d.x, d.y), d.variation == 5);
             }
+            // `var == 2` -> `SawBlade`, `var == 3` -> `SawBladeReversed`.
+            21 if matches!(d.variation, 2 | 3) => {
+                let side = if d.variation == 2 { 1.0 } else { -1.0 };
+                let z = next_z(Z_HAZARD, &mut seq);
+                mount_blade(commands, sprites, grid, (d.x, d.y), side, z);
+            }
             21 => {
                 let gy = ground_top_at(grid, pos);
                 // `MineFieldSign` + buried `LandMine` on the ground surface.
@@ -487,6 +495,8 @@ pub fn spawn_world_hazards_and_bosses(
                     },
                 ));
             }
+            // `Hell Turret - Single Up - Lost Soul`.
+            84 if d.variation == 0 => sink_soul_turret(commands, sprites, d),
             // `Vehicle` (`dtype == 7`): `0` = Rocket Tank, `1` = Mook Launcher Tank, `2+` = MookTruck.
             7 => {
                 let gy = ground_top_at(grid, pos);

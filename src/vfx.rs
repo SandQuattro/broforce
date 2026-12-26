@@ -24,6 +24,13 @@ use crate::terrain::{TerrainGrid, collides_solid_centered};
 
 pub const Z_VFX: f32 = -78.0;
 const Z_VFX_STEP: f32 = 1e-4;
+/// The shards in `Metal Shapnel.png`: left, right, and the drawn width.
+const METAL_SHARDS: [(f32, f32, f32); 4] = [
+    (0.0, 4.0, 5.0),
+    (8.0, 12.0, 5.0),
+    (16.0, 18.0, 3.0),
+    (20.0, 26.0, 7.0),
+];
 /// Dust lies behind the blocks (prefab z 10 against 7..8), so the ground hides
 /// its lower edge. The [`next_z`] sequence adds up to 4.
 const Z_DUST: f32 = -165.0;
@@ -562,6 +569,13 @@ pub fn dash_dust(feet: Vec2, vel_x: f32, facing: f32) -> VfxEvent {
 }
 
 /// Combat visual effect requests dispatched from gameplay systems.
+/// A doodad with a `gibHolderPrefab`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Breakable {
+    SawBlade,
+    Beehive,
+}
+
 #[derive(Message, Clone, Copy, Debug)]
 pub enum VfxEvent {
     /// `TestVanDammeAnim.CreateGibEffects`: an enemy flies apart. `vel` is his
@@ -660,8 +674,17 @@ pub enum VfxEvent {
     SlimePop {
         pos: Vec2,
     },
-    /// `EffectsController.CreateSlimeParticles` in green.
-    Slime {
+    /// Parts of a broken doodad: `force` throws them away from the middle.
+    DoodadGibs {
+        doodad: Breakable,
+        pos: Vec2,
+        force: Vec2,
+        vel: Vec2,
+    },
+    /// `EffectsController.CreateSlimeParticles`, `CreateSparkParticles` and
+    /// `CreateDustParticles`: tiny squares of one colour.
+    Dots {
+        color: Color,
         pos: Vec2,
         spread: Vec2,
         force: f32,
@@ -695,6 +718,10 @@ pub enum VfxEvent {
         pos: Vec2,
     },
     CageDebris {
+        pos: Vec2,
+    },
+    /// `EffectsController.CreateScrapParticles`.
+    Scrap {
         pos: Vec2,
     },
     FoliageDebris {
@@ -920,6 +947,7 @@ pub fn spawn_vfx(
             VfxEvent::Gibs { .. }
             | VfxEvent::Blood { .. }
             | VfxEvent::BloodGush { .. }
+            | VfxEvent::DoodadGibs { .. }
             | VfxEvent::WormHead { .. } => {}
             VfxEvent::DistortionRing { pos } => {
                 if let Some(dist) = distortion.as_deref_mut() {
@@ -2111,7 +2139,8 @@ pub fn spawn_vfx(
                     },
                 ));
             }
-            VfxEvent::Slime {
+            VfxEvent::Dots {
+                color,
                 pos,
                 spread,
                 force,
@@ -2125,7 +2154,7 @@ pub fn spawn_vfx(
                     let life = 0.5 + 0.5 * next_unit(&mut rng);
                     let size = 1.0 + 0.5 * next_unit(&mut rng);
                     commands.spawn((
-                        Sprite::from_color(SLIME, Vec2::splat(size)),
+                        Sprite::from_color(color, Vec2::splat(size)),
                         Transform::from_xyz(at.x, at.y, next_z(&mut seq, 1.15)),
                         DebrisParticle {
                             vel: vel + way * force,
@@ -2502,16 +2531,36 @@ pub fn spawn_vfx(
                     ));
                 }
             }
+            VfxEvent::Scrap { pos } => {
+                for i in 0..14.min(MAX_DEBRIS.saturating_sub(active_debris)) {
+                    active_debris += 1;
+                    let (x0, x1, w) = METAL_SHARDS[i % METAL_SHARDS.len()];
+                    let way = Vec2::new(next_unit(&mut rng), next_unit(&mut rng)) * 2.0 - 1.0;
+                    let at = pos + way * 8.0;
+                    let life = 0.65 + next_unit(&mut rng) * 0.55;
+                    commands.spawn((
+                        Sprite {
+                            image: sprites.metal_shrapnel.clone(),
+                            rect: Some(Rect::new(x0, 0.0, x1, 4.0)),
+                            custom_size: Some(Vec2::new(w, 4.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(at.x, at.y, next_z(&mut seq, 1.3)),
+                        DebrisParticle {
+                            vel: way * 65.0 + Vec2::new(0.0, 50.0),
+                            spin: way.x * 16.0,
+                            life,
+                            max_life: life,
+                            half: Vec2::new(2.5, 2.0),
+                            bounce: 0.45,
+                        },
+                    ));
+                }
+            }
             VfxEvent::CageDebris { pos } => {
                 // `Cage` (`BigBlock.EffectsDestroyed`): bursts iron bar/plate
                 // shards sliced from `Metal Shapnel.png` (32x4 strip) plus a
                 // few `WoodShrpnell.png` (8x4) splinters from the wooden base.
-                const METAL_SHARDS: [(f32, f32, f32); 4] = [
-                    (0.0, 4.0, 5.0),
-                    (8.0, 12.0, 5.0),
-                    (16.0, 18.0, 3.0),
-                    (20.0, 26.0, 7.0),
-                ];
                 for i in 0..11 {
                     if active_debris >= MAX_DEBRIS {
                         break;

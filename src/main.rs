@@ -3,6 +3,8 @@
 mod acid;
 mod assets;
 mod audio;
+mod beehive;
+mod blows;
 mod bone_worm;
 mod boomer;
 mod boss_cutscene;
@@ -31,6 +33,8 @@ mod menu;
 mod parallax;
 mod player;
 mod save;
+mod saw_blade;
+mod soul_turret;
 mod spikes;
 mod terrain;
 mod triggers;
@@ -53,6 +57,7 @@ use acid::melt_heroes;
 use assets::bro_defs;
 use assets::{HudSprites, L1Background, L1TerrainSprites, PlayerSprites, local_assets_dir};
 use audio::{MusicState, Sfx, SoundBank, play_sfx, update_music};
+use beehive::{buzz, fly_bees, run_beehives, strike_beehives};
 use bone_worm::{bar_the_way, draw_bone_worms, fly_fireballs, raise_bone_worms, strike_bone_worms};
 use boomer::{burst_boomers, fly_vomit, vomit_at_hero, wobble_boomers};
 use boss_cutscene::{
@@ -116,6 +121,8 @@ use player::{
     update_special_buffs, update_special_retriggers, update_tankbro_tank, update_teleport_fx,
 };
 use save::{CampaignProgress, GameSettings, load_initial_save, persist_progress};
+use saw_blade::{hum_saw_blades, run_saw_blades, strike_saw_blades};
+use soul_turret::{run_soul_turrets, strike_soul_turrets};
 use spikes::impale;
 use terrain::{
     BarrelPushState, PendingBlockCollapse, PendingBridgeCollapse, TerrainDirty, TerrainGrid,
@@ -248,7 +255,14 @@ fn main() {
                         update_thrown_mooks,
                         update_rider,
                         update_hazards_and_doors,
-                        (update_vehicles_and_bosses, strike_bone_worms).chain(),
+                        (
+                            update_vehicles_and_bosses,
+                            strike_bone_worms,
+                            strike_saw_blades,
+                            strike_beehives,
+                            strike_soul_turrets,
+                        )
+                            .chain(),
                         hit_missiles,
                         update_tanks_and_ziplines,
                         (
@@ -285,6 +299,12 @@ fn main() {
                             draw_bone_worms,
                             fly_fireballs,
                             bar_the_way,
+                            run_saw_blades,
+                            hum_saw_blades,
+                            run_soul_turrets,
+                            run_beehives,
+                            fly_bees,
+                            buzz,
                         )
                             .chain(),
                     )

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extract what enemies fly apart into (`TestVanDammeAnim.gibs`) into
+"""Extract what enemies (`TestVanDammeAnim.gibs`) and doodads fly apart into, into
 `src/assets/gib_prefabs.rs`, and the sheets of their blood into
 `assets/local/vfx/`.
 """
@@ -21,6 +21,8 @@ HOLDERS = {
     "GibHolderBigMook": ("HEAVY_GIBS", "`MookBigGuy` and `MookHellBoomer`."),
     "GibHolderXenomorph": ("XENOMORPH_GIBS", "`AlienXenomorph`."),
     "GibHolderFaceHugger": ("FACE_HUGGER_GIBS", "The small aliens."),
+    "GibHolderSawBlade": ("SAW_BLADE_GIBS", "`SawBlade` and its holder."),
+    "DoodadBeehive Gibs": ("BEEHIVE_GIBS", "`DoodadBeehive`."),
 }
 # Its head holds a mirrored `GibHolder`.
 WORM = "Hell MiniBoss BoneWorm"
@@ -38,6 +40,7 @@ def part(go, x, y) -> str | None:
         return None
     return (
         f"GibPart {{ sprite: Piece {{ {piece(go, x, y)} }}, size: {gib['size']:.1f}, "
+        f"life: {gib['lifeM']:.1f}, "
         f"shrinks: {str(bool(gib['shrink'])).lower()}, "
         f"bleeds: {str(bool(gib['hasBloodTrail'])).lower()} }}"
     )
@@ -60,11 +63,14 @@ def main() -> None:
         "",
         "use super::hanging_prefabs::Piece;",
         "",
-        "/// A cell of the sheet of the enemy; its centre is relative to his feet.",
+        "/// A cell of the sheet of the enemy or the doodad; its centre is relative to",
+        "/// his feet or to the centre of the doodad.",
         "pub struct GibPart {",
         "pub sprite: Piece,",
         "/// Its half size for the walls and the spread of its blood.",
         "pub size: f32,",
+        "/// `lifeM`.",
+        "pub life: f32,",
         "pub shrinks: bool,",
         "pub bleeds: bool,",
         "}",

@@ -305,6 +305,36 @@ EXTRA_BANKS: dict[str, list[str]] = {
         "Melter Melt8",
         "Melter Melt8_Extra",
     ],
+    # `SawBlade`: `hitSound`, `detachedHitSound`, `detachSound`, `bounceSound`,
+    # `terrainHitSound`, `deathSound`, and its `AudioSource`.
+    "WORLD_SAW_CUT": ["sawblade_cut"],
+    "WORLD_SAW_LOOSE_CUT": ["Hit_SwordStabEarth_Rumble1"],
+    "WORLD_SAW_DETACH": ["BF_Saw_Detach"],
+    "WORLD_SAW_BOUNCE": [
+        *(f"Foot_Metal3_BootRun{i}" for i in ("03", "04", "05", "09", "13")),
+        "BrounceStone3_Metal2",
+    ],
+    "WORLD_SAW_GRIND": [f"BF_Saw_Collide0{i}" for i in (4, 2, 3, 1)],
+    "WORLD_SAW_BREAK": ["MetalBreak1"],
+    "WORLD_SAW_HUM": ["BF_Saw_Idle_Loop"],
+    # `SoundHolder Block Falling` of the `DoodadBeehive`: `deathSounds`; the
+    # `AudioSource` of its bees.
+    "WORLD_BEEHIVE_BURST": [f"Smash_StoneColumn{i}" for i in range(1, 5)],
+    "WORLD_BEES": ["bee-hive-loop_lower2"],
+    # `WallOfGuns`: `openingClip` and `finishOpeningClip`; `SoundHolder Rocket`:
+    # `attackSounds`; `SoundHolder Metal`: `deathSounds`.
+    "WORLD_TURRET_RISE": ["Machery_Raise_Shorter"],
+    "WORLD_TURRET_STOP": ["Machery_Stop_Short"],
+    "WORLD_TURRET_SHOT": [
+        "RocketLauncher_Shot35_Short_Punchy",
+        "RocketLauncher_Shot36_short_Punchy",
+        "RocketLauncher_Shot37_very_Short",
+    ],
+    "WORLD_TURRET_BREAK": [
+        *(f"MetalBreak{i}" for i in (1, 2, 3)),
+        "MetalBreak4_spark",
+        "MetalBreak5",
+    ],
     "SIG_NEURALISER": ["Neuraliser"],
     "SIG_HOLO_ACTIVATE": ["BF_Snake_Holo_Activate"],
     "SIG_HOLO_TELEPORT": ["BF_Snake_Holo_Teleport"],

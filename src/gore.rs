@@ -4,7 +4,8 @@
 use bevy::prelude::*;
 
 use crate::assets::gib_prefabs::{
-    FACE_HUGGER_GIBS, GibPart, HEAVY_GIBS, SOLDIER_GIBS, WORM_HEAD_GIBS, XENOMORPH_GIBS,
+    BEEHIVE_GIBS, FACE_HUGGER_GIBS, GibPart, HEAVY_GIBS, SAW_BLADE_GIBS, SOLDIER_GIBS,
+    WORM_HEAD_GIBS, XENOMORPH_GIBS,
 };
 use crate::audio::{Sfx, emit_sfx};
 use crate::boomer::Bursting;
@@ -12,7 +13,7 @@ use crate::doodads::{DoodadSprites, EnemyClock, MookCorpse, MookKind};
 use crate::hanging::is_frozen;
 use crate::terrain::{TerrainGrid, collides_solid_centered, move_and_collide};
 use crate::undead_bomber::Fuse;
-use crate::vfx::{AnimatedVfx, SLIME, VfxEvent, VfxSprites, emit_vfx, next_unit};
+use crate::vfx::{AnimatedVfx, Breakable, SLIME, VfxEvent, VfxSprites, emit_vfx, next_unit};
 
 /// `gibThreshold`.
 pub const BURSTS_BELOW: i32 = -10;
@@ -364,6 +365,30 @@ impl Butcher<'_, '_, '_> {
         }
     }
 
+    /// `Doodad.DropGibs`.
+    fn shatter(
+        &mut self,
+        sheet: &Handle<Image>,
+        parts: &'static [GibPart],
+        at: Vec2,
+        force: Vec2,
+        vel: Vec2,
+    ) {
+        for part in parts {
+            let place = Vec2::from(part.sprite.at);
+            let strength = 0.8 + 0.4 * Vec2::new(self.unit(), self.unit());
+            let vel = place / 16.0 * force * strength + vel;
+            self.throw_part(
+                sheet,
+                MookKind::Regular,
+                part,
+                (at + place, 0.0),
+                vel,
+                false,
+            );
+        }
+    }
+
     /// `GibHolder.ExplodeFromPoint`: the parts of the head of a bone worm, whose
     /// sheet lies upside down.
     fn behead(&mut self, sheet: &Handle<Image>, joint: Vec2, angle: f32) {
@@ -386,7 +411,7 @@ impl Butcher<'_, '_, '_> {
         vel: Vec2,
         flip_y: bool,
     ) {
-        let life = (2.0 + self.unit()) * 2.0;
+        let life = (2.0 + self.unit()) * part.life;
         let spin = -vel.x.signum() * (200.0 + 300.0 * self.unit()).to_radians();
         let [left, top, width, height] = part.sprite.rect;
         let z = self.depth(Z_PART);
@@ -447,6 +472,18 @@ pub fn spawn_gore(
                 vel,
             } => butcher.splash(kind, pos, count, force, vel),
             VfxEvent::BloodGush { kind, pos, vel } => butcher.gush(kind, pos, vel),
+            VfxEvent::DoodadGibs {
+                doodad,
+                pos,
+                force,
+                vel,
+            } => {
+                let (sheet, parts) = match doodad {
+                    Breakable::SawBlade => (&bodies.saw_blade_broken, &SAW_BLADE_GIBS),
+                    Breakable::Beehive => (&bodies.beehive, &BEEHIVE_GIBS),
+                };
+                butcher.shatter(sheet, parts, pos, force, vel);
+            }
             VfxEvent::WormHead { pos, angle } => {
                 butcher.behead(&bodies.bone_worm_head, pos, angle);
             }

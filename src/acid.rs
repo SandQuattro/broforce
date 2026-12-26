@@ -12,7 +12,7 @@ use crate::input::PlayerInput;
 use crate::player::{
     Action, ActiveBroDef, GunVisual, Player, PlayerLife, PlayerMelee, SPRITE_OFFSET_Y, Z_PLAYER,
 };
-use crate::vfx::{DebrisParticle, VfxEvent, emit_vfx};
+use crate::vfx::{DebrisParticle, SLIME, VfxEvent, emit_vfx};
 
 const CELL: f32 = 32.0;
 /// `acidMeltTimer`.
@@ -221,7 +221,8 @@ pub fn melt_heroes(
         }
         if is_washed {
             *washed = WASH_PAUSE;
-            let drops = VfxEvent::Slime {
+            let drops = VfxEvent::Dots {
+                color: SLIME,
                 pos: feet + Vec2::new(player.vel.x.clamp(-12.0, 12.0), 8.0),
                 spread: Vec2::splat(0.8),
                 force: 60.0,
@@ -242,7 +243,8 @@ pub fn melt_heroes(
         acid.drip -= dt;
         if acid.drip < 0.0 {
             acid.drip = DRIP_TIME;
-            let drops = VfxEvent::Slime {
+            let drops = VfxEvent::Dots {
+                color: SLIME,
                 pos: feet + Vec2::new(0.0, 14.0),
                 spread: Vec2::new(3.0, 6.5),
                 force: 5.0,
