@@ -14,6 +14,7 @@ mod missiles;
 mod panic;
 mod rider;
 mod rings;
+mod spikes;
 mod sprint;
 mod undead;
 mod wall_attacks;

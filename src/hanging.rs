@@ -14,6 +14,7 @@ use crate::player::{
     ActiveBroDef, ActiveSpecialBuffs, Bullet, Flee, PanicPulse, SPRITE_OFFSET_Y,
     raycast_solid_terrain,
 };
+use crate::spikes::Impaled;
 use crate::terrain::TerrainGrid;
 use crate::vfx::{VfxEvent, emit_vfx};
 
@@ -285,7 +286,10 @@ pub fn hang_victims(
             let z = tf.translation.z - 4e-5;
             if let Some(rope) = hang_rope(&mut commands, &sprites, &grid, feet, z) {
                 corpse.vel = Vec2::ZERO;
-                commands.entity(victim).insert(Strung::new(rope));
+                commands
+                    .entity(victim)
+                    .remove::<Impaled>()
+                    .insert(Strung::new(rope));
             }
         }
     }

@@ -22,6 +22,7 @@ mod menu;
 mod parallax;
 mod player;
 mod save;
+mod spikes;
 mod terrain;
 mod triggers;
 mod undead;
@@ -96,6 +97,7 @@ use player::{
     update_special_buffs, update_special_retriggers, update_tankbro_tank, update_teleport_fx,
 };
 use save::{CampaignProgress, GameSettings, load_initial_save, persist_progress};
+use spikes::impale;
 use terrain::{
     BarrelPushState, PendingBlockCollapse, PendingBridgeCollapse, TerrainDirty, TerrainGrid,
     TerrainHealth, rebuild_terrain, spawn_terrain, update_block_collapse, update_bridge_collapse,
@@ -221,6 +223,7 @@ fn main() {
                         update_tanks_and_ziplines,
                         (
                             update_mook_corpses,
+                            impale,
                             raise_undead,
                             animate_rising,
                             update_ropes,

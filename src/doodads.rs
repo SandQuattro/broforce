@@ -26,6 +26,7 @@ use crate::player::{
     ActiveBroDef, BroUnlocks, Bullet, PendingBroSwitch, Player, PlayerIntro, PlayerLife,
     PlayerLives, SPRITE_OFFSET_Y, emit_shot_end, next_bro_def, reset_to_spawn, ring_at_wall,
 };
+use crate::spikes::Impaled;
 use crate::terrain::{
     TerrainGrid, collides_solid_centered, move_and_collide, standing_on_solid,
     sweep_hit_solid_cell, sweep_solid_centered,
@@ -89,6 +90,9 @@ pub struct DoodadSprites {
     pub land_mine: Handle<Image>,
     pub mine_sign: Handle<Image>,
     pub spikes: Handle<Image>,
+    pub spikes_front: Handle<Image>,
+    pub hell_spikes: Handle<Image>,
+    pub hell_spikes_front: Handle<Image>,
     pub door: Handle<Image>,
     pub mook_door: Handle<Image>,
     pub mook_door_destroyed: Handle<Image>,
@@ -175,6 +179,9 @@ impl DoodadSprites {
             land_mine: load("props/land_mine.rgba", images),
             mine_sign: load("props/mine_sign.rgba", images),
             spikes: load("props/spikes.rgba", images),
+            spikes_front: load("props/spikes_front.rgba", images),
+            hell_spikes: load("props/hell_spikes.rgba", images),
+            hell_spikes_front: load("props/hell_spikes_front.rgba", images),
             door: load("props/door_jungle.rgba", images),
             mook_door: load("props/mook_door.rgba", images),
             mook_door_destroyed: load("props/mook_door_destroyed.rgba", images),
@@ -958,7 +965,10 @@ pub fn spawn_doodads(
             }
             // `HellEnemy`; the other variations are not ported yet.
             74 => {
-                let feet = Vec2::new(pos.x, ground_top_at(grid, pos));
+                // `Mook.Start` looks 32 px down; those who start higher fall.
+                let ground = ground_top_at(grid, pos);
+                let is_near = ground >= pos.y + 6.0 - 32.0;
+                let feet = Vec2::new(pos.x, if is_near { ground } else { pos.y });
                 let kind = match d.variation {
                     0 => MookKind::HellDog,
                     1 => MookKind::Undead,
@@ -3942,9 +3952,10 @@ fn brute_strikes(brute_feet: Vec2, side: f32, feet: Vec2, size: Vec2) -> bool {
     unit_in_reach(point, Vec2::splat(7.0), feet, size)
 }
 
-/// Damage of one enemy to another. A dead one flies off with `force`.
+/// Damage of one enemy to another. A dead one flies off with `force`. Returns
+/// his body.
 #[allow(clippy::too_many_arguments)]
-fn batter_mook(
+pub(crate) fn batter_mook(
     commands: &mut Commands,
     fb: &mut crate::player::PlayerFeedback,
     enemy_booms: &mut Option<ResMut<Messages<crate::player::EnemyExplosion>>>,
@@ -3952,7 +3963,7 @@ fn batter_mook(
     (victim, mook, ex, tf): (Entity, &mut Mook, &mut MookExtra, &Transform),
     damage: i32,
     force: Vec2,
-) {
+) -> Option<Entity> {
     let pos = tf.translation.truncate();
     ex.hp -= damage;
     let dies = ex.hp <= 0;
@@ -3961,7 +3972,7 @@ fn batter_mook(
     let big = false;
     emit_vfx(&mut fb.vfx, VfxEvent::BloodBurst { pos, count, big });
     if !dies {
-        return;
+        return None;
     }
     mook.alive = false;
     if let Some(para) = ex.parachute.take() {
@@ -3978,7 +3989,9 @@ fn batter_mook(
             &mut fb.sfx,
             &mut fb.vfx,
         );
+        None
     } else {
+        emit_sfx(&mut fb.sfx, ex.kind.voice(Sfx::MookDeath));
         spawn_mook_corpse(
             commands,
             sprites,
@@ -3987,8 +4000,7 @@ fn batter_mook(
             mook.facing,
             ex.kind,
             Some(ex.hp),
-        );
-        emit_sfx(&mut fb.sfx, ex.kind.voice(Sfx::MookDeath));
+        )
     }
 }
 
@@ -4350,7 +4362,10 @@ pub fn update_mook_corpses(
     clock: EnemyClock,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
-    mut q: Query<(Entity, &mut MookCorpse, &mut Transform, &mut Sprite), Without<Strung>>,
+    mut q: Query<
+        (Entity, &mut MookCorpse, &mut Transform, &mut Sprite),
+        (Without<Strung>, Without<Impaled>),
+    >,
 ) {
     if clock.cutscene.is_some_and(|c| c.active)
         || clock.fail.is_some_and(|f| f.active)

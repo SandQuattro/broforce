@@ -75,6 +75,7 @@ pub enum Sfx {
     CageBurst,
     ChainJangle,
     ChainSnap,
+    Impale,
     UndeadAlert,
     UndeadPanic,
     UndeadDeath,
@@ -119,7 +120,7 @@ pub enum Sfx {
 }
 
 const BASE_SFX_COUNT: usize = 34;
-const SFX_COUNT: usize = 90;
+const SFX_COUNT: usize = 91;
 
 /// Helper so gameplay systems can emit SFX without failing in minimal headless
 /// tests that do not register `Messages<Sfx>`.
@@ -296,6 +297,7 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::CageBurst => bro_audio::WORLD_CAGE_BURST,
         Sfx::ChainJangle => bro_audio::WORLD_CHAIN_JANGLE,
         Sfx::ChainSnap => bro_audio::WORLD_CHAIN_SNAP,
+        Sfx::Impale => bro_audio::WORLD_IMPALE,
         Sfx::UndeadAlert => bro_audio::WORLD_UNDEAD_ALERT,
         Sfx::UndeadPanic => bro_audio::WORLD_UNDEAD_PANIC,
         Sfx::UndeadDeath => bro_audio::WORLD_UNDEAD_DEATH,
@@ -354,6 +356,7 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         Sfx::UndeadAlert | Sfx::UndeadRise | Sfx::HellDogSpit => 0.3,
         Sfx::HellDogDeath => 0.35,
         Sfx::UndeadDeath => 0.7,
+        Sfx::Impale => 0.75,
         Sfx::SkinlessMurmur => 0.16,
         Sfx::WhipTipSoft => 0.2,
         Sfx::WhipSwing => 0.3,

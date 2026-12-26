@@ -10,6 +10,7 @@ use crate::doodads::{
 };
 use crate::hanging::{chance, is_frozen};
 use crate::player::{Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, StrikeBox};
+use crate::spikes::Impaled;
 use crate::terrain::TerrainGrid;
 use crate::vfx::{VfxEvent, emit_vfx};
 
@@ -86,7 +87,10 @@ pub fn raise_undead(
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     hero: Query<(&Transform, Option<&PlayerIntro>, Option<&PlayerLife>), With<Player>>,
-    mut bodies: Query<(Entity, &mut Undead, &MookCorpse, &Transform, &mut Sprite)>,
+    mut bodies: Query<
+        (Entity, &mut Undead, &MookCorpse, &Transform, &mut Sprite),
+        Without<Impaled>,
+    >,
 ) {
     let (Some(sprites), false) = (sprites, is_frozen(&clock)) else {
         return;

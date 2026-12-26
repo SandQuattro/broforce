@@ -167,6 +167,8 @@ EXTRA_BANKS: dict[str, list[str]] = {
         "chainJangle6",
     ],
     "WORLD_CHAIN_SNAP": ["Chain_Break2"],
+    # `deathSounds` of the `SoundHolder` of `Spikes`.
+    "WORLD_IMPALE": ["KnifeStabSwack1", "KnifeStabGutsish2", "KnifeStabGutsish3"],
     # `SoundHolder` of the `UndeadTrooper`: `greeting`, `panic`, `deathSounds`,
     # `powerUp`, and `resurrect`.
     "WORLD_UNDEAD_ALERT": [
