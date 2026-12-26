@@ -539,6 +539,7 @@ pub(crate) fn can_grab_ladder(id: usize, b: &ActiveSpecialBuffs) -> bool {
 pub(crate) fn can_wall_climb(id: usize, b: &ActiveSpecialBuffs) -> bool {
     match id {
         27 => brocketeer::can_wall_climb(b),
+        38 => !b.seth_brondle.hanging,
         40 => desperabro::can_wall_climb(b),
         44 => bro_caesar::can_wall_climb(b),
         _ => true,
