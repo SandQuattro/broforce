@@ -326,6 +326,24 @@ impl MookKind {
         }
     }
 
+    /// Running cycle of a panicking or a burning enemy: frame time, first
+    /// column, frame count, and sheet row (`AnimateRunning` of `Mook` and its
+    /// subclasses).
+    fn panic_cycle(self, burning: bool) -> (f32, i32, i32, usize) {
+        match self {
+            Self::Dog
+            | Self::AlienFaceHugger
+            | Self::AlienXenomorph
+            | Self::AlienBrute
+            | Self::AlienMelter => (0.04, 0, 8, 1),
+            Self::BigGuy => (0.044455, 13, 4, 0),
+            Self::Scout => (0.044455, 21, 4, 0),
+            Self::Skinless if burning => (0.04, 21, 4, 0),
+            Self::Suicide if burning => (0.04, 21, 8, 0),
+            _ => (0.044455, 21, 8, 0),
+        }
+    }
+
     pub fn frame_dims(self) -> (f32, f32, f32) {
         match self {
             Self::BigGuy => (36.0, 32.0, SPRITE_OFFSET_Y),
@@ -345,7 +363,7 @@ pub struct PropaneRocket {
 }
 
 /// Extended Mook runtime state for enemy kind, parachute descent, panic,
-/// burning, fire spread (`BurnOthers`), floor-collapse reaction, and fall damage.
+/// burning, fire spread (`BurnOthers`), and fall damage.
 #[derive(Component, Default, Debug, Clone)]
 pub struct MookExtra {
     pub kind: MookKind,
@@ -2796,27 +2814,11 @@ pub fn update_mooks(
             mook.grounded = false;
         }
 
-        // Floor-collapse panic reaction & fall damage (`Mook.FallDamage`).
+        // Fall damage (`Mook.FallDamage`).
         let mut died_from_fall = false;
         if let Some(ex) = extra.as_deref_mut() {
             if ex.was_grounded && !mook.grounded {
                 ex.fall_start_y = pos.y;
-                if !charging_suicide
-                    && !kind.is_melee_charger()
-                    && !kind.is_hoverer()
-                    && !panicking
-                    && !burning
-                {
-                    ex.panic = ex.panic.max(1.6);
-                    ex.panic_dir = mook.facing;
-                    emit_sfx(&mut sfx, Sfx::MookPanic);
-                    emit_vfx(
-                        &mut vfx,
-                        VfxEvent::AlertBubble {
-                            pos: pos + Vec2::new(0.0, 28.0),
-                        },
-                    );
-                }
             } else if !on_chute
                 && !ex.was_grounded
                 && mook.grounded
@@ -2884,12 +2886,21 @@ pub fn update_mooks(
         tf.translation.y = pos.y + offset_y;
         sprite.flip_x = mook.facing < 0.0;
 
-        // Animation: idle col 0 / row 0, run row (faster when panicking),
-        // airborne flailing row 2 when falling.
+        // Animation: idle col 0 / row 0, run row, airborne flailing row 2 when
+        // falling, and raised hands in a panic, also under a parachute
+        // (`Mook.AnimateJumping`).
         let moving = mook.vel.x.abs() > 5.0;
         let (run_rate, run_frames, run_row, frames_per_puff) = kind.run_cycle();
-        let rate = if panicking || burning {
-            0.018
+        let raised_hands = if !(on_chute || moving && mook.grounded) {
+            None
+        } else if charging_suicide && !burning {
+            // `MookSuicide.AnimateRunning` of an alerted bomber.
+            Some((0.0334, 21, 8, 0))
+        } else {
+            (panicking || burning).then(|| kind.panic_cycle(burning))
+        };
+        let rate = if let Some((rate, ..)) = raised_hands {
+            rate
         } else if moving {
             run_rate
         } else {
@@ -2913,16 +2924,14 @@ pub fn update_mooks(
         {
             emit_vfx(&mut vfx, run_dust(pos, mook.facing, bloody));
         }
-        let (body_col, body_row) = if kind == MookKind::Dog {
+        let (body_col, body_row) = if let Some((_, first, frames, row)) = raised_hands {
+            ((first + mook.frame.max(0) % frames) as usize, row)
+        } else if kind == MookKind::Dog {
             // `MookDog`: row 1 unaware run (`cols 0..7`), row 3 alerted charge (`cols 0..7`).
             if !mook.grounded {
                 (2, 3)
             } else if moving {
-                let row = if alert && !panicking && !burning {
-                    3
-                } else {
-                    1
-                };
+                let row = if alert { 3 } else { 1 };
                 ((mook.frame.max(0) % 8) as usize, row)
             } else {
                 (0, 0)
@@ -8136,6 +8145,130 @@ mod tests {
             let expected: Vec<i32> = (1..=frame).filter(|f| f % frames_per_puff == 0).collect();
             assert_eq!(puff_frames, expected, "{kind:?}");
         }
+    }
+
+    /// `Panic` has no caller for a unit that loses the ground.
+    #[test]
+    fn enemies_do_not_panic_when_they_lose_the_floor() {
+        for kind in [MookKind::Regular, MookKind::BigGuy, MookKind::Scout] {
+            let (mut app, enemy) = enemy_on_floor(kind, 40.0, None, |mook, extra| {
+                mook.grounded = true;
+                extra.was_grounded = true;
+            });
+            let mut sounds = vec![];
+            let mut bubbles = 0;
+            for _ in 0..30 {
+                app.world_mut()
+                    .resource_mut::<Time>()
+                    .advance_by(Duration::from_secs_f64(1.0 / 60.0));
+                app.update();
+                let world = app.world_mut();
+                sounds.extend(world.resource_mut::<Messages<Sfx>>().drain());
+                bubbles += world
+                    .resource_mut::<Messages<VfxEvent>>()
+                    .drain()
+                    .filter(|ev| matches!(ev, VfxEvent::AlertBubble { .. }))
+                    .count();
+            }
+            let extra = app.world().get::<MookExtra>(enemy).unwrap();
+            assert!(extra.was_grounded, "{kind:?} landed");
+            assert_eq!(extra.panic, 0.0, "{kind:?}");
+            assert_eq!((sounds, bubbles), (vec![], 0), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn a_level_starts_without_panic() {
+        let Some(level) = real_level() else {
+            return;
+        };
+        let mut app = spawn_world(level);
+        app.add_message::<VfxEvent>();
+        app.add_message::<Sfx>();
+        app.add_systems(Update, update_mooks);
+        // The first frame of a level takes no time.
+        for step in [0.0, 1.0 / 60.0, 1.0 / 60.0] {
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(Duration::from_secs_f64(step));
+            app.update();
+            let mut mooks = app.world_mut().query::<&MookExtra>();
+            assert!(mooks.iter(app.world()).count() > 0);
+            let scared = mooks.iter(app.world()).filter(|ex| ex.panic > 0.0).count();
+            assert_eq!(scared, 0);
+        }
+    }
+
+    /// `AnimateRunning` of `Mook` and its subclasses.
+    #[test]
+    fn frightened_enemies_run_with_raised_hands() {
+        #[derive(Clone, Copy, Debug)]
+        enum Fright {
+            Panic,
+            Burning,
+            Charge,
+        }
+        use Fright::*;
+        for (kind, state, row, columns, frames) in [
+            (MookKind::Regular, Panic, 0, 21..29, 22),
+            (MookKind::Regular, Burning, 0, 21..29, 22),
+            (MookKind::RiotShield, Panic, 0, 21..29, 22),
+            (MookKind::Grenadier, Panic, 0, 21..29, 22),
+            (MookKind::Bazooka, Panic, 0, 21..29, 22),
+            (MookKind::Scout, Panic, 0, 21..25, 22),
+            (MookKind::BigGuy, Panic, 0, 13..17, 22),
+            (MookKind::Skinless, Panic, 0, 21..29, 22),
+            (MookKind::Skinless, Burning, 0, 21..25, 25),
+            (MookKind::Suicide, Panic, 0, 21..29, 22),
+            (MookKind::Suicide, Burning, 0, 21..29, 25),
+            (MookKind::Suicide, Charge, 0, 21..29, 30),
+            (MookKind::Dog, Panic, 1, 0..8, 25),
+            (MookKind::AlienXenomorph, Panic, 1, 0..8, 25),
+        ] {
+            let hero = matches!(state, Charge).then(|| Vec2::new(700.0, 8.0));
+            let (mut app, enemy) = enemy_on_floor(kind, 8.0, hero, |_, ex| match state {
+                Panic => ex.panic = 9.0,
+                Burning => ex.burning = 9.0,
+                Charge => {
+                    ex.suicide_armed = true;
+                    ex.suicide_timer = 9.0;
+                }
+            });
+            let mut seen = std::collections::BTreeSet::new();
+            for _ in 0..60 {
+                app.world_mut()
+                    .resource_mut::<Time>()
+                    .advance_by(Duration::from_secs_f64(1.0 / 60.0));
+                app.update();
+                let rect = app.world().get::<Sprite>(enemy).unwrap().rect.unwrap();
+                let (frame_w, frame_h, _) = kind.frame_dims();
+                seen.insert(((rect.min.x / frame_w) as i32, (rect.min.y / frame_h) as i32));
+            }
+            // The first update still shows the standing cell.
+            let mut cells: std::collections::BTreeSet<_> = columns.map(|col| (col, row)).collect();
+            cells.insert((0, 0));
+            assert_eq!(seen, cells, "{kind:?} {state:?}");
+            let frame = app.world().get::<Mook>(enemy).unwrap().frame;
+            assert!((frame - frames).abs() <= 1, "{kind:?} {state:?}: {frame}");
+        }
+    }
+
+    /// `Mook.AnimateJumping` under a parachute.
+    #[test]
+    fn a_burning_paratrooper_raises_his_hands() {
+        let (mut app, enemy) = enemy_on_floor(MookKind::Regular, 120.0, None, |_, ex| {
+            ex.burning = 9.0;
+            ex.parachute = Some(Entity::PLACEHOLDER);
+        });
+        for _ in 0..10 {
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(Duration::from_secs_f64(1.0 / 60.0));
+            app.update();
+        }
+        let rect = app.world().get::<Sprite>(enemy).unwrap().rect.unwrap();
+        assert_eq!(rect.min.y, 0.0);
+        assert!((21.0..29.0).contains(&(rect.min.x / 32.0)), "{rect:?}");
     }
 
     #[test]
