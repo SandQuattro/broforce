@@ -42,7 +42,6 @@ const FLAG_FRAME_TIME: f32 = 0.027;
 const FLAG_RAISE: f32 = 32.0;
 
 const MOOK_HALF: Vec2 = Vec2::new(5.0, 9.5);
-const MOOK_SPEED: f32 = 42.0;
 const MOOK_GRAVITY: f32 = 1100.0;
 const MOOK_MAX_FALL: f32 = -400.0;
 // `Mook.fallDeathThreshold = -350f`: falling corpses/mooks hitting ground at or
@@ -258,10 +257,10 @@ pub enum MookKind {
     /// `MookBigGuy` (`variation = 3`): 25 HP heavy minigun bruiser (`36x32` sheet,
     /// `0.07 s` rapid `400 px/s` minigun streams, heavy knockback resistance).
     BigGuy,
-    /// `MookScout` (`variation = 4`): 3 HP fast hunter (`80 px/s`, `260 px` sightline).
+    /// `MookScout` (`variation = 4`): 3 HP fast hunter (`260 px` sightline).
     Scout,
-    /// `MookDog` (`variation = 5`): 1 HP fast attack dog (`70 -> 140 px/s`,
-    /// `DogAI` leaping bite lunge).
+    /// `MookDog` (`variation = 5`): 1 HP fast attack dog (`DogAI` leaping
+    /// bite lunge).
     Dog,
     /// `MookGrenadier` (`variation = 7`): 15 HP grenade-lobbing trooper that also
     /// drops a live grenade on death (`MookGrenadier.DropDeathGrenade`).
@@ -275,7 +274,7 @@ pub enum MookKind {
     Skinless,
     /// `ZAlienFaceHugger` (`DoodadType::Alien`, `variation = 0`): 1 HP leaping facehugger.
     AlienFaceHugger,
-    /// `ZAlienXenomorph` (`DoodadType::Alien`, `variation = 1`): 5 HP fast `85 px/s` stalker (`48×48`).
+    /// `ZAlienXenomorph` (`DoodadType::Alien`, `variation = 1`): 5 HP fast stalker (`48×48`).
     AlienXenomorph,
     /// `ZAlienBrute` (`DoodadType::Alien`, `variation = 2`): heavy armored Alien Brute (`64×64`).
     AlienBrute,
@@ -311,6 +310,27 @@ impl MookKind {
     /// `MookRiotShield.FireWeapon` and `SkinnedMook.UseFire` are empty.
     fn shoots(self) -> bool {
         !matches!(self, Self::RiotShield | Self::Skinless)
+    }
+
+    /// Running speed in px/s: calm, alerted, and frightened or burning
+    /// (`speed` of the prefab and its changes in `AnimateRunning`).
+    fn run_speeds(self) -> (f32, f32, f32) {
+        match self {
+            Self::Regular | Self::RiotShield | Self::Grenadier | Self::Bazooka | Self::Jetpack => {
+                (70.0, 70.0, 70.0)
+            }
+            Self::BigGuy => (40.0, 40.0, 40.0),
+            Self::Scout => (80.0, 100.0, 80.0),
+            Self::Suicide | Self::Skinless => (90.0, 140.0, 90.0),
+            Self::Dog => (100.0, 155.0, 70.0),
+            Self::AlienFaceHugger => (90.0, 135.0, 63.0),
+            Self::AlienXenomorph => (90.0, 120.0, 63.0),
+            Self::AlienMelter => (45.0, 150.0, 31.5),
+            Self::AlienMosquito => (60.0, 79.8, 60.0),
+            // The original's alerted brute charges at 160 in short bursts;
+            // without the bursts he keeps the pace of the port.
+            Self::AlienBrute => (33.0, 48.0, 33.0),
+        }
     }
 
     /// `MookDog` and the aliens built on it draw their own running frames
@@ -2570,7 +2590,6 @@ pub fn update_mooks(
         let kind = extra.as_deref().map(|e| e.kind).unwrap_or_default();
         let on_chute = extra.as_deref().is_some_and(|e| e.parachute.is_some());
         let mut dir = 0.0;
-        let mut speed_mult = 1.0;
         let mut detonate_suicide = false;
         let mut charging_suicide = false;
         if stunned || dancing {
@@ -2582,7 +2601,6 @@ pub fn update_mooks(
             // straight off ledges & ladder shafts at ~140 px/s with a 4.0 s fuse,
             // and detonates within 24 px of the hero (or when the fuse expires).
             charging_suicide = true;
-            speed_mult = 2.95;
             if let Some(ex) = extra.as_deref_mut() {
                 if !ex.suicide_armed {
                     ex.suicide_armed = true;
@@ -2629,7 +2647,6 @@ pub fn update_mooks(
                 -1.0
             };
         } else if panicking || burning {
-            speed_mult = 1.45;
             if let Some(ex) = extra.as_deref_mut() {
                 if ex.panic_dir == 0.0 {
                     ex.panic_dir = if mook.facing != 0.0 { mook.facing } else { 1.0 };
@@ -2672,12 +2689,6 @@ pub fn update_mooks(
             if kind.is_melee_charger() {
                 // `MookDog`, `AlienFaceHugger`, `AlienXenomorph`, `AlienBrute`:
                 // aggressive melee stalkers/chargers that pounce toward the hero.
-                speed_mult = match kind {
-                    MookKind::AlienBrute => 1.15,
-                    MookKind::AlienXenomorph => 2.35,
-                    MookKind::AlienFaceHugger => 2.15,
-                    _ => 2.9,
-                };
                 if dx.abs() > 8.0 {
                     dir = mook.facing;
                 }
@@ -2738,24 +2749,20 @@ pub fn update_mooks(
                     }
                 }
             } else if kind == MookKind::BigGuy {
-                // `MookBigGuy`: slow heavy advance (`speed = 40 px/s`).
-                speed_mult = 0.84;
+                // `MookBigGuy`: slow heavy advance.
                 if dx.abs() > 96.0 {
                     dir = mook.facing;
                 }
             } else if kind == MookKind::Skinless {
                 // `SkinlessMookAI.DoAlertedThink`: never stands still.
-                speed_mult = 1.55;
                 dir = mook.facing;
             } else if kind == MookKind::Scout {
                 // `ScoutMook`: agile hunter keeping mid-range distance.
-                speed_mult = 1.9;
                 if dx.abs() > 110.0 {
                     dir = mook.facing;
                 }
             } else if kind.is_hoverer() {
                 // `MookJetpack` / `AlienMosquito`: hovers above ground tracking horizontally.
-                speed_mult = 1.65;
                 if dx.abs() > 72.0 {
                     dir = mook.facing;
                 }
@@ -2791,11 +2798,6 @@ pub fn update_mooks(
                 if ex.melee_cooldown > 0.0 {
                     ex.melee_cooldown = (ex.melee_cooldown - dt).max(0.0);
                 }
-            }
-            if kind == MookKind::Dog {
-                speed_mult = 1.45;
-            } else if kind == MookKind::BigGuy {
-                speed_mult = 0.84;
             }
             if (pos.x - mook.home_x).abs() > 32.0 {
                 mook.patrol_dir = (mook.home_x - pos.x).signum();
@@ -2876,12 +2878,37 @@ pub fn update_mooks(
         } else {
             mook.vel.y = (mook.vel.y - MOOK_GRAVITY * dt).max(MOOK_MAX_FALL);
         }
-        let target_vx = dir * MOOK_SPEED * speed_mult;
-        let accel = 260.0 * dt;
-        mook.vel.x = if mook.vel.x < target_vx {
-            (mook.vel.x + accel).min(target_vx)
+        let (calm, alerted, scared) = kind.run_speeds();
+        let mut speed = if panicking || burning {
+            scared
+        } else if alert || charging_suicide {
+            alerted
         } else {
-            (mook.vel.x - accel).max(target_vx)
+            calm
+        };
+        if on_chute {
+            // `Mook.AddSpeedLeft`.
+            speed *= 0.4;
+        }
+        mook.vel.x = if !mook.grounded || mook.vel.x.abs() > speed {
+            // In the air, in a pounce, or thrown by a blast.
+            let target_vx = dir * speed;
+            let accel = 260.0 * dt;
+            if mook.vel.x < target_vx {
+                (mook.vel.x + accel).min(target_vx)
+            } else {
+                (mook.vel.x - accel).max(target_vx)
+            }
+        } else if dir == 0.0 {
+            // `TestVanDammeAnim.RunGroundFriction`.
+            mook.vel.x * (1.0 - 25.0 * dt).max(0.0)
+        } else {
+            // `TestVanDammeAnim.AddSpeedLeft`: he starts and turns at 25 px/s.
+            let mut vx = (mook.vel.x * dir).max(25.0) + 2.0 * speed * dt;
+            if vx < 50.0 {
+                vx += 2.6 * speed * dt;
+            }
+            dir * vx.min(speed)
         };
         let delta = Vec2::new(mook.vel.x * dt, mook.vel.y * dt);
         let (moved, hit_x, hit_y) = move_and_collide(&grid, pos, MOOK_HALF, delta);
@@ -8362,10 +8389,8 @@ mod tests {
                 let frame = app.world().get::<Mook>(enemy).unwrap().frame;
                 puff_frames.extend(std::iter::repeat_n(frame, puffs));
             }
-            // The first update still shows the standing cell.
-            let mut cells: std::collections::BTreeSet<_> =
-                (0..columns).map(|col| (col, row)).collect();
-            cells.insert((0, 0));
+            // The first update already runs (`CalculateMovement`).
+            let cells: std::collections::BTreeSet<_> = (0..columns).map(|col| (col, row)).collect();
             assert_eq!(seen, cells, "{kind:?}");
             let frame = app.world().get::<Mook>(enemy).unwrap().frame;
             assert!((frame - frames).abs() <= 1, "{kind:?}: {frame}");
@@ -8471,9 +8496,8 @@ mod tests {
                 let (frame_w, frame_h, _) = kind.frame_dims();
                 seen.insert(((rect.min.x / frame_w) as i32, (rect.min.y / frame_h) as i32));
             }
-            // The first update still shows the standing cell.
-            let mut cells: std::collections::BTreeSet<_> = columns.map(|col| (col, row)).collect();
-            cells.insert((0, 0));
+            // The first update already runs (`CalculateMovement`).
+            let cells: std::collections::BTreeSet<_> = columns.map(|col| (col, row)).collect();
             assert_eq!(seen, cells, "{kind:?} {state:?}");
             let frame = app.world().get::<Mook>(enemy).unwrap().frame;
             assert!((frame - frames).abs() <= 1, "{kind:?} {state:?}: {frame}");
@@ -8692,6 +8716,77 @@ mod tests {
             assert_eq!((bullets > 0, flashes > 0), (shoots, shoots), "{kind:?}");
             assert_eq!(bubbles, 1, "{kind:?} notices the hero once");
         }
+    }
+
+    /// Fastest horizontal movement of one enemy in px/s.
+    fn top_speed(app: &mut App, enemy: Entity) -> f32 {
+        let mut top = 0.0_f32;
+        for _ in 0..40 {
+            let x = app.world().get::<Transform>(enemy).unwrap().translation.x;
+            step(app);
+            let moved = app.world().get::<Transform>(enemy).unwrap().translation.x - x;
+            top = top.max(moved.abs() * 60.0);
+        }
+        top
+    }
+
+    /// `speed` of the enemy prefabs and its changes in `AnimateRunning`.
+    #[test]
+    fn enemies_move_at_the_speeds_of_the_original() {
+        for (kind, calm, alerted, scared) in [
+            (MookKind::Regular, 70.0, 70.0, 70.0),
+            (MookKind::RiotShield, 70.0, 70.0, 70.0),
+            (MookKind::Grenadier, 70.0, 70.0, 70.0),
+            (MookKind::Bazooka, 70.0, 70.0, 70.0),
+            (MookKind::Jetpack, 70.0, 70.0, 70.0),
+            (MookKind::BigGuy, 40.0, 40.0, 40.0),
+            (MookKind::Scout, 80.0, 100.0, 80.0),
+            (MookKind::Suicide, 90.0, 140.0, 90.0),
+            (MookKind::Skinless, 90.0, 140.0, 90.0),
+            (MookKind::Dog, 100.0, 155.0, 70.0),
+            (MookKind::AlienFaceHugger, 90.0, 135.0, 63.0),
+            (MookKind::AlienXenomorph, 90.0, 120.0, 63.0),
+            (MookKind::AlienMelter, 45.0, 150.0, 31.5),
+            (MookKind::AlienMosquito, 60.0, 79.8, 60.0),
+        ] {
+            let hero = Some(Vec2::new(470.0, 8.0));
+            for (state, hero, panic, speed) in [
+                ("calm", None, 0.0, calm),
+                ("alerted", hero, 0.0, alerted),
+                ("scared", None, 5.0, scared),
+            ] {
+                let (mut app, enemy) = enemy_on_floor(kind, 8.0, hero, |_, ex| ex.panic = panic);
+                let top = top_speed(&mut app, enemy);
+                assert!((top - speed).abs() < 0.1, "{state} {kind:?}: {top}");
+            }
+        }
+    }
+
+    /// `RunGroundFriction`: a mook who stops does not slide on.
+    #[test]
+    fn an_alerted_mook_stops_without_sliding() {
+        let hero = Some(Vec2::new(420.0, 8.0));
+        let (mut app, enemy) = enemy_on_floor(MookKind::Regular, 8.0, hero, |_, _| {});
+        for _ in 0..120 {
+            step(&mut app);
+        }
+        // He stops 64 px before the hero.
+        let x = app.world().get::<Transform>(enemy).unwrap().translation.x;
+        assert!((356.0..360.0).contains(&x), "{x}");
+    }
+
+    /// `Mook.AddSpeedLeft`: 40 % of the speed under a parachute.
+    #[test]
+    fn a_parachute_slows_the_enemy_down() {
+        let hero = Some(Vec2::new(420.0, 60.0));
+        let (mut app, enemy) = enemy_on_floor(MookKind::Regular, 90.0, hero, |_, _| {});
+        let canopy = app.world_mut().spawn_empty().id();
+        app.world_mut()
+            .get_mut::<MookExtra>(enemy)
+            .unwrap()
+            .parachute = Some(canopy);
+        let top = top_speed(&mut app, enemy);
+        assert!((top - 28.0).abs() < 0.1, "{top}");
     }
 
     /// `SkinlessMookAI.DoAlertedThink`: always one more column towards the
