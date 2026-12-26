@@ -437,6 +437,9 @@ impl Builder<'_> {
         };
 
         if kind == "Room" {
+            if self.rooms.iter().any(|room| room.id == id) {
+                return Err(MapLoadError::DuplicateEntityId(id));
+            }
             let min = pos - Vec2::new(size.x * 0.5, 0.0);
             self.rooms.push(RoomBounds {
                 id,
@@ -1464,6 +1467,15 @@ mod tests {
         assert_eq!(rooms, ["hall", "cellar", "obj_6"]);
         assert_eq!(map.rooms[0].min, Vec2::new(16.0, 12.0));
         assert_eq!(map.rooms[0].max, Vec2::new(24.0, 24.0));
+    }
+
+    #[test]
+    fn rejects_rooms_with_the_same_name() {
+        let rooms = [1, 2].map(|number| object(number, "Room", r#","name":"hall""#));
+        assert_eq!(
+            error(&objects_map(&rooms)),
+            MapLoadError::DuplicateEntityId("hall".to_owned())
+        );
     }
 
     #[test]

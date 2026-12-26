@@ -138,6 +138,8 @@ struct Watch {
     kind: WatchKind,
     /// The files as of the last load attempt; a file missing then has no entry.
     seen: HashMap<PathBuf, FileFingerprint>,
+    /// The last map was sound but had no room for a body; it is tried again.
+    rejected: bool,
 }
 
 impl Watch {
@@ -146,6 +148,7 @@ impl Watch {
         let mut watch = Self {
             kind,
             seen: HashMap::new(),
+            rejected: false,
         };
         watch.changed(true);
         watch
@@ -186,6 +189,7 @@ impl Watch {
 
     /// Loads the changed files and applies them.
     fn reload(&mut self, live: &mut LiveWorld, reloaded: &mut MessageWriter<ReloadEvent>) {
+        let was_rejected = std::mem::take(&mut self.rejected);
         match &mut self.kind {
             WatchKind::Map {
                 path,
@@ -215,10 +219,13 @@ impl Watch {
                     *dependencies = files;
                     reloaded.write(ReloadEvent::MapReloaded { path: path.clone() });
                 } else {
-                    warn!(
-                        "keeping the live map, {} leaves no room for a body",
-                        path.display()
-                    );
+                    self.rejected = true;
+                    if !was_rejected {
+                        warn!(
+                            "keeping the live map, {} leaves no room for a body",
+                            path.display()
+                        );
+                    }
                 }
             }
             WatchKind::Cutscene { path, .. } => match load_cutscene_file(path) {
@@ -295,6 +302,7 @@ impl HotReloadWatcher {
             Watch {
                 kind,
                 seen: HashMap::new(),
+                rejected: false,
             }
         } else {
             Watch::new(kind)
@@ -546,7 +554,8 @@ fn nearest_floor(tilemap: &TileMap, from: Vec2, fits: impl Fn(Vec2) -> bool) -> 
 
 /// Reloads the watched files that changed, once per
 /// [`HotReloadWatcher::poll_interval`]. A file that fails to load is reported
-/// once and tried again when it changes.
+/// once and tried again when it changes; a map without room for a body is tried
+/// again on every poll.
 ///
 /// A new map replaces the [`WorldMap`] at once while its entities are spawned
 /// through commands: order systems that read both after this one.
@@ -563,7 +572,7 @@ pub fn poll_hot_reload(
     let force = std::mem::take(&mut watcher.force_next_poll);
     watcher.elapsed = 0.0;
     for watch in &mut watcher.watches {
-        if watch.changed(force) {
+        if watch.changed(force) || watch.rejected {
             watch.reload(&mut live, &mut reloaded);
         }
     }
@@ -1229,10 +1238,9 @@ mod tests {
         assert_eq!(get(&app, near).on_moving_platform.as_deref(), Some("lift"));
         assert_eq!(get(&app, far).pos, Vec2::new(24.0, 16.05));
 
-        // Not retried until a file changes, even once there would be room.
-        edit(&mut app, far).pos = Vec2::new(88.0, 16.05);
+        // Applied without another save once there is room.
         assert_eq!(poll(&mut app), []);
-        tileset("b.png");
+        edit(&mut app, far).pos = Vec2::new(88.0, 16.05);
         assert_eq!(poll(&mut app), map_reloaded(&path));
         // Both bodies take the same spot: bodies do not collide.
         assert_eq!(get(&app, near).pos.x, 120.0);

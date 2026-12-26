@@ -831,7 +831,8 @@ fn try_kick_terrain(
                 );
                 return true;
             }
-            CellDamageResult::None | CellDamageResult::IgnitedBarrel => {}
+            CellDamageResult::IgnitedBarrel => return true,
+            CellDamageResult::None => {}
         }
     }
     false

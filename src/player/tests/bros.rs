@@ -16557,3 +16557,58 @@ fn dredd_can_jump_but_not_walk_right_after_his_rocket() {
     run_for(&mut app, 0.05, jump);
     assert!(!player_full(&mut app).0.grounded, "Jump is free again");
 }
+
+#[test]
+fn held_up_does_not_stretch_a_jump_right_after_the_rocket() {
+    // Up also sets `jump_held`, which would keep the jump boost going.
+    let rise = |held: PlayerInput| {
+        let mut app = bro_app(7);
+        run_for(&mut app, 0.2, PlayerInput::default());
+        let jump = PlayerInput {
+            jump_just_pressed: true,
+            jump_button_just_pressed: true,
+            jump_held: true,
+            ..default()
+        };
+        step_app(&mut app, jump);
+        app.world_mut()
+            .resource_mut::<ActiveSpecialBuffs>()
+            .remote_rocket_delay = 0.25;
+        run_for(&mut app, 0.15, held);
+        player_state(&mut app).0.y
+    };
+    let up = PlayerInput {
+        jump_held: true,
+        ..hold(true, false, false, false)
+    };
+    let button = PlayerInput {
+        jump_held: true,
+        ..default()
+    };
+    let free = rise(PlayerInput::default());
+    assert_eq!(rise(up), free);
+    assert!(rise(button) > free + 1.0, "the button still works");
+}
+
+#[test]
+fn brocketeer_recoils_from_punching_a_propane_tank() {
+    let mut app = bro_app(27);
+    app.insert_resource(crate::doodads::DoodadSprites::default());
+    run_for(&mut app, 0.05, PlayerInput::default());
+    let start = player_state(&mut app).0;
+    let col = (start.x / TILE).round() as usize + 1;
+    app.world_mut().resource_mut::<TerrainGrid>().cells[1][col] = 17;
+    let punch = PlayerInput {
+        melee_just_pressed: true,
+        ..default()
+    };
+    step_app(&mut app, punch);
+    let mut recoiled = false;
+    for _ in 0..30 {
+        step_app(&mut app, PlayerInput::default());
+        recoiled |= player_full(&mut app).0.vel.x < -10.0;
+    }
+    let grid = app.world().resource::<TerrainGrid>();
+    assert!(grid.lit_barrels.contains_key(&(col, 1)));
+    assert!(recoiled);
+}

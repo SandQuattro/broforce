@@ -290,7 +290,8 @@ pub(crate) fn damage_single_cell(
                 );
                 return true;
             }
-            CellDamageResult::None | CellDamageResult::IgnitedBarrel => {}
+            CellDamageResult::IgnitedBarrel => return true,
+            CellDamageResult::None => {}
         }
     }
     false

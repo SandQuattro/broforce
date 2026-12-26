@@ -655,6 +655,7 @@ fn move_door(
     kind: &mut InteractableKind,
     open_wanted: bool,
     bodies: &[Rect],
+    world_map: &Option<ResMut<WorldMap>>,
 ) -> Vec<(usize, usize, TileKind)> {
     let InteractableKind::Door {
         open,
@@ -671,6 +672,16 @@ fn move_door(
         return Vec::new();
     }
     *open = open_wanted;
+    if !open_wanted && let Some(world_map) = world_map {
+        // The doorway may have changed while it was open, as when a tile in it
+        // was destroyed. A solid cell may belong to another closed door.
+        for (col, row, original) in original_cells.iter_mut() {
+            let kind = world_map.tilemap.get(*col as isize, *row as isize);
+            if kind != TileKind::Solid {
+                *original = kind;
+            }
+        }
+    }
     original_cells.clone()
 }
 
@@ -747,7 +758,7 @@ pub fn update_interactables(
             ..
         } = interactable.kind
         {
-            moved_cells.extend(move_door(&mut interactable.kind, false, &areas));
+            moved_cells.extend(move_door(&mut interactable.kind, false, &areas, &world_map));
         }
     }
 
@@ -796,7 +807,7 @@ pub fn update_interactables(
                 if let Some(item) = missing {
                     lock(item);
                 } else {
-                    moved_cells.extend(move_door(&mut nearest.kind, opening, &areas));
+                    moved_cells.extend(move_door(&mut nearest.kind, opening, &areas, &world_map));
                 }
             }
             InteractableKind::Teleporter {
@@ -937,7 +948,12 @@ pub fn dispatch_scene_actions(
                 } = interactable.kind
             {
                 let open_wanted = open_wanted.unwrap_or(!open || pending_close);
-                moved_cells.extend(move_door(&mut interactable.kind, open_wanted, &areas));
+                moved_cells.extend(move_door(
+                    &mut interactable.kind,
+                    open_wanted,
+                    &areas,
+                    &world_map,
+                ));
                 found = true;
             }
         }
@@ -1640,6 +1656,28 @@ mod tests {
         }
         act(&mut app, &[open, close.clone(), close]);
         assert_eq!(door_state(&mut app, "d"), (false, false));
+    }
+
+    #[test]
+    fn a_tile_destroyed_in_an_open_doorway_stays_destroyed() {
+        let mut map = world_map(vec![door("d", 6, &[])], vec![]);
+        map.tilemap
+            .set(6, 1, TileKind::Destructible { hp: 2, max_hp: 2 });
+        let mut app = app_without_map();
+        spawn(&mut app, map, &PreservedWorldState::default());
+        let open = SceneAction::OpenDoor("d".to_owned());
+        act(&mut app, std::slice::from_ref(&open));
+        assert_eq!(
+            cell(&app, 6, 1),
+            TileKind::Destructible { hp: 2, max_hp: 2 }
+        );
+
+        let mut world_map = app.world_mut().resource_mut::<WorldMap>();
+        world_map.tilemap.set(6, 1, TileKind::Empty);
+        act(&mut app, &[SceneAction::CloseDoor("d".to_owned())]);
+        assert_eq!(cell(&app, 6, 1), TileKind::Solid);
+        act(&mut app, &[open]);
+        assert_eq!(cell(&app, 6, 1), TileKind::Empty);
     }
 
     #[test]
