@@ -122,6 +122,52 @@ pub struct FreezePulse {
     pub radius: f32,
 }
 
+/// Where a [`PanicPulse`] sends the enemies.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Flee {
+    /// Away from the point of the pulse.
+    Away,
+    /// To the given side for every enemy.
+    Side(f32),
+    /// On in the direction in which the enemy walks (`runRandomDirection`).
+    Onward,
+}
+
+/// Frightens the enemies around a point (`Map.PanicUnits`). Walls do not
+/// protect from it. The `forgetPlayer` flag of the original has no counterpart,
+/// because an enemy here looks for the hero anew in every frame.
+#[derive(Message, Clone, Copy, Debug)]
+pub struct PanicPulse {
+    pub pos: Vec2,
+    /// `xRange` and `yRange`; the size of the enemy is added to them.
+    pub reach: Vec2,
+    pub flee: Flee,
+    pub time: f32,
+}
+
+pub(crate) fn emit_panic(
+    out: &mut Option<ResMut<Messages<PanicPulse>>>,
+    pos: Vec2,
+    reach: Vec2,
+    flee: Flee,
+    time: f32,
+) {
+    if let Some(msgs) = out.as_deref_mut() {
+        msgs.write(PanicPulse {
+            pos,
+            reach,
+            flee,
+            time,
+        });
+    }
+}
+
+/// `Grenade.RunWarnings`: in the last half second of the fuse the enemies run
+/// on in their own direction, sometimes over the grenade.
+pub(crate) fn warn_of_grenade(out: &mut Option<ResMut<Messages<PanicPulse>>>, pos: Vec2) {
+    emit_panic(out, pos, Vec2::splat(28.0), Flee::Onward, 0.9);
+}
+
 /// Bronnar Jensen's drivable RC Explosive Buggy (`Dolph_Buggy_anim`, 32×32,
 /// `RemoteControlExplosiveCar.cs:1-113`).
 #[derive(Component)]
@@ -328,7 +374,7 @@ pub fn update_special_buffs(
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut booms: Option<ResMut<Messages<Explosion>>>,
-    mut stuns: Option<ResMut<Messages<FlashStun>>>,
+    mut panics: Option<ResMut<Messages<PanicPulse>>>,
     mut neural_pulses: Option<ResMut<Messages<NeuraliserPulse>>>,
     mut broffy_halos: Query<
         (Entity, &mut Transform, &mut Sprite),
@@ -528,7 +574,7 @@ pub fn update_special_buffs(
             &mut sfx,
             &mut vfx,
             &mut booms,
-            &mut stuns,
+            &mut panics,
             &mut rq,
             dt,
         );
@@ -750,6 +796,7 @@ pub fn update_rc_cars(
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut shake: Option<ResMut<CameraShake>>,
+    mut panics: Option<ResMut<Messages<PanicPulse>>>,
     mut set: ParamSet<(
         Query<(Entity, &mut RemoteControlCar, &mut Transform, &mut Sprite)>,
         Query<
@@ -794,7 +841,6 @@ pub fn update_rc_cars(
         .collect();
 
     let car_half = Vec2::new(7.0, 6.0);
-    let mut panic_centers: Vec<Vec2> = Vec::new();
     let mut detonations: Vec<(Vec2, i32, f32)> = Vec::new();
     let mut any_live_car = false;
 
@@ -887,7 +933,13 @@ pub fn update_rc_cars(
         any_live_car = true;
         car.noise_delay -= dt;
         if car.noise_delay < 0.0 {
-            panic_centers.push(moved);
+            emit_panic(
+                &mut panics,
+                moved,
+                Vec2::splat(super::bros::bronnar_jensen::CAR_PANIC_RADIUS),
+                Flee::Away,
+                super::bros::bronnar_jensen::CAR_PANIC_TIME,
+            );
             car.noise_delay = super::bros::bronnar_jensen::CAR_PANIC_INTERVAL;
         }
 
@@ -913,11 +965,8 @@ pub fn update_rc_cars(
         b.bronnar_jensen.drive = super::bros::bronnar_jensen::DriveInput::default();
     }
 
-    // Panic Mooks within 48 px every 0.05 s and ignite Mooks within blast range
-    // (`RemoteControlExplosiveCar.cs:56-60, 100`).
-    if !panic_centers.is_empty() || !detonations.is_empty() {
-        let pr2 = super::bros::bronnar_jensen::CAR_PANIC_RADIUS
-            * super::bros::bronnar_jensen::CAR_PANIC_RADIUS;
+    // Ignite Mooks within blast range (`RemoteControlExplosiveCar.cs:100`).
+    if !detonations.is_empty() {
         for (_, mook, extra, mtf) in &mut set.p1() {
             if !mook.alive {
                 continue;
@@ -926,12 +975,6 @@ pub fn update_rc_cars(
                 continue;
             };
             let mpos = mtf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
-            for &cpos in &panic_centers {
-                if mpos.distance_squared(cpos) <= pr2 {
-                    ex.panic = ex.panic.max(1.0);
-                    ex.panic_dir = if mpos.x >= cpos.x { 1.0 } else { -1.0 };
-                }
-            }
             for &(bpos, _, brange) in &detonations {
                 if (mpos + Vec2::new(0.0, 8.0)).distance(bpos) <= brange {
                     ex.burning = ex
@@ -1155,6 +1198,7 @@ pub fn update_grenades(
     fail: Option<Res<crate::flow::MissionFail>>,
     mut booms: MessageWriter<Explosion>,
     mut stuns: MessageWriter<FlashStun>,
+    mut panics: Option<ResMut<Messages<PanicPulse>>>,
     mut screen_fx: (
         Option<ResMut<crate::flow::ScreenFlash>>,
         Option<ResMut<crate::vfx::CameraShake>>,
@@ -1239,6 +1283,10 @@ pub fn update_grenades(
             tf.translation.y = pos.y;
             g.vel = vel;
         }
+        // `SachelPackTurkey` has no warning, it attracts the enemies.
+        if turkey.is_none() && g.life < 0.5 {
+            warn_of_grenade(&mut panics, tf.translation.truncate());
+        }
         if snake_holo_tag.is_some() {
             super::bros::snake::step_holo_grenade(
                 &mut commands,
@@ -1284,7 +1332,6 @@ pub fn update_grenades(
                 &grid,
                 sprites.as_deref(),
                 vfx_sprites.as_deref(),
-                &mut mooks,
                 &mut sfx,
                 &mut vfx,
                 dt,

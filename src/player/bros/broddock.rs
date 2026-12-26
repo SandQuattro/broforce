@@ -81,7 +81,6 @@ const SPECIAL_FRAMES: i32 = 5;
 const CLUSTER_FUSE: f32 = 2.0; // Shrapnel.Launch: 2.5 * lifeM (0.8)
 const FLIP_FRAME_RATE: f32 = 0.025;
 const WALL_CRUSH_DAMAGE: i32 = 16;
-pub(crate) const PANIC_RADIUS: f32 = 28.0;
 
 /// Per-bro runtime state for Col. James Broddock (`id = 21`).
 #[derive(Debug, Clone, PartialEq, Default)]

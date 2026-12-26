@@ -28,7 +28,7 @@ use bevy::prelude::*;
 
 use crate::assets::bro_defs;
 use crate::audio::{Sfx, emit_sfx};
-use crate::doodads::{EnemyBullet, Mook, MookExtra};
+use crate::doodads::{EnemyBullet, Mook};
 use crate::parallax::TILE;
 use crate::terrain::{
     TerrainGrid, collides_solid_centered, move_and_collide, sweep_hit_solid_cell,
@@ -36,8 +36,8 @@ use crate::terrain::{
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::{
-    Action, ActiveSpecialBuffs, BroEntityEnv, Bullet, MAX_DT, Player, PlayerLife, SPRITE_OFFSET_Y,
-    Z_BULLET,
+    Action, ActiveSpecialBuffs, BroEntityEnv, Bullet, Flee, MAX_DT, Player, PlayerLife,
+    SPRITE_OFFSET_Y, Z_BULLET, emit_panic,
 };
 use super::punch;
 use super::{BodyLook, BroCtx, GunLook, Motion, damage_ground_range, spawn_strike, strike_wall};
@@ -776,14 +776,6 @@ pub fn update_broveheart_sword(
         (Entity, &mut BroveheartSword, &mut Transform),
         (Without<Player>, Without<Mook>, Without<EnemyBullet>),
     >,
-    mut mooks: Query<
-        (&Mook, Option<&mut MookExtra>, &Transform),
-        (
-            Without<Player>,
-            Without<BroveheartSword>,
-            Without<EnemyBullet>,
-        ),
-    >,
     enemy_bullets: Query<
         (Entity, &EnemyBullet, &Transform),
         (Without<Player>, Without<BroveheartSword>, Without<Mook>),
@@ -839,18 +831,13 @@ pub fn update_broveheart_sword(
             if let Some(sh) = env.fb.shake.as_deref_mut() {
                 sh.add(0.15);
             }
-            for (mook, extra, mtf) in &mut mooks {
-                if !mook.alive {
-                    continue;
-                }
-                let mfeet = mtf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
-                if mfeet.distance(pfeet) <= radius
-                    && let Some(mut ex) = extra
-                {
-                    ex.panic = ex.panic.max(FREEDOM_PANIC_TIME);
-                    ex.panic_dir = if mfeet.x >= pfeet.x { 1.0 } else { -1.0 };
-                }
-            }
+            emit_panic(
+                &mut env.fb.panics,
+                pfeet,
+                Vec2::splat(radius),
+                Flee::Away,
+                FREEDOM_PANIC_TIME,
+            );
         }
     }
 

@@ -45,11 +45,11 @@ use bosses::{
 };
 use cutscene::{CutsceneQueue, CutsceneState, SeenIntros, start_cutscene, update_cutscene};
 use doodads::{
-    DoodadSprites, apply_explosions, apply_flash_stun, apply_freeze_pulse, resolve_doodad_hits,
-    spawn_doodads, update_checkpoint_flags, update_checkpoints, update_enemy_bullets,
-    update_falling_blocks, update_falling_cages, update_fire_patches, update_lit_barrels,
-    update_mook_corpses, update_mooks, update_propane_rockets, update_pure_evil, update_rescue,
-    update_rolling_barrels, update_saveme_bubbles,
+    DoodadSprites, apply_explosions, apply_flash_stun, apply_freeze_pulse, apply_panic_pulses,
+    resolve_doodad_hits, spawn_doodads, update_checkpoint_flags, update_checkpoints,
+    update_enemy_bullets, update_falling_blocks, update_falling_cages, update_fire_patches,
+    update_lit_barrels, update_mook_corpses, update_mooks, update_propane_rockets,
+    update_pure_evil, update_rescue, update_rolling_barrels, update_saveme_bubbles,
 };
 use enemies::{
     ZiplineRide, spawn_world_hazards_and_bosses, update_hazards_and_doors,
@@ -76,8 +76,8 @@ use parallax::{
 };
 use player::{
     ActiveBroDef, ActiveSpecialBuffs, EnemyExplosion, Explosion, FlashStun, FreezePulse,
-    NeuraliserPulse, NoisyExplosion, PendingBroSwitch, PlayerLives, StrikeHits, TimeSlow,
-    apply_bro_switch, cycle_bro, follow_camera, lower_hanging_body, spawn_player,
+    NeuraliserPulse, NoisyExplosion, PanicPulse, PendingBroSwitch, PlayerLives, StrikeHits,
+    TimeSlow, apply_bro_switch, cycle_bro, follow_camera, lower_hanging_body, spawn_player,
     update_barrel_explosions, update_boondock_companions, update_brobocop_targeting,
     update_brochete_machetes, update_brodator_targeting, update_broveheart_sword, update_bullets,
     update_delay_explosions, update_desperabro_band, update_electric_zaps, update_flame_walls,
@@ -144,6 +144,7 @@ fn main() {
         .add_message::<NeuraliserPulse>()
         .add_message::<FlashStun>()
         .add_message::<FreezePulse>()
+        .add_message::<PanicPulse>()
         .add_message::<Sfx>()
         .add_message::<VfxEvent>()
         .add_systems(Startup, (maximize_window, setup))
@@ -233,6 +234,7 @@ fn main() {
                         update_barrel_explosions,
                         apply_flash_stun,
                         apply_freeze_pulse,
+                        apply_panic_pulses,
                         apply_explosions,
                         update_bridge_collapse,
                         update_block_collapse,

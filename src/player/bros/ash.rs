@@ -386,12 +386,14 @@ pub(crate) fn tick_rampage(
     if let Some(b) = fb.buffs.as_deref_mut() {
         b.ash_rampage_hit_last = hit_something;
     }
-    if let Some(stuns) = fb.stuns.as_deref_mut() {
-        stuns.write(FlashStun {
-            pos: new_pos + Vec2::new(sign * 16.0, 8.0),
-            radius: 64.0,
-        });
-    }
+    // `AshBrolliams.Update` (`AshBrolliams.cs:167`).
+    emit_panic(
+        &mut fb.panics,
+        new_pos,
+        Vec2::new(64.0, 16.0),
+        Flee::Side(sign),
+        0.5,
+    );
 }
 
 /// Exact `AshBrolliams.ChangeFrame` chainsaw gun frame during Rampage:
@@ -542,11 +544,17 @@ pub(crate) fn tick_chainsaw_melee(
             },
             Transform::from_xyz(hit_pos.x, hit_pos.y, Z_BULLET),
         ));
-        if let Some(stuns) = fb.stuns.as_deref_mut() {
-            stuns.write(FlashStun {
-                pos: new_pos,
-                radius: 80.0,
-            });
+        // `AshBrolliams.PerformChainsawMelee`: the witnesses of a hit panic.
+        if fb.strikes.as_deref().is_some_and(|s| {
+            s.has_enemy_within(new_pos + Vec2::new(sign * 8.0, 0.0), Vec2::new(22.0, 16.0))
+        }) {
+            emit_panic(
+                &mut fb.panics,
+                new_pos,
+                Vec2::new(80.0, 24.0),
+                Flee::Away,
+                2.0,
+            );
         }
         // `TryMeleeTerrain(8)`: impaling chainsaw tears straight through walls/barrels!
         if let Some((tx, ty, cell_hit)) = sweep_hit_solid_cell(

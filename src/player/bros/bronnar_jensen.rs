@@ -93,6 +93,7 @@ pub(crate) const CAR_MAX_FALL_SPEED: f32 = -400.0;
 pub(crate) const CAR_MAX_LIFE: f32 = 10.0;
 pub(crate) const CAR_PANIC_RADIUS: f32 = 48.0;
 pub(crate) const CAR_PANIC_INTERVAL: f32 = 0.05;
+pub(crate) const CAR_PANIC_TIME: f32 = 0.1;
 pub(crate) const CAR_LOWER_BLAST_OFFSET_Y: f32 = 32.0;
 pub(crate) const CAR_BLAST_FORCE: Vec2 = Vec2::new(200.0, 200.0);
 pub(crate) const CAR_BURN_DURATION: f32 = 5.0;

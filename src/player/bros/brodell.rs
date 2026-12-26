@@ -38,7 +38,7 @@
 use crate::assets::PlayerSprites;
 use crate::assets::bro_defs::{self, BroDef, SpecialDef};
 use crate::audio::{Sfx, emit_sfx};
-use crate::doodads::{FirePatch, Mook, MookExtra};
+use crate::doodads::FirePatch;
 use crate::input::PlayerInput;
 use crate::parallax::TILE;
 use crate::terrain::{
@@ -237,10 +237,6 @@ pub(crate) fn step_airstrike_beacon(
     grid: &TerrainGrid,
     sprites: Option<&PlayerSprites>,
     vfx_sprites: Option<&VfxSprites>,
-    mooks: &mut Query<
-        (Entity, &mut Mook, Option<&mut MookExtra>, &Transform),
-        (Without<Grenade>, Without<super::broracus::FlameWaveCloud>),
-    >,
     sfx: &mut Option<ResMut<Messages<Sfx>>>,
     vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
     dt: f32,
@@ -289,20 +285,6 @@ pub(crate) fn step_airstrike_beacon(
     // `Grenade.RunWarnings`: flickering red glow + warning pulse + Mook panic.
     if g.life < 1.0 {
         let fast = g.life < 0.5;
-        if fast {
-            for (_, mook, extra, mtf) in mooks.iter_mut() {
-                if !mook.alive {
-                    continue;
-                }
-                let mpos = mtf.translation.truncate() - Vec2::new(0.0, 5.5);
-                if mpos.distance(next) <= 28.0
-                    && let Some(mut ex) = extra
-                {
-                    ex.panic = ex.panic.max(0.9);
-                    ex.panic_dir = if mpos.x >= next.x { 1.0 } else { -1.0 };
-                }
-            }
-        }
         let interval = if fast { 0.0667 } else { 0.133 };
         beacon.flicker_counter += dt;
         if beacon.flicker_counter > interval {

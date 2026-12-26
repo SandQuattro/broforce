@@ -6,6 +6,7 @@ mod acrobatics;
 mod anderbro_dash;
 mod bros;
 mod ceiling_hang;
+mod panic;
 mod sprint;
 mod wall_attacks;
 mod wall_jump;
@@ -855,6 +856,7 @@ fn bro_app(id: usize) -> App {
     app.add_message::<NeuraliserPulse>();
     app.add_message::<FlashStun>();
     app.add_message::<FreezePulse>();
+    app.add_message::<PanicPulse>();
     app.add_message::<Sfx>();
     app.add_message::<VfxEvent>();
 
@@ -915,6 +917,7 @@ fn bro_app(id: usize) -> App {
                 update_barrel_explosions,
                 crate::doodads::apply_flash_stun,
                 crate::doodads::apply_freeze_pulse,
+                crate::doodads::apply_panic_pulses,
                 crate::doodads::apply_explosions,
             )
                 .chain(),

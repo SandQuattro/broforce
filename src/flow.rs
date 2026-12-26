@@ -202,6 +202,7 @@ pub struct RestartState<'w> {
     pub enemy_explosions: Option<ResMut<'w, Messages<crate::player::EnemyExplosion>>>,
     pub barrel_push: Option<ResMut<'w, crate::terrain::BarrelPushState>>,
     pub stuns: ResMut<'w, Messages<crate::player::FlashStun>>,
+    pub panics: ResMut<'w, Messages<crate::player::PanicPulse>>,
     pub sfx: ResMut<'w, Messages<Sfx>>,
     pub vfx: ResMut<'w, Messages<VfxEvent>>,
 }
@@ -246,6 +247,7 @@ pub fn restart_level(
         *bp = crate::terrain::BarrelPushState::default();
     }
     state.stuns.clear();
+    state.panics.clear();
     state.sfx.clear();
     state.vfx.clear();
     for e in &entities {

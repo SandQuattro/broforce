@@ -411,6 +411,16 @@ impl MookKind {
         }
     }
 
+    /// `width` and `height` of the enemy prefab.
+    fn unit_size(self) -> Vec2 {
+        match self {
+            Self::BigGuy | Self::Grenadier => Vec2::new(12.0, 12.0),
+            Self::AlienXenomorph => Vec2::new(8.0, 11.0),
+            Self::AlienBrute => Vec2::new(25.0, 16.0),
+            _ => Vec2::new(8.0, 6.0),
+        }
+    }
+
     pub fn frame_dims(self) -> (f32, f32, f32) {
         match self {
             Self::BigGuy => (36.0, 32.0, SPRITE_OFFSET_Y),
@@ -1571,22 +1581,11 @@ pub fn resolve_doodad_hits(
                             false
                         };
                         if disarm && let Some(ex) = extra.as_deref_mut() {
-                            ex.has_shield = false;
+                            disarm_shield(&mut mook, ex, mpos, &mut sfx, &mut vfx);
                             ex.panic = 1.4;
                             ex.panic_dir = hit_dir;
                             mook.vel.x += hit_dir * 75.0;
-                            mook.vel.y = mook.vel.y.max(70.0);
-                            mook.grounded = false;
-                            emit_sfx(&mut sfx, Sfx::TileBreakStone);
                             emit_sfx(&mut sfx, Sfx::MookPanic);
-                            emit_vfx(
-                                &mut vfx,
-                                VfxEvent::BlockDestroyed {
-                                    pos: mpos + Vec2::new(mook.facing * 8.0, 4.0),
-                                    kind: crate::vfx::BlockDebrisKind::Stone,
-                                    blast_origin: mpos,
-                                },
-                            );
                         } else {
                             mook.vel.x += hit_dir * 12.0;
                             mook.vel.y = mook.vel.y.max(15.0);
@@ -2368,6 +2367,7 @@ pub fn update_mooks(
         .and_then(|b| b.tank_bro.piloting)
         .is_some();
     let hero_invuln = clock.buffs.as_deref().is_some_and(|b| b.is_invulnerable());
+    let hero_metal = clock.buffs.as_deref().is_some_and(|b| b.metal_timer > 0.0);
     let hero_deflecting = clock
         .buffs
         .as_deref()
@@ -2615,6 +2615,9 @@ pub fn update_mooks(
                     detonate_suicide = true;
                 }
             }
+            if panicking && let Some(ex) = extra.as_deref() {
+                mook.facing = ex.panic_dir;
+            }
             dir = if mook.facing != 0.0 {
                 mook.facing
             } else {
@@ -2710,7 +2713,14 @@ pub fn update_mooks(
                     && (hf.x - pos.x).abs() <= hit_rx
                     && (hf.y - pos.y).abs() <= 24.0
                 {
-                    if hero_deflecting {
+                    if hero_metal && kind == MookKind::Dog {
+                        // `Brominator.Damage`: the bite scares the dog itself.
+                        if let Some(ex) = extra.as_deref_mut() {
+                            ex.panic = 2.0;
+                            ex.panic_dir = -mook.facing;
+                        }
+                        emit_sfx(&mut sfx, Sfx::MookPanic);
+                    } else if hero_deflecting {
                         mook.stun = mook.stun.max(0.6);
                         mook.vel = Vec2::new(-mook.facing * 110.0, 120.0);
                         mook.grounded = false;
@@ -2873,7 +2883,7 @@ pub fn update_mooks(
         let landed_with = (hit_y && !mook.grounded).then_some(-mook.vel.y);
         if hit_x {
             mook.vel.x = 0.0;
-            if charging_suicide {
+            if charging_suicide && !panicking {
                 // `SuicideAI.cs:148`: wall-blocked bomber burns fuse 3.5x faster
                 // and detonates against the wall instead of pacing away.
                 if let Some(ex) = extra.as_deref_mut() {
@@ -3809,6 +3819,88 @@ pub fn apply_freeze_pulse(
                 mook.stun = mook.stun.max(4.5);
                 sprite.color = Color::srgb(0.45, 0.85, 1.0);
             }
+        }
+    }
+}
+
+/// `MookRiotShield.DisarmShield`.
+fn disarm_shield(
+    mook: &mut Mook,
+    ex: &mut MookExtra,
+    center: Vec2,
+    sfx: &mut Option<ResMut<Messages<Sfx>>>,
+    vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
+) {
+    ex.has_shield = false;
+    mook.vel.y = mook.vel.y.max(70.0);
+    mook.grounded = false;
+    emit_sfx(sfx, Sfx::TileBreakStone);
+    emit_vfx(
+        vfx,
+        VfxEvent::BlockDestroyed {
+            pos: center + Vec2::new(mook.facing * 8.0, 4.0),
+            kind: crate::vfx::BlockDebrisKind::Stone,
+            blast_origin: center,
+        },
+    );
+}
+
+/// Frightens the enemies in reach of every [`crate::player::PanicPulse`]
+/// (`Map.PanicUnits` and `Mook.Panic`). An enemy that already panics runs on in
+/// the same direction, only the time can grow.
+pub fn apply_panic_pulses(
+    mut events: MessageReader<crate::player::PanicPulse>,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    mut mooks: Query<(&mut Mook, &mut MookExtra, &Transform)>,
+    mut satans: Query<(&PureEvil, &mut SatanAi, &Transform)>,
+) {
+    for ev in events.read() {
+        let away = |feet: Vec2| if feet.x >= ev.pos.x { 1.0 } else { -1.0 };
+        let reaches = |feet: Vec2, size: Vec2| {
+            (feet.x - ev.pos.x).abs() - ev.reach.x < size.x
+                && (feet.y + size.y * 0.5 + 3.0 - ev.pos.y).abs() - ev.reach.y < size.y
+        };
+        for (mut mook, mut ex, tf) in &mut mooks {
+            let feet = feet_of(tf, ex.kind.frame_dims().2);
+            if !mook.alive
+                // The port has one timer for freezing, blinding, and stunning.
+                // Only the first two block the panic, and they last long.
+                || mook.stun > ev.time
+                || ex.kind == MookKind::AlienBrute
+                || !reaches(feet, ex.kind.unit_size())
+            {
+                continue;
+            }
+            if ex.panic <= 0.0 {
+                ex.panic_dir = match ev.flee {
+                    crate::player::Flee::Away => away(feet),
+                    crate::player::Flee::Side(side) => side,
+                    crate::player::Flee::Onward => mook.facing,
+                };
+                if ex.has_shield {
+                    let center = tf.translation.truncate();
+                    disarm_shield(&mut mook, &mut ex, center, &mut sfx, &mut vfx);
+                }
+                if ex.burning <= 0.0 {
+                    emit_sfx(&mut sfx, Sfx::MookPanic);
+                }
+            }
+            ex.panic = ex.panic.max(ev.time);
+        }
+        for (evil, mut ai, tf) in &mut satans {
+            let feet = feet_of(tf, SPRITE_OFFSET_Y);
+            if !evil.alive || ai.invuln > 0.0 || !reaches(feet, MookKind::Regular.unit_size()) {
+                continue;
+            }
+            if ai.panic_timer <= 0.0 {
+                ai.flee_dir = match ev.flee {
+                    crate::player::Flee::Away => away(feet),
+                    crate::player::Flee::Side(side) => side,
+                    crate::player::Flee::Onward => ai.facing,
+                };
+            }
+            ai.panic_timer = ai.panic_timer.max(ev.time);
         }
     }
 }
@@ -8874,6 +8966,118 @@ mod tests {
             app2.world().get::<PlayerLife>(pe2).unwrap().dead,
             "exploding barrel within range must kill vulnerable hero (`BarrelBlock.cs:131`)"
         );
+    }
+
+    /// `SuicideAI.GetInput`: a scared bomber runs away with the burning fuse and
+    /// turns at a wall, which shortens the fuse only during the attack.
+    #[test]
+    fn a_scared_bomber_runs_away_with_the_burning_fuse() {
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(TerrainGrid {
+            width: 20,
+            height: 4,
+            cells: vec![vec![2; 20], vec![0; 20], vec![0; 20], vec![0; 20]],
+            back: vec![vec![0; 20]; 4],
+            ..Default::default()
+        });
+        app.world_mut().resource_mut::<TerrainGrid>().cells[1][15] = 2;
+        app.insert_resource(DoodadSprites::default());
+        app.add_message::<Sfx>();
+        app.add_message::<VfxEvent>();
+        let (player, tf) = test_player(Vec2::new(150.0, 8.0));
+        app.world_mut().spawn((player, tf, Sprite::default()));
+        let bomber = {
+            let mut cmds = app.world_mut().commands();
+            spawn_mook_entity(
+                &mut cmds,
+                &DoodadSprites::default(),
+                Vec2::new(200.0, 8.0),
+                MookKind::Suicide,
+                false,
+                true,
+            )
+        };
+        app.world_mut().flush();
+        {
+            let mut extra = app.world_mut().get_mut::<MookExtra>(bomber).unwrap();
+            extra.suicide_armed = true;
+            extra.suicide_timer = 4.0;
+            extra.panic = 9.0;
+            extra.panic_dir = 1.0;
+        }
+        app.add_systems(
+            Update,
+            (
+                |mut t: ResMut<Time>| t.advance_by(Duration::from_secs_f64(1.0 / 60.0)),
+                update_mooks,
+            )
+                .chain(),
+        );
+        let mut farthest = 0.0_f32;
+        for _ in 0..60 {
+            app.update();
+            farthest = farthest.max(app.world().get::<Transform>(bomber).unwrap().translation.x);
+        }
+        assert!(farthest > 220.0, "{farthest}");
+        let extra = app.world().get::<MookExtra>(bomber).unwrap();
+        assert_eq!(extra.panic_dir, -1.0, "turned at the wall");
+        assert!((extra.suicide_timer - 3.0).abs() < 0.05, "{extra:?}");
+    }
+
+    /// `Brominator.Damage`: the metal hero scares the dog that bites him.
+    #[test]
+    fn a_dog_that_bites_the_metal_brominator_runs_away() {
+        for metal in [true, false] {
+            let mut app = App::new();
+            app.insert_resource(Time::<()>::default());
+            app.insert_resource(TerrainGrid {
+                width: 20,
+                height: 4,
+                cells: vec![vec![2; 20], vec![0; 20], vec![0; 20], vec![0; 20]],
+                back: vec![vec![0; 20]; 4],
+                ..Default::default()
+            });
+            app.insert_resource(DoodadSprites::default());
+            app.insert_resource(crate::player::ActiveSpecialBuffs {
+                metal_timer: if metal { 5.0 } else { 0.0 },
+                ..Default::default()
+            });
+            app.add_message::<Sfx>();
+            app.add_message::<VfxEvent>();
+            let (player, tf) = test_player(Vec2::new(160.0, 8.0));
+            app.world_mut().spawn((player, tf, Sprite::default()));
+            let dog = {
+                let mut cmds = app.world_mut().commands();
+                spawn_mook_entity(
+                    &mut cmds,
+                    &DoodadSprites::default(),
+                    Vec2::new(180.0, 8.0),
+                    MookKind::Dog,
+                    false,
+                    true,
+                )
+            };
+            app.world_mut().flush();
+            app.add_systems(
+                Update,
+                (
+                    |mut t: ResMut<Time>| t.advance_by(Duration::from_secs_f64(1.0 / 60.0)),
+                    update_mooks,
+                )
+                    .chain(),
+            );
+            let mut fright = (0.0, 0.0);
+            for _ in 0..30 {
+                app.update();
+                let extra = app.world().get::<MookExtra>(dog).unwrap();
+                if extra.panic > fright.0 {
+                    fright = (extra.panic, extra.panic_dir);
+                }
+            }
+            // The dog jumps to the left and runs back to the right.
+            assert_eq!(fright, if metal { (2.0, 1.0) } else { (0.0, 0.0) });
+        }
     }
 
     #[test]
