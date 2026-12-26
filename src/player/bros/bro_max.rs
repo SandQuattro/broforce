@@ -196,8 +196,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
     let busy = ctx.fb.buffs.as_deref().is_some_and(|b| {
         b.punch.active || b.bro_max.throw_frame.is_some() || b.bro_max.grab_frame.is_some()
     });
-    let can_fire =
-        !ctx.player.on_ladder && ctx.player.wall_dir == 0 && !ctx.player.using_special && !busy;
+    let can_fire = ctx.player.wall_dir == 0 && !ctx.player.using_special && !busy;
     let fire = can_fire && ctx.input.fire_held;
     let fire_rate = if ctx.def.fire_rate > 0.0 {
         ctx.def.fire_rate
@@ -534,7 +533,7 @@ fn damage_boomerang_cell(
         return false;
     }
     let raw = env.grid.raw(tx as i32, ty as i32);
-    if raw == 16 || raw == 17 {
+    if raw == 16 {
         let variant = crate::terrain::barrel_variant_at(env.grid, env.level, tx, ty);
         env.grid.cells[ty][tx] = 0;
         if let Some(hp) = env.terrain_hp.as_deref_mut()

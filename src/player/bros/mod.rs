@@ -212,7 +212,7 @@ pub(crate) fn damage_single_cell(
         return false;
     }
     let raw = grid.raw(tx as i32, ty as i32);
-    if raw == 16 || raw == 17 {
+    if raw == 16 {
         let variant = crate::terrain::barrel_variant_at(grid, fb.level.as_deref(), tx, ty);
         grid.cells[ty][tx] = 0;
         if let Some(hp) = fb.terrain_hp.as_deref_mut()
@@ -502,6 +502,17 @@ pub(crate) fn input_locked(id: usize, b: &ActiveSpecialBuffs) -> bool {
 pub(crate) fn can_duck(id: usize, b: &ActiveSpecialBuffs) -> bool {
     match id {
         40 => desperabro::can_duck(b),
+        _ => true,
+    }
+}
+
+/// Returns `false` during a directional combo attack, which jumps off the
+/// ladder (`IsOverLadder` in `BrocSnipes`, `TheBrode`, and `BroLee`).
+pub(crate) fn can_grab_ladder(id: usize, b: &ActiveSpecialBuffs) -> bool {
+    match id {
+        24 => b.the_brode.combo.attack.is_none(),
+        34 => b.bro_lee.combo.attack.is_none(),
+        45 => b.broc_snipes.combo.attack.is_none(),
         _ => true,
     }
 }

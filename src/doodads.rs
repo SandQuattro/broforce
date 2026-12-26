@@ -3732,19 +3732,7 @@ pub fn apply_explosions(
             if variant == 2 {
                 // `PropaneBlock.Launch`: rockets upward for 1.25 s before exploding!
                 if let Some(sp) = sprites.as_deref() {
-                    commands.spawn((
-                        PropaneRocket {
-                            vel_y: 80.0,
-                            timer: 1.25,
-                            smoke_tick: 0.0,
-                        },
-                        Sprite {
-                            image: sp.propane_barrel.clone(),
-                            custom_size: Some(Vec2::new(TILE, TILE * 2.0)),
-                            ..default()
-                        },
-                        Transform::from_xyz(pos.x, pos.y + 8.0, Z_DOODAD + 2.0),
-                    ));
+                    launch_propane(&mut commands, Some(sp), pos);
                     emit_sfx(&mut sfx, Sfx::Rocket);
                 } else {
                     commands.spawn((
@@ -3926,6 +3914,100 @@ impl FirePatch {
             damage_tick: 0.15,
             spread_timer: 0.65,
             spread_left,
+        }
+    }
+}
+
+fn launch_propane(commands: &mut Commands, sprites: Option<&DoodadSprites>, cell: Vec2) {
+    commands.spawn((
+        PropaneRocket {
+            vel_y: 80.0,
+            timer: 1.25,
+            smoke_tick: 0.0,
+        },
+        Sprite {
+            image: sprites
+                .map(|sp| sp.propane_barrel.clone())
+                .unwrap_or_default(),
+            custom_size: Some(Vec2::new(TILE, TILE * 2.0)),
+            ..default()
+        },
+        Transform::from_xyz(cell.x, cell.y + 8.0, Z_DOODAD + 2.0),
+    ));
+}
+
+/// Burns down the fuses lit by `damage_terrain_cell` (`BarrelBlock.RunExploding`):
+/// the block stays in place throwing sparks, then propane launches and
+/// everything else explodes.
+#[allow(clippy::too_many_arguments)]
+pub fn update_lit_barrels(
+    mut commands: Commands,
+    time: Res<Time>,
+    cutscene: Option<Res<CutsceneState>>,
+    fail: Option<Res<crate::flow::MissionFail>>,
+    level: Option<Res<LevelData>>,
+    sprites: Option<Res<DoodadSprites>>,
+    mut grid: ResMut<TerrainGrid>,
+    mut terrain_hp: Option<ResMut<crate::terrain::TerrainHealth>>,
+    mut dirty: ResMut<crate::terrain::TerrainDirty>,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    mut spark_tick: Local<f32>,
+) {
+    if grid.lit_barrels.is_empty()
+        || cutscene.is_some_and(|c| c.active)
+        || fail.is_some_and(|f| f.active)
+    {
+        return;
+    }
+    let dt = time.delta_secs().clamp(0.0, 0.0334);
+    *spark_tick -= dt;
+    let emit_spark = *spark_tick <= 0.0;
+    if emit_spark {
+        *spark_tick = 0.0667;
+    }
+    let mut burnt = Vec::new();
+    for (&cell, fuse) in &mut grid.lit_barrels {
+        *fuse -= dt;
+        if *fuse <= 0.0 {
+            burnt.push(cell);
+        } else if emit_spark {
+            emit_vfx(
+                &mut vfx,
+                VfxEvent::BarrelSparks {
+                    pos: Vec2::new(cell.0 as f32, cell.1 as f32) * TILE,
+                },
+            );
+        }
+    }
+    for (x, y) in burnt {
+        grid.lit_barrels.remove(&(x, y));
+        let raw = grid.cells[y][x];
+        if !matches!(raw, 16 | 17 | 37 | 42) {
+            // An explosion or a collapse already set it off.
+            continue;
+        }
+        let variant = crate::terrain::barrel_variant_at(&grid, level.as_deref(), x, y);
+        grid.cells[y][x] = 0;
+        grid.barrel_overrides.remove(&(x, y));
+        if let Some(hp) = terrain_hp.as_deref_mut() {
+            hp.hp[y][x] = 0;
+        }
+        dirty.0 = true;
+        let pos = Vec2::new(x as f32, y as f32) * TILE;
+        if raw == 17 {
+            launch_propane(&mut commands, sprites.as_deref(), pos);
+            emit_sfx(&mut sfx, Sfx::Rocket);
+        } else {
+            commands.spawn((
+                crate::player::BarrelExplosion {
+                    timer: 0.0,
+                    radius: 48.0,
+                    damage: 25,
+                    fire: raw == 16 && variant == 1,
+                },
+                Transform::from_xyz(pos.x, pos.y, 0.0),
+            ));
         }
     }
 }
@@ -4322,6 +4404,7 @@ pub fn update_rolling_barrels(
             let raw = env.grid.cells[row][col];
             let dest_col_i = tx + push_dir;
             if (raw == 16 || raw == 17)
+                && !env.grid.lit_barrels.contains_key(&(col, row))
                 && dest_col_i >= 0
                 && (dest_col_i as usize) < env.grid.width
                 && !env.grid.is_solid(dest_col_i, ty)
@@ -6729,6 +6812,97 @@ mod tests {
         assert_eq!(count::<crate::player::BarrelExplosion>(&mut app), 1);
     }
 
+    /// Real bullet/fuse/rocket systems around one block at cell `(4, 1)`, with
+    /// one Rambro bullet flying right at height `bullet_y`.
+    fn shot_block_app(raw: u8, bullet_y: f32) -> App {
+        let mut grid = TerrainGrid {
+            width: 8,
+            height: 40,
+            cells: vec![vec![0; 8]; 40],
+            back: vec![vec![0; 8]; 40],
+            ..default()
+        };
+        grid.cells[1][4] = raw;
+        let mut app = App::new();
+        app.add_message::<crate::player::Explosion>();
+        app.add_message::<crate::player::FlashStun>();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(crate::terrain::TerrainHealth::from_grid(&grid));
+        app.insert_resource(grid);
+        app.insert_resource(crate::terrain::TerrainDirty::default());
+        app.world_mut().spawn((
+            Bullet {
+                vel: Vec2::new(400.0, 0.0),
+                life: 0.45,
+                anim_time: 0.0,
+                def: crate::assets::bro_defs::BROS[0].projectile,
+                pierce_left: 1,
+                hit_cooldown: 0.0,
+            },
+            Sprite::default(),
+            Transform::from_xyz(40.0, bullet_y, 0.0),
+        ));
+        app.add_systems(
+            Update,
+            (
+                |mut time: ResMut<Time>| {
+                    time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+                },
+                crate::player::update_bullets,
+                update_lit_barrels,
+                crate::player::update_barrel_explosions,
+                update_propane_rockets,
+            )
+                .chain(),
+        );
+        app
+    }
+
+    /// Runs up to `frames` frames and reports whether anything exploded.
+    fn explodes_within(app: &mut App, frames: usize) -> bool {
+        (0..frames).any(|_| {
+            app.update();
+            !app.world()
+                .resource::<Messages<crate::player::Explosion>>()
+                .is_empty()
+        })
+    }
+
+    #[test]
+    fn shot_propane_tank_burns_launches_and_explodes() {
+        // The tank is two cells tall: hits on both halves must light it.
+        for bullet_y in [16.0, 32.0] {
+            let mut app = shot_block_app(17, bullet_y);
+            assert!(!explodes_within(&mut app, 30));
+            assert_eq!(
+                app.world().resource::<TerrainGrid>().raw(4, 1),
+                17,
+                "a lit tank stays in place while it burns (y={bullet_y})"
+            );
+            assert_eq!(count::<PropaneRocket>(&mut app), 0);
+
+            assert!(!explodes_within(&mut app, 40));
+            assert_eq!(app.world().resource::<TerrainGrid>().raw(4, 1), 0);
+            assert!(app.world().resource::<crate::terrain::TerrainDirty>().0);
+            assert_eq!(
+                count::<PropaneRocket>(&mut app),
+                1,
+                "the tank must launch after its 1 s fuse (y={bullet_y})"
+            );
+            assert!(explodes_within(&mut app, 90), "y={bullet_y}");
+        }
+    }
+
+    #[test]
+    fn shot_explosive_alien_blocks_never_vanish_silently() {
+        for raw in [37, 42] {
+            let mut app = shot_block_app(raw, 16.0);
+            assert!(explodes_within(&mut app, 80), "raw {raw} must explode");
+            assert_eq!(app.world().resource::<TerrainGrid>().raw(4, 1), 0);
+            assert!(app.world().resource::<crate::terrain::TerrainDirty>().0);
+        }
+    }
+
     #[test]
     fn final_checkpoint_calls_extraction_helicopter_and_emits_sfx() {
         let Some(level) = real_level() else {
@@ -7470,6 +7644,7 @@ mod tests {
             collapsed_doodads: Default::default(),
             pending_doodad_gibs: Vec::new(),
             barrel_overrides: Default::default(),
+            lit_barrels: Default::default(),
         };
         grid.cells[0].fill(1);
         grid.cells[4][..=4].fill(1);
@@ -7566,6 +7741,7 @@ mod tests {
             collapsed_doodads: Default::default(),
             pending_doodad_gibs: Vec::new(),
             barrel_overrides: Default::default(),
+            lit_barrels: Default::default(),
         };
         grid.cells[2][..=4].fill(1);
         let mut app = App::new();
@@ -7755,6 +7931,7 @@ mod tests {
                 collapsed_doodads: Default::default(),
                 pending_doodad_gibs: Vec::new(),
                 barrel_overrides: Default::default(),
+                lit_barrels: Default::default(),
             }
         };
         // 1) MookBigGuy (`variation = 3`, `25 HP`) fires rapid 0.07 s minigun rounds.
@@ -7880,6 +8057,7 @@ mod tests {
             collapsed_doodads: Default::default(),
             pending_doodad_gibs: Vec::new(),
             barrel_overrides: Default::default(),
+            lit_barrels: Default::default(),
         };
         let mut app = App::new();
         app.insert_resource(Time::<()>::default());
@@ -7957,6 +8135,7 @@ mod tests {
             collapsed_doodads: Default::default(),
             pending_doodad_gibs: Vec::new(),
             barrel_overrides: Default::default(),
+            lit_barrels: Default::default(),
         };
         let mut app = App::new();
         app.insert_resource(Time::<()>::default());

@@ -201,7 +201,6 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
 
         if st.melee_frame.is_some()
             && (ctx.input.fire_held || ctx.input.fire_just_pressed)
-            && !ctx.player.on_ladder
             && ctx.player.wall_dir == 0
             && !ctx.player.using_special
         {
@@ -302,8 +301,7 @@ fn spawn_stake(ctx: &mut BroCtx) {
 /// releases one impaling stake when `gunFrame == 3` with `-0.025 s` throw pause.
 pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
     let mut spawn_now = false;
-    let can_fire = !ctx.player.on_ladder
-        && ctx.player.wall_dir == 0
+    let can_fire = ctx.player.wall_dir == 0
         && !ctx.player.using_special
         && ctx
             .fb

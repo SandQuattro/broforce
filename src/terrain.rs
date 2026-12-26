@@ -7,7 +7,7 @@
 //! Layer order follows the original Unity z offsets: background walls behind,
 //! centre tile pieces, decorative/edge overlays in front.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use bevy::prelude::*;
 
@@ -472,8 +472,22 @@ fn promote_collapsed_background(grid: &mut TerrainGrid, x: usize, y: usize, raw:
     }
 }
 
+/// Seconds an explosive block burns in place after being hit
+/// (`BarrelBlock.delayExplosionTime`), or `None` for other blocks.
+fn explosive_fuse(raw: u8) -> Option<f32> {
+    match raw {
+        16 => Some(0.24),     // Barrel
+        17 | 37 => Some(1.0), // PropaneBarrel / AlienExplodingFlesh
+        42 => Some(0.2),      // AlienEggExplosive
+        _ => None,
+    }
+}
+
 /// Applies `damage` to foreground cell `(x, y)`, returning whether a barrel
 /// ignited, a block chipped, or a block shattered.
+///
+/// An ignited barrel keeps its cell until `update_lit_barrels` burns its fuse
+/// down and sets it off, so callers have nothing left to do for it.
 pub fn damage_terrain_cell(
     grid: &mut TerrainGrid,
     health: &mut TerrainHealth,
@@ -488,10 +502,8 @@ pub fn damage_terrain_cell(
     if raw == 0 || matches!(raw, 6 | 13 | 39 | 63 | 64 | 65) {
         return CellDamageResult::None;
     }
-    if matches!(raw, 16 | 17 | 37 | 42) {
-        grid.cells[y][x] = 0;
-        grid.barrel_overrides.remove(&(x, y));
-        health.hp[y][x] = 0;
+    if let Some(fuse) = explosive_fuse(raw) {
+        grid.lit_barrels.entry((x, y)).or_insert(fuse);
         return CellDamageResult::IgnitedBarrel;
     }
     if health.hp[y][x] <= 0 {
@@ -529,6 +541,8 @@ pub struct TerrainGrid {
     /// Preserved barrel variant (`0` normal, `1` oil, `2` red/propane) for
     /// barrels that were pushed/rolled onto a new `(col, row)` cell.
     pub barrel_overrides: HashMap<(usize, usize), usize>,
+    /// Burning explosive cells and the seconds left on their fuses.
+    pub lit_barrels: BTreeMap<(usize, usize), f32>,
 }
 
 impl TerrainGrid {
@@ -550,15 +564,27 @@ impl TerrainGrid {
                 }
             }
         }
+        // A barrel rolled as propane is the same prefab as `PropaneBarrel`
+        // (`Map.PlaceGround`: `blockPrefabBarrels[2]`).
+        let mut cells = level.raw_terrain.clone();
+        let variants = barrel_variants_from_cells(level.width, level.height, &level.raw_terrain);
+        for (x, column) in variants.iter().enumerate() {
+            for (y, &variant) in column.iter().enumerate() {
+                if variant == 2 {
+                    cells[y][x] = 17;
+                }
+            }
+        }
         Self {
             width: level.width,
             height: level.height,
-            cells: level.raw_terrain.clone(),
+            cells,
             back: level.raw_back.clone(),
             steel_on_collapse,
             collapsed_doodads: HashSet::new(),
             pending_doodad_gibs: Vec::new(),
             barrel_overrides: HashMap::new(),
+            lit_barrels: BTreeMap::new(),
         }
     }
 
@@ -711,7 +737,13 @@ impl TerrainGrid {
     }
 
     pub fn is_solid(&self, x: i32, y: i32) -> bool {
-        is_solid_gt(self.ground_type(x, y))
+        is_solid_gt(self.ground_type(x, y)) || self.is_propane_top(x, y)
+    }
+
+    /// Upper half of the two-cell propane tank standing in the cell below
+    /// (`PropaneBlock.FirstFrame` assigns itself to `row + 1` as well).
+    fn is_propane_top(&self, x: i32, y: i32) -> bool {
+        self.raw(x, y) == 0 && self.raw(x, y - 1) == 17
     }
 
     pub fn is_ladder(&self, x: i32, y: i32) -> bool {
@@ -1124,7 +1156,12 @@ pub fn sweep_hit_solid_cell(
         for ty in ty0..=ty1 {
             for tx in tx0..=tx1 {
                 if grid.is_solid(tx, ty) {
-                    return Some((tx as usize, ty as usize, p));
+                    let base = if grid.is_propane_top(tx, ty) {
+                        ty - 1
+                    } else {
+                        ty
+                    };
+                    return Some((tx as usize, base as usize, p));
                 }
             }
         }
@@ -1133,7 +1170,7 @@ pub fn sweep_hit_solid_cell(
 }
 
 /// Swept ray/box probe along `from -> to` that returns the first hit barrel
-/// cell (`raw == 16`), stopping if a non-barrel solid wall blocks the path first.
+/// cell (`raw` 16 or 17), stopping if a non-barrel solid wall blocks the path first.
 #[cfg(test)]
 pub fn sweep_hit_barrel(
     grid: &TerrainGrid,
@@ -1149,7 +1186,7 @@ pub fn sweep_hit_barrel(
         let mut hit_solid = false;
         for ty in ty0..=ty1 {
             for tx in tx0..=tx1 {
-                if grid.raw(tx, ty) == 16 {
+                if matches!(grid.raw(tx, ty), 16 | 17) {
                     return Some((tx as usize, ty as usize));
                 }
                 if grid.is_solid(tx, ty) {
