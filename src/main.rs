@@ -5,12 +5,14 @@ mod audio;
 mod boss_cutscene;
 mod bosses;
 mod card_look;
+mod corpse_cages;
 mod cutscene;
 mod doodads;
 mod enemies;
 mod extraction;
 mod final_bosses;
 mod flow;
+mod hanging;
 mod hud;
 mod input;
 mod intro;
@@ -45,6 +47,7 @@ use bosses::{
     update_sandworm_and_mammoth_bosses,
 };
 use card_look::{CardLookPlugin, update_card_look};
+use corpse_cages::{strike_cages, update_cages};
 use cutscene::{CutsceneQueue, CutsceneState, SeenIntros, start_cutscene, update_cutscene};
 use doodads::{
     DoodadSprites, apply_explosions, apply_flash_stun, apply_freeze_pulse, apply_panic_pulses,
@@ -64,6 +67,7 @@ use extraction::{
 };
 use final_bosses::{FinalBossSprites, spawn_final_bosses, update_final_bosses};
 use flow::{MissionFail, ScreenFlash, restart_level, update_mission_fail, update_screen_flash};
+use hanging::{hang_victims, update_ropes};
 use hud::{
     spawn_hud, update_hud_avatar, update_hud_pips, update_hud_rescue_indicator, update_letterbox,
 };
@@ -188,6 +192,8 @@ fn main() {
                         update_letterbox,
                         update_brochete_machetes,
                         resolve_doodad_hits,
+                        hang_victims,
+                        strike_cages,
                         update_checkpoints,
                     )
                         .chain(),
@@ -202,7 +208,7 @@ fn main() {
                         update_vehicles_and_bosses,
                         hit_missiles,
                         update_tanks_and_ziplines,
-                        update_mook_corpses,
+                        (update_mook_corpses, update_ropes).chain(),
                         update_saveme_bubbles,
                         update_bullets,
                         update_grenades,
@@ -211,7 +217,7 @@ fn main() {
                         update_delay_explosions,
                         update_hologram_decoys,
                         update_boondock_companions,
-                        update_enemy_bullets,
+                        (update_enemy_bullets, update_cages).chain(),
                     )
                         .chain(),
                     (

@@ -16,6 +16,7 @@ use crate::assets::{L1TerrainSprites, read_rgba_file, rgba_to_image};
 use crate::audio::{Sfx, emit_sfx};
 use crate::cutscene::{CutsceneQueue, CutsceneState, SeenIntros};
 use crate::extraction::ExtractionState;
+use crate::hanging::{KNIFE_FORCE, Strung, hang_over_pit};
 use crate::hud::HudLivesText;
 use crate::level::{Doodad, LevelData};
 use crate::parallax::TILE;
@@ -100,6 +101,10 @@ pub struct DoodadSprites {
     pub alien_brute: Handle<Image>,
     pub alien_melter: Handle<Image>,
     pub alien_mosquito: Handle<Image>,
+    pub rope: Handle<Image>,
+    pub rope_end: Handle<Image>,
+    pub chain: Handle<Image>,
+    pub corpse_cages: Handle<Image>,
 }
 
 impl DoodadSprites {
@@ -134,6 +139,10 @@ impl DoodadSprites {
             alien_brute: load_opt("biomes/enemies/alien_brute.rgba", images, &mook_body),
             alien_melter: load_opt("biomes/enemies/alien_melter.rgba", images, &mook_body),
             alien_mosquito: load_opt("biomes/enemies/alien_mosquito.rgba", images, &mook_body),
+            rope: load("hanging/rope.rgba", images),
+            rope_end: load("hanging/rope_end.rgba", images),
+            chain: load("hanging/chain.rgba", images),
+            corpse_cages: load("hanging/cages.rgba", images),
             mook_body,
             mook_gun,
             mook_suicide: load("props/mook_suicide.rgba", images),
@@ -448,7 +457,7 @@ impl MookKind {
     }
 
     /// `width` and `height` of the enemy prefab.
-    fn unit_size(self) -> Vec2 {
+    pub(crate) fn unit_size(self) -> Vec2 {
         match self {
             Self::BigGuy | Self::Grenadier => Vec2::new(12.0, 12.0),
             Self::AlienXenomorph => Vec2::new(8.0, 11.0),
@@ -732,6 +741,7 @@ pub struct MookExtra {
 /// terrain, sprays blood droplets while airborne, and settles on the ground.
 #[derive(Component, Debug, Clone)]
 pub struct MookCorpse {
+    pub kind: MookKind,
     pub vel: Vec2,
     pub life: f32,
     pub grounded: bool,
@@ -867,6 +877,9 @@ pub fn spawn_doodads(
                     continue;
                 }
                 let kind = pick_mook_kind(d, level);
+                if kind == MookKind::Skinless && hang_over_pit(commands, sprites, grid, pos) {
+                    continue;
+                }
                 let gy = ground_top_at(grid, pos);
                 spawn_mook_entity(commands, sprites, Vec2::new(pos.x, gy), kind, false, false);
             }
@@ -883,6 +896,7 @@ pub fn spawn_doodads(
                 let gy = ground_top_at(grid, pos);
                 spawn_mook_entity(commands, sprites, Vec2::new(pos.x, gy), kind, false, false);
             }
+            29 => crate::corpse_cages::spawn_corpse_cage(commands, sprites, grid, level, d),
             _ => {}
         }
     }
@@ -1096,15 +1110,20 @@ pub(crate) fn spawn_mook_corpse(
     pos: Vec2,
     impulse: Vec2,
     facing: f32,
+    kind: MookKind,
 ) {
     static CORPSE_Z_SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let Some(sprites) = sprites else {
         return;
     };
     let seq = CORPSE_Z_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % 500;
+    let sheet = match kind {
+        MookKind::Skinless => &sprites.mook_skinless,
+        _ => &sprites.mook_body,
+    };
     commands.spawn((
         Sprite {
-            image: sprites.mook_body.clone(),
+            image: sheet.clone(),
             rect: Some(frame_rect(4, 0, 32.0)),
             custom_size: Some(Vec2::splat(32.0)),
             flip_x: facing < 0.0,
@@ -1112,6 +1131,7 @@ pub(crate) fn spawn_mook_corpse(
         },
         Transform::from_xyz(pos.x, pos.y, Z_ENEMY - 0.3 - (seq as f32) * 1e-4),
         MookCorpse {
+            kind,
             vel: impulse,
             life: 12.0,
             grounded: false,
@@ -1578,6 +1598,7 @@ pub fn resolve_doodad_hits(
             Without<Cage>,
             Without<Mook>,
             Without<PureEvil>,
+            Without<MookCorpse>,
         ),
     >,
     player_q: Query<(&Transform, Option<&PlayerIntro>, Option<&PlayerLife>), With<Player>>,
@@ -1586,10 +1607,13 @@ pub fn resolve_doodad_hits(
         (With<Cage>, Without<Player>, Without<Rescue>),
     >,
     mut rescues: Query<&mut Rescue>,
-    mut mooks: Query<
-        (Entity, &mut Mook, &Transform, Option<&mut MookExtra>),
-        (With<Mook>, Without<Player>),
-    >,
+    (mut mooks, mut hung): (
+        Query<
+            (Entity, &mut Mook, &Transform, Option<&mut MookExtra>),
+            (With<Mook>, Without<Player>),
+        >,
+        Query<(&mut MookCorpse, &Transform), With<Strung>>,
+    ),
     mut evils: Query<
         (Entity, &mut PureEvil, &Transform, Option<&mut SatanAi>),
         (With<PureEvil>, Without<Player>),
@@ -1966,6 +1990,7 @@ pub fn resolve_doodad_hits(
                                     mpos,
                                     impulse,
                                     mook.facing,
+                                    extra.as_deref().map(|e| e.kind).unwrap_or_default(),
                                 );
                             }
                             commands.entity(entity).try_despawn();
@@ -2140,6 +2165,41 @@ pub fn resolve_doodad_hits(
                         consumed = true;
                     }
                 }
+            }
+            // `SkinnedMook.Damage`: any hit takes a body off its rope.
+            for (mut corpse, tf) in &mut hung {
+                let feet = feet_of(tf, SPRITE_OFFSET_Y);
+                if consumed
+                    || corpse.vel != Vec2::ZERO
+                    || !rect_contains(
+                        feet + Vec2::new(0.0, 7.0),
+                        MookKind::Skinless.unit_size() + bhalf,
+                        sp,
+                    )
+                {
+                    continue;
+                }
+                corpse.vel = if bullet.def.class == "MeleeKnife" {
+                    KNIFE_FORCE * Vec2::new(bullet.vel.x.signum(), 1.0)
+                } else if let Some(sb) = strike_box {
+                    sb.force
+                } else {
+                    let speed = 140.0 + bullet.def.damage as f32 * 18.0;
+                    Vec2::new(bullet.vel.x.signum() * speed, 130.0)
+                };
+                emit_sfx(&mut sfx, Sfx::GibSplat);
+                emit_vfx(
+                    &mut vfx,
+                    VfxEvent::BloodBurst {
+                        pos: tf.translation.truncate(),
+                        count: 4,
+                        big: false,
+                    },
+                );
+                any_hit = true;
+                hit_pos = sp;
+                bullet.pierce_left -= 1;
+                consumed |= bullet.pierce_left <= 0;
             }
         }
         if consumed && !predabro_spear.as_deref().is_some_and(|s| s.stuck) {
@@ -2565,6 +2625,7 @@ pub fn update_mooks(
         (
             With<Mook>,
             Without<ThrownMook>,
+            Without<Strung>,
             Without<MookGun>,
             Without<MookParachute>,
             Without<Player>,
@@ -2748,6 +2809,7 @@ pub fn update_mooks(
                     cpos,
                     Vec2::new(mook.facing * 90.0, 120.0),
                     mook.facing,
+                    kind_init,
                 );
                 emit_sfx(&mut sfx, Sfx::MookDeath);
                 emit_sfx(&mut sfx, Sfx::GibSplat);
@@ -3752,7 +3814,7 @@ fn batter_mook(
             &mut fb.vfx,
         );
     } else {
-        spawn_mook_corpse(commands, sprites, pos, force, mook.facing);
+        spawn_mook_corpse(commands, sprites, pos, force, mook.facing, ex.kind);
         emit_sfx(&mut fb.sfx, Sfx::MookDeath);
     }
 }
@@ -4115,7 +4177,7 @@ pub fn update_mook_corpses(
     clock: EnemyClock,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
-    mut q: Query<(Entity, &mut MookCorpse, &mut Transform, &mut Sprite)>,
+    mut q: Query<(Entity, &mut MookCorpse, &mut Transform, &mut Sprite), Without<Strung>>,
 ) {
     if clock.cutscene.is_some_and(|c| c.active)
         || clock.fail.is_some_and(|f| f.active)
@@ -4157,7 +4219,9 @@ pub fn update_mook_corpses(
                     c.vel.x = -c.vel.x * 0.45;
                 }
                 if hit_y && c.vel.y < 0.0 {
-                    if c.vel.y <= CORPSE_FALL_GIB_SPEED {
+                    // `SkinnedMook.FallDamage` begins at a speed that a fall
+                    // never has.
+                    if c.vel.y <= CORPSE_FALL_GIB_SPEED && c.kind != MookKind::Skinless {
                         // Hard fall impact (`yI <= -350`, `Mook.FallDamage` + `Gib`):
                         // splatter the corpse into flying flesh chunks and blood!
                         commands.entity(entity).try_despawn();
@@ -4648,7 +4712,7 @@ pub fn apply_panic_pulses(
     mut events: MessageReader<crate::player::PanicPulse>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
-    mut mooks: Query<(&mut Mook, &mut MookExtra, &Transform)>,
+    mut mooks: Query<(&mut Mook, &mut MookExtra, &Transform), Without<Strung>>,
     mut satans: Query<(&PureEvil, &mut SatanAi, &Transform)>,
 ) {
     for ev in events.read() {
@@ -4885,6 +4949,7 @@ pub fn apply_explosions(
                     mpos,
                     impulse,
                     mook.facing,
+                    extra.as_deref().map(|e| e.kind).unwrap_or_default(),
                 );
                 commands.entity(entity).try_despawn();
                 commands.entity(mook.gun).try_despawn();
@@ -7392,6 +7457,7 @@ mod tests {
             .world_mut()
             .spawn((
                 MookCorpse {
+                    kind: MookKind::Regular,
                     vel: Vec2::ZERO,
                     life: 5.0,
                     grounded: true,
@@ -7454,6 +7520,7 @@ mod tests {
             .world_mut()
             .spawn((
                 MookCorpse {
+                    kind: MookKind::Regular,
                     vel: Vec2::ZERO,
                     life: 12.0,
                     grounded: true,
@@ -7513,6 +7580,7 @@ mod tests {
             .world_mut()
             .spawn((
                 MookCorpse {
+                    kind: MookKind::Regular,
                     vel: Vec2::ZERO,
                     life: 12.0,
                     grounded: true,
@@ -7525,6 +7593,7 @@ mod tests {
             .world_mut()
             .spawn((
                 MookCorpse {
+                    kind: MookKind::Regular,
                     vel: Vec2::ZERO,
                     life: 12.0,
                     grounded: true,
@@ -8836,6 +8905,7 @@ mod tests {
             pending_doodad_gibs: Vec::new(),
             barrel_overrides: Default::default(),
             lit_barrels: Default::default(),
+            caged: Default::default(),
         };
         grid.cells[0].fill(1);
         grid.cells[4][..=4].fill(1);
@@ -8933,6 +9003,7 @@ mod tests {
             pending_doodad_gibs: Vec::new(),
             barrel_overrides: Default::default(),
             lit_barrels: Default::default(),
+            caged: Default::default(),
         };
         grid.cells[2][..=4].fill(1);
         let mut app = App::new();
@@ -10306,6 +10377,7 @@ mod tests {
                 pending_doodad_gibs: Vec::new(),
                 barrel_overrides: Default::default(),
                 lit_barrels: Default::default(),
+                caged: Default::default(),
             }
         };
         // 1) MookBigGuy (`variation = 3`, `25 HP`) fires rapid 0.07 s minigun rounds.
@@ -10432,6 +10504,7 @@ mod tests {
             pending_doodad_gibs: Vec::new(),
             barrel_overrides: Default::default(),
             lit_barrels: Default::default(),
+            caged: Default::default(),
         };
         let mut app = App::new();
         app.insert_resource(Time::<()>::default());
@@ -10510,6 +10583,7 @@ mod tests {
             pending_doodad_gibs: Vec::new(),
             barrel_overrides: Default::default(),
             lit_barrels: Default::default(),
+            caged: Default::default(),
         };
         let mut app = App::new();
         app.insert_resource(Time::<()>::default());

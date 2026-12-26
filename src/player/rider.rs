@@ -202,7 +202,14 @@ pub fn update_rider(
             commands.entity(entity).despawn();
             commands.entity(back.mook.gun).try_despawn();
             let sprites = doodad_sprites.as_deref();
-            spawn_mook_corpse(&mut commands, sprites, pos, force, player.facing);
+            spawn_mook_corpse(
+                &mut commands,
+                sprites,
+                pos,
+                force,
+                player.facing,
+                extra.kind,
+            );
             emit_sfx(&mut fb.sfx, Sfx::MookDeath);
             emit_sfx(&mut fb.sfx, Sfx::GibSplat);
             let (count, big) = (8, false);

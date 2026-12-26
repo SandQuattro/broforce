@@ -61,4 +61,6 @@ Original Broforce uses **three distinct mechanisms** depending on object type â€
 ## 6. Bevy 0.20 Pitfalls Caught Along the Way
 
 - **B0001 query conflicts:** any system holding multiple queries over `Transform` (e.g. `update_falling_cages` mutating `Cage`, `Rescue`, and `SaveMeBubble` transforms while reading `Mook`/`PureEvil` transforms) MUST pair every query with mutually disjoint `With`/`Without` filters.
+- **A `StrikeBox` lives for one frame:** `update_bullets` removes it. A system that spawns one after `resolve_doodad_hits` must run after `update_bullets`, or the strike never hits anything.
+- **Solid objects that are not terrain:** put their cells into `TerrainGrid::caged`. `is_solid` then stops heroes, enemies, and bullets there, while `raw` stays 0, so the cells take no damage and are never drawn as blocks. Remove the cells as soon as the object moves.
 - **Offscreen capture verification:** always verify gameplay & visual changes against `./target/release/broforce-rs` (`BF_SCREENSHOT`, `BF_CAM`, `BF_SPAWN_AT`, `BF_BLAST`, `BF_LEVEL`), not unit tests alone.

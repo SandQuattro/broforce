@@ -27,6 +27,7 @@ use crate::terrain::{
 };
 use crate::vfx::{CameraShake, VfxEvent, emit_vfx};
 
+pub(crate) use self::movement::raycast_solid_terrain;
 use self::movement::{apply_ground_friction, frame_rect};
 
 // Original `Rambo` prefab + `TestVanDammeAnim` constants.

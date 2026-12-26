@@ -10577,6 +10577,7 @@ fn broniversal_serum_lasts_six_and_a_half_seconds_and_revives_corpses() {
     let hero_feet = player_full(&mut app).1;
     app.world_mut().spawn((
         crate::doodads::MookCorpse {
+            kind: crate::doodads::MookKind::Regular,
             vel: Vec2::ZERO,
             life: 12.0,
             grounded: true,

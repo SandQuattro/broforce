@@ -11,7 +11,7 @@ Every sprite, prefab, sound effect, and binary mission map extracts locally from
 Requires macOS (Apple Silicon), Rust (`1.100.0` via `rust-toolchain.toml`), `uv`, and a local install of `/Applications/Broforce.app`.
 
 ```bash
-make extract-assets  # pull sprites, 487 WAV clips, and WM_Intro missions into assets/local/
+make extract-assets  # pull sprites, 499 WAV clips, and WM_Intro missions into assets/local/
 make run             # build release and launch ./target/release/broforce-rs
 ```
 
@@ -102,7 +102,7 @@ make extract-all     # dump the full Texture2D/AudioClip/TextAsset catalog into 
 make decompile       # decompile Assembly-CSharp.dll into assets/local/decompiled/ (ilspycmd)
 make verify-level    # byte-for-byte check of Level1a against the original TextAsset
 make compare         # pixel-compare our Level1a start frame against the live original via MCP
-make check           # cargo fmt --check + clippy -D warnings + 810 unit/e2e tests
+make check           # cargo fmt --check + clippy -D warnings + 834 unit/e2e tests
 make build           # release build
 make run             # build release and launch ./target/release/broforce-rs
 make demo            # build release and launch the platformer-core showcase
@@ -127,11 +127,11 @@ Beyond Broforce parity, the repository doubles as a battle-tested 2D action-plat
 - **Deterministic tile physics (`src/terrain.rs`, `src/player/movement.rs`):** Custom swept AABB collision without heavy physics-engine jitter — no tunneling through thin floors, one-way platforms, ladders, wall-drag/wall-climb, coyote time, jump buffering, and variable hold-to-jump arcs.
 - **Full environmental destructibility & juice (`src/doodads.rs`, `src/vfx.rs`):** 256-mask broken-backwall autotiling, bullet tunnel carving, domino bridge collapses, delayed overhead ceiling crumbles, crushing falling blocks/cages, spreading `FirePatch` flames, blast-swaying foliage, gore ballistics, hitstop, trauma screen shake, and a fullscreen WGSL shockwave distortion shader (`assets/shaders/distortion.wgsl`).
 - **Modular hero & mission architecture (`src/player/bros/`, `src/level.rs`, `src/triggers.rs`):** Levels, scripted triggers, camera, parallax, cutscenes, HUD, and audio are decoupled from any single map, while deep hero mechanics (pendulum whip, camera-guided rockets, sticky Mook dynamite, Matrix bullet-return orbs, 4-way air-dash) live in clean per-bro modules.
-- **Fast automated verification:** 810 headless unit and e2e tests run in seconds alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
+- **Fast automated verification:** 834 headless unit and e2e tests run in seconds alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
 
 ## Architecture
 
 - **Core loop & world:** `src/main.rs` (Bevy app, system chains, offscreen capture hooks), `src/input.rs`, `src/save.rs` (persistent campaign progress, volume, modes, and key bindings), `src/level.rs` (campaign registry and binary-extracted `.full` parser), `src/triggers.rs` (`TriggerManager`), `src/parallax.rs`, `src/terrain.rs`.
-- **Combat & AI:** `src/player/` (`mod.rs`, `movement.rs`, `weapons.rs`, `specials.rs`, `update.rs`, dedicated `bros/*.rs` modules, and `tests/*.rs`), `src/doodads.rs` (cages, checkpoints, Mooks, Aliens, Satan, corpses, fire, falling blocks), `src/enemies.rs` (doors, ammo crates, MookDoors, spikes, landmines, MookTrucks, Tanks, Ziplines, Terrorcopter boss), `src/bosses.rs` (Elevators, Alarms, WallOfGuns turrets, pilotable MookMech, Alien Sandworm & Mammoth Tank bosses), `src/final_bosses.rs` (Mammoth Kopter, Alien Queen, Beefy Satan, Mega Satan & Goliath Mech bosses).
+- **Combat & AI:** `src/player/` (`mod.rs`, `movement.rs`, `weapons.rs`, `specials.rs`, `update.rs`, dedicated `bros/*.rs` modules, and `tests/*.rs`), `src/doodads.rs` (cages, checkpoints, Mooks, Aliens, Satan, corpses, fire, falling blocks), `src/hanging.rs` (bodies on ropes), `src/corpse_cages.rs` (cages on chains), `src/enemies.rs` (doors, ammo crates, MookDoors, spikes, landmines, MookTrucks, Tanks, Ziplines, Terrorcopter boss), `src/bosses.rs` (Elevators, Alarms, WallOfGuns turrets, pilotable MookMech, Alien Sandworm & Mammoth Tank bosses), `src/final_bosses.rs` (Mammoth Kopter, Alien Queen, Beefy Satan, Mega Satan & Goliath Mech bosses).
 - **VFX, audio & UI:** `src/vfx.rs` + `assets/shaders/distortion.wgsl`, `src/audio.rs`, `src/menu.rs`, `src/hud.rs`, `src/intro.rs`, `src/cutscene.rs`, `src/boss_cutscene.rs` + `assets/shaders/evil_flag.wgsl`, `src/card_look.rs` + `assets/shaders/card_look.wgsl`, `src/extraction.rs`, `src/flow.rs`.
 - **Assets & scripts:** `src/assets/` (`BRGA` loader + generated prefab tables) and `scripts/` (UnityPy extractors and byte-for-byte level verifier).

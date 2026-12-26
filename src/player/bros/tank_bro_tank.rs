@@ -497,7 +497,8 @@ fn damage_mooks_in_rect(
                     });
                 }
             } else {
-                spawn_mook_corpse(commands, doodad_sprites, mpos, impulse, mook.facing);
+                let kind = extra.as_deref().map(|e| e.kind).unwrap_or_default();
+                spawn_mook_corpse(commands, doodad_sprites, mpos, impulse, mook.facing, kind);
             }
             commands.entity(me).try_despawn();
             commands.entity(mook.gun).try_despawn();
