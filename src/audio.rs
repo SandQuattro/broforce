@@ -4,12 +4,15 @@
 //! (`music_menu`, `music_action`, `music_boss`, `victory`, plus looping
 //! `heli_loop` during extraction).
 
+use std::time::Duration;
+
 use bevy::audio::{
     AudioPlayer, AudioSink, AudioSinkPlayback, AudioSource, PlaybackSettings, Volume,
 };
 use bevy::prelude::*;
 
 use crate::assets::bro_audio::{self, ALL_CLIPS, BRO_AUDIO};
+use crate::bone_worm::VOMIT_TIME;
 use crate::doodads::PureEvil;
 use crate::enemies::Terrorcopter;
 use crate::extraction::ExtractionState;
@@ -111,6 +114,15 @@ pub enum Sfx {
     LostSoulDeath,
     LostSoulHit,
     LostSoulCharge,
+    WormRise,
+    WormGreet,
+    WormPanic,
+    WormDeath,
+    WormSpit,
+    WormVomit,
+    WormVomitRoar,
+    WormCrack,
+    FlameWormScream,
     VomitSplat,
     MaggotSquish,
     Melt,
@@ -146,7 +158,7 @@ pub enum Sfx {
 }
 
 const BASE_SFX_COUNT: usize = 34;
-const SFX_COUNT: usize = 109;
+const SFX_COUNT: usize = 118;
 
 /// Helper so gameplay systems can emit SFX without failing in minimal headless
 /// tests that do not register `Messages<Sfx>`.
@@ -359,6 +371,14 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::LostSoulDeath => bro_audio::WORLD_LOST_SOUL_DEATH,
         Sfx::LostSoulHit => bro_audio::WORLD_LOST_SOUL_HIT,
         Sfx::LostSoulCharge => bro_audio::WORLD_LOST_SOUL_CHARGE,
+        Sfx::WormRise => bro_audio::WORLD_WORM_RISE,
+        Sfx::WormGreet | Sfx::FlameWormScream => bro_audio::WORLD_WORM_GREET,
+        Sfx::WormPanic => bro_audio::WORLD_WORM_PANIC,
+        Sfx::WormDeath => bro_audio::WORLD_WORM_DEATH,
+        Sfx::WormSpit => bro_audio::WORLD_WORM_SPIT,
+        Sfx::WormVomit => bro_audio::WORLD_WORM_VOMIT,
+        Sfx::WormVomitRoar => bro_audio::WORLD_WORM_VOMIT_ROAR,
+        Sfx::WormCrack => bro_audio::WORLD_WORM_CRACK,
         Sfx::VomitSplat => bro_audio::WORLD_VOMIT_SPLAT,
         Sfx::MaggotSquish => bro_audio::WORLD_MAGGOT_SQUISH,
         Sfx::Melt => bro_audio::WORLD_MELT,
@@ -393,6 +413,21 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
     }
 }
 
+/// `wormVoicePitch` and the pitch of its other sounds.
+fn sfx_pitch(sfx: Sfx) -> f32 {
+    match sfx {
+        Sfx::WormGreet
+        | Sfx::WormPanic
+        | Sfx::WormDeath
+        | Sfx::WormSpit
+        | Sfx::WormVomit
+        | Sfx::WormVomitRoar => 0.5,
+        Sfx::WormCrack => 0.8,
+        Sfx::FlameWormScream => 0.9,
+        _ => 1.0,
+    }
+}
+
 fn sfx_volume(sfx: Sfx) -> f32 {
     if is_announcer(sfx) {
         return 0.78;
@@ -404,7 +439,7 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         Sfx::HellDogJump => 0.14,
         Sfx::HellDogMunch => 0.15,
         Sfx::UndeadWake | Sfx::HellDogAlert | Sfx::HellDogPanic => 0.2,
-        Sfx::LostSoulDeath => 0.14,
+        Sfx::LostSoulDeath | Sfx::WormCrack => 0.14,
         Sfx::LostSoulAlert => 0.15,
         Sfx::LostSoulCharge => 0.16,
         Sfx::LostSoulHit => 0.2,
@@ -413,7 +448,8 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::HellDogBirth
         | Sfx::WarlockPanic
         | Sfx::HellBrutePanic
-        | Sfx::LostSoulPanic => 0.25,
+        | Sfx::LostSoulPanic
+        | Sfx::WormVomit => 0.25,
         Sfx::HellBruteAlert
         | Sfx::UndeadAlert
         | Sfx::UndeadRise
@@ -422,9 +458,17 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::WarlockSpell => 0.3,
         Sfx::HellDogDeath => 0.35,
         Sfx::BomberLeap => 0.4,
-        Sfx::BomberCharge | Sfx::PortalClose => 0.6,
+        Sfx::WormSpit => 0.5,
+        Sfx::WormPanic => 0.58,
+        Sfx::BomberCharge | Sfx::PortalClose | Sfx::WormRise => 0.6,
         Sfx::BomberDizzy => 0.66,
-        Sfx::UndeadDeath | Sfx::BomberDeath | Sfx::WarlockDeath | Sfx::HellBruteDeath => 0.7,
+        Sfx::UndeadDeath
+        | Sfx::BomberDeath
+        | Sfx::WarlockDeath
+        | Sfx::HellBruteDeath
+        | Sfx::WormGreet
+        | Sfx::WormDeath => 0.7,
+        Sfx::FlameWormScream | Sfx::WormVomitRoar => 0.8,
         Sfx::PortalThrow => 1.0,
         Sfx::Impale => 0.75,
         Sfx::SkinlessMurmur => 0.16,
@@ -600,7 +644,12 @@ pub fn play_sfx(
         }
         let mut settings = PlaybackSettings::DESPAWN.with_volume(Volume::Linear(vol));
         if !announcer {
-            settings = settings.with_speed(state.next_pitch());
+            settings = settings.with_speed(state.next_pitch() * sfx_pitch(sfx));
+        }
+        if sfx == Sfx::WormVomitRoar {
+            // A loop that ends with the vomit. The length is that before the pitch.
+            let length = VOMIT_TIME * sfx_pitch(sfx);
+            settings = settings.with_duration(Duration::from_secs_f32(length));
         }
         commands.spawn((AudioPlayer::new(handle), settings));
     }

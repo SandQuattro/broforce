@@ -3,6 +3,7 @@
 mod acid;
 mod assets;
 mod audio;
+mod bone_worm;
 mod boomer;
 mod boss_cutscene;
 mod bosses;
@@ -13,6 +14,7 @@ mod doodads;
 mod enemies;
 mod extraction;
 mod final_bosses;
+mod flame_worm;
 mod flow;
 mod gore;
 mod hanging;
@@ -51,6 +53,7 @@ use acid::melt_heroes;
 use assets::bro_defs;
 use assets::{HudSprites, L1Background, L1TerrainSprites, PlayerSprites, local_assets_dir};
 use audio::{MusicState, Sfx, SoundBank, play_sfx, update_music};
+use bone_worm::{bar_the_way, draw_bone_worms, fly_fireballs, raise_bone_worms, strike_bone_worms};
 use boomer::{burst_boomers, fly_vomit, vomit_at_hero, wobble_boomers};
 use boss_cutscene::{
     BossCard, EvilFlagMaterial, no_boss_card, start_boss_cutscene, update_boss_cutscene,
@@ -80,6 +83,7 @@ use extraction::{
     update_extraction,
 };
 use final_bosses::{FinalBossSprites, spawn_final_bosses, update_final_bosses};
+use flame_worm::leap_flame_worms;
 use flow::{MissionFail, ScreenFlash, restart_level, update_mission_fail, update_screen_flash};
 use gore::{burst_bodies, fly_drops, fly_parts, spawn_gore};
 use hanging::{hang_victims, update_ropes};
@@ -122,9 +126,9 @@ use triggers::{TriggerRuntime, apply_time_scale, hold_players_still, update_trig
 use undead::{animate_rising, raise_undead};
 use undead_bomber::{burn_fuses, leap_undead_bombers};
 use vfx::{
-    CameraShake, DistortionUniform, DistortionWaves, HitStop, VfxEvent, VfxSprites, spawn_vfx,
-    update_biome_ambience, update_distortion_waves, update_hitstop, update_swaying_foliage,
-    update_vfx,
+    CameraShake, DistortionUniform, DistortionWaves, HitStop, VfxEvent, VfxSprites, keep_blasts,
+    spawn_vfx, update_biome_ambience, update_distortion_waves, update_hitstop,
+    update_swaying_foliage, update_vfx,
 };
 use warlock::{cast_spells, fly_spells, run_portals};
 
@@ -169,8 +173,7 @@ fn main() {
         .init_resource::<BossCard>()
         .insert_resource(initial_campaign_state())
         .insert_resource(initial_game_screen())
-        .add_message::<Explosion>()
-        .add_message::<EnemyExplosion>()
+        .add_plugins((keep_blasts::<Explosion>, keep_blasts::<EnemyExplosion>))
         .add_message::<NoisyExplosion>()
         .add_message::<NeuraliserPulse>()
         .add_message::<FlashStun>()
@@ -245,7 +248,7 @@ fn main() {
                         update_thrown_mooks,
                         update_rider,
                         update_hazards_and_doors,
-                        update_vehicles_and_bosses,
+                        (update_vehicles_and_bosses, strike_bone_worms).chain(),
                         hit_missiles,
                         update_tanks_and_ziplines,
                         (
@@ -276,6 +279,14 @@ fn main() {
                         update_pilotable_mechs,
                         update_sandworm_and_mammoth_bosses,
                         update_final_bosses,
+                        (
+                            leap_flame_worms,
+                            raise_bone_worms,
+                            draw_bone_worms,
+                            fly_fireballs,
+                            bar_the_way,
+                        )
+                            .chain(),
                     )
                         .chain(),
                     (

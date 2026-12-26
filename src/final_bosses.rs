@@ -16,15 +16,19 @@ use bevy::text::FontSize;
 use crate::assets::{HudSprites, read_rgba_file, rgba_to_image};
 use crate::audio::{Sfx, emit_sfx};
 use crate::bosses::{BossFightRes, BossIo};
-use crate::doodads::{EnemyBullet, MookKind, Z_ENEMY, Z_ENEMY_BULLET, spawn_mook_entity};
+use crate::doodads::{
+    EnemyBullet, MookKind, Z_ENEMY, Z_ENEMY_BULLET, frame_rect, spawn_mook_entity,
+};
 use crate::enemies::{BossHpBarFill, BossHpBarRoot, EnemyBomb, EnemyRocket};
 use crate::extraction::{ExtractionPhase, ExtractionSprites};
+use crate::flame_worm::WormCall;
 use crate::hanging::chance;
 use crate::level::LevelData;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{
     Bullet, EnemyExplosion, Explosion, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, end_shot,
 };
+use crate::save::GameSettings;
 use crate::terrain::{TerrainGrid, move_and_collide};
 use crate::vfx::{DistortionWaves, VfxEvent, emit_vfx};
 
@@ -553,6 +557,7 @@ fn spawn_goliath_mech(
 pub struct FinalBossExtras<'w> {
     pub sprites: Option<Res<'w, FinalBossSprites>>,
     pub distortion: Option<ResMut<'w, DistortionWaves>>,
+    pub settings: Option<Res<'w, GameSettings>>,
 }
 
 /// Steps all 5 endgame campaign bosses (`MammothKopter`, `GoliathMech`,
@@ -584,7 +589,13 @@ pub fn update_final_bosses(
         ),
     >,
     mut bosses: Query<
-        (Entity, &mut FinalBoss, &mut Transform, &mut Sprite),
+        (
+            Entity,
+            &mut FinalBoss,
+            &mut Transform,
+            &mut Sprite,
+            Option<&mut WormCall>,
+        ),
         (
             Without<SatanLaserBeam>,
             Without<BossHpBarFill>,
@@ -698,8 +709,8 @@ pub fn update_final_bosses(
     for (be, mut b, btf) in &mut bullets {
         let bp = btf.translation.truncate();
         let dmg = b.def.damage.max(1);
-        for (_, mut boss, bosstf, _) in &mut bosses {
-            if boss.dead {
+        for (_, mut boss, bosstf, _, call) in &mut bosses {
+            if boss.dead || call.is_some_and(|call| call.is_out_of_reach()) {
                 continue;
             }
             let half = boss.kind.hit_half();
@@ -733,8 +744,9 @@ pub fn update_final_bosses(
     }
 
     for blast in &blasts {
-        for (_, mut boss, bosstf, _) in &mut bosses {
+        for (_, mut boss, bosstf, _, call) in &mut bosses {
             if !boss.dead
+                && !call.is_some_and(|call| call.is_out_of_reach())
                 && bosstf.translation.truncate().distance(blast.pos)
                     <= blast.radius + boss.kind.hit_half().x
             {
@@ -749,7 +761,7 @@ pub fn update_final_bosses(
     let mut any_mega_damaged = false;
     let elapsed = time.elapsed_secs();
 
-    for (be, mut boss, mut tf, mut sp) in &mut bosses {
+    for (be, mut boss, mut tf, mut sp, call) in &mut bosses {
         let pos = tf.translation.truncate();
         if !boss.hp_bar_spawned
             && let Some(hf) = hero_feet
@@ -989,6 +1001,19 @@ pub fn update_final_bosses(
                         }
                     }
                 }
+                FinalBossKind::BeefySatan if call.is_some() => {
+                    boss.vel = Vec2::ZERO;
+                    let sprites = res.doodad_sprites.as_deref();
+                    let col = call.and_then(|mut c| c.step(&mut commands, sprites, hf, dt));
+                    if let Some(col) = col {
+                        sp.rect = Some(frame_rect(col, 10, 64.0));
+                    } else {
+                        commands.entity(be).remove::<WormCall>();
+                        // `SatanMinibossAI`: he waits 3.5 s, and 0.6 of them pass
+                        // while he comes back.
+                        boss.attack_timer = 2.9;
+                    }
+                }
                 FinalBossKind::BeefySatan => {
                     let mut feet = pos - Vec2::new(0.0, 32.0);
                     let speed = if boss.phase2 { 74.0 } else { 52.0 };
@@ -1019,7 +1044,12 @@ pub fn update_final_bosses(
                         boss.attack_cycle = boss.attack_cycle.wrapping_add(1);
                         boss.attack_timer = if boss.phase2 { 0.90 } else { 1.25 };
                         let dir = (hf + Vec2::new(0.0, 10.0) - pos).normalize_or_zero();
-                        if boss.phase2 {
+                        if boss.phase2 && boss.attack_cycle.is_multiple_of(8) {
+                            let mode = extras.settings.as_deref().map(|s| s.mode);
+                            let is_hard = mode.is_some_and(|mode| mode.is_hard());
+                            commands.entity(be).insert(WormCall::new(hf, is_hard));
+                            emit_sfx(&mut io.sfx, Sfx::SatanLaugh);
+                        } else if boss.phase2 {
                             // Fiery Stage-2 sweeping crimson `Laser Satan Ray`!
                             if let Some(fbs) = extras.sprites.as_deref() {
                                 for ang in [-0.14_f32, 0.0, 0.14] {
@@ -1324,6 +1354,97 @@ mod tests {
             app.world().resource::<ExtractionState>().phase,
             ExtractionPhase::Approaching
         );
+    }
+
+    #[test]
+    fn satan_vanishes_and_calls_four_worms() {
+        let mut app = App::new();
+        app.add_message::<Explosion>();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(flat_grid());
+        app.insert_resource(FinalBossSprites::default());
+        app.insert_resource(crate::doodads::DoodadSprites::default());
+        app.add_systems(
+            Update,
+            (
+                |mut t: ResMut<Time>| t.advance_by(Duration::from_secs_f64(1.0 / 60.0)),
+                update_final_bosses,
+            )
+                .chain(),
+        );
+        let boss = app.world_mut().spawn((
+            Sprite::default(),
+            Transform::from_xyz(300.0, 40.0 + 32.0, Z_FINAL_BOSS),
+            FinalBoss {
+                kind: FinalBossKind::BeefySatan,
+                hp: 100,
+                max_hp: 300,
+                phase2: true,
+                dead: false,
+                alerted: true,
+                home: Vec2::new(300.0, 72.0),
+                vel: Vec2::ZERO,
+                facing: -1.0,
+                attack_timer: 0.0,
+                attack_cycle: 7,
+                anim_timer: 0.0,
+                hp_bar_spawned: false,
+                death_blasts: 2,
+                death_timer: 0.0,
+            },
+        ));
+        let boss = boss.id();
+        app.world_mut().spawn(test_player(Vec2::new(120.0, 40.0)));
+        let mut calls = vec![];
+        let mut seen = std::collections::HashSet::new();
+        let mut lasers = 0;
+        for frame in 0..(13 * 60) {
+            // A blast in the middle of him, once in a second.
+            if frame % 60 == 59 {
+                let pos = Vec2::new(300.0, 72.0);
+                let (radius, damage) = (10.0, 16);
+                app.world_mut().write_message(Explosion {
+                    pos,
+                    radius,
+                    damage,
+                });
+            }
+            app.update();
+            let world = app.world_mut();
+            let mut worms = world.query::<(Entity, &crate::flame_worm::FlameWorm)>();
+            for (entity, worm) in worms.iter(world) {
+                if seen.insert(entity) {
+                    calls.push((frame as f32 / 60.0, worm.landing() - 120.0));
+                }
+            }
+            let mut beams = world.query::<&SatanLaserBeam>();
+            lasers = beams.iter(world).count();
+            let hp = world.get::<FinalBoss>(boss).unwrap().hp;
+            let sprite = world.get::<Sprite>(boss).unwrap();
+            let cell = sprite.rect.map(|rect| rect.min / 64.0);
+            match frame {
+                // The last but one frame of him in the smoke, and nothing.
+                25 => assert_eq!(cell, Some(Vec2::new(13.0, 10.0))),
+                120 | 540 => assert_eq!((cell, hp), (Some(Vec2::new(15.0, 10.0)), 100)),
+                // He comes back where he was.
+                565 => assert_eq!(cell, Some(Vec2::new(7.0, 10.0))),
+                600 => assert_eq!(hp, 84),
+                _ => {}
+            }
+            if frame < 740 {
+                assert_eq!(lasers, 0, "{frame}");
+            }
+        }
+        assert!(lasers > 0);
+        let start = calls[0].0;
+        assert!((1.0..1.2).contains(&start), "{start}");
+        let calls: Vec<(i32, i32)> = calls
+            .iter()
+            .map(|(time, x)| (((time - start) * 10.0).round() as i32, *x as i32))
+            .collect();
+        // The arcs start in the middles of blocks: -236, 236, -212, and 212 px
+        // away, and then 160 px back.
+        assert_eq!(calls, [(0, -64), (3, 80), (13, -48), (18, 64)]);
     }
 
     #[test]

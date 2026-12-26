@@ -349,12 +349,12 @@ pub fn strike_cages(
     mut cages: Query<&mut CorpseCage>,
     mut links: Query<&mut Sprite, With<ChainLink>>,
 ) {
-    let blasts: Vec<_> = (booms.read().map(|b| (b.pos, b.radius, b.damage)))
-        .chain(enemy_booms.read().map(|b| (b.pos, b.radius, b.damage)))
-        .collect();
     if cages.is_empty() || is_frozen(&clock) {
         return;
     }
+    let blasts: Vec<_> = (booms.read().map(|b| (b.pos, b.radius, b.damage)))
+        .chain(enemy_booms.read().map(|b| (b.pos, b.radius, b.damage)))
+        .collect();
     let dt = time.delta_secs().clamp(0.0, 0.0334);
 
     let present = |intro: Option<&PlayerIntro>, life: Option<&PlayerLife>| {

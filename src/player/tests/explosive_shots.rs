@@ -5,6 +5,7 @@ use super::*;
 use crate::bosses::*;
 use crate::enemies::*;
 use crate::final_bosses::{FinalBoss, FinalBossKind, update_final_bosses};
+use crate::vfx::{HitStop, update_hitstop};
 use std::collections::VecDeque;
 
 const AT: Vec2 = Vec2::new(200.0, 100.0);
@@ -145,13 +146,14 @@ pub(super) fn target(app: &mut App, name: &str) -> Entity {
     e.id()
 }
 
-/// Blasts of the hero after a shot of `radius` hits a target.
-fn blasts(name: &str, radius: f32) -> Vec<Explosion> {
+/// The hero, and a target at `AT`.
+fn range(name: &str) -> (App, Entity) {
     let mut app = bro_app(0);
     app.init_resource::<PilotedMech>();
     app.add_systems(
         Update,
         (
+            update_hitstop,
             update_hazards_and_doors,
             update_vehicles_and_bosses,
             update_tanks_and_ziplines,
@@ -163,7 +165,13 @@ fn blasts(name: &str, radius: f32) -> Vec<Explosion> {
             .chain()
             .before(update_bullets),
     );
-    target(&mut app, name);
+    let target = target(&mut app, name);
+    (app, target)
+}
+
+/// Blasts of the hero after a shot of `radius` hits a target.
+fn blasts(name: &str, radius: f32) -> Vec<Explosion> {
+    let (mut app, _) = range(name);
     let def = bro_defs::ProjectileDef {
         class: "Rocket",
         damage: 5,
@@ -215,4 +223,37 @@ fn an_explosive_shot_explodes_on_everything_that_stops_it() {
         assert_eq!(seen, [(AT, 35.0, 5)], "{name}");
         assert_eq!(blasts(name, 0.0).len(), 0, "a plain shot at the {name}");
     }
+}
+
+/// A blast of 44 px and more freezes the picture for two frames. Whoever stands
+/// still in them takes the damage afterwards.
+#[test]
+fn a_blast_outlasts_the_freeze_that_it_causes() {
+    let blast = |name| {
+        let (mut app, target) = range(name);
+        let world = app.world_mut();
+        world.write_message(Explosion {
+            pos: AT,
+            radius: 44.0,
+            damage: 20,
+        });
+        world.resource_mut::<HitStop>().trigger(0.032);
+        for _ in 0..6 {
+            step_app(&mut app, PlayerInput::default());
+        }
+        (app, target)
+    };
+    for name in ["truck", "tank", "mech", "goliath"] {
+        let (app, target) = blast(name);
+        let target = app.world().entity(target);
+        let hp = match name {
+            "truck" => target.get::<MookTruck>().unwrap().hp,
+            "tank" => target.get::<MookTank>().unwrap().hp,
+            "mech" => target.get::<MookMech>().unwrap().hp,
+            _ => target.get::<FinalBoss>().unwrap().hp,
+        };
+        assert_eq!(hp, 70, "{name}");
+    }
+    let (app, door) = blast("door");
+    assert!(app.world().get_entity(door).is_err());
 }
