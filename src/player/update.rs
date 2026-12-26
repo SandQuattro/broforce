@@ -10,7 +10,7 @@ use crate::terrain::{
     CellDamageResult, TerrainGrid, damage_terrain_cell, land_on_one_way_platforms,
     move_and_collide, standing_on_one_way_platform, standing_on_solid, sweep_hit_solid_cell,
 };
-use crate::vfx::{VfxEvent, emit_vfx};
+use crate::vfx::{DustKind, LAND_DUST_MIN_FALL, VfxEvent, emit_vfx, foot_dust, puff_dust};
 
 use super::bros::{
     self, BroCtx, anderbro, ash, boondock, brade, brobocop, brochete, brodell, brohard, broinblack,
@@ -477,10 +477,20 @@ pub fn update_player(
 
     // --- Frame counter (TestVanDammeAnim.Update). ---
     player.frame_counter += t;
+    let mut frame_changed = false;
     while player.frame_counter > player.frame_rate {
         player.frame_counter -= player.frame_rate;
         player.frame += 1;
+        frame_changed = true;
     }
+    if let Some(b) = fb.buffs.as_deref_mut() {
+        b.acrobatics.tick(t);
+        // `RunFiring` and `AnimateMeleeCommon` cancel a roll.
+        if input.fire_held || melee_active {
+            b.acrobatics.stop_roll();
+        }
+    }
+    let flipping = fb.buffs.as_deref().is_some_and(|b| b.acrobatics.flipping);
 
     let rambro_knife_locks_move = rambro_knife_active
         && fb
@@ -535,7 +545,9 @@ pub fn update_player(
     }
 
     // --- Facing. ---
-    if move_x < 0.0 {
+    if flipping {
+        // `CheckFacingDirection` waits for the end of a chimney flip.
+    } else if move_x < 0.0 {
         player.facing = -1.0;
     } else if move_x > 0.0 {
         player.facing = 1.0;
@@ -809,6 +821,13 @@ pub fn update_player(
             player.vel.x = accel_left(player.vel.x, run_speed, t);
         } else if move_x > 0.0 {
             player.vel.x = accel_right(player.vel.x, run_speed, t);
+        } else if player.grounded
+            && let Some(b) = fb.buffs.as_deref_mut()
+            && b.acrobatics.roll_frames > 0
+        {
+            player.vel.x = b
+                .acrobatics
+                .slide(&grid, new_pos, player.facing, player.vel.x, t);
         } else if player.grounded {
             let minigun_recoiling = def.id == 10
                 && input.fire_held
@@ -857,6 +876,12 @@ pub fn update_player(
         let explicit_wall_jump =
             input.jump_button_just_pressed || (player.jump_buffer > 0.0 && input.move_y <= 0.0);
         if player.jump_buffer > 0.0 && (player.grounded || player.coyote > 0.0) {
+            if player.grounded {
+                emit_vfx(
+                    &mut fb.vfx,
+                    puff_dust(DustKind::Jump, new_pos, player.vel.x, player.facing, false),
+                );
+            }
             player.vel.y = jump_force;
             player.grounded = false;
             player.ducking = false;
@@ -982,17 +1007,31 @@ pub fn update_player(
         // Terrain collision uses 10x14 (< 16px tile) so 1-tile-high tunnels
         // carved by bullets are always walkable/crawlable like original Broforce.
         let prev_pos = new_pos;
-        let (moved, hit_x, hit_y) = move_and_collide(&grid, new_pos, TERRAIN_HALF, player.vel * t);
+        let step_y = player.vel.y * t;
+        let mut flip_drives = false;
+        if !player.grounded
+            && let Some(b) = fb.buffs.as_deref_mut()
+        {
+            flip_drives = b
+                .acrobatics
+                .step_flip(&grid, &mut player, new_pos, &input, step_y, t);
+            if b.acrobatics.flipping && !flipping {
+                emit_sfx(&mut fb.sfx, Sfx::BroDash);
+            }
+        }
+        let step = Vec2::new(player.vel.x * t, step_y);
+        let (moved, hit_x, hit_y) = move_and_collide(&grid, new_pos, TERRAIN_HALF, step);
         new_pos = moved;
         if hit_x {
             player.vel.x = 0.0;
         }
-        if hit_y && player.vel.y > 0.0 {
+        if hit_y && player.vel.y > 0.0 && !flip_drives {
             // Head bonk on ceiling stops upward velocity and jump-hold boost immediately.
             player.vel.y = 0.0;
             player.jump_hold = 0.0;
         }
 
+        let fall_speed = -player.vel.y;
         let plats = fb
             .platforms
             .as_deref()
@@ -1021,6 +1060,28 @@ pub fn update_player(
             player.vel.y = 0.0;
             player.jump_hold = 0.0;
         }
+        // `TestVanDammeAnim.Land`.
+        if grounded && !player.grounded {
+            if fall_speed > LAND_DUST_MIN_FALL {
+                emit_vfx(
+                    &mut fb.vfx,
+                    puff_dust(DustKind::Land, new_pos, player.vel.x, player.facing, false),
+                );
+            }
+            if input.move_x != 0.0 {
+                emit_vfx(&mut fb.vfx, foot_dust(new_pos + Vec2::Y, Vec2::Y, false));
+            }
+            if let Some(b) = fb.buffs.as_deref_mut() {
+                let hard = fall_speed > ROLL_MIN_FALL && input.move_x != 0.0;
+                b.acrobatics.stop_roll();
+                // Desperabro (40) slides on frames of his own.
+                if (def.roll_on_land && hard && def.id != 40)
+                    || (def.id == 22 && input.move_y < 0.0)
+                {
+                    b.acrobatics.start_roll();
+                }
+            }
+        }
         player.grounded = grounded;
         if grounded {
             player.wall_dir = 0;
@@ -1035,6 +1096,15 @@ pub fn update_player(
     // Clamp horizontally within level bounds so the player can never leave the map.
     let world_w = grid.world_size().x;
     new_pos.x = new_pos.x.clamp(TERRAIN_HALF.x, world_w - TERRAIN_HALF.x);
+
+    if let Some(b) = fb.buffs.as_deref_mut() {
+        if player.grounded || player.on_ladder {
+            b.acrobatics.flipping = false;
+        }
+        if !player.grounded || player.on_ladder {
+            b.acrobatics.stop_roll();
+        }
+    }
 
     // --- Action state & animation cadence. ---
     let new_action = if player.on_ladder {
@@ -1931,6 +2001,15 @@ pub fn update_player(
             ),
         }
     };
+    let acrobatic = fb
+        .buffs
+        .as_deref()
+        .and_then(|b| b.acrobatics.body_cell(&player));
+    let (body_col, body_row) = match acrobatic {
+        Some(cell) if custom_body_look.is_none() && !player.using_special && !melee_active => cell,
+        _ => (body_col, body_row),
+    };
+    let acrobatic_shown = acrobatic == Some((body_col, body_row));
     body_sprite.rect = Some(frame_rect(body_col, body_row));
     let piloting_tank = def.id == 33
         && fb
@@ -1957,6 +2036,13 @@ pub fn update_player(
         }
     }
 
+    if (frame_changed || action_changed)
+        && !piloting_tank
+        && let Some(dust) = stride_dust(&player, &def, new_pos, (body_col, body_row))
+    {
+        emit_vfx(&mut fb.vfx, dust);
+    }
+
     if let Ok((mut gun_tf, mut gun_sprite, mut gun_vis)) = gun_q.single_mut() {
         // Only the new ladder frames put the gun away while climbing.
         let gun_on_ladder = !def.use_new_ladder_climbing_frames;
@@ -1966,7 +2052,9 @@ pub fn update_player(
             .buffs
             .as_deref()
             .and_then(|b| bros::gun_look(def.id, b, &gun_player));
-        if let Some(look) = custom_gun_look {
+        if acrobatic_shown {
+            *gun_vis = Visibility::Hidden;
+        } else if let Some(look) = custom_gun_look {
             if look.hidden {
                 *gun_vis = Visibility::Hidden;
             } else {

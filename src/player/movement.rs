@@ -3,13 +3,32 @@
 
 use bevy::prelude::*;
 
+use crate::assets::bro_defs::BroDef;
+use crate::input::PlayerInput;
 use crate::parallax::TILE;
-use crate::terrain::TerrainGrid;
+use crate::terrain::{TerrainGrid, overlapping_cells};
+use crate::vfx::{VfxEvent, foot_dust, run_dust};
 
 use super::{
-    Action, BODY_SIZE, GROUND_FRICTION, KNIFE_RESET_CLIMB, Player, RUN_ACCEL, RUN_REVERSE_ACCEL,
-    WALL_CLIMB_BOOST, WALL_CLIMB_BOOST_RATE, WALL_CLIMB_FRAME_RATE, WALL_CLIMB_HOLD_RATE,
+    Action, BODY_SIZE, GROUND_FRICTION, KNIFE_RESET_CLIMB, Player, RUN_ACCEL, RUN_FRAME_RATE,
+    RUN_REVERSE_ACCEL, TERRAIN_HALF, WALL_CLIMB_BOOST, WALL_CLIMB_BOOST_RATE,
+    WALL_CLIMB_FRAME_RATE, WALL_CLIMB_HOLD_RATE,
 };
+
+/// `TestVanDammeAnim.RollOnLand`: 13 cells at the run rate.
+const ROLL_FRAMES: i32 = 13;
+/// Fall speed that turns a landing into a roll (`CanDoRollOnLand`).
+pub(super) const ROLL_MIN_FALL: f32 = 350.0;
+/// Ground friction of a roll without a held direction (`RunGroundFriction`).
+const ROLL_FRICTION: f32 = 5.0;
+/// `chimneyFlipFrames` and its rate, `AnimateChimneyFlip`.
+const FLIP_FRAMES: i32 = 11;
+const FLIP_FRAME_RATE: f32 = 0.033;
+/// The flip carries the bro while more frames than this are left.
+const FLIP_DRIVEN_FRAMES: i32 = 5;
+const FLIP_SPEED: f32 = 100.0;
+/// Feet to ceiling contact of the port's collision box.
+const HEAD_HEIGHT: f32 = TERRAIN_HALF.y * 2.0;
 
 pub(super) fn frame_rect(col: usize, row: usize) -> Rect {
     Rect::new(
@@ -190,6 +209,213 @@ pub(super) fn gun_offset(action: Action, vel_y: f32) -> Vec2 {
         }
         _ => Vec2::ZERO,
     }
+}
+
+/// Landing roll and chimney flip shared by every bro
+/// (`TestVanDammeAnim.rollingFrames`, `chimneyFlip`, `chimneyFlipFrames`).
+#[derive(Debug, Default)]
+pub struct Acrobatics {
+    pub roll_frames: i32,
+    pub flipping: bool,
+    pub flip_frames: i32,
+    flip_dir: f32,
+    counter: f32,
+}
+
+impl Acrobatics {
+    /// `TestVanDammeAnim.RollOnLand`.
+    pub(super) fn start_roll(&mut self) {
+        self.roll_frames = ROLL_FRAMES;
+        self.counter = 0.0;
+    }
+
+    pub(super) fn stop_roll(&mut self) {
+        self.roll_frames = 0;
+    }
+
+    /// Speed of a roll without a held direction: it slides on and stops at an
+    /// edge (`RunGroundFriction`, `DontSlipOverEdges`).
+    pub(super) fn slide(
+        &mut self,
+        grid: &TerrainGrid,
+        feet: Vec2,
+        facing: f32,
+        vel_x: f32,
+        t: f32,
+    ) -> f32 {
+        let (col, row) = (cell_of(feet.x + facing * 4.0), cell_of(feet.y - 1.0));
+        if grid.is_solid(col, row) || grid.is_ladder(col, row) {
+            vel_x * (1.0 - ROLL_FRICTION * t).max(0.0)
+        } else {
+            self.stop_roll();
+            0.0
+        }
+    }
+
+    /// Counts the frames of the active move (`IncreaseFrame`).
+    pub(super) fn tick(&mut self, t: f32) {
+        if !self.flipping && self.roll_frames == 0 {
+            return;
+        }
+        let rate = if self.flipping {
+            FLIP_FRAME_RATE
+        } else {
+            RUN_FRAME_RATE
+        };
+        self.counter += t;
+        if self.counter <= rate {
+            return;
+        }
+        self.counter -= rate;
+        if !self.flipping {
+            self.roll_frames -= 1;
+        } else if self.flip_frames > 0 {
+            self.flip_frames -= 1;
+        } else {
+            self.flipping = false;
+        }
+    }
+
+    /// Body cell of the active move, or `None` for the ordinary frames
+    /// (`AnimateRolling`, `AnimateChimneyFlip`).
+    pub(crate) fn body_cell(&self, player: &Player) -> Option<(usize, usize)> {
+        if player.on_ladder {
+            None
+        } else if player.grounded {
+            (self.roll_frames > 0).then(|| (19 + (ROLL_FRAMES - self.roll_frames) as usize, 1))
+        } else {
+            self.flipping
+                .then(|| (11 + (FLIP_FRAMES - self.flip_frames) as usize, 6))
+        }
+    }
+
+    /// Swings a rising bro round the edge of a ceiling while Up or Jump is held
+    /// (`TestVanDammeAnim.ConstrainToCeiling`). `step_y` is the vertical motion
+    /// of this frame. Returns `true` while the flip drives the bro, so a ceiling
+    /// hit must not stop it.
+    pub(super) fn step_flip(
+        &mut self,
+        grid: &TerrainGrid,
+        player: &mut Player,
+        pos: Vec2,
+        input: &PlayerInput,
+        step_y: f32,
+        t: f32,
+    ) -> bool {
+        // The original probes 4 px aside; the port collides with a 5 px half width.
+        const PROBE_X: f32 = TERRAIN_HALF.x - 0.1;
+        let under_ceiling =
+            |dx: f32| solid_above(grid, pos + Vec2::new(dx, 1.0), HEAD_HEIGHT - 1.0 + step_y);
+        let up = input.move_y > 0.0 || input.jump_held;
+        let rising = player.vel.y >= 0.0 || player.wall_dir != 0;
+        let trailing = -player.facing * PROBE_X;
+        let turning_back = input.move_x * player.facing < 0.0;
+        if rising && up && !turning_back && under_ceiling(trailing) {
+            if self.flipping {
+                player.jump_hold = 0.03;
+            } else if let Some(dir) = flip_direction(grid, pos, player.facing, input.move_x, step_y)
+            {
+                self.flipping = true;
+                self.flip_frames = FLIP_FRAMES;
+                self.flip_dir = dir;
+                self.counter = 0.0;
+                player.jump_hold = 0.05;
+            }
+            if self.flipping {
+                player.vel = Vec2::new(self.flip_dir * FLIP_SPEED, FLIP_SPEED);
+                return true;
+            }
+        }
+        if !self.flipping || self.flip_frames <= FLIP_DRIVEN_FRAMES {
+            return false;
+        }
+        if up {
+            player.vel = Vec2::new(self.flip_dir * FLIP_SPEED, FLIP_SPEED);
+            player.jump_hold = t + 0.001;
+        } else if !(rising && (under_ceiling(PROBE_X) || under_ceiling(-PROBE_X))) {
+            player.vel.x = self.flip_dir * FLIP_SPEED;
+        }
+        up
+    }
+}
+
+/// Dust of the frame that has just been drawn: strides raise it on every fourth
+/// frame (`AnimateActualNewRunningFrames`, `AnimateActualDuckingRunning`) and the
+/// knife scrapes it off a wall (`AnimateWallDrag`). Any other cell, such as a
+/// melee or a roll, raises none.
+pub(super) fn stride_dust(
+    player: &Player,
+    def: &BroDef,
+    feet: Vec2,
+    cell: (usize, usize),
+) -> Option<VfxEvent> {
+    let new_ducking = def.use_new_ducking_frames;
+    match player.action {
+        Action::Run | Action::DuckRun => {
+            let every = if player.action == Action::DuckRun && !new_ducking {
+                2
+            } else {
+                4
+            };
+            let stride =
+                body_frame_with_flags(player.action, player.frame, player.vel, new_ducking);
+            (cell == stride && player.frame % every == 0)
+                .then(|| run_dust(feet, player.facing, false))
+        }
+        Action::WallDrag => {
+            let drag = wall_drag_frame(player.frame, player.knife_hand, player.vel.y);
+            (cell == drag && player.vel.y <= 100.0)
+                .then(|| foot_dust(feet + Vec2::new(player.facing * 6.0, 16.0), Vec2::Y, false))
+        }
+        _ => None,
+    }
+}
+
+/// Side on which a bro below a ceiling can swing up, or `None` when the block
+/// above has no free edge there.
+fn flip_direction(
+    grid: &TerrainGrid,
+    pos: Vec2,
+    facing: f32,
+    move_x: f32,
+    step_y: f32,
+) -> Option<f32> {
+    // `IsNearbyLadder`: a 4 px probe in front of the feet.
+    let near_ladder = |dist: f32| {
+        let c = pos + Vec2::new(facing * dist, 2.0);
+        let (x0, x1, y0, y1) = overlapping_cells(c - 4.0, c + 4.0);
+        (x0..=x1).any(|x| (y0..=y1).any(|y| grid.is_ladder(x, y)))
+    };
+    if move_x == 0.0 {
+        return [1.0, -1.0].into_iter().find(|dir| {
+            !solid_above(
+                grid,
+                pos + Vec2::new(dir * 5.0, 1.0),
+                HEAD_HEIGHT + TILE + step_y,
+            ) && !near_ladder(5.0)
+        });
+    }
+    let dir = move_x.signum();
+    let brow = pos + Vec2::new(0.0, HEAD_HEIGHT - 6.0);
+    let row = cell_of(brow.y);
+    let (from, to) = (cell_of(pos.x - dir * 4.0), cell_of(pos.x + dir * 12.0));
+    let wall_ahead = (from.min(to)..=from.max(to)).any(|col| grid.is_solid(col, row));
+    let ceiling_ahead = solid_above(grid, brow + Vec2::new(dir * 12.0, 0.0), 10.0 + step_y);
+    (!wall_ahead && !ceiling_ahead && !near_ladder(10.0)).then_some(dir)
+}
+
+/// Whether a solid cell starts less than `dist` above `from`. The cell that
+/// contains `from` does not count, as in `Physics.Raycast`.
+fn solid_above(grid: &TerrainGrid, from: Vec2, dist: f32) -> bool {
+    let col = cell_of(from.x);
+    let top = from.y + dist;
+    (cell_of(from.y) + 1..)
+        .take_while(|&row| row as f32 * TILE - TILE * 0.5 < top)
+        .any(|row| grid.is_solid(col, row))
+}
+
+fn cell_of(v: f32) -> i32 {
+    ((v + TILE * 0.5) / TILE).floor() as i32
 }
 
 pub(super) fn raycast_solid_terrain(

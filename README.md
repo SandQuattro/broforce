@@ -68,6 +68,7 @@ Every bro (`0..47`) ships with a dedicated module in `src/player/bros/`, origina
 - **No floating props:** Ground tiles beneath checkpoints convert into indestructible riveted `Steel` on collapse. Unsupported 2×2 cages drop under gravity, crush enemies below, and shatter open on impact to free the Hobro. Trees, bushes, skull stakes, crates, and stacked scaffolding break into native wood, metal, and foliage shrapnel.
 - **Fire, barrels & gore:** Normal, oil, and propane barrels chain-detonate and launch flying `PropaneRocket`s. Spreading `FirePatch` flames ignite troopers, jungle palms sway from blasts, and falling corpses gib into flesh chunks and blood drops.
 - **Tight platforming:** Variable hold-to-jump height, knife wall-climb, ladder-top exit hop with one-way ladder tops, and one-way roof and tailgate colliders on the intro truck.
+- **Acrobatics & foot dust:** Running, jumping, and landing bros and enemies kick up the original dust puffs. A hard landing with a held direction turns into a roll, and a jump against the edge of a ceiling swings the bro round it in a somersault.
 
 ### Enemies, Triggers & Full Mission Loop
 
@@ -99,7 +100,7 @@ make extract-all     # dump the full Texture2D/AudioClip/TextAsset catalog into 
 make decompile       # decompile Assembly-CSharp.dll into assets/local/decompiled/ (ilspycmd)
 make verify-level    # byte-for-byte check of Level1a against the original TextAsset
 make compare         # pixel-compare our Level1a start frame against the live original via MCP
-make check           # cargo fmt --check + clippy -D warnings + 593 unit/e2e tests
+make check           # cargo fmt --check + clippy -D warnings + 621 unit/e2e tests
 make build           # release build
 make run             # build release and launch ./target/release/broforce-rs
 make demo            # build release and launch the platformer-core showcase
@@ -124,7 +125,7 @@ Beyond Broforce parity, the repository doubles as a battle-tested 2D action-plat
 - **Deterministic tile physics (`src/terrain.rs`, `src/player/movement.rs`):** Custom swept AABB collision without heavy physics-engine jitter — no tunneling through thin floors, one-way platforms, ladders, wall-drag/wall-climb, coyote time, jump buffering, and variable hold-to-jump arcs.
 - **Full environmental destructibility & juice (`src/doodads.rs`, `src/vfx.rs`):** 256-mask broken-backwall autotiling, bullet tunnel carving, domino bridge collapses, delayed overhead ceiling crumbles, crushing falling blocks/cages, spreading `FirePatch` flames, blast-swaying foliage, gore ballistics, hitstop, trauma screen shake, and a fullscreen WGSL shockwave distortion shader (`assets/shaders/distortion.wgsl`).
 - **Modular hero & mission architecture (`src/player/bros/`, `src/level.rs`, `src/triggers.rs`):** Levels, scripted triggers, camera, parallax, cutscenes, HUD, and audio are decoupled from any single map, while deep hero mechanics (pendulum whip, camera-guided rockets, sticky Mook dynamite, Matrix bullet-return orbs, 4-way air-dash) live in clean per-bro modules.
-- **Fast automated verification:** 593 headless unit and e2e tests run in seconds alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
+- **Fast automated verification:** 621 headless unit and e2e tests run in seconds alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
 
 ## Architecture
 

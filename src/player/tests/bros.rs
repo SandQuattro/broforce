@@ -7535,6 +7535,7 @@ fn clear_modes_resets_late_roster_state() {
             prev_vel_x: 110.0,
             prev_facing: -1.0,
             holding_down_ground: true,
+            was_down: false,
         },
         van_damme_kick: VanDammeKickState {
             active: true,

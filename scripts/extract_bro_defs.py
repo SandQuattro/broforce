@@ -537,6 +537,7 @@ def main() -> None:
                 max_fall_speed=float(ct.get("maxFallSpeed", -400.0)),
                 can_wall_climb=bool(ct.get("canWallClimb", 1)),
                 can_duck=bool(ct.get("canDuck", 1)),
+                roll_on_land=bool(ct.get("doRollOnLand", 0)),
                 use_new_frames=bool(ct.get("useNewFrames", 1)),
                 use_new_ducking_frames=bool(ct.get("useNewDuckingFrames", 1)),
                 use_ducking_frames=bool(ct.get("useDuckingFrames", 1)),
@@ -618,6 +619,7 @@ def main() -> None:
         "    pub max_fall_speed: f32,",
         "    pub can_wall_climb: bool,",
         "    pub can_duck: bool,",
+        "    pub roll_on_land: bool,",
         "    pub use_new_frames: bool,",
         "    pub use_new_ducking_frames: bool,",
         "    pub use_ducking_frames: bool,",
@@ -683,6 +685,7 @@ def main() -> None:
         lines.append(f'        max_fall_speed: {e["max_fall_speed"]:.1f},')
         lines.append(f'        can_wall_climb: {str(e["can_wall_climb"]).lower()},')
         lines.append(f'        can_duck: {str(e["can_duck"]).lower()},')
+        lines.append(f'        roll_on_land: {str(e["roll_on_land"]).lower()},')
         lines.append(f'        use_new_frames: {str(e["use_new_frames"]).lower()},')
         lines.append(f'        use_new_ducking_frames: {str(e["use_new_ducking_frames"]).lower()},')
         lines.append(f'        use_ducking_frames: {str(e["use_ducking_frames"]).lower()},')

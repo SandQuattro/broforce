@@ -407,6 +407,8 @@ pub(crate) fn body_look(b: &ActiveSpecialBuffs, player: &Player) -> Option<BodyL
             super::rambro::knife_body_frame(b)
         } else if st.throw_time > 0.0 {
             (22, 4)
+        } else if let Some(cell) = b.acrobatics.body_cell(player) {
+            cell
         } else {
             match player.action {
                 super::super::Action::WallDrag => {

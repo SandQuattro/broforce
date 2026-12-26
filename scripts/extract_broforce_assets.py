@@ -308,6 +308,11 @@ def extract_extra_scene_vfx(app_path: Path) -> None:
         "DirtBitSmall2": ("vfx/dirt_bit_2.rgba", None),
         "DirtBitSmall3": ("vfx/dirt_bit_dot.rgba", None),
         "PlumePuffAnim": ("vfx/plume_puff.rgba", None),
+        "poof1": ("vfx/foot_poof_1.rgba", None),
+        "poof2": ("vfx/foot_poof_2.rgba", None),
+        "poof3": ("vfx/foot_poof_3.rgba", None),
+        "JumpPoofCentre": ("vfx/jump_poof.rgba", None),
+        "LandPoofCentre4": ("vfx/land_poof.rgba", None),
     }
     env_all = UnityPy.load(str(sa))
     for obj in env_all.objects:
