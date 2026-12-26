@@ -12,6 +12,7 @@ mod bros;
 mod ceiling_hang;
 mod corpse_cages;
 mod crates;
+mod explosive_shots;
 mod hanging;
 mod hell_dog;
 mod maggots;
@@ -989,8 +990,6 @@ fn spawn_mook(app: &mut App, feet: Vec2, hp: i32) -> Entity {
                 fire_timer: 1.0,
                 fire_anim: 0.0,
                 alive: true,
-                home_x: feet.x,
-                patrol_dir: -1.0,
                 gun,
                 stun: 0.0,
             },

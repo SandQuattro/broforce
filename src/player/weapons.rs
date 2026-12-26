@@ -84,6 +84,34 @@ pub(crate) fn emit_shot_end(vfx: &mut Option<ResMut<Messages<VfxEvent>>>, class:
     emit_vfx(vfx, event);
 }
 
+/// Ends a shot in something that stops it: the blast of an explosive one
+/// (`Rocket.HitUnits`), or its pop.
+pub(crate) fn end_shot(
+    commands: &mut Commands,
+    sfx: &mut Option<ResMut<Messages<Sfx>>>,
+    vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
+    shot: Entity,
+    def: &bro_defs::ProjectileDef,
+    pos: Vec2,
+) {
+    let boom = Explosion {
+        pos,
+        radius: def.explode_range,
+        damage: def.damage.max(1),
+    };
+    if def.class == "RocketTankbro" {
+        super::bros::tank_bro::spawn_bazooka_blast(commands, pos, sfx, vfx, &mut None, &mut None);
+    } else if def.explode_range > 0.0 {
+        if def.class == "NoisyCricket" {
+            commands.write_message(NoisyExplosion(boom));
+        } else {
+            commands.write_message(boom);
+        }
+    }
+    emit_shot_end(vfx, def.class, pos);
+    commands.entity(shot).try_despawn();
+}
+
 /// `raycastHit.point + raycastHit.normal * 3f` for a shot that comes from
 /// `from` and stops at `hit` in front of a solid cell.
 pub(crate) fn ring_at_wall(from: Vec2, hit: Vec2, (tx, ty): (usize, usize)) -> Vec2 {

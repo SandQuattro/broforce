@@ -261,7 +261,6 @@ pub fn update_rider(
                 vel,
                 facing: side,
                 grounded: false,
-                home_x: feet.x,
                 frame: 0,
                 ..back.mook.clone()
             };

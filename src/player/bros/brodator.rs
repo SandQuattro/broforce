@@ -53,6 +53,7 @@ use bevy::prelude::*;
 use crate::assets::bro_defs;
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{EnemyBullet, Mook, MookExtra, PureEvil};
+use crate::idle::Idle;
 use crate::parallax::{ParallaxCamera, TILE, VIEW_HALF_WIDTH};
 use crate::terrain::{
     TerrainGrid, TerrainHealth, cell_bounds, move_and_collide, overlapping_cells,
@@ -869,7 +870,13 @@ pub fn update_brodator_targeting(
             &mut Sprite,
             &mut Visibility,
         )>,
-        Query<(Entity, &mut Mook, Option<&mut MookExtra>, &Transform)>,
+        Query<(
+            Entity,
+            &mut Mook,
+            Option<&mut MookExtra>,
+            &Transform,
+            &mut Idle,
+        )>,
         Query<(Entity, &PureEvil, &Transform)>,
         Query<(Entity, &EnemyBullet, &Transform)>,
         Query<(Entity, &Bullet, &Transform)>,
@@ -922,12 +929,11 @@ pub fn update_brodator_targeting(
 
     // 1) `Map.ForgetPlayer` on entering stealth (`Predabro.cs:248`).
     if forget_pending {
-        for (_, mut mook, mut extra, tf) in &mut set.p3() {
+        for (_, mut mook, mut extra, ..) in &mut set.p3() {
             if !mook.alive {
                 continue;
             }
             mook.fire_timer = mook.fire_timer.max(1.2);
-            mook.home_x = tf.translation.x;
             if let Some(ex) = extra.as_deref_mut() {
                 ex.attracted = false;
             }
@@ -936,7 +942,7 @@ pub fn update_brodator_targeting(
 
     // 2) `Map.AttractMooks(X, Y, 200f, 100f)` on each self-destruct beep (`Predabro.cs:625`).
     if attract_pending {
-        for (_, mut mook, mut extra, tf) in &mut set.p3() {
+        for (_, mut mook, mut extra, tf, mut idle) in &mut set.p3() {
             if !mook.alive {
                 continue;
             }
@@ -947,9 +953,8 @@ pub fn update_brodator_targeting(
                 let dx = hero_feet.x - mfeet.x;
                 if dx.abs() > 2.0 {
                     mook.facing = dx.signum();
-                    mook.patrol_dir = dx.signum();
                 }
-                mook.home_x = hero_feet.x;
+                idle.walk_to(hero_feet.x);
                 if let Some(ex) = extra.as_deref_mut()
                     && !ex.attracted
                 {
@@ -1018,7 +1023,7 @@ pub fn update_brodator_targeting(
 
     // 5) Snapshot living candidate targets (Mooks, PureEvil, EnemyBullets).
     let mut all_targets: Vec<TargetCandidate> = Vec::new();
-    for (e, m, _, tf) in &set.p3() {
+    for (e, m, _, tf, _) in &set.p3() {
         if m.alive {
             let feet = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
             all_targets.push(TargetCandidate {

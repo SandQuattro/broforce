@@ -20,12 +20,13 @@ use crate::extraction::ExtractionState;
 use crate::hanging::{KNIFE_FORCE, Strung, hang_over_pit};
 use crate::hell_dog::{Feast, Growing, HellDog};
 use crate::hud::HudLivesText;
+use crate::idle::Idle;
 use crate::level::{Doodad, LevelData};
 use crate::parallax::TILE;
 use crate::player::rider::OnBack;
 use crate::player::{
     ActiveBroDef, BroUnlocks, Bullet, PendingBroSwitch, Player, PlayerIntro, PlayerLife,
-    PlayerLives, SPRITE_OFFSET_Y, emit_shot_end, next_bro_def, reset_to_spawn, ring_at_wall,
+    PlayerLives, SPRITE_OFFSET_Y, end_shot, next_bro_def, reset_to_spawn, ring_at_wall,
 };
 use crate::spikes::Impaled;
 use crate::terrain::{
@@ -40,7 +41,8 @@ use crate::vfx::{
 use crate::warlock::Lifted;
 
 pub const Z_DOODAD: f32 = -120.0;
-pub const Z_ENEMY: f32 = -89.0;
+/// `zOffset`: every enemy is behind the hero, the bosses at `Z_ENEMY + 4.8` too.
+pub const Z_ENEMY: f32 = -96.0;
 pub const Z_ENEMY_BULLET: f32 = -84.0;
 
 const FLAG_FRAME_W: f32 = 26.0;
@@ -273,6 +275,7 @@ pub struct PureEvil {
 }
 
 #[derive(Component, Clone)]
+#[require(Idle)]
 pub struct Mook {
     pub vel: Vec2,
     pub facing: f32,
@@ -285,8 +288,6 @@ pub struct Mook {
     /// Time since the last step of `gun_frame` (`gunCounter`).
     pub fire_anim: f32,
     pub alive: bool,
-    pub home_x: f32,
-    pub patrol_dir: f32,
     pub gun: Entity,
     pub stun: f32,
 }
@@ -1555,8 +1556,6 @@ pub fn spawn_mook_with_vel(
         fire_timer: if alerted { 0.3 } else { 0.6 },
         fire_anim: 0.0,
         alive: true,
-        home_x: feet.x,
-        patrol_dir: 1.0,
         gun,
         stun: 0.0,
     };
@@ -1796,7 +1795,6 @@ pub fn resolve_doodad_hits(
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut booms: MessageWriter<crate::player::Explosion>,
-    mut noisy_booms: Option<ResMut<Messages<crate::player::NoisyExplosion>>>,
     mut bullets: Query<
         (
             Entity,
@@ -2467,33 +2465,14 @@ pub fn resolve_doodad_hits(
             }
         }
         if consumed && !predabro_spear.as_deref().is_some_and(|s| s.stuck) {
-            if bullet.def.class == "RocketTankbro" {
-                let mut no_shake = None;
-                let mut no_flash = None;
-                crate::player::bros::tank_bro::spawn_bazooka_blast(
-                    &mut commands,
-                    hit_pos,
-                    &mut sfx,
-                    &mut vfx,
-                    &mut no_shake,
-                    &mut no_flash,
-                );
-            } else if bullet.def.explode_range > 0.0 {
-                let boom = crate::player::Explosion {
-                    pos: hit_pos,
-                    radius: bullet.def.explode_range,
-                    damage: bullet.def.damage.max(1),
-                };
-                if bullet.def.class == "NoisyCricket"
-                    && let Some(nb) = noisy_booms.as_deref_mut()
-                {
-                    nb.write(crate::player::NoisyExplosion(boom));
-                } else {
-                    booms.write(boom);
-                }
-            }
-            emit_shot_end(&mut vfx, bullet.def.class, hit_pos);
-            commands.entity(bullet_entity).try_despawn();
+            end_shot(
+                &mut commands,
+                &mut sfx,
+                &mut vfx,
+                bullet_entity,
+                &bullet.def,
+                hit_pos,
+            );
         } else if any_hit {
             if let Some(dp) = dragon_pellet.as_deref_mut() {
                 dp.hit.extend(hit_mooks);
@@ -2899,6 +2878,7 @@ pub fn update_mooks(
             Option<&mut MookExtra>,
             &mut Transform,
             &mut Sprite,
+            &mut Idle,
         ),
         (
             With<Mook>,
@@ -2956,12 +2936,11 @@ pub fn update_mooks(
         .as_ref()
         .is_some_and(|b| b.double_bro_seven.forget_mooks_pending);
     if forget_player {
-        for (_, mut mook, mut extra, tf, _) in &mut mook_q {
+        for (_, mut mook, mut extra, ..) in &mut mook_q {
             if !mook.alive {
                 continue;
             }
             mook.fire_timer = mook.fire_timer.max(1.2);
-            mook.home_x = tf.translation.x;
             if let Some(ex) = extra.as_deref_mut() {
                 ex.attracted = false;
                 ex.suicide_armed = false;
@@ -3003,11 +2982,11 @@ pub fn update_mooks(
     // Collect currently burning Mook positions for `Mook.BurnOthers` fire spread.
     let burning_positions: Vec<(Entity, Vec2)> = mook_q
         .iter()
-        .filter(|(_, m, ex, _, _)| m.alive && ex.as_deref().is_some_and(|e| e.burning > 0.0))
-        .map(|(e, _, _, tf, _)| (e, tf.translation.truncate()))
+        .filter(|(_, m, ex, ..)| m.alive && ex.as_deref().is_some_and(|e| e.burning > 0.0))
+        .map(|(e, _, _, tf, ..)| (e, tf.translation.truncate()))
         .collect();
 
-    for (entity, mut mook, mut extra, mut tf, mut sprite) in &mut mook_q {
+    for (entity, mut mook, mut extra, mut tf, mut sprite, mut idle) in &mut mook_q {
         if !mook.alive {
             continue;
         }
@@ -3186,10 +3165,11 @@ pub fn update_mooks(
         };
         let kind = extra.as_deref().map(|e| e.kind).unwrap_or_default();
         let on_chute = extra.as_deref().is_some_and(|e| e.parachute.is_some());
-        let mut dir = 0.0;
+        let mut dir: f32 = 0.0;
         let mut detonate_suicide = false;
         let mut charging_suicide = false;
         let mut touches_hero = false;
+        let mut at_rest = false;
         let hunting = extra.as_deref().is_some_and(|e| e.brute.on);
         if stunned || dancing {
             // FlashBang / Freeze stun or Mariachi dance: stand still, no turning or firing.
@@ -3400,13 +3380,12 @@ pub fn update_mooks(
                     ex.melee_cooldown = (ex.melee_cooldown - dt).max(0.0);
                 }
             }
-            if (pos.x - mook.home_x).abs() > 32.0 {
-                mook.patrol_dir = (mook.home_x - pos.x).signum();
-            }
-            dir = mook.patrol_dir;
-            if dir.abs() > 0.0 {
-                mook.facing = dir.signum();
-            }
+            at_rest = true;
+            dir = idle.step(dt, time.elapsed_secs(), &grid, kind, pos, &mut mook.facing);
+        }
+
+        if !at_rest {
+            idle.forget();
         }
 
         if touches_hero && !piloted_tank {
@@ -3452,7 +3431,7 @@ pub fn update_mooks(
         // - Charging `MookSuicide`, panicking, burning, and turkey-attracted Mooks
         //   run straight off cliffs and ladder shafts!
         // - Alerted gun Mooks halt cleanly at the edge and shoot (no creeping).
-        // - Calmly patrolling Mooks reverse cleanly at the edge.
+        // - Calmly patrolling Mooks stop at the edge.
         // - A hunting brute walks and charges on over any edge.
         let ignore_ledges =
             charging_suicide || panicking || burning || attracted_turkey.is_some() || hunting;
@@ -3465,9 +3444,8 @@ pub fn update_mooks(
                     dir = 0.0;
                     mook.vel.x = 0.0;
                 } else {
-                    mook.patrol_dir = -mook.patrol_dir;
-                    mook.facing = mook.patrol_dir;
-                    dir = mook.patrol_dir;
+                    idle.give_up();
+                    dir = 0.0;
                     mook.vel.x = 0.0;
                 }
             }
@@ -3567,7 +3545,7 @@ pub fn update_mooks(
                     ex.suicide_timer -= dt * 2.5;
                 }
             } else {
-                mook.patrol_dir = -mook.patrol_dir;
+                idle.give_up();
                 if let Some(ex) = extra.as_deref_mut() {
                     ex.panic_dir = -ex.panic_dir;
                 }
@@ -3944,23 +3922,18 @@ pub fn update_mooks(
                     ));
                     emit_sfx(&mut sfx, Sfx::BroThrow);
                 } else if kind == MookKind::Bazooka {
-                    // `MookBazooka`: fires `120 px/s` RPG rocket (`fireDelay = 1.4 s`, `-40` recoil).
+                    // `MookBazooka`: fires `100 px/s` RPG rocket (`fireDelay = 1.4 s`, `-40` recoil).
                     mook.fire_timer = if hard { 1.05 } else { 1.4 };
                     mook.gun_frame = 3;
                     mook.vel.x -= mook.facing * 40.0;
-                    let muzzle = pos + Vec2::new(mook.facing * 12.0, 10.0);
-                    let spd = if hard { 155.0 } else { 125.0 };
-                    commands.spawn((
-                        crate::enemies::EnemyRocket::new(Vec2::new(mook.facing * spd, 0.0), 2.2),
-                        Sprite {
-                            image: sprites.enemy_rocket.clone(),
-                            rect: Some(Rect::new(0.0, 0.0, 32.0, 16.0)),
-                            custom_size: Some(Vec2::new(20.0, 10.0)),
-                            flip_x: mook.facing < 0.0,
-                            ..default()
-                        },
-                        Transform::from_xyz(muzzle.x, muzzle.y, Z_ENEMY_BULLET + 0.1),
-                    ));
+                    let muzzle = pos + Vec2::new(mook.facing * 12.0, 8.0);
+                    let vel = Vec2::new(mook.facing * 100.0, 0.0);
+                    let wobble = crate::hanging::chance(time.elapsed_secs() + muzzle.x);
+                    crate::enemies::EnemyRocket::seeking(vel, wobble).launch(
+                        &mut commands,
+                        sprites.enemy_rocket.clone(),
+                        muzzle.extend(Z_ENEMY_BULLET + 0.1),
+                    );
                     emit_sfx(&mut sfx, Sfx::Rocket);
                     emit_vfx(
                         &mut vfx,
@@ -4101,9 +4074,9 @@ pub fn update_mooks(
     // `Parachute.Update`: never allow an orphaned canopy to hang in midair after
     // its owning Mook has landed, exploded, been crushed, or despawned.
     for (para_e, para, _) in &para_q {
-        let attached = mook_q.get(para.owner).is_ok_and(|(_, m, ex, _, _)| {
-            m.alive && ex.is_some_and(|e| e.parachute == Some(para_e))
-        });
+        let attached = mook_q
+            .get(para.owner)
+            .is_ok_and(|(_, m, ex, ..)| m.alive && ex.is_some_and(|e| e.parachute == Some(para_e)));
         if !attached {
             commands.entity(para_e).try_despawn();
         }
@@ -4505,7 +4478,6 @@ pub fn update_thrown_mooks(
             } else if *time > LYING_TIME + 6.0 * FALLEN_FRAME_TIME {
                 ex.was_grounded = mook.grounded;
                 ex.fall_start_y = feet.y;
-                mook.home_x = feet.x;
                 commands.entity(entity).remove::<ThrownMook>();
             }
         } else if mook.grounded {
@@ -5822,13 +5794,13 @@ pub fn update_falling_blocks(
         let extra_half = extra_cols as f32 * TILE * 0.5;
         pos.x += extra_half;
         let mut struck = false;
+        // Crumbling earth is mere particles (`Block.EffectsCollapse`). Only the
+        // crates and the loose slabs (`FallingBlock.HitUnits`) strike.
+        let strikes = wide.is_some() || matches!(fb.raw, 12 | 18);
 
         // Crush alive Mooks underneath into instant bloody gibs!
-        for (me, mut mook, extra, mtf) in &mut mooks {
-            // Crumbling earth hurts nobody in the original (`Block.Collapse`),
-            // and a brute brings it down on himself with every wall.
-            let brute = extra.is_some_and(|ex| ex.kind == MookKind::AlienBrute);
-            if !mook.alive || brute {
+        for (me, mut mook, extra, mtf) in mooks.iter_mut().filter(|_| strikes) {
+            if !mook.alive {
                 continue;
             }
             let mpos = mtf.translation.truncate();
@@ -5849,7 +5821,7 @@ pub fn update_falling_blocks(
             }
         }
         // Crush cages open!
-        for (mut cage, ctf, mut vis) in &mut cages {
+        for (mut cage, ctf, mut vis) in cages.iter_mut().filter(|_| strikes) {
             if !cage.broken && ctf.translation.truncate().distance(pos) <= 20.0 {
                 break_cage(&mut commands, &mut cage, &mut vis, &mut rescues);
                 emit_sfx(&mut sfx, Sfx::TileBreakWood);
@@ -5862,7 +5834,7 @@ pub fn update_falling_blocks(
             }
         }
         // Damage Satan on direct overhead bonk!
-        for (ee, mut evil, sai, etf) in &mut evils {
+        for (ee, mut evil, sai, etf) in evils.iter_mut().filter(|_| strikes) {
             if !evil.alive || sai.is_some_and(|s| s.invuln > 0.0) {
                 continue;
             }
@@ -7484,8 +7456,6 @@ mod tests {
                 fire_timer: 0.0,
                 fire_anim: 0.0,
                 alive: true,
-                home_x: target.x,
-                patrol_dir: 1.0,
                 gun: Entity::PLACEHOLDER,
                 stun: 0.0,
             },
@@ -7649,8 +7619,6 @@ mod tests {
                         fire_timer: 0.0,
                         fire_anim: 0.0,
                         alive: true,
-                        home_x: pos.x,
-                        patrol_dir: 1.0,
                         gun,
                         stun: 0.0,
                     },
@@ -7712,8 +7680,6 @@ mod tests {
                         fire_timer: 0.0,
                         fire_anim: 0.0,
                         alive: true,
-                        home_x: pos.x,
-                        patrol_dir: 1.0,
                         gun,
                         stun: 0.0,
                     },
@@ -7763,8 +7729,6 @@ mod tests {
                     fire_timer: 0.0,
                     fire_anim: 0.0,
                     alive: true,
-                    home_x: pos.x,
-                    patrol_dir: 1.0,
                     gun,
                     stun: 0.0,
                 },
@@ -7817,8 +7781,6 @@ mod tests {
                     fire_timer: 0.0,
                     fire_anim: 0.0,
                     alive: true,
-                    home_x: pos.x,
-                    patrol_dir: 1.0,
                     gun,
                     stun: 0.0,
                 },
@@ -8365,8 +8327,6 @@ mod tests {
                     fire_timer: 0.0,
                     fire_anim: 0.0,
                     alive: true,
-                    home_x: 9.0 * TILE,
-                    patrol_dir: 1.0,
                     gun,
                     stun: 0.0,
                 },
@@ -8392,7 +8352,8 @@ mod tests {
         );
         let m = app.world().get::<Mook>(mook_e).unwrap();
         assert_eq!(
-            m.facing, m.patrol_dir,
+            m.facing,
+            m.vel.x.signum(),
             "patrolling mook faces its movement direction"
         );
         assert!(
@@ -8817,7 +8778,7 @@ mod tests {
     }
 
     #[test]
-    fn falling_block_crushes_mook_into_gibs_and_shatters_on_floor() {
+    fn falling_crate_crushes_mook_into_gibs_and_shatters_on_floor() {
         let mut grid = TerrainGrid {
             width: 8,
             height: 8,
@@ -8846,8 +8807,6 @@ mod tests {
                 fire_timer: 1.0,
                 fire_anim: 0.0,
                 alive: true,
-                home_x: 48.0,
-                patrol_dir: 1.0,
                 gun,
                 stun: 0.0,
             },
@@ -8856,7 +8815,7 @@ mod tests {
         app.world_mut().spawn((
             crate::terrain::FallingBlock {
                 vel_y: -40.0,
-                raw: 1,
+                raw: 18,
             },
             Transform::from_xyz(48.0, 44.0, 0.0),
         ));
@@ -8873,7 +8832,7 @@ mod tests {
                 }
             }
         }
-        assert!(got_gib, "falling terrain chunk crushes Mook into GibSplat");
+        assert!(got_gib, "falling crate crushes Mook into GibSplat");
         assert_eq!(count::<Mook>(&mut app), 0, "crushed Mook despawned");
         assert_eq!(
             count::<crate::terrain::FallingBlock>(&mut app),
@@ -8917,8 +8876,6 @@ mod tests {
                     fire_timer: 1.0,
                     fire_anim: 0.0,
                     alive: true,
-                    home_x: 48.0,
-                    patrol_dir: 1.0,
                     gun,
                     stun: 0.0,
                 },
@@ -9033,8 +8990,6 @@ mod tests {
                     fire_timer: 1.0,
                     fire_anim: 0.0,
                     alive: true,
-                    home_x: 72.0,
-                    patrol_dir: 1.0,
                     gun,
                     stun: 0.0,
                 },
@@ -9389,8 +9344,6 @@ mod tests {
                     fire_timer: 1.0,
                     fire_anim: 0.0,
                     alive: true,
-                    home_x: 5.0 * TILE,
-                    patrol_dir: -1.0,
                     stun: 0.0,
                     gun,
                 },
@@ -9526,10 +9479,8 @@ mod tests {
             .world_mut()
             .spawn((
                 Mook {
-                    home_x: 64.0,
                     vel: Vec2::ZERO,
                     facing: 1.0,
-                    patrol_dir: 1.0,
                     grounded: true,
                     alive: true,
                     fire_timer: 0.5,
@@ -9614,10 +9565,8 @@ mod tests {
             .world_mut()
             .spawn((
                 Mook {
-                    home_x: 64.0,
                     vel: Vec2::ZERO,
                     facing: 1.0,
-                    patrol_dir: 1.0,
                     grounded: true,
                     alive: true,
                     fire_timer: 5.0,
@@ -9707,8 +9656,6 @@ mod tests {
             fire_timer: 5.0,
             fire_anim: 0.0,
             alive: true,
-            home_x: 300.0,
-            patrol_dir: 1.0,
             gun,
             stun: 0.0,
         };
@@ -9733,6 +9680,12 @@ mod tests {
         (app, enemy)
     }
 
+    /// Without the pauses of a calm enemy.
+    fn walk_on(app: &mut App, enemy: Entity) {
+        let mut idle = app.world_mut().get_mut::<Idle>(enemy).unwrap();
+        idle.walk_to(900.0);
+    }
+
     /// Runs one enemy for a second and returns its dust.
     fn enemy_dust(
         kind: MookKind,
@@ -9740,7 +9693,8 @@ mod tests {
         hero: Option<Vec2>,
         setup: impl Fn(&mut Mook, &mut MookExtra),
     ) -> Vec<(DustKind, Vec2, Vec2, bool)> {
-        let (mut app, _) = enemy_on_floor(kind, feet_y, hero, setup);
+        let (mut app, enemy) = enemy_on_floor(kind, feet_y, hero, setup);
+        walk_on(&mut app, enemy);
         let mut dust = vec![];
         for _ in 0..60 {
             app.world_mut()
@@ -10244,25 +10198,90 @@ mod tests {
         assert_eq!(at_wall.vel_x, 160.0, "{at_wall:?}");
     }
 
-    /// The earth above a broken wall falls as mere particles in the original.
+    /// `PolymorphicAI.DoIdleThink`: every second step is a wait of 0.3 to 1 s,
+    /// the others go to another of the 5 cells around him.
     #[test]
-    fn a_brute_survives_the_earth_that_he_brings_down() {
-        for (kind, survives) in [(MookKind::AlienBrute, true), (MookKind::Regular, false)] {
-            let (mut app, enemy) = enemy_on_floor(kind, 8.0, None, |mook, _| mook.stun = 9.0);
+    fn a_calm_enemy_walks_with_pauses_near_his_post() {
+        for (kind, reach) in [(MookKind::Regular, 2.0), (MookKind::AlienBrute, 4.0)] {
+            let (mut app, enemy) = enemy_on_floor(kind, 8.0, None, |_, _| {});
+            let start = app.world().get::<Transform>(enemy).unwrap().translation.x;
+            let (mut stood, mut pauses, mut longest, mut run) = (0, 0, 0, 0);
+            let (mut left, mut right) = (0.0f32, 0.0f32);
+            for _ in 0..60 * 60 {
+                step(&mut app);
+                let x = app.world().get::<Transform>(enemy).unwrap().translation.x;
+                let still = app.world().get::<Mook>(enemy).unwrap().vel.x.abs() < 5.0;
+                (left, right) = (left.min(x - start), right.max(x - start));
+                run = if still { run + 1 } else { 0 };
+                stood += usize::from(still);
+                pauses += usize::from(run == 15);
+                longest = longest.max(run);
+            }
+            assert!(pauses > 8, "{kind:?}: {pauses} pauses in a minute");
+            assert!(
+                (700..2900).contains(&stood),
+                "{kind:?} stood {stood} frames"
+            );
+            assert!(longest < 500, "{kind:?} stood {longest} frames at once");
+            // Half a cell to the centre of his own one, and the way to stop.
+            let edge = reach * TILE + 16.0;
+            assert!(left < -20.0 && left > -edge, "{kind:?} {left}");
+            assert!(right > 20.0 && right < edge, "{kind:?} {right}");
+        }
+    }
+
+    /// `Block.EffectsCollapse` of crumbling earth only throws particles, while a
+    /// loose slab (`FallingBlock.HitUnits`) and a crate strike.
+    #[test]
+    fn crumbling_earth_hurts_nobody() {
+        for (raw, survives) in [(1, true), (2, true), (4, true), (12, false), (18, false)] {
+            let (mut app, enemy) =
+                enemy_on_floor(MookKind::Regular, 8.0, None, |mook, _| mook.stun = 9.0);
             app.add_systems(Update, update_falling_blocks.after(update_mooks));
             app.world_mut().spawn((
-                crate::terrain::FallingBlock {
-                    vel_y: -20.0,
-                    raw: 1,
-                },
+                crate::terrain::FallingBlock { vel_y: -20.0, raw },
                 Sprite::default(),
                 Transform::from_xyz(300.0, 60.0, 0.0),
             ));
             for _ in 0..60 {
                 step(&mut app);
             }
-            assert_eq!(app.world().get_entity(enemy).is_ok(), survives, "{kind:?}");
+            assert_eq!(app.world().get_entity(enemy).is_ok(), survives, "{raw}");
         }
+    }
+
+    /// `zOffset`: 0.05 of the hero against at least 0.08 of a mook, and more is
+    /// farther from the camera.
+    #[test]
+    fn enemies_are_drawn_behind_the_hero() {
+        let mut app = App::new();
+        app.init_resource::<DoodadSprites>();
+        // The depth runs through all its steps.
+        app.add_systems(
+            Update,
+            |mut commands: Commands, sprites: Res<DoodadSprites>| {
+                for _ in 0..500 {
+                    spawn_mook_with_vel(
+                        &mut commands,
+                        &sprites,
+                        Vec2::ZERO,
+                        Vec2::ZERO,
+                        MookKind::BigGuy,
+                        true,
+                        false,
+                    );
+                }
+            },
+        );
+        app.update();
+        let world = app.world_mut();
+        let nearest = world
+            .query::<&Transform>()
+            .iter(world)
+            .map(|tf| tf.translation.z)
+            .fold(f32::MIN, f32::max);
+        // Up to 0.5 behind him are his clone and the mook on his back.
+        assert!(nearest < crate::player::Z_PLAYER - 0.5, "{nearest}");
     }
 
     /// `AlienBrute.HeadCollision` of a steel block: `blindTime` 1.2 s and a
@@ -10307,8 +10326,6 @@ mod tests {
                 fire_timer: 9.0,
                 fire_anim: 0.0,
                 alive: true,
-                home_x: 400.0,
-                patrol_dir: 0.0,
                 gun: Entity::PLACEHOLDER,
                 stun: 9.0,
             };
@@ -10467,6 +10484,7 @@ mod tests {
                 ("scared", None, 5.0, scared),
             ] {
                 let (mut app, enemy) = enemy_on_floor(kind, 8.0, hero, |_, ex| ex.panic = panic);
+                walk_on(&mut app, enemy);
                 let top = top_speed(&mut app, enemy);
                 assert!((top - speed).abs() < 0.1, "{state} {kind:?}: {top}");
             }

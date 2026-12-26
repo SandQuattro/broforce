@@ -26,7 +26,7 @@ use crate::level::LevelData;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{
     Bullet, EnemyExplosion, Explosion, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, StrikeBox,
-    emit_shot_end,
+    end_shot,
 };
 use crate::terrain::{TerrainDirty, TerrainGrid, carve_terrain_circle, move_and_collide};
 use crate::vfx::{VfxEvent, emit_vfx};
@@ -698,8 +698,7 @@ pub fn update_elevators_alarms_and_turrets(
             }
         }
         if consumed {
-            emit_shot_end(&mut io.vfx, b.def.class, bp);
-            commands.entity(be).try_despawn();
+            end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &b.def, bp);
             continue;
         }
         for (mut tur, ttf, mut tsp) in &mut turrets {
@@ -725,8 +724,7 @@ pub fn update_elevators_alarms_and_turrets(
             }
         }
         if consumed {
-            emit_shot_end(&mut io.vfx, b.def.class, bp);
-            commands.entity(be).try_despawn();
+            end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &b.def, bp);
         }
     }
 
@@ -934,8 +932,7 @@ pub fn update_pilotable_mechs(
                 }
                 b.pierce_left -= 1;
                 if b.pierce_left <= 0 {
-                    emit_shot_end(&mut io.vfx, b.def.class, bp);
-                    commands.entity(be).try_despawn();
+                    end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &b.def, bp);
                 }
                 break;
             }
@@ -1340,8 +1337,7 @@ pub fn update_sandworm_and_mammoth_bosses(
         if hit {
             b.pierce_left -= 1;
             if b.pierce_left <= 0 {
-                emit_shot_end(&mut io.vfx, b.def.class, bp);
-                commands.entity(be).try_despawn();
+                end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &b.def, bp);
             }
         }
     }
@@ -1593,20 +1589,15 @@ pub fn update_sandworm_and_mammoth_bosses(
                             .as_deref()
                             .map(|s| s.enemy_rocket.clone())
                             .unwrap_or_default();
-                        commands.spawn((
-                            EnemyRocket::new(
-                                Vec2::new(m.facing * 155.0, (m.salvo_left as f32 - 1.0) * 14.0),
-                                2.5,
-                            ),
-                            Sprite {
-                                image: rimg,
-                                rect: Some(Rect::new(0.0, 0.0, 32.0, 16.0)),
-                                custom_size: Some(Vec2::new(24.0, 12.0)),
-                                flip_x: m.facing < 0.0,
-                                ..default()
-                            },
-                            Transform::from_xyz(muzzle.x, muzzle.y, Z_ENEMY_BULLET + 0.1),
-                        ));
+                        EnemyRocket::new(
+                            Vec2::new(m.facing * 155.0, (m.salvo_left as f32 - 1.0) * 14.0),
+                            2.5,
+                        )
+                        .launch(
+                            &mut commands,
+                            rimg,
+                            muzzle.extend(Z_ENEMY_BULLET + 0.1),
+                        );
                         emit_sfx(&mut io.sfx, Sfx::Rocket);
                     } else {
                         let bimg = res

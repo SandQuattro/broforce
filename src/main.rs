@@ -17,6 +17,7 @@ mod flow;
 mod hanging;
 mod hell_dog;
 mod hud;
+mod idle;
 mod input;
 mod intro;
 mod level;

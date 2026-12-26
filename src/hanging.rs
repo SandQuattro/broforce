@@ -356,7 +356,6 @@ pub fn update_ropes(
             commands.entity(entity).remove::<Strung>();
             if let Some((mut mook, mut extra)) = living {
                 mook.vel = Vec2::ZERO;
-                mook.home_x = feet.x;
                 extra.was_grounded = false;
                 extra.fall_start_y = feet.y;
             } else {
