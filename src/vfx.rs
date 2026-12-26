@@ -323,7 +323,7 @@ pub fn update_distortion_waves(
         .filter(|s| s.y > 1.0)
         .map(|s| s.x / s.y)
         .unwrap_or(1728.0 / 990.0);
-    let half_w = VIEW_HALF_WIDTH;
+    let half_w = VIEW_HALF_WIDTH * cam_tf.scale.x;
     let half_h = half_w / aspect.max(0.1);
     let cam_pos = cam_tf.translation.truncate();
 
@@ -2980,8 +2980,8 @@ pub fn update_biome_ambience(
     };
     let cx = cam.translation.x;
     let cy = cam.translation.y;
-    let x = cx + (unit() * 2.0 - 1.0) * VIEW_HALF_WIDTH;
-    let y = cy - 125.0 + unit() * 220.0;
+    let x = cx + (unit() * 2.0 - 1.0) * VIEW_HALF_WIDTH * cam.scale.x;
+    let y = cy + (unit() * 220.0 - 125.0) * cam.scale.y;
     let (img, color, size, vel, life) = if fiery {
         let hot = unit() > 0.45;
         (

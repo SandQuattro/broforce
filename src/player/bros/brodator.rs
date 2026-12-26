@@ -1176,14 +1176,14 @@ pub fn update_brodator_targeting(
         return;
     }
 
-    let cam_center = set
+    let (cam_center, zoom) = set
         .p7()
         .iter()
         .next()
-        .map(|tf| tf.translation.truncate())
-        .unwrap_or(hero_feet);
-    let half_w = VIEW_HALF_WIDTH;
-    let half_h = VIEW_HALF_WIDTH / (16.0 / 9.0);
+        .map(|tf| (tf.translation.truncate(), tf.scale.x))
+        .unwrap_or((hero_feet, 1.0));
+    let half_w = VIEW_HALF_WIDTH * zoom;
+    let half_h = half_w / (16.0 / 9.0);
 
     // 9) Advance radar pulse & shoulder cannon state machine.
     let mut pulse_timer = env

@@ -285,17 +285,19 @@ pub enum TriggerActionDef {
     },
     CameraMove {
         delay: f32,
-        col: i32,
-        row: i32,
-        zoom: f32,
-        /// Seconds of the way to (`col`, `row`).
-        duration: f32,
         /// `holdPlayersInCutscene`: the heroes neither move nor get hurt.
         hold: bool,
         /// Height of the black bars, 0 removes them; `None` leaves them alone.
         letterbox: Option<f32>,
-        /// Further targets: column, row, seconds.
-        legs: Vec<(i32, i32, f32)>,
+        /// `lockZoomLevel`: the last zoom stays after the move.
+        lock_zoom: bool,
+        legs: Vec<CameraLeg>,
+    },
+    /// `LevelEventActionType.SetCameraZoom`.
+    CameraZoom {
+        delay: f32,
+        zoom: f32,
+        seconds: f32,
     },
     LevelEvent {
         delay: f32,
@@ -303,6 +305,16 @@ pub enum TriggerActionDef {
         /// `CutsceneName`, or the index of the trigger to deactivate.
         cutscene: i32,
     },
+}
+
+/// One target of a `CameraMove`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CameraLeg {
+    pub col: i32,
+    pub row: i32,
+    pub seconds: f32,
+    /// Size of the view at the target, 1 = normal, smaller = closer.
+    pub zoom: f32,
 }
 
 impl TriggerActionDef {
@@ -314,6 +326,7 @@ impl TriggerActionDef {
             | Self::SpawnMooks { delay, .. }
             | Self::Bombardment { delay, .. }
             | Self::CameraMove { delay, .. }
+            | Self::CameraZoom { delay, .. }
             | Self::LevelEvent { delay, .. } => delay,
         }
     }
@@ -680,22 +693,42 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                             damage,
                         })
                     }
-                    "CameraMove" => Some(TriggerActionDef::CameraMove {
-                        delay,
-                        col: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
-                        row: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
-                        zoom: parts.next().and_then(|v| v.parse().ok()).unwrap_or(1.0),
-                        duration: parts.next().and_then(|v| v.parse().ok()).unwrap_or(1.5),
-                        hold: parts.next() == Some("1"),
-                        letterbox: parts.next().and_then(|v| v.parse().ok()),
-                        legs: std::iter::from_fn(|| {
-                            Some((
-                                parts.next()?.parse().ok()?,
-                                parts.next()?.parse().ok()?,
-                                parts.next()?.parse().ok()?,
-                            ))
+                    "CameraMove" => {
+                        let mut first = CameraLeg {
+                            col: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                            row: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                            zoom: parts.next().and_then(|v| v.parse().ok()).unwrap_or(1.0),
+                            seconds: 0.0,
+                        };
+                        first.seconds = parts.next().and_then(|v| v.parse().ok()).unwrap_or(1.5);
+                        let hold = parts.next() == Some("1");
+                        let letterbox = parts.next().and_then(|v| v.parse().ok());
+                        let mut legs = vec![first];
+                        // The further targets end at the word `zooms`.
+                        legs.extend(std::iter::from_fn(|| {
+                            Some(CameraLeg {
+                                col: parts.next()?.parse().ok()?,
+                                row: parts.next()?.parse().ok()?,
+                                seconds: parts.next()?.parse().ok()?,
+                                zoom: first.zoom,
+                            })
+                        }));
+                        let lock_zoom = parts.next() == Some("1");
+                        for (leg, zoom) in legs[1..].iter_mut().zip(parts) {
+                            leg.zoom = zoom.parse().unwrap_or(leg.zoom);
+                        }
+                        Some(TriggerActionDef::CameraMove {
+                            delay,
+                            hold,
+                            letterbox,
+                            lock_zoom,
+                            legs,
                         })
-                        .collect(),
+                    }
+                    "CameraZoom" => Some(TriggerActionDef::CameraZoom {
+                        delay,
+                        zoom: parts.next().and_then(|v| v.parse().ok()).unwrap_or(1.0),
+                        seconds: parts.next().and_then(|v| v.parse().ok()).unwrap_or(1.0),
                     }),
                     "LevelEvent" => Some(TriggerActionDef::LevelEvent {
                         delay,
@@ -738,22 +771,35 @@ mod tests {
             );
             parse_level(&text).unwrap().triggers[0].actions[0].clone()
         };
+        let leg = |row, seconds, zoom| CameraLeg {
+            col: 226,
+            row,
+            seconds,
+            zoom,
+        };
         assert_eq!(
-            action("ACTION CameraMove 0.5 226 19 0.8 1.0 1 0.6 226 19 1.6 226 25 0.8"),
+            action(
+                "ACTION CameraMove 0.5 226 19 0.8 1.0 1 0.6 226 19 1.6 226 25 0.8 zooms 1 0.8 1.4"
+            ),
             TriggerActionDef::CameraMove {
                 delay: 0.5,
-                col: 226,
-                row: 19,
-                zoom: 0.8,
-                duration: 1.0,
                 hold: true,
                 letterbox: Some(0.6),
-                legs: vec![(226, 19, 1.6), (226, 25, 0.8)],
+                lock_zoom: true,
+                legs: vec![leg(19, 1.0, 0.8), leg(19, 1.6, 0.8), leg(25, 0.8, 1.4)],
+            }
+        );
+        assert_eq!(
+            action("ACTION CameraZoom 3.0 2.0 1.5"),
+            TriggerActionDef::CameraZoom {
+                delay: 3.0,
+                zoom: 2.0,
+                seconds: 1.5,
             }
         );
         let TriggerActionDef::CameraMove {
             hold, letterbox, ..
-        } = action("ACTION CameraMove 0 95 16 1.0 2.0 0 - 95 20 4.0")
+        } = action("ACTION CameraMove 0 95 16 1.0 2.0 0 - 95 20 4.0 zooms 0 1.0")
         else {
             unreachable!()
         };

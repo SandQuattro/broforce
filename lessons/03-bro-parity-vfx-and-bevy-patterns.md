@@ -50,11 +50,19 @@ Original Broforce feels explosive because **every single destroyed or collapsing
 - **A card can stay up for minutes.** Every timer that runs under it is a bug: check that a system returns early while `CutsceneState.active`, or give it `run_if(no_boss_card)`.
 - **Fullscreen passes see the overlay, too:** a shockwave that is running when the card starts would stay frozen over its picture. `update_distortion_waves` therefore uploads no waves during a cutscene.
 - **Cells of one sheet:** a sprite `rect` that ends exactly on the border of a cell can show a line of the neighbour cell. Shrink it by a fraction of a pixel.
+- **Image effects work on encoded colours (`src/card_look.rs`):** the original renders in gamma space, so its bloom and vignette add, blur, and multiply sRGB values. Encode the picture first and decode it in the last pass; the same formulas on linear colours look much weaker or stronger.
+- **Check a shader with numbers, not by eye:** freeze the time, capture one frame with the effect and one without it, calculate the effect from the second frame with the original formulas, and compare. Only rounding differences should remain.
+
+### Camera zoom (`src/triggers.rs`, `follow_camera`)
+
+- **The zoom is the scale of the camera entity.** Its children (HUD, black bars, cards) keep their size on the screen without any extra code. Code that needs the visible part of the level must multiply `VIEW_HALF_WIDTH` by the camera's `scale.x`.
+- **The fast-forward changes the relative speed of `Time<Virtual>`.** `BF_SHOT_DELAY` counts the same time, so a capture shows the same moment of the level at any speed. Compare the timestamps in the log to see the difference.
 
 ## 4. Bevy 0.20 ECS Traps & Clean Patterns
 
 - **16-parameter system limit:** Bevy systems fail `.chain()` trait bounds with a huge error as soon as a system reaches 17 parameters. Group resources into a `#[derive(SystemParam)]` struct (e.g. `BoondockEnv<'w>`) or merge disjoint queries (`grid_waves` in `update_grenades`).
 - **Death-interception ordering (`SwitchToLeadBro`, `SnakeBroskin.Damage`):** if a companion system runs *before* `update_player_life`, never wipe companions solely on `life.dead`. Check `life.dead && life.hit_applied` so `update_player_life` gets first crack at cancelling lethal damage and promoting the trailing brother or auto-teleporting to the hologram.
+- **Render sets are ordered weakly:** `Core2dSystems` are chained with `chain_weak`, which orders two systems only if the scheduler sees a conflict between them. It does not see the texture swap in `ViewTarget::post_process_write`, so give a post-process pass its own `.after(Core2dSystems::MainPass)`.
 - **Same-frame deferred despawns:** `commands.entity(e).try_despawn()` applies at the next sync point, so an iteration loop later in the *same* system will still see `e`. Track `promoted_this_frame` / `just_spawned_*` flags to avoid 1-frame state flicker.
 - **Zero orphaned sub-sprites:** attach dependent visuals (`MookParachute`, `BoondockCompanionGun`, `SnakeHoloBg`) via Bevy parent-child (`add_child` / `with_children`) so despawning the parent automatically cleans up every child. Also guard `Mook` parachute fall-damage (`fall_start_y` reset on canopy release) so paratroopers never die on gentle landings.
 

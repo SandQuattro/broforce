@@ -297,7 +297,8 @@ pub fn update_hud_rescue_indicator(
         return;
     };
     let cam = cam_tf.translation.truncate();
-    let edge_limit = VIEW_HALF_WIDTH - 14.0;
+    let zoom = cam_tf.scale.x;
+    let edge_limit = (VIEW_HALF_WIDTH - 14.0) * zoom;
     let nearest = cages_q
         .iter()
         .filter(|(c, tf)| !c.broken && (tf.translation.x - cam.x).abs() > edge_limit)
@@ -318,7 +319,7 @@ pub fn update_hud_rescue_indicator(
     let pulse = 1.0 + 0.12 * (time.elapsed_secs() * 7.5).sin();
     *ind_vis = Visibility::Inherited;
     ind_tf.translation.x = side * (VIEW_HALF_WIDTH - 20.0);
-    ind_tf.translation.y = dy.clamp(-92.0, 92.0);
+    ind_tf.translation.y = (dy / zoom).clamp(-92.0, 92.0);
     ind_tf.scale = Vec3::splat(pulse);
     if let Ok((mut arrow_tf, mut arrow_sprite)) = arrow_q.single_mut() {
         arrow_tf.translation.x = side * 12.0 * K;
@@ -485,6 +486,20 @@ mod tests {
             .unwrap();
         assert_eq!(*vis, Visibility::Inherited);
         assert!(tf.translation.x < -180.0, "pinned to left edge");
+
+        // A boss fight shows more of the level: the cage 360 units away is in view.
+        let mut cam = app.world_mut().get_mut::<Transform>(cam_e).unwrap();
+        cam.scale = Vec3::new(2.0, 2.0, 1.0);
+        app.update();
+        let vis = app
+            .world_mut()
+            .query_filtered::<&Visibility, With<HudRescueIndicator>>()
+            .single(app.world())
+            .unwrap();
+        assert_eq!(*vis, Visibility::Hidden);
+        let mut cam = app.world_mut().get_mut::<Transform>(cam_e).unwrap();
+        cam.scale = Vec3::ONE;
+        app.update();
 
         // Break the cage -> hides permanently.
         app.world_mut().get_mut::<Cage>(cage_e).unwrap().broken = true;

@@ -4,6 +4,7 @@ mod assets;
 mod audio;
 mod boss_cutscene;
 mod bosses;
+mod card_look;
 mod cutscene;
 mod doodads;
 mod enemies;
@@ -43,6 +44,7 @@ use bosses::{
     update_elevators_alarms_and_turrets, update_pilotable_mechs,
     update_sandworm_and_mammoth_bosses,
 };
+use card_look::{CardLookPlugin, update_card_look};
 use cutscene::{CutsceneQueue, CutsceneState, SeenIntros, start_cutscene, update_cutscene};
 use doodads::{
     DoodadSprites, apply_explosions, apply_flash_stun, apply_freeze_pulse, apply_panic_pulses,
@@ -91,7 +93,7 @@ use terrain::{
     TerrainHealth, rebuild_terrain, spawn_terrain, update_block_collapse, update_bridge_collapse,
     update_falling_slabs,
 };
-use triggers::{TriggerRuntime, hold_players_still, update_triggers};
+use triggers::{TriggerRuntime, apply_time_scale, hold_players_still, update_triggers};
 use vfx::{
     CameraShake, DistortionUniform, DistortionWaves, HitStop, VfxEvent, VfxSprites, spawn_vfx,
     update_biome_ambience, update_distortion_waves, update_hitstop, update_swaying_foliage,
@@ -126,6 +128,7 @@ fn main() {
         )
         .add_plugins(FullscreenMaterialPlugin::<DistortionUniform>::default())
         .add_plugins(Material2dPlugin::<EvilFlagMaterial>::default())
+        .add_plugins(CardLookPlugin)
         .init_resource::<PlayerInput>()
         .init_resource::<terrain::OneWayPlatforms>()
         .init_resource::<BarrelPushState>()
@@ -266,6 +269,7 @@ fn main() {
                 )
                     .chain()
                     .run_if(is_playing),
+                (apply_time_scale, update_card_look),
                 (play_sfx, update_music, persist_progress, auto_screenshot).chain(),
             )
                 .chain(),

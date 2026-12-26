@@ -17,6 +17,7 @@ use crate::extraction::ExtractionState;
 use crate::flow::MissionFail;
 use crate::input::PlayerInput;
 use crate::level::{LevelData, TriggerActionDef, TriggerKind};
+use crate::menu::{GameScreen, is_playing};
 use crate::parallax::{ParallaxCamera, TILE, VIEW_HALF_WIDTH};
 use crate::player::{Explosion, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y};
 use crate::terrain::{
@@ -27,35 +28,147 @@ use crate::vfx::{VfxEvent, emit_vfx};
 
 const VIEW_HALF_HEIGHT: f32 = 135.0;
 
+/// `Mathf.Clamp(Time.deltaTime, 0, 0.03334)` of `TriggerManager` and its actions.
+const MAX_DT: f32 = 0.03334;
+/// `CameraMoveAction.Update`: speed of the game while the fire button is held.
+const FAST_FORWARD: f32 = 3.0;
+
+#[derive(Debug, Clone, Copy)]
+struct Leg {
+    to: Vec2,
+    seconds: f32,
+    zoom: f32,
+}
+
 /// `CameraMoveAction`: the camera runs through its targets at constant speeds.
 #[derive(Debug, Clone)]
 pub struct ScriptedCamera {
     from: Vec2,
-    /// Targets still to reach and the seconds for each.
-    legs: VecDeque<(Vec2, f32)>,
-    /// Seconds since the start of the current leg.
-    elapsed: f32,
+    from_zoom: f32,
+    /// Targets still to reach.
+    legs: VecDeque<Leg>,
+    /// Seconds left of the current leg.
+    left: f32,
+    /// Seconds since the start.
+    age: f32,
     hold: bool,
+    lock_zoom: bool,
+    /// A move with further targets always ends at the normal zoom.
+    several: bool,
 }
 
 impl ScriptedCamera {
-    pub fn target(&self) -> Vec2 {
-        let (to, seconds) = self.legs[0];
-        self.from
-            .lerp(to, (self.elapsed / seconds.max(f32::EPSILON)).min(1.0))
+    /// Target and zoom of the current moment.
+    fn aim(&self) -> (Vec2, f32) {
+        let leg = self.legs[0];
+        let done = 1.0 - (self.left / leg.seconds.max(f32::EPSILON)).clamp(0.0, 1.0);
+        (
+            self.from.lerp(leg.to, done),
+            self.from_zoom.lerp(leg.zoom, done),
+        )
+    }
+}
+
+/// `SortOfFollow.snapBackTime`: the way from a scripted picture to the usual one.
+#[derive(Debug, Clone)]
+struct SnapBack {
+    /// `None` if only the zoom changes.
+    from: Option<Vec2>,
+    size: f32,
+    left: f32,
+    seconds: f32,
+}
+
+impl SnapBack {
+    fn progress(&self) -> f32 {
+        1.0 - self.left / self.seconds
+    }
+}
+
+/// The zoom of `SortOfFollow`.
+#[derive(Debug, Clone)]
+pub struct CameraView {
+    /// Shown part of the level, 1 = 454 units, smaller = closer.
+    pub size: f32,
+    /// `zoomLevel`: the size the view is heading for.
+    goal: f32,
+    /// `zoomLevelLocked`: a boss fight keeps its size.
+    locked: bool,
+    snap_back: Option<SnapBack>,
+}
+
+impl Default for CameraView {
+    fn default() -> Self {
+        Self {
+            size: 1.0,
+            goal: 1.0,
+            locked: false,
+            snap_back: None,
+        }
+    }
+}
+
+impl CameraView {
+    fn set_goal(&mut self, zoom: f32) {
+        if !self.locked {
+            self.goal = zoom;
+        }
     }
 
-    /// Returns `false` once the last target has been reached.
-    fn advance(&mut self, dt: f32) -> bool {
-        self.elapsed += dt;
-        while let Some(&(to, seconds)) = self.legs.front()
-            && self.elapsed >= seconds
-        {
-            self.elapsed -= seconds;
-            self.from = to;
-            self.legs.pop_front();
+    /// The end of a scripted move at `from`.
+    fn release(&mut self, from: Vec2, zoom: f32, lock: bool) {
+        if lock {
+            if !self.locked {
+                self.size = zoom;
+            }
+            self.goal = zoom;
+        } else {
+            self.set_goal(zoom);
+            if let Some(snap) = &self.snap_back {
+                self.goal = snap.size.lerp(self.goal, snap.progress());
+            }
         }
-        !self.legs.is_empty()
+        self.locked = lock;
+        self.snap_back = Some(SnapBack {
+            from: Some(from),
+            size: self.goal,
+            left: 1.0,
+            seconds: 1.0,
+        });
+    }
+
+    /// `SortOfFollow.ForceSlowSnapBackZoom`.
+    fn ease_to(&mut self, zoom: f32, seconds: f32) {
+        self.locked = false;
+        self.snap_back = Some(SnapBack {
+            from: None,
+            size: self.goal,
+            left: seconds,
+            seconds,
+        });
+        self.goal = zoom;
+    }
+
+    fn advance(&mut self, dt: f32) {
+        if !self.locked {
+            self.size = match &self.snap_back {
+                Some(snap) => snap.size.lerp(self.goal, snap.progress()),
+                None => self.goal,
+            };
+        }
+        if let Some(snap) = &mut self.snap_back {
+            snap.left -= dt;
+            if snap.left <= 0.0 {
+                self.snap_back = None;
+            }
+        }
+    }
+
+    /// Where the camera comes from on its way back to the hero, and how much of
+    /// that way is done.
+    pub fn way_back(&self) -> Option<(Vec2, f32)> {
+        let snap = self.snap_back.as_ref()?;
+        Some((snap.from?, snap.progress()))
     }
 }
 
@@ -101,25 +214,88 @@ struct PendingTriggerAction {
 }
 
 /// Runtime state of all triggers on the active level.
-#[derive(Resource, Default, Debug)]
+#[derive(Resource, Debug)]
 pub struct TriggerRuntime {
     pub fired: Vec<bool>,
     pending: Vec<PendingTriggerAction>,
     pub elapsed: f32,
-    pub camera_override: Option<ScriptedCamera>,
+    /// Running moves; the oldest one has the camera.
+    cameras: Vec<ScriptedCamera>,
+    pub view: CameraView,
     pub letterbox: LetterBox,
     /// A camera move with black bars hides the HUD until it is over.
     pub hud_hidden: bool,
+    /// Speed of the game, above 1 while the player skips through a camera move.
+    pub time_scale: f32,
+}
+
+impl Default for TriggerRuntime {
+    fn default() -> Self {
+        Self {
+            fired: Vec::new(),
+            pending: Vec::new(),
+            elapsed: 0.0,
+            cameras: Vec::new(),
+            view: CameraView::default(),
+            letterbox: LetterBox::default(),
+            hud_hidden: false,
+            time_scale: 1.0,
+        }
+    }
 }
 
 impl TriggerRuntime {
+    pub fn camera_target(&self) -> Option<Vec2> {
+        self.cameras.first().map(|c| c.aim().0)
+    }
+
+    fn advance_cameras(&mut self, dt: f32) {
+        let mut ended = false;
+        let mut i = 0;
+        while i < self.cameras.len() {
+            let camera = &mut self.cameras[i];
+            camera.left -= dt;
+            camera.age += dt;
+            let (_, zoom) = camera.aim();
+            if i == 0 {
+                self.view.set_goal(zoom);
+            }
+            if camera.left > 0.0 {
+                i += 1;
+                continue;
+            }
+            self.time_scale = 1.0;
+            let reached = camera.legs[0];
+            if let Some(next) = camera.legs.get(1) {
+                camera.left = next.seconds;
+                camera.from = reached.to;
+                camera.from_zoom = self.view.goal;
+                camera.legs.pop_front();
+                i += 1;
+                continue;
+            }
+            let camera = self.cameras.remove(i);
+            ended = true;
+            self.letterbox.move_to(0.0, 1.25);
+            self.view
+                .release(reached.to, reached.zoom, camera.lock_zoom);
+            if camera.several && !camera.lock_zoom {
+                self.view.set_goal(1.0);
+            }
+        }
+        let waiting =
+            |p: &PendingTriggerAction| matches!(p.action, TriggerActionDef::CameraMove { .. });
+        if ended && self.cameras.is_empty() && !self.pending.iter().any(waiting) {
+            self.view.set_goal(1.0);
+            self.hud_hidden = false;
+        }
+    }
+
     pub fn reset(&mut self, count: usize) {
-        self.fired = vec![false; count];
-        self.pending.clear();
-        self.elapsed = 0.0;
-        self.camera_override = None;
-        self.letterbox = LetterBox::default();
-        self.hud_hidden = false;
+        *self = Self {
+            fired: vec![false; count],
+            ..default()
+        };
     }
 }
 
@@ -156,14 +332,10 @@ pub fn update_triggers(
     if rt.fired.len() != level.triggers.len() {
         rt.fired.resize(level.triggers.len(), false);
     }
-    let dt = time.delta_secs().clamp(0.0, 0.05);
+    let dt = time.delta_secs().clamp(0.0, MAX_DT);
     rt.elapsed += dt;
-
     rt.letterbox.elapsed += dt;
-    if rt.camera_override.as_mut().is_some_and(|c| !c.advance(dt)) {
-        rt.camera_override = None;
-        rt.letterbox.move_to(0.0, 1.25);
-    }
+    rt.advance_cameras(dt);
 
     let player_feet = player_q.single().ok().and_then(|(tf, intro)| {
         if intro.is_some_and(|i| i.pending) {
@@ -172,7 +344,8 @@ pub fn update_triggers(
             Some(tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y))
         }
     });
-    let cam_pos = cam_q.single().ok().map(|tf| tf.translation.truncate());
+    let cam = cam_q.single().ok();
+    let cam_pos = cam.map(|tf| tf.translation.truncate());
 
     // 1) Evaluate unfired triggers.
     for (idx, tr) in level.triggers.iter().enumerate() {
@@ -187,11 +360,13 @@ pub fn update_triggers(
         let triggered = match tr.kind {
             TriggerKind::Area => player_feet
                 .is_some_and(|p| p.x >= min_x && p.x <= max_x && p.y >= min_y && p.y <= max_y),
-            TriggerKind::OnScreen => cam_pos.is_some_and(|c| {
-                max_x >= c.x - VIEW_HALF_WIDTH
-                    && min_x <= c.x + VIEW_HALF_WIDTH
-                    && max_y >= c.y - VIEW_HALF_HEIGHT
-                    && min_y <= c.y + VIEW_HALF_HEIGHT
+            TriggerKind::OnScreen => cam.is_some_and(|cam| {
+                let c = cam.translation;
+                let half = view_half(cam);
+                max_x >= c.x - half.x
+                    && min_x <= c.x + half.x
+                    && max_y >= c.y - half.y
+                    && min_y <= c.y + half.y
             }),
             TriggerKind::Time => rt.elapsed >= tr.bottom_left.0 as f32,
         };
@@ -341,27 +516,40 @@ pub fn update_triggers(
                 }
             }
             TriggerActionDef::CameraMove {
-                col,
-                row,
-                duration,
                 hold,
                 letterbox,
+                lock_zoom,
                 legs,
                 ..
             } => {
-                let cell = |col, row| Vec2::new(col as f32 * TILE, row as f32 * TILE);
-                let first = (cell(col, row), duration);
-                let legs = legs.iter().map(|&(c, r, seconds)| (cell(c, r), seconds));
-                rt.camera_override = Some(ScriptedCamera {
-                    from: cam_pos.unwrap_or(first.0),
-                    legs: std::iter::once(first).chain(legs).collect(),
-                    elapsed: 0.0,
+                let legs: VecDeque<Leg> = legs
+                    .iter()
+                    .map(|l| Leg {
+                        to: Vec2::new(l.col as f32 * TILE, l.row as f32 * TILE),
+                        seconds: l.seconds,
+                        zoom: l.zoom,
+                    })
+                    .collect();
+                let first = legs[0];
+                let from_zoom = rt.view.goal;
+                rt.cameras.push(ScriptedCamera {
+                    from: cam_pos.unwrap_or(first.to),
+                    from_zoom,
+                    several: legs.len() > 2,
+                    legs,
+                    // The first step belongs to this frame.
+                    left: first.seconds - dt,
+                    age: 0.0,
                     hold,
+                    lock_zoom,
                 });
                 if let Some(amount) = letterbox {
-                    rt.letterbox.move_to(amount, duration);
+                    rt.letterbox.move_to(amount, first.seconds);
                     rt.hud_hidden = amount > 0.0;
                 }
+            }
+            TriggerActionDef::CameraZoom { zoom, seconds, .. } => {
+                rt.view.ease_to(zoom, seconds);
             }
             // `LevelEventActionType.PlayCutscene`.
             TriggerActionDef::LevelEvent {
@@ -396,45 +584,75 @@ pub fn update_triggers(
             }
         }
     }
-    if rt.camera_override.is_none() {
-        rt.hud_hidden = false;
-    }
+    rt.view.advance(dt);
 }
 
-/// `CutsceneController.HoldPlayersStill` and the protection of the heroes while
-/// a `CameraMoveAction` has the camera.
+/// Half of the level part that the camera shows.
+fn view_half(camera: &Transform) -> Vec2 {
+    Vec2::new(VIEW_HALF_WIDTH, VIEW_HALF_HEIGHT) * camera.scale.truncate()
+}
+
+/// `CutsceneController.HoldPlayersStill`, the protection of the heroes, and the
+/// fast-forward while a `CameraMoveAction` has the camera.
 pub fn hold_players_still(
-    rt: Res<TriggerRuntime>,
+    time: Res<Time>,
+    mut rt: ResMut<TriggerRuntime>,
     cutscene: Res<CutsceneState>,
     mut input: ResMut<PlayerInput>,
     cam_q: Query<&Transform, (With<ParallaxCamera>, Without<Player>)>,
     mut heroes: Query<(&Transform, &mut PlayerLife), With<Player>>,
 ) {
-    let Some(camera) = rt.camera_override.as_ref().filter(|_| !cutscene.active) else {
+    let held = rt.cameras.iter().find(|c| c.hold);
+    if rt.cameras.is_empty() || cutscene.active {
+        rt.time_scale = 1.0;
         return;
-    };
+    }
+    let left = held.map(|c| c.left);
+    let skippable = held.is_some_and(|c| c.age > 0.5);
     for (tf, mut life) in &mut heroes {
         // `SortOfFollow.IsItSortOfVisible` with its buffer of 28 units.
         let visible = cam_q.single().is_ok_and(|cam| {
-            let away = (tf.translation - cam.translation).abs();
-            away.x <= VIEW_HALF_WIDTH + 28.0 && away.y <= VIEW_HALF_HEIGHT + 28.0
+            let away = (tf.translation - cam.translation).truncate().abs();
+            away.cmple(view_half(cam) + 28.0).all()
         });
-        if camera.hold {
-            let left = camera.legs[0].1 - camera.elapsed;
+        if let Some(left) = left {
             life.invuln = life.invuln.max(left + 1.0);
         } else if !visible {
             life.invuln = life.invuln.max(1.5);
         }
     }
-    if camera.hold {
+    rt.time_scale = if skippable && input.fire_held {
+        let step = (time.delta_secs() * 18.0).min(1.0);
+        rt.time_scale.lerp(FAST_FORWARD, step)
+    } else {
+        1.0
+    };
+    if left.is_some() {
         *input = PlayerInput::default();
+    }
+}
+
+/// `Time.timeScale`: only the level itself runs faster, not a card or a menu.
+pub fn apply_time_scale(
+    screen: Option<Res<GameScreen>>,
+    rt: Res<TriggerRuntime>,
+    mut time: ResMut<Time<Virtual>>,
+) {
+    let speed = if is_playing(screen) {
+        rt.time_scale
+    } else {
+        1.0
+    };
+    if time.relative_speed() != speed {
+        time.set_relative_speed(speed);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::level::{LevelMeta, TriggerDef};
+    use crate::level::{CameraLeg, LevelMeta, TriggerDef};
+    use crate::player::follow_camera;
     use std::time::Duration;
 
     #[test]
@@ -507,7 +725,7 @@ mod tests {
         assert!(app.world().resource::<TerrainDirty>().0);
 
         // Advance 0.25s -> delayed Burn spawns a FirePatch!
-        for _ in 0..5 {
+        for _ in 0..8 {
             app.update();
         }
         let fires = app
@@ -569,7 +787,9 @@ mod tests {
         }
     }
 
-    /// Headless app that advances by 0.05 s per update.
+    const STEP: f64 = 0.025;
+
+    /// Headless app that advances by [`STEP`] per update.
     fn trigger_app(actions: Vec<TriggerActionDef>) -> App {
         let level = level_with(actions);
         let grid = TerrainGrid::from_level(&level);
@@ -588,9 +808,10 @@ mod tests {
             .add_systems(
                 Update,
                 (
-                    |mut t: ResMut<Time>| t.advance_by(Duration::from_secs_f64(0.05)),
+                    |mut t: ResMut<Time>| t.advance_by(Duration::from_secs_f64(STEP)),
                     hold_players_still,
                     update_triggers,
+                    follow_camera,
                 )
                     .chain(),
             );
@@ -600,7 +821,7 @@ mod tests {
     }
 
     fn run(app: &mut App, seconds: f32) {
-        for _ in 0..(seconds / 0.05).round() as u32 {
+        for _ in 0..(f64::from(seconds) / STEP).round() as u32 {
             app.update();
         }
     }
@@ -640,31 +861,51 @@ mod tests {
                 actions: vec![boss_camera(false)],
             });
         run(&mut app, 1.5);
-        let runtime = app.world().resource::<TriggerRuntime>();
-        assert!(runtime.camera_override.is_none());
+        assert!(runtime(&app).cameras.is_empty());
+    }
+
+    /// Moves without bars to (column 63, row 29), out of the first view.
+    fn camera(delay: f32, legs: &[(f32, f32)]) -> TriggerActionDef {
+        let leg = |&(seconds, zoom)| CameraLeg {
+            col: 63,
+            row: 29,
+            seconds,
+            zoom,
+        };
+        TriggerActionDef::CameraMove {
+            delay,
+            hold: false,
+            letterbox: None,
+            lock_zoom: false,
+            legs: legs.iter().map(leg).collect(),
+        }
     }
 
     /// The way of the `level_hell_portal` camera, shortened.
-    fn boss_camera(hold: bool) -> TriggerActionDef {
-        TriggerActionDef::CameraMove {
-            delay: 0.0,
-            col: 63,
-            row: 29,
-            zoom: 1.0,
-            duration: 1.0,
+    fn boss_camera(held: bool) -> TriggerActionDef {
+        let mut action = camera(0.0, &[(1.0, 1.0), (2.0, 1.0), (0.5, 1.0)]);
+        if let TriggerActionDef::CameraMove {
             hold,
-            letterbox: Some(1.0),
-            legs: vec![(63, 29, 2.0), (63, 39, 0.5)],
+            letterbox,
+            legs,
+            ..
+        } = &mut action
+        {
+            *hold = held;
+            *letterbox = Some(1.0);
+            legs[2].row = 39;
         }
+        action
+    }
+
+    fn runtime(app: &App) -> &TriggerRuntime {
+        app.world().resource::<TriggerRuntime>()
     }
 
     #[test]
     fn camera_move_runs_through_all_legs_at_constant_speed() {
         let mut app = trigger_app(vec![boss_camera(true)]);
-        let target = |app: &App| {
-            let camera = &app.world().resource::<TriggerRuntime>().camera_override;
-            camera.as_ref().map(ScriptedCamera::target)
-        };
+        let target = |app: &App| runtime(app).camera_target();
         run(&mut app, 0.55);
         // Starts at x 368 and needs one second to 1008.
         let half_way = target(&app).unwrap();
@@ -722,16 +963,190 @@ mod tests {
     #[test]
     fn letterbox_slides_in_with_the_camera_and_out_after_it() {
         let mut app = trigger_app(vec![boss_camera(true)]);
-        let bars = |app: &App| app.world().resource::<TriggerRuntime>().letterbox.amount();
+        let bars = |app: &App| runtime(app).letterbox.amount();
         run(&mut app, 0.55);
         assert!((bars(&app) - 0.5).abs() < 0.06, "{}", bars(&app));
-        assert!(app.world().resource::<TriggerRuntime>().hud_hidden);
+        assert!(runtime(&app).hud_hidden);
         run(&mut app, 2.0);
         assert_eq!(bars(&app), 1.0);
         run(&mut app, 1.2);
-        assert!(!app.world().resource::<TriggerRuntime>().hud_hidden);
+        assert!(!runtime(&app).hud_hidden);
         assert!(bars(&app) > 0.5);
         run(&mut app, 1.3);
         assert_eq!(bars(&app), 0.0);
+    }
+
+    #[test]
+    fn bars_stay_when_the_next_move_follows_at_once() {
+        // `level_skyfortress`: the second move starts in the last frame of the first.
+        let mut moves = [camera(0.0, &[(1.0, 1.0)]), camera(1.0, &[(1.0, 1.0)])];
+        for action in &mut moves {
+            if let TriggerActionDef::CameraMove { letterbox, .. } = action {
+                *letterbox = Some(0.6);
+            }
+        }
+        let mut app = trigger_app(moves.to_vec());
+        run(&mut app, 1.5);
+        assert!((runtime(&app).letterbox.amount() - 0.6).abs() < 0.001);
+        assert!(runtime(&app).hud_hidden);
+        run(&mut app, 2.0);
+        assert_eq!(runtime(&app).letterbox.amount(), 0.0);
+        assert!(!runtime(&app).hud_hidden);
+    }
+
+    #[test]
+    fn view_zooms_with_the_legs_and_returns_in_a_second() {
+        let mut app = trigger_app(vec![camera(0.0, &[(1.0, 0.5), (1.0, 0.5), (1.0, 0.8)])]);
+        let view = |app: &App| runtime(app).view.size;
+        run(&mut app, 0.5);
+        assert!((view(&app) - 0.75).abs() < 0.02, "{}", view(&app));
+        run(&mut app, 1.0);
+        assert_eq!(view(&app), 0.5);
+        run(&mut app, 1.0);
+        assert!((view(&app) - 0.65).abs() < 0.02, "{}", view(&app));
+        run(&mut app, 1.0);
+        assert!((view(&app) - 0.9).abs() < 0.02, "{}", view(&app));
+        run(&mut app, 0.6);
+        assert_eq!(view(&app), 1.0);
+    }
+
+    #[test]
+    fn zoom_holds_through_consecutive_moves() {
+        // `level_kopterboss`.
+        let mut app = trigger_app(vec![
+            camera(0.0, &[(1.0, 0.7)]),
+            camera(1.0, &[(1.0, 0.7)]),
+            camera(2.0, &[(1.0, 0.7)]),
+        ]);
+        run(&mut app, 1.0);
+        for _ in 0..70 {
+            app.update();
+            let size = runtime(&app).view.size;
+            assert!((size - 0.7).abs() < 0.001, "{size}");
+        }
+        run(&mut app, 1.5);
+        assert_eq!(runtime(&app).view.size, 1.0);
+    }
+
+    #[test]
+    fn older_of_two_moves_keeps_the_camera() {
+        // `level_beefysatan`: the second move takes over when the first one ends.
+        let mut app = trigger_app(vec![
+            camera(2.0, &[(2.0, 1.3)]),
+            camera(0.0, &[(1.0, 0.5), (2.0, 0.5)]),
+        ]);
+        run(&mut app, 2.8);
+        assert_eq!(runtime(&app).view.size, 0.5);
+        run(&mut app, 1.1);
+        let size = runtime(&app).view.size;
+        assert!(size > 1.0 && size < 1.3, "{size}");
+    }
+
+    #[test]
+    fn locked_zoom_stays_until_a_zoom_event() {
+        let mut lock = camera(0.0, &[(0.5, 1.3)]);
+        if let TriggerActionDef::CameraMove { lock_zoom, .. } = &mut lock {
+            *lock_zoom = true;
+        }
+        let mut app = trigger_app(vec![
+            lock,
+            TriggerActionDef::CameraZoom {
+                delay: 3.0,
+                zoom: 2.0,
+                seconds: 1.0,
+            },
+        ]);
+        run(&mut app, 2.9);
+        assert_eq!(runtime(&app).view.size, 1.3);
+        run(&mut app, 0.6);
+        let size = runtime(&app).view.size;
+        assert!((size - 1.65).abs() < 0.05, "{size}");
+        run(&mut app, 0.6);
+        assert_eq!(runtime(&app).view.size, 2.0);
+    }
+
+    #[test]
+    fn camera_shows_the_zoomed_view_and_glides_back() {
+        let mut app = trigger_app(vec![camera(0.0, &[(1.0, 2.0)])]);
+        // Level of 1600 x 960, hero near its lower left corner.
+        let at = Transform::from_xyz(368.0, 300.0 + SPRITE_OFFSET_Y, 0.0);
+        app.world_mut().spawn((hero(), at));
+        let camera = |app: &mut App| {
+            *app.world_mut()
+                .query_filtered::<&Transform, With<ParallaxCamera>>()
+                .single(app.world())
+                .unwrap()
+        };
+        run(&mut app, 0.95);
+        let tf = camera(&mut app);
+        assert!((tf.scale - Vec3::new(1.95, 1.95, 1.0)).length() < 0.03);
+        // The way ends at x 1008 and the view reaches 443 units to each side.
+        assert!((tf.translation.x - 976.0).abs() < 20.0, "{tf:?}");
+        run(&mut app, 0.55);
+        let tf = camera(&mut app);
+        assert!((tf.translation.x - 688.0).abs() < 30.0, "{tf:?}");
+        assert!((tf.scale.x - 1.5).abs() < 0.06, "{tf:?}");
+        run(&mut app, 0.7);
+        let tf = camera(&mut app);
+        assert!((tf.translation.x - 368.0).abs() < 1.0, "{tf:?}");
+        assert_eq!(tf.scale, Vec3::ONE);
+    }
+
+    #[test]
+    fn wide_view_sees_triggers_farther_away() {
+        let mut app = trigger_app(vec![]);
+        // 300 units to the right of the camera.
+        let mut level = app.world_mut().resource_mut::<LevelData>();
+        level.triggers[0].kind = TriggerKind::OnScreen;
+        level.triggers[0].bottom_left = (42, 29);
+        level.triggers[0].upper_right = (43, 30);
+        run(&mut app, 0.1);
+        assert!(!runtime(&app).fired[0]);
+        let mut cameras = app
+            .world_mut()
+            .query_filtered::<&mut Transform, With<ParallaxCamera>>();
+        cameras.single_mut(app.world_mut()).unwrap().scale = Vec3::new(1.5, 1.5, 1.0);
+        run(&mut app, 0.1);
+        assert!(runtime(&app).fired[0]);
+    }
+
+    #[test]
+    fn fire_button_speeds_up_a_held_camera_move() {
+        let mut app = trigger_app(vec![boss_camera(true)]);
+        let hold_fire = |app: &mut App, seconds: f32| {
+            for _ in 0..(f64::from(seconds) / STEP).round() as u32 {
+                app.world_mut().resource_mut::<PlayerInput>().fire_held = true;
+                app.update();
+            }
+            runtime(app).time_scale
+        };
+        assert_eq!(
+            hold_fire(&mut app, 0.4),
+            1.0,
+            "not in the first half second"
+        );
+        let speed = hold_fire(&mut app, 0.5);
+        assert!(speed > 2.5 && speed <= 3.0, "{speed}");
+        app.update();
+        assert_eq!(runtime(&app).time_scale, 1.0, "released");
+        hold_fire(&mut app, 0.3);
+        app.world_mut().resource_mut::<CutsceneState>().active = true;
+        assert_eq!(
+            hold_fire(&mut app, 0.1),
+            1.0,
+            "a card plays at its own speed"
+        );
+        app.world_mut().resource_mut::<CutsceneState>().active = false;
+        assert_eq!(hold_fire(&mut app, 4.0), 1.0, "over");
+    }
+
+    #[test]
+    fn fire_button_does_not_speed_up_a_free_hero() {
+        let mut app = trigger_app(vec![boss_camera(false)]);
+        for _ in 0..40 {
+            app.world_mut().resource_mut::<PlayerInput>().fire_held = true;
+            app.update();
+        }
+        assert_eq!(runtime(&app).time_scale, 1.0);
     }
 }

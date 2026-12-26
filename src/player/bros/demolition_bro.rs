@@ -319,7 +319,7 @@ pub(crate) fn step_bomb(
     transform: &mut Transform,
     grid: &TerrainGrid,
     world_size: Vec2,
-    view_center: Option<Vec2>,
+    view: Option<(Vec2, f32)>,
     detonate_now: bool,
     booms: &mut MessageWriter<Explosion>,
     sfx: &mut Option<ResMut<Messages<Sfx>>>,
@@ -374,9 +374,9 @@ pub(crate) fn step_bomb(
     // `DemolitionBroBomb.Update` (`DemolitionBroBomb.cs:21`): off screen, life
     // is clamped to at most `0.3 s`.
     if bullet.life > BOMB_OFFSCREEN_MAX_LIFE
-        && let Some(cam) = view_center
-        && ((next.x - cam.x).abs() > VIEW_HALF_WIDTH + 32.0
-            || (next.y - cam.y).abs() > BOMB_VISIBLE_HALF_Y)
+        && let Some((cam, zoom)) = view
+        && ((next.x - cam.x).abs() > VIEW_HALF_WIDTH * zoom + 32.0
+            || (next.y - cam.y).abs() > BOMB_VISIBLE_HALF_Y * zoom)
     {
         bullet.life = BOMB_OFFSCREEN_MAX_LIFE;
     }
