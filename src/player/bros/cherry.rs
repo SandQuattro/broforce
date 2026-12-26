@@ -578,7 +578,7 @@ fn use_fire(ctx: &mut BroCtx) {
 
         // Side recoil push (`CherryBroling.cs:294-303`).
         if (aim.x < 0.0 && right) || (aim.x > 0.0 && left) || (!right && !left) {
-            let dashing = ctx.player.vel.x.abs() > ctx.def.speed * 1.1;
+            let dashing = ctx.fb.buffs.as_deref().is_some_and(|b| b.sprint.active);
             let push = if dashing {
                 SIDE_PUSH_DASH
             } else {

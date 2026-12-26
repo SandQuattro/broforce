@@ -285,7 +285,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         })
         .unwrap_or((false, false));
 
-    if delayed && ctx.player.action == Action::Run {
+    if delayed && ctx.player.action.is_run() {
         ctx.player.frame_rate = RUN_FRAME_RATE * 2.0;
     }
     if busy {
@@ -567,7 +567,7 @@ pub(crate) fn gun_look(b: &ActiveSpecialBuffs, player: &Player) -> GunLook {
         (c.gun_frame as usize, 0)
     } else if matches!(player.action, Action::DuckRun) {
         (8 + (player.frame.max(0) % 8) as usize, 1)
-    } else if player.action == Action::Run {
+    } else if player.action.is_run() {
         ((player.frame.max(0) % 8) as usize, 1)
     } else {
         (0, 0)

@@ -10,7 +10,9 @@ use crate::terrain::{
     TerrainGrid, land_on_one_way_platforms, move_and_collide, standing_on_one_way_platform,
     standing_on_solid,
 };
-use crate::vfx::{DustKind, LAND_DUST_MIN_FALL, VfxEvent, emit_vfx, foot_dust, puff_dust};
+use crate::vfx::{
+    DustKind, LAND_DUST_MIN_FALL, VfxEvent, dash_dust, emit_vfx, foot_dust, puff_dust,
+};
 
 use super::bros::{
     self, BroCtx, anderbro, ash, boondock, brade, brobocop, brochete, brodell, brohard, broinblack,
@@ -201,6 +203,22 @@ pub fn update_player(
         input.fire_held = false;
         input.fire_just_pressed = false;
         input.special_just_pressed = false;
+    }
+    if !locked {
+        if def.id == 14
+            && fb
+                .buffs
+                .as_deref()
+                .is_some_and(|b| b.sprint.button_pressed(&input))
+        {
+            anderbro::start_airdash(&mut player, &mut fb, &input);
+        }
+        if let Some(b) = fb.buffs.as_deref_mut()
+            && b.sprint.steer(&player, &input, t)
+        {
+            emit_sfx(&mut fb.sfx, Sfx::BroDash);
+            emit_vfx(&mut fb.vfx, dash_dust(pos, player.vel.x, player.facing));
+        }
     }
     let (metal_on, rampage_on, boondock_enraged) = fb
         .buffs
@@ -717,10 +735,14 @@ pub fn update_player(
         // Original RunClimbingLadder: horizontal input moves the bro sideways
         // (so he can dismount off the ladder) while a 5/s decay keeps the
         // sideways drift gentle; only holding Down snaps to the ladder centre.
-        if ladder_input.move_x < 0.0 {
-            player.vel.x = accel_left(player.vel.x, run_speed, t);
-        } else if ladder_input.move_x > 0.0 {
-            player.vel.x = accel_right(player.vel.x, run_speed, t);
+        if ladder_input.move_x != 0.0 {
+            player.vel.x = run_towards(
+                &player,
+                fb.buffs.as_deref(),
+                ladder_input.move_x,
+                run_speed,
+                t,
+            );
         } else {
             player.vel.x = 0.0;
         }
@@ -820,10 +842,8 @@ pub fn update_player(
 
         // --- Horizontal velocity (CalculateMovement: same AddSpeed in air,
         // RunGroundFriction only on the ground, RunAirFriction is a no-op). ---
-        if move_x < 0.0 {
-            player.vel.x = accel_left(player.vel.x, run_speed, t);
-        } else if move_x > 0.0 {
-            player.vel.x = accel_right(player.vel.x, run_speed, t);
+        if move_x != 0.0 {
+            player.vel.x = run_towards(&player, fb.buffs.as_deref(), move_x, run_speed, t);
         } else if player.grounded
             && let Some(b) = fb.buffs.as_deref_mut()
             && b.acrobatics.roll_frames > 0
@@ -1158,6 +1178,13 @@ pub fn update_player(
                 emit_vfx(&mut fb.vfx, foot_dust(new_pos + Vec2::Y, Vec2::Y, false));
             }
             if let Some(b) = fb.buffs.as_deref_mut() {
+                let dashing = b.sprint.active;
+                if input.move_x != 0.0 && b.sprint.land() {
+                    if !dashing {
+                        emit_sfx(&mut fb.sfx, Sfx::BroDash);
+                    }
+                    emit_vfx(&mut fb.vfx, dash_dust(new_pos, player.vel.x, player.facing));
+                }
                 let hard = fall_speed > ROLL_MIN_FALL && input.move_x != 0.0;
                 b.acrobatics.stop_roll();
                 // Desperabro (40) slides on frames of his own.
@@ -1189,6 +1216,17 @@ pub fn update_player(
         }
         if !player.grounded || player.on_ladder {
             b.acrobatics.stop_roll();
+        }
+        // `Brominator.BecomeExhausted` is empty.
+        if !locked && b.sprint.tire(player.grounded, def.id == 10, t) {
+            let chest = if player.ducking { 8.0 } else { 10.0 };
+            emit_vfx(
+                &mut fb.vfx,
+                VfxEvent::Sweat {
+                    pos: new_pos + Vec2::new(0.0, chest),
+                    vel: player.vel,
+                },
+            );
         }
     }
 
@@ -1224,7 +1262,11 @@ pub fn update_player(
             Action::DuckIdle
         }
     } else if player.vel.x.abs() > 5.0 {
-        Action::Run
+        if fb.buffs.as_deref().is_some_and(|b| b.sprint.active) {
+            Action::Sprint
+        } else {
+            Action::Run
+        }
     } else {
         Action::Idle
     };
@@ -1244,7 +1286,7 @@ pub fn update_player(
     } else {
         match player.action {
             Action::Idle | Action::DuckIdle => player.frame_rate = IDLE_FRAME_RATE,
-            Action::Run => player.frame_rate = RUN_FRAME_RATE,
+            Action::Run | Action::Sprint => player.frame_rate = RUN_FRAME_RATE,
             Action::DuckRun => {
                 player.frame_rate = if def.use_new_ducking_frames {
                     RUN_FRAME_RATE
@@ -2128,7 +2170,7 @@ pub fn update_player(
                 } else if matches!(player.action, Action::DuckRun) {
                     // AnimateActualDuckingRunning: SetGunSprite(8 + frame % 8, 1).
                     (8 + (player.frame.max(0) % 8) as usize, 1)
-                } else if player.action == Action::Run {
+                } else if player.action.is_run() {
                     ((player.frame.max(0) % 8) as usize, 1)
                 } else {
                     (0, 0)

@@ -12,8 +12,8 @@ use crate::terrain::{
 use crate::vfx::{VfxEvent, foot_dust, run_dust};
 
 use super::{
-    Action, BODY_SIZE, GROUND_FRICTION, KNIFE_RESET_CLIMB, Player, RUN_ACCEL, RUN_FRAME_RATE,
-    RUN_REVERSE_ACCEL, TERRAIN_HALF, WALL_CLIMB_BOOST, WALL_CLIMB_BOOST_RATE,
+    Action, ActiveSpecialBuffs, BODY_SIZE, GROUND_FRICTION, KNIFE_RESET_CLIMB, Player, RUN_ACCEL,
+    RUN_FRAME_RATE, RUN_REVERSE_ACCEL, TERRAIN_HALF, WALL_CLIMB_BOOST, WALL_CLIMB_BOOST_RATE,
     WALL_CLIMB_FRAME_RATE, WALL_CLIMB_HOLD_RATE, WALL_GRIP_MIN_HEIGHT,
 };
 
@@ -29,6 +29,15 @@ const FLIP_FRAME_RATE: f32 = 0.033;
 /// The flip carries the bro while more frames than this are left.
 const FLIP_DRIVEN_FRAMES: i32 = 5;
 const FLIP_SPEED: f32 = 100.0;
+/// `minDashTapTime`: longest pause between the two taps of a dash.
+const DASH_TAP_TIME: f32 = 0.33;
+/// `dashSpeedM`.
+pub(super) const DASH_SPEED: f32 = 1.33;
+/// `BroBase.maxCardioDuration`, `BecomeExhausted`, `GetSpeed`.
+const MAX_CARDIO: f32 = 2.5;
+const EXHAUSTED_TIME: f32 = 2.3;
+const EXHAUSTED_SPEED: f32 = 0.75;
+const SWEAT_INTERVAL: f32 = 0.0667;
 /// Feet to ceiling contact of the port's collision box.
 const HEAD_HEIGHT: f32 = TERRAIN_HALF.y * 2.0;
 
@@ -97,6 +106,7 @@ pub(super) fn body_frame_with_flags(
     match action {
         Action::Idle => (0, 0),
         Action::Run => ((f % 8) as usize, 1),
+        Action::Sprint => ((f % 8) as usize, 3),
         Action::DuckIdle => (6, 0),
         Action::DuckRun => {
             if use_new_ducking_frames {
@@ -180,26 +190,40 @@ pub(super) fn accel_right(vel_x: f32, max_speed: f32, t: f32) -> f32 {
 }
 
 pub(super) fn accel_left(vel_x: f32, max_speed: f32, t: f32) -> f32 {
-    let mut x = vel_x;
-    if x > -25.0 {
-        x = -25.0;
+    -accel_right(-vel_x, max_speed, t)
+}
+
+/// Speed of a bro who runs towards `dir` (`AddSpeedLeft`, `AddSpeedRight`): a
+/// dash raises the limit and doubles the acceleration, exhaustion lowers the
+/// limit (`BroBase.GetSpeed`).
+pub(super) fn run_towards(
+    player: &Player,
+    buffs: Option<&ActiveSpecialBuffs>,
+    dir: f32,
+    speed: f32,
+    t: f32,
+) -> f32 {
+    let mut x = player.vel.x * dir.signum();
+    let mut limit = speed;
+    if let Some(sprint) = buffs.map(|b| &b.sprint) {
+        if sprint.exhausted > 0.0 {
+            limit *= EXHAUSTED_SPEED;
+        }
+        if sprint.active && !player.ducking {
+            limit *= DASH_SPEED;
+            x = x.max(25.0) + RUN_ACCEL * t;
+        }
     }
-    x -= RUN_ACCEL * t;
-    if x < -max_speed {
-        x = -max_speed;
-    } else if x > -50.0 {
-        x -= RUN_REVERSE_ACCEL * t;
-        x = x.max(-max_speed);
-    }
-    x
+    accel_right(x, limit, t) * dir.signum()
 }
 
 /// `SetGunPosition(x, y)` offsets applied by the original animation states:
 /// ducking uses (2, -1); jumping uses (0, 0) rising, (0, 2) fast fall and
-/// (0, 1) neutral air; idle/run/wall/ladder use (0, 0).
+/// (0, 1) neutral air; a dash uses (1, 0); idle/run/wall/ladder use (0, 0).
 pub(super) fn gun_offset(action: Action, vel_y: f32) -> Vec2 {
     match action {
         Action::DuckIdle | Action::DuckRun => Vec2::new(2.0, -1.0),
+        Action::Sprint => Vec2::X,
         Action::Air => {
             if vel_y > 20.0 {
                 Vec2::ZERO
@@ -345,6 +369,104 @@ impl Acrobatics {
     }
 }
 
+/// Dash that every bro has (`StartDashing`, `CheckDashing`, `BroBase.Update`).
+#[derive(Debug, Default)]
+pub struct Sprint {
+    pub active: bool,
+    /// Asked for in the air: the next landing starts it (`delayedDashing`).
+    delayed: bool,
+    /// Time in which one more press of left or right starts a dash.
+    tap_window: [f32; 2],
+    dir_held: [bool; 2],
+    button_held: bool,
+    /// `cardioTime` and `exhaustedTime`.
+    cardio: f32,
+    exhausted: f32,
+    sweat_counter: f32,
+}
+
+impl Sprint {
+    /// The dash button goes down (`!wasdashButton`).
+    pub(super) fn button_pressed(&self, input: &PlayerInput) -> bool {
+        self.wants_dash(input) && !self.button_held
+    }
+
+    /// `BroBase.GetSprintValue`: a tired bro ignores the button.
+    fn wants_dash(&self, input: &PlayerInput) -> bool {
+        input.dash_held && self.exhausted <= 0.0
+    }
+
+    /// Reads the button and the taps (`CheckDashing`, `CalculateMovement`).
+    /// Returns `true` when a dash starts.
+    pub(super) fn steer(&mut self, player: &Player, input: &PlayerInput, t: f32) -> bool {
+        let airborne = !player.grounded && !player.on_ladder;
+        let [left, right] = [input.move_x < 0.0, input.move_x > 0.0];
+        let mut starts = false;
+
+        let button = self.wants_dash(input);
+        if button && !self.active && (left || right) {
+            starts |= self.start(airborne);
+        } else if !button && self.button_held {
+            self.active = false;
+        }
+        self.button_held = button;
+        if player.grounded && !left && !right {
+            self.active = false;
+        }
+        for (side, held) in [left, right].into_iter().enumerate() {
+            self.tap_window[side] = (self.tap_window[side] - t).max(0.0);
+            if held && !self.dir_held[side] {
+                if !self.active && self.tap_window[side] > 0.0 {
+                    starts |= self.start(airborne);
+                }
+                self.tap_window[side] = DASH_TAP_TIME;
+            }
+        }
+        // The original checks only right here; in the air a dash to the left
+        // outlives its key.
+        if self.dir_held[1] && !right {
+            self.active = false;
+        }
+        self.dir_held = [left, right];
+        starts
+    }
+
+    fn start(&mut self, airborne: bool) -> bool {
+        self.delayed = airborne;
+        self.active |= !airborne;
+        !airborne
+    }
+
+    /// A landing with a held direction starts the delayed dash or renews the
+    /// current one (`TestVanDammeAnim.Land`). Returns `true` for a new puff.
+    pub(super) fn land(&mut self) -> bool {
+        (self.delayed || (self.active && self.tap_window == [0.0; 2])) && self.start(false)
+    }
+
+    /// Breath of the bro. Returns `true` when he loses a drop of sweat.
+    pub(super) fn tire(&mut self, grounded: bool, tireless: bool, t: f32) -> bool {
+        if self.exhausted > 0.0 {
+            self.active = false;
+            self.exhausted -= t;
+            self.sweat_counter += t;
+            if self.sweat_counter >= SWEAT_INTERVAL {
+                self.sweat_counter -= SWEAT_INTERVAL;
+                return true;
+            }
+        } else if self.active {
+            self.cardio += t;
+            if self.cardio > MAX_CARDIO && grounded && !tireless {
+                self.active = false;
+                self.exhausted = EXHAUSTED_TIME;
+                self.cardio = 0.0;
+            }
+        } else {
+            self.cardio = (self.cardio - t).clamp(0.0, 3.0);
+        }
+        false
+    }
+}
+
 /// Dust of the frame that has just been drawn: strides raise it on every fourth
 /// frame (`AnimateActualNewRunningFrames`, `AnimateActualDuckingRunning`) and the
 /// knife scrapes it off a wall (`AnimateWallDrag`). Any other cell, such as a
@@ -357,7 +479,7 @@ pub(super) fn stride_dust(
 ) -> Option<VfxEvent> {
     let new_ducking = def.use_new_ducking_frames;
     match player.action {
-        Action::Run | Action::DuckRun => {
+        Action::Run | Action::Sprint | Action::DuckRun => {
             let every = if player.action == Action::DuckRun && !new_ducking {
                 2
             } else {

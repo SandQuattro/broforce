@@ -39,14 +39,14 @@ fn of_kind(dust: &[Dust], kind: DustKind) -> Vec<&Dust> {
     dust.iter().filter(|d| d.kind == kind).collect()
 }
 
-fn run(dir: f32) -> PlayerInput {
+pub(super) fn run(dir: f32) -> PlayerInput {
     PlayerInput {
         move_x: dir,
         ..Default::default()
     }
 }
 
-fn jump(dir: f32) -> PlayerInput {
+pub(super) fn jump(dir: f32) -> PlayerInput {
     PlayerInput {
         move_x: dir,
         jump_just_pressed: true,
@@ -82,7 +82,7 @@ fn standing(id: usize) -> App {
 
 /// Drops the bro so that it meets the floor at `speed` px/s with `input` held
 /// and steps until the landing frame.
-fn land(app: &mut App, speed: f32, input: PlayerInput) {
+pub(super) fn land(app: &mut App, speed: f32, input: PlayerInput) {
     let mut q = app
         .world_mut()
         .query_filtered::<(&mut Transform, &mut Player), Without<GunVisual>>();
@@ -101,7 +101,7 @@ fn land(app: &mut App, speed: f32, input: PlayerInput) {
 }
 
 /// Body sheet cell `(col, row)` drawn for the bro.
-fn body_cell(app: &mut App) -> (usize, usize) {
+pub(super) fn body_cell(app: &mut App) -> (usize, usize) {
     let mut q = app
         .world_mut()
         .query_filtered::<&Sprite, (With<Player>, Without<GunVisual>)>();

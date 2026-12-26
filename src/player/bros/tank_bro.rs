@@ -280,7 +280,7 @@ pub(crate) fn gun_look(b: &ActiveSpecialBuffs, player: &Player) -> GunLook {
         (b.tank_bro.gun_frame.clamp(0, 5) as usize, 0)
     } else if player.action == Action::DuckRun {
         (8 + (player.frame.max(0) % 8) as usize, 1)
-    } else if player.action == Action::Run {
+    } else if player.action.is_run() {
         ((player.frame.max(0) % 8) as usize, 1)
     } else {
         (0, 0)
@@ -288,6 +288,7 @@ pub(crate) fn gun_look(b: &ActiveSpecialBuffs, player: &Player) -> GunLook {
     let offset = match player.action {
         Action::DuckIdle => Vec2::new(1.0, 0.0), // `gun_offset` already adds (2, -1) -> total (3, -1).
         Action::DuckRun => Vec2::new(-2.0, 0.0), // `gun_offset` adds (2, -1) -> total (0, -1).
+        Action::Sprint => Vec2::X,               // `gun_offset` adds (1, 0) -> total (2, 0).
         _ => Vec2::ZERO,
     };
     GunLook {

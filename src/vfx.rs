@@ -31,6 +31,8 @@ const DUST_TINT: f32 = 1.732;
 const DUST_ALPHA: f32 = 0.635;
 /// `Puff.Update`: `velocity *= 1 - dt * 15`.
 const PUFF_DRAG: f32 = 15.0;
+/// Pull of the `waterParticlesDrip` emitter.
+const SWEAT_GRAVITY: f32 = 400.0;
 const MAX_DEBRIS: usize = 1200;
 const DEBRIS_GRAVITY: f32 = 680.0;
 const MAX_DT: f32 = 0.0334;
@@ -60,6 +62,7 @@ pub struct VfxSprites {
     pub foot_poofs: [Handle<Image>; 3],
     pub jump_poof: Handle<Image>,
     pub land_poof: Handle<Image>,
+    pub dash_poof: Handle<Image>,
     pub spark_particle: Handle<Image>,
     pub spark_fire_1: Handle<Image>,
     pub spark_fire_2: Handle<Image>,
@@ -144,6 +147,7 @@ impl VfxSprites {
             ],
             jump_poof: load("vfx/jump_poof.rgba", images),
             land_poof: load("vfx/land_poof.rgba", images),
+            dash_poof: load("vfx/dash_poof.rgba", images),
             spark_particle: load_opt("vfx/spark_particle.rgba", images, &explosion_small),
             spark_fire_1: load_opt("vfx/spark_fire_1.rgba", images, &explosion_small),
             spark_fire_2: load_opt("vfx/spark_fire_2.rgba", images, &explosion_small),
@@ -446,12 +450,13 @@ pub enum BlockDebrisKind {
     Wood,
 }
 
-/// Dust sheets of `EffectsController`: running, jumping, and landing puffs.
+/// Dust sheets of `EffectsController`: running, jumping, landing, and dash puffs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DustKind {
     Foot,
     Jump,
     Land,
+    Dash,
 }
 
 /// Fall speed that raises landing dust (`TestVanDammeAnim.Land`).
@@ -488,9 +493,27 @@ pub fn puff_dust(kind: DustKind, feet: Vec2, vel_x: f32, facing: f32, bloody: bo
     }
 }
 
+/// Dust of a starting dash (`CreateDashPoofEffect_Local`): it turns with a bro
+/// who already moves.
+pub fn dash_dust(feet: Vec2, vel_x: f32, facing: f32) -> VfxEvent {
+    VfxEvent::Dust {
+        kind: DustKind::Dash,
+        pos: feet,
+        vel: Vec2::ZERO,
+        flip: vel_x.abs() >= 1.0 && facing < 0.0,
+        bloody: false,
+    }
+}
+
 /// Combat visual effect requests dispatched from gameplay systems.
 #[derive(Message, Clone, Copy, Debug)]
 pub enum VfxEvent {
+    /// Drop of a tired bro (`BroBase.CreateSweatParticle`, `waterParticlesDrip`):
+    /// `vel` is the velocity of the bro.
+    Sweat {
+        pos: Vec2,
+        vel: Vec2,
+    },
     Explosion {
         pos: Vec2,
         radius: f32,
@@ -839,6 +862,7 @@ pub fn spawn_vfx(
                     }
                     DustKind::Jump => (&sprites.jump_poof, 16.0, 8.0, 8, 0.045),
                     DustKind::Land => (&sprites.land_poof, 32.0, 16.0, 12, 0.033),
+                    DustKind::Dash => (&sprites.dash_poof, 32.0, 16.0, 12, 0.0334),
                 };
                 let rest = if bloody { 0.0 } else { DUST_TINT };
                 commands.spawn((
@@ -862,6 +886,37 @@ pub fn spawn_vfx(
                         vel,
                     },
                     PuffDrag,
+                ));
+            }
+            VfxEvent::Sweat { pos, vel } => {
+                if active_debris >= MAX_DEBRIS {
+                    continue;
+                }
+                active_debris += 1;
+                let mut unit = || next_unit(&mut rng) * 2.0 - 1.0;
+                // `Random.insideUnitCircle` and the 2 px radius of `CreateWaterDrip`.
+                let r = Vec2::new(unit(), unit()).clamp_length_max(1.0);
+                let start = pos + r * Vec2::new(4.0, 2.0) + 2.0 * Vec2::new(unit(), unit());
+                let life = 1.0 + next_unit(&mut rng);
+                let size = 1.0 + 0.2 * next_unit(&mut rng);
+                commands.spawn((
+                    Sprite {
+                        custom_size: Some(Vec2::splat(size)),
+                        ..default()
+                    },
+                    Transform::from_xyz(start.x, start.y, next_z(&mut seq, 1.5)),
+                    DebrisParticle {
+                        vel: vel * 0.7 + Vec2::new(r.x * 60.0, 60.0 + r.y * 30.0),
+                        spin: 0.0,
+                        life,
+                        max_life: life,
+                        half: Vec2::splat(size * 0.5),
+                        bounce: 0.35,
+                    },
+                    RightAngleShrapnel {
+                        angle: 0.0,
+                        gravity: SWEAT_GRAVITY,
+                    },
                 ));
             }
             VfxEvent::WhitePop { pos } => {
@@ -2930,6 +2985,7 @@ mod tests {
             foot_poofs: Default::default(),
             jump_poof: Handle::default(),
             land_poof: Handle::default(),
+            dash_poof: Handle::default(),
             spark_particle: Handle::default(),
             spark_fire_1: Handle::default(),
             spark_fire_2: Handle::default(),
@@ -3010,6 +3066,7 @@ mod tests {
             (DustKind::Foot, 8.0, 0.0, 8.0 * 0.0334),
             (DustKind::Jump, 16.0, 8.0, 8.0 * 0.045),
             (DustKind::Land, 32.0, 16.0, 12.0 * 0.033),
+            (DustKind::Dash, 32.0, 16.0, 12.0 * 0.0334),
         ] {
             let mut app = dust_app(VfxEvent::Dust {
                 kind,
@@ -3045,6 +3102,32 @@ mod tests {
             assert!((c.red - 1.732).abs() < 0.001, "{c:?}");
             assert!((c.green - rest).abs() < 0.001 && (c.blue - rest).abs() < 0.001);
             assert!((c.alpha - 0.635).abs() < 0.001, "{c:?}");
+        }
+    }
+
+    #[test]
+    fn sweat_flies_up_and_falls_with_the_drip_gravity() {
+        let feet = Vec2::new(100.0, 8.0);
+        for _ in 0..8 {
+            let mut app = dust_app(VfxEvent::Sweat {
+                pos: feet + Vec2::new(0.0, 10.0),
+                vel: Vec2::new(100.0, 0.0),
+            });
+            let mut q = app
+                .world_mut()
+                .query::<(&DebrisParticle, &Transform, &Sprite)>();
+            let (drop, tf, sprite) = q.single(app.world()).unwrap();
+            let size = sprite.custom_size.unwrap();
+            assert!((1.0..=1.2).contains(&size.x) && size.x == size.y);
+            assert_eq!(sprite.color, Color::WHITE);
+            assert!((1.0..=2.0).contains(&drop.max_life), "{}", drop.max_life);
+            // `CreateSweatParticle`: 70 % of the bro's speed, +60 up, and a
+            // random part of 60 and 30 px/s; 400 px/s2 pull it down.
+            assert!((10.0..=130.0).contains(&drop.vel.x), "{}", drop.vel);
+            let fall = 400.0 / 60.0;
+            assert!((30.0 - fall..=90.0 - fall).contains(&drop.vel.y));
+            let off = tf.translation.truncate() - feet;
+            assert!(off.x.abs() <= 6.0 + 3.0 && (off.y - 10.0).abs() <= 4.0 + 2.0);
         }
     }
 

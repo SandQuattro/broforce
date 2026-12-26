@@ -313,6 +313,7 @@ def extract_extra_scene_vfx(app_path: Path) -> None:
         "poof3": ("vfx/foot_poof_3.rgba", None),
         "JumpPoofCentre": ("vfx/jump_poof.rgba", None),
         "LandPoofCentre4": ("vfx/land_poof.rgba", None),
+        "DashPoof1": ("vfx/dash_poof.rgba", None),
     }
     env_all = UnityPy.load(str(sa))
     for obj in env_all.objects:

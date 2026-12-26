@@ -496,7 +496,7 @@ pub(crate) fn start_slam(ctx: &mut BroCtx, params: &SlamParams) {
         ctx.player.vel.y = params.launch.y;
         ctx.player.vel.x = dir * (params.launch.x + params.blast_x);
     } else {
-        let dashing = ctx.player.vel.x.abs() > ctx.def.speed * 0.5;
+        let dashing = ctx.fb.buffs.as_deref().is_some_and(|b| b.sprint.active);
         if dashing {
             ctx.player.vel.y = 280.0;
             ctx.player.vel.x = dir * 200.0;
@@ -1016,7 +1016,7 @@ pub(crate) fn gun_look(b: &ActiveSpecialBuffs, player: &Player) -> GunLook {
         (b.bronan.gun_frame.clamp(0, 17) as usize, 0)
     } else if player.action == Action::DuckRun {
         (8 + (player.frame.max(0) % 8) as usize, 1)
-    } else if player.action == Action::Run {
+    } else if player.action.is_run() {
         ((player.frame.max(0) % 8) as usize, 1)
     } else {
         (0, 0)

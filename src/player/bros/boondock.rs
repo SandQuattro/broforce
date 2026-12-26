@@ -41,7 +41,7 @@ use crate::terrain::{
 };
 use crate::vfx::{VfxEvent, emit_vfx};
 
-use super::super::movement::{frame_rect, gun_offset};
+use super::super::movement::{DASH_SPEED, frame_rect, gun_offset};
 use super::super::{
     Action, ActiveBroDef, ActiveSpecialBuffs, BODY_SIZE, Bullet, GRAVITY, GUN_ANIM_STEP, Player,
     PlayerFeedback, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, TERRAIN_HALF, Z_BULLET, Z_PLAYER,
@@ -111,6 +111,7 @@ pub struct BoondockTrailSample {
     pub pos: Vec2,
     pub facing: f32,
     pub firing: bool,
+    pub sprinting: bool,
 }
 
 fn next_unit(rng: &mut u32) -> f32 {
@@ -563,12 +564,14 @@ pub fn update_boondock_companions(
         s.age += dt;
     }
     b.boondock_history.retain(|s| s.age <= 0.45);
-    b.boondock_history.push(BoondockTrailSample {
+    let now = BoondockTrailSample {
         age: 0.0,
         pos: lead_pos,
         facing: player.facing,
         firing: lead_firing,
-    });
+        sprinting: b.sprint.active,
+    };
+    b.boondock_history.push(now);
     let delayed = b
         .boondock_history
         .iter()
@@ -578,12 +581,7 @@ pub fn update_boondock_companions(
                 .total_cmp(&(c.age - TRAIL_DELAY).abs())
         })
         .copied()
-        .unwrap_or(BoondockTrailSample {
-            age: 0.0,
-            pos: lead_pos,
-            facing: player.facing,
-            firing: lead_firing,
-        });
+        .unwrap_or(now);
 
     // Gather live enemies for Billy Connolly's `Aggro` scanner.
     let mut live_enemies: Vec<(Entity, Vec2)> = Vec::new();
@@ -758,13 +756,17 @@ pub fn update_boondock_companions(
         }
 
         // Physics step with terrain collision & obstacle hop.
-        let move_speed = if enraged {
+        let sprinting = delayed.sprinting && comp.aggro_target.is_none();
+        let mut move_speed = if enraged {
             base_speed * ENRAGED_SPEED_MULT
         } else if is_billy && comp.aggro_target.is_some() {
             base_speed * BILLY_AGGRO_SPEED_MULT
         } else {
             base_speed
         };
+        if sprinting {
+            move_speed *= DASH_SPEED;
+        }
         if !rage_freeze {
             if move_dir != 0.0 {
                 // Hop over a 1-tile wall when running toward goal.
@@ -869,7 +871,11 @@ pub fn update_boondock_companions(
         } else if comp.vel.x.abs() > 12.0 {
             comp.run_time += dt;
             let f = ((comp.run_time / 0.055) as usize) % 8;
-            (f, 1, Action::Run)
+            if sprinting {
+                (f, 3, Action::Sprint)
+            } else {
+                (f, 1, Action::Run)
+            }
         } else {
             comp.run_time = 0.0;
             (0, 0, Action::Idle)
@@ -891,7 +897,7 @@ pub fn update_boondock_companions(
             gsp.flip_x = comp.facing < 0.0;
             let (gc, gr) = if comp.gun_frame > 0 {
                 (comp.gun_frame as usize, 0)
-            } else if action == Action::Run {
+            } else if action.is_run() {
                 (body_col % 8, 1)
             } else {
                 (0, 0)

@@ -38,6 +38,8 @@ pub struct PlayerInput {
     pub melee_just_pressed: bool,
     /// Melee attack currently held (e.g., Bro Dredd's continuous stun baton).
     pub melee_held: bool,
+    /// Dash button held (Left Shift, gamepad L1): the bro sprints.
+    pub dash_held: bool,
 }
 
 const STICK_DEADZONE: f32 = 0.28;
@@ -172,6 +174,8 @@ pub fn sample_input_with_bindings<'a>(
     let mut melee_held = keys.pressed(bindings.melee)
         || alt_pressed(ControlAction::Melee, &[KeyCode::KeyF, KeyCode::KeyU])
         || mouse.pressed(MouseButton::Right);
+    let mut dash_held =
+        keys.pressed(KeyCode::ShiftLeft) && !bindings.is_primary_bound(KeyCode::ShiftLeft);
 
     for pad in gamepads {
         let sx = pad.get(GamepadAxis::LeftStickX).unwrap_or(0.0);
@@ -217,6 +221,9 @@ pub fn sample_input_with_bindings<'a>(
         if pad.pressed(GamepadButton::North) || pad.pressed(GamepadButton::RightTrigger) {
             melee_held = true;
         }
+        if pad.pressed(GamepadButton::LeftTrigger) {
+            dash_held = true;
+        }
     }
 
     let move_x = match (left, right) {
@@ -244,6 +251,7 @@ pub fn sample_input_with_bindings<'a>(
         special_held,
         melee_just_pressed,
         melee_held,
+        dash_held,
     }
 }
 
@@ -306,5 +314,25 @@ mod tests {
         keys.press(KeyCode::KeyZ);
         let inp_old = sample_input_with_bindings(&keys, &mouse, std::iter::empty(), &kb);
         assert!(!inp_old.fire_held);
+    }
+
+    #[test]
+    fn left_shift_and_the_left_bumper_hold_the_dash() {
+        // `PlayerOptions.keyPlayer1Sprint` and the `Dash` action of the pad.
+        let mouse = ButtonInput::<MouseButton>::default();
+        let mut keys = ButtonInput::<KeyCode>::default();
+        assert!(!sample_input(&keys, &mouse, std::iter::empty()).dash_held);
+        keys.press(KeyCode::ShiftLeft);
+        assert!(sample_input(&keys, &mouse, std::iter::empty()).dash_held);
+
+        // A key that the player gave to another action no longer dashes.
+        let mut kb = KeyBindings::default();
+        kb.set(ControlAction::Jump, KeyCode::ShiftLeft);
+        assert!(!sample_input_with_bindings(&keys, &mouse, std::iter::empty(), &kb).dash_held);
+
+        let mut pad = Gamepad::default();
+        pad.digital_mut().press(GamepadButton::LeftTrigger);
+        keys.reset_all();
+        assert!(sample_input(&keys, &mouse, [&pad]).dash_held);
     }
 }

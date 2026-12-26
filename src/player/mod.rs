@@ -86,12 +86,21 @@ pub const Z_BULLET: f32 = -85.0;
 pub enum Action {
     Idle,
     Run,
+    /// Running with an active dash.
+    Sprint,
     Air,
     DuckIdle,
     DuckRun,
     Ladder,
     WallDrag,
     WallClimb,
+}
+
+impl Action {
+    /// Strides on the ground, with or without a dash.
+    pub fn is_run(self) -> bool {
+        matches!(self, Self::Run | Self::Sprint)
+    }
 }
 
 /// `Player1Bubble` ReactionBubble timing from the original: flies in from
@@ -180,6 +189,7 @@ pub use weapons::update_bullets;
 #[derive(Resource, Default)]
 pub struct ActiveSpecialBuffs {
     pub acrobatics: movement::Acrobatics,
+    pub sprint: movement::Sprint,
     pub metal_timer: f32,
     pub rampage_timer: f32,
     pub rampage_tick: f32,
@@ -481,6 +491,7 @@ impl ActiveSpecialBuffs {
     }
 
     pub fn clear_modes(&mut self) {
+        self.sprint = Default::default();
         self.metal_timer = 0.0;
         self.rampage_timer = 0.0;
         self.rampage_tick = 0.0;
