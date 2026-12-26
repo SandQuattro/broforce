@@ -43,7 +43,9 @@ fn boomer(app: &mut App, dx: f32, side: f32) -> Entity {
     let mook = spawn_mook_with_vel(commands, &sprites, feet, Vec2::ZERO, kind, false, false);
     world.flush();
     let mut state = world.get_mut::<Mook>(mook).unwrap();
-    (state.patrol_dir, state.facing) = (side, side);
+    state.facing = side;
+    let mut idle = world.get_mut::<crate::idle::Idle>(mook).unwrap();
+    idle.walk_to(feet.x + side * 1000.0);
     mook
 }
 

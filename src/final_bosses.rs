@@ -19,16 +19,17 @@ use crate::bosses::{BossFightRes, BossIo};
 use crate::doodads::{EnemyBullet, MookKind, Z_ENEMY, Z_ENEMY_BULLET, spawn_mook_entity};
 use crate::enemies::{BossHpBarFill, BossHpBarRoot, EnemyBomb, EnemyRocket};
 use crate::extraction::{ExtractionPhase, ExtractionSprites};
+use crate::hanging::chance;
 use crate::level::LevelData;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{
-    Bullet, EnemyExplosion, Explosion, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y,
-    emit_shot_end,
+    Bullet, EnemyExplosion, Explosion, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, end_shot,
 };
 use crate::terrain::{TerrainGrid, move_and_collide};
 use crate::vfx::{DistortionWaves, VfxEvent, emit_vfx};
 
 const Z_FINAL_BOSS: f32 = Z_ENEMY + 4.8;
+const _: () = assert!(Z_FINAL_BOSS < crate::player::Z_PLAYER - 0.5);
 const GRAVITY: f32 = 1100.0;
 
 #[derive(Resource, Clone, Default)]
@@ -724,8 +725,7 @@ pub fn update_final_bosses(
                 );
                 b.pierce_left -= 1;
                 if b.pierce_left <= 0 {
-                    emit_shot_end(&mut io.vfx, b.def.class, bp);
-                    commands.entity(be).try_despawn();
+                    end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &b.def, bp);
                 }
                 break;
             }
@@ -854,17 +854,11 @@ pub fn update_final_bosses(
                                 .map(|s| s.enemy_rocket.clone())
                                 .unwrap_or_default();
                             for spread in [-16.0, 0.0, 16.0] {
-                                commands.spawn((
-                                    EnemyRocket::new(dir * 165.0 + Vec2::new(0.0, spread), 2.4),
-                                    Sprite {
-                                        image: rimg.clone(),
-                                        rect: Some(Rect::new(0.0, 0.0, 32.0, 16.0)),
-                                        custom_size: Some(Vec2::new(22.0, 11.0)),
-                                        flip_x: dir.x < 0.0,
-                                        ..default()
-                                    },
-                                    Transform::from_xyz(pos.x, pos.y - 14.0, Z_ENEMY_BULLET + 0.2),
-                                ));
+                                EnemyRocket::new(dir * 165.0 + Vec2::new(0.0, spread), 2.4).launch(
+                                    &mut commands,
+                                    rimg.clone(),
+                                    Vec3::new(pos.x, pos.y - 14.0, Z_ENEMY_BULLET + 0.2),
+                                );
                             }
                             emit_sfx(&mut io.sfx, Sfx::Rocket);
                         } else {
@@ -925,21 +919,16 @@ pub fn update_final_bosses(
                                 .map(|s| s.enemy_rocket.clone())
                                 .unwrap_or_default();
                             for dy in [-12.0, 12.0] {
-                                commands.spawn((
-                                    EnemyRocket::new(Vec2::new(boss.facing * 175.0, dy), 2.2),
-                                    Sprite {
-                                        image: rimg.clone(),
-                                        rect: Some(Rect::new(0.0, 0.0, 32.0, 16.0)),
-                                        custom_size: Some(Vec2::new(22.0, 11.0)),
-                                        flip_x: boss.facing < 0.0,
-                                        ..default()
-                                    },
-                                    Transform::from_xyz(
+                                let vel = Vec2::new(boss.facing * 90.0, 0.0);
+                                EnemyRocket::seeking(vel, chance(elapsed + dy)).launch(
+                                    &mut commands,
+                                    rimg.clone(),
+                                    Vec3::new(
                                         feet.x + boss.facing * 42.0,
                                         feet.y + 42.0 + dy * 0.5,
                                         Z_ENEMY_BULLET + 0.1,
                                     ),
-                                ));
+                                );
                             }
                             emit_sfx(&mut io.sfx, Sfx::Rocket);
                         }

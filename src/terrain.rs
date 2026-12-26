@@ -278,8 +278,8 @@ pub fn spawn_rolling_barrel(
 }
 
 /// Physical falling terrain chunk spawned when an overhead block collapses
-/// (`Block.Collapse`): falls with gravity, crushes Mooks/Cages/Satan below,
-/// and shatters on ground impact.
+/// (`Block.Collapse`): falls with gravity and shatters on ground impact. A
+/// crate and a loose slab (raw 12) crush Mooks/Cages/Satan below.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct FallingBlock {
     pub vel_y: f32,
@@ -494,7 +494,7 @@ pub fn update_block_collapse(
                     stone: matches!(raw, 2 | 8 | 21),
                 },
             );
-            // Spawn a physical crushing chunk when the block actually fell away
+            // Spawn a physical chunk when the block actually fell away
             // (not when it transformed into an indestructible `Steel` support).
             if !replaced_with_steel {
                 let tint = if wood {

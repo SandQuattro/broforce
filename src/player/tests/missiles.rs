@@ -2,7 +2,8 @@
 //! `Rocket.Damage`).
 
 use super::*;
-use crate::enemies::{EnemyRocket, hit_missiles, update_tanks_and_ziplines};
+use crate::enemies::{EnemyRocket, MookTank, hit_missiles, update_tanks_and_ziplines};
+use crate::final_bosses::{FinalBoss, update_final_bosses};
 
 /// A bro on the floor of `bro_app`, with the systems that move the missiles.
 fn missile_app(id: usize) -> App {
@@ -202,4 +203,87 @@ fn a_wall_of_fire_takes_missiles_but_not_bullets() {
     run_for(&mut app, 1.5, PlayerInput::default());
     assert!(!is_there(&app, missile));
     assert!(is_there(&app, bullet));
+}
+
+/// `RocketSeeking.Update`. The places are those of its formula, relative to the
+/// start of the missile, which flies away from the hero.
+#[test]
+fn a_missile_seeks_a_hero_who_does_not_hide() {
+    for (hidden, places) in [
+        (false, [(91.7, -20.8), (91.7, -70.0)]),
+        (true, [(99.1, 5.1), (144.6, -15.2)]),
+    ] {
+        let mut app = missile_app(0);
+        if hidden {
+            app.world_mut()
+                .resource_mut::<ActiveSpecialBuffs>()
+                .double_bro_seven
+                .balaclava_time = 9.0;
+        }
+        let start = player_state(&mut app).0 + Vec2::new(60.0, 110.0);
+        let missile = app
+            .world_mut()
+            .spawn((
+                EnemyRocket::seeking(Vec2::new(100.0, 0.0), 0.0),
+                Sprite::default(),
+                Transform::from_translation(start.extend(Z_BULLET)),
+            ))
+            .id();
+        for (wait, (x, y)) in [1.0, 0.5].into_iter().zip(places) {
+            run_for(&mut app, wait, PlayerInput::default());
+            let tf = app.world().get::<Transform>(missile).unwrap();
+            let gone = tf.translation.truncate() - start;
+            assert!(gone.distance(Vec2::new(x, y)) < 0.5, "{hidden}: {gone}");
+            // `Projectile.SetRotation`.
+            let vel = app.world().get::<EnemyRocket>(missile).unwrap().vel;
+            assert!((vel.length() - 100.0).abs() < 0.01);
+            // The nose of the sheet points to the left.
+            let flip_x = app.world().get::<Sprite>(missile).unwrap().flip_x;
+            let nose = tf.rotation * if flip_x { Vec3::X } else { Vec3::NEG_X };
+            assert!(nose.truncate().dot(vel) > 99.9, "{nose} {vel}");
+        }
+    }
+}
+
+/// `MookBazooka.UseFire`, `TankrocketBattery.FireWeapon` and
+/// `MechRocketBattery.FireWeapon`.
+#[test]
+fn bazookas_rocket_tanks_and_the_goliath_launch_seeking_missiles() {
+    use super::explosive_shots::target;
+    for (name, speed) in [("bazooka", 100.0), ("tank", 90.0), ("goliath", 90.0)] {
+        let mut app = missile_app(0);
+        app.init_resource::<crate::doodads::DoodadSprites>();
+        app.add_systems(
+            Update,
+            (crate::doodads::update_mooks, update_final_bosses).before(update_bullets),
+        );
+        if name == "bazooka" {
+            let at = player_state(&mut app).0 + Vec2::new(150.0, 0.0);
+            let mook = spawn_mook(&mut app, at, 4);
+            let mut e = app.world_mut().entity_mut(mook);
+            e.get_mut::<crate::doodads::MookExtra>().unwrap().kind =
+                crate::doodads::MookKind::Bazooka;
+        } else {
+            let e = target(&mut app, name);
+            let mut e = app.world_mut().entity_mut(e);
+            if let Some(mut tank) = e.get_mut::<MookTank>() {
+                tank.fire_timer = 0.0;
+            }
+            if let Some(mut boss) = e.get_mut::<FinalBoss>() {
+                boss.alerted = true;
+                boss.attack_timer = 0.0;
+            }
+        }
+        let mut missiles = app.world_mut().query::<&EnemyRocket>();
+        let mut waited = 0;
+        while missiles.iter(app.world()).count() == 0 {
+            step_app(&mut app, PlayerInput::default());
+            waited += 1;
+            assert!(waited < 180, "the {name} does not fire");
+        }
+        for missile in missiles.iter(app.world()) {
+            assert!(missile.seek.is_some(), "{name}");
+            assert!(missile.vel.distance(Vec2::new(-speed, 0.0)) < 1.0, "{name}");
+        }
+    }
 }

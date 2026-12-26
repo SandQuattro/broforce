@@ -5,6 +5,8 @@
 //! `Mine.cs`, `MookTruck.cs`, `Mookopter.cs`, `MookopterPolyAI.cs`, and
 //! `MinibossEndCheck.cs`.
 
+use std::f32::consts::{PI, TAU};
+
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::text::FontSize;
@@ -16,12 +18,13 @@ use crate::doodads::{
     spawn_mook_entity, spawn_mook_with_vel,
 };
 use crate::extraction::{ExtractionPhase, ExtractionSprites, ExtractionState};
+use crate::hanging::chance;
 use crate::input::PlayerInput;
 use crate::level::LevelData;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{
     ActiveBroDef, Bullet, EnemyExplosion, Explosion, MissileHit, Player, PlayerIntro, PlayerLife,
-    SPRITE_OFFSET_Y, StrikeBox, StrikeHits, emit_missile_hit, emit_shot_end, starting_ammo,
+    SPRITE_OFFSET_Y, StrikeBox, StrikeHits, emit_missile_hit, end_shot, starting_ammo,
 };
 use crate::spikes::plant_spikes;
 use crate::terrain::{TerrainGrid, move_and_collide, standing_on_solid};
@@ -137,7 +140,9 @@ const MISSILE_HEALTH: i32 = 4;
 pub struct EnemyRocket {
     pub vel: Vec2,
     pub life: f32,
+    pub age: f32,
     pub smoke_tick: f32,
+    pub seek: Option<Seeking>,
     /// Without health the missile belongs to the hero, who shot it down: it
     /// explodes after `fuse` or at a wall and does not hurt him.
     pub health: i32,
@@ -151,11 +156,86 @@ impl EnemyRocket {
         Self {
             vel,
             life,
+            age: 0.0,
             smoke_tick: 0.0,
+            seek: None,
             health: MISSILE_HEALTH,
             fuse: 0.0,
             hurt: 0.0,
         }
+    }
+
+    /// `RocketSeeking`. `chance` from 0 to 1 is the start of its wobble.
+    pub fn seeking(vel: Vec2, chance: f32) -> Self {
+        Self {
+            seek: Some(Seeking {
+                angle: vel.to_angle(),
+                target_angle: vel.to_angle(),
+                target: None,
+                look: 0.0,
+                turn: 0.0,
+                phase: chance * 12.0,
+                wobble: 0.0,
+            }),
+            ..Self::new(vel, 3.0)
+        }
+    }
+
+    pub(crate) fn launch(self, commands: &mut Commands, image: Handle<Image>, from: Vec3) {
+        let mut sprite = Sprite { image, ..default() };
+        let mut tf = Transform::from_translation(from);
+        self.pose(&mut sprite, &mut tf);
+        commands.spawn((self, sprite, tf));
+    }
+
+    /// `Projectile.SetRotation` and `AnimatedTexture`: 4 frames of 32x16, whose
+    /// nose points to the left.
+    fn pose(&self, sprite: &mut Sprite, tf: &mut Transform) {
+        let size = Vec2::new(32.0, 16.0);
+        let frame = (self.age / 0.045) as i32 % 4;
+        let corner = Vec2::new(frame as f32 * size.x, 0.0);
+        sprite.rect = Some(Rect::from_corners(corner, corner + size));
+        sprite.flip_x = self.vel.x > 0.0;
+        let nose = if sprite.flip_x { self.vel } else { -self.vel };
+        tf.rotation = Quat::from_rotation_z(nose.to_angle());
+    }
+}
+
+/// The steering of `RocketSeeking`.
+#[derive(Debug, Clone)]
+pub struct Seeking {
+    angle: f32,
+    target_angle: f32,
+    target: Option<Vec2>,
+    /// Time since the last look at the hero (`seekCounter`).
+    look: f32,
+    /// `seekSpeedCurrent`.
+    turn: f32,
+    phase: f32,
+    wobble: f32,
+}
+
+impl Seeking {
+    /// The new direction. Without a hero in sight it keeps to the last place.
+    fn steer(&mut self, dt: f32, at: Vec2, hero: Option<Vec2>) -> Vec2 {
+        self.look += dt;
+        if self.look > 0.2 {
+            self.look -= 0.25;
+            self.target = hero.or(self.target);
+            if let Some(target) = self.target {
+                self.target_angle = (target - at).to_angle();
+            }
+        }
+        self.phase += 4.0 * dt;
+        self.wobble = (self.wobble + 0.6 * dt).min(1.0);
+        if self.target_angle > self.angle + PI {
+            self.angle += TAU;
+        } else if self.target_angle < self.angle - PI {
+            self.angle -= TAU;
+        }
+        self.turn += (1.2 - self.turn) * dt;
+        self.angle += (self.target_angle - self.angle) * self.turn * dt;
+        Vec2::from_angle(self.angle + self.phase.sin() * 0.7 * self.wobble)
     }
 }
 
@@ -723,8 +803,7 @@ pub fn update_hazards_and_doors(
             }
         }
         if consumed {
-            emit_shot_end(&mut io.vfx, bullet.def.class, bp);
-            commands.entity(be).try_despawn();
+            end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &bullet.def, bp);
             continue;
         }
 
@@ -756,8 +835,7 @@ pub fn update_hazards_and_doors(
             }
         }
         if consumed {
-            emit_shot_end(&mut io.vfx, bullet.def.class, bp);
-            commands.entity(be).try_despawn();
+            end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &bullet.def, bp);
             continue;
         }
 
@@ -777,8 +855,7 @@ pub fn update_hazards_and_doors(
             }
         }
         if consumed {
-            emit_shot_end(&mut io.vfx, bullet.def.class, bp);
-            commands.entity(be).try_despawn();
+            end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &bullet.def, bp);
         }
     }
 
@@ -1070,8 +1147,7 @@ pub fn update_vehicles_and_bosses(
             }
         }
         if consumed {
-            emit_shot_end(&mut io.vfx, bullet.def.class, bp);
-            commands.entity(be).try_despawn();
+            end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &bullet.def, bp);
             continue;
         }
         for (mut boss, bpos_tf, _) in &mut bosses {
@@ -1093,8 +1169,7 @@ pub fn update_vehicles_and_bosses(
             }
         }
         if consumed {
-            emit_shot_end(&mut io.vfx, bullet.def.class, bp);
-            commands.entity(be).try_despawn();
+            end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &bullet.def, bp);
         }
     }
 
@@ -1624,8 +1699,7 @@ pub fn update_tanks_and_ziplines(
             }
         }
         if consumed {
-            emit_shot_end(&mut io.vfx, bullet.def.class, bp);
-            commands.entity(be).try_despawn();
+            end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &bullet.def, bp);
         }
     }
     for boom in &blasts {
@@ -1709,23 +1783,18 @@ pub fn update_tanks_and_ziplines(
                         match tk.kind {
                             TankKind::Rocket => {
                                 let muzzle = feet + Vec2::new(tk.facing * 26.0, 22.0);
-                                let spd = if hard { 195.0 } else { 155.0 };
                                 let img = io
                                     .sprites
                                     .as_deref()
                                     .map(|s| s.enemy_rocket.clone())
                                     .unwrap_or_default();
-                                commands.spawn((
-                                    EnemyRocket::new(Vec2::new(tk.facing * spd, 0.0), 2.6),
-                                    Sprite {
-                                        image: img,
-                                        rect: Some(Rect::new(0.0, 0.0, 32.0, 16.0)),
-                                        custom_size: Some(Vec2::new(22.0, 11.0)),
-                                        flip_x: tk.facing < 0.0,
-                                        ..default()
-                                    },
-                                    Transform::from_xyz(muzzle.x, muzzle.y, Z_ENEMY_BULLET + 0.1),
-                                ));
+                                let wobble = chance(time.elapsed_secs() + muzzle.x);
+                                EnemyRocket::seeking(Vec2::new(tk.facing * 90.0, 0.0), wobble)
+                                    .launch(
+                                        &mut commands,
+                                        img,
+                                        muzzle.extend(Z_ENEMY_BULLET + 0.1),
+                                    );
                                 emit_sfx(&mut io.sfx, Sfx::Rocket);
                                 emit_vfx(
                                     &mut io.vfx,
@@ -1789,6 +1858,7 @@ pub fn update_tanks_and_ziplines(
     }
 
     // 3) Flying `EnemyRocket` projectiles (`MookBazooka` & `MookTankRockets`).
+    let hero_hides = clock.buffs.is_some_and(|b| b.hides_player());
     let world_size = io.grid.world_size();
     for (re, mut rk, mut tf, mut sp) in &mut rockets {
         let shot_down = rk.health <= 0;
@@ -1796,6 +1866,7 @@ pub fn update_tanks_and_ziplines(
             rk.fuse -= dt;
         }
         rk.life -= dt;
+        rk.age += dt;
         rk.smoke_tick -= dt;
         rk.hurt -= dt;
         sp.color = if rk.hurt > 0.0 {
@@ -1806,9 +1877,16 @@ pub fn update_tanks_and_ziplines(
         let next = tf.translation.truncate() + rk.vel * dt;
         tf.translation.x = next.x;
         tf.translation.y = next.y;
+        let speed = rk.vel.length();
+        if let Some(seek) = &mut rk.seek {
+            let hero = hero_feet.filter(|_| !hero_hides);
+            rk.vel = seek.steer(dt, next, hero) * speed;
+        }
+        rk.pose(&mut sp, &mut tf);
         if rk.smoke_tick <= 0.0 {
-            rk.smoke_tick = 0.05;
-            emit_vfx(&mut io.vfx, VfxEvent::RocketSmoke { pos: next });
+            rk.smoke_tick = 0.0334;
+            let tail = next - Vec2::new(rk.vel.x.signum() * 8.0, 0.0);
+            emit_vfx(&mut io.vfx, VfxEvent::RocketSmoke { pos: tail });
         }
         let tx = ((next.x + TILE * 0.5) / TILE).floor() as i32;
         let ty = ((next.y + TILE * 0.5) / TILE).floor() as i32;
