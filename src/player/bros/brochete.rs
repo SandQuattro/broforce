@@ -327,6 +327,8 @@ pub(crate) fn tick_machete_spray(
         }
         if b.brochete_spray_frame >= 5 {
             b.brochete_spray_active = false;
+            // `AnimateSpecial4Frame` ends in `ActionState.Jumping`.
+            player.on_ladder = false;
             player.using_special = false;
             player.special_thrown = false;
             player.special_ammo = player.special_ammo.saturating_sub(1);

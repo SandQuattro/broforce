@@ -308,10 +308,11 @@ pub(crate) fn try_start_airdash(
     let Some(b) = fb.buffs.as_deref_mut() else {
         return false;
     };
-    if player.grounded
-        || !b.anderbro_airdash_available
-        || b.anderbro_airdash_dir != AirDashDir::None
-    {
+    if b.anderbro_airdash_dir != AirDashDir::None {
+        // `Nebro.cs:255`: no knife while dashing.
+        return true;
+    }
+    if player.grounded || !b.anderbro_airdash_available {
         return false;
     }
     let dir = if input.move_y > 0.2 {
@@ -322,6 +323,8 @@ pub(crate) fn try_start_airdash(
         AirDashDir::Right
     } else if input.move_x < -0.2 {
         AirDashDir::Left
+    } else if player.on_ladder {
+        return false;
     } else if player.facing >= 0.0 {
         AirDashDir::Right
     } else {
@@ -333,6 +336,7 @@ pub(crate) fn try_start_airdash(
     b.anderbro_airdash_tick = 0.0;
     b.anderbro_airdash_fade = 0.0;
     player.wall_dir = 0;
+    player.on_ladder = false;
     player.ducking = false;
     if dir == AirDashDir::Left {
         player.facing = -1.0;

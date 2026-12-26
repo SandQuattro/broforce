@@ -173,7 +173,7 @@ pub(crate) fn tick_kick(ctx: &mut BroCtx, force_scale: f32) {
         );
     }
 
-    if ctx.player.wall_dir != 0 || ctx.player.on_ladder {
+    if ctx.player.wall_dir != 0 {
         if let Some(b) = ctx.fb.buffs.as_deref_mut()
             && b.van_damme_kick.active
         {

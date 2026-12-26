@@ -695,7 +695,7 @@ fn up_key_on_wall_starts_knife_climb_without_wall_kick() {
 }
 
 #[test]
-fn knife_melee_plays_row_10_spawns_hitbox_and_breaks_adjacent_wood() {
+fn indiana_pickaxe_melee_spawns_hitbox_and_breaks_adjacent_wood() {
     let mut grid = TerrainGrid {
         width: 8,
         height: 6,
@@ -707,6 +707,7 @@ fn knife_melee_plays_row_10_spawns_hitbox_and_breaks_adjacent_wood() {
     grid.cells[1][4] = 18; // wooden block at x=64 (left edge 56), HP=3
     let hp = TerrainHealth::from_grid(&grid);
     let mut app = app_with_grid(grid, Vec2::new(48.0, 8.0));
+    app.insert_resource(ActiveBroDef(bro_defs::BROS[12]));
     app.insert_resource(hp);
     app.insert_resource(crate::terrain::TerrainDirty::default());
     app.add_message::<Sfx>();
@@ -719,7 +720,7 @@ fn knife_melee_plays_row_10_spawns_hitbox_and_breaks_adjacent_wood() {
         .entity_mut(pe)
         .insert(PlayerMelee::default());
 
-    // Trigger melee slash (`V`) and step to peak of swing.
+    // Trigger the melee (`V`) and step past the strike frame.
     step_app(
         &mut app,
         PlayerInput {
@@ -727,20 +728,18 @@ fn knife_melee_plays_row_10_spawns_hitbox_and_breaks_adjacent_wood() {
             ..Default::default()
         },
     );
-    let rect = app.world().get::<Sprite>(pe).unwrap().rect.unwrap();
-    assert_eq!(rect.min.y, 10.0 * 32.0, "melee uses row 10 slash frames");
-    for _ in 0..5 {
+    for _ in 0..13 {
         step_app(&mut app, PlayerInput::default());
     }
     assert_eq!(
         app.world_mut().query::<&Bullet>().iter(app.world()).count(),
         1,
-        "melee spawns wide slash hitbox"
+        "the pickaxe spawns a wide hitbox"
     );
     assert_eq!(
         app.world().resource::<TerrainGrid>().raw(4, 1),
         0,
-        "knife slash breaks adjacent 3-HP wood block"
+        "the pickaxe breaks adjacent 3-HP wood block"
     );
     assert!(app.world().resource::<crate::terrain::TerrainDirty>().0);
 }
@@ -6568,8 +6567,10 @@ fn bro_hooks_leave_opening_roster_untouched() {
                 !crate::player::bros::run_primary(&mut ctx),
                 "run_primary id={id}"
             );
-            assert!(
-                !crate::player::bros::start_melee(&mut ctx),
+            // MacBrover has the shared `BroBase` punch.
+            assert_eq!(
+                crate::player::bros::start_melee(&mut ctx),
+                id == 5,
                 "start_melee id={id}"
             );
             checked.0 += 1;
@@ -16402,23 +16403,29 @@ fn every_bro_stays_visible_with_his_gun_while_climbing_a_ladder() {
     }
 }
 
-/// Sprite cells and entity count per frame while hanging on a ladder.
-fn ladder_trace(id: usize, input: PlayerInput) -> Vec<(usize, Option<Rect>, Option<Rect>)> {
+/// Bro `id` hanging in the middle of a six-tile ladder after a short climb.
+fn ladder_app(id: usize) -> App {
     let mut app = bro_app(id);
     run_for(&mut app, 0.05, PlayerInput::default());
     let hero_col = (player_state(&mut app).0.x / TILE).round() as usize;
-    {
-        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
-        for row in &mut grid.cells[1..=6] {
-            row[hero_col] = 6;
-        }
+    for row in &mut app.world_mut().resource_mut::<TerrainGrid>().cells[1..=6] {
+        row[hero_col] = 6;
     }
     run_for(&mut app, 0.25, hold(true, false, false, false));
     assert!(player_state(&mut app).2, "bro {id} must be on the ladder");
+    app
+}
+
+/// Sprite cells and entity count per frame while hanging on a ladder.
+fn ladder_trace(id: usize, input: PlayerInput) -> Vec<(usize, Option<Rect>, Option<Rect>)> {
+    let mut app = ladder_app(id);
+    give_special_ammo(&mut app);
     (0..30)
         .map(|frame| {
             let mut step = input;
             step.fire_just_pressed = input.fire_held && frame == 0;
+            step.melee_just_pressed &= frame == 0;
+            step.special_just_pressed &= frame == 0;
             // Charge weapons (Brobocop, Broddock) shoot on release.
             step.fire_held = input.fire_held && frame < 15;
             step_app(&mut app, step);
@@ -16457,15 +16464,8 @@ fn every_bro_can_use_his_primary_attack_on_a_ladder() {
 #[test]
 fn directional_combo_attack_jumps_off_the_ladder() {
     for id in [24, 34, 45] {
-        let mut app = bro_app(id);
-        run_for(&mut app, 0.05, PlayerInput::default());
-        let hero_col = (player_state(&mut app).0.x / TILE).round() as usize;
-        for row in &mut app.world_mut().resource_mut::<TerrainGrid>().cells[1..=6] {
-            row[hero_col] = 6;
-        }
+        let mut app = ladder_app(id);
         let climb = hold(true, false, false, false);
-        run_for(&mut app, 0.25, climb);
-        assert!(player_state(&mut app).2, "bro {id} must be on the ladder");
         let attack = PlayerInput {
             fire_held: true,
             fire_just_pressed: true,
@@ -16474,6 +16474,355 @@ fn directional_combo_attack_jumps_off_the_ladder() {
         run_for(&mut app, 0.05, attack);
         assert!(!player_state(&mut app).2, "bro {id} must leave the ladder");
     }
+}
+
+fn press_melee() -> PlayerInput {
+    PlayerInput {
+        melee_just_pressed: true,
+        ..default()
+    }
+}
+
+fn press_special() -> PlayerInput {
+    PlayerInput {
+        special_just_pressed: true,
+        ..default()
+    }
+}
+
+/// Brolander starts without charges.
+fn give_special_ammo(app: &mut App) {
+    let world = app.world_mut();
+    let mut player = world
+        .query::<&mut Player>()
+        .single_mut(world)
+        .expect("one hero");
+    player.special_ammo = player.special_ammo.max(1);
+}
+
+/// Presses `button` for one frame, then holds only `held`. Returns whether the
+/// hero ever let go of the ladder within `seconds`.
+fn leaves_ladder(app: &mut App, button: PlayerInput, held: PlayerInput, seconds: f32) -> bool {
+    let press = PlayerInput {
+        melee_just_pressed: button.melee_just_pressed,
+        special_just_pressed: button.special_just_pressed,
+        ..held
+    };
+    step_app(app, press);
+    let mut left = !player_state(app).2;
+    for _ in 0..(seconds * 60.0) as usize {
+        step_app(app, held);
+        left |= !player_state(app).2;
+    }
+    left
+}
+
+fn bros_leaving_the_ladder(button: PlayerInput) -> Vec<usize> {
+    bro_defs::BROS
+        .iter()
+        .filter(|def| {
+            let mut app = ladder_app(def.id);
+            give_special_ammo(&mut app);
+            leaves_ladder(&mut app, button, PlayerInput::default(), 1.0)
+        })
+        .map(|def| def.id)
+        .collect()
+}
+
+#[test]
+fn every_bro_can_melee_and_use_his_special_on_a_ladder() {
+    // `PressHighFiveMelee` and `PressSpecial` never look at `ClimbingLadder`.
+    for (name, button) in [("melee", press_melee()), ("special", press_special())] {
+        let ignored: Vec<_> = bro_defs::BROS
+            .iter()
+            .filter(|def| {
+                ladder_trace(def.id, PlayerInput::default()) == ladder_trace(def.id, button)
+            })
+            .map(|def| def.name)
+            .collect();
+        assert!(ignored.is_empty(), "no ladder {name}: {ignored:?}");
+    }
+}
+
+#[test]
+fn attacks_leave_the_ladder_only_where_the_original_does() {
+    // Specials that set `actionState = Jumping`: Brade, Brochete, Bronan, Cherry,
+    // The Brode, Brocketeer, Broden, Brolander, Bro Lee, Lee Broxmas, Bro Caesar,
+    // and Broc Snipes. Ash's rampage walks him off the side, and Seth Brondle's
+    // teleport lands next to the ladder.
+    assert_eq!(
+        bros_leaving_the_ladder(press_special()),
+        [6, 13, 16, 17, 22, 24, 27, 30, 31, 34, 38, 42, 44, 45]
+    );
+    // Melee: Bronan's smash and Brofessional's teleport.
+    assert_eq!(bros_leaving_the_ladder(press_melee()), [17, 29]);
+}
+
+#[test]
+fn hero_keeps_climbing_during_melee() {
+    // `RunMovement` checks `ClimbingLadder` before `doingMelee`.
+    for def in bro_defs::BROS {
+        // Air dashes and the teleport move the hero on their own. Bronan lets go
+        // and grabs the ladder again with `yI = 0`.
+        if [14, 17, 29, 34].contains(&def.id) {
+            continue;
+        }
+        let climb = hold(true, false, false, false);
+        let height = |button: PlayerInput| {
+            let mut app = ladder_app(def.id);
+            assert!(
+                !leaves_ladder(&mut app, button, climb, 0.15),
+                "{} fell off the ladder",
+                def.name
+            );
+            player_state(&mut app).0.y
+        };
+        let (plain, melee) = (height(PlayerInput::default()), height(press_melee()));
+        assert!(
+            (plain - melee).abs() < 0.01,
+            "{} climbs to {melee} with melee, {plain} without",
+            def.name
+        );
+    }
+}
+
+#[test]
+fn knife_spray_slows_the_climb_and_blocks_the_ladder_jump() {
+    // `CalculateMovement` zeroes `xI`/`yI` during the spray, then
+    // `RunClimbingLadder` restarts from `speed * 0.45`.
+    for id in [16, 42] {
+        let mut app = ladder_app(id);
+        let start = player_state(&mut app).0.y;
+        let climb = hold(true, false, false, false);
+        leaves_ladder(&mut app, press_special(), climb, 0.25);
+        let rise = player_state(&mut app).0.y - start;
+        assert!((8.0..20.0).contains(&rise), "bro {id} rose {rise}");
+        let jump = PlayerInput {
+            jump_just_pressed: true,
+            jump_button_just_pressed: true,
+            jump_held: true,
+            ..PlayerInput::default()
+        };
+        step_app(&mut app, jump);
+        assert!(player_state(&mut app).2, "bro {id} must keep spraying");
+    }
+}
+
+#[test]
+fn directional_melee_air_dashes_off_the_ladder() {
+    // `Nebro.PressHighFiveMelee` and `BroLee.PressHighFiveMelee`.
+    for id in [14, 34] {
+        for held in [
+            hold(true, false, false, false),
+            hold(false, true, false, false),
+            hold(false, false, true, false),
+            hold(false, false, false, true),
+        ] {
+            let mut app = ladder_app(id);
+            let press = PlayerInput {
+                melee_just_pressed: true,
+                ..held
+            };
+            step_app(&mut app, press);
+            step_app(&mut app, held);
+            assert!(
+                !player_state(&mut app).2,
+                "bro {id} must dash off with ({}, {})",
+                held.move_x,
+                held.move_y
+            );
+            let dashing = match id {
+                14 => buffs(&app).anderbro_airdash_dir != AirDashDir::None,
+                _ => buffs(&app).bro_lee.airdash.time > 0.0,
+            };
+            assert!(dashing, "bro {id} must be in the air dash");
+        }
+    }
+}
+
+#[test]
+fn bronan_smashes_off_the_ladder_but_holding_up_keeps_him_on_it() {
+    let mut app = ladder_app(17);
+    step_app(&mut app, press_melee());
+    step_app(&mut app, PlayerInput::default());
+    assert!(!player_state(&mut app).2, "`actionState = Jumping`");
+    assert!(buffs(&app).bronan.smash.smashing);
+
+    // `RunMovement` grabs the ladder again before it looks at the melee.
+    let mut app = ladder_app(17);
+    let climb = hold(true, false, false, false);
+    assert!(!leaves_ladder(&mut app, press_melee(), climb, 0.1));
+    assert!(buffs(&app).bronan.smash.smashing);
+    // `PerformSmashAttack` belongs to `RunMelee`, which a ladder skips.
+    for _ in 0..12 {
+        let pos = player_state(&mut app).0;
+        let mook = spawn_mook(&mut app, pos + Vec2::new(8.0, 0.0), 50);
+        step_app(&mut app, climb);
+        let hp = app
+            .world()
+            .get::<crate::doodads::MookExtra>(mook)
+            .unwrap()
+            .hp;
+        assert_eq!(hp, 50, "no smash hit on the ladder");
+        app.world_mut().entity_mut(mook).despawn();
+    }
+}
+
+#[test]
+fn cherry_kick_bounces_her_off_the_ladder_when_it_connects() {
+    let mut app = ladder_app(22);
+    let pos = player_state(&mut app).0;
+    spawn_mook(&mut app, pos + Vec2::new(10.0, 0.0), 1);
+    assert!(leaves_ladder(
+        &mut app,
+        press_melee(),
+        PlayerInput::default(),
+        1.0
+    ));
+}
+
+#[test]
+fn ash_saws_in_place_on_a_ladder_instead_of_the_falling_slam() {
+    // `AnimateCustomMelee` runs `PerformChainsawMelee` once on frame 5. The slam
+    // (`PerformJumpingChainsawMelee`) belongs to `RunMelee`, which a ladder skips.
+    let mut app = ladder_app(13);
+    let sawing = PlayerInput {
+        melee_held: true,
+        ..default()
+    };
+    step_app(
+        &mut app,
+        PlayerInput {
+            melee_just_pressed: true,
+            ..sawing
+        },
+    );
+    let mut strikes = std::collections::BTreeMap::new();
+    for _ in 0..60 {
+        step_app(&mut app, sawing);
+        let world = app.world_mut();
+        for (entity, bullet) in world.query::<(Entity, &Bullet)>().iter(world) {
+            strikes.insert(entity, bullet.vel);
+        }
+    }
+    assert_eq!(strikes.into_values().collect::<Vec<_>>(), [Vec2::ZERO]);
+}
+
+#[test]
+fn every_bro_stays_visible_during_melee() {
+    let root = crate::assets::local_assets_dir().join("bros");
+    let mut invisible = Vec::new();
+    for def in bro_defs::BROS {
+        // Frame 8 of Brofessional's teleport is blank in the original sheet too.
+        if def.id == 29 {
+            continue;
+        }
+        let Ok((width, _, pixels)) =
+            crate::assets::read_rgba_file(&root.join(format!("{}_body.rgba", def.id)))
+        else {
+            return; // assets/local is a gitignored local cache
+        };
+        let blank = |rect: Rect| {
+            (rect.min.y as usize..rect.max.y as usize).all(|y| {
+                (rect.min.x as usize..rect.max.x as usize)
+                    .all(|x| pixels[(y * width as usize + x) * 4 + 3] == 0)
+            })
+        };
+        if ladder_trace(def.id, press_melee())
+            .iter()
+            .any(|(_, body, _)| blank(body.unwrap()))
+        {
+            invisible.push(def.name);
+        }
+    }
+    assert!(invisible.is_empty(), "blank melee frames: {invisible:?}");
+}
+
+#[test]
+fn melee_types_match_the_prefabs() {
+    // `BroBase.meleeType`: McBrover punches, Brononymous and Nebro knife, and
+    // Indiana swings his pickaxe (gun row 0, columns 17..=23).
+    let cells = |id: usize| -> std::collections::BTreeSet<_> {
+        ladder_trace(id, press_melee())
+            .into_iter()
+            .map(|(_, body, gun)| {
+                let cell = |rect: Rect| {
+                    (
+                        (rect.min.x / BODY_SIZE) as usize,
+                        (rect.min.y / BODY_SIZE) as usize,
+                    )
+                };
+                (cell(body.unwrap()), gun.map(cell))
+            })
+            .collect()
+    };
+    assert!(cells(5).iter().any(|&(body, _)| body == (28, 8)));
+    for id in [8, 14] {
+        assert!(cells(id).iter().any(|&(body, _)| body == (20, 5)), "{id}");
+    }
+    assert!(cells(12).iter().any(|&(_, gun)| gun == Some((20, 0))));
+}
+
+#[test]
+fn grenade_thrown_in_a_ladder_shaft_falls_instead_of_sticking_in_the_wall() {
+    // `Grenade.Launch` pushes a grenade that starts inside a wall back out.
+    for facing in [1.0, -1.0] {
+        let mut app = ladder_app(0);
+        let pos = player_state(&mut app).0;
+        let col = (pos.x / TILE).round() as usize;
+        for row in &mut app.world_mut().resource_mut::<TerrainGrid>().cells[1..=6] {
+            row[col - 1] = 1;
+            row[col + 1] = 1;
+        }
+        let world = app.world_mut();
+        world
+            .query::<&mut Player>()
+            .single_mut(world)
+            .unwrap()
+            .facing = facing;
+        step_app(&mut app, press_special());
+        let mut lowest = f32::MAX;
+        for _ in 0..75 {
+            step_app(&mut app, PlayerInput::default());
+            let world = app.world_mut();
+            for tf in world
+                .query_filtered::<&Transform, With<Grenade>>()
+                .iter(world)
+            {
+                lowest = lowest.min(tf.translation.y);
+            }
+        }
+        assert!(
+            lowest < pos.y - 8.0,
+            "facing {facing}: hero at {}, grenade at {lowest}",
+            pos.y
+        );
+    }
+}
+
+#[test]
+fn grenades_can_be_thrown_back_from_a_ladder() {
+    let mut app = ladder_app(0);
+    let pos = player_state(&mut app).0;
+    let grenade = app
+        .world_mut()
+        .spawn((
+            Grenade {
+                vel: Vec2::new(-10.0, 0.0),
+                life: 0.25,
+                spin: 0.0,
+                def: bro_defs::by_id(0).unwrap().special,
+                stuck: false,
+            },
+            RambroFragGrenade::default(),
+            Sprite::default(),
+            Transform::from_xyz(pos.x + 6.0, pos.y + 6.0, Z_BULLET - 0.2),
+        ))
+        .id();
+    step_app(&mut app, press_melee());
+    let vel = app.world().get::<Grenade>(grenade).unwrap().vel;
+    assert!(vel.x >= 180.0, "grenade must fly forward, vel={vel:?}");
+    assert!(!buffs(&app).rambro_knife_active);
 }
 
 #[test]

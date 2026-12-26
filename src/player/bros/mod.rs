@@ -425,7 +425,7 @@ pub(crate) struct GunLook {
 pub(crate) fn uses_knife(id: usize) -> bool {
     matches!(
         id,
-        0 | 1 | 18 | 26 | 34 | 36 | 38 | 41 | 42 | 43 | 44 | 45 | 46 | 47
+        0 | 1 | 8 | 14 | 18 | 26 | 34 | 36 | 38 | 41 | 42 | 43 | 44 | 45 | 46 | 47
     )
 }
 
@@ -507,12 +507,28 @@ pub(crate) fn can_duck(id: usize, b: &ActiveSpecialBuffs) -> bool {
     }
 }
 
-/// Returns `false` during a directional combo attack, which jumps off the
-/// ladder (`IsOverLadder` in `BrocSnipes`, `TheBrode`, and `BroLee`).
+/// Returns `true` when only a melee or a knife spray holds [`input_locked`], so
+/// the directions still work on a ladder (`TestVanDammeAnim.RunMovement`).
+pub(crate) fn climbs_while_locked(id: usize, b: &ActiveSpecialBuffs) -> bool {
+    match id {
+        17 => b.bronan.smash.active && b.bronan.stamp_delay <= 0.0,
+        29 | 42 => true,
+        31 => !b.brolander.zapping,
+        33 => b.tank_bro.piloting.is_none(),
+        _ => false,
+    }
+}
+
+/// Returns `false` during a dash (`airdashTime > 0`) and during a directional
+/// combo attack, which jumps off the ladder (`IsOverLadder` in `BrocSnipes`,
+/// `TheBrode`, and `BroLee`).
 pub(crate) fn can_grab_ladder(id: usize, b: &ActiveSpecialBuffs) -> bool {
     match id {
+        6 => b.brade_dash_timer <= 0.0,
+        14 => b.anderbro_airdash_dir == super::AirDashDir::None,
         24 => b.the_brode.combo.attack.is_none(),
-        34 => b.bro_lee.combo.attack.is_none(),
+        27 => b.brocketeer.dive == brocketeer::DivePhase::None,
+        34 => b.bro_lee.combo.attack.is_none() && b.bro_lee.airdash.time <= 0.0,
         45 => b.broc_snipes.combo.attack.is_none(),
         _ => true,
     }
@@ -542,6 +558,7 @@ pub(crate) fn stat_scale(id: usize, b: &ActiveSpecialBuffs) -> (f32, f32) {
 /// Called after horizontal input and before gravity; may write `ctx.player.vel`.
 pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
     match ctx.def.id {
+        5 => macbrover::run_movement(ctx, run_speed),
         17 => bronan::run_movement(ctx, run_speed),
         19 => time_bro::run_movement(ctx, run_speed),
         20 => broniversal::run_movement(ctx, run_speed),
@@ -657,6 +674,8 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
 /// Returning `true` skips the generic knife slash and sets `m.cooldown = 0.0`.
 pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
     match ctx.def.id {
+        5 => macbrover::start_melee(ctx),
+        14 => anderbro::try_start_airdash(ctx.player, ctx.fb, ctx.input),
         17 => {
             bronan::start_smash(ctx);
             true
@@ -688,6 +707,7 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
 /// Per-frame melee update called after movement.
 pub(crate) fn tick_melee(ctx: &mut BroCtx) {
     match ctx.def.id {
+        5 => macbrover::tick_melee(ctx),
         17 => bronan::tick_smash(ctx, &bronan::BRONAN_SMASH),
         19 => time_bro::tick_melee(ctx),
         20 => broniversal::tick_melee(ctx),
@@ -714,6 +734,7 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
 /// Optional body sprite override checked first in the body frame chain.
 pub(crate) fn body_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Option<BodyLook> {
     match id {
+        5 => macbrover::body_look(b),
         17 => bronan::body_look(b),
         18 => ripbro::body_look(b),
         19 => time_bro::body_look(b),

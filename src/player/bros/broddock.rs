@@ -473,7 +473,7 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
 
 /// Steps Broddock's `NorrisBro` ChuckKick melee (`NorrisBro.cs:67-192`).
 pub(crate) fn tick_melee(ctx: &mut BroCtx) {
-    if (ctx.player.wall_dir != 0 || ctx.player.on_ladder)
+    if ctx.player.wall_dir != 0
         && let Some(b) = ctx.fb.buffs.as_deref_mut()
         && b.brodell_kick_active
     {

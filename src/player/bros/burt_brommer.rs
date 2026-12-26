@@ -353,7 +353,6 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
                 && st.special_cooldown <= 0.0
                 && ctx.player.special_ammo > 0
                 && !b.punch.active
-                && !ctx.player.on_ladder
                 && ctx.player.wall_dir == 0
                 && !ctx.player.using_special;
             if can_start {

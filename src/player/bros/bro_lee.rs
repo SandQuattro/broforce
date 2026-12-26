@@ -1123,9 +1123,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
             ctx.player.using_special = true;
             return;
         }
-        let ladder_trigger =
-            ctx.input.special_just_pressed && ctx.player.on_ladder && ctx.player.wall_dir == 0;
-        if !ctx.player.using_special && !ladder_trigger {
+        if !ctx.player.using_special {
             return;
         }
         if knife_active || ctx.player.special_ammo == 0 {
@@ -1175,6 +1173,7 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
             s.airdash.left = false;
             s.airdash.delay = 0.0;
             s.airdash.time = AIRDASH_MAX_TIME * AIRDASH_UP_TIME_MULT;
+            ctx.player.on_ladder = false;
             ctx.player.vel = Vec2::new(0.0, ctx.def.jump_force * 1.5);
             ctx.player.jump_hold = 0.0;
             emit_sfx(&mut ctx.fb.sfx, Sfx::SwordSlash);
@@ -1201,6 +1200,7 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
             s.airdash.left = false;
             s.airdash.delay = 0.0;
             s.airdash.time = AIRDASH_MAX_TIME * AIRDASH_DOWN_TIME_MULT;
+            ctx.player.on_ladder = false;
             ctx.player.vel = Vec2::new(0.0, ctx.def.jump_force * 0.8);
             ctx.player.jump_hold = 0.0;
             emit_sfx(&mut ctx.fb.sfx, Sfx::Melee);
@@ -1220,6 +1220,7 @@ fn start_side_airdash(ctx: &mut BroCtx, s: &mut BroLeeState, left: bool) {
     s.airdash.used[if left { 3 } else { 2 }] = true;
     s.airdash.dir = Some(AttackDir::Forward);
     s.airdash.left = left;
+    ctx.player.on_ladder = false;
     ctx.player.facing = if left { -1.0 } else { 1.0 };
     if s.airdash.time <= 0.0 {
         ctx.player.vel = Vec2::ZERO;

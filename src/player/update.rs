@@ -315,7 +315,6 @@ pub fn update_player(
         if input.melee_just_pressed
             && m.cooldown <= 0.0
             && !player.using_special
-            && !player.on_ladder
             && player.wall_dir == 0
         {
             let threw_grenade = (bros::uses_knife(def.id) || matches!(def.id, 3 | 4 | 9 | 15 | 21))
@@ -384,8 +383,6 @@ pub fn update_player(
                 m.cooldown = 0.14;
             } else if def.id == 13 {
                 ash::start_chainsaw_melee(&player, &mut fb);
-                m.cooldown = MELEE_COOLDOWN;
-            } else if def.id == 14 && anderbro::try_start_airdash(&mut player, &mut fb, &input) {
                 m.cooldown = MELEE_COOLDOWN;
             } else {
                 m.timer = MELEE_DURATION;
@@ -475,7 +472,8 @@ pub fn update_player(
         || brodell_kick_active
         || brohard_whip_active
         || snake_bat_active
-        || brochete_melee_active;
+        || brochete_melee_active
+        || (def.id == 5 && fb.buffs.as_deref().is_some_and(|b| b.punch.active));
 
     // --- Frame counter (TestVanDammeAnim.Update). ---
     player.frame_counter += t;
@@ -559,7 +557,6 @@ pub fn update_player(
         && !melee_active
         && player.special_ammo > 0
         && can_use_special
-        && !player.on_ladder
         && player.wall_dir == 0
     {
         if skind == BroSpecialKind::IndianaRevolver {
@@ -604,14 +601,44 @@ pub fn update_player(
         indiana::tick_whip_lifecycle(&mut player, b, &grid, &input, t);
     }
 
+    // `RunMovement` handles `ClimbingLadder` before `RunMelee`: a melee does not
+    // take the directions away on a ladder.
+    let mut ladder_input = if locked
+        && fb
+            .buffs
+            .as_deref()
+            .is_some_and(|b| bros::climbs_while_locked(def.id, b))
+    {
+        real_input
+    } else {
+        input
+    };
+    let knife_spraying = brochete_spraying
+        || (def.id == 42
+            && fb
+                .buffs
+                .as_deref()
+                .is_some_and(|b| b.lee_broxmas.spray_frame.is_some()));
+    if knife_spraying {
+        // `CalculateMovement` of `Brochete` and `LeeBroxmas` skips running and
+        // jumping during the spray.
+        ladder_input.move_x = 0.0;
+        ladder_input.jump_just_pressed = false;
+        ladder_input.jump_button_just_pressed = false;
+        ladder_input.jump_held = false;
+    } else if def.id == 13 && rampage_on {
+        // `AshBrolliams.CalculateMovement` keeps running forward.
+        ladder_input.move_x = move_x;
+    }
+
     // --- Ladder engagement (climb up/down onto ladders, jump off cleanly). ---
     let mut ladder_col = grid.ladder_at_feet(pos);
-    if ladder_col.is_none() && input.move_y < 0.0 {
+    if ladder_col.is_none() && ladder_input.move_y < 0.0 {
         ladder_col = grid.ladder_below_feet(pos);
     }
     if !player.on_ladder {
         if let Some(col) = ladder_col
-            && input.move_y != 0.0
+            && ladder_input.move_y != 0.0
             && fb
                 .buffs
                 .as_deref()
@@ -675,16 +702,16 @@ pub fn update_player(
         // Original RunClimbingLadder: horizontal input moves the bro sideways
         // (so he can dismount off the ladder) while a 5/s decay keeps the
         // sideways drift gentle; only holding Down snaps to the ladder centre.
-        if input.move_x < 0.0 {
+        if ladder_input.move_x < 0.0 {
             player.vel.x = accel_left(player.vel.x, run_speed, t);
-        } else if input.move_x > 0.0 {
+        } else if ladder_input.move_x > 0.0 {
             player.vel.x = accel_right(player.vel.x, run_speed, t);
         } else {
             player.vel.x = 0.0;
         }
         player.vel.x *= (1.0 - 5.0 * t).max(0.0);
 
-        if input.move_y < 0.0
+        if ladder_input.move_y < 0.0
             && let Some(col) = ladder_col
         {
             let target_x = col as f32 * TILE;
@@ -695,7 +722,7 @@ pub fn update_player(
         // up accelerates 300/s to 159.9 then eases at 200/s, capped 249.9;
         // down accelerates 600/s, capped at 550, minimum 139.9.
         let speed = run_speed;
-        if input.move_y > 0.0 {
+        if ladder_input.move_y > 0.0 {
             if player.vel.y < speed * 0.45 {
                 player.vel.y = speed * 0.45;
             }
@@ -705,7 +732,7 @@ pub fn update_player(
                 player.vel.y -= 200.0 * t;
             }
             player.vel.y = player.vel.y.min(speed * 2.272);
-        } else if input.move_y < 0.0 {
+        } else if ladder_input.move_y < 0.0 {
             if player.vel.y > -speed * 1.272 {
                 player.vel.y = -speed * 1.272;
             }
@@ -722,10 +749,12 @@ pub fn update_player(
 
         // Side-jump or explicit Space/C/K jumps cleanly off the ladder even
         // while Up/W is held.
-        if input.jump_button_just_pressed || (input.jump_just_pressed && input.move_y <= 0.0) {
+        if ladder_input.jump_button_just_pressed
+            || (ladder_input.jump_just_pressed && ladder_input.move_y <= 0.0)
+        {
             player.on_ladder = false;
             player.vel.y = jump_force * 0.92;
-            player.vel.x = input.move_x * run_speed;
+            player.vel.x = ladder_input.move_x * run_speed;
             player.jump_hold = jump_time * 0.6;
             emit_sfx(&mut fb.sfx, Sfx::Jump);
         } else {
@@ -748,7 +777,7 @@ pub fn update_player(
                 // Up/Jump, pop upward (`jumpTime = 0.07` -> `yI = jumpForce`,
                 // matching `TestVanDammeAnim.IsOverLadder` + `CalculateMovement`).
                 player.on_ladder = false;
-                if input.move_y > 0.0 || input.jump_held {
+                if ladder_input.move_y > 0.0 || ladder_input.jump_held {
                     player.vel.y = player.vel.y.max(jump_force);
                     emit_sfx(&mut fb.sfx, Sfx::Jump);
                 } else {
@@ -1660,7 +1689,7 @@ pub fn update_player(
         anderbro::tick_passive(&player, b, t);
     }
 
-    // --- Knife melee strike at peak of slash arc. ---
+    // --- Indiana's pickaxe strike. ---
     if let Some(m) = melee.as_deref_mut()
         && m.timer > 0.0
         && m.timer <= MELEE_STRIKE_AT
@@ -1704,7 +1733,7 @@ pub fn update_player(
             },
             Transform::from_xyz(slash_pos.x, slash_pos.y, Z_BULLET),
         ));
-        // Knife also carves adjacent soft blocks / ignites barrels right in front.
+        // The pickaxe also carves adjacent soft blocks / ignites barrels right in front.
         if let Some((tx, ty, hit_pos)) = sweep_hit_solid_cell(
             &grid,
             new_pos + Vec2::new(0.0, 9.0),
@@ -1854,13 +1883,6 @@ pub fn update_player(
         brochete::melee_body_frame(b)
     } else if dredd_tazer_active && let Some(b) = fb.buffs.as_deref() {
         dredd::tazer_body_frame(b)
-    } else if let Some(m) = melee.as_deref()
-        && m.timer > 0.0
-    {
-        // Universal knife melee slash: row 10 cols 0..5.
-        let elapsed = (MELEE_DURATION - m.timer).max(0.0);
-        let col = ((elapsed / MELEE_DURATION) * 6.0).floor().clamp(0.0, 5.0) as usize;
-        (col, 10)
     } else if def.id == 14
         && player.grounded
         && player.vel.x.abs() < 5.0
@@ -1984,7 +2006,12 @@ pub fn update_player(
             let snake_glider_hides_gun =
                 def.id == 9 && fb.buffs.as_deref().is_some_and(|b| b.snake_glider_active);
             let gun_shown = gun_ready && (gun_on_ladder || !player.on_ladder);
+            let indiana_melee = melee
+                .as_deref()
+                .filter(|m| def.id == 12 && m.timer > 0.0)
+                .map(|m| indiana::pickaxe_gun_frame(MELEE_DURATION - m.timer));
             if (!gun_shown || snake_glider_hides_gun)
+                && indiana_melee.is_none()
                 && !indiana_whip_windup
                 && !brade_dashing
                 && !ash_rampage_gun
@@ -2011,7 +2038,9 @@ pub fn update_player(
                 gun_tf.translation.x = new_pos.x + (off.x + gun_x_bias) * player.facing;
                 gun_tf.translation.y = new_pos.y + SPRITE_OFFSET_Y + off.y;
                 gun_sprite.flip_x = player.facing < 0.0;
-                let (gun_col, gun_row) = if brade_dashing && let Some(b) = fb.buffs.as_deref() {
+                let (gun_col, gun_row) = if let Some(cell) = indiana_melee {
+                    cell
+                } else if brade_dashing && let Some(b) = fb.buffs.as_deref() {
                     brade::dash_gun_frame(b)
                 } else if ash_rampage_gun && let Some(b) = fb.buffs.as_deref() {
                     ash::rampage_gun_frame(b)
