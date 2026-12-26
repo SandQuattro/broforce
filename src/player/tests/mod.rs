@@ -9,6 +9,7 @@ mod bros;
 mod ceiling_hang;
 mod missiles;
 mod panic;
+mod rider;
 mod rings;
 mod sprint;
 mod wall_attacks;

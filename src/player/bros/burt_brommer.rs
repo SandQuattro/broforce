@@ -615,7 +615,11 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
         .fb
         .buffs
         .as_deref()
-        .map(|b| (b.burt_brommer.aiming, b.burt_brommer.plant_cooldown <= 0.0))
+        .map(|b| {
+            // A mook on his back is thrown before the satchel is planted.
+            let plants = b.burt_brommer.plant_cooldown <= 0.0 && b.rider.mook.is_none();
+            (b.burt_brommer.aiming, plants)
+        })
         .unwrap_or((false, false));
     if aiming {
         return true;

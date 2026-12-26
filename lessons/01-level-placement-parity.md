@@ -48,6 +48,8 @@ always arise not in the map data itself, but at the seam:
    unique `z` (a monotonic step smaller than the gap between layers), and layer
    gaps must be generous; the background must stay strictly below terrain or
    expanding `z` ranges will break layer ordering.
+   In the original a larger `Unit.zOffset` is farther from the camera: enemies
+   (0.08–0.13) are drawn behind heroes (±0.05), a held enemy (−1) in front.
 6. **Bullet and contact collisions must use real visual bounds.**
    A point at the bullet center plus a narrow box causes "hit it, didn't break".
    Use the full composite bounds (including `Hobro`, `SaveMe`, etc.) with

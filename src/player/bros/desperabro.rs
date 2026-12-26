@@ -393,6 +393,7 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
             && !st.melee_active
             && st.prev_vel_y < LAND_ROLL_MIN_VY
             && cur_dir != 0
+            && b.rider.mook.is_none()
         {
             st.rolling_frames = ROLL_FRAMES;
             st.roll_counter = 0.0;

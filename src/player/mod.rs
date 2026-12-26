@@ -114,6 +114,7 @@ pub struct TimeSlow {
 
 pub mod bros;
 mod movement;
+pub mod rider;
 mod specials;
 #[cfg(test)]
 mod tests;
@@ -172,6 +173,7 @@ pub use bros::toll_broad::DragonPellet;
 #[cfg(test)]
 pub use bros::xebro::ChakramState;
 pub use bros::{ShockWaveState, StrikeBox, StrikeHit, StrikeHits};
+pub use rider::update_rider;
 pub use specials::{
     BarrelExplosion, BroSpecialKind, EnemyExplosion, Explosion, FlashStun, Flee, FreezePulse,
     HologramDecoy, MissileHit, NoisyExplosion, PanicPulse, special_kind, update_barrel_explosions,
@@ -192,6 +194,7 @@ pub(crate) use weapons::{emit_shot_end, ring_at_wall};
 pub struct ActiveSpecialBuffs {
     pub acrobatics: movement::Acrobatics,
     pub sprint: movement::Sprint,
+    pub rider: rider::Rider,
     pub metal_timer: f32,
     pub rampage_timer: f32,
     pub rampage_tick: f32,
@@ -493,6 +496,7 @@ impl ActiveSpecialBuffs {
 
     pub fn clear_modes(&mut self) {
         self.sprint = Default::default();
+        self.rider = Default::default();
         self.metal_timer = 0.0;
         self.rampage_timer = 0.0;
         self.rampage_tick = 0.0;

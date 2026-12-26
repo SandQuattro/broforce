@@ -52,7 +52,7 @@ use doodads::{
     update_checkpoints, update_enemy_bullets, update_falling_blocks, update_falling_cages,
     update_fire_patches, update_lit_barrels, update_mook_corpses, update_mooks,
     update_propane_rockets, update_pure_evil, update_rescue, update_rolling_barrels,
-    update_saveme_bubbles,
+    update_saveme_bubbles, update_thrown_mooks,
 };
 use enemies::{
     ZiplineRide, hit_missiles, spawn_world_hazards_and_bosses, update_hazards_and_doors,
@@ -85,7 +85,7 @@ use player::{
     update_brochete_machetes, update_brodator_targeting, update_broveheart_sword, update_bullets,
     update_delay_explosions, update_desperabro_band, update_electric_zaps, update_flame_walls,
     update_grenades, update_ground_waves, update_hologram_decoys, update_player,
-    update_player_bubble, update_player_life, update_rc_cars, update_revived_allies,
+    update_player_bubble, update_player_life, update_rc_cars, update_revived_allies, update_rider,
     update_special_buffs, update_special_retriggers, update_tankbro_tank, update_teleport_fx,
 };
 use save::{CampaignProgress, GameSettings, load_initial_save, persist_progress};
@@ -196,6 +196,8 @@ fn main() {
                         update_pure_evil,
                         update_mooks,
                         update_brute_charges,
+                        update_thrown_mooks,
+                        update_rider,
                         update_hazards_and_doors,
                         update_vehicles_and_bosses,
                         hit_missiles,
