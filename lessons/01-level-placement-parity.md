@@ -145,6 +145,11 @@ always arise not in the map data itself, but at the seam:
     floating Satan, a shifted Hobro, an overly narrow hitbox, or a swapped
     layer. Before claiming "everything matches", capture a frame and compare it
     against the prefab/original.
+21. **Leave whole units, not fractions, between neighbouring `z` layers.**
+    `spawn_terrain` adds `seq * 1e-4` to every sprite, so on real levels decor
+    drifts forward by tenths of a unit or more. The intro truck sat only 0.1-0.2
+    in front of bushes and palms and ended up behind them. Check new layers
+    against every campaign level, not against the base constants.
 
 ## Checklist Before Adding or Editing Any Level Object
 
