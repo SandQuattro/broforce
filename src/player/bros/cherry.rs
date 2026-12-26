@@ -271,7 +271,7 @@ fn find_nearest_target_x(ctx: &BroCtx) -> Option<f32> {
         .map(|(_, x)| x)
 }
 
-fn cancel_kick(st: &mut CherryState) {
+pub(crate) fn cancel_kick(st: &mut CherryState) {
     st.kick_frame = None;
     st.kick_counter = 0.0;
     st.kick_hit = false;
@@ -815,15 +815,6 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
                 pos: hpos + Vec2::new(0.0, 10.0),
             },
         );
-        return;
-    }
-
-    if ctx.player.wall_dir != 0 {
-        if let Some(b) = ctx.fb.buffs.as_deref_mut()
-            && b.cherry.kick_frame.is_some()
-        {
-            cancel_kick(&mut b.cherry);
-        }
         return;
     }
 

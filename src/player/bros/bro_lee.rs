@@ -717,12 +717,11 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
 
         // 1. Active AirDash (`TestVanDammeAnim.RunAirDashing`, `TestVanDammeAnim.cs:7138-7260`).
         if s.airdash.time > 0.0 {
-            if ctx.player.grounded || ctx.player.wall_dir != 0 {
+            if ctx.player.grounded {
                 clear_airdash_active(&mut s.airdash);
-                if ctx.player.grounded {
-                    s.airdash.used = [false; 4];
-                }
+                s.airdash.used = [false; 4];
             } else {
+                ctx.player.wall_dir = 0;
                 let dir_now = s.airdash.dir;
                 let going_left = s.airdash.left;
                 match dir_now {

@@ -752,14 +752,8 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
     true
 }
 
-/// Steps Brocketeer's `JetpackPunch` melee, cancelling on wall drag.
+/// Steps Brocketeer's `JetpackPunch` melee.
 pub(crate) fn tick_melee(ctx: &mut BroCtx) {
-    if ctx.player.wall_dir != 0
-        && let Some(b) = ctx.fb.buffs.as_deref_mut()
-        && b.punch.active
-    {
-        punch::cancel_punch(b);
-    }
     punch::tick_punch(ctx, &JETPACK_PUNCH);
 }
 

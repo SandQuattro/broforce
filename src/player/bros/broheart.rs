@@ -39,6 +39,7 @@ use super::super::{
     Action, ActiveSpecialBuffs, BroEntityEnv, Bullet, MAX_DT, Player, PlayerLife, SPRITE_OFFSET_Y,
     Z_BULLET,
 };
+use super::punch;
 use super::{BodyLook, BroCtx, GunLook, Motion, damage_ground_range, spawn_strike, strike_wall};
 
 /// Index of `BROVEHEART_gun_anim_disarmed` in `PlayerSprites.extra` (C5).
@@ -188,7 +189,9 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
 /// - Grounded armed frame 5 freezes feet (`vel = 0`).
 /// - Grounded armed frames 4..=1 enforce minimum `|vx| >= 60` in facing direction.
 /// - Grounded standing sword throw holds feet in place.
-pub(crate) fn run_movement(ctx: &mut BroCtx, _run_speed: f32) -> Motion {
+/// - The disarmed punch lunges (`BroBase.RunPunchMovement`).
+pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
+    punch::punch_movement(ctx, run_speed);
     let Some(b) = ctx.fb.buffs.as_deref() else {
         return Motion::default();
     };
@@ -218,7 +221,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         .fb
         .buffs
         .as_deref()
-        .is_some_and(|b| b.broheart.throwing_sword);
+        .is_some_and(|b| b.broheart.throwing_sword || b.punch.active);
     let can_fire = ctx.player.wall_dir == 0 && !ctx.player.using_special && !throwing;
     let fire = can_fire && ctx.input.fire_held;
 
@@ -543,14 +546,15 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
 
 /// `BroveHeart.StartMelee` (`BroveHeart.cs:699-724`):
 /// - While armed: begins the 6-frame Claymore throw animation.
-/// - While disarmed: returns `false` so generic melee runs (`base.StartMelee()`).
+/// - While disarmed: the prefab's `meleeType = Punch` (`base.StartMelee()`).
 pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
     let Some(b) = ctx.fb.buffs.as_deref_mut() else {
         return false;
     };
     let bh = &mut b.broheart;
     if bh.disarmed {
-        return false;
+        punch::start_punch(ctx, &punch::DEFAULT_PUNCH);
+        return true;
     }
     if bh.throwing_sword {
         return true;
@@ -575,6 +579,7 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
 /// steps at `0.025 s`, spawns `BroveheartSword` at FL4, and switches to
 /// disarmed at FL6.
 pub(crate) fn tick_melee(ctx: &mut BroCtx) {
+    punch::tick_punch(ctx, &punch::DEFAULT_PUNCH);
     let mut spawn_sword_now = false;
     if let Some(b) = ctx.fb.buffs.as_deref_mut() {
         let bh = &mut b.broheart;
@@ -656,8 +661,15 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
     }
 }
 
-/// Body sprite override while throwing the Claymore (`BroveHeart.cs:741-760`).
+/// Body sprite override while throwing the Claymore (`BroveHeart.cs:741-760`)
+/// or punching.
 pub(crate) fn body_look(b: &ActiveSpecialBuffs) -> Option<BodyLook> {
+    if b.punch.active {
+        return Some(BodyLook {
+            sheet: None,
+            cell: punch::punch_cell(b),
+        });
+    }
     let bh = &b.broheart;
     if !bh.throwing_sword {
         return None;
@@ -684,7 +696,7 @@ pub(crate) fn gun_look(b: &ActiveSpecialBuffs, player: &Player) -> GunLook {
             hidden: false,
         };
     }
-    let hidden = player.using_special || player.on_ladder || player.wall_dir != 0;
+    let hidden = player.using_special || b.punch.active || player.on_ladder || player.wall_dir != 0;
     let cell = if bh.gun_frame > 0 {
         (bh.gun_frame.clamp(0, 6) as usize, 0)
     } else if player.action == Action::DuckRun {
@@ -718,6 +730,7 @@ pub(crate) fn run_dead(ctx: &mut BroCtx) {
     ctx.player.using_special = false;
     if let Some(b) = ctx.fb.buffs.as_deref_mut() {
         b.broheart = BroheartState::default();
+        punch::cancel_punch(b);
     }
 }
 
@@ -1076,6 +1089,7 @@ pub fn update_broveheart_sword(
 
     if returned_sword && let Some(b) = env.fb.buffs.as_deref_mut() {
         b.broheart.disarmed = false;
+        punch::cancel_punch(b);
         if b.broheart.throwing_sword {
             b.broheart.throwing_sword = false;
             b.broheart.throw_frame = 0;

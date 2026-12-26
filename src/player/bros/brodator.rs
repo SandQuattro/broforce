@@ -367,6 +367,12 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
 
 /// `Predabro.UseSpecial` / `TurnOnStealthMode` (`Predabro.cs:207-263`).
 pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
+    if ctx.player.using_special && ctx.player.frame >= 7 {
+        // `AnimateSpecial` ends long before the stealth does.
+        ctx.player.using_special = false;
+        ctx.player.frame = 0;
+        ctx.player.frame_counter = 0.0;
+    }
     let Some(b) = ctx.fb.buffs.as_deref_mut() else {
         return true;
     };

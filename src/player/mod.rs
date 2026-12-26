@@ -940,13 +940,14 @@ pub struct PlayerIntro {
     pub pending: bool,
 }
 
-/// Knife melee slash state (`V`/`F`/`U`/RMB): plays row 10 cols 0..5 and
-/// spawns a wide high-damage slash hitbox + chips adjacent destructible tiles.
+/// Melee cooldown of every bro and the swing of Indiana's pickaxe.
 #[derive(Component, Default)]
 pub struct PlayerMelee {
     pub timer: f32,
     pub cooldown: f32,
     pub struck: bool,
+    /// The pickaxe is stuck in the wall in front (`wallHasHitForward`).
+    pub in_wall: bool,
 }
 
 #[derive(Component)]

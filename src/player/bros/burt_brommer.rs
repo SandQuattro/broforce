@@ -353,7 +353,6 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
                 && st.special_cooldown <= 0.0
                 && ctx.player.special_ammo > 0
                 && !b.punch.active
-                && ctx.player.wall_dir == 0
                 && !ctx.player.using_special;
             if can_start {
                 ctx.player.special_ammo -= 1;
@@ -699,11 +698,11 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
     true
 }
 
-/// Steps shared `BroBase` punch melee, cancelling on wall drag or aiming.
+/// Steps shared `BroBase` punch melee, cancelling on aiming.
 pub(crate) fn tick_melee(ctx: &mut BroCtx) {
     if let Some(b) = ctx.fb.buffs.as_deref_mut()
         && b.punch.active
-        && (ctx.player.wall_dir != 0 || b.burt_brommer.aiming)
+        && b.burt_brommer.aiming
     {
         punch::cancel_punch(b);
     }

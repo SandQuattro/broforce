@@ -7,8 +7,8 @@ use crate::audio::{Sfx, emit_sfx, weapon_sfx};
 use crate::input::PlayerInput;
 use crate::parallax::TILE;
 use crate::terrain::{
-    CellDamageResult, TerrainGrid, damage_terrain_cell, land_on_one_way_platforms,
-    move_and_collide, standing_on_one_way_platform, standing_on_solid, sweep_hit_solid_cell,
+    TerrainGrid, land_on_one_way_platforms, move_and_collide, standing_on_one_way_platform,
+    standing_on_solid,
 };
 use crate::vfx::{DustKind, LAND_DUST_MIN_FALL, VfxEvent, emit_vfx, foot_dust, puff_dust};
 
@@ -315,7 +315,8 @@ pub fn update_player(
         if input.melee_just_pressed
             && m.cooldown <= 0.0
             && !player.using_special
-            && player.wall_dir == 0
+            // `IndianaBrones.StartKnifeMelee`.
+            && !(def.id == 12 && player.action == Action::WallClimb)
         {
             let threw_grenade = (bros::uses_knife(def.id) || matches!(def.id, 3 | 4 | 9 | 15 | 21))
                 && fb
@@ -388,6 +389,7 @@ pub fn update_player(
                 m.timer = MELEE_DURATION;
                 m.cooldown = MELEE_COOLDOWN;
                 m.struck = false;
+                m.in_wall = false;
                 emit_sfx(&mut fb.sfx, Sfx::Melee);
             }
         }
@@ -569,7 +571,6 @@ pub fn update_player(
         && !melee_active
         && player.special_ammo > 0
         && can_use_special
-        && player.wall_dir == 0
     {
         if skind == BroSpecialKind::IndianaRevolver {
             indiana::fire_magnum_special(
@@ -613,9 +614,10 @@ pub fn update_player(
         indiana::tick_whip_lifecycle(&mut player, b, &grid, &input, t);
     }
 
-    // `RunMovement` handles `ClimbingLadder` before `RunMelee`: a melee does not
-    // take the directions away on a ladder.
-    let mut ladder_input = if locked
+    // A melee does not take the directions away on a ladder or a wall:
+    // `RunMovement` handles `ClimbingLadder` before `RunMelee`, and
+    // `ConstrainToWalls` runs after both.
+    let climb_input = if locked
         && fb
             .buffs
             .as_deref()
@@ -625,6 +627,7 @@ pub fn update_player(
     } else {
         input
     };
+    let mut ladder_input = climb_input;
     let knife_spraying = brochete_spraying
         || (def.id == 42
             && fb
@@ -847,9 +850,9 @@ pub fn update_player(
                 .as_deref()
                 .is_none_or(|b| bros::can_wall_climb(def.id, b));
         if allow_wall_climb && !player.grounded {
-            let push_dir = if input.move_x > 0.0 {
+            let push_dir = if climb_input.move_x > 0.0 {
                 1
-            } else if input.move_x < 0.0 {
+            } else if climb_input.move_x < 0.0 {
                 -1
             } else {
                 0
@@ -857,7 +860,30 @@ pub fn update_player(
             if push_dir != 0 && grid.wall_touching(new_pos, TERRAIN_HALF, push_dir) {
                 player.wall_dir = push_dir;
             }
-            wall_climbing = player.wall_dir != 0 && (input.move_y > 0.0 || input.jump_held);
+        }
+        let holds_wall =
+            player.wall_dir != 0 && (climb_input.move_y > 0.0 || climb_input.jump_held);
+        if def.id == 12
+            && holds_wall
+            && let Some(m) = melee.as_deref_mut()
+        {
+            // `IndianaBrones.SetGunSprite`.
+            m.timer = 0.0;
+        }
+        let melee_running = melee.as_deref().is_some_and(|m| m.timer > 0.0)
+            || fb
+                .buffs
+                .as_deref()
+                .is_some_and(|b| bros::melee_running(def.id, b));
+        // `AnimateWallClimb` waits for the end of an attack.
+        wall_climbing = holds_wall && !melee_running && !player.using_special;
+
+        if player.wall_dir != 0
+            && let Some(b) = fb.buffs.as_deref_mut()
+        {
+            // `ConstrainToWalls` calls `SetAirdashAvailable`.
+            b.anderbro_airdash_available = true;
+            b.bro_lee.airdash.used = [false; 4];
         }
 
         // --- Coyote time & jump buffering (0.123 s). ---
@@ -945,25 +971,27 @@ pub fn update_player(
                     player.last_knife_stab_y = pos.y + knife_stab_height;
                 }
                 animate_knife_wall_climb(&mut player, pos.y, knife_stab_height);
-                // Frames 0..1 fall, 2..7 decelerate to >= 0, 8+ are the slow
-                // boosted climb with a 30 px/s minimum upward speed.
-                if player.frame <= 1 {
-                    player.vel.y = (player.vel.y - GRAVITY * t).max(max_fall_speed);
-                } else if player.frame <= 7 {
+                // Frames 0..7 decelerate to >= 0 (`ClampWallDragYI`), 8+ are the
+                // slow boosted climb with a 30 px/s minimum upward speed.
+                if player.frame <= 7 {
                     player.vel.y = (player.vel.y - GRAVITY * t).max(0.0);
                 } else {
                     player.vel.y = (player.vel.y - GRAVITY * 0.66 * t).max(30.0);
                 }
             } else if player.wall_dir != 0 {
-                if player.action != Action::WallDrag {
-                    player.frame = 0;
-                    player.frame_counter = 0.0;
+                if !player.using_special {
+                    if player.action != Action::WallDrag || melee_running {
+                        player.frame = 0;
+                        player.frame_counter = 0.0;
+                    }
+                    if player.vel.y > 100.0 && player.frame > 1 {
+                        player.frame = 1;
+                    }
                 }
-                // Knife wall-drag: hold to the wall while sliding down.
-                if player.vel.y > 100.0 && player.frame > 1 {
-                    player.frame = 1;
-                }
-                player.vel.y = (player.vel.y - GRAVITY * t).max(WALL_DRAG_MAX_FALL);
+                // Knife wall-drag: hold to the wall while sliding down. `Up` and
+                // Jump refresh `wallDragTime`, which keeps `ClampWallDragYI` at 0.
+                let max_fall = if holds_wall { 0.0 } else { WALL_DRAG_MAX_FALL };
+                player.vel.y = (player.vel.y - GRAVITY * t).max(max_fall);
             } else if def.id == 9
                 && let Some(b) = fb.buffs.as_deref_mut()
                 && snake::step_glider_gravity(&mut player, b, &input, t)
@@ -1024,6 +1052,17 @@ pub fn update_player(
         new_pos = moved;
         if hit_x {
             player.vel.x = 0.0;
+        }
+        // `BroBase.HitLeftWall` / `HitRightWall`: a melee that has already hit ends.
+        if player.wall_dir != 0 && player.vel.x * player.wall_dir as f32 >= 0.0 {
+            if let Some(b) = fb.buffs.as_deref_mut() {
+                bros::end_spent_melee(def.id, b);
+            }
+            if let Some(m) = melee.as_deref_mut()
+                && m.struck
+            {
+                m.timer = 0.0;
+            }
         }
         if hit_y && player.vel.y > 0.0 && !flip_drives {
             // Head bonk on ceiling stops upward velocity and jump-hold boost immediately.
@@ -1766,130 +1805,8 @@ pub fn update_player(
         && !m.struck
     {
         m.struck = true;
-        let slash_pos = new_pos + Vec2::new(player.facing * 12.0, 9.0);
-        let slash_def = bro_defs::ProjectileDef {
-            class: "MeleeKnife",
-            sprite: None,
-            frame_w: 16.0,
-            frame_h: 16.0,
-            frames: 1,
-            draw_w: 20.0,
-            draw_h: 20.0,
-            damage: 5,
-            life: 0.06,
-            size: 10.0,
-            affect_scenery: false,
-            wide: true,
-            horizontal: true,
-            explode_range: 0.0,
-            gravity: 0.0,
-            bounce_x: 0.0,
-            bounce_y: 0.0,
-            friction: 0.0,
-            max_penetrations: 8,
-        };
-        commands.spawn((
-            Bullet {
-                vel: Vec2::ZERO,
-                life: slash_def.life,
-                anim_time: 0.0,
-                def: slash_def,
-                pierce_left: 8,
-                hit_cooldown: 0.0,
-            },
-            Sprite {
-                color: Color::NONE,
-                ..default()
-            },
-            Transform::from_xyz(slash_pos.x, slash_pos.y, Z_BULLET),
-        ));
-        // The pickaxe also carves adjacent soft blocks / ignites barrels right in front.
-        if let Some((tx, ty, hit_pos)) = sweep_hit_solid_cell(
-            &grid,
-            new_pos + Vec2::new(0.0, 9.0),
-            slash_pos + Vec2::new(player.facing * 4.0, 0.0),
-            Vec2::splat(3.5),
-        ) {
-            if grid.raw(tx as i32, ty as i32) == 16 {
-                let variant = crate::terrain::barrel_variant_at(&grid, fb.level.as_deref(), tx, ty);
-                grid.cells[ty][tx] = 0;
-                if let Some(d) = fb.dirty.as_deref_mut() {
-                    d.0 = true;
-                }
-                let (radius, fire) = match variant {
-                    2 => (64.0, false),
-                    1 => (48.0, true),
-                    _ => (48.0, false),
-                };
-                commands.spawn((
-                    BarrelExplosion {
-                        timer: 0.24,
-                        radius,
-                        damage: 25,
-                        fire,
-                    },
-                    Transform::from_xyz(tx as f32 * TILE, ty as f32 * TILE, 0.0),
-                ));
-                emit_vfx(
-                    &mut fb.vfx,
-                    VfxEvent::BarrelSparks {
-                        pos: Vec2::new(tx as f32 * TILE, ty as f32 * TILE),
-                    },
-                );
-            } else if let Some(hp) = fb.terrain_hp.as_deref_mut() {
-                match damage_terrain_cell(&mut grid, hp, tx, ty, 3) {
-                    CellDamageResult::Destroyed(raw) => {
-                        if let Some(d) = fb.dirty.as_deref_mut() {
-                            d.0 = true;
-                        }
-                        if let Some(pending) = fb.bridges.as_deref_mut() {
-                            crate::terrain::schedule_bridge_crumble(
-                                &grid,
-                                pending,
-                                tx,
-                                ty,
-                                raw == 4,
-                            );
-                        }
-                        if let Some(pending) = fb.collapses.as_deref_mut() {
-                            crate::terrain::schedule_collapse_above(
-                                &grid, pending, tx, ty, raw, 0.55,
-                            );
-                        }
-                        let wood = matches!(raw, 4 | 18);
-                        emit_sfx(
-                            &mut fb.sfx,
-                            if wood {
-                                Sfx::TileBreakWood
-                            } else if matches!(raw, 2 | 8 | 21) {
-                                Sfx::TileBreakStone
-                            } else {
-                                Sfx::TileBreakDirt
-                            },
-                        );
-                        emit_vfx(
-                            &mut fb.vfx,
-                            VfxEvent::TileChip {
-                                pos: hit_pos,
-                                wood,
-                                count: 5,
-                            },
-                        );
-                    }
-                    CellDamageResult::Chipped(raw) => {
-                        emit_vfx(
-                            &mut fb.vfx,
-                            VfxEvent::TileChip {
-                                pos: hit_pos,
-                                wood: matches!(raw, 4 | 18),
-                                count: 2,
-                            },
-                        );
-                    }
-                    CellDamageResult::None | CellDamageResult::IgnitedBarrel => {}
-                }
-            }
-        }
+        m.in_wall =
+            indiana::strike_pickaxe(&mut commands, &mut grid, &mut fb, new_pos, player.facing);
     }
 
     // --- Apply transforms and sprite frames. ---
@@ -2097,7 +2014,7 @@ pub fn update_player(
             let indiana_melee = melee
                 .as_deref()
                 .filter(|m| def.id == 12 && m.timer > 0.0)
-                .map(|m| indiana::pickaxe_gun_frame(MELEE_DURATION - m.timer));
+                .map(|m| indiana::pickaxe_gun_frame(MELEE_DURATION - m.timer, m.in_wall));
             if (!gun_shown || snake_glider_hides_gun)
                 && indiana_melee.is_none()
                 && !indiana_whip_windup

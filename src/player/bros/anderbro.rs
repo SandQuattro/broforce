@@ -297,9 +297,9 @@ pub(crate) fn activate_return_zone(
     player.using_special = false;
 }
 
-/// `Nebro.PressHighFiveMelee` (`Nebro.cs:225-261`): when airborne (or holding
-/// Up/Down/Left/Right in mid-air) with `airdash_available`, launch a 4-way
-/// Matrix Air-Dash! Returns `true` if an air-dash started (suppressing normal knife).
+/// `Nebro.PressHighFiveMelee` (`Nebro.cs:222-256`): in the air with a held
+/// direction and `airdash_available`, launches a 4-way Matrix Air-Dash. Returns
+/// `true` if the dash suppresses the knife.
 pub(crate) fn try_start_airdash(
     player: &mut Player,
     fb: &mut PlayerFeedback,
@@ -323,12 +323,8 @@ pub(crate) fn try_start_airdash(
         AirDashDir::Right
     } else if input.move_x < -0.2 {
         AirDashDir::Left
-    } else if player.on_ladder {
-        return false;
-    } else if player.facing >= 0.0 {
-        AirDashDir::Right
     } else {
-        AirDashDir::Left
+        return false;
     };
     b.anderbro_airdash_available = false;
     b.anderbro_airdash_dir = dir;

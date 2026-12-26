@@ -744,6 +744,87 @@ fn indiana_pickaxe_melee_spawns_hitbox_and_breaks_adjacent_wood() {
     assert!(app.world().resource::<crate::terrain::TerrainDirty>().0);
 }
 
+/// Indiana on the floor next to a block whose face is `gap` px in front of him.
+/// Returns the damage of one swing and the gun cells it draws.
+fn swing_pickaxe_at_wall(
+    gap: f32,
+    setup: impl Fn(&mut App, Vec2),
+) -> (i32, std::collections::BTreeSet<(usize, usize)>) {
+    const HP: i32 = 40;
+    const COL: usize = 6;
+    let mut app = bro_app(12);
+    app.world_mut().resource_mut::<TerrainGrid>().cells[1][COL] = 2;
+    app.world_mut().resource_mut::<TerrainHealth>().hp[1][COL] = HP;
+    let feet = Vec2::new(COL as f32 * TILE - TILE * 0.5 - gap, 8.0);
+    let mut q = app
+        .world_mut()
+        .query_filtered::<&mut Transform, (With<Player>, Without<GunVisual>)>();
+    q.single_mut(app.world_mut()).unwrap().translation =
+        feet.extend(Z_PLAYER) + Vec3::Y * SPRITE_OFFSET_Y;
+    setup(&mut app, feet);
+    step_app(&mut app, PlayerInput::default());
+    let mut cells = std::collections::BTreeSet::new();
+    step_app(&mut app, press_melee());
+    for _ in 0..22 {
+        step_app(&mut app, PlayerInput::default());
+        let world = app.world_mut();
+        let gun = world
+            .query_filtered::<&Sprite, With<GunVisual>>()
+            .single(world)
+            .unwrap();
+        let min = gun.rect.unwrap().min / BODY_SIZE;
+        cells.insert((min.x as usize, min.y as usize));
+    }
+    (
+        HP - app.world().resource::<TerrainHealth>().hp[1][COL],
+        cells,
+    )
+}
+
+#[test]
+fn indiana_pickaxe_hits_one_unit_for_four() {
+    // `HitClosestUnit(4, 14 x 24)` around `(X + 8, Y + 8)`.
+    let mut app = bro_app(12);
+    step_app(&mut app, PlayerInput::default());
+    let feet = player_state(&mut app).0;
+    let near = spawn_mook(&mut app, feet + Vec2::new(28.0, 0.0), 10);
+    let same = spawn_mook(&mut app, feet + Vec2::new(28.0, 0.0), 10);
+    let behind = spawn_mook(&mut app, feet + Vec2::new(-16.0, 0.0), 10);
+    let far = spawn_mook(&mut app, feet + Vec2::new(32.0, 0.0), 10);
+    step_app(&mut app, press_melee());
+    run_for(&mut app, 0.4, PlayerInput::default());
+    let hp = |mook| {
+        app.world()
+            .get::<crate::doodads::MookExtra>(mook)
+            .unwrap()
+            .hp
+    };
+    let mut pair = [hp(near), hp(same)];
+    pair.sort();
+    assert_eq!(pair, [6, 10]);
+    assert_eq!([hp(behind), hp(far)], [10, 10]);
+}
+
+#[test]
+fn indiana_pickaxe_digs_with_eight_damage_and_the_common_two() {
+    // `DamageGround(8, range 8)` at `X + 16`, then `TryMeleeTerrain`.
+    let (damage, cells) = swing_pickaxe_at_wall(8.0, |_, _| {});
+    assert_eq!(damage, 10);
+    // A hit in front leaves the pickaxe in the wall: gun row 1.
+    assert!(cells.contains(&(19, 0)), "{cells:?}");
+    assert!(cells.contains(&(20, 1)), "{cells:?}");
+    assert!(!cells.contains(&(20, 0)), "{cells:?}");
+
+    // A unit in reach shortens the first probe to `X + 11`.
+    let mook = |app: &mut App, feet: Vec2| {
+        spawn_mook(app, feet + Vec2::new(10.0, 0.0), 10);
+    };
+    assert_eq!(swing_pickaxe_at_wall(18.0, |_, _| {}).0, 10);
+    let (damage, cells) = swing_pickaxe_at_wall(18.0, mook);
+    assert_eq!(damage, 2);
+    assert!(cells.contains(&(20, 0)), "{cells:?}");
+}
+
 #[test]
 fn bullets_erode_and_destroy_dirt_and_bridge_blocks() {
     use std::time::Duration;
@@ -2849,6 +2930,27 @@ fn anderbro_return_zone_holds_open_palm_pose_spawns_green_orb_and_reflects_bulle
         "active ReturnZone holds Neo's row 3 col 0 open-palm pose"
     );
     assert!(saw_distortion, "ReturnZone emits DistortionWave shockwave");
+}
+
+#[test]
+fn anderbro_stabs_in_the_air_without_a_direction() {
+    // `Nebro.PressHighFiveMelee` dashes only with a held direction.
+    let mut app = bro_app(14);
+    step_app(&mut app, PlayerInput::default());
+    let jump = PlayerInput {
+        jump_just_pressed: true,
+        jump_button_just_pressed: true,
+        jump_held: true,
+        ..default()
+    };
+    run_for(&mut app, 0.15, jump);
+    let x = player_state(&mut app).0.x;
+    step_app(&mut app, press_melee());
+    assert_eq!(buffs(&app).anderbro_airdash_dir, AirDashDir::None);
+    assert!(buffs(&app).rambro_knife_active);
+    assert!(buffs(&app).anderbro_airdash_available);
+    run_for(&mut app, 0.1, PlayerInput::default());
+    assert_eq!(player_state(&mut app).0.x, x);
 }
 
 #[test]
@@ -7169,6 +7271,41 @@ fn broheart_throws_sword_fights_with_fists_and_picks_it_up() {
         0,
         "picked-up sword must despawn"
     );
+}
+
+#[test]
+fn disarmed_broheart_punches_with_melee() {
+    // `BroveHeart.StartMelee` falls back to the common `meleeType = Punch`.
+    let mut app = bro_app(28);
+    run_for(&mut app, 0.1, PlayerInput::default());
+    step_app(&mut app, press_melee());
+    run_for(&mut app, 0.55, PlayerInput::default());
+    assert!(buffs(&app).broheart.disarmed);
+    let feet = player_state(&mut app).0;
+    let mook = spawn_mook(&mut app, feet + Vec2::new(12.0, 0.0), 10);
+
+    step_app(&mut app, press_melee());
+    assert!(buffs(&app).punch.active);
+    let world = app.world_mut();
+    let gun = world
+        .query_filtered::<&Visibility, With<GunVisual>>()
+        .single(world)
+        .unwrap();
+    assert_eq!(*gun, Visibility::Hidden, "`AnimatePunch` hides the gun");
+    let body = world
+        .query_filtered::<&Sprite, With<Player>>()
+        .single(world)
+        .unwrap();
+    assert_eq!(body.rect, Some(frame_rect(25, 8)));
+
+    run_for(&mut app, 0.6, PlayerInput::default());
+    assert!(!buffs(&app).punch.active);
+    let hp = app
+        .world()
+        .get::<crate::doodads::MookExtra>(mook)
+        .unwrap()
+        .hp;
+    assert_eq!(hp, 6, "one punch for 4");
 }
 
 #[test]
@@ -16477,14 +16614,14 @@ fn directional_combo_attack_jumps_off_the_ladder() {
     }
 }
 
-fn press_melee() -> PlayerInput {
+pub(super) fn press_melee() -> PlayerInput {
     PlayerInput {
         melee_just_pressed: true,
         ..default()
     }
 }
 
-fn press_special() -> PlayerInput {
+pub(super) fn press_special() -> PlayerInput {
     PlayerInput {
         special_just_pressed: true,
         ..default()
@@ -16492,7 +16629,7 @@ fn press_special() -> PlayerInput {
 }
 
 /// Brolander starts without charges.
-fn give_special_ammo(app: &mut App) {
+pub(super) fn give_special_ammo(app: &mut App) {
     let world = app.world_mut();
     let mut player = world
         .query::<&mut Player>()
