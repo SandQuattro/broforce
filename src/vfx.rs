@@ -170,34 +170,7 @@ pub fn update_hitstop(time: Res<Time>, mut hs: ResMut<HitStop>) {
     }
 }
 
-/// Trauma-based screen shake applied cleanly on top of `follow_camera`.
-#[derive(Resource, Default, Debug, Clone)]
-pub struct CameraShake {
-    pub trauma: f32,
-    pub timer: f32,
-    pub last_offset: Vec2,
-}
-
-impl CameraShake {
-    pub fn add(&mut self, amount: f32) {
-        self.trauma = (self.trauma + amount).clamp(0.0, 1.35);
-    }
-
-    pub fn step(&mut self, dt: f32) -> Vec2 {
-        if self.trauma <= 0.001 {
-            self.trauma = 0.0;
-            self.last_offset = Vec2::ZERO;
-            return Vec2::ZERO;
-        }
-        self.timer += dt;
-        let mag = (self.trauma * self.trauma) * 7.5;
-        let ox = (self.timer * 73.0).sin() * mag;
-        let oy = (self.timer * 97.0 + 1.3).cos() * mag;
-        self.trauma = (self.trauma - 2.6 * dt).max(0.0);
-        self.last_offset = Vec2::new(ox, oy);
-        self.last_offset
-    }
-}
+pub use platformer_core::camera::CameraShake;
 
 /// Fullscreen space-warp post-process uniform attached to `Camera2d`.
 ///

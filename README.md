@@ -99,10 +99,23 @@ make extract-all     # dump the full Texture2D/AudioClip/TextAsset catalog into 
 make decompile       # decompile Assembly-CSharp.dll into assets/local/decompiled/ (ilspycmd)
 make verify-level    # byte-for-byte check of Level1a against the original TextAsset
 make compare         # pixel-compare our Level1a start frame against the live original via MCP
-make check           # cargo fmt --check + clippy -D warnings + 307 unit/e2e tests
+make check           # cargo fmt --check + clippy -D warnings + 569 unit/e2e tests
 make build           # release build
 make run             # build release and launch ./target/release/broforce-rs
+make demo            # build release and launch the platformer-core showcase
 ```
+
+## Workspace & `platformer-core`
+
+The repository is a Cargo workspace: the game at the root and `crates/platformer-core`, a Bevy 2D platformer library with no Broforce dependencies. It provides:
+
+- LDtk and Tiled map loaders, PNG tilesets and sprite sheets;
+- deterministic 60 Hz tile physics: ledge grab and climb-up, ladders, one-way and moving decks, crouch and roll;
+- smooth-follow and room-snap cameras;
+- pickups, switches, locked doors, elevators, teleporters and triggers;
+- data-driven cutscenes and hot reload of maps, cutscenes and images.
+
+`make demo` runs **Titan Station**, an original two-room level with procedurally generated art and sound (`assets/demos/flashback/`). Move with `A`/`D`, climb and crouch with `W`/`S`, jump with `Space` (hold it to reach a ledge), roll with `X`, use with `E`, switch the camera with `C` and the map format with `M`. The `DEMO_*` automation and offscreen capture hooks are listed at the top of `crates/platformer-core/examples/flashback_demo.rs`.
 
 ## Why This 2D Platformer Core Shines
 
@@ -111,7 +124,7 @@ Beyond Broforce parity, the repository doubles as a battle-tested 2D action-plat
 - **Deterministic tile physics (`src/terrain.rs`, `src/player/movement.rs`):** Custom swept AABB collision without heavy physics-engine jitter — no tunneling through thin floors, one-way platforms, ladders, wall-drag/wall-climb, coyote time, jump buffering, and variable hold-to-jump arcs.
 - **Full environmental destructibility & juice (`src/doodads.rs`, `src/vfx.rs`):** 256-mask broken-backwall autotiling, bullet tunnel carving, domino bridge collapses, delayed overhead ceiling crumbles, crushing falling blocks/cages, spreading `FirePatch` flames, blast-swaying foliage, gore ballistics, hitstop, trauma screen shake, and a fullscreen WGSL shockwave distortion shader (`assets/shaders/distortion.wgsl`).
 - **Modular hero & mission architecture (`src/player/bros/`, `src/level.rs`, `src/triggers.rs`):** Levels, scripted triggers, camera, parallax, cutscenes, HUD, and audio are decoupled from any single map, while deep hero mechanics (pendulum whip, camera-guided rockets, sticky Mook dynamite, Matrix bullet-return orbs, 4-way air-dash) live in clean per-bro modules.
-- **Fast automated verification:** 307 headless e2e tests run in ~2 s alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
+- **Fast automated verification:** 569 headless unit and e2e tests run in seconds alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
 
 ## Architecture
 

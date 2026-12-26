@@ -3,8 +3,16 @@ name = "broforce-rs"
 version = "0.1.0"
 edition = "2024"
 
+[workspace]
+members = [".", "crates/platformer-core"]
+resolver = "3"
+
+[workspace.dependencies]
+bevy = { version = "=0.20.1", default-features = false, features = ["2d", "bevy_audio", "wav"] }
+
 [dependencies]
-bevy = { version = "0.20.1", default-features = false, features = ["2d", "bevy_audio", "wav"] }
+bevy = { workspace = true }
+platformer-core = { path = "crates/platformer-core" }
 
 [profile.dev]
 debug = 0

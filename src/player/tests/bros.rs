@@ -16355,3 +16355,260 @@ fn bro_lee_special_on_ladder_during_knife_does_not_softlock() {
     assert!(!buffs(&app).bro_lee.special_active);
     assert!(!crate::player::bros::input_locked(34, buffs(&app)));
 }
+
+#[test]
+fn every_bro_stays_visible_with_his_gun_while_climbing_a_ladder() {
+    for def in bro_defs::BROS {
+        let mut app = bro_app(def.id);
+        run_for(&mut app, 0.05, PlayerInput::default());
+        let hero_col = (player_state(&mut app).0.x / TILE).round() as usize;
+        {
+            let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+            for row in &mut grid.cells[1..=5] {
+                row[hero_col] = 6;
+            }
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for _ in 0..24 {
+            run_for(&mut app, 1.0 / 60.0, hold(true, false, false, false));
+            if !player_state(&mut app).2 {
+                continue;
+            }
+            let world = app.world_mut();
+            let rect = world
+                .query_filtered::<&Sprite, With<Player>>()
+                .single(world)
+                .unwrap()
+                .rect
+                .unwrap();
+            seen.insert((
+                (rect.min.x / BODY_SIZE) as usize,
+                (rect.min.y / BODY_SIZE) as usize,
+            ));
+            let gun = world
+                .query_filtered::<&Visibility, With<GunVisual>>()
+                .single(world)
+                .unwrap();
+            assert_ne!(*gun, Visibility::Hidden, "{} lost his gun", def.name);
+        }
+        // `AnimateClimbingLadder` with `useNewLadderClimbingFrames = 0`:
+        // row 0, `frame % 4`. Row 5 is blank on some sheets.
+        assert!(seen.len() > 1, "{} must animate: {seen:?}", def.name);
+        assert!(
+            seen.iter().all(|&(col, row)| row == 0 && col < 4),
+            "{} climbs with frames {seen:?}",
+            def.name
+        );
+    }
+}
+
+/// Sprite cells and entity count per frame while hanging on a ladder.
+fn ladder_trace(id: usize, input: PlayerInput) -> Vec<(usize, Option<Rect>, Option<Rect>)> {
+    let mut app = bro_app(id);
+    run_for(&mut app, 0.05, PlayerInput::default());
+    let hero_col = (player_state(&mut app).0.x / TILE).round() as usize;
+    {
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        for row in &mut grid.cells[1..=6] {
+            row[hero_col] = 6;
+        }
+    }
+    run_for(&mut app, 0.25, hold(true, false, false, false));
+    assert!(player_state(&mut app).2, "bro {id} must be on the ladder");
+    (0..30)
+        .map(|frame| {
+            let mut step = input;
+            step.fire_just_pressed = input.fire_held && frame == 0;
+            // Charge weapons (Brobocop, Broddock) shoot on release.
+            step.fire_held = input.fire_held && frame < 15;
+            step_app(&mut app, step);
+            let world = app.world_mut();
+            let body = world
+                .query_filtered::<&Sprite, With<Player>>()
+                .single(world)
+                .unwrap()
+                .rect;
+            let gun = world
+                .query_filtered::<&Sprite, With<GunVisual>>()
+                .single(world)
+                .unwrap()
+                .rect;
+            (world.query::<Entity>().iter(world).count(), body, gun)
+        })
+        .collect()
+}
+
+#[test]
+fn every_bro_can_use_his_primary_attack_on_a_ladder() {
+    let silent: Vec<_> = bro_defs::BROS
+        .iter()
+        .filter(|def| {
+            let fire = PlayerInput {
+                fire_held: true,
+                ..default()
+            };
+            ladder_trace(def.id, PlayerInput::default()) == ladder_trace(def.id, fire)
+        })
+        .map(|def| def.name)
+        .collect();
+    assert!(silent.is_empty(), "no ladder attack: {silent:?}");
+}
+
+#[test]
+fn directional_combo_attack_jumps_off_the_ladder() {
+    for id in [24, 34, 45] {
+        let mut app = bro_app(id);
+        run_for(&mut app, 0.05, PlayerInput::default());
+        let hero_col = (player_state(&mut app).0.x / TILE).round() as usize;
+        for row in &mut app.world_mut().resource_mut::<TerrainGrid>().cells[1..=6] {
+            row[hero_col] = 6;
+        }
+        let climb = hold(true, false, false, false);
+        run_for(&mut app, 0.25, climb);
+        assert!(player_state(&mut app).2, "bro {id} must be on the ladder");
+        let attack = PlayerInput {
+            fire_held: true,
+            fire_just_pressed: true,
+            ..climb
+        };
+        run_for(&mut app, 0.05, attack);
+        assert!(!player_state(&mut app).2, "bro {id} must leave the ladder");
+    }
+}
+
+#[test]
+fn hero_stays_put_while_his_special_is_remote_controlled() {
+    // `CheckInput` hands directions and jump to the rocket, reticle, or RC car.
+    for (id, active) in [
+        (
+            7,
+            (|b| b.remote_rocket_active) as fn(&ActiveSpecialBuffs) -> bool,
+        ),
+        (11, |b| b.brobocop_targeting_active),
+        (37, |b| b.burt_brommer.aiming),
+        (43, |b| b.bronnar_jensen.car.is_some()),
+    ] {
+        let mut app = bro_app(id);
+        run_for(&mut app, 0.2, PlayerInput::default());
+        let special = PlayerInput {
+            special_just_pressed: true,
+            ..default()
+        };
+        step_app(&mut app, special);
+        for _ in 0..60 {
+            if active(app.world().resource::<ActiveSpecialBuffs>()) {
+                break;
+            }
+            step_app(&mut app, PlayerInput::default());
+        }
+        let start = player_state(&mut app).0;
+        // A ladder in reach: Up must not climb it either.
+        let hero_col = (start.x / TILE).round() as usize;
+        for row in &mut app.world_mut().resource_mut::<TerrainGrid>().cells[1..=5] {
+            row[hero_col] = 6;
+        }
+        for (dir, jump) in [
+            (hold(true, false, false, false), true),
+            (hold(false, true, false, false), false),
+            (hold(false, false, true, false), true),
+            (hold(false, false, false, true), false),
+        ] {
+            let steer = PlayerInput {
+                jump_just_pressed: jump,
+                jump_button_just_pressed: jump,
+                jump_held: jump,
+                ..dir
+            };
+            run_for(&mut app, 0.1, steer);
+            assert!(
+                active(app.world().resource::<ActiveSpecialBuffs>()),
+                "bro {id} must still be steering"
+            );
+            let (player, pos) = player_full(&mut app);
+            assert!(
+                pos.distance(start) < 0.5 && player.grounded,
+                "bro {id} moved from {start} to {pos} with {steer:?}"
+            );
+            assert!(
+                !player.on_ladder && !player.ducking,
+                "bro {id} reacted to {steer:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn dredd_can_jump_but_not_walk_right_after_his_rocket() {
+    let mut app = bro_app(7);
+    run_for(&mut app, 0.2, PlayerInput::default());
+    let start = player_state(&mut app).0;
+    app.world_mut()
+        .resource_mut::<ActiveSpecialBuffs>()
+        .remote_rocket_delay = 0.25;
+    run_for(&mut app, 0.05, hold(true, false, false, true));
+    let (player, pos) = player_full(&mut app);
+    assert!(player.grounded && pos.distance(start) < 0.5, "{pos}");
+    let jump = PlayerInput {
+        jump_just_pressed: true,
+        jump_button_just_pressed: true,
+        jump_held: true,
+        ..default()
+    };
+    run_for(&mut app, 0.05, jump);
+    assert!(!player_full(&mut app).0.grounded, "Jump is free again");
+}
+
+#[test]
+fn held_up_does_not_stretch_a_jump_right_after_the_rocket() {
+    // Up also sets `jump_held`, which would keep the jump boost going.
+    let rise = |held: PlayerInput| {
+        let mut app = bro_app(7);
+        run_for(&mut app, 0.2, PlayerInput::default());
+        let jump = PlayerInput {
+            jump_just_pressed: true,
+            jump_button_just_pressed: true,
+            jump_held: true,
+            ..default()
+        };
+        step_app(&mut app, jump);
+        app.world_mut()
+            .resource_mut::<ActiveSpecialBuffs>()
+            .remote_rocket_delay = 0.25;
+        run_for(&mut app, 0.15, held);
+        player_state(&mut app).0.y
+    };
+    let up = PlayerInput {
+        jump_held: true,
+        ..hold(true, false, false, false)
+    };
+    let button = PlayerInput {
+        jump_held: true,
+        ..default()
+    };
+    let free = rise(PlayerInput::default());
+    assert_eq!(rise(up), free);
+    assert!(rise(button) > free + 1.0, "the button still works");
+}
+
+#[test]
+fn brocketeer_recoils_from_punching_a_propane_tank() {
+    let mut app = bro_app(27);
+    app.insert_resource(crate::doodads::DoodadSprites::default());
+    run_for(&mut app, 0.05, PlayerInput::default());
+    let start = player_state(&mut app).0;
+    let col = (start.x / TILE).round() as usize + 1;
+    app.world_mut().resource_mut::<TerrainGrid>().cells[1][col] = 17;
+    let punch = PlayerInput {
+        melee_just_pressed: true,
+        ..default()
+    };
+    step_app(&mut app, punch);
+    let mut recoiled = false;
+    for _ in 0..30 {
+        step_app(&mut app, PlayerInput::default());
+        recoiled |= player_full(&mut app).0.vel.x < -10.0;
+    }
+    let grid = app.world().resource::<TerrainGrid>();
+    assert!(grid.lit_barrels.contains_key(&(col, 1)));
+    assert!(recoiled);
+}

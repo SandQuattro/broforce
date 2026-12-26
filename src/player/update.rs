@@ -167,11 +167,41 @@ pub fn update_player(
         .buffs
         .as_deref()
         .is_some_and(|b| bros::input_locked(def.id, b));
-    let input = if locked {
+    let mut input = if locked {
         PlayerInput::default()
     } else {
         real_input
     };
+    // `TestVanDammeAnim.CheckInput` / `Brobocop.CheckInput`: while BroDredd (7)
+    // steers his RemoteRocket or Brobocop (11) his reticle, directions and jump
+    // no longer reach the hero. After the rocket, `controllingProjectileDelay`
+    // still holds back everything but the jump button.
+    let (rocket_flying, remote_steering, brobocop_targeting) = fb
+        .buffs
+        .as_deref()
+        .map(|b| {
+            let flying = def.id == 7 && b.remote_rocket_active;
+            (
+                flying,
+                flying || (def.id == 7 && b.remote_rocket_delay > 0.0),
+                def.id == 11 && b.brobocop_targeting_active,
+            )
+        })
+        .unwrap_or_default();
+    if remote_steering || brobocop_targeting {
+        let jump_free = !rocket_flying && !brobocop_targeting;
+        input.jump_button_just_pressed &= jump_free;
+        input.jump_just_pressed = input.jump_button_just_pressed;
+        // `jump_held` is also set by Up.
+        input.jump_held &= jump_free && input.move_y <= 0.0;
+        input.move_x = 0.0;
+        input.move_y = 0.0;
+    }
+    if remote_steering {
+        input.fire_held = false;
+        input.fire_just_pressed = false;
+        input.special_just_pressed = false;
+    }
     let (metal_on, rampage_on, boondock_enraged) = fb
         .buffs
         .as_deref()
@@ -382,7 +412,6 @@ pub fn update_player(
     // `TestVanDammeAnim.UseFire`: pressing Fire cancels BroBase knife/kick melee immediately.
     if bros::uses_knife(def.id)
         && input.fire_held
-        && !player.on_ladder
         && player.wall_dir == 0
         && !player.using_special
         && let Some(b) = fb.buffs.as_deref_mut()
@@ -392,7 +421,6 @@ pub fn update_player(
     }
     if def.id == 3
         && input.fire_held
-        && !player.on_ladder
         && player.wall_dir == 0
         && !player.using_special
         && let Some(b) = fb.buffs.as_deref_mut()
@@ -402,7 +430,6 @@ pub fn update_player(
     }
     if matches!(def.id, 4 | 15)
         && input.fire_held
-        && !player.on_ladder
         && player.wall_dir == 0
         && !player.using_special
         && let Some(b) = fb.buffs.as_deref_mut()
@@ -412,7 +439,6 @@ pub fn update_player(
     }
     if def.id == 9
         && input.fire_held
-        && !player.on_ladder
         && player.wall_dir == 0
         && !player.using_special
         && let Some(b) = fb.buffs.as_deref_mut()
@@ -422,7 +448,6 @@ pub fn update_player(
     }
     if def.id == 16
         && input.fire_held
-        && !player.on_ladder
         && player.wall_dir == 0
         && !player.using_special
         && let Some(b) = fb.buffs.as_deref_mut()
@@ -459,18 +484,6 @@ pub fn update_player(
         player.frame += 1;
     }
 
-    // While BroDredd (7) is steering his RemoteRocket (or during the 0.25 s
-    // post-control delay), arrows steer the missile instead of walking Dredd.
-    let remote_steering = def.id == 7
-        && fb
-            .buffs
-            .as_deref()
-            .is_some_and(|b| b.remote_rocket_active || b.remote_rocket_delay > 0.0);
-    let brobocop_targeting = def.id == 11
-        && fb
-            .buffs
-            .as_deref()
-            .is_some_and(|b| b.brobocop_targeting_active);
     let rambro_knife_locks_move = rambro_knife_active
         && fb
             .buffs
@@ -499,9 +512,7 @@ pub fn update_player(
         def.id == 9 && fb.buffs.as_deref().is_some_and(|b| b.snake_glider_active);
     let (move_x, run_speed) = if def.id == 13 && rampage_on {
         ash::rampage_move_and_speed(player.facing, input.move_x, def.speed)
-    } else if remote_steering
-        || brobocop_targeting
-        || dredd_tazer_active
+    } else if dredd_tazer_active
         || ash_melee_active
         || brominator_melee_active
         || brobocop_melee_active
@@ -601,6 +612,10 @@ pub fn update_player(
     if !player.on_ladder {
         if let Some(col) = ladder_col
             && input.move_y != 0.0
+            && fb
+                .buffs
+                .as_deref()
+                .is_none_or(|b| bros::can_grab_ladder(def.id, b))
         {
             player.on_ladder = true;
             player.grounded = false;
@@ -803,7 +818,7 @@ pub fn update_player(
         } else {
             player.coyote = (player.coyote - t).max(0.0);
         }
-        if input.jump_just_pressed && !brobocop_targeting {
+        if input.jump_just_pressed {
             player.jump_buffer = jump_time;
         } else {
             player.jump_buffer = (player.jump_buffer - t).max(0.0);
@@ -1039,7 +1054,9 @@ pub fn update_player(
                 };
             }
             Action::Ladder => {
-                player.frame_rate = if player.vel.y < 0.0 {
+                player.frame_rate = if !def.use_new_ladder_climbing_frames {
+                    LADDER_FRAME_RATE
+                } else if player.vel.y < 0.0 {
                     LADDER_DOWN_FRAME_RATE
                 } else {
                     LADDER_UP_FRAME_RATE
@@ -1075,15 +1092,15 @@ pub fn update_player(
             }
         }
     }
-    let can_fire = !player.on_ladder
-        && player.wall_dir == 0
+    let gun_ready = player.wall_dir == 0
         && !player.using_special
         && !melee_active
         && !remote_steering
         && !brobocop_targeting
         && !brade_dashing
         && !anderbro_airdash;
-    let fire = can_fire && input.fire_held;
+    // `RunFiring` has no ladder check: bros shoot while climbing.
+    let fire = gun_ready && input.fire_held;
     let is_minigun = def.id == 10;
     let is_brobocop = def.id == 11;
 
@@ -1134,7 +1151,7 @@ pub fn update_player(
             &mut rng,
             new_pos,
             fire,
-            can_fire,
+            gun_ready,
             t,
         );
     } else if def.id == 13 {
@@ -1148,7 +1165,7 @@ pub fn update_player(
             new_pos,
             fire,
             fire_rate,
-            can_fire,
+            gun_ready,
             t,
         );
     } else {
@@ -1875,6 +1892,15 @@ pub fn update_player(
                 let climbed = new_pos.y + knife_stab_height - player.last_knife_stab_y;
                 wall_climb_frame(player.frame, player.knife_hand, climbed)
             }
+            // `AnimateClimbingLadder` without the new ladder frames: row 0
+            // strides while any direction is held, else the idle frame.
+            Action::Ladder if !def.use_new_ladder_climbing_frames => {
+                if input.move_x != 0.0 || input.move_y != 0.0 {
+                    ((player.frame.max(0) % 4) as usize, 0)
+                } else {
+                    (0, 0)
+                }
+            }
             _ => body_frame_with_flags(
                 player.action,
                 player.frame,
@@ -1910,10 +1936,14 @@ pub fn update_player(
     }
 
     if let Ok((mut gun_tf, mut gun_sprite, mut gun_vis)) = gun_q.single_mut() {
+        // Only the new ladder frames put the gun away while climbing.
+        let gun_on_ladder = !def.use_new_ladder_climbing_frames;
+        let mut gun_player = player.clone();
+        gun_player.on_ladder &= !gun_on_ladder;
         let custom_gun_look = fb
             .buffs
             .as_deref()
-            .and_then(|b| bros::gun_look(def.id, b, &player));
+            .and_then(|b| bros::gun_look(def.id, b, &gun_player));
         if let Some(look) = custom_gun_look {
             if look.hidden {
                 *gun_vis = Visibility::Hidden;
@@ -1953,7 +1983,8 @@ pub fn update_player(
             let ash_rampage_gun = def.id == 13 && rampage_on;
             let snake_glider_hides_gun =
                 def.id == 9 && fb.buffs.as_deref().is_some_and(|b| b.snake_glider_active);
-            if (!can_fire || snake_glider_hides_gun)
+            let gun_shown = gun_ready && (gun_on_ladder || !player.on_ladder);
+            if (!gun_shown || snake_glider_hides_gun)
                 && !indiana_whip_windup
                 && !brade_dashing
                 && !ash_rampage_gun

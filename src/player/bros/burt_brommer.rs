@@ -337,7 +337,6 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
         if !st.aiming
             && b.punch.active
             && (ctx.input.fire_held || ctx.input.fire_just_pressed)
-            && !ctx.player.on_ladder
             && ctx.player.wall_dir == 0
         {
             punch::cancel_punch(b);
@@ -477,8 +476,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
     let blocked = ctx.fb.buffs.as_deref().is_some_and(|b| {
         b.burt_brommer.aiming || b.burt_brommer.fire_delay > 0.0 || b.punch.active
     });
-    let can_fire =
-        !blocked && !ctx.player.on_ladder && ctx.player.wall_dir == 0 && !ctx.player.using_special;
+    let can_fire = !blocked && ctx.player.wall_dir == 0 && !ctx.player.using_special;
     let wants_fire = ctx.input.fire_held || ctx.input.fire_just_pressed;
     if !can_fire || !wants_fire {
         return true;

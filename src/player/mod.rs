@@ -58,6 +58,7 @@ const BULLET_ANIM_RATE: f32 = 0.04;
 const BULLET_HALF: Vec2 = Vec2::new(3.0, 2.5);
 const IDLE_FRAME_RATE: f32 = 0.0667;
 const RUN_FRAME_RATE: f32 = 0.025; // runningFrameRate
+const LADDER_FRAME_RATE: f32 = 0.044455; // AnimateClimbingLadder (row 0 frames)
 const LADDER_UP_FRAME_RATE: f32 = 0.02; // AnimateClimbingLadder (old frames)
 const LADDER_DOWN_FRAME_RATE: f32 = 0.033;
 const WALL_CLIMB_FRAME_RATE: f32 = 0.033;

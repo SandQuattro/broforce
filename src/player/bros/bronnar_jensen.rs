@@ -234,8 +234,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
             || b.bronnar_jensen.special_frame.is_some()
             || b.bronnar_jensen.fire_delay > 0.0
     });
-    let can_fire =
-        !blocked && !ctx.player.on_ladder && ctx.player.wall_dir == 0 && !ctx.player.using_special;
+    let can_fire = !blocked && ctx.player.wall_dir == 0 && !ctx.player.using_special;
     let wants_fire = ctx.input.fire_held || ctx.input.fire_just_pressed;
     if !can_fire || !wants_fire {
         return true;

@@ -1961,6 +1961,7 @@ mod tests {
             collapsed_doodads: Default::default(),
             pending_doodad_gibs: Vec::new(),
             barrel_overrides: Default::default(),
+            lit_barrels: Default::default(),
         }
     }
 

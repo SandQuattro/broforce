@@ -78,6 +78,13 @@ Bringing each playable bro to exact C# + serialized Unity prefab parity (primary
 - [ ] **Interactive World Map with helicopter selector.** Original Broforce globe/continent map, flying helicopter cursor between mission nodes, liberated region flags persisted via `progress.json`, and direct mission launch.
 - [ ] **Local 2–4 player co-op.** Multi-hero `PlayerIndex` queries, dynamic shared camera framing/zoom, split HUD portraits, cage-revive for fallen teammates, and co-op ally buffs (Time Bro, Broniversal, Broheart).
 - [ ] **Reusable 2D platformer engine core.** Decouple the deterministic tile-physics & destructible-world core from Broforce-only formats: add standard LDtk/Tiled (JSON) + PNG asset loaders and scene/level hot-reload for original Rust platformers.
+- [ ] **Verify specials and melee on ladders for every bro.** The port blocks both while climbing (`on_ladder` checks in `src/player/update.rs`, `src/player/specials.rs`, and some `bros/*.rs`). The original code read so far has no general ban: `TestVanDammeAnim.PressSpecial` has no ladder check, `SetMeleeType` handles `ClimbingLadder`, and Bronan, Bro Caesar, Bro Lee, and The Brode leave the ladder when their special starts. Check each bro's `PressSpecial`/`UseSpecial`/`StartMelee` overrides, then match the original.
+
+### Optional Broforce Campaign Polish
+
+- [ ] **Dynamic weather & lightning.** Slanted rain particles, thunder SFX, and screen lightning flashes on rainy/Kazakhstan/night missions (`WM_KazakhstanRainy`).
+- [ ] **Remaining intermediate campaign missions.** Extract and wire the rest of the mid-campaign levels between major boss encounters for a complete start-to-finish campaign run.
+- [ ] **Post-Mega Satan victory finale & credits screen.** Dedicated campaign-complete celebration sequence and scrolling credits after defeating Mega Satan.
 
 ## Verification
 

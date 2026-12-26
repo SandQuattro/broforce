@@ -80,8 +80,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         .buffs
         .as_deref()
         .is_some_and(|b| b.rambro_knife_active || b.ripbro.special_frame.is_some());
-    let can_fire =
-        !ctx.player.on_ladder && ctx.player.wall_dir == 0 && !ctx.player.using_special && !busy;
+    let can_fire = ctx.player.wall_dir == 0 && !ctx.player.using_special && !busy;
     let fire = can_fire && ctx.input.fire_held;
     if fire && (!ctx.player.was_fire || ctx.input.fire_just_pressed) {
         ctx.player.fire_counter = FIRE_RATE - GUN_ANIM_STEP;

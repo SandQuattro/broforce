@@ -381,7 +381,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         .map(|b| (b.brolander.zapping, b.punch.active))
         .unwrap_or((false, false));
 
-    let can_fire = !ctx.player.on_ladder && !ctx.player.using_special && !zapping && !punch_active;
+    let can_fire = !ctx.player.using_special && !zapping && !punch_active;
     let fire = can_fire && ctx.input.fire_held;
 
     let mut do_fire_weapon = false;

@@ -703,7 +703,8 @@ fn try_knife_terrain(
                 );
                 return true;
             }
-            CellDamageResult::None | CellDamageResult::IgnitedBarrel => {}
+            CellDamageResult::IgnitedBarrel => return true,
+            CellDamageResult::None => {}
         }
     }
     false

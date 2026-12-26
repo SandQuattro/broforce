@@ -538,18 +538,7 @@ pub(crate) fn tick_disembowel_melee(
                         },
                     );
                 }
-                CellDamageResult::IgnitedBarrel => {
-                    commands.spawn((
-                        super::super::specials::BarrelExplosion {
-                            timer: 0.15,
-                            radius: 48.0,
-                            damage: 25,
-                            fire: false,
-                        },
-                        Transform::from_xyz(tx as f32 * TILE, ty as f32 * TILE, 0.0),
-                    ));
-                }
-                CellDamageResult::None => {}
+                CellDamageResult::None | CellDamageResult::IgnitedBarrel => {}
             }
         }
     }

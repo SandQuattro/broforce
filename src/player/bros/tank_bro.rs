@@ -204,8 +204,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         .buffs
         .as_deref()
         .is_some_and(|b| input_locked(b) || b.tank_bro.fire_delay > 0.0);
-    let can_fire =
-        !blocked && !ctx.player.on_ladder && ctx.player.wall_dir == 0 && !ctx.player.using_special;
+    let can_fire = !blocked && ctx.player.wall_dir == 0 && !ctx.player.using_special;
     let wants_fire = ctx.input.fire_held || ctx.input.fire_just_pressed;
     if !can_fire || !wants_fire {
         return true;

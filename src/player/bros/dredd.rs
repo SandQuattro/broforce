@@ -645,20 +645,7 @@ pub(crate) fn tick_tazer_melee(
         ) && let Some(hp) = fb.terrain_hp.as_deref_mut()
         {
             match damage_terrain_cell(grid, hp, tx, ty, 1) {
-                CellDamageResult::IgnitedBarrel => {
-                    if let Some(d) = fb.dirty.as_deref_mut() {
-                        d.0 = true;
-                    }
-                    commands.spawn((
-                        BarrelExplosion {
-                            timer: 0.24,
-                            radius: 48.0,
-                            damage: 25,
-                            fire: false,
-                        },
-                        Transform::from_xyz(tx as f32 * TILE, ty as f32 * TILE, 0.0),
-                    ));
-                }
+                CellDamageResult::IgnitedBarrel => {}
                 CellDamageResult::Destroyed(raw) => {
                     if let Some(d) = fb.dirty.as_deref_mut() {
                         d.0 = true;

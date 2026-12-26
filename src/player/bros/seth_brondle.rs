@@ -585,10 +585,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         .buffs
         .as_deref()
         .is_some_and(|b| b.rambro_knife_active);
-    let can_fire = !ctx.player.on_ladder
-        && ctx.player.wall_dir == 0
-        && !ctx.player.using_special
-        && !knife_active;
+    let can_fire = ctx.player.wall_dir == 0 && !ctx.player.using_special && !knife_active;
     let fire = can_fire && ctx.input.fire_held;
 
     if !fire {
@@ -692,7 +689,7 @@ fn slime_damage_cell(env: &mut SlimeEnv, tx: usize, ty: usize, hit_pos: Vec2, da
         return;
     }
     let raw = env.grid.raw(tx as i32, ty as i32);
-    if raw == 16 || raw == 17 {
+    if raw == 16 {
         let variant = crate::terrain::barrel_variant_at(env.grid, env.level, tx, ty);
         env.grid.cells[ty][tx] = 0;
         if let Some(hp) = env.terrain_hp.as_deref_mut()

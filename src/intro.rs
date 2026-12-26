@@ -25,7 +25,10 @@ use crate::terrain::{OneWayPlatform, OneWayPlatforms, TerrainGrid, Z_FOREGROUND_
 use crate::vfx::{DistortionWaves, VfxEvent, emit_vfx};
 
 const MAX_DT: f32 = 0.0334;
-const TRUCK_Z: f32 = Z_FOREGROUND_DOODADS - 0.4;
+/// `Truck` renders at Unity z 15, in front of trees (45) and bushes (43.5).
+/// Decor sprites add a per-sprite z step that grows with the level size, so the
+/// truck needs a wide gap above `Z_FOREGROUND_DOODADS`, not a fraction of a unit.
+const TRUCK_Z: f32 = Z_FOREGROUND_DOODADS + 8.0;
 const PORTAL_Z: f32 = Z_FOREGROUND_DOODADS + 1.2;
 const HELI_FRAME_W: f32 = 96.0;
 const HELI_FRAME_H: f32 = 64.0;
@@ -1636,5 +1639,40 @@ mod tests {
             app.world().get_entity(portal).is_err(),
             "portal must close and despawn after releasing hero"
         );
+    }
+
+    #[test]
+    fn truck_and_portal_draw_in_front_of_every_level_decor_sprite() {
+        use crate::level::{CAMPAIGN_MISSIONS, load_mission_level};
+        use crate::terrain::{TerrainPiece, Z_TERRAIN, spawn_terrain};
+        use bevy::ecs::world::CommandQueue;
+
+        let root = crate::assets::local_assets_dir();
+        if !root.join("levels/level1a.full").exists() {
+            return; // assets/local is a gitignored local cache
+        }
+        let mut images = Assets::<Image>::default();
+        let art = L1TerrainSprites::load(&root, &mut images);
+        for (index, mission) in CAMPAIGN_MISSIONS.iter().enumerate() {
+            let level = load_mission_level(&root, index);
+            let grid = TerrainGrid::from_level(&level);
+            let mut world = World::new();
+            let mut queue = CommandQueue::default();
+            spawn_terrain(&mut Commands::new(&mut queue, &world), &art, &grid, &level);
+            queue.apply(&mut world);
+            let front_decor_z = world
+                .query_filtered::<&Transform, With<TerrainPiece>>()
+                .iter(&world)
+                .map(|tf| tf.translation.z)
+                .filter(|z| (Z_FOREGROUND_DOODADS - 1.0..Z_TERRAIN).contains(z))
+                .fold(f32::MIN, f32::max);
+            for (name, z) in [("truck", TRUCK_Z), ("portal", PORTAL_Z)] {
+                assert!(
+                    front_decor_z < z,
+                    "{}: decor at z {front_decor_z} covers the {name} at z {z}",
+                    mission.id
+                );
+            }
+        }
     }
 }

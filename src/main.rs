@@ -42,9 +42,9 @@ use cutscene::{CutsceneQueue, CutsceneState, SeenIntros, start_cutscene, update_
 use doodads::{
     DoodadSprites, apply_explosions, apply_flash_stun, apply_freeze_pulse, resolve_doodad_hits,
     spawn_doodads, update_checkpoint_flags, update_checkpoints, update_enemy_bullets,
-    update_falling_blocks, update_falling_cages, update_fire_patches, update_mook_corpses,
-    update_mooks, update_propane_rockets, update_pure_evil, update_rescue, update_rolling_barrels,
-    update_saveme_bubbles,
+    update_falling_blocks, update_falling_cages, update_fire_patches, update_lit_barrels,
+    update_mook_corpses, update_mooks, update_propane_rockets, update_pure_evil, update_rescue,
+    update_rolling_barrels, update_saveme_bubbles,
 };
 use enemies::{
     ZiplineRide, spawn_world_hazards_and_bosses, update_hazards_and_doors,
@@ -215,6 +215,7 @@ fn main() {
                         debug_trigger_extraction,
                         update_extraction,
                         animate_victory_overlay,
+                        update_lit_barrels,
                         update_barrel_explosions,
                         apply_flash_stun,
                         apply_freeze_pulse,

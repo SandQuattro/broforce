@@ -433,7 +433,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
     b.cherry.fire_delay = (b.cherry.fire_delay - ctx.t * rate_mult).max(0.0);
 
     let busy = b.cherry.kick_frame.is_some() || b.cherry.flip_frame.is_some();
-    let can_fire = !ctx.player.on_ladder && !ctx.player.using_special && !busy;
+    let can_fire = !ctx.player.using_special && !busy;
     let fire = can_fire && (ctx.input.fire_held || ctx.input.fire_just_pressed);
     let fire_rate = ctx.def.fire_rate.max(0.033);
 
@@ -535,6 +535,7 @@ fn use_fire(ctx: &mut BroCtx) {
     if base_vel.y < 0.0 && base_vel.y.abs() > base_vel.x.abs() * 0.66 {
         ctx.player.grounded = false;
         ctx.player.ducking = false;
+        ctx.player.on_ladder = false;
         ctx.player.action = Action::Air;
     }
 
