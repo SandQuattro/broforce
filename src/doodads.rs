@@ -18,12 +18,15 @@ use crate::boomer::{self, Bursting, Wobble};
 use crate::cutscene::{CutsceneQueue, CutsceneState, SeenIntros};
 use crate::extraction::ExtractionState;
 use crate::gore;
-use crate::hanging::{KNIFE_FORCE, Strung, hang_over_pit, is_frozen};
+use crate::hanging::{KNIFE_FORCE, Strung, chance, hang_over_pit, is_frozen};
+use crate::hell_brute::Brute;
 use crate::hell_dog::{Feast, Growing, HellDog};
 use crate::hud::HudLivesText;
 use crate::idle::Idle;
 use crate::level::{Doodad, LevelData};
+use crate::lost_soul::{self, DeadSoul, LostSoul};
 use crate::parallax::TILE;
+use crate::player::bros::flame_wall::HELL_FLAME;
 use crate::player::rider::OnBack;
 use crate::player::{
     ActiveBroDef, BroUnlocks, Bullet, PendingBroSwitch, Player, PlayerIntro, PlayerLife,
@@ -54,8 +57,8 @@ const FLAG_FRAME_TIME: f32 = 0.027;
 const FLAG_RAISE: f32 = 32.0;
 
 pub(crate) const MOOK_HALF: Vec2 = Vec2::new(5.0, 9.5);
-const MOOK_GRAVITY: f32 = 1100.0;
-const MOOK_MAX_FALL: f32 = -400.0;
+pub(crate) const MOOK_GRAVITY: f32 = 1100.0;
+pub(crate) const MOOK_MAX_FALL: f32 = -400.0;
 const CORPSE_LIFE: f32 = 12.0;
 /// The blast of a `MookSuicide` and of a `MookJetpack`.
 pub(crate) const SUICIDE_DAMAGE: i32 = 9;
@@ -121,6 +124,10 @@ pub struct DoodadSprites {
     pub warlock_spell: Handle<Image>,
     pub warlock_portal: Handle<Image>,
     pub hell_boomer: Handle<Image>,
+    pub soul_catcher: Handle<Image>,
+    pub hell_brute: Handle<Image>,
+    pub hell_brute_gun: Handle<Image>,
+    pub lost_soul: Handle<Image>,
     pub vomit: Handle<Image>,
     pub maggot: Handle<Image>,
     pub maggot_small: Handle<Image>,
@@ -155,6 +162,9 @@ impl DoodadSprites {
             MookKind::UndeadBomber => &self.undead_bomber,
             MookKind::Warlock => &self.warlock,
             MookKind::HellBoomer => &self.hell_boomer,
+            MookKind::SoulCatcher => &self.soul_catcher,
+            MookKind::HellBigGuy => &self.hell_brute,
+            MookKind::LostSoul => &self.lost_soul,
             MookKind::AlienFaceHugger => &self.alien_facehugger,
             MookKind::AlienXenomorph => &self.alien_xenomorph,
             MookKind::AlienBrute => &self.alien_brute,
@@ -198,6 +208,10 @@ impl DoodadSprites {
             warlock_spell: load("biomes/enemies/warlock_spell.rgba", images),
             warlock_portal: load("biomes/enemies/warlock_portal.rgba", images),
             hell_boomer: load("biomes/enemies/hell_boomer.rgba", images),
+            soul_catcher: load("biomes/enemies/soul_catcher.rgba", images),
+            hell_brute: load("biomes/enemies/hell_brute.rgba", images),
+            hell_brute_gun: load("biomes/enemies/hell_brute_gun.rgba", images),
+            lost_soul: load("biomes/enemies/hell_lost_soul.rgba", images),
             vomit: load("biomes/enemies/vomit.rgba", images),
             maggot: load("biomes/enemies/maggot.rgba", images),
             maggot_small: load("biomes/enemies/maggot_small.rgba", images),
@@ -372,6 +386,15 @@ pub enum MookKind {
     /// `MookHellBoomer` (`DoodadType::HellEnemy`, `variation = 4`): 25 HP,
     /// vomits acid and bursts into bombers (`36×36`, [`crate::boomer`]).
     HellBoomer,
+    /// `MookHellSoulCatcher` (`DoodadType::HellEnemy`, `variation = 10`): 25 HP,
+    /// bursts into lost souls as soon as he sees the hero ([`crate::boomer`]).
+    SoulCatcher,
+    /// `MookHellBigGuy` (`DoodadType::HellEnemy`, `variation = 6`): 40 HP, sends
+    /// out walls of flame ([`crate::hell_brute`]).
+    HellBigGuy,
+    /// `HellLostSoul` (`DoodadType::HellEnemy`, `variation = 8` and `9`): 3 HP,
+    /// a burning skull that dives at the hero ([`crate::lost_soul`]).
+    LostSoul,
     /// `ZAlienFaceHugger` (`DoodadType::Alien`, `variation = 0`): 1 HP leaping facehugger.
     AlienFaceHugger,
     /// `ZAlienXenomorph` (`DoodadType::Alien`, `variation = 1`): 5 HP fast stalker (`48×48`).
@@ -413,7 +436,17 @@ impl MookKind {
 
     /// `Unit.IsHeavy`.
     pub fn is_heavy(self) -> bool {
-        matches!(self, Self::BigGuy | Self::HellBoomer)
+        self.is_big_guy() || self.is_boomer()
+    }
+
+    /// `MookBigGuy` and its subclass.
+    pub fn is_big_guy(self) -> bool {
+        matches!(self, Self::BigGuy | Self::HellBigGuy)
+    }
+
+    /// `MookHellBoomer` and its subclass.
+    pub fn is_boomer(self) -> bool {
+        matches!(self, Self::HellBoomer | Self::SoulCatcher)
     }
 
     /// `Unit.CanBeThrown`.
@@ -431,6 +464,7 @@ impl MookKind {
                 | Self::HellDog
                 | Self::AlienMelter
                 | Self::AlienMosquito
+                | Self::LostSoul
         )
     }
 
@@ -454,8 +488,9 @@ impl MookKind {
             | Self::Jetpack
             | Self::Undead
             | Self::Warlock => (70.0, 70.0, 70.0),
-            Self::BigGuy => (40.0, 40.0, 40.0),
-            Self::HellBoomer => (20.0, 20.0, 20.0),
+            Self::BigGuy | Self::HellBigGuy => (40.0, 40.0, 40.0),
+            Self::HellBoomer | Self::SoulCatcher => (20.0, 20.0, 20.0),
+            Self::LostSoul => (25.0, 25.0, 25.0),
             Self::Scout => (80.0, 100.0, 80.0),
             Self::Suicide | Self::UndeadBomber | Self::Skinless => (90.0, 140.0, 90.0),
             Self::Dog | Self::HellDog => (100.0, 155.0, 70.0),
@@ -498,7 +533,7 @@ impl MookKind {
     fn run_cycle(self) -> (f32, i32, usize, i32) {
         match self {
             Self::RiotShield => (0.045, 4, 0, 2),
-            Self::HellBoomer => (0.1, 8, 1, 4),
+            Self::HellBoomer | Self::SoulCatcher => (0.1, 8, 1, 4),
             _ => (0.025, 8, 1, 4),
         }
     }
@@ -514,7 +549,7 @@ impl MookKind {
             | Self::AlienXenomorph
             | Self::AlienBrute
             | Self::AlienMelter => (0.04, 0, 8, 1),
-            Self::BigGuy | Self::HellBoomer => (0.044455, 13, 4, 0),
+            _ if self.is_heavy() => (0.044455, 13, 4, 0),
             Self::Scout => (0.044455, 21, 4, 0),
             Self::Skinless if burning => (0.04, 21, 4, 0),
             Self::Suicide if burning => (0.04, 21, 8, 0),
@@ -532,6 +567,7 @@ impl MookKind {
                 | Self::Bazooka
                 | Self::Jetpack
                 | Self::BigGuy
+                | Self::HellBigGuy
                 | Self::RiotShield
                 | Self::Skinless
                 | Self::Undead
@@ -550,7 +586,7 @@ impl MookKind {
     /// facing side (`SpriteSM` of `gunSprite`).
     fn gun_dims(self) -> (f32, f32) {
         match self {
-            Self::BigGuy => (36.0, 4.0),
+            Self::BigGuy | Self::HellBigGuy => (36.0, 4.0),
             _ => (32.0, 0.0),
         }
     }
@@ -564,10 +600,11 @@ impl MookKind {
             Self::UndeadBomber => (15, 11),
             Self::Bazooka => (0, 12),
             Self::Warlock => (0, 13),
-            Self::BigGuy | Self::AlienXenomorph => (0, 6),
+            Self::BigGuy | Self::HellBigGuy | Self::AlienXenomorph => (0, 6),
             Self::Scout => (0, 9),
             Self::Grenadier => (20, 11),
-            Self::HellBoomer => (20, 6),
+            Self::HellBoomer | Self::SoulCatcher => (20, 6),
+            Self::LostSoul => (0, 14),
             Self::Suicide | Self::AlienMosquito => (0, 14),
             Self::Dog | Self::HellDog | Self::AlienMelter => (0, 10),
             Self::AlienFaceHugger => (10, 6),
@@ -580,7 +617,7 @@ impl MookKind {
         let rising = vel.y > 20.0;
         match self {
             Self::RiotShield => (if rising { 1 } else { 2 }, 0),
-            Self::HellBoomer => (12, 0),
+            Self::HellBoomer | Self::SoulCatcher => (12, 0),
             _ if self.is_alien() => ((frame.max(0) % 4) as usize, 2),
             _ => {
                 let first = match (vel.x.abs() > 50.0, rising) {
@@ -602,8 +639,14 @@ impl MookKind {
             (Self::Undead | Self::UndeadBomber, Sfx::MookDeath) => Sfx::UndeadDeath,
             (Self::Warlock, Sfx::MookPanic) => Sfx::WarlockPanic,
             (Self::Warlock, Sfx::MookDeath) => Sfx::WarlockDeath,
-            (Self::HellBoomer, Sfx::MookPanic) => Sfx::BoomerPanic,
-            (Self::HellBoomer, Sfx::MookDeath) => Sfx::BoomerDeath,
+            (Self::HellBoomer | Self::SoulCatcher, Sfx::MookPanic) => Sfx::BoomerPanic,
+            (Self::HellBoomer | Self::SoulCatcher, Sfx::MookDeath) => Sfx::BoomerDeath,
+            (Self::HellBigGuy, Sfx::MookAlert) => Sfx::HellBruteAlert,
+            (Self::HellBigGuy, Sfx::MookPanic) => Sfx::HellBrutePanic,
+            (Self::HellBigGuy, Sfx::MookDeath) => Sfx::HellBruteDeath,
+            (Self::LostSoul, Sfx::MookAlert) => Sfx::LostSoulAlert,
+            (Self::LostSoul, Sfx::MookPanic) => Sfx::LostSoulPanic,
+            (Self::LostSoul, Sfx::MookDeath) => Sfx::LostSoulDeath,
             (Self::HellDog, Sfx::MookAlert) => Sfx::HellDogAlert,
             (Self::HellDog, Sfx::MookPanic) => Sfx::HellDogPanic,
             (Self::HellDog, Sfx::MookDeath) => Sfx::HellDogDeath,
@@ -618,7 +661,8 @@ impl MookKind {
             Self::Bazooka => 4,
             Self::AlienXenomorph => 5,
             Self::Grenadier => 15,
-            Self::BigGuy | Self::HellBoomer => 25,
+            Self::BigGuy | Self::HellBoomer | Self::SoulCatcher => 25,
+            Self::HellBigGuy => 40,
             Self::AlienBrute => 100,
             _ => 3,
         }
@@ -628,8 +672,9 @@ impl MookKind {
     pub(crate) fn unit_size(self) -> Vec2 {
         match self {
             Self::BigGuy | Self::Grenadier => Vec2::new(12.0, 12.0),
+            Self::HellBigGuy => Vec2::new(8.0, 12.5),
             Self::AlienXenomorph => Vec2::new(8.0, 11.0),
-            Self::HellBoomer => Vec2::new(8.0, 15.0),
+            Self::HellBoomer | Self::SoulCatcher => Vec2::new(8.0, 15.0),
             Self::AlienBrute => Vec2::new(25.0, 16.0),
             _ => Vec2::new(8.0, 6.0),
         }
@@ -637,8 +682,9 @@ impl MookKind {
 
     pub fn frame_dims(self) -> (f32, f32, f32) {
         match self {
-            Self::BigGuy => (36.0, 32.0, SPRITE_OFFSET_Y),
-            Self::HellBoomer => (boomer::CELL, boomer::CELL, SPRITE_OFFSET_Y),
+            Self::BigGuy | Self::HellBigGuy => (36.0, 32.0, SPRITE_OFFSET_Y),
+            Self::HellBoomer | Self::SoulCatcher => (boomer::CELL, boomer::CELL, SPRITE_OFFSET_Y),
+            Self::LostSoul => (32.0, 32.0, 8.0),
             Self::AlienXenomorph => (48.0, 48.0, 23.0),
             Self::AlienBrute => (64.0, 64.0, 31.0),
             _ => (32.0, 32.0, SPRITE_OFFSET_Y),
@@ -943,8 +989,8 @@ impl MookCorpse {
             (MookKind::AlienBrute, false) => (frame(0.033).min(4), 6),
             (MookKind::AlienBrute, true) => ((2 + frame(0.045)).min(8), 0),
             (MookKind::AlienMelter, true) => (5 + frame(0.045) % 3, 0),
-            (MookKind::AlienMosquito, false) => (4 + frame(0.0334) % 3, 0),
-            (MookKind::AlienMosquito, true) => (4 + frame(0.0334) % 4, 0),
+            (MookKind::AlienMosquito | MookKind::LostSoul, false) => (4 + frame(0.0334) % 3, 0),
+            (MookKind::AlienMosquito | MookKind::LostSoul, true) => (4 + frame(0.0334) % 4, 0),
             _ => (4 + usize::from(lies), 0),
         };
         let (w, h, _) = self.kind.frame_dims();
@@ -1134,7 +1180,7 @@ pub fn spawn_doodads(
                 let gy = ground_top_at(grid, pos);
                 spawn_mook_entity(commands, sprites, Vec2::new(pos.x, gy), kind, false, false);
             }
-            // `HellEnemy`; the other variations are not ported yet.
+            // `HellEnemy`; the bone worms (7 and 12) are not ported yet.
             74 => {
                 // `Mook.Start` looks 32 px down; those who start higher fall.
                 let ground = ground_top_at(grid, pos);
@@ -1150,9 +1196,18 @@ pub fn spawn_doodads(
                     3 => MookKind::Warlock,
                     4 => MookKind::HellBoomer,
                     5 => MookKind::UndeadBomber,
+                    6 => MookKind::HellBigGuy,
+                    8 | 9 => MookKind::LostSoul,
+                    10 => MookKind::SoulCatcher,
                     _ => continue,
                 };
-                spawn_mook_entity(commands, sprites, feet, kind, false, false);
+                let mook = spawn_mook_entity(commands, sprites, feet, kind, false, false);
+                if kind == MookKind::LostSoul && chance(feet.x + feet.y) > 0.5 {
+                    // `AlienMosquito.Start`.
+                    let mut mook = commands.entity(mook);
+                    mook.entry::<Mook>()
+                        .and_modify(|mut mook| mook.facing = 1.0);
+                }
             }
             29 => crate::corpse_cages::spawn_corpse_cage(commands, sprites, grid, level, d),
             _ => {}
@@ -1380,7 +1435,7 @@ pub(crate) fn spawn_mook_corpse(
     let seq = CORPSE_Z_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % 500;
     let rises_again = kind == MookKind::Undead && rises.is_some();
     // `MookHellBoomer.Knock`.
-    let weight = if kind == MookKind::HellBoomer {
+    let weight = if kind.is_boomer() {
         Vec2::new(0.05, 0.2)
     } else {
         Vec2::ONE
@@ -1416,8 +1471,11 @@ pub(crate) fn spawn_mook_corpse(
     if kind == MookKind::UndeadBomber {
         corpse.insert(Fuse::new(rises.unwrap_or(0)));
     }
-    if kind == MookKind::HellBoomer {
-        corpse.insert((Bursting::new(rises.unwrap_or(0)), boomer::anchor()));
+    if kind == MookKind::LostSoul {
+        corpse.insert(DeadSoul::default());
+    }
+    if kind.is_boomer() {
+        corpse.insert((Bursting::new(kind, rises.unwrap_or(0)), boomer::anchor()));
     }
     Some(corpse.id())
 }
@@ -1555,6 +1613,7 @@ pub fn spawn_mook_with_vel(
     let gun_sheet = match kind {
         MookKind::RiotShield => &sprites.mook_shield,
         MookKind::BigGuy => &sprites.mook_big_gun,
+        MookKind::HellBigGuy => &sprites.hell_brute_gun,
         MookKind::Bazooka => &sprites.mook_bazooka_gun,
         MookKind::Skinless => &sprites.mook_skinless_gun,
         MookKind::Undead => &sprites.mook_undead_gun,
@@ -1650,7 +1709,15 @@ pub fn spawn_mook_with_vel(
     if kind == MookKind::HellDog {
         commands.entity(body).insert(HellDog::default());
     }
-    if kind == MookKind::HellBoomer {
+    if kind == MookKind::HellBigGuy {
+        commands.entity(body).insert(Brute::new(kind.health()));
+    }
+    if kind == MookKind::LostSoul {
+        commands
+            .entity(body)
+            .insert(LostSoul::new(kind.health(), alerted));
+    }
+    if kind.is_boomer() {
         commands
             .entity(body)
             .insert((Wobble::new(kind.health()), boomer::anchor()));
@@ -2124,6 +2191,13 @@ pub fn resolve_doodad_hits(
                 {
                     continue;
                 }
+                if strike_box.is_some_and(|sb| sb.tag == HELL_FLAME)
+                    && extra
+                        .as_deref()
+                        .is_some_and(|e| e.kind == MookKind::HellBigGuy)
+                {
+                    continue;
+                }
                 if rect_contains(
                     tf.translation.truncate() - Vec2::new(0.0, 2.0),
                     Vec2::new(9.0, 11.0) + bhalf,
@@ -2139,9 +2213,7 @@ pub fn resolve_doodad_hits(
                         && matches!(bullet.def.class, "FlameBullet" | "FlameShotgunProjectile");
                     // `MookHellBoomer.Damage`.
                     let is_stabbed = pre_hp > 6
-                        && extra
-                            .as_deref()
-                            .is_some_and(|e| e.kind == MookKind::HellBoomer)
+                        && extra.as_deref().is_some_and(|e| e.kind.is_boomer())
                         && is_silent(bullet.def.class, strike_box);
                     let unit_dmg = if is_dragon_main {
                         crate::player::bros::toll_broad::MAIN_UNIT_DAMAGE
@@ -2856,7 +2928,8 @@ fn crush(
 ) {
     match kind {
         MookKind::UndeadBomber => blow_up(commands, feet),
-        MookKind::HellBoomer => boomer::squash(commands, feet),
+        MookKind::LostSoul => lost_soul::go_off(commands, feet, true),
+        _ if kind.is_boomer() => boomer::squash(commands, kind, feet),
         _ => {
             let gibs = VfxEvent::Gibs {
                 kind,
@@ -3126,7 +3199,8 @@ pub fn update_mooks(
                     );
                 }
                 if ex.burning <= 0.0 {
-                    burn_expired = true;
+                    // `canBeSetOnFire`.
+                    burn_expired = ex.kind != MookKind::HellBigGuy;
                 }
             }
             if ex.panic > 0.0 {
@@ -3183,6 +3257,10 @@ pub fn update_mooks(
         } else if sprite.color != Color::WHITE {
             sprite.color = Color::WHITE;
         }
+        if kind_init == MookKind::LostSoul {
+            // [`lost_soul::fly_souls`] moves it.
+            continue;
+        }
 
         // `SachelPackTurkey` (`Map.AttractMooks(X, Y, 200f, 100f)`): Mooks within
         // 200×100 px enter `MentalState.Attracted`, forget the hero, do not shoot,
@@ -3219,10 +3297,10 @@ pub fn update_mooks(
         let facing = mook.facing;
         let notices = |d: Vec2| match kind_init {
             MookKind::AlienBrute => (d.y - 10.0).abs() <= 20.0 && d.x * facing > -5.0,
-            // [`crate::warlock::cast_spells`] and [`boomer::vomit_at_hero`]
-            // look for the hero.
-            MookKind::Warlock | MookKind::HellBoomer => false,
-            _ => true,
+            // [`crate::warlock::cast_spells`], [`boomer::vomit_at_hero`] and
+            // [`crate::hell_brute::raise_flames`] look for the hero.
+            MookKind::Warlock | MookKind::HellBigGuy => false,
+            kind => !kind.is_boomer(),
         };
         let target = if stunned || dancing || panicking || burning || attracted_turkey.is_some() {
             None
@@ -3566,8 +3644,7 @@ pub fn update_mooks(
             speed *= 0.4;
         }
         // `MookHellBoomer.AddSpeedLeft`.
-        let lifts_weight =
-            kind == MookKind::HellBoomer && matches!(mook.frame.rem_euclid(8), 5 | 6);
+        let lifts_weight = kind.is_boomer() && matches!(mook.frame.rem_euclid(8), 5 | 6);
         if lifts_weight {
             speed *= 0.3;
         }
@@ -3575,7 +3652,7 @@ pub fn update_mooks(
             && let Some(ex) = extra.as_deref_mut()
         {
             ex.brute.pace(&mook, dir, speed, dt)
-        } else if !mook.grounded || mook.vel.x.abs() > speed && kind != MookKind::HellBoomer {
+        } else if !mook.grounded || mook.vel.x.abs() > speed && !kind.is_boomer() {
             // In the air, in a pounce, or thrown by a blast.
             let target_vx = dir * speed;
             let accel = 260.0 * dt;
@@ -3672,9 +3749,11 @@ pub fn update_mooks(
                 );
             } else {
                 let hp = extra.as_deref().map_or(1, |ex| ex.hp);
-                let (left, vel) = if kind == MookKind::HellBoomer {
-                    // `MookHellBoomer.FallDamage`.
-                    (hp - 30, Vec2::new(0.0, 450.0))
+                let (left, vel) = if kind.is_heavy() {
+                    // `FallDamage` of `MookHellBoomer`, `MookBigGuy`, and
+                    // `MookHellBigGuy`.
+                    let damage = if kind == MookKind::HellBigGuy { 41 } else { 30 };
+                    (hp - damage, Vec2::new(0.0, 450.0))
                 } else {
                     // `Mook.FallDamage`. `Death` does not touch the speed.
                     let slide = Vec2::new(mook.vel.x, 0.0);
@@ -4379,7 +4458,7 @@ impl ThrownMook {
     }
 
     /// `Mook.BackSomersault` of one whom another enemy knocks over.
-    fn knocked() -> Self {
+    pub fn knocked() -> Self {
         Self {
             tumbles: true,
             catches_bullets: false,
@@ -4418,7 +4497,7 @@ impl ThrownMook {
             None if self.tumbles => {
                 let (col, count, row) = match kind {
                     MookKind::AlienMelter => (20, 12, 2),
-                    MookKind::AlienMosquito => (10, 13, 6),
+                    MookKind::AlienMosquito | MookKind::LostSoul => (10, 13, 6),
                     _ => (9, 10, 5),
                 };
                 (col + mook.frame.max(0) as usize % count, row)

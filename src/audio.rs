@@ -103,6 +103,14 @@ pub enum Sfx {
     BoomerPanic,
     BoomerDeath,
     BoomerVomit,
+    HellBruteAlert,
+    HellBrutePanic,
+    HellBruteDeath,
+    LostSoulAlert,
+    LostSoulPanic,
+    LostSoulDeath,
+    LostSoulHit,
+    LostSoulCharge,
     VomitSplat,
     MaggotSquish,
     Melt,
@@ -343,6 +351,14 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::BoomerPanic => bro_audio::WORLD_BOOMER_PANIC,
         Sfx::BoomerDeath => bro_audio::WORLD_BOOMER_DEATH,
         Sfx::BoomerVomit => bro_audio::WORLD_BOOMER_VOMIT,
+        Sfx::HellBruteAlert => bro_audio::WORLD_HELL_BRUTE_ALERT,
+        Sfx::HellBrutePanic => bro_audio::WORLD_HELL_BRUTE_PANIC,
+        Sfx::HellBruteDeath => bro_audio::WORLD_HELL_BRUTE_DEATH,
+        Sfx::LostSoulAlert => bro_audio::WORLD_LOST_SOUL_ALERT,
+        Sfx::LostSoulPanic => bro_audio::WORLD_LOST_SOUL_PANIC,
+        Sfx::LostSoulDeath => bro_audio::WORLD_LOST_SOUL_DEATH,
+        Sfx::LostSoulHit => bro_audio::WORLD_LOST_SOUL_HIT,
+        Sfx::LostSoulCharge => bro_audio::WORLD_LOST_SOUL_CHARGE,
         Sfx::VomitSplat => bro_audio::WORLD_VOMIT_SPLAT,
         Sfx::MaggotSquish => bro_audio::WORLD_MAGGOT_SQUISH,
         Sfx::Melt => bro_audio::WORLD_MELT,
@@ -388,9 +404,18 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         Sfx::HellDogJump => 0.14,
         Sfx::HellDogMunch => 0.15,
         Sfx::UndeadWake | Sfx::HellDogAlert | Sfx::HellDogPanic => 0.2,
+        Sfx::LostSoulDeath => 0.14,
+        Sfx::LostSoulAlert => 0.15,
+        Sfx::LostSoulCharge => 0.16,
+        Sfx::LostSoulHit => 0.2,
         Sfx::PortalOpen => 0.23,
-        Sfx::UndeadPanic | Sfx::HellDogBirth | Sfx::WarlockPanic => 0.25,
-        Sfx::UndeadAlert
+        Sfx::UndeadPanic
+        | Sfx::HellDogBirth
+        | Sfx::WarlockPanic
+        | Sfx::HellBrutePanic
+        | Sfx::LostSoulPanic => 0.25,
+        Sfx::HellBruteAlert
+        | Sfx::UndeadAlert
         | Sfx::UndeadRise
         | Sfx::HellDogSpit
         | Sfx::WarlockAlert
@@ -399,7 +424,7 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         Sfx::BomberLeap => 0.4,
         Sfx::BomberCharge | Sfx::PortalClose => 0.6,
         Sfx::BomberDizzy => 0.66,
-        Sfx::UndeadDeath | Sfx::BomberDeath | Sfx::WarlockDeath => 0.7,
+        Sfx::UndeadDeath | Sfx::BomberDeath | Sfx::WarlockDeath | Sfx::HellBruteDeath => 0.7,
         Sfx::PortalThrow => 1.0,
         Sfx::Impale => 0.75,
         Sfx::SkinlessMurmur => 0.16,

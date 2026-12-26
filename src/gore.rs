@@ -54,6 +54,7 @@ impl MookKind {
             Self::AlienFaceHugger => 36,
             Self::AlienXenomorph | Self::AlienMelter | Self::AlienMosquito => 50,
             Self::AlienBrute => 100,
+            Self::LostSoul => 32,
             _ => 80,
         }
     }
@@ -61,10 +62,11 @@ impl MookKind {
     /// The parts he flies apart into. None: `canGib` is off.
     fn gibs(self) -> &'static [GibPart] {
         match self {
-            Self::BigGuy | Self::HellBoomer => &HEAVY_GIBS,
+            _ if self.is_heavy() => &HEAVY_GIBS,
             Self::AlienXenomorph => &XENOMORPH_GIBS,
             Self::AlienFaceHugger | Self::AlienMelter | Self::AlienMosquito => &FACE_HUGGER_GIBS,
-            Self::AlienBrute => &[],
+            // The bones of the soul lie in an empty part of its sheet.
+            Self::AlienBrute | Self::LostSoul => &[],
             _ => &SOLDIER_GIBS,
         }
     }

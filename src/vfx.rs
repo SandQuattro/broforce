@@ -27,6 +27,8 @@ const Z_VFX_STEP: f32 = 1e-4;
 /// Dust lies behind the blocks (prefab z 10 against 7..8), so the ground hides
 /// its lower edge. The [`next_z`] sequence adds up to 4.
 const Z_DUST: f32 = -165.0;
+/// Behind the enemies.
+const Z_BACK_FLAME: f32 = -104.0;
 /// The dust shader (`Unlit/Depth Cutout With ColouredImage`) doubles `_TintColor`
 /// (0.866, 0.866, 0.866, 0.3176). The factor above 1 whitens the grey pixels.
 const DUST_TINT: f32 = 1.732;
@@ -87,6 +89,7 @@ pub struct VfxSprites {
     pub undead_puff: Handle<Image>,
     pub magic: Handle<Image>,
     pub slime_trail: [Handle<Image>; 2],
+    pub back_flames: [Handle<Image>; 4],
     pub slime_pop: Handle<Image>,
     pub hologram_bg: Handle<Image>,
     pub red_warning: Handle<Image>,
@@ -151,6 +154,10 @@ impl VfxSprites {
             magic: load_opt("biomes/enemies/summon_magic.rgba", images, &explosion_small),
             slime_trail: [1, 2].map(|i| {
                 let path = format!("biomes/enemies/slime_trail_{i}.rgba");
+                load_opt(&path, images, &explosion_small)
+            }),
+            back_flames: [1, 2, 3, 4].map(|i| {
+                let path = format!("biomes/enemies/back_flame_{i}.rgba");
                 load_opt(&path, images, &explosion_small)
             }),
             slime_pop: load_opt("biomes/enemies/slime_pop.rgba", images, &explosion_small),
@@ -623,6 +630,10 @@ pub enum VfxEvent {
     SlimeTrail {
         pos: Vec2,
     },
+    /// `EffectsController.CreateBackgroundFlameParticle`: behind the enemies.
+    BackFlame {
+        pos: Vec2,
+    },
     /// The flash of `EffectsController.CreateSlimeExplosionSmall`.
     SlimePop {
         pos: Vec2,
@@ -742,6 +753,8 @@ pub enum VfxEvent {
         pos: Vec2,
         dir: i32,
         delay: f32,
+        /// Of the brute of Hell.
+        hellish: bool,
     },
     /// `FreezeExplosion` cell puff (`DemolitionSpecialSpread`,
     /// 16×16, 8 frames @ `0.045 s`, `SpriteSM.offset.y = +8`).
@@ -1090,7 +1103,12 @@ pub fn spawn_vfx(
                     },
                 ));
             }
-            VfxEvent::FlameWallPuff { pos, dir, delay } => {
+            VfxEvent::FlameWallPuff {
+                pos,
+                dir,
+                delay,
+                hellish,
+            } => {
                 let idx = ((next_unit(&mut rng) * 3.0) as usize).min(2);
                 let vis = if delay > 0.0 {
                     Visibility::Hidden
@@ -1103,6 +1121,12 @@ pub fn spawn_vfx(
                         rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
                         custom_size: Some(Vec2::splat(32.0)),
                         flip_x: dir < 0,
+                        // `_TintColor` of 1, 0.35, 0.35 instead of 0.5.
+                        color: if hellish {
+                            Color::srgb(2.0, 0.69, 0.69)
+                        } else {
+                            Color::WHITE
+                        },
                         ..default()
                     },
                     Transform::from_xyz(pos.x, pos.y + 6.0, next_z(&mut seq, 1.9)),
@@ -2008,6 +2032,31 @@ pub fn spawn_vfx(
                         delay: 0.0,
                         elapsed: 0.0,
                         vel: Vec2::ZERO,
+                    },
+                    GridSheet { cols: 4 },
+                ));
+            }
+            VfxEvent::BackFlame { pos } => {
+                // `FlameBGParticles1` to `4`: 16×16, 16 frames in the life of the
+                // particle, which rises from rest at 35 px/s².
+                let look = ((next_unit(&mut rng) * 4.0) as usize).min(3);
+                let life = 0.5 + 0.2 * next_unit(&mut rng);
+                commands.spawn((
+                    Sprite {
+                        image: sprites.back_flames[look].clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, Z_BACK_FLAME - Z_VFX)),
+                    AnimatedVfx {
+                        frame_w: 16.0,
+                        frame_h: 16.0,
+                        start_frame: 0,
+                        frames: 16,
+                        frame_time: life / 16.0,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel: Vec2::new(0.0, 35.0 * life / 2.0),
                     },
                     GridSheet { cols: 4 },
                 ));
@@ -3819,5 +3868,29 @@ mod tests {
             grid_puffs >= 3,
             "arcing plumes should trail 4x4 PlumePuffAnim clouds, got {grid_puffs}"
         );
+    }
+
+    #[test]
+    fn the_flame_of_a_soul_burns_behind_it_and_rises_slowly() {
+        let mut app = App::new();
+        app.add_message::<VfxEvent>();
+        app.insert_resource(test_sprites());
+        app.add_systems(Update, spawn_vfx);
+        let pos = Vec2::new(40.0, 50.0);
+        app.world_mut()
+            .resource_mut::<Messages<VfxEvent>>()
+            .write(VfxEvent::BackFlame { pos });
+        app.update();
+
+        let mut flames = app.world_mut().query::<(&Transform, &AnimatedVfx)>();
+        let (tf, flame) = flames.single(app.world()).expect("one flame");
+        assert_eq!(tf.translation.truncate(), pos);
+        assert!(tf.translation.z < crate::doodads::Z_ENEMY - 0.3);
+        assert!(tf.translation.z > crate::doodads::Z_DOODAD + 1.0);
+        let life = flame.frame_time * flame.frames as f32;
+        assert!((0.5..=0.7).contains(&life), "life {life}");
+        // An acceleration of 35 px/s² from rest.
+        let rise = flame.vel.y * life;
+        assert!((4.0..=9.0).contains(&rise), "rise {rise}");
     }
 }

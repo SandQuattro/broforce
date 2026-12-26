@@ -30,8 +30,8 @@ use crate::terrain::TerrainGrid;
 use crate::vfx::{VfxEvent, Z_VFX, emit_vfx};
 
 use super::super::{
-    BroEntityEnv, Flee, FreezePulse, MAX_DT, Player, PlayerFeedback, PlayerLife, SPRITE_OFFSET_Y,
-    emit_missile_hit, emit_panic,
+    BroEntityEnv, EnemyExplosion, Flee, FreezePulse, MAX_DT, Player, PlayerFeedback, PlayerLife,
+    SPRITE_OFFSET_Y, emit_missile_hit, emit_panic,
 };
 use super::{damage_ground_range, damage_single_cell, demolition_bro, spawn_strike};
 
@@ -114,6 +114,8 @@ pub struct FlameWallParams {
     pub damage_shots: bool,
     pub burn_ground: bool,
     pub block_damage: i32,
+    /// Of an enemy: it hurts the hero, too.
+    pub hostile: bool,
 }
 
 /// `flameWallExplosion` prefab (`EllenRipbro.flameWavePrefab`).
@@ -128,6 +130,7 @@ pub const RIPBRO_WALL: FlameWallParams = FlameWallParams {
     damage_shots: true,
     burn_ground: true,
     block_damage: 2,
+    hostile: false,
 };
 
 /// Small liftoff flame wall shared by DoubleBroSeven (`id = 25`) and
@@ -143,7 +146,22 @@ pub const LIFTOFF_WALL_SMALL: FlameWallParams = FlameWallParams {
     damage_shots: false,
     burn_ground: false,
     block_damage: 0,
+    hostile: false,
 };
+
+/// `MookHellBigGuy.flameWavePrefab`.
+pub const HELL_WALL: FlameWallParams = FlameWallParams {
+    max_rows: 2,
+    total: 20,
+    rate: 0.14,
+    damage_shots: false,
+    burn_ground: false,
+    hostile: true,
+    ..RIPBRO_WALL
+};
+
+/// The strikes of [`HELL_WALL`], which spare the brutes.
+pub const HELL_FLAME: &str = "hell_flame";
 
 /// `DemolitionBroBombExplosion` prefab (`BombermanStyleExplosion.cs`,
 /// `DemolitionBroBomb.explosionPrefab`).
@@ -158,6 +176,7 @@ pub const BOMBERMAN_CROSS: FlameWallParams = FlameWallParams {
     damage_shots: true,
     burn_ground: false,
     block_damage: 3,
+    hostile: false,
 };
 
 /// `FreezeExplosion` prefab (`FlashBangExplosion.cs`,
@@ -173,6 +192,7 @@ pub const FREEZE_CLOUD: FlameWallParams = FlameWallParams {
     damage_shots: false,
     burn_ground: false,
     block_damage: 0,
+    hostile: false,
 };
 
 /// `HolyWaterExplosion` prefab (`HolyWaterExplosion.cs`,
@@ -188,6 +208,7 @@ pub const HOLY_WATER: FlameWallParams = FlameWallParams {
     damage_shots: false,
     burn_ground: false,
     block_damage: 0,
+    hostile: false,
 };
 
 /// `MatildaTargettingWallWave` prefab (`MatildaTargettingWave.cs`,
@@ -203,6 +224,7 @@ pub const MATILDA_WAVE: FlameWallParams = FlameWallParams {
     damage_shots: false,
     burn_ground: false,
     block_damage: 0,
+    hostile: false,
 };
 
 /// Allowed horizontal flood direction (`DirectionEnum`).
@@ -237,6 +259,8 @@ pub struct FlameWallExplosion {
     used: Vec<bool>,
     active: Vec<FloodPoint>,
     burn_blocks: Vec<(i32, i32)>,
+    /// New cells of a hostile wall.
+    scorched: Vec<Vec2>,
     persistent: Vec<(i32, i32)>,
     puddle_visuals: Vec<((i32, i32), Entity)>,
     marked_units: Vec<Entity>,
@@ -278,6 +302,7 @@ pub fn spawn_flame_wall(
                 used: Vec::new(),
                 active: Vec::new(),
                 burn_blocks: Vec::new(),
+                scorched: Vec::new(),
                 persistent: Vec::new(),
                 puddle_visuals: Vec::new(),
                 marked_units: Vec::new(),
@@ -442,9 +467,15 @@ fn apply_cell_effect(
     match wall.params.effect {
         FloodEffect::Fire => {
             // Unit fire damage + doodad/cage damage in radius 12 (`FlameWallExplosion.cs:374, 396`).
+            let tag = if wall.params.hostile {
+                wall.scorched.push(center);
+                HELL_FLAME
+            } else {
+                "flame_wall"
+            };
             spawn_strike(
                 commands,
-                "flame_wall",
+                tag,
                 center,
                 Vec2::splat(UNIT_HIT_RADIUS),
                 wall.params.damage,
@@ -498,6 +529,7 @@ fn apply_cell_effect(
                     pos: Vec2::new(center.x, center.y - 4.0),
                     dir: dir_col,
                     delay,
+                    hellish: wall.params.hostile,
                 },
             );
         }
@@ -1091,7 +1123,9 @@ fn run_points(
     if spawned_any {
         match wall.params.effect {
             FloodEffect::Fire => {
-                emit_sfx(&mut fb.sfx, Sfx::Flame);
+                if !wall.params.hostile || wall.elapsed == 0.0 {
+                    emit_sfx(&mut fb.sfx, Sfx::Flame);
+                }
                 if let Some(sh) = fb.shake.as_deref_mut() {
                     sh.add(STEP_SHAKE);
                 }
@@ -1137,8 +1171,25 @@ fn flush_burn_blocks(
     }
 }
 
+/// `Map.HitUnits` with a range of 12 from the middle of a cell.
+fn scorch_hero(
+    enemy_booms: &mut Option<MessageWriter<EnemyExplosion>>,
+    wall: &mut FlameWallExplosion,
+) {
+    for cell in wall.scorched.drain(..) {
+        if let Some(booms) = enemy_booms {
+            booms.write(EnemyExplosion {
+                pos: cell - Vec2::new(0.0, 5.0),
+                radius: UNIT_HIT_RADIUS,
+                damage: wall.params.damage,
+            });
+        }
+    }
+}
+
 fn flame_wall_owned_by(params: &FlameWallParams, active_bro_id: usize) -> bool {
     match params.effect {
+        _ if params.hostile => true,
         FloodEffect::Fire if params.burn_ground => active_bro_id == 18,
         FloodEffect::Fire => matches!(active_bro_id, 25 | 27),
         FloodEffect::Blast | FloodEffect::Freeze => active_bro_id == 36,
@@ -1155,6 +1206,7 @@ pub fn update_flame_walls(
     mut grid: ResMut<TerrainGrid>,
     mut env: BroEntityEnv,
     mut freezes: Option<MessageWriter<FreezePulse>>,
+    mut enemy_booms: Option<MessageWriter<EnemyExplosion>>,
     mut matilda_rng: Local<u32>,
     mut walls: Query<(Entity, &mut FlameWallExplosion)>,
     mut matilda_targets: Query<
@@ -1385,6 +1437,7 @@ pub fn update_flame_walls(
                 );
             }
             flush_burn_blocks(&mut commands, &mut grid, fb, &mut wall);
+            scorch_hero(&mut enemy_booms, &mut wall);
             let done = if is_holy {
                 wall.elapsed > wall.max_time
                     || (wall.active.is_empty() && wall.persistent.is_empty())
@@ -1443,6 +1496,7 @@ pub fn update_flame_walls(
             }
         }
         flush_burn_blocks(&mut commands, &mut grid, fb, &mut wall);
+        scorch_hero(&mut enemy_booms, &mut wall);
         let done = if is_holy {
             wall.elapsed > wall.max_time || (wall.active.is_empty() && wall.persistent.is_empty())
         } else {

@@ -36,7 +36,11 @@ fn crypt() -> App {
 
 /// A boomer `dx` px from the hero who walks to `side`.
 fn boomer(app: &mut App, dx: f32, side: f32) -> Entity {
-    let (sprites, kind) = (DoodadSprites::default(), MookKind::HellBoomer);
+    boomer_of(app, MookKind::HellBoomer, dx, side)
+}
+
+fn boomer_of(app: &mut App, kind: MookKind, dx: f32, side: f32) -> Entity {
+    let sprites = DoodadSprites::default();
     let feet = Vec2::new(player_state(app).0.x + dx, FLOOR);
     let world = app.world_mut();
     let commands = &mut world.commands();
@@ -249,6 +253,62 @@ fn a_dead_boomer_swells_and_bursts_into_bombers_and_maggots() {
     assert_eq!(speeds, [-200, 0, 200]);
     assert_eq!(count::<Maggot>(&mut app), 16);
     assert_eq!(count::<Bursting>(&mut app), 0);
+}
+
+/// `SoulCatcherAI.GetInput`, `warningTime` of 0.4 s, `explosionRange` of 32, and
+/// `MookHellSoulCatcher.SpawnMooksOnDeath`.
+#[test]
+fn a_soul_catcher_bursts_into_souls_at_the_sight_of_the_hero() {
+    let mut app = crypt();
+    let kind = MookKind::SoulCatcher;
+    boomer_of(&mut app, kind, 60.0, 1.0);
+    assert!(blast(&mut app, 1.9).is_none(), "he looks away");
+    boomer_of(&mut app, kind, 200.0, -1.0);
+    step_app(&mut app, PlayerInput::default());
+    let body = body(&mut app);
+    let place = app.world().get::<Transform>(body).unwrap().translation.x;
+
+    let (time, blast) = blast(&mut app, 2.0).unwrap();
+    assert!((0.3..0.5).contains(&time), "{time}");
+    assert_eq!((blast.radius, blast.damage), (24.5, 9));
+    assert!((blast.pos - Vec2::new(place, FLOOR)).length() < 1.0);
+    step_app(&mut app, PlayerInput::default());
+    let world = app.world_mut();
+    let mut thrown = world.query_filtered::<(&MookExtra, &Mook), With<ThrownMook>>();
+    let mut speeds: Vec<i32> = thrown
+        .iter(world)
+        .map(|(ex, mook)| {
+            assert_eq!(ex.kind, MookKind::LostSoul);
+            mook.vel.x as i32
+        })
+        .collect();
+    speeds.sort();
+    assert_eq!(speeds, [-200, -100, 0, 100, 200]);
+    assert_eq!(count::<Maggot>(&mut app), 16);
+    assert_eq!(count::<Vomit>(&mut app), 0);
+}
+
+/// `MookHellBoomer.CreateGibEffects`: `CreateGibs` of a crushed one and twice
+/// that of one who falls apart.
+#[test]
+fn the_burst_throws_three_sets_of_parts() {
+    let mut app = crypt();
+    app.add_message::<VfxEvent>();
+    boomer(&mut app, 100.0, 1.0);
+    let mut cursor = app
+        .world()
+        .resource::<Messages<VfxEvent>>()
+        .get_cursor_current();
+    strike(&mut app, 26);
+    blast(&mut app, 2.0).unwrap();
+    let mut sets = vec![];
+    for event in cursor.read(app.world().resource::<Messages<VfxEvent>>()) {
+        if let VfxEvent::Gibs { crushed, .. } = event {
+            sets.push(*crushed);
+        }
+    }
+    sets.sort();
+    assert_eq!(sets, [false, false, true]);
 }
 
 /// `gibThreshold` of −25.
