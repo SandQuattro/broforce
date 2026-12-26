@@ -12,6 +12,7 @@ use crate::assets::HudSprites;
 use crate::doodads::Cage;
 use crate::parallax::{ParallaxCamera, VIEW_HALF_WIDTH};
 use crate::player::{Player, PlayerLife, PlayerMelee};
+use crate::triggers::TriggerRuntime;
 
 #[derive(Component)]
 pub struct HudAvatar;
@@ -30,6 +31,19 @@ pub struct HudRescueIndicator;
 #[derive(Component)]
 pub struct HudRescueArrow;
 
+/// Parent of the whole HUD (`HeroController.DisableHud` hides it).
+#[derive(Component)]
+pub struct HudRoot;
+
+/// Black bar of the `LetterBoxController`: 1 at the top, -1 at the bottom.
+#[derive(Component)]
+pub struct LetterBoxBar(f32);
+
+/// `fullLetterBoxWidth` over the 196 units its camera is high.
+const LETTERBOX_SHARE: f32 = 40.0 / 196.0;
+/// Above the HUD, below the cutscene overlays.
+const Z_LETTERBOX: f32 = 560.0;
+
 /// Gameplay half-height / original `UICamera` orthographicSize (128).
 const K: f32 = 130.052_08 / 128.0;
 
@@ -39,7 +53,9 @@ pub fn spawn_hud(
     sprites: &HudSprites,
     special_ammo: usize,
 ) {
-    commands.entity(camera).with_children(|parent| {
+    let root = (HudRoot, Transform::default(), Visibility::default());
+    let root = commands.spawn((root, ChildOf(camera))).id();
+    commands.entity(root).with_children(|parent| {
         // Portrait (avatar_rambo frame 0): SpriteSM centre is
         // (-207.42, -96) relative to the UI camera centre, 32.1x64.1.
         parent.spawn((
@@ -142,6 +158,49 @@ pub fn spawn_hud(
 
 /// Keeps the six HUD ammo pips in sync with the active hero's remaining
 /// `SpecialAmmo` (`PlayerHUD.SetGrenades`).
+/// Shows the black bars of the scripted camera and hides the HUD behind them.
+pub fn update_letterbox(
+    mut commands: Commands,
+    triggers: Res<TriggerRuntime>,
+    camera: Query<(Entity, &Projection), With<ParallaxCamera>>,
+    mut bars: Query<(Entity, &LetterBoxBar, &mut Transform, &mut Sprite)>,
+    mut hud: Query<&mut Visibility, With<HudRoot>>,
+) {
+    let shown = if triggers.hud_hidden {
+        Visibility::Hidden
+    } else {
+        Visibility::Inherited
+    };
+    for mut vis in &mut hud {
+        vis.set_if_neq(shown);
+    }
+    let amount = triggers.letterbox.amount();
+    if amount <= 0.0 {
+        for (bar, ..) in &bars {
+            commands.entity(bar).despawn();
+        }
+        return;
+    }
+    let Ok((camera, Projection::Orthographic(view))) = camera.single() else {
+        return;
+    };
+    if bars.is_empty() {
+        for side in [1.0, -1.0] {
+            commands.spawn((
+                LetterBoxBar(side),
+                Sprite::from_color(Color::BLACK, Vec2::ZERO),
+                Transform::from_xyz(0.0, 0.0, Z_LETTERBOX),
+                ChildOf(camera),
+            ));
+        }
+    }
+    let height = view.area.height() * LETTERBOX_SHARE * amount;
+    for (_, bar, mut tf, mut sprite) in &mut bars {
+        sprite.custom_size = Some(Vec2::new(view.area.width(), height));
+        tf.translation.y = bar.0 * (view.area.height() - height) * 0.5;
+    }
+}
+
 pub fn update_hud_pips(player: Query<&Player>, mut pips: Query<(&HudGrenadePip, &mut Visibility)>) {
     let Ok(player) = player.single() else {
         return;
@@ -436,5 +495,53 @@ mod tests {
             .single(app.world())
             .unwrap();
         assert_eq!(*vis, Visibility::Hidden);
+    }
+
+    #[test]
+    fn letterbox_covers_the_edges_and_hides_the_hud() {
+        use crate::triggers::LetterBox;
+        let mut app = App::new();
+        let mut triggers = TriggerRuntime::default();
+        triggers.letterbox = LetterBox::at(0.5);
+        triggers.hud_hidden = true;
+        app.insert_resource(triggers);
+        app.add_systems(Update, update_letterbox);
+        let mut projection = OrthographicProjection::default_2d();
+        projection.area = Rect::from_center_half_size(Vec2::ZERO, Vec2::new(227.0, 127.4));
+        let camera = (ParallaxCamera, Projection::Orthographic(projection));
+        app.world_mut().spawn(camera);
+        let hud = app.world_mut().spawn((HudRoot, Visibility::Inherited)).id();
+        app.update();
+        app.update();
+        let mut q = app
+            .world_mut()
+            .query_filtered::<(&Transform, &Sprite), With<LetterBoxBar>>();
+        let mut edges: Vec<f32> = q
+            .iter(app.world())
+            .map(|(tf, sprite)| {
+                let half = sprite.custom_size.unwrap().y * 0.5;
+                tf.translation.y - half * tf.translation.y.signum()
+            })
+            .collect();
+        edges.sort_by(f32::total_cmp);
+        // Half of 40 of the 196 units of the `LetterBoxController` camera.
+        assert_eq!(edges.len(), 2);
+        assert!(
+            (edges[1] - 127.4 * (1.0 - 40.0 / 196.0)).abs() < 0.01,
+            "{edges:?}"
+        );
+        assert_eq!(edges[0], -edges[1]);
+        assert_eq!(
+            app.world().get::<Visibility>(hud),
+            Some(&Visibility::Hidden)
+        );
+
+        *app.world_mut().resource_mut::<TriggerRuntime>() = TriggerRuntime::default();
+        app.update();
+        assert_eq!(q.iter(app.world()).count(), 0);
+        assert_eq!(
+            app.world().get::<Visibility>(hud),
+            Some(&Visibility::Inherited)
+        );
     }
 }

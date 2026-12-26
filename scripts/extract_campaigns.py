@@ -610,14 +610,20 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
                     f"ACTION Bombardment {delay} {a['col']} {a['row']} {rep} {fb} {a.get('damage', 0)}"
                 )
             elif t == "CameraMove":
-                dur = a["times"][0] if a.get("times") else max(1.0, a.get("time", 1.5))
+                assert not a["rail"], "rail cameras follow the heroes and are not ported"
+                legs = "".join(f" {c} {r} {t}" for (c, r), t in zip(a["pos_list"], a["times"]))
+                bars = a["letterbox_amount"] if a["letterbox"] else "-"
                 lines.append(
-                    f"ACTION CameraMove {delay} {a['col']} {a['row']} {a.get('zoom', 1.0)} {dur}"
+                    f"ACTION CameraMove {delay} {a['col']} {a['row']} {a['zoom']} {a['time']} "
+                    f"{int(a['hold_players'])} {bars}{legs}"
                 )
             elif t == "LevelEvent":
-                lines.append(
-                    f"ACTION LevelEvent {delay} {a.get('level_action_type', 0)} {a.get('cutscene', 0)}"
-                )
+                arg = a.get("cutscene", 0)
+                if a.get("level_action_type") == 5:  # DeactivateTrigger
+                    # `parse_level` keeps triggers of these types only.
+                    kept = [x["name"] for x in lvl["triggers"] if x["type"] in ("Area", "OnScreen", "Time")]
+                    arg = kept.index(a["trigger_name"])
+                lines.append(f"ACTION LevelEvent {delay} {a.get('level_action_type', 0)} {arg}")
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text("\n".join(lines) + "\n")

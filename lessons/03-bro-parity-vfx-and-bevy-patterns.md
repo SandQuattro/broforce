@@ -40,6 +40,14 @@ Original Broforce feels explosive because **every single destroyed or collapsing
   - Keep `MAX_DEBRIS` generous (`1200`, not `260`) so multi-tile craters and cascading bridge collapses never choke out particles.
   - Fade debris alpha via `sprite.color.set_alpha(fade)` — overwriting `sprite.color = Color::srgba(1.0, 1.0, 1.0, fade)` wipes custom RGB spark/ember tints on frame 1!
 
+### Boss cutscenes (`src/boss_cutscene.rs`)
+
+- **Extract the scene, do not redraw it.** One generic player for node trees and curves covers all 13 cutscenes; a new one needs only its `CutsceneName` in `scripts/extract_boss_cutscenes.py`.
+- **The clip never ends (`IntroCutsceneController`):** its speed falls from 1 to 0 in the last half second before `FadeoutFrame`. Scrolling flags, letterbox strips, and animated cells run on their own clock and go on.
+- **3D titles (`Text3D`):** they are meshes on layer 11 in front of a perspective camera of their own. The extractor bakes each title for its final pose, and the game only moves and scales the picture. The second line of a subtitle is a child of the first line, so its stage is the nearest ancestor that is not a title.
+- **A card can stay up for minutes.** Every timer that runs under it is a bug: check that a system returns early while `CutsceneState.active`, or give it `run_if(no_boss_card)`.
+- **Cells of one sheet:** a sprite `rect` that ends exactly on the border of a cell can show a line of the neighbour cell. Shrink it by a fraction of a pixel.
+
 ## 4. Bevy 0.20 ECS Traps & Clean Patterns
 
 - **16-parameter system limit:** Bevy systems fail `.chain()` trait bounds with a huge error as soon as a system reaches 17 parameters. Group resources into a `#[derive(SystemParam)]` struct (e.g. `BoondockEnv<'w>`) or merge disjoint queries (`grid_waves` in `update_grenades`).

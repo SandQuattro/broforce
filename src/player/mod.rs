@@ -1664,7 +1664,7 @@ pub fn follow_camera(
     // scripted `CameraMove` triggers, or otherwise the hero's feet position.
     let feet = triggers
         .as_deref()
-        .and_then(|tr| tr.camera_override.as_ref().map(|c| c.target))
+        .and_then(|tr| tr.camera_override.as_ref().map(|c| c.target()))
         .or_else(|| remote_q.iter().next().map(|tf| tf.translation.truncate()))
         .unwrap_or_else(|| {
             let raw = player_tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);

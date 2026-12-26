@@ -288,11 +288,19 @@ pub enum TriggerActionDef {
         col: i32,
         row: i32,
         zoom: f32,
+        /// Seconds of the way to (`col`, `row`).
         duration: f32,
+        /// `holdPlayersInCutscene`: the heroes neither move nor get hurt.
+        hold: bool,
+        /// Height of the black bars, 0 removes them; `None` leaves them alone.
+        letterbox: Option<f32>,
+        /// Further targets: column, row, seconds.
+        legs: Vec<(i32, i32, f32)>,
     },
     LevelEvent {
         delay: f32,
         action_type: i32,
+        /// `CutsceneName`, or the index of the trigger to deactivate.
         cutscene: i32,
     },
 }
@@ -678,6 +686,16 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                         row: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
                         zoom: parts.next().and_then(|v| v.parse().ok()).unwrap_or(1.0),
                         duration: parts.next().and_then(|v| v.parse().ok()).unwrap_or(1.5),
+                        hold: parts.next() == Some("1"),
+                        letterbox: parts.next().and_then(|v| v.parse().ok()),
+                        legs: std::iter::from_fn(|| {
+                            Some((
+                                parts.next()?.parse().ok()?,
+                                parts.next()?.parse().ok()?,
+                                parts.next()?.parse().ok()?,
+                            ))
+                        })
+                        .collect(),
                     }),
                     "LevelEvent" => Some(TriggerActionDef::LevelEvent {
                         delay,
@@ -711,6 +729,36 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn camera_move_parses_its_legs() {
+        let action = |line: &str| {
+            let text = format!(
+                "1 1\nSPAWN 0 0\n.\n.\nRAWFG\n00\nRAWBG\n00\nTRIGGER Area 0 0 0 0 1\n{line}\n"
+            );
+            parse_level(&text).unwrap().triggers[0].actions[0].clone()
+        };
+        assert_eq!(
+            action("ACTION CameraMove 0.5 226 19 0.8 1.0 1 0.6 226 19 1.6 226 25 0.8"),
+            TriggerActionDef::CameraMove {
+                delay: 0.5,
+                col: 226,
+                row: 19,
+                zoom: 0.8,
+                duration: 1.0,
+                hold: true,
+                letterbox: Some(0.6),
+                legs: vec![(226, 19, 1.6), (226, 25, 0.8)],
+            }
+        );
+        let TriggerActionDef::CameraMove {
+            hold, letterbox, ..
+        } = action("ACTION CameraMove 0 95 16 1.0 2.0 0 - 95 20 4.0")
+        else {
+            unreachable!()
+        };
+        assert_eq!((hold, letterbox), (false, None));
+    }
 
     #[test]
     fn all_four_wm_intro_missions_parse_with_triggers_and_spawn() {

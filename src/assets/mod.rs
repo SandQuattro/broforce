@@ -5,6 +5,8 @@
 //! Raw sprites are stored as `BRGA`: 4-byte magic, little-endian u32 width,
 //! little-endian u32 height, then top-down RGBA8 pixels.
 
+#[allow(clippy::approx_constant)]
+pub mod boss_cutscenes;
 #[allow(dead_code)]
 pub mod bro_audio;
 #[allow(dead_code)]
