@@ -126,9 +126,16 @@ pub(crate) fn consume_punch_hit(ctx: &mut BroCtx, params: &PunchParams) {
     }
 }
 
-/// Advances the punch frame clock, holds (FL1 +0.0334, FL3 +0.0334, FL5 +0.1002),
-/// spawns the FL3 strike box and wall hit, and handles follow-up restart at FL1.
+/// Steps the punch: spawns the FL3 strike box and wall hit.
 pub(crate) fn tick_punch(ctx: &mut BroCtx, params: &PunchParams) {
+    if advance_punch(ctx, params) {
+        strike(ctx, params);
+    }
+}
+
+/// Advances the punch frame clock, holds (FL1 +0.0334, FL3 +0.0334, FL5 +0.1002),
+/// and handles follow-up restart at FL1. `true`: the punch strikes now.
+pub(crate) fn advance_punch(ctx: &mut BroCtx, params: &PunchParams) -> bool {
     let dir = ctx.player.facing;
 
     // Consume any enemy hit reported by the previous frame's `"punch"` StrikeBox.
@@ -137,10 +144,10 @@ pub(crate) fn tick_punch(ctx: &mut BroCtx, params: &PunchParams) {
     let next_target = find_nearest_target_x(ctx);
     let (should_strike, emit_jet_flame) = {
         let Some(b) = ctx.fb.buffs.as_deref_mut() else {
-            return;
+            return false;
         };
         if !b.punch.active {
-            return;
+            return false;
         }
         let mut strike = false;
         b.punch.counter += ctx.t;
@@ -211,41 +218,45 @@ pub(crate) fn tick_punch(ctx: &mut BroCtx, params: &PunchParams) {
         );
     }
 
-    if should_strike {
-        let center = ctx.pos + Vec2::new(13.0 * dir, 8.0);
-        spawn_strike(
-            ctx.commands,
-            "punch",
-            center,
-            Vec2::new(6.0, 12.0),
-            params.damage,
-            1,
-            Vec2::new(params.force.x * dir, params.force.y),
-        );
-        emit_sfx(&mut ctx.fb.sfx, Sfx::Melee);
+    should_strike
+}
+
+/// `BroBase.PerformPunchAttack`.
+pub(crate) fn strike(ctx: &mut BroCtx, params: &PunchParams) {
+    let dir = ctx.player.facing;
+    let center = ctx.pos + Vec2::new(13.0 * dir, 8.0);
+    spawn_strike(
+        ctx.commands,
+        "punch",
+        center,
+        Vec2::new(6.0, 12.0),
+        params.damage,
+        1,
+        Vec2::new(params.force.x * dir, params.force.y),
+    );
+    emit_sfx(&mut ctx.fb.sfx, Sfx::Melee);
+    if let Some(b) = ctx.fb.buffs.as_deref_mut() {
+        b.punch.target_x = None;
+    }
+    let terrain_dmg = if params.jetpack { 10 } else { 2 };
+    let hit_wall = strike_wall(
+        ctx.commands,
+        ctx.grid,
+        ctx.fb,
+        ctx.pos + Vec2::new(-dir * 4.0, 4.0),
+        ctx.pos + Vec2::new(dir * 16.0, 4.0),
+        terrain_dmg,
+    );
+    if hit_wall {
         if let Some(b) = ctx.fb.buffs.as_deref_mut() {
-            b.punch.target_x = None;
-        }
-        let terrain_dmg = if params.jetpack { 10 } else { 2 };
-        let hit_wall = strike_wall(
-            ctx.commands,
-            ctx.grid,
-            ctx.fb,
-            ctx.pos + Vec2::new(-dir * 4.0, 4.0),
-            ctx.pos + Vec2::new(dir * 16.0, 4.0),
-            terrain_dmg,
-        );
-        if hit_wall {
-            if let Some(b) = ctx.fb.buffs.as_deref_mut() {
-                b.punch.hit = true;
-                if params.jetpack {
-                    b.punch.jet_blast_x = -90.0 * dir;
-                }
-            }
+            b.punch.hit = true;
             if params.jetpack {
-                ctx.player.vel.y += 80.0;
-                ctx.player.grounded = false;
+                b.punch.jet_blast_x = -90.0 * dir;
             }
+        }
+        if params.jetpack {
+            ctx.player.vel.y += 80.0;
+            ctx.player.grounded = false;
         }
     }
 }

@@ -263,6 +263,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         SachelPackSticky {
             stuck_unit: None,
             stuck_local_offset: Vec2::ZERO,
+            stick_to_dead: false,
             sticky_to_units: !stuck_any,
             stuck_left,
             stuck_right,

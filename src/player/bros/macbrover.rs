@@ -24,7 +24,7 @@
 
 use bevy::prelude::*;
 
-use crate::assets::bro_defs::BroDef;
+use crate::assets::bro_defs::{BroDef, ProjectileDef};
 use crate::audio::Sfx;
 use crate::doodads::FirePatch;
 use crate::input::PlayerInput;
@@ -88,6 +88,8 @@ pub struct SachelPackSticky {
     pub stuck_unit: Option<Entity>,
     /// Offset from the stuck Mook's Transform center (`x` is stored in facing-local space).
     pub stuck_local_offset: Vec2,
+    /// `SachelPack.stickToDeadUnit`: it stays on the body of a thrown mook.
+    pub stick_to_dead: bool,
     /// True until first terrain stick/bounce (`SachelPack.stickyToUnits`).
     pub sticky_to_units: bool,
     pub stuck_left: bool,
@@ -98,6 +100,20 @@ pub struct SachelPackSticky {
 }
 
 impl SachelPackSticky {
+    pub(crate) fn free(stick: SpawnStick) -> Self {
+        Self {
+            stuck_unit: None,
+            stuck_local_offset: Vec2::ZERO,
+            stick_to_dead: false,
+            sticky_to_units: !stick.any(),
+            stuck_left: stick.stuck_left,
+            stuck_right: stick.stuck_right,
+            stuck_up: stick.stuck_up,
+            height_off_ground: DYNAMITE_HEIGHT_OFF_GROUND,
+            spark_timer: 0.05,
+        }
+    }
+
     pub fn is_wall_stuck(&self) -> bool {
         self.stuck_left || self.stuck_right || self.stuck_up
     }
@@ -120,6 +136,7 @@ impl TurkeyLure {
 }
 
 /// Outcome of `SachelPack.CheckSpawnPoint()` wall/ceiling proximity sticking.
+#[derive(Clone, Copy, Default)]
 pub(crate) struct SpawnStick {
     pub(crate) stuck_left: bool,
     pub(crate) stuck_right: bool,
@@ -201,6 +218,83 @@ fn turkey_rotation(vel: Vec2) -> Quat {
     }
 }
 
+fn dynamite(def: &BroDef) -> ProjectileDef {
+    ProjectileDef {
+        life: DYNAMITE_LIFE,
+        explode_range: DYNAMITE_RANGE,
+        damage: DYNAMITE_DAMAGE,
+        gravity: SACHEL_GRAVITY,
+        bounce_x: BOUNCE_X,
+        bounce_y: BOUNCE_Y,
+        friction: FRICTION_X,
+        ..def.projectile
+    }
+}
+
+pub(crate) fn spawn_sachel(
+    commands: &mut Commands,
+    image: Handle<Image>,
+    def: ProjectileDef,
+    pos: Vec2,
+    vel: Vec2,
+    sticky: SachelPackSticky,
+) {
+    let (rot, flip_x) = sachel_rotation(vel);
+    commands.spawn((
+        Bullet {
+            vel,
+            life: def.life,
+            anim_time: 0.0,
+            def,
+            pierce_left: 1,
+            hit_cooldown: 0.0,
+        },
+        sticky,
+        Sprite {
+            image,
+            rect: Some(Rect::new(0.0, 0.0, def.frame_w, def.frame_h)),
+            custom_size: Some(Vec2::new(def.draw_w, def.draw_h)),
+            flip_x,
+            ..default()
+        },
+        Transform {
+            translation: pos.extend(Z_BULLET),
+            rotation: rot,
+            ..default()
+        },
+    ));
+}
+
+/// `ThrowBackMook` of `McBrover` and `BroGummer`: they stick a satchel to the
+/// mook, 10 px above his feet, before they throw him.
+pub(crate) fn stick_to_thrown(
+    commands: &mut Commands,
+    bro: &BroDef,
+    sprites: &PlayerSprites,
+    (mook, center, feet): (Entity, Vec2, Vec2),
+) {
+    let (def, image) = match bro.id {
+        5 => (dynamite(bro), sprites.projectile.clone()),
+        37 => (super::burt_brommer::SATCHEL, Some(sprites.grenade.clone())),
+        _ => return,
+    };
+    let at = feet + Vec2::new(0.0, 10.0);
+    let sticky = SachelPackSticky {
+        stuck_unit: Some(mook),
+        stuck_local_offset: at - center,
+        stick_to_dead: true,
+        ..SachelPackSticky::free(SpawnStick::default())
+    };
+    spawn_sachel(
+        commands,
+        image.unwrap_or_default(),
+        def,
+        at,
+        Vec2::ZERO,
+        sticky,
+    );
+}
+
 /// `McBrover.UseFire` / `FireWeapon`: throws a sticky `SachelPack` dynamite charge.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn fire_dynamite(
@@ -228,48 +322,14 @@ pub(crate) fn fire_dynamite(
     };
 
     let stick = check_spawn_stick(grid, &mut spawn_pos, &mut vel, DYNAMITE_HEIGHT_OFF_GROUND);
-    let mut pdef = def.projectile;
-    pdef.life = DYNAMITE_LIFE;
-    pdef.explode_range = DYNAMITE_RANGE;
-    pdef.damage = DYNAMITE_DAMAGE;
-    pdef.gravity = SACHEL_GRAVITY;
-    pdef.bounce_x = BOUNCE_X;
-    pdef.bounce_y = BOUNCE_Y;
-    pdef.friction = FRICTION_X;
-
-    let (rot, flip_x) = sachel_rotation(vel);
-    commands.spawn((
-        Bullet {
-            vel,
-            life: DYNAMITE_LIFE,
-            anim_time: 0.0,
-            def: pdef,
-            pierce_left: 1,
-            hit_cooldown: 0.0,
-        },
-        SachelPackSticky {
-            stuck_unit: None,
-            stuck_local_offset: Vec2::ZERO,
-            sticky_to_units: !stick.any(),
-            stuck_left: stick.stuck_left,
-            stuck_right: stick.stuck_right,
-            stuck_up: stick.stuck_up,
-            height_off_ground: DYNAMITE_HEIGHT_OFF_GROUND,
-            spark_timer: 0.05,
-        },
-        Sprite {
-            image: sprites.projectile.clone().unwrap_or_default(),
-            rect: Some(Rect::new(0.0, 0.0, pdef.frame_w, pdef.frame_h)),
-            custom_size: Some(Vec2::new(pdef.draw_w, pdef.draw_h)),
-            flip_x,
-            ..default()
-        },
-        Transform {
-            translation: spawn_pos.extend(Z_BULLET),
-            rotation: rot,
-            ..default()
-        },
-    ));
+    spawn_sachel(
+        commands,
+        sprites.projectile.clone().unwrap_or_default(),
+        dynamite(def),
+        spawn_pos,
+        vel,
+        SachelPackSticky::free(stick),
+    );
 
     emit_sfx(&mut fb.sfx, Sfx::Melee);
     if stick.any() {

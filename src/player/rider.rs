@@ -1,11 +1,16 @@
-//! The skinless mook on the back of the hero (`SkinnedMook.RunJumpOnBack`).
+//! The skinless mook on the back of the hero (`SkinnedMook.RunJumpOnBack`), and
+//! the enemies that the hero throws (`TestVanDammeAnim.ThrowBackMook`).
 
 use super::movement::frame_rect;
 use super::*;
 use crate::doodads::{
     DoodadSprites, MOOK_HALF, Mook, MookExtra, MookGun, MookKind, ThrownMook, back_flying_cell,
-    spawn_mook_corpse,
+    disarm_shield, feet_of, spawn_mook_corpse,
 };
+use crate::hanging::Strung;
+use crate::hell_dog::{Feast, Growing};
+use crate::undead::Rising;
+use crate::warlock::Lifted;
 
 /// `skinnedMookOnMyBack`: how much of every step is left to the hero.
 const LADEN_STEP: f32 = 0.95;
@@ -34,6 +39,8 @@ pub struct Rider {
     pub mook: Option<Entity>,
     /// `heldMook`: the hero holds him in his hands to throw him.
     pub(super) held: bool,
+    /// `nearbyMook`: he stood in front of the hero when the melee began.
+    pub(super) near: Option<Entity>,
     /// Time since the press of the melee button that is still held.
     grip: Option<f32>,
     /// Time since the start of `AnimateThrowingHeldObject`.
@@ -89,24 +96,25 @@ pub(super) fn step_throw(
         return;
     }
     let swings = melee.as_deref().is_some_and(|m| m.timer > 0.0) || bros::melee_running(id, b);
-    if b.rider.mook.is_none() || !swings || !input.melee_held {
-        b.rider.grip = None;
-        return;
-    }
-    if input.melee_just_pressed {
-        b.rider.grip = Some(0.0);
+    if input.melee_just_pressed || !swings || !input.melee_held {
+        b.rider.near = None;
+        b.rider.grip = (swings && input.melee_held).then_some(0.0);
         return;
     }
     let Some(grip) = &mut b.rider.grip else {
         return;
     };
     *grip += t;
-    if *grip > GRIP_TIME {
+    if *grip <= GRIP_TIME {
+        return;
+    }
+    b.rider.grip = None;
+    b.rider.mook = b.rider.mook.or(b.rider.near.take());
+    if b.rider.mook.is_some() {
         bros::cancel_melee(id, b);
         if let Some(m) = melee {
             m.timer = 0.0;
         }
-        b.rider.grip = None;
         b.rider.hold();
     }
 }
@@ -122,8 +130,8 @@ fn throw_velocity(id: usize, player: &Player) -> Vec2 {
     }
 }
 
-/// A mook on the back of the hero. He has no [`Mook`] meanwhile: no attack of
-/// the hero finds him.
+/// A mook on the back or in the hands of the hero. He has no [`Mook`]
+/// meanwhile: no attack of the hero finds him.
 #[derive(Component)]
 pub struct OnBack {
     mook: Mook,
@@ -147,6 +155,47 @@ impl OnBack {
     }
 }
 
+fn take(
+    commands: &mut Commands,
+    guns: &mut Query<&mut Visibility, With<MookGun>>,
+    hero: &Player,
+    (entity, mook, tf): (Entity, &Mook, &Transform),
+) {
+    let back = OnBack {
+        mook: mook.clone(),
+        z: tf.translation.z,
+        killed_by: None,
+        grounded: hero.grounded,
+        since_murmur: 0.0,
+    };
+    let mut unit = commands.entity(entity);
+    unit.remove::<(Mook, ThrownMook, Strung, Feast)>()
+        .insert(back);
+    if let Ok(mut gun) = guns.get_mut(mook.gun) {
+        *gun = Visibility::Hidden;
+    }
+}
+
+/// `Map.GetNearbyMook`: the nearest enemy up to 18 px in front of the hero and
+/// up to 12 px behind his back.
+fn find_near<'a>(
+    hero_feet: Vec2,
+    facing: f32,
+    mooks: impl Iterator<Item = (Entity, &'a Mook, &'a MookExtra, &'a Transform)>,
+) -> Option<Entity> {
+    let from = hero_feet - Vec2::new(12.0 * facing, 0.0);
+    mooks
+        .filter_map(|(entity, mook, extra, tf)| {
+            let gap = feet_of(tf, extra.kind.frame_dims().2) - from;
+            let reached = gap.x * facing >= 0.0 && gap.abs().cmple(Vec2::new(30.0, 12.0)).all();
+            let distance = gap.x.abs() + gap.y.abs();
+            (mook.alive && reached).then_some((distance, entity, extra.kind))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .filter(|(.., kind)| kind.can_be_thrown())
+        .map(|(_, entity, _)| entity)
+}
+
 /// `SkinnedMook.RunJumpOnBack`: a skinless mook jumps on the back of the hero
 /// who faces him, and rides there until he is thrown off or one of them dies.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -156,6 +205,7 @@ pub fn update_rider(
     grid: Res<TerrainGrid>,
     active_bro: Option<Res<ActiveBroDef>>,
     doodad_sprites: Option<Res<DoodadSprites>>,
+    sprites: Res<PlayerSprites>,
     mut fb: PlayerFeedback,
     hero: Query<(
         &Player,
@@ -163,7 +213,10 @@ pub fn update_rider(
         Option<&PlayerIntro>,
         Option<&PlayerLife>,
     )>,
-    mooks: Query<(Entity, &Mook, &MookExtra, &Transform), Without<ThrownMook>>,
+    mooks: Query<
+        (Entity, &Mook, &MookExtra, &Transform, Has<ThrownMook>),
+        (Without<Rising>, Without<Growing>, Without<Lifted>),
+    >,
     mut riders: Query<
         (
             Entity,
@@ -190,10 +243,30 @@ pub fn update_rider(
     let rider = &mut buffs.rider;
     let hero_feet = hero_tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
     let hero_lives = !life.is_some_and(|l| l.dead);
-    let id = active_bro.map_or(0, |a| a.0.id);
+    let id = active_bro.as_ref().map_or(0, |a| a.0.id);
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
-    if rider.mook.is_some_and(|mook| !riders.contains(mook)) {
-        rider.let_go();
+    if let Some(entity) = rider.mook.filter(|&mook| !riders.contains(mook)) {
+        match mooks.get(entity) {
+            Ok((_, mook, _, tf, _)) if rider.held => {
+                take(&mut commands, &mut guns, player, (entity, mook, tf))
+            }
+            _ => rider.let_go(),
+        }
+    }
+    if let (Some(bro), Some(mook), Some(0.0)) = (&active_bro, rider.mook, rider.throw) {
+        let found = mooks.get(mook).map(|(_, _, extra, tf, _)| (extra, tf));
+        let found = found.or_else(|_| riders.get(mook).map(|(_, _, extra, tf, _)| (extra, tf)));
+        if let Ok((extra, tf)) = found {
+            let feet = feet_of(tf, extra.kind.frame_dims().2);
+            let center = tf.translation.truncate();
+            bros::macbrover::stick_to_thrown(&mut commands, &bro.0, &sprites, (mook, center, feet));
+        }
+    }
+    if rider.grip == Some(0.0) && rider.mook.is_none() && id != 29 {
+        let all = mooks
+            .iter()
+            .map(|(e, mook, extra, tf, _)| (e, mook, extra, tf));
+        rider.near = find_near(hero_feet, player.facing, all);
     }
 
     for (entity, mut back, mut extra, mut tf, mut sprite) in &mut riders {
@@ -225,7 +298,10 @@ pub fn update_rider(
         let (offset, cell, side) = if let Some(frame) = in_hands {
             let at = HELD_AT[frame.min(RELEASE_FRAME) - 1];
             let offset = Vec2::new(at.x * dir, at.y * 0.5);
-            (offset, back_flying_cell(at), dir * at.x.signum())
+            let (col, row) = back_flying_cell(at);
+            // `AlienFaceHugger.SetBackFlyingFrame`.
+            let row = row - usize::from(extra.kind == MookKind::AlienFaceHugger);
+            (offset, (col, row), dir * at.x.signum())
         } else {
             let bounce = match player.action {
                 Action::Air if player.vel.y > 50.0 => -1.0,
@@ -257,16 +333,27 @@ pub fn update_rider(
             z = back.z;
             extra.was_grounded = false;
             extra.fall_start_y = feet.y;
-            let mook = Mook {
+            let mut mook = Mook {
                 vel,
                 facing: side,
                 grounded: false,
                 frame: 0,
                 ..back.mook.clone()
             };
+            let at = tf.translation.truncate();
+            if in_hands.is_some() {
+                // `Mook.ThrowMook`.
+                extra.dance = 0.0;
+                if extra.has_shield {
+                    disarm_shield(&mut mook, &mut extra, at, &mut fb.sfx, &mut fb.vfx);
+                }
+                if let Some(canopy) = extra.parachute.take() {
+                    commands.entity(canopy).try_despawn();
+                }
+            }
             let mut freed = commands.entity(entity);
             freed.remove::<OnBack>().insert(mook);
-            if in_hands.is_some() {
+            if in_hands.is_some() && extra.kind != MookKind::AlienFaceHugger {
                 freed.insert(ThrownMook::new(vel));
             }
             if rider.mook == Some(entity) {
@@ -291,26 +378,17 @@ pub fn update_rider(
         return;
     }
     // `Map.GetNearestHero`: in front of him, within 8x16 px.
-    let jumper = mooks.iter().find(|(_, mook, extra, tf)| {
+    let jumper = mooks.iter().find(|(_, mook, extra, tf, thrown)| {
         let gap = hero_feet + Vec2::new(0.0, 6.0 + SPRITE_OFFSET_Y) - tf.translation.truncate();
         extra.kind == MookKind::Skinless
-            && (mook.alive && mook.grounded && mook.stun <= 0.0)
+            && (mook.alive && mook.grounded && mook.stun <= 0.0 && !thrown)
             && mook.facing != player.facing
             && (gap.x >= 0.0) == (mook.facing > 0.0)
             && gap.abs().cmplt(Vec2::new(8.0, 16.0)).all()
     });
-    if let Some((entity, mook, _, tf)) = jumper {
+    if let Some((entity, mook, _, tf, _)) = jumper {
         rider.mook = Some(entity);
-        commands.entity(entity).remove::<Mook>().insert(OnBack {
-            mook: mook.clone(),
-            z: tf.translation.z,
-            killed_by: None,
-            grounded: player.grounded,
-            since_murmur: 0.0,
-        });
-        if let Ok(mut gun) = guns.get_mut(mook.gun) {
-            *gun = Visibility::Hidden;
-        }
+        take(&mut commands, &mut guns, player, (entity, mook, tf));
         emit_sfx(&mut fb.sfx, Sfx::SkinlessGrab);
     }
 }

@@ -787,7 +787,8 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
     }
     st.melee_active = true;
     st.melee_frame = 0;
-    st.melee_counter = 0.0;
+    // `BroBase.StartMeleeCommon`.
+    st.melee_counter = -0.05;
     st.melee_hit = false;
     st.melee_followup = false;
     st.rolling_frames = 0;
@@ -851,6 +852,10 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
                 && (st.melee_frame == 4 || st.melee_frame == 5)
             {
                 st.melee_counter -= MELEE_DASH_HOLD;
+            }
+            if st.melee_frame == 1 {
+                // `BroBase.AnimateMeleeCommon`.
+                st.melee_counter -= 0.0334;
             }
             if st.melee_frame == 3 {
                 st.melee_counter -= MELEE_FL3_HOLD;
