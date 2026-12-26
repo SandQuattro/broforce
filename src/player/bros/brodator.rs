@@ -288,8 +288,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
     if st.fire_delay > 0.0 {
         st.fire_delay = (st.fire_delay - ctx.t).max(0.0);
     }
-    let can_fire =
-        ctx.player.wall_dir == 0 && !ctx.player.using_special && !melee_active && !st.scanning;
+    let can_fire = !ctx.player.using_special && !melee_active && !st.scanning;
     let fire = can_fire && ctx.input.fire_held;
 
     if st.throw_time > 0.0 {

@@ -1707,14 +1707,14 @@ fn indiana_midair_whip_grapples_ceiling_swings_and_launches_on_release() {
         b.whip_hit_point = Vec2::new(anchor_cell.0 as f32 * TILE, anchor_cell.1 as f32 * TILE);
         b.whip_range = 64.0;
     }
+    let held = PlayerInput {
+        fire_held: true,
+        ..Default::default()
+    };
+    step_app(&mut app, held);
+    assert_eq!(buffs(&app).whip_phase, WhipPhase::Attached);
     app.world_mut().resource_mut::<TerrainGrid>().cells[anchor_cell.1][anchor_cell.0] = 0;
-    step_app(
-        &mut app,
-        PlayerInput {
-            fire_held: true,
-            ..Default::default()
-        },
-    );
+    step_app(&mut app, held);
     assert_eq!(
         app.world().resource::<ActiveSpecialBuffs>().whip_phase,
         WhipPhase::Inactive,

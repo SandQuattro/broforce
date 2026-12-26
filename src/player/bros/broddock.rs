@@ -278,8 +278,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         .buffs
         .as_deref()
         .is_some_and(|b| b.broddock.special_frame.is_some());
-    let can_fire =
-        ctx.player.wall_dir == 0 && !ctx.player.using_special && !special_busy && !kick_busy;
+    let can_fire = !ctx.player.using_special && !special_busy && !kick_busy;
 
     let fire_held = can_fire && ctx.input.fire_held;
     let fire_pressed =

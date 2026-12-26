@@ -196,7 +196,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
     let busy = ctx.fb.buffs.as_deref().is_some_and(|b| {
         b.punch.active || b.bro_max.throw_frame.is_some() || b.bro_max.grab_frame.is_some()
     });
-    let can_fire = ctx.player.wall_dir == 0 && !ctx.player.using_special && !busy;
+    let can_fire = !ctx.player.using_special && !busy;
     let fire = can_fire && ctx.input.fire_held;
     let fire_rate = if ctx.def.fire_rate > 0.0 {
         ctx.def.fire_rate

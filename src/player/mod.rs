@@ -45,6 +45,10 @@ const RUN_REVERSE_ACCEL: f32 = 286.0; // speed * 2.6
 const GROUND_FRICTION: f32 = 25.0;
 const GRAVITY: f32 = 1100.0;
 const WALL_DRAG_MAX_FALL: f32 = -40.0; // ClampWallDragYI
+const WALL_GRIP_MAX_RISE: f32 = 100.0; // maxWallClimbYI
+const WALL_GRIP_MIN_HEIGHT: f32 = 6.0; // ConstrainToWalls: Y - groundHeight > 6
+const WALL_HOLD_TIME: f32 = 0.2; // wallDragTime after a fresh grip, Up, or Jump
+const WALL_FIRE_HOLD_TIME: f32 = 0.25; // wallDragTime while firing
 #[cfg(test)]
 const KNIFE_CLIMB_STAB_HEIGHT: f32 = 18.0; // knifeClimbStabHeight
 const WALL_CLIMB_BOOST: f32 = 190.0; // AnimateWallClimb: yI = 190 on frame 8
@@ -64,6 +68,7 @@ const LADDER_DOWN_FRAME_RATE: f32 = 0.033;
 const WALL_CLIMB_FRAME_RATE: f32 = 0.033;
 const WALL_CLIMB_BOOST_RATE: f32 = 0.02;
 const WALL_CLIMB_HOLD_RATE: f32 = 0.0222;
+const WALL_REACH_FRAME_RATE: f32 = 0.025; // AnimateWallAnticipation
 const MAX_DT: f32 = 0.0334; // TestVanDammeAnim.SetDeltaTime
 const SPECIAL_FRAME_RATE: f32 = 0.0334; // AnimateSpecial (new throwing frames)
 // Indiana's pickaxe swing (`IndianaBrones.AnimateMelee`). It hits on frame 3,
@@ -351,6 +356,9 @@ pub struct ActiveSpecialBuffs {
     pub whip_range: f32,
     pub whip_jump_swing_timer: f32,
     pub whip_release_boost: f32,
+    /// Push off the wall at the start of a whip (`xIBlast`): it fades on its
+    /// own, whatever direction is held.
+    pub whip_blast_x: f32,
     pub whip_deflect_center: Vec2,
     pub whip_deflect_half: f32,
     /// `BoondockBro` (15): dual-brother follow history, Enraged mode (`5.6 s`,
@@ -581,6 +589,7 @@ impl ActiveSpecialBuffs {
         self.whip_range = 64.0;
         self.whip_jump_swing_timer = 0.0;
         self.whip_release_boost = 0.0;
+        self.whip_blast_x = 0.0;
         self.whip_deflect_center = Vec2::ZERO;
         self.whip_deflect_half = 0.0;
         self.boondock_enraged_timer = 0.0;

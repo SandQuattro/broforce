@@ -462,11 +462,6 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         b.cherry.fire_counter += ctx.t * rate_mult;
         if b.cherry.fire_counter >= fire_rate {
             b.cherry.fire_counter -= fire_rate;
-            if ctx.player.wall_dir != 0 {
-                // `TestVanDammeAnim.cs:4730`: firing disengages wall-drag so Cherry
-                // can blast into the adjacent wall with `fire*WallDirection`.
-                ctx.player.wall_dir = 0;
-            }
             use_fire(ctx);
         }
     }

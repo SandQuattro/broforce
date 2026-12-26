@@ -196,8 +196,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         return true;
     }
 
-    let can_fire =
-        ctx.player.wall_dir == 0 && !ctx.player.using_special && !knife_active && stamp_ready;
+    let can_fire = !ctx.player.using_special && !knife_active && stamp_ready;
     let fire = can_fire && ctx.input.fire_held;
     let fire_rate = ctx.def.fire_rate.max(0.033);
 

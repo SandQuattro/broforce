@@ -623,7 +623,7 @@ pub(crate) fn run_combo(ctx: &mut BroCtx, c: &mut BrocCombo, p: &ComboParams) {
         return;
     }
 
-    if ctx.player.wall_dir == 0 && !ctx.player.using_special && ctx.input.fire_just_pressed {
+    if !ctx.player.using_special && ctx.input.fire_just_pressed {
         start_firing(ctx, c, p);
     }
 

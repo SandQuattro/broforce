@@ -242,7 +242,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         .buffs
         .as_deref()
         .is_some_and(|b| b.rambro_knife_active);
-    let can_fire = ctx.player.wall_dir == 0 && !spraying && !knife_busy;
+    let can_fire = !spraying && !knife_busy;
     let fire = can_fire && ctx.input.fire_held;
     let fire_rate = if ctx.def.fire_rate > 0.0 {
         ctx.def.fire_rate
