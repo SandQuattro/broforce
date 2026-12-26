@@ -4,6 +4,7 @@ pub mod assets;
 pub mod camera;
 pub mod curve;
 pub mod json;
+pub mod ldtk;
 pub mod tilemap;
 
 use bevy::prelude::*;
