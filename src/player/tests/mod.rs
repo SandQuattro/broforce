@@ -3,6 +3,7 @@ use super::weapons::*;
 use super::*;
 
 mod acrobatics;
+mod anderbro_dash;
 mod bros;
 mod ceiling_hang;
 mod sprint;

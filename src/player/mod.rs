@@ -120,7 +120,7 @@ mod tests;
 mod update;
 mod weapons;
 
-pub use bros::anderbro::{AirDashDir, ReturnZoneVisual};
+pub use bros::anderbro::{AirDashDir, ReturnZoneVisual, UsedAirDashes};
 pub use bros::boondock::update_boondock_companions;
 #[cfg(test)]
 pub use bros::boondock::{BoondockCompanion, BoondockCompanionKind};
@@ -310,8 +310,10 @@ pub struct ActiveSpecialBuffs {
     pub anderbro_punch_frame: i32,
     pub anderbro_punch_counter: f32,
     pub anderbro_zone_cooldown: f32,
-    pub anderbro_airdash_available: bool,
+    pub anderbro_airdash_used: UsedAirDashes,
     pub anderbro_airdash_dir: AirDashDir,
+    /// Rest of the lean back before a side dash (`airDashDelay`).
+    pub anderbro_airdash_delay: f32,
     pub anderbro_airdash_timer: f32,
     pub anderbro_airdash_tick: f32,
     pub anderbro_airdash_fade: f32,
@@ -485,7 +487,6 @@ impl ActiveSpecialBuffs {
         self.metal_timer > 0.0
             || self.rampage_timer > 0.0
             || self.brade_dash_timer > 0.0
-            || self.anderbro_airdash_timer > 0.0
             || self.broden.teleport_frame.is_some()
             || self.brofessional.teleport != bros::brofessional::TeleportPhase::None
     }
@@ -553,8 +554,9 @@ impl ActiveSpecialBuffs {
         self.anderbro_punch_frame = 0;
         self.anderbro_punch_counter = 0.0;
         self.anderbro_zone_cooldown = 0.0;
-        self.anderbro_airdash_available = true;
+        self.anderbro_airdash_used = UsedAirDashes::default();
         self.anderbro_airdash_dir = AirDashDir::None;
+        self.anderbro_airdash_delay = 0.0;
         self.anderbro_airdash_timer = 0.0;
         self.anderbro_airdash_tick = 0.0;
         self.anderbro_airdash_fade = 0.0;

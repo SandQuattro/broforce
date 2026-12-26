@@ -490,6 +490,7 @@ pub const ALL_CLIPS: &[&str] = &[
     "local/audio/bank/cannon1.wav",
     "local/audio/bank/cannon2.wav",
     "local/audio/bank/laserrifle_shot04.wav",
+    "local/audio/bank/chargeupshort.wav",
 ];
 
 pub const BRO_AUDIO: [BroSoundDef; 48] = [
@@ -1229,6 +1230,7 @@ pub const SIG_AIR_FREEZE: &[u16] = &[459, 460, 461, 462];
 pub const SIG_BROFFY_RESUSCITATE: &[u16] = &[458];
 pub const SIG_CHAKRAM_CATCH: &[u16] = &[468];
 pub const SIG_CHAKRAM_RICOCHET: &[u16] = &[463, 464, 465, 466, 467];
+pub const SIG_DASH_CHARGE_UP: &[u16] = &[473];
 pub const SIG_FOCUS_BREATH: &[u16] = &[319, 320, 321];
 pub const SIG_GUITAR_MELEE: &[u16] = &[342, 343, 344, 345];
 pub const SIG_HOLO_ACTIVATE: &[u16] = &[452];

@@ -683,7 +683,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
 pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
     match ctx.def.id {
         5 => macbrover::start_melee(ctx),
-        14 => anderbro::try_start_airdash(ctx.player, ctx.fb, ctx.input),
+        14 => anderbro::start_melee(ctx),
         17 => {
             bronan::start_smash(ctx);
             true
@@ -854,6 +854,7 @@ pub(crate) fn end_spent_melee(id: usize, b: &mut ActiveSpecialBuffs) {
 pub(crate) fn body_look(id: usize, b: &ActiveSpecialBuffs, player: &Player) -> Option<BodyLook> {
     match id {
         5 => macbrover::body_look(b),
+        14 => anderbro::body_look(b, player),
         17 => bronan::body_look(b),
         18 => ripbro::body_look(b),
         19 => time_bro::body_look(b),

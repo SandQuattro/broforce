@@ -6,34 +6,38 @@
 //! - Special: Matrix `ProjectileReturnZone` (`1.75 s` green phase holding Neo's
 //!   open-palm `row 3 col 0` pose, freezing/catching incoming `EnemyBullet`s in
 //!   mid-air and launching them back with a distortion shockwave ring on release).
-//! - 4-Way Matrix Air-Dash (`Melee` + direction while airborne): Superman flight
-//!   Left/Right (`2.3x` speed), Up (`1.5x` jump force), and Down meteor slam —
-//!   crushing enemies in flight with afterimage trails and detonating
-//!   `MakeDashBlast` (`damage = 25`, `25 px` terrain blast, superhero landing
-//!   invulnerability `0.33 s` + `0.40 s` stamp pose) on wall/ceiling/floor impact!
+//! - 4-Way Matrix Air-Dash (`Melee` or the dash button + direction, once per
+//!   direction in the air): Superman flight Left/Right (`0.15 s` lean back, then
+//!   `0.3 s` at `2.3x` speed), Up (`1.5x` jump force), and Down meteor slam that
+//!   starts with a hop — crushing enemies in flight with afterimage trails and
+//!   detonating `MakeDashBlast` (`damage = 25`, `25 px` terrain blast, superhero
+//!   landing invulnerability `0.33 s` + `0.40 s` stamp pose) on wall/ceiling/floor
+//!   impact!
 
 use crate::assets::PlayerSprites;
 use crate::assets::bro_defs;
 use crate::audio::{Sfx, emit_sfx};
-use crate::input::PlayerInput;
 use crate::parallax::TILE;
 use crate::terrain::{
     CellDamageResult, TerrainGrid, damage_terrain_cell, move_and_collide, schedule_bridge_crumble,
-    schedule_collapse_above, standing_on_solid,
+    schedule_collapse_above, standing_on_one_way_platform, standing_on_solid,
 };
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::movement::{frame_rect, raycast_solid_terrain};
 use super::super::*;
+use super::{BodyLook, BroCtx};
 
 pub(crate) const PUNCH_WALL_DAMAGE: i32 = 9;
 pub(crate) const PUNCH_ENEMY_DAMAGE: i32 = 5;
 pub(crate) const RETURN_ZONE_LIFE: f32 = 1.75;
 pub(crate) const RETURN_ZONE_COOLDOWN: f32 = 0.33;
-pub(crate) const AIRDASH_DURATION: f32 = 0.38;
+pub(crate) const AIRDASH_MAX_TIME: f32 = 0.3; // Nebro prefab
+pub(crate) const AIRDASH_DELAY: f32 = 0.15; // defaultAirdashDelay
+pub(crate) const AIRDASH_LEAN_BACK_SPEED: f32 = 50.0;
 pub(crate) const AIRDASH_H_SPEED_MULT: f32 = 2.3;
 pub(crate) const AIRDASH_UP_MULT: f32 = 1.5;
-pub(crate) const AIRDASH_DOWN_MAX_SPEED: f32 = -420.0;
+pub(crate) const AIRDASH_HOP_MULT: f32 = 0.8;
 pub(crate) const DOWN_SLAM_INVULN: f32 = 0.33;
 pub(crate) const STAMP_DELAY_TIME: f32 = 0.40;
 pub(crate) const DASH_BLAST_GROUND_RADIUS: f32 = 25.0;
@@ -50,6 +54,16 @@ pub enum AirDashDir {
     Right,
     Up,
     Down,
+}
+
+/// Directions of the air dash that wait for a landing or a wall
+/// (`airdashLeftAvailable`, ...).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct UsedAirDashes {
+    pub left: bool,
+    pub right: bool,
+    pub up: bool,
+    pub down: bool,
 }
 
 /// Visual Matrix Return Zone orb following Anderbro while active.
@@ -239,7 +253,7 @@ pub(crate) fn start_kungfu_punch(
 /// landing timer, and air-dash reset on landing.
 pub(crate) fn tick_passive(player: &Player, b: &mut ActiveSpecialBuffs, t: f32) {
     if player.grounded && b.anderbro_airdash_dir == AirDashDir::None {
-        b.anderbro_airdash_available = true;
+        b.anderbro_airdash_used = UsedAirDashes::default();
     }
     b.anderbro_stamp_timer = (b.anderbro_stamp_timer - t).max(0.0);
     b.anderbro_zone_cooldown = (b.anderbro_zone_cooldown - t).max(0.0);
@@ -297,65 +311,100 @@ pub(crate) fn activate_return_zone(
     player.using_special = false;
 }
 
-/// `Nebro.PressHighFiveMelee` (`Nebro.cs:222-256`): in the air with a held
-/// direction and `airdash_available`, launches a 4-way Matrix Air-Dash. Returns
-/// `true` if the dash suppresses the knife.
-pub(crate) fn try_start_airdash(
-    player: &mut Player,
-    fb: &mut PlayerFeedback,
-    input: &PlayerInput,
-) -> bool {
-    if fb
+/// `Nebro.PressHighFiveMelee` (`Nebro.cs:222-256`): dashes if a direction is
+/// held. Returns `true` if the dash suppresses the knife.
+pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
+    start_airdash(ctx);
+    ctx.fb
         .buffs
         .as_deref()
         .is_some_and(|b| b.anderbro_airdash_dir != AirDashDir::None)
-    {
-        // `Nebro.cs:255`: no knife while dashing.
-        return true;
-    }
-    !player.grounded && start_airdash(player, fb, input)
 }
 
-/// `TestVanDammeAnim.Airdash`. The dash button (`Nebro.PressDashButton`) starts
-/// it on the ground too, except the slam, which has nowhere to fall there.
-pub(crate) fn start_airdash(
-    player: &mut Player,
-    fb: &mut PlayerFeedback,
-    input: &PlayerInput,
-) -> bool {
-    let Some(b) = fb.buffs.as_deref_mut() else {
-        return false;
+/// `TestVanDammeAnim.Airdash`: a side goes before Down, and Down before Up. In
+/// the air every direction works once.
+pub(crate) fn start_airdash(ctx: &mut BroCtx) {
+    let platforms = ctx.fb.platforms.as_deref().map_or(&[][..], |p| &p.0);
+    let on_ground = ctx.player.grounded
+        || standing_on_solid(ctx.grid, ctx.pos, TERRAIN_HALF.x)
+        || standing_on_one_way_platform(platforms, ctx.pos, TERRAIN_HALF.x, false).is_some();
+    let Some(b) = ctx.fb.buffs.as_deref_mut() else {
+        return;
     };
-    if b.anderbro_airdash_dir != AirDashDir::None || !b.anderbro_airdash_available {
-        return false;
-    }
-    let dir = if input.move_y > 0.2 {
-        AirDashDir::Up
-    } else if input.move_y < -0.2 && !player.grounded {
-        AirDashDir::Down
-    } else if input.move_x > 0.2 {
+    let (input, used) = (ctx.input, &mut b.anderbro_airdash_used);
+    let dir = if input.move_x > 0.2 && (on_ground || !used.right) {
         AirDashDir::Right
-    } else if input.move_x < -0.2 {
+    } else if input.move_x < -0.2 && (on_ground || !used.left) {
         AirDashDir::Left
+    } else if input.move_y < -0.2 && !used.down {
+        AirDashDir::Down
+    } else if input.move_y > 0.2 && !used.up {
+        AirDashDir::Up
     } else {
-        return false;
+        return;
     };
-    b.anderbro_airdash_available = false;
+    let dashing = b.anderbro_airdash_dir != AirDashDir::None;
+    let leaning_back = b.anderbro_airdash_delay > 0.0;
     b.anderbro_airdash_dir = dir;
-    b.anderbro_airdash_timer = AIRDASH_DURATION;
-    b.anderbro_airdash_tick = 0.0;
-    b.anderbro_airdash_fade = 0.0;
+    let player = &mut *ctx.player;
+    match dir {
+        AirDashDir::Left | AirDashDir::Right => {
+            used.left |= dir == AirDashDir::Left;
+            used.right |= dir == AirDashDir::Right;
+            used.down = false;
+            if !dashing {
+                b.anderbro_airdash_delay = AIRDASH_DELAY;
+                b.anderbro_airdash_timer = AIRDASH_MAX_TIME + AIRDASH_DELAY;
+                player.vel = Vec2::ZERO;
+            } else if !leaning_back {
+                b.anderbro_airdash_timer = AIRDASH_MAX_TIME;
+            }
+            if let Some(life) = ctx.life.as_deref_mut() {
+                life.invuln = life.invuln.max(b.anderbro_airdash_delay + 0.02);
+            }
+        }
+        AirDashDir::Up => {
+            used.up = true;
+            b.anderbro_airdash_timer = AIRDASH_MAX_TIME * 0.8;
+            player.vel = Vec2::new(0.0, ctx.def.jump_force * AIRDASH_UP_MULT);
+        }
+        AirDashDir::Down | AirDashDir::None => {
+            used.down = true;
+            b.anderbro_airdash_timer = AIRDASH_MAX_TIME * 5.0;
+            player.vel = Vec2::new(0.0, ctx.def.jump_force * AIRDASH_HOP_MULT);
+        }
+    }
+    if !dashing {
+        b.anderbro_airdash_tick = 0.0;
+        b.anderbro_airdash_fade = 0.0;
+    }
     player.grounded = false;
     player.wall_dir = 0;
     player.on_ladder = false;
     player.ducking = false;
-    if dir == AirDashDir::Left {
-        player.facing = -1.0;
-    } else if dir == AirDashDir::Right {
-        player.facing = 1.0;
+    player.jump_hold = 0.0;
+    match dir {
+        AirDashDir::Down => emit_sfx(&mut ctx.fb.sfx, Sfx::DashChargeUp),
+        AirDashDir::Left | AirDashDir::Right if !dashing => {
+            emit_sfx(&mut ctx.fb.sfx, Sfx::DashChargeUp);
+        }
+        AirDashDir::Left | AirDashDir::Right if leaning_back => {}
+        AirDashDir::Left => sonic_boom(ctx.fb, ctx.pos, Vec2::X),
+        AirDashDir::Right => sonic_boom(ctx.fb, ctx.pos, Vec2::NEG_X),
+        AirDashDir::Up | AirDashDir::None => sonic_boom(ctx.fb, ctx.pos, Vec2::NEG_Y),
     }
-    emit_sfx(&mut fb.sfx, Sfx::Melee);
-    true
+}
+
+/// `PlayAidDashSound` and `CreateAirDashPoofEffect`.
+fn sonic_boom(fb: &mut PlayerFeedback, feet: Vec2, drift: Vec2) {
+    emit_sfx(&mut fb.sfx, Sfx::BroSpecial);
+    emit_vfx(
+        &mut fb.vfx,
+        VfxEvent::AirDashPoof {
+            pos: feet + Vec2::Y * 8.0,
+            vel: drift * 100.0,
+        },
+    );
 }
 
 /// `Nebro.MakeDashBlast` (`Nebro.cs:500-512`): shockwave blast on wall,
@@ -446,60 +495,69 @@ pub(crate) fn step_airdash_movement(
     fb: &mut PlayerFeedback,
     mut life: Option<&mut PlayerLife>,
     new_pos: &mut Vec2,
-    base_speed: f32,
-    jump_force: f32,
+    def: &bro_defs::BroDef,
     t: f32,
 ) {
-    let (dir, do_crush, do_fade, expired) = {
-        let Some(b) = fb.buffs.as_deref_mut() else {
-            return;
-        };
-        let d = b.anderbro_airdash_dir;
-        if d != AirDashDir::Down {
-            b.anderbro_airdash_timer = (b.anderbro_airdash_timer - t).max(0.0);
-        }
-        b.anderbro_airdash_tick += t;
-        let crush = if b.anderbro_airdash_tick >= 0.0333 {
-            b.anderbro_airdash_tick -= 0.0333;
-            true
-        } else {
-            false
-        };
-        b.anderbro_airdash_fade += t;
-        let fade = if b.anderbro_airdash_fade >= 0.055 {
-            b.anderbro_airdash_fade -= 0.055;
-            true
-        } else {
-            false
-        };
-        (
-            d,
-            crush,
-            fade,
-            d != AirDashDir::Down && b.anderbro_airdash_timer <= 0.0,
-        )
+    let Some(b) = fb.buffs.as_deref_mut() else {
+        return;
     };
-
+    let dir = b.anderbro_airdash_dir;
+    let leaning_back = b.anderbro_airdash_delay > 0.0;
+    let mut boom = false;
+    let mut leaves_trail = true;
     match dir {
-        AirDashDir::Left => {
-            player.facing = -1.0;
-            player.vel = Vec2::new(-base_speed * AIRDASH_H_SPEED_MULT, 0.0);
-        }
-        AirDashDir::Right => {
-            player.facing = 1.0;
-            player.vel = Vec2::new(base_speed * AIRDASH_H_SPEED_MULT, 0.0);
+        AirDashDir::Left | AirDashDir::Right => {
+            player.facing = if dir == AirDashDir::Left { -1.0 } else { 1.0 };
+            player.vel = if leaning_back {
+                b.anderbro_airdash_delay -= t;
+                boom = b.anderbro_airdash_delay <= 0.0;
+                leaves_trail = boom;
+                Vec2::new(-player.facing * AIRDASH_LEAN_BACK_SPEED, 0.0)
+            } else {
+                Vec2::new(player.facing * def.speed * AIRDASH_H_SPEED_MULT, 0.0)
+            };
         }
         AirDashDir::Up => {
-            player.vel = Vec2::new(0.0, jump_force * AIRDASH_UP_MULT);
+            player.vel = Vec2::new(0.0, def.jump_force * AIRDASH_UP_MULT);
         }
         AirDashDir::Down => {
-            player.vel.x = 0.0;
-            player.vel.y = (player.vel.y - 1800.0 * t).clamp(AIRDASH_DOWN_MAX_SPEED, -120.0);
-            if let Some(l) = life.as_deref_mut() {
-                l.invuln = l.invuln.max(0.18);
+            // `RunDownwardDash`: the hop turns into a dive.
+            let vy = player.vel.y;
+            let pull = 1500.0 - vy.clamp(-1000.0, 18.0) * 20.0;
+            player.vel = Vec2::new(0.0, (vy - pull * t).clamp(def.max_fall_speed * 1.25, 300.0));
+            boom = vy > -50.0 && player.vel.y <= -50.0;
+            leaves_trail = player.vel.y < -100.0;
+            if leaves_trail
+                && raycast_solid_terrain(grid, *new_pos, Vec2::NEG_Y, 30.0).is_some()
+                && let Some(l) = life.as_deref_mut()
+            {
+                l.invuln = l.invuln.max(0.35);
             }
         }
         AirDashDir::None => return,
+    }
+    b.anderbro_airdash_timer -= t;
+    let expired = b.anderbro_airdash_timer <= 0.0;
+    if expired {
+        player.vel.x = player.vel.x.clamp(-def.speed, def.speed);
+        let rise = if dir == AirDashDir::Up {
+            def.jump_force * AIRDASH_HOP_MULT
+        } else {
+            -def.max_fall_speed
+        };
+        player.vel.y = player.vel.y.clamp(def.max_fall_speed, rise);
+    }
+    let do_crush = every(&mut b.anderbro_airdash_tick, 0.0333, t);
+    let do_fade = leaves_trail && every(&mut b.anderbro_airdash_fade, 0.05, t);
+    let trail_cell = body_look(b, player).map_or((0, 0), |look| look.cell);
+    if boom {
+        // Both sides drift to the right in the original.
+        let drift = if dir == AirDashDir::Down {
+            Vec2::Y
+        } else {
+            Vec2::X
+        };
+        sonic_boom(fb, *new_pos, drift);
     }
 
     if do_crush {
@@ -554,7 +612,7 @@ pub(crate) fn step_airdash_movement(
             },
             Sprite {
                 image: sprites.body.clone(),
-                rect: Some(frame_rect(2, 2)),
+                rect: Some(frame_rect(trail_cell.0, trail_cell.1)),
                 custom_size: Some(Vec2::splat(BODY_SIZE)),
                 color: Color::srgba(0.35, 1.0, 0.55, 0.50),
                 flip_x: player.facing < 0.0,
@@ -570,12 +628,13 @@ pub(crate) fn step_airdash_movement(
 
     let mut end_dash = expired;
     match dir {
-        AirDashDir::Right if hit_x => {
+        _ if expired => {}
+        AirDashDir::Right if hit_x && !leaning_back => {
             make_dash_blast(commands, grid, fb, *new_pos + Vec2::new(7.0, 5.0));
             player.vel = Vec2::new(-100.0, player.vel.y + 50.0);
             end_dash = true;
         }
-        AirDashDir::Left if hit_x => {
+        AirDashDir::Left if hit_x && !leaning_back => {
             make_dash_blast(commands, grid, fb, *new_pos + Vec2::new(-7.0, 5.0));
             player.vel = Vec2::new(100.0, player.vel.y + 50.0);
             end_dash = true;
@@ -585,6 +644,7 @@ pub(crate) fn step_airdash_movement(
             player.vel.y = 0.0;
             end_dash = true;
         }
+        AirDashDir::Down if hit_y && player.vel.y > 0.0 => player.vel.y = 0.0,
         AirDashDir::Down if hit_y || landed => {
             make_dash_blast(commands, grid, fb, *new_pos);
             player.vel = Vec2::ZERO;
@@ -594,7 +654,7 @@ pub(crate) fn step_airdash_movement(
             }
             if let Some(b) = fb.buffs.as_deref_mut() {
                 b.anderbro_stamp_timer = STAMP_DELAY_TIME;
-                b.anderbro_airdash_available = true;
+                b.anderbro_airdash_used = UsedAirDashes::default();
             }
             end_dash = true;
         }
@@ -604,6 +664,43 @@ pub(crate) fn step_airdash_movement(
     if end_dash && let Some(b) = fb.buffs.as_deref_mut() {
         b.anderbro_airdash_dir = AirDashDir::None;
         b.anderbro_airdash_timer = 0.0;
+        b.anderbro_airdash_delay = 0.0;
+    }
+}
+
+/// Advances `counter` and returns `true` once per `period`.
+fn every(counter: &mut f32, period: f32, t: f32) -> bool {
+    *counter += t;
+    let due = *counter >= period;
+    if due {
+        *counter -= period;
+    }
+    due
+}
+
+/// `TestVanDammeAnim.AnimateAirdash` (row 7). The hop before the slam keeps the
+/// jumping frames.
+pub(crate) fn body_look(b: &ActiveSpecialBuffs, player: &Player) -> Option<BodyLook> {
+    let frame = (player.frame.max(0) % 3) as usize;
+    let column = match b.anderbro_airdash_dir {
+        AirDashDir::Left | AirDashDir::Right if b.anderbro_airdash_delay > 0.0 => 13,
+        AirDashDir::Left | AirDashDir::Right => 0,
+        AirDashDir::Up => 10,
+        AirDashDir::Down if player.vel.y <= -50.0 => 3,
+        AirDashDir::Down | AirDashDir::None => return None,
+    };
+    Some(BodyLook {
+        sheet: None,
+        cell: (column + frame, 7),
+    })
+}
+
+/// `AnimateAirdash` puts the hands away for the dash up and for the dive only.
+pub(crate) fn dash_shows_hands(b: &ActiveSpecialBuffs, player: &Player) -> bool {
+    match b.anderbro_airdash_dir {
+        AirDashDir::Up => false,
+        AirDashDir::Down => player.vel.y > -50.0,
+        AirDashDir::Left | AirDashDir::Right | AirDashDir::None => true,
     }
 }
 

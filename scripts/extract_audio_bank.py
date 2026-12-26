@@ -190,6 +190,7 @@ EXTRA_BANKS: dict[str, list[str]] = {
         "Burt Brommer Focus Breath (Stereo)2",
         "Burt Brommer Focus Breath (Stereo)3",
     ],
+    "SIG_DASH_CHARGE_UP": ["ChargeUpShort"],
 }
 
 ANNOUNCER_EVENT_FIELDS: dict[str, str] = {

@@ -2,6 +2,7 @@
 //! muzzle flashes, blood bursts & spinning gibs, terrain debris, Mook `!` alert
 //! reaction bubbles, and trauma-based camera screen shake.
 
+use std::f32::consts::FRAC_PI_2;
 use std::path::Path;
 
 use bevy::core_pipeline::fullscreen_material::FullscreenMaterial;
@@ -63,6 +64,7 @@ pub struct VfxSprites {
     pub jump_poof: Handle<Image>,
     pub land_poof: Handle<Image>,
     pub dash_poof: Handle<Image>,
+    pub air_dash_poof: Handle<Image>,
     pub spark_particle: Handle<Image>,
     pub spark_fire_1: Handle<Image>,
     pub spark_fire_2: Handle<Image>,
@@ -148,6 +150,7 @@ impl VfxSprites {
             jump_poof: load("vfx/jump_poof.rgba", images),
             land_poof: load("vfx/land_poof.rgba", images),
             dash_poof: load("vfx/dash_poof.rgba", images),
+            air_dash_poof: load("vfx/air_dash_poof.rgba", images),
             spark_particle: load_opt("vfx/spark_particle.rgba", images, &explosion_small),
             spark_fire_1: load_opt("vfx/spark_fire_1.rgba", images, &explosion_small),
             spark_fire_2: load_opt("vfx/spark_fire_2.rgba", images, &explosion_small),
@@ -633,6 +636,12 @@ pub enum VfxEvent {
         flip: bool,
         bloody: bool,
     },
+    /// Start of an air dash (`EffectsController.CreateAirDashPoofEffect`):
+    /// `vel` drifts and turns it.
+    AirDashPoof {
+        pos: Vec2,
+        vel: Vec2,
+    },
     /// Crisp white impact flash (`EffectsController.CreateProjectilePopWhiteEffect`).
     WhitePop {
         pos: Vec2,
@@ -881,6 +890,32 @@ pub fn spawn_vfx(
                         start_frame: 0,
                         frames,
                         frame_time,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel,
+                    },
+                    PuffDrag,
+                ));
+            }
+            VfxEvent::AirDashPoof { pos, vel } => {
+                let turn = if vel.y != 0.0 { FRAC_PI_2 } else { 0.0 };
+                commands.spawn((
+                    Sprite {
+                        image: sprites.air_dash_poof.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+                        custom_size: Some(Vec2::splat(32.0)),
+                        color: Color::srgba(DUST_TINT, DUST_TINT, DUST_TINT, DUST_ALPHA),
+                        flip_x: vel.x < 0.0,
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 2.6))
+                        .with_rotation(Quat::from_rotation_z(turn)),
+                    AnimatedVfx {
+                        frame_w: 32.0,
+                        frame_h: 32.0,
+                        start_frame: 0,
+                        frames: 9,
+                        frame_time: 0.0334,
                         delay: 0.0,
                         elapsed: 0.0,
                         vel,
@@ -2986,6 +3021,7 @@ mod tests {
             jump_poof: Handle::default(),
             land_poof: Handle::default(),
             dash_poof: Handle::default(),
+            air_dash_poof: Handle::default(),
             spark_particle: Handle::default(),
             spark_fire_1: Handle::default(),
             spark_fire_2: Handle::default(),
@@ -3090,6 +3126,44 @@ mod tests {
                 app.update();
             }
             assert!(dust_sprite(&mut app).is_none(), "{kind:?} stays");
+        }
+    }
+
+    #[test]
+    fn the_air_dash_poof_turns_with_its_drift() {
+        // `CreateAirDashPoofEffect`: (velocity, flip, quarter turns).
+        for (vel, flip, turns) in [
+            (Vec2::new(100.0, 0.0), false, 0.0),
+            (Vec2::new(-100.0, 0.0), true, 0.0),
+            (Vec2::new(0.0, -100.0), false, 1.0),
+        ] {
+            let mut app = dust_app(VfxEvent::AirDashPoof {
+                pos: Vec2::ZERO,
+                vel,
+            });
+            let mut q = app
+                .world_mut()
+                .query_filtered::<&Transform, With<AnimatedVfx>>();
+            let angle = q
+                .single(app.world())
+                .unwrap()
+                .rotation
+                .to_euler(EulerRot::ZYX);
+            assert!((angle.0 - turns * FRAC_PI_2).abs() < 0.001);
+            let (sprite, _) = dust_sprite(&mut app).unwrap();
+            assert_eq!(sprite.flip_x, flip);
+            assert_eq!(sprite.custom_size, Some(Vec2::splat(32.0)));
+            // 9 frames of 0.0334 s with the drag of a `Puff`.
+            let mut last = Vec3::ZERO;
+            let mut frames = 1;
+            while let Some((_, at)) = dust_sprite(&mut app) {
+                last = at;
+                frames += 1;
+                app.update();
+            }
+            assert!((18..=20).contains(&frames), "{frames} frames");
+            let drift = last.truncate().dot(vel.normalize());
+            assert!((5.5..7.5).contains(&drift), "{drift} px");
         }
     }
 
