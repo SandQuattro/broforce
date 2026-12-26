@@ -1,9 +1,12 @@
-.PHONY: run dev build test check fmt clean extract-assets extract-all decompile verify-level compare help
+.PHONY: run demo dev build test check fmt clean extract-assets extract-all decompile verify-level compare help
 
 .DEFAULT_GOAL := run
 
 run: build ## Build release and launch the game from the console
 	./target/release/broforce-rs
+
+demo: ## Build release and launch the platformer-core showcase demo
+	cargo run --locked --release -p platformer-core --example flashback_demo
 
 verify-level: ## Byte-for-byte check of Level1a world data against Broforce.app
 	uv run --with UnityPy python3 scripts/verify_level1a.py
