@@ -39,7 +39,7 @@
 
 use bevy::prelude::*;
 
-use crate::assets::bro_defs;
+use crate::assets::bro_defs::{self, ProjectileDef};
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::FirePatch;
 use crate::terrain::{TerrainGrid, collides_solid_centered};
@@ -534,6 +534,29 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
     true
 }
 
+/// `Sachel Pack Small`.
+pub(super) const SATCHEL: ProjectileDef = ProjectileDef {
+    class: SATCHEL_CLASS,
+    sprite: Some("proj/grenade.rgba"),
+    frame_w: 16.0,
+    frame_h: 16.0,
+    frames: 1,
+    draw_w: 16.0,
+    draw_h: 16.0,
+    damage: SATCHEL_DAMAGE,
+    life: SATCHEL_LIFE,
+    size: 8.0,
+    affect_scenery: true,
+    wide: false,
+    horizontal: true,
+    explode_range: SATCHEL_RANGE,
+    gravity: SACHEL_GRAVITY,
+    bounce_x: BOUNCE_X,
+    bounce_y: BOUNCE_Y,
+    friction: FRICTION_X,
+    max_penetrations: 0,
+};
+
 fn spawn_planted_satchel(
     ctx: &mut BroCtx,
     mut pos: Vec2,
@@ -543,88 +566,34 @@ fn spawn_planted_satchel(
     let stick = if stick_to_wall {
         macbrover::check_spawn_stick(ctx.grid, &mut pos, &mut vel, DYNAMITE_HEIGHT_OFF_GROUND)
     } else {
-        macbrover::SpawnStick {
-            stuck_left: false,
-            stuck_right: false,
-            stuck_up: false,
-        }
+        macbrover::SpawnStick::default()
     };
-
-    let pdef = bro_defs::ProjectileDef {
-        class: SATCHEL_CLASS,
-        sprite: Some("proj/grenade.rgba"),
-        frame_w: 16.0,
-        frame_h: 16.0,
-        frames: 1,
-        draw_w: 16.0,
-        draw_h: 16.0,
-        damage: SATCHEL_DAMAGE,
-        life: SATCHEL_LIFE,
-        size: 8.0,
-        affect_scenery: true,
-        wide: false,
-        horizontal: true,
-        explode_range: SATCHEL_RANGE,
-        gravity: SACHEL_GRAVITY,
-        bounce_x: BOUNCE_X,
-        bounce_y: BOUNCE_Y,
-        friction: FRICTION_X,
-        max_penetrations: 0,
-    };
-
-    let (rot, flip_x) = macbrover::sachel_rotation(vel);
-    ctx.commands.spawn((
-        Bullet {
-            vel,
-            life: SATCHEL_LIFE,
-            anim_time: 0.0,
-            def: pdef,
-            pierce_left: 1,
-            hit_cooldown: 0.0,
-        },
-        SachelPackSticky {
-            stuck_unit: None,
-            stuck_local_offset: Vec2::ZERO,
-            sticky_to_units: !stick.any(),
-            stuck_left: stick.stuck_left,
-            stuck_right: stick.stuck_right,
-            stuck_up: stick.stuck_up,
-            height_off_ground: DYNAMITE_HEIGHT_OFF_GROUND,
-            spark_timer: 0.05,
-        },
-        Sprite {
-            image: ctx.sprites.grenade.clone(),
-            rect: Some(Rect::new(0.0, 0.0, pdef.frame_w, pdef.frame_h)),
-            custom_size: Some(Vec2::new(pdef.draw_w, pdef.draw_h)),
-            flip_x,
-            ..default()
-        },
-        Transform {
-            translation: pos.extend(Z_BULLET),
-            rotation: rot,
-            ..default()
-        },
-    ));
-    stick.any()
+    let stuck = stick.any();
+    macbrover::spawn_sachel(
+        ctx.commands,
+        ctx.sprites.grenade.clone(),
+        SATCHEL,
+        pos,
+        vel,
+        SachelPackSticky::free(stick),
+    );
+    stuck
 }
 
-/// Plants a sticky satchel on a nearby living Mook or adjacent wall, otherwise
-/// falls back to shared `BroBase` punch melee (`BroGummer.cs:268-293`).
+/// Starts the shared `BroBase` punch melee unless he aims.
 pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
-    let (aiming, cooldown_ready) = ctx
-        .fb
-        .buffs
-        .as_deref()
-        .map(|b| {
-            // A mook on his back is thrown before the satchel is planted.
-            let plants = b.burt_brommer.plant_cooldown <= 0.0 && b.rider.mook.is_none();
-            (b.burt_brommer.aiming, plants)
-        })
-        .unwrap_or((false, false));
-    if aiming {
-        return true;
+    let buffs = ctx.fb.buffs.as_deref();
+    if !buffs.is_some_and(|b| b.burt_brommer.aiming) {
+        punch::start_punch(ctx, &punch::DEFAULT_PUNCH);
     }
+    true
+}
 
+/// `BroGummer.PerformPunchAttack`: plants a sticky satchel on a nearby living
+/// Mook or adjacent wall. `false`: there is none, or he did so just before.
+fn plant_satchel(ctx: &mut BroCtx) -> bool {
+    let buffs = ctx.fb.buffs.as_deref();
+    let cooldown_ready = buffs.is_some_and(|b| b.burt_brommer.plant_cooldown <= 0.0);
     let dir = if ctx.player.facing < 0.0 { -1.0 } else { 1.0 };
     if cooldown_ready {
         let probe = ctx.pos + Vec2::new(SATCHEL_PROBE_X * dir, SATCHEL_PROBE_Y);
@@ -694,8 +663,7 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
         }
     }
 
-    punch::start_punch(ctx, &punch::DEFAULT_PUNCH);
-    true
+    false
 }
 
 /// Steps shared `BroBase` punch melee, cancelling on aiming.
@@ -706,7 +674,9 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
     {
         punch::cancel_punch(b);
     }
-    punch::tick_punch(ctx, &punch::DEFAULT_PUNCH);
+    if punch::advance_punch(ctx, &punch::DEFAULT_PUNCH) && !plant_satchel(ctx) {
+        punch::strike(ctx, &punch::DEFAULT_PUNCH);
+    }
 }
 
 /// Body sprite override: aiming pose `(0, 9)` (`BroGummer.LateUpdate`), else

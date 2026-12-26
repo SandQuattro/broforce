@@ -387,6 +387,24 @@ impl MookKind {
         matches!(self, Self::BigGuy | Self::HellBoomer)
     }
 
+    /// `Unit.CanBeThrown`.
+    pub(crate) fn can_be_thrown(self) -> bool {
+        !self.is_heavy() && !matches!(self, Self::AlienBrute | Self::AlienXenomorph)
+    }
+
+    /// `Mook.canLandOnFace`. The others hop once after a throw and go on.
+    fn lands_on_face(self) -> bool {
+        !matches!(
+            self,
+            Self::RiotShield
+                | Self::Scout
+                | Self::Dog
+                | Self::HellDog
+                | Self::AlienMelter
+                | Self::AlienMosquito
+        )
+    }
+
     pub fn is_hoverer(self) -> bool {
         matches!(self, Self::Jetpack | Self::AlienMosquito)
     }
@@ -1821,7 +1839,7 @@ pub fn resolve_doodad_hits(
         (With<Cage>, Without<Player>, Without<Rescue>),
     >,
     mut rescues: Query<&mut Rescue>,
-    (mut mooks, mut bodies): (
+    (mut mooks, mut bodies, thrown): (
         Query<
             (Entity, &mut Mook, &Transform, Option<&mut MookExtra>),
             (With<Mook>, Without<Player>),
@@ -1835,6 +1853,13 @@ pub fn resolve_doodad_hits(
                 Option<&mut Bursting>,
             ),
             Or<(With<Strung>, With<Undead>, With<Bursting>)>,
+        >,
+        Query<
+            (Entity, &Transform, Has<MookCorpse>),
+            (
+                Or<(With<OnBack>, With<MookCorpse>)>,
+                Without<crate::player::Bullet>,
+            ),
         >,
     ),
     mut evils: Query<
@@ -1895,7 +1920,20 @@ pub fn resolve_doodad_hits(
             // flight (`TryStickToUnit` -> `StickToUnit` panic/alert), never
             // instant-killing on contact before its 1.0 s fuse expires.
             if let Some(me) = sticky.stuck_unit {
-                if let Ok((_, mook, mtf, _)) = mooks.get(me)
+                let center = bullet_tf.translation.truncate() - sticky.stuck_local_offset;
+                // The body of a thrown mook who has just died is a new entity.
+                let body = |(_, tf, dead): &(Entity, &Transform, bool)| {
+                    *dead && tf.translation.truncate().distance(center) < TILE
+                };
+                let carrier = thrown
+                    .get(me)
+                    .ok()
+                    .or_else(|| thrown.iter().find(body).filter(|_| !mooks.contains(me)));
+                if let Some((unit, tf, _)) = carrier.filter(|_| sticky.stick_to_dead) {
+                    sticky.stuck_unit = Some(unit);
+                    let at = tf.translation.truncate() + sticky.stuck_local_offset;
+                    bullet_tf.translation = at.extend(bullet_tf.translation.z);
+                } else if let Ok((_, mook, mtf, _)) = mooks.get(me)
                     && mook.alive
                 {
                     let mpos = mtf.translation.truncate();
@@ -2914,6 +2952,15 @@ pub fn update_mooks(
             Without<crate::player::TurkeyLure>,
         ),
     >,
+    mut riders: Query<
+        (&mut OnBack, &Transform),
+        (
+            Without<Mook>,
+            Without<MookGun>,
+            Without<MookParachute>,
+            Without<Player>,
+        ),
+    >,
     mut booms: Option<ResMut<Messages<crate::player::Explosion>>>,
     mut enemy_booms: Option<ResMut<Messages<crate::player::EnemyExplosion>>>,
 ) {
@@ -2971,6 +3018,17 @@ pub fn update_mooks(
         hero_feet = Some(hf);
     }
     let mut hero_melee_hit = false;
+    let mut rider_melee_hit = None;
+    let rider_feet = riders
+        .single()
+        .ok()
+        .map(|(_, tf)| feet_of(tf, SPRITE_OFFSET_Y));
+    // `Map.HitLivingUnits`: a blow hits one unit, so it hurts the mook on the
+    // hero's back only where it does not reach the hero.
+    let meets = |reaches: &dyn Fn(Vec2) -> bool| {
+        let hero = hero_feet.is_some_and(reaches);
+        (hero, !hero && rider_feet.is_some_and(reaches))
+    };
     for tf in &decoy_q {
         targets.push(feet_of(tf, SPRITE_OFFSET_Y));
     }
@@ -3169,6 +3227,7 @@ pub fn update_mooks(
         let mut detonate_suicide = false;
         let mut charging_suicide = false;
         let mut touches_hero = false;
+        let mut touches_rider = false;
         let mut at_rest = false;
         let hunting = extra.as_deref().is_some_and(|e| e.brute.on);
         if stunned || dancing {
@@ -3258,10 +3317,11 @@ pub fn update_mooks(
             }
             let chance = (mook.frame as f32 * 37.0 + pos.x * 0.7).sin() * 0.5 + 0.5;
             dir = ex.brute.think(&grid, &mut mook, pos, prey, chance, dt);
-            touches_hero = ex.brute.hurts()
-                && hero_feet.is_some_and(|hf| {
-                    brute_strikes(pos, mook.facing, hf, MookKind::Regular.unit_size())
-                });
+            if ex.brute.hurts() {
+                let size = MookKind::Regular.unit_size();
+                (touches_hero, touches_rider) =
+                    meets(&|at| brute_strikes(pos, mook.facing, at, size));
+            }
         } else if panicking || burning {
             if let Some(ex) = extra.as_deref_mut() {
                 if ex.panic_dir == 0.0 {
@@ -3327,8 +3387,8 @@ pub fn update_mooks(
                     };
                     emit_sfx(&mut sfx, cry);
                 }
-                touches_hero = hero_feet
-                    .is_some_and(|hf| (hf.x - pos.x).abs() <= 15.0 && (hf.y - pos.y).abs() <= 24.0);
+                (touches_hero, touches_rider) =
+                    meets(&|at| (at - pos).abs().cmple(Vec2::new(15.0, 24.0)).all());
             } else if kind == MookKind::BigGuy {
                 // `MookBigGuy`: slow heavy advance.
                 if dx.abs() > 96.0 {
@@ -3347,31 +3407,8 @@ pub fn update_mooks(
                 if dx.abs() > 72.0 {
                     dir = mook.facing;
                 }
-            } else {
-                // Close-quarters Mook melee strike (enabling `BrocSnipes` / blade parry!).
-                let ready = extra.as_deref().is_none_or(|e| e.melee_cooldown <= 0.0);
-                if ready
-                    && let Some(hf) = hero_feet
-                    && !piloted_tank
-                    && (hf.x - pos.x).abs() <= 16.0
-                    && (hf.y - pos.y).abs() <= 14.0
-                {
-                    if let Some(ex) = extra.as_deref_mut() {
-                        ex.melee_cooldown = 0.85;
-                    }
-                    mook.fire_timer = mook.fire_timer.max(0.55);
-                    if hero_deflecting {
-                        mook.stun = mook.stun.max(0.65);
-                        mook.vel = Vec2::new(-mook.facing * 100.0, 95.0);
-                        mook.grounded = false;
-                        emit_sfx(&mut sfx, Sfx::SwordSlash);
-                    } else if !hero_invuln {
-                        hero_melee_hit = true;
-                        emit_sfx(&mut sfx, Sfx::Melee);
-                    }
-                } else if dx.abs() > 64.0 {
-                    dir = mook.facing;
-                }
+            } else if dx.abs() > 64.0 {
+                dir = mook.facing;
             }
         } else {
             if let Some(ex) = extra.as_deref_mut() {
@@ -3405,6 +3442,11 @@ pub fn update_mooks(
                 hero_melee_hit = true;
                 emit_sfx(&mut sfx, Sfx::Melee);
             }
+        }
+
+        if touches_rider {
+            rider_melee_hit = Some(mook.vel);
+            emit_sfx(&mut sfx, Sfx::Melee);
         }
 
         if detonate_suicide {
@@ -4060,6 +4102,11 @@ pub fn update_mooks(
         }
     }
 
+    if let Some(force) = rider_melee_hit
+        && let Ok((mut back, _)) = riders.single_mut()
+    {
+        back.kill(force);
+    }
     if hero_melee_hit
         && let Ok((_, intro, Some(mut life))) = player_q.single_mut()
         && !intro.is_some_and(|i| i.pending)
@@ -4270,6 +4317,9 @@ pub fn update_brute_charges(
 
 /// `Mook.FallOnFace`: how long he lies, and then the six steps to his feet.
 const LYING_TIME: f32 = 1.0;
+/// `Mook.fallDeathThreshold`.
+const DEADLY_FALL_SPEED: f32 = 350.0;
+const ENEMY_BULLET_DAMAGE: i32 = 1;
 const FALLEN_FRAME_TIME: f32 = 0.045;
 const SOMERSAULT_FRAME_TIME: f32 = 0.0225;
 
@@ -4293,10 +4343,14 @@ pub struct ThrownMook {
     trace: (f32, u32),
     /// Time since he fell on his face.
     fallen: Option<f32>,
+    /// `catchFriendlyBullets`: the bullets of the enemies hit him, too.
+    catches_bullets: bool,
+    /// The force of such a bullet.
+    shot: Option<Vec2>,
 }
 
 impl ThrownMook {
-    /// `Mook.BackSomersault`.
+    /// `Mook.ThrowMook`.
     pub fn new(vel: Vec2) -> Self {
         Self {
             tumbles: vel.y > 200.0,
@@ -4304,6 +4358,17 @@ impl ThrownMook {
             forwards: false,
             trace: (0.0, 0),
             fallen: None,
+            catches_bullets: true,
+            shot: None,
+        }
+    }
+
+    /// `Mook.BackSomersault` of one whom another enemy knocks over.
+    fn knocked() -> Self {
+        Self {
+            tumbles: true,
+            catches_bullets: false,
+            ..Self::new(Vec2::ZERO)
         }
     }
 
@@ -4311,6 +4376,7 @@ impl ThrownMook {
     pub fn flying_forwards() -> Self {
         Self {
             forwards: true,
+            catches_bullets: false,
             ..Self::new(Vec2::ZERO)
         }
     }
@@ -4319,6 +4385,7 @@ impl ThrownMook {
     pub fn rolling() -> Self {
         Self {
             rolls: true,
+            catches_bullets: false,
             ..Self::new(Vec2::ZERO)
         }
     }
@@ -4333,14 +4400,21 @@ impl ThrownMook {
             Some(time) if time < LYING_TIME => (20 + step(time).min(5), 3),
             Some(time) => (25 + step(time - LYING_TIME).min(6), 3),
             None if self.rolls => (21 + (mook.frame.max(0) % 10) as usize, 1),
-            None if self.tumbles => (9 + (mook.frame.max(0) % 10) as usize, 5),
+            None if self.tumbles => {
+                let (col, count, row) = match kind {
+                    MookKind::AlienMelter => (20, 12, 2),
+                    MookKind::AlienMosquito => (10, 13, 6),
+                    _ => (9, 10, 5),
+                };
+                (col + mook.frame.max(0) as usize % count, row)
+            }
             None if self.forwards => (back_flying_cell(mook.vel).0, 11),
             None => back_flying_cell(mook.vel),
         }
     }
 
-    /// `Mook.Land`.
-    fn land(&mut self, kind: MookKind, mook: &mut Mook, fall_speed: f32) {
+    /// `Mook.Land`. False if he goes on at once.
+    fn land(&mut self, kind: MookKind, mook: &mut Mook, fall_speed: f32) -> bool {
         let speed = mook.vel.x.abs();
         if kind == MookKind::UndeadBomber && fall_speed > 210.0 {
             // `isBouncy`.
@@ -4359,13 +4433,17 @@ impl ThrownMook {
                 mook.vel.x *= if fall_speed < 145.0 { 0.6 } else { 0.8 };
                 mook.vel.y += 30.0;
             }
-        } else {
+        } else if kind.lands_on_face() {
             self.fallen = Some(0.0);
             if speed > 0.0 && !self.rolls {
                 mook.facing = -mook.vel.x.signum();
             }
             mook.vel.x = 0.0;
+        } else {
+            mook.vel = Vec2::new(mook.vel.x * 0.5, 80.0);
+            return false;
         }
+        true
     }
 }
 
@@ -4413,6 +4491,20 @@ pub fn update_thrown_mooks(
         };
         if !mook.alive {
             continue;
+        }
+        if let Some(force) = thrown.shot.take() {
+            batter_mook(
+                &mut commands,
+                &mut fb,
+                &mut enemy_booms,
+                sprites.as_deref(),
+                (entity, &mut mook, &mut ex, &tf),
+                ENEMY_BULLET_DAMAGE,
+                force,
+            );
+            if !mook.alive {
+                continue;
+            }
         }
         let offset_y = ex.kind.frame_dims().2;
         let from = feet_of(&tf, offset_y);
@@ -4494,7 +4586,28 @@ pub fn update_thrown_mooks(
                 blow_up(&mut commands, feet);
                 continue;
             }
-            thrown.land(ex.kind, &mut mook, -vel.y);
+            if vel.y < -DEADLY_FALL_SPEED && ex.kind != MookKind::Skinless {
+                // `Mook.FallDamage`. Who survives it bounces no more.
+                mook.vel.x = 0.0;
+                batter_mook(
+                    &mut commands,
+                    &mut fb,
+                    &mut enemy_booms,
+                    sprites.as_deref(),
+                    (entity, &mut mook, &mut ex, &tf),
+                    5,
+                    Vec2::new(0.0, 160.0),
+                );
+                if !mook.alive {
+                    continue;
+                }
+            }
+            if !thrown.land(ex.kind, &mut mook, -vel.y) {
+                mook.grounded = false;
+                ex.was_grounded = false;
+                ex.fall_start_y = feet.y;
+                commands.entity(entity).remove::<ThrownMook>();
+            }
             if thrown.fallen.is_none() {
                 emit_sfx(&mut fb.sfx, Sfx::BodyFall);
             }
@@ -4571,8 +4684,15 @@ pub fn update_thrown_mooks(
                 );
                 break;
             }
+            if ex.kind.can_be_thrown() && ex.kind != MookKind::AlienFaceHugger {
+                if ex.has_shield {
+                    let at = tf.translation.truncate();
+                    disarm_shield(&mut other, &mut ex, at, &mut fb.sfx, &mut fb.vfx);
+                }
+                commands.entity(victim).insert(ThrownMook::knocked());
+            }
         }
-        if struck && let Ok((_, mut mook, ..)) = mooks.get_mut(entity) {
+        if struck && let Ok((_, mut mook, mut ex, tf, _)) = mooks.get_mut(entity) {
             let falls = vel.y < 0.0;
             thrown.tumbles |= hits || falls;
             mook.vel = match (hits, falls) {
@@ -4581,6 +4701,19 @@ pub fn update_thrown_mooks(
                 (false, true) => Vec2::new(vel.x * 0.25, 100.0),
                 (false, false) => Vec2::new(vel.x * 0.4, vel.y),
             };
+            if hits && ex.kind != MookKind::Skinless {
+                // `Mook.DamageSelfOnMookCollision`.
+                let force = mook.vel;
+                batter_mook(
+                    &mut commands,
+                    &mut fb,
+                    &mut enemy_booms,
+                    sprites.as_deref(),
+                    (entity, &mut mook, &mut ex, &tf),
+                    4,
+                    force,
+                );
+            }
         }
     }
 }
@@ -4741,6 +4874,7 @@ pub fn update_enemy_bullets(
     >,
     mut bullets: Query<(Entity, &mut EnemyBullet, &mut Transform, &mut Sprite), Without<Player>>,
     mut riders: Query<(&mut OnBack, &Transform), (Without<Player>, Without<EnemyBullet>)>,
+    mut thrown: Query<(&mut ThrownMook, &Transform), (Without<Player>, Without<EnemyBullet>)>,
     mut enemy_booms: Option<MessageReader<crate::player::EnemyExplosion>>,
     mut own_booms: Option<MessageReader<crate::player::Explosion>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
@@ -4831,6 +4965,14 @@ pub fn update_enemy_bullets(
                 crate::player::bros::tank_bro_tank::damage_tank(&mut tank, 1, false, is_piloted);
                 hit = true;
                 break;
+            }
+        }
+        for (mut thrown, mtf) in thrown.iter_mut().filter(|(t, _)| t.catches_bullets) {
+            let center = feet_of(mtf, SPRITE_OFFSET_Y) + Vec2::new(0.0, 6.0);
+            let half = Vec2::new(8.0, 9.0);
+            if !hit && samples.iter().any(|&sp| rect_contains(center, half, sp)) {
+                thrown.shot = Some(Vec2::new(bullet.vel.x * 0.3, 90.0));
+                hit = true;
             }
         }
         if !hit
@@ -5123,7 +5265,7 @@ pub fn apply_freeze_pulse(
 }
 
 /// `MookRiotShield.DisarmShield`.
-fn disarm_shield(
+pub(crate) fn disarm_shield(
     mook: &mut Mook,
     ex: &mut MookExtra,
     center: Vec2,

@@ -15102,6 +15102,7 @@ fn burt_plants_a_satchel_on_a_mook_else_punches() {
             ..Default::default()
         },
     );
+    run_for(&mut app, 0.2, PlayerInput::default());
     let stuck_on_mook = app
         .world_mut()
         .query::<&SachelPackSticky>()
@@ -15179,6 +15180,7 @@ fn burt_plants_a_satchel_on_a_mook_else_punches() {
             ..Default::default()
         },
     );
+    run_for(&mut app_wall, 0.2, PlayerInput::default());
     assert!(
         app_wall
             .world_mut()
@@ -15193,7 +15195,7 @@ fn burt_plants_a_satchel_on_a_mook_else_punches() {
             .resource::<ActiveSpecialBuffs>()
             .burt_brommer
             .plant_cooldown
-            > 0.4,
+            > 0.3,
         "planting a satchel must set the 0.5 s cooldown"
     );
 }
