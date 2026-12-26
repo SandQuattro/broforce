@@ -151,6 +151,10 @@ EXTRA_BANKS: dict[str, list[str]] = {
         "Heavy Mook Panic Scream3",
         "Heavy Mook Panic Scream4",
     ],
+    # `SkinnedMook`: `fallHitSound`, `specialAttackSounds`, and `special4Sounds`.
+    "WORLD_BODY_FALL": ["Hit_KickPad1", "Hit_KickPad2", "Hit_KickPad3"],
+    "WORLD_SKINLESS_GRAB": ["Feral Grab5", "Feral Grab8", "Feral Grab9", "Feral Grab2"],
+    "WORLD_SKINLESS_MURMUR": ["Feral Grab8", "Feral Grab9", "Feral Grab4"],
     "SIG_NEURALISER": ["Neuraliser"],
     "SIG_HOLO_ACTIVATE": ["BF_Snake_Holo_Activate"],
     "SIG_HOLO_TELEPORT": ["BF_Snake_Holo_Teleport"],

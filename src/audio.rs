@@ -68,6 +68,9 @@ pub enum Sfx {
     // World variations
     GrenadeBounce,
     MookPanic,
+    SkinlessGrab,
+    SkinlessMurmur,
+    BodyFall,
     // Signature per-bro special SFX
     Neuraliser,
     HoloActivate,
@@ -100,7 +103,7 @@ pub enum Sfx {
 }
 
 const BASE_SFX_COUNT: usize = 34;
-const SFX_COUNT: usize = 71;
+const SFX_COUNT: usize = 74;
 
 /// Helper so gameplay systems can emit SFX without failing in minimal headless
 /// tests that do not register `Messages<Sfx>`.
@@ -270,6 +273,9 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::SatanDeath => bro_audio::WORLD_SATAN_DEATH,
         Sfx::GrenadeBounce => bro_audio::WORLD_GRENADE_BOUNCE,
         Sfx::MookPanic => bro_audio::WORLD_MOOK_PANIC,
+        Sfx::SkinlessGrab => bro_audio::WORLD_SKINLESS_GRAB,
+        Sfx::SkinlessMurmur => bro_audio::WORLD_SKINLESS_MURMUR,
+        Sfx::BodyFall => bro_audio::WORLD_BODY_FALL,
         Sfx::Neuraliser => bro_audio::SIG_NEURALISER,
         Sfx::HoloActivate => bro_audio::SIG_HOLO_ACTIVATE,
         Sfx::HoloTeleport => bro_audio::SIG_HOLO_TELEPORT,
@@ -306,6 +312,9 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         return 0.78;
     }
     match sfx {
+        Sfx::BodyFall => 0.1,
+        Sfx::SkinlessGrab => 0.18,
+        Sfx::SkinlessMurmur => 0.16,
         Sfx::WhipTipSoft => 0.2,
         Sfx::WhipSwing => 0.3,
         Sfx::Rifle

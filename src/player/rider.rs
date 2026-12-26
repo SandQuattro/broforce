@@ -1,0 +1,309 @@
+//! The skinless mook on the back of the hero (`SkinnedMook.RunJumpOnBack`).
+
+use super::movement::frame_rect;
+use super::*;
+use crate::doodads::{
+    DoodadSprites, MOOK_HALF, Mook, MookExtra, MookGun, MookKind, ThrownMook, back_flying_cell,
+    spawn_mook_corpse,
+};
+
+/// `skinnedMookOnMyBack`: how much of every step is left to the hero.
+const LADEN_STEP: f32 = 0.95;
+/// Frame 2 of `AnimateMeleeCommon`, on which the melee button is still down.
+const GRIP_TIME: f32 = 0.133;
+const THROW_FRAME_TIME: f32 = 0.0334;
+/// `SetHeldObjectPos` of the frames 1 to 4 of the throw. The height counts by
+/// half.
+const HELD_AT: [Vec2; 4] = [
+    Vec2::new(-8.0, 7.0),
+    Vec2::new(-8.0, 15.0),
+    Vec2::new(-3.0, 20.0),
+    Vec2::new(7.0, 18.0),
+];
+const RELEASE_FRAME: usize = 4;
+const LAST_THROW_FRAME: usize = 7;
+const MURMUR_PAUSE: f32 = 0.6;
+/// `Unit.zOffset` puts the enemies behind the heroes, and `SetHeldObjectPos`
+/// puts a held one in front.
+const Z_ON_BACK: f32 = Z_PLAYER - 0.2;
+const Z_IN_HANDS: f32 = Z_PLAYER + 0.2;
+
+/// The hero's side of it (`TestVanDammeAnim.skinnedMookOnMyBack`).
+#[derive(Default)]
+pub struct Rider {
+    pub mook: Option<Entity>,
+    /// `heldMook`: the hero holds him in his hands to throw him.
+    pub(super) held: bool,
+    /// Time since the press of the melee button that is still held.
+    grip: Option<f32>,
+    /// Time since the start of `AnimateThrowingHeldObject`.
+    throw: Option<f32>,
+}
+
+impl Rider {
+    /// The part of a step that is left to the hero.
+    pub(super) fn step_scale(&self) -> f32 {
+        if self.mook.is_some() { LADEN_STEP } else { 1.0 }
+    }
+
+    pub(super) fn throw_frame(&self) -> Option<usize> {
+        self.throw
+            .map(|time| 1 + (time / THROW_FRAME_TIME) as usize)
+    }
+
+    /// `ThrowBackMook`: he takes the mook from his back into his hands.
+    pub(super) fn hold(&mut self) {
+        self.held = true;
+        self.throw = Some(0.0);
+    }
+
+    fn let_go(&mut self) {
+        self.mook = None;
+        self.held = false;
+    }
+
+    /// A press of the melee button without a melee: the hands are full, or bro
+    /// `id` throws the mook at once (`TheBrofessional.StartCustomMelee`).
+    pub(super) fn takes_press(&mut self, id: usize) -> bool {
+        if self.mook.is_some() && !self.held && id == 29 {
+            self.hold();
+        }
+        self.held
+    }
+}
+
+/// `AnimateMeleeCommon` and `AnimateThrowingHeldObject`: a melee whose button
+/// stays down turns into a throw.
+pub(super) fn step_throw(
+    id: usize,
+    b: &mut ActiveSpecialBuffs,
+    melee: Option<&mut PlayerMelee>,
+    input: &PlayerInput,
+    t: f32,
+) {
+    if let Some(time) = &mut b.rider.throw {
+        *time += t;
+        if b.rider.throw_frame() >= Some(LAST_THROW_FRAME) {
+            b.rider.throw = None;
+        }
+        return;
+    }
+    let swings = melee.as_deref().is_some_and(|m| m.timer > 0.0) || bros::melee_running(id, b);
+    if b.rider.mook.is_none() || !swings || !input.melee_held {
+        b.rider.grip = None;
+        return;
+    }
+    if input.melee_just_pressed {
+        b.rider.grip = Some(0.0);
+        return;
+    }
+    let Some(grip) = &mut b.rider.grip else {
+        return;
+    };
+    *grip += t;
+    if *grip > GRIP_TIME {
+        bros::cancel_melee(id, b);
+        if let Some(m) = melee {
+            m.timer = 0.0;
+        }
+        b.rider.grip = None;
+        b.rider.hold();
+    }
+}
+
+/// `SetupThrownMookVelocity`.
+fn throw_velocity(id: usize, player: &Player) -> Vec2 {
+    let vel = Vec2::new(player.facing * 210.0, 120.0) + player.vel * Vec2::new(0.2, 0.3);
+    if id == 2 {
+        // `BaBroracus`.
+        vel * Vec2::new(1.5, 1.2)
+    } else {
+        vel
+    }
+}
+
+/// A mook on the back of the hero. He has no [`Mook`] meanwhile: no attack of
+/// the hero finds him.
+#[derive(Component)]
+pub struct OnBack {
+    mook: Mook,
+    /// His own depth, for the time after the ride.
+    z: f32,
+    /// The force of the enemy shot or blast that has killed him.
+    killed_by: Option<Vec2>,
+    /// The hero stood on the ground in the last frame.
+    grounded: bool,
+    since_murmur: f32,
+}
+
+impl OnBack {
+    #[cfg(test)]
+    pub fn gun(&self) -> Entity {
+        self.mook.gun
+    }
+
+    pub fn kill(&mut self, force: Vec2) {
+        self.killed_by = Some(force);
+    }
+}
+
+/// `SkinnedMook.RunJumpOnBack`: a skinless mook jumps on the back of the hero
+/// who faces him, and rides there until he is thrown off or one of them dies.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn update_rider(
+    mut commands: Commands,
+    time: Res<Time>,
+    grid: Res<TerrainGrid>,
+    active_bro: Option<Res<ActiveBroDef>>,
+    doodad_sprites: Option<Res<DoodadSprites>>,
+    mut fb: PlayerFeedback,
+    hero: Query<(
+        &Player,
+        &Transform,
+        Option<&PlayerIntro>,
+        Option<&PlayerLife>,
+    )>,
+    mooks: Query<(Entity, &Mook, &MookExtra, &Transform), Without<ThrownMook>>,
+    mut riders: Query<
+        (
+            Entity,
+            &mut OnBack,
+            &mut MookExtra,
+            &mut Transform,
+            &mut Sprite,
+        ),
+        (Without<Mook>, Without<Player>),
+    >,
+    mut guns: Query<&mut Visibility, With<MookGun>>,
+) {
+    if fb.cutscene.as_deref().is_some_and(|c| c.active)
+        || fb.fail.as_deref().is_some_and(|f| f.active)
+        || fb.hitstop.as_deref().is_some_and(|h| h.active())
+    {
+        return;
+    }
+    let (Some(buffs), Ok((player, hero_tf, intro, life))) =
+        (fb.buffs.as_deref_mut(), hero.single())
+    else {
+        return;
+    };
+    let rider = &mut buffs.rider;
+    let hero_feet = hero_tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
+    let hero_lives = !life.is_some_and(|l| l.dead);
+    let id = active_bro.map_or(0, |a| a.0.id);
+    let dt = time.delta_secs().clamp(0.0, MAX_DT);
+    if rider.mook.is_some_and(|mook| !riders.contains(mook)) {
+        rider.let_go();
+    }
+
+    for (entity, mut back, mut extra, mut tf, mut sprite) in &mut riders {
+        if let Some(force) = back.killed_by {
+            let pos = tf.translation.truncate();
+            commands.entity(entity).despawn();
+            commands.entity(back.mook.gun).try_despawn();
+            let sprites = doodad_sprites.as_deref();
+            spawn_mook_corpse(&mut commands, sprites, pos, force, player.facing);
+            emit_sfx(&mut fb.sfx, Sfx::MookDeath);
+            emit_sfx(&mut fb.sfx, Sfx::GibSplat);
+            let (count, big) = (8, false);
+            emit_vfx(&mut fb.vfx, VfxEvent::BloodBurst { pos, count, big });
+            continue;
+        }
+
+        let dir = player.facing;
+        let rides = hero_lives && rider.mook == Some(entity);
+        let held = rider.held && rider.mook == Some(entity);
+        let in_hands = rider.throw_frame().filter(|_| held);
+        let (offset, cell, side) = if let Some(frame) = in_hands {
+            let at = HELD_AT[frame.min(RELEASE_FRAME) - 1];
+            let offset = Vec2::new(at.x * dir, at.y * 0.5);
+            (offset, back_flying_cell(at), dir * at.x.signum())
+        } else {
+            let bounce = match player.action {
+                Action::Air if player.vel.y > 50.0 => -1.0,
+                Action::Air if player.vel.y < -50.0 => 1.0,
+                action if action.is_run() || action == Action::DuckRun => {
+                    ((player.frame + 1).rem_euclid(4) / 2) as f32
+                }
+                _ => 0.0,
+            };
+            (Vec2::new(-5.0 * dir, 2.0 + bounce), (12, 1), dir)
+        };
+        let leaves = if !rides {
+            // `ReleaseHeldObject` of a dead hero drops him behind.
+            let dropped = Vec2::new(-2.0 * player.vel.x, 80.0);
+            Some(in_hands.map_or(player.vel, |_| dropped))
+        } else if in_hands >= Some(RELEASE_FRAME) {
+            Some(throw_velocity(id, player))
+        } else {
+            None
+        };
+        let mut feet = hero_feet + offset;
+        let mut z = if in_hands.is_some() {
+            Z_IN_HANDS
+        } else {
+            Z_ON_BACK
+        };
+        if let Some(vel) = leaves {
+            feet = move_and_collide(&grid, hero_feet, MOOK_HALF, offset).0;
+            z = back.z;
+            extra.was_grounded = false;
+            extra.fall_start_y = feet.y;
+            let mook = Mook {
+                vel,
+                facing: side,
+                grounded: false,
+                home_x: feet.x,
+                frame: 0,
+                ..back.mook.clone()
+            };
+            let mut freed = commands.entity(entity);
+            freed.remove::<OnBack>().insert(mook);
+            if in_hands.is_some() {
+                freed.insert(ThrownMook::new(vel));
+            }
+            if rider.mook == Some(entity) {
+                rider.let_go();
+            }
+        }
+        tf.translation = Vec3::new(feet.x, feet.y + SPRITE_OFFSET_Y, z);
+        sprite.rect = Some(frame_rect(cell.0, cell.1));
+        sprite.flip_x = side < 0.0;
+
+        back.since_murmur += dt;
+        let jumped = back.grounded && !player.grounded && player.vel.y > 50.0;
+        if jumped && back.since_murmur > MURMUR_PAUSE {
+            back.since_murmur = 0.0;
+            emit_sfx(&mut fb.sfx, Sfx::SkinlessMurmur);
+        }
+        back.grounded = player.grounded;
+    }
+
+    let boarded = fb.extraction.as_deref().is_some_and(|e| e.is_boarded());
+    if rider.mook.is_some() || !hero_lives || boarded || intro.is_some_and(|i| i.pending) {
+        return;
+    }
+    // `Map.GetNearestHero`: in front of him, within 8x16 px.
+    let jumper = mooks.iter().find(|(_, mook, extra, tf)| {
+        let gap = hero_feet + Vec2::new(0.0, 6.0 + SPRITE_OFFSET_Y) - tf.translation.truncate();
+        extra.kind == MookKind::Skinless
+            && (mook.alive && mook.grounded && mook.stun <= 0.0)
+            && mook.facing != player.facing
+            && (gap.x >= 0.0) == (mook.facing > 0.0)
+            && gap.abs().cmplt(Vec2::new(8.0, 16.0)).all()
+    });
+    if let Some((entity, mook, _, tf)) = jumper {
+        rider.mook = Some(entity);
+        commands.entity(entity).remove::<Mook>().insert(OnBack {
+            mook: mook.clone(),
+            z: tf.translation.z,
+            killed_by: None,
+            grounded: player.grounded,
+            since_murmur: 0.0,
+        });
+        if let Ok(mut gun) = guns.get_mut(mook.gun) {
+            *gun = Visibility::Hidden;
+        }
+        emit_sfx(&mut fb.sfx, Sfx::SkinlessGrab);
+    }
+}

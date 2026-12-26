@@ -854,6 +854,13 @@ pub(crate) fn melee_running(id: usize, b: &ActiveSpecialBuffs) -> bool {
     running_melee(id, b).is_some()
 }
 
+/// `CancelMelee`.
+pub(crate) fn cancel_melee(id: usize, b: &mut ActiveSpecialBuffs) {
+    if let Some((_, cancel)) = running_melee(id, b) {
+        cancel(b);
+    }
+}
+
 /// `CancelMelee` for a melee with `meleeHasHit`.
 pub(crate) fn end_spent_melee(id: usize, b: &mut ActiveSpecialBuffs) {
     if let Some((true, cancel)) = running_melee(id, b) {

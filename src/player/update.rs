@@ -339,6 +339,7 @@ pub fn update_player(
         return;
     }
 
+    let held_mook = fb.buffs.as_deref().is_some_and(|b| b.rider.held);
     // --- Knife / custom melee slash timer & trigger (`V`/`F`/`U`/RMB). ---
     if let Some(m) = melee.as_deref_mut() {
         if m.cooldown > 0.0 {
@@ -347,7 +348,14 @@ pub fn update_player(
         if m.timer > 0.0 {
             m.timer = (m.timer - t).max(0.0);
         }
+        let hands_full = input.melee_just_pressed
+            && !player.using_special
+            && fb
+                .buffs
+                .as_deref_mut()
+                .is_some_and(|b| b.rider.takes_press(def.id));
         if input.melee_just_pressed
+            && !hands_full
             && m.cooldown <= 0.0
             && !player.using_special
             // `IndianaBrones.StartKnifeMelee`.
@@ -431,6 +439,14 @@ pub fn update_player(
                 m.in_wall = false;
                 emit_sfx(&mut fb.sfx, Sfx::Melee);
             }
+        }
+    }
+    let mut throw_frame = None;
+    if let Some(b) = fb.buffs.as_deref_mut() {
+        rider::step_throw(def.id, b, melee.as_deref_mut(), &real_input, t);
+        throw_frame = b.rider.throw_frame();
+        if b.rider.held && !held_mook {
+            emit_sfx(&mut fb.sfx, Sfx::BroThrow);
         }
     }
     let dredd_tazer_active =
@@ -1144,7 +1160,8 @@ pub fn update_player(
                 emit_sfx(&mut fb.sfx, Sfx::BroDash);
             }
         }
-        let step = Vec2::new((player.vel.x + whip_blast_x) * t, step_y);
+        let laden = fb.buffs.as_deref().map_or(1.0, |b| b.rider.step_scale());
+        let step = Vec2::new((player.vel.x + whip_blast_x) * laden * t, step_y);
         let (moved, hit_x, hit_y) = move_and_collide(&grid, new_pos, TERRAIN_HALF, step);
         new_pos = moved;
         if hit_x {
@@ -1227,7 +1244,7 @@ pub fn update_player(
                 let hard = fall_speed > ROLL_MIN_FALL && input.move_x != 0.0;
                 b.acrobatics.stop_roll();
                 // Desperabro (40) slides on frames of his own.
-                if (def.roll_on_land && hard && def.id != 40)
+                if (def.roll_on_land && hard && def.id != 40 && b.rider.mook.is_none())
                     || (def.id == 22 && input.move_y < 0.0)
                 {
                     b.acrobatics.start_roll();
@@ -1996,7 +2013,10 @@ pub fn update_player(
     {
         body_sprite.image = legs.clone();
     }
-    let (body_col, body_row) = if let Some(look) = custom_body_look {
+    let (body_col, body_row) = if let Some(frame) = throw_frame {
+        // `AnimateThrowingHeldObject`.
+        (17 + frame, 4)
+    } else if let Some(look) = custom_body_look {
         look.cell
     } else if brade_dashing && let Some(b) = fb.buffs.as_deref() {
         brade::dash_body_frame(b)
@@ -2090,7 +2110,14 @@ pub fn update_player(
         .as_deref()
         .and_then(|b| b.acrobatics.body_cell(&player));
     let (body_col, body_row) = match acrobatic {
-        Some(cell) if custom_body_look.is_none() && !player.using_special && !melee_active => cell,
+        Some(cell)
+            if custom_body_look.is_none()
+                && !player.using_special
+                && !melee_active
+                && throw_frame.is_none() =>
+        {
+            cell
+        }
         _ => (body_col, body_row),
     };
     let acrobatic_shown = acrobatic == Some((body_col, body_row));
@@ -2139,7 +2166,7 @@ pub fn update_player(
             .buffs
             .as_deref()
             .and_then(|b| bros::gun_look(def.id, b, &gun_player));
-        if acrobatic_shown {
+        if acrobatic_shown || throw_frame.is_some() {
             *gun_vis = Visibility::Hidden;
         } else if let Some(look) = custom_gun_look {
             if look.hidden {
