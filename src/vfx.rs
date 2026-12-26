@@ -37,6 +37,8 @@ const SWEAT_GRAVITY: f32 = 400.0;
 const MAX_DEBRIS: usize = 1200;
 const DEBRIS_GRAVITY: f32 = 680.0;
 const MAX_DT: f32 = 0.0334;
+/// `EffectsController.GreenBloodColor`.
+const SLIME: Color = Color::srgb(0.479, 0.691, 0.219);
 
 #[derive(Resource, Clone)]
 pub struct VfxSprites {
@@ -78,6 +80,9 @@ pub struct VfxSprites {
     pub flashbang_glow: Handle<Image>,
     pub flashbang_puff: Handle<Image>,
     pub undead_puff: Handle<Image>,
+    pub magic: Handle<Image>,
+    pub slime_trail: [Handle<Image>; 2],
+    pub slime_pop: Handle<Image>,
     pub hologram_bg: Handle<Image>,
     pub red_warning: Handle<Image>,
     pub brobocop_targeting: Handle<Image>,
@@ -134,6 +139,12 @@ impl VfxSprites {
                 images,
                 &explosion_small,
             ),
+            magic: load_opt("biomes/enemies/summon_magic.rgba", images, &explosion_small),
+            slime_trail: [1, 2].map(|i| {
+                let path = format!("biomes/enemies/slime_trail_{i}.rgba");
+                load_opt(&path, images, &explosion_small)
+            }),
+            slime_pop: load_opt("biomes/enemies/slime_pop.rgba", images, &explosion_small),
             hologram_bg: load_opt("vfx/hologram_bg.rgba", images, &explosion_small),
             red_warning: load_opt("vfx/red_warning.rgba", images, &explosion_small),
             dirt_bit_1: load_opt("vfx/dirt_bit_1.rgba", images, &dirt_shrapnel),
@@ -571,6 +582,27 @@ pub enum VfxEvent {
     /// `EffectsController.CreateUndeadSelfReviveEffect` at the feet.
     UndeadRise {
         pos: Vec2,
+    },
+    /// `EffectsController.CreateSummonMagicParticle`.
+    Magic {
+        pos: Vec2,
+        vel: Vec2,
+    },
+    /// `EffectsController.CreateSlimeTrailParticle`.
+    SlimeTrail {
+        pos: Vec2,
+    },
+    /// The flash of `EffectsController.CreateSlimeExplosionSmall`.
+    SlimePop {
+        pos: Vec2,
+    },
+    /// `EffectsController.CreateSlimeParticles` in green.
+    Slime {
+        pos: Vec2,
+        spread: Vec2,
+        force: f32,
+        vel: Vec2,
+        count: u8,
     },
     /// `FlashBangExplosion.lightExplosion` (`WhiteBallsExplosion`, 40×64×21 @ 0.02223 s).
     FlashBangPuff {
@@ -1899,6 +1931,102 @@ pub fn spawn_vfx(
                     },
                 ));
             }
+            VfxEvent::Magic { pos, vel } => {
+                // `SummonMagicParticles`: 8×8, 16 frames in the life of the particle.
+                let life = 0.5 + 0.2 * next_unit(&mut rng);
+                commands.spawn((
+                    Sprite {
+                        image: sprites.magic.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 8.0, 8.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 2.3)),
+                    AnimatedVfx {
+                        frame_w: 8.0,
+                        frame_h: 8.0,
+                        start_frame: 0,
+                        frames: 16,
+                        frame_time: life / 16.0,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel,
+                    },
+                    GridSheet { cols: 8 },
+                ));
+            }
+            VfxEvent::SlimeTrail { pos } => {
+                // `SlimeTrailParticles1` and `2`: 8×8, 16 frames in the life of the
+                // particle.
+                let look = usize::from(next_unit(&mut rng) > 0.5);
+                let life = (0.4 + 0.1 * next_unit(&mut rng)) * 0.7;
+                commands.spawn((
+                    Sprite {
+                        image: sprites.slime_trail[look].clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 8.0, 8.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 1.15)),
+                    AnimatedVfx {
+                        frame_w: 8.0,
+                        frame_h: 8.0,
+                        start_frame: 0,
+                        frames: 16,
+                        frame_time: life / 16.0,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel: Vec2::ZERO,
+                    },
+                    GridSheet { cols: 4 },
+                ));
+            }
+            VfxEvent::SlimePop { pos } => {
+                // `ExplosionSlime Small`.
+                commands.spawn((
+                    Sprite {
+                        image: sprites.slime_pop.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 2.3)),
+                    AnimatedVfx {
+                        frame_w: 16.0,
+                        frame_h: 16.0,
+                        start_frame: 0,
+                        frames: 14,
+                        frame_time: 0.0333,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel: Vec2::ZERO,
+                    },
+                ));
+            }
+            VfxEvent::Slime {
+                pos,
+                spread,
+                force,
+                vel,
+                count,
+            } => {
+                for _ in 0..usize::from(count).min(MAX_DEBRIS.saturating_sub(active_debris)) {
+                    active_debris += 1;
+                    let way = Vec2::new(next_unit(&mut rng), next_unit(&mut rng)) * 2.0 - 1.0;
+                    let at = pos + way * spread;
+                    let life = 0.5 + 0.5 * next_unit(&mut rng);
+                    let size = 1.0 + 0.5 * next_unit(&mut rng);
+                    commands.spawn((
+                        Sprite::from_color(SLIME, Vec2::splat(size)),
+                        Transform::from_xyz(at.x, at.y, next_z(&mut seq, 1.15)),
+                        DebrisParticle {
+                            vel: vel + way * force,
+                            spin: 0.0,
+                            life,
+                            max_life: life,
+                            half: Vec2::splat(0.5),
+                            bounce: 0.35,
+                        },
+                    ));
+                }
+            }
             VfxEvent::FlashBangPuff { pos } => {
                 // `ExplosionPuffWhite` (`WhiteBallsExplosion`, 40×64, 21 frames @ 0.02223 s).
                 commands.spawn((
@@ -3107,6 +3235,9 @@ mod tests {
             flashbang_glow: Handle::default(),
             flashbang_puff: Handle::default(),
             undead_puff: Handle::default(),
+            magic: Handle::default(),
+            slime_trail: default(),
+            slime_pop: default(),
             hologram_bg: Handle::default(),
             red_warning: Handle::default(),
             brobocop_targeting: Handle::default(),

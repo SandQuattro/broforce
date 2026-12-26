@@ -225,6 +225,51 @@ EXTRA_BANKS: dict[str, list[str]] = {
         "UD Beast Birth5_Shorter",
     ],
     "WORLD_HELL_DOG_SPIT": [f"UD Beast Get Hit{i}" for i in range(5, 10)],
+    # `SoundHolder` of the `MookSuicideUndead`: `specialSounds`, `dashSounds`,
+    # `dizzieSounds`, and `deathSounds`.
+    "WORLD_BOMBER_CHARGE": [f"Undead Exploder Charge FIX{i}" for i in (5, 9, 4, 1)],
+    "WORLD_BOMBER_LEAP": [f"Undead Mook Exploder Jump{i}" for i in (3, 4, 1)],
+    "WORLD_BOMBER_DIZZY": [f"Undead Mook Stun{i}" for i in (3, 4, 5, 1, 2)],
+    "WORLD_BOMBER_DEATH": [
+        "Melter Explode10",
+        "Melter Explode9_Shortened",
+        "Melter Explode7_Shortened",
+        "Melter Explode4_Shortened",
+        "Melter Explode3_Shortened2",
+    ],
+    # `SoundHolder` of the `Warlock`: `greeting`, `panic`, `hitSounds`, and
+    # `attackSounds`; the clips of the `WarlockPortal`.
+    "WORLD_WARLOCK_ALERT": [f"Warlock Laugh{i}_Short" for i in (1, 2, 3)],
+    "WORLD_WARLOCK_PANIC": [f"Warlock Panic Scream{i}" for i in range(1, 6)],
+    "WORLD_WARLOCK_DEATH": [f"Warlock Death{i}" for i in (1, 2, 3, 9, 7)],
+    "WORLD_WARLOCK_SPELL": [f"Warlock Spell Summon Broken{i}" for i in (2, 3, 5, 6)],
+    "WORLD_PORTAL_OPEN": ["channel_start"],
+    "WORLD_PORTAL_CLOSE": ["channel_end"],
+    "WORLD_PORTAL_THROW": ["Throw_Golf4"],
+    # `SoundHolder` of the `MookHellBoomer`: `greeting`, `panic`, `hitSounds`,
+    # and `attackSounds`.
+    "WORLD_BOOMER_ALERT": [f"Boomer_Startled{i}" for i in (1, 2, 8, 6, 7)],
+    "WORLD_BOOMER_PANIC": [f"Boomer Panic Scream{i}" for i in (3, 4, 8, 7)],
+    "WORLD_BOOMER_DEATH": ["Boomer Stun2", "Boomer Rise from dead2"],
+    "WORLD_BOOMER_VOMIT": [f"VomitSingle{i}_Short" for i in range(3, 10)],
+    "WORLD_MAGGOT_SQUISH": ["Squish_WetSlimeHit1", "Squish_WetSlimeHit2"],
+    # `SoundHolder Slime`: `attack3Sounds`.
+    "WORLD_VOMIT_SPLAT": [
+        "Foot_GoopSlime2_Lift27 Soft",
+        "Foot_GoopSlime3_Walk27 Soft",
+        "Foot_GoopSlime3_Walk11 Soft",
+        "Foot_GoopSlime3_Walk10 Soft",
+    ],
+    # `unitMeltingPrefab`.
+    "WORLD_MELT": [
+        "Melter Melt3_Better",
+        "Melter Melt4",
+        "Melter Melt5",
+        "Melter Melt6_Better",
+        "Melter Melt7",
+        "Melter Melt8",
+        "Melter Melt8_Extra",
+    ],
     "SIG_NEURALISER": ["Neuraliser"],
     "SIG_HOLO_ACTIVATE": ["BF_Snake_Holo_Activate"],
     "SIG_HOLO_TELEPORT": ["BF_Snake_Holo_Teleport"],

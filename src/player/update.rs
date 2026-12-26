@@ -1,6 +1,7 @@
 //! Main per-frame hero update system (`update_player`): movement, ladders,
 //! wall-climb, melee knife, primary weapons, and special dispatch.
 
+use crate::acid::Acid;
 use crate::assets::PlayerSprites;
 use crate::assets::bro_defs;
 use crate::audio::{Sfx, emit_sfx, weapon_sfx};
@@ -43,14 +44,23 @@ pub fn update_player(
         Option<&PlayerIntro>,
         Option<&mut PlayerLife>,
         Option<&mut PlayerMelee>,
+        Option<&Acid>,
     )>,
     mut gun_q: Query<
         (&mut Transform, &mut Sprite, &mut Visibility),
         (With<GunVisual>, Without<Player>),
     >,
 ) {
-    let Ok((mut player, mut transform, mut body_sprite, mut body_vis, intro, mut life, mut melee)) =
-        player_q.single_mut()
+    let Ok((
+        mut player,
+        mut transform,
+        mut body_sprite,
+        mut body_vis,
+        intro,
+        mut life,
+        mut melee,
+        acid,
+    )) = player_q.single_mut()
     else {
         return;
     };
@@ -91,7 +101,10 @@ pub fn update_player(
         MAX_DT
     };
     let t = time.delta_secs().clamp(0.0, max_dt);
-    let real_input = *input;
+    let mut real_input = *input;
+    if let Some(acid) = acid {
+        acid.hold(&mut real_input);
+    }
     if life.as_deref().is_some_and(|l| l.dead) {
         let mut ctx = BroCtx {
             commands: &mut commands,

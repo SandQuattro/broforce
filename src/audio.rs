@@ -88,6 +88,24 @@ pub enum Sfx {
     HellDogMunch,
     HellDogBirth,
     HellDogSpit,
+    BomberCharge,
+    BomberLeap,
+    BomberDizzy,
+    BomberDeath,
+    WarlockAlert,
+    WarlockPanic,
+    WarlockDeath,
+    WarlockSpell,
+    PortalOpen,
+    PortalClose,
+    PortalThrow,
+    BoomerAlert,
+    BoomerPanic,
+    BoomerDeath,
+    BoomerVomit,
+    VomitSplat,
+    MaggotSquish,
+    Melt,
     // Signature per-bro special SFX
     Neuraliser,
     HoloActivate,
@@ -120,7 +138,7 @@ pub enum Sfx {
 }
 
 const BASE_SFX_COUNT: usize = 34;
-const SFX_COUNT: usize = 91;
+const SFX_COUNT: usize = 109;
 
 /// Helper so gameplay systems can emit SFX without failing in minimal headless
 /// tests that do not register `Messages<Sfx>`.
@@ -310,6 +328,24 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::HellDogMunch => bro_audio::WORLD_HELL_DOG_MUNCH,
         Sfx::HellDogBirth => bro_audio::WORLD_HELL_DOG_BIRTH,
         Sfx::HellDogSpit => bro_audio::WORLD_HELL_DOG_SPIT,
+        Sfx::BomberCharge => bro_audio::WORLD_BOMBER_CHARGE,
+        Sfx::BomberLeap => bro_audio::WORLD_BOMBER_LEAP,
+        Sfx::BomberDizzy => bro_audio::WORLD_BOMBER_DIZZY,
+        Sfx::BomberDeath => bro_audio::WORLD_BOMBER_DEATH,
+        Sfx::WarlockAlert => bro_audio::WORLD_WARLOCK_ALERT,
+        Sfx::WarlockPanic => bro_audio::WORLD_WARLOCK_PANIC,
+        Sfx::WarlockDeath => bro_audio::WORLD_WARLOCK_DEATH,
+        Sfx::WarlockSpell => bro_audio::WORLD_WARLOCK_SPELL,
+        Sfx::PortalOpen => bro_audio::WORLD_PORTAL_OPEN,
+        Sfx::PortalClose => bro_audio::WORLD_PORTAL_CLOSE,
+        Sfx::PortalThrow => bro_audio::WORLD_PORTAL_THROW,
+        Sfx::BoomerAlert => bro_audio::WORLD_BOOMER_ALERT,
+        Sfx::BoomerPanic => bro_audio::WORLD_BOOMER_PANIC,
+        Sfx::BoomerDeath => bro_audio::WORLD_BOOMER_DEATH,
+        Sfx::BoomerVomit => bro_audio::WORLD_BOOMER_VOMIT,
+        Sfx::VomitSplat => bro_audio::WORLD_VOMIT_SPLAT,
+        Sfx::MaggotSquish => bro_audio::WORLD_MAGGOT_SQUISH,
+        Sfx::Melt => bro_audio::WORLD_MELT,
         Sfx::Neuraliser => bro_audio::SIG_NEURALISER,
         Sfx::HoloActivate => bro_audio::SIG_HOLO_ACTIVATE,
         Sfx::HoloTeleport => bro_audio::SIG_HOLO_TELEPORT,
@@ -352,10 +388,19 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         Sfx::HellDogJump => 0.14,
         Sfx::HellDogMunch => 0.15,
         Sfx::UndeadWake | Sfx::HellDogAlert | Sfx::HellDogPanic => 0.2,
-        Sfx::UndeadPanic | Sfx::HellDogBirth => 0.25,
-        Sfx::UndeadAlert | Sfx::UndeadRise | Sfx::HellDogSpit => 0.3,
+        Sfx::PortalOpen => 0.23,
+        Sfx::UndeadPanic | Sfx::HellDogBirth | Sfx::WarlockPanic => 0.25,
+        Sfx::UndeadAlert
+        | Sfx::UndeadRise
+        | Sfx::HellDogSpit
+        | Sfx::WarlockAlert
+        | Sfx::WarlockSpell => 0.3,
         Sfx::HellDogDeath => 0.35,
-        Sfx::UndeadDeath => 0.7,
+        Sfx::BomberLeap => 0.4,
+        Sfx::BomberCharge | Sfx::PortalClose => 0.6,
+        Sfx::BomberDizzy => 0.66,
+        Sfx::UndeadDeath | Sfx::BomberDeath | Sfx::WarlockDeath => 0.7,
+        Sfx::PortalThrow => 1.0,
         Sfx::Impale => 0.75,
         Sfx::SkinlessMurmur => 0.16,
         Sfx::WhipTipSoft => 0.2,

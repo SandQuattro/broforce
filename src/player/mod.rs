@@ -175,6 +175,7 @@ pub use bros::toll_broad::DragonPellet;
 pub use bros::xebro::ChakramState;
 pub use bros::{ShockWaveState, StrikeBox, StrikeHit, StrikeHits};
 pub use rider::update_rider;
+pub use specials::Grenade;
 pub use specials::{
     BarrelExplosion, BroSpecialKind, EnemyExplosion, Explosion, FlashStun, Flee, FreezePulse,
     HologramDecoy, MissileHit, NoisyExplosion, PanicPulse, special_kind, update_barrel_explosions,
@@ -182,7 +183,7 @@ pub use specials::{
     update_special_buffs, update_special_retriggers, update_teleport_fx,
 };
 #[cfg(test)]
-pub use specials::{Grenade, MolotovFire, RemoteControlCar};
+pub use specials::{MolotovFire, RemoteControlCar};
 pub(crate) use specials::{emit_missile_hit, emit_panic, warn_of_grenade};
 pub use update::update_player;
 pub use weapons::update_bullets;
@@ -1363,17 +1364,20 @@ pub fn update_player_life(
         }
         {
             let mut pq = set.p2();
-            if let Ok((mut life, _player, tf, mut body, _vis)) = pq.single_mut() {
+            if let Ok((mut life, _player, tf, mut body, vis)) = pq.single_mut() {
                 life.hit_applied = true;
                 body.rect = Some(frame_rect(if grounded { 5 } else { 4 }, 0));
-                emit_vfx(
-                    &mut vfx,
-                    VfxEvent::BloodBurst {
-                        pos: tf.translation.truncate(),
-                        count: 10,
-                        big: true,
-                    },
-                );
+                // A hero who has melted does not bleed.
+                if *vis != Visibility::Hidden {
+                    emit_vfx(
+                        &mut vfx,
+                        VfxEvent::BloodBurst {
+                            pos: tf.translation.truncate(),
+                            count: 10,
+                            big: true,
+                        },
+                    );
+                }
             }
         }
         for (_, mut gv) in &mut set.p3() {

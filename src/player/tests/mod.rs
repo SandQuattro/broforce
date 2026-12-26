@@ -2,9 +2,11 @@ use super::movement::*;
 use super::weapons::*;
 use super::*;
 
+mod acid;
 mod acrobatics;
 mod anderbro_dash;
 mod barrels;
+mod boomer;
 mod bro_lee_dash;
 mod bros;
 mod ceiling_hang;
@@ -12,6 +14,7 @@ mod corpse_cages;
 mod crates;
 mod hanging;
 mod hell_dog;
+mod maggots;
 mod missiles;
 mod panic;
 mod rider;
@@ -19,8 +22,10 @@ mod rings;
 mod spikes;
 mod sprint;
 mod undead;
+mod undead_bomber;
 mod wall_attacks;
 mod wall_jump;
+mod warlock;
 mod whip;
 
 #[test]

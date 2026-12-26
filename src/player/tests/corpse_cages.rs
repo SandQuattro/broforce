@@ -374,3 +374,28 @@ fn nobody_hangs_from_a_cage() {
     let skinned = world.query::<&MookCorpse>().single(world).unwrap().kind;
     assert_eq!((hangs, skinned), (0, MookKind::Skinless));
 }
+
+/// `level_hell1`: a prison cage without a block below it. `Cage.StartFalling`
+/// waits for the loss of a support.
+#[test]
+fn a_prison_cage_in_the_air_stays_there() {
+    let mut app = hall(0, None);
+    app.add_systems(Update, crate::doodads::update_falling_cages);
+    let (x, y, dtype, variation) = (12, 6, 1, 0);
+    let cage = Doodad {
+        x,
+        y,
+        dtype,
+        variation,
+    };
+    furnish(&mut app, HELL, cage);
+    let mut height = || {
+        run_for(&mut app, 0.5, PlayerInput::default());
+        let world = app.world_mut();
+        let mut q = world.query::<(&Transform, &crate::doodads::Cage)>();
+        let (tf, cage) = q.single(world).unwrap();
+        assert!(!cage.broken);
+        tf.translation.y
+    };
+    assert_eq!(height(), height());
+}
