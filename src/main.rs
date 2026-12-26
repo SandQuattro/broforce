@@ -31,6 +31,7 @@ mod lost_soul;
 mod maggots;
 mod menu;
 mod parallax;
+mod pathing;
 mod player;
 mod save;
 mod saw_blade;
@@ -41,6 +42,7 @@ mod triggers;
 mod undead;
 mod undead_bomber;
 mod vfx;
+mod villagers;
 mod warlock;
 
 use bevy::{
@@ -137,6 +139,7 @@ use vfx::{
     spawn_vfx, update_biome_ambience, update_distortion_waves, update_hitstop,
     update_swaying_foliage, update_vfx,
 };
+use villagers::{arm_villagers, run_bubbles, run_villagers, strike_villagers};
 use warlock::{cast_spells, fly_spells, run_portals};
 
 fn main() {
@@ -209,6 +212,7 @@ fn main() {
                         update_intro,
                         update_heli_and_portal_intro,
                         tick_mission_stats,
+                        arm_villagers,
                     )
                         .chain(),
                     (
@@ -261,6 +265,7 @@ fn main() {
                             strike_saw_blades,
                             strike_beehives,
                             strike_soul_turrets,
+                            strike_villagers,
                         )
                             .chain(),
                         hit_missiles,
@@ -316,6 +321,7 @@ fn main() {
                         update_flame_walls,
                         update_desperabro_band,
                         update_revived_allies,
+                        (run_villagers, run_bubbles).chain(),
                         update_brodator_targeting,
                         update_tankbro_tank,
                     )

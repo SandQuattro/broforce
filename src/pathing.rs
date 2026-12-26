@@ -1,0 +1,535 @@
+//! `PathfindingController` and `PathAgent`: how a follower finds his way.
+
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashMap, HashSet};
+
+use bevy::prelude::*;
+
+use crate::hanging::cell_of;
+use crate::parallax::TILE;
+use crate::terrain::TerrainGrid;
+
+/// Column and row.
+pub type Cell = (i32, i32);
+
+/// `PathMoveMode`: how he gets into a cell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Mode {
+    Normal,
+    ClimbLeft,
+    ClimbRight,
+    Jump,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Node {
+    pub cell: Cell,
+    pub mode: Mode,
+}
+
+/// Stands for the time limit of the original.
+const MAX_STEPS: usize = 2000;
+/// `PathAgentCapabilities.jumpHeight`, one less for a jump beside a wall.
+const JUMP_HEIGHT: i32 = 3;
+
+/// A cell that the search has reached. The costs are in tenths of a cell.
+struct Reached {
+    node: Node,
+    from: Option<usize>,
+    cost: u32,
+}
+
+/// `PathfindingController.FindPath` for one who walks, jumps and climbs ladders
+/// and walls. To the nearest place where he can stand when there is no way.
+pub fn find_path(grid: &TerrainGrid, from: Cell, to: Cell) -> Option<Vec<Node>> {
+    let solid = |col, row| is_solid(grid, col, row);
+    let gap = |cell: Cell| cell.0.abs_diff(to.0) + cell.1.abs_diff(to.1);
+    let mode = if solid(from.0, from.1 - 1) {
+        Mode::Normal
+    } else if solid(from.0 + 1, from.1) {
+        Mode::ClimbRight
+    } else if solid(from.0 - 1, from.1) {
+        Mode::ClimbLeft
+    } else {
+        Mode::Jump
+    };
+    let start = Node { cell: from, mode };
+    let mut reached = vec![Reached {
+        node: start,
+        from: None,
+        cost: 0,
+    }];
+    let mut best = HashMap::from([(start, 0)]);
+    let mut done = HashSet::new();
+    let mut open = BinaryHeap::from([Reverse((0, 0))]);
+    while let Some(Reverse((_, at))) = open.pop() {
+        let node = reached[at].node;
+        if node.cell == to {
+            return Some(way_to(&reached, at));
+        }
+        if done.len() == MAX_STEPS {
+            break;
+        }
+        if !done.insert(node) {
+            continue;
+        }
+        for (node, cost) in next_steps(grid, &reached, at) {
+            let cost = reached[at].cost + cost;
+            if done.contains(&node) || best.get(&node).is_some_and(|&known| known <= cost) {
+                continue;
+            }
+            best.insert(node, cost);
+            open.push(Reverse((cost + gap(node.cell) * 10, reached.len())));
+            reached.push(Reached {
+                node,
+                from: Some(at),
+                cost,
+            });
+        }
+    }
+    let stands = |&at: &usize| {
+        let Reached { node, from, .. } = &reached[at];
+        let leaps = from.is_none_or(|from| reached[from].node.mode == Mode::Jump);
+        node.mode == Mode::Normal
+            && node.cell != start.cell
+            && !leaps
+            && solid(node.cell.0, node.cell.1 - 1)
+    };
+    let nearest = (0..reached.len())
+        .filter(stands)
+        .min_by_key(|&at| gap(reached[at].node.cell))?;
+    Some(way_to(&reached, nearest))
+}
+
+/// `Map.IsBlockSolid`: there is no way out of the map.
+fn is_solid(grid: &TerrainGrid, col: i32, row: i32) -> bool {
+    let is_inside = (0..grid.width as i32).contains(&col) && (0..grid.height as i32).contains(&row);
+    !is_inside || grid.is_solid(col, row)
+}
+
+/// `ConstructPath`.
+fn way_to(reached: &[Reached], last: usize) -> Vec<Node> {
+    let back = std::iter::successors(Some(last), |&at| reached[at].from);
+    let mut way: Vec<Node> = back.map(|at| reached[at].node).collect();
+    way.reverse();
+    way
+}
+
+/// `GetAccessiblePoints`, with the cost of each step.
+fn next_steps(grid: &TerrainGrid, reached: &[Reached], at: usize) -> Vec<(Node, u32)> {
+    let Node {
+        cell: (col, row),
+        mode,
+    } = reached[at].node;
+    let solid = |dx, dy| is_solid(grid, col + dx, row + dy);
+    let ladder = |dy| grid.is_ladder(col, row + dy);
+    let mut steps = Vec::new();
+    let mut go = |dx, dy, mode, cost| {
+        let cell = (col + dx, row + dy);
+        steps.push((Node { cell, mode }, cost));
+    };
+    let sides = [(1, Mode::ClimbRight), (-1, Mode::ClimbLeft)];
+    if solid(0, -1) || ladder(-1) {
+        for (side, _) in sides {
+            if !solid(side, 0) {
+                go(side, 0, Mode::Normal, 10);
+            }
+        }
+        if !ladder(0) {
+            for up in (1..JUMP_HEIGHT).take_while(|&up| !solid(0, up)) {
+                go(0, up, Mode::Jump, 20 + 10 * up as u32);
+            }
+        }
+        for (side, _) in sides {
+            let height = JUMP_HEIGHT - i32::from(solid(side, 0));
+            let is_free = |&up: &i32| {
+                !solid(side * up, up) && !solid(side * up, up + 1) && !solid(side * (up - 1), up)
+            };
+            for up in (1..height).take_while(is_free) {
+                go(side * up, up, Mode::Jump, 15 + 15 * up as u32);
+            }
+        }
+    } else {
+        // One who has just left the ground flies on sideways.
+        let before = std::iter::successors(Some(at), |&at| reached[at].from).skip(1);
+        let flies = before.take(2).any(|at| {
+            let Node { cell, mode } = reached[at].node;
+            mode == Mode::Jump || is_solid(grid, cell.0, cell.1 - 1)
+        });
+        if flies || at == 0 || reached[at].from == Some(0) {
+            for (side, _) in sides {
+                if !solid(side, 0) && !solid(side, -1) {
+                    go(side, -1, Mode::Normal, 15);
+                }
+            }
+        }
+    }
+    let is_inside = col > 0 && col < grid.width as i32 - 1;
+    if ladder(0) {
+        if !solid(0, 1) {
+            go(0, 1, Mode::Normal, 8);
+        }
+    } else if is_inside && (mode != Mode::Normal || !solid(0, -1)) {
+        for (side, climb) in sides {
+            if !solid(side, 0) {
+                continue;
+            }
+            if !solid(side, 1) {
+                go(side, 1, climb, 20);
+            } else if !solid(0, 1) && !solid(0, 2) {
+                // Between two walls he does not change from one to the other.
+                let changes = mode != climb && mode != Mode::Normal && mode != Mode::Jump;
+                if !(changes && solid(-side, 1)) {
+                    go(0, 1, climb, 20);
+                }
+            }
+        }
+    }
+    if ladder(-1) || !solid(0, -1) {
+        go(0, -1, Mode::Normal, 10);
+    }
+    steps
+}
+
+/// `agentSize`: how near he comes to the middle of a cell.
+const REACH: f32 = 9.0;
+/// How far above a cell of a wall he climbs, and how far below it he slides.
+const CLIMBS_PAST: f32 = 12.0;
+const SLIDES_PAST: f32 = 10.0;
+
+/// The keys that he holds.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Keys {
+    pub left: bool,
+    pub right: bool,
+    pub up: bool,
+    pub down: bool,
+    pub jump: bool,
+    /// `!wasButtonJump`: the jump was not held before.
+    pub leaps: bool,
+    /// He slows down at his goal, as no key does.
+    pub brakes: bool,
+}
+
+impl Keys {
+    /// Holds only the key of this side.
+    pub fn turn(&mut self, side: f32) {
+        (self.left, self.right) = (side < 0.0, side > 0.0);
+    }
+
+    pub fn side(&self) -> f32 {
+        f32::from(self.right) - f32::from(self.left)
+    }
+}
+
+/// Where he is.
+#[derive(Clone, Copy)]
+pub struct Place {
+    pub feet: Vec2,
+    pub grounded: bool,
+    /// `ActionState.Jumping`, also on a wall.
+    pub airborne: bool,
+    pub on_wall: bool,
+}
+
+impl Place {
+    pub fn cell(&self) -> Cell {
+        cell_at(self.feet)
+    }
+}
+
+/// The cell of one who stands at `feet`.
+pub fn cell_at(feet: Vec2) -> Cell {
+    (cell_of(feet.x), cell_of(feet.y + 1.0))
+}
+
+fn middle_of((col, row): Cell) -> Vec2 {
+    Vec2::new(col as f32, row as f32) * TILE
+}
+
+/// `PathAgent`: leads a unit along a path.
+#[derive(Debug, Default)]
+pub struct PathAgent {
+    way: Vec<Node>,
+    at: usize,
+    /// `timeStuckOnThisNode`.
+    stuck: f32,
+    /// `haveReachedCenter`: he has room for the run-up to his jump.
+    is_ready: bool,
+    /// `jitterPreventionLastMoveDirection`: he does not turn round in the air.
+    flies_to: f32,
+}
+
+impl PathAgent {
+    pub fn follow(&mut self, way: Option<Vec<Node>>) {
+        *self = Self {
+            way: way.unwrap_or_default(),
+            ..default()
+        };
+    }
+
+    pub fn has_way(&self) -> bool {
+        !self.way.is_empty()
+    }
+
+    pub fn climbs(&self) -> bool {
+        let node = self.way.get(self.at);
+        node.is_some_and(|node| matches!(node.mode, Mode::ClimbLeft | Mode::ClimbRight))
+    }
+
+    fn go_on(&mut self) {
+        self.at += 1;
+        self.stuck = 0.0;
+        self.is_ready = false;
+    }
+
+    /// `GetMove`.
+    pub fn steer(&mut self, grid: &TerrainGrid, place: &Place, dt: f32) -> Keys {
+        let mut keys = Keys::default();
+        let here = place.cell();
+        let at = place.feet + Vec2::new(0.0, TILE * 0.5);
+        let is_near = |node: &Node| middle_of(node.cell).distance_squared(at) < REACH * REACH;
+        if self.way.get(self.at).is_some_and(is_near) {
+            self.go_on();
+        }
+        if self.at == 0
+            && let [first, second, ..] = self.way[..]
+            && (first.mode, second.mode) == (Mode::Normal, Mode::Normal)
+            && first.cell.1 == second.cell.1
+        {
+            let [first, second] = [first, second].map(|node| middle_of(node.cell).x - at.x);
+            if first * second < 0.0 {
+                self.go_on();
+            }
+        }
+        let Some(&node) = self.way.get(self.at) else {
+            self.follow(None);
+            return keys;
+        };
+        let goal = middle_of(node.cell);
+        let from = self.at.checked_sub(1).map_or(here, |at| self.way[at].cell);
+        let from = middle_of(from);
+        let side = (node.cell.0 - here.0).signum();
+        if node.mode == Mode::Jump && !self.is_ready {
+            let is_too_far = (at.x - from.x) * side as f32 > 0.0;
+            keys.turn(if is_too_far { -side } else { side } as f32);
+            let is_in_middle = (at.x - from.x).abs() < 5.0 || side == 0;
+            self.is_ready = !is_too_far || is_in_middle && place.grounded;
+        } else {
+            let gap = goal - at;
+            if gap.x.abs() > 0.9 {
+                keys.turn(gap.x);
+            }
+            keys.brakes = side == 0 && gap.x.abs() < 2.0 && place.grounded;
+            keys.up = gap.y > 0.0;
+            keys.down = gap.y < 0.0;
+            if node.mode != Mode::Jump {
+                let on_ladder = [here, node.cell]
+                    .iter()
+                    .any(|&(col, row)| grid.is_ladder(col, row));
+                keys.down &= on_ladder || place.on_wall;
+            } else if place.airborne {
+                keys.jump = gap.y > 0.0;
+            } else {
+                keys.jump = side == 0
+                    || is_solid(grid, here.0 + side, here.1)
+                    || (at.x - from.x).abs() > REACH * 0.75;
+            }
+        }
+        let is_past = (goal.x - from.x) * (at.x - goal.x) >= 0.0 && goal.x != from.x;
+        if place.airborne && at.y >= goal.y && is_past {
+            self.go_on();
+            let next = self.way.get(self.at);
+            let side = next.map_or(0, |next| (next.cell.0 - here.0).signum());
+            if side != 0 {
+                keys.turn(side as f32);
+            }
+        }
+        if let Mode::ClimbLeft | Mode::ClimbRight = node.mode {
+            keys.turn(if node.mode == Mode::ClimbLeft {
+                -1.0
+            } else {
+                1.0
+            });
+            let rises = from.y < goal.y;
+            (keys.up, keys.jump, keys.down) = (rises, rises, !rises);
+            if at.y > goal.y + CLIMBS_PAST && rises || at.y < goal.y - SLIDES_PAST && !rises {
+                self.go_on();
+            }
+        }
+        // He may have got farther than the next node.
+        let known = self.way.iter().position(|node| node.cell == here);
+        if let Some(known) = known.filter(|&known| known > self.at) {
+            self.at = known;
+            self.stuck = 0.0;
+        }
+        self.stuck += dt;
+        if self.stuck > 1.0 {
+            self.follow(None);
+        } else if (0.6..0.7).contains(&self.stuck) {
+            keys = Keys::default();
+        }
+        if !place.airborne {
+            self.flies_to = 0.0;
+        } else if keys.side() * self.flies_to < 0.0 {
+            keys.turn(0.0);
+        } else if keys.side() != 0.0 {
+            self.flies_to = keys.side();
+        }
+        keys
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    /// `#` is a block, `o` a ladder; the last row is row 0.
+    pub(crate) fn map(rows: &[&str]) -> TerrainGrid {
+        let cells: Vec<Vec<u8>> = rows
+            .iter()
+            .rev()
+            .map(|row| {
+                let cell = |c| match c {
+                    '#' => 1,
+                    'o' => 63,
+                    _ => 0,
+                };
+                row.chars().map(cell).collect()
+            })
+            .collect();
+        TerrainGrid {
+            width: cells[0].len(),
+            height: cells.len(),
+            back: vec![vec![0; cells[0].len()]; cells.len()],
+            cells,
+            ..default()
+        }
+    }
+
+    /// Where `mark` stands.
+    pub(crate) fn spot(rows: &[&str], mark: char) -> Cell {
+        let found = rows.iter().rev().enumerate().find_map(|(row, line)| {
+            let col = line.chars().position(|c| c == mark)?;
+            Some((col as i32, row as i32))
+        });
+        found.unwrap()
+    }
+
+    /// From `a` to `b`.
+    fn way(rows: &[&str]) -> Vec<Node> {
+        find_path(&map(rows), spot(rows, 'a'), spot(rows, 'b')).unwrap()
+    }
+
+    fn leads_to(rows: &[&str], mark: char) -> Vec<Mode> {
+        let way = way(rows);
+        assert_eq!(way.last().unwrap().cell, spot(rows, mark), "{way:?}");
+        way.iter().map(|node| node.mode).collect()
+    }
+
+    #[test]
+    fn he_walks_along_the_floor() {
+        let way = way(&[
+            "........", //
+            ".a...b..", "########",
+        ]);
+        let cells: Vec<Cell> = way.iter().map(|node| node.cell).collect();
+        assert_eq!(cells, [(1, 1), (2, 1), (3, 1), (4, 1), (5, 1)]);
+        assert!(way.iter().all(|node| node.mode == Mode::Normal));
+    }
+
+    #[test]
+    fn he_takes_the_ladder_up_and_down() {
+        let up = [
+            "..........", //
+            "..........",
+            "......b...",
+            "###o######",
+            "...o......",
+            "...o......",
+            ".a.o......",
+            "##########",
+        ];
+        let modes = leads_to(&up, 'b');
+        assert!(modes.iter().all(|&mode| mode == Mode::Normal), "{modes:?}");
+        let down = up.map(|row| row.replace('a', "c").replace('b', "a").replace('c', "b"));
+        leads_to(&down.each_ref().map(String::as_str), 'b');
+    }
+
+    #[test]
+    fn he_jumps_on_a_block_and_gets_over_a_pit() {
+        let block = [
+            ".........", //
+            ".........",
+            ".........",
+            ".....b...",
+            ".a...####",
+            "#########",
+        ];
+        assert!(leads_to(&block, 'b').contains(&Mode::Jump));
+        let pit = [
+            "..........", //
+            "..........",
+            "..........",
+            ".a......b.",
+            "####..####",
+            "####..####",
+            "####..####",
+            "..........",
+        ];
+        leads_to(&pit, 'b');
+    }
+
+    #[test]
+    fn he_climbs_a_wall_that_is_too_high_for_a_jump() {
+        let wall = [
+            "...........", //
+            "...........",
+            "...........",
+            "......b....",
+            "....#######",
+            "....#######",
+            "....#######",
+            "....#######",
+            ".a..#######",
+            "###########",
+        ];
+        assert!(leads_to(&wall, 'b').contains(&Mode::ClimbRight));
+    }
+
+    #[test]
+    fn he_drops_from_a_ledge() {
+        leads_to(
+            &[
+                "..........", //
+                ".a........",
+                "####......",
+                "####......",
+                "####......",
+                "####...b..",
+                "##########",
+            ],
+            'b',
+        );
+    }
+
+    #[test]
+    fn he_goes_as_near_as_he_can() {
+        // `x` is on the roof of the closed room of `b`.
+        leads_to(
+            &[
+                "......x...", //
+                "....#####.",
+                "....#.b.#.",
+                "....#####.",
+                "..........",
+                ".a........",
+                "##########",
+            ],
+            'x',
+        );
+        let shut_in = ["#####", "##a##", "#####", "b...."];
+        let grid = map(&shut_in);
+        assert_eq!(find_path(&grid, (2, 2), (0, 0)), None);
+    }
+}

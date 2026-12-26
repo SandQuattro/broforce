@@ -98,6 +98,7 @@ pub struct VfxSprites {
     pub slime_trail: [Handle<Image>; 2],
     pub back_flames: [Handle<Image>; 4],
     pub slime_pop: Handle<Image>,
+    pub puff_ring: Handle<Image>,
     pub hologram_bg: Handle<Image>,
     pub red_warning: Handle<Image>,
     pub brobocop_targeting: Handle<Image>,
@@ -168,6 +169,11 @@ impl VfxSprites {
                 load_opt(&path, images, &explosion_small)
             }),
             slime_pop: load_opt("biomes/enemies/slime_pop.rgba", images, &explosion_small),
+            puff_ring: load_opt(
+                "biomes/interactive/puff_ring.rgba",
+                images,
+                &explosion_small,
+            ),
             hologram_bg: load_opt("vfx/hologram_bg.rgba", images, &explosion_small),
             red_warning: load_opt("vfx/red_warning.rgba", images, &explosion_small),
             dirt_bit_1: load_opt("vfx/dirt_bit_1.rgba", images, &dirt_shrapnel),
@@ -672,6 +678,10 @@ pub enum VfxEvent {
     },
     /// The flash of `EffectsController.CreateSlimeExplosionSmall`.
     SlimePop {
+        pos: Vec2,
+    },
+    /// `EffectsController.CreatePuffDisappearRingEffect`.
+    PuffRing {
         pos: Vec2,
     },
     /// Parts of a broken doodad: `force` throws them away from the middle.
@@ -2133,6 +2143,26 @@ pub fn spawn_vfx(
                         start_frame: 0,
                         frames: 14,
                         frame_time: 0.0333,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel: Vec2::ZERO,
+                    },
+                ));
+            }
+            VfxEvent::PuffRing { pos } => {
+                commands.spawn((
+                    Sprite {
+                        image: sprites.puff_ring.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 2.3)),
+                    AnimatedVfx {
+                        frame_w: 32.0,
+                        frame_h: 32.0,
+                        start_frame: 0,
+                        frames: 8,
+                        frame_time: 0.0334,
                         delay: 0.0,
                         elapsed: 0.0,
                         vel: Vec2::ZERO,

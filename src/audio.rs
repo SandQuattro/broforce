@@ -137,6 +137,12 @@ pub enum Sfx {
     TurretStop,
     TurretShot,
     TurretBreak,
+    VillagerShot,
+    VillagerUpgradedShot,
+    VillagerDeath,
+    VillagerPromoted,
+    VillagerUsed,
+    VillagerArmed,
     // Signature per-bro special SFX
     Neuraliser,
     HoloActivate,
@@ -405,6 +411,12 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::TurretStop => bro_audio::WORLD_TURRET_STOP,
         Sfx::TurretShot => bro_audio::WORLD_TURRET_SHOT,
         Sfx::TurretBreak => bro_audio::WORLD_TURRET_BREAK,
+        Sfx::VillagerShot => bro_audio::WORLD_VILLAGER_SHOT,
+        Sfx::VillagerUpgradedShot => bro_audio::WORLD_VILLAGER_UPGRADED_SHOT,
+        Sfx::VillagerDeath => bro_audio::WORLD_VILLAGER_DEATH,
+        Sfx::VillagerPromoted => bro_audio::WORLD_VILLAGER_PROMOTED,
+        Sfx::VillagerUsed => bro_audio::WORLD_VILLAGER_USED,
+        Sfx::VillagerArmed => bro_audio::WORLD_VILLAGER_ARMED,
         Sfx::Neuraliser => bro_audio::SIG_NEURALISER,
         Sfx::HoloActivate => bro_audio::SIG_HOLO_ACTIVATE,
         Sfx::HoloTeleport => bro_audio::SIG_HOLO_TELEPORT,
@@ -479,9 +491,12 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::HellDogSpit
         | Sfx::WarlockAlert
         | Sfx::WarlockSpell
-        | Sfx::SawBounce => 0.3,
+        | Sfx::SawBounce
+        | Sfx::VillagerShot
+        | Sfx::VillagerUpgradedShot
+        | Sfx::VillagerPromoted => 0.3,
         Sfx::HellDogDeath => 0.35,
-        Sfx::BomberLeap | Sfx::SawBreak => 0.4,
+        Sfx::BomberLeap | Sfx::SawBreak | Sfx::VillagerUsed | Sfx::VillagerArmed => 0.4,
         Sfx::TurretBreak => 0.33,
         Sfx::TurretRise => 0.45,
         Sfx::WormSpit | Sfx::TurretStop | Sfx::TurretShot => 0.5,
@@ -493,7 +508,8 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::WarlockDeath
         | Sfx::HellBruteDeath
         | Sfx::WormGreet
-        | Sfx::WormDeath => 0.7,
+        | Sfx::WormDeath
+        | Sfx::VillagerDeath => 0.7,
         Sfx::FlameWormScream | Sfx::WormVomitRoar => 0.8,
         Sfx::PortalThrow | Sfx::SawDetach => 1.0,
         Sfx::Impale => 0.75,
