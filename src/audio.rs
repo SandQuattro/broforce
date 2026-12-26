@@ -75,6 +75,19 @@ pub enum Sfx {
     CageBurst,
     ChainJangle,
     ChainSnap,
+    Impale,
+    UndeadAlert,
+    UndeadPanic,
+    UndeadDeath,
+    UndeadWake,
+    UndeadRise,
+    HellDogAlert,
+    HellDogPanic,
+    HellDogDeath,
+    HellDogJump,
+    HellDogMunch,
+    HellDogBirth,
+    HellDogSpit,
     // Signature per-bro special SFX
     Neuraliser,
     HoloActivate,
@@ -107,7 +120,7 @@ pub enum Sfx {
 }
 
 const BASE_SFX_COUNT: usize = 34;
-const SFX_COUNT: usize = 78;
+const SFX_COUNT: usize = 91;
 
 /// Helper so gameplay systems can emit SFX without failing in minimal headless
 /// tests that do not register `Messages<Sfx>`.
@@ -284,6 +297,19 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::CageBurst => bro_audio::WORLD_CAGE_BURST,
         Sfx::ChainJangle => bro_audio::WORLD_CHAIN_JANGLE,
         Sfx::ChainSnap => bro_audio::WORLD_CHAIN_SNAP,
+        Sfx::Impale => bro_audio::WORLD_IMPALE,
+        Sfx::UndeadAlert => bro_audio::WORLD_UNDEAD_ALERT,
+        Sfx::UndeadPanic => bro_audio::WORLD_UNDEAD_PANIC,
+        Sfx::UndeadDeath => bro_audio::WORLD_UNDEAD_DEATH,
+        Sfx::UndeadWake => bro_audio::WORLD_UNDEAD_WAKE,
+        Sfx::UndeadRise => bro_audio::WORLD_UNDEAD_RISE,
+        Sfx::HellDogAlert => bro_audio::WORLD_HELL_DOG_ALERT,
+        Sfx::HellDogPanic => bro_audio::WORLD_HELL_DOG_PANIC,
+        Sfx::HellDogDeath => bro_audio::WORLD_HELL_DOG_DEATH,
+        Sfx::HellDogJump => bro_audio::WORLD_HELL_DOG_JUMP,
+        Sfx::HellDogMunch => bro_audio::WORLD_HELL_DOG_MUNCH,
+        Sfx::HellDogBirth => bro_audio::WORLD_HELL_DOG_BIRTH,
+        Sfx::HellDogSpit => bro_audio::WORLD_HELL_DOG_SPIT,
         Sfx::Neuraliser => bro_audio::SIG_NEURALISER,
         Sfx::HoloActivate => bro_audio::SIG_HOLO_ACTIVATE,
         Sfx::HoloTeleport => bro_audio::SIG_HOLO_TELEPORT,
@@ -323,6 +349,14 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         Sfx::BodyFall => 0.1,
         Sfx::CageBurst => 0.25,
         Sfx::SkinlessGrab => 0.18,
+        Sfx::HellDogJump => 0.14,
+        Sfx::HellDogMunch => 0.15,
+        Sfx::UndeadWake | Sfx::HellDogAlert | Sfx::HellDogPanic => 0.2,
+        Sfx::UndeadPanic | Sfx::HellDogBirth => 0.25,
+        Sfx::UndeadAlert | Sfx::UndeadRise | Sfx::HellDogSpit => 0.3,
+        Sfx::HellDogDeath => 0.35,
+        Sfx::UndeadDeath => 0.7,
+        Sfx::Impale => 0.75,
         Sfx::SkinlessMurmur => 0.16,
         Sfx::WhipTipSoft => 0.2,
         Sfx::WhipSwing => 0.3,
@@ -401,7 +435,12 @@ fn sfx_cooldown(sfx: Sfx) -> f32 {
         Sfx::TileBreakDirt | Sfx::TileBreakStone | Sfx::TileBreakWood | Sfx::GrenadeBounce => 0.08,
         Sfx::Explosion => 0.06,
         Sfx::GibSplat | Sfx::MookDeath => 0.05,
-        Sfx::MookAlert | Sfx::MookPanic => 0.35,
+        Sfx::MookAlert
+        | Sfx::MookPanic
+        | Sfx::UndeadAlert
+        | Sfx::UndeadPanic
+        | Sfx::HellDogAlert
+        | Sfx::HellDogPanic => 0.35,
         _ => 0.05,
     }
 }

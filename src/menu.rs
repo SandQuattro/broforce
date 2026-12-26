@@ -112,7 +112,7 @@ pub fn tick_mission_stats(
 ) {
     for &ev in sfx.read() {
         match ev {
-            Sfx::MookDeath => stats.kills += 1,
+            Sfx::MookDeath | Sfx::UndeadDeath | Sfx::HellDogDeath => stats.kills += 1,
             Sfx::SatanDeath => {
                 stats.kills += 1;
                 stats.satan_killed = true;

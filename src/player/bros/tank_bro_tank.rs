@@ -455,6 +455,7 @@ fn damage_mooks_in_rect(
         let mpos = mtf.translation.truncate();
         let mut survived = false;
         let mut is_suicide = false;
+        let health_left = extra.as_deref().map_or(1, |e| e.hp) - damage;
         if let Some(ex) = extra.as_deref_mut() {
             is_suicide = ex.kind == MookKind::Suicide;
             if ex.hp > 1 {
@@ -498,11 +499,20 @@ fn damage_mooks_in_rect(
                 }
             } else {
                 let kind = extra.as_deref().map(|e| e.kind).unwrap_or_default();
-                spawn_mook_corpse(commands, doodad_sprites, mpos, impulse, mook.facing, kind);
+                spawn_mook_corpse(
+                    commands,
+                    doodad_sprites,
+                    mpos,
+                    impulse,
+                    mook.facing,
+                    kind,
+                    Some(health_left),
+                );
             }
             commands.entity(me).try_despawn();
             commands.entity(mook.gun).try_despawn();
-            emit_sfx(sfx, Sfx::MookDeath);
+            let kind = extra.as_deref().map(|e| e.kind).unwrap_or_default();
+            emit_sfx(sfx, kind.voice(Sfx::MookDeath));
             emit_sfx(sfx, Sfx::GibSplat);
             emit_vfx(
                 vfx,

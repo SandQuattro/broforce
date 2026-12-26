@@ -13,6 +13,7 @@ mod extraction;
 mod final_bosses;
 mod flow;
 mod hanging;
+mod hell_dog;
 mod hud;
 mod input;
 mod intro;
@@ -21,8 +22,10 @@ mod menu;
 mod parallax;
 mod player;
 mod save;
+mod spikes;
 mod terrain;
 mod triggers;
+mod undead;
 mod vfx;
 
 use bevy::{
@@ -68,6 +71,7 @@ use extraction::{
 use final_bosses::{FinalBossSprites, spawn_final_bosses, update_final_bosses};
 use flow::{MissionFail, ScreenFlash, restart_level, update_mission_fail, update_screen_flash};
 use hanging::{hang_victims, update_ropes};
+use hell_dog::{feed_hell_dogs, grow_hell_dogs, lead_hell_dogs, update_hell_dog_eggs};
 use hud::{
     spawn_hud, update_hud_avatar, update_hud_pips, update_hud_rescue_indicator, update_letterbox,
 };
@@ -93,12 +97,14 @@ use player::{
     update_special_buffs, update_special_retriggers, update_tankbro_tank, update_teleport_fx,
 };
 use save::{CampaignProgress, GameSettings, load_initial_save, persist_progress};
+use spikes::impale;
 use terrain::{
     BarrelPushState, PendingBlockCollapse, PendingBridgeCollapse, TerrainDirty, TerrainGrid,
     TerrainHealth, rebuild_terrain, spawn_terrain, update_block_collapse, update_bridge_collapse,
     update_falling_slabs,
 };
 use triggers::{TriggerRuntime, apply_time_scale, hold_players_still, update_triggers};
+use undead::{animate_rising, raise_undead};
 use vfx::{
     CameraShake, DistortionUniform, DistortionWaves, HitStop, VfxEvent, VfxSprites, spawn_vfx,
     update_biome_ambience, update_distortion_waves, update_hitstop, update_swaying_foliage,
@@ -200,7 +206,14 @@ fn main() {
                     (
                         update_checkpoint_flags,
                         update_pure_evil,
-                        update_mooks,
+                        (
+                            lead_hell_dogs,
+                            update_mooks,
+                            feed_hell_dogs,
+                            update_hell_dog_eggs,
+                            grow_hell_dogs,
+                        )
+                            .chain(),
                         update_brute_charges,
                         update_thrown_mooks,
                         update_rider,
@@ -208,7 +221,14 @@ fn main() {
                         update_vehicles_and_bosses,
                         hit_missiles,
                         update_tanks_and_ziplines,
-                        (update_mook_corpses, update_ropes).chain(),
+                        (
+                            update_mook_corpses,
+                            impale,
+                            raise_undead,
+                            animate_rising,
+                            update_ropes,
+                        )
+                            .chain(),
                         update_saveme_bubbles,
                         update_bullets,
                         update_grenades,

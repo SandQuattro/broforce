@@ -1221,6 +1221,7 @@ pub fn update_player_life(
     mut unlocks: Option<ResMut<BroUnlocks>>,
     settings: Option<Res<crate::save::GameSettings>>,
     mut fail: ResMut<crate::flow::MissionFail>,
+    impaled: Query<(), (With<Player>, With<crate::spikes::Impaled>)>,
     mut set: ParamSet<(
         Query<&mut Sprite, With<crate::hud::HudLivesText>>,
         Query<&mut Sprite, With<crate::hud::HudAvatar>>,
@@ -1238,6 +1239,7 @@ pub fn update_player_life(
     )>,
 ) {
     let dt = time.delta_secs().clamp(0.0, 0.0334);
+    let on_spikes = !impaled.is_empty();
     let (dead, hit_applied, grounded, feet_y) = {
         let mut pq = set.p2();
         let Ok((mut life, player, tf, _, _)) = pq.single_mut() else {
@@ -1249,7 +1251,7 @@ pub fn update_player_life(
         (
             life.dead,
             life.hit_applied,
-            player.grounded,
+            player.grounded || on_spikes,
             tf.translation.y - SPRITE_OFFSET_Y,
         )
     };
@@ -1384,7 +1386,7 @@ pub fn update_player_life(
             return;
         };
         // Let a corpse fall if airborne OR if the floor beneath it was destroyed.
-        if let Some(grid) = grid.as_deref() {
+        if let Some(grid) = grid.as_deref().filter(|_| !on_spikes) {
             let pos = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
             if player.grounded && !standing_on_solid(grid, pos, TERRAIN_HALF.x) {
                 player.grounded = false;

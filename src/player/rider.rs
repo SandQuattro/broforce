@@ -209,6 +209,7 @@ pub fn update_rider(
                 force,
                 player.facing,
                 extra.kind,
+                None,
             );
             emit_sfx(&mut fb.sfx, Sfx::MookDeath);
             emit_sfx(&mut fb.sfx, Sfx::GibSplat);

@@ -1,7 +1,7 @@
 //! Interactive world hazards, doors, reinforcement bunkers, armored enemy
 //! vehicles, and the Terrorcopter (`Mookopter`) miniboss.
 //!
-//! Ported from `DoorDoodad.cs`, `MookDoor.cs`, `Spikes.cs`, `MineFieldSign.cs`,
+//! Ported from `DoorDoodad.cs`, `MookDoor.cs`, `MineFieldSign.cs`,
 //! `Mine.cs`, `MookTruck.cs`, `Mookopter.cs`, `MookopterPolyAI.cs`, and
 //! `MinibossEndCheck.cs`.
 
@@ -23,6 +23,7 @@ use crate::player::{
     ActiveBroDef, Bullet, EnemyExplosion, Explosion, MissileHit, Player, PlayerIntro, PlayerLife,
     SPRITE_OFFSET_Y, StrikeBox, StrikeHits, emit_missile_hit, emit_shot_end, starting_ammo,
 };
+use crate::spikes::plant_spikes;
 use crate::terrain::{TerrainGrid, move_and_collide, standing_on_solid};
 use crate::vfx::{VfxEvent, emit_vfx};
 
@@ -53,12 +54,6 @@ pub struct MookDoorEntity {
     pub spawned: u32,
     pub max_mooks: u32,
     pub timer: f32,
-}
-
-#[derive(Component, Debug, Clone)]
-pub struct SpikeTrap {
-    pub hp: i32,
-    pub bloody: bool,
 }
 
 #[derive(Component, Debug, Clone)]
@@ -386,51 +381,38 @@ pub fn spawn_world_hazards_and_bosses(
                     },
                 ));
             }
-            // `Trap` (`dtype == 21`): `var == 0` -> `Spikes`, `var == 1` -> `MineFieldSign` + `LandMine`.
+            // `Trap` (`dtype == 21`): `var == 0` -> `Spikes`, `var == 5` -> `Spikes Hell`,
+            // `var == 1` -> `MineFieldSign` + `LandMine`.
+            21 if matches!(d.variation, 0 | 5) => {
+                plant_spikes(commands, sprites, grid, (d.x, d.y), d.variation == 5);
+            }
             21 => {
                 let gy = ground_top_at(grid, pos);
-                if d.variation == 0 {
-                    let z = next_z(Z_HAZARD, &mut seq);
-                    commands.spawn((
-                        Sprite {
-                            image: sprites.spikes.clone(),
-                            rect: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
-                            custom_size: Some(Vec2::splat(16.0)),
-                            ..default()
-                        },
-                        Transform::from_xyz(pos.x, gy + 8.0, z),
-                        SpikeTrap {
-                            hp: 3,
-                            bloody: false,
-                        },
-                    ));
-                } else {
-                    // `MineFieldSign` + buried `LandMine` on the ground surface.
-                    let z_sign = next_z(Z_HAZARD - 0.1, &mut seq);
-                    commands.spawn((
-                        Sprite {
-                            image: sprites.mine_sign.clone(),
-                            custom_size: Some(Vec2::splat(16.0)),
-                            ..default()
-                        },
-                        Transform::from_xyz(pos.x, gy + 8.0, z_sign),
-                    ));
-                    let z_mine = next_z(Z_HAZARD + 0.1, &mut seq);
-                    commands.spawn((
-                        Sprite {
-                            image: sprites.land_mine.clone(),
-                            rect: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
-                            custom_size: Some(Vec2::splat(16.0)),
-                            ..default()
-                        },
-                        Transform::from_xyz(pos.x, gy + 3.0, z_mine),
-                        LandMine {
-                            detonating: false,
-                            exploded: false,
-                            fuse: 0.30,
-                        },
-                    ));
-                }
+                // `MineFieldSign` + buried `LandMine` on the ground surface.
+                let z_sign = next_z(Z_HAZARD - 0.1, &mut seq);
+                commands.spawn((
+                    Sprite {
+                        image: sprites.mine_sign.clone(),
+                        custom_size: Some(Vec2::splat(16.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, gy + 8.0, z_sign),
+                ));
+                let z_mine = next_z(Z_HAZARD + 0.1, &mut seq);
+                commands.spawn((
+                    Sprite {
+                        image: sprites.land_mine.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
+                        custom_size: Some(Vec2::splat(16.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, gy + 3.0, z_mine),
+                    LandMine {
+                        detonating: false,
+                        exploded: false,
+                        fuse: 0.30,
+                    },
+                ));
             }
             // `Vehicle` (`dtype == 7`): `0` = Rocket Tank, `1` = Mook Launcher Tank, `2+` = MookTruck.
             7 => {
@@ -634,7 +616,7 @@ pub struct HazardIo<'w> {
 }
 
 /// Updates interactive doors (`DoorDoodad`), ammo crates, `MookDoor`s,
-/// `SpikeTrap`s, and `LandMine`s against player movement, bullets, and blasts.
+/// and `LandMine`s against player movement, bullets, and blasts.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_hazards_and_doors(
     mut commands: Commands,
@@ -647,12 +629,11 @@ pub fn update_hazards_and_doors(
             &mut Player,
             &Transform,
             Option<&PlayerIntro>,
-            Option<&mut PlayerLife>,
+            Option<&PlayerLife>,
         ),
         (
             Without<InteractiveDoor>,
             Without<LandMine>,
-            Without<SpikeTrap>,
             Without<MookDoorEntity>,
         ),
     >,
@@ -666,17 +647,9 @@ pub fn update_hazards_and_doors(
         (Entity, &mut MookDoorEntity, &Transform, &mut Sprite),
         Without<InteractiveDoor>,
     >,
-    mut spikes: Query<
-        (Entity, &mut SpikeTrap, &Transform, &mut Sprite),
-        (Without<InteractiveDoor>, Without<MookDoorEntity>),
-    >,
     mut mines: Query<
         (Entity, &mut LandMine, &Transform, &mut Sprite),
-        (
-            Without<InteractiveDoor>,
-            Without<MookDoorEntity>,
-            Without<SpikeTrap>,
-        ),
+        (Without<InteractiveDoor>, Without<MookDoorEntity>),
     >,
     mut mooks: Query<(&mut Mook, &Transform), (Without<InteractiveDoor>, Without<Player>)>,
 ) {
@@ -688,23 +661,16 @@ pub fn update_hazards_and_doors(
     }
     let dt = time.delta_secs().clamp(0.0, 0.0334);
     let blasts: Vec<Explosion> = boom_cursor.read(&io.booms).copied().collect();
-    let piloted_tank = clock
-        .buffs
-        .as_deref()
-        .and_then(|b| b.tank_bro.piloting)
-        .is_some();
-    let hero_invuln = clock.buffs.as_deref().is_some_and(|b| b.is_invulnerable());
     let hero_feet = player_q
         .single()
         .ok()
         .filter(|(_, _, intro, life)| {
-            !intro.is_some_and(|i| i.pending) && !life.as_deref().is_some_and(|l| l.dead)
+            !intro.is_some_and(|i| i.pending) && !life.is_some_and(|l| l.dead)
         })
         .map(|(_, tf, _, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y));
     let mut ammo_granted = 0u8;
-    let mut kill_hero = false;
 
-    // 1) Bullets & melee vs doors, ammo crates, MookDoors, spikes, mines.
+    // 1) Bullets & melee vs doors, ammo crates, MookDoors, mines.
     for (be, mut bullet, btf, strike) in &mut bullets {
         let bp = btf.translation.truncate();
         let dmg = bullet.def.damage.max(1);
@@ -832,25 +798,6 @@ pub fn update_hazards_and_doors(
             continue;
         }
 
-        for (se, mut spike, stf, _) in &mut spikes {
-            if rect_hit(stf.translation.truncate(), Vec2::new(10.0, 9.0), bp) {
-                spike.hp -= dmg;
-                if spike.hp <= 0 {
-                    commands.entity(se).try_despawn();
-                    emit_sfx(&mut io.sfx, Sfx::TileBreakStone);
-                }
-                if !is_melee {
-                    consumed = true;
-                }
-                break;
-            }
-        }
-        if consumed {
-            emit_shot_end(&mut io.vfx, bullet.def.class, bp);
-            commands.entity(be).try_despawn();
-            continue;
-        }
-
         for (_, mut mine, mtf, mut sp) in &mut mines {
             if mine.exploded || mine.detonating {
                 continue;
@@ -872,7 +819,7 @@ pub fn update_hazards_and_doors(
         }
     }
 
-    // 2) Explosions shatter doors, crates, MookDoors, spikes, and chain-detonate mines.
+    // 2) Explosions shatter doors, crates, MookDoors, and chain-detonate mines.
     for boom in &blasts {
         for (de, mut door, dtf, _) in &mut doors {
             if !door.broken && dtf.translation.truncate().distance(boom.pos) <= boom.radius + 14.0 {
@@ -895,11 +842,6 @@ pub fn update_hazards_and_doors(
                     sp.image = ds.mook_door_destroyed.clone();
                 }
                 emit_sfx(&mut io.sfx, Sfx::TileBreakStone);
-            }
-        }
-        for (se, _, stf, _) in &mut spikes {
-            if stf.translation.truncate().distance(boom.pos) <= boom.radius + 10.0 {
-                commands.entity(se).try_despawn();
             }
         }
         for (_, mut mine, mtf, mut sp) in &mut mines {
@@ -959,25 +901,7 @@ pub fn update_hazards_and_doors(
         }
     }
 
-    // 5) `SpikeTrap` impalement on hero contact.
-    if let Some(hf) = hero_feet
-        && !piloted_tank
-        && !hero_invuln
-    {
-        for (_, mut spike, stf, mut sp) in &mut spikes {
-            let sp_pos = stf.translation.truncate();
-            if (hf.x - sp_pos.x).abs() <= 9.0 && (hf.y - (sp_pos.y - 6.0)).abs() <= 8.0 {
-                if !spike.bloody {
-                    spike.bloody = true;
-                    sp.rect = Some(Rect::new(0.0, 16.0, 16.0, 32.0));
-                }
-                kill_hero = true;
-                emit_sfx(&mut io.sfx, Sfx::GibSplat);
-            }
-        }
-    }
-
-    // 6) `LandMine` proximity trigger & `0.30 s` detonation (`Mine.cs`).
+    // 5) `LandMine` proximity trigger & `0.30 s` detonation (`Mine.cs`).
     for (me, mut mine, mtf, mut sp) in &mut mines {
         if mine.exploded {
             continue;
@@ -1013,17 +937,6 @@ pub fn update_hazards_and_doors(
                 emit_sfx(&mut io.sfx, Sfx::Explosion);
             }
         }
-    }
-
-    if kill_hero
-        && let Ok((_, _, intro, Some(mut life))) = player_q.single_mut()
-        && !intro.is_some_and(|i| i.pending)
-        && !life.dead
-        && life.invuln <= 0.0
-    {
-        life.dead = true;
-        life.timer = 1.8;
-        life.hit_applied = false;
     }
 }
 
