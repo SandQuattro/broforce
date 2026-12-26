@@ -16475,3 +16475,85 @@ fn directional_combo_attack_jumps_off_the_ladder() {
         assert!(!player_state(&mut app).2, "bro {id} must leave the ladder");
     }
 }
+
+#[test]
+fn hero_stays_put_while_his_special_is_remote_controlled() {
+    // `CheckInput` hands directions and jump to the rocket, reticle, or RC car.
+    for (id, active) in [
+        (
+            7,
+            (|b| b.remote_rocket_active) as fn(&ActiveSpecialBuffs) -> bool,
+        ),
+        (11, |b| b.brobocop_targeting_active),
+        (37, |b| b.burt_brommer.aiming),
+        (43, |b| b.bronnar_jensen.car.is_some()),
+    ] {
+        let mut app = bro_app(id);
+        run_for(&mut app, 0.2, PlayerInput::default());
+        let special = PlayerInput {
+            special_just_pressed: true,
+            ..default()
+        };
+        step_app(&mut app, special);
+        for _ in 0..60 {
+            if active(app.world().resource::<ActiveSpecialBuffs>()) {
+                break;
+            }
+            step_app(&mut app, PlayerInput::default());
+        }
+        let start = player_state(&mut app).0;
+        // A ladder in reach: Up must not climb it either.
+        let hero_col = (start.x / TILE).round() as usize;
+        for row in &mut app.world_mut().resource_mut::<TerrainGrid>().cells[1..=5] {
+            row[hero_col] = 6;
+        }
+        for (dir, jump) in [
+            (hold(true, false, false, false), true),
+            (hold(false, true, false, false), false),
+            (hold(false, false, true, false), true),
+            (hold(false, false, false, true), false),
+        ] {
+            let steer = PlayerInput {
+                jump_just_pressed: jump,
+                jump_button_just_pressed: jump,
+                jump_held: jump,
+                ..dir
+            };
+            run_for(&mut app, 0.1, steer);
+            assert!(
+                active(app.world().resource::<ActiveSpecialBuffs>()),
+                "bro {id} must still be steering"
+            );
+            let (player, pos) = player_full(&mut app);
+            assert!(
+                pos.distance(start) < 0.5 && player.grounded,
+                "bro {id} moved from {start} to {pos} with {steer:?}"
+            );
+            assert!(
+                !player.on_ladder && !player.ducking,
+                "bro {id} reacted to {steer:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn dredd_can_jump_but_not_walk_right_after_his_rocket() {
+    let mut app = bro_app(7);
+    run_for(&mut app, 0.2, PlayerInput::default());
+    let start = player_state(&mut app).0;
+    app.world_mut()
+        .resource_mut::<ActiveSpecialBuffs>()
+        .remote_rocket_delay = 0.25;
+    run_for(&mut app, 0.05, hold(true, false, false, true));
+    let (player, pos) = player_full(&mut app);
+    assert!(player.grounded && pos.distance(start) < 0.5, "{pos}");
+    let jump = PlayerInput {
+        jump_just_pressed: true,
+        jump_button_just_pressed: true,
+        jump_held: true,
+        ..default()
+    };
+    run_for(&mut app, 0.05, jump);
+    assert!(!player_full(&mut app).0.grounded, "Jump is free again");
+}

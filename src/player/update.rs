@@ -167,11 +167,41 @@ pub fn update_player(
         .buffs
         .as_deref()
         .is_some_and(|b| bros::input_locked(def.id, b));
-    let input = if locked {
+    let mut input = if locked {
         PlayerInput::default()
     } else {
         real_input
     };
+    // `TestVanDammeAnim.CheckInput` / `Brobocop.CheckInput`: while BroDredd (7)
+    // steers his RemoteRocket or Brobocop (11) his reticle, directions and jump
+    // no longer reach the hero. After the rocket, `controllingProjectileDelay`
+    // still holds back everything but the jump button.
+    let (rocket_flying, remote_steering, brobocop_targeting) = fb
+        .buffs
+        .as_deref()
+        .map(|b| {
+            let flying = def.id == 7 && b.remote_rocket_active;
+            (
+                flying,
+                flying || (def.id == 7 && b.remote_rocket_delay > 0.0),
+                def.id == 11 && b.brobocop_targeting_active,
+            )
+        })
+        .unwrap_or_default();
+    if remote_steering || brobocop_targeting {
+        let jump_free = !rocket_flying && !brobocop_targeting;
+        input.jump_button_just_pressed &= jump_free;
+        input.jump_just_pressed = input.jump_button_just_pressed;
+        // `jump_held` is also set by Up.
+        input.jump_held &= jump_free && input.move_y <= 0.0;
+        input.move_x = 0.0;
+        input.move_y = 0.0;
+    }
+    if remote_steering {
+        input.fire_held = false;
+        input.fire_just_pressed = false;
+        input.special_just_pressed = false;
+    }
     let (metal_on, rampage_on, boondock_enraged) = fb
         .buffs
         .as_deref()
@@ -454,18 +484,6 @@ pub fn update_player(
         player.frame += 1;
     }
 
-    // While BroDredd (7) is steering his RemoteRocket (or during the 0.25 s
-    // post-control delay), arrows steer the missile instead of walking Dredd.
-    let remote_steering = def.id == 7
-        && fb
-            .buffs
-            .as_deref()
-            .is_some_and(|b| b.remote_rocket_active || b.remote_rocket_delay > 0.0);
-    let brobocop_targeting = def.id == 11
-        && fb
-            .buffs
-            .as_deref()
-            .is_some_and(|b| b.brobocop_targeting_active);
     let rambro_knife_locks_move = rambro_knife_active
         && fb
             .buffs
@@ -494,9 +512,7 @@ pub fn update_player(
         def.id == 9 && fb.buffs.as_deref().is_some_and(|b| b.snake_glider_active);
     let (move_x, run_speed) = if def.id == 13 && rampage_on {
         ash::rampage_move_and_speed(player.facing, input.move_x, def.speed)
-    } else if remote_steering
-        || brobocop_targeting
-        || dredd_tazer_active
+    } else if dredd_tazer_active
         || ash_melee_active
         || brominator_melee_active
         || brobocop_melee_active
@@ -802,7 +818,7 @@ pub fn update_player(
         } else {
             player.coyote = (player.coyote - t).max(0.0);
         }
-        if input.jump_just_pressed && !brobocop_targeting {
+        if input.jump_just_pressed {
             player.jump_buffer = jump_time;
         } else {
             player.jump_buffer = (player.jump_buffer - t).max(0.0);
