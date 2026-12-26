@@ -588,7 +588,7 @@ pub fn update_triggers(
 }
 
 /// Half of the level part that the camera shows.
-fn view_half(camera: &Transform) -> Vec2 {
+pub fn view_half(camera: &Transform) -> Vec2 {
     Vec2::new(VIEW_HALF_WIDTH, VIEW_HALF_HEIGHT) * camera.scale.truncate()
 }
 

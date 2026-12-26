@@ -16,12 +16,14 @@ mod final_bosses;
 mod flow;
 mod gore;
 mod hanging;
+mod hell_brute;
 mod hell_dog;
 mod hud;
 mod idle;
 mod input;
 mod intro;
 mod level;
+mod lost_soul;
 mod maggots;
 mod menu;
 mod parallax;
@@ -81,6 +83,7 @@ use final_bosses::{FinalBossSprites, spawn_final_bosses, update_final_bosses};
 use flow::{MissionFail, ScreenFlash, restart_level, update_mission_fail, update_screen_flash};
 use gore::{burst_bodies, fly_drops, fly_parts, spawn_gore};
 use hanging::{hang_victims, update_ropes};
+use hell_brute::raise_flames;
 use hell_dog::{feed_hell_dogs, grow_hell_dogs, lead_hell_dogs, update_hell_dog_eggs};
 use hud::{
     spawn_hud, update_hud_avatar, update_hud_pips, update_hud_rescue_indicator, update_letterbox,
@@ -88,6 +91,7 @@ use hud::{
 use input::{PlayerInput, read_player_input};
 use intro::{GoClips, spawn_intro_for_level, update_heli_and_portal_intro, update_intro};
 use level::{CampaignState, initial_campaign_state, load_mission_level};
+use lost_soul::{burst_souls, fly_souls};
 use maggots::crawl_maggots;
 use menu::{
     MenuAssets, MenuState, MissionStats, initial_game_screen, is_playing, tick_mission_stats,
@@ -233,6 +237,8 @@ fn main() {
                             vomit_at_hero,
                             wobble_boomers,
                             fly_vomit,
+                            raise_flames,
+                            fly_souls,
                         )
                             .chain(),
                         update_brute_charges,
@@ -249,6 +255,7 @@ fn main() {
                             animate_rising,
                             burn_fuses,
                             burst_boomers,
+                            burst_souls,
                             crawl_maggots,
                             update_ropes,
                         )

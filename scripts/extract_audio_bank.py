@@ -252,6 +252,22 @@ EXTRA_BANKS: dict[str, list[str]] = {
     "WORLD_BOOMER_PANIC": [f"Boomer Panic Scream{i}" for i in (3, 4, 8, 7)],
     "WORLD_BOOMER_DEATH": ["Boomer Stun2", "Boomer Rise from dead2"],
     "WORLD_BOOMER_VOMIT": [f"VomitSingle{i}_Short" for i in range(3, 10)],
+    # `SoundHolder Undead BigGuy`: `greeting`, `panic`, and `hitSounds`.
+    "WORLD_HELL_BRUTE_ALERT": [f"Undead Heavy Mook Hah{i}" for i in (1, 3, 5, 6)],
+    "WORLD_HELL_BRUTE_PANIC": [f"Undead Heavy Mook Panic Scream{i}" for i in (1, 5, 3, 4)],
+    "WORLD_HELL_BRUTE_DEATH": [
+        "Undead Heavy Mook Death1_Short",
+        "Undead Heavy Mook Death2_Short",
+        "Undead Heavy Mook Death5_Short",
+        "Undead Heavy Mook Death3_Shoty",
+    ],
+    # `SoundHolder Lost Soul`: `greeting`, `specialSounds`, `attack2Sounds`,
+    # `panic`, and `hitSounds`.
+    "WORLD_LOST_SOUL_ALERT": [f"Lost Soul Rise from dead{i}" for i in (1, 2, 3, 4)],
+    "WORLD_LOST_SOUL_HIT": [f"Lost Soul Get Hit{i}" for i in range(1, 7)],
+    "WORLD_LOST_SOUL_CHARGE": [f"Lost Soul Charge{i}" for i in (1, 2, 5, 3)],
+    "WORLD_LOST_SOUL_PANIC": [f"Lost Soul Panic Scream{i}" for i in (1, 2, 3)],
+    "WORLD_LOST_SOUL_DEATH": ["Lost Soul Huh4", "Lost Soul Huh5"],
     "WORLD_MAGGOT_SQUISH": ["Squish_WetSlimeHit1", "Squish_WetSlimeHit2"],
     # `SoundHolder Slime`: `attack3Sounds`.
     "WORLD_VOMIT_SPLAT": [

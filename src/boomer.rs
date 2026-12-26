@@ -1,5 +1,6 @@
 //! The boomer of Hell (`MookHellBoomer`, `BoomerAI`): he vomits acid at the
-//! hero, and his body bursts into bombers and maggots.
+//! hero, and his body bursts into bombers and maggots. The soul catcher
+//! (`MookHellSoulCatcher`) bursts into lost souls at the sight of the hero.
 
 use std::collections::VecDeque;
 
@@ -9,8 +10,9 @@ use crate::acid::Acid;
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{
     DoodadSprites, EnemyClock, Mook, MookExtra, MookKind, ThrownMook, Z_ENEMY_BULLET, feet_of,
-    frame_rect, spawn_mook_with_vel, unit_in_reach,
+    frame_rect, spawn_mook_corpse, spawn_mook_with_vel, unit_in_reach,
 };
+use crate::gore;
 use crate::hanging::{cell_of, chance, is_frozen};
 use crate::level::LevelData;
 use crate::maggots::spawn_maggots;
@@ -59,23 +61,61 @@ const COVER_DAMAGE: i32 = 1;
 const DYING_ROW: usize = 5;
 /// `invulnerableTime`.
 const SAFE_TIME: f32 = 0.2;
-/// `warningTime`.
-const SWELL_TIME: f32 = 1.2;
 /// `gibThreshold`.
 const BURSTS_BELOW: i32 = -25;
-/// `MapController.DamageGround` with a range of 46 x 1.33 reaches half as far
-/// from the nearest side of a block, which is this far from its centre.
-const GROUND_RADIUS: f32 = 40.0;
-/// `explosionRange` of 46 from his feet to the middle of the hero, without the
-/// half width of the hero.
-const UNIT_RADIUS: f32 = 38.5;
 const BLAST_DAMAGE: i32 = 9;
-/// `SpawnMooksOnDeath`: the places from his feet and the speeds.
-const BOMBERS: [(f32, f32, Vec2); 3] = [
-    (-10.0, 3.0, Vec2::new(-200.0, 250.0)),
-    (0.0, 12.0, Vec2::new(0.0, 300.0)),
-    (10.0, 3.0, Vec2::new(200.0, 250.0)),
-];
+
+/// The numbers of a prefab.
+struct Burst {
+    /// `warningTime`.
+    swell_time: f32,
+    /// `MapController.DamageGround` with a range of 1.33 x `explosionRange`
+    /// reaches half as far from the nearest side of a block, which is this far
+    /// from its centre.
+    ground_radius: f32,
+    /// `explosionRange` from his feet to the middle of the hero, without the
+    /// half width of the hero.
+    unit_radius: f32,
+    /// `mookSpawnPrefabs`.
+    young: MookKind,
+    /// `SpawnMooksOnDeath`: the places from his feet and the speeds.
+    leaps: &'static [(f32, f32, Vec2)],
+}
+
+const BOOMER: Burst = Burst {
+    swell_time: 1.2,
+    ground_radius: 40.0,
+    unit_radius: 38.5,
+    young: MookKind::UndeadBomber,
+    leaps: &[
+        (-10.0, 3.0, Vec2::new(-200.0, 250.0)),
+        (0.0, 12.0, Vec2::new(0.0, 300.0)),
+        (10.0, 3.0, Vec2::new(200.0, 250.0)),
+    ],
+};
+const SOUL_CATCHER: Burst = Burst {
+    swell_time: 0.4,
+    ground_radius: 29.3,
+    unit_radius: 24.5,
+    young: MookKind::LostSoul,
+    leaps: &[
+        (-10.0, 3.0, Vec2::new(-200.0, 250.0)),
+        (0.0, 12.0, Vec2::new(0.0, 300.0)),
+        (10.0, 3.0, Vec2::new(200.0, 250.0)),
+        (10.0, 3.0, Vec2::new(-100.0, 350.0)),
+        (10.0, 3.0, Vec2::new(100.0, 350.0)),
+    ],
+};
+
+impl Burst {
+    fn of(kind: MookKind) -> &'static Self {
+        match kind {
+            MookKind::SoulCatcher => &SOUL_CATCHER,
+            _ => &BOOMER,
+        }
+    }
+}
+
 /// `warningMaterial`.
 const WARNING: Color = Color::linear_rgb(2.0, 0.35, 0.35);
 
@@ -118,6 +158,7 @@ pub struct Vomit {
 /// The body of a boomer, which bursts.
 #[derive(Component)]
 pub struct Bursting {
+    kind: MookKind,
     time: f32,
     health: i32,
     /// `DamageType.Crush`: neither a blast nor bombers.
@@ -128,10 +169,15 @@ pub struct Bursting {
 
 impl Bursting {
     /// Of a body with this health.
-    pub fn new(health: i32) -> Self {
+    pub fn new(kind: MookKind, health: i32) -> Self {
         let bursts = health < BURSTS_BELOW;
         Self {
-            time: if bursts { SWELL_TIME } else { 0.0 },
+            kind,
+            time: if bursts {
+                Burst::of(kind).swell_time
+            } else {
+                0.0
+            },
             health: -1,
             crushed: false,
             is_empty: false,
@@ -148,15 +194,16 @@ impl Bursting {
         }
         self.health -= damage;
         if self.health < BURSTS_BELOW {
-            self.time = SWELL_TIME;
+            self.time = Burst::of(self.kind).swell_time;
         }
     }
 }
 
 /// What a boomer under a heavy load leaves behind.
-pub fn squash(commands: &mut Commands, feet: Vec2) {
+pub fn squash(commands: &mut Commands, kind: MookKind, feet: Vec2) {
     let bursting = Bursting {
-        time: SWELL_TIME,
+        kind,
+        time: Burst::of(kind).swell_time,
         health: -1,
         crushed: true,
         is_empty: false,
@@ -240,7 +287,7 @@ impl Mouth {
 }
 
 /// `HeroController.CanSeePlayer`.
-fn sees(grid: &TerrainGrid, feet: Vec2, side: f32, hero: Vec2) -> bool {
+pub fn sees(grid: &TerrainGrid, feet: Vec2, side: f32, hero: Vec2) -> bool {
     let way = hero - feet;
     let eye = feet + Vec2::new(0.0, 10.0);
     way.x.abs() < SIGHT.x
@@ -279,14 +326,25 @@ pub fn vomit_at_hero(
     let hard = clock.settings.as_deref().is_some_and(|s| s.mode.is_hard());
     let hero = hero.feet();
     for (entity, alerted, mut mook, mut ex, tf, mut sprite) in &mut boomers {
-        if ex.kind != MookKind::HellBoomer || !mook.alive {
+        if !ex.kind.is_boomer() || !mook.alive {
             continue;
         }
         let feet = feet_of(tf, SPRITE_OFFSET_Y);
         let upset = mook.stun > 0.0 || ex.panic > 0.0 || ex.burning > 0.0 || ex.dance > 0.0;
         let Some(mut alerted) = alerted else {
             let prey = hero.filter(|&hero| !upset && sees(&grid, feet, mook.facing, hero));
-            if let Some(prey) = prey {
+            if prey.is_some() && ex.kind == MookKind::SoulCatcher {
+                // `SoulCatcherAI.GetInput`.
+                mook.alive = false;
+                commands.entity(entity).try_despawn();
+                commands.entity(mook.gun).try_despawn();
+                let (at, kind) = (tf.translation.truncate(), ex.kind);
+                let (vel, left) = (gore::thrown_by(Vec2::ZERO), Some(-1));
+                let sprites = sprites.as_deref();
+                spawn_mook_corpse(&mut commands, sprites, at, vel, mook.facing, kind, left);
+                gore::bleed(&mut vfx, kind, feet, vel);
+                emit_sfx(&mut sfx, kind.voice(Sfx::MookDeath));
+            } else if let Some(prey) = prey {
                 let side = if prey.x < feet.x { -1.0 } else { 1.0 };
                 commands.entity(entity).insert(Alerted::new(side));
                 ex.lure = Some(feet);
@@ -544,7 +602,8 @@ pub fn burst_boomers(
     }
     let dt = clock.step(&time);
     for (entity, mut body, tf, sprite) in &mut bodies {
-        if body.time < SWELL_TIME {
+        let burst = Burst::of(body.kind);
+        if body.time < burst.swell_time {
             if let Some(mut sprite) = sprite {
                 let frame = (body.time / FRAME_TIME) as usize;
                 let (col, warns) = match frame {
@@ -560,14 +619,19 @@ pub fn burst_boomers(
         let feet = feet_of(tf, SPRITE_OFFSET_Y);
         if body.is_empty {
             commands.entity(entity).try_despawn();
-            for (x, y, vel) in BOMBERS {
-                let (Some(sprites), kind) = (sprites.as_deref(), MookKind::UndeadBomber) else {
+            for &(x, y, vel) in burst.leaps {
+                let (Some(sprites), kind) = (sprites.as_deref(), burst.young) else {
                     continue;
                 };
                 let feet = feet + Vec2::new(x, y);
-                let bomber =
-                    spawn_mook_with_vel(&mut commands, sprites, feet, vel, kind, false, false);
-                commands.entity(bomber).insert(ThrownMook::rolling());
+                // `canTumble` of the souls is off.
+                let (alerted, leap) = match kind {
+                    MookKind::LostSoul => (true, ThrownMook::knocked()),
+                    _ => (false, ThrownMook::rolling()),
+                };
+                let young =
+                    spawn_mook_with_vel(&mut commands, sprites, feet, vel, kind, false, alerted);
+                commands.entity(young).insert(leap);
             }
             continue;
         }
@@ -578,13 +642,18 @@ pub fn burst_boomers(
             commands.entity(entity).remove::<Sprite>();
         }
         emit_sfx(&mut sfx, Sfx::GibSplat);
-        // `CreateGibEffects`: `CreateGibs` twice, or once for a crush.
-        for _ in 0..if body.crushed { 1 } else { 2 } {
+        // `CreateGibEffects`: a blast throws the parts of a crushed one, too.
+        let sets: &[bool] = if body.crushed {
+            &[true]
+        } else {
+            &[true, false, false]
+        };
+        for &crushed in sets {
             let gibs = VfxEvent::Gibs {
-                kind: MookKind::HellBoomer,
+                kind: body.kind,
                 feet,
                 vel: Vec2::ZERO,
-                crushed: body.crushed,
+                crushed,
             };
             emit_vfx(&mut vfx, gibs);
         }
@@ -598,14 +667,14 @@ pub fn burst_boomers(
         if let Some(booms) = booms.as_deref_mut() {
             booms.write(Explosion {
                 pos: feet + Vec2::new(0.0, 8.0),
-                radius: GROUND_RADIUS,
+                radius: burst.ground_radius,
                 damage: BLAST_DAMAGE,
             });
         }
         if let Some(booms) = enemy_booms.as_deref_mut() {
             booms.write(EnemyExplosion {
                 pos: feet,
-                radius: UNIT_RADIUS,
+                radius: burst.unit_radius,
                 damage: BLAST_DAMAGE,
             });
         }
