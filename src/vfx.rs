@@ -77,6 +77,7 @@ pub struct VfxSprites {
     pub grenade_glow: Handle<Image>,
     pub flashbang_glow: Handle<Image>,
     pub flashbang_puff: Handle<Image>,
+    pub undead_puff: Handle<Image>,
     pub hologram_bg: Handle<Image>,
     pub red_warning: Handle<Image>,
     pub brobocop_targeting: Handle<Image>,
@@ -128,6 +129,11 @@ impl VfxSprites {
             grenade_glow: load_opt("vfx/grenade_glow.rgba", images, &explosion_small),
             flashbang_glow: load_opt("vfx/flashbang_glow.rgba", images, &explosion_small),
             flashbang_puff: load_opt("vfx/flashbang_puff.rgba", images, &explosion_small),
+            undead_puff: load_opt(
+                "biomes/enemies/undead_revive_puff.rgba",
+                images,
+                &explosion_small,
+            ),
             hologram_bg: load_opt("vfx/hologram_bg.rgba", images, &explosion_small),
             red_warning: load_opt("vfx/red_warning.rgba", images, &explosion_small),
             dirt_bit_1: load_opt("vfx/dirt_bit_1.rgba", images, &dirt_shrapnel),
@@ -560,6 +566,10 @@ pub enum VfxEvent {
     },
     /// `Grenade.CreateWarningEffect` (`puff_WarningRed Bigger`, 32×32×6 @ 0.025 s).
     RedWarningPulse {
+        pos: Vec2,
+    },
+    /// `EffectsController.CreateUndeadSelfReviveEffect` at the feet.
+    UndeadRise {
         pos: Vec2,
     },
     /// `FlashBangExplosion.lightExplosion` (`WhiteBallsExplosion`, 40×64×21 @ 0.02223 s).
@@ -1866,6 +1876,29 @@ pub fn spawn_vfx(
                     },
                 ));
             }
+            VfxEvent::UndeadRise { pos } => {
+                // `Undead Revive Warning Puff`: 32×64, 19 frames.
+                let size = Vec2::new(32.0, 64.0);
+                commands.spawn((
+                    Sprite {
+                        image: sprites.undead_puff.clone(),
+                        rect: Some(Rect::from_corners(Vec2::ZERO, size)),
+                        custom_size: Some(size),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y + 30.0, next_z(&mut seq, 2.65)),
+                    AnimatedVfx {
+                        frame_w: size.x,
+                        frame_h: size.y,
+                        start_frame: 0,
+                        frames: 19,
+                        frame_time: 0.0334,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel: Vec2::ZERO,
+                    },
+                ));
+            }
             VfxEvent::FlashBangPuff { pos } => {
                 // `ExplosionPuffWhite` (`WhiteBallsExplosion`, 40×64, 21 frames @ 0.02223 s).
                 commands.spawn((
@@ -3073,6 +3106,7 @@ mod tests {
             grenade_glow: Handle::default(),
             flashbang_glow: Handle::default(),
             flashbang_puff: Handle::default(),
+            undead_puff: Handle::default(),
             hologram_bg: Handle::default(),
             red_warning: Handle::default(),
             brobocop_targeting: Handle::default(),

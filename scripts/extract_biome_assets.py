@@ -253,7 +253,12 @@ def extract_biome_tiles_and_enemies() -> int:
     enemy_sheets = [
         ("mook_skinless", "mook2_anim_skinless"),
         ("mook_skinless_gun", "SkinnlessMook_gun_anim"),
+        ("mook_undead", "mookUndead_anim"),
+        ("mook_undead_gun", "mookundead_gun_anim"),
+        # `UndeadTrooper.undeadSelfRevivePrefab` and `HellDog.babyPrefab`.
+        ("undead_revive_puff", "Undead Revive Warning Puff"),
         ("hell_dog", "mookHellDog_anim"),
+        ("hell_dog_egg", "HellDogEgg"),
         ("hell_boomer", "mookHellBoomer_anim"),
         ("hell_lost_soul", "Hell_LostSoul_Anim"),
         ("alien_facehugger", "Face Hugger_anim"),

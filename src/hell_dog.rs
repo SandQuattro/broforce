@@ -1,0 +1,381 @@
+//! The dogs of Hell (`HellDog`, `DogAI`): they care for corpses more than for
+//! heroes. The sixth bite finishes a corpse, and a dog gives birth over it.
+
+use bevy::prelude::*;
+
+use crate::audio::{Sfx, emit_sfx};
+use crate::doodads::{
+    DoodadSprites, EnemyClock, Mook, MookCorpse, MookExtra, MookKind, Z_ENEMY, feet_of, frame_rect,
+    settle, spawn_mook_entity, unit_in_reach, wall_ahead,
+};
+use crate::hanging::{Strung, cell_of, chance, is_frozen};
+use crate::parallax::TILE;
+use crate::player::{SPRITE_OFFSET_Y, raycast_solid_terrain};
+use crate::terrain::{TerrainGrid, move_and_collide};
+use crate::undead::Undead;
+use crate::vfx::{VfxEvent, emit_vfx};
+
+/// `Map.CheckForCorpse`.
+const NOSE: Vec2 = Vec2::new(128.0, 15.0);
+/// The jump force of 160 is enough for the original, whose units step up onto
+/// an edge that they almost reach.
+const HOP: f32 = 200.0;
+/// `specialAfterEatingTime`.
+const MEAL_TIME: f32 = 10.0;
+const CHEW_TIME: f32 = 0.07774;
+const LABOUR_TIME: f32 = 0.077;
+const BITE_REACH: Vec2 = Vec2::splat(8.0);
+/// `corpseEatingSatisfactionCount`.
+const BITES: u32 = 6;
+/// `Map.GetUnitCountInRange` before a birth.
+const CROWD_REACH: Vec2 = Vec2::new(36.0, 24.0);
+const CROWD: usize = 10;
+const LITTER: u32 = 4;
+/// `GrowFromEgg`.
+const LITTER_FROM_EGG: u32 = 2;
+/// The speeds of the last egg, the one before it, and so on.
+const EGG_SPEEDS: [f32; 4] = [-75.0, 75.0, -150.0, 150.0];
+const EGG_GRAVITY: f32 = 1100.0;
+const EGG_LIFE: f32 = 4.0;
+const EGG_HALF: Vec2 = Vec2::splat(2.0);
+const DRIP_TIME: f32 = 0.05;
+const GROW_FRAME_TIME: f32 = 0.0667;
+const GROW_FRAMES: usize = 9;
+/// `AddAction(EnemyActionType.Wait, 1f)`.
+const GROW_TIME: f32 = 1.0;
+
+#[derive(Component)]
+pub struct HellDog {
+    /// `babiesToMake`: the eggs of the only birth.
+    pub litter: u32,
+    /// `babiesLeftToSpit` after the start of the birth.
+    eggs: Option<u32>,
+    bites: u32,
+    /// The corpse he has smelt.
+    prey: Option<Entity>,
+}
+
+impl HellDog {
+    fn new(litter: u32) -> Self {
+        Self {
+            litter,
+            eggs: None,
+            bites: 0,
+            prey: None,
+        }
+    }
+}
+
+impl Default for HellDog {
+    fn default() -> Self {
+        Self::new(LITTER)
+    }
+}
+
+/// He eats or gives birth (`EnemyActionType.UseSpecial`).
+#[derive(Component)]
+pub struct Feast {
+    left: f32,
+    frame: usize,
+    time: f32,
+}
+
+/// He grows out of an egg (`growingFrames`).
+#[derive(Component)]
+pub struct Growing {
+    age: f32,
+}
+
+/// An egg in flight.
+#[derive(Component)]
+pub struct HellDogEgg {
+    pub vel: Vec2,
+    life: f32,
+    drip: f32,
+}
+
+impl HellDogEgg {
+    pub fn new(vel: Vec2) -> Self {
+        Self {
+            vel,
+            life: EGG_LIFE,
+            drip: 0.0,
+        }
+    }
+}
+
+fn is_upset(mook: &Mook, ex: &MookExtra) -> bool {
+    mook.stun > 0.0 || ex.panic > 0.0 || ex.burning > 0.0 || ex.dance > 0.0
+}
+
+/// `DogAI.CheckForCorpse` and `DoAttractedThink`: shows
+/// [`crate::doodads::update_mooks`] the way to the nearest corpse, and starts
+/// the meal there.
+#[allow(clippy::type_complexity)]
+pub fn lead_hell_dogs(
+    mut commands: Commands,
+    grid: Res<TerrainGrid>,
+    clock: EnemyClock,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut dogs: Query<
+        (Entity, &mut HellDog, &mut Mook, &mut MookExtra, &Transform),
+        (Without<Feast>, Without<Growing>),
+    >,
+    corpses: Query<(Entity, &MookCorpse, &Transform), Without<Strung>>,
+) {
+    if is_frozen(&clock) {
+        return;
+    }
+    for (entity, mut dog, mut mook, mut ex, tf) in &mut dogs {
+        ex.lure = None;
+        if is_upset(&mook, &ex) {
+            continue;
+        }
+        let feet = feet_of(tf, SPRITE_OFFSET_Y);
+        let smelt = |at: Vec2, kind: MookKind| {
+            let above = at.y + kind.unit_size().y * 0.5 + 3.0 - feet.y;
+            let eye = feet + Vec2::new(0.0, 6.0);
+            let way = at - eye;
+            (at.x - feet.x).abs() < NOSE.x
+                && above.abs() < NOSE.y
+                && (way.abs().cmplt(Vec2::splat(8.0)).all()
+                    || raycast_solid_terrain(&grid, eye, way, way.length() - 6.0).is_none())
+        };
+        if dog.prey.is_none_or(|prey| !corpses.contains(prey)) {
+            dog.prey = corpses
+                .iter()
+                .map(|(entity, corpse, tf)| (entity, corpse.kind, feet_of(tf, SPRITE_OFFSET_Y)))
+                .filter(|&(_, kind, at)| smelt(at, kind))
+                .min_by(|a, b| {
+                    let [a, b] = [a, b].map(|(.., at)| (at.x - feet.x).abs());
+                    a.total_cmp(&b)
+                })
+                .map(|(entity, ..)| entity);
+        }
+        let Some((.., tf)) = dog.prey.and_then(|prey| corpses.get(prey).ok()) else {
+            continue;
+        };
+        let cell = |at: Vec2| (cell_of(at.x), cell_of(at.y));
+        let goal = cell(feet_of(tf, SPRITE_OFFSET_Y));
+        let place = Vec2::new(goal.0 as f32 * TILE, feet.y);
+        ex.lure = Some(place);
+        if !mook.grounded {
+            continue;
+        }
+        if goal == cell(feet) {
+            commands.entity(entity).insert(Feast {
+                left: MEAL_TIME,
+                frame: 0,
+                time: 0.0,
+            });
+            continue;
+        }
+        // `PolymorphicAI.IsBlockedForward`.
+        let side = (place.x - feet.x).signum();
+        if wall_ahead(&grid, feet + Vec2::new(0.0, 6.0), side, 10.0).is_some() {
+            mook.vel.y = HOP;
+            mook.grounded = false;
+            emit_sfx(&mut sfx, Sfx::HellDogJump);
+        }
+    }
+}
+
+/// `HellDog.AnimateSpecial`.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn feed_hell_dogs(
+    mut commands: Commands,
+    time: Res<Time>,
+    grid: Res<TerrainGrid>,
+    clock: EnemyClock,
+    sprites: Option<Res<DoodadSprites>>,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    mut dogs: Query<(
+        Entity,
+        &mut HellDog,
+        &mut Feast,
+        &mut Mook,
+        &MookExtra,
+        &mut Transform,
+        &mut Sprite,
+    )>,
+    units: Query<(&Mook, &MookExtra, &Transform), Without<Feast>>,
+    mut corpses: Query<
+        (Entity, &mut MookCorpse, &mut Transform, Option<&mut Undead>),
+        (Without<Strung>, Without<Mook>),
+    >,
+) {
+    if is_frozen(&clock) {
+        return;
+    }
+    let dt = clock.step(&time);
+    let eaters: Vec<Vec2> = dogs
+        .iter()
+        .map(|(.., tf, _)| feet_of(tf, SPRITE_OFFSET_Y))
+        .collect();
+    let egg_image = sprites.map(|s| s.hell_dog_egg.clone()).unwrap_or_default();
+    for (entity, mut dog, mut feast, mut mook, ex, mut tf, mut sprite) in &mut dogs {
+        settle(&grid, &mut mook, &mut tf, dt);
+        feast.left -= dt;
+        if feast.left <= 0.0 || !mook.grounded || is_upset(&mook, ex) {
+            commands.entity(entity).remove::<Feast>();
+            continue;
+        }
+        feast.time += dt;
+        let frame_time = if dog.eggs.is_some() {
+            LABOUR_TIME
+        } else {
+            CHEW_TIME
+        };
+        if feast.time < frame_time {
+            continue;
+        }
+        feast.time -= frame_time;
+        feast.frame += 1;
+        let feet = feet_of(&tf, SPRITE_OFFSET_Y);
+        if let Some(eggs) = dog.eggs {
+            if eggs == 0 {
+                feast.frame = 0;
+            }
+            sprite.rect = Some(frame_rect(feast.frame, 7, 32.0));
+            if feast.frame == 10 {
+                feast.frame = 0;
+                dog.eggs = Some(eggs - 1);
+                let rise = 300.0 + 100.0 * chance(feet.x + time.elapsed_secs());
+                let vel = Vec2::new(EGG_SPEEDS[eggs as usize - 1], rise);
+                emit_sfx(&mut sfx, Sfx::HellDogSpit);
+                commands.spawn((
+                    HellDogEgg::new(vel),
+                    Sprite::from_image(egg_image.clone()),
+                    Transform::from_xyz(feet.x, feet.y + 12.0, Z_ENEMY + 3.0),
+                ));
+            }
+            continue;
+        }
+        let step = feast.frame % 5;
+        sprite.rect = Some(frame_rect(15 + step, 1, 32.0));
+        if step != 3 {
+            continue;
+        }
+        dog.bites += 1;
+        let sated = dog.bites.is_multiple_of(BITES);
+        let count = 1 + (dog.bites % 2) as u8;
+        let pos = feet + Vec2::new(0.0, 3.0);
+        let big = false;
+        emit_vfx(&mut vfx, VfxEvent::BloodBurst { pos, count, big });
+        let meal = corpses.iter_mut().find(|(_, corpse, tf, _)| {
+            let at = feet_of(tf, SPRITE_OFFSET_Y);
+            unit_in_reach(feet, BITE_REACH, at, corpse.kind.unit_size())
+        });
+        let Some((meal, mut corpse, mut meal_tf, undead)) = meal else {
+            commands.entity(entity).remove::<Feast>();
+            continue;
+        };
+        emit_sfx(&mut sfx, Sfx::HellDogMunch);
+        if !sated {
+            // `TestVanDammeAnim.Death` lifts the body.
+            corpse.vel = Vec2::new(0.0, 25.0);
+            corpse.grounded = false;
+            meal_tf.translation.y += 5.0;
+            if let Some(mut undead) = undead {
+                undead.hurt(0);
+            }
+            continue;
+        }
+        commands.entity(meal).try_despawn();
+        emit_sfx(&mut sfx, Sfx::GibSplat);
+        let (pos, vel) = (meal_tf.translation.truncate(), Vec2::ZERO);
+        emit_vfx(&mut vfx, VfxEvent::GibSplat { pos, vel });
+        let near =
+            |at: Vec2, kind: MookKind| unit_in_reach(feet, CROWD_REACH, at, kind.unit_size());
+        let eaters = eaters.iter().filter(|&&at| near(at, MookKind::HellDog));
+        let others = units.iter().filter(|(mook, ex, tf)| {
+            mook.alive && near(feet_of(tf, ex.kind.frame_dims().2), ex.kind)
+        });
+        if eaters.count() + others.count() < CROWD {
+            dog.eggs = Some(dog.litter);
+            feast.frame = 0;
+            emit_sfx(&mut sfx, Sfx::HellDogBirth);
+        }
+    }
+}
+
+/// `HellDogEgg`: it bounces off walls and ceilings, and hatches on the ground.
+pub fn update_hell_dog_eggs(
+    mut commands: Commands,
+    time: Res<Time>,
+    grid: Res<TerrainGrid>,
+    clock: EnemyClock,
+    sprites: Option<Res<DoodadSprites>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    mut eggs: Query<(Entity, &mut HellDogEgg, &mut Transform)>,
+) {
+    let (Some(sprites), false) = (sprites, is_frozen(&clock)) else {
+        return;
+    };
+    let dt = clock.step(&time);
+    for (entity, mut egg, mut tf) in &mut eggs {
+        egg.drip -= dt;
+        if egg.drip < 0.0 {
+            egg.drip = DRIP_TIME;
+            let (pos, vel) = (tf.translation.truncate(), egg.vel * 0.5);
+            emit_vfx(&mut vfx, VfxEvent::BloodDrop { pos, vel });
+        }
+        egg.vel.y -= EGG_GRAVITY * dt;
+        egg.life -= dt;
+        let low = Vec2::new(0.0, EGG_HALF.y);
+        let from = tf.translation.truncate() - low;
+        let (feet, wall, floor) = move_and_collide(&grid, from, EGG_HALF, egg.vel * dt);
+        tf.translation = (feet + low).extend(tf.translation.z);
+        if floor && egg.vel.y < 0.0 || egg.life <= 0.0 {
+            commands.entity(entity).try_despawn();
+            let kind = MookKind::HellDog;
+            let child = spawn_mook_entity(&mut commands, &sprites, feet, kind, false, false);
+            commands
+                .entity(child)
+                .insert((HellDog::new(LITTER_FROM_EGG), Growing { age: 0.0 }));
+            continue;
+        }
+        if floor {
+            egg.vel *= Vec2::new(0.75, -0.5);
+        }
+        if wall {
+            egg.vel.x *= -0.4;
+        }
+    }
+}
+
+/// `HellDog.GrowFromEgg`.
+pub fn grow_hell_dogs(
+    mut commands: Commands,
+    time: Res<Time>,
+    grid: Res<TerrainGrid>,
+    clock: EnemyClock,
+    mut dogs: Query<(
+        Entity,
+        &mut Growing,
+        &mut Mook,
+        &MookExtra,
+        &mut Transform,
+        &mut Sprite,
+    )>,
+) {
+    if is_frozen(&clock) {
+        return;
+    }
+    let dt = clock.step(&time);
+    for (entity, mut growing, mut mook, ex, mut tf, mut sprite) in &mut dogs {
+        settle(&grid, &mut mook, &mut tf, dt);
+        let frame = (growing.age / GROW_FRAME_TIME) as usize;
+        let (col, row) = if frame < GROW_FRAMES {
+            (frame, 9)
+        } else {
+            (0, 0)
+        };
+        sprite.rect = Some(frame_rect(col, row, 32.0));
+        growing.age += dt;
+        if growing.age > GROW_TIME || is_upset(&mook, ex) {
+            commands.entity(entity).remove::<Growing>();
+        }
+    }
+}
