@@ -928,7 +928,6 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
             ctx.player.using_special = false;
             if st.dash_cooldown <= 0.0
                 && ctx.player.special_ammo > 0
-                && ctx.player.wall_dir == 0
                 && st.uppercut_frame.is_none()
                 && st.teleport_frame.is_none()
             {

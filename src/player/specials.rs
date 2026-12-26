@@ -215,7 +215,7 @@ pub fn update_special_retriggers(
                 (
                     tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y),
                     p.facing,
-                    p.using_special || p.wall_dir != 0,
+                    p.using_special,
                 )
             });
         if let Some((ppos, dir, blocked)) = player_info

@@ -252,12 +252,7 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
 
     // `BroMax.PressSpecial` (`BroMax.cs:43-50`): pressing Special with ammo > 0
     // cancels an in-progress grab animation to throw again immediately.
-    if grabbing
-        && ctx.input.special_just_pressed
-        && ctx.player.special_ammo > 0
-        && !punch_active
-        && ctx.player.wall_dir == 0
-    {
+    if grabbing && ctx.input.special_just_pressed && ctx.player.special_ammo > 0 && !punch_active {
         if let Some(b) = ctx.fb.buffs.as_deref_mut() {
             b.bro_max.grab_frame = None;
             b.bro_max.grab_counter = 0.0;
@@ -446,14 +441,8 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
     true
 }
 
-/// Steps Bro Max's shared `BroBase` punch melee, cancelling on wall drag.
+/// Steps Bro Max's shared `BroBase` punch melee.
 pub(crate) fn tick_melee(ctx: &mut BroCtx) {
-    if ctx.player.wall_dir != 0
-        && let Some(b) = ctx.fb.buffs.as_deref_mut()
-        && b.punch.active
-    {
-        punch::cancel_punch(b);
-    }
     punch::tick_punch(ctx, &punch::DEFAULT_PUNCH);
 }
 

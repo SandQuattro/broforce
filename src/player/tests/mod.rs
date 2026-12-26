@@ -4,6 +4,7 @@ use super::*;
 
 mod acrobatics;
 mod bros;
+mod wall_attacks;
 
 #[test]
 fn running_uses_row_one_and_eight_frames() {

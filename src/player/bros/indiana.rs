@@ -16,6 +16,7 @@ use crate::vfx::{VfxEvent, emit_vfx};
 use super::super::movement::{gun_offset, raycast_solid_terrain};
 use super::super::weapons::spread_next;
 use super::super::*;
+use super::{damage_ground_range, spawn_strike, strike_wall};
 
 pub(crate) const WHIP_RANGE: f32 = 128.0;
 pub(crate) const WHIP_MIN_RANGE: f32 = 18.0;
@@ -505,14 +506,53 @@ pub(crate) fn update_whip_gun_sprite(
 }
 
 /// Gun-sheet cell of `IndianaBrones.AnimateMelee`: the pickaxe swing with the
-/// torso, row 0 columns `17..=22`. `meleeCounter` starts at `-0.033`, frame 1
-/// holds for another `0.0667 s`, and frame 4 for `0.0334 s`.
-pub(crate) fn pickaxe_gun_frame(elapsed: f32) -> (usize, usize) {
+/// torso, columns `17..=22` of row 0, or of row 1 once it is stuck in a wall.
+/// `meleeCounter` starts at `-0.033`, frame 1 holds for another `0.0667 s`, and
+/// frame 4 for `0.0334 s`.
+pub(crate) fn pickaxe_gun_frame(elapsed: f32, in_wall: bool) -> (usize, usize) {
     let frame = [0.0667, 0.1667, 0.2, 0.2333, 0.3]
         .iter()
         .take_while(|&&end| elapsed >= end)
         .count();
-    (17 + frame, 0)
+    (17 + frame, usize::from(in_wall))
+}
+
+/// Frame 3 of `IndianaBrones.AnimateMelee`: hits one unit (`HitClosestUnit`) and
+/// digs the ground. Returns `true` when the pickaxe hits the wall in front.
+pub(crate) fn strike_pickaxe(
+    commands: &mut Commands,
+    grid: &mut TerrainGrid,
+    fb: &mut PlayerFeedback,
+    pos: Vec2,
+    dir: f32,
+) -> bool {
+    const HALF: Vec2 = Vec2::new(14.0, 24.0);
+    let center = pos + Vec2::new(dir * 8.0, 8.0);
+    let force = Vec2::new(dir * 170.0, 300.0);
+    spawn_strike(commands, "pickaxe", center, HALF, 4, 1, force);
+    emit_sfx(&mut fb.sfx, Sfx::Melee);
+
+    // The strike lands later in the frame, so look for its target here.
+    let hits_unit = fb.strikes.as_deref().is_some_and(|sh| {
+        sh.enemies.iter().any(|(_, feet)| {
+            let body = *feet + Vec2::new(0.0, SPRITE_OFFSET_Y - 2.0);
+            let reach = HALF + Vec2::new(9.0, 11.0);
+            (body - center).abs().cmple(reach).all()
+        })
+    });
+    let mut dig = |x: f32, y: f32| {
+        let point = pos + Vec2::new(dir * x, y);
+        damage_ground_range(commands, grid, fb, point, 8.0, 8)
+    };
+    let in_wall = dig(if hits_unit { 11.0 } else { 16.0 }, 11.0);
+    if !in_wall && !hits_unit {
+        let _ = dig(15.0, 4.0) || dig(9.0, 4.0);
+    }
+    // `BroBase.TryMeleeTerrain`.
+    let from = pos + Vec2::new(-dir * 4.0, 4.0);
+    let to = pos + Vec2::new(dir * 16.0, 4.0);
+    strike_wall(commands, grid, fb, from, to, 2);
+    in_wall
 }
 
 /// `IndianaBrones.DrawWhip`: update the dedicated whip visual entity (`Whip.png`

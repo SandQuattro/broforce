@@ -141,7 +141,7 @@ fn next_unit(rng: &mut u32) -> f32 {
     ((*rng >> 8) as f32) / ((1u32 << 24) as f32)
 }
 
-fn cancel_melee(st: &mut BroffyState) {
+pub(crate) fn cancel_melee(st: &mut BroffyState) {
     st.melee_frame = None;
     st.melee_counter = 0.0;
     st.dashing = false;

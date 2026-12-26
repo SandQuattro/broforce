@@ -436,7 +436,6 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
             && st.stab_hit
             && ctx.input.melee_just_pressed
             && st.teleport == TeleportPhase::None
-            && ctx.player.wall_dir == 0
         {
             start_custom_melee(ctx, st);
         }

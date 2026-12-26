@@ -1072,7 +1072,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
 
 pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
     with_combo(ctx, |ctx, c| {
-        if !tick_impale_dash(ctx, c) && ctx.input.special_just_pressed && ctx.player.wall_dir == 0 {
+        if !tick_impale_dash(ctx, c) && ctx.input.special_just_pressed {
             start_impale_dash(ctx, c);
         }
     });

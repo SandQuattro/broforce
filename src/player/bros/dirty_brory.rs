@@ -300,14 +300,8 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
     true
 }
 
-/// Steps Dirty Brory's shared `BroBase` punch melee, cancelling on wall drag.
+/// Steps Dirty Brory's shared `BroBase` punch melee.
 pub(crate) fn tick_melee(ctx: &mut BroCtx) {
-    if ctx.player.wall_dir != 0
-        && let Some(b) = ctx.fb.buffs.as_deref_mut()
-        && b.punch.active
-    {
-        punch::cancel_punch(b);
-    }
     punch::tick_punch(ctx, &punch::DEFAULT_PUNCH);
 }
 
