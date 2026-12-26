@@ -4222,6 +4222,7 @@ pub struct RollingBarrelEnv<'w> {
     pub push_state: ResMut<'w, crate::terrain::BarrelPushState>,
     pub level: Option<Res<'w, LevelData>>,
     pub terrain_art: Option<Res<'w, L1TerrainSprites>>,
+    pub sprites: Option<Res<'w, DoodadSprites>>,
     pub shake: Option<ResMut<'w, crate::vfx::CameraShake>>,
     pub booms: Option<ResMut<'w, Messages<crate::player::Explosion>>>,
     pub enemy_booms: Option<ResMut<'w, Messages<crate::player::EnemyExplosion>>>,
@@ -4233,79 +4234,44 @@ fn detonate_rolling_barrel(
     commands: &mut Commands,
     env: &mut RollingBarrelEnv,
     ent: Entity,
-    raw: u8,
     variant: usize,
     pos: Vec2,
 ) {
     commands.entity(ent).try_despawn();
-    if raw == 17 {
-        if let Some(b) = env.booms.as_deref_mut() {
-            b.write(crate::player::Explosion {
-                pos,
-                radius: 52.0,
-                damage: 25,
-            });
-        }
-        if let Some(eb) = env.enemy_booms.as_deref_mut() {
-            eb.write(crate::player::EnemyExplosion {
-                pos,
-                radius: 52.0,
-                damage: 1,
-            });
-        }
+    let radius = if variant == 2 { 64.0 } else { 48.0 };
+    if let Some(b) = env.booms.as_deref_mut() {
+        b.write(crate::player::Explosion {
+            pos,
+            radius,
+            damage: 25,
+        });
+    }
+    if let Some(eb) = env.enemy_booms.as_deref_mut() {
+        eb.write(crate::player::EnemyExplosion {
+            pos,
+            radius,
+            damage: 1,
+        });
+    }
+    emit_vfx(&mut env.vfx, VfxEvent::BarrelSparks { pos });
+    emit_vfx(
+        &mut env.vfx,
+        VfxEvent::Plumes {
+            pos,
+            count: 5,
+            speed: 300.0,
+        },
+    );
+    emit_vfx(&mut env.vfx, VfxEvent::DistortionRing { pos });
+    emit_sfx(&mut env.sfx, Sfx::Explosion);
+    if let Some(s) = env.shake.as_deref_mut() {
+        s.add(1.0);
+    }
+    if variant == 1 {
         commands.spawn((
-            FirePatch::new(4.5, 2),
+            FirePatch::new(5.0, 2),
             Transform::from_xyz(pos.x, pos.y, 0.0),
         ));
-        emit_vfx(&mut env.vfx, VfxEvent::BarrelSparks { pos });
-        emit_vfx(
-            &mut env.vfx,
-            VfxEvent::Plumes {
-                pos,
-                count: 5,
-                speed: 300.0,
-            },
-        );
-        emit_sfx(&mut env.sfx, Sfx::Explosion);
-        if let Some(s) = env.shake.as_deref_mut() {
-            s.add(1.0);
-        }
-    } else {
-        let radius = if variant == 2 { 64.0 } else { 48.0 };
-        if let Some(b) = env.booms.as_deref_mut() {
-            b.write(crate::player::Explosion {
-                pos,
-                radius,
-                damage: 25,
-            });
-        }
-        if let Some(eb) = env.enemy_booms.as_deref_mut() {
-            eb.write(crate::player::EnemyExplosion {
-                pos,
-                radius,
-                damage: 1,
-            });
-        }
-        emit_vfx(&mut env.vfx, VfxEvent::BarrelSparks { pos });
-        emit_vfx(
-            &mut env.vfx,
-            VfxEvent::Plumes {
-                pos,
-                count: 5,
-                speed: 300.0,
-            },
-        );
-        emit_vfx(&mut env.vfx, VfxEvent::DistortionRing { pos });
-        emit_sfx(&mut env.sfx, Sfx::Explosion);
-        if let Some(s) = env.shake.as_deref_mut() {
-            s.add(1.0);
-        }
-        if variant == 1 {
-            commands.spawn((
-                FirePatch::new(5.0, 2),
-                Transform::from_xyz(pos.x, pos.y, 0.0),
-            ));
-        }
     }
 }
 
@@ -4374,7 +4340,7 @@ pub fn update_rolling_barrels(
                     occupied.push((dc as usize, b.row));
                 }
             }
-            crate::terrain::BarrelPhase::Falling => {
+            crate::terrain::BarrelPhase::Falling | crate::terrain::BarrelPhase::Landed => {
                 let cx = ((tf.translation.x + TILE * 0.5) / TILE).floor() as i32;
                 let cy = ((tf.translation.y + TILE * 0.5) / TILE).floor() as i32;
                 if cx >= 0 && cy >= 0 {
@@ -4460,6 +4426,7 @@ pub fn update_rolling_barrels(
                             roll_dir: push_dir,
                             rolled_onto_units: false,
                             vel_y: 0.0,
+                            fuse: None,
                         },
                         start_pos,
                         *z_seq,
@@ -4484,6 +4451,19 @@ pub fn update_rolling_barrels(
     let mut consumed_bullets: Vec<Entity> = Vec::new();
     for (ent, mut b, mut tf) in &mut barrels {
         let cur_pos = tf.translation.truncate();
+        if let Some(fuse) = &mut b.fuse {
+            let before = *fuse;
+            *fuse -= dt;
+            if *fuse <= 0.0 {
+                commands.entity(ent).try_despawn();
+                launch_propane(&mut commands, env.sprites.as_deref(), cur_pos);
+                emit_sfx(&mut env.sfx, Sfx::Rocket);
+                continue;
+            }
+            if (before / 0.0667).floor() != (*fuse / 0.0667).floor() {
+                emit_vfx(&mut env.vfx, VfxEvent::BarrelSparks { pos: cur_pos });
+            }
+        }
         if let Some((be, _)) = bullets.iter().find(|(be, btf)| {
             !consumed_bullets.contains(be)
                 && (btf.translation.x - cur_pos.x).abs() <= 10.0
@@ -4491,8 +4471,13 @@ pub fn update_rolling_barrels(
         }) {
             consumed_bullets.push(be);
             commands.entity(be).try_despawn();
-            detonate_rolling_barrel(&mut commands, &mut env, ent, b.raw, b.variant, cur_pos);
-            continue;
+            // `PropaneBlock` only burns when hit (`BarrelBlock.DamageInternal`).
+            if let Some(fuse) = crate::terrain::propane_fuse(b.raw) {
+                b.fuse.get_or_insert(fuse);
+            } else {
+                detonate_rolling_barrel(&mut commands, &mut env, ent, b.variant, cur_pos);
+                continue;
+            }
         }
 
         match b.phase {
@@ -4567,9 +4552,14 @@ pub fn update_rolling_barrels(
                 if finished {
                     let new_col = (b.start_col as i32 + b.roll_dir) as usize;
                     let row = b.row;
+                    // `PropaneBlock.FinishRoll` lights the tank.
+                    b.fuse = b.fuse.or(crate::terrain::propane_fuse(b.raw));
                     if crate::terrain::is_barrel_supported(&env.grid, new_col, row) {
                         env.grid.cells[row][new_col] = b.raw;
                         env.grid.barrel_overrides.insert((new_col, row), b.variant);
+                        if let Some(fuse) = b.fuse {
+                            env.grid.lit_barrels.insert((new_col, row), fuse);
+                        }
                         if let Some(hp) = env.terrain_hp.as_deref_mut()
                             && row < hp.height
                             && new_col < hp.width
@@ -4649,17 +4639,22 @@ pub fn update_rolling_barrels(
                     }
                 }
                 if hit_floor {
+                    if let Some(fuse) = crate::terrain::propane_fuse(b.raw) {
+                        tf.translation.y = land_y;
+                        b.phase = crate::terrain::BarrelPhase::Landed;
+                        // Off the map it launches at once.
+                        let fuse = if pos.y < -44.0 { 0.0 } else { fuse };
+                        b.fuse = Some(b.fuse.unwrap_or(fuse).min(fuse));
+                        if let Some(s) = env.shake.as_deref_mut() {
+                            s.add(0.2);
+                        }
+                        continue;
+                    }
                     let blast_pos = Vec2::new(pos.x, land_y);
-                    detonate_rolling_barrel(
-                        &mut commands,
-                        &mut env,
-                        ent,
-                        b.raw,
-                        b.variant,
-                        blast_pos,
-                    );
+                    detonate_rolling_barrel(&mut commands, &mut env, ent, b.variant, blast_pos);
                 }
             }
+            crate::terrain::BarrelPhase::Landed => {}
         }
     }
 }
@@ -6873,7 +6868,11 @@ mod tests {
         // The tank is two cells tall: hits on both halves must light it.
         for bullet_y in [16.0, 32.0] {
             let mut app = shot_block_app(17, bullet_y);
-            assert!(!explodes_within(&mut app, 30));
+            // Checked right after the first contact, before any ricochet.
+            assert!(!explodes_within(&mut app, 5));
+            let grid = app.world().resource::<TerrainGrid>();
+            assert!(grid.lit_barrels.contains_key(&(4, 1)), "y={bullet_y}");
+            assert!(!explodes_within(&mut app, 25));
             assert_eq!(
                 app.world().resource::<TerrainGrid>().raw(4, 1),
                 17,
@@ -6891,6 +6890,113 @@ mod tests {
             );
             assert!(explodes_within(&mut app, 90), "y={bullet_y}");
         }
+    }
+
+    #[test]
+    fn a_barrel_rolled_as_propane_becomes_a_two_cell_tank() {
+        let Some(mut level) = real_level() else {
+            return;
+        };
+        for row in &mut level.raw_terrain {
+            row[0] = 0;
+        }
+        // Column 0 makes the propane roll 0, below its 0.4 chance.
+        level.raw_terrain[1][0] = 16;
+        let mut grid = TerrainGrid::from_level(&level);
+        assert_eq!(grid.raw(0, 1), 17);
+        assert!(grid.is_solid(0, 2));
+        // A hit on the empty cell above the base lights the tank.
+        let mut hp = crate::terrain::TerrainHealth::from_grid(&grid);
+        let hit = crate::terrain::damage_terrain_cell(&mut grid, &mut hp, 0, 2, 1);
+        assert_eq!(hit, crate::terrain::CellDamageResult::IgnitedBarrel);
+        assert!(grid.lit_barrels.contains_key(&(0, 1)));
+        // The fuse goes with the cell.
+        grid.collapse_cell(0, 1);
+        assert!(grid.lit_barrels.is_empty());
+    }
+
+    /// A tank at `(3, 5)` on a ledge that ends after column `ledge_end`, above
+    /// a floor in row 0, with the hero pushing it right.
+    fn pushed_tank_app(ledge_end: usize) -> App {
+        let mut grid = TerrainGrid {
+            width: 10,
+            height: 40,
+            cells: vec![vec![0; 10]; 40],
+            back: vec![vec![0; 10]; 40],
+            ..default()
+        };
+        grid.cells[0].fill(1);
+        grid.cells[4][1..=ledge_end].fill(1);
+        grid.cells[5][3] = 17;
+        let mut app = App::new();
+        app.add_message::<crate::player::Explosion>();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(crate::terrain::TerrainHealth::from_grid(&grid));
+        app.insert_resource(grid);
+        app.insert_resource(crate::terrain::TerrainDirty::default());
+        app.insert_resource(crate::terrain::BarrelPushState::default());
+        app.insert_resource(crate::input::PlayerInput {
+            move_x: 1.0,
+            ..Default::default()
+        });
+        let (mut player, ptf) = test_player(Vec2::new(35.0, 72.0));
+        player.grounded = true;
+        app.world_mut()
+            .spawn((player, ptf, Sprite::default(), PlayerLife::default()));
+        app.add_systems(
+            Update,
+            (
+                |mut time: ResMut<Time>| {
+                    time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+                },
+                update_rolling_barrels,
+                update_lit_barrels,
+            )
+                .chain(),
+        );
+        app
+    }
+
+    /// Frames until `done`, with nothing blowing up or burning on the way.
+    fn frames_until(app: &mut App, what: &str, done: impl Fn(&mut App) -> bool) -> usize {
+        for frame in 0..240 {
+            if done(app) {
+                return frame;
+            }
+            assert!(!explodes_within(app, 1), "exploded before {what}");
+            assert_eq!(count::<FirePatch>(app), 0);
+        }
+        panic!("never: {what}");
+    }
+
+    #[test]
+    fn a_tank_falling_off_a_ledge_burns_where_it_lands_and_launches() {
+        let mut app = pushed_tank_app(3);
+        frames_until(&mut app, "landing", |app| {
+            let mut barrels = app.world_mut().query::<&crate::terrain::RollingBarrel>();
+            barrels
+                .iter(app.world())
+                .any(|b| b.phase == crate::terrain::BarrelPhase::Landed)
+        });
+        frames_until(&mut app, "launch", |app| count::<PropaneRocket>(app) == 1);
+        assert_eq!(count::<crate::terrain::RollingBarrel>(&mut app), 0);
+    }
+
+    #[test]
+    fn a_tank_rolled_onto_firm_ground_lights_up_and_cannot_be_pushed_again() {
+        let mut app = pushed_tank_app(8);
+        let settled = |app: &mut App| app.world().resource::<TerrainGrid>().raw(4, 5) == 17;
+        frames_until(&mut app, "settling", settled);
+        let grid = app.world().resource::<TerrainGrid>();
+        assert!(grid.lit_barrels.contains_key(&(4, 5)));
+        // Up against the burning tank.
+        let mut players = app.world_mut().query::<(&Player, &mut Transform)>();
+        for (_, mut tf) in players.iter_mut(app.world_mut()) {
+            tf.translation.x = 51.0;
+        }
+        let burning = frames_until(&mut app, "launch", |app| count::<PropaneRocket>(app) == 1);
+        assert!((55..=62).contains(&burning), "{burning} frames");
+        assert_eq!(count::<crate::terrain::RollingBarrel>(&mut app), 0);
     }
 
     #[test]

@@ -176,6 +176,8 @@ pub struct BarrelPushState {
 pub enum BarrelPhase {
     Rolling,
     Falling,
+    /// A propane tank burning where it fell (`PropaneBlock.Land`).
+    Landed,
 }
 
 /// Physical barrel block rolling 90° across a cell or falling down open space /
@@ -195,6 +197,8 @@ pub struct RollingBarrel {
     pub roll_dir: i32,
     pub rolled_onto_units: bool,
     pub vel_y: f32,
+    /// Seconds until a lit propane tank launches.
+    pub fuse: Option<f32>,
 }
 
 /// True when a barrel at `(col, row)` has solid non-ladder support directly
@@ -241,8 +245,14 @@ pub fn spawn_rolling_barrel(
             ..default()
         }
     };
+    // The transform is the center of the bottom cell; a tank is two cells tall.
+    let anchor = if barrel.raw == 17 {
+        bevy::sprite::Anchor(Vec2::new(0.0, -0.25))
+    } else {
+        bevy::sprite::Anchor::CENTER
+    };
     commands
-        .spawn((barrel, sprite, Transform::from_xyz(pos.x, pos.y, z)))
+        .spawn((barrel, sprite, anchor, Transform::from_xyz(pos.x, pos.y, z)))
         .id()
 }
 
@@ -342,6 +352,7 @@ pub fn update_block_collapse(
                     roll_dir: 0,
                     rolled_onto_units: false,
                     vel_y: -40.0,
+                    fuse: None,
                 },
                 pos,
                 *z_seq,
@@ -483,6 +494,11 @@ fn explosive_fuse(raw: u8) -> Option<f32> {
     }
 }
 
+/// Fuse of a loose propane tank; other barrels blow up as soon as they land.
+pub(crate) fn propane_fuse(raw: u8) -> Option<f32> {
+    (raw == 17).then(|| explosive_fuse(raw)).flatten()
+}
+
 /// Applies `damage` to foreground cell `(x, y)`, returning whether a barrel
 /// ignited, a block chipped, or a block shattered.
 ///
@@ -498,6 +514,11 @@ pub fn damage_terrain_cell(
     if x >= grid.width || y >= grid.height || x >= health.width || y >= health.height {
         return CellDamageResult::None;
     }
+    let y = if grid.is_propane_top(x as i32, y as i32) {
+        y - 1
+    } else {
+        y
+    };
     let raw = grid.cells[y][x];
     if raw == 0 || matches!(raw, 6 | 13 | 39 | 63 | 64 | 65) {
         return CellDamageResult::None;
@@ -593,6 +614,7 @@ impl TerrainGrid {
     pub fn collapse_cell(&mut self, x: usize, y: usize) -> bool {
         let raw = self.cells[y][x];
         self.barrel_overrides.remove(&(x, y));
+        self.lit_barrels.remove(&(x, y));
         if self.steel_on_collapse.remove(&(x, y)) {
             self.cells[y][x] = 13;
             true

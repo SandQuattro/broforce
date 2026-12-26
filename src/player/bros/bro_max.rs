@@ -611,7 +611,8 @@ fn damage_boomerang_cell(
                 );
                 return true;
             }
-            CellDamageResult::None | CellDamageResult::IgnitedBarrel => {}
+            CellDamageResult::IgnitedBarrel => return true,
+            CellDamageResult::None => {}
         }
     }
     false
