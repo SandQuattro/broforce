@@ -5,13 +5,17 @@
 //! - macOS: `~/Library/Application Support/broforce-rs/progress.json`
 //! - Other Unix: `~/.local/share/broforce-rs/progress.json`
 //!
+//! A damaged save is moved to `progress.json.bak` next to it.
+//!
 //! Automated runs (`BF_NO_SAVE=1` or `BF_SCREENSHOT` set) skip reading and
 //! writing disk saves so unit tests and offscreen captures never pollute user
 //! progression.
 
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use bevy::prelude::*;
+use platformer_core::json::{JsonValue, parse_json};
 
 use crate::player::BroUnlocks;
 
@@ -430,41 +434,42 @@ impl SaveData {
         format!("{{\n{}\n}}\n", lines.join(",\n"))
     }
 
+    /// Reads a save document. Missing, unknown, and unusable fields keep their
+    /// defaults; `None` means the text is not valid JSON or has no known field.
     pub fn from_json(text: &str) -> Option<Self> {
-        let trimmed = text.trim();
-        if !trimmed.starts_with('{') || !trimmed.ends_with('}') {
-            return None;
-        }
+        let json = parse_json(text)
+            .inspect_err(|err| warn!(%err, "save file is not valid JSON"))
+            .ok()?;
+        let number = |key| json.get(key)?.as_u64().and_then(|n| u32::try_from(n).ok());
+        let string = |key| json.get(key)?.as_str();
         let mut data = Self::default();
         let mut saw_any = false;
-        if let Some(v) = extract_u32(trimmed, "freed_bros") {
+        if let Some(v) = number("freed_bros") {
             data.freed_bros = v;
             saw_any = true;
         }
-        if let Some(v) = extract_usize_array(trimmed, "unlocked") {
+        if let Some(v) = index_list(&json, "unlocked") {
             data.unlocked = if v.is_empty() { vec![0] } else { v };
             saw_any = true;
         }
-        if let Some(v) = extract_usize_array(trimmed, "yet_to_be_played") {
+        if let Some(v) = index_list(&json, "yet_to_be_played") {
             data.yet_to_be_played = v;
             saw_any = true;
         }
-        if let Some(v) = extract_usize_array(trimmed, "completed_missions") {
+        if let Some(v) = index_list(&json, "completed_missions") {
             data.completed_missions = v;
             saw_any = true;
         }
-        if let Some(v) = extract_u32(trimmed, "volume_pct") {
+        if let Some(v) = number("volume_pct") {
             data.volume_pct = (v.min(100)) as u8;
             saw_any = true;
         }
-        if let Some(s) = extract_string(trimmed, "mode") {
-            data.mode = GameMode::from_str_tag(&s);
+        if let Some(s) = string("mode") {
+            data.mode = GameMode::from_str_tag(s);
             saw_any = true;
         }
         for action in ControlAction::ALL {
-            if let Some(s) = extract_string(trimmed, action.json_key())
-                && let Some(k) = key_from_storage(&s)
-            {
+            if let Some(k) = string(action.json_key()).and_then(key_from_storage) {
                 *data.keys.slot_mut(action) = k;
                 saw_any = true;
             }
@@ -473,42 +478,11 @@ impl SaveData {
     }
 }
 
-fn find_key_value<'a>(json: &'a str, key: &str) -> Option<&'a str> {
-    let needle = format!("\"{key}\"");
-    let pos = json.find(&needle)?;
-    let rest = &json[pos + needle.len()..];
-    let colon = rest.find(':')?;
-    Some(rest[colon + 1..].trim_start())
-}
-
-fn extract_u32(json: &str, key: &str) -> Option<u32> {
-    let rest = find_key_value(json, key)?;
-    let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
-    if digits.is_empty() {
-        return None;
-    }
-    digits.parse().ok()
-}
-
-fn extract_string(json: &str, key: &str) -> Option<String> {
-    let rest = find_key_value(json, key)?;
-    let rest = rest.strip_prefix('"')?;
-    let end = rest.find('"')?;
-    Some(rest[..end].to_string())
-}
-
-fn extract_usize_array(json: &str, key: &str) -> Option<Vec<usize>> {
-    let rest = find_key_value(json, key)?;
-    let rest = rest.strip_prefix('[')?;
-    let end = rest.find(']')?;
-    let inner = rest[..end].trim();
-    if inner.is_empty() {
-        return Some(Vec::new());
-    }
+/// Unique indices stored under `key`; entries that are not indices are skipped.
+fn index_list(json: &JsonValue, key: &str) -> Option<Vec<usize>> {
     let mut out = Vec::new();
-    for part in inner.split(',') {
-        let p = part.trim();
-        if let Ok(n) = p.parse::<usize>()
+    for item in json.get(key)?.as_array()? {
+        if let Some(n) = item.as_u64().and_then(|n| usize::try_from(n).ok())
             && !out.contains(&n)
         {
             out.push(n);
@@ -534,9 +508,25 @@ pub fn default_save_path() -> Option<PathBuf> {
     Some(dir.join("progress.json"))
 }
 
+/// Loads the save at `path`. An unreadable save is moved to `progress.json.bak`,
+/// because the next `save_to_path` would otherwise overwrite it.
 pub fn load_from_path(path: &Path) -> Option<SaveData> {
-    let text = std::fs::read_to_string(path).ok()?;
-    SaveData::from_json(&text)
+    let data = match std::fs::read_to_string(path) {
+        Ok(text) => SaveData::from_json(&text),
+        Err(err) if err.kind() == ErrorKind::NotFound => return None,
+        Err(err) => {
+            warn!(path = %path.display(), %err, "failed to read save file");
+            None
+        }
+    };
+    if data.is_none() {
+        let backup = path.with_extension("json.bak");
+        match std::fs::rename(path, &backup) {
+            Ok(()) => warn!(backup = %backup.display(), "starting fresh, old save kept"),
+            Err(err) => warn!(path = %path.display(), %err, "failed to back up save file"),
+        }
+    }
+    data
 }
 
 pub fn save_to_path(path: &Path, data: &SaveData) -> std::io::Result<()> {
@@ -630,6 +620,128 @@ mod tests {
     fn corrupted_save_file_returns_none() {
         assert_eq!(SaveData::from_json("not json at all"), None);
         assert_eq!(SaveData::from_json("{}"), None);
+    }
+
+    /// Fresh directory for one test's save files.
+    fn temp_save_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("broforce-rs-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create save dir");
+        dir
+    }
+
+    #[test]
+    fn shipped_save_format_loads_every_field() {
+        let text = r#"{
+  "freed_bros": 96,
+  "unlocked": [0, 1, 32, 10],
+  "yet_to_be_played": [],
+  "completed_missions": [0, 1, 2, 3],
+  "volume_pct": 40,
+  "mode": "hard",
+  "key_left": "ArrowLeft",
+  "key_right": "ArrowRight",
+  "key_up": "ArrowUp",
+  "key_down": "ArrowDown",
+  "key_jump": "Space",
+  "key_fire": "KeyZ",
+  "key_special": "KeyX",
+  "key_melee": "KeyC",
+  "key_respawn": "KeyR"
+}
+"#;
+        let expected = SaveData {
+            freed_bros: 96,
+            unlocked: vec![0, 1, 32, 10],
+            yet_to_be_played: Vec::new(),
+            completed_missions: vec![0, 1, 2, 3],
+            volume_pct: 40,
+            mode: GameMode::Hard,
+            keys: KeyBindings {
+                melee: KeyCode::KeyC,
+                ..KeyBindings::default()
+            },
+        };
+        assert_eq!(SaveData::from_json(text), Some(expected));
+    }
+
+    #[test]
+    fn missing_unknown_and_unusable_fields_keep_defaults() {
+        let cases = [
+            // An older save without settings.
+            (
+                r#"{"freed_bros": 7}"#,
+                SaveData {
+                    freed_bros: 7,
+                    ..SaveData::default()
+                },
+            ),
+            // A newer save with fields this build does not know.
+            (
+                r#"{"future": {"nested": [true, null]}, "volume_pct": 30}"#,
+                SaveData {
+                    volume_pct: 30,
+                    ..SaveData::default()
+                },
+            ),
+            // Wrong types and unknown key names are skipped one by one.
+            (
+                r#"{"freed_bros": "many", "mode": 3, "key_fire": "Pedal", "completed_missions": [4]}"#,
+                SaveData {
+                    completed_missions: vec![4],
+                    ..SaveData::default()
+                },
+            ),
+            // Repeated and non-index entries are dropped, loudness is capped.
+            (
+                r#"{"unlocked": [2, 2, -1, "x", 5], "volume_pct": 250}"#,
+                SaveData {
+                    unlocked: vec![2, 5],
+                    ..SaveData::default()
+                },
+            ),
+            // The first bro is always available.
+            (r#"{"unlocked": []}"#, SaveData::default()),
+        ];
+        for (text, expected) in cases {
+            assert_eq!(SaveData::from_json(text), Some(expected), "{text}");
+        }
+    }
+
+    #[test]
+    fn text_value_equal_to_a_field_name_is_not_taken_for_the_field() {
+        let text = r#"{"last_menu": "mode", "volume_pct": 50, "mode": "hard"}"#;
+        let data = SaveData::from_json(text).expect("valid save");
+        assert_eq!(data.mode, GameMode::Hard);
+    }
+
+    #[test]
+    fn damaged_save_is_set_aside_and_survives_the_next_save() {
+        let dir = temp_save_dir("damaged-save");
+        let path = dir.join("progress.json");
+        let backup = dir.join("progress.json.bak");
+        let damaged: [&[u8]; 2] = [
+            b"{\n  \"freed_bros\": 96,\n  \"unlocked\": [0, 1,\n}\n",
+            b"{\"freed_bros\": 96, \"mode\": \"\xff\"}",
+        ];
+        for bytes in damaged {
+            std::fs::write(&path, bytes).expect("write damaged save");
+            assert_eq!(load_from_path(&path), None);
+            save_to_path(&path, &SaveData::default()).expect("write new save");
+            assert_eq!(std::fs::read(&backup).expect("read backup"), bytes);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn valid_or_missing_save_leaves_no_backup() {
+        let dir = temp_save_dir("no-backup");
+        let path = dir.join("progress.json");
+        assert_eq!(load_from_path(&path), None);
+        save_to_path(&path, &SaveData::default()).expect("write save");
+        assert_eq!(load_from_path(&path), Some(SaveData::default()));
+        assert!(!dir.join("progress.json.bak").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
