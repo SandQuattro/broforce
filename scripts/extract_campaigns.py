@@ -612,11 +612,17 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
             elif t == "CameraMove":
                 assert not a["rail"], "rail cameras follow the heroes and are not ported"
                 legs = "".join(f" {c} {r} {t}" for (c, r), t in zip(a["pos_list"], a["times"]))
+                # `CameraMoveAction.CurrentZoom`: a missing value repeats the last one.
+                zooms = a["zooms"] or [a["zoom"]]
+                zooms = [zooms[min(i, len(zooms) - 1)] for i in range(len(a["pos_list"]))]
+                zooms = "".join(f" {z}" for z in zooms)
                 bars = a["letterbox_amount"] if a["letterbox"] else "-"
                 lines.append(
                     f"ACTION CameraMove {delay} {a['col']} {a['row']} {a['zoom']} {a['time']} "
-                    f"{int(a['hold_players'])} {bars}{legs}"
+                    f"{int(a['hold_players'])} {bars}{legs} zooms {int(a['lock_zoom'])}{zooms}"
                 )
+            elif t == "LevelEvent" and a.get("level_action_type") == 22:  # SetCameraZoom
+                lines.append(f"ACTION CameraZoom {delay} {a['value1']} {a['value2']}")
             elif t == "LevelEvent":
                 arg = a.get("cutscene", 0)
                 if a.get("level_action_type") == 5:  # DeactivateTrigger

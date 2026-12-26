@@ -129,12 +129,13 @@ pub fn update_bullets(
         .iter()
         .find(|(_, _, life)| life.is_none_or(|l| !l.dead))
         .map(|(_, tf, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y));
-    let view_center: Option<Vec2> = set
+    // Centre and zoom of the camera.
+    let view: Option<(Vec2, f32)> = set
         .p3()
         .iter()
         .next()
-        .map(|tf| tf.translation.truncate())
-        .or(player_feet);
+        .map(|tf| (tf.translation.truncate(), tf.scale.x))
+        .or(player_feet.map(|feet| (feet, 1.0)));
     let mut demolition_knocks: Vec<Vec2> = Vec::new();
     let mut newly_stuck_spears: Vec<(Entity, Vec2)> = Vec::new();
     let mut stuck_spears: Vec<(Entity, Vec2)> = Vec::new();
@@ -205,7 +206,7 @@ pub fn update_bullets(
                 &mut transform,
                 &grid,
                 world_size,
-                view_center,
+                view,
                 detonate_now,
                 &mut booms,
                 &mut sfx,

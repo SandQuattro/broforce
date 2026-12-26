@@ -1604,8 +1604,9 @@ pub fn update_player_bubble(
 }
 
 /// Camera follow matching the original view bounds (`SortOfFollow` subset):
-/// horizontal lead/clamp at the fixed 454-unit width and vertical clamp within
-/// the level height so the camera never shows empty void beyond map edges.
+/// horizontal lead/clamp at the 454-unit width and vertical clamp within the
+/// level height so the camera never shows empty void beyond map edges. The zoom
+/// scales the camera entity, which keeps its children (HUD, cards) as they are.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn follow_camera(
     time: Res<Time>,
@@ -1632,10 +1633,13 @@ pub fn follow_camera(
         ),
     >,
     mut cam_q: Query<&mut Transform, With<ParallaxCamera>>,
+    mut followed: Local<Vec2>,
 ) {
     let Ok(mut cam) = cam_q.single_mut() else {
         return;
     };
+    let zoom = triggers.as_deref().map_or(1.0, |tr| tr.view.size);
+    cam.scale = Vec3::new(zoom, zoom, 1.0);
     // Optional static camera override for visual parity captures: BF_CAM="x,y".
     if let Ok(spec) = std::env::var("BF_CAM")
         && let Some((x, y)) = spec.split_once(',')
@@ -1655,14 +1659,14 @@ pub fn follow_camera(
         .single()
         .map(|w| w.width() / w.height().max(1.0))
         .unwrap_or(16.0 / 9.0);
-    let half_height = VIEW_HALF_WIDTH / aspect.max(0.1);
+    let half_width = VIEW_HALF_WIDTH * zoom;
+    let half_height = half_width / aspect.max(0.1);
     let world = grid.world_size();
     // Original HeroController.GetGetFollowPosition + SortOfFollow.LateUpdate:
     // followPos tracks active RemoteRocket (`AddTemporaryPlayerTarget: true`),
     // scripted `CameraMove` triggers, or otherwise the hero's feet position.
-    let feet = triggers
-        .as_deref()
-        .and_then(|tr| tr.camera_override.as_ref().map(|c| c.target()))
+    let scripted = triggers.as_deref().and_then(|tr| tr.camera_target());
+    let feet = scripted
         .or_else(|| remote_q.iter().next().map(|tf| tf.translation.truncate()))
         .unwrap_or_else(|| {
             let raw = player_tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
@@ -1674,10 +1678,10 @@ pub fn follow_camera(
                 raw
             }
         });
-    let max_x = (world.x - VIEW_HALF_WIDTH).max(VIEW_HALF_WIDTH);
+    let max_x = (world.x - half_width).max(half_width);
     let max_y = (world.y - half_height).max(half_height);
     let target = Vec2::new(
-        feet.x.clamp(VIEW_HALF_WIDTH, max_x),
+        feet.x.clamp(half_width, max_x),
         feet.y.clamp(half_height, max_y),
     );
     let dt = time.delta_secs().clamp(0.0, 0.0334);
@@ -1685,9 +1689,18 @@ pub fn follow_camera(
         .as_deref()
         .map(|s| s.last_offset)
         .unwrap_or(Vec2::ZERO);
-    let base_cam = cam.translation.truncate() - prev_shake;
-    let alpha = (dt * 10.0).min(1.0);
-    let next_base = base_cam.lerp(target, alpha);
+    // `SortOfFollow.LateUpdate`: a script moves the camera directly, the hero
+    // drags it, and after a script it glides back within a second.
+    let way_back = triggers.as_deref().and_then(|tr| tr.view.way_back());
+    if way_back.is_none() {
+        *followed = cam.translation.truncate() - prev_shake;
+    }
+    *followed = if scripted.is_some() {
+        target
+    } else {
+        followed.lerp(target, (dt * 10.0).min(1.0))
+    };
+    let next_base = way_back.map_or(*followed, |(from, done)| from.lerp(*followed, done));
     let next_shake = shake
         .as_deref_mut()
         .map(|s| s.step(dt))

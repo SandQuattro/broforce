@@ -32,14 +32,11 @@ const PX_PER_UNIT: f32 = VIEW_HALF_WIDTH * 2.0 / STAGE_WIDTH;
 const TITLE_CAM_Z: f32 = 7.411;
 const TITLE_FOCAL: f32 = 1.679_423;
 const WIDE: f32 = 16.0 / 9.0;
-/// `Vignetting.intensity * 0.1`: darkening per squared distance from the centre.
-const VIGNETTE: f32 = 0.175;
 
 /// Overlay depths, above the HUD like the bro intros.
 const Z_BLACK: f32 = 573.9;
 const Z_STAGE: f32 = 574.0;
 const Z_TITLES: f32 = 590.0;
-const Z_VIGNETTE: f32 = 592.0;
 
 pub struct BossCutscene {
     /// `CutsceneName` of the original.
@@ -302,6 +299,12 @@ pub struct ActiveBossCard {
 #[derive(Resource, Default)]
 pub struct BossCard(pub Option<ActiveBossCard>);
 
+impl BossCard {
+    pub fn id(&self) -> Option<usize> {
+        self.0.as_ref().map(|run| run.card.id)
+    }
+}
+
 pub fn no_boss_card(card: Res<BossCard>) -> bool {
     card.0.is_none()
 }
@@ -320,9 +323,6 @@ pub struct BossBolt {
     bolt: usize,
     half: usize,
 }
-
-#[derive(Component)]
-pub struct BossVignette;
 
 #[derive(Component)]
 pub struct BossSoundPlayer {
@@ -391,22 +391,6 @@ fn repeat() -> ImageSampler {
         address_mode_v: ImageAddressMode::Repeat,
         ..ImageSamplerDescriptor::nearest()
     })
-}
-
-/// Darkening of `Vignetting` as black with alpha, for blending in linear light.
-fn vignette_image() -> Image {
-    const W: u32 = 128;
-    const H: u32 = 72;
-    let mut px = Vec::with_capacity((W * H * 4) as usize);
-    for y in 0..H {
-        for x in 0..W {
-            let at = (Vec2::new(x as f32, y as f32) + 0.5) / Vec2::new(W as f32, H as f32);
-            let mask = 1.0 - (at * 2.0 - 1.0).length_squared() * VIGNETTE;
-            let alpha = 1.0 - Srgba::gamma_function(mask);
-            px.extend([0, 0, 0, (alpha * 255.0).round() as u8]);
-        }
-    }
-    rgba_to_image(W, H, px, true)
 }
 
 /// Shows the queued boss card. Leaves ids of bro intros in the queue.
@@ -521,16 +505,6 @@ pub fn start_boss_cutscene(
             .spawn((backdrop, Transform::from_xyz(0.0, 0.0, Z_BLACK)))
             .id(),
     );
-    let vignette = Sprite::from_image(stage.images.add(vignette_image()));
-    parts.push(
-        commands
-            .spawn((
-                vignette,
-                Transform::from_xyz(0.0, 0.0, Z_VIGNETTE),
-                BossVignette,
-            ))
-            .id(),
-    );
     for &part in &parts {
         // `update_boss_cutscene` poses it later in this frame.
         commands.entity(part).insert(CutsceneOverlay);
@@ -584,10 +558,9 @@ type PartQuery<'w, 's> = Query<
         Option<&'static mut Sprite>,
         Option<&'static BossPart>,
         Option<&'static BossBolt>,
-        Has<BossVignette>,
         Option<&'static MeshMaterial2d<EvilFlagMaterial>>,
     ),
-    Or<(With<BossPart>, With<BossBolt>, With<BossVignette>)>,
+    Or<(With<BossPart>, With<BossBolt>)>,
 >;
 
 /// Runs the card and ends it on a button press.
@@ -656,14 +629,7 @@ pub fn update_boss_cutscene(
         }
         _ => WIDE,
     };
-    for (mut tf, mut vis, sprite, part, bolt, vignette, flag) in &mut parts {
-        if vignette {
-            if let Some(mut sprite) = sprite {
-                let width = VIEW_HALF_WIDTH * 2.0;
-                sprite.custom_size = Some(Vec2::new(width, width / aspect));
-            }
-            continue;
-        }
+    for (mut tf, mut vis, sprite, part, bolt, flag) in &mut parts {
         let Some(node) = part.map(|p| p.node).or(bolt.map(|b| b.node)) else {
             continue;
         };
@@ -946,12 +912,9 @@ mod tests {
                     _ => None,
                 });
                 let camera_until = trigger.actions.iter().filter_map(|a| match a {
-                    TriggerActionDef::CameraMove {
-                        delay,
-                        duration,
-                        legs,
-                        ..
-                    } => Some(delay + duration + legs.iter().map(|l| l.2).sum::<f32>()),
+                    TriggerActionDef::CameraMove { delay, legs, .. } => {
+                        Some(delay + legs.iter().map(|l| l.seconds).sum::<f32>())
+                    }
                     _ => None,
                 });
                 let camera_until = camera_until.fold(0.0, f32::max);

@@ -233,15 +233,15 @@ pub fn update_brobocop_targeting(
         return;
     };
 
-    let cam_center = set
+    let (cam_center, zoom) = set
         .p5()
         .iter()
         .next()
-        .map(|tf| tf.translation.truncate())
-        .unwrap_or(player_feet);
+        .map(|tf| (tf.translation.truncate(), tf.scale.x))
+        .unwrap_or((player_feet, 1.0));
     // Viewport bounds matching `RobrocopTargetingSystem.LateUpdate` (`8 px` inset).
-    let half_w = VIEW_HALF_WIDTH - 8.0;
-    let half_h = (VIEW_HALF_WIDTH / (16.0 / 9.0)) - 8.0;
+    let half_w = VIEW_HALF_WIDTH * zoom - 8.0;
+    let half_h = (VIEW_HALF_WIDTH * zoom / (16.0 / 9.0)) - 8.0;
     let min_x = cam_center.x - half_w;
     let max_x = cam_center.x + half_w;
     let min_y = cam_center.y - half_h;
