@@ -15,10 +15,10 @@ pub struct PlayerInput {
     pub move_x: f32,
     /// Vertical intent (ladders, ducking): `-1.0` (down), `0.0` (neutral), `+1.0` (up).
     pub move_y: f32,
-    /// Jump button pressed this frame (includes Up/W convenience ground jump).
+    /// Jump button pressed this frame (includes Up/W, the default Jump keys of the original).
     pub jump_just_pressed: bool,
     /// Explicit jump key pressed this frame (`Space`/`C`/`K`/Gamepad South,
-    /// excluding `Up`/`W` so climb-up never conflicts with ladder/wall jump).
+    /// excluding `Up`/`W` so climb-up never conflicts with a ladder jump).
     pub jump_button_just_pressed: bool,
     /// Jump button currently held (variable jump height & wall-climb hold).
     pub jump_held: bool,

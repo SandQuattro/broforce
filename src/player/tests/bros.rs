@@ -683,10 +683,8 @@ fn up_key_on_wall_starts_knife_climb_without_wall_kick() {
         Action::WallClimb,
         "pressing Up against a wall climbs instead of wall-kicking"
     );
-    assert!(
-        p.frame >= 0 && p.frame <= 1,
-        "frame reset cleanly on climb entry"
-    );
+    assert!(p.frame <= 1, "the stale frame is gone");
+    assert_eq!(p.vel.x, 0.0);
     assert!(
         p.last_knife_stab_y > 50.0,
         "last_knife_stab_y initialized to wall height ({})",
@@ -7938,7 +7936,6 @@ fn clear_modes_resets_late_roster_state() {
             wall_side: 1,
             was_grounded: true,
             was_coyote: true,
-            was_wall_dir: 1,
             prev_vel_x: 90.0,
             wall_climbed: 6.0,
         },

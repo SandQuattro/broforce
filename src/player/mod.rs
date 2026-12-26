@@ -53,8 +53,7 @@ const WALL_FIRE_HOLD_TIME: f32 = 0.25; // wallDragTime while firing
 const KNIFE_CLIMB_STAB_HEIGHT: f32 = 18.0; // knifeClimbStabHeight
 const WALL_CLIMB_BOOST: f32 = 190.0; // AnimateWallClimb: yI = 190 on frame 8
 const KNIFE_RESET_CLIMB: f32 = 12.0; // AnimateWallClimb hand switch threshold
-const WALL_JUMP_X: f32 = 125.0;
-const WALL_JUMP_Y: f32 = 255.0;
+const WALL_JUMP_WAIT: f32 = 0.3; // CalculateMovement: Time.time - lastJumpTime > 0.3
 const GUN_ANIM_STEP: f32 = 0.0334; // TestVanDammeAnim.RunGun
 const BULLET_SPEED: f32 = 400.0;
 const BULLET_SPREAD: f32 = 20.0; // UseFire Random.Range(-20, 20)

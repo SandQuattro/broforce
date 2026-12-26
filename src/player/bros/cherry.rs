@@ -367,9 +367,10 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
     };
     let st = &mut b.cherry;
 
-    // `CherryBroling.Jump` (`CherryBroling.cs:60-72`): leaving the ground resets
-    // `hoverSinCounter` and seeds `currentFireDirection` opposite the held side.
-    if st.was_grounded && !ctx.player.grounded {
+    // `CherryBroling.Jump` (`CherryBroling.cs:60-72`): a jump off the ground
+    // or a wall resets `hoverSinCounter` and seeds `currentFireDirection`
+    // opposite the held side.
+    if (st.was_grounded && !ctx.player.grounded) || b.acrobatics.wall_jumped {
         st.hover_sin = HOVER_SIN_START;
         if left {
             st.aim = FIRE_RIGHT_DIR;

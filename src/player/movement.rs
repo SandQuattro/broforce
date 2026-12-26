@@ -67,6 +67,9 @@ pub(super) fn wall_drag_frame(frame: i32, knife_hand: i32, vel_y: f32) -> (usize
     }
 }
 
+/// Frame of a hero who pulls himself up on the knife (`AnimateWallAnticipation`).
+pub(super) const WALL_PULL_FRAME: i32 = -2;
+
 /// `TestVanDammeAnim.AnimateWallClimb` knifing frames (row 2):
 /// frames 0..8 -> cols 12..16 / 22..26; frames >= 8 stretch the arm upward
 /// through cols 16..21 / 26..31 as the unit rises from the last stab.
@@ -76,11 +79,12 @@ pub(super) fn wall_climb_frame(
     climbed_since_stab: f32,
 ) -> (usize, usize) {
     let even = knife_hand.rem_euclid(2) == 0;
-    if frame < 8 {
+    if frame < 8 && frame != WALL_PULL_FRAME {
         let base = if even { 12 } else { 22 };
         (base + frame.clamp(0, 4) as usize, 2)
     } else {
-        let reach = (climbed_since_stab * 0.5).clamp(0.0, 5.0) as usize;
+        let step = if frame == WALL_PULL_FRAME { 3.0 } else { 2.0 };
+        let reach = (climbed_since_stab / step).clamp(0.0, 5.0) as usize;
         let base = if even { 16 } else { 26 };
         (base + reach, 2)
     }
@@ -245,6 +249,10 @@ pub struct Acrobatics {
     pub wall_hold: f32,
     /// The knife climb goes on: only its start resets the animation.
     pub wall_climbing: bool,
+    /// Jump kicked the hero off a wall in this frame (`Jump(wallJump: true)`).
+    pub wall_jumped: bool,
+    /// Time until a rising hero may jump off the same wall again.
+    pub wall_jump_wait: f32,
     pub roll_frames: i32,
     pub flipping: bool,
     pub flip_frames: i32,
@@ -546,6 +554,41 @@ pub(super) fn solid_above(grid: &TerrainGrid, from: Vec2, dist: f32) -> bool {
     (cell_of(from.y) + 1..)
         .take_while(|&row| row as f32 * TILE - TILE * 0.5 < top)
         .any(|row| grid.is_solid(col, row))
+}
+
+/// Whether a pressed Jump is a wall jump (`CalculateMovement`): on the wall,
+/// away from a wall that is close enough to touch (`canTouchLeftWalls`), or into
+/// a wall that goes on overhead.
+pub(super) fn can_wall_jump(
+    grid: &TerrainGrid,
+    player: &Player,
+    feet: Vec2,
+    input: &PlayerInput,
+    rested: bool,
+) -> bool {
+    const TOUCH: f32 = 4.0;
+    const TOE_HEIGHT: f32 = 4.0;
+    const WAIST_HEIGHT: f32 = 10.0;
+    const HANG_MAX_RISE: f32 = 25.0;
+    const OVERHEAD_FROM: Vec2 = Vec2::new(8.0, 10.0);
+    const OVERHEAD_REACH: f32 = 15.0;
+
+    let dir = input.move_x;
+    if dir == 0.0 {
+        return false;
+    }
+    let behind = feet.x - dir * (TERRAIN_HALF.x + TOUCH);
+    let touches_behind = [TOE_HEIGHT, WAIST_HEIGHT]
+        .iter()
+        .any(|height| grid.is_solid(cell_of(behind), cell_of(feet.y + height)));
+    (player.wall_dir != 0 && player.vel.y < HANG_MAX_RISE)
+        || (input.jump_just_pressed && touches_behind)
+        || (rested
+            && solid_above(
+                grid,
+                feet + OVERHEAD_FROM * Vec2::new(dir, 1.0),
+                OVERHEAD_REACH,
+            ))
 }
 
 /// `Y - groundHeight <= 6`: too low for a grip on the wall.

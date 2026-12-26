@@ -211,7 +211,6 @@ pub struct SethBrondleState {
     pub(crate) wall_side: i32,
     pub(crate) was_grounded: bool,
     pub(crate) was_coyote: bool,
-    pub(crate) was_wall_dir: i32,
     pub(crate) prev_vel_x: f32,
     pub(crate) wall_climbed: f32,
 }
@@ -239,7 +238,6 @@ impl Default for SethBrondleState {
             wall_side: 0,
             was_grounded: false,
             was_coyote: false,
-            was_wall_dir: 0,
             prev_vel_x: 0.0,
             wall_climbed: 0.0,
         }
@@ -519,7 +517,6 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
         // just consumed this frame's Jump press for a ground/coyote/wall jump.
         st.was_grounded = ctx.player.grounded;
         st.was_coyote = ctx.player.coyote > 0.0;
-        st.was_wall_dir = ctx.player.wall_dir;
         st.prev_vel_x = ctx.player.vel.x;
 
         if ctx.player.grounded || ctx.player.on_ladder {
@@ -546,7 +543,11 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
         // Detect a ground/coyote/wall jump that `update.rs` just executed this frame
         // (`BrondleFly.cs:456`: `Time.time - lastJumpTime > 0.05f`).
         let just_jumped_from_surface = ((st.was_grounded || st.was_coyote) && !ctx.player.grounded)
-            || (st.was_wall_dir != 0 && ctx.player.wall_dir == 0 && jump_pressed);
+            || ctx
+                .fb
+                .buffs
+                .as_deref()
+                .is_some_and(|b| b.acrobatics.wall_jumped);
         if just_jumped_from_surface {
             st.jump_cooldown = AIR_JUMP_DELAY;
         }

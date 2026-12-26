@@ -38,7 +38,7 @@ use crate::vfx::{VfxEvent, emit_vfx};
 use super::super::movement::frame_rect;
 use super::super::{
     Action, ActiveSpecialBuffs, BODY_SIZE, BradeAfterimage, Player, SPRITE_OFFSET_Y, TERRAIN_HALF,
-    WALL_JUMP_X, WALL_JUMP_Y, Z_PLAYER,
+    Z_PLAYER,
 };
 use super::flame_wall::{LIFTOFF_WALL_SMALL, WallDir, spawn_flame_wall};
 use super::ground_wave::{WaveKind, spawn_ground_wave};
@@ -462,19 +462,17 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
         None => return Motion::default(),
     };
 
-    // Detect ground/coyote jump vs wall jump performed by `update.rs:786-808`.
+    // Detect the ground/coyote jump that `update.rs` just executed.
     let did_ground_jump = (st.was_grounded || st.was_coyote)
         && !ctx.player.grounded
         && ctx.player.jump_buffer == 0.0
         && st.had_jump_buf
         && (ctx.player.vel.y - ctx.def.jump_force).abs() < 1.0;
-    let did_wall_jump = !(st.was_grounded || st.was_coyote)
-        && !ctx.player.grounded
-        && ctx.player.wall_dir == 0
-        && ctx.player.jump_buffer == 0.0
-        && st.had_jump_buf
-        && (ctx.player.vel.y - WALL_JUMP_Y).abs() < 1.0
-        && (ctx.player.vel.x.abs() - WALL_JUMP_X).abs() < 1.0;
+    let did_wall_jump = ctx
+        .fb
+        .buffs
+        .as_deref()
+        .is_some_and(|b| b.acrobatics.wall_jumped);
 
     if did_ground_jump {
         st.stamp_time = 0.0;

@@ -3,9 +3,9 @@
 use super::bros::{give_special_ammo, press_melee, press_special};
 use super::*;
 
-const WALL_COL: usize = 6;
+pub(super) const WALL_COL: usize = 6;
 
-fn slide() -> PlayerInput {
+pub(super) fn slide() -> PlayerInput {
     hold(false, false, false, true)
 }
 
@@ -22,7 +22,7 @@ fn with(button: PlayerInput, held: PlayerInput) -> PlayerInput {
     }
 }
 
-fn hero(app: &mut App) -> (Player, Vec2) {
+pub(super) fn hero(app: &mut App) -> (Player, Vec2) {
     let feet = player_state(app).0;
     let world = app.world_mut();
     let player = world.query::<&Player>().single(world).unwrap();
@@ -38,12 +38,12 @@ fn shoot(held: PlayerInput) -> PlayerInput {
 }
 
 /// Bros with `canWallClimb`.
-fn climbers() -> impl Iterator<Item = &'static bro_defs::BroDef> {
+pub(super) fn climbers() -> impl Iterator<Item = &'static bro_defs::BroDef> {
     bro_defs::BROS.iter().filter(|def| def.can_wall_climb)
 }
 
 /// Bro `id` sliding down the left side of a thick, sturdy wall.
-fn wall_app(id: usize) -> App {
+pub(super) fn wall_app(id: usize) -> App {
     let mut app = bro_app(id);
     // Anderbro's air dash is armed on the ground.
     run_for(&mut app, 0.1, PlayerInput::default());
