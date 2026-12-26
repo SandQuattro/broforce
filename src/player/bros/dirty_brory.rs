@@ -194,7 +194,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
     }
 
     let punch_busy = ctx.fb.buffs.as_deref().is_some_and(|b| b.punch.active);
-    let can_fire = ctx.player.wall_dir == 0 && !ctx.player.using_special && !punch_busy;
+    let can_fire = !ctx.player.using_special && !punch_busy;
     let fire = can_fire && (ctx.input.fire_held || ctx.input.fire_just_pressed);
     let fire_pressed =
         can_fire && (ctx.input.fire_just_pressed || (ctx.input.fire_held && !ctx.player.was_fire));

@@ -316,7 +316,11 @@ pub fn update_player(
             && m.cooldown <= 0.0
             && !player.using_special
             // `IndianaBrones.StartKnifeMelee`.
-            && !(def.id == 12 && player.action == Action::WallClimb)
+            && !(def.id == 12
+                && fb
+                    .buffs
+                    .as_deref()
+                    .is_some_and(|b| b.acrobatics.wall_climbing))
         {
             let threw_grenade = (bros::uses_knife(def.id) || matches!(def.id, 3 | 4 | 9 | 15 | 21))
                 && fb
@@ -411,7 +415,6 @@ pub fn update_player(
     // `TestVanDammeAnim.UseFire`: pressing Fire cancels BroBase knife/kick melee immediately.
     if bros::uses_knife(def.id)
         && input.fire_held
-        && player.wall_dir == 0
         && !player.using_special
         && let Some(b) = fb.buffs.as_deref_mut()
         && b.rambro_knife_active
@@ -420,7 +423,6 @@ pub fn update_player(
     }
     if def.id == 3
         && input.fire_held
-        && player.wall_dir == 0
         && !player.using_special
         && let Some(b) = fb.buffs.as_deref_mut()
         && b.brodell_kick_active
@@ -429,7 +431,6 @@ pub fn update_player(
     }
     if matches!(def.id, 4 | 15)
         && input.fire_held
-        && player.wall_dir == 0
         && !player.using_special
         && let Some(b) = fb.buffs.as_deref_mut()
         && b.brohard_whip_active
@@ -438,7 +439,6 @@ pub fn update_player(
     }
     if def.id == 9
         && input.fire_held
-        && player.wall_dir == 0
         && !player.using_special
         && let Some(b) = fb.buffs.as_deref_mut()
         && b.snake_bat_active
@@ -447,7 +447,6 @@ pub fn update_player(
     }
     if def.id == 16
         && input.fire_held
-        && player.wall_dir == 0
         && !player.using_special
         && let Some(b) = fb.buffs.as_deref_mut()
         && b.brochete_melee_active
@@ -672,6 +671,7 @@ pub fn update_player(
 
     let mut new_pos = pos;
     let mut wall_climbing = false;
+    let mut touched_wall = 0;
     let brade_dashing = def.id == 6
         && fb
             .buffs
@@ -843,6 +843,13 @@ pub fn update_player(
         }
 
         // --- Wall-slide / wall-climb probe (essential Broforce mechanic). ---
+        let mut whip_blast_x = 0.0;
+        if let Some(b) = fb.buffs.as_deref_mut() {
+            b.whip_blast_x *= (1.0 - 4.0 * t).max(0.0);
+            whip_blast_x = b.whip_blast_x;
+        }
+        let was_hanging = player.wall_dir != 0;
+        let was_reaching = !was_hanging && player.action == Action::WallClimb;
         player.wall_dir = 0;
         let allow_wall_climb = def.can_wall_climb
             && fb
@@ -857,12 +864,25 @@ pub fn update_player(
             } else {
                 0
             };
-            if push_dir != 0 && grid.wall_touching(new_pos, TERRAIN_HALF, push_dir) {
-                player.wall_dir = push_dir;
+            let thrown_off = (player.vel.x + whip_blast_x) * (push_dir as f32) < 0.0;
+            if push_dir != 0 && !thrown_off && grid.wall_touching(new_pos, TERRAIN_HALF, push_dir) {
+                touched_wall = push_dir;
             }
         }
-        let holds_wall =
-            player.wall_dir != 0 && (climb_input.move_y > 0.0 || climb_input.jump_held);
+        let holds_up = climb_input.move_y > 0.0 || climb_input.jump_held;
+        // `ConstrainToWalls`: only a climbing hero hangs on while he rises fast.
+        if touched_wall != 0
+            && (player.vel.y <= WALL_GRIP_MAX_RISE || (was_hanging && holds_up))
+            && !near_ground(
+                &grid,
+                fb.platforms.as_deref().map_or(&[], |p| p.0.as_slice()),
+                new_pos,
+                drop_through,
+            )
+        {
+            player.wall_dir = touched_wall;
+        }
+        let holds_wall = player.wall_dir != 0 && holds_up;
         if def.id == 12
             && holds_wall
             && let Some(m) = melee.as_deref_mut()
@@ -876,7 +896,24 @@ pub fn update_player(
                 .as_deref()
                 .is_some_and(|b| bros::melee_running(def.id, b));
         // `AnimateWallClimb` waits for the end of an attack.
-        wall_climbing = holds_wall && !melee_running && !player.using_special;
+        let climbs = holds_wall && !melee_running && !player.using_special;
+        // The shots do not stop the climb itself, only its animation.
+        wall_climbing = climbs && !input.fire_held;
+        let mut climb_starts = climbs;
+        let mut wall_hold = 0.0;
+        if let Some(b) = fb.buffs.as_deref_mut() {
+            let grip = &mut b.acrobatics;
+            climb_starts &= !grip.wall_climbing;
+            grip.wall_climbing = climbs;
+            grip.wall_hold -= t;
+            if !was_hanging || holds_wall {
+                grip.wall_hold = WALL_HOLD_TIME;
+            }
+            wall_hold = grip.wall_hold;
+            if input.fire_held {
+                grip.wall_hold = WALL_FIRE_HOLD_TIME;
+            }
+        }
 
         if player.wall_dir != 0
             && let Some(b) = fb.buffs.as_deref_mut()
@@ -963,14 +1000,18 @@ pub fn update_player(
 
         // --- Gravity / knife wall-climb. ---
         if !player.grounded {
-            if player.wall_dir != 0 && wall_climbing {
-                if player.action != Action::WallClimb {
-                    player.frame = 0;
-                    player.frame_counter = 0.0;
+            if player.wall_dir != 0 && climbs {
+                if climb_starts {
+                    if !was_reaching {
+                        player.frame = 0;
+                        player.frame_counter = 0.0;
+                    }
                     player.frame_rate = WALL_CLIMB_FRAME_RATE;
                     player.last_knife_stab_y = pos.y + knife_stab_height;
                 }
-                animate_knife_wall_climb(&mut player, pos.y, knife_stab_height);
+                if wall_climbing {
+                    animate_knife_wall_climb(&mut player, pos.y, knife_stab_height);
+                }
                 // Frames 0..7 decelerate to >= 0 (`ClampWallDragYI`), 8+ are the
                 // slow boosted climb with a 30 px/s minimum upward speed.
                 if player.frame <= 7 {
@@ -980,7 +1021,7 @@ pub fn update_player(
                 }
             } else if player.wall_dir != 0 {
                 if !player.using_special {
-                    if player.action != Action::WallDrag || melee_running {
+                    if !(was_hanging || was_reaching) || melee_running {
                         player.frame = 0;
                         player.frame_counter = 0.0;
                     }
@@ -988,9 +1029,12 @@ pub fn update_player(
                         player.frame = 1;
                     }
                 }
-                // Knife wall-drag: hold to the wall while sliding down. `Up` and
-                // Jump refresh `wallDragTime`, which keeps `ClampWallDragYI` at 0.
-                let max_fall = if holds_wall { 0.0 } else { WALL_DRAG_MAX_FALL };
+                // Knife wall-drag: hold to the wall, then slide down (`ClampWallDragYI`).
+                let max_fall = if wall_hold > 0.0 {
+                    0.0
+                } else {
+                    WALL_DRAG_MAX_FALL
+                };
                 player.vel.y = (player.vel.y - GRAVITY * t).max(max_fall);
             } else if def.id == 9
                 && let Some(b) = fb.buffs.as_deref_mut()
@@ -1047,14 +1091,17 @@ pub fn update_player(
                 emit_sfx(&mut fb.sfx, Sfx::BroDash);
             }
         }
-        let step = Vec2::new(player.vel.x * t, step_y);
+        let step = Vec2::new((player.vel.x + whip_blast_x) * t, step_y);
         let (moved, hit_x, hit_y) = move_and_collide(&grid, new_pos, TERRAIN_HALF, step);
         new_pos = moved;
         if hit_x {
             player.vel.x = 0.0;
+            if let Some(b) = fb.buffs.as_deref_mut() {
+                b.whip_blast_x = 0.0;
+            }
         }
         // `BroBase.HitLeftWall` / `HitRightWall`: a melee that has already hit ends.
-        if player.wall_dir != 0 && player.vel.x * player.wall_dir as f32 >= 0.0 {
+        if touched_wall != 0 && player.vel.x * touched_wall as f32 >= 0.0 {
             if let Some(b) = fb.buffs.as_deref_mut() {
                 bros::end_spent_melee(def.id, b);
             }
@@ -1146,6 +1193,18 @@ pub fn update_player(
     }
 
     // --- Action state & animation cadence. ---
+    // `AnimateWallAnticipation`: the knife is ready while the jump is still too
+    // fast for a grip.
+    let reaching = touched_wall != 0
+        && player.wall_dir == 0
+        && !player.grounded
+        && (climb_input.jump_held || climb_input.move_y > 0.0 || player.vel.y > -30.0)
+        && player.jump_hold <= 0.0
+        && !input.fire_held;
+    if reaching && !player.using_special && !melee_active {
+        player.frame = player.frame.min(1);
+        player.frame_rate = WALL_REACH_FRAME_RATE;
+    }
     let new_action = if player.on_ladder {
         Action::Ladder
     } else if player.wall_dir != 0 {
@@ -1154,6 +1213,8 @@ pub fn update_player(
         } else {
             Action::WallDrag
         }
+    } else if reaching {
+        Action::WallClimb
     } else if !player.grounded {
         Action::Air
     } else if player.ducking {
@@ -1217,7 +1278,7 @@ pub fn update_player(
             new_pos,
             t,
         );
-    } else {
+    } else if player.wall_dir == 0 {
         player.gun_counter += t;
         while player.gun_counter > GUN_ANIM_STEP {
             player.gun_counter -= GUN_ANIM_STEP;
@@ -1230,14 +1291,13 @@ pub fn update_player(
             }
         }
     }
-    let gun_ready = player.wall_dir == 0
-        && !player.using_special
+    let gun_ready = !player.using_special
         && !melee_active
         && !remote_steering
         && !brobocop_targeting
         && !brade_dashing
         && !anderbro_airdash;
-    // `RunFiring` has no ladder check: bros shoot while climbing.
+    // `RunFiring` checks neither ladders nor walls: bros shoot while climbing.
     let fire = gun_ready && input.fire_held;
     let is_minigun = def.id == 10;
     let is_brobocop = def.id == 11;
@@ -1311,7 +1371,10 @@ pub fn update_player(
             player.fire_counter = fire_rate - GUN_ANIM_STEP;
         }
         let mut shots_to_fire = 0usize;
-        if fire {
+        if def.id == 12 {
+            // `IndianaBrones.RunFiring`: one crack per press.
+            shots_to_fire = usize::from(fire && !player.was_fire);
+        } else if fire {
             player.fire_counter += t;
             while player.fire_counter >= fire_rate {
                 player.fire_counter -= fire_rate;
@@ -1965,6 +2028,9 @@ pub fn update_player(
         let gun_on_ladder = !def.use_new_ladder_climbing_frames;
         let mut gun_player = player.clone();
         gun_player.on_ladder &= !gun_on_ladder;
+        if reaching {
+            gun_player.wall_dir = touched_wall;
+        }
         let custom_gun_look = fb
             .buffs
             .as_deref()
@@ -2010,7 +2076,8 @@ pub fn update_player(
             let ash_rampage_gun = def.id == 13 && rampage_on;
             let snake_glider_hides_gun =
                 def.id == 9 && fb.buffs.as_deref().is_some_and(|b| b.snake_glider_active);
-            let gun_shown = gun_ready && (gun_on_ladder || !player.on_ladder);
+            let gun_shown =
+                gun_ready && gun_player.wall_dir == 0 && (gun_on_ladder || !player.on_ladder);
             let indiana_melee = melee
                 .as_deref()
                 .filter(|m| def.id == 12 && m.timer > 0.0)

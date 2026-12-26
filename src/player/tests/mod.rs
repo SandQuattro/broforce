@@ -576,6 +576,7 @@ fn app_with_grid(grid: TerrainGrid, spawn: Vec2) -> App {
     app.insert_resource(grid);
     app.insert_resource(Time::<()>::default());
     app.insert_resource(PlayerInput::default());
+    app.insert_resource(ActiveSpecialBuffs::default());
     app.insert_resource(PlayerSprites {
         body: Handle::default(),
         gun: Handle::default(),

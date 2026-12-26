@@ -282,7 +282,8 @@ pub(crate) fn start_whip_windup(player: &mut Player, fb: &mut PlayerFeedback) {
         b.whip_hit_cell = None;
         b.whip_extend_time = 0.0;
         if player.wall_dir != 0 {
-            player.vel.x = -player.wall_dir as f32 * 190.0;
+            // `IndianaBrones.StartFiring`.
+            b.whip_blast_x = -player.wall_dir as f32 * 190.0;
             player.vel.y += 70.0;
             player.wall_dir = 0;
         }

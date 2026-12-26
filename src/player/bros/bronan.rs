@@ -223,11 +223,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         })
         .unwrap_or((true, false, true));
 
-    let can_fire = ctx.player.wall_dir == 0
-        && !ctx.player.using_special
-        && slam_idle
-        && !smash_active
-        && stamp_ready;
+    let can_fire = !ctx.player.using_special && slam_idle && !smash_active && stamp_ready;
     let fire = can_fire && ctx.input.fire_held;
 
     let mut do_fire_hold: Option<f32> = None;

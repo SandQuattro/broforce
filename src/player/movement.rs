@@ -6,13 +6,15 @@ use bevy::prelude::*;
 use crate::assets::bro_defs::BroDef;
 use crate::input::PlayerInput;
 use crate::parallax::TILE;
-use crate::terrain::{TerrainGrid, overlapping_cells};
+use crate::terrain::{
+    OneWayPlatform, TerrainGrid, land_on_one_way_platforms, overlapping_cells, standing_on_solid,
+};
 use crate::vfx::{VfxEvent, foot_dust, run_dust};
 
 use super::{
     Action, BODY_SIZE, GROUND_FRICTION, KNIFE_RESET_CLIMB, Player, RUN_ACCEL, RUN_FRAME_RATE,
     RUN_REVERSE_ACCEL, TERRAIN_HALF, WALL_CLIMB_BOOST, WALL_CLIMB_BOOST_RATE,
-    WALL_CLIMB_FRAME_RATE, WALL_CLIMB_HOLD_RATE,
+    WALL_CLIMB_FRAME_RATE, WALL_CLIMB_HOLD_RATE, WALL_GRIP_MIN_HEIGHT,
 };
 
 /// `TestVanDammeAnim.RollOnLand`: 13 cells at the run rate.
@@ -211,10 +213,14 @@ pub(super) fn gun_offset(action: Action, vel_y: f32) -> Vec2 {
     }
 }
 
-/// Landing roll and chimney flip shared by every bro
+/// Landing roll, chimney flip, and wall grip shared by every bro
 /// (`TestVanDammeAnim.rollingFrames`, `chimneyFlip`, `chimneyFlipFrames`).
 #[derive(Debug, Default)]
 pub struct Acrobatics {
+    /// Time left without sliding down the wall (`wallDragTime`).
+    pub wall_hold: f32,
+    /// The knife climb goes on: only its start resets the animation.
+    pub wall_climbing: bool,
     pub roll_frames: i32,
     pub flipping: bool,
     pub flip_frames: i32,
@@ -412,6 +418,22 @@ fn solid_above(grid: &TerrainGrid, from: Vec2, dist: f32) -> bool {
     (cell_of(from.y) + 1..)
         .take_while(|&row| row as f32 * TILE - TILE * 0.5 < top)
         .any(|row| grid.is_solid(col, row))
+}
+
+/// `Y - groundHeight <= 6`: too low for a grip on the wall.
+pub(super) fn near_ground(
+    grid: &TerrainGrid,
+    platforms: &[OneWayPlatform],
+    feet: Vec2,
+    drop_through: bool,
+) -> bool {
+    let low = feet - Vec2::Y * WALL_GRIP_MIN_HEIGHT;
+    let half_width = TERRAIN_HALF.x;
+    standing_on_solid(grid, low, half_width)
+        || land_on_one_way_platforms(platforms, feet, low, half_width, drop_through).is_some()
+        || grid
+            .land_on_ladder_top(feet, low, half_width, drop_through)
+            .is_some()
 }
 
 fn cell_of(v: f32) -> i32 {

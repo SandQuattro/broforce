@@ -1,4 +1,4 @@
-//! Melee and specials while hanging on a wall.
+//! Attacks and grip while hanging on a wall.
 
 use super::bros::{give_special_ammo, press_melee, press_special};
 use super::*;
@@ -27,6 +27,14 @@ fn hero(app: &mut App) -> (Player, Vec2) {
     let world = app.world_mut();
     let player = world.query::<&Player>().single(world).unwrap();
     (player.clone(), feet)
+}
+
+/// Fire held together with the directions.
+fn shoot(held: PlayerInput) -> PlayerInput {
+    PlayerInput {
+        fire_held: true,
+        ..held
+    }
 }
 
 /// Bros with `canWallClimb`.
@@ -296,4 +304,281 @@ fn every_special_ends() {
         run_for(&mut app, 2.0, PlayerInput::default());
         assert!(!hero(&mut app).0.using_special, "{} is stuck", def.name);
     }
+}
+
+#[test]
+fn every_bro_can_fire_on_a_wall() {
+    // `RunFiring` never looks at `WallDrag`. Some bros fire on release, and
+    // Indiana (12) whips himself off the wall.
+    let ignored: Vec<_> = climbers()
+        .map(|def| def.id)
+        .filter(|&id| id != 12)
+        .filter(|&id| {
+            let mut app = wall_app(id);
+            let mut idle = wall_app(id);
+            let wall = |app: &mut App| {
+                let world = app.world_mut();
+                let entities = world.query::<Entity>().iter(world).count();
+                let hp: i32 = world.resource::<TerrainHealth>().hp.iter().flatten().sum();
+                (entities, hp)
+            };
+            (0..90).all(|frame| {
+                let mut input = shoot(slide());
+                input.fire_just_pressed = frame == 0;
+                step_app(&mut app, if frame < 60 { input } else { slide() });
+                step_app(&mut idle, slide());
+                wall(&mut app) == wall(&mut idle)
+            })
+        })
+        .collect();
+    assert!(ignored.is_empty(), "no wall fire: {ignored:?}");
+}
+
+/// Bro 0 on the ground right beside the wall.
+fn grounded_beside_the_wall() -> App {
+    let mut app = wall_app(0);
+    while !hero(&mut app).0.grounded {
+        step_app(&mut app, slide());
+    }
+    app
+}
+
+/// Holds `input` for `frames` and returns the height gained in every frame.
+fn rises(app: &mut App, input: PlayerInput, frames: usize) -> Vec<f32> {
+    let mut y = hero(app).1.y;
+    let mut gained = Vec::new();
+    for _ in 0..frames {
+        step_app(app, input);
+        let now = hero(app).1.y;
+        gained.push(now - y);
+        y = now;
+    }
+    gained
+}
+
+#[test]
+fn a_fresh_grip_holds_for_a_moment() {
+    // `ConstrainToWalls`: `wallDragTime = 0.2`; `ClampWallDragYI`.
+    let mut app = wall_app(0);
+    run_for(&mut app, 0.2, PlayerInput::default());
+    let falling = hero(&mut app).0;
+    assert!(falling.wall_dir == 0 && falling.vel.y < -100.0);
+
+    let rise = rises(&mut app, slide(), 30);
+    assert_eq!(rise[..11], [0.0; 11], "the grip must stop the fall");
+    assert!(rise[13] < 0.0, "and let go after 0.2 s");
+    assert!((rise[29] + 40.0 / 60.0).abs() < 0.01, "sliding at 40 px/s");
+}
+
+#[test]
+fn up_renews_the_grip() {
+    let mut app = wall_app(0);
+    run_for(&mut app, 0.5, slide());
+    step_app(&mut app, climb());
+    let rise = rises(&mut app, slide(), 20);
+    assert!(rise[..11].iter().all(|&dy| dy >= 0.0), "{rise:?}");
+    assert!(rise[14] < 0.0, "{rise:?}");
+}
+
+#[test]
+fn a_fast_jump_does_not_catch_the_wall() {
+    // `yI <= maxWallClimbYI`.
+    let mut app = grounded_beside_the_wall();
+    let mut input = PlayerInput {
+        jump_just_pressed: true,
+        jump_button_just_pressed: true,
+        jump_held: true,
+        ..slide()
+    };
+    let mut reached = 0;
+    for _ in 0..60 {
+        step_app(&mut app, input);
+        input.jump_just_pressed = false;
+        input.jump_button_just_pressed = false;
+        let player = hero(&mut app).0;
+        if player.wall_dir != 0 {
+            assert!(player.vel.y <= 100.0);
+            assert!(reached > 3, "the knife must be ready before the wall");
+            // Jump is still held, so he climbs on at once.
+            assert_eq!(player.action, Action::WallClimb);
+            return;
+        }
+        // `AnimateWallAnticipation` waits for the end of `jumpTime`.
+        let world = app.world_mut();
+        let body = world
+            .query_filtered::<&Sprite, With<Player>>()
+            .single(world)
+            .unwrap()
+            .rect;
+        let gun = *world
+            .query_filtered::<&Visibility, With<GunVisual>>()
+            .single(world)
+            .unwrap();
+        let knife = [frame_rect(12, 2), frame_rect(13, 2)]
+            .iter()
+            .any(|&cell| body == Some(cell));
+        assert_eq!(knife, player.jump_hold <= 0.0, "body {body:?}");
+        assert_eq!(gun == Visibility::Hidden, knife);
+        reached += usize::from(knife);
+    }
+    panic!("he never caught the wall");
+}
+
+#[test]
+fn a_shooting_hero_does_not_reach_for_the_wall() {
+    let mut app = grounded_beside_the_wall();
+    let mut input = shoot(slide());
+    input.jump_just_pressed = true;
+    input.jump_button_just_pressed = true;
+    input.jump_held = true;
+    step_app(&mut app, input);
+    input.jump_just_pressed = false;
+    input.jump_button_just_pressed = false;
+    while hero(&mut app).0.vel.y > 120.0 {
+        assert_eq!(hero(&mut app).0.action, Action::Air);
+        step_app(&mut app, input);
+    }
+}
+
+#[test]
+fn no_grip_right_above_the_ground() {
+    // `Y - groundHeight > 6`.
+    for (height, grip) in [(5.0, 0), (9.0, 1)] {
+        let mut app = wall_app(0);
+        let world = app.world_mut();
+        world
+            .query_filtered::<&mut Transform, With<Player>>()
+            .single_mut(world)
+            .unwrap()
+            .translation
+            .y = TILE * 0.5 + height + SPRITE_OFFSET_Y;
+        step_app(&mut app, slide());
+        assert_eq!(hero(&mut app).0.wall_dir, grip, "{height} px");
+    }
+}
+
+#[test]
+fn firing_holds_the_hero_on_the_wall() {
+    // `RunMovement`: `if (WallDrag && fire) wallDragTime = 0.25`.
+    let mut app = wall_app(0);
+    run_for(&mut app, 0.5, slide());
+    run_for(&mut app, 2.0 / 60.0, shoot(slide()));
+    assert_eq!(rises(&mut app, shoot(slide()), 60), [0.0; 60]);
+    let rise = rises(&mut app, slide(), 20);
+    assert_eq!(rise[..14], [0.0; 14]);
+    assert!(rise[17] < 0.0, "{rise:?}");
+}
+
+#[test]
+fn fire_puts_the_knife_climb_on_hold() {
+    // `ChangeFrame`: `wallClimbing && !fire`; `ApplyWallClimbingGravity` still
+    // lifts him at 30 px/s from frame 8 on.
+    let mut app = wall_app(0);
+    let rise = rises(&mut app, shoot(climb()), 40);
+    assert_eq!(rise[..10], [0.0; 10]);
+    for dy in &rise[25..] {
+        assert!((dy - 0.5).abs() < 0.01, "{rise:?}");
+    }
+    assert_eq!(hero(&mut app).0.action, Action::WallDrag);
+
+    let rise = rises(&mut app, climb(), 40);
+    assert!(rise.iter().any(|&dy| dy > 2.0), "the stabs must go on");
+}
+
+#[test]
+fn letting_go_of_up_keeps_the_knife_in_the_wall() {
+    // Only a fresh grip resets `frame`.
+    let mut app = wall_app(0);
+    while hero(&mut app).0.frame != 4 || hero(&mut app).0.action != Action::WallClimb {
+        step_app(&mut app, climb());
+    }
+    step_app(&mut app, slide());
+    let player = hero(&mut app).0;
+    assert_eq!(player.action, Action::WallDrag);
+    assert!(player.frame >= 4, "frame {}", player.frame);
+}
+
+#[test]
+fn the_gun_recoil_waits_on_the_wall() {
+    // `RunGun` returns while `WallDrag`.
+    let running: Vec<_> = climbers()
+        .map(|def| def.id)
+        .filter(|&id| {
+            let mut app = wall_app(id);
+            let mut input = shoot(slide());
+            input.fire_just_pressed = true;
+            step_app(&mut app, input);
+            let mut frames = 0;
+            while hero(&mut app).0.gun_frame == 0 && frames < 60 {
+                step_app(&mut app, shoot(slide()));
+                frames += 1;
+            }
+            step_app(&mut app, slide());
+            let recoil = hero(&mut app).0.gun_frame;
+            run_for(&mut app, 0.5, slide());
+            let player = hero(&mut app).0;
+            player.wall_dir != 0 && recoil != 0 && player.gun_frame != recoil
+        })
+        .collect();
+    // `Brochete.RunGun` and `LeeBroxmas.RunGun` have no such check.
+    assert_eq!(running, [16, 42]);
+}
+
+#[test]
+fn fire_ends_a_melee_on_the_wall() {
+    // `UseFire` calls `CancelMelee`.
+    type Running = fn(&ActiveSpecialBuffs) -> bool;
+    let melees: [(usize, Running); 8] = [
+        (0, |b| b.rambro_knife_active),
+        (3, |b| b.brodell_kick_active),
+        (4, |b| b.brohard_whip_active),
+        (9, |b| b.snake_bat_active),
+        (16, |b| b.brochete_melee_active),
+        (25, |b| b.punch.active),
+        (39, |b| b.broffy.melee_frame.is_some()),
+        (40, |b| b.desperabro.melee_active),
+    ];
+    for (id, running) in melees {
+        let mut app = wall_app(id);
+        step_app(&mut app, with(press_melee(), slide()));
+        assert!(running(buffs(&app)), "bro {id} must start his melee");
+        step_app(&mut app, shoot(slide()));
+        assert!(!running(buffs(&app)), "bro {id}");
+    }
+}
+
+#[test]
+fn the_whip_throws_indiana_off_the_wall() {
+    // `IndianaBrones.StartFiring`: `xIBlast -= 190`, `yI += 70`.
+    let mut app = wall_app(12);
+    let start = hero(&mut app).1;
+    let mut input = shoot(slide());
+    input.fire_just_pressed = true;
+    step_app(&mut app, input);
+    assert!(buffs(&app).whip_phase != WhipPhase::Inactive);
+    let away: Vec<f32> = (0..40)
+        .map(|_| {
+            step_app(&mut app, slide());
+            start.x - hero(&mut app).1.x
+        })
+        .collect();
+    let farthest = away.iter().copied().fold(0.0, f32::max);
+    assert!((8.0..20.0).contains(&farthest), "{away:?}");
+    assert!(away[39].abs() < 0.1, "he must come back: {away:?}");
+}
+
+#[test]
+fn indiana_cracks_the_whip_once_per_press() {
+    // `IndianaBrones.RunFiring`: `fire && !wasFire`.
+    let mut app = bro_app(12);
+    run_for(&mut app, 0.1, PlayerInput::default());
+    let mut cracks = 0;
+    let mut winding = false;
+    for _ in 0..90 {
+        step_app(&mut app, shoot(PlayerInput::default()));
+        let now = buffs(&app).whip_phase == WhipPhase::Windup;
+        cracks += usize::from(now && !winding);
+        winding = now;
+    }
+    assert_eq!(cracks, 1);
 }

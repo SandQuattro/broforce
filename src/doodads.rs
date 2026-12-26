@@ -316,6 +316,16 @@ impl MookKind {
         )
     }
 
+    /// Running cycle: frame time, frame count, sheet row, and frames per dust
+    /// puff. Only the shield mook's prefab has `useNewFrames` off
+    /// (`TestVanDammeAnim.AnimateRunning`).
+    fn run_cycle(self) -> (f32, i32, usize, i32) {
+        match self {
+            Self::RiotShield => (0.045, 4, 0, 2),
+            _ => (0.025, 8, 1, 4),
+        }
+    }
+
     pub fn frame_dims(self) -> (f32, f32, f32) {
         match self {
             Self::BigGuy => (36.0, 32.0, SPRITE_OFFSET_Y),
@@ -2874,13 +2884,14 @@ pub fn update_mooks(
         tf.translation.y = pos.y + offset_y;
         sprite.flip_x = mook.facing < 0.0;
 
-        // Animation: idle col 0 / row 0, run row 1 cols 0..7 (faster when panicking),
+        // Animation: idle col 0 / row 0, run row (faster when panicking),
         // airborne flailing row 2 when falling.
         let moving = mook.vel.x.abs() > 5.0;
+        let (run_rate, run_frames, run_row, frames_per_puff) = kind.run_cycle();
         let rate = if panicking || burning {
             0.018
         } else if moving {
-            0.025
+            run_rate
         } else {
             0.0667
         };
@@ -2894,7 +2905,7 @@ pub fn update_mooks(
         // The panicking, burning, and charging frames raise no dust
         // (`Mook.AnimateRunning`, `MookSuicide.AnimateRunning`).
         if frame_changed
-            && mook.frame % 4 == 0
+            && mook.frame % frames_per_puff == 0
             && moving
             && mook.grounded
             && kind.kicks_dust()
@@ -2919,7 +2930,7 @@ pub fn update_mooks(
         } else if !mook.grounded {
             ((mook.frame.max(0) % 4) as usize, 2)
         } else if moving {
-            ((mook.frame.max(0) % 8) as usize, 1)
+            ((mook.frame.max(0) % run_frames) as usize, run_row)
         } else {
             (0, 0)
         };
@@ -7967,13 +7978,13 @@ mod tests {
         );
     }
 
-    /// Runs one enemy over a long floor (top at y = 8) and returns its dust.
-    fn enemy_dust(
+    /// One enemy that runs over a long floor (top at y = 8).
+    fn enemy_on_floor(
         kind: MookKind,
         feet_y: f32,
         hero: Option<Vec2>,
         setup: impl Fn(&mut Mook, &mut MookExtra),
-    ) -> Vec<(DustKind, Vec2, Vec2, bool)> {
+    ) -> (App, Entity) {
         let mut grid = TerrainGrid {
             width: 60,
             height: 12,
@@ -8021,13 +8032,27 @@ mod tests {
             ..default()
         };
         setup(&mut mook, &mut extra);
-        app.world_mut().spawn((
-            mook,
-            extra,
-            Sprite::default(),
-            Transform::from_xyz(300.0, feet_y + kind.frame_dims().2, 0.0),
-        ));
+        let enemy = app
+            .world_mut()
+            .spawn((
+                mook,
+                extra,
+                Sprite::default(),
+                Transform::from_xyz(300.0, feet_y + kind.frame_dims().2, 0.0),
+            ))
+            .id();
         app.add_systems(Update, update_mooks);
+        (app, enemy)
+    }
+
+    /// Runs one enemy for a second and returns its dust.
+    fn enemy_dust(
+        kind: MookKind,
+        feet_y: f32,
+        hero: Option<Vec2>,
+        setup: impl Fn(&mut Mook, &mut MookExtra),
+    ) -> Vec<(DustKind, Vec2, Vec2, bool)> {
+        let (mut app, _) = enemy_on_floor(kind, feet_y, hero, setup);
         let mut dust = vec![];
         for _ in 0..60 {
             app.world_mut()
@@ -8070,6 +8095,46 @@ mod tests {
                 assert_eq!(vel.x.abs(), 60.5, "{kind:?}");
                 assert_eq!(bloody, kind == MookKind::Skinless, "{kind:?}");
             }
+        }
+    }
+
+    /// The `MookRiotShield` prefab has `useNewFrames` off: four running
+    /// frames of 0.045 s in the top row and dust on every second one.
+    #[test]
+    fn the_shield_mook_runs_with_the_four_old_frames() {
+        for (kind, row, columns, frames, frames_per_puff) in [
+            (MookKind::RiotShield, 0, 4, 22, 2),
+            (MookKind::Regular, 1, 8, 40, 4),
+        ] {
+            let (mut app, enemy) = enemy_on_floor(kind, 8.0, None, |_, _| {});
+            let mut seen = std::collections::BTreeSet::new();
+            let mut puff_frames = vec![];
+            for _ in 0..60 {
+                app.world_mut()
+                    .resource_mut::<Time>()
+                    .advance_by(Duration::from_secs_f64(1.0 / 60.0));
+                app.update();
+                let rect = app.world().get::<Sprite>(enemy).unwrap().rect.unwrap();
+                let (frame_w, frame_h, _) = kind.frame_dims();
+                seen.insert(((rect.min.x / frame_w) as i32, (rect.min.y / frame_h) as i32));
+                let puffs = app
+                    .world_mut()
+                    .resource_mut::<Messages<VfxEvent>>()
+                    .drain()
+                    .filter(|ev| matches!(ev, VfxEvent::Dust { .. }))
+                    .count();
+                let frame = app.world().get::<Mook>(enemy).unwrap().frame;
+                puff_frames.extend(std::iter::repeat_n(frame, puffs));
+            }
+            // The first update still shows the standing cell.
+            let mut cells: std::collections::BTreeSet<_> =
+                (0..columns).map(|col| (col, row)).collect();
+            cells.insert((0, 0));
+            assert_eq!(seen, cells, "{kind:?}");
+            let frame = app.world().get::<Mook>(enemy).unwrap().frame;
+            assert!((frame - frames).abs() <= 1, "{kind:?}: {frame}");
+            let expected: Vec<i32> = (1..=frame).filter(|f| f % frames_per_puff == 0).collect();
+            assert_eq!(puff_frames, expected, "{kind:?}");
         }
     }
 

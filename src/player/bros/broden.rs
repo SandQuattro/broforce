@@ -724,8 +724,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
             }
         }
 
-        let can_start = ctx.player.wall_dir == 0
-            && !ctx.player.using_special
+        let can_start = !ctx.player.using_special
             && st.dash_time <= 0.0
             && st.teleport_frame.is_none()
             && st.uppercut_frame.is_none();

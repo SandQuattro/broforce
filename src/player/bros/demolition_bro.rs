@@ -147,7 +147,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         .buffs
         .as_deref()
         .is_some_and(|b| b.rambro_knife_active);
-    let can_fire = ctx.player.wall_dir == 0 && !ctx.player.using_special && !knife_busy;
+    let can_fire = !ctx.player.using_special && !knife_busy;
     let fresh_press =
         can_fire && (ctx.input.fire_just_pressed || (ctx.input.fire_held && !ctx.player.was_fire));
     if !fresh_press {

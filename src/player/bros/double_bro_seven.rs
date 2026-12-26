@@ -212,7 +212,6 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
     // Pressing Fire cancels active punch melee (`TestVanDammeAnim.UseFire`).
     if ctx.input.fire_held
         && !ctx.player.using_special
-        && ctx.player.wall_dir == 0
         && let Some(b) = ctx.fb.buffs.as_deref_mut()
         && b.punch.active
     {
@@ -222,7 +221,7 @@ pub(crate) fn run_frame(ctx: &mut BroCtx) {
     with_state(ctx, |ctx, st| {
         st.forget_mooks_pending = false;
 
-        if st.gun_frame > 0 {
+        if ctx.player.wall_dir == 0 && st.gun_frame > 0 {
             st.gun_counter += ctx.t;
             while st.gun_counter >= GUN_ANIM_STEP && st.gun_frame > 0 {
                 st.gun_counter -= GUN_ANIM_STEP;
@@ -319,7 +318,7 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
 /// prefab damage `4`, life `0.5`; `DoubleBroSeven.cs:78-92`).
 pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
     let punch_busy = ctx.fb.buffs.as_deref().is_some_and(|b| b.punch.active);
-    let can_fire = ctx.player.wall_dir == 0 && !ctx.player.using_special && !punch_busy;
+    let can_fire = !ctx.player.using_special && !punch_busy;
     let fire = can_fire && ctx.input.fire_held;
     let fire_rate = if ctx.def.fire_rate > 0.0 {
         ctx.def.fire_rate

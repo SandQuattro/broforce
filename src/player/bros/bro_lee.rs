@@ -1007,11 +1007,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
 
         run_gun(ctx, &mut s.combo, &LEE_COMBO);
 
-        if !s.special_active
-            && ctx.player.wall_dir == 0
-            && !ctx.player.using_special
-            && ctx.input.fire_just_pressed
-        {
+        if !s.special_active && !ctx.player.using_special && ctx.input.fire_just_pressed {
             let dirs = held_dirs(ctx, false);
             start_firing_inner(ctx, s, dirs, false, false);
         }
