@@ -20,6 +20,12 @@ const MAX_CHUNK_TILES: f32 = 0.4;
 const LANDING_TOLERANCE: f32 = 4.0;
 /// Horizontal speed that pulls a climbing body to the ladder center.
 const LADDER_CENTER_SPEED: f32 = 120.0;
+/// A body rising faster than this passes a ledge without grabbing it.
+const LEDGE_MAX_RISE_SPEED: f32 = 40.0;
+/// Time after letting go of a ledge during which none is grabbed.
+const LEDGE_RELEASE_COOLDOWN: f32 = 0.22;
+/// Share of a ledge climb spent pulling up, before stepping onto the ledge.
+const LEDGE_PULL_SHARE: f32 = 0.6;
 
 /// Fixed-step accumulator of the simulation.
 #[derive(Resource, Debug, Clone)]
@@ -452,6 +458,7 @@ pub fn step_body(
     let mut input = input.clone();
     input.jump_just_pressed = consume_edges && (input.jump_just_pressed || body.pending_jump);
     input.roll_just_pressed = consume_edges && (input.roll_just_pressed || body.pending_roll);
+    input.up_just_pressed = consume_edges && (input.up_just_pressed || body.pending_up);
     if consume_edges {
         body.pending_jump = false;
         body.pending_up = false;
@@ -469,10 +476,13 @@ pub fn step_body(
     }
 
     let mut result = MoveResult::default();
-    // Hanging and climbing branch off here; ledge detection follows the
-    // airborne movement.
-    if body.ledge == LedgeState::None {
-        result = step_locomotion(body, &input, cfg, tilemap, moving, dt);
+    match body.ledge {
+        LedgeState::None => {
+            result = step_locomotion(body, &input, cfg, tilemap, moving, dt);
+            try_grab_ledge(body, &input, cfg, tilemap, &mut result);
+        }
+        LedgeState::Hanging { .. } => step_hanging(body, &input, cfg, tilemap, &mut result),
+        LedgeState::Climbing { .. } => step_climbing(body, tilemap, dt, &mut result),
     }
     result.touched_hazard = overlapped_cells(tilemap, body.pos, body.active_half())
         .any(|(col, row)| tilemap.is_hazard(col, row));
@@ -740,6 +750,182 @@ fn step_ladder(
         body.on_ladder = false;
         body.drop_through_timer = 0.0;
     }
+}
+
+/// Hangs an airborne body from the highest ledge in reach of its hands.
+fn try_grab_ledge(
+    body: &mut PlatformerBody,
+    input: &MoveInput,
+    cfg: &PhysicsConfig,
+    tilemap: &TileMap,
+    result: &mut MoveResult,
+) {
+    if !cfg.ledge_grab_enabled
+        || body.grounded
+        || body.on_ladder
+        || body.vel.y > LEDGE_MAX_RISE_SPEED
+        || input.move_y < 0.0
+        || body.ledge_cooldown > 0.0
+    {
+        return;
+    }
+    let ts = tilemap.tile_size;
+    let side: isize = if body.facing >= 0.0 { 1 } else { -1 };
+    let facing = side as f32;
+    let probe_x = body.pos.x + facing * (body.standing_half.x + cfg.ledge_probe_x);
+    let col = (probe_x / ts).floor() as isize;
+    let wall_x = if side > 0 { col } else { col + 1 } as f32 * ts;
+    let hand_y = body.pos.y + cfg.hand_offset_y;
+    // Rows whose top face is within reach.
+    let lowest = ((hand_y - cfg.ledge_reach_below) / ts).ceil() as isize - 1;
+    let highest = ((hand_y + cfg.ledge_reach_above) / ts).floor() as isize - 1;
+
+    let ledge = (lowest..=highest).rev().find_map(|row| {
+        let corner = Vec2::new(wall_x, (row + 1) as f32 * ts);
+        let hang_pos =
+            corner - Vec2::new(facing * cfg.ledge_hang_offset.x, cfg.ledge_hang_offset.y);
+        (tilemap.is_solid(col, row)
+            && !tilemap.is_solid(col, row + 1)
+            && !tilemap.is_solid(col - side, row + 1)
+            && PlatformerBody::is_aabb_clear(tilemap, hang_pos, body.standing_half))
+        .then_some((row, corner, hang_pos))
+    });
+    let Some((row, corner, hang_pos)) = ledge else {
+        return;
+    };
+
+    body.ledge = LedgeState::Hanging {
+        wall_col: col as i32,
+        wall_row: row as i32,
+        facing,
+        corner,
+        hang_pos,
+        target: corner + Vec2::new(facing * cfg.ledge_target_inset_x, 0.0),
+    };
+    body.pos = hang_pos;
+    body.vel = Vec2::ZERO;
+    body.grounded = false;
+    body.on_moving_platform = None;
+    body.crouching = false;
+    body.rolling = false;
+    body.roll_timer = 0.0;
+    body.coyote_timer = 0.0;
+    body.jump_buffer_timer = 0.0;
+    result.grabbed_ledge = true;
+}
+
+/// Holds the ledge until it breaks or the input drops, kicks off or climbs.
+fn step_hanging(
+    body: &mut PlatformerBody,
+    input: &MoveInput,
+    cfg: &PhysicsConfig,
+    tilemap: &TileMap,
+    result: &mut MoveResult,
+) {
+    let LedgeState::Hanging {
+        wall_col,
+        wall_row,
+        facing,
+        hang_pos,
+        target,
+        ..
+    } = body.ledge
+    else {
+        return;
+    };
+
+    if !tilemap.is_solid(wall_col as isize, wall_row as isize) {
+        body.ledge = LedgeState::None;
+        body.vel = Vec2::ZERO;
+    } else if input.move_y < -0.5 {
+        body.ledge = LedgeState::None;
+        body.ledge_cooldown = LEDGE_RELEASE_COOLDOWN;
+    } else if input.move_x * facing < -0.5 && input.jump_just_pressed {
+        body.ledge = LedgeState::None;
+        body.ledge_cooldown = LEDGE_RELEASE_COOLDOWN;
+        body.facing = -facing;
+        body.vel = Vec2::new(
+            body.facing * cfg.ledge_kick_velocity.x,
+            cfg.ledge_kick_velocity.y,
+        );
+        body.jump_cut_applied = false;
+        result.jumped = true;
+    } else if input.up_just_pressed || input.jump_just_pressed {
+        // The crouched box sweeps straight up and then across to `target`; the
+        // union of each leg must be free.
+        let half = body.crouch_half;
+        let up_half = Vec2::new(half.x, (target.y - hang_pos.y) / 2.0 + half.y);
+        let across = Vec2::new((hang_pos.x + target.x) / 2.0, target.y);
+        let across_half = Vec2::new((target.x - hang_pos.x).abs() / 2.0 + half.x, half.y);
+        if PlatformerBody::is_aabb_clear(tilemap, hang_pos, up_half)
+            && PlatformerBody::is_aabb_clear(tilemap, across, across_half)
+        {
+            body.ledge = LedgeState::Climbing {
+                wall_col,
+                wall_row,
+                start: hang_pos,
+                target,
+                last_safe_pos: hang_pos,
+                elapsed: 0.0,
+                duration: cfg.ledge_climb_duration.max(1e-4),
+                end_crouched: !PlatformerBody::is_aabb_clear(tilemap, target, body.standing_half),
+            };
+        }
+    }
+}
+
+/// Pulls up and steps onto the ledge, letting go when the way closes.
+fn step_climbing(body: &mut PlatformerBody, tilemap: &TileMap, dt: f32, result: &mut MoveResult) {
+    let LedgeState::Climbing {
+        wall_col,
+        wall_row,
+        start,
+        target,
+        last_safe_pos,
+        elapsed,
+        duration,
+        ..
+    } = body.ledge
+    else {
+        return;
+    };
+    let elapsed = elapsed + dt;
+    let frac = (elapsed / duration).clamp(0.0, 1.0);
+    let top_of_pull = Vec2::new(start.x, target.y);
+    let next = if frac >= 1.0 {
+        target
+    } else if frac <= LEDGE_PULL_SHARE {
+        start.lerp(top_of_pull, frac / LEDGE_PULL_SHARE)
+    } else {
+        top_of_pull.lerp(target, (frac - LEDGE_PULL_SHARE) / (1.0 - LEDGE_PULL_SHARE))
+    };
+    body.vel = Vec2::ZERO;
+
+    if !tilemap.is_solid(wall_col as isize, wall_row as isize)
+        || !PlatformerBody::is_aabb_clear(tilemap, next, body.crouch_half)
+    {
+        body.pos = last_safe_pos;
+        body.ledge = LedgeState::None;
+        // There may be no room to stand where the climb stopped.
+        body.crouching = !PlatformerBody::is_aabb_clear(tilemap, last_safe_pos, body.standing_half);
+        return;
+    }
+    if frac >= 1.0 {
+        body.ledge = LedgeState::None;
+        body.grounded = true;
+        // Checked now: the ceiling may have changed during the climb.
+        body.crouching = !PlatformerBody::is_aabb_clear(tilemap, target, body.standing_half);
+        result.climbed_ledge = true;
+    } else if let LedgeState::Climbing {
+        last_safe_pos,
+        elapsed: spent,
+        ..
+    } = &mut body.ledge
+    {
+        *last_safe_pos = body.pos;
+        *spent = elapsed;
+    }
+    body.pos = next;
 }
 
 /// Components of one simulated body.
@@ -1527,5 +1713,298 @@ mod tests {
                 .destroyed_cells
                 .is_empty()
         );
+    }
+
+    /// A terrace three tiles above the floor whose left face is at `x = 96`.
+    const TERRACE: [&str; 8] = [
+        "............",
+        "............",
+        "............",
+        "............",
+        "......######",
+        "......######",
+        "......######",
+        "############",
+    ];
+    const TERRACE_TOP: f32 = 4.0 * TS;
+    const HANG: Vec2 = Vec2::new(90.0, 42.0);
+    const STAND_ON_TOP: Vec2 = Vec2::new(103.0, TERRACE_TOP);
+
+    /// [`TERRACE`] with extra solid cells.
+    fn terrace_with(cells: &[(usize, usize)]) -> TileMap {
+        let mut map = grid(&TERRACE);
+        for &(col, row) in cells {
+            map.set(col, row, TileKind::Solid);
+        }
+        map
+    }
+
+    /// Jumps from the floor and holds the button until the ledge is grabbed.
+    fn jump_onto_ledge(sim: &mut Sim) -> bool {
+        sim.tick(&jump(0.0));
+        (0..30).any(|_| sim.tick(&jump_held()).grabbed_ledge)
+    }
+
+    fn hanging_on(map: TileMap) -> Sim {
+        let mut sim = Sim::new(map, standing(88.0, FLOOR));
+        assert!(jump_onto_ledge(&mut sim), "no grab at {:?}", sim.body.pos);
+        sim
+    }
+
+    fn press_up() -> MoveInput {
+        MoveInput {
+            move_y: 1.0,
+            up_just_pressed: true,
+            ..default()
+        }
+    }
+
+    /// Starts the climb and advances it by `ticks`.
+    fn climbing_on(map: TileMap, ticks: usize) -> Sim {
+        let mut sim = hanging_on(map);
+        sim.tick(&press_up());
+        sim.run(ticks, &MoveInput::default());
+        assert!(matches!(sim.body.ledge, LedgeState::Climbing { .. }));
+        sim
+    }
+
+    fn assert_clear(sim: &Sim) {
+        let body = &sim.body;
+        assert!(
+            PlatformerBody::is_aabb_clear(&sim.map, body.pos, body.active_half()),
+            "embedded at {:?}",
+            body.pos
+        );
+    }
+
+    #[test]
+    fn ledge_three_tiles_up_is_grabbed_climbed_and_stood_on() {
+        let mut sim = hanging_on(grid(&TERRACE));
+        assert_eq!(
+            sim.body.ledge,
+            LedgeState::Hanging {
+                wall_col: 6,
+                wall_row: 3,
+                facing: 1.0,
+                corner: Vec2::new(96.0, TERRACE_TOP),
+                hang_pos: HANG,
+                target: STAND_ON_TOP,
+            }
+        );
+        sim.run(30, &MoveInput::default());
+        assert_eq!((sim.body.pos, sim.body.vel), (HANG, Vec2::ZERO));
+        assert_eq!(sim.body.active_half(), sim.body.standing_half);
+
+        // A press latched between substeps starts the climb.
+        sim.body.pending_up = true;
+        assert!(!sim.tick(&MoveInput::default()).climbed_ledge);
+        assert_eq!(sim.body.active_half(), sim.body.crouch_half);
+        let mut climbed = false;
+        for _ in 0..30 {
+            climbed |= sim.tick(&MoveInput::default()).climbed_ledge;
+            if climbed {
+                break;
+            }
+            // Up the face first, then onto the terrace.
+            assert!(sim.body.pos.x == HANG.x || sim.body.pos.y == TERRACE_TOP);
+            assert_clear(&sim);
+        }
+        assert!(climbed);
+        assert_eq!(sim.body.ledge, LedgeState::None);
+        assert_eq!(sim.body.pos, STAND_ON_TOP);
+        assert!(sim.body.grounded && !sim.body.crouching);
+
+        for _ in 0..10 {
+            let result = sim.tick(&MoveInput::default());
+            assert!(sim.body.grounded && !result.landed);
+            assert_near(sim.body.pos.y, TERRACE_TOP + SKIN);
+        }
+    }
+
+    #[test]
+    fn ledge_hang_is_refused_when_it_would_clip_the_floor() {
+        // A long reach lets a hop beside a one-tile step see its corner.
+        let grabs = |rows: &[&str]| {
+            let mut sim = Sim::new(
+                grid(rows),
+                PlatformerBody {
+                    pos: Vec2::new(88.0, 20.0),
+                    ..default()
+                },
+            );
+            sim.cfg.ledge_reach_below = 14.0;
+            sim.tick(&MoveInput::default()).grabbed_ledge
+        };
+        assert!(!grabs(&["............", "......######", "############"]));
+        // The same corner over a pit leaves room to hang.
+        assert!(grabs(&["............", "......######", "#####.######"]));
+    }
+
+    #[test]
+    fn ledge_grabs_are_refused_without_headroom_input_or_permission() {
+        assert!(jump_onto_ledge(&mut Sim::new(
+            grid(&TERRACE),
+            standing(88.0, FLOOR)
+        )));
+        // A cell above the corner, and an overhang beside it.
+        for blocked in [(6, 4), (5, 4)] {
+            let mut sim = Sim::new(terrace_with(&[blocked]), standing(88.0, FLOOR));
+            assert!(!jump_onto_ledge(&mut sim), "{blocked:?}");
+        }
+
+        let mut disabled = Sim::new(grid(&TERRACE), standing(88.0, FLOOR));
+        disabled.cfg.ledge_grab_enabled = false;
+        assert!(!jump_onto_ledge(&mut disabled));
+        assert_eq!(disabled.body.ledge, LedgeState::None);
+
+        let mut holding_down = Sim::new(grid(&TERRACE), standing(88.0, FLOOR));
+        holding_down.tick(&jump(0.0));
+        let mut input = hold(0.0, -1.0);
+        input.jump_held = true;
+        assert!(!holding_down.run(30, &input).grabbed_ledge);
+    }
+
+    #[test]
+    fn ledge_climb_is_refused_when_the_swept_path_is_blocked() {
+        // A cell appearing over the climber, then one over the terrace.
+        for blocked in [(5, 4), (6, 4)] {
+            let mut sim = hanging_on(grid(&TERRACE));
+            sim.map.set(blocked.0, blocked.1, TileKind::Solid);
+            sim.tick(&press_up());
+            assert!(
+                matches!(sim.body.ledge, LedgeState::Hanging { .. }),
+                "{blocked:?}"
+            );
+            assert_eq!(sim.body.pos, HANG);
+        }
+
+        // Both ends of a long pull-up are clear, the middle is not.
+        let mut sim = Sim::new(terrace_with(&[(7, 4)]), standing(88.0, FLOOR));
+        sim.cfg.ledge_target_inset_x = 39.0;
+        assert!(jump_onto_ledge(&mut sim));
+        sim.tick(&press_up());
+        assert!(matches!(sim.body.ledge, LedgeState::Hanging { .. }));
+    }
+
+    #[test]
+    fn ledge_climb_under_a_one_tile_gap_ends_crouched() {
+        let mut sim = climbing_on(grid(&TERRACE), 3);
+        sim.map.set(6, 5, TileKind::Solid);
+        assert!(sim.run(30, &MoveInput::default()).climbed_ledge);
+        assert!(sim.body.crouching && sim.body.grounded);
+        assert_near(sim.body.pos.x, STAND_ON_TOP.x);
+        assert_clear(&sim);
+    }
+
+    #[test]
+    fn ledge_climb_aborts_to_the_last_safe_position_when_the_gap_closes() {
+        // Closed over the terrace and, separately, over the climber.
+        for blocked in [(6, 4), (5, 4)] {
+            let mut sim = climbing_on(grid(&TERRACE), 3);
+            sim.map.set(blocked.0, blocked.1, TileKind::Solid);
+            let mut aborted = false;
+            for _ in 0..30 {
+                let LedgeState::Climbing { last_safe_pos, .. } = sim.body.ledge else {
+                    break;
+                };
+                assert!(!sim.tick(&MoveInput::default()).climbed_ledge);
+                if sim.body.ledge == LedgeState::None {
+                    assert_eq!((sim.body.pos, sim.body.vel), (last_safe_pos, Vec2::ZERO));
+                    aborted = true;
+                }
+            }
+            assert!(aborted, "{blocked:?}");
+            assert_clear(&sim);
+        }
+    }
+
+    #[test]
+    fn ledge_kick_off_takes_priority_over_climbing() {
+        let mut sim = hanging_on(grid(&TERRACE));
+        let result = sim.tick(&MoveInput {
+            move_x: -1.0,
+            up_just_pressed: true,
+            jump_held: true,
+            jump_just_pressed: true,
+            ..default()
+        });
+        assert!(result.jumped);
+        assert_eq!(sim.body.ledge, LedgeState::None);
+        assert_eq!(sim.body.facing, -1.0);
+        assert_eq!(sim.body.vel, Vec2::new(-120.0, 210.0));
+        assert_eq!(sim.body.ledge_cooldown, 0.22);
+
+        // Without the away direction the same button climbs.
+        let mut sim = hanging_on(grid(&TERRACE));
+        assert!(!sim.tick(&jump(0.0)).jumped);
+        assert!(matches!(sim.body.ledge, LedgeState::Climbing { .. }));
+    }
+
+    #[test]
+    fn ledge_drop_does_not_grab_again_right_away() {
+        let mut sim = hanging_on(grid(&TERRACE));
+        sim.tick(&hold(0.0, -1.0));
+        assert_eq!(sim.body.ledge, LedgeState::None);
+        assert_eq!(sim.body.ledge_cooldown, 0.22);
+        let fall = sim.run(60, &MoveInput::default());
+        assert!(fall.landed && !fall.grabbed_ledge);
+        assert_near(sim.body.pos.y, FLOOR);
+    }
+
+    #[test]
+    fn ledge_is_released_when_its_support_is_destroyed() {
+        let hanging = hanging_on(grid(&TERRACE));
+        let climbing = climbing_on(grid(&TERRACE), 8);
+        for mut sim in [hanging, climbing] {
+            // The whole face, so that no lower corner is caught on the way down.
+            for row in 1..4 {
+                sim.map.set(6, row, TileKind::Empty);
+            }
+            sim.tick(&MoveInput::default());
+            assert_eq!(sim.body.ledge, LedgeState::None);
+            assert_eq!(sim.body.vel, Vec2::ZERO);
+            assert!(sim.run(60, &MoveInput::default()).landed);
+            assert_near(sim.body.pos.y, FLOOR);
+        }
+    }
+
+    #[test]
+    fn ledge_abort_under_a_high_overhang_leaves_the_body_crouched() {
+        // The overhang clears the hang and the climb but not a body standing
+        // halfway up.
+        let mut sim = climbing_on(terrace_with(&[(5, 5)]), 8);
+        sim.map.set(6, 3, TileKind::Empty);
+        sim.tick(&MoveInput::default());
+        assert_eq!(sim.body.ledge, LedgeState::None);
+        assert!(sim.body.crouching);
+        assert_clear(&sim);
+    }
+
+    #[test]
+    fn ledge_grabs_mirror_when_facing_left() {
+        let map = grid(&[
+            "............",
+            "............",
+            "............",
+            "............",
+            "######......",
+            "######......",
+            "######......",
+            "############",
+        ]);
+        let mut sim = Sim::new(
+            map,
+            PlatformerBody {
+                facing: -1.0,
+                ..standing(104.0, FLOOR)
+            },
+        );
+        assert!(jump_onto_ledge(&mut sim));
+        assert_eq!(sim.body.pos, Vec2::new(102.0, 42.0));
+        sim.tick(&press_up());
+        assert!(sim.run(30, &MoveInput::default()).climbed_ledge);
+        assert!(sim.body.grounded);
+        assert_near(sim.body.pos.x, 89.0);
+        assert_near(sim.body.pos.y, TERRACE_TOP + SKIN);
     }
 }
