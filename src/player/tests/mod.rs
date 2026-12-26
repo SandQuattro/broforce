@@ -13,6 +13,7 @@ mod ceiling_hang;
 mod corpse_cages;
 mod crates;
 mod explosive_shots;
+mod gore;
 mod hanging;
 mod hell_dog;
 mod maggots;

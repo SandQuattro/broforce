@@ -54,7 +54,9 @@ fn dead(app: &mut App, kind: MookKind, dx: f32) {
         vel: Vec2::ZERO,
         life: 12.0,
         grounded: true,
-        blood_tick: 0.0,
+        blow: Vec2::ZERO,
+        hp: 0,
+        time: 0.0,
     };
     let sprite = Sprite {
         rect: Some(Rect::new(160.0, 0.0, 192.0, 32.0)),
@@ -256,7 +258,7 @@ fn shots_and_blasts_bring_a_body_down() {
         ));
     };
     let blast = |app: &mut App| {
-        let pos = body(app).feet + Vec2::new(-60.0, 8.0);
+        let pos = body(app).feet + Vec2::new(-48.0, 8.0);
         app.world_mut().write_message(Explosion {
             pos,
             radius: 40.0,

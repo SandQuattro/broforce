@@ -702,7 +702,7 @@ pub fn update_bullets(
                             BarrelExplosion {
                                 timer: 0.24,
                                 radius,
-                                damage: 25,
+                                damage: crate::player::BARREL_DAMAGE,
                                 fire,
                             },
                             Transform::from_xyz(tx as f32 * TILE, ty as f32 * TILE, 0.0),

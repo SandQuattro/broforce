@@ -144,7 +144,7 @@ pub fn lead_hell_dogs(
         if dog.prey.is_none_or(|prey| !corpses.contains(prey)) {
             dog.prey = corpses
                 .iter()
-                .map(|(entity, corpse, tf)| (entity, corpse.kind, feet_of(tf, SPRITE_OFFSET_Y)))
+                .map(|(entity, corpse, tf)| (entity, corpse.kind, corpse.feet(tf)))
                 .filter(|&(_, kind, at)| smelt(at, kind))
                 .min_by(|a, b| {
                     let [a, b] = [a, b].map(|(.., at)| (at.x - feet.x).abs());
@@ -260,12 +260,16 @@ pub fn feed_hell_dogs(
         dog.bites += 1;
         let sated = dog.bites.is_multiple_of(BITES);
         let count = 1 + (dog.bites % 2) as u8;
-        let pos = feet + Vec2::new(0.0, 3.0);
-        let big = false;
-        emit_vfx(&mut vfx, VfxEvent::BloodBurst { pos, count, big });
+        let blood = VfxEvent::Blood {
+            kind: MookKind::HellDog,
+            pos: feet + Vec2::new(0.0, 3.0),
+            count,
+            force: 40.0,
+            vel: Vec2::new(0.0, 100.0),
+        };
+        emit_vfx(&mut vfx, blood);
         let meal = corpses.iter_mut().find(|(_, corpse, tf, _)| {
-            let at = feet_of(tf, SPRITE_OFFSET_Y);
-            unit_in_reach(feet, BITE_REACH, at, corpse.kind.unit_size())
+            unit_in_reach(feet, BITE_REACH, corpse.feet(tf), corpse.kind.unit_size())
         });
         let Some((meal, mut corpse, mut meal_tf, undead)) = meal else {
             commands.entity(entity).remove::<Feast>();
@@ -278,14 +282,19 @@ pub fn feed_hell_dogs(
             corpse.grounded = false;
             meal_tf.translation.y += 5.0;
             if let Some(mut undead) = undead {
-                undead.hurt(0);
+                undead.doze();
             }
             continue;
         }
         commands.entity(meal).try_despawn();
         emit_sfx(&mut sfx, Sfx::GibSplat);
-        let (pos, vel) = (meal_tf.translation.truncate(), Vec2::ZERO);
-        emit_vfx(&mut vfx, VfxEvent::GibSplat { pos, vel });
+        let gibs = VfxEvent::Gibs {
+            kind: corpse.kind,
+            feet: corpse.feet(&meal_tf),
+            vel: Vec2::ZERO,
+            crushed: false,
+        };
+        emit_vfx(&mut vfx, gibs);
         let near =
             |at: Vec2, kind: MookKind| unit_in_reach(feet, CROWD_REACH, at, kind.unit_size());
         let eaters = eaters.iter().filter(|&&at| near(at, MookKind::HellDog));

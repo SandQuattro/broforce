@@ -1176,12 +1176,12 @@ pub fn update_vehicles_and_bosses(
     for boom in &blasts {
         for (mut tr, ttf, _) in &mut trucks {
             if !tr.dead && ttf.translation.truncate().distance(boom.pos) <= boom.radius + 32.0 {
-                tr.hp -= (boom.damage / 2).max(4);
+                tr.hp -= boom.damage;
             }
         }
         for (mut boss, btf, _) in &mut bosses {
             if !boss.dead && btf.translation.truncate().distance(boom.pos) <= boom.radius + 36.0 {
-                boss.hp -= (boom.damage / 2).max(6);
+                boss.hp -= boom.damage;
                 boss.alerted = true;
             }
         }
@@ -1705,7 +1705,7 @@ pub fn update_tanks_and_ziplines(
     for boom in &blasts {
         for (mut tk, ttf, _) in &mut tanks {
             if !tk.dead && ttf.translation.truncate().distance(boom.pos) <= boom.radius + 32.0 {
-                tk.hp -= (boom.damage / 2).max(5);
+                tk.hp -= boom.damage;
             }
         }
     }
@@ -2239,9 +2239,18 @@ mod tests {
             "alerted MookTruck deployed Mook reinforcements"
         );
 
-        // Destroy truck -> bounces and emits fiery Explosion.
-        app.world_mut().get_mut::<MookTruck>(truck_e).unwrap().hp = 0;
-        app.update();
+        // Destroy truck -> bounces and emits fiery Explosion. It takes the
+        // whole damage of two barrels.
+        for left in [7, -6] {
+            app.world_mut().write_message(Explosion {
+                pos: Vec2::new(200.0, 56.0),
+                radius: 20.0,
+                damage: 13,
+            });
+            app.update();
+            let truck = app.world().get::<MookTruck>(truck_e).unwrap();
+            assert_eq!(truck.hp, left);
+        }
         let tr = app.world().get::<MookTruck>(truck_e).unwrap();
         assert!(tr.dead, "truck entered dead wreck state");
         assert!(tr.vel.y > 150.0, "destroyed truck bounced upward");

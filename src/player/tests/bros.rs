@@ -6242,6 +6242,7 @@ fn brochete_double_throw_run_gun_and_impaling_wall_slam_unimpale() {
     }
     app.insert_resource(ActiveBroDef(bro_defs::BROS[16]));
     app.insert_resource(ActiveSpecialBuffs::default());
+    app.init_resource::<crate::doodads::DoodadSprites>();
     app.add_message::<Explosion>();
     app.add_message::<Sfx>();
     app.add_message::<VfxEvent>();
@@ -6329,13 +6330,14 @@ fn brochete_double_throw_run_gun_and_impaling_wall_slam_unimpale() {
         saw_impaled,
         "BrocheteMachete impales non-heavy Mook and drags it forward"
     );
-    assert!(
-        !app.world()
-            .get::<crate::doodads::Mook>(mook_ent)
-            .unwrap()
-            .alive,
-        "wall-slam Unimpale(8) kills and gibs the impaled Mook"
-    );
+    // `Unimpale` with 8 damage kills him, and leaves the body whole.
+    assert!(app.world().get_entity(mook_ent).is_err());
+    let world = app.world_mut();
+    let body = world
+        .query::<&crate::doodads::MookCorpse>()
+        .single(world)
+        .unwrap();
+    assert_eq!(body.hp, 3 - 8);
 }
 
 #[test]
@@ -10561,7 +10563,9 @@ fn broniversal_serum_lasts_six_and_a_half_seconds_and_revives_corpses() {
             vel: Vec2::ZERO,
             life: 12.0,
             grounded: true,
-            blood_tick: 0.0,
+            blow: Vec2::ZERO,
+            hp: 0,
+            time: 0.0,
         },
         Sprite::default(),
         Transform::from_xyz(hero_feet.x + 40.0, hero_feet.y + SPRITE_OFFSET_Y, 0.0),

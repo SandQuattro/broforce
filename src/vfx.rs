@@ -18,6 +18,7 @@ use bevy::shader::ShaderRef;
 use crate::assets::{read_rgba_file, rgba_to_image};
 use crate::cutscene::CutsceneState;
 use crate::flow::MissionFail;
+use crate::gore::RED;
 use crate::parallax::{ParallaxCamera, VIEW_HALF_WIDTH};
 use crate::terrain::{TerrainGrid, collides_solid_centered};
 
@@ -38,15 +39,19 @@ const MAX_DEBRIS: usize = 1200;
 const DEBRIS_GRAVITY: f32 = 680.0;
 const MAX_DT: f32 = 0.0334;
 /// `EffectsController.GreenBloodColor`.
-const SLIME: Color = Color::srgb(0.479, 0.691, 0.219);
+pub(crate) const SLIME: Color = Color::srgb(0.479, 0.691, 0.219);
 
-#[derive(Resource, Clone)]
+#[derive(Resource, Clone, Default)]
 pub struct VfxSprites {
     pub explosion_large: Handle<Image>,
     pub explosion_small: Handle<Image>,
     pub smoke: Handle<Image>,
     pub blood_explode: Handle<Image>,
     pub blood_drop: Handle<Image>,
+    pub blood_drop_green: Handle<Image>,
+    pub blood_gush: [Handle<Image>; 3],
+    pub blood_glob: [Handle<Image>; 3],
+    pub blood_splash: [Handle<Image>; 2],
     pub flesh_bit: Handle<Image>,
     pub flesh_bit_1: Handle<Image>,
     pub flesh_bit_2: Handle<Image>,
@@ -125,6 +130,10 @@ impl VfxSprites {
             smoke: load("vfx/smoke.rgba", images),
             blood_explode: load("vfx/blood_explode.rgba", images),
             blood_drop: load("vfx/blood_drop.rgba", images),
+            blood_drop_green: load("vfx/blood_drop_green.rgba", images),
+            blood_gush: [1, 2, 3].map(|n| load(&format!("vfx/blood_gush_{n}.rgba"), images)),
+            blood_glob: [1, 2, 3].map(|n| load(&format!("vfx/blood_glob_{n}.rgba"), images)),
+            blood_splash: [1, 2].map(|n| load(&format!("vfx/blood_splash_{n}.rgba"), images)),
             flesh_bit_1: load_opt("vfx/flesh_bit_1.rgba", images, &flesh_bit),
             flesh_bit_2: load_opt("vfx/flesh_bit_2.rgba", images, &flesh_bit),
             flesh_bit_med: load_opt("vfx/flesh_bit_med.rgba", images, &flesh_bit),
@@ -535,6 +544,28 @@ pub fn dash_dust(feet: Vec2, vel_x: f32, facing: f32) -> VfxEvent {
 /// Combat visual effect requests dispatched from gameplay systems.
 #[derive(Message, Clone, Copy, Debug)]
 pub enum VfxEvent {
+    /// `TestVanDammeAnim.CreateGibEffects`: an enemy flies apart. `vel` is his
+    /// speed and the force of the blow.
+    Gibs {
+        kind: crate::doodads::MookKind,
+        feet: Vec2,
+        vel: Vec2,
+        crushed: bool,
+    },
+    /// `EffectsController.CreateBloodParticles`.
+    Blood {
+        kind: crate::doodads::MookKind,
+        pos: Vec2,
+        count: u8,
+        force: f32,
+        vel: Vec2,
+    },
+    /// `EffectsController.CreateBloodGushEffect`: `vel` is the speed of the bullet.
+    BloodGush {
+        kind: crate::doodads::MookKind,
+        pos: Vec2,
+        vel: Vec2,
+    },
     /// Drop of a tired bro (`BroBase.CreateSweatParticle`, `waterParticlesDrip`):
     /// `vel` is the velocity of the bro.
     Sweat {
@@ -817,7 +848,7 @@ pub struct RightAngleShrapnel {
     pub gravity: f32,
 }
 
-fn next_unit(seed: &mut u32) -> f32 {
+pub(crate) fn next_unit(seed: &mut u32) -> f32 {
     if *seed == 0 {
         *seed = 0x4252_4F56;
     }
@@ -850,6 +881,8 @@ pub fn spawn_vfx(
     let mut active_debris = debris_q.iter().count();
     for &ev in reader.read() {
         match ev {
+            // `gore::spawn_gore`.
+            VfxEvent::Gibs { .. } | VfxEvent::Blood { .. } | VfxEvent::BloodGush { .. } => {}
             VfxEvent::DistortionRing { pos } => {
                 if let Some(dist) = distortion.as_deref_mut() {
                     dist.spawn_blast_wobble(pos);
@@ -2108,6 +2141,7 @@ pub fn spawn_vfx(
                 commands.spawn((
                     Sprite {
                         image: sprites.blood_explode.clone(),
+                        color: RED,
                         rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
                         custom_size: Some(Vec2::splat(32.0 * scale)),
                         flip_x: next_unit(&mut rng) > 0.5,
@@ -2219,6 +2253,7 @@ pub fn spawn_vfx(
                 commands.spawn((
                     Sprite {
                         image: sprites.blood_explode.clone(),
+                        color: RED,
                         rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
                         custom_size: Some(Vec2::splat(38.0)),
                         flip_x: next_unit(&mut rng) > 0.5,
@@ -3196,59 +3231,7 @@ mod tests {
     use std::time::Duration;
 
     fn test_sprites() -> VfxSprites {
-        VfxSprites {
-            explosion_large: Handle::default(),
-            explosion_small: Handle::default(),
-            smoke: Handle::default(),
-            blood_explode: Handle::default(),
-            blood_drop: Handle::default(),
-            flesh_bit: Handle::default(),
-            flesh_bit_1: Handle::default(),
-            flesh_bit_2: Handle::default(),
-            flesh_bit_med: Handle::default(),
-            dirt_shrapnel: Handle::default(),
-            dirt_bit_1: Handle::default(),
-            dirt_bit_2: Handle::default(),
-            dirt_bit_dot: Handle::default(),
-            grass_shrapnel: Handle::default(),
-            wood_shrapnel: Handle::default(),
-            metal_shrapnel: Handle::default(),
-            boulder_gibs: Handle::default(),
-            flame_puff: Handle::default(),
-            flame_wall_puffs: [Handle::default(), Handle::default(), Handle::default()],
-            plume_puff: Handle::default(),
-            foot_poofs: Default::default(),
-            jump_poof: Handle::default(),
-            land_poof: Handle::default(),
-            dash_poof: Handle::default(),
-            air_dash_poof: Handle::default(),
-            spark_particle: Handle::default(),
-            spark_fire_1: Handle::default(),
-            spark_fire_2: Handle::default(),
-            noisy_beam: Handle::default(),
-            noisy_ball: Handle::default(),
-            flame_blue: Handle::default(),
-            spark_blue_1: Handle::default(),
-            spark_blue_2: Handle::default(),
-            shell_casing: Handle::default(),
-            grenade_glow: Handle::default(),
-            flashbang_glow: Handle::default(),
-            flashbang_puff: Handle::default(),
-            undead_puff: Handle::default(),
-            magic: Handle::default(),
-            slime_trail: default(),
-            slime_pop: default(),
-            hologram_bg: Handle::default(),
-            red_warning: Handle::default(),
-            brobocop_targeting: Handle::default(),
-            revive_blast: Handle::default(),
-            demolition_freeze_puff: Handle::default(),
-            targetting_wave: Handle::default(),
-            puff: Handle::default(),
-            puff_large: Handle::default(),
-            muzzle_flash: Handle::default(),
-            exclamation: Handle::default(),
-        }
+        VfxSprites::default()
     }
 
     #[test]
@@ -3583,23 +3566,25 @@ mod tests {
                 pos: Vec2::new(64.0, 56.0),
                 vel: Vec2::new(10.0, -100.0),
             });
+            msgs.write(VfxEvent::BloodBurst {
+                pos: Vec2::new(64.0, 32.0),
+                count: 0,
+                big: false,
+            });
         }
         app.update();
-        assert_eq!(
-            app.world_mut()
-                .query::<&AnimatedVfx>()
-                .iter(app.world())
-                .count(),
-            1,
-            "GibSplat spawns blood burst sheet"
-        );
+        let mut sheets = app
+            .world_mut()
+            .query_filtered::<&Sprite, With<AnimatedVfx>>();
+        let tints: Vec<_> = sheets.iter(app.world()).map(|s| s.color).collect();
+        assert_eq!(tints, [RED, RED], "the gray blood sheet is tinted");
         assert_eq!(
             app.world_mut()
                 .query::<&DebrisParticle>()
                 .iter(app.world())
                 .count(),
-            27,
-            "GibSplat (8 flesh gibs + 18 blood drops) + 1 BloodDrop = 27 particles"
+            31,
+            "GibSplat (8 flesh gibs + 18 blood drops) + 1 BloodDrop + 4 gibs of BloodBurst"
         );
     }
 

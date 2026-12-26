@@ -5,6 +5,7 @@ use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{EnemyClock, HeroPlace, Mook, MookExtra, MookKind, ThrownMook, feet_of};
+use crate::gore;
 use crate::hanging::{cell_of, is_frozen};
 use crate::parallax::TILE;
 use crate::player::{EnemyExplosion, Explosion, SPRITE_OFFSET_Y};
@@ -150,9 +151,7 @@ pub fn burn_fuses(
         }
         emit_sfx(&mut sfx, Sfx::BomberDeath);
         emit_vfx(&mut vfx, VfxEvent::BarrelSparks { pos });
-        let vel = Vec2::new(0.0, 100.0);
-        emit_vfx(&mut vfx, VfxEvent::GibSplat { pos, vel });
-        let (count, big) = (20, true);
-        emit_vfx(&mut vfx, VfxEvent::BloodBurst { pos, count, big });
+        let feet = pos - Vec2::new(0.0, 10.0);
+        gore::blow_apart(&mut vfx, MookKind::UndeadBomber, feet);
     }
 }

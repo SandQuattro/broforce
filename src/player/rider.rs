@@ -7,6 +7,7 @@ use crate::doodads::{
     DoodadSprites, MOOK_HALF, Mook, MookExtra, MookGun, MookKind, ThrownMook, back_flying_cell,
     disarm_shield, feet_of, spawn_mook_corpse,
 };
+use crate::gore;
 use crate::hanging::Strung;
 use crate::hell_dog::{Feast, Growing};
 use crate::undead::Rising;
@@ -286,8 +287,8 @@ pub fn update_rider(
             );
             emit_sfx(&mut fb.sfx, Sfx::MookDeath);
             emit_sfx(&mut fb.sfx, Sfx::GibSplat);
-            let (count, big) = (8, false);
-            emit_vfx(&mut fb.vfx, VfxEvent::BloodBurst { pos, count, big });
+            let feet = feet_of(&tf, extra.kind.frame_dims().2);
+            gore::bleed(&mut fb.vfx, extra.kind, feet, force);
             continue;
         }
 

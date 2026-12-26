@@ -13,7 +13,7 @@
 //!   - Non-heavy `Mook`s hit by a machete are **impaled** (`life += 0.20 s`, stunned/blinded,
 //!     carried forward at `(machete.x + 3*dir, machete.y - 8)` with blood burst & `0.3` shake).
 //!   - When the machete hits a wall or expires (`Unimpale`), the pinned Mook takes
-//!     **`unimpalementDamage = 8`** and gibs against the wall! Heavy enemies (`MookBigGuy`,
+//!     **`unimpalementDamage = 8`**! Heavy enemies (`MookBigGuy`,
 //!     `PureEvil`) take direct `damage = 4`.
 //! - **Special (`Brochete.PressSpecial` + `AnimateSpecial4Frame` + `UseSpecial`, `special_ammo = 3`):**
 //!   - Suspends Brochete in mid-air (`xI = 0, yI = 0`) and hides the gun while flinging
@@ -36,8 +36,9 @@ use bevy::prelude::*;
 use crate::assets::{PlayerSprites, bro_defs::BroDef};
 use crate::audio::{Sfx, emit_sfx};
 use crate::cutscene::CutsceneState;
-use crate::doodads::{Mook, MookExtra};
+use crate::doodads::{DoodadSprites, Mook, MookExtra, fell_mook};
 use crate::flow::MissionFail;
+use crate::gore;
 use crate::input::PlayerInput;
 use crate::menu::MissionStats;
 use crate::parallax::TILE;
@@ -566,6 +567,7 @@ pub struct MacheteEnv<'w> {
     pub fail: Option<Res<'w, MissionFail>>,
     pub shake: Option<ResMut<'w, CameraShake>>,
     pub stats: Option<ResMut<'w, MissionStats>>,
+    pub sprites: Option<Res<'w, DoodadSprites>>,
     pub sfx: Option<ResMut<'w, Messages<Sfx>>>,
     pub vfx: Option<ResMut<'w, Messages<VfxEvent>>>,
 }
@@ -574,7 +576,7 @@ pub struct MacheteEnv<'w> {
 /// - Spawns `12 px` fading `MacheteAfterimage` trails behind `superMachete` sprays.
 /// - Impales non-heavy `Mook`s onto flying machetes (`life += 0.20 s`, stuns/blinds,
 ///   carries forward with blood spray & `0.3` shake).
-/// - Slams/unimpales pinned Mooks for `unimpalementDamage = 8` (instant gib!) when
+/// - Slams/unimpales pinned Mooks for `unimpalementDamage = 8` when
 ///   the machete hits a wall or expires!
 #[allow(clippy::type_complexity)]
 pub fn update_brochete_machetes(
@@ -598,7 +600,6 @@ pub fn update_brochete_machetes(
             Option<&mut MookExtra>,
             Option<&mut MacheteImpaled>,
             &mut Transform,
-            &mut Visibility,
         ),
         (Without<MacheteProjectile>, Without<MacheteAfterimage>),
     >,
@@ -652,7 +653,7 @@ pub fn update_brochete_machetes(
 
         if mp.impaled.is_none() {
             let dir = if bullet.vel.x >= 0.0 { 1.0 } else { -1.0 };
-            for (mook_e, mut mook, mut extra, impaled_opt, mut mook_tf, _) in &mut mooks {
+            for (mook_e, mut mook, mut extra, impaled_opt, mut mook_tf) in &mut mooks {
                 if !mook.alive || impaled_opt.is_some() {
                     continue;
                 }
@@ -681,14 +682,15 @@ pub fn update_brochete_machetes(
                         s.add(0.24);
                     }
                     emit_sfx(&mut env.sfx, Sfx::Melee);
-                    emit_vfx(
-                        &mut env.vfx,
-                        VfxEvent::BloodBurst {
-                            pos: mpos,
-                            count: 4,
-                            big: false,
-                        },
-                    );
+                    let kind = extra.as_deref().map(|e| e.kind).unwrap_or_default();
+                    let blood = VfxEvent::Blood {
+                        kind,
+                        pos: mpos,
+                        count: 4,
+                        force: 60.0,
+                        vel: bullet.vel * Vec2::new(0.2, 0.5) + Vec2::new(0.0, 40.0),
+                    };
+                    emit_vfx(&mut env.vfx, blood);
                     break;
                 }
             }
@@ -696,8 +698,8 @@ pub fn update_brochete_machetes(
     }
 
     // 3) Carry impaled Mooks along their machete; on machete death/wall-hit,
-    // execute `Unimpale` (`unimpalementDamage = 8` -> instant gib!).
-    for (mook_e, mut mook, mut extra, impaled_opt, mut mook_tf, mut vis) in &mut mooks {
+    // execute `Unimpale` (`unimpalementDamage = 8`).
+    for (mook_e, mut mook, mut extra, impaled_opt, mut mook_tf) in &mut mooks {
         let Some(mut imp) = impaled_opt else {
             continue;
         };
@@ -721,18 +723,25 @@ pub fn update_brochete_machetes(
             }
             if hp <= 0 {
                 mook.alive = false;
-                *vis = Visibility::Hidden;
+                commands.entity(mook_e).try_despawn();
                 commands.entity(mook.gun).try_despawn();
                 if let Some(st) = env.stats.as_deref_mut() {
                     st.kills += 1;
                 }
                 emit_sfx(&mut env.sfx, Sfx::GibSplat);
-                emit_vfx(
-                    &mut env.vfx,
-                    VfxEvent::GibSplat {
-                        pos: mook_tf.translation.truncate(),
-                        vel: imp.carry_vel * 0.5,
-                    },
+                let kind = extra.as_deref().map(|e| e.kind).unwrap_or_default();
+                let (pos, blow) = (mook_tf.translation.truncate(), imp.carry_vel * 0.5);
+                let feet = pos - Vec2::new(0.0, kind.frame_dims().2);
+                gore::cut(&mut env.vfx, kind, feet, imp.unimpale_damage, blow);
+                gore::bleed(&mut env.vfx, kind, feet, gore::thrown_by(blow));
+                fell_mook(
+                    &mut commands,
+                    env.sprites.as_deref(),
+                    pos,
+                    blow,
+                    mook.facing,
+                    kind,
+                    Some(hp),
                 );
             }
         }

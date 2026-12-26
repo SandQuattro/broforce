@@ -3,9 +3,7 @@
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
-use crate::doodads::{
-    DoodadSprites, Mook, MookCorpse, MookExtra, Z_DOODAD, batter_mook, feet_of, frame_rect,
-};
+use crate::doodads::{DoodadSprites, Mook, MookCorpse, MookExtra, Z_DOODAD, batter_mook, feet_of};
 use crate::hanging::Strung;
 use crate::parallax::TILE;
 use crate::player::{
@@ -172,7 +170,7 @@ pub fn impale(
     let caught = |feet: Vec2, vel: Vec2, is_hero: bool| {
         spikes.iter().find_map(|(entity, spikes)| {
             let feet = spikes.catch(feet, vel, is_hero)?;
-            Some((entity, feet + Vec2::new(0.0, SPRITE_OFFSET_Y)))
+            Some((entity, feet))
         })
     };
     let mut bloody = vec![];
@@ -184,9 +182,9 @@ pub fn impale(
                 commands.entity(entity).remove::<Impaled>();
             }
             // `Mook.AnimateDeath`: he lies on the spikes.
-            sprite.rect = Some(frame_rect(if stays { 5 } else { 4 }, 0, 32.0));
-        } else if let Some((on, at)) = caught(feet_of(&tf, SPRITE_OFFSET_Y), corpse.vel, false) {
-            tf.translation = at.extend(tf.translation.z);
+            sprite.rect = Some(corpse.cell(stays));
+        } else if let Some((on, at)) = caught(corpse.feet(&tf), corpse.vel, false) {
+            (tf.translation.x, tf.translation.y) = (at.x, at.y + corpse.kind.frame_dims().2);
             corpse.vel = Vec2::ZERO;
             commands.entity(entity).insert(Impaled(on));
             bloody.push(on);
@@ -194,11 +192,12 @@ pub fn impale(
     }
 
     for (victim, mut mook, mut ex, mut tf) in &mut mooks {
-        let feet = feet_of(&tf, ex.kind.frame_dims().2);
+        let height = ex.kind.frame_dims().2;
+        let feet = feet_of(&tf, height);
         let Some((on, at)) = caught(feet, mook.vel, false).filter(|_| mook.alive) else {
             continue;
         };
-        tf.translation = at.extend(tf.translation.z);
+        (tf.translation.x, tf.translation.y) = (at.x, at.y + height);
         let damage = ex.hp + 1;
         let body = batter_mook(
             &mut commands,
@@ -232,7 +231,7 @@ pub fn impale(
         let Some((on, at)) = caught(feet_of(&tf, SPRITE_OFFSET_Y), player.vel, true) else {
             continue;
         };
-        tf.translation = at.extend(tf.translation.z);
+        (tf.translation.x, tf.translation.y) = (at.x, at.y + SPRITE_OFFSET_Y);
         player.vel = Vec2::ZERO;
         if !life.dead {
             life.dead = true;

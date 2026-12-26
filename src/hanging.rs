@@ -5,9 +5,10 @@ use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{
-    DoodadSprites, EnemyClock, Mook, MookCorpse, MookExtra, MookGun, MookKind, Z_ENEMY,
+    DoodadSprites, EnemyClock, Mook, MookCorpse, MookExtra, MookGun, MookKind, ThrownMook, Z_ENEMY,
     spawn_mook_entity,
 };
+use crate::gore;
 use crate::level::{BiomeTheme, LevelData};
 use crate::parallax::{ParallaxCamera, TILE, VIEW_HALF_WIDTH};
 use crate::player::{
@@ -16,7 +17,7 @@ use crate::player::{
 };
 use crate::spikes::Impaled;
 use crate::terrain::TerrainGrid;
-use crate::vfx::{VfxEvent, emit_vfx};
+use crate::vfx::VfxEvent;
 
 const BRODATOR: usize = 26;
 /// `BroBase.PerformKnifeMeleeAttack` and `TestVanDammeAnim.Knock`.
@@ -239,10 +240,10 @@ pub fn hang_victims(
         // `Map.HitClosestUnit` takes the living before the dead.
         let mut in_reach: Vec<(f32, Entity)> = corpses
             .iter_mut()
-            .filter(|(_, corpse, ..)| !struck || corpse.is_added())
+            .filter(|(_, corpse, ..)| !struck || !corpse.grounded && corpse.time == 0.0)
             .filter_map(|(entity, corpse, _, tf)| {
                 let size = corpse.kind.unit_size();
-                let feet = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
+                let feet = corpse.feet(tf);
                 let gap = (feet + Vec2::new(0.0, size.y * 0.5 + 3.0) - from).abs();
                 let eye = from + Vec2::new(0.0, 5.0);
                 let way = feet - eye;
@@ -269,12 +270,14 @@ pub fn hang_victims(
                 continue;
             };
             let pos = tf.translation.truncate();
+            corpse.vel = KNIFE_FORCE * Vec2::new(knife.vel.x.signum(), 1.0);
             if !struck {
                 emit_sfx(&mut sfx, Sfx::GibSplat);
-                let (count, big) = (8, false);
-                emit_vfx(&mut vfx, VfxEvent::BloodBurst { pos, count, big });
+                let (kind, feet, damage) = (corpse.kind, corpse.feet(tf), knife.def.damage);
+                corpse.hp -= damage;
+                gore::cut(&mut vfx, kind, feet, damage, corpse.vel);
+                gore::bleed(&mut vfx, kind, feet, corpse.vel);
             }
-            corpse.vel = KNIFE_FORCE * Vec2::new(knife.vel.x.signum(), 1.0);
             corpse.grounded = false;
             if !has_skin(corpse.kind) {
                 continue;
@@ -317,7 +320,7 @@ pub fn update_ropes(
             &mut Strung,
             &mut Transform,
             &mut Sprite,
-            Option<(&mut Mook, &mut MookExtra)>,
+            Option<(&mut Mook, &mut MookExtra, Has<ThrownMook>)>,
             Option<&MookCorpse>,
         ),
         Without<ParallaxCamera>,
@@ -345,17 +348,19 @@ pub fn update_ropes(
         let rope = ropes.get(strung.rope).ok().map(|(_, rope, ..)| rope);
         let rope = rope.filter(|rope| grid.is_solid(rope.block.0, rope.block.1));
         let hurt = match &living {
-            Some((_, extra)) => {
+            Some((_, extra, is_thrown)) => {
                 let health = *strung.health.get_or_insert(extra.hp);
-                extra.hp < health || extra.burning > 0.0
+                extra.hp < health || extra.burning > 0.0 || *is_thrown
             }
             None => corpse.is_none_or(|c| c.vel != Vec2::ZERO),
         };
         let feet = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
         let Some(rope) = rope.filter(|_| !hurt) else {
             commands.entity(entity).remove::<Strung>();
-            if let Some((mut mook, mut extra)) = living {
-                mook.vel = Vec2::ZERO;
+            if let Some((mut mook, mut extra, is_thrown)) = living {
+                if !is_thrown {
+                    mook.vel = Vec2::ZERO;
+                }
                 extra.was_grounded = false;
                 extra.fall_start_y = feet.y;
             } else {
@@ -366,7 +371,7 @@ pub fn update_ropes(
         let feet = rope.end() - Vec2::new(0.0, FEET_BELOW_ROPE);
         tf.translation = (feet + Vec2::new(0.0, SPRITE_OFFSET_Y)).extend(tf.translation.z);
         sprite.rect = Some(body_rect(strung.struggle(in_hell, dt, feet.x)));
-        if let Some((mut mook, _)) = living {
+        if let Some((mut mook, ..)) = living {
             mook.grounded = false;
             if let Ok(mut gun) = guns.get_mut(mook.gun) {
                 *gun = Visibility::Hidden;
