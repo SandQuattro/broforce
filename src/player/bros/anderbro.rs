@@ -24,8 +24,9 @@ use crate::terrain::{
 };
 use crate::vfx::{VfxEvent, emit_vfx};
 
-use super::super::movement::{frame_rect, raycast_solid_terrain};
+use super::super::movement::raycast_solid_terrain;
 use super::super::*;
+use super::brade::{HERO_FADER, fader_trail};
 use super::{BodyLook, BroCtx};
 
 pub(crate) const PUNCH_WALL_DAMAGE: i32 = 9;
@@ -321,13 +322,18 @@ pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
         .is_some_and(|b| b.anderbro_airdash_dir != AirDashDir::None)
 }
 
+/// `TestVanDammeAnim.CanTouchGround`.
+pub(super) fn touches_ground(ctx: &BroCtx) -> bool {
+    let platforms = ctx.fb.platforms.as_deref().map_or(&[][..], |p| &p.0);
+    ctx.player.grounded
+        || standing_on_solid(ctx.grid, ctx.pos, TERRAIN_HALF.x)
+        || standing_on_one_way_platform(platforms, ctx.pos, TERRAIN_HALF.x, false).is_some()
+}
+
 /// `TestVanDammeAnim.Airdash`: a side goes before Down, and Down before Up. In
 /// the air every direction works once.
 pub(crate) fn start_airdash(ctx: &mut BroCtx) {
-    let platforms = ctx.fb.platforms.as_deref().map_or(&[][..], |p| &p.0);
-    let on_ground = ctx.player.grounded
-        || standing_on_solid(ctx.grid, ctx.pos, TERRAIN_HALF.x)
-        || standing_on_one_way_platform(platforms, ctx.pos, TERRAIN_HALF.x, false).is_some();
+    let on_ground = touches_ground(ctx);
     let Some(b) = ctx.fb.buffs.as_deref_mut() else {
         return;
     };
@@ -396,7 +402,7 @@ pub(crate) fn start_airdash(ctx: &mut BroCtx) {
 }
 
 /// `PlayAidDashSound` and `CreateAirDashPoofEffect`.
-fn sonic_boom(fb: &mut PlayerFeedback, feet: Vec2, drift: Vec2) {
+pub(super) fn sonic_boom(fb: &mut PlayerFeedback, feet: Vec2, drift: Vec2) {
     emit_sfx(&mut fb.sfx, Sfx::BroSpecial);
     emit_vfx(
         &mut fb.vfx,
@@ -605,20 +611,12 @@ pub(crate) fn step_airdash_movement(
     }
 
     if do_fade {
-        commands.spawn((
-            BradeAfterimage {
-                timer: 0.16,
-                max_time: 0.16,
-            },
-            Sprite {
-                image: sprites.body.clone(),
-                rect: Some(frame_rect(trail_cell.0, trail_cell.1)),
-                custom_size: Some(Vec2::splat(BODY_SIZE)),
-                color: Color::srgba(0.35, 1.0, 0.55, 0.50),
-                flip_x: player.facing < 0.0,
-                ..default()
-            },
-            Transform::from_xyz(new_pos.x, new_pos.y + SPRITE_OFFSET_Y, Z_PLAYER - 0.5),
+        commands.spawn(fader_trail(
+            sprites,
+            trail_cell,
+            player.facing,
+            *new_pos,
+            HERO_FADER,
         ));
     }
 

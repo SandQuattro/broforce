@@ -15,8 +15,9 @@ use crate::vfx::{
 };
 
 use super::bros::{
-    self, BroCtx, anderbro, ash, boondock, brade, brobocop, brochete, brodell, brohard, broinblack,
-    brominator, brommando, broracus, dredd, indiana, macbrover, rambro, seth_brondle, snake,
+    self, BroCtx, anderbro, ash, boondock, brade, bro_lee, brobocop, brochete, brodell, brohard,
+    broinblack, brominator, brommando, broracus, dredd, indiana, macbrover, rambro, seth_brondle,
+    snake,
 };
 use super::movement::*;
 use super::specials::execute_special_release;
@@ -1198,7 +1199,8 @@ pub fn update_player(
         let on_plat = standing_on_one_way_platform(plats, new_pos, TERRAIN_HALF.x, drop_through)
             .is_some()
             || grid.standing_on_ladder_top(new_pos, TERRAIN_HALF.x, drop_through);
-        let grounded = (on_solid || on_plat) && player.vel.y <= 0.0;
+        let skims = fb.buffs.as_deref().is_some_and(bro_lee::skims_floor);
+        let grounded = (on_solid || on_plat) && player.vel.y <= 0.0 && !skims;
         if grounded {
             player.vel.y = 0.0;
             player.jump_hold = 0.0;
@@ -1979,6 +1981,21 @@ pub fn update_player(
     } else if sprites.extra.iter().any(|h| *h == body_sprite.image) {
         body_sprite.image = sprites.body.clone();
     }
+    // `IndianaBrones.SetWhipSprite` and `StartKnifeMelee`: `materialArmless`.
+    let indiana_whip_windup = def.id == 12
+        && fb
+            .buffs
+            .as_deref()
+            .is_some_and(|b| b.whip_phase == WhipPhase::Windup && b.whip_gun_frame >= 1);
+    let indiana_melee = melee
+        .as_deref()
+        .filter(|m| def.id == 12 && m.timer > 0.0)
+        .map(|m| indiana::pickaxe_gun_frame(MELEE_DURATION - m.timer, m.in_wall));
+    if (indiana_whip_windup || indiana_melee.is_some())
+        && let Some(legs) = sprites.extra.get(indiana::EXTRA_ARMLESS)
+    {
+        body_sprite.image = legs.clone();
+    }
     let (body_col, body_row) = if let Some(look) = custom_body_look {
         look.cell
     } else if brade_dashing && let Some(b) = fb.buffs.as_deref() {
@@ -2155,11 +2172,6 @@ pub fn update_player(
             if sprites.extra.iter().any(|h| *h == gun_sprite.image) {
                 gun_sprite.image = sprites.gun.clone();
             }
-            let indiana_whip_windup = def.id == 12
-                && fb
-                    .buffs
-                    .as_deref()
-                    .is_some_and(|b| b.whip_phase == WhipPhase::Windup && b.whip_gun_frame >= 1);
             let ash_rampage_gun = def.id == 13 && rampage_on;
             let snake_glider_hides_gun =
                 def.id == 9 && fb.buffs.as_deref().is_some_and(|b| b.snake_glider_active);
@@ -2173,10 +2185,6 @@ pub fn update_player(
             let gun_shown = (gun_ready || hands_in_dash)
                 && gun_player.wall_dir == 0
                 && (gun_on_ladder || !player.on_ladder);
-            let indiana_melee = melee
-                .as_deref()
-                .filter(|m| def.id == 12 && m.timer > 0.0)
-                .map(|m| indiana::pickaxe_gun_frame(MELEE_DURATION - m.timer, m.in_wall));
             if (!gun_shown || snake_glider_hides_gun)
                 && indiana_melee.is_none()
                 && !indiana_whip_windup

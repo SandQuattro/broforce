@@ -61,11 +61,11 @@ use crate::parallax::TILE;
 use crate::terrain::{TerrainGrid, collides_solid_centered, sweep_hit_solid_cell};
 use crate::vfx::{VfxEvent, emit_vfx};
 
-use super::super::movement::{apply_ground_friction, frame_rect};
+use super::super::movement::apply_ground_friction;
 use super::super::{
-    Action, ActiveSpecialBuffs, BODY_SIZE, BradeAfterimage, Player, PlayerLife, SPRITE_OFFSET_Y,
-    TERRAIN_HALF, Z_PLAYER,
+    Action, ActiveSpecialBuffs, BODY_SIZE, Player, PlayerLife, SPRITE_OFFSET_Y, TERRAIN_HALF,
 };
+use super::brade::{HERO_FADER, fader_trail};
 use super::electric_zap::{BRODEN_ZAP, spawn_zap};
 use super::{
     BodyLook, BroCtx, GunLook, Motion, damage_ground, damage_single_cell, spawn_strike, strike_wall,
@@ -224,20 +224,12 @@ fn teleport_pos_clear(grid: &TerrainGrid, feet: Vec2) -> bool {
 }
 
 fn spawn_fader_trail(ctx: &mut BroCtx, cell: (usize, usize)) {
-    ctx.commands.spawn((
-        BradeAfterimage {
-            timer: 0.16,
-            max_time: 0.16,
-        },
-        Sprite {
-            image: ctx.sprites.body.clone(),
-            rect: Some(frame_rect(cell.0, cell.1)),
-            custom_size: Some(Vec2::splat(BODY_SIZE)),
-            flip_x: ctx.player.facing < 0.0,
-            color: Color::srgba(0.65, 0.92, 1.0, 0.55),
-            ..default()
-        },
-        Transform::from_xyz(ctx.pos.x, ctx.pos.y + SPRITE_OFFSET_Y, Z_PLAYER - 0.5),
+    ctx.commands.spawn(fader_trail(
+        ctx.sprites,
+        cell,
+        ctx.player.facing,
+        ctx.pos,
+        HERO_FADER,
     ));
 }
 

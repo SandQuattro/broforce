@@ -83,6 +83,8 @@ pub struct VfxSprites {
     pub revive_blast: Handle<Image>,
     pub demolition_freeze_puff: Handle<Image>,
     pub targetting_wave: Handle<Image>,
+    pub puff: Handle<Image>,
+    pub puff_large: Handle<Image>,
     pub muzzle_flash: Handle<Image>,
     pub exclamation: Handle<Image>,
 }
@@ -167,6 +169,8 @@ impl VfxSprites {
                 &explosion_small,
             ),
             targetting_wave: load_opt("vfx/targetting_wave.rgba", images, &explosion_small),
+            puff: load("vfx/puff.rgba", images),
+            puff_large: load("vfx/puff_large.rgba", images),
             muzzle_flash: load("vfx/muzzle_flash.rgba", images),
             exclamation: load("vfx/exclamation.rgba", images),
         }
@@ -645,6 +649,12 @@ pub enum VfxEvent {
         pos: Vec2,
         vel: Vec2,
     },
+    /// Yellow ring of a hit (`EffectsController.CreateProjectilePopEffect` and
+    /// `CreateProjectileLargePopEffect`): 16x16x4 or 32x32x5 @ `0.0334 s`.
+    ProjectilePop {
+        pos: Vec2,
+        large: bool,
+    },
     /// Crisp white impact flash (`EffectsController.CreateProjectilePopWhiteEffect`).
     WhitePop {
         pos: Vec2,
@@ -954,6 +964,32 @@ pub fn spawn_vfx(
                     RightAngleShrapnel {
                         angle: 0.0,
                         gravity: SWEAT_GRAVITY,
+                    },
+                ));
+            }
+            VfxEvent::ProjectilePop { pos, large } => {
+                let (image, side, frames) = if large {
+                    (&sprites.puff_large, 32.0, 5)
+                } else {
+                    (&sprites.puff, 16.0, 4)
+                };
+                commands.spawn((
+                    Sprite {
+                        image: image.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, side, side)),
+                        custom_size: Some(Vec2::splat(side)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 2.6)),
+                    AnimatedVfx {
+                        frame_w: side,
+                        frame_h: side,
+                        start_frame: 0,
+                        frames,
+                        frame_time: 0.0334,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel: Vec2::ZERO,
                     },
                 ));
             }
@@ -3043,6 +3079,8 @@ mod tests {
             revive_blast: Handle::default(),
             demolition_freeze_puff: Handle::default(),
             targetting_wave: Handle::default(),
+            puff: Handle::default(),
+            puff_large: Handle::default(),
             muzzle_flash: Handle::default(),
             exclamation: Handle::default(),
         }

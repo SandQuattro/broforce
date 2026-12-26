@@ -72,6 +72,7 @@ ICON_TEXTURES = [
 # `bro_id -> [(source_texture_name, output_rel_path), ...]`.
 # Must stay in the same order as `extra_sheets(id)` in `src/assets/mod.rs`.
 EXTRA_SHEETS: dict[int, list[tuple[str, str]]] = {
+    12: [("indiannabrones_Armless_anim", "bros/12_armless.rgba")],
     20: [("Broniversal Soldier Gun Disarmed Anim", "bros/20_gun_disarmed.rgba")],
     21: [("Col James Broddock gun_anim_cooking", "bros/21_gun_cooking.rgba")],
     25: [("00Bro7_Balaclava_anim", "bros/25_balaclava.rgba")],

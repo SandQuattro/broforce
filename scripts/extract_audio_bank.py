@@ -191,6 +191,14 @@ EXTRA_BANKS: dict[str, list[str]] = {
         "Burt Brommer Focus Breath (Stereo)3",
     ],
     "SIG_DASH_CHARGE_UP": ["ChargeUpShort"],
+    # `IndianaBrones`: `attack2Sounds`, `attack4Sounds`, and `ropeStretchSound`.
+    "SIG_WHIP_CRACK": ["WhipCrackOnly3_Short", "WhipCrackOnly5", "WhipCrackOnly6"],
+    "SIG_WHIP_TIP": [
+        "WhipCrackOnly3_Short_Bigger",
+        "WhipCrackOnly5_Bigger",
+        "WhipCrackOnly6_Bigger",
+    ],
+    "SIG_WHIP_GRAPPLE": ["BF_IB_Whip_Grapple_stretch"],
 }
 
 ANNOUNCER_EVENT_FIELDS: dict[str, str] = {

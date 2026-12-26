@@ -34,9 +34,9 @@
 //!   Down only when `hasHitThisAttack`; fader trail `0.15 s`)
 //! - `BroLee.cs:829-1002` (`PressSpecial`, `PressHighFiveMelee`, `UseSpecial`:
 //!   `specialHitsLeft = 15`, ammo `-1`, nearest living enemy within `64 px` of
-//!   the point `64 px` away in the held direction (default facing); Melee in
-//!   air checks Up -> Right -> Left -> Down `CanAirDash`, else if `airdashTime <= 0`
-//!   falls back to `BroBase` combat knife)
+//!   the point `64 px` away in the held direction (default facing); Melee
+//!   with a free direction dashes, `Airdash` picks Right -> Left -> Down -> Up, else
+//!   if `airdashTime <= 0` falls back to `BroBase` combat knife)
 //! - `TestVanDammeAnim.cs:5391-5409, 5797-5898, 7138-7260, 8561-8567`
 //!   (`CanAirDash`, `AirDash*`, `RunAirDashing`, `StopAirDashing`: side delay
 //!   pullback `±50 px/s`, side speed `speed * 2.3`, up `jumpForce * 1.5` clamped
@@ -57,13 +57,10 @@ use bevy::prelude::*;
 use crate::audio::{Sfx, emit_sfx};
 use crate::parallax::TILE;
 use crate::terrain::{TerrainGrid, move_and_collide, overlapping_cells};
-use crate::vfx::{VfxEvent, emit_vfx};
 
-use super::super::movement::frame_rect;
-use super::super::{
-    Action, ActiveSpecialBuffs, BODY_SIZE, Player, SPRITE_OFFSET_Y, TERRAIN_HALF, Z_PLAYER,
-};
-use super::brade::BradeAfterimage;
+use super::super::{Action, ActiveSpecialBuffs, BODY_SIZE, Player, TERRAIN_HALF};
+use super::anderbro::{sonic_boom, touches_ground};
+use super::brade::fader_trail;
 use super::broc_snipes::{
     AttackDir, BROC_COMBO, BrocCombo, ComboParams, ENEMY_HIT_RADIUS, UP_PRE_STRIKE_STEP,
     arm_deflect, clear_hit_flags, fire_neutral, run_gun, unity_strike_rect, wall_ray,
@@ -123,6 +120,7 @@ const DOWN_HIT_PAUSE: f32 = 0.25;
 const UP_HIT_PAUSE: f32 = 0.25;
 const DOWN_POST_STRIKE_STEP: f32 = 0.066;
 const FADER_TRAIL_LIFE: f32 = 0.15;
+const FADER_TRAIL_ALPHA: f32 = 0.15;
 const FADER_TRAIL_INTERVAL: f32 = 0.034;
 const KIAI_COOLDOWN: f32 = 0.3;
 
@@ -208,25 +206,12 @@ fn lee_combo_cell(s: &BroLeeState) -> Option<(usize, usize)> {
 
 fn spawn_fader_trail(ctx: &mut BroCtx, s: &BroLeeState) {
     let cell = lee_combo_cell(s).unwrap_or((0, 0));
-    let tint = if s.special_active {
-        Color::srgba(1.0, 0.85, 0.45, 0.50)
-    } else {
-        Color::srgba(0.75, 0.85, 1.0, 0.45)
-    };
-    ctx.commands.spawn((
-        BradeAfterimage {
-            timer: FADER_TRAIL_LIFE,
-            max_time: FADER_TRAIL_LIFE,
-        },
-        Sprite {
-            image: ctx.sprites.body.clone(),
-            rect: Some(frame_rect(cell.0, cell.1)),
-            custom_size: Some(Vec2::splat(BODY_SIZE)),
-            color: tint,
-            flip_x: ctx.player.facing < 0.0,
-            ..default()
-        },
-        Transform::from_xyz(ctx.pos.x, ctx.pos.y + SPRITE_OFFSET_Y, Z_PLAYER - 0.5),
+    ctx.commands.spawn(fader_trail(
+        ctx.sprites,
+        cell,
+        ctx.player.facing,
+        ctx.pos,
+        (FADER_TRAIL_LIFE, FADER_TRAIL_ALPHA),
     ));
 }
 
@@ -731,13 +716,7 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
                             ctx.player.vel = Vec2::new(AIRDASH_DELAY_PULLBACK, 0.0);
                             ctx.player.facing = -1.0;
                             if s.airdash.delay <= 0.0 {
-                                emit_sfx(&mut ctx.fb.sfx, Sfx::SwordSlash);
-                                emit_vfx(
-                                    &mut ctx.fb.vfx,
-                                    VfxEvent::WhitePop {
-                                        pos: ctx.pos + Vec2::new(0.0, 8.0),
-                                    },
-                                );
+                                sonic_boom(ctx.fb, ctx.pos, Vec2::X);
                             }
                         } else if ctx.grid.wall_touching(ctx.pos, TERRAIN_HALF, -1) {
                             clear_airdash_active(&mut s.airdash);
@@ -753,13 +732,7 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
                             ctx.player.vel = Vec2::new(-AIRDASH_DELAY_PULLBACK, 0.0);
                             ctx.player.facing = 1.0;
                             if s.airdash.delay <= 0.0 {
-                                emit_sfx(&mut ctx.fb.sfx, Sfx::SwordSlash);
-                                emit_vfx(
-                                    &mut ctx.fb.vfx,
-                                    VfxEvent::WhitePop {
-                                        pos: ctx.pos + Vec2::new(0.0, 8.0),
-                                    },
-                                );
+                                sonic_boom(ctx.fb, ctx.pos, Vec2::X);
                             }
                         } else if ctx.grid.wall_touching(ctx.pos, TERRAIN_HALF, 1) {
                             clear_airdash_active(&mut s.airdash);
@@ -781,13 +754,7 @@ pub(crate) fn run_movement(ctx: &mut BroCtx, run_speed: f32) -> Motion {
                             .clamp(ctx.def.max_fall_speed * 1.25, 300.0);
                         ctx.player.vel = Vec2::new(0.0, next_vy);
                         if was_above && next_vy <= -50.0 {
-                            emit_sfx(&mut ctx.fb.sfx, Sfx::SwordSlash);
-                            emit_vfx(
-                                &mut ctx.fb.vfx,
-                                VfxEvent::WhitePop {
-                                    pos: ctx.pos + Vec2::new(0.0, 8.0),
-                                },
-                            );
+                            sonic_boom(ctx.fb, ctx.pos, Vec2::Y);
                         }
                     }
                     _ => {
@@ -1141,81 +1108,60 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
     true
 }
 
-/// Starts a 4-way air dash when Melee is pressed in the air with an unused
-/// direction (`BroLee.cs:109-132, 864-898`). Returns `false` on the ground or
-/// when no dash is available so `update_player` falls back to the combat knife.
+/// Starts a 4-way air dash when Melee is pressed with a direction
+/// (`BroLee.cs:109-132, 864-898`). `TestVanDammeAnim.Airdash`: a side goes
+/// before Down, and Down before Up; in the air every direction works once.
+/// Returns `false` when no dash is available so `update_player` falls back to
+/// the combat knife.
 pub(crate) fn start_melee(ctx: &mut BroCtx) -> bool {
     with_state(ctx, |ctx, s| {
         if s.special_active {
             return true;
         }
-        if ctx.player.grounded {
-            return false;
-        }
-
-        let up = ctx.input.move_y > 0.1;
-        let down = ctx.input.move_y < -0.1;
-        let right = ctx.input.move_x > 0.1;
-        let left = ctx.input.move_x < -0.1;
-
-        if up && !s.airdash.used[0] {
-            s.combo.has_attacked = [false; 3];
-            s.combo.attack = None;
-            s.combo.attack_frame = 0;
-            s.combo.x_extra = 0.0;
-            s.airdash.used[0] = true;
-            s.airdash.dir = Some(AttackDir::Up);
-            s.airdash.left = false;
-            s.airdash.delay = 0.0;
-            s.airdash.time = AIRDASH_MAX_TIME * AIRDASH_UP_TIME_MULT;
-            ctx.player.on_ladder = false;
-            ctx.player.vel = Vec2::new(0.0, ctx.def.jump_force * 1.5);
-            ctx.player.jump_hold = 0.0;
-            emit_sfx(&mut ctx.fb.sfx, Sfx::SwordSlash);
-            emit_vfx(
-                &mut ctx.fb.vfx,
-                VfxEvent::WhitePop {
-                    pos: ctx.pos + Vec2::new(0.0, 8.0),
-                },
-            );
-            true
-        } else if right && !s.airdash.used[2] {
+        let on_ground = touches_ground(ctx);
+        let free = s.airdash.used.map(|used| !used);
+        if ctx.input.move_x > 0.1 && (on_ground || free[2]) {
             start_side_airdash(ctx, s, false);
-            true
-        } else if left && !s.airdash.used[3] {
+        } else if ctx.input.move_x < -0.1 && (on_ground || free[3]) {
             start_side_airdash(ctx, s, true);
-            true
-        } else if down && !s.airdash.used[1] {
-            s.combo.has_attacked = [false; 3];
-            s.combo.attack = None;
-            s.combo.attack_frame = 0;
-            s.combo.x_extra = 0.0;
-            s.airdash.used[1] = true;
-            s.airdash.dir = Some(AttackDir::Down);
-            s.airdash.left = false;
-            s.airdash.delay = 0.0;
+        } else if ctx.input.move_y < -0.1 && free[1] {
+            start_airdash(ctx, s, 1, AttackDir::Down);
             s.airdash.time = AIRDASH_MAX_TIME * AIRDASH_DOWN_TIME_MULT;
-            ctx.player.on_ladder = false;
             ctx.player.vel = Vec2::new(0.0, ctx.def.jump_force * 0.8);
-            ctx.player.jump_hold = 0.0;
-            emit_sfx(&mut ctx.fb.sfx, Sfx::Melee);
-            true
+        } else if ctx.input.move_y > 0.1 && free[0] {
+            start_airdash(ctx, s, 0, AttackDir::Up);
+            s.airdash.time = AIRDASH_MAX_TIME * AIRDASH_UP_TIME_MULT;
+            ctx.player.vel = Vec2::new(0.0, ctx.def.jump_force * 1.5);
+            sonic_boom(ctx.fb, ctx.pos, Vec2::NEG_Y);
         } else {
             // `BroLee.PressHighFiveMelee` (`BroLee.cs:894`): do not knife while dashing.
-            s.airdash.time > 0.0
+            return s.airdash.time > 0.0;
         }
+        true
     })
 }
 
-fn start_side_airdash(ctx: &mut BroCtx, s: &mut BroLeeState, left: bool) {
+/// What all four dashes share: `used` index, direction, and `Jumping` state.
+fn start_airdash(ctx: &mut BroCtx, s: &mut BroLeeState, idx: usize, dir: AttackDir) {
     s.combo.has_attacked = [false; 3];
     s.combo.attack = None;
     s.combo.attack_frame = 0;
     s.combo.x_extra = 0.0;
-    s.airdash.used[if left { 3 } else { 2 }] = true;
-    s.airdash.dir = Some(AttackDir::Forward);
-    s.airdash.left = left;
+    s.airdash.used[idx] = true;
+    s.airdash.dir = Some(dir);
+    s.airdash.left = idx == 3;
+    if dir != AttackDir::Forward {
+        s.airdash.delay = 0.0;
+    }
+    ctx.player.grounded = false;
+    ctx.player.ducking = false;
     ctx.player.on_ladder = false;
+    ctx.player.jump_hold = 0.0;
+}
+
+fn start_side_airdash(ctx: &mut BroCtx, s: &mut BroLeeState, left: bool) {
+    start_airdash(ctx, s, if left { 3 } else { 2 }, AttackDir::Forward);
+    s.airdash.used[1] = false;
     ctx.player.facing = if left { -1.0 } else { 1.0 };
     if s.airdash.time <= 0.0 {
         ctx.player.vel = Vec2::ZERO;
@@ -1223,18 +1169,17 @@ fn start_side_airdash(ctx: &mut BroCtx, s: &mut BroLeeState, left: bool) {
         s.airdash.time = AIRDASH_MAX_TIME + AIRDASH_DELAY;
     } else if s.airdash.delay <= 0.0 {
         s.airdash.time = AIRDASH_MAX_TIME;
-        emit_sfx(&mut ctx.fb.sfx, Sfx::SwordSlash);
-        emit_vfx(
-            &mut ctx.fb.vfx,
-            VfxEvent::WhitePop {
-                pos: ctx.pos + Vec2::new(0.0, 8.0),
-            },
-        );
+        sonic_boom(ctx.fb, ctx.pos, Vec2::X * -ctx.player.facing);
     }
     if let Some(life) = ctx.life.as_deref_mut() {
         life.invuln = life.invuln.max(s.airdash.delay + 0.02);
     }
-    ctx.player.jump_hold = 0.0;
+}
+
+/// `TestVanDammeAnim.ConstrainToFloor`: a side dash skims the floor without a
+/// landing.
+pub(crate) fn skims_floor(b: &ActiveSpecialBuffs) -> bool {
+    b.bro_lee.airdash.time > 0.0 && b.bro_lee.airdash.dir == Some(AttackDir::Forward)
 }
 
 /// Body sprite override: AirDash cells `(18, 5)`, `(0, 5)`, `(1, 5)`, `(2, 5)`,

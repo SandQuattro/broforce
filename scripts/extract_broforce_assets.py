@@ -249,6 +249,30 @@ def extract_audio(app_path: Path) -> None:
     )
 
 
+# `FlickerFader.flickerTextures` of an effect prefab, joined into one sheet.
+FLICKER_STRIPS: dict[str, list[str]] = {
+    "vfx/puff.rgba": [f"firePuff{i}" for i in range(4)],
+    "vfx/puff_large.rgba": [f"firePuff{i}_Large" for i in range(5)],
+}
+
+
+def extract_flicker_strips(env: UnityPy.Environment) -> None:
+    """Join the textures of `FlickerFader` effects into horizontal sheets."""
+    names = {name for strip in FLICKER_STRIPS.values() for name in strip}
+    frames: dict[str, Image.Image] = {}
+    for obj in env.objects:
+        if obj.type.name == "Texture2D" and obj.peek_name() in names - frames.keys():
+            frames[obj.peek_name()] = obj.read().image.convert("RGBA")
+    if missing := names - frames.keys():
+        sys.exit(f"ERROR: missing FlickerFader textures: {sorted(missing)}")
+    for rel, strip in FLICKER_STRIPS.items():
+        w, h = frames[strip[0]].size
+        sheet = Image.new("RGBA", (w * len(strip), h))
+        for i, name in enumerate(strip):
+            sheet.paste(frames[name], (i * w, 0))
+        save_rgba(rel, sheet)
+
+
 def extract_extra_scene_vfx(app_path: Path) -> None:
     """Extract flame, spark, gib, menu, swipe, and multi-level campaign sprites."""
     sa = app_path / "Contents" / "Resources" / "Data" / "StreamingAssets"
@@ -331,6 +355,7 @@ def extract_extra_scene_vfx(app_path: Path) -> None:
                 break
     if want:
         print(f"WARNING: missing scene/campaign extras: {sorted(want)}")
+    extract_flicker_strips(env_all)
 
 
 def main() -> None:

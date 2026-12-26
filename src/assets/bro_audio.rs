@@ -491,6 +491,11 @@ pub const ALL_CLIPS: &[&str] = &[
     "local/audio/bank/cannon2.wav",
     "local/audio/bank/laserrifle_shot04.wav",
     "local/audio/bank/chargeupshort.wav",
+    "local/audio/bank/whipcrackonly3_short.wav",
+    "local/audio/bank/whipcrackonly3_short_bigger.wav",
+    "local/audio/bank/whipcrackonly5_bigger.wav",
+    "local/audio/bank/whipcrackonly6_bigger.wav",
+    "local/audio/bank/bf_ib_whip_grapple_stretch.wav",
 ];
 
 pub const BRO_AUDIO: [BroSoundDef; 48] = [
@@ -1241,6 +1246,9 @@ pub const SIG_MARIACHI_JINGLE: &[u16] = &[453];
 pub const SIG_NEURALISER: &[u16] = &[94];
 pub const SIG_TANK_CANNON: &[u16] = &[470, 471];
 pub const SIG_TELEPORT_ZAP: &[u16] = &[472];
+pub const SIG_WHIP_CRACK: &[u16] = &[474, 130, 132];
+pub const SIG_WHIP_GRAPPLE: &[u16] = &[478];
+pub const SIG_WHIP_TIP: &[u16] = &[475, 476, 477];
 pub const WORLD_DIRT_BREAK: &[u16] = &[429, 430, 431, 432, 433];
 pub const WORLD_EXPLOSION: &[u16] = &[409, 410, 411, 412];
 pub const WORLD_GIB_SPLAT: &[u16] = &[425, 426, 427, 428];
