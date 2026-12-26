@@ -546,6 +546,12 @@ pub(crate) fn can_wall_climb(id: usize, b: &ActiveSpecialBuffs) -> bool {
     }
 }
 
+/// Returns `false` when Jump must not kick a bro off a wall (`Desperabro.Jump`).
+/// The minigun of Bro Caesar only stops the climb.
+pub(crate) fn can_wall_jump(id: usize, b: &ActiveSpecialBuffs) -> bool {
+    id == 44 || can_wall_climb(id, b)
+}
+
 /// Run-speed and jump-force multipliers applied to `run_speed` and `jump_force`.
 pub(crate) fn stat_scale(id: usize, b: &ActiveSpecialBuffs) -> (f32, f32) {
     match id {

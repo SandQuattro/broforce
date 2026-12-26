@@ -7,6 +7,7 @@ mod bros;
 mod ceiling_hang;
 mod sprint;
 mod wall_attacks;
+mod wall_jump;
 
 #[test]
 fn running_uses_row_one_and_eight_frames() {

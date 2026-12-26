@@ -939,14 +939,6 @@ pub fn update_player(
             }
         }
 
-        if player.wall_dir != 0
-            && let Some(b) = fb.buffs.as_deref_mut()
-        {
-            // `ConstrainToWalls` calls `SetAirdashAvailable`.
-            b.anderbro_airdash_available = true;
-            b.bro_lee.airdash.used = [false; 4];
-        }
-
         // --- Coyote time & jump buffering (0.123 s). ---
         if player.grounded {
             player.coyote = jump_time;
@@ -960,8 +952,12 @@ pub fn update_player(
         }
 
         // --- Jump execution (ground/coyote jump OR wall-jump). ---
-        let explicit_wall_jump =
-            input.jump_button_just_pressed || (player.jump_buffer > 0.0 && input.move_y <= 0.0);
+        let rested = fb
+            .buffs
+            .as_deref()
+            .is_none_or(|b| b.acrobatics.wall_jump_wait <= 0.0);
+        let mut jumped = false;
+        let mut wall_jumped = false;
         if player.jump_buffer > 0.0 && (player.grounded || player.coyote > 0.0) {
             if player.grounded {
                 emit_vfx(
@@ -975,17 +971,38 @@ pub fn update_player(
             player.coyote = 0.0;
             player.jump_buffer = 0.0;
             player.jump_hold = jump_time;
+            jumped = true;
             emit_sfx(&mut fb.sfx, Sfx::Jump);
-        } else if player.jump_buffer > 0.0 && player.wall_dir != 0 && explicit_wall_jump {
-            // Broforce wall-kick: launch up & away from the cliff face.
-            let away = -(player.wall_dir as f32);
-            player.vel.x = away * WALL_JUMP_X;
-            player.vel.y = WALL_JUMP_Y;
-            player.facing = away;
+        } else if (input.jump_just_pressed || (player.jump_buffer > 0.0 && input.jump_held))
+            && fb
+                .buffs
+                .as_deref()
+                .is_none_or(|b| bros::can_wall_jump(def.id, b))
+            && can_wall_jump(&grid, &player, new_pos, &input, rested)
+        {
+            // `Jump(wallJump: true)` has no push of its own: the held direction
+            // carries the hero away or up along the wall.
+            player.vel = Vec2::new(0.0, jump_force);
             player.wall_dir = 0;
             player.jump_buffer = 0.0;
             player.jump_hold = 0.0;
+            player.frame = 0;
+            player.last_knife_stab_y = new_pos.y + knife_stab_height;
+            wall_jumped = true;
             emit_sfx(&mut fb.sfx, Sfx::Jump);
+        }
+        if let Some(b) = fb.buffs.as_deref_mut() {
+            b.acrobatics.wall_jumped = wall_jumped;
+            b.acrobatics.wall_jump_wait = if jumped || wall_jumped {
+                WALL_JUMP_WAIT
+            } else {
+                b.acrobatics.wall_jump_wait - t
+            };
+            if player.wall_dir != 0 || wall_jumped {
+                // `ConstrainToWalls` and `Jump` call `SetAirdashAvailable`.
+                b.anderbro_airdash_available = true;
+                b.bro_lee.airdash.used = [false; 4];
+            }
         }
 
         // Exact `TestVanDammeAnim.CalculateMovement` + `RunMovement` jump hold:
@@ -1249,7 +1266,15 @@ pub fn update_player(
         && player.jump_hold <= 0.0
         && !input.fire_held;
     if reaching && !player.using_special && !melee_active {
-        player.frame = player.frame.min(1);
+        let pulled = new_pos.y + knife_stab_height - player.last_knife_stab_y;
+        if pulled > -1.0 && pulled < 16.0 {
+            player.frame = WALL_PULL_FRAME;
+        } else {
+            if player.frame < 0 {
+                player.knife_hand += 1;
+            }
+            player.frame = player.frame.clamp(0, 1);
+        }
         player.frame_rate = WALL_REACH_FRAME_RATE;
     }
     let new_action = if player.on_ladder {
