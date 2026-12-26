@@ -102,6 +102,13 @@ pub fn eval_cam_shake(t: f32) -> (f32, f32, f32) {
     (scale, shake_y, rot_z)
 }
 
+/// `InputReader.SkipPressed`.
+pub fn skip_pressed(input: Option<&PlayerInput>, keys: Option<&ButtonInput<KeyCode>>) -> bool {
+    input.is_some_and(|i| {
+        i.fire_just_pressed || i.jump_button_just_pressed || i.special_just_pressed
+    }) || keys.is_some_and(|k| k.just_pressed(KeyCode::Enter) || k.just_pressed(KeyCode::Escape))
+}
+
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn start_cutscene(
     mut commands: Commands,
@@ -322,14 +329,9 @@ pub fn update_cutscene(
     }
 
     // Allow player skip after a short 0.45 s lock so accidental taps never eat it.
-    let skip_pressed = t >= CUTSCENE_SKIP_LOCK
-        && (input.as_deref().is_some_and(|i| {
-            i.fire_just_pressed || i.jump_button_just_pressed || i.special_just_pressed
-        }) || keys
-            .as_deref()
-            .is_some_and(|k| k.just_pressed(KeyCode::Enter) || k.just_pressed(KeyCode::Escape)));
+    let skipped = t >= CUTSCENE_SKIP_LOCK && skip_pressed(input.as_deref(), keys.as_deref());
 
-    if t >= CUTSCENE_TIME || skip_pressed {
+    if t >= CUTSCENE_TIME || skipped {
         state.active = false;
         state.timer = 0.0;
         state.bark_played = false;

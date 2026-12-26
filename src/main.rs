@@ -2,6 +2,7 @@
 
 mod assets;
 mod audio;
+mod boss_cutscene;
 mod bosses;
 mod cutscene;
 mod doodads;
@@ -27,12 +28,16 @@ use bevy::{
     prelude::*,
     render::render_resource::{TextureFormat, TextureUsages},
     render::view::screenshot::{Screenshot, save_to_disk},
+    sprite_render::Material2dPlugin,
     window::PrimaryWindow,
 };
 
 use assets::bro_defs;
 use assets::{HudSprites, L1Background, L1TerrainSprites, PlayerSprites, local_assets_dir};
 use audio::{MusicState, Sfx, SoundBank, play_sfx, update_music};
+use boss_cutscene::{
+    BossCard, EvilFlagMaterial, no_boss_card, start_boss_cutscene, update_boss_cutscene,
+};
 use bosses::{
     InteractiveSprites, PilotedMech, spawn_interactive_and_bosses,
     update_elevators_alarms_and_turrets, update_pilotable_mechs,
@@ -56,7 +61,9 @@ use extraction::{
 };
 use final_bosses::{FinalBossSprites, spawn_final_bosses, update_final_bosses};
 use flow::{MissionFail, ScreenFlash, restart_level, update_mission_fail, update_screen_flash};
-use hud::{spawn_hud, update_hud_avatar, update_hud_pips, update_hud_rescue_indicator};
+use hud::{
+    spawn_hud, update_hud_avatar, update_hud_pips, update_hud_rescue_indicator, update_letterbox,
+};
 use input::{PlayerInput, read_player_input};
 use intro::{GoClips, spawn_intro_for_level, update_heli_and_portal_intro, update_intro};
 use level::{CampaignState, initial_campaign_state, load_mission_level};
@@ -84,7 +91,7 @@ use terrain::{
     TerrainHealth, rebuild_terrain, spawn_terrain, update_block_collapse, update_bridge_collapse,
     update_falling_slabs,
 };
-use triggers::{TriggerRuntime, update_triggers};
+use triggers::{TriggerRuntime, hold_players_still, update_triggers};
 use vfx::{
     CameraShake, DistortionUniform, DistortionWaves, HitStop, VfxEvent, VfxSprites, spawn_vfx,
     update_biome_ambience, update_distortion_waves, update_hitstop, update_swaying_foliage,
@@ -118,6 +125,7 @@ fn main() {
                 .set(ImagePlugin::default_nearest()),
         )
         .add_plugins(FullscreenMaterialPlugin::<DistortionUniform>::default())
+        .add_plugins(Material2dPlugin::<EvilFlagMaterial>::default())
         .init_resource::<PlayerInput>()
         .init_resource::<terrain::OneWayPlatforms>()
         .init_resource::<BarrelPushState>()
@@ -127,6 +135,7 @@ fn main() {
         .init_resource::<MenuState>()
         .init_resource::<MissionStats>()
         .init_resource::<TriggerRuntime>()
+        .init_resource::<BossCard>()
         .insert_resource(initial_campaign_state())
         .insert_resource(initial_game_screen())
         .add_message::<Explosion>()
@@ -148,8 +157,11 @@ fn main() {
                         read_player_input,
                         cycle_bro,
                         update_rescue,
+                        start_boss_cutscene,
+                        update_boss_cutscene,
                         start_cutscene,
-                        update_cutscene,
+                        update_cutscene.run_if(no_boss_card),
+                        hold_players_still,
                         apply_bro_switch,
                         update_intro,
                         update_heli_and_portal_intro,
@@ -167,6 +179,7 @@ fn main() {
                         update_hud_pips,
                         update_hud_avatar,
                         update_hud_rescue_indicator,
+                        update_letterbox,
                         update_brochete_machetes,
                         resolve_doodad_hits,
                         update_checkpoints,
@@ -212,7 +225,7 @@ fn main() {
                     (
                         debug_kill_player,
                         debug_demo_blast,
-                        update_player_life,
+                        update_player_life.run_if(no_boss_card),
                         debug_trigger_extraction,
                         update_extraction,
                         animate_victory_overlay,

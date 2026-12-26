@@ -295,11 +295,14 @@ pub fn update_distortion_waves(
     mut waves: ResMut<DistortionWaves>,
     mut cam_q: Query<(&Camera, &Transform, &mut DistortionUniform), With<ParallaxCamera>>,
 ) {
-    let dt = if cutscene.is_some_and(|c| c.active) {
-        0.0
-    } else {
-        time.delta_secs().clamp(0.0, 0.05)
-    };
+    if cutscene.is_some_and(|c| c.active) {
+        // The pass is fullscreen and would warp the picture of the cutscene.
+        for (_, _, mut uniform) in &mut cam_q {
+            uniform.waves = [Vec4::ZERO; 4];
+        }
+        return;
+    }
+    let dt = time.delta_secs().clamp(0.0, 0.05);
     let t = (dt * 0.5).clamp(0.0, 0.033);
     for w in &mut waves.waves {
         w.size += w.grow_rate * t;
@@ -3493,6 +3496,19 @@ mod tests {
             app.world().get::<DistortionUniform>(cam).unwrap().waves[0].w > 0.025,
             "Quick Distortion Wobble remains clearly visible past 0.35s"
         );
+
+        // A cutscene covers the level: its picture must not be warped, and the
+        // wave goes on afterwards.
+        let strength = |app: &App| app.world().get::<DistortionUniform>(cam).unwrap().waves[0].w;
+        app.insert_resource(CutsceneState {
+            active: true,
+            ..default()
+        });
+        app.update();
+        assert_eq!(strength(&app), 0.0);
+        app.world_mut().resource_mut::<CutsceneState>().active = false;
+        app.update();
+        assert!(strength(&app) > 0.0);
 
         // After ~0.95s total the wave finishes and clears the uniform slot cleanly.
         for _ in 0..14 {

@@ -29,6 +29,7 @@ extract-assets: ## Extract sprites, audio WAVs & WM_Intro levels locally from /A
 	uv run --with UnityPy --with Pillow python3 scripts/extract_bro_defs.py
 	uv run --with UnityPy --with Pillow python3 scripts/extract_audio_bank.py
 	uv run --with UnityPy --with Pillow python3 scripts/extract_terrain_prefabs.py
+	uv run --with UnityPy --with Pillow --with numpy python3 scripts/extract_boss_cutscenes.py
 
 dev: ## Run the game in debug mode
 	cargo run --locked
