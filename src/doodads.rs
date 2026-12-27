@@ -160,6 +160,12 @@ pub struct DoodadSprites {
     pub saw_blade_broken: Handle<Image>,
     pub beehive: Handle<Image>,
     pub beehive_rope: Handle<Image>,
+    pub motorbike: Handle<Image>,
+    pub drill_carrier: Handle<Image>,
+    pub drill_top: Handle<Image>,
+    pub drill_top_bloody: Handle<Image>,
+    pub blimp: Handle<Image>,
+    pub blimp_balloon: Handle<Image>,
     pub soul_turret: Handle<Image>,
     pub soul_turret_motor: Handle<Image>,
     pub soul_turret_wall: Handle<Image>,
@@ -272,6 +278,12 @@ impl DoodadSprites {
             saw_blade_broken: load("biomes/interactive/saw_blade_broken.rgba", images),
             beehive: load("biomes/interactive/beehive.rgba", images),
             beehive_rope: load("biomes/interactive/beehive_rope.rgba", images),
+            motorbike: load("biomes/interactive/motorbike.rgba", images),
+            drill_carrier: load("biomes/interactive/drill_carrier.rgba", images),
+            drill_top: load("biomes/interactive/drill_top.rgba", images),
+            drill_top_bloody: load("biomes/interactive/drill_top_bloody.rgba", images),
+            blimp: load("biomes/interactive/blimp.rgba", images),
+            blimp_balloon: load("biomes/interactive/blimp_balloon.rgba", images),
             soul_turret: load("biomes/interactive/soul_turret.rgba", images),
             soul_turret_motor: load("biomes/interactive/soul_turret_motor.rgba", images),
             soul_turret_wall: load("biomes/interactive/soul_turret_wall.rgba", images),
@@ -1720,6 +1732,24 @@ pub fn spawn_mook_entity(
     )
 }
 
+/// The canopy over an enemy.
+pub(crate) fn spawn_parachute(
+    commands: &mut Commands,
+    sprites: &DoodadSprites,
+    owner: Entity,
+    at: &Transform,
+) -> Entity {
+    let sprite = Sprite {
+        image: sprites.mook_parachute.clone(),
+        rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+        custom_size: Some(Vec2::splat(32.0)),
+        ..default()
+    };
+    let at = Transform::from_translation(at.translation + Vec3::new(0.0, 20.0, -0.002));
+    let canopy = (sprite, at, MookParachute { owner });
+    commands.spawn(canopy).id()
+}
+
 /// Spawns a Mook with an explicit initial velocity (used by `TankMookLauncher`).
 pub fn spawn_mook_with_vel(
     commands: &mut Commands,
@@ -1778,20 +1808,8 @@ pub fn spawn_mook_with_vel(
             MookGun,
         ))
         .id();
-    let para_entity = parachute.then(|| {
-        commands
-            .spawn((
-                Sprite {
-                    image: sprites.mook_parachute.clone(),
-                    rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
-                    custom_size: Some(Vec2::splat(32.0)),
-                    ..default()
-                },
-                Transform::from_xyz(feet.x, feet.y + offset_y + 20.0, z_body - 0.002),
-                MookParachute { owner: body },
-            ))
-            .id()
-    });
+    let at = Transform::from_xyz(feet.x, feet.y + offset_y, z_body);
+    let para_entity = parachute.then(|| spawn_parachute(commands, sprites, body, &at));
     let mook = Mook {
         vel,
         facing: if vel.x.abs() > 1.0 {
@@ -4698,6 +4716,8 @@ pub struct ThrownMook {
     tumbles: bool,
     /// `tumbling` instead of a somersault: the leap of a bomber.
     rolls: bool,
+    /// A common jump, off a motorbike (`ForceJumpOutOfBike`).
+    leaps: bool,
     /// `frontSomersaulting`: a bomber out of the portal of a warlock.
     forwards: bool,
     /// Time in which he leaves the next one of his red traces, and their number.
@@ -4716,6 +4736,7 @@ impl ThrownMook {
         Self {
             tumbles: vel.y > 200.0,
             rolls: false,
+            leaps: false,
             forwards: false,
             trace: (0.0, 0),
             fallen: None,
@@ -4751,6 +4772,20 @@ impl ThrownMook {
         }
     }
 
+    /// `Mook.ForceJumpOutOfBike`.
+    pub fn leaping() -> Self {
+        Self {
+            leaps: true,
+            catches_bullets: false,
+            ..Self::new(Vec2::ZERO)
+        }
+    }
+
+    /// `fallDeathThreshold`.
+    fn deadly_speed(&self) -> f32 {
+        if self.leaps { 430.0 } else { DEADLY_FALL_SPEED }
+    }
+
     fn cell(&self, kind: MookKind, mook: &Mook) -> (usize, usize) {
         let step = |time: f32| (time / FALLEN_FRAME_TIME) as usize;
         match self.fallen {
@@ -4760,6 +4795,7 @@ impl ThrownMook {
             },
             Some(time) if time < LYING_TIME => (20 + step(time).min(5), 3),
             Some(time) => (25 + step(time - LYING_TIME).min(6), 3),
+            None if self.leaps => kind.jump_cell(mook.vel, mook.frame),
             None if self.rolls => (21 + (mook.frame.max(0) % 10) as usize, 1),
             None if self.tumbles => {
                 let (col, count, row) = match kind {
@@ -4777,6 +4813,10 @@ impl ThrownMook {
     /// `Mook.Land`. False if he goes on at once.
     fn land(&mut self, kind: MookKind, mook: &mut Mook, fall_speed: f32) -> bool {
         let speed = mook.vel.x.abs();
+        if self.leaps {
+            mook.vel = Vec2::ZERO;
+            return false;
+        }
         if kind == MookKind::UndeadBomber && fall_speed > 210.0 {
             // `isBouncy`.
             mook.vel = Vec2::new(mook.vel.x * 0.9, 50.0 + fall_speed * 0.3);
@@ -4949,7 +4989,7 @@ pub fn update_thrown_mooks(
                 blow_up(&mut commands, feet);
                 continue;
             }
-            if vel.y < -DEADLY_FALL_SPEED && ex.kind != MookKind::Skinless {
+            if vel.y < -thrown.deadly_speed() && ex.kind != MookKind::Skinless {
                 // `Mook.FallDamage`. Who survives it bounces no more.
                 mook.vel.x = 0.0;
                 batter_mook(
@@ -4971,7 +5011,7 @@ pub fn update_thrown_mooks(
                 ex.fall_start_y = feet.y;
                 commands.entity(entity).remove::<ThrownMook>();
             }
-            if thrown.fallen.is_none() {
+            if thrown.fallen.is_none() && !thrown.leaps {
                 emit_sfx(&mut fb.sfx, Sfx::BodyFall);
             }
         } else if mook.vel.x != 0.0 {
@@ -5015,7 +5055,8 @@ pub fn update_thrown_mooks(
         let vel = mook.vel;
         let (speed, side) = (vel.x.abs(), vel.x.signum());
         let hits = speed > 200.0 || vel.y < -300.0;
-        if thrown.fallen.is_some() || thrown.rolls || !mook.alive || !hits && speed <= 150.0 {
+        let is_harmless = thrown.fallen.is_some() || thrown.rolls || thrown.leaps;
+        if is_harmless || !mook.alive || !hits && speed <= 150.0 {
             continue;
         }
         let point = feet + Vec2::new(-3.0 * side, 2.0);

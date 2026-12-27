@@ -133,6 +133,12 @@ pub(crate) fn ring_at_wall(from: Vec2, hit: Vec2, (tx, ty): (usize, usize)) -> V
     }
 }
 
+/// Half the size of a shot that meets a block.
+pub fn shot_half(def: &bro_defs::ProjectileDef) -> Vec2 {
+    let width = if def.wide { 1.6 } else { 1.0 };
+    BULLET_HALF * Vec2::new(width, 1.0) * (def.size / 8.0)
+}
+
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_bullets(
     mut commands: Commands,
@@ -641,10 +647,7 @@ pub fn update_bullets(
             };
             transform.rotation = Quat::from_rotation_z(ang);
         }
-        let half = Vec2::new(
-            BULLET_HALF.x * (def.size / 8.0) * if def.wide { 1.6 } else { 1.0 },
-            BULLET_HALF.y * (def.size / 8.0),
-        );
+        let half = shot_half(&def);
         let bouncy = def.gravity > 0.0 && (def.bounce_x > 0.0 || def.bounce_y > 0.0);
         let mut hit_wall = false;
         let mut wall_hit_pos: Option<Vec2> = None;

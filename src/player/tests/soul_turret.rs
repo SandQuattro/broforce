@@ -182,6 +182,30 @@ fn a_broken_battery_blows_up_the_launcher() {
     assert_eq!(turret_of(&mut app).height, 32.0);
 }
 
+/// A bullet has a size, and its end must not touch the block first.
+#[test]
+fn every_bullet_strikes_the_battery() {
+    for step in 0..5 {
+        let mut app = battery(LEFT, None);
+        wait(&mut app, 2.0);
+        let shot = Bullet {
+            vel: Vec2::new(300.0, 0.0),
+            life: 1.0,
+            anim_time: 0.0,
+            def: bro_defs::ProjectileDef {
+                damage: 25,
+                ..bro_defs::BROS[0].projectile
+            },
+            pierce_left: 1,
+            hit_cooldown: 0.0,
+        };
+        let at = Transform::from_xyz(110.0 + step as f32, BATTERY.y, 0.0);
+        app.world_mut().spawn((shot, Sprite::default(), at));
+        wait(&mut app, 0.25);
+        assert_eq!(count(&mut app, Piece::Bottom), (0, 3), "{step}");
+    }
+}
+
 #[test]
 fn the_ruins_fall_apart_together() {
     let mut app = battery(LEFT, Some(6));

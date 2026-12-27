@@ -1,11 +1,10 @@
 //! Trucks that bring troopers (`MookTruck`, `MookTruckPolyAI`). Some stand on a
 //! level from its start, the others come with a `SpawnMooks` event.
 
-use bevy::audio::Volume;
 use bevy::prelude::*;
 
 use crate::assets::bro_audio;
-use crate::audio::{Sfx, SoundBank, emit_sfx};
+use crate::audio::{Sfx, emit_sfx};
 use crate::blows::Shell;
 use crate::boss_strikes::Bulk;
 use crate::doodads::{
@@ -16,9 +15,8 @@ use crate::hanging::cell_of;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::bros::damage_single_cell;
 use crate::player::{Explosion, Player, PlayerFeedback};
-use crate::save::GameSettings;
 use crate::terrain::{TerrainGrid, move_and_collide};
-use crate::triggers::view_half;
+use crate::vehicles::{Engine, GRAVITY, Lookout, is_near};
 
 pub const Z_TRUCK: f32 = Z_ENEMY - 1.5;
 const HEALTH: i32 = 20;
@@ -40,17 +38,11 @@ const WALL_RAYS: [(f32, bool); 2] = [(22.0, false), (8.0, true)];
 const CRUSH_DAMAGE: i32 = 5;
 
 const SPEED: f32 = 80.0;
-const GRAVITY: f32 = 800.0;
 const MAX_FALL: f32 = -380.0;
 /// `CheckNearbyBlocks`, in columns.
 const LONGEST_ROAD: i32 = 15;
-/// `DoIdleThink`: it waits before and after every look around.
-const FIRST_LOOK: f32 = 0.4;
-const LOOK_PAUSE: f32 = 0.8;
-/// How far beyond the picture a waiting truck thinks (`PolymorphicAI.Update`),
-/// from where it sets out (`LookForEnemy`), and where it freezes on the way
-/// (`DisableWhenOffCamera`).
-const THINK_MARGIN: Vec2 = Vec2::splat(128.0);
+/// How far beyond the picture it sets out (`LookForEnemy`), and freezes on the
+/// way (`DisableWhenOffCamera`).
 const START_MARGIN: Vec2 = Vec2::new(128.0, 24.0);
 const ACTIVE_MARGIN: Vec2 = Vec2::new(160.0, 128.0);
 /// `sightRangeX` and `sightRangeY`.
@@ -64,15 +56,18 @@ const TROOPERS: u32 = 7;
 const TROOPER_PAUSE: f32 = 0.6;
 const TAILGATE: Vec2 = Vec2::new(28.0, 32.0);
 
-/// `AudioSource` of the engine: its volume, and the distances at which it
-/// begins to fade and is silent.
-const ENGINE_VOLUME: f32 = 0.604;
-const ENGINE_NEAR: f32 = 50.0;
-const ENGINE_FAR: f32 = 180.0;
+const ENGINE: Engine = Engine {
+    clip: bro_audio::WORLD_TRUCK_ENGINE[0],
+    volume: 0.604,
+    pitch: 1.0,
+    near: 50.0,
+    far: 180.0,
+    runs: false,
+};
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 enum Order {
-    Wait,
+    Wait(Lookout),
     /// To the end of the road. How long it has been in the same column.
     Drive {
         column: i32,
@@ -85,12 +80,13 @@ enum Order {
 }
 
 #[derive(Component, Debug, Clone)]
+#[require(Engine = ENGINE)]
 pub struct MookTruck {
     pub hp: i32,
     pub dead: bool,
     pub vel: Vec2,
     order: Order,
-    /// Time up to the next look around, or to the next trooper.
+    /// Time up to the next trooper.
     delay: f32,
     /// Found at the first moment, like the original does.
     road_end: Option<f32>,
@@ -105,8 +101,8 @@ impl Default for MookTruck {
             hp: HEALTH,
             dead: false,
             vel: Vec2::ZERO,
-            order: Order::Wait,
-            delay: FIRST_LOOK,
+            order: Order::Wait(Lookout::default()),
+            delay: TROOPER_PAUSE,
             road_end: None,
             is_grounded: true,
             thrown_out: 0,
@@ -129,26 +125,17 @@ impl MookTruck {
         view: &Transform,
         dt: f32,
     ) -> bool {
-        let is_near = |at: Vec2, margin: Vec2| {
-            let away = (at - view.translation.truncate()).abs();
-            away.cmple(view_half(view) + margin).all()
-        };
         self.vel.x = 0.0;
         match &mut self.order {
-            Order::Wait if is_near(feet, THINK_MARGIN) => {
-                self.delay -= dt;
-                if self.delay <= 0.0 {
-                    self.delay += LOOK_PAUSE;
-                    if is_near(feet + Vec2::new(0.0, 16.0), START_MARGIN) {
-                        self.delay = TROOPER_PAUSE;
-                        self.order = Order::Drive {
-                            column: cell_of(feet.x),
-                            stuck: 0.0,
-                        };
-                    }
+            Order::Wait(lookout) => {
+                if lookout.sets_out(feet, view, START_MARGIN, dt) {
+                    self.order = Order::Drive {
+                        column: cell_of(feet.x),
+                        stuck: 0.0,
+                    };
                 }
             }
-            Order::Drive { column, stuck } if is_near(feet, ACTIVE_MARGIN) => {
+            Order::Drive { column, stuck } if is_near(view, feet, ACTIVE_MARGIN) => {
                 *stuck += dt;
                 if *column != cell_of(feet.x) {
                     (*column, *stuck) = (cell_of(feet.x), 0.0);
@@ -166,7 +153,7 @@ impl MookTruck {
             Order::Unload { .. }
                 if self.is_grounded
                     && self.thrown_out < TROOPERS
-                    && is_near(feet, ACTIVE_MARGIN) =>
+                    && is_near(view, feet, ACTIVE_MARGIN) =>
             {
                 self.delay -= dt;
                 if self.delay < 0.0 {
@@ -250,13 +237,13 @@ pub fn drive_trucks(
     hero: HeroPlace,
     cameras: Query<&Transform, (With<ParallaxCamera>, Without<MookTruck>)>,
     mut fb: PlayerFeedback,
-    mut trucks: Query<(&mut MookTruck, &mut Transform, &mut Sprite), Without<Player>>,
+    mut trucks: Query<(&mut MookTruck, &mut Engine, &mut Transform, &mut Sprite), Without<Player>>,
 ) {
     let Some(dt) = enemy_step(&fb, &time) else {
         return;
     };
     let hero = hero.feet();
-    for (mut truck, mut tf, mut sprite) in &mut trucks {
+    for (mut truck, mut engine, mut tf, mut sprite) in &mut trucks {
         let mut feet = MookTruck::feet(&tf);
         let road_end = *truck.road_end.get_or_insert_with(|| road_end(&grid, feet));
         if !truck.dead && truck.hp <= 0 {
@@ -326,48 +313,7 @@ pub fn drive_trucks(
         }
         (tf.translation.x, tf.translation.y) = (moved + SPRITE_OFFSET).into();
         truck.roll_time += dt;
+        engine.runs = truck.vel.x != 0.0;
         sprite.rect = Some(frame_rect(truck.cell()));
-    }
-}
-
-/// `Tank.PlayRollingClip`.
-#[allow(clippy::type_complexity)]
-pub fn sound_engines(
-    mut commands: Commands,
-    bank: Option<Res<SoundBank>>,
-    settings: Option<Res<GameSettings>>,
-    cameras: Query<&Transform, With<ParallaxCamera>>,
-    mut trucks: Query<(
-        Entity,
-        &MookTruck,
-        &Transform,
-        Has<AudioPlayer>,
-        Option<&mut AudioSink>,
-    )>,
-) {
-    let (Some(bank), Ok(camera)) = (bank, cameras.single()) else {
-        return;
-    };
-    let scale = settings.map_or(1.0, |settings| settings.volume_scale());
-    for (entity, truck, tf, sounds, sink) in &mut trucks {
-        if truck.vel.x == 0.0 {
-            if sounds {
-                let mut truck = commands.entity(entity);
-                truck.remove::<(AudioPlayer, PlaybackSettings, AudioSink)>();
-            }
-            continue;
-        }
-        let far = (tf.translation - camera.translation).truncate().length();
-        let near = 1.0 - ((far - ENGINE_NEAR) / (ENGINE_FAR - ENGINE_NEAR)).clamp(0.0, 1.0);
-        let volume = Volume::Linear(ENGINE_VOLUME * near * scale);
-        if let Some(mut sink) = sink {
-            sink.set_volume(volume);
-        } else if !sounds {
-            let clip = bank.bank[usize::from(bro_audio::WORLD_TRUCK_ENGINE[0])].clone();
-            let settings = PlaybackSettings::LOOP.with_volume(volume);
-            commands
-                .entity(entity)
-                .insert((AudioPlayer::new(clip), settings));
-        }
     }
 }

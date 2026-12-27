@@ -7,7 +7,10 @@ use bevy::prelude::*;
 
 use crate::doodads::EnemyBullet;
 use crate::flame_worm::enemy_step;
-use crate::player::{Bullet, Explosion, PlayerFeedback, StrikeBox, end_shot};
+use crate::player::{Bullet, Explosion, PlayerFeedback, StrikeBox, end_shot, shot_half};
+
+/// Half the size of a shot of an enemy that meets a block.
+const ENEMY_SHOT_HALF: Vec2 = Vec2::splat(3.0);
 
 /// The collider of a thing: a box with round corners. Without a `half` it is a
 /// circle.
@@ -45,51 +48,84 @@ pub struct Blows<'w, 's> {
     enemy_shots: Query<'w, 's, (Entity, &'static EnemyBullet, &'static Transform)>,
 }
 
+/// What the shells belong to.
+#[derive(Clone, Copy, PartialEq)]
+enum Layer {
+    /// Any shot ends there.
+    Ground,
+    /// The shots of the enemies pass, and those of the hero end there.
+    Unit,
+    /// The shots of the hero fly on, and those of the enemies do nothing.
+    Doodad,
+}
+
+fn without_places(struck: Vec<(usize, i32, Vec2)>) -> Vec<(usize, i32)> {
+    let hits = struck.into_iter();
+    hits.map(|(i, damage, _)| (i, damage)).collect()
+}
+
 impl Blows<'_, '_> {
     /// The index of every struck thing with the damage. A shot strikes the first
     /// one in its way and ends there.
     pub fn at(&mut self, shells: &[Shell]) -> Vec<(usize, i32)> {
-        self.strike(shells, true)
+        without_places(self.strike(shells, Layer::Ground))
     }
 
-    /// The same for a `Doodad` that is not `isImpenetrable`: the shots of the
-    /// hero fly on, and those of the enemies do nothing.
+    /// The same with the places of the blows.
+    pub fn places(&mut self, shells: &[Shell]) -> Vec<(usize, i32, Vec2)> {
+        self.strike(shells, Layer::Ground)
+    }
+
+    /// The same for an enemy, whom his friends do not hurt.
+    pub fn at_enemy(&mut self, shells: &[Shell]) -> Vec<(usize, i32)> {
+        without_places(self.strike(shells, Layer::Unit))
+    }
+
+    /// The same for a `Doodad` that is not `isImpenetrable`.
     pub fn through(&mut self, shells: &[Shell]) -> Vec<(usize, i32)> {
-        self.strike(shells, false)
+        without_places(self.strike(shells, Layer::Doodad))
     }
 
-    fn strike(&mut self, shells: &[Shell], is_solid: bool) -> Vec<(usize, i32)> {
+    fn strike(&mut self, shells: &[Shell], layer: Layer) -> Vec<(usize, i32, Vec2)> {
         let Some(dt) = enemy_step(&self.fb, &self.time) else {
             return vec![];
         };
         let mut struck = vec![];
-        let first = |from: Vec2, way: Vec2| {
+        let first = |from: Vec2, way: Vec2, reach: Vec2| {
             let steps = (way.length() / 4.0).ceil().max(1.0);
             (0..=steps as usize).find_map(|i| {
                 let at = from + way * (i as f32 / steps);
-                let hit = |shell: &Shell| shell.touches(at, Vec2::ZERO);
-                shells.iter().position(hit)
+                let hit = |shell: &Shell| shell.touches(at, reach);
+                shells.iter().position(hit).map(|i| (i, at))
             })
         };
         for (shot, bullet, tf, strike) in &self.shots {
             let from = tf.translation.truncate();
             let damage = bullet.def.damage.max(1);
+            // The cells of a thing would end the shot at its edge.
+            let reach = match layer {
+                Layer::Ground => shot_half(&bullet.def),
+                Layer::Unit | Layer::Doodad => Vec2::ZERO,
+            };
             if let Some(strike) = strike {
                 let all = shells.iter().enumerate();
                 let near = all.filter(|(_, shell)| shell.touches(from, strike.half));
-                struck.extend(near.map(|(i, _)| (i, damage)));
-            } else if let Some(i) = first(from, bullet.vel * dt) {
-                struck.push((i, damage));
-                if !is_solid {
+                struck.extend(near.map(|(i, _)| (i, damage, from)));
+            } else if let Some((i, at)) = first(from, bullet.vel * dt, reach) {
+                struck.push((i, damage, at));
+                if layer == Layer::Doodad {
                     continue;
                 }
                 let (sfx, vfx) = (&mut self.fb.sfx, &mut self.fb.vfx);
                 end_shot(&mut self.commands, sfx, vfx, shot, &bullet.def, from);
             }
         }
-        for (shot, bullet, tf) in self.enemy_shots.iter().filter(|_| is_solid) {
-            if let Some(i) = first(tf.translation.truncate(), bullet.vel * dt) {
-                struck.push((i, 1));
+        let enemy_shots = self.enemy_shots.iter();
+        for (shot, bullet, tf) in enemy_shots.filter(|_| layer == Layer::Ground) {
+            if let Some((i, at)) =
+                first(tf.translation.truncate(), bullet.vel * dt, ENEMY_SHOT_HALF)
+            {
+                struck.push((i, 1, at));
                 self.commands.entity(shot).try_despawn();
             }
         }
@@ -99,7 +135,7 @@ impl Blows<'_, '_> {
             for (i, shell) in shells.iter().enumerate() {
                 let round = shell.round + blast.radius * 0.5;
                 if (Shell { round, ..*shell }).touches(blast.pos, Vec2::ZERO) {
-                    struck.push((i, blast.damage));
+                    struck.push((i, blast.damage, blast.pos));
                 }
             }
         }

@@ -9,12 +9,12 @@ use crate::enemies::update_vehicles_and_bosses;
 use crate::parallax::ParallaxCamera;
 use crate::trucks::{MookTruck, drive_trucks, spawn_truck};
 
-const FLOOR: f32 = 8.0;
+pub(super) const FLOOR: f32 = 8.0;
 /// The middle of a road of 60 cells.
 const TRUCK: f32 = 640.0;
 
-/// The hero at `hero`, a truck at [`TRUCK`] and a camera at `camera`.
-fn road(hero: f32, camera: f32) -> (App, Entity) {
+/// A road with the hero at `hero` and a camera at `camera`.
+pub(super) fn empty_road(hero: f32, camera: f32) -> App {
     let mut app = bro_app(0);
     {
         let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
@@ -27,6 +27,16 @@ fn road(hero: f32, camera: f32) -> (App, Entity) {
     let health = TerrainHealth::from_grid(app.world().resource::<TerrainGrid>());
     app.insert_resource(health);
     app.init_resource::<DoodadSprites>();
+    let world = app.world_mut();
+    let mut heroes = world.query_filtered::<&mut Transform, With<Player>>();
+    heroes.single_mut(world).unwrap().translation.x = hero;
+    world.spawn((ParallaxCamera, Transform::from_xyz(camera, 100.0, 0.0)));
+    app
+}
+
+/// The same with a truck at [`TRUCK`].
+fn road(hero: f32, camera: f32) -> (App, Entity) {
+    let mut app = empty_road(hero, camera);
     app.add_systems(
         Update,
         (update_vehicles_and_bosses, drive_trucks)
@@ -34,9 +44,6 @@ fn road(hero: f32, camera: f32) -> (App, Entity) {
             .before(update_bullets),
     );
     let world = app.world_mut();
-    let mut heroes = world.query_filtered::<&mut Transform, With<Player>>();
-    heroes.single_mut(world).unwrap().translation.x = hero;
-    world.spawn((ParallaxCamera, Transform::from_xyz(camera, 100.0, 0.0)));
     let truck = spawn_truck(
         &mut world.commands(),
         &DoodadSprites::default(),
@@ -180,5 +187,38 @@ fn an_alerted_bomber_charges_at_once() {
         assert_eq!(armed, alerted);
         let x = app.world().get::<Transform>(bomber).unwrap().translation.x;
         assert_eq!(x < 370.0, alerted, "{x}");
+    }
+}
+
+/// `Map.PlaceDoodad`.
+#[test]
+fn the_vehicles_of_a_level_are_not_all_trucks() {
+    use super::hanging::set_trap;
+    for variation in [2, 4, 7, 9] {
+        let mut app = empty_road(48.0, 560.0);
+        let vehicle = crate::level::Doodad {
+            x: 40,
+            y: 5,
+            dtype: 7,
+            variation,
+        };
+        set_trap(&mut app, 0, vehicle);
+        let world = app.world_mut();
+        let trucks = world.query::<&MookTruck>().iter(world).count();
+        let mut drills = world.query::<&crate::drill_carrier::DrillCarrier>();
+        let drills: Vec<_> = drills.iter(world).map(|drill| drill.feet).collect();
+        let mut blimps = world.query::<&crate::blimp::Blimp>();
+        let blimps: Vec<_> = blimps.iter(world).map(|blimp| blimp.feet).collect();
+        let mut bikes = world.query::<&crate::motorbike::MotorBike>();
+        let bikes: Vec<_> = bikes.iter(world).map(|bike| bike.feet).collect();
+        let found = (trucks, drills, blimps, bikes);
+        let at = |y: f32| vec![Vec2::new(640.0, y)];
+        let expected = match variation {
+            4 => (0, at(-64.0), vec![], vec![]),
+            7 => (0, vec![], at(80.0), vec![]),
+            9 => (0, vec![], vec![], at(FLOOR)),
+            _ => (1, vec![], vec![], vec![]),
+        };
+        assert_eq!(found, expected, "variation {variation}");
     }
 }

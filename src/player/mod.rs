@@ -187,7 +187,7 @@ pub use specials::{MolotovFire, RemoteControlCar};
 pub(crate) use specials::{emit_missile_hit, emit_panic, warn_of_grenade};
 pub use update::update_player;
 pub use weapons::update_bullets;
-pub(crate) use weapons::{end_shot, ring_at_wall, spawn_primary_shot};
+pub(crate) use weapons::{end_shot, ring_at_wall, shot_half, spawn_primary_shot};
 
 /// Active per-bro timed special forms/modes (`Brominator` T-800 Metal Mode +
 /// minigun spin-up/recoil, `Brobocop` Auto-9 charge-up burst, `Brodator`
