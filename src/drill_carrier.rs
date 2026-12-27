@@ -115,7 +115,7 @@ pub struct DrillCarrier {
     pub feet: Vec2,
     /// `targetY`.
     target: f32,
-    armor: Armor,
+    pub armor: Armor,
     state: State,
     /// Those that it covers while it stands.
     cells: Vec<(i32, i32)>,

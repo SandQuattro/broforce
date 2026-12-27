@@ -1,8 +1,8 @@
 //! Level trigger engine ported from `TriggerManager.cs` / `Trigger.cs`.
 //!
 //! Evaluates `LevelData.triggers` (`Area`, `OnScreen`, `Time`) and executes
-//! delayed `TriggerActionDef` actions (`Collapse`, `Burn`, `Explosion`,
-//! `SpawnMooks`, `Bombardment`, `CameraMove`, `LevelEvent`).
+//! delayed `TriggerActionDef` actions (`Collapse`, `Explosion`, `SpawnMooks`,
+//! `Bombardment`, `CameraMove`, `LevelEvent`).
 
 use std::collections::VecDeque;
 
@@ -12,6 +12,7 @@ use bevy::prelude::*;
 use crate::assets::L1TerrainSprites;
 use crate::audio::{Sfx, emit_sfx};
 use crate::boss_cutscene;
+use crate::brotality::Brotality;
 use crate::cutscene::{CutsceneQueue, CutsceneState};
 use crate::doodads::{
     DoodadSprites, FirePatch, MookKind, spawn_mook_entity, spawn_parachuted_cage,
@@ -29,7 +30,7 @@ use crate::terrain::{
     damage_terrain_cell, schedule_bridge_crumble, schedule_collapse_above,
 };
 use crate::trucks::{Z_TRUCK, spawn_truck};
-use crate::vfx::{VfxEvent, emit_vfx};
+use crate::vfx::{VfxEvent, emit_vfx, next_unit};
 use crate::weather::Weather;
 
 const VIEW_HALF_HEIGHT: f32 = 135.0;
@@ -367,6 +368,26 @@ pub struct TriggerWorld<'w> {
     pub terrain_art: Option<Res<'w, L1TerrainSprites>>,
     pub lives: Option<ResMut<'w, PlayerLives>>,
     pub cues: Option<ResMut<'w, Messages<LevelCue>>>,
+    pub brotality: Option<Res<'w, Brotality>>,
+}
+
+/// `Trigger.PassesBrotalityCheck`: the level of the meter without which the action
+/// is dropped for good.
+fn needed_brotality(action: &TriggerActionDef) -> usize {
+    use TriggerActionDef::{Bombardment, SpawnMooks};
+    match action {
+        Bombardment { .. } => 3,
+        SpawnMooks { truck: true, .. } => 2,
+        SpawnMooks {
+            parachute: true, ..
+        } => 1,
+        SpawnMooks { alert: true, .. } => 2,
+        SpawnMooks {
+            suicide_mooks: 1.., ..
+        } => 2,
+        SpawnMooks { .. } => 1,
+        _ => 0,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -378,6 +399,7 @@ pub fn update_triggers(
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<MissionFail>>,
     mut world: TriggerWorld,
+    mut rng: Local<u32>,
     player_q: Query<(&Transform, Option<&PlayerIntro>), With<Player>>,
     cam_q: Query<&Transform, (With<ParallaxCamera>, Without<Player>)>,
 ) {
@@ -407,27 +429,25 @@ pub fn update_triggers(
         if rt.fired[idx] {
             continue;
         }
-        let min_x = tr.bottom_left.0 as f32 * TILE - TILE * 0.5;
-        let min_y = tr.bottom_left.1 as f32 * TILE - TILE * 0.5;
-        let max_x = tr.upper_right.0 as f32 * TILE + TILE * 0.5;
-        let max_y = tr.upper_right.1 as f32 * TILE + TILE * 0.5;
-
         let triggered = match tr.kind {
-            TriggerKind::Area => player_feet
-                .is_some_and(|p| p.x >= min_x && p.x <= max_x && p.y >= min_y && p.y <= max_y),
+            TriggerKind::Area => player_feet.is_some_and(|feet| {
+                let (min, max) = (tr.bottom_left, tr.upper_right);
+                let (col, row) = hero_cell(feet);
+                (min.0..=max.0).contains(&col) && (min.1..=max.1).contains(&row)
+            }),
             TriggerKind::OnScreen => cam.is_some_and(|cam| {
-                let c = cam.translation;
-                let half = view_half(cam);
-                max_x >= c.x - half.x
-                    && min_x <= c.x + half.x
-                    && max_y >= c.y - half.y
-                    && min_y <= c.y + half.y
+                let (min, max) = (corner(tr.bottom_left), corner(tr.upper_right));
+                let (middle, half) = (cam.translation.truncate(), view_half(cam));
+                min.cmplt(middle + half + Vec2::new(16.0, 32.0)).all()
+                    && max.cmpgt(middle - half - Vec2::new(16.0, 64.0)).all()
             }),
             TriggerKind::Time => rt.elapsed >= tr.bottom_left.0 as f32,
         };
         if triggered {
             rt.fired[idx] = true;
-            for act in &tr.actions {
+            let brotality = world.brotality.as_deref().map_or(0, Brotality::level);
+            let comes = |act: &&_| !tr.needs_brotality || brotality >= needed_brotality(act);
+            for act in tr.actions.iter().filter(comes) {
                 rt.pending.push(PendingTriggerAction {
                     timer: act.delay().max(0.0),
                     action: act.clone(),
@@ -492,14 +512,6 @@ pub fn update_triggers(
                     }
                 }
             }
-            TriggerActionDef::Burn { col, row, .. } => {
-                let pos = Vec2::new(col as f32 * TILE, row as f32 * TILE + TILE * 0.5);
-                commands.spawn((
-                    FirePatch::new(5.5, 2),
-                    Transform::from_xyz(pos.x, pos.y, crate::doodads::Z_DOODAD),
-                ));
-                emit_vfx(&mut world.vfx, VfxEvent::FlamePuff { pos });
-            }
             TriggerActionDef::Explosion {
                 col, row, damage, ..
             } => {
@@ -527,35 +539,22 @@ pub fn update_triggers(
                     continue;
                 };
                 if truck {
-                    let at = Vec2::new(col as f32, row as f32) * TILE;
+                    let at = corner((col, row));
                     if let Some(feet) = cam.and_then(|cam| truck_place(&world.grid, cam, at)) {
                         // The trucks of the level lie below it.
                         spawn_truck(&mut commands, sprites, feet, Z_TRUCK + 0.9);
                     }
                     continue;
                 }
-                let total = (mooks + suicide_mooks).max(1);
-                for k in 0..total {
-                    let kind = if k < mooks {
-                        MookKind::Regular
-                    } else {
-                        MookKind::Suicide
-                    };
-                    let frac = if total > 1 {
-                        (k as f32 / (total - 1) as f32) - 0.5
-                    } else {
-                        0.0
-                    };
-                    let sx = col as f32 * TILE + frac * x_range;
-                    let sy = row as f32 * TILE + (k % 2) as f32 * (y_range * 0.25);
-                    spawn_mook_entity(
-                        &mut commands,
-                        sprites,
-                        Vec2::new(sx, sy),
-                        kind,
-                        parachute,
-                        alert,
-                    );
+                let range = Vec2::new(x_range, y_range);
+                for (kind, count) in [
+                    (MookKind::Regular, mooks),
+                    (MookKind::Suicide, suicide_mooks),
+                ] {
+                    for i in 0..count {
+                        let feet = corner((col, row)) + place_in_row(i, count, range, &mut rng);
+                        spawn_mook_entity(&mut commands, sprites, feet, kind, parachute, alert);
+                    }
                 }
             }
             TriggerActionDef::Bombardment {
@@ -707,6 +706,28 @@ pub fn update_triggers(
     rt.view.advance(dt);
 }
 
+/// `Map.GetBlocksX` and `GetBlocksY`: the lower left corner of a cell.
+fn corner((col, row): (i32, i32)) -> Vec2 {
+    Vec2::new(col as f32, row as f32) * TILE - TILE * 0.5
+}
+
+/// `collumn` and `row` of `TestVanDammeAnim`.
+fn hero_cell(feet: Vec2) -> (i32, i32) {
+    let cell = (feet + Vec2::new(TILE * 0.5, TILE)) / TILE;
+    (cell.x as i32, cell.y as i32)
+}
+
+/// `SpawnMooksAction`: `count` enemies stand evenly over the width of `range`, a
+/// single one at random.
+fn place_in_row(i: u32, count: u32, range: Vec2, rng: &mut u32) -> Vec2 {
+    let across = if count > 1 {
+        (range.x / (count - 1) as f32).trunc() * i as f32
+    } else {
+        range.x * next_unit(rng)
+    };
+    Vec2::new(across, range.y * next_unit(rng)) - range * 0.5
+}
+
 /// `SpawnMooksAction.SpawnTruck`: beyond the right edge of the picture if the
 /// road goes on there, otherwise at its place if nobody sees it.
 fn truck_place(grid: &TerrainGrid, camera: &Transform, at: Vec2) -> Option<Vec2> {
@@ -832,8 +853,7 @@ mod tests {
     use std::time::Duration;
 
     #[test]
-    fn area_trigger_collapses_and_burns_blocks_with_delay() {
-        use std::time::Duration;
+    fn area_trigger_collapses_blocks_with_delay() {
         let mut cells = vec![vec![0u8; 30]; 24];
         cells[18][22] = 4; // bridge block
         cells[18][19] = 1; // dirt block
@@ -852,13 +872,14 @@ mod tests {
                 bottom_left: (17, 16),
                 upper_right: (22, 22),
                 only_once: true,
+                needs_brotality: false,
                 actions: vec![
                     TriggerActionDef::Collapse {
                         delay: 0.0,
                         col: 22,
                         row: 18,
                     },
-                    TriggerActionDef::Burn {
+                    TriggerActionDef::Collapse {
                         delay: 0.2,
                         col: 19,
                         row: 18,
@@ -900,17 +921,58 @@ mod tests {
             "immediate Collapse action destroys bridge cell (22, 18)"
         );
         assert!(app.world().resource::<TerrainDirty>().0);
-
-        // Advance 0.25s -> delayed Burn spawns a FirePatch!
+        let dirt = |app: &App| app.world().resource::<TerrainGrid>().cells[18][19];
+        assert_eq!(dirt(&app), 1, "the delayed action waits");
         for _ in 0..8 {
             app.update();
         }
-        let fires = app
-            .world_mut()
-            .query::<&FirePatch>()
-            .iter(app.world())
-            .count();
-        assert_eq!(fires, 1, "delayed Burn action spawns a FirePatch");
+        assert_eq!(dirt(&app), 0);
+    }
+
+    /// `Trigger.SingleConditionEvaluation`.
+    #[test]
+    fn a_trigger_sees_beyond_the_picture() {
+        let fires = |corner: (i32, i32), far: (i32, i32)| {
+            let mut app = trigger_app(vec![boss_camera(false)]);
+            let mut level = app.world_mut().resource_mut::<LevelData>();
+            let trigger = &mut level.triggers[0];
+            trigger.kind = TriggerKind::OnScreen;
+            (trigger.bottom_left, trigger.upper_right) = (corner, far);
+            app.update();
+            runtime(&app).fired[0]
+        };
+        // The picture: 141..595 by 329..599. The corners are those of the cells.
+        let row = 29;
+        assert!(fires((38, row), (50, row)), "600 < 595 + 16");
+        assert!(!fires((39, row), (50, row)), "616 > 595 + 16");
+        assert!(fires((0, row), (9, row)), "136 > 141 - 16");
+        assert!(!fires((0, row), (8, row)), "120 < 141 - 16");
+        assert!(fires((23, 39), (23, 50)), "616 < 599 + 32");
+        assert!(!fires((23, 40), (23, 50)), "632 > 599 + 32");
+        assert!(fires((23, 0), (23, 18)), "280 > 329 - 64");
+        assert!(!fires((23, 0), (23, 17)), "264 < 329 - 64");
+    }
+
+    /// `character.collumn` and `character.row`.
+    #[test]
+    fn an_area_asks_for_the_cell_of_the_hero() {
+        let fires = |feet: Vec2| {
+            let mut app = trigger_app(vec![boss_camera(false)]);
+            let mut level = app.world_mut().resource_mut::<LevelData>();
+            let trigger = &mut level.triggers[0];
+            trigger.kind = TriggerKind::Area;
+            (trigger.bottom_left, trigger.upper_right) = ((20, 10), (21, 11));
+            let at = feet + Vec2::new(0.0, SPRITE_OFFSET_Y);
+            app.world_mut()
+                .spawn((hero(), Transform::from_translation(at.extend(0.0))));
+            app.update();
+            runtime(&app).fired[0]
+        };
+        assert!(fires(Vec2::new(312.0, 144.0)));
+        assert!(!fires(Vec2::new(311.9, 144.0)));
+        assert!(fires(Vec2::new(343.9, 175.9)));
+        assert!(!fires(Vec2::new(344.0, 175.9)));
+        assert!(!fires(Vec2::new(320.0, 176.0)));
     }
 
     fn hero() -> Player {
@@ -959,6 +1021,7 @@ mod tests {
                 bottom_left: (0, 0),
                 upper_right: (0, 0),
                 only_once: true,
+                needs_brotality: false,
                 actions,
             }],
             ..default()
@@ -1049,6 +1112,115 @@ mod tests {
         app
     }
 
+    /// The feet of those who come from the sky, `(mooks, bombers)`.
+    fn landing(mooks: u32, suicide_mooks: u32, x_range: f32, y_range: f32) -> [Vec<Vec2>; 2] {
+        let mut app = trigger_app(vec![TriggerActionDef::SpawnMooks {
+            delay: 0.0,
+            col: 30,
+            row: 34,
+            mooks,
+            suicide_mooks,
+            parachute: true,
+            x_range,
+            y_range,
+            alert: false,
+            truck: false,
+        }]);
+        app.init_resource::<DoodadSprites>();
+        app.update();
+        let world = app.world_mut();
+        let mut all = world.query::<(&crate::doodads::MookExtra, &Transform)>();
+        [MookKind::Regular, MookKind::Suicide].map(|kind| {
+            let those = all.iter(world).filter(|(ex, _)| ex.kind == kind);
+            let mut feet: Vec<_> = those
+                .map(|(_, tf)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y))
+                .collect();
+            feet.sort_by(|a, b| a.x.total_cmp(&b.x));
+            feet
+        })
+    }
+
+    /// `SpawnMooksAction.Start`.
+    #[test]
+    fn reinforcements_land_side_by_side() {
+        // `Map.GetBlocksX(30)` and `GetBlocksY(34)`.
+        let corner = Vec2::new(472.0, 536.0);
+        let [mooks, bombers] = landing(4, 2, 80.0, 0.0);
+        // `80 / 3` is 26 there.
+        let across = |shifts: &[f32]| -> Vec<Vec2> {
+            let place = |&x: &f32| corner + Vec2::new(x, 0.0);
+            shifts.iter().map(place).collect()
+        };
+        assert_eq!(mooks, across(&[-40.0, -14.0, 12.0, 38.0]));
+        assert_eq!(bombers, across(&[-40.0, 40.0]));
+
+        // The heights and the place of a single one are random.
+        let [mooks, bombers] = landing(3, 1, 48.0, 32.0);
+        assert!(mooks.iter().all(|at| (at.y - corner.y).abs() <= 16.0));
+        assert!(mooks.iter().any(|at| at.y != mooks[0].y));
+        assert_eq!(bombers.len(), 1);
+        assert!((bombers[0].x - corner.x).abs() <= 24.0);
+    }
+
+    /// `Trigger.PassesBrotalityCheck`.
+    #[test]
+    fn reinforcements_come_only_to_a_brutal_hero() {
+        let mooks = |suicide_mooks, parachute, alert, truck| TriggerActionDef::SpawnMooks {
+            delay: 0.0,
+            col: 30,
+            row: 34,
+            mooks: 1,
+            suicide_mooks,
+            parachute,
+            x_range: 0.0,
+            y_range: 0.0,
+            alert,
+            truck,
+        };
+        let levels = [
+            (mooks(0, false, false, false), 1),
+            (mooks(2, true, true, false), 1),
+            (mooks(2, false, false, false), 2),
+            (mooks(0, false, true, false), 2),
+            (mooks(0, true, false, true), 2),
+            (boss_camera(false), 0),
+        ];
+        for (action, level) in levels {
+            assert_eq!(needed_brotality(&action), level, "{action:?}");
+        }
+
+        // Too early is too late: the second chance never comes.
+        let mut app = trigger_app(vec![mooks(0, true, false, false), boss_camera(false)]);
+        app.init_resource::<DoodadSprites>()
+            .init_resource::<Brotality>();
+        app.world_mut().resource_mut::<LevelData>().triggers[0].needs_brotality = true;
+        run(&mut app, 0.1);
+        assert_eq!(runtime(&app).cameras.len(), 1, "the other actions run");
+        app.world_mut().resource_mut::<Brotality>().gain(13.0, 1.0);
+        run(&mut app, 0.1);
+        let count = |app: &mut App| {
+            let world = app.world_mut();
+            world.query::<&crate::doodads::Mook>().iter(world).count()
+        };
+        assert_eq!(count(&mut app), 0);
+        app.world_mut().resource_mut::<TriggerRuntime>().fired[0] = false;
+        run(&mut app, 0.1);
+        assert_eq!(count(&mut app), 1);
+    }
+
+    #[test]
+    fn the_first_levels_have_their_events() {
+        let level = |id: &str| {
+            let path = crate::assets::local_assets_dir().join(format!("levels/{id}.full"));
+            crate::level::parse_level(&std::fs::read_to_string(path).unwrap()).unwrap()
+        };
+        let reinforced = ["level1", "level2b", "level2", "level3b"].map(|id| {
+            let triggers = level(id).triggers;
+            triggers.iter().filter(|t| t.needs_brotality).count()
+        });
+        assert_eq!(reinforced, [0, 2, 3, 7]);
+    }
+
     fn trucks(app: &mut App) -> Vec<Vec2> {
         let world = app.world_mut();
         let mut trucks = world.query_filtered::<&Transform, With<MookTruck>>();
@@ -1069,7 +1241,7 @@ mod tests {
         // A place beyond the picture is as good.
         let mut app = reinforcements(45, true);
         run(&mut app, 0.1);
-        assert_eq!(trucks(&mut app), [Vec2::new(720.0, 360.0)]);
+        assert_eq!(trucks(&mut app), [Vec2::new(712.0, 360.0)]);
 
         // The road is lower at the edge.
         let mut app = reinforcements(30, true);
@@ -1122,6 +1294,7 @@ mod tests {
                 bottom_left: (1, 0),
                 upper_right: (0, 0),
                 only_once: false,
+                needs_brotality: false,
                 actions: vec![boss_camera(false)],
             });
         run(&mut app, 1.5);
@@ -1478,6 +1651,7 @@ mod tests {
             bottom_left: (0, 0),
             upper_right: (0, 0),
             only_once,
+            needs_brotality: false,
             actions: vec![],
         };
         let triggers = [trigger(true), trigger(true), trigger(false)];

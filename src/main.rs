@@ -16,6 +16,7 @@ mod boomer;
 mod boss_cutscene;
 mod boss_strikes;
 mod bosses;
+mod brotality;
 mod corpse_cages;
 mod cross;
 mod cutscene;
@@ -107,6 +108,7 @@ use bosses::{
     update_elevators_alarms_and_turrets, update_pilotable_mechs,
     update_sandworm_and_mammoth_bosses,
 };
+use brotality::{Brotality, run_brotality};
 use corpse_cages::{strike_cages, update_cages};
 use cross::{fly_gulls, update_crosses};
 use cutscene::{CutsceneQueue, CutsceneState, SeenIntros, start_cutscene, update_cutscene};
@@ -250,6 +252,7 @@ fn main() {
         .init_resource::<MenuState>()
         .init_resource::<MissionStats>()
         .init_resource::<TriggerRuntime>()
+        .init_resource::<Brotality>()
         .init_resource::<BossCard>()
         .insert_resource(initial_campaign_state())
         .insert_resource(initial_game_screen())
@@ -453,6 +456,7 @@ fn main() {
                     )
                         .chain(),
                     (
+                        run_brotality,
                         update_triggers,
                         update_falling_slabs,
                         update_falling_blocks,
