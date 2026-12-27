@@ -4,6 +4,7 @@ use super::*;
 
 mod acid;
 mod acrobatics;
+mod alarms;
 mod ammo_boxes;
 mod anderbro_dash;
 mod barrels;
@@ -51,6 +52,7 @@ mod return_zone;
 mod rider;
 mod rings;
 mod saw_blades;
+mod scout;
 mod slime;
 mod soul_turret;
 mod spikes;

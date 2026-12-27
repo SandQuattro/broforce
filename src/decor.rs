@@ -6,9 +6,10 @@ use std::f32::consts::FRAC_PI_2;
 
 use bevy::prelude::*;
 
+use crate::alarms::{ALARM, ON_TOWER, equip_tower};
 use crate::assets::decor_prefabs::{
-    BUSHES, Bits, Body, DecorDef, DecorPiece, EVIL, FENCES, Flip, INDOOR, MOOK_DOORS, OUTDOOR,
-    SCAFFOLDS, SCAFFOLDS_BEHIND, Scaffold, TOWER_LEDGES, TOWERS, TREE_GULLS,
+    ALARM_TOWER, BUSHES, Bits, Body, DecorDef, DecorPiece, EVIL, FENCES, Flip, INDOOR, MOOK_DOORS,
+    OUTDOOR, SCAFFOLDS, SCAFFOLDS_BEHIND, Scaffold, TOWER_LEDGES, TOWERS, TREE_GULLS,
 };
 use crate::assets::hanging_prefabs::Piece;
 use crate::audio::{Sfx, emit_sfx};
@@ -137,10 +138,13 @@ pub fn sheets() -> BTreeSet<&'static str> {
         let parts = [&def.front, &def.behind].into_iter().chain(&def.leaf);
         parts.map(|part| part.sheet).chain(def.ruins)
     });
-    all.chain(doors).collect()
+    all.chain(doors).chain([ALARM_TOWER.sheet]).collect()
 }
 
 fn prefab(d: &Doodad) -> Option<&'static DecorDef> {
+    if d.dtype == ALARM {
+        return (d.variation == ON_TOWER).then_some(&ALARM_TOWER);
+    }
     let (list, random) = prefabs(d.dtype)?;
     let fixed = usize::try_from(d.variation).ok();
     let fixed = fixed.and_then(|variation| list.get(variation));
@@ -307,8 +311,12 @@ pub fn spawn_decor(
             ..default()
         };
         let z = layer(def.depth) + i as f32 * 5e-5;
-        let at = Transform::from_translation((center(cell) + at).extend(z));
-        commands.entity(entity).insert((decor, sprite, at));
+        let image = sprite.image.clone();
+        let place = Transform::from_translation((center(cell) + at).extend(z));
+        commands.entity(entity).insert((decor, sprite, place));
+        if def.sheet == ALARM_TOWER.sheet {
+            equip_tower(commands, sprites, entity, (cell, at), image, z);
+        }
         if let Some(body) = &def.body {
             let middle = Vec2::from(def.cell.at);
             impale(

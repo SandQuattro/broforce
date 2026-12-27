@@ -29,8 +29,40 @@ pub struct Node {
 
 /// Stands for the time limit of the original.
 const MAX_STEPS: usize = 2000;
-/// `PathAgentCapabilities.jumpHeight`, one less for a jump beside a wall.
-const JUMP_HEIGHT: i32 = 3;
+
+/// `PathAgentCapabilities`.
+#[derive(Clone, Copy, Debug)]
+pub struct Skills {
+    /// `jumpHeight`, at most 2 for a jump beside a wall.
+    jump_height: i32,
+    /// `maxDropDistance` of one who does not climb walls. The others drop from
+    /// any height.
+    max_drop: Option<i32>,
+}
+
+impl Skills {
+    pub const VILLAGER: Self = Self {
+        jump_height: 3,
+        max_drop: None,
+    };
+    pub const MOOK: Self = Self {
+        jump_height: 3,
+        max_drop: Some(4),
+    };
+    pub const BOMBER: Self = Self {
+        jump_height: 4,
+        max_drop: Some(5),
+    };
+    pub const SCOUT: Self = Self {
+        jump_height: 4,
+        max_drop: Some(3),
+    };
+
+    /// `canWallClimb`.
+    pub fn climbs_walls(self) -> bool {
+        self.max_drop.is_none()
+    }
+}
 
 /// A cell that the search has reached. The costs are in tenths of a cell.
 struct Reached {
@@ -39,16 +71,17 @@ struct Reached {
     cost: u32,
 }
 
-/// `PathfindingController.FindPath` for one who walks, jumps and climbs ladders
-/// and walls. To the nearest place where he can stand when there is no way.
-pub fn find_path(grid: &TerrainGrid, from: Cell, to: Cell) -> Option<Vec<Node>> {
+/// `PathfindingController.FindPath` for one who walks, jumps and climbs ladders.
+/// To the nearest place where he can stand when there is no way.
+pub fn find_path(grid: &TerrainGrid, from: Cell, to: Cell, skills: Skills) -> Option<Vec<Node>> {
     let solid = |col, row| is_solid(grid, col, row);
     let gap = |cell: Cell| cell.0.abs_diff(to.0) + cell.1.abs_diff(to.1);
+    let climbs = skills.climbs_walls();
     let mode = if solid(from.0, from.1 - 1) {
         Mode::Normal
-    } else if solid(from.0 + 1, from.1) {
+    } else if climbs && solid(from.0 + 1, from.1) {
         Mode::ClimbRight
-    } else if solid(from.0 - 1, from.1) {
+    } else if climbs && solid(from.0 - 1, from.1) {
         Mode::ClimbLeft
     } else {
         Mode::Jump
@@ -73,7 +106,7 @@ pub fn find_path(grid: &TerrainGrid, from: Cell, to: Cell) -> Option<Vec<Node>> 
         if !done.insert(node) {
             continue;
         }
-        for (node, cost) in next_steps(grid, &reached, at) {
+        for (node, cost) in next_steps(grid, &reached, at, skills) {
             let cost = reached[at].cost + cost;
             if done.contains(&node) || best.get(&node).is_some_and(|&known| known <= cost) {
                 continue;
@@ -116,7 +149,12 @@ fn way_to(reached: &[Reached], last: usize) -> Vec<Node> {
 }
 
 /// `GetAccessiblePoints`, with the cost of each step.
-fn next_steps(grid: &TerrainGrid, reached: &[Reached], at: usize) -> Vec<(Node, u32)> {
+fn next_steps(
+    grid: &TerrainGrid,
+    reached: &[Reached],
+    at: usize,
+    skills: Skills,
+) -> Vec<(Node, u32)> {
     let Node {
         cell: (col, row),
         mode,
@@ -136,12 +174,14 @@ fn next_steps(grid: &TerrainGrid, reached: &[Reached], at: usize) -> Vec<(Node, 
             }
         }
         if !ladder(0) {
-            for up in (1..JUMP_HEIGHT).take_while(|&up| !solid(0, up)) {
+            for up in (1..skills.jump_height).take_while(|&up| !solid(0, up)) {
                 go(0, up, Mode::Jump, 20 + 10 * up as u32);
             }
         }
         for (side, _) in sides {
-            let height = JUMP_HEIGHT - i32::from(solid(side, 0));
+            let height = skills
+                .jump_height
+                .min(if solid(side, 0) { 2 } else { i32::MAX });
             let is_free = |&up: &i32| {
                 !solid(side * up, up) && !solid(side * up, up + 1) && !solid(side * (up - 1), up)
             };
@@ -169,7 +209,7 @@ fn next_steps(grid: &TerrainGrid, reached: &[Reached], at: usize) -> Vec<(Node, 
         if !solid(0, 1) {
             go(0, 1, Mode::Normal, 8);
         }
-    } else if is_inside && (mode != Mode::Normal || !solid(0, -1)) {
+    } else if skills.climbs_walls() && is_inside && (mode != Mode::Normal || !solid(0, -1)) {
         for (side, climb) in sides {
             if !solid(side, 0) {
                 continue;
@@ -185,7 +225,11 @@ fn next_steps(grid: &TerrainGrid, reached: &[Reached], at: usize) -> Vec<(Node, 
             }
         }
     }
-    if ladder(-1) || !solid(0, -1) {
+    let may_drop = || {
+        let depth = (1..row).find(|&down| solid(0, -down)).unwrap_or(row);
+        skills.max_drop.is_none_or(|limit| depth < limit)
+    };
+    if ladder(-1) || !solid(0, -1) && may_drop() {
         go(0, -1, Mode::Normal, 10);
     }
     steps
@@ -418,7 +462,16 @@ pub(crate) mod tests {
 
     /// From `a` to `b`.
     fn way(rows: &[&str]) -> Vec<Node> {
-        find_path(&map(rows), spot(rows, 'a'), spot(rows, 'b')).unwrap()
+        way_of(Skills::VILLAGER, rows).unwrap()
+    }
+
+    fn way_of(skills: Skills, rows: &[&str]) -> Option<Vec<Node>> {
+        find_path(&map(rows), spot(rows, 'a'), spot(rows, 'b'), skills)
+    }
+
+    fn arrives(skills: Skills, rows: &[&str]) -> bool {
+        let way = way_of(skills, rows).unwrap_or_default();
+        way.last().is_some_and(|node| node.cell == spot(rows, 'b'))
     }
 
     fn leads_to(rows: &[&str], mark: char) -> Vec<Mode> {
@@ -530,6 +583,46 @@ pub(crate) mod tests {
         );
         let shut_in = ["#####", "##a##", "#####", "b...."];
         let grid = map(&shut_in);
-        assert_eq!(find_path(&grid, (2, 2), (0, 0)), None);
+        assert_eq!(find_path(&grid, (2, 2), (0, 0), Skills::VILLAGER), None);
+    }
+
+    /// `canWallClimb` and `jumpHeight`.
+    #[test]
+    fn a_mook_climbs_no_walls() {
+        let wall = |height: usize| {
+            let mut rows = vec![".........", ".........", ".........", "......b.."];
+            rows.extend(vec!["....#####"; height - 1]);
+            rows.extend([".a..#####", "#########"]);
+            rows
+        };
+        for (skills, highest) in [
+            (Skills::VILLAGER, 9),
+            (Skills::MOOK, 2),
+            (Skills::BOMBER, 3),
+            (Skills::SCOUT, 3),
+        ] {
+            let climbs = (1..10).take_while(|&height| arrives(skills, &wall(height)));
+            assert_eq!(climbs.count(), highest, "{skills:?}");
+        }
+    }
+
+    /// `maxDropDistance`.
+    #[test]
+    fn a_mook_does_not_drop_from_a_height() {
+        let shaft = |height: usize| {
+            let mut rows = vec!["..........", ".a........"];
+            rows.extend(vec!["####.#####"; height - 1]);
+            rows.extend(["####...b..", "##########"]);
+            rows
+        };
+        for (skills, deepest) in [
+            (Skills::VILLAGER, 9),
+            (Skills::MOOK, 2),
+            (Skills::BOMBER, 3),
+            (Skills::SCOUT, 1),
+        ] {
+            let drops = (1..10).take_while(|&height| arrives(skills, &shaft(height)));
+            assert_eq!(drops.count(), deepest, "{skills:?}");
+        }
     }
 }

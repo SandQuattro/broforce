@@ -483,7 +483,7 @@ pub fn spawn_gore(
                 let sheet = bodies.body(Victim {
                     kind,
                     headless,
-                    in_acid: false,
+                    ..default()
                 });
                 butcher.tear(sheet, kind, feet, vel, crushed);
             }

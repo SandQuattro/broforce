@@ -4,6 +4,7 @@ use bevy::ecs::message::MessageCursor;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
+use crate::alarm_wave::AlarmWave;
 use crate::assets::decor_prefabs::Perch;
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{DoodadSprites, EnemyBullet, Z_DOODAD};
@@ -334,6 +335,7 @@ pub fn fly_gulls(
     in_air: Query<(&Transform, Has<StrikeBox>), Or<(With<Bullet>, With<EnemyBullet>)>>,
     crosses: Query<&Cross>,
     trucks: Query<&HeroTruck>,
+    sirens: Query<&AlarmWave, Added<AlarmWave>>,
     mut gulls: Query<
         (Entity, &mut Gull, &mut Transform, &mut Sprite),
         (Without<Bullet>, Without<EnemyBullet>),
@@ -360,6 +362,12 @@ pub fn fly_gulls(
     noises.extend(driving.map(|truck| Noise {
         at: truck.feet + Vec2::new(16.0, 0.0),
         range: 120.0,
+        is_blast: false,
+    }));
+    // `AlarmSystem.Update`.
+    noises.extend(sirens.iter().map(|wave| Noise {
+        at: wave.at,
+        range: 200.0,
         is_blast: false,
     }));
     for (entity, mut gull, mut tf, mut sprite) in &mut gulls {

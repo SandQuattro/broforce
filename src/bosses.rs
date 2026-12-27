@@ -1,7 +1,7 @@
 //! Interactive level gadgets, pilotable `MookMech` (`MookArmouredGuy`), and
 //! iconic campaign bosses (`AlienGiantSandWorm` and `Mook_Tank_Mammoth`).
 //!
-//! Ported from `Elevator.cs`, `AlarmSystem.cs`, `WallOfGuns.cs`,
+//! Ported from `Elevator.cs`, `WallOfGuns.cs`,
 //! `MookArmouredGuy.cs`, `AlienGiantSandWorm.cs`, and `TankMammoth.cs`.
 
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
@@ -17,8 +17,7 @@ use crate::assets::{HudSprites, read_rgba_file, rgba_to_image};
 use crate::audio::{Sfx, emit_sfx};
 use crate::boss_strikes::Bulk;
 use crate::doodads::{
-    DoodadSprites, EnemyBullet, EnemyClock, Mook, MookKind, Z_DOODAD, Z_ENEMY, Z_ENEMY_BULLET,
-    spawn_mook_entity,
+    DoodadSprites, EnemyBullet, EnemyClock, Mook, Z_DOODAD, Z_ENEMY, Z_ENEMY_BULLET,
 };
 use crate::enemies::{BossHpBarFill, BossHpBarRoot, EnemyRocket};
 use crate::extraction::{ExtractionPhase, ExtractionState};
@@ -43,9 +42,6 @@ pub struct InteractiveSprites {
     pub city_elevator: Handle<Image>,
     pub giant_elevator: Handle<Image>,
     pub elevator_wires: Handle<Image>,
-    pub alarm_system: Handle<Image>,
-    pub alarm_tower: Handle<Image>,
-    pub alarm_pulse: Handle<Image>,
     pub wall_of_guns: Handle<Image>,
     pub wall_of_guns_destroyed: Handle<Image>,
     pub sandworm_body: Handle<Image>,
@@ -65,9 +61,6 @@ impl InteractiveSprites {
             city_elevator: opt("biomes/interactive/city_elevator.rgba", images),
             giant_elevator: opt("biomes/interactive/giant_elevator.rgba", images),
             elevator_wires: opt("biomes/interactive/elevator_wires.rgba", images),
-            alarm_system: opt("biomes/interactive/alarm_system.rgba", images),
-            alarm_tower: opt("biomes/interactive/alarm_tower.rgba", images),
-            alarm_pulse: opt("biomes/interactive/alarm_pulse.rgba", images),
             wall_of_guns: opt("biomes/interactive/wall_of_guns.rgba", images),
             wall_of_guns_destroyed: opt("biomes/interactive/wall_of_guns_destroyed.rgba", images),
             sandworm_body: opt("biomes/interactive/sandworm_body.rgba", images),
@@ -93,21 +86,6 @@ pub struct ElevatorEntity {
     pub target_y: f32,
     pub moving: bool,
     pub sprite_offset_y: f32,
-}
-
-#[derive(Component, Debug, Clone)]
-pub struct AlarmEntity {
-    pub hp: i32,
-    pub destroyed: bool,
-    pub alarm_timer: f32,
-    pub para_timer: f32,
-    pub para_spawned: u8,
-}
-
-#[derive(Component, Debug, Clone)]
-pub struct AlarmPulseFx {
-    pub timer: f32,
-    pub life: f32,
 }
 
 #[derive(Component, Debug, Clone)]
@@ -263,7 +241,7 @@ fn spawn_named_boss_bar(
     });
 }
 
-/// Spawns Elevators (`48`), Alarms (`25`), WallOfGuns turrets (`47`),
+/// Spawns Elevators (`48`), WallOfGuns turrets (`47`),
 /// pilotable `MookMech`s (`Mook` var `6`/`22`), `AlienGiantSandWorm` (`44`),
 /// and `MammothTankBoss` (`Miniboss` var `0`).
 pub fn spawn_interactive_and_bosses(
@@ -343,43 +321,6 @@ pub fn spawn_interactive_and_bosses(
                             Transform::from_xyz(0.0, size.y * 0.5 + cable_h * 0.5 - 6.0, -0.05),
                         ));
                     });
-            }
-            // `Alarm` (`dtype == 25`): pulsing red siren calling in paratroopers until destroyed.
-            25 => {
-                let gy = ground_top_at(grid, pos);
-                let tower = d.variation >= 1;
-                let (img, rect, size, off_y) = if tower {
-                    (
-                        sprites.alarm_tower.clone(),
-                        Rect::new(0.0, 0.0, 32.0, 70.0),
-                        Vec2::new(32.0, 70.0),
-                        35.0,
-                    )
-                } else {
-                    (
-                        sprites.alarm_system.clone(),
-                        Rect::new(0.0, 0.0, 32.0, 16.0),
-                        Vec2::new(32.0, 16.0),
-                        8.0,
-                    )
-                };
-                let z = next_z(Z_GADGET + 0.1, &mut seq);
-                commands.spawn((
-                    Sprite {
-                        image: img,
-                        rect: Some(rect),
-                        custom_size: Some(size),
-                        ..default()
-                    },
-                    Transform::from_xyz(pos.x, gy + off_y, z),
-                    AlarmEntity {
-                        hp: 8,
-                        destroyed: false,
-                        alarm_timer: 1.4,
-                        para_timer: 4.5,
-                        para_spawned: 0,
-                    },
-                ));
             }
             // `WallOfGuns` (`dtype == 47`): sliding armored bunker turret.
             47 => {
@@ -537,9 +478,8 @@ pub struct BossIo<'w> {
     pub vfx: Option<ResMut<'w, Messages<VfxEvent>>>,
 }
 
-/// Steps interactive `ElevatorEntity`, `AlarmEntity`, `AlarmPulseFx`, and
-/// `WallOfGunsTurret` systems.
-pub fn update_elevators_alarms_and_turrets(
+/// Steps interactive `ElevatorEntity` and `WallOfGunsTurret` systems.
+pub fn update_elevators_and_turrets(
     mut commands: Commands,
     time: Res<Time>,
     clock: EnemyClock,
@@ -557,10 +497,8 @@ pub fn update_elevators_alarms_and_turrets(
         ),
         (
             Without<ElevatorEntity>,
-            Without<AlarmEntity>,
             Without<WallOfGunsTurret>,
             Without<Bullet>,
-            Without<AlarmPulseFx>,
         ),
     >,
     mut bullets: Query<
@@ -568,25 +506,11 @@ pub fn update_elevators_alarms_and_turrets(
         (
             Without<StrikeBox>,
             Without<ElevatorEntity>,
-            Without<AlarmEntity>,
             Without<WallOfGunsTurret>,
-            Without<AlarmPulseFx>,
         ),
     >,
-    mut elevators: Query<
-        (&mut ElevatorEntity, &mut Transform),
-        (
-            Without<AlarmEntity>,
-            Without<WallOfGunsTurret>,
-            Without<AlarmPulseFx>,
-        ),
-    >,
-    mut alarms: Query<
-        (Entity, &mut AlarmEntity, &Transform),
-        (Without<WallOfGunsTurret>, Without<AlarmPulseFx>),
-    >,
-    mut pulses: Query<(Entity, &mut AlarmPulseFx, &mut Sprite)>,
-    mut turrets: Query<(&mut WallOfGunsTurret, &mut Transform, &mut Sprite), Without<AlarmPulseFx>>,
+    mut elevators: Query<(&mut ElevatorEntity, &mut Transform), Without<WallOfGunsTurret>>,
+    mut turrets: Query<(&mut WallOfGunsTurret, &mut Transform, &mut Sprite)>,
 ) {
     if clock.cutscene.is_some_and(|c| c.active)
         || clock.fail.is_some_and(|f| f.active)
@@ -596,23 +520,6 @@ pub fn update_elevators_alarms_and_turrets(
     }
     let dt = time.delta_secs().clamp(0.0, 0.0334);
     let blasts: Vec<Explosion> = boom_cursor.read(&io.booms).copied().collect();
-
-    // Animate red alarm waves.
-    for (pe, mut pf, mut sp) in &mut pulses {
-        pf.timer += dt;
-        if pf.timer >= pf.life {
-            commands.entity(pe).try_despawn();
-            continue;
-        }
-        let frame = ((pf.timer / pf.life) * 8.0).min(7.0) as usize;
-        sp.rect = Some(Rect::new(
-            frame as f32 * 64.0,
-            0.0,
-            (frame + 1) as f32 * 64.0,
-            64.0,
-        ));
-        sp.color.set_alpha(1.0 - (pf.timer / pf.life));
-    }
 
     // 1) Interactive Elevators (`Elevator.cs`): rideable moving one-way platform!
     let mut hero_feet: Option<Vec2> = None;
@@ -670,19 +577,10 @@ pub fn update_elevators_alarms_and_turrets(
         }
     }
 
-    // 2) Bullets & blasts vs Alarms and WallOfGuns turrets.
+    // 2) Bullets & blasts vs WallOfGuns turrets.
     for (be, mut b, btf) in &mut bullets {
         let bp = btf.translation.truncate();
         let dmg = b.def.damage.max(1);
-        let alarm = alarms.iter_mut().find(|(_, al, atf)| al.is_hit(atf, bp));
-        if let Some((_, mut al, _)) = alarm {
-            al.hurt(dmg);
-            b.pierce_left -= 1;
-            if b.pierce_left <= 0 {
-                end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &b.def, bp);
-                continue;
-            }
-        }
         let turret = turrets.iter_mut().find(|(tur, ttf, _)| tur.is_hit(ttf, bp));
         if let Some((mut tur, ..)) = turret {
             tur.hurt(dmg);
@@ -690,15 +588,6 @@ pub fn update_elevators_alarms_and_turrets(
             if b.pierce_left <= 0 {
                 end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &b.def, bp);
             }
-        }
-    }
-    for (ae, mut al, atf) in &mut alarms {
-        if al.hp <= 0 && !al.destroyed {
-            al.destroyed = true;
-            let pos = atf.translation.truncate();
-            commands.entity(ae).try_despawn();
-            emit_sfx(&mut io.sfx, Sfx::Explosion);
-            emit_vfx(&mut io.vfx, VfxEvent::Explosion { pos, radius: 28.0 });
         }
     }
     for (mut tur, ttf, mut tsp) in &mut turrets {
@@ -714,16 +603,6 @@ pub fn update_elevators_alarms_and_turrets(
     }
 
     for blast in &blasts {
-        for (ae, mut al, atf) in &mut alarms {
-            if !al.destroyed
-                && atf.translation.truncate().distance(blast.pos) <= blast.radius + 16.0
-            {
-                al.destroyed = true;
-                let pos = atf.translation.truncate();
-                commands.entity(ae).try_despawn();
-                emit_vfx(&mut io.vfx, VfxEvent::WoodDebris { pos });
-            }
-        }
         for (mut tur, ttf, mut tsp) in &mut turrets {
             if !tur.destroyed
                 && ttf.translation.truncate().distance(blast.pos) <= blast.radius + 22.0
@@ -740,49 +619,8 @@ pub fn update_elevators_alarms_and_turrets(
         }
     }
 
-    // 3) Alarm pulses & paratrooper call-ins (`AlarmSystem.cs`).
     if let Some(hf) = hero_feet {
-        for (_, mut al, atf) in &mut alarms {
-            if al.destroyed {
-                continue;
-            }
-            let pos = atf.translation.truncate();
-            if pos.distance(hf) > 260.0 {
-                continue;
-            }
-            al.alarm_timer -= dt;
-            if al.alarm_timer <= 0.0 {
-                al.alarm_timer = 3.0;
-                emit_sfx(&mut io.sfx, Sfx::TargetBeep);
-                if let Some(sp) = sprites.as_deref() {
-                    commands.spawn((
-                        Sprite {
-                            image: sp.alarm_pulse.clone(),
-                            rect: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
-                            custom_size: Some(Vec2::splat(64.0)),
-                            ..default()
-                        },
-                        Transform::from_xyz(pos.x, pos.y + 16.0, Z_GADGET + 1.5),
-                        AlarmPulseFx {
-                            timer: 0.0,
-                            life: 0.48,
-                        },
-                    ));
-                }
-            }
-            al.para_timer -= dt;
-            if al.para_timer <= 0.0 && al.para_spawned < 4 {
-                al.para_timer = 9.0;
-                al.para_spawned += 1;
-                if let Some(dsp) = doodad_sprites.as_deref() {
-                    let drop_pos =
-                        Vec2::new(pos.x + (al.para_spawned as f32 - 2.0) * 18.0, pos.y + 140.0);
-                    spawn_mook_entity(&mut commands, dsp, drop_pos, MookKind::Regular, true, true);
-                }
-            }
-        }
-
-        // 4) `WallOfGuns` sliding turrets (`WallOfGuns.cs`).
+        // 3) `WallOfGuns` sliding turrets (`WallOfGuns.cs`).
         for (mut tur, mut ttf, _) in &mut turrets {
             if tur.destroyed {
                 continue;
@@ -1713,7 +1551,7 @@ mod tests {
             Update,
             (
                 |mut t: ResMut<Time>| t.advance_by(Duration::from_secs_f64(1.0 / 60.0)),
-                update_elevators_alarms_and_turrets,
+                update_elevators_and_turrets,
             )
                 .chain(),
         );

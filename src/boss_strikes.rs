@@ -10,8 +10,7 @@ use bevy::prelude::*;
 use crate::audio::{Sfx, emit_sfx};
 use crate::blows::Shell;
 use crate::bosses::{
-    AlarmEntity, AlienSandwormBoss, MammothTankBoss, MechState, MookMech, SandwormPhase,
-    WallOfGunsTurret,
+    AlienSandwormBoss, MammothTankBoss, MechState, MookMech, SandwormPhase, WallOfGunsTurret,
 };
 use crate::enemies::{MookTank, Terrorcopter};
 use crate::final_bosses::{FinalBoss, FinalBossKind};
@@ -68,16 +67,6 @@ impl Bulk for Terrorcopter {
 impl Bulk for MookTank {
     fn shell(&self, center: Vec2) -> Option<Shell> {
         (!self.dead).then(|| plate(center, 30.0, 24.0))
-    }
-
-    fn hp(&mut self) -> &mut i32 {
-        &mut self.hp
-    }
-}
-
-impl Bulk for AlarmEntity {
-    fn shell(&self, center: Vec2) -> Option<Shell> {
-        (!self.destroyed).then(|| plate(center, 18.0, 26.0))
     }
 
     fn hp(&mut self) -> &mut i32 {
@@ -165,7 +154,6 @@ pub fn strike_bulks() -> ScheduleConfigs<ScheduleSystem> {
         strike::<MookTruck>,
         strike::<Terrorcopter>,
         strike::<MookTank>,
-        strike::<AlarmEntity>,
         strike::<WallOfGunsTurret>,
         strike::<MookMech>,
         strike::<AlienSandwormBoss>,

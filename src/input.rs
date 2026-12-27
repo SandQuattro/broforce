@@ -99,12 +99,11 @@ pub fn read_player_input(
             out.special_held = true;
         }
     }
-    if let Some(mode) = std::env::var_os("BF_AUTO_MELEE") {
+    if let Ok(mode) = std::env::var("BF_AUTO_MELEE") {
         out.melee_held |= auto_state.melee_done && mode == "hold";
-    }
-    if std::env::var_os("BF_AUTO_MELEE").is_some() && !auto_state.melee_done {
         auto_state.melee_elapsed += dt;
-        if auto_state.melee_elapsed >= 1.05 {
+        // A number is the time of the press.
+        if !auto_state.melee_done && auto_state.melee_elapsed >= mode.parse().unwrap_or(1.05) {
             auto_state.melee_done = true;
             out.melee_just_pressed = true;
             out.melee_held = true;
