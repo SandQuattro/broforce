@@ -20,7 +20,7 @@ use crate::enemies::spawn_world_hazards_and_bosses;
 use crate::extraction::{ExtractionSprites, ExtractionState};
 use crate::hud::spawn_hud;
 use crate::intro::{GoClips, spawn_intro_for_level};
-use crate::level::{CampaignState, LevelData, load_mission_level};
+use crate::level::{CampaignState, LevelData, RestartPoint, load_mission_level};
 use crate::parallax::{ParallaxCamera, ParallaxXOffset, spawn_background};
 use crate::player::{ActiveBroDef, BroUnlocks, PendingBroSwitch, PlayerLives, spawn_player};
 use crate::vfx::{CameraShake, VfxEvent};
@@ -135,6 +135,7 @@ pub struct RestartAssets<'w> {
 #[derive(SystemParam)]
 pub struct RestartState<'w> {
     pub fail: ResMut<'w, MissionFail>,
+    pub restart_point: ResMut<'w, RestartPoint>,
     pub active: ResMut<'w, ActiveBroDef>,
     pub unlocks: Option<ResMut<'w, BroUnlocks>>,
     pub settings: Option<Res<'w, crate::save::GameSettings>>,
@@ -224,8 +225,15 @@ pub fn restart_level(
         return;
     };
     let root = local_assets_dir();
-    let level = load_mission_level(&root, assets.campaign.index);
+    let mut level = load_mission_level(&root, assets.campaign.index);
     let again = died && level.triggers == assets.level.triggers;
+    // `Map.ClearSuperCheckpointStatus`.
+    if !died {
+        state.restart_point.0 = None;
+    }
+    if let Some(tower) = state.restart_point.0 {
+        level.start_from(tower);
+    }
     assets.triggers.reset(&level.triggers, again);
     *assets.level = level;
     *assets.bg = L1Background::load_for_level(&root, &assets.level, &mut assets.images);

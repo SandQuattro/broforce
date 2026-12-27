@@ -60,6 +60,10 @@ pub enum Sfx {
     SatanLaugh,
     SatanDeath,
     Checkpoint,
+    /// `BF_Checkpoint_Platform`.
+    SuperCheckpoint,
+    /// `PlayYeahSound` at a checkpoint.
+    Cheer,
     Rescue,
     // Per-bro SoundHolder / SoundHolderVoice events
     BroPrimary,
@@ -415,7 +419,8 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::BroMiss => bro.miss,
         Sfx::Melee => bro.melee,
         Sfx::Hurt => bro.death,
-        Sfx::Rescue => bro.yeah,
+        Sfx::Rescue | Sfx::Cheer => bro.yeah,
+        Sfx::SuperCheckpoint => bro_audio::WORLD_SUPER_CHECKPOINT,
         Sfx::Explosion => bro_audio::WORLD_EXPLOSION,
         Sfx::MookDeath => bro_audio::WORLD_MOOK_DEATH,
         Sfx::MookAlert => bro_audio::WORLD_MOOK_ALERT,
@@ -674,7 +679,7 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::DenizenUpgradedShot
         | Sfx::VillagerPromoted
         | Sfx::GullFlap => 0.3,
-        Sfx::HellDogDeath => 0.35,
+        Sfx::HellDogDeath | Sfx::Cheer => 0.35,
         Sfx::DogAlert
         | Sfx::BomberLeap
         | Sfx::SawBreak
@@ -766,6 +771,7 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::SatanDeath
         | Sfx::FireSatanDeath
         | Sfx::Checkpoint
+        | Sfx::SuperCheckpoint
         | Sfx::Rescue
         | Sfx::Neuraliser
         | Sfx::MariachiJingle

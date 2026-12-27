@@ -15,6 +15,7 @@ use bevy::prelude::*;
 
 use crate::acid::{self, Acid, AcidSprites};
 use crate::assets::HudSprites;
+use crate::assets::decor_prefabs::TOWER_FLAG;
 use crate::assets::{L1TerrainSprites, read_rgba_file, rgba_to_image};
 use crate::audio::{Sfx, emit_sfx};
 use crate::beehive::{hang_beehive, is_beehive};
@@ -23,9 +24,10 @@ use crate::blows::{Blows, Shell};
 use crate::bone_worm::bury_bone_worm;
 use crate::boomer::{self, Bursting, Wobble};
 use crate::cutscene::{CutsceneQueue, CutsceneState, SeenIntros};
-use crate::decor::{perch_gulls, sheets, spawn_decor};
+use crate::decor::{TOWER, perch_gulls, raise_towers, sheets, spawn_decor};
 use crate::dogs::{CorpseEater, Feast, Growing};
 use crate::doors::{HALF_WIDTH, door_on_way};
+use crate::drill_carrier::ground_below;
 use crate::eggs;
 use crate::extraction::ExtractionState;
 use crate::face_hugger::{Dangling, Leap, cling};
@@ -35,7 +37,7 @@ use crate::hell_air::place_decoration;
 use crate::hell_brute::Brute;
 use crate::hud::HudLivesText;
 use crate::idle::Idle;
-use crate::level::{Doodad, LevelData};
+use crate::level::{Doodad, LevelData, RestartPoint};
 use crate::lost_soul::{self, DeadSoul, LostSoul};
 use crate::melter;
 use crate::parallax::TILE;
@@ -69,6 +71,8 @@ const FLAG_FRAMES: usize = 33;
 const FLAG_RAISE_SPEED: f32 = 130.0;
 const FLAG_FRAME_TIME: f32 = 0.027;
 const FLAG_RAISE: f32 = 32.0;
+/// The centre of the raised flag of an ordinary checkpoint.
+const FLAG_AT: [f32; 2] = [13.0, 26.0];
 
 pub(crate) const MOOK_HALF: Vec2 = Vec2::new(5.0, 9.5);
 pub(crate) const MOOK_GRAVITY: f32 = 1100.0;
@@ -401,6 +405,8 @@ pub struct SaveMeBubble {
 pub struct Checkpoint {
     pub cell: Vec2,
     pub is_final: bool,
+    /// `SuperCheckpoint`.
+    pub is_super: bool,
     pub activated: bool,
     pub rise: f32,
     pub anim_time: f32,
@@ -1297,39 +1303,28 @@ pub fn spawn_doodads(
 ) {
     spawn_decor(commands, sprites, grid, &level.doodads);
     perch_gulls(commands, sprites, level.biome_theme(), &level.doodads);
-    // The checkpoint guarding the Satan finale (closest to `PureEvil`, or
-    // rightmost checkpoint if no Satan exists) summons the extraction chopper.
-    let satan_pos = level
-        .doodads
-        .iter()
-        .find(|d| d.dtype == 4)
-        .map(|d| Vec2::new(d.x as f32, d.y as f32));
-    let final_cp = level
-        .doodads
-        .iter()
-        .filter(|d| d.dtype == 3)
-        .min_by(|a, b| match satan_pos {
-            Some(sp) => {
-                let da = Vec2::new(a.x as f32, a.y as f32).distance_squared(sp);
-                let db = Vec2::new(b.x as f32, b.y as f32).distance_squared(sp);
-                da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
-            }
-            None => b.x.cmp(&a.x),
-        })
-        .map(|d| (d.x, d.y));
+    raise_towers(commands, sprites, level.biome_theme(), &level.doodads);
+    // The checkpoint next to Satan (`GetNearestEvilUnit(64)`) calls the helicopter
+    // of the finale. Without a Satan it is the rightmost one.
+    let of_type = |dtype| level.doodads.iter().filter(move |d| d.dtype == dtype);
+    let is_guarded = |cp: &Doodad| {
+        let away = |evil: &Doodad| (evil.x - cp.x).abs() + (evil.y - cp.y).abs();
+        of_type(4).any(|evil| away(evil) < 4)
+    };
+    let rightmost = of_type(3).max_by_key(|cp| cp.x).map(|cp| (cp.x, cp.y));
+    let has_satan = of_type(4).next().is_some();
     eggs::spawn_eggs(commands, sprites, grid);
     for d in &level.doodads {
         let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
         match d.dtype {
-            1..=3 => {
-                spawn_cage_or_checkpoint(
-                    commands,
-                    sprites,
-                    terrain,
-                    d,
-                    pos,
-                    final_cp == Some((d.x, d.y)),
-                );
+            1 | 2 => spawn_level_cage(commands, sprites, terrain, d, pos),
+            3 | TOWER => {
+                let is_final = if has_satan {
+                    is_guarded(d)
+                } else {
+                    rightmost == Some((d.x, d.y))
+                };
+                spawn_checkpoint(commands, terrain, d.dtype == TOWER, pos, is_final);
             }
             4 => spawn_pure_evil(commands, sprites, pos, ground_top_at(grid, pos)),
             5 => {
@@ -1569,19 +1564,18 @@ pub fn strike_canopies(
     }
 }
 
-fn spawn_cage_or_checkpoint(
+fn spawn_level_cage(
     commands: &mut Commands,
     sprites: &DoodadSprites,
     terrain: &L1TerrainSprites,
     d: &Doodad,
     pos: Vec2,
-    is_final: bool,
 ) {
     match d.dtype {
         1 => {
             spawn_cage(commands, sprites, terrain, pos);
         }
-        2 => {
+        _ => {
             // CageEmpty: the original's empty cage prefab (bars only).
             if let Some(bars) = &terrain.cage_broken {
                 commands.spawn((
@@ -1602,47 +1596,54 @@ fn spawn_cage_or_checkpoint(
                 ));
             }
         }
-        3 => {
-            let (Some(pole), Some(flag_sheet)) = (&terrain.flagpole, &terrain.flag_sheet) else {
-                return;
-            };
-            commands.spawn((
-                Sprite {
-                    image: pole.image.clone(),
-                    custom_size: Some(pole.size),
-                    ..default()
-                },
-                Transform::from_xyz(pos.x + pole.center.x, pos.y + pole.center.y, Z_DOODAD),
-            ));
-            // Flag child bounds in the original prefab: x 0..26, y 10..42
-            // relative to root; the sheet has 33 frames of 26x32.
-            let flag = commands
-                .spawn((
-                    Sprite {
-                        image: flag_sheet.image.clone(),
-                        rect: Some(Rect::new(0.0, 0.0, FLAG_FRAME_W, FLAG_FRAME_H)),
-                        custom_size: Some(Vec2::new(FLAG_FRAME_W, FLAG_FRAME_H)),
-                        ..default()
-                    },
-                    Transform::from_xyz(pos.x + 13.0, pos.y + 26.0 - FLAG_RAISE, Z_DOODAD + 0.5),
-                    Visibility::Hidden,
-                    CheckpointFlag,
-                ))
-                .id();
-            commands.spawn((
-                Checkpoint {
-                    cell: pos,
-                    is_final,
-                    activated: false,
-                    rise: 0.0,
-                    anim_time: 0.0,
-                    flag,
-                },
-                Transform::from_xyz(pos.x, pos.y, Z_DOODAD),
-            ));
-        }
-        _ => {}
     }
+}
+
+/// The pole of a tower is one of its parts (`raise_towers`).
+fn spawn_checkpoint(
+    commands: &mut Commands,
+    terrain: &L1TerrainSprites,
+    is_super: bool,
+    pos: Vec2,
+    is_final: bool,
+) {
+    if let Some(pole) = terrain.flagpole.as_ref().filter(|_| !is_super) {
+        commands.spawn((
+            Sprite {
+                image: pole.image.clone(),
+                custom_size: Some(pole.size),
+                ..default()
+            },
+            Transform::from_xyz(pos.x + pole.center.x, pos.y + pole.center.y, Z_DOODAD),
+        ));
+    }
+    let flag_sheet = terrain.flag_sheet.as_ref();
+    let flag = commands
+        .spawn((
+            // The sheet has 33 frames of 26x32.
+            Sprite {
+                image: flag_sheet.map_or_else(default, |sheet| sheet.image.clone()),
+                rect: Some(Rect::new(0.0, 0.0, FLAG_FRAME_W, FLAG_FRAME_H)),
+                custom_size: Some(Vec2::new(FLAG_FRAME_W, FLAG_FRAME_H)),
+                ..default()
+            },
+            Transform::from_xyz(pos.x, pos.y, Z_DOODAD + 0.5),
+            Visibility::Hidden,
+            CheckpointFlag,
+        ))
+        .id();
+    commands.spawn((
+        Checkpoint {
+            cell: pos,
+            is_final,
+            is_super,
+            activated: false,
+            rise: 0.0,
+            anim_time: 0.0,
+            flag,
+        },
+        Transform::from_xyz(pos.x, pos.y, Z_DOODAD),
+    ));
 }
 
 fn spawn_saveme_bubble(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2) -> Entity {
@@ -2009,13 +2010,23 @@ pub(crate) fn feet_of(transform: &Transform, offset_y: f32) -> Vec2 {
     transform.translation.truncate() - Vec2::new(0.0, offset_y)
 }
 
-#[allow(clippy::too_many_arguments)]
+/// `Map.CheckCheckPoint`: whoever runs to a checkpoint must come closer.
+fn is_at_checkpoint(cell: Vec2, feet: Vec2, speed: f32) -> bool {
+    let away = cell - feet;
+    let is_coming = speed.abs() > 30.0 && speed.signum() == away.x.signum();
+    away.x.abs() <= if is_coming { 10.0 } else { 48.0 } && (away.y + 20.0).abs() <= 40.0
+}
+
+/// `CheckPoint` and `SuperCheckpoint`.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_checkpoints(
     time: Res<Time>,
     grid: Option<Res<TerrainGrid>>,
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
     mut extraction: Option<ResMut<ExtractionState>>,
+    mut restart: Option<ResMut<RestartPoint>>,
+    mut lives: Option<ResMut<PlayerLives>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut player_q: Query<
         (
@@ -2026,8 +2037,7 @@ pub fn update_checkpoints(
         ),
         (With<Player>, Without<Checkpoint>),
     >,
-    mut checkpoint_q: Query<(&mut Checkpoint, &Transform), (With<Checkpoint>, Without<Player>)>,
-    mooks: Query<(&Mook, &Transform)>,
+    mut checkpoint_q: Query<&mut Checkpoint, Without<Player>>,
     evils: Query<(&PureEvil, &Transform)>,
 ) {
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
@@ -2036,59 +2046,70 @@ pub fn update_checkpoints(
     let Ok((mut player, player_tf, intro, life)) = player_q.single_mut() else {
         return;
     };
-    let active_hero = !intro.is_some_and(|i| i.pending) && !life.is_some_and(|l| l.dead);
+    // `CheckForCheckPoints`: a body reaches a checkpoint as well. It has paid with its
+    // life before.
+    let is_there =
+        !intro.is_some_and(|i| i.pending) && life.is_none_or(|life| !life.dead || life.hit_applied);
     let feet = feet_of(player_tf, SPRITE_OFFSET_Y);
+    let ground = grid
+        .as_deref()
+        .and_then(|grid| ground_below(grid, feet, 196.0))
+        .filter(|ground| feet.y > ground + 48.0);
+    let shadow = ground.map(|ground| Vec2::new(feet.x, ground + 32.0));
     let dt = time.delta_secs().clamp(0.0, 0.05);
     let world_size = grid
         .as_deref()
         .map(TerrainGrid::world_size)
         .unwrap_or(Vec2::new(76.0 * TILE, 38.0 * TILE));
-    for (mut cp, cp_tf) in &mut checkpoint_q {
+    for mut cp in &mut checkpoint_q {
         if cp.activated {
             cp.rise = (cp.rise + FLAG_RAISE_SPEED * dt).min(FLAG_RAISE);
             cp.anim_time += dt;
             continue;
         }
-        if !active_hero {
-            continue;
-        }
-        // `CheckPoint.IsBlockedByUnit`: Satan (`IsEvil()`) blocks the final
-        // checkpoint within `96 px` while alive; nearby Mooks within `64 px`
-        // also keep checkpoints contested.
-        let blocked = mooks
-            .iter()
-            .any(|(m, tf)| m.alive && tf.translation.truncate().distance(cp.cell) < 64.0)
-            || evils
+        // `CheckPoint.IsBlockedByUnit`: by the Satan next to it.
+        let is_held = cp.is_final
+            && evils
                 .iter()
                 .any(|(e, tf)| e.alive && tf.translation.truncate().distance(cp.cell) < 96.0);
-        let near = (feet.x - cp_tf.translation.x).abs() < 16.0
-            && feet.y >= cp_tf.translation.y - 24.0
-            && feet.y <= cp_tf.translation.y + 48.0;
-        if near && !blocked {
-            cp.activated = true;
-            cp.rise = 0.0;
-            cp.anim_time = 0.0;
-            player.spawn = cp.cell;
-            emit_sfx(&mut sfx, Sfx::Checkpoint);
-            if cp.is_final {
-                if let Some(ext) = extraction.as_deref_mut() {
-                    ext.call(cp.cell, world_size);
-                }
-            } else {
-                emit_sfx(&mut sfx, Sfx::AnnouncerEncouragement);
+        let is_near = |at: Vec2| is_at_checkpoint(cp.cell, at, player.vel.x);
+        if !is_there || is_held || !(is_near(feet) || shadow.is_some_and(is_near)) {
+            continue;
+        }
+        cp.activated = true;
+        // `SetCheckPoint` and `GetCheckPointOffset`.
+        player.spawn = cp.cell + Vec2::new(8.0, 16.0);
+        if cp.is_super {
+            if let Some(lives) = lives.as_deref_mut() {
+                lives.0 = lives.0.max(1);
             }
+            if let Some(restart) = restart.as_deref_mut() {
+                restart.0 = Some(((cp.cell.x / TILE) as i32, (cp.cell.y / TILE) as i32));
+            }
+        }
+        let sound = if cp.is_super {
+            Sfx::SuperCheckpoint
+        } else {
+            Sfx::Checkpoint
+        };
+        emit_sfx(&mut sfx, sound);
+        emit_sfx(&mut sfx, Sfx::Cheer);
+        if cp.is_final
+            && let Some(ext) = extraction.as_deref_mut()
+        {
+            ext.call(cp.cell, world_size);
         }
     }
 }
 
 pub fn update_checkpoint_flags(
-    mut checkpoint_q: Query<&Checkpoint>,
+    checkpoint_q: Query<&Checkpoint>,
     mut flag_q: Query<
         (&mut Transform, &mut Sprite, &mut Visibility),
         (With<CheckpointFlag>, Without<Checkpoint>),
     >,
 ) {
-    for cp in &mut checkpoint_q {
+    for cp in &checkpoint_q {
         let Ok((mut tf, mut sprite, mut vis)) = flag_q.get_mut(cp.flag) else {
             continue;
         };
@@ -2097,8 +2118,9 @@ pub fn update_checkpoint_flags(
             continue;
         }
         *vis = Visibility::Inherited;
-        tf.translation.x = cp.cell.x + 13.0;
-        tf.translation.y = cp.cell.y + 26.0 - FLAG_RAISE + cp.rise;
+        let [x, top] = if cp.is_super { TOWER_FLAG } else { FLAG_AT };
+        tf.translation.x = cp.cell.x + x;
+        tf.translation.y = cp.cell.y + top - FLAG_RAISE + cp.rise;
         let frame = ((cp.anim_time / FLAG_FRAME_TIME) as usize) % FLAG_FRAMES;
         sprite.rect = Some(Rect::new(
             frame as f32 * FLAG_FRAME_W,
@@ -7722,7 +7744,7 @@ mod tests {
         let mut player_q = app.world_mut().query::<&Player>();
         assert_eq!(
             player_q.get(app.world(), player_entity).unwrap().spawn,
-            cp_cell
+            cp_cell + Vec2::new(8.0, 16.0)
         );
 
         for _ in 0..30 {

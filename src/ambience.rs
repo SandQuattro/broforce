@@ -6,8 +6,10 @@ use bevy::prelude::*;
 
 use crate::assets::bro_audio;
 use crate::audio::SoundBank;
+use crate::doodads::Checkpoint;
 use crate::hanging::chance;
 use crate::menu::GameScreen;
+use crate::player::Player;
 use crate::save::GameSettings;
 use crate::weather::{Ambience, Weather};
 
@@ -28,6 +30,44 @@ pub struct AmbientLoop {
 /// One of the single sounds of a background.
 #[derive(Component)]
 pub struct AmbientEffect;
+
+/// `CheckPoint.SpatialSound` of the flags that are up.
+#[allow(clippy::type_complexity)]
+pub fn flap_flags(
+    mut commands: Commands,
+    bank: Res<SoundBank>,
+    settings: Option<Res<GameSettings>>,
+    heroes: Query<&Transform, (With<Player>, Without<Checkpoint>)>,
+    mut flags: Query<(
+        Entity,
+        &Checkpoint,
+        Option<&mut AudioSink>,
+        Has<AudioPlayer>,
+    )>,
+) {
+    const REACH: f32 = 128.0;
+    let scale = settings.map_or(1.0, |settings| settings.volume_scale());
+    let Ok(hero) = heroes.single() else {
+        return;
+    };
+    for (entity, flag, sink, is_playing) in &mut flags {
+        if !flag.activated {
+            continue;
+        }
+        let loudest = if flag.is_super { 0.7 } else { 0.25 };
+        let away = hero.translation.truncate().distance(flag.cell);
+        let volume = Volume::Linear((1.0 - away / REACH).max(0.0) * loudest * scale);
+        if let Some(mut sink) = sink {
+            sink.set_volume(volume);
+        } else if !is_playing {
+            let clip = bank.bank.get(bro_audio::WORLD_FLAG_FLAP[0] as usize);
+            commands.entity(entity).insert((
+                AudioPlayer::new(clip.cloned().unwrap_or_default()),
+                PlaybackSettings::LOOP.with_volume(volume),
+            ));
+        }
+    }
+}
 
 /// The clips of a background: the loop first, then the single sounds.
 fn clips(kind: Ambience) -> &'static [u16] {

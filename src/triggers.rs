@@ -865,6 +865,7 @@ mod tests {
                     },
                 ],
             }],
+            ..default()
         };
         let grid = TerrainGrid::from_level(&level);
         let hp = TerrainHealth::from_grid(&grid);
@@ -960,6 +961,7 @@ mod tests {
                 only_once: true,
                 actions,
             }],
+            ..default()
         }
     }
 

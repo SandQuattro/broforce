@@ -64,6 +64,7 @@ fn settle(rows: &[&str], mark: char, dtype: u16, variation: i32) -> App {
         app.world_mut().spawn(Checkpoint {
             cell: Vec2::new(col as f32, row as f32) * TILE,
             is_final: false,
+            is_super: false,
             activated: false,
             rise: 0.0,
             anim_time: 0.0,

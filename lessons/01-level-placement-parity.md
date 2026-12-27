@@ -62,8 +62,8 @@ always arise not in the map data itself, but at the seam:
    `BROVIL_anim`, and animation rows come from IL (`AnimateIdle`,
    `AnimateSpecial`, etc.).
 8. **Gameplay objects have distinct pre- and post-activation states.**
-   The checkpoint flag is hidden before activation, then raises and animates; a
-   checkpoint is blocked by any living enemy within 64 px; a broken cage must
+   The checkpoint flag is hidden before activation, then raises and animates; only
+   the Satan next to the last checkpoint blocks it; a broken cage must
    change its sprite/state rather than keeping the intact image.
 9. **Tests must exercise the full gameplay path.**
    A unit test for "bullet inside cage" is useless if it injects the bullet

@@ -317,6 +317,7 @@ mod tests {
             raw_terrain: cells,
             doodads: vec![],
             triggers: vec![],
+            ..default()
         })
     }
 

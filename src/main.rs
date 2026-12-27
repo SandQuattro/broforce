@@ -85,7 +85,7 @@ use bevy::{
 };
 
 use acid::{drop_remains, melt_enemies, melt_heroes, splash_heroes};
-use ambience::play_ambience;
+use ambience::{flap_flags, play_ambience};
 use ammo_box::run_ammo_boxes;
 use assets::bro_defs;
 use assets::{HudSprites, L1Background, L1TerrainSprites, PlayerSprites, local_assets_dir};
@@ -109,7 +109,7 @@ use bosses::{
 use corpse_cages::{strike_cages, update_cages};
 use cross::{fly_gulls, update_crosses};
 use cutscene::{CutsceneQueue, CutsceneState, SeenIntros, start_cutscene, update_cutscene};
-use decor::{crumble, drop_pieces, slide_impaled, strike_decor};
+use decor::{crumble, drop_pieces, lay_ledges, slide_impaled, strike_decor};
 use dogs::{feed_dogs, grow_dogs, lead_dogs, update_hell_dog_eggs};
 use doodads::{
     DoodadSprites, apply_explosions, apply_flash_stun, apply_freeze_pulse, apply_panic_pulses,
@@ -240,6 +240,7 @@ fn main() {
         ))
         .init_resource::<PlayerInput>()
         .init_resource::<terrain::OneWayPlatforms>()
+        .init_resource::<level::RestartPoint>()
         .init_resource::<BarrelPushState>()
         .init_resource::<ZiplineRide>()
         .init_resource::<PilotedMech>()
@@ -356,7 +357,14 @@ fn main() {
                             strike_soul_turrets,
                             strike_villagers,
                             strike_bulks(),
-                            (strike_decor, crumble, drop_pieces, slide_impaled).chain(),
+                            (
+                                strike_decor,
+                                crumble,
+                                drop_pieces,
+                                slide_impaled,
+                                lay_ledges,
+                            )
+                                .chain(),
                             break_torches,
                             sway_lanterns,
                             update_crosses,
@@ -481,6 +489,7 @@ fn main() {
                     play_sfx,
                     update_music,
                     play_ambience,
+                    flap_flags,
                     persist_progress,
                     auto_screenshot,
                 )

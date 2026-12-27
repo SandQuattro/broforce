@@ -140,6 +140,9 @@ EXTRA_BANKS: dict[str, list[str]] = {
         "Smash_WoodBreak03",
         "Smash_WoodBreak04",
     ],
+    # `CheckPoint.flagRaiseAudioClip` and `SpatialSound.sound` of a super checkpoint.
+    "WORLD_SUPER_CHECKPOINT": ["BF_Checkpoint_Platform"],
+    "WORLD_FLAG_FLAP": ["BF_FlagLoop"],
     "WORLD_BUSH_HIT": ["Hit_Bush_Leaves3", "Hit_Bush_Leaves2", "Hit_Bush_Leaves1"],
     "WORLD_BUSH_DEATH": [f"Hit_Leaves{i:02}" for i in range(1, 6)],
     "WORLD_SKULL_BREAK": ["BoneBreak_Small01", "BoneBreak_Small02_short"],

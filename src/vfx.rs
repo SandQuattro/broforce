@@ -4158,6 +4158,7 @@ mod tests {
                 raw_back: vec![vec![0]],
                 doodads: vec![],
                 triggers: vec![],
+                ..default()
             };
             app.init_resource::<Time>()
                 .insert_resource(level)
