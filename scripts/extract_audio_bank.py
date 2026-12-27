@@ -433,6 +433,10 @@ EXTRA_BANKS: dict[str, list[str]] = {
     # `engineRollingClip` and `engineSettleClip` of the `MookTruck`.
     "WORLD_TRUCK_ENGINE": ["Truck_Explorer_Loop_X3"],
     "WORLD_TRUCK_STOP": ["DumpTruck_DumpStop_Short"],
+    # The same of the `Tank`s, and `engineTurningClip`.
+    "WORLD_TANK_ENGINE": ["Diesel_Engine1_low_bass"],
+    "WORLD_TANK_TURN": ["Diesel_Engine_Turn_2_Bass"],
+    "WORLD_TANK_SETTLE": ["Diesel_Engine_Stop_Quick2"],
     # `MookMotorBike`: `engineRollingClip`; `SoundHolder Car`: `effortSounds` and
     # `hitSounds`.
     "WORLD_BIKE_ENGINE": ["MotorBike_Engine5_High"],

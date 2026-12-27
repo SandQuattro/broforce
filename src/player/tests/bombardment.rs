@@ -6,7 +6,7 @@ use super::*;
 use crate::assets::local_assets_dir;
 use crate::bombardment::Bomb;
 use crate::doodads::{Mook, update_enemy_bullets};
-use crate::enemies::{EnemyRocket, hit_missiles, update_tanks_and_ziplines};
+use crate::enemies::{EnemyRocket, hit_missiles, update_rockets_and_ziplines};
 use crate::fireballs::{FallCross, FallLine, Fireball, fly_fireballs, mark_falls};
 use crate::level::{CAMPAIGN_MISSIONS, TriggerActionDef, TriggerKind, load_mission_level};
 use crate::vehicles::Engine;
@@ -21,7 +21,7 @@ fn bombed(bomb: Bomb, x: f32) -> App {
         Update,
         (
             hit_missiles,
-            update_tanks_and_ziplines,
+            update_rockets_and_ziplines,
             fly_fireballs,
             mark_falls,
             update_enemy_bullets,

@@ -175,7 +175,7 @@ fn a_missile_ends_at_the_door() {
     let rocket = EnemyRocket::new(Vec2::new(-120.0, 0.0), 5.0);
     let tf = Transform::from_xyz(160.0, FLOOR + 9.0, 0.0);
     let rocket = app.world_mut().spawn((rocket, tf)).id();
-    // [`update_tanks_and_ziplines`], which flies it, is not in this app.
+    // [`update_rockets_and_ziplines`], which flies it, is not in this app.
     for _ in 0..30 {
         let mut tf = app.world_mut().get_mut::<Transform>(rocket).unwrap();
         tf.translation.x -= 2.0;

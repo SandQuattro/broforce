@@ -4,12 +4,12 @@ use bevy::audio::Volume;
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, SoundBank, emit_sfx};
-use crate::doodads::{DoodadSprites, Mook, MookExtra, unit_in_reach};
+use crate::doodads::{DoodadSprites, Mook, MookExtra, unit_in_reach, wall_ahead};
 use crate::drill_carrier::ground_below;
 use crate::flame_worm::strike_all;
 use crate::hanging::cell_of;
 use crate::parallax::{ParallaxCamera, TILE};
-use crate::player::bros::damage_single_cell;
+use crate::player::bros::{damage_ground_range, damage_single_cell};
 use crate::player::{
     ActiveSpecialBuffs, EnemyExplosion, Player, PlayerFeedback, SPRITE_OFFSET_Y, TERRAIN_HALF,
 };
@@ -37,6 +37,30 @@ const RAY_LENGTH: f32 = 64.0;
 const SLACK: f32 = 9.0;
 const NO_GROUND: f32 = -200.0;
 const PRESS_DAMAGE: i32 = 5;
+/// `Tank.GetGroundHeight`, from the left ray to the right one.
+const RAYS: [f32; 4] = [-24.0, -8.0, 8.0, 24.0];
+/// `delayDestroyTime`: it does not break the ground at first.
+const LIGHT_TIME: f32 = 4.0;
+/// `ShakeBeforeFalling`.
+const SHAKE_TIME: f32 = 0.3;
+/// `Tank.Land`: from which speed on a fall does which damage.
+const FALLS: [(f32, i32); 3] = [(500.0, 90), (340.0, 40), (210.0, 15)];
+const SOFT_FALL_DAMAGE: i32 = 5;
+/// `RunHitUnits`: from which speed on it crushes the enemies, and the hero too.
+const CRUSH_SPEEDS: [f32; 2] = [70.0, 220.0];
+const CRUSH_UNITS: i32 = 20;
+const CRUSH_AT: Vec2 = Vec2::new(0.0, -8.0);
+const CRUSH_REACH: [Vec2; 2] = [Vec2::splat(21.0), Vec2::new(18.0, 2.0)];
+/// `CrushGroundAbove`.
+const HEAD_AT: [Vec2; 2] = [Vec2::new(-16.0, 32.0), Vec2::new(16.0, 32.0)];
+const HEAD_REACH: f32 = 17.0;
+const HEAD_DAMAGE: i32 = 10;
+/// `widthAgainstTerrain`.
+const BUMPER: f32 = 32.0;
+/// The rays of `Tank.ConstrainToBlocks`, and whether the vehicle crushes what the
+/// ray hits.
+const WALL_RAYS: [(f32, bool); 2] = [(22.0, false), (8.0, true)];
+const CRUSH_DAMAGE: i32 = 5;
 
 /// `DoIdleThink`: it waits before and after every look around.
 const FIRST_LOOK: f32 = 0.4;
@@ -146,6 +170,156 @@ impl<const N: usize> Footing<N> {
             let (col, row) = (self.cols[i], cell_of(top - 1.0));
             let block = Vec2::new(col as f32, row as f32) * TILE;
             damage_single_cell(grid, fb, col as usize, row as usize, block, PRESS_DAMAGE);
+        }
+    }
+}
+
+/// How a `Tank` rolls, stands, and falls.
+#[derive(Debug, Clone)]
+pub struct Chassis {
+    pub vel: Vec2,
+    pub is_grounded: bool,
+    /// `settled`: it has not begun to fall.
+    pub is_settled: bool,
+    shake: f32,
+    light: f32,
+}
+
+impl Default for Chassis {
+    fn default() -> Self {
+        Self {
+            vel: Vec2::ZERO,
+            is_grounded: true,
+            is_settled: true,
+            shake: 0.0,
+            light: LIGHT_TIME,
+        }
+    }
+}
+
+impl Chassis {
+    /// `Tank.RunMovement` and `ConstrainToBlocks`.
+    pub fn roll(&self, feet: &mut Vec2, grid: &mut TerrainGrid, fb: &mut PlayerFeedback, dt: f32) {
+        if self.vel.x == 0.0 {
+            return;
+        }
+        let (side, mut step) = (self.vel.x.signum(), self.vel.x.abs() * dt);
+        let wall = WALL_RAYS.iter().find_map(|&(height, crushes)| {
+            let from = *feet + Vec2::new(0.0, height);
+            let (col, row) = wall_ahead(grid, from, side, BUMPER + step)?;
+            Some((col, row, crushes))
+        });
+        if let Some((col, row, crushes)) = wall {
+            let wall = Vec2::new(col as f32, row as f32) * TILE;
+            let room = (wall.x - feet.x) * side - TILE * 0.5 - BUMPER;
+            step = room.clamp(0.0, step);
+            if crushes {
+                damage_single_cell(grid, fb, col as usize, row as usize, wall, CRUSH_DAMAGE);
+            }
+        }
+        feet.x += side * step;
+    }
+
+    /// `DamageGroundBelow`.
+    fn press(&mut self, footing: &Footing<4>, grid: &mut TerrainGrid, fb: &mut PlayerFeedback) {
+        if self.light > 0.0 {
+            return;
+        }
+        if footing.bears.contains(&true) {
+            self.vel.y = 0.0;
+        }
+        footing.press(footing.bears, grid, fb);
+    }
+
+    /// `Tank.RunStanding`. Returns how far it shakes to the side, and the damage of
+    /// a landing.
+    pub fn stand(
+        &mut self,
+        feet: &mut Vec2,
+        grid: &mut TerrainGrid,
+        fb: &mut PlayerFeedback,
+        dt: f32,
+    ) -> (f32, i32) {
+        self.light -= dt;
+        if self.shake > 0.0 {
+            self.shake -= dt;
+            self.is_settled = false;
+            return ((self.shake * 60.0).sin() * 1.5, 0);
+        }
+        let footing = Footing::feel(grid, *feet, RAYS);
+        if footing.bears.iter().filter(|bears| !**bears).count() >= 2 {
+            self.press(&footing, grid, fb);
+        }
+        self.is_grounded = feet.y <= footing.ground && self.vel.y <= 0.0;
+        if self.is_grounded {
+            return (0.0, 0);
+        }
+        if self.is_settled {
+            self.is_settled = false;
+            self.shake = SHAKE_TIME;
+            return (0.0, 0);
+        }
+        self.vel.y -= GRAVITY * dt;
+        feet.y += self.vel.y * dt;
+        if feet.y > footing.ground {
+            return (0.0, 0);
+        }
+        feet.y = footing.ground;
+        (0.0, self.land(&footing, grid, fb))
+    }
+
+    /// `Tank.Land`.
+    fn land(
+        &mut self,
+        footing: &Footing<4>,
+        grid: &mut TerrainGrid,
+        fb: &mut PlayerFeedback,
+    ) -> i32 {
+        let hard = FALLS.iter().find(|(from, _)| -self.vel.y > *from);
+        if hard.is_some() {
+            self.press(footing, grid, fb);
+        } else {
+            self.is_settled = true;
+        }
+        self.vel.y = 0.0;
+        emit_sfx(&mut fb.sfx, Sfx::CarLand);
+        if let Some(camera) = fb.shake.as_deref_mut() {
+            camera.add(0.3);
+        }
+        hard.map_or(SOFT_FALL_DAMAGE, |(_, damage)| *damage)
+    }
+
+    /// `Tank.RunHitUnits` and `CrushGroundAbove`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn crush(
+        &self,
+        feet: Vec2,
+        commands: &mut Commands,
+        grid: &mut TerrainGrid,
+        fb: &mut PlayerFeedback,
+        enemy_booms: &mut Option<ResMut<Messages<EnemyExplosion>>>,
+        sprites: Option<&DoodadSprites>,
+        mooks: &mut Query<(Entity, &mut Mook, &mut MookExtra, &Transform)>,
+        hero: Option<Vec2>,
+    ) {
+        if self.vel.y > 10.0 {
+            for at in HEAD_AT {
+                damage_ground_range(grid, fb, feet + at, HEAD_REACH, HEAD_DAMAGE);
+            }
+        }
+        if self.vel.y < -CRUSH_SPEEDS[0] {
+            let is_fast = self.vel.y < -CRUSH_SPEEDS[1];
+            let reach = CRUSH_REACH[usize::from(is_fast)];
+            strike_all(
+                commands,
+                fb,
+                enemy_booms,
+                sprites,
+                mooks,
+                hero.filter(|_| is_fast),
+                (CRUSH_UNITS, Vec2::new(0.0, self.vel.y)),
+                |kind, prey| unit_in_reach(feet + CRUSH_AT, reach, prey, kind.unit_size()),
+            );
         }
     }
 }

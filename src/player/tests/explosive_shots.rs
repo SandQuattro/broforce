@@ -3,8 +3,10 @@
 
 use super::*;
 use crate::bosses::*;
+use crate::doodads::DoodadSprites;
 use crate::enemies::*;
 use crate::final_bosses::{FinalBoss, FinalBossKind, update_final_bosses};
+use crate::tanks::{MookTank, TankKind, spawn_tank, strike_tanks};
 use crate::trucks::MookTruck;
 use crate::vfx::{HitStop, update_hitstop};
 use std::collections::VecDeque;
@@ -12,6 +14,14 @@ use std::collections::VecDeque;
 const AT: Vec2 = Vec2::new(200.0, 100.0);
 
 pub(super) fn target(app: &mut App, name: &str) -> Entity {
+    if name == "tank" {
+        let mut tank = MookTank::new(TankKind::Rocket, (0, 0), AT - Vec2::Y * 12.0);
+        tank.hull.hp = 90;
+        let world = app.world_mut();
+        let tank = spawn_tank(&mut world.commands(), &DoodadSprites::default(), tank, 0.0);
+        world.flush();
+        return tank;
+    }
     let mut e = app.world_mut().spawn((
         Sprite::default(),
         Transform::from_translation(AT.extend(0.0)),
@@ -47,11 +57,6 @@ pub(super) fn target(app: &mut App, name: &str) -> Entity {
             death_blasts_left: 0,
             death_blast_timer: 0.0,
             hp_bar_spawned: true,
-        }),
-        "tank" => e.insert(MookTank {
-            hp: 90,
-            fire_timer: 9.0,
-            ..MookTank::new(TankKind::Rocket, (0, 0))
         }),
         "turret" => e.insert(WallOfGunsTurret {
             hp: 90,
@@ -124,7 +129,7 @@ fn range(name: &str) -> (App, Entity) {
             update_hitstop,
             update_land_mines,
             update_vehicles_and_bosses,
-            update_tanks_and_ziplines,
+            strike_tanks,
             update_walls_of_guns,
             update_pilotable_mechs,
             update_sandworm,
@@ -214,7 +219,7 @@ fn a_blast_outlasts_the_freeze_that_it_causes() {
         let target = app.world().entity(target);
         let hp = match name {
             "truck" => target.get::<MookTruck>().unwrap().hp,
-            "tank" => target.get::<MookTank>().unwrap().hp,
+            "tank" => target.get::<MookTank>().unwrap().hull.hp,
             "mech" => target.get::<MookMech>().unwrap().hp,
             _ => target.get::<FinalBoss>().unwrap().hp,
         };

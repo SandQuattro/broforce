@@ -138,7 +138,7 @@ use drill_carrier::{run_drill_carriers, strike_drill_carriers};
 use eggs::update_eggs;
 use enemies::{
     ZiplineRide, hit_missiles, spawn_world_hazards_and_bosses, update_land_mines,
-    update_tanks_and_ziplines, update_vehicles_and_bosses,
+    update_rockets_and_ziplines, update_vehicles_and_bosses,
 };
 use exit_portal::{
     ExitPortalPlugin, blow_to_exit_portal, blow_up_hell, draw_exit_portal, dress_exit_portal,
@@ -204,7 +204,7 @@ use slime::{bleed_slime, eat_blocks, spill_slime};
 use soul_turret::{run_soul_turrets, strike_soul_turrets};
 use spikes::impale;
 use stains::{dress_stains, grow_stains, splash_wall, stain_blocks, trail_blood};
-use tanks::{dress_tanks, wreck_tanks};
+use tanks::{dress_tanks, drive_tanks, strike_tanks};
 use terrain::{
     BarrelPushState, TerrainDirty, TerrainGrid, TerrainHealth, rebuild_terrain, shake_loose_blocks,
     spawn_terrain, update_block_collapse, update_falling_slabs,
@@ -418,8 +418,9 @@ fn main() {
                             .chain(),
                         hit_missiles,
                         (
-                            update_tanks_and_ziplines,
-                            wreck_tanks,
+                            update_rockets_and_ziplines,
+                            strike_tanks,
+                            drive_tanks,
                             dress_tanks,
                             ride_roofs,
                         )

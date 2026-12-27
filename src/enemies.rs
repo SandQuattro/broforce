@@ -17,15 +17,13 @@ use crate::blimp::spawn_blimp;
 use crate::bombardment;
 use crate::boss_strikes::Bulk;
 use crate::doodads::{
-    DoodadSprites, EnemyBullet, EnemyClock, Mook, MookKind, Z_DOODAD, Z_ENEMY, Z_ENEMY_BULLET,
-    spawn_mook_with_vel,
+    DoodadSprites, EnemyBullet, EnemyClock, Mook, Z_DOODAD, Z_ENEMY, Z_ENEMY_BULLET,
 };
 use crate::doors::hang_door;
 use crate::drill_carrier::{Z_DRILL_CARRIER, spawn_drill_carrier};
 use crate::extraction::{ExtractionSprites, ExtractionState};
-use crate::hanging::chance;
 use crate::input::PlayerInput;
-use crate::level::LevelData;
+use crate::level::{LevelData, TriggerKind};
 use crate::mook_doors::spawn_mook_door;
 use crate::motorbike::spawn_motorbike;
 use crate::parallax::{ParallaxCamera, TILE};
@@ -36,17 +34,16 @@ use crate::player::{
 use crate::saw_blade::mount_blade;
 use crate::soul_turret::sink_soul_turret;
 use crate::spikes::plant_spikes;
-use crate::tanks::{ROCKETS, frame_rect, spawn_tank};
+use crate::tanks::{MookTank, TankKind, spawn_tank};
 use crate::terrain::{TerrainGrid, move_and_collide};
 use crate::trucks::{MookTruck, Z_TRUCK, spawn_truck};
-use crate::vehicles::{Engine, Roofs};
+use crate::vehicles::Engine;
 use crate::vfx::{VfxEvent, emit_vfx};
 
 const Z_HAZARD: f32 = Z_DOODAD + 0.3;
 const Z_VEHICLE: f32 = Z_ENEMY - 1.5;
 const Z_BOSS: f32 = Z_ENEMY + 4.0;
 const GRAVITY: f32 = 1100.0;
-const TANK_WRECK: usize = 8;
 
 #[derive(Component, Debug, Clone)]
 pub struct LandMine {
@@ -342,59 +339,6 @@ fn spent_on_missile(class: &str) -> Option<bool> {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TankKind {
-    Rocket,
-    MookLauncher,
-}
-
-impl TankKind {
-    pub fn health(self) -> i32 {
-        match self {
-            TankKind::Rocket => 48,
-            TankKind::MookLauncher => 80,
-        }
-    }
-}
-
-#[derive(Component, Debug, Clone)]
-#[require(Roofs)]
-pub struct MookTank {
-    pub kind: TankKind,
-    /// Where the level puts it.
-    pub cell: (i32, i32),
-    pub hp: i32,
-    pub dead: bool,
-    pub vel: Vec2,
-    pub facing: f32,
-    pub fire_timer: f32,
-    pub wave_left: u8,
-    pub wave_tick: f32,
-    pub anim_timer: f32,
-    pub anim_frame: usize,
-    /// Time up to the blast of the turret, after that of the hull.
-    pub turret_fuse: f32,
-}
-
-impl MookTank {
-    pub fn new(kind: TankKind, cell: (i32, i32)) -> Self {
-        Self {
-            kind,
-            cell,
-            hp: kind.health(),
-            dead: false,
-            vel: Vec2::ZERO,
-            facing: -1.0,
-            fire_timer: 1.2,
-            wave_left: 0,
-            wave_tick: 0.0,
-            anim_timer: 0.0,
-            anim_frame: 0,
-            turret_fuse: 0.0,
-        }
-    }
-}
-
 #[derive(Component, Debug, Clone)]
 pub struct ZipLineCable {
     pub start: Vec2,
@@ -513,8 +457,12 @@ pub fn spawn_world_hazards_and_bosses(
                     _ => None,
                 };
                 if let Some(kind) = kind {
-                    let z = next_z(Z_VEHICLE, &mut seq);
-                    spawn_tank(commands, sprites, kind, (d.x, d.y), feet, z);
+                    let mut tank = MookTank::new(kind, (d.x, d.y), feet);
+                    // Only the triggers know which doodad has the tag `Boss`.
+                    tank.is_boss = level.triggers.iter().any(|trigger| {
+                        trigger.kind == TriggerKind::Entity && trigger.bottom_left == tank.cell
+                    });
+                    spawn_tank(commands, sprites, tank, next_z(Z_VEHICLE, &mut seq));
                 } else {
                     spawn_truck(commands, sprites, feet, next_z(Z_TRUCK, &mut seq));
                 }
@@ -1275,17 +1223,16 @@ pub fn update_vehicles_and_bosses(
     }
 }
 
-/// Updates armored `MookTank`s (`Rocket` & `MookLauncher`), flying `EnemyRocket`s,
-/// and interactive `ZipLineCable` rides (`ZipLine.cs`).
+/// Updates flying `EnemyRocket`s and interactive `ZipLineCable` rides
+/// (`ZipLine.cs`).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-pub fn update_tanks_and_ziplines(
+pub fn update_rockets_and_ziplines(
     mut commands: Commands,
     time: Res<Time>,
     clock: BossClock,
     input: Option<Res<PlayerInput>>,
     mut ride: Option<ResMut<ZiplineRide>>,
     mut io: BossIo,
-    mut boom_cursor: Local<bevy::ecs::message::MessageCursor<Explosion>>,
     mut player_q: Query<
         (
             &mut Player,
@@ -1293,24 +1240,7 @@ pub fn update_tanks_and_ziplines(
             Option<&PlayerIntro>,
             Option<&PlayerLife>,
         ),
-        (
-            Without<MookTank>,
-            Without<EnemyRocket>,
-            Without<ZipLineCable>,
-        ),
-    >,
-    mut bullets: Query<
-        (Entity, &mut Bullet, &Transform),
-        (
-            Without<StrikeBox>,
-            Without<MookTank>,
-            Without<EnemyRocket>,
-            Without<Player>,
-        ),
-    >,
-    mut tanks: Query<
-        (&mut MookTank, &mut Transform, &mut Sprite),
-        (Without<Player>, Without<EnemyRocket>, Without<ZipLineCable>),
+        (Without<EnemyRocket>, Without<ZipLineCable>),
     >,
     mut rockets: Query<
         (
@@ -1320,7 +1250,7 @@ pub fn update_tanks_and_ziplines(
             &mut Sprite,
             Option<&mut Engine>,
         ),
-        (Without<Player>, Without<MookTank>, Without<ZipLineCable>),
+        (Without<Player>, Without<ZipLineCable>),
     >,
     cables: Query<(Entity, &ZipLineCable)>,
 ) {
@@ -1337,8 +1267,6 @@ pub fn update_tanks_and_ziplines(
     };
     let dt = time.delta_secs().clamp(0.0, 0.0334) * slow;
     let raw_dt = time.delta_secs().clamp(0.0, 0.0334);
-    let blasts: Vec<Explosion> = boom_cursor.read(&io.booms).copied().collect();
-    let hard = clock.settings.as_deref().is_some_and(|s| s.mode.is_hard());
     let hero_feet = player_q
         .single()
         .ok()
@@ -1347,164 +1275,7 @@ pub fn update_tanks_and_ziplines(
         })
         .map(|(_, tf, _, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y));
 
-    // 1) Bullets & explosions vs `MookTank`.
-    for (be, mut bullet, btf) in &mut bullets {
-        let bp = btf.translation.truncate();
-        let dmg = bullet.def.damage.max(1);
-        let mut consumed = false;
-        for (mut tk, ttf, _) in &mut tanks {
-            if tk.is_hit(&ttf, bp) {
-                tk.hurt(dmg);
-                emit_sfx(&mut io.sfx, Sfx::TileBreakStone);
-                emit_vfx(&mut io.vfx, VfxEvent::BarrelSparks { pos: bp });
-                bullet.pierce_left -= 1;
-                consumed = bullet.pierce_left <= 0;
-                break;
-            }
-        }
-        if consumed {
-            end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &bullet.def, bp);
-        }
-    }
-    for boom in &blasts {
-        for (mut tk, ttf, _) in &mut tanks {
-            if !tk.dead && ttf.translation.truncate().distance(boom.pos) <= boom.radius + 32.0 {
-                tk.hp -= boom.damage;
-            }
-        }
-    }
-
-    // 2) `MookTank` AI: roll toward hero + fire rocket salvos or Mook waves!
-    for (mut tk, mut tf, mut sp) in &mut tanks {
-        let feet = MookTank::feet(&tf);
-        if tk.hp <= 0 {
-            sp.rect = Some(frame_rect(TANK_WRECK));
-            tk.vel.y = (tk.vel.y - GRAVITY * dt).max(-360.0);
-            let (moved, _, hit_y) =
-                move_and_collide(&io.grid, feet, Vec2::new(26.0, 14.0), tk.vel * dt);
-            MookTank::put(&mut tf, moved);
-            if hit_y && tk.vel.y < 0.0 {
-                tk.vel = Vec2::ZERO;
-            }
-            continue;
-        }
-        let mut rolling = false;
-        if let Some(hf) = hero_feet {
-            let dx = hf.x - feet.x;
-            let dy = (hf.y - feet.y).abs();
-            if dx.abs() <= 280.0 && dy <= 140.0 {
-                if dx.abs() > 4.0 {
-                    tk.facing = dx.signum();
-                }
-                if dx.abs() > 115.0 {
-                    let lead_col = ((feet.x + tk.facing * 30.0 + TILE * 0.5) / TILE).floor() as i32;
-                    let below_row = ((feet.y - 1.0 + TILE * 0.5) / TILE).floor() as i32;
-                    if io.grid.is_solid(lead_col, below_row) {
-                        tk.vel.x = tk.facing * 75.0;
-                        rolling = true;
-                    } else {
-                        tk.vel.x = 0.0;
-                    }
-                } else {
-                    tk.vel.x = 0.0;
-                }
-                if tk.wave_left == 0 {
-                    tk.fire_timer -= dt;
-                    if tk.fire_timer <= 0.0 {
-                        tk.wave_left = match tk.kind {
-                            TankKind::Rocket => ROCKETS,
-                            TankKind::MookLauncher => {
-                                if hard {
-                                    5
-                                } else {
-                                    3
-                                }
-                            }
-                        };
-                        tk.wave_tick = 0.0;
-                        tk.fire_timer = if hard { 1.7 } else { 2.2 };
-                    }
-                }
-                if tk.wave_left > 0 {
-                    tk.wave_tick -= dt;
-                    if tk.wave_tick <= 0.0 {
-                        tk.wave_left -= 1;
-                        tk.wave_tick = match tk.kind {
-                            TankKind::Rocket => 0.4,
-                            TankKind::MookLauncher => 0.34,
-                        };
-                        match tk.kind {
-                            TankKind::Rocket => {
-                                let muzzle = tk.muzzle(feet);
-                                let img = io
-                                    .sprites
-                                    .as_deref()
-                                    .map(|s| s.enemy_rocket.clone())
-                                    .unwrap_or_default();
-                                let wobble = chance(time.elapsed_secs() + muzzle.x);
-                                EnemyRocket::seeking(Vec2::new(tk.facing * 90.0, 0.0), wobble)
-                                    .launch(
-                                        &mut commands,
-                                        img,
-                                        muzzle.extend(Z_ENEMY_BULLET + 0.1),
-                                    );
-                                emit_sfx(&mut io.sfx, Sfx::Rocket);
-                                emit_vfx(
-                                    &mut io.vfx,
-                                    VfxEvent::MuzzleFlash {
-                                        pos: muzzle,
-                                        facing: tk.facing,
-                                    },
-                                );
-                            }
-                            TankKind::MookLauncher => {
-                                // `TankMookLauncher.FireWeapon`: catapults tumbling Mooks in a high arc!
-                                if let Some(ds) = io.sprites.as_deref() {
-                                    let scale = (0.25 + dx.abs() / 220.0).clamp(0.45, 1.25);
-                                    let spawn_p = feet + Vec2::new(tk.facing * 12.0, 36.0);
-                                    let launch_v =
-                                        Vec2::new(tk.facing * 200.0 * scale, 240.0 * scale);
-                                    spawn_mook_with_vel(
-                                        &mut commands,
-                                        ds,
-                                        spawn_p,
-                                        launch_v,
-                                        MookKind::Regular,
-                                        false,
-                                        true,
-                                    );
-                                    emit_sfx(&mut io.sfx, Sfx::Cannon);
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                tk.vel.x = 0.0;
-            }
-        }
-        tk.vel.y = (tk.vel.y - GRAVITY * dt).max(-360.0);
-        let (moved, hit_x, hit_y) =
-            move_and_collide(&io.grid, feet, Vec2::new(26.0, 14.0), tk.vel * dt);
-        if hit_x {
-            tk.vel.x = 0.0;
-        }
-        if hit_y && tk.vel.y < 0.0 {
-            tk.vel.y = 0.0;
-        }
-        MookTank::put(&mut tf, moved);
-        sp.flip_x = tk.facing > 0.0;
-        if rolling {
-            tk.anim_timer += dt;
-            if tk.anim_timer >= 0.05 {
-                tk.anim_timer -= 0.05;
-                tk.anim_frame = (tk.anim_frame + 1) % 2;
-            }
-            sp.rect = Some(frame_rect(tk.anim_frame));
-        }
-    }
-
-    // 3) Flying `EnemyRocket` projectiles (`MookBazooka` & `MookTankRockets`).
+    // 1) Flying `EnemyRocket` projectiles (`MookBazooka` & `MookTankRockets`).
     let hero_hides = clock.buffs.is_some_and(|b| b.hides_player());
     let world_size = io.grid.world_size();
     for (re, mut rk, mut tf, mut sp, voice) in &mut rockets {
@@ -1575,7 +1346,7 @@ pub fn update_tanks_and_ziplines(
         }
     }
 
-    // 4) Interactive `ZipLineCable` latching & riding (`ZipLine.cs`: `200 px/s` downhill, `60 px/s` uphill).
+    // 2) Interactive `ZipLineCable` latching & riding (`ZipLine.cs`: `200 px/s` downhill, `60 px/s` uphill).
     if let (Some(ride), Some(inp)) = (ride.as_deref_mut(), input.as_deref()) {
         if ride.cooldown > 0.0 {
             ride.cooldown = (ride.cooldown - raw_dt).max(0.0);
@@ -1865,7 +1636,7 @@ mod tests {
         }
         let tr = app.world().get::<MookTruck>(truck_e).unwrap();
         assert!(tr.dead, "truck entered dead wreck state");
-        assert!(tr.vel.y > 150.0, "destroyed truck bounced upward");
+        assert!(tr.chassis.vel.y > 150.0, "destroyed truck bounced upward");
     }
 
     #[test]
@@ -1994,7 +1765,7 @@ mod tests {
     }
 
     #[test]
-    fn rocket_tank_fires_rockets_and_zipline_carries_hero_along_cable() {
+    fn zipline_carries_hero_along_cable() {
         let mut app = App::new();
         app.add_message::<Explosion>();
         app.add_message::<EnemyExplosion>();
@@ -2008,14 +1779,6 @@ mod tests {
             ..Default::default()
         });
         app.insert_resource(ZiplineRide::default());
-        app.world_mut().spawn((
-            Sprite::default(),
-            Transform::from_xyz(240.0, 48.0, Z_VEHICLE),
-            MookTank {
-                fire_timer: 0.02,
-                ..MookTank::new(TankKind::Rocket, (15, 2))
-            },
-        ));
         app.world_mut().spawn(ZipLineCable {
             start: Vec2::new(60.0, 80.0),
             end: Vec2::new(220.0, 40.0),
@@ -2061,7 +1824,7 @@ mod tests {
             Update,
             (
                 |mut t: ResMut<Time>| t.advance_by(Duration::from_secs_f64(1.0 / 60.0)),
-                update_tanks_and_ziplines,
+                update_rockets_and_ziplines,
             )
                 .chain(),
         );
@@ -2069,12 +1832,6 @@ mod tests {
         for _ in 0..15 {
             app.update();
         }
-        let rockets = app
-            .world_mut()
-            .query::<&EnemyRocket>()
-            .iter(app.world())
-            .count();
-        assert!(rockets >= 1, "Rocket Tank fired EnemyRocket salvo");
         assert!(
             app.world().resource::<ZiplineRide>().cable.is_some(),
             "hero latched onto zipline cable"
