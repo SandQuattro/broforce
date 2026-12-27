@@ -7,6 +7,7 @@ use bevy::audio::Volume;
 use crate::assets::PlayerSprites;
 use crate::assets::bro_audio;
 use crate::audio::SoundBank;
+use crate::bombardment;
 use crate::doodads::{EnemyBullet, feet_of};
 use crate::enemies::{EnemyRocket, MISSILE_SIZE, Seeking};
 use crate::fireballs::{Fireball, sink};
@@ -363,7 +364,7 @@ pub fn turn_shots(
             if let Some(seek) = &mut seek {
                 seek.turn_away(at);
             }
-            (rocket.vel, Shot::Missile(seek), missile_def(rocket.life))
+            (rocket.vel, Shot::Missile(seek), missile_def(rocket))
         } else if let Some(fire) = fire {
             fire.returned(&mut commands.entity(entity))
         } else {
@@ -405,8 +406,23 @@ fn bullet_def(life: f32) -> bro_defs::ProjectileDef {
     }
 }
 
-/// `Rocket Mook Bazooka`.
-fn missile_def(life: f32) -> bro_defs::ProjectileDef {
+/// `Rocket Mook Bazooka` or `Shell Bombardment`.
+fn missile_def(rocket: &EnemyRocket) -> bro_defs::ProjectileDef {
+    if rocket.is_shell {
+        return bro_defs::ProjectileDef {
+            class: "RocketBombardment",
+            sprite: Some("biomes/interactive/heavy_shell.rgba"),
+            frame_w: 32.0,
+            frame_h: 32.0,
+            frames: 1,
+            draw_w: 32.0,
+            draw_h: 32.0,
+            damage: returned_damage(bombardment::DAMAGE),
+            size: MISSILE_SIZE,
+            explode_range: bombardment::RANGE,
+            ..bullet_def(rocket.life)
+        };
+    }
     bro_defs::ProjectileDef {
         class: "RocketSeeking",
         sprite: Some("props/enemy_rocket.rgba"),
@@ -418,6 +434,6 @@ fn missile_def(life: f32) -> bro_defs::ProjectileDef {
         damage: returned_damage(25),
         size: MISSILE_SIZE,
         explode_range: 30.0,
-        ..bullet_def(life)
+        ..bullet_def(rocket.life)
     }
 }

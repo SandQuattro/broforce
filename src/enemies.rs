@@ -14,6 +14,7 @@ use bevy::text::FontSize;
 use crate::assets::HudSprites;
 use crate::audio::{Sfx, emit_sfx};
 use crate::blimp::spawn_blimp;
+use crate::bombardment;
 use crate::boss_strikes::Bulk;
 use crate::doodads::{
     DoodadSprites, EnemyBullet, EnemyClock, Mook, MookKind, Z_DOODAD, Z_ENEMY, Z_ENEMY_BULLET,
@@ -37,6 +38,7 @@ use crate::soul_turret::sink_soul_turret;
 use crate::spikes::plant_spikes;
 use crate::terrain::{TerrainGrid, move_and_collide};
 use crate::trucks::{MookTruck, Z_TRUCK, spawn_truck};
+use crate::vehicles::Engine;
 use crate::vfx::{VfxEvent, emit_vfx};
 
 const Z_HAZARD: f32 = Z_DOODAD + 0.3;
@@ -121,6 +123,8 @@ pub struct EnemyRocket {
     pub fuse: f32,
     /// Time left of the red flash of a hit.
     pub hurt: f32,
+    /// `ShellBombardment`.
+    pub is_shell: bool,
 }
 
 impl EnemyRocket {
@@ -134,6 +138,15 @@ impl EnemyRocket {
             health: MISSILE_HEALTH,
             fuse: 0.0,
             hurt: 0.0,
+            is_shell: false,
+        }
+    }
+
+    pub fn shell(vel: Vec2) -> Self {
+        Self {
+            health: 3,
+            is_shell: true,
+            ..Self::new(vel, 5.0)
         }
     }
 
@@ -153,19 +166,28 @@ impl EnemyRocket {
         }
     }
 
-    pub(crate) fn launch(self, commands: &mut Commands, image: Handle<Image>, from: Vec3) {
+    pub(crate) fn launch(
+        self,
+        commands: &mut Commands,
+        image: Handle<Image>,
+        from: Vec3,
+    ) -> Entity {
         let mut sprite = Sprite { image, ..default() };
         let mut tf = Transform::from_translation(from);
         self.pose(&mut sprite, &mut tf);
-        commands.spawn((self, sprite, tf));
+        commands.spawn((self, sprite, tf)).id()
     }
 
-    /// `Projectile.SetRotation` and `AnimatedTexture`: 4 frames of 32x16, whose
-    /// nose points to the left.
+    /// `Projectile.SetRotation` and `AnimatedTexture`: 4 frames, whose nose points to
+    /// the left.
     fn pose(&self, sprite: &mut Sprite, tf: &mut Transform) {
-        let size = Vec2::new(32.0, 16.0);
-        let frame = (self.age / 0.045) as i32 % 4;
-        let corner = Vec2::new(frame as f32 * size.x, 0.0);
+        let (size, step, seconds) = if self.is_shell {
+            (Vec2::splat(32.0), 128.0, 0.0334)
+        } else {
+            (Vec2::new(32.0, 16.0), 32.0, 0.045)
+        };
+        let frame = (self.age / seconds) as i32 % 4;
+        let corner = Vec2::new(frame as f32 * step, 0.0);
         sprite.rect = Some(Rect::from_corners(corner, corner + size));
         sprite.flip_x = self.vel.x > 0.0;
         let nose = if sprite.flip_x { self.vel } else { -self.vel };
@@ -1298,7 +1320,13 @@ pub fn update_tanks_and_ziplines(
         (Without<Player>, Without<EnemyRocket>, Without<ZipLineCable>),
     >,
     mut rockets: Query<
-        (Entity, &mut EnemyRocket, &mut Transform, &mut Sprite),
+        (
+            Entity,
+            &mut EnemyRocket,
+            &mut Transform,
+            &mut Sprite,
+            Option<&mut Engine>,
+        ),
         (Without<Player>, Without<MookTank>, Without<ZipLineCable>),
     >,
     cables: Query<(Entity, &ZipLineCable)>,
@@ -1503,7 +1531,7 @@ pub fn update_tanks_and_ziplines(
     // 3) Flying `EnemyRocket` projectiles (`MookBazooka` & `MookTankRockets`).
     let hero_hides = clock.buffs.is_some_and(|b| b.hides_player());
     let world_size = io.grid.world_size();
-    for (re, mut rk, mut tf, mut sp) in &mut rockets {
+    for (re, mut rk, mut tf, mut sp, voice) in &mut rockets {
         let shot_down = rk.health <= 0;
         if shot_down {
             rk.fuse -= dt;
@@ -1527,7 +1555,10 @@ pub fn update_tanks_and_ziplines(
             rk.vel = seek.turn(dt) * speed;
         }
         rk.pose(&mut sp, &mut tf);
-        if rk.smoke_tick <= 0.0 {
+        if let Some(mut voice) = voice {
+            voice.pitch = bombardment::pitch(rk.age);
+        }
+        if rk.smoke_tick <= 0.0 && !rk.is_shell {
             rk.smoke_tick = 0.0334;
             let tail = next - Vec2::new(rk.vel.x.signum() * 8.0, 0.0);
             emit_vfx(&mut io.vfx, VfxEvent::RocketSmoke { pos: tail });
@@ -1537,6 +1568,17 @@ pub fn update_tanks_and_ziplines(
         let hit_hero = !shot_down && hero_feet.is_some_and(|hf| hf.distance(next) <= 13.0);
         let out = next.x < 0.0 || next.y < 0.0 || next.x > world_size.x || next.y > world_size.y;
         let timed_out = rk.life <= 0.0 || shot_down && rk.fuse <= 0.0;
+        if rk.is_shell {
+            // It comes from far above the level.
+            let ground = bombardment::ground_ahead(&io.grid, next, rk.vel, dt);
+            if timed_out || hit_hero || ground.is_some() {
+                commands.entity(re).try_despawn();
+                let at = ground.unwrap_or(next);
+                let (booms, enemy_booms) = (&mut io.booms, &mut io.enemy_booms);
+                bombardment::burst(&mut commands, booms, enemy_booms, &mut io.vfx, at);
+            }
+            continue;
+        }
         if timed_out || out || io.grid.is_solid(tx, ty) || hit_hero {
             commands.entity(re).try_despawn();
             io.booms.write(Explosion {

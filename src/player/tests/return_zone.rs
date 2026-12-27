@@ -242,27 +242,33 @@ fn green_rings_turn_red_with_the_end_of_life() {
 
 #[test]
 fn a_missile_comes_back_as_one_of_the_hero() {
-    let mut app = zone_app();
-    for row in &mut app.world_mut().resource_mut::<TerrainGrid>().cells {
-        *row.last_mut().unwrap() = 13;
+    let way = Vec2::new(-150.0, 0.0);
+    for (missile, range) in [
+        (EnemyRocket::new(way, 3.0), 30.0),
+        (EnemyRocket::shell(way), 60.0),
+    ] {
+        let mut app = zone_app();
+        for row in &mut app.world_mut().resource_mut::<TerrainGrid>().cells {
+            *row.last_mut().unwrap() = 13;
+        }
+        open(&mut app);
+        let at = player_state(&mut app).0 + Vec2::new(70.0, 10.0);
+        let tf = Transform::from_translation(at.extend(Z_BULLET));
+        let missile = app.world_mut().spawn((missile, Sprite::default(), tf)).id();
+        run_for(&mut app, 1.0, special(true));
+        assert!(vel(&app, missile).length() < 5.0);
+        let mut blasts = vec![];
+        for _ in 0..240 {
+            step_app(&mut app, special(true));
+            let world = app.world_mut();
+            let mut own = world.resource_mut::<Messages<Explosion>>();
+            blasts.extend(own.drain().map(|blast| blast.radius));
+            let theirs = world.resource_mut::<Messages<EnemyExplosion>>();
+            assert!(theirs.is_empty(), "it must not hurt the hero");
+        }
+        assert_eq!(blasts, [range]);
+        assert!(!is_there(&app, missile) && !is_dead(&mut app));
     }
-    open(&mut app);
-    let at = player_state(&mut app).0 + Vec2::new(70.0, 10.0);
-    let missile = EnemyRocket::new(Vec2::new(-150.0, 0.0), 3.0);
-    let tf = Transform::from_translation(at.extend(Z_BULLET));
-    let missile = app.world_mut().spawn((missile, Sprite::default(), tf)).id();
-    run_for(&mut app, 1.0, special(true));
-    assert!(vel(&app, missile).length() < 5.0);
-    let mut blasts = 0;
-    for _ in 0..240 {
-        step_app(&mut app, special(true));
-        let world = app.world_mut();
-        blasts += world.resource_mut::<Messages<Explosion>>().drain().count();
-        let theirs = world.resource_mut::<Messages<EnemyExplosion>>();
-        assert!(theirs.is_empty(), "it must not hurt the hero");
-    }
-    assert_eq!(blasts, 1);
-    assert!(!is_there(&app, missile) && !is_dead(&mut app));
 }
 
 #[test]

@@ -77,7 +77,7 @@ pub fn is_playing(screen: Option<Res<GameScreen>>) -> bool {
 }
 
 /// Per-mission runtime counters displayed on the `"AREA LIBERATED"` summary.
-#[derive(Resource, Default, Debug, Clone, Copy)]
+#[derive(Resource, Default, Debug, Clone, Copy, PartialEq)]
 pub struct MissionStats {
     pub elapsed: f32,
     pub kills: u32,
@@ -86,10 +86,6 @@ pub struct MissionStats {
 }
 
 impl MissionStats {
-    pub fn reset(&mut self) {
-        *self = Self::default();
-    }
-
     #[cfg(test)]
     pub fn format_summary(&self) -> String {
         let total = self.elapsed.max(0.0);
@@ -102,27 +98,14 @@ impl MissionStats {
     }
 }
 
+/// `LevelStats.elapsedTime`. [`crate::brotality::run_brotality`] counts the rest.
 pub fn tick_mission_stats(
     time: Res<Time>,
     mut stats: ResMut<MissionStats>,
-    mut sfx: MessageReader<Sfx>,
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<MissionFail>>,
     extraction: Option<Res<ExtractionState>>,
 ) {
-    for &ev in sfx.read() {
-        match ev {
-            Sfx::MookDeath | Sfx::UndeadDeath | Sfx::DogDeath | Sfx::HellDogDeath => {
-                stats.kills += 1
-            }
-            Sfx::SatanDeath => {
-                stats.kills += 1;
-                stats.satan_killed = true;
-            }
-            Sfx::Rescue => stats.rescues += 1,
-            _ => {}
-        }
-    }
     if cutscene.is_some_and(|c| c.active)
         || fail.is_some_and(|f| f.active)
         || extraction.is_some_and(|e| e.is_over())

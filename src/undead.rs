@@ -4,6 +4,7 @@
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
+use crate::brotality::Counted;
 use crate::doodads::{
     DoodadSprites, EnemyClock, Mook, MookCorpse, MookExtra, MookGun, MookKind, feet_of, frame_rect,
     settle, spawn_mook_corpse, spawn_mook_entity, unit_in_reach,
@@ -31,6 +32,8 @@ const DAZED: f32 = 1.0;
 pub struct Undead {
     /// `resurrectionDelay`, once a hero has come near.
     wakes: Option<f32>,
+    /// `UndeadStartDead`: nobody has killed him yet.
+    is_fresh: bool,
 }
 
 impl Undead {
@@ -56,7 +59,7 @@ pub fn lay_undead(commands: &mut Commands, sprites: &DoodadSprites, feet: Vec2) 
     let facing = if chance(feet.x) < 0.5 { -1.0 } else { 1.0 };
     let at = feet + Vec2::new(0.0, SPRITE_OFFSET_Y);
     let kind = MookKind::Undead;
-    spawn_mook_corpse(
+    let body = spawn_mook_corpse(
         commands,
         Some(sprites),
         at,
@@ -65,6 +68,12 @@ pub fn lay_undead(commands: &mut Commands, sprites: &DoodadSprites, feet: Vec2) 
         kind,
         Some(0),
     );
+    if let Some(body) = body {
+        commands.entity(body).insert(Undead {
+            is_fresh: true,
+            ..default()
+        });
+    }
 }
 
 /// `UndeadTrooper.Update` and `Resurrect`.
@@ -123,6 +132,9 @@ pub fn raise_undead(
             frame: FIRST_FRAME,
             time: 0.0,
         });
+        if !undead.is_fresh {
+            mook.insert(Counted);
+        }
         mook.entry::<Mook>()
             .and_modify(move |mut mook| mook.facing = facing);
         mook.entry::<MookExtra>()

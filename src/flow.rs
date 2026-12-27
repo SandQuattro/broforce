@@ -231,7 +231,6 @@ pub fn restart_level(
     *state.music = MusicState::default();
     *state.shake = CameraShake::default();
     state.time_slow.timer = 0.0;
-    state.stats.reset();
     state.menu.spawned_for = None;
     state.distortion.waves.clear();
     state.explosions.clear();
@@ -267,7 +266,7 @@ pub fn restart_level(
     if let Some(tower) = state.restart_point.0 {
         level.start_from(tower);
     }
-    state.brotality.restart(state.restart_point.0.is_some());
+    *state.stats = state.brotality.restart(state.restart_point.0.is_some());
     assets.triggers.reset(&level.triggers, again);
     *assets.level = level;
     *assets.bg = L1Background::load_for_level(&root, &assets.level, &mut assets.images);

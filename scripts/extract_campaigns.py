@@ -533,6 +533,42 @@ def load_campaign(raw: bytes) -> dict:
     }
 
 
+# `QuickTrigger` and `QuickTriggerHell` of the shared prefabs: unseen switches that
+# add a trigger to the level in their first frame. The action of every variation and
+# how many columns it lies beside its switch.
+QUICK_TRIGGERS = {
+    (55, 0): (0, "Bombardment 0.0 {col} {row} 0 0 0"),
+    (55, 1): (4, "Bombardment 0.0 {col} {row} 0 0 0"),
+    (55, 2): (8, "Bombardment 0.0 {col} {row} 0 0 0"),
+    (55, 3): (8, "SpawnMooks 0.0 {col} {sky} 3 0 1 64 16 0 0"),
+    (55, 4): (8, "SpawnMooks 0.0 {col} {sky} 0 2 1 32 16 0 0"),
+    (55, 5): (0, "SpawnMooks 0.0 {col} {sky} 2 0 1 32 16 0 0"),
+    (55, 6): (3, "SpawnMooks 0.0 {col} {row} 0 1 0 0 0 1 0"),
+    (82, 3): (0, "Bombardment 0.0 {col} {row} 0 1 0"),
+    (82, 4): (5, "Bombardment 0.0 {col} {row} 0 1 0"),
+    (82, 5): (0, "Bombardment 0.0 {col} {row} 0 2 0"),
+    (82, 6): (5, "Bombardment 0.0 {col} {row} 0 2 0"),
+    (82, 7): (-3, "Bombardment 0.0 {col} {row} 0 2 0"),
+    (82, 8): (10, "Bombardment 0.0 {col} {row} 0 2 0"),
+    (82, 16): (13, "Bombardment 0.0 {col} {row} 0 2 0"),
+    (82, 17): (16, "Bombardment 0.0 {col} {row} 0 2 0"),
+}
+# `ParadropDooadad.Setup` runs before the camera, while `SortOfFollow.maxY` is 1000.
+PARADROP_ROW = 65
+
+
+def quick_trigger(d: dict) -> list[str]:
+    """`BombardmentDoodad.Setup` and `ParadropDooadad.Setup`."""
+    kind = (d["type_id"], d["variation"])
+    offset, action = QUICK_TRIGGERS[kind]
+    col, row = d["col"], d["row"]
+    when = "OnScreen" if kind == (55, 6) else "Area"
+    return [
+        f"TRIGGER {when} {col - 2} {row - 3} {col + 2} {row + 3} 0 0",
+        "ACTION " + action.format(col=col + offset, row=row, sky=PARADROP_ROW),
+    ]
+
+
 def write_level_full(lvl: dict, out_path: Path) -> None:
     """Write a lossless `.full` level file using the exact same `RAWFG`/`RAWBG`/
     `DOODAD` schema as `level1a.full`, extended with `META`, `TRIGGER`, and
@@ -626,7 +662,8 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
                 )
             elif t == "Bombardment":
                 rep = 1 if a.get("repeat") else 0
-                fb = 1 if a.get("fireball") else 0
+                # `CreateScriptedBombardment`: 1 falls aslant, 2 from above.
+                fb = 1 if a["fireball"] else 2 * int(a["fireball_vertical"])
                 lines.append(
                     f"ACTION Bombardment {delay} {a['col']} {a['row']} {rep} {fb} {a.get('damage', 0)}"
                 )
@@ -667,6 +704,10 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
                 if a.get("level_action_type") == 5:  # DeactivateTrigger
                     arg = [x["name"] for x in triggers].index(a["trigger_name"])
                 lines.append(f"ACTION LevelEvent {delay} {a.get('level_action_type', 0)} {arg}")
+    # After the others: `DeactivateTrigger` counts them.
+    for d in lvl["doodads"]:
+        if d["type_id"] in (55, 82) and not d["only_hard"]:
+            lines += quick_trigger(d)
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text("\n".join(lines) + "\n")
