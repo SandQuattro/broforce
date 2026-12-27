@@ -479,6 +479,17 @@ ANNOUNCER_EVENT_FIELDS: dict[str, str] = {
     "ANNOUNCER_SATAN_LAUGH": "satanLaugh",
 }
 
+# `Sound`: the loop of the surroundings, then the sounds heard in it now and then.
+AMBIENCE_FIELDS: dict[str, str] = {
+    "AMBIENCE_JUNGLE": "soundholderAmbientJungle",
+    "AMBIENCE_CITY": "soundholderAmbientCity",
+    "AMBIENCE_BURNING_JUNGLE": "soundholderAmbientJungleBurning",
+    "AMBIENCE_ALIEN_CAVE": "soundholderAmbientCaveAlien",
+    "AMBIENCE_HELL_FIRE": "soundholderAmbientHellFirey",
+    "AMBIENCE_RAIN": "soundholderAmbientRainy",
+    "AMBIENCE_HEAVY_RAIN": "soundholderAmbientHeavyRain",
+}
+
 
 def slugify(name: str) -> str:
     s = re.sub(r"[^a-zA-Z0-9]+", "_", name.strip()).strip("_").lower()
@@ -511,6 +522,28 @@ def find_announcer() -> tuple[object | None, dict]:
         if "missionFailed" in tt and "Rambro" in tt and "celebration" in tt:
             return obj, tt
     return None, {}
+
+
+def ambience_clips() -> dict[str, list[str]]:
+    for obj in E.R.env.objects:
+        if obj.type.name != "MonoBehaviour":
+            continue
+        try:
+            tree = obj.read_typetree()
+        except Exception:
+            continue
+        # Most scenes keep a `Sound` without its sounds.
+        fields = AMBIENCE_FIELDS.values()
+        holders = [E.R.resolve(obj, tree[f]) for f in fields if f in tree]
+        if len(holders) < len(AMBIENCE_FIELDS) or None in holders:
+            continue
+        out = {}
+        for name, holder in zip(AMBIENCE_FIELDS, holders):
+            sounds = holder.read_typetree()
+            out[name] = resolve_clip_list(holder, sounds, "background", limit=1)
+            out[name] += resolve_clip_list(holder, sounds, "effects", limit=32)
+        return out
+    raise RuntimeError("no Sound with its sounds of the surroundings")
 
 
 def main() -> None:
@@ -630,6 +663,8 @@ def main() -> None:
     for const_name, field in ANNOUNCER_EVENT_FIELDS.items():
         event_banks[const_name] = intern(resolve_clip_list(ann_obj, ann_tt, field, limit=12))
     for const_name, names in EXTRA_BANKS.items():
+        event_banks[const_name] = intern(names)
+    for const_name, names in ambience_clips().items():
         event_banks[const_name] = intern(names)
 
     # Extract deduplicated WAVs into assets/local/audio/bank/<slug>.wav.

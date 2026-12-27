@@ -39,7 +39,7 @@
 //! - `HeroController.FlashSpecialAmmo` (`BroMax.cs:25`, no HUD flash)
 //! - `Boomerang` continuous `AudioSource` pitch modulation (`Boomerang.cs:62-74, 165-170`)
 //! - `Boomerang.HitProjectiles` (`Boomerang.cs:195-201`, no projectile-vs-bullet query in `update_bullets`)
-//! - `Map.DisturbWildLife` / `FullScreenFlashEffect.FlashHot` (`TollBroad.cs:17, 25`)
+//! - `Map.DisturbWildLife` (`TollBroad.cs:17`)
 
 use bevy::prelude::*;
 

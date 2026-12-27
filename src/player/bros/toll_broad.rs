@@ -41,8 +41,6 @@
 //!
 //! Out-of-scope original code not ported:
 //! - `Map.DisturbWildLife` (`TollBroad.cs:17`, no wildlife entities)
-//! - `FullScreenFlashEffect.FlashHot` (`TollBroad.cs:25`, no warm fullscreen
-//!   tint post-process)
 
 use bevy::prelude::*;
 
@@ -104,6 +102,11 @@ pub(crate) fn fire_dragon_breath(ctx: &mut BroCtx, origin: Vec2) {
     let xs = BASE_SPEED_X * dir;
     let ys = next_unit(ctx.rng) * 40.0 - 20.0;
 
+    let flash = VfxEvent::HotFlash {
+        pos: origin,
+        strength: 0.5,
+    };
+    emit_vfx(&mut ctx.fb.vfx, flash);
     ctx.player.gun_frame = GUN_RECOIL_FRAME;
     ctx.player.gun_counter = 0.0;
     if let Some(b) = ctx.fb.buffs.as_deref_mut() {

@@ -1,6 +1,7 @@
 //! Broforce-like rewrite: exact Mission 1 backdrop plus playable Rambro.
 
 mod acid;
+mod ambience;
 mod ammo_box;
 mod assets;
 mod audio;
@@ -14,7 +15,6 @@ mod boomer;
 mod boss_cutscene;
 mod boss_strikes;
 mod bosses;
-mod card_look;
 mod corpse_cages;
 mod cross;
 mod cutscene;
@@ -27,7 +27,9 @@ mod extraction;
 mod final_bosses;
 mod flame_worm;
 mod flow;
+mod glow;
 mod gore;
+mod grade;
 mod hanging;
 mod heat_haze;
 mod hell_air;
@@ -36,6 +38,7 @@ mod hud;
 mod idle;
 mod input;
 mod intro;
+mod layers;
 mod level;
 mod lost_soul;
 mod maggots;
@@ -44,6 +47,7 @@ mod motorbike;
 mod parallax;
 mod pathing;
 mod player;
+mod rain;
 mod save;
 mod saw_blade;
 mod slime;
@@ -59,6 +63,7 @@ mod vehicles;
 mod vfx;
 mod villagers;
 mod warlock;
+mod weather;
 
 use bevy::{
     camera::{ImageRenderTarget, RenderTarget, ScalingMode},
@@ -71,6 +76,7 @@ use bevy::{
 };
 
 use acid::{drop_remains, melt_enemies, melt_heroes, splash_heroes};
+use ambience::play_ambience;
 use ammo_box::run_ammo_boxes;
 use assets::bro_defs;
 use assets::{HudSprites, L1Background, L1TerrainSprites, PlayerSprites, local_assets_dir};
@@ -90,7 +96,6 @@ use bosses::{
     update_elevators_alarms_and_turrets, update_pilotable_mechs,
     update_sandworm_and_mammoth_bosses,
 };
-use card_look::{CardLookPlugin, update_card_look};
 use corpse_cages::{strike_cages, update_cages};
 use cross::{fly_gulls, update_crosses};
 use cutscene::{CutsceneQueue, CutsceneState, SeenIntros, start_cutscene, update_cutscene};
@@ -115,8 +120,10 @@ use extraction::{
 };
 use final_bosses::{FinalBossSprites, spawn_final_bosses, update_final_bosses};
 use flame_worm::leap_flame_worms;
-use flow::{MissionFail, ScreenFlash, restart_level, update_mission_fail, update_screen_flash};
+use flow::{MissionFail, restart_level, update_mission_fail};
+use glow::{GlowPlugin, update_card_look};
 use gore::{burst_bodies, fly_drops, fly_parts, spawn_gore};
+use grade::GradePlugin;
 use hanging::{hang_victims, update_ropes};
 use heat_haze::{HeatHazePlugin, update_heat_haze};
 use hell_air::{break_torches, drift_motes, run_emitters, sway_lanterns};
@@ -126,6 +133,7 @@ use hud::{
 };
 use input::{PlayerInput, read_player_input};
 use intro::{GoClips, spawn_intro_for_level, update_heli_and_portal_intro, update_intro};
+use layers::{Layer, LayersPlugin, spawn_other_cameras};
 use level::{CampaignState, initial_campaign_state, load_mission_level};
 use lost_soul::{burst_souls, fly_souls};
 use maggots::crawl_maggots;
@@ -135,7 +143,8 @@ use menu::{
 };
 use motorbike::{ride_motorbikes, strike_motorbikes};
 use parallax::{
-    ParallaxCamera, ParallaxXOffset, VIEW_HALF_WIDTH, spawn_background, update_parallax_layers,
+    ParallaxCamera, ParallaxXOffset, VIEW_HALF_WIDTH, change_backdrops, light_clouds,
+    spawn_background, update_parallax_layers,
 };
 use player::{
     AcidExplosion, ActiveBroDef, ActiveSpecialBuffs, EnemyExplosion, Explosion, FlashStun,
@@ -149,6 +158,7 @@ use player::{
     update_rc_cars, update_revived_allies, update_rider, update_special_buffs,
     update_special_retriggers, update_tankbro_tank, update_teleport_fx,
 };
+use rain::fall_rain;
 use save::{CampaignProgress, GameSettings, load_initial_save, persist_progress};
 use saw_blade::{hum_saw_blades, run_saw_blades, strike_saw_blades};
 use slime::{bleed_slime, eat_blocks, spill_slime};
@@ -172,6 +182,7 @@ use vfx::{
 };
 use villagers::{arm_villagers, run_bubbles, run_villagers, strike_villagers};
 use warlock::{cast_spells, fly_spells, run_portals};
+use weather::{Weather, update_weather};
 
 fn main() {
     App::new()
@@ -201,7 +212,7 @@ fn main() {
         )
         .add_plugins(FullscreenMaterialPlugin::<DistortionUniform>::default())
         .add_plugins(Material2dPlugin::<EvilFlagMaterial>::default())
-        .add_plugins((HeatHazePlugin, CardLookPlugin))
+        .add_plugins((LayersPlugin, HeatHazePlugin, GradePlugin, GlowPlugin))
         .init_resource::<PlayerInput>()
         .init_resource::<terrain::OneWayPlatforms>()
         .init_resource::<BarrelPushState>()
@@ -427,17 +438,24 @@ fn main() {
                         )
                             .chain(),
                         update_mission_fail,
-                        update_screen_flash,
                         follow_camera,
                         update_distortion_waves,
                         update_parallax_layers,
+                        (update_weather, light_clouds, change_backdrops, fall_rain).chain(),
                     )
                         .chain(),
                 )
                     .chain()
                     .run_if(is_playing),
                 (apply_time_scale, update_card_look, update_heat_haze),
-                (play_sfx, update_music, persist_progress, auto_screenshot).chain(),
+                (
+                    play_sfx,
+                    update_music,
+                    play_ambience,
+                    persist_progress,
+                    auto_screenshot,
+                )
+                    .chain(),
             )
                 .chain(),
         )
@@ -565,7 +583,7 @@ fn setup(
     let level = load_mission_level(&root, campaign.index);
     menu_state.selected_mission = campaign.index;
     trigger_rt.reset(level.triggers.len());
-    let bg = L1Background::load_for_theme(&root, level.biome_theme(), &mut images);
+    let bg = L1Background::load_for_level(&root, &level, &mut images);
     let terrain_art = L1TerrainSprites::load(&root, &mut images);
     let bro_id = std::env::var("BF_BRO")
         .ok()
@@ -607,23 +625,29 @@ fn setup(
         target
     });
 
+    let projection = Projection::Orthographic(OrthographicProjection {
+        // CameraController.DefaultHalfWidth = 227 → 454 world units wide.
+        scaling_mode: ScalingMode::FixedHorizontal {
+            viewport_width: VIEW_HALF_WIDTH * 2.0,
+        },
+        ..OrthographicProjection::default_2d()
+    });
     let mut cam_cmd = commands.spawn((
         Camera2d,
-        Projection::Orthographic(OrthographicProjection {
-            // CameraController.DefaultHalfWidth = 227 → 454 world units wide.
-            scaling_mode: ScalingMode::FixedHorizontal {
-                viewport_width: VIEW_HALF_WIDTH * 2.0,
-            },
-            ..OrthographicProjection::default_2d()
-        }),
+        Layer::Front.camera(),
+        Layer::Front.mask(),
+        // The quality settings of the original have no antialiasing either.
+        Msaa::Off,
+        projection.clone(),
         ParallaxCamera,
         DistortionUniform::default(),
         Transform::from_xyz(initial_cam.x, initial_cam.y, 0.0),
     ));
-    if let Some(target) = offscreen {
-        cam_cmd.insert(target);
+    if let Some(target) = &offscreen {
+        cam_cmd.insert(target.clone());
     }
     let cam_entity = cam_cmd.id();
+    spawn_other_cameras(&mut commands, cam_entity, &projection, offscreen.as_ref());
 
     spawn_hud(
         &mut commands,
@@ -631,7 +655,7 @@ fn setup(
         &hud_sprites,
         player::starting_ammo(&bro_def) as usize,
     );
-    spawn_background(&mut commands, &bg, &level.doodads, initial_cam);
+    spawn_background(&mut commands, &bg, &level, initial_cam);
     spawn_terrain(&mut commands, &terrain_art, &grid, &level);
     spawn_intro_for_level(
         &mut commands,
@@ -662,6 +686,7 @@ fn setup(
         &grid,
         &level,
     );
+    commands.insert_resource(Weather::new(level.biome_theme(), &level.meta));
     commands.insert_resource(interactive_sprites);
     commands.insert_resource(final_boss_sprites);
     // `level` is moved into a resource after spawning all world content.
@@ -728,7 +753,6 @@ fn setup(
     commands.insert_resource(terrain_hp);
     commands.insert_resource(ParallaxXOffset::default());
     commands.insert_resource(MissionFail::default());
-    commands.insert_resource(ScreenFlash::default());
     commands.insert_resource(TerrainDirty::default());
     commands.insert_resource(PendingBridgeCollapse::default());
     commands.insert_resource(PendingBlockCollapse::default());

@@ -661,6 +661,15 @@ pub enum VfxEvent {
         pos: Vec2,
         radius: f32,
     },
+    /// `FullScreenFlashEffect.FlashHot`: the whole picture glows for a moment.
+    HotFlash {
+        pos: Vec2,
+        strength: f32,
+    },
+    /// `FullScreenFlashEffect.FlashLightning`.
+    Lightning {
+        strength: f32,
+    },
     /// Per-tile destruction shower (`Block.EffectsDestroyed` / `BridgeBlock.EffectsDestroyed`):
     /// 25 dirt/stone particles (dots + 4x4 clods) or 24 wood splinters per destroyed tile!
     BlockDestroyed {
@@ -1010,6 +1019,8 @@ pub fn spawn_vfx(
             | VfxEvent::BloodDrip { .. }
             | VfxEvent::DoodadGibs { .. }
             | VfxEvent::WormHead { .. } => {}
+            // `weather::update_weather`.
+            VfxEvent::HotFlash { .. } | VfxEvent::Lightning { .. } => {}
             // `stains::stain_blocks`.
             VfxEvent::StainBlock { .. } | VfxEvent::BloodBlast { .. } => {}
             VfxEvent::DistortionRing { pos } => {

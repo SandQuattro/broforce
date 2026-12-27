@@ -573,14 +573,13 @@ fn chasm_fall_kills_hero_and_special_blocks_fire() {
         0
     );
     // BroInBlack (`Brononymous`, id=8): primary is Noisy Cricket (explosive + recoil!),
-    // and special is Neuralyzer (wide stun + white flash!).
+    // and special is Neuralyzer (wide stun).
     app.world_mut()
         .entity_mut(pe)
         .get_mut::<Player>()
         .unwrap()
         .using_special = false;
     app.insert_resource(ActiveBroDef(bro_defs::BROS[8]));
-    app.insert_resource(crate::flow::ScreenFlash::default());
     app.add_message::<FlashStun>();
     for i in 0..3 {
         step_app(
@@ -620,10 +619,6 @@ fn chasm_fall_kills_hero_and_special_blocks_fire() {
                 .drain(),
         );
     }
-    assert!(
-        app.world().resource::<crate::flow::ScreenFlash>().timer > 0.0,
-        "Neuralyzer triggers bright screen flash"
-    );
     assert_eq!(neural_stuns.len(), 1, "Neuralyzer emits a stun pulse");
     assert!(neural_stuns[0].radius >= 120.0);
     // Falling into a bottomless chasm kills the hero via PlayerLife.
@@ -1017,7 +1012,6 @@ fn all_48_bros_have_authentic_specials_and_extracted_sprites() {
 fn authentic_special_mechanics_turkey_boomerang_telefrag_rc_buggy_and_bond() {
     let mut app = flat_test_app();
     app.insert_resource(ActiveSpecialBuffs::default());
-    app.insert_resource(crate::flow::ScreenFlash::default());
     app.add_message::<Explosion>();
     app.add_message::<FlashStun>();
     app.add_message::<FreezePulse>();
@@ -3376,7 +3370,6 @@ fn macbrover_turkey_special_throws_instantly_lures_mooks_and_detonates_at_zero_a
     app.insert_resource(ActiveBroDef(bro_defs::BROS[5]));
     app.insert_resource(ActiveSpecialBuffs::default());
     app.insert_resource(crate::DoodadSprites::default());
-    app.insert_resource(crate::flow::ScreenFlash::default());
     app.add_message::<Explosion>();
     app.add_message::<FlashStun>();
     app.add_message::<FreezePulse>();
@@ -3628,7 +3621,6 @@ fn broinblack_neuraliser_beam_grows_strobes_stops_at_walls_and_blinds_9s() {
     let mut app = flat_test_app();
     app.insert_resource(ActiveBroDef(bro_defs::BROS[8]));
     app.insert_resource(ActiveSpecialBuffs::default());
-    app.insert_resource(crate::flow::ScreenFlash::default());
     app.add_message::<Explosion>();
     app.add_message::<FlashStun>();
     app.add_message::<NeuraliserPulse>();
@@ -4247,7 +4239,6 @@ fn broracus_flamethrower_dual_stream_and_flame_wave_grenade_bfs_flood() {
     let mut app = flat_test_app();
     app.insert_resource(ActiveBroDef(bro_defs::BROS[2]));
     app.insert_resource(ActiveSpecialBuffs::default());
-    app.insert_resource(crate::flow::ScreenFlash::default());
     app.add_message::<Explosion>();
     app.add_message::<FlashStun>();
     app.add_message::<FreezePulse>();
@@ -4491,7 +4482,6 @@ fn rambro_frag_grenade_has_500_gravity_enemy_bonk_warning_pulse_and_throwback() 
     let mut app = flat_test_app();
     app.insert_resource(ActiveBroDef(*bro_defs::by_id(0).unwrap()));
     app.insert_resource(ActiveSpecialBuffs::default());
-    app.insert_resource(crate::flow::ScreenFlash::default());
     app.add_message::<Explosion>();
     app.add_message::<FlashStun>();
     app.add_message::<FreezePulse>();
@@ -5078,7 +5068,6 @@ fn brodell_airstrike_beacon_summons_5_diagonal_red_white_blue_missiles_and_burns
     let mut app = flat_test_app();
     app.insert_resource(ActiveBroDef(*bro_defs::by_id(3).unwrap()));
     app.insert_resource(ActiveSpecialBuffs::default());
-    app.insert_resource(crate::flow::ScreenFlash::default());
     app.add_message::<Explosion>();
     app.add_message::<FlashStun>();
     app.add_message::<FreezePulse>();
@@ -5376,7 +5365,6 @@ fn brohard_flashbang_bfs_cloud_blinds_mooks_around_corners_without_destroying_te
     let mut app = flat_test_app();
     app.insert_resource(ActiveBroDef(*bro_defs::by_id(4).unwrap()));
     app.insert_resource(ActiveSpecialBuffs::default());
-    app.insert_resource(crate::flow::ScreenFlash::default());
     app.add_message::<Explosion>();
     app.add_message::<FlashStun>();
     app.add_message::<FreezePulse>();
@@ -5681,7 +5669,6 @@ fn snake_hologram_floor_activation_flipping_off_teleport_and_lethal_autosave() {
     app.insert_resource(crate::cutscene::CutsceneQueue(None));
     app.insert_resource(crate::cutscene::SeenIntros::default());
     app.insert_resource(crate::flow::MissionFail::default());
-    app.insert_resource(crate::flow::ScreenFlash::default());
     app.insert_resource(crate::assets::HudSprites {
         avatar: Handle::default(),
         fire_avatar_1: Handle::default(),
@@ -6012,7 +5999,6 @@ fn boondock_brother_promotion_and_enraged_4x_fire_rate_on_death() {
     app.insert_resource(crate::cutscene::CutsceneQueue(None));
     app.insert_resource(crate::cutscene::SeenIntros::default());
     app.insert_resource(crate::flow::MissionFail::default());
-    app.insert_resource(crate::flow::ScreenFlash::default());
     app.add_systems(
         Update,
         (update_boondock_companions, update_player_life)

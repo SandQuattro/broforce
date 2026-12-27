@@ -229,6 +229,11 @@ pub struct LevelMeta {
     pub acid_barrel_prob: f32,
     /// `spawnAmmoCrates`.
     pub ammo_crates: bool,
+    /// `WeatherType` and `AmbienceType`.
+    pub weather: u8,
+    pub ambience: u8,
+    /// `bloomEffectM` and `bloomThresholdM`; `None` without `bloomEffect`.
+    pub bloom: Option<(f32, f32)>,
 }
 
 impl Default for LevelMeta {
@@ -242,6 +247,9 @@ impl Default for LevelMeta {
             propane_prob: 0.0,
             acid_barrel_prob: 0.0,
             ammo_crates: false,
+            weather: 0,
+            ambience: 0,
+            bloom: None,
         }
     }
 }
@@ -314,6 +322,19 @@ pub enum TriggerActionDef {
         /// `CutsceneName`, or the index of the trigger to deactivate.
         cutscene: i32,
     },
+    /// `WeatherAction`: numbers of `WeatherType`, `RainType`, `AmbienceType`.
+    Weather {
+        delay: f32,
+        weather: u8,
+        rain: u8,
+        ambience: u8,
+    },
+    /// `LevelEventActionType.ChangeImageEffectsIntensity`.
+    Bloom {
+        delay: f32,
+        intensity: f32,
+        threshold: f32,
+    },
 }
 
 /// One target of a `CameraMove`.
@@ -336,7 +357,9 @@ impl TriggerActionDef {
             | Self::Bombardment { delay, .. }
             | Self::CameraMove { delay, .. }
             | Self::CameraZoom { delay, .. }
-            | Self::LevelEvent { delay, .. } => delay,
+            | Self::LevelEvent { delay, .. }
+            | Self::Weather { delay, .. }
+            | Self::Bloom { delay, .. } => delay,
         }
     }
 }
@@ -606,6 +629,13 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                                 }
                             }
                             "ammo_crates" => meta.ammo_crates = v == "1",
+                            "weather" => meta.weather = v.parse().unwrap_or(0),
+                            "ambience" => meta.ambience = v.parse().unwrap_or(0),
+                            "bloom" => {
+                                meta.bloom = v
+                                    .split_once(',')
+                                    .and_then(|(i, t)| Some((i.parse().ok()?, t.parse().ok()?)));
+                            }
                             _ => {}
                         }
                     }
@@ -752,6 +782,17 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                         action_type: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
                         cutscene: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
                     }),
+                    "Weather" => Some(TriggerActionDef::Weather {
+                        delay,
+                        weather: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                        rain: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                        ambience: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                    }),
+                    "Bloom" => Some(TriggerActionDef::Bloom {
+                        delay,
+                        intensity: parts.next().and_then(|v| v.parse().ok()).unwrap_or(1.0),
+                        threshold: parts.next().and_then(|v| v.parse().ok()).unwrap_or(1.0),
+                    }),
                     _ => None,
                 };
                 if let Some(a) = action {
@@ -797,6 +838,35 @@ mod tests {
             };
             assert_eq!((alert, truck), flags, "{line}");
         }
+    }
+
+    #[test]
+    fn weather_of_the_level_and_of_its_events() {
+        let level = |meta: &str| {
+            let text = format!("1 1\nSPAWN 0 0\n.\n.\nRAWFG\n00\nRAWBG\n00\nMETA {meta}\n");
+            parse_level(&text).unwrap().meta
+        };
+        let meta = level("theme=3 weather=3 ambience=1 bloom=0.8024,0.9958");
+        assert_eq!((meta.weather, meta.ambience), (3, 1));
+        assert_eq!(meta.bloom, Some((0.8024, 0.9958)));
+        assert_eq!(level("theme=0 weather=1 ambience=1").bloom, None);
+        assert_eq!(
+            action("ACTION Weather 4.0 3 2 11"),
+            TriggerActionDef::Weather {
+                delay: 4.0,
+                weather: 3,
+                rain: 2,
+                ambience: 11,
+            }
+        );
+        assert_eq!(
+            action("ACTION Bloom 1.2 0.9916 0.9022"),
+            TriggerActionDef::Bloom {
+                delay: 1.2,
+                intensity: 0.9916,
+                threshold: 0.9022,
+            }
+        );
     }
 
     #[test]

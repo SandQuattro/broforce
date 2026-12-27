@@ -25,6 +25,7 @@ mod doors;
 mod drill_carrier;
 mod explosive_shots;
 mod flame_worm;
+mod flashes;
 mod gore;
 mod hanging;
 mod hell_air;
@@ -190,7 +191,6 @@ fn grenade_specials_split_and_linger() {
     app.add_message::<FlashStun>();
     app.insert_resource(grid);
     app.insert_resource(Time::<()>::default());
-    app.insert_resource(crate::flow::ScreenFlash::default());
     app.add_systems(
         Update,
         (
@@ -262,7 +262,7 @@ fn grenade_specials_split_and_linger() {
         "molotov burns ground across radius 64 (GrenadeMolotov.cs:50)"
     );
 
-    // FlashBang triggers the white screen flash overlay.
+    // FlashBang stuns.
     let flashbang = bro_defs::BROS[4].special;
     assert_eq!(flashbang.class, "FlashBang");
     app.world_mut().spawn((
@@ -277,7 +277,6 @@ fn grenade_specials_split_and_linger() {
         Transform::from_xyz(72.0, 60.0, 0.0),
     ));
     app.update();
-    assert!(app.world().resource::<crate::flow::ScreenFlash>().timer > 0.0);
     let stuns: Vec<_> = app
         .world_mut()
         .resource_mut::<Messages<FlashStun>>()
@@ -882,7 +881,6 @@ fn bro_app(id: usize) -> App {
     app.insert_resource(ActiveSpecialBuffs::default());
     app.insert_resource(StrikeHits::default());
     app.insert_resource(TimeSlow::default());
-    app.insert_resource(crate::flow::ScreenFlash::default());
     app.insert_resource(terrain_hp);
     app.insert_resource(crate::terrain::TerrainDirty::default());
     app.insert_resource(crate::terrain::PendingBridgeCollapse::default());

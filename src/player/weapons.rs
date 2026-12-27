@@ -61,7 +61,6 @@ pub struct ShotEnv<'w> {
     pub buffs: Option<ResMut<'w, ActiveSpecialBuffs>>,
     pub active_bro: Option<Res<'w, ActiveBroDef>>,
     pub shake: Option<ResMut<'w, CameraShake>>,
-    pub flash: Option<ResMut<'w, crate::flow::ScreenFlash>>,
     pub panics: Option<ResMut<'w, Messages<PanicPulse>>>,
 }
 
@@ -100,7 +99,7 @@ pub(crate) fn end_shot(
         damage: def.damage.max(1),
     };
     if def.class == "RocketTankbro" {
-        super::bros::tank_bro::spawn_bazooka_blast(commands, pos, sfx, vfx, &mut None, &mut None);
+        super::bros::tank_bro::spawn_bazooka_blast(commands, pos, sfx, vfx, &mut None);
     } else if def.explode_range > 0.0 {
         if def.class == "NoisyCricket" {
             commands.write_message(NoisyExplosion(boom));
@@ -902,7 +901,6 @@ pub fn update_bullets(
                     &mut sfx,
                     &mut vfx,
                     &mut env.shake,
-                    &mut env.flash,
                 );
             } else if def.explode_range > 0.0 && !out_of_bounds {
                 let impact = wall_hit_pos.unwrap_or(next);
@@ -917,6 +915,16 @@ pub fn update_bullets(
                     nb.write(NoisyExplosion(boom));
                 } else {
                     booms.write(boom);
+                }
+                // `HeavyShell` with `isHeavy`, `Rocket` with `isHuge`.
+                let strength = match def.class {
+                    "RocketMassive" => 0.4,
+                    _ if tank_shell.is_some() => 0.5,
+                    _ => 0.0,
+                };
+                if strength > 0.0 {
+                    let pos = impact;
+                    emit_vfx(&mut vfx, VfxEvent::HotFlash { pos, strength });
                 }
                 if is_bombardment {
                     super::bros::brodell::on_bombardment_impact(&mut commands, impact, &mut vfx);

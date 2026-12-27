@@ -1330,6 +1330,8 @@ pub fn update_vehicles_and_bosses(
                 damage: 25,
             });
             emit_sfx(&mut io.sfx, Sfx::Explosion);
+            let (pos, strength) = (next, 0.2);
+            emit_vfx(&mut io.vfx, VfxEvent::HotFlash { pos, strength });
         }
     }
 

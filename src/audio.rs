@@ -915,11 +915,11 @@ pub fn update_music(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::assets::local_assets_dir;
 
-    fn silent_bank() -> SoundBank {
+    pub(crate) fn silent_bank() -> SoundBank {
         SoundBank {
             sfx: std::array::from_fn(|_| Handle::default()),
             bank: vec![Handle::default(); ALL_CLIPS.len()],

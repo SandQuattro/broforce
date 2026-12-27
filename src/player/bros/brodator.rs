@@ -533,6 +533,8 @@ fn trigger_self_destruct(ctx: &mut BroCtx) {
         },
     );
     emit_vfx(&mut ctx.fb.vfx, VfxEvent::DistortionRing { pos });
+    let strength = 0.2;
+    emit_vfx(&mut ctx.fb.vfx, VfxEvent::HotFlash { pos, strength });
     emit_vfx(
         &mut ctx.fb.vfx,
         VfxEvent::Plumes {

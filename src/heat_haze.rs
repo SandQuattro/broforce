@@ -28,8 +28,6 @@ use crate::vfx::{DistortionUniform, picture_half};
 
 /// As many are on the screen at once.
 const SLOTS: usize = 8;
-/// The HUD and all that covers the picture lie from here on.
-const Z_OVERLAY: f32 = 500.0;
 
 #[derive(Component, Clone, Copy)]
 pub struct Haze {
@@ -66,9 +64,6 @@ pub struct HeatHaze {
     areas: [Vec4; SLOTS],
     /// `strength` and `even_to`.
     looks: [Vec4; SLOTS],
-    /// The first and the last corners of what lies over the world: the cameras
-    /// of the original draw it later.
-    still: [Vec4; SLOTS],
     /// How far `_BumpMap` has moved down.
     scroll: Vec4,
 }
@@ -78,7 +73,6 @@ pub fn update_heat_haze(
     time: Res<Time>,
     cameras: Query<(Entity, &Camera, &Transform), With<ParallaxCamera>>,
     hazes: Query<(&Haze, &Transform), Without<ParallaxCamera>>,
-    overlays: Query<(&Sprite, &GlobalTransform, &InheritedVisibility)>,
 ) {
     let Ok((camera, view, place)) = cameras.single() else {
         return;
@@ -101,15 +95,6 @@ pub fn update_heat_haze(
         camera.remove::<HeatHaze>();
         return;
     }
-    let overlays = overlays.iter().filter(|(_, tf, visible)| {
-        visible.get() && tf.translation().z - place.translation.z >= Z_OVERLAY
-    });
-    let still = overlays
-        .filter_map(|(sprite, tf, _)| Some(area(tf.translation(), sprite.custom_size? * 0.5)));
-    let mut still: Vec<Rect> = still.collect();
-    // The small ones lie on the large ones.
-    let extent = |rect: &Rect| rect.size().element_product();
-    still.sort_by(|a, b| extent(b).total_cmp(&extent(a)));
 
     let mut haze = HeatHaze {
         scroll: Vec4::new(0.0, (0.7 * time.elapsed_secs_wrapped()).fract(), 0.0, 0.0),
@@ -118,9 +103,6 @@ pub fn update_heat_haze(
     for (i, (kind, area)) in seen.into_iter().enumerate() {
         haze.areas[i] = (area.center(), area.half_size()).into();
         haze.looks[i] = Vec4::new(kind.strength, kind.even_to, 0.0, 0.0);
-    }
-    for (slot, rect) in haze.still.iter_mut().zip(still) {
-        *slot = (rect.min, rect.max).into();
     }
     camera.insert(haze);
 }
@@ -234,8 +216,9 @@ fn init_pipeline(
     });
 }
 
+/// The index outlives a [`HeatHaze`] that is taken away.
 fn draw_heat_haze(
-    view: ViewQuery<(&ViewTarget, &DynamicUniformIndex<HeatHaze>)>,
+    view: ViewQuery<(&ViewTarget, &DynamicUniformIndex<HeatHaze>), With<HeatHaze>>,
     pipeline: Res<HazePipeline>,
     cache: Res<PipelineCache>,
     noise: Option<Res<Noise>>,
@@ -334,29 +317,6 @@ mod tests {
         let mut place = app.world_mut().get_mut::<Transform>(camera).unwrap();
         place.translation.x += 10.0;
         assert_eq!(areas(&mut app, camera).len(), 1);
-    }
-
-    #[test]
-    fn what_lies_over_the_world_stands_still() {
-        let (mut app, camera) = app(&[Vec2::new(1000.0, 500.0)]);
-        let mut cover = |x: f32, z: f32, width: f32, visible: InheritedVisibility| {
-            let sprite = Sprite::from_color(Color::BLACK, Vec2::new(width, 20.0));
-            let place = GlobalTransform::from_xyz(x, 500.0, z);
-            app.world_mut().spawn((sprite, place, visible));
-        };
-        cover(1000.0, 510.0, 45.4, InheritedVisibility::VISIBLE);
-        cover(1000.0, 501.0, 90.8, InheritedVisibility::VISIBLE);
-        cover(1000.0, 501.0, 100.0, InheritedVisibility::HIDDEN);
-        cover(1000.0, -85.0, 100.0, InheritedVisibility::VISIBLE);
-        app.update();
-        let haze = app.world().get::<HeatHaze>(camera).unwrap();
-        let sides = haze.still.iter().map(|rect| (rect.x, rect.z));
-        let sides: Vec<_> = sides.filter(|(left, right)| left < right).collect();
-        for ((left, right), wanted) in sides.iter().zip([(0.4, 0.6), (0.45, 0.55)]) {
-            assert!((left - wanted.0).abs() < 1e-5, "{left}");
-            assert!((right - wanted.1).abs() < 1e-5, "{right}");
-        }
-        assert_eq!(sides.len(), 2);
     }
 
     #[test]

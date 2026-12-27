@@ -455,6 +455,7 @@ pub(crate) fn detonate_turkey(
         ));
     }
     emit_sfx(sfx, Sfx::Explosion);
+    emit_vfx(vfx, VfxEvent::HotFlash { pos, strength: 0.9 });
     for off in [
         Vec2::ZERO,
         Vec2::new(-22.0, 14.0),

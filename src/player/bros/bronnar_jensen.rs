@@ -654,6 +654,11 @@ pub(crate) fn detonate_rc_car(
         s.add(CAR_SHAKE);
     }
     emit_sfx(sfx, Sfx::Explosion);
+    let flash = VfxEvent::HotFlash {
+        pos: blast_pos,
+        strength: 0.9,
+    };
+    emit_vfx(vfx, flash);
     emit_vfx(
         vfx,
         VfxEvent::Plumes {

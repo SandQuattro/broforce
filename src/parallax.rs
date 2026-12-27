@@ -7,7 +7,8 @@
 use bevy::prelude::*;
 
 use crate::assets::{L1Background, L1Piece};
-use crate::level::Doodad;
+use crate::level::{BiomeTheme, LevelData};
+use crate::weather::{SKY_SECONDS, Sky, Weather};
 
 pub const TILE: f32 = 16.0;
 /// `CameraController.DefaultHalfWidth`: horizontal half extent in world units.
@@ -95,7 +96,12 @@ fn spawn_piece(
             z,
         };
         let pos = layer.sprite_position(camera, 0.0);
-        commands.spawn((sprite, Transform::from_xyz(pos.x, pos.y, z), layer));
+        commands.spawn((
+            sprite,
+            Transform::from_xyz(pos.x, pos.y, z),
+            layer,
+            Looks::of(piece),
+        ));
     } else {
         let pos = Vec2::new(base.x + piece.center.x, base.y + piece.center.y);
         let pivot = Vec2::new(base.x, base.y - TILE * 0.5);
@@ -103,6 +109,7 @@ fn spawn_piece(
             sprite,
             Transform::from_xyz(pos.x, pos.y, z),
             crate::vfx::SwayingFoliage::new(pos, pivot, z),
+            Looks::of(piece),
         ));
     }
 }
@@ -154,7 +161,7 @@ impl Lcg {
 pub fn spawn_background(
     commands: &mut Commands,
     bg: &L1Background,
-    doodads: &[Doodad],
+    level: &LevelData,
     camera: Vec2,
 ) {
     let mut seq = 0u32;
@@ -177,6 +184,7 @@ pub fn spawn_background(
             },
             Transform::from_xyz(pos.x, pos.y, z),
             layer,
+            Looks::of(sky),
         ));
     }
 
@@ -191,13 +199,18 @@ pub fn spawn_background(
     );
     spawn_scatter_clouds(commands, &bg.parallax_clouds, camera, &mut rng, &mut seq);
 
-    for d in doodads {
+    // The trees of the burning jungle stand on the layer of the ground.
+    let z_trees = match level.biome_theme() {
+        BiomeTheme::BurningJungle => Z_BUSHES_BG - 2.0,
+        _ => Z_TREES_BG,
+    };
+    for d in &level.doodads {
         let (list, z): (&[L1Piece], f32) = match d.dtype {
             15 | 62 => (&bg.parallax3, Z_PARALLAX3),
             16 | 61 => (&bg.parallax2, Z_PARALLAX2),
             17 | 60 => (&bg.parallax1, Z_PARALLAX1),
             18 => (&bg.clouds, Z_CLOUDS),
-            19 => (&bg.trees_background, Z_TREES_BG),
+            19 => (&bg.trees_background, z_trees),
             20 => (&bg.tree_bushes_background, Z_BUSHES_BG),
             41 => (&bg.foliage_background, Z_FOLIAGE_BG),
             _ => continue,
@@ -233,9 +246,175 @@ pub fn update_parallax_layers(
     }
 }
 
+/// The other pictures of a backdrop.
+#[derive(Component)]
+pub struct Looks {
+    later: Vec<(Sky, Handle<Image>)>,
+    /// `LightningObject`: the picture that is not on the sprite.
+    other: Option<Handle<Image>>,
+    lit: bool,
+}
+
+impl Looks {
+    fn new(later: Vec<(Sky, Handle<Image>)>, other: Option<Handle<Image>>) -> Self {
+        Self {
+            later,
+            other,
+            lit: false,
+        }
+    }
+
+    pub fn of(piece: &L1Piece) -> Self {
+        Self::new(piece.later.clone(), piece.lit.clone())
+    }
+
+    fn under(&self, sky: Option<Sky>) -> Option<Handle<Image>> {
+        let look = self.later.iter().find(|look| Some(look.0) == sky)?;
+        Some(look.1.clone())
+    }
+}
+
+/// The next picture of a backdrop above the present one, and how much of it is
+/// there.
+#[derive(Component)]
+pub struct NextLook(f32);
+
+/// `LightningObject`: a lightning lights the clouds.
+pub fn light_clouds(weather: Res<Weather>, mut clouds: Query<(&mut Looks, &mut Sprite)>) {
+    for (mut looks, mut sprite) in &mut clouds {
+        if looks.lit == weather.lit() {
+            continue;
+        }
+        looks.lit = !looks.lit;
+        if let Some(other) = &mut looks.other {
+            std::mem::swap(&mut sprite.image, other);
+        }
+    }
+}
+
+/// `ParallaxWeatherShifter`: the backdrops follow the sky.
+pub fn change_backdrops(
+    mut commands: Commands,
+    time: Res<Time>,
+    weather: Res<Weather>,
+    mut sky: Local<Option<Sky>>,
+    mut backdrops: Query<(Entity, Ref<Looks>, &mut Sprite), Without<NextLook>>,
+    mut next: Query<(Entity, &mut NextLook, &ChildOf, &mut Sprite)>,
+) {
+    for (entity, mut look, backdrop, mut sprite) in &mut next {
+        look.0 += time.delta_secs() / SKY_SECONDS;
+        if look.0 < 1.0 {
+            sprite.color.set_alpha(look.0);
+            continue;
+        }
+        if let Ok((_, _, mut old)) = backdrops.get_mut(backdrop.parent()) {
+            old.image = sprite.image.clone();
+        }
+        commands.entity(entity).despawn();
+    }
+    let changed = *sky != weather.sky;
+    *sky = weather.sky;
+    for (entity, looks, mut sprite) in &mut backdrops {
+        if !changed && !looks.is_added() {
+            continue;
+        }
+        let Some(image) = looks.under(*sky) else {
+            continue;
+        };
+        // The terrain spawns its trees anew whenever it changes.
+        if looks.is_added() {
+            sprite.image = image;
+            continue;
+        }
+        let mut next = sprite.clone();
+        next.image = image;
+        next.color.set_alpha(0.0);
+        let above = Transform::from_xyz(0.0, 0.0, Z_UNIQUE_STEP * 0.5);
+        commands.spawn((NextLook(0.0), next, above, ChildOf(entity)));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::level::LevelMeta;
+
+    #[test]
+    fn a_backdrop_changes_with_the_sky() {
+        let mut images = Assets::<Image>::default();
+        let [day, night, lit] = [0; 3].map(|_| images.add(Image::default()));
+        let mut app = App::new();
+        app.init_resource::<Time>()
+            .insert_resource(Weather::new(BiomeTheme::Forest, &LevelMeta::default()))
+            .add_systems(Update, change_backdrops);
+        let sprite = Sprite {
+            image: day.clone(),
+            custom_size: Some(Vec2::new(64.0, 32.0)),
+            ..default()
+        };
+        let looks = Looks::new(vec![(Sky::Night, night.clone())], Some(lit));
+        let place = Transform::from_xyz(0.0, 0.0, Z_SKY);
+        let backdrop = app.world_mut().spawn((sprite, place, looks)).id();
+        let shown = |app: &App| app.world().get::<Sprite>(backdrop).unwrap().image.clone();
+        let above = |app: &mut App| {
+            let mut others = app.world_mut().query_filtered::<&Sprite, With<ChildOf>>();
+            let found = others.iter(app.world()).next().cloned();
+            found.map(|sprite| (sprite.image, sprite.custom_size, sprite.color.alpha()))
+        };
+        let step = |app: &mut App| {
+            let mut time = app.world_mut().resource_mut::<Time>();
+            time.advance_by(std::time::Duration::from_millis(200));
+            app.update();
+        };
+        step(&mut app);
+        assert_eq!(above(&mut app), None);
+
+        app.world_mut().resource_mut::<Weather>().switch(Sky::Night);
+        step(&mut app);
+        assert_eq!(shown(&app), day);
+        step(&mut app);
+        let (image, size, alpha) = above(&mut app).unwrap();
+        assert_eq!((image, size), (night.clone(), Some(Vec2::new(64.0, 32.0))));
+        assert!((0.2..0.8).contains(&alpha), "{alpha}");
+        for _ in 0..4 {
+            step(&mut app);
+        }
+        assert_eq!((shown(&app), above(&mut app)), (night.clone(), None));
+
+        // The terrain spawns its trees anew after every hole.
+        let looks = Looks::new(vec![(Sky::Night, night.clone())], None);
+        let sprite = Sprite::from_image(day);
+        let tree = app.world_mut().spawn((sprite, place, looks)).id();
+        step(&mut app);
+        assert_eq!(app.world().get::<Sprite>(tree).unwrap().image, night);
+        assert_eq!(above(&mut app), None);
+    }
+
+    #[test]
+    fn a_lightning_lights_the_clouds() {
+        let mut images = Assets::<Image>::default();
+        let [dark, lit] = [0; 2].map(|_| images.add(Image::default()));
+        let meta = LevelMeta {
+            weather: 3,
+            ..default()
+        };
+        let mut app = App::new();
+        app.insert_resource(Weather::new(BiomeTheme::Forest, &meta))
+            .add_systems(Update, light_clouds);
+        let looks = Looks::new(vec![], Some(lit.clone()));
+        let sprite = Sprite::from_image(dark.clone());
+        let cloud = app.world_mut().spawn((sprite, looks)).id();
+        let mut shown = |strike: f32| {
+            let mut weather = app.world_mut().resource_mut::<Weather>();
+            weather.lightning(strike);
+            app.update();
+            app.world().get::<Sprite>(cloud).unwrap().image.clone()
+        };
+        assert_eq!(shown(0.0), dark);
+        assert_eq!(shown(2.1), lit);
+        assert_eq!(shown(0.01), lit);
+        assert_eq!(shown(0.1), dark);
+    }
 
     #[test]
     fn parallax_formula_matches_follow_controller_math() {

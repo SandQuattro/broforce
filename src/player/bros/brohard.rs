@@ -246,7 +246,6 @@ pub(crate) fn step_flashbang_grenade(
         (Entity, &mut Mook, Option<&mut MookExtra>, &Transform),
         (Without<Grenade>, Without<super::broracus::FlameWaveCloud>),
     >,
-    flash: &mut Option<ResMut<crate::flow::ScreenFlash>>,
     sfx: &mut Option<ResMut<Messages<Sfx>>>,
     vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
     dt: f32,
@@ -304,9 +303,6 @@ pub(crate) fn step_flashbang_grenade(
         next.x < -32.0 || next.y < -64.0 || next.x > world.x + 32.0 || next.y > world.y + 64.0;
     if g.life <= 0.0 || out {
         if g.life <= 0.0 {
-            if let Some(fl) = flash.as_deref_mut() {
-                fl.timer = fl.timer.max(0.14);
-            }
             emit_sfx(sfx, Sfx::Explosion);
             emit_vfx(vfx, VfxEvent::FlashBangPuff { pos: next });
             commands.spawn((
