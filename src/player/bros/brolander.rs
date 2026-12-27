@@ -65,6 +65,7 @@ use super::electric_zap::{BROLANDER_ZAP, spawn_zap};
 use super::punch::{self, PunchParams};
 use super::{BodyLook, BroCtx, GunLook, Motion, damage_single_cell, spawn_strike, strike_wall};
 
+pub const ID: usize = 31;
 const MAX_SPECIAL_AMMO: u8 = 5;
 const KILLS_PER_POWER: u32 = 5;
 const ENEMY_SWORD_DAMAGE: i32 = 4;
@@ -105,6 +106,20 @@ pub struct BrolanderState {
     pub leveled_up_counter: f32,
     pub leveled_up_trail_count: u32,
     pub last_zapped: Option<Entity>,
+}
+
+impl BrolanderState {
+    /// `ResetSpecialAmmo`: a box of ammo is worth one charge. False if he has
+    /// all of them.
+    pub fn charge(&mut self, player: &mut Player) -> bool {
+        let is_needed = player.special_ammo < MAX_SPECIAL_AMMO;
+        if is_needed {
+            player.special_ammo += 1;
+            self.kills += KILLS_PER_POWER;
+            self.level_up_zap_time = 1.0;
+        }
+        is_needed
+    }
 }
 
 fn next_unit(rng: &mut u32) -> f32 {

@@ -20,7 +20,7 @@ use crate::boomer::{self, Bursting, Wobble};
 use crate::cutscene::{CutsceneQueue, CutsceneState, SeenIntros};
 use crate::extraction::ExtractionState;
 use crate::gore;
-use crate::hanging::{KNIFE_FORCE, Strung, chance, hang_over_pit, is_frozen};
+use crate::hanging::{Strung, chance, hang_over_pit, is_frozen};
 use crate::hell_air::place_decoration;
 use crate::hell_brute::Brute;
 use crate::hell_dog::{Feast, Growing, HellDog};
@@ -32,8 +32,8 @@ use crate::parallax::TILE;
 use crate::player::bros::flame_wall::HELL_FLAME;
 use crate::player::rider::OnBack;
 use crate::player::{
-    ActiveBroDef, BroUnlocks, Bullet, PendingBroSwitch, Player, PlayerIntro, PlayerLife,
-    PlayerLives, SPRITE_OFFSET_Y, end_shot, next_bro_def, reset_to_spawn, ring_at_wall,
+    ActiveBroDef, BroUnlocks, Bullet, KNIFE, PendingBroSwitch, Player, PlayerIntro, PlayerLife,
+    PlayerLives, SPRITE_OFFSET_Y, end_shot, knife_gap, next_bro_def, reset_to_spawn, ring_at_wall,
 };
 use crate::spikes::Impaled;
 use crate::terrain::{
@@ -160,6 +160,7 @@ pub struct DoodadSprites {
     pub soul_turret_motor: Handle<Image>,
     pub soul_turret_wall: Handle<Image>,
     pub villagers: VillagerSprites,
+    pub ammo: crate::ammo_box::AmmoSprites,
     pub hell_smoke: Handle<Image>,
     pub bone_torches: Handle<Image>,
     pub blood_pool: Handle<Image>,
@@ -264,6 +265,7 @@ impl DoodadSprites {
             soul_turret_motor: load("biomes/interactive/soul_turret_motor.rgba", images),
             soul_turret_wall: load("biomes/interactive/soul_turret_wall.rgba", images),
             villagers: VillagerSprites::load(|path| load(path, images)),
+            ammo: crate::ammo_box::AmmoSprites::load(|path| load(path, images)),
             hell_smoke: load("biomes/interactive/hell_smoke.rgba", images),
             bone_torches: load("biomes/interactive/bone_torches.rgba", images),
             blood_pool: load("biomes/interactive/blood_pool.rgba", images),
@@ -2203,6 +2205,24 @@ pub fn resolve_doodad_hits(
         );
         let is_blade = strike_box.is_some() || def.sprite.is_none();
         let blow = strike_box.map_or(bullet.vel, |sb| sb.force);
+        // `Map.HitClosestUnit`: a knife takes one unit, and the living before
+        // the dead.
+        let is_knife = strike_box.is_some_and(|sb| sb.tag == KNIFE);
+        let gap = |feet: Vec2, size: Vec2| knife_gap(grid.as_deref()?, p, feet, size);
+        let prey = is_knife.then(|| {
+            let closest = |a: &(f32, Entity), b: &(f32, Entity)| a.0.total_cmp(&b.0);
+            let living = mooks.iter().filter(|(_, mook, ..)| mook.alive);
+            let living = living.filter_map(|(entity, _, tf, extra)| {
+                let kind = extra.map(|e| e.kind).unwrap_or_default();
+                let feet = feet_of(tf, kind.frame_dims().2);
+                Some((gap(feet, kind.unit_size())?, entity))
+            });
+            let dead = bodies.iter().filter_map(|(entity, corpse, tf, ..)| {
+                Some((gap(corpse.feet(tf), corpse.kind.unit_size())?, entity))
+            });
+            let prey = living.min_by(closest).or_else(|| dead.min_by(closest));
+            prey.map(|(_, entity)| entity)
+        });
         let mut consumed = false;
         let mut any_hit = false;
         let mut hit_pos = p;
@@ -2261,11 +2281,12 @@ pub fn resolve_doodad_hits(
                 {
                     continue;
                 }
-                if rect_contains(
+                let is_in_reach = rect_contains(
                     tf.translation.truncate() - Vec2::new(0.0, 2.0),
                     Vec2::new(9.0, 11.0) + bhalf,
                     sp,
-                ) {
+                );
+                if prey.map_or(is_in_reach, |prey| prey == Some(entity)) {
                     hit_mooks.push(entity);
                     let kind = extra.as_deref().map(|e| e.kind).unwrap_or_default();
                     let pre_hp = extra.as_deref().map(|e| e.hp).unwrap_or(1);
@@ -2328,6 +2349,9 @@ pub fn resolve_doodad_hits(
                                     pos: mpos + Vec2::new(mook.facing * 8.0, 4.0),
                                 },
                             );
+                        }
+                        if let (Some(sb), Some(sh)) = (strike_box, strikes.as_deref_mut()) {
+                            sh.hits.push(sb.hit(entity, mpos, max_hp));
                         }
                         any_hit = true;
                         hit_pos = sp;
@@ -2502,11 +2526,14 @@ pub fn resolve_doodad_hits(
                 if sai.as_deref().is_some_and(|s| s.invuln > 0.0) {
                     continue;
                 }
-                if rect_contains(
+                let is_in_reach = rect_contains(
                     tf.translation.truncate() - Vec2::new(0.0, 2.0),
                     Vec2::new(11.0, 13.0) + bhalf,
                     sp,
-                ) {
+                );
+                let size = MookKind::Regular.unit_size();
+                let is_near = || gap(feet_of(tf, SPRITE_OFFSET_Y), size).is_some();
+                if is_in_reach && (!is_knife || is_near()) {
                     hit_evils.push(entity);
                     let pre_hp = evil.health.max(3);
                     let dmg = if dragon_pellet.is_some()
@@ -2599,13 +2626,11 @@ pub fn resolve_doodad_hits(
                 }
             }
             // `Map.HitUnits` does not leave out the dead. A blow that goes on
-            // has hit a fresh body already. A knife takes one unit, and the
-            // living before the dead (`Map.HitClosestUnit`).
-            let is_knife = bullet.def.class == "MeleeKnife";
-            if consumed || is_knife && any_hit {
+            // has hit a fresh body already.
+            if consumed {
                 continue;
             }
-            let goes_on = is_blade || bullet.pierce_left > 1;
+            let goes_on = !is_knife && (is_blade || bullet.pierce_left > 1);
             for (entity, mut corpse, tf, undead, bursting, hangs) in &mut bodies {
                 let feet = corpse.feet(tf);
                 if goes_on && !hangs && corpse.time < FRESH_BODY_TIME
@@ -2615,27 +2640,27 @@ pub fn resolve_doodad_hits(
                     || dragon_pellet
                         .as_deref()
                         .is_some_and(|dp| dp.hit.contains(&entity))
-                    || !rect_contains(
-                        feet + Vec2::new(0.0, 7.0),
-                        corpse.kind.unit_size() + bhalf,
-                        sp,
-                    )
                 {
+                    continue;
+                }
+                let size = corpse.kind.unit_size() + bhalf;
+                let is_in_reach = rect_contains(feet + Vec2::new(0.0, 7.0), size, sp);
+                if !prey.map_or(is_in_reach, |prey| prey == Some(entity)) {
                     continue;
                 }
                 hit_mooks.push(entity);
                 let damage = bullet.def.damage.max(1);
+                // `canGib`: a knife does the dead no harm.
+                let harm = if is_knife { 0 } else { damage };
                 if is_blade {
                     gore::cut(&mut vfx, corpse.kind, feet, damage, blow);
                 } else {
                     gore::gush(&mut vfx, corpse.kind, feet, sp.y, bullet.vel);
                 }
                 if let Some(mut bursting) = bursting {
-                    bursting.hurt(damage);
+                    bursting.hurt(harm);
                 } else {
-                    corpse.vel = if is_knife {
-                        KNIFE_FORCE * Vec2::new(bullet.vel.x.signum(), 1.0)
-                    } else if strike_box.is_some() {
+                    corpse.vel = if strike_box.is_some() {
                         blow
                     } else {
                         gore::thrown_by(blow)
@@ -2644,8 +2669,13 @@ pub fn resolve_doodad_hits(
                     corpse.grounded = false;
                     corpse.time = 0.0;
                 }
-                corpse.hp -= damage;
+                corpse.hp -= harm;
                 gore::bleed(&mut vfx, corpse.kind, feet, corpse.vel);
+                if let (Some(sb), true) = (strike_box, is_knife)
+                    && let Some(sh) = strikes.as_deref_mut()
+                {
+                    sh.hits.push(sb.hit(entity, feet, 1));
+                }
                 if let Some(mut undead) = undead {
                     undead.doze();
                     if is_silent(bullet.def.class, strike_box) {
@@ -2658,9 +2688,6 @@ pub fn resolve_doodad_hits(
                 hit_pos = sp;
                 bullet.pierce_left -= 1;
                 consumed |= bullet.pierce_left <= 0;
-                if is_knife {
-                    break;
-                }
             }
         }
         if consumed && !predabro_spear.as_deref().is_some_and(|s| s.stuck) {
@@ -6182,6 +6209,9 @@ pub fn update_falling_blocks(
                     count: 4,
                 },
             );
+            if fb.raw == 18 && fb.variant == crate::terrain::AMMO_CRATE {
+                grid.spilled.push(pos);
+            }
             commands.entity(ent).try_despawn();
         }
     }
@@ -6457,6 +6487,9 @@ pub fn update_rolling_barrels(
             } else if b.raw == 18 {
                 emit_sfx(&mut env.sfx, Sfx::TileBreakWood);
                 emit_vfx(&mut env.vfx, VfxEvent::WoodDebris { pos: cur_pos });
+                if b.variant == crate::terrain::AMMO_CRATE {
+                    env.grid.spilled.push(cur_pos);
+                }
                 commands.entity(ent).try_despawn();
                 continue;
             } else {
@@ -6591,6 +6624,7 @@ pub fn update_rolling_barrels(
                                 .insert(crate::terrain::FallingBlock {
                                     vel_y: b.vel_y,
                                     raw: b.raw,
+                                    variant: b.variant,
                                 });
                         }
                     }
@@ -8969,6 +9003,7 @@ mod tests {
             crate::terrain::FallingBlock {
                 vel_y: -40.0,
                 raw: 18,
+                variant: 0,
             },
             Transform::from_xyz(48.0, 44.0, 0.0),
         ));
@@ -10392,7 +10427,11 @@ mod tests {
                 enemy_on_floor(MookKind::Regular, 8.0, None, |mook, _| mook.stun = 9.0);
             app.add_systems(Update, update_falling_blocks.after(update_mooks));
             app.world_mut().spawn((
-                crate::terrain::FallingBlock { vel_y: -20.0, raw },
+                crate::terrain::FallingBlock {
+                    vel_y: -20.0,
+                    raw,
+                    variant: 0,
+                },
                 Sprite::default(),
                 Transform::from_xyz(300.0, 60.0, 0.0),
             ));

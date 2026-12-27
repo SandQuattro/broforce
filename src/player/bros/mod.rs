@@ -80,6 +80,19 @@ pub struct StrikeBox {
     pub tag: &'static str,
 }
 
+impl StrikeBox {
+    /// The report on a target that has survived.
+    pub fn hit(&self, target: Entity, pos: Vec2, max_hp: i32) -> StrikeHit {
+        StrikeHit {
+            tag: self.tag,
+            target,
+            pos,
+            killed: false,
+            max_hp,
+        }
+    }
+}
+
 /// Recorded unit hit produced by a [`StrikeBox`] during `resolve_doodad_hits`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct StrikeHit {

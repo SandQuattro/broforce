@@ -30,7 +30,7 @@ use crate::vfx::{VfxEvent, emit_vfx, run_dust};
 /// In front of the enemies and behind the hero.
 const Z_VILLAGER: f32 = Z_ENEMY + 2.5;
 const Z_CAPTIVE: f32 = Z_DOODAD + 0.33;
-const Z_BUBBLE: f32 = -76.5;
+pub const Z_BUBBLE: f32 = -76.5;
 const CELL: f32 = 32.0;
 /// The cell of a `Head`.
 const HEAD: f32 = 8.0;
@@ -356,17 +356,17 @@ pub struct Bubble {
     clock: f32,
 }
 
-struct Course {
+pub struct Course {
     size: f32,
     /// `animatedRestFrame`, `restTime` and `animatedFinishFrame`.
     rests_at: usize,
     rest: f32,
     ends_at: usize,
-    /// `slowlyRise`; it is shown once.
+    /// `slowlyRise`; it is shown once, and at once.
     rises: bool,
 }
 
-/// `Arm Villager Bubble` and `Promoted Bubble`.
+/// `Arm Villager Bubble`.
 static GUN: Course = Course {
     size: 32.0,
     rests_at: 14,
@@ -374,7 +374,16 @@ static GUN: Course = Course {
     ends_at: 20,
     rises: false,
 };
-static PROMOTED: Course = Course {
+/// `Ammo Full Bubble`.
+pub static AMMO_FULL: Course = Course {
+    size: 32.0,
+    rests_at: 17,
+    rest: 0.3,
+    ends_at: 26,
+    rises: false,
+};
+/// `Promoted Bubble` and `AmmoBonus`.
+pub static RISING: Course = Course {
     size: 64.0,
     rests_at: 22,
     rest: 0.0,
@@ -383,8 +392,12 @@ static PROMOTED: Course = Course {
 };
 
 impl Bubble {
+    pub fn is_hidden(&self) -> bool {
+        self.cell.is_none()
+    }
+
     /// `ShowBubble`.
-    fn show(&mut self) {
+    pub fn show(&mut self) {
         match self.cell {
             Some(cell) if cell < self.course.rests_at => {}
             Some(cell) if cell == self.course.rests_at => self.clock = -0.1,
@@ -476,7 +489,7 @@ fn spawn_switch(
 }
 
 /// `bottom` is that of the bubble.
-fn spawn_bubble(
+pub fn spawn_bubble(
     commands: &mut Commands,
     image: Handle<Image>,
     course: &'static Course,
@@ -484,8 +497,9 @@ fn spawn_bubble(
 ) -> Entity {
     let bubble = Bubble {
         course,
-        cell: None,
-        clock: 0.0,
+        cell: course.rises.then_some(0),
+        // `delayOnFirstFrame`.
+        clock: if course.rises { -0.1 } else { 0.0 },
     };
     let sprite = Sprite {
         image,
@@ -955,11 +969,7 @@ pub fn run_villagers(
             emit_sfx(&mut fb.sfx, Sfx::VillagerPromoted);
             let image = sprites.villagers.promoted.clone();
             let bottom = (next + Vec2::new(0.0, 8.0)).extend(Z_BUBBLE);
-            let bubble = spawn_bubble(&mut commands, image, &PROMOTED, bottom);
-            commands
-                .entity(bubble)
-                .entry::<Bubble>()
-                .and_modify(|mut bubble| (bubble.cell, bubble.clock) = (Some(0), -0.1));
+            spawn_bubble(&mut commands, image, &RISING, bottom);
         }
 
         let state = &villager.state;

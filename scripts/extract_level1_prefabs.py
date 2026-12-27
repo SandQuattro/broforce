@@ -226,8 +226,9 @@ def has_script(comps, names: set[str]) -> bool:
     return False
 
 
-def collect_prefab(root_obj, skip_names=(), paint=None):
-    """`paint`: a picture and its name in place of the texture of the prefab."""
+def collect_prefab(root_obj, skip_names=(), paint=None, lower_left_y=None):
+    """`paint`: a picture and its name in place of the texture of the prefab.
+    `lower_left_y`: another cell of the texture (`SpriteSM.SetLowerLeftPixel`)."""
     if root_obj.type.name != "GameObject":
         rt = root_obj.read_typetree()
         go = R.resolve(root_obj, rt.get("m_GameObject")) if "m_GameObject" in rt else None
@@ -351,7 +352,7 @@ def collect_prefab(root_obj, skip_names=(), paint=None):
                 llp = ct["lowerLeftPixel"]
                 pd = ct.get("pixelDimensions") or {"x": ct.get("width", 0.0), "y": ct.get("height", 0.0)}
                 x0 = int(round(llp["x"]))
-                y_top = int(round(llp["y"]))
+                y_top = int(round(llp["y"] if lower_left_y is None else lower_left_y))
                 wpx = int(round(pd["x"]))
                 hpx = int(round(pd["y"]))
                 if wpx <= 0 or hpx <= 0:
@@ -721,6 +722,9 @@ def main() -> None:
             # their own script; baking them leaves white gulls stuck on palms.
             skip = ("Seagull",) if fld == "trees" else ()
             add(cname, collect_prefab(root, skip_names=skip), f"{fld.lower()}_{i}", prefab_parallax(root))
+    # `Doodad Small Crate 1` with ammo in it: `DoodadCrate.ammoCrateLowerLeftY`.
+    root = R.resolve(th, tt["crateDoodads"][1])
+    add("CRATE_DOODADS", collect_prefab(root, lower_left_y=64), "cratedoodads_ammo", prefab_parallax(root))
 
     # --- Checkpoint pole + flag animation frames ---
     flag_tex = None

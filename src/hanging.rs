@@ -3,26 +3,17 @@
 
 use bevy::prelude::*;
 
-use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{
     DoodadSprites, EnemyClock, Mook, MookCorpse, MookExtra, MookGun, MookKind, ThrownMook, Z_ENEMY,
     spawn_mook_entity,
 };
-use crate::gore;
 use crate::level::{BiomeTheme, LevelData};
 use crate::parallax::{ParallaxCamera, TILE, VIEW_HALF_WIDTH};
-use crate::player::{
-    ActiveBroDef, ActiveSpecialBuffs, Bullet, Flee, PanicPulse, SPRITE_OFFSET_Y,
-    raycast_solid_terrain,
-};
+use crate::player::{ActiveBroDef, Flee, KNIFE, PanicPulse, SPRITE_OFFSET_Y, StrikeHits};
 use crate::spikes::Impaled;
 use crate::terrain::TerrainGrid;
-use crate::vfx::VfxEvent;
 
 const BRODATOR: usize = 26;
-/// `BroBase.PerformKnifeMeleeAttack` and `TestVanDammeAnim.Knock`.
-pub const KNIFE_FORCE: Vec2 = Vec2::new(200.0, 400.0);
-const KNIFE_REACH: Vec2 = Vec2::new(14.0, 24.0);
 
 /// The rope reaches this far up to a block.
 const ROPE_REACH: f32 = 256.0;
@@ -213,87 +204,45 @@ fn has_skin(kind: MookKind) -> bool {
 /// `Mook.Damage` by the knife of a `Predabro`: a dead enemy loses his skin
 /// (`TestVanDammeAnim.SkinUnit`) and hangs from the block above. A body that
 /// hangs already comes down in [`crate::doodads::resolve_doodad_hits`].
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn hang_victims(
     mut commands: Commands,
     active_bro: Option<Res<ActiveBroDef>>,
-    mut buffs: Option<ResMut<ActiveSpecialBuffs>>,
+    strikes: Option<Res<StrikeHits>>,
     grid: Res<TerrainGrid>,
     sprites: Option<Res<DoodadSprites>>,
-    mut sfx: Option<ResMut<Messages<Sfx>>>,
-    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
-    mut knives: Query<(&mut Bullet, &Transform), (Added<Bullet>, Without<MookCorpse>)>,
-    mut corpses: Query<
-        (Entity, &mut MookCorpse, &mut Sprite, &Transform),
-        (Without<Strung>, Without<Bullet>),
-    >,
+    mut corpses: Query<(Entity, &mut MookCorpse, &mut Sprite, &Transform), Without<Strung>>,
 ) {
-    let (Some(sprites), true) = (sprites, active_bro.is_some_and(|b| b.0.id == BRODATOR)) else {
+    let (Some(sprites), Some(strikes), true) = (
+        sprites,
+        strikes,
+        active_bro.is_some_and(|b| b.0.id == BRODATOR),
+    ) else {
         return;
     };
-    for (mut knife, tf) in &mut knives {
-        if knife.def.class != "MeleeKnife" {
+    for hit in strikes.hits.iter().filter(|hit| hit.tag == KNIFE) {
+        // The body that he has struck, or that of the enemy who has died of it.
+        let is_victim =
+            |(entity, corpse, _, tf): &(Entity, Mut<MookCorpse>, Mut<Sprite>, &Transform)| {
+                let is_near = corpse.feet(tf).distance(hit.pos) < 1.0;
+                *entity == hit.target || hit.killed && corpse.time == 0.0 && is_near
+            };
+        let Some((victim, mut corpse, mut sprite, tf)) = corpses.iter_mut().find(is_victim) else {
+            continue;
+        };
+        if !has_skin(corpse.kind) {
             continue;
         }
-        let from = tf.translation.truncate();
-        let struck = knife.pierce_left < knife.def.max_penetrations as i32;
-        // `Map.HitClosestUnit` takes the living before the dead.
-        let mut in_reach: Vec<(f32, Entity)> = corpses
-            .iter_mut()
-            .filter(|(_, corpse, ..)| !struck || !corpse.grounded && corpse.time == 0.0)
-            .filter_map(|(entity, corpse, _, tf)| {
-                let size = corpse.kind.unit_size();
-                let feet = corpse.feet(tf);
-                let gap = (feet + Vec2::new(0.0, size.y * 0.5 + 3.0) - from).abs();
-                let eye = from + Vec2::new(0.0, 5.0);
-                let way = feet - eye;
-                let near = (gap - KNIFE_REACH).cmplt(size).all()
-                    && (struck || gap.element_sum() < KNIFE_REACH.y)
-                    && raycast_solid_terrain(&grid, eye, way, way.length() * 0.8).is_none();
-                near.then(|| (gap.element_sum(), entity))
-            })
-            .collect();
-        in_reach.sort_by(|a, b| a.0.total_cmp(&b.0));
-        if !struck {
-            in_reach.truncate(1);
-            if in_reach.is_empty() {
-                continue;
-            }
-        }
-        // One swing strikes once (`meleeHasHit`).
-        knife.hit_cooldown = f32::INFINITY;
-        if let Some(b) = buffs.as_deref_mut() {
-            b.rambro_knife_hit = true;
-        }
-        for (_, victim) in in_reach {
-            let Ok((_, mut corpse, mut sprite, tf)) = corpses.get_mut(victim) else {
-                continue;
-            };
-            let pos = tf.translation.truncate();
-            corpse.vel = KNIFE_FORCE * Vec2::new(knife.vel.x.signum(), 1.0);
-            if !struck {
-                emit_sfx(&mut sfx, Sfx::GibSplat);
-                let (kind, feet, damage) = (corpse.kind, corpse.feet(tf), knife.def.damage);
-                corpse.hp -= damage;
-                gore::cut(&mut vfx, kind, feet, damage, corpse.vel);
-                gore::bleed(&mut vfx, kind, feet, corpse.vel);
-            }
-            corpse.grounded = false;
-            if !has_skin(corpse.kind) {
-                continue;
-            }
-            corpse.kind = MookKind::Skinless;
-            sprite.image = sprites.mook_skinless.clone();
-            let feet = pos - Vec2::new(0.0, SPRITE_OFFSET_Y);
-            // Behind him, and before the next body.
-            let z = tf.translation.z - 4e-5;
-            if let Some(rope) = hang_rope(&mut commands, &sprites, &grid, feet, z) {
-                corpse.vel = Vec2::ZERO;
-                commands
-                    .entity(victim)
-                    .remove::<Impaled>()
-                    .insert(Strung::new(rope));
-            }
+        corpse.kind = MookKind::Skinless;
+        sprite.image = sprites.mook_skinless.clone();
+        let feet = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
+        // Behind him, and before the next body.
+        let z = tf.translation.z - 4e-5;
+        if let Some(rope) = hang_rope(&mut commands, &sprites, &grid, feet, z) {
+            corpse.vel = Vec2::ZERO;
+            commands
+                .entity(victim)
+                .remove::<Impaled>()
+                .insert(Strung::new(rope));
         }
     }
 }

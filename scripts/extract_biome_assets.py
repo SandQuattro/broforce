@@ -411,6 +411,11 @@ def extract_biome_tiles_and_enemies() -> int:
         ("villager_bubble", "Bubble Gun Villager"),
         ("promoted_bubble", "Promoted Bubble 2"),
         ("puff_ring", "DisappearPuffRing"),
+        ("puff_disappear", "DisappearPuff"),
+        # `AmmoBox Picup`, its `Ammo Full Bubble`, and `AmmoBonus`.
+        ("ammo_box", "AmmoBox"),
+        ("ammo_full_bubble", "AmmoFullBubble"),
+        ("ammo_bubble", "AmmoText1"),
         # Decorations of the burning jungle and of Hell: the noise of the heat haze,
         # `CreateHellPlumeParticle`, and `BoneTorch1` with `BoneTorch5`.
         ("heat_noise", "forceFieldDistort"),

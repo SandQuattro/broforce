@@ -15,6 +15,7 @@ use bevy::text::FontSize;
 
 use crate::assets::{HudSprites, read_rgba_file, rgba_to_image};
 use crate::audio::{Sfx, emit_sfx};
+use crate::boss_strikes::Bulk;
 use crate::bosses::{BossFightRes, BossIo};
 use crate::doodads::{
     EnemyBullet, MookKind, Z_ENEMY, Z_ENEMY_BULLET, frame_rect, spawn_mook_entity,
@@ -26,7 +27,8 @@ use crate::hanging::chance;
 use crate::level::LevelData;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{
-    Bullet, EnemyExplosion, Explosion, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, end_shot,
+    Bullet, EnemyExplosion, Explosion, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, StrikeBox,
+    end_shot,
 };
 use crate::save::GameSettings;
 use crate::terrain::{TerrainGrid, move_and_collide};
@@ -583,6 +585,7 @@ pub fn update_final_bosses(
     mut bullets: Query<
         (Entity, &mut Bullet, &Transform),
         (
+            Without<StrikeBox>,
             Without<FinalBoss>,
             Without<SatanLaserBeam>,
             Without<BossHpBarFill>,
@@ -710,22 +713,14 @@ pub fn update_final_bosses(
         let bp = btf.translation.truncate();
         let dmg = b.def.damage.max(1);
         for (_, mut boss, bosstf, _, call) in &mut bosses {
-            if boss.dead || call.is_some_and(|call| call.is_out_of_reach()) {
+            if call.is_some_and(|call| call.is_out_of_reach()) {
                 continue;
             }
-            let half = boss.kind.hit_half();
-            let c = bosstf.translation.truncate();
-            if (bp.x - c.x).abs() <= half.x && (bp.y - c.y).abs() <= half.y {
-                boss.hp = (boss.hp - dmg).max(0);
-                boss.alerted = true;
+            if boss.is_hit(&bosstf, bp) {
+                boss.hurt(dmg);
                 emit_vfx(
                     &mut io.vfx,
-                    if matches!(
-                        boss.kind,
-                        FinalBossKind::AlienQueen
-                            | FinalBossKind::BeefySatan
-                            | FinalBossKind::MegaSatan
-                    ) {
+                    if boss.bleeds() {
                         VfxEvent::BloodDrop {
                             pos: bp,
                             vel: Vec2::new(0.0, 75.0),
