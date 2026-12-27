@@ -404,6 +404,12 @@ pub struct L1TerrainSprites {
     pub falling_block: Handle<Image>,
     pub propane_barrel: Handle<Image>,
     pub roof_block: Handle<Image>,
+    pub roof_grass: Handle<Image>,
+    pub roof_thatch: Handle<Image>,
+    pub roof_factory: Handle<Image>,
+    pub boards_wood: Handle<Image>,
+    pub boards_metal: Handle<Image>,
+    pub hut_broken_top: Handle<Image>,
     pub steel_block: Handle<Image>,
 }
 
@@ -436,6 +442,10 @@ impl L1TerrainSprites {
                     })
                 })
                 .collect()
+        };
+        let sheet = |name: &str, images: &mut Assets<Image>| {
+            let path = format!("env/l1/terrain/{name}.rgba");
+            images.add(load_image(root, &path, false))
         };
         Self {
             sets: terrain_sets::TerrainSets::load(root, images),
@@ -474,6 +484,12 @@ impl L1TerrainSprites {
             falling_block: images.add(load_image(root, "props/falling_block.rgba", false)),
             propane_barrel: images.add(load_image(root, "props/propane_barrel.rgba", false)),
             roof_block: images.add(load_image(root, "props/roof_block.rgba", false)),
+            roof_grass: sheet("roof_grass", images),
+            roof_thatch: sheet("roof_thatch", images),
+            roof_factory: sheet("roof_factory", images),
+            boards_wood: sheet("boards_wood", images),
+            boards_metal: sheet("boards_metal", images),
+            hut_broken_top: sheet("hut_broken_top", images),
             steel_block: images.add(load_image(root, "props/steel_block.rgba", false)),
         }
     }

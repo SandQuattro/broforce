@@ -129,6 +129,7 @@ pub struct TerrainSets {
     pub big_body: BackgroundSet,
     pub earth_back: BackgroundSet,
     pub brick_back: BackgroundSet,
+    pub hut: crate::roofs::HutPieces,
     pub wood: Vec<L1Piece>,
     pub barrels: Vec<L1Piece>,
     /// [`Self::barrels`] in the flashes before the blast.
@@ -1434,6 +1435,14 @@ impl TerrainSets {
                     false,
                 ),
             },
+            hut: [
+                terrain_prefabs::HUT_TOPLEFTCORNERSINGLE,
+                terrain_prefabs::HUT_TOPBOTTOMEDGES,
+                terrain_prefabs::HUT_TOPRIGHTCORNERSINGLE,
+                terrain_prefabs::HUT_LEFTRIGHTEDGES,
+                terrain_prefabs::HUT_BOTTOMLEFTRIGHTEDGES,
+            ]
+            .map(|defs| load_list(root, defs, images, false)),
             wood: load_list(root, terrain_prefabs::WOOD, images, false),
             barrels: load_list(root, terrain_prefabs::BARREL, images, false),
             barrel_warnings: load_list(root, terrain_prefabs::BARREL_WARNING, images, false),

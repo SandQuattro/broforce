@@ -359,6 +359,22 @@ fn a_shot_enemy_splashes_the_back_wall() {
     for row in &mut grid.cells[1..5] {
         row[11] = 1;
     }
+    let walls = grid.back.clone();
+    for row in &mut grid.back {
+        row.fill(crate::roofs::HUT);
+    }
+    for _ in 0..5 {
+        send(&mut app, gush);
+    }
+    wait(&mut app, 0.5);
+    let world = app.world_mut();
+    assert_eq!(
+        splats.iter(world).count(),
+        0,
+        "the posts of a hut are no wall"
+    );
+
+    world.resource_mut::<TerrainGrid>().back = walls;
     for _ in 0..20 {
         send(&mut app, gush);
     }

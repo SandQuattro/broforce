@@ -52,6 +52,7 @@ use crate::player::{
     PlayerLives, SPRITE_OFFSET_Y, Z_PLAYER, end_shot, knife_gap, next_bro_def, reset_to_spawn,
     ring_at_wall,
 };
+use crate::roofs::{self, BOARDS, is_roof};
 use crate::scout::{Led, Scout, enlist};
 use crate::spikes::Impaled;
 use crate::terrain::{
@@ -6149,8 +6150,8 @@ pub(crate) fn show_debris(
     vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
 ) {
     let debris_of = |raw| match raw {
-        4 | 5 | 18 | 20 | 26 | 30 | 32 | 36 | 40 | 61 => BlockDebrisKind::Wood,
-        2 | 3 | 8 | 12 | 21 | 28 | 31 | 34 | 48 | 50 | 53 | 59 | 78 => BlockDebrisKind::Stone,
+        4 | 5 | 18 | 26 | 36 | 40 | 61 => BlockDebrisKind::Wood,
+        2 | 3 | 8 | 12 | 21 | 28 | 34 | 48 | 50 | 53 | 59 | 78 => BlockDebrisKind::Stone,
         _ => BlockDebrisKind::Dirt,
     };
     for &((col, row), raw) in destroyed {
@@ -6541,7 +6542,7 @@ pub fn update_lit_barrels(
             continue;
         }
         grid.destroyed += 1;
-        let crate::terrain::Rolled { variant, turns } = grid.release_cell(x, y);
+        let crate::terrain::Rolled { variant, turns } = grid.burn_out(x, y, 0.0);
         if let Some(hp) = terrain_hp.as_deref_mut() {
             hp.hp[y][x] = 0;
         }
@@ -6734,8 +6735,8 @@ const BLOCK_GRAVITY: f32 = 1000.0;
 const BLOCK_MAX_FALL: f32 = 1200.0;
 const BLOCK_BOUNCE: f32 = 200.0;
 
-/// Falling crates and slabs: they crush soldiers and the hero, break cages, and
-/// hurt Satan. The crates go to pieces on the ground, and the slabs stay there.
+/// Falling crates, slabs and roofs: they crush soldiers and the hero, break cages,
+/// and hurt Satan. The slabs stay on the ground, and the others go to pieces.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_falling_blocks(
     mut commands: Commands,
@@ -6781,8 +6782,8 @@ pub fn update_falling_blocks(
     let row_of = |y: f32| ((y + TILE * 0.5) / TILE).floor() as i32;
     let dt = time.delta_secs().clamp(0.0, 0.0334);
     for (ent, mut block, mut tf, wide) in &mut blocks {
-        // `FallingBlock.HitUnits`: a slow one hurts nobody.
-        let strikes = block.vel_y < -40.0;
+        // `FallingBlock.HitUnits`: a slow one hurts nobody, and neither do boards.
+        let strikes = block.vel_y < -40.0 && block.raw != BOARDS;
         block.vel_y = (block.vel_y - BLOCK_GRAVITY * dt).max(-BLOCK_MAX_FALL);
         let from_row = row_of(tf.translation.y);
         tf.translation.y += block.vel_y * dt;
@@ -6875,6 +6876,7 @@ pub fn update_falling_blocks(
                 wide.row = landed.unwrap_or(0).max(0) as usize;
                 if !(landed.is_some() && wide.is_big() && grid.stand_crate(wide)) {
                     grid.shatter_crate(wide);
+                    grid.wreck_fallen(block.home, block.raw);
                 }
                 if let Some(d) = fb.dirty.as_deref_mut() {
                     d.0 = true;
@@ -6911,7 +6913,24 @@ pub fn update_falling_blocks(
             continue;
         }
         // `CrateBlock.HitUnits` breaks the crate.
-        if is_lost || landed.is_some() || (struck && block.raw == 18) {
+        if is_lost || landed.is_some() || (struck && block.raw != 12) {
+            grid.wreck_fallen(block.home, block.raw);
+            if is_roof(block.raw) || block.raw == BOARDS {
+                if let Some(row) = landed {
+                    // `RoofBlock.Land`.
+                    grid.disturb(tx, row - 1);
+                    if let Some(shake) = fb.shake.as_deref_mut() {
+                        shake.add(if block.vel_y < -BLOCK_BOUNCE {
+                            0.2
+                        } else {
+                            roofs::weight(block.raw)
+                        });
+                    }
+                }
+                roofs::break_up(&mut fb.sfx, &mut fb.vfx, block.raw, pos);
+                commands.entity(ent).try_despawn();
+                continue;
+            }
             let wood = block.raw == 18;
             emit_sfx(
                 &mut fb.sfx,
@@ -7070,7 +7089,7 @@ pub fn update_rolling_barrels(
                 }
                 env.push_state.force += push_dir as f32 * dt;
                 if env.push_state.force.abs() >= 0.10 {
-                    let crate::terrain::Rolled { variant, turns } = env.grid.release_cell(col, row);
+                    let crate::terrain::Rolled { variant, turns } = env.grid.roll_cell(col, row);
                     if let Some(hp) = env.terrain_hp.as_deref_mut()
                         && row < hp.height
                         && col < hp.width
@@ -7290,6 +7309,7 @@ pub fn update_rolling_barrels(
                                     vel_y: b.vel_y,
                                     raw: b.raw,
                                     variant: b.variant,
+                                    home: (new_col, row),
                                 });
                         }
                     }
@@ -9650,6 +9670,7 @@ mod tests {
                 vel_y: -40.0,
                 raw: 18,
                 variant: 0,
+                home: (3, 3),
             },
             Transform::from_xyz(48.0, 44.0, 0.0),
         ));

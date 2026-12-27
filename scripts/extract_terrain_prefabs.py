@@ -32,6 +32,14 @@ from extract_level1_prefabs import (  # noqa: E402
 THEMEHOLDER_JUNGLE = -2817327561457268070
 THEMEHOLDER_CITY = -7929249493625210574
 THEMEHOLDER_HELL = -6087027985247222328
+# The shapes that a hut (`HutScaffoldingBlock`) takes: the floor and its posts.
+HUT_FIELDS = [
+    "topLeftCornerSingle",
+    "topBottomEdges",
+    "topRightCornerSingle",
+    "leftRightEdges",
+    "bottomLeftRightEdges",
+]
 
 FG_FIELDS = [
     "solidDeeps",
@@ -381,6 +389,39 @@ for i, (holder, ptr) in enumerate(barrels):
     save_rgba(rel, body["crop"])
     box = (body["minx"], body["miny"], body["maxx"] - body["minx"], body["maxy"] - body["miny"])
     defs.setdefault("BARREL_WARNING", []).append((rel, *map(float, box)))
+
+# The hut, and what is left of its post under a broken floor.
+hut_mb, hut_ct = find_block_script(th, tt["blockPrefabHutScaffolding"], ("HutScaffoldingBlock",))
+hut_fg = R.resolve(hut_mb, hut_ct["foregroundBrickPrefabs"])
+for fld in HUT_FIELDS:
+    pieces = hut_fg.read_typetree()[fld]
+    extract_list(f"HUT_{fld.upper()}", hut_fg, pieces, f"hut_{fld.lower()}")
+
+
+def save_sheet(slug, holder, ptr, box=None):
+    """The whole picture of a prefab, or the part in the `box`."""
+    root = go_of(R.resolve(holder, ptr))
+    renderer = next(c for c in components(root) if c.type.name == "MeshRenderer")
+    material = R.resolve(renderer, renderer.read_typetree()["m_Materials"][0])
+    image = material_textures(material)[0]["_MainTex"]
+    save_rgba(f"env/l1/terrain/{slug}.rgba", image.crop(box) if box else image)
+
+
+# `ThatchRoofBlock` and `WoodenBackgroundBlock` choose their cells of these.
+city = theme_holder(THEMEHOLDER_CITY)
+for slug, holder, field in (
+    ("roof_thatch", th, "blockPrefabThatchRoof"),
+    ("roof_factory", th, "blockPrefabFactoryRoof"),
+    ("boards_wood", th, "blockPrefabWoodenBackground"),
+    ("boards_metal", city, "blockPrefabWoodenBackground"),
+):
+    script, fields = find_block_script(
+        holder, holder.read_typetree()[field], ("ThatchRoofBlock", "WoodenBackgroundBlock")
+    )
+    save_sheet(slug, script, fields["blockPiecePrefabs"][0])
+# `RoofBlock.roofTileDecoration`: 6 of them. `shatteredTopPrefab`: 4 of them.
+save_sheet("roof_grass", th, tt["blockRoof"], (0, 96, 96, 128))
+save_sheet("hut_broken_top", hut_mb, hut_ct["shatteredTopPrefab"], (0, 240, 64, 256))
 
 # Blood on the edges: of the pieces above, and of the earth that our game draws
 # as plain tiles.

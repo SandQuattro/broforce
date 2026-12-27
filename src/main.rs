@@ -64,6 +64,7 @@ mod parallax;
 mod pathing;
 mod player;
 mod rain;
+mod roofs;
 mod save;
 mod saw_blade;
 mod scout;

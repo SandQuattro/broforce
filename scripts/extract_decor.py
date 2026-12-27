@@ -52,6 +52,13 @@ BITS = {
     "SoundHolder Pot": "Pot",
     "SoundHolder Glass Small": "Glass",
 }
+# What a roof and a hut leave (`RoofBlock`).
+ROOFS = {
+    "Tiles": "blockRoof",
+    "Planks": "blockPrefabHutScaffolding",
+    "Thatch": "blockPrefabThatchRoof",
+    "Tin": "blockPrefabFactoryRoof",
+}
 # `DoodadType` of the doodads that lose leaves: `TreeBushes`, `Tree`.
 LEAFY = (13, 14)
 
@@ -83,6 +90,12 @@ def part(go, kind: str):
 def sheet_of(go, take=sheet):
     renderer, tree = part(go, "MeshRenderer")
     return take(renderer, tree["m_Materials"][0])
+
+
+def root_of(holder, ptr):
+    """The game object of a prefab."""
+    root = R.resolve(holder, ptr)
+    return root if root.type.name == "GameObject" else owner(root)
 
 
 def flag(value) -> str:
@@ -139,7 +152,8 @@ def decor(root, shrapnels: dict, x: float = 0.0, y: float = 0.0, z: float = 0.0)
                 for field in ("damageStateMaterial", "skeletonMaterial")
             ]
             toughness = (
-                f"Toughness {{ health: {tree['health']}, half: {tree['width'] / 2:.1f}, "
+                f"Toughness {{ health: {tree['health']}, "
+                f"half: [{tree['width'] / 2:.1f}, {tree['height'] / 2:.1f}], "
                 f"delay: {tree['damageDelay']:.2f}, damaged: {maybe(looks[0])}, "
                 f"skeleton: {maybe(looks[1])}, is_leafy: {flag(tree['doodadType'] in LEAFY)} }}"
             )
@@ -147,7 +161,8 @@ def decor(root, shrapnels: dict, x: float = 0.0, y: float = 0.0, z: float = 0.0)
             scaffold = (
                 f"Scaffold {{ cols: {tree['collumnSize']}, rows: {tree['rowSize']}, "
                 f"is_tall: {flag(tree['isTall'])}, "
-                f"holds_sides: {flag(tree['isHorizontalSupport'])} }}"
+                f"holds_sides: {flag(tree['isHorizontalSupport'])}, "
+                f"holds_roof: {flag(tree['offerRoofSupport'])} }}"
             )
         if tree["flipXRandom"]:
             flips = "Flip::Lower" if scaffold else "Flip::Mirror"
@@ -285,6 +300,35 @@ def alarm_tower(theme) -> list[str]:
     ]
 
 
+def pole(theme, slug: str, shrapnels: dict) -> str:
+    """A pole below a roof (`poleDoodads`): two pictures, one before the other."""
+    root = root_of(theme, theme.read_typetree()["poleDoodads"][0])
+    whole = decor(root, shrapnels)
+    looks = []
+    for go, *_ in walk(root):
+        found, sprite = script(go, "pixelDimensions")
+        # Without its falling piece.
+        if not found or script(go, "damageMooks")[0]:
+            continue
+        corner, size = sprite["lowerLeftPixel"], sprite["pixelDimensions"]
+        left, low, w, h = (int(v) for v in (corner["x"], corner["y"], size["x"], size["y"]))
+        looks.append(sheets[sheet_of(go)].crop((left, low - h, left + w, low)))
+    behind, front = looks
+    file = f"decor/pole_{slug}.rgba"
+    sheets[file] = Image.alpha_composite(behind, front)
+    return whole.replace(text(sheet_of(root)), text(file), 1)
+
+
+def poles(shrapnels: dict) -> list[str]:
+    themes = {"jungle": THEMEHOLDER_JUNGLE, "city": THEMEHOLDERS["city"]}
+    rows = ",\n".join(pole(find_themeholder(at), slug, shrapnels) for slug, at in themes.items())
+    return [
+        "",
+        "/// `DoodadType.Pole` of the jungle and of the city.",
+        f"pub const POLES: &[DecorDef] = &[\n{rows}\n];",
+    ]
+
+
 def tinted(image: Image.Image, color: dict) -> Image.Image:
     tint = tuple(round(color[k] * 255) for k in "rgba")
     return ImageChops.multiply(image, Image.new("RGBA", image.size, tint))
@@ -306,10 +350,16 @@ def main() -> None:
         rows = ",\n".join(defs)
         consts += ["", f"/// {doc}", f"pub const {const}: &[DecorDef] = &[\n{rows}\n];"]
 
+    consts += poles(shrapnels)
+
     effects, tree = find_script("leaf1Prefab")
     leaves = [R.resolve(effects, tree[field]) for field in ("leaf1Prefab", "leaf2Prefab")]
     shrapnels["Leaf"] = [go if go.type.name == "GameObject" else owner(go) for go in leaves]
     shrapnels["Glass"] = shrapnels["Pot"]
+    for bits, field in ROOFS.items():
+        block, tree = script(root_of(theme, lists[field]), "collapseHealthPoint")
+        kinds = ("shrapnelPrefab", "shrapnelBitPrefab", "shrapnelBitPrefab3")
+        shrapnels[bits] = [root_of(block, tree[kind]) for kind in kinds]
     cells = {go.path_id: go for found in shrapnels.values() for go in found}
     strip = Image.new("RGBA", (8 * len(cells), 4))
     for i, go in enumerate(cells.values()):
@@ -383,7 +433,7 @@ def main() -> None:
         "pub struct Toughness {",
         "pub health: i32,",
         "/// Half of its size for the shots.",
-        "pub half: f32,",
+        "pub half: [f32; 2],",
         "/// `damageDelay`: how long it takes no more damage.",
         "pub delay: f32,",
         "/// Its sheet after the first blow. Without one the first blow breaks it.",
@@ -401,6 +451,8 @@ def main() -> None:
         "pub is_tall: bool,",
         "/// `isHorizontalSupport`.",
         "pub holds_sides: bool,",
+        "/// `offerRoofSupport`: the block on top hangs on it.",
+        "pub holds_roof: bool,",
         "}",
         "",
         "/// An impaled mook. One can stand on him, and he slides down at the first step.",

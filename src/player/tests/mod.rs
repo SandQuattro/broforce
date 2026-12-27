@@ -55,6 +55,7 @@ mod parachute;
 mod return_zone;
 mod rider;
 mod rings;
+mod roofs;
 mod saw_blades;
 mod scout;
 mod slime;
