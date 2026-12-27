@@ -35,7 +35,7 @@ TEXTURES = Path(
 PLAY_W, PLAY_H = 76, 38
 
 # DoodadType values whose prefab visuals are spawned by src/parallax.rs,
-# src/terrain.rs and src/doodads.rs.
+# src/terrain.rs and src/doodads/.
 HANDLED_TYPES = {
     1, 3, 4, 5, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 26, 28, 40, 41, 46,
 }

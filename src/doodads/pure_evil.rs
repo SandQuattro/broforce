@@ -1,0 +1,378 @@
+//! Satan (`PureEvil`), who waits at the end of a level.
+
+use bevy::prelude::*;
+
+use super::mooks::{MOOK_GRAVITY, MOOK_HALF, MOOK_MAX_FALL};
+use super::{DoodadSprites, EnemyClock, Z_ENEMY, feet_of, frame_rect};
+use crate::audio::{Sfx, emit_sfx};
+use crate::parallax::TILE;
+use crate::player::{Player, SPRITE_OFFSET_Y};
+use crate::terrain::{TerrainGrid, move_and_collide, standing_on_solid, sweep_solid_centered};
+use crate::vfx::{VfxEvent, emit_vfx, run_dust};
+
+#[derive(Component)]
+pub struct PureEvil {
+    pub health: i32,
+    pub alive: bool,
+    pub vel_y: f32,
+    pub anim_counter: f32,
+}
+
+/// Authentic `Satan` (`PureEvil`) + `SatanAI` state (`Satan.cs` + `SatanAI.cs`):
+/// - Unarmed comic villain (`UseFire() {}` is empty); `SatanAI.GetInput`
+///   intercepts `Fire` into `special1 = true` (maniacal laughing frames 17..20).
+/// - Panics and flees when hit/knocked back (`BackSomersault`).
+/// - Blocks the final checkpoint within `96 px` while alive (`CheckPoint.IsBlockedByUnit`).
+/// - On bullet death, plays the 22-frame dramatic disintegration (`AnimateDeath`,
+///   cols 25..45) shooting dark `EvilParticle` wisps (`ShootOffEvilSpunk`);
+///   on explosion/overkill, gibs with blood + 8 `EvilSpunk` wisps (`Satan.Gib`).
+#[derive(Component, Debug, Clone)]
+pub struct SatanAi {
+    pub home_x: f32,
+    pub vel_x: f32,
+    pub facing: f32,
+    pub flee_dir: f32,
+    pub using_special: bool,
+    pub laugh_frame: i32,
+    pub laugh_count: i32,
+    pub panic_timer: f32,
+    pub patrol_timer: f32,
+    pub fade_in_frames: i32,
+    pub fade_counter: f32,
+    pub dead_frames: i32,
+    pub death_frame: i32,
+    pub death_counter: f32,
+    pub evil_spunk_count: u8,
+    pub invuln: f32,
+    pub run_frame: i32,
+    pub run_counter: f32,
+}
+
+impl SatanAi {
+    pub fn new(home_x: f32) -> Self {
+        Self {
+            home_x,
+            vel_x: 0.0,
+            facing: -1.0,
+            flee_dir: 1.0,
+            using_special: false,
+            laugh_frame: 0,
+            laugh_count: 0,
+            panic_timer: 0.0,
+            patrol_timer: 1.2,
+            fade_in_frames: 0,
+            fade_counter: 0.0,
+            dead_frames: 0,
+            death_frame: 0,
+            death_counter: 0.0,
+            evil_spunk_count: 0,
+            invuln: 0.0,
+            run_frame: 0,
+            run_counter: 0.0,
+        }
+    }
+}
+
+pub(super) fn spawn_pure_evil(
+    commands: &mut Commands,
+    sprites: &DoodadSprites,
+    pos: Vec2,
+    ground_y: f32,
+) {
+    commands.spawn((
+        Sprite {
+            image: sprites.satan.clone(),
+            rect: Some(frame_rect(0, 0, 32.0)),
+            custom_size: Some(Vec2::splat(32.0)),
+            ..default()
+        },
+        Transform::from_xyz(pos.x, ground_y + SPRITE_OFFSET_Y, Z_ENEMY),
+        PureEvil {
+            health: 3, // `BroforceObject.health = 3` (dies easily like original Satan!)
+            alive: true,
+            vel_y: 0.0,
+            anim_counter: 0.0,
+        },
+        SatanAi::new(pos.x),
+    ));
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn update_pure_evil(
+    mut commands: Commands,
+    time: Res<Time>,
+    grid: Option<Res<TerrainGrid>>,
+    clock: EnemyClock,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    player_q: Query<&Transform, (With<Player>, Without<PureEvil>)>,
+    mut evil_q: Query<(
+        Entity,
+        &mut PureEvil,
+        Option<&mut SatanAi>,
+        &mut Transform,
+        &mut Sprite,
+    )>,
+) {
+    if clock.cutscene.is_some_and(|c| c.active)
+        || clock.fail.is_some_and(|f| f.active)
+        || clock.hitstop.is_some_and(|h| h.active())
+    {
+        return;
+    }
+    let slow = if clock.time_slow.is_some_and(|ts| ts.timer > 0.0) {
+        0.25
+    } else {
+        1.0
+    };
+    let dt = time.delta_secs().clamp(0.0, 0.05) * slow;
+    let player_pos = player_q.single().ok().map(|tf| tf.translation.truncate());
+    for (entity, mut evil, mut ai_opt, mut tf, mut sprite) in &mut evil_q {
+        let mut feet = feet_of(&tf, SPRITE_OFFSET_Y);
+
+        // `Satan.AnimateDeath` (`Satan.cs:135-169`): dead Satan falls (col 4),
+        // lies flat for 6 frames (col 5), then plays the 22-frame soul-leaving
+        // disintegration (`cols 25..45`) shooting dark `EvilSpunk` wisps!
+        if !evil.alive {
+            let Some(ai) = ai_opt.as_deref_mut() else {
+                commands.entity(entity).try_despawn();
+                continue;
+            };
+            let mut grounded = true;
+            if let Some(grid) = grid.as_deref() {
+                grounded = standing_on_solid(grid, feet, MOOK_HALF.x) && evil.vel_y <= 0.0;
+                if !grounded || ai.vel_x.abs() > 1.0 {
+                    evil.vel_y = (evil.vel_y - MOOK_GRAVITY * dt).max(MOOK_MAX_FALL);
+                    let (moved, hit_x, hit_y) = move_and_collide(
+                        grid,
+                        feet,
+                        MOOK_HALF,
+                        Vec2::new(ai.vel_x * dt, evil.vel_y * dt),
+                    );
+                    if hit_x {
+                        ai.vel_x = 0.0;
+                    }
+                    if hit_y && evil.vel_y < 0.0 {
+                        evil.vel_y = 0.0;
+                        ai.vel_x *= 0.4;
+                        grounded = true;
+                    }
+                    feet = moved;
+                    tf.translation.x = moved.x;
+                    tf.translation.y = moved.y + SPRITE_OFFSET_Y;
+                    if moved.y < -TILE * 3.0 {
+                        commands.entity(entity).try_despawn();
+                        continue;
+                    }
+                }
+            }
+            if !grounded {
+                ai.dead_frames = 0;
+                sprite.rect = Some(frame_rect(4, 0, 32.0));
+                continue;
+            }
+            ai.vel_x = 0.0;
+            ai.death_counter += dt;
+            if ai.dead_frames <= 6 {
+                sprite.rect = Some(frame_rect(5, 0, 32.0));
+                while ai.death_counter >= 0.055 {
+                    ai.death_counter -= 0.055;
+                    ai.dead_frames += 1;
+                    if ai.dead_frames > 6 {
+                        ai.invuln = 99.0;
+                        ai.death_frame = 0;
+                        break;
+                    }
+                }
+            } else {
+                while ai.death_counter >= 0.055 {
+                    ai.death_counter -= 0.055;
+                    ai.death_frame += 1;
+                    if ai.death_frame % 3 == 1 && ai.evil_spunk_count < 8 {
+                        ai.evil_spunk_count += 1;
+                        emit_vfx(
+                            &mut vfx,
+                            VfxEvent::EvilSpunk {
+                                pos: tf.translation.truncate(),
+                                count: 1,
+                            },
+                        );
+                    }
+                }
+                if ai.death_frame > 21 {
+                    commands.entity(entity).try_despawn();
+                } else {
+                    let col = (25 + ai.death_frame).min(45) as usize;
+                    sprite.rect = Some(frame_rect(col, 0, 32.0));
+                }
+            }
+            continue;
+        }
+
+        // `Satan.FadeInMysteriously` (`Satan.cs:76-92`): 18-frame row-1 materialization.
+        if let Some(ai) = ai_opt.as_deref_mut()
+            && ai.fade_in_frames > 0
+        {
+            ai.invuln = 0.2;
+            ai.fade_counter += dt;
+            while ai.fade_counter >= 0.0445 && ai.fade_in_frames > 0 {
+                ai.fade_counter -= 0.0445;
+                let col = (35 - ai.fade_in_frames).clamp(17, 34) as usize;
+                sprite.rect = Some(frame_rect(col, 1, 32.0));
+                ai.fade_in_frames -= 1;
+                if ai.fade_in_frames <= 0 {
+                    ai.invuln = 0.0;
+                }
+            }
+            continue;
+        }
+
+        let mut running = false;
+        if let Some(ai) = ai_opt.as_deref_mut() {
+            if ai.invuln > 0.0 {
+                ai.invuln = (ai.invuln - dt).max(0.0);
+            }
+            let dist_to_player = player_pos
+                .map(|p| p.distance(tf.translation.truncate()))
+                .unwrap_or(9999.0);
+            let sees_player = player_pos.is_some_and(|pp| {
+                dist_to_player < 230.0
+                    && (pp.y - tf.translation.y).abs() < 96.0
+                    && grid.as_deref().is_none_or(|g| {
+                        !sweep_solid_centered(g, tf.translation.truncate(), pp, Vec2::splat(2.0))
+                    })
+            });
+
+            if ai.panic_timer > 0.0 {
+                // Panicked flight after being hit (`Satan.BackSomersault`).
+                ai.panic_timer = (ai.panic_timer - dt).max(0.0);
+                ai.using_special = false;
+                ai.vel_x = ai.flee_dir * 92.0;
+                ai.facing = ai.flee_dir;
+                running = true;
+            } else if ai.using_special {
+                // `SatanAI.GetInput`: instead of firing a gun, Satan stands in
+                // place and laughs maniacally (`Satan.AnimateSpecial`, cols 17..20)!
+                ai.vel_x = 0.0;
+                if let Some(pp) = player_pos {
+                    let dx = pp.x - feet.x;
+                    if dx.abs() > 4.0 {
+                        ai.facing = dx.signum();
+                    }
+                }
+            } else if sees_player {
+                // Trigger maniacal laugh (`special1 = true`, `PlaySpecialSound(0.4f)`).
+                ai.using_special = true;
+                ai.laugh_frame = 0;
+                ai.laugh_count = 0;
+                evil.anim_counter = 0.0;
+                ai.vel_x = 0.0;
+                if let Some(pp) = player_pos {
+                    let dx = pp.x - feet.x;
+                    if dx.abs() > 4.0 {
+                        ai.facing = dx.signum();
+                    }
+                }
+                emit_sfx(&mut sfx, Sfx::SatanLaugh);
+            } else {
+                // Calm rooftop patrol near the final checkpoint.
+                ai.patrol_timer -= dt;
+                if ai.patrol_timer <= 0.0 {
+                    if ai.vel_x.abs() > 1.0 {
+                        ai.vel_x = 0.0;
+                        ai.patrol_timer = 1.4;
+                    } else {
+                        if (feet.x - ai.home_x).abs() > 44.0 {
+                            ai.flee_dir = (ai.home_x - feet.x).signum();
+                        } else {
+                            ai.flee_dir = -ai.flee_dir;
+                        }
+                        ai.facing = ai.flee_dir;
+                        ai.vel_x = ai.flee_dir * 52.0;
+                        ai.patrol_timer = 0.85;
+                    }
+                }
+                running = ai.vel_x.abs() > 1.0;
+            }
+            sprite.flip_x = ai.facing < 0.0;
+        }
+
+        if let Some(grid) = grid.as_deref() {
+            let vx = ai_opt.as_deref().map(|a| a.vel_x).unwrap_or(0.0);
+            let grounded_before = standing_on_solid(grid, feet, MOOK_HALF.x);
+            if !grounded_before || evil.vel_y != 0.0 || vx.abs() > 0.1 {
+                if !grounded_before || evil.vel_y != 0.0 {
+                    evil.vel_y = (evil.vel_y - MOOK_GRAVITY * dt).max(MOOK_MAX_FALL);
+                }
+                let (moved, hit_x, hit_y) =
+                    move_and_collide(grid, feet, MOOK_HALF, Vec2::new(vx * dt, evil.vel_y * dt));
+                if let Some(ai) = ai_opt.as_deref_mut() {
+                    let ledge_ahead = grounded_before
+                        && vx.abs() > 1.0
+                        && !standing_on_solid(
+                            grid,
+                            Vec2::new(moved.x + vx.signum() * 8.0, moved.y),
+                            MOOK_HALF.x,
+                        );
+                    if hit_x || ledge_ahead {
+                        ai.flee_dir = -ai.flee_dir;
+                        ai.vel_x = 0.0;
+                    }
+                }
+                tf.translation.x = moved.x;
+                tf.translation.y = moved.y + SPRITE_OFFSET_Y;
+                if hit_y && evil.vel_y < 0.0 {
+                    evil.vel_y = 0.0;
+                }
+                if moved.y < -TILE * 3.0 {
+                    evil.alive = false;
+                    commands.entity(entity).try_despawn();
+                    continue;
+                }
+            }
+        }
+
+        if let Some(ai) = ai_opt.as_deref_mut() {
+            if ai.using_special {
+                // `Satan.AnimateSpecial` (`Satan.cs:54-73`): `frameRate = 0.0333`,
+                // cols `17..20`, 15 frames per cycle x 8 cycles.
+                evil.anim_counter += dt;
+                while evil.anim_counter >= 0.0333 {
+                    evil.anim_counter -= 0.0333;
+                    let col = 17 + (ai.laugh_frame % 4) as usize;
+                    sprite.rect = Some(frame_rect(col, 0, 32.0));
+                    ai.laugh_frame += 1;
+                    if ai.laugh_frame >= 15 {
+                        ai.laugh_frame = 0;
+                        ai.laugh_count += 1;
+                        if ai.laugh_count > 8 {
+                            ai.using_special = false;
+                            ai.laugh_count = 0;
+                            ai.patrol_timer = 0.4;
+                            sprite.rect = Some(frame_rect(0, 0, 32.0));
+                            break;
+                        }
+                    }
+                }
+            } else if running {
+                // `Satan.AnimateRunning` (`Satan.cs:40-52`): `frameRate = 0.044455`,
+                // cols `1..3` on row 0!
+                ai.run_counter += dt;
+                while ai.run_counter >= 0.044455 {
+                    ai.run_counter -= 0.044455;
+                    ai.run_frame += 1;
+                    if ai.run_frame % 2 == 0 {
+                        let feet = feet_of(&tf, SPRITE_OFFSET_Y);
+                        emit_vfx(&mut vfx, run_dust(feet, ai.facing, false));
+                    }
+                }
+                let col = 1 + (ai.run_frame.max(0) % 3) as usize;
+                sprite.rect = Some(frame_rect(col, 0, 32.0));
+            } else {
+                sprite.rect = Some(frame_rect(0, 0, 32.0));
+            }
+        } else {
+            sprite.rect = Some(frame_rect(0, 0, 32.0));
+        }
+    }
+}
