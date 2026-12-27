@@ -202,6 +202,42 @@ pub const HEAVY_GIBS: [GibPart; 12] = [
     },
 ];
 
+/// The head of a soldier.
+pub const SOLDIER_HEAD: [GibPart; 1] = [GibPart {
+    sprite: Piece {
+        rect: [326.0, 5.0, 5.0, 7.0],
+        at: [0.00, 15.54],
+    },
+    size: 2.0,
+    life: 200.0,
+    shrinks: true,
+    bleeds: true,
+}];
+
+/// The head of a `MookBigGuy`.
+pub const BIG_HEAD: [GibPart; 1] = [GibPart {
+    sprite: Piece {
+        rect: [403.0, 21.0, 6.0, 8.0],
+        at: [0.00, 26.00],
+    },
+    size: 2.0,
+    life: 200.0,
+    shrinks: true,
+    bleeds: true,
+}];
+
+/// The head of a `MookGrenadier`.
+pub const GRENADIER_HEAD: [GibPart; 1] = [GibPart {
+    sprite: Piece {
+        rect: [326.0, 5.0, 5.0, 7.0],
+        at: [1.30, 21.50],
+    },
+    size: 2.0,
+    life: 200.0,
+    shrinks: true,
+    bleeds: true,
+}];
+
 /// `AlienXenomorph`.
 pub const XENOMORPH_GIBS: [GibPart; 21] = [
     GibPart {

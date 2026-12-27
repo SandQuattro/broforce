@@ -35,6 +35,7 @@ use bevy::prelude::*;
 
 use crate::assets::{PlayerSprites, bro_defs::BroDef};
 use crate::audio::{Sfx, emit_sfx};
+use crate::beheading::Victim;
 use crate::cutscene::CutsceneState;
 use crate::doodads::{DoodadSprites, Mook, MookExtra, fell_mook};
 use crate::flow::MissionFail;
@@ -740,7 +741,7 @@ pub fn update_brochete_machetes(
                     pos,
                     blow,
                     mook.facing,
-                    kind,
+                    Victim::of(extra.as_deref()),
                     Some(hp),
                 );
             }

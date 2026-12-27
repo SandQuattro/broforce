@@ -15,6 +15,7 @@ use crate::assets::HudSprites;
 use crate::assets::{L1TerrainSprites, read_rgba_file, rgba_to_image};
 use crate::audio::{Sfx, emit_sfx};
 use crate::beehive::{hang_beehive, is_beehive};
+use crate::beheading::{HEADSMAN, HeadlessSprites, Victim, Wound, tear_head_off, wound};
 use crate::bone_worm::bury_bone_worm;
 use crate::boomer::{self, Bursting, Wobble};
 use crate::cutscene::{CutsceneQueue, CutsceneState, SeenIntros};
@@ -161,6 +162,7 @@ pub struct DoodadSprites {
     pub soul_turret_wall: Handle<Image>,
     pub villagers: VillagerSprites,
     pub ammo: crate::ammo_box::AmmoSprites,
+    pub headless: HeadlessSprites,
     pub hell_smoke: Handle<Image>,
     pub bone_torches: Handle<Image>,
     pub blood_pool: Handle<Image>,
@@ -170,7 +172,11 @@ pub struct DoodadSprites {
 
 impl DoodadSprites {
     /// The sheet of an enemy, alive and dead.
-    pub fn body(&self, kind: MookKind) -> &Handle<Image> {
+    pub fn body(&self, who: impl Into<Victim>) -> &Handle<Image> {
+        let Victim { kind, headless } = who.into();
+        if let (true, Some(sheet)) = (headless, self.headless.body(kind)) {
+            return sheet;
+        }
         match kind {
             MookKind::Regular | MookKind::RiotShield => &self.mook_body,
             MookKind::Suicide => &self.mook_suicide,
@@ -266,6 +272,7 @@ impl DoodadSprites {
             soul_turret_wall: load("biomes/interactive/soul_turret_wall.rgba", images),
             villagers: VillagerSprites::load(|path| load(path, images)),
             ammo: crate::ammo_box::AmmoSprites::load(|path| load(path, images)),
+            headless: HeadlessSprites::load(|path| load(path, images)),
             hell_smoke: load("biomes/interactive/hell_smoke.rgba", images),
             bone_torches: load("biomes/interactive/bone_torches.rgba", images),
             blood_pool: load("biomes/interactive/blood_pool.rgba", images),
@@ -721,7 +728,8 @@ impl MookKind {
     /// `width` and `height` of the enemy prefab.
     pub(crate) fn unit_size(self) -> Vec2 {
         match self {
-            Self::BigGuy | Self::Grenadier => Vec2::new(12.0, 12.0),
+            Self::BigGuy => Vec2::new(12.0, 12.5),
+            Self::Grenadier => Vec2::new(12.0, 11.0),
             Self::HellBigGuy => Vec2::new(8.0, 12.5),
             Self::AlienXenomorph => Vec2::new(8.0, 11.0),
             Self::HellBoomer | Self::SoulCatcher => Vec2::new(8.0, 15.0),
@@ -1009,6 +1017,8 @@ pub struct MookExtra {
     pub gun_lowering: i32,
     /// Only for an `AlienBrute`.
     pub brute: BruteHunt,
+    /// How long he runs on without his head (`decapitationCounter`).
+    pub headless: Option<f32>,
 }
 
 /// Physics corpse launched away from fatal bullets/explosions; bounces off
@@ -1016,6 +1026,7 @@ pub struct MookExtra {
 #[derive(Component, Debug, Clone)]
 pub struct MookCorpse {
     pub kind: MookKind,
+    pub headless: bool,
     /// What is left of his health: 0 or less.
     pub hp: i32,
     pub vel: Vec2,
@@ -1491,13 +1502,15 @@ pub(crate) fn spawn_mook_corpse(
     pos: Vec2,
     impulse: Vec2,
     facing: f32,
-    kind: MookKind,
+    who: impl Into<Victim>,
     rises: Option<i32>,
 ) -> Option<Entity> {
     static CORPSE_Z_SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let sprites = sprites?;
+    let who = who.into();
+    let Victim { kind, headless } = who;
     let seq = CORPSE_Z_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % 500;
-    let rises_again = kind == MookKind::Undead && rises.is_some();
+    let rises_again = kind == MookKind::Undead && !headless && rises.is_some();
     // `MookHellBoomer.Knock`.
     let weight = if kind.is_boomer() {
         Vec2::new(0.05, 0.2)
@@ -1506,6 +1519,7 @@ pub(crate) fn spawn_mook_corpse(
     };
     let body = MookCorpse {
         kind,
+        headless,
         hp: rises.unwrap_or(0),
         vel: impulse * weight,
         blow: impulse,
@@ -1520,7 +1534,7 @@ pub(crate) fn spawn_mook_corpse(
     let rect = body.cell(false);
     let mut corpse = commands.spawn((
         Sprite {
-            image: sprites.body(kind).clone(),
+            image: sprites.body(who).clone(),
             rect: Some(rect),
             custom_size: Some(rect.size()),
             flip_x: facing < 0.0,
@@ -1552,11 +1566,11 @@ pub(crate) fn fell_mook(
     pos: Vec2,
     blow: Vec2,
     facing: f32,
-    kind: MookKind,
+    who: impl Into<Victim>,
     rises: Option<i32>,
 ) {
     let vel = gore::thrown_by(blow);
-    if let Some(body) = spawn_mook_corpse(commands, sprites, pos, vel, facing, kind, rises) {
+    if let Some(body) = spawn_mook_corpse(commands, sprites, pos, vel, facing, who, rises) {
         let mut body = commands.entity(body);
         body.entry::<MookCorpse>()
             .and_modify(move |mut body| body.blow = blow);
@@ -1981,10 +1995,51 @@ fn bullet_sweep_samples(
     out
 }
 
+/// How far a bullet reaches from its middle (`HitUnits` of the projectiles).
+fn bullet_reach(def: &crate::assets::bro_defs::ProjectileDef) -> Vec2 {
+    let size = def.size;
+    match def.class {
+        "BrocheteMachete" | "BroxmasSpecialKnife" | "PredabroSpear" | "ThrowingKnife" => {
+            Vec2::splat(5.0)
+        }
+        "BulletGuidedRobrocop"
+        | "BulletPredabroShoulderCannon"
+        | "BulletShockWave"
+        | "BulletSnakeBroskin"
+        | "FlameBullet" => Vec2::splat(8.0),
+        "Boomerang" => Vec2::new(size, size * 1.3),
+        "Chakram" | "FlameShotgunProjectile" | "RemoteRocket" => Vec2::splat(size),
+        _ => Vec2::new(size, size * 0.5),
+    }
+}
+
 /// Per-bullet hit list attached to `BulletShockWave` shots so each penetration
 /// hits a given Mook at most once across frames without a `0.1 s` cooldown.
 #[derive(Component, Default)]
 pub struct ShockWaveHitList(Vec<Entity>);
+
+/// `MookGrenadier.DropDeathGrenade`.
+pub(crate) fn drop_grenade(
+    commands: &mut Commands,
+    sprites: &DoodadSprites,
+    feet: Vec2,
+    vel_x: f32,
+) {
+    commands.spawn((
+        crate::enemies::EnemyBomb {
+            vel: Vec2::new(vel_x * 0.25, 130.0),
+            life: 1.4,
+        },
+        Sprite {
+            image: sprites.bullet.clone(),
+            rect: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
+            custom_size: Some(Vec2::splat(12.0)),
+            color: Color::srgb(0.45, 0.85, 0.25),
+            ..default()
+        },
+        Transform::from_xyz(feet.x, feet.y + SPRITE_OFFSET_Y + 4.0, Z_ENEMY_BULLET),
+    ));
+}
 
 /// Bullet and player-contact handling for cages, mooks and PureEvil.
 #[allow(clippy::too_many_arguments)]
@@ -2205,6 +2260,12 @@ pub fn resolve_doodad_hits(
         );
         let is_blade = strike_box.is_some() || def.sprite.is_none();
         let blow = strike_box.map_or(bullet.vel, |sb| sb.force);
+        let reach = bullet_reach(&def);
+        // `Map.HitUnits`.
+        let is_shot = |feet: Vec2, size: Vec2, at: Vec2| {
+            let gap = feet + Vec2::new(0.0, size.y * 0.5 + 4.0) - at;
+            (gap.abs() - reach).cmplt(size).all()
+        };
         // `Map.HitClosestUnit`: a knife takes one unit, and the living before
         // the dead.
         let is_knife = strike_box.is_some_and(|sb| sb.tag == KNIFE);
@@ -2274,6 +2335,12 @@ pub fn resolve_doodad_hits(
                 {
                     continue;
                 }
+                // `Map.DecapitateUnits`.
+                if strike_box.is_some_and(|sb| sb.tag == HEADSMAN)
+                    && extra.as_deref().is_some_and(|e| e.headless.is_some())
+                {
+                    continue;
+                }
                 if strike_box.is_some_and(|sb| sb.tag == HELL_FLAME)
                     && extra
                         .as_deref()
@@ -2281,14 +2348,16 @@ pub fn resolve_doodad_hits(
                 {
                     continue;
                 }
-                let is_in_reach = rect_contains(
-                    tf.translation.truncate() - Vec2::new(0.0, 2.0),
-                    Vec2::new(9.0, 11.0) + bhalf,
-                    sp,
-                );
+                let kind = extra.as_deref().map(|e| e.kind).unwrap_or_default();
+                let feet = feet_of(tf, kind.frame_dims().2);
+                let is_in_reach = if is_blade {
+                    let middle = tf.translation.truncate() - Vec2::new(0.0, 2.0);
+                    rect_contains(middle, Vec2::new(9.0, 11.0) + bhalf, sp)
+                } else {
+                    is_shot(feet, kind.unit_size(), sp)
+                };
                 if prey.map_or(is_in_reach, |prey| prey == Some(entity)) {
                     hit_mooks.push(entity);
-                    let kind = extra.as_deref().map(|e| e.kind).unwrap_or_default();
                     let pre_hp = extra.as_deref().map(|e| e.hp).unwrap_or(1);
                     let max_hp = kind.health().max(pre_hp);
                     let is_dragon_main =
@@ -2304,6 +2373,15 @@ pub fn resolve_doodad_hits(
                     } else {
                         bullet.def.damage.max(1)
                     } + if is_stabbed { 4 } else { 0 };
+                    let wound = extra.as_deref().map_or(Wound::Body(unit_dmg), |ex| {
+                        let seed = time.as_deref().map_or(0.0, |t| t.elapsed_secs()) + sp.x;
+                        let shot = (bullet.def.class, strike_box);
+                        wound(ex, shot, unit_dmg, sp.y - feet.y, seed)
+                    });
+                    let unit_dmg = match wound {
+                        Wound::Body(damage) => damage,
+                        Wound::Falls | Wound::Runs(_) => pre_hp,
+                    };
                     // `MookRiotShield.Damage` (`MookRiotShield.cs:20-38`): frontal
                     // bullets are blocked by the shield (`shieldDamage += dmg`,
                     // metallic spark + tiny knockback) until `shieldDamage > 35`,
@@ -2377,13 +2455,52 @@ pub fn resolve_doodad_hits(
                                 pos: tf.translation.truncate(),
                             },
                         );
+                    } else if let Wound::Runs(run) = wound
+                        && let Some(ex) = extra.as_deref_mut()
+                    {
+                        tear_head_off(&mut vfx, &mut sfx, kind, feet, blow);
+                        ex.hp = 1;
+                        ex.headless = Some(run);
+                        ex.suicide_armed = false;
+                        ex.panic = 2.5;
+                        ex.panic_dir = match kind {
+                            MookKind::Skinless | MookKind::Grenadier | MookKind::Suicide => {
+                                blow.x.signum()
+                            }
+                            _ if chance(run) < 0.5 => -1.0,
+                            _ => 1.0,
+                        };
+                        // `Knock`.
+                        if is_blade && blow.y >= 100.0 {
+                            let weight = if kind.is_big_guy() {
+                                Vec2::new(0.05, 0.2)
+                            } else {
+                                Vec2::ONE
+                            };
+                            let limit = Vec2::new(200.0, 400.0);
+                            mook.vel = (mook.vel + blow * weight).clamp(-limit, limit);
+                            mook.grounded = false;
+                        }
+                        if blow.y > 400.0 && !kind.is_big_guy() {
+                            commands.entity(entity).insert(ThrownMook::knocked());
+                        }
+                        credit.give(bullet_entity);
+                        if let (Some(sb), Some(sh)) = (strike_box, strikes.as_deref_mut()) {
+                            sh.hits.push(crate::player::StrikeHit {
+                                killed: true,
+                                ..sb.hit(entity, feet, max_hp)
+                            });
+                        }
                     } else {
                         let mpos = tf.translation.truncate();
-                        let feet = feet_of(tf, kind.frame_dims().2);
                         let mut survived = false;
                         if let Some(ex) = extra.as_deref_mut() {
                             ex.hp -= unit_dmg;
                             survived = ex.hp > 0;
+                            if matches!(wound, Wound::Falls) {
+                                tear_head_off(&mut vfx, &mut sfx, kind, feet, blow);
+                                ex.headless = Some(0.0);
+                            }
                         }
                         if is_blade {
                             gore::cut(&mut vfx, kind, feet, unit_dmg, blow);
@@ -2398,6 +2515,7 @@ pub fn resolve_doodad_hits(
                             }
                         } else {
                             mook.alive = false;
+                            let who = Victim::of(extra.as_deref());
                             credit.give(bullet_entity);
                             if let Some(para) =
                                 extra.as_deref_mut().and_then(|e| e.parachute.take())
@@ -2428,26 +2546,12 @@ pub fn resolve_doodad_hits(
                                     radius: 40.0,
                                     damage: SUICIDE_DAMAGE,
                                 });
-                                gore::blow_apart(&mut vfx, kind, feet);
+                                gore::blow_apart(&mut vfx, who, feet);
                             } else {
-                                if kind == MookKind::Grenadier {
-                                    commands.spawn((
-                                        crate::enemies::EnemyBomb {
-                                            vel: Vec2::new(impulse.x * 0.25, 130.0),
-                                            life: 1.4,
-                                        },
-                                        Sprite {
-                                            image: sprites
-                                                .as_deref()
-                                                .map(|s| s.bullet.clone())
-                                                .unwrap_or_default(),
-                                            rect: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
-                                            custom_size: Some(Vec2::splat(12.0)),
-                                            color: Color::srgb(0.45, 0.85, 0.25),
-                                            ..default()
-                                        },
-                                        Transform::from_xyz(mpos.x, mpos.y + 4.0, Z_ENEMY_BULLET),
-                                    ));
+                                if kind == MookKind::Grenadier
+                                    && let Some(sprites) = sprites.as_deref()
+                                {
+                                    drop_grenade(&mut commands, sprites, feet, impulse.x);
                                 }
                                 spawn_mook_corpse(
                                     &mut commands,
@@ -2455,7 +2559,7 @@ pub fn resolve_doodad_hits(
                                     mpos,
                                     impulse,
                                     mook.facing,
-                                    kind,
+                                    who,
                                     (!silent).then_some(pre_hp - unit_dmg),
                                 );
                             }
@@ -2643,8 +2747,12 @@ pub fn resolve_doodad_hits(
                 {
                     continue;
                 }
-                let size = corpse.kind.unit_size() + bhalf;
-                let is_in_reach = rect_contains(feet + Vec2::new(0.0, 7.0), size, sp);
+                let size = corpse.kind.unit_size();
+                let is_in_reach = if is_blade {
+                    rect_contains(feet + Vec2::new(0.0, 7.0), size + bhalf, sp)
+                } else {
+                    is_shot(feet, size, sp)
+                };
                 if !prey.map_or(is_in_reach, |prey| prey == Some(entity)) {
                     continue;
                 }
@@ -3014,9 +3122,10 @@ pub fn update_pure_evil(
 fn crush(
     commands: &mut Commands,
     vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
-    kind: MookKind,
+    who: Victim,
     feet: Vec2,
 ) {
+    let Victim { kind, headless } = who;
     match kind {
         MookKind::UndeadBomber => blow_up(commands, feet),
         MookKind::LostSoul => lost_soul::go_off(commands, feet, true),
@@ -3024,6 +3133,7 @@ fn crush(
         _ => {
             let gibs = VfxEvent::Gibs {
                 kind,
+                headless,
                 feet,
                 vel: Vec2::ZERO,
                 crushed: true,
@@ -3035,14 +3145,14 @@ fn crush(
 
 fn trigger_suicide_detonation(
     commands: &mut Commands,
-    kind: MookKind,
+    who: Victim,
     pos: Vec2,
     booms: &mut Option<ResMut<Messages<crate::player::Explosion>>>,
     enemy_booms: &mut Option<ResMut<Messages<crate::player::EnemyExplosion>>>,
     sfx: &mut Option<ResMut<Messages<Sfx>>>,
     vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
 ) {
-    if kind == MookKind::UndeadBomber {
+    if who.kind == MookKind::UndeadBomber {
         blow_up(commands, pos);
         return;
     }
@@ -3073,7 +3183,7 @@ fn trigger_suicide_detonation(
         },
     );
     emit_vfx(vfx, VfxEvent::BarrelSparks { pos: blast_pos });
-    gore::blow_apart(vfx, kind, pos);
+    gore::blow_apart(vfx, who, pos);
     emit_sfx(sfx, Sfx::MookDeath);
 }
 
@@ -3305,6 +3415,7 @@ pub fn update_mooks(
                 ex.dance = (ex.dance - dt).max(0.0);
             }
         }
+        let who = Victim::of(extra.as_deref());
         if burn_expired {
             mook.alive = false;
             if let Some(para) = extra.as_deref_mut().and_then(|e| e.parachute.take()) {
@@ -3317,7 +3428,7 @@ pub fn update_mooks(
                 // ignited dynamite bomber detonates when its burn expires.
                 trigger_suicide_detonation(
                     &mut commands,
-                    kind_init,
+                    who,
                     pos,
                     &mut booms,
                     &mut enemy_booms,
@@ -3332,7 +3443,7 @@ pub fn update_mooks(
                     cpos,
                     Vec2::new(mook.facing * 90.0, 120.0),
                     mook.facing,
-                    kind_init,
+                    who,
                     Some(0),
                 );
                 emit_sfx(&mut sfx, kind_init.voice(Sfx::MookDeath));
@@ -3661,7 +3772,7 @@ pub fn update_mooks(
             commands.entity(mook.gun).try_despawn();
             trigger_suicide_detonation(
                 &mut commands,
-                kind,
+                who,
                 pos,
                 &mut booms,
                 &mut enemy_booms,
@@ -3833,7 +3944,7 @@ pub fn update_mooks(
             if kind == MookKind::Suicide || ends_charge {
                 trigger_suicide_detonation(
                     &mut commands,
-                    kind,
+                    who,
                     moved,
                     &mut booms,
                     &mut enemy_booms,
@@ -3858,7 +3969,7 @@ pub fn update_mooks(
                     moved + Vec2::new(0.0, kind.frame_dims().2),
                     vel,
                     mook.facing,
-                    kind,
+                    who,
                     Some(left),
                 );
                 gore::bleed(&mut vfx, kind, moved, vel);
@@ -3930,7 +4041,9 @@ pub fn update_mooks(
         // (`Mook.AnimateJumping`).
         let moving = mook.vel.x.abs() > 5.0;
         let (run_rate, run_frames, run_row, frames_per_puff) = kind.run_cycle();
-        let raised_hands = if !(on_chute || moving && mook.grounded) {
+        let raised_hands = if who.headless {
+            Some(kind.panic_cycle(false))
+        } else if !(on_chute || moving && mook.grounded) {
             None
         } else if charging_suicide && !burning {
             // `MookSuicide.AnimateRunning` of an alerted bomber.
@@ -4364,6 +4477,7 @@ pub(crate) fn batter_mook(
         return None;
     }
     let feet = feet_of(tf, ex.kind.frame_dims().2);
+    let who = Victim::of(Some(ex));
     gore::bleed(&mut fb.vfx, ex.kind, feet, force);
     mook.alive = false;
     if let Some(para) = ex.parachute.take() {
@@ -4371,10 +4485,10 @@ pub(crate) fn batter_mook(
     }
     commands.entity(victim).try_despawn();
     commands.entity(mook.gun).try_despawn();
-    if ex.kind == MookKind::Suicide {
+    if ex.kind == MookKind::Suicide || who.headless && ex.kind == MookKind::Jetpack {
         trigger_suicide_detonation(
             commands,
-            ex.kind,
+            who,
             feet,
             &mut fb.booms,
             enemy_booms,
@@ -4384,15 +4498,7 @@ pub(crate) fn batter_mook(
         None
     } else {
         emit_sfx(&mut fb.sfx, ex.kind.voice(Sfx::MookDeath));
-        spawn_mook_corpse(
-            commands,
-            sprites,
-            pos,
-            force,
-            mook.facing,
-            ex.kind,
-            Some(ex.hp),
-        )
+        spawn_mook_corpse(commands, sprites, pos, force, mook.facing, who, Some(ex.hp))
     }
 }
 
@@ -5725,7 +5831,7 @@ pub fn apply_explosions(
                     mpos,
                     force,
                     mook.facing,
-                    kind,
+                    Victim::of(extra.as_deref()),
                     rises,
                 );
                 commands.entity(entity).try_despawn();
@@ -6135,9 +6241,9 @@ pub fn update_falling_blocks(
                 struck = true;
                 mook.alive = false;
                 commands.entity(me).try_despawn();
-                let kind = extra.map(|ex| ex.kind).unwrap_or_default();
-                let feet = feet_of(mtf, kind.frame_dims().2);
-                crush(&mut commands, &mut vfx, kind, feet);
+                let who = Victim::of(extra);
+                let feet = feet_of(mtf, who.kind.frame_dims().2);
+                crush(&mut commands, &mut vfx, who, feet);
                 emit_sfx(&mut sfx, Sfx::MookDeath);
                 emit_sfx(&mut sfx, Sfx::GibSplat);
             }
@@ -6541,9 +6647,8 @@ pub fn update_rolling_barrels(
                                     }
                                     commands.entity(me).try_despawn();
                                     commands.entity(mook.gun).try_despawn();
-                                    let (kind, hp) = extra
-                                        .as_deref()
-                                        .map_or((MookKind::default(), 1), |ex| (ex.kind, ex.hp));
+                                    let who = Victim::of(extra.as_deref());
+                                    let hp = extra.as_deref().map_or(1, |ex| ex.hp);
                                     let vel = Vec2::new(dir * 120.0, 60.0);
                                     spawn_mook_corpse(
                                         &mut commands,
@@ -6551,11 +6656,11 @@ pub fn update_rolling_barrels(
                                         mtf.translation.truncate(),
                                         vel,
                                         mook.facing,
-                                        kind,
+                                        who,
                                         Some(hp - 5),
                                     );
-                                    gore::bleed(&mut env.vfx, kind, mfeet, vel);
-                                    emit_sfx(&mut env.sfx, kind.voice(Sfx::MookDeath));
+                                    gore::bleed(&mut env.vfx, who.kind, mfeet, vel);
+                                    emit_sfx(&mut env.sfx, who.kind.voice(Sfx::MookDeath));
                                     emit_sfx(&mut env.sfx, Sfx::GibSplat);
                                 }
                             }
@@ -6657,8 +6762,8 @@ pub fn update_rolling_barrels(
                             }
                             commands.entity(me).try_despawn();
                             commands.entity(mook.gun).try_despawn();
-                            let kind = extra.as_deref().map(|ex| ex.kind).unwrap_or_default();
-                            crush(&mut commands, &mut env.vfx, kind, mfeet);
+                            let who = Victim::of(extra.as_deref());
+                            crush(&mut commands, &mut env.vfx, who, mfeet);
                             emit_sfx(&mut env.sfx, Sfx::MookDeath);
                             emit_sfx(&mut env.sfx, Sfx::GibSplat);
                         }
@@ -6843,9 +6948,9 @@ pub fn update_falling_cages(
                 mook.alive = false;
                 commands.entity(mook.gun).try_despawn();
                 commands.entity(me).try_despawn();
-                let kind = extra.map(|ex| ex.kind).unwrap_or_default();
-                let feet = feet_of(mtf, kind.frame_dims().2);
-                crush(&mut commands, &mut vfx, kind, feet);
+                let who = Victim::of(extra);
+                let feet = feet_of(mtf, who.kind.frame_dims().2);
+                crush(&mut commands, &mut vfx, who, feet);
                 if let Some(st) = stats.as_deref_mut() {
                     st.kills += 1;
                 }
@@ -7342,11 +7447,13 @@ mod tests {
             assert!(q.iter(app.world()).filter(|c| c.broken).count() == 1);
         }
 
-        spawn_bullet(&mut app, mook_positions[0]);
+        // Below the head.
+        let breast = Vec2::new(0.0, 7.0 - SPRITE_OFFSET_Y);
+        spawn_bullet(&mut app, mook_positions[0] + breast);
         app.update();
         assert_eq!(count::<Mook>(&mut app), 3, "bullet kills one mook");
         for pos in &mook_positions[1..] {
-            spawn_bullet(&mut app, *pos);
+            spawn_bullet(&mut app, *pos + breast);
             app.update();
         }
         assert_eq!(count::<Mook>(&mut app), 0, "all mooks killed");
@@ -8340,6 +8447,7 @@ mod tests {
             .spawn((
                 MookCorpse {
                     kind: MookKind::Regular,
+                    headless: false,
                     vel: Vec2::ZERO,
                     life: 5.0,
                     grounded: true,
@@ -8922,7 +9030,7 @@ mod tests {
         let mook_positions: Vec<Vec2> = {
             let mut q = app.world_mut().query::<(&Mook, &Transform)>();
             q.iter(app.world())
-                .map(|(_, tf)| tf.translation.truncate())
+                .map(|(_, tf)| feet_of(tf, SPRITE_OFFSET_Y) + Vec2::new(0.0, 7.0))
                 .collect()
         };
         let final_cp = Vec2::new(49.0 * TILE, 27.0 * TILE);

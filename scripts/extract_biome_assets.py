@@ -255,6 +255,14 @@ def extract_biome_tiles_and_enemies() -> int:
         ("mook_skinless_gun", "SkinnlessMook_gun_anim"),
         ("mook_undead", "mookUndead_anim"),
         ("mook_undead_gun", "mookundead_gun_anim"),
+        # `decapitatedMaterial`.
+        ("headless_trooper", "mook2_anim_decapitated"),
+        ("headless_jetpack", "mook_Jetpack_anim_decapitated"),
+        ("headless_bomber", "mookSuicide_Decapitated_anim"),
+        ("headless_big_guy", "mookbig_anim Headless"),
+        ("headless_hell_brute", "mookhellbig_anim Headless"),
+        ("headless_grenadier", "mook_grenador2_headless"),
+        ("headless_undead", "mookUndead2_anim"),
         # `UndeadTrooper.undeadSelfRevivePrefab` and `HellDog.babyPrefab`.
         ("undead_revive_puff", "Undead Revive Warning Puff"),
         ("hell_dog", "mookHellDog_anim"),

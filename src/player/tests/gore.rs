@@ -169,6 +169,7 @@ fn an_enemy_flies_apart_into_the_parts_of_his_body() {
     let feet = Vec2::new(150.0, 40.0);
     let gibs = |crushed| VfxEvent::Gibs {
         kind: MookKind::Regular,
+        headless: false,
         feet,
         vel: Vec2::new(200.0, 80.0),
         crushed,

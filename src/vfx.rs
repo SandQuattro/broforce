@@ -609,9 +609,16 @@ pub enum VfxEvent {
     /// speed and the force of the blow.
     Gibs {
         kind: crate::doodads::MookKind,
+        headless: bool,
         feet: Vec2,
         vel: Vec2,
         crushed: bool,
+    },
+    /// The head of an enemy flies off (`decapitationGib`).
+    Head {
+        kind: crate::doodads::MookKind,
+        feet: Vec2,
+        vel: Vec2,
     },
     /// `EffectsController.CreateBloodParticles`.
     Blood {
@@ -997,6 +1004,7 @@ pub fn spawn_vfx(
         match ev {
             // `gore::spawn_gore`.
             VfxEvent::Gibs { .. }
+            | VfxEvent::Head { .. }
             | VfxEvent::Blood { .. }
             | VfxEvent::BloodGush { .. }
             | VfxEvent::BloodDrip { .. }

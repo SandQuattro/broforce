@@ -7996,10 +7996,16 @@ fn brolander_swing_kill(app: &mut App, pos: Vec2, hp: i32) {
         );
         run_for(app, 0.28, PlayerInput::default());
     }
-    assert!(
-        app.world().get_entity(mook).is_err(),
-        "Brolander sword swing must kill Mook (hp={hp}) at +14 px"
-    );
+    bury_headless(app, mook);
+}
+
+/// The sword has cut off the head of `mook`, who would run on for a moment
+/// if no lightning strikes him.
+fn bury_headless(app: &mut App, mook: Entity) {
+    if let Some(ex) = app.world().get::<crate::doodads::MookExtra>(mook) {
+        assert!(ex.headless.is_some(), "beheaded by the sword");
+        app.world_mut().despawn(mook);
+    }
 }
 
 #[test]
@@ -8096,10 +8102,7 @@ fn brolander_starts_empty_and_gains_one_charge_per_five_kills() {
                 "Brolander swing must never spawn a visible bullet during RunGun"
             );
         }
-        assert!(
-            app.world().get_entity(mook).is_err(),
-            "Mook killed by sword"
-        );
+        bury_headless(&mut app, mook);
     }
 
     assert_eq!(
@@ -10560,6 +10563,7 @@ fn broniversal_serum_lasts_six_and_a_half_seconds_and_revives_corpses() {
     app.world_mut().spawn((
         crate::doodads::MookCorpse {
             kind: crate::doodads::MookKind::Regular,
+            headless: false,
             vel: Vec2::ZERO,
             life: 12.0,
             grounded: true,

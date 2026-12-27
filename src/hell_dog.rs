@@ -290,6 +290,7 @@ pub fn feed_hell_dogs(
         emit_sfx(&mut sfx, Sfx::GibSplat);
         let gibs = VfxEvent::Gibs {
             kind: corpse.kind,
+            headless: corpse.headless,
             feet: corpse.feet(&meal_tf),
             vel: Vec2::ZERO,
             crushed: false,
