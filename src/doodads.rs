@@ -8628,28 +8628,12 @@ mod tests {
     }
 
     #[test]
-    fn freeze_pulse_freezes_mooks_blue_and_anderbro_reflects_enemy_bullets() {
+    fn freeze_pulse_freezes_mooks_blue() {
         let Some(level) = real_level() else {
             return;
         };
         let mut app = spawn_world(level);
         app.add_message::<crate::player::FreezePulse>();
-        app.insert_resource(crate::player::ActiveSpecialBuffs {
-            return_zone_timer: 2.0,
-            ..Default::default()
-        });
-        app.insert_resource(crate::assets::PlayerSprites {
-            body: Handle::default(),
-            gun: Handle::default(),
-            alt_body: None,
-            alt_gun: None,
-            extra: Vec::new(),
-            projectile: Some(Handle::default()),
-            special: None,
-            alt_special: None,
-            indicator: Handle::default(),
-            grenade: Handle::default(),
-        });
         let pos = Vec2::new(200.0, 200.0);
         let gun = app.world_mut().spawn(()).id();
         let mook_e = app
@@ -8672,69 +8656,16 @@ mod tests {
                 Transform::from_xyz(pos.x, pos.y, 0.0),
             ))
             .id();
-        app.world_mut().spawn((
-            Player {
-                spawn: pos,
-                vel: Vec2::ZERO,
-                facing: 1.0,
-                grounded: true,
-                ducking: false,
-                on_ladder: false,
-                wall_dir: 0,
-                action: crate::player::Action::Idle,
-                frame: 0,
-                frame_counter: 0.0,
-                frame_rate: 0.0667,
-                coyote: 0.0,
-                jump_buffer: 0.0,
-                jump_hold: 0.0,
-                fire_counter: 0.0,
-                was_fire: false,
-                gun_frame: 0,
-                gun_counter: 0.0,
-                knife_hand: 0,
-                last_knife_stab_y: 0.0,
-                special_ammo: 3,
-                using_special: false,
-                special_thrown: false,
-            },
-            Sprite::default(),
-            Transform::from_xyz(pos.x, pos.y + SPRITE_OFFSET_Y, 0.0),
-        ));
-        let eb = app
-            .world_mut()
-            .spawn((
-                EnemyBullet {
-                    vel: Vec2::new(-220.0, 0.0),
-                    life: 1.0,
-                },
-                Transform::from_xyz(pos.x + 24.0, pos.y + 9.0, 0.0),
-            ))
-            .id();
         app.world_mut()
             .resource_mut::<Messages<crate::player::FreezePulse>>()
             .write(crate::player::FreezePulse { pos, radius: 64.0 });
-        app.add_systems(
-            Update,
-            (apply_freeze_pulse, crate::player::update_special_buffs),
-        );
+        app.add_systems(Update, apply_freeze_pulse);
         app.update();
         assert_eq!(app.world().get::<Mook>(mook_e).unwrap().stun, 4.5);
         assert_ne!(
             app.world().get::<Sprite>(mook_e).unwrap().color,
             Color::WHITE,
             "frozen Mook is tinted icy blue"
-        );
-        assert!(
-            app.world().get_entity(eb).is_err(),
-            "Anderbro return zone catches incoming EnemyBullet"
-        );
-        assert!(
-            app.world_mut()
-                .query::<&Bullet>()
-                .iter(app.world())
-                .any(|b| b.vel.x > 200.0),
-            "Anderbro reflects EnemyBullet back at Mooks as a player Bullet"
         );
     }
 

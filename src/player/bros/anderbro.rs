@@ -3,9 +3,7 @@
 //!   row 0 cols `1..=5` / `6..=10` standing, `11..=15` / `16..=20` ducking,
 //!   `+4 px` gun offset), `damage = 9` wall-shattering strikes, `damage = 5`
 //!   enemy punches, and recharging bullet deflection.
-//! - Special: Matrix `ProjectileReturnZone` (`1.75 s` green phase holding Neo's
-//!   open-palm `row 3 col 0` pose, freezing/catching incoming `EnemyBullet`s in
-//!   mid-air and launching them back with a distortion shockwave ring on release).
+//! - Special: the zone of `return_zone.rs`, with Neo's open palm (`row 3 col 0`).
 //! - 4-Way Matrix Air-Dash (`Melee` or the dash button + direction, once per
 //!   direction in the air): Superman flight Left/Right (`0.15 s` lean back, then
 //!   `0.3 s` at `2.3x` speed), Up (`1.5x` jump force), and Down meteor slam that
@@ -26,12 +24,11 @@ use crate::vfx::{VfxEvent, emit_vfx};
 use super::super::movement::raycast_solid_terrain;
 use super::super::*;
 use super::brade::{HERO_FADER, fader_trail};
+use super::return_zone::ReturnZone;
 use super::{BodyLook, BroCtx, damage_ground_range};
 
 pub(crate) const PUNCH_WALL_DAMAGE: i32 = 9;
 pub(crate) const PUNCH_ENEMY_DAMAGE: i32 = 5;
-pub(crate) const RETURN_ZONE_LIFE: f32 = 1.75;
-pub(crate) const RETURN_ZONE_COOLDOWN: f32 = 0.33;
 pub(crate) const AIRDASH_MAX_TIME: f32 = 0.3; // Nebro prefab
 pub(crate) const AIRDASH_DELAY: f32 = 0.15; // defaultAirdashDelay
 pub(crate) const AIRDASH_LEAN_BACK_SPEED: f32 = 50.0;
@@ -64,12 +61,6 @@ pub struct UsedAirDashes {
     pub right: bool,
     pub up: bool,
     pub down: bool,
-}
-
-/// Visual Matrix Return Zone orb following Anderbro while active.
-#[derive(Component)]
-pub struct ReturnZoneVisual {
-    pub pulse: f32,
 }
 
 /// Apply kung-fu / dash-blast damage to one terrain cell.
@@ -215,7 +206,6 @@ pub(crate) fn tick_passive(player: &Player, b: &mut ActiveSpecialBuffs, t: f32) 
         b.anderbro_airdash_used = UsedAirDashes::default();
     }
     b.anderbro_stamp_timer = (b.anderbro_stamp_timer - t).max(0.0);
-    b.anderbro_zone_cooldown = (b.anderbro_zone_cooldown - t).max(0.0);
     if b.anderbro_punch_frame > 0 {
         b.anderbro_punch_counter += t;
         while b.anderbro_punch_counter >= 0.0334 {
@@ -229,45 +219,42 @@ pub(crate) fn tick_passive(player: &Player, b: &mut ActiveSpecialBuffs, t: f32) 
     }
 }
 
-/// `Nebro.UseSpecial` (`Nebro.cs:155-169`) + `ProjectileReturnZone` (`life = 1.75 s`):
-/// activates Neo's Matrix Bullet-Stop Return Zone (`0.2 s` invulnerability,
-/// green aura orb, distortion shockwave, and open-palm `row 3 col 0` pose).
-pub(crate) fn activate_return_zone(
-    commands: &mut Commands,
-    player: &mut Player,
-    sprites: &PlayerSprites,
-    fb: &mut PlayerFeedback,
-    life: Option<&mut PlayerLife>,
-    new_pos: Vec2,
-) {
-    let sign = player.facing.signum();
-    let origin = new_pos + Vec2::new(sign * 10.0, 7.0);
-    if let Some(l) = life {
-        l.invuln = l.invuln.max(0.20);
+/// `Nebro.AnimateSpecial`, `UseSpecial`, and `ReleaseSpecial`.
+pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
+    let Some(b) = ctx.fb.buffs.as_deref_mut() else {
+        return true;
+    };
+    let is_held = ctx.input.special_held;
+    let was_held = std::mem::replace(&mut b.anderbro_special_held, is_held);
+    if was_held
+        && !is_held
+        && let Some(zone) = b.return_zones.last_mut()
+    {
+        zone.shorten();
     }
-    if let Some(b) = fb.buffs.as_deref_mut() {
-        b.return_zone_timer = RETURN_ZONE_LIFE;
-        b.anderbro_zone_cooldown = RETURN_ZONE_COOLDOWN;
+    let player = &mut *ctx.player;
+    if !player.using_special {
+        return true;
     }
-    let img = sprites
-        .alt_special
-        .clone()
-        .or_else(|| sprites.special.clone())
-        .unwrap_or_default();
-    commands.spawn((
-        ReturnZoneVisual { pulse: 0.0 },
-        Sprite {
-            image: img,
-            rect: Some(Rect::new(0.0, 0.0, 128.0, 128.0)),
-            custom_size: Some(Vec2::splat(76.0)),
-            color: Color::srgba(0.25, 1.0, 0.45, 0.65),
-            ..default()
-        },
-        Transform::from_xyz(origin.x, origin.y, Z_PLAYER + 0.06),
-    ));
-    emit_sfx(&mut fb.sfx, Sfx::Melee);
-    emit_vfx(&mut fb.vfx, VfxEvent::DistortionRing { pos: origin });
-    player.using_special = false;
+    if player.frame >= 2 && !player.special_thrown {
+        player.special_thrown = true;
+        // Nothing is spent while the last zone is alive.
+        if player.special_ammo > 0 && b.return_zones.iter().all(|zone| zone.life <= 0.0) {
+            player.special_ammo -= 1;
+            let zone = ReturnZone::new(ctx.pos, player.facing);
+            b.return_zones.push(zone);
+            if let Some(life) = ctx.life.as_deref_mut() {
+                life.invuln = life.invuln.max(0.2);
+            }
+        }
+    }
+    if player.frame >= 4 {
+        player.using_special = false;
+        player.special_thrown = false;
+        player.frame = 0;
+        player.frame_counter = 0.0;
+    }
+    true
 }
 
 /// `Nebro.PressHighFiveMelee` (`Nebro.cs:222-256`): dashes if a direction is
@@ -618,8 +605,8 @@ fn every(counter: &mut f32, period: f32, t: f32) -> bool {
     due
 }
 
-/// `TestVanDammeAnim.AnimateAirdash` (row 7). The hop before the slam keeps the
-/// jumping frames.
+/// `TestVanDammeAnim.AnimateAirdash` (row 7), and `Nebro.AnimateSpecial`. The hop
+/// before the slam keeps the jumping frames.
 pub(crate) fn body_look(b: &ActiveSpecialBuffs, player: &Player) -> Option<BodyLook> {
     let frame = (player.frame.max(0) % 3) as usize;
     let column = match b.anderbro_airdash_dir {
@@ -627,6 +614,12 @@ pub(crate) fn body_look(b: &ActiveSpecialBuffs, player: &Player) -> Option<BodyL
         AirDashDir::Left | AirDashDir::Right => 0,
         AirDashDir::Up => 10,
         AirDashDir::Down if player.vel.y <= -50.0 => 3,
+        AirDashDir::None if player.using_special => {
+            return Some(BodyLook {
+                sheet: None,
+                cell: (16 + player.frame.clamp(0, 4) as usize, 0),
+            });
+        }
         AirDashDir::Down | AirDashDir::None => return None,
     };
     Some(BodyLook {
@@ -645,7 +638,7 @@ pub(crate) fn dash_shows_hands(b: &ActiveSpecialBuffs, player: &Player) -> bool 
 }
 
 /// Exact `Nebro.SetGunFrame` (`Nebro.cs:419-449`) + open-palm bullet-stop pose
-/// (`row 3 col 0`) while `ReturnZone` is active!
+/// (`row 3 col 0`) up to the end of the return zone.
 pub(crate) fn gun_frame(player: &Player, b: &ActiveSpecialBuffs) -> Option<(usize, usize)> {
     if b.anderbro_punch_frame > 0 {
         let f = b.anderbro_punch_frame.clamp(1, 5) as usize;
@@ -656,7 +649,7 @@ pub(crate) fn gun_frame(player: &Player, b: &ActiveSpecialBuffs) -> Option<(usiz
             (true, _) => 15,
         };
         Some((base + f, 0))
-    } else if b.return_zone_timer > 0.0 {
+    } else if !b.return_zones.is_empty() {
         // `gunSprite.SetLowerLeftPixel(0f, 128f)` -> row 3 col 0 Neo open-palm stop pose!
         Some((0, 3))
     } else {
@@ -669,39 +662,4 @@ pub(crate) fn stamp_body_frame(b: &ActiveSpecialBuffs) -> (usize, usize) {
     let progress = ((STAMP_DELAY_TIME - b.anderbro_stamp_timer) / STAMP_DELAY_TIME).clamp(0.0, 1.0);
     let col = 6 + ((progress * 4.0).floor() as usize).min(3);
     (col, 7)
-}
-
-/// Keep the Matrix Return Zone orb centered on Anderbro and fade/despawn it when ended.
-pub(crate) fn update_return_zone_visual<F: bevy::ecs::query::QueryFilter>(
-    commands: &mut Commands,
-    q: &mut Query<(Entity, &mut ReturnZoneVisual, &mut Transform, &mut Sprite), F>,
-    player_pos: Vec2,
-    facing: f32,
-    zone_timer: f32,
-    dt: f32,
-) {
-    for (e, mut vis, mut tf, mut sp) in q.iter_mut() {
-        if zone_timer <= 0.0 {
-            commands.entity(e).try_despawn();
-        } else {
-            vis.pulse += dt;
-            // Animate the 16-frame 128x128 `GreenBallSuckBigger BlackWhite` imploding ring (`0.033s`/frame).
-            let frame = ((vis.pulse / 0.0333) as usize) % 16;
-            sp.rect = Some(Rect::new(
-                frame as f32 * 128.0,
-                0.0,
-                (frame + 1) as f32 * 128.0,
-                128.0,
-            ));
-            sp.custom_size = Some(Vec2::splat(76.0));
-            // Shift Matrix green -> warning red in final 0.35 s (`ProjectileReturnZone.cs:107`)!
-            sp.color = if zone_timer < 0.35 {
-                Color::srgba(1.0, 0.25, 0.25, 0.72)
-            } else {
-                Color::srgba(0.25, 1.0, 0.45, 0.65)
-            };
-            tf.translation.x = player_pos.x + facing * 10.0;
-            tf.translation.y = player_pos.y + 7.0;
-        }
-    }
 }

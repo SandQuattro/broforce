@@ -565,6 +565,9 @@ EXTRA_BANKS: dict[str, list[str]] = {
     # `HeroTransport`: its `AudioSource` and `stopSound`.
     "WORLD_HERO_TRUCK": ["Truck_Durango_StartLoop3_Short"],
     "WORLD_HERO_TRUCK_STOP": ["DumpTruck_DumpStop"],
+    # `ProjectileReturnZone`: `chargeClip` and `releaseClip`.
+    "WORLD_RETURN_ZONE": ["ForceField4"],
+    "WORLD_RETURN_ZONE_END": ["ForceField4_End4_loud"],
 }
 
 ANNOUNCER_EVENT_FIELDS: dict[str, str] = {

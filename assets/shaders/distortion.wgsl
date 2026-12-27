@@ -25,7 +25,6 @@ struct DistortionUniform {
 fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let aspect = max(settings.params.x, 0.1);
     var offset = vec2<f32>(0.0, 0.0);
-    var rim = 0.0;
 
     for (var i = 0u; i < 4u; i = i + 1u) {
         let w = settings.waves[i];
@@ -44,7 +43,6 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
             let ripple = envelope * sin(clamp(x, -1.7, 1.7) * 1.9 + 1.15);
             let dir = select(vec2<f32>(0.0, 0.0), delta / dist, dist > 0.0005);
             offset = offset + dir * (ripple * w.w) / vec2<f32>(aspect, 1.0);
-            rim = rim + envelope * w.w;
         }
     }
 
@@ -52,17 +50,7 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         return textureSample(screen_texture, texture_sampler, in.uv);
     }
 
-    // Crisp liquid-glass refraction with subtle chromatic edge on the shockwave.
-    let uv_r = clamp(in.uv + offset * 1.08, vec2<f32>(0.001), vec2<f32>(0.999));
-    let uv_g = clamp(in.uv + offset, vec2<f32>(0.001), vec2<f32>(0.999));
-    let uv_b = clamp(in.uv + offset * 0.92, vec2<f32>(0.001), vec2<f32>(0.999));
-
-    let r = textureSample(screen_texture, texture_sampler, uv_r).r;
-    let g = textureSample(screen_texture, texture_sampler, uv_g).g;
-    let b = textureSample(screen_texture, texture_sampler, uv_b).b;
-    let a = textureSample(screen_texture, texture_sampler, uv_g).a;
-
-    // Subtle crystalline highlight right along the wavefront crest.
-    let glow = vec3<f32>(0.55, 0.90, 1.0) * min(rim * 0.65, 0.10);
-    return vec4<f32>(vec3<f32>(r, g, b) + glow, a);
+    // `Custom/Interference` only moves the picture.
+    let uv = clamp(in.uv + offset, vec2<f32>(0.001), vec2<f32>(0.999));
+    return textureSample(screen_texture, texture_sampler, uv);
 }

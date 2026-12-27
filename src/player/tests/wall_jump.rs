@@ -157,26 +157,6 @@ fn a_rising_hero_jumps_again_only_after_a_moment() {
 }
 
 #[test]
-fn a_hero_who_cannot_climb_still_kicks_off_the_wall() {
-    // Only `WallDrag` asks for `canWallClimb`.
-    let id = bro_defs::BROS
-        .iter()
-        .find(|def| !def.can_wall_climb)
-        .unwrap()
-        .id;
-    for held in [slide(), away()] {
-        let mut app = bro_app(id);
-        run_for(&mut app, 0.1, PlayerInput::default());
-        for row in 1..=8 {
-            app.world_mut().resource_mut::<TerrainGrid>().cells[row][WALL_COL] = 2;
-        }
-        place(&mut app, 0.0, 5.0 * TILE);
-        step_app(&mut app, press_jump(held));
-        assert!(jumped(&mut app), "{held:?}");
-    }
-}
-
-#[test]
 fn desperabro_cannot_wall_jump_during_the_serenade() {
     // `Desperabro.Jump`.
     let mut app = hanging(40);

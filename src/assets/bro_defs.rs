@@ -1079,7 +1079,7 @@ pub const BROS: &[BroDef] = &[
         jump_force: 260.0,
         fire_rate: 0.299000,
         max_fall_speed: -400.0,
-        can_wall_climb: false,
+        can_wall_climb: true,
         can_duck: true,
         roll_on_land: false,
         use_new_frames: true,

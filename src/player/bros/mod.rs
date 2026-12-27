@@ -59,6 +59,7 @@ pub mod lee_broxmas;
 pub mod macbrover;
 pub mod punch;
 pub mod rambro;
+pub mod return_zone;
 pub mod ripbro;
 pub mod seth_brondle;
 pub mod snake;
@@ -493,6 +494,7 @@ pub(crate) fn can_grab_ladder(id: usize, b: &ActiveSpecialBuffs) -> bool {
 /// Returns `false` when a bro temporarily disables wall climbing/dragging.
 pub(crate) fn can_wall_climb(id: usize, b: &ActiveSpecialBuffs) -> bool {
     match id {
+        17 => b.bronan.slam == bronan::SlamPhase::Idle,
         27 => brocketeer::can_wall_climb(b),
         38 => !b.seth_brondle.hanging,
         40 => desperabro::can_wall_climb(b),
@@ -591,6 +593,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
 /// Returning `true` skips `execute_special_release`.
 pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
     match ctx.def.id {
+        14 => anderbro::run_special(ctx),
         16 => brochete::tick_machete_spray(
             ctx.commands,
             ctx.player,

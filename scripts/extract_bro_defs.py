@@ -536,7 +536,9 @@ def main() -> None:
                 jump_force=float(ct.get("_jumpForce", 260.0)),
                 fire_rate=float(ct.get("fireRate", 0.1)),
                 max_fall_speed=float(ct.get("maxFallSpeed", -400.0)),
-                can_wall_climb=bool(ct.get("canWallClimb", 1)),
+                # `BronanTheBrobarian.CalculateMovement` turns the flag of the
+                # prefab on in every frame.
+                can_wall_climb=idx == 17 or bool(ct.get("canWallClimb", 1)),
                 can_duck=bool(ct.get("canDuck", 1)),
                 roll_on_land=bool(ct.get("doRollOnLand", 0)),
                 use_new_frames=bool(ct.get("useNewFrames", 1)),

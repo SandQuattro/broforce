@@ -2,6 +2,7 @@
 
 use bevy::prelude::*;
 
+use crate::assets::bro_defs::{BROS, ProjectileDef};
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{
     DoodadSprites, HeroPlace, Mook, MookExtra, MookKind, Z_ENEMY_BULLET, frame_rect, unit_in_reach,
@@ -9,6 +10,8 @@ use crate::doodads::{
 use crate::flame_worm::{FRAME, enemy_step, strike_all, strike_hero};
 use crate::hanging::cell_of;
 use crate::parallax::TILE;
+use crate::player::bros::burt_brommer::WallPierce;
+use crate::player::bros::return_zone::{Shot, returned_damage};
 use crate::player::bros::{damage_ground, damage_ground_range};
 use crate::player::{EnemyExplosion, Player, PlayerFeedback, raycast_solid_terrain};
 use crate::terrain::TerrainGrid;
@@ -18,7 +21,7 @@ const LIFE: f32 = 5.0;
 /// `explosionRange`, `groundDamage`, and the blow to the units.
 const BLAST_RANGE: f32 = 32.0;
 const BLAST_DIG: i32 = 15;
-const BLAST_DAMAGE: i32 = 9;
+pub const BLAST_DAMAGE: i32 = 9;
 const BLAST_FORCE: Vec2 = Vec2::new(120.0, 300.0);
 /// `dropAfterTime` of those that fall.
 const FLIGHT: f32 = 0.2;
@@ -53,6 +56,16 @@ struct Look {
 }
 
 impl FireKind {
+    /// `damage`.
+    fn damage(self) -> i32 {
+        match self {
+            Self::Worm => 1,
+            Self::Ball => 15,
+            Self::Flame => 3,
+            Self::Bombardment => 10,
+        }
+    }
+
     fn look(self) -> Look {
         let (size, walls, blasts, trail, picture, ahead) = match self {
             Self::Worm => (8.0, 1, false, 0.02, 24.0, 3.0),
@@ -83,6 +96,43 @@ pub struct Fireball {
     age: f32,
     flame: f32,
     walls: u8,
+}
+
+impl Fireball {
+    /// The velocity and the shot that a zone of Mr. Anderbro turns it into.
+    pub fn returned(&self, ball: &mut EntityCommands) -> (Vec2, Shot, ProjectileDef) {
+        let look = self.kind.look();
+        if self.walls > 1 {
+            ball.insert(WallPierce {
+                left: i32::from(self.walls) - 1,
+                last_cell: None,
+            });
+        }
+        let shot = Shot::Fire {
+            trail: look.trail,
+            drops_in: self.kind.falls().then_some(FLIGHT - self.age),
+        };
+        let def = ProjectileDef {
+            class: "FireBall",
+            sprite: Some("biomes/enemies/worm_fireball.rgba"),
+            frame_w: 32.0,
+            frame_h: 32.0,
+            frames: 16,
+            draw_w: look.picture,
+            draw_h: look.picture,
+            damage: returned_damage(self.kind.damage()),
+            life: LIFE - self.age,
+            size: look.size,
+            explode_range: if look.blasts { BLAST_RANGE } else { 0.0 },
+            ..BROS[0].projectile
+        };
+        (self.vel, shot, def)
+    }
+}
+
+/// `FireBall.Update` after `dropAfterTime`.
+pub fn sink(vel: Vec2, dt: f32) -> Vec2 {
+    (vel - Vec2::new(0.0, GRAVITY * dt)) * (1.0 - DRAG * dt)
 }
 
 pub fn throw(
@@ -161,8 +211,7 @@ pub fn fly_fireballs(
         let look = fire.kind.look();
         fire.age += dt;
         if fire.kind.falls() && fire.age > FLIGHT {
-            fire.vel.y -= GRAVITY * dt;
-            fire.vel *= 1.0 - DRAG * dt;
+            fire.vel = sink(fire.vel, dt);
         }
         let ahead = tf.rotation.mul_vec3(Vec3::X * look.ahead).truncate();
         let at = tf.translation.truncate() - ahead + fire.vel * dt;

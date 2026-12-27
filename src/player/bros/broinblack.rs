@@ -296,7 +296,6 @@ pub(crate) fn tick_neuraliser_beams(
             Without<super::super::GunVisual>,
             Without<super::super::IndianaWhipVisual>,
             Without<super::super::BradeAfterimage>,
-            Without<super::super::ReturnZoneVisual>,
         ),
     >,
     dt: f32,

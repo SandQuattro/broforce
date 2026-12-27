@@ -83,6 +83,21 @@ pub(crate) fn emit_shot_end(vfx: &mut Option<ResMut<Messages<VfxEvent>>>, class:
     emit_vfx(vfx, event);
 }
 
+/// The blast of an explosive shot. A returned one hits harder than it blows up:
+/// `ReverseProjectile` doubles only `damageInternal`.
+fn blast_of(def: &bro_defs::ProjectileDef, pos: Vec2) -> Explosion {
+    let damage = match def.class {
+        "FireBall" => crate::fireballs::BLAST_DAMAGE,
+        "RocketSeeking" => 25 + 12,
+        _ => def.damage.max(1),
+    };
+    Explosion {
+        pos,
+        radius: def.explode_range,
+        damage,
+    }
+}
+
 /// Ends a shot in something that stops it: the blast of an explosive one
 /// (`Rocket.HitUnits`), or its pop.
 pub(crate) fn end_shot(
@@ -93,11 +108,7 @@ pub(crate) fn end_shot(
     def: &bro_defs::ProjectileDef,
     pos: Vec2,
 ) {
-    let boom = Explosion {
-        pos,
-        radius: def.explode_range,
-        damage: def.damage.max(1),
-    };
+    let boom = blast_of(def, pos);
     if def.class == "RocketTankbro" {
         super::bros::tank_bro::spawn_bazooka_blast(commands, pos, sfx, vfx, &mut None);
     } else if def.explode_range > 0.0 {
@@ -590,6 +601,7 @@ pub fn update_bullets(
                 | "RocketBombardment"
                 | "RocketTankbro"
                 | "RocketMassive"
+                | "RocketSeeking"
                 | "PlasmaBullet"
                 | "NoisyCricket"
                 | "BroveheartSword"
@@ -809,11 +821,7 @@ pub fn update_bullets(
                 );
             } else if def.explode_range > 0.0 && !out_of_bounds {
                 let impact = wall_hit_pos.unwrap_or(next);
-                let boom = Explosion {
-                    pos: impact,
-                    radius: def.explode_range,
-                    damage: def.damage.max(1),
-                };
+                let boom = blast_of(&def, impact);
                 if def.class == "NoisyCricket"
                     && let Some(nb) = noisy_booms.as_deref_mut()
                 {

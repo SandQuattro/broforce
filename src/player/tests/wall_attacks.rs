@@ -2,6 +2,7 @@
 
 use super::bros::{give_special_ammo, press_melee, press_special};
 use super::*;
+use crate::player::bros::bronan::SlamPhase;
 
 pub(super) const WALL_COL: usize = 6;
 
@@ -348,6 +349,43 @@ fn every_bro_can_fire_on_a_wall() {
         })
         .collect();
     assert!(ignored.is_empty(), "no wall fire: {ignored:?}");
+}
+
+#[test]
+fn bronan_climbs_except_during_his_slam() {
+    // His prefab has no `canWallClimb`; `CalculateMovement` sets it to
+    // `!usingSpecial` in every frame.
+    let mut app = wall_app(17);
+    let start = hero(&mut app).1.y;
+    run_for(&mut app, 1.0, climb());
+    assert!(hero(&mut app).1.y > start + 8.0);
+
+    step_app(&mut app, with(press_special(), climb()));
+    run_for(&mut app, 0.1, climb());
+    assert_ne!(buffs(&app).bronan.slam, SlamPhase::Idle);
+    assert_eq!(hero(&mut app).0.wall_dir, 0);
+}
+
+#[test]
+fn bronan_strikes_at_once_on_a_wall() {
+    // `BronanTheBrobarian.StartFiring`; `RunGun` waits until he lets go.
+    let wall = |app: &App| -> i32 {
+        let hp = &app.world().resource::<TerrainHealth>().hp;
+        hp.iter().flatten().sum()
+    };
+    let mut app = wall_app(17);
+    for press in 0..2 {
+        let before = wall(&app);
+        let mut input = shoot(slide());
+        input.fire_just_pressed = true;
+        step_app(&mut app, input);
+        assert!(wall(&app) < before, "press {press}");
+        let after = wall(&app);
+        run_for(&mut app, 0.1, shoot(slide()));
+        step_app(&mut app, slide());
+        assert_eq!(wall(&app), after, "one strike per press");
+        assert_eq!(buffs(&app).bronan.gun_frame, 4);
+    }
 }
 
 /// Bro 0 on the ground right beside the wall.

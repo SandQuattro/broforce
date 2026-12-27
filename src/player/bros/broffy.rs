@@ -692,7 +692,6 @@ pub(crate) fn sync_halo(
             Without<Bullet>,
             Without<super::indiana::IndianaWhipVisual>,
             Without<super::brade::BradeAfterimage>,
-            Without<super::anderbro::ReturnZoneVisual>,
             Without<super::broinblack::NeuraliserBeam>,
         ),
     >,

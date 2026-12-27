@@ -279,6 +279,7 @@ pub fn restart_level(
     *assets.grid = TerrainGrid::load(&assets.level);
     *assets.terrain_hp = TerrainHealth::from_grid(&assets.grid);
     assets.buffs.clear_modes();
+    assets.buffs.return_zones.clear();
     assets.hitstop.timer = 0.0;
     state.dirty.0 = false;
     let ironbro = state

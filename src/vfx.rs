@@ -364,7 +364,41 @@ impl DistortionWaves {
             peak_strength: 0.026,
         });
     }
+
+    /// `distortionPinchGrowPrefab`, which shrinks.
+    pub fn spawn_pinch(&mut self, world_pos: Vec2) {
+        self.add(ActiveDistortionWave {
+            world_pos,
+            size: 144.0,
+            grow_rate: -400.0,
+            lerp_decrease: 3.0,
+            alpha: 0.4,
+            peak_strength: 0.6 * STRENGTH,
+        });
+    }
+
+    /// `distortionWobbleGrowPrefab`.
+    pub fn spawn_zone_end(&mut self, world_pos: Vec2) {
+        self.add(ActiveDistortionWave {
+            world_pos,
+            size: 80.0,
+            grow_rate: 1300.0,
+            lerp_decrease: 2.0,
+            alpha: 0.5,
+            peak_strength: 2.0 * STRENGTH,
+        });
+    }
+
+    fn add(&mut self, wave: ActiveDistortionWave) {
+        if self.waves.len() >= 4 {
+            self.waves.remove(0);
+        }
+        self.waves.push(wave);
+    }
 }
+
+/// The part of the screen that an `alphaM` of 1 moves a picture by.
+const STRENGTH: f32 = 0.034;
 
 /// Half of the level part in the picture of this camera.
 pub fn picture_half(camera: &Camera, place: &Transform) -> Vec2 {
@@ -396,7 +430,7 @@ pub fn update_distortion_waves(
     let t = (dt * 0.5).clamp(0.0, 0.033);
     for w in &mut waves.waves {
         w.size += w.grow_rate * t;
-        w.grow_rate = (w.grow_rate * (1.0 - w.lerp_decrease * t).max(0.0)).max(0.0);
+        w.grow_rate *= (1.0 - w.lerp_decrease * t).max(0.0);
         w.alpha = (w.alpha - t).max(0.0);
     }
     waves.waves.retain(|w| w.alpha > 0.002);
@@ -843,7 +877,7 @@ pub enum VfxEvent {
         count: u8,
     },
     /// Standalone fullscreen space-warp shockwave ring (`DistortionWobbleRing`,
-    /// used by Anderbro's `ProjectileReturnZone` and `MakeDashBlast`).
+    /// used by Anderbro's `MakeDashBlast`).
     DistortionRing {
         pos: Vec2,
     },

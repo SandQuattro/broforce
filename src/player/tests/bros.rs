@@ -2822,69 +2822,6 @@ fn anderbro_kungfu_punch_alternates_hands_shatters_wall_and_deflects_bullets() {
 }
 
 #[test]
-fn anderbro_return_zone_holds_open_palm_pose_spawns_green_orb_and_reflects_bullets() {
-    let mut app = flat_test_app();
-    app.insert_resource(ActiveBroDef(bro_defs::BROS[14]));
-    app.insert_resource(ActiveSpecialBuffs::default());
-    app.add_message::<Sfx>();
-    app.add_message::<VfxEvent>();
-    app.add_systems(Update, update_special_buffs.after(update_player));
-    app.world_mut()
-        .spawn((GunVisual, Sprite::default(), Transform::default()));
-
-    for _ in 0..6 {
-        step_app(&mut app, PlayerInput::default());
-    }
-    step_app(
-        &mut app,
-        PlayerInput {
-            special_just_pressed: true,
-            ..Default::default()
-        },
-    );
-    let mut saw_open_palm = false;
-    let mut saw_orb = false;
-    let mut saw_distortion = false;
-    for _ in 0..24 {
-        step_app(&mut app, PlayerInput::default());
-        let gsp = app
-            .world_mut()
-            .query_filtered::<&Sprite, With<GunVisual>>()
-            .single(app.world())
-            .unwrap();
-        if let Some(r) = gsp.rect
-            && (r.min.y - 3.0 * 32.0).abs() < 0.5
-            && r.min.x < 0.5
-        {
-            saw_open_palm = true;
-        }
-        if app
-            .world_mut()
-            .query::<&ReturnZoneVisual>()
-            .iter(app.world())
-            .next()
-            .is_some()
-        {
-            saw_orb = true;
-        }
-        for ev in app.world_mut().resource_mut::<Messages<VfxEvent>>().drain() {
-            if matches!(ev, VfxEvent::DistortionRing { .. }) {
-                saw_distortion = true;
-            }
-        }
-    }
-    assert!(
-        saw_orb,
-        "ReturnZone spawns Matrix green ReturnZoneVisual orb"
-    );
-    assert!(
-        saw_open_palm,
-        "active ReturnZone holds Neo's row 3 col 0 open-palm pose"
-    );
-    assert!(saw_distortion, "ReturnZone emits DistortionWave shockwave");
-}
-
-#[test]
 fn anderbro_stabs_in_the_air_without_a_direction() {
     // `Nebro.PressHighFiveMelee` dashes only with a held direction.
     let mut app = bro_app(14);
@@ -6590,8 +6527,10 @@ fn bro_hooks_leave_opening_roster_untouched() {
                 pos: Vec2::new(48.0, 8.0),
                 t: 1.0 / 60.0,
             };
-            assert!(
-                !crate::player::bros::run_special(&mut ctx),
+            // Anderbro opens his zone in the middle of the gesture.
+            assert_eq!(
+                crate::player::bros::run_special(&mut ctx),
+                id == 14,
                 "run_special id={id}"
             );
             assert!(

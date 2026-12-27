@@ -123,6 +123,7 @@ fn severs(class: &str, strike: Option<&StrikeBox>) -> Option<bool> {
         | "Rocket"
         | "RocketBombardment"
         | "RocketMassive"
+        | "RocketSeeking"
         | "RocketTankbro" => Some(false),
         _ => None,
     }

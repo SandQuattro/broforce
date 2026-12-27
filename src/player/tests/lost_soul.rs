@@ -9,6 +9,7 @@ use crate::doodads::{
 };
 use crate::level::Doodad;
 use crate::lost_soul::{LostSoul, burst_souls, fly_souls};
+use crate::player::bros::return_zone::ReturnZone;
 use crate::player::bros::spawn_strike;
 
 const HELL: u8 = 4;
@@ -165,6 +166,45 @@ fn a_soul_dives_at_the_hero_it_sees() {
     assert!(fast.last().unwrap() > &100.0);
     let hero = player_state(&mut app).0;
     assert!(last.distance(hero) < 30.0, "{last}");
+}
+
+/// `HellLostSoul.RunDiving`: it hangs in the zone of Mr. Anderbro, flies back,
+/// and falls after 0.4 to 0.8 s.
+#[test]
+fn a_diving_soul_is_turned_back_by_the_zone() {
+    let mut app = abyss();
+    let soul = soul(&mut app, 200.0, 70.0);
+    let hero = player_state(&mut app).0;
+    let mut zone = ReturnZone::new(hero, 1.0);
+    zone.life = 60.0;
+    let set_zones = |app: &mut App, zones: Vec<ReturnZone>| {
+        let mut buffs = app.world_mut().resource_mut::<ActiveSpecialBuffs>();
+        buffs.return_zones = zones;
+    };
+    set_zones(&mut app, vec![zone]);
+    let mut slow = 0;
+    for _ in 0..360 {
+        step_app(&mut app, PlayerInput::default());
+        let is_near = feet(&app, soul).distance(hero) < 50.0;
+        slow += u32::from(is_near && vel(&app, soul).length() < 1.0);
+    }
+    assert!(slow > 60, "it hangs: {slow}");
+    // It does not strike him on the way back.
+    let mut tf = app.world_mut().get_mut::<Transform>(soul).unwrap();
+    tf.translation.x = hero.x;
+    tf.translation.y = hero.y + 14.0;
+    run_for(&mut app, 0.1, PlayerInput::default());
+    assert!(is_there(&app, soul) && !is_dead(&mut app));
+
+    let start = feet(&app, soul);
+    set_zones(&mut app, vec![]);
+    run_for(&mut app, 0.35, PlayerInput::default());
+    let way = vel(&app, soul);
+    assert!(way.x > 100.0 && way.y > 0.0, "{way}");
+    assert!(feet(&app, soul).x > start.x + 30.0);
+    let (_, at) = blast(&mut app, 3.0).unwrap();
+    assert!(at.x > start.x + 100.0 && at.y == FLOOR, "{at}");
+    assert!(!is_dead(&mut app));
 }
 
 /// `HeroController.CanSeePlayer` with a direction, and `FullyAlert`.

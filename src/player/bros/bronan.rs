@@ -222,6 +222,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
 
     let can_fire = !ctx.player.using_special && slam_idle && !smash_active && stamp_ready;
     let fire = can_fire && ctx.input.fire_held;
+    let on_wall = ctx.player.wall_dir != 0;
 
     let mut do_fire_hold: Option<f32> = None;
     let mut show_max = false;
@@ -239,6 +240,10 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
                 br.gun_frame = 17;
                 br.gun_counter = 0.0;
             }
+            if on_wall {
+                do_fire_hold = Some(0.0);
+                br.gun_frame = 4;
+            }
         }
 
         if !fire && ctx.player.was_fire && can_fire && ctx.player.grounded {
@@ -249,7 +254,8 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
             }
         }
 
-        if slam_idle && !ctx.player.using_special && !smash_active {
+        // `RunGun` returns while `WallDrag`.
+        if slam_idle && !ctx.player.using_special && !smash_active && !on_wall {
             if br.gun_frame <= 0 {
                 br.gun_counter = 0.0;
                 br.charging = false;
