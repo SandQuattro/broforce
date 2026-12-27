@@ -129,21 +129,18 @@ fn satan_holds_the_last_checkpoint_and_its_helicopter() {
     assert_ne!(heli.phase, ExtractionPhase::Inactive);
 }
 
-/// In the city there is one Satan more long before the last checkpoint.
+/// In the city there is one Satan more long before the last checkpoint, and ten
+/// missions end without a helicopter.
 #[test]
-fn the_last_checkpoint_of_every_mission_is_the_one_that_satan_guards() {
+fn the_last_checkpoint_of_a_mission_is_the_one_that_satan_guards() {
     let root = local_assets_dir();
     if !root.join(CAMPAIGN_MISSIONS[0].file).exists() {
         return;
     }
     let art = art();
+    let mut without_satan = 0;
     for (i, mission) in CAMPAIGN_MISSIONS.iter().enumerate() {
         let level = load_mission_level(&root, i);
-        let is_evil = |d: &&Doodad| d.dtype == SATAN;
-        let Some(satan) = level.doodads.iter().rfind(is_evil) else {
-            continue;
-        };
-        let satan = Vec2::new(satan.x as f32, satan.y as f32) * TILE;
         let mut world = World::new();
         let grid = TerrainGrid::from_level(&level);
         let sprites = DoodadSprites::default();
@@ -155,9 +152,17 @@ fn the_last_checkpoint_of_every_mission_is_the_one_that_satan_guards() {
             .filter(|flag| flag.is_final)
             .map(|flag| flag.cell)
             .collect();
+        let is_evil = |d: &&Doodad| d.dtype == SATAN;
+        let Some(satan) = level.doodads.iter().rfind(is_evil) else {
+            assert!(last.is_empty(), "{}: {last:?}", mission.id);
+            without_satan += 1;
+            continue;
+        };
+        let satan = Vec2::new(satan.x as f32, satan.y as f32) * TILE;
         assert_eq!(last.len(), 1, "{}", mission.id);
         assert!(last[0].distance(satan) < 64.0, "{}: {last:?}", mission.id);
     }
+    assert_eq!(without_satan, 10);
 }
 
 #[test]

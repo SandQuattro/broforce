@@ -21,7 +21,7 @@ use crate::doodads::{
 };
 use crate::doors::hang_door;
 use crate::drill_carrier::{Z_DRILL_CARRIER, spawn_drill_carrier};
-use crate::extraction::{ExtractionPhase, ExtractionSprites, ExtractionState};
+use crate::extraction::{ExtractionSprites, ExtractionState};
 use crate::hanging::chance;
 use crate::input::PlayerInput;
 use crate::level::LevelData;
@@ -327,6 +327,8 @@ pub enum TankKind {
 #[derive(Component, Debug, Clone)]
 pub struct MookTank {
     pub kind: TankKind,
+    /// Where the level puts it.
+    pub cell: (i32, i32),
     pub hp: i32,
     pub dead: bool,
     pub vel: Vec2,
@@ -473,6 +475,7 @@ pub fn spawn_world_hazards_and_bosses(
                         Transform::from_xyz(pos.x, gy + 24.0, z),
                         MookTank {
                             kind,
+                            cell: (d.x, d.y),
                             hp,
                             dead: false,
                             vel: Vec2::ZERO,
@@ -1013,7 +1016,10 @@ pub fn update_vehicles_and_bosses(
         }
 
         if boss.dead {
-            // Fall to ground smoking, then fire 15 dramatic blasts -> victory!
+            if let Some(end) = io.extraction.as_deref_mut() {
+                end.finish_miniboss(pos);
+            }
+            // Fall to the ground smoking and blow up 15 times.
             if !boss.crashed {
                 boss.vel.y = (boss.vel.y - GRAVITY * 0.5 * dt).max(-260.0);
                 let (moved, _, hit_y) = move_and_collide(
@@ -1030,7 +1036,7 @@ pub fn update_vehicles_and_bosses(
                 }
             }
             boss.death_blast_timer += dt;
-            if boss.death_blasts_left > 0 && boss.death_blast_timer >= 0.22 {
+            if boss.death_blasts_left > 0 && boss.death_blast_timer >= 0.2 {
                 boss.death_blast_timer = 0.0;
                 boss.death_blasts_left -= 1;
                 let idx = boss.death_blasts_left as f32;
@@ -1041,14 +1047,6 @@ pub fn update_vehicles_and_bosses(
                     damage: 25,
                 });
                 emit_sfx(&mut io.sfx, Sfx::Explosion);
-                if boss.death_blasts_left == 0
-                    && let Some(ext) = io.extraction.as_deref_mut()
-                    && ext.phase == ExtractionPhase::Inactive
-                {
-                    ext.call(tf.translation.truncate(), world_size);
-                    ext.phase = ExtractionPhase::Leaving;
-                    ext.timer = 0.6;
-                }
             }
             continue;
         }
@@ -1683,6 +1681,7 @@ fn fire_boss_bullet(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::extraction::update_extraction;
     use std::time::Duration;
 
     fn flat_grid() -> TerrainGrid {
@@ -1941,9 +1940,11 @@ mod tests {
             (
                 |mut t: ResMut<Time>| t.advance_by(Duration::from_secs_f64(1.0 / 60.0)),
                 update_vehicles_and_bosses,
+                update_extraction,
             )
                 .chain(),
         );
+        app.init_resource::<crate::flow::MissionFail>();
 
         // MovingLeft pass drops an EnemyBomb!
         for _ in 0..8 {
@@ -1956,7 +1957,7 @@ mod tests {
             .count();
         assert!(bombs >= 1, "Terrorcopter dropped carpet bomb");
 
-        // Kill Terrorcopter -> 15 dramatic blasts -> triggers Extraction victory!
+        // `MinibossEndCheck`: 15 blasts, and the level is over.
         app.world_mut().get_mut::<Terrorcopter>(boss_e).unwrap().hp = 0;
         let mut death_booms = 0usize;
         for _ in 0..240 {
@@ -1971,11 +1972,7 @@ mod tests {
             death_booms >= 15,
             "Terrorcopter fired 15 death explosions: {death_booms}"
         );
-        assert_eq!(
-            app.world().resource::<ExtractionState>().phase,
-            ExtractionPhase::Leaving,
-            "destroying Terrorcopter triggers AREA LIBERATED finale"
-        );
+        assert!(app.world().resource::<ExtractionState>().is_over());
     }
 
     #[test]
@@ -1998,6 +1995,7 @@ mod tests {
             Transform::from_xyz(240.0, 48.0, Z_VEHICLE),
             MookTank {
                 kind: TankKind::Rocket,
+                cell: (15, 2),
                 hp: 48,
                 dead: false,
                 vel: Vec2::ZERO,

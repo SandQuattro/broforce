@@ -19,7 +19,7 @@ use crate::boss_strikes::Bulk;
 use crate::bosses::{BossFightRes, BossIo};
 use crate::doodads::{EnemyBullet, MookKind, Z_ENEMY, Z_ENEMY_BULLET, spawn_mook_entity};
 use crate::enemies::{BossHpBarFill, BossHpBarRoot, EnemyBomb, EnemyRocket};
-use crate::extraction::{ExtractionPhase, ExtractionSprites};
+use crate::extraction::ExtractionSprites;
 use crate::hanging::chance;
 use crate::level::LevelData;
 use crate::parallax::{ParallaxCamera, TILE};
@@ -99,6 +99,17 @@ impl FinalBossKind {
             Self::GoliathMech => Vec2::new(50.0, 38.0),
             Self::AlienQueen => Vec2::new(96.0, 36.0),
             Self::MegaSatan => Vec2::new(68.0, 74.0),
+        }
+    }
+
+    /// Seconds from its death to `LevelFinish`.
+    fn end_delay(self) -> f32 {
+        match self {
+            // `deathRattleTime`, and the countdown of `BossSatanFloatingHead`.
+            Self::MammothKopter | Self::MegaSatan => 5.0,
+            Self::GoliathMech => 0.0,
+            // `BossSlugHeart.levelFinishDelay`.
+            Self::AlienQueen => 4.0,
         }
     }
 }
@@ -740,6 +751,12 @@ pub fn update_final_bosses(
         if boss.hp <= 0 && !boss.dead {
             boss.dead = true;
             boss.death_timer = 0.0;
+            if let Some(end) = res.extraction.as_deref_mut() {
+                end.finish_in(boss.kind.end_delay());
+                if boss.kind == FinalBossKind::MegaSatan {
+                    end.protect(10.0);
+                }
+            }
         }
 
         if boss.dead {
@@ -766,12 +783,6 @@ pub fn update_final_bosses(
                     commands.entity(be).try_despawn();
                     for r in &bar_root {
                         commands.entity(r).try_despawn();
-                    }
-                    if let Some(ext) = res.extraction.as_deref_mut()
-                        && ext.phase == ExtractionPhase::Inactive
-                    {
-                        let ws = io.grid.world_size();
-                        ext.call(Vec2::new(pos.x, pos.y - boss.kind.hit_half().y + 12.0), ws);
                     }
                     continue;
                 }
@@ -1071,7 +1082,7 @@ pub fn update_final_bosses(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::extraction::ExtractionState;
+    use crate::extraction::{ExtractionState, update_extraction};
     use crate::player::Action;
     use std::time::Duration;
 
@@ -1122,11 +1133,11 @@ mod tests {
 
     #[test]
     fn mega_satan_and_goliath_mech_attack_and_die_cleanly() {
-        for kind in [
-            FinalBossKind::MegaSatan,
-            FinalBossKind::AlienQueen,
-            FinalBossKind::GoliathMech,
-            FinalBossKind::MammothKopter,
+        for (kind, end) in [
+            (FinalBossKind::MegaSatan, 5.0),
+            (FinalBossKind::AlienQueen, 4.0),
+            (FinalBossKind::GoliathMech, 0.0),
+            (FinalBossKind::MammothKopter, 5.0),
         ] {
             let mut app = App::new();
             app.add_message::<Explosion>();
@@ -1139,9 +1150,11 @@ mod tests {
                 (
                     |mut t: ResMut<Time>| t.advance_by(Duration::from_secs_f64(1.0 / 60.0)),
                     update_final_bosses,
+                    update_extraction,
                 )
                     .chain(),
             );
+            app.init_resource::<crate::flow::MissionFail>();
             let boss = app
                 .world_mut()
                 .spawn((
@@ -1192,10 +1205,16 @@ mod tests {
                 app.world().get_entity(boss).is_err(),
                 "{kind:?} should despawn cleanly on defeat"
             );
-            assert_eq!(
-                app.world().resource::<ExtractionState>().phase,
-                ExtractionPhase::Approaching,
-                "{kind:?} defeat must trigger extraction victory"
+            // 25 frames have passed.
+            let mut seconds = 25.0 / 60.0;
+            while !app.world().resource::<ExtractionState>().is_over() && seconds < 9.0 {
+                app.update();
+                seconds += 1.0 / 60.0;
+            }
+            let end: f32 = end;
+            assert!(
+                (seconds - end.max(25.0 / 60.0)).abs() < 0.1,
+                "{kind:?} {seconds}"
             );
         }
     }

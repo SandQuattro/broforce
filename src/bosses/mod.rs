@@ -1,6 +1,7 @@
 //! The machines that a level places and three of its bosses, one file for each.
 
 mod elevators;
+mod giant_elevator;
 mod mammoth;
 mod mech;
 mod sandworm;
@@ -14,6 +15,7 @@ use bevy::prelude::*;
 use bevy::text::FontSize;
 
 pub use elevators::update_elevators;
+pub use giant_elevator::{press_elevator, run_giant_elevator};
 pub use mammoth::{MammothTankBoss, update_mammoth_tank};
 pub use mech::{MechState, MookMech, PilotedMech, update_pilotable_mechs};
 pub use sandworm::{AlienSandwormBoss, SandwormPhase, update_sandworm};
@@ -41,6 +43,7 @@ pub struct InteractiveSprites {
     pub city_elevator: Handle<Image>,
     pub giant_elevator: Handle<Image>,
     pub elevator_wires: Handle<Image>,
+    pub down_bubble: Handle<Image>,
     pub wall_of_guns: Handle<Image>,
     pub wall_of_guns_destroyed: Handle<Image>,
     pub sandworm_body: Handle<Image>,
@@ -60,6 +63,7 @@ impl InteractiveSprites {
             city_elevator: opt("biomes/interactive/city_elevator.rgba", images),
             giant_elevator: opt("biomes/interactive/giant_elevator.rgba", images),
             elevator_wires: opt("biomes/interactive/elevator_wires.rgba", images),
+            down_bubble: opt("biomes/interactive/down_bubble.rgba", images),
             wall_of_guns: opt("biomes/interactive/wall_of_guns.rgba", images),
             wall_of_guns_destroyed: opt("biomes/interactive/wall_of_guns_destroyed.rgba", images),
             sandworm_body: opt("biomes/interactive/sandworm_body.rgba", images),
@@ -159,10 +163,10 @@ pub fn spawn_interactive_and_bosses(
     for d in &level.doodads {
         let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
         match d.dtype {
-            // `Elevator`: `0` = CityElevator (`64×92`), `1` = GiantElevator (`160×96`).
+            48 if d.variation == 1 => giant_elevator::spawn(commands, sprites, pos),
             48 => {
                 let z = next_z(Z_GADGET, &mut seq);
-                elevators::spawn(commands, sprites, grid, (d.x, d.y), d.variation == 1, z);
+                elevators::spawn(commands, sprites, grid, (d.x, d.y), z);
             }
             47 => {
                 let z = next_z(Z_GADGET + 0.2, &mut seq);

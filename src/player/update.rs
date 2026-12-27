@@ -145,7 +145,7 @@ pub fn update_player(
             *m = PlayerMelee::default();
         }
         pos = player.spawn;
-    } else if pos.y < -TILE * 3.0 {
+    } else if pos.y < -TILE * 3.0 && !fb.extraction.as_deref().is_some_and(|e| e.is_over()) {
         if let Some(l) = life.as_deref_mut() {
             l.dead = true;
             l.timer = 1.8;

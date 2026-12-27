@@ -227,6 +227,7 @@ pub enum Sfx {
     ScoutCry,
     Siren,
     AlarmSwitch,
+    ElevatorStart,
     // Signature per-bro special SFX
     Neuraliser,
     HoloActivate,
@@ -582,6 +583,7 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::ScoutCry => bro_audio::WORLD_SCOUT_CRY,
         Sfx::Siren => bro_audio::WORLD_SIREN,
         Sfx::AlarmSwitch => bro_audio::WORLD_ALARM_SWITCH,
+        Sfx::ElevatorStart => bro_audio::WORLD_ELEVATOR_START,
         Sfx::Neuraliser => bro_audio::SIG_NEURALISER,
         Sfx::HoloActivate => bro_audio::SIG_HOLO_ACTIVATE,
         Sfx::HoloTeleport => bro_audio::SIG_HOLO_TELEPORT,
@@ -642,7 +644,7 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         Sfx::HuggerWindup => 0.16,
         Sfx::HuggerLeap | Sfx::MuffledScream | Sfx::MelterHit | Sfx::MelterDeath => 0.2,
         Sfx::EggDrip | Sfx::MelterAlert => 0.22,
-        Sfx::EggOpen | Sfx::HuggerAlert => 0.25,
+        Sfx::EggOpen | Sfx::HuggerAlert | Sfx::ElevatorStart => 0.25,
         Sfx::EggWarn | Sfx::MelterThump => 0.3,
         Sfx::HuggerPanic | Sfx::MelterPanic => 0.33,
         Sfx::EggDeath | Sfx::HuggerGrab | Sfx::HuggerDeath => 0.4,
@@ -1025,7 +1027,7 @@ pub fn update_music(
         MusicTrack::Menu
     } else if fail.active {
         MusicTrack::Silent
-    } else if extraction.is_boarded() {
+    } else if extraction.is_over() {
         MusicTrack::Victory
     } else if let Some(track) = state.ordered {
         track

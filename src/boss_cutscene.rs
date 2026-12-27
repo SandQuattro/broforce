@@ -885,10 +885,9 @@ mod tests {
         }
         called.sort();
         called.dedup();
-        // `HellCutscene2` (201) has neither a card nor a scene in the original.
         let missing: Vec<_> = called.iter().filter(|&&id| by_id(id).is_none()).collect();
-        assert_eq!(missing, [&201]);
-        assert_eq!(called.len(), 14);
+        assert!(missing.is_empty(), "{missing:?}");
+        assert_eq!(called.len(), 13);
     }
 
     #[test]

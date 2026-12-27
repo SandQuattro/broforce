@@ -64,7 +64,8 @@ Original Broforce uses **three distinct mechanisms** depending on object type �
 
 - Campaign `TextAsset`s (`WM_*` in `StreamingAssets`) are raw binary starting with `uint32 0x907E824A` (`2424244810`) followed by `Campaign.Deserialize`.
 - **Never** read them from UTF-8-decoded dumps (`assets/local/all/text/`), which corrupt high bytes (`> 0x7F`). Always read raw bytes directly through `UnityPy` via `.encode("utf-8", "surrogateescape")` (as in `scripts/extract_campaigns.py`).
-- Never hardcode `Level1a` geometry: truck/hero start comes from `Map.FindStartLocation` (scan `col = 0` top-down for first solid tile after air, `x = 80`), and the final checkpoint that summons the extraction chopper is the checkpoint **closest to `PureEvil` (Satan)** — not the rightmost `x`, which breaks on vertical levels (`Level2b`, `Level2`).
+- Never hardcode `Level1a` geometry: truck/hero start comes from `Map.FindStartLocation` (scan `col = 0` top-down for first solid tile after air, `x = 80`), and the final checkpoint that summons the extraction chopper is the checkpoint **next to `PureEvil` (Satan)** — not the rightmost `x`, which breaks on vertical levels (`Level2b`, `Level2`). A level without a Satan has no helicopter: look for `LevelFinish` in its boss and for `LevelEndSuccess` in its triggers.
+- An `ACTION` line belongs to the `TRIGGER` line before it. The extractor must leave out a trigger that the game does not read together with its actions, or the previous trigger gets them.
 
 ## 6. Bevy 0.20 Pitfalls Caught Along the Way
 

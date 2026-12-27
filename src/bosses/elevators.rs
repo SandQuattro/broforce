@@ -1,4 +1,4 @@
-//! `Elevator`: `CityElevator` and `GiantElevator`, which carry the hero.
+//! `CityElevator`, which carries the hero.
 
 use bevy::prelude::*;
 
@@ -27,12 +27,11 @@ pub(super) fn spawn(
     sprites: &InteractiveSprites,
     grid: &TerrainGrid,
     (col, row): (i32, i32),
-    giant: bool,
     z: f32,
 ) {
     let pos = Vec2::new(col as f32 * TILE, row as f32 * TILE);
-    let half_w = if giant { 68.0 } else { 28.0 };
-    let sprite_offset_y = if giant { 22.0 } else { 28.0 };
+    let half_w = 28.0;
+    let sprite_offset_y = 28.0;
     let floor_y = ground_top_at(grid, Vec2::new(pos.x, pos.y + 8.0));
     // Scan upward for ceiling tile (`Elevator.CheckPosition`).
     let col = col.clamp(0, (grid.width as i32) - 1);
@@ -44,25 +43,13 @@ pub(super) fn spawn(
         }
     }
     let start_y = pos.y.clamp(floor_y, ceiling_y.max(floor_y));
-    let (img, rect, size) = if giant {
-        (
-            sprites.giant_elevator.clone(),
-            Rect::new(0.0, 0.0, 160.0, 96.0),
-            Vec2::new(144.0, 86.0),
-        )
-    } else {
-        (
-            sprites.city_elevator.clone(),
-            Rect::new(0.0, 0.0, 64.0, 92.0),
-            Vec2::new(64.0, 92.0),
-        )
-    };
+    let size = Vec2::new(64.0, 92.0);
     let cable_h = (ceiling_y - start_y + 48.0).clamp(32.0, 260.0);
     commands
         .spawn((
             Sprite {
-                image: img,
-                rect: Some(rect),
+                image: sprites.city_elevator.clone(),
+                rect: Some(Rect::from_corners(Vec2::ZERO, size)),
                 custom_size: Some(size),
                 ..default()
             },

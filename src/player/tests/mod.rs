@@ -41,6 +41,7 @@ mod hell_air;
 mod hell_brute;
 mod hero_truck;
 mod knife;
+mod level_end;
 mod lost_soul;
 mod maggots;
 mod melter;

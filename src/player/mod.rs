@@ -1243,6 +1243,7 @@ pub fn update_player_life(
     mut unlocks: Option<ResMut<BroUnlocks>>,
     settings: Option<Res<crate::save::GameSettings>>,
     mut fail: ResMut<crate::flow::MissionFail>,
+    extraction: Option<Res<ExtractionState>>,
     impaled: Query<(), (With<Player>, With<crate::spikes::Impaled>)>,
     mut set: ParamSet<(
         Query<&mut Sprite, With<crate::hud::HudLivesText>>,
@@ -1446,7 +1447,7 @@ pub fn update_player_life(
         return;
     }
     if lives.0 == 0 {
-        if !fail.active {
+        if !fail.active && !extraction.is_some_and(|end| end.is_over()) {
             fail.active = true;
             fail.timer = 0.0;
             fail.overlay_spawned = false;
@@ -1679,6 +1680,7 @@ pub fn follow_camera(
     time: Res<Time>,
     grid: Res<TerrainGrid>,
     triggers: Option<Res<crate::triggers::TriggerRuntime>>,
+    extraction: Option<Res<ExtractionState>>,
     mut shake: Option<ResMut<CameraShake>>,
     active_bro: Option<Res<ActiveBroDef>>,
     buffs: Option<Res<ActiveSpecialBuffs>>,
@@ -1734,8 +1736,10 @@ pub fn follow_camera(
     // scripted `CameraMove` triggers, or otherwise the hero's feet position.
     let scripted = triggers.as_deref().and_then(|tr| tr.camera_target());
     let boss = triggers.as_deref().and_then(|tr| tr.boss_view);
+    let wreck = extraction.and_then(|end| end.wreck);
     let feet = scripted
         .or(boss)
+        .or(wreck)
         .or_else(|| remote_q.iter().next().map(|tf| tf.translation.truncate()))
         .unwrap_or_else(|| {
             let raw = player_tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
@@ -1766,6 +1770,8 @@ pub fn follow_camera(
         target
     } else if boss.is_some() {
         followed.lerp(target, dt * 0.5)
+    } else if wreck.is_some() {
+        followed.lerp(target, dt * 7.0)
     } else {
         followed.lerp(target, (dt * 10.0).min(1.0))
     };

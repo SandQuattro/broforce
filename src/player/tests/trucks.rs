@@ -9,7 +9,8 @@ use crate::doodads::{
 use crate::enemies::update_vehicles_and_bosses;
 use crate::parallax::ParallaxCamera;
 use crate::terrain::OneWayPlatforms;
-use crate::trucks::{MookTruck, drive_trucks, ride_trucks, spawn_truck};
+use crate::trucks::{MookTruck, drive_trucks, spawn_truck};
+use crate::vehicles::ride_roofs;
 
 pub(super) const FLOOR: f32 = 8.0;
 /// The middle of a road of 60 cells.
@@ -42,7 +43,7 @@ fn road(hero: f32, camera: f32) -> (App, Entity) {
     app.init_resource::<OneWayPlatforms>();
     app.add_systems(
         Update,
-        (update_vehicles_and_bosses, drive_trucks, ride_trucks)
+        (update_vehicles_and_bosses, drive_trucks, ride_roofs)
             .chain()
             .before(update_bullets),
     );

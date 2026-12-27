@@ -237,6 +237,7 @@ pub fn raise_towers(
                 min_x: middle.x + left,
                 max_x: middle.x + right,
                 top: middle.y + top,
+                is_floor: false,
             };
             commands.spawn((Ledge(ledge), Transform::default()));
         }
@@ -410,6 +411,7 @@ pub fn slide_impaled(
             min_x: stand.x - body.half,
             max_x: stand.x + body.half,
             top: stand.y - down,
+            is_floor: false,
         });
     }
     platforms.0.extend_from_slice(&laid);

@@ -477,6 +477,7 @@ pub fn lay_blimp_platforms(
                 min_x: blimp.feet.x - half,
                 max_x: blimp.feet.x + half,
                 top: blimp.feet.y + top,
+                is_floor: false,
             })
         })
         .collect();

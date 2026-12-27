@@ -10,9 +10,13 @@ use crate::flame_worm::strike_all;
 use crate::hanging::cell_of;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::bros::damage_single_cell;
-use crate::player::{EnemyExplosion, PlayerFeedback};
+use crate::player::{
+    ActiveSpecialBuffs, EnemyExplosion, Player, PlayerFeedback, SPRITE_OFFSET_Y, TERRAIN_HALF,
+};
 use crate::save::GameSettings;
-use crate::terrain::TerrainGrid;
+use crate::terrain::{
+    OneWayPlatform, OneWayPlatforms, TerrainGrid, move_and_collide, standing_on_one_way_platform,
+};
 use crate::triggers::view_half;
 use crate::vfx::{VfxEvent, emit_vfx};
 
@@ -159,6 +163,61 @@ impl Lookout {
         }
         self.0 += LOOK_PAUSE;
         is_near(view, feet + Vec2::new(0.0, 16.0), margin)
+    }
+}
+
+/// The platforms on top of something that moves, in the order of its own.
+#[derive(Component, Debug, Clone, Default)]
+pub struct Roofs(pub Vec<OneWayPlatform>);
+
+/// The hero on a roof goes along with it, and keeps a part of its speed when he
+/// leaves it (`ShiftUnitWithParent`).
+#[allow(clippy::too_many_arguments)]
+pub fn ride_roofs(
+    time: Res<Time>,
+    grid: Res<TerrainGrid>,
+    platforms: Option<ResMut<OneWayPlatforms>>,
+    mut buffs: Option<ResMut<ActiveSpecialBuffs>>,
+    mut laid: Local<Vec<((Entity, usize), OneWayPlatform)>>,
+    mut ride: Local<Vec2>,
+    owners: Query<(Entity, &Roofs)>,
+    mut heroes: Query<(&mut Player, &mut Transform)>,
+) {
+    let Some(mut platforms) = platforms else {
+        return;
+    };
+    if owners.is_empty() && laid.is_empty() {
+        return;
+    }
+    let before = std::mem::take(&mut *laid);
+    for (owner, Roofs(roofs)) in &owners {
+        let named = roofs.iter().enumerate();
+        laid.extend(named.map(|(i, roof)| ((owner, i), *roof)));
+    }
+    let mut old = before.iter().map(|(_, roof)| *roof).collect();
+    platforms.lay(&mut old, laid.iter().map(|(_, roof)| *roof));
+    let Ok((mut hero, mut tf)) = heroes.single_mut() else {
+        return;
+    };
+    let feet = tf.translation.truncate() - Vec2::Y * SPRITE_OFFSET_Y;
+    let is_below = |roof: &OneWayPlatform| {
+        standing_on_one_way_platform(&[*roof], feet, TERRAIN_HALF.x, !hero.grounded).is_some()
+    };
+    let old = before.iter().find(|(_, roof)| is_below(roof));
+    let new = old.and_then(|(id, _)| laid.iter().find(|(other, _)| other == id));
+    if let (Some((_, old)), Some((_, new))) = (old, new) {
+        let shift = Vec2::new(new.min_x - old.min_x, new.top - old.top);
+        let (moved, ..) = move_and_collide(&grid, feet, TERRAIN_HALF, shift);
+        (tf.translation.x, tf.translation.y) = (moved + Vec2::Y * SPRITE_OFFSET_Y).into();
+        *ride = shift / time.delta_secs().max(f32::EPSILON);
+    } else {
+        let left = std::mem::take(&mut *ride);
+        if left.x != 0.0 {
+            hero.vel.y += left.y;
+            if let Some(buffs) = buffs.as_deref_mut() {
+                buffs.blast_x += left.x * 0.5;
+            }
+        }
     }
 }
 

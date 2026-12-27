@@ -110,8 +110,9 @@ use boss_cutscene::{
 };
 use boss_strikes::strike_bulks;
 use bosses::{
-    InteractiveSprites, PilotedMech, spawn_interactive_and_bosses, update_elevators,
-    update_mammoth_tank, update_pilotable_mechs, update_sandworm, update_walls_of_guns,
+    InteractiveSprites, PilotedMech, press_elevator, run_giant_elevator,
+    spawn_interactive_and_bosses, update_elevators, update_mammoth_tank, update_pilotable_mechs,
+    update_sandworm, update_walls_of_guns,
 };
 use brotality::{Brotality, run_brotality};
 use corpse_cages::{strike_cages, update_cages};
@@ -201,10 +202,10 @@ use terrain::{
 use triggers::{
     LevelCue, TriggerRuntime, apply_time_scale, hold_players_still, update_triggers, walk_hero,
 };
-use trucks::{drive_trucks, ride_trucks};
+use trucks::drive_trucks;
 use undead::{animate_rising, raise_undead};
 use undead_bomber::{burn_fuses, leap_undead_bombers};
-use vehicles::sound_engines;
+use vehicles::{ride_roofs, sound_engines};
 use vfx::{
     CameraShake, DistortionUniform, DistortionWaves, HitStop, VfxEvent, VfxSprites, keep_blasts,
     spawn_vfx, update_biome_ambience, update_distortion_waves, update_hitstop,
@@ -302,7 +303,7 @@ fn main() {
                         update_heli_and_portal_intro,
                         (run_countdown, run_info_bar).chain(),
                         tick_mission_stats,
-                        (arm_villagers, touch_alarms).chain(),
+                        (arm_villagers, touch_alarms, press_elevator).chain(),
                     )
                         .chain(),
                     (
@@ -366,7 +367,7 @@ fn main() {
                             .chain(),
                         (
                             update_vehicles_and_bosses,
-                            (drive_trucks, ride_trucks).chain(),
+                            (drive_trucks, run_giant_elevator, ride_roofs).chain(),
                             (strike_motorbikes, ride_motorbikes).chain(),
                             (strike_drill_carriers, run_drill_carriers).chain(),
                             (

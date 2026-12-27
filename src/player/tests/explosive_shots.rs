@@ -50,6 +50,7 @@ pub(super) fn target(app: &mut App, name: &str) -> Entity {
         }),
         "tank" => e.insert(MookTank {
             kind: TankKind::Rocket,
+            cell: (0, 0),
             hp: 90,
             dead: false,
             vel: Vec2::ZERO,

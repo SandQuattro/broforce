@@ -380,6 +380,7 @@ def extract_biome_tiles_and_enemies() -> int:
         ("city_elevator", "CityElevator"),
         ("giant_elevator", "GiantElevator"),
         ("elevator_wires", "ElevatorWires"),
+        ("down_bubble", "Bubble Down"),
         ("alarm_pulse", "RedAlarmExplosion6"),
         ("alarm_bubble", "Bubble Alarm"),
         ("wall_of_guns", "WallOfGunsSimple"),

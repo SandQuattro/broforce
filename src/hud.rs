@@ -287,8 +287,8 @@ pub fn update_hud_rescue_indicator(
         return;
     };
     vis.set_if_neq(Visibility::Hidden);
-    let left = extraction.is_some_and(|heli| heli.is_boarded());
-    if left || lives.0 > 1 || stats.elapsed <= SLOW_PLAYER {
+    let is_over = extraction.is_some_and(|end| end.is_over());
+    if is_over || lives.0 > 1 || stats.elapsed <= SLOW_PLAYER {
         return;
     }
     let from_centre = |body: &Transform| {

@@ -1,6 +1,6 @@
 //! Level trigger engine ported from `TriggerManager.cs` / `Trigger.cs`.
 //!
-//! Evaluates `LevelData.triggers` (`Area`, `OnScreen`, `Time`) and executes
+//! Evaluates `LevelData.triggers` (`Area`, `OnScreen`, `Time`, `Entity`) and executes
 //! delayed `TriggerActionDef` actions (`Collapse`, `Explosion`, `SpawnMooks`,
 //! `Bombardment`, `CameraMove`, `LevelEvent`).
 
@@ -17,7 +17,7 @@ use crate::cutscene::{CutsceneQueue, CutsceneState};
 use crate::doodads::{
     DoodadSprites, FirePatch, MookKind, spawn_mook_entity, spawn_parachuted_cage,
 };
-use crate::enemies::ground_top_at;
+use crate::enemies::{MookTank, ground_top_at};
 use crate::extraction::ExtractionState;
 use crate::flow::MissionFail;
 use crate::input::PlayerInput;
@@ -397,6 +397,7 @@ pub fn update_triggers(
     mut rng: Local<u32>,
     player_q: Query<(&Transform, Option<&PlayerIntro>), With<Player>>,
     cam_q: Query<&Transform, (With<ParallaxCamera>, Without<Player>)>,
+    tanks: Query<&MookTank>,
 ) {
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;
@@ -437,6 +438,7 @@ pub fn update_triggers(
                     && max.cmpgt(middle - half - Vec2::new(16.0, 64.0)).all()
             }),
             TriggerKind::Time => rt.elapsed >= tr.bottom_left.0 as f32,
+            TriggerKind::Entity => tanks.iter().any(|t| t.dead && t.cell == tr.bottom_left),
         };
         if triggered {
             rt.fired[idx] = true;
@@ -672,13 +674,11 @@ pub fn update_triggers(
                         arg: cutscene,
                     });
                 }
-                // `LevelEventActionType::CallHelicopter` (7): call extraction chopper.
-                if action_type == 7
-                    && let Some(ext) = world.extraction.as_deref_mut()
-                    && !ext.heli_active()
-                    && let Some(p) = player_feet
+                // `LevelEventActionType.LevelEndSuccess`.
+                if action_type == 0
+                    && let Some(end) = world.extraction.as_deref_mut()
                 {
-                    ext.call(p, world.grid.world_size());
+                    end.finish_in(0.0);
                 }
             }
         }
