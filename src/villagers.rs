@@ -57,7 +57,7 @@ const UPGRADED_DAMAGE: i32 = 3;
 const HOP: f32 = 150.0;
 
 /// `DisableWhenOffCamera`: how far outside of the screen he stops.
-const ACTIVE_MARGIN: Vec2 = Vec2::new(160.0, 128.0);
+pub const ACTIVE_MARGIN: Vec2 = Vec2::new(160.0, 128.0);
 /// `Map.CanSeeNPCEnemyUnit`: how far outside the enemies notice him.
 const NOTICED_MARGIN: Vec2 = Vec2::new(80.0, 64.0);
 

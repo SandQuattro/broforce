@@ -41,7 +41,7 @@ use crate::idle::Idle;
 use crate::level::{Doodad, LevelData, RestartPoint};
 use crate::lost_soul::{self, DeadSoul, LostSoul};
 use crate::melter;
-use crate::parallax::TILE;
+use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::bros::flame_wall::HELL_FLAME;
 use crate::player::rider::OnBack;
 use crate::player::{
@@ -55,10 +55,13 @@ use crate::terrain::{
 };
 use crate::undead::{Rising, Undead, is_silent, lay_undead};
 use crate::undead_bomber::{CHARGE_TIME, Fuse, blow_up};
+use crate::vehicles::is_near;
 use crate::vfx::{
     DustKind, LAND_DUST_MIN_FALL, VfxEvent, emit_vfx, foot_dust, puff_dust, run_dust,
 };
-use crate::villagers::{Credit, Villager, VillagerSprites, place_captive, place_villager};
+use crate::villagers::{
+    ACTIVE_MARGIN, Credit, Villager, VillagerSprites, place_captive, place_villager,
+};
 use crate::warlock::Lifted;
 
 pub const Z_DOODAD: f32 = -120.0;
@@ -3520,8 +3523,19 @@ pub fn update_mooks(
             Without<Player>,
         ),
     >,
-    mut booms: Option<ResMut<Messages<crate::player::Explosion>>>,
-    mut enemy_booms: Option<ResMut<Messages<crate::player::EnemyExplosion>>>,
+    camera: Query<
+        &Transform,
+        (
+            With<ParallaxCamera>,
+            Without<Mook>,
+            Without<MookGun>,
+            Without<MookParachute>,
+        ),
+    >,
+    (mut booms, mut enemy_booms): (
+        Option<ResMut<Messages<crate::player::Explosion>>>,
+        Option<ResMut<Messages<crate::player::EnemyExplosion>>>,
+    ),
 ) {
     if clock.cutscene.is_some_and(|c| c.active)
         || clock.fail.is_some_and(|f| f.active)
@@ -3598,6 +3612,7 @@ pub fn update_mooks(
         .map(|tf| tf.translation.truncate())
         .collect();
 
+    let view = camera.single().ok();
     // Collect currently burning Mook positions for `Mook.BurnOthers` fire spread.
     let burning_positions: Vec<(Entity, Vec2)> = mook_q
         .iter()
@@ -3611,6 +3626,14 @@ pub fn update_mooks(
         }
         let kind_init = extra.as_deref().map(|e| e.kind).unwrap_or_default();
         let mut pos = feet_of(&tf, kind_init.frame_dims().2);
+        // `DisableWhenOffCamera`, which the warlock switches off.
+        let is_still = mook.grounded || kind_init.is_hoverer();
+        if is_still
+            && kind_init != MookKind::Warlock
+            && view.is_some_and(|view| !is_near(view, pos, ACTIVE_MARGIN))
+        {
+            continue;
+        }
 
         // `Mook.BurnOthers`: catch fire if brushing past another burning Mook.
         if let Some(ex) = extra.as_deref_mut()
@@ -4845,7 +4868,7 @@ pub fn update_brute_charges(
     mut fb: crate::player::PlayerFeedback,
     mut enemy_booms: Option<ResMut<Messages<crate::player::EnemyExplosion>>>,
     sprites: Option<Res<DoodadSprites>>,
-    camera: Query<&Transform, (With<crate::parallax::ParallaxCamera>, Without<Mook>)>,
+    camera: Query<&Transform, (With<ParallaxCamera>, Without<Mook>)>,
     mut mooks: Query<(Entity, &mut Mook, &mut MookExtra, &Transform)>,
 ) {
     if fb.cutscene.as_deref().is_some_and(|c| c.active)
@@ -10410,6 +10433,41 @@ mod tests {
     fn walk_on(app: &mut App, enemy: Entity) {
         let mut idle = app.world_mut().get_mut::<Idle>(enemy).unwrap();
         idle.walk_to(900.0);
+    }
+
+    /// `DisableWhenOffCamera`.
+    #[test]
+    fn an_enemy_far_from_the_screen_stands_still() {
+        // Where a walker with his feet at `y` is after a second.
+        let after_a_second = |kind, y: f32, camera: Vec2| {
+            let (mut app, enemy) = enemy_on_floor(kind, y, None, |_, _| {});
+            walk_on(&mut app, enemy);
+            let view = Transform::from_translation(camera.extend(0.0));
+            app.world_mut().spawn((ParallaxCamera, view));
+            for _ in 0..60 {
+                app.world_mut()
+                    .resource_mut::<Time>()
+                    .advance_by(Duration::from_secs_f64(1.0 / 60.0));
+                app.update();
+            }
+            let place = app.world().get::<Transform>(enemy).unwrap();
+            feet_of(place, kind.frame_dims().2)
+        };
+        let walker = MookKind::Regular;
+        assert_eq!(
+            after_a_second(walker, 8.0, Vec2::new(700.0, 100.0)).x,
+            300.0
+        );
+        assert_eq!(
+            after_a_second(walker, 8.0, Vec2::new(300.0, 300.0)).x,
+            300.0
+        );
+        assert!(after_a_second(walker, 8.0, Vec2::new(660.0, 100.0)).x > 310.0);
+        // He falls to the ground first, but the one with a jetpack hangs in the air.
+        let far = Vec2::new(700.0, 100.0);
+        assert_eq!(after_a_second(walker, 60.0, far).y, 8.0);
+        let flyer = after_a_second(MookKind::Jetpack, 60.0, far);
+        assert_eq!(flyer, Vec2::new(300.0, 60.0));
     }
 
     /// Runs one enemy for a second and returns its dust.
