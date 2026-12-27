@@ -2,7 +2,7 @@
 //! vehicles, and the Terrorcopter (`Mookopter`) miniboss.
 //!
 //! Ported from `DoorDoodad.cs`, `MookDoor.cs`, `MineFieldSign.cs`,
-//! `Mine.cs`, `MookTruck.cs`, `Mookopter.cs`, `MookopterPolyAI.cs`, and
+//! `Mine.cs`, `Mookopter.cs`, `MookopterPolyAI.cs`, and
 //! `MinibossEndCheck.cs`.
 
 use std::f32::consts::{PI, TAU};
@@ -30,12 +30,13 @@ use crate::player::{
 use crate::saw_blade::mount_blade;
 use crate::soul_turret::sink_soul_turret;
 use crate::spikes::plant_spikes;
-use crate::terrain::{TerrainGrid, move_and_collide, standing_on_solid};
+use crate::terrain::{TerrainGrid, move_and_collide};
+use crate::trucks::{MookTruck, Z_TRUCK, spawn_truck};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 const Z_HAZARD: f32 = Z_DOODAD + 0.3;
 const Z_DOOR: f32 = Z_DOODAD + 0.5;
-const Z_VEHICLE: f32 = Z_ENEMY - 1.5;
+const Z_VEHICLE: f32 = Z_TRUCK;
 const Z_BOSS: f32 = Z_ENEMY + 4.0;
 const GRAVITY: f32 = 1100.0;
 
@@ -60,20 +61,6 @@ pub struct LandMine {
     pub detonating: bool,
     pub exploded: bool,
     pub fuse: f32,
-}
-
-#[derive(Component, Debug, Clone)]
-pub struct MookTruck {
-    pub hp: i32,
-    pub dead: bool,
-    pub vel: Vec2,
-    pub grounded: bool,
-    pub facing: f32,
-    pub mooks_spawned: u32,
-    pub max_mooks: u32,
-    pub spawn_timer: f32,
-    pub anim_timer: f32,
-    pub anim_frame: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -364,7 +351,7 @@ pub struct ZiplineRide {
     pub cooldown: f32,
 }
 
-fn ground_top_at(grid: &TerrainGrid, pos: Vec2) -> f32 {
+pub(crate) fn ground_top_at(grid: &TerrainGrid, pos: Vec2) -> f32 {
     let tx = ((pos.x + TILE * 0.5) / TILE).floor() as i32;
     let mut ty = ((pos.y + TILE * 0.5) / TILE).floor() as i32;
     while ty >= 0 {
@@ -537,27 +524,7 @@ pub fn spawn_world_hazards_and_bosses(
                         });
                     }
                 } else {
-                    commands.spawn((
-                        Sprite {
-                            image: sprites.mook_truck.clone(),
-                            rect: Some(Rect::new(0.0, 0.0, 74.0, 64.0)),
-                            custom_size: Some(Vec2::new(74.0, 64.0)),
-                            ..default()
-                        },
-                        Transform::from_xyz(pos.x, gy + 32.0, z),
-                        MookTruck {
-                            hp: 20,
-                            dead: false,
-                            vel: Vec2::ZERO,
-                            grounded: true,
-                            facing: -1.0,
-                            mooks_spawned: 0,
-                            max_mooks: 7,
-                            spawn_timer: 0.6,
-                            anim_timer: 0.0,
-                            anim_frame: 0,
-                        },
-                    ));
+                    spawn_truck(commands, sprites, Vec2::new(pos.x, gy), z);
                 }
             }
             // `Zipline` (`dtype == 43`): collect anchor poles and pair into steel cables below.
@@ -911,7 +878,7 @@ pub fn update_hazards_and_doors(
                         MookKind::Regular
                     };
                     let feet = Vec2::new(pos.x, ground_top_at(&io.grid, pos));
-                    spawn_mook_entity(&mut commands, ds, feet, kind, false, true);
+                    spawn_mook_entity(&mut commands, ds, feet, kind, false, false);
                     emit_sfx(&mut io.sfx, Sfx::MookAlert);
                 }
             }
@@ -980,7 +947,7 @@ pub struct BossIo<'w> {
     pub missile_hits: Option<ResMut<'w, Messages<MissileHit>>>,
 }
 
-/// Updates armored `MookTruck`s, `Terrorcopter` (`Mookopter`) boss AI/weapons/death
+/// Shots at `MookTruck`s, and the `Terrorcopter` (`Mookopter`) boss AI/weapons/death
 /// sequence, top-of-screen boss HP bar, and falling `EnemyBomb` projectiles.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_vehicles_and_bosses(
@@ -1013,7 +980,7 @@ pub fn update_vehicles_and_bosses(
         ),
     >,
     mut trucks: Query<
-        (&mut MookTruck, &mut Transform, &mut Sprite),
+        (&mut MookTruck, &Transform),
         (
             Without<Terrorcopter>,
             Without<EnemyBomb>,
@@ -1104,8 +1071,8 @@ pub fn update_vehicles_and_bosses(
         let bp = btf.translation.truncate();
         let dmg = bullet.def.damage.max(1);
         let mut consumed = false;
-        for (mut tr, ttf, _) in &mut trucks {
-            if tr.is_hit(&ttf, bp) {
+        for (mut tr, ttf) in &mut trucks {
+            if tr.is_hit(ttf, bp) {
                 tr.hurt(dmg);
                 emit_sfx(&mut io.sfx, Sfx::TileBreakStone);
                 emit_vfx(&mut io.vfx, VfxEvent::BarrelSparks { pos: bp });
@@ -1134,7 +1101,7 @@ pub fn update_vehicles_and_bosses(
     }
 
     for boom in &blasts {
-        for (mut tr, ttf, _) in &mut trucks {
+        for (mut tr, ttf) in &mut trucks {
             if !tr.dead && ttf.translation.truncate().distance(boom.pos) <= boom.radius + 32.0 {
                 tr.hp -= boom.damage;
             }
@@ -1147,107 +1114,7 @@ pub fn update_vehicles_and_bosses(
         }
     }
 
-    // 2) `MookTruck` AI, movement, troop deployment, and death bounce (`MookTruck.cs`).
-    for (mut tr, mut tf, mut sp) in &mut trucks {
-        let feet = tf.translation.truncate() - Vec2::new(0.0, 32.0);
-        if !tr.dead && tr.hp <= 0 {
-            tr.dead = true;
-            tr.vel = Vec2::new(0.0, 250.0);
-            tr.grounded = false;
-            sp.rect = Some(Rect::new(2.0 * 74.0, 0.0, 3.0 * 74.0, 64.0));
-            io.booms.write(Explosion {
-                pos: tf.translation.truncate(),
-                radius: 48.0,
-                damage: 25,
-            });
-            emit_sfx(&mut io.sfx, Sfx::Explosion);
-        }
-        if tr.dead {
-            tr.vel.y = (tr.vel.y - GRAVITY * dt).max(-380.0);
-            let (moved, _, hit_y) =
-                move_and_collide(&io.grid, feet, Vec2::new(28.0, 14.0), tr.vel * dt);
-            tf.translation.x = moved.x;
-            tf.translation.y = moved.y + 32.0;
-            if hit_y && tr.vel.y < 0.0 {
-                tr.vel = Vec2::ZERO;
-                tr.grounded = true;
-            }
-            continue;
-        }
-        let mut rolling = false;
-        if let Some(hf) = hero_feet {
-            let dx = hf.x - feet.x;
-            let dy = (hf.y - feet.y).abs();
-            if dx.abs() <= 230.0 && dy <= 110.0 {
-                if dx.abs() > 96.0 {
-                    let dir = dx.signum();
-                    let lead_col = ((feet.x + dir * 32.0 + TILE * 0.5) / TILE).floor() as i32;
-                    let below_row = ((feet.y - 1.0 + TILE * 0.5) / TILE).floor() as i32;
-                    if io.grid.is_solid(lead_col, below_row) {
-                        tr.facing = dir;
-                        tr.vel.x = dir * 80.0;
-                        rolling = true;
-                    } else {
-                        tr.vel.x = 0.0;
-                    }
-                } else {
-                    tr.vel.x = 0.0;
-                }
-                // Deploy up to `mooksToSpawn = 7` Mooks out the back every `0.6 s`.
-                if tr.mooks_spawned < tr.max_mooks {
-                    tr.spawn_timer -= dt;
-                    if tr.spawn_timer <= 0.0 {
-                        tr.spawn_timer = if hard { 0.45 } else { 0.65 };
-                        tr.mooks_spawned += 1;
-                        if let Some(ds) = io.sprites.as_deref() {
-                            let spawn_pos = Vec2::new(feet.x - tr.facing * 24.0, feet.y + 18.0);
-                            spawn_mook_entity(
-                                &mut commands,
-                                ds,
-                                spawn_pos,
-                                MookKind::Regular,
-                                false,
-                                true,
-                            );
-                            emit_sfx(&mut io.sfx, Sfx::MookAlert);
-                        }
-                    }
-                }
-            } else {
-                tr.vel.x = 0.0;
-            }
-        }
-        tr.vel.y = (tr.vel.y - GRAVITY * dt).max(-380.0);
-        let (moved, hit_x, hit_y) =
-            move_and_collide(&io.grid, feet, Vec2::new(28.0, 14.0), tr.vel * dt);
-        if hit_x {
-            tr.vel.x = 0.0;
-        }
-        if hit_y && tr.vel.y < 0.0 {
-            tr.vel.y = 0.0;
-            tr.grounded = true;
-        } else if !standing_on_solid(&io.grid, moved, 24.0) {
-            tr.grounded = false;
-        }
-        tf.translation.x = moved.x;
-        tf.translation.y = moved.y + 32.0;
-        sp.flip_x = tr.facing > 0.0;
-        if rolling {
-            tr.anim_timer += dt;
-            if tr.anim_timer >= 0.05 {
-                tr.anim_timer -= 0.05;
-                tr.anim_frame = (tr.anim_frame + 1) % 2;
-            }
-            sp.rect = Some(Rect::new(
-                tr.anim_frame as f32 * 74.0,
-                0.0,
-                (tr.anim_frame + 1) as f32 * 74.0,
-                64.0,
-            ));
-        }
-    }
-
-    // 3) `Terrorcopter` (`Mookopter`) boss AI, minigun, carpet bombs, HP bar & crash finale.
+    // 2) `Terrorcopter` (`Mookopter`) boss AI, minigun, carpet bombs, HP bar & crash finale.
     let world_size = io.grid.world_size();
     for (mut boss, mut tf, mut sp) in &mut bosses {
         boss.rotor_time += dt;
@@ -2084,7 +1951,7 @@ mod tests {
     }
 
     #[test]
-    fn door_opens_on_melee_and_mook_truck_deploys_and_explodes_on_death() {
+    fn door_opens_on_melee_and_mook_truck_explodes_on_death() {
         let mut app = App::new();
         app.add_message::<Explosion>();
         app.add_message::<EnemyExplosion>();
@@ -2127,18 +1994,7 @@ mod tests {
             .spawn((
                 Sprite::default(),
                 Transform::from_xyz(200.0, 56.0, Z_VEHICLE),
-                MookTruck {
-                    hp: 20,
-                    dead: false,
-                    vel: Vec2::ZERO,
-                    grounded: true,
-                    facing: -1.0,
-                    mooks_spawned: 0,
-                    max_mooks: 7,
-                    spawn_timer: 0.05,
-                    anim_timer: 0.0,
-                    anim_frame: 0,
-                },
+                MookTruck::default(),
             ))
             .id();
         app.world_mut().spawn((
@@ -2181,6 +2037,7 @@ mod tests {
                 |mut t: ResMut<Time>| t.advance_by(Duration::from_secs_f64(1.0 / 60.0)),
                 update_hazards_and_doors,
                 update_vehicles_and_bosses,
+                crate::trucks::drive_trucks,
             )
                 .chain(),
         );
@@ -2191,10 +2048,6 @@ mod tests {
         assert!(
             app.world().get::<InteractiveDoor>(door_e).unwrap().opened,
             "melee strike kicked door open"
-        );
-        assert!(
-            app.world().get::<MookTruck>(truck_e).unwrap().mooks_spawned >= 1,
-            "alerted MookTruck deployed Mook reinforcements"
         );
 
         // Destroy truck -> bounces and emits fiery Explosion. It takes the

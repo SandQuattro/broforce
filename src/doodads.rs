@@ -1035,6 +1035,8 @@ pub struct MookExtra {
     pub parachute: Option<Entity>,
     pub flash_timer: f32,
     pub suicide_armed: bool,
+    /// A bomber who knows where the hero is without seeing him.
+    pub roused: bool,
     pub suicide_timer: f32,
     pub panic: f32,
     pub panic_dir: f32,
@@ -1810,6 +1812,7 @@ pub fn spawn_mook_with_vel(
             kind,
             hp: kind.health(),
             has_shield: kind == MookKind::RiotShield,
+            roused: alerted && kind.is_bomber(),
             jetpack_y: if kind.is_hoverer() {
                 feet.y + 48.0
             } else {
@@ -3586,7 +3589,12 @@ pub fn update_mooks(
             if hunting && let Some(ex) = extra.as_deref_mut() {
                 ex.brute.halt((ex.brute.rest - dt).max(0.0));
             }
-        } else if kind.is_bomber() && (alert || extra.as_deref().is_some_and(|e| e.suicide_armed)) {
+        } else if kind.is_bomber()
+            && (alert
+                || extra
+                    .as_deref()
+                    .is_some_and(|e| e.suicide_armed || e.roused && hero_feet.is_some()))
+        {
             // `MookSuicide` + `SuicideAI.cs`: screams, flashes red/white, charges
             // straight off ledges & ladder shafts at ~140 px/s with a 4.0 s fuse,
             // and detonates within 24 px of the hero (or when the fuse expires).
@@ -3595,6 +3603,10 @@ pub fn update_mooks(
             if let Some(ex) = extra.as_deref_mut() {
                 if !ex.suicide_armed {
                     ex.suicide_armed = true;
+                    ex.roused = false;
+                    if !alert && let Some(hero) = hero_feet {
+                        mook.facing = (hero.x - pos.x).signum();
+                    }
                     ex.suicide_timer = 4.0;
                     emit_sfx(&mut sfx, kind.voice(Sfx::MookAlert));
                     if is_undead {

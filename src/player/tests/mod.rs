@@ -39,6 +39,7 @@ mod soul_turret;
 mod spikes;
 mod sprint;
 mod stains;
+mod trucks;
 mod undead;
 mod undead_bomber;
 mod villagers;

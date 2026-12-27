@@ -603,7 +603,8 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
                 lines.append(
                     f"ACTION SpawnMooks {delay} {a['col']} {a['row']} "
                     f"{a.get('mooks', 0)} {a.get('suicide_mooks', 0)} {para} "
-                    f"{a.get('x_range', 0)} {a.get('y_range', 0)}"
+                    f"{a.get('x_range', 0)} {a.get('y_range', 0)} "
+                    f"{int(a['is_alert'])} {int(a['spawn_truck'])}"
                 )
             elif t == "Bombardment":
                 rep = 1 if a.get("repeat") else 0

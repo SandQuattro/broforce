@@ -5,6 +5,7 @@ use super::*;
 use crate::bosses::*;
 use crate::enemies::*;
 use crate::final_bosses::{FinalBoss, FinalBossKind, update_final_bosses};
+use crate::trucks::MookTruck;
 use crate::vfx::{HitStop, update_hitstop};
 use std::collections::VecDeque;
 
@@ -33,18 +34,11 @@ pub(super) fn target(app: &mut App, name: &str) -> Entity {
             exploded: false,
             fuse: 9.0,
         }),
-        "truck" => e.insert(MookTruck {
-            hp: 90,
-            dead: false,
-            vel: Vec2::ZERO,
-            grounded: true,
-            facing: -1.0,
-            mooks_spawned: 0,
-            max_mooks: 0,
-            spawn_timer: 9.0,
-            anim_timer: 0.0,
-            anim_frame: 0,
-        }),
+        "truck" => {
+            let mut truck = MookTruck::default();
+            truck.hp = 90;
+            e.insert(truck)
+        }
         "terrorcopter" => e.insert(Terrorcopter {
             hp: 90,
             max_hp: 90,

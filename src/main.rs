@@ -48,6 +48,7 @@ mod spikes;
 mod stains;
 mod terrain;
 mod triggers;
+mod trucks;
 mod undead;
 mod undead_bomber;
 mod vfx;
@@ -150,6 +151,7 @@ use terrain::{
     update_falling_slabs,
 };
 use triggers::{TriggerRuntime, apply_time_scale, hold_players_still, update_triggers};
+use trucks::{drive_trucks, sound_engines};
 use undead::{animate_rising, raise_undead};
 use undead_bomber::{burn_fuses, leap_undead_bombers};
 use vfx::{
@@ -279,6 +281,7 @@ fn main() {
                         update_hazards_and_doors,
                         (
                             update_vehicles_and_bosses,
+                            drive_trucks,
                             strike_bone_worms,
                             strike_saw_blades,
                             strike_beehives,
@@ -330,6 +333,7 @@ fn main() {
                             bar_the_way,
                             run_saw_blades,
                             hum_saw_blades,
+                            sound_engines,
                             run_soul_turrets,
                             run_beehives,
                             fly_bees,
