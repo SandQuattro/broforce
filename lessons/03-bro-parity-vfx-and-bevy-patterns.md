@@ -31,6 +31,9 @@ Decompiled C# tells you the logic, but Unity serialized prefabs and `Material` a
 - **An empty override is behaviour:** `SkinnedMook.UseFire` and `MookRiotShield.FireWeapon` have no body, so these enemies never shoot although the prefab has a projectile and a fire rate.
 - **Custom melee combo chaining (`BroBase` / `NorrisBro` / `PistolWhipBro`):** set `m.cooldown = 0.0` when delegating to a bro's own frame-based melee state machine; a non-zero generic `MELEE_COOLDOWN` swallows early combo taps (`meleeFollowUp`).
 - **Melee type comes from the prefab (`BroBase.meleeType`):** do not guess it or draw a shared placeholder row. The old generic slash used body row 10, which is blank on the sheets of MacBrover, Bro in Black, Indiana Brones and Anderbro, so they disappeared during melee. `every_bro_stays_visible_during_melee` guards against blank cells.
+- **A class can overrule the flags of its prefab:** `canWallClimb` is off in the prefab of Bronan, and `BronanTheBrobarian.CalculateMovement` turns it on again in every frame. Before a flag of a prefab goes into `bro_defs.rs`, search the class for assignments to it, and let the extractor record the final value.
+- **The cell of an animated puff comes from its prefab (`SpriteSM.pixelDimensions`):** the rings of Anderbro's zone are 80 px cells in a sheet of 2048x128. Cut into 128 px cells, they looked like circles that run about.
+- **A shot that changes sides becomes a `Bullet`:** `return_zone.rs` turns whatever the zone catches into a `Bullet` of the hero with a `Returned` beside it. The flight, hits, and blasts of `update_bullets` then hold for it, and the enemy systems no longer see it.
 - **Off-screen projectile spawns:** `BrodellWalker`'s `RocketBombardment` spawns at `(beacon.x - 615, beacon.y + 715)` in the upper-left sky. World-bounds culling in `weapons.rs` must exempt left/top bounds for sky-entry ordnance.
 
 ## 3. Original Broforce Explosion & Tile-Crumble Particle Density

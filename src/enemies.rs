@@ -188,8 +188,8 @@ pub struct Seeking {
 }
 
 impl Seeking {
-    /// The new direction. Without a hero in sight it keeps to the last place.
-    fn steer(&mut self, dt: f32, at: Vec2, hero: Option<Vec2>) -> Vec2 {
+    /// `RunSeeking`. Without a hero in sight it keeps to the last place.
+    pub fn look(&mut self, dt: f32, at: Vec2, hero: Option<Vec2>) {
         self.look += dt;
         if self.look > 0.2 {
             self.look -= 0.25;
@@ -198,6 +198,17 @@ impl Seeking {
                 self.target_angle = (target - at).to_angle();
             }
         }
+    }
+
+    /// `ReverseProjectile`: from now on it seeks a place on the other side.
+    pub fn turn_away(&mut self, at: Vec2) {
+        let ahead = Vec2::from_angle(self.angle);
+        let way = self.target.map_or(ahead, |target| target - at);
+        self.target = Some(at - way.normalize_or(ahead) * 3e4);
+    }
+
+    /// The new direction.
+    pub fn turn(&mut self, dt: f32) -> Vec2 {
         self.phase += 4.0 * dt;
         self.wobble = (self.wobble + 0.6 * dt).min(1.0);
         if self.target_angle > self.angle + PI {
@@ -289,6 +300,7 @@ fn spent_on_missile(class: &str) -> Option<bool> {
         | "BulletSeeking"
         | "BulletTimeBro"
         | "DrunkRocket"
+        | "FireBall"
         | "FlameBullet"
         | "FlameShotgunProjectile"
         | "HeavyShell"
@@ -299,6 +311,7 @@ fn spent_on_missile(class: &str) -> Option<bool> {
         | "Rocket"
         | "RocketBombardment"
         | "RocketMassive"
+        | "RocketSeeking"
         | "RocketTankbro"
         | "ThrowingKnife" => Some(true),
         _ => None,
@@ -1512,7 +1525,8 @@ pub fn update_tanks_and_ziplines(
         let speed = rk.vel.length();
         if let Some(seek) = &mut rk.seek {
             let hero = hero_feet.filter(|_| !hero_hides);
-            rk.vel = seek.steer(dt, next, hero) * speed;
+            seek.look(dt, next, hero);
+            rk.vel = seek.turn(dt) * speed;
         }
         rk.pose(&mut sp, &mut tf);
         if rk.smoke_tick <= 0.0 {

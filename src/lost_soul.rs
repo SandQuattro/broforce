@@ -15,6 +15,7 @@ use crate::gore;
 use crate::hanging::{cell_of, chance, is_frozen};
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::bros::damage_ground_range;
+use crate::player::bros::return_zone::{ReturnZone, Reversal};
 use crate::player::{EnemyExplosion, Explosion, Player, PlayerFeedback, raycast_solid_terrain};
 use crate::spikes::Impaled;
 use crate::terrain::{TerrainGrid, move_and_collide};
@@ -99,6 +100,8 @@ struct Dive {
     turning: f32,
     phase: f32,
     wobble: f32,
+    /// The way back out of a zone of Mr. Anderbro, and `unHoldDelay`.
+    returned: Option<(Reversal, f32)>,
 }
 
 #[derive(Component)]
@@ -242,6 +245,7 @@ impl LostSoul {
             turning: 0.0,
             phase: 0.0,
             wobble: 0.0,
+            returned: None,
         };
         dive.aim(feet);
         dive.turn(0.5);
@@ -360,6 +364,8 @@ pub fn fly_souls(
     }
     let dt = clock.step(&time);
     let hard = clock.settings.as_deref().is_some_and(|s| s.mode.is_hard());
+    let zones = clock.buffs.as_deref();
+    let zones = zones.map_or(&[][..], |b| &b.return_zones);
     let hero = hero.feet();
     let camera = cameras.single().ok();
     for (entity, mut soul, mut mook, ex, mut tf, mut sprite, is_thrown) in &mut souls {
@@ -489,14 +495,34 @@ pub fn fly_souls(
             }
         }
 
-        let mut dives = false;
+        let (mut dives, mut is_returned) = (false, false);
         if let Some(dive) = &mut soul.dive {
             if dive.delay > 0.0 {
                 dive.delay -= dt;
                 mook.vel *= 1.0 - 13.0 * dt;
             } else {
                 dives = true;
-                mook.vel = dive.fly(feet, hero, dt);
+                if dive.returned.is_none()
+                    && let Some(zone) = ReturnZone::find(zones, feet)
+                {
+                    let way_back = Reversal::new(mook.vel * -2.5, zone, chance(seed));
+                    dive.returned = Some((way_back, 0.4 + 0.4 * chance(seed + 1.0)));
+                    mook.vel *= 0.7;
+                }
+                if let Some((way_back, left)) = &mut dive.returned {
+                    is_returned = true;
+                    let hangs = way_back.hangs(zones, dt);
+                    mook.vel = way_back.steer(mook.vel, hangs, 19.0, dt);
+                    if !hangs {
+                        *left -= dt;
+                    }
+                    if *left < 0.0 {
+                        // `Blind`: it falls from the next frame on.
+                        mook.stun = 9.0;
+                    }
+                } else {
+                    mook.vel = dive.fly(feet, hero, dt);
+                }
             }
         } else if let Some((vel, _)) = soul.flight {
             mook.vel = vel;
@@ -548,7 +574,8 @@ pub fn fly_souls(
         let size = MookKind::Regular.unit_size();
         let strikes = |hero: Vec2| unit_in_reach(point, Vec2::splat(3.0), hero, size);
         let is_low = grid.is_solid(cell_of(moved.x), cell_of(moved.y - 2.0));
-        let crashes = dives && (hit_x || hit_y || is_low || hero.is_some_and(strikes));
+        let meets_hero = !is_returned && hero.is_some_and(strikes);
+        let crashes = dives && (hit_x || hit_y || is_low || meets_hero);
         if crashes || soul.lying > LYING_TIME || moved.y < -3.0 * TILE {
             mook.alive = false;
             commands.entity(entity).try_despawn();

@@ -123,7 +123,7 @@ mod update;
 pub(crate) mod walker;
 mod weapons;
 
-pub use bros::anderbro::{AirDashDir, ReturnZoneVisual, UsedAirDashes};
+pub use bros::anderbro::{AirDashDir, UsedAirDashes};
 pub use bros::boondock::update_boondock_companions;
 #[cfg(test)]
 pub use bros::boondock::{BoondockCompanion, BoondockCompanionKind};
@@ -204,7 +204,9 @@ pub struct ActiveSpecialBuffs {
     pub metal_timer: f32,
     pub rampage_timer: f32,
     pub rampage_tick: f32,
-    pub return_zone_timer: f32,
+    /// The zones of `Anderbro`: a dead one still fades while the next one lives.
+    /// A dead hero keeps them, so [`Self::clear_modes`] does too.
+    pub return_zones: Vec<bros::return_zone::ReturnZone>,
     pub retriggered_this_frame: bool,
     /// `Brominator` (10) minigun wind-up timer (`miniGunFireDelay = 0.35s`).
     pub minigun_delay: f32,
@@ -316,11 +318,11 @@ pub struct ActiveSpecialBuffs {
     pub ash_melee_hit_timer: f32,
     pub ash_melee_jump_struck: bool,
     /// `Anderbro` (14, `Nebro.cs`): alternating left/right kung-fu punches,
-    /// Matrix `ProjectileReturnZone` cooldown, and 4-way air-dash + ground slam.
+    /// the special button in the last frame, and 4-way air-dash + ground slam.
     pub anderbro_punch_index: u8,
     pub anderbro_punch_frame: i32,
     pub anderbro_punch_counter: f32,
-    pub anderbro_zone_cooldown: f32,
+    pub anderbro_special_held: bool,
     pub anderbro_airdash_used: UsedAirDashes,
     pub anderbro_airdash_dir: AirDashDir,
     /// Rest of the lean back before a side dash (`airDashDelay`).
@@ -508,7 +510,6 @@ impl ActiveSpecialBuffs {
         self.metal_timer = 0.0;
         self.rampage_timer = 0.0;
         self.rampage_tick = 0.0;
-        self.return_zone_timer = 0.0;
         self.retriggered_this_frame = false;
         self.minigun_delay = 0.0;
         self.minigun_pushback = 1.0;
@@ -565,7 +566,7 @@ impl ActiveSpecialBuffs {
         self.anderbro_punch_index = 0;
         self.anderbro_punch_frame = 0;
         self.anderbro_punch_counter = 0.0;
-        self.anderbro_zone_cooldown = 0.0;
+        self.anderbro_special_held = false;
         self.anderbro_airdash_used = UsedAirDashes::default();
         self.anderbro_airdash_dir = AirDashDir::None;
         self.anderbro_airdash_delay = 0.0;

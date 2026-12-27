@@ -26,7 +26,6 @@ pub enum BroSpecialKind {
     LockOnVolley,
     IndianaRevolver,
     ChainsawRampage,
-    BulletReturnZone,
     SummonTwinBro,
 }
 
@@ -48,7 +47,6 @@ pub fn special_kind(def: &BroDef) -> BroSpecialKind {
         11 => BroSpecialKind::LockOnVolley,      // Brobocop: Auto-lock burst
         12 => BroSpecialKind::IndianaRevolver,   // Indiana: Revolver fan + indierope whip
         13 => BroSpecialKind::ChainsawRampage,   // Ash: Chainsaw Rampage
-        14 => BroSpecialKind::BulletReturnZone,  // Anderbro (Nebro): Reflect enemy bullets
         15 => BroSpecialKind::SummonTwinBro,     // Boondock: Billy Connolly twin burst
         _ => BroSpecialKind::Grenade,
     }
@@ -428,7 +426,6 @@ pub fn update_special_buffs(
             Without<Bullet>,
             Without<IndianaWhipVisual>,
             Without<BradeAfterimage>,
-            Without<ReturnZoneVisual>,
             Without<NeuraliserBeam>,
         ),
     >,
@@ -438,7 +435,6 @@ pub fn update_special_buffs(
             (
                 Without<GunVisual>,
                 Without<IndianaWhipVisual>,
-                Without<ReturnZoneVisual>,
                 Without<NeuraliserBeam>,
             ),
         >,
@@ -447,7 +443,6 @@ pub fn update_special_buffs(
             (
                 With<GunVisual>,
                 Without<IndianaWhipVisual>,
-                Without<ReturnZoneVisual>,
                 Without<NeuraliserBeam>,
             ),
         >,
@@ -464,7 +459,6 @@ pub fn update_special_buffs(
                 Without<Player>,
                 Without<GunVisual>,
                 Without<IndianaWhipVisual>,
-                Without<ReturnZoneVisual>,
                 Without<NeuraliserBeam>,
             ),
         >,
@@ -474,7 +468,6 @@ pub fn update_special_buffs(
                 With<IndianaWhipVisual>,
                 Without<Player>,
                 Without<GunVisual>,
-                Without<ReturnZoneVisual>,
                 Without<NeuraliserBeam>,
             ),
         >,
@@ -484,17 +477,6 @@ pub fn update_special_buffs(
                 Without<Player>,
                 Without<GunVisual>,
                 Without<IndianaWhipVisual>,
-                Without<ReturnZoneVisual>,
-                Without<NeuraliserBeam>,
-            ),
-        >,
-        Query<
-            (Entity, &mut ReturnZoneVisual, &mut Transform, &mut Sprite),
-            (
-                Without<Player>,
-                Without<GunVisual>,
-                Without<IndianaWhipVisual>,
-                Without<BradeAfterimage>,
                 Without<NeuraliserBeam>,
             ),
         >,
@@ -505,7 +487,6 @@ pub fn update_special_buffs(
                 Without<GunVisual>,
                 Without<IndianaWhipVisual>,
                 Without<BradeAfterimage>,
-                Without<ReturnZoneVisual>,
             ),
         >,
     )>,
@@ -520,7 +501,6 @@ pub fn update_special_buffs(
     let was_metal = b.metal_timer > 0.0;
     b.metal_timer = (b.metal_timer - dt).max(0.0);
     let metal_ended = was_metal && b.metal_timer <= 0.0;
-    b.return_zone_timer = (b.return_zone_timer - dt).max(0.0);
     b.deflect_timer = (b.deflect_timer - dt).max(0.0);
 
     let (player_pos, facing, hero_alive) = {
@@ -549,8 +529,6 @@ pub fn update_special_buffs(
         }
         let desired_color = if b.brodator.stealth_time > 0.0 {
             super::bros::brodator::stealth_glitch_color(&b.brodator)
-        } else if b.return_zone_timer > 0.0 {
-            Color::srgb(0.75, 1.0, 0.85)
         } else {
             Color::WHITE
         };
@@ -628,19 +606,6 @@ pub fn update_special_buffs(
         super::bros::brade::update_afterimages(&mut commands, &mut aq, dt);
     }
 
-    // Track Anderbro's glowing Matrix `ProjectileReturnZone` orb.
-    {
-        let mut zq = set.p6();
-        super::bros::anderbro::update_return_zone_visual(
-            &mut commands,
-            &mut zq,
-            player_pos,
-            facing,
-            b.return_zone_timer,
-            dt,
-        );
-    }
-
     // `IndianaBrones.DrawWhip` (`IndianaBrones.cs:700-762`)
     {
         let is_indiana = active_bro.as_deref().is_some_and(|a| a.0.id == 12);
@@ -652,26 +617,17 @@ pub fn update_special_buffs(
         }
     }
 
-    // Anderbro (`Nebro`) ReturnZone, Brolander Quickening deflect (half 48 at
-    // `(X, Y+24)`), Broden dash deflect (radius 16 at `(X+dir, Y+6)`), BrocSnipes
-    // deflect (10 px / 16 px during dash at `(X+6*dir, Y+6)`), OR Brade/Anderbro/
-    // Bronan melee bullet deflection:
+    // Brolander Quickening deflect (half 48 at `(X, Y+24)`), Broden dash deflect
+    // (radius 16 at `(X+dir, Y+6)`), BrocSnipes deflect (10 px / 16 px during dash
+    // at `(X+6*dir, Y+6)`), OR Brade/Anderbro/Bronan melee bullet deflection:
     let broc_dash = b.broc_snipes.combo.dash.active;
     let broden_dash = b.broden.dash_time > 0.0;
     let is_broc = active_bro
         .as_deref()
         .is_some_and(|a| super::bros::uses_broc_deflect(a.0.id));
-    if b.return_zone_timer > 0.0
-        || b.deflect_timer > 0.0
-        || b.brolander.zapping
-        || broc_dash
-        || broden_dash
-    {
-        let is_zone = b.return_zone_timer > 0.0;
-        let is_quickening = !is_zone && b.brolander.zapping;
-        let center = if is_zone {
-            player_pos + Vec2::new(0.0, 9.0)
-        } else if is_quickening {
+    if b.deflect_timer > 0.0 || b.brolander.zapping || broc_dash || broden_dash {
+        let is_quickening = b.brolander.zapping;
+        let center = if is_quickening {
             player_pos + Vec2::new(0.0, 24.0)
         } else if broden_dash {
             player_pos + Vec2::new(facing * 1.0, 6.0)
@@ -680,9 +636,7 @@ pub fn update_special_buffs(
         } else {
             player_pos + Vec2::new(facing * 12.0, 9.0)
         };
-        let rad = if is_zone {
-            72.0
-        } else if is_quickening {
+        let rad = if is_quickening {
             48.0
         } else if broden_dash || broc_dash {
             16.0
@@ -698,7 +652,7 @@ pub fn update_special_buffs(
             .map(|(e, eb, tf)| (e, tf.translation.truncate(), eb.vel))
             .collect();
         if !caught.is_empty() {
-            emit_sfx(&mut sfx, if is_zone { Sfx::Melee } else { Sfx::SwordSlash });
+            emit_sfx(&mut sfx, Sfx::SwordSlash);
             let rdef = bro_defs::ProjectileDef {
                 class: "BulletRambro",
                 sprite: None,
@@ -764,7 +718,7 @@ pub fn update_special_buffs(
 
     // Step Bro in Black's growing, black/white strobing `Neuraliser` flash beam.
     {
-        let mut nq = set.p7();
+        let mut nq = set.p6();
         super::bros::broinblack::tick_neuraliser_beams(
             &mut commands,
             grid.as_deref(),
@@ -2412,11 +2366,6 @@ pub(super) fn execute_special_release(
                 }
                 BroSpecialKind::ChainsawRampage => {
                     super::bros::ash::start_rampage(player, fb, life);
-                }
-                BroSpecialKind::BulletReturnZone => {
-                    super::bros::anderbro::activate_return_zone(
-                        commands, player, sprites, fb, life, new_pos,
-                    );
                 }
                 BroSpecialKind::SummonTwinBro => {
                     // `BoondockBro.UseSpecial`: resurrects fallen brother if dead,

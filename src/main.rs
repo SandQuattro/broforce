@@ -169,6 +169,7 @@ use parallax::{
     ParallaxCamera, ParallaxXOffset, VIEW_HALF_WIDTH, change_backdrops, light_clouds,
     spawn_background, update_parallax_layers,
 };
+use player::bros::return_zone::{run_return_zones, turn_shots};
 use player::{
     AcidExplosion, ActiveBroDef, ActiveSpecialBuffs, EnemyExplosion, Explosion, FlashStun,
     FreezePulse, MissileHit, NeuraliserPulse, NoisyExplosion, PanicPulse, PendingBroSwitch,
@@ -304,6 +305,7 @@ fn main() {
                         melt_heroes,
                         lower_hanging_body,
                         update_special_buffs,
+                        (run_return_zones, turn_shots).chain(),
                         update_brobocop_targeting,
                         update_player_bubble,
                         update_hud_pips,

@@ -47,6 +47,7 @@ mod missiles;
 mod mook_doors;
 mod motorbike;
 mod panic;
+mod return_zone;
 mod rider;
 mod rings;
 mod saw_blades;
