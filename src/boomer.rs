@@ -658,6 +658,8 @@ pub fn burst_boomers(
             };
             emit_vfx(&mut vfx, gibs);
         }
+        let kind = body.kind;
+        emit_vfx(&mut vfx, VfxEvent::BloodBlast { kind, feet });
         if let Some(sprites) = sprites.as_deref() {
             let seed = time.elapsed_secs() + feet.x;
             spawn_maggots(&mut commands, sprites, feet, seed);

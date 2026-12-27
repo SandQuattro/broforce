@@ -226,7 +226,8 @@ def has_script(comps, names: set[str]) -> bool:
     return False
 
 
-def collect_prefab(root_obj, skip_names=()):
+def collect_prefab(root_obj, skip_names=(), paint=None):
+    """`paint`: a picture and its name in place of the texture of the prefab."""
     if root_obj.type.name != "GameObject":
         rt = root_obj.read_typetree()
         go = R.resolve(root_obj, rt.get("m_GameObject")) if "m_GameObject" in rt else None
@@ -276,7 +277,7 @@ def collect_prefab(root_obj, skip_names=()):
             rtt = rend.read_typetree()
             if rtt.get("m_Enabled", True):
                 mats = rtt.get("m_Materials", [])
-                tex = material_texture(rend, mats[0]) if mats else None
+                tex = paint or (material_texture(rend, mats[0]) if mats else None)
                 if tex:
                     tt_m, verts, uvs = parse_mesh(mesh_obj)
                     im, tname = tex

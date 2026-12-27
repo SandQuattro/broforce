@@ -4,8 +4,53 @@ use std::path::Path;
 
 use bevy::prelude::*;
 
+use super::level1_prefabs::PieceDef;
 use super::terrain_prefabs;
 use super::{L1Piece, load_list};
+
+/// `BLOOD_STAGES` of the extractor.
+const BLOOD_STAGES: f32 = 49.0;
+
+/// The blood that comes through one edge: all its stages in a row.
+#[derive(Clone)]
+pub struct BloodStrip {
+    pub piece: L1Piece,
+    /// The size of one stage in the picture.
+    pub stage: Vec2,
+}
+
+/// The blood for the edges of one kind of block, in the order of the edges.
+#[derive(Default)]
+pub struct EdgeBlood {
+    pub top_open: Vec<BloodStrip>,
+    pub top: Vec<BloodStrip>,
+    pub bottom: Vec<BloodStrip>,
+    pub left: Vec<BloodStrip>,
+    pub right: Vec<BloodStrip>,
+    pub vines: Vec<BloodStrip>,
+}
+
+impl EdgeBlood {
+    fn load(root: &Path, images: &mut Assets<Image>, defs: [&[PieceDef]; 6]) -> Self {
+        let [top_open, top, bottom, left, right, vines] = defs.map(|defs| {
+            let pieces = load_list(root, defs, images, false).into_iter();
+            let strips = pieces.map(|piece| {
+                let size = images.get(&piece.image).map(Image::size_f32);
+                let stage = size.unwrap_or_default() / Vec2::new(BLOOD_STAGES, 1.0);
+                BloodStrip { piece, stage }
+            });
+            strips.collect()
+        });
+        Self {
+            top_open,
+            top,
+            bottom,
+            left,
+            right,
+            vines,
+        }
+    }
+}
 
 pub struct ForegroundSet {
     pub solid_deeps: Vec<L1Piece>,
@@ -21,6 +66,7 @@ pub struct ForegroundSet {
     pub left_edges: Vec<L1Piece>,
     pub right_edges_open: Vec<L1Piece>,
     pub right_edges: Vec<L1Piece>,
+    pub blood: EdgeBlood,
 }
 
 #[allow(dead_code)] // arrays that the collapsed-block renderer does not use yet
@@ -90,6 +136,11 @@ pub struct TerrainSets {
     pub ladder_top_right: Vec<L1Piece>,
     pub ladder_top_alone: Vec<L1Piece>,
     pub doors: Vec<L1Piece>,
+    pub city_blood: EdgeBlood,
+    pub hell_blood: EdgeBlood,
+    pub flesh_blood: EdgeBlood,
+    /// `BloodySpray` of the blocks without edges of earth.
+    pub spray_blood: EdgeBlood,
 }
 
 impl TerrainSets {
@@ -144,6 +195,18 @@ impl TerrainSets {
                     false,
                 ),
                 right_edges: load_list(root, terrain_prefabs::EARTH_RIGHTEDGES, images, false),
+                blood: EdgeBlood::load(
+                    root,
+                    images,
+                    [
+                        terrain_prefabs::EARTH_TOPEDGESOPEN_BLOOD,
+                        terrain_prefabs::EARTH_TOPEDGES_BLOOD,
+                        terrain_prefabs::EARTH_BOTTOMEDGES_BLOOD,
+                        terrain_prefabs::EARTH_LEFTEDGES_BLOOD,
+                        terrain_prefabs::EARTH_RIGHTEDGES_BLOOD,
+                        terrain_prefabs::EARTH_BOTTOMDECORATIONS_BLOOD,
+                    ],
+                ),
             },
             brick_surf: ForegroundSet {
                 solid_deeps: load_list(root, terrain_prefabs::BRICK_SURF_SOLIDDEEPS, images, false),
@@ -204,6 +267,7 @@ impl TerrainSets {
                     false,
                 ),
                 right_edges: load_list(root, terrain_prefabs::BRICK_SURF_RIGHTEDGES, images, false),
+                blood: EdgeBlood::default(),
             },
             cave_rock_fg: ForegroundSet {
                 solid_deeps: load_list(root, terrain_prefabs::CAVE_ROCK_SOLIDDEEPS, images, false),
@@ -264,6 +328,18 @@ impl TerrainSets {
                     false,
                 ),
                 right_edges: load_list(root, terrain_prefabs::CAVE_ROCK_RIGHTEDGES, images, false),
+                blood: EdgeBlood::load(
+                    root,
+                    images,
+                    [
+                        terrain_prefabs::CAVE_ROCK_TOPEDGESOPEN_BLOOD,
+                        terrain_prefabs::CAVE_ROCK_TOPEDGES_BLOOD,
+                        terrain_prefabs::CAVE_ROCK_BOTTOMEDGES_BLOOD,
+                        terrain_prefabs::CAVE_ROCK_LEFTEDGES_BLOOD,
+                        terrain_prefabs::CAVE_ROCK_RIGHTEDGES_BLOOD,
+                        terrain_prefabs::CAVE_ROCK_BOTTOMDECORATIONS_BLOOD,
+                    ],
+                ),
             },
             cave_earth_fg: ForegroundSet {
                 solid_deeps: load_list(root, terrain_prefabs::CAVE_EARTH_SOLIDDEEPS, images, false),
@@ -324,6 +400,18 @@ impl TerrainSets {
                     false,
                 ),
                 right_edges: load_list(root, terrain_prefabs::CAVE_EARTH_RIGHTEDGES, images, false),
+                blood: EdgeBlood::load(
+                    root,
+                    images,
+                    [
+                        terrain_prefabs::CAVE_EARTH_TOPEDGESOPEN_BLOOD,
+                        terrain_prefabs::CAVE_EARTH_TOPEDGES_BLOOD,
+                        terrain_prefabs::CAVE_EARTH_BOTTOMEDGES_BLOOD,
+                        terrain_prefabs::CAVE_EARTH_LEFTEDGES_BLOOD,
+                        terrain_prefabs::CAVE_EARTH_RIGHTEDGES_BLOOD,
+                        terrain_prefabs::CAVE_EARTH_BOTTOMDECORATIONS_BLOOD,
+                    ],
+                ),
             },
             brick_body: BackgroundSet {
                 error_pieces: load_list(root, terrain_prefabs::BRICK_FG_ERRORPIECES, images, false),
@@ -1354,6 +1442,54 @@ impl TerrainSets {
             ladder_top_right: load_list(root, terrain_prefabs::LADDER_TOP_RIGHT, images, false),
             ladder_top_alone: load_list(root, terrain_prefabs::LADDER_TOP_ALONE, images, false),
             doors: load_list(root, terrain_prefabs::DOOR, images, false),
+            city_blood: EdgeBlood::load(
+                root,
+                images,
+                [
+                    terrain_prefabs::CITY_TOPEDGESOPEN_BLOOD,
+                    terrain_prefabs::CITY_TOPEDGES_BLOOD,
+                    terrain_prefabs::CITY_BOTTOMEDGES_BLOOD,
+                    terrain_prefabs::CITY_LEFTEDGES_BLOOD,
+                    terrain_prefabs::CITY_RIGHTEDGES_BLOOD,
+                    terrain_prefabs::CITY_BOTTOMDECORATIONS_BLOOD,
+                ],
+            ),
+            hell_blood: EdgeBlood::load(
+                root,
+                images,
+                [
+                    terrain_prefabs::HELL_TOPEDGESOPEN_BLOOD,
+                    terrain_prefabs::HELL_TOPEDGES_BLOOD,
+                    terrain_prefabs::HELL_BOTTOMEDGES_BLOOD,
+                    terrain_prefabs::HELL_LEFTEDGES_BLOOD,
+                    terrain_prefabs::HELL_RIGHTEDGES_BLOOD,
+                    terrain_prefabs::HELL_BOTTOMDECORATIONS_BLOOD,
+                ],
+            ),
+            flesh_blood: EdgeBlood::load(
+                root,
+                images,
+                [
+                    terrain_prefabs::FLESH_TOPEDGESOPEN_BLOOD,
+                    terrain_prefabs::FLESH_TOPEDGES_BLOOD,
+                    terrain_prefabs::FLESH_BOTTOMEDGES_BLOOD,
+                    terrain_prefabs::FLESH_LEFTEDGES_BLOOD,
+                    terrain_prefabs::FLESH_RIGHTEDGES_BLOOD,
+                    terrain_prefabs::FLESH_BOTTOMDECORATIONS_BLOOD,
+                ],
+            ),
+            spray_blood: EdgeBlood::load(
+                root,
+                images,
+                [
+                    terrain_prefabs::SPRAY_TOP_BLOOD,
+                    &[],
+                    terrain_prefabs::SPRAY_BOTTOM_BLOOD,
+                    terrain_prefabs::SPRAY_LEFT_BLOOD,
+                    terrain_prefabs::SPRAY_RIGHT_BLOOD,
+                    &[],
+                ],
+            ),
         }
     }
 }

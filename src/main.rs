@@ -41,6 +41,7 @@ mod save;
 mod saw_blade;
 mod soul_turret;
 mod spikes;
+mod stains;
 mod terrain;
 mod triggers;
 mod undead;
@@ -134,6 +135,7 @@ use save::{CampaignProgress, GameSettings, load_initial_save, persist_progress};
 use saw_blade::{hum_saw_blades, run_saw_blades, strike_saw_blades};
 use soul_turret::{run_soul_turrets, strike_soul_turrets};
 use spikes::impale;
+use stains::{dress_stains, grow_stains, splash_wall, stain_blocks, trail_blood};
 use terrain::{
     BarrelPushState, PendingBlockCollapse, PendingBridgeCollapse, TerrainDirty, TerrainGrid,
     TerrainHealth, rebuild_terrain, spawn_terrain, update_block_collapse, update_bridge_collapse,
@@ -372,6 +374,14 @@ fn main() {
                         (update_biome_ambience, run_emitters, drift_motes).chain(),
                         update_swaying_foliage,
                         (update_vfx, fly_parts, fly_drops).chain(),
+                        (
+                            trail_blood,
+                            stain_blocks,
+                            grow_stains,
+                            dress_stains,
+                            splash_wall,
+                        )
+                            .chain(),
                         update_mission_fail,
                         update_screen_flash,
                         follow_camera,

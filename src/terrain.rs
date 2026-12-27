@@ -14,10 +14,11 @@ use bevy::sprite::Anchor;
 
 use crate::assets::terrain_compat::is_terrain_compatible;
 use crate::assets::terrain_mask::background_piece;
-use crate::assets::terrain_sets::{BackgroundSet, ForegroundSet};
+use crate::assets::terrain_sets::{BackgroundSet, BloodStrip, ForegroundSet};
 use crate::assets::{L1Piece, L1TerrainSprites};
 use crate::level::{LevelData, LevelMeta};
 use crate::parallax::TILE;
+use crate::stains::{Edge, Side};
 
 pub const Z_TERRAIN: f32 = -160.0;
 pub const Z_BACKWALL: f32 = -180.0;
@@ -1508,15 +1509,29 @@ fn spawn_random(
 }
 
 /// `DirtBlock.ShowTopEdge` / `ShowLeftEdge` / `ShowRightEdge` / `ShowBottomEdge`
-/// for intact blocks: instantiate a random border piece from the foreground set.
+/// for intact blocks: instantiate a random border piece from the foreground set,
+/// together with the blood that fits it.
 fn show_edge(
     commands: &mut Commands,
-    list: &[L1Piece],
+    (list, blood): (&[L1Piece], &[BloodStrip]),
+    side: Side,
     cell: Vec2,
+    z: f32,
     rng: &mut Rng,
     seq: &mut u32,
-) -> bool {
-    spawn_random(commands, list, cell, Z_TILE_OVERLAY, rng, seq)
+) {
+    let index = rng.range(list.len());
+    let Some(piece) = list.get(index) else {
+        return;
+    };
+    let entity = spawn_piece(commands, piece, cell, z, seq);
+    if let Some(blood) = blood.get(index) {
+        commands.entity(entity).insert(Edge {
+            cell: (cell / TILE).round().as_ivec2().into(),
+            side,
+            blood: blood.clone(),
+        });
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1548,30 +1563,64 @@ fn dirt_show_foreground(
     let local7 = !grid.is_block_solid_terrain(ix + 1, iy);
 
     let mut effective_gt = gt_self;
+    let (blood, z) = (&set.blood, Z_TILE_OVERLAY);
 
     if third {
         if local4 {
-            show_edge(commands, &set.top_edges, cell, rng, seq);
+            show_edge(
+                commands,
+                (&set.top_edges, &blood.top),
+                Side::Top,
+                cell,
+                z,
+                rng,
+                seq,
+            );
         }
         if local6 {
-            show_edge(commands, &set.left_edges, cell, rng, seq);
+            show_edge(
+                commands,
+                (&set.left_edges, &blood.left),
+                Side::Left,
+                cell,
+                z,
+                rng,
+                seq,
+            );
         }
         if local7 {
-            show_edge(commands, &set.right_edges, cell, rng, seq);
+            show_edge(
+                commands,
+                (&set.right_edges, &blood.right),
+                Side::Right,
+                cell,
+                z,
+                rng,
+                seq,
+            );
         }
         if local5 {
-            show_edge(commands, &set.bottom_edges, cell, rng, seq);
+            show_edge(
+                commands,
+                (&set.bottom_edges, &blood.bottom),
+                Side::Bottom,
+                cell,
+                z,
+                rng,
+                seq,
+            );
         }
     } else if local4 {
         // Top is open: grass/rim decoration and optional surface dressing.
         if effective_gt == 2 {
             effective_gt = 0;
         }
-        spawn_random(
+        show_edge(
             commands,
-            &set.top_edges_open,
+            (&set.top_edges_open, &blood.top_open),
+            Side::Top,
             cell,
-            Z_TILE_OVERLAY,
+            z,
             rng,
             seq,
         );
@@ -1616,35 +1665,92 @@ fn dirt_show_foreground(
         }
         // Side/bottom border edges use compatibility (local2/3/1).
         if !local2 {
-            show_edge(commands, &set.left_edges, cell, rng, seq);
+            show_edge(
+                commands,
+                (&set.left_edges, &blood.left),
+                Side::Left,
+                cell,
+                z,
+                rng,
+                seq,
+            );
         }
         if !local3 {
-            show_edge(commands, &set.right_edges, cell, rng, seq);
+            show_edge(
+                commands,
+                (&set.right_edges, &blood.right),
+                Side::Right,
+                cell,
+                z,
+                rng,
+                seq,
+            );
         }
         if !local1 {
-            show_edge(commands, &set.bottom_edges, cell, rng, seq);
+            show_edge(
+                commands,
+                (&set.bottom_edges, &blood.bottom),
+                Side::Bottom,
+                cell,
+                z,
+                rng,
+                seq,
+            );
         }
     } else {
         if !local0 {
-            show_edge(commands, &set.top_edges, cell, rng, seq);
+            show_edge(
+                commands,
+                (&set.top_edges, &blood.top),
+                Side::Top,
+                cell,
+                z,
+                rng,
+                seq,
+            );
         }
         if !local2 {
-            show_edge(commands, &set.left_edges, cell, rng, seq);
+            show_edge(
+                commands,
+                (&set.left_edges, &blood.left),
+                Side::Left,
+                cell,
+                z,
+                rng,
+                seq,
+            );
         }
         if !local3 {
-            show_edge(commands, &set.right_edges, cell, rng, seq);
+            show_edge(
+                commands,
+                (&set.right_edges, &blood.right),
+                Side::Right,
+                cell,
+                z,
+                rng,
+                seq,
+            );
         }
         if !local1 {
-            show_edge(commands, &set.bottom_edges, cell, rng, seq);
+            show_edge(
+                commands,
+                (&set.bottom_edges, &blood.bottom),
+                Side::Bottom,
+                cell,
+                z,
+                rng,
+                seq,
+            );
         }
     }
 
     // Bottom decorations: local5 (bottom open) && addDecorations && pseudo(61) > 0.6.
     if local5 && add_decorations && rng.pseudo(x, y, 61) > 0.6 && !set.bottom_decorations.is_empty()
     {
-        spawn_random(
+        show_edge(
             commands,
-            &set.bottom_decorations,
+            (&set.bottom_decorations, &blood.vines),
+            Side::Bottom,
             cell,
             Z_TERRAIN + 10.0,
             rng,

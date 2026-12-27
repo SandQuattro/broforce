@@ -33,6 +33,7 @@ mod saw_blades;
 mod soul_turret;
 mod spikes;
 mod sprint;
+mod stains;
 mod undead;
 mod undead_bomber;
 mod villagers;

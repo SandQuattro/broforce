@@ -152,6 +152,8 @@ pub fn burn_fuses(
         emit_sfx(&mut sfx, Sfx::BomberDeath);
         emit_vfx(&mut vfx, VfxEvent::BarrelSparks { pos });
         let feet = pos - Vec2::new(0.0, 10.0);
-        gore::blow_apart(&mut vfx, MookKind::UndeadBomber, feet);
+        let kind = MookKind::UndeadBomber;
+        gore::blow_apart(&mut vfx, kind, feet);
+        emit_vfx(&mut vfx, VfxEvent::BloodBlast { kind, feet });
     }
 }

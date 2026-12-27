@@ -1977,6 +1977,27 @@ pub const CAVE_EARTH_BOTTOMDECORATIONS: &[PieceDef] = &[
     },
 ];
 
+pub const CAVE_EARTH_BOTTOMDECORATIONS_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/cave_earth_bottomdecorations_0_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -17.474,
+        width: 16.043,
+        height: 13.881,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/cave_earth_bottomdecorations_1_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -17.492,
+        width: 16.043,
+        height: 13.917,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
 pub const CAVE_EARTH_BOTTOMEDGES: &[PieceDef] = &[
     PieceDef {
         file: "env/l1/terrain/cave_earth_bottomedges_0.rgba",
@@ -1989,6 +2010,27 @@ pub const CAVE_EARTH_BOTTOMEDGES: &[PieceDef] = &[
     },
     PieceDef {
         file: "env/l1/terrain/cave_earth_bottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -9.436,
+        width: 16.043,
+        height: 6.624,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CAVE_EARTH_BOTTOMEDGES_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/cave_earth_bottomedges_0_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -9.374,
+        width: 16.043,
+        height: 6.541,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/cave_earth_bottomedges_1_blood.rgba",
         offset_x: -8.022,
         offset_y: -9.436,
         width: 16.043,
@@ -2058,6 +2100,45 @@ pub const CAVE_EARTH_LEFTEDGESOPEN: &[PieceDef] = &[
     },
 ];
 
+pub const CAVE_EARTH_LEFTEDGES_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/cave_earth_leftedges_0_blood.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.539,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/cave_earth_leftedges_1_blood.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.524,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/cave_earth_leftedges_2_blood.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.512,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/cave_earth_leftedges_3_blood.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 9.285,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
 pub const CAVE_EARTH_RIGHTEDGES: &[PieceDef] = &[
     PieceDef {
         file: "env/l1/terrain/cave_earth_rightedges_0.rgba",
@@ -2112,6 +2193,45 @@ pub const CAVE_EARTH_RIGHTEDGESOPEN: &[PieceDef] = &[
         offset_x: 4.664,
         offset_y: -8.022,
         width: 3.358,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CAVE_EARTH_RIGHTEDGES_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/cave_earth_rightedges_0_blood.rgba",
+        offset_x: -0.195,
+        offset_y: -8.022,
+        width: 9.285,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/cave_earth_rightedges_1_blood.rgba",
+        offset_x: 0.579,
+        offset_y: -8.022,
+        width: 8.512,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/cave_earth_rightedges_2_blood.rgba",
+        offset_x: 0.567,
+        offset_y: -8.022,
+        width: 8.524,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/cave_earth_rightedges_3_blood.rgba",
+        offset_x: 0.551,
+        offset_y: -8.022,
+        width: 8.539,
         height: 16.043,
         parallax_x: 0.0,
         parallax_y: 0.0,
@@ -2396,6 +2516,84 @@ pub const CAVE_EARTH_TOPEDGESOPEN: &[PieceDef] = &[
     },
 ];
 
+pub const CAVE_EARTH_TOPEDGESOPEN_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/cave_earth_topedgesopen_0_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -0.195,
+        width: 16.043,
+        height: 9.285,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/cave_earth_topedgesopen_1_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.579,
+        width: 16.043,
+        height: 8.512,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/cave_earth_topedgesopen_2_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.567,
+        width: 16.043,
+        height: 8.524,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/cave_earth_topedgesopen_3_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.551,
+        width: 16.043,
+        height: 8.539,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CAVE_EARTH_TOPEDGES_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/cave_earth_topedges_0_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -0.195,
+        width: 16.043,
+        height: 9.285,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/cave_earth_topedges_1_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.579,
+        width: 16.043,
+        height: 8.512,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/cave_earth_topedges_2_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.567,
+        width: 16.043,
+        height: 8.524,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/cave_earth_topedges_3_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.551,
+        width: 16.043,
+        height: 8.539,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
 pub const CAVE_ROCK_BOTTOMDECORATIONS: &[PieceDef] = &[
     PieceDef {
         file: "env/l1/terrain/cave_rock_bottomdecorations_0.rgba",
@@ -2417,6 +2615,27 @@ pub const CAVE_ROCK_BOTTOMDECORATIONS: &[PieceDef] = &[
     },
 ];
 
+pub const CAVE_ROCK_BOTTOMDECORATIONS_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/cave_rock_bottomdecorations_0_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -17.474,
+        width: 16.043,
+        height: 13.881,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/cave_rock_bottomdecorations_1_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -17.492,
+        width: 16.043,
+        height: 13.917,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
 pub const CAVE_ROCK_BOTTOMEDGES: &[PieceDef] = &[
     PieceDef {
         file: "env/l1/terrain/cave_rock_bottomedges_0.rgba",
@@ -2429,6 +2648,27 @@ pub const CAVE_ROCK_BOTTOMEDGES: &[PieceDef] = &[
     },
     PieceDef {
         file: "env/l1/terrain/cave_rock_bottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -9.436,
+        width: 16.043,
+        height: 6.624,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CAVE_ROCK_BOTTOMEDGES_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/cave_rock_bottomedges_0_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -9.374,
+        width: 16.043,
+        height: 6.541,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/cave_rock_bottomedges_1_blood.rgba",
         offset_x: -8.022,
         offset_y: -9.436,
         width: 16.043,
@@ -2498,6 +2738,45 @@ pub const CAVE_ROCK_LEFTEDGESOPEN: &[PieceDef] = &[
     },
 ];
 
+pub const CAVE_ROCK_LEFTEDGES_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/cave_rock_leftedges_0_blood.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.539,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/cave_rock_leftedges_1_blood.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.524,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/cave_rock_leftedges_2_blood.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.512,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/cave_rock_leftedges_3_blood.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 9.285,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
 pub const CAVE_ROCK_RIGHTEDGES: &[PieceDef] = &[
     PieceDef {
         file: "env/l1/terrain/cave_rock_rightedges_0.rgba",
@@ -2552,6 +2831,45 @@ pub const CAVE_ROCK_RIGHTEDGESOPEN: &[PieceDef] = &[
         offset_x: 4.664,
         offset_y: -8.022,
         width: 3.358,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CAVE_ROCK_RIGHTEDGES_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/cave_rock_rightedges_0_blood.rgba",
+        offset_x: -0.195,
+        offset_y: -8.022,
+        width: 9.285,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/cave_rock_rightedges_1_blood.rgba",
+        offset_x: 0.579,
+        offset_y: -8.022,
+        width: 8.512,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/cave_rock_rightedges_2_blood.rgba",
+        offset_x: 0.567,
+        offset_y: -8.022,
+        width: 8.524,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/cave_rock_rightedges_3_blood.rgba",
+        offset_x: 0.551,
+        offset_y: -8.022,
+        width: 8.539,
         height: 16.043,
         parallax_x: 0.0,
         parallax_y: 0.0,
@@ -2831,6 +3149,263 @@ pub const CAVE_ROCK_TOPEDGESOPEN: &[PieceDef] = &[
         offset_y: -5.639,
         width: 16.043,
         height: 16.054,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CAVE_ROCK_TOPEDGESOPEN_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/cave_rock_topedgesopen_0_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -5.693,
+        width: 16.043,
+        height: 16.109,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/cave_rock_topedgesopen_1_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -5.941,
+        width: 16.043,
+        height: 16.356,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/cave_rock_topedgesopen_2_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -5.639,
+        width: 16.043,
+        height: 16.054,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/cave_rock_topedgesopen_3_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -5.639,
+        width: 16.043,
+        height: 16.054,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CAVE_ROCK_TOPEDGES_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/cave_rock_topedges_0_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -0.195,
+        width: 16.043,
+        height: 9.285,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/cave_rock_topedges_1_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.579,
+        width: 16.043,
+        height: 8.512,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/cave_rock_topedges_2_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.567,
+        width: 16.043,
+        height: 8.524,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/cave_rock_topedges_3_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.551,
+        width: 16.043,
+        height: 8.539,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BOTTOMDECORATIONS_BLOOD: &[PieceDef] = &[];
+
+pub const CITY_BOTTOMEDGES_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_bottomedges_0_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -9.374,
+        width: 16.043,
+        height: 6.541,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_bottomedges_1_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -9.436,
+        width: 16.043,
+        height: 6.624,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_LEFTEDGES_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_leftedges_0_blood.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.539,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_leftedges_1_blood.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.524,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_leftedges_2_blood.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.512,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_leftedges_3_blood.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 9.285,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_RIGHTEDGES_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_rightedges_0_blood.rgba",
+        offset_x: -0.195,
+        offset_y: -8.022,
+        width: 9.285,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_rightedges_1_blood.rgba",
+        offset_x: 0.579,
+        offset_y: -8.022,
+        width: 8.512,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_rightedges_2_blood.rgba",
+        offset_x: 0.567,
+        offset_y: -8.022,
+        width: 8.524,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_rightedges_3_blood.rgba",
+        offset_x: 0.551,
+        offset_y: -8.022,
+        width: 8.539,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_TOPEDGESOPEN_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_topedgesopen_0_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -5.693,
+        width: 16.043,
+        height: 16.109,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_topedgesopen_1_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -5.941,
+        width: 16.043,
+        height: 16.356,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_topedgesopen_2_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -5.639,
+        width: 16.043,
+        height: 16.054,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_topedgesopen_3_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -5.639,
+        width: 16.043,
+        height: 16.054,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_TOPEDGES_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_topedges_0_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -0.195,
+        width: 16.043,
+        height: 9.285,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_topedges_1_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.579,
+        width: 16.043,
+        height: 8.512,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_topedges_2_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.567,
+        width: 16.043,
+        height: 8.524,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_topedges_3_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.551,
+        width: 16.043,
+        height: 8.539,
         parallax_x: 0.0,
         parallax_y: 0.0,
     },
@@ -3397,6 +3972,27 @@ pub const EARTH_BOTTOMDECORATIONS: &[PieceDef] = &[
     },
 ];
 
+pub const EARTH_BOTTOMDECORATIONS_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/earth_bottomdecorations_0_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -17.474,
+        width: 16.043,
+        height: 13.881,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/earth_bottomdecorations_1_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -17.492,
+        width: 16.043,
+        height: 13.917,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
 pub const EARTH_BOTTOMEDGES: &[PieceDef] = &[
     PieceDef {
         file: "env/l1/terrain/earth_bottomedges_0.rgba",
@@ -3409,6 +4005,27 @@ pub const EARTH_BOTTOMEDGES: &[PieceDef] = &[
     },
     PieceDef {
         file: "env/l1/terrain/earth_bottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -9.436,
+        width: 16.043,
+        height: 6.624,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const EARTH_BOTTOMEDGES_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/earth_bottomedges_0_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -9.374,
+        width: 16.043,
+        height: 6.541,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/earth_bottomedges_1_blood.rgba",
         offset_x: -8.022,
         offset_y: -9.436,
         width: 16.043,
@@ -3478,6 +4095,45 @@ pub const EARTH_LEFTEDGESOPEN: &[PieceDef] = &[
     },
 ];
 
+pub const EARTH_LEFTEDGES_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/earth_leftedges_0_blood.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.539,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/earth_leftedges_1_blood.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.524,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/earth_leftedges_2_blood.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.512,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/earth_leftedges_3_blood.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 9.285,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
 pub const EARTH_RIGHTEDGES: &[PieceDef] = &[
     PieceDef {
         file: "env/l1/terrain/earth_rightedges_0.rgba",
@@ -3532,6 +4188,45 @@ pub const EARTH_RIGHTEDGESOPEN: &[PieceDef] = &[
         offset_x: 4.664,
         offset_y: -8.022,
         width: 3.358,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const EARTH_RIGHTEDGES_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/earth_rightedges_0_blood.rgba",
+        offset_x: -0.195,
+        offset_y: -8.022,
+        width: 9.285,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/earth_rightedges_1_blood.rgba",
+        offset_x: 0.579,
+        offset_y: -8.022,
+        width: 8.512,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/earth_rightedges_2_blood.rgba",
+        offset_x: 0.567,
+        offset_y: -8.022,
+        width: 8.524,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/earth_rightedges_3_blood.rgba",
+        offset_x: 0.551,
+        offset_y: -8.022,
+        width: 8.539,
         height: 16.043,
         parallax_x: 0.0,
         parallax_y: 0.0,
@@ -3816,6 +4511,443 @@ pub const EARTH_TOPEDGESOPEN: &[PieceDef] = &[
     },
 ];
 
+pub const EARTH_TOPEDGESOPEN_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/earth_topedgesopen_0_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -5.693,
+        width: 16.043,
+        height: 16.109,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/earth_topedgesopen_1_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -5.941,
+        width: 16.043,
+        height: 16.356,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/earth_topedgesopen_2_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -5.639,
+        width: 16.043,
+        height: 16.054,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/earth_topedgesopen_3_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -5.639,
+        width: 16.043,
+        height: 16.054,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const EARTH_TOPEDGES_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/earth_topedges_0_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -0.195,
+        width: 16.043,
+        height: 9.285,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/earth_topedges_1_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.579,
+        width: 16.043,
+        height: 8.512,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/earth_topedges_2_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.567,
+        width: 16.043,
+        height: 8.524,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/earth_topedges_3_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.551,
+        width: 16.043,
+        height: 8.539,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const FLESH_BOTTOMDECORATIONS_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/flesh_bottomdecorations_0_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -17.474,
+        width: 16.043,
+        height: 13.881,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_bottomdecorations_1_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -17.492,
+        width: 16.043,
+        height: 13.917,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const FLESH_BOTTOMEDGES_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/flesh_bottomedges_0_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -9.374,
+        width: 16.043,
+        height: 6.541,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_bottomedges_1_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -9.436,
+        width: 16.043,
+        height: 6.624,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const FLESH_LEFTEDGES_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/flesh_leftedges_0_blood.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.539,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_leftedges_1_blood.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.524,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_leftedges_2_blood.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.512,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_leftedges_3_blood.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 9.285,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const FLESH_RIGHTEDGES_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/flesh_rightedges_0_blood.rgba",
+        offset_x: -0.195,
+        offset_y: -8.022,
+        width: 9.285,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_rightedges_1_blood.rgba",
+        offset_x: 0.579,
+        offset_y: -8.022,
+        width: 8.512,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_rightedges_2_blood.rgba",
+        offset_x: 0.567,
+        offset_y: -8.022,
+        width: 8.524,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_rightedges_3_blood.rgba",
+        offset_x: 0.551,
+        offset_y: -8.022,
+        width: 8.539,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const FLESH_TOPEDGESOPEN_BLOOD: &[PieceDef] = &[];
+
+pub const FLESH_TOPEDGES_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/flesh_topedges_0_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -0.195,
+        width: 16.043,
+        height: 9.285,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_topedges_1_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.579,
+        width: 16.043,
+        height: 8.512,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_topedges_2_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.567,
+        width: 16.043,
+        height: 8.524,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_topedges_3_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.551,
+        width: 16.043,
+        height: 8.539,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const HELL_BOTTOMDECORATIONS_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/hell_bottomdecorations_0_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -17.474,
+        width: 16.043,
+        height: 13.881,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/hell_bottomdecorations_1_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -17.492,
+        width: 16.043,
+        height: 13.917,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const HELL_BOTTOMEDGES_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/hell_bottomedges_0_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -9.374,
+        width: 16.043,
+        height: 6.541,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/hell_bottomedges_1_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -9.436,
+        width: 16.043,
+        height: 6.624,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const HELL_LEFTEDGES_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/hell_leftedges_0_blood.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.539,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/hell_leftedges_1_blood.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.524,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/hell_leftedges_2_blood.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.512,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/hell_leftedges_3_blood.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 9.285,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const HELL_RIGHTEDGES_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/hell_rightedges_0_blood.rgba",
+        offset_x: -0.195,
+        offset_y: -8.022,
+        width: 9.285,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/hell_rightedges_1_blood.rgba",
+        offset_x: 0.579,
+        offset_y: -8.022,
+        width: 8.512,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/hell_rightedges_2_blood.rgba",
+        offset_x: 0.567,
+        offset_y: -8.022,
+        width: 8.524,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/hell_rightedges_3_blood.rgba",
+        offset_x: 0.551,
+        offset_y: -8.022,
+        width: 8.539,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const HELL_TOPEDGESOPEN_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/hell_topedgesopen_0_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -5.693,
+        width: 16.043,
+        height: 16.109,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/hell_topedgesopen_1_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -5.941,
+        width: 16.043,
+        height: 16.356,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/hell_topedgesopen_2_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -5.639,
+        width: 16.043,
+        height: 16.054,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/hell_topedgesopen_3_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -5.639,
+        width: 16.043,
+        height: 16.054,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const HELL_TOPEDGES_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/hell_topedges_0_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -0.195,
+        width: 16.043,
+        height: 9.285,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/hell_topedges_1_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.579,
+        width: 16.043,
+        height: 8.512,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/hell_topedges_2_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.567,
+        width: 16.043,
+        height: 8.524,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/hell_topedges_3_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.551,
+        width: 16.043,
+        height: 8.539,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
 pub const LADDER_TOP_ALONE: &[PieceDef] = &[PieceDef {
     file: "env/l1/terrain/ladder_top_alone.rgba",
     offset_x: -8.000,
@@ -3852,6 +4984,46 @@ pub const LADDER_TOP_RIGHT: &[PieceDef] = &[PieceDef {
     offset_y: -8.000,
     width: 16.000,
     height: 16.000,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SPRAY_BOTTOM_BLOOD: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/spray_bottom_blood.rgba",
+    offset_x: -8.000,
+    offset_y: -8.000,
+    width: 16.000,
+    height: 6.000,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SPRAY_LEFT_BLOOD: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/spray_left_blood.rgba",
+    offset_x: -8.000,
+    offset_y: -8.000,
+    width: 6.000,
+    height: 16.000,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SPRAY_RIGHT_BLOOD: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/spray_right_blood.rgba",
+    offset_x: 2.000,
+    offset_y: -8.000,
+    width: 6.000,
+    height: 16.000,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SPRAY_TOP_BLOOD: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/spray_top_blood.rgba",
+    offset_x: -8.000,
+    offset_y: 2.000,
+    width: 16.000,
+    height: 6.000,
     parallax_x: 0.0,
     parallax_y: 0.0,
 }];

@@ -32,6 +32,7 @@ SHEETS = {
     **{f"BloodSprayGush{n}": f"blood_gush_{n}" for n in (1, 2, 3)},
     **{f"BloodSprayGlob{n}": f"blood_glob_{n}" for n in (1, 2, 3)},
     **{f"BloodSplasSmall{n}": f"blood_splash_{n}" for n in (1, 2)},
+    "BloodSplat Decal 12X12": "blood_splat",
 }
 
 
@@ -52,6 +53,9 @@ def main() -> None:
     for obj in R.env.objects:
         if obj.type.name == "Texture2D" and obj.peek_name() in SHEETS:
             image = obj.read().image.convert("RGBA")
+            if obj.peek_name() == "BloodSplat Decal 12X12":
+                # `_Cutoff` of its material.
+                image.putalpha(image.getchannel("A").point(lambda a: a if a > 51 else 0))
             save_rgba(f"vfx/{SHEETS[obj.peek_name()]}.rgba", image)
         elif obj.type.name == "GameObject" and name(obj) in HOLDERS:
             holders[name(obj)] = [p for go, x, y, _ in walk(obj) if (p := part(go, x, y))]
