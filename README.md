@@ -103,10 +103,9 @@ make extract-all     # dump the full Texture2D/AudioClip/TextAsset catalog into 
 make decompile       # decompile Assembly-CSharp.dll into assets/local/decompiled/ (ilspycmd)
 make verify-level    # byte-for-byte check of Level1a against the original TextAsset
 make compare         # pixel-compare our Level1a start frame against the live original via MCP
-make check           # cargo fmt --check + clippy -D warnings + 1584 unit/e2e tests
+make check           # cargo fmt --check + clippy -D warnings + 1652 unit/e2e tests
 make build           # release build
 make run             # build release and launch ./target/release/broforce-rs
-make demo            # build release and launch the platformer-core showcase
 ```
 
 ## Workspace & `platformer-core`
@@ -118,8 +117,6 @@ The repository is a Cargo workspace: the game at the root and `crates/platformer
 - smooth-follow and room-snap cameras;
 - pickups, switches, locked doors, elevators, teleporters and triggers;
 - data-driven cutscenes and hot reload of maps, cutscenes and images.
-
-`make demo` runs **Titan Station**, an original two-room level with procedurally generated art and sound (`assets/demos/flashback/`). Move with `A`/`D`, climb and crouch with `W`/`S`, jump with `Space` (hold it to reach a ledge), roll with `X`, use with `E`, switch the camera with `C` and the map format with `M`. The `DEMO_*` automation and offscreen capture hooks are listed at the top of `crates/platformer-core/examples/flashback_demo.rs`.
 
 ## Why This 2D Platformer Core Shines
 

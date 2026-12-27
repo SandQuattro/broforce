@@ -5,7 +5,3 @@ edition = "2024"
 
 [dependencies]
 bevy = { workspace = true }
-
-[[example]]
-name = "flashback_demo"
-path = "examples/flashback_demo.rs"
