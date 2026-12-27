@@ -7,8 +7,8 @@ use bevy::prelude::*;
 use crate::assets::bro_defs;
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{
-    Checkpoint, DoodadSprites, EnemyBullet, HeroPlace, Mook, MookExtra, MookKind, PureEvil,
-    Z_DOODAD, Z_ENEMY, feet_of, fell_mook, frame_rect,
+    Checkpoint, DoodadSprites, EnemyBullet, HeroPlace, MOOK_CANOPY, Mook, MookExtra, MookKind,
+    PureEvil, Z_DOODAD, Z_ENEMY, canopy_sprite, feet_of, fell_mook, frame_rect,
 };
 use crate::flame_worm::enemy_step;
 use crate::gore;
@@ -447,15 +447,8 @@ pub fn drop_villager(
     let (first, people) = if is_city { (0, DENIZEN) } else { (MAN, 2) };
     let person = first + ((roll * people as f32) as usize).min(people - 1);
     let villager = spawn_villager(commands, sprites, person, feet, false);
-    let canopy = Sprite {
-        image: sprites.mook_parachute.clone(),
-        rect: Some(frame_rect(0, 0, CELL)),
-        custom_size: Some(Vec2::splat(CELL)),
-        ..default()
-    };
-    let chute = commands
-        .spawn((canopy, Transform::from_xyz(0.0, 20.0, -0.002)))
-        .id();
+    let at = Transform::from_xyz(0.0, MOOK_CANOPY - SPRITE_OFFSET_Y, -0.002);
+    let chute = commands.spawn((canopy_sprite(sprites), at)).id();
     commands
         .entity(villager)
         .add_child(chute)

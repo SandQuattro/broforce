@@ -45,6 +45,7 @@ use crate::lost_soul::{self, DeadSoul, LostSoul};
 use crate::melter;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::bros::flame_wall::HELL_FLAME;
+use crate::player::parachute::Parachute;
 use crate::player::rider::OnBack;
 use crate::player::{
     ActiveBroDef, BroUnlocks, Bullet, KNIFE, PendingBroSwitch, Player, PlayerIntro, PlayerLife,
@@ -424,6 +425,8 @@ pub struct Checkpoint {
     pub is_final: bool,
     /// `SuperCheckpoint`.
     pub is_super: bool,
+    /// `airDropExtraHeight` of an unseen checkpoint (`airDropCheckPoint`).
+    pub drop: Option<f32>,
     pub activated: bool,
     pub rise: f32,
     pub anim_time: f32,
@@ -1346,6 +1349,7 @@ pub fn spawn_doodads(
             3 | TOWER => {
                 spawn_checkpoint(commands, terrain, d.dtype == TOWER, pos, is_guarded(d));
             }
+            75 => spawn_air_drop(commands, d.variation, pos),
             4 => spawn_pure_evil(commands, sprites, pos, ground_top_at(grid, pos)),
             5 => {
                 // Variations 6 & 22 (`MookArmouredGuy` / `mechBrown`) spawn as
@@ -1545,14 +1549,9 @@ pub fn spawn_parachuted_cage(
     let Some(cage) = spawn_cage(commands, sprites, terrain, pos) else {
         return;
     };
-    let sprite = Sprite {
-        image: sprites.mook_parachute.clone(),
-        rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
-        custom_size: Some(Vec2::splat(32.0)),
-        ..default()
-    };
     let at = Transform::from_translation(CANOPY.extend(-0.002));
-    let canopy = commands.spawn((sprite, at, CageCanopy)).id();
+    let canopy = commands.spawn((canopy_sprite(sprites), at, CageCanopy));
+    let canopy = canopy.id();
     // It hangs in the air: it falls at once.
     let falls = |mut cage: EntityWorldMut| {
         if let Some(mut cage) = cage.get_mut::<Cage>() {
@@ -1657,6 +1656,7 @@ fn spawn_checkpoint(
             cell: pos,
             is_final,
             is_super,
+            drop: None,
             activated: false,
             rise: 0.0,
             anim_time: 0.0,
@@ -1664,6 +1664,22 @@ fn spawn_checkpoint(
         },
         Transform::from_xyz(pos.x, pos.y, Z_DOODAD),
     ));
+}
+
+/// `checkPointAirdropHighPrefab` and `checkPointAirdropLowPrefab`: nothing of them is
+/// seen (`invisibleCheckPoint`).
+fn spawn_air_drop(commands: &mut Commands, variation: i32, pos: Vec2) {
+    let checkpoint = Checkpoint {
+        cell: pos,
+        is_final: false,
+        is_super: false,
+        drop: Some(if variation == 0 { 128.0 } else { 16.0 }),
+        activated: false,
+        rise: 0.0,
+        anim_time: 0.0,
+        flag: Entity::PLACEHOLDER,
+    };
+    commands.spawn((checkpoint, Transform::from_xyz(pos.x, pos.y, Z_DOODAD)));
 }
 
 fn spawn_saveme_bubble(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2) -> Entity {
@@ -1894,6 +1910,9 @@ pub fn spawn_mook_entity(
     )
 }
 
+/// The middle of the canopy over the feet of an enemy or a villager.
+pub(crate) const MOOK_CANOPY: f32 = 17.7;
+
 /// The canopy over an enemy.
 pub(crate) fn spawn_parachute(
     commands: &mut Commands,
@@ -1901,15 +1920,19 @@ pub(crate) fn spawn_parachute(
     owner: Entity,
     at: &Transform,
 ) -> Entity {
-    let sprite = Sprite {
+    let over = Vec3::new(0.0, MOOK_CANOPY - SPRITE_OFFSET_Y, -0.002);
+    let at = Transform::from_translation(at.translation + over);
+    let canopy = (canopy_sprite(sprites), at, MookParachute { owner });
+    commands.spawn(canopy).id()
+}
+
+pub(crate) fn canopy_sprite(sprites: &DoodadSprites) -> Sprite {
+    Sprite {
         image: sprites.mook_parachute.clone(),
         rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
         custom_size: Some(Vec2::splat(32.0)),
         ..default()
-    };
-    let at = Transform::from_translation(at.translation + Vec3::new(0.0, 20.0, -0.002));
-    let canopy = (sprite, at, MookParachute { owner });
-    commands.spawn(canopy).id()
+    }
 }
 
 /// Spawns a Mook with an explicit initial velocity (used by `TankMookLauncher`).
@@ -2060,6 +2083,7 @@ pub fn update_checkpoints(
             &Transform,
             Option<&PlayerIntro>,
             Option<&PlayerLife>,
+            &mut Parachute,
         ),
         (With<Player>, Without<Checkpoint>),
     >,
@@ -2069,7 +2093,7 @@ pub fn update_checkpoints(
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;
     }
-    let Ok((mut player, player_tf, intro, life)) = player_q.single_mut() else {
+    let Ok((mut player, player_tf, intro, life, mut chute)) = player_q.single_mut() else {
         return;
     };
     // `CheckForCheckPoints`: a body reaches a checkpoint as well. It has paid with its
@@ -2091,7 +2115,6 @@ pub fn update_checkpoints(
         if cp.activated {
             cp.rise = (cp.rise + FLAG_RAISE_SPEED * dt).min(FLAG_RAISE);
             cp.anim_time += dt;
-            continue;
         }
         // `CheckPoint.IsBlockedByUnit`: by the Satan next to it.
         let is_held = cp.is_final
@@ -2102,9 +2125,13 @@ pub fn update_checkpoints(
         if !is_there || is_held || !(is_near(feet) || shadow.is_some_and(is_near)) {
             continue;
         }
-        cp.activated = true;
-        // `SetCheckPoint` and `GetCheckPointOffset`.
+        // `SetCheckPoint` and `GetCheckPointOffset`, for one that he has reached before
+        // as well.
         player.spawn = cp.cell + Vec2::new(8.0, 16.0);
+        chute.drop = cp.drop;
+        if std::mem::replace(&mut cp.activated, true) {
+            continue;
+        }
         if let Some(brotality) = brotality.as_deref_mut() {
             let stats = stats.as_deref().copied().unwrap_or_default();
             brotality.reach_checkpoint(cp.is_super, stats);
@@ -2123,7 +2150,9 @@ pub fn update_checkpoints(
             Sfx::Checkpoint
         };
         emit_sfx(&mut sfx, sound);
-        emit_sfx(&mut sfx, Sfx::Cheer);
+        if cp.drop.is_none() {
+            emit_sfx(&mut sfx, Sfx::Cheer);
+        }
         if cp.is_final && grid.as_deref().is_some_and(|grid| grid.is_hell) {
             spawn_exit_portal(&mut commands, cp.cell);
         } else if cp.is_final
@@ -4597,7 +4626,7 @@ pub fn update_mooks(
                 ex.fall_start_y = moved.y;
             } else if let Ok((_, _, mut ptf)) = para_q.get_mut(para) {
                 ptf.translation.x = moved.x;
-                ptf.translation.y = moved.y + SPRITE_OFFSET_Y + 20.0;
+                ptf.translation.y = moved.y + MOOK_CANOPY;
             }
         }
 
@@ -5569,6 +5598,7 @@ pub fn update_enemy_bullets(
         &mut Transform,
         Option<&PlayerIntro>,
         Option<&mut crate::player::PlayerLife>,
+        &mut Parachute,
     )>,
     mut tanks: Query<
         (
@@ -5627,7 +5657,7 @@ pub fn update_enemy_bullets(
             if !boarded
                 && piloted_tank.is_none()
                 && !buff_invuln
-                && let Ok((mut player, mut player_tf, intro, life)) = player_q.single_mut()
+                && let Ok((mut player, mut player_tf, intro, life, _)) = player_q.single_mut()
                 && !intro.is_some_and(|i| i.pending)
                 && !life.as_deref().is_some_and(|l| l.dead)
             {
@@ -5684,7 +5714,7 @@ pub fn update_enemy_bullets(
         if !hit
             && !boarded
             && piloted_tank.is_none()
-            && let Ok((mut player, mut player_tf, intro, life)) = player_q.single_mut()
+            && let Ok((mut player, mut player_tf, intro, life, mut chute)) = player_q.single_mut()
             && !intro.is_some_and(|i| i.pending)
             && !life.as_deref().is_some_and(|l| l.dead)
         {
@@ -5714,6 +5744,8 @@ pub fn update_enemy_bullets(
                     reset_to_spawn(&mut player, &mut player_tf);
                 }
                 hit = true;
+            } else {
+                hit = chute.takes_shot(feet, &samples, life.map(Mut::into_inner));
             }
         }
         let mut end = next;
@@ -5743,9 +5775,9 @@ pub fn update_enemy_bullets(
         for boom in booms.read() {
             if !boarded
                 && piloted_tank.is_none()
-                && let Ok((mut player, player_tf, intro, life)) = player_q.single_mut()
+                && let Ok((mut player, player_tf, intro, life, mut chute)) = player_q.single_mut()
                 && !intro.is_some_and(|i| i.pending)
-                && !life.is_some_and(|l| l.dead)
+                && !life.as_deref().is_some_and(|l| l.dead)
             {
                 let feet = feet_of(&player_tf, SPRITE_OFFSET_Y);
                 let center = feet + Vec2::new(0.0, 9.5);
@@ -5758,6 +5790,7 @@ pub fn update_enemy_bullets(
                     player.vel.x = (player.vel.x + kx).clamp(-280.0, 280.0);
                     player.vel.y = (player.vel.y + ky).clamp(-400.0, 340.0);
                     player.grounded = false;
+                    chute.knock(ky, life.map(Mut::into_inner));
                 }
             }
         }
@@ -9838,6 +9871,39 @@ mod tests {
             h_y < 40.0,
             "Hobro fell down to the lower floor with the cage (y={h_y})"
         );
+    }
+
+    /// `ZMook.prefab`: `Parachute` at 1.7 px, and the picture is 32 px high.
+    #[test]
+    fn a_canopy_hangs_at_the_shoulders_of_an_enemy() {
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(TerrainGrid {
+            width: 12,
+            height: 14,
+            cells: vec![vec![0; 12]; 14],
+            back: vec![vec![0; 12]; 14],
+            ..default()
+        });
+        app.add_systems(Update, update_mooks);
+        let sprites = DoodadSprites::default();
+        app.insert_resource(sprites.clone());
+        let feet = Vec2::new(64.0, 112.0);
+        let world = app.world_mut();
+        let commands = &mut world.commands();
+        let mook = spawn_mook_entity(commands, &sprites, feet, MookKind::Regular, true, false);
+        world.flush();
+        for _ in 0..5 {
+            let world = app.world_mut();
+            let mut canopies = world.query_filtered::<&Transform, With<MookParachute>>();
+            let canopy = canopies.single(world).unwrap().translation;
+            let body = world.get::<Transform>(mook).unwrap().translation;
+            let over = canopy.y - (body.y - SPRITE_OFFSET_Y);
+            assert!((over - 17.7).abs() < 0.01, "{over}");
+            let mut time = world.resource_mut::<Time>();
+            time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
+            app.update();
+        }
     }
 
     #[test]

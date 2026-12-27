@@ -16,6 +16,7 @@ use crate::doodads::{DoodadSprites, Mook, MookExtra, MookKind, Z_ENEMY, feet_of}
 use crate::flame_worm::{enemy_step, strike_all};
 use crate::hanging::chance;
 use crate::player::bros::damage_ground;
+use crate::player::parachute::Parachute;
 use crate::player::{EnemyExplosion, Player, PlayerFeedback, PlayerLife, SPRITE_OFFSET_Y};
 use crate::terrain::TerrainGrid;
 use crate::vehicles::Engine;
@@ -198,7 +199,12 @@ pub fn grow_fields(
     mut fb: PlayerFeedback,
     mut enemy_booms: Option<ResMut<Messages<EnemyExplosion>>>,
     sprites: Option<Res<DoodadSprites>>,
-    mut heroes: Query<(&Transform, &mut Player, Option<&PlayerLife>)>,
+    mut heroes: Query<(
+        &Transform,
+        &mut Player,
+        &mut Parachute,
+        Option<&mut PlayerLife>,
+    )>,
     mut mooks: Query<(Entity, &mut Mook, &mut MookExtra, &Transform)>,
     mut fields: Query<(Entity, &mut ForceField, &Transform)>,
 ) {
@@ -248,12 +254,15 @@ pub fn grow_fields(
         let digs = (59.0 * field.scale + 6.0) * 0.5;
         damage_ground(&mut grid, &mut fb, at, digs, DIG_DAMAGE);
         let hero = heroes.single_mut().ok();
-        let hero = hero.filter(|(.., life)| !life.is_some_and(|life| life.dead));
-        let hero = hero.map(|(tf, player, _)| (feet_of(tf, SPRITE_OFFSET_Y), player));
+        let hero = hero.filter(|(.., life)| !life.as_deref().is_some_and(|life| life.dead));
+        let hero = hero.map(|(tf, player, chute, life)| {
+            let feet = feet_of(tf, SPRITE_OFFSET_Y);
+            (feet, player, chute, life)
+        });
         // `Map.ExplodeUnits`.
         let middle = |kind: MookKind, feet: Vec2| feet + Vec2::new(0.0, kind.unit_size().y * 0.5);
         if field.age <= PUSH_TIME && !field.is_broken() {
-            let Some((feet, mut player)) = hero else {
+            let Some((feet, mut player, mut chute, life)) = hero else {
                 continue;
             };
             let way = middle(MookKind::Regular, feet) - at;
@@ -262,7 +271,9 @@ pub fn grow_fields(
                 if let Some(buffs) = fb.buffs.as_deref_mut() {
                     buffs.blast_x = (buffs.blast_x + force.x * 0.5).clamp(-200.0, 200.0);
                 }
-                player.vel.y = (player.vel.y + force.y + 80.0).min(300.0);
+                let up = force.y + 80.0;
+                player.vel.y = (player.vel.y + up).min(300.0);
+                chute.knock(up, life.map(Mut::into_inner));
             }
         } else if field.life > FADE_TIME {
             let reach = 30.0 * field.scale + 5.0;
@@ -272,7 +283,7 @@ pub fn grow_fields(
                 &mut enemy_booms,
                 sprites.as_deref(),
                 &mut mooks,
-                hero.map(|(feet, _)| feet),
+                hero.map(|(feet, ..)| feet),
                 (DAMAGE, Vec2::new(0.0, 50.0)),
                 |kind, feet| middle(kind, feet).distance(at) < reach,
             );
