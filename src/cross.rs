@@ -1,6 +1,7 @@
 //! `Torture cross X`: a captive of Hell and the seagulls on his cross.
 
 use bevy::ecs::message::MessageCursor;
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
@@ -8,7 +9,7 @@ use crate::doodads::{DoodadSprites, EnemyBullet, Z_DOODAD};
 use crate::flame_worm::enemy_step;
 use crate::hanging::{cell_of, chance};
 use crate::parallax::TILE;
-use crate::player::{Bullet, Explosion, PlayerFeedback, StrikeBox};
+use crate::player::{AcidExplosion, Bullet, Explosion, PlayerFeedback, StrikeBox};
 use crate::terrain::{TerrainGrid, Z_BACKWALL};
 use crate::vfx::{Breakable, VfxEvent, emit_vfx};
 use crate::villagers::{Captive, crucify};
@@ -243,14 +244,58 @@ impl Gull {
     }
 }
 
+/// Something loud (`Map.DisturbWildLife`).
+pub struct Noise {
+    pub at: Vec2,
+    pub range: f32,
+    pub is_blast: bool,
+}
+
+/// The shots and the blasts since the last frame.
+#[derive(SystemParam)]
+#[allow(clippy::type_complexity)]
+pub struct Noises<'w, 's> {
+    heard: Local<'s, (MessageCursor<Explosion>, MessageCursor<AcidExplosion>)>,
+    acid: Option<Res<'w, Messages<AcidExplosion>>>,
+    shots: Query<
+        'w,
+        's,
+        (&'static Transform, Has<EnemyBullet>),
+        Or<(Added<Bullet>, Added<EnemyBullet>)>,
+    >,
+}
+
+impl Noises<'_, '_> {
+    pub fn listen(&mut self, booms: Option<&Messages<Explosion>>) -> Vec<Noise> {
+        let shots = self.shots.iter().map(|(tf, is_enemy)| Noise {
+            at: tf.translation.truncate(),
+            range: if is_enemy { 40.0 } else { 80.0 },
+            is_blast: false,
+        });
+        let mut noises: Vec<Noise> = shots.collect();
+        let blast = |blast: &Explosion| Noise {
+            at: blast.pos,
+            range: 120.0,
+            is_blast: true,
+        };
+        let (plain, acid) = &mut *self.heard;
+        if let Some(booms) = booms {
+            noises.extend(plain.read(booms).map(blast));
+        }
+        if let Some(booms) = self.acid.as_deref() {
+            noises.extend(acid.read(booms).map(|acid| blast(&acid.blast)));
+        }
+        noises
+    }
+}
+
 /// `Map.DisturbWildLife` and `Map.HurtWildLife`.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn fly_gulls(
     mut commands: Commands,
     time: Res<Time>,
     mut fb: PlayerFeedback,
-    mut seen: Local<MessageCursor<Explosion>>,
-    shots: Query<(&Transform, Has<EnemyBullet>), Or<(Added<Bullet>, Added<EnemyBullet>)>>,
+    mut noises: Noises,
     in_air: Query<(&Transform, Has<StrikeBox>), Or<(With<Bullet>, With<EnemyBullet>)>>,
     crosses: Query<&Cross>,
     mut gulls: Query<
@@ -266,18 +311,17 @@ pub fn fly_gulls(
     let Some(dt) = enemy_step(&fb, &time).filter(|_| !gulls.is_empty()) else {
         return;
     };
-    let shots = shots.iter().map(|(tf, is_enemy)| {
-        let range = if is_enemy { 40.0 } else { 80.0 };
-        (tf.translation.truncate(), range)
-    });
-    let blasts = fb.booms.as_deref().map(|booms| seen.read(booms));
-    let blasts = blasts.into_iter().flatten().map(|blast| (blast.pos, 120.0));
     let falling = crosses.iter().filter(|cross| cross.shakes.is_some());
-    let falling = falling.map(|cross| (cross.at, 60.0));
-    let noises: Vec<(Vec2, f32)> = shots.chain(blasts).chain(falling).collect();
+    let falling = falling.map(|cross| Noise {
+        at: cross.at,
+        range: 60.0,
+        is_blast: false,
+    });
+    let mut noises = noises.listen(fb.booms.as_deref());
+    noises.extend(falling);
     for (entity, mut gull, mut tf, mut sprite) in &mut gulls {
         let at = gull.at;
-        let hears = |(pos, range): &(Vec2, f32)| (at - pos).abs().cmple(HEARS * *range).all();
+        let hears = |noise: &Noise| (at - noise.at).abs().cmple(HEARS * noise.range).all();
         if gull.flight.is_none() && noises.iter().any(hears) {
             gull.take_off();
             tf.translation.z += Z_GULL_IN_AIR - Z_GULL;

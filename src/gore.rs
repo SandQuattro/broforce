@@ -4,8 +4,9 @@
 use bevy::prelude::*;
 
 use crate::assets::gib_prefabs::{
-    BEEHIVE_GIBS, BIG_HEAD, CROSS_GIBS, FACE_HUGGER_GIBS, GRENADIER_HEAD, GibPart, HEAVY_GIBS,
-    MEGA_DOG_GIBS, SAW_BLADE_GIBS, SOLDIER_GIBS, SOLDIER_HEAD, WORM_HEAD_GIBS, XENOMORPH_GIBS,
+    BEEHIVE_GIBS, BIG_HEAD, CROSS_GIBS, EGG_GIBS, FACE_HUGGER_GIBS, GRENADIER_HEAD, GibPart,
+    HEAVY_GIBS, MEGA_DOG_GIBS, OPEN_EGG_GIBS, OPEN_EGG_LEFT_GIBS, OPEN_EGG_RIGHT_GIBS,
+    SAW_BLADE_GIBS, SOLDIER_GIBS, SOLDIER_HEAD, WORM_HEAD_GIBS, XENOMORPH_GIBS,
 };
 use crate::audio::{Sfx, emit_sfx};
 use crate::beheading::Victim;
@@ -389,7 +390,7 @@ impl Butcher<'_, '_, '_> {
     /// `Doodad.DropGibs`.
     fn shatter(
         &mut self,
-        sheet: &Handle<Image>,
+        (sheet, kind): (&Handle<Image>, MookKind),
         parts: &'static [GibPart],
         at: Vec2,
         force: Vec2,
@@ -399,14 +400,7 @@ impl Butcher<'_, '_, '_> {
             let place = Vec2::from(part.sprite.at);
             let strength = 0.8 + 0.4 * Vec2::new(self.unit(), self.unit());
             let vel = place / 16.0 * force * strength + vel;
-            self.throw_part(
-                sheet,
-                MookKind::Regular,
-                part,
-                (at + place, 0.0),
-                vel,
-                false,
-            );
+            self.throw_part(sheet, kind, part, (at + place, 0.0), vel, false);
         }
     }
 
@@ -495,7 +489,7 @@ pub fn spawn_gore(
             }
             VfxEvent::Head { kind, feet, vel } => {
                 butcher.shatter(
-                    bodies.body(kind),
+                    (bodies.body(kind), MookKind::Regular),
                     kind.head(),
                     feet,
                     Vec2::splat(100.0),
@@ -523,8 +517,16 @@ pub fn spawn_gore(
                     Breakable::SawBlade => (&bodies.saw_blade_broken, &SAW_BLADE_GIBS),
                     Breakable::Beehive => (&bodies.beehive, &BEEHIVE_GIBS),
                     Breakable::Cross => (&bodies.torture_devices, &CROSS_GIBS),
+                    Breakable::Egg => (&bodies.egg, &EGG_GIBS),
+                    Breakable::OpenEgg(1) => (&bodies.egg, &OPEN_EGG_LEFT_GIBS),
+                    Breakable::OpenEgg(-1) => (&bodies.egg, &OPEN_EGG_RIGHT_GIBS),
+                    Breakable::OpenEgg(_) => (&bodies.egg, &OPEN_EGG_GIBS),
                 };
-                butcher.shatter(sheet, parts, pos, force, vel);
+                let kind = match doodad {
+                    Breakable::Egg | Breakable::OpenEgg(_) => MookKind::AlienFaceHugger,
+                    _ => MookKind::Regular,
+                };
+                butcher.shatter((sheet, kind), parts, pos, force, vel);
             }
             VfxEvent::WormHead { pos, angle } => {
                 butcher.behead(&bodies.bone_worm_head, pos, angle);

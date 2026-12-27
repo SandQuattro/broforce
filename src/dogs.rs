@@ -37,6 +37,7 @@ const EGG_HALF: Vec2 = Vec2::splat(2.0);
 const DRIP_TIME: f32 = 0.05;
 const GROW_FRAME_TIME: f32 = 0.0667;
 const GROW_FRAMES: usize = 9;
+const CHEST_FRAMES: usize = 8;
 /// `AddAction(EnemyActionType.Wait, 1f)`.
 const GROW_TIME: f32 = 1.0;
 const HOWL_FRAME_TIME: f32 = 0.077;
@@ -119,11 +120,20 @@ pub struct Feast {
 }
 
 /// He grows out of an egg (`growingFrames`), or howls as a new mega dog
-/// (`isHowling`).
+/// (`isHowling`). An [`MookKind::AlienXenomorph`] grows out of a chest.
 #[derive(Component)]
 pub struct Growing {
     age: f32,
     end: f32,
+}
+
+impl Growing {
+    pub fn up() -> Self {
+        Self {
+            age: 0.0,
+            end: GROW_TIME,
+        }
+    }
 }
 
 /// An egg in flight.
@@ -405,13 +415,9 @@ pub fn update_hell_dog_eggs(
             commands.entity(entity).try_despawn();
             let kind = MookKind::HellDog;
             let child = spawn_mook_entity(&mut commands, &sprites, feet, kind, false, false);
-            let growing = Growing {
-                age: 0.0,
-                end: GROW_TIME,
-            };
             commands
                 .entity(child)
-                .insert((CorpseEater::new(LITTER_FROM_EGG), growing));
+                .insert((CorpseEater::new(LITTER_FROM_EGG), Growing::up()));
             continue;
         }
         if floor {
@@ -453,14 +459,20 @@ pub fn grow_dogs(
         settle(&grid, &mut mook, &mut tf, ex.kind.frame_dims().2, dt);
         let age = growing.age;
         growing.age += dt;
-        sprite.rect = Some(if ex.kind == MookKind::MegaDog {
+        let grown = (age / GROW_FRAME_TIME) as usize;
+        sprite.rect = Some(if ex.kind == MookKind::AlienXenomorph {
+            match grown {
+                frame @ 0..CHEST_FRAMES => frame_rect(16 + frame, 4, 48.0),
+                _ => frame_rect(0, 0, 48.0),
+            }
+        } else if ex.kind == MookKind::MegaDog {
             let step = |age: f32| (age / HOWL_FRAME_TIME) as usize;
             if step(age) < 12 && step(growing.age) >= 12 {
                 emit_sfx(&mut sfx, Sfx::DogHowl);
             }
             howl_cell(step(age))
         } else {
-            match (age / GROW_FRAME_TIME) as usize {
+            match grown {
                 frame @ 0..GROW_FRAMES => frame_rect(frame, 9, 32.0),
                 _ => frame_rect(0, 0, 32.0),
             }

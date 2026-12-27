@@ -491,7 +491,6 @@ fn heavy_enemies_cannot_be_thrown() {
         (UndeadBomber, true),
         (Warlock, true),
         (AlienFaceHugger, true),
-        (AlienMelter, true),
         (AlienMosquito, true),
         (BigGuy, false),
         (HellBoomer, false),
@@ -590,7 +589,6 @@ fn a_thrown_enemy_lands_as_his_kind_does() {
         (Dog, false),
         (MegaDog, false),
         (HellDog, false),
-        (AlienMelter, false),
         (AlienMosquito, false),
         (AlienFaceHugger, false),
     ] {
@@ -612,11 +610,7 @@ fn a_thrown_enemy_lands_as_his_kind_does() {
 #[test]
 fn the_aliens_tumble_with_cells_of_their_own() {
     use MookKind::*;
-    for (kind, row, cols) in [
-        (Regular, 5, 9..19),
-        (AlienMelter, 2, 20..32),
-        (AlienMosquito, 6, 10..23),
-    ] {
+    for (kind, row, cols) in [(Regular, 5, 9..19), (AlienMosquito, 6, 10..23)] {
         let (mut app, mook) = thrown(kind, 99);
         let mut tumbled = vec![];
         for _ in 0..60 {

@@ -244,10 +244,17 @@ pub struct EnemyExplosion {
 #[derive(Message, Clone, Copy, Debug)]
 pub struct NoisyExplosion(pub Explosion);
 
-/// A blast that covers the units in acid. Its middle for them is
-/// [`crate::acid::LIFT`] over that for the ground.
+/// A blast that covers the units in acid.
 #[derive(Message, Clone, Copy, Debug)]
-pub struct AcidExplosion(pub Explosion);
+pub struct AcidExplosion {
+    pub blast: Explosion,
+    /// How far and how hard it throws the others.
+    pub knock: (f32, f32),
+    /// How near the heroes must be.
+    pub heroes: f32,
+    /// Its middle for the ground, and how far it digs.
+    pub ground: (Vec2, f32),
+}
 
 /// Handles 2nd-press triggers BEFORE `update_player` spends ammo:
 /// - MacBrover (5): detonate active Turkey decoy immediately.
@@ -2077,6 +2084,7 @@ pub fn update_barrel_explosions(
     mut booms: MessageWriter<Explosion>,
     mut enemy_booms: Option<ResMut<Messages<EnemyExplosion>>>,
     mut acid_blasts: Option<ResMut<Messages<AcidExplosion>>>,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut shake: Option<ResMut<CameraShake>>,
     barrels: Query<(Entity, &BarrelExplosion, &Transform)>,
@@ -2090,6 +2098,41 @@ pub fn update_barrel_explosions(
         emit_vfx(&mut vfx, VfxEvent::DistortionRing { pos });
         let is_oil = barrel.variant == 1;
         let is_acid = barrel.variant == 3;
+        if barrel.variant == crate::eggs::BLAST {
+            // `AlienEggExplosive.Explode`.
+            if let Some(blasts) = acid_blasts.as_deref_mut() {
+                blasts.write(AcidExplosion {
+                    blast: Explosion {
+                        pos: pos - Vec2::new(0.0, 6.0),
+                        radius: 32.0,
+                        damage: 12,
+                    },
+                    knock: (44.8, 200.0),
+                    heroes: 32.0,
+                    // The eight blocks around.
+                    ground: (pos, 23.0),
+                });
+            }
+            emit_vfx(&mut vfx, VfxEvent::Explosion { pos, radius: 32.0 });
+            commands.spawn(SlimeSpill::new(48.0, 15).at(pos));
+            let drops = VfxEvent::Dots {
+                color: SLIME,
+                pos: pos + Vec2::new(0.0, 6.0),
+                spread: Vec2::ONE,
+                force: 400.0,
+                vel: Vec2::new(0.0, 250.0),
+                count: 250,
+            };
+            emit_vfx(&mut vfx, drops);
+            emit_vfx(&mut vfx, VfxEvent::BarrelSparks { pos });
+            let (count, speed) = (3, 315.0);
+            emit_vfx(&mut vfx, VfxEvent::Plumes { pos, count, speed });
+            if let Some(shake) = shake.as_deref_mut() {
+                shake.add(1.0);
+            }
+            emit_sfx(&mut sfx, Sfx::EggDeath);
+            continue;
+        }
         let radius = if is_oil || is_acid { 44.0 } else { 50.0 };
         let blast = Explosion {
             pos,
@@ -2099,8 +2142,22 @@ pub fn update_barrel_explosions(
         if is_acid {
             // `BarrelAcidBlock.Explode`.
             if let Some(blasts) = acid_blasts.as_deref_mut() {
-                blasts.write(AcidExplosion(blast));
+                blasts.write(AcidExplosion {
+                    blast: Explosion {
+                        pos: pos + Vec2::new(0.0, 8.0),
+                        ..blast
+                    },
+                    knock: (radius * 1.2, 200.0),
+                    heroes: radius,
+                    ground: (pos, radius),
+                });
             }
+            let flash = VfxEvent::Explosion {
+                pos: pos + Vec2::new(0.0, 8.0),
+                radius: 12.0,
+            };
+            emit_vfx(&mut vfx, flash);
+            emit_sfx(&mut sfx, Sfx::Explosion);
             commands.spawn(SlimeSpill::new(radius + 24.0, 1).at(pos));
             let drops = VfxEvent::Dots {
                 color: SLIME,

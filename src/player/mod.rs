@@ -113,6 +113,7 @@ pub struct TimeSlow {
 }
 
 pub mod bros;
+pub mod flex;
 mod movement;
 pub mod rider;
 mod specials;
@@ -198,6 +199,8 @@ pub struct ActiveSpecialBuffs {
     pub acrobatics: movement::Acrobatics,
     pub sprint: movement::Sprint,
     pub rider: rider::Rider,
+    pub hug: crate::face_hugger::Hug,
+    pub flex: flex::Flex,
     pub metal_timer: f32,
     pub rampage_timer: f32,
     pub rampage_tick: f32,
@@ -500,6 +503,8 @@ impl ActiveSpecialBuffs {
     pub fn clear_modes(&mut self) {
         self.sprint = Default::default();
         self.rider = Default::default();
+        self.hug = Default::default();
+        self.flex = Default::default();
         self.metal_timer = 0.0;
         self.rampage_timer = 0.0;
         self.rampage_tick = 0.0;
@@ -1236,6 +1241,15 @@ pub fn update_player_life(
         )
     };
     if !dead {
+        return;
+    }
+    // Nothing shields him from the abyss.
+    if !hit_applied
+        && feet_y >= -TILE * 3.0
+        && let Some(b) = buffs.as_deref_mut()
+        && let Ok((mut life, ..)) = set.p2().single_mut()
+        && b.hug.shields(&mut life)
+    {
         return;
     }
     // `SnakeBroskin.Damage`: lethal hit while a HologramDecoy is active cancels

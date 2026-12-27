@@ -152,8 +152,30 @@ pub struct Alerted {
 #[derive(Component)]
 pub struct Vomit {
     pub vel: Vec2,
+    /// `slimeGroundDamage`.
+    cover: i32,
     age: f32,
     trail: f32,
+}
+
+impl Vomit {
+    /// `Slime Drop` of an egg.
+    pub fn drip(commands: &mut Commands, sprites: Option<&DoodadSprites>, at: Vec2) {
+        let drop = Vomit {
+            vel: Vec2::ZERO,
+            cover: 5,
+            age: 0.0,
+            trail: 0.0,
+        };
+        let image = sprites.map(|s| s.slime_drop.clone()).unwrap_or_default();
+        let sprite = Sprite {
+            image,
+            rect: Some(frame_rect(0, 0, TILE)),
+            ..default()
+        };
+        let tf = Transform::from_translation(at.extend(Z_ENEMY_BULLET));
+        commands.spawn((drop, sprite, tf));
+    }
 }
 
 /// The body of a boomer, which bursts.
@@ -426,6 +448,7 @@ pub fn vomit_at_hero(
             commands.spawn((
                 Vomit {
                     vel: Vec2::new(side * (15.0 * n + 65.0), 30.0 + 3.0 * n),
+                    cover: COVER_DAMAGE,
                     age: 0.0,
                     trail: 0.0,
                 },
@@ -549,7 +572,7 @@ pub fn fly_vomit(
             commands.entity(entity).try_despawn();
             emit_sfx(&mut sfx, Sfx::VomitSplat);
             let at = ground.map_or(from, |(col, row, at)| ring_at_wall(from, at, (col, row)));
-            burst_drop(&mut commands, vfx.as_deref_mut(), at, COVER_DAMAGE);
+            burst_drop(&mut commands, vfx.as_deref_mut(), at, vomit.cover);
             continue;
         }
         vomit.trail += from.distance(to);

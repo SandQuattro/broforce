@@ -244,6 +244,7 @@ pub fn update_player(
             });
         }
         if let Some(b) = fb.buffs.as_deref_mut()
+            && b.hug.hugger.is_none()
             && b.sprint.steer(&player, &input, b.seth_brondle.hanging, t)
         {
             emit_sfx(&mut fb.sfx, Sfx::BroDash);
@@ -461,6 +462,18 @@ pub fn update_player(
         if b.rider.held && !held_mook {
             emit_sfx(&mut fb.sfx, Sfx::BroThrow);
         }
+    }
+    let mut flex_cell = None;
+    if let Some(b) = fb.buffs.as_deref_mut() {
+        if b.flex.step(&player, &input, t) {
+            b.hug.throw_off();
+            emit_sfx(&mut fb.sfx, Sfx::BroFlex);
+        }
+        let is_busy = throw_frame.is_some()
+            || player.using_special
+            || melee.as_deref().is_some_and(|m| m.timer > 0.0)
+            || bros::melee_running(def.id, b);
+        flex_cell = b.flex.body_cell(def.id, &player).filter(|_| !is_busy);
     }
     let dredd_tazer_active =
         def.id == 7 && fb.buffs.as_deref().is_some_and(|b| b.dredd_tazer_active);
@@ -1998,6 +2011,7 @@ pub fn update_player(
     let custom_body_look = fb
         .buffs
         .as_deref()
+        .filter(|_| flex_cell.is_none())
         .and_then(|b| bros::body_look(def.id, b, &player));
     if let Some(look) = custom_body_look {
         if let Some(idx) = look.sheet
@@ -2029,6 +2043,8 @@ pub fn update_player(
     let (body_col, body_row) = if let Some(frame) = throw_frame {
         // `AnimateThrowingHeldObject`.
         (17 + frame, 4)
+    } else if let Some(cell) = flex_cell {
+        cell
     } else if let Some(look) = custom_body_look {
         look.cell
     } else if brade_dashing && let Some(b) = fb.buffs.as_deref() {
@@ -2179,7 +2195,7 @@ pub fn update_player(
             .buffs
             .as_deref()
             .and_then(|b| bros::gun_look(def.id, b, &gun_player));
-        if acrobatic_shown || throw_frame.is_some() {
+        if acrobatic_shown || throw_frame.is_some() || flex_cell.is_some() {
             *gun_vis = Visibility::Hidden;
         } else if let Some(look) = custom_gun_look {
             if look.hidden {

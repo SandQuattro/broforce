@@ -35,8 +35,6 @@ const MELT_FRAME_TIME: f32 = 0.05;
 const RESPAWN_TIME: f32 = 1.8;
 /// `CoverInAcidRPC`.
 const PANIC_TIME: f32 = 4.0;
-/// `BarrelAcidBlock.Explode`: the middle of the blast for the units.
-pub const LIFT: Vec2 = Vec2::new(0.0, 8.0);
 /// `projectileSize` of `FlyVomit`.
 const SPLASH_REACH: f32 = 3.0;
 
@@ -563,14 +561,19 @@ pub fn splash_heroes(
     if is_frozen(&clock) {
         return;
     }
-    for AcidExplosion(blast) in blasts.read() {
+    for AcidExplosion {
+        blast,
+        heroes: reach,
+        ..
+    } in blasts.read()
+    {
         for (hero, tf, intro, life) in &heroes {
             let middle = feet_of(tf, SPRITE_OFFSET_Y) + Vec2::new(0.0, 8.0);
             let is_safe =
                 life.invuln > 0.0 || clock.buffs.as_deref().is_some_and(|b| b.is_invulnerable());
             if is_in_play(&clock, intro, Some(life))
                 && !is_safe
-                && middle.distance(blast.pos + LIFT) < blast.radius
+                && middle.distance(blast.pos) < *reach
             {
                 let seed = time.elapsed_secs() + blast.pos.x;
                 commands.entity(hero).insert(Acid::new(seed));

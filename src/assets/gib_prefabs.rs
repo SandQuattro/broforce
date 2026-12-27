@@ -680,6 +680,262 @@ pub const FACE_HUGGER_GIBS: [GibPart; 11] = [
     },
 ];
 
+/// `AlienEggBlock`.
+pub const EGG_GIBS: [GibPart; 6] = [
+    GibPart {
+        sprite: Piece {
+            rect: [5.0, 17.0, 5.0, 8.0],
+            at: [-4.49, -2.95],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: false,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [22.0, 17.0, 4.0, 8.0],
+            at: [3.88, -3.19],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: false,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [22.0, 6.0, 4.0, 5.0],
+            at: [5.01, 5.47],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: false,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [6.0, 6.0, 4.0, 6.0],
+            at: [-4.99, 5.00],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: false,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [13.0, 8.0, 6.0, 7.0],
+            at: [-0.01, 3.61],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: false,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [13.0, 19.0, 6.0, 5.0],
+            at: [0.06, -3.50],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: false,
+        bleeds: true,
+    },
+];
+
+/// The egg after its alien has left it.
+pub const OPEN_EGG_GIBS: [GibPart; 6] = [
+    GibPart {
+        sprite: Piece {
+            rect: [17.0, 12.0, 5.0, 3.0],
+            at: [2.69, -6.44],
+        },
+        size: 3.0,
+        life: 1.5,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [13.0, 0.0, 6.0, 7.0],
+            at: [0.25, 0.29],
+        },
+        size: 3.0,
+        life: 1.5,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [5.0, 1.0, 6.0, 5.0],
+            at: [-6.63, 1.06],
+        },
+        size: 3.0,
+        life: 1.5,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [20.0, 1.0, 6.0, 5.0],
+            at: [7.59, 1.11],
+        },
+        size: 3.0,
+        life: 1.5,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [10.0, 12.0, 5.0, 3.0],
+            at: [-2.29, -6.43],
+        },
+        size: 3.0,
+        life: 1.5,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [12.0, 8.0, 2.0, 2.0],
+            at: [0.23, -3.53],
+        },
+        size: 3.0,
+        life: 1.5,
+        shrinks: true,
+        bleeds: true,
+    },
+];
+
+/// The same, lying to the right.
+pub const OPEN_EGG_RIGHT_GIBS: [GibPart; 6] = [
+    GibPart {
+        sprite: Piece {
+            rect: [32.0, 11.0, 4.0, 4.0],
+            at: [-5.99, -6.32],
+        },
+        size: 3.0,
+        life: 1.5,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [32.0, 6.0, 3.0, 4.0],
+            at: [-6.38, -1.30],
+        },
+        size: 3.0,
+        life: 1.5,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [39.0, 13.0, 6.0, 3.0],
+            at: [1.94, -6.76],
+        },
+        size: 3.0,
+        life: 1.5,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [36.0, 5.0, 6.0, 7.0],
+            at: [-0.01, -0.75],
+        },
+        size: 3.0,
+        life: 1.5,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [43.0, 0.0, 4.0, 6.0],
+            at: [1.00, 5.65],
+        },
+        size: 3.0,
+        life: 1.5,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [32.0, 6.0, 3.0, 4.0],
+            at: [-3.60, -5.36],
+        },
+        size: 3.0,
+        life: 1.5,
+        shrinks: true,
+        bleeds: true,
+    },
+];
+
+/// The same, lying to the left.
+pub const OPEN_EGG_LEFT_GIBS: [GibPart; 6] = [
+    GibPart {
+        sprite: Piece {
+            rect: [32.0, 6.0, 3.0, 4.0],
+            at: [3.60, -5.36],
+        },
+        size: 3.0,
+        life: 1.5,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [43.0, 0.0, 4.0, 6.0],
+            at: [-1.00, 5.65],
+        },
+        size: 3.0,
+        life: 1.5,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [36.0, 5.0, 6.0, 7.0],
+            at: [0.01, -0.75],
+        },
+        size: 3.0,
+        life: 1.5,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [39.0, 13.0, 6.0, 3.0],
+            at: [-1.94, -6.76],
+        },
+        size: 3.0,
+        life: 1.5,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [32.0, 6.0, 3.0, 4.0],
+            at: [6.38, -1.30],
+        },
+        size: 3.0,
+        life: 1.5,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [32.0, 11.0, 4.0, 4.0],
+            at: [5.99, -6.32],
+        },
+        size: 3.0,
+        life: 1.5,
+        shrinks: true,
+        bleeds: true,
+    },
+];
+
 /// `SawBlade` and its holder.
 pub const SAW_BLADE_GIBS: [GibPart; 16] = [
     GibPart {

@@ -11,6 +11,7 @@ use crate::doodads::{
 use crate::gore;
 use crate::hanging::Strung;
 use crate::undead::Rising;
+use crate::undead_bomber::Fuse;
 use crate::warlock::Lifted;
 
 /// `skinnedMookOnMyBack`: how much of every step is left to the hero.
@@ -351,6 +352,20 @@ pub fn update_rider(
                 if let Some(canopy) = extra.parachute.take() {
                     commands.entity(canopy).try_despawn();
                 }
+            }
+            if in_hands.is_some() && extra.kind == MookKind::AlienMelter {
+                // `AlienMelter.ThrowMook`: he is dead already.
+                commands.entity(entity).despawn();
+                commands.entity(mook.gun).try_despawn();
+                let at = feet + Vec2::new(0.0, SPRITE_OFFSET_Y);
+                let sprites = doodad_sprites.as_deref();
+                let kind = extra.kind;
+                let body = spawn_mook_corpse(&mut commands, sprites, at, vel, side, kind, None);
+                if let Some(body) = body {
+                    commands.entity(body).insert(Fuse::of_thrown_melter());
+                }
+                rider.let_go();
+                continue;
             }
             let mut freed = commands.entity(entity);
             freed.remove::<OnBack>().insert(mook);

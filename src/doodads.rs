@@ -23,7 +23,9 @@ use crate::boomer::{self, Bursting, Wobble};
 use crate::cutscene::{CutsceneQueue, CutsceneState, SeenIntros};
 use crate::dogs::{CorpseEater, Feast, Growing};
 use crate::doors::{HALF_WIDTH, door_on_way};
+use crate::eggs;
 use crate::extraction::ExtractionState;
+use crate::face_hugger::{Dangling, Leap, cling};
 use crate::gore;
 use crate::hanging::{Strung, chance, hang_over_pit, is_frozen};
 use crate::hell_air::place_decoration;
@@ -32,6 +34,7 @@ use crate::hud::HudLivesText;
 use crate::idle::Idle;
 use crate::level::{Doodad, LevelData};
 use crate::lost_soul::{self, DeadSoul, LostSoul};
+use crate::melter;
 use crate::parallax::TILE;
 use crate::player::bros::flame_wall::HELL_FLAME;
 use crate::player::rider::OnBack;
@@ -146,6 +149,10 @@ pub struct DoodadSprites {
     pub worm_fireball: Handle<Image>,
     pub fall_cross: Handle<Image>,
     pub vomit: Handle<Image>,
+    pub slime_drop: Handle<Image>,
+    pub egg: Handle<Image>,
+    pub acid_egg: Handle<Image>,
+    pub acid_egg_warning: Handle<Image>,
     pub maggot: Handle<Image>,
     pub maggot_small: Handle<Image>,
     pub bro_in_acid: Handle<Image>,
@@ -267,6 +274,10 @@ impl DoodadSprites {
             worm_fireball: load("biomes/enemies/worm_fireball.rgba", images),
             fall_cross: load("biomes/interactive/bombardment_cross.rgba", images),
             vomit: load("biomes/enemies/vomit.rgba", images),
+            slime_drop: load("biomes/enemies/slime_drop.rgba", images),
+            egg: load("biomes/enemies/alien_egg.rgba", images),
+            acid_egg: load("biomes/enemies/alien_egg_explosive.rgba", images),
+            acid_egg_warning: load("biomes/enemies/alien_egg_warning.rgba", images),
             maggot: load("biomes/enemies/maggot.rgba", images),
             maggot_small: load("biomes/enemies/maggot_small.rgba", images),
             bro_in_acid: load("biomes/enemies/bro_in_acid.rgba", images),
@@ -480,7 +491,8 @@ pub enum MookKind {
     AlienXenomorph,
     /// `ZAlienBrute` (`DoodadType::Alien`, `variation = 2`): heavy armored Alien Brute (`64×64`).
     AlienBrute,
-    /// `ZAlienMelter` (`DoodadType::Alien`, `variation = 3`): 3 HP acid-lobbing melter.
+    /// `ZAlienMelter` (`DoodadType::Alien`, `variation = 3`): rolls at the hero
+    /// and bursts into acid ([`crate::melter`]).
     AlienMelter,
     /// `ZAlienMosquito` (`DoodadType::Alien`, `variation = 4`): 3 HP hovering alien mosquito.
     AlienMosquito,
@@ -562,7 +574,7 @@ impl MookKind {
 
     /// `MookRiotShield.FireWeapon` and `SkinnedMook.UseFire` are empty.
     fn shoots(self) -> bool {
-        !matches!(self, Self::RiotShield | Self::Skinless)
+        !matches!(self, Self::RiotShield | Self::Skinless | Self::AlienMelter)
     }
 
     /// Running speed in px/s: calm, alerted, and frightened or burning
@@ -596,8 +608,9 @@ impl MookKind {
     fn deadly_fall(self) -> f32 {
         match self {
             Self::AlienBrute => 81.0,
-            // `SkinnedMook.FallDamage`: above every `maxFallSpeed`.
-            Self::Skinless => f32::INFINITY,
+            // `SkinnedMook.FallDamage`: above every `maxFallSpeed`. The other two
+            // only wait.
+            Self::Skinless | Self::AlienFaceHugger | Self::AlienMelter => f32::INFINITY,
             _ => 56.0,
         }
     }
@@ -747,6 +760,13 @@ impl MookKind {
             (Self::HellDog, Sfx::MookAlert) => Sfx::HellDogAlert,
             (Self::HellDog, Sfx::MookPanic) => Sfx::HellDogPanic,
             (Self::HellDog, Sfx::MookDeath) => Sfx::HellDogDeath,
+            (Self::AlienFaceHugger, Sfx::MookAlert) => Sfx::HuggerAlert,
+            (Self::AlienFaceHugger, Sfx::MookPanic) => Sfx::HuggerPanic,
+            (Self::AlienFaceHugger, Sfx::MookDeath) => Sfx::HuggerDeath,
+            (Self::AlienMelter, Sfx::MookAlert) => Sfx::MelterAlert,
+            (Self::AlienMelter, Sfx::MookPanic) => Sfx::MelterPanic,
+            (Self::AlienMelter, Sfx::MookDeath) => Sfx::MelterDeath,
+            (Self::AlienMelter, Sfx::GibSplat) => Sfx::MelterHit,
             _ => sfx,
         }
     }
@@ -794,6 +814,15 @@ impl MookKind {
             Self::AlienBrute => Some(BRUTE_HALF_WIDTH),
             Self::MegaDog => Some(10.0),
             _ => None,
+        }
+    }
+
+    /// Half of the box between the walls. The small aliens have a lower
+    /// `headHeight`.
+    pub(crate) fn half(self) -> Vec2 {
+        match self {
+            Self::AlienFaceHugger | Self::AlienMelter => Vec2::new(MOOK_HALF.x, 7.5),
+            _ => MOOK_HALF,
         }
     }
 
@@ -1083,6 +1112,15 @@ pub struct MookExtra {
     pub acid: Option<Acid>,
 }
 
+impl MookExtra {
+    /// `BackSomersault`: not of a facehugger and of a melter who rolls already.
+    fn tumbles(&self) -> bool {
+        self.kind.can_be_thrown()
+            && self.kind != MookKind::AlienFaceHugger
+            && !(self.kind == MookKind::AlienMelter && self.suicide_armed)
+    }
+}
+
 /// Physics corpse launched away from fatal bullets/explosions; bounces off
 /// terrain, sprays blood droplets while airborne, and settles on the ground.
 #[derive(Component, Debug, Clone)]
@@ -1111,6 +1149,7 @@ impl MookCorpse {
         let (col, row) = match (self.kind, lies) {
             (MookKind::AlienBrute, false) => (frame(0.033).min(4), 6),
             (MookKind::AlienBrute, true) => ((2 + frame(0.045)).min(8), 0),
+            (MookKind::AlienMelter, false) => (20 + frame(melter::FRAME_TIME) % 12, 2),
             (MookKind::AlienMelter, true) => (5 + frame(0.045) % 3, 0),
             (MookKind::AlienMosquito | MookKind::LostSoul, false) => (4 + frame(0.0334) % 3, 0),
             (MookKind::AlienMosquito | MookKind::LostSoul, true) => (4 + frame(0.0334) % 4, 0),
@@ -1263,6 +1302,7 @@ pub fn spawn_doodads(
             None => b.x.cmp(&a.x),
         })
         .map(|d| (d.x, d.y));
+    eggs::spawn_eggs(commands, sprites, grid);
     for d in &level.doodads {
         let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
         match d.dtype {
@@ -1300,8 +1340,11 @@ pub fn spawn_doodads(
                     _ if d.variant_index(2) == 0 => MookKind::AlienFaceHugger,
                     _ => MookKind::AlienXenomorph,
                 };
-                let gy = ground_top_at(grid, pos);
-                spawn_mook_entity(commands, sprites, Vec2::new(pos.x, gy), kind, false, false);
+                let feet = Vec2::new(pos.x, ground_top_at(grid, pos));
+                let alien = spawn_mook_entity(commands, sprites, feet, kind, false, false);
+                if kind == MookKind::AlienFaceHugger {
+                    cling(commands, grid, alien, pos - Vec2::new(0.0, TILE * 0.5));
+                }
             }
             // `HellEnemy`; the worms (7) wait unseen for the call of Satan.
             74 => {
@@ -1683,8 +1726,8 @@ pub(crate) fn spawn_mook_corpse(
     if rises_again {
         corpse.insert(Undead::default());
     }
-    if kind == MookKind::UndeadBomber {
-        corpse.insert(Fuse::new(rises.unwrap_or(0)));
+    if matches!(kind, MookKind::UndeadBomber | MookKind::AlienMelter) {
+        corpse.insert(Fuse::new(kind, rises.unwrap_or(0)));
     }
     if kind == MookKind::LostSoul {
         corpse.insert(DeadSoul::default());
@@ -1916,7 +1959,7 @@ pub fn spawn_mook_with_vel(
             kind,
             hp: kind.health(),
             has_shield: kind == MookKind::RiotShield,
-            roused: alerted && kind.is_bomber(),
+            roused: alerted && (kind.is_bomber() || kind == MookKind::AlienMelter),
             jetpack_y: if kind.is_hoverer() {
                 feet.y + 48.0
             } else {
@@ -2664,7 +2707,12 @@ pub fn resolve_doodad_hits(
                         } else if !is_fire {
                             gore::gush(&mut vfx, kind, feet, sp.y, bullet.vel);
                         }
-                        emit_sfx(&mut sfx, Sfx::GibSplat);
+                        let splat = if survived {
+                            kind.voice(Sfx::GibSplat)
+                        } else {
+                            Sfx::GibSplat
+                        };
+                        emit_sfx(&mut sfx, splat);
                         if survived {
                             // `MookBigGuy.Knock`: heavy resistance (`xI / 20`, `yI / 5`).
                             if kind.is_heavy() {
@@ -3285,7 +3333,7 @@ fn crush(
 ) {
     let Victim { kind, headless, .. } = who;
     match kind {
-        MookKind::UndeadBomber => blow_up(commands, feet),
+        MookKind::UndeadBomber | MookKind::AlienMelter => blow_up(commands, kind, feet, true),
         MookKind::LostSoul => lost_soul::go_off(commands, feet, true),
         _ if kind.is_boomer() => boomer::squash(commands, kind, feet),
         _ => {
@@ -3310,8 +3358,8 @@ fn trigger_suicide_detonation(
     sfx: &mut Option<ResMut<Messages<Sfx>>>,
     vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
 ) {
-    if who.kind == MookKind::UndeadBomber {
-        blow_up(commands, pos);
+    if matches!(who.kind, MookKind::UndeadBomber | MookKind::AlienMelter) {
+        blow_up(commands, who.kind, pos, false);
         return;
     }
     let blast_pos = pos + Vec2::new(0.0, 10.0);
@@ -3397,6 +3445,8 @@ pub fn update_mooks(
             Without<Feast>,
             Without<Growing>,
             Without<Lifted>,
+            Without<Leap>,
+            Without<Dangling>,
             Without<MookGun>,
             Without<MookParachute>,
             Without<Player>,
@@ -3653,12 +3703,14 @@ pub fn update_mooks(
         let sight_x = match kind_init {
             MookKind::Scout => 270.0,
             MookKind::AlienBrute => 300.0,
+            MookKind::AlienMelter => 240.0,
             _ => 180.0,
         };
         // `sightRangeY` of the brute, who sees only what is in front of him.
         let facing = mook.facing;
         let notices = |d: Vec2| match kind_init {
             MookKind::AlienBrute => (d.y - 10.0).abs() <= 20.0 && d.x * facing > -5.0,
+            MookKind::AlienMelter => d.y.abs() <= 32.0,
             // [`crate::warlock::cast_spells`], [`boomer::vomit_at_hero`] and
             // [`crate::hell_brute::raise_flames`] look for the hero.
             MookKind::Warlock | MookKind::HellBigGuy => false,
@@ -3699,6 +3751,7 @@ pub fn update_mooks(
         let mut dir: f32 = 0.0;
         let mut detonate_suicide = false;
         let mut charging_suicide = false;
+        let mut is_ball = false;
         let mut touches_hero = false;
         let mut touches_rider = false;
         let mut at_rest = false;
@@ -3782,6 +3835,45 @@ pub fn update_mooks(
             } else {
                 -1.0
             };
+        } else if kind == MookKind::AlienMelter
+            && let Some(ex) = extra.as_deref_mut()
+            && (ex.suicide_armed || mook.grounded && (alert || ex.roused && hero_feet.is_some()))
+        {
+            // `AlienMelterAI.GetInput`.
+            charging_suicide = true;
+            is_ball = true;
+            if !ex.suicide_armed {
+                ex.suicide_armed = true;
+                if let Some(hero) = hero_feet.filter(|_| ex.roused && !alert) {
+                    mook.facing = (hero.x - pos.x).signum();
+                }
+                ex.suicide_timer = melter::FUSE_TIME;
+                (mook.frame, mook.frame_counter) = (0, 0.0);
+                emit_sfx(&mut sfx, kind.voice(Sfx::MookAlert));
+                emit_sfx(&mut sfx, Sfx::MelterCurl);
+                let bubble = VfxEvent::AlertBubble {
+                    pos: pos + Vec2::new(0.0, 28.0),
+                };
+                emit_vfx(&mut vfx, bubble);
+            }
+            ex.suicide_timer -= dt * melter::FUSE_SPEED;
+            detonate_suicide = ex.suicide_timer <= 0.0;
+            if alert && dx.abs() > 2.0 {
+                mook.facing = dx.signum();
+            }
+            if panicking {
+                mook.facing = ex.panic_dir;
+            }
+            if !melter::curls(ex.suicide_timer) {
+                dir = mook.facing;
+                let is_near = targets.iter().any(|&hero| {
+                    let way = hero - pos;
+                    way.x * dir > 0.0 && way.abs().cmple(melter::NEAR).all()
+                });
+                if is_near {
+                    ex.suicide_timer = ex.suicide_timer.min(melter::NEAR_FUSE);
+                }
+            }
         } else if kind == MookKind::AlienBrute
             && attracted_turkey.is_none()
             && let Some(ex) = extra.as_deref_mut()
@@ -3852,7 +3944,9 @@ pub fn update_mooks(
                     dir = mook.facing;
                 }
                 let dy_abs = target.map(|t| (t.y - pos.y).abs()).unwrap_or(999.0);
-                let ready = extra.as_deref().is_none_or(|e| e.melee_cooldown <= 0.0);
+                // [`crate::face_hugger::leap_face_huggers`].
+                let bites = kind != MookKind::AlienFaceHugger;
+                let ready = bites && extra.as_deref().is_none_or(|e| e.melee_cooldown <= 0.0);
                 if ready && mook.grounded && dx.abs() <= 46.0 && dy_abs <= 30.0 {
                     emit_vfx(
                         &mut vfx,
@@ -3867,7 +3961,7 @@ pub fn update_mooks(
                     emit_sfx(&mut sfx, kind.leap_cry());
                 }
                 (touches_hero, touches_rider) =
-                    meets(&|at| (at - pos).abs().cmple(Vec2::new(15.0, 24.0)).all());
+                    meets(&|at| bites && (at - pos).abs().cmple(Vec2::new(15.0, 24.0)).all());
             } else if kind == MookKind::BigGuy {
                 // `MookBigGuy`: slow heavy advance.
                 if dx.abs() > 96.0 {
@@ -4063,7 +4157,7 @@ pub fn update_mooks(
                 held = true;
             }
         }
-        let (moved, hit_x, hit_y) = move_and_collide(&grid, pos, MOOK_HALF, delta);
+        let (moved, hit_x, hit_y) = move_and_collide(&grid, pos, kind.half(), delta);
         let hit_x = hit_x || held;
         // `SkinnedMook.GetFootPoofColor`.
         let bloody = kind == MookKind::Skinless;
@@ -4092,6 +4186,15 @@ pub fn update_mooks(
             }
         } else {
             mook.grounded = false;
+        }
+        if is_ball
+            && let Some(fall_speed) = landed_with
+            && fall_speed > melter::BOUNCES_ABOVE
+        {
+            // `AlienMelter.Land`.
+            mook.vel.y = fall_speed * melter::BOUNCE;
+            mook.grounded = false;
+            emit_sfx(&mut sfx, Sfx::MelterThump);
         }
 
         // Fall damage (`Mook.FallDamage`).
@@ -4218,7 +4321,9 @@ pub fn update_mooks(
         // (`Mook.AnimateJumping`).
         let moving = mook.vel.x.abs() > 5.0;
         let (run_rate, run_frames, run_row, frames_per_puff) = kind.run_cycle();
-        let raised_hands = if who.headless {
+        let raised_hands = if is_ball {
+            None
+        } else if who.headless {
             Some(kind.panic_cycle(false))
         } else if !(on_chute || moving && mook.grounded) {
             None
@@ -4233,7 +4338,9 @@ pub fn update_mooks(
             (panicking || burning).then(|| kind.panic_cycle(burning))
         };
         let airborne = !mook.grounded && !on_chute;
-        let rate = if let Some((rate, ..)) = raised_hands {
+        let rate = if is_ball {
+            melter::FRAME_TIME
+        } else if let Some((rate, ..)) = raised_hands {
             rate
         } else if dancing {
             0.066
@@ -4286,7 +4393,17 @@ pub fn update_mooks(
         {
             emit_vfx(&mut vfx, run_dust(pos, mook.facing, bloody));
         }
-        let (body_col, body_row) = if let Some((_, first, frames, row)) = raised_hands {
+        if is_ball
+            && frame_changed
+            && mook.frame % melter::FRAMES_PER_SOUND == 0
+            && mook.grounded
+            && mook.vel.x.abs() > 60.0
+        {
+            emit_sfx(&mut sfx, Sfx::MelterRoll);
+        }
+        let (body_col, body_row) = if is_ball {
+            melter::ball_cell(mook.frame)
+        } else if let Some((_, first, frames, row)) = raised_hands {
             ((first + mook.frame.max(0) % frames) as usize, row)
         } else if dancing {
             // `AnimateDancingFrames`.
@@ -4410,8 +4527,8 @@ pub fn update_mooks(
                             facing: mook.facing,
                         },
                     );
-                } else if kind == MookKind::Grenadier || kind == MookKind::AlienMelter {
-                    // `MookGrenadier` / `AlienMelter`: lobs arcing grenade / acid glob!
+                } else if kind == MookKind::Grenadier {
+                    // `MookGrenadier`: lobs arcing grenade!
                     mook.fire_timer = if hard { 1.1 } else { 1.5 };
                     let throw_vx = (dx.clamp(-160.0, 160.0) * 1.15).clamp(-190.0, 190.0);
                     let muzzle = pos + Vec2::new(mook.facing * 8.0, 14.0);
@@ -4431,11 +4548,7 @@ pub fn update_mooks(
                             image: sprites.bullet.clone(),
                             rect: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
                             custom_size: Some(Vec2::splat(12.0)),
-                            color: if kind == MookKind::AlienMelter {
-                                Color::srgb(0.30, 1.0, 0.20)
-                            } else {
-                                Color::srgb(0.45, 0.85, 0.25)
-                            },
+                            color: Color::srgb(0.45, 0.85, 0.25),
                             ..default()
                         },
                         Transform::from_xyz(muzzle.x, muzzle.y, Z_ENEMY_BULLET),
@@ -5009,7 +5122,7 @@ pub fn update_thrown_mooks(
         let from = feet_of(&tf, offset_y);
         mook.vel.y = (mook.vel.y - MOOK_GRAVITY * dt).max(MOOK_MAX_FALL);
         let vel = mook.vel;
-        let (feet, hit_x, hit_y) = move_and_collide(&grid, from, MOOK_HALF, vel * dt);
+        let (feet, hit_x, hit_y) = move_and_collide(&grid, from, ex.kind.half(), vel * dt);
         tf.translation.x = feet.x;
         tf.translation.y = feet.y + offset_y;
         if feet.y < -TILE * 3.0 {
@@ -5056,7 +5169,7 @@ pub fn update_thrown_mooks(
                     mook.alive = false;
                     commands.entity(entity).try_despawn();
                     commands.entity(mook.gun).try_despawn();
-                    blow_up(&mut commands, feet);
+                    blow_up(&mut commands, ex.kind, feet, false);
                     continue;
                 }
             } else if *time > LYING_TIME + 6.0 * FALLEN_FRAME_TIME {
@@ -5075,7 +5188,7 @@ pub fn update_thrown_mooks(
                 mook.alive = false;
                 commands.entity(entity).try_despawn();
                 commands.entity(mook.gun).try_despawn();
-                blow_up(&mut commands, feet);
+                blow_up(&mut commands, ex.kind, feet, false);
                 continue;
             }
             if vel.y < -thrown.deadly_speed() && ex.kind != MookKind::Skinless {
@@ -5177,7 +5290,7 @@ pub fn update_thrown_mooks(
                 );
                 break;
             }
-            if ex.kind.can_be_thrown() && ex.kind != MookKind::AlienFaceHugger {
+            if ex.tumbles() {
                 if ex.has_shield {
                     let at = tf.translation.truncate();
                     disarm_shield(&mut other, &mut ex, at, &mut fb.sfx, &mut fb.vfx);
@@ -5259,12 +5372,12 @@ pub fn update_mook_corpses(
             }
             if let Some(grid) = grid.as_deref() {
                 let slide = Vec2::new(c.vel.x * dt, 0.0);
-                tf.translation.x = move_and_collide(grid, feet, MOOK_HALF, slide).0.x;
+                tf.translation.x = move_and_collide(grid, feet, c.kind.half(), slide).0.x;
             }
         } else {
             c.vel.y = (c.vel.y - MOOK_GRAVITY * dt).max(MOOK_MAX_FALL);
             if let Some(grid) = grid.as_deref() {
-                let (moved, hit_x, hit_y) = move_and_collide(grid, feet, MOOK_HALF, c.vel * dt);
+                let (moved, hit_x, hit_y) = move_and_collide(grid, feet, c.kind.half(), c.vel * dt);
                 if hit_x {
                     c.vel.x = -c.vel.x * 0.45;
                 }
@@ -5793,15 +5906,17 @@ const KNOCK_RANGE: f32 = 1.3;
 struct Blast {
     pos: Vec2,
     range: f32,
+    force: f32,
     /// `yI`: it grows with every unit near the middle.
     lift: f32,
 }
 
 impl Blast {
-    fn new(boom: &crate::player::Explosion) -> Self {
+    fn new(pos: Vec2, (range, force): (f32, f32)) -> Self {
         Self {
-            pos: boom.pos,
-            range: boom.radius * KNOCK_RANGE,
+            pos,
+            range,
+            force,
             lift: 300.0,
         }
     }
@@ -5814,7 +5929,7 @@ impl Blast {
             way.x *= 0.66;
             self.lift *= 1.5;
         }
-        let force = way / dist.max(1.0) * 200.0 + Vec2::new(0.0, self.lift);
+        let force = way / dist.max(1.0) * self.force + Vec2::new(0.0, self.lift);
         (dist, force)
     }
 }
@@ -5876,31 +5991,33 @@ pub fn apply_explosions(
         ),
     >,
 ) {
-    let mut all_booms: Vec<(crate::player::Explosion, BlastKind)> =
-        events.read().map(|&b| (b, BlastKind::Plain)).collect();
+    let plain = |b: crate::player::Explosion, kind| {
+        let knock = (b.radius * KNOCK_RANGE, 200.0);
+        (b, kind, (b.pos, b.radius), knock)
+    };
+    let mut all_booms: Vec<_> = events.read().map(|&b| plain(b, BlastKind::Plain)).collect();
     if let Some(nb) = others.noisy.as_deref_mut() {
-        all_booms.extend(nb.drain().map(|b| (b.0, BlastKind::Noisy)));
+        all_booms.extend(nb.drain().map(|b| plain(b.0, BlastKind::Noisy)));
     }
     if let Some(blasts) = others.acid.as_mut() {
-        all_booms.extend(blasts.read().map(|b| (b.0, BlastKind::Acid)));
+        let acid = |b: &crate::player::AcidExplosion| (b.blast, BlastKind::Acid, b.ground, b.knock);
+        all_booms.extend(blasts.read().map(acid));
     }
     let seconds = others.time.as_deref().map_or(0.0, |t| t.elapsed_secs());
-    for (boom, kind_of_blast) in all_booms {
+    for (boom, kind_of_blast, (ground, digs), knock) in all_booms {
         let is_noisy = kind_of_blast == BlastKind::Noisy;
         let is_acid = kind_of_blast == BlastKind::Acid;
-        emit_sfx(&mut sfx, Sfx::Explosion);
         let (pos, radius) = (boom.pos, boom.radius);
-        emit_vfx(
-            &mut vfx,
-            match kind_of_blast {
-                BlastKind::Plain => VfxEvent::Explosion { pos, radius },
-                BlastKind::Noisy => VfxEvent::NoisyExplosion { pos, radius },
-                BlastKind::Acid => VfxEvent::Explosion {
-                    pos: pos + acid::LIFT,
-                    radius: 12.0,
-                },
-            },
-        );
+        let look = match kind_of_blast {
+            BlastKind::Plain => Some(VfxEvent::Explosion { pos, radius }),
+            BlastKind::Noisy => Some(VfxEvent::NoisyExplosion { pos, radius }),
+            // Each of them looks different.
+            BlastKind::Acid => None,
+        };
+        if let Some(look) = look {
+            emit_sfx(&mut sfx, Sfx::Explosion);
+            emit_vfx(&mut vfx, look);
+        }
         if is_noisy {
             // `NoisyCricket.MakeEffects`: `BurnUnitsAround(..., range * 1.4, setGroundAlight: true)`.
             commands.spawn((
@@ -5908,12 +6025,8 @@ pub fn apply_explosions(
                 Transform::from_xyz(boom.pos.x, boom.pos.y, 0.0),
             ));
         }
-        let carved = crate::terrain::carve_terrain_circle(
-            &mut grid,
-            level.as_deref(),
-            boom.pos,
-            boom.radius,
-        );
+        let carved =
+            crate::terrain::carve_terrain_circle(&mut grid, level.as_deref(), ground, digs);
         if carved.changed {
             dirty.0 = true;
             // `Block.EffectsDestroyed` / `BridgeBlock.EffectsDestroyed`: every carved
@@ -5967,10 +6080,7 @@ pub fn apply_explosions(
                 );
             }
         }
-        let mut blast = Blast::new(&boom);
-        if is_acid {
-            blast.pos += acid::LIFT;
-        }
+        let mut blast = Blast::new(boom.pos, knock);
         for (entity, mut mook, mut extra, tf) in &mut mooks {
             if !mook.alive {
                 continue;
@@ -5980,7 +6090,7 @@ pub fn apply_explosions(
             let feet = feet_of(tf, kind.frame_dims().2);
             let (dist, force) = blast.strike(feet, kind);
             let away = if mpos.x >= boom.pos.x { 1.0 } else { -1.0 };
-            let can_tumble = kind.can_be_thrown() && kind != MookKind::AlienFaceHugger;
+            let can_tumble = extra.as_deref().is_none_or(MookExtra::tumbles);
             if dist <= boom.radius {
                 if let Some(ex) = extra.as_deref_mut()
                     && ex.has_shield
@@ -6035,7 +6145,7 @@ pub fn apply_explosions(
                 emit_sfx(&mut sfx, kind.voice(Sfx::MookDeath));
                 emit_sfx(&mut sfx, Sfx::GibSplat);
                 gore::bleed(&mut vfx, kind, feet, gore::thrown_by(force));
-            } else if dist <= boom.radius * if is_acid { KNOCK_RANGE } else { 2.0 }
+            } else if dist <= if is_acid { knock.0 } else { boom.radius * 2.0 }
                 && let Some(ex) = extra.as_deref_mut()
             {
                 // Shockwave outside lethal radius panics (and ignites close) Mooks!
@@ -6054,7 +6164,7 @@ pub fn apply_explosions(
                         pos: mpos + Vec2::new(0.0, 14.0),
                     },
                 );
-                if dist <= boom.radius * KNOCK_RANGE {
+                if dist <= knock.0 {
                     // `Unit.Knock`, and that of the heavy ones.
                     let weight = if kind.is_heavy() || kind == MookKind::AlienBrute {
                         Vec2::new(0.05, 0.2)
@@ -6081,7 +6191,7 @@ pub fn apply_explosions(
         for (body, mut corpse, ctf, fuse, bursting) in &mut corpses {
             let feet = corpse.feet(ctf);
             let (dist, force) = blast.strike(feet, corpse.kind);
-            if dist > boom.radius * KNOCK_RANGE {
+            if dist > knock.0 {
                 continue;
             }
             let hits = dist <= boom.radius;
@@ -6222,11 +6332,12 @@ pub fn update_lit_barrels(
         *spark_tick = 0.0667;
     }
     let mut burnt = Vec::new();
+    let grid = &mut *grid;
     for (&cell, fuse) in &mut grid.lit_barrels {
         *fuse -= dt;
         if *fuse <= 0.0 {
             burnt.push(cell);
-        } else if emit_spark {
+        } else if emit_spark && grid.cells[cell.1][cell.0] != eggs::ACID_EGG {
             emit_vfx(
                 &mut vfx,
                 VfxEvent::BarrelSparks {
@@ -6250,6 +6361,11 @@ pub fn update_lit_barrels(
         }
         dirty.0 = true;
         let pos = Vec2::new(x as f32, y as f32) * TILE;
+        let variant = if raw == eggs::ACID_EGG {
+            eggs::BLAST
+        } else {
+            variant
+        };
         if raw == 17 {
             launch_propane(&mut commands, sprites.as_deref(), pos, turns);
             emit_sfx(&mut sfx, Sfx::Rocket);
@@ -9277,13 +9393,11 @@ mod tests {
     }
 
     #[test]
-    fn shot_explosive_alien_blocks_never_vanish_silently() {
-        for raw in [37, 42] {
-            let mut app = shot_block_app(raw, 16.0);
-            assert!(explodes_within(&mut app, 80), "raw {raw} must explode");
-            assert_eq!(app.world().resource::<TerrainGrid>().raw(4, 1), 0);
-            assert!(app.world().resource::<crate::terrain::TerrainDirty>().0);
-        }
+    fn shot_exploding_flesh_never_vanishes_silently() {
+        let mut app = shot_block_app(37, 16.0);
+        assert!(explodes_within(&mut app, 80));
+        assert_eq!(app.world().resource::<TerrainGrid>().raw(4, 1), 0);
+        assert!(app.world().resource::<crate::terrain::TerrainDirty>().0);
     }
 
     #[test]
@@ -11067,6 +11181,10 @@ mod tests {
             ] {
                 let (mut app, enemy) = enemy_on_floor(kind, 8.0, hero, |_, ex| ex.panic = panic);
                 walk_on(&mut app, enemy);
+                if kind == MookKind::AlienMelter {
+                    // He curls up for the first half of a second.
+                    (0..30).for_each(|_| step(&mut app));
+                }
                 let top = top_speed(&mut app, enemy);
                 assert!((top - speed).abs() < 0.1, "{state} {kind:?}: {top}");
             }
