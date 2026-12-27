@@ -4,7 +4,7 @@
 //!   with the waving US flag backdrop (`flagUSSprite` + scrolling `flagShadows`),
 //!   the official animated **BROFORCE** logo (`MenuLogoAnimation`), looping
 //!   `music_menu.wav`, and keyboard/gamepad navigation (`PLAY CAMPAIGN`,
-//!   `SELECT BRO` cycling all 48 bros, `QUIT`).
+//!   `SELECT BRO` cycling all 48 bros, `RESET PROGRESS`, `QUIT`).
 //! - During gameplay, `Esc` (or Gamepad `Start`) opens [`GameScreen::Paused`]
 //!   (`RESUME`, `RESTART MISSION`, `MAIN MENU`) freezing all simulation systems.
 //! - Headless tests and offscreen capture runs (`BF_SCREENSHOT`, `BF_BRO`, etc.)
@@ -19,7 +19,7 @@ use bevy::text::FontSize;
 
 use crate::assets::{bro_defs, read_rgba_file, rgba_to_image};
 use crate::audio::{Sfx, emit_sfx};
-use crate::cutscene::CutsceneState;
+use crate::cutscene::{CutsceneState, SeenIntros};
 use crate::extraction::ExtractionState;
 use crate::flow::MissionFail;
 use crate::level::{CAMPAIGN_MISSIONS, CampaignState};
@@ -171,6 +171,8 @@ pub struct MenuState {
     pub selected_bro: usize,
     pub selected_mission: usize,
     pub controls_open: bool,
+    /// RESET PROGRESS waits for a second press.
+    pub asks_to_reset: bool,
     pub rebinding: Option<usize>,
     pub spawned_for: Option<SpawnedMenu>,
     pub anim_time: f32,
@@ -185,6 +187,7 @@ impl Default for MenuState {
             selected_bro: 0,
             selected_mission: 0,
             controls_open: std::env::var_os("BF_CONTROLS").is_some(),
+            asks_to_reset: false,
             rebinding: None,
             spawned_for: None,
             anim_time: 0.0,
@@ -272,6 +275,15 @@ fn mission_label(idx: usize, progress: Option<&CampaignProgress>) -> String {
     }
 }
 
+fn reset_label(state: &MenuState) -> String {
+    let label = if state.asks_to_reset {
+        "RESET PROGRESS: PRESS AGAIN"
+    } else {
+        "RESET PROGRESS"
+    };
+    label.to_string()
+}
+
 fn spawn_main_menu_ui(
     commands: &mut Commands,
     cam: Entity,
@@ -344,32 +356,33 @@ fn spawn_main_menu_ui(
             p,
             1,
             mission_label(state.selected_mission, progress),
-            -15.0,
+            -13.0,
             state.selected == 1,
         );
         spawn_menu_item(
             p,
             2,
             format!("BRO: < {bro_name} >"),
-            -30.0,
+            -26.0,
             state.selected == 2,
         );
         spawn_menu_item(
             p,
             3,
             format!("MODE: < {} >", settings.mode.label()),
-            -45.0,
+            -39.0,
             state.selected == 3,
         );
         spawn_menu_item(
             p,
             4,
             format!("VOLUME: < {}% >", settings.volume_pct),
-            -60.0,
+            -52.0,
             state.selected == 4,
         );
-        spawn_menu_item(p, 5, "CONTROLS".into(), -75.0, state.selected == 5);
-        spawn_menu_item(p, 6, "QUIT".into(), -90.0, state.selected == 6);
+        spawn_menu_item(p, 5, "CONTROLS".into(), -65.0, state.selected == 5);
+        spawn_menu_item(p, 6, reset_label(state), -78.0, state.selected == 6);
+        spawn_menu_item(p, 7, "QUIT".into(), -91.0, state.selected == 7);
 
         p.spawn((
             Text2d::new("ARROWS / WASD: SELECT   |   ENTER / Z / SPACE: CONFIRM"),
@@ -533,8 +546,28 @@ pub struct MenuGameRefs<'w> {
     unlocks: Option<ResMut<'w, BroUnlocks>>,
     campaign: Option<ResMut<'w, CampaignState>>,
     settings: Option<ResMut<'w, GameSettings>>,
-    progress: Option<Res<'w, CampaignProgress>>,
+    progress: Option<ResMut<'w, CampaignProgress>>,
+    seen_intros: Option<ResMut<'w, SeenIntros>>,
     sfx: Option<ResMut<'w, Messages<Sfx>>>,
+}
+
+impl MenuGameRefs<'_> {
+    /// The campaign begins anew. The mode, the volume and the keys stay.
+    fn reset_progress(&mut self, state: &mut MenuState) {
+        if let Some(unlocks) = self.unlocks.as_deref_mut() {
+            *unlocks = BroUnlocks::default();
+        }
+        if let Some(progress) = self.progress.as_deref_mut() {
+            progress.completed_missions.clear();
+            progress.dirty = true;
+        }
+        if let Some(seen) = self.seen_intros.as_deref_mut() {
+            *seen = SeenIntros::default();
+            // Rambro starts without his card.
+            seen.0[0] = true;
+        }
+        (state.selected_bro, state.selected_mission) = (0, 0);
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -661,12 +694,13 @@ pub fn update_menu_and_pause(
             }
             GameScreen::MainMenu => {
                 if up {
-                    state.selected = (state.selected + 6) % 7;
+                    state.selected = (state.selected + 7) % 8;
                     emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
                 } else if down {
-                    state.selected = (state.selected + 1) % 7;
+                    state.selected = (state.selected + 1) % 8;
                     emit_sfx(&mut refs.sfx, Sfx::TargetBeep);
                 }
+                state.asks_to_reset &= state.selected == 6;
                 if state.selected == 1 && (left || right) {
                     let len = CAMPAIGN_MISSIONS.len();
                     state.selected_mission = if right {
@@ -728,6 +762,12 @@ pub fn update_menu_and_pause(
                             state.controls_open = true;
                             state.rebinding = None;
                             state.selected = 0;
+                        }
+                        6 => {
+                            if state.asks_to_reset {
+                                refs.reset_progress(&mut state);
+                            }
+                            state.asks_to_reset = !state.asks_to_reset;
                         }
                         _ => {
                             exit.write(AppExit::Success);
@@ -870,6 +910,7 @@ pub fn update_menu_and_pause(
                         format!("VOLUME: < {}% >", cur_settings.volume_pct)
                     }
                     (SpawnedMenu::Main, 5) => "CONTROLS".to_string(),
+                    (SpawnedMenu::Main, 6) => reset_label(&state),
                     (SpawnedMenu::Main, _) => "QUIT".to_string(),
                     (SpawnedMenu::Paused, 0) => "RESUME".to_string(),
                     (SpawnedMenu::Paused, 1) => {
@@ -1071,5 +1112,85 @@ mod tests {
         press(&mut app, KeyCode::Escape);
         assert!(!app.world().resource::<MenuState>().controls_open);
         assert_eq!(*app.world().resource::<GameScreen>(), GameScreen::Paused);
+    }
+    /// The main menu after some play: mission 3 and Brodell are chosen.
+    fn played() -> App {
+        let mut app = App::new();
+        app.add_message::<AppExit>();
+        app.add_message::<Sfx>();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(ButtonInput::<KeyCode>::default());
+        app.insert_resource(GameScreen::MainMenu);
+        app.insert_resource(MenuState {
+            selected_bro: 3,
+            selected_mission: 2,
+            ..default()
+        });
+        app.insert_resource(MissionFail::default());
+        app.insert_resource(BroUnlocks::from_save(9, vec![0, 3, 5], vec![7], 3));
+        app.insert_resource(CampaignProgress {
+            completed_missions: vec![0, 1],
+            dirty: false,
+        });
+        app.insert_resource(SeenIntros([true; 48]));
+        app.insert_resource(GameSettings {
+            volume_pct: 40,
+            ..default()
+        });
+        app.add_systems(Update, update_menu_and_pause);
+        app
+    }
+
+    fn press(app: &mut App, key: KeyCode) {
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.press(key);
+        app.update();
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.reset_all();
+    }
+
+    /// Freed bros, unlocked bros, completed missions, and the volume.
+    fn kept(app: &App) -> (u32, usize, usize, u8) {
+        let unlocks = app.world().resource::<BroUnlocks>();
+        let progress = app.world().resource::<CampaignProgress>();
+        let settings = app.world().resource::<GameSettings>();
+        (
+            unlocks.freed_bros,
+            unlocks.unlocked.len(),
+            progress.completed_missions.len(),
+            settings.volume_pct,
+        )
+    }
+
+    #[test]
+    fn the_second_press_resets_the_progress_but_not_the_settings() {
+        let mut app = played();
+        press(&mut app, KeyCode::ArrowUp);
+        press(&mut app, KeyCode::ArrowUp);
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(kept(&app), (9, 3, 2, 40), "it does not ask");
+
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(kept(&app), (0, 1, 0, 40));
+        assert_eq!(*app.world().resource::<GameScreen>(), GameScreen::MainMenu);
+        assert!(app.world().resource::<CampaignProgress>().dirty);
+        let state = app.world().resource::<MenuState>();
+        assert_eq!((state.selected_bro, state.selected_mission), (0, 0));
+        // Rambro, who starts, has no card on his rescue.
+        let seen = &app.world().resource::<SeenIntros>().0;
+        assert_eq!(seen.iter().filter(|seen| **seen).count(), 1);
+        assert!(seen[0] && app.should_exit().is_none());
+    }
+
+    #[test]
+    fn another_item_calls_the_reset_off() {
+        let mut app = played();
+        press(&mut app, KeyCode::ArrowUp);
+        press(&mut app, KeyCode::ArrowUp);
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::ArrowUp);
+        press(&mut app, KeyCode::ArrowDown);
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(kept(&app), (9, 3, 2, 40));
     }
 }
