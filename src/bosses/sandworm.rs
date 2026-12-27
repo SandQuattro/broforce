@@ -10,7 +10,6 @@ use super::{
 use crate::audio::{Sfx, emit_sfx};
 use crate::boss_strikes::Bulk;
 use crate::enemies::{BossHpBarFill, BossHpBarRoot};
-use crate::extraction::ExtractionPhase;
 use crate::parallax::ParallaxCamera;
 use crate::player::{
     Bullet, EnemyExplosion, Explosion, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, StrikeBox,
@@ -117,12 +116,12 @@ pub(super) fn spawn(
     ));
 }
 
-/// Its fight, its health bar, and the helicopter that comes after its death.
+/// Its fight and its health bar.
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn update_sandworm(
     mut commands: Commands,
     time: Res<Time>,
-    mut res: BossFightRes,
+    res: BossFightRes,
     mut io: BossIo,
     mut boom_cursor: Local<bevy::ecs::message::MessageCursor<Explosion>>,
     cam_q: Query<Entity, With<ParallaxCamera>>,
@@ -303,12 +302,6 @@ pub fn update_sandworm(
                         for r in &bar_root {
                             commands.entity(r).try_despawn();
                         }
-                        if let Some(ext) = res.extraction.as_deref_mut()
-                            && ext.phase == ExtractionPhase::Inactive
-                        {
-                            let ws = io.grid.world_size();
-                            ext.call(Vec2::new(w.pos.x, w.anchor_y), ws);
-                        }
                         continue;
                     }
                 }
@@ -384,12 +377,12 @@ pub fn update_sandworm(
 mod tests {
     use super::super::tests::{flat_grid, test_player};
     use super::*;
-    use crate::extraction::ExtractionState;
+    use crate::extraction::{ExtractionPhase, ExtractionState, update_extraction};
     use crate::terrain::TerrainDirty;
     use std::time::Duration;
 
     #[test]
-    fn sandworm_boss_leaps_carves_terrain_and_triggers_extraction_on_death() {
+    fn a_sandworm_leaps_carves_the_ground_and_ends_no_level() {
         let mut app = App::new();
         app.add_message::<Explosion>();
         app.insert_resource(Time::<()>::default());
@@ -401,9 +394,11 @@ mod tests {
             (
                 |mut t: ResMut<Time>| t.advance_by(Duration::from_secs_f64(1.0 / 60.0)),
                 update_sandworm,
+                update_extraction,
             )
                 .chain(),
         );
+        app.init_resource::<crate::flow::MissionFail>();
         let worm = app
             .world_mut()
             .spawn((
@@ -438,7 +433,7 @@ mod tests {
                 .phase,
             SandwormPhase::Leaping
         );
-        // Kill the Sandworm via explosion -> triggers extraction chopper!
+        // `AlienMinibossSandWorm` ends no level.
         let wpos = app
             .world()
             .entity(worm)
@@ -456,9 +451,7 @@ mod tests {
             app.update();
         }
         assert!(app.world().get_entity(worm).is_err());
-        assert_eq!(
-            app.world().resource::<ExtractionState>().phase,
-            ExtractionPhase::Approaching
-        );
+        let end = app.world().resource::<ExtractionState>();
+        assert_eq!(end.phase, ExtractionPhase::Inactive);
     }
 }

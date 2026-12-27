@@ -138,6 +138,7 @@ pub fn truck_platforms(feet: Vec2) -> [OneWayPlatform; 3] {
         min_x: feet.x + min_x,
         max_x: feet.x + max_x,
         top: feet.y + top,
+        is_floor: false,
     })
 }
 

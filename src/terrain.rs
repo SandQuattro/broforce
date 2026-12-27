@@ -1519,6 +1519,8 @@ pub struct OneWayPlatform {
     pub min_x: f32,
     pub max_x: f32,
     pub top: f32,
+    /// Nobody falls through it when he holds Down.
+    pub is_floor: bool,
 }
 
 #[derive(Resource, Default, Debug, Clone)]
@@ -1553,14 +1555,14 @@ pub fn land_on_one_way_platforms(
     // small roof height differences (e.g. truck cab +44 -> canopy +47 = 3 px)
     // without ever snapping up onto a higher tier (+27 px canopy above tailgate).
     const STEP_UP: f32 = 4.0;
-    if ignore || next_pos.y > prev_pos.y + 0.05 {
+    if next_pos.y > prev_pos.y + 0.05 {
         return None;
     }
     let min_x = next_pos.x - half_width + SKIN;
     let max_x = next_pos.x + half_width - SKIN;
     let mut best: Option<f32> = None;
     for p in platforms {
-        if max_x <= p.min_x || min_x >= p.max_x {
+        if max_x <= p.min_x || min_x >= p.max_x || (ignore && !p.is_floor) {
             continue;
         }
         if prev_pos.y >= p.top - STEP_UP && next_pos.y <= p.top + 0.5 {
@@ -1579,14 +1581,11 @@ pub fn standing_on_one_way_platform(
     ignore: bool,
 ) -> Option<f32> {
     const SKIN: f32 = 0.05;
-    if ignore {
-        return None;
-    }
     let min_x = pos.x - half_width + SKIN;
     let max_x = pos.x + half_width - SKIN;
     let mut best: Option<f32> = None;
     for p in platforms {
-        if max_x <= p.min_x || min_x >= p.max_x {
+        if max_x <= p.min_x || min_x >= p.max_x || (ignore && !p.is_floor) {
             continue;
         }
         if (pos.y - p.top).abs() <= 0.8 {

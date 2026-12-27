@@ -199,6 +199,7 @@ fn the_truck_leaves_the_platforms_of_others_alone() {
         min_x: 400.0,
         max_x: 440.0,
         top: 90.0,
+        is_floor: false,
     };
     wait(&mut app, 0.1);
     app.world_mut().resource_mut::<OneWayPlatforms>().0 = vec![other];

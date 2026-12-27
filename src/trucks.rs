@@ -16,13 +16,9 @@ use crate::flame_worm::{enemy_step, strike_all};
 use crate::hanging::cell_of;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::bros::{damage_ground_range, damage_single_cell};
-use crate::player::{
-    ActiveSpecialBuffs, EnemyExplosion, Player, PlayerFeedback, SPRITE_OFFSET_Y, TERRAIN_HALF,
-};
-use crate::terrain::{
-    OneWayPlatform, OneWayPlatforms, TerrainGrid, move_and_collide, standing_on_one_way_platform,
-};
-use crate::vehicles::{Engine, Footing, GRAVITY, Lookout, blow_up, is_near};
+use crate::player::{EnemyExplosion, Player, PlayerFeedback};
+use crate::terrain::{OneWayPlatform, TerrainGrid};
+use crate::vehicles::{Engine, Footing, GRAVITY, Lookout, Roofs, blow_up, is_near};
 
 /// Behind the blocks.
 pub const Z_TRUCK: f32 = layer(10.2);
@@ -110,7 +106,7 @@ enum Order {
 }
 
 #[derive(Component, Debug, Clone)]
-#[require(Engine = ENGINE)]
+#[require(Engine = ENGINE, Roofs)]
 pub struct MookTruck {
     pub hp: i32,
     pub dead: bool,
@@ -277,6 +273,7 @@ impl MookTruck {
             min_x: feet.x - HULL_HALF.x,
             max_x: feet.x + HULL_HALF.x,
             top: feet.y + ROOF - if self.dead { WRECK_SAG } else { 0.0 },
+            is_floor: false,
         }
     }
 
@@ -353,7 +350,13 @@ pub fn drive_trucks(
     mut enemy_booms: Option<ResMut<Messages<EnemyExplosion>>>,
     mut mooks: Query<(Entity, &mut Mook, &mut MookExtra, &Transform)>,
     mut trucks: Query<
-        (&mut MookTruck, &mut Engine, &mut Transform, &mut Sprite),
+        (
+            &mut MookTruck,
+            &mut Engine,
+            &mut Roofs,
+            &mut Transform,
+            &mut Sprite,
+        ),
         (Without<Player>, Without<Mook>),
     >,
 ) {
@@ -361,7 +364,7 @@ pub fn drive_trucks(
         return;
     };
     let hero = hero.feet();
-    for (mut truck, mut engine, mut tf, mut sprite) in &mut trucks {
+    for (mut truck, mut engine, mut roofs, mut tf, mut sprite) in &mut trucks {
         let mut feet = MookTruck::feet(&tf);
         let road_end = *truck.road_end.get_or_insert_with(|| road_end(&grid, feet));
         if !truck.dead && (truck.hp <= 0 || feet.y < OUT_OF_MAP) {
@@ -449,57 +452,7 @@ pub fn drive_trucks(
         (tf.translation.x, tf.translation.y) = (at.x + aside, at.y);
         truck.roll_time += dt;
         engine.runs = truck.vel.x != 0.0;
+        roofs.0 = vec![truck.roof(&tf)];
         sprite.rect = Some(frame_rect(truck.cell()));
-    }
-}
-
-/// The hero on the roof of a truck goes along with it, and keeps a part of its
-/// speed when he leaves it (`ShiftUnitWithParent`).
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
-pub fn ride_trucks(
-    time: Res<Time>,
-    grid: Res<TerrainGrid>,
-    platforms: Option<ResMut<OneWayPlatforms>>,
-    mut buffs: Option<ResMut<ActiveSpecialBuffs>>,
-    mut roofs: Local<Vec<(Entity, OneWayPlatform)>>,
-    mut ride: Local<Vec2>,
-    trucks: Query<(Entity, &MookTruck, &Transform), Without<Player>>,
-    mut heroes: Query<(&mut Player, &mut Transform)>,
-) {
-    let Some(mut platforms) = platforms else {
-        return;
-    };
-    if trucks.is_empty() && roofs.is_empty() {
-        return;
-    }
-    let before = std::mem::take(&mut *roofs);
-    *roofs = trucks
-        .iter()
-        .map(|(id, truck, tf)| (id, truck.roof(tf)))
-        .collect();
-    let mut laid = before.iter().map(|(_, roof)| *roof).collect();
-    platforms.lay(&mut laid, roofs.iter().map(|(_, roof)| *roof));
-    let Ok((mut hero, mut tf)) = heroes.single_mut() else {
-        return;
-    };
-    let feet = tf.translation.truncate() - Vec2::Y * SPRITE_OFFSET_Y;
-    let is_below = |roof: &OneWayPlatform| {
-        standing_on_one_way_platform(&[*roof], feet, TERRAIN_HALF.x, !hero.grounded).is_some()
-    };
-    let old = before.iter().find(|(_, roof)| is_below(roof));
-    let new = old.and_then(|(id, _)| roofs.iter().find(|(other, _)| other == id));
-    if let (Some((_, old)), Some((_, new))) = (old, new) {
-        let shift = Vec2::new(new.min_x - old.min_x, new.top - old.top);
-        let (moved, ..) = move_and_collide(&grid, feet, TERRAIN_HALF, shift);
-        (tf.translation.x, tf.translation.y) = (moved + Vec2::Y * SPRITE_OFFSET_Y).into();
-        *ride = shift / time.delta_secs().max(f32::EPSILON);
-    } else {
-        let left = std::mem::take(&mut *ride);
-        if left.x != 0.0 {
-            hero.vel.y += left.y;
-            if let Some(buffs) = buffs.as_deref_mut() {
-                buffs.blast_x += left.x * 0.5;
-            }
-        }
     }
 }

@@ -10,7 +10,6 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::boss_strikes::Bulk;
 use crate::doodads::{EnemyBullet, HeroPlace, Z_ENEMY_BULLET};
 use crate::enemies::{BossHpBarFill, BossHpBarRoot, EnemyRocket};
-use crate::extraction::ExtractionPhase;
 use crate::parallax::ParallaxCamera;
 use crate::player::{Bullet, Explosion, Player, StrikeBox, end_shot};
 use crate::terrain::{TerrainGrid, move_and_collide};
@@ -62,13 +61,13 @@ pub(super) fn spawn(
             salvo_tick: 0.0,
             use_rockets: true,
             hp_bar_spawned: false,
-            death_blasts: 12,
+            death_blasts: 15,
             death_timer: 0.0,
         },
     ));
 }
 
-/// Its fight, its health bar, and the helicopter that comes after its death.
+/// Its fight, its health bar, and the end of the level.
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn update_mammoth_tank(
     mut commands: Commands,
@@ -143,9 +142,12 @@ pub fn update_mammoth_tank(
             m.death_timer = 0.0;
         }
         if m.dead {
+            if let Some(end) = res.extraction.as_deref_mut() {
+                end.finish_miniboss(mtf.translation.truncate());
+            }
             m.death_timer -= dt;
             if m.death_timer <= 0.0 {
-                m.death_timer = 0.11;
+                m.death_timer = 0.2;
                 if m.death_blasts > 0 {
                     m.death_blasts -= 1;
                     let off = Vec2::new(
@@ -159,12 +161,6 @@ pub fn update_mammoth_tank(
                     commands.entity(me).try_despawn();
                     for r in &bar_root {
                         commands.entity(r).try_despawn();
-                    }
-                    if let Some(ext) = res.extraction.as_deref_mut()
-                        && ext.phase == ExtractionPhase::Inactive
-                    {
-                        let ws = io.grid.world_size();
-                        ext.call(feet, ws);
                     }
                     continue;
                 }
@@ -262,5 +258,61 @@ pub fn update_mammoth_tank(
 
     if let Some(ratio) = active_boss_ratio {
         fill_boss_bar(&mut bar_fill, ratio);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::{flat_grid, test_player};
+    use super::*;
+    use crate::extraction::{ExtractionState, update_extraction};
+    use std::time::Duration;
+
+    /// `MinibossEndCheck`: 15 blasts within three seconds, then the end.
+    #[test]
+    fn the_tank_blows_up_and_ends_the_level() {
+        let mut app = App::new();
+        app.add_message::<Explosion>();
+        app.add_message::<VfxEvent>();
+        app.insert_resource(Time::<()>::default());
+        app.init_resource::<ExtractionState>();
+        app.init_resource::<crate::flow::MissionFail>();
+        let grid = flat_grid();
+        let sprites = InteractiveSprites::default();
+        spawn(
+            &mut app.world_mut().commands(),
+            &sprites,
+            &grid,
+            Vec2::new(160.0, 48.0),
+            0.0,
+        );
+        app.insert_resource(grid);
+        app.world_mut().spawn(test_player(Vec2::new(40.0, 40.0)));
+        app.add_systems(
+            Update,
+            (
+                |mut t: ResMut<Time>| t.advance_by(Duration::from_secs_f64(1.0 / 60.0)),
+                update_mammoth_tank,
+                update_extraction,
+            )
+                .chain(),
+        );
+        app.update();
+        let world = app.world_mut();
+        let mut tanks = world.query::<&mut MammothTankBoss>();
+        tanks.single_mut(world).unwrap().hp = 0;
+        let mut blasts = 0;
+        let mut frames = 0;
+        while !app.world().resource::<ExtractionState>().is_over() && frames < 600 {
+            app.update();
+            frames += 1;
+            let mut effects = app.world_mut().resource_mut::<Messages<VfxEvent>>();
+            blasts += effects
+                .drain()
+                .filter(|effect| matches!(effect, VfxEvent::Explosion { .. }))
+                .count();
+        }
+        assert_eq!(blasts, 15);
+        assert!((180..=192).contains(&frames), "{frames}");
     }
 }

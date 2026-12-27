@@ -323,17 +323,31 @@ pub fn touch_alarms(
         return;
     };
     for mut tower in &mut towers {
-        let away = (tower.switch_at() - hero).abs();
-        if away.cmplt(BUBBLE_REACH).all()
-            && let Ok(mut bubble) = bubbles.get_mut(tower.bubble)
-        {
-            bubble.show();
-        }
-        if input.melee_just_pressed && away.cmplt(PRESS_REACH).all() {
-            input.melee_just_pressed = false;
+        let bubble = bubbles.get_mut(tower.bubble).ok();
+        if touch_switch(tower.switch_at(), hero, bubble, &mut input) {
             tower.press(true, &mut fb);
         }
     }
+}
+
+/// The hero near a `MobileSwitch` sees its bubble. True when he presses it.
+pub fn touch_switch(
+    at: Vec2,
+    hero: Vec2,
+    bubble: Option<Mut<Bubble>>,
+    input: &mut PlayerInput,
+) -> bool {
+    let away = (at - hero).abs();
+    if away.cmplt(BUBBLE_REACH).all()
+        && let Some(mut bubble) = bubble
+    {
+        bubble.show();
+    }
+    let is_pressed = input.melee_just_pressed && away.cmplt(PRESS_REACH).all();
+    if is_pressed {
+        input.melee_just_pressed = false;
+    }
+    is_pressed
 }
 
 /// `AlarmSystem.Update`.

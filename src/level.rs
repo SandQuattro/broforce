@@ -264,6 +264,8 @@ pub enum TriggerKind {
     Area,
     OnScreen,
     Time,
+    /// The end of the unit in the cell.
+    Entity,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -720,6 +722,7 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                     Some("Area") => TriggerKind::Area,
                     Some("OnScreen") => TriggerKind::OnScreen,
                     Some("Time") => TriggerKind::Time,
+                    Some("Entity") => TriggerKind::Entity,
                     _ => continue,
                 };
                 let (Some(bl_c), Some(bl_r), Some(ur_c), Some(ur_r), Some(once)) = (

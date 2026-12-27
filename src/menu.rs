@@ -125,7 +125,7 @@ pub fn tick_mission_stats(
     }
     if cutscene.is_some_and(|c| c.active)
         || fail.is_some_and(|f| f.active)
-        || extraction.is_some_and(|e| e.is_boarded())
+        || extraction.is_some_and(|e| e.is_over())
     {
         return;
     }
@@ -685,7 +685,7 @@ pub fn update_menu_and_pause(
             GameScreen::Playing => {
                 let blocked = refs.cutscene.as_deref().is_some_and(|c| c.active)
                     || refs.fail.as_deref().is_some_and(|f| f.active)
-                    || refs.extraction.as_deref().is_some_and(|e| e.is_boarded());
+                    || refs.extraction.as_deref().is_some_and(|e| e.is_over());
                 if esc && !blocked {
                     *screen = GameScreen::Paused;
                     state.selected = 0;

@@ -521,6 +521,9 @@ EXTRA_BANKS: dict[str, list[str]] = {
     ],
     "WORLD_SIREN": ["Siren2 Med V2 Low", "Siren2 Med V3 Low"],
     "WORLD_ALARM_SWITCH": ["Menu_Click13"],
+    # `SoundHolder Elevator`: `effortSounds`; `GiantElevator`: `elevatorMoving`.
+    "WORLD_ELEVATOR_START": ["Lift_LargePlatformStart01", "Lift_LargePlatformStart02"],
+    "WORLD_ELEVATOR_LOOP": ["Lift_SmallPlatformLoop02_Low"],
     "SIG_NEURALISER": ["Neuraliser"],
     "SIG_HOLO_ACTIVATE": ["BF_Snake_Holo_Activate"],
     "SIG_HOLO_TELEPORT": ["BF_Snake_Holo_Teleport"],

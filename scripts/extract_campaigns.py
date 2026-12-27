@@ -594,9 +594,16 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
             continue
         lines.append(f"DOODAD {d['col']} {d['row']} {d['type_id']} {d['variation']}")
 
-    for tr in lvl["triggers"]:
+    # The levels never enable a trigger that starts disabled.
+    kinds = ("Area", "OnScreen", "Time", "Entity")
+    triggers = [tr for tr in lvl["triggers"] if tr["type"] in kinds and tr["start_enabled"]]
+    for tr in triggers:
         bl_c, bl_r = tr["bottom_left"]
         ur_c, ur_r = tr["upper_right"]
+        if tr["type"] == "Entity":
+            tagged = [d for d in lvl["doodads"] if d["tag"] == tr["tag"]]
+            assert len(tagged) == 1, f"units with the tag {tr['tag']!r}: {tagged}"
+            bl_c, bl_r = ur_c, ur_r = tagged[0]["col"], tagged[0]["row"]
         once = 1 if tr["only_once"] else 0
         brotality = 1 if tr["use_default_brotality"] else 0
         lines.append(f"TRIGGER {tr['type']} {bl_c} {bl_r} {ur_c} {ur_r} {once} {brotality}")
@@ -658,9 +665,7 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
                 if a.get("level_action_type") in (3, 17, 23):
                     arg = a["int1"]
                 if a.get("level_action_type") == 5:  # DeactivateTrigger
-                    # `parse_level` keeps triggers of these types only.
-                    kept = [x["name"] for x in lvl["triggers"] if x["type"] in ("Area", "OnScreen", "Time")]
-                    arg = kept.index(a["trigger_name"])
+                    arg = [x["name"] for x in triggers].index(a["trigger_name"])
                 lines.append(f"ACTION LevelEvent {delay} {a.get('level_action_type', 0)} {arg}")
 
     out_path.parent.mkdir(parents=True, exist_ok=True)

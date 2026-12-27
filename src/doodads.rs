@@ -1327,26 +1327,19 @@ pub fn spawn_doodads(
     perch_gulls(commands, sprites, level.biome_theme(), &level.doodads);
     raise_towers(commands, sprites, level.biome_theme(), &level.doodads);
     // The checkpoint next to Satan (`GetNearestEvilUnit(64)`) calls the helicopter
-    // of the finale. Without a Satan it is the rightmost one.
-    let of_type = |dtype| level.doodads.iter().filter(move |d| d.dtype == dtype);
+    // of the finale.
     let is_guarded = |cp: &Doodad| {
         let away = |evil: &Doodad| (evil.x - cp.x).abs() + (evil.y - cp.y).abs();
-        of_type(4).any(|evil| away(evil) < 4)
+        let mut evil = level.doodads.iter().filter(|d| d.dtype == 4);
+        evil.any(|evil| away(evil) < 4)
     };
-    let rightmost = of_type(3).max_by_key(|cp| cp.x).map(|cp| (cp.x, cp.y));
-    let has_satan = of_type(4).next().is_some();
     eggs::spawn_eggs(commands, sprites, grid);
     for d in &level.doodads {
         let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
         match d.dtype {
             1 | 2 => spawn_level_cage(commands, sprites, terrain, d, pos),
             3 | TOWER => {
-                let is_final = if has_satan {
-                    is_guarded(d)
-                } else {
-                    rightmost == Some((d.x, d.y))
-                };
-                spawn_checkpoint(commands, terrain, d.dtype == TOWER, pos, is_final);
+                spawn_checkpoint(commands, terrain, d.dtype == TOWER, pos, is_guarded(d));
             }
             4 => spawn_pure_evil(commands, sprites, pos, ground_top_at(grid, pos)),
             5 => {

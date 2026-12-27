@@ -57,9 +57,16 @@ const LADDER_X: f32 = 8.0;
 const LADDER_TOP_Y: f32 = -0.95;
 const LADDER_STEP_Y: f32 = 8.0;
 const LEAVE_MOVEMENT_M: f32 = 1.5;
-const BANNER_DELAY: f32 = 1.15;
+/// `winTimer`.
+const BANNER_DELAY: f32 = 2.0;
 const VICTORY_AUTO_RESTART: f32 = 14.0;
-const VICTORY_SKIP_DELAY: f32 = 2.0;
+const VICTORY_SKIP_DELAY: f32 = BANNER_DELAY + 0.85;
+/// `MinibossEndCheck`: how long the 15 blasts take, and how long nothing hurts
+/// the hero.
+const MINIBOSS_BLASTS: f32 = 3.1;
+const MINIBOSS_SHIELD: f32 = 30.0;
+/// How fast the camera leaves the wreck.
+const WRECK_VIEW_SPEED: f32 = 60.0;
 const SHADOW_TILE_W: f32 = 512.0;
 const MAX_KILL_ICONS: usize = 20;
 
@@ -133,6 +140,8 @@ pub enum ExtractionPhase {
     Approaching,
     Hovering,
     Leaving,
+    /// The level is over without a helicopter.
+    Won,
 }
 
 #[derive(Resource, Default)]
@@ -147,9 +156,41 @@ pub struct ExtractionState {
     pub booms_fired: usize,
     pub overlay_spawned: bool,
     pub heli_spawned: bool,
+    /// Seconds until the level is over.
+    ends_in: Option<f32>,
+    /// `SetAllHeroesInvulnerable`, which the hero has not got yet.
+    shield: f32,
+    /// The camera looks at the end of a miniboss.
+    pub wreck: Option<Vec2>,
 }
 
 impl ExtractionState {
+    /// `GameModeController.LevelFinish` in `delay` seconds.
+    pub fn finish_in(&mut self, delay: f32) {
+        self.ends_in.get_or_insert(delay);
+    }
+
+    /// `MinibossEndCheck`, for as long as the dead miniboss falls and blows up.
+    pub fn finish_miniboss(&mut self, wreck: Vec2) {
+        if self.wreck.is_none() {
+            self.finish_in(MINIBOSS_BLASTS);
+            self.protect(MINIBOSS_SHIELD);
+        }
+        if !self.is_over() {
+            self.wreck = Some(wreck + Vec2::new(0.0, 24.0));
+        }
+    }
+
+    /// `HeroController.SetAllHeroesInvulnerable`.
+    pub fn protect(&mut self, seconds: f32) {
+        self.shield = seconds;
+    }
+
+    /// `IsLevelFinished`.
+    pub fn is_over(&self) -> bool {
+        matches!(self.phase, ExtractionPhase::Leaving | ExtractionPhase::Won)
+    }
+
     pub fn call(&mut self, checkpoint: Vec2, world_size: Vec2) {
         if self.phase != ExtractionPhase::Inactive {
             return;
@@ -170,12 +211,13 @@ impl ExtractionState {
         self.heli_spawned = false;
     }
 
+    /// The hero hangs on the ladder.
     pub fn is_boarded(&self) -> bool {
         self.phase == ExtractionPhase::Leaving
     }
 
     pub fn heli_active(&self) -> bool {
-        self.phase != ExtractionPhase::Inactive
+        !matches!(self.phase, ExtractionPhase::Inactive | ExtractionPhase::Won)
     }
 
     pub fn reset(&mut self) {
@@ -807,20 +849,36 @@ pub fn update_extraction(
                 &mut Transform,
                 &mut Sprite,
                 Option<&PlayerIntro>,
-                Option<&PlayerLife>,
+                Option<&mut PlayerLife>,
             ),
             Without<ExtractionHeli>,
         >,
         Query<&mut Visibility, With<GunVisual>>,
     )>,
 ) {
-    if extraction.phase == ExtractionPhase::Inactive || fail.active {
+    if fail.active {
         return;
     }
     let dt = time.delta_secs().clamp(0.0, 0.0334);
+    if extraction.shield > 0.0
+        && let Ok((.., Some(mut life))) = set.p5().single_mut()
+    {
+        life.invuln = life.invuln.max(extraction.shield);
+        extraction.shield = 0.0;
+    }
+    if let Some(left) = &mut extraction.ends_in {
+        *left -= dt;
+        if *left <= 0.0 && !extraction.is_over() {
+            extraction.phase = ExtractionPhase::Won;
+            extraction.timer = 0.0;
+        }
+    }
+    if extraction.phase == ExtractionPhase::Inactive {
+        return;
+    }
     extraction.rotor_time += dt;
 
-    if !extraction.heli_spawned {
+    if extraction.heli_active() && !extraction.heli_spawned {
         extraction.heli_spawned = true;
         if let Some(sprites) = sprites.as_deref() {
             let start = if extraction.phase == ExtractionPhase::Leaving {
@@ -849,6 +907,12 @@ pub fn update_extraction(
 
     match extraction.phase {
         ExtractionPhase::Inactive => {}
+        ExtractionPhase::Won => {
+            extraction.timer += dt;
+            if let Some(wreck) = &mut extraction.wreck {
+                wreck.y += WRECK_VIEW_SPEED * dt;
+            }
+        }
         ExtractionPhase::Approaching => {
             let target = extraction.hover_pos;
             let mut arrived = false;
@@ -968,71 +1032,69 @@ pub fn update_extraction(
                 extraction.booms_fired += 1;
                 extraction.next_boom += 0.15;
             }
-
-            // Spawn the `"AREA LIBERATED"` victory screen after the getaway starts.
-            if !extraction.overlay_spawned && extraction.timer >= BANNER_DELAY {
-                extraction.overlay_spawned = true;
-                emit_sfx(&mut sfx, Sfx::AnnouncerCelebration);
-                if let (Some(prog), Some(camp)) =
-                    (menu.progress.as_deref_mut(), menu.campaign.as_deref())
-                {
-                    prog.mark_completed(camp.index);
-                }
-                if let (Some(sprites), Ok(cam)) = (sprites.as_deref(), cam_q.single()) {
-                    let white = hud.as_deref().map(|h| h.white.clone()).unwrap_or_else(|| {
-                        images
-                            .as_deref_mut()
-                            .map(|imgs| {
-                                imgs.add(rgba_to_image(1, 1, vec![255, 255, 255, 255], false))
-                            })
-                            .unwrap_or_default()
-                    });
-                    let next_avatar = menu
-                        .unlocks
-                        .as_deref()
-                        .and_then(BroUnlocks::next_unlock_progress)
-                        .and_then(|(bro_id, _, _, _)| {
-                            let path =
-                                local_assets_dir().join(format!("props/avatar_{bro_id}.rgba"));
-                            let (w, h, px) = read_rgba_file(&path).ok()?;
-                            images
-                                .as_deref_mut()
-                                .map(|imgs| imgs.add(rgba_to_image(w, h, px, false)))
-                        })
-                        .or_else(|| hud.as_deref().map(|h| h.avatar.clone()));
-                    let stats = menu.stats.as_deref().copied().unwrap_or_default();
-                    spawn_victory_overlay(
-                        &mut commands,
-                        cam,
-                        sprites,
-                        white,
-                        next_avatar,
-                        stats,
-                        menu.unlocks.as_deref(),
-                    );
-                }
-            }
-
-            let to_menu = extraction.timer >= VICTORY_SKIP_DELAY
-                && keys
-                    .as_deref()
-                    .is_some_and(|k| k.just_pressed(KeyCode::Escape));
-            let skip = extraction.timer >= VICTORY_SKIP_DELAY
-                && (input.as_deref().is_some_and(|i| {
-                    i.jump_button_just_pressed || i.fire_just_pressed || i.respawn_just_pressed
-                }) || keys
-                    .as_deref()
-                    .is_some_and(|k| k.just_pressed(KeyCode::Enter)));
-            if to_menu {
-                if let Some(sc) = menu.screen.as_deref_mut() {
-                    *sc = crate::menu::GameScreen::MainMenu;
-                }
-                fail.restart = true;
-            } else if extraction.timer >= VICTORY_AUTO_RESTART || skip {
-                menu.go_on();
-                fail.restart = true;
-            }
         }
+    }
+    if !extraction.is_over() {
+        return;
+    }
+
+    // Spawn the `"AREA LIBERATED"` victory screen.
+    if !extraction.overlay_spawned && extraction.timer >= BANNER_DELAY {
+        extraction.overlay_spawned = true;
+        emit_sfx(&mut sfx, Sfx::AnnouncerCelebration);
+        if let (Some(prog), Some(camp)) = (menu.progress.as_deref_mut(), menu.campaign.as_deref()) {
+            prog.mark_completed(camp.index);
+        }
+        if let (Some(sprites), Ok(cam)) = (sprites.as_deref(), cam_q.single()) {
+            let white = hud.as_deref().map(|h| h.white.clone()).unwrap_or_else(|| {
+                images
+                    .as_deref_mut()
+                    .map(|imgs| imgs.add(rgba_to_image(1, 1, vec![255, 255, 255, 255], false)))
+                    .unwrap_or_default()
+            });
+            let next_avatar = menu
+                .unlocks
+                .as_deref()
+                .and_then(BroUnlocks::next_unlock_progress)
+                .and_then(|(bro_id, _, _, _)| {
+                    let path = local_assets_dir().join(format!("props/avatar_{bro_id}.rgba"));
+                    let (w, h, px) = read_rgba_file(&path).ok()?;
+                    images
+                        .as_deref_mut()
+                        .map(|imgs| imgs.add(rgba_to_image(w, h, px, false)))
+                })
+                .or_else(|| hud.as_deref().map(|h| h.avatar.clone()));
+            let stats = menu.stats.as_deref().copied().unwrap_or_default();
+            spawn_victory_overlay(
+                &mut commands,
+                cam,
+                sprites,
+                white,
+                next_avatar,
+                stats,
+                menu.unlocks.as_deref(),
+            );
+        }
+    }
+
+    let to_menu = extraction.timer >= VICTORY_SKIP_DELAY
+        && keys
+            .as_deref()
+            .is_some_and(|k| k.just_pressed(KeyCode::Escape));
+    let skip = extraction.timer >= VICTORY_SKIP_DELAY
+        && (input.as_deref().is_some_and(|i| {
+            i.jump_button_just_pressed || i.fire_just_pressed || i.respawn_just_pressed
+        }) || keys
+            .as_deref()
+            .is_some_and(|k| k.just_pressed(KeyCode::Enter)));
+    if to_menu {
+        if let Some(sc) = menu.screen.as_deref_mut() {
+            *sc = crate::menu::GameScreen::MainMenu;
+        }
+        fail.restart = true;
+    } else if extraction.timer >= VICTORY_AUTO_RESTART || skip {
+        menu.go_on();
+        fail.restart = true;
     }
 }
 
@@ -1094,7 +1156,7 @@ pub fn animate_victory_overlay(
         Query<&mut Transform, With<VictoryPixelFlag>>,
     )>,
 ) {
-    if extraction.phase != ExtractionPhase::Leaving || !extraction.overlay_spawned {
+    if !extraction.is_over() || !extraction.overlay_spawned {
         return;
     }
     let dt = time.delta_secs().clamp(0.0, 0.0334);
