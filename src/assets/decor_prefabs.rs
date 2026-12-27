@@ -34,7 +34,7 @@ pub enum Flip {
 pub struct Toughness {
     pub health: i32,
     /// Half of its size for the shots.
-    pub half: f32,
+    pub half: [f32; 2],
     /// `damageDelay`: how long it takes no more damage.
     pub delay: f32,
     /// Its sheet after the first blow. Without one the first blow breaks it.
@@ -52,6 +52,8 @@ pub struct Scaffold {
     pub is_tall: bool,
     /// `isHorizontalSupport`.
     pub holds_sides: bool,
+    /// `offerRoofSupport`: the block on top hangs on it.
+    pub holds_roof: bool,
 }
 
 /// An impaled mook. One can stand on him, and he slides down at the first step.
@@ -117,6 +119,10 @@ pub enum Bits {
     Wood,
     DarkWood,
     Leaf,
+    Tiles,
+    Planks,
+    Thatch,
+    Tin,
 }
 
 /// `Shrapnel`: a cell of `decor/bits.rgba`.
@@ -271,6 +277,98 @@ impl Bits {
                     life: 2.0,
                     gravity: 70.0,
                     spin: 0.0,
+                },
+            ],
+            Self::Tiles => &[
+                Bit {
+                    rect: [128.0, 0.0, 4.0, 8.0],
+                    half: 1.5,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 2.0,
+                },
+                Bit {
+                    rect: [136.0, 0.0, 4.0, 8.0],
+                    half: 1.5,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 2.0,
+                },
+                Bit {
+                    rect: [144.0, 0.0, 4.0, 8.0],
+                    half: 1.5,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 2.0,
+                },
+            ],
+            Self::Planks => &[
+                Bit {
+                    rect: [152.0, 0.0, 5.0, 2.0],
+                    half: 1.0,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 4.0,
+                },
+                Bit {
+                    rect: [160.0, 0.0, 2.0, 3.0],
+                    half: 1.0,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 4.0,
+                },
+                Bit {
+                    rect: [168.0, 0.0, 5.0, 2.0],
+                    half: 1.0,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 4.0,
+                },
+            ],
+            Self::Thatch => &[
+                Bit {
+                    rect: [176.0, 0.0, 4.0, 1.0],
+                    half: 1.0,
+                    life: 1.0,
+                    gravity: 125.0,
+                    spin: 4.0,
+                },
+                Bit {
+                    rect: [184.0, 0.0, 3.0, 1.0],
+                    half: 1.0,
+                    life: 1.0,
+                    gravity: 75.0,
+                    spin: 4.0,
+                },
+                Bit {
+                    rect: [192.0, 0.0, 3.0, 1.0],
+                    half: 1.0,
+                    life: 1.0,
+                    gravity: 75.0,
+                    spin: 4.0,
+                },
+            ],
+            Self::Tin => &[
+                Bit {
+                    rect: [200.0, 0.0, 4.0, 1.0],
+                    half: 1.0,
+                    life: 1.0,
+                    gravity: 125.0,
+                    spin: 4.0,
+                },
+                Bit {
+                    rect: [208.0, 0.0, 3.0, 1.0],
+                    half: 1.0,
+                    life: 1.0,
+                    gravity: 75.0,
+                    spin: 4.0,
+                },
+                Bit {
+                    rect: [216.0, 0.0, 3.0, 1.0],
+                    half: 1.0,
+                    life: 1.0,
+                    gravity: 75.0,
+                    spin: 4.0,
                 },
             ],
         }
@@ -698,7 +796,7 @@ pub const INDOOR: &[DecorDef] = &[
         is_attached: true,
         toughness: Some(Toughness {
             health: 3,
-            half: 8.0,
+            half: [8.0, 8.0],
             delay: 0.33,
             damaged: None,
             skeleton: None,
@@ -736,7 +834,7 @@ pub const INDOOR: &[DecorDef] = &[
         is_attached: true,
         toughness: Some(Toughness {
             health: 3,
-            half: 8.0,
+            half: [8.0, 8.0],
             delay: 0.33,
             damaged: None,
             skeleton: None,
@@ -774,7 +872,7 @@ pub const INDOOR: &[DecorDef] = &[
         is_attached: true,
         toughness: Some(Toughness {
             health: 3,
-            half: 8.0,
+            half: [8.0, 8.0],
             delay: 0.33,
             damaged: None,
             skeleton: None,
@@ -812,7 +910,7 @@ pub const INDOOR: &[DecorDef] = &[
         is_attached: true,
         toughness: Some(Toughness {
             health: 3,
-            half: 8.0,
+            half: [8.0, 8.0],
             delay: 0.33,
             damaged: None,
             skeleton: None,
@@ -932,7 +1030,7 @@ pub const BUSHES: &[DecorDef] = &[
         is_attached: true,
         toughness: Some(Toughness {
             health: 3,
-            half: 8.0,
+            half: [8.0, 8.0],
             delay: 0.33,
             damaged: Some("decor/bush1_damaged.rgba"),
             skeleton: Some("decor/bush1_skeleton.rgba"),
@@ -957,7 +1055,7 @@ pub const BUSHES: &[DecorDef] = &[
         is_attached: true,
         toughness: Some(Toughness {
             health: 2,
-            half: 8.0,
+            half: [8.0, 8.0],
             delay: 0.50,
             damaged: Some("decor/bush2_damaged.rgba"),
             skeleton: Some("decor/bush2_skeleton.rgba"),
@@ -982,7 +1080,7 @@ pub const BUSHES: &[DecorDef] = &[
         is_attached: true,
         toughness: Some(Toughness {
             health: 2,
-            half: 8.0,
+            half: [8.0, 8.0],
             delay: 0.50,
             damaged: Some("decor/bush3_damaged.rgba"),
             skeleton: Some("decor/bush3_skeleton.rgba"),
@@ -1007,7 +1105,7 @@ pub const BUSHES: &[DecorDef] = &[
         is_attached: true,
         toughness: Some(Toughness {
             health: 3,
-            half: 8.0,
+            half: [8.0, 8.0],
             delay: 0.50,
             damaged: Some("decor/jungle_fern001_damaged.rgba"),
             skeleton: None,
@@ -1032,7 +1130,7 @@ pub const BUSHES: &[DecorDef] = &[
         is_attached: true,
         toughness: Some(Toughness {
             health: 3,
-            half: 16.0,
+            half: [16.0, 16.0],
             delay: 0.50,
             damaged: Some("decor/jungle_fern002_damaged.rgba"),
             skeleton: None,
@@ -1057,7 +1155,7 @@ pub const BUSHES: &[DecorDef] = &[
         is_attached: true,
         toughness: Some(Toughness {
             health: 3,
-            half: 8.0,
+            half: [8.0, 8.0],
             delay: 0.50,
             damaged: Some("decor/jungle_lush_fern001_damaged.rgba"),
             skeleton: Some("decor/jungle_lush_fern001_skeleton.rgba"),
@@ -1082,7 +1180,7 @@ pub const BUSHES: &[DecorDef] = &[
         is_attached: true,
         toughness: Some(Toughness {
             health: 3,
-            half: 8.0,
+            half: [8.0, 8.0],
             delay: 0.50,
             damaged: Some("decor/jungle_lush_fern002_damaged.rgba"),
             skeleton: Some("decor/jungle_lush_fern002_skeleton.rgba"),
@@ -1111,7 +1209,7 @@ pub const FENCES: &[DecorDef] = &[
         is_attached: true,
         toughness: Some(Toughness {
             health: 3,
-            half: 8.0,
+            half: [8.0, 8.0],
             delay: 0.33,
             damaged: None,
             skeleton: None,
@@ -1136,7 +1234,7 @@ pub const FENCES: &[DecorDef] = &[
         is_attached: true,
         toughness: Some(Toughness {
             health: 3,
-            half: 8.0,
+            half: [8.0, 8.0],
             delay: 0.33,
             damaged: None,
             skeleton: None,
@@ -1214,7 +1312,7 @@ pub const SCAFFOLDS: &[DecorDef] = &[
         is_attached: true,
         toughness: Some(Toughness {
             health: 3,
-            half: 8.0,
+            half: [8.0, 8.0],
             delay: 0.33,
             damaged: None,
             skeleton: None,
@@ -1225,6 +1323,7 @@ pub const SCAFFOLDS: &[DecorDef] = &[
             rows: 1,
             is_tall: false,
             holds_sides: false,
+            holds_roof: false,
         }),
         body: None,
         pieces: &[DecorPiece {
@@ -1257,7 +1356,7 @@ pub const SCAFFOLDS: &[DecorDef] = &[
         is_attached: true,
         toughness: Some(Toughness {
             health: 3,
-            half: 8.0,
+            half: [8.0, 8.0],
             delay: 0.33,
             damaged: None,
             skeleton: None,
@@ -1268,6 +1367,7 @@ pub const SCAFFOLDS: &[DecorDef] = &[
             rows: 1,
             is_tall: false,
             holds_sides: false,
+            holds_roof: false,
         }),
         body: None,
         pieces: &[DecorPiece {
@@ -1300,7 +1400,7 @@ pub const SCAFFOLDS: &[DecorDef] = &[
         is_attached: true,
         toughness: Some(Toughness {
             health: 3,
-            half: 8.0,
+            half: [8.0, 8.0],
             delay: 0.33,
             damaged: None,
             skeleton: None,
@@ -1311,6 +1411,7 @@ pub const SCAFFOLDS: &[DecorDef] = &[
             rows: 1,
             is_tall: false,
             holds_sides: false,
+            holds_roof: false,
         }),
         body: None,
         pieces: &[DecorPiece {
@@ -1343,7 +1444,7 @@ pub const SCAFFOLDS: &[DecorDef] = &[
         is_attached: true,
         toughness: Some(Toughness {
             health: 3,
-            half: 8.0,
+            half: [8.0, 8.0],
             delay: 0.33,
             damaged: None,
             skeleton: None,
@@ -1354,6 +1455,7 @@ pub const SCAFFOLDS: &[DecorDef] = &[
             rows: 1,
             is_tall: false,
             holds_sides: false,
+            holds_roof: false,
         }),
         body: None,
         pieces: &[DecorPiece {
@@ -1386,7 +1488,7 @@ pub const SCAFFOLDS: &[DecorDef] = &[
         is_attached: true,
         toughness: Some(Toughness {
             health: 3,
-            half: 8.0,
+            half: [8.0, 8.0],
             delay: 0.33,
             damaged: None,
             skeleton: None,
@@ -1397,6 +1499,7 @@ pub const SCAFFOLDS: &[DecorDef] = &[
             rows: 1,
             is_tall: false,
             holds_sides: false,
+            holds_roof: false,
         }),
         body: None,
         pieces: &[DecorPiece {
@@ -1429,7 +1532,7 @@ pub const SCAFFOLDS: &[DecorDef] = &[
         is_attached: true,
         toughness: Some(Toughness {
             health: 3,
-            half: 8.0,
+            half: [8.0, 8.0],
             delay: 0.33,
             damaged: None,
             skeleton: None,
@@ -1440,6 +1543,7 @@ pub const SCAFFOLDS: &[DecorDef] = &[
             rows: 1,
             is_tall: false,
             holds_sides: false,
+            holds_roof: false,
         }),
         body: None,
         pieces: &[DecorPiece {
@@ -1480,6 +1584,7 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             rows: 1,
             is_tall: false,
             holds_sides: false,
+            holds_roof: false,
         }),
         body: None,
         pieces: &[DecorPiece {
@@ -1516,6 +1621,7 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             rows: 1,
             is_tall: false,
             holds_sides: false,
+            holds_roof: false,
         }),
         body: None,
         pieces: &[DecorPiece {
@@ -1552,6 +1658,7 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             rows: 1,
             is_tall: false,
             holds_sides: false,
+            holds_roof: false,
         }),
         body: None,
         pieces: &[DecorPiece {
@@ -1588,6 +1695,7 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             rows: 2,
             is_tall: true,
             holds_sides: false,
+            holds_roof: false,
         }),
         body: None,
         pieces: &[DecorPiece {
@@ -1624,6 +1732,7 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             rows: 2,
             is_tall: true,
             holds_sides: false,
+            holds_roof: false,
         }),
         body: None,
         pieces: &[DecorPiece {
@@ -1660,6 +1769,7 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             rows: 2,
             is_tall: true,
             holds_sides: false,
+            holds_roof: false,
         }),
         body: None,
         pieces: &[DecorPiece {
@@ -1696,6 +1806,7 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             rows: 2,
             is_tall: false,
             holds_sides: true,
+            holds_roof: false,
         }),
         body: None,
         pieces: &[DecorPiece {
@@ -1732,6 +1843,7 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             rows: 2,
             is_tall: true,
             holds_sides: false,
+            holds_roof: false,
         }),
         body: None,
         pieces: &[DecorPiece {
@@ -1768,6 +1880,7 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             rows: 2,
             is_tall: true,
             holds_sides: true,
+            holds_roof: false,
         }),
         body: None,
         pieces: &[DecorPiece {
@@ -1804,6 +1917,7 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             rows: 2,
             is_tall: false,
             holds_sides: false,
+            holds_roof: false,
         }),
         body: None,
         pieces: &[DecorPiece {
@@ -1840,6 +1954,7 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             rows: 2,
             is_tall: false,
             holds_sides: false,
+            holds_roof: false,
         }),
         body: None,
         pieces: &[DecorPiece {
@@ -1986,6 +2101,98 @@ pub const EVIL: &[DecorDef] = &[
         scaffold: None,
         body: None,
         pieces: &[],
+    },
+];
+
+/// `DoodadType.Pole` of the jungle and of the city.
+pub const POLES: &[DecorDef] = &[
+    // Vietnam Doodad Pole
+    DecorDef {
+        sheet: "decor/pole_jungle.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 10.0,
+        frames: 1,
+        in_row: 1,
+        frame_time: 1.0000,
+        flip: None,
+        is_attached: true,
+        toughness: Some(Toughness {
+            health: 3,
+            half: [8.0, 16.0],
+            delay: 0.33,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        scaffold: Some(Scaffold {
+            cols: 1,
+            rows: 2,
+            is_tall: true,
+            holds_sides: false,
+            holds_roof: true,
+        }),
+        body: None,
+        pieces: &[DecorPiece {
+            sheet: "decor/watchtower.rgba",
+            cell: Piece {
+                rect: [0.0, 0.0, 16.0, 32.0],
+                at: [0.00, 8.00],
+            },
+            from: [0.00, 0.00],
+            turns: 0,
+            mirrored: false,
+            size: 3.0,
+            delay: 0.0,
+            stuns: false,
+            bits: Bits::Wood,
+        }],
+    },
+    // City Doodad Pole
+    DecorDef {
+        sheet: "decor/pole_city.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 13.5,
+        frames: 1,
+        in_row: 1,
+        frame_time: 1.0000,
+        flip: None,
+        is_attached: true,
+        toughness: Some(Toughness {
+            health: 3,
+            half: [8.0, 8.0],
+            delay: 0.33,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        scaffold: Some(Scaffold {
+            cols: 1,
+            rows: 2,
+            is_tall: true,
+            holds_sides: false,
+            holds_roof: true,
+        }),
+        body: None,
+        pieces: &[DecorPiece {
+            sheet: "decor/gazibo_city.rgba",
+            cell: Piece {
+                rect: [0.0, 0.0, 16.0, 32.0],
+                at: [0.00, 8.00],
+            },
+            from: [0.00, 0.00],
+            turns: 0,
+            mirrored: false,
+            size: 3.0,
+            delay: 0.0,
+            stuns: false,
+            bits: Bits::Wood,
+        }],
     },
 ];
 

@@ -422,6 +422,7 @@ fn the_ground_below_a_tower_turns_to_steel() {
         width: 12,
         height: 2,
         raw_terrain: vec![vec![1; 12], vec![0; 12]],
+        raw_back: vec![vec![0; 12]; 2],
         ..default()
     };
     for (dtype, reach) in [(FLAG, 1), (TOWER, 2)] {

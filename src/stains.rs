@@ -16,13 +16,13 @@ use crate::hanging::{cell_of, is_frozen};
 use crate::level::{BiomeTheme, LevelData};
 use crate::parallax::TILE;
 use crate::player::SPRITE_OFFSET_Y;
-use crate::terrain::{TerrainGrid, TerrainPiece, Z_BACKWALL};
+use crate::terrain::{TerrainGrid, TerrainPiece};
 use crate::vfx::{SLIME, VfxEvent, VfxSprites, emit_vfx, next_unit};
 
 /// `BloodySpray` is before the units.
 const Z_STAIN: f32 = layer(-7.0);
-/// Just before the back wall.
-const Z_SPLAT: f32 = Z_BACKWALL + 5.0;
+/// Just before the back wall and the boards.
+const Z_SPLAT: f32 = layer(16.6);
 const MAX_SPLATS: usize = 3000;
 /// How far `_SliceAmount` falls from one picture of a strip to the next, and
 /// where it ends.
@@ -453,7 +453,9 @@ pub fn splash_wall(
             spray.next += SPLAT_TIME;
             let at = tf.translation;
             let (col, row) = (cell_of(at.x), cell_of(at.y));
-            if grid.back_raw(col, row) == 0 || grid.is_solid(col, row) {
+            // The posts of a hut are not of the back wall.
+            let has_wall = !matches!(grid.back_raw(col, row), 0 | crate::roofs::HUT);
+            if !has_wall || grid.is_solid(col, row) {
                 spray.life = 0.0;
             } else if count < MAX_SPLATS {
                 let look = (next_unit(&mut rng) * 8.0).floor() * SIZE;
@@ -462,7 +464,7 @@ pub fn splash_wall(
                     rect: Some(Rect::new(look, 0.0, look + SIZE, SIZE)),
                     ..default()
                 };
-                let at = at.with_z(Z_SPLAT + count as f32 * 1e-4);
+                let at = at.with_z(Z_SPLAT + count as f32 * 2e-5);
                 commands.spawn((WallSplat, sprite, Transform::from_translation(at)));
                 count += 1;
             }

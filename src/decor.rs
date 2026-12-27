@@ -9,7 +9,7 @@ use bevy::prelude::*;
 use crate::alarms::{ALARM, ON_TOWER, equip_tower};
 use crate::assets::decor_prefabs::{
     ALARM_TOWER, BUSHES, Bits, Body, DecorDef, DecorPiece, EVIL, FENCES, Flip, INDOOR, MOOK_DOORS,
-    OUTDOOR, SCAFFOLDS, SCAFFOLDS_BEHIND, Scaffold, TOWER_LEDGES, TOWERS, TREE_GULLS,
+    OUTDOOR, POLES, SCAFFOLDS, SCAFFOLDS_BEHIND, Scaffold, TOWER_LEDGES, TOWERS, TREE_GULLS,
 };
 use crate::assets::hanging_prefabs::Piece;
 use crate::audio::{Sfx, emit_sfx};
@@ -26,7 +26,10 @@ use crate::level::{BiomeTheme, Doodad};
 use crate::parallax::TILE;
 use crate::player::bros::damage_single_cell;
 use crate::player::{Bullet, EnemyExplosion, Player, PlayerFeedback, SPRITE_OFFSET_Y, Z_PLAYER};
-use crate::terrain::{OneWayPlatform, OneWayPlatforms, TerrainGrid, Z_FOREGROUND_DOODADS};
+use crate::roofs::POLE;
+use crate::terrain::{
+    OneWayPlatform, OneWayPlatforms, TerrainGrid, Z_FOREGROUND_DOODADS, is_loose,
+};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 pub type Cell = (i32, i32);
@@ -65,6 +68,8 @@ pub struct Decor {
     bases: Vec<Cell>,
     /// The scaffold on top.
     above: Option<Entity>,
+    /// The block that hangs on it.
+    roof: Option<(usize, usize)>,
     /// The time to its fall.
     falls: Option<f32>,
     clock: f32,
@@ -103,12 +108,14 @@ pub struct Crumbling {
 }
 
 /// The prefabs of `DoodadType`, and how many of them stand for a random one.
-fn prefabs(dtype: u16) -> Option<(&'static [DecorDef], usize)> {
+fn prefabs(dtype: u16, is_city: bool) -> Option<(&'static [DecorDef], usize)> {
     let list = match dtype {
         11 => OUTDOOR,
         12 => INDOOR,
         13 => BUSHES,
         22 => FENCES,
+        POLE if is_city => &POLES[1..],
+        POLE => &POLES[..1],
         27 => SCAFFOLDS,
         28 => return Some((SCAFFOLDS_BEHIND, RANDOM_BEHIND)),
         40 => EVIL,
@@ -126,6 +133,7 @@ pub fn sheets() -> BTreeSet<&'static str> {
         FENCES,
         SCAFFOLDS,
         SCAFFOLDS_BEHIND,
+        POLES,
         EVIL,
     ];
     let all = lists.into_iter().chain(TOWERS).flatten().flat_map(|def| {
@@ -141,11 +149,11 @@ pub fn sheets() -> BTreeSet<&'static str> {
     all.chain(doors).chain([ALARM_TOWER.sheet]).collect()
 }
 
-fn prefab(d: &Doodad) -> Option<&'static DecorDef> {
+fn prefab(d: &Doodad, is_city: bool) -> Option<&'static DecorDef> {
     if d.dtype == ALARM {
         return (d.variation == ON_TOWER).then_some(&ALARM_TOWER);
     }
-    let (list, random) = prefabs(d.dtype)?;
+    let (list, random) = prefabs(d.dtype, is_city)?;
     let fixed = usize::try_from(d.variation).ok();
     let fixed = fixed.and_then(|variation| list.get(variation));
     Some(fixed.unwrap_or_else(|| &list[d.variant_index(random)]))
@@ -263,7 +271,7 @@ pub fn spawn_decor(
 ) {
     let found = doodads
         .iter()
-        .filter_map(|d| Some(((d.x, d.y), prefab(d)?)));
+        .filter_map(|d| Some(((d.x, d.y), prefab(d, grid.is_city)?)));
     let placed: Vec<(Entity, Cell, &'static DecorDef)> = found
         .map(|(cell, def)| (commands.spawn_empty().id(), cell, def))
         .collect();
@@ -290,6 +298,7 @@ pub fn spawn_decor(
             bases.extend(base(grid, cell, 3));
         }
         let mut above = None;
+        let mut roof = None;
         if let Some(scaffold) = &def.scaffold {
             if scaffold.cols > 1 {
                 bases.extend(base(grid, (col + 1, row), 2));
@@ -298,11 +307,16 @@ pub fn spawn_decor(
             if scaffold.is_tall {
                 above = above.or_else(|| scaffold_at((col, row + 2)));
             }
+            if scaffold.holds_roof {
+                let top = (col as usize, (row + scaffold.rows) as usize);
+                roof = Some(top).filter(|top| grid.roofs.held.contains(top));
+            }
         }
         let decor = Decor {
             is_mirrored,
             bases,
             above,
+            roof,
             ..Decor::new(def, cell)
         };
         let sprite = Sprite {
@@ -435,6 +449,7 @@ impl Decor {
             is_bare: def.toughness.is_none(),
             bases: vec![],
             above: None,
+            roof: None,
             falls: None,
             clock: 0.0,
         }
@@ -446,10 +461,11 @@ impl Decor {
     }
 
     fn shell(&self) -> Shell {
-        let half = self.def.toughness.as_ref().map_or(0.0, |tough| tough.half);
+        let tough = self.def.toughness.as_ref();
+        let half = tough.map_or(Vec2::ZERO, |tough| Vec2::from(tough.half));
         Shell {
             center: center(self.cell) + picture(&self.def.cell, self.is_mirrored).1,
-            half: Vec2::splat(half + SHOT_REACH),
+            half: half + SHOT_REACH,
             round: 0.0,
         }
     }
@@ -478,6 +494,10 @@ impl Decor {
         let has = |cell: &Cell| grid.raw(cell.0, cell.1) != 0;
         let (col, row) = self.cell;
         let (right, top) = (col + scaffold.cols, row + scaffold.rows);
+        if scaffold.holds_roof {
+            // `Block.SupportedByDoodad`: it knows at once.
+            return Vec::from_iter(Some(((col, top), 0.0)).filter(|(cell, _)| has(cell)));
+        }
         let mut load = vec![];
         let mut beside = vec![((col - 1, top), BESIDE), ((right, top), BESIDE)];
         if scaffold.cols == 1 {
@@ -524,7 +544,7 @@ fn shatter(fb: &mut PlayerFeedback, piece: &DecorPiece, at: Vec2, speed: f32) {
         Bits::Pot => Sfx::PotBreak,
         Bits::Glass => Sfx::BottleBreak,
         Bits::Wood | Bits::DarkWood | Bits::Bamboo => Sfx::ScaffoldBreak,
-        Bits::Leaf => return,
+        Bits::Leaf | Bits::Tiles | Bits::Planks | Bits::Thatch | Bits::Tin => return,
     };
     emit_sfx(&mut fb.sfx, sound);
 }
@@ -603,7 +623,11 @@ pub fn strike_decor(
             .bases
             .iter()
             .any(|&(col, row)| !grid.is_solid(col, row));
-        if !is_shot && !has_lost_base && decor.falls.is_none_or(|left| left > 0.0) {
+        let has_lost_roof = decor
+            .roof
+            .is_some_and(|top| !grid.roofs.held.contains(&top));
+        let has_lost_hold = has_lost_base || has_lost_roof;
+        if !is_shot && !has_lost_hold && decor.falls.is_none_or(|left| left > 0.0) {
             continue;
         }
         blows.commands.entity(entity).try_despawn();
@@ -668,6 +692,11 @@ pub fn crumble(
         commands.entity(entity).try_despawn();
         let (col, row) = block.cell;
         if let (Ok(col), Ok(row)) = (usize::try_from(col), usize::try_from(row)) {
+            grid.roofs.held.remove(&(col, row));
+            if is_loose(grid.raw(block.cell.0, block.cell.1)) {
+                grid.disturb(block.cell.0, block.cell.1);
+                continue;
+            }
             let at = center(block.cell);
             damage_single_cell(&mut grid, &mut fb, col, row, at, FORCED);
         }
