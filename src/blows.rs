@@ -55,6 +55,8 @@ enum Layer {
     Ground,
     /// The shots of the enemies pass, and those of the hero end there.
     Unit,
+    /// The same, and a blast reaches it as far as the soldiers.
+    Body,
     /// The shots of the hero fly on, and those of the enemies do nothing.
     Doodad,
 }
@@ -81,6 +83,24 @@ impl Blows<'_, '_> {
         without_places(self.strike(shells, Layer::Unit))
     }
 
+    /// The blows at one enemy with their damage and places. The hero learns of his
+    /// strikes at him.
+    pub fn at_body(&mut self, body: Entity, health: i32, shell: Shell) -> Vec<(i32, Vec2)> {
+        let struck = self.strike(&[shell], Layer::Body);
+        if !struck.is_empty()
+            && let Some(strikes) = self.fb.strikes.as_deref_mut()
+        {
+            for (_, _, tf, strike) in &self.shots {
+                let at = tf.translation.truncate();
+                if let Some(strike) = strike.filter(|strike| shell.touches(at, strike.half)) {
+                    strikes.hits.push(strike.hit(body, at, health));
+                }
+            }
+        }
+        let hits = struck.into_iter();
+        hits.map(|(_, damage, at)| (damage, at)).collect()
+    }
+
     /// The same for a `Doodad` that is not `isImpenetrable`.
     pub fn through(&mut self, shells: &[Shell]) -> Vec<(usize, i32)> {
         without_places(self.strike(shells, Layer::Doodad))
@@ -105,7 +125,7 @@ impl Blows<'_, '_> {
             // The cells of a thing would end the shot at its edge.
             let reach = match layer {
                 Layer::Ground => shot_half(&bullet.def),
-                Layer::Unit | Layer::Doodad => Vec2::ZERO,
+                Layer::Unit | Layer::Body | Layer::Doodad => Vec2::ZERO,
             };
             if let Some(strike) = strike {
                 let all = shells.iter().enumerate();
@@ -130,10 +150,11 @@ impl Blows<'_, '_> {
             }
         }
         // `MapController.DamageGround` takes half of the range.
+        let share = if layer == Layer::Body { 1.0 } else { 0.5 };
         let blasts = self.fb.booms.as_deref().map(|b| self.seen.read(b));
         for blast in blasts.into_iter().flatten() {
             for (i, shell) in shells.iter().enumerate() {
-                let round = shell.round + blast.radius * 0.5;
+                let round = shell.round + blast.radius * share;
                 if (Shell { round, ..*shell }).touches(blast.pos, Vec2::ZERO) {
                     struck.push((i, blast.damage, blast.pos));
                 }

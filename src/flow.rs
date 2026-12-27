@@ -13,7 +13,7 @@ use crate::assets::{
     HudSprites, L1Background, L1TerrainSprites, PlayerSprites, local_assets_dir, read_rgba_file,
     rgba_to_image,
 };
-use crate::audio::{HeliLoopAudio, MusicPlayer, MusicState, MusicTrack, Sfx, emit_sfx};
+use crate::audio::{HeliLoopAudio, MusicPlayer, MusicState, Sfx, emit_sfx};
 use crate::cutscene::{CutsceneQueue, CutsceneState};
 use crate::doodads::{DoodadSprites, spawn_doodads};
 use crate::enemies::spawn_world_hazards_and_bosses;
@@ -160,6 +160,7 @@ pub struct RestartState<'w> {
     pub panics: ResMut<'w, Messages<crate::player::PanicPulse>>,
     pub sfx: ResMut<'w, Messages<Sfx>>,
     pub vfx: ResMut<'w, Messages<VfxEvent>>,
+    pub cues: ResMut<'w, Messages<crate::triggers::LevelCue>>,
 }
 
 /// Rebuilds all non-camera entities and restarts the level with the next bro
@@ -184,7 +185,7 @@ pub fn restart_level(
     if !state.fail.restart {
         return;
     }
-    state.fail.active = false;
+    let died = std::mem::take(&mut state.fail.active);
     state.fail.timer = 0.0;
     state.fail.overlay_spawned = false;
     state.fail.restart = false;
@@ -195,8 +196,7 @@ pub fn restart_level(
     if let Some(pm) = state.piloted_mech.as_deref_mut() {
         *pm = crate::bosses::PilotedMech::default();
     }
-    state.music.current = MusicTrack::None;
-    state.music.heli_playing = false;
+    *state.music = MusicState::default();
     *state.shake = CameraShake::default();
     state.time_slow.timer = 0.0;
     state.stats.reset();
@@ -213,6 +213,7 @@ pub fn restart_level(
     state.panics.clear();
     state.sfx.clear();
     state.vfx.clear();
+    state.cues.clear();
     for e in &entities {
         commands.entity(e).try_despawn();
     }
@@ -223,10 +224,12 @@ pub fn restart_level(
         return;
     };
     let root = local_assets_dir();
-    *assets.level = load_mission_level(&root, assets.campaign.index);
+    let level = load_mission_level(&root, assets.campaign.index);
+    let again = died && level.triggers == assets.level.triggers;
+    assets.triggers.reset(&level.triggers, again);
+    *assets.level = level;
     *assets.bg = L1Background::load_for_level(&root, &assets.level, &mut assets.images);
     *assets.weather = Weather::new(assets.level.biome_theme(), &assets.level.meta);
-    assets.triggers.reset(assets.level.triggers.len());
     let init_cam = assets.level.initial_camera();
     cam_tf.translation.x = init_cam.x;
     cam_tf.translation.y = init_cam.y;

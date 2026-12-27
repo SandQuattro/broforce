@@ -629,7 +629,18 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
                 lines.append(
                     f"ACTION CameraMove {delay} {a['col']} {a['row']} {a['zoom']} {a['time']} "
                     f"{int(a['hold_players'])} {bars}{legs} zooms {int(a['lock_zoom'])}{zooms}"
+                    f"{' lock_x' if a['lock_x'] else ''}"
                 )
+            elif t == "SpawnBlock" and a["ground_type"] == 81:  # StandardCage
+                assert a["disturbed"], "a cage without a parachute is not ported"
+                lines.append(f"ACTION Cage {delay} {a['col']} {a['row']}")
+            elif t == "Character" and a["commanding_bros"]:
+                for command in a["commands"]:
+                    if command["cmd_type"] == 0:  # Move
+                        col, row = command["target"]
+                        lines.append(f"ACTION Walk {delay} {col} {row} {command['max_time']}")
+            elif t == "BroChange" and a["lives"] > 0:
+                lines.append(f"ACTION Lives {delay} {a['lives']}")
             elif t == "Weather":
                 lines.append(f"ACTION Weather {delay} {a['weather']} {a['rain']} {a['ambience']}")
             elif t == "LevelEvent" and a.get("level_action_type") == 18:  # ChangeImageEffectsIntensity
@@ -638,6 +649,9 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
                 lines.append(f"ACTION CameraZoom {delay} {a['value1']} {a['value2']}")
             elif t == "LevelEvent":
                 arg = a.get("cutscene", 0)
+                # SwitchToBossMusic, SwitchToOminousMusic, DamageUnit
+                if a.get("level_action_type") in (3, 17, 23):
+                    arg = a["int1"]
                 if a.get("level_action_type") == 5:  # DeactivateTrigger
                     # `parse_level` keeps triggers of these types only.
                     kept = [x["name"] for x in lvl["triggers"] if x["type"] in ("Area", "OnScreen", "Time")]

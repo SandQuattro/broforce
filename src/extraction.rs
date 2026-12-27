@@ -41,6 +41,7 @@ use crate::player::{
 };
 use crate::save::CampaignProgress;
 use crate::terrain::TerrainGrid;
+use crate::triggers::LevelCue;
 
 pub const Z_HELI: f32 = -70.0;
 
@@ -764,6 +765,19 @@ pub struct ExtractionMenu<'w> {
     pub progress: Option<ResMut<'w, CampaignProgress>>,
 }
 
+impl ExtractionMenu<'_> {
+    /// The next mission with the same bro.
+    fn go_on(&mut self) {
+        if let Some(camp) = self.campaign.as_deref_mut() {
+            camp.advance();
+            if let Some(ms) = self.menu_state.as_deref_mut() {
+                ms.selected_mission = camp.index;
+                ms.keep_bro_on_restart = true;
+            }
+        }
+    }
+}
+
 /// Drives the extraction helicopter approach, rope-ladder boarding, getaway
 /// spin/ascent, base demolition chain, and `"AREA LIBERATED"` victory flow.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -1015,16 +1029,51 @@ pub fn update_extraction(
                 }
                 fail.restart = true;
             } else if extraction.timer >= VICTORY_AUTO_RESTART || skip {
-                if let Some(camp) = menu.campaign.as_deref_mut() {
-                    camp.advance();
-                    if let Some(ms) = menu.menu_state.as_deref_mut() {
-                        ms.selected_mission = camp.index;
-                        ms.keep_bro_on_restart = true;
-                    }
-                }
+                menu.go_on();
                 fail.restart = true;
             }
         }
+    }
+}
+
+/// `Fader`: the share of the black picture.
+#[derive(Component)]
+pub struct LevelFade(f32);
+
+/// `LevelEventActionType.GoToLevelSilent`: the next level without a victory.
+pub fn leave_level(
+    time: Res<Time>,
+    mut commands: Commands,
+    mut cues: MessageReader<LevelCue>,
+    mut menu: ExtractionMenu,
+    mut fail: ResMut<MissionFail>,
+    camera: Query<Entity, With<ParallaxCamera>>,
+    mut fades: Query<(&mut LevelFade, &mut Sprite)>,
+) {
+    let is_called = cues.read().filter(|cue| cue.kind == 6).count() > 0;
+    let Ok((mut fade, mut black)) = fades.single_mut() else {
+        if is_called && let Ok(camera) = camera.single() {
+            commands.spawn((
+                LevelFade(0.0),
+                Sprite::from_color(Color::NONE, Vec2::new(800.0, 600.0)),
+                Transform::from_xyz(0.0, 0.0, 600.0),
+                ChildOf(camera),
+            ));
+        }
+        return;
+    };
+    // `Fader.FadeSolid(2f)`.
+    fade.0 += 2.0 * time.delta_secs();
+    black.color = Color::BLACK.with_alpha(fade.0.min(1.0));
+    if fade.0 >= 1.0 {
+        if let (Some(progress), Some(campaign)) =
+            (menu.progress.as_deref_mut(), menu.campaign.as_deref())
+        {
+            progress.mark_completed(campaign.index);
+        }
+        menu.go_on();
+        fail.active = false;
+        fail.restart = true;
     }
 }
 
@@ -1274,6 +1323,44 @@ mod tests {
             1,
             "campaign advanced to Mission 2"
         );
+    }
+
+    /// `GoToLevelSilent`: `Fader.FadeSolid(2f)` takes half a second.
+    #[test]
+    fn the_level_event_goes_to_the_next_level_without_a_victory() {
+        let mut app = App::new();
+        let mut time = Time::<()>::default();
+        time.advance_by(std::time::Duration::from_secs_f32(0.1));
+        app.insert_resource(time);
+        app.insert_resource(MissionFail::default());
+        app.insert_resource(CampaignProgress::default());
+        app.insert_resource(crate::level::CampaignState { index: 3 });
+        app.insert_resource(crate::menu::MenuState::default());
+        app.add_message::<LevelCue>();
+        app.add_systems(Update, leave_level);
+        app.world_mut().spawn(ParallaxCamera);
+        let dark = |app: &mut App, frames: usize| {
+            for _ in 0..frames {
+                app.update();
+            }
+            let world = app.world_mut();
+            let mut fades = world.query_filtered::<&Sprite, With<LevelFade>>();
+            fades.iter(world).next().map(|fade| fade.color.alpha())
+        };
+        assert_eq!(dark(&mut app, 2), None);
+        let cue = LevelCue { kind: 6, arg: 0 };
+        app.world_mut().write_message(cue);
+        let half = dark(&mut app, 4).unwrap();
+        assert!((half - 0.6).abs() < 0.01, "{half}");
+        assert!(!app.world().resource::<MissionFail>().restart);
+
+        dark(&mut app, 2);
+        let world = app.world();
+        assert!(world.resource::<MissionFail>().restart);
+        assert!(world.resource::<CampaignProgress>().is_completed(3));
+        assert_eq!(world.resource::<crate::level::CampaignState>().index, 4);
+        let menu = world.resource::<crate::menu::MenuState>();
+        assert!(menu.keep_bro_on_restart && menu.selected_mission == 4);
     }
 
     #[test]

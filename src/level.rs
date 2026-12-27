@@ -308,6 +308,8 @@ pub enum TriggerActionDef {
         letterbox: Option<f32>,
         /// `lockZoomLevel`: the last zoom stays after the move.
         lock_zoom: bool,
+        /// `lockXPosition`: the camera then follows the hero only up and down.
+        lock_x: bool,
         legs: Vec<CameraLeg>,
     },
     /// `LevelEventActionType.SetCameraZoom`.
@@ -335,6 +337,24 @@ pub enum TriggerActionDef {
         intensity: f32,
         threshold: f32,
     },
+    /// `SpawnBlockAction` of a cage: it comes on a parachute.
+    Cage {
+        delay: f32,
+        col: i32,
+        row: i32,
+    },
+    /// `CharacterAction`: the hero goes there by himself, `seconds` at most.
+    Walk {
+        delay: f32,
+        col: i32,
+        row: i32,
+        seconds: f32,
+    },
+    /// `BroChangeAction`: lives added to the hero.
+    Lives {
+        delay: f32,
+        count: u32,
+    },
 }
 
 /// One target of a `CameraMove`.
@@ -359,7 +379,10 @@ impl TriggerActionDef {
             | Self::CameraZoom { delay, .. }
             | Self::LevelEvent { delay, .. }
             | Self::Weather { delay, .. }
-            | Self::Bloom { delay, .. } => delay,
+            | Self::Bloom { delay, .. }
+            | Self::Cage { delay, .. }
+            | Self::Walk { delay, .. }
+            | Self::Lives { delay, .. } => delay,
         }
     }
 }
@@ -761,14 +784,21 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                             })
                         }));
                         let lock_zoom = parts.next() == Some("1");
-                        for (leg, zoom) in legs[1..].iter_mut().zip(parts) {
-                            leg.zoom = zoom.parse().unwrap_or(leg.zoom);
+                        let mut lock_x = false;
+                        let mut rest = legs[1..].iter_mut();
+                        for word in parts {
+                            if word == "lock_x" {
+                                lock_x = true;
+                            } else if let Some(leg) = rest.next() {
+                                leg.zoom = word.parse().unwrap_or(leg.zoom);
+                            }
                         }
                         Some(TriggerActionDef::CameraMove {
                             delay,
                             hold,
                             letterbox,
                             lock_zoom,
+                            lock_x,
                             legs,
                         })
                     }
@@ -792,6 +822,21 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                         delay,
                         intensity: parts.next().and_then(|v| v.parse().ok()).unwrap_or(1.0),
                         threshold: parts.next().and_then(|v| v.parse().ok()).unwrap_or(1.0),
+                    }),
+                    "Cage" => Some(TriggerActionDef::Cage {
+                        delay,
+                        col: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                        row: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                    }),
+                    "Walk" => Some(TriggerActionDef::Walk {
+                        delay,
+                        col: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                        row: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                        seconds: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0.0),
+                    }),
+                    "Lives" => Some(TriggerActionDef::Lives {
+                        delay,
+                        count: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
                     }),
                     _ => None,
                 };
@@ -870,6 +915,34 @@ mod tests {
     }
 
     #[test]
+    fn events_of_the_satan_fight() {
+        assert_eq!(
+            action("ACTION Cage 15.0 108 58"),
+            TriggerActionDef::Cage {
+                delay: 15.0,
+                col: 108,
+                row: 58,
+            }
+        );
+        assert_eq!(
+            action("ACTION Walk 0.0 96 45 5.0"),
+            TriggerActionDef::Walk {
+                delay: 0.0,
+                col: 96,
+                row: 45,
+                seconds: 5.0,
+            }
+        );
+        assert_eq!(
+            action("ACTION Lives 2.0 1"),
+            TriggerActionDef::Lives {
+                delay: 2.0,
+                count: 1,
+            }
+        );
+    }
+
+    #[test]
     fn camera_move_parses_its_legs() {
         let leg = |row, seconds, zoom| CameraLeg {
             col: 226,
@@ -886,9 +959,26 @@ mod tests {
                 hold: true,
                 letterbox: Some(0.6),
                 lock_zoom: true,
+                lock_x: false,
                 legs: vec![leg(19, 1.0, 0.8), leg(19, 1.6, 0.8), leg(25, 0.8, 1.4)],
             }
         );
+        for (line, last_zoom) in [
+            (
+                "ACTION CameraMove 4.0 102 47 1.33 2.0 0 - zooms 1 lock_x",
+                1.33,
+            ),
+            (
+                "ACTION CameraMove 4.0 102 47 1.33 2.0 0 - 102 40 1.0 zooms 1 0.5 lock_x",
+                0.5,
+            ),
+        ] {
+            let TriggerActionDef::CameraMove { lock_x, legs, .. } = action(line) else {
+                unreachable!()
+            };
+            assert!(lock_x, "{line}");
+            assert_eq!(legs.last().unwrap().zoom, last_zoom, "{line}");
+        }
         assert_eq!(
             action("ACTION CameraZoom 3.0 2.0 1.5"),
             TriggerActionDef::CameraZoom {

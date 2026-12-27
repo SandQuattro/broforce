@@ -156,6 +156,7 @@ pub fn sound_engines(
         let volume = Volume::Linear(engine.volume * near * scale);
         if let Some(mut sink) = sink {
             sink.set_volume(volume);
+            sink.set_speed(engine.pitch);
         } else if !sounds {
             let clip = bank.bank[usize::from(engine.clip)].clone();
             let settings = PlaybackSettings::LOOP.with_volume(volume);

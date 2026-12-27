@@ -12,6 +12,7 @@ use bevy::audio::{
 use bevy::prelude::*;
 
 use crate::assets::bro_audio::{self, ALL_CLIPS, BRO_AUDIO};
+use crate::beefy_satan::Satan;
 use crate::bone_worm::VOMIT_TIME;
 use crate::doodads::PureEvil;
 use crate::enemies::Terrorcopter;
@@ -19,6 +20,7 @@ use crate::extraction::ExtractionState;
 use crate::flow::MissionFail;
 use crate::player::{ActiveBroDef, Player, SPRITE_OFFSET_Y};
 use crate::save::GameSettings;
+use crate::triggers::LevelCue;
 
 /// Gameplay sound effect and announcer events dispatched across systems.
 #[allow(dead_code)]
@@ -168,6 +170,24 @@ pub enum Sfx {
     NeckSquirt,
     GullSquawk,
     GullFlap,
+    SatanShot,
+    SatanChant,
+    SatanChantEnd,
+    SatanJump,
+    SatanLand,
+    SatanArm,
+    SatanDizzy,
+    SatanGreet,
+    SatanStomp,
+    FireSatanShot,
+    FireSatanDeath,
+    FireSatanJump,
+    FireSatanLand,
+    FireSatanGreet,
+    FireSatanLaugh,
+    BassDrop,
+    FieldHit,
+    FieldDeath,
     // Signature per-bro special SFX
     Neuraliser,
     HoloActivate,
@@ -248,6 +268,9 @@ pub struct SoundBank {
     pub music_menu: Handle<AudioSource>,
     pub music_action: Handle<AudioSource>,
     pub music_boss: Handle<AudioSource>,
+    pub music_satan: Handle<AudioSource>,
+    pub music_satan_chant: Handle<AudioSource>,
+    pub music_hell_chase: Handle<AudioSource>,
     pub music_victory: Handle<AudioSource>,
     pub heli_loop: Handle<AudioSource>,
 }
@@ -300,6 +323,9 @@ impl SoundBank {
             music_menu: clip("music_menu"),
             music_action: clip("music_action"),
             music_boss: clip("music_boss"),
+            music_satan: clip("music_satan"),
+            music_satan_chant: clip("music_satan_chant"),
+            music_hell_chase: clip("music_hell_chase"),
             music_victory: clip("victory"),
             heli_loop: clip("heli_loop"),
         }
@@ -466,6 +492,24 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::NeckSquirt => bro_audio::WORLD_NECK_SQUIRT,
         Sfx::GullSquawk => bro_audio::WORLD_GULL_SQUAWK,
         Sfx::GullFlap => bro_audio::WORLD_GULL_FLAP,
+        Sfx::SatanShot => bro_audio::WORLD_SATAN_SHOT,
+        Sfx::SatanChant => bro_audio::WORLD_SATAN_CHANT_START,
+        Sfx::SatanChantEnd => bro_audio::WORLD_SATAN_CHANT_END,
+        Sfx::SatanJump => bro_audio::WORLD_SATAN_JUMP,
+        Sfx::SatanLand => bro_audio::WORLD_SATAN_LAND,
+        Sfx::SatanArm => bro_audio::WORLD_SATAN_ARM,
+        Sfx::SatanDizzy => bro_audio::WORLD_SATAN_DIZZY,
+        Sfx::SatanGreet => bro_audio::WORLD_SATAN_GREET,
+        Sfx::SatanStomp => bro_audio::WORLD_SATAN_STOMP,
+        Sfx::FireSatanShot => bro_audio::WORLD_FIRE_SATAN_SHOT,
+        Sfx::FireSatanDeath => bro_audio::WORLD_FIRE_SATAN_DEATH,
+        Sfx::FireSatanJump => bro_audio::WORLD_FIRE_SATAN_JUMP,
+        Sfx::FireSatanLand => bro_audio::WORLD_FIRE_SATAN_LAND,
+        Sfx::FireSatanGreet => bro_audio::WORLD_FIRE_SATAN_GREET,
+        Sfx::FireSatanLaugh => bro_audio::WORLD_FIRE_SATAN_LAUGH,
+        Sfx::BassDrop => bro_audio::WORLD_BASS_DROP,
+        Sfx::FieldHit => bro_audio::WORLD_FIELD_HIT,
+        Sfx::FieldDeath => bro_audio::WORLD_FIELD_DEATH,
         Sfx::Neuraliser => bro_audio::SIG_NEURALISER,
         Sfx::HoloActivate => bro_audio::SIG_HOLO_ACTIVATE,
         Sfx::HoloTeleport => bro_audio::SIG_HOLO_TELEPORT,
@@ -519,6 +563,18 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         return 0.78;
     }
     match sfx {
+        Sfx::FieldHit | Sfx::FieldDeath => 0.25,
+        Sfx::SatanShot | Sfx::FireSatanShot => 0.3,
+        Sfx::SatanJump
+        | Sfx::FireSatanJump
+        | Sfx::SatanChant
+        | Sfx::SatanChantEnd
+        | Sfx::SatanDizzy
+        | Sfx::SatanStomp => 0.5,
+        Sfx::SatanLand | Sfx::FireSatanLand => 0.6,
+        Sfx::SatanArm => 0.7,
+        Sfx::SatanGreet | Sfx::FireSatanGreet => 0.75,
+        Sfx::FireSatanLaugh | Sfx::BassDrop => 0.9,
         Sfx::BodyFall => 0.1,
         Sfx::DrillStop => 0.17,
         Sfx::SlimeHit => 0.22,
@@ -636,6 +692,7 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::Sniper
         | Sfx::SatanLaugh
         | Sfx::SatanDeath
+        | Sfx::FireSatanDeath
         | Sfx::Checkpoint
         | Sfx::Rescue
         | Sfx::Neuraliser
@@ -773,12 +830,21 @@ pub enum MusicTrack {
     Boss,
     Victory,
     Silent,
+    /// The fight with Satan, the way to him, and the run from his end.
+    Satan,
+    SatanChant,
+    HellChase,
 }
 
 #[derive(Resource, Default)]
 pub struct MusicState {
     pub current: MusicTrack,
     pub heli_playing: bool,
+    /// The track of the last event of the level.
+    ordered: Option<MusicTrack>,
+    /// How much of the volume is gone, and how fast it goes.
+    hush: f32,
+    fade: f32,
 }
 
 #[derive(Component)]
@@ -787,11 +853,29 @@ pub struct MusicPlayer;
 #[derive(Component)]
 pub struct HeliLoopAudio;
 
+impl MusicState {
+    /// `SwitchToBossMusic` (3), `SwitchToOminousMusic` (17), `FadeOutMusic` (12).
+    fn order(&mut self, cue: &LevelCue) {
+        let (track, hush, fade) = match (cue.kind, cue.arg) {
+            (3, 20) => (Some(MusicTrack::Satan), 0.0, 0.0),
+            // `fadeSpeed` of 0.02 up to 0.66 of the volume of 0.3.
+            (17, 10) => (Some(MusicTrack::SatanChant), 1.0, -0.1),
+            (17, 13) => (Some(MusicTrack::HellChase), 0.0, 0.0),
+            (12, _) => (self.ordered, self.hush, 0.5),
+            _ => return,
+        };
+        (self.ordered, self.hush, self.fade) = (track, hush, fade);
+    }
+}
+
 /// Manages looping level/boss music, one-shot victory fanfare, and looping
 /// extraction helicopter rotor audio.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_music(
+    time: Res<Time>,
     mut commands: Commands,
+    mut cues: MessageReader<LevelCue>,
+    satan: Query<(), With<Satan>>,
     bank: Option<Res<SoundBank>>,
     mut state: ResMut<MusicState>,
     settings: Option<Res<GameSettings>>,
@@ -815,8 +899,17 @@ pub fn update_music(
         MusicTrack::Menu | MusicTrack::Boss => 0.32,
         MusicTrack::Action => 0.28,
         MusicTrack::Victory => 0.55,
+        MusicTrack::Satan | MusicTrack::HellChase => 0.47,
+        MusicTrack::SatanChant => 0.31,
         MusicTrack::Silent | MusicTrack::None => 0.0,
     };
+    for cue in cues.read() {
+        // The other bosses still have the one track of `near_boss`.
+        if !satan.is_empty() {
+            state.order(cue);
+        }
+    }
+    state.hush = (state.hush + state.fade * time.delta_secs()).clamp(0.0, 1.0);
     let on_menu = screen
         .as_deref()
         .is_some_and(|&s| s == crate::menu::GameScreen::MainMenu);
@@ -839,54 +932,45 @@ pub fn update_music(
         MusicTrack::Silent
     } else if extraction.is_boarded() {
         MusicTrack::Victory
+    } else if let Some(track) = state.ordered {
+        track
     } else if near_boss {
         MusicTrack::Boss
     } else {
         MusicTrack::Action
     };
 
+    let volume = Volume::Linear(track_base_vol(desired) * vol_scale * (1.0 - state.hush));
     if desired != state.current {
         for (e, _) in &music_q {
             commands.entity(e).try_despawn();
         }
         state.current = desired;
-        let v = Volume::Linear(track_base_vol(desired) * vol_scale);
-        match desired {
-            MusicTrack::Menu => {
-                commands.spawn((
-                    AudioPlayer::new(bank.music_menu.clone()),
-                    PlaybackSettings::LOOP.with_volume(v),
-                    MusicPlayer,
-                ));
-            }
-            MusicTrack::Action => {
-                commands.spawn((
-                    AudioPlayer::new(bank.music_action.clone()),
-                    PlaybackSettings::LOOP.with_volume(v),
-                    MusicPlayer,
-                ));
-            }
-            MusicTrack::Boss => {
-                commands.spawn((
-                    AudioPlayer::new(bank.music_boss.clone()),
-                    PlaybackSettings::LOOP.with_volume(v),
-                    MusicPlayer,
-                ));
-            }
-            MusicTrack::Victory => {
-                commands.spawn((
-                    AudioPlayer::new(bank.music_victory.clone()),
-                    PlaybackSettings::ONCE.with_volume(v),
-                    MusicPlayer,
-                ));
-            }
-            MusicTrack::Silent | MusicTrack::None => {}
+        let clip = match desired {
+            MusicTrack::Menu => Some(&bank.music_menu),
+            MusicTrack::Action => Some(&bank.music_action),
+            MusicTrack::Boss => Some(&bank.music_boss),
+            MusicTrack::Victory => Some(&bank.music_victory),
+            MusicTrack::Satan => Some(&bank.music_satan),
+            MusicTrack::SatanChant => Some(&bank.music_satan_chant),
+            MusicTrack::HellChase => Some(&bank.music_hell_chase),
+            MusicTrack::Silent | MusicTrack::None => None,
+        };
+        let playback = match desired {
+            MusicTrack::Victory => PlaybackSettings::ONCE,
+            _ => PlaybackSettings::LOOP,
+        };
+        if let Some(clip) = clip {
+            commands.spawn((
+                AudioPlayer::new(clip.clone()),
+                playback.with_volume(volume),
+                MusicPlayer,
+            ));
         }
-    } else if settings.as_ref().is_some_and(|s| s.is_changed()) {
-        let v = Volume::Linear(track_base_vol(state.current) * vol_scale);
+    } else if state.fade != 0.0 || settings.as_ref().is_some_and(|s| s.is_changed()) {
         for (_, sink) in &mut music_q {
             if let Some(mut s) = sink {
-                s.set_volume(v);
+                s.set_volume(volume);
             }
         }
     }
@@ -926,6 +1010,9 @@ pub(crate) mod tests {
             music_menu: Handle::default(),
             music_action: Handle::default(),
             music_boss: Handle::default(),
+            music_satan: Handle::default(),
+            music_satan_chant: Handle::default(),
+            music_hell_chase: Handle::default(),
             music_victory: Handle::default(),
             heli_loop: Handle::default(),
         }
@@ -1025,6 +1112,8 @@ pub(crate) mod tests {
     #[test]
     fn music_switches_between_action_boss_victory_and_silent() {
         let mut app = App::new();
+        app.init_resource::<Time>();
+        app.add_message::<LevelCue>();
         app.insert_resource(MusicState::default());
         app.insert_resource(MissionFail::default());
         app.insert_resource(ExtractionState::default());
@@ -1101,5 +1190,46 @@ pub(crate) mod tests {
         let st = app.world().resource::<MusicState>();
         assert_eq!(st.current, MusicTrack::Silent);
         assert!(!st.heli_playing);
+    }
+
+    /// `SwitchToBossMusic`, `SwitchToOminousMusic`, and `FadeOutMusic`.
+    #[test]
+    fn events_lead_the_music_of_satans_level() {
+        let mut app = App::new();
+        let mut time = Time::<()>::default();
+        time.advance_by(Duration::from_secs_f32(0.1));
+        app.insert_resource(time);
+        app.init_resource::<MusicState>();
+        app.init_resource::<MissionFail>();
+        app.init_resource::<ExtractionState>();
+        app.insert_resource(silent_bank());
+        app.add_message::<LevelCue>();
+        app.add_systems(Update, update_music);
+        let after = |app: &mut App, kind: i32, arg: i32, frames: usize| {
+            app.world_mut().write_message(LevelCue { kind, arg });
+            for _ in 0..frames {
+                app.update();
+            }
+            let music = app.world().resource::<MusicState>();
+            (music.current, (music.hush * 10.0).round() as i32)
+        };
+        use MusicTrack::*;
+        // Other bosses have no tracks yet.
+        assert_eq!(after(&mut app, 3, 20, 1), (Action, 0));
+        assert_eq!(after(&mut app, 12, 0, 5), (Action, 0));
+
+        let commands = &mut app.world_mut().commands();
+        crate::beefy_satan::spawn_satan(commands, Handle::default(), Vec2::ZERO);
+        app.world_mut().flush();
+        assert_eq!(after(&mut app, 12, 0, 10), (Action, 5));
+        assert_eq!(after(&mut app, 0, 0, 20), (Action, 10));
+        // `fadeSpeed` of 0.02 to 0.66 of the volume of 0.3.
+        assert_eq!(after(&mut app, 17, 10, 50), (SatanChant, 5));
+        assert_eq!(after(&mut app, 0, 0, 60), (SatanChant, 0));
+        assert_eq!(after(&mut app, 3, 20, 1), (Satan, 0));
+        assert_eq!(after(&mut app, 12, 0, 30), (Satan, 10));
+        assert_eq!(after(&mut app, 17, 13, 1), (HellChase, 0));
+        app.world_mut().resource_mut::<MissionFail>().active = true;
+        assert_eq!(after(&mut app, 0, 0, 1).0, Silent);
     }
 }

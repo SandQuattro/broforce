@@ -73,6 +73,14 @@ impl Sky {
                 skies.push(sky);
             }
         }
+        // `FinishStage2Transformation` of Satan.
+        let has_satan = level
+            .doodads
+            .iter()
+            .any(|d| (d.dtype, d.variation) == (73, 0));
+        if has_satan && first != Some(Self::Burning) && !skies.contains(&Self::Burning) {
+            skies.push(Self::Burning);
+        }
         skies
     }
 
@@ -526,6 +534,16 @@ mod tests {
             let wanted = table.map(|table| Grade::of_layer(table, table, 1.0, Vec3::ONE));
             assert_eq!(look, wanted, "{theme:?} {raw}");
         }
+    }
+
+    /// The second form of Satan sets the sky on fire.
+    #[test]
+    fn the_sky_of_satans_level_can_burn() {
+        let missions = crate::level::CAMPAIGN_MISSIONS;
+        let place = missions.iter().position(|m| m.id == "level_beefysatan");
+        let root = crate::assets::local_assets_dir();
+        let level = crate::level::load_mission_level(&root, place.unwrap());
+        assert!(Sky::later(&level).contains(&Sky::Burning));
     }
 
     #[test]

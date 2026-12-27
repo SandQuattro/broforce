@@ -15,7 +15,6 @@ use crate::bosses::{
 };
 use crate::enemies::{MookTank, Terrorcopter};
 use crate::final_bosses::{FinalBoss, FinalBossKind};
-use crate::flame_worm::WormCall;
 use crate::player::{Bullet, PlayerFeedback, StrikeBox};
 use crate::trucks::MookTruck;
 use crate::vfx::{VfxEvent, emit_vfx};
@@ -155,7 +154,7 @@ impl Bulk for FinalBoss {
     fn bleeds(&self) -> bool {
         matches!(
             self.kind,
-            FinalBossKind::AlienQueen | FinalBossKind::BeefySatan | FinalBossKind::MegaSatan
+            FinalBossKind::AlienQueen | FinalBossKind::MegaSatan
         )
     }
 }
@@ -180,7 +179,7 @@ pub fn strike_bulks() -> ScheduleConfigs<ScheduleSystem> {
 fn strike<T: Bulk>(
     mut fb: PlayerFeedback,
     strikes: Query<(&Bullet, &Transform, &StrikeBox)>,
-    mut bulks: Query<(Entity, &mut T, &Transform, Option<&WormCall>)>,
+    mut bulks: Query<(Entity, &mut T, &Transform)>,
 ) {
     // A strike lives for a frame, also while the picture stands still.
     if fb.cutscene.as_deref().is_some_and(|c| c.active)
@@ -190,11 +189,9 @@ fn strike<T: Bulk>(
     }
     for (bullet, strike_tf, strike) in &strikes {
         let at = strike_tf.translation.truncate();
-        for (target, mut bulk, tf, call) in &mut bulks {
+        for (target, mut bulk, tf) in &mut bulks {
             let shell = bulk.shell(tf.translation.truncate());
-            if !shell.is_some_and(|shell| shell.touches(at, strike.half))
-                || call.is_some_and(WormCall::is_out_of_reach)
-            {
+            if !shell.is_some_and(|shell| shell.touches(at, strike.half)) {
                 continue;
             }
             let max_hp = *bulk.hp();

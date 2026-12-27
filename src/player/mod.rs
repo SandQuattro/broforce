@@ -376,9 +376,9 @@ pub struct ActiveSpecialBuffs {
     pub whip_range: f32,
     pub whip_jump_swing_timer: f32,
     pub whip_release_boost: f32,
-    /// Push off the wall at the start of a whip (`xIBlast`): it fades on its
-    /// own, whatever direction is held.
-    pub whip_blast_x: f32,
+    /// What throws the hero aside (`xIBlast`): it fades on its own, whatever
+    /// direction is held.
+    pub blast_x: f32,
     /// `BoondockBro` (15): dual-brother follow history, Enraged mode (`5.6 s`,
     /// `1.5×` speed, `4×` fire rate), `SwitchToLeadBro` promotion, and Father
     /// Il Duce (`BillyConnolly`) companion state.
@@ -609,7 +609,7 @@ impl ActiveSpecialBuffs {
         self.whip_range = 64.0;
         self.whip_jump_swing_timer = 0.0;
         self.whip_release_boost = 0.0;
-        self.whip_blast_x = 0.0;
+        self.blast_x = 0.0;
         self.boondock_enraged_timer = 0.0;
         self.boondock_enrage_pos = Vec2::ZERO;
         self.boondock_lead_is_murphy = false;
@@ -1658,7 +1658,9 @@ pub fn follow_camera(
     // followPos tracks active RemoteRocket (`AddTemporaryPlayerTarget: true`),
     // scripted `CameraMove` triggers, or otherwise the hero's feet position.
     let scripted = triggers.as_deref().and_then(|tr| tr.camera_target());
+    let boss = triggers.as_deref().and_then(|tr| tr.boss_view);
     let feet = scripted
+        .or(boss)
         .or_else(|| remote_q.iter().next().map(|tf| tf.translation.truncate()))
         .unwrap_or_else(|| {
             let raw = player_tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
@@ -1689,9 +1691,15 @@ pub fn follow_camera(
     }
     *followed = if scripted.is_some() {
         target
+    } else if boss.is_some() {
+        followed.lerp(target, dt * 0.5)
     } else {
         followed.lerp(target, (dt * 10.0).min(1.0))
     };
+    let lock_x = triggers.as_deref().and_then(|tr| tr.view.lock_x);
+    if let (Some(x), None, None) = (lock_x, scripted, boss) {
+        followed.x = x.clamp(half_width, max_x);
+    }
     let next_base = way_back.map_or(*followed, |(from, done)| from.lerp(*followed, done));
     let next_shake = shake
         .as_deref_mut()

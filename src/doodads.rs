@@ -17,6 +17,7 @@ use crate::assets::{L1TerrainSprites, read_rgba_file, rgba_to_image};
 use crate::audio::{Sfx, emit_sfx};
 use crate::beehive::{hang_beehive, is_beehive};
 use crate::beheading::{HEADSMAN, HeadlessSprites, Victim, Wound, tear_head_off, wound};
+use crate::blows::{Blows, Shell};
 use crate::bone_worm::bury_bone_worm;
 use crate::boomer::{self, Bursting, Wobble};
 use crate::cutscene::{CutsceneQueue, CutsceneState, SeenIntros};
@@ -143,6 +144,7 @@ pub struct DoodadSprites {
     /// By the heat, and the destroyed one.
     pub bone_worm: [Handle<Image>; 5],
     pub worm_fireball: Handle<Image>,
+    pub fall_cross: Handle<Image>,
     pub vomit: Handle<Image>,
     pub maggot: Handle<Image>,
     pub maggot_small: Handle<Image>,
@@ -263,6 +265,7 @@ impl DoodadSprites {
             bone_worm: ["", "_1", "_2", "_3", "_destroyed"]
                 .map(|look| load(&format!("biomes/enemies/bone_worm{look}.rgba"), images)),
             worm_fireball: load("biomes/enemies/worm_fireball.rgba", images),
+            fall_cross: load("biomes/interactive/bombardment_cross.rgba", images),
             vomit: load("biomes/enemies/vomit.rgba", images),
             maggot: load("biomes/enemies/maggot.rgba", images),
             maggot_small: load("biomes/enemies/maggot_small.rgba", images),
@@ -1391,6 +1394,123 @@ fn ground_top_at(grid: &TerrainGrid, pos: Vec2) -> f32 {
     pos.y
 }
 
+/// A cage with a captive whose root is at `pos`.
+fn spawn_cage(
+    commands: &mut Commands,
+    sprites: &DoodadSprites,
+    terrain: &L1TerrainSprites,
+    pos: Vec2,
+) -> Option<Entity> {
+    let (bars, hobro) = (terrain.cage_broken.as_ref()?, terrain.cage_hobro.as_ref()?);
+    // Hobro uses the original 32-column `Hobro_anim` sheet; frame 0
+    // equals the extracted composite. It renders behind the CageBig
+    // bars (SpriteSM z: bars -15, Hobro 0).
+    let hobro_entity = commands
+        .spawn((
+            Sprite {
+                image: sprites.hobro_sheet.clone(),
+                rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+                custom_size: Some(Vec2::splat(32.0)),
+                ..default()
+            },
+            Transform::from_xyz(
+                pos.x + hobro.center.x,
+                pos.y + hobro.center.y,
+                Z_DOODAD - 0.1,
+            ),
+            Rescue {
+                freed: false,
+                vel_y: 0.0,
+                state: 0,
+                frame: 0,
+                frame_counter: 0.0,
+                timer: 0.0,
+                done: false,
+            },
+        ))
+        .id();
+    let bubble = spawn_saveme_bubble(commands, sprites, pos);
+    let cage = commands.spawn((
+        Sprite {
+            image: bars.image.clone(),
+            custom_size: Some(bars.size),
+            ..default()
+        },
+        Transform::from_xyz(pos.x + bars.center.x, pos.y + bars.center.y, Z_DOODAD),
+        Cage {
+            broken: false,
+            bubble: Some(bubble),
+            hobro: Some(hobro_entity),
+            rested: false,
+            falling: false,
+            vel_y: 0.0,
+        },
+    ));
+    Some(cage.id())
+}
+
+/// The parachute over a falling cage.
+#[derive(Component)]
+pub struct CageCanopy;
+
+/// The middle of the canopy and of its collider over the middle of the cage.
+const CANOPY: Vec2 = Vec2::new(0.0, 24.0);
+const CANOPY_SHELL: Vec2 = Vec2::new(0.0, 28.0);
+
+/// `TriggerManager.CreateScriptedBlock` of a cage: its upper left cell is at
+/// `corner`.
+pub fn spawn_parachuted_cage(
+    commands: &mut Commands,
+    sprites: &DoodadSprites,
+    terrain: &L1TerrainSprites,
+    corner: Vec2,
+) {
+    let Some(bars) = &terrain.cage_broken else {
+        return;
+    };
+    let pos = corner + Vec2::new(8.0, -8.0) - bars.center;
+    let Some(cage) = spawn_cage(commands, sprites, terrain, pos) else {
+        return;
+    };
+    let sprite = Sprite {
+        image: sprites.mook_parachute.clone(),
+        rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
+        custom_size: Some(Vec2::splat(32.0)),
+        ..default()
+    };
+    let at = Transform::from_translation(CANOPY.extend(-0.002));
+    let canopy = commands.spawn((sprite, at, CageCanopy)).id();
+    // It hangs in the air: it falls at once.
+    let falls = |mut cage: EntityWorldMut| {
+        if let Some(mut cage) = cage.get_mut::<Cage>() {
+            cage.rested = true;
+        }
+    };
+    commands.entity(cage).add_child(canopy).queue(falls);
+}
+
+/// `Parachute.Damage`: without it the cage falls to pieces on the ground.
+pub fn strike_canopies(
+    mut blows: Blows,
+    canopies: Query<(Entity, &GlobalTransform), With<CageCanopy>>,
+) {
+    let shells: Vec<Shell> = canopies
+        .iter()
+        .map(|(_, at)| Shell {
+            center: at.translation().truncate() + CANOPY_SHELL - CANOPY,
+            half: Vec2::new(16.0, 8.0),
+            round: 0.0,
+        })
+        .collect();
+    if shells.is_empty() {
+        return;
+    }
+    let canopies: Vec<Entity> = canopies.iter().map(|(entity, _)| entity).collect();
+    for (i, _) in blows.at(&shells) {
+        blows.commands.entity(canopies[i]).try_despawn();
+    }
+}
+
 fn spawn_cage_or_checkpoint(
     commands: &mut Commands,
     sprites: &DoodadSprites,
@@ -1401,53 +1521,7 @@ fn spawn_cage_or_checkpoint(
 ) {
     match d.dtype {
         1 => {
-            let (Some(bars), Some(hobro)) = (&terrain.cage_broken, &terrain.cage_hobro) else {
-                return;
-            };
-            // Hobro uses the original 32-column `Hobro_anim` sheet; frame 0
-            // equals the extracted composite. It renders behind the CageBig
-            // bars (SpriteSM z: bars -15, Hobro 0).
-            let hobro_entity = commands
-                .spawn((
-                    Sprite {
-                        image: sprites.hobro_sheet.clone(),
-                        rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
-                        custom_size: Some(Vec2::splat(32.0)),
-                        ..default()
-                    },
-                    Transform::from_xyz(
-                        pos.x + hobro.center.x,
-                        pos.y + hobro.center.y,
-                        Z_DOODAD - 0.1,
-                    ),
-                    Rescue {
-                        freed: false,
-                        vel_y: 0.0,
-                        state: 0,
-                        frame: 0,
-                        frame_counter: 0.0,
-                        timer: 0.0,
-                        done: false,
-                    },
-                ))
-                .id();
-            let bubble = spawn_saveme_bubble(commands, sprites, pos);
-            commands.spawn((
-                Sprite {
-                    image: bars.image.clone(),
-                    custom_size: Some(bars.size),
-                    ..default()
-                },
-                Transform::from_xyz(pos.x + bars.center.x, pos.y + bars.center.y, Z_DOODAD),
-                Cage {
-                    broken: false,
-                    bubble: Some(bubble),
-                    hobro: Some(hobro_entity),
-                    rested: false,
-                    falling: false,
-                    vel_y: 0.0,
-                },
-            ));
+            spawn_cage(commands, sprites, terrain, pos);
         }
         2 => {
             // CageEmpty: the original's empty cage prefab (bars only).
@@ -6950,11 +7024,15 @@ pub fn update_rolling_barrels(
     }
 }
 
+/// `parachhuteFallSpeed`.
+const CANOPY_FALL: f32 = -110.0;
+
 /// `Cage.Update` + `Cage.ClampToGround`: when BOTH ground columns beneath a
 /// 2x2 cage (`center.x - 8` and `center.x + 8`, bottom `center.y - 16`) are
 /// destroyed, a cage that has rested on them falls with gravity (`1000 px/s^2`, terminal `-1200`),
 /// carries its Hobro + `SaveMe!` bubble downward, crushes enemies underneath,
 /// and shatters open on ground impact to free the Hobro (`Cage.cs:165-200`).
+/// Under a parachute it comes down whole.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_falling_cages(
     mut commands: Commands,
@@ -6966,8 +7044,15 @@ pub fn update_falling_cages(
     mut stats: Option<ResMut<crate::menu::MissionStats>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    canopies: Query<(), With<CageCanopy>>,
     mut cages: Query<
-        (Entity, &mut Cage, &mut Transform, &mut Visibility),
+        (
+            Entity,
+            &mut Cage,
+            &mut Transform,
+            &mut Visibility,
+            Option<&Children>,
+        ),
         (
             Without<Rescue>,
             Without<SaveMeBubble>,
@@ -7037,10 +7122,12 @@ pub fn update_falling_cages(
         best
     };
 
-    for (cage_ent, mut cage, mut tf, mut vis) in &mut cages {
+    for (cage_ent, mut cage, mut tf, mut vis, parts) in &mut cages {
         if *vis == Visibility::Hidden {
             continue;
         }
+        let mut parts = parts.into_iter().flatten();
+        let canopy = parts.find(|&&part| canopies.contains(part)).copied();
         let cx = tf.translation.x;
         let bottom = tf.translation.y - 16.0;
 
@@ -7058,7 +7145,8 @@ pub fn update_falling_cages(
             cage.vel_y = 0.0;
         }
 
-        cage.vel_y = (cage.vel_y - 1000.0 * dt).max(-1200.0);
+        let max_fall = canopy.map_or(-1200.0, |_| CANOPY_FALL);
+        cage.vel_y = (cage.vel_y - 1000.0 * dt).max(max_fall);
         let desired_dy = cage.vel_y * dt;
         let hit_top = find_ground_top(cx, bottom, bottom + desired_dy);
         let actual_dy = match hit_top {
@@ -7124,6 +7212,10 @@ pub fn update_falling_cages(
                 sh.add(0.22);
             }
             emit_sfx(&mut sfx, Sfx::TileBreakWood);
+            if let Some(canopy) = canopy {
+                commands.entity(canopy).try_despawn();
+                continue;
+            }
             emit_vfx(&mut vfx, VfxEvent::CageDebris { pos });
             // `Cage.Update` (line 190): non-parachuted cage shatters open on
             // impact, freeing the Hobro inside!
@@ -8816,6 +8908,69 @@ mod tests {
             count::<EnemyBullet>(&mut app) >= 1,
             "mook fires once sight is clear and reaction delay elapses"
         );
+    }
+
+    /// `TriggerManager.CreateScriptedBlock` and `Cage.Update`.
+    #[test]
+    fn a_cage_comes_down_whole_under_its_parachute() {
+        let Some(level) = real_level() else {
+            return;
+        };
+        let app = |shot: bool| {
+            let mut app = spawn_world(level.clone());
+            let old: Vec<Entity> = {
+                let mut cages = app.world_mut().query_filtered::<Entity, With<Cage>>();
+                cages.iter(app.world()).collect()
+            };
+            for cage in old {
+                app.world_mut().despawn(cage);
+            }
+            let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+            for row in &mut grid.cells {
+                row[1..5].fill(0);
+            }
+            grid.cells[2][1..5].fill(2);
+            advance_app(&mut app);
+            let world = app.world_mut();
+            let mut images = world.resource_mut::<Assets<Image>>();
+            let art = L1TerrainSprites::load(&local_assets_dir(), &mut images);
+            let sprites = world.resource::<DoodadSprites>().clone();
+            let corner = Vec2::new(2.0, 12.0) * TILE;
+            spawn_parachuted_cage(&mut world.commands(), &sprites, &art, corner);
+            world.flush();
+            app.add_plugins(TransformPlugin);
+            app.add_systems(Update, (strike_canopies, update_falling_cages).chain());
+            app.update();
+            if shot {
+                app.world_mut()
+                    .resource_mut::<Messages<crate::player::Explosion>>()
+                    .write(crate::player::Explosion {
+                        pos: Vec2::new(40.0, 220.0),
+                        radius: 16.0,
+                        damage: 5,
+                    });
+            }
+            app
+        };
+        let cage = |app: &mut App| {
+            let mut cages = app.world_mut().query::<(&Cage, &Transform)>();
+            let (cage, at) = cages.single(app.world()).unwrap();
+            (cage.broken, at.translation.truncate())
+        };
+        let frames = |app: &mut App, count: u32| (0..count).for_each(|_| app.update());
+
+        let mut whole = app(false);
+        assert_eq!(cage(&mut whole).1.x, 40.0);
+        frames(&mut whole, 60);
+        let (broken, at) = cage(&mut whole);
+        assert!(!broken && at.y > 75.0 && at.y < 80.0, "{at}");
+        frames(&mut whole, 60);
+        assert_eq!(cage(&mut whole), (false, Vec2::new(40.0, 56.0)));
+        assert_eq!(count::<CageCanopy>(&mut whole), 0);
+
+        let mut torn = app(true);
+        frames(&mut torn, 60);
+        assert!(cage(&mut torn).0, "it has fallen to pieces");
     }
 
     #[test]
