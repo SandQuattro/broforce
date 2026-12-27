@@ -372,6 +372,7 @@ def extract_biome_tiles_and_enemies() -> int:
         else:
             save_brga(portal_dir / f"{out_name}.rgba", tex)
         count += 1
+    extract_exit_portal(portal_dir)
 
     # Interactive level gadgets, pilotable MookMech, Sandworm & Mammoth bosses.
     inter_dir = OUT / "interactive"
@@ -473,6 +474,25 @@ def extract_biome_tiles_and_enemies() -> int:
     return count
 
 
+def find_mesh(name: str) -> MeshHandler:
+    mesh = next(
+        obj.read()
+        for obj in el1.R.env.objects
+        if obj.type.name == "Mesh" and obj.peek_name() == name
+    )
+    data = MeshHandler(mesh)
+    data.process()
+    return data
+
+
+def save_mesh(path: Path, places, normals, data: MeshHandler, indices: list[int]) -> None:
+    """The numbers of the vertices and the indices, 9 numbers a vertex, and the indices."""
+    vertices = zip(places, normals, data.m_UV0, data.m_UV1)
+    raw = [value for p, n, a, b in vertices for value in (*p[:2], *n, *a[:2], *b[:2])]
+    header = struct.pack("<II", len(places), len(indices))
+    path.write_bytes(header + struct.pack(f"<{len(raw)}f{len(indices)}I", *raw, *indices))
+
+
 def extract_force_field(out_dir: Path) -> None:
     """The parts of the `ForceField Prefab` that need more than a copy."""
     # `circularGlow` is additive: black shows nothing.
@@ -497,13 +517,7 @@ def extract_force_field(out_dir: Path) -> None:
 
     # The sphere is flat: `Forcefield` scales it by 0.005 along the view, and the
     # shader turns the normals with that very matrix. Only the front half shows.
-    mesh = next(
-        obj.read()
-        for obj in el1.R.env.objects
-        if obj.type.name == "Mesh" and obj.peek_name() == "forcefield"
-    )
-    data = MeshHandler(mesh)
-    data.process()
+    data = find_mesh("forcefield")
     scale = (-2.5 * 0.49, 2.5 * 0.49, -2.5 * 0.005)
     world = [[a * b for a, b in zip(p, scale)] for p in data.m_Vertices]
     normals = []
@@ -514,12 +528,32 @@ def extract_force_field(out_dir: Path) -> None:
     # The camera looks along +z.
     is_front = lambda triangle: sum(normals[i][2] for i in triangle) < 0  # noqa: E731
     front = [i for part in data.get_triangles() for t in part if is_front(t) for i in t]
-    vertices = zip(world, normals, data.m_UV0, data.m_UV1)
-    raw = [value for p, n, a, b in vertices for value in (*p[:2], *n, *a[:2], *b[:2])]
-    header = struct.pack("<II", len(world), len(front))
-    body = struct.pack(f"<{len(raw)}f{len(front)}I", *raw, *front)
-    (out_dir / "force_field.mesh").write_bytes(header + body)
+    save_mesh(out_dir / "force_field.mesh", world, normals, data, front)
     print(f"  force field: {len(world)} vertices, {len(front) // 3} triangles in front")
+
+
+def extract_exit_portal(out_dir: Path) -> None:
+    """The parts of the `Exit Level Portal Heros` prefab (`HellEndPortal`)."""
+    # `portalBackground`: four frames of 150 px.
+    save_brga(out_dir / "exit_disc.rgba", find_texture("PortalBackground").crop((0, 0, 600, 150)))
+    # `portalBackground` of `PortalGrowing`, and `shockWave`.
+    parts = find_texture("PortalTextures")
+    save_brga(out_dir / "exit_dot.rgba", parts.crop((52, 0, 180, 128)))
+    save_brga(out_dir / "exit_ring.rgba", parts.crop((1, 51, 49, 99)))
+    # `buildup`, `whiteFlash`, and the three textures of `PortalTendrilsSoft`.
+    for out_name, tex_name in (
+        ("exit_zap", "growLightningBlue"),
+        ("exit_flash", "whiteCircle"),
+        ("exit_tendrils", "portalTendrilsSoft"),
+        ("exit_bumps", "portalTendrilsNormal"),
+        ("exit_mask", "portalTendrilsMaskSoft"),
+    ):
+        save_brga(out_dir / f"{out_name}.rgba", find_texture(tex_name))
+
+    data = find_mesh("absorbTendrils")
+    triangles = [i for part in data.get_triangles() for t in part for i in t]
+    normals = [(0.0, 0.0, 1.0)] * len(data.m_Vertices)
+    save_mesh(out_dir / "exit_tendrils.mesh", data.m_Vertices, normals, data, triangles)
 
 
 def main() -> None:

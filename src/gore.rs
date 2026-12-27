@@ -12,6 +12,7 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::beheading::Victim;
 use crate::boomer::Bursting;
 use crate::doodads::{DoodadSprites, EnemyClock, MookCorpse, MookKind};
+use crate::exit_portal::{BLOOD_WIND, ExitPortal, ROUND};
 use crate::hanging::{cell_of, is_frozen};
 use crate::stains::Side;
 use crate::terrain::{TerrainGrid, collides_solid_centered, move_and_collide};
@@ -621,6 +622,7 @@ pub fn fly_drops(
     mut rng: Local<u32>,
     mut since_trail: Local<f32>,
     mut drops: Query<(Entity, &mut BloodDrop, &mut Transform, &Sprite)>,
+    mut portals: Query<(&mut ExitPortal, &Transform), Without<BloodDrop>>,
 ) {
     let (Some(sprites), false) = (sprites, is_frozen(&clock)) else {
         return;
@@ -641,7 +643,14 @@ pub fn fly_drops(
         };
         drop.life -= dt;
         drop.vel *= 1.0 - damp * dt;
-        drop.vel.y -= DROP_GRAVITY * dt;
+        let mut portal = portals.iter_mut().next();
+        let wind = portal.as_ref().and_then(|(portal, at)| {
+            portal.wind(&grid, at.translation.truncate(), tf.translation.truncate())
+        });
+        drop.vel += match wind {
+            Some(wind) => wind * BLOOD_WIND * dt,
+            None => Vec2::new(0.0, -DROP_GRAVITY * dt),
+        };
         let half = sprite.custom_size.unwrap_or_default() * 0.5;
         let low = Vec2::new(0.0, half.y);
         let from = tf.translation.truncate() - low;
@@ -691,7 +700,20 @@ pub fn fly_drops(
             commands.entity(entity).try_despawn();
             continue;
         }
-        let at = at + low;
+        let mut at = at + low;
+        if let Some((portal, middle)) = portal.as_mut().filter(|(p, _)| !p.is_open()) {
+            let middle = middle.translation.truncate();
+            let out = (at - middle).normalize_or(Vec2::Y);
+            let reach = ROUND + half.x;
+            if at.distance(middle) < reach && drop.vel.dot(out) < 0.0 {
+                if drop.life > stains_above {
+                    portal.stain();
+                }
+                at = middle + out * reach;
+                drop.vel = drop.vel.reflect(out) * 0.35;
+                drop.life -= loss;
+            }
+        }
         (tf.translation.x, tf.translation.y) = (at.x, at.y);
         if drop.size == Size::Big {
             let count = (*since_trail / TRAIL_TIME * (drop.life * 0.4 - 1.0)) as i32;

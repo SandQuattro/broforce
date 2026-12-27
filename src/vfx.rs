@@ -389,6 +389,19 @@ impl DistortionWaves {
         });
     }
 
+    /// `CreateDistortionWobbleLargeRingFullScreenEffect`. It is out of the picture long
+    /// before its `alpha` of 9 is gone.
+    pub fn spawn_large_ring(&mut self, world_pos: Vec2) {
+        self.add(ActiveDistortionWave {
+            world_pos,
+            size: 80.0,
+            grow_rate: 1355.0,
+            lerp_decrease: 0.1,
+            alpha: 0.9,
+            peak_strength: 2.0 * STRENGTH,
+        });
+    }
+
     fn add(&mut self, wave: ActiveDistortionWave) {
         if self.waves.len() >= 4 {
             self.waves.remove(0);

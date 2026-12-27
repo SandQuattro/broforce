@@ -75,7 +75,7 @@ pub struct Spell {
 /// `WarlockPortal`.
 #[derive(Component)]
 pub struct Portal {
-    owner: Entity,
+    owner: Option<Entity>,
     owner_hp: Option<i32>,
     frame: usize,
     time: f32,
@@ -151,7 +151,9 @@ pub fn cast_spells(
         };
         // He stands still.
         ex.lure = Some(feet);
-        let has_portal = portals.iter().any(|p| p.owner == entity && !p.dropped);
+        let has_portal = portals
+            .iter()
+            .any(|p| p.owner == Some(entity) && !p.dropped);
         let is_busy = has_portal || spells.iter().any(|spell| spell.owner == entity);
         casting.wait -= dt;
         if casting.wait <= 0.0 && has_portal {
@@ -321,26 +323,7 @@ pub fn fly_spells(
             if frame >= OPENING_FRAMES {
                 commands.entity(entity).try_despawn();
                 emit_sfx(&mut sfx, Sfx::PortalOpen);
-                let image = sprites.as_ref().map(|s| s.warlock_portal.clone());
-                commands.spawn((
-                    Portal {
-                        owner: spell.owner,
-                        owner_hp: None,
-                        frame: 0,
-                        time: 0.0,
-                        open: false,
-                        unit: None,
-                        lift: 0.0,
-                        dropped: false,
-                    },
-                    Sprite {
-                        image: image.unwrap_or_default(),
-                        rect: Some(frame_rect(0, 0, 32.0)),
-                        ..default()
-                    },
-                    bevy::sprite::Anchor(Vec2::new(0.0, -7.0 / 32.0)),
-                    Transform::from_translation(pos.extend(Z_ENEMY - 0.6)),
-                ));
+                open_portal(&mut commands, sprites.as_deref(), pos, Some(spell.owner));
             }
             continue;
         }
@@ -369,6 +352,37 @@ pub fn fly_spells(
     }
 }
 
+/// `ProjectileController.SummonPortalNetworked`. Without an owner nothing closes it
+/// early.
+pub fn open_portal(
+    commands: &mut Commands,
+    sprites: Option<&DoodadSprites>,
+    pos: Vec2,
+    owner: Option<Entity>,
+) {
+    commands.spawn((
+        Portal {
+            owner,
+            owner_hp: None,
+            frame: 0,
+            time: 0.0,
+            open: false,
+            unit: None,
+            lift: 0.0,
+            dropped: false,
+        },
+        Sprite {
+            image: sprites
+                .map(|s| s.warlock_portal.clone())
+                .unwrap_or_default(),
+            rect: Some(frame_rect(0, 0, 32.0)),
+            ..default()
+        },
+        bevy::sprite::Anchor(Vec2::new(0.0, -7.0 / 32.0)),
+        Transform::from_translation(pos.extend(Z_ENEMY - 0.6)),
+    ));
+}
+
 /// `WarlockPortal.Update` and the summoning frames of `MookSuicideUndead`.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn run_portals(
@@ -394,8 +408,10 @@ pub fn run_portals(
     for (entity, mut portal, tf, mut sprite) in &mut portals {
         let mouth = tf.translation.truncate();
         // `Warlock.Damage`.
-        let hp = owners.get(portal.owner).ok().map(|ex| ex.hp);
-        let is_hurt = hp.is_none_or(|hp| portal.owner_hp.is_some_and(|was| hp < was));
+        let hp = portal.owner.and_then(|owner| owners.get(owner).ok());
+        let hp = hp.map(|ex| ex.hp);
+        let is_hurt = portal.owner.is_some()
+            && hp.is_none_or(|hp| portal.owner_hp.is_some_and(|was| hp < was));
         portal.owner_hp = hp;
         if is_hurt && !portal.dropped {
             portal.dropped = true;

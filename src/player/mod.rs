@@ -1017,6 +1017,14 @@ impl PlayerBubble {
         self.flash = if self.idle > 3.0 { 2.5 } else { 1.0 };
     }
 
+    /// `ReactionBubble.GoAway`.
+    pub fn leave(&mut self) {
+        if self.frame <= Self::REST {
+            self.frame = Self::REST + 1;
+            self.counter = 0.0;
+        }
+    }
+
     fn picture(&self) -> Rect {
         Rect::from_center_size(
             Vec2::new((self.frame as f32 + 0.5) * BODY_SIZE, BODY_SIZE * 0.5),
@@ -1646,9 +1654,8 @@ pub fn update_player_bubble(
         bubble.flash -= t;
         bubble.idle = if dead || busy { 0.0 } else { bubble.idle + t };
         let gone = bubble.frame >= PlayerBubble::GONE;
-        if dead && bubble.frame <= PlayerBubble::REST {
-            bubble.frame = PlayerBubble::REST + 1;
-            bubble.counter = 0.0;
+        if dead {
+            bubble.leave();
         } else if next_hero || (gone && bubble.idle >= LONELY) {
             bubble.show();
         }

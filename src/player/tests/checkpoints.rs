@@ -9,6 +9,7 @@ use crate::doodads::{
     Checkpoint, CheckpointFlag, DoodadSprites, PureEvil, spawn_doodads, update_checkpoint_flags,
     update_checkpoints,
 };
+use crate::exit_portal::ExitPortal;
 use crate::extraction::{ExtractionPhase, ExtractionState};
 use crate::level::{
     CAMPAIGN_MISSIONS, Doodad, LevelData, RestartPoint, load_mission_level, parse_level,
@@ -127,6 +128,37 @@ fn satan_holds_the_last_checkpoint_and_its_helicopter() {
     assert!(is_reached(&mut app));
     let heli = app.world().resource::<ExtractionState>();
     assert_ne!(heli.phase, ExtractionPhase::Inactive);
+    assert!(portals(&mut app).is_empty());
+}
+
+fn portals(app: &mut App) -> Vec<Vec2> {
+    let world = app.world_mut();
+    let mut portals = world.query_filtered::<&Transform, With<ExitPortal>>();
+    let places = portals.iter(world).map(|tf| tf.translation.truncate());
+    places.collect()
+}
+
+/// `HeroLevelExitPortal`.
+#[test]
+fn a_portal_opens_at_the_last_checkpoint_of_hell() {
+    let mut app = road(&[(FLAG, 10), (SATAN, 12)]);
+    app.world_mut().resource_mut::<TerrainGrid>().is_hell = true;
+    place_hero(&mut app, at(9.0));
+    wait(&mut app, 0.1);
+    assert!(portals(&mut app).is_empty());
+    let world = app.world_mut();
+    let mut satan = world.query::<&mut PureEvil>();
+    satan.single_mut(world).unwrap().alive = false;
+    wait(&mut app, 0.5);
+    assert_eq!(portals(&mut app), [Vec2::new(11.0, 8.0) * TILE]);
+    let heli = app.world().resource::<ExtractionState>();
+    assert_eq!(heli.phase, ExtractionPhase::Inactive);
+
+    let mut app = road(&[(FLAG, 10)]);
+    app.world_mut().resource_mut::<TerrainGrid>().is_hell = true;
+    place_hero(&mut app, at(9.0));
+    wait(&mut app, 0.5);
+    assert!(is_reached(&mut app) && portals(&mut app).is_empty());
 }
 
 /// In the city there is one Satan more long before the last checkpoint, and ten

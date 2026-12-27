@@ -116,6 +116,9 @@ pub enum Sfx {
     PortalOpen,
     PortalClose,
     PortalThrow,
+    ExitPortalSpawn,
+    ExitPortalOpen,
+    ExitPortalZap,
     BoomerAlert,
     BoomerPanic,
     BoomerDeath,
@@ -477,6 +480,9 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::PortalOpen => bro_audio::WORLD_PORTAL_OPEN,
         Sfx::PortalClose => bro_audio::WORLD_PORTAL_CLOSE,
         Sfx::PortalThrow => bro_audio::WORLD_PORTAL_THROW,
+        Sfx::ExitPortalSpawn => bro_audio::WORLD_EXIT_PORTAL_SPAWN,
+        Sfx::ExitPortalOpen => bro_audio::WORLD_EXIT_PORTAL_OPEN,
+        Sfx::ExitPortalZap => bro_audio::WORLD_EXIT_PORTAL_ZAP,
         Sfx::BoomerAlert => bro_audio::WORLD_BOOMER_ALERT,
         Sfx::BoomerPanic => bro_audio::WORLD_BOOMER_PANIC,
         Sfx::BoomerDeath => bro_audio::WORLD_BOOMER_DEATH,
@@ -647,7 +653,7 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         Sfx::EggOpen | Sfx::HuggerAlert | Sfx::ElevatorStart => 0.25,
         Sfx::EggWarn | Sfx::MelterThump => 0.3,
         Sfx::HuggerPanic | Sfx::MelterPanic => 0.33,
-        Sfx::EggDeath | Sfx::HuggerGrab | Sfx::HuggerDeath => 0.4,
+        Sfx::EggDeath | Sfx::HuggerGrab | Sfx::HuggerDeath | Sfx::ExitPortalSpawn => 0.4,
         Sfx::ScoutCry | Sfx::AlarmSwitch => 0.4,
         Sfx::ChestBurst => 0.5,
         Sfx::FieldHit | Sfx::FieldDeath => 0.25,
@@ -660,7 +666,9 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::SatanStomp
         | Sfx::BroFlex => 0.5,
         Sfx::SatanLand | Sfx::FireSatanLand | Sfx::HeroTruckStop => 0.6,
-        Sfx::SatanArm => 0.7,
+        Sfx::SatanArm | Sfx::ExitPortalOpen => 0.7,
+        // From 0.1 to 0.45 with the blood.
+        Sfx::ExitPortalZap => 0.28,
         Sfx::SatanGreet | Sfx::FireSatanGreet => 0.75,
         Sfx::FireSatanLaugh | Sfx::BassDrop => 0.9,
         Sfx::BodyFall => 0.1,
@@ -963,6 +971,16 @@ impl MusicState {
         };
         (self.ordered, self.hush, self.fade) = (track, hush, fade);
     }
+
+    /// `Sound.FadeOutMusic`.
+    pub fn fade_out(&mut self) {
+        self.fade = 0.5;
+    }
+
+    #[cfg(test)]
+    pub fn is_fading(&self) -> bool {
+        self.fade > 0.0
+    }
 }
 
 /// Manages looping level/boss music, one-shot victory fanfare, and looping
@@ -1037,6 +1055,9 @@ pub fn update_music(
         MusicTrack::Action
     };
 
+    if desired == MusicTrack::Victory && desired != state.current {
+        (state.hush, state.fade) = (0.0, 0.0);
+    }
     let volume = Volume::Linear(track_base_vol(desired) * vol_scale * (1.0 - state.hush));
     if desired != state.current {
         for (e, _) in &music_q {

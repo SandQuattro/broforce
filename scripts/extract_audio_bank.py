@@ -346,6 +346,17 @@ EXTRA_BANKS: dict[str, list[str]] = {
     "WORLD_PORTAL_OPEN": ["channel_start"],
     "WORLD_PORTAL_CLOSE": ["channel_end"],
     "WORLD_PORTAL_THROW": ["Throw_Golf4"],
+    # `HeroLevelExitPortal`: `spawnPortalClip`, `openPortalClip`, `lightningClips`, and
+    # its `AudioSource`.
+    "WORLD_EXIT_PORTAL_SPAWN": ["Energy_Shot2_Short"],
+    "WORLD_EXIT_PORTAL_OPEN": ["Explo_Large_Energy_Elec"],
+    "WORLD_EXIT_PORTAL_ZAP": [
+        "Explo_Small_Electricity1_Short",
+        "Explo_Small_Electricity2_Short",
+        "Explo_Electric1_Short",
+        "Explo_Electric2_ShortRumble",
+    ],
+    "WORLD_EXIT_PORTAL_LOOP": ["MagicCloud_RumbleLoop"],
     # `SoundHolder` of the `MookHellBoomer`: `greeting`, `panic`, `hitSounds`,
     # and `attackSounds`.
     "WORLD_BOOMER_ALERT": [f"Boomer_Startled{i}" for i in (1, 2, 8, 6, 7)],

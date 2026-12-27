@@ -31,6 +31,7 @@ mod doors;
 mod drill_carrier;
 mod eggs;
 mod enemies;
+mod exit_portal;
 mod extraction;
 mod face_hugger;
 mod final_bosses;
@@ -136,6 +137,10 @@ use eggs::update_eggs;
 use enemies::{
     ZiplineRide, hit_missiles, spawn_world_hazards_and_bosses, update_land_mines,
     update_tanks_and_ziplines, update_vehicles_and_bosses,
+};
+use exit_portal::{
+    ExitPortalPlugin, blow_to_exit_portal, blow_up_hell, draw_exit_portal, dress_exit_portal,
+    enter_exit_portal, run_exit_portal, strike_exit_portal,
 };
 use extraction::{
     ExtractionSprites, ExtractionState, animate_victory_overlay, debug_trigger_extraction,
@@ -250,6 +255,7 @@ fn main() {
             GradePlugin,
             GlowPlugin,
             ForceFieldPlugin,
+            ExitPortalPlugin,
             AlarmWavePlugin,
         ))
         .init_resource::<PlayerInput>()
@@ -325,7 +331,7 @@ fn main() {
                         (run_doors, resolve_doodad_hits).chain(),
                         hang_victims,
                         strike_cages,
-                        update_checkpoints,
+                        (update_checkpoints, blow_to_exit_portal).chain(),
                     )
                         .chain(),
                     (
@@ -381,7 +387,13 @@ fn main() {
                             strike_bone_worms,
                             strike_saw_blades,
                             strike_beehives,
-                            (strike_canopies, strike_satan, strike_fields).chain(),
+                            (
+                                strike_canopies,
+                                strike_satan,
+                                strike_fields,
+                                strike_exit_portal,
+                            )
+                                .chain(),
                             strike_soul_turrets,
                             strike_villagers,
                             strike_bulks(),
@@ -436,6 +448,7 @@ fn main() {
                             draw_bone_worms,
                             (fly_fireballs, mark_falls).chain(),
                             (fight_satan, update_health_bar, grow_fields, draw_fields).chain(),
+                            (dress_exit_portal, run_exit_portal, draw_exit_portal).chain(),
                             bar_the_way,
                             run_saw_blades,
                             hum_saw_blades,
@@ -465,7 +478,13 @@ fn main() {
                         debug_demo_blast,
                         update_player_life.run_if(no_boss_card),
                         debug_trigger_extraction,
-                        (update_extraction, leave_level).chain(),
+                        (
+                            enter_exit_portal,
+                            blow_up_hell,
+                            update_extraction,
+                            leave_level,
+                        )
+                            .chain(),
                         animate_victory_overlay,
                         (update_eggs, update_lit_barrels, flash_lit_barrels).chain(),
                         update_barrel_explosions,
