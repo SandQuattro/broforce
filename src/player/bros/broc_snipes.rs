@@ -37,7 +37,7 @@
 //! - `TestVanDammeAnim.cs:3892-3903, 4592-4595` (`AnimateChimneyFlip`: cell
 //!   `(22 - chimneyFlipFrames, 6)` at `0.033 s`, gun hidden)
 //! - `Map.cs:1596-1600, 2201-2224` (`HitUnits` / `GetFirstUnit`: Unity Mook
-//!   center `Y + 8`, half `(8, 8)` mapped to `doodads.rs` `Y + 13`, `(9, 11)`)
+//!   center `Y + 8`, half `(8, 8)` mapped to `doodads/hits.rs` `Y + 13`, `(9, 11)`)
 //! - `BroctorDeath` prefab (`speed = 120`, `jumpForce = 260`, `fireRate = 0.2`,
 //!   `specialAmmo = 3`, `Broc_anim` 32×32, `Broc_gun_anim` 32×32)
 //!
@@ -180,7 +180,7 @@ const CHIMNEY_FLIP_START: i32 = 11;
 const CHIMNEY_FLIP_STEP: f32 = 0.033;
 
 /// Maps Unity `Map.HitUnits(range, x, y)` (`Map.cs:1596-1600`: Mook center at
-/// `Y + 8`, half `(8, 8)`) onto `doodads.rs` `StrikeBox` (`Y + 13`, `(9, 11)`).
+/// `Y + 8`, half `(8, 8)`) onto `doodads/hits.rs` `StrikeBox` (`Y + 13`, `(9, 11)`).
 pub(crate) fn unity_strike_rect(center: Vec2, radius: f32) -> (Vec2, Vec2) {
     (
         Vec2::new(center.x, center.y + 5.0),

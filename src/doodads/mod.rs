@@ -1,0 +1,559 @@
+//! What the levels place and what moves in them: cages, checkpoints, Satan, the
+//! enemies with their bullets, and blocks that burn, fall, and roll.
+//!
+//! Sprites come from the original prefab compositions:
+//! - `blockPrefabCage` (`CageBig` + `Hobro` + `SaveMe`) and its broken variant.
+//! - `checkPointPrefab` (`FlagPole` + 33-frame `Flag` sheet, hidden until use).
+//! - `satan` (`BROVIL_anim`, idle + laugh frames 17..20).
+//! - `mook` (`mook2_anim` + `mook_gun_anim`).
+
+#![allow(clippy::type_complexity)]
+
+mod barrels;
+mod brutes;
+mod cages;
+mod checkpoints;
+mod corpses;
+mod enemy_bullets;
+mod explosions;
+mod falling_blocks;
+mod fire;
+mod hits;
+mod mook_kinds;
+mod mook_spawn;
+mod mooks;
+mod pulses;
+mod pure_evil;
+#[cfg(test)]
+mod tests;
+mod thrown_mooks;
+
+use std::collections::HashMap;
+
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::*;
+
+#[cfg(test)]
+pub use barrels::{BarrelWarning, PropaneRocket};
+pub use barrels::{
+    flash_lit_barrels, update_lit_barrels, update_propane_rockets, update_rolling_barrels,
+};
+pub(crate) use brutes::batter_mook;
+pub use brutes::update_brute_charges;
+pub use cages::{
+    Cage, Rescue, spawn_parachuted_cage, strike_canopies, update_falling_cages, update_rescue,
+    update_saveme_bubbles,
+};
+#[cfg(test)]
+pub use checkpoints::CheckpointFlag;
+pub use checkpoints::{Checkpoint, update_checkpoint_flags, update_checkpoints};
+pub use corpses::{MookCorpse, revive_corpse, update_mook_corpses};
+pub(crate) use corpses::{fell_mook, spawn_mook_corpse};
+pub use enemy_bullets::{EnemyBullet, update_enemy_bullets};
+pub use explosions::apply_explosions;
+pub(crate) use explosions::show_debris;
+pub use falling_blocks::update_falling_blocks;
+pub use fire::{FirePatch, update_fire_patches};
+pub(crate) use hits::drop_grenade;
+pub use hits::resolve_doodad_hits;
+pub use mook_kinds::MookKind;
+pub(crate) use mook_spawn::{MOOK_CANOPY, canopy_sprite, spawn_parachute};
+pub use mook_spawn::{spawn_mook_entity, spawn_mook_with_vel};
+pub(crate) use mooks::{
+    MOOK_GRAVITY, MOOK_HALF, MOOK_MAX_FALL, SUICIDE_DAMAGE, settle, unit_in_reach, wall_ahead,
+};
+pub use mooks::{Mook, MookExtra, MookGun, update_mooks};
+pub(crate) use pulses::disarm_shield;
+pub use pulses::{apply_flash_stun, apply_freeze_pulse, apply_panic_pulses};
+pub use pure_evil::{PureEvil, update_pure_evil};
+pub(crate) use thrown_mooks::back_flying_cell;
+pub use thrown_mooks::{ThrownMook, update_thrown_mooks};
+
+use crate::acid::AcidSprites;
+use crate::assets::{L1TerrainSprites, read_rgba_file, rgba_to_image};
+use crate::beehive::{hang_beehive, is_beehive};
+use crate::beheading::{HeadlessSprites, Victim};
+use crate::bone_worm::bury_bone_worm;
+use crate::cutscene::CutsceneState;
+use crate::decor::{TOWER, perch_gulls, raise_towers, sheets, spawn_decor};
+use crate::eggs;
+use crate::extraction::ExtractionState;
+use crate::face_hugger::cling;
+use crate::hanging::{chance, hang_over_pit};
+use crate::hell_air::place_decoration;
+use crate::level::{Doodad, LevelData};
+use crate::parallax::TILE;
+use crate::player::{Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y};
+use crate::terrain::TerrainGrid;
+use crate::undead::lay_undead;
+use crate::villagers::{VillagerSprites, place_captive, place_villager};
+use cages::spawn_level_cage;
+use checkpoints::{spawn_air_drop, spawn_checkpoint};
+use mook_spawn::pick_mook_kind;
+use pure_evil::spawn_pure_evil;
+
+pub const Z_DOODAD: f32 = -120.0;
+
+/// `zOffset`: every enemy is behind the hero, the bosses at `Z_ENEMY + 4.8` too.
+pub const Z_ENEMY: f32 = -96.0;
+pub const Z_ENEMY_BULLET: f32 = -84.0;
+
+/// Extra sprite handles for gameplay doodads, enemies, hazards, and vehicles.
+#[derive(Resource, Clone, Default)]
+pub struct DoodadSprites {
+    pub satan: Handle<Image>,
+    pub mook_body: Handle<Image>,
+    pub mook_gun: Handle<Image>,
+    pub mook_suicide: Handle<Image>,
+    pub mook_big: Handle<Image>,
+    pub mook_big_gun: Handle<Image>,
+    pub mook_dog: Handle<Image>,
+    pub mook_shield: Handle<Image>,
+    pub mook_scout: Handle<Image>,
+    /// Without his binoculars.
+    pub mook_scout_disarmed: Handle<Image>,
+    pub rambro_face: Handle<Image>,
+    pub alarm_bubble: Handle<Image>,
+    pub mook_grenadier: Handle<Image>,
+    pub mook_bazooka: Handle<Image>,
+    pub mook_bazooka_gun: Handle<Image>,
+    pub mook_jetpack: Handle<Image>,
+    pub enemy_rocket: Handle<Image>,
+    pub mook_tank_chassis: Handle<Image>,
+    /// By [`crate::enemies::TankKind`].
+    pub mook_tank_turrets: [Handle<Image>; 2],
+    pub zipline_point: Handle<Image>,
+    pub mook_truck: Handle<Image>,
+    pub mook_kopter: Handle<Image>,
+    pub land_mine: Handle<Image>,
+    pub mine_sign: Handle<Image>,
+    pub spikes: Handle<Image>,
+    pub spikes_front: Handle<Image>,
+    pub hell_spikes: Handle<Image>,
+    pub hell_spikes_front: Handle<Image>,
+    /// Of the jungle, the desert, and the cities.
+    pub doors: [Handle<Image>; 3],
+    pub mook_parachute: Handle<Image>,
+    pub propane_barrel: Handle<Image>,
+    pub bullet: Handle<Image>,
+    pub saveme_sheet: Handle<Image>,
+    pub hobro_sheet: Handle<Image>,
+    pub mook_skinless: Handle<Image>,
+    pub mook_skinless_gun: Handle<Image>,
+    pub mook_undead: Handle<Image>,
+    pub mook_undead_gun: Handle<Image>,
+    pub mega_dog: Handle<Image>,
+    pub hell_dog: Handle<Image>,
+    pub hell_dog_egg: Handle<Image>,
+    pub undead_bomber: Handle<Image>,
+    pub warlock: Handle<Image>,
+    pub warlock_spell: Handle<Image>,
+    pub warlock_portal: Handle<Image>,
+    pub hell_boomer: Handle<Image>,
+    pub soul_catcher: Handle<Image>,
+    pub hell_brute: Handle<Image>,
+    pub hell_brute_gun: Handle<Image>,
+    pub lost_soul: Handle<Image>,
+    pub flame_worm_head: Handle<Image>,
+    pub flame_worm: Handle<Image>,
+    pub bone_worm_head: Handle<Image>,
+    /// By the heat, and the destroyed one.
+    pub bone_worm: [Handle<Image>; 5],
+    pub worm_fireball: Handle<Image>,
+    pub fall_cross: Handle<Image>,
+    pub heavy_shell: Handle<Image>,
+    pub vomit: Handle<Image>,
+    pub slime_drop: Handle<Image>,
+    pub egg: Handle<Image>,
+    pub acid_egg: Handle<Image>,
+    pub acid_egg_warning: Handle<Image>,
+    pub maggot: Handle<Image>,
+    pub maggot_small: Handle<Image>,
+    pub bro_in_acid: Handle<Image>,
+    pub bro_melting: Handle<Image>,
+    pub alien_facehugger: Handle<Image>,
+    pub alien_xenomorph: Handle<Image>,
+    pub alien_brute: Handle<Image>,
+    pub alien_melter: Handle<Image>,
+    pub alien_mosquito: Handle<Image>,
+    pub rope: Handle<Image>,
+    pub rope_end: Handle<Image>,
+    pub chain: Handle<Image>,
+    pub corpse_cages: Handle<Image>,
+    pub saw_blade: Handle<Image>,
+    pub saw_blade_broken: Handle<Image>,
+    pub beehive: Handle<Image>,
+    pub beehive_rope: Handle<Image>,
+    pub motorbike: Handle<Image>,
+    pub drill_carrier: Handle<Image>,
+    pub drill_top: Handle<Image>,
+    pub drill_top_bloody: Handle<Image>,
+    pub blimp: Handle<Image>,
+    pub blimp_balloon: Handle<Image>,
+    pub soul_turret: Handle<Image>,
+    pub soul_turret_motor: Handle<Image>,
+    pub soul_turret_wall: Handle<Image>,
+    pub villagers: VillagerSprites,
+    pub ammo: crate::ammo_box::AmmoSprites,
+    pub headless: HeadlessSprites,
+    pub acid: AcidSprites,
+    pub hell_smoke: Handle<Image>,
+    pub bone_torches: Handle<Image>,
+    pub blood_pool: Handle<Image>,
+    pub torture_devices: Handle<Image>,
+    pub seagull: Handle<Image>,
+    pub decor: HashMap<&'static str, Handle<Image>>,
+}
+
+impl DoodadSprites {
+    /// A sheet of the breakable decorations.
+    pub fn decor(&self, sheet: &str) -> Handle<Image> {
+        self.decor.get(sheet).cloned().unwrap_or_default()
+    }
+
+    /// The sheet of an enemy, alive and dead.
+    pub fn body(&self, who: impl Into<Victim>) -> &Handle<Image> {
+        let who = who.into();
+        let kind = who.kind;
+        if let (true, Some(sheet)) = (who.headless, self.headless.body(kind)) {
+            return sheet;
+        }
+        match kind {
+            MookKind::Regular | MookKind::RiotShield => &self.mook_body,
+            MookKind::Suicide => &self.mook_suicide,
+            MookKind::BigGuy => &self.mook_big,
+            MookKind::Scout if who.disarmed => &self.mook_scout_disarmed,
+            MookKind::Scout => &self.mook_scout,
+            MookKind::Dog => &self.mook_dog,
+            MookKind::Grenadier => &self.mook_grenadier,
+            MookKind::Bazooka => &self.mook_bazooka,
+            MookKind::Jetpack => &self.mook_jetpack,
+            MookKind::Skinless => &self.mook_skinless,
+            MookKind::Undead => &self.mook_undead,
+            MookKind::MegaDog => &self.mega_dog,
+            MookKind::HellDog => &self.hell_dog,
+            MookKind::UndeadBomber => &self.undead_bomber,
+            MookKind::Warlock => &self.warlock,
+            MookKind::HellBoomer => &self.hell_boomer,
+            MookKind::SoulCatcher => &self.soul_catcher,
+            MookKind::HellBigGuy => &self.hell_brute,
+            MookKind::LostSoul => &self.lost_soul,
+            MookKind::AlienFaceHugger => &self.alien_facehugger,
+            MookKind::AlienXenomorph => &self.alien_xenomorph,
+            MookKind::AlienBrute => &self.alien_brute,
+            MookKind::AlienMelter => &self.alien_melter,
+            MookKind::AlienMosquito => &self.alien_mosquito,
+            MookKind::Villager(look) => self.villagers.body(look),
+        }
+    }
+
+    pub fn load(root: &std::path::Path, images: &mut Assets<Image>) -> Self {
+        let load = |rel: &str, images: &mut Assets<Image>| -> Handle<Image> {
+            let path = root.join(rel);
+            match read_rgba_file(&path) {
+                Ok((w, h, px)) => images.add(rgba_to_image(w, h, px, false)),
+                Err(err) => {
+                    error!(%err);
+                    images.add(rgba_to_image(2, 2, [255, 0, 255, 255].repeat(4), false))
+                }
+            }
+        };
+        let load_opt =
+            |rel: &str, images: &mut Assets<Image>, fallback: &Handle<Image>| -> Handle<Image> {
+                let path = root.join(rel);
+                match read_rgba_file(&path) {
+                    Ok((w, h, px)) => images.add(rgba_to_image(w, h, px, false)),
+                    Err(_) => fallback.clone(),
+                }
+            };
+        let mook_body = load("enemies/mook_body.rgba", images);
+        let mook_dog = load("props/mook_dog.rgba", images);
+        let mook_gun = load("enemies/mook_gun.rgba", images);
+        Self {
+            satan: load("enemies/satan_body.rgba", images),
+            mook_skinless: load_opt("biomes/enemies/mook_skinless.rgba", images, &mook_body),
+            mook_skinless_gun: load_opt("biomes/enemies/mook_skinless_gun.rgba", images, &mook_gun),
+            mook_undead: load("biomes/enemies/mook_undead.rgba", images),
+            mook_undead_gun: load("biomes/enemies/mook_undead_gun.rgba", images),
+            mega_dog: load("biomes/enemies/mega_dog.rgba", images),
+            hell_dog: load("biomes/enemies/hell_dog.rgba", images),
+            hell_dog_egg: load("biomes/enemies/hell_dog_egg.rgba", images),
+            undead_bomber: load("biomes/enemies/undead_bomber.rgba", images),
+            warlock: load("biomes/enemies/warlock.rgba", images),
+            warlock_spell: load("biomes/enemies/warlock_spell.rgba", images),
+            warlock_portal: load("biomes/enemies/warlock_portal.rgba", images),
+            hell_boomer: load("biomes/enemies/hell_boomer.rgba", images),
+            soul_catcher: load("biomes/enemies/soul_catcher.rgba", images),
+            hell_brute: load("biomes/enemies/hell_brute.rgba", images),
+            hell_brute_gun: load("biomes/enemies/hell_brute_gun.rgba", images),
+            lost_soul: load("biomes/enemies/hell_lost_soul.rgba", images),
+            flame_worm_head: load("biomes/enemies/flame_worm_head.rgba", images),
+            flame_worm: load("biomes/enemies/flame_worm.rgba", images),
+            bone_worm_head: load("biomes/enemies/bone_worm_head.rgba", images),
+            bone_worm: ["", "_1", "_2", "_3", "_destroyed"]
+                .map(|look| load(&format!("biomes/enemies/bone_worm{look}.rgba"), images)),
+            worm_fireball: load("biomes/enemies/worm_fireball.rgba", images),
+            fall_cross: load("biomes/interactive/bombardment_cross.rgba", images),
+            heavy_shell: load("biomes/interactive/heavy_shell.rgba", images),
+            vomit: load("biomes/enemies/vomit.rgba", images),
+            slime_drop: load("biomes/enemies/slime_drop.rgba", images),
+            egg: load("biomes/enemies/alien_egg.rgba", images),
+            acid_egg: load("biomes/enemies/alien_egg_explosive.rgba", images),
+            acid_egg_warning: load("biomes/enemies/alien_egg_warning.rgba", images),
+            maggot: load("biomes/enemies/maggot.rgba", images),
+            maggot_small: load("biomes/enemies/maggot_small.rgba", images),
+            bro_in_acid: load("biomes/enemies/bro_in_acid.rgba", images),
+            bro_melting: load("biomes/enemies/bro_melting.rgba", images),
+            alien_facehugger: load_opt("biomes/enemies/alien_facehugger.rgba", images, &mook_dog),
+            alien_xenomorph: load_opt("biomes/enemies/alien_xenomorph.rgba", images, &mook_body),
+            alien_brute: load_opt("biomes/enemies/alien_brute.rgba", images, &mook_body),
+            alien_melter: load_opt("biomes/enemies/alien_melter.rgba", images, &mook_body),
+            alien_mosquito: load_opt("biomes/enemies/alien_mosquito.rgba", images, &mook_body),
+            rope: load("hanging/rope.rgba", images),
+            rope_end: load("hanging/rope_end.rgba", images),
+            chain: load("hanging/chain.rgba", images),
+            corpse_cages: load("hanging/cages.rgba", images),
+            saw_blade: load("biomes/interactive/saw_blade.rgba", images),
+            saw_blade_broken: load("biomes/interactive/saw_blade_broken.rgba", images),
+            beehive: load("biomes/interactive/beehive.rgba", images),
+            beehive_rope: load("biomes/interactive/beehive_rope.rgba", images),
+            motorbike: load("biomes/interactive/motorbike.rgba", images),
+            drill_carrier: load("biomes/interactive/drill_carrier.rgba", images),
+            drill_top: load("biomes/interactive/drill_top.rgba", images),
+            drill_top_bloody: load("biomes/interactive/drill_top_bloody.rgba", images),
+            blimp: load("biomes/interactive/blimp.rgba", images),
+            blimp_balloon: load("biomes/interactive/blimp_balloon.rgba", images),
+            soul_turret: load("biomes/interactive/soul_turret.rgba", images),
+            soul_turret_motor: load("biomes/interactive/soul_turret_motor.rgba", images),
+            soul_turret_wall: load("biomes/interactive/soul_turret_wall.rgba", images),
+            villagers: VillagerSprites::load(|path| load(path, images)),
+            ammo: crate::ammo_box::AmmoSprites::load(|path| load(path, images)),
+            headless: HeadlessSprites::load(|path| load(path, images)),
+            acid: AcidSprites::load(|path| load(path, images)),
+            hell_smoke: load("biomes/interactive/hell_smoke.rgba", images),
+            bone_torches: load("biomes/interactive/bone_torches.rgba", images),
+            blood_pool: load("biomes/interactive/blood_pool.rgba", images),
+            torture_devices: load("biomes/interactive/torture_devices.rgba", images),
+            seagull: load("biomes/interactive/seagull.rgba", images),
+            decor: sheets()
+                .into_iter()
+                .map(|sheet| (sheet, load(sheet, images)))
+                .collect(),
+            mook_body,
+            mook_gun,
+            mook_suicide: load("props/mook_suicide.rgba", images),
+            mook_big: load("props/mook_big.rgba", images),
+            mook_big_gun: load("props/mook_big_gun.rgba", images),
+            mook_dog,
+            mook_shield: load("props/mook_shield.rgba", images),
+            mook_scout: load("props/mook_scout.rgba", images),
+            mook_scout_disarmed: load("props/mook_scout_disarmed.rgba", images),
+            rambro_face: load("props/rambro_face.rgba", images),
+            alarm_bubble: load("biomes/interactive/alarm_bubble.rgba", images),
+            mook_grenadier: load("props/mook_grenadier.rgba", images),
+            mook_bazooka: load("props/mook_bazooka.rgba", images),
+            mook_bazooka_gun: load("props/mook_bazooka_gun.rgba", images),
+            mook_jetpack: load("props/mook_jetpack.rgba", images),
+            enemy_rocket: load("props/enemy_rocket.rgba", images),
+            mook_tank_chassis: load("props/mook_tank_chassis.rgba", images),
+            mook_tank_turrets: ["rocket", "launcher"]
+                .map(|kind| load(&format!("props/mook_tank_{kind}_turret.rgba"), images)),
+            zipline_point: load("props/zipline_point.rgba", images),
+            mook_truck: load("props/mook_truck.rgba", images),
+            mook_kopter: load("props/mook_kopter_chassis.rgba", images),
+            land_mine: load("props/land_mine.rgba", images),
+            mine_sign: load("props/mine_sign.rgba", images),
+            spikes: load("props/spikes.rgba", images),
+            spikes_front: load("props/spikes_front.rgba", images),
+            hell_spikes: load("props/hell_spikes.rgba", images),
+            hell_spikes_front: load("props/hell_spikes_front.rgba", images),
+            doors: ["jungle", "desert", "urban"]
+                .map(|theme| load(&format!("props/door_{theme}.rgba"), images)),
+            mook_parachute: load("props/mook_parachute.rgba", images),
+            propane_barrel: load("props/propane_barrel.rgba", images),
+            bullet: load("bros/rambro_bullet.rgba", images),
+            saveme_sheet: load("env/l1/cage_saveme_sheet.rgba", images),
+            hobro_sheet: load("props/hobro_sheet.rgba", images),
+        }
+    }
+}
+
+#[derive(SystemParam)]
+pub struct EnemyClock<'w> {
+    pub cutscene: Option<Res<'w, CutsceneState>>,
+    pub fail: Option<Res<'w, crate::flow::MissionFail>>,
+    pub extraction: Option<Res<'w, ExtractionState>>,
+    pub time_slow: Option<Res<'w, crate::player::TimeSlow>>,
+    pub buffs: Option<Res<'w, crate::player::ActiveSpecialBuffs>>,
+    pub hitstop: Option<Res<'w, crate::vfx::HitStop>>,
+    pub settings: Option<Res<'w, crate::save::GameSettings>>,
+}
+
+/// The hero as the enemies of Hell look for him.
+#[derive(SystemParam)]
+#[allow(clippy::type_complexity)]
+pub struct HeroPlace<'w, 's> {
+    hero: Query<
+        'w,
+        's,
+        (
+            &'static Transform,
+            Option<&'static PlayerIntro>,
+            Option<&'static PlayerLife>,
+        ),
+        With<Player>,
+    >,
+}
+
+impl HeroPlace<'_, '_> {
+    /// `None` while he is dead or not in the level yet.
+    pub fn feet(&self) -> Option<Vec2> {
+        let (tf, intro, life) = self.hero.single().ok()?;
+        let away = intro.is_some_and(|i| i.pending) || life.is_some_and(|life| life.dead);
+        (!away).then(|| feet_of(tf, SPRITE_OFFSET_Y))
+    }
+}
+
+impl EnemyClock<'_> {
+    /// Time since the last frame, slower for the enemies of Time Bro.
+    pub(crate) fn step(&self, time: &Time) -> f32 {
+        let slow = self.time_slow.as_deref().is_some_and(|ts| ts.timer > 0.0);
+        time.delta_secs().clamp(0.0, 0.0334) * if slow { 0.25 } else { 1.0 }
+    }
+}
+
+pub(crate) fn frame_rect(col: usize, row: usize, size: f32) -> Rect {
+    Rect::new(
+        col as f32 * size,
+        row as f32 * size,
+        (col + 1) as f32 * size,
+        (row + 1) as f32 * size,
+    )
+}
+
+pub fn spawn_doodads(
+    commands: &mut Commands,
+    sprites: &DoodadSprites,
+    terrain: &L1TerrainSprites,
+    grid: &TerrainGrid,
+    level: &LevelData,
+) {
+    spawn_decor(commands, sprites, grid, &level.doodads);
+    perch_gulls(commands, sprites, level.biome_theme(), &level.doodads);
+    raise_towers(commands, sprites, level.biome_theme(), &level.doodads);
+    // The checkpoint next to Satan (`GetNearestEvilUnit(64)`) calls the helicopter
+    // of the finale.
+    let is_guarded = |cp: &Doodad| {
+        let away = |evil: &Doodad| (evil.x - cp.x).abs() + (evil.y - cp.y).abs();
+        let mut evil = level.doodads.iter().filter(|d| d.dtype == 4);
+        evil.any(|evil| away(evil) < 4)
+    };
+    eggs::spawn_eggs(commands, sprites, grid);
+    for d in &level.doodads {
+        let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
+        match d.dtype {
+            1 | 2 => spawn_level_cage(commands, sprites, terrain, d, pos),
+            3 | TOWER => {
+                spawn_checkpoint(commands, terrain, d.dtype == TOWER, pos, is_guarded(d));
+            }
+            75 => spawn_air_drop(commands, d.variation, pos),
+            4 => spawn_pure_evil(commands, sprites, pos, ground_top_at(grid, pos)),
+            5 => {
+                // Variations 6 & 22 (`MookArmouredGuy` / `mechBrown`) spawn as
+                // pilotable `MookMech` entities in `src/bosses/mech.rs`.
+                if d.variation == 6 || d.variation == 22 {
+                    continue;
+                }
+                let kind = pick_mook_kind(d, level);
+                if kind == MookKind::Skinless && hang_over_pit(commands, sprites, grid, pos) {
+                    continue;
+                }
+                let gy = ground_top_at(grid, pos);
+                spawn_mook_entity(commands, sprites, Vec2::new(pos.x, gy), kind, false, false);
+            }
+            6 => {
+                let kind = match d.variation {
+                    0 => MookKind::AlienFaceHugger,
+                    1 => MookKind::AlienXenomorph,
+                    2 => MookKind::AlienBrute,
+                    3 => MookKind::AlienMelter,
+                    4 => MookKind::AlienMosquito,
+                    _ if d.variant_index(2) == 0 => MookKind::AlienFaceHugger,
+                    _ => MookKind::AlienXenomorph,
+                };
+                let feet = Vec2::new(pos.x, ground_top_at(grid, pos));
+                let alien = spawn_mook_entity(commands, sprites, feet, kind, false, false);
+                if kind == MookKind::AlienFaceHugger {
+                    cling(commands, grid, alien, pos - Vec2::new(0.0, TILE * 0.5));
+                }
+            }
+            // `HellEnemy`; the worms (7) wait unseen for the call of Satan.
+            74 => {
+                // `Mook.Start` looks 32 px down; those who start higher fall.
+                let ground = ground_top_at(grid, pos);
+                let is_near = ground >= pos.y + 6.0 - 32.0;
+                let feet = Vec2::new(pos.x, if is_near { ground } else { pos.y });
+                let kind = match d.variation {
+                    0 => MookKind::HellDog,
+                    1 => MookKind::Undead,
+                    2 => {
+                        lay_undead(commands, sprites, feet);
+                        continue;
+                    }
+                    3 => MookKind::Warlock,
+                    4 => MookKind::HellBoomer,
+                    5 => MookKind::UndeadBomber,
+                    6 => MookKind::HellBigGuy,
+                    8 | 9 => MookKind::LostSoul,
+                    10 => MookKind::SoulCatcher,
+                    12 => {
+                        bury_bone_worm(commands, sprites, Vec2::new(pos.x, ground));
+                        continue;
+                    }
+                    _ => continue,
+                };
+                let mook = spawn_mook_entity(commands, sprites, feet, kind, false, false);
+                if kind == MookKind::LostSoul && chance(feet.x + feet.y) > 0.5 {
+                    // `AlienMosquito.Start`.
+                    let mut mook = commands.entity(mook);
+                    mook.entry::<Mook>()
+                        .and_modify(|mut mook| mook.facing = 1.0);
+                }
+            }
+            42 => {
+                let feet = Vec2::new(pos.x, ground_top_at(grid, pos));
+                place_villager(commands, sprites, d, feet);
+            }
+            57 if place_captive(commands, sprites, d, pos) => {}
+            80 => {
+                let theme = level.biome_theme();
+                place_decoration(commands, sprites, grid, theme, d.variation, pos);
+            }
+            29 if is_beehive(level, d) => hang_beehive(commands, sprites, grid, pos),
+            29 => crate::corpse_cages::spawn_corpse_cage(commands, sprites, grid, level, d),
+            _ => {}
+        }
+    }
+}
+
+/// `Satan::Start` snaps Y to `CalculateGroundHeight()` so he stands on the
+/// surface instead of hovering at the doodad cell centre.
+fn ground_top_at(grid: &TerrainGrid, pos: Vec2) -> f32 {
+    let tx = ((pos.x + TILE * 0.5) / TILE).floor() as i32;
+    let mut ty = ((pos.y + TILE * 0.5) / TILE).floor() as i32;
+    while ty >= 0 {
+        if grid.is_solid(tx, ty) {
+            return ty as f32 * TILE + TILE * 0.5;
+        }
+        ty -= 1;
+    }
+    pos.y
+}
+
+pub(crate) fn feet_of(transform: &Transform, offset_y: f32) -> Vec2 {
+    transform.translation.truncate() - Vec2::new(0.0, offset_y)
+}
+
+fn rect_contains(center: Vec2, half: Vec2, point: Vec2) -> bool {
+    (point.x - center.x).abs() <= half.x && (point.y - center.y).abs() <= half.y
+}

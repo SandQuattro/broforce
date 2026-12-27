@@ -121,7 +121,7 @@ Workflow:
 - Stick to the existing `src/` layout: `main.rs`, `player/` (`mod.rs`,
   `movement.rs`, `weapons.rs`, `specials.rs`, `update.rs`, `bros/*.rs`,
   `tests/*.rs`), `terrain.rs`, `parallax.rs`, `level.rs`, `triggers.rs`,
-  `input.rs`, `doodads.rs`, `vfx.rs`, `audio.rs`, `hud.rs`, `menu.rs`,
+  `input.rs`, `doodads/`, `vfx.rs`, `audio.rs`, `hud.rs`, `menu.rs`,
   `intro.rs`, `cutscene.rs`, `extraction.rs`, `flow.rs`, `assets/`.
 - Follow `docs/bro-parity-guide.md` and `lessons/01..03` when porting bros,
   VFX, or level mechanics.

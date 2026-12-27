@@ -1,0 +1,723 @@
+//! Barrels and propane tanks that burn, fly, and roll.
+
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::*;
+
+use super::corpses::spawn_mook_corpse;
+use super::mooks::{Mook, MookExtra, crush};
+use super::{DoodadSprites, EnemyClock, Z_DOODAD, feet_of};
+use crate::assets::L1TerrainSprites;
+use crate::audio::{Sfx, emit_sfx};
+use crate::beheading::Victim;
+use crate::cutscene::CutsceneState;
+use crate::eggs;
+use crate::gore;
+use crate::parallax::TILE;
+use crate::player::{Bullet, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y};
+use crate::terrain::TerrainGrid;
+use crate::vfx::{VfxEvent, emit_vfx};
+
+/// Jet-propelled flying propane tank (`PropaneBlock.Launch`, `flyingTime = 1.25 s`).
+#[derive(Component, Debug, Clone)]
+pub struct PropaneRocket {
+    pub speed: f32,
+    pub timer: f32,
+    pub smoke_tick: f32,
+}
+
+/// Launches the tank whose base cell is at `base`, along its own axis.
+fn launch_propane(
+    commands: &mut Commands,
+    sprites: Option<&DoodadSprites>,
+    base: Vec2,
+    turns: i32,
+) {
+    commands.spawn((
+        PropaneRocket {
+            speed: 40.0,
+            timer: 1.25,
+            smoke_tick: 0.0,
+        },
+        Sprite {
+            image: sprites
+                .map(|sp| sp.propane_barrel.clone())
+                .unwrap_or_default(),
+            custom_size: Some(Vec2::new(TILE, TILE * 2.0)),
+            ..default()
+        },
+        bevy::sprite::Anchor(Vec2::new(0.0, -0.25)),
+        Transform::from_xyz(base.x, base.y, Z_DOODAD + 2.0)
+            .with_rotation(crate::terrain::quarter_turns(turns)),
+    ));
+}
+
+/// Burns down the fuses lit by `damage_terrain_cell` (`BarrelBlock.RunExploding`):
+/// the block stays in place throwing sparks, then propane launches and
+/// everything else explodes.
+#[allow(clippy::too_many_arguments)]
+pub fn update_lit_barrels(
+    mut commands: Commands,
+    time: Res<Time>,
+    cutscene: Option<Res<CutsceneState>>,
+    fail: Option<Res<crate::flow::MissionFail>>,
+    sprites: Option<Res<DoodadSprites>>,
+    mut grid: ResMut<TerrainGrid>,
+    mut terrain_hp: Option<ResMut<crate::terrain::TerrainHealth>>,
+    mut dirty: ResMut<crate::terrain::TerrainDirty>,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    mut spark_tick: Local<f32>,
+) {
+    if grid.lit_barrels.is_empty()
+        || cutscene.is_some_and(|c| c.active)
+        || fail.is_some_and(|f| f.active)
+    {
+        return;
+    }
+    let dt = time.delta_secs().clamp(0.0, 0.0334);
+    *spark_tick -= dt;
+    let emit_spark = *spark_tick <= 0.0;
+    if emit_spark {
+        *spark_tick = 0.0667;
+    }
+    let mut burnt = Vec::new();
+    let grid = &mut *grid;
+    for (&cell, fuse) in &mut grid.lit_barrels {
+        *fuse -= dt;
+        if *fuse <= 0.0 {
+            burnt.push(cell);
+        } else if emit_spark && grid.cells[cell.1][cell.0] != eggs::ACID_EGG {
+            emit_vfx(
+                &mut vfx,
+                VfxEvent::BarrelSparks {
+                    pos: Vec2::new(cell.0 as f32, cell.1 as f32) * TILE,
+                },
+            );
+        }
+    }
+    for (x, y) in burnt {
+        grid.lit_barrels.remove(&(x, y));
+        let raw = grid.cells[y][x];
+        if !matches!(raw, 16 | 17 | 37 | 42) {
+            // An explosion or a collapse already set it off.
+            continue;
+        }
+        grid.destroyed += 1;
+        let crate::terrain::Rolled { variant, turns } = grid.burn_out(x, y, 0.0);
+        if let Some(hp) = terrain_hp.as_deref_mut() {
+            hp.hp[y][x] = 0;
+        }
+        dirty.0 = true;
+        let pos = Vec2::new(x as f32, y as f32) * TILE;
+        let variant = if raw == eggs::ACID_EGG {
+            eggs::BLAST
+        } else {
+            variant
+        };
+        if raw == 17 {
+            launch_propane(&mut commands, sprites.as_deref(), pos, turns);
+            emit_sfx(&mut sfx, Sfx::Rocket);
+        } else {
+            commands.spawn((
+                crate::player::BarrelExplosion { variant },
+                Transform::from_xyz(pos.x, pos.y, 0.0),
+            ));
+        }
+    }
+}
+
+/// The bright paint over the lit barrel in the cell
+/// (`BarrelBlock.warningMaterial`).
+#[derive(Component)]
+pub struct BarrelWarning((usize, usize));
+
+/// Whether a barrel flashes `left` s before the blast (`BarrelBlock.RunWarning`).
+fn is_flashing(variant: usize, left: f32) -> bool {
+    if variant == 0 {
+        // Its whole fuse is 0.12 s.
+        return left <= 0.053;
+    }
+    [(0.458, 0.5), (0.216, 0.283), (0.083, 0.15), (0.0, 0.017)]
+        .iter()
+        .any(|&(end, start)| left > end && left <= start)
+}
+
+pub fn flash_lit_barrels(
+    mut commands: Commands,
+    art: Option<Res<L1TerrainSprites>>,
+    grid: Res<TerrainGrid>,
+    shown: Query<(Entity, &BarrelWarning)>,
+) {
+    let flashes = |cell: (usize, usize), left: f32| {
+        let raw = grid.cells[cell.1][cell.0];
+        let variant = match raw {
+            17 => 2,
+            _ => crate::terrain::barrel_variant_at(&grid, cell.0, cell.1),
+        };
+        (matches!(raw, 16 | 17) && is_flashing(variant, left)).then_some((raw, variant))
+    };
+    for (paint, BarrelWarning(cell)) in &shown {
+        let left = grid.lit_barrels.get(cell);
+        if left.is_none_or(|&left| flashes(*cell, left).is_none()) {
+            commands.entity(paint).try_despawn();
+        }
+    }
+    for (&cell, &left) in &grid.lit_barrels {
+        let Some((raw, variant)) = flashes(cell, left) else {
+            continue;
+        };
+        if shown.iter().any(|(_, warning)| warning.0 == cell) {
+            continue;
+        }
+        let turns = grid.rolled.get(&cell).map_or(0, |rolled| rolled.turns);
+        let z = crate::terrain::Z_TILE_OVERLAY + cell.0 as f32 * 0.01 + cell.1 as f32 * 0.0001;
+        commands.spawn((
+            BarrelWarning(cell),
+            art.as_deref()
+                .map(|art| crate::terrain::warning_sprite(art, raw, variant))
+                .unwrap_or_default(),
+            Transform::from_xyz(cell.0 as f32 * TILE, cell.1 as f32 * TILE, z)
+                .with_rotation(crate::terrain::quarter_turns(turns)),
+        ));
+    }
+}
+
+/// `BarrelBlock.range` of a propane tank.
+const PROPANE_BLAST: f32 = 44.0;
+
+/// Steps jet-propelled [`PropaneRocket`] cylinders (`PropaneBlock.Update`):
+/// accelerates along its axis for `1.25 s`, spewing smoke & sparks, drills
+/// through the blocks ahead, and blows up at metal or at the end of that time.
+#[allow(clippy::too_many_arguments)]
+pub fn update_propane_rockets(
+    mut commands: Commands,
+    time: Res<Time>,
+    cutscene: Option<Res<CutsceneState>>,
+    fail: Option<Res<crate::flow::MissionFail>>,
+    mut grid: ResMut<TerrainGrid>,
+    mut terrain_hp: Option<ResMut<crate::terrain::TerrainHealth>>,
+    mut dirty: Option<ResMut<crate::terrain::TerrainDirty>>,
+    mut booms: Option<ResMut<Messages<crate::player::Explosion>>>,
+    mut enemy_booms: Option<ResMut<Messages<crate::player::EnemyExplosion>>>,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    mut rockets: Query<(Entity, &mut PropaneRocket, &mut Transform)>,
+) {
+    use crate::terrain::CellDamageResult;
+
+    if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
+        return;
+    }
+    let dt = time.delta_secs().clamp(0.0, 0.0334);
+    for (ent, mut rk, mut tf) in &mut rockets {
+        rk.timer -= dt;
+        rk.speed += 300.0 * dt;
+        let dir = (tf.rotation * Vec3::Y).truncate();
+        tf.translation += (dir * rk.speed * dt).extend(0.0);
+        let base = tf.translation.truncate();
+        rk.smoke_tick -= dt;
+        if rk.smoke_tick <= 0.0 {
+            rk.smoke_tick = 0.04;
+            let tail = base - dir * 6.0;
+            emit_vfx(&mut vfx, VfxEvent::RocketSmoke { pos: tail });
+            emit_vfx(&mut vfx, VfxEvent::BarrelSparks { pos: tail });
+        }
+
+        // `MapController.DamageGround(10, range 14)` just ahead of the tip.
+        let drill = base + dir * 20.0;
+        let (x0, x1, y0, y1) = crate::terrain::overlapping_cells(drill - 7.0, drill + 7.0);
+        let mut slowed = false;
+        for (x, y) in (y0..=y1).flat_map(|y| (x0..=x1).map(move |x| (x, y))) {
+            let Some(hp) = terrain_hp.as_deref_mut() else {
+                break;
+            };
+            if x < 0 || y < 0 {
+                continue;
+            }
+            let (ux, uy) = (x as usize, y as usize);
+            let hit = crate::terrain::damage_terrain_cell(&mut grid, hp, ux, uy, 10);
+            slowed |= hit != CellDamageResult::None;
+            let CellDamageResult::Destroyed(raw) = hit else {
+                continue;
+            };
+            if let Some(d) = dirty.as_deref_mut() {
+                d.0 = true;
+            }
+            let wood = matches!(raw, 4 | 18);
+            let pos = Vec2::new(x as f32, y as f32) * TILE;
+            emit_vfx(
+                &mut vfx,
+                VfxEvent::TileChip {
+                    pos,
+                    wood,
+                    count: 5,
+                },
+            );
+            emit_sfx(
+                &mut sfx,
+                match raw {
+                    4 | 18 => Sfx::TileBreakWood,
+                    2 | 8 | 21 => Sfx::TileBreakStone,
+                    _ => Sfx::TileBreakDirt,
+                },
+            );
+        }
+        if slowed {
+            rk.speed = (rk.speed * 0.9).max(40.0);
+        }
+
+        // Steel, barrels, pipes, buried rockets and cages (0) are "Metal".
+        let metal =
+            crate::terrain::sweep_hit_solid_cell(&grid, base, base + dir * 24.5, Vec2::ZERO)
+                .is_some_and(|(x, y, _)| matches!(grid.cells[y][x], 0 | 13 | 16 | 17 | 28 | 35));
+        if rk.timer <= 0.0 || metal {
+            let pos = base + dir * 8.0;
+            commands.entity(ent).try_despawn();
+            if let Some(b) = booms.as_deref_mut() {
+                b.write(crate::player::Explosion {
+                    pos,
+                    radius: PROPANE_BLAST,
+                    damage: crate::player::BARREL_DAMAGE,
+                });
+            }
+            if let Some(eb) = enemy_booms.as_deref_mut() {
+                eb.write(crate::player::EnemyExplosion {
+                    pos,
+                    radius: PROPANE_BLAST,
+                    damage: 1,
+                });
+            }
+        }
+    }
+}
+
+#[derive(SystemParam)]
+pub struct RollingBarrelEnv<'w> {
+    pub grid: ResMut<'w, TerrainGrid>,
+    pub terrain_hp: Option<ResMut<'w, crate::terrain::TerrainHealth>>,
+    pub dirty: Option<ResMut<'w, crate::terrain::TerrainDirty>>,
+    pub push_state: ResMut<'w, crate::terrain::BarrelPushState>,
+    pub terrain_art: Option<Res<'w, L1TerrainSprites>>,
+    pub sprites: Option<Res<'w, DoodadSprites>>,
+    pub shake: Option<ResMut<'w, crate::vfx::CameraShake>>,
+    pub sfx: Option<ResMut<'w, Messages<Sfx>>>,
+    pub vfx: Option<ResMut<'w, Messages<VfxEvent>>>,
+}
+
+/// A loose barrel that is hit or lands.
+fn blow_up_barrel(commands: &mut Commands, barrel: Entity, variant: usize, pos: Vec2) {
+    let blast = crate::player::BarrelExplosion { variant };
+    commands.entity(barrel).try_despawn();
+    commands.spawn((blast, Transform::from_translation(pos.extend(0.0))));
+}
+
+/// Pushable, rolling, ladder-falling, impact-exploding barrels, and crates
+/// (`BarrelBlock.cs:145-153`, `FallingBlock.cs:270-315, 985-1200`).
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn update_rolling_barrels(
+    mut commands: Commands,
+    time: Res<Time>,
+    clock: EnemyClock,
+    input: Option<Res<crate::input::PlayerInput>>,
+    mut env: RollingBarrelEnv,
+    mut z_seq: Local<u32>,
+    player_q: Query<
+        (
+            &Player,
+            &Transform,
+            Option<&PlayerIntro>,
+            Option<&PlayerLife>,
+        ),
+        (
+            Without<crate::terrain::RollingBarrel>,
+            Without<Mook>,
+            Without<Bullet>,
+        ),
+    >,
+    mut barrels: Query<
+        (Entity, &mut crate::terrain::RollingBarrel, &mut Transform),
+        (Without<Player>, Without<Mook>, Without<Bullet>),
+    >,
+    mut mooks: Query<
+        (Entity, &mut Mook, Option<&mut MookExtra>, &Transform),
+        (
+            Without<crate::terrain::RollingBarrel>,
+            Without<Player>,
+            Without<Bullet>,
+        ),
+    >,
+    bullets: Query<
+        (Entity, &Transform),
+        (
+            With<Bullet>,
+            Without<crate::terrain::RollingBarrel>,
+            Without<Player>,
+            Without<Mook>,
+        ),
+    >,
+) {
+    if clock.cutscene.is_some_and(|c| c.active)
+        || clock.fail.is_some_and(|f| f.active)
+        || clock.hitstop.is_some_and(|h| h.active())
+    {
+        return;
+    }
+    let dt = time.delta_secs().clamp(0.0, 0.0334);
+
+    // Track cells occupied by active rolling/falling barrels so two barrels
+    // never roll into the same tile.
+    let mut occupied: Vec<(usize, usize)> = Vec::new();
+    for (_, b, tf) in &barrels {
+        match b.phase {
+            crate::terrain::BarrelPhase::Rolling => {
+                occupied.push((b.start_col, b.row));
+                let dc = b.start_col as i32 + b.roll_dir;
+                if dc >= 0 {
+                    occupied.push((dc as usize, b.row));
+                }
+            }
+            crate::terrain::BarrelPhase::Falling | crate::terrain::BarrelPhase::Landed => {
+                let cx = ((tf.translation.x + TILE * 0.5) / TILE).floor() as i32;
+                let cy = ((tf.translation.y + TILE * 0.5) / TILE).floor() as i32;
+                if cx >= 0 && cy >= 0 {
+                    occupied.push((cx as usize, cy as usize));
+                }
+            }
+        }
+    }
+
+    // 1. Pushing (`TestVanDammeAnim.cs:8282`, `FallingBlock.Push`):
+    let mut pushed_this_frame = false;
+    if let Some(inp) = input.as_deref()
+        && inp.move_x.abs() > 0.1
+        && let Ok((player, ptf, intro, life)) = player_q.single()
+        && !intro.is_some_and(|i| i.pending)
+        && !life.is_some_and(|l| l.dead)
+        && (player.grounded || player.on_ladder)
+    {
+        let push_dir: i32 = if inp.move_x > 0.0 { 1 } else { -1 };
+        let feet = feet_of(ptf, SPRITE_OFFSET_Y);
+        let probe_x = feet.x + push_dir as f32 * (crate::player::TERRAIN_HALF.x + 3.0);
+        let probe_y = feet.y + 8.0;
+        let tx = ((probe_x + TILE * 0.5) / TILE).floor() as i32;
+        let ty = ((probe_y + TILE * 0.5) / TILE).floor() as i32;
+        if tx >= 0 && ty >= 0 && (tx as usize) < env.grid.width && (ty as usize) < env.grid.height {
+            let cell = (tx as usize, ty as usize);
+            let (col, row) = env.grid.tank_under(tx, ty).unwrap_or(cell);
+            let raw = env.grid.cells[row][col];
+            let dest_col_i = col as i32 + push_dir;
+            let pushable = match raw {
+                16 | 17 => !env.grid.lit_barrels.contains_key(&(col, row)),
+                18 => env.grid.crate_at(col, row).is_none(),
+                _ => false,
+            };
+            if pushable
+                && dest_col_i >= 0
+                && (dest_col_i as usize) < env.grid.width
+                && !env.grid.is_solid(dest_col_i, row as i32)
+                && !occupied.contains(&(dest_col_i as usize, row))
+            {
+                pushed_this_frame = true;
+                if env.push_state.cell != Some((col, row)) {
+                    env.push_state.cell = Some((col, row));
+                    env.push_state.force = 0.0;
+                }
+                env.push_state.force += push_dir as f32 * dt;
+                if env.push_state.force.abs() >= 0.10 {
+                    let crate::terrain::Rolled { variant, turns } = env.grid.roll_cell(col, row);
+                    if let Some(hp) = env.terrain_hp.as_deref_mut()
+                        && row < hp.height
+                        && col < hp.width
+                    {
+                        hp.hp[row][col] = 0;
+                    }
+                    if let Some(d) = env.dirty.as_deref_mut() {
+                        d.0 = true;
+                    }
+                    let start_pos = Vec2::new(col as f32 * TILE, row as f32 * TILE);
+                    let dir_f = push_dir as f32;
+                    let pivot = Vec2::new(start_pos.x + 8.0 * dir_f, start_pos.y - 8.0);
+                    *z_seq = z_seq.wrapping_add(1);
+                    crate::terrain::spawn_rolling_barrel(
+                        &mut commands,
+                        env.terrain_art.as_deref(),
+                        crate::terrain::RollingBarrel {
+                            raw,
+                            variant,
+                            turns,
+                            phase: crate::terrain::BarrelPhase::Rolling,
+                            z_angle: 0.0,
+                            z_angle_vel: -420.0 * dir_f,
+                            z_angle_target: -90.0 * dir_f,
+                            pivot,
+                            start_pos,
+                            start_col: col,
+                            row,
+                            roll_dir: push_dir,
+                            rolled_onto_units: false,
+                            vel_y: 0.0,
+                            fuse: None,
+                        },
+                        start_pos,
+                        *z_seq,
+                    );
+                    env.push_state.force = 0.0;
+                    env.push_state.cell = None;
+                }
+            }
+        }
+    }
+    if !pushed_this_frame {
+        let decay = 0.3 * dt;
+        if env.push_state.force.abs() <= decay {
+            env.push_state.force = 0.0;
+            env.push_state.cell = None;
+        } else {
+            env.push_state.force -= env.push_state.force.signum() * decay;
+        }
+    }
+
+    // 2. Step rolling / falling barrels and check mid-air bullet hits:
+    let mut consumed_bullets: Vec<Entity> = Vec::new();
+    for (ent, mut b, mut tf) in &mut barrels {
+        let cur_pos = tf.translation.truncate();
+        if let Some(fuse) = &mut b.fuse {
+            let before = *fuse;
+            *fuse -= dt;
+            if *fuse <= 0.0 {
+                commands.entity(ent).try_despawn();
+                launch_propane(&mut commands, env.sprites.as_deref(), cur_pos, b.turns);
+                emit_sfx(&mut env.sfx, Sfx::Rocket);
+                continue;
+            }
+            if (before / 0.0667).floor() != (*fuse / 0.0667).floor() {
+                emit_vfx(&mut env.vfx, VfxEvent::BarrelSparks { pos: cur_pos });
+            }
+        }
+        if let Some((be, _)) = bullets.iter().find(|(be, btf)| {
+            !consumed_bullets.contains(be)
+                && (btf.translation.x - cur_pos.x).abs() <= 10.0
+                && (btf.translation.y - cur_pos.y).abs() <= 10.0
+        }) {
+            consumed_bullets.push(be);
+            commands.entity(be).try_despawn();
+            // `PropaneBlock` only burns when hit (`BarrelBlock.DamageInternal`).
+            if let Some(fuse) = crate::terrain::propane_fuse(b.raw) {
+                b.fuse.get_or_insert(fuse);
+            } else if b.raw == 18 {
+                emit_sfx(&mut env.sfx, Sfx::TileBreakWood);
+                emit_vfx(&mut env.vfx, VfxEvent::WoodDebris { pos: cur_pos });
+                if b.variant == crate::terrain::AMMO_CRATE {
+                    env.grid.spilled.push(cur_pos);
+                }
+                commands.entity(ent).try_despawn();
+                continue;
+            } else {
+                blow_up_barrel(&mut commands, ent, b.variant, cur_pos);
+                continue;
+            }
+        }
+
+        match b.phase {
+            crate::terrain::BarrelPhase::Rolling => {
+                let dir = b.roll_dir as f32;
+                b.z_angle += b.z_angle_vel * dt;
+                if (b.z_angle_target - b.z_angle).abs() > 55.0 {
+                    b.z_angle_vel -= 120.0 * dir * dt;
+                } else {
+                    b.z_angle_vel -= 1200.0 * dir * dt;
+                    if !b.rolled_onto_units {
+                        b.rolled_onto_units = true;
+                        let dest_center = Vec2::new(
+                            (b.start_col as i32 + b.roll_dir) as f32 * TILE,
+                            b.row as f32 * TILE,
+                        );
+                        for (me, mut mook, mut extra, mtf) in &mut mooks {
+                            if !mook.alive {
+                                continue;
+                            }
+                            let mfeet = feet_of(mtf, SPRITE_OFFSET_Y);
+                            let mcenter = mfeet + Vec2::new(0.0, 9.0);
+                            if (mcenter.x - dest_center.x).abs() <= 14.0
+                                && (mcenter.y - dest_center.y).abs() <= 16.0
+                            {
+                                let mut survived = false;
+                                if let Some(ex) = extra.as_deref_mut()
+                                    && ex.hp > 5
+                                {
+                                    ex.hp -= 5;
+                                    survived = true;
+                                }
+                                if survived {
+                                    mook.vel.x = dir * 180.0;
+                                    mook.vel.y = 120.0;
+                                    emit_sfx(&mut env.sfx, Sfx::GibSplat);
+                                } else {
+                                    mook.alive = false;
+                                    if let Some(para) =
+                                        extra.as_deref_mut().and_then(|e| e.parachute.take())
+                                    {
+                                        commands.entity(para).try_despawn();
+                                    }
+                                    commands.entity(me).try_despawn();
+                                    commands.entity(mook.gun).try_despawn();
+                                    let who = Victim::of(extra.as_deref());
+                                    let hp = extra.as_deref().map_or(1, |ex| ex.hp);
+                                    let vel = Vec2::new(dir * 120.0, 60.0);
+                                    spawn_mook_corpse(
+                                        &mut commands,
+                                        env.sprites.as_deref(),
+                                        mtf.translation.truncate(),
+                                        vel,
+                                        mook.facing,
+                                        who,
+                                        Some(hp - 5),
+                                    );
+                                    gore::bleed(&mut env.vfx, who.kind, mfeet, vel);
+                                    emit_sfx(&mut env.sfx, who.kind.voice(Sfx::MookDeath));
+                                    emit_sfx(&mut env.sfx, Sfx::GibSplat);
+                                }
+                            }
+                        }
+                    }
+                }
+                let rad = b.z_angle.to_radians();
+                let rot = Quat::from_rotation_z(rad);
+                let offset = (rot * (b.start_pos - b.pivot).extend(0.0)).truncate();
+                tf.translation.x = b.pivot.x + offset.x;
+                tf.translation.y = b.pivot.y + offset.y;
+                tf.rotation = rot * crate::terrain::quarter_turns(b.turns);
+
+                let finished = if b.roll_dir > 0 {
+                    b.z_angle <= b.z_angle_target
+                } else {
+                    b.z_angle >= b.z_angle_target
+                };
+                if finished {
+                    let new_col = (b.start_col as i32 + b.roll_dir) as usize;
+                    let row = b.row;
+                    b.turns -= b.roll_dir;
+                    // `PropaneBlock.FinishRoll` lights the tank.
+                    b.fuse = b.fuse.or(crate::terrain::propane_fuse(b.raw));
+                    // The far end of a lying tank holds it as well.
+                    let far_col = (new_col as i32 + b.far_end()).max(0) as usize;
+                    if [new_col, far_col]
+                        .iter()
+                        .any(|&col| crate::terrain::is_barrel_supported(&env.grid, col, row))
+                    {
+                        env.grid.cells[row][new_col] = b.raw;
+                        env.grid.rolled.insert(
+                            (new_col, row),
+                            crate::terrain::Rolled {
+                                variant: b.variant,
+                                turns: b.turns,
+                            },
+                        );
+                        if let Some(fuse) = b.fuse {
+                            env.grid.lit_barrels.insert((new_col, row), fuse);
+                        }
+                        if let Some(hp) = env.terrain_hp.as_deref_mut()
+                            && row < hp.height
+                            && new_col < hp.width
+                        {
+                            hp.hp[row][new_col] = env.grid.health_of(b.raw);
+                        }
+                        if let Some(d) = env.dirty.as_deref_mut() {
+                            d.0 = true;
+                        }
+                        emit_sfx(&mut env.sfx, Sfx::TileBreakStone);
+                        if let Some(s) = env.shake.as_deref_mut() {
+                            s.add(0.1);
+                        }
+                        commands.entity(ent).try_despawn();
+                    } else {
+                        b.phase = crate::terrain::BarrelPhase::Falling;
+                        b.vel_y = -100.0;
+                        tf.translation.x = new_col as f32 * TILE;
+                        tf.translation.y = row as f32 * TILE;
+                        tf.rotation = crate::terrain::quarter_turns(b.turns);
+                        if b.raw == 18 {
+                            commands
+                                .entity(ent)
+                                .remove::<crate::terrain::RollingBarrel>()
+                                .insert(crate::terrain::FallingBlock {
+                                    vel_y: b.vel_y,
+                                    raw: b.raw,
+                                    variant: b.variant,
+                                    home: (new_col, row),
+                                });
+                        }
+                    }
+                }
+            }
+            crate::terrain::BarrelPhase::Falling => {
+                b.vel_y = (b.vel_y - 1000.0 * dt).max(-1200.0);
+                let prev_y = tf.translation.y;
+                tf.translation.y += b.vel_y * dt;
+                let pos = tf.translation.truncate();
+
+                if b.vel_y < -40.0 {
+                    let y_lo = pos.y.min(prev_y) - 8.0;
+                    let y_hi = pos.y.max(prev_y) + 8.0;
+                    let side = b.far_end() as f32 * TILE * 0.5;
+                    for (me, mut mook, mut extra, mtf) in &mut mooks {
+                        if !mook.alive {
+                            continue;
+                        }
+                        let mfeet = feet_of(mtf, SPRITE_OFFSET_Y);
+                        if (pos.x + side - mfeet.x).abs() <= 13.0 + side.abs()
+                            && y_hi >= mfeet.y
+                            && y_lo <= mfeet.y + 20.0
+                        {
+                            mook.alive = false;
+                            if let Some(para) =
+                                extra.as_deref_mut().and_then(|e| e.parachute.take())
+                            {
+                                commands.entity(para).try_despawn();
+                            }
+                            commands.entity(me).try_despawn();
+                            commands.entity(mook.gun).try_despawn();
+                            let who = Victim::of(extra.as_deref());
+                            crush(&mut commands, &mut env.vfx, who, mfeet);
+                            emit_sfx(&mut env.sfx, Sfx::MookDeath);
+                            emit_sfx(&mut env.sfx, Sfx::GibSplat);
+                        }
+                    }
+                }
+
+                // Check solid non-ladder cell below (ladders `raw == 6` are passed through).
+                let tx = ((pos.x + TILE * 0.5) / TILE).floor() as i32;
+                let ty_start = ((prev_y - 8.0 + TILE * 0.5) / TILE).floor() as i32;
+                let ty_end = ((pos.y - 8.0 + TILE * 0.5) / TILE).floor() as i32;
+                let mut hit_floor = pos.y < -44.0;
+                let mut land_y = pos.y;
+                if !hit_floor {
+                    for ty in (ty_end..=ty_start).rev() {
+                        let firm = |x| env.grid.is_solid(x, ty) && env.grid.raw(x, ty) != 6;
+                        if firm(tx) || firm(tx + b.far_end()) {
+                            hit_floor = true;
+                            land_y = (ty as f32 * TILE + TILE).max(pos.y);
+                            break;
+                        }
+                    }
+                }
+                if hit_floor {
+                    if let Some(fuse) = crate::terrain::propane_fuse(b.raw) {
+                        tf.translation.y = land_y;
+                        b.phase = crate::terrain::BarrelPhase::Landed;
+                        // Off the map it launches at once.
+                        let fuse = if pos.y < -44.0 { 0.0 } else { fuse };
+                        b.fuse = Some(b.fuse.unwrap_or(fuse).min(fuse));
+                        if let Some(s) = env.shake.as_deref_mut() {
+                            s.add(0.2);
+                        }
+                        continue;
+                    }
+                    let blast_pos = Vec2::new(pos.x, land_y);
+                    blow_up_barrel(&mut commands, ent, b.variant, blast_pos);
+                }
+            }
+            crate::terrain::BarrelPhase::Landed => {}
+        }
+    }
+}
