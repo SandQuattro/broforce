@@ -406,6 +406,8 @@ def extract_biome_tiles_and_enemies() -> int:
         ("field_mask", "forceFieldMask"),
         ("field_fresnel", "forceFieldFresnel"),
         ("bombardment_cross", "Cross_Shape_Animated"),
+        # `ShellBombardment`.
+        ("heavy_shell", "Shell Heavy"),
         # `SawBlade`, its `GibHolderSawBlade`, and `DoodadBeehive` with its rope.
         ("saw_blade", "SawBlades"),
         ("saw_blade_broken", "SawBlades Broken"),

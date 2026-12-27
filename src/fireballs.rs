@@ -7,6 +7,7 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{
     DoodadSprites, HeroPlace, Mook, MookExtra, MookKind, Z_ENEMY_BULLET, frame_rect, unit_in_reach,
 };
+use crate::enemies::EnemyRocket;
 use crate::flame_worm::{FRAME, enemy_step, strike_all, strike_hero};
 use crate::hanging::cell_of;
 use crate::parallax::TILE;
@@ -161,18 +162,7 @@ pub fn throw(
         .with_rotation(Quat::from_rotation_z(way.to_angle()));
     let ball = commands.spawn((fire, sprite, tf)).id();
     if kind == FireKind::Bombardment {
-        commands.spawn((
-            FallLine {
-                ball,
-                from: at,
-                way,
-                grown: Some(0.0),
-                left: 1.0,
-                cross: None,
-            },
-            Sprite::from_color(LINE_COLOR, Vec2::ZERO),
-            Transform::from_translation(at.extend(Z_LINE)).with_rotation(tf.rotation),
-        ));
+        mark_fall(commands, ball, at, vel, MARK);
     }
 }
 
@@ -292,19 +282,37 @@ pub fn fly_fireballs(
 /// Under the balls.
 const Z_LINE: f32 = Z_ENEMY_BULLET - 0.5;
 const Z_CROSS: f32 = Z_ENEMY_BULLET - 0.4;
-/// The end of `colorGradient`: its beginning is far over the picture.
-const LINE_COLOR: Color = Color::srgba(0.87, 0.0, 0.0, 0.93);
 const LINE_WIDTH: f32 = 8.0;
-/// `lineGrowSpeed` and `lineFadeSpeed` in the slow time of `t`.
+/// `lineGrowSpeed` in the slow time of `t`.
 const LINE_GROW: f32 = 660.0;
-const LINE_FADE: f32 = 1.65;
 const LINE_MAX: f32 = 1500.0;
 const LINE_SIGHT: f32 = 1000.0;
 
-/// The way of a ball of the bombardment.
+/// The look of a [`FallLine`].
+#[derive(Clone, Copy)]
+pub struct Mark {
+    /// The end of `colorGradient`: its beginning is far over the picture.
+    pub color: Color,
+    /// `lineM` at the hit on the ground.
+    pub left: f32,
+    /// `lineFadeSpeed` in the slow time of `t`.
+    pub fade: f32,
+    /// It reaches down when the ground is gone.
+    pub follows: bool,
+}
+
+const MARK: Mark = Mark {
+    color: Color::srgba(0.87, 0.0, 0.0, 0.93),
+    left: 1.0,
+    fade: 1.65,
+    follows: true,
+};
+
+/// The way of a ball or a shell of the bombardment.
 #[derive(Component)]
 pub struct FallLine {
-    ball: Entity,
+    bomb: Entity,
+    mark: Mark,
     from: Vec2,
     way: Vec2,
     /// Its length up to the hit on the ground.
@@ -336,6 +344,25 @@ impl FallCross {
     }
 }
 
+pub fn mark_fall(commands: &mut Commands, bomb: Entity, from: Vec2, vel: Vec2, mark: Mark) {
+    let way = vel.normalize_or_zero();
+    let line = FallLine {
+        bomb,
+        mark,
+        from,
+        way,
+        grown: Some(0.0),
+        left: mark.left,
+        cross: None,
+    };
+    let turn = Quat::from_rotation_z(way.to_angle());
+    commands.spawn((
+        line,
+        Sprite::from_color(mark.color, Vec2::ZERO),
+        Transform::from_translation(from.extend(Z_LINE)).with_rotation(turn),
+    ));
+}
+
 /// Where the line meets the ground, or the ground 7 px beside it.
 fn landing(grid: &TerrainGrid, from: Vec2, way: Vec2) -> Option<Vec2> {
     [0.0, 7.0, -7.0].into_iter().find_map(|side| {
@@ -345,7 +372,7 @@ fn landing(grid: &TerrainGrid, from: Vec2, way: Vec2) -> Option<Vec2> {
     })
 }
 
-/// `FireballBombardment.RunLine`.
+/// `RunLine` of `FireballBombardment` and `RocketBombardment`.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn mark_falls(
     mut commands: Commands,
@@ -353,7 +380,7 @@ pub fn mark_falls(
     grid: Res<TerrainGrid>,
     fb: PlayerFeedback,
     sprites: Option<Res<DoodadSprites>>,
-    balls: Query<(), With<Fireball>>,
+    bombs: Query<(), Or<(With<Fireball>, With<EnemyRocket>)>>,
     mut lines: Query<(Entity, &mut FallLine, &mut Transform, &mut Sprite)>,
     mut crosses: Query<(Entity, &mut FallCross, &mut Transform, &mut Sprite), Without<FallLine>>,
 ) {
@@ -362,7 +389,7 @@ pub fn mark_falls(
     };
     for (entity, mut line, mut tf, mut sprite) in &mut lines {
         let mut cross = line.cross.and_then(|cross| crosses.get_mut(cross).ok());
-        if !balls.contains(line.ball) {
+        if !bombs.contains(line.bomb) {
             commands.entity(entity).try_despawn();
             if let Some((_, cross, ..)) = &mut cross {
                 cross.0 = cross.0.max(FallCross::LEAVES);
@@ -387,10 +414,14 @@ pub fn mark_falls(
             }
             Some(end)
         } else {
-            line.left = (line.left - LINE_FADE * dt).max(0.0);
-            landing(&grid, line.from, line.way)
+            line.left = (line.left - line.mark.fade * dt).max(0.0);
+            let follows = line.mark.follows;
+            follows
+                .then(|| landing(&grid, line.from, line.way))
+                .flatten()
         };
-        sprite.color = LINE_COLOR.with_alpha(LINE_COLOR.alpha() * line.left);
+        let color = line.mark.color;
+        sprite.color = color.with_alpha(color.alpha() * line.left.min(1.0));
         if let Some(end) = end {
             sprite.custom_size = Some(Vec2::new(end.distance(line.from), LINE_WIDTH));
             tf.translation = end.midpoint(line.from).extend(Z_LINE);

@@ -1,7 +1,8 @@
-//! The unseen meter of `StatisticsController`: havoc fills it, calm drains it, and
-//! most reinforcements of a level come only if it is full enough.
+//! `StatisticsController`: the kills of the mission, and the unseen meter that havoc
+//! fills and calm drains. Most reinforcements of a level come only if it is full
+//! enough.
 
-use bevy::ecs::entity::EntityHashMap;
+use bevy::ecs::entity::{Entities, EntityHashMap};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
@@ -11,6 +12,8 @@ use crate::cutscene::CutsceneState;
 use crate::doodads::{Mook, PureEvil, Rescue};
 use crate::drill_carrier::DrillCarrier;
 use crate::enemies::{MookTank, Terrorcopter};
+use crate::extraction::ExtractionState;
+use crate::menu::MissionStats;
 use crate::motorbike::MotorBike;
 use crate::terrain::TerrainGrid;
 use crate::triggers::TriggerRuntime;
@@ -27,9 +30,19 @@ const HASTE: f32 = 1.4;
 /// `NotifyBlockDestroyed`.
 const BLOCK: f32 = 0.1;
 
+/// What the end of a unit adds to [`MissionStats`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Tally {
+    Nothing,
+    Kill,
+    Satan,
+    Rescue,
+}
+
 /// What a unit gives.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Worth {
+    tally: Tally,
     death: f32,
     /// Seconds without the drain after its death.
     grace: f32,
@@ -38,8 +51,9 @@ struct Worth {
 }
 
 impl Worth {
-    const fn new(death: f32, grace: f32, damage: f32) -> Self {
+    const fn new(tally: Tally, death: f32, grace: f32, damage: f32) -> Self {
         Self {
+            tally,
             death,
             grace,
             damage,
@@ -48,27 +62,32 @@ impl Worth {
 }
 
 /// `NotifyMookDeath`.
-const MOOK: Worth = Worth::new(1.0, 1.5, 0.0);
+const MOOK: Worth = Worth::new(Tally::Kill, 1.0, 1.5, 0.0);
+const SATAN: Worth = Worth::new(Tally::Satan, 1.0, 1.5, 0.0);
 /// `NotifyRescue` and `TestVanDammeAnim.CheckRescues`.
-const RESCUE: Worth = Worth::new(3.0, 3.0, 0.0);
+const RESCUE: Worth = Worth::new(Tally::Rescue, 3.0, 3.0, 0.0);
 /// `NotifyTruckDeath`: drill carriers and motorbikes are trucks too.
-const TRUCK: Worth = Worth::new(5.0, 1.0, 0.0);
+const TRUCK: Worth = Worth::new(Tally::Nothing, 5.0, 1.0, 0.0);
 /// `NotifyTankDeath`.
-const BLIMP: Worth = Worth::new(10.0, 1.0, 0.0);
+const BLIMP: Worth = Worth::new(Tally::Nothing, 10.0, 1.0, 0.0);
 /// `TankMassiveGun.Damage`: the rest that it carries over makes up for its fifth.
-const TANK: Worth = Worth::new(10.0, 1.0, 1.0);
+const TANK: Worth = Worth::new(Tally::Nothing, 10.0, 1.0, 1.0);
 /// `Mookopter.Damage`.
-const KOPTER: Worth = Worth::new(10.0, 1.0, 1.0 / 3.0);
+const KOPTER: Worth = Worth::new(Tally::Nothing, 10.0, 1.0, 1.0 / 3.0);
 /// `BossPiece.Damage`.
-const MAMMOTH: Worth = Worth::new(0.0, 0.0, 1.0 / 20.0);
+const MAMMOTH: Worth = Worth::new(Tally::Nothing, 0.0, 0.0, 1.0 / 20.0);
+
+/// `Mook.hasDied`: his death has been counted before he stood up again.
+#[derive(Component)]
+pub struct Counted;
 
 #[derive(Resource, Debug)]
 pub struct Brotality {
     value: f32,
     /// Seconds until the drain begins; below 0 the time that it lasts.
     grace: f32,
-    /// `cachedStats`: the value at the super checkpoint.
-    kept: f32,
+    /// `cachedStats`: the value and the counts at the super checkpoint.
+    kept: (f32, MissionStats),
     /// Health of the units in the last frame.
     units: EntityHashMap<(i32, Worth)>,
     /// Destroyed blocks that have been counted.
@@ -80,7 +99,7 @@ impl Default for Brotality {
         Self {
             value: 0.0,
             grace: START_GRACE,
-            kept: 0.0,
+            kept: default(),
             units: EntityHashMap::default(),
             blocks: 0,
         }
@@ -99,21 +118,27 @@ impl Brotality {
     }
 
     /// `NotifyCaptureCheckPoint` and `CacheStats`.
-    pub fn reach_checkpoint(&mut self, is_super: bool) {
+    pub fn reach_checkpoint(&mut self, is_super: bool, stats: MissionStats) {
         self.gain(3.0, 1.0);
         if is_super {
-            self.kept = self.value;
+            self.kept = (self.value, stats);
         }
     }
 
-    /// The level starts anew, maybe from its super checkpoint.
-    pub fn restart(&mut self, from_checkpoint: bool) {
-        let kept = if from_checkpoint { self.kept } else { 0.0 };
+    /// The level starts anew, maybe from its super checkpoint. Returns the counts at
+    /// this place.
+    pub fn restart(&mut self, from_checkpoint: bool) -> MissionStats {
+        let kept = if from_checkpoint {
+            self.kept
+        } else {
+            default()
+        };
         *self = Self {
-            value: kept,
+            value: kept.0,
             kept,
             ..default()
         };
+        kept.1
     }
 
     /// `AddBrotality`.
@@ -127,19 +152,38 @@ impl Brotality {
     }
 
     /// Compares the units with those of the last frame. A living one leaves the
-    /// world only by its death.
-    fn watch(&mut self, units: EntityHashMap<(i32, Worth)>) {
+    /// world only by its death; one that `is_there` without its health is on the back
+    /// of the hero or on his face.
+    fn watch(
+        &mut self,
+        units: EntityHashMap<(i32, Worth)>,
+        is_there: impl Fn(Entity) -> bool,
+        stats: &mut MissionStats,
+    ) {
         for (unit, (before, worth)) in std::mem::replace(&mut self.units, units) {
             if before <= 0 {
                 continue;
             }
             let now = self.units.get(&unit).map(|&(health, _)| health);
+            if now.is_none() && is_there(unit) {
+                self.units.insert(unit, (before, worth));
+                continue;
+            }
             let damage = before - now.unwrap_or(before);
             if damage > 0 && worth.damage > 0.0 {
                 self.hurt(damage as f32 * worth.damage);
             }
             if now.is_none_or(|health| health <= 0) && worth.death > 0.0 {
                 self.gain(worth.death, worth.grace);
+                match worth.tally {
+                    Tally::Nothing => {}
+                    Tally::Kill => stats.kills += 1,
+                    Tally::Satan => {
+                        stats.kills += 1;
+                        stats.satan_killed = true;
+                    }
+                    Tally::Rescue => stats.rescues += 1,
+                }
             }
         }
     }
@@ -168,7 +212,7 @@ impl Brotality {
 #[derive(SystemParam)]
 #[allow(clippy::type_complexity)]
 pub struct Units<'w, 's> {
-    mooks: Query<'w, 's, (Entity, &'static Mook)>,
+    mooks: Query<'w, 's, (Entity, &'static Mook), Without<Counted>>,
     satans: Query<'w, 's, (Entity, &'static PureEvil)>,
     captives: Query<'w, 's, (Entity, &'static Rescue)>,
     trucks: Query<'w, 's, (Entity, &'static MookTruck)>,
@@ -183,7 +227,7 @@ pub struct Units<'w, 's> {
 impl Units<'_, '_> {
     fn health(&self) -> EntityHashMap<(i32, Worth)> {
         let mooks = self.mooks.iter().map(|(e, m)| (e, m.alive as i32, MOOK));
-        let satans = self.satans.iter().map(|(e, s)| (e, s.alive as i32, MOOK));
+        let satans = self.satans.iter().map(|(e, s)| (e, s.alive as i32, SATAN));
         let captives = self.captives.iter();
         let captives = captives.map(|(e, r)| (e, (r.state == 0) as i32, RESCUE));
         let trucks = self.trucks.iter().map(|(e, t)| (e, t.hp, TRUCK));
@@ -208,18 +252,26 @@ impl Units<'_, '_> {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn run_brotality(
     time: Res<Time>,
     grid: Res<TerrainGrid>,
     cutscene: Option<Res<CutsceneState>>,
     triggers: Option<Res<TriggerRuntime>>,
+    end: Option<Res<ExtractionState>>,
     units: Units,
+    all: &Entities,
     mut meter: ResMut<Brotality>,
+    mut stats: ResMut<MissionStats>,
 ) {
+    // `GameModeController.LevelFinished`.
+    if end.is_some_and(|end| end.is_over()) {
+        return;
+    }
     let destroyed = grid.destroyed - meter.blocks;
     meter.blocks = grid.destroyed;
     meter.value += destroyed as f32 * BLOCK;
-    meter.watch(units.health());
+    meter.watch(units.health(), |unit| all.contains(unit), &mut stats);
     let is_scene =
         cutscene.is_some_and(|c| c.active) || triggers.is_some_and(|t| t.letterbox.amount() > 0.0);
     meter.drain(is_scene, time.delta_secs());
@@ -228,7 +280,7 @@ pub fn run_brotality(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::doodads::DoodadSprites;
+    use crate::doodads::{DoodadSprites, MookKind, spawn_mook_entity};
     use crate::level::LevelData;
     use std::time::Duration;
 
@@ -279,15 +331,21 @@ mod tests {
     #[test]
     fn the_super_checkpoint_keeps_the_meter() {
         let mut meter = full(20.0, 0.0);
-        meter.reach_checkpoint(true);
-        meter.reach_checkpoint(false);
+        let stats = |kills| MissionStats {
+            kills,
+            elapsed: 9.0,
+            ..default()
+        };
+        meter.reach_checkpoint(true, stats(5));
+        meter.reach_checkpoint(false, stats(7));
         assert_eq!(meter.value, 26.0);
-        meter.restart(true);
+        assert_eq!(meter.restart(true), stats(5));
         assert_eq!((meter.value, meter.grace), (23.0, START_GRACE));
-        meter.restart(true);
+        assert_eq!(meter.restart(true), stats(5));
         assert_eq!(meter.value, 23.0);
-        meter.restart(false);
+        assert_eq!(meter.restart(false), default());
         assert_eq!(meter.value, 0.0);
+        assert_eq!(meter.restart(true), default());
     }
 
     fn meter_app() -> App {
@@ -305,6 +363,8 @@ mod tests {
             .init_resource::<DoodadSprites>()
             .init_resource::<CutsceneState>()
             .init_resource::<Brotality>()
+            .init_resource::<MissionStats>()
+            .init_resource::<ExtractionState>()
             .add_systems(
                 Update,
                 (
@@ -316,8 +376,104 @@ mod tests {
         app
     }
 
+    fn mook_at(app: &mut App, kind: MookKind, feet: Vec2) -> Entity {
+        let world = app.world_mut();
+        let sprites = DoodadSprites::default();
+        let mook = spawn_mook_entity(&mut world.commands(), &sprites, feet, kind, false, false);
+        world.flush();
+        mook
+    }
+
     fn meter(app: &App) -> &Brotality {
         app.world().resource()
+    }
+
+    fn stats(app: &App) -> MissionStats {
+        *app.world().resource()
+    }
+
+    /// `NotifyMookDeath` and `NotifyRescue`.
+    #[test]
+    fn every_kind_of_enemy_counts_once() {
+        use MookKind::*;
+        let kinds = [
+            Regular,
+            Dog,
+            Warlock,
+            HellBoomer,
+            HellBigGuy,
+            LostSoul,
+            AlienFaceHugger,
+            AlienMelter,
+        ];
+        let mut app = meter_app();
+        for kind in kinds {
+            mook_at(&mut app, kind, Vec2::new(40.0, 72.0));
+        }
+        let satan = app.world_mut().spawn(PureEvil {
+            health: 1,
+            alive: true,
+            vel_y: 0.0,
+            anim_counter: 0.0,
+        });
+        let satan = satan.id();
+        app.update();
+        assert_eq!(stats(&app), default());
+
+        let world = app.world_mut();
+        for mut mook in world.query::<&mut Mook>().iter_mut(world) {
+            mook.alive = false;
+        }
+        app.update();
+        let kills = kinds.len() as u32;
+        let killed = MissionStats { kills, ..default() };
+        assert_eq!(stats(&app), killed);
+
+        app.world_mut().despawn(satan);
+        app.update();
+        app.update();
+        let killed = MissionStats {
+            kills: kills + 1,
+            satan_killed: true,
+            ..default()
+        };
+        assert_eq!(stats(&app), killed);
+    }
+
+    /// On the back of the hero or on his face he has no [`Mook`].
+    #[test]
+    fn an_enemy_without_a_body_of_his_own_still_lives() {
+        let mut app = meter_app();
+        let mook = mook_at(&mut app, MookKind::Skinless, Vec2::new(40.0, 72.0));
+        app.update();
+        let body = app.world_mut().entity_mut(mook).take::<Mook>().unwrap();
+        app.update();
+        assert_eq!((stats(&app).kills, meter(&app).value), (0, 0.0));
+        app.world_mut().entity_mut(mook).insert(body);
+        app.update();
+        assert_eq!(stats(&app).kills, 0);
+
+        app.world_mut().entity_mut(mook).remove::<Mook>();
+        app.update();
+        app.world_mut().despawn(mook);
+        app.update();
+        app.update();
+        assert_eq!((stats(&app).kills, meter(&app).value), (1, 1.0));
+    }
+
+    /// `GameModeController.LevelFinished`.
+    #[test]
+    fn nothing_counts_after_the_end_of_the_level() {
+        let mut app = meter_app();
+        let mooks = [30.0, 60.0].map(|x| mook_at(&mut app, MookKind::Regular, Vec2::new(x, 72.0)));
+        app.update();
+        app.world_mut().despawn(mooks[0]);
+        app.update();
+        let mut end = app.world_mut().resource_mut::<ExtractionState>();
+        end.phase = crate::extraction::ExtractionPhase::Won;
+        app.world_mut().despawn(mooks[1]);
+        app.update();
+        assert_eq!(stats(&app).kills, 1);
     }
 
     #[test]
@@ -368,15 +524,18 @@ mod tests {
     #[test]
     fn blows_at_a_boss_fill_the_meter() {
         let mut meter = full(0.0, 0.0);
+        let mut stats = MissionStats::default();
         let unit = Entity::from_raw_u32(7).unwrap();
         let mut see = |health| {
-            meter.watch([(unit, (health, KOPTER))].into_iter().collect());
+            let units = [(unit, (health, KOPTER))].into_iter().collect();
+            meter.watch(units, |_| false, &mut stats);
             meter.value
         };
         assert_eq!(see(100), 0.0);
         assert_eq!(see(94), 2.0);
         assert_eq!(see(-5), 45.0, "33 for the blow and 10 for the end");
         assert_eq!(see(-20), 45.0);
+        assert_eq!(stats, default(), "a machine is no mook");
     }
 
     #[test]

@@ -2,13 +2,15 @@
 
 use super::hanging::{furnish, hall};
 use super::*;
+use crate::brotality::{Brotality, run_brotality};
 use crate::doodads::{
     DoodadSprites, Mook, MookCorpse, MookExtra, MookGun, MookKind, spawn_mook_entity,
     update_mook_corpses,
 };
 use crate::level::Doodad;
+use crate::menu::MissionStats;
 use crate::player::bros::spawn_strike;
-use crate::undead::{Undead, animate_rising, raise_undead};
+use crate::undead::{Undead, animate_rising, lay_undead, raise_undead};
 
 const HELL: u8 = 4;
 /// Out of the reach of 96 px and half a hero.
@@ -102,6 +104,37 @@ fn a_dead_undead_stands_up_when_a_hero_is_near() {
     assert!(!stands(&mut app));
     wait(&mut app, 2.0);
     assert!(stands(&mut app));
+}
+
+/// `Mook.hasDied`.
+#[test]
+fn an_undead_counts_once() {
+    for lies_dead in [false, true] {
+        let mut app = graveyard();
+        app.init_resource::<Brotality>();
+        app.init_resource::<MissionStats>();
+        app.add_systems(Update, run_brotality.after(animate_rising));
+        if lies_dead {
+            let feet = player_state(&mut app).0 + Vec2::new(60.0, 0.0);
+            let world = app.world_mut();
+            lay_undead(&mut world.commands(), &DoodadSprites::default(), feet);
+        } else {
+            undead(&mut app, 60.0);
+            step_app(&mut app, PlayerInput::default());
+            blow(&mut app, "", 4);
+        }
+        let kills = |app: &mut App| {
+            wait(app, 0.1);
+            app.world().resource::<MissionStats>().kills
+        };
+        assert_eq!(kills(&mut app), u32::from(!lies_dead));
+        for _ in 0..2 {
+            wait(&mut app, 2.0);
+            assert!(stands(&mut app));
+            blow(&mut app, "", 2);
+            assert_eq!(kills(&mut app), 1, "dead from the start: {lies_dead}");
+        }
+    }
 }
 
 #[test]
@@ -305,7 +338,7 @@ fn heard(app: &mut App) -> Vec<Sfx> {
         .collect()
 }
 
-/// `SoundHolder` of the prefabs. The kills of the mission count all of them.
+/// `SoundHolder` of the prefabs.
 #[test]
 fn the_undead_and_the_dogs_have_their_own_voices() {
     use Sfx::*;
@@ -329,8 +362,6 @@ fn the_undead_and_the_dogs_have_their_own_voices() {
             all
         };
         let mut app = graveyard();
-        app.init_resource::<crate::menu::MissionStats>();
-        app.add_systems(Last, crate::menu::tick_mission_stats);
         app.add_systems(
             Update,
             crate::doodads::apply_panic_pulses.before(crate::doodads::update_mooks),
@@ -356,7 +387,5 @@ fn the_undead_and_the_dogs_have_their_own_voices() {
 
         blow(&mut app, "", 4);
         assert_eq!(voices(&mut app), [death], "{kind:?}");
-        let stats = app.world().resource::<crate::menu::MissionStats>();
-        assert_eq!(stats.kills, 1, "{kind:?}");
     }
 }

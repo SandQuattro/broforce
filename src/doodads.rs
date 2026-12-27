@@ -167,6 +167,7 @@ pub struct DoodadSprites {
     pub bone_worm: [Handle<Image>; 5],
     pub worm_fireball: Handle<Image>,
     pub fall_cross: Handle<Image>,
+    pub heavy_shell: Handle<Image>,
     pub vomit: Handle<Image>,
     pub slime_drop: Handle<Image>,
     pub egg: Handle<Image>,
@@ -299,6 +300,7 @@ impl DoodadSprites {
                 .map(|look| load(&format!("biomes/enemies/bone_worm{look}.rgba"), images)),
             worm_fireball: load("biomes/enemies/worm_fireball.rgba", images),
             fall_cross: load("biomes/interactive/bombardment_cross.rgba", images),
+            heavy_shell: load("biomes/interactive/heavy_shell.rgba", images),
             vomit: load("biomes/enemies/vomit.rgba", images),
             slime_drop: load("biomes/enemies/slime_drop.rgba", images),
             egg: load("biomes/enemies/alien_egg.rgba", images),
@@ -2046,6 +2048,7 @@ pub fn update_checkpoints(
     mut restart: Option<ResMut<RestartPoint>>,
     mut lives: Option<ResMut<PlayerLives>>,
     mut brotality: Option<ResMut<Brotality>>,
+    stats: Option<Res<crate::menu::MissionStats>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut player_q: Query<
         (
@@ -2099,7 +2102,8 @@ pub fn update_checkpoints(
         // `SetCheckPoint` and `GetCheckPointOffset`.
         player.spawn = cp.cell + Vec2::new(8.0, 16.0);
         if let Some(brotality) = brotality.as_deref_mut() {
-            brotality.reach_checkpoint(cp.is_super);
+            let stats = stats.as_deref().copied().unwrap_or_default();
+            brotality.reach_checkpoint(cp.is_super, stats);
         }
         if cp.is_super {
             if let Some(lives) = lives.as_deref_mut() {
@@ -7334,7 +7338,6 @@ pub fn update_falling_cages(
     fail: Option<Res<crate::flow::MissionFail>>,
     grid: Res<TerrainGrid>,
     mut shake: Option<ResMut<crate::vfx::CameraShake>>,
-    mut stats: Option<ResMut<crate::menu::MissionStats>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     canopies: Query<(), With<CageCanopy>>,
@@ -7475,9 +7478,6 @@ pub fn update_falling_cages(
                 let who = Victim::of(extra);
                 let feet = feet_of(mtf, who.kind.frame_dims().2);
                 crush(&mut commands, &mut vfx, who, feet);
-                if let Some(st) = stats.as_deref_mut() {
-                    st.kills += 1;
-                }
                 emit_sfx(&mut sfx, Sfx::MookDeath);
                 emit_sfx(&mut sfx, Sfx::GibSplat);
             }

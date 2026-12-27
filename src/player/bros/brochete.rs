@@ -41,7 +41,6 @@ use crate::doodads::{DoodadSprites, Mook, MookExtra, fell_mook};
 use crate::flow::MissionFail;
 use crate::gore;
 use crate::input::PlayerInput;
-use crate::menu::MissionStats;
 use crate::parallax::TILE;
 use crate::terrain::{CellDamageResult, TerrainGrid, damage_terrain_cell};
 use crate::vfx::{CameraShake, VfxEvent, emit_vfx};
@@ -567,7 +566,6 @@ pub struct MacheteEnv<'w> {
     pub cutscene: Option<Res<'w, CutsceneState>>,
     pub fail: Option<Res<'w, MissionFail>>,
     pub shake: Option<ResMut<'w, CameraShake>>,
-    pub stats: Option<ResMut<'w, MissionStats>>,
     pub sprites: Option<Res<'w, DoodadSprites>>,
     pub sfx: Option<ResMut<'w, Messages<Sfx>>>,
     pub vfx: Option<ResMut<'w, Messages<VfxEvent>>>,
@@ -726,9 +724,6 @@ pub fn update_brochete_machetes(
                 mook.alive = false;
                 commands.entity(mook_e).try_despawn();
                 commands.entity(mook.gun).try_despawn();
-                if let Some(st) = env.stats.as_deref_mut() {
-                    st.kills += 1;
-                }
                 emit_sfx(&mut env.sfx, Sfx::GibSplat);
                 let kind = extra.as_deref().map(|e| e.kind).unwrap_or_default();
                 let (pos, blow) = (mook_tf.translation.truncate(), imp.carry_vel * 0.5);

@@ -10,6 +10,7 @@ use std::path::Path;
 
 use bevy::prelude::{Resource, Vec2};
 
+use crate::bombardment::Bomb;
 use crate::parallax::{TILE, VIEW_HALF_WIDTH};
 
 #[derive(Debug, Clone, Copy)]
@@ -299,8 +300,9 @@ pub enum TriggerActionDef {
         delay: f32,
         col: i32,
         row: i32,
-        fireball: bool,
-        damage: i32,
+        /// It falls again and again.
+        repeat: bool,
+        bomb: Bomb,
     },
     CameraMove {
         delay: f32,
@@ -774,21 +776,17 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                         alert: parts.next() == Some("1"),
                         truck: parts.next() == Some("1"),
                     }),
-                    "Bombardment" => {
-                        let col = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0);
-                        let row = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0);
-                        let _repeat = parts.next();
-                        let fireball =
-                            parts.next().and_then(|v| v.parse::<u8>().ok()).unwrap_or(0) != 0;
-                        let damage = parts.next().and_then(|v| v.parse().ok()).unwrap_or(35);
-                        Some(TriggerActionDef::Bombardment {
-                            delay,
-                            col,
-                            row,
-                            fireball,
-                            damage,
-                        })
-                    }
+                    "Bombardment" => Some(TriggerActionDef::Bombardment {
+                        delay,
+                        col: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                        row: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+                        repeat: parts.next() == Some("1"),
+                        bomb: match parts.next() {
+                            Some("1") => Bomb::Fire,
+                            Some("2") => Bomb::FireFromAbove,
+                            _ => Bomb::Shell,
+                        },
+                    }),
                     "CameraMove" => {
                         let mut first = CameraLeg {
                             col: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),

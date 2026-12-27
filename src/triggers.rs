@@ -11,12 +11,11 @@ use bevy::prelude::*;
 
 use crate::assets::L1TerrainSprites;
 use crate::audio::{Sfx, emit_sfx};
+use crate::bombardment::Bombardment;
 use crate::boss_cutscene;
 use crate::brotality::Brotality;
 use crate::cutscene::{CutsceneQueue, CutsceneState};
-use crate::doodads::{
-    DoodadSprites, FirePatch, MookKind, spawn_mook_entity, spawn_parachuted_cage,
-};
+use crate::doodads::{DoodadSprites, MookKind, spawn_mook_entity, spawn_parachuted_cage};
 use crate::enemies::{MookTank, ground_top_at};
 use crate::extraction::ExtractionState;
 use crate::flow::MissionFail;
@@ -260,6 +259,7 @@ pub struct TriggerRuntime {
     /// A boss that draws the camera to itself.
     pub boss_view: Option<Vec2>,
     walk: Option<Walk>,
+    bombardments: Vec<Bombardment>,
 }
 
 impl Default for TriggerRuntime {
@@ -275,6 +275,7 @@ impl Default for TriggerRuntime {
             time_scale: 1.0,
             boss_view: None,
             walk: None,
+            bombardments: Vec::new(),
         }
     }
 }
@@ -529,12 +530,20 @@ pub fn update_triggers(
                     continue;
                 }
                 let range = Vec2::new(x_range, y_range);
+                // `Mook.Start`: nobody sees a parachute open.
+                let sky = cam.filter(|_| parachute).map(|cam| {
+                    let (middle, half) = (cam.translation.truncate(), view_half(cam));
+                    Rect::from_center_half_size(middle, half)
+                });
                 for (kind, count) in [
                     (MookKind::Regular, mooks),
                     (MookKind::Suicide, suicide_mooks),
                 ] {
                     for i in 0..count {
-                        let feet = corner((col, row)) + place_in_row(i, count, range, &mut rng);
+                        let mut feet = corner((col, row)) + place_in_row(i, count, range, &mut rng);
+                        if let Some(view) = sky.filter(|v| v.min.x < feet.x && feet.x < v.max.x) {
+                            feet.y = feet.y.max(view.max.y + 4.0);
+                        }
                         spawn_mook_entity(&mut commands, sprites, feet, kind, parachute, alert);
                     }
                 }
@@ -542,25 +551,14 @@ pub fn update_triggers(
             TriggerActionDef::Bombardment {
                 col,
                 row,
-                fireball,
-                damage,
+                repeat,
+                bomb,
                 ..
             } => {
-                let center = Vec2::new(col as f32 * TILE, row as f32 * TILE);
-                if let Some(booms) = world.booms.as_deref_mut() {
-                    booms.write(Explosion {
-                        pos: center,
-                        radius: 48.0,
-                        damage: damage.max(35),
-                    });
-                }
-                let (pos, strength) = (center, 1.0);
-                emit_vfx(&mut world.vfx, VfxEvent::HotFlash { pos, strength });
-                if fireball {
-                    commands.spawn((
-                        FirePatch::new(5.0, 2),
-                        Transform::from_xyz(center.x, center.y + 8.0, crate::doodads::Z_DOODAD),
-                    ));
+                let target = corner((col, row));
+                bomb.send(&mut commands, world.doodad_sprites.as_deref(), target);
+                if repeat {
+                    rt.bombardments.push(Bombardment::new(target, bomb));
                 }
             }
             TriggerActionDef::CameraMove {
@@ -681,6 +679,12 @@ pub fn update_triggers(
                     end.finish_in(0.0);
                 }
             }
+        }
+    }
+    for repeated in &mut rt.bombardments {
+        if let Some(target) = repeated.run(cam, &mut rng, dt) {
+            let sprites = world.doodad_sprites.as_deref();
+            repeated.bomb.send(&mut commands, sprites, target);
         }
     }
     rt.view.advance(dt);
@@ -826,6 +830,8 @@ pub fn apply_time_scale(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bombardment::Bomb;
+    use crate::enemies::EnemyRocket;
     use crate::level::{BiomeTheme, CameraLeg, LevelMeta, TriggerDef};
     use crate::player::follow_camera;
     use crate::trucks::MookTruck;
@@ -1093,7 +1099,7 @@ mod tests {
         let mut app = trigger_app(vec![TriggerActionDef::SpawnMooks {
             delay: 0.0,
             col: 30,
-            row: 34,
+            row: 44,
             mooks,
             suicide_mooks,
             parachute: true,
@@ -1119,8 +1125,8 @@ mod tests {
     /// `SpawnMooksAction.Start`.
     #[test]
     fn reinforcements_land_side_by_side() {
-        // `Map.GetBlocksX(30)` and `GetBlocksY(34)`.
-        let corner = Vec2::new(472.0, 536.0);
+        // `Map.GetBlocksX(30)` and `GetBlocksY(44)`.
+        let corner = Vec2::new(472.0, 696.0);
         let [mooks, bombers] = landing(4, 2, 80.0, 0.0);
         // `80 / 3` is 26 there.
         let across = |shifts: &[f32]| -> Vec<Vec2> {
@@ -1195,6 +1201,72 @@ mod tests {
             triggers.iter().filter(|t| t.needs_brotality).count()
         });
         assert_eq!(reinforced, [0, 2, 3, 7]);
+    }
+
+    /// `BombardmentRepeat`: again after 3 to 4.5 s, up to 5 blocks aside.
+    #[test]
+    fn shells_fall_again_and_again_while_the_place_is_seen() {
+        let shells = |repeat, col, seconds: f32| {
+            let mut app = trigger_app(vec![TriggerActionDef::Bombardment {
+                delay: 0.0,
+                col,
+                row: 29,
+                repeat,
+                bomb: Bomb::Shell,
+            }]);
+            run(&mut app, seconds);
+            let world = app.world_mut();
+            let mut shells = world.query_filtered::<&Transform, With<EnemyRocket>>();
+            let places = shells.iter(world).map(|tf| tf.translation.x - 300.0);
+            places.collect::<Vec<_>>()
+        };
+        // Nothing moves them in this test.
+        let there = corner((23, 29)).x;
+        assert_eq!(shells(false, 23, 30.0), [there]);
+        assert_eq!(shells(true, 23, 2.9), [there]);
+        assert_eq!(shells(true, 23, 3.2).len(), 2);
+        let all = shells(true, 23, 60.0);
+        assert!((13..=20).contains(&all.len()), "{}", all.len());
+        let asides: Vec<_> = all.iter().map(|x| (x - there) / TILE).collect();
+        assert!(
+            asides
+                .iter()
+                .all(|a| (-5.0..=5.0).contains(a) && a.fract() == 0.0)
+        );
+        assert!(asides.iter().any(|a| a.abs() > 2.0));
+
+        // The picture ends at 595, and the camera never goes there.
+        assert_eq!(shells(true, 38, 30.0).len(), shells(true, 23, 30.0).len());
+        assert_eq!(shells(true, 40, 30.0).len(), 1);
+    }
+
+    /// `Mook.Start`.
+    #[test]
+    fn paratroopers_come_from_above_the_picture() {
+        let feet = |row, col, parachute| {
+            let mut app = trigger_app(vec![TriggerActionDef::SpawnMooks {
+                delay: 0.0,
+                col,
+                row,
+                mooks: 1,
+                suicide_mooks: 0,
+                parachute,
+                x_range: 0.0,
+                y_range: 0.0,
+                alert: false,
+                truck: false,
+            }]);
+            app.init_resource::<DoodadSprites>();
+            run(&mut app, 0.1);
+            let world = app.world_mut();
+            let mut mooks = world.query_filtered::<&Transform, With<crate::doodads::Mook>>();
+            mooks.single(world).unwrap().translation.y - SPRITE_OFFSET_Y
+        };
+        let top = 464.0 + VIEW_HALF_HEIGHT;
+        assert_eq!(feet(30, 23, true), top + 4.0);
+        assert_eq!(feet(65, 23, true), 1032.0);
+        assert_eq!(feet(30, 23, false), 472.0);
+        assert_eq!(feet(30, 45, true), 472.0, "nobody sees him there");
     }
 
     fn trucks(app: &mut App) -> Vec<Vec2> {

@@ -13,6 +13,7 @@ mod beehive;
 mod beheading;
 mod blimp;
 mod blood_pool;
+mod bombardment;
 mod bone_worm;
 mod boomer;
 mod boss_strikes;

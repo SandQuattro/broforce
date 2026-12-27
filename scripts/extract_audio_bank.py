@@ -578,6 +578,8 @@ EXTRA_BANKS: dict[str, list[str]] = {
     # `ProjectileReturnZone`: `chargeClip` and `releaseClip`.
     "WORLD_RETURN_ZONE": ["ForceField4"],
     "WORLD_RETURN_ZONE_END": ["ForceField4_End4_loud"],
+    # `ShellBombardment`.
+    "WORLD_SHELL": ["Rocket_Missile_Loop20"],
 }
 
 ANNOUNCER_EVENT_FIELDS: dict[str, str] = {

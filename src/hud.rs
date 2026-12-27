@@ -13,7 +13,6 @@ use bevy::prelude::*;
 use crate::assets::HudSprites;
 use crate::doodads::Rescue;
 use crate::extraction::ExtractionState;
-use crate::menu::MissionStats;
 use crate::parallax::{ParallaxCamera, VIEW_HALF_WIDTH};
 use crate::player::{Player, PlayerBubble, PlayerLife, PlayerLives, PlayerMelee, SPRITE_OFFSET_Y};
 use crate::triggers::TriggerRuntime;
@@ -263,7 +262,7 @@ const SLOW_PLAYER: f32 = 30.0;
 pub fn update_hud_rescue_indicator(
     time: Res<Time>,
     lives: Res<PlayerLives>,
-    stats: Res<MissionStats>,
+    level: Res<TriggerRuntime>,
     extraction: Option<Res<ExtractionState>>,
     camera: Query<&Transform, With<ParallaxCamera>>,
     captives: Query<(Entity, &Rescue, &Transform), Without<HudRescueIndicator>>,
@@ -288,7 +287,7 @@ pub fn update_hud_rescue_indicator(
     };
     vis.set_if_neq(Visibility::Hidden);
     let is_over = extraction.is_some_and(|end| end.is_over());
-    if is_over || lives.0 > 1 || stats.elapsed <= SLOW_PLAYER {
+    if is_over || lives.0 > 1 || level.elapsed <= SLOW_PLAYER {
         return;
     }
     let from_centre = |body: &Transform| {
@@ -424,10 +423,9 @@ mod tests {
         let mut app = App::new();
         app.init_resource::<Time>();
         app.insert_resource(PlayerLives(1));
-        app.insert_resource(MissionStats {
-            elapsed: 31.0,
-            ..default()
-        });
+        let mut level = TriggerRuntime::default();
+        level.elapsed = 31.0;
+        app.insert_resource(level);
         let tick = |mut time: ResMut<Time>| time.advance_by(Duration::from_millis(100));
         app.add_systems(Update, (tick, update_hud_rescue_indicator).chain());
         app.world_mut()
@@ -495,7 +493,7 @@ mod tests {
         app.insert_resource(PlayerLives(2));
         assert_eq!(arrow(&mut app), None);
         let (mut app, _) = arrow_app(at);
-        app.world_mut().resource_mut::<MissionStats>().elapsed = 29.0;
+        app.world_mut().resource_mut::<TriggerRuntime>().elapsed = 29.0;
         assert_eq!(arrow(&mut app), None);
         // `IsItSortOfVisible`: up to 28 units outside of the screen.
         let (mut app, _) = arrow_app(Vec2::new(200.0 + 227.0 + 25.0, 168.0));
