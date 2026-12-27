@@ -134,8 +134,6 @@ pub struct TerrainSets {
     /// [`Self::barrels`] in the flashes before the blast.
     pub barrel_warnings: Vec<L1Piece>,
     pub ladder_top_middle: Vec<L1Piece>,
-    pub ladder_top_left: Vec<L1Piece>,
-    pub ladder_top_right: Vec<L1Piece>,
     pub ladder_top_alone: Vec<L1Piece>,
     pub city_blood: EdgeBlood,
     pub hell_blood: EdgeBlood,
@@ -1440,8 +1438,6 @@ impl TerrainSets {
             barrels: load_list(root, terrain_prefabs::BARREL, images, false),
             barrel_warnings: load_list(root, terrain_prefabs::BARREL_WARNING, images, false),
             ladder_top_middle: load_list(root, terrain_prefabs::LADDER_TOP_MIDDLE, images, false),
-            ladder_top_left: load_list(root, terrain_prefabs::LADDER_TOP_LEFT, images, false),
-            ladder_top_right: load_list(root, terrain_prefabs::LADDER_TOP_RIGHT, images, false),
             ladder_top_alone: load_list(root, terrain_prefabs::LADDER_TOP_ALONE, images, false),
             city_blood: EdgeBlood::load(
                 root,

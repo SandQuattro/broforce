@@ -96,6 +96,17 @@ pub struct DecorPiece {
     pub bits: Bits,
 }
 
+/// `MookDoor`.
+pub struct MookDoorDef {
+    pub front: DecorDef,
+    /// The room behind it.
+    pub behind: DecorDef,
+    /// `MookDoorSliding`.
+    pub leaf: Option<DecorDef>,
+    /// The sheets of the front and of the room when it is ruined.
+    pub ruins: [&'static str; 2],
+}
+
 /// What flies away from a broken piece.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Bits {
@@ -2477,3 +2488,105 @@ pub const TOWER_LEDGES: &[[f32; 3]] = &[[-32.0, 32.0, 23.0], [-16.0, 16.0, 55.0]
 
 /// The centre of the raised flag of a tower.
 pub const TOWER_FLAG: [f32; 2] = [13.0, 99.0];
+
+/// The `MookDoor` of the jungle and of Hell, and the one of the city and the forest.
+pub const MOOK_DOORS: [MookDoorDef; 2] = [
+    MookDoorDef {
+        front: DecorDef {
+            sheet: "decor/door_frame.rgba",
+            cell: Piece {
+                rect: [8.0, 16.0, 48.0, 48.0],
+                at: [0.00, 16.00],
+            },
+            depth: 10.0,
+            frames: 1,
+            in_row: 1,
+            frame_time: 1.0000,
+            flip: None,
+            is_attached: true,
+            toughness: None,
+            scaffold: None,
+            body: None,
+            pieces: &[],
+        },
+        behind: DecorDef {
+            sheet: "decor/door_inside.rgba",
+            cell: Piece {
+                rect: [0.0, 0.0, 32.0, 32.0],
+                at: [0.00, 8.00],
+            },
+            depth: 15.0,
+            frames: 1,
+            in_row: 1,
+            frame_time: 1.0000,
+            flip: None,
+            is_attached: false,
+            toughness: None,
+            scaffold: None,
+            body: None,
+            pieces: &[],
+        },
+        leaf: None,
+        ruins: [
+            "decor/door_frame_destroyed.rgba",
+            "decor/door_inside_bust.rgba",
+        ],
+    },
+    MookDoorDef {
+        front: DecorDef {
+            sheet: "decor/factorymookdoor.rgba",
+            cell: Piece {
+                rect: [24.0, 0.0, 36.0, 8.0],
+                at: [-5.00, 24.00],
+            },
+            depth: 13.5,
+            frames: 1,
+            in_row: 1,
+            frame_time: 1.0000,
+            flip: None,
+            is_attached: true,
+            toughness: None,
+            scaffold: None,
+            body: None,
+            pieces: &[],
+        },
+        behind: DecorDef {
+            sheet: "decor/factorymookdoor_background.rgba",
+            cell: Piece {
+                rect: [0.0, 0.0, 24.0, 30.0],
+                at: [0.00, 6.00],
+            },
+            depth: 15.0,
+            frames: 1,
+            in_row: 1,
+            frame_time: 1.0000,
+            flip: None,
+            is_attached: false,
+            toughness: None,
+            scaffold: None,
+            body: None,
+            pieces: &[],
+        },
+        leaf: Some(DecorDef {
+            sheet: "decor/factorymookdoor.rgba",
+            cell: Piece {
+                rect: [0.0, 1.0, 24.0, 32.0],
+                at: [0.00, 8.00],
+            },
+            depth: 1.0,
+            frames: 1,
+            in_row: 1,
+            frame_time: 1.0000,
+            flip: None,
+            is_attached: false,
+            toughness: None,
+            scaffold: None,
+            body: None,
+            pieces: &[],
+        }),
+        ruins: [
+            "decor/door_frame_destroyed.rgba",
+            "decor/factorymookdoor_destroyed.rgba",
+        ],
+    },
+];

@@ -159,6 +159,11 @@ always arise not in the map data itself, but at the seam:
     is random: variants with `variation = -1`, clouds, and frames of loops.
     Enable all blocks before a capture: `Map` switches off those outside the
     camera.
+23. **A block asks for its neighbours while the level is being built.**
+    `Map.PlaceGround` goes column by column from the left, so the block to the
+    right does not exist yet: a rule that asks for both sides, such as the one
+    of the ladder tops, sees the left side only. Check such a rule against the
+    names of the prefabs in the running original, not against the code alone.
 
 ## Checklist Before Adding or Editing Any Level Object
 

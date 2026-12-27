@@ -52,6 +52,7 @@ mod lost_soul;
 mod maggots;
 mod melter;
 mod menu;
+mod mook_doors;
 mod motorbike;
 mod parallax;
 mod pathing;
@@ -123,7 +124,7 @@ use doors::run_doors;
 use drill_carrier::{run_drill_carriers, strike_drill_carriers};
 use eggs::update_eggs;
 use enemies::{
-    ZiplineRide, hit_missiles, spawn_world_hazards_and_bosses, update_hazards_and_doors,
+    ZiplineRide, hit_missiles, spawn_world_hazards_and_bosses, update_land_mines,
     update_tanks_and_ziplines, update_vehicles_and_bosses,
 };
 use extraction::{
@@ -158,6 +159,7 @@ use menu::{
     MenuAssets, MenuState, MissionStats, initial_game_screen, is_playing, tick_mission_stats,
     update_menu_and_pause,
 };
+use mook_doors::{send_mooks_out, walk_out};
 use motorbike::{ride_motorbikes, strike_motorbikes};
 use parallax::{
     ParallaxCamera, ParallaxXOffset, VIEW_HALF_WIDTH, change_backdrops, light_clouds,
@@ -337,7 +339,7 @@ fn main() {
                         )
                             .chain(),
                         (update_rider, leap_face_huggers, hug_heroes).chain(),
-                        update_hazards_and_doors,
+                        (update_land_mines, send_mooks_out, walk_out).chain(),
                         (
                             update_vehicles_and_bosses,
                             drive_trucks,

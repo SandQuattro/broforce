@@ -62,6 +62,7 @@ pub enum Sfx {
     Checkpoint,
     /// `BF_Checkpoint_Platform`.
     SuperCheckpoint,
+    MookDoorBlast,
     /// `PlayYeahSound` at a checkpoint.
     Cheer,
     Rescue,
@@ -421,6 +422,7 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::Hurt => bro.death,
         Sfx::Rescue | Sfx::Cheer => bro.yeah,
         Sfx::SuperCheckpoint => bro_audio::WORLD_SUPER_CHECKPOINT,
+        Sfx::MookDoorBlast => bro_audio::WORLD_MOOK_DOOR_BLAST,
         Sfx::Explosion => bro_audio::WORLD_EXPLOSION,
         Sfx::MookDeath => bro_audio::WORLD_MOOK_DEATH,
         Sfx::MookAlert => bro_audio::WORLD_MOOK_ALERT,
@@ -772,6 +774,7 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::FireSatanDeath
         | Sfx::Checkpoint
         | Sfx::SuperCheckpoint
+        | Sfx::MookDoorBlast
         | Sfx::Rescue
         | Sfx::Neuraliser
         | Sfx::MariachiJingle

@@ -7,8 +7,8 @@ use std::f32::consts::FRAC_PI_2;
 use bevy::prelude::*;
 
 use crate::assets::decor_prefabs::{
-    BUSHES, Bits, Body, DecorDef, DecorPiece, EVIL, FENCES, Flip, INDOOR, OUTDOOR, SCAFFOLDS,
-    SCAFFOLDS_BEHIND, Scaffold, TOWER_LEDGES, TOWERS, TREE_GULLS,
+    BUSHES, Bits, Body, DecorDef, DecorPiece, EVIL, FENCES, Flip, INDOOR, MOOK_DOORS, OUTDOOR,
+    SCAFFOLDS, SCAFFOLDS_BEHIND, Scaffold, TOWER_LEDGES, TOWERS, TREE_GULLS,
 };
 use crate::assets::hanging_prefabs::Piece;
 use crate::audio::{Sfx, emit_sfx};
@@ -28,7 +28,7 @@ use crate::player::{Bullet, EnemyExplosion, Player, PlayerFeedback, SPRITE_OFFSE
 use crate::terrain::{OneWayPlatform, OneWayPlatforms, TerrainGrid, Z_FOREGROUND_DOODADS};
 use crate::vfx::{VfxEvent, emit_vfx};
 
-type Cell = (i32, i32);
+pub type Cell = (i32, i32);
 
 /// `Projectile` and `Map.DamageDoodads`: how far a shot reaches.
 const SHOT_REACH: f32 = 8.0;
@@ -133,7 +133,11 @@ pub fn sheets() -> BTreeSet<&'static str> {
         let pieces = def.pieces.iter().map(|piece| piece.sheet);
         [def.sheet].into_iter().chain(worn).chain(pieces)
     });
-    all.collect()
+    let doors = MOOK_DOORS.iter().flat_map(|def| {
+        let parts = [&def.front, &def.behind].into_iter().chain(&def.leaf);
+        parts.map(|part| part.sheet).chain(def.ruins)
+    });
+    all.chain(doors).collect()
 }
 
 fn prefab(d: &Doodad) -> Option<&'static DecorDef> {
@@ -144,7 +148,7 @@ fn prefab(d: &Doodad) -> Option<&'static DecorDef> {
 }
 
 /// The units of the original are at depth 5.
-fn layer(depth: f32) -> f32 {
+pub fn layer(depth: f32) -> f32 {
     match depth {
         ..0.0 => Z_PLAYER + 3.0,
         ..10.0 => Z_DOODAD - 1.0,
@@ -152,12 +156,12 @@ fn layer(depth: f32) -> f32 {
     }
 }
 
-fn center(cell: Cell) -> Vec2 {
+pub fn center(cell: Cell) -> Vec2 {
     Vec2::new(cell.0 as f32, cell.1 as f32) * TILE
 }
 
 /// The place of a picture in a sheet and in the level.
-fn picture(piece: &Piece, is_mirrored: bool) -> (Rect, Vec2) {
+pub fn picture(piece: &Piece, is_mirrored: bool) -> (Rect, Vec2) {
     let [left, top, w, h] = piece.rect;
     let [x, y] = piece.at;
     let side = if is_mirrored { -1.0 } else { 1.0 };
@@ -168,7 +172,7 @@ fn picture(piece: &Piece, is_mirrored: bool) -> (Rect, Vec2) {
 }
 
 /// `Doodad.AttachDownwards`: the first block down to `reach` cells below.
-fn base(grid: &TerrainGrid, (col, row): Cell, reach: i32) -> Option<Cell> {
+pub fn base(grid: &TerrainGrid, (col, row): Cell, reach: i32) -> Option<Cell> {
     let below = (1..=reach).map(|down| (col, row - down));
     below
         .into_iter()

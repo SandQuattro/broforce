@@ -42,6 +42,7 @@ mod lost_soul;
 mod maggots;
 mod melter;
 mod missiles;
+mod mook_doors;
 mod motorbike;
 mod panic;
 mod rider;

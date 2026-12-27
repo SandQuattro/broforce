@@ -603,6 +603,8 @@ pub fn dash_dust(feet: Vec2, vel_x: f32, facing: f32) -> VfxEvent {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Breakable {
     SawBlade,
+    /// Of a `MookDoorSliding`.
+    DoorLeaf,
     Beehive,
     Cross,
     Egg,

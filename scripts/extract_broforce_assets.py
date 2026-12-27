@@ -331,8 +331,6 @@ def extract_extra_scene_vfx(app_path: Path) -> None:
         "door": ("props/door_jungle.rgba", None),
         "door Desert": ("props/door_desert.rgba", None),
         "door Urban": ("props/door_urban.rgba", None),
-        "door_frame": ("props/mook_door.rgba", None),
-        "door_frame Destroyed": ("props/mook_door_destroyed.rgba", None),
         "Parachute": ("props/mook_parachute.rgba", None),
         "fallingblock": ("props/falling_block.rgba", None),
         "propaneTankl": ("props/propane_barrel.rgba", (0, 32, 16, 64)),

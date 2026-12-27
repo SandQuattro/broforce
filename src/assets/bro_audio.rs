@@ -465,6 +465,7 @@ pub const ALL_CLIPS: &[&str] = &[
     "local/audio/bank/smash_woodbreak04.wav",
     "local/audio/bank/bf_checkpoint_platform.wav",
     "local/audio/bank/bf_flagloop.wav",
+    "local/audio/bank/bf_enemydoor_lastexplosion.wav",
     "local/audio/bank/hit_bush_leaves3.wav",
     "local/audio/bank/hit_bush_leaves2.wav",
     "local/audio/bank/hit_bush_leaves1.wav",
@@ -1045,7 +1046,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[19, 20, 21, 22],
         effort: &[23, 24, 25, 26],
         yeah: &[27, 28],
-        flex: &[991, 992, 993, 994],
+        flex: &[992, 993, 994, 995],
         announcer: &[29, 30, 31, 32, 33],
     },
     // id = 1
@@ -1061,7 +1062,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[19, 20, 21, 22],
         effort: &[23, 24, 25, 26],
         yeah: &[27, 28],
-        flex: &[991, 992, 993, 994],
+        flex: &[992, 993, 994, 995],
         announcer: &[37, 38, 39],
     },
     // id = 2
@@ -1077,7 +1078,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[19, 20, 21, 22],
         effort: &[23, 24, 25, 26],
         yeah: &[27, 28],
-        flex: &[991, 992, 993, 994],
+        flex: &[992, 993, 994, 995],
         announcer: &[46, 47, 48, 49, 50],
     },
     // id = 3
@@ -1093,7 +1094,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[19, 20, 21, 22],
         effort: &[23, 24, 25, 26],
         yeah: &[27, 28],
-        flex: &[991, 992, 993, 994],
+        flex: &[992, 993, 994, 995],
         announcer: &[51, 52, 53, 54, 55],
     },
     // id = 4
@@ -1109,7 +1110,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[19, 20, 21, 22],
         effort: &[23, 24, 25, 26],
         yeah: &[27, 28],
-        flex: &[991, 992, 993, 994],
+        flex: &[992, 993, 994, 995],
         announcer: &[59, 60, 61],
     },
     // id = 5
@@ -1125,7 +1126,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[65, 66, 67, 68],
         effort: &[69, 70, 71, 72],
         yeah: &[73, 74],
-        flex: &[995, 996, 997, 998],
+        flex: &[996, 997, 998, 999],
         announcer: &[75],
     },
     // id = 6
@@ -1141,7 +1142,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[19, 20, 21, 22],
         effort: &[23, 24, 25, 26],
         yeah: &[27, 28],
-        flex: &[991, 992, 993, 994],
+        flex: &[992, 993, 994, 995],
         announcer: &[84, 85],
     },
     // id = 7
@@ -1157,7 +1158,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[19, 20, 21, 22],
         effort: &[23, 24, 25, 26],
         yeah: &[27, 28],
-        flex: &[991, 992, 993, 994],
+        flex: &[992, 993, 994, 995],
         announcer: &[86, 87, 88, 89],
     },
     // id = 8
@@ -1173,7 +1174,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[19, 20, 21, 22],
         effort: &[23, 24, 25, 26],
         yeah: &[27, 28],
-        flex: &[991, 992, 993, 994],
+        flex: &[992, 993, 994, 995],
         announcer: &[95, 96, 97],
     },
     // id = 9
@@ -1189,7 +1190,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[104, 105, 106, 107],
         effort: &[108, 109, 110, 111],
         yeah: &[112, 113, 114],
-        flex: &[999, 1000, 1001, 1002],
+        flex: &[1000, 1001, 1002, 1003],
         announcer: &[115, 116],
     },
     // id = 10
@@ -1205,7 +1206,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[19, 20, 21, 22],
         effort: &[23, 24, 25, 26],
         yeah: &[27, 28],
-        flex: &[991, 992, 993, 994],
+        flex: &[992, 993, 994, 995],
         announcer: &[117, 118],
     },
     // id = 11
@@ -1221,7 +1222,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[19, 20, 21, 22],
         effort: &[23, 24, 25, 26],
         yeah: &[27, 28],
-        flex: &[991, 992, 993, 994],
+        flex: &[992, 993, 994, 995],
         announcer: &[119, 120, 121],
     },
     // id = 12
@@ -1237,7 +1238,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[19, 20, 21, 22],
         effort: &[23, 24, 25, 26],
         yeah: &[27, 28],
-        flex: &[991, 992, 993, 994],
+        flex: &[992, 993, 994, 995],
         announcer: &[133, 134, 135, 136],
     },
     // id = 13
@@ -1253,7 +1254,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[19, 20, 21, 22],
         effort: &[23, 24, 25, 26],
         yeah: &[27, 28],
-        flex: &[991, 992, 993, 994],
+        flex: &[992, 993, 994, 995],
         announcer: &[142, 143, 144],
     },
     // id = 14
@@ -1269,7 +1270,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[65, 66, 67, 68],
         effort: &[69, 70, 71, 72],
         yeah: &[73, 74],
-        flex: &[995, 996, 997, 998],
+        flex: &[996, 997, 998, 999],
         announcer: &[152, 153, 154, 155],
     },
     // id = 15
@@ -1285,7 +1286,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[19, 20, 21, 22],
         effort: &[23, 24, 25, 26],
         yeah: &[27, 28],
-        flex: &[991, 992, 993, 994],
+        flex: &[992, 993, 994, 995],
         announcer: &[156, 157, 158, 159],
     },
     // id = 16
@@ -1301,7 +1302,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[104, 105, 106, 107],
         effort: &[108, 109, 110, 111],
         yeah: &[112, 113, 114],
-        flex: &[999, 1000, 1001, 1002],
+        flex: &[1000, 1001, 1002, 1003],
         announcer: &[164, 165, 166, 167, 168, 169],
     },
     // id = 17
@@ -1317,7 +1318,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[19, 20, 21, 22],
         effort: &[23, 24, 25, 26],
         yeah: &[27, 28],
-        flex: &[991, 992, 993, 994],
+        flex: &[992, 993, 994, 995],
         announcer: &[180, 181, 182, 183, 184, 185],
     },
     // id = 18
@@ -1333,7 +1334,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[188, 189, 190, 191],
         effort: &[192, 193, 194, 195],
         yeah: &[196, 197, 198, 199],
-        flex: &[1003, 1004, 1005, 1006],
+        flex: &[1004, 1005, 1006, 1007],
         announcer: &[200, 201, 202, 203, 204, 205],
     },
     // id = 19
@@ -1349,7 +1350,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[19, 20, 21, 22],
         effort: &[23, 24, 25, 26],
         yeah: &[27, 28],
-        flex: &[991, 992, 993, 994],
+        flex: &[992, 993, 994, 995],
         announcer: &[211, 212, 213],
     },
     // id = 20
@@ -1365,7 +1366,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[19, 20, 21, 22],
         effort: &[23, 24, 25, 26],
         yeah: &[27, 28],
-        flex: &[991, 992, 993, 994],
+        flex: &[992, 993, 994, 995],
         announcer: &[215, 216, 217, 218],
     },
     // id = 21
@@ -1381,7 +1382,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[19, 20, 21, 22],
         effort: &[23, 24, 25, 26],
         yeah: &[27, 28],
-        flex: &[991, 992, 993, 994],
+        flex: &[992, 993, 994, 995],
         announcer: &[226, 227],
     },
     // id = 22
@@ -1397,7 +1398,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[188, 189, 190, 191],
         effort: &[192, 193, 194, 195],
         yeah: &[196, 197, 198, 199],
-        flex: &[1003, 1004, 1005, 1006],
+        flex: &[1004, 1005, 1006, 1007],
         announcer: &[228, 229, 230],
     },
     // id = 23
@@ -1413,7 +1414,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[104, 105, 106, 107],
         effort: &[108, 109, 110, 111],
         yeah: &[112, 113, 114],
-        flex: &[999, 1000, 1001, 1002],
+        flex: &[1000, 1001, 1002, 1003],
         announcer: &[231, 232, 233, 234, 235, 236],
     },
     // id = 24
@@ -1429,7 +1430,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[188, 189, 190, 191],
         effort: &[192, 193, 194, 195],
         yeah: &[196, 197, 198, 199],
-        flex: &[1003, 1004, 1005, 1006],
+        flex: &[1004, 1005, 1006, 1007],
         announcer: &[237, 238, 239, 240],
     },
     // id = 25
@@ -1445,7 +1446,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[19, 20, 21, 22],
         effort: &[23, 24, 25, 26],
         yeah: &[27, 28],
-        flex: &[991, 992, 993, 994],
+        flex: &[992, 993, 994, 995],
         announcer: &[246, 247, 248, 249, 250, 251],
     },
     // id = 26
@@ -1461,7 +1462,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[19, 20, 21, 22],
         effort: &[23, 24, 25, 26],
         yeah: &[27, 28],
-        flex: &[991, 992, 993, 994],
+        flex: &[992, 993, 994, 995],
         announcer: &[257, 258, 259, 260, 261],
     },
     // id = 27
@@ -1477,7 +1478,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[19, 20, 21, 22],
         effort: &[23, 24, 25, 26],
         yeah: &[27, 28],
-        flex: &[991, 992, 993, 994],
+        flex: &[992, 993, 994, 995],
         announcer: &[264, 265, 266, 267, 268],
     },
     // id = 28
@@ -1493,7 +1494,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[19, 20, 21, 22],
         effort: &[23, 24, 25, 26],
         yeah: &[27, 28],
-        flex: &[991, 992, 993, 994],
+        flex: &[992, 993, 994, 995],
         announcer: &[272, 273, 274],
     },
     // id = 29
@@ -1509,7 +1510,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[19, 20, 21, 22],
         effort: &[23, 24, 25, 26],
         yeah: &[27, 28],
-        flex: &[991, 992, 993, 994],
+        flex: &[992, 993, 994, 995],
         announcer: &[275, 276],
     },
     // id = 30
@@ -1525,7 +1526,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[104, 105, 106, 107],
         effort: &[108, 109, 110, 111],
         yeah: &[112, 113, 114],
-        flex: &[999, 1000, 1001, 1002],
+        flex: &[1000, 1001, 1002, 1003],
         announcer: &[286, 287, 288, 289],
     },
     // id = 31
@@ -1541,7 +1542,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[104, 105, 106, 107],
         effort: &[108, 109, 110, 111],
         yeah: &[112, 113, 114],
-        flex: &[999, 1000, 1001, 1002],
+        flex: &[1000, 1001, 1002, 1003],
         announcer: &[292],
     },
     // id = 32
@@ -1557,7 +1558,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[104, 105, 106, 107],
         effort: &[108, 109, 110, 111],
         yeah: &[112, 113, 114],
-        flex: &[999, 1000, 1001, 1002],
+        flex: &[1000, 1001, 1002, 1003],
         announcer: &[301],
     },
     // id = 33
@@ -1573,7 +1574,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[188, 189, 190, 191],
         effort: &[192, 193, 194, 195],
         yeah: &[196, 197, 198, 199],
-        flex: &[1003, 1004, 1005, 1006],
+        flex: &[1004, 1005, 1006, 1007],
         announcer: &[302, 303],
     },
     // id = 34
@@ -1589,7 +1590,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[65, 66, 67, 68],
         effort: &[69, 70, 71, 72],
         yeah: &[73, 74],
-        flex: &[995, 996, 997, 998],
+        flex: &[996, 997, 998, 999],
         announcer: &[305, 306],
     },
     // id = 35
@@ -1605,7 +1606,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[188, 189, 190, 191],
         effort: &[192, 193, 194, 195],
         yeah: &[196, 197, 198, 199],
-        flex: &[1003, 1004, 1005, 1006],
+        flex: &[1004, 1005, 1006, 1007],
         announcer: &[309],
     },
     // id = 36
@@ -1621,7 +1622,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[19, 20, 21, 22],
         effort: &[23, 24, 25, 26],
         yeah: &[27, 28],
-        flex: &[991, 992, 993, 994],
+        flex: &[992, 993, 994, 995],
         announcer: &[310],
     },
     // id = 37
@@ -1637,7 +1638,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[104, 105, 106, 107],
         effort: &[108, 109, 110, 111],
         yeah: &[112, 113, 114],
-        flex: &[999, 1000, 1001, 1002],
+        flex: &[1000, 1001, 1002, 1003],
         announcer: &[322],
     },
     // id = 38
@@ -1653,7 +1654,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[65, 66, 67, 68],
         effort: &[328, 329, 330, 331],
         yeah: &[332, 333, 334, 335],
-        flex: &[1007, 1008, 1009, 1010],
+        flex: &[1008, 1009, 1010, 1011],
         announcer: &[336],
     },
     // id = 39
@@ -1669,7 +1670,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[188, 189, 190, 191],
         effort: &[192, 193, 194, 195],
         yeah: &[196, 197, 198, 199],
-        flex: &[1003, 1004, 1005, 1006],
+        flex: &[1004, 1005, 1006, 1007],
         announcer: &[341],
     },
     // id = 40
@@ -1685,7 +1686,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[65, 66, 67, 68],
         effort: &[69, 70, 71, 72],
         yeah: &[73, 74],
-        flex: &[995, 996, 997, 998],
+        flex: &[996, 997, 998, 999],
         announcer: &[350],
     },
     // id = 41
@@ -1701,7 +1702,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[19, 20, 21, 22],
         effort: &[23, 24, 25, 26],
         yeah: &[27, 28],
-        flex: &[991, 992, 993, 994],
+        flex: &[992, 993, 994, 995],
         announcer: &[351, 352, 353],
     },
     // id = 42
@@ -1717,7 +1718,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[19, 20, 21, 22],
         effort: &[23, 24, 25, 26],
         yeah: &[27, 28],
-        flex: &[991, 992, 993, 994],
+        flex: &[992, 993, 994, 995],
         announcer: &[354, 355],
     },
     // id = 43
@@ -1733,7 +1734,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[19, 20, 21, 22],
         effort: &[23, 24, 25, 26],
         yeah: &[27, 28],
-        flex: &[991, 992, 993, 994],
+        flex: &[992, 993, 994, 995],
         announcer: &[356, 357, 358, 359],
     },
     // id = 44
@@ -1749,7 +1750,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[19, 20, 21, 22],
         effort: &[23, 24, 25, 26],
         yeah: &[27, 28],
-        flex: &[991, 992, 993, 994],
+        flex: &[992, 993, 994, 995],
         announcer: &[361],
     },
     // id = 45
@@ -1765,7 +1766,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[19, 20, 21, 22],
         effort: &[23, 24, 25, 26],
         yeah: &[27, 28],
-        flex: &[991, 992, 993, 994],
+        flex: &[992, 993, 994, 995],
         announcer: &[362],
     },
     // id = 46
@@ -1781,7 +1782,7 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[188, 189, 190, 191],
         effort: &[192, 193, 194, 195],
         yeah: &[196, 197, 198, 199],
-        flex: &[1003, 1004, 1005, 1006],
+        flex: &[1004, 1005, 1006, 1007],
         announcer: &[363, 364],
     },
     // id = 47
@@ -1797,21 +1798,21 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         death: &[19, 20, 21, 22],
         effort: &[23, 24, 25, 26],
         yeah: &[27, 28],
-        flex: &[991, 992, 993, 994],
+        flex: &[992, 993, 994, 995],
         announcer: &[365, 366, 367, 368],
     },
 ];
 
 pub const AMBIENCE_ALIEN_CAVE: &[u16] = &[
-    952, 953, 954, 955, 956, 957, 958, 959, 960, 961, 962, 963, 964, 965, 966, 967, 968, 969, 970,
-    971, 972, 973,
+    953, 954, 955, 956, 957, 958, 959, 960, 961, 962, 963, 964, 965, 966, 967, 968, 969, 970, 971,
+    972, 973, 974,
 ];
-pub const AMBIENCE_BURNING_JUNGLE: &[u16] = &[951];
-pub const AMBIENCE_CITY: &[u16] = &[944, 945, 946, 947, 948, 949, 950];
-pub const AMBIENCE_HEAVY_RAIN: &[u16] = &[985, 986, 987, 988, 989, 990];
-pub const AMBIENCE_HELL_FIRE: &[u16] = &[974, 975, 976, 977, 978, 979, 980, 981, 982, 983];
-pub const AMBIENCE_JUNGLE: &[u16] = &[943];
-pub const AMBIENCE_RAIN: &[u16] = &[984];
+pub const AMBIENCE_BURNING_JUNGLE: &[u16] = &[952];
+pub const AMBIENCE_CITY: &[u16] = &[945, 946, 947, 948, 949, 950, 951];
+pub const AMBIENCE_HEAVY_RAIN: &[u16] = &[986, 987, 988, 989, 990, 991];
+pub const AMBIENCE_HELL_FIRE: &[u16] = &[975, 976, 977, 978, 979, 980, 981, 982, 983, 984];
+pub const AMBIENCE_JUNGLE: &[u16] = &[944];
+pub const AMBIENCE_RAIN: &[u16] = &[985];
 pub const ANNOUNCER_BROFORCE: &[u16] = &[408];
 pub const ANNOUNCER_CELEBRATION: &[u16] = &[386, 387, 388, 389, 390, 391, 392];
 pub const ANNOUNCER_CHOOSE_BRO: &[u16] = &[369];
@@ -1822,181 +1823,182 @@ pub const ANNOUNCER_GO_DESPERATE: &[u16] = &[375, 376];
 pub const ANNOUNCER_MISSION_FAILED: &[u16] = &[377, 378, 379, 380, 381, 382, 383];
 pub const ANNOUNCER_MISSION_FAILED_DESPERATE: &[u16] = &[384, 385];
 pub const ANNOUNCER_SATAN_LAUGH: &[u16] = &[404, 405, 406, 407];
-pub const SIG_AIR_FREEZE: &[u16] = &[921, 922, 923, 924];
-pub const SIG_BROFFY_RESUSCITATE: &[u16] = &[920];
-pub const SIG_CHAKRAM_CATCH: &[u16] = &[930];
-pub const SIG_CHAKRAM_RICOCHET: &[u16] = &[925, 926, 927, 928, 929];
-pub const SIG_DASH_CHARGE_UP: &[u16] = &[935];
+pub const SIG_AIR_FREEZE: &[u16] = &[922, 923, 924, 925];
+pub const SIG_BROFFY_RESUSCITATE: &[u16] = &[921];
+pub const SIG_CHAKRAM_CATCH: &[u16] = &[931];
+pub const SIG_CHAKRAM_RICOCHET: &[u16] = &[926, 927, 928, 929, 930];
+pub const SIG_DASH_CHARGE_UP: &[u16] = &[936];
 pub const SIG_FOCUS_BREATH: &[u16] = &[319, 320, 321];
 pub const SIG_GUITAR_MELEE: &[u16] = &[342, 343, 344, 345];
-pub const SIG_HOLO_ACTIVATE: &[u16] = &[914];
+pub const SIG_HOLO_ACTIVATE: &[u16] = &[915];
 pub const SIG_HOLO_TELEPORT: &[u16] = &[103];
-pub const SIG_HOLY_WATER_SMASH: &[u16] = &[916, 917, 918, 919];
-pub const SIG_LASER_BEAM: &[u16] = &[931];
-pub const SIG_MARIACHI_JINGLE: &[u16] = &[915];
+pub const SIG_HOLY_WATER_SMASH: &[u16] = &[917, 918, 919, 920];
+pub const SIG_LASER_BEAM: &[u16] = &[932];
+pub const SIG_MARIACHI_JINGLE: &[u16] = &[916];
 pub const SIG_NEURALISER: &[u16] = &[94];
-pub const SIG_TANK_CANNON: &[u16] = &[932, 933];
-pub const SIG_TELEPORT_ZAP: &[u16] = &[934];
-pub const SIG_WHIP_CRACK: &[u16] = &[936, 130, 132];
-pub const SIG_WHIP_GRAPPLE: &[u16] = &[940];
-pub const SIG_WHIP_TIP: &[u16] = &[937, 938, 939];
-pub const WORLD_AMMO_BOUNCE: &[u16] = &[816, 817, 818];
-pub const WORLD_AMMO_LAUNCH: &[u16] = &[815];
-pub const WORLD_AMMO_TAKEN: &[u16] = &[813];
-pub const WORLD_BALLOON_TEAR: &[u16] = &[787, 788, 789, 790, 791, 792];
-pub const WORLD_BASS_DROP: &[u16] = &[499];
-pub const WORLD_BEEHIVE_BURST: &[u16] = &[793, 794, 795, 796];
-pub const WORLD_BEES: &[u16] = &[797];
-pub const WORLD_BEHEAD: &[u16] = &[634, 635, 636];
-pub const WORLD_BIKE_ENGINE: &[u16] = &[782];
-pub const WORLD_BIKE_HOOT: &[u16] = &[783, 784];
-pub const WORLD_BODY_FALL: &[u16] = &[533, 534, 535];
-pub const WORLD_BOMBER_CHARGE: &[u16] = &[643, 644, 645, 646];
-pub const WORLD_BOMBER_DEATH: &[u16] = &[655, 656, 657, 658, 659];
-pub const WORLD_BOMBER_DIZZY: &[u16] = &[650, 651, 652, 653, 654];
-pub const WORLD_BOMBER_LEAP: &[u16] = &[647, 648, 649];
-pub const WORLD_BOOMER_ALERT: &[u16] = &[680, 681, 682, 683, 684];
-pub const WORLD_BOOMER_DEATH: &[u16] = &[689, 690];
-pub const WORLD_BOOMER_PANIC: &[u16] = &[685, 686, 687, 688];
-pub const WORLD_BOOMER_VOMIT: &[u16] = &[691, 692, 693, 694, 695, 696, 697];
-pub const WORLD_BOTTLE_BREAK: &[u16] = &[460, 461, 462];
-pub const WORLD_BUSH_DEATH: &[u16] = &[450, 451, 452, 453, 454];
-pub const WORLD_BUSH_HIT: &[u16] = &[447, 448, 449];
-pub const WORLD_CAGE_BURST: &[u16] = &[543, 544, 545, 546];
-pub const WORLD_CAGE_LAND: &[u16] = &[541, 542];
-pub const WORLD_CAR_LAND: &[u16] = &[541, 542];
-pub const WORLD_CHAIN_JANGLE: &[u16] = &[547, 548, 549, 550, 551];
-pub const WORLD_CHAIN_SNAP: &[u16] = &[552];
+pub const SIG_TANK_CANNON: &[u16] = &[933, 934];
+pub const SIG_TELEPORT_ZAP: &[u16] = &[935];
+pub const SIG_WHIP_CRACK: &[u16] = &[937, 130, 132];
+pub const SIG_WHIP_GRAPPLE: &[u16] = &[941];
+pub const SIG_WHIP_TIP: &[u16] = &[938, 939, 940];
+pub const WORLD_AMMO_BOUNCE: &[u16] = &[817, 818, 819];
+pub const WORLD_AMMO_LAUNCH: &[u16] = &[816];
+pub const WORLD_AMMO_TAKEN: &[u16] = &[814];
+pub const WORLD_BALLOON_TEAR: &[u16] = &[788, 789, 790, 791, 792, 793];
+pub const WORLD_BASS_DROP: &[u16] = &[500];
+pub const WORLD_BEEHIVE_BURST: &[u16] = &[794, 795, 796, 797];
+pub const WORLD_BEES: &[u16] = &[798];
+pub const WORLD_BEHEAD: &[u16] = &[635, 636, 637];
+pub const WORLD_BIKE_ENGINE: &[u16] = &[783];
+pub const WORLD_BIKE_HOOT: &[u16] = &[784, 785];
+pub const WORLD_BODY_FALL: &[u16] = &[534, 535, 536];
+pub const WORLD_BOMBER_CHARGE: &[u16] = &[644, 645, 646, 647];
+pub const WORLD_BOMBER_DEATH: &[u16] = &[656, 657, 658, 659, 660];
+pub const WORLD_BOMBER_DIZZY: &[u16] = &[651, 652, 653, 654, 655];
+pub const WORLD_BOMBER_LEAP: &[u16] = &[648, 649, 650];
+pub const WORLD_BOOMER_ALERT: &[u16] = &[681, 682, 683, 684, 685];
+pub const WORLD_BOOMER_DEATH: &[u16] = &[690, 691];
+pub const WORLD_BOOMER_PANIC: &[u16] = &[686, 687, 688, 689];
+pub const WORLD_BOOMER_VOMIT: &[u16] = &[692, 693, 694, 695, 696, 697, 698];
+pub const WORLD_BOTTLE_BREAK: &[u16] = &[461, 462, 463];
+pub const WORLD_BUSH_DEATH: &[u16] = &[451, 452, 453, 454, 455];
+pub const WORLD_BUSH_HIT: &[u16] = &[448, 449, 450];
+pub const WORLD_CAGE_BURST: &[u16] = &[544, 545, 546, 547];
+pub const WORLD_CAGE_LAND: &[u16] = &[542, 543];
+pub const WORLD_CAR_LAND: &[u16] = &[542, 543];
+pub const WORLD_CHAIN_JANGLE: &[u16] = &[548, 549, 550, 551, 552];
+pub const WORLD_CHAIN_SNAP: &[u16] = &[553];
 pub const WORLD_DENIZEN_SHOT: &[u16] = &[34, 35];
 pub const WORLD_DIRT_BREAK: &[u16] = &[429, 430, 431, 432, 433];
-pub const WORLD_DOG_ALERT: &[u16] = &[581, 582, 583];
-pub const WORLD_DOG_DEATH: &[u16] = &[587];
-pub const WORLD_DOG_HOWL: &[u16] = &[598, 599];
-pub const WORLD_DOG_LEAP: &[u16] = &[588, 589, 590, 591];
-pub const WORLD_DOG_MUNCH: &[u16] = &[592, 593, 594, 595, 596, 597];
-pub const WORLD_DOG_PANIC: &[u16] = &[584, 585, 586];
+pub const WORLD_DOG_ALERT: &[u16] = &[582, 583, 584];
+pub const WORLD_DOG_DEATH: &[u16] = &[588];
+pub const WORLD_DOG_HOWL: &[u16] = &[599, 600];
+pub const WORLD_DOG_LEAP: &[u16] = &[589, 590, 591, 592];
+pub const WORLD_DOG_MUNCH: &[u16] = &[593, 594, 595, 596, 597, 598];
+pub const WORLD_DOG_PANIC: &[u16] = &[585, 586, 587];
 pub const WORLD_DOOR_BREAK: &[u16] = &[441, 442, 443, 444];
 pub const WORLD_DOOR_CLOSE: &[u16] = &[439, 440];
 pub const WORLD_DOOR_OPEN: &[u16] = &[436, 437, 438];
-pub const WORLD_DRILL: &[u16] = &[785];
-pub const WORLD_DRILL_STOP: &[u16] = &[786];
-pub const WORLD_DRILL_THROW: &[u16] = &[679];
-pub const WORLD_EGG_DEATH: &[u16] = &[80, 835, 78];
-pub const WORLD_EGG_DRIP: &[u16] = &[832, 833, 834];
-pub const WORLD_EGG_OPEN: &[u16] = &[829, 830, 831];
-pub const WORLD_EGG_PULSE: &[u16] = &[827, 828];
+pub const WORLD_DRILL: &[u16] = &[786];
+pub const WORLD_DRILL_STOP: &[u16] = &[787];
+pub const WORLD_DRILL_THROW: &[u16] = &[680];
+pub const WORLD_EGG_DEATH: &[u16] = &[80, 836, 78];
+pub const WORLD_EGG_DRIP: &[u16] = &[833, 834, 835];
+pub const WORLD_EGG_OPEN: &[u16] = &[830, 831, 832];
+pub const WORLD_EGG_PULSE: &[u16] = &[828, 829];
 pub const WORLD_EXPLOSION: &[u16] = &[409, 410, 411, 412];
-pub const WORLD_FIELD_DEATH: &[u16] = &[525];
-pub const WORLD_FIELD_HIT: &[u16] = &[522, 523, 524];
-pub const WORLD_FIELD_HUM: &[u16] = &[526];
-pub const WORLD_FIRE_SATAN_DEATH: &[u16] = &[505, 506, 507];
-pub const WORLD_FIRE_SATAN_GREET: &[u16] = &[515, 516, 517];
-pub const WORLD_FIRE_SATAN_JUMP: &[u16] = &[508, 509, 510, 511];
-pub const WORLD_FIRE_SATAN_LAND: &[u16] = &[512, 513, 514];
-pub const WORLD_FIRE_SATAN_LAUGH: &[u16] = &[518, 519, 520];
-pub const WORLD_FIRE_SATAN_SHOT: &[u16] = &[500, 501, 502, 503, 504];
+pub const WORLD_FIELD_DEATH: &[u16] = &[526];
+pub const WORLD_FIELD_HIT: &[u16] = &[523, 524, 525];
+pub const WORLD_FIELD_HUM: &[u16] = &[527];
+pub const WORLD_FIRE_SATAN_DEATH: &[u16] = &[506, 507, 508];
+pub const WORLD_FIRE_SATAN_GREET: &[u16] = &[516, 517, 518];
+pub const WORLD_FIRE_SATAN_JUMP: &[u16] = &[509, 510, 511, 512];
+pub const WORLD_FIRE_SATAN_LAND: &[u16] = &[513, 514, 515];
+pub const WORLD_FIRE_SATAN_LAUGH: &[u16] = &[519, 520, 521];
+pub const WORLD_FIRE_SATAN_SHOT: &[u16] = &[501, 502, 503, 504, 505];
 pub const WORLD_FLAG_FLAP: &[u16] = &[446];
 pub const WORLD_GIB_SPLAT: &[u16] = &[425, 426, 427, 428];
-pub const WORLD_GRENADE_BOUNCE: &[u16] = &[527, 528];
-pub const WORLD_GULL_FLAP: &[u16] = &[823, 824, 825, 826];
-pub const WORLD_GULL_SQUAWK: &[u16] = &[819, 820, 821, 822];
-pub const WORLD_HELL_BRUTE_ALERT: &[u16] = &[698, 699, 700, 701];
-pub const WORLD_HELL_BRUTE_DEATH: &[u16] = &[706, 707, 708, 709];
-pub const WORLD_HELL_BRUTE_PANIC: &[u16] = &[702, 703, 704, 705];
-pub const WORLD_HELL_DOG_ALERT: &[u16] = &[600, 601, 602, 603];
-pub const WORLD_HELL_DOG_BIRTH: &[u16] = &[627, 628];
-pub const WORLD_HELL_DOG_DEATH: &[u16] = &[611, 612, 613, 614, 615];
-pub const WORLD_HELL_DOG_JUMP: &[u16] = &[616, 617, 618, 619, 620, 621];
-pub const WORLD_HELL_DOG_MUNCH: &[u16] = &[622, 623, 624, 625, 626];
-pub const WORLD_HELL_DOG_PANIC: &[u16] = &[604, 605, 606, 607, 608, 609, 610];
-pub const WORLD_HELL_DOG_SPIT: &[u16] = &[629, 630, 631, 632, 633];
-pub const WORLD_HERO_TRUCK: &[u16] = &[941];
-pub const WORLD_HERO_TRUCK_STOP: &[u16] = &[942];
-pub const WORLD_HUGGER_ALERT: &[u16] = &[836, 837, 838, 839];
-pub const WORLD_HUGGER_DEATH: &[u16] = &[855, 856, 857, 858];
-pub const WORLD_HUGGER_DROP: &[u16] = &[849, 847, 848];
-pub const WORLD_HUGGER_GRAB: &[u16] = &[852, 853, 854];
-pub const WORLD_HUGGER_LEAP: &[u16] = &[847, 848, 849, 850, 851];
-pub const WORLD_HUGGER_PANIC: &[u16] = &[840, 841, 842];
-pub const WORLD_HUGGER_WINDUP: &[u16] = &[843, 844, 845, 846];
-pub const WORLD_IMPALE: &[u16] = &[553, 554, 555];
-pub const WORLD_LOST_SOUL_ALERT: &[u16] = &[710, 711, 712, 713];
-pub const WORLD_LOST_SOUL_CHARGE: &[u16] = &[720, 721, 722, 723];
-pub const WORLD_LOST_SOUL_DEATH: &[u16] = &[727, 728];
-pub const WORLD_LOST_SOUL_HIT: &[u16] = &[714, 715, 716, 717, 718, 719];
-pub const WORLD_LOST_SOUL_PANIC: &[u16] = &[724, 725, 726];
-pub const WORLD_MAGGOT_SQUISH: &[u16] = &[752, 753];
-pub const WORLD_MELT: &[u16] = &[759, 760, 761, 762, 763, 764, 765];
-pub const WORLD_MELTER_ALERT: &[u16] = &[868, 869, 870, 871, 872, 873, 874];
-pub const WORLD_MELTER_CURL: &[u16] = &[881, 882, 883, 884];
-pub const WORLD_MELTER_DEATH: &[u16] = &[908, 909, 910, 911, 912, 913];
-pub const WORLD_MELTER_HIT: &[u16] = &[900, 901, 902, 903, 904, 905, 906, 907];
-pub const WORLD_MELTER_PANIC: &[u16] = &[875, 876, 877, 878, 879, 880];
-pub const WORLD_MELTER_ROLL: &[u16] = &[885, 886, 887, 888, 889, 890, 891];
-pub const WORLD_MELTER_THUMP: &[u16] = &[892, 893, 894, 895, 896, 897, 898, 899];
+pub const WORLD_GRENADE_BOUNCE: &[u16] = &[528, 529];
+pub const WORLD_GULL_FLAP: &[u16] = &[824, 825, 826, 827];
+pub const WORLD_GULL_SQUAWK: &[u16] = &[820, 821, 822, 823];
+pub const WORLD_HELL_BRUTE_ALERT: &[u16] = &[699, 700, 701, 702];
+pub const WORLD_HELL_BRUTE_DEATH: &[u16] = &[707, 708, 709, 710];
+pub const WORLD_HELL_BRUTE_PANIC: &[u16] = &[703, 704, 705, 706];
+pub const WORLD_HELL_DOG_ALERT: &[u16] = &[601, 602, 603, 604];
+pub const WORLD_HELL_DOG_BIRTH: &[u16] = &[628, 629];
+pub const WORLD_HELL_DOG_DEATH: &[u16] = &[612, 613, 614, 615, 616];
+pub const WORLD_HELL_DOG_JUMP: &[u16] = &[617, 618, 619, 620, 621, 622];
+pub const WORLD_HELL_DOG_MUNCH: &[u16] = &[623, 624, 625, 626, 627];
+pub const WORLD_HELL_DOG_PANIC: &[u16] = &[605, 606, 607, 608, 609, 610, 611];
+pub const WORLD_HELL_DOG_SPIT: &[u16] = &[630, 631, 632, 633, 634];
+pub const WORLD_HERO_TRUCK: &[u16] = &[942];
+pub const WORLD_HERO_TRUCK_STOP: &[u16] = &[943];
+pub const WORLD_HUGGER_ALERT: &[u16] = &[837, 838, 839, 840];
+pub const WORLD_HUGGER_DEATH: &[u16] = &[856, 857, 858, 859];
+pub const WORLD_HUGGER_DROP: &[u16] = &[850, 848, 849];
+pub const WORLD_HUGGER_GRAB: &[u16] = &[853, 854, 855];
+pub const WORLD_HUGGER_LEAP: &[u16] = &[848, 849, 850, 851, 852];
+pub const WORLD_HUGGER_PANIC: &[u16] = &[841, 842, 843];
+pub const WORLD_HUGGER_WINDUP: &[u16] = &[844, 845, 846, 847];
+pub const WORLD_IMPALE: &[u16] = &[554, 555, 556];
+pub const WORLD_LOST_SOUL_ALERT: &[u16] = &[711, 712, 713, 714];
+pub const WORLD_LOST_SOUL_CHARGE: &[u16] = &[721, 722, 723, 724];
+pub const WORLD_LOST_SOUL_DEATH: &[u16] = &[728, 729];
+pub const WORLD_LOST_SOUL_HIT: &[u16] = &[715, 716, 717, 718, 719, 720];
+pub const WORLD_LOST_SOUL_PANIC: &[u16] = &[725, 726, 727];
+pub const WORLD_MAGGOT_SQUISH: &[u16] = &[753, 754];
+pub const WORLD_MELT: &[u16] = &[760, 761, 762, 763, 764, 765, 766];
+pub const WORLD_MELTER_ALERT: &[u16] = &[869, 870, 871, 872, 873, 874, 875];
+pub const WORLD_MELTER_CURL: &[u16] = &[882, 883, 884, 885];
+pub const WORLD_MELTER_DEATH: &[u16] = &[909, 910, 911, 912, 913, 914];
+pub const WORLD_MELTER_HIT: &[u16] = &[901, 902, 903, 904, 905, 906, 907, 908];
+pub const WORLD_MELTER_PANIC: &[u16] = &[876, 877, 878, 879, 880, 881];
+pub const WORLD_MELTER_ROLL: &[u16] = &[886, 887, 888, 889, 890, 891, 892];
+pub const WORLD_MELTER_THUMP: &[u16] = &[893, 894, 895, 896, 897, 898, 899, 900];
 pub const WORLD_MOOK_ALERT: &[u16] = &[419, 420, 421, 422, 423, 424];
 pub const WORLD_MOOK_DEATH: &[u16] = &[413, 414, 415, 416, 417, 418];
-pub const WORLD_MOOK_PANIC: &[u16] = &[529, 530, 531, 532];
-pub const WORLD_MUFFLED_SCREAM: &[u16] = &[859, 860, 861, 862, 863, 864, 865, 866, 867];
-pub const WORLD_NECK_SQUIRT: &[u16] = &[637, 638, 639, 640, 641, 642];
-pub const WORLD_PORTAL_CLOSE: &[u16] = &[678];
-pub const WORLD_PORTAL_OPEN: &[u16] = &[677];
-pub const WORLD_PORTAL_THROW: &[u16] = &[679];
-pub const WORLD_POT_BREAK: &[u16] = &[457, 458, 459];
-pub const WORLD_SATAN_ARM: &[u16] = &[492, 493];
-pub const WORLD_SATAN_CHANT: &[u16] = &[483, 484];
-pub const WORLD_SATAN_CHANT_END: &[u16] = &[481, 482];
-pub const WORLD_SATAN_CHANT_START: &[u16] = &[479, 480];
-pub const WORLD_SATAN_DEATH: &[u16] = &[469, 470, 471, 472];
-pub const WORLD_SATAN_DIZZY: &[u16] = &[482, 494, 495];
-pub const WORLD_SATAN_GREET: &[u16] = &[496, 497, 498];
-pub const WORLD_SATAN_JUMP: &[u16] = &[485, 486, 487, 488];
-pub const WORLD_SATAN_LAND: &[u16] = &[489, 490, 491];
-pub const WORLD_SATAN_LAUGH: &[u16] = &[466, 467, 468];
-pub const WORLD_SATAN_SHOT: &[u16] = &[473, 474, 475, 476, 477, 478];
-pub const WORLD_SATAN_SKULL: &[u16] = &[521];
+pub const WORLD_MOOK_DOOR_BLAST: &[u16] = &[447];
+pub const WORLD_MOOK_PANIC: &[u16] = &[530, 531, 532, 533];
+pub const WORLD_MUFFLED_SCREAM: &[u16] = &[860, 861, 862, 863, 864, 865, 866, 867, 868];
+pub const WORLD_NECK_SQUIRT: &[u16] = &[638, 639, 640, 641, 642, 643];
+pub const WORLD_PORTAL_CLOSE: &[u16] = &[679];
+pub const WORLD_PORTAL_OPEN: &[u16] = &[678];
+pub const WORLD_PORTAL_THROW: &[u16] = &[680];
+pub const WORLD_POT_BREAK: &[u16] = &[458, 459, 460];
+pub const WORLD_SATAN_ARM: &[u16] = &[493, 494];
+pub const WORLD_SATAN_CHANT: &[u16] = &[484, 485];
+pub const WORLD_SATAN_CHANT_END: &[u16] = &[482, 483];
+pub const WORLD_SATAN_CHANT_START: &[u16] = &[480, 481];
+pub const WORLD_SATAN_DEATH: &[u16] = &[470, 471, 472, 473];
+pub const WORLD_SATAN_DIZZY: &[u16] = &[483, 495, 496];
+pub const WORLD_SATAN_GREET: &[u16] = &[497, 498, 499];
+pub const WORLD_SATAN_JUMP: &[u16] = &[486, 487, 488, 489];
+pub const WORLD_SATAN_LAND: &[u16] = &[490, 491, 492];
+pub const WORLD_SATAN_LAUGH: &[u16] = &[467, 468, 469];
+pub const WORLD_SATAN_SHOT: &[u16] = &[474, 475, 476, 477, 478, 479];
+pub const WORLD_SATAN_SKULL: &[u16] = &[522];
 pub const WORLD_SATAN_STOMP: &[u16] = &[149, 150];
-pub const WORLD_SAW_BOUNCE: &[u16] = &[769, 770, 771, 772, 773, 464];
-pub const WORLD_SAW_BREAK: &[u16] = &[778];
-pub const WORLD_SAW_CUT: &[u16] = &[766];
-pub const WORLD_SAW_DETACH: &[u16] = &[768];
-pub const WORLD_SAW_GRIND: &[u16] = &[774, 775, 776, 777];
-pub const WORLD_SAW_HUM: &[u16] = &[779];
-pub const WORLD_SAW_LOOSE_CUT: &[u16] = &[767];
-pub const WORLD_SKINLESS_GRAB: &[u16] = &[536, 537, 538, 539];
-pub const WORLD_SKINLESS_MURMUR: &[u16] = &[537, 538, 540];
-pub const WORLD_SKULL_BREAK: &[u16] = &[455, 456];
-pub const WORLD_SLIME_SIZZLE: &[u16] = &[755, 756, 757, 758];
-pub const WORLD_STONE_BREAK: &[u16] = &[463, 464, 465];
+pub const WORLD_SAW_BOUNCE: &[u16] = &[770, 771, 772, 773, 774, 465];
+pub const WORLD_SAW_BREAK: &[u16] = &[779];
+pub const WORLD_SAW_CUT: &[u16] = &[767];
+pub const WORLD_SAW_DETACH: &[u16] = &[769];
+pub const WORLD_SAW_GRIND: &[u16] = &[775, 776, 777, 778];
+pub const WORLD_SAW_HUM: &[u16] = &[780];
+pub const WORLD_SAW_LOOSE_CUT: &[u16] = &[768];
+pub const WORLD_SKINLESS_GRAB: &[u16] = &[537, 538, 539, 540];
+pub const WORLD_SKINLESS_MURMUR: &[u16] = &[538, 539, 541];
+pub const WORLD_SKULL_BREAK: &[u16] = &[456, 457];
+pub const WORLD_SLIME_SIZZLE: &[u16] = &[756, 757, 758, 759];
+pub const WORLD_STONE_BREAK: &[u16] = &[464, 465, 466];
 pub const WORLD_SUPER_CHECKPOINT: &[u16] = &[445];
-pub const WORLD_TRUCK_ENGINE: &[u16] = &[780];
-pub const WORLD_TRUCK_STOP: &[u16] = &[781];
-pub const WORLD_TURRET_BREAK: &[u16] = &[778, 803, 804, 805, 806];
-pub const WORLD_TURRET_RISE: &[u16] = &[798];
-pub const WORLD_TURRET_SHOT: &[u16] = &[800, 801, 802];
-pub const WORLD_TURRET_STOP: &[u16] = &[799];
-pub const WORLD_UNDEAD_ALERT: &[u16] = &[556, 557, 558, 559, 560, 561];
-pub const WORLD_UNDEAD_DEATH: &[u16] = &[566, 567, 568, 569];
-pub const WORLD_UNDEAD_PANIC: &[u16] = &[562, 563, 564, 565];
-pub const WORLD_UNDEAD_RISE: &[u16] = &[575, 576, 577, 578, 579, 580];
-pub const WORLD_UNDEAD_WAKE: &[u16] = &[570, 571, 572, 573, 574];
-pub const WORLD_VILLAGER_ARMED: &[u16] = &[814];
-pub const WORLD_VILLAGER_DEATH: &[u16] = &[587];
-pub const WORLD_VILLAGER_PROMOTED: &[u16] = &[811, 812];
-pub const WORLD_VILLAGER_SHOT: &[u16] = &[807, 808, 809, 810];
+pub const WORLD_TRUCK_ENGINE: &[u16] = &[781];
+pub const WORLD_TRUCK_STOP: &[u16] = &[782];
+pub const WORLD_TURRET_BREAK: &[u16] = &[779, 804, 805, 806, 807];
+pub const WORLD_TURRET_RISE: &[u16] = &[799];
+pub const WORLD_TURRET_SHOT: &[u16] = &[801, 802, 803];
+pub const WORLD_TURRET_STOP: &[u16] = &[800];
+pub const WORLD_UNDEAD_ALERT: &[u16] = &[557, 558, 559, 560, 561, 562];
+pub const WORLD_UNDEAD_DEATH: &[u16] = &[567, 568, 569, 570];
+pub const WORLD_UNDEAD_PANIC: &[u16] = &[563, 564, 565, 566];
+pub const WORLD_UNDEAD_RISE: &[u16] = &[576, 577, 578, 579, 580, 581];
+pub const WORLD_UNDEAD_WAKE: &[u16] = &[571, 572, 573, 574, 575];
+pub const WORLD_VILLAGER_ARMED: &[u16] = &[815];
+pub const WORLD_VILLAGER_DEATH: &[u16] = &[588];
+pub const WORLD_VILLAGER_PROMOTED: &[u16] = &[812, 813];
+pub const WORLD_VILLAGER_SHOT: &[u16] = &[808, 809, 810, 811];
 pub const WORLD_VILLAGER_UPGRADED_SHOT: &[u16] = &[0, 1, 2, 3];
-pub const WORLD_VILLAGER_USED: &[u16] = &[813];
-pub const WORLD_VOMIT_SPLAT: &[u16] = &[754, 745, 744, 743];
-pub const WORLD_WARLOCK_ALERT: &[u16] = &[660, 661, 662];
-pub const WORLD_WARLOCK_DEATH: &[u16] = &[668, 669, 670, 671, 672];
-pub const WORLD_WARLOCK_PANIC: &[u16] = &[663, 664, 665, 666, 667];
-pub const WORLD_WARLOCK_SPELL: &[u16] = &[673, 674, 675, 676];
+pub const WORLD_VILLAGER_USED: &[u16] = &[814];
+pub const WORLD_VOMIT_SPLAT: &[u16] = &[755, 746, 745, 744];
+pub const WORLD_WARLOCK_ALERT: &[u16] = &[661, 662, 663];
+pub const WORLD_WARLOCK_DEATH: &[u16] = &[669, 670, 671, 672, 673];
+pub const WORLD_WARLOCK_PANIC: &[u16] = &[664, 665, 666, 667, 668];
+pub const WORLD_WARLOCK_SPELL: &[u16] = &[674, 675, 676, 677];
 pub const WORLD_WOOD_BREAK: &[u16] = &[434, 435];
-pub const WORLD_WORM_CRACK: &[u16] = &[743, 744, 745, 634, 635, 746, 747];
-pub const WORLD_WORM_DEATH: &[u16] = &[748, 749, 750, 751];
-pub const WORLD_WORM_GREET: &[u16] = &[730];
-pub const WORLD_WORM_PANIC: &[u16] = &[731];
-pub const WORLD_WORM_RISE: &[u16] = &[729];
-pub const WORLD_WORM_SPIT: &[u16] = &[732, 733, 734, 735];
-pub const WORLD_WORM_VOMIT: &[u16] = &[736, 737, 738, 739, 740];
-pub const WORLD_WORM_VOMIT_ROAR: &[u16] = &[741, 742];
+pub const WORLD_WORM_CRACK: &[u16] = &[744, 745, 746, 635, 636, 747, 748];
+pub const WORLD_WORM_DEATH: &[u16] = &[749, 750, 751, 752];
+pub const WORLD_WORM_GREET: &[u16] = &[731];
+pub const WORLD_WORM_PANIC: &[u16] = &[732];
+pub const WORLD_WORM_RISE: &[u16] = &[730];
+pub const WORLD_WORM_SPIT: &[u16] = &[733, 734, 735, 736];
+pub const WORLD_WORM_VOMIT: &[u16] = &[737, 738, 739, 740, 741];
+pub const WORLD_WORM_VOMIT_ROAR: &[u16] = &[742, 743];

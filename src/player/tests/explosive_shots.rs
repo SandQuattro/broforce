@@ -17,13 +17,6 @@ pub(super) fn target(app: &mut App, name: &str) -> Entity {
         Transform::from_translation(AT.extend(0.0)),
     ));
     match name {
-        "mook door" => e.insert(MookDoorEntity {
-            hp: 20,
-            destroyed: false,
-            spawned: 0,
-            max_mooks: 0,
-            timer: 9.0,
-        }),
         "mine" => e.insert(LandMine {
             detonating: false,
             exploded: false,
@@ -143,7 +136,7 @@ fn range(name: &str) -> (App, Entity) {
         Update,
         (
             update_hitstop,
-            update_hazards_and_doors,
+            update_land_mines,
             update_vehicles_and_bosses,
             update_tanks_and_ziplines,
             update_elevators_alarms_and_turrets,
@@ -193,7 +186,6 @@ fn blasts(name: &str, radius: f32) -> Vec<Explosion> {
 #[test]
 fn an_explosive_shot_explodes_on_everything_that_stops_it() {
     for name in [
-        "mook door",
         "mine",
         "truck",
         "terrorcopter",
@@ -242,6 +234,4 @@ fn a_blast_outlasts_the_freeze_that_it_causes() {
         };
         assert_eq!(hp, 70, "{name}");
     }
-    let (app, door) = blast("mook door");
-    assert!(app.world().get::<MookDoorEntity>(door).unwrap().destroyed);
 }

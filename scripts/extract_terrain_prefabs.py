@@ -347,11 +347,10 @@ for fld in BG_FIELDS:
 extract_bg_set("EARTH_BG", tt["blockPrefabEarthBehind"], field="backgroundPrefabs")
 extract_bg_set("BRICK_BEHIND_BG", tt["blockPrefabBrickBehind"], field="backgroundPrefabs")
 
-# Ladder top prefabs (Map.PlaceGround gt16 selects these next to floors).
+# Ladder top prefabs (Map.PlaceGround): `ladderPrefabTopLeft` and `TopRight` show
+# the same picture as `TopMiddle`.
 for label, field in (
     ("LADDER_TOP_MIDDLE", "ladderPrefabTopMiddle"),
-    ("LADDER_TOP_LEFT", "ladderPrefabTopLeft"),
-    ("LADDER_TOP_RIGHT", "ladderPrefabTopRight"),
     ("LADDER_TOP_ALONE", "ladderPrefabTopAlone"),
 ):
     obj = R.resolve(th, tt[field])
