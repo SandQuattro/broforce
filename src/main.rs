@@ -195,7 +195,7 @@ use terrain::{
 use triggers::{
     LevelCue, TriggerRuntime, apply_time_scale, hold_players_still, update_triggers, walk_hero,
 };
-use trucks::drive_trucks;
+use trucks::{drive_trucks, ride_trucks};
 use undead::{animate_rising, raise_undead};
 use undead_bomber::{burn_fuses, leap_undead_bombers};
 use vehicles::sound_engines;
@@ -349,7 +349,7 @@ fn main() {
                         (update_land_mines, send_mooks_out, walk_out).chain(),
                         (
                             update_vehicles_and_bosses,
-                            drive_trucks,
+                            (drive_trucks, ride_trucks).chain(),
                             (strike_motorbikes, ride_motorbikes).chain(),
                             (strike_drill_carriers, run_drill_carriers).chain(),
                             (

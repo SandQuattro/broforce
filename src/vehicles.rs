@@ -5,10 +5,14 @@ use bevy::prelude::*;
 
 use crate::audio::{Sfx, SoundBank, emit_sfx};
 use crate::doodads::{DoodadSprites, Mook, MookExtra, unit_in_reach};
+use crate::drill_carrier::ground_below;
 use crate::flame_worm::strike_all;
-use crate::parallax::ParallaxCamera;
+use crate::hanging::cell_of;
+use crate::parallax::{ParallaxCamera, TILE};
+use crate::player::bros::damage_single_cell;
 use crate::player::{EnemyExplosion, PlayerFeedback};
 use crate::save::GameSettings;
+use crate::terrain::TerrainGrid;
 use crate::triggers::view_half;
 use crate::vfx::{VfxEvent, emit_vfx};
 
@@ -20,6 +24,14 @@ const BLOW_PAUSE: f32 = 0.096;
 /// `MakeEffectsDeath`.
 const BLAST_DAMAGE: i32 = 12;
 const BLAST_REACH: Vec2 = Vec2::new(48.0, 32.0);
+
+/// The rays of `GetGroundHeight`.
+const RAY_HEIGHT: f32 = 6.0;
+const RAY_LENGTH: f32 = 64.0;
+/// The ground bears a vehicle when it is less than this below it.
+const SLACK: f32 = 9.0;
+const NO_GROUND: f32 = -200.0;
+const PRESS_DAMAGE: i32 = 5;
 
 /// `DoIdleThink`: it waits before and after every look around.
 const FIRST_LOOK: f32 = 0.4;
@@ -79,6 +91,44 @@ pub fn blow_up(
     };
     emit_vfx(&mut fb.vfx, blast);
     emit_sfx(&mut fb.sfx, Sfx::Explosion);
+}
+
+/// Where the rays of `GetGroundHeight` meet the ground below a truck.
+pub struct Footing<const N: usize> {
+    cols: [i32; N],
+    pub tops: [Option<f32>; N],
+    /// `groundHeight`.
+    pub ground: f32,
+    /// The rays whose ground bears the truck.
+    pub bears: [bool; N],
+}
+
+impl<const N: usize> Footing<N> {
+    pub fn feel(grid: &TerrainGrid, feet: Vec2, rays: [f32; N]) -> Self {
+        let tops = rays.map(|side| {
+            let from = feet + Vec2::new(side, RAY_HEIGHT);
+            ground_below(grid, from, RAY_LENGTH)
+        });
+        let highest = tops.iter().flatten().copied().reduce(f32::max);
+        Self {
+            cols: rays.map(|side| cell_of(feet.x + side)),
+            tops,
+            ground: highest.unwrap_or(NO_GROUND),
+            bears: tops.map(|top| top.is_some_and(|top| top > feet.y - SLACK)),
+        }
+    }
+
+    /// `DamageGroundBelow`.
+    pub fn press(&self, pressed: [bool; N], grid: &mut TerrainGrid, fb: &mut PlayerFeedback) {
+        for i in 0..N {
+            let Some(top) = self.tops[i].filter(|_| pressed[i]) else {
+                continue;
+            };
+            let (col, row) = (self.cols[i], cell_of(top - 1.0));
+            let block = Vec2::new(col as f32, row as f32) * TILE;
+            damage_single_cell(grid, fb, col as usize, row as usize, block, PRESS_DAMAGE);
+        }
+    }
 }
 
 /// Whether a place is in the picture or at most `margin` away from it.

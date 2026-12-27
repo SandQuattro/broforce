@@ -3,10 +3,10 @@
 use super::trucks::empty_road;
 use super::*;
 use crate::doodads::{DoodadSprites, Mook, MookKind, spawn_mook_entity, update_enemy_bullets};
-use crate::hero_truck::{HeroTruck, drive_hero_truck, spawn_hero_truck};
+use crate::hero_truck::{HeroTruck, drive_hero_truck, spawn_hero_truck, truck_platforms};
 use crate::intro::update_intro;
 use crate::level::parse_level;
-use crate::terrain::OneWayPlatforms;
+use crate::terrain::{OneWayPlatform, OneWayPlatforms};
 
 /// Where the truck stops, and the top of the earth.
 const STOP: f32 = 80.0;
@@ -42,7 +42,7 @@ fn earth() -> (App, Entity) {
     (app, truck)
 }
 
-fn fill(
+pub(super) fn fill(
     app: &mut App,
     cols: std::ops::Range<usize>,
     rows: impl IntoIterator<Item = usize>,
@@ -56,7 +56,7 @@ fn fill(
     app.insert_resource(health);
 }
 
-fn soldier(app: &mut App, at: Vec2) -> Entity {
+pub(super) fn soldier(app: &mut App, at: Vec2) -> Entity {
     let sprites = DoodadSprites::default();
     let world = app.world_mut();
     let kind = MookKind::Regular;
@@ -65,7 +65,7 @@ fn soldier(app: &mut App, at: Vec2) -> Entity {
     mook
 }
 
-fn is_alive(app: &App, mook: Entity) -> bool {
+pub(super) fn is_alive(app: &App, mook: Entity) -> bool {
     app.world().get::<Mook>(mook).is_some_and(|mook| mook.alive)
 }
 
@@ -190,4 +190,22 @@ fn a_truck_that_falls_out_of_the_level_lets_the_hero_out() {
     wait(&mut app, 2.0);
     assert!(feet(&app, truck).x < STOP);
     assert!(!is_inside(&mut app));
+}
+
+#[test]
+fn the_truck_leaves_the_platforms_of_others_alone() {
+    let (mut app, truck) = earth();
+    let other = OneWayPlatform {
+        min_x: 400.0,
+        max_x: 440.0,
+        top: 90.0,
+    };
+    wait(&mut app, 0.1);
+    app.world_mut().resource_mut::<OneWayPlatforms>().0 = vec![other];
+    wait(&mut app, 1.5);
+    let mut expected = vec![other];
+    expected.extend(truck_platforms(feet(&app, truck)));
+    let platforms = &app.world().resource::<OneWayPlatforms>().0;
+    assert_eq!(platforms.len(), 4, "{platforms:?}");
+    assert!(expected.iter().all(|platform| platforms.contains(platform)));
 }

@@ -7,16 +7,14 @@ use bevy::prelude::*;
 use crate::assets::bro_audio;
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{DoodadSprites, HeroPlace, Mook, MookExtra, unit_in_reach};
-use crate::drill_carrier::ground_below;
 use crate::flame_worm::{enemy_step, strike_all};
-use crate::hanging::cell_of;
 use crate::level::CampaignState;
-use crate::parallax::{ParallaxCamera, TILE};
-use crate::player::bros::{damage_ground_range, damage_single_cell};
+use crate::parallax::ParallaxCamera;
+use crate::player::bros::damage_ground_range;
 use crate::player::{EnemyExplosion, Player, PlayerFeedback};
 use crate::save::CampaignProgress;
 use crate::terrain::{OneWayPlatform, OneWayPlatforms, TerrainGrid, Z_FOREGROUND_DOODADS};
-use crate::vehicles::{Engine, is_near};
+use crate::vehicles::{Engine, Footing, is_near};
 
 /// `Truck` renders at Unity z 15, in front of trees (45) and bushes (43.5).
 /// Decor sprites add a per-sprite z step that grows with the level size, so the
@@ -51,13 +49,6 @@ const DIG_RANGE: f32 = 24.0;
 
 /// `GetGroundHeight`: the rays, from the left one to the right one.
 const RAYS: [f32; 5] = [-32.0, -16.0, 0.0, 16.0, 32.0];
-const RAY_HEIGHT: f32 = 6.0;
-const RAY_LENGTH: f32 = 64.0;
-/// The ground bears the truck when it is less than this below it.
-const SLACK: f32 = 9.0;
-const NO_GROUND: f32 = -200.0;
-/// `DamageGroundBelow`.
-const PRESS_DAMAGE: i32 = 5;
 
 /// `RunFalling`.
 const SHAKE_TIME: f32 = 0.3;
@@ -103,7 +94,7 @@ enum Fall {
 
 pub fn spawn_hero_truck(commands: &mut Commands, image: Handle<Image>, stop: Vec2) -> Entity {
     let feet = Vec2::new(START, stop.y);
-    commands.insert_resource(OneWayPlatforms(truck_platforms(feet).to_vec()));
+    commands.insert_resource(OneWayPlatforms::default());
     let sprite = Sprite {
         image,
         rect: Some(frame_rect(0, 0)),
@@ -154,13 +145,9 @@ impl HeroTruck {
     /// `GetGroundHeight` and `DamageGroundBelow`: what bears the truck breaks
     /// when it does not stand on both of its halves.
     fn feel_ground(&mut self, grid: &mut TerrainGrid, fb: &mut PlayerFeedback) {
-        let tops = RAYS.map(|side| {
-            let from = self.feet + Vec2::new(side, RAY_HEIGHT);
-            ground_below(grid, from, RAY_LENGTH)
-        });
-        let highest = tops.iter().flatten().copied().reduce(f32::max);
-        self.ground = highest.unwrap_or(NO_GROUND);
-        let bears = tops.map(|top| top.is_some_and(|top| top > self.feet.y - SLACK));
+        let footing = Footing::feel(grid, self.feet, RAYS);
+        let (tops, bears) = (footing.tops, footing.bears);
+        self.ground = footing.ground;
         let [left, mid_left, _, mid_right, right] = bears;
         if (left || mid_left) && (right || mid_right) && (mid_left || mid_right) {
             return;
@@ -175,15 +162,7 @@ impl HeroTruck {
             mid_right && tops[4].is_some(),
             right,
         ];
-        for i in 0..RAYS.len() {
-            let Some(top) = tops[i].filter(|_| pressed[i]) else {
-                continue;
-            };
-            let (col, row) = (cell_of(self.feet.x + RAYS[i]), cell_of(top - 1.0));
-            let block = Vec2::new(col as f32, row as f32) * TILE;
-            let (col, row) = (col as usize, row as usize);
-            damage_single_cell(grid, fb, col, row, block, PRESS_DAMAGE);
-        }
+        footing.press(pressed, grid, fb);
     }
 
     /// `RunFalling`.
