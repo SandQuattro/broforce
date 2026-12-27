@@ -21,7 +21,7 @@ pub(super) fn arena(name: &str) -> (App, Entity) {
     )
         .chain();
     let late = (
-        update_elevators_alarms_and_turrets,
+        update_elevators_and_turrets,
         update_pilotable_mechs,
         update_sandworm_and_mammoth_bosses,
         update_final_bosses,
@@ -43,7 +43,6 @@ pub(super) fn hp(app: &App, target: Entity) -> i32 {
     None.or(e.get::<MookTruck>().map(|t| t.hp))
         .or(e.get::<Terrorcopter>().map(|t| t.hp))
         .or(e.get::<MookTank>().map(|t| t.hp))
-        .or(e.get::<AlarmEntity>().map(|t| t.hp))
         .or(e.get::<WallOfGunsTurret>().map(|t| t.hp))
         .or(e.get::<MookMech>().map(|t| t.hp))
         .or(e.get::<AlienSandwormBoss>().map(|t| t.hp))
@@ -64,7 +63,6 @@ fn a_strike_hurts_every_machine_and_boss_once() {
         ("truck", 33.0),
         ("terrorcopter", 36.0),
         ("tank", 30.0),
-        ("alarm", 18.0),
         ("turret", 28.0),
         ("mech", 20.0),
         ("sandworm", 36.0),

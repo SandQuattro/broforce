@@ -514,6 +514,13 @@ EXTRA_BANKS: dict[str, list[str]] = {
     "WORLD_MELTER_THUMP": [f"Melter Highpitch Thump{i}" for i in (2, 3, 4, 5, 6, 9, 11, 14)],
     "WORLD_MELTER_HIT": [f"Melter Highpitch Get Hit{i}" for i in (1, 2, 3, 4, 5, 7, 8, 10)],
     "WORLD_MELTER_DEATH": [f"Melter Highpitch Death{i}" for i in (5, 9, 3, 12, 13, 11)],
+    # `ScoutMook`: `specialSounds`. `AlarmSystem`: `greeting`. `SwitchAlarm`: `soundEffect`.
+    "WORLD_SCOUT_CRY": [
+        f"Normal Mook Alerted{i}"
+        for i in ("10", "22", "12", "19_Aah", "14_Short", "9", "15_Short", "19_Aah", "19_Aah")
+    ],
+    "WORLD_SIREN": ["Siren2 Med V2 Low", "Siren2 Med V3 Low"],
+    "WORLD_ALARM_SWITCH": ["Menu_Click13"],
     "SIG_NEURALISER": ["Neuraliser"],
     "SIG_HOLO_ACTIVATE": ["BF_Snake_Holo_Activate"],
     "SIG_HOLO_TELEPORT": ["BF_Snake_Holo_Teleport"],

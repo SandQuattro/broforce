@@ -14,6 +14,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::acid::{self, Acid, AcidSprites};
+use crate::alarms::{Guard, Thought};
 use crate::assets::HudSprites;
 use crate::assets::decor_prefabs::TOWER_FLAG;
 use crate::assets::{L1TerrainSprites, read_rgba_file, rgba_to_image};
@@ -49,6 +50,7 @@ use crate::player::{
     PlayerLives, SPRITE_OFFSET_Y, Z_PLAYER, end_shot, knife_gap, next_bro_def, reset_to_spawn,
     ring_at_wall,
 };
+use crate::scout::{Led, Scout, enlist};
 use crate::spikes::Impaled;
 use crate::terrain::{
     TerrainGrid, collides_solid_centered, move_and_collide, standing_on_solid,
@@ -115,6 +117,10 @@ pub struct DoodadSprites {
     pub mook_dog: Handle<Image>,
     pub mook_shield: Handle<Image>,
     pub mook_scout: Handle<Image>,
+    /// Without his binoculars.
+    pub mook_scout_disarmed: Handle<Image>,
+    pub rambro_face: Handle<Image>,
+    pub alarm_bubble: Handle<Image>,
     pub mook_grenadier: Handle<Image>,
     pub mook_bazooka: Handle<Image>,
     pub mook_bazooka_gun: Handle<Image>,
@@ -221,6 +227,7 @@ impl DoodadSprites {
             MookKind::Regular | MookKind::RiotShield => &self.mook_body,
             MookKind::Suicide => &self.mook_suicide,
             MookKind::BigGuy => &self.mook_big,
+            MookKind::Scout if who.disarmed => &self.mook_scout_disarmed,
             MookKind::Scout => &self.mook_scout,
             MookKind::Dog => &self.mook_dog,
             MookKind::Grenadier => &self.mook_grenadier,
@@ -344,6 +351,9 @@ impl DoodadSprites {
             mook_dog,
             mook_shield: load("props/mook_shield.rgba", images),
             mook_scout: load("props/mook_scout.rgba", images),
+            mook_scout_disarmed: load("props/mook_scout_disarmed.rgba", images),
+            rambro_face: load("props/rambro_face.rgba", images),
+            alarm_bubble: load("biomes/interactive/alarm_bubble.rgba", images),
             mook_grenadier: load("props/mook_grenadier.rgba", images),
             mook_bazooka: load("props/mook_bazooka.rgba", images),
             mook_bazooka_gun: load("props/mook_bazooka_gun.rgba", images),
@@ -467,7 +477,8 @@ pub enum MookKind {
     /// `MookBigGuy` (`variation = 3`): 25 HP heavy minigun bruiser (`36x32` sheet,
     /// `0.07 s` rapid `400 px/s` minigun streams, heavy knockback resistance).
     BigGuy,
-    /// `MookScout` (`variation = 4`): 3 HP fast hunter (`260 px` sightline).
+    /// `ScoutMook` (`variation = 4`): 3 HP, does not shoot but raises the alarm
+    /// ([`crate::scout`]).
     Scout,
     /// `MookDog` (`variation = 5`): 1 HP fast attack dog (`DogAI` leaping
     /// bite lunge). He eats corpses ([`crate::dogs`]).
@@ -597,7 +608,10 @@ impl MookKind {
 
     /// `MookRiotShield.FireWeapon` and `SkinnedMook.UseFire` are empty.
     fn shoots(self) -> bool {
-        !matches!(self, Self::RiotShield | Self::Skinless | Self::AlienMelter)
+        !matches!(
+            self,
+            Self::RiotShield | Self::Skinless | Self::AlienMelter | Self::Scout
+        )
     }
 
     /// Running speed in px/s: calm, alerted, and frightened or burning
@@ -614,7 +628,8 @@ impl MookKind {
             Self::BigGuy | Self::HellBigGuy => (40.0, 40.0, 40.0),
             Self::HellBoomer | Self::SoulCatcher => (20.0, 20.0, 20.0),
             Self::LostSoul => (25.0, 25.0, 25.0),
-            Self::Scout => (80.0, 100.0, 80.0),
+            // [`Led::gait`] tells how fast he is after an alert.
+            Self::Scout => (80.0, 80.0, 80.0),
             Self::Suicide | Self::UndeadBomber | Self::Skinless => (90.0, 140.0, 90.0),
             Self::Dog | Self::MegaDog | Self::HellDog => (100.0, 155.0, 70.0),
             Self::AlienFaceHugger => (90.0, 135.0, 63.0),
@@ -1128,6 +1143,9 @@ pub struct MookExtra {
     /// Frames since the alert in which a trooper brings the weapon down:
     /// 0 upright, 1 to 6 on the way, 7 level (`MookTrooper.gunAlertFrames`).
     pub gun_lowering: i32,
+    pub guard: Option<Guard>,
+    /// A scout has thrown his binoculars away.
+    pub disarmed: bool,
     /// Only for an `AlienBrute`.
     pub brute: BruteHunt,
     /// How long he runs on without his head (`decapitationCounter`).
@@ -1993,6 +2011,9 @@ pub fn spawn_mook_with_vel(
     ));
     if matches!(kind, MookKind::Dog | MookKind::HellDog) {
         commands.entity(body).insert(CorpseEater::default());
+    }
+    if kind == MookKind::Scout {
+        enlist(commands, sprites, body, at.translation);
     }
     if kind == MookKind::HellBigGuy {
         commands.entity(body).insert(Brute::new(kind.health()));
@@ -3481,6 +3502,8 @@ pub fn update_mooks(
             &mut Transform,
             &mut Sprite,
             &mut Idle,
+            Option<&mut Led>,
+            Option<&mut Scout>,
         ),
         (
             With<Mook>,
@@ -3560,7 +3583,7 @@ pub fn update_mooks(
         .as_ref()
         .is_some_and(|b| b.double_bro_seven.forget_mooks_pending);
     if forget_player {
-        for (_, mut mook, mut extra, ..) in &mut mook_q {
+        for (_, mut mook, mut extra, _, _, _, _, scout) in &mut mook_q {
             if !mook.alive {
                 continue;
             }
@@ -3568,6 +3591,10 @@ pub fn update_mooks(
             if let Some(ex) = extra.as_deref_mut() {
                 ex.attracted = false;
                 ex.suicide_armed = false;
+                ex.guard = None;
+            }
+            if let Some(mut scout) = scout {
+                scout.forget();
             }
         }
     }
@@ -3624,7 +3651,7 @@ pub fn update_mooks(
         .map(|(e, _, _, tf, ..)| (e, tf.translation.truncate()))
         .collect();
 
-    for (entity, mut mook, mut extra, mut tf, mut sprite, mut idle) in &mut mook_q {
+    for (entity, mut mook, mut extra, mut tf, mut sprite, mut idle, mut led, scout) in &mut mook_q {
         if !mook.alive {
             continue;
         }
@@ -3766,15 +3793,17 @@ pub fn update_mooks(
         // Hologram decoys and the hero are equally valid alert targets when
         // within range and unobstructed by solid terrain (superseded by turkey lure).
         let sight_x = match kind_init {
-            MookKind::Scout => 270.0,
-            MookKind::AlienBrute => 300.0,
+            MookKind::Scout | MookKind::AlienBrute => 300.0,
             MookKind::AlienMelter => 240.0,
             _ => 180.0,
         };
-        // `sightRangeY` of the brute, who sees only what is in front of him.
+        // `sightRangeY` of the scout and the brute, who see only what is in front
+        // of them.
         let facing = mook.facing;
         let notices = |d: Vec2| match kind_init {
-            MookKind::AlienBrute => (d.y - 10.0).abs() <= 20.0 && d.x * facing > -5.0,
+            MookKind::Scout | MookKind::AlienBrute => {
+                (d.y - 10.0).abs() <= 20.0 && d.x * facing > -5.0
+            }
             MookKind::AlienMelter => d.y.abs() <= 32.0,
             // [`crate::warlock::cast_spells`], [`boomer::vomit_at_hero`] and
             // [`crate::hell_brute::raise_flames`] look for the hero.
@@ -3807,12 +3836,43 @@ pub fn update_mooks(
                         .unwrap_or(std::cmp::Ordering::Equal)
                 })
         };
+        let target = match (scout, target) {
+            (Some(mut scout), Some(hero)) => {
+                // `PolymorphicAI.LookForPlayer`.
+                if view.is_none_or(|view| is_near(view, pos, Vec2::splat(-8.0))) {
+                    scout.alert(hero, Some(hero));
+                }
+                None
+            }
+            (_, target) => target,
+        };
         let (alert, dx) = match target {
             Some(p) => (true, p.x - pos.x),
             None => (false, 0.0),
         };
         let kind = extra.as_deref().map(|e| e.kind).unwrap_or_default();
         let on_chute = extra.as_deref().is_some_and(|e| e.parachute.is_some());
+        let mut fires_blindly = false;
+        if let Some(ex) = extra.as_deref_mut()
+            && let Some(guard) = &mut ex.guard
+        {
+            if panicking || burning || dancing || attracted_turkey.is_some() {
+                ex.guard = None;
+            } else if alert {
+                guard.see_hero(dx.signum());
+            } else if !stunned {
+                let chances = [0.0, 1.7].map(|salt| chance(time.elapsed_secs() + pos.x + salt));
+                match guard.think(kind, chances, dt) {
+                    Some(Thought::Fire) => fires_blindly = true,
+                    Some(Thought::CalmDown) => ex.guard = None,
+                    None => {}
+                }
+            }
+        }
+        let guard = extra.as_deref().and_then(|ex| ex.guard);
+        let led_by = led.as_deref_mut().and_then(|led| led.keys.take());
+        let led_by = led_by.filter(|_| !on_chute);
+        let mut keys = None;
         let mut dir: f32 = 0.0;
         let mut detonate_suicide = false;
         let mut charging_suicide = false;
@@ -4035,11 +4095,6 @@ pub fn update_mooks(
             } else if kind == MookKind::Skinless {
                 // `SkinlessMookAI.DoAlertedThink`: never stands still.
                 dir = mook.facing;
-            } else if kind == MookKind::Scout {
-                // `ScoutMook`: agile hunter keeping mid-range distance.
-                if dx.abs() > 110.0 {
-                    dir = mook.facing;
-                }
             } else if kind.is_hoverer() {
                 // `MookJetpack` / `AlienMosquito`: hovers above ground tracking horizontally.
                 if dx.abs() > 72.0 {
@@ -4048,6 +4103,11 @@ pub fn update_mooks(
             } else if dx.abs() > 64.0 {
                 dir = mook.facing;
             }
+        } else if let Some(guard) = guard {
+            mook.facing = guard.side;
+        } else if let Some(led_by) = led_by {
+            dir = led_by.side();
+            keys = Some(led_by);
         } else {
             if let Some(ex) = extra.as_deref_mut() {
                 ex.attracted = false;
@@ -4113,8 +4173,13 @@ pub fn update_mooks(
         // - Alerted gun Mooks halt cleanly at the edge and shoot (no creeping).
         // - Calmly patrolling Mooks stop at the edge.
         // - A hunting brute walks and charges on over any edge.
-        let ignore_ledges =
-            charging_suicide || panicking || burning || attracted_turkey.is_some() || hunting;
+        // - Whoever has a way to go jumps, climbs, and drops as it demands.
+        let ignore_ledges = charging_suicide
+            || panicking
+            || burning
+            || attracted_turkey.is_some()
+            || hunting
+            || keys.is_some();
         if !ignore_ledges && dir != 0.0 && mook.grounded {
             let lead_x = pos.x + dir * (MOOK_HALF.x + 2.0);
             let lead_col = ((lead_x + TILE * 0.5) / TILE).floor() as i32;
@@ -4131,136 +4196,149 @@ pub fn update_mooks(
             }
         }
 
-        // Gravity (gentle -48 px/s while parachuting; hover thrust for Jetpack / Mosquito).
-        if kind.is_hoverer() && !stunned && !burning {
-            let target_y = extra
-                .as_deref()
-                .map(|e| e.jetpack_y)
-                .filter(|&y| y > 0.0)
-                .unwrap_or(pos.y + 40.0);
-            let bob = (time.elapsed_secs() * 4.0 + pos.x * 0.05).sin() * 6.0;
-            mook.vel.y = ((target_y + bob - pos.y) * 5.0).clamp(-90.0, 110.0);
-            if kind == MookKind::Jetpack
-                && let Some(ex) = extra.as_deref_mut()
-            {
-                ex.jetpack_vfx -= dt;
-                if ex.jetpack_vfx <= 0.0 {
-                    ex.jetpack_vfx = 0.09;
-                    emit_vfx(
-                        &mut vfx,
-                        VfxEvent::FlamePuff {
-                            pos: pos + Vec2::new(-mook.facing * 4.0, 4.0),
-                        },
-                    );
-                }
-            }
-        } else if on_chute {
-            mook.vel.y = (mook.vel.y - MOOK_GRAVITY * 0.25 * dt).max(-48.0);
-        } else {
-            mook.vel.y = (mook.vel.y - MOOK_GRAVITY * dt).max(MOOK_MAX_FALL);
-        }
-        let (calm, alerted, scared) = kind.run_speeds();
-        let mut speed = if panicking || burning {
-            scared
-        } else if alert || charging_suicide {
-            alerted
-        } else {
-            calm
-        };
-        if on_chute {
-            // `Mook.AddSpeedLeft`.
-            speed *= 0.4;
-        }
         // `MookHellBoomer.AddSpeedLeft`.
         let lifts_weight = kind.is_boomer() && matches!(mook.frame.rem_euclid(8), 5 | 6);
-        if lifts_weight {
-            speed *= 0.3;
-        }
-        mook.vel.x = if kind == MookKind::AlienBrute
-            && let Some(ex) = extra.as_deref_mut()
-        {
-            ex.brute.pace(&mook, dir, speed, dt)
-        } else if !mook.grounded || mook.vel.x.abs() > speed && !kind.is_boomer() {
-            // In the air, in a pounce, or thrown by a blast.
-            let target_vx = dir * speed;
-            let accel = 260.0 * dt;
-            if mook.vel.x < target_vx {
-                (mook.vel.x + accel).min(target_vx)
-            } else {
-                (mook.vel.x - accel).max(target_vx)
-            }
-        } else if dir == 0.0 {
-            ground_friction(mook.vel.x, dt)
+        // `SkinnedMook.GetFootPoofColor`.
+        let bloody = kind == MookKind::Skinless;
+        let (moved, landed_with) = if let (Some(led), Some(keys)) = (led.as_deref_mut(), &keys) {
+            led.walk(&grid, &mut mook, pos, keys, dt)
         } else {
-            stride(mook.vel.x, dir, speed, dt)
-        };
-        let mut delta = mook.vel * dt;
-        let mut held = false;
-        if let Some(half_width) = kind.half_width().filter(|_| delta.x != 0.0) {
-            // `ConstrainToWalls`: the rays at `waistHeight` and below the head.
-            let side = delta.x.signum();
-            let reach = half_width + delta.x.abs();
-            for height in [10.0, 20.0] {
-                let from = pos + Vec2::new(0.0, height);
-                if let Some((col, _)) = wall_ahead(&grid, from, side, reach) {
-                    let face = col as f32 * TILE - side * TILE * 0.5;
-                    let free = (face - pos.x) * side - half_width;
-                    delta.x = side * free.clamp(0.0, delta.x.abs());
+            if let Some(led) = led.as_deref_mut() {
+                led.let_go();
+            }
+            // Gravity (gentle -48 px/s while parachuting; hover thrust for Jetpack / Mosquito).
+            if kind.is_hoverer() && !stunned && !burning {
+                let target_y = extra
+                    .as_deref()
+                    .map(|e| e.jetpack_y)
+                    .filter(|&y| y > 0.0)
+                    .unwrap_or(pos.y + 40.0);
+                let bob = (time.elapsed_secs() * 4.0 + pos.x * 0.05).sin() * 6.0;
+                mook.vel.y = ((target_y + bob - pos.y) * 5.0).clamp(-90.0, 110.0);
+                if kind == MookKind::Jetpack
+                    && let Some(ex) = extra.as_deref_mut()
+                {
+                    ex.jetpack_vfx -= dt;
+                    if ex.jetpack_vfx <= 0.0 {
+                        ex.jetpack_vfx = 0.09;
+                        emit_vfx(
+                            &mut vfx,
+                            VfxEvent::FlamePuff {
+                                pos: pos + Vec2::new(-mook.facing * 4.0, 4.0),
+                            },
+                        );
+                    }
+                }
+            } else if on_chute {
+                mook.vel.y = (mook.vel.y - MOOK_GRAVITY * 0.25 * dt).max(-48.0);
+            } else {
+                mook.vel.y = (mook.vel.y - MOOK_GRAVITY * dt).max(MOOK_MAX_FALL);
+            }
+            let (calm, alerted, scared) = kind.run_speeds();
+            let mut speed = if kind == MookKind::Scout
+                && let Some(led) = led.as_deref()
+            {
+                led.gait.speed
+            } else if panicking || burning {
+                scared
+            } else if alert || charging_suicide {
+                alerted
+            } else {
+                calm
+            };
+            if on_chute {
+                // `Mook.AddSpeedLeft`.
+                speed *= 0.4;
+            }
+            if lifts_weight {
+                speed *= 0.3;
+            }
+            mook.vel.x = if kind == MookKind::AlienBrute
+                && let Some(ex) = extra.as_deref_mut()
+            {
+                ex.brute.pace(&mook, dir, speed, dt)
+            } else if !mook.grounded || mook.vel.x.abs() > speed && !kind.is_boomer() {
+                // In the air, in a pounce, or thrown by a blast.
+                let target_vx = dir * speed;
+                let accel = 260.0 * dt;
+                if mook.vel.x < target_vx {
+                    (mook.vel.x + accel).min(target_vx)
+                } else {
+                    (mook.vel.x - accel).max(target_vx)
+                }
+            } else if dir == 0.0 {
+                ground_friction(mook.vel.x, dt)
+            } else {
+                stride(mook.vel.x, dir, speed, dt)
+            };
+            let mut delta = mook.vel * dt;
+            let mut held = false;
+            if let Some(half_width) = kind.half_width().filter(|_| delta.x != 0.0) {
+                // `ConstrainToWalls`: the rays at `waistHeight` and below the head.
+                let side = delta.x.signum();
+                let reach = half_width + delta.x.abs();
+                for height in [10.0, 20.0] {
+                    let from = pos + Vec2::new(0.0, height);
+                    if let Some((col, _)) = wall_ahead(&grid, from, side, reach) {
+                        let face = col as f32 * TILE - side * TILE * 0.5;
+                        let free = (face - pos.x) * side - half_width;
+                        delta.x = side * free.clamp(0.0, delta.x.abs());
+                        held = true;
+                    }
+                }
+            }
+            if at_rest && delta.x != 0.0 {
+                // `Mook.ConstrainToFragileBarriers`: whoever is not calm runs
+                // [`crate::doors::run_doors`] open.
+                let side = delta.x.signum();
+                let half_width = kind.half_width().unwrap_or(HALF_WIDTH);
+                let ahead = |x: f32| pos + Vec2::new(x * side, 10.0);
+                let reach = half_width + delta.x.abs();
+                if let Some(gap) = door_on_way(&grid, ahead(-2.0), ahead(reach)) {
+                    delta.x = side * (gap - 2.0 - half_width).clamp(0.0, delta.x.abs());
                     held = true;
                 }
             }
-        }
-        if at_rest && delta.x != 0.0 {
-            // `Mook.ConstrainToFragileBarriers`: whoever is not calm runs
-            // [`crate::doors::run_doors`] open.
-            let side = delta.x.signum();
-            let half_width = kind.half_width().unwrap_or(HALF_WIDTH);
-            let ahead = |x: f32| pos + Vec2::new(x * side, 10.0);
-            let reach = half_width + delta.x.abs();
-            if let Some(gap) = door_on_way(&grid, ahead(-2.0), ahead(reach)) {
-                delta.x = side * (gap - 2.0 - half_width).clamp(0.0, delta.x.abs());
-                held = true;
-            }
-        }
-        let (moved, hit_x, hit_y) = move_and_collide(&grid, pos, kind.half(), delta);
-        let hit_x = hit_x || held;
-        // `SkinnedMook.GetFootPoofColor`.
-        let bloody = kind == MookKind::Skinless;
-        let landed_with = (hit_y && !mook.grounded).then_some(-mook.vel.y);
-        if hit_x {
-            mook.vel.x = 0.0;
-            if charging_suicide && !panicking {
-                // `SuicideAI.cs:148`: wall-blocked bomber burns fuse 3.5x faster
-                // and detonates against the wall instead of pacing away.
-                if let Some(ex) = extra.as_deref_mut() {
-                    ex.suicide_timer -= dt * 2.5;
-                }
-            } else {
-                idle.give_up();
-                if let Some(ex) = extra.as_deref_mut() {
-                    ex.panic_dir = -ex.panic_dir;
+            let (moved, hit_x, hit_y) = move_and_collide(&grid, pos, kind.half(), delta);
+            let hit_x = hit_x || held;
+            let landed_with = (hit_y && !mook.grounded).then_some(-mook.vel.y);
+            if hit_x {
+                mook.vel.x = 0.0;
+                if charging_suicide && !panicking {
+                    // `SuicideAI.cs:148`: wall-blocked bomber burns fuse 3.5x faster
+                    // and detonates against the wall instead of pacing away.
+                    if let Some(ex) = extra.as_deref_mut() {
+                        ex.suicide_timer -= dt * 2.5;
+                    }
+                } else {
+                    idle.give_up();
+                    if let Some(ex) = extra.as_deref_mut() {
+                        ex.panic_dir = -ex.panic_dir;
+                    }
                 }
             }
-        }
-        if hit_y {
-            if mook.vel.y < 0.0 {
-                mook.grounded = true;
-                mook.vel.y = 0.0;
+            if hit_y {
+                if mook.vel.y < 0.0 {
+                    mook.grounded = true;
+                    mook.vel.y = 0.0;
+                } else {
+                    mook.vel.y = 0.0;
+                }
             } else {
-                mook.vel.y = 0.0;
+                mook.grounded = false;
             }
-        } else {
-            mook.grounded = false;
-        }
-        if is_ball
-            && let Some(fall_speed) = landed_with
-            && fall_speed > melter::BOUNCES_ABOVE
-        {
-            // `AlienMelter.Land`.
-            mook.vel.y = fall_speed * melter::BOUNCE;
-            mook.grounded = false;
-            emit_sfx(&mut sfx, Sfx::MelterThump);
-        }
+            if is_ball
+                && let Some(fall_speed) = landed_with
+                && fall_speed > melter::BOUNCES_ABOVE
+            {
+                // `AlienMelter.Land`.
+                mook.vel.y = fall_speed * melter::BOUNCE;
+                mook.grounded = false;
+                emit_sfx(&mut sfx, Sfx::MelterThump);
+            }
+            (moved, landed_with)
+        };
+        let climbs = led.as_deref().is_some_and(Led::climbs);
 
         // Fall damage (`Mook.FallDamage`).
         let mut died_from_fall = false;
@@ -4275,6 +4353,9 @@ pub fn update_mooks(
                 died_from_fall = true;
             }
             ex.was_grounded = mook.grounded;
+            if climbs {
+                ex.fall_start_y = moved.y;
+            }
         }
         // `MookSuicideUndead.Land` after the start of his charge.
         let ends_charge =
@@ -4400,9 +4481,11 @@ pub fn update_mooks(
             // `willPanicWhenOnFire` of the brute is off.
             None
         } else {
-            (panicking || burning).then(|| kind.panic_cycle(burning))
+            // `ScoutMook.AnimateRunning`.
+            let waves = led.as_deref().is_some_and(|led| led.waves);
+            (panicking || burning || waves).then(|| kind.panic_cycle(burning))
         };
-        let airborne = !mook.grounded && !on_chute;
+        let airborne = !mook.grounded && !on_chute && !climbs;
         let rate = if is_ball {
             melter::FRAME_TIME
         } else if let Some((rate, ..)) = raised_hands {
@@ -4488,6 +4571,8 @@ pub fn update_mooks(
             && let Some(ex) = extra.as_deref()
         {
             ex.brute.pose(&mook, dir != 0.0).1
+        } else if climbs && let Some(led) = led.as_deref() {
+            led.climbing_cell(pos)
         } else if airborne {
             kind.jump_cell(mook.vel, mook.frame)
         } else if moving && mook.grounded {
@@ -4535,7 +4620,14 @@ pub fn update_mooks(
             && !dancing
             && !panicking
             && !burning;
-        if aims && kind.shoots() {
+        // The rest of a burst at nobody.
+        let has_burst = kind == MookKind::BigGuy
+            && !stunned
+            && (extra.as_deref()).is_some_and(|ex| ex.guard.is_some() && ex.big_burst_left > 0);
+        if fires_blindly {
+            mook.fire_timer = 0.0;
+        }
+        if (aims || fires_blindly || has_burst) && kind.shoots() {
             let hard = clock.settings.as_deref().is_some_and(|s| s.mode.is_hard());
             mook.fire_timer -= dt;
             if mook.fire_timer <= 0.0 {
@@ -4641,19 +4733,10 @@ pub fn update_mooks(
                         },
                     );
                 } else {
-                    let is_scout = kind == MookKind::Scout;
-                    mook.fire_timer = if is_scout {
-                        if hard { 0.55 } else { 0.78 }
-                    } else if hard {
-                        0.63
-                    } else {
-                        0.9
-                    };
+                    mook.fire_timer = if hard { 0.63 } else { 0.9 };
                     mook.gun_frame = 3;
                     let muzzle = pos + Vec2::new(mook.facing * 10.0, 10.0);
-                    let bullet_speed = if is_scout {
-                        if hard { 360.0 } else { 310.0 }
-                    } else if hard {
+                    let bullet_speed = if hard {
                         ENEMY_BULLET_SPEED * 1.25
                     } else {
                         ENEMY_BULLET_SPEED
@@ -4667,17 +4750,13 @@ pub fn update_mooks(
                             image: sprites.bullet.clone(),
                             rect: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
                             custom_size: Some(Vec2::splat(12.0)),
-                            color: if is_scout {
-                                Color::srgb(1.0, 0.85, 0.25)
-                            } else {
-                                Color::srgb(1.0, 0.55, 0.45)
-                            },
+                            color: Color::srgb(1.0, 0.55, 0.45),
                             flip_x: mook.facing < 0.0,
                             ..default()
                         },
                         Transform::from_xyz(muzzle.x, muzzle.y, Z_ENEMY_BULLET),
                     ));
-                    emit_sfx(&mut sfx, if is_scout { Sfx::Sniper } else { Sfx::Rifle });
+                    emit_sfx(&mut sfx, Sfx::Rifle);
                     emit_vfx(
                         &mut vfx,
                         VfxEvent::MuzzleFlash {
@@ -4691,7 +4770,8 @@ pub fn update_mooks(
             mook.fire_timer = mook.fire_timer.max(0.35);
         }
         // `MookDog.PlayGreetingSound`.
-        let greets = aims || alert && kind.is_dog();
+        let has_greeted = guard.is_some_and(|guard| guard.has_greeted());
+        let greets = aims || has_greeted || alert && kind.is_dog();
         let was_aiming = extra
             .as_deref_mut()
             .is_none_or(|ex| std::mem::replace(&mut ex.aiming, greets));
@@ -4732,9 +4812,9 @@ pub fn update_mooks(
                 Some(ex) if kind.carries_gun_upright() => {
                     if mook.gun_frame > 0 {
                         ex.gun_lowering = 7;
-                    } else if !alert && !stunned {
+                    } else if !(alert || has_greeted || stunned) {
                         ex.gun_lowering = 0;
-                    } else if alert && frame_changed {
+                    } else if (alert || has_greeted) && frame_changed {
                         ex.gun_lowering = (ex.gun_lowering + 1).min(7);
                     }
                     ex.gun_lowering
@@ -10536,7 +10616,7 @@ mod tests {
     /// `Panic` has no caller for a unit that loses the ground.
     #[test]
     fn enemies_do_not_panic_when_they_lose_the_floor() {
-        for kind in [MookKind::Regular, MookKind::BigGuy, MookKind::Scout] {
+        for kind in [MookKind::Regular, MookKind::BigGuy, MookKind::Grenadier] {
             let (mut app, enemy) = enemy_on_floor(kind, 40.0, None, |mook, extra| {
                 mook.grounded = true;
                 extra.was_grounded = true;
@@ -11205,7 +11285,7 @@ mod tests {
             (MookKind::Bazooka, 70.0, 70.0, 70.0),
             (MookKind::Jetpack, 70.0, 70.0, 70.0),
             (MookKind::BigGuy, 40.0, 40.0, 40.0),
-            (MookKind::Scout, 80.0, 100.0, 80.0),
+            (MookKind::Scout, 80.0, 80.0, 80.0),
             (MookKind::Suicide, 90.0, 140.0, 90.0),
             (MookKind::Skinless, 90.0, 140.0, 90.0),
             (MookKind::Dog, 100.0, 155.0, 70.0),
@@ -11373,7 +11453,7 @@ mod tests {
 
     #[test]
     fn an_enemy_raises_the_alarm_once_when_it_sees_a_hero() {
-        for kind in [MookKind::Regular, MookKind::BigGuy, MookKind::Scout] {
+        for kind in [MookKind::Regular, MookKind::BigGuy, MookKind::Grenadier] {
             let hero = Some(Vec2::new(420.0, 8.0));
             let (mut app, _) = enemy_on_floor(kind, 8.0, hero, |_, _| {});
             let mut alarms = (0, 0);
@@ -11905,7 +11985,7 @@ mod tests {
     }
 
     #[test]
-    fn scout_grenadier_bazooka_and_jetpack_mooks_use_authentic_attacks_and_hover() {
+    fn grenadier_bazooka_and_jetpack_mooks_use_authentic_attacks_and_hover() {
         let mut cells = vec![vec![0u8; 24]; 12];
         cells[0].fill(1);
         let grid = TerrainGrid {
@@ -11955,14 +12035,6 @@ mod tests {
             spawn_mook_entity(
                 &mut cmds,
                 &sprites,
-                Vec2::new(260.0, 8.0),
-                MookKind::Scout,
-                false,
-                true,
-            );
-            spawn_mook_entity(
-                &mut cmds,
-                &sprites,
                 Vec2::new(130.0, 8.0),
                 MookKind::Jetpack,
                 false,
@@ -12003,7 +12075,7 @@ mod tests {
                 .iter(app.world())
                 .count()
                 >= 1,
-            "MookScout/Jetpack fired aimed bullets"
+            "MookJetpack fired aimed bullets"
         );
         let jp_y = app
             .world()

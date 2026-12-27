@@ -17,7 +17,7 @@ use crate::idle::Idle;
 use crate::input::PlayerInput;
 use crate::level::Doodad;
 use crate::parallax::ParallaxCamera;
-use crate::pathing::{Cell, Keys, PathAgent, Place, cell_at, find_path};
+use crate::pathing::{Cell, Keys, PathAgent, Place, Skills, cell_at, find_path};
 use crate::player::walker::{Gait, Ground, MAX_FALL};
 use crate::player::{
     EnemyExplosion, Player, PlayerFeedback, SPRITE_OFFSET_Y, raycast_solid_terrain,
@@ -32,6 +32,8 @@ const Z_VILLAGER: f32 = Z_ENEMY + 2.5;
 const Z_CAPTIVE: f32 = Z_DOODAD + 0.33;
 pub const Z_BUBBLE: f32 = -76.5;
 const CELL: f32 = 32.0;
+/// `maxFallSpeed` under a parachute.
+const CHUTE_FALL: f32 = -48.0;
 /// The cell of a `Head`.
 const HEAD: f32 = 8.0;
 
@@ -152,6 +154,7 @@ pub struct Villager {
     state: Player,
     gun: Entity,
     follower: Option<Follower>,
+    chute: Option<Entity>,
     /// `fallingTerminalSpeedTime`.
     fall_time: f32,
     fire_delay: f32,
@@ -174,6 +177,7 @@ impl Villager {
             state: Player::standing(feet),
             gun,
             follower: None,
+            chute: None,
             fall_time: 0.0,
             fire_delay: FIRST_SHOT,
             held_jump: false,
@@ -275,14 +279,16 @@ impl Follower {
             } else if self.waits {
                 if !leader.airborne {
                     let beside = hero.0 - (roll() * 2.0) as i32;
-                    self.agent.follow(find_path(grid, here, (beside, hero.1)));
+                    self.agent
+                        .follow(find_path(grid, here, (beside, hero.1), Skills::VILLAGER));
                     // Without a way the original looks for one in every frame.
                     self.path_delay = 0.1;
                 }
             } else if !place.airborne && !leader.airborne {
                 if let Some((col, row)) = goal {
                     let beside = col - (roll() * 3.0) as i32;
-                    self.agent.follow(find_path(grid, here, (beside, row)));
+                    self.agent
+                        .follow(find_path(grid, here, (beside, row), Skills::VILLAGER));
                 }
                 self.path_delay = 0.1 + roll() * 2.0;
             }
@@ -370,8 +376,8 @@ pub struct Course {
     rises: bool,
 }
 
-/// `Arm Villager Bubble`.
-static GUN: Course = Course {
+/// `Arm Villager Bubble`, and the bubble over an alarm switch.
+pub static GUN: Course = Course {
     size: 32.0,
     rests_at: 14,
     rest: 0.2,
@@ -429,13 +435,41 @@ pub fn place_villager(
     spawn_villager(commands, sprites, person, feet, false);
 }
 
+/// `MapController.SpawnVillager_Networked` with a parachute. `roll` says which of
+/// `villager1` of the theme.
+pub fn drop_villager(
+    commands: &mut Commands,
+    sprites: &DoodadSprites,
+    feet: Vec2,
+    is_city: bool,
+    roll: f32,
+) {
+    let (first, people) = if is_city { (0, DENIZEN) } else { (MAN, 2) };
+    let person = first + ((roll * people as f32) as usize).min(people - 1);
+    let villager = spawn_villager(commands, sprites, person, feet, false);
+    let canopy = Sprite {
+        image: sprites.mook_parachute.clone(),
+        rect: Some(frame_rect(0, 0, CELL)),
+        custom_size: Some(Vec2::splat(CELL)),
+        ..default()
+    };
+    let chute = commands
+        .spawn((canopy, Transform::from_xyz(0.0, 20.0, -0.002)))
+        .id();
+    commands
+        .entity(villager)
+        .add_child(chute)
+        .entry::<Villager>()
+        .and_modify(move |mut villager| villager.chute = Some(chute));
+}
+
 fn spawn_villager(
     commands: &mut Commands,
     sprites: &DoodadSprites,
     person: usize,
     feet: Vec2,
     is_armed: bool,
-) {
+) -> Entity {
     // Of its own for everyone in the level.
     let z = Z_VILLAGER + 2.0 * chance(feet.x + feet.y * 0.37);
     let sprite = |image: Handle<Image>| Sprite {
@@ -472,6 +506,7 @@ fn spawn_villager(
     if let Some(switch) = switch {
         owner.insert(switch);
     }
+    owner.id()
 }
 
 /// `bubble` is the bottom of it.
@@ -913,6 +948,12 @@ pub fn run_villagers(
                 MAN | WOMAN => 180.0,
                 _ => 200.0,
             },
+            max_fall: if villager.chute.is_some() {
+                CHUTE_FALL
+            } else {
+                MAX_FALL
+            },
+            climbs_walls: true,
         };
         let stride = villager.state.frame;
         let falls_to_death = villager.fall_time > DEADLY_FALL;
@@ -923,6 +964,11 @@ pub fn run_villagers(
         } else {
             0.0
         };
+        if state.grounded
+            && let Some(chute) = villager.chute.take()
+        {
+            commands.entity(chute).try_despawn();
+        }
         if next.y < OUT_OF_MAP {
             commands.entity(entity).try_despawn();
             continue;

@@ -20,6 +20,8 @@ pub struct Victim {
     pub kind: MookKind,
     pub headless: bool,
     pub in_acid: bool,
+    /// `ScoutMook.disarmedMaterial`.
+    pub disarmed: bool,
 }
 
 impl Victim {
@@ -28,6 +30,7 @@ impl Victim {
             kind: ex.kind,
             headless: ex.headless.is_some(),
             in_acid: ex.acid.is_some(),
+            disarmed: ex.disarmed,
         })
     }
 }

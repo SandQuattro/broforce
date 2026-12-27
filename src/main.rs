@@ -1,6 +1,8 @@
 //! Broforce-like rewrite: exact Mission 1 backdrop plus playable Rambro.
 
 mod acid;
+mod alarm_wave;
+mod alarms;
 mod ambience;
 mod ammo_box;
 mod assets;
@@ -62,6 +64,7 @@ mod player;
 mod rain;
 mod save;
 mod saw_blade;
+mod scout;
 mod slime;
 mod soul_turret;
 mod spikes;
@@ -88,6 +91,8 @@ use bevy::{
 };
 
 use acid::{drop_remains, melt_enemies, melt_heroes, splash_heroes};
+use alarm_wave::{AlarmWavePlugin, run_alarm_waves};
+use alarms::{Alert, heed_alerts, run_alarms, touch_alarms};
 use ambience::{flap_flags, play_ambience};
 use ammo_box::run_ammo_boxes;
 use assets::bro_defs;
@@ -105,9 +110,8 @@ use boss_cutscene::{
 };
 use boss_strikes::strike_bulks;
 use bosses::{
-    InteractiveSprites, PilotedMech, spawn_interactive_and_bosses,
-    update_elevators_alarms_and_turrets, update_pilotable_mechs,
-    update_sandworm_and_mammoth_bosses,
+    InteractiveSprites, PilotedMech, spawn_interactive_and_bosses, update_elevators_and_turrets,
+    update_pilotable_mechs, update_sandworm_and_mammoth_bosses,
 };
 use brotality::{Brotality, run_brotality};
 use corpse_cages::{strike_cages, update_cages};
@@ -185,6 +189,7 @@ use player::{
 use rain::fall_rain;
 use save::{CampaignProgress, GameSettings, load_initial_save, persist_progress};
 use saw_blade::{hum_saw_blades, run_saw_blades, strike_saw_blades};
+use scout::{run_errands, run_scouts};
 use slime::{bleed_slime, eat_blocks, spill_slime};
 use soul_turret::{run_soul_turrets, strike_soul_turrets};
 use spikes::impale;
@@ -243,6 +248,7 @@ fn main() {
             GradePlugin,
             GlowPlugin,
             ForceFieldPlugin,
+            AlarmWavePlugin,
         ))
         .init_resource::<PlayerInput>()
         .init_resource::<terrain::OneWayPlatforms>()
@@ -274,6 +280,7 @@ fn main() {
         .add_message::<Sfx>()
         .add_message::<VfxEvent>()
         .add_message::<LevelCue>()
+        .add_message::<Alert>()
         .add_systems(Startup, (maximize_window, setup))
         .add_systems(
             Update,
@@ -295,7 +302,7 @@ fn main() {
                         update_heli_and_portal_intro,
                         (run_countdown, run_info_bar).chain(),
                         tick_mission_stats,
-                        arm_villagers,
+                        (arm_villagers, touch_alarms).chain(),
                     )
                         .chain(),
                     (
@@ -325,6 +332,7 @@ fn main() {
                         (
                             lead_dogs,
                             update_mooks,
+                            (run_scouts, run_errands, heed_alerts).chain(),
                             feed_dogs,
                             update_hell_dog_eggs,
                             grow_dogs,
@@ -348,7 +356,14 @@ fn main() {
                         )
                             .chain(),
                         (update_rider, leap_face_huggers, hug_heroes).chain(),
-                        (update_land_mines, send_mooks_out, walk_out).chain(),
+                        (
+                            update_land_mines,
+                            send_mooks_out,
+                            walk_out,
+                            run_alarms,
+                            run_alarm_waves,
+                        )
+                            .chain(),
                         (
                             update_vehicles_and_bosses,
                             (drive_trucks, ride_trucks).chain(),
@@ -409,7 +424,7 @@ fn main() {
                     )
                         .chain(),
                     (
-                        update_elevators_alarms_and_turrets,
+                        update_elevators_and_turrets,
                         update_pilotable_mechs,
                         update_sandworm_and_mammoth_bosses,
                         update_final_bosses,

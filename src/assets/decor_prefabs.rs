@@ -2590,3 +2590,51 @@ pub const MOOK_DOORS: [MookDoorDef; 2] = [
         ],
     },
 ];
+
+/// The `Alarm Tower` without its megaphones and its button.
+pub const ALARM_TOWER: DecorDef = DecorDef {
+    sheet: "decor/jungle_alarmtower.rgba",
+    cell: Piece {
+        rect: [0.0, 0.0, 32.0, 70.0],
+        at: [0.00, 21.00],
+    },
+    depth: 16.0,
+    frames: 1,
+    in_row: 1,
+    frame_time: 1.0000,
+    flip: None,
+    is_attached: true,
+    toughness: None,
+    scaffold: None,
+    body: None,
+    pieces: &[
+        DecorPiece {
+            sheet: "decor/jungle_alarmtower.rgba",
+            cell: Piece {
+                rect: [0.0, 32.0, 32.0, 32.0],
+                at: [0.00, 16.00],
+            },
+            from: [0.00, -8.00],
+            turns: 0,
+            mirrored: false,
+            size: 3.0,
+            delay: 0.0,
+            stuns: false,
+            bits: Bits::Wood,
+        },
+        DecorPiece {
+            sheet: "decor/jungle_alarmtower.rgba",
+            cell: Piece {
+                rect: [0.0, 0.0, 32.0, 32.0],
+                at: [0.00, 16.00],
+            },
+            from: [0.00, 24.00],
+            turns: 0,
+            mirrored: false,
+            size: 3.0,
+            delay: 0.0,
+            stuns: false,
+            bits: Bits::Wood,
+        },
+    ],
+};

@@ -10,7 +10,9 @@ use crate::drill_carrier::ground_below;
 use crate::flame_worm::enemy_step;
 use crate::level::{BiomeTheme, Doodad};
 use crate::parallax::ParallaxCamera;
+use crate::pathing::{Node, Skills, cell_at, find_path};
 use crate::player::PlayerFeedback;
+use crate::scout::{Errand, Led};
 use crate::terrain::TerrainGrid;
 use crate::triggers::view_half;
 use crate::vfx::{Breakable, VfxEvent, emit_vfx, next_unit};
@@ -22,6 +24,10 @@ const GUARDS: usize = 3;
 const FUGITIVES: usize = 8;
 /// `chanceToSpawnSuicideMook`.
 const BOMBERS: f32 = 0.33;
+/// `alarmSpawnCount`.
+const REINFORCEMENTS: u8 = 5;
+/// `jumpForce` of the mooks who follow a way.
+const JUMP: f32 = 200.0;
 /// `Mook.RegisterOriginDoor`: how far beside the door a mook starts.
 const BESIDE: f32 = 16.0;
 /// `Mook.SetPosition` of one who leaves a door: between its front and its room.
@@ -48,6 +54,9 @@ pub struct MookDoor {
     /// `spawningCounter`.
     clock: f32,
     state: State,
+    /// `AlarmMooks`: so many come out at once, by this way.
+    alarmed: u8,
+    way: Vec<Node>,
 }
 
 struct Leaf {
@@ -127,11 +136,60 @@ pub fn spawn_mook_door(
         leaf,
         clock: 0.0,
         state: State::Whole,
+        alarmed: 0,
+        way: vec![],
     };
     commands.spawn((door, look(&def.front)));
 }
 
 impl MookDoor {
+    pub fn at(&self) -> Vec2 {
+        self.at
+    }
+
+    pub fn cell(&self) -> Cell {
+        cell_at(self.at)
+    }
+
+    /// `MookDoor.AlarmMooks`.
+    pub fn alarm(&mut self, grid: &TerrainGrid, target: Cell) {
+        if self.state == State::Whole {
+            self.alarmed = REINFORCEMENTS;
+            self.way = find_path(grid, self.cell(), target, Skills::MOOK).unwrap_or_default();
+        }
+    }
+
+    fn next_kind(rng: &mut u32) -> MookKind {
+        if next_unit(rng) <= BOMBERS {
+            MookKind::Suicide
+        } else {
+            MookKind::Regular
+        }
+    }
+
+    /// One of the reinforcements.
+    fn send(
+        &self,
+        commands: &mut Commands,
+        sprites: &DoodadSprites,
+        grid: &TerrainGrid,
+        rng: &mut u32,
+    ) {
+        let kind = Self::next_kind(rng);
+        let skills = if kind.is_bomber() {
+            Skills::BOMBER
+        } else {
+            Skills::MOOK
+        };
+        let ground = ground_below(grid, self.at, 32.0);
+        let feet = Vec2::new(self.at.x, ground.unwrap_or(self.at.y));
+        let mook = spawn_mook_with_vel(commands, sprites, feet, Vec2::ZERO, kind, false, false);
+        if let Some(errand) = Errand::along(&self.way, skills) {
+            let led = Led::new(feet, kind.run_speeds().0, JUMP);
+            commands.entity(mook).insert((errand, led));
+        }
+    }
+
     /// `MookDoorSliding.Update`. True while the leaf is on its way open.
     fn slide(&mut self, is_wanted: bool, dt: f32) -> bool {
         let Some(leaf) = &mut self.leaf else {
@@ -160,11 +218,7 @@ impl MookDoor {
         door: Entity,
         rng: &mut u32,
     ) {
-        let kind = if next_unit(rng) <= BOMBERS {
-            MookKind::Suicide
-        } else {
-            MookKind::Regular
-        };
+        let kind = Self::next_kind(rng);
         let on_ground = |x: f32| {
             let from = Vec2::new(x, self.at.y);
             let ground = ground_below(grid, from, 32.0);
@@ -291,7 +345,8 @@ pub fn send_mooks_out(
                 .iter()
                 .filter(|leaver| leaver.door == entity)
                 .count();
-        if door.slide(guards < GUARDS, dt) {
+        let is_alarmed = door.alarmed > 0;
+        if door.slide(guards < GUARDS || is_alarmed, dt) {
             door.clock -= dt;
         }
         if let Some(leaf) = &door.leaf
@@ -303,6 +358,11 @@ pub fn send_mooks_out(
         door.clock += dt;
         let is_due = door.clock >= PAUSE;
         match door.state {
+            State::Whole if is_due && is_alarmed => {
+                door.clock -= PAUSE * (0.3 + 0.5 * next_unit(rng));
+                door.alarmed -= 1;
+                door.send(&mut commands, &sprites, &grid, rng);
+            }
             State::Whole if is_due => {
                 door.clock -= PAUSE * (0.9 + 0.2 * next_unit(rng));
                 let is_in_sight = cameras.single().is_ok_and(|camera| {

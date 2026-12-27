@@ -32,6 +32,10 @@ const LEAP_GRACE: f32 = 0.2;
 pub(crate) struct Gait {
     pub speed: f32,
     pub jump: f32,
+    /// `maxFallSpeed`, or that under a parachute.
+    pub max_fall: f32,
+    /// `canWallClimb`.
+    pub climbs_walls: bool,
 }
 
 /// `Map` as one who moves meets it.
@@ -188,7 +192,8 @@ impl Player {
         let holds_up = keys.up || keys.jump;
         let was_on_wall = self.wall_dir != 0;
         self.wall_dir = 0;
-        if !self.grounded
+        if gait.climbs_walls
+            && !self.grounded
             && side != 0.0
             && grid.wall_touching(feet, TERRAIN_HALF, side as i32)
             && (self.vel.y <= WALL_GRIP_MAX_RISE || was_on_wall && holds_up)
@@ -216,7 +221,7 @@ impl Player {
             let max_fall = if self.wall_dir != 0 {
                 WALL_DRAG_MAX_FALL
             } else {
-                MAX_FALL
+                gait.max_fall
             };
             self.vel.y = (self.vel.y - GRAVITY * t).max(max_fall);
         }
@@ -345,6 +350,8 @@ mod tests {
         let gait = Gait {
             speed: 80.0,
             jump: 200.0,
+            max_fall: MAX_FALL,
+            climbs_walls: true,
         };
         let mut feet = Vec2::new(48.0, 8.0);
         let mut one = Player::standing(feet);
@@ -364,5 +371,40 @@ mod tests {
         };
         assert_eq!(jumps(0), 0);
         assert_eq!(jumps(180), 1);
+    }
+
+    #[test]
+    fn only_a_climber_gets_up_a_wall() {
+        let grid = map(&[
+            "....", "....", "...#", "...#", "...#", "...#", "...#", "...#", "...#", "####",
+        ]);
+        let ground = Ground {
+            grid: &grid,
+            platforms: &[],
+        };
+        let highest = |climbs_walls: bool| {
+            let gait = Gait {
+                speed: 80.0,
+                jump: 200.0,
+                max_fall: MAX_FALL,
+                climbs_walls,
+            };
+            let mut feet = Vec2::new(32.0, 8.0);
+            let mut one = Player::standing(feet);
+            let heights = (0..240).map(|frame| {
+                let keys = Keys {
+                    right: true,
+                    up: true,
+                    jump: true,
+                    leaps: frame == 0,
+                    ..default()
+                };
+                feet = one.walk(ground, feet, &keys, &gait, T);
+                feet.y
+            });
+            heights.fold(0.0, f32::max)
+        };
+        assert!(highest(true) > 7.0 * TILE);
+        assert!(highest(false) < 4.0 * TILE);
     }
 }
