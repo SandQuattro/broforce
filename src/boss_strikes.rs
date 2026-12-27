@@ -13,10 +13,11 @@ use crate::bosses::{
     AlarmEntity, AlienSandwormBoss, MammothTankBoss, MechState, MookMech, SandwormPhase,
     WallOfGunsTurret,
 };
-use crate::enemies::{MookTank, MookTruck, Terrorcopter};
+use crate::enemies::{MookTank, Terrorcopter};
 use crate::final_bosses::{FinalBoss, FinalBossKind};
 use crate::flame_worm::WormCall;
 use crate::player::{Bullet, PlayerFeedback, StrikeBox};
+use crate::trucks::MookTruck;
 use crate::vfx::{VfxEvent, emit_vfx};
 
 /// An enemy that is too big for a [`crate::doodads::Mook`].
@@ -48,16 +49,6 @@ fn plate(center: Vec2, x: f32, y: f32) -> Shell {
         center,
         half: Vec2::new(x, y),
         round: 0.0,
-    }
-}
-
-impl Bulk for MookTruck {
-    fn shell(&self, center: Vec2) -> Option<Shell> {
-        (!self.dead).then(|| plate(center - Vec2::new(0.0, 6.0), 34.0, 24.0))
-    }
-
-    fn hp(&mut self) -> &mut i32 {
-        &mut self.hp
     }
 }
 

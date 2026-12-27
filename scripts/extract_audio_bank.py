@@ -347,6 +347,9 @@ EXTRA_BANKS: dict[str, list[str]] = {
     "WORLD_SAW_GRIND": [f"BF_Saw_Collide0{i}" for i in (4, 2, 3, 1)],
     "WORLD_SAW_BREAK": ["MetalBreak1"],
     "WORLD_SAW_HUM": ["BF_Saw_Idle_Loop"],
+    # `engineRollingClip` and `engineSettleClip` of the `MookTruck`.
+    "WORLD_TRUCK_ENGINE": ["Truck_Explorer_Loop_X3"],
+    "WORLD_TRUCK_STOP": ["DumpTruck_DumpStop_Short"],
     # `SoundHolder Block Falling` of the `DoodadBeehive`: `deathSounds`; the
     # `AudioSource` of its bees.
     "WORLD_BEEHIVE_BURST": [f"Smash_StoneColumn{i}" for i in range(1, 5)],

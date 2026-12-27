@@ -278,6 +278,10 @@ pub enum TriggerActionDef {
         parachute: bool,
         x_range: f32,
         y_range: f32,
+        /// They know where the hero is.
+        alert: bool,
+        /// A truck comes instead of them.
+        truck: bool,
     },
     Bombardment {
         delay: f32,
@@ -681,6 +685,8 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                             != 0,
                         x_range: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0.0),
                         y_range: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0.0),
+                        alert: parts.next() == Some("1"),
+                        truck: parts.next() == Some("1"),
                     }),
                     "Bombardment" => {
                         let col = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0);
@@ -767,14 +773,27 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
 mod tests {
     use super::*;
 
+    fn action(line: &str) -> TriggerActionDef {
+        let text =
+            format!("1 1\nSPAWN 0 0\n.\n.\nRAWFG\n00\nRAWBG\n00\nTRIGGER Area 0 0 0 0 1\n{line}\n");
+        parse_level(&text).unwrap().triggers[0].actions[0].clone()
+    }
+
+    #[test]
+    fn a_spawn_event_brings_alerted_enemies_or_a_truck() {
+        for (line, flags) in [
+            ("ACTION SpawnMooks 0.0 60 18 0 2 0 16 0 1 0", (true, false)),
+            ("ACTION SpawnMooks 0.0 57 18 1 0 0 16 0 0 1", (false, true)),
+        ] {
+            let TriggerActionDef::SpawnMooks { alert, truck, .. } = action(line) else {
+                panic!("{line}");
+            };
+            assert_eq!((alert, truck), flags, "{line}");
+        }
+    }
+
     #[test]
     fn camera_move_parses_its_legs() {
-        let action = |line: &str| {
-            let text = format!(
-                "1 1\nSPAWN 0 0\n.\n.\nRAWFG\n00\nRAWBG\n00\nTRIGGER Area 0 0 0 0 1\n{line}\n"
-            );
-            parse_level(&text).unwrap().triggers[0].actions[0].clone()
-        };
         let leg = |row, seconds, zoom| CameraLeg {
             col: 226,
             row,

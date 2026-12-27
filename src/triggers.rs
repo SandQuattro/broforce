@@ -13,6 +13,7 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::boss_cutscene;
 use crate::cutscene::{CutsceneQueue, CutsceneState};
 use crate::doodads::{DoodadSprites, FirePatch, MookKind, spawn_mook_entity};
+use crate::enemies::ground_top_at;
 use crate::extraction::ExtractionState;
 use crate::flow::MissionFail;
 use crate::input::PlayerInput;
@@ -24,9 +25,12 @@ use crate::terrain::{
     PendingBlockCollapse, PendingBridgeCollapse, TerrainDirty, TerrainGrid, TerrainHealth,
     damage_terrain_cell, schedule_bridge_crumble, schedule_collapse_above,
 };
+use crate::trucks::{Z_TRUCK, spawn_truck};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 const VIEW_HALF_HEIGHT: f32 = 135.0;
+/// `SortOfFollow.IsItSortOfVisible`.
+const SIGHT_MARGIN: f32 = 28.0;
 
 /// `Mathf.Clamp(Time.deltaTime, 0, 0.03334)` of `TriggerManager` and its actions.
 const MAX_DT: f32 = 0.03334;
@@ -464,11 +468,21 @@ pub fn update_triggers(
                 parachute,
                 x_range,
                 y_range,
+                alert,
+                truck,
                 ..
             } => {
                 let Some(sprites) = world.doodad_sprites.as_deref() else {
                     continue;
                 };
+                if truck {
+                    let at = Vec2::new(col as f32, row as f32) * TILE;
+                    if let Some(feet) = cam.and_then(|cam| truck_place(&world.grid, cam, at)) {
+                        // The trucks of the level lie below it.
+                        spawn_truck(&mut commands, sprites, feet, Z_TRUCK + 0.9);
+                    }
+                    continue;
+                }
                 let total = (mooks + suicide_mooks).max(1);
                 for k in 0..total {
                     let kind = if k < mooks {
@@ -489,7 +503,7 @@ pub fn update_triggers(
                         Vec2::new(sx, sy),
                         kind,
                         parachute,
-                        true,
+                        alert,
                     );
                 }
             }
@@ -587,6 +601,25 @@ pub fn update_triggers(
     rt.view.advance(dt);
 }
 
+/// `SpawnMooksAction.SpawnTruck`: beyond the right edge of the picture if the
+/// road goes on there, otherwise at its place if nobody sees it.
+fn truck_place(grid: &TerrainGrid, camera: &Transform, at: Vec2) -> Option<Vec2> {
+    let above = |x: f32| Vec2::new(x, at.y + TILE);
+    let ground = ground_top_at(grid, above(at.x));
+    let half = view_half(camera);
+    let edge = camera.translation.x + half.x;
+    let mut x = at.x;
+    if edge > at.x - 24.0 {
+        let away = (at - camera.translation.truncate()).abs();
+        if ground_top_at(grid, above(edge + 24.0)) == ground {
+            x = edge + 24.0;
+        } else if away.cmple(half + SIGHT_MARGIN).all() {
+            return None;
+        }
+    }
+    Some(Vec2::new(x, ground))
+}
+
 /// Half of the level part that the camera shows.
 pub fn view_half(camera: &Transform) -> Vec2 {
     Vec2::new(VIEW_HALF_WIDTH, VIEW_HALF_HEIGHT) * camera.scale.truncate()
@@ -610,10 +643,9 @@ pub fn hold_players_still(
     let left = held.map(|c| c.left);
     let skippable = held.is_some_and(|c| c.age > 0.5);
     for (tf, mut life) in &mut heroes {
-        // `SortOfFollow.IsItSortOfVisible` with its buffer of 28 units.
         let visible = cam_q.single().is_ok_and(|cam| {
             let away = (tf.translation - cam.translation).truncate().abs();
-            away.cmple(view_half(cam) + 28.0).all()
+            away.cmple(view_half(cam) + SIGHT_MARGIN).all()
         });
         if let Some(left) = left {
             life.invuln = life.invuln.max(left + 1.0);
@@ -653,6 +685,7 @@ mod tests {
     use super::*;
     use crate::level::{CameraLeg, LevelMeta, TriggerDef};
     use crate::player::follow_camera;
+    use crate::trucks::MookTruck;
     use std::time::Duration;
 
     #[test]
@@ -824,6 +857,66 @@ mod tests {
         for _ in 0..(f64::from(seconds) / STEP).round() as u32 {
             app.update();
         }
+    }
+
+    /// `SpawnMooksAction` at column `col` over a floor whose top is at 360.
+    fn reinforcements(col: i32, truck: bool) -> App {
+        let mut app = trigger_app(vec![TriggerActionDef::SpawnMooks {
+            delay: 0.0,
+            col,
+            row: 23,
+            mooks: 0,
+            suicide_mooks: 1,
+            parachute: false,
+            x_range: 0.0,
+            y_range: 0.0,
+            alert: !truck,
+            truck,
+        }]);
+        app.init_resource::<DoodadSprites>();
+        app.world_mut().resource_mut::<TerrainGrid>().cells[22].fill(2);
+        app
+    }
+
+    fn trucks(app: &mut App) -> Vec<Vec2> {
+        let world = app.world_mut();
+        let mut trucks = world.query_filtered::<&Transform, With<MookTruck>>();
+        trucks.iter(world).map(MookTruck::feet).collect()
+    }
+
+    /// `SpawnMooksAction.SpawnTruck`.
+    #[test]
+    fn a_truck_of_reinforcements_comes_from_beyond_the_picture() {
+        let edge = 368.0 + VIEW_HALF_WIDTH;
+        let mut app = reinforcements(30, true);
+        run(&mut app, 0.1);
+        assert_eq!(trucks(&mut app), [Vec2::new(edge + 24.0, 360.0)]);
+        let world = app.world_mut();
+        let mooks = world.query::<&crate::doodads::Mook>().iter(world).count();
+        assert_eq!(mooks, 0, "nobody comes on foot");
+
+        // A place beyond the picture is as good.
+        let mut app = reinforcements(45, true);
+        run(&mut app, 0.1);
+        assert_eq!(trucks(&mut app), [Vec2::new(720.0, 360.0)]);
+
+        // The road is lower at the edge.
+        let mut app = reinforcements(30, true);
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        grid.cells[22][37..42].fill(0);
+        grid.cells[20].fill(2);
+        run(&mut app, 0.1);
+        assert_eq!(trucks(&mut app), []);
+    }
+
+    #[test]
+    fn an_event_alerts_its_bombers() {
+        let mut app = reinforcements(30, false);
+        run(&mut app, 0.1);
+        let world = app.world_mut();
+        let mut bombers = world.query::<&crate::doodads::MookExtra>();
+        assert!(bombers.single(world).unwrap().roused);
+        assert_eq!(trucks(&mut app), []);
     }
 
     #[test]

@@ -7,6 +7,7 @@ use crate::boss_strikes::strike_bulks;
 use crate::bosses::*;
 use crate::enemies::*;
 use crate::final_bosses::{FinalBoss, update_final_bosses};
+use crate::trucks::MookTruck;
 
 const AT: Vec2 = Vec2::new(200.0, 100.0);
 
@@ -60,7 +61,7 @@ fn strike(app: &mut App, center: Vec2) {
 #[test]
 fn a_strike_hurts_every_machine_and_boss_once() {
     for (name, half) in [
-        ("truck", 34.0),
+        ("truck", 33.0),
         ("terrorcopter", 36.0),
         ("tank", 30.0),
         ("alarm", 18.0),
