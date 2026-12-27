@@ -268,6 +268,10 @@ def extract_biome_tiles_and_enemies() -> int:
         ("slime_trail_1", "AcidPuffAnim"),
         ("slime_trail_2", "AcidPuffAnim2"),
         ("slime_pop", "ExplosionAcidBallSmall"),
+        # `slimeCoverPrefab` and `slimeCoverSidesPrefab` with their child.
+        ("slime_cover", "SlimeCovering2"),
+        ("slime_cover_side", "SlimeCovering2_Side"),
+        ("slime_bite", "AcidEatingIn"),
         # `flameSheetBackgroundParticle1` to `4`.
         ("back_flame_1", "FlameParticleSheet1"),
         ("back_flame_2", "FlameParticleSheet2"),

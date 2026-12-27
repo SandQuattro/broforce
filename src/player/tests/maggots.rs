@@ -4,6 +4,7 @@ use super::hanging::hall;
 use super::*;
 use crate::doodads::DoodadSprites;
 use crate::maggots::{Maggot, crawl_maggots, spawn_maggots};
+use crate::slime::SlimeSpill;
 
 const FLOOR: f32 = 8.0;
 
@@ -67,6 +68,7 @@ fn maggots_run_away_from_the_hero() {
 }
 
 /// `Worm.Death`: not in the first four seconds, and never by who stands still.
+/// `Worm.Gib` leaves slime.
 #[test]
 fn a_walking_hero_squashes_old_maggots() {
     for (age, input, dies) in [
@@ -78,5 +80,8 @@ fn a_walking_hero_squashes_old_maggots() {
         run_for(&mut app, 0.8, input);
         let left = places(&mut app).len();
         assert_eq!(left < 16, dies, "age {age}: {left} left");
+        let world = app.world_mut();
+        let slime = Vec::from_iter(world.query::<&SlimeSpill>().iter(world).copied());
+        assert_eq!(slime, vec![SlimeSpill::new(6.0, 1); 16 - left]);
     }
 }

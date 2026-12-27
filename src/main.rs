@@ -39,6 +39,7 @@ mod pathing;
 mod player;
 mod save;
 mod saw_blade;
+mod slime;
 mod soul_turret;
 mod spikes;
 mod stains;
@@ -133,6 +134,7 @@ use player::{
 };
 use save::{CampaignProgress, GameSettings, load_initial_save, persist_progress};
 use saw_blade::{hum_saw_blades, run_saw_blades, strike_saw_blades};
+use slime::{bleed_slime, eat_blocks, spill_slime};
 use soul_turret::{run_soul_turrets, strike_soul_turrets};
 use spikes::impale;
 use stains::{dress_stains, grow_stains, splash_wall, stain_blocks, trail_blood};
@@ -370,6 +372,7 @@ fn main() {
                     )
                         .chain(),
                     (
+                        (bleed_slime, spill_slime, eat_blocks).chain(),
                         (burst_bodies, spawn_vfx, spawn_gore).chain(),
                         (update_biome_ambience, run_emitters, drift_motes).chain(),
                         update_swaying_foliage,

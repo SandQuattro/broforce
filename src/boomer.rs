@@ -20,13 +20,14 @@ use crate::parallax::TILE;
 use crate::player::bros::seth_brondle::{SlimeEnv, slime_damage_cell};
 use crate::player::{
     EnemyExplosion, Explosion, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y,
-    raycast_solid_terrain,
+    raycast_solid_terrain, ring_at_wall,
 };
+use crate::slime::burst_drop;
 use crate::terrain::{
     PendingBlockCollapse, PendingBridgeCollapse, TerrainDirty, TerrainGrid, TerrainHealth,
     sweep_hit_solid_cell,
 };
-use crate::vfx::{SLIME, VfxEvent, emit_vfx};
+use crate::vfx::{VfxEvent, emit_vfx};
 
 /// Width and height of a cell of his sheet.
 pub const CELL: f32 = 36.0;
@@ -547,28 +548,13 @@ pub fn fly_vomit(
                 sfx: sfx.as_deref_mut(),
                 vfx: vfx.as_deref_mut(),
             };
-            slime_damage_cell(&mut env, col, row, at, VOMIT_DAMAGE + COVER_DAMAGE);
-            // `EffectsController.CreateSlimeCover`.
-            for col in [col.wrapping_sub(1), col + 1] {
-                if env.grid.is_solid(col as i32, row as i32) {
-                    slime_damage_cell(&mut env, col, row, at, COVER_DAMAGE);
-                }
-            }
+            slime_damage_cell(&mut env, col, row, at, VOMIT_DAMAGE);
         }
         if struck.is_some() || ground.is_some() || vomit.age > VOMIT_LIFE || to.y < -TILE {
             commands.entity(entity).try_despawn();
             emit_sfx(&mut sfx, Sfx::VomitSplat);
-            // `EffectsController.CreateSlimeExplosionSmall`.
-            emit_vfx(&mut vfx, VfxEvent::SlimePop { pos: from });
-            let drops = VfxEvent::Dots {
-                color: SLIME,
-                pos: from,
-                spread: Vec2::splat(3.0),
-                force: 120.0,
-                vel: Vec2::new(0.0, 120.0),
-                count: 8,
-            };
-            emit_vfx(&mut vfx, drops);
+            let at = ground.map_or(from, |(col, row, at)| ring_at_wall(from, at, (col, row)));
+            burst_drop(&mut commands, vfx.as_deref_mut(), at, COVER_DAMAGE);
             continue;
         }
         vomit.trail += from.distance(to);

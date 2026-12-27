@@ -99,6 +99,8 @@ pub struct VfxSprites {
     pub slime_trail: [Handle<Image>; 2],
     pub back_flames: [Handle<Image>; 4],
     pub slime_pop: Handle<Image>,
+    pub slime_covers: [Handle<Image>; 2],
+    pub slime_bite: Handle<Image>,
     pub puff_ring: Handle<Image>,
     pub hologram_bg: Handle<Image>,
     pub red_warning: Handle<Image>,
@@ -171,6 +173,11 @@ impl VfxSprites {
                 load_opt(&path, images, &explosion_small)
             }),
             slime_pop: load_opt("biomes/enemies/slime_pop.rgba", images, &explosion_small),
+            slime_covers: ["cover", "cover_side"].map(|name| {
+                let path = format!("biomes/enemies/slime_{name}.rgba");
+                load(&path, images)
+            }),
+            slime_bite: load("biomes/enemies/slime_bite.rgba", images),
             puff_ring: load_opt(
                 "biomes/interactive/puff_ring.rgba",
                 images,

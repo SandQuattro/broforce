@@ -125,6 +125,8 @@ pub enum Sfx {
     FlameWormScream,
     VomitSplat,
     MaggotSquish,
+    SlimeHit,
+    SlimeSizzle,
     Melt,
     SawCut,
     SawLooseCut,
@@ -401,7 +403,8 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::WormVomitRoar => bro_audio::WORLD_WORM_VOMIT_ROAR,
         Sfx::WormCrack => bro_audio::WORLD_WORM_CRACK,
         Sfx::VomitSplat => bro_audio::WORLD_VOMIT_SPLAT,
-        Sfx::MaggotSquish => bro_audio::WORLD_MAGGOT_SQUISH,
+        Sfx::MaggotSquish | Sfx::SlimeHit => bro_audio::WORLD_MAGGOT_SQUISH,
+        Sfx::SlimeSizzle => bro_audio::WORLD_SLIME_SIZZLE,
         Sfx::Melt => bro_audio::WORLD_MELT,
         Sfx::SawCut => bro_audio::WORLD_SAW_CUT,
         Sfx::SawLooseCut => bro_audio::WORLD_SAW_LOOSE_CUT,
@@ -475,6 +478,8 @@ fn sfx_volume(sfx: Sfx) -> f32 {
     }
     match sfx {
         Sfx::BodyFall => 0.1,
+        Sfx::SlimeHit => 0.22,
+        Sfx::SlimeSizzle => 0.03,
         Sfx::CageBurst | Sfx::SawCut => 0.25,
         Sfx::SkinlessGrab => 0.18,
         Sfx::HellDogJump => 0.14,

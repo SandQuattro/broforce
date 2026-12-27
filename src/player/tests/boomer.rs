@@ -11,6 +11,7 @@ use crate::doodads::{
 use crate::level::Doodad;
 use crate::maggots::Maggot;
 use crate::player::bros::spawn_strike;
+use crate::slime::SlimeSpill;
 
 const HELL: u8 = 4;
 const FLOOR: f32 = 8.0;
@@ -195,6 +196,9 @@ fn vomit_leaves_a_green_trail_and_no_blood() {
     assert!(puffs > 40, "{puffs}");
     assert!((3..=14).contains(&pops), "{pops}");
     assert_eq!(blood, 0);
+    let world = app.world_mut();
+    let slime = Vec::from_iter(world.query::<&SlimeSpill>().iter(world).copied());
+    assert_eq!(slime, vec![SlimeSpill::new(16.0, 1); pops]);
 }
 
 #[test]

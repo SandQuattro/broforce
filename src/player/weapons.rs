@@ -108,6 +108,14 @@ pub(crate) fn end_shot(
             commands.write_message(boom);
         }
     }
+    if def.class == "SlimeDrop" {
+        super::bros::seth_brondle::burst_slime(
+            commands,
+            sfx.as_deref_mut(),
+            vfx.as_deref_mut(),
+            pos,
+        );
+    }
     emit_shot_end(vfx, def.class, pos);
     commands.entity(shot).try_despawn();
 }

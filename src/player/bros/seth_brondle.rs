@@ -82,7 +82,7 @@ use super::super::movement::{
     body_frame_with_flags, solid_above, wall_climb_frame, wall_drag_frame,
 };
 use super::super::specials::TeleportFx;
-use super::super::weapons::spawn_primary_shot;
+use super::super::weapons::{ring_at_wall, spawn_primary_shot};
 use super::super::{
     Action, ActiveSpecialBuffs, BODY_SIZE, BULLET_ANIM_RATE, Bullet, GRAVITY, Player, TERRAIN_HALF,
     Z_BULLET,
@@ -153,7 +153,8 @@ const SLIME_VY_NORMAL: f32 = 25.0;
 const SLIME_VY_DROP: f32 = -4.0;
 const SLIME_EXTRA_UNIT_DAMAGE: i32 = 6;
 const SLIME_GROUND_DAMAGE: i32 = 5;
-const SLIME_SECOND_CELL_DAMAGE: i32 = 2;
+/// `slimeTouchGroundDamage`.
+const SLIME_TOUCH_DAMAGE: i32 = 2;
 const SLIME_GRAVITY_GROWTH: f32 = 150.0;
 const OPEN_MOUTH_DURATION: f32 = 0.2;
 const MOUTH_FRAME_RATE: f32 = 0.0334;
@@ -752,7 +753,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
     true
 }
 
-/// Damages a single solid terrain cell from `SlimeShot` impact (`SlimeDrop.cs:56-59, 86-90`).
+/// Damages a single solid terrain cell from slime.
 pub(crate) fn slime_damage_cell(
     env: &mut SlimeEnv,
     tx: usize,
@@ -887,69 +888,55 @@ pub(crate) fn step_slime_shot(
         transform.rotation = Quat::from_rotation_z(ang);
     }
 
-    // Ground collision (`SlimeDrop.cs:56-59, 86-143`): damages hit cell by 5 and
-    // an adjacent second solid cell by 2.
-    if let Some((tx, ty, hit_pos)) = sweep_hit_solid_cell(env.grid, prev, next, Vec2::splat(1.5)) {
-        slime_damage_cell(env, tx, ty, hit_pos, SLIME_GROUND_DAMAGE);
-        let dx = if bullet.vel.x.abs() > 1.0 {
-            bullet.vel.x.signum() as i32
-        } else {
-            0
-        };
-        let dy = if bullet.vel.y.abs() > 1.0 {
-            bullet.vel.y.signum() as i32
-        } else {
-            -1
-        };
-        let candidates = [
-            (tx as i32 + dx, ty as i32),
-            (tx as i32, ty as i32 + dy),
-            (tx as i32, ty as i32 - 1),
-            (tx as i32 + 1, ty as i32),
-            (tx as i32 - 1, ty as i32),
-            (tx as i32, ty as i32 + 1),
-        ];
-        for (cx, cy) in candidates {
-            if cx >= 0
-                && cy >= 0
-                && (cx as usize, cy as usize) != (tx, ty)
-                && env.grid.is_solid(cx, cy)
-            {
-                slime_damage_cell(
-                    env,
-                    cx as usize,
-                    cy as usize,
-                    Vec2::new(cx as f32 * TILE, cy as f32 * TILE),
-                    SLIME_SECOND_CELL_DAMAGE,
-                );
-                break;
-            }
+    // `SlimeDrop.RunSlimeTrail`: a puff every 3 px.
+    let step = next - prev;
+    if let Some(vfx) = env.vfx.as_deref_mut() {
+        for puff in 0..(step.length() / 3.0) as usize {
+            let behind = step.normalize_or_zero() * (5.0 + 3.0 * puff as f32);
+            vfx.write(VfxEvent::SlimeTrail { pos: next - behind });
         }
-        if let Some(sfx) = env.sfx.as_deref_mut() {
-            sfx.write(Sfx::GibSplat);
-        }
-        if let Some(vfx) = env.vfx.as_deref_mut() {
-            vfx.write(VfxEvent::WhitePop { pos: hit_pos });
-        }
+    }
+
+    if let Some((tx, ty, hit)) = sweep_hit_solid_cell(env.grid, prev, next, Vec2::splat(1.5)) {
+        slime_damage_cell(env, tx, ty, hit, SLIME_TOUCH_DAMAGE);
+        let pos = ring_at_wall(prev, hit, (tx, ty));
+        burst_slime(
+            env.commands,
+            env.sfx.as_deref_mut(),
+            env.vfx.as_deref_mut(),
+            pos,
+        );
         return ShotOutcome::Despawn;
     }
 
     transform.translation.x = next.x;
     transform.translation.y = next.y;
-    let out_of_bounds =
-        next.x < 0.0 || next.y < 0.0 || next.x > world_size.x || next.y > world_size.y;
-    if bullet.life <= 0.0 || out_of_bounds {
-        if !out_of_bounds {
-            if let Some(sfx) = env.sfx.as_deref_mut() {
-                sfx.write(Sfx::GibSplat);
-            }
-            if let Some(vfx) = env.vfx.as_deref_mut() {
-                vfx.write(VfxEvent::WhitePop { pos: next });
-            }
-        }
+    if next.x < 0.0 || next.y < 0.0 || next.x > world_size.x || next.y > world_size.y {
+        return ShotOutcome::Despawn;
+    }
+    if bullet.life <= 0.0 {
+        burst_slime(
+            env.commands,
+            env.sfx.as_deref_mut(),
+            env.vfx.as_deref_mut(),
+            next,
+        );
         return ShotOutcome::Despawn;
     }
     ShotOutcome::Keep
+}
+
+/// `SlimeDrop.MakeEffects` of `FlyVomit`.
+pub(crate) fn burst_slime(
+    commands: &mut Commands,
+    sfx: Option<&mut Messages<Sfx>>,
+    vfx: Option<&mut Messages<VfxEvent>>,
+    pos: Vec2,
+) {
+    if let Some(sfx) = sfx {
+        sfx.write(Sfx::SlimeHit);
+    }
+    crate::slime::burst_drop(commands, vfx, pos, SLIME_GROUND_DAMAGE);
 }
 
 /// Spawns `BrondleFly_teleport` (out) or `BrondleFly_teleport In` (in) vertical strip overlay.
