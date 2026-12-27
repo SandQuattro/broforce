@@ -144,6 +144,11 @@ pub enum Sfx {
     DoorOpen,
     DoorClose,
     DoorBreak,
+    BikeHoot,
+    CarLand,
+    DrillStop,
+    DrillThrow,
+    BalloonTear,
     BeehiveBurst,
     TurretRise,
     TurretStop,
@@ -437,6 +442,11 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::DoorOpen => bro_audio::WORLD_DOOR_OPEN,
         Sfx::DoorClose => bro_audio::WORLD_DOOR_CLOSE,
         Sfx::DoorBreak => bro_audio::WORLD_DOOR_BREAK,
+        Sfx::BikeHoot => bro_audio::WORLD_BIKE_HOOT,
+        Sfx::CarLand => bro_audio::WORLD_CAR_LAND,
+        Sfx::DrillStop => bro_audio::WORLD_DRILL_STOP,
+        Sfx::DrillThrow => bro_audio::WORLD_DRILL_THROW,
+        Sfx::BalloonTear => bro_audio::WORLD_BALLOON_TEAR,
         Sfx::BeehiveBurst => bro_audio::WORLD_BEEHIVE_BURST,
         Sfx::TurretRise => bro_audio::WORLD_TURRET_RISE,
         Sfx::TurretStop => bro_audio::WORLD_TURRET_STOP,
@@ -498,6 +508,8 @@ fn sfx_pitch(sfx: Sfx) -> f32 {
         | Sfx::WormVomitRoar => 0.5,
         Sfx::WormCrack => 0.8,
         Sfx::FlameWormScream => 0.9,
+        Sfx::DrillThrow => 0.7,
+        Sfx::BalloonTear => 0.66,
         _ => 1.0,
     }
 }
@@ -508,6 +520,7 @@ fn sfx_volume(sfx: Sfx) -> f32 {
     }
     match sfx {
         Sfx::BodyFall => 0.1,
+        Sfx::DrillStop => 0.17,
         Sfx::SlimeHit => 0.22,
         Sfx::SlimeSizzle => 0.03,
         Sfx::CageBurst | Sfx::SawCut | Sfx::DogMunch => 0.25,
@@ -541,6 +554,7 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         Sfx::DogAlert
         | Sfx::BomberLeap
         | Sfx::SawBreak
+        | Sfx::BalloonTear
         | Sfx::VillagerUsed
         | Sfx::VillagerArmed => 0.4,
         Sfx::TurretBreak | Sfx::AmmoLaunch => 0.33,
@@ -559,7 +573,10 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::HellBruteDeath
         | Sfx::WormGreet
         | Sfx::WormDeath
+        | Sfx::CarLand
+        | Sfx::DrillThrow
         | Sfx::VillagerDeath => 0.7,
+        Sfx::BikeHoot => 0.9,
         Sfx::FlameWormScream | Sfx::WormVomitRoar => 0.8,
         Sfx::PortalThrow | Sfx::SawDetach => 1.0,
         Sfx::Impale => 0.75,

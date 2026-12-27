@@ -13,16 +13,19 @@ use bevy::text::FontSize;
 
 use crate::assets::HudSprites;
 use crate::audio::{Sfx, emit_sfx};
+use crate::blimp::spawn_blimp;
 use crate::boss_strikes::Bulk;
 use crate::doodads::{
     DoodadSprites, EnemyBullet, EnemyClock, Mook, MookKind, Z_DOODAD, Z_ENEMY, Z_ENEMY_BULLET,
     spawn_mook_entity, spawn_mook_with_vel,
 };
 use crate::doors::{Z_DOOR, hang_door};
+use crate::drill_carrier::{Z_DRILL_CARRIER, spawn_drill_carrier};
 use crate::extraction::{ExtractionPhase, ExtractionSprites, ExtractionState};
 use crate::hanging::chance;
 use crate::input::PlayerInput;
 use crate::level::LevelData;
+use crate::motorbike::spawn_motorbike;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{
     Bullet, EnemyExplosion, Explosion, MissileHit, Player, PlayerIntro, PlayerLife,
@@ -447,7 +450,19 @@ pub fn spawn_world_hazards_and_bosses(
             }
             // `Hell Turret - Single Up - Lost Soul`.
             84 if d.variation == 0 => sink_soul_turret(commands, sprites, d),
-            // `Vehicle` (`dtype == 7`): `0` = Rocket Tank, `1` = Mook Launcher Tank, `2+` = MookTruck.
+            // `Vehicle` (`dtype == 7`): `0` = Rocket Tank, `1` = Mook Launcher Tank, `2` = MookTruck.
+            7 if d.variation == 4 => {
+                let z = next_z(Z_DRILL_CARRIER, &mut seq);
+                let ground = Vec2::new(pos.x, ground_top_at(grid, pos));
+                spawn_drill_carrier(commands, sprites, grid, ground, z);
+            }
+            7 if d.variation == 7 => {
+                spawn_blimp(commands, sprites, pos, next_z(Z_VEHICLE, &mut seq));
+            }
+            7 if d.variation == 9 => {
+                let feet = Vec2::new(pos.x, ground_top_at(grid, pos));
+                spawn_motorbike(commands, sprites, feet, next_z(Z_VEHICLE, &mut seq));
+            }
             7 => {
                 let gy = ground_top_at(grid, pos);
                 let z = next_z(Z_VEHICLE, &mut seq);

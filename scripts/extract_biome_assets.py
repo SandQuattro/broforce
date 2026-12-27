@@ -400,6 +400,13 @@ def extract_biome_tiles_and_enemies() -> int:
         ("saw_blade_broken", "SawBlades Broken"),
         ("beehive", "jungle_destructables"),
         ("beehive_rope", "jungle_Beehive_Rope"),
+        # `MookMotorBike`, `MookDrillCarrier` and `MookBlimpAuto`.
+        ("motorbike", "MookMotorBike"),
+        ("drill_carrier", "MookDrillCarrier"),
+        ("drill_top", "MookDrillTop"),
+        ("drill_top_bloody", "MookDrillTopBloody"),
+        ("blimp", "mook_Blimp2"),
+        ("blimp_balloon", "mook_Blimp Balloon"),
         # `Hell Turret - Single Up - Lost Soul`: the skull, the motor, and the wall.
         ("soul_turret", "ExperimentalRocketCannonBattery 1"),
         ("soul_turret_motor", "WallOfGunsMotor 1"),

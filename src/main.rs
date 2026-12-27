@@ -6,6 +6,7 @@ mod assets;
 mod audio;
 mod beehive;
 mod beheading;
+mod blimp;
 mod blood_pool;
 mod blows;
 mod bone_worm;
@@ -20,6 +21,7 @@ mod cutscene;
 mod dogs;
 mod doodads;
 mod doors;
+mod drill_carrier;
 mod enemies;
 mod extraction;
 mod final_bosses;
@@ -38,6 +40,7 @@ mod level;
 mod lost_soul;
 mod maggots;
 mod menu;
+mod motorbike;
 mod parallax;
 mod pathing;
 mod player;
@@ -52,6 +55,7 @@ mod triggers;
 mod trucks;
 mod undead;
 mod undead_bomber;
+mod vehicles;
 mod vfx;
 mod villagers;
 mod warlock;
@@ -73,6 +77,7 @@ use assets::{HudSprites, L1Background, L1TerrainSprites, PlayerSprites, local_as
 use audio::{MusicState, Sfx, SoundBank, play_sfx, update_music};
 use beehive::{buzz, fly_bees, run_beehives, strike_beehives};
 use beheading::run_headless;
+use blimp::{fly_blimps, lay_blimp_platforms, open_parachutes, strike_blimps};
 use blood_pool::ripple_blood;
 use bone_worm::{bar_the_way, draw_bone_worms, fly_fireballs, raise_bone_worms, strike_bone_worms};
 use boomer::{burst_boomers, fly_vomit, vomit_at_hero, wobble_boomers};
@@ -99,6 +104,7 @@ use doodads::{
     update_saveme_bubbles, update_thrown_mooks,
 };
 use doors::run_doors;
+use drill_carrier::{run_drill_carriers, strike_drill_carriers};
 use enemies::{
     ZiplineRide, hit_missiles, spawn_world_hazards_and_bosses, update_hazards_and_doors,
     update_tanks_and_ziplines, update_vehicles_and_bosses,
@@ -127,6 +133,7 @@ use menu::{
     MenuAssets, MenuState, MissionStats, initial_game_screen, is_playing, tick_mission_stats,
     update_menu_and_pause,
 };
+use motorbike::{ride_motorbikes, strike_motorbikes};
 use parallax::{
     ParallaxCamera, ParallaxXOffset, VIEW_HALF_WIDTH, spawn_background, update_parallax_layers,
 };
@@ -153,9 +160,10 @@ use terrain::{
     update_falling_slabs,
 };
 use triggers::{TriggerRuntime, apply_time_scale, hold_players_still, update_triggers};
-use trucks::{drive_trucks, sound_engines};
+use trucks::drive_trucks;
 use undead::{animate_rising, raise_undead};
 use undead_bomber::{burn_fuses, leap_undead_bombers};
+use vehicles::sound_engines;
 use vfx::{
     CameraShake, DistortionUniform, DistortionWaves, HitStop, VfxEvent, VfxSprites, keep_blasts,
     spawn_vfx, update_biome_ambience, update_distortion_waves, update_hitstop,
@@ -284,6 +292,15 @@ fn main() {
                         (
                             update_vehicles_and_bosses,
                             drive_trucks,
+                            (strike_motorbikes, ride_motorbikes).chain(),
+                            (strike_drill_carriers, run_drill_carriers).chain(),
+                            (
+                                strike_blimps,
+                                fly_blimps,
+                                lay_blimp_platforms,
+                                open_parachutes,
+                            )
+                                .chain(),
                             strike_bone_worms,
                             strike_saw_blades,
                             strike_beehives,
