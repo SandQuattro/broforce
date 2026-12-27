@@ -71,6 +71,7 @@ mod slime;
 mod soul_turret;
 mod spikes;
 mod stains;
+mod tanks;
 mod terrain;
 mod triggers;
 mod trucks;
@@ -202,6 +203,7 @@ use slime::{bleed_slime, eat_blocks, spill_slime};
 use soul_turret::{run_soul_turrets, strike_soul_turrets};
 use spikes::impale;
 use stains::{dress_stains, grow_stains, splash_wall, stain_blocks, trail_blood};
+use tanks::{dress_tanks, wreck_tanks};
 use terrain::{
     BarrelPushState, TerrainDirty, TerrainGrid, TerrainHealth, rebuild_terrain, shake_loose_blocks,
     spawn_terrain, update_block_collapse, update_falling_slabs,
@@ -375,7 +377,7 @@ fn main() {
                             .chain(),
                         (
                             update_vehicles_and_bosses,
-                            (drive_trucks, run_giant_elevator, ride_roofs).chain(),
+                            (drive_trucks, run_giant_elevator).chain(),
                             (strike_motorbikes, ride_motorbikes).chain(),
                             (strike_drill_carriers, run_drill_carriers).chain(),
                             (
@@ -414,7 +416,13 @@ fn main() {
                         )
                             .chain(),
                         hit_missiles,
-                        update_tanks_and_ziplines,
+                        (
+                            update_tanks_and_ziplines,
+                            wreck_tanks,
+                            dress_tanks,
+                            ride_roofs,
+                        )
+                            .chain(),
                         (
                             update_mook_corpses,
                             impale,

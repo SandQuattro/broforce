@@ -49,17 +49,9 @@ pub(super) fn target(app: &mut App, name: &str) -> Entity {
             hp_bar_spawned: true,
         }),
         "tank" => e.insert(MookTank {
-            kind: TankKind::Rocket,
-            cell: (0, 0),
             hp: 90,
-            dead: false,
-            vel: Vec2::ZERO,
-            facing: -1.0,
             fire_timer: 9.0,
-            wave_left: 0,
-            wave_tick: 0.0,
-            anim_timer: 0.0,
-            anim_frame: 0,
+            ..MookTank::new(TankKind::Rocket, (0, 0))
         }),
         "turret" => e.insert(WallOfGunsTurret {
             hp: 90,

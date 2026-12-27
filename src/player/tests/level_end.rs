@@ -249,7 +249,8 @@ fn the_great_tank_ends_its_level() {
     let Some(mut app) = campaign("level_mooklauncher", (20, 20)) else {
         return;
     };
-    app.add_systems(Update, update_tanks_and_ziplines.after(update_player));
+    let turn = (update_tanks_and_ziplines, crate::tanks::wreck_tanks).chain();
+    app.add_systems(Update, turn.after(update_player));
     app.init_resource::<crate::enemies::ZiplineRide>();
     let level = app.world().resource::<LevelData>().clone();
     let grid = app.world().resource::<TerrainGrid>().clone();

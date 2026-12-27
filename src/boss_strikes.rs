@@ -66,7 +66,7 @@ impl Bulk for Terrorcopter {
 
 impl Bulk for MookTank {
     fn shell(&self, center: Vec2) -> Option<Shell> {
-        (!self.dead).then(|| plate(center, 30.0, 24.0))
+        (!self.dead).then(|| plate(center + Vec2::Y * 6.0, 30.0, 27.0))
     }
 
     fn hp(&mut self) -> &mut i32 {

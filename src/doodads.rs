@@ -129,7 +129,8 @@ pub struct DoodadSprites {
     pub mook_jetpack: Handle<Image>,
     pub enemy_rocket: Handle<Image>,
     pub mook_tank_chassis: Handle<Image>,
-    pub mook_tank_mortar: Handle<Image>,
+    /// By [`crate::enemies::TankKind`].
+    pub mook_tank_turrets: [Handle<Image>; 2],
     pub zipline_point: Handle<Image>,
     pub mook_truck: Handle<Image>,
     pub mook_kopter: Handle<Image>,
@@ -364,7 +365,8 @@ impl DoodadSprites {
             mook_jetpack: load("props/mook_jetpack.rgba", images),
             enemy_rocket: load("props/enemy_rocket.rgba", images),
             mook_tank_chassis: load("props/mook_tank_chassis.rgba", images),
-            mook_tank_mortar: load("props/mook_tank_mortar.rgba", images),
+            mook_tank_turrets: ["rocket", "launcher"]
+                .map(|kind| load(&format!("props/mook_tank_{kind}_turret.rgba"), images)),
             zipline_point: load("props/zipline_point.rgba", images),
             mook_truck: load("props/mook_truck.rgba", images),
             mook_kopter: load("props/mook_kopter_chassis.rgba", images),
