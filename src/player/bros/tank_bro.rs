@@ -26,7 +26,6 @@
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
-use crate::flow::ScreenFlash;
 use crate::vfx::{CameraShake, VfxEvent, emit_vfx};
 
 use super::super::weapons::spawn_primary_shot;
@@ -103,7 +102,6 @@ pub(crate) fn spawn_bazooka_blast(
     sfx: &mut Option<ResMut<Messages<Sfx>>>,
     vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
     shake: &mut Option<ResMut<CameraShake>>,
-    flash: &mut Option<ResMut<ScreenFlash>>,
 ) {
     commands.spawn((
         BazookaBlast {
@@ -119,9 +117,7 @@ pub(crate) fn spawn_bazooka_blast(
     if let Some(s) = shake.as_deref_mut() {
         s.add(BLAST_SHAKE);
     }
-    if let Some(fl) = flash.as_deref_mut() {
-        fl.timer = fl.timer.max(0.14);
-    }
+    emit_vfx(vfx, VfxEvent::HotFlash { pos, strength: 0.7 });
     emit_sfx(sfx, Sfx::Explosion);
     emit_vfx(
         vfx,

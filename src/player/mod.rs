@@ -1146,7 +1146,6 @@ pub struct PlayerFeedback<'w> {
     pub hitstop: Option<Res<'w, crate::vfx::HitStop>>,
     pub time_slow: Option<ResMut<'w, TimeSlow>>,
     pub buffs: Option<ResMut<'w, ActiveSpecialBuffs>>,
-    pub flash: Option<ResMut<'w, crate::flow::ScreenFlash>>,
     pub sfx: Option<ResMut<'w, Messages<Sfx>>>,
     pub vfx: Option<ResMut<'w, Messages<VfxEvent>>>,
     pub booms: Option<ResMut<'w, Messages<Explosion>>>,

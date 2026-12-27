@@ -584,9 +584,8 @@ pub(crate) fn tick_slam(ctx: &mut BroCtx, params: &SlamParams, on_air: fn(&mut B
                 dir > 0.0,
             );
         }
-        if let Some(fl) = ctx.fb.flash.as_deref_mut() {
-            fl.timer = fl.timer.max(0.18);
-        }
+        let (pos, strength) = (ctx.pos, 1.0);
+        emit_vfx(&mut ctx.fb.vfx, VfxEvent::HotFlash { pos, strength });
         ctx.player.special_ammo = ctx.player.special_ammo.saturating_sub(1);
         emit_sfx(&mut ctx.fb.sfx, Sfx::Explosion);
         if let Some(sh) = ctx.fb.shake.as_deref_mut() {

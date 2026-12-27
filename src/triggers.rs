@@ -27,6 +27,7 @@ use crate::terrain::{
 };
 use crate::trucks::{Z_TRUCK, spawn_truck};
 use crate::vfx::{VfxEvent, emit_vfx};
+use crate::weather::Weather;
 
 const VIEW_HALF_HEIGHT: f32 = 135.0;
 /// `SortOfFollow.IsItSortOfVisible`.
@@ -316,6 +317,7 @@ pub struct TriggerWorld<'w> {
     pub sfx: Option<ResMut<'w, Messages<Sfx>>>,
     pub vfx: Option<ResMut<'w, Messages<VfxEvent>>>,
     pub cutscenes: Option<ResMut<'w, CutsceneQueue>>,
+    pub weather: Option<ResMut<'w, Weather>>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -522,6 +524,8 @@ pub fn update_triggers(
                         damage: damage.max(35),
                     });
                 }
+                let (pos, strength) = (center, 1.0);
+                emit_vfx(&mut world.vfx, VfxEvent::HotFlash { pos, strength });
                 if fireball {
                     commands.spawn((
                         FirePatch::new(5.0, 2),
@@ -584,6 +588,25 @@ pub fn update_triggers(
             } => {
                 if let Some(fired) = rt.fired.get_mut(index as usize) {
                     *fired = true;
+                }
+            }
+            TriggerActionDef::Weather {
+                weather,
+                rain,
+                ambience,
+                ..
+            } => {
+                if let Some(sky) = world.weather.as_deref_mut() {
+                    sky.change(weather, rain, ambience);
+                }
+            }
+            TriggerActionDef::Bloom {
+                intensity,
+                threshold,
+                ..
+            } => {
+                if let Some(sky) = world.weather.as_deref_mut() {
+                    sky.set_glow(intensity, threshold);
                 }
             }
             TriggerActionDef::LevelEvent { action_type, .. } => {
@@ -683,9 +706,10 @@ pub fn apply_time_scale(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::level::{CameraLeg, LevelMeta, TriggerDef};
+    use crate::level::{BiomeTheme, CameraLeg, LevelMeta, TriggerDef};
     use crate::player::follow_camera;
     use crate::trucks::MookTruck;
+    use crate::weather::{Ambience, Sky};
     use std::time::Duration;
 
     #[test]
@@ -851,6 +875,31 @@ mod tests {
         app.world_mut()
             .spawn((ParallaxCamera, Transform::from_xyz(368.0, 464.0, 0.0)));
         app
+    }
+
+    #[test]
+    fn an_event_changes_the_weather() {
+        let mut app = trigger_app(vec![
+            TriggerActionDef::Weather {
+                delay: 0.1,
+                weather: 6,
+                rain: 2,
+                ambience: 0,
+            },
+            TriggerActionDef::Bloom {
+                delay: 0.1,
+                intensity: 1.5,
+                threshold: 1.0,
+            },
+        ]);
+        app.insert_resource(Weather::new(BiomeTheme::Forest, &LevelMeta::default()));
+        run(&mut app, 0.05);
+        assert_eq!(app.world().resource::<Weather>().sky, Some(Sky::Day));
+        run(&mut app, 0.1);
+        let weather = app.world().resource::<Weather>();
+        assert_eq!(weather.sky, Some(Sky::Overcast));
+        assert_eq!(weather.ambience, Some(Ambience::HeavyRain));
+        assert!(weather.glow.is_some());
     }
 
     fn run(app: &mut App, seconds: f32) {

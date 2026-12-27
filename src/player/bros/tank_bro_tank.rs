@@ -709,6 +709,8 @@ pub fn update_tankbro_tank(
                 );
                 if finish {
                     emit_sfx(&mut env.fb.sfx, Sfx::Explosion);
+                    let strength = 1.0;
+                    emit_vfx(&mut env.fb.vfx, VfxEvent::HotFlash { pos, strength });
                     emit_vfx(
                         &mut env.fb.vfx,
                         VfxEvent::Explosion {

@@ -8,8 +8,6 @@ struct HeatHaze {
     areas: array<vec4<f32>, SLOTS>,
     // The strength, and the upper edge of the even part.
     looks: array<vec4<f32>, SLOTS>,
-    // The first and the last corners of what lies over the world.
-    still: array<vec4<f32>, SLOTS>,
     scroll: vec4<f32>,
 };
 
@@ -21,16 +19,6 @@ struct HeatHaze {
 
 // The inner corners of the mesh, whose outer ones are at 1.
 const EDGE = vec2<f32>(0.8, 0.6667);
-
-fn is_still(at: vec2<f32>) -> bool {
-    for (var i = 0; i < SLOTS; i++) {
-        let rect = haze.still[i];
-        if all(at >= rect.xy) && all(at < rect.zw) {
-            return true;
-        }
-    }
-    return false;
-}
 
 @fragment
 fn fragment(
@@ -56,9 +44,6 @@ fn fragment(
         let noise_uv = mesh_uv * 2.0 + haze.scroll.xy;
         let bump = textureSampleLevel(noise, noise_sampler, noise_uv * vec2<f32>(1.0, -1.0), 0.0);
         shift += (bump.rg * 2.0 - 1.0) * vec2<f32>(1.0, -1.0) * alpha * look.x;
-    }
-    if is_still(uv) || is_still(uv + shift) {
-        shift = vec2<f32>(0.0);
     }
     return textureSampleLevel(screen, screen_sampler, uv + shift, 0.0);
 }

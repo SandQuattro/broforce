@@ -232,9 +232,6 @@ pub(crate) fn fire_neuraliser(
         feet.y + NEURALISER_OFFSET_Y,
     );
     emit_sfx(&mut fb.sfx, Sfx::Neuraliser);
-    if let Some(fl) = fb.flash.as_deref_mut() {
-        fl.timer = fl.timer.max(0.06);
-    }
 
     // Wall-clipped forward stun cone so the Neuralyzer never blinds through walls
     // while immediately registering its forward flash cone.

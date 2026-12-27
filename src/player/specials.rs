@@ -1179,10 +1179,7 @@ pub fn update_grenades(
     mut booms: MessageWriter<Explosion>,
     mut stuns: MessageWriter<FlashStun>,
     mut panics: Option<ResMut<Messages<PanicPulse>>>,
-    mut screen_fx: (
-        Option<ResMut<crate::flow::ScreenFlash>>,
-        Option<ResMut<crate::vfx::CameraShake>>,
-    ),
+    mut shake: Option<ResMut<CameraShake>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     sprites: Option<Res<PlayerSprites>>,
@@ -1294,7 +1291,6 @@ pub fn update_grenades(
                 sprites.as_deref(),
                 vfx_sprites.as_deref(),
                 &mut mooks,
-                &mut screen_fx.0,
                 &mut sfx,
                 &mut vfx,
                 dt,
@@ -1724,7 +1720,7 @@ pub fn update_grenades(
                     emit_vfx(&mut vfx, VfxEvent::RocketSmoke { pos: next + offset });
                 }
                 emit_vfx(&mut vfx, VfxEvent::BarrelSparks { pos: next });
-                if let Some(sh) = screen_fx.1.as_deref_mut() {
+                if let Some(sh) = shake.as_deref_mut() {
                     sh.add(0.2);
                 }
                 emit_sfx(&mut sfx, Sfx::Flame);
@@ -1781,7 +1777,7 @@ pub fn update_grenades(
                     next + Vec2::new(0.0, 1.0),
                     super::bros::flame_wall::WallDir::Any,
                 );
-                if let Some(sh) = screen_fx.1.as_deref_mut() {
+                if let Some(sh) = shake.as_deref_mut() {
                     sh.add(0.4);
                 }
                 emit_sfx(&mut sfx, Sfx::AirFreeze);
@@ -1801,7 +1797,7 @@ pub fn update_grenades(
                     dir,
                     sprites.as_deref(),
                 );
-                if let Some(sh) = screen_fx.1.as_deref_mut() {
+                if let Some(sh) = shake.as_deref_mut() {
                     sh.add(0.1);
                 }
                 emit_sfx(&mut sfx, Sfx::Explosion);
@@ -1811,9 +1807,6 @@ pub fn update_grenades(
             }
             if g.life <= 0.0 || detonate {
                 if def.class == "FlashBang" {
-                    if let Some(flash) = screen_fx.0.as_mut() {
-                        flash.timer = 0.25;
-                    }
                     stuns.write(FlashStun {
                         pos: next,
                         radius: def.range,

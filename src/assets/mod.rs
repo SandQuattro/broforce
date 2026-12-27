@@ -32,6 +32,9 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 use level1_prefabs::PieceDef;
 
+use crate::level::{BiomeTheme, LevelData};
+use crate::weather::Sky;
+
 pub const BRGA_MAGIC: &[u8; 4] = b"BRGA";
 
 pub fn local_assets_dir() -> PathBuf {
@@ -103,17 +106,84 @@ pub struct L1Piece {
     pub size: Vec2,
     /// `ParallaxFollow` factors from the prefab; `(0, 0)` means static.
     pub parallax: Vec2,
+    /// `ParallaxWeatherShifter`: the pictures under the later skies of the level.
+    pub later: Vec<(Sky, Handle<Image>)>,
+    /// `LightningObject.lighntingTexture`.
+    pub lit: Option<Handle<Image>>,
 }
 
 fn load_piece(root: &Path, def: PieceDef, images: &mut Assets<Image>, linear: bool) -> L1Piece {
+    place(def, images.add(load_image(root, def.file, linear)))
+}
+
+/// A tree in front with its look for the only sky that changes above such ones.
+fn load_tree(root: &Path, def: PieceDef, images: &mut Assets<Image>) -> L1Piece {
+    let mut tree = load_piece(root, def, images, false);
+    let file = def.file.replace("env/l1", "weather/jungle/overcast");
+    if root.join(&file).exists() {
+        let picture = images.add(load_image(root, &file, false));
+        tree.later.push((Sky::Overcast, picture));
+    }
+    tree
+}
+
+fn place(def: PieceDef, image: Handle<Image>) -> L1Piece {
     L1Piece {
-        image: images.add(load_image(root, def.file, linear)),
+        image,
         center: Vec2::new(
             def.offset_x + def.width * 0.5,
             def.offset_y + def.height * 0.5,
         ),
         size: Vec2::new(def.width, def.height),
         parallax: Vec2::new(def.parallax_x, def.parallax_y),
+        later: vec![],
+        lit: None,
+    }
+}
+
+/// Loads the backdrops of one level in the looks of its skies.
+struct Backdrops<'a> {
+    root: &'a Path,
+    images: &'a mut Assets<Image>,
+    theme: BiomeTheme,
+    first: Option<Sky>,
+    later: Vec<Sky>,
+}
+
+impl Backdrops<'_> {
+    /// `file` in another look, `None` if it stays as it is.
+    fn in_look(&mut self, file: &str, look: &str) -> Option<Handle<Image>> {
+        let name = file.rsplit('/').next()?;
+        let file = format!("weather/{}/{look}/{name}", self.theme.slug());
+        let exists = self.root.join(&file).exists();
+        exists.then(|| self.load(&file))
+    }
+
+    fn load(&mut self, file: &str) -> Handle<Image> {
+        // Only the sky is smooth.
+        let linear = file.ends_with("/sky_0.rgba");
+        self.images.add(load_image(self.root, file, linear))
+    }
+
+    /// `piece` with the pictures of `file` for all skies.
+    fn dress(&mut self, file: &str, mut piece: L1Piece) -> L1Piece {
+        let first = self.first.and_then(|sky| self.in_look(file, sky.slug()));
+        piece.image = first.unwrap_or_else(|| self.load(file));
+        for sky in self.later.clone() {
+            let picture = self.in_look(file, sky.slug());
+            piece.later.extend(picture.map(|picture| (sky, picture)));
+        }
+        if Sky::storms(self.theme, self.first) {
+            piece.lit = self.in_look(file, "lightning");
+        }
+        piece
+    }
+
+    fn list(&mut self, defs: &[PieceDef]) -> Vec<L1Piece> {
+        let dressed = defs
+            .iter()
+            .map(|&def| self.dress(def.file, place(def, Handle::default())));
+        dressed.collect()
     }
 }
 
@@ -145,35 +215,32 @@ pub struct L1Background {
 }
 
 impl L1Background {
-    pub fn load(root: &Path, images: &mut Assets<Image>) -> Self {
+    fn load(mut backdrops: Backdrops) -> Self {
         Self {
-            sky: level1_prefabs::SKY
-                .first()
-                .map(|&d| load_piece(root, d, images, true)),
-            parallax_clouds: load_list(root, level1_prefabs::PARALLAX_CLOUDS, images, false),
-            parallax1: load_list(root, level1_prefabs::PARALLAX1, images, false),
-            parallax2: load_list(root, level1_prefabs::PARALLAX2, images, false),
-            parallax3: load_list(root, level1_prefabs::PARALLAX3, images, false),
-            clouds: load_list(root, level1_prefabs::CLOUDS, images, false),
-            trees_background: load_list(root, level1_prefabs::TREES_BACKGROUND, images, false),
-            tree_bushes_background: load_list(
-                root,
-                level1_prefabs::TREE_BUSHES_BACKGROUND,
-                images,
-                false,
-            ),
-            foliage_background: load_list(root, level1_prefabs::FOLIAGE_BACKGROUND, images, false),
+            sky: backdrops.list(level1_prefabs::SKY).into_iter().next(),
+            parallax_clouds: backdrops.list(level1_prefabs::PARALLAX_CLOUDS),
+            parallax1: backdrops.list(level1_prefabs::PARALLAX1),
+            parallax2: backdrops.list(level1_prefabs::PARALLAX2),
+            parallax3: backdrops.list(level1_prefabs::PARALLAX3),
+            clouds: backdrops.list(level1_prefabs::CLOUDS),
+            trees_background: backdrops.list(level1_prefabs::TREES_BACKGROUND),
+            tree_bushes_background: backdrops.list(level1_prefabs::TREE_BUSHES_BACKGROUND),
+            foliage_background: backdrops.list(level1_prefabs::FOLIAGE_BACKGROUND),
             biome_trees: Vec::new(),
         }
     }
 
-    pub fn load_for_theme(
-        root: &Path,
-        theme: crate::level::BiomeTheme,
-        images: &mut Assets<Image>,
-    ) -> Self {
-        if theme == crate::level::BiomeTheme::Jungle {
-            return Self::load(root, images);
+    pub fn load_for_level(root: &Path, level: &LevelData, images: &mut Assets<Image>) -> Self {
+        let theme = level.biome_theme();
+        let mut backdrops = Backdrops {
+            root,
+            images,
+            theme,
+            first: Sky::at_start(theme, level.meta.weather),
+            later: Sky::later(level),
+        };
+        if theme == BiomeTheme::Jungle {
+            return Self::load(backdrops);
         }
         let manifest_path = root
             .join("biomes")
@@ -181,7 +248,7 @@ impl L1Background {
             .join("bg")
             .join("manifest.txt");
         let Ok(text) = fs::read_to_string(&manifest_path) else {
-            return Self::load(root, images);
+            return Self::load(backdrops);
         };
         let mut out = Self {
             sky: None,
@@ -220,13 +287,15 @@ impl L1Background {
             let Ok(py) = parts[7].parse::<f32>() else {
                 continue;
             };
-            let linear = tag == "sky";
             let piece = L1Piece {
-                image: images.add(load_image(root, file, linear)),
+                image: Handle::default(),
                 center: Vec2::new(ox + w * 0.5, oy + h * 0.5),
                 size: Vec2::new(w, h),
                 parallax: Vec2::new(px, py),
+                later: vec![],
+                lit: None,
             };
+            let piece = backdrops.dress(file, piece);
             match tag {
                 "sky" if out.sky.is_none() => out.sky = Some(piece),
                 "parallax_clouds" => out.parallax_clouds.push(piece),
@@ -242,7 +311,7 @@ impl L1Background {
             }
         }
         if out.sky.is_none() {
-            return Self::load(root, images);
+            return Self::load(backdrops);
         }
         out
     }
@@ -371,6 +440,8 @@ impl L1TerrainSprites {
                         center: Vec2::new(ox + w * 0.5, oy + h * 0.5),
                         size: Vec2::new(w, h),
                         parallax: Vec2::ZERO,
+                        later: vec![],
+                        lit: None,
                     })
                 })
                 .collect()
@@ -389,7 +460,10 @@ impl L1TerrainSprites {
                 .first()
                 .map(|&d| load_piece(root, d, images, false)),
             ladders,
-            trees: load_list(root, level1_prefabs::TREES, images, false),
+            trees: level1_prefabs::TREES
+                .iter()
+                .map(|&def| load_tree(root, def, images))
+                .collect(),
             tree_bushes: load_list(root, level1_prefabs::TREE_BUSHES, images, false),
             outdoor_doodads: load_list(root, level1_prefabs::OUTDOOR_DOODADS, images, false),
             indoor_doodads: load_list(root, level1_prefabs::INDOOR_DOODADS, images, false),
@@ -658,6 +732,61 @@ impl PlayerSprites {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use crate::level::{CAMPAIGN_MISSIONS, load_mission_level};
+
+    #[test]
+    fn backdrops_have_the_looks_of_the_skies_of_the_level() {
+        let root = local_assets_dir();
+        if !root.join("weather").exists() {
+            return;
+        }
+        let load = |id: &str| {
+            let index = CAMPAIGN_MISSIONS.iter().position(|m| m.id == id);
+            let level = load_mission_level(&root, index.unwrap());
+            let mut images = Assets::<Image>::default();
+            let bg = L1Background::load_for_level(&root, &level, &mut images);
+            (bg, images)
+        };
+        let is = |images: &Assets<Image>, image: &Handle<Image>, file: &str| {
+            let (_, _, pixels) = read_rgba_file(&root.join(file)).unwrap();
+            images.get(image).unwrap().data.as_ref() == Some(&pixels)
+        };
+        // The last level burns until its night falls.
+        let (bg, images) = load("level_megasatan");
+        let sky = bg.sky.unwrap();
+        assert!(is(&images, &sky.image, "weather/hell/burning/sky_0.rgba"));
+        let [(Sky::Night, night)] = &sky.later[..] else {
+            panic!("{:?}", sky.later);
+        };
+        assert!(is(&images, night, "weather/hell/night/sky_0.rgba"));
+        // An ordinary sky.
+        let (bg, images) = load("level_hell_portal");
+        let sky = bg.sky.unwrap();
+        assert!(is(&images, &sky.image, "biomes/hell/bg/sky_0.rgba"));
+        assert!(sky.later.is_empty());
+        // The jungle has its own files.
+        let (bg, images) = load("level_sandworm");
+        let sky = bg.sky.unwrap();
+        assert!(is(
+            &images,
+            &sky.image,
+            crate::assets::level1_prefabs::SKY[0].file
+        ));
+        assert_eq!(sky.later[0].0, Sky::Overcast);
+        // Clouds of a storm.
+        let lit = |bg: &L1Background| bg.clouds.iter().any(|cloud| cloud.lit.is_some());
+        assert!(lit(&load("level_goliath").0));
+        assert!(!lit(&load("level_turrets").0));
+        // The trees in front, which stay for all levels.
+        let trees = L1TerrainSprites::load(&root, &mut Assets::default()).trees;
+        assert_eq!(trees.len(), 6);
+        for tree in trees {
+            assert_eq!(tree.later.len(), 1);
+            assert_eq!(tree.later[0].0, Sky::Overcast);
+        }
+    }
+
     #[test]
     fn bro_defs_match_rambro_prefab_and_cover_all_48_slots() {
         use super::bro_defs::{BROS, by_id};

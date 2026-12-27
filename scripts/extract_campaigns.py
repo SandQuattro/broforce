@@ -491,6 +491,8 @@ def read_map_data(r: Reader) -> dict:
         "camera_follow_mode": camera_follow_mode,
         "music_type": music_type,
         "weather_type": weather_type,
+        "ambience": ambience,
+        "bloom": (round(bloom_m, 4), round(bloom_thresh, 4)) if bloom else None,
         "width": w,
         "height": h,
         "probs": {
@@ -575,12 +577,14 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
     for y in range(h - 1, -1, -1):
         lines.append("".join(f"{v:02x}" for v in lvl["bg"][y]))
 
+    bloom = " bloom={},{}".format(*lvl["bloom"]) if lvl["bloom"] else ""
     lines.append(
         f"META theme={lvl['theme']} spawn_mode={lvl['hero_spawn_mode']} "
         f"suicide_mook={lvl['probs']['suicide_mook']} big_mook={lvl['probs']['big_mook']} "
         f"oil={lvl['probs']['oil_barrel']} propane={lvl['probs']['propane']} "
         f"acid={lvl['probs']['acid_barrel']} "
-        f"ammo_crates={int(lvl['ammo_crates'])}"
+        f"ammo_crates={int(lvl['ammo_crates'])} "
+        f"weather={lvl['weather_type']} ambience={lvl['ambience']}{bloom}"
     )
 
     for d in lvl["doodads"]:
@@ -626,6 +630,10 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
                     f"ACTION CameraMove {delay} {a['col']} {a['row']} {a['zoom']} {a['time']} "
                     f"{int(a['hold_players'])} {bars}{legs} zooms {int(a['lock_zoom'])}{zooms}"
                 )
+            elif t == "Weather":
+                lines.append(f"ACTION Weather {delay} {a['weather']} {a['rain']} {a['ambience']}")
+            elif t == "LevelEvent" and a.get("level_action_type") == 18:  # ChangeImageEffectsIntensity
+                lines.append(f"ACTION Bloom {delay} {a['value1']} {a['value2']}")
             elif t == "LevelEvent" and a.get("level_action_type") == 22:  # SetCameraZoom
                 lines.append(f"ACTION CameraZoom {delay} {a['value1']} {a['value2']}")
             elif t == "LevelEvent":

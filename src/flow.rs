@@ -8,6 +8,7 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
+use crate::ambience::{AmbientEffect, AmbientLoop};
 use crate::assets::{
     HudSprites, L1Background, L1TerrainSprites, PlayerSprites, local_assets_dir, read_rgba_file,
     rgba_to_image,
@@ -23,6 +24,7 @@ use crate::level::{CampaignState, LevelData, load_mission_level};
 use crate::parallax::{ParallaxCamera, ParallaxXOffset, spawn_background};
 use crate::player::{ActiveBroDef, BroUnlocks, PendingBroSwitch, PlayerLives, spawn_player};
 use crate::vfx::{CameraShake, VfxEvent};
+use crate::weather::Weather;
 
 use crate::terrain::{TerrainGrid, TerrainHealth, spawn_terrain};
 
@@ -39,53 +41,6 @@ pub struct MissionFail {
 
 #[derive(Component)]
 pub struct FailOverlay;
-
-#[derive(Resource, Default)]
-pub struct ScreenFlash {
-    pub timer: f32,
-}
-
-#[derive(Component)]
-pub struct FlashOverlay;
-
-pub fn update_screen_flash(
-    time: Res<Time>,
-    mut commands: Commands,
-    mut flash: ResMut<ScreenFlash>,
-    mut images: ResMut<Assets<Image>>,
-    hud: Option<Res<HudSprites>>,
-    cam_q: Query<Entity, With<ParallaxCamera>>,
-    overlays: Query<Entity, With<FlashOverlay>>,
-) {
-    if flash.timer > 0.0 {
-        flash.timer = (flash.timer - time.delta_secs()).max(0.0);
-    }
-    if flash.timer > 0.0 {
-        if overlays.is_empty()
-            && let Ok(cam) = cam_q.single()
-        {
-            let white = hud.map(|h| h.white.clone()).unwrap_or_else(|| {
-                images.add(rgba_to_image(1, 1, vec![255, 255, 255, 255], false))
-            });
-            commands.entity(cam).with_children(|p| {
-                p.spawn((
-                    Sprite {
-                        image: white,
-                        color: Color::srgba(1.0, 1.0, 1.0, 0.85),
-                        custom_size: Some(Vec2::new(800.0, 600.0)),
-                        ..default()
-                    },
-                    Transform::from_xyz(0.0, 0.0, 560.0),
-                    FlashOverlay,
-                ));
-            });
-        }
-    } else {
-        for e in &overlays {
-            commands.entity(e).try_despawn();
-        }
-    }
-}
 
 #[allow(clippy::too_many_arguments)]
 pub fn update_mission_fail(
@@ -166,6 +121,7 @@ pub struct RestartAssets<'w> {
     pub buffs: ResMut<'w, crate::player::ActiveSpecialBuffs>,
     pub hitstop: ResMut<'w, crate::vfx::HitStop>,
     pub bg: ResMut<'w, L1Background>,
+    pub weather: ResMut<'w, Weather>,
     pub terrain_art: Res<'w, L1TerrainSprites>,
     pub sprites: ResMut<'w, PlayerSprites>,
     pub hud_sprites: ResMut<'w, HudSprites>,
@@ -187,7 +143,6 @@ pub struct RestartState<'w> {
     pub cutscene_queue: ResMut<'w, CutsceneQueue>,
     pub cutscene_state: ResMut<'w, CutsceneState>,
     pub parallax: ResMut<'w, ParallaxXOffset>,
-    pub screen_flash: ResMut<'w, ScreenFlash>,
     pub dirty: ResMut<'w, crate::terrain::TerrainDirty>,
     pub extraction: ResMut<'w, ExtractionState>,
     pub zipline: Option<ResMut<'w, crate::enemies::ZiplineRide>>,
@@ -215,8 +170,16 @@ pub fn restart_level(
     mut assets: RestartAssets,
     mut state: RestartState,
     mut cam_q: Query<(Entity, &mut Transform), With<ParallaxCamera>>,
-    entities: Query<Entity, (With<Transform>, Without<ParallaxCamera>)>,
-    audio_entities: Query<Entity, Or<(With<MusicPlayer>, With<HeliLoopAudio>)>>,
+    entities: Query<Entity, (With<Transform>, Without<ParallaxCamera>, Without<Camera>)>,
+    audio_entities: Query<
+        Entity,
+        Or<(
+            With<MusicPlayer>,
+            With<HeliLoopAudio>,
+            With<AmbientLoop>,
+            With<AmbientEffect>,
+        )>,
+    >,
 ) {
     if !state.fail.restart {
         return;
@@ -261,14 +224,13 @@ pub fn restart_level(
     };
     let root = local_assets_dir();
     *assets.level = load_mission_level(&root, assets.campaign.index);
-    *assets.bg =
-        L1Background::load_for_theme(&root, assets.level.biome_theme(), &mut assets.images);
+    *assets.bg = L1Background::load_for_level(&root, &assets.level, &mut assets.images);
+    *assets.weather = Weather::new(assets.level.biome_theme(), &assets.level.meta);
     assets.triggers.reset(assets.level.triggers.len());
     let init_cam = assets.level.initial_camera();
     cam_tf.translation.x = init_cam.x;
     cam_tf.translation.y = init_cam.y;
     *state.parallax = ParallaxXOffset::default();
-    state.screen_flash.timer = 0.0;
     *assets.grid = TerrainGrid::load(&assets.level);
     *assets.terrain_hp = TerrainHealth::from_grid(&assets.grid);
     assets.bridges.0.clear();
@@ -309,7 +271,7 @@ pub fn restart_level(
         &assets.hud_sprites,
         next.special_ammo as usize,
     );
-    spawn_background(&mut commands, &assets.bg, &assets.level.doodads, init_cam);
+    spawn_background(&mut commands, &assets.bg, &assets.level, init_cam);
     spawn_terrain(
         &mut commands,
         &assets.terrain_art,

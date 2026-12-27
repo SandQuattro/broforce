@@ -799,6 +799,54 @@ pub const ALL_CLIPS: &[&str] = &[
     "local/audio/bank/whipcrackonly5_bigger.wav",
     "local/audio/bank/whipcrackonly6_bigger.wav",
     "local/audio/bank/bf_ib_whip_grapple_stretch.wav",
+    "local/audio/bank/bf_ambience_jungleclear_fullambience.wav",
+    "local/audio/bank/bf_ambience_city_wind_rumble.wav",
+    "local/audio/bank/bf_ambience_city_distance_machinegun02.wav",
+    "local/audio/bank/bf_ambience_city_distance_siren02.wav",
+    "local/audio/bank/bf_ambience_city_distance_siren01.wav",
+    "local/audio/bank/bf_ambience_city_distance_rifle01.wav",
+    "local/audio/bank/bf_ambience_city_distance_explosion.wav",
+    "local/audio/bank/bf_ambience_city_distance_machinegun01.wav",
+    "local/audio/bank/bf_ambience_junglefire.wav",
+    "local/audio/bank/bf_ambience_aliencave_rumble_wind.wav",
+    "local/audio/bank/bf_ambience_aliencave_drip06.wav",
+    "local/audio/bank/bf_ambience_aliencave_drip02.wav",
+    "local/audio/bank/bf_ambience_aliencave_mischorror08.wav",
+    "local/audio/bank/bf_ambience_aliencave_drip03.wav",
+    "local/audio/bank/bf_ambience_aliencave_rockfall02.wav",
+    "local/audio/bank/bf_ambience_aliencave_rockfall05.wav",
+    "local/audio/bank/bf_ambience_aliencave_drip04.wav",
+    "local/audio/bank/bf_ambience_aliencave_rockfall03.wav",
+    "local/audio/bank/bf_ambience_aliencave_rockfall01.wav",
+    "local/audio/bank/bf_ambience_aliencave_mischorror04.wav",
+    "local/audio/bank/bf_ambience_aliencave_mischorror06.wav",
+    "local/audio/bank/bf_ambience_aliencave_mischorror01.wav",
+    "local/audio/bank/bf_ambience_aliencave_drip01.wav",
+    "local/audio/bank/bf_ambience_aliencave_drip08.wav",
+    "local/audio/bank/bf_ambience_aliencave_mischorror03.wav",
+    "local/audio/bank/bf_ambience_aliencave_drip07.wav",
+    "local/audio/bank/bf_ambience_aliencave_mischorror05.wav",
+    "local/audio/bank/bf_ambience_aliencave_mischorror07.wav",
+    "local/audio/bank/bf_ambience_aliencave_mischorror02.wav",
+    "local/audio/bank/bf_ambience_aliencave_drip05.wav",
+    "local/audio/bank/bf_ambience_aliencave_rockfall04.wav",
+    "local/audio/bank/bf_ambience_hell_fireloop.wav",
+    "local/audio/bank/bf_ambience_hell_ominousdrone02.wav",
+    "local/audio/bank/bf_ambience_hell_ominousdrone05.wav",
+    "local/audio/bank/bf_ambience_hell_ominousdrone03.wav",
+    "local/audio/bank/bf_ambience_hell_scream02.wav",
+    "local/audio/bank/bf_ambience_hell_scream01.wav",
+    "local/audio/bank/bf_ambience_hell_ominousdrone01.wav",
+    "local/audio/bank/bf_ambience_hell_ominousdrone06.wav",
+    "local/audio/bank/bf_ambience_hell_scream03.wav",
+    "local/audio/bank/bf_ambience_hell_ominousdrone04.wav",
+    "local/audio/bank/bf_ambience_jungle_rain.wav",
+    "local/audio/bank/bf_ambience_jungle_rain_close.wav",
+    "local/audio/bank/bf_ambience_jungle_lightning_close05.wav",
+    "local/audio/bank/bf_ambience_jungle_lightning_close01.wav",
+    "local/audio/bank/bf_ambience_jungle_lightning_close02.wav",
+    "local/audio/bank/bf_ambience_jungle_lightning_close04.wav",
+    "local/audio/bank/bf_ambience_jungle_lightning_close03.wav",
 ];
 
 pub const BRO_AUDIO: [BroSoundDef; 48] = [
@@ -1524,6 +1572,16 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
     },
 ];
 
+pub const AMBIENCE_ALIEN_CAVE: &[u16] = &[
+    791, 792, 793, 794, 795, 796, 797, 798, 799, 800, 801, 802, 803, 804, 805, 806, 807, 808, 809,
+    810, 811, 812,
+];
+pub const AMBIENCE_BURNING_JUNGLE: &[u16] = &[790];
+pub const AMBIENCE_CITY: &[u16] = &[783, 784, 785, 786, 787, 788, 789];
+pub const AMBIENCE_HEAVY_RAIN: &[u16] = &[824, 825, 826, 827, 828, 829];
+pub const AMBIENCE_HELL_FIRE: &[u16] = &[813, 814, 815, 816, 817, 818, 819, 820, 821, 822];
+pub const AMBIENCE_JUNGLE: &[u16] = &[782];
+pub const AMBIENCE_RAIN: &[u16] = &[823];
 pub const ANNOUNCER_BROFORCE: &[u16] = &[408];
 pub const ANNOUNCER_CELEBRATION: &[u16] = &[386, 387, 388, 389, 390, 391, 392];
 pub const ANNOUNCER_CHOOSE_BRO: &[u16] = &[369];

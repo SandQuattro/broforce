@@ -1,5 +1,6 @@
-// Passes of `src/card_look.rs`: the image effects of the cutscene cards. All
-// textures but the screen itself hold sRGB-encoded values, as in the original.
+// Passes of `src/glow.rs`: the glow of the level and the image effects of the
+// cutscene cards. All textures but the screen itself hold sRGB-encoded values, as
+// in the original.
 
 struct FullscreenVertexOutput {
     @builtin(position)
@@ -12,13 +13,17 @@ struct FullscreenVertexOutput {
 @group(0) @binding(1) var soft: texture_2d<f32>;
 @group(0) @binding(2) var pixels: sampler;
 
+struct Glow {
+    intensity: f32,
+    threshold: f32,
+};
+
+@group(0) @binding(3) var<uniform> glow: Glow;
+
 // `offsets` of the blurs as a share of the screen height.
 override STEP_X: f32 = 0.0;
 override STEP_Y: f32 = 0.0;
 
-// `BloomAndLensFlares`.
-const BLOOM_THRESHOLD: f32 = 0.31;
-const BLOOM_INTENSITY: f32 = 0.9;
 // `Vignetting`.
 const DARKENING: f32 = 1.75 * 0.1;
 const CORNER_BLUR: f32 = 0.22;
@@ -50,7 +55,7 @@ fn shrink(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
 // `Hidden/BrightPassFilterForBloom`.
 @fragment
 fn bright(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
-    return vec4(max(colour(in.uv) - BLOOM_THRESHOLD, vec3(0.0)), 1.0);
+    return vec4(max(colour(in.uv) - glow.threshold, vec3(0.0)), 1.0);
 }
 
 fn blur_step() -> vec2<f32> {
@@ -85,11 +90,20 @@ fn blur_corners(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     return vec4(sum, 1.0);
 }
 
-// `Hidden/Blend`, pass `Screen`.
+fn light(uv: vec2<f32>) -> vec3<f32> {
+    return textureSampleLevel(soft, pixels, uv, 0.0).rgb * glow.intensity;
+}
+
+// `Hidden/Blend`, pass `Add`.
 @fragment
 fn add_glow(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
-    let glow = saturate(textureSampleLevel(soft, pixels, in.uv, 0.0).rgb * BLOOM_INTENSITY);
-    return vec4(1.0 - (1.0 - glow) * (1.0 - colour(in.uv)), 1.0);
+    return vec4(to_linear(saturate(colour(in.uv) + light(in.uv))), 1.0);
+}
+
+// `Hidden/Blend`, pass `Screen`.
+@fragment
+fn screen_glow(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
+    return vec4(1.0 - (1.0 - saturate(light(in.uv))) * (1.0 - colour(in.uv)), 1.0);
 }
 
 // `Hidden/VignettingShader`: darker and softer towards the corners.

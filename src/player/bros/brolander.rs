@@ -673,9 +673,7 @@ fn perform_zap(ctx: &mut BroCtx) {
     if let Some(sh) = ctx.fb.shake.as_deref_mut() {
         sh.add(0.2);
     }
-    if let Some(fl) = ctx.fb.flash.as_deref_mut() {
-        fl.timer = fl.timer.max(0.08);
-    }
+    emit_vfx(&mut ctx.fb.vfx, VfxEvent::Lightning { strength: 0.3 });
     if next_count % 3 == 1 {
         spawn_strike(
             ctx.commands,
@@ -842,9 +840,7 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
             Vec2::new(100.0 * dir, 50.0),
         );
         emit_sfx(&mut ctx.fb.sfx, Sfx::Electric);
-        if let Some(fl) = ctx.fb.flash.as_deref_mut() {
-            fl.timer = fl.timer.max(0.10);
-        }
+        emit_vfx(&mut ctx.fb.vfx, VfxEvent::Lightning { strength: 0.3 });
     }
 }
 
@@ -1058,9 +1054,6 @@ pub(crate) fn run_dead(ctx: &mut BroCtx) {
         );
         if let Some(sh) = ctx.fb.shake.as_deref_mut() {
             sh.add(0.3);
-        }
-        if let Some(fl) = ctx.fb.flash.as_deref_mut() {
-            fl.timer = fl.timer.max(0.18);
         }
     }
 }

@@ -312,9 +312,8 @@ fn finish_serenading_and_unleash_hell(ctx: &mut BroCtx) {
         true,
         true,
     );
-    if let Some(flash) = ctx.fb.flash.as_deref_mut() {
-        flash.timer = flash.timer.max(0.25);
-    }
+    let (pos, strength) = (ctx.pos, 1.0);
+    emit_vfx(&mut ctx.fb.vfx, VfxEvent::HotFlash { pos, strength });
     if let Some(shake) = ctx.fb.shake.as_deref_mut() {
         shake.add(0.35);
     }

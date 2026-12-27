@@ -1153,6 +1153,7 @@ pub fn update_pilotable_mechs(
                     });
                     emit_sfx(&mut io.sfx, Sfx::Explosion);
                     emit_vfx(&mut io.vfx, VfxEvent::Explosion { pos, radius: 72.0 });
+                    emit_vfx(&mut io.vfx, VfxEvent::HotFlash { pos, strength: 0.4 });
                     continue;
                 }
             }

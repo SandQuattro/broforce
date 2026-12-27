@@ -17,7 +17,7 @@ use crate::assets::terrain_mask::background_piece;
 use crate::assets::terrain_sets::{BackgroundSet, BloodStrip, ForegroundSet};
 use crate::assets::{L1Piece, L1TerrainSprites};
 use crate::level::LevelData;
-use crate::parallax::TILE;
+use crate::parallax::{Looks, TILE};
 use crate::stains::{Edge, Side};
 
 pub const Z_TERRAIN: f32 = -160.0;
@@ -2996,6 +2996,7 @@ pub fn spawn_terrain(
                 Vec2::new(pos.x, pos.y - TILE * 0.5),
                 final_z,
             ));
+            commands.entity(ent).insert(Looks::of(piece));
         }
     }
 }

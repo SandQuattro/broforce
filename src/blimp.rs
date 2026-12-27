@@ -443,6 +443,11 @@ fn explode(
         let pos = at + Vec2::new(x, y);
         emit_vfx(&mut fb.vfx, VfxEvent::Explosion { pos, radius });
     }
+    let flash = VfxEvent::HotFlash {
+        pos: at,
+        strength: 0.33,
+    };
+    emit_vfx(&mut fb.vfx, flash);
     for x in [-20.0, 20.0] {
         tear_cloth(fb, at + Vec2::new(x, 32.0), 32.0, 120.0, 40);
     }
