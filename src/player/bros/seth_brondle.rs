@@ -72,9 +72,8 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::input::PlayerInput;
 use crate::parallax::TILE;
 use crate::terrain::{
-    CellDamageResult, PendingBlockCollapse, PendingBridgeCollapse, TerrainDirty, TerrainGrid,
-    TerrainHealth, collides_solid_centered, damage_terrain_cell, schedule_bridge_crumble,
-    schedule_collapse_above, sweep_hit_solid_cell,
+    CellDamageResult, TerrainDirty, TerrainGrid, TerrainHealth, collides_solid_centered,
+    damage_terrain_cell, sweep_hit_solid_cell,
 };
 use crate::vfx::{VfxEvent, emit_vfx};
 
@@ -251,8 +250,6 @@ pub(crate) struct SlimeEnv<'a, 'w, 's> {
     pub grid: &'a mut TerrainGrid,
     pub terrain_hp: Option<&'a mut TerrainHealth>,
     pub dirty: Option<&'a mut TerrainDirty>,
-    pub bridges: Option<&'a mut PendingBridgeCollapse>,
-    pub collapses: Option<&'a mut PendingBlockCollapse>,
     pub sfx: Option<&'a mut Messages<Sfx>>,
     pub vfx: Option<&'a mut Messages<VfxEvent>>,
 }
@@ -770,12 +767,6 @@ pub(crate) fn slime_damage_cell(
         CellDamageResult::Destroyed(raw) => {
             if let Some(d) = env.dirty.as_deref_mut() {
                 d.0 = true;
-            }
-            if let Some(pending) = env.bridges.as_deref_mut() {
-                schedule_bridge_crumble(env.grid, pending, tx, ty, raw == 4);
-            }
-            if let Some(pending) = env.collapses.as_deref_mut() {
-                schedule_collapse_above(env.grid, pending, tx, ty, raw, 0.55);
             }
             let wood = matches!(raw, 4 | 18);
             if let Some(sfx) = env.sfx.as_deref_mut() {

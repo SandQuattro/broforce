@@ -189,9 +189,8 @@ use soul_turret::{run_soul_turrets, strike_soul_turrets};
 use spikes::impale;
 use stains::{dress_stains, grow_stains, splash_wall, stain_blocks, trail_blood};
 use terrain::{
-    BarrelPushState, PendingBlockCollapse, PendingBridgeCollapse, TerrainDirty, TerrainGrid,
-    TerrainHealth, rebuild_terrain, spawn_terrain, update_block_collapse, update_bridge_collapse,
-    update_falling_slabs,
+    BarrelPushState, TerrainDirty, TerrainGrid, TerrainHealth, rebuild_terrain, shake_loose_blocks,
+    spawn_terrain, update_block_collapse, update_falling_slabs,
 };
 use triggers::{
     LevelCue, TriggerRuntime, apply_time_scale, hold_players_still, update_triggers, walk_hero,
@@ -455,8 +454,8 @@ fn main() {
                         apply_freeze_pulse,
                         apply_panic_pulses,
                         (apply_explosions, splash_heroes).chain(),
-                        update_bridge_collapse,
                         update_block_collapse,
+                        shake_loose_blocks,
                         rebuild_terrain,
                     )
                         .chain(),
@@ -804,7 +803,5 @@ fn setup(
     commands.insert_resource(ParallaxXOffset::default());
     commands.insert_resource(MissionFail::default());
     commands.insert_resource(TerrainDirty::default());
-    commands.insert_resource(PendingBridgeCollapse::default());
-    commands.insert_resource(PendingBlockCollapse::default());
     commands.insert_resource(level);
 }

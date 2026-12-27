@@ -13,9 +13,7 @@ use crate::level::LevelData;
 use crate::parallax::TILE;
 use crate::player::bros::seth_brondle::{SlimeEnv, slime_damage_cell};
 use crate::stains::{Side, cast, is_open};
-use crate::terrain::{
-    PendingBlockCollapse, PendingBridgeCollapse, TerrainDirty, TerrainGrid, TerrainHealth,
-};
+use crate::terrain::{TerrainDirty, TerrainGrid, TerrainHealth};
 use crate::vfx::{SLIME, VfxEvent, VfxSprites, emit_vfx, next_unit};
 
 /// Before the units and behind the shots.
@@ -231,8 +229,6 @@ pub fn eat_blocks(
     mut grid: ResMut<TerrainGrid>,
     mut terrain_hp: Option<ResMut<TerrainHealth>>,
     mut dirty: Option<ResMut<TerrainDirty>>,
-    mut bridges: Option<ResMut<PendingBridgeCollapse>>,
-    mut collapses: Option<ResMut<PendingBlockCollapse>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut covers: Query<(Entity, &mut SlimeCover, &mut Sprite), Without<Bite>>,
@@ -279,8 +275,6 @@ pub fn eat_blocks(
                 grid: &mut grid,
                 terrain_hp: terrain_hp.as_deref_mut(),
                 dirty: dirty.as_deref_mut(),
-                bridges: bridges.as_deref_mut(),
-                collapses: collapses.as_deref_mut(),
                 sfx: sfx.as_deref_mut(),
                 vfx: vfx.as_deref_mut(),
             };

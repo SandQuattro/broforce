@@ -536,8 +536,9 @@ fn the_gun_recoil_waits_on_the_wall() {
             player.wall_dir != 0 && recoil != 0 && player.gun_frame != recoil
         })
         .collect();
-    // `Brochete.RunGun` and `LeeBroxmas.RunGun` have no such check.
-    assert_eq!(running, [16, 42]);
+    // `Brochete.RunGun` and `LeeBroxmas.RunGun` have no such check, and Bro in
+    // Black's shot throws him off the wall for a moment.
+    assert_eq!(running, [8, 16, 42]);
 }
 
 #[test]

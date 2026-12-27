@@ -235,8 +235,6 @@ pub(crate) struct SpearEnv<'a> {
     pub grid: &'a mut TerrainGrid,
     pub terrain_hp: Option<&'a mut TerrainHealth>,
     pub dirty: Option<&'a mut crate::terrain::TerrainDirty>,
-    pub bridges: Option<&'a mut crate::terrain::PendingBridgeCollapse>,
-    pub collapses: Option<&'a mut crate::terrain::PendingBlockCollapse>,
     pub sfx: Option<&'a mut Messages<Sfx>>,
     pub vfx: Option<&'a mut Messages<VfxEvent>>,
 }
@@ -658,20 +656,6 @@ fn crush_spear_ground(env: &mut SpearEnv, center: Vec2, radius: f32, damage: i32
                     crate::terrain::CellDamageResult::Destroyed(r) => {
                         if let Some(d) = env.dirty.as_deref_mut() {
                             d.0 = true;
-                        }
-                        if let Some(pending) = env.bridges.as_deref_mut() {
-                            crate::terrain::schedule_bridge_crumble(
-                                env.grid,
-                                pending,
-                                txu,
-                                tyu,
-                                r == 4,
-                            );
-                        }
-                        if let Some(pending) = env.collapses.as_deref_mut() {
-                            crate::terrain::schedule_collapse_above(
-                                env.grid, pending, txu, tyu, r, 0.55,
-                            );
                         }
                         let wood = matches!(r, 4 | 18);
                         if let Some(sfx) = env.sfx.as_deref_mut() {

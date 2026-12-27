@@ -33,6 +33,7 @@ mod fireballs;
 mod flame_worm;
 mod flashes;
 mod gore;
+mod ground;
 mod hanging;
 mod hell_air;
 mod hell_brute;
@@ -894,8 +895,6 @@ fn bro_app(id: usize) -> App {
     app.insert_resource(TimeSlow::default());
     app.insert_resource(terrain_hp);
     app.insert_resource(crate::terrain::TerrainDirty::default());
-    app.insert_resource(crate::terrain::PendingBridgeCollapse::default());
-    app.insert_resource(crate::terrain::PendingBlockCollapse::default());
     app.insert_resource(crate::terrain::OneWayPlatforms::default());
     app.insert_resource(crate::vfx::CameraShake::default());
     app.insert_resource(crate::vfx::HitStop::default());

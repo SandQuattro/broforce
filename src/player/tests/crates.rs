@@ -2,9 +2,7 @@
 
 use super::*;
 use crate::level::{Doodad, LevelData, LevelMeta};
-use crate::terrain::{
-    CellDamageResult, PendingBlockCollapse, TerrainDirty, TerrainHealth, damage_terrain_cell,
-};
+use crate::terrain::{CellDamageResult, TerrainDirty, TerrainHealth, damage_terrain_cell};
 
 const EARTH: u8 = 1;
 const STEEL: u8 = 13;
@@ -14,6 +12,9 @@ const CRATE: u8 = 18;
 const COL: i32 = 5;
 /// Its lowest row, on two single blocks over a pit.
 const ROW: i32 = 6;
+
+/// Frames until a block without a hold falls: it shakes first.
+const FALLS: usize = 33;
 
 const BIG: i32 = 0;
 const SMALL: i32 = 1;
@@ -52,7 +53,6 @@ fn blocks(level: &LevelData) -> App {
     app.insert_resource(TerrainHealth::from_grid(&grid));
     app.insert_resource(grid);
     app.insert_resource(TerrainDirty::default());
-    app.insert_resource(PendingBlockCollapse::default());
     app.insert_resource(Time::<()>::default());
     app.add_systems(
         Update,
@@ -79,17 +79,6 @@ fn hit(app: &mut App, col: i32, row: i32, damage: i32) -> CellDamageResult {
 /// Takes the support under one half away, as a bullet does.
 fn break_support(app: &mut App, col: i32) {
     hit(app, col, ROW - 1, 99);
-    app.world_mut()
-        .resource_scope(|world, mut pending: Mut<PendingBlockCollapse>| {
-            crate::terrain::schedule_collapse_above(
-                world.resource::<TerrainGrid>(),
-                &mut pending,
-                col as usize,
-                ROW as usize - 1,
-                EARTH,
-                0.55,
-            );
-        });
 }
 
 fn run(app: &mut App, frames: usize) {
@@ -170,7 +159,8 @@ fn a_blast_breaks_the_whole_crate() {
     let level = level(BIG, [EARTH; 2]);
     let mut grid = TerrainGrid::from_level(&level);
     let corner = Vec2::new((COL + 2) as f32, (ROW + 1) as f32) * TILE;
-    crate::terrain::carve_terrain_circle(&mut grid, corner, 18.0);
+    let mut health = TerrainHealth::from_grid(&grid);
+    crate::terrain::blast_ground(&mut grid, &mut health, corner, 24.0, 10);
     assert!(grid.collapsed_doodads.contains(&0));
     assert!(!grid.is_solid(COL, ROW));
 }
@@ -182,7 +172,7 @@ fn what_stood_on_either_half_comes_down() {
         level.raw_terrain[ROW as usize + 1][(COL + on) as usize] = BARREL;
         let mut app = blocks(&level);
         hit(&mut app, COL + 1 - on, ROW, 2);
-        run(&mut app, 20);
+        run(&mut app, FALLS + 5);
         let grid = app.world().resource::<TerrainGrid>();
         assert_eq!(grid.raw(COL + on, ROW + 1), 0, "barrel on half {on}");
     }
@@ -194,7 +184,7 @@ fn a_small_crate_falls_with_the_first_support_and_breaks_below() {
         let mut app = blocks(&level(SMALL, [EARTH; 2]));
         break_support(&mut app, COL + half);
         // `BoulderBlock.DamageGroundUnderneath`: the other block gives way too.
-        run(&mut app, 14);
+        run(&mut app, FALLS + 2);
         assert_eq!(standing(&app), []);
         assert!(!broken(&app), "still in the air");
         run(&mut app, 60);
@@ -207,7 +197,7 @@ fn a_small_crate_falls_with_the_first_support_and_breaks_below() {
 fn a_crate_stays_on_one_half_that_does_not_give_way() {
     let mut app = blocks(&level(SMALL, [EARTH, STEEL]));
     break_support(&mut app, COL);
-    run(&mut app, 60);
+    run(&mut app, FALLS + 60);
     assert_eq!(
         standing(&app),
         [(COL + 1, ROW - 1), (COL, ROW), (COL + 1, ROW)]
@@ -218,7 +208,7 @@ fn a_crate_stays_on_one_half_that_does_not_give_way() {
 fn the_big_crate_lands_whole() {
     let mut app = blocks(&level(BIG, [EARTH; 2]));
     break_support(&mut app, COL);
-    run(&mut app, 80);
+    run(&mut app, FALLS + 60);
     assert!(!broken(&app));
     assert_eq!(
         standing(&app),
@@ -233,7 +223,7 @@ fn a_falling_crate_kills_whoever_stands_under_either_half() {
         let x = (COL + half) as f32 * TILE + if half == 0 { -6.0 } else { 6.0 };
         let mook = spawn_mook(&mut app, Vec2::new(x, TILE * 0.5), 1);
         break_support(&mut app, COL);
-        run(&mut app, 80);
+        run(&mut app, FALLS + 60);
         assert!(app.world().get_entity(mook).is_err(), "half {half}");
     }
 }

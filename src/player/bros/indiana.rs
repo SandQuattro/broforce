@@ -9,8 +9,7 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::enemies::MISSILE_SIZE;
 use crate::input::PlayerInput;
 use crate::terrain::{
-    CellDamageResult, TerrainGrid, damage_terrain_cell, move_and_collide, schedule_bridge_crumble,
-    schedule_collapse_above, standing_on_solid,
+    CellDamageResult, TerrainGrid, damage_terrain_cell, move_and_collide, standing_on_solid,
 };
 use crate::vfx::{VfxEvent, emit_vfx};
 
@@ -486,12 +485,6 @@ fn damage_whipped_cell(
         CellDamageResult::Destroyed(raw) => {
             if let Some(d) = fb.dirty.as_deref_mut() {
                 d.0 = true;
-            }
-            if let Some(bp) = fb.bridges.as_deref_mut() {
-                schedule_bridge_crumble(grid, bp, tx, ty, raw == 4);
-            }
-            if let Some(cp) = fb.collapses.as_deref_mut() {
-                schedule_collapse_above(grid, cp, tx, ty, raw, 0.65);
             }
             (raw, 4)
         }

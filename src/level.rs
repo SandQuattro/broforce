@@ -1163,7 +1163,7 @@ DOODAD 10 20 41 0
         for col in 0..6 {
             assert!(grid.is_solid(col, 1), "col {col} should be solid");
             assert!(
-                crate::terrain::initial_cell_hp(grid.cells[1][col as usize]) > 0,
+                grid.health_of(grid.cells[1][col as usize]) > 0,
                 "col {col} should be destructible"
             );
         }

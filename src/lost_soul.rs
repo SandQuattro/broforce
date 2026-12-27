@@ -14,6 +14,7 @@ use crate::doodads::{
 use crate::gore;
 use crate::hanging::{cell_of, chance, is_frozen};
 use crate::parallax::{ParallaxCamera, TILE};
+use crate::player::bros::damage_ground_range;
 use crate::player::{EnemyExplosion, Explosion, Player, PlayerFeedback, raycast_solid_terrain};
 use crate::spikes::Impaled;
 use crate::terrain::{TerrainGrid, move_and_collide};
@@ -61,11 +62,12 @@ const WOBBLE: f32 = 0.4;
 /// `onGroundTime` and `deathCounter`.
 const LYING_TIME: f32 = 0.4;
 /// `explodeRange` of 24: x 1.5 for the enemies, x 0.7 for the hero, whose half
-/// width is taken off, and as far as a sphere of its half reaches the middle of
-/// a block.
+/// width is taken off, and as it is for the ground.
 const UNIT_RADIUS: f32 = 36.0;
 const HERO_RADIUS: f32 = 9.3;
-const GROUND_RADIUS: f32 = 20.0;
+const NEAR_RADIUS: f32 = 20.0;
+const DIG_RANGE: f32 = 24.0;
+const DIG_DAMAGE: i32 = 15;
 const BLAST_DAMAGE: i32 = 9;
 
 /// `MentalState`.
@@ -567,6 +569,7 @@ pub fn burst_souls(
     mut commands: Commands,
     time: Res<Time>,
     mut fb: PlayerFeedback,
+    mut grid: ResMut<TerrainGrid>,
     mut enemy_booms: Option<ResMut<Messages<EnemyExplosion>>>,
     sprites: Option<Res<DoodadSprites>>,
     blasts: Query<(Entity, &SoulBlast, &Transform)>,
@@ -595,10 +598,11 @@ pub fn burst_souls(
         }
     }
     for (feet, spares_hero) in places {
+        damage_ground_range(&mut grid, &mut fb, feet, DIG_RANGE, DIG_DAMAGE);
         if let Some(booms) = fb.booms.as_deref_mut() {
             booms.write(Explosion {
                 pos: feet,
-                radius: GROUND_RADIUS,
+                radius: NEAR_RADIUS,
                 damage: BLAST_DAMAGE,
             });
         }
@@ -626,7 +630,7 @@ pub fn burst_souls(
             let size = ex.kind.unit_size();
             let way = feet_of(tf, ex.kind.frame_dims().2) + Vec2::new(0.0, size.y * 0.5) - feet;
             // The explosion above strikes the nearer ones.
-            if !mook.alive || way.length() <= GROUND_RADIUS || way.length() > UNIT_RADIUS {
+            if !mook.alive || way.length() <= NEAR_RADIUS || way.length() > UNIT_RADIUS {
                 continue;
             }
             let force = way.normalize_or_zero() * 200.0 + Vec2::new(0.0, 300.0);

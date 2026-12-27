@@ -12,15 +12,12 @@
 use crate::assets::PlayerSprites;
 use crate::assets::bro_defs;
 use crate::audio::{Sfx, emit_sfx};
-use crate::parallax::TILE;
-use crate::terrain::{
-    CellDamageResult, TerrainGrid, damage_terrain_cell, move_and_collide, schedule_bridge_crumble,
-    schedule_collapse_above,
-};
+use crate::terrain::{CellDamageResult, TerrainGrid, damage_terrain_cell, move_and_collide};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::movement::{frame_rect, raycast_solid_terrain};
 use super::super::*;
+use super::damage_ground_range;
 
 // Serialized `Blade.prefab` & `ThrowingKnife.prefab` constants:
 pub(crate) const GROUND_SWORD_DAMAGE: i32 = 2;
@@ -33,7 +30,7 @@ pub(crate) const DASH_SPEED: f32 = 240.0;
 pub(crate) const DASH_TICK_STEP: f32 = 0.0333;
 pub(crate) const DASH_FRAME_RATE: f32 = 0.025;
 pub(crate) const DASH_GROUND_DAMAGE: i32 = 3;
-pub(crate) const DASH_GROUND_RADIUS: f32 = 24.0;
+pub(crate) const DASH_GROUND_RANGE: f32 = 24.0;
 pub(crate) const THROWING_KNIFE_SPEED: f32 = 250.0;
 pub(crate) const THROWING_KNIFE_DAMAGE: i32 = 3;
 pub(crate) const THROWING_KNIFE_LIFE: f32 = 0.25;
@@ -91,12 +88,6 @@ fn damage_cell_with_sword(
             CellDamageResult::Destroyed(raw) => {
                 if let Some(d) = fb.dirty.as_deref_mut() {
                     d.0 = true;
-                }
-                if let Some(bp) = fb.bridges.as_deref_mut() {
-                    schedule_bridge_crumble(grid, bp, tx, ty, raw == 4);
-                }
-                if let Some(cp) = fb.collapses.as_deref_mut() {
-                    schedule_collapse_above(grid, cp, tx, ty, raw, 0.55);
                 }
                 let wood = matches!(raw, 4 | 18);
                 emit_sfx(
@@ -353,28 +344,13 @@ pub(crate) fn step_dash_movement(
         // Carve destructible terrain ahead (`MapController.DamageGround(3, 24f)`
         // at `(X + 16*dir, Y + 7)`) BEFORE moving so Brade slices straight through!
         let carve_center = Vec2::new(new_pos.x + sign * 16.0, new_pos.y + 7.0);
-        let min_cx = ((carve_center.x - DASH_GROUND_RADIUS) / TILE).floor() as i32;
-        let max_cx = ((carve_center.x + DASH_GROUND_RADIUS) / TILE).ceil() as i32;
-        let min_cy = ((carve_center.y - DASH_GROUND_RADIUS) / TILE).floor() as i32;
-        let max_cy = ((carve_center.y + DASH_GROUND_RADIUS) / TILE).ceil() as i32;
-        for cy in min_cy..=max_cy {
-            for cx in min_cx..=max_cx {
-                if !grid.is_solid(cx, cy) {
-                    continue;
-                }
-                let cell_pos = Vec2::new(cx as f32 * TILE, cy as f32 * TILE);
-                if cell_pos.distance(carve_center) <= DASH_GROUND_RADIUS {
-                    damage_cell_with_sword(
-                        grid,
-                        fb,
-                        cx as usize,
-                        cy as usize,
-                        cell_pos,
-                        DASH_GROUND_DAMAGE,
-                    );
-                }
-            }
-        }
+        damage_ground_range(
+            grid,
+            fb,
+            carve_center,
+            DASH_GROUND_RANGE,
+            DASH_GROUND_DAMAGE,
+        );
 
         // Slice all enemies along the dash (`damage = 5`, penetrating, gibbing).
         spawn_sword_hitbox(commands, *new_pos, sign, 14.0, ENEMY_SWORD_DAMAGE);

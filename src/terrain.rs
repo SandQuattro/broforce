@@ -7,6 +7,7 @@
 //! Layer order follows the original Unity z offsets: background walls behind,
 //! centre tile pieces, decorative/edge overlays in front.
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use bevy::prelude::*;
@@ -18,9 +19,10 @@ use crate::assets::terrain_sets::{BackgroundSet, BloodStrip, ForegroundSet};
 use crate::assets::{L1Piece, L1TerrainSprites};
 use crate::decor::TOWER;
 use crate::eggs;
-use crate::level::LevelData;
+use crate::level::{BiomeTheme, LevelData};
 use crate::parallax::{Looks, TILE};
 use crate::stains::{Edge, Side};
+use crate::vfx::next_unit;
 
 pub const Z_TERRAIN: f32 = -160.0;
 pub const Z_BACKWALL: f32 = -180.0;
@@ -58,113 +60,95 @@ pub struct TerrainPiece;
 #[derive(Resource, Default)]
 pub struct TerrainDirty(pub bool);
 
-/// Delay between consecutive domino-collapsing bridge planks (`BridgeBlock.CrumbleBridge`).
-pub const BRIDGE_CRUMBLE_DELAY: f32 = 0.09;
+/// Seconds until the blocks around a destroyed one give way
+/// (`Block.collapseDelayTime`).
+const COLLAPSE_DELAY: f32 = 0.2;
+/// How long a loose block shakes before it falls: `FallingBlock.shakeTime`
+/// after `Disturb`, and after `StepOnBlock`.
+const SHAKE_TIME: f32 = 0.35;
+const STEP_SHAKE_TIME: f32 = SHAKE_TIME * 1.425;
 
-/// Delay before an unsupported block above a collapsed block crumbles
-/// (`Block.collapseDelayTime = 0.20` in `Block..ctor`).
-pub const BLOCK_COLLAPSE_DELAY: f32 = 0.20;
-
-/// Multiplier applied to `collapseChance` for each successive row upward
-/// (`Block.collapseChanceMultiplier = 0.5` on Jungle block prefabs).
-pub const BLOCK_COLLAPSE_MULTIPLIER: f32 = 0.5;
-
-/// Scheduled bridge plank collapse propagating away from a broken plank or
-/// destroyed cliff anchor.
+/// A block that is gone and has yet to bring down the ones around it.
 #[derive(Debug, Clone, Copy)]
-pub struct BridgeCrumble {
-    pub x: usize,
-    pub y: usize,
-    pub timer: f32,
-}
-
-#[derive(Resource, Default, Debug)]
-pub struct PendingBridgeCollapse(pub Vec<BridgeCrumble>);
-
-/// Scheduled overhead terrain crumble (`Block.DelayedCollapseAbove`).
-#[derive(Debug, Clone, Copy)]
-pub struct BlockCollapse {
-    pub x: usize,
-    pub y: usize,
-    pub timer: f32,
-    pub chance: f32,
-    pub below_raw: u8,
-}
-
-#[derive(Resource, Default, Debug)]
-pub struct PendingBlockCollapse {
-    pub queue: Vec<BlockCollapse>,
-    pub rng_state: u64,
-}
-
-impl PendingBlockCollapse {
-    fn next_unit(&mut self, x: usize, y: usize) -> f32 {
-        if self.rng_state == 0 {
-            self.rng_state = 0x517C_C1B7_2722_0A95;
-        }
-        self.rng_state = self
-            .rng_state
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407 ^ ((x as u64) << 16) ^ (y as u64));
-        ((self.rng_state >> 40) as f32) / ((1u32 << 24) as f32)
-    }
-}
-
-/// True when `above_raw` can crumble after `below_raw` collapses
-/// (`Block.DelayedCollapseAbove`).
-fn can_collapse_above(below_raw: u8, above_raw: u8) -> (bool, bool) {
-    match above_raw {
-        // Barrels, propane tanks, wooden blocks, and bridges above a destroyed block always fall.
-        4 | 5 | 16 | 17 | 18 | 40 | 61 => (true, true),
-        // Earth / CaveEarth / HellEarth / AlienEarth / CityEarth crumbles above earth-class blocks.
-        1 | 14 | 43 | 44 | 47 | 52 | 57 | 83 => (
-            matches!(below_raw, 1 | 14 | 21 | 43 | 44 | 47 | 48 | 52 | 57),
-            false,
-        ),
-        // CaveRock / HellRock crumbles above rock/earth.
-        21 | 48 => (matches!(below_raw, 1 | 21 | 43 | 47 | 48), false),
-        // Brick / BigBlock / CityBrick / Bunker / Vault crumbles above brick-class blocks.
-        2 | 3 | 8 | 50 | 59 | 78 => (matches!(below_raw, 2 | 3 | 8 | 50 | 59 | 78), false),
-        _ => (false, false),
-    }
-}
-
-/// Schedules `Block.DelayedCollapseAbove` for the block directly above `(cx, cy)`.
-pub fn schedule_collapse_above(
-    grid: &TerrainGrid,
-    pending: &mut PendingBlockCollapse,
-    cx: usize,
-    cy: usize,
-    below_raw: u8,
+struct Broken {
+    cell: (usize, usize),
+    raw: u8,
+    /// `collapseChance`: how surely the next one follows.
     chance: f32,
-) {
-    let ny = cy + 1;
-    if cx >= grid.width || ny >= grid.height || chance < 0.12 {
-        return;
+    delay: f32,
+}
+
+/// What comes down with the destroyed blocks.
+#[derive(Debug, Clone, Default)]
+pub struct Collapse {
+    /// The blocks that are gone, for [`COLLAPSE_DELAY`].
+    broken: Vec<Broken>,
+    /// How many slabs have just begun to shake.
+    groans: usize,
+    seed: u32,
+}
+
+/// `BridgeBlock`.
+fn is_bridge(raw: u8) -> bool {
+    matches!(raw, 4 | 5 | 40 | 61)
+}
+
+/// `FallingBlock`: slabs, barrels, tanks and crates fall whole. The roofs, huts
+/// and tyres, which do so too, stay where they are, and the eggs have a system
+/// of their own.
+fn is_loose(raw: u8) -> bool {
+    matches!(raw, 12 | 16..=18)
+}
+
+/// What a loss of the block `below` does to the one `above`, by the rules of
+/// `Block.DelayedCollapseAbove`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Follows {
+    Never,
+    ByChance,
+    Always,
+}
+
+fn follows(below: u8, above: u8) -> Follows {
+    // The same `groundType` of the prefabs.
+    let kind = |raw| match raw {
+        43 | 45 | 46 | 57 => 1,
+        3 | 50 | 59 => 2,
+        78 => 21,
+        raw => raw,
+    };
+    match (below, above) {
+        // The chance of a ladder is 0.
+        (_, 0 | 6 | 39 | 63..=65 | 13) => Follows::Never,
+        (_, 19 | 20 | 26 | 30..=32 | 42 | 53) | (26 | 42, _) => Follows::Never,
+        (_, 83) => Follows::Always,
+        _ if is_bridge(above) || is_loose(above) => Follows::Always,
+        _ if is_bridge(below) || matches!(kind(below), 1 | 21 | 47 | 48) => Follows::ByChance,
+        _ if kind(below) == kind(above) => Follows::ByChance,
+        _ => Follows::Never,
     }
-    // If `(cx, cy)` collapsed into a replacement `Steel` block (e.g. under a
-    // `CheckPoint`), it still supports everything directly above it.
-    if grid.raw(cx as i32, cy as i32) != 0 {
-        return;
+}
+
+/// The picture of a block that can fall, and where it stands.
+#[derive(Component)]
+pub struct Loose {
+    cell: (usize, usize),
+    home: f32,
+}
+
+/// `FallingBlock.Update`: a disturbed block shakes, and is still for a moment
+/// before it falls.
+pub fn shake_loose_blocks(grid: Res<TerrainGrid>, mut pieces: Query<(&Loose, &mut Transform)>) {
+    for (loose, mut tf) in &mut pieces {
+        let shake = match grid.shaking.get(&loose.cell) {
+            Some(&left) if left > 0.15 => (left * 60.0).sin(),
+            _ => 0.0,
+        };
+        let x = loose.home + shake;
+        if tf.translation.x != x {
+            tf.translation.x = x;
+        }
     }
-    let above_raw = grid.cells[ny][cx];
-    if above_raw == 0 || above_raw == 6 {
-        return;
-    }
-    let (eligible, guaranteed) = can_collapse_above(below_raw, above_raw);
-    if !eligible {
-        return;
-    }
-    if pending.queue.iter().any(|c| c.x == cx && c.y == ny) {
-        return;
-    }
-    pending.queue.push(BlockCollapse {
-        x: cx,
-        y: ny,
-        timer: BLOCK_COLLAPSE_DELAY,
-        chance: if guaranteed { 1.0 } else { chance },
-        below_raw,
-    });
 }
 
 /// Accumulated horizontal push progress against a standing barrel
@@ -251,16 +235,24 @@ pub fn is_barrel_supported(grid: &TerrainGrid, col: usize, row: usize) -> bool {
         && grid.raw(col as i32, row as i32 - 1) != 6
 }
 
-/// Picture of a barrel, a tank or a crate, for a transform in the center of
-/// its base cell. A tank is two cells tall.
-fn pushable_sprite(art: &L1TerrainSprites, raw: u8, variant: usize) -> (Sprite, Anchor) {
+/// Picture of a block that falls whole, for a transform in the center of its
+/// base cell. A tank is two cells tall.
+fn loose_sprite(
+    art: &L1TerrainSprites,
+    is_hell: bool,
+    raw: u8,
+    variant: usize,
+) -> (Sprite, Anchor) {
     let piece = match raw {
-        17 => None,
+        12 | 17 => None,
         18 => art.sets.wood.get(variant),
         _ => art.sets.barrels.get(variant),
     };
+    let cell = Vec2::splat(TILE);
     let (image, size, anchor) = match piece {
         Some(piece) => (&piece.image, piece.size, Anchor::CENTER),
+        None if raw == 12 && is_hell => (&art.biome_tiles.hell_falling, cell, Anchor::CENTER),
+        None if raw == 12 => (&art.falling_block, cell, Anchor::CENTER),
         None => (
             &art.propane_barrel,
             Vec2::new(TILE, TILE * 2.0),
@@ -277,7 +269,7 @@ fn pushable_sprite(art: &L1TerrainSprites, raw: u8, variant: usize) -> (Sprite, 
 
 /// The same barrel in the paint of `BarrelBlock.warningMaterial`.
 pub fn warning_sprite(art: &L1TerrainSprites, raw: u8, variant: usize) -> (Sprite, Anchor) {
-    let (mut sprite, anchor) = pushable_sprite(art, raw, variant);
+    let (mut sprite, anchor) = loose_sprite(art, false, raw, variant);
     if let Some(piece) = art.sets.barrel_warnings.get(variant) {
         sprite.image = piece.image.clone();
         sprite.custom_size = Some(piece.size);
@@ -296,14 +288,13 @@ pub fn spawn_rolling_barrel(
     z_seq: u32,
 ) -> Entity {
     let z = crate::vfx::Z_VFX + 0.45 + (z_seq as f32) * Z_UNIQUE_STEP;
-    let look = art.map(|art| pushable_sprite(art, barrel.raw, barrel.variant));
+    let look = art.map(|art| loose_sprite(art, false, barrel.raw, barrel.variant));
     let tf = Transform::from_xyz(pos.x, pos.y, z).with_rotation(quarter_turns(barrel.turns));
     commands.spawn((barrel, look.unwrap_or_default(), tf)).id()
 }
 
-/// Physical falling terrain chunk spawned when an overhead block collapses
-/// (`Block.Collapse`): falls with gravity and shatters on ground impact. A
-/// crate and a loose slab (raw 12) crush Mooks/Cages/Satan below.
+/// A crate or a slab (raw 12) in its fall: it crushes whoever is below. The
+/// crate goes to pieces on the ground, and the slab lies there.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct FallingBlock {
     pub vel_y: f32,
@@ -356,23 +347,18 @@ impl WideCrate {
     }
 }
 
-/// Runs `Block.DelayedCollapseAbove` after `collapseDelayTime` (0.20 s) so
-/// shooting or blasting through terrain naturally crumbles jagged chunks from
-/// the ceiling above and drops unsupported barrels/crates.
+/// The blocks around the destroyed ones give way, and the loose ones shake and
+/// fall.
 #[allow(clippy::too_many_arguments)]
 pub fn update_block_collapse(
     mut commands: Commands,
     time: Res<Time>,
     cutscene: Option<Res<crate::cutscene::CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
-    _level: Option<Res<LevelData>>,
-    vfx_sprites: Option<Res<crate::vfx::VfxSprites>>,
     terrain_art: Option<Res<L1TerrainSprites>>,
     mut grid: ResMut<TerrainGrid>,
     mut terrain_hp: Option<ResMut<TerrainHealth>>,
     mut dirty: ResMut<TerrainDirty>,
-    mut pending: ResMut<PendingBlockCollapse>,
-    mut bridges: Option<ResMut<PendingBridgeCollapse>>,
     mut sfx: Option<ResMut<Messages<crate::audio::Sfx>>>,
     mut vfx: Option<ResMut<Messages<crate::vfx::VfxEvent>>>,
     mut z_seq: Local<u32>,
@@ -380,213 +366,158 @@ pub fn update_block_collapse(
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;
     }
-    if !grid.freed_cells.is_empty() {
-        for (x, y) in std::mem::take(&mut grid.freed_cells) {
-            schedule_collapse_above(&grid, &mut pending, x, y, 18, 1.0);
-            if let Some(bp) = bridges.as_deref_mut() {
-                schedule_bridge_crumble(&grid, bp, x, y, false);
-            }
-        }
-    }
-    if pending.queue.is_empty() {
-        return;
-    }
     let dt = time.delta_secs().clamp(0.0, 0.0334);
-    let mut ready = Vec::new();
-    let mut i = 0;
-    while i < pending.queue.len() {
-        pending.queue[i].timer -= dt;
-        if pending.queue[i].timer <= 0.0 {
-            ready.push(pending.queue.swap_remove(i));
-        } else {
-            i += 1;
-        }
-    }
-    for item in ready {
-        if item.x >= grid.width || item.y >= grid.height {
-            continue;
-        }
-        let raw = grid.cells[item.y][item.x];
-        if raw == 0 || raw == 6 {
-            continue;
-        }
-        let (eligible, guaranteed) = can_collapse_above(item.below_raw, raw);
-        if !eligible {
-            continue;
-        }
-        let roll = pending.next_unit(item.x, item.y);
-        if !guaranteed && roll > item.chance {
-            continue;
-        }
-        if let Some(i) = grid.crate_at(item.x, item.y) {
-            let wide = grid.crates[i];
-            // `BoulderBlock.DamageGroundUnderneath`: whatever still holds one
-            // half gives way as well, unless it is too hard.
-            for col in wide.cols() {
-                if is_barrel_supported(&grid, col, wide.row)
-                    && let Some(hp) = terrain_hp.as_deref_mut()
-                {
-                    damage_terrain_cell(&mut grid, hp, col, wide.row - 1, 15);
-                    dirty.0 = true;
-                }
-            }
-            if wide
-                .cols()
-                .any(|col| is_barrel_supported(&grid, col, wide.row))
-            {
-                continue;
-            }
-            grid.crates.swap_remove(i);
-            for (x, y) in wide.cells() {
-                grid.cells[y][x] = 0;
-            }
-            dirty.0 = true;
-            *z_seq = z_seq.wrapping_add(1);
-            let piece = terrain_art
-                .as_deref()
-                .and_then(|art| art.crate_doodads.get(wide.look));
-            commands.spawn((
-                FallingBlock {
-                    vel_y: 0.0,
-                    raw,
-                    variant: 0,
-                },
-                wide,
-                Sprite {
-                    image: piece.map(|p| p.image.clone()).unwrap_or_default(),
-                    custom_size: piece.map(|p| p.size),
-                    ..default()
-                },
-                // The transform is the center of the lower left cell.
-                Anchor(piece.map_or(Vec2::ZERO, |p| -p.center / p.size)),
-                Transform::from_xyz(
-                    wide.col as f32 * TILE,
-                    wide.row as f32 * TILE,
-                    crate::vfx::Z_VFX + 0.45 + (*z_seq as f32) * Z_UNIQUE_STEP,
-                ),
-            ));
-            for col in wide.cols() {
-                let top = wide.row + wide.rows() - 1;
-                schedule_collapse_above(&grid, &mut pending, col, top, raw, 1.0);
-            }
-            continue;
-        }
-        let variant = if matches!(raw, 16..=18) {
-            barrel_variant_at(&grid, item.x, item.y)
-        } else {
-            0
-        };
-        let cell = (item.x, item.y);
-        let turns = grid.rolled.get(&cell).map_or(0, |r| r.turns);
-        if !grid.steel_on_collapse.contains(&cell) {
-            // A crate that falls keeps its ammo.
-            grid.rolled.remove(&cell);
-        }
-        let replaced_with_steel = grid.collapse_cell(item.x, item.y);
-        if let Some(hp) = terrain_hp.as_deref_mut()
-            && item.y < hp.height
-            && item.x < hp.width
-        {
-            hp.hp[item.y][item.x] = 0;
+    for (cell, raw) in grid.crumble(dt) {
+        if let Some(hp) = terrain_hp.as_deref_mut() {
+            hp.hp[cell.1][cell.0] = 0;
         }
         dirty.0 = true;
-        let pos = Vec2::new(item.x as f32 * TILE, item.y as f32 * TILE);
-        if (raw == 16 || raw == 17) && !replaced_with_steel {
-            *z_seq = z_seq.wrapping_add(1);
-            spawn_rolling_barrel(
-                &mut commands,
-                terrain_art.as_deref(),
-                RollingBarrel {
-                    raw,
-                    variant,
-                    turns,
-                    phase: BarrelPhase::Falling,
-                    z_angle: 0.0,
-                    z_angle_vel: 0.0,
-                    z_angle_target: 0.0,
-                    pivot: pos,
-                    start_pos: pos,
-                    start_col: item.x,
-                    row: item.y,
-                    roll_dir: 0,
-                    rolled_onto_units: false,
-                    vel_y: -40.0,
-                    fuse: None,
-                },
-                pos,
-                *z_seq,
-            );
+        let stone = matches!(raw, 2 | 8 | 21);
+        let sound = if is_bridge(raw) {
+            crate::audio::Sfx::TileBreakWood
+        } else if stone {
+            crate::audio::Sfx::TileBreakStone
         } else {
-            let wood = matches!(raw, 4 | 18);
-            crate::audio::emit_sfx(
-                &mut sfx,
-                if wood {
-                    crate::audio::Sfx::TileBreakWood
-                } else if matches!(raw, 2 | 8 | 21) {
-                    crate::audio::Sfx::TileBreakStone
-                } else {
-                    crate::audio::Sfx::TileBreakDirt
-                },
-            );
-            crate::vfx::emit_vfx(
-                &mut vfx,
-                crate::vfx::VfxEvent::CeilingDebris {
-                    pos,
-                    stone: matches!(raw, 2 | 8 | 21),
-                },
-            );
-            // Spawn a physical chunk when the block actually fell away
-            // (not when it transformed into an indestructible `Steel` support).
-            if !replaced_with_steel {
-                let tint = if wood {
-                    Color::srgb(0.68, 0.45, 0.25)
-                } else if matches!(raw, 2 | 8 | 21) {
-                    Color::srgb(0.55, 0.56, 0.60)
-                } else {
-                    Color::srgb(0.45, 0.34, 0.22)
-                };
-                let chunk = Sprite {
-                    image: vfx_sprites
-                        .as_deref()
-                        .map(|s| s.dirt_shrapnel.clone())
-                        .unwrap_or_default(),
-                    custom_size: Some(Vec2::splat(13.0)),
-                    color: tint,
-                    ..default()
-                };
-                let sprite = match terrain_art.as_deref() {
-                    Some(art) if raw == 18 => pushable_sprite(art, raw, variant).0,
-                    _ => chunk,
-                };
-                commands.spawn((
-                    FallingBlock {
-                        vel_y: -20.0,
-                        raw,
-                        variant,
-                    },
-                    sprite,
-                    Transform::from_xyz(pos.x, pos.y, crate::vfx::Z_VFX + 0.4)
-                        .with_rotation(quarter_turns(turns)),
-                ));
+            crate::audio::Sfx::TileBreakDirt
+        };
+        crate::audio::emit_sfx(&mut sfx, sound);
+        let pos = Vec2::new(cell.0 as f32, cell.1 as f32) * TILE;
+        let look = if is_bridge(raw) {
+            crate::vfx::VfxEvent::WoodDebris { pos }
+        } else {
+            crate::vfx::VfxEvent::CeilingDebris { pos, stone }
+        };
+        crate::vfx::emit_vfx(&mut vfx, look);
+    }
+    for _ in 0..std::mem::take(&mut grid.collapse.groans) {
+        crate::audio::emit_sfx(&mut sfx, crate::audio::Sfx::SlabShake);
+    }
+    for cell in grid.shaken_loose(dt) {
+        *z_seq = z_seq.wrapping_add(1);
+        let art = terrain_art.as_deref();
+        let has_fallen = match grid.crate_at(cell.0, cell.1) {
+            Some(i) => drop_wide_crate(
+                &mut commands,
+                art,
+                &mut grid,
+                terrain_hp.as_deref_mut(),
+                i,
+                *z_seq,
+            ),
+            None => {
+                drop_block(&mut commands, art, &mut grid, cell, *z_seq);
+                true
             }
+        };
+        if let Some(hp) = terrain_hp.as_deref_mut()
+            && has_fallen
+        {
+            hp.hp[cell.1][cell.0] = 0;
         }
-        if let Some(bp) = bridges.as_deref_mut() {
-            schedule_bridge_crumble(&grid, bp, item.x, item.y, raw == 4);
-        }
-        // Propagate upward with halved probability (`collapseChanceMultiplier = 0.5`).
-        schedule_collapse_above(
-            &grid,
-            &mut pending,
-            item.x,
-            item.y,
-            raw,
-            item.chance * BLOCK_COLLAPSE_MULTIPLIER,
-        );
+        dirty.0 = true;
     }
 }
 
-/// Per-cell remaining HP for bullet/melee terrain erosion (matches Broforce
-/// material durability: dirt 4, bridge/wood 3, stone 10, big block 24, barrel 1).
+/// Where the falling blocks are drawn.
+fn falling_z(z_seq: u32) -> f32 {
+    crate::vfx::Z_VFX + 0.45 + z_seq as f32 * Z_UNIQUE_STEP
+}
+
+/// `FallingBlock.StartFalling` of a block of one cell.
+fn drop_block(
+    commands: &mut Commands,
+    art: Option<&L1TerrainSprites>,
+    grid: &mut TerrainGrid,
+    (x, y): (usize, usize),
+    z_seq: u32,
+) {
+    let raw = grid.cells[y][x];
+    let Rolled { variant, turns } = grid.release_cell(x, y);
+    let pos = Vec2::new(x as f32, y as f32) * TILE;
+    if matches!(raw, 16 | 17) {
+        let barrel = RollingBarrel {
+            raw,
+            variant,
+            turns,
+            phase: BarrelPhase::Falling,
+            z_angle: 0.0,
+            z_angle_vel: 0.0,
+            z_angle_target: 0.0,
+            pivot: pos,
+            start_pos: pos,
+            start_col: x,
+            row: y,
+            roll_dir: 0,
+            rolled_onto_units: false,
+            vel_y: 0.0,
+            fuse: None,
+        };
+        spawn_rolling_barrel(commands, art, barrel, pos, z_seq);
+        return;
+    }
+    let block = FallingBlock {
+        vel_y: 0.0,
+        raw,
+        variant,
+    };
+    let sprite = art.map(|art| loose_sprite(art, grid.is_hell, raw, variant).0);
+    let tf = Transform::from_translation(pos.extend(falling_z(z_seq)))
+        .with_rotation(quarter_turns(turns));
+    commands.spawn((block, sprite.unwrap_or_default(), tf));
+}
+
+/// The same of a wide crate. Returns `false` if something still holds it.
+fn drop_wide_crate(
+    commands: &mut Commands,
+    art: Option<&L1TerrainSprites>,
+    grid: &mut TerrainGrid,
+    terrain_hp: Option<&mut TerrainHealth>,
+    index: usize,
+    z_seq: u32,
+) -> bool {
+    let wide = grid.crates[index];
+    // `BoulderBlock.DamageGroundUnderneath`: whatever still holds one half gives
+    // way as well, unless it is too hard.
+    if let Some(hp) = terrain_hp {
+        for col in wide.cols() {
+            if is_barrel_supported(grid, col, wide.row) {
+                damage_terrain_cell(grid, hp, col, wide.row - 1, 15);
+            }
+        }
+    }
+    let mut cols = wide.cols();
+    if cols.any(|col| is_barrel_supported(grid, col, wide.row)) {
+        return false;
+    }
+    grid.crates.swap_remove(index);
+    for (x, y) in wide.cells() {
+        grid.release_cell(x, y);
+    }
+    let piece = art.and_then(|art| art.crate_doodads.get(wide.look));
+    commands.spawn((
+        FallingBlock {
+            vel_y: 0.0,
+            raw: 18,
+            variant: 0,
+        },
+        wide,
+        Sprite {
+            image: piece.map(|p| p.image.clone()).unwrap_or_default(),
+            custom_size: piece.map(|p| p.size),
+            ..default()
+        },
+        // The transform is the center of the lower left cell.
+        Anchor(piece.map_or(Vec2::ZERO, |p| -p.center / p.size)),
+        Transform::from_xyz(
+            wide.col as f32 * TILE,
+            wide.row as f32 * TILE,
+            falling_z(z_seq),
+        ),
+    ));
+    true
+}
+
+/// What is left of the health of each cell.
 #[derive(Resource, Debug, Clone)]
 pub struct TerrainHealth {
     pub width: usize,
@@ -602,27 +533,38 @@ pub enum CellDamageResult {
     Destroyed(u8),
 }
 
-pub fn initial_cell_hp(raw: u8) -> i32 {
+/// `health` of the block prefab, down to its `collapseHealthPoint`. 0 for what
+/// cannot be destroyed. The themes only differ in the city.
+fn block_health(raw: u8, is_city: bool) -> i32 {
     match raw {
-        1 | 14 | 43 | 44 | 45 | 46 | 47 | 52 | 57 | 83 => 4, // Earth / AlienEarth / HellEarth / CityEarth / Sandbag
-        4 | 5 | 18 | 30 | 32 | 36 | 40 | 61 => 3, // Bridge / Wood / Thatch / AlienFlesh / MetalBridge
-        12 | 20 => 4,                             // FallingBlock / Roof
-        19 => 6,                                  // Tyre
-        2 | 3 | 21 | 28 | 31 | 34 | 48 | 50 | 53 | 59 | 78 => 10, // Stone / Bunker / CityBrick / CityRoad / HellRock / Vault
-        8 => 24,                                                  // BrickBlockBig
-        26 | 42 => 8,                                             // AlienEgg / AlienEggExplosive
-        37 => 2,                                                  // AlienExplodingFlesh
-        16 | 17 => 1,                                             // Barrel / PropaneBarrel
-        _ => 0, // Empty, indestructible ladders (6/39/63/64/65), or Steel (13)
+        2 if is_city => 8,
+        4 if is_city => 10,
+        21 if is_city => 9,
+        // Those that fall when they are hit still do not here.
+        20 | 30 | 31 | 83 => 4,
+        32 => 8,
+        1..=5 | 14 | 36 | 40 | 43 | 45 | 47 | 50 | 52 | 57 => 5,
+        8 | 34 | 78 => 9,
+        12 => 1 - SLAB_COLLAPSE_POINT,
+        16 | 17 | 37 => 1,
+        18 | 44 | 53 => 2,
+        19 | 61 => 10,
+        21 | 46 | 48 => 12,
+        26 | 42 | 59 => 8,
+        28 => 3,
+        _ => 0,
     }
 }
+
+/// `collapseHealthPoint` of a slab: it starts to fall long before it breaks.
+const SLAB_COLLAPSE_POINT: i32 = -15;
 
 impl TerrainHealth {
     pub fn from_grid(grid: &TerrainGrid) -> Self {
         let mut hp: Vec<Vec<i32>> = grid
             .cells
             .iter()
-            .map(|row| row.iter().map(|&raw| initial_cell_hp(raw)).collect())
+            .map(|row| row.iter().map(|&raw| grid.health_of(raw)).collect())
             .collect();
         for wide in &grid.crates {
             hp[wide.row][wide.col] = wide.hp();
@@ -688,11 +630,7 @@ pub fn damage_terrain_cell(
         return CellDamageResult::None;
     }
     let wide = grid.crate_at(x, y).map(|i| grid.crates[i]);
-    let (x, y) = if let Some(wide) = wide {
-        (wide.col, wide.row)
-    } else {
-        grid.tank_under(x as i32, y as i32).unwrap_or((x, y))
-    };
+    let (x, y) = grid.whole_block((x, y));
     let raw = grid.cells[y][x];
     if raw == 0 || matches!(raw, 6 | 13 | 39 | 63 | 64 | 65) {
         return CellDamageResult::None;
@@ -707,9 +645,13 @@ pub fn damage_terrain_cell(
         return CellDamageResult::IgnitedBarrel;
     }
     if health.hp[y][x] <= 0 {
-        health.hp[y][x] = wide.map_or_else(|| initial_cell_hp(raw), WideCrate::hp);
+        health.hp[y][x] = wide.map_or_else(|| grid.health_of(raw), WideCrate::hp);
     }
-    health.hp[y][x] -= damage.max(1);
+    let damage = damage.max(1);
+    if raw == 12 && damage > health.hp[y][x] + SLAB_COLLAPSE_POINT {
+        grid.disturb(x as i32, y as i32);
+    }
+    health.hp[y][x] -= damage;
     if health.hp[y][x] <= 0 {
         grid.collapse_cell(x, y);
         health.hp[y][x] = 0;
@@ -747,14 +689,18 @@ pub struct TerrainGrid {
     pub caged: HashSet<(i32, i32)>,
     /// The wide crates that stand.
     pub crates: Vec<WideCrate>,
-    /// Cells of broken wide crates that hold nothing up any more.
-    pub freed_cells: Vec<(usize, usize)>,
+    pub collapse: Collapse,
+    /// The loose blocks that lost their hold, and the seconds until they fall.
+    /// A wide crate is in its lower left cell.
+    pub shaking: BTreeMap<(usize, usize), f32>,
     /// Where broken crates threw their ammo out.
     pub spilled: Vec<Vec2>,
     /// The closed doors.
     pub doors: Vec<Rect>,
     /// How many blocks have been destroyed.
     pub destroyed: u32,
+    pub is_city: bool,
+    pub is_hell: bool,
 }
 
 impl TerrainGrid {
@@ -792,8 +738,18 @@ impl TerrainGrid {
             rolled: HashMap::new(),
             lit_barrels: BTreeMap::new(),
             caged: crate::corpse_cages::covered_cells(level),
+            is_city: level.biome_theme() == BiomeTheme::City,
+            is_hell: level.biome_theme() == BiomeTheme::Hell,
             ..default()
         };
+        for (cells, back) in grid.cells.iter().zip(&mut grid.back) {
+            for (raw, back) in cells.iter().zip(back) {
+                // `Map.PlaceGround` puts a wall behind every slab.
+                if *raw == 12 {
+                    *back = 9;
+                }
+            }
+        }
         grid.roll_barrels(level, 0);
         for (doodad, d) in level.doodads.iter().enumerate() {
             if d.dtype == 46 && d.x >= 0 && d.y >= 0 {
@@ -904,6 +860,15 @@ impl TerrainGrid {
             .position(|wide| wide.cells().any(|cell| cell == (x, y)))
     }
 
+    /// The cell that stands for the whole block in `(x, y)`: wide crates and
+    /// tanks have more of them.
+    pub fn whole_block(&self, (x, y): (usize, usize)) -> (usize, usize) {
+        match self.crate_at(x, y) {
+            Some(i) => (self.crates[i].col, self.crates[i].row),
+            None => self.tank_under(x as i32, y as i32).unwrap_or((x, y)),
+        }
+    }
+
     /// Fills the cells of a crate. Returns `false` if there is no room.
     pub fn stand_crate(&mut self, wide: WideCrate) -> bool {
         let free = |(x, y): (usize, usize)| self.cells.get(y).and_then(|r| r.get(x)) == Some(&0);
@@ -935,30 +900,189 @@ impl TerrainGrid {
     /// Collapses foreground cell `(x, y)`. Returns `true` if `replaceOnCollapse`
     /// turned it into indestructible `Steel` (`13`), or `false` if it became air.
     pub fn collapse_cell(&mut self, x: usize, y: usize) -> bool {
+        self.break_cell(x, y, 1.0)
+    }
+
+    /// `Block.Collapse` with the chance that the next block follows.
+    fn break_cell(&mut self, x: usize, y: usize, chance: f32) -> bool {
         self.destroyed += 1;
         if let Some(i) = self.crate_at(x, y) {
             let wide = self.crates.swap_remove(i);
             for (x, y) in wide.cells() {
-                self.cells[y][x] = 0;
-                self.freed_cells.push((x, y));
+                self.release_cell(x, y);
             }
             self.shatter_crate(wide);
             return false;
         }
         let raw = self.cells[y][x];
-        let rolled = self.rolled.remove(&(x, y));
-        if raw == 18 && rolled.is_some_and(|r| r.variant == AMMO_CRATE) {
+        if self.steel_on_collapse.remove(&(x, y)) {
+            self.rolled.remove(&(x, y));
+            self.lit_barrels.remove(&(x, y));
+            self.shaking.remove(&(x, y));
+            self.cells[y][x] = 13;
+            return true;
+        }
+        // `FallingBlock.DelayedCollapseAbove` has no chance of its own.
+        let chance = if is_loose(raw) { 0.0 } else { chance };
+        let rolled = self.take_cell(x, y, chance);
+        if raw == 18 && rolled.variant == AMMO_CRATE {
             self.spilled.push(Vec2::new(x as f32, y as f32) * TILE);
         }
+        promote_collapsed_background(self, x, y, raw);
+        false
+    }
+
+    /// Takes a loose block out of the cell whole. Returns how it lay.
+    pub fn release_cell(&mut self, x: usize, y: usize) -> Rolled {
+        self.take_cell(x, y, 0.0)
+    }
+
+    /// Empties the cell. What the block held up will come down.
+    fn take_cell(&mut self, x: usize, y: usize, chance: f32) -> Rolled {
+        let raw = std::mem::take(&mut self.cells[y][x]);
         self.lit_barrels.remove(&(x, y));
-        if self.steel_on_collapse.remove(&(x, y)) {
-            self.cells[y][x] = 13;
-            true
-        } else {
-            self.cells[y][x] = 0;
-            promote_collapsed_background(self, x, y, raw);
-            false
+        self.shaking.remove(&(x, y));
+        self.collapse.broken.push(Broken {
+            cell: (x, y),
+            raw,
+            chance,
+            delay: COLLAPSE_DELAY,
+        });
+        if is_loose(raw) {
+            // `FallingBlock.CollapseSurroundingBlocksOnFall` does not wait.
+            self.disturb(x as i32, y as i32 + 1);
         }
+        self.rolled.remove(&(x, y)).unwrap_or_default()
+    }
+
+    /// `FallingBlock.Disturb`: a loose block without a hold begins to shake.
+    pub fn disturb(&mut self, x: i32, y: i32) {
+        self.shake(x, y, SHAKE_TIME);
+    }
+
+    fn shake(&mut self, x: i32, y: i32, seconds: f32) {
+        if x < 0 || y < 0 || !is_loose(self.raw(x, y)) {
+            return;
+        }
+        let (x, y) = (x as usize, y as usize);
+        let wide = self.crate_at(x, y).map(|i| self.crates[i]);
+        let cell = wide.map_or((x, y), |wide| (wide.col, wide.row));
+        let is_held = match (wide, self.cells[y][x]) {
+            (Some(wide), _) => wide
+                .cols()
+                .all(|col| is_barrel_supported(self, col, wide.row)),
+            // Either end of a lying tank holds it.
+            (None, 17) => {
+                let far = x as i32 - self.rolled.get(&cell).map_or(0, |r| r.turns.signum());
+                [x, far.max(0) as usize]
+                    .iter()
+                    .any(|&col| is_barrel_supported(self, col, y))
+            }
+            (None, _) => is_barrel_supported(self, x, y),
+        };
+        if !is_held && let Entry::Vacant(entry) = self.shaking.entry(cell) {
+            entry.insert(seconds);
+            self.collapse.groans += usize::from(self.cells[y][x] == 12);
+        }
+    }
+
+    /// The loose blocks that have shaken long enough.
+    fn shaken_loose(&mut self, dt: f32) -> Vec<(usize, usize)> {
+        for left in self.shaking.values_mut() {
+            *left -= dt;
+        }
+        let done: Vec<_> = self
+            .shaking
+            .iter()
+            .filter(|(_, left)| **left <= 0.0)
+            .map(|(&cell, _)| cell)
+            .collect();
+        for cell in &done {
+            self.shaking.remove(cell);
+        }
+        done
+    }
+
+    /// `Block.RunCollapseLogic` of the blocks that broke [`COLLAPSE_DELAY`] ago.
+    /// Returns the ones that crumbled with them.
+    fn crumble(&mut self, dt: f32) -> Vec<((usize, usize), u8)> {
+        let mut ready = Vec::new();
+        self.collapse.broken.retain_mut(|broken| {
+            broken.delay -= dt;
+            if broken.delay <= 0.0 {
+                ready.push(*broken);
+            }
+            broken.delay > 0.0
+        });
+        let mut crumbled = Vec::new();
+        for Broken {
+            cell: (x, y),
+            raw,
+            chance,
+            ..
+        } in ready
+        {
+            let (ix, iy) = (x as i32, y as i32);
+            let above = self.raw(ix, iy + 1);
+            let is_unlucky = next_unit(&mut self.collapse.seed) <= chance;
+            let goes = match follows(raw, above) {
+                Follows::Never => false,
+                Follows::ByChance => is_unlucky,
+                Follows::Always => true,
+            };
+            if goes && is_loose(above) {
+                self.disturb(ix, iy + 1);
+            } else if goes && chance > 0.0 {
+                // `collapseChanceMultiplier`.
+                let fade = if matches!(raw, 4 | 5 | 40) { 1.0 } else { 0.5 };
+                crumbled.push(((x, y + 1), above));
+                self.break_cell(x, y + 1, (chance * fade).min(1.0));
+            }
+            self.disturb(ix, iy - 1);
+            let push = if is_bridge(raw) { chance } else { 1.0 };
+            for side in [ix + 1, ix - 1] {
+                crumbled.extend(self.crumble_bridge(side, iy, push));
+            }
+            if is_bridge(raw) {
+                crumbled.extend(self.crumble_bridge(ix, iy - 1, 1.0));
+            }
+        }
+        crumbled
+    }
+
+    /// `BridgeBlock.CrumbleBridge`: two planks go with a broken one, and all
+    /// those that hang on nothing.
+    fn crumble_bridge(&mut self, x: i32, y: i32, chance: f32) -> Option<((usize, usize), u8)> {
+        let raw = self.raw(x, y);
+        if !is_bridge(raw) {
+            return None;
+        }
+        let chance = if chance <= 0.7 && !self.is_bridge_held(x, y) {
+            2.0
+        } else {
+            chance
+        };
+        if chance <= 0.7 {
+            return None;
+        }
+        let cell = (x as usize, y as usize);
+        self.break_cell(cell.0, cell.1, chance * 0.8);
+        Some((cell, raw))
+    }
+
+    /// `BridgeBlock.IsConnectedToGround`, as odd as it is: on the right any
+    /// block will do, even another plank.
+    fn is_bridge_held(&self, x: i32, y: i32) -> bool {
+        let to_the_left = || (1..=20).map(|step| self.raw(x - step, y));
+        self.raw(x + 1, y) != 0
+            || to_the_left()
+                .find(|&raw| !is_bridge(raw) && !matches!(raw, 19 | 20 | 83))
+                .is_some_and(|raw| raw != 0)
+    }
+
+    /// Health of a whole block of this level.
+    pub fn health_of(&self, raw: u8) -> i32 {
+        block_health(raw, self.is_city)
     }
 
     pub fn raw(&self, x: i32, y: i32) -> u8 {
@@ -1122,42 +1246,6 @@ impl TerrainGrid {
 
     pub fn is_ladder(&self, x: i32, y: i32) -> bool {
         self.ground_type(x, y) == 16
-    }
-
-    /// `BridgeBlock.IsConnectedToGround`: true when the contiguous horizontal
-    /// bridge span containing `(x, y)` is anchored to solid non-bridge ground
-    /// on BOTH left and right ends (scanning up to 20 tiles each way).
-    pub fn is_bridge_anchored(&self, x: i32, y: i32) -> bool {
-        if self.raw(x, y) != 4 {
-            return false;
-        }
-        let mut left_ok = false;
-        for step in 1..=20 {
-            let nx = x - step;
-            let raw = self.raw(nx, y);
-            if raw == 4 {
-                continue;
-            }
-            if raw != 0 && self.is_solid(nx, y) {
-                left_ok = true;
-            }
-            break;
-        }
-        if !left_ok {
-            return false;
-        }
-        for step in 1..=20 {
-            let nx = x + step;
-            let raw = self.raw(nx, y);
-            if raw == 4 {
-                continue;
-            }
-            if raw != 0 && self.is_solid(nx, y) {
-                return true;
-            }
-            break;
-        }
-        false
     }
 
     /// Original `TestVanDammeAnim.IsOverLadder`: samples a small circle around
@@ -2080,191 +2168,84 @@ pub fn barrel_variant_at(grid: &TerrainGrid, x: usize, y: usize) -> usize {
     grid.rolled.get(&(x, y)).map_or(0, |rolled| rolled.variant)
 }
 
-/// Detailed result of explosion terrain carving, including broken material
-/// flags for audio playback, and destroyed coordinates for
-/// `Block.CrumbleBridges` propagation.
-pub struct CarvedTerrain {
-    pub changed: bool,
-    pub dirt: bool,
-    pub stone: bool,
-    pub wood: bool,
-    pub collapsed: Vec<(usize, usize, u8)>,
-}
-
-/// `Block.CrumbleBridges` + `BridgeBlock.Collapse`: schedules domino collapse
-/// on adjacent bridge planks that lost a solid ground anchor.
-pub fn schedule_bridge_crumble(
-    grid: &TerrainGrid,
-    pending: &mut PendingBridgeCollapse,
-    cx: usize,
-    cy: usize,
-    was_bridge: bool,
-) {
-    let (ix, iy) = (cx as i32, cy as i32);
-    let mut probes = vec![(ix - 1, iy), (ix + 1, iy)];
-    if was_bridge {
-        probes.push((ix, iy - 1));
-    }
-    for (nx, ny) in probes {
-        if nx < 0 || ny < 0 || nx as usize >= grid.width || ny as usize >= grid.height {
-            continue;
-        }
-        let (ux, uy) = (nx as usize, ny as usize);
-        if grid.raw(nx, ny) == 4
-            && !grid.is_bridge_anchored(nx, ny)
-            && !pending.0.iter().any(|c| c.x == ux && c.y == uy)
+/// `MapController.DamageGround`: hits every block that the circle of half the
+/// `range` touches, once. Returns the destroyed ones.
+pub fn blast_ground(
+    grid: &mut TerrainGrid,
+    health: &mut TerrainHealth,
+    center: Vec2,
+    range: f32,
+    damage: i32,
+) -> Vec<((usize, usize), u8)> {
+    let mut struck: HashSet<(usize, usize)> = HashSet::new();
+    let mut destroyed = Vec::new();
+    for cell in cells_in_circle(grid, center, range * 0.5) {
+        let whole = grid.whole_block(cell);
+        if struck.insert(whole)
+            && let CellDamageResult::Destroyed(raw) =
+                damage_terrain_cell(grid, health, cell.0, cell.1, damage)
         {
-            pending.0.push(BridgeCrumble {
-                x: ux,
-                y: uy,
-                timer: BRIDGE_CRUMBLE_DELAY,
-            });
+            destroyed.push((whole, raw));
         }
     }
+    destroyed
 }
 
-/// Ticks scheduled bridge crumbles so broken or unanchored bridges collapse
-/// plank-by-plank with wood debris and sound effects (`BridgeBlock.CrumbleBridge`).
-#[allow(clippy::too_many_arguments)]
-pub fn update_bridge_collapse(
-    time: Res<Time>,
-    cutscene: Option<Res<crate::cutscene::CutsceneState>>,
-    fail: Option<Res<crate::flow::MissionFail>>,
-    mut grid: ResMut<TerrainGrid>,
-    mut terrain_hp: Option<ResMut<TerrainHealth>>,
-    mut dirty: ResMut<TerrainDirty>,
-    mut pending: ResMut<PendingBridgeCollapse>,
-    mut sfx: Option<ResMut<Messages<crate::audio::Sfx>>>,
-    mut vfx: Option<ResMut<Messages<crate::vfx::VfxEvent>>>,
-) {
-    if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
-        return;
-    }
-    if pending.0.is_empty() {
-        return;
-    }
-    let dt = time.delta_secs().clamp(0.0, 0.0334);
-    let mut ready = Vec::new();
-    let mut i = 0;
-    while i < pending.0.len() {
-        pending.0[i].timer -= dt;
-        if pending.0[i].timer <= 0.0 {
-            let item = pending.0.swap_remove(i);
-            ready.push(item);
-        } else {
-            i += 1;
-        }
-    }
-    for item in ready {
-        if item.x >= grid.width || item.y >= grid.height || grid.cells[item.y][item.x] != 4 {
-            continue;
-        }
-        grid.collapse_cell(item.x, item.y);
-        if let Some(hp) = terrain_hp.as_deref_mut()
-            && item.y < hp.height
-            && item.x < hp.width
-        {
-            hp.hp[item.y][item.x] = 0;
-        }
-        dirty.0 = true;
-        let pos = Vec2::new(item.x as f32 * TILE, item.y as f32 * TILE);
-        crate::audio::emit_sfx(&mut sfx, crate::audio::Sfx::TileBreakWood);
-        crate::vfx::emit_vfx(&mut vfx, crate::vfx::VfxEvent::WoodDebris { pos });
-        schedule_bridge_crumble(&grid, &mut pending, item.x, item.y, true);
-    }
-}
-
-/// Explosion carving: clears destructible foreground cells whose centre lies
-/// inside `radius` around `center`, and lights the barrels there.
-pub fn carve_terrain_circle(grid: &mut TerrainGrid, center: Vec2, radius: f32) -> CarvedTerrain {
-    let mut out = CarvedTerrain {
-        changed: false,
-        dirt: false,
-        stone: false,
-        wood: false,
-        collapsed: Vec::new(),
+/// The solid cells that a circle touches.
+pub fn cells_in_circle(grid: &TerrainGrid, center: Vec2, radius: f32) -> Vec<(usize, usize)> {
+    let reach = Vec2::splat(radius.max(0.0));
+    let (x0, x1, y0, y1) = overlapping_cells(center - reach, center + reach);
+    let touches = |&(x, y): &(i32, i32)| {
+        let (min, max) = cell_bounds(x, y);
+        grid.is_solid(x, y) && center.clamp(min, max).distance(center) <= radius
     };
-    let r = radius.max(0.0);
-    let x0 = ((center.x - r) / TILE).floor() as i32;
-    let x1 = ((center.x + r) / TILE).ceil() as i32;
-    let y0 = ((center.y - r) / TILE).floor() as i32;
-    let y1 = ((center.y + r) / TILE).ceil() as i32;
-    for y in y0..=y1 {
-        for x in x0..=x1 {
-            if x < 0 || y < 0 || x as usize >= grid.width || y as usize >= grid.height {
-                continue;
-            }
-            let raw = grid.cells[y as usize][x as usize];
-            if raw == 0 || matches!(raw, 6 | 13 | 39 | 63 | 64 | 65) {
-                continue;
-            }
-            let cell = Vec2::new(x as f32 * TILE, y as f32 * TILE);
-            if cell.distance(center) <= r {
-                if grid.light_barrel(x as usize, y as usize) {
-                    if raw == eggs::ACID_EGG {
-                        // More than its health.
-                        grid.lit_barrels.insert((x as usize, y as usize), 0.0);
-                    }
-                    continue;
-                }
-                grid.collapse_cell(x as usize, y as usize);
-                out.collapsed.push((x as usize, y as usize, raw));
-                out.changed = true;
-                match raw {
-                    1 | 14 | 43 | 44 | 45 | 46 | 47 | 52 | 57 | 83 => out.dirt = true,
-                    2 | 3 | 8 | 12 | 21 | 28 | 31 | 34 | 48 | 50 | 53 | 59 | 78 => out.stone = true,
-                    4 | 5 | 18 | 20 | 26 | 30 | 32 | 36 | 40 | 61 => out.wood = true,
-                    _ => {}
-                }
-            }
-        }
-    }
-    out
+    (y0.max(0)..=y1)
+        .flat_map(|y| (x0.max(0)..=x1).map(move |x| (x, y)))
+        .filter(touches)
+        .map(|(x, y)| (x as usize, y as usize))
+        .collect()
 }
 
-/// When the hero steps onto a `TerrainType::FallingBlock` (`raw == 12`) slab,
-/// disturb it (`FallingBlock.shakeTime = 0.5 s`) so it shakes and drops into a
-/// physical crushing `FallingBlock` chunk!
+/// `FallingBlock.StepOn`: a slab under whoever lands on it begins to shake.
 pub fn update_falling_slabs(
-    grid: Res<TerrainGrid>,
-    mut pending: ResMut<PendingBlockCollapse>,
-    mut vfx: Option<ResMut<Messages<crate::vfx::VfxEvent>>>,
-    player_q: Query<(&crate::player::Player, &Transform)>,
+    time: Res<Time>,
+    mut grid: ResMut<TerrainGrid>,
+    heroes: Query<(&crate::player::Player, &Transform)>,
+    mooks: Query<(
+        &crate::doodads::Mook,
+        &crate::doodads::MookExtra,
+        &Transform,
+    )>,
 ) {
-    let Ok((player, tf)) = player_q.single() else {
-        return;
-    };
-    if !player.grounded {
-        return;
-    }
-    let feet = tf.translation.truncate() - Vec2::new(0.0, crate::player::SPRITE_OFFSET_Y);
-    let ty = ((feet.y - 1.0 + TILE * 0.5) / TILE).floor() as i32;
-    let tx0 = ((feet.x - 4.0 + TILE * 0.5) / TILE).floor() as i32;
-    let tx1 = ((feet.x + 4.0 + TILE * 0.5) / TILE).floor() as i32;
-    for tx in tx0..=tx1 {
-        if grid.raw(tx, ty) == 12 {
-            let (ux, uy) = (tx as usize, ty as usize);
-            if !pending.queue.iter().any(|c| c.x == ux && c.y == uy) {
-                pending.queue.push(BlockCollapse {
-                    x: ux,
-                    y: uy,
-                    timer: 0.45,
-                    chance: 1.0,
-                    below_raw: 12,
-                });
-                crate::vfx::emit_vfx(
-                    &mut vfx,
-                    crate::vfx::VfxEvent::CeilingDebris {
-                        pos: Vec2::new(ux as f32 * TILE, uy as f32 * TILE),
-                        stone: true,
-                    },
-                );
+    let heroes = heroes
+        .iter()
+        .map(|(hero, tf)| (hero.vel, tf, crate::player::SPRITE_OFFSET_Y));
+    let mooks = mooks
+        .iter()
+        .map(|(mook, ex, tf)| (mook.vel, tf, ex.kind.frame_dims().2));
+    let dt = time.delta_secs().clamp(0.0, 0.0334);
+    for (vel, tf, offset) in heroes.chain(mooks) {
+        // `TestVanDammeAnim.Land`: only a fall counts.
+        if vel.y >= -50.0 {
+            continue;
+        }
+        let feet = tf.translation.truncate() - Vec2::new(0.0, offset);
+        let row = cell_at(feet.y + vel.y * dt - 1.0);
+        for side in [0.0, 6.0, -6.0] {
+            let col = cell_at(feet.x + side);
+            if grid.raw(col, row) == 12 {
+                grid.shake(col, row, STEP_SHAKE_TIME);
             }
         }
     }
 }
 
-/// Re-renders all terrain after `destroy_terrain_circle` cleared cells.
+/// Column or row of a coordinate.
+fn cell_at(at: f32) -> i32 {
+    ((at + TILE * 0.5) / TILE).floor() as i32
+}
+
+/// Re-renders all terrain after blocks came or went.
 #[allow(clippy::too_many_arguments)]
 pub fn rebuild_terrain(
     mut commands: Commands,
@@ -2300,8 +2281,8 @@ pub fn spawn_terrain(
     let sets = &art.sets;
     let bt = &art.biome_tiles;
     let theme = level.biome_theme();
-    let is_city = theme == crate::level::BiomeTheme::City;
-    let is_hell = theme == crate::level::BiomeTheme::Hell;
+    let is_city = theme == BiomeTheme::City;
+    let is_hell = theme == BiomeTheme::Hell;
 
     let spawn_tile_img = |commands: &mut Commands,
                           image: &Handle<Image>,
@@ -2415,15 +2396,23 @@ pub fn spawn_terrain(
             let cell = Vec2::new(x as f32 * TILE, y as f32 * TILE);
             let gt = grid.block_ground_type(x as i32, y as i32);
             let top_open = !grid.is_block_solid_terrain(x as i32, y as i32 + 1);
-            if let Some(rolled) = grid.rolled.get(&(x, y)) {
-                let z = Z_TERRAIN + seq as f32 * Z_UNIQUE_STEP;
-                seq += 1;
-                commands.spawn((
-                    pushable_sprite(art, raw, rolled.variant),
-                    Transform::from_xyz(cell.x, cell.y, z)
-                        .with_rotation(quarter_turns(rolled.turns)),
-                    TerrainPiece,
-                ));
+            if is_loose(raw) {
+                // A wide crate has a picture of its own.
+                if grid.crate_at(x, y).is_none() {
+                    let rolled = grid.rolled.get(&(x, y)).copied().unwrap_or_default();
+                    let z = Z_TERRAIN + seq as f32 * Z_UNIQUE_STEP;
+                    seq += 1;
+                    commands.spawn((
+                        loose_sprite(art, is_hell, raw, rolled.variant),
+                        Transform::from_xyz(cell.x, cell.y, z)
+                            .with_rotation(quarter_turns(rolled.turns)),
+                        TerrainPiece,
+                        Loose {
+                            cell: (x, y),
+                            home: cell.x,
+                        },
+                    ));
+                }
                 continue;
             }
             match raw {
@@ -2614,22 +2603,6 @@ pub fn spawn_terrain(
                     &mut seq,
                 ),
                 8 => spawn_big_block(commands, grid, art, x, y, &mut rng, &mut seq),
-                12 => {
-                    let img = if is_hell {
-                        &bt.hell_falling
-                    } else {
-                        &art.falling_block
-                    };
-                    spawn_tile_img(
-                        commands,
-                        img,
-                        cell,
-                        Z_TERRAIN,
-                        Color::WHITE,
-                        Vec2::splat(TILE),
-                        &mut seq,
-                    );
-                }
                 13 => {
                     // Indestructible riveted steel block (`Steel.png`, `blockPrefabSteel`).
                     spawn_tile_img(
@@ -2655,26 +2628,7 @@ pub fn spawn_terrain(
                     Vec2::splat(TILE),
                     &mut seq,
                 ),
-                16 => {
-                    if let Some(piece) = sets.barrels.first() {
-                        spawn_piece(commands, piece, cell, Z_TERRAIN, &mut seq);
-                    }
-                }
-                17 => {
-                    // `PropaneBlock`: 16x32 vertical propane tank (`offset_y = +8`).
-                    spawn_tile_img(
-                        commands,
-                        &art.propane_barrel,
-                        Vec2::new(cell.x, cell.y + TILE * 0.5),
-                        Z_TERRAIN,
-                        Color::WHITE,
-                        Vec2::new(TILE, TILE * 2.0),
-                        &mut seq,
-                    );
-                }
-                // A wide crate has a picture of its own.
-                18 if grid.crate_at(x, y).is_some() => {}
-                18 | 30 => {
+                30 => {
                     if let Some(piece) = sets.wood.first() {
                         spawn_piece(commands, piece, cell, Z_TERRAIN, &mut seq);
                     }
@@ -2867,7 +2821,12 @@ pub fn spawn_terrain(
     for wide in &grid.crates {
         if let Some(piece) = art.crate_doodads.get(wide.look) {
             let pos = Vec2::new(wide.col as f32, wide.row as f32) * TILE;
-            spawn_piece(commands, piece, pos, Z_FOREGROUND_DOODADS - 0.5, &mut seq);
+            let z = Z_FOREGROUND_DOODADS - 0.5;
+            let ent = spawn_piece(commands, piece, pos, z, &mut seq);
+            commands.entity(ent).insert(Loose {
+                cell: (wide.col, wide.row),
+                home: pos.x + piece.center.x,
+            });
         }
     }
 
@@ -3112,7 +3071,8 @@ mod tests {
         grid.cells[5][6] = 6; // ladder
         grid.cells[6][5] = 16; // barrel
         let center = Vec2::new(5.0 * TILE, 5.0 * TILE);
-        assert!(carve_terrain_circle(&mut grid, center, 20.0).changed);
+        let mut hp = TerrainHealth::from_grid(&grid);
+        assert!(!blast_ground(&mut grid, &mut hp, center, 24.0, 10).is_empty());
         assert_eq!(grid.cells[5][4], 0, "dirt within radius destroyed");
         assert_eq!(grid.cells[5][6], 6, "ladder untouched");
         assert_eq!(grid.cells[6][5], 16, "the barrel burns first");
@@ -3328,8 +3288,8 @@ mod tests {
         assert!(grid.was_block_earth(1, 2));
 
         // Explosion carving across all remaining materials.
-        let carved = carve_terrain_circle(&mut grid, Vec2::new(3.5 * TILE, 2.5 * TILE), 64.0);
-        assert!(carved.changed);
+        let center = Vec2::new(3.5 * TILE, 2.5 * TILE);
+        blast_ground(&mut grid, &mut hp, center, 96.0, 20);
         assert_eq!(grid.back_raw(2, 2), 7, "CaveEarth leaves dark earth back");
         assert_eq!(grid.back_raw(3, 2), 7, "CaveRock leaves dark earth back");
         assert_eq!(grid.back_raw(4, 2), 9, "Brick leaves dark brick back");
@@ -3371,121 +3331,6 @@ mod tests {
     }
 
     #[test]
-    fn breaking_cliff_anchor_or_plank_domino_collapses_entire_bridge() {
-        let mut grid = TerrainGrid {
-            width: 10,
-            height: 4,
-            cells: vec![vec![0; 10]; 4],
-            back: vec![vec![0; 10]; 4],
-            ..default()
-        };
-        // Dirt anchors at col 1 and col 6; bridge planks across cols 2..=5 at row 2.
-        grid.cells[2][1] = 1;
-        grid.cells[2][2..=5].fill(4);
-        grid.cells[2][6] = 1;
-        assert!(grid.is_bridge_anchored(3, 2));
-
-        let mut app = App::new();
-        app.insert_resource(Time::<()>::default());
-        app.insert_resource(grid);
-        app.insert_resource(TerrainDirty::default());
-        app.insert_resource(PendingBridgeCollapse::default());
-        app.add_message::<crate::audio::Sfx>();
-        app.add_message::<crate::vfx::VfxEvent>();
-        app.add_systems(Update, update_bridge_collapse);
-
-        // Blow up the right dirt anchor at col 6.
-        {
-            let mut g = app.world_mut().resource_mut::<TerrainGrid>();
-            g.cells[2][6] = 0;
-            g.back[2][6] = 7;
-        }
-        {
-            let g = app.world().resource::<TerrainGrid>().clone();
-            let mut pending = app.world_mut().resource_mut::<PendingBridgeCollapse>();
-            schedule_bridge_crumble(&g, &mut pending, 6, 2, false);
-        }
-        assert_eq!(
-            app.world().resource::<PendingBridgeCollapse>().0.len(),
-            1,
-            "adjacent plank (5, 2) queued first"
-        );
-
-        // Step ~0.6 s at 60 Hz: planks 5 -> 4 -> 3 -> 2 collapse in a domino wave!
-        for _ in 0..40 {
-            app.world_mut()
-                .resource_mut::<Time>()
-                .advance_by(std::time::Duration::from_secs_f64(1.0 / 60.0));
-            app.update();
-        }
-        let g = app.world().resource::<TerrainGrid>();
-        for x in 2..=5 {
-            assert_eq!(g.raw(x, 2), 0, "bridge plank ({x}, 2) must collapse");
-            assert_eq!(
-                g.back_raw(x, 2),
-                0,
-                "collapsed bridge leaves empty sky, not dark earth"
-            );
-        }
-        assert_eq!(g.raw(1, 2), 1, "left dirt cliff anchor remains solid");
-    }
-
-    #[test]
-    fn overhead_earth_crumbles_with_delay_and_drops_unsupported_wood() {
-        let mut grid = TerrainGrid {
-            width: 6,
-            height: 6,
-            cells: vec![vec![0; 6]; 6],
-            back: vec![vec![0; 6]; 6],
-            ..default()
-        };
-        // Column 2: dirt at row 1..=3, wood crate at row 4.
-        grid.cells[1][2] = 1;
-        grid.cells[2][2] = 1;
-        grid.cells[3][2] = 1;
-        grid.cells[4][2] = 18;
-
-        let mut app = App::new();
-        app.insert_resource(Time::<()>::default());
-        app.insert_resource(grid);
-        app.insert_resource(TerrainDirty::default());
-        app.insert_resource(PendingBridgeCollapse::default());
-        app.insert_resource(PendingBlockCollapse::default());
-        app.add_message::<crate::audio::Sfx>();
-        app.add_message::<crate::vfx::VfxEvent>();
-        app.add_systems(Update, update_block_collapse);
-
-        // Destroy (2, 1) and schedule overhead collapse with guaranteed initial roll (1.0).
-        {
-            let mut g = app.world_mut().resource_mut::<TerrainGrid>();
-            g.cells[1][2] = 0;
-            g.back[1][2] = 7;
-        }
-        {
-            let g = app.world().resource::<TerrainGrid>().clone();
-            let mut p = app.world_mut().resource_mut::<PendingBlockCollapse>();
-            schedule_collapse_above(&g, &mut p, 2, 1, 1, 1.0);
-        }
-        for _ in 0..35 {
-            app.world_mut()
-                .resource_mut::<Time>()
-                .advance_by(std::time::Duration::from_secs_f64(1.0 / 60.0));
-            app.update();
-        }
-        let g = app.world().resource::<TerrainGrid>();
-        assert_eq!(
-            g.raw(2, 2),
-            0,
-            "directly overhead dirt crumbled after 0.20s"
-        );
-        assert_eq!(
-            g.back_raw(2, 2),
-            7,
-            "crumbled overhead dirt leaves dark passable background"
-        );
-    }
-
-    #[test]
     fn checkpoint_ground_blocks_replace_with_indestructible_steel_on_collapse() {
         let mut raw = vec![vec![0u8; 10]; 6];
         for cell in &mut raw[1][1..=8] {
@@ -3520,8 +3365,8 @@ mod tests {
         // Blast right underneath the checkpoint: all 3 supporting tiles turn
         // into indestructible Steel (13), while outer dirt turns to air (0).
         let center = Vec2::new(4.0 * TILE, 1.0 * TILE);
-        let carved = carve_terrain_circle(&mut grid, center, 36.0);
-        assert!(carved.changed);
+        let mut hp = TerrainHealth::from_grid(&grid);
+        blast_ground(&mut grid, &mut hp, center, 56.0, 10);
         assert_eq!(grid.raw(2, 1), 0, "outer dirt destroyed");
         assert_eq!(grid.raw(3, 1), 13, "left checkpoint support becomes Steel");
         assert_eq!(
@@ -3533,8 +3378,7 @@ mod tests {
         assert_eq!(grid.raw(6, 1), 0, "outer dirt destroyed");
 
         // Follow-up explosions and bullet damage leave the 3 Steel tiles solid.
-        let mut hp = TerrainHealth::from_grid(&grid);
-        let _ = carve_terrain_circle(&mut grid, center, 48.0);
+        blast_ground(&mut grid, &mut hp, center, 80.0, 10);
         assert_eq!(
             damage_terrain_cell(&mut grid, &mut hp, 4, 1, 999),
             CellDamageResult::None

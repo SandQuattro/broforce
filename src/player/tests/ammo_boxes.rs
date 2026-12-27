@@ -271,7 +271,6 @@ fn crate_on_shelf(edge: usize, variant: usize) -> App {
             grid.rolled.insert((COL, ROW), Rolled { variant, turns: 0 });
         }
     });
-    app.insert_resource(crate::terrain::PendingBlockCollapse::default());
     app.add_systems(Update, update_block_collapse.after(update_player));
     app
 }
@@ -344,8 +343,7 @@ fn a_crate_that_falls_throws_its_box_out_below() {
             });
         } else {
             let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
-            grid.cells[ROW - 1][COL] = 0;
-            grid.freed_cells.push((COL, ROW - 1));
+            grid.collapse_cell(COL, ROW - 1);
             wait_until(&mut app, "the crate falls", |app| {
                 count::<FallingBlock>(app) == 1
             });

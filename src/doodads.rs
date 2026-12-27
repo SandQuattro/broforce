@@ -57,7 +57,8 @@ use crate::undead::{Rising, Undead, is_silent, lay_undead};
 use crate::undead_bomber::{CHARGE_TIME, Fuse, blow_up};
 use crate::vehicles::is_near;
 use crate::vfx::{
-    DustKind, LAND_DUST_MIN_FALL, VfxEvent, emit_vfx, foot_dust, puff_dust, run_dust,
+    BlockDebrisKind, DustKind, LAND_DUST_MIN_FALL, VfxEvent, emit_vfx, foot_dust, puff_dust,
+    run_dust,
 };
 use crate::villagers::{
     ACTIVE_MARGIN, Credit, Villager, VillagerSprites, place_captive, place_villager,
@@ -6003,11 +6004,46 @@ pub struct OtherBlasts<'w, 's> {
     acid: Option<MessageReader<'w, 's, crate::player::AcidExplosion>>,
 }
 
+/// `MapController.DamageGround` of the weakest rockets and grenades.
+const LEAST_DIG: i32 = 10;
+
 #[derive(Clone, Copy, PartialEq)]
 enum BlastKind {
     Plain,
     Noisy,
     Acid,
+}
+
+/// `Block.EffectsDestroyed` / `BridgeBlock.EffectsDestroyed`: every destroyed
+/// block emits its own 24-25 particle dirt/stone/wood shower.
+pub(crate) fn show_debris(
+    destroyed: &[((usize, usize), u8)],
+    origin: Vec2,
+    sfx: &mut Option<ResMut<Messages<Sfx>>>,
+    vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
+) {
+    let debris_of = |raw| match raw {
+        4 | 5 | 18 | 20 | 26 | 30 | 32 | 36 | 40 | 61 => BlockDebrisKind::Wood,
+        2 | 3 | 8 | 12 | 21 | 28 | 31 | 34 | 48 | 50 | 53 | 59 | 78 => BlockDebrisKind::Stone,
+        _ => BlockDebrisKind::Dirt,
+    };
+    for &((col, row), raw) in destroyed {
+        let debris = VfxEvent::BlockDestroyed {
+            pos: Vec2::new(col as f32, row as f32) * TILE,
+            kind: debris_of(raw),
+            blast_origin: origin,
+        };
+        emit_vfx(vfx, debris);
+    }
+    for (kind, sound) in [
+        (BlockDebrisKind::Dirt, Sfx::TileBreakDirt),
+        (BlockDebrisKind::Stone, Sfx::TileBreakStone),
+        (BlockDebrisKind::Wood, Sfx::TileBreakWood),
+    ] {
+        if destroyed.iter().any(|&(_, raw)| debris_of(raw) == kind) {
+            emit_sfx(sfx, sound);
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -6016,10 +6052,9 @@ pub fn apply_explosions(
     mut events: MessageReader<crate::player::Explosion>,
     mut others: OtherBlasts,
     mut grid: ResMut<TerrainGrid>,
+    mut terrain_hp: Option<ResMut<crate::terrain::TerrainHealth>>,
     sprites: Option<Res<DoodadSprites>>,
     mut dirty: ResMut<crate::terrain::TerrainDirty>,
-    mut bridges: Option<ResMut<crate::terrain::PendingBridgeCollapse>>,
-    mut collapses: Option<ResMut<crate::terrain::PendingBlockCollapse>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut cages: Query<
@@ -6053,7 +6088,7 @@ pub fn apply_explosions(
 ) {
     let plain = |b: crate::player::Explosion, kind| {
         let knock = (b.radius * KNOCK_RANGE, 200.0);
-        (b, kind, (b.pos, b.radius), knock)
+        (b, kind, (b.pos, b.radius, b.damage.max(LEAST_DIG)), knock)
     };
     let mut all_booms: Vec<_> = events.read().map(|&b| plain(b, BlastKind::Plain)).collect();
     if let Some(nb) = others.noisy.as_deref_mut() {
@@ -6064,7 +6099,7 @@ pub fn apply_explosions(
         all_booms.extend(blasts.read().map(acid));
     }
     let seconds = others.time.as_deref().map_or(0.0, |t| t.elapsed_secs());
-    for (boom, kind_of_blast, (ground, digs), knock) in all_booms {
+    for (boom, kind_of_blast, (ground, range, dig), knock) in all_booms {
         let is_noisy = kind_of_blast == BlastKind::Noisy;
         let is_acid = kind_of_blast == BlastKind::Acid;
         let (pos, radius) = (boom.pos, boom.radius);
@@ -6085,50 +6120,17 @@ pub fn apply_explosions(
                 Transform::from_xyz(boom.pos.x, boom.pos.y, 0.0),
             ));
         }
-        let carved = crate::terrain::carve_terrain_circle(&mut grid, ground, digs);
-        if carved.changed {
+        let destroyed = terrain_hp.as_deref_mut().map_or_else(Vec::new, |hp| {
+            crate::terrain::blast_ground(&mut grid, hp, ground, range, dig)
+        });
+        if !destroyed.is_empty() {
             dirty.0 = true;
-            // `Block.EffectsDestroyed` / `BridgeBlock.EffectsDestroyed`: every carved
-            // tile emits its own 24-25 particle dirt/stone/wood destruction shower!
-            for &(cx, cy, raw) in &carved.collapsed {
-                let kind = match raw {
-                    4 | 16 | 17 | 18 | 20 => crate::vfx::BlockDebrisKind::Wood,
-                    2 | 8 | 12 | 21 => crate::vfx::BlockDebrisKind::Stone,
-                    _ => crate::vfx::BlockDebrisKind::Dirt,
-                };
-                emit_vfx(
-                    &mut vfx,
-                    VfxEvent::BlockDestroyed {
-                        pos: Vec2::new(cx as f32 * TILE, cy as f32 * TILE),
-                        kind,
-                        blast_origin: boom.pos,
-                    },
-                );
-            }
-            if let Some(pending) = bridges.as_deref_mut() {
-                for &(cx, cy, raw) in &carved.collapsed {
-                    crate::terrain::schedule_bridge_crumble(&grid, pending, cx, cy, raw == 4);
-                }
-            }
-            if let Some(pending) = collapses.as_deref_mut() {
-                for &(cx, cy, raw) in &carved.collapsed {
-                    crate::terrain::schedule_collapse_above(&grid, pending, cx, cy, raw, 0.75);
-                }
-            }
-            if carved.dirt {
-                emit_sfx(&mut sfx, Sfx::TileBreakDirt);
-            }
-            if carved.stone {
-                emit_sfx(&mut sfx, Sfx::TileBreakStone);
-            }
-            if carved.wood {
-                emit_sfx(&mut sfx, Sfx::TileBreakWood);
-            }
+            show_debris(&destroyed, boom.pos, &mut sfx, &mut vfx);
         }
         for (mut cage, tf, mut vis) in &mut cages {
-            if !cage.broken
-                && tf.translation.truncate().distance(boom.pos) <= boom.radius + CAGE_HALF.x
-            {
+            // `MapController.DamageGround` strikes them as any other block.
+            let gap = (tf.translation.truncate() - ground).abs() - CAGE_HALF;
+            if !cage.broken && gap.max(Vec2::ZERO).length() <= range * 0.5 {
                 break_cage(&mut commands, &mut cage, &mut vis, &mut rescues);
                 emit_sfx(&mut sfx, Sfx::TileBreakWood);
                 emit_vfx(
@@ -6412,10 +6414,8 @@ pub fn update_lit_barrels(
             // An explosion or a collapse already set it off.
             continue;
         }
-        grid.cells[y][x] = 0;
         grid.destroyed += 1;
-        let crate::terrain::Rolled { variant, turns } =
-            grid.rolled.remove(&(x, y)).unwrap_or_default();
+        let crate::terrain::Rolled { variant, turns } = grid.release_cell(x, y);
         if let Some(hp) = terrain_hp.as_deref_mut() {
             hp.hp[y][x] = 0;
         }
@@ -6494,6 +6494,9 @@ pub fn flash_lit_barrels(
     }
 }
 
+/// `BarrelBlock.range` of a propane tank.
+const PROPANE_BLAST: f32 = 44.0;
+
 /// Steps jet-propelled [`PropaneRocket`] cylinders (`PropaneBlock.Update`):
 /// accelerates along its axis for `1.25 s`, spewing smoke & sparks, drills
 /// through the blocks ahead, and blows up at metal or at the end of that time.
@@ -6506,8 +6509,6 @@ pub fn update_propane_rockets(
     mut grid: ResMut<TerrainGrid>,
     mut terrain_hp: Option<ResMut<crate::terrain::TerrainHealth>>,
     mut dirty: Option<ResMut<crate::terrain::TerrainDirty>>,
-    mut bridges: Option<ResMut<crate::terrain::PendingBridgeCollapse>>,
-    mut collapses: Option<ResMut<crate::terrain::PendingBlockCollapse>>,
     mut booms: Option<ResMut<Messages<crate::player::Explosion>>>,
     mut enemy_booms: Option<ResMut<Messages<crate::player::EnemyExplosion>>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
@@ -6554,12 +6555,6 @@ pub fn update_propane_rockets(
             if let Some(d) = dirty.as_deref_mut() {
                 d.0 = true;
             }
-            if let Some(pending) = bridges.as_deref_mut() {
-                crate::terrain::schedule_bridge_crumble(&grid, pending, ux, uy, raw == 4);
-            }
-            if let Some(pending) = collapses.as_deref_mut() {
-                crate::terrain::schedule_collapse_above(&grid, pending, ux, uy, raw, 0.55);
-            }
             let wood = matches!(raw, 4 | 18);
             let pos = Vec2::new(x as f32, y as f32) * TILE;
             emit_vfx(
@@ -6593,14 +6588,14 @@ pub fn update_propane_rockets(
             if let Some(b) = booms.as_deref_mut() {
                 b.write(crate::player::Explosion {
                     pos,
-                    radius: 64.0,
+                    radius: PROPANE_BLAST,
                     damage: crate::player::BARREL_DAMAGE,
                 });
             }
             if let Some(eb) = enemy_booms.as_deref_mut() {
                 eb.write(crate::player::EnemyExplosion {
                     pos,
-                    radius: 64.0,
+                    radius: PROPANE_BLAST,
                     damage: 1,
                 });
             }
@@ -6608,24 +6603,27 @@ pub fn update_propane_rockets(
     }
 }
 
-/// Steps [`crate::terrain::FallingBlock`] chunks spawned by collapsing ceilings:
-/// crushes Mooks into bloody gibs, breaks cages, damages Satan, and shatters on ground.
+/// `FallingBlock.yFallingSpeed`, `maxFallSpeed`, and `bounceThreshold`.
+const BLOCK_GRAVITY: f32 = 1000.0;
+const BLOCK_MAX_FALL: f32 = 1200.0;
+const BLOCK_BOUNCE: f32 = 200.0;
+
+/// Falling crates and slabs: they crush soldiers and the hero, break cages, and
+/// hurt Satan. The crates go to pieces on the ground, and the slabs stay there.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_falling_blocks(
     mut commands: Commands,
     time: Res<Time>,
-    cutscene: Option<Res<CutsceneState>>,
-    fail: Option<Res<crate::flow::MissionFail>>,
+    mut fb: crate::player::PlayerFeedback,
     mut grid: ResMut<TerrainGrid>,
-    mut dirty: Option<ResMut<crate::terrain::TerrainDirty>>,
-    mut sfx: Option<ResMut<Messages<Sfx>>>,
-    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    mut enemy_booms: Option<ResMut<Messages<crate::player::EnemyExplosion>>>,
     mut blocks: Query<(
         Entity,
         &mut crate::terrain::FallingBlock,
         &mut Transform,
         Option<&crate::terrain::WideCrate>,
     )>,
+    heroes: Query<&Transform, (With<Player>, Without<crate::terrain::FallingBlock>)>,
     mut mooks: Query<
         (Entity, &mut Mook, Option<&MookExtra>, &Transform),
         (
@@ -6649,51 +6647,79 @@ pub fn update_falling_blocks(
     >,
     mut rescues: Query<&mut Rescue>,
 ) {
-    if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
+    if fb.cutscene.as_deref().is_some_and(|c| c.active)
+        || fb.fail.as_deref().is_some_and(|f| f.active)
+    {
         return;
     }
+    let row_of = |y: f32| ((y + TILE * 0.5) / TILE).floor() as i32;
     let dt = time.delta_secs().clamp(0.0, 0.0334);
-    for (ent, mut fb, mut tf, wide) in &mut blocks {
-        fb.vel_y = (fb.vel_y - 900.0 * dt).max(-420.0);
-        tf.translation.y += fb.vel_y * dt;
-        if fb.raw != 18 {
-            tf.rotate_z(dt * 3.5);
-        }
-        let mut pos = tf.translation.truncate();
-        let tx = ((pos.x + TILE * 0.5) / TILE).floor() as i32;
+    for (ent, mut block, mut tf, wide) in &mut blocks {
+        // `FallingBlock.HitUnits`: a slow one hurts nobody.
+        let strikes = block.vel_y < -40.0;
+        block.vel_y = (block.vel_y - BLOCK_GRAVITY * dt).max(-BLOCK_MAX_FALL);
+        let from_row = row_of(tf.translation.y);
+        tf.translation.y += block.vel_y * dt;
+        let tx = row_of(tf.translation.x);
         // A wide crate reaches one column further to the right.
         let extra_cols = i32::from(wide.is_some());
         let extra_half = extra_cols as f32 * TILE * 0.5;
-        pos.x += extra_half;
+        // The row it has come to a stop in.
+        let landed = (row_of(tf.translation.y - TILE * 0.5)..from_row)
+            .rev()
+            .find(|&row| (tx..=tx + extra_cols).any(|col| grid.is_solid(col, row)))
+            .map(|row| row + 1)
+            .filter(|&row| block.vel_y <= 0.0 && tf.translation.y <= row as f32 * TILE);
+        if let Some(row) = landed {
+            tf.translation.y = row as f32 * TILE;
+        }
+        let pos = tf.translation.truncate() + Vec2::new(extra_half, 0.0);
         let mut struck = false;
-        // Crumbling earth is mere particles (`Block.EffectsCollapse`). Only the
-        // crates and the loose slabs (`FallingBlock.HitUnits`) strike.
-        let strikes = wide.is_some() || matches!(fb.raw, 12 | 18);
-
+        let (drop, reach) = match wide {
+            Some(_) => (10.0, Vec2::new(14.0, 6.0)),
+            None => (12.0, Vec2::splat(6.0)),
+        };
+        let is_under = |feet: Vec2, kind: MookKind| {
+            unit_in_reach(pos - Vec2::new(0.0, drop), reach, feet, kind.unit_size())
+        };
         // Crush alive Mooks underneath into instant bloody gibs!
         for (me, mut mook, extra, mtf) in mooks.iter_mut().filter(|_| strikes) {
             if !mook.alive {
                 continue;
             }
-            let mpos = mtf.translation.truncate();
-            if (pos.x - mpos.x).abs() <= 12.0 + extra_half && (pos.y - mpos.y).abs() <= 14.0 {
+            let who = Victim::of(extra);
+            let feet = feet_of(mtf, who.kind.frame_dims().2);
+            if is_under(feet, who.kind) {
                 struck = true;
                 mook.alive = false;
                 commands.entity(me).try_despawn();
-                let who = Victim::of(extra);
-                let feet = feet_of(mtf, who.kind.frame_dims().2);
-                crush(&mut commands, &mut vfx, who, feet);
-                emit_sfx(&mut sfx, Sfx::MookDeath);
-                emit_sfx(&mut sfx, Sfx::GibSplat);
+                commands.entity(mook.gun).try_despawn();
+                crush(&mut commands, &mut fb.vfx, who, feet);
+                emit_sfx(&mut fb.sfx, Sfx::MookDeath);
+                emit_sfx(&mut fb.sfx, Sfx::GibSplat);
+            }
+        }
+        for htf in heroes.iter().filter(|_| strikes) {
+            let feet = feet_of(htf, SPRITE_OFFSET_Y);
+            if is_under(feet, MookKind::Regular) {
+                struck = true;
+                // The small crates only break on him (`CrateBlock.HitUnits`).
+                if block.raw == 12 || wide.is_some() {
+                    crate::flame_worm::strike_hero(
+                        &mut enemy_booms,
+                        feet,
+                        crate::flame_worm::CRUSH_DAMAGE,
+                    );
+                }
             }
         }
         // Crush cages open!
         for (mut cage, ctf, mut vis) in cages.iter_mut().filter(|_| strikes) {
             if !cage.broken && ctf.translation.truncate().distance(pos) <= 20.0 {
                 break_cage(&mut commands, &mut cage, &mut vis, &mut rescues);
-                emit_sfx(&mut sfx, Sfx::TileBreakWood);
+                emit_sfx(&mut fb.sfx, Sfx::TileBreakWood);
                 emit_vfx(
-                    &mut vfx,
+                    &mut fb.vfx,
                     VfxEvent::CageDebris {
                         pos: ctf.translation.truncate(),
                     },
@@ -6710,51 +6736,74 @@ pub fn update_falling_blocks(
                 if evil.health <= 0 {
                     evil.alive = false;
                     commands.entity(ee).try_despawn();
-                    emit_sfx(&mut sfx, Sfx::SatanDeath);
-                    emit_sfx(&mut sfx, Sfx::GibSplat);
+                    emit_sfx(&mut fb.sfx, Sfx::SatanDeath);
+                    emit_sfx(&mut fb.sfx, Sfx::GibSplat);
                 }
             }
         }
 
-        let ty_below = ((pos.y - 6.0 + TILE * 0.5) / TILE).floor() as i32;
-        let landed = (tx..=tx + extra_cols).any(|col| grid.is_solid(col, ty_below));
+        let is_lost = pos.y < -64.0;
         if let Some(&(mut wide)) = wide {
             // `breakOnHitUnit` and `collapseOnLand` of the flat ones.
-            if pos.y < -64.0 || landed || (struck && !wide.is_big()) {
-                wide.row = (ty_below + 1).max(0) as usize;
-                if !(landed && wide.is_big() && grid.stand_crate(wide)) {
+            if is_lost || landed.is_some() || (struck && !wide.is_big()) {
+                wide.row = landed.unwrap_or(0).max(0) as usize;
+                if !(landed.is_some() && wide.is_big() && grid.stand_crate(wide)) {
                     grid.shatter_crate(wide);
                 }
-                if let Some(d) = dirty.as_deref_mut() {
+                if let Some(d) = fb.dirty.as_deref_mut() {
                     d.0 = true;
                 }
-                emit_sfx(&mut sfx, Sfx::TileBreakStone);
+                emit_sfx(&mut fb.sfx, Sfx::TileBreakStone);
                 commands.entity(ent).try_despawn();
             }
             continue;
         }
+        if let Some(row) = landed
+            && block.raw == 12
+        {
+            emit_sfx(&mut fb.sfx, Sfx::SlabHit);
+            if block.vel_y < -BLOCK_BOUNCE {
+                // `FallingBlock.Bounce`.
+                block.vel_y *= -0.25;
+                if let Some(shake) = fb.shake.as_deref_mut() {
+                    shake.add(0.2);
+                }
+                continue;
+            }
+            // `FallingBlock.Land`.
+            let (col, row) = (tx as usize, row as usize);
+            if let Some(cell) = grid.cells.get_mut(row).and_then(|cells| cells.get_mut(col)) {
+                *cell = 12;
+            }
+            if let Some(hp) = fb.terrain_hp.as_deref_mut() {
+                crate::terrain::damage_terrain_cell(&mut grid, hp, col, row - 1, 1);
+            }
+            if let Some(d) = fb.dirty.as_deref_mut() {
+                d.0 = true;
+            }
+            commands.entity(ent).try_despawn();
+            continue;
+        }
         // `CrateBlock.HitUnits` breaks the crate.
-        if pos.y < -64.0 || landed || (struck && fb.raw == 18) {
-            let wood = matches!(fb.raw, 4 | 18);
+        if is_lost || landed.is_some() || (struck && block.raw == 18) {
+            let wood = block.raw == 18;
             emit_sfx(
-                &mut sfx,
+                &mut fb.sfx,
                 if wood {
                     Sfx::TileBreakWood
-                } else if matches!(fb.raw, 2 | 8 | 21) {
-                    Sfx::TileBreakStone
                 } else {
-                    Sfx::TileBreakDirt
+                    Sfx::TileBreakStone
                 },
             );
             emit_vfx(
-                &mut vfx,
+                &mut fb.vfx,
                 VfxEvent::TileChip {
                     pos,
                     wood,
                     count: 4,
                 },
             );
-            if fb.raw == 18 && fb.variant == crate::terrain::AMMO_CRATE {
+            if wood && block.variant == crate::terrain::AMMO_CRATE {
                 grid.spilled.push(pos);
             }
             commands.entity(ent).try_despawn();
@@ -6767,7 +6816,6 @@ pub struct RollingBarrelEnv<'w> {
     pub grid: ResMut<'w, TerrainGrid>,
     pub terrain_hp: Option<ResMut<'w, crate::terrain::TerrainHealth>>,
     pub dirty: Option<ResMut<'w, crate::terrain::TerrainDirty>>,
-    pub collapses: Option<ResMut<'w, crate::terrain::PendingBlockCollapse>>,
     pub push_state: ResMut<'w, crate::terrain::BarrelPushState>,
     pub terrain_art: Option<Res<'w, L1TerrainSprites>>,
     pub sprites: Option<Res<'w, DoodadSprites>>,
@@ -6896,9 +6944,7 @@ pub fn update_rolling_barrels(
                 }
                 env.push_state.force += push_dir as f32 * dt;
                 if env.push_state.force.abs() >= 0.10 {
-                    env.grid.cells[row][col] = 0;
-                    let crate::terrain::Rolled { variant, turns } =
-                        env.grid.rolled.remove(&(col, row)).unwrap_or_default();
+                    let crate::terrain::Rolled { variant, turns } = env.grid.release_cell(col, row);
                     if let Some(hp) = env.terrain_hp.as_deref_mut()
                         && row < hp.height
                         && col < hp.width
@@ -6907,11 +6953,6 @@ pub fn update_rolling_barrels(
                     }
                     if let Some(d) = env.dirty.as_deref_mut() {
                         d.0 = true;
-                    }
-                    if let Some(collapses) = env.collapses.as_deref_mut() {
-                        crate::terrain::schedule_collapse_above(
-                            &env.grid, collapses, col, row, raw, 1.0,
-                        );
                     }
                     let start_pos = Vec2::new(col as f32 * TILE, row as f32 * TILE);
                     let dir_f = push_dir as f32;
@@ -7099,7 +7140,7 @@ pub fn update_rolling_barrels(
                             && row < hp.height
                             && new_col < hp.width
                         {
-                            hp.hp[row][new_col] = crate::terrain::initial_cell_hp(b.raw);
+                            hp.hp[row][new_col] = env.grid.health_of(b.raw);
                         }
                         if let Some(d) = env.dirty.as_deref_mut() {
                             d.0 = true;
@@ -7428,7 +7469,6 @@ pub fn update_fire_patches(
     mut grid: ResMut<TerrainGrid>,
     mut terrain_hp: Option<ResMut<crate::terrain::TerrainHealth>>,
     mut dirty: Option<ResMut<crate::terrain::TerrainDirty>>,
-    mut bridges: Option<ResMut<crate::terrain::PendingBridgeCollapse>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut patches: Query<(Entity, &mut FirePatch, &mut Transform)>,
@@ -7511,14 +7551,11 @@ pub fn update_fire_patches(
                 && row >= 0
             {
                 let (ux, uy) = (col as usize, row as usize);
-                if let crate::terrain::CellDamageResult::Destroyed(r) =
+                if let crate::terrain::CellDamageResult::Destroyed(_) =
                     crate::terrain::damage_terrain_cell(&mut grid, hp, ux, uy, 1)
                 {
                     if let Some(d) = dirty.as_deref_mut() {
                         d.0 = true;
-                    }
-                    if let Some(bp) = bridges.as_deref_mut() {
-                        crate::terrain::schedule_bridge_crumble(&grid, bp, ux, uy, r == 4);
                     }
                     emit_sfx(&mut sfx, Sfx::TileBreakWood);
                 }
@@ -8917,6 +8954,8 @@ mod tests {
                 radius: 20.0,
                 damage: 25,
             });
+        let hp = crate::terrain::TerrainHealth::from_grid(app.world().resource::<TerrainGrid>());
+        app.insert_resource(hp);
         app.add_systems(Update, apply_explosions);
         app.update();
         let grid = app.world().resource::<TerrainGrid>();
@@ -9601,7 +9640,6 @@ mod tests {
         app.insert_resource(grid);
         app.insert_resource(hp);
         app.insert_resource(crate::terrain::TerrainDirty::default());
-        app.insert_resource(crate::terrain::PendingBridgeCollapse::default());
         app.add_systems(Update, update_fire_patches);
 
         let gun = app.world_mut().spawn_empty().id();
@@ -9628,7 +9666,7 @@ mod tests {
         app.world_mut()
             .spawn((FirePatch::new(3.0, 2), Transform::from_xyz(48.0, 26.0, 0.0)));
 
-        for _ in 0..55 {
+        for _ in 0..90 {
             app.world_mut()
                 .resource_mut::<Time>()
                 .advance_by(Duration::from_secs_f32(1.0 / 60.0));
@@ -10054,7 +10092,6 @@ mod tests {
         app.insert_resource(grid);
         app.insert_resource(hp);
         app.insert_resource(crate::terrain::TerrainDirty::default());
-        app.insert_resource(crate::terrain::PendingBlockCollapse::default());
         app.insert_resource(crate::terrain::BarrelPushState::default());
         app.insert_resource(crate::vfx::CameraShake::default());
         app.insert_resource(crate::input::PlayerInput {
@@ -11013,30 +11050,6 @@ mod tests {
             let edge = reach * TILE + 16.0;
             assert!(left < -20.0 && left > -edge, "{kind:?} {left}");
             assert!(right > 20.0 && right < edge, "{kind:?} {right}");
-        }
-    }
-
-    /// `Block.EffectsCollapse` of crumbling earth only throws particles, while a
-    /// loose slab (`FallingBlock.HitUnits`) and a crate strike.
-    #[test]
-    fn crumbling_earth_hurts_nobody() {
-        for (raw, survives) in [(1, true), (2, true), (4, true), (12, false), (18, false)] {
-            let (mut app, enemy) =
-                enemy_on_floor(MookKind::Regular, 8.0, None, |mook, _| mook.stun = 9.0);
-            app.add_systems(Update, update_falling_blocks.after(update_mooks));
-            app.world_mut().spawn((
-                crate::terrain::FallingBlock {
-                    vel_y: -20.0,
-                    raw,
-                    variant: 0,
-                },
-                Sprite::default(),
-                Transform::from_xyz(300.0, 60.0, 0.0),
-            ));
-            for _ in 0..60 {
-                step(&mut app);
-            }
-            assert_eq!(app.world().get_entity(enemy).is_ok(), survives, "{raw}");
         }
     }
 

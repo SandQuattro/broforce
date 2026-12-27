@@ -116,10 +116,10 @@ fn slime_eats_its_block_after_a_while() {
     }
     wait(&mut app, 0.95);
     assert_eq!(covers(&mut app).len(), 3);
-    assert_eq!((hp(&app, (11, 0)), hp(&app, (12, 0))), (10, 4));
+    assert_eq!((hp(&app, (11, 0)), hp(&app, (12, 0))), (12, 5));
     wait(&mut app, 1.1);
     assert_eq!(covers(&mut app), []);
-    assert_eq!((hp(&app, (11, 0)), hp(&app, (13, 0))), (5, 5));
+    assert_eq!((hp(&app, (11, 0)), hp(&app, (13, 0))), (7, 7));
     assert_eq!(raw(&app, (12, 0)), 0, "5 are enough for earth");
 }
 
@@ -133,7 +133,7 @@ fn more_slime_lasts_longer_until_it_is_too_much() {
         wait(&mut app, 0.5);
         assert_eq!(covers(&mut app), [((12, 0), Side::Top, drops)]);
     }
-    assert_eq!(hp(&app, (12, 0)), 10);
+    assert_eq!(hp(&app, (12, 0)), 12);
     spill(&mut app, SlimeSpill::new(5.0, 8), at);
     assert_eq!(covers(&mut app), []);
     assert_eq!(raw(&app, (12, 0)), 0);
@@ -147,7 +147,7 @@ fn slime_goes_with_its_block() {
     app.world_mut().resource_mut::<TerrainGrid>().cells[1][12] = 0;
     wait(&mut app, 0.05);
     assert_eq!(covers(&mut app), []);
-    assert_eq!(hp(&app, (12, 0)), 10);
+    assert_eq!(hp(&app, (12, 0)), 12);
 }
 
 fn dead(app: &mut App, kind: MookKind, height: f32) {
@@ -223,7 +223,7 @@ fn seths_vomit_covers_the_ground() {
         assert!(slime.iter().all(|c| c.1 == Side::Top && c.2 == 5));
         assert!(slime.len() > 1, "{target:?} {is_old}: {slime:?}");
         let hurt = (0..20)
-            .map(|col| 10 - hp(&app, (col, 0)))
+            .map(|col| 12 - hp(&app, (col, 0)))
             .filter(|&d| d > 0);
         assert_eq!(Vec::from_iter(hurt), touch, "{target:?} {is_old}");
         let hurt = mook.map(|mook| app.world().get::<MookExtra>(mook).unwrap().hp < 99);

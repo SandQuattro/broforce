@@ -8,10 +8,7 @@ use crate::assets::bro_defs::{self, BroDef};
 use crate::audio::{Sfx, emit_sfx};
 use crate::input::PlayerInput;
 use crate::parallax::TILE;
-use crate::terrain::{
-    CellDamageResult, TerrainGrid, damage_terrain_cell, schedule_bridge_crumble,
-    schedule_collapse_above, sweep_hit_solid_cell,
-};
+use crate::terrain::{CellDamageResult, TerrainGrid, damage_terrain_cell, sweep_hit_solid_cell};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::movement::raycast_solid_terrain;
@@ -650,12 +647,6 @@ pub(crate) fn tick_tazer_melee(
                 CellDamageResult::Destroyed(raw) => {
                     if let Some(d) = fb.dirty.as_deref_mut() {
                         d.0 = true;
-                    }
-                    if let Some(pending) = fb.bridges.as_deref_mut() {
-                        schedule_bridge_crumble(grid, pending, tx, ty, raw == 4);
-                    }
-                    if let Some(pending) = fb.collapses.as_deref_mut() {
-                        schedule_collapse_above(grid, pending, tx, ty, raw, 0.55);
                     }
                     emit_vfx(
                         &mut fb.vfx,

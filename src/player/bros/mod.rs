@@ -1,5 +1,7 @@
 //! Dedicated modules for bros with deep, self-contained mechanics.
 
+use std::collections::HashSet;
+
 use bevy::prelude::*;
 
 use crate::assets::PlayerSprites;
@@ -8,8 +10,7 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::input::PlayerInput;
 use crate::parallax::TILE;
 use crate::terrain::{
-    CellDamageResult, TerrainGrid, cell_bounds, damage_terrain_cell, overlapping_cells,
-    schedule_bridge_crumble, schedule_collapse_above, sweep_hit_solid_cell,
+    CellDamageResult, TerrainGrid, cells_in_circle, damage_terrain_cell, sweep_hit_solid_cell,
 };
 use crate::vfx::{VfxEvent, emit_vfx};
 
@@ -238,12 +239,6 @@ pub(crate) fn damage_single_cell(
                 if let Some(d) = fb.dirty.as_deref_mut() {
                     d.0 = true;
                 }
-                if let Some(pending) = fb.bridges.as_deref_mut() {
-                    schedule_bridge_crumble(grid, pending, tx, ty, raw == 4);
-                }
-                if let Some(pending) = fb.collapses.as_deref_mut() {
-                    schedule_collapse_above(grid, pending, tx, ty, raw, 0.55);
-                }
                 let wood = matches!(raw, 4 | 18);
                 emit_sfx(
                     &mut fb.sfx,
@@ -297,7 +292,7 @@ pub fn strike_wall(
     damage_single_cell(grid, fb, tx, ty, hit_pos, damage)
 }
 
-/// Damages every solid terrain cell whose AABB touches the circle `(center, radius)`,
+/// Damages every solid block that touches the circle `(center, radius)`, once,
 /// igniting any barrels hit.
 pub fn damage_ground(
     grid: &mut TerrainGrid,
@@ -306,27 +301,12 @@ pub fn damage_ground(
     radius: f32,
     damage: i32,
 ) -> bool {
-    if grid.width == 0 || grid.height == 0 {
-        return false;
-    }
-    let r = radius.max(0.0);
-    let r2 = r * r;
-    let (tx0, tx1, ty0, ty1) = overlapping_cells(center - Vec2::splat(r), center + Vec2::splat(r));
+    let mut struck = HashSet::new();
     let mut hit_any = false;
-    for ty in ty0.max(0)..=ty1.min(grid.height as i32 - 1) {
-        for tx in tx0.max(0)..=tx1.min(grid.width as i32 - 1) {
-            if !grid.is_solid(tx, ty) {
-                continue;
-            }
-            let (cmin, cmax) = cell_bounds(tx, ty);
-            let closest = center.clamp(cmin, cmax);
-            if closest.distance_squared(center) > r2 {
-                continue;
-            }
-            let hit_pos = Vec2::new(tx as f32 * TILE, ty as f32 * TILE);
-            if damage_single_cell(grid, fb, tx as usize, ty as usize, hit_pos, damage) {
-                hit_any = true;
-            }
+    for (tx, ty) in cells_in_circle(grid, center, radius) {
+        if struck.insert(grid.whole_block((tx, ty))) {
+            let hit_pos = Vec2::new(tx as f32, ty as f32) * TILE;
+            hit_any |= damage_single_cell(grid, fb, tx, ty, hit_pos, damage);
         }
     }
     hit_any

@@ -17,17 +17,16 @@
 use crate::assets::PlayerSprites;
 use crate::assets::bro_defs;
 use crate::audio::{Sfx, emit_sfx};
-use crate::parallax::TILE;
 use crate::terrain::{
-    CellDamageResult, TerrainGrid, damage_terrain_cell, move_and_collide, schedule_bridge_crumble,
-    schedule_collapse_above, standing_on_one_way_platform, standing_on_solid,
+    CellDamageResult, TerrainGrid, damage_terrain_cell, move_and_collide,
+    standing_on_one_way_platform, standing_on_solid,
 };
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::movement::raycast_solid_terrain;
 use super::super::*;
 use super::brade::{HERO_FADER, fader_trail};
-use super::{BodyLook, BroCtx};
+use super::{BodyLook, BroCtx, damage_ground_range};
 
 pub(crate) const PUNCH_WALL_DAMAGE: i32 = 9;
 pub(crate) const PUNCH_ENEMY_DAMAGE: i32 = 5;
@@ -41,7 +40,7 @@ pub(crate) const AIRDASH_UP_MULT: f32 = 1.5;
 pub(crate) const AIRDASH_HOP_MULT: f32 = 0.8;
 pub(crate) const DOWN_SLAM_INVULN: f32 = 0.33;
 pub(crate) const STAMP_DELAY_TIME: f32 = 0.40;
-pub(crate) const DASH_BLAST_GROUND_RADIUS: f32 = 25.0;
+pub(crate) const DASH_BLAST_GROUND_RANGE: f32 = 25.0;
 pub(crate) const DASH_BLAST_GROUND_DAMAGE: i32 = 15;
 pub(crate) const DASH_BLAST_EXPLODE_RADIUS: f32 = 48.0;
 pub(crate) const DASH_BLAST_EXPLODE_DAMAGE: i32 = 25;
@@ -88,12 +87,6 @@ fn damage_cell(
             CellDamageResult::Destroyed(raw) => {
                 if let Some(d) = fb.dirty.as_deref_mut() {
                     d.0 = true;
-                }
-                if let Some(bp) = fb.bridges.as_deref_mut() {
-                    schedule_bridge_crumble(grid, bp, tx, ty, raw == 4);
-                }
-                if let Some(cp) = fb.collapses.as_deref_mut() {
-                    schedule_collapse_above(grid, cp, tx, ty, raw, 0.55);
                 }
                 let wood = matches!(raw, 4 | 18);
                 emit_sfx(
@@ -380,35 +373,20 @@ pub(super) fn sonic_boom(fb: &mut PlayerFeedback, feet: Vec2, drift: Vec2) {
 
 /// `Nebro.MakeDashBlast` (`Nebro.cs:500-512`): shockwave blast on wall,
 /// ceiling, or floor impact — crushes enemies (`damage = 25`), blasts terrain
-/// in a `25 px` radius (`damage = 15`), shakes camera, and emits distortion wave!
+/// (`range = 25`, `damage = 15`), shakes camera, and emits distortion wave!
 fn make_dash_blast(
     commands: &mut Commands,
     grid: &mut TerrainGrid,
     fb: &mut PlayerFeedback,
     point: Vec2,
 ) {
-    let min_cx = ((point.x - DASH_BLAST_GROUND_RADIUS) / TILE).floor() as i32;
-    let max_cx = ((point.x + DASH_BLAST_GROUND_RADIUS) / TILE).ceil() as i32;
-    let min_cy = ((point.y - DASH_BLAST_GROUND_RADIUS) / TILE).floor() as i32;
-    let max_cy = ((point.y + DASH_BLAST_GROUND_RADIUS) / TILE).ceil() as i32;
-    for cy in min_cy..=max_cy {
-        for cx in min_cx..=max_cx {
-            if !grid.is_solid(cx, cy) {
-                continue;
-            }
-            let cpos = Vec2::new(cx as f32 * TILE, cy as f32 * TILE);
-            if cpos.distance(point) <= DASH_BLAST_GROUND_RADIUS {
-                damage_cell(
-                    grid,
-                    fb,
-                    cx as usize,
-                    cy as usize,
-                    cpos,
-                    DASH_BLAST_GROUND_DAMAGE,
-                );
-            }
-        }
-    }
+    damage_ground_range(
+        grid,
+        fb,
+        point,
+        DASH_BLAST_GROUND_RANGE,
+        DASH_BLAST_GROUND_DAMAGE,
+    );
     // Enemy crush shockwave hitbox (`damage = 25`, radius `48 px`).
     let bdef = bro_defs::ProjectileDef {
         class: "None",
