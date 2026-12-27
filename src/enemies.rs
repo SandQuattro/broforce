@@ -36,15 +36,17 @@ use crate::player::{
 use crate::saw_blade::mount_blade;
 use crate::soul_turret::sink_soul_turret;
 use crate::spikes::plant_spikes;
+use crate::tanks::{ROCKETS, frame_rect, spawn_tank};
 use crate::terrain::{TerrainGrid, move_and_collide};
 use crate::trucks::{MookTruck, Z_TRUCK, spawn_truck};
-use crate::vehicles::Engine;
+use crate::vehicles::{Engine, Roofs};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 const Z_HAZARD: f32 = Z_DOODAD + 0.3;
 const Z_VEHICLE: f32 = Z_ENEMY - 1.5;
 const Z_BOSS: f32 = Z_ENEMY + 4.0;
 const GRAVITY: f32 = 1100.0;
+const TANK_WRECK: usize = 8;
 
 #[derive(Component, Debug, Clone)]
 pub struct LandMine {
@@ -346,7 +348,17 @@ pub enum TankKind {
     MookLauncher,
 }
 
+impl TankKind {
+    pub fn health(self) -> i32 {
+        match self {
+            TankKind::Rocket => 48,
+            TankKind::MookLauncher => 80,
+        }
+    }
+}
+
 #[derive(Component, Debug, Clone)]
+#[require(Roofs)]
 pub struct MookTank {
     pub kind: TankKind,
     /// Where the level puts it.
@@ -360,6 +372,27 @@ pub struct MookTank {
     pub wave_tick: f32,
     pub anim_timer: f32,
     pub anim_frame: usize,
+    /// Time up to the blast of the turret, after that of the hull.
+    pub turret_fuse: f32,
+}
+
+impl MookTank {
+    pub fn new(kind: TankKind, cell: (i32, i32)) -> Self {
+        Self {
+            kind,
+            cell,
+            hp: kind.health(),
+            dead: false,
+            vel: Vec2::ZERO,
+            facing: -1.0,
+            fire_timer: 1.2,
+            wave_left: 0,
+            wave_tick: 0.0,
+            anim_timer: 0.0,
+            anim_frame: 0,
+            turret_fuse: 0.0,
+        }
+    }
 }
 
 #[derive(Component, Debug, Clone)]
@@ -473,57 +506,17 @@ pub fn spawn_world_hazards_and_bosses(
                 spawn_motorbike(commands, sprites, feet, next_z(Z_VEHICLE, &mut seq));
             }
             7 => {
-                let gy = ground_top_at(grid, pos);
-                let is_tank = matches!(d.variation, 0 | 1);
-                let z = next_z(if is_tank { Z_VEHICLE } else { Z_TRUCK }, &mut seq);
-                if is_tank {
-                    let kind = if d.variation == 1 {
-                        TankKind::MookLauncher
-                    } else {
-                        TankKind::Rocket
-                    };
-                    let hp = if kind == TankKind::MookLauncher {
-                        80
-                    } else {
-                        48
-                    };
-                    let mut ent = commands.spawn((
-                        Sprite {
-                            image: sprites.mook_tank_chassis.clone(),
-                            rect: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
-                            custom_size: Some(Vec2::splat(64.0)),
-                            ..default()
-                        },
-                        Transform::from_xyz(pos.x, gy + 24.0, z),
-                        MookTank {
-                            kind,
-                            cell: (d.x, d.y),
-                            hp,
-                            dead: false,
-                            vel: Vec2::ZERO,
-                            facing: -1.0,
-                            fire_timer: 1.2,
-                            wave_left: 0,
-                            wave_tick: 0.0,
-                            anim_timer: 0.0,
-                            anim_frame: 0,
-                        },
-                    ));
-                    if kind == TankKind::MookLauncher {
-                        ent.with_children(|p| {
-                            p.spawn((
-                                Sprite {
-                                    image: sprites.mook_tank_mortar.clone(),
-                                    rect: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
-                                    custom_size: Some(Vec2::splat(64.0)),
-                                    ..default()
-                                },
-                                Transform::from_xyz(0.0, 12.0, 0.15),
-                            ));
-                        });
-                    }
+                let feet = Vec2::new(pos.x, ground_top_at(grid, pos));
+                let kind = match d.variation {
+                    0 => Some(TankKind::Rocket),
+                    1 => Some(TankKind::MookLauncher),
+                    _ => None,
+                };
+                if let Some(kind) = kind {
+                    let z = next_z(Z_VEHICLE, &mut seq);
+                    spawn_tank(commands, sprites, kind, (d.x, d.y), feet, z);
                 } else {
-                    spawn_truck(commands, sprites, Vec2::new(pos.x, gy), z);
+                    spawn_truck(commands, sprites, feet, next_z(Z_TRUCK, &mut seq));
                 }
             }
             // `Zipline` (`dtype == 43`): collect anchor poles and pair into steel cables below.
@@ -1383,24 +1376,13 @@ pub fn update_tanks_and_ziplines(
 
     // 2) `MookTank` AI: roll toward hero + fire rocket salvos or Mook waves!
     for (mut tk, mut tf, mut sp) in &mut tanks {
-        let feet = tf.translation.truncate() - Vec2::new(0.0, 24.0);
-        if !tk.dead && tk.hp <= 0 {
-            tk.dead = true;
-            tk.vel = Vec2::new(0.0, 220.0);
-            sp.rect = Some(Rect::new(9.0 * 64.0, 0.0, 10.0 * 64.0, 64.0));
-            io.booms.write(Explosion {
-                pos: tf.translation.truncate(),
-                radius: 56.0,
-                damage: 30,
-            });
-            emit_sfx(&mut io.sfx, Sfx::Explosion);
-        }
-        if tk.dead {
+        let feet = MookTank::feet(&tf);
+        if tk.hp <= 0 {
+            sp.rect = Some(frame_rect(TANK_WRECK));
             tk.vel.y = (tk.vel.y - GRAVITY * dt).max(-360.0);
             let (moved, _, hit_y) =
                 move_and_collide(&io.grid, feet, Vec2::new(26.0, 14.0), tk.vel * dt);
-            tf.translation.x = moved.x;
-            tf.translation.y = moved.y + 24.0;
+            MookTank::put(&mut tf, moved);
             if hit_y && tk.vel.y < 0.0 {
                 tk.vel = Vec2::ZERO;
             }
@@ -1430,7 +1412,7 @@ pub fn update_tanks_and_ziplines(
                     tk.fire_timer -= dt;
                     if tk.fire_timer <= 0.0 {
                         tk.wave_left = match tk.kind {
-                            TankKind::Rocket => 3,
+                            TankKind::Rocket => ROCKETS,
                             TankKind::MookLauncher => {
                                 if hard {
                                     5
@@ -1448,12 +1430,12 @@ pub fn update_tanks_and_ziplines(
                     if tk.wave_tick <= 0.0 {
                         tk.wave_left -= 1;
                         tk.wave_tick = match tk.kind {
-                            TankKind::Rocket => 0.24,
+                            TankKind::Rocket => 0.4,
                             TankKind::MookLauncher => 0.34,
                         };
                         match tk.kind {
                             TankKind::Rocket => {
-                                let muzzle = feet + Vec2::new(tk.facing * 26.0, 22.0);
+                                let muzzle = tk.muzzle(feet);
                                 let img = io
                                     .sprites
                                     .as_deref()
@@ -1510,8 +1492,7 @@ pub fn update_tanks_and_ziplines(
         if hit_y && tk.vel.y < 0.0 {
             tk.vel.y = 0.0;
         }
-        tf.translation.x = moved.x;
-        tf.translation.y = moved.y + 24.0;
+        MookTank::put(&mut tf, moved);
         sp.flip_x = tk.facing > 0.0;
         if rolling {
             tk.anim_timer += dt;
@@ -1519,12 +1500,7 @@ pub fn update_tanks_and_ziplines(
                 tk.anim_timer -= 0.05;
                 tk.anim_frame = (tk.anim_frame + 1) % 2;
             }
-            sp.rect = Some(Rect::new(
-                tk.anim_frame as f32 * 64.0,
-                0.0,
-                (tk.anim_frame + 1) as f32 * 64.0,
-                64.0,
-            ));
+            sp.rect = Some(frame_rect(tk.anim_frame));
         }
     }
 
@@ -2036,17 +2012,8 @@ mod tests {
             Sprite::default(),
             Transform::from_xyz(240.0, 48.0, Z_VEHICLE),
             MookTank {
-                kind: TankKind::Rocket,
-                cell: (15, 2),
-                hp: 48,
-                dead: false,
-                vel: Vec2::ZERO,
-                facing: -1.0,
                 fire_timer: 0.02,
-                wave_left: 0,
-                wave_tick: 0.0,
-                anim_timer: 0.0,
-                anim_frame: 0,
+                ..MookTank::new(TankKind::Rocket, (15, 2))
             },
         ));
         app.world_mut().spawn(ZipLineCable {

@@ -28,6 +28,7 @@ const BLOW_PAUSE: f32 = 0.096;
 /// `MakeEffectsDeath`.
 const BLAST_DAMAGE: i32 = 12;
 const BLAST_REACH: Vec2 = Vec2::new(48.0, 32.0);
+const BLAST_LIFT: f32 = 200.0;
 
 /// The rays of `GetGroundHeight`.
 const RAY_HEIGHT: f32 = 6.0;
@@ -78,7 +79,21 @@ pub fn blow_up(
     mooks: &mut Query<(Entity, &mut Mook, &mut MookExtra, &Transform)>,
     at: Vec2,
 ) {
-    let blow = (BLAST_DAMAGE, Vec2::new(0.0, 200.0));
+    let force = (BLAST_REACH, BLAST_LIFT);
+    blow_up_around(commands, fb, enemy_booms, sprites, mooks, at, force);
+}
+
+/// The same with another reach and another speed to throw the enemies up.
+pub fn blow_up_around(
+    commands: &mut Commands,
+    fb: &mut PlayerFeedback,
+    enemy_booms: &mut Option<ResMut<Messages<EnemyExplosion>>>,
+    sprites: Option<&DoodadSprites>,
+    mooks: &mut Query<(Entity, &mut Mook, &mut MookExtra, &Transform)>,
+    at: Vec2,
+    (reach, lift): (Vec2, f32),
+) {
+    let blow = (BLAST_DAMAGE, Vec2::new(0.0, lift));
     strike_all(
         commands,
         fb,
@@ -87,7 +102,7 @@ pub fn blow_up(
         mooks,
         None,
         blow,
-        |kind, feet| unit_in_reach(at, BLAST_REACH, feet, kind.unit_size()),
+        |kind, feet| unit_in_reach(at, reach, feet, kind.unit_size()),
     );
     let blast = VfxEvent::Explosion {
         pos: at + Vec2::new(0.0, 12.0),
@@ -170,6 +185,13 @@ impl Lookout {
 #[derive(Component, Debug, Clone, Default)]
 pub struct Roofs(pub Vec<OneWayPlatform>);
 
+/// A roof as it was in the last frame.
+pub struct LaidRoof {
+    id: (Entity, usize),
+    roof: OneWayPlatform,
+    owner_x: f32,
+}
+
 /// The hero on a roof goes along with it, and keeps a part of its speed when he
 /// leaves it (`ShiftUnitWithParent`).
 #[allow(clippy::too_many_arguments)]
@@ -178,9 +200,9 @@ pub fn ride_roofs(
     grid: Res<TerrainGrid>,
     platforms: Option<ResMut<OneWayPlatforms>>,
     mut buffs: Option<ResMut<ActiveSpecialBuffs>>,
-    mut laid: Local<Vec<((Entity, usize), OneWayPlatform)>>,
+    mut laid: Local<Vec<LaidRoof>>,
     mut ride: Local<Vec2>,
-    owners: Query<(Entity, &Roofs)>,
+    owners: Query<(Entity, &Roofs, &Transform), Without<Player>>,
     mut heroes: Query<(&mut Player, &mut Transform)>,
 ) {
     let Some(mut platforms) = platforms else {
@@ -190,12 +212,15 @@ pub fn ride_roofs(
         return;
     }
     let before = std::mem::take(&mut *laid);
-    for (owner, Roofs(roofs)) in &owners {
-        let named = roofs.iter().enumerate();
-        laid.extend(named.map(|(i, roof)| ((owner, i), *roof)));
+    for (owner, Roofs(roofs), tf) in &owners {
+        laid.extend(roofs.iter().enumerate().map(|(i, roof)| LaidRoof {
+            id: (owner, i),
+            roof: *roof,
+            owner_x: tf.translation.x,
+        }));
     }
-    let mut old = before.iter().map(|(_, roof)| *roof).collect();
-    platforms.lay(&mut old, laid.iter().map(|(_, roof)| *roof));
+    let mut old = before.iter().map(|old| old.roof).collect();
+    platforms.lay(&mut old, laid.iter().map(|new| new.roof));
     let Ok((mut hero, mut tf)) = heroes.single_mut() else {
         return;
     };
@@ -203,10 +228,12 @@ pub fn ride_roofs(
     let is_below = |roof: &OneWayPlatform| {
         standing_on_one_way_platform(&[*roof], feet, TERRAIN_HALF.x, !hero.grounded).is_some()
     };
-    let old = before.iter().find(|(_, roof)| is_below(roof));
-    let new = old.and_then(|(id, _)| laid.iter().find(|(other, _)| other == id));
-    if let (Some((_, old)), Some((_, new))) = (old, new) {
-        let shift = Vec2::new(new.min_x - old.min_x, new.top - old.top);
+    let old = before.iter().find(|old| is_below(&old.roof));
+    let new = old.and_then(|old| laid.iter().find(|new| new.id == old.id));
+    if let (Some(old), Some(new)) = (old, new) {
+        // A turret changes sides on a tank that turns, but nobody moves with it.
+        let aside = new.owner_x - old.owner_x;
+        let shift = Vec2::new(aside, new.roof.top - old.roof.top);
         let (moved, ..) = move_and_collide(&grid, feet, TERRAIN_HALF, shift);
         (tf.translation.x, tf.translation.y) = (moved + Vec2::Y * SPRITE_OFFSET_Y).into();
         *ride = shift / time.delta_secs().max(f32::EPSILON);
