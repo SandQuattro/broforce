@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 
 use bevy::prelude::*;
 
-use crate::acid::Acid;
+use crate::acid::{Acid, is_in_play};
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{
     DoodadSprites, EnemyClock, Mook, MookExtra, MookKind, ThrownMook, Z_ENEMY_BULLET, feet_of,
@@ -486,7 +486,7 @@ pub fn fly_vomit(
     mut commands: Commands,
     time: Res<Time>,
     clock: EnemyClock,
-    level: Option<Res<LevelData>>,
+    _level: Option<Res<LevelData>>,
     mut grid: ResMut<TerrainGrid>,
     mut terrain_hp: Option<ResMut<TerrainHealth>>,
     mut dirty: Option<ResMut<TerrainDirty>>,
@@ -511,12 +511,8 @@ pub fn fly_vomit(
     }
     let dt = clock.step(&time);
     let buffs = clock.buffs.as_deref();
-    let hero = heroes.single().ok().filter(|(_, _, intro, life, _)| {
-        !intro.is_some_and(|i| i.pending)
-            && !life.is_some_and(|life| life.dead)
-            && buffs.is_none_or(|b| b.tank_bro.piloting.is_none())
-            && !clock.extraction.as_deref().is_some_and(|e| e.is_boarded())
-    });
+    let heroes = heroes.single().ok();
+    let hero = heroes.filter(|(_, _, intro, life, _)| is_in_play(&clock, *intro, *life));
     for (entity, mut vomit, mut tf, mut sprite) in &mut drops {
         vomit.age += dt;
         vomit.vel *= 1.0 - dt;
@@ -544,7 +540,6 @@ pub fn fly_vomit(
                 dirty: dirty.as_deref_mut(),
                 bridges: bridges.as_deref_mut(),
                 collapses: collapses.as_deref_mut(),
-                level: level.as_deref(),
                 sfx: sfx.as_deref_mut(),
                 vfx: vfx.as_deref_mut(),
             };

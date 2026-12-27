@@ -254,12 +254,7 @@ pub fn enemy_step(fb: &PlayerFeedback, time: &Time) -> Option<f32> {
 }
 
 /// `MapController.DamageGroundLocal`. True when it struck a block.
-pub fn dig(
-    commands: &mut Commands,
-    grid: &mut TerrainGrid,
-    fb: &mut PlayerFeedback,
-    at: Vec2,
-) -> bool {
+pub fn dig(grid: &mut TerrainGrid, fb: &mut PlayerFeedback, at: Vec2) -> bool {
     let mut strikes = false;
     let cells = |at: f32| cell_of(at - DIG_REACH).max(0)..=cell_of(at + DIG_REACH);
     for row in cells(at.y) {
@@ -267,7 +262,7 @@ pub fn dig(
             let block = Vec2::new(col as f32, row as f32) * TILE;
             if block.distance(at) <= DIG_REACH && grid.is_solid(col, row) {
                 let (col, row) = (col as usize, row as usize);
-                strikes |= damage_single_cell(commands, grid, fb, col, row, block, DIG_DAMAGE);
+                strikes |= damage_single_cell(grid, fb, col, row, block, DIG_DAMAGE);
             }
         }
     }
@@ -402,7 +397,7 @@ pub fn leap_flame_worms(
         worm.bite -= FRAME;
         let [ground, prey, ahead] = [40.0, 50.0, 60.0].map(|way| worm.point(worm.at + way));
         let force = (ahead - ground) * 3.0;
-        if dig(&mut commands, &mut grid, &mut fb, ground) && ground.y < worm.low {
+        if dig(&mut grid, &mut fb, ground) && ground.y < worm.low {
             // `wormDisappearPoint`: 4 pieces, and the head hides after 6 more.
             worm.end = worm.at + 10.0 * GAP;
             worm.low = f32::MIN;

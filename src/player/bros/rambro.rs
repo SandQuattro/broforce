@@ -55,14 +55,13 @@ use crate::assets::bro_defs::{self, BroDef, SpecialDef};
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{Mook, MookExtra};
 use crate::input::PlayerInput;
-use crate::parallax::TILE;
 use crate::terrain::{
     CellDamageResult, TerrainGrid, collides_solid_centered, damage_terrain_cell,
     schedule_bridge_crumble, schedule_collapse_above, sweep_hit_solid_cell,
 };
 use crate::vfx::{VfxEvent, VfxSprites, emit_vfx};
 
-use super::super::specials::{BarrelExplosion, Explosion, Grenade};
+use super::super::specials::{Explosion, Grenade};
 use super::super::weapons::{spawn_primary_shot, spread_next};
 use super::super::*;
 use super::spawn_strike;
@@ -579,7 +578,7 @@ pub(crate) fn tick_knife_melee(
         spawn_strike(commands, KNIFE, center, KNIFE_REACH, KNIFE_DAMAGE, 1, force);
 
         if try_terrain {
-            let hit_terrain = try_knife_terrain(commands, grid, fb, pos, dir);
+            let hit_terrain = try_knife_terrain(grid, fb, pos, dir);
             if hit_terrain && let Some(b) = fb.buffs.as_deref_mut() {
                 b.rambro_knife_hit_terrain = true;
                 b.rambro_knife_hit = true;
@@ -591,46 +590,12 @@ pub(crate) fn tick_knife_melee(
 /// `BroBase.TryMeleeTerrain(offset = 0, meleeDamage = 2)`: raycasts forward
 /// from `(X - 4*dir, Y + 4)` by `16 px`, igniting barrels or dealing `2`
 /// damage to solid terrain blocks.
-fn try_knife_terrain(
-    commands: &mut Commands,
-    grid: &mut TerrainGrid,
-    fb: &mut PlayerFeedback,
-    pos: Vec2,
-    dir: f32,
-) -> bool {
+fn try_knife_terrain(grid: &mut TerrainGrid, fb: &mut PlayerFeedback, pos: Vec2, dir: f32) -> bool {
     let start = pos + Vec2::new(-dir * 4.0, 4.0);
     let end = pos + Vec2::new(dir * 16.0, 4.0);
     let Some((tx, ty, hit_pos)) = sweep_hit_solid_cell(grid, start, end, Vec2::splat(3.0)) else {
         return false;
     };
-    if grid.raw(tx as i32, ty as i32) == 16 {
-        let variant = crate::terrain::barrel_variant_at(grid, fb.level.as_deref(), tx, ty);
-        grid.cells[ty][tx] = 0;
-        if let Some(d) = fb.dirty.as_deref_mut() {
-            d.0 = true;
-        }
-        let (radius, fire) = match variant {
-            2 => (64.0, false),
-            1 => (48.0, true),
-            _ => (48.0, false),
-        };
-        commands.spawn((
-            BarrelExplosion {
-                timer: 0.24,
-                radius,
-                damage: crate::player::BARREL_DAMAGE,
-                fire,
-            },
-            Transform::from_xyz(tx as f32 * TILE, ty as f32 * TILE, 0.0),
-        ));
-        emit_vfx(
-            &mut fb.vfx,
-            VfxEvent::BarrelSparks {
-                pos: Vec2::new(tx as f32 * TILE, ty as f32 * TILE),
-            },
-        );
-        return true;
-    }
     if let Some(hp) = fb.terrain_hp.as_deref_mut() {
         match damage_terrain_cell(grid, hp, tx, ty, KNIFE_TERRAIN_DAMAGE) {
             CellDamageResult::Destroyed(raw) => {

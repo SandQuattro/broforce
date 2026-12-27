@@ -143,7 +143,6 @@ pub(crate) fn fire_dragon_breath(ctx: &mut BroCtx, origin: Vec2) {
     // Close blast terrain erosion (`TollBroad.cs:31-34`).
     for (dx, dmg) in [(4.0_f32, 15), (10.0, 10), (16.0, 7), (22.0, 5)] {
         damage_ground_range(
-            ctx.commands,
             ctx.grid,
             ctx.fb,
             origin + Vec2::new(dx * dir, 0.0),

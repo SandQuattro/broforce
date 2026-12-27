@@ -500,6 +500,7 @@ def read_map_data(r: Reader) -> dict:
             "riot_mook": round(riot_mook_prob, 4),
             "oil_barrel": round(oil_barrel_prob, 4),
             "propane": round(propane_prob, 4),
+            "acid_barrel": round(acid_barrel_prob, 4),
         },
         "ammo_crates": spawn_ammo_crates,
         "fg": fg,
@@ -578,6 +579,7 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
         f"META theme={lvl['theme']} spawn_mode={lvl['hero_spawn_mode']} "
         f"suicide_mook={lvl['probs']['suicide_mook']} big_mook={lvl['probs']['big_mook']} "
         f"oil={lvl['probs']['oil_barrel']} propane={lvl['probs']['propane']} "
+        f"acid={lvl['probs']['acid_barrel']} "
         f"ammo_crates={int(lvl['ammo_crates'])}"
     )
 

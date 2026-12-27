@@ -31,6 +31,54 @@ pub const BARREL: &[PieceDef] = &[
         parallax_x: 0.0,
         parallax_y: 0.0,
     },
+    PieceDef {
+        file: "env/l1/terrain/barrel_3.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 17.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const BARREL_WARNING: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/barrel_warning_0.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/barrel_warning_1.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/barrel_warning_2.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 32.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/barrel_warning_3.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
 ];
 
 pub const BIG_FG_ALLALONEEDGES: &[PieceDef] = &[];

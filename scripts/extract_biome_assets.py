@@ -297,6 +297,13 @@ def extract_biome_tiles_and_enemies() -> int:
         # `broCoveredInAcidMaterial` and `unitMeltingPrefab`.
         ("bro_in_acid", "Bro_Covered_In_Acid"),
         ("bro_melting", "Acid_Bro_Anim"),
+        # `mookCoveredInAcidMaterial` and those of the other enemies.
+        ("acid_trooper", "Acid_Mook_Anim"),
+        ("acid_big_guy", "Acid_BigMook_Anim"),
+        ("acid_grenadier", "Acid_mook_grenador2_anim"),
+        ("acid_dog", "Acid_Dog_Anim"),
+        ("acid_mega_dog", "Acid_Big_Dog_Anim"),
+        ("acid_soul_catcher", "AcidmookHellBoomer_anim"),
         ("hell_lost_soul", "Hell_LostSoul_Anim"),
         # `Hell BoneWorm` and `Hell MiniBoss BoneWorm`.
         ("flame_worm_head", "flame_wurmface_anim"),

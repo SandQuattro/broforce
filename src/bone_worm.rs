@@ -648,7 +648,7 @@ pub fn raise_bone_worms(
             if worm.dig > FRAME {
                 worm.dig -= FRAME;
                 let at = worm.pose()[0].0 + ahead * AHEAD;
-                dig(&mut commands, &mut grid, &mut fb, at);
+                dig(&mut grid, &mut fb, at);
                 strike_all(
                     &mut commands,
                     &mut fb,
@@ -1121,7 +1121,7 @@ pub fn fly_fireballs(
         let is_blocked = grid.is_solid(col, row);
         if is_blocked && col >= 0 && row >= 0 {
             let (col, row) = (col as usize, row as usize);
-            damage_single_cell(&mut commands, &mut grid, &mut fb, col, row, at, 1);
+            damage_single_cell(&mut grid, &mut fb, col, row, at, 1);
         }
         let is_hit = |kind: MookKind, feet: Vec2| {
             unit_in_reach(at, Vec2::splat(8.0), feet, kind.unit_size())

@@ -442,69 +442,48 @@ pub(crate) fn tick_custom_melee(
             feet + Vec2::new(-player.facing * 4.0, 8.0),
             feet + Vec2::new(player.facing * 16.0, 8.0),
             Vec2::splat(3.5),
-        ) {
-            if grid.raw(tx as i32, ty as i32) == 16 {
-                let variant = crate::terrain::barrel_variant_at(grid, fb.level.as_deref(), tx, ty);
-                grid.cells[ty][tx] = 0;
-                if let Some(d) = fb.dirty.as_deref_mut() {
-                    d.0 = true;
-                }
-                let (radius, fire) = match variant {
-                    2 => (64.0, false),
-                    1 => (48.0, true),
-                    _ => (48.0, false),
-                };
-                commands.spawn((
-                    BarrelExplosion {
-                        timer: 0.24,
-                        radius,
-                        damage: crate::player::BARREL_DAMAGE,
-                        fire,
-                    },
-                    Transform::from_xyz(tx as f32 * TILE, ty as f32 * TILE, 0.0),
-                ));
-            } else if let Some(hp) = fb.terrain_hp.as_deref_mut() {
-                match damage_terrain_cell(grid, hp, tx, ty, PUNCH_TERRAIN_DAMAGE) {
-                    CellDamageResult::Destroyed(raw) => {
-                        if let Some(d) = fb.dirty.as_deref_mut() {
-                            d.0 = true;
-                        }
-                        if let Some(pending) = fb.bridges.as_deref_mut() {
-                            schedule_bridge_crumble(grid, pending, tx, ty, raw == 4);
-                        }
-                        if let Some(pending) = fb.collapses.as_deref_mut() {
-                            schedule_collapse_above(grid, pending, tx, ty, raw, 0.55);
-                        }
-                        let wood = matches!(raw, 4 | 18);
-                        emit_sfx(
-                            &mut fb.sfx,
-                            if wood {
-                                Sfx::TileBreakWood
-                            } else {
-                                Sfx::TileBreakDirt
-                            },
-                        );
-                        emit_vfx(
-                            &mut fb.vfx,
-                            VfxEvent::TileChip {
-                                pos: tile_hit,
-                                wood,
-                                count: 6,
-                            },
-                        );
+        ) && let Some(hp) = fb.terrain_hp.as_deref_mut()
+        {
+            match damage_terrain_cell(grid, hp, tx, ty, PUNCH_TERRAIN_DAMAGE) {
+                CellDamageResult::Destroyed(raw) => {
+                    if let Some(d) = fb.dirty.as_deref_mut() {
+                        d.0 = true;
                     }
-                    CellDamageResult::Chipped(raw) => {
-                        emit_vfx(
-                            &mut fb.vfx,
-                            VfxEvent::TileChip {
-                                pos: tile_hit,
-                                wood: matches!(raw, 4 | 18),
-                                count: 3,
-                            },
-                        );
+                    if let Some(pending) = fb.bridges.as_deref_mut() {
+                        schedule_bridge_crumble(grid, pending, tx, ty, raw == 4);
                     }
-                    CellDamageResult::None | CellDamageResult::IgnitedBarrel => {}
+                    if let Some(pending) = fb.collapses.as_deref_mut() {
+                        schedule_collapse_above(grid, pending, tx, ty, raw, 0.55);
+                    }
+                    let wood = matches!(raw, 4 | 18);
+                    emit_sfx(
+                        &mut fb.sfx,
+                        if wood {
+                            Sfx::TileBreakWood
+                        } else {
+                            Sfx::TileBreakDirt
+                        },
+                    );
+                    emit_vfx(
+                        &mut fb.vfx,
+                        VfxEvent::TileChip {
+                            pos: tile_hit,
+                            wood,
+                            count: 6,
+                        },
+                    );
                 }
+                CellDamageResult::Chipped(raw) => {
+                    emit_vfx(
+                        &mut fb.vfx,
+                        VfxEvent::TileChip {
+                            pos: tile_hit,
+                            wood: matches!(raw, 4 | 18),
+                            count: 3,
+                        },
+                    );
+                }
+                CellDamageResult::None | CellDamageResult::IgnitedBarrel => {}
             }
         }
     }

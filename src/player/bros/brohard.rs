@@ -43,7 +43,7 @@ use crate::terrain::{
 };
 use crate::vfx::{VfxEvent, VfxSprites, emit_vfx};
 
-use super::super::specials::{BarrelExplosion, FlashStun, Grenade};
+use super::super::specials::{FlashStun, Grenade};
 use super::super::weapons::spawn_primary_shot;
 use super::super::*;
 
@@ -594,53 +594,19 @@ pub(crate) fn tick_pistol_whip(
             Transform::from_xyz(hit_pos.x, hit_pos.y, Z_BULLET),
         ));
 
-        try_whip_terrain(commands, grid, fb, pos, dir);
+        try_whip_terrain(grid, fb, pos, dir);
         if let Some(b) = fb.buffs.as_deref_mut() {
             b.brohard_whip_hit = true;
         }
     }
 }
 
-fn try_whip_terrain(
-    commands: &mut Commands,
-    grid: &mut TerrainGrid,
-    fb: &mut PlayerFeedback,
-    pos: Vec2,
-    dir: f32,
-) {
+fn try_whip_terrain(grid: &mut TerrainGrid, fb: &mut PlayerFeedback, pos: Vec2, dir: f32) {
     let start = pos + Vec2::new(-dir * 4.0, 4.0);
     let end = pos + Vec2::new(dir * 16.0, 4.0);
     let Some((tx, ty, hit_pos)) = sweep_hit_solid_cell(grid, start, end, Vec2::splat(3.0)) else {
         return;
     };
-    if grid.raw(tx as i32, ty as i32) == 16 {
-        let variant = crate::terrain::barrel_variant_at(grid, fb.level.as_deref(), tx, ty);
-        grid.cells[ty][tx] = 0;
-        if let Some(d) = fb.dirty.as_deref_mut() {
-            d.0 = true;
-        }
-        let (radius, fire) = match variant {
-            2 => (64.0, false),
-            1 => (48.0, true),
-            _ => (48.0, false),
-        };
-        commands.spawn((
-            BarrelExplosion {
-                timer: 0.24,
-                radius,
-                damage: crate::player::BARREL_DAMAGE,
-                fire,
-            },
-            Transform::from_xyz(tx as f32 * TILE, ty as f32 * TILE, 0.0),
-        ));
-        emit_vfx(
-            &mut fb.vfx,
-            VfxEvent::BarrelSparks {
-                pos: Vec2::new(tx as f32 * TILE, ty as f32 * TILE),
-            },
-        );
-        return;
-    }
     if let Some(hp) = fb.terrain_hp.as_deref_mut() {
         match damage_terrain_cell(grid, hp, tx, ty, WHIP_TERRAIN_DAMAGE) {
             CellDamageResult::Destroyed(raw) => {

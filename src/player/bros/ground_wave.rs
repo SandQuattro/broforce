@@ -150,19 +150,17 @@ fn find_ground_row(grid: &TerrainGrid, col: i32, start_row: i32, vert_range: f32
 }
 
 fn destroy_marked_cells(
-    commands: &mut Commands,
     grid: &mut TerrainGrid,
     fb: &mut PlayerFeedback,
     marked: &mut Vec<(usize, usize)>,
 ) {
     for (tx, ty) in marked.drain(..).rev() {
         let hit_pos = Vec2::new(tx as f32 * TILE, ty as f32 * TILE);
-        damage_single_cell(commands, grid, fb, tx, ty, hit_pos, 15);
+        damage_single_cell(grid, fb, tx, ty, hit_pos, 15);
     }
 }
 
 fn mark_or_damage_column(
-    commands: &mut Commands,
     grid: &mut TerrainGrid,
     fb: &mut PlayerFeedback,
     marked: &mut Vec<(usize, usize)>,
@@ -184,7 +182,7 @@ fn mark_or_damage_column(
         }
         if instant {
             let hit_pos = Vec2::new(tx as f32 * TILE, ty as f32 * TILE);
-            damage_single_cell(commands, grid, fb, tx, ty, hit_pos, 5);
+            damage_single_cell(grid, fb, tx, ty, hit_pos, 5);
         } else if !marked.contains(&(tx, ty)) {
             marked.push((tx, ty));
         }
@@ -226,15 +224,7 @@ fn create_ground_poof(
             // Giant wave eats into a multi-cell wall.
             cur_row += 1;
             wave.start_eating_terrain = true;
-            mark_or_damage_column(
-                commands,
-                grid,
-                fb,
-                &mut wave.marked_cells,
-                next_col,
-                cur_row,
-                true,
-            );
+            mark_or_damage_column(grid, fb, &mut wave.marked_cells, next_col, cur_row, true);
             damaged_this_step = true;
         }
     }
@@ -242,27 +232,11 @@ fn create_ground_poof(
     let ground_row = find_ground_row(grid, next_col, cur_row, wave.cur_vert_range);
     if damage_ground && wave.start_eating_terrain && !damaged_this_step {
         let dmg_row = ground_row.map(|g| g + 1).unwrap_or(cur_row);
-        mark_or_damage_column(
-            commands,
-            grid,
-            fb,
-            &mut wave.marked_cells,
-            next_col,
-            dmg_row,
-            false,
-        );
+        mark_or_damage_column(grid, fb, &mut wave.marked_cells, next_col, dmg_row, false);
         damaged_this_step = true;
     }
     if !damaged_this_step && damage_ground && wave.create_air_waves {
-        mark_or_damage_column(
-            commands,
-            grid,
-            fb,
-            &mut wave.marked_cells,
-            next_col,
-            cur_row,
-            false,
-        );
+        mark_or_damage_column(grid, fb, &mut wave.marked_cells, next_col, cur_row, false);
     }
 
     let mut ground_y = cur_row as f32 * TILE - TILE * 0.5;
@@ -452,7 +426,7 @@ pub fn update_ground_waves(
             continue;
         }
         wave.wave_counter -= wave.wave_rate;
-        destroy_marked_cells(&mut commands, &mut grid, &mut fb, &mut wave.marked_cells);
+        destroy_marked_cells(&mut grid, &mut fb, &mut wave.marked_cells);
 
         if !wave.left_wave && !wave.right_wave {
             commands.entity(entity).try_despawn();

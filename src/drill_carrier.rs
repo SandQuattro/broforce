@@ -391,14 +391,7 @@ pub fn run_drill_carriers(
                     };
                     for at in places {
                         let at = feet + at;
-                        damage_ground_range(
-                            &mut commands,
-                            &mut grid,
-                            &mut fb,
-                            at,
-                            range,
-                            DIG_DAMAGE,
-                        );
+                        damage_ground_range(&mut grid, &mut fb, at, range, DIG_DAMAGE);
                     }
                 }
                 if feet.y > carrier.target + SLACK {

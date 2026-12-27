@@ -492,7 +492,7 @@ fn fire_weapon(ctx: &mut BroCtx) {
     ];
     let hit_wall = rays
         .into_iter()
-        .any(|(from, to)| strike_wall(ctx.commands, ctx.grid, ctx.fb, from, to, ground_dmg));
+        .any(|(from, to)| strike_wall(ctx.grid, ctx.fb, from, to, ground_dmg));
 
     if hit_wall {
         if let Some(b) = ctx.fb.buffs.as_deref_mut() {
@@ -749,7 +749,7 @@ fn actually_zap(ctx: &mut BroCtx, direction: Vec2, start: Vec2, side: f32) {
         if let Some((tx, ty, hit_pos)) =
             sweep_hit_solid_cell(ctx.grid, start, los_end, Vec2::splat(1.0))
         {
-            damage_single_cell(ctx.commands, ctx.grid, ctx.fb, tx, ty, hit_pos, ZAP_DAMAGE);
+            damage_single_cell(ctx.grid, ctx.fb, tx, ty, hit_pos, ZAP_DAMAGE);
             spawn_zap(ctx.commands, start, hit_pos, BROLANDER_ZAP, seed);
         } else {
             next_last = Some(enemy);
@@ -770,7 +770,7 @@ fn actually_zap(ctx: &mut BroCtx, direction: Vec2, start: Vec2, side: f32) {
         start + direction * ZAP_RANGE,
         Vec2::splat(1.0),
     ) {
-        damage_single_cell(ctx.commands, ctx.grid, ctx.fb, tx, ty, hit_pos, ZAP_DAMAGE);
+        damage_single_cell(ctx.grid, ctx.fb, tx, ty, hit_pos, ZAP_DAMAGE);
         spawn_zap(ctx.commands, start, hit_pos, BROLANDER_ZAP, seed);
     } else {
         spawn_zap(

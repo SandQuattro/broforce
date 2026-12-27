@@ -419,7 +419,7 @@ fn explode(
     hero: Option<Vec2>,
     at: Vec2,
 ) {
-    damage_ground_range(commands, grid, fb, at, DIG.0, DIG.1);
+    damage_ground_range(grid, fb, at, DIG.0, DIG.1);
     strike_all(
         commands,
         fb,

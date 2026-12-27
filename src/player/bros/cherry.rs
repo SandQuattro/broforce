@@ -893,7 +893,6 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
         );
 
         let hit_wall = strike_wall(
-            ctx.commands,
             ctx.grid,
             ctx.fb,
             ctx.pos + Vec2::new(-dir * 4.0, 4.0),

@@ -177,10 +177,11 @@ pub use bros::{ShockWaveState, StrikeBox, StrikeHit, StrikeHits};
 pub use rider::update_rider;
 pub use specials::Grenade;
 pub use specials::{
-    BARREL_DAMAGE, BarrelExplosion, BroSpecialKind, EnemyExplosion, Explosion, FlashStun, Flee,
-    FreezePulse, HologramDecoy, MissileHit, NoisyExplosion, PanicPulse, special_kind,
-    update_barrel_explosions, update_delay_explosions, update_grenades, update_hologram_decoys,
-    update_rc_cars, update_special_buffs, update_special_retriggers, update_teleport_fx,
+    AcidExplosion, BARREL_DAMAGE, BarrelExplosion, BroSpecialKind, EnemyExplosion, Explosion,
+    FlashStun, Flee, FreezePulse, HologramDecoy, MissileHit, NoisyExplosion, PanicPulse,
+    special_kind, update_barrel_explosions, update_delay_explosions, update_grenades,
+    update_hologram_decoys, update_rc_cars, update_special_buffs, update_special_retriggers,
+    update_teleport_fx,
 };
 #[cfg(test)]
 pub use specials::{MolotovFire, RemoteControlCar};
@@ -1157,7 +1158,6 @@ pub struct PlayerFeedback<'w> {
     pub bridges: Option<ResMut<'w, crate::terrain::PendingBridgeCollapse>>,
     pub collapses: Option<ResMut<'w, crate::terrain::PendingBlockCollapse>>,
     pub platforms: Option<Res<'w, OneWayPlatforms>>,
-    pub level: Option<Res<'w, LevelData>>,
     pub shake: Option<ResMut<'w, crate::vfx::CameraShake>>,
     pub strikes: Option<ResMut<'w, StrikeHits>>,
 }

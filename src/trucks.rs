@@ -294,15 +294,7 @@ pub fn drive_trucks(
                 step.x = (wall.x + TILE * 0.5 + BUMPER - feet.x).clamp(step.x, 0.0);
                 if crushes {
                     let (col, row) = (col as usize, row as usize);
-                    damage_single_cell(
-                        &mut commands,
-                        &mut grid,
-                        &mut fb,
-                        col,
-                        row,
-                        wall,
-                        CRUSH_DAMAGE,
-                    );
+                    damage_single_cell(&mut grid, &mut fb, col, row, wall, CRUSH_DAMAGE);
                 }
             }
         }

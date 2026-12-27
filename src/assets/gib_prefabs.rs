@@ -1225,3 +1225,1211 @@ pub const WORM_HEAD_GIBS: [GibPart; 10] = [
         bleeds: true,
     },
 ];
+
+/// What acid leaves of a unit, relative to his feet.
+pub struct Remains {
+    /// The first frame, and the number of frames.
+    pub puddle: Option<(Piece, usize)>,
+    /// `GibHolder.explosionForce`.
+    pub force: f32,
+    pub bones: &'static [Bone],
+}
+
+pub struct Bone {
+    pub sprite: Piece,
+    /// Quarter turns to the left, after the picture is mirrored.
+    pub turns: i32,
+    pub mirrored: bool,
+    /// Degrees per second.
+    pub spin: f32,
+    /// `boneCollapseOrder`: seconds up to its fall. Some stand for ever.
+    pub falls: Option<f32>,
+}
+
+/// Heroes and soldiers.
+pub const MELTED_SOLDIER: Remains = Remains {
+    puddle: Some((
+        Piece {
+            rect: [0.0, 0.0, 32.0, 32.0],
+            at: [0.00, 15.00],
+        },
+        11,
+    )),
+    force: 50.0,
+    bones: &[
+        Bone {
+            sprite: Piece {
+                rect: [46.0, 45.0, 5.0, 6.0],
+                at: [0.19, 15.00],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: 300.0,
+            falls: Some(1.10),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [76.0, 43.0, 9.0, 10.0],
+                at: [0.19, 9.10],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.50),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [143.0, 44.0, 2.0, 9.0],
+                at: [4.59, 8.60],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: 300.0,
+            falls: Some(1.20),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [111.0, 44.0, 2.0, 9.0],
+                at: [-5.21, 8.60],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.30),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [175.0, 45.0, 3.0, 6.0],
+                at: [3.09, 3.10],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: 200.0,
+            falls: Some(1.60),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [175.0, 45.0, 3.0, 6.0],
+                at: [-3.71, 3.10],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -200.0,
+            falls: Some(1.70),
+        },
+    ],
+};
+
+/// Their bodies.
+pub const MELTED_CORPSE: Remains = Remains {
+    puddle: Some((
+        Piece {
+            rect: [0.0, 128.0, 32.0, 32.0],
+            at: [0.00, 15.00],
+        },
+        14,
+    )),
+    force: 40.0,
+    bones: &[
+        Bone {
+            sprite: Piece {
+                rect: [46.0, 45.0, 5.0, 6.0],
+                at: [6.00, 4.50],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.20),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [76.0, 43.0, 9.0, 10.0],
+                at: [-0.00, 5.40],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.40),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [143.0, 44.0, 2.0, 9.0],
+                at: [-0.00, 7.90],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.10),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [111.0, 44.0, 2.0, 9.0],
+                at: [-1.00, 0.90],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.50),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [175.0, 45.0, 3.0, 6.0],
+                at: [-6.00, 7.50],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.30),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [175.0, 45.0, 3.0, 6.0],
+                at: [-6.00, 1.40],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.60),
+        },
+    ],
+};
+
+/// `MookBigGuy`.
+pub const MELTED_BIG_GUY: Remains = Remains {
+    puddle: Some((
+        Piece {
+            rect: [0.0, 64.0, 32.0, 32.0],
+            at: [0.00, 14.90],
+        },
+        14,
+    )),
+    force: 40.0,
+    bones: &[
+        Bone {
+            sprite: Piece {
+                rect: [106.0, 110.0, 3.0, 4.0],
+                at: [-5.51, 1.94],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.39),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [35.0, 102.0, 14.0, 9.0],
+                at: [1.09, 18.14],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.15),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [55.0, 103.0, 3.0, 12.0],
+                at: [-0.61, 14.74],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.27),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [67.0, 104.0, 5.0, 6.0],
+                at: [1.49, 22.74],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.03),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [83.0, 100.0, 4.0, 7.0],
+                at: [-8.11, 19.14],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.06),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [83.0, 109.0, 4.0, 5.0],
+                at: [-9.01, 13.14],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.09),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [83.0, 116.0, 4.0, 4.0],
+                at: [-9.01, 8.14],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.12),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [95.0, 116.0, 4.0, 4.0],
+                at: [10.09, 8.14],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.18),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [95.0, 109.0, 4.0, 5.0],
+                at: [10.09, 13.14],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.21),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [94.0, 100.0, 4.0, 7.0],
+                at: [9.19, 19.04],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.24),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [106.0, 104.0, 3.0, 4.0],
+                at: [-5.31, 5.84],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.33),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [121.0, 104.0, 3.0, 4.0],
+                at: [5.59, 5.64],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.36),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [121.0, 110.0, 3.0, 4.0],
+                at: [6.49, 1.64],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.42),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [111.0, 104.0, 8.0, 3.0],
+                at: [-0.01, 7.24],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.30),
+        },
+    ],
+};
+
+/// His body.
+pub const MELTED_BIG_CORPSE: Remains = Remains {
+    puddle: Some((
+        Piece {
+            rect: [0.0, 352.0, 32.0, 32.0],
+            at: [0.00, 15.00],
+        },
+        14,
+    )),
+    force: 40.0,
+    bones: &[
+        Bone {
+            sprite: Piece {
+                rect: [111.0, 104.0, 8.0, 3.0],
+                at: [-4.90, 9.01],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.27),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [121.0, 110.0, 3.0, 4.0],
+                at: [-10.50, 13.96],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.03),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [121.0, 104.0, 3.0, 4.0],
+                at: [-6.50, 13.06],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.06),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [106.0, 104.0, 3.0, 4.0],
+                at: [-6.30, 6.04],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.24),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [94.0, 100.0, 4.0, 7.0],
+                at: [6.90, 13.99],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.15),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [95.0, 109.0, 4.0, 5.0],
+                at: [1.00, 14.89],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.12),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [95.0, 116.0, 4.0, 4.0],
+                at: [-4.00, 14.89],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.09),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [83.0, 116.0, 4.0, 4.0],
+                at: [-4.00, 1.93],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.36),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [83.0, 109.0, 4.0, 5.0],
+                at: [1.00, 1.93],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.39),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [83.0, 100.0, 4.0, 7.0],
+                at: [7.00, 2.05],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.42),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [67.0, 104.0, 5.0, 6.0],
+                at: [10.44, 12.06],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.18),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [55.0, 103.0, 3.0, 12.0],
+                at: [2.60, 7.55],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.30),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [35.0, 102.0, 14.0, 9.0],
+                at: [6.00, 6.95],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.33),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [106.0, 110.0, 3.0, 4.0],
+                at: [-10.40, 5.76],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.21),
+        },
+    ],
+};
+
+/// `MookGrenadier`.
+pub const MELTED_GRENADIER: Remains = Remains {
+    puddle: Some((
+        Piece {
+            rect: [0.0, 416.0, 32.0, 32.0],
+            at: [0.00, 15.00],
+        },
+        14,
+    )),
+    force: 40.0,
+    bones: &[
+        Bone {
+            sprite: Piece {
+                rect: [106.0, 110.0, 3.0, 4.0],
+                at: [-5.50, 2.00],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.39),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [32.0, 407.0, 14.0, 9.0],
+                at: [0.00, 12.50],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.15),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [55.0, 103.0, 3.0, 12.0],
+                at: [-0.50, 14.00],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.27),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [34.0, 385.0, 7.0, 6.0],
+                at: [1.50, 21.00],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.03),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [83.0, 100.0, 4.0, 5.0],
+                at: [-7.50, 17.00],
+            },
+            turns: 3,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.06),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [83.0, 116.0, 4.0, 4.0],
+                at: [-9.20, 11.00],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.12),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [95.0, 116.0, 4.0, 4.0],
+                at: [9.88, 12.00],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.18),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [94.0, 100.0, 4.0, 5.0],
+                at: [8.50, 17.00],
+            },
+            turns: 1,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.24),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [106.0, 104.0, 3.0, 4.0],
+                at: [-4.50, 5.00],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.33),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [121.0, 104.0, 3.0, 4.0],
+                at: [4.50, 5.00],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.36),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [121.0, 110.0, 3.0, 4.0],
+                at: [4.50, 2.00],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.42),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [111.0, 104.0, 8.0, 3.0],
+                at: [0.00, 6.02],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.30),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [83.0, 108.0, 4.0, 5.0],
+                at: [-9.20, 14.50],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.09),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [95.0, 108.0, 4.0, 5.0],
+                at: [9.50, 15.50],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.21),
+        },
+    ],
+};
+
+/// His body.
+pub const MELTED_DEAD_GRENADIER: Remains = Remains {
+    puddle: Some((
+        Piece {
+            rect: [0.0, 352.0, 32.0, 32.0],
+            at: [0.00, 15.00],
+        },
+        14,
+    )),
+    force: 40.0,
+    bones: &[
+        Bone {
+            sprite: Piece {
+                rect: [106.0, 110.0, 3.0, 4.0],
+                at: [-10.00, 1.50],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.39),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [32.0, 407.0, 14.0, 9.0],
+                at: [0.50, 7.00],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.15),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [55.0, 103.0, 3.0, 12.0],
+                at: [2.00, 5.50],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.27),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [34.0, 385.0, 7.0, 6.0],
+                at: [9.00, 7.50],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.03),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [83.0, 100.0, 4.0, 5.0],
+                at: [7.00, 11.50],
+            },
+            turns: 2,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.06),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [83.0, 116.0, 4.0, 4.0],
+                at: [-3.00, 13.00],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.12),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [95.0, 116.0, 4.0, 4.0],
+                at: [-3.12, 2.00],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.18),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [94.0, 100.0, 4.0, 5.0],
+                at: [6.00, 2.00],
+            },
+            turns: 3,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.24),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [106.0, 104.0, 3.0, 4.0],
+                at: [-6.00, 2.00],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.33),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [121.0, 104.0, 3.0, 4.0],
+                at: [-6.50, 9.00],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.36),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [121.0, 110.0, 3.0, 4.0],
+                at: [-10.00, 8.50],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.42),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [111.0, 104.0, 8.0, 3.0],
+                at: [-5.50, 7.52],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.30),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [83.0, 108.0, 4.0, 5.0],
+                at: [1.50, 13.00],
+            },
+            turns: 1,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.09),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [95.0, 108.0, 4.0, 5.0],
+                at: [1.00, 2.00],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.21),
+        },
+    ],
+};
+
+/// `MookDog`.
+pub const MELTED_DOG: Remains = Remains {
+    puddle: Some((
+        Piece {
+            rect: [0.0, 256.0, 32.0, 32.0],
+            at: [0.00, 15.00],
+        },
+        14,
+    )),
+    force: 40.0,
+    bones: &[
+        Bone {
+            sprite: Piece {
+                rect: [45.0, 337.0, 9.0, 6.0],
+                at: [0.84, 8.00],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.18),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [51.0, 328.0, 9.0, 6.0],
+                at: [5.84, 16.00],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.03),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [43.0, 330.0, 5.0, 5.0],
+                at: [0.82, 11.54],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.06),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [40.0, 337.0, 4.0, 6.0],
+                at: [-4.66, 7.00],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.09),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [40.0, 345.0, 3.0, 4.0],
+                at: [-7.12, 2.00],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.21),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [45.0, 344.0, 2.0, 7.0],
+                at: [-1.66, 3.50],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.24),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [49.0, 345.0, 3.0, 5.0],
+                at: [1.84, 2.50],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.27),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [56.0, 342.0, 3.0, 6.0],
+                at: [5.84, 3.00],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.15),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [57.0, 337.0, 2.0, 4.0],
+                at: [6.34, 8.00],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.12),
+        },
+    ],
+};
+
+/// His body.
+pub const MELTED_DEAD_DOG: Remains = Remains {
+    puddle: Some((
+        Piece {
+            rect: [0.0, 288.0, 32.0, 32.0],
+            at: [0.00, 15.00],
+        },
+        14,
+    )),
+    force: 40.0,
+    bones: &[
+        Bone {
+            sprite: Piece {
+                rect: [57.0, 337.0, 2.0, 4.0],
+                at: [3.10, 7.00],
+            },
+            turns: 2,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.12),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [49.0, 345.0, 3.0, 5.0],
+                at: [-7.50, 7.47],
+            },
+            turns: 2,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.06),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [45.0, 344.0, 2.0, 7.0],
+                at: [-3.00, 6.50],
+            },
+            turns: 2,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.09),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [40.0, 345.0, 3.0, 4.0],
+                at: [-10.50, 7.00],
+            },
+            turns: 2,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.03),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [40.0, 337.0, 4.0, 6.0],
+                at: [-7.00, 3.00],
+            },
+            turns: 2,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.15),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [51.0, 328.0, 9.0, 6.0],
+                at: [6.00, 3.00],
+            },
+            turns: 2,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.18),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [45.0, 337.0, 9.0, 6.0],
+                at: [-0.50, 3.00],
+            },
+            turns: 2,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.21),
+        },
+    ],
+};
+
+/// `MookDog` after a big meal.
+pub const MELTED_MEGA_DOG: Remains = Remains {
+    puddle: Some((
+        Piece {
+            rect: [0.0, 160.0, 32.0, 32.0],
+            at: [0.00, 14.90],
+        },
+        14,
+    )),
+    force: 40.0,
+    bones: &[
+        Bone {
+            sprite: Piece {
+                rect: [63.0, 199.0, 9.0, 7.0],
+                at: [7.03, 18.90],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: 300.0,
+            falls: Some(1.03),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [62.0, 208.0, 7.0, 7.0],
+                at: [2.53, 10.40],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: 300.0,
+            falls: Some(1.09),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [54.0, 208.0, 7.0, 7.0],
+                at: [-4.47, 9.90],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: 300.0,
+            falls: Some(1.21),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [71.0, 208.0, 2.0, 6.0],
+                at: [8.03, 9.90],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: 300.0,
+            falls: Some(1.12),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [70.0, 216.0, 3.0, 7.0],
+                at: [7.53, 3.40],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: 300.0,
+            falls: Some(1.15),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [63.0, 216.0, 3.0, 7.0],
+                at: [0.53, 3.40],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: 300.0,
+            falls: Some(1.27),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [46.0, 213.0, 2.0, 9.0],
+                at: [-2.97, 4.40],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: 300.0,
+            falls: None,
+        },
+        Bone {
+            sprite: Piece {
+                rect: [55.0, 202.0, 5.0, 5.0],
+                at: [2.03, 14.90],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: 300.0,
+            falls: Some(1.06),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [49.0, 213.0, 4.0, 10.0],
+                at: [-9.97, 4.90],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: 300.0,
+            falls: Some(1.24),
+        },
+    ],
+};
+
+/// His body.
+pub const MELTED_DEAD_MEGA_DOG: Remains = Remains {
+    puddle: Some((
+        Piece {
+            rect: [0.0, 288.0, 32.0, 32.0],
+            at: [0.00, 15.00],
+        },
+        14,
+    )),
+    force: 40.0,
+    bones: &[
+        Bone {
+            sprite: Piece {
+                rect: [63.0, 199.0, 9.0, 7.0],
+                at: [14.50, 8.40],
+            },
+            turns: 3,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.03),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [62.0, 208.0, 7.0, 7.0],
+                at: [2.53, 3.80],
+            },
+            turns: 2,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.09),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [54.0, 208.0, 7.0, 7.0],
+                at: [-4.47, 4.30],
+            },
+            turns: 2,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.21),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [71.0, 208.0, 2.0, 6.0],
+                at: [8.03, 4.30],
+            },
+            turns: 2,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.12),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [70.0, 216.0, 3.0, 7.0],
+                at: [7.53, 10.80],
+            },
+            turns: 2,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.15),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [63.0, 216.0, 3.0, 7.0],
+                at: [0.53, 10.80],
+            },
+            turns: 2,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.27),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [46.0, 213.0, 2.0, 9.0],
+                at: [-2.97, 9.80],
+            },
+            turns: 2,
+            mirrored: true,
+            spin: -300.0,
+            falls: None,
+        },
+        Bone {
+            sprite: Piece {
+                rect: [55.0, 202.0, 5.0, 5.0],
+                at: [9.80, 3.70],
+            },
+            turns: 2,
+            mirrored: false,
+            spin: -300.0,
+            falls: Some(1.06),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [49.0, 213.0, 4.0, 10.0],
+                at: [-9.97, 9.30],
+            },
+            turns: 2,
+            mirrored: true,
+            spin: -300.0,
+            falls: Some(1.24),
+        },
+    ],
+};
+
+/// `HellLostSoul`: he leaves no puddle.
+pub const MELTED_LOST_SOUL: Remains = Remains {
+    puddle: None,
+    force: 50.0,
+    bones: &[
+        Bone {
+            sprite: Piece {
+                rect: [448.0, 32.0, 16.0, 16.0],
+                at: [-2.00, 0.00],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: 300.0,
+            falls: Some(1.10),
+        },
+        Bone {
+            sprite: Piece {
+                rect: [464.0, 32.0, 16.0, 16.0],
+                at: [-2.00, 0.00],
+            },
+            turns: 0,
+            mirrored: false,
+            spin: 300.0,
+            falls: Some(1.20),
+        },
+    ],
+};

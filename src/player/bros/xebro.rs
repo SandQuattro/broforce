@@ -491,7 +491,6 @@ fn run_gun(ctx: &mut BroCtx) {
             // (matches `alreadyHit` deduplication across `SwingSwordGround` / `SwingSwordEnemies`).
             let dir = ctx.player.facing;
             if damage_ground(
-                ctx.commands,
                 ctx.grid,
                 ctx.fb,
                 ctx.pos + Vec2::new(18.0 * dir, 7.0),
@@ -541,14 +540,7 @@ fn deal_sword_damage(ctx: &mut BroCtx) {
     let mut hit_pos: Option<Vec2> = None;
     for (from, to) in rays {
         if let Some((_, _, p)) = sweep_hit_solid_cell(ctx.grid, from, to, Vec2::splat(3.0))
-            && strike_wall(
-                ctx.commands,
-                ctx.grid,
-                ctx.fb,
-                from,
-                to,
-                GROUND_SWORD_DAMAGE,
-            )
+            && strike_wall(ctx.grid, ctx.fb, from, to, GROUND_SWORD_DAMAGE)
         {
             hit_pos = Some(p);
             break;
@@ -580,7 +572,6 @@ fn deal_sword_damage(ctx: &mut BroCtx) {
 fn swing_sword_ground(ctx: &mut BroCtx) {
     let dir = ctx.player.facing;
     let extra_hit = damage_ground(
-        ctx.commands,
         ctx.grid,
         ctx.fb,
         ctx.pos + Vec2::new(18.0 * dir, 7.0),

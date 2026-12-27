@@ -78,7 +78,6 @@ pub(super) fn fader_trail(
 /// Apply `Blade.DealDamageToGround` to one terrain cell (igniting barrels and
 /// scheduling bridge/ceiling collapses on destruction).
 fn damage_cell_with_sword(
-    commands: &mut Commands,
     grid: &mut TerrainGrid,
     fb: &mut PlayerFeedback,
     tx: usize,
@@ -86,40 +85,6 @@ fn damage_cell_with_sword(
     hit_pos: Vec2,
     dmg: i32,
 ) -> bool {
-    if grid.raw(tx as i32, ty as i32) == 16 {
-        let variant = crate::terrain::barrel_variant_at(grid, fb.level.as_deref(), tx, ty);
-        grid.cells[ty][tx] = 0;
-        if let Some(hp) = fb.terrain_hp.as_deref_mut()
-            && ty < hp.height
-            && tx < hp.width
-        {
-            hp.hp[ty][tx] = 0;
-        }
-        if let Some(d) = fb.dirty.as_deref_mut() {
-            d.0 = true;
-        }
-        let (radius, fire) = match variant {
-            2 => (64.0, false),
-            1 => (48.0, true),
-            _ => (48.0, false),
-        };
-        commands.spawn((
-            BarrelExplosion {
-                timer: 0.24,
-                radius,
-                damage: crate::player::BARREL_DAMAGE,
-                fire,
-            },
-            Transform::from_xyz(tx as f32 * TILE, ty as f32 * TILE, 0.0),
-        ));
-        emit_vfx(
-            &mut fb.vfx,
-            VfxEvent::BarrelSparks {
-                pos: Vec2::new(tx as f32 * TILE, ty as f32 * TILE),
-            },
-        );
-        return true;
-    }
     if let Some(hp) = fb.terrain_hp.as_deref_mut() {
         match damage_terrain_cell(grid, hp, tx, ty, dmg) {
             CellDamageResult::IgnitedBarrel => return true,
@@ -174,7 +139,6 @@ fn damage_cell_with_sword(
 /// `Blade.TryHitWalls` (`Blade.cs:109-132`): dual horizontal raycasts `19 px`
 /// ahead at `y + 12.0` and `y + 17.0`.
 fn try_hit_walls(
-    commands: &mut Commands,
     grid: &mut TerrainGrid,
     fb: &mut PlayerFeedback,
     pos: Vec2,
@@ -185,7 +149,7 @@ fn try_hit_walls(
     for y_off in [12.0_f32, 17.0_f32] {
         let origin = Vec2::new(pos.x - facing.signum() * 2.0, pos.y + y_off);
         if let Some((hit, tx, ty)) = raycast_solid_terrain(grid, origin, dir, 19.0) {
-            damage_cell_with_sword(commands, grid, fb, tx, ty, hit, dmg);
+            damage_cell_with_sword(grid, fb, tx, ty, hit, dmg);
             return true;
         }
     }
@@ -253,7 +217,7 @@ pub(crate) fn start_katana_slash(
         b.brade_hit_wall = false;
     }
 
-    let hit_wall = try_hit_walls(commands, grid, fb, new_pos, sign, GROUND_SWORD_DAMAGE);
+    let hit_wall = try_hit_walls(grid, fb, new_pos, sign, GROUND_SWORD_DAMAGE);
     if hit_wall {
         if let Some(b) = fb.buffs.as_deref_mut() {
             b.brade_hit_wall = true;
@@ -271,7 +235,6 @@ pub(crate) fn start_katana_slash(
 /// Recharge `deflectProjectilesEnergy` (`+0.5/s` up to `0.45 s`), tick dash
 /// cooldown, and keep active slash frames (`gunFrame >= 3`) slicing (`Blade.RunGun`).
 pub(crate) fn tick_katana_passive(
-    commands: &mut Commands,
     player: &Player,
     grid: &mut TerrainGrid,
     fb: &mut PlayerFeedback,
@@ -290,7 +253,7 @@ pub(crate) fn tick_katana_passive(
     // for wall contact if not yet struck.
     if b.brade_dash_timer <= 0.0 && player.gun_frame >= 3 && !b.brade_hit_wall {
         let sign = player.facing.signum();
-        if try_hit_walls(commands, grid, fb, new_pos, sign, GROUND_SWORD_DAMAGE) {
+        if try_hit_walls(grid, fb, new_pos, sign, GROUND_SWORD_DAMAGE) {
             if let Some(b) = fb.buffs.as_deref_mut() {
                 b.brade_hit_wall = true;
             }
@@ -402,7 +365,6 @@ pub(crate) fn step_dash_movement(
                 let cell_pos = Vec2::new(cx as f32 * TILE, cy as f32 * TILE);
                 if cell_pos.distance(carve_center) <= DASH_GROUND_RADIUS {
                     damage_cell_with_sword(
-                        commands,
                         grid,
                         fb,
                         cx as usize,

@@ -14,7 +14,6 @@ use crate::assets::PlayerSprites;
 use crate::assets::bro_defs::{self, BroDef};
 use crate::audio::{Sfx, emit_sfx};
 use crate::input::PlayerInput;
-use crate::parallax::TILE;
 use crate::terrain::{
     CellDamageResult, TerrainGrid, damage_terrain_cell, schedule_bridge_crumble,
     schedule_collapse_above, sweep_hit_solid_cell,
@@ -37,7 +36,6 @@ pub(crate) const CHAINSAW_MELEE_TERRAIN_DAMAGE: i32 = 8;
 /// Apply chainsaw damage to one terrain cell (igniting barrels and crumbling
 /// bridges/overhangs cleanly).
 fn damage_cell_with_chainsaw(
-    commands: &mut Commands,
     grid: &mut TerrainGrid,
     fb: &mut PlayerFeedback,
     tx: usize,
@@ -45,40 +43,6 @@ fn damage_cell_with_chainsaw(
     hit_pos: Vec2,
     dmg: i32,
 ) -> bool {
-    if grid.raw(tx as i32, ty as i32) == 16 {
-        let variant = crate::terrain::barrel_variant_at(grid, fb.level.as_deref(), tx, ty);
-        grid.cells[ty][tx] = 0;
-        if let Some(hp) = fb.terrain_hp.as_deref_mut()
-            && ty < hp.height
-            && tx < hp.width
-        {
-            hp.hp[ty][tx] = 0;
-        }
-        if let Some(d) = fb.dirty.as_deref_mut() {
-            d.0 = true;
-        }
-        let (radius, fire) = match variant {
-            2 => (64.0, false),
-            1 => (48.0, true),
-            _ => (48.0, false),
-        };
-        commands.spawn((
-            BarrelExplosion {
-                timer: 0.24,
-                radius,
-                damage: crate::player::BARREL_DAMAGE,
-                fire,
-            },
-            Transform::from_xyz(tx as f32 * TILE, ty as f32 * TILE, 0.0),
-        ));
-        emit_vfx(
-            &mut fb.vfx,
-            VfxEvent::BarrelSparks {
-                pos: Vec2::new(tx as f32 * TILE, ty as f32 * TILE),
-            },
-        );
-        return true;
-    }
     if let Some(hp) = fb.terrain_hp.as_deref_mut() {
         match damage_terrain_cell(grid, hp, tx, ty, dmg) {
             CellDamageResult::IgnitedBarrel => return true,
@@ -381,7 +345,7 @@ pub(crate) fn tick_rampage(
         saw_pos + Vec2::new(sign * 4.0, 0.0),
         Vec2::splat(4.0),
     ) {
-        hit_something = damage_cell_with_chainsaw(commands, grid, fb, tx, ty, hit_pos, 3);
+        hit_something = damage_cell_with_chainsaw(grid, fb, tx, ty, hit_pos, 3);
     }
     if let Some(b) = fb.buffs.as_deref_mut() {
         b.ash_rampage_hit_last = hit_something;
@@ -563,15 +527,7 @@ pub(crate) fn tick_chainsaw_melee(
             hit_pos + Vec2::new(sign * 4.0, 0.0),
             Vec2::splat(4.0),
         ) {
-            damage_cell_with_chainsaw(
-                commands,
-                grid,
-                fb,
-                tx,
-                ty,
-                cell_hit,
-                CHAINSAW_MELEE_TERRAIN_DAMAGE,
-            );
+            damage_cell_with_chainsaw(grid, fb, tx, ty, cell_hit, CHAINSAW_MELEE_TERRAIN_DAMAGE);
         }
     } else if strike_air {
         let hit_pos = new_pos + Vec2::new(sign * 12.0, 2.0);
@@ -618,7 +574,7 @@ pub(crate) fn tick_chainsaw_melee(
             hit_pos + Vec2::new(sign * 4.0, -4.0),
             Vec2::splat(4.0),
         ) {
-            damage_cell_with_chainsaw(commands, grid, fb, tx, ty, cell_hit, 3);
+            damage_cell_with_chainsaw(grid, fb, tx, ty, cell_hit, 3);
         }
     }
 }

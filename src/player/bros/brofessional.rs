@@ -827,14 +827,7 @@ fn perform_knife_melee(
     if try_terrain {
         let from = ctx.pos + Vec2::new(-dir * 4.0, 4.0);
         let to = ctx.pos + Vec2::new(dir * 12.0, 4.0);
-        if strike_wall(
-            ctx.commands,
-            ctx.grid,
-            ctx.fb,
-            from,
-            to,
-            STAB_TERRAIN_DAMAGE,
-        ) {
+        if strike_wall(ctx.grid, ctx.fb, from, to, STAB_TERRAIN_DAMAGE) {
             st.stab_hit = true;
         }
     }

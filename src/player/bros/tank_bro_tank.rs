@@ -677,14 +677,7 @@ pub fn update_tankbro_tank(
             }
             for (be, pos, size, mut hit_list, finish) in active_blasts {
                 let half = Vec2::new(size, size * 0.55);
-                damage_ground_range(
-                    &mut commands,
-                    &mut grid,
-                    &mut env.fb,
-                    pos,
-                    size,
-                    BLAST_GROUND_DAMAGE,
-                );
+                damage_ground_range(&mut grid, &mut env.fb, pos, size, BLAST_GROUND_DAMAGE);
                 {
                     let mut mq = set.p5();
                     damage_mooks_in_rect(
@@ -1418,7 +1411,7 @@ pub fn update_tankbro_tank(
             );
         }
         for (gpos, grad, gdmg) in cw.ground_hits {
-            damage_ground_range(&mut commands, &mut grid, &mut env.fb, gpos, grad, gdmg);
+            damage_ground_range(&mut grid, &mut env.fb, gpos, grad, gdmg);
         }
     }
 

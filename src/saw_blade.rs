@@ -354,15 +354,7 @@ pub fn run_saw_blades(
                 strikes = true;
                 let block = Vec2::new(col as f32, row as f32) * TILE;
                 let (col, row) = (col as usize, row as usize);
-                damage_single_cell(
-                    &mut commands,
-                    &mut grid,
-                    &mut fb,
-                    col,
-                    row,
-                    block,
-                    DIG_DAMAGE,
-                );
+                damage_single_cell(&mut grid, &mut fb, col, row, block, DIG_DAMAGE);
             }
             digs.push((entity, point));
             let mut breaks = cell.distance(saw.from) > RANGE;

@@ -16,7 +16,7 @@ use crate::assets::terrain_compat::is_terrain_compatible;
 use crate::assets::terrain_mask::background_piece;
 use crate::assets::terrain_sets::{BackgroundSet, BloodStrip, ForegroundSet};
 use crate::assets::{L1Piece, L1TerrainSprites};
-use crate::level::{LevelData, LevelMeta};
+use crate::level::LevelData;
 use crate::parallax::TILE;
 use crate::stains::{Edge, Side};
 
@@ -173,12 +173,11 @@ pub struct BarrelPushState {
     pub force: f32,
 }
 
-/// What a block that was pushed keeps in its new cell. A crate with ammo has
+/// What a barrel or a pushed block keeps in its new cell. A crate with ammo has
 /// it from the start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Rolled {
-    /// Barrel variant (`0` normal, `1` oil, `2` red/propane), or
-    /// [`AMMO_CRATE`].
+    /// The kind of a barrel ([`TerrainGrid::roll_barrels`]), or [`AMMO_CRATE`].
     pub variant: usize,
     /// Quarter turns to the left, negative to the right.
     pub turns: i32,
@@ -264,6 +263,16 @@ fn pushable_sprite(art: &L1TerrainSprites, raw: u8, variant: usize) -> (Sprite, 
     (sprite, anchor)
 }
 
+/// The same barrel in the paint of `BarrelBlock.warningMaterial`.
+pub fn warning_sprite(art: &L1TerrainSprites, raw: u8, variant: usize) -> (Sprite, Anchor) {
+    let (mut sprite, anchor) = pushable_sprite(art, raw, variant);
+    if let Some(piece) = art.sets.barrel_warnings.get(variant) {
+        sprite.image = piece.image.clone();
+        sprite.custom_size = Some(piece.size);
+    }
+    (sprite, anchor)
+}
+
 /// Spawns a physical [`RollingBarrel`] sprite using `L1TerrainSprites` when
 /// available (falling back to a default sprite in headless tests) with a
 /// unique `z` above terrain.
@@ -344,7 +353,7 @@ pub fn update_block_collapse(
     time: Res<Time>,
     cutscene: Option<Res<crate::cutscene::CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
-    level: Option<Res<LevelData>>,
+    _level: Option<Res<LevelData>>,
     vfx_sprites: Option<Res<crate::vfx::VfxSprites>>,
     terrain_art: Option<Res<L1TerrainSprites>>,
     mut grid: ResMut<TerrainGrid>,
@@ -451,7 +460,7 @@ pub fn update_block_collapse(
             continue;
         }
         let variant = if matches!(raw, 16..=18) {
-            barrel_variant_at(&grid, level.as_deref(), item.x, item.y)
+            barrel_variant_at(&grid, item.x, item.y)
         } else {
             0
         };
@@ -636,18 +645,18 @@ fn promote_collapsed_background(grid: &mut TerrainGrid, x: usize, y: usize, raw:
 
 /// Seconds an explosive block burns in place after being hit
 /// (`BarrelBlock.delayExplosionTime`), or `None` for other blocks.
-fn explosive_fuse(raw: u8) -> Option<f32> {
+fn explosive_fuse(raw: u8, variant: usize) -> Option<f32> {
     match raw {
-        16 => Some(0.24),     // Barrel
-        17 | 37 => Some(1.0), // PropaneBarrel / AlienExplodingFlesh
-        42 => Some(0.2),      // AlienEggExplosive
+        16 if variant == 0 => Some(0.12),
+        16 | 17 | 37 => Some(1.0), // Oil and acid / PropaneBarrel / AlienExplodingFlesh
+        42 => Some(0.2),           // AlienEggExplosive
         _ => None,
     }
 }
 
 /// Fuse of a loose propane tank; other barrels blow up as soon as they land.
 pub(crate) fn propane_fuse(raw: u8) -> Option<f32> {
-    (raw == 17).then(|| explosive_fuse(raw)).flatten()
+    (raw == 17).then(|| explosive_fuse(raw, 2)).flatten()
 }
 
 /// Applies `damage` to foreground cell `(x, y)`, returning whether a barrel
@@ -675,8 +684,7 @@ pub fn damage_terrain_cell(
     if raw == 0 || matches!(raw, 6 | 13 | 39 | 63 | 64 | 65) {
         return CellDamageResult::None;
     }
-    if let Some(fuse) = explosive_fuse(raw) {
-        grid.lit_barrels.entry((x, y)).or_insert(fuse);
+    if grid.light_barrel(x, y) {
         return CellDamageResult::IgnitedBarrel;
     }
     if health.hp[y][x] <= 0 {
@@ -711,7 +719,7 @@ pub struct TerrainGrid {
     /// World positions + `dtype` of freshly collapsed decorative doodads queued
     /// for gib/splinter VFX & wood-break SFX in `rebuild_terrain`.
     pub pending_doodad_gibs: Vec<(Vec2, u16)>,
-    /// Blocks that were pushed onto a new `(col, row)` cell.
+    /// All barrels, and the other blocks with a look or a turn of their own.
     pub rolled: HashMap<(usize, usize), Rolled>,
     /// Burning explosive cells and the seconds left on their fuses.
     pub lit_barrels: BTreeMap<(usize, usize), f32>,
@@ -746,22 +754,10 @@ impl TerrainGrid {
                 }
             }
         }
-        // A barrel rolled as propane is the same prefab as `PropaneBarrel`
-        // (`Map.PlaceGround`: `blockPrefabBarrels[2]`).
-        let mut cells = level.raw_terrain.clone();
-        let variants =
-            barrel_variants_from_cells(level.width, level.height, &level.raw_terrain, &level.meta);
-        for (x, column) in variants.iter().enumerate() {
-            for (y, &variant) in column.iter().enumerate() {
-                if variant == 2 {
-                    cells[y][x] = 17;
-                }
-            }
-        }
         let mut grid = Self {
             width: level.width,
             height: level.height,
-            cells,
+            cells: level.raw_terrain.clone(),
             back: level.raw_back.clone(),
             steel_on_collapse,
             collapsed_doodads: HashSet::new(),
@@ -771,6 +767,7 @@ impl TerrainGrid {
             caged: crate::corpse_cages::covered_cells(level),
             ..default()
         };
+        grid.roll_barrels(level, 0);
         for (doodad, d) in level.doodads.iter().enumerate() {
             if d.dtype == 46 && d.x >= 0 && d.y >= 0 {
                 grid.stand_crate(WideCrate {
@@ -784,15 +781,56 @@ impl TerrainGrid {
         grid
     }
 
-    /// A level as the game starts it: `Map.woodBlockCount` begins anywhere.
+    /// A level as the game starts it: `Map.woodBlockCount` and
+    /// `Map.barrelBlockCount` begin anywhere.
     pub fn load(level: &LevelData) -> Self {
         let mut grid = Self::from_level(level);
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.subsec_nanos());
-        // `Random.Range(0, 145)`.
+        // `Random.Range(0, 145)` and `Random.Range(0, 100)`.
         grid.hide_ammo(level, nanos % 145);
+        grid.roll_barrels(level, nanos as usize / 1000 % 100);
         grid
+    }
+
+    /// Chooses the kind of every barrel by the odds of the level
+    /// (`Map.PlaceGround`), when `count` of them went before: 0 ordinary, 1 oil,
+    /// 2 propane, 3 acid.
+    pub fn roll_barrels(&mut self, level: &LevelData, mut count: usize) {
+        let odds = &level.meta;
+        for x in 0..level.width {
+            for (y, row) in level.raw_terrain.iter().enumerate() {
+                if row[x] != 16 {
+                    continue;
+                }
+                count += 1;
+                let roll = |modulus: usize| (count * x * y % modulus) as f32 / (modulus - 1) as f32;
+                let above = level.raw_terrain.get(y + 1).map(|row| row[x]);
+                let variant = if odds.propane_prob > roll(57) && above == Some(0) {
+                    2
+                } else if odds.oil_barrel_prob > roll(67) {
+                    1
+                } else if odds.acid_barrel_prob > roll(79) {
+                    3
+                } else {
+                    0
+                };
+                // The same prefab as `PropaneBarrel`.
+                self.cells[y][x] = if variant == 2 { 17 } else { 16 };
+                self.rolled.insert((x, y), Rolled { variant, turns: 0 });
+            }
+        }
+    }
+
+    /// Lights the explosive block at `(x, y)`, if there is one.
+    fn light_barrel(&mut self, x: usize, y: usize) -> bool {
+        let variant = barrel_variant_at(self, x, y);
+        let fuse = explosive_fuse(self.cells[y][x], variant);
+        if let Some(fuse) = fuse {
+            self.lit_barrels.entry((x, y)).or_insert(fuse);
+        }
+        fuse.is_some()
     }
 
     /// Puts special ammo into some of the crates (`Map.PlaceGround`,
@@ -1998,84 +2036,19 @@ fn spawn_big_block(
     );
 }
 
-/// `Map.PlaceGround` barrel variant per cell (column-major counter order):
-/// 0 normal, 1 oil, 2 propane (only when the cell above is empty), by the odds
-/// of the level.
-pub fn barrel_variants_from_cells(
-    width: usize,
-    height: usize,
-    cells: &[Vec<u8>],
-    odds: &LevelMeta,
-) -> Vec<Vec<usize>> {
-    let mut out = vec![vec![0usize; height]; width];
-    let mut barrel_count = 0usize;
-    for (x, column) in out.iter_mut().enumerate() {
-        for (y, slot) in column.iter_mut().enumerate() {
-            if cells[y][x] != 16 {
-                continue;
-            }
-            barrel_count += 1;
-            let product = barrel_count * x * y;
-            let propane_roll = (product % 57) as f32 / 56.0;
-            let oil_roll = (product % 67) as f32 / 66.0;
-            let above_empty = y + 1 < height && cells[y + 1][x] == 0;
-            *slot = if odds.propane_prob > propane_roll && above_empty {
-                2
-            } else if odds.oil_barrel_prob > oil_roll {
-                1
-            } else {
-                0
-            };
-        }
-    }
-    out
-}
-
-pub fn barrel_variants(grid: &TerrainGrid) -> Vec<Vec<usize>> {
-    let odds = LevelMeta::default();
-    let mut out = barrel_variants_from_cells(grid.width, grid.height, &grid.cells, &odds);
-    for (&(x, y), rolled) in &grid.rolled {
-        if x < grid.width && y < grid.height {
-            out[x][y] = rolled.variant;
-        }
-    }
-    out
-}
-
-/// Resolves a barrel's original variant from rolled overrides first, then
-/// immutable `LevelData` when available so destroying or rolling one barrel
-/// never shifts the variants of others.
-pub fn barrel_variant_at(
-    grid: &TerrainGrid,
-    level: Option<&LevelData>,
-    x: usize,
-    y: usize,
-) -> usize {
-    if let Some(rolled) = grid.rolled.get(&(x, y)) {
-        return rolled.variant;
-    }
-    let variants = match level {
-        Some(lvl) if lvl.width == grid.width && lvl.height == grid.height => {
-            barrel_variants_from_cells(lvl.width, lvl.height, &lvl.raw_terrain, &lvl.meta)
-        }
-        _ => barrel_variants(grid),
-    };
-    variants
-        .get(x)
-        .and_then(|col| col.get(y))
-        .copied()
-        .unwrap_or(0)
+/// The kind of a barrel, or whether a crate holds ammo.
+pub fn barrel_variant_at(grid: &TerrainGrid, x: usize, y: usize) -> usize {
+    grid.rolled.get(&(x, y)).map_or(0, |rolled| rolled.variant)
 }
 
 /// Detailed result of explosion terrain carving, including broken material
-/// flags for audio playback, cleared barrel cells for chain reactions, and
-/// destroyed coordinates for `Block.CrumbleBridges` propagation.
+/// flags for audio playback, and destroyed coordinates for
+/// `Block.CrumbleBridges` propagation.
 pub struct CarvedTerrain {
     pub changed: bool,
     pub dirt: bool,
     pub stone: bool,
     pub wood: bool,
-    pub barrels: Vec<(Vec2, Rolled)>,
     pub collapsed: Vec<(usize, usize, u8)>,
 }
 
@@ -2163,29 +2136,7 @@ pub fn update_bridge_collapse(
 }
 
 /// Explosion carving: clears destructible foreground cells whose centre lies
-/// inside `radius` around `center`. Returns cleared barrel cells (`raw == 16`)
-/// so the caller can schedule their chain-reaction explosions.
-#[cfg(test)]
-pub fn destroy_terrain_circle_with_barrels(
-    grid: &mut TerrainGrid,
-    center: Vec2,
-    radius: f32,
-) -> (bool, Vec<(Vec2, Rolled)>) {
-    let res = carve_terrain_circle(grid, None, center, radius);
-    (res.changed, res.barrels)
-}
-
-#[cfg(test)]
-pub fn destroy_terrain_circle_with_barrels_and_level(
-    grid: &mut TerrainGrid,
-    level: Option<&LevelData>,
-    center: Vec2,
-    radius: f32,
-) -> (bool, Vec<(Vec2, Rolled)>) {
-    let res = carve_terrain_circle(grid, level, center, radius);
-    (res.changed, res.barrels)
-}
-
+/// inside `radius` around `center`, and lights the barrels there.
 pub fn carve_terrain_circle(
     grid: &mut TerrainGrid,
     level: Option<&LevelData>,
@@ -2197,14 +2148,7 @@ pub fn carve_terrain_circle(
         dirt: false,
         stone: false,
         wood: false,
-        barrels: Vec::new(),
         collapsed: Vec::new(),
-    };
-    let variants = match level {
-        Some(lvl) if lvl.width == grid.width && lvl.height == grid.height => {
-            barrel_variants_from_cells(lvl.width, lvl.height, &lvl.raw_terrain, &lvl.meta)
-        }
-        _ => barrel_variants(grid),
     };
     let r = radius.max(0.0);
     let x0 = ((center.x - r) / TILE).floor() as i32;
@@ -2222,26 +2166,17 @@ pub fn carve_terrain_circle(
             }
             let cell = Vec2::new(x as f32 * TILE, y as f32 * TILE);
             if cell.distance(center) <= r {
-                let rolled = grid.rolled.get(&(x as usize, y as usize)).copied();
-                let barrel_variant = match raw {
-                    16 => Some(rolled.map_or(variants[x as usize][y as usize], |r| r.variant)),
-                    17 | 37 | 42 => Some(2),
-                    _ => None,
-                };
+                if grid.light_barrel(x as usize, y as usize) {
+                    continue;
+                }
                 grid.collapse_cell(x as usize, y as usize);
                 out.collapsed.push((x as usize, y as usize, raw));
                 out.changed = true;
                 match raw {
                     1 | 14 | 43 | 44 | 45 | 46 | 47 | 52 | 57 | 83 => out.dirt = true,
                     2 | 3 | 8 | 12 | 21 | 28 | 31 | 34 | 48 | 50 | 53 | 59 | 78 => out.stone = true,
-                    4 | 5 | 16 | 17 | 18 | 20 | 26 | 30 | 32 | 36 | 37 | 40 | 42 | 61 => {
-                        out.wood = true
-                    }
+                    4 | 5 | 18 | 20 | 26 | 30 | 32 | 36 | 40 | 61 => out.wood = true,
                     _ => {}
-                }
-                if let Some(variant) = barrel_variant {
-                    let turns = rolled.map_or(0, |r| r.turns);
-                    out.barrels.push((cell, Rolled { variant, turns }));
                 }
             }
         }
@@ -2530,15 +2465,6 @@ pub fn spawn_terrain(
         }
     }
 
-    // Map.PlaceGround processes foreground cells column-major (x outer, y inner);
-    // keep initial variants from immutable `level.raw_terrain` so blowing up one
-    // barrel never changes the visual variant of remaining barrels.
-    let barrel_variants = if level.width == grid.width && level.height == grid.height {
-        barrel_variants_from_cells(level.width, level.height, &level.raw_terrain, &level.meta)
-    } else {
-        barrel_variants(grid)
-    };
-
     // Foreground terrain blocks.
     for y in 0..grid.height {
         for x in 0..grid.width {
@@ -2804,7 +2730,7 @@ pub fn spawn_terrain(
                     &mut seq,
                 ),
                 16 => {
-                    if let Some(piece) = sets.barrels.get(barrel_variants[x][y]) {
+                    if let Some(piece) = sets.barrels.first() {
                         spawn_piece(commands, piece, cell, Z_TERRAIN, &mut seq);
                     }
                 }
@@ -3249,13 +3175,11 @@ mod tests {
         grid.cells[5][6] = 6; // ladder
         grid.cells[6][5] = 16; // barrel
         let center = Vec2::new(5.0 * TILE, 5.0 * TILE);
-        let (changed, barrels) = destroy_terrain_circle_with_barrels(&mut grid, center, 20.0);
-        assert!(changed);
+        assert!(carve_terrain_circle(&mut grid, None, center, 20.0).changed);
         assert_eq!(grid.cells[5][4], 0, "dirt within radius destroyed");
         assert_eq!(grid.cells[5][6], 6, "ladder untouched");
-        assert_eq!(grid.cells[6][5], 0, "barrel cell cleared");
-        assert_eq!(barrels.len(), 1);
-        assert_eq!(barrels[0].0, Vec2::new(5.0 * TILE, 6.0 * TILE));
+        assert_eq!(grid.cells[6][5], 16, "the barrel burns first");
+        assert!(grid.lit_barrels.contains_key(&(5, 6)));
         assert_eq!(grid.cells[5][5], 0, "bridge is destructible");
         assert_eq!(grid.cells[3][3], 1, "far dirt untouched");
     }
@@ -3393,7 +3317,7 @@ mod tests {
     }
 
     #[test]
-    fn barrel_variants_stay_stable_and_sweep_respects_walls() {
+    fn sweep_respects_walls() {
         let mut raw = vec![vec![0u8; 8]; 5];
         raw[1][2] = 16; // barrel 1
         raw[1][5] = 16; // barrel 2
@@ -3410,18 +3334,7 @@ mod tests {
             doodads: vec![],
             triggers: vec![],
         };
-        let mut grid = TerrainGrid::from_level(&level);
-        let initial_v2 = barrel_variant_at(&grid, Some(&level), 5, 1);
-        // Destroy barrel 1 and verify barrel 2 keeps its exact original variant.
-        let (changed, _) = destroy_terrain_circle_with_barrels_and_level(
-            &mut grid,
-            Some(&level),
-            Vec2::new(2.0 * TILE, 1.0 * TILE),
-            10.0,
-        );
-        assert!(changed);
-        assert_eq!(grid.raw(2, 1), 0);
-        assert_eq!(barrel_variant_at(&grid, Some(&level), 5, 1), initial_v2);
+        let grid = TerrainGrid::from_level(&level);
         // A shot from x=3*16 toward barrel 2 at x=5*16 hits the wall at x=4*16 first.
         assert_eq!(
             sweep_hit_barrel(
