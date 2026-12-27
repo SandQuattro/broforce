@@ -64,7 +64,7 @@ Every bro (`0..47`) ships with a dedicated module in `src/player/bros/`, origina
 
 ### Destructible Chaos & Movement Parity
 
-- **Terrain physics:** Explosion carving, bullet and knife erosion with wall-graze chipping, passable dark collapsed backwalls, domino-collapsing bridges, overhead ceiling crumble, and step-on `FallingBlock` slabs.
+- **Terrain physics:** Every block has the health of its prefab: bullets, knives, and blasts wear it down to a passable dark backwall, what stood on it crumbles, a broken bridge loses the planks around the gap, and loose slabs shake, fall, and crush whoever is below.
 - **No floating props:** Ground tiles beneath checkpoints convert into indestructible riveted `Steel` on collapse. Unsupported 2×2 cages drop under gravity, crush enemies below, and shatter open on impact to free the Hobro. Trees, bushes, skull stakes, crates, and stacked scaffolding break into native wood, metal, and foliage shrapnel.
 - **Fire, barrels & gore:** Normal, oil, acid, and propane barrels flash red before they go off, light each other, and launch flying `PropaneRocket`s; acid melts whoever it covers down to the skeleton. Heroes roll barrels, propane tanks, and wooden crates; a crate with a flag on it throws out a box of special ammo when it breaks; a tank that has rolled over flies off sideways. Spreading `FirePatch` flames ignite troopers, jungle palms sway from blasts, and bodies keep taking damage until they fly apart into the parts of their own kind.
 - **Tight platforming:** Variable hold-to-jump height, knife wall-climb with a short grip before the slide, shooting from the wall, ladder-top exit hop with one-way ladder tops, and one-way roof and tailgate colliders on the intro truck, which rams enemies and walls and falls when the ground below it breaks.
@@ -103,7 +103,7 @@ make extract-all     # dump the full Texture2D/AudioClip/TextAsset catalog into 
 make decompile       # decompile Assembly-CSharp.dll into assets/local/decompiled/ (ilspycmd)
 make verify-level    # byte-for-byte check of Level1a against the original TextAsset
 make compare         # pixel-compare our Level1a start frame against the live original via MCP
-make check           # cargo fmt --check + clippy -D warnings + 1358 unit/e2e tests
+make check           # cargo fmt --check + clippy -D warnings + 1369 unit/e2e tests
 make build           # release build
 make run             # build release and launch ./target/release/broforce-rs
 make demo            # build release and launch the platformer-core showcase
@@ -128,7 +128,7 @@ Beyond Broforce parity, the repository doubles as a battle-tested 2D action-plat
 - **Deterministic tile physics (`src/terrain.rs`, `src/player/movement.rs`):** Custom swept AABB collision without heavy physics-engine jitter — no tunneling through thin floors, one-way platforms, ladders, wall-drag/wall-climb, coyote time, jump buffering, and variable hold-to-jump arcs.
 - **Full environmental destructibility & juice (`src/doodads.rs`, `src/vfx.rs`):** 256-mask broken-backwall autotiling, bullet tunnel carving, domino bridge collapses, delayed overhead ceiling crumbles, crushing falling crates, slabs, and cages, spreading `FirePatch` flames, blast-swaying foliage, gore ballistics, hitstop, trauma screen shake, and a fullscreen WGSL shockwave distortion shader (`assets/shaders/distortion.wgsl`).
 - **Modular hero & mission architecture (`src/player/bros/`, `src/level.rs`, `src/triggers.rs`):** Levels, scripted triggers, camera, parallax, cutscenes, HUD, and audio are decoupled from any single map, while deep hero mechanics (pendulum whip, camera-guided rockets, sticky Mook dynamite, Matrix bullet-return orbs, 4-way air-dash) live in clean per-bro modules.
-- **Fast automated verification:** 1358 headless unit and e2e tests run in seconds alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
+- **Fast automated verification:** 1369 headless unit and e2e tests run in seconds alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
 
 ## Architecture
 

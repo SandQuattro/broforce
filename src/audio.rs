@@ -154,6 +154,8 @@ pub enum Sfx {
     DoorClose,
     DoorBreak,
     ScaffoldBreak,
+    SlabShake,
+    SlabHit,
     BushHit,
     BushDeath,
     SkullBreak,
@@ -506,6 +508,8 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::DoorOpen => bro_audio::WORLD_DOOR_OPEN,
         Sfx::DoorClose => bro_audio::WORLD_DOOR_CLOSE,
         Sfx::DoorBreak | Sfx::ScaffoldBreak => bro_audio::WORLD_DOOR_BREAK,
+        Sfx::SlabShake => bro_audio::WORLD_SLAB_SHAKE,
+        Sfx::SlabHit => bro_audio::WORLD_SLAB_HIT,
         Sfx::BushHit => bro_audio::WORLD_BUSH_HIT,
         Sfx::BushDeath => bro_audio::WORLD_BUSH_DEATH,
         Sfx::SkullBreak => bro_audio::WORLD_SKULL_BREAK,
@@ -680,7 +684,9 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::VillagerUpgradedShot
         | Sfx::DenizenUpgradedShot
         | Sfx::VillagerPromoted
-        | Sfx::GullFlap => 0.3,
+        | Sfx::GullFlap
+        | Sfx::SlabShake
+        | Sfx::SlabHit => 0.3,
         Sfx::HellDogDeath | Sfx::Cheer => 0.35,
         Sfx::DogAlert
         | Sfx::BomberLeap

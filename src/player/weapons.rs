@@ -146,9 +146,6 @@ pub fn update_bullets(
     mut grid: ResMut<TerrainGrid>,
     mut terrain_hp: Option<ResMut<TerrainHealth>>,
     mut dirty: Option<ResMut<crate::terrain::TerrainDirty>>,
-    mut bridges: Option<ResMut<crate::terrain::PendingBridgeCollapse>>,
-    mut collapses: Option<ResMut<crate::terrain::PendingBlockCollapse>>,
-    mut ricochet_rng: Local<u32>,
     _level: Option<Res<LevelData>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
@@ -250,8 +247,6 @@ pub fn update_bullets(
                 grid: &mut grid,
                 terrain_hp: terrain_hp.as_deref_mut(),
                 dirty: dirty.as_deref_mut(),
-                bridges: bridges.as_deref_mut(),
-                collapses: collapses.as_deref_mut(),
                 sfx: sfx.as_deref_mut(),
                 vfx: vfx.as_deref_mut(),
             };
@@ -371,8 +366,6 @@ pub fn update_bullets(
                 grid: &mut grid,
                 terrain_hp: terrain_hp.as_deref_mut(),
                 dirty: dirty.as_deref_mut(),
-                bridges: bridges.as_deref_mut(),
-                collapses: collapses.as_deref_mut(),
                 sfx: sfx.as_deref_mut(),
                 vfx: vfx.as_deref_mut(),
             };
@@ -403,8 +396,6 @@ pub fn update_bullets(
                 grid: &mut grid,
                 terrain_hp: terrain_hp.as_deref_mut(),
                 dirty: dirty.as_deref_mut(),
-                bridges: bridges.as_deref_mut(),
-                collapses: collapses.as_deref_mut(),
                 sfx: sfx.as_deref_mut(),
                 vfx: vfx.as_deref_mut(),
             };
@@ -695,20 +686,6 @@ pub fn update_bullets(
                                 if let Some(dirty) = dirty.as_deref_mut() {
                                     dirty.0 = true;
                                 }
-                                if let Some(pending) = bridges.as_deref_mut() {
-                                    crate::terrain::schedule_bridge_crumble(
-                                        &grid,
-                                        pending,
-                                        tx,
-                                        ty,
-                                        raw == 4,
-                                    );
-                                }
-                                if let Some(pending) = collapses.as_deref_mut() {
-                                    crate::terrain::schedule_collapse_above(
-                                        &grid, pending, tx, ty, raw, 0.55,
-                                    );
-                                }
                                 let wood = matches!(raw, 4 | 18);
                                 emit_sfx(
                                     &mut sfx,
@@ -740,78 +717,6 @@ pub fn update_bullets(
                                 );
                             }
                             CellDamageResult::None | CellDamageResult::IgnitedBarrel => {}
-                        }
-                        // Rare grazing ricochet / overlap-sphere nibble: angled
-                        // or deflected bullets occasionally bite a 1-HP chip off
-                        // the terrain cell directly above or below the impact,
-                        // producing organic jagged Broforce tunnels.
-                        *ricochet_rng = ricochet_rng
-                            .wrapping_mul(1_664_525)
-                            .wrapping_add(1_013_904_223 ^ (tx as u32) ^ ((ty as u32) << 8));
-                        let roll = ((*ricochet_rng >> 8) as f32) / ((1u32 << 24) as f32);
-                        let graze_chance = if bullet.vel.y.abs() > 28.0 {
-                            0.45
-                        } else {
-                            0.24
-                        };
-                        if roll < graze_chance {
-                            let go_up = if bullet.vel.y > 8.0 {
-                                true
-                            } else if bullet.vel.y < -8.0 {
-                                false
-                            } else {
-                                (*ricochet_rng & 1) == 0
-                            };
-                            let ny = if go_up {
-                                (ty + 1).min(grid.height.saturating_sub(1))
-                            } else {
-                                ty.saturating_sub(1)
-                            };
-                            if ny != ty
-                                && grid.raw(tx as i32, ny as i32) != 16
-                                && grid.raw(tx as i32, ny as i32) != 6
-                            {
-                                match damage_terrain_cell(&mut grid, hp, tx, ny, 1) {
-                                    CellDamageResult::Destroyed(nraw) => {
-                                        if let Some(dirty) = dirty.as_deref_mut() {
-                                            dirty.0 = true;
-                                        }
-                                        if let Some(pending) = bridges.as_deref_mut() {
-                                            crate::terrain::schedule_bridge_crumble(
-                                                &grid,
-                                                pending,
-                                                tx,
-                                                ny,
-                                                nraw == 4,
-                                            );
-                                        }
-                                        if let Some(pending) = collapses.as_deref_mut() {
-                                            crate::terrain::schedule_collapse_above(
-                                                &grid, pending, tx, ny, nraw, 0.45,
-                                            );
-                                        }
-                                        emit_vfx(
-                                            &mut vfx,
-                                            VfxEvent::TileChip {
-                                                pos: Vec2::new(tx as f32 * TILE, ny as f32 * TILE),
-                                                wood: matches!(nraw, 4 | 18),
-                                                count: 4,
-                                            },
-                                        );
-                                    }
-                                    CellDamageResult::Chipped(nraw) => {
-                                        emit_vfx(
-                                            &mut vfx,
-                                            VfxEvent::TileChip {
-                                                pos: Vec2::new(tx as f32 * TILE, ny as f32 * TILE),
-                                                wood: matches!(nraw, 4 | 18),
-                                                count: 2,
-                                            },
-                                        );
-                                    }
-                                    CellDamageResult::None | CellDamageResult::IgnitedBarrel => {}
-                                }
-                            }
                         }
                     }
                 }

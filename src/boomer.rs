@@ -10,7 +10,7 @@ use crate::acid::{Acid, is_in_play};
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{
     DoodadSprites, EnemyClock, Mook, MookExtra, MookKind, ThrownMook, Z_ENEMY_BULLET, feet_of,
-    frame_rect, spawn_mook_corpse, spawn_mook_with_vel, unit_in_reach,
+    frame_rect, show_debris, spawn_mook_corpse, spawn_mook_with_vel, unit_in_reach,
 };
 use crate::gore;
 use crate::hanging::{cell_of, chance, is_frozen};
@@ -24,8 +24,7 @@ use crate::player::{
 };
 use crate::slime::burst_drop;
 use crate::terrain::{
-    PendingBlockCollapse, PendingBridgeCollapse, TerrainDirty, TerrainGrid, TerrainHealth,
-    sweep_hit_solid_cell,
+    TerrainDirty, TerrainGrid, TerrainHealth, blast_ground, sweep_hit_solid_cell,
 };
 use crate::vfx::{VfxEvent, emit_vfx};
 
@@ -65,15 +64,16 @@ const SAFE_TIME: f32 = 0.2;
 /// `gibThreshold`.
 const BURSTS_BELOW: i32 = -25;
 const BLAST_DAMAGE: i32 = 9;
+const DIG_DAMAGE: i32 = 15;
 
 /// The numbers of a prefab.
 struct Burst {
     /// `warningTime`.
     swell_time: f32,
-    /// `MapController.DamageGround` with a range of 1.33 x `explosionRange`
-    /// reaches half as far from the nearest side of a block, which is this far
-    /// from its centre.
-    ground_radius: f32,
+    /// The range of `MapController.DamageGround`: 1.33 x `explosionRange`.
+    dig_range: f32,
+    /// How near the enemies must be.
+    enemy_radius: f32,
     /// `explosionRange` from his feet to the middle of the hero, without the
     /// half width of the hero.
     unit_radius: f32,
@@ -85,7 +85,8 @@ struct Burst {
 
 const BOOMER: Burst = Burst {
     swell_time: 1.2,
-    ground_radius: 40.0,
+    dig_range: 63.84,
+    enemy_radius: 40.0,
     unit_radius: 38.5,
     young: MookKind::UndeadBomber,
     leaps: &[
@@ -96,7 +97,8 @@ const BOOMER: Burst = Burst {
 };
 const SOUL_CATCHER: Burst = Burst {
     swell_time: 0.4,
-    ground_radius: 29.3,
+    dig_range: 42.56,
+    enemy_radius: 29.3,
     unit_radius: 24.5,
     young: MookKind::LostSoul,
     leaps: &[
@@ -513,8 +515,6 @@ pub fn fly_vomit(
     mut grid: ResMut<TerrainGrid>,
     mut terrain_hp: Option<ResMut<TerrainHealth>>,
     mut dirty: Option<ResMut<TerrainDirty>>,
-    mut bridges: Option<ResMut<PendingBridgeCollapse>>,
-    mut collapses: Option<ResMut<PendingBlockCollapse>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut drops: Query<(Entity, &mut Vomit, &mut Transform, &mut Sprite), Without<Player>>,
@@ -561,8 +561,6 @@ pub fn fly_vomit(
                 grid: &mut grid,
                 terrain_hp: terrain_hp.as_deref_mut(),
                 dirty: dirty.as_deref_mut(),
-                bridges: bridges.as_deref_mut(),
-                collapses: collapses.as_deref_mut(),
                 sfx: sfx.as_deref_mut(),
                 vfx: vfx.as_deref_mut(),
             };
@@ -596,6 +594,9 @@ pub fn burst_boomers(
     time: Res<Time>,
     clock: EnemyClock,
     sprites: Option<Res<DoodadSprites>>,
+    mut grid: ResMut<TerrainGrid>,
+    mut terrain_hp: Option<ResMut<TerrainHealth>>,
+    mut dirty: Option<ResMut<TerrainDirty>>,
     mut booms: Option<ResMut<Messages<Explosion>>>,
     mut enemy_booms: Option<ResMut<Messages<EnemyExplosion>>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
@@ -672,10 +673,18 @@ pub fn burst_boomers(
         if body.crushed {
             continue;
         }
+        let center = feet + Vec2::new(0.0, 8.0);
+        if let Some(hp) = terrain_hp.as_deref_mut() {
+            let destroyed = blast_ground(&mut grid, hp, center, burst.dig_range, DIG_DAMAGE);
+            show_debris(&destroyed, center, &mut sfx, &mut vfx);
+            if let Some(dirty) = dirty.as_deref_mut() {
+                dirty.0 |= !destroyed.is_empty();
+            }
+        }
         if let Some(booms) = booms.as_deref_mut() {
             booms.write(Explosion {
-                pos: feet + Vec2::new(0.0, 8.0),
-                radius: burst.ground_radius,
+                pos: center,
+                radius: burst.enemy_radius,
                 damage: BLAST_DAMAGE,
             });
         }

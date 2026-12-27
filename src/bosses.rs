@@ -29,7 +29,7 @@ use crate::player::{
     Bullet, EnemyExplosion, Explosion, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, StrikeBox,
     end_shot,
 };
-use crate::terrain::{TerrainDirty, TerrainGrid, carve_terrain_circle, move_and_collide};
+use crate::terrain::{TerrainDirty, TerrainGrid, TerrainHealth, blast_ground, move_and_collide};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 const Z_GADGET: f32 = Z_DOODAD + 0.35;
@@ -529,6 +529,7 @@ pub fn spawn_interactive_and_bosses(
 #[derive(SystemParam)]
 pub struct BossIo<'w> {
     pub grid: ResMut<'w, TerrainGrid>,
+    pub terrain_hp: Option<ResMut<'w, TerrainHealth>>,
     pub dirty: Option<ResMut<'w, TerrainDirty>>,
     pub booms: ResMut<'w, Messages<Explosion>>,
     pub enemy_booms: Option<ResMut<'w, Messages<EnemyExplosion>>>,
@@ -1388,8 +1389,9 @@ pub fn update_sandworm_and_mammoth_bosses(
                 w.carve_timer -= dt;
                 if w.carve_timer <= 0.0 {
                     w.carve_timer = 0.07;
-                    let carved = carve_terrain_circle(&mut io.grid, w.pos, 26.0);
-                    if carved.changed
+                    // `AlienSandWorm`: 10 points of `DamageGroundLocal`.
+                    if let Some(hp) = io.terrain_hp.as_deref_mut()
+                        && !blast_ground(&mut io.grid, hp, w.pos, 36.0, 10).is_empty()
                         && let Some(dirty) = io.dirty.as_deref_mut()
                     {
                         dirty.0 = true;

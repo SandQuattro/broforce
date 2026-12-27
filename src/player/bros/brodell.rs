@@ -42,7 +42,7 @@ use crate::doodads::FirePatch;
 use crate::input::PlayerInput;
 use crate::terrain::{
     CellDamageResult, TerrainGrid, collides_solid_centered, damage_terrain_cell,
-    schedule_bridge_crumble, schedule_collapse_above, sweep_hit_solid_cell,
+    sweep_hit_solid_cell,
 };
 use crate::vfx::{VfxEvent, VfxSprites, emit_vfx};
 
@@ -739,12 +739,6 @@ fn try_kick_terrain(grid: &mut TerrainGrid, fb: &mut PlayerFeedback, pos: Vec2, 
             CellDamageResult::Destroyed(raw) => {
                 if let Some(d) = fb.dirty.as_deref_mut() {
                     d.0 = true;
-                }
-                if let Some(pending) = fb.bridges.as_deref_mut() {
-                    schedule_bridge_crumble(grid, pending, tx, ty, raw == 4);
-                }
-                if let Some(pending) = fb.collapses.as_deref_mut() {
-                    schedule_collapse_above(grid, pending, tx, ty, raw, 0.55);
                 }
                 let wood = matches!(raw, 4 | 18);
                 emit_sfx(

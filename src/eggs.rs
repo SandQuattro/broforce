@@ -196,7 +196,7 @@ pub fn spawn_eggs(commands: &mut Commands, sprites: &DoodadSprites, grid: &Terra
                 cell: (x, y),
                 at,
                 turns,
-                hp: crate::terrain::initial_cell_hp(raw),
+                hp: grid.health_of(raw),
                 stood: grid.is_solid(x as i32, y as i32 - 1),
                 motion: Motion::Rest,
                 ear: Ear::Listens,

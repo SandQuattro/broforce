@@ -25,10 +25,7 @@ use crate::level::{LevelData, TriggerActionDef, TriggerDef, TriggerKind};
 use crate::menu::{GameScreen, is_playing};
 use crate::parallax::{ParallaxCamera, TILE, VIEW_HALF_WIDTH};
 use crate::player::{Explosion, Player, PlayerIntro, PlayerLife, PlayerLives, SPRITE_OFFSET_Y};
-use crate::terrain::{
-    PendingBlockCollapse, PendingBridgeCollapse, TerrainDirty, TerrainGrid, TerrainHealth,
-    damage_terrain_cell, schedule_bridge_crumble, schedule_collapse_above,
-};
+use crate::terrain::{TerrainDirty, TerrainGrid, TerrainHealth, damage_terrain_cell};
 use crate::trucks::{Z_TRUCK, spawn_truck};
 use crate::vfx::{VfxEvent, emit_vfx, next_unit};
 use crate::weather::Weather;
@@ -356,8 +353,6 @@ pub struct TriggerWorld<'w> {
     pub grid: ResMut<'w, TerrainGrid>,
     pub terrain_hp: ResMut<'w, TerrainHealth>,
     pub dirty: ResMut<'w, TerrainDirty>,
-    pub bridges: ResMut<'w, PendingBridgeCollapse>,
-    pub collapses: ResMut<'w, PendingBlockCollapse>,
     pub doodad_sprites: Option<Res<'w, DoodadSprites>>,
     pub extraction: Option<ResMut<'w, ExtractionState>>,
     pub booms: Option<ResMut<'w, Messages<Explosion>>>,
@@ -492,21 +487,6 @@ pub fn update_triggers(
                                     pos,
                                     stone: matches!(raw, 2 | 8 | 12 | 21),
                                 },
-                            );
-                            schedule_bridge_crumble(
-                                &world.grid,
-                                &mut world.bridges,
-                                ux,
-                                uy,
-                                raw == 4,
-                            );
-                            schedule_collapse_above(
-                                &world.grid,
-                                &mut world.collapses,
-                                ux,
-                                uy,
-                                raw,
-                                1.0,
                             );
                         }
                     }
@@ -897,8 +877,6 @@ mod tests {
         app.insert_resource(grid);
         app.insert_resource(hp);
         app.insert_resource(TerrainDirty::default());
-        app.insert_resource(PendingBridgeCollapse::default());
-        app.insert_resource(PendingBlockCollapse::default());
         app.insert_resource(TriggerRuntime::default());
         app.add_systems(
             Update,
@@ -1040,8 +1018,6 @@ mod tests {
             .insert_resource(level)
             .insert_resource(grid)
             .init_resource::<TerrainDirty>()
-            .init_resource::<PendingBridgeCollapse>()
-            .init_resource::<PendingBlockCollapse>()
             .init_resource::<TriggerRuntime>()
             .init_resource::<CutsceneQueue>()
             .init_resource::<CutsceneState>()

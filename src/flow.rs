@@ -146,8 +146,6 @@ pub struct RestartAssets<'w> {
     pub triggers: ResMut<'w, crate::triggers::TriggerRuntime>,
     pub grid: ResMut<'w, TerrainGrid>,
     pub terrain_hp: ResMut<'w, TerrainHealth>,
-    pub bridges: ResMut<'w, crate::terrain::PendingBridgeCollapse>,
-    pub collapses: ResMut<'w, crate::terrain::PendingBlockCollapse>,
     pub buffs: ResMut<'w, crate::player::ActiveSpecialBuffs>,
     pub hitstop: ResMut<'w, crate::vfx::HitStop>,
     pub bg: ResMut<'w, L1Background>,
@@ -280,8 +278,6 @@ pub fn restart_level(
     *state.parallax = ParallaxXOffset::default();
     *assets.grid = TerrainGrid::load(&assets.level);
     *assets.terrain_hp = TerrainHealth::from_grid(&assets.grid);
-    assets.bridges.0.clear();
-    assets.collapses.queue.clear();
     assets.buffs.clear_modes();
     assets.hitstop.timer = 0.0;
     state.dirty.0 = false;

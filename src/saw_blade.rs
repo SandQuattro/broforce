@@ -16,7 +16,7 @@ use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::bros::damage_single_cell;
 use crate::player::{EnemyExplosion, Player, PlayerFeedback};
 use crate::save::GameSettings;
-use crate::terrain::{TerrainGrid, initial_cell_hp};
+use crate::terrain::TerrainGrid;
 use crate::triggers::view_half;
 use crate::vfx::{Breakable, VfxEvent, emit_vfx};
 
@@ -369,7 +369,7 @@ pub fn run_saw_blades(
                     breaks |= saw.walls == 0
                         || near.iter().any(|&(col, row)| {
                             let raw = grid.raw(col, row);
-                            raw != 0 && initial_cell_hp(raw) == 0
+                            raw != 0 && grid.health_of(raw) == 0
                         });
                 }
             }

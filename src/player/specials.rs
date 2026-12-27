@@ -252,8 +252,9 @@ pub struct AcidExplosion {
     pub knock: (f32, f32),
     /// How near the heroes must be.
     pub heroes: f32,
-    /// Its middle for the ground, and how far it digs.
-    pub ground: (Vec2, f32),
+    /// Its middle for the ground, the range of `MapController.DamageGround`, and
+    /// the damage.
+    pub ground: (Vec2, f32, i32),
 }
 
 /// Handles 2nd-press triggers BEFORE `update_player` spends ammo:
@@ -2109,8 +2110,7 @@ pub fn update_barrel_explosions(
                     },
                     knock: (44.8, 200.0),
                     heroes: 32.0,
-                    // The eight blocks around.
-                    ground: (pos, 23.0),
+                    ground: (pos, 32.0, 12),
                 });
             }
             emit_vfx(&mut vfx, VfxEvent::Explosion { pos, radius: 32.0 });
@@ -2149,7 +2149,7 @@ pub fn update_barrel_explosions(
                     },
                     knock: (radius * 1.2, 200.0),
                     heroes: radius,
-                    ground: (pos, radius),
+                    ground: (pos, radius, 12),
                 });
             }
             let flash = VfxEvent::Explosion {

@@ -64,7 +64,7 @@ pub fn burst(
             },
             knock: (46.0, 500.0),
             heroes: if is_gibbed { 0.0 } else { 33.6 },
-            ground: (above(5.0), 17.0),
+            ground: (feet, 20.0, 15),
         });
     }
     commands.spawn(SlimeSpill::new(60.0, 15).at(above(8.0)));

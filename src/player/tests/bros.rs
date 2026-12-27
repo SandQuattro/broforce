@@ -826,8 +826,8 @@ fn bullets_erode_and_destroy_dirt_and_bridge_blocks() {
         back: vec![vec![0; 8]; 5],
         ..default()
     };
-    grid.cells[1][4] = 1; // dirt (HP = 4)
-    grid.cells[2][4] = 4; // bridge (HP = 3)
+    grid.cells[1][4] = 1; // dirt (HP = 5)
+    grid.cells[2][4] = 4; // bridge (HP = 5)
     let hp = TerrainHealth::from_grid(&grid);
     let mut app = App::new();
     app.add_message::<Explosion>();
@@ -865,15 +865,15 @@ fn bullets_erode_and_destroy_dirt_and_bridge_blocks() {
             app.update();
         }
     };
-    // 3 bullets chip dirt (HP 4 -> 1), 4th destroys it.
-    for _ in 0..3 {
+    // 4 bullets chip dirt (HP 5 -> 1), the 5th destroys it.
+    for _ in 0..4 {
         shoot(&mut app, 16.0);
     }
     assert_eq!(app.world().resource::<TerrainGrid>().raw(4, 1), 1);
     shoot(&mut app, 16.0);
     assert_eq!(app.world().resource::<TerrainGrid>().raw(4, 1), 0);
-    // 3 bullets destroy bridge (HP = 3).
-    for _ in 0..3 {
+    // 5 bullets destroy the bridge.
+    for _ in 0..5 {
         shoot(&mut app, 32.0);
     }
     assert_eq!(app.world().resource::<TerrainGrid>().raw(4, 2), 0);
@@ -1272,7 +1272,7 @@ fn e2e_real_level1a_chew_1tile_tunnel_through_cliff_and_walk_through() {
 
     // Hold Right + Fire: Rambro must chew a 1-tile tunnel through cols 23..=38
     // and walk all the way through to the checkpoint clearing at col 40+!
-    for i in 0..520 {
+    for i in 0..650 {
         step_app(
             &mut app,
             PlayerInput {
@@ -1382,7 +1382,7 @@ fn e2e_real_level1a_fortress_ladders_reach_satan_roof() {
 }
 
 #[test]
-fn shotgun_spread_and_bullet_grazing_chip_above_and_below() {
+fn a_shotgun_fires_a_fan_and_a_rifle_only_digs_where_it_hits() {
     let mut grid = TerrainGrid {
         width: 10,
         height: 8,
@@ -1400,7 +1400,6 @@ fn shotgun_spread_and_bullet_grazing_chip_above_and_below() {
     let mut app = app_with_grid(grid, Vec2::new(2.0 * TILE, 24.0));
     app.insert_resource(hp);
     app.insert_resource(crate::terrain::TerrainDirty::default());
-    app.insert_resource(crate::terrain::PendingBlockCollapse::default());
     app.add_message::<Explosion>();
     app.add_systems(
         Update,
@@ -1428,8 +1427,8 @@ fn shotgun_spread_and_bullet_grazing_chip_above_and_below() {
         "Brodell Walker fires a multi-pellet shotgun fan (got {pellets})"
     );
 
-    // 2. Sustained rifle fire (Rambro) into the wall chews chunks both on
-    // the aim row (row 2) AND grazes/crumbles adjacent rows (row 1 or row 3).
+    // 2. Rambro's rifle: the row above comes down with what he shot away, and
+    // the floor is whole.
     app.insert_resource(ActiveBroDef(bro_defs::BROS[0]));
     for _ in 0..90 {
         step_app(
@@ -1443,14 +1442,8 @@ fn shotgun_spread_and_bullet_grazing_chip_above_and_below() {
     let g = app.world().resource::<TerrainGrid>();
     let hp_res = app.world().resource::<TerrainHealth>();
     assert_eq!(g.raw(5, 2), 0, "aim row dirt at (5, 2) destroyed");
-    let neighbor_affected = g.raw(5, 3) == 0
-        || g.raw(5, 1) == 0
-        || hp_res.hp[3][5] < crate::terrain::initial_cell_hp(1)
-        || hp_res.hp[1][5] < crate::terrain::initial_cell_hp(1);
-    assert!(
-        neighbor_affected,
-        "sustained fire must also chip/crumble cells above or below the aim line"
-    );
+    assert_eq!(g.raw(5, 3), 0);
+    assert_eq!(hp_res.hp[1][5], g.health_of(1));
 }
 
 #[test]
@@ -1476,8 +1469,6 @@ fn indiana_whip_windup_wall_clip_and_terrain_chip() {
     app.insert_resource(ActiveSpecialBuffs::default());
     app.insert_resource(hp);
     app.insert_resource(crate::terrain::TerrainDirty::default());
-    app.insert_resource(crate::terrain::PendingBridgeCollapse::default());
-    app.insert_resource(crate::terrain::PendingBlockCollapse::default());
     app.insert_resource(CameraShake::default());
     app.add_message::<FlashStun>();
     app.add_message::<Sfx>();
@@ -4678,7 +4669,7 @@ fn rambro_three_stance_knife_melee_combo_dash_and_fire_cancel() {
         tf.translation.y = 8.0 + SPRITE_OFFSET_Y;
     }
 
-    // Place a 4-HP dirt block at col 4, row 1 right in front of Rambro.
+    // Place a 5-HP dirt block at col 4, row 1 right in front of Rambro.
     {
         let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
         grid.cells[1][4] = 1;
@@ -4702,7 +4693,7 @@ fn rambro_three_stance_knife_melee_combo_dash_and_fire_cancel() {
         "standing knife uses cols 25..=31 (got x={})",
         stand_rect.min.x
     );
-    // Queue follow-up on frame <= 3 and let both slashes strike the 4-HP dirt block (2 + 2 = broken!).
+    // Queue follow-up on frame <= 3 and let both slashes strike the dirt block.
     for i in 0..42 {
         step_app(
             &mut app,
@@ -4713,9 +4704,9 @@ fn rambro_three_stance_knife_melee_combo_dash_and_fire_cancel() {
         );
     }
     assert_eq!(
-        app.world().resource::<TerrainGrid>().cells[1][4],
-        0,
-        "two chained 2-dmg BroBase.TryMeleeTerrain knife slashes break a 4-HP dirt block"
+        app.world().resource::<crate::terrain::TerrainHealth>().hp[1][4],
+        1,
+        "two chained 2-dmg BroBase.TryMeleeTerrain knife slashes"
     );
 
     // 2) Dashing knife (grounded + move_x): row 5 cols 17..=23 + forward lunge + Fire cancels melee!

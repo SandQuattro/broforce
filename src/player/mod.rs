@@ -1197,8 +1197,6 @@ pub struct PlayerFeedback<'w> {
     pub missile_hits: Option<ResMut<'w, Messages<MissileHit>>>,
     pub terrain_hp: Option<ResMut<'w, TerrainHealth>>,
     pub dirty: Option<ResMut<'w, crate::terrain::TerrainDirty>>,
-    pub bridges: Option<ResMut<'w, crate::terrain::PendingBridgeCollapse>>,
-    pub collapses: Option<ResMut<'w, crate::terrain::PendingBlockCollapse>>,
     pub platforms: Option<Res<'w, OneWayPlatforms>>,
     pub shake: Option<ResMut<'w, crate::vfx::CameraShake>>,
     pub strikes: Option<ResMut<'w, StrikeHits>>,
