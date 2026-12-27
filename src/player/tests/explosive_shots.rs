@@ -132,9 +132,10 @@ fn range(name: &str) -> (App, Entity) {
             update_land_mines,
             update_vehicles_and_bosses,
             update_tanks_and_ziplines,
-            update_elevators_and_turrets,
+            update_walls_of_guns,
             update_pilotable_mechs,
-            update_sandworm_and_mammoth_bosses,
+            update_sandworm,
+            update_mammoth_tank,
             update_final_bosses,
         )
             .chain()

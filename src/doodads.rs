@@ -1351,7 +1351,7 @@ pub fn spawn_doodads(
             4 => spawn_pure_evil(commands, sprites, pos, ground_top_at(grid, pos)),
             5 => {
                 // Variations 6 & 22 (`MookArmouredGuy` / `mechBrown`) spawn as
-                // pilotable `MookMech` entities in `src/bosses.rs`.
+                // pilotable `MookMech` entities in `src/bosses/mech.rs`.
                 if d.variation == 6 || d.variation == 22 {
                     continue;
                 }

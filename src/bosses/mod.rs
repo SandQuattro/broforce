@@ -1,0 +1,261 @@
+//! The machines that a level places and three of its bosses, one file for each.
+
+mod elevators;
+mod mammoth;
+mod mech;
+mod sandworm;
+mod wall_of_guns;
+
+use std::path::Path;
+
+use bevy::ecs::query::QueryFilter;
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::*;
+use bevy::text::FontSize;
+
+pub use elevators::update_elevators;
+pub use mammoth::{MammothTankBoss, update_mammoth_tank};
+pub use mech::{MechState, MookMech, PilotedMech, update_pilotable_mechs};
+pub use sandworm::{AlienSandwormBoss, SandwormPhase, update_sandworm};
+pub use wall_of_guns::{WallOfGunsTurret, update_walls_of_guns};
+
+use crate::assets::{HudSprites, read_rgba_file, rgba_to_image};
+use crate::audio::Sfx;
+use crate::doodads::{DoodadSprites, Z_DOODAD, Z_ENEMY};
+use crate::enemies::{BossHpBarFill, BossHpBarRoot};
+use crate::extraction::ExtractionState;
+use crate::level::LevelData;
+use crate::parallax::TILE;
+use crate::player::{EnemyExplosion, Explosion};
+use crate::terrain::{TerrainDirty, TerrainGrid, TerrainHealth};
+use crate::vfx::VfxEvent;
+use mech::Z_MECH;
+
+const Z_GADGET: f32 = Z_DOODAD + 0.35;
+const Z_BOSS_BIG: f32 = Z_ENEMY + 4.5;
+const GRAVITY: f32 = 1100.0;
+
+#[derive(Resource, Clone, Default)]
+pub struct InteractiveSprites {
+    pub mook_armoured: Handle<Image>,
+    pub city_elevator: Handle<Image>,
+    pub giant_elevator: Handle<Image>,
+    pub elevator_wires: Handle<Image>,
+    pub wall_of_guns: Handle<Image>,
+    pub wall_of_guns_destroyed: Handle<Image>,
+    pub sandworm_body: Handle<Image>,
+    pub mammoth_tank: Handle<Image>,
+}
+
+impl InteractiveSprites {
+    pub fn load(root: &Path, images: &mut Assets<Image>) -> Self {
+        let opt = |rel: &str, images: &mut Assets<Image>| -> Handle<Image> {
+            match read_rgba_file(&root.join(rel)) {
+                Ok((w, h, px)) => images.add(rgba_to_image(w, h, px, false)),
+                Err(_) => images.add(rgba_to_image(2, 2, [180, 140, 100, 255].repeat(4), false)),
+            }
+        };
+        Self {
+            mook_armoured: opt("biomes/interactive/mook_armoured.rgba", images),
+            city_elevator: opt("biomes/interactive/city_elevator.rgba", images),
+            giant_elevator: opt("biomes/interactive/giant_elevator.rgba", images),
+            elevator_wires: opt("biomes/interactive/elevator_wires.rgba", images),
+            wall_of_guns: opt("biomes/interactive/wall_of_guns.rgba", images),
+            wall_of_guns_destroyed: opt("biomes/interactive/wall_of_guns_destroyed.rgba", images),
+            sandworm_body: opt("biomes/interactive/sandworm_body.rgba", images),
+            mammoth_tank: opt("biomes/interactive/mammoth_tank.rgba", images),
+        }
+    }
+}
+
+fn ground_top_at(grid: &TerrainGrid, pos: Vec2) -> f32 {
+    let tx = ((pos.x + TILE * 0.5) / TILE).floor() as i32;
+    let mut ty = ((pos.y + TILE * 0.5) / TILE).floor() as i32;
+    while ty >= 0 {
+        if grid.is_solid(tx, ty) {
+            return ty as f32 * TILE + TILE * 0.5;
+        }
+        ty -= 1;
+    }
+    pos.y
+}
+
+fn spawn_named_boss_bar(
+    commands: &mut Commands,
+    cam: Entity,
+    hud: Option<&HudSprites>,
+    title: &str,
+) {
+    let Some(hud) = hud else {
+        return;
+    };
+    let bar_w = 188.0;
+    let bar_h = 8.0;
+    commands.entity(cam).with_children(|p| {
+        p.spawn((
+            Transform::from_xyz(0.0, 114.0, 520.0),
+            Visibility::Inherited,
+            BossHpBarRoot,
+        ))
+        .with_children(|b| {
+            b.spawn((
+                Sprite {
+                    image: hud.white.clone(),
+                    color: Color::srgba(0.05, 0.05, 0.06, 0.92),
+                    custom_size: Some(Vec2::new(bar_w + 4.0, bar_h + 4.0)),
+                    ..default()
+                },
+                Transform::from_xyz(0.0, 0.0, 0.01),
+            ));
+            b.spawn((
+                Sprite {
+                    image: hud.white.clone(),
+                    color: Color::srgb(0.92, 0.14, 0.12),
+                    custom_size: Some(Vec2::new(bar_w, bar_h)),
+                    ..default()
+                },
+                Transform::from_xyz(0.0, 0.0, 0.02),
+                BossHpBarFill { full_w: bar_w },
+            ));
+            b.spawn((
+                Text2d::new(title),
+                TextFont {
+                    font_size: FontSize::Px(15.0),
+                    ..default()
+                },
+                TextColor(Color::srgb(1.0, 0.90, 0.25)),
+                Transform::from_xyz(0.0, 12.0, 0.03).with_scale(Vec3::splat(0.55)),
+            ));
+        });
+    });
+}
+
+fn fill_boss_bar(
+    bars: &mut Query<(&BossHpBarFill, &mut Sprite, &mut Transform), impl QueryFilter>,
+    ratio: f32,
+) {
+    for (fill, mut sp, mut tf) in bars {
+        let w = (fill.full_w * ratio).max(0.0);
+        sp.custom_size = Some(Vec2::new(w, 8.0));
+        tf.translation.x = -(fill.full_w - w) * 0.5;
+    }
+}
+
+/// Elevators (`48`), walls of guns (`47`), mechs (`Mook` `6` and `22`), the
+/// sandworm (`44`), and the mammoth tank (`Miniboss` `0`).
+pub fn spawn_interactive_and_bosses(
+    commands: &mut Commands,
+    sprites: &InteractiveSprites,
+    grid: &TerrainGrid,
+    level: &LevelData,
+) {
+    let mut seq = 0u32;
+    let next_z = |base: f32, s: &mut u32| -> f32 {
+        let z = base + (*s as f32) * 0.005;
+        *s += 1;
+        z
+    };
+
+    for d in &level.doodads {
+        let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
+        match d.dtype {
+            // `Elevator`: `0` = CityElevator (`64×92`), `1` = GiantElevator (`160×96`).
+            48 => {
+                let z = next_z(Z_GADGET, &mut seq);
+                elevators::spawn(commands, sprites, grid, (d.x, d.y), d.variation == 1, z);
+            }
+            47 => {
+                let z = next_z(Z_GADGET + 0.2, &mut seq);
+                wall_of_guns::spawn(commands, sprites, pos, z);
+            }
+            5 if d.variation == 6 || d.variation == 22 => {
+                let z = next_z(Z_MECH, &mut seq);
+                mech::spawn(commands, sprites, grid, pos, z);
+            }
+            44 => {
+                let z = next_z(Z_BOSS_BIG, &mut seq);
+                sandworm::spawn(commands, sprites, grid, pos, z);
+            }
+            9 if d.variation == 0 => {
+                let z = next_z(Z_BOSS_BIG, &mut seq);
+                mammoth::spawn(commands, sprites, grid, pos, z);
+            }
+            _ => {}
+        }
+    }
+}
+
+#[derive(SystemParam)]
+pub struct BossIo<'w> {
+    pub grid: ResMut<'w, TerrainGrid>,
+    pub terrain_hp: Option<ResMut<'w, TerrainHealth>>,
+    pub dirty: Option<ResMut<'w, TerrainDirty>>,
+    pub booms: ResMut<'w, Messages<Explosion>>,
+    pub enemy_booms: Option<ResMut<'w, Messages<EnemyExplosion>>>,
+    pub sfx: Option<ResMut<'w, Messages<Sfx>>>,
+    pub vfx: Option<ResMut<'w, Messages<VfxEvent>>>,
+}
+
+#[derive(SystemParam)]
+pub struct BossFightRes<'w> {
+    pub cutscene: Option<Res<'w, crate::cutscene::CutsceneState>>,
+    pub fail: Option<Res<'w, crate::flow::MissionFail>>,
+    pub hitstop: Option<Res<'w, crate::vfx::HitStop>>,
+    pub buffs: Option<Res<'w, crate::player::ActiveSpecialBuffs>>,
+    pub hud: Option<Res<'w, HudSprites>>,
+    pub doodad_sprites: Option<Res<'w, DoodadSprites>>,
+    pub piloted: Option<Res<'w, PilotedMech>>,
+    pub extraction: Option<ResMut<'w, ExtractionState>>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::player::{Action, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y};
+
+    pub fn flat_grid() -> TerrainGrid {
+        let mut grid = TerrainGrid {
+            width: 30,
+            height: 20,
+            cells: vec![vec![0; 30]; 20],
+            back: vec![vec![0; 30]; 20],
+            ..Default::default()
+        };
+        grid.cells[2].fill(1);
+        grid
+    }
+
+    pub fn test_player(feet: Vec2) -> (Transform, Visibility, PlayerIntro, PlayerLife, Player) {
+        (
+            Transform::from_xyz(feet.x, feet.y + SPRITE_OFFSET_Y, 0.0),
+            Visibility::Inherited,
+            PlayerIntro { pending: false },
+            PlayerLife::default(),
+            Player {
+                spawn: feet,
+                vel: Vec2::ZERO,
+                facing: 1.0,
+                grounded: true,
+                ducking: false,
+                on_ladder: false,
+                wall_dir: 0,
+                action: Action::Idle,
+                frame: 0,
+                frame_counter: 0.0,
+                frame_rate: 0.0667,
+                coyote: 0.0,
+                jump_buffer: 0.0,
+                jump_hold: 0.0,
+                fire_counter: 0.0,
+                was_fire: false,
+                gun_frame: 0,
+                gun_counter: 0.0,
+                knife_hand: 0,
+                last_knife_stab_y: 0.0,
+                special_ammo: 6,
+                using_special: false,
+                special_thrown: false,
+            },
+        )
+    }
+}

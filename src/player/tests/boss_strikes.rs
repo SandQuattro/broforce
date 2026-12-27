@@ -21,9 +21,10 @@ pub(super) fn arena(name: &str) -> (App, Entity) {
     )
         .chain();
     let late = (
-        update_elevators_and_turrets,
+        update_walls_of_guns,
         update_pilotable_mechs,
-        update_sandworm_and_mammoth_bosses,
+        update_sandworm,
+        update_mammoth_tank,
         update_final_bosses,
     )
         .chain();

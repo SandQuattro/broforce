@@ -1,0 +1,464 @@
+//! `AlienGiantSandWorm`: a worm that leaps out of the ground.
+
+use std::collections::VecDeque;
+
+use bevy::prelude::*;
+
+use super::{
+    BossFightRes, BossIo, InteractiveSprites, fill_boss_bar, ground_top_at, spawn_named_boss_bar,
+};
+use crate::audio::{Sfx, emit_sfx};
+use crate::boss_strikes::Bulk;
+use crate::enemies::{BossHpBarFill, BossHpBarRoot};
+use crate::extraction::ExtractionPhase;
+use crate::parallax::ParallaxCamera;
+use crate::player::{
+    Bullet, EnemyExplosion, Explosion, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y, StrikeBox,
+    end_shot,
+};
+use crate::terrain::{TerrainGrid, blast_ground};
+use crate::vfx::{VfxEvent, emit_vfx};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SandwormPhase {
+    Burrowing,
+    Leaping,
+    Dying,
+}
+
+/// `AlienGiantSandWorm` (`DoodadType::AlienGiantSandWorm = 44`): giant
+/// burrowing segmented worm boss that erupts from underground carving tunnels,
+/// arcs overhead, and explodes segment-by-segment on death!
+#[derive(Component, Debug, Clone)]
+pub struct AlienSandwormBoss {
+    pub hp: i32,
+    pub max_hp: i32,
+    pub phase: SandwormPhase,
+    pub pos: Vec2,
+    pub vel: Vec2,
+    pub anchor_y: f32,
+    pub timer: f32,
+    pub anim_timer: f32,
+    pub carve_timer: f32,
+    pub trail: VecDeque<Vec2>,
+    pub segments: Vec<Entity>,
+    pub hp_bar_spawned: bool,
+    pub death_blasts: u8,
+}
+
+#[derive(Component)]
+pub struct SandwormSegment {
+    pub index: usize,
+}
+
+pub(super) fn spawn(
+    commands: &mut Commands,
+    sprites: &InteractiveSprites,
+    grid: &TerrainGrid,
+    pos: Vec2,
+    z_head: f32,
+) {
+    let anchor_y = ground_top_at(grid, pos);
+    let start = Vec2::new(pos.x, anchor_y - 44.0);
+    let mut segments = Vec::with_capacity(8);
+    for i in 0..8 {
+        let is_tail = i == 7;
+        let (rect, sz) = if is_tail {
+            (Rect::new(0.0, 232.0, 104.0, 318.0), Vec2::new(42.0, 36.0))
+        } else {
+            let s = 1.0 - (i as f32) * 0.035;
+            (Rect::new(12.0, 134.0, 82.0, 206.0), Vec2::splat(38.0 * s))
+        };
+        let seg_ent = commands
+            .spawn((
+                Sprite {
+                    image: sprites.sandworm_body.clone(),
+                    rect: Some(rect),
+                    custom_size: Some(sz),
+                    ..default()
+                },
+                Transform::from_xyz(
+                    start.x,
+                    start.y - (i as f32 + 1.0) * 18.0,
+                    z_head - 0.05 - (i as f32) * 0.004,
+                ),
+                SandwormSegment { index: i },
+            ))
+            .id();
+        segments.push(seg_ent);
+    }
+    let mut trail = VecDeque::with_capacity(128);
+    for i in 0..48 {
+        trail.push_back(Vec2::new(start.x, start.y - (i as f32) * 4.0));
+    }
+    commands.spawn((
+        Sprite {
+            image: sprites.sandworm_body.clone(),
+            rect: Some(Rect::new(0.0, 0.0, 144.0, 128.0)),
+            custom_size: Some(Vec2::new(62.0, 56.0)),
+            ..default()
+        },
+        Transform::from_xyz(start.x, start.y, z_head),
+        AlienSandwormBoss {
+            hp: 180,
+            max_hp: 180,
+            phase: SandwormPhase::Burrowing,
+            pos: start,
+            vel: Vec2::new(0.0, 180.0),
+            anchor_y,
+            timer: 0.75,
+            anim_timer: 0.0,
+            carve_timer: 0.0,
+            trail,
+            segments,
+            hp_bar_spawned: false,
+            death_blasts: 10,
+        },
+    ));
+}
+
+/// Its fight, its health bar, and the helicopter that comes after its death.
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+pub fn update_sandworm(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut res: BossFightRes,
+    mut io: BossIo,
+    mut boom_cursor: Local<bevy::ecs::message::MessageCursor<Explosion>>,
+    cam_q: Query<Entity, With<ParallaxCamera>>,
+    mut player_q: Query<
+        (&Transform, Option<&PlayerIntro>, Option<&mut PlayerLife>),
+        (
+            With<Player>,
+            Without<AlienSandwormBoss>,
+            Without<SandwormSegment>,
+            Without<Bullet>,
+            Without<BossHpBarFill>,
+        ),
+    >,
+    mut bullets: Query<
+        (Entity, &mut Bullet, &Transform),
+        (
+            Without<StrikeBox>,
+            Without<AlienSandwormBoss>,
+            Without<SandwormSegment>,
+            Without<BossHpBarFill>,
+        ),
+    >,
+    mut worms: Query<
+        (Entity, &mut AlienSandwormBoss, &mut Transform, &mut Sprite),
+        (Without<SandwormSegment>, Without<BossHpBarFill>),
+    >,
+    mut worm_segs: Query<(&SandwormSegment, &mut Transform), Without<BossHpBarFill>>,
+    mut bar_fill: Query<(&BossHpBarFill, &mut Sprite, &mut Transform)>,
+    bar_root: Query<Entity, With<BossHpBarRoot>>,
+) {
+    if res.cutscene.as_deref().is_some_and(|c| c.active)
+        || res.fail.as_deref().is_some_and(|f| f.active)
+        || res.hitstop.as_deref().is_some_and(|h| h.active())
+    {
+        return;
+    }
+    let dt = time.delta_secs().clamp(0.0, 0.0334);
+    let blasts: Vec<Explosion> = boom_cursor.read(&io.booms).copied().collect();
+    let in_mech = res.piloted.as_deref().and_then(|p| p.entity).is_some();
+    let hero_invuln = in_mech || res.buffs.as_deref().is_some_and(|b| b.is_invulnerable());
+    let hero_feet = player_q
+        .single()
+        .ok()
+        .filter(|(_, intro, life)| {
+            !intro.is_some_and(|i| i.pending) && !life.as_deref().is_some_and(|l| l.dead)
+        })
+        .map(|(tf, _, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y));
+    let mut kill_hero = false;
+
+    for (be, mut b, btf) in &mut bullets {
+        let bp = btf.translation.truncate();
+        let dmg = b.def.damage.max(1);
+        let mut hit = false;
+        for (_, mut w, wtf, _) in &mut worms {
+            if w.is_hit(&wtf, bp) {
+                w.hurt(dmg);
+                hit = true;
+                emit_vfx(
+                    &mut io.vfx,
+                    VfxEvent::BloodDrop {
+                        pos: bp,
+                        vel: Vec2::new(0.0, 60.0),
+                    },
+                );
+                break;
+            }
+        }
+        if hit {
+            b.pierce_left -= 1;
+            if b.pierce_left <= 0 {
+                end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &b.def, bp);
+            }
+        }
+    }
+
+    for blast in &blasts {
+        for (_, mut w, wtf, _) in &mut worms {
+            if w.phase != SandwormPhase::Dying
+                && wtf.translation.truncate().distance(blast.pos) <= blast.radius + 36.0
+            {
+                w.hp = (w.hp - blast.damage.max(14)).max(0);
+            }
+        }
+    }
+
+    let mut active_boss_ratio: Option<f32> = None;
+
+    for (we, mut w, mut wtf, mut wsp) in &mut worms {
+        if !w.hp_bar_spawned
+            && let Some(hf) = hero_feet
+            && (hf.x - w.pos.x).abs() <= 260.0
+            && let Ok(cam) = cam_q.single()
+        {
+            w.hp_bar_spawned = true;
+            spawn_named_boss_bar(&mut commands, cam, res.hud.as_deref(), "ALIEN SANDWORM");
+        }
+        if w.hp <= 0 && w.phase != SandwormPhase::Dying {
+            w.phase = SandwormPhase::Dying;
+            w.timer = 0.0;
+        }
+        match w.phase {
+            SandwormPhase::Burrowing => {
+                w.timer -= dt;
+                if let Some(hf) = hero_feet {
+                    let target_x = hf.x
+                        + if (hf.x - w.pos.x).abs() < 40.0 {
+                            48.0
+                        } else {
+                            0.0
+                        };
+                    w.pos.x += (target_x - w.pos.x).clamp(-90.0 * dt, 90.0 * dt);
+                }
+                w.pos.y = w.anchor_y - 42.0;
+                if w.timer <= 0.0 {
+                    w.phase = SandwormPhase::Leaping;
+                    let dir = hero_feet
+                        .map(|hf| if hf.x >= w.pos.x { 1.0 } else { -1.0 })
+                        .unwrap_or(-1.0);
+                    w.vel = Vec2::new(dir * 125.0, 295.0);
+                    w.timer = 2.4;
+                    emit_sfx(&mut io.sfx, Sfx::Explosion);
+                    emit_vfx(
+                        &mut io.vfx,
+                        VfxEvent::CeilingDebris {
+                            pos: Vec2::new(w.pos.x, w.anchor_y),
+                            stone: false,
+                        },
+                    );
+                }
+            }
+            SandwormPhase::Leaping => {
+                w.vel.y -= 390.0 * dt;
+                let step = w.vel * dt;
+                w.pos += step;
+                w.carve_timer -= dt;
+                if w.carve_timer <= 0.0 {
+                    w.carve_timer = 0.07;
+                    // `AlienSandWorm`: 10 points of `DamageGroundLocal`.
+                    if let Some(hp) = io.terrain_hp.as_deref_mut()
+                        && !blast_ground(&mut io.grid, hp, w.pos, 36.0, 10).is_empty()
+                        && let Some(dirty) = io.dirty.as_deref_mut()
+                    {
+                        dirty.0 = true;
+                    }
+                }
+                if let Some(hf) = hero_feet
+                    && !hero_invuln
+                    && (hf + Vec2::new(0.0, 12.0)).distance(w.pos) <= 28.0
+                {
+                    kill_hero = true;
+                }
+                if w.vel.y < 0.0 && w.pos.y <= w.anchor_y - 46.0 {
+                    w.phase = SandwormPhase::Burrowing;
+                    w.timer = 1.15;
+                }
+            }
+            SandwormPhase::Dying => {
+                w.timer -= dt;
+                if w.timer <= 0.0 {
+                    w.timer = 0.10;
+                    if w.death_blasts > 0 {
+                        w.death_blasts -= 1;
+                        let idx = (w.death_blasts as usize).min(w.trail.len().saturating_sub(1));
+                        let bpos = w.trail.get(idx * 4).copied().unwrap_or(w.pos);
+                        emit_sfx(&mut io.sfx, Sfx::Explosion);
+                        emit_vfx(
+                            &mut io.vfx,
+                            VfxEvent::Explosion {
+                                pos: bpos,
+                                radius: 46.0,
+                            },
+                        );
+                    } else {
+                        for seg in w.segments.drain(..) {
+                            commands.entity(seg).try_despawn();
+                        }
+                        commands.entity(we).try_despawn();
+                        for r in &bar_root {
+                            commands.entity(r).try_despawn();
+                        }
+                        if let Some(ext) = res.extraction.as_deref_mut()
+                            && ext.phase == ExtractionPhase::Inactive
+                        {
+                            let ws = io.grid.world_size();
+                            ext.call(Vec2::new(w.pos.x, w.anchor_y), ws);
+                        }
+                        continue;
+                    }
+                }
+            }
+        }
+        // Record trail & follow trailing armored segments at 20 px spacing!
+        let cur_pos = w.pos;
+        if w.trail
+            .front()
+            .is_none_or(|&front| front.distance(cur_pos) >= 4.0)
+        {
+            w.trail.push_front(cur_pos);
+            while w.trail.len() > 96 {
+                w.trail.pop_back();
+            }
+        }
+        for &seg_e in &w.segments {
+            if let Ok((seg, mut stf)) = worm_segs.get_mut(seg_e) {
+                let sample_idx = ((seg.index + 1) * 5).min(w.trail.len().saturating_sub(1));
+                if let Some(&sp) = w.trail.get(sample_idx) {
+                    stf.translation.x = sp.x;
+                    stf.translation.y = sp.y;
+                    let ahead = w
+                        .trail
+                        .get(sample_idx.saturating_sub(2))
+                        .copied()
+                        .unwrap_or(w.pos);
+                    let dir = ahead - sp;
+                    if dir.length_squared() > 1.0 {
+                        stf.rotation = Quat::from_rotation_z(dir.y.atan2(dir.x));
+                    }
+                }
+            }
+        }
+        wtf.translation.x = w.pos.x;
+        wtf.translation.y = w.pos.y;
+        let angle = w.vel.y.atan2(w.vel.x);
+        wtf.rotation = Quat::from_rotation_z(angle);
+        w.anim_timer += dt;
+        let jaw_open = ((w.anim_timer / 0.14) as usize).is_multiple_of(2);
+        wsp.rect = Some(if jaw_open {
+            Rect::new(0.0, 0.0, 144.0, 128.0)
+        } else {
+            Rect::new(152.0, 0.0, 296.0, 128.0)
+        });
+        if w.hp_bar_spawned {
+            active_boss_ratio = Some((w.hp as f32 / w.max_hp.max(1) as f32).clamp(0.0, 1.0));
+        }
+    }
+
+    if let Some(ratio) = active_boss_ratio {
+        fill_boss_bar(&mut bar_fill, ratio);
+    }
+
+    if kill_hero
+        && let Ok((_, _, Some(mut life))) = player_q.single_mut()
+        && !life.dead
+    {
+        life.dead = true;
+        life.timer = 1.8;
+        life.hit_applied = false;
+        if let Some(eb) = io.enemy_booms.as_deref_mut() {
+            eb.write(EnemyExplosion {
+                pos: hero_feet.unwrap_or_default(),
+                radius: 20.0,
+                damage: 20,
+            });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::{flat_grid, test_player};
+    use super::*;
+    use crate::extraction::ExtractionState;
+    use crate::terrain::TerrainDirty;
+    use std::time::Duration;
+
+    #[test]
+    fn sandworm_boss_leaps_carves_terrain_and_triggers_extraction_on_death() {
+        let mut app = App::new();
+        app.add_message::<Explosion>();
+        app.insert_resource(Time::<()>::default());
+        app.insert_resource(flat_grid());
+        app.insert_resource(TerrainDirty(false));
+        app.insert_resource(ExtractionState::default());
+        app.add_systems(
+            Update,
+            (
+                |mut t: ResMut<Time>| t.advance_by(Duration::from_secs_f64(1.0 / 60.0)),
+                update_sandworm,
+            )
+                .chain(),
+        );
+        let worm = app
+            .world_mut()
+            .spawn((
+                Sprite::default(),
+                Transform::from_xyz(160.0, 0.0, 0.0),
+                AlienSandwormBoss {
+                    hp: 20,
+                    max_hp: 180,
+                    phase: SandwormPhase::Burrowing,
+                    pos: Vec2::new(160.0, 0.0),
+                    vel: Vec2::new(0.0, 200.0),
+                    anchor_y: 40.0,
+                    timer: 0.05,
+                    anim_timer: 0.0,
+                    carve_timer: 0.0,
+                    trail: VecDeque::new(),
+                    segments: vec![],
+                    hp_bar_spawned: false,
+                    death_blasts: 2,
+                },
+            ))
+            .id();
+        app.world_mut().spawn(test_player(Vec2::new(80.0, 40.0)));
+        for _ in 0..25 {
+            app.update();
+        }
+        assert_eq!(
+            app.world()
+                .entity(worm)
+                .get::<AlienSandwormBoss>()
+                .unwrap()
+                .phase,
+            SandwormPhase::Leaping
+        );
+        // Kill the Sandworm via explosion -> triggers extraction chopper!
+        let wpos = app
+            .world()
+            .entity(worm)
+            .get::<AlienSandwormBoss>()
+            .unwrap()
+            .pos;
+        app.world_mut()
+            .resource_mut::<Messages<Explosion>>()
+            .write(Explosion {
+                pos: wpos,
+                radius: 40.0,
+                damage: 50,
+            });
+        for _ in 0..40 {
+            app.update();
+        }
+        assert!(app.world().get_entity(worm).is_err());
+        assert_eq!(
+            app.world().resource::<ExtractionState>().phase,
+            ExtractionPhase::Approaching
+        );
+    }
+}
