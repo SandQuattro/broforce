@@ -102,6 +102,28 @@ fn a_shot_hive_shakes_falls_and_bursts() {
     assert_eq!(count::<Bee>(&mut app), 18);
 }
 
+/// Its `SoundHolder` has the sounds of the slabs.
+#[test]
+fn a_hive_groans_thuds_and_breaks() {
+    let mut app = apiary();
+    let sounds = |app: &mut App| -> Vec<Sfx> {
+        let mut sounds = app.world_mut().resource_mut::<Messages<Sfx>>();
+        sounds.drain().collect()
+    };
+    strike(&mut app, 2);
+    let mut heard = vec![];
+    for _ in 0..90 {
+        app.update();
+        heard.extend(sounds(&mut app));
+    }
+    let mut own: Vec<_> = heard
+        .into_iter()
+        .filter(|sound| matches!(sound, Sfx::SlabShake | Sfx::SlabHit | Sfx::BeehiveBurst))
+        .collect();
+    own.dedup();
+    assert_eq!(own, [Sfx::SlabShake, Sfx::SlabHit, Sfx::BeehiveBurst]);
+}
+
 /// `collapseHealthPoint`.
 #[test]
 fn a_mighty_blow_bursts_a_hive_at_once() {

@@ -366,3 +366,60 @@ fn a_slab_gives_way_to_who_lands_on_it() {
         assert_eq!(raw(&app, 3, 5) == SLAB, stays, "from {height} px");
     }
 }
+
+/// `BroBase.ConstrainToWalls`.
+#[test]
+fn a_slab_gives_way_to_who_holds_on_to_it() {
+    for (right, stays) in [(true, false), (false, true)] {
+        let mut app = with_hero(slab(), Vec2::new(34.0, 5.0 * TILE - 2.0));
+        run_for(&mut app, 0.2, hold(false, false, false, right));
+        run_for(&mut app, 1.0, PlayerInput::default());
+        assert_eq!(raw(&app, 3, 5) == SLAB, stays, "right: {right}");
+    }
+}
+
+/// `HitCeiling` counts only with a held button.
+#[test]
+fn a_slab_gives_way_to_a_jump_against_it() {
+    for (jump_held, stays) in [(true, false), (false, true)] {
+        let mut app = with_hero(slab(), Vec2::new(3.0 * TILE, 40.0));
+        let world = app.world_mut();
+        let mut heroes = world.query::<&mut Player>();
+        heroes.single_mut(world).unwrap().vel.y = 240.0;
+        let input = PlayerInput {
+            jump_held,
+            ..default()
+        };
+        run_for(&mut app, 0.7, input);
+        assert_eq!(raw(&app, 3, 5) == SLAB, stays, "jump: {jump_held}");
+    }
+}
+
+/// `Map.ConstrainToBlocks`.
+#[test]
+fn a_slab_gives_way_to_a_grenade() {
+    // From above, from the side, and past it.
+    for (at, vel, stays) in [
+        (Vec2::new(48.0, 110.0), Vec2::ZERO, false),
+        (Vec2::new(20.0, 85.0), Vec2::new(200.0, 60.0), false),
+        (Vec2::new(20.0, 85.0), Vec2::ZERO, true),
+    ] {
+        let mut app = with_hero(slab(), Vec2::new(16.0, 8.0));
+        app.add_message::<Explosion>().add_message::<FlashStun>();
+        app.add_systems(
+            Update,
+            update_grenades.before(crate::terrain::update_falling_slabs),
+        );
+        let grenade = crate::player::Grenade {
+            vel,
+            life: 2.0,
+            spin: 0.0,
+            def: crate::assets::bro_defs::BROS[0].special,
+            stuck: false,
+        };
+        let tf = Transform::from_translation(at.extend(0.0));
+        app.world_mut().spawn((grenade, tf, Sprite::default()));
+        run_for(&mut app, 1.2, PlayerInput::default());
+        assert_eq!(raw(&app, 3, 5) == SLAB, stays, "from {at} at {vel}");
+    }
+}

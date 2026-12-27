@@ -75,7 +75,7 @@ const SPECIAL_FRAME_RATE: f32 = 0.0334; // AnimateSpecial (new throwing frames)
 const MELEE_DURATION: f32 = 0.3333;
 const MELEE_COOLDOWN: f32 = 0.26;
 const MELEE_STRIKE_AT: f32 = 0.1333;
-const GRENADE_HALF: Vec2 = Vec2::new(4.0, 4.0);
+pub(crate) const GRENADE_HALF: Vec2 = Vec2::new(4.0, 4.0);
 const GRENADE_LIFE: f32 = 1.8;
 
 pub const Z_PLAYER: f32 = -90.0;

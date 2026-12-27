@@ -1,13 +1,15 @@
 //! Trucks with troopers (`MookTruck`, `MookTruckPolyAI`) and the alerted
 //! bombers of the `SpawnMooks` events.
 
+use super::hero_truck::{fill, is_alive, soldier};
 use super::*;
 use crate::doodads::{
     DoodadSprites, Mook, MookExtra, MookKind, ThrownMook, spawn_mook_entity, update_mooks,
 };
 use crate::enemies::update_vehicles_and_bosses;
 use crate::parallax::ParallaxCamera;
-use crate::trucks::{MookTruck, drive_trucks, spawn_truck};
+use crate::terrain::OneWayPlatforms;
+use crate::trucks::{MookTruck, drive_trucks, ride_trucks, spawn_truck};
 
 pub(super) const FLOOR: f32 = 8.0;
 /// The middle of a road of 60 cells.
@@ -37,9 +39,10 @@ pub(super) fn empty_road(hero: f32, camera: f32) -> App {
 /// The same with a truck at [`TRUCK`].
 fn road(hero: f32, camera: f32) -> (App, Entity) {
     let mut app = empty_road(hero, camera);
+    app.init_resource::<OneWayPlatforms>();
     app.add_systems(
         Update,
-        (update_vehicles_and_bosses, drive_trucks)
+        (update_vehicles_and_bosses, drive_trucks, ride_trucks)
             .chain()
             .before(update_bullets),
     );
@@ -221,4 +224,71 @@ fn the_vehicles_of_a_level_are_not_all_trucks() {
         };
         assert_eq!(found, expected, "variation {variation}");
     }
+}
+
+/// `BackCollider` is a platform, and `ShiftUnitWithParent` takes the hero along.
+#[test]
+fn the_hero_rides_on_the_roof_of_a_truck() {
+    let (mut app, truck) = road(TRUCK, 560.0);
+    let world = app.world_mut();
+    let mut heroes = world.query_filtered::<&mut Transform, With<Player>>();
+    heroes.single_mut(world).unwrap().translation.y = FLOOR + 60.0 + SPRITE_OFFSET_Y;
+    wait(&mut app, 0.38);
+    let (at, is_grounded, _) = player_state(&mut app);
+    assert!(is_grounded);
+    assert_eq!(at, Vec2::new(TRUCK, FLOOR + 44.5));
+    wait(&mut app, 1.0);
+    let x = feet(&app, truck).x;
+    assert!(x < TRUCK - 60.0, "{x}");
+    let (at, is_grounded, _) = player_state(&mut app);
+    assert!(is_grounded);
+    assert!((at.x - x).abs() < 2.0, "{at}, the truck at {x}");
+    // `GetGroundLayer`: one drops through it.
+    run_for(&mut app, 0.5, super::hold(false, true, false, false));
+    assert_eq!(player_state(&mut app).0.y, FLOOR);
+}
+
+/// A truck at 400 on six rows of earth, 3.6 s after the start.
+fn truck_on_earth() -> (App, Entity) {
+    let (mut app, truck) = road(48.0, 560.0);
+    fill(&mut app, 0..60, 0..6, 1);
+    let world = app.world_mut();
+    let mut bodies = world.query_filtered::<&mut Transform, Or<(With<Player>, With<MookTruck>)>>();
+    for mut tf in bodies.iter_mut(world) {
+        tf.translation.y += 80.0;
+    }
+    wait(&mut app, 3.6);
+    let at = feet(&app, truck);
+    assert!((at - Vec2::new(400.0, 88.0)).length() < 5.0, "{at}");
+    (app, truck)
+}
+
+fn hp(app: &App, truck: Entity) -> i32 {
+    app.world().get::<MookTruck>(truck).unwrap().hp
+}
+
+/// `CheckCrushGroundWhenStanding`, `delayDestroyTime`, and `Land`.
+#[test]
+fn a_truck_breaks_the_ground_below_its_other_half() {
+    let (mut app, truck) = truck_on_earth();
+    fill(&mut app, 24..26, 4..6, 0);
+    wait(&mut app, 0.35);
+    assert_eq!(feet(&app, truck).y, 88.0, "not in its first 4 s");
+    wait(&mut app, 0.3);
+    assert_eq!(feet(&app, truck).y, 88.0, "it shakes");
+    wait(&mut app, 2.0);
+    assert_eq!(feet(&app, truck).y, 56.0);
+    assert_eq!(hp(&app, truck), 15, "it comes down softly");
+}
+
+#[test]
+fn a_deep_fall_wrecks_a_truck_and_crushes_who_is_below() {
+    let (mut app, truck) = truck_on_earth();
+    fill(&mut app, 24..28, 2..6, 0);
+    let below = soldier(&mut app, Vec2::new(400.0, 24.0));
+    wait(&mut app, 0.75);
+    assert!(!is_alive(&app, below));
+    assert_eq!(hp(&app, truck), 5);
+    wait(&mut app, 0.5);
+    assert!(app.world().get::<MookTruck>(truck).unwrap().dead);
 }

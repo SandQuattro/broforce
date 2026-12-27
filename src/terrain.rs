@@ -21,6 +21,7 @@ use crate::decor::{TOWER, layer};
 use crate::eggs;
 use crate::level::{BiomeTheme, LevelData};
 use crate::parallax::{Looks, TILE};
+use crate::player::{GRENADE_HALF, Grenade, SPRITE_OFFSET_Y, TERRAIN_HALF};
 use crate::stains::{Edge, Side};
 use crate::vfx::next_unit;
 
@@ -74,6 +75,8 @@ const COLLAPSE_DELAY: f32 = 0.2;
 /// after `Disturb`, and after `StepOnBlock`.
 const SHAKE_TIME: f32 = 0.35;
 const STEP_SHAKE_TIME: f32 = SHAKE_TIME * 1.425;
+/// `waistHeight` and `toeHeight`: where a hero touches a wall.
+const GRIPS: [f32; 2] = [10.0, 4.0];
 
 /// A block that is gone and has yet to bring down the ones around it.
 #[derive(Debug, Clone, Copy)]
@@ -1521,6 +1524,20 @@ pub struct OneWayPlatform {
 #[derive(Resource, Default, Debug, Clone)]
 pub struct OneWayPlatforms(pub Vec<OneWayPlatform>);
 
+impl OneWayPlatforms {
+    /// Puts the platforms of something that moves in place of those that it had.
+    pub fn lay(
+        &mut self,
+        laid: &mut Vec<OneWayPlatform>,
+        platforms: impl IntoIterator<Item = OneWayPlatform>,
+    ) {
+        self.0.retain(|platform| !laid.contains(platform));
+        laid.clear();
+        laid.extend(platforms);
+        self.0.extend_from_slice(laid);
+    }
+}
+
 /// Resolves landing or stepping onto any [`OneWayPlatform`] during a movement
 /// step `prev_pos -> next_pos`. Returns the highest platform `top` that catches
 /// the feet, or `None` when `ignore` is true (e.g. holding Down) or rising.
@@ -2205,36 +2222,65 @@ pub fn cells_in_circle(grid: &TerrainGrid, center: Vec2, radius: f32) -> Vec<(us
         .collect()
 }
 
-/// `FallingBlock.StepOn`: a slab under whoever lands on it begins to shake.
+/// `FallingBlock.StepOn`: a slab begins to shake when somebody lands on it, when
+/// the hero holds on to it or jumps against it, and when a grenade touches it.
 pub fn update_falling_slabs(
     time: Res<Time>,
     mut grid: ResMut<TerrainGrid>,
+    input: Option<Res<crate::input::PlayerInput>>,
     heroes: Query<(&crate::player::Player, &Transform)>,
     mooks: Query<(
         &crate::doodads::Mook,
         &crate::doodads::MookExtra,
         &Transform,
     )>,
+    grenades: Query<(&Grenade, &Transform)>,
 ) {
+    let dt = time.delta_secs().clamp(0.0, 0.0334);
+    let mut touched = Vec::new();
+    let feet_of = |tf: &Transform, offset| tf.translation.truncate() - Vec2::new(0.0, offset);
+    let holds_up = input.is_some_and(|input| input.jump_held || input.move_y > 0.0);
+    for (hero, tf) in &heroes {
+        let feet = feet_of(tf, SPRITE_OFFSET_Y);
+        // `ConstrainToWalls`.
+        if hero.wall_dir != 0 {
+            let side = hero.wall_dir as f32 * (TERRAIN_HALF.x + 2.0);
+            for height in GRIPS {
+                touched.push(feet + Vec2::new(side, height));
+            }
+        }
+        // `HitCeiling`.
+        if hero.vel.y > 0.0 && holds_up {
+            touched.push(feet + Vec2::new(0.0, TERRAIN_HALF.y * 2.0 + hero.vel.y * dt + 1.0));
+        }
+    }
     let heroes = heroes
         .iter()
-        .map(|(hero, tf)| (hero.vel, tf, crate::player::SPRITE_OFFSET_Y));
+        .map(|(hero, tf)| (hero.vel, feet_of(tf, SPRITE_OFFSET_Y)));
     let mooks = mooks
         .iter()
-        .map(|(mook, ex, tf)| (mook.vel, tf, ex.kind.frame_dims().2));
-    let dt = time.delta_secs().clamp(0.0, 0.0334);
-    for (vel, tf, offset) in heroes.chain(mooks) {
+        .map(|(mook, ex, tf)| (mook.vel, feet_of(tf, ex.kind.frame_dims().2)));
+    for (vel, feet) in heroes.chain(mooks) {
         // `TestVanDammeAnim.Land`: only a fall counts.
-        if vel.y >= -50.0 {
-            continue;
+        let to = feet + Vec2::Y * vel.y * dt;
+        if vel.y < -50.0 && standing_on_solid(&grid, to, TERRAIN_HALF.x) {
+            touched.extend([0.0, 6.0, -6.0].map(|side| to + Vec2::new(side, -1.0)));
         }
-        let feet = tf.translation.truncate() - Vec2::new(0.0, offset);
-        let row = cell_at(feet.y + vel.y * dt - 1.0);
-        for side in [0.0, 6.0, -6.0] {
-            let col = cell_at(feet.x + side);
-            if grid.raw(col, row) == 12 {
-                grid.shake(col, row, STEP_SHAKE_TIME);
+    }
+    // `Map.ConstrainToBlocks`.
+    for (grenade, tf) in &grenades {
+        let at = tf.translation.truncate();
+        for way in [Vec2::X, Vec2::Y] {
+            let speed = grenade.vel.dot(way);
+            if speed != 0.0 {
+                touched.push(at + way * (speed * dt + speed.signum() * (GRENADE_HALF.x + 1.0)));
             }
+        }
+    }
+    for at in touched {
+        let (col, row) = (cell_at(at.x), cell_at(at.y));
+        if grid.raw(col, row) == 12 {
+            grid.shake(col, row, STEP_SHAKE_TIME);
         }
     }
 }

@@ -228,6 +228,7 @@ impl Beehive {
             return;
         }
         self.state = State::Shakes(time);
+        emit_sfx(&mut fb.sfx, Sfx::SlabShake);
         self.untie(commands, fb);
     }
 
@@ -394,6 +395,7 @@ pub fn run_beehives(
                     hive.pos.y = row as f32 * TILE + TILE;
                     if *speed < -BOUNCE_SPEED {
                         *speed *= -0.25;
+                        emit_sfx(&mut fb.sfx, Sfx::SlabHit);
                         if let Some(shake) = fb.shake.as_deref_mut() {
                             shake.add(0.2);
                         }

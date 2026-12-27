@@ -14,7 +14,7 @@ use crate::extraction::{ExtractionSprites, Z_HELI};
 use crate::hero_truck::{HeroTruck, spawn_hero_truck, truck_platforms};
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{Action, Player, PlayerBubble, PlayerIntro, SPRITE_OFFSET_Y};
-use crate::terrain::{OneWayPlatforms, TerrainGrid, Z_FOREGROUND_DOODADS};
+use crate::terrain::{OneWayPlatform, OneWayPlatforms, TerrainGrid, Z_FOREGROUND_DOODADS};
 use crate::vfx::{DistortionWaves, VfxEvent, emit_vfx, next_unit};
 
 const MAX_DT: f32 = 0.0334;
@@ -369,6 +369,7 @@ pub fn update_intro(
     mut commands: Commands,
     mut images: Option<ResMut<Assets<Image>>>,
     platforms: Option<ResMut<OneWayPlatforms>>,
+    mut laid: Local<Vec<OneWayPlatform>>,
     cutscene: Option<Res<crate::cutscene::CutsceneState>>,
     cam_q: Query<Entity, With<ParallaxCamera>>,
     mut swipes: Query<
@@ -408,7 +409,7 @@ pub fn update_intro(
             return;
         };
         if let Some(mut platforms) = platforms {
-            platforms.0 = truck_platforms(truck.feet).to_vec();
+            platforms.lay(&mut laid, truck_platforms(truck.feet));
         }
         spawn_fx = !std::mem::replace(&mut truck.fx_spawned, true);
         if !truck.is_driving && !std::mem::replace(&mut truck.has_released, true) {
