@@ -18,6 +18,7 @@ mod boss_strikes;
 mod bro_lee_dash;
 mod bros;
 mod ceiling_hang;
+mod checkpoints;
 mod corpse_cages;
 mod crates;
 mod cross;

@@ -210,6 +210,11 @@ pub fn initial_campaign_state() -> CampaignState {
     CampaignState { index: idx }
 }
 
+/// `Map.superCheckpointStartPos`: the cell of the tower where the mission starts
+/// again after a failure.
+#[derive(Resource, Default)]
+pub struct RestartPoint(pub Option<(i32, i32)>);
+
 pub fn load_mission_level(root: &Path, index: usize) -> LevelData {
     let mission = CAMPAIGN_MISSIONS[index % CAMPAIGN_MISSIONS.len()];
     let path = root.join(mission.file);
@@ -425,7 +430,7 @@ impl Doodad {
     }
 }
 
-#[derive(Debug, Clone, Resource)]
+#[derive(Debug, Clone, Default, Resource)]
 #[allow(dead_code)] // ASCII grids and backwall types are used by later terrain steps
 pub struct LevelData {
     pub width: usize,
@@ -440,9 +445,30 @@ pub struct LevelData {
     pub raw_back: Vec<Vec<u8>>,
     pub doodads: Vec<Doodad>,
     pub triggers: Vec<TriggerDef>,
+    /// `Map.superCheckpointStartPos`, and the first column that is there then.
+    pub start: Option<(i32, i32)>,
+    pub first_col: usize,
 }
 
 impl LevelData {
+    /// `Map.SetStartFromHorizontalSuperCheckPoint` and `Map.PlaceDoodad`.
+    pub fn start_from(&mut self, tower: (i32, i32)) {
+        const HELICOPTER: u8 = 2;
+        /// `DoodadType` of the pictures behind the level and of the ziplines.
+        const EVERYWHERE: [u16; 17] = [
+            15, 16, 17, 18, 41, 43, 60, 61, 62, 79, 80, 81, 83, 87, 91, 95, 96,
+        ];
+        let first = (tower.0 - 6).max(0);
+        self.first_col = first as usize;
+        self.start = Some(tower);
+        self.meta.spawn_mode = HELICOPTER;
+        for row in self.raw_terrain.iter_mut().chain(&mut self.raw_back) {
+            row[..first as usize].fill(0);
+        }
+        self.doodads
+            .retain(|d| d.x >= first || EVERYWHERE.contains(&d.dtype));
+    }
+
     pub fn biome_theme(&self) -> BiomeTheme {
         BiomeTheme::from_raw(self.meta.theme)
     }
@@ -460,6 +486,9 @@ impl LevelData {
     /// without ground there (e.g. `WM_Hell` `Swamp Zip`, whose plateau starts at
     /// column 19) starts at its first flat ledge.
     pub fn truck_start(&self) -> Vec2 {
+        if let Some((col, row)) = self.start {
+            return Vec2::new(col as f32, row as f32) * TILE;
+        }
         let surface_at = |col: usize| -> Option<usize> {
             let mut saw_air = false;
             for row in (0..self.height).rev() {
@@ -505,7 +534,7 @@ impl LevelData {
         let world_w = self.width as f32 * TILE;
         let world_h = self.height as f32 * TILE;
         let truck = self.truck_start();
-        let min_x = VIEW_HALF_WIDTH.min(world_w * 0.5);
+        let min_x = VIEW_HALF_WIDTH.min(world_w * 0.5) + self.first_col as f32 * TILE;
         let max_x = (world_w - VIEW_HALF_WIDTH).max(min_x);
         let cx = (truck.x + (VIEW_HALF_WIDTH - 80.0)).clamp(min_x, max_x);
         let min_y = 130.0_f32.min(world_h * 0.5);
@@ -861,6 +890,8 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
         raw_back,
         doodads,
         triggers,
+        start: None,
+        first_col: 0,
     })
 }
 

@@ -16,6 +16,7 @@ use crate::assets::terrain_compat::is_terrain_compatible;
 use crate::assets::terrain_mask::background_piece;
 use crate::assets::terrain_sets::{BackgroundSet, BloodStrip, ForegroundSet};
 use crate::assets::{L1Piece, L1TerrainSprites};
+use crate::decor::TOWER;
 use crate::eggs;
 use crate::level::LevelData;
 use crate::parallax::{Looks, TILE};
@@ -713,13 +714,16 @@ pub fn damage_terrain_cell(
 pub struct TerrainGrid {
     pub width: usize,
     pub height: usize,
+    /// There is nothing to the left of this column (`LevelData::start_from`).
+    pub first_col: usize,
     pub cells: Vec<Vec<u8>>,
     /// Raw background wall grid (`RAWBG`), same indexing as `cells`.
     pub back: Vec<Vec<u8>>,
     /// Cells marked `Block.replaceOnCollapse = true` (`GroundType.Steel`),
     /// matching `CheckPoint.Update`: the 3 ground blocks directly underneath
-    /// each checkpoint (`(x-1, y-1)`, `(x, y-1)`, `(x+1, y-1)`) turn into
-    /// indestructible `Steel` (`13`) when destroyed so flags never float in air.
+    /// each checkpoint (`(x-1, y-1)`, `(x, y-1)`, `(x+1, y-1)`), and the 5 ones
+    /// underneath a tower (`SuperCheckpoint.Start`), turn into indestructible
+    /// `Steel` (`13`) when destroyed so flags never float in air.
     pub steel_on_collapse: HashSet<(usize, usize)>,
     /// Indices into `LevelData::doodads` of the broken crates.
     pub collapsed_doodads: HashSet<usize>,
@@ -745,24 +749,29 @@ impl TerrainGrid {
     pub fn from_level(level: &LevelData) -> Self {
         let mut steel_on_collapse = HashSet::new();
         for d in &level.doodads {
-            if d.dtype == 3 || d.dtype == 43 {
-                let ty = d.y - 1;
-                if ty >= 0 && (ty as usize) < level.height {
-                    for dx in -1..=1 {
-                        let tx = d.x + dx;
-                        if tx >= 0 && (tx as usize) < level.width {
-                            let raw = level.raw_terrain[ty as usize][tx as usize];
-                            if raw != 0 && raw != 6 && raw != 13 && raw != 16 && raw != 17 {
-                                steel_on_collapse.insert((tx as usize, ty as usize));
-                            }
-                        }
-                    }
+            let reach = match d.dtype {
+                3 | 43 => 1,
+                TOWER => 2,
+                _ => continue,
+            };
+            let ty = d.y - 1;
+            if ty < 0 || ty as usize >= level.height {
+                continue;
+            }
+            for tx in d.x - reach..=d.x + reach {
+                if tx < 0 || tx as usize >= level.width {
+                    continue;
+                }
+                let raw = level.raw_terrain[ty as usize][tx as usize];
+                if !matches!(raw, 0 | 6 | 13 | 16 | 17) {
+                    steel_on_collapse.insert((tx as usize, ty as usize));
                 }
             }
         }
         let mut grid = Self {
             width: level.width,
             height: level.height,
+            first_col: level.first_col,
             cells: level.raw_terrain.clone(),
             back: level.raw_back.clone(),
             steel_on_collapse,
@@ -1274,6 +1283,10 @@ impl TerrainGrid {
             return WAS_EARTH_BG.contains(&bg);
         }
         WAS_EARTH_FG.contains(&self.raw(x, y))
+    }
+
+    pub fn left_edge(&self) -> f32 {
+        self.first_col as f32 * TILE
     }
 
     pub fn world_size(&self) -> Vec2 {
@@ -3204,6 +3217,7 @@ mod tests {
             raw_back: vec![vec![0u8; 8]; 5],
             doodads: vec![],
             triggers: vec![],
+            ..default()
         };
         let grid = TerrainGrid::from_level(&level);
         // A shot from x=3*16 toward barrel 2 at x=5*16 hits the wall at x=4*16 first.
@@ -3441,6 +3455,7 @@ mod tests {
                 variation: 0,
             }],
             triggers: vec![],
+            ..default()
         };
         let mut grid = TerrainGrid::from_level(&level);
         assert!(grid.steel_on_collapse.contains(&(3, 1)));

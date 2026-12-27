@@ -1686,12 +1686,10 @@ pub fn follow_camera(
                 raw
             }
         });
-    let max_x = (world.x - half_width).max(half_width);
+    let min_x = grid.left_edge() + half_width;
+    let max_x = (world.x - half_width).max(min_x);
     let max_y = (world.y - half_height).max(half_height);
-    let target = Vec2::new(
-        feet.x.clamp(half_width, max_x),
-        feet.y.clamp(half_height, max_y),
-    );
+    let target = Vec2::new(feet.x.clamp(min_x, max_x), feet.y.clamp(half_height, max_y));
     let dt = time.delta_secs().clamp(0.0, 0.0334);
     let prev_shake = shake
         .as_deref()
@@ -1712,7 +1710,7 @@ pub fn follow_camera(
     };
     let lock_x = triggers.as_deref().and_then(|tr| tr.view.lock_x);
     if let (Some(x), None, None) = (lock_x, scripted, boss) {
-        followed.x = x.clamp(half_width, max_x);
+        followed.x = x.clamp(min_x, max_x);
     }
     let next_base = way_back.map_or(*followed, |(from, done)| from.lerp(*followed, done));
     let next_shake = shake

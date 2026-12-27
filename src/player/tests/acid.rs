@@ -120,6 +120,7 @@ fn a_checkpoint_washes_the_acid_off() {
     app.world_mut().spawn(Checkpoint {
         cell: Vec2::new(x + 60.0, 16.0),
         is_final: false,
+        is_super: false,
         activated: false,
         rise: 0.0,
         anim_time: 0.0,

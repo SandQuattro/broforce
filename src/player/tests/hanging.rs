@@ -307,6 +307,7 @@ pub(super) fn furnish(app: &mut App, theme: u8, doodad: Doodad) {
         raw_back: grid.back.clone(),
         doodads: vec![doodad],
         triggers: vec![],
+        ..default()
     };
     let grid = TerrainGrid::from_level(&level);
     let art = L1TerrainSprites::load(&local_assets_dir(), &mut Assets::default());

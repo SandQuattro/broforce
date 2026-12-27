@@ -8,7 +8,7 @@ use bevy::prelude::*;
 
 use crate::assets::decor_prefabs::{
     BUSHES, Bits, Body, DecorDef, DecorPiece, EVIL, FENCES, Flip, INDOOR, OUTDOOR, SCAFFOLDS,
-    SCAFFOLDS_BEHIND, Scaffold, TREE_GULLS,
+    SCAFFOLDS_BEHIND, Scaffold, TOWER_LEDGES, TOWERS, TREE_GULLS,
 };
 use crate::assets::hanging_prefabs::Piece;
 use crate::audio::{Sfx, emit_sfx};
@@ -42,6 +42,8 @@ const BESIDE: f32 = 0.5;
 const RANDOM_BEHIND: usize = 3;
 /// `DoodadType.Tree`.
 const TREE: u16 = 14;
+/// `DoodadType.HorizontalCheckPoint`.
+pub const TOWER: u16 = 33;
 /// Of the seagulls in the trees.
 const GULL_DEPTH: f32 = 42.5;
 /// A block that falls apart whatever its health is.
@@ -66,6 +68,10 @@ pub struct Decor {
     falls: Option<f32>,
     clock: f32,
 }
+
+/// Something of a level that one can stand on and that never moves.
+#[derive(Component)]
+pub struct Ledge(OneWayPlatform);
 
 /// `DoodadPiece`.
 #[derive(Component)]
@@ -121,7 +127,7 @@ pub fn sheets() -> BTreeSet<&'static str> {
         SCAFFOLDS_BEHIND,
         EVIL,
     ];
-    let all = lists.into_iter().flatten().flat_map(|def| {
+    let all = lists.into_iter().chain(TOWERS).flatten().flat_map(|def| {
         let tough = def.toughness.iter();
         let worn = tough.flat_map(|tough| tough.damaged.into_iter().chain(tough.skeleton));
         let pieces = def.pieces.iter().map(|piece| piece.sheet);
@@ -191,6 +197,54 @@ pub fn perch_gulls(
     }
 }
 
+/// The towers of the super checkpoints without their flags.
+pub fn raise_towers(
+    commands: &mut Commands,
+    sprites: &DoodadSprites,
+    theme: BiomeTheme,
+    doodads: &[Doodad],
+) {
+    let parts = match theme {
+        BiomeTheme::City => TOWERS[1],
+        BiomeTheme::BurningJungle => TOWERS[2],
+        _ => TOWERS[0],
+    };
+    for d in doodads.iter().filter(|d| d.dtype == TOWER) {
+        let cell = (d.x, d.y);
+        let middle = center(cell);
+        for (i, def) in parts.iter().enumerate() {
+            let (rect, at) = picture(&def.cell, false);
+            let sprite = Sprite {
+                image: sprites.decor(def.sheet),
+                rect: Some(rect),
+                ..default()
+            };
+            let z = layer(def.depth) + i as f32 * 5e-5;
+            let at = Transform::from_translation((middle + at).extend(z));
+            commands.spawn((Decor::new(def, cell), sprite, at));
+        }
+        for &[left, right, top] in TOWER_LEDGES {
+            let ledge = OneWayPlatform {
+                min_x: middle.x + left,
+                max_x: middle.x + right,
+                top: middle.y + top,
+            };
+            commands.spawn((Ledge(ledge), Transform::default()));
+        }
+    }
+}
+
+pub fn lay_ledges(ledges: Query<&Ledge>, platforms: Option<ResMut<OneWayPlatforms>>) {
+    let Some(mut platforms) = platforms else {
+        return;
+    };
+    for Ledge(ledge) in &ledges {
+        if !platforms.0.contains(ledge) {
+            platforms.0.push(*ledge);
+        }
+    }
+}
+
 pub fn spawn_decor(
     commands: &mut Commands,
     sprites: &DoodadSprites,
@@ -236,17 +290,10 @@ pub fn spawn_decor(
             }
         }
         let decor = Decor {
-            def,
-            cell,
-            sheet: def.sheet,
             is_mirrored,
-            health: def.toughness.as_ref().map_or(0, |tough| tough.health),
-            spared: 0.0,
-            is_bare: def.toughness.is_none(),
             bases,
             above,
-            falls: None,
-            clock: 0.0,
+            ..Decor::new(def, cell)
         };
         let sprite = Sprite {
             image: sprites.decor(def.sheet),
@@ -362,6 +409,22 @@ enum Loss {
 }
 
 impl Decor {
+    fn new(def: &'static DecorDef, cell: Cell) -> Self {
+        Self {
+            def,
+            cell,
+            sheet: def.sheet,
+            is_mirrored: false,
+            health: def.toughness.as_ref().map_or(0, |tough| tough.health),
+            spared: 0.0,
+            is_bare: def.toughness.is_none(),
+            bases: vec![],
+            above: None,
+            falls: None,
+            clock: 0.0,
+        }
+    }
+
     #[cfg(test)]
     pub fn sheet(&self) -> &'static str {
         self.sheet

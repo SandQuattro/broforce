@@ -41,6 +41,7 @@ fn level(variation: i32, supports: [u8; 2]) -> LevelData {
             variation,
         }],
         triggers: vec![],
+        ..default()
     }
 }
 

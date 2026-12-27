@@ -46,6 +46,7 @@ fn level(rows: std::ops::Range<usize>, wide: &[i32]) -> LevelData {
         raw_terrain: raw,
         doodads: doodads.collect(),
         triggers: vec![],
+        ..default()
     }
 }
 

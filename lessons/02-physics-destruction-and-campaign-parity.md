@@ -45,7 +45,7 @@ Key findings verified directly against decompiled `Assembly-CSharp.dll` (`make d
 Original Broforce uses **three distinct mechanisms** depending on object type — never lump them together:
 
 1. **Structural protection (`replaceOnCollapse = true; replacementBlockType = GroundType.Steel`):**
-   - Used by `CheckPoint` (3 blocks directly beneath: `X-16, X, X+16`), `SuperCheckpoint` (2 blocks), `ZiplinePoint`, `Switch`, `TeleportDoor`, Perk Shop terminals, and `LevelEventActionType.CollapseToSteel`.
+   - Used by `CheckPoint` (3 blocks directly beneath: `X-16, X, X+16`), `SuperCheckpoint` (5 blocks, `X-32` to `X+32`), `ZiplinePoint`, `Switch`, `TeleportDoor`, Perk Shop terminals, and `LevelEventActionType.CollapseToSteel`.
    - When any protected ground tile collapses (from explosions, bullets, melee, fire, bridge crumble, or overhead crumble), `Block.DestroyBlockInternal` replaces it with indestructible riveted **`Steel`** (`Steel.png`, `raw = 13`) instead of air. Flags never float and players always retain a respawn pad.
    - Because the tile stays solid (`13`), neither `DelayedCollapseAbove` nor `CrumbleBridge` should treat it as an empty hole.
 2. **Physical falling & crushing (`Cage.cs` + `FallingBlock`):**

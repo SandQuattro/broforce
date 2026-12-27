@@ -1290,7 +1290,9 @@ pub fn update_player(
 
     // Clamp horizontally within level bounds so the player can never leave the map.
     let world_w = grid.world_size().x;
-    new_pos.x = new_pos.x.clamp(TERRAIN_HALF.x, world_w - TERRAIN_HALF.x);
+    new_pos.x = new_pos
+        .x
+        .clamp(grid.left_edge() + TERRAIN_HALF.x, world_w - TERRAIN_HALF.x);
 
     if let Some(b) = fb.buffs.as_deref_mut() {
         if player.grounded || player.on_ladder {
