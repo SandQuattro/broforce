@@ -30,6 +30,7 @@ mod panic;
 mod rider;
 mod rings;
 mod saw_blades;
+mod slime;
 mod soul_turret;
 mod spikes;
 mod sprint;

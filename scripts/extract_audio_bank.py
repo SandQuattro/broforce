@@ -295,6 +295,8 @@ EXTRA_BANKS: dict[str, list[str]] = {
         "Foot_GoopSlime3_Walk11 Soft",
         "Foot_GoopSlime3_Walk10 Soft",
     ],
+    # `SoundHolder Slime`: `specialSounds`.
+    "WORLD_SLIME_SIZZLE": [f"Steam_Sizzle_AcidBurn{i}" for i in (2, 3, 4, 5)],
     # `unitMeltingPrefab`.
     "WORLD_MELT": [
         "Melter Melt3_Better",

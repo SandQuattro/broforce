@@ -6,6 +6,7 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{DoodadSprites, EnemyClock, Mook, MookCorpse, Z_DOODAD, feet_of};
 use crate::hanging::{cell_of, chance, is_frozen};
 use crate::player::{Grenade, Player, PlayerLife, SPRITE_OFFSET_Y};
+use crate::slime::SlimeSpill;
 use crate::terrain::{TerrainGrid, move_and_collide};
 use crate::vfx::{VfxEvent, emit_vfx};
 
@@ -157,6 +158,7 @@ pub fn crawl_maggots(
         if at.y < 0.0 || (maggot.age > TOUGH_TIME && (is_trodden || is_struck)) {
             commands.entity(entity).try_despawn();
             emit_sfx(&mut sfx, Sfx::MaggotSquish);
+            commands.spawn(SlimeSpill::new(6.0, 1).at(tf.translation.truncate()));
             let (count, big) = (BLOOD, false);
             emit_vfx(
                 &mut vfx,

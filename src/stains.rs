@@ -78,7 +78,7 @@ pub struct WallSpray {
 pub struct WallSplat;
 
 impl Side {
-    fn beside(self, (col, row): Cell) -> Cell {
+    pub fn beside(self, (col, row): Cell) -> Cell {
         match self {
             Self::Top => (col, row + 1),
             Self::Bottom => (col, row - 1),
@@ -86,6 +86,12 @@ impl Side {
             Self::Right => (col + 1, row),
         }
     }
+}
+
+/// `Map.IsBlockFacingOpen`.
+pub fn is_open(grid: &TerrainGrid, cell: Cell, side: Side) -> bool {
+    let (beside_col, beside_row) = side.beside(cell);
+    grid.is_solid(cell.0, cell.1) && !grid.is_solid(beside_col, beside_row)
 }
 
 /// `DirtBlock` and the blocks made from it.
@@ -107,9 +113,7 @@ impl Stain {
         // Barrels, eggs and wide crates.
         let is_dry = matches!(raw, 16 | 17 | 26 | 37 | 42)
             || grid.crate_at(col as usize, row as usize).is_some();
-        let (beside_col, beside_row) = side.beside(cell);
-        let is_open = grid.is_solid(col, row) && !grid.is_solid(beside_col, beside_row);
-        (is_open && !is_dry).then(|| Self {
+        (is_open(grid, cell, side) && !is_dry).then(|| Self {
             cell,
             side,
             amount: 0.0,
@@ -152,7 +156,7 @@ impl Stain {
 }
 
 /// The side of the first block that the ray hits.
-fn cast(grid: &TerrainGrid, from: Vec2, ray: Vec2) -> Option<(Cell, Side)> {
+pub fn cast(grid: &TerrainGrid, from: Vec2, ray: Vec2) -> Option<(Cell, Side)> {
     let mut last = (cell_of(from.x), cell_of(from.y));
     let way = ray.normalize_or_zero();
     for step in 0..=ray.length() as i32 {
