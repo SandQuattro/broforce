@@ -4,10 +4,7 @@
 //! - `ReleaseBros` drops the hero out: `(x + 16 + i*8, y + 24)` if
 //!   `y >= 0` else y=64, `xI = 60`, `yI = 360 + Random.value * 70`,
 //!   `actionState = Jumping`, then the hero is enabled.
-//! - The announcer then plays one of the `SoundHolderAnnouncer.go` clips
-//!   (`go`, `lets go`, `lets go 2`, `go go go`, `go go go 2`).
 
-use bevy::audio::{AudioPlayer, AudioSource, PlaybackSettings};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
@@ -18,7 +15,7 @@ use crate::hero_truck::{HeroTruck, spawn_hero_truck, truck_platforms};
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{Action, Player, PlayerBubble, PlayerIntro, SPRITE_OFFSET_Y};
 use crate::terrain::{OneWayPlatforms, TerrainGrid, Z_FOREGROUND_DOODADS};
-use crate::vfx::{DistortionWaves, VfxEvent, emit_vfx};
+use crate::vfx::{DistortionWaves, VfxEvent, emit_vfx, next_unit};
 
 const MAX_DT: f32 = 0.0334;
 const PORTAL_Z: f32 = Z_FOREGROUND_DOODADS + 1.2;
@@ -156,51 +153,6 @@ pub struct IntroSwipe {
     pub timer: f32,
 }
 
-/// Kinetic horizontal speed-lines streaking across the screen while the
-/// `HeroTransport` truck enters and launches the hero into Mission 1!
-#[derive(Component)]
-pub struct IntroSpeedLine {
-    pub speed: f32,
-    pub life: f32,
-    pub max_life: f32,
-    pub base_alpha: f32,
-}
-
-#[derive(Resource)]
-pub struct GoClips {
-    pub clips: Vec<Handle<AudioSource>>,
-    rng: u32,
-}
-
-impl GoClips {
-    pub fn new(asset_server: &AssetServer) -> Self {
-        let clips = (0..5)
-            .map(|i| asset_server.load(format!("local/audio/announcer_go_{i}.wav")))
-            .collect();
-        let seed = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos() as u32)
-            .unwrap_or(0x4252_4F46);
-        Self {
-            clips,
-            rng: seed | 1,
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn silent() -> Self {
-        Self {
-            clips: vec![],
-            rng: 1,
-        }
-    }
-
-    fn unit(&mut self) -> f32 {
-        self.rng = self.rng.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        ((self.rng >> 8) as f32) / ((1u32 << 24) as f32)
-    }
-}
-
 /// Spawns the level-start transport matching `HeroSpawnMode` (`Truck`,
 /// `Helicopter` drop-off, swirling `Hell` `Portal`, or `Instant` spawn point).
 #[allow(clippy::too_many_arguments)]
@@ -209,24 +161,22 @@ pub fn spawn_intro_for_level(
     art: &L1TerrainSprites,
     heli_art: Option<&ExtractionSprites>,
     images: &mut Assets<Image>,
-    go: GoClips,
     grid: &TerrainGrid,
     spawn_mode: u8,
     destination: Vec2,
 ) {
     match resolve_intro_mode(spawn_mode, grid, destination) {
-        IntroMode::Truck => spawn_truck_intro(commands, art, go, destination),
+        IntroMode::Truck => spawn_truck_intro(commands, art, destination),
         IntroMode::Helicopter => {
             if let Some(ha) = heli_art {
-                spawn_heli_intro(commands, ha, go, destination);
+                spawn_heli_intro(commands, ha, destination);
             } else {
-                spawn_truck_intro(commands, art, go, destination);
+                spawn_truck_intro(commands, art, destination);
             }
         }
-        IntroMode::Portal => spawn_portal_intro(commands, images, go, destination),
+        IntroMode::Portal => spawn_portal_intro(commands, images, destination),
         IntroMode::Instant => {
             commands.insert_resource(OneWayPlatforms(Vec::new()));
-            commands.insert_resource(go);
             commands.spawn((
                 Transform::from_xyz(destination.x, destination.y, PORTAL_Z),
                 IntroPortal {
@@ -243,24 +193,13 @@ pub fn spawn_intro_for_level(
     }
 }
 
-fn spawn_truck_intro(
-    commands: &mut Commands,
-    art: &L1TerrainSprites,
-    go: GoClips,
-    destination: Vec2,
-) {
+fn spawn_truck_intro(commands: &mut Commands, art: &L1TerrainSprites, destination: Vec2) {
     if let Some(truck) = &art.truck {
         spawn_hero_truck(commands, truck.image.clone(), destination);
     }
-    commands.insert_resource(go);
 }
 
-fn spawn_heli_intro(
-    commands: &mut Commands,
-    ha: &ExtractionSprites,
-    go: GoClips,
-    destination: Vec2,
-) {
+fn spawn_heli_intro(commands: &mut Commands, ha: &ExtractionSprites, destination: Vec2) {
     let target = Vec2::new(destination.x, destination.y + 70.0);
     let start = target + Vec2::new(-185.0, 128.0);
     let root = commands
@@ -316,7 +255,6 @@ fn spawn_heli_intro(
         }
     });
     commands.insert_resource(OneWayPlatforms(Vec::new()));
-    commands.insert_resource(go);
 }
 
 fn load_portal_img(root: &std::path::Path, rel: &str, images: &mut Assets<Image>) -> Handle<Image> {
@@ -326,12 +264,7 @@ fn load_portal_img(root: &std::path::Path, rel: &str, images: &mut Assets<Image>
     }
 }
 
-fn spawn_portal_intro(
-    commands: &mut Commands,
-    images: &mut Assets<Image>,
-    go: GoClips,
-    destination: Vec2,
-) {
+fn spawn_portal_intro(commands: &mut Commands, images: &mut Assets<Image>, destination: Vec2) {
     let root_dir = local_assets_dir();
     let glow = load_portal_img(&root_dir, "biomes/portal/glow.rgba", images);
     let tendrils = load_portal_img(&root_dir, "biomes/portal/tendrils.rgba", images);
@@ -428,14 +361,12 @@ fn spawn_portal_intro(
         ));
     });
     commands.insert_resource(OneWayPlatforms(Vec::new()));
-    commands.insert_resource(go);
 }
 
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn update_intro(
     time: Res<Time>,
     mut commands: Commands,
-    mut go: ResMut<GoClips>,
     mut images: Option<ResMut<Assets<Image>>>,
     platforms: Option<ResMut<OneWayPlatforms>>,
     cutscene: Option<Res<crate::cutscene::CutsceneState>>,
@@ -443,10 +374,6 @@ pub fn update_intro(
     mut swipes: Query<
         (Entity, &mut IntroSwipe, &mut Transform),
         (Without<HeroTruck>, Without<Player>),
-    >,
-    mut lines: Query<
-        (Entity, &mut IntroSpeedLine, &mut Transform, &mut Sprite),
-        (Without<HeroTruck>, Without<IntroSwipe>, Without<Player>),
     >,
     mut set: ParamSet<(
         Query<&mut HeroTruck>,
@@ -456,7 +383,7 @@ pub fn update_intro(
             &mut Transform,
             &mut Visibility,
         )>,
-        Query<(&mut PlayerBubble, &mut Visibility), Without<Player>>,
+        Query<&mut PlayerBubble>,
     )>,
 ) {
     if cutscene.is_some_and(|c| c.active) {
@@ -471,21 +398,6 @@ pub fn update_intro(
         if sw.timer >= 0.48 {
             commands.entity(ent).try_despawn();
         }
-    }
-
-    // Step kinetic horizontal speed-lines racing across the screen on truck launch!
-    for (ent, mut ln, mut tf, mut sp) in &mut lines {
-        ln.life -= t;
-        if ln.life <= 0.0 {
-            commands.entity(ent).try_despawn();
-            continue;
-        }
-        tf.translation.x += ln.speed * t;
-        if tf.translation.x > 300.0 {
-            tf.translation.x -= 600.0;
-        }
-        let fade = (ln.life / (ln.max_life * 0.45)).clamp(0.0, 1.0);
-        sp.color = Color::srgba(1.0, 1.0, 1.0, ln.base_alpha * fade);
     }
 
     let mut release = None;
@@ -537,38 +449,11 @@ pub fn update_intro(
                     IntroSwipe { timer: 0.0 },
                 ));
             }
-            // 14 crisp horizontal racing speed-lines across the viewport during
-            // truck entry & hero launch!
-            for i in 0..14 {
-                let f = i as f32;
-                let y = -98.0 + (f * 15.3);
-                let x = -280.0 + ((i * 79) % 520) as f32;
-                let len = 46.0 + ((i * 37) % 74) as f32;
-                let thick = if i % 3 == 0 { 2.4 } else { 1.4 };
-                let speed = 520.0 + ((i * 53) % 340) as f32;
-                let alpha = if i % 2 == 0 { 0.72 } else { 0.48 };
-                let life = 0.78 + (i % 4) as f32 * 0.07;
-                p.spawn((
-                    Sprite {
-                        image: white.clone(),
-                        color: Color::srgba(1.0, 1.0, 1.0, alpha),
-                        custom_size: Some(Vec2::new(len, thick)),
-                        ..default()
-                    },
-                    Transform::from_xyz(x, y, 540.0 + f * 0.01),
-                    IntroSpeedLine {
-                        speed,
-                        life,
-                        max_life: life,
-                        base_alpha: alpha,
-                    },
-                ));
-            }
         });
     }
 
     if let Some(truck) = release {
-        let bump = go.unit() * 70.0;
+        let bump = next_unit(&mut time.elapsed().subsec_nanos()) * 70.0;
         {
             let mut player_q = set.p1();
             let Ok((mut intro, mut player, mut tf, mut vis)) = player_q.single_mut() else {
@@ -606,17 +491,9 @@ pub fn update_intro(
                 *vis = Visibility::Inherited;
             }
         }
-        // ReactionBubble starts fresh when the hero is released.
-        for (mut bubble, mut vis) in set.p2().iter_mut() {
-            bubble.counter = 0.0;
-            *vis = Visibility::Inherited;
-        }
-        if !go.clips.is_empty() {
-            let idx = ((go.unit() * go.clips.len() as f32) as usize).min(go.clips.len() - 1);
-            commands.spawn((
-                AudioPlayer::new(go.clips[idx].clone()),
-                PlaybackSettings::DESPAWN,
-            ));
+        for mut bubble in &mut set.p2() {
+            *bubble = PlayerBubble::default();
+            bubble.show();
         }
     }
 }
@@ -636,7 +513,6 @@ pub struct IntroFx<'w> {
 pub fn update_heli_and_portal_intro(
     time: Res<Time>,
     mut commands: Commands,
-    mut go: ResMut<GoClips>,
     mut fx: IntroFx,
     cam_q: Query<Entity, With<ParallaxCamera>>,
     mut heli_q: Query<
@@ -714,7 +590,7 @@ pub fn update_heli_and_portal_intro(
             Without<IntroPortalRing>,
         ),
     >,
-    mut bubble_q: Query<(&mut PlayerBubble, &mut Visibility), Without<Player>>,
+    mut bubble_q: Query<&mut PlayerBubble>,
 ) {
     if fx.cutscene.as_deref().is_some_and(|c| c.active) {
         return;
@@ -835,7 +711,7 @@ pub fn update_heli_and_portal_intro(
                     portal.timer = 0.85;
                     if !portal.released {
                         portal.released = true;
-                        let bump = go.unit() * 70.0;
+                        let bump = next_unit(&mut time.elapsed().subsec_nanos()) * 70.0;
                         release = Some((
                             Vec2::new(portal.pos.x, portal.pos.y - 16.0),
                             Vec2::new(60.0, 360.0 + bump),
@@ -925,30 +801,6 @@ pub fn update_heli_and_portal_intro(
                     IntroSwipe { timer: 0.0 },
                 ));
             }
-            for i in 0..10 {
-                let f = i as f32;
-                let y = -90.0 + (f * 19.5);
-                let x = -280.0 + ((i * 89) % 520) as f32;
-                let len = 42.0 + ((i * 37) % 68) as f32;
-                let speed = 500.0 + ((i * 53) % 300) as f32;
-                let alpha = if i % 2 == 0 { 0.65 } else { 0.42 };
-                let life = 0.72 + (i % 4) as f32 * 0.06;
-                p.spawn((
-                    Sprite {
-                        image: white.clone(),
-                        color: Color::srgba(1.0, 1.0, 1.0, alpha),
-                        custom_size: Some(Vec2::new(len, 1.8)),
-                        ..default()
-                    },
-                    Transform::from_xyz(x, y, 540.0 + f * 0.01),
-                    IntroSpeedLine {
-                        speed,
-                        life,
-                        max_life: life,
-                        base_alpha: alpha,
-                    },
-                ));
-            }
         });
     }
 
@@ -981,16 +833,9 @@ pub fn update_heli_and_portal_intro(
             player.facing = 1.0;
             *vis = Visibility::Inherited;
         }
-        for (mut bubble, mut vis) in &mut bubble_q {
-            bubble.counter = 0.0;
-            *vis = Visibility::Inherited;
-        }
-        if !go.clips.is_empty() {
-            let idx = ((go.unit() * go.clips.len() as f32) as usize).min(go.clips.len() - 1);
-            commands.spawn((
-                AudioPlayer::new(go.clips[idx].clone()),
-                PlaybackSettings::DESPAWN,
-            ));
+        for mut bubble in &mut bubble_q {
+            *bubble = PlayerBubble::default();
+            bubble.show();
         }
     }
 }
@@ -1290,10 +1135,6 @@ mod tests {
         use std::time::Duration;
         let mut app = App::new();
         app.insert_resource(Time::<()>::default());
-        app.insert_resource(GoClips {
-            clips: vec![],
-            rng: 7,
-        });
         app.add_systems(
             Update,
             (
@@ -1355,10 +1196,6 @@ mod tests {
         use std::time::Duration;
         let mut app = App::new();
         app.insert_resource(Time::<()>::default());
-        app.insert_resource(GoClips {
-            clips: vec![],
-            rng: 13,
-        });
         app.add_systems(
             Update,
             (

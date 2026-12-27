@@ -5678,7 +5678,6 @@ fn snake_hologram_floor_activation_flipping_off_teleport_and_lethal_autosave() {
         grenade: Handle::default(),
         rescue_circle: Handle::default(),
         rescue_plus1: Handle::default(),
-        rescue_arrow: Handle::default(),
         lives: Vec::new(),
         white: Handle::default(),
     });
@@ -5992,7 +5991,6 @@ fn boondock_brother_promotion_and_enraged_4x_fire_rate_on_death() {
         white: Handle::default(),
         rescue_circle: Handle::default(),
         rescue_plus1: Handle::default(),
-        rescue_arrow: Handle::default(),
         lives: vec![Handle::default(); 10],
     });
     app.insert_resource(PendingBroSwitch::default());
@@ -8116,7 +8114,6 @@ fn attach_life_system(app: &mut App, lives: u32) {
         white: Handle::default(),
         rescue_circle: Handle::default(),
         rescue_plus1: Handle::default(),
-        rescue_arrow: Handle::default(),
         lives: vec![Handle::default(); 10],
     });
     app.insert_resource(PendingBroSwitch::default());

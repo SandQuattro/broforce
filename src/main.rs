@@ -18,6 +18,7 @@ mod boss_strikes;
 mod bosses;
 mod brotality;
 mod corpse_cages;
+mod countdown;
 mod cross;
 mod cutscene;
 mod decor;
@@ -110,6 +111,7 @@ use bosses::{
 };
 use brotality::{Brotality, run_brotality};
 use corpse_cages::{strike_cages, update_cages};
+use countdown::{Countdown, CountdownArt, run_countdown, run_info_bar};
 use cross::{fly_gulls, update_crosses};
 use cutscene::{CutsceneQueue, CutsceneState, SeenIntros, start_cutscene, update_cutscene};
 use decor::{crumble, drop_pieces, lay_ledges, slide_impaled, strike_decor};
@@ -137,7 +139,7 @@ use face_hugger::{hug_heroes, leap_face_huggers};
 use final_bosses::{FinalBossSprites, spawn_final_bosses, update_final_bosses};
 use fireballs::{fly_fireballs, mark_falls};
 use flame_worm::leap_flame_worms;
-use flow::{MissionFail, restart_level, update_mission_fail};
+use flow::{LevelFails, MissionFail, restart_level, update_mission_fail};
 use force_field::{ForceFieldPlugin, draw_fields, grow_fields, strike_fields};
 use glow::{GlowPlugin, update_card_look};
 use gore::{burst_bodies, fly_drops, fly_parts, spawn_gore};
@@ -152,7 +154,7 @@ use hud::{
     spawn_hud, update_hud_avatar, update_hud_pips, update_hud_rescue_indicator, update_letterbox,
 };
 use input::{PlayerInput, read_player_input};
-use intro::{GoClips, spawn_intro_for_level, update_heli_and_portal_intro, update_intro};
+use intro::{spawn_intro_for_level, update_heli_and_portal_intro, update_intro};
 use layers::{Layer, LayersPlugin, spawn_other_cameras};
 use level::{CampaignState, initial_campaign_state, load_mission_level};
 use lost_soul::{burst_souls, fly_souls};
@@ -245,6 +247,8 @@ fn main() {
         .init_resource::<PlayerInput>()
         .init_resource::<terrain::OneWayPlatforms>()
         .init_resource::<level::RestartPoint>()
+        .init_resource::<Countdown>()
+        .init_resource::<LevelFails>()
         .init_resource::<BarrelPushState>()
         .init_resource::<ZiplineRide>()
         .init_resource::<PilotedMech>()
@@ -289,6 +293,7 @@ fn main() {
                         apply_bro_switch,
                         (drive_hero_truck, update_intro).chain(),
                         update_heli_and_portal_intro,
+                        (run_countdown, run_info_bar).chain(),
                         tick_mission_stats,
                         arm_villagers,
                     )
@@ -643,6 +648,7 @@ fn setup(
     let vfx_sprites = VfxSprites::load(&root, &mut images);
     let menu_assets = MenuAssets::load(&root, &mut images);
     let sound_bank = SoundBank::load(&asset_server);
+    commands.insert_resource(CountdownArt::load(&root, &mut images));
     let grid = TerrainGrid::load(&level);
     let terrain_hp = TerrainHealth::from_grid(&grid);
 
@@ -706,7 +712,6 @@ fn setup(
         &terrain_art,
         Some(&extraction_sprites),
         &mut images,
-        GoClips::new(&asset_server),
         &grid,
         level.meta.spawn_mode,
         level.truck_start(),

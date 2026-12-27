@@ -1030,6 +1030,15 @@ pub const ALL_CLIPS: &[&str] = &[
     "local/audio/bank/flex2.wav",
     "local/audio/bank/flex3.wav",
     "local/audio/bank/flex4.wav",
+    "local/audio/bank/3.wav",
+    "local/audio/bank/3_desperate1.wav",
+    "local/audio/bank/3_desperate2.wav",
+    "local/audio/bank/2.wav",
+    "local/audio/bank/2_desperate1.wav",
+    "local/audio/bank/2_desperate2.wav",
+    "local/audio/bank/1.wav",
+    "local/audio/bank/1_desperate1.wav",
+    "local/audio/bank/1_desperate2.wav",
 ];
 
 pub const BRO_AUDIO: [BroSoundDef; 48] = [
@@ -1822,7 +1831,13 @@ pub const ANNOUNCER_GO: &[u16] = &[370, 371, 372, 373, 374];
 pub const ANNOUNCER_GO_DESPERATE: &[u16] = &[375, 376];
 pub const ANNOUNCER_MISSION_FAILED: &[u16] = &[377, 378, 379, 380, 381, 382, 383];
 pub const ANNOUNCER_MISSION_FAILED_DESPERATE: &[u16] = &[384, 385];
+pub const ANNOUNCER_ONE: &[u16] = &[1018];
+pub const ANNOUNCER_ONE_DESPERATE: &[u16] = &[1019, 1020];
 pub const ANNOUNCER_SATAN_LAUGH: &[u16] = &[404, 405, 406, 407];
+pub const ANNOUNCER_THREE: &[u16] = &[1012];
+pub const ANNOUNCER_THREE_DESPERATE: &[u16] = &[1013, 1014];
+pub const ANNOUNCER_TWO: &[u16] = &[1015];
+pub const ANNOUNCER_TWO_DESPERATE: &[u16] = &[1016, 1017];
 pub const SIG_AIR_FREEZE: &[u16] = &[922, 923, 924, 925];
 pub const SIG_BROFFY_RESUSCITATE: &[u16] = &[921];
 pub const SIG_CHAKRAM_CATCH: &[u16] = &[931];

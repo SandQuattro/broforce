@@ -85,7 +85,7 @@ pub fn rgba_to_image(w: u32, h: u32, pixels: Vec<u8>, linear: bool) -> Image {
     img
 }
 
-fn load_image(root: &Path, rel: &str, linear: bool) -> Image {
+pub(crate) fn load_image(root: &Path, rel: &str, linear: bool) -> Image {
     let path = root.join(rel);
     match read_rgba_file(&path) {
         Ok((w, h, pixels)) => rgba_to_image(w, h, pixels, linear),
@@ -491,7 +491,6 @@ pub struct HudSprites {
     pub grenade: Handle<Image>,
     pub rescue_circle: Handle<Image>,
     pub rescue_plus1: Handle<Image>,
-    pub rescue_arrow: Handle<Image>,
     pub lives: Vec<Handle<Image>>,
     pub white: Handle<Image>,
 }
@@ -549,8 +548,6 @@ impl HudSprites {
             .unwrap_or_else(|| white.clone());
         let rescue_plus1 = load_optional_image(root, images, "props/hud_savelife_plus1.rgba")
             .unwrap_or_else(|| white.clone());
-        let rescue_arrow = load_optional_image(root, images, "props/hud_arrow_white.rgba")
-            .unwrap_or_else(|| white.clone());
         Self {
             avatar,
             fire_avatar_1,
@@ -560,7 +557,6 @@ impl HudSprites {
             grenade: images.add(load_image(root, def.icon, false)),
             rescue_circle,
             rescue_plus1,
-            rescue_arrow,
             lives: (0..10)
                 .map(|d| {
                     images.add(load_image(
@@ -702,7 +698,7 @@ impl PlayerSprites {
                 .sprite
                 .map(|rel| images.add(load_image(root, rel, false))),
             alt_special,
-            indicator: images.add(load_image(root, "props/p1_bubble.rgba", false)),
+            indicator: images.add(load_image(root, "props/p1_bubble_strip.rgba", false)),
             grenade: images.add(load_image(root, "proj/grenade.rgba", false)),
         }
     }

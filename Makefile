@@ -27,6 +27,7 @@ extract-assets: ## Extract sprites, audio WAVs & WM_Intro levels locally from /A
 	uv run --with UnityPy --with Pillow python3 scripts/extract_weather.py
 	uv run --with UnityPy --with Pillow python3 scripts/extract_hanging.py
 	uv run --with UnityPy --with Pillow python3 scripts/extract_decor.py
+	uv run --with UnityPy --with Pillow python3 scripts/extract_countdown.py
 	uv run --with UnityPy --with Pillow python3 scripts/extract_gibs.py
 	uv run --with UnityPy python3 scripts/extract_campaigns.py
 	uv run --with UnityPy --with Pillow python3 scripts/extract_rambro_prefabs.py

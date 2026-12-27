@@ -4,7 +4,7 @@ use super::trucks::empty_road;
 use super::*;
 use crate::doodads::{DoodadSprites, Mook, MookKind, spawn_mook_entity, update_enemy_bullets};
 use crate::hero_truck::{HeroTruck, drive_hero_truck, spawn_hero_truck};
-use crate::intro::{GoClips, update_intro};
+use crate::intro::update_intro;
 use crate::level::parse_level;
 use crate::terrain::OneWayPlatforms;
 
@@ -14,7 +14,6 @@ const GROUND: f32 = 56.0;
 
 /// The hero waits in the truck, which starts at the height of `ground`.
 fn wait_in_truck(app: &mut App, ground: f32) -> Entity {
-    app.insert_resource(GoClips::silent());
     app.init_resource::<OneWayPlatforms>();
     app.add_systems(
         Update,

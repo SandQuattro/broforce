@@ -15,16 +15,17 @@ use crate::assets::{
 };
 use crate::audio::{HeliLoopAudio, MusicPlayer, MusicState, Sfx, emit_sfx};
 use crate::brotality::Brotality;
+use crate::countdown::Countdown;
 use crate::cutscene::{CutsceneQueue, CutsceneState};
 use crate::doodads::{DoodadSprites, spawn_doodads};
 use crate::enemies::spawn_world_hazards_and_bosses;
 use crate::extraction::{ExtractionSprites, ExtractionState};
 use crate::hud::spawn_hud;
-use crate::intro::{GoClips, spawn_intro_for_level};
+use crate::intro::spawn_intro_for_level;
 use crate::level::{CampaignState, LevelData, RestartPoint, load_mission_level};
 use crate::parallax::{ParallaxCamera, ParallaxXOffset, spawn_background};
 use crate::player::{ActiveBroDef, BroUnlocks, PendingBroSwitch, PlayerLives, spawn_player};
-use crate::vfx::{CameraShake, VfxEvent};
+use crate::vfx::{CameraShake, VfxEvent, next_unit};
 use crate::weather::Weather;
 
 use crate::terrain::{TerrainGrid, TerrainHealth, spawn_terrain};
@@ -40,6 +41,38 @@ pub struct MissionFail {
     pub restart: bool,
 }
 
+/// `GameModeController.campaignLevelFailCount`.
+#[derive(Resource, Default)]
+pub struct LevelFails {
+    mission: usize,
+    count: u32,
+}
+
+impl LevelFails {
+    pub fn add(&mut self, mission: usize) {
+        *self = Self {
+            mission,
+            count: self.of(mission) + 1,
+        };
+    }
+
+    pub fn of(&self, mission: usize) -> u32 {
+        if self.mission == mission {
+            self.count
+        } else {
+            0
+        }
+    }
+}
+
+/// `Announcer.AnnounceFailure`, which often has nothing to say any more.
+fn fail_phrase(fails: u32, rng: &mut u32) -> Option<Sfx> {
+    if fails != 3 && (fails <= 5 || next_unit(rng) <= 0.3) {
+        return Some(Sfx::AnnouncerMissionFailed);
+    }
+    (fails <= 5 || next_unit(rng) < 0.2).then_some(Sfx::AnnouncerMissionFailedDesperate)
+}
+
 #[derive(Component)]
 pub struct FailOverlay;
 
@@ -51,7 +84,9 @@ pub fn update_mission_fail(
     mut images: ResMut<Assets<Image>>,
     hud: Option<Res<HudSprites>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
-    mut fail_count: Local<u32>,
+    campaign: Res<CampaignState>,
+    mut fails: ResMut<LevelFails>,
+    mut rng: Local<u32>,
     cam_q: Query<Entity, With<ParallaxCamera>>,
 ) {
     if !fail.active {
@@ -93,15 +128,10 @@ pub fn update_mission_fail(
                 ));
             }
         });
-        *fail_count += 1;
-        emit_sfx(
-            &mut sfx,
-            if *fail_count >= 3 {
-                Sfx::AnnouncerMissionFailedDesperate
-            } else {
-                Sfx::AnnouncerMissionFailed
-            },
-        );
+        fails.add(campaign.index);
+        if let Some(phrase) = fail_phrase(fails.of(campaign.index), &mut rng) {
+            emit_sfx(&mut sfx, phrase);
+        }
         fail.overlay_spawned = true;
     }
     if fail.timer >= FAIL_SCREEN_TIME {
@@ -111,7 +141,6 @@ pub fn update_mission_fail(
 
 #[derive(SystemParam)]
 pub struct RestartAssets<'w> {
-    pub asset_server: Res<'w, AssetServer>,
     pub campaign: Res<'w, CampaignState>,
     pub level: ResMut<'w, LevelData>,
     pub triggers: ResMut<'w, crate::triggers::TriggerRuntime>,
@@ -136,6 +165,8 @@ pub struct RestartAssets<'w> {
 #[derive(SystemParam)]
 pub struct RestartState<'w> {
     pub fail: ResMut<'w, MissionFail>,
+    pub fails: ResMut<'w, LevelFails>,
+    pub countdown: ResMut<'w, Countdown>,
     pub restart_point: ResMut<'w, RestartPoint>,
     pub brotality: ResMut<'w, Brotality>,
     pub active: ResMut<'w, ActiveBroDef>,
@@ -229,10 +260,12 @@ pub fn restart_level(
     let root = local_assets_dir();
     let mut level = load_mission_level(&root, assets.campaign.index);
     let again = died && level.triggers == assets.level.triggers;
-    // `Map.ClearSuperCheckpointStatus`.
+    // `Map.ClearSuperCheckpointStatus`, and a new count of failures.
     if !died {
         state.restart_point.0 = None;
+        *state.fails = LevelFails::default();
     }
+    state.countdown.restart();
     if let Some(tower) = state.restart_point.0 {
         level.start_from(tower);
     }
@@ -297,7 +330,6 @@ pub fn restart_level(
         &assets.terrain_art,
         assets.extraction_sprites.as_deref(),
         &mut assets.images,
-        GoClips::new(&assets.asset_server),
         &assets.grid,
         assets.level.meta.spawn_mode,
         assets.level.truck_start(),
@@ -335,5 +367,34 @@ pub fn restart_level(
             &assets.grid,
             &assets.level,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failures_belong_to_their_mission() {
+        let mut fails = LevelFails::default();
+        fails.add(1);
+        fails.add(1);
+        assert_eq!((fails.of(1), fails.of(2)), (2, 0));
+        fails.add(2);
+        assert_eq!((fails.of(1), fails.of(2)), (0, 1));
+    }
+
+    #[test]
+    fn the_phrase_after_a_failure_depends_on_their_number() {
+        let calm = Some(Sfx::AnnouncerMissionFailed);
+        let worried = Some(Sfx::AnnouncerMissionFailedDesperate);
+        let mut rng = 0;
+        for (fails, phrase) in [(1, calm), (2, calm), (3, worried), (4, calm), (5, calm)] {
+            assert!((0..50).all(|_| fail_phrase(fails, &mut rng) == phrase));
+        }
+        let later: Vec<_> = (0..200).map(|_| fail_phrase(6, &mut rng)).collect();
+        let share = |wanted| later.iter().filter(|phrase| **phrase == wanted).count();
+        assert!((40..80).contains(&share(calm)), "{}", share(calm));
+        assert!((90..135).contains(&share(None)), "{}", share(None));
     }
 }

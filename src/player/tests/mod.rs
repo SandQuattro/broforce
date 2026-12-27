@@ -802,67 +802,69 @@ fn e2e_ladder_top_step_onto_platform_sideways() {
         "holding up + left at ladder top must step onto the platform"
     );
 }
-#[test]
-fn player_bubble_tweens_rises_and_hides_after_life() {
-    use std::time::Duration;
+/// The bubble over the hero after `show`, with its picture (`None`: hidden).
+fn bubble_app() -> (App, Entity) {
     let mut app = App::new();
-    app.insert_resource(Time::<()>::default());
-    app.add_systems(
-        Update,
-        (
-            |mut time: ResMut<Time>| {
-                time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
-            },
-            update_player_bubble,
-        )
-            .chain(),
-    );
-    let bubble = app
-        .world_mut()
-        .spawn((
-            Sprite::default(),
-            Transform::from_xyz(1.0, 16.0, 1.0),
-            Visibility::Visible,
-            PlayerBubble { counter: 0.0 },
-        ))
-        .id();
-    // First 0.18s: rises from yStart-5 (centre 16) to yStart (centre 21).
-    for _ in 0..12 {
+    app.init_resource::<Time>();
+    app.init_resource::<PlayerInput>();
+    let tick = |mut time: ResMut<Time>| {
+        time.advance_by(std::time::Duration::from_secs_f64(1.0 / 60.0));
+    };
+    app.add_systems(Update, (tick, update_player_bubble).chain());
+    let mut bubble = PlayerBubble::default();
+    bubble.show();
+    let look = (Sprite::default(), Visibility::Hidden, bubble);
+    let bubble = app.world_mut().spawn(look).id();
+    app.world_mut().spawn(PlayerLife::default());
+    (app, bubble)
+}
+
+fn bubble_picture(app: &mut App, bubble: Entity, seconds: f32) -> Option<usize> {
+    for _ in 0..(seconds * 60.0).round() as usize {
         app.update();
     }
-    let tf = app.world().entity(bubble).get::<Transform>().unwrap();
-    let vis = app.world().entity(bubble).get::<Visibility>().unwrap();
-    assert!(
-        tf.translation.y > 20.5 && tf.translation.y < 21.2,
-        "y={}",
-        tf.translation.y
-    );
-    assert_eq!(*vis, Visibility::Visible);
-    // Hold at yStart.
-    for _ in 0..60 {
-        app.update();
-    }
-    let tf = app.world().entity(bubble).get::<Transform>().unwrap();
-    assert!(
-        (tf.translation.y - 21.0).abs() < 0.01,
-        "y={}",
-        tf.translation.y
-    );
-    // Last 0.18s rises to centre 26, then hides after 1.5s.
-    for _ in 0..16 {
-        app.update();
-    }
-    let tf = app.world().entity(bubble).get::<Transform>().unwrap();
-    assert!(
-        tf.translation.y > 24.4 && tf.translation.y <= 26.01,
-        "y={}",
-        tf.translation.y
-    );
-    for _ in 0..4 {
-        app.update();
-    }
-    let vis = app.world().entity(bubble).get::<Visibility>().unwrap();
-    assert_eq!(*vis, Visibility::Hidden);
+    let look = app.world().entity(bubble);
+    let left = look.get::<Sprite>().unwrap().rect.unwrap().min.x;
+    (*look.get::<Visibility>().unwrap() != Visibility::Hidden).then_some(left as usize / 32)
+}
+
+#[test]
+fn the_bubble_opens_rests_and_goes_away() {
+    let (mut app, bubble) = bubble_app();
+    assert_eq!(bubble_picture(&mut app, bubble, 0.1), Some(2));
+    assert_eq!(bubble_picture(&mut app, bubble, 0.4), Some(11));
+    assert_eq!(bubble_picture(&mut app, bubble, 3.7), Some(11));
+    assert!(bubble_picture(&mut app, bubble, 0.3).is_some_and(|f| f > 11));
+    assert_eq!(bubble_picture(&mut app, bubble, 0.3), None);
+}
+
+#[test]
+fn the_bubble_comes_back_to_an_idle_hero() {
+    let (mut app, bubble) = bubble_app();
+    app.world_mut().resource_mut::<PlayerInput>().fire_held = true;
+    assert_eq!(bubble_picture(&mut app, bubble, 8.0), None);
+    app.insert_resource(PlayerInput::default());
+    assert_eq!(bubble_picture(&mut app, bubble, 9.8), None);
+    assert!(bubble_picture(&mut app, bubble, 0.4).is_some());
+    // As long as nobody touches the keys, it comes again and again.
+    assert!(bubble_picture(&mut app, bubble, 9.0).is_some());
+}
+
+#[test]
+fn the_bubble_leaves_a_dead_hero() {
+    let (mut app, bubble) = bubble_app();
+    assert_eq!(bubble_picture(&mut app, bubble, 1.0), Some(11));
+    let kill = |app: &mut App, dead| {
+        let world = app.world_mut();
+        let mut lives = world.query::<&mut PlayerLife>();
+        lives.single_mut(world).unwrap().dead = dead;
+    };
+    kill(&mut app, true);
+    assert_eq!(bubble_picture(&mut app, bubble, 0.3), None);
+    assert_eq!(bubble_picture(&mut app, bubble, 12.0), None);
+    // The next one has his own.
+    kill(&mut app, false);
+    assert_eq!(bubble_picture(&mut app, bubble, 0.1), Some(2));
 }
 
 fn flat_test_app() -> App {

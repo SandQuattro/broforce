@@ -982,9 +982,46 @@ pub struct PlayerMelee {
     pub in_wall: bool,
 }
 
+/// `Player1Bubble`, a `ReactionBubble` with frames.
 #[derive(Component)]
 pub struct PlayerBubble {
+    pub frame: usize,
     pub counter: f32,
+    /// Seconds since the last input (`idleTime`).
+    pub idle: f32,
+    /// How long the avatar flashes (`FlashAvatar`).
+    pub flash: f32,
+}
+
+impl Default for PlayerBubble {
+    fn default() -> Self {
+        Self {
+            frame: Self::GONE,
+            counter: 0.0,
+            idle: 0.0,
+            flash: 0.0,
+        }
+    }
+}
+
+impl PlayerBubble {
+    /// `animatedRestFrame` and `animatedFinishFrame`.
+    const REST: usize = 11;
+    const GONE: usize = 17;
+
+    /// `TestVanDammeAnim.ShowStartBubble`.
+    pub fn show(&mut self) {
+        self.frame = 0;
+        self.counter = 0.0;
+        self.flash = if self.idle > 3.0 { 2.5 } else { 1.0 };
+    }
+
+    fn picture(&self) -> Rect {
+        Rect::from_center_size(
+            Vec2::new((self.frame as f32 + 0.5) * BODY_SIZE, BODY_SIZE * 0.5),
+            Vec2::splat(BODY_SIZE),
+        )
+    }
 }
 
 #[derive(Component, Clone)]
@@ -1132,12 +1169,13 @@ pub fn spawn_player(
         parent.spawn((
             Sprite {
                 image: sprites.indicator.clone(),
-                custom_size: Some(Vec2::splat(32.0)),
+                custom_size: Some(Vec2::splat(BODY_SIZE)),
                 ..default()
             },
             // SpriteSM vertices span local y 0..32 (origin at bottom).
             Transform::from_xyz(1.0, 16.0, 1.0),
-            PlayerBubble { counter: 0.0 },
+            Visibility::Hidden,
+            PlayerBubble::default(),
         ));
     });
     body
@@ -1499,6 +1537,7 @@ pub fn apply_bro_switch(
         Query<&mut Sprite, With<HudAvatar>>,
         Query<(&HudGrenadePip, &mut Sprite, &mut Visibility)>,
     )>,
+    mut bubbles: Query<&mut PlayerBubble>,
 ) {
     if pending.0.is_none() {
         return;
@@ -1572,40 +1611,63 @@ pub fn apply_bro_switch(
             Visibility::Hidden
         };
     }
+    for mut bubble in &mut bubbles {
+        *bubble = PlayerBubble::default();
+        bubble.show();
+    }
 }
 
-/// `ReactionBubble.Update` for the P1 indicator: tween yStart-5 -> yStart,
-/// hold, then yStart -> yStart+5 and deactivate after `life = 1.5` seconds.
+/// `ReactionBubble.Update` of `Player1Bubble`, and the `idleTime` of its hero.
 pub fn update_player_bubble(
     time: Res<Time>,
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
-    mut bubbles: Query<(&mut PlayerBubble, &mut Transform, &mut Visibility)>,
+    input: Res<PlayerInput>,
+    lives: Query<&PlayerLife>,
+    mut was_dead: Local<bool>,
+    mut bubbles: Query<(&mut PlayerBubble, &mut Sprite, &mut Visibility)>,
 ) {
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;
     }
-    const LIFE: f32 = 1.5;
-    const TWEEN: f32 = 0.18;
-    const Y_START: f32 = 20.0;
-    // Bubble is a child of our player transform (feet + SPRITE_OFFSET_Y), so
-    // the SpriteSM centre (bottom-origin +16) sits at original y + 1.
-    let t = time.delta_secs().clamp(0.0, 0.033);
-    for (mut bubble, mut tf, mut vis) in &mut bubbles {
-        bubble.counter += t;
-        if bubble.counter >= LIFE {
-            *vis = Visibility::Hidden;
-            continue;
+    const FRAME: f32 = 0.0334;
+    const REST_TIME: f32 = 4.0;
+    const LONELY: f32 = 10.0;
+    let t = time.delta_secs().min(0.033);
+    let dead = lives.single().is_ok_and(|life| life.dead);
+    let next_hero = std::mem::replace(&mut *was_dead, dead) && !dead;
+    let busy = input.move_x != 0.0
+        || input.move_y != 0.0
+        || input.jump_held
+        || input.fire_held
+        || input.special_held
+        || input.melee_held;
+    for (mut bubble, mut look, mut vis) in &mut bubbles {
+        bubble.flash -= t;
+        bubble.idle = if dead || busy { 0.0 } else { bubble.idle + t };
+        let gone = bubble.frame >= PlayerBubble::GONE;
+        if dead && bubble.frame <= PlayerBubble::REST {
+            bubble.frame = PlayerBubble::REST + 1;
+            bubble.counter = 0.0;
+        } else if next_hero || (gone && bubble.idle >= LONELY) {
+            bubble.show();
         }
-        let c = bubble.counter;
-        let y = if c < TWEEN {
-            (Y_START - 5.0) + (5.0 * c / TWEEN)
-        } else if c < LIFE - TWEEN {
-            Y_START
+        if bubble.frame < PlayerBubble::GONE {
+            bubble.counter += t;
+            if bubble.counter > FRAME {
+                bubble.counter -= FRAME;
+                bubble.frame += 1;
+                if bubble.frame == PlayerBubble::REST {
+                    bubble.counter -= REST_TIME;
+                }
+            }
+        }
+        if bubble.frame < PlayerBubble::GONE {
+            look.rect = Some(bubble.picture());
+            vis.set_if_neq(Visibility::Inherited);
         } else {
-            (Y_START + 5.0) - (5.0 * ((LIFE - c) / TWEEN))
-        };
-        tf.translation.y = y + 1.0;
+            vis.set_if_neq(Visibility::Hidden);
+        }
     }
 }
 
