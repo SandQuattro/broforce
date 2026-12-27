@@ -23,6 +23,7 @@ HOLDERS = {
     "GibHolderFaceHugger": ("FACE_HUGGER_GIBS", "The small aliens."),
     "GibHolderSawBlade": ("SAW_BLADE_GIBS", "`SawBlade` and its holder."),
     "DoodadBeehive Gibs": ("BEEHIVE_GIBS", "`DoodadBeehive`."),
+    "Torture cross X": ("CROSS_GIBS", "The cross of Hell."),
 }
 # Its head holds a mirrored `GibHolder`.
 WORM = "Hell MiniBoss BoneWorm"

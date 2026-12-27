@@ -412,6 +412,15 @@ def extract_biome_tiles_and_enemies() -> int:
         ("heat_noise", "forceFieldDistort"),
         ("hell_smoke", "PitchBlackSmokePuff4"),
         ("bone_torches", "Hell PureEvil"),
+        # `Hell Blood Pool` and `Torture cross X` with its `Denizen1` and seagulls.
+        ("blood_pool", "BloodPool"),
+        ("torture_devices", "Torture Devices"),
+        ("denizen_tied", "Bondage Denizen"),
+        ("denizen_heads", "Denizen Head Looking"),
+        ("villager_denizen_armed", "DenizenArmed_anim"),
+        ("villager_denizen_unarmed", "denizenDisarmed_anim"),
+        ("villager_denizen_gun", "denizenGun_anim"),
+        ("seagull", "SeaGull"),
     ]
     for out_name, tex_name in interactive_textures:
         tex = find_texture(tex_name)

@@ -32,6 +32,8 @@ const Z_VILLAGER: f32 = Z_ENEMY + 2.5;
 const Z_CAPTIVE: f32 = Z_DOODAD + 0.33;
 const Z_BUBBLE: f32 = -76.5;
 const CELL: f32 = 32.0;
+/// The cell of a `Head`.
+const HEAD: f32 = 8.0;
 
 /// `HitUnits`: the middle and the half size of his body.
 const BODY: Vec2 = Vec2::new(0.0, 6.0);
@@ -64,11 +66,12 @@ const PRESS_REACH: Vec2 = Vec2::new(16.0, 24.0);
 const BUBBLE_REACH: Vec2 = Vec2::splat(20.0);
 const HAND_OVER: f32 = 0.25;
 
-/// `villager1` of the City from variation 2 on, and the two of
-/// `TorturedVillager`.
-const PEOPLE: [&str; 8] = ["1", "3", "6", "7", "8", "9", "_man", "_woman"];
+/// `villager1` of the City from variation 2 on, the two of its
+/// `TorturedVillager`, and the `Denizen1` of Hell.
+const PEOPLE: [&str; 9] = ["1", "3", "6", "7", "8", "9", "_man", "_woman", "_denizen"];
 const MAN: usize = 6;
 const WOMAN: usize = 7;
+const DENIZEN: usize = 8;
 
 /// His sheet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,6 +88,8 @@ pub struct VillagerSprites {
     upgraded_bullet: Handle<Image>,
     tied: Handle<Image>,
     hanged: Handle<Image>,
+    crucified: Handle<Image>,
+    heads: Handle<Image>,
     bubble: Handle<Image>,
     promoted: Handle<Image>,
 }
@@ -104,10 +109,9 @@ impl VillagerSprites {
         let people = PEOPLE.map(|name| Person {
             armed: load(&format!("villager{name}_armed")),
             unarmed: load(&format!("villager{name}_unarmed")),
-            gun: if name.starts_with('_') {
-                gun.clone()
-            } else {
-                load(&format!("villager{name}_gun"))
+            gun: match name {
+                "_man" | "_woman" => gun.clone(),
+                _ => load(&format!("villager{name}_gun")),
             },
         });
         Self {
@@ -117,6 +121,8 @@ impl VillagerSprites {
             upgraded_bullet: load("villager_bullet_upgraded"),
             tied: load("beehive"),
             hanged: load("villager_hanging"),
+            crucified: load("denizen_tied"),
+            heads: load("denizen_heads"),
             bubble: load("villager_bubble"),
             promoted: load("promoted_bubble"),
         }
@@ -132,7 +138,7 @@ impl VillagerSprites {
     }
 
     fn gun(&self, person: usize, is_promoted: bool) -> &Handle<Image> {
-        if is_promoted && person >= MAN {
+        if is_promoted && (MAN..=WOMAN).contains(&person) {
             &self.upgraded_gun
         } else {
             &self.people[person].gun
@@ -312,14 +318,24 @@ impl Follower {
     }
 }
 
-/// One who is tied up or hanged.
+/// One who is tied up, hanged, or on a cross.
 #[derive(Component)]
 pub struct Captive {
     /// Where he stands after that, seen from here.
     lands: Vec2,
-    /// The pause of the swinging one, or none for one who is tied up.
-    swings: Option<f32>,
+    bond: Bond,
 }
+
+enum Bond {
+    Stake,
+    /// With the clock of the swinging.
+    Rope(f32),
+    Cross,
+}
+
+/// `LookAtPLayer`: the head of one on a cross.
+#[derive(Component)]
+pub struct Head;
 
 /// `MobileSwitch` of an owner who takes a gun.
 #[derive(Component)]
@@ -525,7 +541,7 @@ pub fn place_captive(
     let bubble = switch.bubble;
     let captive = Captive {
         lands: lands - offset,
-        swings: hangs.then_some(0.0),
+        bond: if hangs { Bond::Rope(0.0) } else { Bond::Stake },
     };
     commands
         .spawn((
@@ -538,17 +554,57 @@ pub fn place_captive(
     true
 }
 
-/// `TorturedVillager.FreeVillagerRPC`.
-fn free(
-    commands: &mut Commands,
-    sprites: &DoodadSprites,
-    captive: Entity,
-    at: Vec2,
-    is_armed: bool,
-) {
-    commands.entity(captive).try_despawn();
-    let person = if chance(at.x) < 0.5 { MAN } else { WOMAN };
-    spawn_villager(commands, sprites, person, at, is_armed);
+/// `CrucifiedDenizen` of a cross at `pos`.
+pub fn crucify(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2) -> Entity {
+    const BODY_AT: Vec2 = Vec2::new(0.0, 14.5);
+    const HEAD_AT: Vec2 = Vec2::new(0.0, 5.0);
+    const LANDS: Vec2 = Vec2::new(0.0, 16.0);
+    const BUBBLE: Vec2 = Vec2::new(0.0, 31.0);
+    let sheets = &sprites.villagers;
+    let part = |image: &Handle<Image>, side: f32| Sprite {
+        image: image.clone(),
+        rect: Some(frame_rect(0, 0, side)),
+        custom_size: Some(Vec2::splat(side)),
+        ..default()
+    };
+    let z = Z_CAPTIVE + 0.01 + pos.x.rem_euclid(100.0) * 1e-4;
+    let switch = spawn_switch(commands, sprites, -BODY_AT, BUBBLE - BODY_AT, z);
+    let bubble = switch.bubble;
+    let head = Transform::from_translation(HEAD_AT.extend(0.005));
+    let captive = Captive {
+        lands: LANDS - BODY_AT,
+        bond: Bond::Cross,
+    };
+    commands
+        .spawn((
+            part(&sheets.crucified, 24.0),
+            Transform::from_translation((pos + BODY_AT).extend(z)),
+            captive,
+            switch,
+        ))
+        .add_child(bubble)
+        .with_child((Head, part(&sheets.heads, HEAD), head))
+        .id()
+}
+
+impl Captive {
+    /// `TorturedVillager.FreeVillagerRPC`. `at` is his place, `entity` is he.
+    pub fn free(
+        &self,
+        commands: &mut Commands,
+        sprites: &DoodadSprites,
+        entity: Entity,
+        at: Vec2,
+        is_armed: bool,
+    ) {
+        commands.entity(entity).try_despawn();
+        let person = match self.bond {
+            Bond::Cross => DENIZEN,
+            _ if chance(at.x) < 0.5 => MAN,
+            _ => WOMAN,
+        };
+        spawn_villager(commands, sprites, person, at + self.lands, is_armed);
+    }
 }
 
 /// `PressHighFiveMelee` and `MobileSwitch`: the button hands over a gun before
@@ -589,13 +645,7 @@ pub fn arm_villagers(
                 commands.entity(switch.bubble).try_despawn();
                 commands.entity(owner).remove::<Switch>();
             } else if let Some(captive) = captive {
-                free(
-                    &mut commands,
-                    &sprites,
-                    owner,
-                    owner_at + captive.lands,
-                    true,
-                );
+                captive.free(&mut commands, &sprites, owner, owner_at, true);
             }
             continue;
         }
@@ -684,8 +734,8 @@ pub fn strike_villagers(
     }
     for (entity, captive, tf) in &captives {
         let at = tf.translation.truncate();
-        if captive.swings.is_none() && struck(at, at).is_some() {
-            free(&mut commands, &sprites, entity, at + captive.lands, false);
+        if matches!(captive.bond, Bond::Stake) && struck(at, at).is_some() {
+            captive.free(&mut commands, &sprites, entity, at, false);
         }
     }
     for bullet in spent {
@@ -840,10 +890,10 @@ pub fn run_villagers(
         villager.held_jump = keys.jump;
         let gait = Gait {
             speed: 80.0,
-            jump: if villager.look.person >= MAN {
-                180.0
-            } else {
-                200.0
+            jump: match villager.look.person {
+                DENIZEN => 260.0,
+                MAN | WOMAN => 180.0,
+                _ => 200.0,
             },
         };
         let stride = villager.state.frame;
@@ -990,11 +1040,16 @@ fn shoot(
     let muzzle = feet + MUZZLE * Vec2::new(facing, 1.0);
     let mut shot = bro_defs::BROS[0].projectile;
     let sheets = &sprites.villagers;
-    let (image, damage, sfx) = if villager.is_promoted {
-        let image = &sheets.upgraded_bullet;
-        (image, UPGRADED_DAMAGE, Sfx::VillagerUpgradedShot)
-    } else {
-        (&sheets.bullet, DAMAGE, Sfx::VillagerShot)
+    // The denizen has the voice of Rambro and never gets better bullets.
+    let is_denizen = villager.look.person == DENIZEN;
+    let (image, damage, sfx) = match (villager.is_promoted, is_denizen) {
+        (false, false) => (&sheets.bullet, DAMAGE, Sfx::VillagerShot),
+        (false, true) => (&sheets.bullet, DAMAGE, Sfx::VillagerUpgradedShot),
+        (true, true) => (&sheets.bullet, DAMAGE, Sfx::DenizenUpgradedShot),
+        (true, false) => {
+            let image = &sheets.upgraded_bullet;
+            (image, UPGRADED_DAMAGE, Sfx::VillagerUpgradedShot)
+        }
     };
     shot.damage = damage;
     let bullet = spawn_primary_shot(
@@ -1013,8 +1068,8 @@ fn shoot(
     emit_vfx(&mut fb.vfx, VfxEvent::MuzzleFlash { pos, facing });
 }
 
-/// `ReactionBubble.Update`, the swinging of the hanged one, and
-/// `LookAtPLayerFlipX` of those who are tied up.
+/// `ReactionBubble.Update`, the swinging of the hanged one, `LookAtPLayerFlipX`
+/// of those who are tied up, and `LookAtPLayer`.
 #[allow(clippy::type_complexity)]
 pub fn run_bubbles(
     mut commands: Commands,
@@ -1029,9 +1084,10 @@ pub fn run_bubbles(
             &mut Sprite,
             &mut Visibility,
         ),
-        (Without<Player>, Without<Captive>),
+        (Without<Player>, Without<Captive>, Without<Head>),
     >,
-    mut captives: Query<(&mut Captive, &Transform, &mut Sprite), Without<Bubble>>,
+    mut captives: Query<(&mut Captive, &Transform, &mut Sprite), (Without<Bubble>, Without<Head>)>,
+    mut heads: Query<(&ChildOf, &mut Sprite), With<Head>>,
 ) {
     /// `rangeX` and `rangeY`.
     const LOOKS_FOR_HERO: Vec2 = Vec2::new(80.0, 32.0);
@@ -1068,7 +1124,7 @@ pub fn run_bubbles(
     }
     for (mut captive, tf, mut sprite) in &mut captives {
         let at = tf.translation.truncate();
-        if let Some(clock) = &mut captive.swings {
+        if let Bond::Rope(clock) = &mut captive.bond {
             // Below zero he hangs still.
             *clock += dt;
             if *clock >= SWING_FRAME * SWING_CELLS {
@@ -1076,10 +1132,23 @@ pub fn run_bubbles(
             }
             let cell = (clock.max(0.0) / SWING_FRAME) as usize;
             sprite.rect = Some(frame_rect(cell, 0, CELL));
-        } else if let Some(way) = hero.feet().map(|hero| hero - at)
+        } else if matches!(captive.bond, Bond::Stake)
+            && let Some(way) = hero.feet().map(|hero| hero - at)
             && way.abs().cmplt(LOOKS_FOR_HERO).all()
         {
             sprite.flip_x = way.x < 0.0;
         }
+    }
+    let Some(hero) = hero.feet() else {
+        return;
+    };
+    for (owner, mut sprite) in &mut heads {
+        let Ok((_, tf, _)) = captives.get(owner.parent()) else {
+            continue;
+        };
+        let way = (hero.x - tf.translation.x) / LOOKS_FOR_HERO.x;
+        let edges = [-0.6, -0.2, 0.2, 0.6];
+        let cell = edges.iter().filter(|&&edge| way > edge).count();
+        sprite.rect = Some(frame_rect(cell, 0, HEAD));
     }
 }
