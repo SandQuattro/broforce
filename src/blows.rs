@@ -48,6 +48,15 @@ pub struct Blows<'w, 's> {
     enemy_shots: Query<'w, 's, (Entity, &'static EnemyBullet, &'static Transform)>,
 }
 
+/// A blow at a doodad that lets the shots pass.
+pub struct Passed {
+    /// The index of the doodad.
+    pub index: usize,
+    pub damage: i32,
+    /// The speed of the shot.
+    pub force: Vec2,
+}
+
 /// What the shells belong to.
 #[derive(Clone, Copy, PartialEq)]
 enum Layer {
@@ -57,8 +66,12 @@ enum Layer {
     Unit,
     /// The same, and a blast reaches it as far as the soldiers.
     Body,
-    /// The shots of the hero fly on, and those of the enemies do nothing.
-    Doodad,
+}
+
+/// Places on the way of a shot that are near enough to each other to miss nothing.
+fn along(from: Vec2, way: Vec2) -> impl Iterator<Item = Vec2> {
+    let steps = (way.length() / 4.0).ceil().max(1.0);
+    (0..=steps as usize).map(move |i| from + way * (i as f32 / steps))
 }
 
 fn without_places(struck: Vec<(usize, i32, Vec2)>) -> Vec<(usize, i32)> {
@@ -101,9 +114,40 @@ impl Blows<'_, '_> {
         hits.map(|(_, damage, at)| (damage, at)).collect()
     }
 
-    /// The same for a `Doodad` that is not `isImpenetrable`.
-    pub fn through(&mut self, shells: &[Shell]) -> Vec<(usize, i32)> {
-        without_places(self.strike(shells, Layer::Doodad))
+    /// `Map.DamageDoodads` for those that are not `isImpenetrable`: the shots of the
+    /// hero strike everything in their way and fly on, and those of the enemies do
+    /// nothing.
+    pub fn through(&mut self, shells: &[Shell]) -> Vec<Passed> {
+        let Some(dt) = enemy_step(&self.fb, &self.time) else {
+            return vec![];
+        };
+        let mut struck = vec![];
+        let mut strike = |damage, force, is_near: &dyn Fn(&Shell) -> bool| {
+            let near = (0..shells.len()).filter(|&i| is_near(&shells[i]));
+            struck.extend(near.map(|index| Passed {
+                index,
+                damage,
+                force,
+            }));
+        };
+        for (_, bullet, tf, blade) in &self.shots {
+            let from = tf.translation.truncate();
+            let damage = bullet.def.damage.max(1);
+            if let Some(blade) = blade {
+                strike(damage, Vec2::ZERO, &|shell| shell.touches(from, blade.half));
+                continue;
+            }
+            strike(damage, bullet.vel, &|shell| {
+                along(from, bullet.vel * dt).any(|at| shell.touches(at, Vec2::ZERO))
+            });
+        }
+        let blasts = self.fb.booms.as_deref().map(|b| self.seen.read(b));
+        for blast in blasts.into_iter().flatten() {
+            strike(blast.damage, Vec2::ZERO, &|shell| {
+                shell.touches(blast.pos, Vec2::splat(blast.radius))
+            });
+        }
+        struck
     }
 
     fn strike(&mut self, shells: &[Shell], layer: Layer) -> Vec<(usize, i32, Vec2)> {
@@ -112,9 +156,7 @@ impl Blows<'_, '_> {
         };
         let mut struck = vec![];
         let first = |from: Vec2, way: Vec2, reach: Vec2| {
-            let steps = (way.length() / 4.0).ceil().max(1.0);
-            (0..=steps as usize).find_map(|i| {
-                let at = from + way * (i as f32 / steps);
+            along(from, way).find_map(|at| {
                 let hit = |shell: &Shell| shell.touches(at, reach);
                 shells.iter().position(hit).map(|i| (i, at))
             })
@@ -125,7 +167,7 @@ impl Blows<'_, '_> {
             // The cells of a thing would end the shot at its edge.
             let reach = match layer {
                 Layer::Ground => shot_half(&bullet.def),
-                Layer::Unit | Layer::Body | Layer::Doodad => Vec2::ZERO,
+                Layer::Unit | Layer::Body => Vec2::ZERO,
             };
             if let Some(strike) = strike {
                 let all = shells.iter().enumerate();
@@ -133,9 +175,6 @@ impl Blows<'_, '_> {
                 struck.extend(near.map(|(i, _)| (i, damage, from)));
             } else if let Some((i, at)) = first(from, bullet.vel * dt, reach) {
                 struck.push((i, damage, at));
-                if layer == Layer::Doodad {
-                    continue;
-                }
                 let (sfx, vfx) = (&mut self.fb.sfx, &mut self.fb.vfx);
                 end_shot(&mut self.commands, sfx, vfx, shot, &bullet.def, from);
             }

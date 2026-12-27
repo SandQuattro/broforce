@@ -4,10 +4,12 @@ use bevy::ecs::message::MessageCursor;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
+use crate::assets::decor_prefabs::Perch;
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{DoodadSprites, EnemyBullet, Z_DOODAD};
 use crate::flame_worm::enemy_step;
 use crate::hanging::{cell_of, chance};
+use crate::hero_truck::HeroTruck;
 use crate::parallax::TILE;
 use crate::player::{AcidExplosion, Bullet, Explosion, PlayerFeedback, StrikeBox};
 use crate::terrain::{TerrainGrid, Z_BACKWALL};
@@ -54,29 +56,55 @@ pub fn raise_cross(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2) 
         },
         Transform::from_translation((pos + MIDDLE).extend(Z_CROSS + z)),
     ));
-    for (i, seat) in SEATS.into_iter().enumerate() {
+    for (i, perch) in SEATS.iter().enumerate() {
         let seed = pos.x + pos.y * 0.7 + i as f32;
-        if chance(seed) > SPAWNS {
-            continue;
-        }
-        let at = pos + seat;
-        commands.spawn((
-            Gull {
-                at,
-                clock: -pause(chance(seed + 0.3)),
-                rolls: seed,
-                flight: None,
-            },
-            Sprite {
-                image: sprites.seagull.clone(),
-                rect: Some(gull_cell(0, 0)),
-                custom_size: Some(GULL),
-                flip_x: i == 1,
-                ..default()
-            },
-            Transform::from_translation((at + PERCH).extend(Z_GULL + z + 0.01 * i as f32)),
-        ));
+        let z = Z_GULL + z + 0.01 * i as f32;
+        seat_gull(commands, sprites, perch, pos.extend(z), seed, i == 1, true);
     }
+}
+
+/// `WildLife.Start`: it is not always there.
+fn seat_gull(
+    commands: &mut Commands,
+    sprites: &DoodadSprites,
+    perch: &Perch,
+    pos: Vec3,
+    seed: f32,
+    is_mirrored: bool,
+    pecks: bool,
+) {
+    if chance(seed) > perch.chance {
+        return;
+    }
+    let at = pos + Vec2::from(perch.at).extend(0.0);
+    let first_peck = if pecks {
+        pause(chance(seed + 0.3))
+    } else {
+        f32::INFINITY
+    };
+    commands.spawn((
+        Gull {
+            at: at.truncate(),
+            clock: -first_peck,
+            rolls: seed,
+            flight: None,
+        },
+        Sprite {
+            image: sprites.seagull.clone(),
+            rect: Some(gull_cell(0, 0)),
+            custom_size: Some(GULL),
+            flip_x: is_mirrored,
+            ..default()
+        },
+        Transform::from_translation(at + Vec3::Y * perch.lift),
+    ));
+}
+
+/// One in a tree or on an impaled mook: it looks to any side and does not peck.
+pub fn perch_gull(commands: &mut Commands, sprites: &DoodadSprites, perch: &Perch, pos: Vec3) {
+    let seed = pos.x + pos.y * 0.7 + perch.at[0];
+    let is_mirrored = chance(seed + 0.6) > 0.5;
+    seat_gull(commands, sprites, perch, pos, seed, is_mirrored, false);
 }
 
 /// `DoodadDestroyable`: a cross without ground falls and breaks.
@@ -140,11 +168,18 @@ pub fn update_crosses(
 }
 
 const GULL: Vec2 = Vec2::splat(16.0);
-/// Where they sit, and how much higher one who sits is drawn.
-const SEATS: [Vec2; 2] = [Vec2::new(7.36, 29.47), Vec2::new(-7.51, 29.44)];
-const PERCH: Vec2 = Vec2::new(0.0, 8.0);
-/// `chanceToSpawn`.
-const SPAWNS: f32 = 0.7;
+const SEATS: [Perch; 2] = [
+    Perch {
+        at: [7.36, 29.47],
+        lift: 8.0,
+        chance: 0.7,
+    },
+    Perch {
+        at: [-7.51, 29.44],
+        lift: 8.0,
+        chance: 0.7,
+    },
+];
 
 /// `JungleSeagull`.
 #[derive(Component)]
@@ -298,6 +333,7 @@ pub fn fly_gulls(
     mut noises: Noises,
     in_air: Query<(&Transform, Has<StrikeBox>), Or<(With<Bullet>, With<EnemyBullet>)>>,
     crosses: Query<&Cross>,
+    trucks: Query<&HeroTruck>,
     mut gulls: Query<
         (Entity, &mut Gull, &mut Transform, &mut Sprite),
         (Without<Bullet>, Without<EnemyBullet>),
@@ -319,12 +355,19 @@ pub fn fly_gulls(
     });
     let mut noises = noises.listen(fb.booms.as_deref());
     noises.extend(falling);
+    // `HeroTransport.EnteringLevel`.
+    let driving = trucks.iter().filter(|truck| truck.is_driving);
+    noises.extend(driving.map(|truck| Noise {
+        at: truck.feet + Vec2::new(16.0, 0.0),
+        range: 120.0,
+        is_blast: false,
+    }));
     for (entity, mut gull, mut tf, mut sprite) in &mut gulls {
         let at = gull.at;
         let hears = |noise: &Noise| (at - noise.at).abs().cmple(HEARS * noise.range).all();
         if gull.flight.is_none() && noises.iter().any(hears) {
             gull.take_off();
-            tf.translation.z += Z_GULL_IN_AIR - Z_GULL;
+            tf.translation.z = Z_GULL_IN_AIR + at.x.rem_euclid(100.0) * 1e-3;
         } else if gull.flight.is_none() {
             let cell = gull.peck(dt);
             if sprite.rect != Some(cell) {

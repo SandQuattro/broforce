@@ -169,7 +169,7 @@ fn a_blast_breaks_the_whole_crate() {
     let level = level(BIG, [EARTH; 2]);
     let mut grid = TerrainGrid::from_level(&level);
     let corner = Vec2::new((COL + 2) as f32, (ROW + 1) as f32) * TILE;
-    crate::terrain::carve_terrain_circle(&mut grid, Some(&level), corner, 18.0);
+    crate::terrain::carve_terrain_circle(&mut grid, corner, 18.0);
     assert!(grid.collapsed_doodads.contains(&0));
     assert!(!grid.is_solid(COL, ROW));
 }

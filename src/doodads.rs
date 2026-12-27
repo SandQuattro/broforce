@@ -8,6 +8,8 @@
 
 #![allow(clippy::type_complexity)]
 
+use std::collections::HashMap;
+
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
@@ -21,6 +23,7 @@ use crate::blows::{Blows, Shell};
 use crate::bone_worm::bury_bone_worm;
 use crate::boomer::{self, Bursting, Wobble};
 use crate::cutscene::{CutsceneQueue, CutsceneState, SeenIntros};
+use crate::decor::{perch_gulls, sheets, spawn_decor};
 use crate::dogs::{CorpseEater, Feast, Growing};
 use crate::doors::{HALF_WIDTH, door_on_way};
 use crate::eggs;
@@ -188,9 +191,15 @@ pub struct DoodadSprites {
     pub blood_pool: Handle<Image>,
     pub torture_devices: Handle<Image>,
     pub seagull: Handle<Image>,
+    pub decor: HashMap<&'static str, Handle<Image>>,
 }
 
 impl DoodadSprites {
+    /// A sheet of the breakable decorations.
+    pub fn decor(&self, sheet: &str) -> Handle<Image> {
+        self.decor.get(sheet).cloned().unwrap_or_default()
+    }
+
     /// The sheet of an enemy, alive and dead.
     pub fn body(&self, who: impl Into<Victim>) -> &Handle<Image> {
         let who = who.into();
@@ -313,6 +322,10 @@ impl DoodadSprites {
             blood_pool: load("biomes/interactive/blood_pool.rgba", images),
             torture_devices: load("biomes/interactive/torture_devices.rgba", images),
             seagull: load("biomes/interactive/seagull.rgba", images),
+            decor: sheets()
+                .into_iter()
+                .map(|sheet| (sheet, load(sheet, images)))
+                .collect(),
             mook_body,
             mook_gun,
             mook_suicide: load("props/mook_suicide.rgba", images),
@@ -1282,6 +1295,8 @@ pub fn spawn_doodads(
     grid: &TerrainGrid,
     level: &LevelData,
 ) {
+    spawn_decor(commands, sprites, grid, &level.doodads);
+    perch_gulls(commands, sprites, level.biome_theme(), &level.doodads);
     // The checkpoint guarding the Satan finale (closest to `PureEvil`, or
     // rightmost checkpoint if no Satan exists) summons the extraction chopper.
     let satan_pos = level
@@ -5955,7 +5970,6 @@ pub fn apply_explosions(
     mut events: MessageReader<crate::player::Explosion>,
     mut others: OtherBlasts,
     mut grid: ResMut<TerrainGrid>,
-    level: Option<Res<LevelData>>,
     sprites: Option<Res<DoodadSprites>>,
     mut dirty: ResMut<crate::terrain::TerrainDirty>,
     mut bridges: Option<ResMut<crate::terrain::PendingBridgeCollapse>>,
@@ -6025,8 +6039,7 @@ pub fn apply_explosions(
                 Transform::from_xyz(boom.pos.x, boom.pos.y, 0.0),
             ));
         }
-        let carved =
-            crate::terrain::carve_terrain_circle(&mut grid, level.as_deref(), ground, digs);
+        let carved = crate::terrain::carve_terrain_circle(&mut grid, ground, digs);
         if carved.changed {
             dirty.0 = true;
             // `Block.EffectsDestroyed` / `BridgeBlock.EffectsDestroyed`: every carved

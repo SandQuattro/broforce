@@ -417,7 +417,7 @@ pub fn break_torches(
         })
         .unzip();
     let struck = blows.through(&shells);
-    let struck: Vec<Entity> = struck.iter().map(|(i, _)| standing[*i]).collect();
+    let struck: Vec<Entity> = struck.iter().map(|blow| standing[blow.index]).collect();
     let dt = time.delta_secs().clamp(0.0, 0.0334);
     for (entity, mut torch, mut emitter, mut tf) in &mut torches {
         let half = TORCH.height() * 0.5;
@@ -505,7 +505,7 @@ pub fn sway_lanterns(
             gap.x.abs() <= LANTERN_HALF.x
                 && (-LANTERN_HALF.y - 16.0..=LANTERN_HALF.y).contains(&gap.y)
         });
-        let is_struck = struck.iter().any(|(hit, _)| *hit == i);
+        let is_struck = struck.iter().any(|blow| blow.index == i);
         let push = passer.map(|feet| middle.x - feet.x);
         let push = push.or(is_struck.then_some(1.0));
         lantern.rest += dt;

@@ -1,0 +1,390 @@
+#!/usr/bin/env python3
+"""Extract the breakable decorations of the levels (`Doodad`, `DoodadScaffolding`)
+with their looks, health, and falling pieces (`DoodadPiece`) into
+`src/assets/decor_prefabs.rs`, and their sheets into `assets/local/decor/`.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+import sys
+from pathlib import Path
+
+from PIL import Image, ImageChops
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from extract_hanging import (  # noqa: E402
+    components,
+    find_script,
+    name,
+    owner,
+    piece,
+    script,
+    walk,
+)
+from extract_level1_prefabs import ROOT, THEMEHOLDER_JUNGLE, R, save_rgba  # noqa: E402
+
+RS_OUT = ROOT / "src" / "assets" / "decor_prefabs.rs"
+# The lists of `ThemeHolder`, their names, and how many of their first ones there
+# are. The last scaffold in front is a chain that no level has.
+LISTS = {
+    "outdoorDoodads": ("OUTDOOR", None, "`DoodadType.OutdoorDoodad`."),
+    "indoorDoodads": ("INDOOR", None, "`DoodadType.IndoorDoodad`."),
+    "treeBushes": ("BUSHES", None, "`DoodadType.TreeBushes`."),
+    "fenceDoodads": ("FENCES", None, "`DoodadType.Fence`."),
+    "scaffoldingForegroundDoodads": ("SCAFFOLDS", 6, "`DoodadType.Scaffolding`."),
+    "scaffoldingBackgroundDoodads": (
+        "SCAFFOLDS_BEHIND",
+        None,
+        "`DoodadType.ScaffoldingBackground`.",
+    ),
+    "pureEvilDecor": ("EVIL", None, "`DoodadType.PureEvilDecor`."),
+}
+# `Map.PlaceDoodad`: the depth of a doodad.
+DOODAD_DEPTH = 5.0
+# What a piece leaves: the sound tells the pots from the bottles.
+BITS = {
+    "SoundHolder Skull": "Bone",
+    "SoundHolder Pot": "Pot",
+    "SoundHolder Glass Small": "Glass",
+}
+# `DoodadType` of the doodads that lose leaves: `TreeBushes`, `Tree`.
+LEAFY = (13, 14)
+
+sheets: dict[str, Image.Image] = {}
+
+
+def picture(holder, material):
+    """The texture of a material."""
+    mat = R.resolve(holder, material)
+    entries = mat.read_typetree()["m_SavedProperties"]["m_TexEnvs"]
+    pairs = (e if isinstance(e, (tuple, list)) else (e["first"], e["second"]) for e in entries)
+    return R.resolve(mat, next(v for k, v in pairs if k == "_MainTex")["m_Texture"])
+
+
+def sheet(holder, material) -> str:
+    """The file with the picture of a material."""
+    texture = picture(holder, material)
+    slug = re.sub(r"[^a-z0-9]+", "_", texture.peek_name().lower()).strip("_")
+    file = f"decor/{slug}.rgba"
+    if file not in sheets:
+        sheets[file] = texture.read().image.convert("RGBA")
+    return file
+
+
+def part(go, kind: str):
+    return next((c, c.read_typetree()) for c in components(go) if c.type.name == kind)
+
+
+def sheet_of(go, take=sheet):
+    renderer, tree = part(go, "MeshRenderer")
+    return take(renderer, tree["m_Materials"][0])
+
+
+def flag(value) -> str:
+    return str(bool(value)).lower()
+
+
+def maybe(value) -> str:
+    return "None" if value is None else f"Some({value})"
+
+
+def text(value: str) -> str:
+    return f'"{value}"'
+
+
+def bits_of(gib, tree) -> str:
+    if (holder := R.resolve(gib, tree["soundHolder"])) and name(owner(holder)) in BITS:
+        return BITS[name(owner(holder))]
+    first = name(owner(R.resolve(gib, tree["shrapnels"][0])))
+    if first.startswith("Bamboo"):
+        return "Bamboo"
+    return "DarkWood" if first.endswith("_Dark") else "Wood"
+
+
+def falling(root, gib, shrapnels: dict) -> str:
+    go = owner(gib)
+    tree = gib.read_typetree()
+    _, place = part(go, "Transform")
+    at, way = place["m_LocalPosition"], place["m_LocalRotation"]
+    _, sprite = script(go, "pixelDimensions")
+    turns = round(2 * math.atan2(way["z"], way["w"]) / (math.pi / 2))
+    # A picture upside down is a mirrored one after two turns.
+    turns += 2 * (sprite["height"] < 0)
+    bits = bits_of(gib, tree)
+    found = [R.resolve(gib, ptr) for ptr in tree["shrapnels"]]
+    shrapnels.setdefault(bits, [owner(s) for s in found if s])
+    return (
+        f"DecorPiece {{ sheet: {text(sheet_of(go))}, cell: Piece {{ {piece(go, 0.0, 0.0)} }}, "
+        f"from: [{at['x']:.2f}, {at['y']:.2f}], turns: {turns % 4}, "
+        f"mirrored: {flag(sprite['height'] < 0)}, size: {tree['size']:.1f}, "
+        f"delay: {tree['delay']:.1f}, stuns: {flag(tree['damageMooks'])}, bits: Bits::{bits} }}"
+    )
+
+
+def decor(root, shrapnels: dict) -> str:
+    doodad, tree = script(root, "damageStateMaterial")
+    _, sprite = script(root, "pixelDimensions")
+    _, moves = script(root, "frameSpacingWidth")
+    toughness = flips = scaffold = None
+    pieces: list[str] = []
+    if doodad:
+        if tree["isDamageable"]:
+            looks = [
+                text(sheet(doodad, tree[field])) if R.resolve(doodad, tree[field]) else None
+                for field in ("damageStateMaterial", "skeletonMaterial")
+            ]
+            toughness = (
+                f"Toughness {{ health: {tree['health']}, half: {tree['width'] / 2:.1f}, "
+                f"delay: {tree['damageDelay']:.2f}, damaged: {maybe(looks[0])}, "
+                f"skeleton: {maybe(looks[1])}, is_leafy: {flag(tree['doodadType'] in LEAFY)} }}"
+            )
+        if "collumnSize" in tree:
+            scaffold = (
+                f"Scaffold {{ cols: {tree['collumnSize']}, rows: {tree['rowSize']}, "
+                f"is_tall: {flag(tree['isTall'])}, "
+                f"holds_sides: {flag(tree['isHorizontalSupport'])} }}"
+            )
+        if tree["flipXRandom"]:
+            flips = "Flip::Lower" if scaffold else "Flip::Mirror"
+        found = (R.resolve(doodad, ptr) for ptr in tree["gibs"])
+        pieces = [falling(root, gib, shrapnels) for gib in found if gib]
+    file = sheet_of(root)
+    frames, pace, in_row = 1, 1.0, 1
+    if moves:
+        frames, pace = moves["frames"], moves["frameRate"]
+        in_row = sheets[file].width // int(sprite["pixelDimensions"]["x"])
+    return (
+        f"// {name(root)}\n"
+        f"DecorDef {{ sheet: {text(file)}, cell: Piece {{ {piece(root, 0.0, 0.0)} }}, "
+        f"depth: {DOODAD_DEPTH + sprite['offset']['z']:.1f}, "
+        f"frames: {frames}, in_row: {in_row}, frame_time: {pace:.4f}, flip: {maybe(flips)}, "
+        f"is_attached: {flag(doodad)}, toughness: {maybe(toughness)}, "
+        f"scaffold: {maybe(scaffold)}, body: {maybe(body(root))}, pieces: &[{', '.join(pieces)}] }}"
+    )
+
+
+def perch(go, x: float, y: float) -> str:
+    _, bird = script(go, "chanceToSpawn")
+    _, sprite = script(go, "pixelDimensions")
+    return (
+        f"Perch {{ at: [{x:.2f}, {y:.2f}], lift: {sprite['offset']['y']:.1f}, "
+        f"chance: {bird['chanceToSpawn']:.2f} }}"
+    )
+
+
+def body(root) -> str | None:
+    """The mook of `DoodadDeadMook2` with its flies and its seagull."""
+    parts = list(walk(root))
+    stand = next((go for go, *_ in parts if script(go, "dragFactor")[0]), None)
+    if not stand:
+        return None
+    _, box = part(stand, "BoxCollider")
+    _, slide = script(stand, "dragFactor")
+    go, x, y = next(p[:3] for p in parts if script(p[0], "frameSpacingWidth")[0])
+    _, moves = script(go, "frameSpacingWidth")
+    flies = [f"[{x:.2f}, {y:.2f}]" for go, x, y, _ in parts if name(go) == "FlyBuzz"]
+    gull = next(perch(*p[:3]) for p in parts if name(p[0]) == "Seagull")
+    top = box["m_Center"]["y"] + box["m_Size"]["y"] / 2
+    return (
+        f"Body {{ cell: Piece {{ {piece(go, x, y)} }}, frames: {moves['frames']}, "
+        f"frame_time: {moves['frameRate']:.4f}, top: {top:.2f}, "
+        f"half: {box['m_Size']['x'] / 2:.2f}, slide: {slide['speedM']:.1f}, "
+        f"drag: {slide['dragFactor']:.1f}, flies: &[{', '.join(flies)}], gull: {gull} }}"
+    )
+
+
+def tinted(image: Image.Image, color: dict) -> Image.Image:
+    tint = tuple(round(color[k] * 255) for k in "rgba")
+    return ImageChops.multiply(image, Image.new("RGBA", image.size, tint))
+
+
+def main() -> None:
+    theme = next(
+        o
+        for o in R.env.objects
+        if o.path_id == THEMEHOLDER_JUNGLE and o.type.name == "MonoBehaviour"
+    )
+    lists = theme.read_typetree()
+    shrapnels: dict[str, list] = {}
+    consts = []
+    for field, (const, count, doc) in LISTS.items():
+        roots = [R.resolve(theme, ptr) for ptr in lists[field][:count]]
+        roots = [root if root.type.name == "GameObject" else owner(root) for root in roots]
+        defs = [decor(root, shrapnels) for root in roots]
+        rows = ",\n".join(defs)
+        consts += ["", f"/// {doc}", f"pub const {const}: &[DecorDef] = &[\n{rows}\n];"]
+
+    effects, tree = find_script("leaf1Prefab")
+    leaves = [R.resolve(effects, tree[field]) for field in ("leaf1Prefab", "leaf2Prefab")]
+    shrapnels["Leaf"] = [go if go.type.name == "GameObject" else owner(go) for go in leaves]
+    shrapnels["Glass"] = shrapnels["Pot"]
+    cells = {go.path_id: go for found in shrapnels.values() for go in found}
+    strip = Image.new("RGBA", (8 * len(cells), 4))
+    for i, go in enumerate(cells.values()):
+        _, sprite = script(go, "pixelDimensions")
+        corner, size = sprite["lowerLeftPixel"], sprite["pixelDimensions"]
+        left, w, h = int(corner["x"]), int(size["x"]), int(size["y"])
+        low = int(corner["y"])
+        image = sheet_of(go, picture).read().image.convert("RGBA")
+        cut = image.crop((left, low - h, left + w, low))
+        is_leaf = go in shrapnels["Leaf"]
+        cut = tinted(cut, lists["leafColor"] if is_leaf else sprite["color"])
+        strip.paste(cut, (8 * i, 0))
+        _, shrapnel = script(go, "lifeM")
+        cells[go.path_id] = (
+            f"Bit {{ rect: [{8 * i}.0, 0.0, {w}.0, {h}.0], half: {shrapnel['size'] / 2:.1f}, "
+            f"life: {shrapnel['lifeM']:.1f}, gravity: {500 * shrapnel['gravityM']:.1f}, "
+            f"spin: {shrapnel['rotationSpeedMultiplier']:.1f} }}"
+        )
+    arms = [
+        f"Self::{bits} => &[{', '.join(cells[go.path_id] for go in found)}],"
+        for bits, found in shrapnels.items()
+    ]
+
+    trees = []
+    for ptr in lists["trees"]:
+        birds = [p[:3] for p in walk(R.resolve(theme, ptr)) if name(p[0]) == "Seagull"]
+        trees.append(f"&[{', '.join(perch(*bird) for bird in birds)}],")
+    consts += [
+        "",
+        "/// The seagulls of every tree of the jungle.",
+        f"pub const TREE_GULLS: &[&[Perch]] = &[{' '.join(trees)}];",
+    ]
+
+    lines = [
+        "// @generated by scripts/extract_decor.py - do not edit manually.",
+        "",
+        "use super::hanging_prefabs::Piece;",
+        "",
+        "/// A decoration of a level. Its cell is relative to the centre of its place.",
+        "pub struct DecorDef {",
+        "pub sheet: &'static str,",
+        "pub cell: Piece,",
+        "/// Away from the viewer. The units are at 5.",
+        "pub depth: f32,",
+        "/// `AnimatedTexture`: the frames, and how many of them are in a row of the sheet.",
+        "pub frames: usize,",
+        "pub in_row: usize,",
+        "pub frame_time: f32,",
+        "/// `flipXRandom`.",
+        "pub flip: Option<Flip>,",
+        "/// It falls with the block below it.",
+        "pub is_attached: bool,",
+        "/// `isDamageable`.",
+        "pub toughness: Option<Toughness>,",
+        "pub scaffold: Option<Scaffold>,",
+        "pub body: Option<Body>,",
+        "/// What falls down when it loses its support.",
+        "pub pieces: &'static [DecorPiece],",
+        "}",
+        "",
+        "#[derive(Clone, Copy, Debug, PartialEq, Eq)]",
+        "pub enum Flip {",
+        "Mirror,",
+        "/// Not mirrored: it takes the next picture below in the sheet.",
+        "Lower,",
+        "}",
+        "",
+        "pub struct Toughness {",
+        "pub health: i32,",
+        "/// Half of its size for the shots.",
+        "pub half: f32,",
+        "/// `damageDelay`: how long it takes no more damage.",
+        "pub delay: f32,",
+        "/// Its sheet after the first blow. Without one the first blow breaks it.",
+        "pub damaged: Option<&'static str>,",
+        "/// Its sheet for good. Without one it goes to pieces.",
+        "pub skeleton: Option<&'static str>,",
+        "pub is_leafy: bool,",
+        "}",
+        "",
+        "/// `DoodadScaffolding`. Its size is in cells.",
+        "pub struct Scaffold {",
+        "pub cols: i32,",
+        "pub rows: i32,",
+        "/// A scaffold two cells above stands on it as well.",
+        "pub is_tall: bool,",
+        "/// `isHorizontalSupport`.",
+        "pub holds_sides: bool,",
+        "}",
+        "",
+        "/// An impaled mook. One can stand on him, and he slides down at the first step.",
+        "pub struct Body {",
+        "/// The first one of its frames, all in the same row.",
+        "pub cell: Piece,",
+        "pub frames: usize,",
+        "pub frame_time: f32,",
+        "/// Of the place to stand on.",
+        "pub top: f32,",
+        "pub half: f32,",
+        "/// `SlideDownOnStep`: its speed, and what is left of it after a frame.",
+        "pub slide: f32,",
+        "pub drag: f32,",
+        "pub flies: &'static [[f32; 2]],",
+        "pub gull: Perch,",
+        "}",
+        "",
+        "/// Where a seagull sits.",
+        "pub struct Perch {",
+        "pub at: [f32; 2],",
+        "/// How much higher one who sits is drawn.",
+        "pub lift: f32,",
+        "/// `chanceToSpawn`.",
+        "pub chance: f32,",
+        "}",
+        "",
+        "/// `DoodadPiece`.",
+        "pub struct DecorPiece {",
+        "pub sheet: &'static str,",
+        "/// Relative to the piece itself.",
+        "pub cell: Piece,",
+        "pub from: [f32; 2],",
+        "/// Quarter turns to the left, after the picture is mirrored.",
+        "pub turns: i32,",
+        "pub mirrored: bool,",
+        "pub size: f32,",
+        "/// How long it shakes before it falls.",
+        "pub delay: f32,",
+        "/// `damageMooks`.",
+        "pub stuns: bool,",
+        "pub bits: Bits,",
+        "}",
+        "",
+        "/// What flies away from a broken piece.",
+        "#[derive(Clone, Copy, Debug, PartialEq, Eq)]",
+        "pub enum Bits {",
+        *(f"{bits}," for bits in shrapnels),
+        "}",
+        "",
+        "/// `Shrapnel`: a cell of `decor/bits.rgba`.",
+        "pub struct Bit {",
+        "pub rect: [f32; 4],",
+        "pub half: f32,",
+        "/// `lifeM`.",
+        "pub life: f32,",
+        "pub gravity: f32,",
+        "/// `rotationSpeedMultiplier`.",
+        "pub spin: f32,",
+        "}",
+        "",
+        "impl Bits {",
+        "pub fn cells(self) -> &'static [Bit] {",
+        "match self {",
+        *arms,
+        "}",
+        "}",
+        "}",
+        *consts,
+        "",
+    ]
+    for file, image in sheets.items():
+        save_rgba(file, image)
+    save_rgba("decor/bits.rgba", strip)
+    RS_OUT.write_text("\n".join(lines), encoding="utf-8")
+    print(f"Wrote {RS_OUT.relative_to(ROOT)} and {len(sheets) + 1} sheets to assets/local/decor")
+
+
+if __name__ == "__main__":
+    main()

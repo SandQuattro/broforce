@@ -133,6 +133,26 @@ pub struct Fly {
     age: f32,
 }
 
+impl Fly {
+    pub fn around(home: Vec2, seed: f32) -> Self {
+        let stray = Vec2::new(chance(seed), chance(seed + 0.5)) * 20.0 - 10.0;
+        Self {
+            home,
+            at: home + stray,
+            vel: Vec2::ZERO,
+            pull: 10.0,
+            age: 0.0,
+        }
+    }
+
+    pub fn look(&self, z: f32) -> (Sprite, Transform) {
+        (
+            Sprite::from_color(Color::BLACK, Vec2::ONE),
+            Transform::from_translation(self.at.round().extend(z)),
+        )
+    }
+}
+
 fn prefab_of(level: &LevelData, d: &Doodad) -> Option<&'static prefabs::CorpseCage> {
     if d.dtype != HANGING_DOODAD || level.biome_theme() != BiomeTheme::Hell {
         return None;
@@ -237,20 +257,9 @@ pub fn spawn_corpse_cage(
                 ));
             }
             for (i, &home) in prefab.flies.iter().enumerate() {
-                let home = Vec2::from(home);
-                let seed = pos.x + i as f32;
-                let stray = Vec2::new(chance(seed), chance(seed + 0.5)) * 20.0 - 10.0;
-                let fly = Fly {
-                    home,
-                    at: home + stray,
-                    vel: Vec2::ZERO,
-                    pull: 10.0,
-                    age: 0.0,
-                };
-                let z = Z_FLY - Z_CAGE + i as f32 * 1e-3;
-                let at = fly.at.round().extend(z);
-                let sprite = Sprite::from_color(Color::BLACK, Vec2::ONE);
-                parent.spawn((fly, sprite, Transform::from_translation(at)));
+                let fly = Fly::around(Vec2::from(home), pos.x + i as f32);
+                let look = fly.look(Z_FLY - Z_CAGE + i as f32 * 1e-3);
+                parent.spawn((fly, look));
             }
         });
 }

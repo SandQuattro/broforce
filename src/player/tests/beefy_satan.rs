@@ -191,7 +191,7 @@ fn arena(x: f32) -> App {
     app
 }
 
-fn place_hero(app: &mut App, feet: Vec2) {
+pub(super) fn place_hero(app: &mut App, feet: Vec2) {
     let world = app.world_mut();
     let mut heroes = world.query_filtered::<&mut Transform, With<Player>>();
     let mut tf = heroes.single_mut(world).unwrap();
