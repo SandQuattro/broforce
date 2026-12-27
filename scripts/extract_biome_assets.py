@@ -263,6 +263,8 @@ def extract_biome_tiles_and_enemies() -> int:
         ("headless_hell_brute", "mookhellbig_anim Headless"),
         ("headless_grenadier", "mook_grenador2_headless"),
         ("headless_undead", "mookUndead2_anim"),
+        # `MookDog.upgradedMaterial`.
+        ("mega_dog", "mookDog_big_anim"),
         # `UndeadTrooper.undeadSelfRevivePrefab` and `HellDog.babyPrefab`.
         ("undead_revive_puff", "Undead Revive Warning Puff"),
         ("hell_dog", "mookHellDog_anim"),

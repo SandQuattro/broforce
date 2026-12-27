@@ -179,7 +179,7 @@ pub fn animate_rising(
             }
             continue;
         }
-        settle(&grid, &mut mook, &mut tf, dt);
+        settle(&grid, &mut mook, &mut tf, SPRITE_OFFSET_Y, dt);
         let col = LAST_COL - rising.frame.min(LAST_COL);
         sprite.rect = Some(frame_rect(col as usize, RISE_ROW, 32.0));
         sprite.flip_x = mook.facing < 0.0;

@@ -238,6 +238,120 @@ pub const GRENADIER_HEAD: [GibPart; 1] = [GibPart {
     bleeds: true,
 }];
 
+/// `MookDog` after a big meal.
+pub const MEGA_DOG_GIBS: [GibPart; 11] = [
+    GibPart {
+        sprite: Piece {
+            rect: [519.0, 26.0, 5.0, 10.0],
+            at: [-4.84, 5.53],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [519.0, 26.0, 5.0, 10.0],
+            at: [8.38, 5.38],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [488.0, 36.0, 11.0, 7.0],
+            at: [0.89, 9.35],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [464.0, 8.0, 6.0, 9.0],
+            at: [-2.21, 13.93],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [507.0, 31.0, 5.0, 10.0],
+            at: [4.06, 3.82],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [519.0, 9.0, 10.0, 12.0],
+            at: [6.65, 10.91],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [473.0, 7.0, 11.0, 11.0],
+            at: [0.89, 13.73],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [489.0, 6.0, 11.0, 11.0],
+            at: [0.97, 17.96],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [507.0, 31.0, 5.0, 10.0],
+            at: [-4.20, 3.82],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [488.0, 26.0, 11.0, 8.0],
+            at: [0.56, 16.08],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [519.0, 9.0, 10.0, 12.0],
+            at: [-3.92, 11.23],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: true,
+    },
+];
+
 /// `AlienXenomorph`.
 pub const XENOMORPH_GIBS: [GibPart; 21] = [
     GibPart {

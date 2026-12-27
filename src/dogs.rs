@@ -1,5 +1,6 @@
-//! The dogs of Hell (`HellDog`, `DogAI`): they care for corpses more than for
-//! heroes. The sixth bite finishes a corpse, and a dog gives birth over it.
+//! Dogs (`MookDog`, `HellDog`, `DogAI`): they care for corpses more than for
+//! heroes. Over a finished corpse a dog of Hell gives birth, and an ordinary dog
+//! grows into a mega dog, who eats no more.
 
 use bevy::prelude::*;
 
@@ -20,13 +21,8 @@ const NOSE: Vec2 = Vec2::new(128.0, 15.0);
 /// The jump force of 160 is enough for the original, whose units step up onto
 /// an edge that they almost reach.
 const HOP: f32 = 200.0;
-/// `specialAfterEatingTime`.
-const MEAL_TIME: f32 = 10.0;
-const CHEW_TIME: f32 = 0.07774;
 const LABOUR_TIME: f32 = 0.077;
 const BITE_REACH: Vec2 = Vec2::splat(8.0);
-/// `corpseEatingSatisfactionCount`.
-const BITES: u32 = 6;
 /// `Map.GetUnitCountInRange` before a birth.
 const CROWD_REACH: Vec2 = Vec2::new(36.0, 24.0);
 const CROWD: usize = 10;
@@ -43,9 +39,51 @@ const GROW_FRAME_TIME: f32 = 0.0667;
 const GROW_FRAMES: usize = 9;
 /// `AddAction(EnemyActionType.Wait, 1f)`.
 const GROW_TIME: f32 = 1.0;
+const HOWL_FRAME_TIME: f32 = 0.077;
 
+/// How a dog eats.
+struct Manners {
+    /// `specialAfterEatingTime`.
+    meal_time: f32,
+    frame_time: f32,
+    /// The first cell of the chewing frames, their count, and the one that bites.
+    cell: (usize, usize),
+    frames: usize,
+    bites_in: usize,
+    /// `corpseEatingSatisfactionCount`.
+    bites: u32,
+    sound: Sfx,
+}
+
+impl Manners {
+    fn of(kind: MookKind) -> Self {
+        if kind == MookKind::HellDog {
+            Self {
+                meal_time: 10.0,
+                frame_time: 0.07774,
+                cell: (15, 1),
+                frames: 5,
+                bites_in: 3,
+                bites: 6,
+                sound: Sfx::HellDogMunch,
+            }
+        } else {
+            Self {
+                meal_time: 3.0,
+                frame_time: 0.1334,
+                cell: (28, 0),
+                frames: 2,
+                bites_in: 1,
+                bites: 16,
+                sound: Sfx::DogMunch,
+            }
+        }
+    }
+}
+
+/// A dog who looks for corpses (`DogWillCheckForCorpses`).
 #[derive(Component)]
-pub struct HellDog {
+pub struct CorpseEater {
     /// `babiesToMake`: the eggs of the only birth.
     pub litter: u32,
     /// `babiesLeftToSpit` after the start of the birth.
@@ -55,7 +93,7 @@ pub struct HellDog {
     prey: Option<Entity>,
 }
 
-impl HellDog {
+impl CorpseEater {
     fn new(litter: u32) -> Self {
         Self {
             litter,
@@ -66,7 +104,7 @@ impl HellDog {
     }
 }
 
-impl Default for HellDog {
+impl Default for CorpseEater {
     fn default() -> Self {
         Self::new(LITTER)
     }
@@ -80,10 +118,12 @@ pub struct Feast {
     time: f32,
 }
 
-/// He grows out of an egg (`growingFrames`).
+/// He grows out of an egg (`growingFrames`), or howls as a new mega dog
+/// (`isHowling`).
 #[derive(Component)]
 pub struct Growing {
     age: f32,
+    end: f32,
 }
 
 /// An egg in flight.
@@ -112,13 +152,19 @@ fn is_upset(mook: &Mook, ex: &MookExtra) -> bool {
 /// [`crate::doodads::update_mooks`] the way to the nearest corpse, and starts
 /// the meal there.
 #[allow(clippy::type_complexity)]
-pub fn lead_hell_dogs(
+pub fn lead_dogs(
     mut commands: Commands,
     grid: Res<TerrainGrid>,
     clock: EnemyClock,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut dogs: Query<
-        (Entity, &mut HellDog, &mut Mook, &mut MookExtra, &Transform),
+        (
+            Entity,
+            &mut CorpseEater,
+            &mut Mook,
+            &mut MookExtra,
+            &Transform,
+        ),
         (Without<Feast>, Without<Growing>),
     >,
     corpses: Query<(Entity, &MookCorpse, &Transform), Without<Strung>>,
@@ -164,7 +210,7 @@ pub fn lead_hell_dogs(
         }
         if goal == cell(feet) {
             commands.entity(entity).insert(Feast {
-                left: MEAL_TIME,
+                left: Manners::of(ex.kind).meal_time,
                 frame: 0,
                 time: 0.0,
             });
@@ -175,14 +221,14 @@ pub fn lead_hell_dogs(
         if wall_ahead(&grid, feet + Vec2::new(0.0, 6.0), side, 10.0).is_some() {
             mook.vel.y = HOP;
             mook.grounded = false;
-            emit_sfx(&mut sfx, Sfx::HellDogJump);
+            emit_sfx(&mut sfx, ex.kind.leap_cry());
         }
     }
 }
 
 /// `HellDog.AnimateSpecial`.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-pub fn feed_hell_dogs(
+pub fn feed_dogs(
     mut commands: Commands,
     time: Res<Time>,
     grid: Res<TerrainGrid>,
@@ -192,10 +238,10 @@ pub fn feed_hell_dogs(
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut dogs: Query<(
         Entity,
-        &mut HellDog,
+        &mut CorpseEater,
         &mut Feast,
         &mut Mook,
-        &MookExtra,
+        &mut MookExtra,
         &mut Transform,
         &mut Sprite,
     )>,
@@ -205,27 +251,27 @@ pub fn feed_hell_dogs(
         (Without<Strung>, Without<Mook>),
     >,
 ) {
-    if is_frozen(&clock) {
+    let (Some(sprites), false) = (sprites, is_frozen(&clock)) else {
         return;
-    }
+    };
     let dt = clock.step(&time);
     let eaters: Vec<Vec2> = dogs
         .iter()
         .map(|(.., tf, _)| feet_of(tf, SPRITE_OFFSET_Y))
         .collect();
-    let egg_image = sprites.map(|s| s.hell_dog_egg.clone()).unwrap_or_default();
-    for (entity, mut dog, mut feast, mut mook, ex, mut tf, mut sprite) in &mut dogs {
-        settle(&grid, &mut mook, &mut tf, dt);
+    for (entity, mut dog, mut feast, mut mook, mut ex, mut tf, mut sprite) in &mut dogs {
+        settle(&grid, &mut mook, &mut tf, SPRITE_OFFSET_Y, dt);
         feast.left -= dt;
-        if feast.left <= 0.0 || !mook.grounded || is_upset(&mook, ex) {
+        if feast.left <= 0.0 || !mook.grounded || is_upset(&mook, &ex) {
             commands.entity(entity).remove::<Feast>();
             continue;
         }
         feast.time += dt;
+        let manners = Manners::of(ex.kind);
         let frame_time = if dog.eggs.is_some() {
             LABOUR_TIME
         } else {
-            CHEW_TIME
+            manners.frame_time
         };
         if feast.time < frame_time {
             continue;
@@ -246,22 +292,23 @@ pub fn feed_hell_dogs(
                 emit_sfx(&mut sfx, Sfx::HellDogSpit);
                 commands.spawn((
                     HellDogEgg::new(vel),
-                    Sprite::from_image(egg_image.clone()),
+                    Sprite::from_image(sprites.hell_dog_egg.clone()),
                     Transform::from_xyz(feet.x, feet.y + 12.0, Z_ENEMY + 3.0),
                 ));
             }
             continue;
         }
-        let step = feast.frame % 5;
-        sprite.rect = Some(frame_rect(15 + step, 1, 32.0));
-        if step != 3 {
+        let step = feast.frame % manners.frames;
+        let (col, row) = manners.cell;
+        sprite.rect = Some(frame_rect(col + step, row, 32.0));
+        if step != manners.bites_in {
             continue;
         }
         dog.bites += 1;
-        let sated = dog.bites.is_multiple_of(BITES);
+        let sated = dog.bites.is_multiple_of(manners.bites);
         let count = 1 + (dog.bites % 2) as u8;
         let blood = VfxEvent::Blood {
-            kind: MookKind::HellDog,
+            kind: ex.kind,
             pos: feet + Vec2::new(0.0, 3.0),
             count,
             force: 40.0,
@@ -275,7 +322,7 @@ pub fn feed_hell_dogs(
             commands.entity(entity).remove::<Feast>();
             continue;
         };
-        emit_sfx(&mut sfx, Sfx::HellDogMunch);
+        emit_sfx(&mut sfx, manners.sound);
         if !sated {
             // `TestVanDammeAnim.Death` lifts the body.
             corpse.vel = Vec2::new(0.0, 25.0);
@@ -296,6 +343,23 @@ pub fn feed_hell_dogs(
             crushed: false,
         };
         emit_vfx(&mut vfx, gibs);
+        if ex.kind == MookKind::Dog {
+            // `TransformIntoMegaDog`.
+            let kind = MookKind::MegaDog;
+            let (size, _, offset_y) = kind.frame_dims();
+            (ex.kind, ex.hp, ex.lure) = (kind, kind.health(), None);
+            sprite.image = sprites.mega_dog.clone();
+            sprite.rect = Some(howl_cell(0));
+            sprite.custom_size = Some(Vec2::splat(size));
+            tf.translation.y = feet.y + offset_y;
+            let howl = Growing {
+                age: 0.0,
+                end: feast.left,
+            };
+            let mut dog = commands.entity(entity);
+            dog.remove::<(Feast, CorpseEater)>().insert(howl);
+            continue;
+        }
         let near =
             |at: Vec2, kind: MookKind| unit_in_reach(feet, CROWD_REACH, at, kind.unit_size());
         let eaters = eaters.iter().filter(|&&at| near(at, MookKind::HellDog));
@@ -341,9 +405,13 @@ pub fn update_hell_dog_eggs(
             commands.entity(entity).try_despawn();
             let kind = MookKind::HellDog;
             let child = spawn_mook_entity(&mut commands, &sprites, feet, kind, false, false);
+            let growing = Growing {
+                age: 0.0,
+                end: GROW_TIME,
+            };
             commands
                 .entity(child)
-                .insert((HellDog::new(LITTER_FROM_EGG), Growing { age: 0.0 }));
+                .insert((CorpseEater::new(LITTER_FROM_EGG), growing));
             continue;
         }
         if floor {
@@ -355,12 +423,19 @@ pub fn update_hell_dog_eggs(
     }
 }
 
-/// `HellDog.GrowFromEgg`.
-pub fn grow_hell_dogs(
+/// `AnimateSpecial` of a new mega dog: he rears up and howls.
+fn howl_cell(step: usize) -> Rect {
+    let col = if step < 14 { 14 + step } else { 28 + step % 2 };
+    frame_rect(col, 1, 48.0)
+}
+
+/// `HellDog.GrowFromEgg` and the howl of a new mega dog.
+pub fn grow_dogs(
     mut commands: Commands,
     time: Res<Time>,
     grid: Res<TerrainGrid>,
     clock: EnemyClock,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut dogs: Query<(
         Entity,
         &mut Growing,
@@ -375,16 +450,22 @@ pub fn grow_hell_dogs(
     }
     let dt = clock.step(&time);
     for (entity, mut growing, mut mook, ex, mut tf, mut sprite) in &mut dogs {
-        settle(&grid, &mut mook, &mut tf, dt);
-        let frame = (growing.age / GROW_FRAME_TIME) as usize;
-        let (col, row) = if frame < GROW_FRAMES {
-            (frame, 9)
-        } else {
-            (0, 0)
-        };
-        sprite.rect = Some(frame_rect(col, row, 32.0));
+        settle(&grid, &mut mook, &mut tf, ex.kind.frame_dims().2, dt);
+        let age = growing.age;
         growing.age += dt;
-        if growing.age > GROW_TIME || is_upset(&mook, ex) {
+        sprite.rect = Some(if ex.kind == MookKind::MegaDog {
+            let step = |age: f32| (age / HOWL_FRAME_TIME) as usize;
+            if step(age) < 12 && step(growing.age) >= 12 {
+                emit_sfx(&mut sfx, Sfx::DogHowl);
+            }
+            howl_cell(step(age))
+        } else {
+            match (age / GROW_FRAME_TIME) as usize {
+                frame @ 0..GROW_FRAMES => frame_rect(frame, 9, 32.0),
+                _ => frame_rect(0, 0, 32.0),
+            }
+        });
+        if growing.age > growing.end || is_upset(&mook, ex) {
             commands.entity(entity).remove::<Growing>();
         }
     }

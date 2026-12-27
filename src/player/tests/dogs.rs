@@ -1,13 +1,11 @@
-//! The dogs of Hell (`HellDog`, `DogAI`, `HellDogEgg`).
+//! Dogs that eat corpses (`MookDog`, `HellDog`, `DogAI`, `HellDogEgg`).
 
 use super::hanging::{furnish, hall};
 use super::*;
+use crate::dogs::{CorpseEater, HellDogEgg, feed_dogs, grow_dogs, lead_dogs, update_hell_dog_eggs};
 use crate::doodads::{
     DoodadSprites, Mook, MookExtra, MookKind, spawn_mook_corpse, spawn_mook_entity,
     update_mook_corpses, update_mooks,
-};
-use crate::hell_dog::{
-    HellDog, HellDogEgg, feed_hell_dogs, grow_hell_dogs, lead_hell_dogs, update_hell_dog_eggs,
 };
 use crate::level::Doodad;
 use crate::undead::{Undead, animate_rising, raise_undead};
@@ -20,8 +18,8 @@ fn kennel() -> App {
     app.add_systems(
         Update,
         (
-            lead_hell_dogs.before(update_mooks),
-            (feed_hell_dogs, update_hell_dog_eggs, grow_hell_dogs)
+            lead_dogs.before(update_mooks),
+            (feed_dogs, update_hell_dog_eggs, grow_dogs)
                 .chain()
                 .after(update_mooks)
                 .before(update_mook_corpses),
@@ -79,7 +77,7 @@ fn eggs(app: &mut App) -> Vec<Vec2> {
 
 fn dogs(app: &mut App) -> Vec<Entity> {
     let world = app.world_mut();
-    let mut q = world.query_filtered::<Entity, With<HellDog>>();
+    let mut q = world.query_filtered::<Entity, With<CorpseEater>>();
     q.iter(world).collect()
 }
 
@@ -131,8 +129,8 @@ fn a_hell_dog_jumps_over_a_step_to_the_corpse() {
 }
 
 /// Dog and corpse in one cell. Runs until the corpse is gone.
-fn feast(app: &mut App, kind: MookKind) -> (Entity, f32) {
-    let dog = put_mook(app, 208.0, MookKind::HellDog);
+fn feast(app: &mut App, eater: MookKind, kind: MookKind) -> (Entity, f32) {
+    let dog = put_mook(app, 208.0, eater);
     let corpse = put_corpse(app, 208.0, kind);
     let mut frames = 0;
     while is_there(app, corpse) {
@@ -147,7 +145,7 @@ fn feast(app: &mut App, kind: MookKind) -> (Entity, f32) {
 #[test]
 fn six_bites_finish_a_corpse_and_the_dog_gives_birth() {
     let mut app = kennel();
-    let (dog, time) = feast(&mut app, MookKind::Regular);
+    let (dog, time) = feast(&mut app, MookKind::HellDog, MookKind::Regular);
     // The sixth frame with `frame % 5 == 3` is 28.
     assert!((time - 28.0 * 0.07774).abs() < 0.1, "{time}");
 
@@ -177,14 +175,14 @@ fn six_bites_finish_a_corpse_and_the_dog_gives_birth() {
 #[test]
 fn eggs_hatch_on_the_ground_into_dogs_with_smaller_litters() {
     let mut app = kennel();
-    let (mother, _) = feast(&mut app, MookKind::Regular);
+    let (mother, _) = feast(&mut app, MookKind::HellDog, MookKind::Regular);
     while dogs(&mut app).len() < 2 {
         step_app(&mut app, PlayerInput::default());
     }
     let child = dogs(&mut app).into_iter().find(|&dog| dog != mother);
     let child = child.unwrap();
-    assert_eq!(app.world().get::<HellDog>(child).unwrap().litter, 2);
-    assert_eq!(app.world().get::<HellDog>(mother).unwrap().litter, 4);
+    assert_eq!(app.world().get::<CorpseEater>(child).unwrap().litter, 2);
+    assert_eq!(app.world().get::<CorpseEater>(mother).unwrap().litter, 4);
     let mut cells = vec![];
     let x = x_of(&app, child);
     for _ in 0..55 {
@@ -206,7 +204,7 @@ fn eggs_hatch_on_the_ground_into_dogs_with_smaller_litters() {
 #[test]
 fn a_hell_dog_gives_birth_once() {
     let mut app = kennel();
-    let (mother, _) = feast(&mut app, MookKind::Regular);
+    let (mother, _) = feast(&mut app, MookKind::HellDog, MookKind::Regular);
     wait(&mut app, 9.0);
     for dog in dogs(&mut app) {
         if dog != mother {
@@ -230,7 +228,7 @@ fn a_hell_dog_gives_no_birth_in_a_crowd() {
             let mook = put_mook(&mut app, 208.0, MookKind::Regular);
             app.world_mut().get_mut::<Mook>(mook).unwrap().stun = 60.0;
         }
-        feast(&mut app, MookKind::Regular);
+        feast(&mut app, MookKind::HellDog, MookKind::Regular);
         wait(&mut app, 1.0);
         assert_eq!(!eggs(&mut app).is_empty(), births, "{others}");
     }
@@ -243,7 +241,7 @@ fn an_undead_does_not_rise_under_the_teeth_of_a_dog() {
     let world = app.world_mut();
     let mut heroes = world.query_filtered::<&mut Transform, With<Player>>();
     heroes.single_mut(world).unwrap().translation.x = 150.0;
-    let (_, time) = feast(&mut app, MookKind::Undead);
+    let (_, time) = feast(&mut app, MookKind::HellDog, MookKind::Undead);
     assert!((time - 28.0 * 0.07774).abs() < 0.1, "{time}");
     let world = app.world_mut();
     assert_eq!(world.query::<&Undead>().iter(world).count(), 0);
@@ -314,4 +312,141 @@ fn levels_have_hell_dogs() {
     let dog = dogs(&mut app)[0];
     let ex = app.world().get::<MookExtra>(dog).unwrap();
     assert_eq!((ex.kind, ex.hp), (MookKind::HellDog, 3));
+}
+
+fn extra(app: &App, dog: Entity) -> &MookExtra {
+    app.world().get(dog).unwrap()
+}
+
+fn heard(app: &mut App, sound: Sfx) -> usize {
+    let mut sounds = app.world_mut().resource_mut::<Messages<Sfx>>();
+    sounds.drain().filter(|&sfx| sfx == sound).count()
+}
+
+/// `DogAI.Think`: the smell of a corpse ends a chase, too. `AnimateSpecial`.
+#[test]
+fn a_dog_leaves_the_hero_for_a_corpse() {
+    let mut app = kennel();
+    let dog = put_mook(&mut app, 130.0, MookKind::Dog);
+    put_corpse(&mut app, 224.0, MookKind::Regular);
+    wait(&mut app, 1.4);
+    assert!((x_of(&app, dog) - 224.0).abs() < 8.0, "{}", x_of(&app, dog));
+    let mut cells = std::collections::BTreeSet::new();
+    let mut bites = 0;
+    for _ in 0..48 {
+        step_app(&mut app, PlayerInput::default());
+        cells.insert(cell_of(&app, dog));
+        bites += heard(&mut app, Sfx::DogMunch);
+    }
+    assert_eq!(Vec::from_iter(cells), [(28, 0), (29, 0)]);
+    assert_eq!(bites, 3);
+}
+
+/// `corpseEatingSatisfactionCount` and `TransformIntoMegaDog`: a bite in every
+/// second frame of 0.1334 s, eleven of them in the first `UseSpecial` of 3 s.
+#[test]
+fn a_dog_grows_after_sixteen_bites() {
+    let mut app = kennel();
+    let (dog, time) = feast(&mut app, MookKind::Dog, MookKind::Regular);
+    assert!((time - 3.0 - 9.0 * 0.1334).abs() < 0.1, "{time}");
+    let ex = extra(&app, dog);
+    assert_eq!((ex.kind, ex.hp), (MookKind::MegaDog, 15));
+    let size = app.world().get::<Sprite>(dog).unwrap().custom_size;
+    assert_eq!(size, Some(Vec2::splat(48.0)));
+    let y = app.world().get::<Transform>(dog).unwrap().translation.y;
+    assert!((y - 31.0).abs() < 0.1, "the feet stay on the ground: {y}");
+}
+
+/// `isHowling` lasts as long as the rest of the `UseSpecial`.
+#[test]
+fn a_mega_dog_howls_and_then_hunts_the_hero() {
+    let mut app = kennel();
+    let (dog, _) = feast(&mut app, MookKind::Dog, MookKind::Regular);
+    heard(&mut app, Sfx::DogHowl);
+    let mut cells = vec![];
+    let mut howls = 0;
+    for _ in 0..102 {
+        step_app(&mut app, PlayerInput::default());
+        let corner = app.world().get::<Sprite>(dog).unwrap().rect.unwrap().min;
+        cells.push(((corner.x / 48.0) as usize, corner.y));
+        howls += heard(&mut app, Sfx::DogHowl);
+    }
+    assert_eq!(howls, 1);
+    assert_eq!(x_of(&app, dog), 208.0);
+    cells.dedup();
+    let rears: Vec<_> = (14..28).map(|col| (col, 48.0)).collect();
+    assert_eq!(cells[..14], rears);
+    let howl = &cells[14..];
+    assert!(howl.len() > 5, "{howl:?}");
+    assert!(
+        howl.iter()
+            .all(|&(col, y)| (28..30).contains(&col) && y == 48.0)
+    );
+    wait(&mut app, 1.0);
+    assert!(x_of(&app, dog) < 190.0, "{}", x_of(&app, dog));
+}
+
+/// `DogAI.DogWillCheckForCorpses`: `maxHealth <= 2`.
+#[test]
+fn a_mega_dog_eats_nothing() {
+    let mut app = kennel();
+    let dog = put_mook(&mut app, 200.0, MookKind::MegaDog);
+    let corpse = put_corpse(&mut app, 224.0, MookKind::Regular);
+    wait(&mut app, 0.5);
+    assert!(x_of(&app, dog) < 180.0, "{}", x_of(&app, dog));
+    assert!(is_there(&app, corpse));
+}
+
+/// `jumpForce *= 1.15f`, `PlayJumpSound`, and the frames of a jump.
+#[test]
+fn dogs_leap_at_the_hero() {
+    for (kind, speed, cry, size) in [
+        (MookKind::Dog, 155.0, Sfx::DogLeap, 32.0),
+        (MookKind::MegaDog, 178.25, Sfx::DogLeap, 48.0),
+        (MookKind::HellDog, 155.0, Sfx::HellDogJump, 32.0),
+    ] {
+        let mut app = kennel();
+        let hero = player_state(&mut app).0.x;
+        let dog = put_mook(&mut app, hero + 60.0, kind);
+        let mut top = 0.0_f32;
+        let mut rows = std::collections::BTreeSet::new();
+        let mut cries = 0;
+        for _ in 0..30 {
+            step_app(&mut app, PlayerInput::default());
+            let mook = app.world().get::<Mook>(dog).unwrap();
+            top = top.max(mook.vel.y);
+            if !mook.grounded && mook.vel.x != 0.0 {
+                let rect = app.world().get::<Sprite>(dog).unwrap().rect.unwrap();
+                rows.insert((rect.min.y / size) as i32);
+            }
+            cries += heard(&mut app, cry);
+        }
+        // The first step of the fall is over.
+        let expected = speed - 1100.0 / 60.0;
+        assert!((top - expected).abs() < 0.1, "{kind:?}: {top}");
+        assert_eq!(Vec::from_iter(rows), [2], "{kind:?}");
+        assert_eq!(cries, 1, "{kind:?}");
+    }
+}
+
+/// `halfWidth`.
+#[test]
+fn a_mega_dog_keeps_ten_pixels_from_a_wall() {
+    for (kind, gap) in [(MookKind::Dog, 5.0), (MookKind::MegaDog, 10.0)] {
+        let mut app = kennel();
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        for row in &mut grid.cells[1..5] {
+            row[15] = 1;
+        }
+        let dog = put_mook(&mut app, 200.0, kind);
+        let mut ex = app.world_mut().get_mut::<MookExtra>(dog).unwrap();
+        ex.panic = 5.0;
+        ex.panic_dir = 1.0;
+        let mut right = 0.0_f32;
+        for _ in 0..60 {
+            step_app(&mut app, PlayerInput::default());
+            right = right.max(x_of(&app, dog));
+        }
+        assert!((232.0 - gap - right).abs() < 0.5, "{kind:?}: {right}");
+    }
 }

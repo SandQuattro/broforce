@@ -22,6 +22,7 @@ HOLDERS = {
     "GibHolderBro Decapitation": ("SOLDIER_HEAD", "The head of a soldier."),
     "GibHolderBigMook Decapitation": ("BIG_HEAD", "The head of a `MookBigGuy`."),
     "GibHolderGrenadier Decapitation": ("GRENADIER_HEAD", "The head of a `MookGrenadier`."),
+    "GibHolderMegaDog": ("MEGA_DOG_GIBS", "`MookDog` after a big meal."),
     "GibHolderXenomorph": ("XENOMORPH_GIBS", "`AlienXenomorph`."),
     "GibHolderFaceHugger": ("FACE_HUGGER_GIBS", "The small aliens."),
     "GibHolderSawBlade": ("SAW_BLADE_GIBS", "`SawBlade` and its holder."),

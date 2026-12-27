@@ -19,12 +19,12 @@ use crate::beheading::{HEADSMAN, HeadlessSprites, Victim, Wound, tear_head_off, 
 use crate::bone_worm::bury_bone_worm;
 use crate::boomer::{self, Bursting, Wobble};
 use crate::cutscene::{CutsceneQueue, CutsceneState, SeenIntros};
+use crate::dogs::{CorpseEater, Feast, Growing};
 use crate::extraction::ExtractionState;
 use crate::gore;
 use crate::hanging::{Strung, chance, hang_over_pit, is_frozen};
 use crate::hell_air::place_decoration;
 use crate::hell_brute::Brute;
-use crate::hell_dog::{Feast, Growing, HellDog};
 use crate::hud::HudLivesText;
 use crate::idle::Idle;
 use crate::level::{Doodad, LevelData};
@@ -122,6 +122,7 @@ pub struct DoodadSprites {
     pub mook_skinless_gun: Handle<Image>,
     pub mook_undead: Handle<Image>,
     pub mook_undead_gun: Handle<Image>,
+    pub mega_dog: Handle<Image>,
     pub hell_dog: Handle<Image>,
     pub hell_dog_egg: Handle<Image>,
     pub undead_bomber: Handle<Image>,
@@ -188,6 +189,7 @@ impl DoodadSprites {
             MookKind::Jetpack => &self.mook_jetpack,
             MookKind::Skinless => &self.mook_skinless,
             MookKind::Undead => &self.mook_undead,
+            MookKind::MegaDog => &self.mega_dog,
             MookKind::HellDog => &self.hell_dog,
             MookKind::UndeadBomber => &self.undead_bomber,
             MookKind::Warlock => &self.warlock,
@@ -232,6 +234,7 @@ impl DoodadSprites {
             mook_skinless_gun: load_opt("biomes/enemies/mook_skinless_gun.rgba", images, &mook_gun),
             mook_undead: load("biomes/enemies/mook_undead.rgba", images),
             mook_undead_gun: load("biomes/enemies/mook_undead_gun.rgba", images),
+            mega_dog: load("biomes/enemies/mega_dog.rgba", images),
             hell_dog: load("biomes/enemies/hell_dog.rgba", images),
             hell_dog_egg: load("biomes/enemies/hell_dog_egg.rgba", images),
             undead_bomber: load("biomes/enemies/undead_bomber.rgba", images),
@@ -411,8 +414,10 @@ pub enum MookKind {
     /// `MookScout` (`variation = 4`): 3 HP fast hunter (`260 px` sightline).
     Scout,
     /// `MookDog` (`variation = 5`): 1 HP fast attack dog (`DogAI` leaping
-    /// bite lunge).
+    /// bite lunge). He eats corpses ([`crate::dogs`]).
     Dog,
+    /// `MookDog.TransformIntoMegaDog`: a [`Self::Dog`] after his meal, 15 HP.
+    MegaDog,
     /// `MookGrenadier` (`variation = 7`): 15 HP grenade-lobbing trooper that also
     /// drops a live grenade on death (`MookGrenadier.DropDeathGrenade`).
     Grenadier,
@@ -427,7 +432,7 @@ pub enum MookKind {
     /// start with `2`): 3 HP trooper who rises again ([`crate::undead`]).
     Undead,
     /// `HellDog` (`DoodadType::HellEnemy`, `variation = 0`): 3 HP dog that eats
-    /// corpses and gives birth ([`crate::hell_dog`]).
+    /// corpses and gives birth ([`crate::dogs`]).
     HellDog,
     /// `MookSuicideUndead` (`DoodadType::HellEnemy`, `variation = 5`): 3 HP
     /// bomber who leaps at the hero ([`crate::undead_bomber`]).
@@ -477,11 +482,17 @@ impl MookKind {
         matches!(
             self,
             Self::Dog
+                | Self::MegaDog
                 | Self::HellDog
                 | Self::AlienFaceHugger
                 | Self::AlienXenomorph
                 | Self::AlienBrute
         )
+    }
+
+    /// `MookDog` and `HellDog`.
+    pub fn is_dog(self) -> bool {
+        matches!(self, Self::Dog | Self::MegaDog | Self::HellDog)
     }
 
     pub fn is_bomber(self) -> bool {
@@ -515,6 +526,7 @@ impl MookKind {
             Self::RiotShield
                 | Self::Scout
                 | Self::Dog
+                | Self::MegaDog
                 | Self::HellDog
                 | Self::AlienMelter
                 | Self::AlienMosquito
@@ -547,7 +559,7 @@ impl MookKind {
             Self::LostSoul => (25.0, 25.0, 25.0),
             Self::Scout => (80.0, 100.0, 80.0),
             Self::Suicide | Self::UndeadBomber | Self::Skinless => (90.0, 140.0, 90.0),
-            Self::Dog | Self::HellDog => (100.0, 155.0, 70.0),
+            Self::Dog | Self::MegaDog | Self::HellDog => (100.0, 155.0, 70.0),
             Self::AlienFaceHugger => (90.0, 135.0, 63.0),
             Self::AlienXenomorph => (90.0, 120.0, 63.0),
             Self::AlienMelter => (45.0, 150.0, 31.5),
@@ -574,6 +586,7 @@ impl MookKind {
         !matches!(
             self,
             Self::Dog
+                | Self::MegaDog
                 | Self::HellDog
                 | Self::AlienFaceHugger
                 | Self::AlienXenomorph
@@ -599,6 +612,7 @@ impl MookKind {
     fn panic_cycle(self, burning: bool) -> (f32, i32, i32, usize) {
         match self {
             Self::Dog
+            | Self::MegaDog
             | Self::HellDog
             | Self::AlienFaceHugger
             | Self::AlienXenomorph
@@ -662,6 +676,7 @@ impl MookKind {
             Self::LostSoul => (0, 14),
             Self::Suicide | Self::AlienMosquito => (0, 14),
             Self::Dog | Self::HellDog | Self::AlienMelter => (0, 10),
+            Self::MegaDog => (0, 7),
             Self::AlienFaceHugger => (10, 6),
             Self::AlienBrute => (0, 7),
             // Only his body is of this kind.
@@ -704,10 +719,22 @@ impl MookKind {
             (Self::LostSoul, Sfx::MookAlert) => Sfx::LostSoulAlert,
             (Self::LostSoul, Sfx::MookPanic) => Sfx::LostSoulPanic,
             (Self::LostSoul, Sfx::MookDeath) => Sfx::LostSoulDeath,
+            (Self::Dog | Self::MegaDog, Sfx::MookAlert) => Sfx::DogAlert,
+            (Self::Dog | Self::MegaDog, Sfx::MookPanic) => Sfx::DogPanic,
+            (Self::Dog | Self::MegaDog, Sfx::MookDeath) => Sfx::DogDeath,
             (Self::HellDog, Sfx::MookAlert) => Sfx::HellDogAlert,
             (Self::HellDog, Sfx::MookPanic) => Sfx::HellDogPanic,
             (Self::HellDog, Sfx::MookDeath) => Sfx::HellDogDeath,
             _ => sfx,
+        }
+    }
+
+    /// `PlayJumpSound` of those who leap at the hero.
+    pub(crate) fn leap_cry(self) -> Sfx {
+        match self {
+            Self::Dog | Self::MegaDog => Sfx::DogLeap,
+            Self::HellDog => Sfx::HellDogJump,
+            _ => Sfx::MookAlert,
         }
     }
 
@@ -717,7 +744,7 @@ impl MookKind {
             Self::Dog | Self::AlienFaceHugger => 1,
             Self::Bazooka => 4,
             Self::AlienXenomorph => 5,
-            Self::Grenadier => 15,
+            Self::Grenadier | Self::MegaDog => 15,
             Self::BigGuy | Self::HellBoomer | Self::SoulCatcher => 25,
             Self::HellBigGuy => 40,
             Self::AlienBrute => 100,
@@ -738,12 +765,22 @@ impl MookKind {
         }
     }
 
+    /// `halfWidth` of those who keep a greater distance from walls than
+    /// [`MOOK_HALF`].
+    fn half_width(self) -> Option<f32> {
+        match self {
+            Self::AlienBrute => Some(BRUTE_HALF_WIDTH),
+            Self::MegaDog => Some(10.0),
+            _ => None,
+        }
+    }
+
     pub fn frame_dims(self) -> (f32, f32, f32) {
         match self {
             Self::BigGuy | Self::HellBigGuy => (36.0, 32.0, SPRITE_OFFSET_Y),
             Self::HellBoomer | Self::SoulCatcher => (boomer::CELL, boomer::CELL, SPRITE_OFFSET_Y),
             Self::LostSoul => (32.0, 32.0, 8.0),
-            Self::AlienXenomorph => (48.0, 48.0, 23.0),
+            Self::AlienXenomorph | Self::MegaDog => (48.0, 48.0, 23.0),
             Self::AlienBrute => (64.0, 64.0, 31.0),
             _ => (32.0, 32.0, SPRITE_OFFSET_Y),
         }
@@ -1006,10 +1043,10 @@ pub struct MookExtra {
     pub was_grounded: bool,
     pub fall_start_y: f32,
     pub attracted: bool,
-    /// The place where a corpse waits for a [`HellDog`]. He sees nothing else.
+    /// The place where a corpse waits for a [`CorpseEater`]. He sees nothing else.
     pub lure: Option<Vec2>,
     pub dance: f32,
-    /// The hero was in the line of fire, or in the sight of a [`HellDog`], in
+    /// The hero was in the line of fire, or in the sight of a dog, in
     /// the last frame.
     pub aiming: bool,
     /// Frames since the alert in which a trooper brings the weapon down:
@@ -1784,8 +1821,8 @@ pub fn spawn_mook_with_vel(
             ..Default::default()
         },
     ));
-    if kind == MookKind::HellDog {
-        commands.entity(body).insert(HellDog::default());
+    if matches!(kind, MookKind::Dog | MookKind::HellDog) {
+        commands.entity(body).insert(CorpseEater::default());
     }
     if kind == MookKind::HellBigGuy {
         commands.entity(body).insert(Brute::new(kind.health()));
@@ -3690,16 +3727,13 @@ pub fn update_mooks(
                         &mut vfx,
                         puff_dust(DustKind::Jump, pos, mook.vel.x, mook.facing, false),
                     );
-                    mook.vel = Vec2::new(mook.facing * 175.0, 155.0);
+                    let lift = if kind == MookKind::MegaDog { 1.15 } else { 1.0 };
+                    mook.vel = Vec2::new(mook.facing * 175.0, 155.0 * lift);
                     mook.grounded = false;
                     if let Some(ex) = extra.as_deref_mut() {
                         ex.melee_cooldown = 0.75;
                     }
-                    let cry = match kind {
-                        MookKind::HellDog => Sfx::HellDogJump,
-                        _ => Sfx::MookAlert,
-                    };
-                    emit_sfx(&mut sfx, cry);
+                    emit_sfx(&mut sfx, kind.leap_cry());
                 }
                 (touches_hero, touches_rider) =
                     meets(&|at| (at - pos).abs().cmple(Vec2::new(15.0, 24.0)).all());
@@ -3740,7 +3774,7 @@ pub fn update_mooks(
         }
 
         if touches_hero && !piloted_tank {
-            if hero_metal && matches!(kind, MookKind::Dog | MookKind::HellDog) {
+            if hero_metal && kind.is_dog() {
                 // `Brominator.Damage`: the bite scares the dog itself.
                 if let Some(ex) = extra.as_deref_mut() {
                     ex.panic = 2.0;
@@ -3872,15 +3906,15 @@ pub fn update_mooks(
         };
         let mut delta = mook.vel * dt;
         let mut held = false;
-        if kind == MookKind::AlienBrute && delta.x != 0.0 {
+        if let Some(half_width) = kind.half_width().filter(|_| delta.x != 0.0) {
             // `ConstrainToWalls`: the rays at `waistHeight` and below the head.
             let side = delta.x.signum();
-            let reach = BRUTE_HALF_WIDTH + delta.x.abs();
+            let reach = half_width + delta.x.abs();
             for height in [10.0, 20.0] {
                 let from = pos + Vec2::new(0.0, height);
                 if let Some((col, _)) = wall_ahead(&grid, from, side, reach) {
                     let face = col as f32 * TILE - side * TILE * 0.5;
-                    let free = (face - pos.x) * side - BRUTE_HALF_WIDTH;
+                    let free = (face - pos.x) * side - half_width;
                     delta.x = side * free.clamp(0.0, delta.x.abs());
                     held = true;
                 }
@@ -4115,7 +4149,7 @@ pub fn update_mooks(
             // `AnimateDancingFrames`.
             let (first, row) = kind.dance_cell();
             ((first + mook.frame.max(0) % 12) as usize, row)
-        } else if kind == MookKind::Dog || kind == MookKind::HellDog && !airborne {
+        } else if kind.is_dog() && !airborne {
             // `MookDog`: row 1 unaware run (`cols 0..7`), row 3 alerted charge (`cols 0..7`).
             if !mook.grounded {
                 (2, 3)
@@ -4335,8 +4369,8 @@ pub fn update_mooks(
         } else {
             mook.fire_timer = mook.fire_timer.max(0.35);
         }
-        // `HellDog.PlayGreetingSound`; the ordinary dog cries in his leaps.
-        let greets = aims || alert && kind == MookKind::HellDog;
+        // `MookDog.PlayGreetingSound`.
+        let greets = aims || alert && kind.is_dog();
         let was_aiming = extra
             .as_deref_mut()
             .is_none_or(|ex| std::mem::replace(&mut ex.aiming, greets));
@@ -4432,8 +4466,14 @@ pub fn update_mooks(
 }
 
 /// Lets an enemy who does not walk fall to the ground.
-pub(crate) fn settle(grid: &TerrainGrid, mook: &mut Mook, tf: &mut Transform, dt: f32) {
-    let feet = feet_of(tf, SPRITE_OFFSET_Y);
+pub(crate) fn settle(
+    grid: &TerrainGrid,
+    mook: &mut Mook,
+    tf: &mut Transform,
+    offset_y: f32,
+    dt: f32,
+) {
+    let feet = feet_of(tf, offset_y);
     let fall = (mook.vel.y - MOOK_GRAVITY * dt).max(MOOK_MAX_FALL);
     mook.vel = Vec2::new(0.0, fall);
     let (moved, _, landed) = move_and_collide(grid, feet, MOOK_HALF, mook.vel * dt);
@@ -4441,7 +4481,7 @@ pub(crate) fn settle(grid: &TerrainGrid, mook: &mut Mook, tf: &mut Transform, dt
     if landed {
         mook.vel.y = 0.0;
     }
-    tf.translation.y = moved.y + SPRITE_OFFSET_Y;
+    tf.translation.y = moved.y + offset_y;
 }
 
 /// `Map.HitLivingUnits`: whether a unit with these feet and this size is within
@@ -10150,6 +10190,7 @@ mod tests {
             (MookKind::Suicide, Burning, 0, 21..29, 25),
             (MookKind::Suicide, Charge, 0, 21..29, 30),
             (MookKind::Dog, Panic, 1, 0..8, 25),
+            (MookKind::MegaDog, Panic, 1, 0..8, 25),
             (MookKind::AlienXenomorph, Panic, 1, 0..8, 25),
         ] {
             let hero = matches!(state, Charge).then(|| Vec2::new(700.0, 8.0));
@@ -10317,6 +10358,7 @@ mod tests {
             (MookKind::Grenadier, 20, 11),
             (MookKind::Suicide, 0, 14),
             (MookKind::Dog, 0, 10),
+            (MookKind::MegaDog, 0, 7),
             (MookKind::AlienBrute, 0, 7),
         ] {
             let (mut app, enemy) = enemy_on_floor(kind, 8.0, None, |_, ex| ex.dance = 9.0);
@@ -10772,6 +10814,7 @@ mod tests {
             (MookKind::Suicide, 90.0, 140.0, 90.0),
             (MookKind::Skinless, 90.0, 140.0, 90.0),
             (MookKind::Dog, 100.0, 155.0, 70.0),
+            (MookKind::MegaDog, 100.0, 155.0, 70.0),
             (MookKind::AlienFaceHugger, 90.0, 135.0, 63.0),
             (MookKind::AlienXenomorph, 90.0, 120.0, 63.0),
             (MookKind::AlienMelter, 45.0, 150.0, 31.5),
@@ -10957,6 +11000,7 @@ mod tests {
     fn dogs_aliens_and_frightened_or_charging_mooks_kick_no_dust() {
         for kind in [
             MookKind::Dog,
+            MookKind::MegaDog,
             MookKind::AlienFaceHugger,
             MookKind::AlienXenomorph,
             MookKind::AlienBrute,

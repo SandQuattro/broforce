@@ -307,11 +307,13 @@ fn heard(app: &mut App) -> Vec<Sfx> {
 
 /// `SoundHolder` of the prefabs. The kills of the mission count all of them.
 #[test]
-fn the_undead_and_the_hell_dogs_have_their_own_voices() {
+fn the_undead_and_the_dogs_have_their_own_voices() {
     use Sfx::*;
     let kinds = [
         (MookKind::Undead, UndeadAlert, UndeadPanic, UndeadDeath),
         (MookKind::HellDog, HellDogAlert, HellDogPanic, HellDogDeath),
+        (MookKind::Dog, DogAlert, DogPanic, DogDeath),
+        (MookKind::MegaDog, DogAlert, DogPanic, DogDeath),
         (MookKind::Regular, MookAlert, MookPanic, MookDeath),
     ];
     for (kind, alert, panic, death) in kinds {

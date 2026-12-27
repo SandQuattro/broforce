@@ -17,6 +17,7 @@ mod card_look;
 mod corpse_cages;
 mod cross;
 mod cutscene;
+mod dogs;
 mod doodads;
 mod enemies;
 mod extraction;
@@ -28,7 +29,6 @@ mod hanging;
 mod heat_haze;
 mod hell_air;
 mod hell_brute;
-mod hell_dog;
 mod hud;
 mod idle;
 mod input;
@@ -87,6 +87,7 @@ use card_look::{CardLookPlugin, update_card_look};
 use corpse_cages::{strike_cages, update_cages};
 use cross::{fly_gulls, update_crosses};
 use cutscene::{CutsceneQueue, CutsceneState, SeenIntros, start_cutscene, update_cutscene};
+use dogs::{feed_dogs, grow_dogs, lead_dogs, update_hell_dog_eggs};
 use doodads::{
     DoodadSprites, apply_explosions, apply_flash_stun, apply_freeze_pulse, apply_panic_pulses,
     resolve_doodad_hits, spawn_doodads, update_brute_charges, update_checkpoint_flags,
@@ -111,7 +112,6 @@ use hanging::{hang_victims, update_ropes};
 use heat_haze::{HeatHazePlugin, update_heat_haze};
 use hell_air::{break_torches, drift_motes, run_emitters, sway_lanterns};
 use hell_brute::raise_flames;
-use hell_dog::{feed_hell_dogs, grow_hell_dogs, lead_hell_dogs, update_hell_dog_eggs};
 use hud::{
     spawn_hud, update_hud_avatar, update_hud_pips, update_hud_rescue_indicator, update_letterbox,
 };
@@ -257,11 +257,11 @@ fn main() {
                         update_checkpoint_flags,
                         update_pure_evil,
                         (
-                            lead_hell_dogs,
+                            lead_dogs,
                             update_mooks,
-                            feed_hell_dogs,
+                            feed_dogs,
                             update_hell_dog_eggs,
-                            grow_hell_dogs,
+                            grow_dogs,
                             leap_undead_bombers,
                             cast_spells,
                             fly_spells,
