@@ -14,6 +14,7 @@ use crate::assets::{
     rgba_to_image,
 };
 use crate::audio::{HeliLoopAudio, MusicPlayer, MusicState, Sfx, emit_sfx};
+use crate::brotality::Brotality;
 use crate::cutscene::{CutsceneQueue, CutsceneState};
 use crate::doodads::{DoodadSprites, spawn_doodads};
 use crate::enemies::spawn_world_hazards_and_bosses;
@@ -136,6 +137,7 @@ pub struct RestartAssets<'w> {
 pub struct RestartState<'w> {
     pub fail: ResMut<'w, MissionFail>,
     pub restart_point: ResMut<'w, RestartPoint>,
+    pub brotality: ResMut<'w, Brotality>,
     pub active: ResMut<'w, ActiveBroDef>,
     pub unlocks: Option<ResMut<'w, BroUnlocks>>,
     pub settings: Option<Res<'w, crate::save::GameSettings>>,
@@ -234,6 +236,7 @@ pub fn restart_level(
     if let Some(tower) = state.restart_point.0 {
         level.start_from(tower);
     }
+    state.brotality.restart(state.restart_point.0.is_some());
     assets.triggers.reset(&level.triggers, again);
     *assets.level = level;
     *assets.bg = L1Background::load_for_level(&root, &assets.level, &mut assets.images);

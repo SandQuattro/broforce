@@ -379,7 +379,8 @@ def read_trigger(r: Reader) -> dict:
     is_terrain_empty = r.read_bool()
     use_def_brot = r.read_bool()
     use_cust_brot = r.read_bool()
-    min_brot = r.read_i32()
+    assert not use_cust_brot, "minBrotalityLevel is not ported"
+    r.read_i32()  # minBrotalityLevel
     enemy_death_freq = r.read_i32()
     only_once = r.read_bool()
     name = r.read_nullable_string()
@@ -402,6 +403,7 @@ def read_trigger(r: Reader) -> dict:
         "is_terrain_empty": is_terrain_empty,
         "enemy_death_freq": enemy_death_freq,
         "only_once": only_once,
+        "use_default_brotality": use_def_brot,
         "name": name,
         "variable_name": var_name,
         "tag": tag,
@@ -596,13 +598,16 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
         bl_c, bl_r = tr["bottom_left"]
         ur_c, ur_r = tr["upper_right"]
         once = 1 if tr["only_once"] else 0
-        lines.append(f"TRIGGER {tr['type']} {bl_c} {bl_r} {ur_c} {ur_r} {once}")
+        brotality = 1 if tr["use_default_brotality"] else 0
+        lines.append(f"TRIGGER {tr['type']} {bl_c} {bl_r} {ur_c} {ur_r} {once} {brotality}")
         for a in tr["actions"]:
             if a.get("only_hard"):
                 continue
             t = a["type"]
             delay = a.get("time_offset", 0.0)
-            if t in ("Collapse", "Burn", "Explosion"):
+            # `Burn` lights a block whose component is disabled until something
+            # damages it, so the fire never begins in the original.
+            if t in ("Collapse", "Explosion"):
                 lines.append(f"ACTION {t} {delay} {a['col']} {a['row']} {a.get('damage', 0)}")
             elif t == "SpawnMooks":
                 para = 1 if a.get("parachute") else 0

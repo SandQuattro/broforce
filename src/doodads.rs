@@ -23,6 +23,7 @@ use crate::beheading::{HEADSMAN, HeadlessSprites, Victim, Wound, tear_head_off, 
 use crate::blows::{Blows, Shell};
 use crate::bone_worm::bury_bone_worm;
 use crate::boomer::{self, Bursting, Wobble};
+use crate::brotality::Brotality;
 use crate::cutscene::{CutsceneQueue, CutsceneState, SeenIntros};
 use crate::decor::{TOWER, perch_gulls, raise_towers, sheets, spawn_decor};
 use crate::dogs::{CorpseEater, Feast, Growing};
@@ -2023,6 +2024,7 @@ pub fn update_checkpoints(
     mut extraction: Option<ResMut<ExtractionState>>,
     mut restart: Option<ResMut<RestartPoint>>,
     mut lives: Option<ResMut<PlayerLives>>,
+    mut brotality: Option<ResMut<Brotality>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut player_q: Query<
         (
@@ -2075,6 +2077,9 @@ pub fn update_checkpoints(
         cp.activated = true;
         // `SetCheckPoint` and `GetCheckPointOffset`.
         player.spawn = cp.cell + Vec2::new(8.0, 16.0);
+        if let Some(brotality) = brotality.as_deref_mut() {
+            brotality.reach_checkpoint(cp.is_super);
+        }
         if cp.is_super {
             if let Some(lives) = lives.as_deref_mut() {
                 lives.0 = lives.0.max(1);
@@ -6385,6 +6390,7 @@ pub fn update_lit_barrels(
             continue;
         }
         grid.cells[y][x] = 0;
+        grid.destroyed += 1;
         let crate::terrain::Rolled { variant, turns } =
             grid.rolled.remove(&(x, y)).unwrap_or_default();
         if let Some(hp) = terrain_hp.as_deref_mut() {

@@ -165,6 +165,12 @@ always arise not in the map data itself, but at the seam:
     of the ladder tops, sees the left side only. Check such a rule against the
     names of the prefabs in the running original, not against the code alone.
 
+24. **An event that calls a method does not prove that anything happens.**
+    `BurnAction` sets `burnTime` and `burnDamage` of a block, but the component of
+    an untouched block is disabled, so its `Update` never burns it. Before an
+    effect is ported from the code, look for `enabled` and watch it once in the
+    running original.
+
 ## Checklist Before Adding or Editing Any Level Object
 
 - [ ] Data is sourced from ground truth (`WM_Intro(mouse)`, `Assets/`), not

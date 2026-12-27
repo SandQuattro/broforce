@@ -3,6 +3,7 @@
 use super::beefy_satan::place_hero;
 use super::*;
 use crate::assets::{L1TerrainSprites, local_assets_dir};
+use crate::brotality::Brotality;
 use crate::decor::lay_ledges;
 use crate::doodads::{
     Checkpoint, CheckpointFlag, DoodadSprites, PureEvil, spawn_doodads, update_checkpoint_flags,
@@ -226,6 +227,25 @@ fn only_a_tower_is_where_a_failed_mission_starts_again() {
         place_hero(&mut app, at(9.0));
         wait(&mut app, 0.1);
         assert_eq!(app.world().resource::<RestartPoint>().0, start);
+    }
+}
+
+/// `NotifyCaptureCheckPoint` and `CacheStats`.
+#[test]
+fn a_tower_keeps_the_meter_for_the_next_try() {
+    for (dtype, level) in [(TOWER, 1), (FLAG, 0)] {
+        let mut app = road(&[(dtype, 10)]);
+        app.init_resource::<Brotality>();
+        place_hero(&mut app, at(9.0));
+        wait(&mut app, 0.1);
+        let from_tower = app.world().resource::<RestartPoint>().0.is_some();
+        let mut meter = app.world_mut().resource_mut::<Brotality>();
+        // With the 3 for the checkpoint it is above the first bar.
+        meter.gain(10.0, 1.0);
+        assert_eq!(meter.level(), 1);
+        meter.restart(from_tower);
+        meter.gain(10.0, 1.0);
+        assert_eq!(meter.level(), level);
     }
 }
 

@@ -273,11 +273,6 @@ pub enum TriggerActionDef {
         col: i32,
         row: i32,
     },
-    Burn {
-        delay: f32,
-        col: i32,
-        row: i32,
-    },
     Explosion {
         delay: f32,
         col: i32,
@@ -376,7 +371,6 @@ impl TriggerActionDef {
     pub fn delay(&self) -> f32 {
         match *self {
             Self::Collapse { delay, .. }
-            | Self::Burn { delay, .. }
             | Self::Explosion { delay, .. }
             | Self::SpawnMooks { delay, .. }
             | Self::Bombardment { delay, .. }
@@ -398,6 +392,8 @@ pub struct TriggerDef {
     pub bottom_left: (i32, i32),
     pub upper_right: (i32, i32),
     pub only_once: bool,
+    /// `useDefaultBrotality`: enemies come only to a brutal hero.
+    pub needs_brotality: bool,
     pub actions: Vec<TriggerActionDef>,
 }
 
@@ -740,6 +736,7 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                     bottom_left: (bl_c, bl_r),
                     upper_right: (ur_c, ur_r),
                     only_once: once != 0,
+                    needs_brotality: parts.next() == Some("1"),
                     actions: Vec::new(),
                 });
             }
@@ -751,11 +748,6 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                 let delay: f32 = parts.next().and_then(|v| v.parse().ok()).unwrap_or(0.0);
                 let action = match act_name {
                     "Collapse" => Some(TriggerActionDef::Collapse {
-                        delay,
-                        col: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
-                        row: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
-                    }),
-                    "Burn" => Some(TriggerActionDef::Burn {
                         delay,
                         col: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
                         row: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),

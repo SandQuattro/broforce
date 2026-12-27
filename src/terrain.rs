@@ -753,6 +753,8 @@ pub struct TerrainGrid {
     pub spilled: Vec<Vec2>,
     /// The closed doors.
     pub doors: Vec<Rect>,
+    /// How many blocks have been destroyed.
+    pub destroyed: u32,
 }
 
 impl TerrainGrid {
@@ -933,6 +935,7 @@ impl TerrainGrid {
     /// Collapses foreground cell `(x, y)`. Returns `true` if `replaceOnCollapse`
     /// turned it into indestructible `Steel` (`13`), or `false` if it became air.
     pub fn collapse_cell(&mut self, x: usize, y: usize) -> bool {
+        self.destroyed += 1;
         if let Some(i) = self.crate_at(x, y) {
             let wide = self.crates.swap_remove(i);
             for (x, y) in wide.cells() {
