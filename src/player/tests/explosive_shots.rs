@@ -17,11 +17,6 @@ pub(super) fn target(app: &mut App, name: &str) -> Entity {
         Transform::from_translation(AT.extend(0.0)),
     ));
     match name {
-        "door" => e.insert(InteractiveDoor {
-            opened: false,
-            broken: false,
-            hp: 90,
-        }),
         "mook door" => e.insert(MookDoorEntity {
             hp: 20,
             destroyed: false,
@@ -198,7 +193,6 @@ fn blasts(name: &str, radius: f32) -> Vec<Explosion> {
 #[test]
 fn an_explosive_shot_explodes_on_everything_that_stops_it() {
     for name in [
-        "door",
         "mook door",
         "mine",
         "truck",
@@ -248,6 +242,6 @@ fn a_blast_outlasts_the_freeze_that_it_causes() {
         };
         assert_eq!(hp, 70, "{name}");
     }
-    let (app, door) = blast("door");
-    assert!(app.world().get_entity(door).is_err());
+    let (app, door) = blast("mook door");
+    assert!(app.world().get::<MookDoorEntity>(door).unwrap().destroyed);
 }

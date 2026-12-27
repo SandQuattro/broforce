@@ -723,6 +723,8 @@ pub struct TerrainGrid {
     pub freed_cells: Vec<(usize, usize)>,
     /// Where broken crates threw their ammo out.
     pub spilled: Vec<Vec2>,
+    /// The closed doors.
+    pub doors: Vec<Rect>,
 }
 
 impl TerrainGrid {

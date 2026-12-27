@@ -3411,27 +3411,6 @@ pub const CITY_TOPEDGES_BLOOD: &[PieceDef] = &[
     },
 ];
 
-pub const DOOR: &[PieceDef] = &[
-    PieceDef {
-        file: "env/l1/terrain/door_0.rgba",
-        offset_x: -8.000,
-        offset_y: -8.000,
-        width: 16.000,
-        height: 32.000,
-        parallax_x: 0.0,
-        parallax_y: 0.0,
-    },
-    PieceDef {
-        file: "env/l1/terrain/door_1.rgba",
-        offset_x: -8.000,
-        offset_y: -8.000,
-        width: 16.000,
-        height: 32.000,
-        parallax_x: 0.0,
-        parallax_y: 0.0,
-    },
-];
-
 pub const EARTH_BG_ALLALONEEDGES: &[PieceDef] = &[PieceDef {
     file: "env/l1/terrain/earth_bg_allaloneedges_0.rgba",
     offset_x: -8.022,

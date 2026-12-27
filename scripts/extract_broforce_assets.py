@@ -319,6 +319,8 @@ def extract_extra_scene_vfx(app_path: Path) -> None:
         "SpikesHellBehind": ("props/hell_spikes.rgba", None),
         "SpikesHellInfront": ("props/hell_spikes_front.rgba", None),
         "door": ("props/door_jungle.rgba", None),
+        "door Desert": ("props/door_desert.rgba", None),
+        "door Urban": ("props/door_urban.rgba", None),
         "door_frame": ("props/mook_door.rgba", None),
         "door_frame Destroyed": ("props/mook_door_destroyed.rgba", None),
         "Parachute": ("props/mook_parachute.rgba", None),
