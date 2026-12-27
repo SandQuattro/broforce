@@ -350,6 +350,17 @@ impl DistortionWaves {
     }
 }
 
+/// Half of the level part in the picture of this camera.
+pub fn picture_half(camera: &Camera, place: &Transform) -> Vec2 {
+    let aspect = camera
+        .logical_viewport_size()
+        .filter(|s| s.y > 1.0)
+        .map(|s| s.x / s.y)
+        .unwrap_or(1728.0 / 990.0);
+    let half_w = VIEW_HALF_WIDTH * place.scale.x;
+    Vec2::new(half_w, half_w / aspect.max(0.1))
+}
+
 /// Steps all active `DistortionGrow` shockwaves using the original half-speed
 /// clock (`t = clamp(dt * 0.5, 0, 0.033)`) and uploads UV rings to `Camera2d`.
 pub fn update_distortion_waves(
@@ -377,13 +388,11 @@ pub fn update_distortion_waves(
     let Ok((camera, cam_tf, mut uniform)) = cam_q.single_mut() else {
         return;
     };
-    let aspect = camera
-        .logical_viewport_size()
-        .filter(|s| s.y > 1.0)
-        .map(|s| s.x / s.y)
-        .unwrap_or(1728.0 / 990.0);
-    let half_w = VIEW_HALF_WIDTH * cam_tf.scale.x;
-    let half_h = half_w / aspect.max(0.1);
+    let Vec2 {
+        x: half_w,
+        y: half_h,
+    } = picture_half(camera, cam_tf);
+    let aspect = half_w / half_h;
     let cam_pos = cam_tf.translation.truncate();
 
     uniform.waves = [Vec4::ZERO; 4];
@@ -3282,9 +3291,8 @@ pub fn update_vfx(
     }
 }
 
-/// Ambient biome atmosphere particles: rising glowing fire embers in
-/// `BurningJungle` and `Hell`, and drifting bioluminescent hive spores in
-/// Alien missions (zero particles in normal Jungle/City so `Level1a` stays crisp).
+/// Drifting bioluminescent hive spores in Alien missions. Fire and smoke come
+/// from the doodads of the level (`hell_air`).
 #[allow(clippy::too_many_arguments)]
 pub fn update_biome_ambience(
     mut commands: Commands,
@@ -3304,13 +3312,7 @@ pub fn update_biome_ambience(
     let (Some(level), Some(sprites)) = (level, sprites) else {
         return;
     };
-    let theme = level.biome_theme();
-    let fiery = matches!(
-        theme,
-        crate::level::BiomeTheme::BurningJungle | crate::level::BiomeTheme::Hell
-    );
-    let alien = !fiery && level.has_alien_content();
-    if !fiery && !alien {
+    if level.biome_theme() == crate::level::BiomeTheme::Hell || !level.has_alien_content() {
         return;
     }
     let Ok(cam) = cam_q.single() else {
@@ -3321,7 +3323,7 @@ pub fn update_biome_ambience(
     if *timer > 0.0 {
         return;
     }
-    *timer = if fiery { 0.10 } else { 0.18 };
+    *timer = 0.18;
     if *rng == 0 {
         *rng = 0xB10E_E4B3_9F11_7733;
     }
@@ -3335,35 +3337,13 @@ pub fn update_biome_ambience(
     let cy = cam.translation.y;
     let x = cx + (unit() * 2.0 - 1.0) * VIEW_HALF_WIDTH * cam.scale.x;
     let y = cy + (unit() * 220.0 - 125.0) * cam.scale.y;
-    let (img, color, size, vel, life) = if fiery {
-        let hot = unit() > 0.45;
-        (
-            if hot {
-                sprites.spark_fire_1.clone()
-            } else {
-                sprites.spark_fire_2.clone()
-            },
-            if theme == crate::level::BiomeTheme::Hell {
-                Color::srgba(1.0, 0.38, 0.15, 0.90)
-            } else {
-                Color::srgba(1.0, 0.65, 0.18, 0.85)
-            },
-            2.2 + unit() * 2.2,
-            Vec2::new(14.0 + unit() * 22.0, 18.0 + unit() * 26.0),
-            1.4 + unit() * 1.1,
-        )
-    } else {
-        (
-            sprites.spark_particle.clone(),
-            Color::srgba(0.45, 1.0, 0.38, 0.72),
-            2.0 + unit() * 1.8,
-            Vec2::new((unit() - 0.5) * 18.0, 10.0 + unit() * 14.0),
-            1.8 + unit() * 1.2,
-        )
-    };
+    let color = Color::srgba(0.45, 1.0, 0.38, 0.72);
+    let size = 2.0 + unit() * 1.8;
+    let vel = Vec2::new((unit() - 0.5) * 18.0, 10.0 + unit() * 14.0);
+    let life = 1.8 + unit() * 1.2;
     commands.spawn((
         Sprite {
-            image: img,
+            image: sprites.spark_particle.clone(),
             color,
             custom_size: Some(Vec2::splat(size)),
             ..default()
@@ -4000,5 +3980,36 @@ mod tests {
         // An acceleration of 35 px/s² from rest.
         let rise = flame.vel.y * life;
         assert!((4.0..=9.0).contains(&rise), "rise {rise}");
+    }
+
+    /// `level_megasatan` has blocks of the aliens, too.
+    #[test]
+    fn spores_drift_only_among_aliens() {
+        use crate::level::{LevelData, LevelMeta};
+        for (theme, cell, drifts) in [(0, 26, true), (4, 26, false), (4, 1, false), (2, 1, false)] {
+            let mut app = App::new();
+            let level = LevelData {
+                width: 1,
+                height: 1,
+                spawn_tile: (0, 0),
+                meta: LevelMeta { theme, ..default() },
+                fg_lines: vec![],
+                bg_lines: vec![],
+                raw_terrain: vec![vec![cell]],
+                raw_back: vec![vec![0]],
+                doodads: vec![],
+                triggers: vec![],
+            };
+            app.init_resource::<Time>()
+                .insert_resource(level)
+                .insert_resource(VfxSprites::default())
+                .add_systems(Update, update_biome_ambience);
+            app.world_mut()
+                .spawn((ParallaxCamera, Transform::default()));
+            app.update();
+            let mut motes = app.world_mut().query::<&AnimatedVfx>();
+            let count = motes.iter(app.world()).count();
+            assert_eq!(count > 0, drifts, "theme {theme}, cell {cell}");
+        }
     }
 }

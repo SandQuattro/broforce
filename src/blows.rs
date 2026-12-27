@@ -49,6 +49,16 @@ impl Blows<'_, '_> {
     /// The index of every struck thing with the damage. A shot strikes the first
     /// one in its way and ends there.
     pub fn at(&mut self, shells: &[Shell]) -> Vec<(usize, i32)> {
+        self.strike(shells, true)
+    }
+
+    /// The same for a `Doodad` that is not `isImpenetrable`: the shots of the
+    /// hero fly on, and those of the enemies do nothing.
+    pub fn through(&mut self, shells: &[Shell]) -> Vec<(usize, i32)> {
+        self.strike(shells, false)
+    }
+
+    fn strike(&mut self, shells: &[Shell], is_solid: bool) -> Vec<(usize, i32)> {
         let Some(dt) = enemy_step(&self.fb, &self.time) else {
             return vec![];
         };
@@ -70,11 +80,14 @@ impl Blows<'_, '_> {
                 struck.extend(near.map(|(i, _)| (i, damage)));
             } else if let Some(i) = first(from, bullet.vel * dt) {
                 struck.push((i, damage));
+                if !is_solid {
+                    continue;
+                }
                 let (sfx, vfx) = (&mut self.fb.sfx, &mut self.fb.vfx);
                 end_shot(&mut self.commands, sfx, vfx, shot, &bullet.def, from);
             }
         }
-        for (shot, bullet, tf) in &self.enemy_shots {
+        for (shot, bullet, tf) in self.enemy_shots.iter().filter(|_| is_solid) {
             if let Some(i) = first(tf.translation.truncate(), bullet.vel * dt) {
                 struck.push((i, 1));
                 self.commands.entity(shot).try_despawn();
