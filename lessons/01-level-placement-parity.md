@@ -50,6 +50,10 @@ always arise not in the map data itself, but at the seam:
    expanding `z` ranges will break layer ordering.
    In the original a larger `Unit.zOffset` is farther from the camera: enemies
    (0.08–0.13) are drawn behind heroes (±0.05), a held enemy (−1) in front.
+   Take the depth of an object from its prefab (position plus `SpriteSM.offset.z`)
+   and turn it into ours with `decor::layer(depth)` instead of choosing a new
+   layer: cage −10, closed door −7, railing −2, units 0, grass 1.8, crates 4,
+   wide crates 6, ground 6.8, flags 8–9, trucks 10.
 6. **Bullet and contact collisions must use real visual bounds.**
    A point at the bullet center plus a narrow box causes "hit it, didn't break".
    Use the full composite bounds (including `Hobro`, `SaveMe`, etc.) with

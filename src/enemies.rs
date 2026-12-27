@@ -19,7 +19,7 @@ use crate::doodads::{
     DoodadSprites, EnemyBullet, EnemyClock, Mook, MookKind, Z_DOODAD, Z_ENEMY, Z_ENEMY_BULLET,
     spawn_mook_with_vel,
 };
-use crate::doors::{Z_DOOR, hang_door};
+use crate::doors::hang_door;
 use crate::drill_carrier::{Z_DRILL_CARRIER, spawn_drill_carrier};
 use crate::extraction::{ExtractionPhase, ExtractionSprites, ExtractionState};
 use crate::hanging::chance;
@@ -40,7 +40,7 @@ use crate::trucks::{MookTruck, Z_TRUCK, spawn_truck};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 const Z_HAZARD: f32 = Z_DOODAD + 0.3;
-const Z_VEHICLE: f32 = Z_TRUCK;
+const Z_VEHICLE: f32 = Z_ENEMY - 1.5;
 const Z_BOSS: f32 = Z_ENEMY + 4.0;
 const GRAVITY: f32 = 1100.0;
 
@@ -378,8 +378,7 @@ pub fn spawn_world_hazards_and_bosses(
         let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
         match d.dtype {
             26 => {
-                let z = next_z(Z_DOOR, &mut seq);
-                hang_door(commands, sprites, grid, level.biome_theme(), d, z);
+                hang_door(commands, sprites, grid, level.biome_theme(), d);
             }
             10 => spawn_mook_door(commands, sprites, grid, level.biome_theme(), d),
             // `Trap` (`dtype == 21`): `var == 0` -> `Spikes`, `var == 5` -> `Spikes Hell`,
@@ -438,8 +437,9 @@ pub fn spawn_world_hazards_and_bosses(
             }
             7 => {
                 let gy = ground_top_at(grid, pos);
-                let z = next_z(Z_VEHICLE, &mut seq);
-                if d.variation == 0 || d.variation == 1 {
+                let is_tank = matches!(d.variation, 0 | 1);
+                let z = next_z(if is_tank { Z_VEHICLE } else { Z_TRUCK }, &mut seq);
+                if is_tank {
                     let kind = if d.variation == 1 {
                         TankKind::MookLauncher
                     } else {

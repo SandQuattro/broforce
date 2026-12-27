@@ -7,8 +7,9 @@ use crate::assets::bro_audio;
 use crate::audio::{Sfx, emit_sfx};
 use crate::blows::Shell;
 use crate::boss_strikes::Bulk;
+use crate::decor::layer;
 use crate::doodads::{
-    DoodadSprites, HeroPlace, MookKind, ThrownMook, Z_ENEMY, spawn_mook_with_vel, wall_ahead,
+    DoodadSprites, HeroPlace, MookKind, ThrownMook, spawn_mook_with_vel, wall_ahead,
 };
 use crate::flame_worm::enemy_step;
 use crate::hanging::cell_of;
@@ -18,7 +19,8 @@ use crate::player::{Explosion, Player, PlayerFeedback};
 use crate::terrain::{TerrainGrid, move_and_collide};
 use crate::vehicles::{Engine, GRAVITY, Lookout, is_near};
 
-pub const Z_TRUCK: f32 = Z_ENEMY - 1.5;
+/// Behind the blocks.
+pub const Z_TRUCK: f32 = layer(10.2);
 const HEALTH: i32 = 20;
 const CELL: Vec2 = Vec2::new(74.0, 64.0);
 const FRAME_TIME: f32 = 0.0334;

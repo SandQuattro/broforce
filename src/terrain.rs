@@ -17,7 +17,7 @@ use crate::assets::terrain_compat::is_terrain_compatible;
 use crate::assets::terrain_mask::background_piece;
 use crate::assets::terrain_sets::{BackgroundSet, BloodStrip, ForegroundSet};
 use crate::assets::{L1Piece, L1TerrainSprites};
-use crate::decor::TOWER;
+use crate::decor::{TOWER, layer};
 use crate::eggs;
 use crate::level::{BiomeTheme, LevelData};
 use crate::parallax::{Looks, TILE};
@@ -28,6 +28,13 @@ pub const Z_TERRAIN: f32 = -160.0;
 pub const Z_BACKWALL: f32 = -180.0;
 pub const Z_TILE_OVERLAY: f32 = Z_TERRAIN + 20.0;
 pub const Z_FOREGROUND_DOODADS: f32 = -170.0;
+/// Before all of the doodads, and behind the units.
+const Z_GRASS: f32 = layer(1.8);
+/// The crates and the barrels cover the edges of the blocks around them.
+const Z_LOOSE: f32 = layer(4.0);
+const Z_WIDE_CRATE: f32 = layer(6.0);
+/// Before the units.
+const Z_RAILING: f32 = layer(-2.0);
 
 /// Bevy sorts 2D sprites by z only with an unstable sort, so two overlapping
 /// sprites sharing a z may swap draw order whenever the visible set changes
@@ -418,9 +425,15 @@ pub fn update_block_collapse(
     }
 }
 
-/// Where the falling blocks are drawn.
-fn falling_z(z_seq: u32) -> f32 {
-    crate::vfx::Z_VFX + 0.45 + z_seq as f32 * Z_UNIQUE_STEP
+/// Where the falling blocks are drawn: the crates before the units, and the
+/// slabs behind them.
+fn falling_z(raw: u8, z_seq: u32) -> f32 {
+    let z = if raw == 12 {
+        layer(2.0)
+    } else {
+        crate::vfx::Z_VFX + 0.45
+    };
+    z + z_seq as f32 * Z_UNIQUE_STEP
 }
 
 /// `FallingBlock.StartFalling` of a block of one cell.
@@ -461,7 +474,7 @@ fn drop_block(
         variant,
     };
     let sprite = art.map(|art| loose_sprite(art, grid.is_hell, raw, variant).0);
-    let tf = Transform::from_translation(pos.extend(falling_z(z_seq)))
+    let tf = Transform::from_translation(pos.extend(falling_z(raw, z_seq)))
         .with_rotation(quarter_turns(turns));
     commands.spawn((block, sprite.unwrap_or_default(), tf));
 }
@@ -511,7 +524,7 @@ fn drop_wide_crate(
         Transform::from_xyz(
             wide.col as f32 * TILE,
             wide.row as f32 * TILE,
-            falling_z(z_seq),
+            falling_z(18, z_seq),
         ),
     ));
     true
@@ -1861,30 +1874,16 @@ fn dirt_show_foreground(
             (&set.top_edges_open, &blood.top_open),
             Side::Top,
             cell,
-            z,
+            Z_GRASS,
             rng,
             seq,
         );
         if add_decorations {
             if local7 && !set.right_edges_open.is_empty() {
-                spawn_random(
-                    commands,
-                    &set.right_edges_open,
-                    cell,
-                    Z_TILE_OVERLAY,
-                    rng,
-                    seq,
-                );
+                spawn_random(commands, &set.right_edges_open, cell, Z_GRASS, rng, seq);
             }
             if local6 && !set.left_edges_open.is_empty() {
-                spawn_random(
-                    commands,
-                    &set.left_edges_open,
-                    cell,
-                    Z_TILE_OVERLAY,
-                    rng,
-                    seq,
-                );
+                spawn_random(commands, &set.left_edges_open, cell, Z_GRASS, rng, seq);
             }
             if rng.pseudo(x, y, 87) > 0.7 && !set.top_decorations.is_empty() {
                 let right_block_gt = if grid.raw(ix + 1, iy) != 0 {
@@ -1901,7 +1900,7 @@ fn dirt_show_foreground(
                 } else {
                     &set.top_decorations
                 };
-                spawn_random(commands, list, cell, Z_TILE_OVERLAY, rng, seq);
+                spawn_random(commands, list, cell, Z_GRASS, rng, seq);
             }
         }
         // Side/bottom border edges use compatibility (local2/3/1).
@@ -2400,7 +2399,8 @@ pub fn spawn_terrain(
                 // A wide crate has a picture of its own.
                 if grid.crate_at(x, y).is_none() {
                     let rolled = grid.rolled.get(&(x, y)).copied().unwrap_or_default();
-                    let z = Z_TERRAIN + seq as f32 * Z_UNIQUE_STEP;
+                    let z = if raw == 12 { Z_TERRAIN } else { Z_LOOSE };
+                    let z = z + seq as f32 * Z_UNIQUE_STEP;
                     seq += 1;
                     commands.spawn((
                         loose_sprite(art, is_hell, raw, rolled.variant),
@@ -2552,13 +2552,13 @@ pub fn spawn_terrain(
                             commands,
                             &art.bridge_railing[idx],
                             cell,
-                            Z_TERRAIN + 5.1,
+                            Z_RAILING,
                             &mut seq,
                         );
                     }
                     let right_is_bridge = right_exists && grid.block_ground_type(ix + 1, iy) == 12;
                     if !right_is_bridge && let Some(right_rail) = &art.bridge_railing_right {
-                        spawn_piece(commands, right_rail, cell, Z_TERRAIN + 5.1, &mut seq);
+                        spawn_piece(commands, right_rail, cell, Z_RAILING, &mut seq);
                     }
                 }
                 39 => spawn_tile_img(
@@ -2821,8 +2821,7 @@ pub fn spawn_terrain(
     for wide in &grid.crates {
         if let Some(piece) = art.crate_doodads.get(wide.look) {
             let pos = Vec2::new(wide.col as f32, wide.row as f32) * TILE;
-            let z = Z_FOREGROUND_DOODADS - 0.5;
-            let ent = spawn_piece(commands, piece, pos, z, &mut seq);
+            let ent = spawn_piece(commands, piece, pos, Z_WIDE_CRATE, &mut seq);
             commands.entity(ent).insert(Loose {
                 cell: (wide.col, wide.row),
                 home: pos.x + piece.center.x,

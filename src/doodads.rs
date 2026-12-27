@@ -25,7 +25,7 @@ use crate::bone_worm::bury_bone_worm;
 use crate::boomer::{self, Bursting, Wobble};
 use crate::brotality::Brotality;
 use crate::cutscene::{CutsceneQueue, CutsceneState, SeenIntros};
-use crate::decor::{TOWER, perch_gulls, raise_towers, sheets, spawn_decor};
+use crate::decor::{TOWER, layer, perch_gulls, raise_towers, sheets, spawn_decor};
 use crate::dogs::{CorpseEater, Feast, Growing};
 use crate::doors::{HALF_WIDTH, door_on_way};
 use crate::drill_carrier::ground_below;
@@ -46,7 +46,8 @@ use crate::player::bros::flame_wall::HELL_FLAME;
 use crate::player::rider::OnBack;
 use crate::player::{
     ActiveBroDef, BroUnlocks, Bullet, KNIFE, PendingBroSwitch, Player, PlayerIntro, PlayerLife,
-    PlayerLives, SPRITE_OFFSET_Y, end_shot, knife_gap, next_bro_def, reset_to_spawn, ring_at_wall,
+    PlayerLives, SPRITE_OFFSET_Y, Z_PLAYER, end_shot, knife_gap, next_bro_def, reset_to_spawn,
+    ring_at_wall,
 };
 use crate::spikes::Impaled;
 use crate::terrain::{
@@ -61,11 +62,13 @@ use crate::vfx::{
     run_dust,
 };
 use crate::villagers::{
-    ACTIVE_MARGIN, Credit, Villager, VillagerSprites, place_captive, place_villager,
+    ACTIVE_MARGIN, Credit, Villager, VillagerSprites, Z_BUBBLE, place_captive, place_villager,
 };
 use crate::warlock::Lifted;
 
 pub const Z_DOODAD: f32 = -120.0;
+/// The bars are before the units.
+const Z_CAGE: f32 = layer(-10.0);
 /// `zOffset`: every enemy is behind the hero, the bosses at `Z_ENEMY + 4.8` too.
 pub const Z_ENEMY: f32 = -96.0;
 pub const Z_ENEMY_BULLET: f32 = -84.0;
@@ -1457,8 +1460,8 @@ fn spawn_cage(
 ) -> Option<Entity> {
     let (bars, hobro) = (terrain.cage_broken.as_ref()?, terrain.cage_hobro.as_ref()?);
     // Hobro uses the original 32-column `Hobro_anim` sheet; frame 0
-    // equals the extracted composite. It renders behind the CageBig
-    // bars (SpriteSM z: bars -15, Hobro 0).
+    // equals the extracted composite. He is behind the CageBig bars and
+    // before the enemies.
     let hobro_entity = commands
         .spawn((
             Sprite {
@@ -1470,7 +1473,7 @@ fn spawn_cage(
             Transform::from_xyz(
                 pos.x + hobro.center.x,
                 pos.y + hobro.center.y,
-                Z_DOODAD - 0.1,
+                Z_PLAYER - 0.15,
             ),
             Rescue {
                 freed: false,
@@ -1490,7 +1493,7 @@ fn spawn_cage(
             custom_size: Some(bars.size),
             ..default()
         },
-        Transform::from_xyz(pos.x + bars.center.x, pos.y + bars.center.y, Z_DOODAD),
+        Transform::from_xyz(pos.x + bars.center.x, pos.y + bars.center.y, Z_CAGE),
         Cage {
             broken: false,
             bubble: Some(bubble),
@@ -1585,7 +1588,7 @@ fn spawn_level_cage(
                         custom_size: Some(bars.size),
                         ..default()
                     },
-                    Transform::from_xyz(pos.x + bars.center.x, pos.y + bars.center.y, Z_DOODAD),
+                    Transform::from_xyz(pos.x + bars.center.x, pos.y + bars.center.y, Z_CAGE),
                     Cage {
                         broken: true,
                         bubble: None,
@@ -1615,7 +1618,7 @@ fn spawn_checkpoint(
                 custom_size: Some(pole.size),
                 ..default()
             },
-            Transform::from_xyz(pos.x + pole.center.x, pos.y + pole.center.y, Z_DOODAD),
+            Transform::from_xyz(pos.x + pole.center.x, pos.y + pole.center.y, layer(8.0)),
         ));
     }
     let flag_sheet = terrain.flag_sheet.as_ref();
@@ -1628,7 +1631,7 @@ fn spawn_checkpoint(
                 custom_size: Some(Vec2::new(FLAG_FRAME_W, FLAG_FRAME_H)),
                 ..default()
             },
-            Transform::from_xyz(pos.x, pos.y, Z_DOODAD + 0.5),
+            Transform::from_xyz(pos.x, pos.y, layer(9.0)),
             Visibility::Hidden,
             CheckpointFlag,
         ))
@@ -1658,7 +1661,7 @@ fn spawn_saveme_bubble(commands: &mut Commands, sprites: &DoodadSprites, pos: Ve
                 custom_size: Some(Vec2::new(SAVEME_FRAME_W, SAVEME_FRAME_H)),
                 ..default()
             },
-            Transform::from_xyz(pos.x + 9.0, pos.y - 2.0, Z_DOODAD + 0.5),
+            Transform::from_xyz(pos.x + 9.0, pos.y - 2.0, Z_BUBBLE),
             Visibility::Hidden,
             SaveMeBubble {
                 timer: 0.0,
