@@ -11,10 +11,11 @@ use crate::bosses::MammothTankBoss;
 use crate::cutscene::CutsceneState;
 use crate::doodads::{Mook, PureEvil, Rescue};
 use crate::drill_carrier::DrillCarrier;
-use crate::enemies::{MookTank, Terrorcopter};
+use crate::enemies::Terrorcopter;
 use crate::extraction::ExtractionState;
 use crate::menu::MissionStats;
 use crate::motorbike::MotorBike;
+use crate::tanks::MookTank;
 use crate::terrain::TerrainGrid;
 use crate::triggers::TriggerRuntime;
 use crate::trucks::MookTruck;
@@ -234,7 +235,7 @@ impl Units<'_, '_> {
         let carriers = self.carriers.iter().map(|(e, c)| (e, c.armor.hp, TRUCK));
         let bikes = self.bikes.iter().map(|(e, b)| (e, b.armor.hp, TRUCK));
         let blimps = self.blimps.iter().map(|(e, b)| (e, b.armor.hp, BLIMP));
-        let tanks = self.tanks.iter().map(|(e, t)| (e, t.hp, TANK));
+        let tanks = self.tanks.iter().map(|(e, t)| (e, t.hull.hp, TANK));
         let kopters = self.kopters.iter().map(|(e, k)| (e, k.hp, KOPTER));
         let mammoths = self.mammoths.iter().map(|(e, m)| (e, m.hp, MAMMOTH));
         mooks

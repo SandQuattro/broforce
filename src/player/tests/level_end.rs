@@ -9,11 +9,12 @@ use crate::bosses::{
     InteractiveSprites, press_elevator, run_giant_elevator, spawn_interactive_and_bosses,
 };
 use crate::doodads::DoodadSprites;
-use crate::enemies::{MookTank, spawn_world_hazards_and_bosses, update_tanks_and_ziplines};
+use crate::enemies::spawn_world_hazards_and_bosses;
 use crate::extraction::{ExtractionHeli, ExtractionState, update_extraction};
 use crate::flow::MissionFail;
 use crate::level::{CAMPAIGN_MISSIONS, CampaignState, LevelData, load_mission_level};
 use crate::save::CampaignProgress;
+use crate::tanks::{MookTank, drive_tanks};
 use crate::terrain::OneWayPlatforms;
 use crate::triggers::{TriggerRuntime, update_triggers};
 use crate::vehicles::{Roofs, ride_roofs};
@@ -249,20 +250,20 @@ fn the_great_tank_ends_its_level() {
     let Some(mut app) = campaign("level_mooklauncher", (20, 20)) else {
         return;
     };
-    let turn = (update_tanks_and_ziplines, crate::tanks::wreck_tanks).chain();
-    app.add_systems(Update, turn.after(update_player));
-    app.init_resource::<crate::enemies::ZiplineRide>();
+    app.add_systems(Update, drive_tanks.after(update_player));
     let level = app.world().resource::<LevelData>().clone();
     let grid = app.world().resource::<TerrainGrid>().clone();
     let world = app.world_mut();
     let sprites = DoodadSprites::default();
     spawn_world_hazards_and_bosses(&mut world.commands(), &sprites, None, None, &grid, &level);
-    world.flush();
+    world.spawn((ParallaxCamera, Transform::default()));
     wait(&mut app, 1.5);
     assert!(!end(&app).is_over());
     let world = app.world_mut();
     let mut tanks = world.query::<&mut MookTank>();
-    tanks.single_mut(world).unwrap().hp = 0;
+    let mut tank = tanks.single_mut(world).unwrap();
+    assert!(tank.is_boss);
+    tank.hull.hp = 0;
     wait(&mut app, 0.9);
     assert!(!end(&app).is_over());
     wait(&mut app, 0.2);

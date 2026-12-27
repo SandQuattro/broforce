@@ -10,15 +10,13 @@ use crate::boss_strikes::Bulk;
 use crate::decor::layer;
 use crate::doodads::{
     DoodadSprites, HeroPlace, Mook, MookExtra, MookKind, ThrownMook, spawn_mook_with_vel,
-    unit_in_reach, wall_ahead,
 };
-use crate::flame_worm::{enemy_step, strike_all};
+use crate::flame_worm::enemy_step;
 use crate::hanging::cell_of;
 use crate::parallax::{ParallaxCamera, TILE};
-use crate::player::bros::{damage_ground_range, damage_single_cell};
 use crate::player::{EnemyExplosion, Player, PlayerFeedback};
 use crate::terrain::{OneWayPlatform, TerrainGrid};
-use crate::vehicles::{Engine, Footing, GRAVITY, Lookout, Roofs, blow_up, is_near};
+use crate::vehicles::{Chassis, Engine, Lookout, Roofs, blow_up, is_near};
 
 /// Behind the blocks.
 pub const Z_TRUCK: f32 = layer(10.2);
@@ -34,36 +32,10 @@ const HULL_HALF: Vec2 = Vec2::new(29.0, 21.5);
 /// Its upper edge is a platform, and it hangs lower on a wreck.
 const ROOF: f32 = HULL_CENTER.y + HULL_HALF.y;
 const WRECK_SAG: f32 = 2.0;
-/// `Tank.GetGroundHeight`, from the left ray to the right one.
-const RAYS: [f32; 4] = [-24.0, -8.0, 8.0, 24.0];
-/// `delayDestroyTime`: it does not break the ground at first.
-const LIGHT_TIME: f32 = 4.0;
-/// `ShakeBeforeFalling`.
-const SHAKE_TIME: f32 = 0.3;
-/// `Tank.Land`: from which speed on a fall does which damage.
-const FALLS: [(f32, i32); 3] = [(500.0, 90), (340.0, 40), (HARD_FALL, 15)];
-const HARD_FALL: f32 = 210.0;
-const SOFT_FALL_DAMAGE: i32 = 5;
-/// `RunHitUnits`: from which speed on it crushes the enemies, and the hero too.
-const CRUSH_SPEEDS: [f32; 2] = [70.0, 220.0];
-const CRUSH_UNITS: i32 = 20;
-const CRUSH_AT: Vec2 = Vec2::new(0.0, -8.0);
-const CRUSH_REACH: [Vec2; 2] = [Vec2::splat(21.0), Vec2::new(18.0, 2.0)];
-/// `CrushGroundAbove`.
-const HEAD_AT: [Vec2; 2] = [Vec2::new(-16.0, 32.0), Vec2::new(16.0, 32.0)];
-const HEAD_REACH: f32 = 17.0;
-const HEAD_DAMAGE: i32 = 10;
 /// `BounceOnDeath`.
 const BOUNCE: f32 = 250.0;
 /// `Tank.RunStanding`.
 const OUT_OF_MAP: f32 = -40.0;
-/// `widthAgainstTerrain`.
-const BUMPER: f32 = 32.0;
-/// The rays of `Tank.ConstrainToBlocks`, and whether the truck crushes what the
-/// ray hits.
-const WALL_RAYS: [(f32, bool); 2] = [(22.0, false), (8.0, true)];
-const CRUSH_DAMAGE: i32 = 5;
-
 const SPEED: f32 = 80.0;
 /// `CheckNearbyBlocks`, in columns.
 const LONGEST_ROAD: i32 = 15;
@@ -110,17 +82,12 @@ enum Order {
 pub struct MookTruck {
     pub hp: i32,
     pub dead: bool,
-    pub vel: Vec2,
+    pub chassis: Chassis,
     order: Order,
     /// Time up to the next trooper.
     delay: f32,
     /// Found at the first moment, like the original does.
     road_end: Option<f32>,
-    is_grounded: bool,
-    /// `settled`: it has not begun to fall.
-    is_settled: bool,
-    shake: f32,
-    light: f32,
     /// It is not wrecked by a fall.
     bounces: bool,
     thrown_out: u32,
@@ -132,14 +99,10 @@ impl Default for MookTruck {
         Self {
             hp: HEALTH,
             dead: false,
-            vel: Vec2::ZERO,
+            chassis: Chassis::default(),
             order: Order::Wait(Lookout::default()),
             delay: TROOPER_PAUSE,
             road_end: None,
-            is_grounded: true,
-            is_settled: true,
-            shake: 0.0,
-            light: LIGHT_TIME,
             bounces: true,
             thrown_out: 0,
             roll_time: 0.0,
@@ -161,7 +124,7 @@ impl MookTruck {
         view: &Transform,
         dt: f32,
     ) -> bool {
-        self.vel.x = 0.0;
+        self.chassis.vel.x = 0.0;
         match &mut self.order {
             Order::Wait(lookout) => {
                 if lookout.sets_out(feet, view, START_MARGIN, dt) {
@@ -182,12 +145,12 @@ impl MookTruck {
                 });
                 if is_alerted || feet.x - road_end < ARRIVAL || *stuck > PATIENCE {
                     self.order = Order::Unload { is_alerted };
-                } else if self.is_grounded {
-                    self.vel.x = -SPEED;
+                } else if self.chassis.is_grounded {
+                    self.chassis.vel.x = -SPEED;
                 }
             }
             Order::Unload { .. }
-                if self.is_grounded
+                if self.chassis.is_grounded
                     && self.thrown_out < TROOPERS
                     && is_near(view, feet, ACTIVE_MARGIN) =>
             {
@@ -203,70 +166,6 @@ impl MookTruck {
         false
     }
 
-    /// `DamageGroundBelow`.
-    fn press(&mut self, footing: &Footing<4>, grid: &mut TerrainGrid, fb: &mut PlayerFeedback) {
-        if self.light > 0.0 {
-            return;
-        }
-        if footing.bears.contains(&true) {
-            self.vel.y = 0.0;
-        }
-        footing.press(footing.bears, grid, fb);
-    }
-
-    /// `Tank.RunStanding`. Returns how far it shakes to the side.
-    fn stand(
-        &mut self,
-        feet: &mut Vec2,
-        grid: &mut TerrainGrid,
-        fb: &mut PlayerFeedback,
-        dt: f32,
-    ) -> f32 {
-        if self.shake > 0.0 {
-            self.shake -= dt;
-            self.is_settled = false;
-            return (self.shake * 60.0).sin() * 1.5;
-        }
-        let footing = Footing::feel(grid, *feet, RAYS);
-        if footing.bears.iter().filter(|bears| !**bears).count() >= 2 {
-            self.press(&footing, grid, fb);
-        }
-        self.is_grounded = feet.y <= footing.ground && self.vel.y <= 0.0;
-        if self.is_grounded {
-            return 0.0;
-        }
-        if self.is_settled {
-            self.is_settled = false;
-            self.shake = SHAKE_TIME;
-            return 0.0;
-        }
-        self.vel.y -= GRAVITY * dt;
-        feet.y += self.vel.y * dt;
-        if feet.y <= footing.ground {
-            feet.y = footing.ground;
-            self.land(&footing, grid, fb);
-        }
-        0.0
-    }
-
-    /// `Tank.Land`.
-    fn land(&mut self, footing: &Footing<4>, grid: &mut TerrainGrid, fb: &mut PlayerFeedback) {
-        let speed = -self.vel.y;
-        let hard = FALLS.iter().find(|(from, _)| speed > *from);
-        self.hp -= hard.map_or(SOFT_FALL_DAMAGE, |(_, damage)| *damage);
-        if hard.is_some() {
-            self.press(footing, grid, fb);
-        } else {
-            self.is_settled = true;
-        }
-        self.bounces = self.hp > 0;
-        self.vel.y = 0.0;
-        emit_sfx(&mut fb.sfx, Sfx::CarLand);
-        if let Some(camera) = fb.shake.as_deref_mut() {
-            camera.add(0.3);
-        }
-    }
-
     fn roof(&self, tf: &Transform) -> OneWayPlatform {
         let feet = Self::feet(tf);
         OneWayPlatform {
@@ -278,7 +177,7 @@ impl MookTruck {
     }
 
     fn cell(&self) -> usize {
-        match (self.dead, self.vel.x != 0.0) {
+        match (self.dead, self.chassis.vel.x != 0.0) {
             (true, _) => WRECK,
             (false, true) => (self.roll_time / FRAME_TIME) as usize % 2,
             (false, false) => 0,
@@ -369,8 +268,8 @@ pub fn drive_trucks(
         let road_end = *truck.road_end.get_or_insert_with(|| road_end(&grid, feet));
         if !truck.dead && (truck.hp <= 0 || feet.y < OUT_OF_MAP) {
             truck.dead = true;
-            truck.is_settled = false;
-            truck.vel = Vec2::new(0.0, if truck.bounces { BOUNCE } else { 0.0 });
+            truck.chassis.is_settled = false;
+            truck.chassis.vel = Vec2::new(0.0, if truck.bounces { BOUNCE } else { 0.0 });
             let sprites = sprites.as_deref();
             blow_up(
                 &mut commands,
@@ -390,8 +289,7 @@ pub fn drive_trucks(
             engine.runs = false;
             continue;
         }
-        truck.light -= dt;
-        let was_rolling = truck.vel.x != 0.0;
+        let was_rolling = truck.chassis.vel.x != 0.0;
         if !truck.dead
             && let Ok(view) = cameras.single()
             && truck.think(feet, road_end, hero, view, dt)
@@ -407,51 +305,30 @@ pub fn drive_trucks(
                 emit_sfx(&mut fb.sfx, Sfx::MookAlert);
             }
         }
-        if was_rolling && truck.vel.x == 0.0 {
+        if was_rolling && truck.chassis.vel.x == 0.0 {
             emit_sfx(&mut fb.sfx, Sfx::TruckStop);
         }
 
-        let mut step = truck.vel.x * dt;
-        if step < 0.0 {
-            let wall = WALL_RAYS.iter().find_map(|&(height, crushes)| {
-                let from = feet + Vec2::new(0.0, height);
-                let (col, row) = wall_ahead(&grid, from, -1.0, BUMPER - step)?;
-                Some((col, row, crushes))
-            });
-            if let Some((col, row, crushes)) = wall {
-                let wall = Vec2::new(col as f32, row as f32) * TILE;
-                step = (wall.x + TILE * 0.5 + BUMPER - feet.x).clamp(step, 0.0);
-                if crushes {
-                    let (col, row) = (col as usize, row as usize);
-                    damage_single_cell(&mut grid, &mut fb, col, row, wall, CRUSH_DAMAGE);
-                }
-            }
+        truck.chassis.roll(&mut feet, &mut grid, &mut fb, dt);
+        let (aside, damage) = truck.chassis.stand(&mut feet, &mut grid, &mut fb, dt);
+        if damage > 0 {
+            truck.hp -= damage;
+            truck.bounces = truck.hp > 0;
         }
-        feet.x += step;
-        let aside = truck.stand(&mut feet, &mut grid, &mut fb, dt);
-        if truck.vel.y > 10.0 {
-            for at in HEAD_AT {
-                damage_ground_range(&mut grid, &mut fb, feet + at, HEAD_REACH, HEAD_DAMAGE);
-            }
-        }
-        if truck.vel.y < -CRUSH_SPEEDS[0] {
-            let is_fast = truck.vel.y < -CRUSH_SPEEDS[1];
-            let reach = CRUSH_REACH[usize::from(is_fast)];
-            strike_all(
-                &mut commands,
-                &mut fb,
-                &mut enemy_booms,
-                sprites.as_deref(),
-                &mut mooks,
-                hero.filter(|_| is_fast),
-                (CRUSH_UNITS, Vec2::new(0.0, truck.vel.y)),
-                |kind, prey| unit_in_reach(feet + CRUSH_AT, reach, prey, kind.unit_size()),
-            );
-        }
+        truck.chassis.crush(
+            feet,
+            &mut commands,
+            &mut grid,
+            &mut fb,
+            &mut enemy_booms,
+            sprites.as_deref(),
+            &mut mooks,
+            hero,
+        );
         let at = feet + SPRITE_OFFSET;
         (tf.translation.x, tf.translation.y) = (at.x + aside, at.y);
         truck.roll_time += dt;
-        engine.runs = truck.vel.x != 0.0;
+        engine.runs = truck.chassis.vel.x != 0.0;
         roofs.0 = vec![truck.roof(&tf)];
         sprite.rect = Some(frame_rect(truck.cell()));
     }

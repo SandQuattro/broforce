@@ -17,7 +17,7 @@ pub(super) fn arena(name: &str) -> (App, Entity) {
     let early = (
         update_vehicles_and_bosses,
         strike_bulks(),
-        update_tanks_and_ziplines,
+        update_rockets_and_ziplines,
     )
         .chain();
     let late = (
@@ -43,7 +43,6 @@ pub(super) fn hp(app: &App, target: Entity) -> i32 {
     let e = app.world().entity(target);
     None.or(e.get::<MookTruck>().map(|t| t.hp))
         .or(e.get::<Terrorcopter>().map(|t| t.hp))
-        .or(e.get::<MookTank>().map(|t| t.hp))
         .or(e.get::<WallOfGunsTurret>().map(|t| t.hp))
         .or(e.get::<MookMech>().map(|t| t.hp))
         .or(e.get::<AlienSandwormBoss>().map(|t| t.hp))
@@ -63,7 +62,6 @@ fn a_strike_hurts_every_machine_and_boss_once() {
     for (name, half) in [
         ("truck", 33.0),
         ("terrorcopter", 36.0),
-        ("tank", 30.0),
         ("turret", 28.0),
         ("mech", 20.0),
         ("sandworm", 36.0),

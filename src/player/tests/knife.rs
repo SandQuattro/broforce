@@ -100,11 +100,11 @@ fn a_swing_throws_a_body_and_does_no_harm_to_it() {
 }
 
 #[test]
-fn a_swing_hurts_a_tank_once() {
-    let (mut app, tank) = arena("tank");
+fn a_swing_hurts_a_truck_once() {
+    let (mut app, truck) = arena("truck");
     let feet = player_state(&mut app).0;
     let at = Transform::from_xyz(feet.x + 36.0, feet.y + 24.0, 0.0);
-    app.world_mut().entity_mut(tank).insert(at);
+    app.world_mut().entity_mut(truck).insert(at);
     stab(&mut app);
-    assert_eq!(hp(&app, tank), 86);
+    assert_eq!(hp(&app, truck), 86);
 }

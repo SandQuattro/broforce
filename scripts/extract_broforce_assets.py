@@ -320,6 +320,7 @@ def extract_extra_scene_vfx(app_path: Path) -> None:
         "missile Bazooka": ("props/enemy_rocket.rgba", None),
         "mook_tank_chassis": ("props/mook_tank_chassis.rgba", None),
         "mook_tank_missileturrert": ("props/mook_tank_rocket_turret.rgba", None),
+        "mook_tank_missilebarrel": ("props/mook_tank_rocket_hole.rgba", None),
         "mook_tank_mookcannon": ("props/mook_tank_launcher_turret.rgba", None),
         "ZiplinePoint": ("props/zipline_point.rgba", None),
         "MookTruck": ("props/mook_truck.rgba", None),

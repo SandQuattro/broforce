@@ -2,7 +2,7 @@
 //! `Rocket.Damage`).
 
 use super::*;
-use crate::enemies::{EnemyRocket, MookTank, hit_missiles, update_tanks_and_ziplines};
+use crate::enemies::{EnemyRocket, hit_missiles, update_rockets_and_ziplines};
 use crate::final_bosses::{FinalBoss, update_final_bosses};
 
 /// A bro on the floor of `bro_app`, with the systems that move the missiles.
@@ -10,7 +10,7 @@ fn missile_app(id: usize) -> App {
     let mut app = bro_app(id);
     app.add_systems(
         Update,
-        (hit_missiles, update_tanks_and_ziplines)
+        (hit_missiles, update_rockets_and_ziplines)
             .chain()
             .after(crate::doodads::resolve_doodad_hits)
             .before(update_bullets),
@@ -245,12 +245,11 @@ fn a_missile_seeks_a_hero_who_does_not_hide() {
     }
 }
 
-/// `MookBazooka.UseFire`, `TankrocketBattery.FireWeapon` and
-/// `MechRocketBattery.FireWeapon`.
+/// `MookBazooka.UseFire` and `MechRocketBattery.FireWeapon`.
 #[test]
-fn bazookas_rocket_tanks_and_the_goliath_launch_seeking_missiles() {
+fn bazookas_and_the_goliath_launch_seeking_missiles() {
     use super::explosive_shots::target;
-    for (name, speed) in [("bazooka", 100.0), ("tank", 90.0), ("goliath", 90.0)] {
+    for (name, speed) in [("bazooka", 100.0), ("goliath", 90.0)] {
         let mut app = missile_app(0);
         app.init_resource::<crate::doodads::DoodadSprites>();
         app.add_systems(
@@ -266,9 +265,6 @@ fn bazookas_rocket_tanks_and_the_goliath_launch_seeking_missiles() {
         } else {
             let e = target(&mut app, name);
             let mut e = app.world_mut().entity_mut(e);
-            if let Some(mut tank) = e.get_mut::<MookTank>() {
-                tank.fire_timer = 0.0;
-            }
             if let Some(mut boss) = e.get_mut::<FinalBoss>() {
                 boss.alerted = true;
                 boss.attack_timer = 0.0;

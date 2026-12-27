@@ -313,10 +313,15 @@ impl Mouth {
 
 /// `HeroController.CanSeePlayer`.
 pub fn sees(grid: &TerrainGrid, feet: Vec2, side: f32, hero: Vec2) -> bool {
+    sees_within(SIGHT, grid, feet, side, hero)
+}
+
+/// The same with another `sightRangeX` and `sightRangeY`.
+pub fn sees_within(sight: Vec2, grid: &TerrainGrid, feet: Vec2, side: f32, hero: Vec2) -> bool {
     let way = hero - feet;
     let eye = feet + Vec2::new(0.0, 10.0);
-    way.x.abs() < SIGHT.x
-        && (way.y - 10.0).abs() <= SIGHT.y
+    way.x.abs() < sight.x
+        && (way.y - 10.0).abs() <= sight.y
         && way.x * side > -5.0
         && raycast_solid_terrain(grid, eye, way, way.length()).is_none()
 }

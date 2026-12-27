@@ -12,7 +12,7 @@ use crate::blows::Shell;
 use crate::bosses::{
     AlienSandwormBoss, MammothTankBoss, MechState, MookMech, SandwormPhase, WallOfGunsTurret,
 };
-use crate::enemies::{MookTank, Terrorcopter};
+use crate::enemies::Terrorcopter;
 use crate::final_bosses::{FinalBoss, FinalBossKind};
 use crate::player::{Bullet, PlayerFeedback, StrikeBox};
 use crate::trucks::MookTruck;
@@ -61,16 +61,6 @@ impl Bulk for Terrorcopter {
 
     fn wake(&mut self) {
         self.alerted = true;
-    }
-}
-
-impl Bulk for MookTank {
-    fn shell(&self, center: Vec2) -> Option<Shell> {
-        (!self.dead).then(|| plate(center + Vec2::Y * 6.0, 30.0, 27.0))
-    }
-
-    fn hp(&mut self) -> &mut i32 {
-        &mut self.hp
     }
 }
 
@@ -153,7 +143,6 @@ pub fn strike_bulks() -> ScheduleConfigs<ScheduleSystem> {
     (
         strike::<MookTruck>,
         strike::<Terrorcopter>,
-        strike::<MookTank>,
         strike::<WallOfGunsTurret>,
         strike::<MookMech>,
         strike::<AlienSandwormBoss>,

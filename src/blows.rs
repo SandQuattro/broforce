@@ -99,19 +99,27 @@ impl Blows<'_, '_> {
     /// The blows at one enemy with their damage and places. The hero learns of his
     /// strikes at him.
     pub fn at_body(&mut self, body: Entity, health: i32, shell: Shell) -> Vec<(i32, Vec2)> {
-        let struck = self.strike(&[shell], Layer::Body);
+        let hits = self.at_bodies(&[(body, health, shell)]).into_iter();
+        hits.map(|(_, damage, at)| (damage, at)).collect()
+    }
+
+    /// The same for several enemies with their health.
+    pub fn at_bodies(&mut self, bodies: &[(Entity, i32, Shell)]) -> Vec<(usize, i32, Vec2)> {
+        let shells: Vec<_> = bodies.iter().map(|(.., shell)| *shell).collect();
+        let struck = self.strike(&shells, Layer::Body);
         if !struck.is_empty()
             && let Some(strikes) = self.fb.strikes.as_deref_mut()
         {
             for (_, _, tf, strike) in &self.shots {
                 let at = tf.translation.truncate();
-                if let Some(strike) = strike.filter(|strike| shell.touches(at, strike.half)) {
-                    strikes.hits.push(strike.hit(body, at, health));
+                for (body, health, shell) in bodies {
+                    if let Some(strike) = strike.filter(|strike| shell.touches(at, strike.half)) {
+                        strikes.hits.push(strike.hit(*body, at, *health));
+                    }
                 }
             }
         }
-        let hits = struck.into_iter();
-        hits.map(|(_, damage, at)| (damage, at)).collect()
+        struck
     }
 
     /// `Map.DamageDoodads` for those that are not `isImpenetrable`: the shots of the
