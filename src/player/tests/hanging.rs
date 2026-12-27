@@ -326,7 +326,7 @@ pub(super) fn set_trap(app: &mut App, theme: u8, doodad: Doodad) {
         world.resource_scope(|world, grid: Mut<TerrainGrid>| {
             let sprites = DoodadSprites::default();
             let commands = &mut world.commands();
-            spawn_world_hazards_and_bosses(commands, &sprites, None, None, None, &grid, &level);
+            spawn_world_hazards_and_bosses(commands, &sprites, None, None, &grid, &level);
         });
     });
     world.flush();

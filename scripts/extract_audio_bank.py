@@ -125,6 +125,21 @@ EXTRA_BANKS: dict[str, list[str]] = {
         "Hit_SwordStabWood_Rumble1_Short",
         "Hit_SwordStabWood_Rumble2_Short",
     ],
+    "WORLD_DOOR_OPEN": [
+        "DoorOpenClose4_v3_w",
+        "DoorOpenClose4_v4_2",
+        "DoorOpenClose4_v5_2",
+    ],
+    "WORLD_DOOR_CLOSE": [
+        "DoorClose1_ShortV",
+        "DoorClose2_short",
+    ],
+    "WORLD_DOOR_BREAK": [
+        "Smash_WoodBreak01",
+        "Smash_WoodBreak02",
+        "Smash_WoodBreak03",
+        "Smash_WoodBreak04",
+    ],
     "WORLD_STONE_BREAK": [
         "BrounceStone3_Metal2_Short",
         "BrounceStone3_Metal2",

@@ -5,10 +5,8 @@ use super::boss_strikes::{arena, hp};
 use super::hanging::{hall, stab};
 use super::*;
 use crate::doodads::{Mook, MookCorpse, MookExtra, MookKind};
-use crate::enemies::{InteractiveDoor, update_hazards_and_doors};
 
 const RAMBRO: usize = 0;
-const FLOOR: f32 = 8.0;
 
 /// An enemy who stands still `dx` px before the hero.
 fn enemy(app: &mut App, dx: f32, hp: i32) -> Entity {
@@ -109,23 +107,4 @@ fn a_swing_hurts_a_tank_once() {
     app.world_mut().entity_mut(tank).insert(at);
     stab(&mut app);
     assert_eq!(hp(&app, tank), 86);
-}
-
-/// `KickDoors`.
-#[test]
-fn a_swing_kicks_a_door_open() {
-    let mut app = hall(RAMBRO, None);
-    let turn = update_hazards_and_doors.after(crate::doodads::resolve_doodad_hits);
-    app.add_systems(Update, turn.before(update_bullets));
-    let x = player_state(&mut app).0.x + 14.0;
-    let door = InteractiveDoor {
-        opened: false,
-        broken: false,
-        hp: 30,
-    };
-    let at = Transform::from_xyz(x, FLOOR + 16.0, 0.0);
-    let door = app.world_mut().spawn((Sprite::default(), at, door)).id();
-    stab(&mut app);
-    let door = app.world().get::<InteractiveDoor>(door).unwrap();
-    assert_eq!((door.opened, door.hp), (true, 30));
 }

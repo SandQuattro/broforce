@@ -19,6 +19,7 @@ mod cross;
 mod cutscene;
 mod dogs;
 mod doodads;
+mod doors;
 mod enemies;
 mod extraction;
 mod final_bosses;
@@ -97,6 +98,7 @@ use doodads::{
     update_propane_rockets, update_pure_evil, update_rescue, update_rolling_barrels,
     update_saveme_bubbles, update_thrown_mooks,
 };
+use doors::run_doors;
 use enemies::{
     ZiplineRide, hit_missiles, spawn_world_hazards_and_bosses, update_hazards_and_doors,
     update_tanks_and_ziplines, update_vehicles_and_bosses,
@@ -249,7 +251,7 @@ fn main() {
                         update_hud_rescue_indicator,
                         update_letterbox,
                         update_brochete_machetes,
-                        resolve_doodad_hits,
+                        (run_doors, resolve_doodad_hits).chain(),
                         hang_victims,
                         strike_cages,
                         update_checkpoints,
@@ -618,7 +620,6 @@ fn setup(
     spawn_world_hazards_and_bosses(
         &mut commands,
         &doodads,
-        Some(&terrain_art),
         Some(&extraction_sprites),
         Some(&hud_sprites),
         &grid,

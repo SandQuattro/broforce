@@ -60,7 +60,7 @@ fn trap_for(mut app: App, variation: i32) -> App {
         world.resource_scope(|world, grid: Mut<TerrainGrid>| {
             let sprites = DoodadSprites::default();
             let commands = &mut world.commands();
-            spawn_world_hazards_and_bosses(commands, &sprites, None, None, None, &grid, &level);
+            spawn_world_hazards_and_bosses(commands, &sprites, None, None, &grid, &level);
         });
     });
     world.flush();

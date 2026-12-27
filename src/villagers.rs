@@ -188,6 +188,10 @@ impl Villager {
         self.look.armed
     }
 
+    pub fn vel(&self) -> Vec2 {
+        self.state.vel
+    }
+
     /// `ArmVillagerRPC`.
     fn arm(&mut self) {
         self.look.armed = true;

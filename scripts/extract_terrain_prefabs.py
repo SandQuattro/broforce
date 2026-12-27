@@ -361,9 +361,6 @@ for label, field in (
         save_rgba(rel, img)
         defs.setdefault(label, []).append((rel, float(ox), float(oy), float(w), float(h)))
 
-# Door doodads (DoodadType.Door = 26).
-extract_list("DOOR", th, tt.get("doorDoodads") or [], "door")
-
 # Single-sprite wood crates and barrels.
 for label, field in (("WOOD", "blockPrefabWood"), ("BARREL", "blockPrefabBarrels")):
     for i, ptr in enumerate(tt.get(field) or []):

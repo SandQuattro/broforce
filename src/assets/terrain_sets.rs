@@ -135,7 +135,6 @@ pub struct TerrainSets {
     pub ladder_top_left: Vec<L1Piece>,
     pub ladder_top_right: Vec<L1Piece>,
     pub ladder_top_alone: Vec<L1Piece>,
-    pub doors: Vec<L1Piece>,
     pub city_blood: EdgeBlood,
     pub hell_blood: EdgeBlood,
     pub flesh_blood: EdgeBlood,
@@ -1441,7 +1440,6 @@ impl TerrainSets {
             ladder_top_left: load_list(root, terrain_prefabs::LADDER_TOP_LEFT, images, false),
             ladder_top_right: load_list(root, terrain_prefabs::LADDER_TOP_RIGHT, images, false),
             ladder_top_alone: load_list(root, terrain_prefabs::LADDER_TOP_ALONE, images, false),
-            doors: load_list(root, terrain_prefabs::DOOR, images, false),
             city_blood: EdgeBlood::load(
                 root,
                 images,

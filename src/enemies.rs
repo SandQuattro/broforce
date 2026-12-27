@@ -1,7 +1,7 @@
-//! Interactive world hazards, doors, reinforcement bunkers, armored enemy
+//! Interactive world hazards, reinforcement bunkers, armored enemy
 //! vehicles, and the Terrorcopter (`Mookopter`) miniboss.
 //!
-//! Ported from `DoorDoodad.cs`, `MookDoor.cs`, `MineFieldSign.cs`,
+//! Ported from `MookDoor.cs`, `MineFieldSign.cs`,
 //! `Mine.cs`, `Mookopter.cs`, `MookopterPolyAI.cs`, and
 //! `MinibossEndCheck.cs`.
 
@@ -18,6 +18,7 @@ use crate::doodads::{
     DoodadSprites, EnemyBullet, EnemyClock, Mook, MookKind, Z_DOODAD, Z_ENEMY, Z_ENEMY_BULLET,
     spawn_mook_entity, spawn_mook_with_vel,
 };
+use crate::doors::{Z_DOOR, hang_door};
 use crate::extraction::{ExtractionPhase, ExtractionSprites, ExtractionState};
 use crate::hanging::chance;
 use crate::input::PlayerInput;
@@ -35,17 +36,9 @@ use crate::trucks::{MookTruck, Z_TRUCK, spawn_truck};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 const Z_HAZARD: f32 = Z_DOODAD + 0.3;
-const Z_DOOR: f32 = Z_DOODAD + 0.5;
 const Z_VEHICLE: f32 = Z_TRUCK;
 const Z_BOSS: f32 = Z_ENEMY + 4.0;
 const GRAVITY: f32 = 1100.0;
-
-#[derive(Component, Debug, Clone)]
-pub struct InteractiveDoor {
-    pub opened: bool,
-    pub broken: bool,
-    pub hp: i32,
-}
 
 #[derive(Component, Debug, Clone)]
 pub struct MookDoorEntity {
@@ -367,13 +360,12 @@ fn rect_hit(center: Vec2, half: Vec2, p: Vec2) -> bool {
     (p.x - center.x).abs() <= half.x && (p.y - center.y).abs() <= half.y
 }
 
-/// Spawns interactive doors (`26`), ammo crate sensors (`46`), reinforcement
+/// Spawns the doors (`26`), ammo crate sensors (`46`), reinforcement
 /// `MookDoor`s (`10`), `Spikes`/`MineFieldSign` traps (`21`), `MookTruck`s
 /// (`7`), and the `Mookopter` Terrorcopter miniboss (`9`).
 pub fn spawn_world_hazards_and_bosses(
     commands: &mut Commands,
     sprites: &DoodadSprites,
-    terrain_art: Option<&crate::assets::L1TerrainSprites>,
     heli_sprites: Option<&ExtractionSprites>,
     hud_sprites: Option<&HudSprites>,
     grid: &TerrainGrid,
@@ -385,33 +377,14 @@ pub fn spawn_world_hazards_and_bosses(
         *s += 1;
         z
     };
-    let door_size = terrain_art
-        .and_then(|a| a.sets.doors.first())
-        .map(|p| p.size)
-        .unwrap_or(Vec2::new(16.0, 32.0));
     let mut zipline_anchors: Vec<Vec2> = Vec::new();
 
     for d in &level.doodads {
         let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
         match d.dtype {
-            // `DoorDoodad` (`dtype == 26`): 16x32 kickable/destructible wooden door.
             26 => {
-                let gy = ground_top_at(grid, pos);
                 let z = next_z(Z_DOOR, &mut seq);
-                commands.spawn((
-                    Sprite {
-                        image: sprites.door.clone(),
-                        rect: Some(Rect::new(0.0, 0.0, 16.0, 32.0)),
-                        custom_size: Some(door_size),
-                        ..default()
-                    },
-                    Transform::from_xyz(pos.x, gy + 16.0, z),
-                    InteractiveDoor {
-                        opened: false,
-                        broken: false,
-                        hp: 3,
-                    },
-                ));
+                hang_door(commands, sprites, grid, level.biome_theme(), d, z);
             }
             // `MookDoor` (`dtype == 10`): enemy reinforcement bunker door (`64x64`).
             10 => {
@@ -654,8 +627,7 @@ pub struct HazardIo<'w> {
     pub enemy_booms: MessageWriter<'w, EnemyExplosion>,
 }
 
-/// Updates interactive doors (`DoorDoodad`), `MookDoor`s,
-/// and `LandMine`s against player movement, bullets, and blasts.
+/// Updates `MookDoor`s and `LandMine`s against player movement, bullets, and blasts.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_hazards_and_doors(
     mut commands: Commands,
@@ -670,26 +642,12 @@ pub fn update_hazards_and_doors(
             Option<&PlayerIntro>,
             Option<&PlayerLife>,
         ),
-        (
-            Without<InteractiveDoor>,
-            Without<LandMine>,
-            Without<MookDoorEntity>,
-        ),
+        (Without<LandMine>, Without<MookDoorEntity>),
     >,
-    mut bullets: Query<
-        (Entity, &mut Bullet, &Transform, Option<&StrikeBox>),
-        Without<InteractiveDoor>,
-    >,
-    mut doors: Query<(Entity, &mut InteractiveDoor, &mut Transform, &mut Sprite)>,
-    mut mook_doors: Query<
-        (Entity, &mut MookDoorEntity, &Transform, &mut Sprite),
-        Without<InteractiveDoor>,
-    >,
-    mut mines: Query<
-        (Entity, &mut LandMine, &Transform, &mut Sprite),
-        (Without<InteractiveDoor>, Without<MookDoorEntity>),
-    >,
-    mut mooks: Query<(&mut Mook, &Transform), (Without<InteractiveDoor>, Without<Player>)>,
+    bullets: Query<(Entity, &Bullet, &Transform, Option<&StrikeBox>)>,
+    mut mook_doors: Query<(Entity, &mut MookDoorEntity, &Transform, &mut Sprite)>,
+    mut mines: Query<(Entity, &mut LandMine, &Transform, &mut Sprite), Without<MookDoorEntity>>,
+    mooks: Query<(&Mook, &Transform), Without<Player>>,
 ) {
     if clock.cutscene.is_some_and(|c| c.active)
         || clock.fail.is_some_and(|f| f.active)
@@ -707,69 +665,12 @@ pub fn update_hazards_and_doors(
         })
         .map(|(_, tf, _, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y));
 
-    // 1) Bullets & melee vs doors, MookDoors, mines.
-    for (be, mut bullet, btf, strike) in &mut bullets {
+    // 1) Bullets & melee vs MookDoors, mines.
+    for (be, bullet, btf, strike) in &bullets {
         let bp = btf.translation.truncate();
         let dmg = bullet.def.damage.max(1);
         let is_melee = strike.is_some();
-        let hit_dir = if bullet.vel.x.abs() > 1.0 {
-            bullet.vel.x.signum()
-        } else if let Some(sb) = strike {
-            if sb.force.x.abs() > 1.0 {
-                sb.force.x.signum()
-            } else {
-                1.0
-            }
-        } else {
-            1.0
-        };
         let mut consumed = false;
-
-        for (de, mut door, mut dtf, mut sp) in &mut doors {
-            if door.broken || door.opened {
-                continue;
-            }
-            if rect_hit(dtf.translation.truncate(), Vec2::new(10.0, 17.0), bp) {
-                if is_melee {
-                    // `DoorDoodad.Open(dir)`: kick open and knock back Mooks behind it!
-                    door.opened = true;
-                    sp.rect = Some(Rect::new(16.0, 0.0, 32.0, 32.0));
-                    sp.flip_x = hit_dir > 0.0;
-                    dtf.translation.x += hit_dir * 6.0;
-                    emit_sfx(&mut io.sfx, Sfx::TileBreakWood);
-                    for (mut m, mtf) in &mut mooks {
-                        if m.alive
-                            && mtf
-                                .translation
-                                .truncate()
-                                .distance(dtf.translation.truncate())
-                                <= 24.0
-                        {
-                            m.vel = Vec2::new(hit_dir * 110.0, 60.0);
-                            m.stun = m.stun.max(0.5);
-                        }
-                    }
-                } else {
-                    door.hp -= dmg;
-                    if door.hp <= 0 {
-                        door.broken = true;
-                        let pos = dtf.translation.truncate();
-                        commands.entity(de).try_despawn();
-                        emit_sfx(&mut io.sfx, Sfx::TileBreakWood);
-                        emit_vfx(&mut io.vfx, VfxEvent::WoodDebris { pos });
-                    }
-                    bullet.pierce_left -= 1;
-                    if bullet.pierce_left <= 0 {
-                        consumed = true;
-                    }
-                }
-                break;
-            }
-        }
-        if consumed {
-            end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &bullet.def, bp);
-            continue;
-        }
 
         for (_, mut md, mdtf, mut sp) in &mut mook_doors {
             if md.destroyed {
@@ -823,21 +724,8 @@ pub fn update_hazards_and_doors(
         }
     }
 
-    // 2) Explosions shatter doors, MookDoors, and chain-detonate mines.
+    // 2) Explosions shatter MookDoors and chain-detonate mines.
     for boom in &blasts {
-        for (de, mut door, dtf, _) in &mut doors {
-            if !door.broken && dtf.translation.truncate().distance(boom.pos) <= boom.radius + 14.0 {
-                door.broken = true;
-                commands.entity(de).try_despawn();
-                emit_sfx(&mut io.sfx, Sfx::TileBreakWood);
-                emit_vfx(
-                    &mut io.vfx,
-                    VfxEvent::WoodDebris {
-                        pos: dtf.translation.truncate(),
-                    },
-                );
-            }
-        }
         for (_, mut md, mdtf, mut sp) in &mut mook_doors {
             if !md.destroyed && mdtf.translation.truncate().distance(boom.pos) <= boom.radius + 20.0
             {
@@ -1951,7 +1839,7 @@ mod tests {
     }
 
     #[test]
-    fn door_opens_on_melee_and_mook_truck_explodes_on_death() {
+    fn mook_truck_explodes_on_death() {
         let mut app = App::new();
         app.add_message::<Explosion>();
         app.add_message::<EnemyExplosion>();
@@ -1960,35 +1848,6 @@ mod tests {
         app.insert_resource(Time::<()>::default());
         app.insert_resource(flat_grid());
         app.insert_resource(DoodadSprites::default());
-        let door_e = app
-            .world_mut()
-            .spawn((
-                Sprite::default(),
-                Transform::from_xyz(120.0, 40.0, Z_DOOR),
-                InteractiveDoor {
-                    opened: false,
-                    broken: false,
-                    hp: 3,
-                },
-            ))
-            .id();
-        // Spawn a melee StrikeBox hitting the door.
-        app.world_mut().spawn((
-            Bullet {
-                vel: Vec2::new(100.0, 0.0),
-                life: 0.1,
-                anim_time: 0.0,
-                hit_cooldown: 0.0,
-                pierce_left: 1,
-                def: crate::assets::bro_defs::BROS[0].projectile,
-            },
-            StrikeBox {
-                tag: "melee",
-                half: Vec2::splat(10.0),
-                force: Vec2::new(150.0, 0.0),
-            },
-            Transform::from_xyz(120.0, 40.0, 0.0),
-        ));
         let truck_e = app
             .world_mut()
             .spawn((
@@ -2040,14 +1899,6 @@ mod tests {
                 crate::trucks::drive_trucks,
             )
                 .chain(),
-        );
-
-        for _ in 0..10 {
-            app.update();
-        }
-        assert!(
-            app.world().get::<InteractiveDoor>(door_e).unwrap().opened,
-            "melee strike kicked door open"
         );
 
         // Destroy truck -> bounces and emits fiery Explosion. It takes the

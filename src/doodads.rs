@@ -20,6 +20,7 @@ use crate::bone_worm::bury_bone_worm;
 use crate::boomer::{self, Bursting, Wobble};
 use crate::cutscene::{CutsceneQueue, CutsceneState, SeenIntros};
 use crate::dogs::{CorpseEater, Feast, Growing};
+use crate::doors::{HALF_WIDTH, door_on_way};
 use crate::extraction::ExtractionState;
 use crate::gore;
 use crate::hanging::{Strung, chance, hang_over_pit, is_frozen};
@@ -110,7 +111,8 @@ pub struct DoodadSprites {
     pub spikes_front: Handle<Image>,
     pub hell_spikes: Handle<Image>,
     pub hell_spikes_front: Handle<Image>,
-    pub door: Handle<Image>,
+    /// Of the jungle, the desert, and the cities.
+    pub doors: [Handle<Image>; 3],
     pub mook_door: Handle<Image>,
     pub mook_door_destroyed: Handle<Image>,
     pub mook_parachute: Handle<Image>,
@@ -305,7 +307,8 @@ impl DoodadSprites {
             spikes_front: load("props/spikes_front.rgba", images),
             hell_spikes: load("props/hell_spikes.rgba", images),
             hell_spikes_front: load("props/hell_spikes_front.rgba", images),
-            door: load("props/door_jungle.rgba", images),
+            doors: ["jungle", "desert", "urban"]
+                .map(|theme| load(&format!("props/door_{theme}.rgba"), images)),
             mook_door: load("props/mook_door.rgba", images),
             mook_door_destroyed: load("props/mook_door_destroyed.rgba", images),
             mook_parachute: load("props/mook_parachute.rgba", images),
@@ -3564,6 +3567,7 @@ pub fn update_mooks(
                             *p + Vec2::new(0.0, 10.0),
                             Vec2::splat(2.0),
                         )
+                        && door_on_way(&grid, eye, *p + Vec2::new(0.0, 10.0)).is_none()
                 })
                 .min_by(|a, b| {
                     a.distance_squared(pos)
@@ -3930,6 +3934,18 @@ pub fn update_mooks(
                     delta.x = side * free.clamp(0.0, delta.x.abs());
                     held = true;
                 }
+            }
+        }
+        if at_rest && delta.x != 0.0 {
+            // `Mook.ConstrainToFragileBarriers`: whoever is not calm runs
+            // [`crate::doors::run_doors`] open.
+            let side = delta.x.signum();
+            let half_width = kind.half_width().unwrap_or(HALF_WIDTH);
+            let ahead = |x: f32| pos + Vec2::new(x * side, 10.0);
+            let reach = half_width + delta.x.abs();
+            if let Some(gap) = door_on_way(&grid, ahead(-2.0), ahead(reach)) {
+                delta.x = side * (gap - 2.0 - half_width).clamp(0.0, delta.x.abs());
+                held = true;
             }
         }
         let (moved, hit_x, hit_y) = move_and_collide(&grid, pos, MOOK_HALF, delta);

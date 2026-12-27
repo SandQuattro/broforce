@@ -20,6 +20,7 @@ mod corpse_cages;
 mod crates;
 mod cross;
 mod dogs;
+mod doors;
 mod explosive_shots;
 mod flame_worm;
 mod gore;

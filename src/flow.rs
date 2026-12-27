@@ -337,7 +337,6 @@ pub fn restart_level(
     spawn_world_hazards_and_bosses(
         &mut commands,
         &assets.doodads_assets,
-        Some(&assets.terrain_art),
         assets.extraction_sprites.as_deref(),
         Some(&assets.hud_sprites),
         &assets.grid,
