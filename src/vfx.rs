@@ -61,6 +61,7 @@ pub struct VfxSprites {
     pub blood_gush: [Handle<Image>; 3],
     pub blood_glob: [Handle<Image>; 3],
     pub blood_splash: [Handle<Image>; 2],
+    pub blood_splat: Handle<Image>,
     pub flesh_bit: Handle<Image>,
     pub flesh_bit_1: Handle<Image>,
     pub flesh_bit_2: Handle<Image>,
@@ -145,6 +146,7 @@ impl VfxSprites {
             blood_gush: [1, 2, 3].map(|n| load(&format!("vfx/blood_gush_{n}.rgba"), images)),
             blood_glob: [1, 2, 3].map(|n| load(&format!("vfx/blood_glob_{n}.rgba"), images)),
             blood_splash: [1, 2].map(|n| load(&format!("vfx/blood_splash_{n}.rgba"), images)),
+            blood_splat: load("vfx/blood_splat.rgba", images),
             flesh_bit_1: load_opt("vfx/flesh_bit_1.rgba", images, &flesh_bit),
             flesh_bit_2: load_opt("vfx/flesh_bit_2.rgba", images, &flesh_bit),
             flesh_bit_med: load_opt("vfx/flesh_bit_med.rgba", images, &flesh_bit),
@@ -616,6 +618,23 @@ pub enum VfxEvent {
         pos: Vec2,
         vel: Vec2,
     },
+    /// `Block.Bloody`: blood on one side of a block. `fully`: the whole side.
+    StainBlock {
+        cell: (i32, i32),
+        side: crate::stains::Side,
+        kind: crate::doodads::MookKind,
+        fully: bool,
+    },
+    /// `EffectsController.SprayBlood`: blood on every block around.
+    BloodBlast {
+        kind: crate::doodads::MookKind,
+        feet: Vec2,
+    },
+    /// `EffectsController.CreateBloodParticlesDrip`.
+    BloodDrip {
+        kind: crate::doodads::MookKind,
+        pos: Vec2,
+    },
     /// Drop of a tired bro (`BroBase.CreateSweatParticle`, `waterParticlesDrip`):
     /// `vel` is the velocity of the bro.
     Sweat {
@@ -967,8 +986,11 @@ pub fn spawn_vfx(
             VfxEvent::Gibs { .. }
             | VfxEvent::Blood { .. }
             | VfxEvent::BloodGush { .. }
+            | VfxEvent::BloodDrip { .. }
             | VfxEvent::DoodadGibs { .. }
             | VfxEvent::WormHead { .. } => {}
+            // `stains::stain_blocks`.
+            VfxEvent::StainBlock { .. } | VfxEvent::BloodBlast { .. } => {}
             VfxEvent::DistortionRing { pos } => {
                 if let Some(dist) = distortion.as_deref_mut() {
                     dist.spawn_blast_wobble(pos);

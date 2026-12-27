@@ -10,7 +10,8 @@ use crate::assets::gib_prefabs::{
 use crate::audio::{Sfx, emit_sfx};
 use crate::boomer::Bursting;
 use crate::doodads::{DoodadSprites, EnemyClock, MookCorpse, MookKind};
-use crate::hanging::is_frozen;
+use crate::hanging::{cell_of, is_frozen};
+use crate::stains::Side;
 use crate::terrain::{TerrainGrid, collides_solid_centered, move_and_collide};
 use crate::undead_bomber::Fuse;
 use crate::vfx::{AnimatedVfx, Breakable, SLIME, VfxEvent, VfxSprites, emit_vfx, next_unit};
@@ -50,7 +51,7 @@ impl MookKind {
     }
 
     /// `bloodCountAmount`.
-    fn blood(self) -> u8 {
+    pub fn blood(self) -> u8 {
         match self {
             Self::AlienFaceHugger => 36,
             Self::AlienXenomorph | Self::AlienMelter | Self::AlienMosquito => 50,
@@ -92,9 +93,10 @@ enum Size {
     Big,
     Small,
     Dot,
+    Drip,
 }
 
-/// A particle of the emitters `RedBloodParticlesBig`, `Small` and `Dots`.
+/// A particle of the emitters `RedBloodParticlesBig`, `Small`, `Dots` and `Drips`.
 #[derive(Component)]
 pub struct BloodDrop {
     size: Size,
@@ -231,6 +233,7 @@ impl Butcher<'_, '_, '_> {
             Size::Small => ((2.0, 2.5), (2.0, 4.0)),
             Size::Dot if kind.has_green_blood() => ((1.0, 2.0), (1.0, 2.0)),
             Size::Dot => ((1.0, 2.0), (0.7, 2.0)),
+            Size::Drip => ((1.0, 1.2), (1.0, 2.0)),
         };
         let width = width.0 + (width.1 - width.0) * self.unit();
         let life = life.0 + (life.1 - life.0) * self.unit();
@@ -472,6 +475,9 @@ pub fn spawn_gore(
                 vel,
             } => butcher.splash(kind, pos, count, force, vel),
             VfxEvent::BloodGush { kind, pos, vel } => butcher.gush(kind, pos, vel),
+            VfxEvent::BloodDrip { kind, pos } => {
+                butcher.drop(Size::Drip, kind, pos, 0.0, 0.0, Vec2::ZERO);
+            }
             VfxEvent::DoodadGibs {
                 doodad,
                 pos,
@@ -572,6 +578,7 @@ pub fn fly_drops(
     clock: EnemyClock,
     grid: Res<TerrainGrid>,
     sprites: Option<Res<VfxSprites>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut rng: Local<u32>,
     mut since_trail: Local<f32>,
     mut drops: Query<(Entity, &mut BloodDrop, &mut Transform, &Sprite)>,
@@ -586,10 +593,12 @@ pub fn fly_drops(
     let mut splashes = vec![];
     for (entity, mut drop, mut tf, sprite) in &mut drops {
         count += 1;
-        let (damp, loss) = match drop.size {
-            Size::Big => (0.1, 0.4),
-            Size::Small => (0.2, 0.6),
-            Size::Dot => (2.0, 0.5),
+        // `dampeningM`, `collisionEnergyLoss`, and `minEnergyDecal`.
+        let (damp, loss, stains_above) = match drop.size {
+            Size::Big => (0.1, 0.4, 0.5),
+            Size::Small => (0.2, 0.6, 0.4),
+            Size::Dot => (2.0, 0.5, f32::INFINITY),
+            Size::Drip => (0.7, 0.5, f32::INFINITY),
         };
         drop.life -= dt;
         drop.vel *= 1.0 - damp * dt;
@@ -598,6 +607,35 @@ pub fn fly_drops(
         let low = Vec2::new(0.0, half.y);
         let from = tf.translation.truncate() - low;
         let (at, wall, floor) = move_and_collide(&grid, from, half, drop.vel * dt);
+        if drop.life > stains_above {
+            let mut stain = |way: Vec2, side| {
+                let hit = at + low + way * (half.x + 1.0);
+                let stain = VfxEvent::StainBlock {
+                    cell: (cell_of(hit.x), cell_of(hit.y)),
+                    side,
+                    kind: drop.kind,
+                    fully: false,
+                };
+                emit_vfx(&mut vfx, stain);
+            };
+            if wall {
+                let is_left = drop.vel.x > 0.0;
+                let (way, side) = if is_left {
+                    (Vec2::X, Side::Left)
+                } else {
+                    (Vec2::NEG_X, Side::Right)
+                };
+                stain(way, side);
+            }
+            if floor {
+                let (way, side) = if drop.vel.y < 0.0 {
+                    (Vec2::NEG_Y, Side::Top)
+                } else {
+                    (Vec2::Y, Side::Bottom)
+                };
+                stain(way, side);
+            }
+        }
         if floor && drop.vel.y < 0.0 && drop.size == Size::Big {
             splashes.push((drop.kind, at));
             drop.life = 0.0;

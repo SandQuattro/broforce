@@ -53,7 +53,7 @@ pub fn fill_pit(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2) {
 }
 
 impl Blood {
-    fn cell(&self) -> (i32, i32) {
+    pub fn cell(&self) -> (i32, i32) {
         (cell_of(self.at.x), cell_of(self.at.y))
     }
 

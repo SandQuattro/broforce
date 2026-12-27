@@ -16,6 +16,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+from PIL import Image
+
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -27,6 +29,8 @@ from extract_level1_prefabs import (  # noqa: E402
 )
 
 THEMEHOLDER_JUNGLE = -2817327561457268070
+THEMEHOLDER_CITY = -7929249493625210574
+THEMEHOLDER_HELL = -6087027985247222328
 
 FG_FIELDS = [
     "solidDeeps",
@@ -92,6 +96,19 @@ BG_FIELDS = [
     "solidTwoByTwos",
     "solidOneByTwos",
 ]
+
+
+# The edges that blood reddens.
+BLOOD_FIELDS = [
+    "topEdgesOpen",
+    "topEdges",
+    "bottomEdges",
+    "bottomDecorations",
+    "leftEdges",
+    "rightEdges",
+]
+# `BloodSeepage`: `_SliceAmount` falls from 0.96 to 0.
+BLOOD_STAGES = 49
 
 
 def go_of(obj):
@@ -198,9 +215,106 @@ def extract_bg_set(prefix, ptr, field="backgroundPrefabs"):
         extract_list(f"{prefix}_{fld.upper()}", bg, bg_tt.get(fld), f"{prefix.lower()}_{fld.lower()}")
 
 
-th = next(
-    o for o in R.env.objects if o.path_id == THEMEHOLDER_JUNGLE and o.type.name == "MonoBehaviour"
-)
+def material_textures(material):
+    """The pictures of a material, and its floats."""
+    props = material.read_typetree()["m_SavedProperties"]
+    textures = {}
+    for name, env in dict(props["m_TexEnvs"]).items():
+        texture = R.resolve(material, env["m_Texture"])
+        if texture is not None:
+            textures[name] = texture.read().image.convert("RGBA")
+    return textures, dict(props["m_Floats"])
+
+
+def stages(size, texel):
+    """The growing stain, all stages in a row. `texel(x, y)` gives the colour of
+    a texel and the value of the mask, at which it appears."""
+    width, height = size
+    strip = Image.new("RGBA", (width * BLOOD_STAGES, height))
+    for x in range(width):
+        for y in range(height):
+            colour, mask = texel(x, y)
+            for stage in range(BLOOD_STAGES):
+                if colour is not None and mask / 255 > 0.96 - 0.02 * stage:
+                    strip.putpixel((stage * width + x, y), colour)
+    return strip
+
+
+def seepage_strip(obj, material):
+    """The shader `Two Texture Mask` on an edge of earth, without its colour."""
+    textures, floats = material_textures(material)
+    names = ("_MainTex", "_MainTexOther", "_SliceGuide")
+    pieces = [collect_prefab(obj, paint=(textures[name], name))[0] for name in names]
+    main, other, mask = (piece["crop"] for piece in pieces)
+    least = min(floats["_Cutoff"], 1.0) * 255
+
+    def texel(x, y):
+        plain, bloody = main.getpixel((x, y)), other.getpixel((x, y))
+        if plain[3] < least or bloody[3] == 0:
+            return None, 0
+        colour = [round(b * 0.9 + p * 0.1) for b, p in zip(bloody[:3], plain[:3])]
+        return (*colour, 255), mask.getpixel((x, y))[0]
+
+    piece = pieces[0]
+    box = [piece["minx"], piece["miny"], piece["maxx"] - piece["minx"], piece["maxy"] - piece["miny"]]
+    return stages(main.size, texel), box
+
+
+def extract_edge_blood(prefix, holder, field):
+    mb, ct = find_block_script(holder, holder.read_typetree()[field], ("DirtBlock", "AlienFleshBlock"))
+    fg = R.resolve(mb, ct["foregroundPrefabs"])
+    forced = R.resolve(mb, ct["forceEdgeBloodSeepageForegroundMaterial"])
+    fg_tt = fg.read_typetree()
+    for fld in BLOOD_FIELDS:
+        name = f"{prefix}_{fld.upper()}_BLOOD"
+        defs[name] = []
+        for i, ptr in enumerate(fg_tt[fld]):
+            seepage, st = find_block_script(fg, ptr, ("BloodSeepage",))
+            if seepage is None:
+                continue
+            material = forced or R.resolve(seepage, st["bloodyMaterial"])
+            strip, box = seepage_strip(R.resolve(fg, ptr), material)
+            rel = f"env/l1/terrain/{prefix.lower()}_{fld.lower()}_{i}_blood.rgba"
+            save_rgba(rel, strip)
+            defs[name].append((rel, *box))
+
+
+def extract_brick_blood():
+    """`BloodySpray...` of the blocks that have no earth: the shader `Alpha
+    Masked Seperate`, a picture of 16x6 on each side."""
+    materials = {
+        o.read_typetree()["m_Name"]: o for o in R.env.objects if o.type.name == "Material"
+    }
+    for side, number, turn, box in (
+        ("TOP", 3, 0, (-8, 2, 16, 6)),
+        ("BOTTOM", 3, 180, (-8, -8, 16, 6)),
+        ("LEFT", 1, 90, (-8, -8, 6, 16)),
+        ("RIGHT", 2, -90, (2, -8, 6, 16)),
+    ):
+        textures, _ = material_textures(materials[f"BloodSpray{number}Grow"])
+        spray, mask = (
+            textures[name].crop((0, 0, 16, 6)).rotate(turn, expand=True)
+            for name in ("_MainTex", "_SliceGuide")
+        )
+
+        def texel(x, y):
+            *colour, alpha = spray.getpixel((x, y))
+            # The original blends encoded colours: 0.7 there is 0.93 here.
+            alpha = round((1 - (1 - alpha / 255) ** 2.2) * 255)
+            return (*colour, alpha), mask.getpixel((x, y))[0]
+
+        rel = f"env/l1/terrain/spray_{side.lower()}_blood.rgba"
+        save_rgba(rel, stages(spray.size, texel))
+        defs[f"SPRAY_{side}_BLOOD"] = [(rel, *box)]
+
+
+def theme_holder(path_id):
+    return next(
+        o for o in R.env.objects if o.path_id == path_id and o.type.name == "MonoBehaviour"
+    )
+
+
+th = theme_holder(THEMEHOLDER_JUNGLE)
 tt = th.read_typetree()
 
 defs: dict[str, list[tuple[str, float, float, float, float]]] = {}
@@ -261,6 +375,16 @@ for label, field in (("WOOD", "blockPrefabWood"), ("BARREL", "blockPrefabBarrels
         rel = f"env/l1/terrain/{label.lower()}_{i}.rgba"
         save_rgba(rel, img)
         defs.setdefault(label, []).append((rel, float(ox), float(oy), float(w), float(h)))
+
+# Blood on the edges: of the pieces above, and of the earth that our game draws
+# as plain tiles.
+extract_edge_blood("EARTH", th, "blockPrefabEarthTop")
+extract_edge_blood("CAVE_ROCK", th, "blockPrefabCaveRock")
+extract_edge_blood("CAVE_EARTH", th, "blockPrefabCaveEarth")
+extract_edge_blood("FLESH", th, "blockPrefabAlienFlesh")
+extract_edge_blood("CITY", theme_holder(THEMEHOLDER_CITY), "blockPrefabEarthTop")
+extract_edge_blood("HELL", theme_holder(THEMEHOLDER_HELL), "blockPrefabCaveEarth")
+extract_brick_blood()
 
 lines = [
     "// @generated by scripts/extract_terrain_prefabs.py - do not edit manually.",

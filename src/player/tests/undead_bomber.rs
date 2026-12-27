@@ -9,6 +9,7 @@ use crate::doodads::{
 use crate::level::Doodad;
 use crate::player::bros::spawn_strike;
 use crate::undead_bomber::{burn_fuses, leap_undead_bombers};
+use crate::vfx::VfxEvent;
 
 const HELL: u8 = 4;
 const FLOOR: f32 = 8.0;
@@ -193,6 +194,10 @@ fn a_bomber_hit_hard_explodes_at_once() {
     blow(&mut app, 14);
     let (time, _) = first_blast(&mut app, 2.0).unwrap();
     assert!(time < 0.06, "{time}");
+    // `CreateSlimeExplosion` of red blood.
+    let mut events = app.world_mut().resource_mut::<Messages<VfxEvent>>();
+    let is_flood = |event: &VfxEvent| matches!(event, VfxEvent::BloodBlast { .. });
+    assert_eq!(events.drain().filter(is_flood).count(), 1);
 }
 
 /// `MookSuicideUndead.StopBurning`.

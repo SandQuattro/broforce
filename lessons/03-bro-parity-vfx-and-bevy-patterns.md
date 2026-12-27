@@ -52,6 +52,8 @@ Original Broforce feels explosive because **every single destroyed or collapsing
 - **The HUD is on the same camera, so a fullscreen pass bends it, too.** In the original the interface has a camera of its own. A pass that runs during play must leave out the rectangles of everything with `z ≥ 500` (`overlays` in `src/heat_haze.rs`).
 - **Cells of one sheet:** a sprite `rect` that ends exactly on the border of a cell can show a line of the neighbour cell. Shrink it by a fraction of a pixel.
 - **Image effects work on encoded colours (`src/card_look.rs`):** the original renders in gamma space, so its bloom and vignette add, blur, and multiply sRGB values. Encode the picture first and decode it in the last pass; the same formulas on linear colours look much weaker or stronger.
+- **A shader that only cuts by a mask needs no shader in the port (`BloodSeepage`):** the extractor draws the mask at 49 thresholds into one strip, and the game picks the picture by `_SliceAmount` (`stages` in `scripts/extract_terrain_prefabs.py`).
+- **Transparency differs between the colour spaces, too:** the original blends in gamma space and Bevy in linear space, so a dark picture with the same alpha lets more of a bright background through. The extractor corrects the alpha of the dark sprays with `1 - (1 - a)^2.2`.
 - **Check a shader with numbers, not by eye:** freeze the time, capture one frame with the effect and one without it, calculate the effect from the second frame with the original formulas, and compare. Only rounding differences should remain.
 
 ### Camera zoom (`src/triggers.rs`, `follow_camera`)

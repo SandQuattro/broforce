@@ -302,13 +302,17 @@ fn the_burst_throws_three_sets_of_parts() {
     strike(&mut app, 26);
     blast(&mut app, 2.0).unwrap();
     let mut sets = vec![];
+    let mut floods = 0;
     for event in cursor.read(app.world().resource::<Messages<VfxEvent>>()) {
-        if let VfxEvent::Gibs { crushed, .. } = event {
-            sets.push(*crushed);
+        match event {
+            VfxEvent::Gibs { crushed, .. } => sets.push(*crushed),
+            VfxEvent::BloodBlast { .. } => floods += 1,
+            _ => {}
         }
     }
     sets.sort();
     assert_eq!(sets, [false, false, true]);
+    assert_eq!(floods, 1);
 }
 
 /// `gibThreshold` of −25.
