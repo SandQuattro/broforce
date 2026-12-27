@@ -226,6 +226,8 @@ pub struct LevelMeta {
     pub big_mook_prob: f32,
     pub oil_barrel_prob: f32,
     pub propane_prob: f32,
+    /// `spawnAmmoCrates`.
+    pub ammo_crates: bool,
 }
 
 impl Default for LevelMeta {
@@ -237,6 +239,7 @@ impl Default for LevelMeta {
             big_mook_prob: 0.0,
             oil_barrel_prob: 0.5,
             propane_prob: 0.0,
+            ammo_crates: false,
         }
     }
 }
@@ -591,6 +594,7 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                                     meta.propane_prob = n;
                                 }
                             }
+                            "ammo_crates" => meta.ammo_crates = v == "1",
                             _ => {}
                         }
                     }

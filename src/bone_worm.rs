@@ -918,7 +918,7 @@ pub fn strike_bone_worms(
     time: Res<Time>,
     mut fb: PlayerFeedback,
     mut seen: Local<MessageCursor<Explosion>>,
-    mut worms: Query<&mut BoneWorm>,
+    mut worms: Query<(Entity, &mut BoneWorm)>,
     shots: Query<(Entity, &Bullet, &Transform, Option<&StrikeBox>)>,
     grenades: Query<(Entity, &Grenade, &Transform)>,
 ) {
@@ -927,7 +927,7 @@ pub fn strike_bone_worms(
     };
     let booms = fb.booms.as_deref();
     let blasts: Vec<Explosion> = booms.map_or(vec![], |b| seen.read(b).copied().collect());
-    for mut worm in &mut worms {
+    for (target, mut worm) in &mut worms {
         if !worm.is_awake {
             continue;
         }
@@ -960,7 +960,11 @@ pub fn strike_bone_worms(
                 force: strike.map_or(shot.vel, |strike| strike.force),
                 is_head,
             });
-            if strike.is_none() {
+            if let Some(strike) = strike {
+                if let Some(strikes) = fb.strikes.as_deref_mut() {
+                    strikes.hits.push(strike.hit(target, at, worm.hp));
+                }
+            } else {
                 let (sfx, vfx) = (&mut fb.sfx, &mut fb.vfx);
                 end_shot(&mut commands, sfx, vfx, entity, &shot.def, at);
             }

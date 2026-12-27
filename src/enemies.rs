@@ -13,6 +13,7 @@ use bevy::text::FontSize;
 
 use crate::assets::HudSprites;
 use crate::audio::{Sfx, emit_sfx};
+use crate::boss_strikes::Bulk;
 use crate::doodads::{
     DoodadSprites, EnemyBullet, EnemyClock, Mook, MookKind, Z_DOODAD, Z_ENEMY, Z_ENEMY_BULLET,
     spawn_mook_entity, spawn_mook_with_vel,
@@ -23,8 +24,8 @@ use crate::input::PlayerInput;
 use crate::level::LevelData;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{
-    ActiveBroDef, Bullet, EnemyExplosion, Explosion, MissileHit, Player, PlayerIntro, PlayerLife,
-    SPRITE_OFFSET_Y, StrikeBox, StrikeHits, emit_missile_hit, end_shot, starting_ammo,
+    Bullet, EnemyExplosion, Explosion, MissileHit, Player, PlayerIntro, PlayerLife,
+    SPRITE_OFFSET_Y, StrikeBox, StrikeHits, emit_missile_hit, end_shot,
 };
 use crate::saw_blade::mount_blade;
 use crate::soul_turret::sink_soul_turret;
@@ -43,12 +44,6 @@ pub struct InteractiveDoor {
     pub opened: bool,
     pub broken: bool,
     pub hp: i32,
-}
-
-/// Grants the ammo of a wide crate when the crate (`WideCrate`) breaks.
-#[derive(Component, Debug, Clone)]
-pub struct AmmoCrateSensor {
-    pub doodad_idx: usize,
 }
 
 #[derive(Component, Debug, Clone)]
@@ -409,7 +404,7 @@ pub fn spawn_world_hazards_and_bosses(
         .unwrap_or(Vec2::new(16.0, 32.0));
     let mut zipline_anchors: Vec<Vec2> = Vec::new();
 
-    for (doodad_idx, d) in level.doodads.iter().enumerate() {
+    for d in &level.doodads {
         let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
         match d.dtype {
             // `DoorDoodad` (`dtype == 26`): 16x32 kickable/destructible wooden door.
@@ -430,11 +425,6 @@ pub fn spawn_world_hazards_and_bosses(
                         hp: 3,
                     },
                 ));
-            }
-            // `Crate` (`dtype == 46`): refills +1 special ammo when broken.
-            46 => {
-                // The restart of a level removes whatever has a `Transform`.
-                commands.spawn((AmmoCrateSensor { doodad_idx }, Transform::default()));
             }
             // `MookDoor` (`dtype == 10`): enemy reinforcement bunker door (`64x64`).
             10 => {
@@ -691,14 +681,13 @@ pub fn spawn_world_hazards_and_bosses(
 pub struct HazardIo<'w> {
     pub grid: Res<'w, TerrainGrid>,
     pub sprites: Option<Res<'w, DoodadSprites>>,
-    pub active_bro: Option<Res<'w, ActiveBroDef>>,
     pub sfx: Option<ResMut<'w, Messages<Sfx>>>,
     pub vfx: Option<ResMut<'w, Messages<VfxEvent>>>,
     pub booms: ResMut<'w, Messages<Explosion>>,
     pub enemy_booms: MessageWriter<'w, EnemyExplosion>,
 }
 
-/// Updates interactive doors (`DoorDoodad`), ammo crates, `MookDoor`s,
+/// Updates interactive doors (`DoorDoodad`), `MookDoor`s,
 /// and `LandMine`s against player movement, bullets, and blasts.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_hazards_and_doors(
@@ -707,9 +696,9 @@ pub fn update_hazards_and_doors(
     clock: EnemyClock,
     mut io: HazardIo,
     mut boom_cursor: Local<bevy::ecs::message::MessageCursor<Explosion>>,
-    mut player_q: Query<
+    player_q: Query<
         (
-            &mut Player,
+            &Player,
             &Transform,
             Option<&PlayerIntro>,
             Option<&PlayerLife>,
@@ -725,7 +714,6 @@ pub fn update_hazards_and_doors(
         Without<InteractiveDoor>,
     >,
     mut doors: Query<(Entity, &mut InteractiveDoor, &mut Transform, &mut Sprite)>,
-    crates: Query<(Entity, &AmmoCrateSensor)>,
     mut mook_doors: Query<
         (Entity, &mut MookDoorEntity, &Transform, &mut Sprite),
         Without<InteractiveDoor>,
@@ -751,7 +739,6 @@ pub fn update_hazards_and_doors(
             !intro.is_some_and(|i| i.pending) && !life.is_some_and(|l| l.dead)
         })
         .map(|(_, tf, _, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y));
-    let mut ammo_granted = 0u8;
 
     // 1) Bullets & melee vs doors, MookDoors, mines.
     for (be, mut bullet, btf, strike) in &mut bullets {
@@ -906,26 +893,7 @@ pub fn update_hazards_and_doors(
         }
     }
 
-    // 3) A broken crate grants +1 special ammo.
-    for (ce, cr) in &crates {
-        if io.grid.collapsed_doodads.contains(&cr.doodad_idx) {
-            ammo_granted += 1;
-            commands.entity(ce).try_despawn();
-            emit_sfx(&mut io.sfx, Sfx::Reload);
-        }
-    }
-    if ammo_granted > 0
-        && let Ok((mut player, _, _, _)) = player_q.single_mut()
-    {
-        let cap = io
-            .active_bro
-            .as_deref()
-            .map(|a| starting_ammo(&a.0).max(3))
-            .unwrap_or(6);
-        player.special_ammo = (player.special_ammo + ammo_granted).min(cap);
-    }
-
-    // 4) `MookDoor` reinforcement spawns while hero is in range.
+    // 3) `MookDoor` reinforcement spawns while hero is in range.
     if let (Some(hf), Some(ds)) = (hero_feet, io.sprites.as_deref()) {
         for (_, mut md, mdtf, _) in &mut mook_doors {
             if md.destroyed || md.spawned >= md.max_mooks {
@@ -950,7 +918,7 @@ pub fn update_hazards_and_doors(
         }
     }
 
-    // 5) `LandMine` proximity trigger & `0.30 s` detonation (`Mine.cs`).
+    // 4) `LandMine` proximity trigger & `0.30 s` detonation (`Mine.cs`).
     for (me, mut mine, mtf, mut sp) in &mut mines {
         if mine.exploded {
             continue;
@@ -1034,8 +1002,9 @@ pub fn update_vehicles_and_bosses(
         ),
     >,
     mut bullets: Query<
-        (Entity, &mut Bullet, &Transform, Option<&StrikeBox>),
+        (Entity, &mut Bullet, &Transform),
         (
+            Without<StrikeBox>,
             Without<MookTruck>,
             Without<Terrorcopter>,
             Without<EnemyBomb>,
@@ -1131,28 +1100,17 @@ pub fn update_vehicles_and_bosses(
     let mut rotor_kill_hero = false;
 
     // 1) Bullets & explosions vs `MookTruck` and `Terrorcopter`.
-    for (be, mut bullet, btf, strike) in &mut bullets {
+    for (be, mut bullet, btf) in &mut bullets {
         let bp = btf.translation.truncate();
         let dmg = bullet.def.damage.max(1);
         let mut consumed = false;
         for (mut tr, ttf, _) in &mut trucks {
-            if tr.dead {
-                continue;
-            }
-            if rect_hit(
-                ttf.translation.truncate() - Vec2::new(0.0, 6.0),
-                Vec2::new(34.0, 24.0),
-                bp,
-            ) {
-                tr.hp -= dmg;
+            if tr.is_hit(&ttf, bp) {
+                tr.hurt(dmg);
                 emit_sfx(&mut io.sfx, Sfx::TileBreakStone);
                 emit_vfx(&mut io.vfx, VfxEvent::BarrelSparks { pos: bp });
-                if strike.is_none() {
-                    bullet.pierce_left -= 1;
-                    if bullet.pierce_left <= 0 {
-                        consumed = true;
-                    }
-                }
+                bullet.pierce_left -= 1;
+                consumed = bullet.pierce_left <= 0;
                 break;
             }
         }
@@ -1161,20 +1119,12 @@ pub fn update_vehicles_and_bosses(
             continue;
         }
         for (mut boss, bpos_tf, _) in &mut bosses {
-            if boss.dead {
-                continue;
-            }
-            if rect_hit(bpos_tf.translation.truncate(), Vec2::new(36.0, 24.0), bp) {
-                boss.hp -= dmg;
-                boss.alerted = true;
+            if boss.is_hit(&bpos_tf, bp) {
+                boss.hurt(dmg);
                 emit_sfx(&mut io.sfx, Sfx::TileBreakStone);
                 emit_vfx(&mut io.vfx, VfxEvent::BarrelSparks { pos: bp });
-                if strike.is_none() {
-                    bullet.pierce_left -= 1;
-                    if bullet.pierce_left <= 0 {
-                        consumed = true;
-                    }
-                }
+                bullet.pierce_left -= 1;
+                consumed = bullet.pierce_left <= 0;
                 break;
             }
         }
@@ -1650,8 +1600,13 @@ pub fn update_tanks_and_ziplines(
         ),
     >,
     mut bullets: Query<
-        (Entity, &mut Bullet, &Transform, Option<&StrikeBox>),
-        (Without<MookTank>, Without<EnemyRocket>, Without<Player>),
+        (Entity, &mut Bullet, &Transform),
+        (
+            Without<StrikeBox>,
+            Without<MookTank>,
+            Without<EnemyRocket>,
+            Without<Player>,
+        ),
     >,
     mut tanks: Query<
         (&mut MookTank, &mut Transform, &mut Sprite),
@@ -1687,24 +1642,17 @@ pub fn update_tanks_and_ziplines(
         .map(|(_, tf, _, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y));
 
     // 1) Bullets & explosions vs `MookTank`.
-    for (be, mut bullet, btf, strike) in &mut bullets {
+    for (be, mut bullet, btf) in &mut bullets {
         let bp = btf.translation.truncate();
         let dmg = bullet.def.damage.max(1);
         let mut consumed = false;
         for (mut tk, ttf, _) in &mut tanks {
-            if tk.dead {
-                continue;
-            }
-            if rect_hit(ttf.translation.truncate(), Vec2::new(30.0, 24.0), bp) {
-                tk.hp -= dmg;
+            if tk.is_hit(&ttf, bp) {
+                tk.hurt(dmg);
                 emit_sfx(&mut io.sfx, Sfx::TileBreakStone);
                 emit_vfx(&mut io.vfx, VfxEvent::BarrelSparks { pos: bp });
-                if strike.is_none() {
-                    bullet.pierce_left -= 1;
-                    if bullet.pierce_left <= 0 {
-                        consumed = true;
-                    }
-                }
+                bullet.pierce_left -= 1;
+                consumed = bullet.pierce_left <= 0;
                 break;
             }
         }

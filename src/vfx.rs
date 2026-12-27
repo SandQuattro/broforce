@@ -102,6 +102,7 @@ pub struct VfxSprites {
     pub slime_covers: [Handle<Image>; 2],
     pub slime_bite: Handle<Image>,
     pub puff_ring: Handle<Image>,
+    pub puff_disappear: Handle<Image>,
     pub hologram_bg: Handle<Image>,
     pub red_warning: Handle<Image>,
     pub brobocop_targeting: Handle<Image>,
@@ -183,6 +184,7 @@ impl VfxSprites {
                 images,
                 &explosion_small,
             ),
+            puff_disappear: load("biomes/interactive/puff_disappear.rgba", images),
             hologram_bg: load_opt("vfx/hologram_bg.rgba", images, &explosion_small),
             red_warning: load_opt("vfx/red_warning.rgba", images, &explosion_small),
             dirt_bit_1: load_opt("vfx/dirt_bit_1.rgba", images, &dirt_shrapnel),
@@ -718,6 +720,10 @@ pub enum VfxEvent {
     },
     /// `EffectsController.CreatePuffDisappearRingEffect`.
     PuffRing {
+        pos: Vec2,
+    },
+    /// `EffectsController.CreatePuffDisappearEffect`.
+    PuffDisappear {
         pos: Vec2,
     },
     /// Parts of a broken doodad: `force` throws them away from the middle.
@@ -2188,25 +2194,39 @@ pub fn spawn_vfx(
                     },
                 ));
             }
-            VfxEvent::PuffRing { pos } => {
-                commands.spawn((
-                    Sprite {
-                        image: sprites.puff_ring.clone(),
-                        rect: Some(Rect::new(0.0, 0.0, 32.0, 32.0)),
-                        ..default()
-                    },
-                    Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 2.3)),
-                    AnimatedVfx {
-                        frame_w: 32.0,
-                        frame_h: 32.0,
-                        start_frame: 0,
-                        frames: 8,
-                        frame_time: 0.0334,
-                        delay: 0.0,
-                        elapsed: 0.0,
-                        vel: Vec2::ZERO,
-                    },
-                ));
+            VfxEvent::PuffRing { pos } | VfxEvent::PuffDisappear { pos } => {
+                // Image, side, frames, and delay.
+                let ring = |delay| (&sprites.puff_ring, 32.0, 8, delay);
+                let puffs = if matches!(ev, VfxEvent::PuffRing { .. }) {
+                    vec![ring(0.0)]
+                } else {
+                    vec![(&sprites.puff_disappear, 16.0, 14, 0.0), ring(0.25)]
+                };
+                for (image, side, frames, delay) in puffs {
+                    commands.spawn((
+                        Sprite {
+                            image: image.clone(),
+                            rect: Some(Rect::new(0.0, 0.0, side, side)),
+                            ..default()
+                        },
+                        Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 2.3)),
+                        if delay > 0.0 {
+                            Visibility::Hidden
+                        } else {
+                            Visibility::Inherited
+                        },
+                        AnimatedVfx {
+                            frame_w: side,
+                            frame_h: side,
+                            start_frame: 0,
+                            frames,
+                            frame_time: 0.0334,
+                            delay,
+                            elapsed: 0.0,
+                            vel: Vec2::ZERO,
+                        },
+                    ));
+                }
             }
             VfxEvent::Dots {
                 color,

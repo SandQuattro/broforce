@@ -65,6 +65,7 @@ use crate::vfx::{VfxEvent, VfxSprites, emit_vfx};
 use super::super::specials::{BarrelExplosion, Explosion, Grenade};
 use super::super::weapons::{spawn_primary_shot, spread_next};
 use super::super::*;
+use super::spawn_strike;
 
 /// `TestVanDammeAnim.UseFire` & `Rambro.FireWeapon` constants.
 pub(crate) const M60_MUZZLE_X: f32 = 10.0;
@@ -88,7 +89,12 @@ pub(crate) const GRENADE_THROWBACK_MIN_LIFE: f32 = 0.7;
 
 /// `BroBase.AnimateKnifeMelee` / `PerformKnifeMeleeAttack` constants.
 pub(crate) const KNIFE_FRAME_RATE: f32 = 0.025;
-pub(crate) const KNIFE_DAMAGE: i32 = 4;
+const KNIFE_DAMAGE: i32 = 4;
+/// The tag of its strike.
+pub const KNIFE: &str = "knife";
+/// `BroBase.PerformKnifeMeleeAttack` and `TestVanDammeAnim.Knock`.
+const KNIFE_FORCE: Vec2 = Vec2::new(200.0, 400.0);
+const KNIFE_REACH: Vec2 = Vec2::new(14.0, 24.0);
 pub(crate) const KNIFE_TERRAIN_DAMAGE: i32 = 2;
 
 /// Active stance for Rambro's authentic 3-stance `BroBase` combat knife.
@@ -411,6 +417,18 @@ fn spawn_bounce_damage_hitbox(commands: &mut Commands, pos: Vec2, vx: f32) {
     ));
 }
 
+/// `Map.HitClosestUnit`: how far a unit is from the blow of a knife at `from`.
+/// `None` out of its reach, or behind the ground.
+pub fn knife_gap(grid: &TerrainGrid, from: Vec2, feet: Vec2, size: Vec2) -> Option<f32> {
+    let gap = (feet + Vec2::new(0.0, size.y * 0.5 + 3.0) - from).abs();
+    let eye = from + Vec2::new(0.0, 5.0);
+    let way = feet - eye;
+    let is_near = (gap - KNIFE_REACH).cmplt(size).all()
+        && gap.element_sum() < KNIFE_REACH.y
+        && raycast_solid_terrain(grid, eye, way, way.length() * 0.8).is_none();
+    is_near.then(|| gap.element_sum())
+}
+
 /// `BroBase.StartKnifeMelee` + `TestVanDammeAnim.SetMeleeType` for Rambro.
 pub(crate) fn start_knife_melee(player: &Player, input: &PlayerInput, fb: &mut PlayerFeedback) {
     let Some(b) = fb.buffs.as_deref_mut() else {
@@ -488,10 +506,18 @@ pub(crate) fn tick_knife_melee(
     pos: Vec2,
     t: f32,
 ) {
+    let mut has_hit = false;
+    if let Some(strikes) = fb.strikes.as_deref_mut() {
+        let before = strikes.hits.len();
+        strikes.hits.retain(|hit| hit.tag != KNIFE);
+        has_hit = strikes.hits.len() < before;
+    }
     let (active, prev_frame, next_frame, should_strike, try_terrain, play_sound) = {
         let Some(b) = fb.buffs.as_deref_mut() else {
             return;
         };
+        // Not in a new swing: it has not struck yet.
+        b.rambro_knife_hit |= has_hit && b.rambro_knife_frame >= 3;
         if !b.rambro_knife_active {
             return;
         }
@@ -526,6 +552,7 @@ pub(crate) fn tick_knife_melee(
                     b.rambro_knife_hit = false;
                     b.rambro_knife_hit_terrain = false;
                 } else {
+                    strike |= !b.rambro_knife_hit;
                     cancel_knife_melee(b);
                 }
                 break;
@@ -547,43 +574,9 @@ pub(crate) fn tick_knife_melee(
             emit_sfx(&mut fb.sfx, Sfx::Melee);
         }
         let dir = player.facing;
-        let slash_pos = pos + Vec2::new(dir * 8.0, 8.0);
-        let slash_def = bro_defs::ProjectileDef {
-            class: "MeleeKnife",
-            sprite: None,
-            frame_w: 16.0,
-            frame_h: 16.0,
-            frames: 1,
-            draw_w: 28.0,
-            draw_h: 36.0,
-            damage: KNIFE_DAMAGE,
-            life: 0.06,
-            size: 14.0,
-            affect_scenery: false,
-            wide: true,
-            horizontal: true,
-            explode_range: 0.0,
-            gravity: 0.0,
-            bounce_x: 0.0,
-            bounce_y: 0.0,
-            friction: 0.0,
-            max_penetrations: 4,
-        };
-        commands.spawn((
-            Bullet {
-                vel: Vec2::new(dir * 200.0, 120.0),
-                life: slash_def.life,
-                anim_time: 0.0,
-                def: slash_def,
-                pierce_left: 4,
-                hit_cooldown: 0.0,
-            },
-            Sprite {
-                color: Color::NONE,
-                ..default()
-            },
-            Transform::from_xyz(slash_pos.x, slash_pos.y, Z_BULLET),
-        ));
+        let center = pos + Vec2::new(dir * 8.0, 8.0);
+        let force = KNIFE_FORCE * Vec2::new(dir, 1.0);
+        spawn_strike(commands, KNIFE, center, KNIFE_REACH, KNIFE_DAMAGE, 1, force);
 
         if try_terrain {
             let hit_terrain = try_knife_terrain(commands, grid, fb, pos, dir);

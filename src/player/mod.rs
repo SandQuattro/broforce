@@ -165,7 +165,7 @@ pub use bros::indiana::{IndianaWhipVisual, WhipPhase};
 pub use bros::macbrover::{SachelPackSticky, TurkeyLure};
 #[cfg(test)]
 pub use bros::rambro::RambroFragGrenade;
-pub use bros::rambro::RambroKnifeStance;
+pub use bros::rambro::{KNIFE, RambroKnifeStance, knife_gap};
 pub use bros::seth_brondle::lower_hanging_body;
 #[cfg(test)]
 pub use bros::snake::{SnakeHoloDance, SnakeHoloGhost};

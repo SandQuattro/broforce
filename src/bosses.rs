@@ -15,6 +15,7 @@ use bevy::text::FontSize;
 
 use crate::assets::{HudSprites, read_rgba_file, rgba_to_image};
 use crate::audio::{Sfx, emit_sfx};
+use crate::boss_strikes::Bulk;
 use crate::doodads::{
     DoodadSprites, EnemyBullet, EnemyClock, Mook, MookKind, Z_DOODAD, Z_ENEMY, Z_ENEMY_BULLET,
     spawn_mook_entity,
@@ -210,10 +211,6 @@ fn ground_top_at(grid: &TerrainGrid, pos: Vec2) -> f32 {
         ty -= 1;
     }
     pos.y
-}
-
-fn rect_hit(center: Vec2, half: Vec2, p: Vec2) -> bool {
-    (p.x - center.x).abs() <= half.x && (p.y - center.y).abs() <= half.y
 }
 
 fn spawn_named_boss_bar(
@@ -567,8 +564,9 @@ pub fn update_elevators_alarms_and_turrets(
         ),
     >,
     mut bullets: Query<
-        (Entity, &mut Bullet, &Transform, Option<&StrikeBox>),
+        (Entity, &mut Bullet, &Transform),
         (
+            Without<StrikeBox>,
             Without<ElevatorEntity>,
             Without<AlarmEntity>,
             Without<WallOfGunsTurret>,
@@ -673,58 +671,45 @@ pub fn update_elevators_alarms_and_turrets(
     }
 
     // 2) Bullets & blasts vs Alarms and WallOfGuns turrets.
-    for (be, mut b, btf, _) in &mut bullets {
+    for (be, mut b, btf) in &mut bullets {
         let bp = btf.translation.truncate();
         let dmg = b.def.damage.max(1);
-        let mut consumed = false;
-        for (ae, mut al, atf) in &mut alarms {
-            if al.destroyed {
+        let alarm = alarms.iter_mut().find(|(_, al, atf)| al.is_hit(atf, bp));
+        if let Some((_, mut al, _)) = alarm {
+            al.hurt(dmg);
+            b.pierce_left -= 1;
+            if b.pierce_left <= 0 {
+                end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &b.def, bp);
                 continue;
             }
-            if rect_hit(atf.translation.truncate(), Vec2::new(18.0, 26.0), bp) {
-                al.hp -= dmg;
-                if al.hp <= 0 {
-                    al.destroyed = true;
-                    let pos = atf.translation.truncate();
-                    commands.entity(ae).try_despawn();
-                    emit_sfx(&mut io.sfx, Sfx::Explosion);
-                    emit_vfx(&mut io.vfx, VfxEvent::Explosion { pos, radius: 28.0 });
-                }
-                b.pierce_left -= 1;
-                if b.pierce_left <= 0 {
-                    consumed = true;
-                }
-                break;
+        }
+        let turret = turrets.iter_mut().find(|(tur, ttf, _)| tur.is_hit(ttf, bp));
+        if let Some((mut tur, ..)) = turret {
+            tur.hurt(dmg);
+            b.pierce_left -= 1;
+            if b.pierce_left <= 0 {
+                end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &b.def, bp);
             }
         }
-        if consumed {
-            end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &b.def, bp);
-            continue;
+    }
+    for (ae, mut al, atf) in &mut alarms {
+        if al.hp <= 0 && !al.destroyed {
+            al.destroyed = true;
+            let pos = atf.translation.truncate();
+            commands.entity(ae).try_despawn();
+            emit_sfx(&mut io.sfx, Sfx::Explosion);
+            emit_vfx(&mut io.vfx, VfxEvent::Explosion { pos, radius: 28.0 });
         }
-        for (mut tur, ttf, mut tsp) in &mut turrets {
-            if tur.destroyed {
-                continue;
+    }
+    for (mut tur, ttf, mut tsp) in &mut turrets {
+        if tur.hp <= 0 && !tur.destroyed {
+            tur.destroyed = true;
+            let pos = ttf.translation.truncate();
+            if let Some(sp) = sprites.as_deref() {
+                tsp.image = sp.wall_of_guns_destroyed.clone();
             }
-            if rect_hit(ttf.translation.truncate(), Vec2::new(28.0, 16.0), bp) {
-                tur.hp -= dmg;
-                if tur.hp <= 0 {
-                    tur.destroyed = true;
-                    let pos = ttf.translation.truncate();
-                    if let Some(sp) = sprites.as_deref() {
-                        tsp.image = sp.wall_of_guns_destroyed.clone();
-                    }
-                    emit_sfx(&mut io.sfx, Sfx::Explosion);
-                    emit_vfx(&mut io.vfx, VfxEvent::Explosion { pos, radius: 42.0 });
-                }
-                b.pierce_left -= 1;
-                if b.pierce_left <= 0 {
-                    consumed = true;
-                }
-                break;
-            }
-        }
-        if consumed {
-            end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &b.def, bp);
+            emit_sfx(&mut io.sfx, Sfx::Explosion);
+            emit_vfx(&mut io.vfx, VfxEvent::Explosion { pos, radius: 42.0 });
         }
     }
 
@@ -888,8 +873,8 @@ pub fn update_pilotable_mechs(
         (Without<MookMech>, Without<Mook>, Without<Bullet>),
     >,
     mut bullets: Query<
-        (Entity, &mut Bullet, &Transform, Option<&StrikeBox>),
-        (Without<MookMech>, Without<Mook>),
+        (Entity, &mut Bullet, &Transform),
+        (Without<StrikeBox>, Without<MookMech>, Without<Mook>),
     >,
     mut mechs: Query<(Entity, &mut MookMech, &mut Transform, &mut Sprite), Without<Mook>>,
     mut mooks: Query<(Entity, &mut Mook, &Transform)>,
@@ -907,35 +892,33 @@ pub fn update_pilotable_mechs(
     let blasts: Vec<Explosion> = boom_cursor.read(&io.booms).copied().collect();
 
     // Damage to EnemyPiloted / Empty mechs from player bullets & blasts.
-    for (be, mut b, btf, _) in &mut bullets {
+    for (be, mut b, btf) in &mut bullets {
         let bp = btf.translation.truncate();
-        let dmg = b.def.damage.max(1);
-        for (_, mut mech, mtf, _) in &mut mechs {
-            if mech.state != MechState::EnemyPiloted {
-                continue;
+        let mech = mechs
+            .iter_mut()
+            .find(|(_, mech, mtf, _)| mech.is_hit(mtf, bp));
+        if let Some((_, mut mech, ..)) = mech {
+            mech.hurt(b.def.damage.max(1));
+            b.pierce_left -= 1;
+            if b.pierce_left <= 0 {
+                end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &b.def, bp);
             }
-            if rect_hit(mtf.translation.truncate(), Vec2::new(20.0, 24.0), bp) {
-                mech.hp -= dmg;
-                if mech.hp <= 0 {
-                    // Pilot knocked out -> Mech drops into hijackable `Empty` shell!
-                    mech.state = MechState::Empty;
-                    mech.hp = 35;
-                    let pos = mtf.translation.truncate();
-                    emit_sfx(&mut io.sfx, Sfx::MookDeath);
-                    emit_vfx(
-                        &mut io.vfx,
-                        VfxEvent::GibSplat {
-                            pos: pos + Vec2::new(0.0, 12.0),
-                            vel: Vec2::new(-mech.facing * 60.0, 140.0),
-                        },
-                    );
-                }
-                b.pierce_left -= 1;
-                if b.pierce_left <= 0 {
-                    end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &b.def, bp);
-                }
-                break;
-            }
+        }
+    }
+    for (_, mut mech, mtf, _) in &mut mechs {
+        if mech.state == MechState::EnemyPiloted && mech.hp <= 0 {
+            // Pilot knocked out -> Mech drops into hijackable `Empty` shell!
+            mech.state = MechState::Empty;
+            mech.hp = 35;
+            let pos = mtf.translation.truncate();
+            emit_sfx(&mut io.sfx, Sfx::MookDeath);
+            emit_vfx(
+                &mut io.vfx,
+                VfxEvent::GibSplat {
+                    pos: pos + Vec2::new(0.0, 12.0),
+                    vel: Vec2::new(-mech.facing * 60.0, 140.0),
+                },
+            );
         }
     }
     for blast in &blasts {
@@ -1254,6 +1237,7 @@ pub fn update_sandworm_and_mammoth_bosses(
     mut bullets: Query<
         (Entity, &mut Bullet, &Transform),
         (
+            Without<StrikeBox>,
             Without<AlienSandwormBoss>,
             Without<SandwormSegment>,
             Without<MammothTankBoss>,
@@ -1304,11 +1288,8 @@ pub fn update_sandworm_and_mammoth_bosses(
         let dmg = b.def.damage.max(1);
         let mut hit = false;
         for (_, mut w, wtf, _) in &mut worms {
-            if w.phase == SandwormPhase::Dying {
-                continue;
-            }
-            if wtf.translation.truncate().distance(bp) <= 36.0 {
-                w.hp = (w.hp - dmg).max(0);
+            if w.is_hit(&wtf, bp) {
+                w.hurt(dmg);
                 hit = true;
                 emit_vfx(
                     &mut io.vfx,
@@ -1322,12 +1303,8 @@ pub fn update_sandworm_and_mammoth_bosses(
         }
         if !hit {
             for (_, mut m, mtf, _) in &mut mammoths {
-                if m.dead {
-                    continue;
-                }
-                if rect_hit(mtf.translation.truncate(), Vec2::new(56.0, 28.0), bp) {
-                    m.hp = (m.hp - dmg).max(0);
-                    m.alerted = true;
+                if m.is_hit(&mtf, bp) {
+                    m.hurt(dmg);
                     hit = true;
                     emit_vfx(&mut io.vfx, VfxEvent::BarrelSparks { pos: bp });
                     break;

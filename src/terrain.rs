@@ -173,10 +173,12 @@ pub struct BarrelPushState {
     pub force: f32,
 }
 
-/// What a block that was pushed keeps in its new cell.
+/// What a block that was pushed keeps in its new cell. A crate with ammo has
+/// it from the start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Rolled {
-    /// Barrel variant (`0` normal, `1` oil, `2` red/propane).
+    /// Barrel variant (`0` normal, `1` oil, `2` red/propane), or
+    /// [`AMMO_CRATE`].
     pub variant: usize,
     /// Quarter turns to the left, negative to the right.
     pub turns: i32,
@@ -243,7 +245,7 @@ pub fn is_barrel_supported(grid: &TerrainGrid, col: usize, row: usize) -> bool {
 fn pushable_sprite(art: &L1TerrainSprites, raw: u8, variant: usize) -> (Sprite, Anchor) {
     let piece = match raw {
         17 => None,
-        18 => art.sets.wood.first(),
+        18 => art.sets.wood.get(variant),
         _ => art.sets.barrels.get(variant),
     };
     let (image, size, anchor) = match piece {
@@ -285,7 +287,15 @@ pub fn spawn_rolling_barrel(
 pub struct FallingBlock {
     pub vel_y: f32,
     pub raw: u8,
+    /// [`AMMO_CRATE`] of a single crate.
+    pub variant: usize,
 }
+
+/// `blockPrefabWood[1]`: the variant of a crate with special ammo in it.
+pub const AMMO_CRATE: usize = 1;
+/// `Doodad Small Crate 1` among the prefabs, and its look with ammo in it.
+const SMALL_CRATE: usize = 1;
+pub const WIDE_AMMO_CRATE: usize = 4;
 
 /// Wide wooden crate (`DoodadCrate`): one block of two columns and one or two
 /// rows. Its cells hold wood (18), and break, fall and stand together.
@@ -415,7 +425,11 @@ pub fn update_block_collapse(
                 .as_deref()
                 .and_then(|art| art.crate_doodads.get(wide.look));
             commands.spawn((
-                FallingBlock { vel_y: 0.0, raw },
+                FallingBlock {
+                    vel_y: 0.0,
+                    raw,
+                    variant: 0,
+                },
                 wide,
                 Sprite {
                     image: piece.map(|p| p.image.clone()).unwrap_or_default(),
@@ -436,12 +450,17 @@ pub fn update_block_collapse(
             }
             continue;
         }
-        let variant = if raw == 16 || raw == 17 {
+        let variant = if matches!(raw, 16..=18) {
             barrel_variant_at(&grid, level.as_deref(), item.x, item.y)
         } else {
             0
         };
-        let turns = grid.rolled.get(&(item.x, item.y)).map_or(0, |r| r.turns);
+        let cell = (item.x, item.y);
+        let turns = grid.rolled.get(&cell).map_or(0, |r| r.turns);
+        if !grid.steel_on_collapse.contains(&cell) {
+            // A crate that falls keeps its ammo.
+            grid.rolled.remove(&cell);
+        }
         let replaced_with_steel = grid.collapse_cell(item.x, item.y);
         if let Some(hp) = terrain_hp.as_deref_mut()
             && item.y < hp.height
@@ -519,7 +538,11 @@ pub fn update_block_collapse(
                     _ => chunk,
                 };
                 commands.spawn((
-                    FallingBlock { vel_y: -20.0, raw },
+                    FallingBlock {
+                        vel_y: -20.0,
+                        raw,
+                        variant,
+                    },
                     sprite,
                     Transform::from_xyz(pos.x, pos.y, crate::vfx::Z_VFX + 0.4)
                         .with_rotation(quarter_turns(turns)),
@@ -698,6 +721,8 @@ pub struct TerrainGrid {
     pub crates: Vec<WideCrate>,
     /// Cells of broken wide crates that hold nothing up any more.
     pub freed_cells: Vec<(usize, usize)>,
+    /// Where broken crates threw their ammo out.
+    pub spilled: Vec<Vec2>,
 }
 
 impl TerrainGrid {
@@ -757,6 +782,47 @@ impl TerrainGrid {
         grid
     }
 
+    /// A level as the game starts it: `Map.woodBlockCount` begins anywhere.
+    pub fn load(level: &LevelData) -> Self {
+        let mut grid = Self::from_level(level);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.subsec_nanos());
+        // `Random.Range(0, 145)`.
+        grid.hide_ammo(level, nanos % 145);
+        grid
+    }
+
+    /// Puts special ammo into some of the crates (`Map.PlaceGround`,
+    /// `DoodadCrate.SetupBlockAtStart`), when `count` of them went before.
+    pub fn hide_ammo(&mut self, level: &LevelData, mut count: u32) {
+        if !level.meta.ammo_crates {
+            return;
+        }
+        for x in 0..level.width {
+            for (y, row) in level.raw_terrain.iter().enumerate() {
+                if row[x] != 18 {
+                    continue;
+                }
+                count += 1;
+                if count.is_multiple_of(23) {
+                    count += (x * y % 8) as u32;
+                    let ammo = Rolled {
+                        variant: AMMO_CRATE,
+                        turns: 0,
+                    };
+                    self.rolled.insert((x, y), ammo);
+                }
+            }
+        }
+        for wide in self.crates.iter_mut().filter(|w| w.look == SMALL_CRATE) {
+            count += 1;
+            if count.is_multiple_of(11) {
+                wide.look = WIDE_AMMO_CRATE;
+            }
+        }
+    }
+
     /// Index of the wide crate that covers `(x, y)`.
     pub fn crate_at(&self, x: usize, y: usize) -> Option<usize> {
         self.crates
@@ -785,6 +851,11 @@ impl TerrainGrid {
             .cells()
             .map(|(x, y)| (Vec2::new(x as f32, y as f32) * TILE, 46));
         self.pending_doodad_gibs.extend(debris);
+        if wide.look == WIDE_AMMO_CRATE {
+            // `ammoXOffset`: half a cell.
+            let middle = Vec2::new(wide.col as f32 + 0.5, wide.row as f32);
+            self.spilled.push(middle * TILE);
+        }
     }
 
     /// Collapses foreground cell `(x, y)`. Returns `true` if `replaceOnCollapse`
@@ -800,7 +871,10 @@ impl TerrainGrid {
             return false;
         }
         let raw = self.cells[y][x];
-        self.rolled.remove(&(x, y));
+        let rolled = self.rolled.remove(&(x, y));
+        if raw == 18 && rolled.is_some_and(|r| r.variant == AMMO_CRATE) {
+            self.spilled.push(Vec2::new(x as f32, y as f32) * TILE);
+        }
         self.lit_barrels.remove(&(x, y));
         if self.steel_on_collapse.remove(&(x, y)) {
             self.cells[y][x] = 13;

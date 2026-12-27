@@ -345,6 +345,10 @@ EXTRA_BANKS: dict[str, list[str]] = {
     "WORLD_VILLAGER_PROMOTED": [f"Gun_Reload_Weapon0{i}_Bass" for i in (3, 7)],
     "WORLD_VILLAGER_USED": ["Gun_Ammo_Pickup04"],
     "WORLD_VILLAGER_ARMED": ["Gun_Ammo_Pickup02"],
+    # `SoundHolder Ammo`: `effortSounds`, `hitSounds` and `deathSounds`.
+    "WORLD_AMMO_LAUNCH": ["Gun_Reload_Weapon02_Short_delay"],
+    "WORLD_AMMO_BOUNCE": [f"Hit_ImpactWood0{i}" for i in (1, 3, 4)],
+    "WORLD_AMMO_TAKEN": ["Gun_Ammo_Pickup04"],
     # `SoundHolder Rambro` of the `Denizen1`: `attack2Sounds`.
     "WORLD_DENIZEN_SHOT": ["RocketLauncher_Shot37", "RocketLauncher_Shot04"],
     # `SoundHolder JungleSeagull`: `defendSounds` and `effortSounds`.

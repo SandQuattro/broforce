@@ -235,6 +235,15 @@ pub const CRATE_DOODADS: &[PieceDef] = &[
         parallax_x: 0.000,
         parallax_y: 0.000,
     },
+    PieceDef {
+        file: "env/l1/cratedoodads_ammo.rgba",
+        offset_x: -24.0,
+        offset_y: -8.0,
+        width: 64.0,
+        height: 32.0,
+        parallax_x: 0.000,
+        parallax_y: 0.000,
+    },
 ];
 
 pub const DIRT_BOTTOMDECORATIONS: &[PieceDef] = &[

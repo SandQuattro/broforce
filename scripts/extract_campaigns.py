@@ -501,6 +501,7 @@ def read_map_data(r: Reader) -> dict:
             "oil_barrel": round(oil_barrel_prob, 4),
             "propane": round(propane_prob, 4),
         },
+        "ammo_crates": spawn_ammo_crates,
         "fg": fg,
         "bg": bg,
         "triggers": triggers,
@@ -576,7 +577,8 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
     lines.append(
         f"META theme={lvl['theme']} spawn_mode={lvl['hero_spawn_mode']} "
         f"suicide_mook={lvl['probs']['suicide_mook']} big_mook={lvl['probs']['big_mook']} "
-        f"oil={lvl['probs']['oil_barrel']} propane={lvl['probs']['propane']}"
+        f"oil={lvl['probs']['oil_barrel']} propane={lvl['probs']['propane']} "
+        f"ammo_crates={int(lvl['ammo_crates'])}"
     )
 
     for d in lvl["doodads"]:

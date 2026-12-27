@@ -1,6 +1,7 @@
 //! Broforce-like rewrite: exact Mission 1 backdrop plus playable Rambro.
 
 mod acid;
+mod ammo_box;
 mod assets;
 mod audio;
 mod beehive;
@@ -9,6 +10,7 @@ mod blows;
 mod bone_worm;
 mod boomer;
 mod boss_cutscene;
+mod boss_strikes;
 mod bosses;
 mod card_look;
 mod corpse_cages;
@@ -62,6 +64,7 @@ use bevy::{
 };
 
 use acid::melt_heroes;
+use ammo_box::run_ammo_boxes;
 use assets::bro_defs;
 use assets::{HudSprites, L1Background, L1TerrainSprites, PlayerSprites, local_assets_dir};
 use audio::{MusicState, Sfx, SoundBank, play_sfx, update_music};
@@ -72,6 +75,7 @@ use boomer::{burst_boomers, fly_vomit, vomit_at_hero, wobble_boomers};
 use boss_cutscene::{
     BossCard, EvilFlagMaterial, no_boss_card, start_boss_cutscene, update_boss_cutscene,
 };
+use boss_strikes::strike_bulks;
 use bosses::{
     InteractiveSprites, PilotedMech, spawn_interactive_and_bosses,
     update_elevators_alarms_and_turrets, update_pilotable_mechs,
@@ -278,6 +282,7 @@ fn main() {
                             strike_beehives,
                             strike_soul_turrets,
                             strike_villagers,
+                            strike_bulks(),
                             break_torches,
                             sway_lanterns,
                             update_crosses,
@@ -338,7 +343,7 @@ fn main() {
                         update_flame_walls,
                         update_desperabro_band,
                         update_revived_allies,
-                        (run_villagers, run_bubbles).chain(),
+                        (run_villagers, run_ammo_boxes, run_bubbles).chain(),
                         update_brodator_targeting,
                         update_tankbro_tank,
                     )
@@ -540,7 +545,7 @@ fn setup(
     let vfx_sprites = VfxSprites::load(&root, &mut images);
     let menu_assets = MenuAssets::load(&root, &mut images);
     let sound_bank = SoundBank::load(&asset_server);
-    let grid = TerrainGrid::from_level(&level);
+    let grid = TerrainGrid::load(&level);
     let terrain_hp = TerrainHealth::from_grid(&grid);
 
     // Optional static camera override (`BF_CAM="x,y"`) is applied immediately

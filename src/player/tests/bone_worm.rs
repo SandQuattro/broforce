@@ -234,6 +234,16 @@ fn blows_on_the_head_stun_it() {
 
 /// `RunWormActivated` of a dead one: it hangs for 1.7 s, and falls. The freeze
 /// after a big blast does not save it.
+/// So that one swing of a knife hurts it once.
+#[test]
+fn the_hero_learns_that_his_blow_has_landed() {
+    let mut app = risen(12);
+    let at = head(&mut app);
+    strike(&mut app, at, 4);
+    step_app(&mut app, PlayerInput::default());
+    assert_eq!(app.world().resource::<StrikeHits>().hits.len(), 1);
+}
+
 #[test]
 fn it_dies_and_falls_into_its_hole() {
     let mut app = risen(12);

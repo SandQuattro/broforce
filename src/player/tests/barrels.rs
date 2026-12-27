@@ -22,7 +22,7 @@ const COL: usize = 4;
 
 /// A shelf up to column `edge` over a floor in row 0, with `raw` on it and a
 /// hero who stands `step` cells higher to the left of it.
-fn shelf(raw: u8, edge: usize, step: usize, build: impl Fn(&mut TerrainGrid)) -> App {
+pub(super) fn shelf(raw: u8, edge: usize, step: usize, build: impl Fn(&mut TerrainGrid)) -> App {
     let mut grid = TerrainGrid {
         width: 40,
         height: 14,
@@ -58,7 +58,7 @@ fn shelf(raw: u8, edge: usize, step: usize, build: impl Fn(&mut TerrainGrid)) ->
     app
 }
 
-fn count<T: Component>(app: &mut App) -> usize {
+pub(super) fn count<T: Component>(app: &mut App) -> usize {
     let world = app.world_mut();
     world.query::<&T>().iter(world).count()
 }
@@ -67,16 +67,16 @@ fn explosions(app: &App) -> usize {
     app.world().resource::<Messages<Explosion>>().len()
 }
 
-fn grid(app: &App) -> &TerrainGrid {
+pub(super) fn grid(app: &App) -> &TerrainGrid {
     app.world().resource::<TerrainGrid>()
 }
 
 /// Pushes to the right until `done`, and returns the frames it took.
-fn push_until(app: &mut App, what: &str, done: impl Fn(&mut App) -> bool) -> usize {
+pub(super) fn push_until(app: &mut App, what: &str, done: impl Fn(&mut App) -> bool) -> usize {
     run_until(app, hold(false, false, false, true), what, done)
 }
 
-fn wait_until(app: &mut App, what: &str, done: impl Fn(&mut App) -> bool) -> usize {
+pub(super) fn wait_until(app: &mut App, what: &str, done: impl Fn(&mut App) -> bool) -> usize {
     run_until(app, PlayerInput::default(), what, done)
 }
 
@@ -95,7 +95,7 @@ fn run_until(
     panic!("never: {what}");
 }
 
-fn rolled_to(col: usize, raw: u8) -> impl Fn(&mut App) -> bool {
+pub(super) fn rolled_to(col: usize, raw: u8) -> impl Fn(&mut App) -> bool {
     move |app| grid(app).raw(col as i32, ROW as i32) == raw
 }
 

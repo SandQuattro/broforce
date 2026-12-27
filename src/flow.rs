@@ -269,7 +269,7 @@ pub fn restart_level(
     cam_tf.translation.y = init_cam.y;
     *state.parallax = ParallaxXOffset::default();
     state.screen_flash.timer = 0.0;
-    *assets.grid = TerrainGrid::from_level(&assets.level);
+    *assets.grid = TerrainGrid::load(&assets.level);
     *assets.terrain_hp = TerrainHealth::from_grid(&assets.grid);
     assets.bridges.0.clear();
     assets.collapses.queue.clear();
