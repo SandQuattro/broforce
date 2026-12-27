@@ -22,6 +22,7 @@ use bevy::prelude::*;
 use crate::assets::PlayerSprites;
 use crate::assets::bro_defs::ProjectileDef;
 use crate::audio::{Sfx, emit_sfx};
+use crate::beheading::Victim;
 use crate::doodads::{DoodadSprites, Mook, MookExtra, MookKind, spawn_mook_corpse};
 use crate::parallax::{TILE, VIEW_HALF_WIDTH};
 use crate::terrain::{TerrainGrid, move_and_collide, standing_on_solid};
@@ -472,6 +473,7 @@ fn damage_mooks_in_rect(
             if let Some(para) = extra.as_deref_mut().and_then(|e| e.parachute.take()) {
                 commands.entity(para).try_despawn();
             }
+            let who = Victim::of(extra.as_deref());
             let dir = if mcenter.x >= center.x { 1.0 } else { -1.0 };
             let impulse = Vec2::new(
                 if force.x.abs() > 1.0 {
@@ -490,25 +492,24 @@ fn damage_mooks_in_rect(
                     });
                 }
             } else {
-                let kind = extra.as_deref().map(|e| e.kind).unwrap_or_default();
                 spawn_mook_corpse(
                     commands,
                     doodad_sprites,
                     mpos,
                     impulse,
                     mook.facing,
-                    kind,
+                    who,
                     Some(health_left),
                 );
             }
             commands.entity(me).try_despawn();
             commands.entity(mook.gun).try_despawn();
-            let kind = extra.as_deref().map(|e| e.kind).unwrap_or_default();
+            let kind = who.kind;
             emit_sfx(sfx, kind.voice(Sfx::MookDeath));
             emit_sfx(sfx, Sfx::GibSplat);
             let feet = mpos - Vec2::new(0.0, kind.frame_dims().2);
             if is_suicide {
-                crate::gore::blow_apart(vfx, kind, feet);
+                crate::gore::blow_apart(vfx, who, feet);
             } else {
                 crate::gore::bleed(vfx, kind, feet, impulse);
             }

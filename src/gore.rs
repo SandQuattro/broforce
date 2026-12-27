@@ -4,10 +4,11 @@
 use bevy::prelude::*;
 
 use crate::assets::gib_prefabs::{
-    BEEHIVE_GIBS, CROSS_GIBS, FACE_HUGGER_GIBS, GibPart, HEAVY_GIBS, SAW_BLADE_GIBS, SOLDIER_GIBS,
-    WORM_HEAD_GIBS, XENOMORPH_GIBS,
+    BEEHIVE_GIBS, BIG_HEAD, CROSS_GIBS, FACE_HUGGER_GIBS, GRENADIER_HEAD, GibPart, HEAVY_GIBS,
+    SAW_BLADE_GIBS, SOLDIER_GIBS, SOLDIER_HEAD, WORM_HEAD_GIBS, XENOMORPH_GIBS,
 };
 use crate::audio::{Sfx, emit_sfx};
+use crate::beheading::Victim;
 use crate::boomer::Bursting;
 use crate::doodads::{DoodadSprites, EnemyClock, MookCorpse, MookKind};
 use crate::hanging::{cell_of, is_frozen};
@@ -58,6 +59,15 @@ impl MookKind {
             Self::AlienBrute => 100,
             Self::LostSoul => 32,
             _ => 80,
+        }
+    }
+
+    /// `decapitationGib`.
+    fn head(self) -> &'static [GibPart] {
+        match self {
+            Self::BigGuy | Self::HellBigGuy => &BIG_HEAD,
+            Self::Grenadier => &GRENADIER_HEAD,
+            _ => &SOLDIER_HEAD,
         }
     }
 
@@ -125,9 +135,15 @@ pub fn bleed(vfx: &mut Option<ResMut<Messages<VfxEvent>>>, kind: MookKind, feet:
 }
 
 /// `Gib` of a bomber after his own blast.
-pub fn blow_apart(vfx: &mut Option<ResMut<Messages<VfxEvent>>>, kind: MookKind, feet: Vec2) {
+pub fn blow_apart(
+    vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
+    who: impl Into<Victim>,
+    feet: Vec2,
+) {
+    let Victim { kind, headless } = who.into();
     let gibs = VfxEvent::Gibs {
         kind,
+        headless,
         feet,
         vel: Vec2::new(0.0, 100.0),
         crushed: false,
@@ -189,6 +205,7 @@ pub fn burst_bodies(
         emit_sfx(&mut sfx, Sfx::GibSplat);
         let gibs = VfxEvent::Gibs {
             kind: body.kind,
+            headless: body.headless,
             feet: body.feet(tf),
             vel: body.blow,
             crushed: false,
@@ -463,10 +480,23 @@ pub fn spawn_gore(
         match event {
             VfxEvent::Gibs {
                 kind,
+                headless,
                 feet,
                 vel,
                 crushed,
-            } => butcher.tear(bodies.body(kind), kind, feet, vel, crushed),
+            } => {
+                let sheet = bodies.body(Victim { kind, headless });
+                butcher.tear(sheet, kind, feet, vel, crushed);
+            }
+            VfxEvent::Head { kind, feet, vel } => {
+                butcher.shatter(
+                    bodies.body(kind),
+                    kind.head(),
+                    feet,
+                    Vec2::splat(100.0),
+                    vel,
+                );
+            }
             VfxEvent::Blood {
                 kind,
                 pos,

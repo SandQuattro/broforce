@@ -638,6 +638,7 @@ pub fn burst_boomers(
         for &crushed in sets {
             let gibs = VfxEvent::Gibs {
                 kind: body.kind,
+                headless: false,
                 feet,
                 vel: Vec2::ZERO,
                 crushed,

@@ -8,6 +8,7 @@ mod ammo_boxes;
 mod anderbro_dash;
 mod barrels;
 mod beehive;
+mod beheading;
 mod blood_pool;
 mod bone_worm;
 mod boomer;

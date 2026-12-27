@@ -225,6 +225,16 @@ EXTRA_BANKS: dict[str, list[str]] = {
         "UD Beast Birth5_Shorter",
     ],
     "WORLD_HELL_DOG_SPIT": [f"UD Beast Get Hit{i}" for i in range(5, 10)],
+    # `SoundHolder` of every `Mook`: `dismemberSounds` and `bleedSounds`.
+    "WORLD_BEHEAD": ["Decapitation1_Crack", "Decapitation2_Crack", "Decapitation3"],
+    "WORLD_NECK_SQUIRT": [
+        "Blood_Squirt1",
+        "Blood_Squirt2",
+        "Blood_Squirt2_Short",
+        "Blood_Squirt3",
+        "Blood_Squirt4",
+        "Blood_Squirt5",
+    ],
     # `SoundHolder` of the `MookSuicideUndead`: `specialSounds`, `dashSounds`,
     # `dizzieSounds`, and `deathSounds`.
     "WORLD_BOMBER_CHARGE": [f"Undead Exploder Charge FIX{i}" for i in (5, 9, 4, 1)],

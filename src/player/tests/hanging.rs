@@ -52,6 +52,7 @@ fn dead(app: &mut App, kind: MookKind, dx: f32) {
     let at = player_state(app).0 + Vec2::new(dx, SPRITE_OFFSET_Y);
     let corpse = MookCorpse {
         kind,
+        headless: false,
         vel: Vec2::ZERO,
         life: 12.0,
         grounded: true,

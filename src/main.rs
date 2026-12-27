@@ -5,6 +5,7 @@ mod ammo_box;
 mod assets;
 mod audio;
 mod beehive;
+mod beheading;
 mod blood_pool;
 mod blows;
 mod bone_worm;
@@ -69,6 +70,7 @@ use assets::bro_defs;
 use assets::{HudSprites, L1Background, L1TerrainSprites, PlayerSprites, local_assets_dir};
 use audio::{MusicState, Sfx, SoundBank, play_sfx, update_music};
 use beehive::{buzz, fly_bees, run_beehives, strike_beehives};
+use beheading::run_headless;
 use blood_pool::ripple_blood;
 use bone_worm::{bar_the_way, draw_bone_worms, fly_fireballs, raise_bone_worms, strike_bone_worms};
 use boomer::{burst_boomers, fly_vomit, vomit_at_hero, wobble_boomers};
@@ -272,7 +274,7 @@ fn main() {
                         )
                             .chain(),
                         update_brute_charges,
-                        update_thrown_mooks,
+                        (update_thrown_mooks, run_headless).chain(),
                         update_rider,
                         update_hazards_and_doors,
                         (

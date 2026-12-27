@@ -223,6 +223,7 @@ fn a_torn_enemy_splashes_one_block() {
     }
     let gibs = VfxEvent::Gibs {
         kind: MookKind::Regular,
+        headless: false,
         feet: Vec2::new(200.0, 8.0),
         vel: Vec2::ZERO,
         crushed: false,
