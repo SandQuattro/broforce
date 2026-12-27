@@ -2,10 +2,9 @@
 
 use super::hanging::{furnish, hall};
 use super::*;
-use crate::bone_worm::{
-    BoneWorm, WormFire, bar_the_way, fly_fireballs, raise_bone_worms, strike_bone_worms,
-};
+use crate::bone_worm::{BoneWorm, bar_the_way, raise_bone_worms, strike_bone_worms};
 use crate::doodads::{Mook, update_enemy_bullets};
+use crate::fireballs::{Fireball, fly_fireballs};
 use crate::level::Doodad;
 use crate::lost_soul::{LostSoul, fly_souls};
 use crate::parallax::ParallaxCamera;
@@ -164,7 +163,7 @@ fn it_spits_two_souls_at_a_far_hero() {
 #[test]
 fn it_sprays_fire_at_a_near_hero() {
     let mut app = risen(9);
-    assert_eq!(count::<WormFire>(&mut app), 0);
+    assert_eq!(count::<Fireball>(&mut app), 0);
     let mut fires = std::collections::HashSet::new();
     let mut roars = 0;
     for _ in 0..(5 * 60) {
@@ -172,7 +171,7 @@ fn it_sprays_fire_at_a_near_hero() {
         let mut sounds = app.world_mut().resource_mut::<Messages<Sfx>>();
         roars += sounds.drain().filter(|&s| s == Sfx::WormVomitRoar).count();
         let world = app.world_mut();
-        let mut query = world.query_filtered::<Entity, With<WormFire>>();
+        let mut query = world.query_filtered::<Entity, With<Fireball>>();
         fires.extend(query.iter(world));
     }
     // 1.5 s, one in 0.033 s, without those that end at once.
@@ -203,7 +202,7 @@ fn it_bites_whoever_comes_near_its_mouth() {
     }
     // The 6th frame of `BitePlayer`: 0.24 s.
     assert!((12..20).contains(&time), "{time}");
-    assert_eq!(count::<WormFire>(&mut app), 0);
+    assert_eq!(count::<Fireball>(&mut app), 0);
 }
 
 /// `unitOnlyReceiveDamageOncePerFrame`, and `DamageType.Stun` of the head.

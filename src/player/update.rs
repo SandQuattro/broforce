@@ -908,10 +908,10 @@ pub fn update_player(
         }
 
         // --- Wall-slide / wall-climb probe (essential Broforce mechanic). ---
-        let mut whip_blast_x = 0.0;
+        let mut blast_x = 0.0;
         if let Some(b) = fb.buffs.as_deref_mut() {
-            b.whip_blast_x *= (1.0 - 4.0 * t).max(0.0);
-            whip_blast_x = b.whip_blast_x;
+            b.blast_x *= (1.0 - 4.0 * t).max(0.0);
+            blast_x = b.blast_x;
         }
         let was_hanging = player.wall_dir != 0;
         let was_reaching = !was_hanging && player.action == Action::WallClimb;
@@ -929,7 +929,7 @@ pub fn update_player(
             } else {
                 0
             };
-            let thrown_off = (player.vel.x + whip_blast_x) * (push_dir as f32) < 0.0;
+            let thrown_off = (player.vel.x + blast_x) * (push_dir as f32) < 0.0;
             if push_dir != 0 && !thrown_off && grid.wall_touching(new_pos, TERRAIN_HALF, push_dir) {
                 touched_wall = push_dir;
             }
@@ -1174,13 +1174,13 @@ pub fn update_player(
             }
         }
         let laden = fb.buffs.as_deref().map_or(1.0, |b| b.rider.step_scale());
-        let step = Vec2::new((player.vel.x + whip_blast_x) * laden * t, step_y);
+        let step = Vec2::new((player.vel.x + blast_x) * laden * t, step_y);
         let (moved, hit_x, hit_y) = move_and_collide(&grid, new_pos, TERRAIN_HALF, step);
         new_pos = moved;
         if hit_x {
             player.vel.x = 0.0;
             if let Some(b) = fb.buffs.as_deref_mut() {
-                b.whip_blast_x = 0.0;
+                b.blast_x = 0.0;
             }
         }
         // `BroBase.HitLeftWall` / `HitRightWall`: a melee that has already hit ends.

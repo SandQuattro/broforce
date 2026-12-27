@@ -207,6 +207,14 @@ AUDIO_FROM_MENUS: dict[str, str] = {
     "audio/music_menu.wav": "Broforce Menu Music",
 }
 
+# Music of the fight with Beefy Satan: `BossMusicType.Hell` and the
+# `OminousMusicType`s `SatanicChant` and `ChasedInHell`.
+AUDIO_FROM_MAIN: dict[str, str] = {
+    "audio/music_satan.wav": "Boss Fight FOXTROT (High Intensity)",
+    "audio/music_satan_chant.wav": "Helicockter",
+    "audio/music_hell_chase.wav": "Chase Scene",
+}
+
 
 def extract_audio_from_bundle(bundle_path: Path, mapping: dict[str, str]) -> int:
     if not bundle_path.exists():
@@ -243,8 +251,10 @@ def extract_audio(app_path: Path) -> None:
     sa = app_path / "Contents" / "Resources" / "Data" / "StreamingAssets"
     n1 = extract_audio_from_bundle(sa / "sharedsounds.assetbundle", AUDIO_FROM_SHAREDSOUNDS)
     n2 = extract_audio_from_bundle(sa / "scenesmenus.assetbundle", AUDIO_FROM_MENUS)
+    n3 = extract_audio_from_bundle(sa / "scenesmain.assetbundle", AUDIO_FROM_MAIN)
+    total = len(AUDIO_FROM_SHAREDSOUNDS) + len(AUDIO_FROM_MENUS) + len(AUDIO_FROM_MAIN)
     print(
-        f"Extracted {n1 + n2}/{len(AUDIO_FROM_SHAREDSOUNDS) + len(AUDIO_FROM_MENUS)} "
+        f"Extracted {n1 + n2 + n3}/{total} "
         f"original Broforce WAVs -> {OUT_ROOT / 'audio'}"
     )
 

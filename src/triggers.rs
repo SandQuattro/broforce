@@ -9,18 +9,21 @@ use std::collections::VecDeque;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
+use crate::assets::L1TerrainSprites;
 use crate::audio::{Sfx, emit_sfx};
 use crate::boss_cutscene;
 use crate::cutscene::{CutsceneQueue, CutsceneState};
-use crate::doodads::{DoodadSprites, FirePatch, MookKind, spawn_mook_entity};
+use crate::doodads::{
+    DoodadSprites, FirePatch, MookKind, spawn_mook_entity, spawn_parachuted_cage,
+};
 use crate::enemies::ground_top_at;
 use crate::extraction::ExtractionState;
 use crate::flow::MissionFail;
 use crate::input::PlayerInput;
-use crate::level::{LevelData, TriggerActionDef, TriggerKind};
+use crate::level::{LevelData, TriggerActionDef, TriggerDef, TriggerKind};
 use crate::menu::{GameScreen, is_playing};
 use crate::parallax::{ParallaxCamera, TILE, VIEW_HALF_WIDTH};
-use crate::player::{Explosion, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y};
+use crate::player::{Explosion, Player, PlayerIntro, PlayerLife, PlayerLives, SPRITE_OFFSET_Y};
 use crate::terrain::{
     PendingBlockCollapse, PendingBridgeCollapse, TerrainDirty, TerrainGrid, TerrainHealth,
     damage_terrain_cell, schedule_bridge_crumble, schedule_collapse_above,
@@ -37,6 +40,14 @@ const SIGHT_MARGIN: f32 = 28.0;
 const MAX_DT: f32 = 0.03334;
 /// `CameraMoveAction.Update`: speed of the game while the fire button is held.
 const FAST_FORWARD: f32 = 3.0;
+
+/// `LevelEventAction` for the boss of the level: `LevelEventActionType` and its
+/// argument.
+#[derive(Message, Debug, Clone, Copy, PartialEq)]
+pub struct LevelCue {
+    pub kind: i32,
+    pub arg: i32,
+}
 
 #[derive(Debug, Clone, Copy)]
 struct Leg {
@@ -58,6 +69,7 @@ pub struct ScriptedCamera {
     age: f32,
     hold: bool,
     lock_zoom: bool,
+    lock_x: bool,
     /// A move with further targets always ends at the normal zoom.
     several: bool,
 }
@@ -99,6 +111,8 @@ pub struct CameraView {
     goal: f32,
     /// `zoomLevelLocked`: a boss fight keeps its size.
     locked: bool,
+    /// `lockedCameraX`: the middle of the picture while the hero has the camera.
+    pub lock_x: Option<f32>,
     snap_back: Option<SnapBack>,
 }
 
@@ -108,6 +122,7 @@ impl Default for CameraView {
             size: 1.0,
             goal: 1.0,
             locked: false,
+            lock_x: None,
             snap_back: None,
         }
     }
@@ -121,7 +136,7 @@ impl CameraView {
     }
 
     /// The end of a scripted move at `from`.
-    fn release(&mut self, from: Vec2, zoom: f32, lock: bool) {
+    fn release(&mut self, from: Vec2, zoom: f32, lock: bool, lock_x: bool) {
         if lock {
             if !self.locked {
                 self.size = zoom;
@@ -134,6 +149,11 @@ impl CameraView {
             }
         }
         self.locked = lock;
+        self.lock_x = lock_x.then_some(from.x);
+        self.glide_from(from);
+    }
+
+    fn glide_from(&mut self, from: Vec2) {
         self.snap_back = Some(SnapBack {
             from: Some(from),
             size: self.goal,
@@ -212,6 +232,13 @@ impl LetterBox {
     }
 }
 
+/// `CharacterAction` of the heroes: the place and the seconds left.
+#[derive(Debug, Clone, Copy)]
+struct Walk {
+    cell: (i32, i32),
+    left: f32,
+}
+
 #[derive(Debug, Clone)]
 struct PendingTriggerAction {
     timer: f32,
@@ -232,6 +259,9 @@ pub struct TriggerRuntime {
     pub hud_hidden: bool,
     /// Speed of the game, above 1 while the player skips through a camera move.
     pub time_scale: f32,
+    /// A boss that draws the camera to itself.
+    pub boss_view: Option<Vec2>,
+    walk: Option<Walk>,
 }
 
 impl Default for TriggerRuntime {
@@ -245,6 +275,8 @@ impl Default for TriggerRuntime {
             letterbox: LetterBox::default(),
             hud_hidden: false,
             time_scale: 1.0,
+            boss_view: None,
+            walk: None,
         }
     }
 }
@@ -252,6 +284,14 @@ impl Default for TriggerRuntime {
 impl TriggerRuntime {
     pub fn camera_target(&self) -> Option<Vec2> {
         self.cameras.first().map(|c| c.aim().0)
+    }
+
+    /// `SortOfFollow.ReturnToNormal`: the hero has the camera back.
+    pub fn release_boss_view(&mut self, camera: Vec2) {
+        self.boss_view = None;
+        self.view.lock_x = None;
+        self.view.set_goal(1.0);
+        self.view.glide_from(camera);
     }
 
     fn advance_cameras(&mut self, dt: f32) {
@@ -282,8 +322,9 @@ impl TriggerRuntime {
             let camera = self.cameras.remove(i);
             ended = true;
             self.letterbox.move_to(0.0, 1.25);
+            let locks = (camera.lock_zoom, camera.lock_x);
             self.view
-                .release(reached.to, reached.zoom, camera.lock_zoom);
+                .release(reached.to, reached.zoom, locks.0, locks.1);
             if camera.several && !camera.lock_zoom {
                 self.view.set_goal(1.0);
             }
@@ -296,9 +337,14 @@ impl TriggerRuntime {
         }
     }
 
-    pub fn reset(&mut self, count: usize) {
+    /// The level starts anew. If the hero just tries it `again`, the events that
+    /// happen only once are over: they introduce the boss.
+    pub fn reset(&mut self, triggers: &[TriggerDef], again: bool) {
+        let over = |(i, tr): (usize, &TriggerDef)| {
+            again && tr.only_once && self.fired.get(i).is_some_and(|&fired| fired)
+        };
         *self = Self {
-            fired: vec![false; count],
+            fired: triggers.iter().enumerate().map(over).collect(),
             ..default()
         };
     }
@@ -318,6 +364,9 @@ pub struct TriggerWorld<'w> {
     pub vfx: Option<ResMut<'w, Messages<VfxEvent>>>,
     pub cutscenes: Option<ResMut<'w, CutsceneQueue>>,
     pub weather: Option<ResMut<'w, Weather>>,
+    pub terrain_art: Option<Res<'w, L1TerrainSprites>>,
+    pub lives: Option<ResMut<'w, PlayerLives>>,
+    pub cues: Option<ResMut<'w, Messages<LevelCue>>>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -537,6 +586,7 @@ pub fn update_triggers(
                 hold,
                 letterbox,
                 lock_zoom,
+                lock_x,
                 legs,
                 ..
             } => {
@@ -560,6 +610,7 @@ pub fn update_triggers(
                     age: 0.0,
                     hold,
                     lock_zoom,
+                    lock_x,
                 });
                 if let Some(amount) = letterbox {
                     rt.letterbox.move_to(amount, first.seconds);
@@ -609,7 +660,39 @@ pub fn update_triggers(
                     sky.set_glow(intensity, threshold);
                 }
             }
-            TriggerActionDef::LevelEvent { action_type, .. } => {
+            TriggerActionDef::Cage { col, row, .. } => {
+                if let (Some(sprites), Some(art)) = (
+                    world.doodad_sprites.as_deref(),
+                    world.terrain_art.as_deref(),
+                ) {
+                    let corner = Vec2::new(col as f32, row as f32) * TILE;
+                    spawn_parachuted_cage(&mut commands, sprites, art, corner);
+                }
+            }
+            TriggerActionDef::Walk {
+                col, row, seconds, ..
+            } => {
+                rt.walk = Some(Walk {
+                    cell: (col, row),
+                    left: seconds,
+                });
+            }
+            TriggerActionDef::Lives { count, .. } => {
+                if let Some(lives) = world.lives.as_deref_mut() {
+                    lives.0 = count;
+                }
+            }
+            TriggerActionDef::LevelEvent {
+                action_type,
+                cutscene,
+                ..
+            } => {
+                if let Some(cues) = world.cues.as_deref_mut() {
+                    cues.write(LevelCue {
+                        kind: action_type,
+                        arg: cutscene,
+                    });
+                }
                 // `LevelEventActionType::CallHelicopter` (7): call extraction chopper.
                 if action_type == 7
                     && let Some(ext) = world.extraction.as_deref_mut()
@@ -685,6 +768,42 @@ pub fn hold_players_still(
     if left.is_some() {
         *input = PlayerInput::default();
     }
+}
+
+/// `TestVanDammeAnim.RunMovingCommand`: an event leads the hero to a place.
+pub fn walk_hero(
+    time: Res<Time>,
+    grid: Res<TerrainGrid>,
+    mut rt: ResMut<TriggerRuntime>,
+    cutscene: Res<CutsceneState>,
+    mut input: ResMut<PlayerInput>,
+    heroes: Query<(&Transform, &Player)>,
+) {
+    if cutscene.active {
+        return;
+    }
+    let (Some(walk), Ok((tf, hero))) = (rt.walk.as_mut(), heroes.single()) else {
+        return;
+    };
+    let feet = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
+    let cell = |at: f32| ((at + TILE * 0.5) / TILE).floor() as i32;
+    let (col, row) = (cell(feet.x), cell(feet.y + 1.0));
+    walk.left -= time.delta_secs().min(MAX_DT);
+    if walk.left <= 0.0 || (col, row) == walk.cell {
+        rt.walk = None;
+        return;
+    }
+    let way = (walk.cell.0 - col).signum();
+    let next = col + way;
+    let gap = !grid.is_solid(next, row - 1);
+    let jumps = grid.is_solid(next, row) || (gap && way != 0);
+    let can_jump = hero.grounded || hero.wall_dir != 0;
+    *input = PlayerInput {
+        move_x: way as f32,
+        jump_just_pressed: jumps && can_jump,
+        jump_held: jumps || hero.vel.y > 0.0,
+        ..default()
+    };
 }
 
 /// `Time.timeScale`: only the level itself runs faster, not a card or a menu.
@@ -867,6 +986,7 @@ mod tests {
                 (
                     |mut t: ResMut<Time>| t.advance_by(Duration::from_secs_f64(STEP)),
                     hold_players_still,
+                    walk_hero,
                     update_triggers,
                     follow_camera,
                 )
@@ -1019,6 +1139,7 @@ mod tests {
             hold: false,
             letterbox: None,
             lock_zoom: false,
+            lock_x: false,
             legs: legs.iter().map(leg).collect(),
         }
     }
@@ -1205,6 +1326,167 @@ mod tests {
         assert!((size - 1.65).abs() < 0.05, "{size}");
         run(&mut app, 0.6);
         assert_eq!(runtime(&app).view.size, 2.0);
+    }
+
+    /// Where the camera looks.
+    fn picture(app: &mut App) -> Vec2 {
+        let world = app.world_mut();
+        let mut cameras = world.query_filtered::<&Transform, With<ParallaxCamera>>();
+        cameras.single(world).unwrap().translation.truncate()
+    }
+
+    /// `level_beefysatan`: the arena keeps its middle in the picture.
+    #[test]
+    fn a_camera_locked_in_x_follows_the_hero_only_up_and_down() {
+        let mut lock = camera(0.0, &[(0.5, 1.0)]);
+        if let TriggerActionDef::CameraMove { lock_x, .. } = &mut lock {
+            *lock_x = true;
+        }
+        let mut app = trigger_app(vec![lock]);
+        let at = Transform::from_xyz(700.0, 600.0 + SPRITE_OFFSET_Y, 0.0);
+        app.world_mut().spawn((hero(), at));
+        run(&mut app, 3.0);
+        let at = picture(&mut app);
+        assert!(at.distance(Vec2::new(1008.0, 600.0)) < 1.0, "{at}");
+        // The next move without the lock gives him the camera back.
+        let mut rt = app.world_mut().resource_mut::<TriggerRuntime>();
+        rt.view.release(Vec2::new(1008.0, 600.0), 1.0, false, false);
+        run(&mut app, 2.0);
+        let at = picture(&mut app);
+        assert!((at.x - 700.0).abs() < 1.0, "{at}");
+    }
+
+    /// `SatanMiniboss.ForceCameraToFollow` and `SortOfFollow.ReturnToNormal`.
+    #[test]
+    fn a_boss_draws_the_camera_slowly_and_gives_it_back() {
+        let mut app = trigger_app(vec![]);
+        let at = Transform::from_xyz(368.0, 464.0 + SPRITE_OFFSET_Y, 0.0);
+        app.world_mut().spawn((hero(), at));
+        run(&mut app, 0.5);
+        let boss = Vec2::new(1008.0, 464.0);
+        for _ in 0..80 {
+            app.world_mut().resource_mut::<TriggerRuntime>().boss_view = Some(boss);
+            app.update();
+        }
+        // A half of the way each 2 * ln 2 seconds.
+        let seen = picture(&mut app);
+        assert!((seen.x - 772.0).abs() < 8.0, "{seen}");
+        let mut rt = app.world_mut().resource_mut::<TriggerRuntime>();
+        rt.release_boss_view(seen);
+        assert_eq!(rt.view.lock_x, None);
+        app.update();
+        let back = picture(&mut app);
+        assert!(back.x < seen.x && back.x > seen.x - 40.0, "{back}");
+        run(&mut app, 1.1);
+        let at = picture(&mut app);
+        assert!((at.x - 368.0).abs() < 4.0, "{at}");
+    }
+
+    /// `TestVanDammeAnim.RunMovingCommand`.
+    #[test]
+    fn an_event_leads_the_hero() {
+        let walk = |seconds| TriggerActionDef::Walk {
+            delay: 0.0,
+            col: 30,
+            row: 23,
+            seconds,
+        };
+        let start = |action: TriggerActionDef| {
+            let mut app = trigger_app(vec![action]);
+            let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+            grid.cells[22].fill(2);
+            let at = Transform::from_xyz(320.0, 360.0 + SPRITE_OFFSET_Y, 0.0);
+            let hero = app.world_mut().spawn((hero(), at)).id();
+            app.update();
+            app.world_mut().resource_mut::<PlayerInput>().fire_held = true;
+            app.update();
+            (app, hero)
+        };
+        let input = |app: &App| *app.world().resource::<PlayerInput>();
+        let (mut app, hero) = start(walk(3.0));
+        let right = PlayerInput {
+            move_x: 1.0,
+            ..default()
+        };
+        assert_eq!(input(&app), right, "nothing else counts");
+
+        // A block in his way.
+        app.world_mut().resource_mut::<TerrainGrid>().cells[23][21] = 2;
+        app.update();
+        let seen = input(&app);
+        assert!(seen.jump_just_pressed && seen.jump_held && seen.move_x == 1.0);
+
+        // A gap in his way.
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        grid.cells[23][21] = 0;
+        grid.cells[22][21] = 0;
+        app.update();
+        assert!(input(&app).jump_held);
+
+        // There: he is his own master.
+        let mut at = app.world_mut().get_mut::<Transform>(hero).unwrap();
+        at.translation.x = 480.0;
+        app.update();
+        app.world_mut().resource_mut::<PlayerInput>().fire_held = true;
+        app.update();
+        assert!(input(&app).fire_held);
+
+        // Or he has not come there in time.
+        let (mut app, _) = start(walk(0.5));
+        run(&mut app, 0.6);
+        app.world_mut().resource_mut::<PlayerInput>().fire_held = true;
+        app.update();
+        assert!(input(&app).fire_held);
+    }
+
+    #[test]
+    fn events_for_the_boss_and_the_lives() {
+        let event = |action_type, cutscene| TriggerActionDef::LevelEvent {
+            delay: 0.0,
+            action_type,
+            cutscene,
+        };
+        let lives = TriggerActionDef::Lives {
+            delay: 0.0,
+            count: 1,
+        };
+        let mut app = trigger_app(vec![event(23, 2000), event(2, 105), lives]);
+        app.init_resource::<Messages<LevelCue>>();
+        app.insert_resource(PlayerLives(4));
+        run(&mut app, 0.1);
+        let mut cues = app.world_mut().resource_mut::<Messages<LevelCue>>();
+        let cue = LevelCue {
+            kind: 23,
+            arg: 2000,
+        };
+        assert_eq!(
+            cues.drain().collect::<Vec<_>>(),
+            [cue],
+            "the card is not for the boss"
+        );
+        // `HeroController.SetLives`.
+        assert_eq!(app.world().resource::<PlayerLives>().0, 1);
+    }
+
+    /// `TriggerManager.alreadyTriggeredTriggerOnceTriggers`.
+    #[test]
+    fn a_boss_is_introduced_once_a_level() {
+        let trigger = |only_once| TriggerDef {
+            kind: TriggerKind::Area,
+            bottom_left: (0, 0),
+            upper_right: (0, 0),
+            only_once,
+            actions: vec![],
+        };
+        let triggers = [trigger(true), trigger(true), trigger(false)];
+        let mut rt = TriggerRuntime {
+            fired: vec![true, false, true],
+            ..default()
+        };
+        rt.reset(&triggers, true);
+        assert_eq!(rt.fired, [true, false, false], "the hero tries again");
+        rt.reset(&triggers, false);
+        assert_eq!(rt.fired, [false; 3], "a new game");
     }
 
     #[test]

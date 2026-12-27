@@ -8,16 +8,16 @@ use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{
-    DoodadSprites, HeroPlace, Mook, MookCorpse, MookExtra, MookKind, Z_ENEMY_BULLET, feet_of,
-    frame_rect, spawn_mook_with_vel, unit_in_reach,
+    DoodadSprites, HeroPlace, Mook, MookCorpse, MookExtra, MookKind, feet_of, frame_rect,
+    spawn_mook_with_vel, unit_in_reach,
 };
+use crate::fireballs::{FireKind, throw};
 use crate::flame_worm::{
     CRUSH_DAMAGE, FRAME, PIECES, WormPart, Z_WORM, dig, enemy_step, strike_all, strike_hero,
 };
-use crate::hanging::{cell_of, chance};
+use crate::hanging::chance;
 use crate::lost_soul::LostSoul;
 use crate::parallax::ParallaxCamera;
-use crate::player::bros::damage_single_cell;
 use crate::player::{
     Bullet, EnemyExplosion, Explosion, Grenade, Player, PlayerFeedback, SPRITE_OFFSET_Y, StrikeBox,
     TERRAIN_HALF, end_shot,
@@ -811,7 +811,13 @@ pub fn raise_bone_worms(
             }
             if shoots {
                 let at = local(mouth, MUZZLE);
-                spit_fire(&mut commands, sprites, at, ahead * FIRE_SPEED);
+                throw(
+                    &mut commands,
+                    sprites,
+                    FireKind::Worm,
+                    at,
+                    ahead * FIRE_SPEED,
+                );
                 bleed(&mut fb, at, 24, 120.0, ahead * FIRE_SPEED * 0.7);
                 emit_sfx(&mut fb.sfx, Sfx::WormVomit);
                 if let Some(feet) = hero
@@ -1049,96 +1055,6 @@ pub fn strike_bone_worms(
                 radius: meal.range,
                 damage: meal.damage,
             });
-        }
-    }
-}
-
-/// `Fireball Boneworm`.
-#[derive(Component)]
-pub struct WormFire {
-    vel: Vec2,
-    age: f32,
-    flame: f32,
-}
-
-fn spit_fire(commands: &mut Commands, sprites: Option<&DoodadSprites>, at: Vec2, vel: Vec2) {
-    let sprite = Sprite {
-        image: sprites.map_or_else(default, |sprites| sprites.worm_fireball.clone()),
-        rect: Some(frame_rect(0, 0, 32.0)),
-        custom_size: Some(Vec2::splat(24.0)),
-        ..default()
-    };
-    let fire = WormFire {
-        vel,
-        age: 0.0,
-        flame: 0.0,
-    };
-    let tf = Transform::from_translation(at.extend(Z_ENEMY_BULLET));
-    commands.spawn((fire, sprite, tf));
-}
-
-/// `FireBall.Update`.
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
-pub fn fly_fireballs(
-    mut commands: Commands,
-    time: Res<Time>,
-    mut grid: ResMut<TerrainGrid>,
-    mut fb: PlayerFeedback,
-    mut enemy_booms: Option<ResMut<Messages<EnemyExplosion>>>,
-    sprites: Option<Res<DoodadSprites>>,
-    hero: HeroPlace,
-    mut mooks: Query<(Entity, &mut Mook, &mut MookExtra, &Transform)>,
-    mut fires: Query<
-        (Entity, &mut WormFire, &mut Transform, &mut Sprite),
-        (Without<Mook>, Without<Player>),
-    >,
-) {
-    let Some(dt) = enemy_step(&fb, &time) else {
-        return;
-    };
-    let hero = hero.feet();
-    for (entity, mut fire, mut tf, mut sprite) in &mut fires {
-        fire.age += dt;
-        if fire.age > 0.2 {
-            fire.vel.y -= 200.0 * dt;
-            fire.vel *= 1.0 - 0.5 * dt;
-        }
-        // The sprite lies 3 px ahead.
-        let way = fire.vel.normalize_or_zero();
-        let at = tf.translation.truncate() - tf.rotation.mul_vec3(Vec3::X * 3.0).truncate();
-        let at = at + fire.vel * dt;
-        tf.rotation = Quat::from_rotation_z(way.to_angle());
-        (tf.translation.x, tf.translation.y) = (at + way * 3.0).into();
-        let frame = (fire.age / FRAME) as usize % 16;
-        sprite.rect = Some(frame_rect(frame, 0, 32.0));
-        fire.flame += dt;
-        if fire.flame > 0.02 {
-            fire.flame -= 0.02;
-            emit_vfx(&mut fb.vfx, VfxEvent::FlamePuff { pos: at });
-        }
-
-        let (col, row) = (cell_of(at.x), cell_of(at.y));
-        let is_blocked = grid.is_solid(col, row);
-        if is_blocked && col >= 0 && row >= 0 {
-            let (col, row) = (col as usize, row as usize);
-            damage_single_cell(&mut grid, &mut fb, col, row, at, 1);
-        }
-        let is_hit = |kind: MookKind, feet: Vec2| {
-            unit_in_reach(at, Vec2::splat(8.0), feet, kind.unit_size())
-        };
-        let strikes = strike_all(
-            &mut commands,
-            &mut fb,
-            &mut enemy_booms,
-            sprites.as_deref(),
-            &mut mooks,
-            hero,
-            (1, fire.vel),
-            is_hit,
-        );
-        if is_blocked || strikes || fire.age > 5.0 {
-            commands.entity(entity).try_despawn();
-            emit_vfx(&mut fb.vfx, VfxEvent::FlamePuff { pos: at });
         }
     }
 }

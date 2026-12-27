@@ -85,7 +85,6 @@ const VANISH_FRAME: f32 = 0.033;
 const RETURN_FRAME: f32 = 0.04;
 
 /// Satan vanishes, calls his worms, and comes back.
-#[derive(Component)]
 pub struct WormCall {
     is_hard: bool,
     /// `EnemyActionType.UseSpecial2`: the seconds up to his return.
@@ -101,7 +100,8 @@ impl WormCall {
     pub fn new(hero: Vec2, is_hard: bool) -> Self {
         Self {
             is_hard,
-            left: if is_hard { 4.5 } else { 9.1 },
+            // The time of an enemy passes 2.5 times faster in the hard mode.
+            left: if is_hard { 4.5 / 2.5 } else { 9.1 },
             pause: 0.0,
             frame: 0,
             prey: hero,

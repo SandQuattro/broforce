@@ -14,10 +14,12 @@ Usage:
 
 from __future__ import annotations
 
+import math
 import struct
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageChops
+from UnityPy.helpers.MeshHelper import MeshHandler
 
 import extract_level1_prefabs as el1
 
@@ -402,6 +404,11 @@ def extract_biome_tiles_and_enemies() -> int:
         ("mega_satan_body", "SatanBody"),
         ("mega_satan_arms", "SatanArms"),
         ("satan_laser", "Laser Satan Ray"),
+        # `SatanForceField`, and the mark of a `FireballBombardment`.
+        ("field_pattern", "forceFieldPattern"),
+        ("field_mask", "forceFieldMask"),
+        ("field_fresnel", "forceFieldFresnel"),
+        ("bombardment_cross", "Cross_Shape_Animated"),
         # `SawBlade`, its `GibHolderSawBlade`, and `DoodadBeehive` with its rope.
         ("saw_blade", "SawBlades"),
         ("saw_blade_broken", "SawBlades Broken"),
@@ -462,8 +469,58 @@ def extract_biome_tiles_and_enemies() -> int:
             continue
         save_brga(inter_dir / f"{out_name}.rgba", tex)
         count += 1
+    extract_force_field(inter_dir)
 
     return count
+
+
+def extract_force_field(out_dir: Path) -> None:
+    """The parts of the `ForceField Prefab` that need more than a copy."""
+    # `circularGlow` is additive: black shows nothing.
+    glow = find_texture("forceFieldGlow")
+    red, green, blue, _ = glow.split()
+    light = ImageChops.lighter(ImageChops.lighter(red, green), blue)
+    pixels = zip(red.tobytes(), green.tobytes(), blue.tobytes(), light.tobytes())
+    glow.putdata([tuple(c * 255 // max(a, 1) for c in rgb) + (a,) for *rgb, a in pixels])
+    save_brga(out_dir / "field_glow.rgba", glow)
+
+    # `ForcefieldElectricity` is multiplied: white shows nothing. A row for each of
+    # the two flashes: three frames of the left half and three of the right one.
+    electric = find_texture("electric").convert("L")
+    flashes = Image.new("RGBA", (6 * 128, 2 * 136))
+    for row, (bottom, right) in enumerate(((234, 384), (478, 512))):
+        for half, left in enumerate((0, right)):
+            cells = ImageChops.invert(electric.crop((left, bottom - 136, left + 384, bottom)))
+            black = Image.new("L", cells.size)
+            flash = Image.merge("RGBA", (black, black, black, cells))
+            flashes.paste(flash, (half * 384, row * 136))
+    save_brga(out_dir / "field_lightning.rgba", flashes)
+
+    # The sphere is flat: `Forcefield` scales it by 0.005 along the view, and the
+    # shader turns the normals with that very matrix. Only the front half shows.
+    mesh = next(
+        obj.read()
+        for obj in el1.R.env.objects
+        if obj.type.name == "Mesh" and obj.peek_name() == "forcefield"
+    )
+    data = MeshHandler(mesh)
+    data.process()
+    scale = (-2.5 * 0.49, 2.5 * 0.49, -2.5 * 0.005)
+    world = [[a * b for a, b in zip(p, scale)] for p in data.m_Vertices]
+    normals = []
+    for normal in data.m_Normals:
+        turned = [a * b for a, b in zip(normal, scale)]
+        length = math.sqrt(sum(a * a for a in turned))
+        normals.append([a / length for a in turned])
+    # The camera looks along +z.
+    is_front = lambda triangle: sum(normals[i][2] for i in triangle) < 0  # noqa: E731
+    front = [i for part in data.get_triangles() for t in part if is_front(t) for i in t]
+    vertices = zip(world, normals, data.m_UV0, data.m_UV1)
+    raw = [value for p, n, a, b in vertices for value in (*p[:2], *n, *a[:2], *b[:2])]
+    header = struct.pack("<II", len(world), len(front))
+    body = struct.pack(f"<{len(raw)}f{len(front)}I", *raw, *front)
+    (out_dir / "force_field.mesh").write_bytes(header + body)
+    print(f"  force field: {len(world)} vertices, {len(front) // 3} triangles in front")
 
 
 def main() -> None:

@@ -5,6 +5,7 @@ mod ambience;
 mod ammo_box;
 mod assets;
 mod audio;
+mod beefy_satan;
 mod beehive;
 mod beheading;
 mod blimp;
@@ -25,12 +26,15 @@ mod drill_carrier;
 mod enemies;
 mod extraction;
 mod final_bosses;
+mod fireballs;
 mod flame_worm;
 mod flow;
+mod force_field;
 mod glow;
 mod gore;
 mod grade;
 mod hanging;
+mod health_bar;
 mod heat_haze;
 mod hell_air;
 mod hell_brute;
@@ -81,11 +85,12 @@ use ammo_box::run_ammo_boxes;
 use assets::bro_defs;
 use assets::{HudSprites, L1Background, L1TerrainSprites, PlayerSprites, local_assets_dir};
 use audio::{MusicState, Sfx, SoundBank, play_sfx, update_music};
+use beefy_satan::{fight_satan, strike_satan};
 use beehive::{buzz, fly_bees, run_beehives, strike_beehives};
 use beheading::run_headless;
 use blimp::{fly_blimps, lay_blimp_platforms, open_parachutes, strike_blimps};
 use blood_pool::ripple_blood;
-use bone_worm::{bar_the_way, draw_bone_worms, fly_fireballs, raise_bone_worms, strike_bone_worms};
+use bone_worm::{bar_the_way, draw_bone_worms, raise_bone_worms, strike_bone_worms};
 use boomer::{burst_boomers, fly_vomit, vomit_at_hero, wobble_boomers};
 use boss_cutscene::{
     BossCard, EvilFlagMaterial, no_boss_card, start_boss_cutscene, update_boss_cutscene,
@@ -102,7 +107,7 @@ use cutscene::{CutsceneQueue, CutsceneState, SeenIntros, start_cutscene, update_
 use dogs::{feed_dogs, grow_dogs, lead_dogs, update_hell_dog_eggs};
 use doodads::{
     DoodadSprites, apply_explosions, apply_flash_stun, apply_freeze_pulse, apply_panic_pulses,
-    flash_lit_barrels, resolve_doodad_hits, spawn_doodads, update_brute_charges,
+    flash_lit_barrels, resolve_doodad_hits, spawn_doodads, strike_canopies, update_brute_charges,
     update_checkpoint_flags, update_checkpoints, update_enemy_bullets, update_falling_blocks,
     update_falling_cages, update_fire_patches, update_lit_barrels, update_mook_corpses,
     update_mooks, update_propane_rockets, update_pure_evil, update_rescue, update_rolling_barrels,
@@ -116,15 +121,18 @@ use enemies::{
 };
 use extraction::{
     ExtractionSprites, ExtractionState, animate_victory_overlay, debug_trigger_extraction,
-    update_extraction,
+    leave_level, update_extraction,
 };
 use final_bosses::{FinalBossSprites, spawn_final_bosses, update_final_bosses};
+use fireballs::{fly_fireballs, mark_falls};
 use flame_worm::leap_flame_worms;
 use flow::{MissionFail, restart_level, update_mission_fail};
+use force_field::{ForceFieldPlugin, draw_fields, grow_fields, strike_fields};
 use glow::{GlowPlugin, update_card_look};
 use gore::{burst_bodies, fly_drops, fly_parts, spawn_gore};
 use grade::GradePlugin;
 use hanging::{hang_victims, update_ropes};
+use health_bar::update_health_bar;
 use heat_haze::{HeatHazePlugin, update_heat_haze};
 use hell_air::{break_torches, drift_motes, run_emitters, sway_lanterns};
 use hell_brute::raise_flames;
@@ -170,7 +178,9 @@ use terrain::{
     TerrainHealth, rebuild_terrain, spawn_terrain, update_block_collapse, update_bridge_collapse,
     update_falling_slabs,
 };
-use triggers::{TriggerRuntime, apply_time_scale, hold_players_still, update_triggers};
+use triggers::{
+    LevelCue, TriggerRuntime, apply_time_scale, hold_players_still, update_triggers, walk_hero,
+};
 use trucks::drive_trucks;
 use undead::{animate_rising, raise_undead};
 use undead_bomber::{burn_fuses, leap_undead_bombers};
@@ -212,7 +222,13 @@ fn main() {
         )
         .add_plugins(FullscreenMaterialPlugin::<DistortionUniform>::default())
         .add_plugins(Material2dPlugin::<EvilFlagMaterial>::default())
-        .add_plugins((LayersPlugin, HeatHazePlugin, GradePlugin, GlowPlugin))
+        .add_plugins((
+            LayersPlugin,
+            HeatHazePlugin,
+            GradePlugin,
+            GlowPlugin,
+            ForceFieldPlugin,
+        ))
         .init_resource::<PlayerInput>()
         .init_resource::<terrain::OneWayPlatforms>()
         .init_resource::<BarrelPushState>()
@@ -238,6 +254,7 @@ fn main() {
         .add_message::<MissileHit>()
         .add_message::<Sfx>()
         .add_message::<VfxEvent>()
+        .add_message::<LevelCue>()
         .add_systems(Startup, (maximize_window, setup))
         .add_systems(
             Update,
@@ -253,7 +270,7 @@ fn main() {
                         update_boss_cutscene,
                         start_cutscene,
                         update_cutscene.run_if(no_boss_card),
-                        hold_players_still,
+                        (hold_players_still, walk_hero).chain(),
                         apply_bro_switch,
                         update_intro,
                         update_heli_and_portal_intro,
@@ -326,6 +343,7 @@ fn main() {
                             strike_bone_worms,
                             strike_saw_blades,
                             strike_beehives,
+                            (strike_canopies, strike_satan, strike_fields).chain(),
                             strike_soul_turrets,
                             strike_villagers,
                             strike_bulks(),
@@ -370,7 +388,8 @@ fn main() {
                             leap_flame_worms,
                             raise_bone_worms,
                             draw_bone_worms,
-                            fly_fireballs,
+                            (fly_fireballs, mark_falls).chain(),
+                            (fight_satan, update_health_bar, grow_fields, draw_fields).chain(),
                             bar_the_way,
                             run_saw_blades,
                             hum_saw_blades,
@@ -400,7 +419,7 @@ fn main() {
                         debug_demo_blast,
                         update_player_life.run_if(no_boss_card),
                         debug_trigger_extraction,
-                        update_extraction,
+                        (update_extraction, leave_level).chain(),
                         animate_victory_overlay,
                         (update_lit_barrels, flash_lit_barrels).chain(),
                         update_barrel_explosions,
@@ -582,7 +601,7 @@ fn setup(
     let root = local_assets_dir();
     let level = load_mission_level(&root, campaign.index);
     menu_state.selected_mission = campaign.index;
-    trigger_rt.reset(level.triggers.len());
+    trigger_rt.reset(&level.triggers, false);
     let bg = L1Background::load_for_level(&root, &level, &mut images);
     let terrain_art = L1TerrainSprites::load(&root, &mut images);
     let bro_id = std::env::var("BF_BRO")

@@ -6,11 +6,13 @@
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
+use crate::doodads::{HeroPlace, MookKind, unit_in_reach};
+use crate::flame_worm::strike_hero;
 use crate::parallax::TILE;
 use crate::terrain::TerrainGrid;
 use crate::vfx::{VfxEvent, emit_vfx};
 
-use super::super::{MAX_DT, PlayerFeedback};
+use super::super::{EnemyExplosion, MAX_DT, PlayerFeedback};
 use super::{damage_single_cell, spawn_strike};
 
 /// Ground-wave prefab variants matching `ExplosionGroundWave`,
@@ -22,6 +24,8 @@ pub enum WaveKind {
     Stun,
     Musical,
     Giant,
+    /// The giant one of Satan: it strikes the hero, and not the enemies.
+    Satan,
 }
 
 impl WaveKind {
@@ -31,14 +35,14 @@ impl WaveKind {
             WaveKind::Poof => (0.11, 32.0, 15.0, 0),
             WaveKind::Stun => (0.18, 64.0, 8.0, 1),
             WaveKind::Musical => (0.18, 64.0, 8.0, 1),
-            WaveKind::Giant => (0.08, 80.0, 16.0, 2),
+            WaveKind::Giant | WaveKind::Satan => (0.08, 80.0, 16.0, 2),
         }
     }
 
     const fn shake_amount(self) -> f32 {
         match self {
             WaveKind::Musical => 0.3,
-            WaveKind::Giant => 0.4,
+            WaveKind::Giant | WaveKind::Satan => 0.4,
             WaveKind::Poof | WaveKind::Stun => 0.0,
         }
     }
@@ -47,8 +51,8 @@ impl WaveKind {
         matches!(self, WaveKind::Stun | WaveKind::Musical)
     }
 
-    const fn damages_mooks_and_ground(self) -> bool {
-        matches!(self, WaveKind::Giant)
+    const fn damages_ground(self) -> bool {
+        matches!(self, WaveKind::Giant | WaveKind::Satan)
     }
 }
 
@@ -118,7 +122,7 @@ pub fn spawn_ground_wave(
                 max_count,
                 left_gap_count: 0,
                 right_gap_count: 0,
-                start_eating_terrain: false,
+                start_eating_terrain: kind == WaveKind::Satan,
                 marked_cells: Vec::new(),
             },
             Transform::from_xyz(origin.x, origin.y, 0.0),
@@ -189,12 +193,19 @@ fn mark_or_damage_column(
     }
 }
 
+/// The hero for the wave of an enemy.
+struct Prey<'a, 'w> {
+    feet: Option<Vec2>,
+    booms: &'a mut Option<ResMut<'w, Messages<EnemyExplosion>>>,
+}
+
 #[allow(clippy::too_many_arguments)]
 fn create_ground_poof(
     commands: &mut Commands,
     grid: &mut TerrainGrid,
     fb: &mut PlayerFeedback,
     mooks: &mut Query<(&mut crate::doodads::Mook, &Transform)>,
+    prey: &mut Prey,
     wave: &mut ExplosionGroundWave,
     direction: i32,
     height_loss: f32,
@@ -209,7 +220,7 @@ fn create_ground_poof(
         return false;
     }
 
-    let damage_ground = wave.kind.damages_mooks_and_ground();
+    let damage_ground = wave.kind.damages_ground();
     let mut damaged_this_step = false;
 
     // Horizontal step/wall check (`ExplosionGroundWave.CreateGroundPoof`).
@@ -260,7 +271,15 @@ fn create_ground_poof(
 
     if hit_ground || wave.create_air_waves {
         let x_next = cur_col as f32 * TILE;
-        if wave.kind.damages_mooks_and_ground() {
+        if wave.kind == WaveKind::Satan {
+            let at = Vec2::new(x_next, ground_y + 10.0);
+            let size = MookKind::Regular.unit_size();
+            if let Some(feet) = prey.feet
+                && unit_in_reach(at, Vec2::new(8.0, 10.0), feet, size)
+            {
+                strike_hero(prey.booms, feet, 15);
+            }
+        } else if wave.kind.damages_ground() {
             spawn_strike(
                 commands,
                 "ground_wave",
@@ -301,7 +320,7 @@ fn create_ground_poof(
         }
         emit_sfx(
             &mut fb.sfx,
-            if wave.kind == WaveKind::Giant {
+            if wave.kind.damages_ground() {
                 Sfx::TileBreakStone
             } else {
                 Sfx::TileBreakDirt
@@ -312,7 +331,7 @@ fn create_ground_poof(
             VfxEvent::GroundWavePoof {
                 pos: Vec2::new(x_next, ground_y),
                 height_loss,
-                giant: wave.kind == WaveKind::Giant,
+                giant: wave.kind.damages_ground(),
             },
         );
 
@@ -343,6 +362,7 @@ fn create_ground_poof(
 }
 
 /// Steps all active [`ExplosionGroundWave`] entities column by column.
+#[allow(clippy::too_many_arguments)]
 pub fn update_ground_waves(
     mut commands: Commands,
     time: Res<Time>,
@@ -350,6 +370,8 @@ pub fn update_ground_waves(
     mut fb: PlayerFeedback,
     mut waves: Query<(Entity, &mut ExplosionGroundWave)>,
     mut mooks: Query<(&mut crate::doodads::Mook, &Transform)>,
+    hero: HeroPlace,
+    mut enemy_booms: Option<ResMut<Messages<EnemyExplosion>>>,
 ) {
     if fb.cutscene.as_deref().is_some_and(|c| c.active)
         || fb.fail.as_deref().is_some_and(|f| f.active)
@@ -358,6 +380,10 @@ pub fn update_ground_waves(
         return;
     }
     let dt = time.delta_secs().clamp(0.0, MAX_DT);
+    let mut prey = Prey {
+        feet: hero.feet(),
+        booms: &mut enemy_booms,
+    };
 
     for (entity, mut wave) in &mut waves {
         if !wave.initialized {
@@ -385,16 +411,46 @@ pub fn update_ground_waves(
                     &mut grid,
                     &mut fb,
                     &mut mooks,
+                    &mut prey,
                     &mut wave,
                     0,
                     0.0,
                 );
+                // `instantPoofsCount`.
+                let instant = if wave.kind == WaveKind::Satan { 2 } else { 0 };
+                for direction in [-1, 1].repeat(instant) {
+                    if !(if direction < 0 {
+                        wave.left_wave
+                    } else {
+                        wave.right_wave
+                    }) {
+                        continue;
+                    }
+                    let goes_on = create_ground_poof(
+                        &mut commands,
+                        &mut grid,
+                        &mut fb,
+                        &mut mooks,
+                        &mut prey,
+                        &mut wave,
+                        direction,
+                        0.0,
+                    );
+                    if direction < 0 {
+                        wave.left_wave = goes_on;
+                        wave.left_count += 1;
+                    } else {
+                        wave.right_wave = goes_on;
+                        wave.right_count += 1;
+                    }
+                }
             } else if wave.right_wave {
                 wave.right_wave = create_ground_poof(
                     &mut commands,
                     &mut grid,
                     &mut fb,
                     &mut mooks,
+                    &mut prey,
                     &mut wave,
                     1,
                     0.0,
@@ -409,6 +465,7 @@ pub fn update_ground_waves(
                     &mut grid,
                     &mut fb,
                     &mut mooks,
+                    &mut prey,
                     &mut wave,
                     -1,
                     0.0,
@@ -440,6 +497,7 @@ pub fn update_ground_waves(
                 &mut grid,
                 &mut fb,
                 &mut mooks,
+                &mut prey,
                 &mut wave,
                 -1,
                 loss,
@@ -457,6 +515,7 @@ pub fn update_ground_waves(
                 &mut grid,
                 &mut fb,
                 &mut mooks,
+                &mut prey,
                 &mut wave,
                 1,
                 loss,
