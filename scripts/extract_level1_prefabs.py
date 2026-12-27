@@ -753,25 +753,14 @@ def main() -> None:
         defs["FLAG_SHEET"] = [("props/l1_flag_sheet.rgba", 0.0, 0.0, 26.0, 32.0, 0.0, 0.0)]
 
     # --- Start truck (`Truck(Clone)` parked at (80, 168) on Level1a) ---
-    # HeroTransport sets SpriteSM to frame 10 (lowerLeftPixel 960,128,
-    # pixelDimensions 96x64); frame 0 is the battle-bloodied variant.
+    # Ten more and more bloody columns and a clean one: the lower row is for
+    # the even frames.
     for o in R.env.objects:
         if o.type.name == "Texture2D":
             d = o.read()
             if getattr(d, "m_Name", None) == "Truck":
-                im = d.image.convert("RGBA")
-                # PlayFrame(frame): even frames use lowerLeftPixel y=128
-                # (crop y 64..128), odd frames y=64 (crop y 0..64).
-                fr_even = im.crop((960, 64, 1056, 128))
-                fr_odd = im.crop((960, 0, 1056, 64))
-                save_rgba("props/truck_even.rgba", fr_even)
-                save_rgba("props/truck_odd.rgba", fr_odd)
-                defs["TRUCK"] = [
-                    ("props/truck_even.rgba", -46.0, -1.0, 96.0, 64.0, 0.0, 0.0)
-                ]
-                defs["TRUCK_ODD"] = [
-                    ("props/truck_odd.rgba", -46.0, -1.0, 96.0, 64.0, 0.0, 0.0)
-                ]
+                save_rgba("props/truck.rgba", d.image.convert("RGBA"))
+                defs["TRUCK"] = [("props/truck.rgba", -46.0, -1.0, 96.0, 64.0, 0.0, 0.0)]
                 break
 
     # --- HUD sprites: Rambro portrait, grenade icon and 04B_11 lives text ---

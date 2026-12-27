@@ -347,7 +347,18 @@ impl GameSettings {
 #[derive(Resource, Debug, Clone, Default)]
 pub struct CampaignProgress {
     pub completed_missions: Vec<usize>,
+    pub truck: TruckBlood,
     pub dirty: bool,
+}
+
+/// The truck of the heroes gets bloodier with every mission that it runs
+/// somebody over in (`PlayerProgress`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TruckBlood {
+    /// `truckBloodSplatter`.
+    pub amount: u32,
+    /// `lastMissionThatBloodiedTheTruck`.
+    pub last_mission: Option<usize>,
 }
 
 impl CampaignProgress {
@@ -362,6 +373,15 @@ impl CampaignProgress {
     pub fn is_completed(&self, mission_idx: usize) -> bool {
         self.completed_missions.contains(&mission_idx)
     }
+
+    /// The truck ran somebody over.
+    pub fn bloody_truck(&mut self, mission_idx: usize) {
+        if self.truck.last_mission != Some(mission_idx) {
+            self.truck.last_mission = Some(mission_idx);
+            self.truck.amount += 1;
+            self.dirty = true;
+        }
+    }
 }
 
 /// Serialized snapshot stored in `progress.json`.
@@ -371,6 +391,7 @@ pub struct SaveData {
     pub unlocked: Vec<usize>,
     pub yet_to_be_played: Vec<usize>,
     pub completed_missions: Vec<usize>,
+    pub truck: TruckBlood,
     pub volume_pct: u8,
     pub mode: GameMode,
     pub keys: KeyBindings,
@@ -383,6 +404,7 @@ impl Default for SaveData {
             unlocked: vec![0],
             yet_to_be_played: Vec::new(),
             completed_missions: Vec::new(),
+            truck: TruckBlood::default(),
             volume_pct: 100,
             mode: GameMode::Normal,
             keys: KeyBindings::default(),
@@ -401,6 +423,7 @@ impl SaveData {
             unlocked: unlocks.unlocked.clone(),
             yet_to_be_played: unlocks.yet_to_be_played.clone(),
             completed_missions: progress.completed_missions.clone(),
+            truck: progress.truck,
             volume_pct: settings.volume_pct.min(100),
             mode: settings.mode,
             keys: settings.keys,
@@ -423,9 +446,13 @@ impl SaveData {
                 "  \"completed_missions\": {}",
                 fmt_vec(&self.completed_missions)
             ),
+            format!("  \"truck_blood\": {}", self.truck.amount),
             format!("  \"volume_pct\": {}", self.volume_pct.min(100)),
             format!("  \"mode\": \"{}\"", self.mode.label().to_ascii_lowercase()),
         ];
+        if let Some(mission) = self.truck.last_mission {
+            lines.push(format!("  \"truck_blood_mission\": {mission}"));
+        }
         for action in ControlAction::ALL {
             if let Some(name) = key_to_storage(self.keys.get(action)) {
                 lines.push(format!("  \"{}\": \"{}\"", action.json_key(), name));
@@ -458,6 +485,14 @@ impl SaveData {
         }
         if let Some(v) = index_list(&json, "completed_missions") {
             data.completed_missions = v;
+            saw_any = true;
+        }
+        if let Some(v) = number("truck_blood") {
+            data.truck.amount = v;
+            saw_any = true;
+        }
+        if let Some(v) = number("truck_blood_mission") {
+            data.truck.last_mission = Some(v as usize);
             saw_any = true;
         }
         if let Some(v) = number("volume_pct") {
@@ -593,6 +628,10 @@ mod tests {
             unlocked: vec![0, 1, 2, 3, 4],
             yet_to_be_played: vec![5],
             completed_missions: vec![0, 2],
+            truck: TruckBlood {
+                amount: 3,
+                last_mission: Some(2),
+            },
             volume_pct: 70,
             mode: GameMode::Ironbro,
             keys: custom_keys,
@@ -637,6 +676,8 @@ mod tests {
   "unlocked": [0, 1, 32, 10],
   "yet_to_be_played": [],
   "completed_missions": [0, 1, 2, 3],
+  "truck_blood": 2,
+  "truck_blood_mission": 3,
   "volume_pct": 40,
   "mode": "hard",
   "key_left": "ArrowLeft",
@@ -655,6 +696,10 @@ mod tests {
             unlocked: vec![0, 1, 32, 10],
             yet_to_be_played: Vec::new(),
             completed_missions: vec![0, 1, 2, 3],
+            truck: TruckBlood {
+                amount: 2,
+                last_mission: Some(3),
+            },
             volume_pct: 40,
             mode: GameMode::Hard,
             keys: KeyBindings {
@@ -663,6 +708,16 @@ mod tests {
             },
         };
         assert_eq!(SaveData::from_json(text), Some(expected));
+    }
+
+    #[test]
+    fn the_truck_gets_bloodier_once_per_mission() {
+        let mut progress = CampaignProgress::default();
+        for mission in [3, 3, 4, 3] {
+            progress.bloody_truck(mission);
+        }
+        assert_eq!(progress.truck.amount, 3);
+        assert!(progress.dirty);
     }
 
     #[test]

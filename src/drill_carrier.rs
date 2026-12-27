@@ -124,7 +124,7 @@ pub struct DrillCarrier {
 }
 
 /// A ray down: the top of the first block below the cell of `from`.
-fn ground_below(grid: &TerrainGrid, from: Vec2, reach: f32) -> Option<f32> {
+pub fn ground_below(grid: &TerrainGrid, from: Vec2, reach: f32) -> Option<f32> {
     let (col, row) = (cell_of(from.x), cell_of(from.y));
     let rows = (0..row).rev().filter(|&row| grid.is_solid(col, row));
     let top = |row: i32| (row as f32 + 0.5) * TILE;
