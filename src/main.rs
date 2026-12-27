@@ -20,6 +20,8 @@ mod flame_worm;
 mod flow;
 mod gore;
 mod hanging;
+mod heat_haze;
+mod hell_air;
 mod hell_brute;
 mod hell_dog;
 mod hud;
@@ -94,6 +96,8 @@ use flame_worm::leap_flame_worms;
 use flow::{MissionFail, ScreenFlash, restart_level, update_mission_fail, update_screen_flash};
 use gore::{burst_bodies, fly_drops, fly_parts, spawn_gore};
 use hanging::{hang_victims, update_ropes};
+use heat_haze::{HeatHazePlugin, update_heat_haze};
+use hell_air::{break_torches, drift_motes, run_emitters, sway_lanterns};
 use hell_brute::raise_flames;
 use hell_dog::{feed_hell_dogs, grow_hell_dogs, lead_hell_dogs, update_hell_dog_eggs};
 use hud::{
@@ -170,7 +174,7 @@ fn main() {
         )
         .add_plugins(FullscreenMaterialPlugin::<DistortionUniform>::default())
         .add_plugins(Material2dPlugin::<EvilFlagMaterial>::default())
-        .add_plugins(CardLookPlugin)
+        .add_plugins((HeatHazePlugin, CardLookPlugin))
         .init_resource::<PlayerInput>()
         .init_resource::<terrain::OneWayPlatforms>()
         .init_resource::<BarrelPushState>()
@@ -266,6 +270,8 @@ fn main() {
                             strike_beehives,
                             strike_soul_turrets,
                             strike_villagers,
+                            break_torches,
+                            sway_lanterns,
                         )
                             .chain(),
                         hit_missiles,
@@ -356,7 +362,7 @@ fn main() {
                         .chain(),
                     (
                         (burst_bodies, spawn_vfx, spawn_gore).chain(),
-                        update_biome_ambience,
+                        (update_biome_ambience, run_emitters, drift_motes).chain(),
                         update_swaying_foliage,
                         (update_vfx, fly_parts, fly_drops).chain(),
                         update_mission_fail,
@@ -369,7 +375,7 @@ fn main() {
                 )
                     .chain()
                     .run_if(is_playing),
-                (apply_time_scale, update_card_look),
+                (apply_time_scale, update_card_look, update_heat_haze),
                 (play_sfx, update_music, persist_progress, auto_screenshot).chain(),
             )
                 .chain(),

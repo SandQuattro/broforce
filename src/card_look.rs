@@ -6,7 +6,6 @@
 //! blurs, adds, and multiplies such values.
 
 use bevy::core_pipeline::FullscreenShader;
-use bevy::core_pipeline::fullscreen_material::fullscreen_material_system;
 use bevy::core_pipeline::schedule::{Core2d, Core2dSystems};
 use bevy::core_pipeline::tonemapping::tonemapping;
 use bevy::prelude::*;
@@ -21,9 +20,9 @@ use bevy::render::{Render, RenderApp, RenderStartup, RenderSystems};
 
 use crate::boss_cutscene::BossCard;
 use crate::cutscene::CutsceneState;
+use crate::heat_haze::HeatHazePass;
 use crate::menu::{GameScreen, is_playing};
 use crate::parallax::ParallaxCamera;
-use crate::vfx::DistortionUniform;
 
 /// On the camera while a card is up: how often the effects run.
 #[derive(Component, ExtractComponent, Clone, Copy, PartialEq, Eq, Debug)]
@@ -161,7 +160,7 @@ impl Plugin for CardLookPlugin {
                     // sees a conflict; it does not see the swap of the textures
                     // in `post_process_write`.
                     .after(Core2dSystems::MainPass)
-                    .after(fullscreen_material_system::<DistortionUniform>)
+                    .after(HeatHazePass)
                     .before(tonemapping),
             );
     }

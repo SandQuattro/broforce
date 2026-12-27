@@ -1,0 +1,516 @@
+//! What burns and smokes in the burning jungle and in Hell: `EmberSpawner`,
+//! `FireSpawner`, and the torches of bones.
+
+use std::f32::consts::PI;
+
+use bevy::prelude::*;
+
+use crate::audio::{Sfx, emit_sfx};
+use crate::blows::{Blows, Shell};
+use crate::doodads::{
+    DoodadSprites, EnemyBullet, EnemyClock, FirePatch, Mook, Z_DOODAD, feet_of, frame_rect,
+};
+use crate::hanging::{cell_of, chance};
+use crate::heat_haze::Haze;
+use crate::level::BiomeTheme;
+use crate::parallax::{ParallaxCamera, TILE};
+use crate::player::{Bullet, Player, SPRITE_OFFSET_Y};
+use crate::terrain::TerrainGrid;
+use crate::triggers::view_half;
+use crate::vfx::{VfxEvent, emit_vfx, next_unit};
+
+/// Behind the ground and before the doodads of its background; a new puff lies
+/// on the older ones.
+const Z_SMOKE: f32 = -164.9;
+/// Before the flame of a torch and behind the units.
+const Z_SPARK: f32 = -99.9;
+/// Before the whole world.
+const Z_EMBER: f32 = -76.9;
+/// As many motes have a depth of their own.
+const LAYERS: u32 = 4000;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Fire {
+    /// `EmberSpawner` with `xRange` and `frequency`.
+    Embers { half: f32, pause: f32 },
+    /// `FireSpawner.hellSmoke`.
+    Smoke,
+    /// `FireSpawner.fire`, with or without `sparks`.
+    Flame { sparks: bool },
+}
+
+impl Fire {
+    /// The time between two particles.
+    fn pause(self) -> f32 {
+        match self {
+            Self::Embers { pause, .. } => pause,
+            Self::Smoke => 0.025,
+            Self::Flame { .. } => 0.1,
+        }
+    }
+
+    /// How far outside of the screen it still burns.
+    fn margin(self) -> Vec2 {
+        match self {
+            Self::Embers { half, .. } => Vec2::new(half + 48.0, 60.0),
+            Self::Smoke => Vec2::new(250.0, 200.0),
+            Self::Flame { .. } => Vec2::new(24.0, 36.0),
+        }
+    }
+}
+
+#[derive(Component)]
+pub struct Emitter {
+    fire: Fire,
+    /// Seen from the transform.
+    at: Vec2,
+    /// The block that carries the smoke away with it.
+    block: Option<(i32, i32)>,
+    time: f32,
+    due: f32,
+}
+
+impl Emitter {
+    fn new(fire: Fire, at: Vec2) -> Self {
+        Self {
+            fire,
+            at,
+            block: None,
+            time: 0.0,
+            due: 0.0,
+        }
+    }
+}
+
+/// A particle: a square of one colour, or a puff with a sheet of its life.
+#[derive(Component)]
+pub struct Mote {
+    vel: Vec2,
+    /// The vertical acceleration, `damping` and `randomMotion` in a second.
+    lift: f32,
+    drag: f32,
+    jitter: f32,
+    age: f32,
+    life: f32,
+    /// It ends in the ground.
+    lands: bool,
+}
+
+/// `BoneTorch1`.
+#[derive(Component)]
+pub struct Torch {
+    /// The block under it.
+    floor: Option<(i32, i32)>,
+    /// `DoodadPiece`: the speed of its fall.
+    fall: Option<f32>,
+}
+
+/// `JigglyBit` of `BoneTorch5`.
+#[derive(Component)]
+pub struct Lantern {
+    /// `jiggleTimer` and `lerp`.
+    phase: f32,
+    swing: f32,
+    /// Time since the last push.
+    rest: f32,
+}
+
+/// The place of a part in the chain of a lantern.
+#[derive(Component)]
+pub struct Link(f32);
+
+const TORCH: Rect = Rect {
+    min: Vec2::new(35.0, 0.0),
+    max: Vec2::new(51.0, 32.0),
+};
+/// The bottom of its picture and of the piece that falls.
+const TORCH_FOOT: f32 = -10.0;
+const TORCH_FALL_FOOT: f32 = -17.0;
+/// The sheet repeats after 64 px.
+const LINK: Rect = Rect {
+    min: Vec2::new(22.0, 42.0),
+    max: Vec2::new(25.0, 46.0),
+};
+const LAMP: Rect = Rect {
+    min: Vec2::new(19.0, 47.0),
+    max: Vec2::new(28.0, 57.0),
+};
+/// The bottoms of the links and of the lamp.
+const LINKS: [f32; 4] = [5.9, 1.9, -2.1, -6.1];
+const LAMP_FOOT: f32 = -14.97;
+/// `Doodad.width` and `height` of the lantern, and its middle.
+const LANTERN_HALF: Vec2 = Vec2::new(8.0, 20.0);
+const LANTERN_MIDDLE: Vec2 = Vec2::new(0.0, 1.5);
+
+type NoShot = (Without<Bullet>, Without<EnemyBullet>);
+
+/// Haze, embers, smoke, torches and lanterns of `ThemeHolder.hellDecorations`.
+pub fn place_decoration(
+    commands: &mut Commands,
+    sprites: &DoodadSprites,
+    grid: &TerrainGrid,
+    theme: BiomeTheme,
+    variation: i32,
+    pos: Vec2,
+) {
+    // The array of Hell ends with that of the burning jungle.
+    let common = match theme {
+        BiomeTheme::BurningJungle => variation,
+        BiomeTheme::Hell => variation - 20,
+        _ => return,
+    };
+    let embers = |half, pause| Emitter::new(Fire::Embers { half, pause }, Vec2::ZERO);
+    let emitter = match common {
+        0..=3 => {
+            commands.spawn((
+                Haze::ALL[common as usize],
+                Transform::from_translation(pos.extend(0.0)),
+            ));
+            return;
+        }
+        4 => embers(64.0, 0.1),
+        5 => embers(16.0, 0.3),
+        6 => {
+            let cell = (cell_of(pos.x), cell_of(pos.y));
+            Emitter {
+                block: grid.is_solid(cell.0, cell.1).then_some(cell),
+                ..Emitter::new(Fire::Smoke, Vec2::splat(4.0))
+            }
+        }
+        _ if theme == BiomeTheme::Hell => {
+            place_torch(commands, sprites, grid, variation, pos);
+            return;
+        }
+        _ => return,
+    };
+    commands.spawn((emitter, Transform::from_translation(pos.extend(0.0))));
+}
+
+fn place_torch(
+    commands: &mut Commands,
+    sprites: &DoodadSprites,
+    grid: &TerrainGrid,
+    variation: i32,
+    pos: Vec2,
+) {
+    let part = |rect: Rect, foot: f32| {
+        let sprite = Sprite {
+            image: sprites.bone_torches.clone(),
+            rect: Some(rect),
+            custom_size: Some(rect.size()),
+            ..default()
+        };
+        (sprite, foot + rect.height() * 0.5)
+    };
+    // Of its own for every torch in the level.
+    let z = Z_DOODAD - 0.5 + pos.x.rem_euclid(4096.0) * 1e-5;
+    let flame = Fire::Flame { sparks: true };
+    match variation {
+        14 => {
+            let col = cell_of(pos.x);
+            let row = cell_of(pos.y);
+            let floor = (row - 3..=row).rev().find(|&row| grid.is_solid(col, row));
+            let (sprite, y) = part(TORCH, TORCH_FOOT);
+            commands.spawn((
+                Torch {
+                    floor: floor.map(|row| (col, row)),
+                    fall: None,
+                },
+                sprite,
+                Transform::from_xyz(pos.x, pos.y + y, z),
+                Emitter::new(flame, Vec2::new(0.55, 15.7 - y)),
+            ));
+        }
+        18 => {
+            let lantern = Lantern {
+                phase: 1.0,
+                swing: 1.0,
+                rest: 0.0,
+            };
+            let parts = LINKS.map(|foot| part(LINK, foot)).into_iter();
+            let parts = parts.chain([part(LAMP, LAMP_FOOT)]).enumerate();
+            commands
+                .spawn((
+                    lantern,
+                    Emitter::new(flame, Vec2::new(0.0, -3.27)),
+                    Transform::from_translation(pos.extend(z)),
+                    Visibility::default(),
+                ))
+                .with_children(|chain| {
+                    for (i, (sprite, y)) in parts {
+                        let i = i as f32;
+                        let place = Transform::from_xyz(0.0, y, i * 1e-6);
+                        chain.spawn((Link(i + 1.0), sprite, place));
+                    }
+                });
+        }
+        _ => {}
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn run_emitters(
+    mut commands: Commands,
+    time: Res<Time>,
+    clock: EnemyClock,
+    grid: Res<TerrainGrid>,
+    sprites: Option<Res<DoodadSprites>>,
+    cameras: Query<&Transform, With<ParallaxCamera>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    mut emitters: Query<(Entity, &mut Emitter, &Transform)>,
+    mut rng: Local<u32>,
+    mut layer: Local<u32>,
+) {
+    let (Ok(camera), Some(sprites)) = (cameras.single(), sprites) else {
+        return;
+    };
+    if clock.hitstop.as_deref().is_some_and(|h| h.active()) {
+        return;
+    }
+    let dt = clock.step(&time);
+    let mut roll = || next_unit(&mut rng);
+    for (entity, mut emitter, tf) in &mut emitters {
+        if emitter.block.is_some_and(|(x, y)| !grid.is_solid(x, y)) {
+            commands.entity(entity).try_despawn();
+            continue;
+        }
+        let at = tf.translation.truncate() + emitter.at;
+        let away = (at - camera.translation.truncate()).abs();
+        if !away.cmple(view_half(camera) + emitter.fire.margin()).all() {
+            continue;
+        }
+        emitter.time += dt;
+        emitter.due += dt;
+        while emitter.due >= emitter.fire.pause() {
+            emitter.due -= emitter.fire.pause();
+            let aside = Vec2::new(roll(), roll()) * 2.0 - 1.0;
+            let push = Vec2::from_angle(roll() * PI * 2.0) * roll().sqrt();
+            // `CreateFireSparks`: from yellow to red.
+            let spark = |red: f32, size: f32| {
+                let color = Color::srgb(1.0, 1.0 - red, 0.3 * (1.0 - red));
+                Sprite::from_color(color, Vec2::splat(size))
+            };
+            let (sprite, at, z, mote) = match emitter.fire {
+                Fire::Embers { half, .. } => (
+                    spark(0.6 * roll(), 1.0),
+                    at + aside * Vec2::new(half, 4.0),
+                    Z_EMBER,
+                    Mote {
+                        vel: Vec2::splat(30.0) + push * 5.0,
+                        lift: 40.0,
+                        drag: 0.4,
+                        jitter: 100.0,
+                        age: 0.0,
+                        life: 1.0 + roll(),
+                        lands: false,
+                    },
+                ),
+                Fire::Smoke => {
+                    // `smokeWobbleRate`, `smokeWobbleXI` and `baseLifetime`.
+                    let rate = 2.3 * (0.85 + 0.3 * chance(at.x + at.y));
+                    let side = 15.0 + 3.5 * (emitter.time * rate).sin();
+                    let puff = Sprite {
+                        image: sprites.hell_smoke.clone(),
+                        rect: Some(frame_rect(0, 0, 16.0)),
+                        color: Color::srgb_u8(255, 148, 133),
+                        ..default()
+                    };
+                    let mote = Mote {
+                        vel: Vec2::new(side, 20.0) + push * 2.0,
+                        lift: 5.0,
+                        drag: 0.051,
+                        jitter: 0.0,
+                        age: 0.0,
+                        life: (0.35 + 0.2 * roll()) * (14.0 + 3.0 * roll()),
+                        lands: false,
+                    };
+                    (puff, at + aside * 6.0, Z_SMOKE, mote)
+                }
+                Fire::Flame { sparks } => {
+                    let pos = at + aside;
+                    emit_vfx(&mut vfx, VfxEvent::BackFlame { pos });
+                    if !sparks {
+                        continue;
+                    }
+                    let mote = Mote {
+                        vel: push,
+                        lift: -250.0,
+                        drag: 1.0,
+                        jitter: 1200.0,
+                        age: 0.0,
+                        life: 0.25 + 0.25 * roll(),
+                        lands: true,
+                    };
+                    let red = (0.4 + 0.3 * roll()) * roll();
+                    let size = 1.0 + 0.5 * roll();
+                    (spark(red, size), at + push, Z_SPARK, mote)
+                }
+            };
+            let step = if z == Z_SMOKE { 1e-3 } else { 1e-4 };
+            let z = z + *layer as f32 * step;
+            *layer = (*layer + 1) % LAYERS;
+            commands.spawn((mote, sprite, Transform::from_translation(at.extend(z))));
+        }
+    }
+}
+
+pub fn drift_motes(
+    mut commands: Commands,
+    time: Res<Time>,
+    clock: EnemyClock,
+    grid: Res<TerrainGrid>,
+    mut motes: Query<(Entity, &mut Mote, &mut Transform, &mut Sprite)>,
+    mut rng: Local<u32>,
+) {
+    if clock.hitstop.as_deref().is_some_and(|h| h.active()) {
+        return;
+    }
+    let dt = clock.step(&time);
+    for (entity, mut mote, mut tf, mut sprite) in &mut motes {
+        mote.age += dt;
+        let way = Vec2::new(next_unit(&mut rng), next_unit(&mut rng)) * 2.0 - 1.0;
+        let push = Vec2::new(0.0, mote.lift) + way * mote.jitter;
+        mote.vel += push * dt;
+        let kept = 1.0 - mote.drag * dt;
+        mote.vel *= kept;
+        tf.translation += (mote.vel * dt).extend(0.0);
+        let cell = (cell_of(tf.translation.x), cell_of(tf.translation.y));
+        if mote.age >= mote.life || (mote.lands && grid.is_solid(cell.0, cell.1)) {
+            commands.entity(entity).try_despawn();
+        } else if sprite.rect.is_some() {
+            let frame = (mote.age / mote.life * 64.0) as usize;
+            sprite.rect = Some(frame_rect(frame % 8, frame / 8, 16.0));
+        }
+    }
+}
+
+/// A shot breaks a torch at once; without its floor it breaks where it falls
+/// down. Both set the ground on fire (`DoodadPieceFirey.Death`).
+pub fn break_torches(
+    time: Res<Time>,
+    grid: Res<TerrainGrid>,
+    mut blows: Blows,
+    mut torches: Query<(Entity, &mut Torch, &mut Emitter, &mut Transform), NoShot>,
+) {
+    /// `DoodadPiece`: the gravity and half of `size`.
+    const GRAVITY: f32 = 900.0;
+    const PIECE: f32 = 1.5;
+    let standing = torches.iter().filter(|(_, torch, ..)| torch.fall.is_none());
+    let (standing, shells): (Vec<Entity>, Vec<Shell>) = standing
+        .map(|(entity, _, _, tf)| {
+            let shell = Shell {
+                center: tf.translation.truncate(),
+                half: TORCH.size() * 0.5,
+                round: 0.0,
+            };
+            (entity, shell)
+        })
+        .unzip();
+    let struck = blows.through(&shells);
+    let struck: Vec<Entity> = struck.iter().map(|(i, _)| standing[*i]).collect();
+    let dt = time.delta_secs().clamp(0.0, 0.0334);
+    for (entity, mut torch, mut emitter, mut tf) in &mut torches {
+        let half = TORCH.height() * 0.5;
+        let sink = TORCH_FALL_FOOT - TORCH_FOOT;
+        let mut foot = tf.translation.y - half;
+        let mut breaks = struck.contains(&entity);
+        if breaks {
+            foot += sink;
+        } else if let Some(speed) = &mut torch.fall {
+            *speed += GRAVITY * dt;
+            foot -= *speed * dt;
+            let (col, row) = (cell_of(tf.translation.x), cell_of(foot - PIECE));
+            if grid.is_solid(col, row) {
+                foot = row as f32 * TILE + TILE * 0.5 + PIECE;
+                breaks = true;
+            }
+        } else if torch.floor.is_some_and(|(x, y)| !grid.is_solid(x, y)) {
+            torch.fall = Some(0.0);
+            emitter.fire = Fire::Flame { sparks: false };
+            emitter.at = Vec2::new(0.0, 9.0 - half);
+            foot += sink;
+        }
+        tf.translation.y = foot + half;
+        if !breaks && foot > -64.0 {
+            continue;
+        }
+        blows.commands.entity(entity).try_despawn();
+        if breaks {
+            let pos = Vec2::new(tf.translation.x, foot);
+            let fb = &mut blows.fb;
+            emit_sfx(&mut fb.sfx, Sfx::TurretBreak);
+            emit_vfx(&mut fb.vfx, VfxEvent::Scrap { pos });
+            // `paperBit`.
+            let paper = VfxEvent::Dots {
+                color: Color::srgb(0.657, 0.657, 0.657),
+                pos,
+                spread: Vec2::splat(3.0),
+                force: 80.0,
+                vel: Vec2::new(0.0, 56.0),
+                count: 28,
+            };
+            emit_vfx(&mut fb.vfx, paper);
+            let place = Transform::from_translation((pos + Vec2::Y * TILE).extend(0.0));
+            blows.commands.spawn((FirePatch::new(2.4, 1), place));
+        }
+    }
+}
+
+/// `JigglyBit.RunJiggle`, and `WavyGrassEffector` of those who pass.
+#[allow(clippy::type_complexity)]
+pub fn sway_lanterns(
+    time: Res<Time>,
+    mut blows: Blows,
+    heroes: Query<(&Player, &Transform), Without<Link>>,
+    mooks: Query<(&Mook, &Transform), Without<Link>>,
+    mut lanterns: Query<(&mut Lantern, &Transform, &Children), Without<Link>>,
+    mut links: Query<(&Link, &mut Transform), NoShot>,
+) {
+    /// `startFrequency`, `startAmplitude` and `damping`.
+    const PACE: f32 = 7.0;
+    const WIDTH: f32 = 0.2;
+    const DAMPING: f32 = 0.5;
+    const PUSH_TIME: f32 = 0.4;
+    let shells: Vec<Shell> = lanterns
+        .iter()
+        .map(|(_, tf, _)| Shell {
+            center: tf.translation.truncate() + LANTERN_MIDDLE,
+            half: LANTERN_HALF,
+            round: 0.0,
+        })
+        .collect();
+    let struck = blows.through(&shells);
+    let heroes = heroes.iter().map(|(hero, tf)| (hero.vel, tf));
+    let mooks = mooks.iter().map(|(mook, tf)| (mook.vel, tf));
+    let passers: Vec<Vec2> = heroes
+        .chain(mooks)
+        .filter(|(vel, _)| vel.x.abs() > 10.0 || vel.y.abs() > 5.0)
+        .map(|(_, tf)| feet_of(tf, SPRITE_OFFSET_Y))
+        .collect();
+    let dt = time.delta_secs().clamp(0.0, 0.0334);
+    for (i, (mut lantern, tf, children)) in lanterns.iter_mut().enumerate() {
+        let middle = tf.translation.truncate() + LANTERN_MIDDLE;
+        let passer = passers.iter().find(|feet| {
+            let gap = **feet - middle;
+            gap.x.abs() <= LANTERN_HALF.x
+                && (-LANTERN_HALF.y - 16.0..=LANTERN_HALF.y).contains(&gap.y)
+        });
+        let is_struck = struck.iter().any(|(hit, _)| *hit == i);
+        let push = passer.map(|feet| middle.x - feet.x);
+        let push = push.or(is_struck.then_some(1.0));
+        lantern.rest += dt;
+        if let Some(push) = push.filter(|_| lantern.rest > PUSH_TIME) {
+            lantern.rest = 0.0;
+            lantern.phase = if push > 0.0 { 0.0 } else { PI };
+            lantern.swing = (lantern.swing + push.abs() + 0.3).min(1.0);
+        }
+        lantern.phase += PACE * dt;
+        lantern.swing = (lantern.swing - DAMPING * dt).max(0.0);
+        let side = lantern.phase.sin() * WIDTH * lantern.swing;
+        for &part in children {
+            if let Ok((link, mut tf)) = links.get_mut(part) {
+                tf.translation.x = side * link.0;
+            }
+        }
+    }
+}

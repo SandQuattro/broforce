@@ -21,6 +21,7 @@ use crate::cutscene::{CutsceneQueue, CutsceneState, SeenIntros};
 use crate::extraction::ExtractionState;
 use crate::gore;
 use crate::hanging::{KNIFE_FORCE, Strung, chance, hang_over_pit, is_frozen};
+use crate::hell_air::place_decoration;
 use crate::hell_brute::Brute;
 use crate::hell_dog::{Feast, Growing, HellDog};
 use crate::hud::HudLivesText;
@@ -159,6 +160,8 @@ pub struct DoodadSprites {
     pub soul_turret_motor: Handle<Image>,
     pub soul_turret_wall: Handle<Image>,
     pub villagers: VillagerSprites,
+    pub hell_smoke: Handle<Image>,
+    pub bone_torches: Handle<Image>,
 }
 
 impl DoodadSprites {
@@ -258,6 +261,8 @@ impl DoodadSprites {
             soul_turret_motor: load("biomes/interactive/soul_turret_motor.rgba", images),
             soul_turret_wall: load("biomes/interactive/soul_turret_wall.rgba", images),
             villagers: VillagerSprites::load(|path| load(path, images)),
+            hell_smoke: load("biomes/interactive/hell_smoke.rgba", images),
+            bone_torches: load("biomes/interactive/bone_torches.rgba", images),
             mook_body,
             mook_gun,
             mook_suicide: load("props/mook_suicide.rgba", images),
@@ -1255,6 +1260,10 @@ pub fn spawn_doodads(
                 place_villager(commands, sprites, d, feet);
             }
             57 if place_captive(commands, sprites, d, pos) => {}
+            80 => {
+                let theme = level.biome_theme();
+                place_decoration(commands, sprites, grid, theme, d.variation, pos);
+            }
             29 if is_beehive(level, d) => hang_beehive(commands, sprites, grid, pos),
             29 => crate::corpse_cages::spawn_corpse_cage(commands, sprites, grid, level, d),
             _ => {}

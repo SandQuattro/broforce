@@ -407,6 +407,11 @@ def extract_biome_tiles_and_enemies() -> int:
         ("villager_bubble", "Bubble Gun Villager"),
         ("promoted_bubble", "Promoted Bubble 2"),
         ("puff_ring", "DisappearPuffRing"),
+        # Decorations of the burning jungle and of Hell: the noise of the heat haze,
+        # `CreateHellPlumeParticle`, and `BoneTorch1` with `BoneTorch5`.
+        ("heat_noise", "forceFieldDistort"),
+        ("hell_smoke", "PitchBlackSmokePuff4"),
+        ("bone_torches", "Hell PureEvil"),
     ]
     for out_name, tex_name in interactive_textures:
         tex = find_texture(tex_name)

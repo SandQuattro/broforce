@@ -18,6 +18,7 @@ mod explosive_shots;
 mod flame_worm;
 mod gore;
 mod hanging;
+mod hell_air;
 mod hell_brute;
 mod hell_dog;
 mod lost_soul;
