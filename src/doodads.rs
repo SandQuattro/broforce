@@ -125,8 +125,6 @@ pub struct DoodadSprites {
     pub hell_spikes_front: Handle<Image>,
     /// Of the jungle, the desert, and the cities.
     pub doors: [Handle<Image>; 3],
-    pub mook_door: Handle<Image>,
-    pub mook_door_destroyed: Handle<Image>,
     pub mook_parachute: Handle<Image>,
     pub propane_barrel: Handle<Image>,
     pub bullet: Handle<Image>,
@@ -356,8 +354,6 @@ impl DoodadSprites {
             hell_spikes_front: load("props/hell_spikes_front.rgba", images),
             doors: ["jungle", "desert", "urban"]
                 .map(|theme| load(&format!("props/door_{theme}.rgba"), images)),
-            mook_door: load("props/mook_door.rgba", images),
-            mook_door_destroyed: load("props/mook_door_destroyed.rgba", images),
             mook_parachute: load("props/mook_parachute.rgba", images),
             propane_barrel: load("props/propane_barrel.rgba", images),
             bullet: load("bros/rambro_bullet.rgba", images),
@@ -598,7 +594,7 @@ impl MookKind {
 
     /// Running speed in px/s: calm, alerted, and frightened or burning
     /// (`speed` of the prefab and its changes in `AnimateRunning`).
-    fn run_speeds(self) -> (f32, f32, f32) {
+    pub(crate) fn run_speeds(self) -> (f32, f32, f32) {
         match self {
             Self::Regular
             | Self::RiotShield
@@ -652,7 +648,7 @@ impl MookKind {
     /// Running cycle: frame time, frame count, sheet row, and frames per dust
     /// puff. Only the shield mook's prefab has `useNewFrames` off
     /// (`TestVanDammeAnim.AnimateRunning`).
-    fn run_cycle(self) -> (f32, i32, usize, i32) {
+    pub(crate) fn run_cycle(self) -> (f32, i32, usize, i32) {
         match self {
             Self::RiotShield => (0.045, 4, 0, 2),
             Self::HellBoomer | Self::SoulCatcher => (0.1, 8, 1, 4),
@@ -683,7 +679,7 @@ impl MookKind {
 
     /// Only these prefabs have an enabled gun renderer: it draws the arms with
     /// the weapon. The other enemies have their arms in the body sheet.
-    fn has_gun_sprite(self) -> bool {
+    pub(crate) fn has_gun_sprite(self) -> bool {
         matches!(
             self,
             Self::Regular

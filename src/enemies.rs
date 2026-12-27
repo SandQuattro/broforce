@@ -1,7 +1,7 @@
 //! Interactive world hazards, reinforcement bunkers, armored enemy
 //! vehicles, and the Terrorcopter (`Mookopter`) miniboss.
 //!
-//! Ported from `MookDoor.cs`, `MineFieldSign.cs`,
+//! Ported from `MineFieldSign.cs`,
 //! `Mine.cs`, `Mookopter.cs`, `MookopterPolyAI.cs`, and
 //! `MinibossEndCheck.cs`.
 
@@ -17,7 +17,7 @@ use crate::blimp::spawn_blimp;
 use crate::boss_strikes::Bulk;
 use crate::doodads::{
     DoodadSprites, EnemyBullet, EnemyClock, Mook, MookKind, Z_DOODAD, Z_ENEMY, Z_ENEMY_BULLET,
-    spawn_mook_entity, spawn_mook_with_vel,
+    spawn_mook_with_vel,
 };
 use crate::doors::{Z_DOOR, hang_door};
 use crate::drill_carrier::{Z_DRILL_CARRIER, spawn_drill_carrier};
@@ -25,6 +25,7 @@ use crate::extraction::{ExtractionPhase, ExtractionSprites, ExtractionState};
 use crate::hanging::chance;
 use crate::input::PlayerInput;
 use crate::level::LevelData;
+use crate::mook_doors::spawn_mook_door;
 use crate::motorbike::spawn_motorbike;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{
@@ -42,15 +43,6 @@ const Z_HAZARD: f32 = Z_DOODAD + 0.3;
 const Z_VEHICLE: f32 = Z_TRUCK;
 const Z_BOSS: f32 = Z_ENEMY + 4.0;
 const GRAVITY: f32 = 1100.0;
-
-#[derive(Component, Debug, Clone)]
-pub struct MookDoorEntity {
-    pub hp: i32,
-    pub destroyed: bool,
-    pub spawned: u32,
-    pub max_mooks: u32,
-    pub timer: f32,
-}
 
 #[derive(Component, Debug, Clone)]
 pub struct LandMine {
@@ -389,26 +381,7 @@ pub fn spawn_world_hazards_and_bosses(
                 let z = next_z(Z_DOOR, &mut seq);
                 hang_door(commands, sprites, grid, level.biome_theme(), d, z);
             }
-            // `MookDoor` (`dtype == 10`): enemy reinforcement bunker door (`64x64`).
-            10 => {
-                let gy = ground_top_at(grid, pos);
-                let z = next_z(Z_DOOR - 0.8, &mut seq);
-                commands.spawn((
-                    Sprite {
-                        image: sprites.mook_door.clone(),
-                        custom_size: Some(Vec2::splat(48.0)),
-                        ..default()
-                    },
-                    Transform::from_xyz(pos.x, gy + 24.0, z),
-                    MookDoorEntity {
-                        hp: 6,
-                        destroyed: false,
-                        spawned: 0,
-                        max_mooks: 3,
-                        timer: 1.0,
-                    },
-                ));
-            }
+            10 => spawn_mook_door(commands, sprites, grid, level.biome_theme(), d),
             // `Trap` (`dtype == 21`): `var == 0` -> `Spikes`, `var == 5` -> `Spikes Hell`,
             // `var == 1` -> `MineFieldSign` + `LandMine`.
             21 if matches!(d.variation, 0 | 5) => {
@@ -634,17 +607,15 @@ pub fn spawn_world_hazards_and_bosses(
 
 #[derive(SystemParam)]
 pub struct HazardIo<'w> {
-    pub grid: Res<'w, TerrainGrid>,
-    pub sprites: Option<Res<'w, DoodadSprites>>,
     pub sfx: Option<ResMut<'w, Messages<Sfx>>>,
     pub vfx: Option<ResMut<'w, Messages<VfxEvent>>>,
     pub booms: ResMut<'w, Messages<Explosion>>,
     pub enemy_booms: MessageWriter<'w, EnemyExplosion>,
 }
 
-/// Updates `MookDoor`s and `LandMine`s against player movement, bullets, and blasts.
+/// Updates `LandMine`s against player movement, bullets, and blasts.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-pub fn update_hazards_and_doors(
+pub fn update_land_mines(
     mut commands: Commands,
     time: Res<Time>,
     clock: EnemyClock,
@@ -657,11 +628,10 @@ pub fn update_hazards_and_doors(
             Option<&PlayerIntro>,
             Option<&PlayerLife>,
         ),
-        (Without<LandMine>, Without<MookDoorEntity>),
+        Without<LandMine>,
     >,
     bullets: Query<(Entity, &Bullet, &Transform, Option<&StrikeBox>)>,
-    mut mook_doors: Query<(Entity, &mut MookDoorEntity, &Transform, &mut Sprite)>,
-    mut mines: Query<(Entity, &mut LandMine, &Transform, &mut Sprite), Without<MookDoorEntity>>,
+    mut mines: Query<(Entity, &mut LandMine, &Transform, &mut Sprite)>,
     mooks: Query<(&Mook, &Transform), Without<Player>>,
 ) {
     if clock.cutscene.is_some_and(|c| c.active)
@@ -680,44 +650,11 @@ pub fn update_hazards_and_doors(
         })
         .map(|(_, tf, _, _)| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y));
 
-    // 1) Bullets & melee vs MookDoors, mines.
+    // 1) Bullets & melee vs mines.
     for (be, bullet, btf, strike) in &bullets {
         let bp = btf.translation.truncate();
-        let dmg = bullet.def.damage.max(1);
         let is_melee = strike.is_some();
         let mut consumed = false;
-
-        for (_, mut md, mdtf, mut sp) in &mut mook_doors {
-            if md.destroyed {
-                continue;
-            }
-            if rect_hit(mdtf.translation.truncate(), Vec2::new(22.0, 22.0), bp) {
-                md.hp -= dmg;
-                if md.hp <= 0 {
-                    md.destroyed = true;
-                    if let Some(ds) = io.sprites.as_deref() {
-                        sp.image = ds.mook_door_destroyed.clone();
-                    }
-                    emit_sfx(&mut io.sfx, Sfx::TileBreakStone);
-                    emit_vfx(
-                        &mut io.vfx,
-                        VfxEvent::BlockDestroyed {
-                            pos: mdtf.translation.truncate(),
-                            kind: crate::vfx::BlockDebrisKind::Stone,
-                            blast_origin: mdtf.translation.truncate(),
-                        },
-                    );
-                }
-                if !is_melee {
-                    consumed = true;
-                }
-                break;
-            }
-        }
-        if consumed {
-            end_shot(&mut commands, &mut io.sfx, &mut io.vfx, be, &bullet.def, bp);
-            continue;
-        }
 
         for (_, mut mine, mtf, mut sp) in &mut mines {
             if mine.exploded || mine.detonating {
@@ -739,18 +676,8 @@ pub fn update_hazards_and_doors(
         }
     }
 
-    // 2) Explosions shatter MookDoors and chain-detonate mines.
+    // 2) Explosions chain-detonate mines.
     for boom in &blasts {
-        for (_, mut md, mdtf, mut sp) in &mut mook_doors {
-            if !md.destroyed && mdtf.translation.truncate().distance(boom.pos) <= boom.radius + 20.0
-            {
-                md.destroyed = true;
-                if let Some(ds) = io.sprites.as_deref() {
-                    sp.image = ds.mook_door_destroyed.clone();
-                }
-                emit_sfx(&mut io.sfx, Sfx::TileBreakStone);
-            }
-        }
         for (_, mut mine, mtf, mut sp) in &mut mines {
             if !mine.exploded
                 && !mine.detonating
@@ -763,32 +690,7 @@ pub fn update_hazards_and_doors(
         }
     }
 
-    // 3) `MookDoor` reinforcement spawns while hero is in range.
-    if let (Some(hf), Some(ds)) = (hero_feet, io.sprites.as_deref()) {
-        for (_, mut md, mdtf, _) in &mut mook_doors {
-            if md.destroyed || md.spawned >= md.max_mooks {
-                continue;
-            }
-            let pos = mdtf.translation.truncate();
-            if (hf.x - pos.x).abs() <= 220.0 && (hf.y - pos.y).abs() <= 110.0 {
-                md.timer -= dt;
-                if md.timer <= 0.0 {
-                    md.timer = 2.6;
-                    md.spawned += 1;
-                    let kind = if md.spawned % 3 == 0 {
-                        MookKind::Suicide
-                    } else {
-                        MookKind::Regular
-                    };
-                    let feet = Vec2::new(pos.x, ground_top_at(&io.grid, pos));
-                    spawn_mook_entity(&mut commands, ds, feet, kind, false, false);
-                    emit_sfx(&mut io.sfx, Sfx::MookAlert);
-                }
-            }
-        }
-    }
-
-    // 4) `LandMine` proximity trigger & `0.30 s` detonation (`Mine.cs`).
+    // 3) `LandMine` proximity trigger & `0.30 s` detonation (`Mine.cs`).
     for (me, mut mine, mtf, mut sp) in &mut mines {
         if mine.exploded {
             continue;
@@ -1838,7 +1740,7 @@ mod tests {
             Update,
             (
                 |mut t: ResMut<Time>| t.advance_by(Duration::from_secs_f64(1.0 / 60.0)),
-                update_hazards_and_doors,
+                update_land_mines,
             )
                 .chain(),
         );
@@ -1911,7 +1813,7 @@ mod tests {
             Update,
             (
                 |mut t: ResMut<Time>| t.advance_by(Duration::from_secs_f64(1.0 / 60.0)),
-                update_hazards_and_doors,
+                update_land_mines,
                 update_vehicles_and_bosses,
                 crate::trucks::drive_trucks,
             )

@@ -34,6 +34,7 @@ HOLDERS = {
         "The same, lying to the left.",
     ),
     "GibHolderSawBlade": ("SAW_BLADE_GIBS", "`SawBlade` and its holder."),
+    "GibHolderSlidingDoor": ("DOOR_LEAF_GIBS", "`MookDoorSliding`."),
     "DoodadBeehive Gibs": ("BEEHIVE_GIBS", "`DoodadBeehive`."),
     "Torture cross X": ("CROSS_GIBS", "The cross of Hell."),
 }

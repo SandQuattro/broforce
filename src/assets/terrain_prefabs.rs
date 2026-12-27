@@ -4985,28 +4985,8 @@ pub const LADDER_TOP_ALONE: &[PieceDef] = &[PieceDef {
     parallax_y: 0.0,
 }];
 
-pub const LADDER_TOP_LEFT: &[PieceDef] = &[PieceDef {
-    file: "env/l1/terrain/ladder_top_left.rgba",
-    offset_x: -8.000,
-    offset_y: -8.000,
-    width: 16.000,
-    height: 16.000,
-    parallax_x: 0.0,
-    parallax_y: 0.0,
-}];
-
 pub const LADDER_TOP_MIDDLE: &[PieceDef] = &[PieceDef {
     file: "env/l1/terrain/ladder_top_middle.rgba",
-    offset_x: -8.000,
-    offset_y: -8.000,
-    width: 16.000,
-    height: 16.000,
-    parallax_x: 0.0,
-    parallax_y: 0.0,
-}];
-
-pub const LADDER_TOP_RIGHT: &[PieceDef] = &[PieceDef {
-    file: "env/l1/terrain/ladder_top_right.rgba",
     offset_x: -8.000,
     offset_y: -8.000,
     width: 16.000,

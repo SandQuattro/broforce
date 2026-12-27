@@ -185,6 +185,16 @@ pub struct Rolled {
     pub turns: i32,
 }
 
+/// What a cell of a ladder shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LadderLook {
+    Rungs,
+    /// The top beside a floor.
+    Ledge,
+    /// The top in the open.
+    End,
+}
+
 /// Rotation of a block after `turns` quarter turns to the left.
 pub fn quarter_turns(turns: i32) -> Quat {
     Quat::from_rotation_z(turns as f32 * std::f32::consts::FRAC_PI_2)
@@ -836,6 +846,13 @@ impl TerrainGrid {
                 self.rolled.insert((x, y), Rolled { variant, turns: 0 });
             }
         }
+        // `TerrainHelperRotateLeft` and `TerrainHelperRotateRight`.
+        for d in level.doodads.iter().filter(|d| d.dtype == 30) {
+            if matches!(self.raw(d.x, d.y), 16..=18) {
+                let block = self.rolled.entry((d.x as usize, d.y as usize));
+                block.or_default().turns = if d.variation == 0 { 1 } else { -1 };
+            }
+        }
     }
 
     /// Lights the explosive block at `(x, y)`, if there is one.
@@ -1255,22 +1272,22 @@ impl TerrainGrid {
         is_terrain_compatible(gt_self, self.block_ground_type(x, y))
     }
 
-    /// `Map.IsBlockSolid`: block exists and is not a ladder/door-like type.
-    pub fn is_block_solid(&self, x: i32, y: i32) -> bool {
-        if x < 0 || y < 0 || x as usize >= self.width || y as usize >= self.height {
-            return false;
+    /// What the ladder at `(x, y)` shows (`Map.PlaceGround`). The original asks
+    /// while it builds the level column by column: the right neighbour does not
+    /// stand yet, and neither do the barrels and the crates.
+    pub fn ladder_look(&self, x: i32, y: i32) -> LadderLook {
+        let is_ladder = |x, y| matches!(self.raw(x, y), 6 | 39 | 63..=65);
+        let is_solid = |x: i32, y: i32| {
+            let is_inside = x >= 0 && y >= 0 && x < self.width as i32 && y < self.height as i32;
+            !is_inside || !(matches!(self.raw(x, y), 0 | 16..=18) || is_ladder(x, y))
+        };
+        if is_solid(x - 1, y) && !is_solid(x - 1, y + 1) && !is_solid(x - 1, y + 2) {
+            LadderLook::Ledge
+        } else if is_ladder(x, y + 1) {
+            LadderLook::Rungs
+        } else {
+            LadderLook::End
         }
-        if self.raw(x, y) == 0 {
-            return false;
-        }
-        !matches!(self.block_ground_type(x, y), 65 | 16 | 90 | 91 | 89)
-    }
-
-    /// `Map.IsBlockFloor`: solid block with two empty cells above it.
-    pub fn is_block_floor(&self, x: i32, y: i32) -> bool {
-        self.is_block_solid(x, y)
-            && !self.is_block_solid(x, y + 1)
-            && !self.is_block_solid(x, y + 2)
     }
 
     /// `Map.WasBlockEarth`: used by the background-wall autotiler.
@@ -2562,24 +2579,11 @@ pub fn spawn_terrain(
                     &mut seq,
                 ),
                 6 | 63 | 64 | 65 => {
-                    let above_ladder =
-                        matches!(grid.raw(x as i32, y as i32 + 1), 6 | 39 | 63 | 64 | 65);
-                    let left_floor = grid.is_block_floor(x as i32 - 1, y as i32);
-                    let right_floor = grid.is_block_floor(x as i32 + 1, y as i32);
-                    let piece = if above_ladder && !left_floor && !right_floor {
-                        if art.ladders.is_empty() {
-                            None
-                        } else {
-                            Some(&art.ladders[(x * y) % art.ladders.len()])
-                        }
-                    } else if left_floor && right_floor {
-                        sets.ladder_top_middle.first()
-                    } else if left_floor {
-                        sets.ladder_top_left.first()
-                    } else if right_floor {
-                        sets.ladder_top_right.first()
-                    } else {
-                        sets.ladder_top_alone.first()
+                    let piece = match grid.ladder_look(x as i32, y as i32) {
+                        LadderLook::Rungs if art.ladders.is_empty() => None,
+                        LadderLook::Rungs => Some(&art.ladders[(x * y) % art.ladders.len()]),
+                        LadderLook::Ledge => sets.ladder_top_middle.first(),
+                        LadderLook::End => sets.ladder_top_alone.first(),
                     };
                     if let Some(piece) = piece {
                         if matches!(raw, 63 | 64) {
@@ -2969,6 +2973,52 @@ mod tests {
         assert!(!is_solid_gt(16));
         assert!(!is_solid_gt(3));
         assert!(is_solid_gt(0));
+    }
+
+    fn campaign_level(name: &str) -> TerrainGrid {
+        let path = crate::assets::local_assets_dir().join(format!("levels/{name}.full"));
+        let text = std::fs::read_to_string(path).unwrap();
+        TerrainGrid::from_level(&crate::level::parse_level(&text).unwrap())
+    }
+
+    /// The ledges and the ends of the ladders in the running original.
+    #[test]
+    fn ladders_end_as_in_the_original() {
+        let ends = |name: &str, look: LadderLook| {
+            let grid = campaign_level(name);
+            let mut cells = Vec::new();
+            for y in 0..grid.height as i32 {
+                for x in 0..grid.width as i32 {
+                    let is_ladder = matches!(grid.raw(x, y), 6 | 63..=65);
+                    if is_ladder && grid.ladder_look(x, y) == look {
+                        cells.push((x, y));
+                    }
+                }
+            }
+            cells
+        };
+        assert_eq!(
+            ends("level1a", LadderLook::Ledge),
+            [(53, 17), (46, 20), (57, 20), (24, 21), (46, 23), (60, 26)]
+        );
+        assert_eq!(ends("level1a", LadderLook::End), []);
+        assert_eq!(
+            ends("level1", LadderLook::Ledge),
+            [(59, 33), (73, 33), (69, 36), (75, 39)]
+        );
+        assert_eq!(ends("level1", LadderLook::End), [(54, 26), (56, 30)]);
+        assert_eq!(ends("level2b", LadderLook::End), [(64, 8), (56, 21)]);
+        assert_eq!(ends("level2", LadderLook::End), [(14, 40)]);
+        assert_eq!(ends("level3b", LadderLook::End), [(194, 13), (48, 22)]);
+    }
+
+    /// `TerrainHelperRotateLeft` and `…Right` turn the block of their cell.
+    #[test]
+    fn a_rotator_turns_the_block_of_its_cell() {
+        let grid = campaign_level("level3b");
+        assert_eq!(grid.rolled[&(81, 29)].turns, 1);
+        assert_eq!(grid.tank_under(80, 29), Some((81, 29)));
+        assert_eq!(grid.rolled[&(101, 25)].turns, -1);
     }
 
     #[test]

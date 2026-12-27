@@ -1,0 +1,379 @@
+//! The doors that send mooks out (`MookDoor`, `MookDoorSliding`).
+
+use bevy::prelude::*;
+
+use crate::assets::decor_prefabs::{DecorDef, MOOK_DOORS, MookDoorDef};
+use crate::audio::{Sfx, emit_sfx};
+use crate::decor::{Cell, base, center, layer, picture};
+use crate::doodads::{DoodadSprites, Mook, MookExtra, MookKind, spawn_mook_with_vel};
+use crate::drill_carrier::ground_below;
+use crate::flame_worm::enemy_step;
+use crate::level::{BiomeTheme, Doodad};
+use crate::parallax::ParallaxCamera;
+use crate::player::PlayerFeedback;
+use crate::terrain::TerrainGrid;
+use crate::triggers::view_half;
+use crate::vfx::{Breakable, VfxEvent, emit_vfx, next_unit};
+
+/// `spawningRate`.
+const PAUSE: f32 = 1.0;
+/// `maxMookCount` and `maxMooksOnCollapse`: so many of its mooks live at a time.
+const GUARDS: usize = 3;
+const FUGITIVES: usize = 8;
+/// `chanceToSpawnSuicideMook`.
+const BOMBERS: f32 = 0.33;
+/// `Mook.RegisterOriginDoor`: how far beside the door a mook starts.
+const BESIDE: f32 = 16.0;
+/// `Mook.SetPosition` of one who leaves a door: between its front and its room.
+const LEAVER_DEPTH: f32 = 14.0;
+/// `maxDoorOffset`, `doorSpeed`, and `doorCloseDelay`.
+const GAP: f32 = 18.0;
+const LEAF_SPEED: f32 = 50.0;
+const CLOSE_DELAY: f32 = 1.0;
+/// As of every other enemy who catches fire.
+const BURNING: f32 = 2.2;
+/// How far the flames and the smoke of the blast are apart.
+const TILE_SPREAD: f32 = 8.0;
+const SPARK: Color = Color::srgb(1.0, 0.85, 0.35);
+
+#[derive(Component)]
+pub struct MookDoor {
+    def: &'static MookDoorDef,
+    /// The middle of its cell.
+    at: Vec2,
+    /// The block that it stands on.
+    base: Option<Cell>,
+    behind: Entity,
+    leaf: Option<Leaf>,
+    /// `spawningCounter`.
+    clock: f32,
+    state: State,
+}
+
+struct Leaf {
+    entity: Entity,
+    /// How far it is open.
+    gap: f32,
+    closes_in: f32,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum State {
+    Whole,
+    /// `destroyedDelay`: the time until it blows up.
+    Burning(f32),
+    Ruined,
+}
+
+#[cfg(test)]
+impl MookDoor {
+    pub fn parts(&self) -> impl Iterator<Item = Entity> + use<> {
+        let leaf = self.leaf.as_ref().map(|leaf| leaf.entity);
+        [self.behind].into_iter().chain(leaf)
+    }
+
+    pub fn is_ruined(&self) -> bool {
+        self.state == State::Ruined
+    }
+}
+
+/// `Mook.originDoor`.
+#[derive(Component)]
+pub struct FromDoor(Entity);
+
+/// `Mook.exitingDoor`: a mook on his way out. Nothing can hit him yet.
+#[derive(Component)]
+pub struct Leaver {
+    door: Entity,
+    kind: MookKind,
+    feet: Vec2,
+    exit_x: f32,
+    clock: f32,
+}
+
+pub fn spawn_mook_door(
+    commands: &mut Commands,
+    sprites: &DoodadSprites,
+    grid: &TerrainGrid,
+    theme: BiomeTheme,
+    d: &Doodad,
+) {
+    let def = match theme {
+        BiomeTheme::City | BiomeTheme::Forest => &MOOK_DOORS[1],
+        _ => &MOOK_DOORS[0],
+    };
+    let at = center((d.x, d.y));
+    let look = |part: &DecorDef| {
+        let (rect, offset) = picture(&part.cell, false);
+        let sprite = Sprite {
+            image: sprites.decor(part.sheet),
+            rect: Some(rect),
+            ..default()
+        };
+        let place = (at + offset).extend(layer(part.depth));
+        (sprite, Transform::from_translation(place))
+    };
+    let behind = commands.spawn(look(&def.behind)).id();
+    let leaf = def.leaf.as_ref().map(|leaf| Leaf {
+        entity: commands.spawn(look(leaf)).id(),
+        gap: 0.0,
+        closes_in: CLOSE_DELAY,
+    });
+    let door = MookDoor {
+        def,
+        at,
+        base: base(grid, (d.x, d.y), 3),
+        behind,
+        leaf,
+        clock: 0.0,
+        state: State::Whole,
+    };
+    commands.spawn((door, look(&def.front)));
+}
+
+impl MookDoor {
+    /// `MookDoorSliding.Update`. True while the leaf is on its way open.
+    fn slide(&mut self, is_wanted: bool, dt: f32) -> bool {
+        let Some(leaf) = &mut self.leaf else {
+            return false;
+        };
+        if is_wanted && leaf.gap < GAP {
+            leaf.gap = (leaf.gap + LEAF_SPEED * dt).min(GAP);
+            leaf.closes_in = CLOSE_DELAY;
+            return true;
+        }
+        if !is_wanted {
+            leaf.closes_in -= dt;
+            if leaf.closes_in < 0.0 {
+                leaf.gap = (leaf.gap - LEAF_SPEED * dt).max(0.0);
+            }
+        }
+        false
+    }
+
+    /// `MookDoor.SpawnMook` and `MookDoor.ReleaseMook`.
+    fn release(
+        &self,
+        commands: &mut Commands,
+        sprites: &DoodadSprites,
+        grid: &TerrainGrid,
+        door: Entity,
+        rng: &mut u32,
+    ) {
+        let kind = if next_unit(rng) <= BOMBERS {
+            MookKind::Suicide
+        } else {
+            MookKind::Regular
+        };
+        let on_ground = |x: f32| {
+            let from = Vec2::new(x, self.at.y);
+            let ground = ground_below(grid, from, 32.0);
+            Vec2::new(x, ground.unwrap_or(self.at.y))
+        };
+        // The leaf slides to the left, and the mooks come from there.
+        let side = if self.leaf.is_some() || next_unit(rng) > 0.5 {
+            1.0
+        } else {
+            -1.0
+        };
+        if self.state != State::Whole {
+            let vel = Vec2::new(side, 0.0);
+            let feet = on_ground(self.at.x);
+            let mook = spawn_mook_with_vel(commands, sprites, feet, vel, kind, false, false);
+            let ignite = move |mut ex: Mut<MookExtra>| {
+                ex.burning = BURNING;
+                ex.panic = BURNING;
+                ex.panic_dir = side;
+            };
+            commands
+                .entity(mook)
+                .insert(FromDoor(door))
+                .entry::<MookExtra>()
+                .and_modify(ignite);
+            return;
+        }
+        let leaver = Leaver {
+            door,
+            kind,
+            feet: on_ground(self.at.x - side * BESIDE),
+            exit_x: self.at.x,
+            clock: 0.0,
+        };
+        let (size, height) = (Vec2::splat(32.0), kind.frame_dims().2);
+        let place = (leaver.feet + Vec2::Y * height).extend(layer(LEAVER_DEPTH));
+        let body = Sprite {
+            image: sprites.body(kind).clone(),
+            rect: Some(leaver.cell()),
+            flip_x: side < 0.0,
+            ..default()
+        };
+        let mut body = commands.spawn((leaver, body, Transform::from_translation(place)));
+        if kind.has_gun_sprite() {
+            let upright = Vec2::new(0.0, 64.0);
+            let gun = Sprite {
+                image: sprites.mook_gun.clone(),
+                rect: Some(Rect::from_corners(upright, upright + size)),
+                flip_x: side < 0.0,
+                ..default()
+            };
+            body.with_child((gun, Transform::from_xyz(0.0, 0.0, 0.002)));
+        }
+    }
+
+    /// `MookDoor.DestroyDoor`.
+    fn blow_up(&self, fb: &mut PlayerFeedback, rng: &mut u32) {
+        emit_sfx(&mut fb.sfx, Sfx::MookDoorBlast);
+        let blast = VfxEvent::Explosion {
+            pos: self.at,
+            radius: 36.0,
+        };
+        emit_vfx(&mut fb.vfx, blast);
+        for _ in 0..6 {
+            let away = Vec2::new(next_unit(rng) - 0.5, next_unit(rng) - 0.5);
+            let pos = self.at + away * TILE_SPREAD;
+            emit_vfx(&mut fb.vfx, VfxEvent::RocketSmoke { pos });
+            emit_vfx(&mut fb.vfx, VfxEvent::FlamePuff { pos });
+        }
+        let sparks = VfxEvent::Dots {
+            color: SPARK,
+            pos: self.at,
+            spread: Vec2::splat(3.0),
+            force: 200.0,
+            vel: Vec2::new(0.0, 250.0),
+            count: 40,
+        };
+        emit_vfx(&mut fb.vfx, sparks);
+    }
+}
+
+/// `MookDoor.Update`.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn send_mooks_out(
+    mut commands: Commands,
+    time: Res<Time>,
+    grid: Res<TerrainGrid>,
+    sprites: Option<Res<DoodadSprites>>,
+    cameras: Query<&Transform, With<ParallaxCamera>>,
+    mut fb: PlayerFeedback,
+    mut rng: Local<u32>,
+    mut doors: Query<(Entity, &mut MookDoor)>,
+    mooks: Query<(&FromDoor, &Mook)>,
+    leavers: Query<&Leaver>,
+    mut looks: Query<(&mut Sprite, &mut Transform), Without<ParallaxCamera>>,
+) {
+    let (Some(dt), Some(sprites)) = (enemy_step(&fb, &time), sprites) else {
+        return;
+    };
+    let rng = &mut *rng;
+    for (entity, mut door) in &mut doors {
+        if door.state == State::Ruined {
+            continue;
+        }
+        let has_lost_base = door.base.is_some_and(|(col, row)| !grid.is_solid(col, row));
+        if door.state == State::Whole && has_lost_base {
+            door.state = State::Burning(1.5 + 1.5 * next_unit(rng));
+            if let Some(leaf) = door.leaf.take() {
+                commands.entity(leaf.entity).try_despawn();
+                let gibs = VfxEvent::DoodadGibs {
+                    doodad: Breakable::DoorLeaf,
+                    pos: door.at - Vec2::X * leaf.gap,
+                    force: Vec2::splat(20.0),
+                    vel: Vec2::ZERO,
+                };
+                emit_vfx(&mut fb.vfx, gibs);
+            }
+        }
+        let guards = mooks
+            .iter()
+            .filter(|(from, mook)| from.0 == entity && mook.alive)
+            .count()
+            + leavers
+                .iter()
+                .filter(|leaver| leaver.door == entity)
+                .count();
+        if door.slide(guards < GUARDS, dt) {
+            door.clock -= dt;
+        }
+        if let Some(leaf) = &door.leaf
+            && let Some(def) = &door.def.leaf
+            && let Ok((_, mut tf)) = looks.get_mut(leaf.entity)
+        {
+            tf.translation.x = door.at.x + def.cell.at[0] - leaf.gap;
+        }
+        door.clock += dt;
+        let is_due = door.clock >= PAUSE;
+        match door.state {
+            State::Whole if is_due => {
+                door.clock -= PAUSE * (0.9 + 0.2 * next_unit(rng));
+                let is_in_sight = cameras.single().is_ok_and(|camera| {
+                    let away = (door.at - camera.translation.truncate()).abs();
+                    away.cmplt(view_half(camera) + Vec2::new(4.0, 0.0)).all()
+                });
+                if guards < GUARDS && is_in_sight {
+                    door.release(&mut commands, &sprites, &grid, entity, rng);
+                }
+            }
+            State::Burning(left) => {
+                if is_due {
+                    door.clock -= PAUSE * (0.9 + 0.2 * next_unit(rng) + 0.5 * next_unit(rng));
+                    if guards < FUGITIVES {
+                        door.release(&mut commands, &sprites, &grid, entity, rng);
+                    }
+                    emit_vfx(&mut fb.vfx, VfxEvent::FlamePuff { pos: door.at });
+                }
+                door.clock += 3.0 * dt;
+                door.state = State::Burning(left - dt);
+                if left <= dt {
+                    door.state = State::Ruined;
+                    door.blow_up(&mut fb, rng);
+                    let ruined = [entity, door.behind].into_iter().zip(door.def.ruins);
+                    for (part, sheet) in ruined {
+                        if let Ok((mut sprite, _)) = looks.get_mut(part) {
+                            sprite.image = sprites.decor(sheet);
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Leaver {
+    /// `Mook.AnimateRunning`.
+    fn cell(&self) -> Rect {
+        let (rate, frames, row, _) = self.kind.run_cycle();
+        let col = (self.clock / rate) as i32 % frames;
+        let corner = Vec2::new(col as f32, row as f32) * 32.0;
+        Rect::from_corners(corner, corner + 32.0)
+    }
+}
+
+/// `Mook.GetEnemyMovement` of one who leaves a door.
+pub fn walk_out(
+    mut commands: Commands,
+    time: Res<Time>,
+    sprites: Option<Res<DoodadSprites>>,
+    fb: PlayerFeedback,
+    mut leavers: Query<(Entity, &mut Leaver, &mut Sprite, &mut Transform)>,
+) {
+    let (Some(dt), Some(sprites)) = (enemy_step(&fb, &time), sprites) else {
+        return;
+    };
+    for (entity, mut leaver, mut sprite, mut tf) in &mut leavers {
+        let side = if sprite.flip_x { -1.0 } else { 1.0 };
+        let speed = leaver.kind.run_speeds().0;
+        leaver.clock += dt;
+        leaver.feet.x += side * speed * dt;
+        tf.translation.x = leaver.feet.x;
+        sprite.rect = Some(leaver.cell());
+        if (leaver.exit_x - leaver.feet.x) * side > 0.0 {
+            continue;
+        }
+        commands.entity(entity).try_despawn();
+        let vel = Vec2::new(side * speed, 0.0);
+        let (feet, kind) = (leaver.feet, leaver.kind);
+        let mook = spawn_mook_with_vel(&mut commands, &sprites, feet, vel, kind, false, false);
+        commands.entity(mook).insert(FromDoor(leaver.door));
+    }
+}

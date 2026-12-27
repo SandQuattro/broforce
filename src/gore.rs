@@ -4,8 +4,8 @@
 use bevy::prelude::*;
 
 use crate::assets::gib_prefabs::{
-    BEEHIVE_GIBS, BIG_HEAD, CROSS_GIBS, EGG_GIBS, FACE_HUGGER_GIBS, GRENADIER_HEAD, GibPart,
-    HEAVY_GIBS, MEGA_DOG_GIBS, OPEN_EGG_GIBS, OPEN_EGG_LEFT_GIBS, OPEN_EGG_RIGHT_GIBS,
+    BEEHIVE_GIBS, BIG_HEAD, CROSS_GIBS, DOOR_LEAF_GIBS, EGG_GIBS, FACE_HUGGER_GIBS, GRENADIER_HEAD,
+    GibPart, HEAVY_GIBS, MEGA_DOG_GIBS, OPEN_EGG_GIBS, OPEN_EGG_LEFT_GIBS, OPEN_EGG_RIGHT_GIBS,
     SAW_BLADE_GIBS, SOLDIER_GIBS, SOLDIER_HEAD, WORM_HEAD_GIBS, XENOMORPH_GIBS,
 };
 use crate::audio::{Sfx, emit_sfx};
@@ -513,7 +513,9 @@ pub fn spawn_gore(
                 force,
                 vel,
             } => {
+                let leaf = bodies.decor("decor/factorymookdoor.rgba");
                 let (sheet, parts): (_, &[GibPart]) = match doodad {
+                    Breakable::DoorLeaf => (&leaf, &DOOR_LEAF_GIBS),
                     Breakable::SawBlade => (&bodies.saw_blade_broken, &SAW_BLADE_GIBS),
                     Breakable::Beehive => (&bodies.beehive, &BEEHIVE_GIBS),
                     Breakable::Cross => (&bodies.torture_devices, &CROSS_GIBS),

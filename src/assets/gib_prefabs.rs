@@ -1100,6 +1100,100 @@ pub const SAW_BLADE_GIBS: [GibPart; 16] = [
     },
 ];
 
+/// `MookDoorSliding`.
+pub const DOOR_LEAF_GIBS: [GibPart; 9] = [
+    GibPart {
+        sprite: Piece {
+            rect: [0.0, 0.0, 8.0, 9.0],
+            at: [-8.07, 14.25],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [8.0, 0.0, 8.0, 9.0],
+            at: [-0.07, 14.25],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [0.0, 9.0, 8.0, 9.0],
+            at: [-8.07, 5.25],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [16.0, 0.0, 8.0, 9.0],
+            at: [7.93, 14.25],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [8.0, 9.0, 8.0, 9.0],
+            at: [-0.07, 5.25],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [16.0, 9.0, 8.0, 9.0],
+            at: [7.93, 5.25],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [0.0, 18.0, 8.0, 9.0],
+            at: [-8.07, -3.75],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [8.0, 18.0, 8.0, 9.0],
+            at: [0.06, -3.75],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [16.0, 18.0, 8.0, 9.0],
+            at: [7.93, -3.75],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: false,
+    },
+];
+
 /// `DoodadBeehive`.
 pub const BEEHIVE_GIBS: [GibPart; 16] = [
     GibPart {
