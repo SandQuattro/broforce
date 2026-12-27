@@ -111,7 +111,6 @@ def extract_shared_textures(app_path: Path) -> None:
         "BloodRed": "vfx/blood_drop.rgba",
         "HuD_savelife+1": "props/hud_savelife_plus1.rgba",
         "HUD_savelifecircle": "props/hud_savelife_circle.rgba",
-        "ArrowWhite": "props/hud_arrow_white.rgba",
         "Boulder Large Gibs": "vfx/boulder_gibs.rgba",
         "Noisy Cricket Beam": "vfx/noisy_beam.rgba",
         "Noisy Cricket Ball": "vfx/noisy_ball.rgba",

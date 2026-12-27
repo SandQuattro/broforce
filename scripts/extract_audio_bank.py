@@ -599,6 +599,17 @@ def resolve_clip_list(src, tree: dict, field: str, limit: int = 8) -> list[str]:
     return out
 
 
+# `HeroController.DoCountDown`.
+COUNTDOWN_FIELDS: dict[str, str] = {
+    "ANNOUNCER_THREE": "start3",
+    "ANNOUNCER_THREE_DESPERATE": "start3Desperate",
+    "ANNOUNCER_TWO": "start2",
+    "ANNOUNCER_TWO_DESPERATE": "start2Desperate",
+    "ANNOUNCER_ONE": "start1",
+    "ANNOUNCER_ONE_DESPERATE": "start1Desperate",
+}
+
+
 def find_announcer() -> tuple[object | None, dict]:
     for obj in E.R.env.objects:
         if obj.type.name != "MonoBehaviour":
@@ -760,6 +771,9 @@ def main() -> None:
 
     for row in bro_rows:
         row["flex"] = intern(row["flex"])
+
+    for const_name, field in COUNTDOWN_FIELDS.items():
+        event_banks[const_name] = intern(resolve_clip_list(ann_obj, ann_tt, field))
 
     # Extract deduplicated WAVs into assets/local/audio/bank/<slug>.wav.
     OUT_DIR.mkdir(parents=True, exist_ok=True)

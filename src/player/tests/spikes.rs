@@ -39,7 +39,6 @@ pub(super) fn count_lives(app: &mut App) {
         grenade: Handle::default(),
         rescue_circle: Handle::default(),
         rescue_plus1: Handle::default(),
-        rescue_arrow: Handle::default(),
         lives: Vec::new(),
         white: Handle::default(),
     });

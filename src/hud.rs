@@ -6,12 +6,16 @@
 //! gameplay world units; `K` converts the runtime layout into our camera-child
 //! coordinates.
 
+use std::f32::consts::FRAC_PI_4;
+
 use bevy::prelude::*;
 
 use crate::assets::HudSprites;
-use crate::doodads::Cage;
+use crate::doodads::Rescue;
+use crate::extraction::ExtractionState;
+use crate::menu::MissionStats;
 use crate::parallax::{ParallaxCamera, VIEW_HALF_WIDTH};
-use crate::player::{Player, PlayerLife, PlayerMelee};
+use crate::player::{Player, PlayerBubble, PlayerLife, PlayerLives, PlayerMelee, SPRITE_OFFSET_Y};
 use crate::triggers::TriggerRuntime;
 
 #[derive(Component)]
@@ -24,12 +28,13 @@ pub struct HudGrenadePip(pub usize);
 #[derive(Component)]
 pub struct HudLivesText;
 
-/// Off-screen `+1` rescue cage edge indicator (`HuD_savelife+1` + circle).
+/// `ArrowCamera.arrowPlayer1`: the "+1" that shows the way to a captive.
 #[derive(Component)]
 pub struct HudRescueIndicator;
 
+/// The ring around it, whose corner points at him.
 #[derive(Component)]
-pub struct HudRescueArrow;
+pub struct HudRescuePointer;
 
 /// Parent of the whole HUD (`HeroController.DisableHud` hides it).
 #[derive(Component)]
@@ -45,7 +50,7 @@ const LETTERBOX_SHARE: f32 = 40.0 / 196.0;
 const Z_LETTERBOX: f32 = 560.0;
 
 /// Gameplay half-height / original `UICamera` orthographicSize (128).
-const K: f32 = 130.052_08 / 128.0;
+pub(crate) const K: f32 = 130.052_08 / 128.0;
 
 pub fn spawn_hud(
     commands: &mut Commands,
@@ -121,38 +126,22 @@ pub fn spawn_hud(
             Transform::from_xyz(-175.5, -124.35, 504.0),
             HudLivesText,
         ));
-        // Off-screen `+1` rescue cage indicator pinned to the screen edge.
-        parent
-            .spawn((
-                Sprite {
-                    image: sprites.rescue_circle.clone(),
-                    custom_size: Some(Vec2::splat(20.0 * K)),
-                    color: Color::srgb(0.15, 0.72, 1.0),
-                    ..default()
-                },
-                Transform::from_xyz(VIEW_HALF_WIDTH - 18.0, 0.0, 508.0),
-                Visibility::Hidden,
-                HudRescueIndicator,
-            ))
-            .with_children(|badge| {
-                badge.spawn((
-                    Sprite {
-                        image: sprites.rescue_plus1.clone(),
-                        custom_size: Some(Vec2::splat(16.0 * K)),
-                        ..default()
-                    },
-                    Transform::from_xyz(0.0, 0.0, 0.5),
-                ));
-                badge.spawn((
-                    Sprite {
-                        image: sprites.rescue_arrow.clone(),
-                        custom_size: Some(Vec2::splat(12.0 * K)),
-                        ..default()
-                    },
-                    Transform::from_xyz(12.0 * K, 0.0, 0.4),
-                    HudRescueArrow,
-                ));
-            });
+        let picture = |image: &Handle<Image>| Sprite {
+            image: image.clone(),
+            custom_size: Some(Vec2::splat(16.0 * K)),
+            ..default()
+        };
+        parent.spawn((
+            HudRescueIndicator,
+            picture(&sprites.rescue_plus1),
+            Transform::from_xyz(0.0, 0.0, 508.0),
+            Visibility::Hidden,
+            children![(
+                HudRescuePointer,
+                picture(&sprites.rescue_circle),
+                Transform::from_xyz(0.0, 0.0, -0.5),
+            )],
+        ));
     });
 }
 
@@ -219,13 +208,25 @@ pub fn update_hud_pips(player: Query<&Player>, mut pips: Query<(&HudGrenadePip, 
 /// - firing (`gun_frame >= 2`) -> muzzle-lit grimace (`fire_avatar_2`)
 /// - recoil / melee / special throw -> gritting teeth (`fire_avatar_1`)
 /// - calm -> default portrait (`avatar`)
+///
+/// It flashes with the bubble over the hero (`FlashAvatarCoroutine`).
 #[allow(clippy::type_complexity)]
 pub fn update_hud_avatar(
     hud: Res<HudSprites>,
     buffs: Option<Res<crate::player::ActiveSpecialBuffs>>,
     player: Query<(&Player, Option<&PlayerLife>, Option<&PlayerMelee>)>,
+    bubbles: Query<&PlayerBubble>,
     mut avatar_q: Query<&mut Sprite, With<HudAvatar>>,
 ) {
+    for (bubble, mut sprite) in bubbles.iter().zip(&mut avatar_q) {
+        let phase = ((1.0 - bubble.flash) / 0.033).rem_euclid(4.0) as usize;
+        let light = if bubble.flash > 0.0 {
+            [0.66, 1.0, 1.4, 1.0][phase]
+        } else {
+            1.0
+        };
+        sprite.color = Color::srgb(light, light, light);
+    }
     let Ok((player, life, melee)) = player.single() else {
         return;
     };
@@ -249,81 +250,81 @@ pub fn update_hud_avatar(
     }
 }
 
-/// Points the pulsing `+1` edge badge toward the nearest off-screen unbroken
-/// hostage cage so players always spot rescue cages ahead or behind them.
-#[allow(clippy::type_complexity)]
+/// From the edges of the screen to the arrow: 45 pixels of a screen 3456 wide.
+const ARROW_INSET: f32 = 45.0 * 2.0 * VIEW_HALF_WIDTH / 3456.0;
+/// How far a captive is outside of the screen when the arrow appears
+/// (`SortOfFollow.IsItSortOfVisible`).
+const NEARLY_SEEN: f32 = 28.0;
+/// `timeSinceLevelLoad` from which a player with one life gets help.
+const SLOW_PLAYER: f32 = 30.0;
+
+/// `ArrowCamera.Update` and `ActuallyShowArrow`.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_hud_rescue_indicator(
     time: Res<Time>,
-    cam_q: Query<
-        &Transform,
-        (
-            With<ParallaxCamera>,
-            Without<Cage>,
-            Without<HudRescueIndicator>,
-            Without<HudRescueArrow>,
-        ),
-    >,
-    cages_q: Query<
-        (&Cage, &Transform),
-        (
-            Without<ParallaxCamera>,
-            Without<HudRescueIndicator>,
-            Without<HudRescueArrow>,
-        ),
-    >,
-    mut ind_q: Query<
+    lives: Res<PlayerLives>,
+    stats: Res<MissionStats>,
+    extraction: Option<Res<ExtractionState>>,
+    camera: Query<&Transform, With<ParallaxCamera>>,
+    captives: Query<(Entity, &Rescue, &Transform), Without<HudRescueIndicator>>,
+    mut arrow: Query<
         (&mut Transform, &mut Visibility),
-        (
-            With<HudRescueIndicator>,
-            Without<ParallaxCamera>,
-            Without<Cage>,
-            Without<HudRescueArrow>,
-        ),
+        (With<HudRescueIndicator>, Without<ParallaxCamera>),
     >,
-    mut arrow_q: Query<
-        (&mut Transform, &mut Sprite),
+    mut pointer: Query<
+        &mut Transform,
         (
-            With<HudRescueArrow>,
-            Without<ParallaxCamera>,
-            Without<Cage>,
+            With<HudRescuePointer>,
             Without<HudRescueIndicator>,
+            Without<ParallaxCamera>,
+            Without<Rescue>,
         ),
     >,
+    mut target: Local<Option<Entity>>,
+    mut patience: Local<f32>,
 ) {
-    let Ok(cam_tf) = cam_q.single() else {
+    let (Ok(camera), Ok((mut place, mut vis))) = (camera.single(), arrow.single_mut()) else {
         return;
     };
-    let Ok((mut ind_tf, mut ind_vis)) = ind_q.single_mut() else {
+    vis.set_if_neq(Visibility::Hidden);
+    let left = extraction.is_some_and(|heli| heli.is_boarded());
+    if left || lives.0 > 1 || stats.elapsed <= SLOW_PLAYER {
         return;
+    }
+    let from_centre = |body: &Transform| {
+        (body.translation - camera.translation).truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y)
     };
-    let cam = cam_tf.translation.truncate();
-    let zoom = cam_tf.scale.x;
-    let edge_limit = (VIEW_HALF_WIDTH - 14.0) * zoom;
-    let nearest = cages_q
-        .iter()
-        .filter(|(c, tf)| !c.broken && (tf.translation.x - cam.x).abs() > edge_limit)
+    let waiting = captives.iter().filter(|(_, captive, _)| captive.state == 0);
+    let nearest = waiting
+        .map(|(captive, _, body)| (captive, from_centre(body)))
         .min_by(|(_, a), (_, b)| {
-            a.translation
-                .truncate()
-                .distance_squared(cam)
-                .partial_cmp(&b.translation.truncate().distance_squared(cam))
-                .unwrap_or(std::cmp::Ordering::Equal)
+            let far = |at: &Vec2| at.x.abs() + (at.y + 6.0).abs();
+            far(a).total_cmp(&far(b))
         });
-    let Some((_, cage_tf)) = nearest else {
-        *ind_vis = Visibility::Hidden;
+    if let Some((captive, _)) = nearest {
+        if *target == Some(captive) {
+            *patience = 0.5;
+        } else {
+            *patience -= time.delta_secs();
+            if *patience < 0.0 {
+                *target = Some(captive);
+            }
+        }
+    }
+    let Some((_, captive, body)) = target.and_then(|target| captives.get(target).ok()) else {
         return;
     };
-    let dx = cage_tf.translation.x - cam.x;
-    let dy = cage_tf.translation.y - cam.y;
-    let side = dx.signum();
-    let pulse = 1.0 + 0.12 * (time.elapsed_secs() * 7.5).sin();
-    *ind_vis = Visibility::Inherited;
-    ind_tf.translation.x = side * (VIEW_HALF_WIDTH - 20.0);
-    ind_tf.translation.y = (dy / zoom).clamp(-92.0, 92.0);
-    ind_tf.scale = Vec3::splat(pulse);
-    if let Ok((mut arrow_tf, mut arrow_sprite)) = arrow_q.single_mut() {
-        arrow_tf.translation.x = side * 12.0 * K;
-        arrow_sprite.flip_x = side < 0.0;
+    let way = from_centre(body);
+    let screen = Vec2::new(VIEW_HALF_WIDTH, 128.0 * K);
+    let seen = way.abs().cmple(screen * camera.scale.x + NEARLY_SEEN).all();
+    if seen || captive.state != 0 {
+        return;
+    }
+    vis.set_if_neq(Visibility::Inherited);
+    let spot = way * ((screen - ARROW_INSET) / way.abs()).min_element();
+    place.translation = spot.extend(place.translation.z);
+    for mut pointer in &mut pointer {
+        pointer.rotation = Quat::from_rotation_z(way.to_angle() - FRAC_PI_4);
     }
 }
 
@@ -332,6 +333,7 @@ mod tests {
     use super::*;
     use crate::assets::local_assets_dir;
     use crate::player::Action;
+    use std::time::Duration;
 
     #[test]
     fn hud_avatar_reacts_to_firing_melee_and_death() {
@@ -416,101 +418,133 @@ mod tests {
         assert_eq!(app.world().get::<Sprite>(av).unwrap().image, dead);
     }
 
-    #[test]
-    fn hud_rescue_indicator_tracks_nearest_offscreen_cage_and_hides_when_visible() {
-        let root = local_assets_dir();
-        if !root.join("props/hud_savelife_plus1.rgba").exists() {
-            return;
-        }
-        let mut images = Assets::<Image>::default();
-        let hud = HudSprites::load(&root, &mut images, &crate::assets::bro_defs::BROS[0]);
-
+    /// The last life, 31 s after the start, and a captive with his feet at `at`; the camera looks
+    /// at (200, 168).
+    fn arrow_app(at: Vec2) -> (App, Entity) {
         let mut app = App::new();
-        app.insert_resource(Time::<()>::default());
-        let cam_e = app
-            .world_mut()
-            .spawn((ParallaxCamera, Transform::from_xyz(200.0, 168.0, 0.0)))
-            .id();
-        spawn_hud(&mut app.world_mut().commands(), cam_e, &hud, 6);
-        let rescue_e = app.world_mut().spawn(()).id();
-        let cage_e = app
-            .world_mut()
-            .spawn((
-                Cage {
-                    broken: false,
-                    hobro: Some(rescue_e),
-                    bubble: None,
-                    rested: false,
-                    falling: false,
-                    vel_y: 0.0,
-                },
-                Transform::from_xyz(640.0, 200.0, 0.0),
-            ))
-            .id();
-        app.add_systems(Update, update_hud_rescue_indicator);
-
-        // Cage is far right (640 vs cam 200) -> visible on right screen edge.
-        app.update();
-        let (tf, vis) = app
-            .world_mut()
-            .query_filtered::<(&Transform, &Visibility), With<HudRescueIndicator>>()
-            .single(app.world())
-            .unwrap();
-        assert_eq!(*vis, Visibility::Inherited);
-        assert!(tf.translation.x > 180.0, "pinned to right edge");
-
-        // Move camera onto the cage -> indicator hides.
+        app.init_resource::<Time>();
+        app.insert_resource(PlayerLives(1));
+        app.insert_resource(MissionStats {
+            elapsed: 31.0,
+            ..default()
+        });
+        let tick = |mut time: ResMut<Time>| time.advance_by(Duration::from_millis(100));
+        app.add_systems(Update, (tick, update_hud_rescue_indicator).chain());
         app.world_mut()
-            .get_mut::<Transform>(cam_e)
+            .spawn((ParallaxCamera, Transform::from_xyz(200.0, 168.0, 0.0)));
+        app.world_mut().spawn((
+            HudRescueIndicator,
+            Transform::default(),
+            Visibility::Hidden,
+            children![(HudRescuePointer, Transform::default())],
+        ));
+        let captive = captive(&mut app, at);
+        (app, captive)
+    }
+
+    fn captive(app: &mut App, at: Vec2) -> Entity {
+        let rescue = Rescue {
+            freed: false,
+            vel_y: 0.0,
+            state: 0,
+            frame: 0,
+            frame_counter: 0.0,
+            timer: 0.0,
+            done: false,
+        };
+        let place = Transform::from_xyz(at.x, at.y + SPRITE_OFFSET_Y, 0.0);
+        app.world_mut().spawn((rescue, place)).id()
+    }
+
+    /// Where the arrow is, if there is one.
+    fn arrow(app: &mut App) -> Option<Vec2> {
+        app.update();
+        let world = app.world_mut();
+        let mut arrows =
+            world.query_filtered::<(&Transform, &Visibility), With<HudRescueIndicator>>();
+        let (place, vis) = arrows.single(world).unwrap();
+        (*vis != Visibility::Hidden).then_some(place.translation.truncate())
+    }
+
+    #[test]
+    fn the_arrow_shows_the_way_to_a_captive() {
+        // Far to the right and a little above.
+        let (mut app, _) = arrow_app(Vec2::new(1200.0, 268.0));
+        let at = arrow(&mut app).unwrap();
+        assert!((at.x - 221.1).abs() < 0.2, "at the right edge: {at}");
+        assert!((at.y - 22.1).abs() < 0.2, "on the line to him: {at}");
+        let world = app.world_mut();
+        let mut pointers = world.query_filtered::<&Transform, With<HudRescuePointer>>();
+        let turn = pointers
+            .single(world)
             .unwrap()
-            .translation
-            .x = 640.0;
-        app.update();
-        let vis = app
-            .world_mut()
-            .query_filtered::<&Visibility, With<HudRescueIndicator>>()
-            .single(app.world())
-            .unwrap();
-        assert_eq!(*vis, Visibility::Hidden);
+            .rotation
+            .to_euler(EulerRot::XYZ)
+            .2;
+        assert!((turn.to_degrees() - (5.7 - 45.0)).abs() < 0.2, "{turn}");
+        // Steeply above.
+        let (mut app, _) = arrow_app(Vec2::new(210.0, 900.0));
+        let at = arrow(&mut app).unwrap();
+        assert!((at.y - 124.1).abs() < 0.2, "at the top edge: {at}");
+    }
 
-        // Move camera past cage (cage now off-screen to the left) -> flips to left edge.
-        app.world_mut()
-            .get_mut::<Transform>(cam_e)
-            .unwrap()
-            .translation
-            .x = 1000.0;
-        app.update();
-        let (tf, vis) = app
-            .world_mut()
-            .query_filtered::<(&Transform, &Visibility), With<HudRescueIndicator>>()
-            .single(app.world())
-            .unwrap();
-        assert_eq!(*vis, Visibility::Inherited);
-        assert!(tf.translation.x < -180.0, "pinned to left edge");
+    #[test]
+    fn the_arrow_is_for_the_last_life_and_for_slow_players() {
+        let at = Vec2::new(1200.0, 268.0);
+        let (mut app, _) = arrow_app(at);
+        app.insert_resource(PlayerLives(2));
+        assert_eq!(arrow(&mut app), None);
+        let (mut app, _) = arrow_app(at);
+        app.world_mut().resource_mut::<MissionStats>().elapsed = 29.0;
+        assert_eq!(arrow(&mut app), None);
+        // `IsItSortOfVisible`: up to 28 units outside of the screen.
+        let (mut app, _) = arrow_app(Vec2::new(200.0 + 227.0 + 25.0, 168.0));
+        assert_eq!(arrow(&mut app), None);
+    }
 
-        // A boss fight shows more of the level: the cage 360 units away is in view.
-        let mut cam = app.world_mut().get_mut::<Transform>(cam_e).unwrap();
-        cam.scale = Vec3::new(2.0, 2.0, 1.0);
-        app.update();
-        let vis = app
-            .world_mut()
-            .query_filtered::<&Visibility, With<HudRescueIndicator>>()
-            .single(app.world())
-            .unwrap();
-        assert_eq!(*vis, Visibility::Hidden);
-        let mut cam = app.world_mut().get_mut::<Transform>(cam_e).unwrap();
-        cam.scale = Vec3::ONE;
-        app.update();
+    #[test]
+    fn the_arrow_hesitates_before_the_next_captive() {
+        let (mut app, first) = arrow_app(Vec2::new(1200.0, 168.0));
+        captive(&mut app, Vec2::new(-1200.0, 168.0));
+        assert!(arrow(&mut app).unwrap().x > 0.0);
+        assert!(arrow(&mut app).unwrap().x > 0.0);
+        app.world_mut().get_mut::<Rescue>(first).unwrap().state = 1;
+        assert_eq!(arrow(&mut app), None);
+        for _ in 0..6 {
+            app.update();
+        }
+        assert!(arrow(&mut app).unwrap().x < 0.0);
+    }
 
-        // Break the cage -> hides permanently.
-        app.world_mut().get_mut::<Cage>(cage_e).unwrap().broken = true;
-        app.update();
-        let vis = app
-            .world_mut()
-            .query_filtered::<&Visibility, With<HudRescueIndicator>>()
-            .single(app.world())
-            .unwrap();
-        assert_eq!(*vis, Visibility::Hidden);
+    /// `PlayerHUD.FlashAvatarCoroutine`.
+    #[test]
+    fn the_avatar_flashes_with_the_bubble() {
+        let mut app = App::new();
+        app.insert_resource(HudSprites::load(
+            &local_assets_dir(),
+            &mut Assets::<Image>::default(),
+            &crate::assets::bro_defs::BROS[0],
+        ));
+        app.add_systems(Update, update_hud_avatar);
+        let bubble = app.world_mut().spawn(PlayerBubble::default()).id();
+        let avatar = app.world_mut().spawn((Sprite::default(), HudAvatar)).id();
+        let mut colour = |flash: f32| {
+            app.world_mut()
+                .get_mut::<PlayerBubble>(bubble)
+                .unwrap()
+                .flash = flash;
+            app.update();
+            app.world()
+                .get::<Sprite>(avatar)
+                .unwrap()
+                .color
+                .to_srgba()
+                .red
+        };
+        assert_eq!(colour(1.0), 0.66);
+        assert_eq!(colour(0.95), 1.0);
+        assert_eq!(colour(0.92), 1.4);
+        assert_eq!(colour(0.0), 1.0);
     }
 
     #[test]

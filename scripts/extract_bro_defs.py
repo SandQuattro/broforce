@@ -708,30 +708,6 @@ def main() -> None:
     lines.append("}")
     lines.append("")
 
-    # Announcer.PlayGo clips: SoundHolderAnnouncer.go array.
-    go_clips = ["go", "lets go", "lets go 2", "go go go", "go go go 2"]
-    found_audio = {}
-    for obj in E.R.env.objects:
-        if obj.type.name != "AudioClip":
-            continue
-        try:
-            d = obj.read()
-            nm = str(getattr(d, "m_Name", ""))
-        except Exception:
-            continue
-        if nm in go_clips and nm not in found_audio:
-            samples = d.samples
-            if samples:
-                found_audio[nm] = next(iter(samples.values()))
-    for i, nm in enumerate(go_clips):
-        wav = found_audio.get(nm)
-        if wav is None:
-            print("WARNING missing announcer clip", nm)
-            continue
-        out_audio = OUT / "audio" / f"announcer_go_{i}.wav"
-        out_audio.parent.mkdir(parents=True, exist_ok=True)
-        out_audio.write_bytes(wav)
-
     # Fonts for cutscene title/subtitle textures.
     cur_font = None
     cur_title_font = None
