@@ -558,8 +558,10 @@ impl MenuGameRefs<'_> {
             *unlocks = BroUnlocks::default();
         }
         if let Some(progress) = self.progress.as_deref_mut() {
-            progress.completed_missions.clear();
-            progress.dirty = true;
+            *progress = CampaignProgress {
+                dirty: true,
+                ..default()
+            };
         }
         if let Some(seen) = self.seen_intros.as_deref_mut() {
             *seen = SeenIntros::default();
@@ -1130,6 +1132,10 @@ mod tests {
         app.insert_resource(BroUnlocks::from_save(9, vec![0, 3, 5], vec![7], 3));
         app.insert_resource(CampaignProgress {
             completed_missions: vec![0, 1],
+            truck: crate::save::TruckBlood {
+                amount: 2,
+                last_mission: Some(1),
+            },
             dirty: false,
         });
         app.insert_resource(SeenIntros([true; 48]));

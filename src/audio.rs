@@ -144,6 +144,7 @@ pub enum Sfx {
     SawGrind,
     SawBreak,
     TruckStop,
+    HeroTruckStop,
     DoorOpen,
     DoorClose,
     DoorBreak,
@@ -488,6 +489,7 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::SawGrind => bro_audio::WORLD_SAW_GRIND,
         Sfx::SawBreak => bro_audio::WORLD_SAW_BREAK,
         Sfx::TruckStop => bro_audio::WORLD_TRUCK_STOP,
+        Sfx::HeroTruckStop => bro_audio::WORLD_HERO_TRUCK_STOP,
         Sfx::DoorOpen => bro_audio::WORLD_DOOR_OPEN,
         Sfx::DoorClose => bro_audio::WORLD_DOOR_CLOSE,
         Sfx::DoorBreak => bro_audio::WORLD_DOOR_BREAK,
@@ -626,7 +628,7 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::SatanDizzy
         | Sfx::SatanStomp
         | Sfx::BroFlex => 0.5,
-        Sfx::SatanLand | Sfx::FireSatanLand => 0.6,
+        Sfx::SatanLand | Sfx::FireSatanLand | Sfx::HeroTruckStop => 0.6,
         Sfx::SatanArm => 0.7,
         Sfx::SatanGreet | Sfx::FireSatanGreet => 0.75,
         Sfx::FireSatanLaugh | Sfx::BassDrop => 0.9,

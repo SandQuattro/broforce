@@ -34,6 +34,7 @@ mod gore;
 mod hanging;
 mod hell_air;
 mod hell_brute;
+mod hero_truck;
 mod knife;
 mod lost_soul;
 mod maggots;

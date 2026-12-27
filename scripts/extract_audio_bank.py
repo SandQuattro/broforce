@@ -538,6 +538,9 @@ EXTRA_BANKS: dict[str, list[str]] = {
         "WhipCrackOnly6_Bigger",
     ],
     "SIG_WHIP_GRAPPLE": ["BF_IB_Whip_Grapple_stretch"],
+    # `HeroTransport`: its `AudioSource` and `stopSound`.
+    "WORLD_HERO_TRUCK": ["Truck_Durango_StartLoop3_Short"],
+    "WORLD_HERO_TRUCK_STOP": ["DumpTruck_DumpStop"],
 }
 
 ANNOUNCER_EVENT_FIELDS: dict[str, str] = {

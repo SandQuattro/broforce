@@ -40,6 +40,7 @@ mod health_bar;
 mod heat_haze;
 mod hell_air;
 mod hell_brute;
+mod hero_truck;
 mod hud;
 mod idle;
 mod input;
@@ -141,6 +142,7 @@ use health_bar::update_health_bar;
 use heat_haze::{HeatHazePlugin, update_heat_haze};
 use hell_air::{break_torches, drift_motes, run_emitters, sway_lanterns};
 use hell_brute::raise_flames;
+use hero_truck::drive_hero_truck;
 use hud::{
     spawn_hud, update_hud_avatar, update_hud_pips, update_hud_rescue_indicator, update_letterbox,
 };
@@ -277,7 +279,7 @@ fn main() {
                         update_cutscene.run_if(no_boss_card),
                         (hold_players_still, walk_hero).chain(),
                         apply_bro_switch,
-                        update_intro,
+                        (drive_hero_truck, update_intro).chain(),
                         update_heli_and_portal_intro,
                         tick_mission_stats,
                         arm_villagers,
@@ -740,6 +742,7 @@ fn setup(
         .as_ref()
         .map(|s| CampaignProgress {
             completed_missions: s.completed_missions.clone(),
+            truck: s.truck,
             dirty: false,
         })
         .unwrap_or_default();

@@ -1,12 +1,7 @@
-//! Level-start `HeroTransport` truck intro and bro release.
+//! Level-start transports of the hero and the release from them.
 //!
-//! Original `HeroTransport.Update` (tracked from `Assembly-CSharp.dll`):
-//! - `SetStartPosition(target)` places the truck at `target.x - 24`; Level1a
-//!   target is `(80, 168)`, so it starts at `(56, 168)`.
-//! - While `enteringLevel`: every 0.0667 s it advances `PlayFrame(frame)`
-//!   (even/odd texture halves), eases `xI` toward 130 and moves `x += xI*t`.
-//! - When `x > destinationX`: snaps to `80`, stops entering, plays frame 0.
-//! - Next update `ReleaseBros` drops the hero out: `(x + 16 + i*8, y + 24)` if
+//! The truck itself is in `hero_truck.rs`. When it has stopped:
+//! - `ReleaseBros` drops the hero out: `(x + 16 + i*8, y + 24)` if
 //!   `y >= 0` else y=64, `xI = 60`, `yI = 360 + Random.value * 70`,
 //!   `actionState = Jumping`, then the hero is enabled.
 //! - The announcer then plays one of the `SoundHolderAnnouncer.go` clips
@@ -19,16 +14,13 @@ use bevy::prelude::*;
 use crate::assets::{L1TerrainSprites, local_assets_dir, read_rgba_file, rgba_to_image};
 use crate::audio::{Sfx, emit_sfx};
 use crate::extraction::{ExtractionSprites, Z_HELI};
+use crate::hero_truck::{HeroTruck, spawn_hero_truck, truck_platforms};
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{Action, Player, PlayerBubble, PlayerIntro, SPRITE_OFFSET_Y};
-use crate::terrain::{OneWayPlatform, OneWayPlatforms, TerrainGrid, Z_FOREGROUND_DOODADS};
+use crate::terrain::{OneWayPlatforms, TerrainGrid, Z_FOREGROUND_DOODADS};
 use crate::vfx::{DistortionWaves, VfxEvent, emit_vfx};
 
 const MAX_DT: f32 = 0.0334;
-/// `Truck` renders at Unity z 15, in front of trees (45) and bushes (43.5).
-/// Decor sprites add a per-sprite z step that grows with the level size, so the
-/// truck needs a wide gap above `Z_FOREGROUND_DOODADS`, not a fraction of a unit.
-const TRUCK_Z: f32 = Z_FOREGROUND_DOODADS + 8.0;
 const PORTAL_Z: f32 = Z_FOREGROUND_DOODADS + 1.2;
 const HELI_FRAME_W: f32 = 96.0;
 const HELI_FRAME_H: f32 = 64.0;
@@ -174,69 +166,6 @@ pub struct IntroSpeedLine {
     pub base_alpha: f32,
 }
 
-#[derive(Component)]
-pub struct IntroTruck {
-    pub x: f32,
-    pub y: f32,
-    pub x_vel: f32,
-    pub y_vel: f32,
-    pub destination_x: f32,
-    pub entering: bool,
-    pub frame_counter: f32,
-    pub frame: i32,
-    pub released: bool,
-    pub fx_spawned: bool,
-    pub even: Handle<Image>,
-    pub odd: Handle<Image>,
-}
-
-/// Exact `layer 15: Platform` `BoxCollider`s on the original `HeroTransport`
-/// (`Truck`) prefab relative to `(truck.x, truck.y)`:
-/// - Canopy / bed roof: local `(10, 31)`, collider center `(0, -8)` size `(50, 48)` -> `x in [-15, 35], top = +47`
-/// - Cab roof: local `(-27.5, 31)`, collider center `(0, -8)` size `(25, 42)` -> `x in [-40, -15], top = +44`
-/// - Rear tailgate: local `(34.3, 15.3)`, scale `(0.511, 0.300)`, collider center `(0, -8)` size `(50, 48)` -> `x in [21.525, 47.075], top = +20.1`
-pub fn truck_platforms(x: f32, y: f32) -> [OneWayPlatform; 3] {
-    [
-        OneWayPlatform {
-            min_x: x - 15.0,
-            max_x: x + 35.0,
-            top: y + 47.0,
-        },
-        OneWayPlatform {
-            min_x: x - 40.0,
-            max_x: x - 15.0,
-            top: y + 44.0,
-        },
-        OneWayPlatform {
-            min_x: x + 21.525,
-            max_x: x + 47.075,
-            top: y + 20.1,
-        },
-    ]
-}
-
-/// Probes ground height under the truck at the 5 original `HeroTransport.GetGroundHeight`
-/// sample offsets (`-32, -16, 0, +16, +32`), returning the highest solid tile top
-/// at or below `y + 6`.
-fn truck_ground_height(grid: &TerrainGrid, x: f32, y: f32) -> f32 {
-    let mut best = -200.0_f32;
-    let start_row = (((y + 6.0) + 8.0) / 16.0).floor() as i32;
-    let min_row = (start_row - 6).max(0);
-    for dx in [-32.0_f32, -16.0, 0.0, 16.0, 32.0] {
-        let col = ((x + dx + 8.0) / 16.0).floor() as i32;
-        for row in (min_row..=start_row).rev() {
-            if grid.is_solid(col, row) {
-                let top = row as f32 * 16.0 + 8.0;
-                if top <= y + 6.0 {
-                    best = best.max(top);
-                    break;
-                }
-            }
-        }
-    }
-    best
-}
-
 #[derive(Resource)]
 pub struct GoClips {
     pub clips: Vec<Handle<AudioSource>>,
@@ -255,6 +184,14 @@ impl GoClips {
         Self {
             clips,
             rng: seed | 1,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn silent() -> Self {
+        Self {
+            clips: vec![],
+            rng: 1,
         }
     }
 
@@ -278,12 +215,12 @@ pub fn spawn_intro_for_level(
     destination: Vec2,
 ) {
     match resolve_intro_mode(spawn_mode, grid, destination) {
-        IntroMode::Truck => spawn_intro(commands, art, go, destination),
+        IntroMode::Truck => spawn_truck_intro(commands, art, go, destination),
         IntroMode::Helicopter => {
             if let Some(ha) = heli_art {
                 spawn_heli_intro(commands, ha, go, destination);
             } else {
-                spawn_intro(commands, art, go, destination);
+                spawn_truck_intro(commands, art, go, destination);
             }
         }
         IntroMode::Portal => spawn_portal_intro(commands, images, go, destination),
@@ -304,6 +241,18 @@ pub fn spawn_intro_for_level(
             ));
         }
     }
+}
+
+fn spawn_truck_intro(
+    commands: &mut Commands,
+    art: &L1TerrainSprites,
+    go: GoClips,
+    destination: Vec2,
+) {
+    if let Some(truck) = &art.truck {
+        spawn_hero_truck(commands, truck.image.clone(), destination);
+    }
+    commands.insert_resource(go);
 }
 
 fn spawn_heli_intro(
@@ -482,65 +431,25 @@ fn spawn_portal_intro(
     commands.insert_resource(go);
 }
 
-/// Spawns the truck at `destination - (24, 0)` and installs the Go audio clips.
-/// `destination` comes dynamically from `LevelData::truck_start()` (`Map.FindStartLocation`).
-pub fn spawn_intro(
-    commands: &mut Commands,
-    art: &L1TerrainSprites,
-    go: GoClips,
-    destination: Vec2,
-) {
-    let (Some(even), Some(odd)) = (&art.truck, &art.truck_odd) else {
-        return;
-    };
-    let x = destination.x - 24.0;
-    let y = destination.y;
-    commands.spawn((
-        Sprite {
-            image: even.image.clone(),
-            custom_size: Some(even.size),
-            ..default()
-        },
-        Transform::from_xyz(x + even.center.x, y + even.center.y, TRUCK_Z),
-        IntroTruck {
-            x,
-            y,
-            x_vel: 0.0,
-            y_vel: 0.0,
-            destination_x: destination.x,
-            entering: true,
-            frame_counter: 0.0,
-            frame: 0,
-            released: false,
-            fx_spawned: false,
-            even: even.image.clone(),
-            odd: odd.image.clone(),
-        },
-    ));
-    commands.insert_resource(OneWayPlatforms(truck_platforms(x, y).to_vec()));
-    commands.insert_resource(go);
-}
-
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn update_intro(
     time: Res<Time>,
     mut commands: Commands,
     mut go: ResMut<GoClips>,
     mut images: Option<ResMut<Assets<Image>>>,
-    grid: Option<Res<TerrainGrid>>,
-    mut platforms: Option<ResMut<OneWayPlatforms>>,
+    platforms: Option<ResMut<OneWayPlatforms>>,
     cutscene: Option<Res<crate::cutscene::CutsceneState>>,
     cam_q: Query<Entity, With<ParallaxCamera>>,
     mut swipes: Query<
         (Entity, &mut IntroSwipe, &mut Transform),
-        (Without<IntroTruck>, Without<Player>),
+        (Without<HeroTruck>, Without<Player>),
     >,
     mut lines: Query<
         (Entity, &mut IntroSpeedLine, &mut Transform, &mut Sprite),
-        (Without<IntroTruck>, Without<IntroSwipe>, Without<Player>),
+        (Without<HeroTruck>, Without<IntroSwipe>, Without<Player>),
     >,
     mut set: ParamSet<(
-        Query<(&mut IntroTruck, &mut Sprite, &mut Transform)>,
+        Query<&mut HeroTruck>,
         Query<(
             &mut PlayerIntro,
             &mut Player,
@@ -579,63 +488,19 @@ pub fn update_intro(
         sp.color = Color::srgba(1.0, 1.0, 1.0, ln.base_alpha * fade);
     }
 
-    let mut release: Option<(f32, f32)> = None;
-    let mut spawn_fx = false;
+    let mut release = None;
+    let spawn_fx;
     {
         let mut truck_q = set.p0();
-        let Ok((mut truck, mut sprite, mut tf)) = truck_q.single_mut() else {
+        let Ok(mut truck) = truck_q.single_mut() else {
             return;
         };
-        if truck.entering && !truck.fx_spawned {
-            truck.fx_spawned = true;
-            spawn_fx = true;
+        if let Some(mut platforms) = platforms {
+            platforms.0 = truck_platforms(truck.feet).to_vec();
         }
-        if truck.entering {
-            truck.frame_counter += t;
-            while truck.frame_counter > 0.0667 {
-                truck.frame_counter -= 0.0667;
-                truck.frame += 1;
-                sprite.image = if truck.frame % 2 == 0 {
-                    truck.even.clone()
-                } else {
-                    truck.odd.clone()
-                };
-            }
-            let k = (t * 10.0).min(1.0);
-            truck.x_vel += (130.0 - truck.x_vel) * k;
-            truck.x += truck.x_vel * t;
-            if truck.x > truck.destination_x {
-                truck.x = truck.destination_x;
-                truck.entering = false;
-                truck.frame = 0;
-                sprite.image = truck.even.clone();
-            }
-        }
-        if !truck.entering
-            && let Some(g) = grid.as_deref()
-        {
-            let gh = truck_ground_height(g, truck.x, truck.y);
-            if truck.y > gh + 0.1 || truck.y_vel < 0.0 {
-                // `HeroTransport.RunFalling`: gravity 700 px/s^2.
-                truck.y_vel = (truck.y_vel - 700.0 * t).max(-520.0);
-                truck.y += truck.y_vel * t;
-                if truck.y <= gh {
-                    truck.y = gh;
-                    truck.y_vel = 0.0;
-                }
-            }
-        }
-        tf.translation.x = truck.x + 2.0;
-        tf.translation.y = truck.y + 31.0;
-        if let Some(plats) = platforms.as_deref_mut() {
-            plats.0.clear();
-            plats
-                .0
-                .extend_from_slice(&truck_platforms(truck.x, truck.y));
-        }
-        if !truck.entering && !truck.released {
-            truck.released = true;
-            release = Some((truck.x + 16.0, truck.y + 24.0));
+        spawn_fx = !std::mem::replace(&mut truck.fx_spawned, true);
+        if !truck.is_driving && !std::mem::replace(&mut truck.has_released, true) {
+            release = Some(truck.feet);
         }
     }
 
@@ -702,7 +567,7 @@ pub fn update_intro(
         });
     }
 
-    if let Some((rx, ry)) = release {
+    if let Some(truck) = release {
         let bump = go.unit() * 70.0;
         {
             let mut player_q = set.p1();
@@ -724,8 +589,13 @@ pub fn update_intro(
                     tf.translation.y = sy + SPRITE_OFFSET_Y;
                 } else {
                     player.vel = Vec2::new(60.0, 360.0 + bump);
-                    tf.translation.x = rx;
-                    tf.translation.y = ry + SPRITE_OFFSET_Y;
+                    // The truck may have fallen out of the level.
+                    let y = if truck.y < 0.0 { 64.0 } else { truck.y + 24.0 };
+                    tf.translation.x = truck.x + 16.0;
+                    tf.translation.y = y + SPRITE_OFFSET_Y;
+                }
+                if truck.y >= 0.0 {
+                    player.spawn = truck + Vec2::new(32.0, 16.0);
                 }
                 player.grounded = false;
                 player.ducking = false;
@@ -1128,111 +998,8 @@ pub fn update_heli_and_portal_intro(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::hero_truck::Z_HERO_TRUCK;
     use crate::player::{Player, PlayerIntro};
-
-    #[test]
-    fn truck_drives_in_and_releases_hero_from_truck() {
-        use std::time::Duration;
-        let mut app = App::new();
-        app.insert_resource(Time::<()>::default());
-        app.insert_resource(GoClips {
-            clips: vec![],
-            rng: 1,
-        });
-        app.add_systems(
-            Update,
-            (
-                |mut time: ResMut<Time>| {
-                    time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
-                },
-                update_intro,
-            )
-                .chain(),
-        );
-        let truck = app
-            .world_mut()
-            .spawn((
-                Sprite::default(),
-                Transform::default(),
-                IntroTruck {
-                    x: TARGET_X - 24.0,
-                    y: START_Y,
-                    x_vel: 0.0,
-                    y_vel: 0.0,
-                    destination_x: TARGET_X,
-                    entering: true,
-                    frame_counter: 0.0,
-                    frame: 0,
-                    released: false,
-                    fx_spawned: true,
-                    even: Handle::default(),
-                    odd: Handle::default(),
-                },
-            ))
-            .id();
-        let spawn = Vec2::new(144.0, 176.0);
-        let player = app
-            .world_mut()
-            .spawn((
-                Sprite::default(),
-                Transform::from_xyz(spawn.x, spawn.y + SPRITE_OFFSET_Y, 0.0),
-                Visibility::Hidden,
-                PlayerIntro { pending: true },
-                Player {
-                    spawn,
-                    vel: Vec2::ZERO,
-                    facing: 1.0,
-                    grounded: false,
-                    ducking: false,
-                    on_ladder: false,
-                    wall_dir: 0,
-                    action: Action::Idle,
-                    frame: 0,
-                    frame_counter: 0.0,
-                    frame_rate: 0.0667,
-                    coyote: 0.0,
-                    jump_buffer: 0.0,
-                    jump_hold: 0.0,
-                    fire_counter: 0.0,
-                    was_fire: false,
-                    gun_frame: 0,
-                    gun_counter: 0.0,
-                    knife_hand: 0,
-                    last_knife_stab_y: 0.0,
-                    special_ammo: 6,
-                    using_special: false,
-                    special_thrown: false,
-                },
-            ))
-            .id();
-        let mut released_at = None;
-        for frame in 0..90 {
-            app.update();
-            let p = app.world().entity(player).get::<Player>().unwrap();
-            if p.action == Action::Air {
-                released_at = Some(frame);
-                break;
-            }
-        }
-        let frame = released_at.expect("hero released from truck");
-        assert!(frame > 5 && frame < 40, "release frame={frame}");
-        let intro = app.world().entity(truck).get::<IntroTruck>().unwrap();
-        assert!(!intro.entering);
-        assert!(intro.released);
-        assert!((intro.x - TARGET_X).abs() < 0.01);
-        let p = app.world().entity(player).get::<Player>().unwrap();
-        assert!(!p.grounded);
-        assert_eq!(p.action, Action::Air);
-        assert!((p.vel.x - 60.0).abs() < 0.01);
-        assert!((360.0..=430.0).contains(&p.vel.y));
-        assert_eq!(
-            *app.world().entity(player).get::<Visibility>().unwrap(),
-            Visibility::Inherited
-        );
-        let tf = app.world().entity(player).get::<Transform>().unwrap();
-        assert!((tf.translation.x - (TARGET_X + 16.0)).abs() < 0.01);
-        assert!((tf.translation.y - (START_Y + 24.0 + SPRITE_OFFSET_Y)).abs() < 0.01);
-    }
 
     #[test]
     fn hero_can_stand_on_truck_tailgate_and_roof_and_drop_through() {
@@ -1267,7 +1034,9 @@ mod tests {
             indicator: Handle::default(),
             grenade: Handle::default(),
         });
-        app.insert_resource(OneWayPlatforms(truck_platforms(TARGET_X, START_Y).to_vec()));
+        app.insert_resource(OneWayPlatforms(
+            truck_platforms(Vec2::new(TARGET_X, START_Y)).to_vec(),
+        ));
         app.add_systems(
             Update,
             (
@@ -1666,7 +1435,7 @@ mod tests {
                 .map(|tf| tf.translation.z)
                 .filter(|z| (Z_FOREGROUND_DOODADS - 1.0..Z_TERRAIN).contains(z))
                 .fold(f32::MIN, f32::max);
-            for (name, z) in [("truck", TRUCK_Z), ("portal", PORTAL_Z)] {
+            for (name, z) in [("truck", Z_HERO_TRUCK), ("portal", PORTAL_Z)] {
                 assert!(
                     front_decor_z < z,
                     "{}: decor at z {front_decor_z} covers the {name} at z {z}",

@@ -455,11 +455,10 @@ impl LevelData {
                 .any(|row| row.iter().any(|&v| matches!(v, 14 | 26 | 36 | 37 | 42)))
     }
 
-    /// Exact `Map.FindStartLocation` for `HeroTransport`: `x = 80` (col 5),
-    /// scanning downward from the top until an air cell sits directly above a
-    /// solid terrain block (`top = row * 16 + 8`). If column 5 is open chasm
-    /// (e.g. `WM_Hell` `Swamp Zip`, whose plateau starts at col 19), scans
-    /// rightward for the first flat solid ledge.
+    /// `Map.FindStartLocation`: the truck stops at `x = 80` at the height of the
+    /// first column: the top of its highest block with air above it. A level
+    /// without ground there (e.g. `WM_Hell` `Swamp Zip`, whose plateau starts at
+    /// column 19) starts at its first flat ledge.
     pub fn truck_start(&self) -> Vec2 {
         let surface_at = |col: usize| -> Option<usize> {
             let mut saw_air = false;
@@ -474,6 +473,9 @@ impl LevelData {
             }
             None
         };
+        if let Some(row) = surface_at(0) {
+            return Vec2::new(80.0, row as f32 * TILE + TILE * 0.5);
+        }
         let col = 5.min(self.width.saturating_sub(1));
         if let Some(row) = surface_at(col) {
             return Vec2::new(80.0, row as f32 * TILE + TILE * 0.5);
