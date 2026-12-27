@@ -8,7 +8,7 @@ use crate::glow::Glow;
 use crate::grade::{Grade, Lut};
 use crate::hanging::chance;
 use crate::layers::WorldCamera;
-use crate::level::{BiomeTheme, LevelData, LevelMeta, TriggerActionDef};
+use crate::level::{BiomeTheme, Doodad, LevelData, LevelMeta, TriggerActionDef};
 use crate::parallax::ParallaxCamera;
 use crate::vfx::VfxEvent;
 
@@ -62,24 +62,24 @@ impl Sky {
 
     /// The other skies that the events of a level bring.
     pub fn later(level: &LevelData) -> Vec<Self> {
-        let first = Self::at_start(level.biome_theme(), level.meta.weather);
+        let theme = level.biome_theme();
+        let first = Self::at_start(theme, level.meta.weather);
+        let actions = level.triggers.iter().flat_map(|t| &t.actions);
+        let events = actions.filter_map(|action| match *action {
+            TriggerActionDef::Weather { weather, .. } => Self::from_raw(weather),
+            _ => None,
+        });
+        let has = |satan: fn(&Doodad) -> bool| level.doodads.iter().any(satan);
+        // `FinishStage2Transformation` of Satan.
+        let fire = has(|d| (d.dtype, d.variation) == (73, 0)).then_some(Self::Burning);
+        // `HeroLevelExitPortal.Start`, at the checkpoint of an ordinary Satan.
+        let portal = theme == BiomeTheme::Hell && has(|d| d.dtype == 4);
+        let night = portal.then_some(Self::Night);
         let mut skies = vec![];
-        for action in level.triggers.iter().flat_map(|t| &t.actions) {
-            if let TriggerActionDef::Weather { weather, .. } = *action
-                && let Some(sky) = Self::from_raw(weather)
-                && first != Some(sky)
-                && !skies.contains(&sky)
-            {
+        for sky in events.chain(fire).chain(night) {
+            if first != Some(sky) && !skies.contains(&sky) {
                 skies.push(sky);
             }
-        }
-        // `FinishStage2Transformation` of Satan.
-        let has_satan = level
-            .doodads
-            .iter()
-            .any(|d| (d.dtype, d.variation) == (73, 0));
-        if has_satan && first != Some(Self::Burning) && !skies.contains(&Self::Burning) {
-            skies.push(Self::Burning);
         }
         skies
     }
@@ -536,14 +536,20 @@ mod tests {
         }
     }
 
-    /// The second form of Satan sets the sky on fire.
+    /// The second form of Satan sets the sky on fire, and the exit portal of Hell
+    /// brings the night.
     #[test]
-    fn the_sky_of_satans_level_can_burn() {
+    fn a_level_knows_the_skies_that_its_satan_and_its_portal_bring() {
         let missions = crate::level::CAMPAIGN_MISSIONS;
-        let place = missions.iter().position(|m| m.id == "level_beefysatan");
         let root = crate::assets::local_assets_dir();
-        let level = crate::level::load_mission_level(&root, place.unwrap());
-        assert!(Sky::later(&level).contains(&Sky::Burning));
+        for (id, sky) in [
+            ("level_beefysatan", Sky::Burning),
+            ("level_hell_portal", Sky::Night),
+        ] {
+            let place = missions.iter().position(|m| m.id == id);
+            let level = crate::level::load_mission_level(&root, place.unwrap());
+            assert!(Sky::later(&level).contains(&sky), "{id}");
+        }
     }
 
     #[test]

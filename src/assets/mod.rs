@@ -734,11 +734,12 @@ mod tests {
             panic!("{:?}", sky.later);
         };
         assert!(is(&images, night, "weather/hell/night/sky_0.rgba"));
-        // An ordinary sky.
+        // An ordinary sky until its portal opens.
         let (bg, images) = load("level_hell_portal");
         let sky = bg.sky.unwrap();
         assert!(is(&images, &sky.image, "biomes/hell/bg/sky_0.rgba"));
-        assert!(sky.later.is_empty());
+        assert_eq!(sky.later[0].0, Sky::Night);
+        assert!(load("level_city1").0.sky.unwrap().later.is_empty());
         // The jungle has its own files.
         let (bg, images) = load("level_sandworm");
         let sky = bg.sky.unwrap();

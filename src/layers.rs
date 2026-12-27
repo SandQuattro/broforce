@@ -15,7 +15,7 @@ use crate::parallax::Z_BUSHES_BG;
 /// Everything below `Z_BUSHES_BG` and its neighbours is behind the world.
 const Z_WORLD: f32 = Z_BUSHES_BG - 5.0;
 /// The bullets, puffs, and flames.
-const Z_FRONT: f32 = -85.5;
+pub const Z_FRONT: f32 = -85.5;
 /// The interface and all that covers the picture lie from here on.
 pub const Z_OVERLAY: f32 = 500.0;
 

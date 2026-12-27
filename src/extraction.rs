@@ -162,6 +162,7 @@ pub struct ExtractionState {
     shield: f32,
     /// The camera looks at the end of a miniboss.
     pub wreck: Option<Vec2>,
+    in_portal: bool,
 }
 
 impl ExtractionState {
@@ -211,9 +212,21 @@ impl ExtractionState {
         self.heli_spawned = false;
     }
 
-    /// The hero hangs on the ladder.
+    /// `SuckIntoPortal` and `LevelFinish`.
+    pub fn leave_through_portal(&mut self) {
+        self.phase = ExtractionPhase::Won;
+        self.timer = 0.0;
+        self.in_portal = true;
+        self.protect(f32::INFINITY);
+    }
+
+    pub fn is_in_portal(&self) -> bool {
+        self.in_portal
+    }
+
+    /// The hero hangs on the ladder or spins in the portal.
     pub fn is_boarded(&self) -> bool {
-        self.phase == ExtractionPhase::Leaving
+        self.phase == ExtractionPhase::Leaving || self.in_portal
     }
 
     pub fn heli_active(&self) -> bool {

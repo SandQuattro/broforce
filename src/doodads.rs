@@ -31,6 +31,7 @@ use crate::dogs::{CorpseEater, Feast, Growing};
 use crate::doors::{HALF_WIDTH, door_on_way};
 use crate::drill_carrier::ground_below;
 use crate::eggs;
+use crate::exit_portal::spawn_exit_portal;
 use crate::extraction::ExtractionState;
 use crate::face_hugger::{Dangling, Leap, cling};
 use crate::gore;
@@ -1153,6 +1154,8 @@ pub struct MookExtra {
     /// How long he runs on without his head (`decapitationCounter`).
     pub headless: Option<f32>,
     pub acid: Option<Acid>,
+    /// `xIBlast`: the wind of the exit portal takes him along.
+    pub blast_x: f32,
 }
 
 impl MookExtra {
@@ -2040,6 +2043,7 @@ fn is_at_checkpoint(cell: Vec2, feet: Vec2, speed: f32) -> bool {
 /// `CheckPoint` and `SuperCheckpoint`.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_checkpoints(
+    mut commands: Commands,
     time: Res<Time>,
     grid: Option<Res<TerrainGrid>>,
     cutscene: Option<Res<CutsceneState>>,
@@ -2120,7 +2124,9 @@ pub fn update_checkpoints(
         };
         emit_sfx(&mut sfx, sound);
         emit_sfx(&mut sfx, Sfx::Cheer);
-        if cp.is_final
+        if cp.is_final && grid.as_deref().is_some_and(|grid| grid.is_hell) {
+            spawn_exit_portal(&mut commands, cp.cell);
+        } else if cp.is_final
             && let Some(ext) = extraction.as_deref_mut()
         {
             ext.call(cp.cell, world_size);
@@ -4269,6 +4275,10 @@ pub fn update_mooks(
                 stride(mook.vel.x, dir, speed, dt)
             };
             let mut delta = mook.vel * dt;
+            if let Some(ex) = extra.as_deref_mut() {
+                ex.blast_x *= (1.0 - 4.0 * dt).max(0.0);
+                delta.x += ex.blast_x * dt;
+            }
             let mut held = false;
             if let Some(half_width) = kind.half_width().filter(|_| delta.x != 0.0) {
                 // `ConstrainToWalls`: the rays at `waistHeight` and below the head.
@@ -5263,7 +5273,8 @@ pub fn update_thrown_mooks(
         let offset_y = ex.kind.frame_dims().2;
         let from = feet_of(&tf, offset_y);
         mook.vel.y = (mook.vel.y - MOOK_GRAVITY * dt).max(MOOK_MAX_FALL);
-        let vel = mook.vel;
+        ex.blast_x *= (1.0 - 4.0 * dt).max(0.0);
+        let vel = mook.vel + Vec2::new(ex.blast_x, 0.0);
         let (feet, hit_x, hit_y) = move_and_collide(&grid, from, ex.kind.half(), vel * dt);
         tf.translation.x = feet.x;
         tf.translation.y = feet.y + offset_y;

@@ -422,7 +422,7 @@ pub struct FieldArt {
 
 /// `extract_biome_assets.extract_force_field`: the numbers of the vertices and
 /// the indices, 9 numbers a vertex, and the indices.
-fn read_mesh(bytes: &[u8]) -> Option<Mesh> {
+pub fn read_mesh(bytes: &[u8]) -> Option<Mesh> {
     let words = bytes.as_chunks::<4>().0;
     let (head, body) = words.split_at_checked(2)?;
     let [vertices, indices] = [head[0], head[1]].map(|n| u32::from_le_bytes(n) as usize);
@@ -447,6 +447,17 @@ fn read_mesh(bytes: &[u8]) -> Option<Mesh> {
     Some(mesh)
 }
 
+/// A texture that repeats, with the numbers of the file as they are.
+pub fn raw_tiles(mut image: Image) -> Image {
+    image.texture_descriptor.format = TextureFormat::Rgba8Unorm;
+    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::Repeat,
+        address_mode_v: ImageAddressMode::Repeat,
+        ..ImageSamplerDescriptor::linear()
+    });
+    image
+}
+
 fn load_field(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -458,22 +469,11 @@ fn load_field(
         let (w, h, pixels) = read_rgba_file(&root.join(format!("{name}.rgba")))?;
         Ok::<_, String>(rgba_to_image(w, h, pixels, true))
     };
-    let raw = |image: Image| {
-        let mut image = image;
-        // The numbers of the file as they are.
-        image.texture_descriptor.format = TextureFormat::Rgba8Unorm;
-        image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-            address_mode_u: ImageAddressMode::Repeat,
-            address_mode_v: ImageAddressMode::Repeat,
-            ..ImageSamplerDescriptor::linear()
-        });
-        image
-    };
     let read = || -> Result<_, String> {
         let bytes = std::fs::read(root.join("force_field.mesh")).map_err(|e| e.to_string())?;
         let mesh = read_mesh(&bytes).ok_or("force_field.mesh is broken")?;
         let maps = ["field_pattern", "heat_noise", "field_mask", "field_fresnel"];
-        let maps = maps.map(|name| load(name).map(raw));
+        let maps = maps.map(|name| load(name).map(raw_tiles));
         Ok((mesh, maps, load("field_glow")?, load("field_lightning")?))
     };
     let (mesh, maps, glow, lightning) = match read() {

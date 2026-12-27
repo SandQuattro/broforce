@@ -30,6 +30,7 @@ mod dogs;
 mod doors;
 mod drill_carrier;
 mod eggs;
+mod exit_portal;
 mod explosive_shots;
 mod face_hugger;
 mod fireballs;
