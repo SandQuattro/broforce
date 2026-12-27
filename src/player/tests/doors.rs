@@ -360,6 +360,20 @@ fn the_hero_closes_the_door_when_he_goes_back() {
     assert!(!hero_is_dead(&mut app));
 }
 
+/// `SpriteSM.offset.z`: -12 of a closed door and 10 of an open one, from 5.
+#[test]
+fn a_closed_door_covers_the_hero_and_an_open_one_lies_behind_the_blocks() {
+    let mut app = house(100.0);
+    let depth = |app: &mut App| {
+        let mut q = app.world_mut().query_filtered::<&Transform, With<Door>>();
+        q.single(app.world()).unwrap().translation.z
+    };
+    assert!(depth(&mut app) > Z_PLAYER);
+    run_for(&mut app, 0.5, walk(1.0));
+    assert_eq!(look(&mut app), Look::Open(1.0));
+    assert!(depth(&mut app) < crate::terrain::Z_TERRAIN);
+}
+
 /// `BroBase.KickDoors`: open and broken at once.
 #[test]
 fn a_blow_kicks_the_door_in() {

@@ -9,17 +9,18 @@ use bevy::prelude::*;
 use crate::assets::L1TerrainSprites;
 use crate::assets::terrain_sets::{BloodStrip, EdgeBlood, TerrainSets};
 use crate::blood_pool::Blood;
+use crate::decor::layer;
 use crate::doodads::{EnemyClock, Mook, MookExtra, MookKind, feet_of};
 use crate::gore::RED;
 use crate::hanging::{cell_of, is_frozen};
 use crate::level::{BiomeTheme, LevelData};
 use crate::parallax::TILE;
 use crate::player::SPRITE_OFFSET_Y;
-use crate::terrain::{TerrainGrid, TerrainPiece, Z_BACKWALL, Z_TILE_OVERLAY};
+use crate::terrain::{TerrainGrid, TerrainPiece, Z_BACKWALL};
 use crate::vfx::{SLIME, VfxEvent, VfxSprites, emit_vfx, next_unit};
 
-/// Before every piece of the blocks, and behind the doodads.
-const Z_STAIN: f32 = Z_TILE_OVERLAY + 8.0;
+/// `BloodySpray` is before the units.
+const Z_STAIN: f32 = layer(-7.0);
 /// Just before the back wall.
 const Z_SPLAT: f32 = Z_BACKWALL + 5.0;
 const MAX_SPLATS: usize = 3000;

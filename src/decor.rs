@@ -147,11 +147,12 @@ fn prefab(d: &Doodad) -> Option<&'static DecorDef> {
     Some(fixed.unwrap_or_else(|| &list[d.variant_index(random)]))
 }
 
-/// The units of the original are at depth 5.
-pub fn layer(depth: f32) -> f32 {
+/// Where the depth of the original is here: the units are at 0, and the blocks
+/// between 6.8 and 10.
+pub const fn layer(depth: f32) -> f32 {
     match depth {
-        ..0.0 => Z_PLAYER + 3.0,
-        ..10.0 => Z_DOODAD - 1.0,
+        ..0.0 => Z_PLAYER + 1.0 - depth * 0.2,
+        ..10.0 => Z_DOODAD + 3.0 - depth * 0.4,
         _ => Z_FOREGROUND_DOODADS + 0.5 - depth * 0.02,
     }
 }

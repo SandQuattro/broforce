@@ -23,6 +23,7 @@ mod corpse_cages;
 mod crates;
 mod cross;
 mod decor;
+mod depth;
 mod dogs;
 mod doors;
 mod drill_carrier;

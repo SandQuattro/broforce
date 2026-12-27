@@ -4,8 +4,9 @@
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
+use crate::decor::layer;
 use crate::doodads::{
-    DoodadSprites, EnemyBullet, Mook, MookExtra, Z_DOODAD, batter_mook, feet_of, unit_in_reach,
+    DoodadSprites, EnemyBullet, Mook, MookExtra, batter_mook, feet_of, unit_in_reach,
 };
 use crate::enemies::EnemyRocket;
 use crate::flame_worm::enemy_step;
@@ -19,7 +20,9 @@ use crate::terrain::TerrainGrid;
 use crate::vfx::{VfxEvent, emit_vfx};
 use crate::villagers::Villager;
 
-pub const Z_DOOR: f32 = Z_DOODAD + 0.5;
+/// Before the units while it is closed, and behind the blocks after that.
+const Z_CLOSED: f32 = layer(-7.0);
+const Z_OPEN: f32 = layer(15.0);
 const SIZE: Vec2 = Vec2::new(16.0, 32.0);
 /// Its collider.
 const HALF: Vec2 = Vec2::new(3.0, 16.0);
@@ -89,7 +92,6 @@ pub fn hang_door(
     grid: &TerrainGrid,
     theme: BiomeTheme,
     doodad: &Doodad,
-    z: f32,
 ) {
     let (col, row) = (doodad.x, doodad.y);
     let is_room = |col: i32| ROOMS.contains(&grid.back_raw(col, row));
@@ -117,7 +119,7 @@ pub fn hang_door(
         image: sprites.doors[sheet].clone(),
         ..default()
     };
-    let tf = Transform::from_translation(door.middle.extend(z));
+    let tf = Transform::from_translation(door.middle.extend(Z_CLOSED));
     commands.spawn((door, sprite, tf));
 }
 
@@ -388,6 +390,8 @@ pub fn run_doors(
         sprite.rect = Some(Rect::from_corners(corner, corner + SIZE));
         sprite.flip_x = is_mirrored;
         tf.translation.x = door.middle.x + offset;
+        let z = if door.is_closed() { Z_CLOSED } else { Z_OPEN };
+        tf.translation.z = z + door.middle.x * 1e-5;
     }
     if grid.doors != closed {
         grid.doors = closed;
