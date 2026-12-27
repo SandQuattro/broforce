@@ -13,6 +13,7 @@ pub mod bro_audio;
 pub mod bro_defs;
 #[allow(dead_code)]
 pub mod bro_intros;
+pub mod decor_prefabs;
 pub mod gib_prefabs;
 pub mod hanging_prefabs;
 #[allow(dead_code)]
@@ -394,12 +395,7 @@ pub struct L1TerrainSprites {
     pub bridge_hanging: Option<L1Piece>,
     pub ladders: Vec<L1Piece>,
     pub trees: Vec<L1Piece>,
-    pub tree_bushes: Vec<L1Piece>,
-    pub outdoor_doodads: Vec<L1Piece>,
-    pub indoor_doodads: Vec<L1Piece>,
     pub crate_doodads: Vec<L1Piece>,
-    pub pure_evil_decor: Vec<L1Piece>,
-    pub scaffolding_background: Vec<L1Piece>,
     pub cage_broken: Option<L1Piece>,
     pub cage_hobro: Option<L1Piece>,
     pub flagpole: Option<L1Piece>,
@@ -459,17 +455,7 @@ impl L1TerrainSprites {
                 .iter()
                 .map(|&def| load_tree(root, def, images))
                 .collect(),
-            tree_bushes: load_list(root, level1_prefabs::TREE_BUSHES, images, false),
-            outdoor_doodads: load_list(root, level1_prefabs::OUTDOOR_DOODADS, images, false),
-            indoor_doodads: load_list(root, level1_prefabs::INDOOR_DOODADS, images, false),
             crate_doodads: load_list(root, level1_prefabs::CRATE_DOODADS, images, false),
-            pure_evil_decor: load_list(root, level1_prefabs::PURE_EVIL_DECOR, images, false),
-            scaffolding_background: load_list(
-                root,
-                level1_prefabs::SCAFFOLDING_BACKGROUND,
-                images,
-                false,
-            ),
             cage_broken: level1_prefabs::CAGE_BROKEN
                 .first()
                 .map(|&d| load_piece(root, d, images, false)),

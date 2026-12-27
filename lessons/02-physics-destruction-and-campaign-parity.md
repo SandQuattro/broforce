@@ -53,8 +53,10 @@ Original Broforce uses **three distinct mechanisms** depending on object type �
    - Grounded Mook corpses (`RunDeadGravity`) also unground when the floor beneath them breaks. A fall does them no harm: only damage tears them apart, when their health drops below `gibThreshold` (-10).
    - Ordinary earth that crumbles hurts nobody: `Block.Collapse` only throws particles. Only crates and the loose slabs of `FallingBlock` strike what is below them.
 3. **Terrain-attached decorative doodads (`Doodad.cs` + `DoodadScaffolding.cs`):**
-   - Surface props (`trees`, `bushes`, `skull stakes`, `crates`, `indoor props`, `doors`) attach downward up to `48 px` (3 tiles); `DoodadScaffolding` attaches to ground below, side walls, or stacked scaffolding beneath it.
-   - Losing all original supports — or taking a nearby explosion (for breakable props) — triggers `Doodad.Collapse()` permanently (recorded in `TerrainGrid.collapsed_doodads`) and emits wood/foliage debris gibs (`WoodDebris` / `FoliageDebris`) and `TileBreakWood` SFX.
+   - A `Doodad` hangs on the first solid block within `48 px` (3 tiles) below it, and `DoodadScaffolding` of two columns on one more. When a block goes, `Doodad.Collapse()` drops its `DoodadPiece`s, which shake, fall at `900 px/s²`, and burst on the ground. A bush has no pieces and just vanishes.
+   - Trees have no `Doodad` script: they stay where they are, whatever happens to the ground.
+   - Only prefabs with `isDamageable` take damage: bushes, pots, bottles, and the scaffolds in front. Skulls and the scaffolds behind do not. A shot damages every doodad it passes and flies on.
+   - `flipXRandom` is not random: `Doodad.flipCount` mirrors every second doodad of the level. For scaffolds it picks the next picture of the sheet instead.
 
 ## 5. Binary `Campaign` / `MapData` / `TriggerInfo` Extraction
 

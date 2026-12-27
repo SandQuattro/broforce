@@ -152,6 +152,13 @@ always arise not in the map data itself, but at the seam:
     drifts forward by tenths of a unit or more. The intro truck sat only 0.1-0.2
     in front of bushes and palms and ended up behind them. Check new layers
     against every campaign level, not against the base constants.
+22. **Compare sprites as data first, and pictures only afterwards.**
+    Every renderer of the running original has a texture, a cell of it, and a
+    place. A dump of those from both games finds each missing, shifted, or
+    mirrored sprite of a level, which nobody sees on a picture. Leave out what
+    is random: variants with `variation = -1`, clouds, and frames of loops.
+    Enable all blocks before a capture: `Map` switches off those outside the
+    camera.
 
 ## Checklist Before Adding or Editing Any Level Object
 

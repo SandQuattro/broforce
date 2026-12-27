@@ -15,6 +15,7 @@ use bevy::render::extract_component::ExtractComponent;
 use bevy::render::render_resource::ShaderType;
 use bevy::shader::ShaderRef;
 
+use crate::assets::decor_prefabs::Bits;
 use crate::assets::{read_rgba_file, rgba_to_image};
 use crate::cutscene::CutsceneState;
 use crate::flow::MissionFail;
@@ -71,6 +72,7 @@ pub struct VfxSprites {
     pub dirt_bit_2: Handle<Image>,
     pub dirt_bit_dot: Handle<Image>,
     pub grass_shrapnel: Handle<Image>,
+    pub bits: Handle<Image>,
     pub wood_shrapnel: Handle<Image>,
     pub metal_shrapnel: Handle<Image>,
     pub boulder_gibs: Handle<Image>,
@@ -194,6 +196,7 @@ impl VfxSprites {
             dirt_bit_dot: load_opt("vfx/dirt_bit_dot.rgba", images, &dirt_shrapnel),
             dirt_shrapnel,
             grass_shrapnel: load("vfx/grass_shrapnel.rgba", images),
+            bits: load("decor/bits.rgba", images),
             wood_shrapnel: load("vfx/wood_shrapnel.rgba", images),
             metal_shrapnel: load_opt("vfx/metal_shrapnel.rgba", images, &explosion_small),
             flame_wall_puffs: [
@@ -801,9 +804,13 @@ pub enum VfxEvent {
     Scrap {
         pos: Vec2,
     },
-    FoliageDebris {
+    /// What flies away from a broken decoration.
+    Bits {
+        bits: Bits,
         pos: Vec2,
-        big: bool,
+        spread: f32,
+        force: f32,
+        vel: Vec2,
     },
     TileChip {
         pos: Vec2,
@@ -985,6 +992,27 @@ pub struct PlumeTrail {
 pub struct RightAngleShrapnel {
     pub angle: f32,
     pub gravity: f32,
+}
+
+/// `Shrapnel.seeSawFalling` and `deathOnBounce`.
+#[derive(Component)]
+pub struct Leaf {
+    swing: f32,
+    pace: f32,
+}
+
+impl Leaf {
+    fn sway(&mut self, vel: &mut Vec2, dt: f32) {
+        const SWAY: f32 = 300.0;
+        *vel *= Vec2::ONE - Vec2::new(1.0, 2.0) * dt;
+        self.swing += self.pace * dt;
+        if vel.y < -8.0 {
+            vel.x += self.swing.sin() * SWAY * dt;
+        }
+        if vel.y < 7.0 {
+            vel.y -= (self.swing * 2.0).sin() * SWAY * dt;
+        }
+    }
 }
 
 pub(crate) fn next_unit(seed: &mut u32) -> f32 {
@@ -2755,43 +2783,65 @@ pub fn spawn_vfx(
                     }
                 }
             }
-            VfxEvent::FoliageDebris { pos, big } => {
-                let count = if big { 9 } else { 5 };
-                for i in 0..count {
-                    if active_debris >= MAX_DEBRIS {
-                        break;
-                    }
-                    active_debris += 1;
-                    let ang = std::f32::consts::PI * (0.10 + next_unit(&mut rng) * 0.80);
-                    let spd = 65.0 + next_unit(&mut rng) * 125.0;
-                    let life = 0.65 + next_unit(&mut rng) * 0.55;
-                    let is_wood = big && i < 3;
-                    let img = if is_wood {
-                        sprites.wood_shrapnel.clone()
-                    } else {
-                        sprites.grass_shrapnel.clone()
+            VfxEvent::Bits {
+                bits,
+                pos,
+                spread,
+                force,
+                vel,
+            } => {
+                for (i, bit) in bits.cells().iter().enumerate() {
+                    let count = match (bits, i) {
+                        (Bits::Leaf, 0) => 3,
+                        (Bits::Leaf, _) => 4,
+                        _ => 7,
                     };
-                    let y_off = if big {
-                        next_unit(&mut rng) * 24.0
-                    } else {
-                        next_unit(&mut rng) * 8.0
-                    };
-                    commands.spawn((
-                        Sprite {
-                            image: img,
-                            custom_size: Some(Vec2::new(8.0, 4.0)),
+                    for _ in 0..count {
+                        if active_debris >= MAX_DEBRIS {
+                            break;
+                        }
+                        active_debris += 1;
+                        let mut unit = || next_unit(&mut rng);
+                        // `Random.insideUnitSphere`.
+                        let aside = Vec3::new(unit(), unit(), unit()) * 2.0 - 1.0;
+                        let aside = aside.clamp_length_max(1.0).truncate();
+                        let vel = vel + aside * force;
+                        let life = (2.0 + unit()) * bit.life;
+                        let spin = (200.0 + unit() * 300.0) * bit.spin;
+                        let [left, top, w, h] = bit.rect;
+                        let sprite = Sprite {
+                            image: sprites.bits.clone(),
+                            rect: Some(Rect::new(left, top, left + w, top + h)),
+                            custom_size: Some(Vec2::new(w, h)),
                             ..default()
-                        },
-                        Transform::from_xyz(pos.x, pos.y + y_off, next_z(&mut seq, 1.3)),
-                        DebrisParticle {
-                            vel: Vec2::new(ang.cos() * spd, ang.sin() * spd + 25.0),
-                            spin: (next_unit(&mut rng) * 2.0 - 1.0) * 10.0,
+                        };
+                        let at = (pos + aside * spread).extend(next_z(&mut seq, 1.3));
+                        let is_leaf = bits == Bits::Leaf;
+                        let debris = DebrisParticle {
+                            vel,
+                            spin: -vel.x.signum() * spin.to_radians(),
                             life,
                             max_life: life,
-                            half: Vec2::new(2.5, 2.0),
-                            bounce: 0.25,
-                        },
-                    ));
+                            half: Vec2::splat(bit.half),
+                            bounce: if is_leaf { 0.0 } else { 0.4 },
+                        };
+                        let falls = RightAngleShrapnel {
+                            angle: 0.0,
+                            gravity: bit.gravity,
+                        };
+                        let mut piece = commands.spawn((
+                            sprite,
+                            Transform::from_translation(at),
+                            debris,
+                            falls,
+                        ));
+                        if is_leaf {
+                            piece.insert(Leaf {
+                                swing: unit() * 100.0,
+                                pace: 8.0 + unit() * 5.0,
+                            });
+                        }
+                    }
                 }
             }
             VfxEvent::TileChip { pos, wood, count } => {
@@ -3263,6 +3313,7 @@ pub fn update_vfx(
             &mut Transform,
             Option<&mut RightAngleShrapnel>,
             Option<&mut PlumeTrail>,
+            Option<&mut Leaf>,
         ),
         (Without<AnimatedVfx>, Without<BeamFade>),
     >,
@@ -3320,7 +3371,7 @@ pub fn update_vfx(
         ));
     }
 
-    for (entity, mut p, mut sprite, mut tf, mut shrapnel, mut plume) in &mut debris {
+    for (entity, mut p, mut sprite, mut tf, mut shrapnel, mut plume, leaf) in &mut debris {
         p.life -= dt;
         if p.life <= 0.0 {
             commands.entity(entity).try_despawn();
@@ -3331,9 +3382,17 @@ pub fn update_vfx(
             .map(|s| s.gravity)
             .unwrap_or(DEBRIS_GRAVITY);
         p.vel.y -= gravity * dt;
+        let is_leaf = leaf.is_some();
+        if let Some(mut leaf) = leaf {
+            leaf.sway(&mut p.vel, dt);
+        }
         let prev = tf.translation.truncate();
         let mut next = prev + p.vel * dt;
         if let Some(grid) = grid.as_deref() {
+            if is_leaf && collides_solid_centered(grid, next, p.half) {
+                commands.entity(entity).try_despawn();
+                continue;
+            }
             if collides_solid_centered(grid, Vec2::new(next.x, prev.y), p.half) {
                 p.vel.x = -p.vel.x * p.bounce;
                 next.x = prev.x;

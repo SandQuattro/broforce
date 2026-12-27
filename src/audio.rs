@@ -148,6 +148,12 @@ pub enum Sfx {
     DoorOpen,
     DoorClose,
     DoorBreak,
+    ScaffoldBreak,
+    BushHit,
+    BushDeath,
+    SkullBreak,
+    PotBreak,
+    BottleBreak,
     BikeHoot,
     CarLand,
     DrillStop,
@@ -492,7 +498,12 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::HeroTruckStop => bro_audio::WORLD_HERO_TRUCK_STOP,
         Sfx::DoorOpen => bro_audio::WORLD_DOOR_OPEN,
         Sfx::DoorClose => bro_audio::WORLD_DOOR_CLOSE,
-        Sfx::DoorBreak => bro_audio::WORLD_DOOR_BREAK,
+        Sfx::DoorBreak | Sfx::ScaffoldBreak => bro_audio::WORLD_DOOR_BREAK,
+        Sfx::BushHit => bro_audio::WORLD_BUSH_HIT,
+        Sfx::BushDeath => bro_audio::WORLD_BUSH_DEATH,
+        Sfx::SkullBreak => bro_audio::WORLD_SKULL_BREAK,
+        Sfx::PotBreak => bro_audio::WORLD_POT_BREAK,
+        Sfx::BottleBreak => bro_audio::WORLD_BOTTLE_BREAK,
         Sfx::BikeHoot => bro_audio::WORLD_BIKE_HOOT,
         Sfx::CarLand => bro_audio::WORLD_CAR_LAND,
         Sfx::DrillStop => bro_audio::WORLD_DRILL_STOP,
@@ -669,7 +680,11 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::SawBreak
         | Sfx::BalloonTear
         | Sfx::VillagerUsed
-        | Sfx::VillagerArmed => 0.4,
+        | Sfx::VillagerArmed
+        | Sfx::ScaffoldBreak
+        | Sfx::SkullBreak
+        | Sfx::PotBreak
+        | Sfx::BottleBreak => 0.4,
         Sfx::TurretBreak | Sfx::AmmoLaunch => 0.33,
         Sfx::TurretRise | Sfx::NeckSquirt | Sfx::DoorBreak => 0.45,
         Sfx::DogLeap | Sfx::DogHowl | Sfx::HellDogJump | Sfx::TruckStop => 0.5,
@@ -767,6 +782,7 @@ fn sfx_cooldown(sfx: Sfx) -> f32 {
     match sfx {
         Sfx::Rifle | Sfx::BroPrimary | Sfx::Flame => 0.03,
         Sfx::Jetpack | Sfx::LaserBeam => 0.14,
+        Sfx::BushHit | Sfx::BushDeath => 0.25,
         Sfx::MinigunWindup | Sfx::MinigunWinddown | Sfx::BrobocopCharge | Sfx::FocusBreath => 0.25,
         Sfx::TargetBeep | Sfx::MariachiJingle => 0.25,
         Sfx::TargetLock | Sfx::ChakramRicochet => 0.06,

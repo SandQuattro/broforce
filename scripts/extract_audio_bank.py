@@ -140,6 +140,15 @@ EXTRA_BANKS: dict[str, list[str]] = {
         "Smash_WoodBreak03",
         "Smash_WoodBreak04",
     ],
+    "WORLD_BUSH_HIT": ["Hit_Bush_Leaves3", "Hit_Bush_Leaves2", "Hit_Bush_Leaves1"],
+    "WORLD_BUSH_DEATH": [f"Hit_Leaves{i:02}" for i in range(1, 6)],
+    "WORLD_SKULL_BREAK": ["BoneBreak_Small01", "BoneBreak_Small02_short"],
+    "WORLD_POT_BREAK": [
+        "Pot_Break_SoundDogs_2",
+        "Pot_Break_SoundDogs3",
+        "PotBreak_SoundDogs1",
+    ],
+    "WORLD_BOTTLE_BREAK": ["GlassSmall4Short", "GlassSmall3Short", "GlassSmall2Short"],
     "WORLD_STONE_BREAK": [
         "BrounceStone3_Metal2_Short",
         "BrounceStone3_Metal2",

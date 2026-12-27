@@ -19,6 +19,7 @@ mod bosses;
 mod corpse_cages;
 mod cross;
 mod cutscene;
+mod decor;
 mod dogs;
 mod doodads;
 mod doors;
@@ -108,6 +109,7 @@ use bosses::{
 use corpse_cages::{strike_cages, update_cages};
 use cross::{fly_gulls, update_crosses};
 use cutscene::{CutsceneQueue, CutsceneState, SeenIntros, start_cutscene, update_cutscene};
+use decor::{crumble, drop_pieces, slide_impaled, strike_decor};
 use dogs::{feed_dogs, grow_dogs, lead_dogs, update_hell_dog_eggs};
 use doodads::{
     DoodadSprites, apply_explosions, apply_flash_stun, apply_freeze_pulse, apply_panic_pulses,
@@ -354,6 +356,7 @@ fn main() {
                             strike_soul_turrets,
                             strike_villagers,
                             strike_bulks(),
+                            (strike_decor, crumble, drop_pieces, slide_impaled).chain(),
                             break_torches,
                             sway_lanterns,
                             update_crosses,

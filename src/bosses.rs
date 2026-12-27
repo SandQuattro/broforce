@@ -530,7 +530,6 @@ pub fn spawn_interactive_and_bosses(
 pub struct BossIo<'w> {
     pub grid: ResMut<'w, TerrainGrid>,
     pub dirty: Option<ResMut<'w, TerrainDirty>>,
-    pub level: Option<Res<'w, LevelData>>,
     pub booms: ResMut<'w, Messages<Explosion>>,
     pub enemy_booms: Option<ResMut<'w, Messages<EnemyExplosion>>>,
     pub sfx: Option<ResMut<'w, Messages<Sfx>>>,
@@ -1389,8 +1388,7 @@ pub fn update_sandworm_and_mammoth_bosses(
                 w.carve_timer -= dt;
                 if w.carve_timer <= 0.0 {
                     w.carve_timer = 0.07;
-                    let carved =
-                        carve_terrain_circle(&mut io.grid, io.level.as_deref(), w.pos, 26.0);
+                    let carved = carve_terrain_circle(&mut io.grid, w.pos, 26.0);
                     if carved.changed
                         && let Some(dirty) = io.dirty.as_deref_mut()
                     {

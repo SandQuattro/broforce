@@ -1,0 +1,672 @@
+//! The breakable decorations of a level (`Doodad`, `DoodadScaffolding`): bushes,
+//! pots, skulls, fences, and scaffolds.
+
+use std::collections::BTreeSet;
+use std::f32::consts::FRAC_PI_2;
+
+use bevy::prelude::*;
+
+use crate::assets::decor_prefabs::{
+    BUSHES, Bits, Body, DecorDef, DecorPiece, EVIL, FENCES, Flip, INDOOR, OUTDOOR, SCAFFOLDS,
+    SCAFFOLDS_BEHIND, Scaffold, TREE_GULLS,
+};
+use crate::assets::hanging_prefabs::Piece;
+use crate::audio::{Sfx, emit_sfx};
+use crate::blows::{Blows, Shell};
+use crate::corpse_cages::Fly;
+use crate::cross::perch_gull;
+use crate::doodads::{
+    DoodadSprites, EnemyClock, Mook, MookExtra, Z_DOODAD, batter_mook, feet_of, unit_in_reach,
+};
+use crate::drill_carrier::ground_below;
+use crate::flame_worm::enemy_step;
+use crate::hanging::is_frozen;
+use crate::level::{BiomeTheme, Doodad};
+use crate::parallax::TILE;
+use crate::player::bros::damage_single_cell;
+use crate::player::{Bullet, EnemyExplosion, Player, PlayerFeedback, SPRITE_OFFSET_Y, Z_PLAYER};
+use crate::terrain::{OneWayPlatform, OneWayPlatforms, TerrainGrid, Z_FOREGROUND_DOODADS};
+use crate::vfx::{VfxEvent, emit_vfx};
+
+type Cell = (i32, i32);
+
+/// `Projectile` and `Map.DamageDoodads`: how far a shot reaches.
+const SHOT_REACH: f32 = 8.0;
+/// `Doodad.DamageOptional`: this much over its health ruins a doodad at once.
+const RUIN: i32 = 4;
+/// `DoodadScaffolding.Collapse`: to the next scaffold and the blocks that it holds,
+/// and to the blocks beside those.
+const NEXT: f32 = 0.25;
+const BESIDE: f32 = 0.5;
+/// `Map.PlaceDoodad`: how many kinds of the scaffolds behind it chooses from.
+const RANDOM_BEHIND: usize = 3;
+/// `DoodadType.Tree`.
+const TREE: u16 = 14;
+/// Of the seagulls in the trees.
+const GULL_DEPTH: f32 = 42.5;
+/// A block that falls apart whatever its health is.
+const FORCED: i32 = 999;
+
+#[derive(Component)]
+pub struct Decor {
+    def: &'static DecorDef,
+    cell: Cell,
+    sheet: &'static str,
+    is_mirrored: bool,
+    health: i32,
+    /// The time while the blows do nothing.
+    spared: f32,
+    /// Nothing is left to break but the ground below.
+    is_bare: bool,
+    /// The blocks that it stands on.
+    bases: Vec<Cell>,
+    /// The scaffold on top.
+    above: Option<Entity>,
+    /// The time to its fall.
+    falls: Option<f32>,
+    clock: f32,
+}
+
+/// `DoodadPiece`.
+#[derive(Component)]
+pub struct FallingPiece {
+    piece: &'static DecorPiece,
+    at: Vec2,
+    speed: f32,
+    shakes: f32,
+}
+
+/// `SlideDownOnStep`: an impaled mook.
+#[derive(Component)]
+pub struct Impaled {
+    body: &'static Body,
+    /// The centre of its cell in the level, and how far it has slid from there.
+    at: Vec2,
+    slid: f32,
+    speed: f32,
+    is_stepped: bool,
+    clock: f32,
+}
+
+/// `Invoke("CollapseForced")` of a block.
+#[derive(Component)]
+pub struct Crumbling {
+    cell: Cell,
+    left: f32,
+}
+
+/// The prefabs of `DoodadType`, and how many of them stand for a random one.
+fn prefabs(dtype: u16) -> Option<(&'static [DecorDef], usize)> {
+    let list = match dtype {
+        11 => OUTDOOR,
+        12 => INDOOR,
+        13 => BUSHES,
+        22 => FENCES,
+        27 => SCAFFOLDS,
+        28 => return Some((SCAFFOLDS_BEHIND, RANDOM_BEHIND)),
+        40 => EVIL,
+        _ => return None,
+    };
+    Some((list, list.len()))
+}
+
+/// Every sheet that the decorations need.
+pub fn sheets() -> BTreeSet<&'static str> {
+    let lists = [
+        OUTDOOR,
+        INDOOR,
+        BUSHES,
+        FENCES,
+        SCAFFOLDS,
+        SCAFFOLDS_BEHIND,
+        EVIL,
+    ];
+    let all = lists.into_iter().flatten().flat_map(|def| {
+        let tough = def.toughness.iter();
+        let worn = tough.flat_map(|tough| tough.damaged.into_iter().chain(tough.skeleton));
+        let pieces = def.pieces.iter().map(|piece| piece.sheet);
+        [def.sheet].into_iter().chain(worn).chain(pieces)
+    });
+    all.collect()
+}
+
+fn prefab(d: &Doodad) -> Option<&'static DecorDef> {
+    let (list, random) = prefabs(d.dtype)?;
+    let fixed = usize::try_from(d.variation).ok();
+    let fixed = fixed.and_then(|variation| list.get(variation));
+    Some(fixed.unwrap_or_else(|| &list[d.variant_index(random)]))
+}
+
+/// The units of the original are at depth 5.
+fn layer(depth: f32) -> f32 {
+    match depth {
+        ..0.0 => Z_PLAYER + 3.0,
+        ..10.0 => Z_DOODAD - 1.0,
+        _ => Z_FOREGROUND_DOODADS + 0.5 - depth * 0.02,
+    }
+}
+
+fn center(cell: Cell) -> Vec2 {
+    Vec2::new(cell.0 as f32, cell.1 as f32) * TILE
+}
+
+/// The place of a picture in a sheet and in the level.
+fn picture(piece: &Piece, is_mirrored: bool) -> (Rect, Vec2) {
+    let [left, top, w, h] = piece.rect;
+    let [x, y] = piece.at;
+    let side = if is_mirrored { -1.0 } else { 1.0 };
+    (
+        Rect::new(left, top, left + w, top + h),
+        Vec2::new(x * side, y),
+    )
+}
+
+/// `Doodad.AttachDownwards`: the first block down to `reach` cells below.
+fn base(grid: &TerrainGrid, (col, row): Cell, reach: i32) -> Option<Cell> {
+    let below = (1..=reach).map(|down| (col, row - down));
+    below
+        .into_iter()
+        .find(|&(col, row)| grid.is_solid(col, row))
+}
+
+/// The seagulls in the trees of the jungle.
+pub fn perch_gulls(
+    commands: &mut Commands,
+    sprites: &DoodadSprites,
+    theme: BiomeTheme,
+    doodads: &[Doodad],
+) {
+    if matches!(theme, BiomeTheme::BurningJungle | BiomeTheme::Hell) {
+        return;
+    }
+    for d in doodads.iter().filter(|d| d.dtype == TREE) {
+        let place = center((d.x, d.y)).extend(layer(GULL_DEPTH));
+        for (i, perch) in TREE_GULLS[d.variant_index(TREE_GULLS.len())]
+            .iter()
+            .enumerate()
+        {
+            let z = d.x as f32 * 1e-4 + i as f32 * 1e-5;
+            perch_gull(commands, sprites, perch, place + Vec3::Z * z);
+        }
+    }
+}
+
+pub fn spawn_decor(
+    commands: &mut Commands,
+    sprites: &DoodadSprites,
+    grid: &TerrainGrid,
+    doodads: &[Doodad],
+) {
+    let found = doodads
+        .iter()
+        .filter_map(|d| Some(((d.x, d.y), prefab(d)?)));
+    let placed: Vec<(Entity, Cell, &'static DecorDef)> = found
+        .map(|(cell, def)| (commands.spawn_empty().id(), cell, def))
+        .collect();
+    // `Map.GetStaticDoodad`.
+    let scaffold_at = |cell: Cell| {
+        let mut all = placed.iter();
+        let found = all.find(|(_, at, def)| *at == cell && def.scaffold.is_some());
+        found.map(|&(entity, ..)| entity)
+    };
+    // `Doodad.flipCount`.
+    let mut flips = 0;
+    for (i, &(entity, cell, def)) in placed.iter().enumerate() {
+        let (col, row) = cell;
+        flips += usize::from(def.flip.is_some());
+        let is_odd = flips % 2 == 1;
+        let is_mirrored = def.flip == Some(Flip::Mirror) && !is_odd;
+        let (mut rect, at) = picture(&def.cell, is_mirrored);
+        if def.flip == Some(Flip::Lower) && is_odd {
+            let lower = Vec2::new(0.0, rect.height());
+            rect = Rect::from_corners(rect.min + lower, rect.max + lower);
+        }
+        let mut bases = vec![];
+        if def.is_attached {
+            bases.extend(base(grid, cell, 3));
+        }
+        let mut above = None;
+        if let Some(scaffold) = &def.scaffold {
+            if scaffold.cols > 1 {
+                bases.extend(base(grid, (col + 1, row), 2));
+            }
+            above = scaffold_at((col, row + 1));
+            if scaffold.is_tall {
+                above = above.or_else(|| scaffold_at((col, row + 2)));
+            }
+        }
+        let decor = Decor {
+            def,
+            cell,
+            sheet: def.sheet,
+            is_mirrored,
+            health: def.toughness.as_ref().map_or(0, |tough| tough.health),
+            spared: 0.0,
+            is_bare: def.toughness.is_none(),
+            bases,
+            above,
+            falls: None,
+            clock: 0.0,
+        };
+        let sprite = Sprite {
+            image: sprites.decor(def.sheet),
+            rect: Some(rect),
+            flip_x: is_mirrored,
+            ..default()
+        };
+        let z = layer(def.depth) + i as f32 * 5e-5;
+        let at = Transform::from_translation((center(cell) + at).extend(z));
+        commands.entity(entity).insert((decor, sprite, at));
+        if let Some(body) = &def.body {
+            let middle = Vec2::from(def.cell.at);
+            impale(
+                commands,
+                sprites,
+                body,
+                entity,
+                middle,
+                center(cell).extend(z),
+            );
+        }
+    }
+}
+
+/// The mook of `DoodadDeadMook2` on its spike, whose picture is `middle` px away
+/// from the centre of the cell.
+fn impale(
+    commands: &mut Commands,
+    sprites: &DoodadSprites,
+    body: &'static Body,
+    spike: Entity,
+    middle: Vec2,
+    pos: Vec3,
+) {
+    let at = pos.truncate();
+    let mook = Impaled {
+        body,
+        at,
+        slid: 0.0,
+        speed: 0.0,
+        is_stepped: false,
+        clock: 0.0,
+    };
+    let (rect, offset) = picture(&body.cell, false);
+    let sprite = Sprite {
+        image: sprites.decor(OUTDOOR[0].sheet),
+        rect: Some(rect),
+        ..default()
+    };
+    let place = Transform::from_translation((offset - middle).extend(1e-5));
+    commands.entity(spike).with_children(|parent| {
+        parent.spawn((mook, sprite, place));
+        for (i, &home) in body.flies.iter().enumerate() {
+            let fly = Fly::around(Vec2::from(home) - middle, at.x + i as f32);
+            let look = fly.look(1.0);
+            parent.spawn((fly, look));
+        }
+    });
+    perch_gull(commands, sprites, &body.gull, pos + Vec3::Z * 0.1);
+}
+
+/// `AnimatedTexture` and `SlideDownOnStep`. One can stand on the mooks.
+pub fn slide_impaled(
+    time: Res<Time>,
+    clock: EnemyClock,
+    hero: Query<(&Player, &Transform), Without<Impaled>>,
+    platforms: Option<ResMut<OneWayPlatforms>>,
+    mut laid: Local<Vec<OneWayPlatform>>,
+    mut mooks: Query<(&mut Impaled, &mut Sprite, &mut Transform)>,
+) {
+    let Some(mut platforms) = platforms else {
+        return;
+    };
+    if is_frozen(&clock) || (mooks.is_empty() && laid.is_empty()) {
+        return;
+    }
+    platforms.0.retain(|platform| !laid.contains(platform));
+    laid.clear();
+    let dt = clock.step(&time);
+    let hero = hero.single().ok().filter(|(player, _)| player.grounded);
+    let hero = hero.map(|(_, tf)| tf.translation.truncate() - Vec2::Y * SPRITE_OFFSET_Y);
+    for (mut mook, mut sprite, mut tf) in &mut mooks {
+        let body = mook.body;
+        let stand = mook.at + Vec2::new(0.0, body.top - mook.slid);
+        let is_on_it =
+            |feet: Vec2| (feet.x - stand.x).abs() < body.half && (feet.y - stand.y).abs() < 0.5;
+        if !mook.is_stepped && hero.is_some_and(is_on_it) {
+            mook.is_stepped = true;
+            mook.speed = body.slide;
+        }
+        let down = mook.speed * dt;
+        mook.slid += down;
+        mook.speed *= body.drag * (1.0 - dt);
+        tf.translation.y -= down;
+        mook.clock += dt;
+        let frame = (mook.clock / body.frame_time) as usize % body.frames;
+        let aside = Vec2::new(frame as f32 * body.cell.rect[2], 0.0);
+        let (rect, _) = picture(&body.cell, false);
+        sprite.rect = Some(Rect::from_corners(rect.min + aside, rect.max + aside));
+        laid.push(OneWayPlatform {
+            min_x: stand.x - body.half,
+            max_x: stand.x + body.half,
+            top: stand.y - down,
+        });
+    }
+    platforms.0.extend_from_slice(&laid);
+}
+
+/// What a blow does to a decoration.
+enum Loss {
+    Leaves,
+    Everything,
+}
+
+impl Decor {
+    #[cfg(test)]
+    pub fn sheet(&self) -> &'static str {
+        self.sheet
+    }
+
+    fn shell(&self) -> Shell {
+        let half = self.def.toughness.as_ref().map_or(0.0, |tough| tough.half);
+        Shell {
+            center: center(self.cell) + picture(&self.def.cell, self.is_mirrored).1,
+            half: Vec2::splat(half + SHOT_REACH),
+            round: 0.0,
+        }
+    }
+
+    /// `Doodad.DamageOptional`.
+    fn take(&mut self, damage: i32) -> Option<Loss> {
+        let tough = self.def.toughness.as_ref()?;
+        let Some(damaged) = tough.damaged else {
+            return Some(Loss::Everything);
+        };
+        if damage >= tough.health + RUIN || self.health <= 1 {
+            return Some(Loss::Everything);
+        }
+        if self.spared > 0.0 {
+            return None;
+        }
+        self.health -= 1;
+        self.spared = tough.delay * if self.health <= 1 { 2.0 } else { 1.0 };
+        let is_first = self.sheet != damaged;
+        self.sheet = damaged;
+        is_first.then_some(Loss::Leaves)
+    }
+
+    /// The blocks that fall after a scaffold, and when.
+    fn load(&self, scaffold: &Scaffold, grid: &TerrainGrid) -> Vec<(Cell, f32)> {
+        let has = |cell: &Cell| grid.raw(cell.0, cell.1) != 0;
+        let (col, row) = self.cell;
+        let (right, top) = (col + scaffold.cols, row + scaffold.rows);
+        let mut load = vec![];
+        let mut beside = vec![((col - 1, top), BESIDE), ((right, top), BESIDE)];
+        if scaffold.cols == 1 {
+            // Only next to a block, and over nothing.
+            let holds = has(&(col, top));
+            beside.retain(|&((side, _), _)| holds && !has(&(side, row)));
+        }
+        load.extend((col..right).map(|col| ((col, top), NEXT)));
+        load.extend(beside);
+        if scaffold.holds_sides {
+            for row in row..top {
+                load.extend([((right, row), NEXT), ((col - 1, row), NEXT)]);
+            }
+        }
+        load.retain(|(cell, _)| has(cell));
+        load
+    }
+}
+
+fn throw_leaves(fb: &mut PlayerFeedback, pos: Vec2, force: Vec2) {
+    let leaves = VfxEvent::Bits {
+        bits: Bits::Leaf,
+        pos: pos + Vec2::new(0.0, 3.0),
+        spread: 4.0,
+        force: (force.x.abs() + force.y.abs()) * 0.2,
+        vel: Vec2::new(force.x * 0.2, 25.0 + force.y * 0.15),
+    };
+    emit_vfx(&mut fb.vfx, leaves);
+}
+
+/// `DoodadPiece.Death`.
+fn shatter(fb: &mut PlayerFeedback, piece: &DecorPiece, at: Vec2, speed: f32) {
+    let force = 80.0 + (speed / 3.0 - 50.0).clamp(0.0, 200.0);
+    let bits = VfxEvent::Bits {
+        bits: piece.bits,
+        pos: at,
+        spread: piece.size,
+        force,
+        vel: Vec2::new(0.0, force * 0.7),
+    };
+    emit_vfx(&mut fb.vfx, bits);
+    let sound = match piece.bits {
+        Bits::Bone => Sfx::SkullBreak,
+        Bits::Pot => Sfx::PotBreak,
+        Bits::Glass => Sfx::BottleBreak,
+        Bits::Wood | Bits::DarkWood | Bits::Bamboo => Sfx::ScaffoldBreak,
+        Bits::Leaf => return,
+    };
+    emit_sfx(&mut fb.sfx, sound);
+}
+
+/// `Map.DamageDoodads`, `Doodad.Death` and `Doodad.Collapse`.
+#[allow(clippy::type_complexity)]
+pub fn strike_decor(
+    time: Res<Time>,
+    grid: Res<TerrainGrid>,
+    sprites: Option<Res<DoodadSprites>>,
+    mut blows: Blows,
+    mut decors: Query<(Entity, &mut Decor, &mut Sprite, &Transform), Without<Bullet>>,
+) {
+    let (targets, shells): (Vec<Entity>, Vec<Shell>) = decors
+        .iter()
+        .filter(|(_, decor, ..)| !decor.is_bare)
+        .map(|(entity, decor, ..)| (entity, decor.shell()))
+        .unzip();
+    let struck = blows.through(&shells);
+    let Some(dt) = enemy_step(&blows.fb, &time) else {
+        return;
+    };
+    let image = |sheet| sprites.as_deref().map(|sprites| sprites.decor(sheet));
+    let mut shot = vec![];
+    for blow in struck {
+        let entity = targets[blow.index];
+        let Ok((_, mut decor, mut sprite, _)) = decors.get_mut(entity) else {
+            continue;
+        };
+        if decor.is_bare {
+            continue;
+        }
+        let Some(loss) = decor.take(blow.damage) else {
+            continue;
+        };
+        let tough = decor.def.toughness.as_ref();
+        let is_leafy = tough.is_some_and(|tough| tough.is_leafy);
+        if is_leafy {
+            throw_leaves(&mut blows.fb, shells[blow.index].center, blow.force);
+        }
+        if let Loss::Everything = loss {
+            decor.is_bare = true;
+            match tough.and_then(|tough| tough.skeleton) {
+                Some(skeleton) => decor.sheet = skeleton,
+                None => shot.push(entity),
+            }
+        }
+        if is_leafy {
+            let sound = match loss {
+                Loss::Leaves => Sfx::BushHit,
+                Loss::Everything => Sfx::BushDeath,
+            };
+            emit_sfx(&mut blows.fb.sfx, sound);
+        }
+        if let Some(image) = image(decor.sheet) {
+            sprite.image = image;
+        }
+    }
+    let mut next = vec![];
+    for (entity, mut decor, mut sprite, tf) in &mut decors {
+        let def = decor.def;
+        decor.spared = (decor.spared - dt).max(0.0);
+        if def.frames > 1 {
+            decor.clock += dt;
+            let frame = (decor.clock / def.frame_time) as usize % def.frames;
+            let size = Vec2::new(def.cell.rect[2], def.cell.rect[3]);
+            let cell = Vec2::new((frame % def.in_row) as f32, (frame / def.in_row) as f32);
+            let corner = Vec2::new(def.cell.rect[0], def.cell.rect[1]) + cell * size;
+            sprite.rect = Some(Rect::from_corners(corner, corner + size));
+        }
+        if let Some(left) = &mut decor.falls {
+            *left -= dt;
+        }
+        let is_shot = shot.contains(&entity);
+        let has_lost_base = decor
+            .bases
+            .iter()
+            .any(|&(col, row)| !grid.is_solid(col, row));
+        if !is_shot && !has_lost_base && decor.falls.is_none_or(|left| left > 0.0) {
+            continue;
+        }
+        blows.commands.entity(entity).try_despawn();
+        let side = if decor.is_mirrored { -1.0 } else { 1.0 };
+        for piece in def.pieces {
+            let at = center(decor.cell) + Vec2::new(piece.from[0] * side, piece.from[1]);
+            if is_shot {
+                shatter(&mut blows.fb, piece, at, 0.0);
+                continue;
+            }
+            let (rect, offset) = picture(&piece.cell, false);
+            let turns = Quat::from_rotation_z(piece.turns as f32 * FRAC_PI_2);
+            let sprite = Sprite {
+                image: image(piece.sheet).unwrap_or_default(),
+                rect: Some(rect),
+                flip_x: piece.mirrored != decor.is_mirrored,
+                ..default()
+            };
+            let place =
+                Transform::from_translation(at.extend(tf.translation.z)).with_rotation(turns);
+            let falling = FallingPiece {
+                piece,
+                at,
+                speed: 0.0,
+                shakes: piece.delay,
+            };
+            blows
+                .commands
+                .spawn((falling, place, Visibility::Inherited))
+                .with_child((sprite, Transform::from_translation(offset.extend(0.0))));
+        }
+        if let Some(scaffold) = &def.scaffold {
+            next.extend(decor.above);
+            for (cell, left) in decor.load(scaffold, &grid) {
+                blows.commands.spawn(Crumbling { cell, left });
+            }
+        }
+    }
+    for above in next {
+        if let Ok((_, mut decor, ..)) = decors.get_mut(above) {
+            decor.falls.get_or_insert(NEXT);
+        }
+    }
+}
+
+/// `Block.CollapseForced`.
+pub fn crumble(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut grid: ResMut<TerrainGrid>,
+    mut fb: PlayerFeedback,
+    mut blocks: Query<(Entity, &mut Crumbling)>,
+) {
+    let Some(dt) = enemy_step(&fb, &time) else {
+        return;
+    };
+    for (entity, mut block) in &mut blocks {
+        block.left -= dt;
+        if block.left > 0.0 {
+            continue;
+        }
+        commands.entity(entity).try_despawn();
+        let (col, row) = block.cell;
+        if let (Ok(col), Ok(row)) = (usize::try_from(col), usize::try_from(row)) {
+            let at = center(block.cell);
+            damage_single_cell(&mut grid, &mut fb, col, row, at, FORCED);
+        }
+    }
+}
+
+/// `DoodadPiece.Update`.
+#[allow(clippy::too_many_arguments)]
+pub fn drop_pieces(
+    mut commands: Commands,
+    time: Res<Time>,
+    grid: Res<TerrainGrid>,
+    sprites: Option<Res<DoodadSprites>>,
+    mut fb: PlayerFeedback,
+    mut enemy_booms: Option<ResMut<Messages<EnemyExplosion>>>,
+    mut pieces: Query<(Entity, &mut FallingPiece, &mut Transform)>,
+    mut mooks: Query<(Entity, &mut Mook, &mut MookExtra, &Transform), Without<FallingPiece>>,
+) {
+    const GRAVITY: f32 = 900.0;
+    const DAMAGE: i32 = 3;
+    /// `Mook.Damage` of `DamageType.Stun`.
+    const BLIND_TIME: f32 = 4.0;
+
+    let Some(dt) = enemy_step(&fb, &time) else {
+        return;
+    };
+    for (entity, mut falling, mut tf) in &mut pieces {
+        let piece = falling.piece;
+        if falling.shakes > 0.0 {
+            falling.shakes -= dt;
+            let aside = (time.elapsed_secs() * 60.0).sin();
+            tf.translation.x = (falling.at.x + aside).round();
+            continue;
+        }
+        falling.speed += GRAVITY * dt;
+        let half = piece.size * 0.5;
+        let down = falling.speed * dt;
+        let ground = ground_below(&grid, falling.at + Vec2::new(0.0, 4.0), piece.size + 7.0);
+        let mut is_broken = false;
+        if let Some(ground) = ground.filter(|ground| falling.at.y - down - half < *ground) {
+            falling.at.y = ground + half;
+            is_broken = true;
+        } else {
+            falling.at.y -= down;
+            if piece.stuns {
+                let edge = falling.at - Vec2::new(0.0, half);
+                let reach = Vec2::splat(piece.size);
+                let hit = mooks.iter_mut().find(|(_, mook, ex, tf)| {
+                    let feet = feet_of(tf, ex.kind.frame_dims().2);
+                    mook.alive && unit_in_reach(edge, reach, feet, ex.kind.unit_size())
+                });
+                if let Some((victim, mut mook, mut ex, tf)) = hit {
+                    let force = Vec2::new(0.0, falling.speed * 0.5);
+                    let sprites = sprites.as_deref();
+                    let body = (victim, &mut *mook, &mut *ex, tf);
+                    batter_mook(
+                        &mut commands,
+                        &mut fb,
+                        &mut enemy_booms,
+                        sprites,
+                        body,
+                        DAMAGE,
+                        force,
+                    );
+                    mook.stun = mook.stun.max(BLIND_TIME);
+                    is_broken = true;
+                }
+            }
+        }
+        // It falls into the depth below the level.
+        if is_broken {
+            shatter(&mut fb, piece, falling.at, falling.speed);
+        }
+        if is_broken || falling.at.y < -TILE * 4.0 {
+            commands.entity(entity).try_despawn();
+        }
+        let at = falling.at.round();
+        (tf.translation.x, tf.translation.y) = (at.x, at.y);
+    }
+}

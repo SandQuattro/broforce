@@ -699,7 +699,6 @@ def main() -> None:
     # --- Doodad prefab arrays ---
     decor_fields = [
         ("trees", "TREES"),
-        ("treeBushes", "TREE_BUSHES"),
         ("treesBackground", "TREES_BACKGROUND"),
         ("treeBushesBackground", "TREE_BUSHES_BACKGROUND"),
         ("foliageBackground", "FOLIAGE_BACKGROUND"),
@@ -708,11 +707,7 @@ def main() -> None:
         ("parallax3", "PARALLAX3"),
         ("parallaxCloudDoodads", "CLOUDS"),
         ("parallaxClouds", "PARALLAX_CLOUDS"),
-        ("outdoorDoodads", "OUTDOOR_DOODADS"),
-        ("indoorDoodads", "INDOOR_DOODADS"),
         ("crateDoodads", "CRATE_DOODADS"),
-        ("pureEvilDecor", "PURE_EVIL_DECOR"),
-        ("scaffoldingBackgroundDoodads", "SCAFFOLDING_BACKGROUND"),
     ]
     for fld, cname in decor_fields:
         arr = tt.get(fld) or []

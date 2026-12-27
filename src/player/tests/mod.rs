@@ -21,6 +21,7 @@ mod ceiling_hang;
 mod corpse_cages;
 mod crates;
 mod cross;
+mod decor;
 mod dogs;
 mod doors;
 mod drill_carrier;
