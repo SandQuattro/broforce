@@ -55,30 +55,49 @@ pub fn spawn_maggots(commands: &mut Commands, sprites: &DoodadSprites, feet: Vec
         let turn = std::f32::consts::TAU * chance(seed + i as f32);
         let way = Vec2::from_angle(turn) * chance(seed - i as f32).sqrt() + Vec2::Y;
         let at = feet + Vec2::new(0.0, 20.0) + way * 12.0;
-        let sheet = if is_small {
-            &sprites.maggot_small
-        } else {
-            &sprites.maggot
-        };
-        commands.spawn((
-            Maggot {
-                is_small,
-                vel: way * 12.0 * if is_small { 8.0 } else { 10.0 },
-                age: 0.0,
-                think: THINK_TIME * chance(turn),
-                side: if i % 2 == 0 { 1.0 } else { -1.0 },
-                flees: false,
-                frame: i % 3,
-                time: 0.0,
-            },
-            Sprite {
-                image: sheet.clone(),
-                rect: Some(cell(0, CRAWL_ROW)),
-                ..default()
-            },
-            Transform::from_xyz(at.x, at.y, Z_DOODAD + 1.0 + 0.01 * i as f32),
-        ));
+        let vel = way * 12.0 * if is_small { 8.0 } else { 10.0 };
+        hatch(commands, sprites, is_small, at, vel, i);
     }
+}
+
+/// The maggots of `ThemeHolder.hellDecorations`.
+pub fn place_maggot(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2, is_small: bool) {
+    let number = BIG + SMALL + cell_of(pos.x) as usize % 32;
+    hatch(commands, sprites, is_small, pos, Vec2::ZERO, number);
+}
+
+/// `number` tells it from the others.
+fn hatch(
+    commands: &mut Commands,
+    sprites: &DoodadSprites,
+    is_small: bool,
+    at: Vec2,
+    vel: Vec2,
+    number: usize,
+) {
+    let sheet = if is_small {
+        &sprites.maggot_small
+    } else {
+        &sprites.maggot
+    };
+    commands.spawn((
+        Maggot {
+            is_small,
+            vel,
+            age: 0.0,
+            think: THINK_TIME * chance(at.x + number as f32),
+            side: if number.is_multiple_of(2) { 1.0 } else { -1.0 },
+            flees: false,
+            frame: number % 3,
+            time: 0.0,
+        },
+        Sprite {
+            image: sheet.clone(),
+            rect: Some(cell(0, CRAWL_ROW)),
+            ..default()
+        },
+        Transform::from_xyz(at.x, at.y, Z_DOODAD + 1.0 + 0.01 * number as f32),
+    ));
 }
 
 fn cell(col: usize, row: usize) -> Rect {

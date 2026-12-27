@@ -858,6 +858,120 @@ pub const BEEHIVE_GIBS: [GibPart; 16] = [
     },
 ];
 
+/// The cross of Hell.
+pub const CROSS_GIBS: [GibPart; 11] = [
+    GibPart {
+        sprite: Piece {
+            rect: [3.0, 52.0, 10.0, 10.0],
+            at: [-7.89, 21.49],
+        },
+        size: 3.0,
+        life: 1.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [14.0, 51.0, 11.0, 11.0],
+            at: [7.61, 20.99],
+        },
+        size: 3.0,
+        life: 1.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [4.0, 63.0, 10.0, 11.0],
+            at: [-7.89, 4.99],
+        },
+        size: 3.0,
+        life: 1.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [15.0, 63.0, 10.0, 11.0],
+            at: [8.11, 4.99],
+        },
+        size: 3.0,
+        life: 1.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [2.0, 76.0, 8.0, 9.0],
+            at: [0.11, 12.99],
+        },
+        size: 3.0,
+        life: 1.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [4.0, 86.0, 4.0, 9.0],
+            at: [8.11, 28.99],
+        },
+        size: 3.0,
+        life: 1.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [12.0, 75.0, 4.0, 20.0],
+            at: [8.11, 0.49],
+        },
+        size: 3.0,
+        life: 1.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [21.0, 79.0, 4.0, 14.0],
+            at: [8.11, 16.49],
+        },
+        size: 3.0,
+        life: 1.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [21.0, 79.0, 4.0, 14.0],
+            at: [-7.89, 16.49],
+        },
+        size: 3.0,
+        life: 1.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [12.0, 75.0, 4.0, 20.0],
+            at: [-7.89, 0.49],
+        },
+        size: 3.0,
+        life: 1.0,
+        shrinks: true,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [4.0, 86.0, 4.0, 9.0],
+            at: [-7.89, 28.99],
+        },
+        size: 3.0,
+        life: 1.0,
+        shrinks: true,
+        bleeds: false,
+    },
+];
+
 /// The head of the bone worm, relative to its joint.
 pub const WORM_HEAD_GIBS: [GibPart; 10] = [
     GibPart {

@@ -140,9 +140,12 @@ pub enum Sfx {
     VillagerShot,
     VillagerUpgradedShot,
     VillagerDeath,
+    DenizenUpgradedShot,
     VillagerPromoted,
     VillagerUsed,
     VillagerArmed,
+    GullSquawk,
+    GullFlap,
     // Signature per-bro special SFX
     Neuraliser,
     HoloActivate,
@@ -414,9 +417,12 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::VillagerShot => bro_audio::WORLD_VILLAGER_SHOT,
         Sfx::VillagerUpgradedShot => bro_audio::WORLD_VILLAGER_UPGRADED_SHOT,
         Sfx::VillagerDeath => bro_audio::WORLD_VILLAGER_DEATH,
+        Sfx::DenizenUpgradedShot => bro_audio::WORLD_DENIZEN_SHOT,
         Sfx::VillagerPromoted => bro_audio::WORLD_VILLAGER_PROMOTED,
         Sfx::VillagerUsed => bro_audio::WORLD_VILLAGER_USED,
         Sfx::VillagerArmed => bro_audio::WORLD_VILLAGER_ARMED,
+        Sfx::GullSquawk => bro_audio::WORLD_GULL_SQUAWK,
+        Sfx::GullFlap => bro_audio::WORLD_GULL_FLAP,
         Sfx::Neuraliser => bro_audio::SIG_NEURALISER,
         Sfx::HoloActivate => bro_audio::SIG_HOLO_ACTIVATE,
         Sfx::HoloTeleport => bro_audio::SIG_HOLO_TELEPORT,
@@ -472,7 +478,7 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         Sfx::CageBurst | Sfx::SawCut => 0.25,
         Sfx::SkinlessGrab => 0.18,
         Sfx::HellDogJump => 0.14,
-        Sfx::HellDogMunch => 0.15,
+        Sfx::HellDogMunch | Sfx::GullSquawk => 0.15,
         Sfx::UndeadWake | Sfx::HellDogAlert | Sfx::HellDogPanic => 0.2,
         Sfx::LostSoulDeath | Sfx::WormCrack => 0.14,
         Sfx::LostSoulAlert | Sfx::SawLooseCut => 0.15,
@@ -494,7 +500,9 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::SawBounce
         | Sfx::VillagerShot
         | Sfx::VillagerUpgradedShot
-        | Sfx::VillagerPromoted => 0.3,
+        | Sfx::DenizenUpgradedShot
+        | Sfx::VillagerPromoted
+        | Sfx::GullFlap => 0.3,
         Sfx::HellDogDeath => 0.35,
         Sfx::BomberLeap | Sfx::SawBreak | Sfx::VillagerUsed | Sfx::VillagerArmed => 0.4,
         Sfx::TurretBreak => 0.33,

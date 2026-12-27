@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 
 use crate::assets::gib_prefabs::{
-    BEEHIVE_GIBS, FACE_HUGGER_GIBS, GibPart, HEAVY_GIBS, SAW_BLADE_GIBS, SOLDIER_GIBS,
+    BEEHIVE_GIBS, CROSS_GIBS, FACE_HUGGER_GIBS, GibPart, HEAVY_GIBS, SAW_BLADE_GIBS, SOLDIER_GIBS,
     WORM_HEAD_GIBS, XENOMORPH_GIBS,
 };
 use crate::audio::{Sfx, emit_sfx};
@@ -478,9 +478,10 @@ pub fn spawn_gore(
                 force,
                 vel,
             } => {
-                let (sheet, parts) = match doodad {
+                let (sheet, parts): (_, &[GibPart]) = match doodad {
                     Breakable::SawBlade => (&bodies.saw_blade_broken, &SAW_BLADE_GIBS),
                     Breakable::Beehive => (&bodies.beehive, &BEEHIVE_GIBS),
+                    Breakable::Cross => (&bodies.torture_devices, &CROSS_GIBS),
                 };
                 butcher.shatter(sheet, parts, pos, force, vel);
             }

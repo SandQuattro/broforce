@@ -6,13 +6,16 @@ use std::f32::consts::PI;
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
+use crate::blood_pool::fill_pit;
 use crate::blows::{Blows, Shell};
+use crate::cross::raise_cross;
 use crate::doodads::{
     DoodadSprites, EnemyBullet, EnemyClock, FirePatch, Mook, Z_DOODAD, feet_of, frame_rect,
 };
 use crate::hanging::{cell_of, chance};
 use crate::heat_haze::Haze;
 use crate::level::BiomeTheme;
+use crate::maggots::place_maggot;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{Bullet, Player, SPRITE_OFFSET_Y};
 use crate::terrain::TerrainGrid;
@@ -144,7 +147,8 @@ const LANTERN_MIDDLE: Vec2 = Vec2::new(0.0, 1.5);
 
 type NoShot = (Without<Bullet>, Without<EnemyBullet>);
 
-/// Haze, embers, smoke, torches and lanterns of `ThemeHolder.hellDecorations`.
+/// Everything that `ThemeHolder.hellDecorations` places: the air of Hell, its
+/// torches and lanterns, and the maggots, pools and crosses of other modules.
 pub fn place_decoration(
     commands: &mut Commands,
     sprites: &DoodadSprites,
@@ -153,6 +157,12 @@ pub fn place_decoration(
     variation: i32,
     pos: Vec2,
 ) {
+    match (theme, variation) {
+        (BiomeTheme::Hell, 1 | 2) => return place_maggot(commands, sprites, pos, variation == 2),
+        (BiomeTheme::Hell, 4) => return fill_pit(commands, sprites, pos),
+        (BiomeTheme::Hell, 6) => return raise_cross(commands, sprites, pos),
+        _ => {}
+    }
     // The array of Hell ends with that of the burning jungle.
     let common = match theme {
         BiomeTheme::BurningJungle => variation,

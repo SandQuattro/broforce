@@ -162,6 +162,9 @@ pub struct DoodadSprites {
     pub villagers: VillagerSprites,
     pub hell_smoke: Handle<Image>,
     pub bone_torches: Handle<Image>,
+    pub blood_pool: Handle<Image>,
+    pub torture_devices: Handle<Image>,
+    pub seagull: Handle<Image>,
 }
 
 impl DoodadSprites {
@@ -263,6 +266,9 @@ impl DoodadSprites {
             villagers: VillagerSprites::load(|path| load(path, images)),
             hell_smoke: load("biomes/interactive/hell_smoke.rgba", images),
             bone_torches: load("biomes/interactive/bone_torches.rgba", images),
+            blood_pool: load("biomes/interactive/blood_pool.rgba", images),
+            torture_devices: load("biomes/interactive/torture_devices.rgba", images),
+            seagull: load("biomes/interactive/seagull.rgba", images),
             mook_body,
             mook_gun,
             mook_suicide: load("props/mook_suicide.rgba", images),

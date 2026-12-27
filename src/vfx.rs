@@ -583,14 +583,15 @@ pub fn dash_dust(feet: Vec2, vel_x: f32, facing: f32) -> VfxEvent {
     }
 }
 
-/// Combat visual effect requests dispatched from gameplay systems.
 /// A doodad with a `gibHolderPrefab`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Breakable {
     SawBlade,
     Beehive,
+    Cross,
 }
 
+/// Combat visual effect requests dispatched from gameplay systems.
 #[derive(Message, Clone, Copy, Debug)]
 pub enum VfxEvent {
     /// `TestVanDammeAnim.CreateGibEffects`: an enemy flies apart. `vel` is his

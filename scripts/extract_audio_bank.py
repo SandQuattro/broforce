@@ -343,6 +343,11 @@ EXTRA_BANKS: dict[str, list[str]] = {
     "WORLD_VILLAGER_PROMOTED": [f"Gun_Reload_Weapon0{i}_Bass" for i in (3, 7)],
     "WORLD_VILLAGER_USED": ["Gun_Ammo_Pickup04"],
     "WORLD_VILLAGER_ARMED": ["Gun_Ammo_Pickup02"],
+    # `SoundHolder Rambro` of the `Denizen1`: `attack2Sounds`.
+    "WORLD_DENIZEN_SHOT": ["RocketLauncher_Shot37", "RocketLauncher_Shot04"],
+    # `SoundHolder JungleSeagull`: `defendSounds` and `effortSounds`.
+    "WORLD_GULL_SQUAWK": [f"Parrot_Squawk{i}" for i in ("02", "03", "05", "12")],
+    "WORLD_GULL_FLAP": [f"45682{i}_SOUNDDOGS__wi" for i in (3, 4, 5, 6)],
     "SIG_NEURALISER": ["Neuraliser"],
     "SIG_HOLO_ACTIVATE": ["BF_Snake_Holo_Activate"],
     "SIG_HOLO_TELEPORT": ["BF_Snake_Holo_Teleport"],

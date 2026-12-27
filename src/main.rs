@@ -4,6 +4,7 @@ mod acid;
 mod assets;
 mod audio;
 mod beehive;
+mod blood_pool;
 mod blows;
 mod bone_worm;
 mod boomer;
@@ -11,6 +12,7 @@ mod boss_cutscene;
 mod bosses;
 mod card_look;
 mod corpse_cages;
+mod cross;
 mod cutscene;
 mod doodads;
 mod enemies;
@@ -62,6 +64,7 @@ use assets::bro_defs;
 use assets::{HudSprites, L1Background, L1TerrainSprites, PlayerSprites, local_assets_dir};
 use audio::{MusicState, Sfx, SoundBank, play_sfx, update_music};
 use beehive::{buzz, fly_bees, run_beehives, strike_beehives};
+use blood_pool::ripple_blood;
 use bone_worm::{bar_the_way, draw_bone_worms, fly_fireballs, raise_bone_worms, strike_bone_worms};
 use boomer::{burst_boomers, fly_vomit, vomit_at_hero, wobble_boomers};
 use boss_cutscene::{
@@ -74,6 +77,7 @@ use bosses::{
 };
 use card_look::{CardLookPlugin, update_card_look};
 use corpse_cages::{strike_cages, update_cages};
+use cross::{fly_gulls, update_crosses};
 use cutscene::{CutsceneQueue, CutsceneState, SeenIntros, start_cutscene, update_cutscene};
 use doodads::{
     DoodadSprites, apply_explosions, apply_flash_stun, apply_freeze_pulse, apply_panic_pulses,
@@ -272,6 +276,9 @@ fn main() {
                             strike_villagers,
                             break_torches,
                             sway_lanterns,
+                            update_crosses,
+                            fly_gulls,
+                            ripple_blood,
                         )
                             .chain(),
                         hit_missiles,
