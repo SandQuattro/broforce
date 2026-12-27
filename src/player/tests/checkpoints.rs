@@ -14,10 +14,12 @@ use crate::extraction::{ExtractionPhase, ExtractionState};
 use crate::level::{
     CAMPAIGN_MISSIONS, Doodad, LevelData, RestartPoint, load_mission_level, parse_level,
 };
+use crate::player::parachute::Parachute;
 use bevy::audio::{PlaybackSettings, Volume};
 
 const FLAG: u16 = 3;
 const SATAN: u16 = 4;
+const AIR_DROP: u16 = 75;
 const TOWER: u16 = 33;
 /// On the floor of `bro_app`.
 const FLOOR: f32 = 8.0;
@@ -103,6 +105,90 @@ fn a_flag_waits_for_a_hero_who_runs_to_it() {
     }
     let gap = 10.0 * TILE - reached.expect("the flag is up");
     assert!((5.0..=10.0).contains(&gap), "{gap}");
+}
+
+/// `invisibleCheckPoint`: only its sounds tell of it.
+#[test]
+fn a_checkpoint_with_an_air_drop_is_unseen() {
+    for (dtype, flags, sounds) in [
+        (FLAG, 1, vec![Sfx::Checkpoint, Sfx::Cheer]),
+        (AIR_DROP, 0, vec![Sfx::Checkpoint]),
+    ] {
+        let mut app = road(&[(dtype, 10), (SATAN, 13)]);
+        app.add_message::<Sfx>();
+        let world = app.world_mut();
+        let mut pictures = world.query_filtered::<(), With<CheckpointFlag>>();
+        assert_eq!(pictures.iter(world).count(), flags);
+        let mut satan = world.query::<&mut PureEvil>();
+        satan.single_mut(world).unwrap().alive = false;
+        place_hero(&mut app, at(9.0));
+        step_app(&mut app, PlayerInput::default());
+        assert!(is_reached(&mut app));
+        let heard: Vec<Sfx> = app
+            .world_mut()
+            .resource_mut::<Messages<Sfx>>()
+            .drain()
+            .filter(|sound| matches!(sound, Sfx::Checkpoint | Sfx::Cheer))
+            .collect();
+        assert_eq!(heard, sounds);
+        // Such a one never ends a level.
+        let heli = app.world().resource::<ExtractionState>();
+        assert_eq!(heli.phase == ExtractionPhase::Inactive, flags == 0);
+    }
+}
+
+/// `CheckPoint.ReactivateInternal`.
+#[test]
+fn he_comes_back_to_the_checkpoint_that_he_has_passed_last() {
+    let mut app = road(&[(FLAG, 5), (AIR_DROP, 14)]);
+    let mut last = |col: f32| {
+        place_hero(&mut app, at(col));
+        wait(&mut app, 0.1);
+        let world = app.world_mut();
+        let mut hero = world.query::<(&Player, &Parachute)>();
+        let (hero, chute) = hero.single(world).unwrap();
+        (hero.spawn.x, chute.drop)
+    };
+    let flag = (5.0 * TILE + 8.0, None);
+    let sky = (14.0 * TILE + 8.0, Some(128.0));
+    assert_eq!(last(5.0), flag);
+    assert_eq!(last(14.0), sky);
+    assert_eq!(last(9.5), sky);
+    assert_eq!(last(5.0), flag);
+}
+
+/// `airDropExtraHeight` of the two prefabs.
+#[test]
+fn two_levels_have_checkpoints_with_an_air_drop() {
+    let root = local_assets_dir();
+    if !root.join(CAMPAIGN_MISSIONS[0].file).exists() {
+        return;
+    }
+    let art = art();
+    let mut drops = Vec::new();
+    for (i, mission) in CAMPAIGN_MISSIONS.iter().enumerate() {
+        let level = load_mission_level(&root, i);
+        let mut world = World::new();
+        let grid = TerrainGrid::from_level(&level);
+        let sprites = DoodadSprites::default();
+        spawn_doodads(&mut world.commands(), &sprites, &art, &grid, &level);
+        world.flush();
+        let mut checkpoints = world.query::<&Checkpoint>();
+        let mut heights: Vec<f32> = checkpoints.iter(&world).filter_map(|cp| cp.drop).collect();
+        let places = heights.len();
+        heights.dedup();
+        if places > 0 {
+            drops.push((mission.id, places, heights));
+        }
+    }
+    let expected = [
+        ("level_megasatan", 8, vec![128.0]),
+        ("level_beefysatan", 10, vec![16.0]),
+    ];
+    assert_eq!(drops.len(), 2, "{drops:?}");
+    for drop in expected {
+        assert!(drops.contains(&drop), "{drops:?}");
+    }
 }
 
 /// `IsBlockedByUnit`: only the evil ones do.

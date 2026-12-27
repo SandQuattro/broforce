@@ -82,6 +82,7 @@ Original Broforce feels explosive because **every single destroyed or collapsing
 - **A mesh without vertices makes Bevy warn in every frame.** Hide the entity and leave its last mesh alone while there is nothing to draw (`src/rain.rs`).
 - **A melee strike (`StrikeBox`) lives for one frame:** `update_bullets` takes it away, so a system that runs later never sees it. Whatever a strike can hurt is asked before that, after `resolve_doodad_hits`, and reports to `StrikeHits`; do not skip these systems during hit-stop, or the strike is lost.
 - **Same-frame deferred despawns:** `commands.entity(e).try_despawn()` applies at the next sync point, so an iteration loop later in the *same* system will still see `e`. Track `promoted_this_frame` / `just_spawned_*` flags to avoid 1-frame state flicker.
+- **A new state of every hero is a required component:** `#[require(Parachute)]` on `Player` gives it to each hero, also to those that some twenty tests spawn by hand, so the systems ask for `&mut Parachute` without an `Option`. A new hero of the next try starts with a fresh one, which a resource would not do.
 - **Zero orphaned sub-sprites:** attach dependent visuals (`MookParachute`, `BoondockCompanionGun`, `SnakeHoloBg`) via Bevy parent-child (`add_child` / `with_children`) so despawning the parent automatically cleans up every child. Also guard `Mook` parachute fall-damage (`fall_start_y` reset on canopy release) so paratroopers never die on gentle landings.
 
 ## 5. Fast Live Verification With Offscreen Screenshots

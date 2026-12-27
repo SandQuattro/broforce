@@ -21,6 +21,7 @@ use super::bros::{
     snake,
 };
 use super::movement::*;
+use super::parachute::{self, Parachute};
 use super::specials::execute_special_release;
 use super::weapons::*;
 use super::*;
@@ -45,6 +46,7 @@ pub fn update_player(
         Option<&mut PlayerLife>,
         Option<&mut PlayerMelee>,
         Option<&Acid>,
+        &mut Parachute,
     )>,
     mut gun_q: Query<
         (&mut Transform, &mut Sprite, &mut Visibility),
@@ -60,6 +62,7 @@ pub fn update_player(
         mut life,
         mut melee,
         acid,
+        mut chute,
     )) = player_q.single_mut()
     else {
         return;
@@ -901,6 +904,8 @@ pub fn update_player(
         // --- Horizontal velocity (CalculateMovement: same AddSpeed in air,
         // RunGroundFriction only on the ground, RunAirFriction is a no-op). ---
         if move_x != 0.0 {
+            let push = if chute.is_open() { 0.5 } else { 1.0 };
+            let t = t * push;
             player.vel.x = run_towards(&player, fb.buffs.as_deref(), move_x, run_speed, t);
         } else if player.grounded
             && let Some(b) = fb.buffs.as_deref_mut()
@@ -1139,6 +1144,8 @@ pub fn update_player(
             } else if brochete_spraying {
                 // `Brochete.CalculateMovement`: suspends mid-air (`xI = 0, yI = 0`) while spraying!
                 player.vel = Vec2::ZERO;
+            } else if chute.is_open() {
+                parachute::fall(&mut player.vel, t);
             } else {
                 // ApplyNormalGravity (via ApplyFallingGravity): constant 1100*t.
                 player.vel.y = (player.vel.y - GRAVITY * motion.gravity * t)
@@ -1294,6 +1301,7 @@ pub fn update_player(
         .x
         .clamp(grid.left_edge() + TERRAIN_HALF.x, world_w - TERRAIN_HALF.x);
 
+    chute.check(&player, input.move_y < 0.0, life.as_deref_mut());
     if let Some(b) = fb.buffs.as_deref_mut() {
         if player.grounded || player.on_ladder {
             b.acrobatics.flipping = false;

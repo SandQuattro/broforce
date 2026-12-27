@@ -181,6 +181,7 @@ use parallax::{
     spawn_background, update_parallax_layers,
 };
 use player::bros::return_zone::{run_return_zones, turn_shots};
+use player::parachute::run_parachute;
 use player::{
     AcidExplosion, ActiveBroDef, ActiveSpecialBuffs, EnemyExplosion, Explosion, FlashStun,
     FreezePulse, MissileHit, NeuraliserPulse, NoisyExplosion, PanicPulse, PendingBroSwitch,
@@ -476,7 +477,7 @@ fn main() {
                     (
                         debug_kill_player,
                         debug_demo_blast,
-                        update_player_life.run_if(no_boss_card),
+                        (update_player_life.run_if(no_boss_card), run_parachute).chain(),
                         debug_trigger_extraction,
                         (
                             enter_exit_portal,

@@ -121,6 +121,7 @@ fn a_checkpoint_washes_the_acid_off() {
         cell: Vec2::new(x + 60.0, 16.0),
         is_final: false,
         is_super: false,
+        drop: None,
         activated: false,
         rise: 0.0,
         anim_time: 0.0,

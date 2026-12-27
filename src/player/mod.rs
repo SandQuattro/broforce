@@ -29,6 +29,7 @@ use crate::vfx::{CameraShake, VfxEvent, emit_vfx};
 
 pub(crate) use self::movement::raycast_solid_terrain;
 use self::movement::{apply_ground_friction, frame_rect};
+use self::parachute::Parachute;
 
 // Original `Rambo` prefab + `TestVanDammeAnim` constants.
 const BODY_SIZE: f32 = 32.0;
@@ -115,6 +116,7 @@ pub struct TimeSlow {
 pub mod bros;
 pub mod flex;
 mod movement;
+pub mod parachute;
 pub mod rider;
 mod specials;
 #[cfg(test)]
@@ -1034,6 +1036,7 @@ impl PlayerBubble {
 }
 
 #[derive(Component, Clone)]
+#[require(Parachute)]
 pub struct Player {
     pub spawn: Vec2,
     pub vel: Vec2,
@@ -1263,6 +1266,7 @@ pub fn update_player_life(
                 &mut Transform,
                 &mut Sprite,
                 &mut Visibility,
+                &mut Parachute,
             ),
             Without<GunVisual>,
         >,
@@ -1273,7 +1277,7 @@ pub fn update_player_life(
     let on_spikes = !impaled.is_empty();
     let (dead, hit_applied, grounded, feet_y) = {
         let mut pq = set.p2();
-        let Ok((mut life, player, tf, _, _)) = pq.single_mut() else {
+        let Ok((mut life, player, tf, ..)) = pq.single_mut() else {
             return;
         };
         if life.invuln > 0.0 {
@@ -1298,6 +1302,13 @@ pub fn update_player_life(
     {
         return;
     }
+    if !hit_applied
+        && feet_y >= -TILE * 3.0
+        && let Ok((mut life, _, _, _, _, mut chute)) = set.p2().single_mut()
+        && chute.shields(&mut life)
+    {
+        return;
+    }
     // `SnakeBroskin.Damage`: lethal hit while a HologramDecoy is active cancels
     // death and automatically teleports Snake to his Hologram!
     if !hit_applied
@@ -1306,7 +1317,7 @@ pub fn update_player_life(
         && b.snake_holo_active
         && !b.snake_fade_to_holo
     {
-        if let Ok((mut life, mut player, _, _, _)) = set.p2().single_mut() {
+        if let Ok((mut life, mut player, ..)) = set.p2().single_mut() {
             life.dead = false;
             life.hit_applied = false;
             life.invuln = life.invuln.max(bros::snake::TELEPORT_FADE_TIME + 0.15);
@@ -1329,7 +1340,7 @@ pub fn update_player_life(
     {
         let mut old_pos = Vec2::ZERO;
         let mut oob = false;
-        if let Ok((_, _, tf, _, _)) = set.p2().single_mut() {
+        if let Ok((_, _, tf, ..)) = set.p2().single_mut() {
             old_pos = tf.translation.truncate();
             oob = old_pos.y < -32.0;
         }
@@ -1344,7 +1355,7 @@ pub fn update_player_life(
                     big: true,
                 },
             );
-            if let Ok((mut life, mut player, mut tf, _, _)) = set.p2().single_mut() {
+            if let Ok((mut life, mut player, mut tf, ..)) = set.p2().single_mut() {
                 life.dead = false;
                 life.hit_applied = false;
                 player.vel = Vec2::ZERO;
@@ -1365,7 +1376,7 @@ pub fn update_player_life(
         && feet_y >= -TILE * 3.0
         && let Some(a) = active.as_deref()
         && let Some(b) = buffs.as_deref_mut()
-        && let Ok((mut life, mut player, _, mut body, _)) = set.p2().single_mut()
+        && let Ok((mut life, mut player, _, mut body, ..)) = set.p2().single_mut()
         && bros::intercept_death(a.0.id, b, &mut life, &mut player, dt)
     {
         if life.dead {
@@ -1403,7 +1414,7 @@ pub fn update_player_life(
         }
         {
             let mut pq = set.p2();
-            if let Ok((mut life, _player, tf, mut body, vis)) = pq.single_mut() {
+            if let Ok((mut life, _player, tf, mut body, vis, _)) = pq.single_mut() {
                 life.hit_applied = true;
                 body.rect = Some(frame_rect(if grounded { 5 } else { 4 }, 0));
                 // A hero who has melted does not bleed.
@@ -1425,7 +1436,7 @@ pub fn update_player_life(
     }
     let timer = {
         let mut pq = set.p2();
-        let Ok((mut life, mut player, mut tf, mut body, _)) = pq.single_mut() else {
+        let Ok((mut life, mut player, mut tf, mut body, ..)) = pq.single_mut() else {
             return;
         };
         // Let a corpse fall if airborne OR if the floor beneath it was destroyed.
@@ -1466,12 +1477,13 @@ pub fn update_player_life(
     let mut respawn_pos = Vec2::ZERO;
     {
         let mut pq = set.p2();
-        if let Ok((mut life, mut player, mut tf, mut body, mut vis)) = pq.single_mut() {
+        if let Ok((mut life, mut player, mut tf, mut body, mut vis, mut chute)) = pq.single_mut() {
             life.dead = false;
             life.timer = 0.0;
             life.invuln = 1.0;
             life.hit_applied = false;
             reset_to_spawn(&mut player, &mut tf);
+            chute.call();
             body.rect = Some(frame_rect(0, 0));
             respawn_pos = tf.translation.truncate();
             *vis = Visibility::Inherited;
@@ -1494,8 +1506,9 @@ pub fn update_player_life(
     } else {
         current
     };
+    // He is at his place already.
     pending.0 = Some(next);
-    pending.1 = true;
+    pending.1 = false;
 }
 
 /// Next `BroDef` in the 48-slot roster (cycles back to 0).
@@ -1693,7 +1706,7 @@ pub fn follow_camera(
     buffs: Option<Res<ActiveSpecialBuffs>>,
     windows: Query<&Window, With<PrimaryWindow>>,
     player_q: Query<
-        (&Transform, Option<&PlayerIntro>),
+        (&Transform, Option<&PlayerIntro>, &Parachute),
         (
             With<Player>,
             Without<ParallaxCamera>,
@@ -1725,7 +1738,7 @@ pub fn follow_camera(
         cam.translation.y = y;
         return;
     }
-    let Ok((player_tf, intro)) = player_q.single() else {
+    let Ok((player_tf, intro, chute)) = player_q.single() else {
         return;
     };
     if intro.is_some_and(|i| i.pending) {
@@ -1749,7 +1762,8 @@ pub fn follow_camera(
         .or(wreck)
         .or_else(|| remote_q.iter().next().map(|tf| tf.translation.truncate()))
         .unwrap_or_else(|| {
-            let raw = player_tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
+            let mut raw = player_tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
+            raw.y = chute.view(raw.y);
             if active_bro.as_deref().is_some_and(|a| a.0.id == 38)
                 && let Some(b) = buffs.as_deref()
             {
