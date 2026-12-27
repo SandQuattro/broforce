@@ -75,7 +75,6 @@ pub struct ReturnZoneVisual {
 
 /// Apply kung-fu / dash-blast damage to one terrain cell.
 fn damage_cell(
-    commands: &mut Commands,
     grid: &mut TerrainGrid,
     fb: &mut PlayerFeedback,
     tx: usize,
@@ -83,40 +82,6 @@ fn damage_cell(
     hit_pos: Vec2,
     dmg: i32,
 ) -> bool {
-    if grid.raw(tx as i32, ty as i32) == 16 {
-        let variant = crate::terrain::barrel_variant_at(grid, fb.level.as_deref(), tx, ty);
-        grid.cells[ty][tx] = 0;
-        if let Some(hp) = fb.terrain_hp.as_deref_mut()
-            && ty < hp.height
-            && tx < hp.width
-        {
-            hp.hp[ty][tx] = 0;
-        }
-        if let Some(d) = fb.dirty.as_deref_mut() {
-            d.0 = true;
-        }
-        let (radius, fire) = match variant {
-            2 => (64.0, false),
-            1 => (48.0, true),
-            _ => (48.0, false),
-        };
-        commands.spawn((
-            BarrelExplosion {
-                timer: 0.24,
-                radius,
-                damage: crate::player::BARREL_DAMAGE,
-                fire,
-            },
-            Transform::from_xyz(tx as f32 * TILE, ty as f32 * TILE, 0.0),
-        ));
-        emit_vfx(
-            &mut fb.vfx,
-            VfxEvent::BarrelSparks {
-                pos: Vec2::new(tx as f32 * TILE, ty as f32 * TILE),
-            },
-        );
-        return true;
-    }
     if let Some(hp) = fb.terrain_hp.as_deref_mut() {
         match damage_terrain_cell(grid, hp, tx, ty, dmg) {
             CellDamageResult::IgnitedBarrel => return true,
@@ -193,7 +158,7 @@ pub(crate) fn start_kungfu_punch(
     for y_off in [5.5_f32, 10.5_f32] {
         let ro = Vec2::new(origin.x - sign * 12.0, origin.y + y_off);
         if let Some((hit, tx, ty)) = raycast_solid_terrain(grid, ro, dir, 19.0) {
-            damage_cell(commands, grid, fb, tx, ty, hit, PUNCH_WALL_DAMAGE);
+            damage_cell(grid, fb, tx, ty, hit, PUNCH_WALL_DAMAGE);
             emit_vfx(
                 &mut fb.vfx,
                 VfxEvent::MuzzleFlash {
@@ -434,7 +399,6 @@ fn make_dash_blast(
             let cpos = Vec2::new(cx as f32 * TILE, cy as f32 * TILE);
             if cpos.distance(point) <= DASH_BLAST_GROUND_RADIUS {
                 damage_cell(
-                    commands,
                     grid,
                     fb,
                     cx as usize,

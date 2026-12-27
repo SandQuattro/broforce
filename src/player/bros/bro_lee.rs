@@ -986,7 +986,6 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
         // `BroLee.RunFiring` (`BroLee.cs:204-207`): carve ground every tick while in special.
         if s.special_active {
             damage_ground_range(
-                ctx.commands,
                 ctx.grid,
                 ctx.fb,
                 ctx.pos + Vec2::new(0.0, 4.0),

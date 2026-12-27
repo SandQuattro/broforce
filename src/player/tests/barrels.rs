@@ -1,13 +1,16 @@
 //! Barrels, propane tanks and crates that a hero pushes (`FallingBlock.Push`).
 
 use super::*;
+use crate::acid::{Acid, splash_heroes};
+use crate::assets::{L1TerrainSprites, local_assets_dir};
 use crate::doodads::{
-    PropaneRocket, update_falling_blocks, update_lit_barrels, update_propane_rockets,
-    update_rolling_barrels,
+    BarrelWarning, MookExtra, PropaneRocket, ThrownMook, flash_lit_barrels, update_falling_blocks,
+    update_lit_barrels, update_propane_rockets, update_rolling_barrels,
 };
+use crate::slime::SlimeSpill;
 use crate::terrain::{
-    BarrelPushState, CellDamageResult, FallingBlock, RollingBarrel, TerrainDirty, TerrainHealth,
-    WideCrate, damage_terrain_cell,
+    BarrelPushState, CellDamageResult, FallingBlock, Rolled, RollingBarrel, TerrainDirty,
+    TerrainHealth, WideCrate, damage_terrain_cell,
 };
 
 const EARTH: u8 = 1;
@@ -282,14 +285,221 @@ fn a_level_sets_the_odds_of_tanks_and_oil() {
             assert_eq!(rolled, 0, "{}", mission.id);
         }
         if level.meta.oil_barrel_prob == 0.0 {
-            let oil = crate::terrain::barrel_variants_from_cells(
-                level.width,
-                level.height,
-                &level.raw_terrain,
-                &level.meta,
+            assert!(
+                grid.rolled.values().all(|r| r.variant != 1),
+                "{}",
+                mission.id
             );
-            assert!(oil.iter().flatten().all(|&v| v != 1), "{}", mission.id);
         }
     }
     assert!(without_tanks > 5, "{without_tanks}");
+}
+
+/// Barrels in the columns of `barrels` on the floor before a bro.
+fn yard(id: usize, barrels: &[(usize, usize)]) -> App {
+    let mut app = bro_app(id);
+    let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+    for &(col, variant) in barrels {
+        grid.cells[1][col] = BARREL;
+        grid.rolled.insert((col, 1), Rolled { variant, turns: 0 });
+    }
+    let health = TerrainHealth::from_grid(&grid);
+    app.insert_resource(health);
+    app.add_systems(Update, update_lit_barrels.before(update_barrel_explosions));
+    step_app(&mut app, PlayerInput::default());
+    app
+}
+
+fn light(app: &mut App, col: usize) {
+    app.world_mut()
+        .resource_scope(|world, mut health: Mut<TerrainHealth>| {
+            let mut grid = world.resource_mut::<TerrainGrid>();
+            damage_terrain_cell(&mut grid, &mut health, col, 1, 1)
+        });
+}
+
+fn blasts(app: &App) -> Vec<Explosion> {
+    let blasts = app.world().resource::<Messages<Explosion>>();
+    blasts.iter_current_update_messages().copied().collect()
+}
+
+/// `delayExplosionTime` and `range` of `Barrel 1` and `BarrelOil 1`.
+#[test]
+fn a_barrel_burns_where_it_stands() {
+    for (variant, fuse, range) in [(0, 0.12, 50.0), (1, 1.0, 44.0)] {
+        let mut app = yard(0, &[(12, variant)]);
+        light(&mut app, 12);
+        let mut stands = 0;
+        let blast = loop {
+            step_app(&mut app, PlayerInput::default());
+            if let Some(blast) = blasts(&app).first() {
+                break *blast;
+            }
+            assert_eq!(grid(&app).raw(12, 1), BARREL);
+            stands += 1;
+        };
+        let time = stands as f32 / 60.0;
+        assert!((time - fuse).abs() < 0.03, "{variant}: {time}");
+        assert_eq!(blast.pos, Vec2::new(12.0, 1.0) * TILE);
+        assert_eq!(blast.radius, range);
+        assert_eq!(grid(&app).raw(12, 1), 0);
+    }
+}
+
+/// `BarrelBlock.RunWarning`: slow flashes in the last half second, then quick
+/// ones. An ordinary barrel has time for a single one.
+#[test]
+fn a_lit_barrel_flashes_before_the_blast() {
+    for (variant, flashes) in [(0, 1), (1, 4)] {
+        let mut app = yard(0, &[(12, variant)]);
+        app.add_systems(Update, flash_lit_barrels.after(update_lit_barrels));
+        light(&mut app, 12);
+        let (mut seen, mut before) = (0, 0);
+        while blasts(&app).is_empty() {
+            step_app(&mut app, PlayerInput::default());
+            let now = count::<BarrelWarning>(&mut app);
+            assert!(now <= 1);
+            seen += usize::from(now > before);
+            before = now;
+        }
+        assert_eq!(seen, flashes, "{variant}");
+        assert_eq!(before, 0);
+    }
+}
+
+/// `BarrelBlock.warningMaterial`: every barrel turns red.
+#[test]
+fn a_flash_is_red() {
+    let mut images = Assets::<Image>::default();
+    let art = L1TerrainSprites::load(&local_assets_dir(), &mut images);
+    assert_eq!(art.sets.barrel_warnings.len(), art.sets.barrels.len());
+    for (variant, paint) in art.sets.barrel_warnings.iter().enumerate() {
+        let texels = images.get(&paint.image).unwrap().data.as_ref().unwrap();
+        let sum = |channel: usize| {
+            let values = texels.iter().skip(channel).step_by(4);
+            values.map(|&value| f32::from(value)).sum::<f32>()
+        };
+        let red = sum(0) / sum(1);
+        assert!(red > 1.4, "{variant}: {red}");
+    }
+}
+
+/// `BarrelBlock.DamageInternal`: no blow takes the barrel away.
+#[test]
+fn a_blow_of_any_bro_lights_the_barrel() {
+    let mut lit = vec![];
+    for def in bro_defs::BROS {
+        let mut app = yard(def.id, &[(4, 1), (5, 1)]);
+        let world = app.world_mut();
+        let mut heroes = world.query_filtered::<&mut Transform, With<Player>>();
+        heroes.single_mut(world).unwrap().translation.x = 50.0;
+        let input = PlayerInput {
+            melee_just_pressed: true,
+            melee_held: true,
+            ..Default::default()
+        };
+        for _ in 0..45 {
+            step_app(&mut app, input);
+            assert_eq!(grid(&app).raw(4, 1), BARREL, "{}", def.name);
+            if grid(&app).lit_barrels.contains_key(&(4, 1)) {
+                lit.push(def.id);
+                break;
+            }
+        }
+    }
+    assert!(lit.len() > 20, "{lit:?}");
+}
+
+/// `MapController.DamageGround` damages a barrel as anything else does.
+#[test]
+fn a_blast_lights_the_barrels_around() {
+    let mut app = yard(0, &[(12, 0), (14, 1)]);
+    light(&mut app, 12);
+    wait_until(&mut app, "the first blast", |app| !blasts(app).is_empty());
+    step_app(&mut app, PlayerInput::default());
+    assert_eq!(grid(&app).raw(14, 1), BARREL);
+    let frames = wait_until(&mut app, "the second blast", |app| !blasts(app).is_empty());
+    assert!((56..=62).contains(&frames), "{frames}");
+}
+
+/// `Map.PlaceGround`: `barrelBlockCount` begins with `Random.Range(0, 100)`.
+#[test]
+fn the_kinds_of_the_barrels_change_with_every_start() {
+    let root = crate::assets::local_assets_dir();
+    let mission = |id| {
+        crate::level::CAMPAIGN_MISSIONS
+            .iter()
+            .position(|m| m.id == id)
+    };
+    let level = crate::level::load_mission_level(&root, mission("level_alien1").unwrap());
+    let kinds = |count| {
+        let mut grid = TerrainGrid::from_level(&level);
+        grid.roll_barrels(&level, count);
+        let mut kinds: Vec<_> = grid.rolled.iter().map(|(at, r)| (*at, r.variant)).collect();
+        kinds.sort();
+        kinds
+    };
+    let starts: Vec<_> = (0..100).map(kinds).collect();
+    assert!(starts.iter().any(|kinds| *kinds != starts[0]));
+    let with = |kind| starts.iter().flatten().filter(|(_, k)| *k == kind).count();
+    let all = starts.iter().flatten().count() as f32;
+    let (oil, acid) = (with(1) as f32 / all, with(3) as f32 / all);
+    assert!((0.45..0.6).contains(&oil), "every second one is oil: {oil}");
+    // One of twenty of the others.
+    assert!((0.01..0.04).contains(&acid), "{acid}");
+}
+
+/// Two kinds at the same place, one after another, and no trace of the first.
+#[test]
+fn a_new_start_replaces_the_tanks() {
+    let root = crate::assets::local_assets_dir();
+    let mut level = crate::level::load_mission_level(&root, 0);
+    for row in &mut level.raw_terrain {
+        row.fill(0);
+    }
+    level.raw_terrain[1][3] = BARREL;
+    level.meta.propane_prob = 1.1;
+    level.meta.oil_barrel_prob = 0.0;
+    let mut grid = TerrainGrid::from_level(&level);
+    assert_eq!(grid.raw(3, 1), TANK);
+    level.meta.propane_prob = 0.0;
+    level.meta.acid_barrel_prob = 1.1;
+    grid.roll_barrels(&level, 0);
+    assert_eq!(grid.raw(3, 1), BARREL);
+    assert_eq!(crate::terrain::barrel_variant_at(&grid, 3, 1), 3);
+}
+
+/// `BarrelAcidBlock.Explode`: whoever stands near is covered, the others fly.
+#[test]
+fn an_acid_barrel_covers_those_around() {
+    let mut app = yard(0, &[(12, 3)]);
+    app.add_systems(Update, splash_heroes.after(update_barrel_explosions));
+    let near = spawn_mook(&mut app, Vec2::new(14.0 * TILE, 8.0), 25);
+    let far = spawn_mook(&mut app, Vec2::new(15.3 * TILE, 8.0), 25);
+    let away = spawn_mook(&mut app, Vec2::new(18.0 * TILE, 8.0), 25);
+    let world = app.world_mut();
+    let mut heroes = world.query_filtered::<(Entity, &mut Transform), With<Player>>();
+    let (hero, mut tf) = heroes.single_mut(world).unwrap();
+    tf.translation.x = 10.0 * TILE;
+    light(&mut app, 12);
+    let extra = |app: &App, mook| app.world().get::<MookExtra>(mook).unwrap().clone();
+    let mut frames = 0;
+    while grid(&app).raw(12, 1) == BARREL {
+        for mook in [near, far, away] {
+            assert!(extra(&app, mook).acid.is_none());
+        }
+        step_app(&mut app, PlayerInput::default());
+        frames += 1;
+    }
+    assert!((58..=62).contains(&frames), "{frames}");
+    step_app(&mut app, PlayerInput::default());
+    assert!(app.world().get::<Acid>(hero).is_some());
+    assert!(!app.world().get::<PlayerLife>(hero).unwrap().dead);
+    assert!(extra(&app, near).acid.is_some());
+    assert!(app.world().get::<ThrownMook>(near).is_none());
+    assert!(extra(&app, far).acid.is_some());
+    assert!(app.world().get::<ThrownMook>(far).is_some());
+    assert!(extra(&app, away).acid.is_none());
+    assert_eq!(count::<SlimeSpill>(&mut app), 1);
+    assert_eq!(grid(&app).raw(12, 0), 0, "the ground is eaten");
 }

@@ -497,15 +497,7 @@ fn apply_cell_effect(
                     let raw = grid.raw(col, below_row);
                     if raw == 16 || raw == 17 {
                         let bpos = Vec2::new(col as f32 * TILE, below_row as f32 * TILE);
-                        damage_single_cell(
-                            commands,
-                            grid,
-                            fb,
-                            col as usize,
-                            below_row as usize,
-                            bpos,
-                            1,
-                        );
+                        damage_single_cell(grid, fb, col as usize, below_row as usize, bpos, 1);
                     } else if matches!(raw, 1 | 4 | 18 | 43)
                         && next_unit(&mut wall.rng) < FORCE_DAMAGE_GROUND_CHANCE
                     {
@@ -583,7 +575,6 @@ fn apply_cell_effect(
             );
             if wall.params.block_damage > 0 {
                 damage_ground_range(
-                    commands,
                     grid,
                     fb,
                     center,
@@ -1152,7 +1143,6 @@ fn run_points(
 }
 
 fn flush_burn_blocks(
-    commands: &mut Commands,
     grid: &mut TerrainGrid,
     fb: &mut PlayerFeedback,
     wall: &mut FlameWallExplosion,
@@ -1166,7 +1156,7 @@ fn flush_burn_blocks(
     for (col, row) in blocks {
         if col >= 0 && row >= 0 {
             let pos = Vec2::new(col as f32 * TILE, row as f32 * TILE);
-            damage_single_cell(commands, grid, fb, col as usize, row as usize, pos, dmg);
+            damage_single_cell(grid, fb, col as usize, row as usize, pos, dmg);
         }
     }
 }
@@ -1421,7 +1411,6 @@ pub fn update_flame_walls(
                 // origin cell `damage_ground` `groundDamageAmount + 3` (`6`) in radius `16`.
                 let origin_center = Vec2::new(col as f32 * TILE, row as f32 * TILE);
                 damage_ground_range(
-                    &mut commands,
                     &mut grid,
                     fb,
                     origin_center,
@@ -1436,7 +1425,7 @@ pub fn update_flame_walls(
                     0.1,
                 );
             }
-            flush_burn_blocks(&mut commands, &mut grid, fb, &mut wall);
+            flush_burn_blocks(&mut grid, fb, &mut wall);
             scorch_hero(&mut enemy_booms, &mut wall);
             let done = if is_holy {
                 wall.elapsed > wall.max_time
@@ -1495,7 +1484,7 @@ pub fn update_flame_walls(
                 bless_hero_in_puddle(&wall, fb, &player_q);
             }
         }
-        flush_burn_blocks(&mut commands, &mut grid, fb, &mut wall);
+        flush_burn_blocks(&mut grid, fb, &mut wall);
         scorch_hero(&mut enemy_booms, &mut wall);
         let done = if is_holy {
             wall.elapsed > wall.max_time || (wall.active.is_empty() && wall.persistent.is_empty())

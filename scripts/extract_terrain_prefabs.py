@@ -21,6 +21,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from extract_hanging import find_script  # noqa: E402
 from extract_level1_prefabs import (  # noqa: E402
     R,
     collect_prefab,
@@ -361,17 +362,26 @@ for label, field in (
         save_rgba(rel, img)
         defs.setdefault(label, []).append((rel, float(ox), float(oy), float(w), float(h)))
 
-# Single-sprite wood crates and barrels.
-for label, field in (("WOOD", "blockPrefabWood"), ("BARREL", "blockPrefabBarrels")):
-    for i, ptr in enumerate(tt.get(field) or []):
-        obj = R.resolve(th, ptr)
-        res = prefab_image(obj)
-        if res is None:
-            continue
-        img, ox, oy, w, h = res
+# Single-sprite wood crates and barrels. The last barrel is the one with acid.
+shared, assets = find_script("acidBarrel")
+barrels = [(th, ptr) for ptr in tt["blockPrefabBarrels"]] + [(shared, assets["acidBarrel"])]
+for label, prefabs in (("WOOD", [(th, ptr) for ptr in tt["blockPrefabWood"]]), ("BARREL", barrels)):
+    for i, (holder, ptr) in enumerate(prefabs):
+        img, ox, oy, w, h = prefab_image(R.resolve(holder, ptr))
         rel = f"env/l1/terrain/{label.lower()}_{i}.rgba"
         save_rgba(rel, img)
         defs.setdefault(label, []).append((rel, float(ox), float(oy), float(w), float(h)))
+
+# `BarrelBlock.warningMaterial` in place of the body.
+for i, (holder, ptr) in enumerate(barrels):
+    barrel = R.resolve(holder, ptr)
+    script, fields = find_block_script(holder, ptr, ("BarrelBlock", "BarrelAcidBlock", "PropaneBlock"))
+    textures, _ = material_textures(R.resolve(script, fields["warningMaterial"]))
+    body = collect_prefab(barrel, paint=(textures["_MainTex"], "warning"))[0]
+    rel = f"env/l1/terrain/barrel_warning_{i}.rgba"
+    save_rgba(rel, body["crop"])
+    box = (body["minx"], body["miny"], body["maxx"] - body["minx"], body["maxy"] - body["miny"])
+    defs.setdefault("BARREL_WARNING", []).append((rel, *map(float, box)))
 
 # Blood on the edges: of the pieces above, and of the earth that our game draws
 # as plain tiles.

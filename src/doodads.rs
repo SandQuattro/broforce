@@ -11,6 +11,7 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
+use crate::acid::{self, Acid, AcidSprites};
 use crate::assets::HudSprites;
 use crate::assets::{L1TerrainSprites, read_rgba_file, rgba_to_image};
 use crate::audio::{Sfx, emit_sfx};
@@ -172,6 +173,7 @@ pub struct DoodadSprites {
     pub villagers: VillagerSprites,
     pub ammo: crate::ammo_box::AmmoSprites,
     pub headless: HeadlessSprites,
+    pub acid: AcidSprites,
     pub hell_smoke: Handle<Image>,
     pub bone_torches: Handle<Image>,
     pub blood_pool: Handle<Image>,
@@ -182,8 +184,9 @@ pub struct DoodadSprites {
 impl DoodadSprites {
     /// The sheet of an enemy, alive and dead.
     pub fn body(&self, who: impl Into<Victim>) -> &Handle<Image> {
-        let Victim { kind, headless } = who.into();
-        if let (true, Some(sheet)) = (headless, self.headless.body(kind)) {
+        let who = who.into();
+        let kind = who.kind;
+        if let (true, Some(sheet)) = (who.headless, self.headless.body(kind)) {
             return sheet;
         }
         match kind {
@@ -290,6 +293,7 @@ impl DoodadSprites {
             villagers: VillagerSprites::load(|path| load(path, images)),
             ammo: crate::ammo_box::AmmoSprites::load(|path| load(path, images)),
             headless: HeadlessSprites::load(|path| load(path, images)),
+            acid: AcidSprites::load(|path| load(path, images)),
             hell_smoke: load("biomes/interactive/hell_smoke.rgba", images),
             bone_torches: load("biomes/interactive/bone_torches.rgba", images),
             blood_pool: load("biomes/interactive/blood_pool.rgba", images),
@@ -1073,6 +1077,7 @@ pub struct MookExtra {
     pub brute: BruteHunt,
     /// How long he runs on without his head (`decapitationCounter`).
     pub headless: Option<f32>,
+    pub acid: Option<Acid>,
 }
 
 /// Physics corpse launched away from fatal bullets/explosions; bounces off
@@ -1562,7 +1567,11 @@ pub(crate) fn spawn_mook_corpse(
     static CORPSE_Z_SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let sprites = sprites?;
     let who = who.into();
-    let Victim { kind, headless } = who;
+    let Victim { kind, headless, .. } = who;
+    if who.in_acid {
+        acid::break_bones(commands, sprites, kind, pos, facing, impulse);
+        return None;
+    }
     let seq = CORPSE_Z_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % 500;
     let rises_again = kind == MookKind::Undead && !headless && rises.is_some();
     // `MookHellBoomer.Knock`.
@@ -2345,6 +2354,8 @@ pub fn resolve_doodad_hits(
             let prey = living.min_by(closest).or_else(|| dead.min_by(closest));
             prey.map(|(_, entity)| entity)
         });
+        let is_acid = bullet.def.class == "SlimeDrop";
+        let seconds = time.as_deref().map_or(0.0, |t| t.elapsed_secs());
         let mut consumed = false;
         let mut any_hit = false;
         let mut hit_pos = p;
@@ -2435,9 +2446,8 @@ pub fn resolve_doodad_hits(
                         bullet.def.damage.max(1)
                     } + if is_stabbed { 4 } else { 0 };
                     let wound = extra.as_deref().map_or(Wound::Body(unit_dmg), |ex| {
-                        let seed = time.as_deref().map_or(0.0, |t| t.elapsed_secs()) + sp.x;
                         let shot = (bullet.def.class, strike_box);
-                        wound(ex, shot, unit_dmg, sp.y - feet.y, seed)
+                        wound(ex, shot, unit_dmg, sp.y - feet.y, seconds + sp.x)
                     });
                     let unit_dmg = match wound {
                         Wound::Body(damage) => damage,
@@ -2497,9 +2507,18 @@ pub fn resolve_doodad_hits(
                         consumed = true;
                         continue;
                     }
-                    if is_fire
+                    if is_acid
+                        && !kind.is_alien()
+                        && let Some(ex) = extra.as_deref_mut()
+                    {
+                        let enemy = (entity, &mut *mook, ex, tf);
+                        let seed = seconds + sp.x;
+                        let sprites = sprites.as_deref();
+                        acid::cover_enemy(&mut commands, sprites, &mut vfx, enemy, blow, seed);
+                    } else if is_fire
                         && let Some(ex) = extra.as_deref_mut()
                         && ex.burning <= 0.0
+                        && ex.acid.is_none()
                     {
                         // Fire ignites Mook into panicked burning sprint before death!
                         ex.burning = 1.6;
@@ -2563,7 +2582,10 @@ pub fn resolve_doodad_hits(
                                 ex.headless = Some(0.0);
                             }
                         }
-                        if is_blade {
+                        let bleeds = extra.as_deref().is_none_or(|ex| ex.acid.is_none());
+                        if !bleeds {
+                            // Nothing but bones is left of him.
+                        } else if is_blade {
                             gore::cut(&mut vfx, kind, feet, unit_dmg, blow);
                         } else if !is_fire {
                             gore::gush(&mut vfx, kind, feet, sp.y, bullet.vel);
@@ -2598,7 +2620,7 @@ pub fn resolve_doodad_hits(
                             } else {
                                 gore::thrown_by(bullet.vel)
                             };
-                            if !silent {
+                            if !silent && bleeds {
                                 gore::bleed(&mut vfx, kind, feet, impulse);
                             }
                             if matches!(kind, MookKind::Suicide | MookKind::Jetpack) {
@@ -2610,6 +2632,7 @@ pub fn resolve_doodad_hits(
                                 gore::blow_apart(&mut vfx, who, feet);
                             } else {
                                 if kind == MookKind::Grenadier
+                                    && bleeds
                                     && let Some(sprites) = sprites.as_deref()
                                 {
                                     drop_grenade(&mut commands, sprites, feet, impulse.x);
@@ -2791,8 +2814,8 @@ pub fn resolve_doodad_hits(
                 }
             }
             // `Map.HitUnits` does not leave out the dead. A blow that goes on
-            // has hit a fresh body already.
-            if consumed {
+            // has hit a fresh body already. Slime flies past them.
+            if consumed || is_acid {
                 continue;
             }
             let goes_on = !is_knife && (is_blade || bullet.pierce_left > 1);
@@ -3186,7 +3209,7 @@ fn crush(
     who: Victim,
     feet: Vec2,
 ) {
-    let Victim { kind, headless } = who;
+    let Victim { kind, headless, .. } = who;
     match kind {
         MookKind::UndeadBomber => blow_up(commands, feet),
         MookKind::LostSoul => lost_soul::go_off(commands, feet, true),
@@ -4638,7 +4661,6 @@ pub fn update_brute_charges(
         }
         for (col, row, damage) in blows {
             crate::player::bros::damage_single_cell(
-                &mut commands,
                 &mut grid,
                 &mut fb,
                 col as usize,
@@ -4931,14 +4953,7 @@ pub fn update_thrown_mooks(
             mook.vel = Vec2::new(-210.0 * vel.x.signum(), 60.0);
             thrown.tumbles = true;
             let center = feet + Vec2::new(0.0, 6.0);
-            crate::player::bros::damage_ground_range(
-                &mut commands,
-                &mut grid,
-                &mut fb,
-                center,
-                20.0,
-                15,
-            );
+            crate::player::bros::damage_ground_range(&mut grid, &mut fb, center, 20.0, 15);
             let force = mook.vel;
             batter_mook(
                 &mut commands,
@@ -5730,11 +5745,26 @@ impl Blast {
     }
 }
 
+/// The blasts that are more than fire and splinters.
+#[derive(SystemParam)]
+pub struct OtherBlasts<'w, 's> {
+    time: Option<Res<'w, Time>>,
+    noisy: Option<ResMut<'w, Messages<crate::player::NoisyExplosion>>>,
+    acid: Option<MessageReader<'w, 's, crate::player::AcidExplosion>>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum BlastKind {
+    Plain,
+    Noisy,
+    Acid,
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn apply_explosions(
     mut commands: Commands,
     mut events: MessageReader<crate::player::Explosion>,
-    mut noisy_events: Option<ResMut<Messages<crate::player::NoisyExplosion>>>,
+    mut others: OtherBlasts,
     mut grid: ResMut<TerrainGrid>,
     level: Option<Res<LevelData>>,
     sprites: Option<Res<DoodadSprites>>,
@@ -5758,6 +5788,7 @@ pub fn apply_explosions(
     >,
     mut corpses: Query<
         (
+            Entity,
             &mut MookCorpse,
             &Transform,
             Option<&mut Fuse>,
@@ -5771,25 +5802,29 @@ pub fn apply_explosions(
         ),
     >,
 ) {
-    let mut all_booms: Vec<(crate::player::Explosion, bool)> =
-        events.read().map(|&b| (b, false)).collect();
-    if let Some(nb) = noisy_events.as_deref_mut() {
-        all_booms.extend(nb.drain().map(|b| (b.0, true)));
+    let mut all_booms: Vec<(crate::player::Explosion, BlastKind)> =
+        events.read().map(|&b| (b, BlastKind::Plain)).collect();
+    if let Some(nb) = others.noisy.as_deref_mut() {
+        all_booms.extend(nb.drain().map(|b| (b.0, BlastKind::Noisy)));
     }
-    for (boom, is_noisy) in all_booms {
+    if let Some(blasts) = others.acid.as_mut() {
+        all_booms.extend(blasts.read().map(|b| (b.0, BlastKind::Acid)));
+    }
+    let seconds = others.time.as_deref().map_or(0.0, |t| t.elapsed_secs());
+    for (boom, kind_of_blast) in all_booms {
+        let is_noisy = kind_of_blast == BlastKind::Noisy;
+        let is_acid = kind_of_blast == BlastKind::Acid;
         emit_sfx(&mut sfx, Sfx::Explosion);
+        let (pos, radius) = (boom.pos, boom.radius);
         emit_vfx(
             &mut vfx,
-            if is_noisy {
-                VfxEvent::NoisyExplosion {
-                    pos: boom.pos,
-                    radius: boom.radius,
-                }
-            } else {
-                VfxEvent::Explosion {
-                    pos: boom.pos,
-                    radius: boom.radius,
-                }
+            match kind_of_blast {
+                BlastKind::Plain => VfxEvent::Explosion { pos, radius },
+                BlastKind::Noisy => VfxEvent::NoisyExplosion { pos, radius },
+                BlastKind::Acid => VfxEvent::Explosion {
+                    pos: pos + acid::LIFT,
+                    radius: 12.0,
+                },
             },
         );
         if is_noisy {
@@ -5844,41 +5879,6 @@ pub fn apply_explosions(
                 emit_sfx(&mut sfx, Sfx::TileBreakWood);
             }
         }
-        for (pos, crate::terrain::Rolled { variant, turns }) in carved.barrels {
-            if variant == 2 {
-                // `PropaneBlock.Launch`: flies for 1.25 s before exploding!
-                if let Some(sp) = sprites.as_deref() {
-                    launch_propane(&mut commands, Some(sp), pos, turns);
-                    emit_sfx(&mut sfx, Sfx::Rocket);
-                } else {
-                    commands.spawn((
-                        crate::player::BarrelExplosion {
-                            timer: 0.15,
-                            radius: 64.0,
-                            damage: crate::player::BARREL_DAMAGE,
-                            fire: false,
-                        },
-                        Transform::from_xyz(pos.x, pos.y, 0.0),
-                    ));
-                }
-                continue;
-            }
-            // 1 = oil (leaves burning patches), 0 = standard explosive barrel.
-            let (radius, fire) = if variant == 1 {
-                (48.0, true)
-            } else {
-                (48.0, false)
-            };
-            commands.spawn((
-                crate::player::BarrelExplosion {
-                    timer: 0.15,
-                    radius,
-                    damage: crate::player::BARREL_DAMAGE,
-                    fire,
-                },
-                Transform::from_xyz(pos.x, pos.y, 0.0),
-            ));
-        }
         for (mut cage, tf, mut vis) in &mut cages {
             if !cage.broken
                 && tf.translation.truncate().distance(boom.pos) <= boom.radius + CAGE_HALF.x
@@ -5894,6 +5894,9 @@ pub fn apply_explosions(
             }
         }
         let mut blast = Blast::new(&boom);
+        if is_acid {
+            blast.pos += acid::LIFT;
+        }
         for (entity, mut mook, mut extra, tf) in &mut mooks {
             if !mook.alive {
                 continue;
@@ -5916,6 +5919,16 @@ pub fn apply_explosions(
                         emit_sfx(&mut sfx, Sfx::MookPanic);
                         continue;
                     }
+                }
+                if is_acid
+                    && !kind.is_alien()
+                    && let Some(ex) = extra.as_deref_mut()
+                {
+                    let enemy = (entity, &mut *mook, ex, tf);
+                    let seed = seconds + mpos.x;
+                    let sprites = sprites.as_deref();
+                    acid::cover_enemy(&mut commands, sprites, &mut vfx, enemy, force, seed);
+                    continue;
                 }
                 let left = extra.as_deref().map_or(1, |e| e.hp) - boom.damage;
                 if left > 0 {
@@ -5948,14 +5961,14 @@ pub fn apply_explosions(
                 emit_sfx(&mut sfx, kind.voice(Sfx::MookDeath));
                 emit_sfx(&mut sfx, Sfx::GibSplat);
                 gore::bleed(&mut vfx, kind, feet, gore::thrown_by(force));
-            } else if dist <= boom.radius * 2.0
+            } else if dist <= boom.radius * if is_acid { KNOCK_RANGE } else { 2.0 }
                 && let Some(ex) = extra.as_deref_mut()
             {
                 // Shockwave outside lethal radius panics (and ignites close) Mooks!
                 let was_panicked = ex.panic > 0.0 || ex.burning > 0.0;
                 ex.panic = ex.panic.max(2.4);
                 ex.panic_dir = away;
-                if (boom.radius >= 32.0 || is_noisy) && dist <= boom.radius * 1.45 {
+                if !is_acid && (boom.radius >= 32.0 || is_noisy) && dist <= boom.radius * 1.45 {
                     ex.burning = ex.burning.max(2.2);
                 }
                 if !was_panicked {
@@ -5983,15 +5996,32 @@ pub fn apply_explosions(
                         commands.entity(entity).insert(ThrownMook::knocked());
                     }
                 }
+                if is_acid && !kind.is_alien() {
+                    let enemy = (entity, &mut *mook, ex, tf);
+                    let seed = seconds + mpos.x;
+                    let sprites = sprites.as_deref();
+                    acid::cover_enemy(&mut commands, sprites, &mut vfx, enemy, force, seed);
+                }
             }
         }
-        for (mut corpse, ctf, fuse, bursting) in &mut corpses {
+        for (body, mut corpse, ctf, fuse, bursting) in &mut corpses {
             let feet = corpse.feet(ctf);
             let (dist, force) = blast.strike(feet, corpse.kind);
             if dist > boom.radius * KNOCK_RANGE {
                 continue;
             }
             let hits = dist <= boom.radius;
+            if is_acid && !corpse.kind.is_alien() {
+                acid::cover_body(
+                    &mut commands,
+                    body,
+                    &mut corpse,
+                    seconds + ctf.translation.x,
+                );
+                if hits {
+                    continue;
+                }
+            }
             if hits {
                 corpse.hp -= boom.damage;
                 if let Some(mut fuse) = fuse {
@@ -6097,7 +6127,6 @@ pub fn update_lit_barrels(
     time: Res<Time>,
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
-    level: Option<Res<LevelData>>,
     sprites: Option<Res<DoodadSprites>>,
     mut grid: ResMut<TerrainGrid>,
     mut terrain_hp: Option<ResMut<crate::terrain::TerrainHealth>>,
@@ -6139,9 +6168,9 @@ pub fn update_lit_barrels(
             // An explosion or a collapse already set it off.
             continue;
         }
-        let variant = crate::terrain::barrel_variant_at(&grid, level.as_deref(), x, y);
         grid.cells[y][x] = 0;
-        let turns = grid.rolled.remove(&(x, y)).map_or(0, |r| r.turns);
+        let crate::terrain::Rolled { variant, turns } =
+            grid.rolled.remove(&(x, y)).unwrap_or_default();
         if let Some(hp) = terrain_hp.as_deref_mut() {
             hp.hp[y][x] = 0;
         }
@@ -6152,15 +6181,66 @@ pub fn update_lit_barrels(
             emit_sfx(&mut sfx, Sfx::Rocket);
         } else {
             commands.spawn((
-                crate::player::BarrelExplosion {
-                    timer: 0.0,
-                    radius: 48.0,
-                    damage: crate::player::BARREL_DAMAGE,
-                    fire: raw == 16 && variant == 1,
-                },
+                crate::player::BarrelExplosion { variant },
                 Transform::from_xyz(pos.x, pos.y, 0.0),
             ));
         }
+    }
+}
+
+/// The bright paint over the lit barrel in the cell
+/// (`BarrelBlock.warningMaterial`).
+#[derive(Component)]
+pub struct BarrelWarning((usize, usize));
+
+/// Whether a barrel flashes `left` s before the blast (`BarrelBlock.RunWarning`).
+fn is_flashing(variant: usize, left: f32) -> bool {
+    if variant == 0 {
+        // Its whole fuse is 0.12 s.
+        return left <= 0.053;
+    }
+    [(0.458, 0.5), (0.216, 0.283), (0.083, 0.15), (0.0, 0.017)]
+        .iter()
+        .any(|&(end, start)| left > end && left <= start)
+}
+
+pub fn flash_lit_barrels(
+    mut commands: Commands,
+    art: Option<Res<L1TerrainSprites>>,
+    grid: Res<TerrainGrid>,
+    shown: Query<(Entity, &BarrelWarning)>,
+) {
+    let flashes = |cell: (usize, usize), left: f32| {
+        let raw = grid.cells[cell.1][cell.0];
+        let variant = match raw {
+            17 => 2,
+            _ => crate::terrain::barrel_variant_at(&grid, cell.0, cell.1),
+        };
+        (matches!(raw, 16 | 17) && is_flashing(variant, left)).then_some((raw, variant))
+    };
+    for (paint, BarrelWarning(cell)) in &shown {
+        let left = grid.lit_barrels.get(cell);
+        if left.is_none_or(|&left| flashes(*cell, left).is_none()) {
+            commands.entity(paint).try_despawn();
+        }
+    }
+    for (&cell, &left) in &grid.lit_barrels {
+        let Some((raw, variant)) = flashes(cell, left) else {
+            continue;
+        };
+        if shown.iter().any(|(_, warning)| warning.0 == cell) {
+            continue;
+        }
+        let turns = grid.rolled.get(&cell).map_or(0, |rolled| rolled.turns);
+        let z = crate::terrain::Z_TILE_OVERLAY + cell.0 as f32 * 0.01 + cell.1 as f32 * 0.0001;
+        commands.spawn((
+            BarrelWarning(cell),
+            art.as_deref()
+                .map(|art| crate::terrain::warning_sprite(art, raw, variant))
+                .unwrap_or_default(),
+            Transform::from_xyz(cell.0 as f32 * TILE, cell.1 as f32 * TILE, z)
+                .with_rotation(crate::terrain::quarter_turns(turns)),
+        ));
     }
 }
 
@@ -6439,59 +6519,18 @@ pub struct RollingBarrelEnv<'w> {
     pub dirty: Option<ResMut<'w, crate::terrain::TerrainDirty>>,
     pub collapses: Option<ResMut<'w, crate::terrain::PendingBlockCollapse>>,
     pub push_state: ResMut<'w, crate::terrain::BarrelPushState>,
-    pub level: Option<Res<'w, LevelData>>,
     pub terrain_art: Option<Res<'w, L1TerrainSprites>>,
     pub sprites: Option<Res<'w, DoodadSprites>>,
     pub shake: Option<ResMut<'w, crate::vfx::CameraShake>>,
-    pub booms: Option<ResMut<'w, Messages<crate::player::Explosion>>>,
-    pub enemy_booms: Option<ResMut<'w, Messages<crate::player::EnemyExplosion>>>,
     pub sfx: Option<ResMut<'w, Messages<Sfx>>>,
     pub vfx: Option<ResMut<'w, Messages<VfxEvent>>>,
 }
 
-fn detonate_rolling_barrel(
-    commands: &mut Commands,
-    env: &mut RollingBarrelEnv,
-    ent: Entity,
-    variant: usize,
-    pos: Vec2,
-) {
-    commands.entity(ent).try_despawn();
-    let radius = if variant == 2 { 64.0 } else { 48.0 };
-    if let Some(b) = env.booms.as_deref_mut() {
-        b.write(crate::player::Explosion {
-            pos,
-            radius,
-            damage: crate::player::BARREL_DAMAGE,
-        });
-    }
-    if let Some(eb) = env.enemy_booms.as_deref_mut() {
-        eb.write(crate::player::EnemyExplosion {
-            pos,
-            radius,
-            damage: 1,
-        });
-    }
-    emit_vfx(&mut env.vfx, VfxEvent::BarrelSparks { pos });
-    emit_vfx(
-        &mut env.vfx,
-        VfxEvent::Plumes {
-            pos,
-            count: 5,
-            speed: 300.0,
-        },
-    );
-    emit_vfx(&mut env.vfx, VfxEvent::DistortionRing { pos });
-    emit_sfx(&mut env.sfx, Sfx::Explosion);
-    if let Some(s) = env.shake.as_deref_mut() {
-        s.add(1.0);
-    }
-    if variant == 1 {
-        commands.spawn((
-            FirePatch::new(5.0, 2),
-            Transform::from_xyz(pos.x, pos.y, 0.0),
-        ));
-    }
+/// A loose barrel that is hit or lands.
+fn blow_up_barrel(commands: &mut Commands, barrel: Entity, variant: usize, pos: Vec2) {
+    let blast = crate::player::BarrelExplosion { variant };
+    commands.entity(barrel).try_despawn();
+    commands.spawn((blast, Transform::from_translation(pos.extend(0.0))));
 }
 
 /// Pushable, rolling, ladder-falling, impact-exploding barrels, and crates
@@ -6607,14 +6646,9 @@ pub fn update_rolling_barrels(
                 }
                 env.push_state.force += push_dir as f32 * dt;
                 if env.push_state.force.abs() >= 0.10 {
-                    let variant = crate::terrain::barrel_variant_at(
-                        &env.grid,
-                        env.level.as_deref(),
-                        col,
-                        row,
-                    );
                     env.grid.cells[row][col] = 0;
-                    let turns = env.grid.rolled.remove(&(col, row)).map_or(0, |r| r.turns);
+                    let crate::terrain::Rolled { variant, turns } =
+                        env.grid.rolled.remove(&(col, row)).unwrap_or_default();
                     if let Some(hp) = env.terrain_hp.as_deref_mut()
                         && row < hp.height
                         && col < hp.width
@@ -6708,7 +6742,7 @@ pub fn update_rolling_barrels(
                 commands.entity(ent).try_despawn();
                 continue;
             } else {
-                detonate_rolling_barrel(&mut commands, &mut env, ent, b.variant, cur_pos);
+                blow_up_barrel(&mut commands, ent, b.variant, cur_pos);
                 continue;
             }
         }
@@ -6908,7 +6942,7 @@ pub fn update_rolling_barrels(
                         continue;
                     }
                     let blast_pos = Vec2::new(pos.x, land_y);
-                    detonate_rolling_barrel(&mut commands, &mut env, ent, b.variant, blast_pos);
+                    blow_up_barrel(&mut commands, ent, b.variant, blast_pos);
                 }
             }
             crate::terrain::BarrelPhase::Landed => {}
@@ -8874,52 +8908,6 @@ mod tests {
         assert!((btf.translation.x - 68.0).abs() < 0.01);
     }
 
-    #[test]
-    fn shooting_barrel_with_primary_bullet_schedules_barrel_explosion() {
-        let mut grid = TerrainGrid {
-            width: 8,
-            height: 5,
-            cells: vec![vec![0; 8]; 5],
-            back: vec![vec![0; 8]; 5],
-            ..default()
-        };
-        grid.cells[1][4] = 16; // explosive barrel at (64, 16)
-        let mut app = App::new();
-        app.add_message::<crate::player::Explosion>();
-        app.add_message::<crate::player::FlashStun>();
-        app.insert_resource(Time::<()>::default());
-        app.insert_resource(grid);
-        app.insert_resource(crate::terrain::TerrainDirty::default());
-        app.world_mut().spawn((
-            Bullet {
-                vel: Vec2::new(400.0, 0.0),
-                life: 0.45,
-                anim_time: 0.0,
-                def: crate::assets::bro_defs::BROS[0].projectile,
-                pierce_left: 1,
-                hit_cooldown: 0.0,
-            },
-            Sprite::default(),
-            Transform::from_xyz(50.0, 16.0, 0.0),
-        ));
-        app.add_systems(
-            Update,
-            (
-                |mut time: ResMut<Time>| {
-                    time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
-                },
-                crate::player::update_bullets,
-            )
-                .chain(),
-        );
-        for _ in 0..4 {
-            app.update();
-        }
-        assert_eq!(app.world().resource::<TerrainGrid>().raw(4, 1), 0);
-        assert!(app.world().resource::<crate::terrain::TerrainDirty>().0);
-        assert_eq!(count::<crate::player::BarrelExplosion>(&mut app), 1);
-    }
-
     /// Real bullet/fuse/rocket systems around one block at cell `(4, 1)`, with
     /// one Rambro bullet flying right at height `bullet_y`.
     fn shot_block_app(raw: u8, bullet_y: f32) -> App {
@@ -8964,6 +8952,26 @@ mod tests {
                 .chain(),
         );
         app
+    }
+
+    #[test]
+    fn a_bullet_lights_the_barrel() {
+        let mut app = shot_block_app(16, 16.0);
+        for _ in 0..4 {
+            app.update();
+        }
+        assert_eq!(app.world().resource::<TerrainGrid>().raw(4, 1), 16);
+        assert_eq!(app.world().resource::<TerrainGrid>().lit_barrels.len(), 1);
+        let mut booms = 0;
+        for _ in 0..12 {
+            app.update();
+            let mut all = app
+                .world_mut()
+                .resource_mut::<Messages<crate::player::Explosion>>();
+            booms += all.drain().count();
+        }
+        assert_eq!(app.world().resource::<TerrainGrid>().raw(4, 1), 0);
+        assert_eq!(booms, 1);
     }
 
     /// Runs up to `frames` frames and reports whether anything exploded.
@@ -9757,7 +9765,14 @@ mod tests {
             ))
             .id();
 
-        app.add_systems(Update, update_rolling_barrels);
+        app.add_systems(
+            Update,
+            (
+                update_rolling_barrels,
+                crate::player::update_barrel_explosions,
+            )
+                .chain(),
+        );
 
         // 1) Push barrel from (3, 5) right onto supported cell (4, 5).
         let mut saw_rolling = false;
@@ -9779,7 +9794,7 @@ mod tests {
             assert_eq!(g.raw(3, 5), 0, "original barrel cell cleared");
             assert_eq!(g.raw(4, 5), 16, "barrel settled into (4, 5)");
             assert_eq!(
-                crate::terrain::barrel_variant_at(g, None, 4, 5),
+                crate::terrain::barrel_variant_at(g, 4, 5),
                 1,
                 "rolled barrel must preserve its variant"
             );
@@ -11244,12 +11259,7 @@ mod tests {
             ))
             .id();
         app2.world_mut().spawn((
-            crate::player::BarrelExplosion {
-                timer: 0.01,
-                radius: 48.0,
-                damage: crate::player::BARREL_DAMAGE,
-                fire: false,
-            },
+            crate::player::BarrelExplosion { variant: 0 },
             Transform::from_xyz(52.0, 8.0, 0.0),
         ));
         app2.add_systems(

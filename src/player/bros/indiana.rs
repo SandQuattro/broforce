@@ -581,7 +581,7 @@ pub(crate) fn strike_pickaxe(
     let hits_unit = !strike_targets(fb, center, HALF).is_empty();
     let mut dig = |x: f32, y: f32| {
         let point = pos + Vec2::new(dir * x, y);
-        damage_ground_range(commands, grid, fb, point, 8.0, 8)
+        damage_ground_range(grid, fb, point, 8.0, 8)
     };
     let in_wall = dig(if hits_unit { 11.0 } else { 16.0 }, 11.0);
     if !in_wall && !hits_unit {
@@ -590,7 +590,7 @@ pub(crate) fn strike_pickaxe(
     // `BroBase.TryMeleeTerrain`.
     let from = pos + Vec2::new(-dir * 4.0, 4.0);
     let to = pos + Vec2::new(dir * 16.0, 4.0);
-    strike_wall(commands, grid, fb, from, to, 2);
+    strike_wall(grid, fb, from, to, 2);
     in_wall
 }
 

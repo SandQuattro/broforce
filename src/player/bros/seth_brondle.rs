@@ -67,9 +67,9 @@
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
+use crate::acid::AcidSplash;
 use crate::audio::{Sfx, emit_sfx};
 use crate::input::PlayerInput;
-use crate::level::LevelData;
 use crate::parallax::TILE;
 use crate::terrain::{
     CellDamageResult, PendingBlockCollapse, PendingBridgeCollapse, TerrainDirty, TerrainGrid,
@@ -253,7 +253,6 @@ pub(crate) struct SlimeEnv<'a, 'w, 's> {
     pub dirty: Option<&'a mut TerrainDirty>,
     pub bridges: Option<&'a mut PendingBridgeCollapse>,
     pub collapses: Option<&'a mut PendingBlockCollapse>,
-    pub level: Option<&'a LevelData>,
     pub sfx: Option<&'a mut Messages<Sfx>>,
     pub vfx: Option<&'a mut Messages<VfxEvent>>,
 }
@@ -764,40 +763,6 @@ pub(crate) fn slime_damage_cell(
     if tx >= env.grid.width || ty >= env.grid.height {
         return;
     }
-    let raw = env.grid.raw(tx as i32, ty as i32);
-    if raw == 16 {
-        let variant = crate::terrain::barrel_variant_at(env.grid, env.level, tx, ty);
-        env.grid.cells[ty][tx] = 0;
-        if let Some(hp) = env.terrain_hp.as_deref_mut()
-            && ty < hp.height
-            && tx < hp.width
-        {
-            hp.hp[ty][tx] = 0;
-        }
-        if let Some(d) = env.dirty.as_deref_mut() {
-            d.0 = true;
-        }
-        let (radius, fire) = match variant {
-            2 => (64.0, false),
-            1 => (48.0, true),
-            _ => (48.0, false),
-        };
-        env.commands.spawn((
-            super::super::BarrelExplosion {
-                timer: 0.24,
-                radius,
-                damage: crate::player::BARREL_DAMAGE,
-                fire,
-            },
-            Transform::from_xyz(tx as f32 * TILE, ty as f32 * TILE, 0.0),
-        ));
-        if let Some(vfx) = env.vfx.as_deref_mut() {
-            vfx.write(VfxEvent::BarrelSparks {
-                pos: Vec2::new(tx as f32 * TILE, ty as f32 * TILE),
-            });
-        }
-        return;
-    }
     let Some(hp) = env.terrain_hp.as_deref_mut() else {
         return;
     };
@@ -936,6 +901,7 @@ pub(crate) fn burst_slime(
     if let Some(sfx) = sfx {
         sfx.write(Sfx::SlimeHit);
     }
+    commands.spawn((AcidSplash, Transform::from_translation(pos.extend(0.0))));
     crate::slime::burst_drop(commands, vfx, pos, SLIME_GROUND_DAMAGE);
 }
 

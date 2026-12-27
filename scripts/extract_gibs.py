@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""Extract what enemies (`TestVanDammeAnim.gibs`) and doodads fly apart into, into
-`src/assets/gib_prefabs.rs`, and the sheets of their blood into
-`assets/local/vfx/`.
+"""Extract what enemies (`TestVanDammeAnim.gibs`) and doodads fly apart into, and
+what acid leaves of the units, into `src/assets/gib_prefabs.rs`, and the sheets of
+their blood into `assets/local/vfx/`.
 """
 
 from __future__ import annotations
 
+import math
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from extract_hanging import name, piece, script, walk  # noqa: E402
+from extract_hanging import components, find_script, name, owner, piece, script, walk  # noqa: E402
 from extract_level1_prefabs import ROOT, R, save_rgba  # noqa: E402
 
 RS_OUT = ROOT / "src" / "assets" / "gib_prefabs.rs"
@@ -31,6 +32,25 @@ HOLDERS = {
 }
 # Its head holds a mirrored `GibHolder`.
 WORM = "Hell MiniBoss BoneWorm"
+# `TestVanDammeAnim.Melt` and `CreateSkeleton`: the fields of `EffectsController`
+# with the puddle and the skeleton.
+REMAINS = {
+    "MELTED_SOLDIER": ("unitMeltingPrefab", "unitSkeletonPrefab", "Heroes and soldiers."),
+    "MELTED_CORPSE": ("meltingCorpsePrefab", "corpseSkeletonPrefab", "Their bodies."),
+    "MELTED_BIG_GUY": ("bigMookMeltingPrefab", "bigMookSkeletonPrefab", "`MookBigGuy`."),
+    "MELTED_BIG_CORPSE": ("meltingBigMookCorpsePrefab", "deadBigMookSkeletonPrefab", "His body."),
+    "MELTED_GRENADIER": ("acidMeltGrenadier", "grenadierSkeletonPrefab", "`MookGrenadier`."),
+    "MELTED_DEAD_GRENADIER": (
+        "meltingGrenadierCorpsePrefab",
+        "deadGrenadierSkeletonPrefab",
+        "His body.",
+    ),
+    "MELTED_DOG": ("acidMeltDog", "dogSkeletonPrefab", "`MookDog`."),
+    "MELTED_DEAD_DOG": ("acidMeltDeadDog", "deadDogSkeletonPrefab", "His body."),
+    "MELTED_MEGA_DOG": ("acidMeltBigDog", "bigDogSkeletonPrefab", "`MookDog` after a big meal."),
+    "MELTED_DEAD_MEGA_DOG": ("acidMeltDeadBigDog", "deadBigDogSkeletonPrefab", "His body."),
+    "MELTED_LOST_SOUL": (None, "lostSoulSkeletonPrefab", "`HellLostSoul`: he leaves no puddle."),
+}
 SHEETS = {
     "BloodGreen": "blood_drop_green",
     **{f"BloodSprayGush{n}": f"blood_gush_{n}" for n in (1, 2, 3)},
@@ -49,6 +69,55 @@ def part(go, x, y) -> str | None:
         f"life: {gib['lifeM']:.1f}, "
         f"shrinks: {str(bool(gib['shrink'])).lower()}, "
         f"bleeds: {str(bool(gib['hasBloodTrail'])).lower()} }}"
+    )
+
+
+def anchored(go, x, y) -> str:
+    """`piece` with regard to `SpriteBase.anchor`: 4 is the centre, 7 the middle of
+    the lower edge."""
+    _, sprite = script(go, "anchor")
+    return piece(go, x, y + {4: 0.0, 7: sprite["height"] / 2}[sprite["anchor"]])
+
+
+def remains(effects, tree, puddle: str | None, skeleton: str) -> str:
+    def root(field):
+        prefab = R.resolve(effects, tree[field])
+        return prefab if prefab.type.name == "GameObject" else owner(prefab)
+
+    drawn = "None"
+    if puddle:
+        go, x, y, _ = next(w for w in walk(root(puddle)) if script(w[0], "frameRate")[1])
+        frames = script(go, "frameRate")[1]["frames"]
+        drawn = f"Some((Piece {{ {anchored(go, x, y)} }}, {frames}))"
+
+    holder = root(skeleton)
+    _, order = script(holder, "boneCollapseOrder")
+    fallen = [R.resolve(holder, ptr) for ptr in order["boneCollapseOrder"]]
+    fallen = [owner(gib).path_id if gib else None for gib in fallen]
+    bones = []
+    for go, x, y, _ in walk(holder):
+        _, gib = script(go, "lifeM")
+        if not gib:
+            continue
+        # `SkeletonGibs.Update`: a second, and one bone after another.
+        falls = "None"
+        if go.path_id in fallen:
+            number = fallen.index(go.path_id) + 1
+            falls = f"Some({1.0 + number * order['collapseInterval']:.2f})"
+        placed = next(c for c in components(go) if c.type.name == "Transform").read_typetree()
+        way, scale = placed["m_LocalRotation"], placed["m_LocalScale"]
+        turns = round(2 * math.atan2(way["z"], way["w"]) / (math.pi / 2))
+        # A picture upside down is a mirrored one after two turns.
+        turns += 2 * (scale["y"] < 0)
+        mirrored = scale["x"] * scale["y"] < 0
+        bones.append(
+            f"Bone {{ sprite: Piece {{ {anchored(go, x, y)} }}, turns: {turns % 4}, "
+            f"mirrored: {str(mirrored).lower()}, spin: {gib['rI']:.1f}, falls: {falls} }}"
+        )
+    _, force = script(holder, "explosionForce")
+    return (
+        f"Remains {{ puddle: {drawn}, force: {force['explosionForce']:.1f}, "
+        f"bones: &[{', '.join(bones)}] }}"
     )
 
 
@@ -92,6 +161,32 @@ def main() -> None:
             f"/// {doc}",
             f"pub const {const}: [GibPart; {len(parts)}] = [{', '.join(parts)}];",
         ]
+    lines += [
+        "",
+        "/// What acid leaves of a unit, relative to his feet.",
+        "pub struct Remains {",
+        "/// The first frame, and the number of frames.",
+        "pub puddle: Option<(Piece, usize)>,",
+        "/// `GibHolder.explosionForce`.",
+        "pub force: f32,",
+        "pub bones: &'static [Bone],",
+        "}",
+        "",
+        "pub struct Bone {",
+        "pub sprite: Piece,",
+        "/// Quarter turns to the left, after the picture is mirrored.",
+        "pub turns: i32,",
+        "pub mirrored: bool,",
+        "/// Degrees per second.",
+        "pub spin: f32,",
+        "/// `boneCollapseOrder`: seconds up to its fall. Some stand for ever.",
+        "pub falls: Option<f32>,",
+        "}",
+    ]
+    effects, tree = find_script("unitMeltingPrefab")
+    for const, (puddle, skeleton, doc) in REMAINS.items():
+        what = remains(effects, tree, puddle, skeleton)
+        lines += ["", f"/// {doc}", f"pub const {const}: Remains = {what};"]
     RS_OUT.write_text("\n".join([*lines, ""]), encoding="utf-8")
     print(f"Wrote {RS_OUT.relative_to(ROOT)} and {len(SHEETS)} sheets to assets/local/vfx")
 

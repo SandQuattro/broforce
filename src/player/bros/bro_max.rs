@@ -45,7 +45,6 @@ use bevy::prelude::*;
 
 use crate::assets::bro_defs;
 use crate::audio::{Sfx, emit_sfx};
-use crate::level::LevelData;
 use crate::parallax::TILE;
 use crate::terrain::{
     CellDamageResult, PendingBlockCollapse, PendingBridgeCollapse, TerrainDirty, TerrainGrid,
@@ -55,8 +54,8 @@ use crate::terrain::{
 use crate::vfx::{VfxEvent, emit_vfx};
 
 use super::super::{
-    Action, ActiveSpecialBuffs, BODY_SIZE, BarrelExplosion, Bullet, GUN_ANIM_STEP, Player,
-    SPECIAL_FRAME_RATE, Z_BULLET,
+    Action, ActiveSpecialBuffs, BODY_SIZE, Bullet, GUN_ANIM_STEP, Player, SPECIAL_FRAME_RATE,
+    Z_BULLET,
 };
 use super::punch;
 use super::toll_broad::{self, TollBroadState};
@@ -121,14 +120,12 @@ pub struct BoomerangState {
 
 /// World-side terrain and feedback handles passed from `update_bullets` into
 /// [`step_boomerang`] for wall bounce and apex ground-grinding damage.
-pub(crate) struct BoomerangEnv<'a, 'w, 's> {
-    pub commands: &'a mut Commands<'w, 's>,
+pub(crate) struct BoomerangEnv<'a> {
     pub grid: &'a mut TerrainGrid,
     pub terrain_hp: Option<&'a mut TerrainHealth>,
     pub dirty: Option<&'a mut TerrainDirty>,
     pub bridges: Option<&'a mut PendingBridgeCollapse>,
     pub collapses: Option<&'a mut PendingBlockCollapse>,
-    pub level: Option<&'a LevelData>,
     pub sfx: Option<&'a mut Messages<Sfx>>,
     pub vfx: Option<&'a mut Messages<VfxEvent>>,
 }
@@ -358,14 +355,7 @@ fn spawn_boomerang(ctx: &mut BroCtx) {
 
     // `Boomerang.CheckSpawnPoint` (`Boomerang.cs:80-92`): if spawned inside
     // solid ground (radius 5), damage overlapping terrain and reverse immediately.
-    if damage_ground(
-        ctx.commands,
-        ctx.grid,
-        ctx.fb,
-        origin,
-        5.0,
-        BOOMERANG_DAMAGE,
-    ) {
+    if damage_ground(ctx.grid, ctx.fb, origin, 5.0, BOOMERANG_DAMAGE) {
         emit_vfx(&mut ctx.fb.vfx, VfxEvent::WhitePop { pos: origin });
         fly_time = 0.0;
         vx = 0.0;
@@ -511,7 +501,7 @@ pub(crate) fn run_dead(ctx: &mut BroCtx) {
 }
 
 fn damage_boomerang_cell(
-    env: &mut BoomerangEnv<'_, '_, '_>,
+    env: &mut BoomerangEnv,
     tx: usize,
     ty: usize,
     hit_pos: Vec2,
@@ -519,41 +509,6 @@ fn damage_boomerang_cell(
 ) -> bool {
     if tx >= env.grid.width || ty >= env.grid.height {
         return false;
-    }
-    let raw = env.grid.raw(tx as i32, ty as i32);
-    if raw == 16 {
-        let variant = crate::terrain::barrel_variant_at(env.grid, env.level, tx, ty);
-        env.grid.cells[ty][tx] = 0;
-        if let Some(hp) = env.terrain_hp.as_deref_mut()
-            && ty < hp.height
-            && tx < hp.width
-        {
-            hp.hp[ty][tx] = 0;
-        }
-        if let Some(d) = env.dirty.as_deref_mut() {
-            d.0 = true;
-        }
-        let (radius, fire) = match variant {
-            2 => (64.0, false),
-            1 => (48.0, true),
-            _ => (48.0, false),
-        };
-        env.commands.spawn((
-            BarrelExplosion {
-                timer: 0.24,
-                radius,
-                damage: crate::player::BARREL_DAMAGE,
-                fire,
-            },
-            Transform::from_xyz(tx as f32 * TILE, ty as f32 * TILE, 0.0),
-        ));
-        send_vfx(
-            &mut env.vfx,
-            VfxEvent::BarrelSparks {
-                pos: Vec2::new(tx as f32 * TILE, ty as f32 * TILE),
-            },
-        );
-        return true;
     }
     if let Some(hp) = env.terrain_hp.as_deref_mut() {
         match damage_terrain_cell(env.grid, hp, tx, ty, damage) {
@@ -606,12 +561,7 @@ fn damage_boomerang_cell(
     false
 }
 
-fn damage_boomerang_ground(
-    env: &mut BoomerangEnv<'_, '_, '_>,
-    center: Vec2,
-    radius: f32,
-    damage: i32,
-) -> bool {
+fn damage_boomerang_ground(env: &mut BoomerangEnv, center: Vec2, radius: f32, damage: i32) -> bool {
     if env.grid.width == 0 || env.grid.height == 0 {
         return false;
     }
@@ -659,7 +609,7 @@ pub(crate) fn step_boomerang(
     bs: &mut BoomerangState,
     transform: &mut Transform,
     sprite: &mut Sprite,
-    env: &mut BoomerangEnv<'_, '_, '_>,
+    env: &mut BoomerangEnv,
     player_feet: Option<Vec2>,
     dt: f32,
 ) -> ShotOutcome {

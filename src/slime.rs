@@ -227,7 +227,7 @@ pub fn eat_blocks(
     mut commands: Commands,
     time: Res<Time>,
     clock: EnemyClock,
-    level: Option<Res<LevelData>>,
+    _level: Option<Res<LevelData>>,
     mut grid: ResMut<TerrainGrid>,
     mut terrain_hp: Option<ResMut<TerrainHealth>>,
     mut dirty: Option<ResMut<TerrainDirty>>,
@@ -281,7 +281,6 @@ pub fn eat_blocks(
                 dirty: dirty.as_deref_mut(),
                 bridges: bridges.as_deref_mut(),
                 collapses: collapses.as_deref_mut(),
-                level: level.as_deref(),
                 sfx: sfx.as_deref_mut(),
                 vfx: vfx.as_deref_mut(),
             };

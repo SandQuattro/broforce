@@ -141,7 +141,7 @@ pub fn blow_apart(
     who: impl Into<Victim>,
     feet: Vec2,
 ) {
-    let Victim { kind, headless } = who.into();
+    let Victim { kind, headless, .. } = who.into();
     let gibs = VfxEvent::Gibs {
         kind,
         headless,
@@ -486,7 +486,11 @@ pub fn spawn_gore(
                 vel,
                 crushed,
             } => {
-                let sheet = bodies.body(Victim { kind, headless });
+                let sheet = bodies.body(Victim {
+                    kind,
+                    headless,
+                    in_acid: false,
+                });
                 butcher.tear(sheet, kind, feet, vel, crushed);
             }
             VfxEvent::Head { kind, feet, vel } => {

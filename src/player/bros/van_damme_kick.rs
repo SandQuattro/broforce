@@ -247,7 +247,6 @@ pub(crate) fn tick_kick(ctx: &mut BroCtx, force_scale: f32) {
             b.van_damme_kick.target_x = None;
         }
         let hit_wall = strike_wall(
-            ctx.commands,
             ctx.grid,
             ctx.fb,
             ctx.pos + Vec2::new(-dir * 4.0, 4.0),

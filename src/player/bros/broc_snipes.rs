@@ -240,7 +240,7 @@ pub(crate) fn wall_ray(
     to: Vec2,
     damage: i32,
 ) -> bool {
-    if strike_wall(ctx.commands, ctx.grid, ctx.fb, from, to, damage) {
+    if strike_wall(ctx.grid, ctx.fb, from, to, damage) {
         if !c.has_hit_with_wall {
             if let Some(sh) = ctx.fb.shake.as_deref_mut() {
                 sh.add(0.15);
@@ -288,14 +288,7 @@ pub(crate) fn fire_neutral(ctx: &mut BroCtx, c: &mut BrocCombo, p: &ComboParams)
     let hit_wall = [12.0_f32, 17.0].into_iter().any(|y_off| {
         let from = ctx.pos + Vec2::new(-2.0 * dir, y_off);
         let to = from + Vec2::new(19.0 * dir, 0.0);
-        strike_wall(
-            ctx.commands,
-            ctx.grid,
-            ctx.fb,
-            from,
-            to,
-            NEUTRAL_GROUND_DAMAGE,
-        )
+        strike_wall(ctx.grid, ctx.fb, from, to, NEUTRAL_GROUND_DAMAGE)
     });
     if hit_wall {
         if !c.has_hit_with_wall
@@ -868,7 +861,6 @@ pub(crate) fn tick_impale_dash(ctx: &mut BroCtx, c: &mut BrocCombo) -> bool {
     while c.dash.tick >= DASH_TICK_STEP {
         c.dash.tick -= DASH_TICK_STEP;
         damage_ground_range(
-            ctx.commands,
             ctx.grid,
             ctx.fb,
             ctx.pos + Vec2::new(16.0 * dir, 7.0),

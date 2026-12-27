@@ -544,7 +544,6 @@ fn step_laser(ctx: &mut BroCtx, st: &mut DoubleBroSevenState, mut target_angle: 
                     continue;
                 }
                 damage_single_cell(
-                    ctx.commands,
                     ctx.grid,
                     ctx.fb,
                     cell.x as usize,
@@ -603,7 +602,6 @@ fn step_laser(ctx: &mut BroCtx, st: &mut DoubleBroSevenState, mut target_angle: 
                     LASER_BASE_DAMAGE
                 };
                 damage_single_cell(
-                    ctx.commands,
                     ctx.grid,
                     ctx.fb,
                     cell.x as usize,

@@ -162,14 +162,7 @@ fn use_fire(ctx: &mut BroCtx) {
     // `GrenadePrimaryFire.Launch` (`GrenadePrimaryFire.cs:17-20`): crush wall if spawned inside.
     let wall_r = pdef.size + 1.0;
     if collides_solid_centered(ctx.grid, origin, Vec2::splat(wall_r)) {
-        damage_ground_range(
-            ctx.commands,
-            ctx.grid,
-            ctx.fb,
-            origin,
-            wall_r,
-            WALL_CRUSH_DAMAGE,
-        );
+        damage_ground_range(ctx.grid, ctx.fb, origin, wall_r, WALL_CRUSH_DAMAGE);
     }
 
     // `Shrapnel.Launch` (`Shrapnel.cs:204`): `life = (2 + r) * lifeM (0.5)`,

@@ -524,7 +524,6 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
     }
     if try_terrain
         && strike_wall(
-            ctx.commands,
             ctx.grid,
             ctx.fb,
             ctx.pos + Vec2::new(-dir * 4.0, 4.0),

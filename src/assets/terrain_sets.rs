@@ -131,6 +131,8 @@ pub struct TerrainSets {
     pub brick_back: BackgroundSet,
     pub wood: Vec<L1Piece>,
     pub barrels: Vec<L1Piece>,
+    /// [`Self::barrels`] in the flashes before the blast.
+    pub barrel_warnings: Vec<L1Piece>,
     pub ladder_top_middle: Vec<L1Piece>,
     pub ladder_top_left: Vec<L1Piece>,
     pub ladder_top_right: Vec<L1Piece>,
@@ -1436,6 +1438,7 @@ impl TerrainSets {
             },
             wood: load_list(root, terrain_prefabs::WOOD, images, false),
             barrels: load_list(root, terrain_prefabs::BARREL, images, false),
+            barrel_warnings: load_list(root, terrain_prefabs::BARREL_WARNING, images, false),
             ladder_top_middle: load_list(root, terrain_prefabs::LADDER_TOP_MIDDLE, images, false),
             ladder_top_left: load_list(root, terrain_prefabs::LADDER_TOP_LEFT, images, false),
             ladder_top_right: load_list(root, terrain_prefabs::LADDER_TOP_RIGHT, images, false),

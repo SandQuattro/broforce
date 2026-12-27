@@ -1918,7 +1918,7 @@ pub fn update_player(
     }
 
     if def.id == 6 {
-        brade::tick_katana_passive(&mut commands, &player, &mut grid, &mut fb, new_pos, t);
+        brade::tick_katana_passive(&player, &mut grid, &mut fb, new_pos, t);
         brade::tick_throwing_knife_melee(&mut commands, &player, &sprites, &mut fb, new_pos, t);
     }
     if def.id == 7 {

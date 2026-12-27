@@ -70,7 +70,7 @@ use bevy::{
     window::PrimaryWindow,
 };
 
-use acid::melt_heroes;
+use acid::{drop_remains, melt_enemies, melt_heroes, splash_heroes};
 use ammo_box::run_ammo_boxes;
 use assets::bro_defs;
 use assets::{HudSprites, L1Background, L1TerrainSprites, PlayerSprites, local_assets_dir};
@@ -97,10 +97,10 @@ use cutscene::{CutsceneQueue, CutsceneState, SeenIntros, start_cutscene, update_
 use dogs::{feed_dogs, grow_dogs, lead_dogs, update_hell_dog_eggs};
 use doodads::{
     DoodadSprites, apply_explosions, apply_flash_stun, apply_freeze_pulse, apply_panic_pulses,
-    resolve_doodad_hits, spawn_doodads, update_brute_charges, update_checkpoint_flags,
-    update_checkpoints, update_enemy_bullets, update_falling_blocks, update_falling_cages,
-    update_fire_patches, update_lit_barrels, update_mook_corpses, update_mooks,
-    update_propane_rockets, update_pure_evil, update_rescue, update_rolling_barrels,
+    flash_lit_barrels, resolve_doodad_hits, spawn_doodads, update_brute_charges,
+    update_checkpoint_flags, update_checkpoints, update_enemy_bullets, update_falling_blocks,
+    update_falling_cages, update_fire_patches, update_lit_barrels, update_mook_corpses,
+    update_mooks, update_propane_rockets, update_pure_evil, update_rescue, update_rolling_barrels,
     update_saveme_bubbles, update_thrown_mooks,
 };
 use doors::run_doors;
@@ -138,15 +138,16 @@ use parallax::{
     ParallaxCamera, ParallaxXOffset, VIEW_HALF_WIDTH, spawn_background, update_parallax_layers,
 };
 use player::{
-    ActiveBroDef, ActiveSpecialBuffs, EnemyExplosion, Explosion, FlashStun, FreezePulse,
-    MissileHit, NeuraliserPulse, NoisyExplosion, PanicPulse, PendingBroSwitch, PlayerLives,
-    StrikeHits, TimeSlow, apply_bro_switch, cycle_bro, follow_camera, lower_hanging_body,
-    spawn_player, update_barrel_explosions, update_boondock_companions, update_brobocop_targeting,
-    update_brochete_machetes, update_brodator_targeting, update_broveheart_sword, update_bullets,
-    update_delay_explosions, update_desperabro_band, update_electric_zaps, update_flame_walls,
-    update_grenades, update_ground_waves, update_hologram_decoys, update_player,
-    update_player_bubble, update_player_life, update_rc_cars, update_revived_allies, update_rider,
-    update_special_buffs, update_special_retriggers, update_tankbro_tank, update_teleport_fx,
+    AcidExplosion, ActiveBroDef, ActiveSpecialBuffs, EnemyExplosion, Explosion, FlashStun,
+    FreezePulse, MissileHit, NeuraliserPulse, NoisyExplosion, PanicPulse, PendingBroSwitch,
+    PlayerLives, StrikeHits, TimeSlow, apply_bro_switch, cycle_bro, follow_camera,
+    lower_hanging_body, spawn_player, update_barrel_explosions, update_boondock_companions,
+    update_brobocop_targeting, update_brochete_machetes, update_brodator_targeting,
+    update_broveheart_sword, update_bullets, update_delay_explosions, update_desperabro_band,
+    update_electric_zaps, update_flame_walls, update_grenades, update_ground_waves,
+    update_hologram_decoys, update_player, update_player_bubble, update_player_life,
+    update_rc_cars, update_revived_allies, update_rider, update_special_buffs,
+    update_special_retriggers, update_tankbro_tank, update_teleport_fx,
 };
 use save::{CampaignProgress, GameSettings, load_initial_save, persist_progress};
 use saw_blade::{hum_saw_blades, run_saw_blades, strike_saw_blades};
@@ -213,7 +214,11 @@ fn main() {
         .init_resource::<BossCard>()
         .insert_resource(initial_campaign_state())
         .insert_resource(initial_game_screen())
-        .add_plugins((keep_blasts::<Explosion>, keep_blasts::<EnemyExplosion>))
+        .add_plugins((
+            keep_blasts::<Explosion>,
+            keep_blasts::<EnemyExplosion>,
+            keep_blasts::<AcidExplosion>,
+        ))
         .add_message::<NoisyExplosion>()
         .add_message::<NeuraliserPulse>()
         .add_message::<FlashStun>()
@@ -286,7 +291,13 @@ fn main() {
                         )
                             .chain(),
                         update_brute_charges,
-                        (update_thrown_mooks, run_headless).chain(),
+                        (
+                            update_thrown_mooks,
+                            run_headless,
+                            melt_enemies,
+                            drop_remains,
+                        )
+                            .chain(),
                         update_rider,
                         update_hazards_and_doors,
                         (
@@ -380,12 +391,12 @@ fn main() {
                         debug_trigger_extraction,
                         update_extraction,
                         animate_victory_overlay,
-                        update_lit_barrels,
+                        (update_lit_barrels, flash_lit_barrels).chain(),
                         update_barrel_explosions,
                         apply_flash_stun,
                         apply_freeze_pulse,
                         apply_panic_pulses,
-                        apply_explosions,
+                        (apply_explosions, splash_heroes).chain(),
                         update_bridge_collapse,
                         update_block_collapse,
                         rebuild_terrain,

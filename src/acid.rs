@@ -1,20 +1,27 @@
-//! Acid of a boomer on the hero (`TestVanDammeAnim.CoverInAcid`,
-//! `RunCoveredInAcid`, and `Melt`): he loses his weapons and melts in a second
-//! unless he reaches a checkpoint.
+//! Acid on the units (`TestVanDammeAnim.CoverInAcid`, `RunCoveredInAcid`, and
+//! `Melt`): they lose their weapons and melt in a second. A checkpoint saves the
+//! hero.
 
 use bevy::prelude::*;
 
 use crate::assets::PlayerSprites;
+use crate::assets::gib_prefabs::{self as gibs, Remains};
 use crate::audio::{Sfx, emit_sfx};
-use crate::doodads::{Checkpoint, DoodadSprites, EnemyClock, feet_of, frame_rect};
+use crate::doodads::{
+    Checkpoint, DoodadSprites, EnemyClock, Mook, MookCorpse, MookExtra, MookKind, Z_ENEMY, feet_of,
+    unit_in_reach,
+};
 use crate::hanging::{chance, is_frozen};
 use crate::input::PlayerInput;
 use crate::player::{
-    Action, ActiveBroDef, GunVisual, Player, PlayerLife, PlayerMelee, SPRITE_OFFSET_Y, Z_PLAYER,
+    AcidExplosion, Action, ActiveBroDef, GunVisual, Player, PlayerIntro, PlayerLife, PlayerMelee,
+    SPRITE_OFFSET_Y, Z_PLAYER,
 };
+use crate::terrain::quarter_turns;
+use crate::undead::Undead;
+use crate::undead_bomber::Fuse;
 use crate::vfx::{DebrisParticle, SLIME, VfxEvent, emit_vfx};
 
-const CELL: f32 = 32.0;
 /// `acidMeltTimer`.
 const MELT_TIME: f32 = 1.0;
 /// He may not even walk so long after that time.
@@ -24,64 +31,67 @@ const DRIP_TIME: f32 = 0.1;
 const WASH_REACH: f32 = 26.0;
 const WASH_PAUSE: f32 = 1.5;
 
-const MELT_FRAMES: usize = 11;
 const MELT_FRAME_TIME: f32 = 0.05;
-/// The last bone has fallen by then.
-const PUDDLE_TIME: f32 = 1.8;
 const RESPAWN_TIME: f32 = 1.8;
-/// `GibHolder.explosionForce`.
-const BONE_FORCE: f32 = 50.0;
+/// `CoverInAcidRPC`.
+const PANIC_TIME: f32 = 4.0;
+/// `BarrelAcidBlock.Explode`: the middle of the blast for the units.
+pub const LIFT: Vec2 = Vec2::new(0.0, 8.0);
+/// `projectileSize` of `FlyVomit`.
+const SPLASH_REACH: f32 = 3.0;
 
-/// `unitSkeletonPrefab`: the centre from the feet, the picture, the time of the
-/// fall (`boneCollapseOrder`), and the spin in degrees per second.
-const BONES: [(Vec2, Rect, f32, f32); 6] = [
-    (
-        Vec2::new(0.19, 15.0),
-        rect(46.0, 45.0, 5.0, 6.0),
-        1.1,
-        300.0,
-    ),
-    (
-        Vec2::new(4.59, 8.6),
-        rect(143.0, 44.0, 2.0, 9.0),
-        1.2,
-        300.0,
-    ),
-    (
-        Vec2::new(-5.21, 8.6),
-        rect(111.0, 44.0, 2.0, 9.0),
-        1.3,
-        -300.0,
-    ),
-    (
-        Vec2::new(0.19, 9.1),
-        rect(76.0, 43.0, 9.0, 10.0),
-        1.5,
-        -300.0,
-    ),
-    (
-        Vec2::new(3.09, 3.1),
-        rect(175.0, 45.0, 3.0, 6.0),
-        1.6,
-        200.0,
-    ),
-    (
-        Vec2::new(-3.71, 3.1),
-        rect(175.0, 45.0, 3.0, 6.0),
-        1.7,
-        -200.0,
-    ),
-];
+/// `mookCoveredInAcidMaterial` and the like.
+#[derive(Clone, Default)]
+pub struct AcidSprites {
+    pub trooper: Handle<Image>,
+    pub big_guy: Handle<Image>,
+    pub grenadier: Handle<Image>,
+    pub dog: Handle<Image>,
+    pub mega_dog: Handle<Image>,
+    pub soul_catcher: Handle<Image>,
+}
 
-const fn rect(left: f32, top: f32, width: f32, height: f32) -> Rect {
-    Rect {
-        min: Vec2::new(left, top),
-        max: Vec2::new(left + width, top + height),
+impl AcidSprites {
+    pub fn load(mut load: impl FnMut(&str) -> Handle<Image>) -> Self {
+        let mut load = |name: &str| load(&format!("biomes/enemies/acid_{name}.rgba"));
+        Self {
+            trooper: load("trooper"),
+            big_guy: load("big_guy"),
+            grenadier: load("grenadier"),
+            dog: load("dog"),
+            mega_dog: load("mega_dog"),
+            soul_catcher: load("soul_catcher"),
+        }
+    }
+
+    pub fn body(&self, kind: MookKind) -> &Handle<Image> {
+        match kind {
+            MookKind::BigGuy => &self.big_guy,
+            MookKind::Grenadier => &self.grenadier,
+            MookKind::Dog => &self.dog,
+            MookKind::MegaDog => &self.mega_dog,
+            MookKind::SoulCatcher => &self.soul_catcher,
+            _ => &self.trooper,
+        }
     }
 }
 
-/// The hero is covered in acid.
-#[derive(Component)]
+/// The kind that an enemy looks like under the acid. `None` if it runs off him.
+fn covered_kind(kind: MookKind) -> Option<MookKind> {
+    use MookKind::*;
+    match kind {
+        HellBoomer => None,
+        _ if kind.is_alien() => None,
+        BigGuy | HellBigGuy => Some(BigGuy),
+        Dog | HellDog => Some(Dog),
+        MegaDog | Grenadier | SoulCatcher => Some(kind),
+        _ => Some(Regular),
+    }
+}
+
+/// The hero or a dead body is covered in acid. A living enemy has it in
+/// [`MookExtra::acid`].
+#[derive(Component, Clone, Copy, Debug)]
 pub struct Acid {
     left: f32,
     /// `meltDuration`: with less time left than this he melts where he stands.
@@ -95,6 +105,34 @@ impl Acid {
             left: MELT_TIME,
             melts_below: 0.4 + 0.6 * chance(seed),
             drip: 0.0,
+        }
+    }
+
+    /// `RunCoveredInAcid`: whether the unit melts now.
+    fn eats(
+        &mut self,
+        dt: f32,
+        (feet, vel, grounded): (Vec2, Vec2, bool),
+        vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
+    ) -> bool {
+        self.drip -= dt;
+        if self.drip < 0.0 {
+            self.drip = DRIP_TIME;
+            let drops = VfxEvent::Dots {
+                color: SLIME,
+                pos: feet + Vec2::new(0.0, 14.0),
+                spread: Vec2::new(3.0, 6.5),
+                force: 5.0,
+                vel: Vec2::new(vel.x * 0.5, (vel.y + 5.0).clamp(-2.0, 2.0)),
+                count: 2,
+            };
+            emit_vfx(vfx, drops);
+        }
+        self.left -= dt;
+        if self.left > 0.0 {
+            vel.x.abs() <= 1.0 && self.left < self.melts_below
+        } else {
+            grounded
         }
     }
 
@@ -117,13 +155,15 @@ impl Acid {
     }
 }
 
-/// What is left of a melting hero (`unitMeltingPrefab`).
+/// The puddle that is left of a unit (`unitMeltingPrefab`).
 #[derive(Component)]
 pub struct Melting {
     age: f32,
+    first: Rect,
+    frames: usize,
 }
 
-/// A bone of his skeleton that still stands.
+/// A bone of a skeleton that still stands.
 #[derive(Component)]
 pub struct Bone {
     left: f32,
@@ -145,7 +185,96 @@ impl Bone {
     }
 }
 
-/// `RunCoveredInAcid`, `Melt`, and `SkeletonGibs`.
+/// `Melt` and `CreateSkeleton`. A `blow` throws the bones about at once.
+pub fn leave_remains(
+    commands: &mut Commands,
+    sprites: Option<&DoodadSprites>,
+    look: &'static Remains,
+    (feet, facing): (Vec2, f32),
+    z: f32,
+    blow: Option<Vec2>,
+) {
+    let sheet = sprites.map(|s| s.bro_melting.clone()).unwrap_or_default();
+    let place = |at: [f32; 2]| Vec2::new(at[0] * facing, at[1]);
+    if let Some((puddle, frames)) = &look.puddle {
+        let [x, y, w, h] = puddle.rect;
+        let first = Rect::new(x, y, x + w, y + h);
+        commands.spawn((
+            Melting {
+                age: 0.0,
+                first,
+                frames: *frames,
+            },
+            Sprite {
+                image: sheet.clone(),
+                rect: Some(first),
+                flip_x: facing < 0.0,
+                ..default()
+            },
+            Transform::from_translation((feet + place(puddle.at)).extend(z)),
+        ));
+    }
+    for (i, piece) in look.bones.iter().enumerate() {
+        let [x, y, w, h] = piece.sprite.rect;
+        let centre = place(piece.sprite.at);
+        let bone = Bone {
+            left: piece.falls.unwrap_or(f32::INFINITY),
+            spin: piece.spin * facing,
+            half: Vec2::new(w, h) * 0.5,
+        };
+        let mut entity = commands.spawn((
+            Sprite {
+                image: sheet.clone(),
+                rect: Some(Rect::new(x, y, x + w, y + h)),
+                flip_x: piece.mirrored != (facing < 0.0),
+                ..default()
+            },
+            Transform::from_translation((feet + centre).extend(z - 0.2 + 0.01 * i as f32))
+                .with_rotation(quarter_turns(piece.turns * facing as i32)),
+        ));
+        if let Some(blow) = blow {
+            let away = (centre - Vec2::new(0.0, 6.0)).normalize_or_zero();
+            entity.insert(bone.drop(away * look.force + blow));
+        } else {
+            entity.insert(bone);
+        }
+    }
+}
+
+/// The puddles run off, and the bones fall one after another (`SkeletonGibs`).
+pub fn drop_remains(
+    mut commands: Commands,
+    time: Res<Time>,
+    clock: EnemyClock,
+    mut puddles: Query<(Entity, &mut Melting, &mut Sprite)>,
+    mut bones: Query<(Entity, &mut Bone)>,
+) {
+    if is_frozen(&clock) {
+        return;
+    }
+    let dt = time.delta_secs().clamp(0.0, 0.0334);
+    for (entity, mut puddle, mut sprite) in &mut puddles {
+        puddle.age += dt;
+        let frame = (puddle.age / MELT_FRAME_TIME) as usize;
+        if frame >= puddle.frames {
+            commands.entity(entity).try_despawn();
+        }
+        let shift = Vec2::new(puddle.first.width() * frame as f32, 0.0);
+        sprite.rect = Some(Rect::from_corners(
+            puddle.first.min + shift,
+            puddle.first.max + shift,
+        ));
+    }
+    for (entity, mut bone) in &mut bones {
+        bone.left -= dt;
+        if bone.left <= 0.0 {
+            let mut bone_entity = commands.entity(entity);
+            bone_entity.remove::<Bone>().insert(bone.drop(Vec2::ZERO));
+        }
+    }
+}
+
+/// `RunCoveredInAcid` of the hero.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn melt_heroes(
     mut commands: Commands,
@@ -167,12 +296,10 @@ pub fn melt_heroes(
             &mut Sprite,
             &mut Visibility,
         ),
-        (Without<GunVisual>, Without<Melting>),
+        Without<GunVisual>,
     >,
     mut guns: Query<&mut Visibility, With<GunVisual>>,
     checkpoints: Query<&Checkpoint>,
-    mut puddles: Query<(Entity, &mut Melting, &mut Sprite)>,
-    mut bones: Query<(Entity, &mut Bone)>,
     mut washed: Local<f32>,
 ) {
     if is_frozen(&clock) {
@@ -180,22 +307,6 @@ pub fn melt_heroes(
     }
     let dt = time.delta_secs().clamp(0.0, 0.0334);
     *washed -= dt;
-    for (entity, mut puddle, mut sprite) in &mut puddles {
-        puddle.age += dt;
-        let frame = (puddle.age / MELT_FRAME_TIME) as usize;
-        sprite.rect = Some(frame_rect(frame.min(MELT_FRAMES - 1), 0, CELL));
-        if puddle.age > PUDDLE_TIME {
-            commands.entity(entity).try_despawn();
-        }
-    }
-    for (entity, mut bone) in &mut bones {
-        bone.left -= dt;
-        if bone.left <= 0.0 {
-            let mut bone_entity = commands.entity(entity);
-            bone_entity.remove::<Bone>().insert(bone.drop(Vec2::ZERO));
-        }
-    }
-
     let Ok((hero, mut acid, mut player, mut life, mut melee, tf, mut sprite, mut vis)) =
         heroes.single_mut()
     else {
@@ -240,26 +351,8 @@ pub fn melt_heroes(
         for mut gun in &mut guns {
             *gun = Visibility::Hidden;
         }
-        acid.drip -= dt;
-        if acid.drip < 0.0 {
-            acid.drip = DRIP_TIME;
-            let drops = VfxEvent::Dots {
-                color: SLIME,
-                pos: feet + Vec2::new(0.0, 14.0),
-                spread: Vec2::new(3.0, 6.5),
-                force: 5.0,
-                vel: Vec2::new(player.vel.x * 0.5, (player.vel.y + 5.0).clamp(-2.0, 2.0)),
-                count: 2,
-            };
-            emit_vfx(&mut vfx, drops);
-        }
-        acid.left -= dt;
-        let stands = player.vel.x.abs() <= 1.0 && acid.left < acid.melts_below;
-        let melts = if acid.left > 0.0 {
-            stands
-        } else {
-            player.action != Action::Air
-        };
+        let on_ground = player.action != Action::Air;
+        let melts = acid.eats(dt, (feet, player.vel, on_ground), &mut vfx);
         if !melts {
             return;
         }
@@ -278,37 +371,225 @@ pub fn melt_heroes(
         sprite.image = skins.body.clone();
     }
     emit_sfx(&mut sfx, Sfx::Melt);
-    let sheet = sheets.map(|s| s.bro_melting.clone()).unwrap_or_default();
-    commands.spawn((
-        Melting { age: 0.0 },
-        Sprite {
-            image: sheet.clone(),
-            rect: Some(frame_rect(0, 0, CELL)),
-            flip_x: player.facing < 0.0,
-            ..default()
-        },
-        Transform::from_xyz(tf.translation.x, tf.translation.y, Z_PLAYER),
-    ));
-    for (i, (centre, rect, left, spin)) in BONES.into_iter().enumerate() {
-        let at = (feet + centre).extend(Z_PLAYER - 0.2 + 0.01 * i as f32);
-        let bone = Bone {
-            left,
-            spin,
-            half: rect.size() * 0.5,
+    let blow = is_hit.then_some(Vec2::ZERO);
+    let place = (feet, player.facing);
+    let look = &gibs::MELTED_SOLDIER;
+    leave_remains(&mut commands, sheets, look, place, Z_PLAYER, blow);
+}
+
+/// `CoverInAcidRPC` of a living enemy. No acid takes his health.
+pub fn cover_enemy(
+    commands: &mut Commands,
+    sprites: Option<&DoodadSprites>,
+    vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
+    (entity, mook, ex, tf): (Entity, &mut Mook, &mut MookExtra, &Transform),
+    blow: Vec2,
+    seed: f32,
+) {
+    if ex.acid.is_some() {
+        return;
+    }
+    if ex.kind == MookKind::LostSoul {
+        let feet = feet_of(tf, ex.kind.frame_dims().2);
+        let place = (feet, mook.facing);
+        let look = &gibs::MELTED_LOST_SOUL;
+        leave_remains(commands, sprites, look, place, Z_ENEMY, Some(blow));
+        let blood = VfxEvent::Dots {
+            color: SLIME,
+            pos: feet,
+            spread: Vec2::splat(8.0),
+            force: 120.0,
+            vel: blow * 0.4 + Vec2::new(0.0, 70.0),
+            count: 7,
         };
-        let flies = bone.drop((centre - Vec2::new(0.0, 6.0)).normalize_or_zero() * BONE_FORCE);
-        let mut entity = commands.spawn((
-            Sprite {
-                image: sheet.clone(),
-                rect: Some(rect),
-                ..default()
-            },
-            Transform::from_translation(at),
-        ));
-        if is_hit {
-            entity.insert(flies);
-        } else {
-            entity.insert(bone);
+        emit_vfx(vfx, blood);
+        mook.alive = false;
+        commands.entity(entity).try_despawn();
+        return;
+    }
+    let Some(kind) = covered_kind(ex.kind) else {
+        return;
+    };
+    ex.acid = Some(Acid::new(seed));
+    ex.kind = kind;
+    // The next hit breaks his bones.
+    ex.hp = 1;
+    ex.headless = None;
+    ex.has_shield = false;
+    ex.suicide_armed = false;
+    ex.panic = PANIC_TIME;
+    ex.panic_dir = if chance(seed + 1.0) < 0.5 { -1.0 } else { 1.0 };
+    commands.entity(mook.gun).try_despawn();
+}
+
+/// `CoverInAcidRPC` of a dead one. He does not rise or explode any more.
+pub fn cover_body(commands: &mut Commands, entity: Entity, body: &mut MookCorpse, seed: f32) {
+    let Some(kind) = covered_kind(body.kind).filter(|kind| !kind.is_boomer()) else {
+        return;
+    };
+    body.kind = kind;
+    body.headless = false;
+    let mut body = commands.entity(entity);
+    body.remove::<(Undead, Fuse)>();
+    body.insert_if_new(Acid::new(seed));
+}
+
+/// What is left of an enemy.
+fn remains(kind: MookKind, is_dead: bool) -> &'static Remains {
+    match (kind, is_dead) {
+        (MookKind::BigGuy, false) => &gibs::MELTED_BIG_GUY,
+        (MookKind::BigGuy, true) => &gibs::MELTED_BIG_CORPSE,
+        (MookKind::Grenadier, false) => &gibs::MELTED_GRENADIER,
+        (MookKind::Grenadier, true) => &gibs::MELTED_DEAD_GRENADIER,
+        (MookKind::Dog, false) => &gibs::MELTED_DOG,
+        (MookKind::Dog, true) => &gibs::MELTED_DEAD_DOG,
+        (MookKind::MegaDog, false) => &gibs::MELTED_MEGA_DOG,
+        (MookKind::MegaDog, true) => &gibs::MELTED_DEAD_MEGA_DOG,
+        (_, false) => &gibs::MELTED_SOLDIER,
+        (_, true) => &gibs::MELTED_CORPSE,
+    }
+}
+
+/// The bones of an enemy in acid whom something else has killed.
+pub fn break_bones(
+    commands: &mut Commands,
+    sprites: &DoodadSprites,
+    kind: MookKind,
+    pos: Vec2,
+    facing: f32,
+    blow: Vec2,
+) {
+    let feet = pos - Vec2::new(0.0, kind.frame_dims().2);
+    let look = remains(kind, false);
+    leave_remains(
+        commands,
+        Some(sprites),
+        look,
+        (feet, facing),
+        Z_ENEMY,
+        Some(blow),
+    );
+}
+
+/// `RunCoveredInAcid` of the enemies, dead and alive.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn melt_enemies(
+    mut commands: Commands,
+    time: Res<Time>,
+    clock: EnemyClock,
+    sprites: Res<DoodadSprites>,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    splashes: Query<(Entity, &Transform), With<AcidSplash>>,
+    mut mooks: Query<(Entity, &Mook, &mut MookExtra, &Transform, &mut Sprite)>,
+    mut bodies: Query<
+        (
+            Entity,
+            &mut MookCorpse,
+            Option<&mut Acid>,
+            &Transform,
+            &mut Sprite,
+        ),
+        Without<Mook>,
+    >,
+) {
+    if is_frozen(&clock) {
+        return;
+    }
+    let dt = clock.step(&time);
+    for (splash, tf) in &splashes {
+        commands.entity(splash).try_despawn();
+        let at = tf.translation.truncate();
+        for (entity, mut body, _, tf, _) in &mut bodies {
+            let size = body.kind.unit_size();
+            if unit_in_reach(at, Vec2::splat(SPLASH_REACH), body.feet(tf), size) {
+                cover_body(&mut commands, entity, &mut body, time.elapsed_secs() + at.x);
+            }
         }
     }
+    let mut melted = vec![];
+    for (entity, mook, mut ex, tf, mut sprite) in &mut mooks {
+        let kind = ex.kind;
+        let Some(acid) = ex.acid.as_mut().filter(|_| mook.alive) else {
+            continue;
+        };
+        wear(&mut sprite, sprites.acid.body(kind));
+        let feet = feet_of(tf, kind.frame_dims().2);
+        if acid.eats(dt, (feet, mook.vel, mook.grounded), &mut vfx) {
+            melted.push((entity, remains(kind, false), feet, mook.facing));
+        }
+    }
+    for (entity, body, acid, tf, mut sprite) in &mut bodies {
+        let Some(mut acid) = acid else {
+            continue;
+        };
+        wear(&mut sprite, sprites.acid.body(body.kind));
+        let feet = body.feet(tf);
+        if acid.eats(dt, (feet, body.vel, body.grounded), &mut vfx) {
+            let facing = if sprite.flip_x { -1.0 } else { 1.0 };
+            melted.push((entity, remains(body.kind, true), feet, facing));
+        }
+    }
+    for (entity, look, feet, facing) in melted {
+        commands.entity(entity).try_despawn();
+        emit_sfx(&mut sfx, Sfx::Melt);
+        let sprites = Some(&*sprites);
+        leave_remains(&mut commands, sprites, look, (feet, facing), Z_ENEMY, None);
+    }
+}
+
+fn wear(sprite: &mut Mut<Sprite>, sheet: &Handle<Image>) {
+    if sprite.image != *sheet {
+        sprite.image = sheet.clone();
+    }
+}
+
+/// A burst drop of slime that covers the dead (`SlimeDrop.hitCorpsesOnPop`).
+#[derive(Component)]
+pub struct AcidSplash;
+
+/// `Map.ExplodeUnits` of an acid barrel on the hero.
+#[allow(clippy::type_complexity)]
+pub fn splash_heroes(
+    mut commands: Commands,
+    time: Res<Time>,
+    clock: EnemyClock,
+    mut blasts: MessageReader<AcidExplosion>,
+    heroes: Query<
+        (Entity, &Transform, Option<&PlayerIntro>, &PlayerLife),
+        (With<Player>, Without<Acid>),
+    >,
+) {
+    if is_frozen(&clock) {
+        return;
+    }
+    for AcidExplosion(blast) in blasts.read() {
+        for (hero, tf, intro, life) in &heroes {
+            let middle = feet_of(tf, SPRITE_OFFSET_Y) + Vec2::new(0.0, 8.0);
+            let is_safe =
+                life.invuln > 0.0 || clock.buffs.as_deref().is_some_and(|b| b.is_invulnerable());
+            if is_in_play(&clock, intro, Some(life))
+                && !is_safe
+                && middle.distance(blast.pos + LIFT) < blast.radius
+            {
+                let seed = time.elapsed_secs() + blast.pos.x;
+                commands.entity(hero).insert(Acid::new(seed));
+            }
+        }
+    }
+}
+
+/// Whether acid can reach the hero himself.
+pub fn is_in_play(
+    clock: &EnemyClock,
+    intro: Option<&PlayerIntro>,
+    life: Option<&PlayerLife>,
+) -> bool {
+    !intro.is_some_and(|i| i.pending)
+        && !life.is_some_and(|life| life.dead)
+        && clock
+            .buffs
+            .as_deref()
+            .is_none_or(|b| b.tank_bro.piloting.is_none())
+        && !clock.extraction.as_deref().is_some_and(|e| e.is_boarded())
 }

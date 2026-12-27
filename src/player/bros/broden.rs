@@ -675,7 +675,7 @@ fn fire_shock(ctx: &mut BroCtx, st: &mut BrodenState) {
             }
         }
         if let Some((tx, ty, hit_pos)) = wall_hit {
-            damage_single_cell(ctx.commands, ctx.grid, ctx.fb, tx, ty, hit_pos, 8);
+            damage_single_cell(ctx.grid, ctx.fb, tx, ty, hit_pos, 8);
             let seed = next_seed(ctx.rng);
             spawn_zap(
                 ctx.commands,
@@ -811,7 +811,6 @@ fn finish_dash(ctx: &mut BroCtx, st: &mut BrodenState) {
     // `ExplosiveEndToSpecialAttack` (`Broden.cs:207-215`): 15 ground damage, range 24 (radius 12).
     let end_center = ctx.pos + Vec2::new(6.0 * dir, 7.0);
     if damage_ground(
-        ctx.commands,
         ctx.grid,
         ctx.fb,
         end_center,
@@ -880,7 +879,6 @@ pub(crate) fn run_special(ctx: &mut BroCtx) -> bool {
             while st.dash_tick >= DASH_TICK_STEP {
                 st.dash_tick -= DASH_TICK_STEP;
                 let hit_wall = damage_ground(
-                    ctx.commands,
                     ctx.grid,
                     ctx.fb,
                     ctx.pos + Vec2::new(4.0 * dir, 7.0),
@@ -1004,14 +1002,7 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
             );
             let from = ctx.pos + Vec2::new(0.0, 12.0);
             let to = ctx.pos + Vec2::new(14.0 * dir, 12.0);
-            if strike_wall(
-                ctx.commands,
-                ctx.grid,
-                ctx.fb,
-                from,
-                to,
-                UPPERCUT_TERRAIN_DAMAGE,
-            ) {
+            if strike_wall(ctx.grid, ctx.fb, from, to, UPPERCUT_TERRAIN_DAMAGE) {
                 st.uppercut_hit = true;
             }
         }

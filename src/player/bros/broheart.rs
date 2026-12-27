@@ -375,16 +375,9 @@ fn start_firing_armed(ctx: &mut BroCtx) {
             ctx.pos + Vec2::new(-4.0 * dir, 5.5) + diag,
         ),
     ];
-    let hit_wall = rays.into_iter().any(|(from, to)| {
-        strike_wall(
-            ctx.commands,
-            ctx.grid,
-            ctx.fb,
-            from,
-            to,
-            GROUND_SWORD_DAMAGE,
-        )
-    });
+    let hit_wall = rays
+        .into_iter()
+        .any(|(from, to)| strike_wall(ctx.grid, ctx.fb, from, to, GROUND_SWORD_DAMAGE));
 
     if hit_wall {
         if let Some(b) = ctx.fb.buffs.as_deref_mut() {
@@ -403,7 +396,6 @@ fn start_firing_armed(ctx: &mut BroCtx) {
         // extra ground damage 6 r=17 at (+9, +9) and 4 r=8 at (+20, +5),
         // plus unit cleave damage 10 r=20 at (+5*dir, 0), force (420*dir, 360).
         damage_ground_range(
-            ctx.commands,
             ctx.grid,
             ctx.fb,
             ctx.pos + Vec2::new(9.0 * dir, 9.0),
@@ -411,7 +403,6 @@ fn start_firing_armed(ctx: &mut BroCtx) {
             6,
         );
         damage_ground_range(
-            ctx.commands,
             ctx.grid,
             ctx.fb,
             ctx.pos + Vec2::new(20.0 * dir, 5.0),
@@ -463,7 +454,7 @@ fn start_firing_disarmed(ctx: &mut BroCtx) {
     ];
     let hit_wall = rays
         .into_iter()
-        .any(|(from, to)| strike_wall(ctx.commands, ctx.grid, ctx.fb, from, to, 1));
+        .any(|(from, to)| strike_wall(ctx.grid, ctx.fb, from, to, 1));
 
     if hit_wall {
         if let Some(b) = ctx.fb.buffs.as_deref_mut() {

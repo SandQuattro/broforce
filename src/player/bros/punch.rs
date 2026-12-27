@@ -240,7 +240,6 @@ pub(crate) fn strike(ctx: &mut BroCtx, params: &PunchParams) {
     }
     let terrain_dmg = if params.jetpack { 10 } else { 2 };
     let hit_wall = strike_wall(
-        ctx.commands,
         ctx.grid,
         ctx.fb,
         ctx.pos + Vec2::new(-dir * 4.0, 4.0),

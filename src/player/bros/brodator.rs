@@ -231,14 +231,12 @@ pub struct PredabroSpearState {
 }
 
 /// Mutable terrain/VFX bundle passed into [`step_spear`] from `update_bullets`.
-pub(crate) struct SpearEnv<'a, 'w, 's> {
-    pub commands: &'a mut Commands<'w, 's>,
+pub(crate) struct SpearEnv<'a> {
     pub grid: &'a mut TerrainGrid,
     pub terrain_hp: Option<&'a mut TerrainHealth>,
     pub dirty: Option<&'a mut crate::terrain::TerrainDirty>,
     pub bridges: Option<&'a mut crate::terrain::PendingBridgeCollapse>,
     pub collapses: Option<&'a mut crate::terrain::PendingBlockCollapse>,
-    pub level: Option<&'a crate::level::LevelData>,
     pub sfx: Option<&'a mut Messages<Sfx>>,
     pub vfx: Option<&'a mut Messages<VfxEvent>>,
 }
@@ -510,7 +508,6 @@ fn trigger_self_destruct(ctx: &mut BroCtx) {
     // for 25 damage and force `(100, 400)`. Do not emit a duplicate `Explosion`
     // message, which would carve terrain a second time at full radius 100.
     damage_ground_range(
-        ctx.commands,
         ctx.grid,
         ctx.fb,
         pos,
@@ -654,38 +651,6 @@ fn crush_spear_ground(env: &mut SpearEnv, center: Vec2, radius: f32, damage: i32
             let txu = tx as usize;
             let tyu = ty as usize;
             let hit_pos = Vec2::new(tx as f32 * TILE, ty as f32 * TILE);
-            let raw = env.grid.raw(tx, ty);
-            if raw == 16 {
-                let variant = crate::terrain::barrel_variant_at(env.grid, env.level, txu, tyu);
-                env.grid.cells[tyu][txu] = 0;
-                if let Some(hp) = env.terrain_hp.as_deref_mut()
-                    && tyu < hp.height
-                    && txu < hp.width
-                {
-                    hp.hp[tyu][txu] = 0;
-                }
-                if let Some(d) = env.dirty.as_deref_mut() {
-                    d.0 = true;
-                }
-                let (br, fire) = match variant {
-                    2 => (64.0, false),
-                    1 => (48.0, true),
-                    _ => (48.0, false),
-                };
-                env.commands.spawn((
-                    super::super::BarrelExplosion {
-                        timer: 0.24,
-                        radius: br,
-                        damage: crate::player::BARREL_DAMAGE,
-                        fire,
-                    },
-                    Transform::from_xyz(hit_pos.x, hit_pos.y, 0.0),
-                ));
-                if let Some(vfx) = env.vfx.as_deref_mut() {
-                    vfx.write(VfxEvent::BarrelSparks { pos: hit_pos });
-                }
-                continue;
-            }
             if let Some(hp) = env.terrain_hp.as_deref_mut() {
                 match crate::terrain::damage_terrain_cell(env.grid, hp, txu, tyu, damage) {
                     crate::terrain::CellDamageResult::Destroyed(r) => {

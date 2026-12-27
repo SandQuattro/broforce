@@ -364,7 +364,6 @@ fn make_dash_blast(ctx: &mut BroCtx, point: Vec2, dir: f32) {
         Vec2::new(BLAST_UNIT_FORCE.x * dir, BLAST_UNIT_FORCE.y),
     );
     damage_ground_range(
-        ctx.commands,
         ctx.grid,
         ctx.fb,
         point,

@@ -14,11 +14,12 @@ use crate::vfx::{VfxEvent, emit_vfx};
 /// `frameRate` of `AnimateDecapitated`, whose every fourth frame squirts blood.
 const SQUIRT_TIME: f32 = 4.0 * 0.044455;
 
-/// An enemy who dies, with or without his head.
+/// An enemy who dies, with or without his head, or covered in acid.
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Victim {
     pub kind: MookKind,
     pub headless: bool,
+    pub in_acid: bool,
 }
 
 impl Victim {
@@ -26,16 +27,14 @@ impl Victim {
         extra.map_or_else(default, |ex| Self {
             kind: ex.kind,
             headless: ex.headless.is_some(),
+            in_acid: ex.acid.is_some(),
         })
     }
 }
 
 impl From<MookKind> for Victim {
     fn from(kind: MookKind) -> Self {
-        Self {
-            kind,
-            headless: false,
-        }
+        Self { kind, ..default() }
     }
 }
 
@@ -145,7 +144,7 @@ pub fn wound(
     let Some(severs) = severs(class, strike).filter(|_| height > neck || is_sword) else {
         return Wound::Body(damage);
     };
-    if ex.headless.is_some() {
+    if ex.headless.is_some() || ex.acid.is_some() {
         return Wound::Body(damage);
     }
     if ex.kind.is_big_guy() && ex.hp > damage {

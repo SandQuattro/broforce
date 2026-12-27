@@ -345,7 +345,7 @@ def collect_prefab(root_obj, skip_names=(), paint=None, lower_left_y=None):
                 mats = rtt.get("m_Materials", [])
                 if not mats:
                     continue
-                tex = material_texture(mr2, mats[0])
+                tex = paint or material_texture(mr2, mats[0])
                 if not tex:
                     continue
                 im, tname = tex

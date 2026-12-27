@@ -6,8 +6,9 @@ use crate::assets::bro_defs::{self, BroDef};
 use crate::audio::{Sfx, emit_sfx};
 use crate::cutscene::CutsceneState;
 use crate::input::PlayerInput;
+use crate::slime::SlimeSpill;
 use crate::terrain::{TerrainGrid, collides_solid_centered, move_and_collide};
-use crate::vfx::{VfxEvent, emit_vfx};
+use crate::vfx::{CameraShake, SLIME, VfxEvent, emit_vfx};
 
 use super::*;
 
@@ -93,13 +94,11 @@ pub struct HologramDecoy {
 /// `BarrelBlock.Explode`: 12 to the enemies, and 1 more to everyone.
 pub const BARREL_DAMAGE: i32 = 13;
 
-/// Barrel chain-reaction explosion (short warning fuse after blast hits it).
+/// A barrel that blows up here (`BarrelBlock.Explode`).
 #[derive(Component)]
 pub struct BarrelExplosion {
-    pub timer: f32,
-    pub radius: f32,
-    pub damage: i32,
-    pub fire: bool,
+    /// See [`TerrainGrid::roll_barrels`].
+    pub variant: usize,
 }
 
 /// Delayed secondary explosion (airstrike/lingering fire/fire pools).
@@ -244,6 +243,11 @@ pub struct EnemyExplosion {
 /// Blue plasma sonic explosion emitted by Bro in Black's `NoisyCricket`.
 #[derive(Message, Clone, Copy, Debug)]
 pub struct NoisyExplosion(pub Explosion);
+
+/// A blast that covers the units in acid. Its middle for them is
+/// [`crate::acid::LIFT`] over that for the ground.
+#[derive(Message, Clone, Copy, Debug)]
+pub struct AcidExplosion(pub Explosion);
 
 /// Handles 2nd-press triggers BEFORE `update_player` spends ammo:
 /// - MacBrover (5): detonate active Turkey decoy immediately.
@@ -2075,48 +2079,65 @@ pub fn update_hologram_decoys(
 #[allow(clippy::too_many_arguments)]
 pub fn update_barrel_explosions(
     mut commands: Commands,
-    time: Res<Time>,
     cutscene: Option<Res<CutsceneState>>,
     fail: Option<Res<crate::flow::MissionFail>>,
     mut booms: MessageWriter<Explosion>,
     mut enemy_booms: Option<ResMut<Messages<EnemyExplosion>>>,
+    mut acid_blasts: Option<ResMut<Messages<AcidExplosion>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
-    mut spark_tick: Local<f32>,
-    mut q: Query<(Entity, &mut BarrelExplosion, &Transform)>,
+    mut shake: Option<ResMut<CameraShake>>,
+    barrels: Query<(Entity, &BarrelExplosion, &Transform)>,
 ) {
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;
     }
-    let dt = time.delta_secs().clamp(0.0, MAX_DT);
-    *spark_tick -= dt;
-    let emit_spark = *spark_tick <= 0.0;
-    if emit_spark {
-        *spark_tick = 0.06;
-    }
-    for (entity, mut b, tf) in &mut q {
-        b.timer -= dt;
+    for (entity, barrel, tf) in &barrels {
         let pos = tf.translation.truncate();
-        if b.timer > 0.0 {
-            if emit_spark {
-                emit_vfx(&mut vfx, VfxEvent::BarrelSparks { pos });
+        commands.entity(entity).try_despawn();
+        emit_vfx(&mut vfx, VfxEvent::DistortionRing { pos });
+        let is_oil = barrel.variant == 1;
+        let is_acid = barrel.variant == 3;
+        let radius = if is_oil || is_acid { 44.0 } else { 50.0 };
+        let blast = Explosion {
+            pos,
+            radius,
+            damage: BARREL_DAMAGE,
+        };
+        if is_acid {
+            // `BarrelAcidBlock.Explode`.
+            if let Some(blasts) = acid_blasts.as_deref_mut() {
+                blasts.write(AcidExplosion(blast));
             }
+            commands.spawn(SlimeSpill::new(radius + 24.0, 1).at(pos));
+            let drops = VfxEvent::Dots {
+                color: SLIME,
+                pos: pos + Vec2::new(0.0, 6.0),
+                spread: Vec2::ONE,
+                force: 400.0,
+                vel: Vec2::new(0.0, 250.0),
+                count: 76,
+            };
+            emit_vfx(&mut vfx, drops);
             continue;
         }
-        booms.write(Explosion {
-            pos,
-            radius: b.radius,
-            damage: b.damage,
-        });
+        booms.write(blast);
+        // `BarrelOil 1` is not a `fullExplosion`.
+        let speed = if is_oil { 270.0 } else { 315.0 };
+        let count = 3;
+        emit_vfx(&mut vfx, VfxEvent::Plumes { pos, count, speed });
+        if let Some(shake) = shake.as_deref_mut() {
+            shake.add(1.0);
+        }
         // `BarrelBlock.Explode` (`BarrelBlock.cs:131`): barrels also deal lethal
         // `playerNum = -1` blast damage to heroes within `range`.
         if let Some(eb) = enemy_booms.as_deref_mut() {
             eb.write(EnemyExplosion {
                 pos,
-                radius: b.radius,
+                radius,
                 damage: 1,
             });
         }
-        if b.fire {
+        if is_oil {
             for step in 1..=3 {
                 commands.spawn((
                     DelayExplosion {
@@ -2134,7 +2155,6 @@ pub fn update_barrel_explosions(
                 ));
             }
         }
-        commands.entity(entity).try_despawn();
     }
 }
 

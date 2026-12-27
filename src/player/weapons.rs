@@ -150,7 +150,7 @@ pub fn update_bullets(
     mut bridges: Option<ResMut<crate::terrain::PendingBridgeCollapse>>,
     mut collapses: Option<ResMut<crate::terrain::PendingBlockCollapse>>,
     mut ricochet_rng: Local<u32>,
-    level: Option<Res<LevelData>>,
+    _level: Option<Res<LevelData>>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut booms: MessageWriter<Explosion>,
@@ -253,7 +253,6 @@ pub fn update_bullets(
                 dirty: dirty.as_deref_mut(),
                 bridges: bridges.as_deref_mut(),
                 collapses: collapses.as_deref_mut(),
-                level: level.as_deref(),
                 sfx: sfx.as_deref_mut(),
                 vfx: vfx.as_deref_mut(),
             };
@@ -370,13 +369,11 @@ pub fn update_bullets(
         }
         if let Some(spear) = predabro_spear.as_deref_mut() {
             let mut s_env = super::bros::brodator::SpearEnv {
-                commands: &mut commands,
                 grid: &mut grid,
                 terrain_hp: terrain_hp.as_deref_mut(),
                 dirty: dirty.as_deref_mut(),
                 bridges: bridges.as_deref_mut(),
                 collapses: collapses.as_deref_mut(),
-                level: level.as_deref(),
                 sfx: sfx.as_deref_mut(),
                 vfx: vfx.as_deref_mut(),
             };
@@ -404,13 +401,11 @@ pub fn update_bullets(
         }
         if let Some(bs) = boomerang_state.as_deref_mut() {
             let mut b_env = super::bros::bro_max::BoomerangEnv {
-                commands: &mut commands,
                 grid: &mut grid,
                 terrain_hp: terrain_hp.as_deref_mut(),
                 dirty: dirty.as_deref_mut(),
                 bridges: bridges.as_deref_mut(),
                 collapses: collapses.as_deref_mut(),
-                level: level.as_deref(),
                 sfx: sfx.as_deref_mut(),
                 vfx: vfx.as_deref_mut(),
             };
@@ -690,40 +685,6 @@ pub fn update_bullets(
                     }
                     if skip_same_wall {
                         // Already damaged this wall cell while penetrating it on an earlier frame.
-                    } else if grid.raw(tx as i32, ty as i32) == 16 {
-                        let variant =
-                            crate::terrain::barrel_variant_at(&grid, level.as_deref(), tx, ty);
-                        grid.cells[ty][tx] = 0;
-                        grid.rolled.remove(&(tx, ty));
-                        if let Some(hp) = terrain_hp.as_deref_mut()
-                            && ty < hp.height
-                            && tx < hp.width
-                        {
-                            hp.hp[ty][tx] = 0;
-                        }
-                        if let Some(dirty) = dirty.as_deref_mut() {
-                            dirty.0 = true;
-                        }
-                        let (radius, fire) = match variant {
-                            2 => (64.0, false),
-                            1 => (48.0, true),
-                            _ => (48.0, false),
-                        };
-                        commands.spawn((
-                            BarrelExplosion {
-                                timer: 0.24,
-                                radius,
-                                damage: crate::player::BARREL_DAMAGE,
-                                fire,
-                            },
-                            Transform::from_xyz(tx as f32 * TILE, ty as f32 * TILE, 0.0),
-                        ));
-                        emit_vfx(
-                            &mut vfx,
-                            VfxEvent::BarrelSparks {
-                                pos: Vec2::new(tx as f32 * TILE, ty as f32 * TILE),
-                            },
-                        );
                     } else if let Some(hp) = terrain_hp.as_deref_mut() {
                         let block_dmg = if def.class == "BroxmasSpecialKnife" {
                             super::bros::lee_broxmas::SPECIAL_KNIFE_BLOCK_DAMAGE

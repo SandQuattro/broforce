@@ -346,7 +346,6 @@ fn fire_weapon(ctx: &mut BroCtx, hold_time: f32) {
     // `SwingSwordEnemies` does nothing (`enemySwordDamage = 0`).
     let hit_wall = [12.0_f32, 17.0_f32].into_iter().any(|y_off| {
         strike_wall(
-            ctx.commands,
             ctx.grid,
             ctx.fb,
             ctx.pos + Vec2::new(3.0 * dir, y_off),
@@ -477,7 +476,6 @@ pub(crate) fn start_slam(ctx: &mut BroCtx, params: &SlamParams) {
     }
 
     damage_ground_range(
-        ctx.commands,
         ctx.grid,
         ctx.fb,
         ctx.pos,
@@ -890,7 +888,6 @@ pub(crate) fn tick_smash(ctx: &mut BroCtx, params: &SmashParams) {
             ),
         );
         let hit_terrain = strike_wall(
-            ctx.commands,
             ctx.grid,
             ctx.fb,
             ctx.pos + Vec2::new(-4.0 * dir, 6.0),
@@ -898,7 +895,6 @@ pub(crate) fn tick_smash(ctx: &mut BroCtx, params: &SmashParams) {
             3,
         ) || (ctx.def.id == 33
             && strike_wall(
-                ctx.commands,
                 ctx.grid,
                 ctx.fb,
                 ctx.pos + Vec2::new(-4.0 * dir, 12.0),
@@ -921,7 +917,6 @@ pub(crate) fn tick_smash(ctx: &mut BroCtx, params: &SmashParams) {
             Vec2::new(20.0 * dir, 50.0),
         );
         if strike_wall(
-            ctx.commands,
             ctx.grid,
             ctx.fb,
             ctx.pos + Vec2::new(-4.0 * dir, 6.0),
@@ -951,7 +946,7 @@ fn make_smash_blast(ctx: &mut BroCtx, params: &SmashParams) {
         16,
         Vec2::new(300.0, 240.0),
     );
-    damage_ground_range(ctx.commands, ctx.grid, ctx.fb, ctx.pos, 25.0, 15);
+    damage_ground_range(ctx.grid, ctx.fb, ctx.pos, 25.0, 15);
     spawn_ground_wave(
         ctx.commands,
         WaveKind::Poof,

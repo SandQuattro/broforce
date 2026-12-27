@@ -1,9 +1,13 @@
-//! A hero covered in acid (`TestVanDammeAnim.RunCoveredInAcid` and `Melt`).
+//! Units covered in acid (`TestVanDammeAnim.RunCoveredInAcid` and `Melt`).
 
 use super::hanging::hall;
 use super::*;
-use crate::acid::{Acid, Bone, Melting, melt_heroes};
-use crate::doodads::Checkpoint;
+use crate::acid::{Acid, AcidSprites, Bone, Melting, drop_remains, melt_enemies, melt_heroes};
+use crate::doodads::{
+    Checkpoint, DoodadSprites, Mook, MookCorpse, MookExtra, MookKind, spawn_mook_corpse,
+    spawn_mook_entity, update_mooks,
+};
+use crate::player::bros::seth_brondle::SlimeShot;
 
 fn covered(app: &mut App) -> Entity {
     let world = app.world_mut();
@@ -15,7 +19,10 @@ fn covered(app: &mut App) -> Entity {
 
 fn vat() -> (App, Entity) {
     let mut app = hall(0, None);
-    app.add_systems(Update, melt_heroes.after(update_player));
+    app.add_systems(
+        Update,
+        (melt_heroes, drop_remains).chain().after(update_player),
+    );
     step_app(&mut app, PlayerInput::default());
     let hero = covered(&mut app);
     (app, hero)
@@ -145,4 +152,208 @@ fn the_next_bro_is_clean() {
     app.world_mut().resource_mut::<ActiveBroDef>().0 = bro_defs::BROS[1];
     step_app(&mut app, PlayerInput::default());
     assert!(app.world().get::<Acid>(hero).is_none());
+}
+
+/// Where the enemy stands.
+const SPOT: Vec2 = Vec2::new(150.0, 8.0);
+
+/// A hall with sheets that differ from one another.
+fn kitchen() -> App {
+    let mut app = hall(0, None);
+    app.add_systems(
+        Update,
+        (melt_enemies, drop_remains)
+            .chain()
+            .after(update_mooks)
+            .before(update_bullets),
+    );
+    let mut images = Assets::<Image>::default();
+    let mut image = || images.add(Image::default());
+    app.insert_resource(DoodadSprites {
+        mook_body: image(),
+        acid: AcidSprites {
+            trooper: image(),
+            big_guy: image(),
+            grenadier: image(),
+            dog: image(),
+            mega_dog: image(),
+            soul_catcher: image(),
+        },
+        ..default()
+    });
+    app
+}
+
+fn enemy(app: &mut App, kind: MookKind) -> Entity {
+    let sprites = app.world().resource::<DoodadSprites>().clone();
+    let commands = &mut app.world_mut().commands();
+    let mook = spawn_mook_entity(commands, &sprites, SPOT, kind, false, false);
+    app.world_mut().flush();
+    step_app(app, PlayerInput::default());
+    mook
+}
+
+/// A shot of this class out of the air right in front of `SPOT`.
+fn shoot(app: &mut App, class: &'static str) -> Entity {
+    let def = bro_defs::ProjectileDef {
+        class,
+        damage: 11,
+        ..bro_defs::BROS[0].projectile
+    };
+    let bullet = Bullet {
+        vel: Vec2::new(300.0, 0.0),
+        life: 0.5,
+        anim_time: 0.0,
+        def,
+        pierce_left: 1,
+        hit_cooldown: 0.0,
+    };
+    let tf = Transform::from_translation((SPOT + Vec2::new(-4.0, 6.0)).extend(0.0));
+    let shot = app.world_mut().spawn((bullet, Sprite::default(), tf)).id();
+    step_app(app, PlayerInput::default());
+    shot
+}
+
+fn number<T: Component>(app: &mut App) -> usize {
+    let world = app.world_mut();
+    world.query::<&T>().iter(world).count()
+}
+
+fn in_acid(app: &App, mook: Entity) -> bool {
+    let ex = app.world().get::<MookExtra>(mook);
+    ex.is_some_and(|ex| ex.acid.is_some())
+}
+
+/// `CoverInAcidRPC`, `Melt`, and `CreateSkeleton`.
+#[test]
+fn slime_melts_the_enemies() {
+    type Sheet = fn(&AcidSprites) -> &Handle<Image>;
+    let trooper: Sheet = |acid| &acid.trooper;
+    for (kind, sheet, bones) in [
+        (MookKind::Regular, trooper, 6),
+        (MookKind::Suicide, trooper, 6),
+        (MookKind::Skinless, trooper, 6),
+        (MookKind::BigGuy, |acid| &acid.big_guy, 14),
+        (MookKind::HellBigGuy, |acid| &acid.big_guy, 14),
+        (MookKind::Grenadier, |acid| &acid.grenadier, 14),
+        (MookKind::Dog, |acid| &acid.dog, 9),
+        (MookKind::MegaDog, |acid| &acid.mega_dog, 9),
+    ] {
+        let mut app = kitchen();
+        let mook = enemy(&mut app, kind);
+        let gun = app.world().get::<Mook>(mook).unwrap().gun;
+        shoot(&mut app, "SlimeDrop");
+        step_app(&mut app, PlayerInput::default());
+        assert!(in_acid(&app, mook), "{kind:?}");
+        assert!(
+            app.world().get_entity(gun).is_err(),
+            "{kind:?} drops the gun"
+        );
+        let ex = app.world().get::<MookExtra>(mook).unwrap();
+        assert!(ex.panic > 3.0, "{kind:?}");
+        let sprite = app.world().get::<Sprite>(mook).unwrap();
+        let sheets = &app.world().resource::<DoodadSprites>().acid;
+        assert_eq!(sprite.image, *sheet(sheets), "{kind:?}");
+
+        let frames = (1..=90).find(|_| {
+            step_app(&mut app, PlayerInput::default());
+            app.world().get::<Mook>(mook).is_none()
+        });
+        let time = frames.expect("he melts") as f32 / 60.0;
+        assert!((0.8..1.1).contains(&time), "{kind:?} runs in panic: {time}");
+        assert_eq!(number::<MookCorpse>(&mut app), 0, "{kind:?}");
+        assert_eq!(number::<Melting>(&mut app), 1, "{kind:?}");
+        assert_eq!(number::<Bone>(&mut app), bones, "{kind:?}");
+        run_for(&mut app, 1.0, PlayerInput::default());
+        assert_eq!(number::<Melting>(&mut app), 0, "{kind:?}");
+    }
+}
+
+/// `Damage` of a covered one: `SkeletonGibs.ExplodeFromPoint`. He is not dead
+/// yet, so he drops no grenade.
+#[test]
+fn a_shot_throws_the_bones_about() {
+    let mut app = kitchen();
+    let mook = enemy(&mut app, MookKind::Grenadier);
+    shoot(&mut app, "SlimeDrop");
+    shoot(&mut app, "Bullet");
+    assert_eq!(number::<crate::enemies::EnemyBomb>(&mut app), 0);
+    assert!(app.world().get::<Mook>(mook).is_none());
+    assert_eq!(number::<MookCorpse>(&mut app), 0);
+    assert_eq!(number::<Bone>(&mut app), 0);
+    let world = app.world_mut();
+    let mut bones = world.query::<&crate::vfx::DebrisParticle>();
+    let to_the_right = bones.iter(world).filter(|bone| bone.vel.x > 0.0).count();
+    assert!(to_the_right >= 6, "{to_the_right}");
+}
+
+/// `CoverInAcid` of `Alien` and `canBeCoveredInAcid` of `MookHellBoomer`.
+#[test]
+fn acid_hurts_the_aliens_and_spares_the_boomer() {
+    for (kind, harm) in [(MookKind::AlienBrute, 11), (MookKind::HellBoomer, 0)] {
+        let mut app = kitchen();
+        let mook = enemy(&mut app, kind);
+        let hp = |app: &App| app.world().get::<MookExtra>(mook).unwrap().hp;
+        let before = hp(&app);
+        let shot = shoot(&mut app, "SlimeDrop");
+        assert_eq!(before - hp(&app), harm, "{kind:?}");
+        assert!(!in_acid(&app, mook), "{kind:?}");
+        assert!(app.world().get_entity(shot).is_err(), "{kind:?}");
+    }
+}
+
+#[test]
+fn a_shield_stops_the_slime() {
+    let mut app = kitchen();
+    let mook = enemy(&mut app, MookKind::RiotShield);
+    app.world_mut().get_mut::<Mook>(mook).unwrap().facing = -1.0;
+    shoot(&mut app, "SlimeDrop");
+    assert!(!in_acid(&app, mook));
+    assert_eq!(
+        app.world().get::<MookExtra>(mook).unwrap().shield_damage,
+        11
+    );
+}
+
+/// `HellLostSoul`: there is nothing that could melt.
+#[test]
+fn a_lost_soul_falls_apart_in_acid() {
+    let mut app = kitchen();
+    let mook = enemy(&mut app, MookKind::LostSoul);
+    let feet = app.world().get::<Transform>(mook).unwrap().translation;
+    let mut tf = app.world_mut().get_mut::<Transform>(mook).unwrap();
+    tf.translation = SPOT.extend(feet.z) + Vec3::new(0.0, 12.0, 0.0);
+    shoot(&mut app, "SlimeDrop");
+    assert!(app.world().get::<Mook>(mook).is_none());
+    assert_eq!(number::<MookCorpse>(&mut app), 0);
+    assert_eq!(number::<Melting>(&mut app), 0);
+}
+
+/// `hitLivingUnitsOnly` and `hitCorpsesOnPop` of `FlyVomit`.
+#[test]
+fn slime_that_bursts_covers_the_dead() {
+    let mut app = kitchen();
+    let sprites = app.world().resource::<DoodadSprites>().clone();
+    let commands = &mut app.world_mut().commands();
+    let at = SPOT + Vec2::new(0.0, SPRITE_OFFSET_Y);
+    let kind = MookKind::Undead;
+    let body = spawn_mook_corpse(commands, Some(&sprites), at, Vec2::ZERO, 1.0, kind, Some(0));
+    app.world_mut().flush();
+    let shot = shoot(&mut app, "SlimeDrop");
+    run_for(&mut app, 0.1, PlayerInput::default());
+    let body = body.unwrap();
+    assert!(app.world().get::<Acid>(body).is_none(), "it flies past");
+    app.world_mut().entity_mut(shot).despawn();
+
+    let shot = shoot(&mut app, "SlimeDrop");
+    app.world_mut().entity_mut(shot).insert(SlimeShot);
+    app.world_mut().get_mut::<Bullet>(shot).unwrap().vel = Vec2::new(0.0, -400.0);
+    run_for(&mut app, 0.1, PlayerInput::default());
+    assert!(app.world().get::<Acid>(body).is_some());
+    let sheet = app.world().get::<Sprite>(body).unwrap().image.clone();
+    assert_eq!(sheet, sprites.acid.trooper);
+    run_for(&mut app, 0.7, PlayerInput::default());
+    assert!(app.world().get_entity(body).is_err());
+    assert_eq!(number::<Melting>(&mut app), 1);
+    assert!(number::<Bone>(&mut app) > 0);
 }

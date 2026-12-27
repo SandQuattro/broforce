@@ -13,9 +13,7 @@ use crate::terrain::{
 };
 use crate::vfx::{VfxEvent, emit_vfx};
 
-use super::{
-    ActiveSpecialBuffs, BarrelExplosion, Bullet, Player, PlayerFeedback, PlayerLife, Z_BULLET,
-};
+use super::{ActiveSpecialBuffs, Bullet, Player, PlayerFeedback, PlayerLife, Z_BULLET};
 
 pub mod anderbro;
 pub mod ash;
@@ -224,7 +222,6 @@ pub fn spawn_strike(
 /// igniting barrels and scheduling bridge/collapse cascades just like
 /// `rambro::try_knife_terrain`.
 pub(crate) fn damage_single_cell(
-    commands: &mut Commands,
     grid: &mut TerrainGrid,
     fb: &mut PlayerFeedback,
     tx: usize,
@@ -234,41 +231,6 @@ pub(crate) fn damage_single_cell(
 ) -> bool {
     if tx >= grid.width || ty >= grid.height {
         return false;
-    }
-    let raw = grid.raw(tx as i32, ty as i32);
-    if raw == 16 {
-        let variant = crate::terrain::barrel_variant_at(grid, fb.level.as_deref(), tx, ty);
-        grid.cells[ty][tx] = 0;
-        if let Some(hp) = fb.terrain_hp.as_deref_mut()
-            && ty < hp.height
-            && tx < hp.width
-        {
-            hp.hp[ty][tx] = 0;
-        }
-        if let Some(d) = fb.dirty.as_deref_mut() {
-            d.0 = true;
-        }
-        let (radius, fire) = match variant {
-            2 => (64.0, false),
-            1 => (48.0, true),
-            _ => (48.0, false),
-        };
-        commands.spawn((
-            BarrelExplosion {
-                timer: 0.24,
-                radius,
-                damage: crate::player::BARREL_DAMAGE,
-                fire,
-            },
-            Transform::from_xyz(tx as f32 * TILE, ty as f32 * TILE, 0.0),
-        ));
-        emit_vfx(
-            &mut fb.vfx,
-            VfxEvent::BarrelSparks {
-                pos: Vec2::new(tx as f32 * TILE, ty as f32 * TILE),
-            },
-        );
-        return true;
     }
     if let Some(hp) = fb.terrain_hp.as_deref_mut() {
         match damage_terrain_cell(grid, hp, tx, ty, damage) {
@@ -323,7 +285,6 @@ pub(crate) fn damage_single_cell(
 
 /// Damages the first solid terrain cell intersected by the ray `from..=to`.
 pub fn strike_wall(
-    commands: &mut Commands,
     grid: &mut TerrainGrid,
     fb: &mut PlayerFeedback,
     from: Vec2,
@@ -333,13 +294,12 @@ pub fn strike_wall(
     let Some((tx, ty, hit_pos)) = sweep_hit_solid_cell(grid, from, to, Vec2::splat(3.0)) else {
         return false;
     };
-    damage_single_cell(commands, grid, fb, tx, ty, hit_pos, damage)
+    damage_single_cell(grid, fb, tx, ty, hit_pos, damage)
 }
 
 /// Damages every solid terrain cell whose AABB touches the circle `(center, radius)`,
 /// igniting any barrels hit.
 pub fn damage_ground(
-    commands: &mut Commands,
     grid: &mut TerrainGrid,
     fb: &mut PlayerFeedback,
     center: Vec2,
@@ -364,15 +324,7 @@ pub fn damage_ground(
                 continue;
             }
             let hit_pos = Vec2::new(tx as f32 * TILE, ty as f32 * TILE);
-            if damage_single_cell(
-                commands,
-                grid,
-                fb,
-                tx as usize,
-                ty as usize,
-                hit_pos,
-                damage,
-            ) {
+            if damage_single_cell(grid, fb, tx as usize, ty as usize, hit_pos, damage) {
                 hit_any = true;
             }
         }
@@ -383,14 +335,13 @@ pub fn damage_ground(
 /// Matches Unity `MapController.DamageGround(..., float range, ...)`
 /// (`MapController.cs:88`), which queries `Physics.OverlapSphere(..., range * 0.5f)`.
 pub(crate) fn damage_ground_range(
-    commands: &mut Commands,
     grid: &mut TerrainGrid,
     fb: &mut PlayerFeedback,
     center: Vec2,
     range: f32,
     damage: i32,
 ) -> bool {
-    damage_ground(commands, grid, fb, center, range * 0.5, damage)
+    damage_ground(grid, fb, center, range * 0.5, damage)
 }
 
 /// Shared mutable context passed to per-bro hooks from `update_player`.
