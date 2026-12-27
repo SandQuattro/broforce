@@ -110,8 +110,8 @@ use boss_cutscene::{
 };
 use boss_strikes::strike_bulks;
 use bosses::{
-    InteractiveSprites, PilotedMech, spawn_interactive_and_bosses, update_elevators_and_turrets,
-    update_pilotable_mechs, update_sandworm_and_mammoth_bosses,
+    InteractiveSprites, PilotedMech, spawn_interactive_and_bosses, update_elevators,
+    update_mammoth_tank, update_pilotable_mechs, update_sandworm, update_walls_of_guns,
 };
 use brotality::{Brotality, run_brotality};
 use corpse_cages::{strike_cages, update_cages};
@@ -424,9 +424,9 @@ fn main() {
                     )
                         .chain(),
                     (
-                        update_elevators_and_turrets,
+                        (update_elevators, update_walls_of_guns).chain(),
                         update_pilotable_mechs,
-                        update_sandworm_and_mammoth_bosses,
+                        (update_sandworm, update_mammoth_tank).chain(),
                         update_final_bosses,
                         (
                             leap_flame_worms,
