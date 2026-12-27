@@ -343,8 +343,6 @@ pub struct BiomeTileSprites {
     pub alien_dirt: Handle<Image>,
     pub alien_flesh: Handle<Image>,
     pub alien_ladder: Handle<Image>,
-    pub alien_egg: Handle<Image>,
-    pub alien_egg_explosive: Handle<Image>,
 }
 
 impl BiomeTileSprites {
@@ -379,8 +377,6 @@ impl BiomeTileSprites {
             alien_dirt: opt("biomes/tiles/alien_dirt.rgba", images),
             alien_flesh: opt("biomes/tiles/alien_flesh.rgba", images),
             alien_ladder: opt("biomes/tiles/alien_ladder.rgba", images),
-            alien_egg: opt("biomes/tiles/alien_egg.rgba", images),
-            alien_egg_explosive: opt("biomes/tiles/alien_egg_explosive.rgba", images),
         }
     }
 }

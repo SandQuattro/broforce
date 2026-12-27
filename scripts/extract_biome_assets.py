@@ -241,16 +241,6 @@ def extract_biome_tiles_and_enemies() -> int:
         save_brga(tiles_dir / f"{out_name}.rgba", tile)
         count += 1
 
-    # Alien Egg & Explosive Alien Egg (first 32x32 frame from 512x128 sprite sheet).
-    for out_name, tex_name in [
-        ("alien_egg", "alien_egg_anim 1"),
-        ("alien_egg_explosive", "alien_egg_explosive_anim"),
-    ]:
-        tex = find_texture(tex_name)
-        if tex is not None:
-            save_brga(tiles_dir / f"{out_name}.rgba", tex.crop((0, 0, 32, 32)))
-            count += 1
-
     # Authentic full enemy animation sheets for Hell & Alien biomes.
     enemy_sheets = [
         ("mook_skinless", "mook2_anim_skinless"),
@@ -276,10 +266,13 @@ def extract_biome_tiles_and_enemies() -> int:
         ("hell_brute", "mookhellbig_anim"),
         ("hell_brute_gun", "mookhellbig_gun_anim"),
         ("vomit", "Slime Vomit"),
+        ("slime_drop", "Slime Drop"),
         # `slimeTrailPuffParticle1` and `2`, `slimeExplosionSmall`.
         ("slime_trail_1", "AcidPuffAnim"),
         ("slime_trail_2", "AcidPuffAnim2"),
         ("slime_pop", "ExplosionAcidBallSmall"),
+        # `slimeExplosion`.
+        ("slime_blast", "ExplosionAcidBallLarge"),
         # `slimeCoverPrefab` and `slimeCoverSidesPrefab` with their child.
         ("slime_cover", "SlimeCovering2"),
         ("slime_cover_side", "SlimeCovering2_Side"),
@@ -322,6 +315,10 @@ def extract_biome_tiles_and_enemies() -> int:
         ("alien_brute", "Brute_Alien_Anim"),
         ("alien_melter", "Alien Melter Anim"),
         ("alien_mosquito", "Alien Mosquito Anim"),
+        # `AlienEggBlock` and `AlienEggExplosive` with its `flashMaterial`.
+        ("alien_egg", "alien_egg_anim 1"),
+        ("alien_egg_explosive", "alien_egg_explosive_anim"),
+        ("alien_egg_warning", "alien_egg_explosive_anim_warning"),
     ]
     for out_name, tex_name in enemy_sheets:
         tex = find_texture(tex_name)

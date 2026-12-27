@@ -16,6 +16,7 @@ use crate::assets::terrain_compat::is_terrain_compatible;
 use crate::assets::terrain_mask::background_piece;
 use crate::assets::terrain_sets::{BackgroundSet, BloodStrip, ForegroundSet};
 use crate::assets::{L1Piece, L1TerrainSprites};
+use crate::eggs;
 use crate::level::LevelData;
 use crate::parallax::{Looks, TILE};
 use crate::stains::{Edge, Side};
@@ -112,8 +113,8 @@ impl PendingBlockCollapse {
 /// (`Block.DelayedCollapseAbove`).
 fn can_collapse_above(below_raw: u8, above_raw: u8) -> (bool, bool) {
     match above_raw {
-        // Barrels, propane tanks, wooden blocks, bridges, and alien eggs above a destroyed block always fall.
-        4 | 5 | 16 | 17 | 18 | 26 | 40 | 42 | 61 => (true, true),
+        // Barrels, propane tanks, wooden blocks, and bridges above a destroyed block always fall.
+        4 | 5 | 16 | 17 | 18 | 40 | 61 => (true, true),
         // Earth / CaveEarth / HellEarth / AlienEarth / CityEarth crumbles above earth-class blocks.
         1 | 14 | 43 | 44 | 47 | 52 | 57 | 83 => (
             matches!(below_raw, 1 | 14 | 21 | 43 | 44 | 47 | 48 | 52 | 57),
@@ -598,9 +599,10 @@ pub fn initial_cell_hp(raw: u8) -> i32 {
         19 => 6,                                  // Tyre
         2 | 3 | 21 | 28 | 31 | 34 | 48 | 50 | 53 | 59 | 78 => 10, // Stone / Bunker / CityBrick / CityRoad / HellRock / Vault
         8 => 24,                                                  // BrickBlockBig
-        26 | 37 | 42 => 2, // AlienEgg / AlienExplodingFlesh / AlienEggExplosive
-        16 | 17 => 1,      // Barrel / PropaneBarrel
-        _ => 0,            // Empty, indestructible ladders (6/39/63/64/65), or Steel (13)
+        26 | 42 => 8,                                             // AlienEgg / AlienEggExplosive
+        37 => 2,                                                  // AlienExplodingFlesh
+        16 | 17 => 1,                                             // Barrel / PropaneBarrel
+        _ => 0, // Empty, indestructible ladders (6/39/63/64/65), or Steel (13)
     }
 }
 
@@ -649,7 +651,7 @@ fn explosive_fuse(raw: u8, variant: usize) -> Option<f32> {
     match raw {
         16 if variant == 0 => Some(0.12),
         16 | 17 | 37 => Some(1.0), // Oil and acid / PropaneBarrel / AlienExplodingFlesh
-        42 => Some(0.2),           // AlienEggExplosive
+        eggs::ACID_EGG => Some(eggs::FUSE_TIME),
         _ => None,
     }
 }
@@ -685,6 +687,12 @@ pub fn damage_terrain_cell(
         return CellDamageResult::None;
     }
     if grid.light_barrel(x, y) {
+        if raw == eggs::ACID_EGG {
+            health.hp[y][x] -= damage;
+            if health.hp[y][x] <= 0 {
+                grid.lit_barrels.insert((x, y), 0.0);
+            }
+        }
         return CellDamageResult::IgnitedBarrel;
     }
     if health.hp[y][x] <= 0 {
@@ -2167,6 +2175,10 @@ pub fn carve_terrain_circle(
             let cell = Vec2::new(x as f32 * TILE, y as f32 * TILE);
             if cell.distance(center) <= r {
                 if grid.light_barrel(x as usize, y as usize) {
+                    if raw == eggs::ACID_EGG {
+                        // More than its health.
+                        grid.lit_barrels.insert((x as usize, y as usize), 0.0);
+                    }
                     continue;
                 }
                 grid.collapse_cell(x as usize, y as usize);
@@ -2801,19 +2813,8 @@ pub fn spawn_terrain(
                     &mut rng,
                     &mut seq,
                 ),
-                26 | 42 => spawn_tile_img(
-                    commands,
-                    if raw == 42 {
-                        &bt.alien_egg_explosive
-                    } else {
-                        &bt.alien_egg
-                    },
-                    Vec2::new(cell.x, cell.y + 4.0),
-                    Z_TERRAIN + 2.0,
-                    Color::WHITE,
-                    Vec2::splat(24.0),
-                    &mut seq,
-                ),
+                // [`eggs::spawn_eggs`].
+                26 | 42 => {}
                 28 | 31 => spawn_tile_img(
                     commands,
                     &bt.city_sewer,

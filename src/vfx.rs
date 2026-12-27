@@ -99,6 +99,7 @@ pub struct VfxSprites {
     pub slime_trail: [Handle<Image>; 2],
     pub back_flames: [Handle<Image>; 4],
     pub slime_pop: Handle<Image>,
+    pub slime_blast: Handle<Image>,
     pub slime_covers: [Handle<Image>; 2],
     pub slime_bite: Handle<Image>,
     pub puff_ring: Handle<Image>,
@@ -174,6 +175,7 @@ impl VfxSprites {
                 load_opt(&path, images, &explosion_small)
             }),
             slime_pop: load_opt("biomes/enemies/slime_pop.rgba", images, &explosion_small),
+            slime_blast: load("biomes/enemies/slime_blast.rgba", images),
             slime_covers: ["cover", "cover_side"].map(|name| {
                 let path = format!("biomes/enemies/slime_{name}.rgba");
                 load(&path, images)
@@ -600,6 +602,9 @@ pub enum Breakable {
     SawBlade,
     Beehive,
     Cross,
+    Egg,
+    /// The rest of an egg after so many quarter turns to the left.
+    OpenEgg(i32),
 }
 
 /// Combat visual effect requests dispatched from gameplay systems.
@@ -732,6 +737,10 @@ pub enum VfxEvent {
     },
     /// The flash of `EffectsController.CreateSlimeExplosionSmall`.
     SlimePop {
+        pos: Vec2,
+    },
+    /// The flash of `EffectsController.CreateSlimeExplosion`.
+    SlimeBlast {
         pos: Vec2,
     },
     /// `EffectsController.CreatePuffDisappearRingEffect`.
@@ -2204,6 +2213,28 @@ pub fn spawn_vfx(
                     AnimatedVfx {
                         frame_w: 16.0,
                         frame_h: 16.0,
+                        start_frame: 0,
+                        frames: 14,
+                        frame_time: 0.0333,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel: Vec2::ZERO,
+                    },
+                ));
+            }
+            VfxEvent::SlimeBlast { pos } => {
+                // `ExplosionSlime`.
+                commands.spawn((
+                    Sprite {
+                        image: sprites.slime_blast.clone(),
+                        rect: Some(Rect::new(0.0, 0.0, 64.0, 64.0)),
+                        custom_size: Some(Vec2::splat(48.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y + 16.0, next_z(&mut seq, 2.3)),
+                    AnimatedVfx {
+                        frame_w: 64.0,
+                        frame_h: 64.0,
                         start_frame: 0,
                         frames: 14,
                         frame_time: 0.0333,

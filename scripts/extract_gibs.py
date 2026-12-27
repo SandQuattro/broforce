@@ -26,6 +26,13 @@ HOLDERS = {
     "GibHolderMegaDog": ("MEGA_DOG_GIBS", "`MookDog` after a big meal."),
     "GibHolderXenomorph": ("XENOMORPH_GIBS", "`AlienXenomorph`."),
     "GibHolderFaceHugger": ("FACE_HUGGER_GIBS", "The small aliens."),
+    "AlienEggGibHolder": ("EGG_GIBS", "`AlienEggBlock`."),
+    "OpenedAlienEggGibHolder": ("OPEN_EGG_GIBS", "The egg after its alien has left it."),
+    "OpenedAlienEggGibHolderOnSide": ("OPEN_EGG_RIGHT_GIBS", "The same, lying to the right."),
+    "OpenedAlienEggGibHolderOnSide Flipped": (
+        "OPEN_EGG_LEFT_GIBS",
+        "The same, lying to the left.",
+    ),
     "GibHolderSawBlade": ("SAW_BLADE_GIBS", "`SawBlade` and its holder."),
     "DoodadBeehive Gibs": ("BEEHIVE_GIBS", "`DoodadBeehive`."),
     "Torture cross X": ("CROSS_GIBS", "The cross of Hell."),

@@ -23,8 +23,10 @@ mod dogs;
 mod doodads;
 mod doors;
 mod drill_carrier;
+mod eggs;
 mod enemies;
 mod extraction;
+mod face_hugger;
 mod final_bosses;
 mod fireballs;
 mod flame_worm;
@@ -46,6 +48,7 @@ mod layers;
 mod level;
 mod lost_soul;
 mod maggots;
+mod melter;
 mod menu;
 mod motorbike;
 mod parallax;
@@ -115,6 +118,7 @@ use doodads::{
 };
 use doors::run_doors;
 use drill_carrier::{run_drill_carriers, strike_drill_carriers};
+use eggs::update_eggs;
 use enemies::{
     ZiplineRide, hit_missiles, spawn_world_hazards_and_bosses, update_hazards_and_doors,
     update_tanks_and_ziplines, update_vehicles_and_bosses,
@@ -123,6 +127,7 @@ use extraction::{
     ExtractionSprites, ExtractionState, animate_victory_overlay, debug_trigger_extraction,
     leave_level, update_extraction,
 };
+use face_hugger::{hug_heroes, leap_face_huggers};
 use final_bosses::{FinalBossSprites, spawn_final_bosses, update_final_bosses};
 use fireballs::{fly_fireballs, mark_falls};
 use flame_worm::leap_flame_worms;
@@ -326,7 +331,7 @@ fn main() {
                             drop_remains,
                         )
                             .chain(),
-                        update_rider,
+                        (update_rider, leap_face_huggers, hug_heroes).chain(),
                         update_hazards_and_doors,
                         (
                             update_vehicles_and_bosses,
@@ -421,7 +426,7 @@ fn main() {
                         debug_trigger_extraction,
                         (update_extraction, leave_level).chain(),
                         animate_victory_overlay,
-                        (update_lit_barrels, flash_lit_barrels).chain(),
+                        (update_eggs, update_lit_barrels, flash_lit_barrels).chain(),
                         update_barrel_explosions,
                         apply_flash_stun,
                         apply_freeze_pulse,

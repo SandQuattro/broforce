@@ -451,6 +451,45 @@ EXTRA_BANKS: dict[str, list[str]] = {
     # `SoundHolder JungleSeagull`: `defendSounds` and `effortSounds`.
     "WORLD_GULL_SQUAWK": [f"Parrot_Squawk{i}" for i in ("02", "03", "05", "12")],
     "WORLD_GULL_FLAP": [f"45682{i}_SOUNDDOGS__wi" for i in (3, 4, 5, 6)],
+    # `AlienEggExplosive`: `eggPulseSound`, `eggOpenSound` and `slimeDripSound`;
+    # `SoundHolder Alien Egg`: `deathSounds`.
+    "WORLD_EGG_PULSE": ["Eggsack Pulse1", "Eggsack Pulse2"],
+    "WORLD_EGG_OPEN": [f"Eggsack Burst{i}" for i in (1, 2, 3)],
+    "WORLD_EGG_DRIP": [
+        "Melter Explode8 Slime Spit",
+        "Melter Explode9 Slime Spit V",
+        "Melter Explode10 Slime Spit",
+    ],
+    "WORLD_EGG_DEATH": [f"Blood_Splat_Gib{i}" for i in ("01", 16, 17)],
+    # `SoundHolder Alien Face Hugger`: `greeting`, `panic`, `special3Sounds`,
+    # `specialAttackSounds`, `attackSounds`, `attack2Sounds` and `hitSounds`.
+    "WORLD_HUGGER_ALERT": [f"Facehugger Greet{i}" for i in (3, 5, 6, 7)],
+    "WORLD_HUGGER_PANIC": [f"Facehugger On Fire{i} Short" for i in (5, 3, 2)],
+    "WORLD_HUGGER_WINDUP": [f"Facehugger Alarmed{i}" for i in (2, 3, 4, 1)],
+    "WORLD_HUGGER_LEAP": [f"Facehugger Attack{i}" for i in (1, 2, 4, 5, 7)],
+    "WORLD_HUGGER_GRAB": [f"Facehugger Suck{i}" for i in (1, 2, 3)],
+    "WORLD_HUGGER_DROP": [f"Facehugger Attack{i}" for i in (4, 1, 2)],
+    "WORLD_HUGGER_DEATH": [f"Facehugger Death{i}" for i in (6, 4, 3, 1)],
+    # `SoundHolder Mook2`: `muffledScreams`.
+    "WORLD_MUFFLED_SCREAM": [
+        f"Facehugged Terrorist{i}" for i in (14, 15, 16, 17, 18, 19, 1, 2, 3)
+    ],
+    # `SoundHolder Alien Melter`: `greeting`, `panic`, `special4Sounds`,
+    # `dashSounds`, `powerUp`, `specialSounds` and `hitSounds`.
+    "WORLD_MELTER_ALERT": [f"Melter Highpitch Greet{i}" for i in (3, 4, 2, 5, 6, 9, 10)],
+    "WORLD_MELTER_PANIC": [
+        "Melter Highpitch On Fire1",
+        "Melter Highpitch On Fire2",
+        "Melter Highpitch On Fire3 Short1",
+        "Melter Highpitch On Fire3 Short2",
+        "Melter Highpitch On Fire8 SHort1",
+        "Melter Highpitch On Fire8 Short2",
+    ],
+    "WORLD_MELTER_CURL": [f"Melter Highpitch Roll Transform{i}" for i in (2, 4, 5, 8)],
+    "WORLD_MELTER_ROLL": [f"Melter Roll{i}" for i in (5, 3, 14, 21, 15, 10, 1)],
+    "WORLD_MELTER_THUMP": [f"Melter Highpitch Thump{i}" for i in (2, 3, 4, 5, 6, 9, 11, 14)],
+    "WORLD_MELTER_HIT": [f"Melter Highpitch Get Hit{i}" for i in (1, 2, 3, 4, 5, 7, 8, 10)],
+    "WORLD_MELTER_DEATH": [f"Melter Highpitch Death{i}" for i in (5, 9, 3, 12, 13, 11)],
     "SIG_NEURALISER": ["Neuraliser"],
     "SIG_HOLO_ACTIVATE": ["BF_Snake_Holo_Activate"],
     "SIG_HOLO_TELEPORT": ["BF_Snake_Holo_Teleport"],
@@ -611,6 +650,7 @@ def main() -> None:
             "yeah": resolve_clip_list(shv, shv_tt, "yeahs", limit=4),
             "melee": resolve_clip_list(shv, shv_tt, "meleeGrunt", limit=4),
             "throw": resolve_clip_list(shv, shv_tt, "throwLightGrunt", limit=4),
+            "flex": resolve_clip_list(shv, shv_tt, "flex", limit=4),
         }
 
     male_voice = read_voice_bank(A.BRO_SHEETS[0][0])
@@ -633,7 +673,7 @@ def main() -> None:
                 idxs.append(idx)
         return idxs
 
-    bro_rows: list[dict[str, list[int]]] = []
+    bro_rows: list[dict[str, list]] = []
     for idx, (body_name, _, _) in enumerate(A.BRO_SHEETS):
         mb, ct = prefabs[body_name]
         sh = E.R.resolve(mb, ct.get("soundHolder"))
@@ -669,6 +709,7 @@ def main() -> None:
         death = voice.get("death") or fallback.get("death", [])
         effort = voice.get("effort") or fallback.get("effort", [])
         yeah = voice.get("yeah") or fallback.get("yeah", [])
+        flex = voice.get("flex") or fallback.get("flex", [])
 
         if idx in ANNOUNCER_FIELDS:
             ann_names = resolve_clip_list(ann_obj, ann_tt, ANNOUNCER_FIELDS[idx], limit=6)
@@ -688,6 +729,7 @@ def main() -> None:
                 "death": intern(death),
                 "effort": intern(effort),
                 "yeah": intern(yeah),
+                "flex": flex,
                 "announcer": intern(ann_names),
             }
         )
@@ -699,6 +741,9 @@ def main() -> None:
         event_banks[const_name] = intern(names)
     for const_name, names in ambience_clips().items():
         event_banks[const_name] = intern(names)
+
+    for row in bro_rows:
+        row["flex"] = intern(row["flex"])
 
     # Extract deduplicated WAVs into assets/local/audio/bank/<slug>.wav.
     OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -747,6 +792,7 @@ def main() -> None:
         "    pub death: &'static [u16],",
         "    pub effort: &'static [u16],",
         "    pub yeah: &'static [u16],",
+        "    pub flex: &'static [u16],",
         "    pub announcer: &'static [u16],",
         "}",
         "",
@@ -772,6 +818,7 @@ def main() -> None:
             "death",
             "effort",
             "yeah",
+            "flex",
             "announcer",
         ):
             lines.append(f"        {field}: {fmt_slice(row[field])},")

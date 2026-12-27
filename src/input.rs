@@ -40,6 +40,9 @@ pub struct PlayerInput {
     pub melee_held: bool,
     /// Dash button held (Left Shift, gamepad L1): the bro sprints.
     pub dash_held: bool,
+    /// Flex button (`G`, gamepad L2): the bro shows his muscles.
+    pub flex_held: bool,
+    pub flex_just_pressed: bool,
 }
 
 const STICK_DEADZONE: f32 = 0.28;
@@ -180,6 +183,10 @@ pub fn sample_input_with_bindings<'a>(
     let mut dash_held =
         keys.pressed(KeyCode::ShiftLeft) && !bindings.is_primary_bound(KeyCode::ShiftLeft);
 
+    let flex_free = !bindings.is_primary_bound(KeyCode::KeyG);
+    let mut flex_held = flex_free && keys.pressed(KeyCode::KeyG);
+    let mut flex_just_pressed = flex_free && keys.just_pressed(KeyCode::KeyG);
+
     for pad in gamepads {
         let sx = pad.get(GamepadAxis::LeftStickX).unwrap_or(0.0);
         let sy = pad.get(GamepadAxis::LeftStickY).unwrap_or(0.0);
@@ -227,6 +234,8 @@ pub fn sample_input_with_bindings<'a>(
         if pad.pressed(GamepadButton::LeftTrigger) {
             dash_held = true;
         }
+        flex_held |= pad.pressed(GamepadButton::LeftTrigger2);
+        flex_just_pressed |= pad.just_pressed(GamepadButton::LeftTrigger2);
     }
 
     let move_x = match (left, right) {
@@ -255,6 +264,8 @@ pub fn sample_input_with_bindings<'a>(
         melee_just_pressed,
         melee_held,
         dash_held,
+        flex_held,
+        flex_just_pressed,
     }
 }
 
@@ -337,5 +348,26 @@ mod tests {
         pad.digital_mut().press(GamepadButton::LeftTrigger);
         keys.reset_all();
         assert!(sample_input(&keys, &mouse, [&pad]).dash_held);
+    }
+
+    #[test]
+    fn g_and_the_left_trigger_flex() {
+        let mouse = ButtonInput::<MouseButton>::default();
+        let mut keys = ButtonInput::<KeyCode>::default();
+        keys.press(KeyCode::KeyG);
+        let input = sample_input(&keys, &mouse, std::iter::empty());
+        assert!(input.flex_held && input.flex_just_pressed);
+        keys.clear_just_pressed(KeyCode::KeyG);
+        let input = sample_input(&keys, &mouse, std::iter::empty());
+        assert!(input.flex_held && !input.flex_just_pressed);
+
+        let mut kb = KeyBindings::default();
+        kb.set(ControlAction::Jump, KeyCode::KeyG);
+        assert!(!sample_input_with_bindings(&keys, &mouse, std::iter::empty(), &kb).flex_held);
+
+        let mut pad = Gamepad::default();
+        pad.digital_mut().press(GamepadButton::LeftTrigger2);
+        keys.reset_all();
+        assert!(sample_input(&keys, &mouse, [&pad]).flex_just_pressed);
     }
 }

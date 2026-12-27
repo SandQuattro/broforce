@@ -475,7 +475,7 @@ fn an_acid_barrel_covers_those_around() {
     let mut app = yard(0, &[(12, 3)]);
     app.add_systems(Update, splash_heroes.after(update_barrel_explosions));
     let near = spawn_mook(&mut app, Vec2::new(14.0 * TILE, 8.0), 25);
-    let far = spawn_mook(&mut app, Vec2::new(15.3 * TILE, 8.0), 25);
+    let far = spawn_mook(&mut app, Vec2::new(15.0 * TILE, 8.0), 25);
     let away = spawn_mook(&mut app, Vec2::new(18.0 * TILE, 8.0), 25);
     let world = app.world_mut();
     let mut heroes = world.query_filtered::<(Entity, &mut Transform), With<Player>>();

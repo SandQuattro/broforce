@@ -25,7 +25,8 @@ fn trap(variation: i32) -> App {
     trap_for(hall(0, None), variation)
 }
 
-fn trap_for(mut app: App, variation: i32) -> App {
+/// What [`update_player_life`] needs.
+pub(super) fn count_lives(app: &mut App) {
     app.insert_resource(PlayerLives(3));
     app.insert_resource(PendingBroSwitch::default());
     app.insert_resource(crate::flow::MissionFail::default());
@@ -42,6 +43,10 @@ fn trap_for(mut app: App, variation: i32) -> App {
         lives: Vec::new(),
         white: Handle::default(),
     });
+}
+
+fn trap_for(mut app: App, variation: i32) -> App {
+    count_lives(&mut app);
     app.add_systems(
         Update,
         (impale, raise_undead, update_player_life)
