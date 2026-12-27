@@ -3,13 +3,13 @@
 
 use super::movement::frame_rect;
 use super::*;
+use crate::dogs::{Feast, Growing};
 use crate::doodads::{
     DoodadSprites, MOOK_HALF, Mook, MookExtra, MookGun, MookKind, ThrownMook, back_flying_cell,
     disarm_shield, feet_of, spawn_mook_corpse,
 };
 use crate::gore;
 use crate::hanging::Strung;
-use crate::hell_dog::{Feast, Growing};
 use crate::undead::Rising;
 use crate::warlock::Lifted;
 

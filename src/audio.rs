@@ -84,6 +84,12 @@ pub enum Sfx {
     UndeadDeath,
     UndeadWake,
     UndeadRise,
+    DogAlert,
+    DogPanic,
+    DogDeath,
+    DogLeap,
+    DogMunch,
+    DogHowl,
     HellDogAlert,
     HellDogPanic,
     HellDogDeath,
@@ -369,6 +375,12 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::UndeadDeath => bro_audio::WORLD_UNDEAD_DEATH,
         Sfx::UndeadWake => bro_audio::WORLD_UNDEAD_WAKE,
         Sfx::UndeadRise => bro_audio::WORLD_UNDEAD_RISE,
+        Sfx::DogAlert => bro_audio::WORLD_DOG_ALERT,
+        Sfx::DogPanic => bro_audio::WORLD_DOG_PANIC,
+        Sfx::DogDeath => bro_audio::WORLD_DOG_DEATH,
+        Sfx::DogLeap => bro_audio::WORLD_DOG_LEAP,
+        Sfx::DogMunch => bro_audio::WORLD_DOG_MUNCH,
+        Sfx::DogHowl => bro_audio::WORLD_DOG_HOWL,
         Sfx::HellDogAlert => bro_audio::WORLD_HELL_DOG_ALERT,
         Sfx::HellDogPanic => bro_audio::WORLD_HELL_DOG_PANIC,
         Sfx::HellDogDeath => bro_audio::WORLD_HELL_DOG_DEATH,
@@ -490,9 +502,8 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         Sfx::BodyFall => 0.1,
         Sfx::SlimeHit => 0.22,
         Sfx::SlimeSizzle => 0.03,
-        Sfx::CageBurst | Sfx::SawCut => 0.25,
+        Sfx::CageBurst | Sfx::SawCut | Sfx::DogMunch => 0.25,
         Sfx::SkinlessGrab => 0.18,
-        Sfx::HellDogJump => 0.14,
         Sfx::HellDogMunch | Sfx::GullSquawk => 0.15,
         Sfx::UndeadWake | Sfx::HellDogAlert | Sfx::HellDogPanic | Sfx::AmmoBounce => 0.2,
         Sfx::LostSoulDeath | Sfx::WormCrack => 0.14,
@@ -519,14 +530,21 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::VillagerPromoted
         | Sfx::GullFlap => 0.3,
         Sfx::HellDogDeath => 0.35,
-        Sfx::BomberLeap | Sfx::SawBreak | Sfx::VillagerUsed | Sfx::VillagerArmed => 0.4,
+        Sfx::DogAlert
+        | Sfx::BomberLeap
+        | Sfx::SawBreak
+        | Sfx::VillagerUsed
+        | Sfx::VillagerArmed => 0.4,
         Sfx::TurretBreak | Sfx::AmmoLaunch => 0.33,
         Sfx::TurretRise | Sfx::NeckSquirt => 0.45,
+        Sfx::DogLeap | Sfx::DogHowl | Sfx::HellDogJump => 0.5,
         Sfx::WormSpit | Sfx::TurretStop | Sfx::TurretShot | Sfx::AmmoTaken | Sfx::Behead => 0.5,
         Sfx::WormPanic => 0.58,
         Sfx::BomberCharge | Sfx::PortalClose | Sfx::WormRise | Sfx::SawGrind => 0.6,
+        Sfx::DogPanic => 0.65,
         Sfx::BomberDizzy => 0.66,
-        Sfx::UndeadDeath
+        Sfx::DogDeath
+        | Sfx::UndeadDeath
         | Sfx::BomberDeath
         | Sfx::WarlockDeath
         | Sfx::HellBruteDeath
@@ -618,6 +636,8 @@ fn sfx_cooldown(sfx: Sfx) -> f32 {
         | Sfx::MookPanic
         | Sfx::UndeadAlert
         | Sfx::UndeadPanic
+        | Sfx::DogAlert
+        | Sfx::DogPanic
         | Sfx::HellDogAlert
         | Sfx::HellDogPanic => 0.35,
         _ => 0.05,

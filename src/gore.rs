@@ -5,7 +5,7 @@ use bevy::prelude::*;
 
 use crate::assets::gib_prefabs::{
     BEEHIVE_GIBS, BIG_HEAD, CROSS_GIBS, FACE_HUGGER_GIBS, GRENADIER_HEAD, GibPart, HEAVY_GIBS,
-    SAW_BLADE_GIBS, SOLDIER_GIBS, SOLDIER_HEAD, WORM_HEAD_GIBS, XENOMORPH_GIBS,
+    MEGA_DOG_GIBS, SAW_BLADE_GIBS, SOLDIER_GIBS, SOLDIER_HEAD, WORM_HEAD_GIBS, XENOMORPH_GIBS,
 };
 use crate::audio::{Sfx, emit_sfx};
 use crate::beheading::Victim;
@@ -75,6 +75,7 @@ impl MookKind {
     fn gibs(self) -> &'static [GibPart] {
         match self {
             _ if self.is_heavy() => &HEAVY_GIBS,
+            Self::MegaDog => &MEGA_DOG_GIBS,
             Self::AlienXenomorph => &XENOMORPH_GIBS,
             Self::AlienFaceHugger | Self::AlienMelter | Self::AlienMosquito => &FACE_HUGGER_GIBS,
             // The bones of the soul lie in an empty part of its sheet.

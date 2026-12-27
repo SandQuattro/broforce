@@ -206,6 +206,24 @@ EXTRA_BANKS: dict[str, list[str]] = {
         "Undead Mook Revive6",
         "Undead Mook Revive3",
     ],
+    # `SoundHolder` of the `MookDog`: `greeting`, `panic`, `hitSounds`,
+    # `special2Sounds`, `specialSounds`, and `powerUp`.
+    "WORLD_DOG_ALERT": ["Bark5lowloudShorter", "Bark6lowloudShorter", "Bark7lowShorter"],
+    "WORLD_DOG_PANIC": [f"GrowlHigh{i}" for i in (1, 2, 3)],
+    "WORLD_DOG_DEATH": ["bleh2"],
+    "WORLD_DOG_LEAP": [
+        "Growl4lowShorter",
+        "Growl6lowShorter",
+        "Growl7lowshort",
+        "Growl5lowShorter",
+    ],
+    "WORLD_DOG_MUNCH": [
+        "LickingLip2",
+        "LickingLip3",
+        "LickingLip1Short",
+        *(f"Splat_WetFoodDrop{i}" for i in (1, 2, 3)),
+    ],
+    "WORLD_DOG_HOWL": ["Howl4_v2_low", "Howl4_v2_low2"],
     # `SoundHolder` of the `HellDog`: `greeting`, `panic`, `deathSounds`,
     # `effortSounds`, `special2Sounds`, `powerUp`, and `special3Sounds`.
     "WORLD_HELL_DOG_ALERT": [

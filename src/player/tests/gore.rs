@@ -208,6 +208,21 @@ fn an_enemy_flies_apart_into_the_parts_of_his_body() {
     assert!(drops(&mut app).len() >= 4 * (6 + 11 + 11));
 }
 
+/// `MookDog.megaDogGibs`.
+#[test]
+fn a_mega_dog_has_parts_of_his_own() {
+    let mut app = slaughterhouse();
+    let gibs = VfxEvent::Gibs {
+        kind: MookKind::MegaDog,
+        headless: false,
+        feet: Vec2::new(150.0, 40.0),
+        vel: Vec2::ZERO,
+        crushed: false,
+    };
+    send(&mut app, gibs);
+    assert_eq!(parts(&mut app).len(), 11);
+}
+
 /// `CreateBloodParticles`: a third are big, and a half and one more are small
 /// and tiny each.
 #[test]
