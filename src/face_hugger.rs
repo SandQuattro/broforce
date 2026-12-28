@@ -3,10 +3,9 @@
 //! (`TestVanDammeAnim.BurstChest`).
 
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 
 use crate::audio::{Sfx, emit_sfx};
-use crate::boomer::sees;
+use crate::climbers::Dangling;
 use crate::dogs::Growing;
 use crate::doodads::{
     DoodadSprites, MOOK_GRAVITY, MOOK_MAX_FALL, Mook, MookExtra, MookKind, ThrownMook, feet_of,
@@ -14,20 +13,18 @@ use crate::doodads::{
 };
 use crate::flame_worm::enemy_step;
 use crate::gore;
-use crate::hanging::{Strung, cell_of};
+use crate::hanging::Strung;
 use crate::input::PlayerInput;
-use crate::parallax::TILE;
 use crate::player::{
     Action, ActiveBroDef, ActiveSpecialBuffs, Player, PlayerFeedback, PlayerIntro, PlayerLife,
-    SPRITE_OFFSET_Y, Z_PLAYER, bros, raycast_solid_terrain,
+    SPRITE_OFFSET_Y, Z_PLAYER, bros,
 };
+use crate::scout::Led;
 use crate::terrain::{TerrainGrid, move_and_collide};
 use crate::vfx::{VfxEvent, emit_vfx};
 use crate::warlock::Lifted;
 
 const CELL: f32 = 32.0;
-/// `PerformMediumRangeAttack`.
-const LEAPS_WITHIN: f32 = 90.0;
 /// The five frames of the wind-up; the last one lasts `chargeUpHoldFrameDuration`.
 const WIND_UP_FRAME: f32 = 0.125;
 const WIND_UP_TIME: f32 = 0.75;
@@ -35,23 +32,11 @@ const WIND_UP_TIME: f32 = 0.75;
 const LEAP: Vec2 = Vec2::new(320.0, 140.0);
 /// `ApplyFallingGravity` of the leap.
 const LEAP_GRAVITY: f32 = MOOK_GRAVITY * 0.66;
-/// The waits after the start of an attack, after `Launch`, and after a drop
-/// from the ceiling.
-const ATTACK_PAUSE: f32 = 1.55;
+/// The wait after `Launch`.
 const LAUNCH_PAUSE: f32 = 2.0;
-const DROP_PAUSE: f32 = 1.1;
 /// The boxes of `Map.InseminateUnits`, 4 px above its feet.
 const LEAP_GRIP: Vec2 = Vec2::new(6.0, 8.0);
 const TOUCH_GRIP: Vec2 = Vec2::new(6.0, 1.0);
-
-/// `InitialSetup`: a ceiling this near holds it, unless there is ground this
-/// near below.
-const CEILING_WITHIN: f32 = 18.0;
-const GROUND_WITHIN: f32 = 8.0;
-const HANGS_BELOW: f32 = 12.0;
-/// `hangingSightRangeAboveX` and `hangingSightRangeAboveY`, with the half of
-/// the width of a hero.
-const SEES_BELOW: Vec2 = Vec2::new(16.0, 100.0);
 
 /// `inseminationCounter` at the death of the hero, and the chest bursts
 /// `inseminatedCounter` later.
@@ -70,7 +55,7 @@ const RELIEF: f32 = 0.4;
 #[derive(Component)]
 pub struct Leap {
     phase: Phase,
-    /// Time until it runs on.
+    /// How long it stays where it is after the start, if it has nothing to do.
     left: f32,
 }
 
@@ -79,12 +64,18 @@ enum Phase {
     WindUp(f32),
     /// The leap, with the column of the last frame (`lastFlyingFrame`).
     Flight(Option<i32>),
-    /// Off the ceiling (`dropDownHoldFire`).
-    Drop,
     Rest,
 }
 
 impl Leap {
+    /// `PressSpecial`.
+    pub fn wind_up() -> Self {
+        Self {
+            phase: Phase::WindUp(0.0),
+            left: 0.0,
+        }
+    }
+
     /// `Launch` out of an egg.
     pub fn launched() -> Self {
         Self {
@@ -93,10 +84,6 @@ impl Leap {
         }
     }
 }
-
-/// It hangs under the ceiling (`isOnRoof`).
-#[derive(Component)]
-pub struct Dangling;
 
 /// A facehugger on the face of the hero. It has no [`Mook`] meanwhile.
 #[derive(Component)]
@@ -134,28 +121,6 @@ impl Hug {
     }
 }
 
-/// `InitialSetup`: a new facehugger with these feet sticks to a ceiling that is
-/// near.
-pub fn cling(commands: &mut Commands, grid: &TerrainGrid, hugger: Entity, feet: Vec2) {
-    if raycast_solid_terrain(grid, feet, Vec2::NEG_Y, GROUND_WITHIN).is_some() {
-        return;
-    }
-    let Some((_, _, row)) = raycast_solid_terrain(grid, feet, Vec2::Y, CEILING_WITHIN) else {
-        return;
-    };
-    let feet_y = (row as f32 - 0.5) * TILE - HANGS_BELOW;
-    // The picture is upside down, with its feet at the ceiling.
-    let shift = Vec2::new(0.0, (2.0 * SPRITE_OFFSET_Y - HANGS_BELOW) / CELL);
-    let mut hugger = commands.entity(hugger);
-    hugger.insert((Dangling, Anchor(shift)));
-    hugger
-        .entry::<Transform>()
-        .and_modify(move |mut tf| tf.translation.y = feet_y + SPRITE_OFFSET_Y);
-    hugger
-        .entry::<Sprite>()
-        .and_modify(|mut sprite| sprite.flip_y = true);
-}
-
 /// `Math.GetAngle` in `AnimateSpecial` and `SetBackFlyingFrame`.
 fn flight_col(vel: Vec2) -> i32 {
     let angle = vel.y.atan2(vel.x.abs());
@@ -172,8 +137,8 @@ fn fends_off(id: usize, b: &ActiveSpecialBuffs, hero: &Player, fires: bool, way:
     }
 }
 
-/// `FacehuggerAI`, `AnimateSpecial` and `RunFiring`: it leaps at the hero, or
-/// drops on him from the ceiling, and holds on to his face.
+/// `AnimateSpecial` and `RunFiring`: it leaps at the hero and holds on to his
+/// face.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn leap_face_huggers(
     mut commands: Commands,
@@ -193,16 +158,17 @@ pub fn leap_face_huggers(
             Entity,
             &mut Mook,
             &MookExtra,
+            &Led,
             &mut Transform,
             &mut Sprite,
             Option<&mut Leap>,
-            Has<Dangling>,
         ),
         (
             Without<Player>,
             Without<ThrownMook>,
             Without<Strung>,
             Without<Lifted>,
+            Without<Dangling>,
         ),
     >,
 ) {
@@ -220,45 +186,21 @@ pub fn leap_face_huggers(
     let safe = |b: &ActiveSpecialBuffs| {
         b.is_invulnerable() || b.tank_bro.piloting.is_some() || b.hug.hugger.is_some()
     };
-    for (entity, mut mook, ex, mut tf, mut sprite, leap, dangles) in &mut huggers {
+    for (entity, mut mook, ex, led, mut tf, mut sprite, leap) in &mut huggers {
         if ex.kind != MookKind::AlienFaceHugger || !mook.alive {
             continue;
         }
         let mut feet = feet_of(&tf, SPRITE_OFFSET_Y);
         let upset = mook.stun > 0.0 || ex.panic > 0.0 || ex.burning > 0.0 || ex.dance > 0.0;
         let prey = hero.map(|(_, tf, ..)| feet_of(tf, SPRITE_OFFSET_Y));
-        if dangles {
-            let below = prey.is_some_and(|prey| {
-                let way = prey + Vec2::new(0.0, 8.0) - feet;
-                way.y < 0.0
-                    && way.abs().cmple(SEES_BELOW).all()
-                    && raycast_solid_terrain(&grid, feet, way, way.length()).is_none()
-            });
-            let held = grid.is_solid(cell_of(feet.x), cell_of(feet.y + HANGS_BELOW + 1.0));
-            if upset || below || !held {
-                sprite.flip_y = false;
-                // Its head must not be in the ceiling.
-                tf.translation.y -= 2.0 * ex.kind.half().y - HANGS_BELOW;
-                (mook.vel, mook.grounded) = (Vec2::ZERO, false);
-                let drop = Leap {
-                    phase: Phase::Drop,
-                    left: DROP_PAUSE,
-                };
-                let mut hugger = commands.entity(entity);
-                hugger.remove::<Dangling>().insert((drop, Anchor::CENTER));
-                emit_sfx(&mut fb.sfx, Sfx::HuggerDrop);
-            }
-            continue;
-        }
         let grip = match leap.as_deref().map(|leap| &leap.phase) {
             _ if upset || ex.lure.is_some() => None,
             Some(Phase::Flight(_)) => Some(LEAP_GRIP),
-            Some(Phase::Drop) | None => Some(TOUCH_GRIP),
-            Some(Phase::WindUp(_) | Phase::Rest) => None,
+            _ => led.bites.then_some(TOUCH_GRIP),
         };
         if let Some(mut leap) = leap {
             leap.left -= dt;
-            if upset || leap.left <= 0.0 {
+            if upset || matches!(leap.phase, Phase::Rest) && leap.left <= 0.0 {
                 commands.entity(entity).remove::<Leap>();
                 continue;
             }
@@ -282,12 +224,8 @@ pub fn leap_face_huggers(
                     settle(&grid, &mut mook, &mut tf, SPRITE_OFFSET_Y, dt);
                     (0, 0)
                 }
-                Phase::Flight(_) | Phase::Drop => {
-                    let gravity = match leap.phase {
-                        Phase::Drop => MOOK_GRAVITY,
-                        _ => LEAP_GRAVITY,
-                    };
-                    mook.vel.y = (mook.vel.y - gravity * dt).max(MOOK_MAX_FALL);
+                Phase::Flight(last) => {
+                    mook.vel.y = (mook.vel.y - LEAP_GRAVITY * dt).max(MOOK_MAX_FALL);
                     let (moved, hit_x, hit_y) =
                         move_and_collide(&grid, feet, ex.kind.half(), mook.vel * dt);
                     feet = moved;
@@ -296,15 +234,9 @@ pub fn leap_face_huggers(
                     if hit_x {
                         mook.vel.x = 0.0;
                     }
-                    let cell = match &mut leap.phase {
-                        Phase::Flight(last) => {
-                            let col = flight_col(mook.vel);
-                            let col = last.map_or(col, |last| col.clamp(last - 1, last + 1));
-                            *last = Some(col);
-                            (col as usize, 7)
-                        }
-                        _ => (0, 2),
-                    };
+                    let col = flight_col(mook.vel);
+                    let col = last.map_or(col, |last| col.clamp(last - 1, last + 1));
+                    *last = Some(col);
                     if hit_y {
                         mook.grounded = mook.vel.y < 0.0;
                         mook.vel.y = 0.0;
@@ -313,22 +245,11 @@ pub fn leap_face_huggers(
                         mook.vel = Vec2::ZERO;
                         leap.phase = Phase::Rest;
                     }
-                    cell
+                    (col as usize, 7)
                 }
             };
             sprite.rect = Some(frame_rect(col, row, CELL));
             sprite.flip_x = mook.facing < 0.0;
-        } else if let Some(prey) = prey.filter(|_| grip.is_some() && mook.grounded) {
-            let way = prey.x - feet.x;
-            if way.abs() <= LEAPS_WITHIN && sees(&grid, feet, way.signum(), prey) {
-                mook.facing = if way < 0.0 { -1.0 } else { 1.0 };
-                let leap = Leap {
-                    phase: Phase::WindUp(0.0),
-                    left: ATTACK_PAUSE,
-                };
-                commands.entity(entity).insert(leap);
-                emit_sfx(&mut fb.sfx, Sfx::HuggerWindup);
-            }
         }
 
         let (Some(grip), Some((player, hero_tf, _, life)), Some(buffs)) =

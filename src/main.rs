@@ -3,6 +3,7 @@
 mod acid;
 mod alarm_wave;
 mod alarms;
+mod alien_ai;
 mod alien_earth;
 mod alien_flesh;
 mod ambience;
@@ -26,6 +27,7 @@ mod bosses;
 mod brotality;
 mod cars;
 mod chains;
+mod climbers;
 mod corpse_cages;
 mod countdown;
 mod cross;
@@ -113,6 +115,7 @@ use bevy::{
 use acid::{drop_remains, melt_enemies, melt_heroes, splash_heroes};
 use alarm_wave::{AlarmWavePlugin, run_alarm_waves};
 use alarms::{Alert, heed_alerts, run_alarms, touch_alarms};
+use alien_ai::run_climbers;
 use alien_flesh::{push_off_flesh, regrow_flesh, show_growth, wobble_flesh};
 use ambience::{flap_flags, play_ambience};
 use ammo_box::run_ammo_boxes;
@@ -381,7 +384,7 @@ fn main() {
                         (
                             lead_dogs,
                             update_mooks,
-                            (run_scouts, run_errands, heed_alerts).chain(),
+                            (run_scouts, run_climbers, run_errands, heed_alerts).chain(),
                             feed_dogs,
                             update_hell_dog_eggs,
                             grow_dogs,

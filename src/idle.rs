@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use crate::doodads::MookKind;
 use crate::hanging::{cell_of, chance};
 use crate::parallax::TILE;
+use crate::pathing::Cell;
 use crate::terrain::TerrainGrid;
 
 /// `TestVanDammeAnim.halfWidth`.
@@ -92,7 +93,10 @@ impl Idle {
             Some(x) if (x - feet.x).abs() <= far => x,
             _ => feet.x,
         });
-        let cells = free_cells(grid, cell_of(post), cell_of(feet.y + 1.0), reach);
+        let is_crawler = matches!(kind, MookKind::AlienFaceHugger | MookKind::AlienMelter);
+        let (col, row) = (cell_of(post), cell_of(feet.y + 1.0));
+        let hangs = is_crawler && !grid.is_solid(col, row - 1) && grid.is_solid(col, row + 1);
+        let cells = free_cells(grid, (col, row), reach, hangs);
         let here = cell_of(feet.x);
         let mut roll = || {
             self.rolls = self.rolls.wrapping_add(1);
@@ -109,7 +113,7 @@ impl Idle {
             there.get(i).copied()
         };
         let steps = &mut self.steps;
-        if kind == MookKind::AlienFaceHugger {
+        if is_crawler {
             // `FacehuggerAI`: short rests between runs from side to side.
             let mut last = other_than(here, 0, roll()).unwrap_or(here);
             steps.push_back(Step::Walk(last));
@@ -159,13 +163,21 @@ impl Idle {
 }
 
 /// `SetupAvailableGridPoints`: the columns around `col` where he has a floor and
-/// room for two cells.
-fn free_cells(grid: &TerrainGrid, col: i32, row: i32, reach: i32) -> Vec<i32> {
-    let free = |col: &i32| {
-        grid.is_solid(*col, row - 1) && !grid.is_solid(*col, row) && !grid.is_solid(*col, row + 1)
+/// room for two cells. One who hangs needs a ceiling, room below, and the next
+/// column.
+fn free_cells(grid: &TerrainGrid, (col, row): Cell, reach: i32, hangs: bool) -> Vec<i32> {
+    let solid = |col: i32, row: i32| grid.is_solid(col, row);
+    let base = if hangs { 1 } else { -1 };
+    let free = |side: i32| {
+        move |&col: &i32| {
+            solid(col, row + base)
+                && !solid(col, row)
+                && !solid(col, row - base)
+                && !(hangs && solid(col + side, row))
+        }
     };
-    let left = (col - reach..col).rev().take_while(free);
-    let right = (col + 1..=col + reach).take_while(free);
+    let left = (col - reach..col).rev().take_while(free(-1));
+    let right = (col + 1..=col + reach).take_while(free(1));
     left.chain([col]).chain(right).collect()
 }
 
@@ -244,7 +256,11 @@ mod tests {
         // Over the hole he has nowhere to go from his own cell.
         let mut grid = floor();
         grid.cells[0].fill(0);
-        assert_eq!(free_cells(&grid, 20, 1, 2), [20]);
+        assert_eq!(free_cells(&grid, (20, 1), 2, false), [20]);
+        // One who hangs keeps a column away from a wall.
+        grid.cells[4].fill(1);
+        grid.cells[3][12] = 1;
+        assert_eq!(free_cells(&grid, (10, 3), 2, true), [9, 8, 10]);
     }
 
     #[test]
@@ -257,10 +273,11 @@ mod tests {
             (AlienBrute, 0.75),
             (BigGuy, 0.8),
             (AlienFaceHugger, 0.2),
+            (AlienMelter, 0.2),
             (Suicide, 1.5),
             (Skinless, 1.5),
         ] {
-            let shortest = if kind == AlienFaceHugger { 0.2 } else { 0.3 };
+            let shortest = f32::min(longest, 0.3);
             let (short, long) = waits(&thoughts(kind, 30));
             assert!((shortest..shortest + 0.02).contains(&short), "{kind:?}");
             assert!((longest - 0.02..=longest).contains(&long), "{kind:?}");

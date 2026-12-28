@@ -22,7 +22,7 @@ use crate::terrain::{
 /// `maxFallSpeed`.
 pub(crate) const MAX_FALL: f32 = -400.0;
 /// `JUMP_TIME`, and `jumpTime` of one who is on a ladder.
-const JUMP_TIME: f32 = 0.123;
+pub(crate) const JUMP_TIME: f32 = 0.123;
 const LADDER_JUMP_TIME: f32 = 0.07;
 
 /// `pressedJumpInAirSoJumpIfTouchGroundGrace`.
@@ -32,6 +32,8 @@ const LEAP_GRACE: f32 = 0.2;
 pub(crate) struct Gait {
     pub speed: f32,
     pub jump: f32,
+    /// `JUMP_TIME`: how long a held jump goes on.
+    pub jump_time: f32,
     /// `maxFallSpeed`, or that under a parachute.
     pub max_fall: f32,
     /// `canWallClimb`.
@@ -43,6 +45,15 @@ pub(crate) struct Gait {
 pub(crate) struct Ground<'a> {
     pub grid: &'a TerrainGrid,
     pub platforms: &'a [OneWayPlatform],
+}
+
+/// `AddSpeedLeft` and `AddSpeedRight` of one who moves at `x` px/s.
+pub(crate) fn speed_up(x: f32, side: f32, speed: f32, t: f32) -> f32 {
+    let mut x = (x * side).max(25.0) + speed * 2.0 * t;
+    if x < 50.0 {
+        x += speed * 2.6 * t;
+    }
+    x.min(speed) * side
 }
 
 impl Player {
@@ -80,6 +91,7 @@ impl Player {
             grounded: self.grounded,
             airborne: !self.grounded && !self.on_ladder,
             on_wall: self.wall_dir != 0,
+            on_roof: false,
         }
     }
 
@@ -120,15 +132,6 @@ impl Player {
         feet
     }
 
-    /// `AddSpeedLeft` and `AddSpeedRight`.
-    fn speed_up(&mut self, side: f32, speed: f32, t: f32) {
-        let mut x = (self.vel.x * side).max(25.0) + speed * 2.0 * t;
-        if x < 50.0 {
-            x += speed * 2.6 * t;
-        }
-        self.vel.x = x.min(speed) * side;
-    }
-
     /// `RunClimbingLadder`.
     fn climb_ladder(
         &mut self,
@@ -140,7 +143,7 @@ impl Player {
     ) -> Vec2 {
         let speed = gait.speed;
         if keys.side() != 0.0 {
-            self.speed_up(keys.side(), speed, t);
+            self.vel.x = speed_up(self.vel.x, keys.side(), speed, t);
         } else {
             self.vel.x = 0.0;
         }
@@ -179,7 +182,7 @@ impl Player {
         let Ground { grid, platforms } = ground;
         let side = keys.side();
         if side != 0.0 {
-            self.speed_up(side, gait.speed, t);
+            self.vel.x = speed_up(self.vel.x, side, gait.speed, t);
         } else if self.grounded {
             self.vel.x = apply_ground_friction(self.vel.x, t);
         }
@@ -205,7 +208,7 @@ impl Player {
         if keys.jump && self.grounded && (keys.leaps || self.jump_buffer > 0.0) {
             self.vel.y = gait.jump;
             self.grounded = false;
-            self.jump_hold = JUMP_TIME;
+            self.jump_hold = gait.jump_time;
         } else if keys.leaps {
             self.jump_buffer = LEAP_GRACE;
         }
@@ -350,6 +353,7 @@ mod tests {
         let gait = Gait {
             speed: 80.0,
             jump: 200.0,
+            jump_time: JUMP_TIME,
             max_fall: MAX_FALL,
             climbs_walls: true,
         };
@@ -386,6 +390,7 @@ mod tests {
             let gait = Gait {
                 speed: 80.0,
                 jump: 200.0,
+                jump_time: JUMP_TIME,
                 max_fall: MAX_FALL,
                 climbs_walls,
             };

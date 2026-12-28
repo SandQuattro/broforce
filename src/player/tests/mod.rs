@@ -30,6 +30,7 @@ mod cars;
 mod ceiling_hang;
 mod checkpoints;
 mod city_props;
+mod climbers;
 mod corpse_cages;
 mod crates;
 mod cross;

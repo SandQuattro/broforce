@@ -402,7 +402,7 @@ pub fn send_mooks_out(
 impl Leaver {
     /// `Mook.AnimateRunning`.
     fn cell(&self) -> Rect {
-        let (rate, frames, row, _) = self.kind.run_cycle();
+        let (rate, frames, row, _) = self.kind.run_cycle(false);
         let col = (self.clock / rate) as i32 % frames;
         let corner = Vec2::new(col as f32, row as f32) * 32.0;
         Rect::from_corners(corner, corner + 32.0)

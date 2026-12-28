@@ -7,6 +7,7 @@ use crate::doodads::{
     update_thrown_mooks,
 };
 use crate::player::rider::{OnBack, update_rider};
+use crate::scout::Led;
 
 /// A bro on the floor of `bro_app`, with the systems that move the enemies.
 fn hero_app(id: usize) -> App {
@@ -736,7 +737,7 @@ fn enemies_bite_the_rider_from_behind() {
     use MookKind::*;
     for (kind, dx, rider_dies) in [
         (Dog, -18.0, true),
-        (AlienXenomorph, -18.0, true),
+        (AlienXenomorph, -24.0, true),
         (Regular, -18.0, false),
         (Dog, -30.0, false),
         (Dog, 14.0, false),
@@ -745,6 +746,13 @@ fn enemies_bite_the_rider_from_behind() {
         let foe = enemy(&mut app, kind, dx, -dx.signum());
         let mut extra = app.world_mut().get_mut::<MookExtra>(foe).unwrap();
         extra.hp = 99;
+        if kind == AlienXenomorph {
+            // [`crate::alien_ai::run_climbers`].
+            let mut led = Led::new(Vec2::ZERO, 0.0, 0.0);
+            (led.keys, led.bites) = (Some(default()), true);
+            step_app(&mut app, PlayerInput::default());
+            app.world_mut().entity_mut(foe).insert(led);
+        }
         step_app(&mut app, PlayerInput::default());
         step_app(&mut app, PlayerInput::default());
         let dies = app.world().get_entity(rider).is_err();

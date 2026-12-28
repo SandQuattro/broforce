@@ -6,14 +6,14 @@ use bevy::prelude::*;
 use crate::alarms::{AlarmTower, Alert};
 use crate::audio::{Sfx, emit_sfx};
 use crate::beheading::Victim;
+use crate::climbers::Dangling;
 use crate::doodads::{DoodadSprites, HeroPlace, Mook, MookExtra, ThrownMook, feet_of, wall_ahead};
-use crate::face_hugger::Dangling;
 use crate::flame_worm::enemy_step;
 use crate::hanging::Strung;
 use crate::mook_doors::MookDoor;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::pathing::{Cell, Keys, Node, PathAgent, Place, Skills, cell_at, find_path};
-use crate::player::walker::{Gait, Ground, MAX_FALL};
+use crate::player::walker::{Gait, Ground, JUMP_TIME, MAX_FALL};
 use crate::player::{Player, PlayerFeedback, SPRITE_OFFSET_Y};
 use crate::terrain::TerrainGrid;
 use crate::vehicles::is_near;
@@ -51,6 +51,10 @@ pub struct Led {
     pub keys: Option<Keys>,
     /// `waveTime`: he runs with his arms in the air.
     pub waves: bool,
+    /// `IsAlerted`: a climbing alien runs in other frames.
+    pub hurries: bool,
+    /// `fire` of an alien: it hurts, or takes hold of, whom it touches.
+    pub bites: bool,
 }
 
 impl Led {
@@ -60,11 +64,14 @@ impl Led {
             gait: Gait {
                 speed,
                 jump,
+                jump_time: JUMP_TIME,
                 max_fall: MAX_FALL,
                 climbs_walls: false,
             },
             keys: None,
             waves: false,
+            hurries: false,
+            bites: false,
         }
     }
 
@@ -111,6 +118,7 @@ impl Led {
             grounded: mook.grounded,
             airborne: !mook.grounded && !self.climbs(),
             on_wall: false,
+            on_roof: false,
         }
     }
 }
@@ -126,9 +134,9 @@ pub struct Errand {
 }
 
 impl Errand {
-    fn to(goal: Cell, skills: Skills) -> Self {
+    pub fn to(goal: Cell, skills: Skills) -> Self {
         Self {
-            agent: PathAgent::default(),
+            agent: PathAgent::new(skills),
             goal,
             skills,
             searches: 0,
@@ -143,8 +151,13 @@ impl Errand {
         Some(errand)
     }
 
+    /// The middle of the cell where it ends.
+    pub fn end(&self) -> Vec2 {
+        Vec2::new(self.goal.0 as f32, self.goal.1 as f32) * TILE
+    }
+
     /// None: he is there or gives up.
-    fn keys(&mut self, grid: &TerrainGrid, place: &Place, dt: f32) -> Option<Keys> {
+    pub fn keys(&mut self, grid: &TerrainGrid, place: &Place, dt: f32) -> Option<Keys> {
         if place.cell() == self.goal || self.searches > MAX_SEARCHES {
             return None;
         }
@@ -364,7 +377,7 @@ pub fn enlist(commands: &mut Commands, sprites: &DoodadSprites, mook: Entity, at
 }
 
 /// Something else has a hold on him, or he does not listen.
-fn is_distracted(ex: &MookExtra) -> bool {
+pub fn is_distracted(ex: &MookExtra) -> bool {
     ex.panic > 0.0 || ex.burning > 0.0 || ex.dance > 0.0 || ex.attracted || ex.lure.is_some()
 }
 

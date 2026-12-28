@@ -548,7 +548,7 @@ EXTRA_BANKS: dict[str, list[str]] = {
         f"Facehugged Terrorist{i}" for i in (14, 15, 16, 17, 18, 19, 1, 2, 3)
     ],
     # `SoundHolder Alien Melter`: `greeting`, `panic`, `special4Sounds`,
-    # `dashSounds`, `powerUp`, `specialSounds` and `hitSounds`.
+    # `dashSounds`, `powerUp`, `specialSounds`, `attack2Sounds` and `hitSounds`.
     "WORLD_MELTER_ALERT": [f"Melter Highpitch Greet{i}" for i in (3, 4, 2, 5, 6, 9, 10)],
     "WORLD_MELTER_PANIC": [
         "Melter Highpitch On Fire1",
@@ -562,7 +562,15 @@ EXTRA_BANKS: dict[str, list[str]] = {
     "WORLD_MELTER_ROLL": [f"Melter Roll{i}" for i in (5, 3, 14, 21, 15, 10, 1)],
     "WORLD_MELTER_THUMP": [f"Melter Highpitch Thump{i}" for i in (2, 3, 4, 5, 6, 9, 11, 14)],
     "WORLD_MELTER_HIT": [f"Melter Highpitch Get Hit{i}" for i in (1, 2, 3, 4, 5, 7, 8, 10)],
+    "WORLD_MELTER_DROP": [f"Melter Highpitch Warcry{i}" for i in (5, 4, 7)],
     "WORLD_MELTER_DEATH": [f"Melter Highpitch Death{i}" for i in (5, 9, 3, 12, 13, 11)],
+    # `SoundHolder Alien Xenomorph`: `greeting`, `panic`, `attackSounds`,
+    # `specialSounds` and `hitSounds`.
+    "WORLD_XENO_ALERT": ["Greet8 Short2", "Greet9_Shorter", "CuriousNew5_Short", "CuriousNew4"],
+    "WORLD_XENO_PANIC": [f"On Fire{i} Short" for i in (1, 3, 4)],
+    "WORLD_XENO_BITE": ["MeatTear3Short", "MeatTear4", "MeatTear2", "MeatTear1"],
+    "WORLD_XENO_HIT": [f"Get Hit{i} Short" for i in (2, 3, 4, 6, 7, 8, 10, 11, 13)],
+    "WORLD_XENO_DEATH": [f"Death{i} Short" for i in (1, 6, 11, 12)],
     # `ScoutMook`: `specialSounds`. `AlarmSystem`: `greeting`. `SwitchAlarm`: `soundEffect`.
     "WORLD_SCOUT_CRY": [
         f"Normal Mook Alerted{i}"

@@ -82,12 +82,12 @@ use crate::beheading::{HeadlessSprites, Victim};
 use crate::blood_falls::pour_blood;
 use crate::blood_pool::{Fluid, fill_pit};
 use crate::bone_worm::bury_bone_worm;
+use crate::climbers::cling;
 use crate::cutscene::CutsceneState;
 use crate::decor::{GRASS, TOWER, perch_gulls, raise_towers, sheets, spawn_decor};
 use crate::drips::wet_ceilings;
 use crate::eggs;
 use crate::extraction::ExtractionState;
-use crate::face_hugger::cling;
 use crate::hanging::{chance, hang_over_pit};
 use crate::hell_air::place_decoration;
 use crate::level::{Doodad, LevelData};
@@ -507,7 +507,7 @@ pub fn spawn_doodads(
                 };
                 let feet = Vec2::new(pos.x, ground_top_at(grid, pos));
                 let alien = spawn_mook_entity(commands, sprites, feet, kind, false, false);
-                if kind == MookKind::AlienFaceHugger {
+                if matches!(kind, MookKind::AlienFaceHugger | MookKind::AlienMelter) {
                     cling(commands, grid, alien, pos - Vec2::new(0.0, TILE * 0.5));
                 }
             }

@@ -15,9 +15,10 @@ use crate::alarms::{Guard, Thought};
 use crate::audio::{Sfx, emit_sfx};
 use crate::beheading::Victim;
 use crate::boomer;
+use crate::climbers::Dangling;
 use crate::dogs::{Feast, Growing};
 use crate::doors::{HALF_WIDTH, door_on_way};
-use crate::face_hugger::{Dangling, Leap};
+use crate::face_hugger::Leap;
 use crate::gore;
 use crate::hanging::{Strung, chance};
 use crate::idle::Idle;
@@ -614,10 +615,14 @@ pub fn update_mooks(
             MookKind::Scout | MookKind::AlienBrute => {
                 (d.y - 10.0).abs() <= 20.0 && d.x * facing > -5.0
             }
-            MookKind::AlienMelter => d.y.abs() <= 32.0,
-            // [`crate::warlock::cast_spells`], [`boomer::vomit_at_hero`] and
-            // [`crate::hell_brute::raise_flames`] look for the hero.
-            MookKind::Warlock | MookKind::HellBigGuy => false,
+            MookKind::AlienMelter => is_still && d.y.abs() <= 32.0,
+            // [`crate::warlock::cast_spells`], [`boomer::vomit_at_hero`],
+            // [`crate::hell_brute::raise_flames`], and
+            // [`crate::alien_ai::run_climbers`] look for the hero.
+            MookKind::Warlock
+            | MookKind::HellBigGuy
+            | MookKind::AlienFaceHugger
+            | MookKind::AlienXenomorph => false,
             kind => !kind.is_boomer(),
         };
         let target = if stunned
@@ -887,15 +892,12 @@ pub fn update_mooks(
                 mook.facing = dx.signum();
             }
             if kind.is_melee_charger() {
-                // `MookDog`, `AlienFaceHugger`, `AlienXenomorph`: aggressive melee
-                // stalkers/chargers that pounce toward the hero.
+                // `MookDog`: he pounces toward the hero.
                 if dx.abs() > 8.0 {
                     dir = mook.facing;
                 }
                 let dy_abs = target.map(|t| (t.y - pos.y).abs()).unwrap_or(999.0);
-                // [`crate::face_hugger::leap_face_huggers`].
-                let bites = kind != MookKind::AlienFaceHugger;
-                let ready = bites && extra.as_deref().is_none_or(|e| e.melee_cooldown <= 0.0);
+                let ready = extra.as_deref().is_none_or(|e| e.melee_cooldown <= 0.0);
                 if ready && mook.grounded && dx.abs() <= 46.0 && dy_abs <= 30.0 {
                     emit_vfx(
                         &mut vfx,
@@ -910,7 +912,7 @@ pub fn update_mooks(
                     emit_sfx(&mut sfx, kind.leap_cry());
                 }
                 (touches_hero, touches_rider) =
-                    meets(&|at| bites && (at - pos).abs().cmple(Vec2::new(15.0, 24.0)).all());
+                    meets(&|at| (at - pos).abs().cmple(Vec2::new(15.0, 24.0)).all());
             } else if kind == MookKind::BigGuy {
                 // `MookBigGuy`: slow heavy advance.
                 if dx.abs() > 96.0 {
@@ -932,6 +934,13 @@ pub fn update_mooks(
         } else if let Some(led_by) = led_by {
             dir = led_by.side();
             keys = Some(led_by);
+            if kind == MookKind::AlienXenomorph && led.as_deref().is_some_and(|led| led.bites) {
+                // `AlienXenomorph.RunFiring`.
+                let jaws = pos + Vec2::new(11.0 * mook.facing, 6.0);
+                let size = MookKind::Regular.unit_size();
+                (touches_hero, touches_rider) =
+                    meets(&|at| unit_in_reach(jaws, Vec2::new(3.0, 8.0), at, size));
+            }
         } else {
             if let Some(ex) = extra.as_deref_mut() {
                 ex.attracted = false;
@@ -962,13 +971,13 @@ pub fn update_mooks(
                 emit_sfx(&mut sfx, Sfx::Melee);
             } else if !hero_invuln {
                 hero_melee_hit = true;
-                emit_sfx(&mut sfx, Sfx::Melee);
+                emit_sfx(&mut sfx, kind.voice(Sfx::Melee));
             }
         }
 
         if touches_rider {
             rider_melee_hit = Some(mook.vel);
-            emit_sfx(&mut sfx, Sfx::Melee);
+            emit_sfx(&mut sfx, kind.voice(Sfx::Melee));
         }
 
         if detonate_suicide {
@@ -1026,6 +1035,7 @@ pub fn update_mooks(
         let lifts_weight = kind.is_boomer() && matches!(mook.frame.rem_euclid(8), 5 | 6);
         // `SkinnedMook.GetFootPoofColor`.
         let bloody = kind == MookKind::Skinless;
+        let was_grounded = mook.grounded;
         let (moved, landed_with) = if let (Some(led), Some(keys)) = (led.as_deref_mut(), &keys) {
             led.walk(&grid, &mut mook, pos, keys, dt)
         } else {
@@ -1306,7 +1316,8 @@ pub fn update_mooks(
         // falling, and raised hands in a panic, also under a parachute
         // (`Mook.AnimateJumping`).
         let moving = mook.vel.x.abs() > 5.0;
-        let (run_rate, run_frames, run_row, frames_per_puff) = kind.run_cycle();
+        let hurries = led.as_deref().is_some_and(|led| led.hurries);
+        let (run_rate, run_frames, run_row, frames_per_puff) = kind.run_cycle(hurries);
         let raised_hands = if is_ball {
             None
         } else if who.headless {
@@ -1341,6 +1352,11 @@ pub fn update_mooks(
         } else {
             0.0667
         };
+        let is_crawler = matches!(kind, MookKind::AlienFaceHugger | MookKind::AlienMelter);
+        if is_crawler && !is_ball && airborne && mook.vel.y > 20.0 {
+            // `AlienFaceHugger.Jump` and `AnimateActualJumpingFrames`.
+            mook.frame = if was_grounded { 0 } else { mook.frame.min(2) };
+        }
         mook.frame_counter += dt;
         let mut frame_changed = false;
         while mook.frame_counter > rate {
@@ -1417,6 +1433,9 @@ pub fn update_mooks(
             kind.jump_cell(mook.vel, mook.frame)
         } else if moving && mook.grounded {
             ((mook.frame.max(0) % run_frames) as usize, run_row)
+        } else if kind == MookKind::AlienXenomorph {
+            // `AnimateActualIdleFrames`.
+            (19 + (mook.frame.max(0) % 7) as usize, 0)
         } else {
             (0, 0)
         };

@@ -5,6 +5,7 @@ use bevy::prelude::*;
 use super::mook_kinds::MookKind;
 use super::mooks::{Mook, MookExtra, MookGun, MookParachute};
 use super::{DoodadSprites, Z_ENEMY};
+use crate::alien_ai;
 use crate::boomer::{self, Wobble};
 use crate::dogs::CorpseEater;
 use crate::hell_brute::Brute;
@@ -190,6 +191,7 @@ pub fn spawn_mook_with_vel(
     if kind == MookKind::Scout {
         enlist(commands, sprites, body, at.translation);
     }
+    alien_ai::enlist(commands, kind, body, feet, alerted);
     if kind == MookKind::HellBigGuy {
         commands.entity(body).insert(Brute::new(kind.health()));
     }

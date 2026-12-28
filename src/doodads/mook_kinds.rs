@@ -190,9 +190,11 @@ impl MookKind {
     pub(super) fn deadly_fall(self) -> f32 {
         match self {
             Self::AlienBrute => 81.0,
-            // `SkinnedMook.FallDamage`: above every `maxFallSpeed`. The other two
-            // only wait.
-            Self::Skinless | Self::AlienFaceHugger | Self::AlienMelter => f32::INFINITY,
+            // `SkinnedMook.FallDamage`: above every `maxFallSpeed`. `Alien.FallDamage`
+            // only makes them wait.
+            Self::Skinless | Self::AlienFaceHugger | Self::AlienXenomorph | Self::AlienMelter => {
+                f32::INFINITY
+            }
             _ => 56.0,
         }
     }
@@ -214,9 +216,14 @@ impl MookKind {
 
     /// Running cycle: frame time, frame count, sheet row, and frames per dust
     /// puff. Only the shield mook's prefab has `useNewFrames` off
-    /// (`TestVanDammeAnim.AnimateRunning`).
-    pub(crate) fn run_cycle(self) -> (f32, i32, usize, i32) {
+    /// (`TestVanDammeAnim.AnimateRunning`). The aliens that climb look different
+    /// when they hunt.
+    pub(crate) fn run_cycle(self, hurries: bool) -> (f32, i32, usize, i32) {
         match self {
+            Self::AlienXenomorph if hurries => (0.02225, 12, 3, 4),
+            Self::AlienXenomorph => (0.045, 12, 1, 4),
+            Self::AlienFaceHugger | Self::AlienMelter if hurries => (0.025, 8, 3, 4),
+            Self::AlienFaceHugger | Self::AlienMelter => (0.033, 8, 1, 4),
             Self::RiotShield => (0.045, 4, 0, 2),
             Self::HellBoomer | Self::SoulCatcher => (0.1, 8, 1, 4),
             _ => (0.025, 8, 1, 4),
@@ -307,7 +314,8 @@ impl MookKind {
         match self {
             Self::RiotShield => (if rising { 1 } else { 2 }, 0),
             Self::HellBoomer | Self::SoulCatcher => (12, 0),
-            _ if self.is_alien() => ((frame.max(0) % 4) as usize, 2),
+            Self::AlienFaceHugger | Self::AlienMelter => (frame.clamp(0, 7) as usize, 2),
+            Self::AlienBrute | Self::AlienMosquito => ((frame.max(0) % 4) as usize, 2),
             _ => {
                 let first = match (vel.x.abs() > 50.0, rising) {
                     (true, true) => 0,
@@ -349,6 +357,12 @@ impl MookKind {
             (Self::AlienMelter, Sfx::MookPanic) => Sfx::MelterPanic,
             (Self::AlienMelter, Sfx::MookDeath) => Sfx::MelterDeath,
             (Self::AlienMelter, Sfx::GibSplat) => Sfx::MelterHit,
+            (Self::AlienMelter, Sfx::HuggerDrop) => Sfx::MelterDrop,
+            (Self::AlienXenomorph, Sfx::MookAlert) => Sfx::XenoAlert,
+            (Self::AlienXenomorph, Sfx::MookPanic) => Sfx::XenoPanic,
+            (Self::AlienXenomorph, Sfx::Melee) => Sfx::XenoBite,
+            (Self::AlienXenomorph, Sfx::MookDeath) => Sfx::XenoDeath,
+            (Self::AlienXenomorph, Sfx::GibSplat) => Sfx::XenoHit,
             _ => sfx,
         }
     }
@@ -399,11 +413,13 @@ impl MookKind {
         }
     }
 
-    /// Half of the box between the walls. The small aliens have a lower
+    /// Half of the box between the walls. `AlienClimber.Start` lowers
     /// `headHeight`.
     pub(crate) fn half(self) -> Vec2 {
         match self {
-            Self::AlienFaceHugger | Self::AlienMelter => Vec2::new(MOOK_HALF.x, 7.5),
+            Self::AlienFaceHugger | Self::AlienXenomorph | Self::AlienMelter => {
+                Vec2::new(MOOK_HALF.x, 7.5)
+            }
             _ => MOOK_HALF,
         }
     }
