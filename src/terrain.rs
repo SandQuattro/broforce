@@ -23,6 +23,7 @@ use crate::assets::terrain_sets::{BackgroundSet, BloodStrip, BrickSet, Foregroun
 use crate::assets::{BridgeSprites, L1Piece, L1TerrainSprites};
 use crate::big_blocks::{self, BIG_BRICK, STATUE};
 use crate::decor::{TOWER, TREE_DEPTH, is_wire, layer};
+use crate::doodads::ALIEN_CAGE;
 use crate::eggs;
 use crate::level::{BiomeTheme, Doodad, LevelData};
 use crate::mouth_pipes::{self, MOUTH_PIPE, Pipes};
@@ -804,6 +805,7 @@ pub struct Bars {
     /// The lower left cell.
     cell: (i32, i32),
     hp: i32,
+    is_alien: bool,
 }
 
 impl Bars {
@@ -1002,11 +1004,15 @@ fn wear_terrain_cell(
     if let Some(i) = grid.cage_at(x, y) {
         let bars = &mut grid.cages[i];
         bars.hp -= damage.max(1);
-        if bars.hp > 0 {
+        let Bars { cell, hp, is_alien } = *bars;
+        if is_alien {
+            grid.wounds.push(Wound::of_cage(cell, x as i32 > cell.0));
+        }
+        if hp <= 0 {
+            grid.break_cage(cell);
+        } else if !is_alien {
             return CellDamageResult::Chipped(SMALL_CAGE);
         }
-        let cell = bars.cell;
-        grid.break_cage(cell);
         return CellDamageResult::IgnitedBarrel;
     }
     if grid.flesh.tear((x as i32, y as i32)) {
@@ -1233,16 +1239,24 @@ impl TerrainGrid {
                 }
                 grid.stand_crate(wide);
             }
-            // `TyreBlock` among the `outdoorDoodads`.
-            if (d.dtype, d.variation, level.biome_theme()) == (11, 0, BiomeTheme::Forest)
-                && let Some(row) = grid.cells.get_mut(d.y as usize)
-                && let Some(cell) = row.get_mut(d.x as usize)
-            {
-                *cell = TYRE;
+            let block = match (d.dtype, d.variation, level.biome_theme()) {
+                // `TyreBlock` among the `outdoorDoodads`.
+                (11, 0, BiomeTheme::Forest) => TYRE,
+                // `crateAmmo`.
+                (59, 0, _) => 18,
+                _ => continue,
+            };
+            let at = (d.x as usize, d.y as usize);
+            if let Some(cell) = grid.cells.get_mut(at.1).and_then(|row| row.get_mut(at.0)) {
+                *cell = block;
+                if block == 18 {
+                    grid.rolled.entry(at).or_default().variant = AMMO_CRATE;
+                }
             }
         }
-        for d in level.doodads.iter().filter(|d| matches!(d.dtype, 1 | 2)) {
-            grid.stand_cage((d.x, d.y - 1), CAGE_HEALTH);
+        let is_cage = |d: &&Doodad| matches!(d.dtype, 1 | 2 | ALIEN_CAGE);
+        for d in level.doodads.iter().filter(is_cage) {
+            grid.stand_cage((d.x, d.y - 1), CAGE_HEALTH, d.dtype == ALIEN_CAGE);
         }
         let wire = level.doodads.iter().filter(|d| is_wire(d, grid.is_city));
         let wire = wire.map(|d| (d.x, d.y - 1));
@@ -1410,10 +1424,16 @@ impl TerrainGrid {
     }
 
     /// `Cage.PlaceCageBlocks`. `cell` is the lower left one.
-    pub fn stand_cage(&mut self, cell: (i32, i32), hp: i32) {
-        let bars = Bars { cell, hp };
+    pub fn stand_cage(&mut self, cell: (i32, i32), hp: i32, is_alien: bool) {
+        let bars = Bars { cell, hp, is_alien };
         self.caged.extend(bars.cells());
         self.cages.push(bars);
+    }
+
+    /// `IsBouncy` of the cages.
+    pub fn has_alien_cage(&self, cell: (i32, i32)) -> bool {
+        let mut cages = self.cages.iter();
+        cages.any(|bars| bars.is_alien && bars.cells().contains(&cell))
     }
 
     pub fn has_cage(&self, cell: (i32, i32)) -> bool {

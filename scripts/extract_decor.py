@@ -668,6 +668,21 @@ def poles(shrapnels: dict) -> list[str]:
     ]
 
 
+def alien_cage(theme, shrapnels: dict) -> list[str]:
+    root = root_of(theme, theme.read_typetree()["blockPrefabAlienCage"])
+    cage, tree = script(root, "openedAlienCage")
+    rest = R.resolve(cage, tree["openedAlienCage"])
+    gibs(rest, rest.read_typetree()["gibHolderPrefab"], "AlienCage", shrapnels)
+    place = part(owner(rest), "Transform")[1]["m_LocalPosition"]
+    # Without the comment with its name.
+    look = decor(owner(rest), {}, place["x"], place["y"], place["z"]).split("\n", 1)[1]
+    return [
+        "",
+        "/// `openedAlienCage` of an `AlienCage`. Its first frame is the whole cage.",
+        f"pub const ALIEN_CAGE: DecorDef = {look};",
+    ]
+
+
 def tinted(image: Image.Image, color: dict) -> Image.Image:
     tint = tuple(round(color[k] * 255) for k in "rgba")
     return ImageChops.multiply(image, Image.new("RGBA", image.size, tint))
@@ -1034,6 +1049,7 @@ def main() -> None:
     consts += ziplines(hell, "HELL_", " of Hell")
 
     consts += poles(shrapnels)
+    consts += alien_cage(theme, shrapnels)
 
     effects, tree = find_script("leaf1Prefab")
     shrapnels["Leaf"] = [root_of(effects, tree[f"leaf{i}Prefab"]) for i in (1, 2)]
@@ -1066,6 +1082,7 @@ def main() -> None:
     late = {bits: shrapnels.pop(bits) for bits in ("Trash", "Web", "Slime")}
     paper = {bits: shrapnels.pop(bits) for bits in PAPER}
     tufts = {bits: shrapnels.pop(bits) for bits in ("Grass", "DryGrass")}
+    scraps = shrapnels.pop("AlienCage")
     parts = {go.path_id: go for found in shrapnels.values() for go in found}
     cells = {path_id: cut_out(go) for path_id, go in parts.items()}
     found = {bits: [cells[go.path_id] for go in found] for bits, found in shrapnels.items()}
@@ -1087,6 +1104,7 @@ def main() -> None:
     found |= {bits: [cut_out(go) for go in gibs] for bits, gibs in tufts.items()}
     for bits, tint in leaves.items():
         found[bits] = [cut_out(go, tint) for go in shrapnels["Leaf"]]
+    found["AlienCage"] = [cut_out(go) for go in scraps]
     strip = Image.new("RGBA", (8 * len(drawn), max(cut.height for cut in drawn)))
     for i, cut in enumerate(drawn):
         strip.paste(cut, (8 * i, 0))

@@ -1,8 +1,10 @@
 //! The caged bros: the bars and their chains, the bubble, the canopy, and the rescue.
 
 use bevy::prelude::*;
+use bevy::sprite::Anchor;
 
 use super::DoodadSprites;
+use super::alien_cage::{ALIEN_CAGE, Quiver, leave_remains, shut_cage};
 use super::mook_spawn::canopy_sprite;
 use super::mooks::{MOOK_GRAVITY, MOOK_HALF, MOOK_MAX_FALL};
 use crate::assets::{HudSprites, L1TerrainSprites};
@@ -56,6 +58,8 @@ pub struct Cage {
     pub chains: [Chain; 2],
     pub bouncy: Bouncy,
     lift: f32,
+    /// Only a cage of the aliens has it.
+    pub quiver: Option<Quiver>,
 }
 
 impl Cage {
@@ -71,6 +75,7 @@ impl Cage {
             chains: default(),
             bouncy: default(),
             lift: 0.0,
+            quiver: None,
         }
     }
 }
@@ -134,12 +139,18 @@ fn spawn_cage(
         ))
         .id();
     let bubble = spawn_saveme_bubble(commands, sprites, pos);
-    let cage = commands.spawn((
-        Sprite {
+    let look = if cage.quiver.is_some() {
+        shut_cage(sprites)
+    } else {
+        let sprite = Sprite {
             image: bars.image.clone(),
             custom_size: Some(bars.size),
             ..default()
-        },
+        };
+        (sprite, Anchor::CENTER)
+    };
+    let cage = commands.spawn((
+        look,
         Transform::from_xyz(pos.x + bars.center.x, pos.y + bars.center.y, Z_CAGE),
         Cage {
             bubble: Some(bubble),
@@ -230,7 +241,8 @@ pub(super) fn spawn_level_cage(
     pos: Vec2,
 ) {
     let mut cage = Cage::new(Some((d.x, d.y - 1)));
-    if d.dtype == 1 {
+    if d.dtype != 2 {
+        cage.quiver = (d.dtype == ALIEN_CAGE).then(Quiver::default);
         if grid.is_hell {
             // `ChainAnchor.Start`.
             cage.chains = [0, 1].map(|side| {
@@ -510,7 +522,10 @@ pub fn update_rescue_cages(
         return;
     }
     let dt = time.delta_secs().clamp(0.0, 0.0334);
-    let sheet = sprites.map(|s| s.chain.clone()).unwrap_or_default();
+    let sheet = sprites
+        .as_deref()
+        .map(|s| s.chain.clone())
+        .unwrap_or_default();
     for (entity, mut cage, mut tf, mut vis, parts) in &mut cages {
         let cage = &mut *cage;
         let lift = cage.bouncy.lift(dt);
@@ -527,7 +542,7 @@ pub fn update_rescue_cages(
         }
         let mut parts = parts.into_iter().flatten();
         let canopy = parts.find(|&&part| canopies.contains(part)).copied();
-        let bottom = tf.translation.y - CAGE_HALF.y;
+        let bottom = tf.translation.y - CAGE_HALF.y * tf.scale.y;
         let mut way = lift - cage.lift;
         cage.lift = lift;
         let mut breaks = false;
@@ -552,7 +567,7 @@ pub fn update_rescue_cages(
                 if canopy.is_some() {
                     emit_sfx(&mut sfx, Sfx::TileBreakWood);
                     let cell = (cell_of(tf.translation.x - 8.0), cell_of(top + 8.0));
-                    grid.stand_cage(cell, cage.health);
+                    grid.stand_cage(cell, cage.health, false);
                     cage.cell = Some(cell);
                 }
                 breaks = canopy.is_none();
@@ -563,13 +578,23 @@ pub fn update_rescue_cages(
             }
         }
 
-        tf.translation.y += way;
+        let quiver = cage.quiver.as_mut();
+        let stretch = quiver.map(|quiver| if breaks { 1.0 } else { quiver.stretch(dt) });
+        let shift = |tf: &mut Transform| {
+            tf.translation.y += way;
+            // `AlienCage.Update`: its foot stays where it is.
+            if let Some(stretch) = stretch {
+                tf.translation.y = bottom + (tf.translation.y - bottom) * stretch / tf.scale.y;
+                tf.scale.y = stretch;
+            }
+        };
+        shift(&mut tf);
         let mut captive = cage.hobro.and_then(|hobro| rescues.get_mut(hobro).ok());
         if let Some((_, tf)) = &mut captive {
-            tf.translation.y += way;
+            shift(tf);
         }
         if let Some(mut tf) = cage.bubble.and_then(|bubble| bubbles.get_mut(bubble).ok()) {
-            tf.translation.y += way;
+            shift(&mut tf);
         }
         let is_lost = tf.translation.y < -64.0;
         if breaks || is_lost {
@@ -580,11 +605,19 @@ pub fn update_rescue_cages(
             }
         }
         if breaks {
-            emit_sfx(&mut sfx, Sfx::TileBreakWood);
             let pos = tf.translation.truncate();
-            emit_vfx(&mut vfx, VfxEvent::CageDebris { pos });
+            if cage.quiver.is_some() {
+                emit_sfx(&mut sfx, Sfx::EggDeath);
+                leave_remains(&mut commands, sprites.as_deref(), pos);
+            } else {
+                emit_sfx(&mut sfx, Sfx::TileBreakWood);
+                emit_vfx(&mut vfx, VfxEvent::CageDebris { pos });
+            }
             if let Some((mut captive, _)) = captive {
                 captive.freed = true;
+                if cage.quiver.is_some() {
+                    captive.vel_y = 200.0;
+                }
             }
         } else if is_lost {
             if let Some(hobro) = cage.hobro {
@@ -596,7 +629,7 @@ pub fn update_rescue_cages(
 }
 
 /// `Cage.ClampToGround`: the ground under either column of a cage on its way down.
-fn ground_top(grid: &TerrainGrid, middle: f32, from: f32, to: f32) -> Option<f32> {
+pub(super) fn ground_top(grid: &TerrainGrid, middle: f32, from: f32, to: f32) -> Option<f32> {
     let rows = cell_of(to - 2.0)..=cell_of(from + 2.0);
     let tops = [middle - 8.0, middle + 8.0].into_iter().filter_map(|x| {
         (rows.clone().rev())

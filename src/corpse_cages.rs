@@ -285,8 +285,16 @@ pub fn strike_cages(
         }
         for (mut cage, tf) in &mut prisons {
             if !cage.broken && strained((tf.translation.truncate(), CAGE_HALF)) {
-                let Cage { chains, bouncy, .. } = &mut *cage;
+                let Cage {
+                    chains,
+                    bouncy,
+                    quiver,
+                    ..
+                } = &mut *cage;
                 bouncy.step(chains, &mut links, &mut sfx);
+                if let Some(quiver) = quiver {
+                    quiver.start();
+                }
             }
         }
     }
