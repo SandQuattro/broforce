@@ -74,6 +74,7 @@ mod saw_blade;
 mod scenes;
 mod scout;
 mod skulls;
+mod sky_portal;
 mod slime;
 mod soul_turret;
 mod spikes;
@@ -209,6 +210,7 @@ use save::{CampaignProgress, GameSettings, load_initial_save, persist_progress};
 use saw_blade::{hum_saw_blades, run_saw_blades, strike_saw_blades};
 use scout::{run_errands, run_scouts};
 use skulls::strike_heaps;
+use sky_portal::{SkyPortalPlugin, draw_sky_portal, grow_sky_portal};
 use slime::{bleed_slime, eat_blocks, spill_slime};
 use soul_turret::{run_soul_turrets, strike_soul_turrets};
 use spikes::impale;
@@ -269,6 +271,7 @@ fn main() {
             GlowPlugin,
             ForceFieldPlugin,
             ExitPortalPlugin,
+            SkyPortalPlugin,
             AlarmWavePlugin,
         ))
         .init_resource::<PlayerInput>()
@@ -555,7 +558,13 @@ fn main() {
                         update_mission_fail,
                         follow_camera,
                         update_distortion_waves,
-                        (update_parallax_layers, rain_denizens).chain(),
+                        (
+                            update_parallax_layers,
+                            rain_denizens,
+                            grow_sky_portal,
+                            draw_sky_portal,
+                        )
+                            .chain(),
                         (update_weather, light_clouds, change_backdrops, fall_rain).chain(),
                     )
                         .chain(),
