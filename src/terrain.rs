@@ -20,7 +20,7 @@ use crate::assets::terrain_mask::background_piece;
 use crate::assets::terrain_sets::{BackgroundSet, BloodStrip, BrickSet, ForegroundSet, PipeSet};
 use crate::assets::{BridgeSprites, L1Piece, L1TerrainSprites};
 use crate::big_blocks::{self, BIG_BRICK, STATUE};
-use crate::decor::{TOWER, is_wire, layer};
+use crate::decor::{TOWER, TREE_DEPTH, is_wire, layer};
 use crate::eggs;
 use crate::level::{BiomeTheme, Doodad, LevelData};
 use crate::parallax::{Looks, TILE};
@@ -3203,7 +3203,7 @@ pub fn spawn_terrain(
         spawn_sprite(commands, sprite, cell, z, seq);
     };
 
-    let windows = crate::decor::windows(&level.doodads);
+    let windows = crate::decor::windows(grid, &level.doodads);
     // Background walls first (behind every foreground tile).
     for y in 0..grid.height {
         for x in 0..grid.width {
@@ -3517,13 +3517,13 @@ pub fn spawn_terrain(
     }
 
     // The trees placed by Map.PlaceDoodad.
-    // Thousands of steps would bring them before the boards.
+    // Thousands of steps would bring them before the back wall.
     let mut seq = 0;
     for d in level.doodads.iter().filter(|d| d.dtype == 14) {
         if biome_trees.is_empty() {
             break;
         }
-        let z = Z_FOREGROUND_DOODADS - 0.6;
+        let z = layer(TREE_DEPTH);
         let piece = &biome_trees[d.variant_index(biome_trees.len())];
         let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
         let ent = spawn_piece(commands, piece, pos, z, &mut seq);
@@ -3895,6 +3895,26 @@ mod tests {
         }
     }
 
+    /// `Map.PlaceDoodad`: the trees are at 45, and the back wall is at 17.
+    #[test]
+    fn trees_stand_behind_the_back_wall() {
+        for (name, count) in [("level1a", 9), ("level_hell1", 15)] {
+            let level = level_of(name);
+            let drawing = Drawing::of(&TerrainGrid::from_level(&level), &level);
+            let art = &drawing.art;
+            let looks: Vec<_> = art.trees.iter().chain(&art.hell_trees).collect();
+            let is_tree = |image: &Handle<Image>| looks.iter().any(|tree| tree.image == *image);
+            let trees = drawing.pieces.iter().filter(|(_, image)| is_tree(image));
+            let depths: Vec<f32> = trees.map(|(at, _)| at.z).collect();
+            assert_eq!(depths.len(), count, "{name}");
+            let behind = crate::parallax::Z_BUSHES_BG..Z_BACKWALL;
+            assert!(
+                depths.iter().all(|z| behind.contains(z)),
+                "{name}: {depths:?}"
+            );
+        }
+    }
+
     fn solid(set: &ForegroundSet) -> Vec<&L1Piece> {
         let deep = set.solid_deeps.iter().chain(&set.solid_deep_decorations);
         deep.chain(&set.solid_shallows).collect()
@@ -3974,7 +3994,11 @@ mod tests {
                 };
                 (pieces, Z_TERRAIN)
             }));
-            walls.extend(check_pictures(&drawing, &grid.back, |sets, raw| {
+            let mut back = grid.back.clone();
+            for (x, y) in crate::decor::windows(&grid, &level.doodads) {
+                back[y as usize][x as usize] = 0;
+            }
+            walls.extend(check_pictures(&drawing, &back, |sets, raw| {
                 let pieces = match raw {
                     7 => masked(&sets.hell_earth_back),
                     9 => masked(&sets.hell_brick_back),

@@ -86,6 +86,7 @@ use crate::level::{Doodad, LevelData};
 use crate::parallax::TILE;
 use crate::player::{Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y};
 use crate::scenes::Role;
+use crate::skulls::pile_skulls;
 use crate::terrain::TerrainGrid;
 use crate::undead::lay_undead;
 use crate::villagers::{VillagerSprites, place_captive, place_villager};
@@ -539,6 +540,7 @@ pub fn spawn_doodads(
                 let is_littered = d.variation == 3;
                 fill_pit(commands, sprites, pos, Fluid::Sewage { is_littered });
             }
+            GRASS if grid.is_hell && d.variation == 3 => pile_skulls(commands, sprites, grid, pos),
             80 => {
                 let theme = level.biome_theme();
                 place_decoration(commands, sprites, grid, theme, d.variation, pos);

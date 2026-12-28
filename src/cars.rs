@@ -1,5 +1,6 @@
 //! The cars of the City (`DoodadDestroyable`): the hero stands on them, shots and
-//! falls wreck them, and a wrecked one explodes.
+//! falls wreck them, and a wrecked one explodes. The wreck of a helicopter in Hell
+//! only falls.
 
 use bevy::prelude::*;
 
@@ -118,7 +119,7 @@ impl Car {
         self.is_settled = true;
         emit_sfx(&mut fb.sfx, Sfx::CarLand);
         shake(fb, 0.3);
-        let is_hard = std::mem::take(&mut self.speed) < -DEADLY_FALL;
+        let is_hard = std::mem::take(&mut self.speed) < -DEADLY_FALL && self.def.is_fragile;
         is_hard && std::mem::replace(&mut self.look, WRECK) != WRECK
     }
 }
@@ -216,7 +217,8 @@ pub fn run_cars(
                 |kind, feet| unit_in_reach(point, CRUSH_REACH, feet, kind.unit_size()),
             );
         }
-        if let Some(rect) = sprite.rect.as_mut().filter(|_| car.look != before) {
+        let is_new = car.look != before && car.def.is_fragile;
+        if let Some(rect) = sprite.rect.as_mut().filter(|_| is_new) {
             let aside = Vec2::X * rect.width() * (car.look - before) as f32;
             *rect = Rect::from_corners(rect.min + aside, rect.max + aside);
         }

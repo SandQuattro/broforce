@@ -60,14 +60,15 @@ pub fn raise_cross(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2) 
     for (i, perch) in SEATS.iter().enumerate() {
         let seed = pos.x + pos.y * 0.7 + i as f32;
         let z = Z_GULL + z + 0.01 * i as f32;
-        seat_gull(commands, sprites, perch, pos.extend(z), seed, i == 1, true);
+        let image = &sprites.seagull;
+        seat_gull(commands, image, perch, pos.extend(z), seed, i == 1, true);
     }
 }
 
 /// `WildLife.Start`: it is not always there.
 fn seat_gull(
     commands: &mut Commands,
-    sprites: &DoodadSprites,
+    image: &Handle<Image>,
     perch: &Perch,
     pos: Vec3,
     seed: f32,
@@ -91,7 +92,7 @@ fn seat_gull(
             flight: None,
         },
         Sprite {
-            image: sprites.seagull.clone(),
+            image: image.clone(),
             rect: Some(gull_cell(0, 0)),
             custom_size: Some(GULL),
             flip_x: is_mirrored,
@@ -102,10 +103,10 @@ fn seat_gull(
 }
 
 /// One in a tree or on an impaled mook: it looks to any side and does not peck.
-pub fn perch_gull(commands: &mut Commands, sprites: &DoodadSprites, perch: &Perch, pos: Vec3) {
+pub fn perch_gull(commands: &mut Commands, image: &Handle<Image>, perch: &Perch, pos: Vec3) {
     let seed = pos.x + pos.y * 0.7 + perch.at[0];
     let is_mirrored = chance(seed + 0.6) > 0.5;
-    seat_gull(commands, sprites, perch, pos, seed, is_mirrored, false);
+    seat_gull(commands, image, perch, pos, seed, is_mirrored, false);
 }
 
 /// `DoodadDestroyable`: a cross without ground falls and breaks.

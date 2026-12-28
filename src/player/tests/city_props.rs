@@ -20,7 +20,7 @@ const GRASS: u16 = 53;
 const WINDOW: u16 = 85;
 const REFUGEES: u16 = 92;
 
-fn doodad(dtype: u16, variation: i32, x: i32, y: i32) -> Doodad {
+pub(super) fn doodad(dtype: u16, variation: i32, x: i32, y: i32) -> Doodad {
     Doodad {
         x,
         y,
@@ -47,7 +47,7 @@ fn decorate(world: &mut World, doodads: &[Doodad]) {
 }
 
 /// The decorations from the left to the right.
-fn pictures(app: &mut App) -> Vec<(Vec3, Sprite, &'static str)> {
+pub(super) fn pictures(app: &mut App) -> Vec<(Vec3, Sprite, &'static str)> {
     let world = app.world_mut();
     let mut all = world.query::<(&Transform, &Sprite, &Decor)>();
     let all = all.iter(world);
@@ -209,9 +209,13 @@ fn every_prop_of_the_city_levels_is_found() {
             _ => false,
         });
         let props: Vec<_> = props.collect();
+        let city = TerrainGrid {
+            is_city: true,
+            ..default()
+        };
         for d in &props {
             let (dtype, variation) = (d.dtype, d.variation);
-            let (list, _) = prefabs(dtype, true).unwrap();
+            let (list, _) = prefabs(dtype, &city).unwrap();
             let last = list.len() as i32 + if dtype == REFUGEES { 3 } else { 0 };
             assert!(variation < last, "{dtype} {variation} at {}, {}", d.x, d.y);
         }

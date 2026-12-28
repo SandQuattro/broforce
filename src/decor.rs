@@ -9,9 +9,10 @@ use bevy::prelude::*;
 use crate::alarms::{ALARM, ON_TOWER, equip_tower};
 use crate::assets::decor_prefabs::{
     ALARM_TOWER, BLOODY_WIRE, BUSHES, Bits, Body, CITY_FENCES, CITY_GRASS, CITY_INDOOR,
-    CITY_OUTDOOR, CITY_WINDOWS, DecorDef, DecorPiece, EVIL, FENCES, FLOTSAM, Fits, Flip, INDOOR,
-    MOOK_DOORS, OUTDOOR, POLES, REFUGEE_PROPS, SCAFFOLDS, SCAFFOLDS_BEHIND, SEWAGE, Scaffold,
-    Strip, TOWER_LEDGES, TOWERS, TREE_GULLS, VAULT_WINDOWS, VENTS, WEBS,
+    CITY_OUTDOOR, CITY_WINDOWS, DecorDef, DecorPiece, EVIL, FENCES, FLOTSAM, Fits, Flip,
+    HELICOPTER_WRECK, HELL_FENCES, HELL_GULL, HELL_TREE_GULLS, HELL_WINDOWS, INDOOR, MOOK_DOORS,
+    OUTDOOR, POLES, REFUGEE_PROPS, SCAFFOLDS, SCAFFOLDS_BEHIND, SEWAGE, SKULL_PILE, STONE_WINDOWS,
+    Scaffold, Strip, TOWER_LEDGES, TOWERS, TREE_GULLS, VAULT_WINDOWS, VENTS, WEBS,
 };
 use crate::assets::hanging_prefabs::Piece;
 use crate::audio::{Sfx, emit_sfx};
@@ -26,6 +27,7 @@ use crate::doors::Pane;
 use crate::drill_carrier::ground_below;
 use crate::flame_worm::enemy_step;
 use crate::hanging::{chance, is_frozen};
+use crate::hell_air::burn_wreck;
 use crate::level::{BiomeTheme, Doodad};
 use crate::parallax::TILE;
 use crate::player::bros::damage_single_cell;
@@ -54,7 +56,8 @@ const RANDOM_BEHIND: usize = 3;
 const TREE: u16 = 14;
 /// `DoodadType.HorizontalCheckPoint`.
 pub const TOWER: u16 = 33;
-/// `DoodadType.TreeBushesForeground`: the grass of the City, and its pools.
+/// `DoodadType.TreeBushesForeground`: the grass of the City, and its pools; the pile of
+/// skulls of Hell.
 pub const GRASS: u16 = 53;
 /// `DoodadType.Fence`.
 const FENCE: u16 = 22;
@@ -65,9 +68,15 @@ const REFUGEES: u16 = 92;
 const ALIEN_GROUND: u16 = 70;
 const FIRST_WEB: i32 = 9;
 const FIRST_REFUGEE: i32 = 3;
+/// `DoodadType.BackgroundWindowStone`.
+const STONE_WINDOW: u16 = 51;
+/// `DoodadType.TutorialObject`: the only one that the levels have.
+const TUTORIAL: u16 = 56;
+const WRECK: i32 = 15;
 /// `Map.PlaceBlock`: the depth of the back wall.
 const BACK_WALL: f32 = 17.0;
-/// Of the seagulls in the trees.
+/// Of the trees, and of the seagulls in them.
+pub const TREE_DEPTH: f32 = 45.0;
 const GULL_DEPTH: f32 = 42.5;
 /// A block that falls apart whatever its health is.
 const FORCED: i32 = 999;
@@ -127,7 +136,8 @@ pub struct Crumbling {
 }
 
 /// The prefabs of `DoodadType`, and how many of them stand for a random one.
-pub fn prefabs(dtype: u16, is_city: bool) -> Option<(&'static [DecorDef], usize)> {
+pub fn prefabs(dtype: u16, grid: &TerrainGrid) -> Option<(&'static [DecorDef], usize)> {
+    let (is_city, is_hell) = (grid.is_city, grid.is_hell);
     let list = match dtype {
         11 if is_city => CITY_OUTDOOR,
         11 => OUTDOOR,
@@ -135,12 +145,15 @@ pub fn prefabs(dtype: u16, is_city: bool) -> Option<(&'static [DecorDef], usize)
         12 => INDOOR,
         13 => BUSHES,
         FENCE if is_city => CITY_FENCES,
+        FENCE if is_hell => HELL_FENCES,
         FENCE => FENCES,
         POLE if is_city => &POLES[1..],
         POLE => &POLES[..1],
         27 => SCAFFOLDS,
         28 => return Some((SCAFFOLDS_BEHIND, RANDOM_BEHIND)),
         40 => EVIL,
+        STONE_WINDOW if is_hell => HELL_WINDOWS,
+        STONE_WINDOW => STONE_WINDOWS,
         GRASS if is_city => CITY_GRASS,
         ALIEN_GROUND => WEBS,
         76 => VAULT_WINDOWS,
@@ -172,6 +185,9 @@ pub fn sheets() -> BTreeSet<&'static str> {
         CITY_WINDOWS,
         REFUGEE_PROPS,
         WEBS,
+        STONE_WINDOWS,
+        HELL_FENCES,
+        HELL_WINDOWS,
     ];
     let all = lists.into_iter().chain(TOWERS).flatten().flat_map(|def| {
         let tough = def.toughness.iter();
@@ -191,7 +207,8 @@ pub fn sheets() -> BTreeSet<&'static str> {
     let trash = FLOTSAM.iter().map(|item| item.sheet);
     all.chain(doors)
         .chain(trash)
-        .chain([ALARM_TOWER.sheet, SEWAGE, BLOODY_WIRE])
+        .chain([ALARM_TOWER.sheet, HELICOPTER_WRECK.sheet])
+        .chain([SEWAGE, BLOODY_WIRE, HELL_GULL, SKULL_PILE])
         .collect()
 }
 
@@ -200,14 +217,14 @@ pub fn is_wire(d: &Doodad, is_city: bool) -> bool {
     is_city && d.dtype == FENCE && d.variation == 1
 }
 
-fn prefab(d: &Doodad, is_city: bool) -> Option<&'static DecorDef> {
-    if d.dtype == ALARM {
-        return (d.variation == ON_TOWER).then_some(&ALARM_TOWER);
+fn prefab(d: &Doodad, grid: &TerrainGrid) -> Option<&'static DecorDef> {
+    match d.dtype {
+        ALARM => return (d.variation == ON_TOWER).then_some(&ALARM_TOWER),
+        TUTORIAL => return (d.variation == WRECK).then_some(&HELICOPTER_WRECK),
+        _ if is_wire(d, grid.is_city) => return None,
+        _ => {}
     }
-    if is_wire(d, is_city) {
-        return None;
-    }
-    let (list, random) = prefabs(d.dtype, is_city)?;
+    let (list, random) = prefabs(d.dtype, grid)?;
     if d.dtype == ALIEN_GROUND {
         let web = d.variation - FIRST_WEB;
         let web = usize::try_from(web).ok().filter(|web| web % 2 == 0)?;
@@ -217,7 +234,7 @@ fn prefab(d: &Doodad, is_city: bool) -> Option<&'static DecorDef> {
         // `DoodadBloodPool`.
         GRASS if d.variation >= list.len() as i32 => return None,
         // The freight containers are blocks (`WideCrate`).
-        12 if is_city && matches!(d.variation, 16 | 17) => return None,
+        12 if grid.is_city && matches!(d.variation, 16 | 17) => return None,
         REFUGEES => FIRST_REFUGEE,
         _ => 0,
     };
@@ -226,31 +243,22 @@ fn prefab(d: &Doodad, is_city: bool) -> Option<&'static DecorDef> {
     Some(fixed.unwrap_or_else(|| &list[d.variant_index(random)]))
 }
 
-/// Where the depth of the original is here: the units are at 0, and the blocks
-/// between 6.8 and 10.
+/// Where the depth of the original is here: the units are at 0, the blocks between
+/// 6.8 and 10, and the back wall at 17.
 pub const fn layer(depth: f32) -> f32 {
     match depth {
         ..0.0 => Z_PLAYER + 1.0 - depth * 0.2,
         ..10.0 => Z_DOODAD + 3.0 - depth * 0.4,
-        _ => Z_FOREGROUND_DOODADS + 0.5 - depth * 0.02,
-    }
-}
-
-/// The trees of the jungle are before the back wall here, and so is all that was
-/// behind it there.
-fn depth_of(depth: f32, is_city: bool) -> f32 {
-    if is_city && depth > BACK_WALL {
-        Z_BACKWALL - depth * 0.02
-    } else {
-        layer(depth)
+        ..=BACK_WALL => Z_FOREGROUND_DOODADS + 0.5 - depth * 0.02,
+        _ => Z_BACKWALL - depth * 0.02,
     }
 }
 
 /// `HideTerrain`: the cells of the back wall that the windows take the place of.
-pub fn windows(doodads: &[Doodad]) -> HashSet<Cell> {
-    let windows = doodads.iter().filter(|d| matches!(d.dtype, 76 | 85));
-    let cells = windows.flat_map(|d| {
-        let [cols, rows] = prefab(d, true).map_or([0; 2], |def| def.hides);
+pub fn windows(grid: &TerrainGrid, doodads: &[Doodad]) -> HashSet<Cell> {
+    let is_window = |d: &&Doodad| matches!(d.dtype, STONE_WINDOW | 76 | 85);
+    let cells = doodads.iter().filter(is_window).flat_map(|d| {
+        let [cols, rows] = prefab(d, grid).map_or([0; 2], |def| def.hides);
         (0..cols).flat_map(move |col| (0..rows).map(move |row| (d.x + col, d.y + row)))
     });
     cells.collect()
@@ -311,24 +319,24 @@ fn vent_turns(grid: &TerrainGrid, (col, row): Cell) -> i32 {
     clue.map_or(0, |[first, _]| turns[usize::from(!first)])
 }
 
-/// The seagulls in the trees of the jungle.
+/// The seagulls in the trees. Those of the burning jungle have none.
 pub fn perch_gulls(
     commands: &mut Commands,
     sprites: &DoodadSprites,
     theme: BiomeTheme,
     doodads: &[Doodad],
 ) {
-    if matches!(theme, BiomeTheme::BurningJungle | BiomeTheme::Hell) {
-        return;
-    }
+    let (seats, image) = match theme {
+        BiomeTheme::BurningJungle => return,
+        BiomeTheme::Hell => (HELL_TREE_GULLS, sprites.decor(HELL_GULL)),
+        _ => (TREE_GULLS, sprites.seagull.clone()),
+    };
     for d in doodads.iter().filter(|d| d.dtype == TREE) {
         let place = center((d.x, d.y)).extend(layer(GULL_DEPTH));
-        for (i, perch) in TREE_GULLS[d.variant_index(TREE_GULLS.len())]
-            .iter()
-            .enumerate()
-        {
+        let seats = seats[d.variant_index(seats.len())];
+        for (i, perch) in seats.iter().enumerate() {
             let z = d.x as f32 * 1e-4 + i as f32 * 1e-5;
-            perch_gull(commands, sprites, perch, place + Vec3::Z * z);
+            perch_gull(commands, &image, perch, place + Vec3::Z * z);
         }
     }
 }
@@ -440,7 +448,7 @@ pub fn spawn_decor(
 ) {
     let found = doodads
         .iter()
-        .filter_map(|d| Some(((d.x, d.y), prefab(d, grid.is_city)?)));
+        .filter_map(|d| Some(((d.x, d.y), prefab(d, grid)?)));
     let placed: Vec<(Entity, Cell, &'static DecorDef)> = found
         .map(|(cell, def)| (commands.spawn_empty().id(), cell, def))
         .collect();
@@ -562,7 +570,7 @@ pub fn spawn_decor(
             ..default()
         };
         let lift = i as f32 * 5e-5;
-        let z = depth_of(def.depth, grid.is_city) + lift;
+        let z = layer(def.depth) + lift;
         let image = sprite.image.clone();
         let place = Transform::from_translation((center(cell) + at).extend(z));
         thing.insert((sprite, place.with_rotation(quarter_turns(turns))));
@@ -589,7 +597,7 @@ pub fn spawn_decor(
                 flip_x: is_mirrored,
                 ..default()
             };
-            let above = depth_of(part.depth, grid.is_city) + lift + (n + 1) as f32 * 2e-5 - z;
+            let above = layer(part.depth) + lift + (n + 1) as f32 * 2e-5 - z;
             let place = Transform::from_translation((offset - at).extend(above));
             let mut part = commands.spawn((sprite, place, ChildOf(entity)));
             if let Some(glass) = glass(n + 1) {
@@ -597,11 +605,14 @@ pub fn spawn_decor(
             }
         }
         for (perch, depth) in def.gulls {
-            let z = depth_of(*depth, grid.is_city) + lift;
-            perch_gull(commands, sprites, perch, center(cell).extend(z));
+            let z = layer(*depth) + lift;
+            perch_gull(commands, &sprites.seagull, perch, center(cell).extend(z));
         }
         if def.sheet == ALARM_TOWER.sheet {
             equip_tower(commands, sprites, entity, (cell, at), image, z);
+        }
+        if def.sheet == HELICOPTER_WRECK.sheet {
+            burn_wreck(commands, entity, at);
         }
         if let Some(body) = &def.body {
             let middle = Vec2::from(def.cell.at);
@@ -651,7 +662,7 @@ fn impale(
             parent.spawn((fly, look));
         }
     });
-    perch_gull(commands, sprites, &body.gull, pos + Vec3::Z * 0.1);
+    perch_gull(commands, &sprites.seagull, &body.gull, pos + Vec3::Z * 0.1);
 }
 
 /// `AnimatedTexture` and `SlideDownOnStep`. One can stand on the mooks.

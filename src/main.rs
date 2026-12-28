@@ -205,6 +205,7 @@ use rain::fall_rain;
 use save::{CampaignProgress, GameSettings, load_initial_save, persist_progress};
 use saw_blade::{hum_saw_blades, run_saw_blades, strike_saw_blades};
 use scout::{run_errands, run_scouts};
+use skulls::strike_heaps;
 use slime::{bleed_slime, eat_blocks, spill_slime};
 use soul_turret::{run_soul_turrets, strike_soul_turrets};
 use spikes::impale;
@@ -415,6 +416,7 @@ fn main() {
                             strike_bulks(),
                             (
                                 strike_decor,
+                                strike_heaps,
                                 crumble,
                                 drop_pieces,
                                 slide_impaled,
