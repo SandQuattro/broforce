@@ -207,7 +207,7 @@ use stains::{dress_stains, grow_stains, splash_wall, stain_blocks, trail_blood};
 use tanks::{dress_tanks, drive_tanks, strike_tanks};
 use terrain::{
     BarrelPushState, TerrainDirty, TerrainGrid, TerrainHealth, rebuild_terrain, shake_loose_blocks,
-    spawn_terrain, update_block_collapse, update_falling_slabs,
+    spawn_terrain, turn_machines, update_block_collapse, update_falling_slabs,
 };
 use triggers::{
     LevelCue, TriggerRuntime, apply_time_scale, hold_players_still, update_triggers, walk_hero,
@@ -505,7 +505,7 @@ fn main() {
                         (apply_explosions, splash_heroes).chain(),
                         update_block_collapse,
                         shake_loose_blocks,
-                        rebuild_terrain,
+                        (rebuild_terrain, turn_machines).chain(),
                     )
                         .chain(),
                     (

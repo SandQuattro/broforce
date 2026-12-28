@@ -114,8 +114,9 @@ always arise not in the map data itself, but at the seam:
 15. **The bridge prefab uses runtime scripts, not one static composite.**
     `BridgeWithGirders.FirstFrame` selects the deck frame based on column
     parity and missing neighbors, and enables the right end railing when the
-    right neighbor is not a bridge; `BridgeSupport` is disabled on standard
-    bridges; `OffsetSprite` picks a random frame out of 6 from `bridgepolerope`
+    right neighbor is not a bridge; `BridgeSupport` is enabled, and the deck
+    and its collider are gone, when `Map` finds another bridge right above
+    (`BridgeUnderPiece`); `OffsetSprite` picks a random frame out of 6 from `bridgepolerope`
     for railings; `HangingBit` is only for hanging underside pieces. A single
     baked composite introduces repeating "black hinges" and identical railings
     that do not exist in the original.
@@ -174,6 +175,19 @@ always arise not in the map data itself, but at the seam:
     an untouched block is disabled, so its `Update` never burns it. Before an
     effect is ported from the code, look for `enabled` and watch it once in the
     running original.
+
+25. **The number of a block does not name its look.**
+    `Map.PlaceGround` takes the prefab from the `ThemeHolder` of the level, so
+    block 4 is a rope, a plank, or a steel bridge, and block 1 has another
+    `DirtBlockForegroundPrefabs` in every theme. Extract the holder that the
+    prefab points to with all of its lists, not a picture that looks like it, and
+    follow `foregroundPrefabs`, `backgroundPrefabs`, and `surfacePrefabs`
+    separately: a brick has all three.
+26. **A look is chosen once.**
+    `FirstFrame` picks the body of a block, its grass, and its stones by the
+    neighbours at the start. Afterwards only `ShowTopEdge` and its three sisters
+    run, when a neighbour goes. Whoever draws a block anew after a change has to
+    ask the map of the start for everything but the edges.
 
 ## Checklist Before Adding or Editing Any Level Object
 

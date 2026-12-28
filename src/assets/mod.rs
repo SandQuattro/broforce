@@ -322,13 +322,7 @@ impl L1Background {
 /// (`City`, `Hell`, and `Alien` atlases).
 #[derive(Clone, Default)]
 pub struct BiomeTileSprites {
-    pub city_earth: Handle<Image>,
-    pub city_earth_top: Handle<Image>,
     pub city_brick: Handle<Image>,
-    pub city_brick_back: Handle<Image>,
-    pub city_road: Handle<Image>,
-    pub city_sewer: Handle<Image>,
-    pub city_vault: Handle<Image>,
     pub hell_earth: Handle<Image>,
     pub hell_earth_top: Handle<Image>,
     pub hell_earth_back: Handle<Image>,
@@ -356,13 +350,7 @@ impl BiomeTileSprites {
             }
         };
         Self {
-            city_earth: opt("biomes/tiles/city_earth.rgba", images),
-            city_earth_top: opt("biomes/tiles/city_earth_top.rgba", images),
             city_brick: opt("biomes/tiles/city_brick.rgba", images),
-            city_brick_back: opt("biomes/tiles/city_brick_back.rgba", images),
-            city_road: opt("biomes/tiles/city_road.rgba", images),
-            city_sewer: opt("biomes/tiles/city_sewer.rgba", images),
-            city_vault: opt("biomes/tiles/city_vault.rgba", images),
             hell_earth: opt("biomes/tiles/hell_earth.rgba", images),
             hell_earth_top: opt("biomes/tiles/hell_earth_top.rgba", images),
             hell_earth_back: opt("biomes/tiles/hell_earth_back.rgba", images),
@@ -382,17 +370,30 @@ impl BiomeTileSprites {
     }
 }
 
-/// Level 1 terrain prefab sets, bridge, ladders, biome tiles and foreground doodads.
+/// `BridgeWithGirders`.
+pub struct BridgeSprites {
+    /// 3 rows (whole, without the left or the right neighbour) of 2.
+    pub deck: Vec<L1Piece>,
+    /// Under a bridge below another one: 5 rows (whole, the left or the right
+    /// neighbour gone, the left or the right end) of 6.
+    pub support: Vec<L1Piece>,
+    pub railing: Vec<L1Piece>,
+    pub right_end: Vec<L1Piece>,
+    pub left_end: Vec<L1Piece>,
+    pub hanging: Vec<L1Piece>,
+}
+
+/// Level 1 terrain prefab sets, bridges, ladders, biome tiles and foreground doodads.
 #[derive(Resource)]
 pub struct L1TerrainSprites {
     pub sets: terrain_sets::TerrainSets,
     pub biome_tiles: BiomeTileSprites,
     pub burning_trees: Vec<L1Piece>,
     pub hell_trees: Vec<L1Piece>,
-    pub bridge_deck: Vec<L1Piece>,
-    pub bridge_railing: Vec<L1Piece>,
-    pub bridge_railing_right: Option<L1Piece>,
-    pub bridge_hanging: Option<L1Piece>,
+    pub rope_bridge: BridgeSprites,
+    pub plank_bridge: BridgeSprites,
+    pub forest_bridge: BridgeSprites,
+    pub metal_bridge: BridgeSprites,
     pub ladders: Vec<L1Piece>,
     pub trees: Vec<L1Piece>,
     pub crate_doodads: Vec<L1Piece>,
@@ -410,6 +411,11 @@ pub struct L1TerrainSprites {
     pub boards_wood: Handle<Image>,
     pub boards_metal: Handle<Image>,
     pub hut_broken_top: Handle<Image>,
+    /// 8 pictures in a row.
+    pub city_vent: Handle<Image>,
+    pub shaft: Handle<Image>,
+    /// Whole ones, and the tops of a heap.
+    pub sandbag: Handle<Image>,
     pub steel_block: Handle<Image>,
 }
 
@@ -447,19 +453,35 @@ impl L1TerrainSprites {
             let path = format!("env/l1/terrain/{name}.rgba");
             images.add(load_image(root, &path, false))
         };
+        let bridge = |defs: [&[PieceDef]; 5], hanging, images: &mut Assets<Image>| {
+            let [deck, support, railing, right_end, left_end] =
+                defs.map(|defs| load_list(root, defs, images, false));
+            BridgeSprites {
+                deck,
+                support,
+                railing,
+                right_end,
+                left_end,
+                hanging: load_list(root, hanging, images, false),
+            }
+        };
         Self {
             sets: terrain_sets::TerrainSets::load(root, images),
             biome_tiles: BiomeTileSprites::load(root, images),
             burning_trees: load_biome_trees("burning_jungle", images),
             hell_trees: load_biome_trees("hell", images),
-            bridge_deck: load_list(root, level1_prefabs::BRIDGE_DECK, images, false),
-            bridge_railing: load_list(root, level1_prefabs::BRIDGE_RAILING, images, false),
-            bridge_railing_right: level1_prefabs::BRIDGE_RAILING_RIGHT
-                .first()
-                .map(|&d| load_piece(root, d, images, false)),
-            bridge_hanging: level1_prefabs::BRIDGE_HANGING
-                .first()
-                .map(|&d| load_piece(root, d, images, false)),
+            rope_bridge: bridge(
+                terrain_prefabs::ROPE_BRIDGE_SET,
+                level1_prefabs::BRIDGE_HANGING,
+                images,
+            ),
+            plank_bridge: bridge(
+                terrain_prefabs::PLANK_BRIDGE_SET,
+                level1_prefabs::BRIDGE_HANGING,
+                images,
+            ),
+            forest_bridge: bridge(terrain_prefabs::FOREST_BRIDGE_SET, &[], images),
+            metal_bridge: bridge(terrain_prefabs::METAL_BRIDGE_SET, &[], images),
             ladders,
             trees: level1_prefabs::TREES
                 .iter()
@@ -490,6 +512,9 @@ impl L1TerrainSprites {
             boards_wood: sheet("boards_wood", images),
             boards_metal: sheet("boards_metal", images),
             hut_broken_top: sheet("hut_broken_top", images),
+            city_vent: sheet("city_vent", images),
+            shaft: sheet("shaft", images),
+            sandbag: sheet("sandbag", images),
             steel_block: images.add(load_image(root, "props/steel_block.rgba", false)),
         }
     }

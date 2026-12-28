@@ -54,7 +54,7 @@ fn a_level_is_drawn_in_the_depths_of_the_original() {
         // From the nearest to the farthest.
         let rows = [
             ("cage", depth(&mut art.cage_broken.iter())),
-            ("railing", depth(&mut art.bridge_railing.iter())),
+            ("railing", depth(&mut art.rope_bridge.railing.iter())),
             ("hero", (Z_PLAYER, Z_PLAYER)),
             ("enemy", (Z_ENEMY, Z_ENEMY)),
             ("grass", depth(&mut blades.chain(ends))),

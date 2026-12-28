@@ -15,8 +15,8 @@ use bevy::sprite::Anchor;
 
 use crate::assets::terrain_compat::is_terrain_compatible;
 use crate::assets::terrain_mask::background_piece;
-use crate::assets::terrain_sets::{BackgroundSet, BloodStrip, ForegroundSet};
-use crate::assets::{L1Piece, L1TerrainSprites};
+use crate::assets::terrain_sets::{BackgroundSet, BloodStrip, BrickSet, ForegroundSet, PipeSet};
+use crate::assets::{BridgeSprites, L1Piece, L1TerrainSprites};
 use crate::decor::{TOWER, layer};
 use crate::eggs;
 use crate::level::{BiomeTheme, LevelData};
@@ -45,11 +45,24 @@ const Z_RAILING: f32 = layer(-2.0);
 /// deterministic in spawn order.
 pub const Z_UNIQUE_STEP: f32 = 1e-4;
 
+/// The edges of bricks stick out from behind them (`Block.AddEdgePiece`).
+pub const Z_BRICK_EDGE: f32 = Z_TERRAIN - 3.0;
+/// The curbs of the city (`topEdgesOpen` with 0.4 instead of -3).
+const Z_CURB: f32 = layer(5.2);
+/// `foregroundCentreZOffset` of a pipe, its machines, and what lies on it.
+const Z_PIPE: f32 = layer(1.0);
+const Z_MACHINE: f32 = layer(-2.0);
+const Z_ON_PIPE: f32 = layer(8.0);
+
 /// GroundTypes accepted by `Map.IsBlockSolidTerrain` as solid terrain.
 const SOLID_TERRAIN_TYPES: &[u8] = &[
     0, 2, 42, 74, 75, 48, 7, 55, 79, 62, 63, 64, 40, 38, 18, 54, 82, 83, 84, 112, 85, 86, 93, 98,
     99, 101, 104, 115,
 ];
+
+/// Stored `groundType`s of the blocks that turn a bridge below them into a
+/// support (`BridgeWithGirders.FirstFrame`).
+const OVER_SUPPORTS: &[u8] = &[0, 2, 7, 12, 35, 42, 48, 52, 55, 79];
 
 /// Raw background values accepted by `Map.WasBlockEarth` (background layer).
 const WAS_EARTH_BG: &[u8] = &[7, 9, 10, 11, 24, 25, 29, 41, 49, 51, 66, 68, 69];
@@ -713,23 +726,36 @@ impl TerrainHealth {
     }
 }
 
+/// In [`TerrainGrid::back`]: what is left of a block that leaves something else
+/// than a wall. The rest is the raw value of the block.
+const BROKEN: u8 = 0x80;
+const PIPE: u8 = 28;
+const VAULT: u8 = 50;
+const CITY_BRICK: u8 = 59;
+/// `BackgroundStoneDoodads`: windows in the back wall.
+const WINDOWS: u8 = 29;
+
 /// Background wall type left behind when a foreground terrain block collapses
 /// (`Block.SetCollapsedVisuals` -> `DirtBlock.ShowBrokenBackground`), matching
-/// each Jungle prefab's `backgroundPrefabs` (`DirtBlockBackgroundPrefabs` = 7,
+/// each prefab's `backgroundPrefabs` (`DirtBlockBackgroundPrefabs` = 7,
 /// `BrickBlockBackgroundPrefabs` = 9; bridges, wood, and barrels leave air).
-pub fn collapsed_back_raw(raw: u8) -> u8 {
+pub fn collapsed_back_raw(raw: u8, is_city: bool) -> u8 {
     match raw {
         1 | 21 | 43 | 44 | 47 | 48 | 57 | 78 => 7, // Earth / HellEarth / CityEarth / CaveRock -> dark earth background
-        2 | 8 | 34 => 9,   // Brick / BrickBlockBig / Statue -> dark brick background
-        3 | 50 | 59 => 69, // CityBrick / Bunker / Vault -> dark city brick background
+        2 if is_city => BROKEN | CITY_BRICK,
+        3 | PIPE | VAULT | CITY_BRICK => BROKEN | raw,
+        2 | 8 | 34 => 9, // Brick / BrickBlockBig / Statue -> dark brick background
         14 | 36 | 37 | 52 => 41, // AlienEarth / AlienFlesh -> alien hive background
-        _ => 0,            // Bridges, wood, barrels, ladders, eggs -> empty
+        _ => 0,          // Bridges, wood, barrels, ladders, eggs -> empty
     }
 }
 
 fn promote_collapsed_background(grid: &mut TerrainGrid, x: usize, y: usize, raw: u8) {
-    let back = collapsed_back_raw(raw);
-    if back != 0 && grid.back[y][x] == 0 {
+    let back = collapsed_back_raw(raw, grid.is_city);
+    let wall = grid.back[y][x];
+    // `Map.PlaceGround` puts these before the wall behind them.
+    let is_before = matches!(raw, 1 | 21 | 43 | 48 | 57 | CITY_BRICK | 78);
+    if back != 0 && (wall == 0 || is_before && WAS_EARTH_BG.contains(&wall)) {
         grid.back[y][x] = back;
     }
 }
@@ -846,6 +872,9 @@ pub struct TerrainGrid {
     pub spilled: Vec<Vec2>,
     /// The closed doors.
     pub doors: Vec<Rect>,
+    /// The bridges below other blocks: a support without a deck
+    /// (`BridgeWithGirders.underneathPiece`).
+    pub supports: HashSet<(usize, usize)>,
     /// How many blocks have been destroyed.
     pub destroyed: u32,
     pub is_city: bool,
@@ -899,6 +928,15 @@ impl TerrainGrid {
                 }
             }
         }
+        let cells = (0..grid.height).flat_map(|y| (0..grid.width).map(move |x| (x, y)));
+        grid.supports = cells
+            .filter(|&(x, y)| {
+                let (x, y) = (x as i32, y as i32);
+                is_bridge(grid.raw(x, y))
+                    && grid.raw(x, y + 1) != 0
+                    && OVER_SUPPORTS.contains(&grid.block_ground_type(x, y + 1))
+            })
+            .collect();
         grid.settle_roofs(&level.doodads);
         grid.roll_barrels(level, 0);
         for (doodad, d) in level.doodads.iter().enumerate() {
@@ -1426,8 +1464,8 @@ impl TerrainGrid {
     /// Serialized `Block.groundType` of the prefab instantiated for cell
     /// `(x, y)` by `Map.PlaceGround`. Runtime code uses this stored field for
     /// compatibility and terrain-mask tests; e.g. EarthTop is 0 while
-    /// EarthMiddle/Earth/CaveEarth prefabs all store 2, and every brick block
-    /// stores 7.
+    /// EarthMiddle/Earth/CaveEarth prefabs all store 2, every brick block
+    /// stores 7, and the road of the city is a `CaveRock`.
     pub fn block_ground_type(&self, x: i32, y: i32) -> u8 {
         if x < 0 || y < 0 || x as usize >= self.width || y as usize >= self.height {
             return 4;
@@ -1440,9 +1478,8 @@ impl TerrainGrid {
                     2
                 }
             }
-            2 => 7,
-            3 => 38,
-            4 | 5 | 40 | 61 => 12,
+            2 | 3 | VAULT | CITY_BRICK => 7,
+            4 | 5 | 40 | 61 | 83 => 12,
             6 | 39 | 63 | 64 | 65 => 16,
             7 => 3,
             8 => 18,
@@ -1455,9 +1492,9 @@ impl TerrainGrid {
             18 => 33,
             19 => 34,
             20 => 35,
-            21 => 42,
+            21 | 78 => 42,
             26 => 47,
-            28 => 49,
+            PIPE => 49,
             30 => 51,
             31 => 60,
             32 => 52,
@@ -1471,21 +1508,21 @@ impl TerrainGrid {
             46 => 72,
             47 => 74,
             48 => 75,
-            50 => 77,
             52 => 79,
             53 => 80,
-            57 => 83,
-            59 => 85,
-            78 => 104,
-            83 => 109,
+            57 => 0,
             _ => 4,
         }
     }
 
     pub fn is_solid(&self, x: i32, y: i32) -> bool {
-        is_solid_gt(self.ground_type(x, y))
+        is_solid_gt(self.ground_type(x, y)) && !self.is_support(x, y)
             || self.tank_under(x, y).is_some()
             || self.caged.contains(&(x, y))
+    }
+
+    fn is_support(&self, x: i32, y: i32) -> bool {
+        is_bridge(self.raw(x, y)) && self.supports.contains(&(x as usize, y as usize))
     }
 
     /// Base cell of the propane tank whose other half covers `(x, y)`: the
@@ -1603,10 +1640,10 @@ impl TerrainGrid {
     }
 
     /// `Map.IsBlockSolidTerrain`: a foreground block exists, is intact, and its
-    /// ground type is in the solid-terrain set.
+    /// ground type is in the solid-terrain set. There is ground around the map.
     pub fn is_block_solid_terrain(&self, x: i32, y: i32) -> bool {
         if x < 0 || y < 0 || x as usize >= self.width || y as usize >= self.height {
-            return false;
+            return true;
         }
         if self.raw(x, y) == 0 {
             return false;
@@ -1619,7 +1656,7 @@ impl TerrainGrid {
     /// compatible with `gt_self`.
     pub fn is_block_compatible(&self, gt_self: u8, x: i32, y: i32) -> bool {
         if x < 0 || y < 0 || x as usize >= self.width || y as usize >= self.height {
-            return false;
+            return true;
         }
         if self.raw(x, y) == 0 {
             return false;
@@ -1648,11 +1685,11 @@ impl TerrainGrid {
     /// `Map.WasBlockEarth`: used by the background-wall autotiler.
     pub fn was_block_earth(&self, x: i32, y: i32) -> bool {
         if x < 0 || y < 0 || x as usize >= self.width || y as usize >= self.height {
-            return false;
+            return true;
         }
         let bg = self.back_raw(x, y);
         if bg != 0 {
-            return WAS_EARTH_BG.contains(&bg);
+            return bg & BROKEN != 0 || WAS_EARTH_BG.contains(&bg);
         }
         WAS_EARTH_FG.contains(&self.raw(x, y))
     }
@@ -1993,6 +2030,19 @@ impl Rng {
     }
 }
 
+fn spawn_sprite(
+    commands: &mut Commands,
+    sprite: Sprite,
+    pos: Vec2,
+    z: f32,
+    seq: &mut u32,
+) -> Entity {
+    let z = z + (*seq as f32) * Z_UNIQUE_STEP;
+    *seq += 1;
+    let place = Transform::from_translation(pos.extend(z));
+    commands.spawn((sprite, place, TerrainPiece)).id()
+}
+
 fn spawn_piece(
     commands: &mut Commands,
     piece: &L1Piece,
@@ -2000,19 +2050,23 @@ fn spawn_piece(
     z: f32,
     seq: &mut u32,
 ) -> Entity {
-    let z = z + (*seq as f32) * Z_UNIQUE_STEP;
-    *seq += 1;
-    commands
-        .spawn((
-            Sprite {
-                image: piece.image.clone(),
-                custom_size: Some(piece.size),
-                ..default()
-            },
-            Transform::from_xyz(pos.x + piece.center.x, pos.y + piece.center.y, z),
-            TerrainPiece,
-        ))
-        .id()
+    let sprite = Sprite {
+        image: piece.image.clone(),
+        custom_size: Some(piece.size),
+        ..default()
+    };
+    spawn_sprite(commands, sprite, pos + piece.center, z, seq)
+}
+
+/// One picture of a cell from a sheet of them.
+fn cut(sheet: &Handle<Image>, column: usize, row: usize) -> Sprite {
+    let corner = Vec2::new(column as f32, row as f32) * TILE;
+    Sprite {
+        image: sheet.clone(),
+        rect: Some(Rect::from_corners(corner, corner + TILE)),
+        custom_size: Some(Vec2::splat(TILE)),
+        ..default()
+    }
 }
 
 fn spawn_random(
@@ -2057,13 +2111,19 @@ fn show_edge(
     }
 }
 
+/// The blocks as they stand, and as the level began.
+struct Ground<'a> {
+    grid: &'a TerrainGrid,
+    start: &'a TerrainGrid,
+}
+
 #[allow(clippy::too_many_arguments)]
-/// Exact `DirtBlock.ShowForeground(first, second, third)` for the branches
-/// used at level start. `third` is `arg3`: false for earth/cave blocks, true
-/// for the brick/brick-big surface overlays.
+/// Exact `DirtBlock.ShowForeground(first, second, third)`. `third` is `arg3`:
+/// false for earth/cave blocks, true for the brick/brick-big surface overlays.
+/// Only edges appear later, where a neighbour is lost (`ShowTopEdge`).
 fn dirt_show_foreground(
     commands: &mut Commands,
-    grid: &TerrainGrid,
+    &Ground { grid, start }: &Ground,
     set: &ForegroundSet,
     x: usize,
     y: usize,
@@ -2080,16 +2140,31 @@ fn dirt_show_foreground(
     let local1 = grid.is_block_compatible(gt_self, ix, iy - 1);
     let local2 = grid.is_block_compatible(gt_self, ix - 1, iy);
     let local3 = grid.is_block_compatible(gt_self, ix + 1, iy);
-    let local4 = !grid.is_block_solid_terrain(ix, iy + 1);
-    let local5 = !grid.is_block_solid_terrain(ix, iy - 1);
+    let local4 = !start.is_block_solid_terrain(ix, iy + 1);
+    let local5 = !start.is_block_solid_terrain(ix, iy - 1);
     let local6 = !grid.is_block_solid_terrain(ix - 1, iy);
     let local7 = !grid.is_block_solid_terrain(ix + 1, iy);
 
+    // Before the edges, or a new edge would change it.
+    let centre = if third {
+        None
+    } else if local4 {
+        rng.pick(&set.solid_shallows)
+    } else if rng.pseudo(x, y, 92) > 0.93 {
+        rng.pick(&set.solid_deep_decorations)
+            .or_else(|| rng.pick(&set.solid_deeps))
+    } else {
+        rng.pick(&set.solid_deeps)
+    };
+
     let mut effective_gt = gt_self;
-    let (blood, z) = (&set.blood, Z_TILE_OVERLAY);
+    let (blood, z) = (
+        &set.blood,
+        if third { Z_BRICK_EDGE } else { Z_TILE_OVERLAY },
+    );
 
     if third {
-        if local4 {
+        if !grid.is_block_solid_terrain(ix, iy + 1) {
             show_edge(
                 commands,
                 (&set.top_edges, &blood.top),
@@ -2122,7 +2197,7 @@ fn dirt_show_foreground(
                 seq,
             );
         }
-        if local5 {
+        if !grid.is_block_solid_terrain(ix, iy - 1) {
             show_edge(
                 commands,
                 (&set.bottom_edges, &blood.bottom),
@@ -2143,7 +2218,7 @@ fn dirt_show_foreground(
             (&set.top_edges_open, &blood.top_open),
             Side::Top,
             cell,
-            Z_GRASS,
+            if grid.is_city { Z_CURB } else { Z_GRASS },
             rng,
             seq,
         );
@@ -2267,27 +2342,14 @@ fn dirt_show_foreground(
         );
     }
 
-    if !third {
-        let centre = if local4 {
-            rng.pick(&set.solid_shallows)
-        } else if rng.pseudo(x, y, 92) > 0.93 {
-            rng.pick(&set.solid_deep_decorations)
-                .or_else(|| rng.pick(&set.solid_deeps))
-        } else {
-            rng.pick(&set.solid_deeps)
-        };
-        if let Some(piece) = centre {
-            spawn_piece(commands, piece, cell, Z_TERRAIN, seq);
-        }
+    if let Some(piece) = centre {
+        spawn_piece(commands, piece, cell, Z_TERRAIN, seq);
     }
 }
 
-/// Mask `0xff` reaches the `useLargeWindowPieces` tail in
-/// `DirtBlock.ShowBrokenBackground`; the flag is false for all Level1a
-/// prefabs, so it falls back to `solidDecorations` / `solidShallows`.
-/// Some specialized junction/single-corner arrays are empty in the Jungle
-/// `DirtBlockBackgroundPrefabs` set, so fall back to the cardinal-only mask
-/// (`mask | 0xf0`) and then solid pieces so carved walls never leave blank holes.
+/// Some specialized junction/single-corner arrays are empty in some sets, so
+/// fall back to the cardinal-only mask (`mask | 0xf0`) and then solid pieces so
+/// carved walls never leave blank holes.
 fn pick_background_mask<'a>(
     set: &'a BackgroundSet,
     mask: u8,
@@ -2317,19 +2379,9 @@ fn pick_background_mask<'a>(
         .or_else(|| pick_solid(rng))
 }
 
-/// `DirtBlock.ShowBrokenBackground`: 8-neighbor mask against intact terrain.
-fn spawn_brick_body(
-    commands: &mut Commands,
-    grid: &TerrainGrid,
-    set: &BackgroundSet,
-    x: usize,
-    y: usize,
-    rng: &mut Rng,
-    seq: &mut u32,
-) {
-    let (ix, iy) = (x as i32, y as i32);
-    let mut mask = 0u8;
-    let probes = [
+/// The mask of [`background_piece`]: which of the 8 cells around are of the kind.
+fn surrounds(x: usize, y: usize, is_of_kind: impl Fn(i32, i32) -> bool) -> u8 {
+    const AROUND: [(i32, i32); 8] = [
         (0, 1),
         (0, -1),
         (-1, 0),
@@ -2339,61 +2391,192 @@ fn spawn_brick_body(
         (1, 1),
         (1, -1),
     ];
-    for (bit, (dx, dy)) in probes.iter().enumerate() {
-        if grid.is_block_solid_terrain(ix + dx, iy + dy) {
-            mask |= 1 << bit;
-        }
-    }
+    let bits = AROUND.iter().enumerate();
+    bits.filter(|(_, (dx, dy))| is_of_kind(x as i32 + dx, y as i32 + dy))
+        .fold(0, |mask, (bit, _)| mask | 1 << bit)
+}
+
+/// `DirtBlock.ShowBrokenBackground`.
+fn spawn_masked(
+    commands: &mut Commands,
+    set: &BackgroundSet,
+    (x, y, mask): (usize, usize, u8),
+    z: f32,
+    rng: &mut Rng,
+    seq: &mut u32,
+) {
     let cell = Vec2::new(x as f32 * TILE, y as f32 * TILE);
     if let Some(piece) = pick_background_mask(set, mask, x, y, rng) {
-        spawn_piece(commands, piece, cell, Z_TERRAIN, seq);
+        spawn_piece(commands, piece, cell, z, seq);
     }
 }
 
-/// `DirtBlock.ShowBrokenBackground()` for background blocks (`EarthBehind` /
-/// `BrickBehind`): neighbor predicate is `Map.WasBlockEarth`.
-fn spawn_backwall(
+/// `BrickBlock.ShowForeground`: the body stays as it was at the start.
+fn spawn_brick(
     commands: &mut Commands,
-    grid: &TerrainGrid,
-    set: &BackgroundSet,
-    x: usize,
-    y: usize,
+    ground: &Ground,
+    (body, edges): (&BackgroundSet, &ForegroundSet),
+    (x, y): (usize, usize),
+    rng: &mut Rng,
+    seq: &mut u32,
+) {
+    let mask = surrounds(x, y, |x, y| ground.start.is_block_solid_terrain(x, y));
+    spawn_masked(commands, body, (x, y, mask), Z_TERRAIN, rng, seq);
+    let gt = ground.grid.block_ground_type(x as i32, y as i32);
+    dirt_show_foreground(commands, ground, edges, x, y, gt, true, true, rng, seq);
+}
+
+/// The pictures of a machine on a pipe, 30 a second.
+#[derive(Component)]
+pub struct Machine;
+
+pub fn turn_machines(
+    time: Res<Time>,
+    images: Res<Assets<Image>>,
+    mut machines: Query<&mut Sprite, With<Machine>>,
+) {
+    for mut sprite in &mut machines {
+        let Some(strip) = images.get(&sprite.image) else {
+            continue;
+        };
+        let pictures = strip.width() as f32 / TILE;
+        let left = (time.elapsed_secs() * 30.0).floor() % pictures * TILE;
+        sprite.rect = Some(Rect::new(left, 0.0, left + TILE, TILE));
+    }
+}
+
+/// `PipeBlock.ShowForeground`.
+fn spawn_pipe(
+    commands: &mut Commands,
+    start: &TerrainGrid,
+    set: &PipeSet,
+    (x, y): (usize, usize),
+    rng: &mut Rng,
+    seq: &mut u32,
+) {
+    /// The bits of [`surrounds`]: two sides and the cell between them.
+    const CORNERS: [(u8, u8); 4] = [
+        (0b1001, 0x40),
+        (0b0101, 0x10),
+        (0b0110, 0x20),
+        (0b1010, 0x80),
+    ];
+    let mask = surrounds(x, y, |x, y| start.raw(x, y) == PIPE);
+    spawn_masked(commands, &set.body, (x, y, mask), Z_PIPE, rng, seq);
+    let cell = Vec2::new(x as f32, y as f32) * TILE;
+    if !start.is_solid(x as i32, y as i32 + 1) && rng.pseudo(x, y, 89) > 0.85 {
+        spawn_random(commands, &set.tops, cell, Z_ON_PIPE, rng, seq);
+    }
+    let is_corner = CORNERS
+        .iter()
+        .any(|&(sides, between)| mask & 0b1111 == sides && mask & between != 0);
+    if is_corner
+        && rng.pseudo(x, y, 83) > 0.25
+        && let Some(machine) = rng.pick(&set.machines)
+    {
+        let machine = spawn_piece(commands, machine, cell, Z_MACHINE, seq);
+        commands.entity(machine).insert(Machine);
+    }
+}
+
+/// `BridgeWithGirders.FirstFrame`, `OffsetSprite` and `BridgeUnderPiece`.
+fn spawn_bridge(
+    commands: &mut Commands,
+    &Ground { grid, start }: &Ground,
+    bridge: &BridgeSprites,
+    tint: Color,
+    (x, y): (usize, usize),
     rng: &mut Rng,
     seq: &mut u32,
 ) {
     let (ix, iy) = (x as i32, y as i32);
-    let mut mask = 0u8;
-    let probes = [
-        (0, 1),
-        (0, -1),
-        (-1, 0),
-        (1, 0),
-        (-1, 1),
-        (-1, -1),
-        (1, 1),
-        (1, -1),
-    ];
-    for (bit, (dx, dy)) in probes.iter().enumerate() {
-        if grid.was_block_earth(ix + dx, iy + dy) {
-            mask |= 1 << bit;
+    let cell = Vec2::new(x as f32, y as f32) * TILE;
+    let has_left = start.raw(ix - 1, iy) != 0;
+    let has_right = start.raw(ix + 1, iy) != 0;
+    if grid.is_support(ix, iy) {
+        let (row, column) = match (has_left, has_right) {
+            (false, _) => (3, 0),
+            (_, false) => (4, 0),
+            _ if grid.raw(ix - 1, iy) == 0 => (1, 1),
+            _ if grid.raw(ix + 1, iy) == 0 => (2, 1),
+            _ => (0, 1),
+        };
+        let column = column * (1 + x % 2 + 2 * rng.range(3) + y % 2) % 6;
+        if let Some(support) = bridge.support.get(row * 6 + column) {
+            spawn_piece(commands, support, cell, Z_TERRAIN + 4.8, seq);
+        }
+        return;
+    }
+    let row = match (has_left, has_right) {
+        (false, _) => 1,
+        (_, false) => 2,
+        _ => 0,
+    };
+    if let Some(deck) = bridge.deck.get(row * 2 + (x + 1) % 2) {
+        let sprite = Sprite {
+            image: deck.image.clone(),
+            color: tint,
+            custom_size: Some(deck.size),
+            ..default()
+        };
+        spawn_sprite(commands, sprite, cell + deck.center, Z_TERRAIN + 5.0, seq);
+    }
+    for hanging in &bridge.hanging {
+        spawn_piece(commands, hanging, cell, Z_TERRAIN + 4.9, seq);
+    }
+    // `OffsetSprite.modulateColumns` of those with a left end.
+    let railing = if bridge.left_end.is_empty() {
+        rng.range(bridge.railing.len())
+    } else {
+        x % 6
+    };
+    if let Some(railing) = bridge.railing.get(railing) {
+        spawn_piece(commands, railing, cell, Z_RAILING, seq);
+    }
+    if matches!(start.raw(ix, iy + 1), 0 | 6 | 16 | 18 | 39 | 53 | 63..=65) {
+        let is_end = |side| start.raw(side, iy) == 0 || start.block_ground_type(side, iy) != 12;
+        for (side, end) in [(ix + 1, &bridge.right_end), (ix - 1, &bridge.left_end)] {
+            for end in end.iter().filter(|_| is_end(side)) {
+                spawn_piece(commands, end, cell, Z_RAILING, seq);
+            }
         }
     }
-    let cell = Vec2::new(x as f32 * TILE, y as f32 * TILE);
-    if let Some(piece) = pick_background_mask(set, mask, x, y, rng) {
-        spawn_piece(commands, piece, cell, Z_BACKWALL, seq);
+}
+
+/// The piece of a wide window that belongs to a cell of [`WINDOWS`], among solid
+/// walls (`Map.FindLargeBlockDimensions` and `useLargeWindowPieces`).
+fn window_pieces<'a>(
+    start: &TerrainGrid,
+    set: &'a BackgroundSet,
+    (x, y): (i32, i32),
+) -> &'a [L1Piece] {
+    let is_window = |x, y| start.back_raw(x, y) == WINDOWS;
+    let reach = |dx, dy| {
+        let along = (1..).take_while(|step| is_window(x + dx * step, y + dy * step));
+        along.count() as i32
+    };
+    let (left, down) = (reach(-1, 0), reach(0, -1));
+    let (right, up) = (reach(1, 0), reach(0, 1));
+    if left + right == 0 || down + up == 0 || !is_window(x + right, y + up) {
+        &set.error_pieces
+    } else if left % 2 == 0 && down % 2 == 0 {
+        &set.solid_two_by_twos
+    } else {
+        &[]
     }
 }
 
 /// `BrickBlockBig.ShowForeground`: 2x2 corner body + brick surface overlays.
 fn spawn_big_block(
     commands: &mut Commands,
-    grid: &TerrainGrid,
+    ground: &Ground,
     art: &L1TerrainSprites,
     x: usize,
     y: usize,
     rng: &mut Rng,
     seq: &mut u32,
 ) {
+    let grid = ground.grid;
     let (ix, iy) = (x as i32, y as i32);
     // FindBigBlockFirstCollumn(18) / FindBigBlockTopRow(18) for a 2x2 cluster.
     let mut first_col = ix;
@@ -2419,7 +2602,7 @@ fn spawn_big_block(
     }
     dirt_show_foreground(
         commands,
-        grid,
+        ground,
         &art.sets.brick_surf,
         x,
         y,
@@ -2601,6 +2784,17 @@ pub fn spawn_terrain(
     let theme = level.biome_theme();
     let is_city = theme == BiomeTheme::City;
     let is_hell = theme == BiomeTheme::Hell;
+    let start = TerrainGrid {
+        width: level.width,
+        height: level.height,
+        cells: level.raw_terrain.clone(),
+        back: level.raw_back.clone(),
+        ..default()
+    };
+    let ground = Ground {
+        grid,
+        start: &start,
+    };
 
     let spawn_tile_img = |commands: &mut Commands,
                           image: &Handle<Image>,
@@ -2609,18 +2803,13 @@ pub fn spawn_terrain(
                           color: Color,
                           size: Vec2,
                           seq: &mut u32| {
-        let z = z + (*seq as f32) * Z_UNIQUE_STEP;
-        *seq += 1;
-        commands.spawn((
-            Sprite {
-                image: image.clone(),
-                color,
-                custom_size: Some(size),
-                ..default()
-            },
-            Transform::from_xyz(cell.x, cell.y, z),
-            TerrainPiece,
-        ));
+        let sprite = Sprite {
+            image: image.clone(),
+            color,
+            custom_size: Some(size),
+            ..default()
+        };
+        spawn_sprite(commands, sprite, cell, z, seq);
     };
 
     // Background walls first (behind every foreground tile).
@@ -2632,72 +2821,68 @@ pub fn spawn_terrain(
             }
             let cell = Vec2::new(x as f32 * TILE, y as f32 * TILE);
             let mut rng = Rng::for_cell(x, y, 0);
-            match back {
-                7 if is_hell => spawn_tile_img(
+            let tile = match back {
+                7 if is_hell => Some(&bt.hell_earth_back),
+                9 if is_hell => Some(&bt.hell_brick_back),
+                41 => Some(&bt.alien_earth_back),
+                _ => None,
+            };
+            if let Some(tile) = tile {
+                let size = Vec2::splat(TILE);
+                spawn_tile_img(
                     commands,
-                    &bt.hell_earth_back,
+                    tile,
                     cell,
                     Z_BACKWALL,
                     Color::WHITE,
-                    Vec2::splat(TILE),
+                    size,
                     &mut seq,
-                ),
-                9 if is_hell => spawn_tile_img(
-                    commands,
-                    &bt.hell_brick_back,
-                    cell,
-                    Z_BACKWALL,
-                    Color::WHITE,
-                    Vec2::splat(TILE),
-                    &mut seq,
-                ),
-                7 => spawn_backwall(commands, grid, &sets.earth_back, x, y, &mut rng, &mut seq),
-                9 if is_city => spawn_tile_img(
-                    commands,
-                    &bt.city_brick_back,
-                    cell,
-                    Z_BACKWALL,
-                    Color::WHITE,
-                    Vec2::splat(TILE),
-                    &mut seq,
-                ),
-                9 => spawn_backwall(commands, grid, &sets.brick_back, x, y, &mut rng, &mut seq),
-                10 | 11 | 25 | 29 | 51 | 69 => spawn_tile_img(
-                    commands,
-                    if matches!(back, 51 | 11) {
-                        &bt.city_vault
-                    } else {
-                        &bt.city_brick_back
-                    },
-                    cell,
-                    Z_BACKWALL,
-                    Color::srgb(0.88, 0.88, 0.92),
-                    Vec2::splat(TILE),
-                    &mut seq,
-                ),
-                41 => spawn_tile_img(
-                    commands,
-                    &bt.alien_earth_back,
-                    cell,
-                    Z_BACKWALL,
-                    Color::WHITE,
-                    Vec2::splat(TILE),
-                    &mut seq,
-                ),
-                49 => spawn_tile_img(
-                    commands,
-                    if is_hell {
-                        &bt.hell_brick_back
-                    } else {
-                        &bt.city_vault
-                    },
-                    cell,
-                    Z_BACKWALL,
-                    Color::srgb(0.82, 0.80, 0.82),
-                    Vec2::splat(TILE),
-                    &mut seq,
-                ),
-                _ => {}
+                );
+                continue;
+            }
+            // `RandomLowerLeftPixel`: one of 8 pictures in a row.
+            let strip = match back {
+                11 if is_city => Some(&art.city_vent),
+                25 => Some(&art.shaft),
+                49 => Some(&art.city_vent),
+                _ => None,
+            };
+            if let Some(strip) = strip {
+                let picture = cut(strip, rng.range(8), 0);
+                spawn_sprite(commands, picture, cell, Z_BACKWALL, &mut seq);
+                continue;
+            }
+            let earth = surrounds(x, y, |x, y| grid.was_block_earth(x, y));
+            const BROKEN_SEWER: u8 = BROKEN | 3;
+            const BROKEN_PIPE: u8 = BROKEN | PIPE;
+            const BROKEN_VAULT: u8 = BROKEN | VAULT;
+            const BROKEN_CITY_BRICK: u8 = BROKEN | CITY_BRICK;
+            let (set, mask) = match back {
+                7 if is_city => (&sets.city_earth_back, earth),
+                7 => (&sets.earth_back, earth),
+                9 | WINDOWS if is_city => (&sets.sewer_back, earth),
+                9 | WINDOWS => (&sets.brick_back, earth),
+                10 => (&sets.factory_back, earth),
+                11 | 69 => (&sets.sewer_back, earth),
+                51 => (&sets.vault_back, earth),
+                BROKEN_SEWER => (&sets.sewer.broken, earth),
+                BROKEN_CITY_BRICK => (&sets.city_brick.broken, earth),
+                // `rememberOriginalSurrounds`.
+                BROKEN_VAULT => {
+                    let solid = surrounds(x, y, |x, y| start.is_block_solid_terrain(x, y));
+                    (&sets.vault.broken, solid)
+                }
+                BROKEN_PIPE => {
+                    let pipes = surrounds(x, y, |x, y| start.raw(x, y) == PIPE);
+                    (&sets.pipe.broken, pipes)
+                }
+                _ => continue,
+            };
+            if back == WINDOWS && mask == 0xff {
+                let pieces = window_pieces(&start, set, (x as i32, y as i32));
+                spawn_random(commands, pieces, cell, Z_BACKWALL, &mut rng, &mut seq);
+            } else {
+                spawn_masked(commands, set, (x, y, mask), Z_BACKWALL, &mut rng, &mut seq);
             }
         }
     }
@@ -2747,20 +2932,45 @@ pub fn spawn_terrain(
                 }
                 continue;
             }
-            match raw {
-                1 if is_city => spawn_tile_img(
+            // Earth and rock with borders, and whether they have decorations.
+            let earth = match raw {
+                1 if is_hell => None,
+                1 if !is_city => Some((&sets.earth_fg, true)),
+                1 | 57 => Some((&sets.city_earth, true)),
+                21 if is_hell => None,
+                21 if !is_city => Some((&sets.cave_rock_fg, false)),
+                21 | 78 => Some((&sets.city_road, true)),
+                43 => Some((&sets.cave_earth_fg, false)),
+                _ => None,
+            };
+            if let Some((set, is_decorated)) = earth {
+                dirt_show_foreground(
                     commands,
-                    if top_open {
-                        &bt.city_earth_top
-                    } else {
-                        &bt.city_earth
-                    },
-                    cell,
-                    Z_TERRAIN,
-                    Color::WHITE,
-                    Vec2::splat(TILE),
+                    &ground,
+                    set,
+                    x,
+                    y,
+                    gt,
+                    false,
+                    is_decorated,
+                    &mut rng,
                     &mut seq,
-                ),
+                );
+                continue;
+            }
+            let brick = match raw {
+                2 if is_city => Some(&sets.city_brick),
+                3 if !is_hell => Some(&sets.sewer),
+                VAULT => Some(&sets.vault),
+                CITY_BRICK => Some(&sets.city_brick),
+                _ => None,
+            };
+            if let Some(BrickSet { body, edges, .. }) = brick {
+                let look = (body, edges);
+                spawn_brick(commands, &ground, look, (x, y), &mut rng, &mut seq);
+                continue;
+            }
+            match raw {
                 1 if is_hell => spawn_tile_img(
                     commands,
                     if top_open {
@@ -2774,18 +2984,6 @@ pub fn spawn_terrain(
                     Vec2::splat(TILE),
                     &mut seq,
                 ),
-                1 => dirt_show_foreground(
-                    commands,
-                    grid,
-                    &sets.earth_fg,
-                    x,
-                    y,
-                    gt,
-                    false,
-                    true,
-                    &mut rng,
-                    &mut seq,
-                ),
                 2 if is_hell => spawn_tile_img(
                     commands,
                     &bt.hell_brick,
@@ -2795,41 +2993,13 @@ pub fn spawn_terrain(
                     Vec2::splat(TILE),
                     &mut seq,
                 ),
-                2 if is_city => spawn_tile_img(
-                    commands,
-                    &bt.city_brick,
-                    cell,
-                    Z_TERRAIN,
-                    Color::WHITE,
-                    Vec2::splat(TILE),
-                    &mut seq,
-                ),
                 2 => {
-                    // BrickBlock.ShowForeground(false, true, false):
-                    // foregroundBrickPrefabs body + brick surface overlays.
-                    spawn_brick_body(commands, grid, &sets.brick_body, x, y, &mut rng, &mut seq);
-                    dirt_show_foreground(
-                        commands,
-                        grid,
-                        &sets.brick_surf,
-                        x,
-                        y,
-                        gt,
-                        true,
-                        true,
-                        &mut rng,
-                        &mut seq,
-                    );
+                    let look = (&sets.brick_body, &sets.brick_surf);
+                    spawn_brick(commands, &ground, look, (x, y), &mut rng, &mut seq);
                 }
-                3 | 50 => spawn_tile_img(
+                3 => spawn_tile_img(
                     commands,
-                    if is_hell {
-                        &bt.hell_bunker
-                    } else if is_city || raw == 50 {
-                        &bt.city_vault
-                    } else {
-                        &bt.city_sewer
-                    },
+                    &bt.hell_bunker,
                     cell,
                     Z_TERRAIN,
                     Color::WHITE,
@@ -2837,61 +3007,18 @@ pub fn spawn_terrain(
                     &mut seq,
                 ),
                 4 | 5 | 40 | 61 => {
-                    // BridgeWithGirders.FirstFrame + OffsetSprite: deck frame
-                    // flips by column parity and by missing neighbour blocks;
-                    // railing frame comes from one of 6 bridgepole frames;
-                    // the right end railing appears when the right block is
-                    // missing or is not another bridge (groundType 12).
-                    let (ix, iy) = (x as i32, y as i32);
-                    let left_exists = grid.raw(ix - 1, iy) != 0;
-                    let right_exists = grid.raw(ix + 1, iy) != 0;
-                    let y_idx = if !left_exists {
-                        1
-                    } else if !right_exists {
-                        2
-                    } else {
-                        0
+                    let bridge = match (raw, theme) {
+                        (61, _) | (4, BiomeTheme::City) => &art.metal_bridge,
+                        (5, BiomeTheme::Forest) => &art.forest_bridge,
+                        (5, _) | (4, BiomeTheme::Forest | BiomeTheme::Hell) => &art.plank_bridge,
+                        _ => &art.rope_bridge,
                     };
-                    let x_idx = if x % 2 == 0 { 1 } else { 0 };
-                    let deck_idx = y_idx * 2 + x_idx;
-                    let bridge_tint = match raw {
-                        61 => Color::srgb(0.74, 0.80, 0.88), // MetalBridge
+                    let tint = match raw {
                         40 => Color::srgb(0.58, 0.85, 0.52), // AlienBridge
-                        _ if is_hell => Color::srgb(0.85, 0.45, 0.35),
                         _ => Color::WHITE,
                     };
-                    if let Some(deck) = art.bridge_deck.get(deck_idx) {
-                        if bridge_tint == Color::WHITE {
-                            spawn_piece(commands, deck, cell, Z_TERRAIN + 5.0, &mut seq);
-                        } else {
-                            spawn_tile_img(
-                                commands,
-                                &deck.image,
-                                cell + deck.center,
-                                Z_TERRAIN + 5.0,
-                                bridge_tint,
-                                deck.size,
-                                &mut seq,
-                            );
-                        }
-                    }
-                    if let Some(hanging) = &art.bridge_hanging {
-                        spawn_piece(commands, hanging, cell, Z_TERRAIN + 4.9, &mut seq);
-                    }
-                    if !art.bridge_railing.is_empty() {
-                        let idx = rng.range(art.bridge_railing.len());
-                        spawn_piece(
-                            commands,
-                            &art.bridge_railing[idx],
-                            cell,
-                            Z_RAILING,
-                            &mut seq,
-                        );
-                    }
-                    let right_is_bridge = right_exists && grid.block_ground_type(ix + 1, iy) == 12;
-                    if !right_is_bridge && let Some(right_rail) = &art.bridge_railing_right {
-                        spawn_piece(commands, right_rail, cell, Z_RAILING, &mut seq);
-                    }
+                    let cell = (x, y);
+                    spawn_bridge(commands, &ground, bridge, tint, cell, &mut rng, &mut seq);
                 }
                 39 => spawn_tile_img(
                     commands,
@@ -2904,25 +3031,14 @@ pub fn spawn_terrain(
                 ),
                 6 | 63 | 64 | 65 => {
                     let piece = match grid.ladder_look(x as i32, y as i32) {
+                        _ if is_city && raw == 6 => sets.city_ladder.first(),
                         LadderLook::Rungs if art.ladders.is_empty() => None,
                         LadderLook::Rungs => Some(&art.ladders[(x * y) % art.ladders.len()]),
                         LadderLook::Ledge => sets.ladder_top_middle.first(),
                         LadderLook::End => sets.ladder_top_alone.first(),
                     };
                     if let Some(piece) = piece {
-                        if matches!(raw, 63 | 64) {
-                            spawn_tile_img(
-                                commands,
-                                &piece.image,
-                                cell + piece.center,
-                                Z_TERRAIN,
-                                Color::srgb(0.72, 0.78, 0.86),
-                                piece.size,
-                                &mut seq,
-                            );
-                        } else {
-                            spawn_piece(commands, piece, cell, Z_TERRAIN, &mut seq);
-                        }
+                        spawn_piece(commands, piece, cell, Z_TERRAIN, &mut seq);
                     }
                 }
                 8 if is_hell => spawn_tile_img(
@@ -2934,7 +3050,7 @@ pub fn spawn_terrain(
                     Vec2::splat(TILE),
                     &mut seq,
                 ),
-                8 => spawn_big_block(commands, grid, art, x, y, &mut rng, &mut seq),
+                8 => spawn_big_block(commands, &ground, art, x, y, &mut rng, &mut seq),
                 13 => {
                     // Indestructible riveted steel block (`Steel.png`, `blockPrefabSteel`).
                     spawn_tile_img(
@@ -2983,29 +3099,9 @@ pub fn spawn_terrain(
                     Vec2::splat(TILE),
                     &mut seq,
                 ),
-                21 => dirt_show_foreground(
-                    commands,
-                    grid,
-                    &sets.cave_rock_fg,
-                    x,
-                    y,
-                    gt,
-                    false,
-                    false,
-                    &mut rng,
-                    &mut seq,
-                ),
                 // [`eggs::spawn_eggs`].
                 26 | 42 => {}
-                28 => spawn_tile_img(
-                    commands,
-                    &bt.city_sewer,
-                    cell,
-                    Z_TERRAIN,
-                    Color::srgb(0.88, 0.90, 0.94),
-                    Vec2::splat(TILE),
-                    &mut seq,
-                ),
+                PIPE => spawn_pipe(commands, &start, &sets.pipe, (x, y), &mut rng, &mut seq),
                 34 | 53 => spawn_tile_img(
                     commands,
                     if is_hell {
@@ -3030,18 +3126,6 @@ pub fn spawn_terrain(
                         Color::WHITE
                     },
                     Vec2::splat(TILE),
-                    &mut seq,
-                ),
-                43 => dirt_show_foreground(
-                    commands,
-                    grid,
-                    &sets.cave_earth_fg,
-                    x,
-                    y,
-                    gt,
-                    false,
-                    false,
-                    &mut rng,
                     &mut seq,
                 ),
                 44..=47 => spawn_tile_img(
@@ -3079,46 +3163,16 @@ pub fn spawn_terrain(
                     Vec2::splat(TILE),
                     &mut seq,
                 ),
-                57 => spawn_tile_img(
-                    commands,
-                    if top_open {
-                        &bt.city_earth_top
-                    } else {
-                        &bt.city_earth
-                    },
-                    cell,
-                    Z_TERRAIN,
-                    Color::WHITE,
-                    Vec2::splat(TILE),
-                    &mut seq,
-                ),
-                59 => spawn_tile_img(
-                    commands,
-                    &bt.city_brick,
-                    cell,
-                    Z_TERRAIN,
-                    Color::WHITE,
-                    Vec2::splat(TILE),
-                    &mut seq,
-                ),
-                78 => spawn_tile_img(
-                    commands,
-                    &bt.city_road,
-                    cell,
-                    Z_TERRAIN,
-                    Color::WHITE,
-                    Vec2::splat(TILE),
-                    &mut seq,
-                ),
-                83 => spawn_tile_img(
-                    commands,
-                    &bt.city_earth_top,
-                    cell,
-                    Z_TERRAIN,
-                    Color::srgb(0.92, 0.84, 0.65),
-                    Vec2::splat(TILE),
-                    &mut seq,
-                ),
+                83 => {
+                    // `Map.PlaceGround`: the top of a heap, and whole ones.
+                    let is_sand = |x, y| start.raw(x, y) == 83;
+                    let is_open = |x, y| is_sand(x, y) || start.raw(x, y) == 0;
+                    let (ix, iy) = (x as i32, y as i32);
+                    let is_top =
+                        start.raw(ix, iy + 1) == 0 && is_open(ix - 1, iy) && is_open(ix + 1, iy);
+                    let bags = cut(&art.sandbag, is_top as usize, x % 2);
+                    spawn_sprite(commands, bags, cell, Z_TERRAIN, &mut seq);
+                }
                 _ => {}
             }
         }
@@ -3163,61 +3217,6 @@ pub fn spawn_terrain(
             final_z,
         ));
         commands.entity(ent).insert(Looks::of(piece));
-    }
-}
-
-impl crate::assets::terrain_sets::BackgroundSet {
-    #[cfg(test)]
-    pub fn test_empty() -> Self {
-        // Only used to exercise the generated mask lookup in unit tests.
-        Self {
-            error_pieces: vec![],
-            solid_deeps: vec![],
-            solid_shallows: vec![],
-            solid_decorations: vec![],
-            top_edges: vec![],
-            bottom_edges: vec![],
-            left_edges: vec![],
-            right_edges: vec![],
-            top_left_corner: vec![],
-            top_right_corner: vec![],
-            bottom_left_corner: vec![],
-            bottom_right_corner: vec![],
-            top_left_inner_corner: vec![],
-            top_right_inner_corner: vec![],
-            bottom_left_inner_corner: vec![],
-            bottom_right_inner_corner: vec![],
-            top_bottom_edges: vec![],
-            left_right_edges: vec![],
-            top_bottom_left_edges: vec![],
-            top_bottom_right_edges: vec![],
-            top_left_right_edges: vec![],
-            bottom_left_right_edges: vec![],
-            all_alone_edges: vec![],
-            top_left_corner_single: vec![],
-            top_right_corner_single: vec![],
-            bottom_left_corner_single: vec![],
-            bottom_right_corner_single: vec![],
-            t_junction_top: vec![],
-            t_junction_left: vec![],
-            t_junction_right: vec![],
-            t_junction_bottom: vec![],
-            t_junction_solid_top: vec![],
-            t_junction_solid_bottom: vec![],
-            t_junction_solid_left: vec![],
-            t_junction_solid_right: vec![],
-            l_intersection_left_top_left: vec![],
-            l_intersection_left_bottom_left: vec![],
-            l_intersection_top_top_left: vec![],
-            l_intersection_top_top_right: vec![],
-            l_intersection_bottom_bottom_left: vec![],
-            l_intersection_bottom_bottom_right: vec![],
-            l_intersection_right_top_right: vec![],
-            l_intersection_right_bottom_right: vec![],
-            four_way_junction: vec![],
-            solid_two_by_twos: vec![],
-            solid_one_by_twos: vec![],
-        }
     }
 }
 
@@ -3366,6 +3365,19 @@ mod tests {
         assert_eq!(grid.block_ground_type(3, 1), 16); // ladder
         assert!(!grid.is_block_solid_terrain(3, 1));
         assert_eq!(grid.block_ground_type(4, 0), 2); // CaveEarth prefab stores 2
+        let stored = [
+            (3, 7),
+            (VAULT, 7),
+            (CITY_BRICK, 7),
+            (21, 42),
+            (78, 42),
+            (57, 0),
+            (83, 12),
+        ];
+        for (raw, gt) in stored {
+            grid.cells[0][0] = raw;
+            assert_eq!(grid.block_ground_type(0, 0), gt, "block {raw}");
+        }
     }
 
     #[test]
@@ -3400,7 +3412,7 @@ mod tests {
     #[test]
     fn background_mask_table_covers_known_patterns() {
         // All 256 masks map to sensible fields in the generated table.
-        let bg = crate::assets::terrain_sets::BackgroundSet::test_empty();
+        let bg = crate::assets::terrain_sets::BackgroundSet::default();
         assert!(background_piece(&bg, 0x00).is_empty());
         assert!(background_piece(&bg, 0xff).is_empty());
     }
@@ -3490,43 +3502,250 @@ mod tests {
         assert!(grid.wall_touching(Vec2::new(35.0, 12.0), Vec2::new(5.0, 9.5), 1));
         assert!(!grid.wall_touching(Vec2::new(35.0, 12.0), Vec2::new(5.0, 9.5), -1));
     }
+    /// The pictures of a level: their places, depths, and files.
+    struct Drawing {
+        art: L1TerrainSprites,
+        pieces: Vec<(Vec3, Handle<Image>)>,
+    }
+
+    impl Drawing {
+        fn of(grid: &TerrainGrid, level: &LevelData) -> Self {
+            let mut images = Assets::<Image>::default();
+            let art = L1TerrainSprites::load(&crate::assets::local_assets_dir(), &mut images);
+            let mut world = World::new();
+            let mut queue = bevy::ecs::world::CommandQueue::default();
+            spawn_terrain(&mut Commands::new(&mut queue, &world), &art, grid, level);
+            queue.apply(&mut world);
+            let mut pieces = world.query_filtered::<(&Sprite, &Transform), With<TerrainPiece>>();
+            let pieces = pieces
+                .iter(&world)
+                .map(|(sprite, tf)| (tf.translation, sprite.image.clone()))
+                .collect();
+            Self { art, pieces }
+        }
+
+        /// What is drawn in a cell from a depth up to the next layer.
+        fn at(&self, (x, y): (usize, usize), depth: f32) -> Vec<&Handle<Image>> {
+            let cell = Vec2::new(x as f32, y as f32) * TILE;
+            let is_here = |at: &Vec3| {
+                (at.truncate() - cell).abs().max_element() < TILE * 0.5
+                    && (depth..depth + 2.0).contains(&at.z)
+            };
+            let here = self.pieces.iter().filter(|(at, _)| is_here(at));
+            here.map(|(_, image)| image).collect()
+        }
+    }
+
+    fn level_of(name: &str) -> LevelData {
+        let path = crate::assets::local_assets_dir().join(format!("levels/{name}.full"));
+        crate::level::parse_level(&std::fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    fn cells(grid: &TerrainGrid) -> impl Iterator<Item = (usize, usize)> + use<> {
+        let (width, height) = (grid.width, grid.height);
+        (0..height).flat_map(move |y| (0..width).map(move |x| (x, y)))
+    }
+
+    fn masks(set: &BackgroundSet) -> impl Iterator<Item = &L1Piece> {
+        let edges = (0..=u8::MAX).flat_map(|mask| background_piece(set, mask));
+        edges
+            .chain(&set.solid_shallows)
+            .chain(&set.solid_deeps)
+            .chain(&set.solid_decorations)
+    }
+
     #[test]
-    fn real_level1a_sprites_have_unique_z_for_stable_draw_order() {
-        let path = crate::assets::local_assets_dir().join("levels/level1a.full");
-        let Ok(text) = std::fs::read_to_string(&path) else {
-            return; // assets/local is a gitignored local cache
-        };
-        let level = crate::level::parse_level(&text).expect("level1a parses");
+    fn every_piece_has_its_own_z_for_a_stable_draw_order() {
+        for name in ["level1a", "level_city1"] {
+            let level = level_of(name);
+            let drawing = Drawing::of(&TerrainGrid::from_level(&level), &level);
+            let total = drawing.pieces.len();
+            assert!(total > 500, "{name} has many pieces ({total})");
+            let zs: HashSet<u32> = drawing
+                .pieces
+                .iter()
+                .map(|(at, _)| at.z.to_bits())
+                .collect();
+            assert_eq!(zs.len(), total, "{name}: the draw order flips");
+        }
+    }
+
+    #[test]
+    fn the_city_is_built_of_its_own_pieces() {
+        let level = level_of("level_city1");
         let grid = TerrainGrid::from_level(&level);
-        let mut images = Assets::<Image>::default();
-        let art = L1TerrainSprites::load(&crate::assets::local_assets_dir(), &mut images);
+        let drawing = Drawing::of(&grid, &level);
+        let sets = &drawing.art.sets;
+        let mut seen = std::collections::BTreeSet::new();
+        for (x, y) in cells(&grid) {
+            let raw = grid.cells[y][x];
+            let solid = |set: &ForegroundSet| -> Vec<Handle<Image>> {
+                let deep = set.solid_deeps.iter().chain(&set.solid_deep_decorations);
+                let all = deep.chain(&set.solid_shallows);
+                all.map(|piece| piece.image.clone()).collect()
+            };
+            let masked = |set| masks(set).map(|piece| piece.image.clone()).collect();
+            let (known, depth): (Vec<_>, f32) = match raw {
+                1 => (solid(&sets.city_earth), Z_TERRAIN),
+                78 => (solid(&sets.city_road), Z_TERRAIN),
+                2 | CITY_BRICK => (masked(&sets.city_brick.body), Z_TERRAIN),
+                3 => (masked(&sets.sewer.body), Z_TERRAIN),
+                VAULT => (masked(&sets.vault.body), Z_TERRAIN),
+                PIPE => (masked(&sets.pipe.body), Z_PIPE),
+                _ => continue,
+            };
+            let drawn = drawing.at((x, y), depth);
+            assert!(
+                drawn.iter().any(|image| known.contains(image)),
+                "block {raw} at {x}, {y}"
+            );
+            seen.insert(raw);
+        }
+        assert!(seen.into_iter().eq([1, 2, 3, PIPE, VAULT, CITY_BRICK, 78]));
+    }
 
-        let mut app = App::new();
-        app.insert_resource(images);
-        app.add_systems(Startup, move |mut commands: Commands| {
-            spawn_terrain(&mut commands, &art, &grid, &level);
-        });
-        app.update();
+    #[test]
+    fn every_block_of_the_campaign_is_drawn() {
+        let mut missing = std::collections::BTreeMap::new();
+        for (index, mission) in crate::level::CAMPAIGN_MISSIONS.iter().enumerate() {
+            let level = crate::level::load_mission_level(&crate::assets::local_assets_dir(), index);
+            let grid = TerrainGrid::from_level(&level);
+            let drawing = Drawing::of(&grid, &level);
+            let drawn: HashSet<(i32, i32)> = drawing
+                .pieces
+                .iter()
+                .filter(|(at, _)| at.z > Z_BRICK_EDGE - 1.0)
+                .map(|(at, _)| (cell_at(at.x), cell_at(at.y)))
+                .collect();
+            for (x, y) in cells(&grid) {
+                let raw = grid.cells[y][x];
+                // The eggs, the roofs, and the wide crates are objects of their
+                // own. The mouths of the aliens (15) are not ported.
+                let is_object = matches!(raw, 0 | 15 | 26 | 42)
+                    || is_roof(raw)
+                    || grid.crate_at(x, y).is_some();
+                if !is_object && !drawn.contains(&(x as i32, y as i32)) {
+                    missing.entry((raw, mission.id)).or_insert((x, y));
+                }
+            }
+        }
+        assert!(missing.is_empty(), "not drawn: {missing:?}");
+    }
 
-        let world = app.world_mut();
-        let mut query = world.query::<(&Sprite, &Transform)>();
-        let mut zs: Vec<u32> = query
-            .iter(world)
-            .map(|(_, tf)| tf.translation.z.to_bits())
-            .collect();
-        assert!(
-            zs.len() > 500,
-            "terrain spawned many sprites ({})",
-            zs.len()
-        );
-        let total = zs.len();
-        zs.sort_unstable();
-        zs.dedup();
+    /// `ShowTopEdge` and the like: a lost neighbour gives a block a new edge, and
+    /// nothing else of it changes.
+    #[test]
+    fn a_lost_neighbour_only_adds_an_edge() {
+        for (name, block, depth) in [
+            ("level1a", 1, Z_TERRAIN),
+            ("level1a", 2, Z_TERRAIN),
+            ("level_city1", 1, Z_TERRAIN),
+            ("level_city1", CITY_BRICK, Z_TERRAIN),
+        ] {
+            let level = level_of(name);
+            let mut grid = TerrainGrid::from_level(&level);
+            let is_deep = |&(x, y): &(usize, usize)| {
+                (y - 1..=y + 1).all(|y| grid.cells[y][x] == block) && level.raw_back[y][x] == 0
+            };
+            let mut cells =
+                (1..grid.height - 1).flat_map(|y| (1..grid.width - 1).map(move |x| (x, y)));
+            let (x, y) = cells.find(is_deep).unwrap();
+            let before = Drawing::of(&grid, &level);
+            grid.cells[y + 1][x] = 0;
+            let after = Drawing::of(&grid, &level);
+            assert_eq!(
+                before.at((x, y), depth),
+                after.at((x, y), depth),
+                "{name}, {block}"
+            );
+            let grass = |drawing: &Drawing| drawing.at((x, y), Z_GRASS - 0.5).len();
+            assert_eq!(
+                grass(&before),
+                grass(&after),
+                "{name}, {block}: no new grass"
+            );
+        }
+    }
+
+    #[test]
+    fn the_lower_rows_of_a_bridge_only_hold_it() {
+        let grid = campaign_level("level_city1");
+        for (first, last) in [(186, 190), (197, 201), (212, 217)] {
+            for x in first..=last {
+                assert!(grid.is_solid(x, 14), "the deck at {x}");
+                for y in [12, 13] {
+                    assert!(!grid.is_solid(x, y), "the support at {x}, {y}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_block_of_the_city_leaves_its_own_remains() {
+        let left = |raw| {
+            let mut grid = campaign_level("level_city1");
+            let mut health = TerrainHealth::from_grid(&grid);
+            let (x, y) = cells(&grid)
+                .find(|&(x, y)| grid.cells[y][x] == raw && grid.back[y][x] == 0)
+                .unwrap();
+            damage_terrain_cell(&mut grid, &mut health, x, y, 99);
+            assert_eq!(grid.cells[y][x], 0, "block {raw} is broken");
+            grid.back[y][x]
+        };
+        assert_eq!(left(1), 7);
+        assert_eq!(left(78), 7);
+        assert_eq!(left(2), BROKEN | CITY_BRICK);
+        assert_eq!(left(CITY_BRICK), BROKEN | CITY_BRICK);
+        assert_eq!(left(3), BROKEN | 3);
+        assert_eq!(left(VAULT), BROKEN | VAULT);
+        assert_eq!(left(PIPE), BROKEN | PIPE);
+        assert_eq!(left(61), 0);
+    }
+
+    #[test]
+    fn a_window_of_four_cells_is_one_picture() {
+        let level = level_of("level_suicide");
+        let drawing = Drawing::of(&TerrainGrid::from_level(&level), &level);
+        let windows = &drawing.art.sets.brick_back.solid_two_by_twos;
+        let pieces = drawing.pieces.iter();
+        let places = pieces
+            .filter(|(_, image)| windows.iter().any(|window| window.image == *image))
+            .map(|(at, _)| (at.truncate() / TILE * 10.0).round() / 10.0);
         assert_eq!(
-            zs.len(),
-            total,
-            "every terrain sprite must have a unique z so draw order never flips"
+            places.collect::<Vec<_>>(),
+            [Vec2::new(39.5, 13.5), Vec2::new(43.5, 16.5)]
         );
+    }
+
+    #[test]
+    fn a_machine_on_a_pipe_turns() {
+        let mut app = App::new();
+        app.init_resource::<Time>();
+        let mut images = Assets::<Image>::default();
+        let size = bevy::render::render_resource::Extent3d {
+            width: 64,
+            height: 16,
+            depth_or_array_layers: 1,
+        };
+        let image = images.add(Image::new_uninit(
+            size,
+            bevy::render::render_resource::TextureDimension::D2,
+            bevy::render::render_resource::TextureFormat::Rgba8Unorm,
+            default(),
+        ));
+        app.insert_resource(images);
+        app.add_systems(Update, turn_machines);
+        let sprite = Sprite { image, ..default() };
+        let machine = app.world_mut().spawn((sprite, Machine)).id();
+        let mut lefts = Vec::new();
+        for _ in 0..5 {
+            app.update();
+            let sprite = app.world().get::<Sprite>(machine).unwrap();
+            lefts.push(sprite.rect.unwrap().min.x);
+            let step = std::time::Duration::from_secs_f32(1.0 / 30.0 + 1e-4);
+            app.world_mut().resource_mut::<Time>().advance_by(step);
+        }
+        assert_eq!(lefts, [0.0, 16.0, 32.0, 48.0, 0.0]);
     }
 
     #[test]
@@ -3588,8 +3807,11 @@ mod tests {
         grid.cells[2][6] = 4; // Bridge
         grid.cells[3][1] = 18; // Wood
         grid.cells[3][2] = 16; // Barrel
-        grid.cells[3][4] = 1; // Earth with pre-existing brick backwall (9)
+        // `Map.PlaceGround` puts earth before the wall behind it, and bricks not.
+        grid.cells[3][4] = 1;
         grid.back[3][4] = 9;
+        grid.cells[3][5] = 2;
+        grid.back[3][5] = 7;
 
         let mut hp = TerrainHealth::from_grid(&grid);
 
@@ -3614,11 +3836,8 @@ mod tests {
             9,
             "BrickBlockBig leaves dark brick back"
         );
-        assert_eq!(
-            grid.back_raw(4, 3),
-            9,
-            "pre-existing background wall is preserved"
-        );
+        assert_eq!(grid.back_raw(4, 3), 7, "the remains of earth hide a wall");
+        assert_eq!(grid.back_raw(5, 3), 7, "those of a brick do not");
         assert_eq!(grid.back_raw(6, 2), 0, "Bridge leaves empty sky");
         assert_eq!(grid.back_raw(1, 3), 0, "Wood leaves empty sky");
         assert_eq!(grid.back_raw(2, 3), 0, "Barrel leaves empty sky");

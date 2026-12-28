@@ -145,8 +145,6 @@ pub const BIG_FG_SOLIDDECORATIONS: &[PieceDef] = &[];
 
 pub const BIG_FG_SOLIDDEEPS: &[PieceDef] = &[];
 
-pub const BIG_FG_SOLIDONEBYTWOS: &[PieceDef] = &[];
-
 pub const BIG_FG_SOLIDSHALLOWS: &[PieceDef] = &[];
 
 pub const BIG_FG_SOLIDTWOBYTWOS: &[PieceDef] = &[];
@@ -516,8 +514,6 @@ pub const BRICK_BEHIND_BG_SOLIDDEEPS: &[PieceDef] = &[
         parallax_y: 0.0,
     },
 ];
-
-pub const BRICK_BEHIND_BG_SOLIDONEBYTWOS: &[PieceDef] = &[];
 
 pub const BRICK_BEHIND_BG_SOLIDSHALLOWS: &[PieceDef] = &[
     PieceDef {
@@ -1205,8 +1201,6 @@ pub const BRICK_FG_SOLIDDEEPS: &[PieceDef] = &[
         parallax_y: 0.0,
     },
 ];
-
-pub const BRICK_FG_SOLIDONEBYTWOS: &[PieceDef] = &[];
 
 pub const BRICK_FG_SOLIDSHALLOWS: &[PieceDef] = &[
     PieceDef {
@@ -3280,7 +3274,566 @@ pub const CAVE_ROCK_TOPEDGES_BLOOD: &[PieceDef] = &[
     },
 ];
 
+pub const CITY_BG_ALLALONEEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_bg_allaloneedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BG_BOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_bg_bottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_bg_bottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_bg_bottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BG_BOTTOMLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_bg_bottomleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_bg_bottomleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BG_BOTTOMLEFTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const CITY_BG_BOTTOMLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_bg_bottomleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BG_BOTTOMLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_bg_bottomleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BG_BOTTOMRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_bg_bottomrightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_bg_bottomrightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BG_BOTTOMRIGHTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const CITY_BG_BOTTOMRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_bg_bottomrightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BG_ERRORPIECES: &[PieceDef] = &[];
+
+pub const CITY_BG_FOURWAYJUNCTION: &[PieceDef] = &[];
+
+pub const CITY_BG_LEFTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_bg_leftedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_bg_leftedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_bg_leftedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BG_LEFTRIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_bg_leftrightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_bg_leftrightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_bg_leftrightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BG_LINTERSECTIONBOTTOM_BOTTOMLEFT: &[PieceDef] = &[];
+
+pub const CITY_BG_LINTERSECTIONBOTTOM_BOTTOMRIGHT: &[PieceDef] = &[];
+
+pub const CITY_BG_LINTERSECTIONLEFT_BOTTOMLEFT: &[PieceDef] = &[];
+
+pub const CITY_BG_LINTERSECTIONLEFT_TOPLEFT: &[PieceDef] = &[];
+
+pub const CITY_BG_LINTERSECTIONRIGHT_BOTTOMRIGHT: &[PieceDef] = &[];
+
+pub const CITY_BG_LINTERSECTIONRIGHT_TOPRIGHT: &[PieceDef] = &[];
+
+pub const CITY_BG_LINTERSECTIONTOP_TOPLEFT: &[PieceDef] = &[];
+
+pub const CITY_BG_LINTERSECTIONTOP_TOPRIGHT: &[PieceDef] = &[];
+
+pub const CITY_BG_RIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_bg_rightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_bg_rightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_bg_rightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BG_SOLIDDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_bg_soliddecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_bg_soliddecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_bg_soliddecorations_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_bg_soliddecorations_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BG_SOLIDDEEPS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_bg_soliddeeps_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_bg_soliddeeps_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_bg_soliddeeps_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_bg_soliddeeps_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BG_SOLIDSHALLOWS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_bg_solidshallows_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_bg_solidshallows_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_bg_solidshallows_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_bg_solidshallows_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BG_SOLIDTWOBYTWOS: &[PieceDef] = &[];
+
+pub const CITY_BG_TJUNCTIONBOTTOM: &[PieceDef] = &[];
+
+pub const CITY_BG_TJUNCTIONLEFT: &[PieceDef] = &[];
+
+pub const CITY_BG_TJUNCTIONRIGHT: &[PieceDef] = &[];
+
+pub const CITY_BG_TJUNCTIONSOLIDBOTTOM: &[PieceDef] = &[];
+
+pub const CITY_BG_TJUNCTIONSOLIDLEFT: &[PieceDef] = &[];
+
+pub const CITY_BG_TJUNCTIONSOLIDRIGHT: &[PieceDef] = &[];
+
+pub const CITY_BG_TJUNCTIONSOLIDTOP: &[PieceDef] = &[];
+
+pub const CITY_BG_TJUNCTIONTOP: &[PieceDef] = &[];
+
+pub const CITY_BG_TOPBOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_bg_topbottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_bg_topbottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_bg_topbottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BG_TOPBOTTOMLEFTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_bg_topbottomleftedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BG_TOPBOTTOMRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_bg_topbottomrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BG_TOPEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_bg_topedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_bg_topedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_bg_topedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BG_TOPLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_bg_topleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_bg_topleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BG_TOPLEFTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const CITY_BG_TOPLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_bg_topleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BG_TOPLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_bg_topleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BG_TOPRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_bg_toprightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_bg_toprightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BG_TOPRIGHTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const CITY_BG_TOPRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_bg_toprightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BOTTOMDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_bottomdecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -17.474,
+        width: 16.043,
+        height: 13.881,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_bottomdecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -17.492,
+        width: 16.043,
+        height: 13.917,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
 pub const CITY_BOTTOMDECORATIONS_BLOOD: &[PieceDef] = &[];
+
+pub const CITY_BOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_bottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -9.374,
+        width: 16.043,
+        height: 6.541,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_bottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -9.436,
+        width: 16.043,
+        height: 6.624,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
 
 pub const CITY_BOTTOMEDGES_BLOOD: &[PieceDef] = &[
     PieceDef {
@@ -3298,6 +3851,1686 @@ pub const CITY_BOTTOMEDGES_BLOOD: &[PieceDef] = &[
         offset_y: -9.436,
         width: 16.043,
         height: 6.624,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_BROKEN_ALLALONEEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_broken_allaloneedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_BROKEN_BOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_bottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_bottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_bottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_BROKEN_BOTTOMLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_bottomleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_bottomleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_BROKEN_BOTTOMLEFTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const CITY_BRICK_BROKEN_BOTTOMLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_broken_bottomleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_BROKEN_BOTTOMLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_broken_bottomleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_BROKEN_BOTTOMRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_bottomrightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_bottomrightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_BROKEN_BOTTOMRIGHTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const CITY_BRICK_BROKEN_BOTTOMRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_broken_bottomrightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_BROKEN_ERRORPIECES: &[PieceDef] = &[];
+
+pub const CITY_BRICK_BROKEN_FOURWAYJUNCTION: &[PieceDef] = &[];
+
+pub const CITY_BRICK_BROKEN_LEFTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_leftedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_leftedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_leftedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_BROKEN_LEFTRIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_leftrightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_leftrightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_leftrightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_BROKEN_LINTERSECTIONBOTTOM_BOTTOMLEFT: &[PieceDef] = &[];
+
+pub const CITY_BRICK_BROKEN_LINTERSECTIONBOTTOM_BOTTOMRIGHT: &[PieceDef] = &[];
+
+pub const CITY_BRICK_BROKEN_LINTERSECTIONLEFT_BOTTOMLEFT: &[PieceDef] = &[];
+
+pub const CITY_BRICK_BROKEN_LINTERSECTIONLEFT_TOPLEFT: &[PieceDef] = &[];
+
+pub const CITY_BRICK_BROKEN_LINTERSECTIONRIGHT_BOTTOMRIGHT: &[PieceDef] = &[];
+
+pub const CITY_BRICK_BROKEN_LINTERSECTIONRIGHT_TOPRIGHT: &[PieceDef] = &[];
+
+pub const CITY_BRICK_BROKEN_LINTERSECTIONTOP_TOPLEFT: &[PieceDef] = &[];
+
+pub const CITY_BRICK_BROKEN_LINTERSECTIONTOP_TOPRIGHT: &[PieceDef] = &[];
+
+pub const CITY_BRICK_BROKEN_RIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_rightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_rightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_rightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_BROKEN_SOLIDDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_soliddecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_soliddecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_soliddecorations_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_soliddecorations_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_BROKEN_SOLIDDEEPS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_soliddeeps_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_soliddeeps_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_soliddeeps_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_soliddeeps_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_BROKEN_SOLIDSHALLOWS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_solidshallows_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_solidshallows_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_solidshallows_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_solidshallows_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_BROKEN_SOLIDTWOBYTWOS: &[PieceDef] = &[];
+
+pub const CITY_BRICK_BROKEN_TJUNCTIONBOTTOM: &[PieceDef] = &[];
+
+pub const CITY_BRICK_BROKEN_TJUNCTIONLEFT: &[PieceDef] = &[];
+
+pub const CITY_BRICK_BROKEN_TJUNCTIONRIGHT: &[PieceDef] = &[];
+
+pub const CITY_BRICK_BROKEN_TJUNCTIONSOLIDBOTTOM: &[PieceDef] = &[];
+
+pub const CITY_BRICK_BROKEN_TJUNCTIONSOLIDLEFT: &[PieceDef] = &[];
+
+pub const CITY_BRICK_BROKEN_TJUNCTIONSOLIDRIGHT: &[PieceDef] = &[];
+
+pub const CITY_BRICK_BROKEN_TJUNCTIONSOLIDTOP: &[PieceDef] = &[];
+
+pub const CITY_BRICK_BROKEN_TJUNCTIONTOP: &[PieceDef] = &[];
+
+pub const CITY_BRICK_BROKEN_TOPBOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_topbottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_topbottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_topbottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_BROKEN_TOPBOTTOMLEFTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_broken_topbottomleftedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_BROKEN_TOPBOTTOMRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_broken_topbottomrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_BROKEN_TOPEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_topedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_topedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_topedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_BROKEN_TOPLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_topleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_topleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_BROKEN_TOPLEFTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const CITY_BRICK_BROKEN_TOPLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_broken_topleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_BROKEN_TOPLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_broken_topleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_BROKEN_TOPRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_toprightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_broken_toprightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_BROKEN_TOPRIGHTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const CITY_BRICK_BROKEN_TOPRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_broken_toprightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_FG_ALLALONEEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_fg_allaloneedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_FG_BOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_bottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_bottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_bottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_FG_BOTTOMLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_bottomleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_bottomleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_FG_BOTTOMLEFTCORNERSINGLE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_fg_bottomleftcornersingle_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_FG_BOTTOMLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_fg_bottomleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_FG_BOTTOMLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_fg_bottomleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_FG_BOTTOMRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_bottomrightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_bottomrightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_FG_BOTTOMRIGHTCORNERSINGLE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_fg_bottomrightcornersingle_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_FG_BOTTOMRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_fg_bottomrightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_FG_ERRORPIECES: &[PieceDef] = &[];
+
+pub const CITY_BRICK_FG_FOURWAYJUNCTION: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_fg_fourwayjunction_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_FG_LEFTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_leftedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_leftedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_leftedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_FG_LEFTRIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_leftrightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_leftrightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_leftrightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_FG_LINTERSECTIONBOTTOM_BOTTOMLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_fg_lintersectionbottom_bottomleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_FG_LINTERSECTIONBOTTOM_BOTTOMRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_fg_lintersectionbottom_bottomright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_FG_LINTERSECTIONLEFT_BOTTOMLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_fg_lintersectionleft_bottomleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_FG_LINTERSECTIONLEFT_TOPLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_fg_lintersectionleft_topleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_FG_LINTERSECTIONRIGHT_BOTTOMRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_fg_lintersectionright_bottomright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_FG_LINTERSECTIONRIGHT_TOPRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_fg_lintersectionright_topright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_FG_LINTERSECTIONTOP_TOPLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_fg_lintersectiontop_topleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_FG_LINTERSECTIONTOP_TOPRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_fg_lintersectiontop_topright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_FG_RIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_rightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_rightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_rightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_FG_SOLIDDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_soliddecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_soliddecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_soliddecorations_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_soliddecorations_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_FG_SOLIDDEEPS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_soliddeeps_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_soliddeeps_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_soliddeeps_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_soliddeeps_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_FG_SOLIDSHALLOWS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_solidshallows_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_solidshallows_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_solidshallows_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_solidshallows_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_FG_SOLIDTWOBYTWOS: &[PieceDef] = &[];
+
+pub const CITY_BRICK_FG_TJUNCTIONBOTTOM: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_fg_tjunctionbottom_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_FG_TJUNCTIONLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_fg_tjunctionleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_FG_TJUNCTIONRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_fg_tjunctionright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_FG_TJUNCTIONSOLIDBOTTOM: &[PieceDef] = &[];
+
+pub const CITY_BRICK_FG_TJUNCTIONSOLIDLEFT: &[PieceDef] = &[];
+
+pub const CITY_BRICK_FG_TJUNCTIONSOLIDRIGHT: &[PieceDef] = &[];
+
+pub const CITY_BRICK_FG_TJUNCTIONSOLIDTOP: &[PieceDef] = &[];
+
+pub const CITY_BRICK_FG_TJUNCTIONTOP: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_fg_tjunctiontop_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_FG_TOPBOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_topbottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_topbottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_topbottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_FG_TOPBOTTOMLEFTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_fg_topbottomleftedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_FG_TOPBOTTOMRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_fg_topbottomrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_FG_TOPEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_topedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_topedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_topedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_FG_TOPLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_topleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_topleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_FG_TOPLEFTCORNERSINGLE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_fg_topleftcornersingle_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_FG_TOPLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_fg_topleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_FG_TOPLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_fg_topleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_FG_TOPRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_toprightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_fg_toprightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_FG_TOPRIGHTCORNERSINGLE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_fg_toprightcornersingle_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_FG_TOPRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_fg_toprightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_SURF_BOTTOMDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_bottomdecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -17.474,
+        width: 16.043,
+        height: 13.881,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_bottomdecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -17.492,
+        width: 16.043,
+        height: 13.917,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_SURF_BOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_bottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -9.374,
+        width: 16.043,
+        height: 6.541,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_bottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -9.436,
+        width: 16.043,
+        height: 6.624,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_SURF_LEFTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_leftedges_0.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.539,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_leftedges_1.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.524,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_leftedges_2.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.512,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_leftedges_3.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 9.285,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_SURF_LEFTEDGESOPEN: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_leftedgesopen_0.rgba",
+        offset_x: -10.279,
+        offset_y: -8.022,
+        width: 7.095,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_leftedgesopen_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 3.358,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_SURF_RIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_rightedges_0.rgba",
+        offset_x: -0.195,
+        offset_y: -8.022,
+        width: 9.285,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_rightedges_1.rgba",
+        offset_x: 0.579,
+        offset_y: -8.022,
+        width: 8.512,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_rightedges_2.rgba",
+        offset_x: 0.567,
+        offset_y: -8.022,
+        width: 8.524,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_rightedges_3.rgba",
+        offset_x: 0.551,
+        offset_y: -8.022,
+        width: 8.539,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_SURF_RIGHTEDGESOPEN: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_rightedgesopen_0.rgba",
+        offset_x: 3.184,
+        offset_y: -8.022,
+        width: 7.095,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_rightedgesopen_1.rgba",
+        offset_x: 4.664,
+        offset_y: -8.022,
+        width: 3.358,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_SURF_SOLIDDEEPDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_soliddeepdecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_soliddeepdecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_soliddeepdecorations_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_soliddeepdecorations_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_SURF_SOLIDDEEPS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_soliddeeps_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_soliddeeps_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_soliddeeps_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_soliddeeps_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_soliddeeps_4.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_soliddeeps_5.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_SURF_SOLIDSHALLOWS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_solidshallows_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_solidshallows_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_solidshallows_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_solidshallows_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_solidshallows_4.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_solidshallows_5.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_solidshallows_6.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_solidshallows_7.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_solidshallows_8.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_SURF_TOPDECORATIONS: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_surf_topdecorations_0.rgba",
+    offset_x: -2.969,
+    offset_y: -15.106,
+    width: 5.947,
+    height: 23.128,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_SURF_TOPDECORATIONSLARGE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_brick_surf_topdecorationslarge_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 32.087,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_BRICK_SURF_TOPEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_topedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -0.195,
+        width: 16.043,
+        height: 9.285,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_topedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: 0.579,
+        width: 16.043,
+        height: 8.512,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_topedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: 0.567,
+        width: 16.043,
+        height: 8.524,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_topedges_3.rgba",
+        offset_x: -8.022,
+        offset_y: 0.551,
+        width: 16.043,
+        height: 8.539,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_BRICK_SURF_TOPEDGESOPEN: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_topedgesopen_0.rgba",
+        offset_x: -8.022,
+        offset_y: -5.693,
+        width: 16.043,
+        height: 16.109,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_topedgesopen_1.rgba",
+        offset_x: -8.022,
+        offset_y: -5.941,
+        width: 16.043,
+        height: 16.356,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_topedgesopen_2.rgba",
+        offset_x: -8.022,
+        offset_y: -5.639,
+        width: 16.043,
+        height: 16.054,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_brick_surf_topedgesopen_3.rgba",
+        offset_x: -8.022,
+        offset_y: -5.639,
+        width: 16.043,
+        height: 16.054,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_LADDER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_ladder.rgba",
+    offset_x: -8.000,
+    offset_y: -8.000,
+    width: 16.000,
+    height: 16.000,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_LEFTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_leftedges_0.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.539,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_leftedges_1.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.524,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_leftedges_2.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.512,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_leftedges_3.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 9.285,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_LEFTEDGESOPEN: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_leftedgesopen_0.rgba",
+        offset_x: -10.279,
+        offset_y: -8.022,
+        width: 7.095,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_leftedgesopen_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 3.358,
+        height: 16.043,
         parallax_x: 0.0,
         parallax_y: 0.0,
     },
@@ -3342,6 +5575,66 @@ pub const CITY_LEFTEDGES_BLOOD: &[PieceDef] = &[
     },
 ];
 
+pub const CITY_RIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_rightedges_0.rgba",
+        offset_x: -0.195,
+        offset_y: -8.022,
+        width: 9.285,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_rightedges_1.rgba",
+        offset_x: 0.579,
+        offset_y: -8.022,
+        width: 8.512,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_rightedges_2.rgba",
+        offset_x: 0.567,
+        offset_y: -8.022,
+        width: 8.524,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_rightedges_3.rgba",
+        offset_x: 0.551,
+        offset_y: -8.022,
+        width: 8.539,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_RIGHTEDGESOPEN: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_rightedgesopen_0.rgba",
+        offset_x: 3.184,
+        offset_y: -8.022,
+        width: 7.095,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_rightedgesopen_1.rgba",
+        offset_x: 4.664,
+        offset_y: -8.022,
+        width: 3.358,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
 pub const CITY_RIGHTEDGES_BLOOD: &[PieceDef] = &[
     PieceDef {
         file: "env/l1/terrain/city_rightedges_0_blood.rgba",
@@ -3376,6 +5669,1066 @@ pub const CITY_RIGHTEDGES_BLOOD: &[PieceDef] = &[
         offset_y: -8.022,
         width: 8.539,
         height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_ROAD_BOTTOMDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_road_bottomdecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -17.474,
+        width: 16.043,
+        height: 13.881,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_bottomdecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -17.492,
+        width: 16.043,
+        height: 13.917,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_ROAD_BOTTOMDECORATIONS_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_road_bottomdecorations_0_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -17.474,
+        width: 16.043,
+        height: 13.881,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_bottomdecorations_1_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -17.492,
+        width: 16.043,
+        height: 13.917,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_ROAD_BOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_road_bottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -9.374,
+        width: 16.043,
+        height: 6.541,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_bottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -9.436,
+        width: 16.043,
+        height: 6.624,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_ROAD_BOTTOMEDGES_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_road_bottomedges_0_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -9.374,
+        width: 16.043,
+        height: 6.541,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_bottomedges_1_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -9.436,
+        width: 16.043,
+        height: 6.624,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_ROAD_LEFTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_road_leftedges_0.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.539,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_leftedges_1.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.524,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_leftedges_2.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.512,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_leftedges_3.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 9.285,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_ROAD_LEFTEDGESOPEN: &[PieceDef] = &[];
+
+pub const CITY_ROAD_LEFTEDGES_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_road_leftedges_0_blood.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.539,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_leftedges_1_blood.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.524,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_leftedges_2_blood.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.512,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_leftedges_3_blood.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 9.285,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_ROAD_RIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_road_rightedges_0.rgba",
+        offset_x: -0.195,
+        offset_y: -8.022,
+        width: 9.285,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_rightedges_1.rgba",
+        offset_x: 0.579,
+        offset_y: -8.022,
+        width: 8.512,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_rightedges_2.rgba",
+        offset_x: 0.567,
+        offset_y: -8.022,
+        width: 8.524,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_rightedges_3.rgba",
+        offset_x: 0.551,
+        offset_y: -8.022,
+        width: 8.539,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_ROAD_RIGHTEDGESOPEN: &[PieceDef] = &[];
+
+pub const CITY_ROAD_RIGHTEDGES_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_road_rightedges_0_blood.rgba",
+        offset_x: -0.195,
+        offset_y: -8.022,
+        width: 9.285,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_rightedges_1_blood.rgba",
+        offset_x: 0.579,
+        offset_y: -8.022,
+        width: 8.512,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_rightedges_2_blood.rgba",
+        offset_x: 0.567,
+        offset_y: -8.022,
+        width: 8.524,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_rightedges_3_blood.rgba",
+        offset_x: 0.551,
+        offset_y: -8.022,
+        width: 8.539,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_ROAD_SOLIDDEEPDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_road_soliddeepdecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_soliddeepdecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_soliddeepdecorations_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_soliddeepdecorations_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_ROAD_SOLIDDEEPS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_road_soliddeeps_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_soliddeeps_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_soliddeeps_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_soliddeeps_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_soliddeeps_4.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_soliddeeps_5.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_ROAD_SOLIDSHALLOWS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_road_solidshallows_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_solidshallows_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_solidshallows_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_solidshallows_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_solidshallows_4.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_solidshallows_5.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_solidshallows_6.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_solidshallows_7.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_solidshallows_8.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_ROAD_TOPDECORATIONS: &[PieceDef] = &[];
+
+pub const CITY_ROAD_TOPDECORATIONSLARGE: &[PieceDef] = &[];
+
+pub const CITY_ROAD_TOPEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -0.195,
+        width: 16.043,
+        height: 9.285,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: 0.579,
+        width: 16.043,
+        height: 8.512,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: 0.567,
+        width: 16.043,
+        height: 8.524,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedges_3.rgba",
+        offset_x: -8.022,
+        offset_y: 0.551,
+        width: 16.043,
+        height: 8.539,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_ROAD_TOPEDGESOPEN: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_0.rgba",
+        offset_x: -8.022,
+        offset_y: 0.551,
+        width: 16.043,
+        height: 8.539,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_1.rgba",
+        offset_x: -8.022,
+        offset_y: 0.567,
+        width: 16.043,
+        height: 8.524,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_2.rgba",
+        offset_x: -8.022,
+        offset_y: 0.579,
+        width: 16.043,
+        height: 8.512,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_3.rgba",
+        offset_x: -8.022,
+        offset_y: -0.195,
+        width: 16.043,
+        height: 9.285,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_4.rgba",
+        offset_x: -8.022,
+        offset_y: -5.693,
+        width: 16.043,
+        height: 16.109,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_5.rgba",
+        offset_x: -8.022,
+        offset_y: -5.941,
+        width: 16.043,
+        height: 16.356,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_6.rgba",
+        offset_x: -8.022,
+        offset_y: -0.195,
+        width: 16.043,
+        height: 9.285,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_7.rgba",
+        offset_x: -8.022,
+        offset_y: 0.579,
+        width: 16.043,
+        height: 8.512,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_8.rgba",
+        offset_x: -8.022,
+        offset_y: 0.567,
+        width: 16.043,
+        height: 8.524,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_9.rgba",
+        offset_x: -8.022,
+        offset_y: 0.551,
+        width: 16.043,
+        height: 8.539,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_10.rgba",
+        offset_x: -8.022,
+        offset_y: -5.639,
+        width: 16.043,
+        height: 16.054,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_11.rgba",
+        offset_x: -8.022,
+        offset_y: 0.551,
+        width: 16.043,
+        height: 8.539,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_12.rgba",
+        offset_x: -8.022,
+        offset_y: 0.567,
+        width: 16.043,
+        height: 8.524,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_13.rgba",
+        offset_x: -8.022,
+        offset_y: 0.579,
+        width: 16.043,
+        height: 8.512,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_14.rgba",
+        offset_x: -8.022,
+        offset_y: -0.195,
+        width: 16.043,
+        height: 9.285,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_ROAD_TOPEDGESOPEN_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_0_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.551,
+        width: 16.043,
+        height: 8.539,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_1_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.567,
+        width: 16.043,
+        height: 8.524,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_2_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.579,
+        width: 16.043,
+        height: 8.512,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_3_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -0.195,
+        width: 16.043,
+        height: 9.285,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_4_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -5.693,
+        width: 16.043,
+        height: 16.109,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_5_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -5.941,
+        width: 16.043,
+        height: 16.356,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_6_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -0.195,
+        width: 16.043,
+        height: 9.285,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_7_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.579,
+        width: 16.043,
+        height: 8.512,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_8_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.567,
+        width: 16.043,
+        height: 8.524,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_9_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.551,
+        width: 16.043,
+        height: 8.539,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_10_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -5.639,
+        width: 16.043,
+        height: 16.054,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_11_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.551,
+        width: 16.043,
+        height: 8.539,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_12_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.567,
+        width: 16.043,
+        height: 8.524,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_13_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.579,
+        width: 16.043,
+        height: 8.512,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedgesopen_14_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -0.195,
+        width: 16.043,
+        height: 9.285,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_ROAD_TOPEDGES_BLOOD: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedges_0_blood.rgba",
+        offset_x: -8.022,
+        offset_y: -0.195,
+        width: 16.043,
+        height: 9.285,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedges_1_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.579,
+        width: 16.043,
+        height: 8.512,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedges_2_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.567,
+        width: 16.043,
+        height: 8.524,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_road_topedges_3_blood.rgba",
+        offset_x: -8.022,
+        offset_y: 0.551,
+        width: 16.043,
+        height: 8.539,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_SOLIDDEEPDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_soliddeepdecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_soliddeepdecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_soliddeepdecorations_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_soliddeepdecorations_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_SOLIDDEEPS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_soliddeeps_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_soliddeeps_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_soliddeeps_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_soliddeeps_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_soliddeeps_4.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_soliddeeps_5.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_SOLIDSHALLOWS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_solidshallows_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_solidshallows_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_solidshallows_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_solidshallows_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_solidshallows_4.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_solidshallows_5.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_solidshallows_6.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_solidshallows_7.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_solidshallows_8.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_TOPDECORATIONS: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_topdecorations_0.rgba",
+    offset_x: -2.969,
+    offset_y: -15.106,
+    width: 5.947,
+    height: 23.128,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_TOPDECORATIONSLARGE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/city_topdecorationslarge_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 32.087,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const CITY_TOPEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_topedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -0.195,
+        width: 16.043,
+        height: 9.285,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_topedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: 0.579,
+        width: 16.043,
+        height: 8.512,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_topedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: 0.567,
+        width: 16.043,
+        height: 8.524,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_topedges_3.rgba",
+        offset_x: -8.022,
+        offset_y: 0.551,
+        width: 16.043,
+        height: 8.539,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const CITY_TOPEDGESOPEN: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/city_topedgesopen_0.rgba",
+        offset_x: -8.022,
+        offset_y: -5.693,
+        width: 16.043,
+        height: 16.109,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_topedgesopen_1.rgba",
+        offset_x: -8.022,
+        offset_y: -5.941,
+        width: 16.043,
+        height: 16.356,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_topedgesopen_2.rgba",
+        offset_x: -8.022,
+        offset_y: -5.639,
+        width: 16.043,
+        height: 16.054,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/city_topedgesopen_3.rgba",
+        offset_x: -8.022,
+        offset_y: -5.639,
+        width: 16.043,
+        height: 16.054,
         parallax_x: 0.0,
         parallax_y: 0.0,
     },
@@ -3762,8 +7115,6 @@ pub const EARTH_BG_SOLIDDEEPS: &[PieceDef] = &[
         parallax_y: 0.0,
     },
 ];
-
-pub const EARTH_BG_SOLIDONEBYTWOS: &[PieceDef] = &[];
 
 pub const EARTH_BG_SOLIDSHALLOWS: &[PieceDef] = &[
     PieceDef {
@@ -4616,6 +7967,550 @@ pub const EARTH_TOPEDGES_BLOOD: &[PieceDef] = &[
     },
 ];
 
+pub const FACTORY_BEHIND_ALLALONEEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/factory_behind_allaloneedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const FACTORY_BEHIND_BOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_bottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_bottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_bottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const FACTORY_BEHIND_BOTTOMLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_bottomleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_bottomleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const FACTORY_BEHIND_BOTTOMLEFTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const FACTORY_BEHIND_BOTTOMLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/factory_behind_bottomleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const FACTORY_BEHIND_BOTTOMLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/factory_behind_bottomleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const FACTORY_BEHIND_BOTTOMRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_bottomrightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_bottomrightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const FACTORY_BEHIND_BOTTOMRIGHTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const FACTORY_BEHIND_BOTTOMRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/factory_behind_bottomrightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const FACTORY_BEHIND_ERRORPIECES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/factory_behind_errorpieces_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const FACTORY_BEHIND_FOURWAYJUNCTION: &[PieceDef] = &[];
+
+pub const FACTORY_BEHIND_LEFTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_leftedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_leftedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_leftedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const FACTORY_BEHIND_LEFTRIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_leftrightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_leftrightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_leftrightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const FACTORY_BEHIND_LINTERSECTIONBOTTOM_BOTTOMLEFT: &[PieceDef] = &[];
+
+pub const FACTORY_BEHIND_LINTERSECTIONBOTTOM_BOTTOMRIGHT: &[PieceDef] = &[];
+
+pub const FACTORY_BEHIND_LINTERSECTIONLEFT_BOTTOMLEFT: &[PieceDef] = &[];
+
+pub const FACTORY_BEHIND_LINTERSECTIONLEFT_TOPLEFT: &[PieceDef] = &[];
+
+pub const FACTORY_BEHIND_LINTERSECTIONRIGHT_BOTTOMRIGHT: &[PieceDef] = &[];
+
+pub const FACTORY_BEHIND_LINTERSECTIONRIGHT_TOPRIGHT: &[PieceDef] = &[];
+
+pub const FACTORY_BEHIND_LINTERSECTIONTOP_TOPLEFT: &[PieceDef] = &[];
+
+pub const FACTORY_BEHIND_LINTERSECTIONTOP_TOPRIGHT: &[PieceDef] = &[];
+
+pub const FACTORY_BEHIND_RIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_rightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_rightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_rightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const FACTORY_BEHIND_SOLIDDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_soliddecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_soliddecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_soliddecorations_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_soliddecorations_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const FACTORY_BEHIND_SOLIDDEEPS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_soliddeeps_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_soliddeeps_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_soliddeeps_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_soliddeeps_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const FACTORY_BEHIND_SOLIDSHALLOWS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_solidshallows_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_solidshallows_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_solidshallows_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_solidshallows_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const FACTORY_BEHIND_SOLIDTWOBYTWOS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_solidtwobytwos_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.008,
+        width: 32.087,
+        height: 32.031,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_solidtwobytwos_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.008,
+        width: 32.087,
+        height: 32.031,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const FACTORY_BEHIND_TJUNCTIONBOTTOM: &[PieceDef] = &[];
+
+pub const FACTORY_BEHIND_TJUNCTIONLEFT: &[PieceDef] = &[];
+
+pub const FACTORY_BEHIND_TJUNCTIONRIGHT: &[PieceDef] = &[];
+
+pub const FACTORY_BEHIND_TJUNCTIONSOLIDBOTTOM: &[PieceDef] = &[];
+
+pub const FACTORY_BEHIND_TJUNCTIONSOLIDLEFT: &[PieceDef] = &[];
+
+pub const FACTORY_BEHIND_TJUNCTIONSOLIDRIGHT: &[PieceDef] = &[];
+
+pub const FACTORY_BEHIND_TJUNCTIONSOLIDTOP: &[PieceDef] = &[];
+
+pub const FACTORY_BEHIND_TJUNCTIONTOP: &[PieceDef] = &[];
+
+pub const FACTORY_BEHIND_TOPBOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_topbottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_topbottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_topbottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const FACTORY_BEHIND_TOPBOTTOMLEFTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/factory_behind_topbottomleftedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const FACTORY_BEHIND_TOPBOTTOMRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/factory_behind_topbottomrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const FACTORY_BEHIND_TOPEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_topedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_topedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_topedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const FACTORY_BEHIND_TOPLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_topleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_topleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const FACTORY_BEHIND_TOPLEFTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const FACTORY_BEHIND_TOPLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/factory_behind_topleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const FACTORY_BEHIND_TOPLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/factory_behind_topleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const FACTORY_BEHIND_TOPRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_toprightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/factory_behind_toprightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const FACTORY_BEHIND_TOPRIGHTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const FACTORY_BEHIND_TOPRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/factory_behind_toprightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
 pub const FLESH_BOTTOMDECORATIONS_BLOOD: &[PieceDef] = &[
     PieceDef {
         file: "env/l1/terrain/flesh_bottomdecorations_0_blood.rgba",
@@ -4772,6 +8667,413 @@ pub const FLESH_TOPEDGES_BLOOD: &[PieceDef] = &[
         offset_y: 0.551,
         width: 16.043,
         height: 8.539,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const FOREST_BRIDGE_DECK: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_deck_0.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_deck_1.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_deck_2.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_deck_3.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_deck_4.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_deck_5.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const FOREST_BRIDGE_RAILING: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_railing_0.rgba",
+        offset_x: -8.000,
+        offset_y: 8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_railing_1.rgba",
+        offset_x: -8.000,
+        offset_y: 8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_railing_2.rgba",
+        offset_x: -8.000,
+        offset_y: 8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_railing_3.rgba",
+        offset_x: -8.000,
+        offset_y: 8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_railing_4.rgba",
+        offset_x: -8.000,
+        offset_y: 8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_railing_5.rgba",
+        offset_x: -8.000,
+        offset_y: 8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const FOREST_BRIDGE_RAILING_LEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/forest_bridge_railing_left_0.rgba",
+    offset_x: -8.000,
+    offset_y: 8.000,
+    width: 5.000,
+    height: 16.000,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const FOREST_BRIDGE_RAILING_RIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/forest_bridge_railing_right_0.rgba",
+    offset_x: 5.000,
+    offset_y: 8.000,
+    width: 3.000,
+    height: 16.000,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const FOREST_BRIDGE_SUPPORT: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_0.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_1.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_2.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_3.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_4.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_5.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_6.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_7.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_8.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_9.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_10.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_11.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_12.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_13.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_14.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_15.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_16.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_17.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_18.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_19.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_20.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_21.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_22.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_23.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_24.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_25.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_26.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_27.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_28.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/forest_bridge_support_29.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
         parallax_x: 0.0,
         parallax_y: 0.0,
     },
@@ -5211,6 +9513,5232 @@ pub const LADDER_TOP_MIDDLE: &[PieceDef] = &[PieceDef {
     parallax_y: 0.0,
 }];
 
+pub const METAL_BRIDGE_DECK: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_deck_0.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_deck_1.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_deck_2.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_deck_3.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_deck_4.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_deck_5.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const METAL_BRIDGE_RAILING: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_railing_0.rgba",
+        offset_x: -8.000,
+        offset_y: 8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_railing_1.rgba",
+        offset_x: -8.000,
+        offset_y: 8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_railing_2.rgba",
+        offset_x: -8.000,
+        offset_y: 8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_railing_3.rgba",
+        offset_x: -8.000,
+        offset_y: 8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_railing_4.rgba",
+        offset_x: -8.000,
+        offset_y: 8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_railing_5.rgba",
+        offset_x: -8.000,
+        offset_y: 8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const METAL_BRIDGE_RAILING_LEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/metal_bridge_railing_left_0.rgba",
+    offset_x: -8.000,
+    offset_y: 8.000,
+    width: 5.000,
+    height: 16.000,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const METAL_BRIDGE_RAILING_RIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/metal_bridge_railing_right_0.rgba",
+    offset_x: 5.000,
+    offset_y: 8.000,
+    width: 3.000,
+    height: 16.000,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const METAL_BRIDGE_SUPPORT: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_0.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_1.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_2.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_3.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_4.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_5.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_6.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_7.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_8.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_9.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_10.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_11.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_12.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_13.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_14.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_15.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_16.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_17.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_18.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_19.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_20.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_21.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_22.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_23.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_24.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_25.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_26.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_27.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_28.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/metal_bridge_support_29.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PIPE_BROKEN_ALLALONEEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_allaloneedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_BROKEN_BOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_bottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_bottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_bottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PIPE_BROKEN_BOTTOMLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_bottomleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_bottomleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PIPE_BROKEN_BOTTOMLEFTCORNERSINGLE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_bottomleftcornersingle_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_BROKEN_BOTTOMLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_bottomleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_BROKEN_BOTTOMLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_bottomleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_BROKEN_BOTTOMRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_bottomrightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_bottomrightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PIPE_BROKEN_BOTTOMRIGHTCORNERSINGLE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_bottomrightcornersingle_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_BROKEN_BOTTOMRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_bottomrightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_BROKEN_ERRORPIECES: &[PieceDef] = &[];
+
+pub const PIPE_BROKEN_FOURWAYJUNCTION: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_fourwayjunction_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_BROKEN_LEFTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_leftedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_leftedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_leftedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PIPE_BROKEN_LEFTRIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_leftrightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_leftrightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_leftrightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_leftrightedges_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_leftrightedges_4.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_leftrightedges_5.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_leftrightedges_6.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_leftrightedges_7.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_leftrightedges_8.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_leftrightedges_9.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PIPE_BROKEN_LINTERSECTIONBOTTOM_BOTTOMLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_lintersectionbottom_bottomleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_BROKEN_LINTERSECTIONBOTTOM_BOTTOMRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_lintersectionbottom_bottomright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_BROKEN_LINTERSECTIONLEFT_BOTTOMLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_lintersectionleft_bottomleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_BROKEN_LINTERSECTIONLEFT_TOPLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_lintersectionleft_topleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_BROKEN_LINTERSECTIONRIGHT_BOTTOMRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_lintersectionright_bottomright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_BROKEN_LINTERSECTIONRIGHT_TOPRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_lintersectionright_topright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_BROKEN_LINTERSECTIONTOP_TOPLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_lintersectiontop_topleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_BROKEN_LINTERSECTIONTOP_TOPRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_lintersectiontop_topright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_BROKEN_RIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_rightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_rightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_rightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PIPE_BROKEN_SOLIDDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_soliddecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_soliddecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_soliddecorations_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_soliddecorations_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PIPE_BROKEN_SOLIDDEEPS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_soliddeeps_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_soliddeeps_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_soliddeeps_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_soliddeeps_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PIPE_BROKEN_SOLIDSHALLOWS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_solidshallows_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_solidshallows_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_solidshallows_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_solidshallows_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PIPE_BROKEN_SOLIDTWOBYTWOS: &[PieceDef] = &[];
+
+pub const PIPE_BROKEN_TJUNCTIONBOTTOM: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_tjunctionbottom_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_BROKEN_TJUNCTIONLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_tjunctionleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_BROKEN_TJUNCTIONRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_tjunctionright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_BROKEN_TJUNCTIONSOLIDBOTTOM: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_tjunctionsolidbottom_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_BROKEN_TJUNCTIONSOLIDLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_tjunctionsolidleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_BROKEN_TJUNCTIONSOLIDRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_tjunctionsolidright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_BROKEN_TJUNCTIONSOLIDTOP: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_tjunctionsolidtop_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_BROKEN_TJUNCTIONTOP: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_tjunctiontop_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_BROKEN_TOPBOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_topbottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_topbottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_topbottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_topbottomedges_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_topbottomedges_4.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_topbottomedges_5.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_topbottomedges_6.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_topbottomedges_7.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_topbottomedges_8.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_topbottomedges_9.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PIPE_BROKEN_TOPBOTTOMLEFTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_topbottomleftedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_BROKEN_TOPBOTTOMRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_topbottomrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_BROKEN_TOPEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_topedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_topedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_topedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PIPE_BROKEN_TOPLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_topleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_topleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PIPE_BROKEN_TOPLEFTCORNERSINGLE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_topleftcornersingle_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_BROKEN_TOPLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_topleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_BROKEN_TOPLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_topleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_BROKEN_TOPRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_toprightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_broken_toprightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PIPE_BROKEN_TOPRIGHTCORNERSINGLE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_toprightcornersingle_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_BROKEN_TOPRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_broken_toprightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_ALLALONEEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_allaloneedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_BOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_bottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_bottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_bottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PIPE_FG_BOTTOMLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_bottomleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_bottomleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PIPE_FG_BOTTOMLEFTCORNERSINGLE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_bottomleftcornersingle_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_BOTTOMLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_bottomleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_BOTTOMLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_bottomleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_BOTTOMRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_bottomrightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_bottomrightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PIPE_FG_BOTTOMRIGHTCORNERSINGLE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_bottomrightcornersingle_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_BOTTOMRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_bottomrightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_ERRORPIECES: &[PieceDef] = &[];
+
+pub const PIPE_FG_FOURWAYJUNCTION: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_fourwayjunction_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_LEFTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_leftedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_leftedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_leftedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PIPE_FG_LEFTRIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_leftrightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_leftrightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_leftrightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_leftrightedges_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_leftrightedges_4.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_leftrightedges_5.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_leftrightedges_6.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_leftrightedges_7.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_leftrightedges_8.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_leftrightedges_9.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PIPE_FG_LINTERSECTIONBOTTOM_BOTTOMLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_lintersectionbottom_bottomleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_LINTERSECTIONBOTTOM_BOTTOMRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_lintersectionbottom_bottomright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_LINTERSECTIONLEFT_BOTTOMLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_lintersectionleft_bottomleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_LINTERSECTIONLEFT_TOPLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_lintersectionleft_topleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_LINTERSECTIONRIGHT_BOTTOMRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_lintersectionright_bottomright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_LINTERSECTIONRIGHT_TOPRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_lintersectionright_topright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_LINTERSECTIONTOP_TOPLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_lintersectiontop_topleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_LINTERSECTIONTOP_TOPRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_lintersectiontop_topright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_RIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_rightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_rightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_rightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PIPE_FG_SOLIDDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_soliddecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_soliddecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_soliddecorations_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_soliddecorations_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PIPE_FG_SOLIDDEEPS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_soliddeeps_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_soliddeeps_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_soliddeeps_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_soliddeeps_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PIPE_FG_SOLIDSHALLOWS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_solidshallows_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_solidshallows_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_solidshallows_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_solidshallows_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PIPE_FG_SOLIDTWOBYTWOS: &[PieceDef] = &[];
+
+pub const PIPE_FG_TJUNCTIONBOTTOM: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_tjunctionbottom_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_TJUNCTIONLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_tjunctionleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_TJUNCTIONRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_tjunctionright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_TJUNCTIONSOLIDBOTTOM: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_tjunctionsolidbottom_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_TJUNCTIONSOLIDLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_tjunctionsolidleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_TJUNCTIONSOLIDRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_tjunctionsolidright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_TJUNCTIONSOLIDTOP: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_tjunctionsolidtop_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_TJUNCTIONTOP: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_tjunctiontop_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_TOPBOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_topbottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_topbottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_topbottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_topbottomedges_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_topbottomedges_4.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_topbottomedges_5.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_topbottomedges_6.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_topbottomedges_7.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_topbottomedges_8.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_topbottomedges_9.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PIPE_FG_TOPBOTTOMLEFTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_topbottomleftedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_TOPBOTTOMRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_topbottomrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_TOPEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_topedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_topedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_topedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PIPE_FG_TOPLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_topleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_topleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PIPE_FG_TOPLEFTCORNERSINGLE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_topleftcornersingle_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_TOPLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_topleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_TOPLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_topleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_TOPRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_toprightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_fg_toprightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PIPE_FG_TOPRIGHTCORNERSINGLE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_toprightcornersingle_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_FG_TOPRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/pipe_fg_toprightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PIPE_MACHINES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/pipe_machine_0.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_machine_1.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_machine_2.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_machine_3.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_machine_4.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_machine_5.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_machine_6.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PIPE_TOPS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/pipe_top_0.rgba",
+        offset_x: -8.000,
+        offset_y: 3.990,
+        width: 16.000,
+        height: 8.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/pipe_top_1.rgba",
+        offset_x: -8.000,
+        offset_y: 3.990,
+        width: 16.000,
+        height: 8.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PLANK_BRIDGE_DECK: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_deck_0.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_deck_1.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_deck_2.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_deck_3.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_deck_4.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_deck_5.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PLANK_BRIDGE_RAILING: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_railing_0.rgba",
+        offset_x: -8.000,
+        offset_y: 8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_railing_1.rgba",
+        offset_x: -8.000,
+        offset_y: 8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_railing_2.rgba",
+        offset_x: -8.000,
+        offset_y: 8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_railing_3.rgba",
+        offset_x: -8.000,
+        offset_y: 8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_railing_4.rgba",
+        offset_x: -8.000,
+        offset_y: 8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_railing_5.rgba",
+        offset_x: -8.000,
+        offset_y: 8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const PLANK_BRIDGE_RAILING_LEFT: &[PieceDef] = &[];
+
+pub const PLANK_BRIDGE_RAILING_RIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/plank_bridge_railing_right_0.rgba",
+    offset_x: 4.000,
+    offset_y: 8.000,
+    width: 4.000,
+    height: 16.000,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const PLANK_BRIDGE_SUPPORT: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_0.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_1.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_2.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_3.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_4.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_5.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_6.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_7.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_8.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_9.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_10.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_11.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_12.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_13.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_14.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_15.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_16.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_17.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_18.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_19.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_20.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_21.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_22.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_23.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_24.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_25.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_26.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_27.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_28.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/plank_bridge_support_29.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const ROPE_BRIDGE_DECK: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_deck_0.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_deck_1.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_deck_2.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_deck_3.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_deck_4.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_deck_5.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const ROPE_BRIDGE_RAILING: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_railing_0.rgba",
+        offset_x: -8.000,
+        offset_y: 8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_railing_1.rgba",
+        offset_x: -8.000,
+        offset_y: 8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_railing_2.rgba",
+        offset_x: -8.000,
+        offset_y: 8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_railing_3.rgba",
+        offset_x: -8.000,
+        offset_y: 8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_railing_4.rgba",
+        offset_x: -8.000,
+        offset_y: 8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_railing_5.rgba",
+        offset_x: -8.000,
+        offset_y: 8.000,
+        width: 16.000,
+        height: 16.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const ROPE_BRIDGE_RAILING_LEFT: &[PieceDef] = &[];
+
+pub const ROPE_BRIDGE_RAILING_RIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/rope_bridge_railing_right_0.rgba",
+    offset_x: 4.000,
+    offset_y: 8.000,
+    width: 4.000,
+    height: 16.000,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ROPE_BRIDGE_SUPPORT: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_0.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_1.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_2.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_3.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_4.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_5.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_6.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_7.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_8.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_9.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_10.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_11.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_12.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_13.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_14.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_15.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_16.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_17.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_18.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_19.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_20.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_21.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_22.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_23.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_24.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_25.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_26.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_27.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_28.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/rope_bridge_support_29.rgba",
+        offset_x: -8.000,
+        offset_y: -8.000,
+        width: 16.000,
+        height: 18.000,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_BEHIND_ALLALONEEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_behind_allaloneedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_BEHIND_BOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_bottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_bottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_bottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_BEHIND_BOTTOMLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_bottomleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_bottomleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_BEHIND_BOTTOMLEFTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const SEWER_BEHIND_BOTTOMLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_behind_bottomleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_BEHIND_BOTTOMLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_behind_bottomleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_BEHIND_BOTTOMRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_bottomrightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_bottomrightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_BEHIND_BOTTOMRIGHTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const SEWER_BEHIND_BOTTOMRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_behind_bottomrightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_BEHIND_ERRORPIECES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_behind_errorpieces_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_BEHIND_FOURWAYJUNCTION: &[PieceDef] = &[];
+
+pub const SEWER_BEHIND_LEFTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_leftedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_leftedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_leftedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_BEHIND_LEFTRIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_leftrightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_leftrightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_leftrightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_BEHIND_LINTERSECTIONBOTTOM_BOTTOMLEFT: &[PieceDef] = &[];
+
+pub const SEWER_BEHIND_LINTERSECTIONBOTTOM_BOTTOMRIGHT: &[PieceDef] = &[];
+
+pub const SEWER_BEHIND_LINTERSECTIONLEFT_BOTTOMLEFT: &[PieceDef] = &[];
+
+pub const SEWER_BEHIND_LINTERSECTIONLEFT_TOPLEFT: &[PieceDef] = &[];
+
+pub const SEWER_BEHIND_LINTERSECTIONRIGHT_BOTTOMRIGHT: &[PieceDef] = &[];
+
+pub const SEWER_BEHIND_LINTERSECTIONRIGHT_TOPRIGHT: &[PieceDef] = &[];
+
+pub const SEWER_BEHIND_LINTERSECTIONTOP_TOPLEFT: &[PieceDef] = &[];
+
+pub const SEWER_BEHIND_LINTERSECTIONTOP_TOPRIGHT: &[PieceDef] = &[];
+
+pub const SEWER_BEHIND_RIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_rightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_rightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_rightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_BEHIND_SOLIDDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_soliddecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_soliddecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_soliddecorations_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_soliddecorations_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_BEHIND_SOLIDDEEPS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_soliddeeps_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_soliddeeps_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_soliddeeps_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_soliddeeps_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_BEHIND_SOLIDSHALLOWS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_solidshallows_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_solidshallows_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_solidshallows_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_solidshallows_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_BEHIND_SOLIDTWOBYTWOS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_solidtwobytwos_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.008,
+        width: 32.087,
+        height: 32.031,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_solidtwobytwos_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.008,
+        width: 32.087,
+        height: 32.031,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_BEHIND_TJUNCTIONBOTTOM: &[PieceDef] = &[];
+
+pub const SEWER_BEHIND_TJUNCTIONLEFT: &[PieceDef] = &[];
+
+pub const SEWER_BEHIND_TJUNCTIONRIGHT: &[PieceDef] = &[];
+
+pub const SEWER_BEHIND_TJUNCTIONSOLIDBOTTOM: &[PieceDef] = &[];
+
+pub const SEWER_BEHIND_TJUNCTIONSOLIDLEFT: &[PieceDef] = &[];
+
+pub const SEWER_BEHIND_TJUNCTIONSOLIDRIGHT: &[PieceDef] = &[];
+
+pub const SEWER_BEHIND_TJUNCTIONSOLIDTOP: &[PieceDef] = &[];
+
+pub const SEWER_BEHIND_TJUNCTIONTOP: &[PieceDef] = &[];
+
+pub const SEWER_BEHIND_TOPBOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_topbottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_topbottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_topbottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_BEHIND_TOPBOTTOMLEFTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_behind_topbottomleftedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_BEHIND_TOPBOTTOMRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_behind_topbottomrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_BEHIND_TOPEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_topedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_topedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_topedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_BEHIND_TOPLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_topleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_topleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_BEHIND_TOPLEFTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const SEWER_BEHIND_TOPLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_behind_topleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_BEHIND_TOPLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_behind_topleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_BEHIND_TOPRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_toprightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_behind_toprightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_BEHIND_TOPRIGHTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const SEWER_BEHIND_TOPRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_behind_toprightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_BROKEN_ALLALONEEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_broken_allaloneedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_BROKEN_BOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_bottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_bottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_bottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_BROKEN_BOTTOMLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_bottomleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_bottomleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_BROKEN_BOTTOMLEFTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const SEWER_BROKEN_BOTTOMLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_broken_bottomleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_BROKEN_BOTTOMLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_broken_bottomleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_BROKEN_BOTTOMRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_bottomrightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_bottomrightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_BROKEN_BOTTOMRIGHTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const SEWER_BROKEN_BOTTOMRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_broken_bottomrightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_BROKEN_ERRORPIECES: &[PieceDef] = &[];
+
+pub const SEWER_BROKEN_FOURWAYJUNCTION: &[PieceDef] = &[];
+
+pub const SEWER_BROKEN_LEFTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_leftedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_leftedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_leftedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_BROKEN_LEFTRIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_leftrightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_leftrightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_leftrightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_BROKEN_LINTERSECTIONBOTTOM_BOTTOMLEFT: &[PieceDef] = &[];
+
+pub const SEWER_BROKEN_LINTERSECTIONBOTTOM_BOTTOMRIGHT: &[PieceDef] = &[];
+
+pub const SEWER_BROKEN_LINTERSECTIONLEFT_BOTTOMLEFT: &[PieceDef] = &[];
+
+pub const SEWER_BROKEN_LINTERSECTIONLEFT_TOPLEFT: &[PieceDef] = &[];
+
+pub const SEWER_BROKEN_LINTERSECTIONRIGHT_BOTTOMRIGHT: &[PieceDef] = &[];
+
+pub const SEWER_BROKEN_LINTERSECTIONRIGHT_TOPRIGHT: &[PieceDef] = &[];
+
+pub const SEWER_BROKEN_LINTERSECTIONTOP_TOPLEFT: &[PieceDef] = &[];
+
+pub const SEWER_BROKEN_LINTERSECTIONTOP_TOPRIGHT: &[PieceDef] = &[];
+
+pub const SEWER_BROKEN_RIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_rightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_rightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_rightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_BROKEN_SOLIDDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_soliddecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_soliddecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_soliddecorations_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_soliddecorations_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_BROKEN_SOLIDDEEPS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_soliddeeps_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_soliddeeps_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_soliddeeps_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_soliddeeps_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_BROKEN_SOLIDSHALLOWS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_solidshallows_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_solidshallows_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_solidshallows_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_solidshallows_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_BROKEN_SOLIDTWOBYTWOS: &[PieceDef] = &[];
+
+pub const SEWER_BROKEN_TJUNCTIONBOTTOM: &[PieceDef] = &[];
+
+pub const SEWER_BROKEN_TJUNCTIONLEFT: &[PieceDef] = &[];
+
+pub const SEWER_BROKEN_TJUNCTIONRIGHT: &[PieceDef] = &[];
+
+pub const SEWER_BROKEN_TJUNCTIONSOLIDBOTTOM: &[PieceDef] = &[];
+
+pub const SEWER_BROKEN_TJUNCTIONSOLIDLEFT: &[PieceDef] = &[];
+
+pub const SEWER_BROKEN_TJUNCTIONSOLIDRIGHT: &[PieceDef] = &[];
+
+pub const SEWER_BROKEN_TJUNCTIONSOLIDTOP: &[PieceDef] = &[];
+
+pub const SEWER_BROKEN_TJUNCTIONTOP: &[PieceDef] = &[];
+
+pub const SEWER_BROKEN_TOPBOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_topbottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_topbottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_topbottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_BROKEN_TOPBOTTOMLEFTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_broken_topbottomleftedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_BROKEN_TOPBOTTOMRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_broken_topbottomrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_BROKEN_TOPEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_topedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_topedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_topedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_BROKEN_TOPLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_topleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_topleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_BROKEN_TOPLEFTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const SEWER_BROKEN_TOPLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_broken_topleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_BROKEN_TOPLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_broken_topleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_BROKEN_TOPRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_toprightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_broken_toprightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_BROKEN_TOPRIGHTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const SEWER_BROKEN_TOPRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_broken_toprightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_ALLALONEEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_allaloneedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_BOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_bottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_bottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_bottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_FG_BOTTOMLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_bottomleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_bottomleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_FG_BOTTOMLEFTCORNERSINGLE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_bottomleftcornersingle_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_BOTTOMLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_bottomleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_BOTTOMLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_bottomleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_BOTTOMRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_bottomrightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_bottomrightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_FG_BOTTOMRIGHTCORNERSINGLE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_bottomrightcornersingle_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_BOTTOMRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_bottomrightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_ERRORPIECES: &[PieceDef] = &[];
+
+pub const SEWER_FG_FOURWAYJUNCTION: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_fourwayjunction_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_LEFTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_leftedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_leftedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_leftedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_FG_LEFTRIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_leftrightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_leftrightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_leftrightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_leftrightedges_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_leftrightedges_4.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_leftrightedges_5.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_leftrightedges_6.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_leftrightedges_7.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_leftrightedges_8.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_leftrightedges_9.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_FG_LINTERSECTIONBOTTOM_BOTTOMLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_lintersectionbottom_bottomleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_LINTERSECTIONBOTTOM_BOTTOMRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_lintersectionbottom_bottomright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_LINTERSECTIONLEFT_BOTTOMLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_lintersectionleft_bottomleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_LINTERSECTIONLEFT_TOPLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_lintersectionleft_topleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_LINTERSECTIONRIGHT_BOTTOMRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_lintersectionright_bottomright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_LINTERSECTIONRIGHT_TOPRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_lintersectionright_topright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_LINTERSECTIONTOP_TOPLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_lintersectiontop_topleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_LINTERSECTIONTOP_TOPRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_lintersectiontop_topright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_RIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_rightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_rightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_rightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_FG_SOLIDDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_soliddecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_soliddecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_soliddecorations_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_soliddecorations_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_FG_SOLIDDEEPS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_soliddeeps_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_soliddeeps_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_soliddeeps_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_soliddeeps_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_FG_SOLIDSHALLOWS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_solidshallows_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_solidshallows_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_solidshallows_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_solidshallows_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_FG_SOLIDTWOBYTWOS: &[PieceDef] = &[];
+
+pub const SEWER_FG_TJUNCTIONBOTTOM: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_tjunctionbottom_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_TJUNCTIONLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_tjunctionleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_TJUNCTIONRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_tjunctionright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_TJUNCTIONSOLIDBOTTOM: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_tjunctionsolidbottom_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_TJUNCTIONSOLIDLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_tjunctionsolidleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_TJUNCTIONSOLIDRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_tjunctionsolidright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_TJUNCTIONSOLIDTOP: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_tjunctionsolidtop_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_TJUNCTIONTOP: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_tjunctiontop_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_TOPBOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_topbottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_topbottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_topbottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_topbottomedges_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_topbottomedges_4.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_topbottomedges_5.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_topbottomedges_6.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_topbottomedges_7.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_topbottomedges_8.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_topbottomedges_9.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_FG_TOPBOTTOMLEFTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_topbottomleftedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_TOPBOTTOMRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_topbottomrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_TOPEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_topedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_topedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_topedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_FG_TOPLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_topleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_topleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_FG_TOPLEFTCORNERSINGLE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_topleftcornersingle_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_TOPLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_topleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_TOPLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_topleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_TOPRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_toprightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_fg_toprightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_FG_TOPRIGHTCORNERSINGLE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_toprightcornersingle_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_FG_TOPRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_fg_toprightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_SURF_BOTTOMDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_bottomdecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -17.474,
+        width: 16.043,
+        height: 13.881,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_bottomdecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -17.492,
+        width: 16.043,
+        height: 13.917,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_SURF_BOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_bottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -9.374,
+        width: 16.043,
+        height: 6.541,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_bottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -9.436,
+        width: 16.043,
+        height: 6.624,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_SURF_LEFTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_leftedges_0.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.539,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_leftedges_1.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.524,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_leftedges_2.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.512,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_leftedges_3.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 9.285,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_SURF_LEFTEDGESOPEN: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_leftedgesopen_0.rgba",
+        offset_x: -10.279,
+        offset_y: -8.022,
+        width: 7.095,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_leftedgesopen_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 3.358,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_SURF_RIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_rightedges_0.rgba",
+        offset_x: -0.195,
+        offset_y: -8.022,
+        width: 9.285,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_rightedges_1.rgba",
+        offset_x: 0.579,
+        offset_y: -8.022,
+        width: 8.512,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_rightedges_2.rgba",
+        offset_x: 0.567,
+        offset_y: -8.022,
+        width: 8.524,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_rightedges_3.rgba",
+        offset_x: 0.551,
+        offset_y: -8.022,
+        width: 8.539,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_SURF_RIGHTEDGESOPEN: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_rightedgesopen_0.rgba",
+        offset_x: 3.184,
+        offset_y: -8.022,
+        width: 7.095,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_rightedgesopen_1.rgba",
+        offset_x: 4.664,
+        offset_y: -8.022,
+        width: 3.358,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_SURF_SOLIDDEEPDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_soliddeepdecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_soliddeepdecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_soliddeepdecorations_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_soliddeepdecorations_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_SURF_SOLIDDEEPS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_soliddeeps_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_soliddeeps_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_soliddeeps_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_soliddeeps_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_soliddeeps_4.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_soliddeeps_5.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_SURF_SOLIDSHALLOWS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_solidshallows_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_solidshallows_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_solidshallows_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_solidshallows_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_solidshallows_4.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_solidshallows_5.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_solidshallows_6.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_solidshallows_7.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_solidshallows_8.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_SURF_TOPDECORATIONS: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_surf_topdecorations_0.rgba",
+    offset_x: -2.969,
+    offset_y: -15.106,
+    width: 5.947,
+    height: 23.128,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_SURF_TOPDECORATIONSLARGE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/sewer_surf_topdecorationslarge_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 32.087,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const SEWER_SURF_TOPEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_topedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -0.195,
+        width: 16.043,
+        height: 9.285,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_topedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: 0.579,
+        width: 16.043,
+        height: 8.512,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_topedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: 0.567,
+        width: 16.043,
+        height: 8.524,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_topedges_3.rgba",
+        offset_x: -8.022,
+        offset_y: 0.551,
+        width: 16.043,
+        height: 8.539,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const SEWER_SURF_TOPEDGESOPEN: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_topedgesopen_0.rgba",
+        offset_x: -8.022,
+        offset_y: -5.693,
+        width: 16.043,
+        height: 16.109,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_topedgesopen_1.rgba",
+        offset_x: -8.022,
+        offset_y: -5.941,
+        width: 16.043,
+        height: 16.356,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_topedgesopen_2.rgba",
+        offset_x: -8.022,
+        offset_y: -5.639,
+        width: 16.043,
+        height: 16.054,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/sewer_surf_topedgesopen_3.rgba",
+        offset_x: -8.022,
+        offset_y: -5.639,
+        width: 16.043,
+        height: 16.054,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
 pub const SPRAY_BOTTOM_BLOOD: &[PieceDef] = &[PieceDef {
     file: "env/l1/terrain/spray_bottom_blood.rgba",
     offset_x: -8.000,
@@ -5251,6 +14779,2318 @@ pub const SPRAY_TOP_BLOOD: &[PieceDef] = &[PieceDef {
     parallax_y: 0.0,
 }];
 
+pub const VAULT_BEHIND_ALLALONEEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_behind_allaloneedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_BEHIND_BOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_bottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_bottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_bottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_BEHIND_BOTTOMLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_bottomleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_bottomleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_BEHIND_BOTTOMLEFTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const VAULT_BEHIND_BOTTOMLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_behind_bottomleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_BEHIND_BOTTOMLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_behind_bottomleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_BEHIND_BOTTOMRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_bottomrightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_bottomrightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_BEHIND_BOTTOMRIGHTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const VAULT_BEHIND_BOTTOMRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_behind_bottomrightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_BEHIND_ERRORPIECES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_behind_errorpieces_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_BEHIND_FOURWAYJUNCTION: &[PieceDef] = &[];
+
+pub const VAULT_BEHIND_LEFTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_leftedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_leftedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_leftedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_BEHIND_LEFTRIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_leftrightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_leftrightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_leftrightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_BEHIND_LINTERSECTIONBOTTOM_BOTTOMLEFT: &[PieceDef] = &[];
+
+pub const VAULT_BEHIND_LINTERSECTIONBOTTOM_BOTTOMRIGHT: &[PieceDef] = &[];
+
+pub const VAULT_BEHIND_LINTERSECTIONLEFT_BOTTOMLEFT: &[PieceDef] = &[];
+
+pub const VAULT_BEHIND_LINTERSECTIONLEFT_TOPLEFT: &[PieceDef] = &[];
+
+pub const VAULT_BEHIND_LINTERSECTIONRIGHT_BOTTOMRIGHT: &[PieceDef] = &[];
+
+pub const VAULT_BEHIND_LINTERSECTIONRIGHT_TOPRIGHT: &[PieceDef] = &[];
+
+pub const VAULT_BEHIND_LINTERSECTIONTOP_TOPLEFT: &[PieceDef] = &[];
+
+pub const VAULT_BEHIND_LINTERSECTIONTOP_TOPRIGHT: &[PieceDef] = &[];
+
+pub const VAULT_BEHIND_RIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_rightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_rightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_rightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_BEHIND_SOLIDDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_soliddecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_soliddecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_soliddecorations_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_soliddecorations_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_BEHIND_SOLIDDEEPS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_soliddeeps_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_soliddeeps_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_soliddeeps_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_soliddeeps_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_BEHIND_SOLIDSHALLOWS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_solidshallows_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_solidshallows_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_solidshallows_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_solidshallows_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_BEHIND_SOLIDTWOBYTWOS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_solidtwobytwos_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.008,
+        width: 32.087,
+        height: 32.031,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_solidtwobytwos_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.008,
+        width: 32.087,
+        height: 32.031,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_BEHIND_TJUNCTIONBOTTOM: &[PieceDef] = &[];
+
+pub const VAULT_BEHIND_TJUNCTIONLEFT: &[PieceDef] = &[];
+
+pub const VAULT_BEHIND_TJUNCTIONRIGHT: &[PieceDef] = &[];
+
+pub const VAULT_BEHIND_TJUNCTIONSOLIDBOTTOM: &[PieceDef] = &[];
+
+pub const VAULT_BEHIND_TJUNCTIONSOLIDLEFT: &[PieceDef] = &[];
+
+pub const VAULT_BEHIND_TJUNCTIONSOLIDRIGHT: &[PieceDef] = &[];
+
+pub const VAULT_BEHIND_TJUNCTIONSOLIDTOP: &[PieceDef] = &[];
+
+pub const VAULT_BEHIND_TJUNCTIONTOP: &[PieceDef] = &[];
+
+pub const VAULT_BEHIND_TOPBOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_topbottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_topbottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_topbottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_BEHIND_TOPBOTTOMLEFTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_behind_topbottomleftedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_BEHIND_TOPBOTTOMRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_behind_topbottomrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_BEHIND_TOPEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_topedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_topedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_topedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_BEHIND_TOPLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_topleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_topleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_BEHIND_TOPLEFTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const VAULT_BEHIND_TOPLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_behind_topleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_BEHIND_TOPLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_behind_topleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_BEHIND_TOPRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_toprightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_behind_toprightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_BEHIND_TOPRIGHTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const VAULT_BEHIND_TOPRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_behind_toprightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_BROKEN_ALLALONEEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_broken_allaloneedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_BROKEN_BOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_bottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_bottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_bottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_BROKEN_BOTTOMLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_bottomleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_bottomleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_BROKEN_BOTTOMLEFTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const VAULT_BROKEN_BOTTOMLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_broken_bottomleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_BROKEN_BOTTOMLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_broken_bottomleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_BROKEN_BOTTOMRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_bottomrightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_bottomrightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_BROKEN_BOTTOMRIGHTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const VAULT_BROKEN_BOTTOMRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_broken_bottomrightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_BROKEN_ERRORPIECES: &[PieceDef] = &[];
+
+pub const VAULT_BROKEN_FOURWAYJUNCTION: &[PieceDef] = &[];
+
+pub const VAULT_BROKEN_LEFTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_leftedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_leftedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_leftedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_BROKEN_LEFTRIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_leftrightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_leftrightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_leftrightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_BROKEN_LINTERSECTIONBOTTOM_BOTTOMLEFT: &[PieceDef] = &[];
+
+pub const VAULT_BROKEN_LINTERSECTIONBOTTOM_BOTTOMRIGHT: &[PieceDef] = &[];
+
+pub const VAULT_BROKEN_LINTERSECTIONLEFT_BOTTOMLEFT: &[PieceDef] = &[];
+
+pub const VAULT_BROKEN_LINTERSECTIONLEFT_TOPLEFT: &[PieceDef] = &[];
+
+pub const VAULT_BROKEN_LINTERSECTIONRIGHT_BOTTOMRIGHT: &[PieceDef] = &[];
+
+pub const VAULT_BROKEN_LINTERSECTIONRIGHT_TOPRIGHT: &[PieceDef] = &[];
+
+pub const VAULT_BROKEN_LINTERSECTIONTOP_TOPLEFT: &[PieceDef] = &[];
+
+pub const VAULT_BROKEN_LINTERSECTIONTOP_TOPRIGHT: &[PieceDef] = &[];
+
+pub const VAULT_BROKEN_RIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_rightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_rightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_rightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_BROKEN_SOLIDDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_soliddecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_soliddecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_soliddecorations_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_soliddecorations_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_BROKEN_SOLIDDEEPS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_soliddeeps_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_soliddeeps_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_soliddeeps_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_soliddeeps_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_BROKEN_SOLIDSHALLOWS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_solidshallows_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_solidshallows_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_solidshallows_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_solidshallows_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_BROKEN_SOLIDTWOBYTWOS: &[PieceDef] = &[];
+
+pub const VAULT_BROKEN_TJUNCTIONBOTTOM: &[PieceDef] = &[];
+
+pub const VAULT_BROKEN_TJUNCTIONLEFT: &[PieceDef] = &[];
+
+pub const VAULT_BROKEN_TJUNCTIONRIGHT: &[PieceDef] = &[];
+
+pub const VAULT_BROKEN_TJUNCTIONSOLIDBOTTOM: &[PieceDef] = &[];
+
+pub const VAULT_BROKEN_TJUNCTIONSOLIDLEFT: &[PieceDef] = &[];
+
+pub const VAULT_BROKEN_TJUNCTIONSOLIDRIGHT: &[PieceDef] = &[];
+
+pub const VAULT_BROKEN_TJUNCTIONSOLIDTOP: &[PieceDef] = &[];
+
+pub const VAULT_BROKEN_TJUNCTIONTOP: &[PieceDef] = &[];
+
+pub const VAULT_BROKEN_TOPBOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_topbottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_topbottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_topbottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_BROKEN_TOPBOTTOMLEFTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_broken_topbottomleftedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_BROKEN_TOPBOTTOMRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_broken_topbottomrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_BROKEN_TOPEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_topedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_topedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_topedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_BROKEN_TOPLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_topleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_topleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_BROKEN_TOPLEFTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const VAULT_BROKEN_TOPLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_broken_topleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_BROKEN_TOPLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_broken_topleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_BROKEN_TOPRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_toprightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_broken_toprightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_BROKEN_TOPRIGHTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const VAULT_BROKEN_TOPRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_broken_toprightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_ALLALONEEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_allaloneedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_BOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_bottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_bottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_bottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_FG_BOTTOMLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_bottomleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_bottomleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_FG_BOTTOMLEFTCORNERSINGLE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_bottomleftcornersingle_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_BOTTOMLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_bottomleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_BOTTOMLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_bottomleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_BOTTOMRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_bottomrightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_bottomrightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_FG_BOTTOMRIGHTCORNERSINGLE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_bottomrightcornersingle_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_BOTTOMRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_bottomrightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_ERRORPIECES: &[PieceDef] = &[];
+
+pub const VAULT_FG_FOURWAYJUNCTION: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_fourwayjunction_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_LEFTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_leftedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_leftedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_leftedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_FG_LEFTRIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_leftrightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_leftrightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_leftrightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_leftrightedges_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_leftrightedges_4.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_leftrightedges_5.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_leftrightedges_6.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_leftrightedges_7.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_leftrightedges_8.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_leftrightedges_9.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_FG_LINTERSECTIONBOTTOM_BOTTOMLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_lintersectionbottom_bottomleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_LINTERSECTIONBOTTOM_BOTTOMRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_lintersectionbottom_bottomright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_LINTERSECTIONLEFT_BOTTOMLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_lintersectionleft_bottomleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_LINTERSECTIONLEFT_TOPLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_lintersectionleft_topleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_LINTERSECTIONRIGHT_BOTTOMRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_lintersectionright_bottomright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_LINTERSECTIONRIGHT_TOPRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_lintersectionright_topright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_LINTERSECTIONTOP_TOPLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_lintersectiontop_topleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_LINTERSECTIONTOP_TOPRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_lintersectiontop_topright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_RIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_rightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_rightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_rightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_FG_SOLIDDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_soliddecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_soliddecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_soliddecorations_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_soliddecorations_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_FG_SOLIDDEEPS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_soliddeeps_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_soliddeeps_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_soliddeeps_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_soliddeeps_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_FG_SOLIDSHALLOWS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_solidshallows_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_solidshallows_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_solidshallows_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_solidshallows_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_FG_SOLIDTWOBYTWOS: &[PieceDef] = &[];
+
+pub const VAULT_FG_TJUNCTIONBOTTOM: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_tjunctionbottom_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_TJUNCTIONLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_tjunctionleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_TJUNCTIONRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_tjunctionright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_TJUNCTIONSOLIDBOTTOM: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_tjunctionsolidbottom_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_TJUNCTIONSOLIDLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_tjunctionsolidleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_TJUNCTIONSOLIDRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_tjunctionsolidright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_TJUNCTIONSOLIDTOP: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_tjunctionsolidtop_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_TJUNCTIONTOP: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_tjunctiontop_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_TOPBOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_topbottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_topbottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_topbottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_topbottomedges_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_topbottomedges_4.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_topbottomedges_5.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_topbottomedges_6.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_topbottomedges_7.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_topbottomedges_8.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_topbottomedges_9.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_FG_TOPBOTTOMLEFTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_topbottomleftedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_TOPBOTTOMRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_topbottomrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_TOPEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_topedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_topedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_topedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_FG_TOPLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_topleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_topleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_FG_TOPLEFTCORNERSINGLE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_topleftcornersingle_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_TOPLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_topleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_TOPLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_topleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_TOPRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_toprightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_fg_toprightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_FG_TOPRIGHTCORNERSINGLE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_toprightcornersingle_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_FG_TOPRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_fg_toprightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_SURF_BOTTOMDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_bottomdecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -17.474,
+        width: 16.043,
+        height: 13.881,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_bottomdecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -17.492,
+        width: 16.043,
+        height: 13.917,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_SURF_BOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_bottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -9.374,
+        width: 16.043,
+        height: 6.541,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_bottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -9.436,
+        width: 16.043,
+        height: 6.624,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_SURF_LEFTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_leftedges_0.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.539,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_leftedges_1.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.524,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_leftedges_2.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.512,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_leftedges_3.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 9.285,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_SURF_LEFTEDGESOPEN: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_leftedgesopen_0.rgba",
+        offset_x: -10.279,
+        offset_y: -8.022,
+        width: 7.095,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_leftedgesopen_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 3.358,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_SURF_RIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_rightedges_0.rgba",
+        offset_x: -0.195,
+        offset_y: -8.022,
+        width: 9.285,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_rightedges_1.rgba",
+        offset_x: 0.579,
+        offset_y: -8.022,
+        width: 8.512,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_rightedges_2.rgba",
+        offset_x: 0.567,
+        offset_y: -8.022,
+        width: 8.524,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_rightedges_3.rgba",
+        offset_x: 0.551,
+        offset_y: -8.022,
+        width: 8.539,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_SURF_RIGHTEDGESOPEN: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_rightedgesopen_0.rgba",
+        offset_x: 3.184,
+        offset_y: -8.022,
+        width: 7.095,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_rightedgesopen_1.rgba",
+        offset_x: 4.664,
+        offset_y: -8.022,
+        width: 3.358,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_SURF_SOLIDDEEPDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_soliddeepdecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_soliddeepdecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_soliddeepdecorations_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_soliddeepdecorations_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_SURF_SOLIDDEEPS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_soliddeeps_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_soliddeeps_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_soliddeeps_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_soliddeeps_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_soliddeeps_4.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_soliddeeps_5.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_SURF_SOLIDSHALLOWS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_solidshallows_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_solidshallows_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_solidshallows_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_solidshallows_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_solidshallows_4.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_solidshallows_5.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_solidshallows_6.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_solidshallows_7.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_solidshallows_8.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_SURF_TOPDECORATIONS: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_surf_topdecorations_0.rgba",
+    offset_x: -2.969,
+    offset_y: -15.106,
+    width: 5.947,
+    height: 23.128,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_SURF_TOPDECORATIONSLARGE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/vault_surf_topdecorationslarge_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 32.087,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const VAULT_SURF_TOPEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_topedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -0.195,
+        width: 16.043,
+        height: 9.285,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_topedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: 0.579,
+        width: 16.043,
+        height: 8.512,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_topedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: 0.567,
+        width: 16.043,
+        height: 8.524,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_topedges_3.rgba",
+        offset_x: -8.022,
+        offset_y: 0.551,
+        width: 16.043,
+        height: 8.539,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const VAULT_SURF_TOPEDGESOPEN: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_topedgesopen_0.rgba",
+        offset_x: -8.022,
+        offset_y: -5.693,
+        width: 16.043,
+        height: 16.109,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_topedgesopen_1.rgba",
+        offset_x: -8.022,
+        offset_y: -5.941,
+        width: 16.043,
+        height: 16.356,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_topedgesopen_2.rgba",
+        offset_x: -8.022,
+        offset_y: -5.639,
+        width: 16.043,
+        height: 16.054,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/vault_surf_topedgesopen_3.rgba",
+        offset_x: -8.022,
+        offset_y: -5.639,
+        width: 16.043,
+        height: 16.054,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
 pub const WOOD: &[PieceDef] = &[
     PieceDef {
         file: "env/l1/terrain/wood_0.rgba",
@@ -5279,4 +17119,948 @@ pub const WOOD: &[PieceDef] = &[
         parallax_x: 0.0,
         parallax_y: 0.0,
     },
+];
+
+pub const BIG_FG_SET: [&[PieceDef]; 45] = [
+    BIG_FG_ERRORPIECES,
+    BIG_FG_SOLIDDEEPS,
+    BIG_FG_SOLIDSHALLOWS,
+    BIG_FG_SOLIDDECORATIONS,
+    BIG_FG_TOPEDGES,
+    BIG_FG_BOTTOMEDGES,
+    BIG_FG_LEFTEDGES,
+    BIG_FG_RIGHTEDGES,
+    BIG_FG_TOPLEFTCORNER,
+    BIG_FG_TOPRIGHTCORNER,
+    BIG_FG_BOTTOMLEFTCORNER,
+    BIG_FG_BOTTOMRIGHTCORNER,
+    BIG_FG_TOPLEFTINNERCORNER,
+    BIG_FG_TOPRIGHTINNERCORNER,
+    BIG_FG_BOTTOMLEFTINNERCORNER,
+    BIG_FG_BOTTOMRIGHTINNERCORNER,
+    BIG_FG_TOPBOTTOMEDGES,
+    BIG_FG_LEFTRIGHTEDGES,
+    BIG_FG_TOPBOTTOMLEFTEDGES,
+    BIG_FG_TOPBOTTOMRIGHTEDGES,
+    BIG_FG_TOPLEFTRIGHTEDGES,
+    BIG_FG_BOTTOMLEFTRIGHTEDGES,
+    BIG_FG_ALLALONEEDGES,
+    BIG_FG_TOPLEFTCORNERSINGLE,
+    BIG_FG_TOPRIGHTCORNERSINGLE,
+    BIG_FG_BOTTOMLEFTCORNERSINGLE,
+    BIG_FG_BOTTOMRIGHTCORNERSINGLE,
+    BIG_FG_TJUNCTIONTOP,
+    BIG_FG_TJUNCTIONLEFT,
+    BIG_FG_TJUNCTIONRIGHT,
+    BIG_FG_TJUNCTIONBOTTOM,
+    BIG_FG_TJUNCTIONSOLIDTOP,
+    BIG_FG_TJUNCTIONSOLIDBOTTOM,
+    BIG_FG_TJUNCTIONSOLIDLEFT,
+    BIG_FG_TJUNCTIONSOLIDRIGHT,
+    BIG_FG_LINTERSECTIONLEFT_TOPLEFT,
+    BIG_FG_LINTERSECTIONLEFT_BOTTOMLEFT,
+    BIG_FG_LINTERSECTIONTOP_TOPLEFT,
+    BIG_FG_LINTERSECTIONTOP_TOPRIGHT,
+    BIG_FG_LINTERSECTIONBOTTOM_BOTTOMLEFT,
+    BIG_FG_LINTERSECTIONBOTTOM_BOTTOMRIGHT,
+    BIG_FG_LINTERSECTIONRIGHT_TOPRIGHT,
+    BIG_FG_LINTERSECTIONRIGHT_BOTTOMRIGHT,
+    BIG_FG_FOURWAYJUNCTION,
+    BIG_FG_SOLIDTWOBYTWOS,
+];
+
+pub const BRICK_BEHIND_BG_SET: [&[PieceDef]; 45] = [
+    BRICK_BEHIND_BG_ERRORPIECES,
+    BRICK_BEHIND_BG_SOLIDDEEPS,
+    BRICK_BEHIND_BG_SOLIDSHALLOWS,
+    BRICK_BEHIND_BG_SOLIDDECORATIONS,
+    BRICK_BEHIND_BG_TOPEDGES,
+    BRICK_BEHIND_BG_BOTTOMEDGES,
+    BRICK_BEHIND_BG_LEFTEDGES,
+    BRICK_BEHIND_BG_RIGHTEDGES,
+    BRICK_BEHIND_BG_TOPLEFTCORNER,
+    BRICK_BEHIND_BG_TOPRIGHTCORNER,
+    BRICK_BEHIND_BG_BOTTOMLEFTCORNER,
+    BRICK_BEHIND_BG_BOTTOMRIGHTCORNER,
+    BRICK_BEHIND_BG_TOPLEFTINNERCORNER,
+    BRICK_BEHIND_BG_TOPRIGHTINNERCORNER,
+    BRICK_BEHIND_BG_BOTTOMLEFTINNERCORNER,
+    BRICK_BEHIND_BG_BOTTOMRIGHTINNERCORNER,
+    BRICK_BEHIND_BG_TOPBOTTOMEDGES,
+    BRICK_BEHIND_BG_LEFTRIGHTEDGES,
+    BRICK_BEHIND_BG_TOPBOTTOMLEFTEDGES,
+    BRICK_BEHIND_BG_TOPBOTTOMRIGHTEDGES,
+    BRICK_BEHIND_BG_TOPLEFTRIGHTEDGES,
+    BRICK_BEHIND_BG_BOTTOMLEFTRIGHTEDGES,
+    BRICK_BEHIND_BG_ALLALONEEDGES,
+    BRICK_BEHIND_BG_TOPLEFTCORNERSINGLE,
+    BRICK_BEHIND_BG_TOPRIGHTCORNERSINGLE,
+    BRICK_BEHIND_BG_BOTTOMLEFTCORNERSINGLE,
+    BRICK_BEHIND_BG_BOTTOMRIGHTCORNERSINGLE,
+    BRICK_BEHIND_BG_TJUNCTIONTOP,
+    BRICK_BEHIND_BG_TJUNCTIONLEFT,
+    BRICK_BEHIND_BG_TJUNCTIONRIGHT,
+    BRICK_BEHIND_BG_TJUNCTIONBOTTOM,
+    BRICK_BEHIND_BG_TJUNCTIONSOLIDTOP,
+    BRICK_BEHIND_BG_TJUNCTIONSOLIDBOTTOM,
+    BRICK_BEHIND_BG_TJUNCTIONSOLIDLEFT,
+    BRICK_BEHIND_BG_TJUNCTIONSOLIDRIGHT,
+    BRICK_BEHIND_BG_LINTERSECTIONLEFT_TOPLEFT,
+    BRICK_BEHIND_BG_LINTERSECTIONLEFT_BOTTOMLEFT,
+    BRICK_BEHIND_BG_LINTERSECTIONTOP_TOPLEFT,
+    BRICK_BEHIND_BG_LINTERSECTIONTOP_TOPRIGHT,
+    BRICK_BEHIND_BG_LINTERSECTIONBOTTOM_BOTTOMLEFT,
+    BRICK_BEHIND_BG_LINTERSECTIONBOTTOM_BOTTOMRIGHT,
+    BRICK_BEHIND_BG_LINTERSECTIONRIGHT_TOPRIGHT,
+    BRICK_BEHIND_BG_LINTERSECTIONRIGHT_BOTTOMRIGHT,
+    BRICK_BEHIND_BG_FOURWAYJUNCTION,
+    BRICK_BEHIND_BG_SOLIDTWOBYTWOS,
+];
+
+pub const BRICK_FG_SET: [&[PieceDef]; 45] = [
+    BRICK_FG_ERRORPIECES,
+    BRICK_FG_SOLIDDEEPS,
+    BRICK_FG_SOLIDSHALLOWS,
+    BRICK_FG_SOLIDDECORATIONS,
+    BRICK_FG_TOPEDGES,
+    BRICK_FG_BOTTOMEDGES,
+    BRICK_FG_LEFTEDGES,
+    BRICK_FG_RIGHTEDGES,
+    BRICK_FG_TOPLEFTCORNER,
+    BRICK_FG_TOPRIGHTCORNER,
+    BRICK_FG_BOTTOMLEFTCORNER,
+    BRICK_FG_BOTTOMRIGHTCORNER,
+    BRICK_FG_TOPLEFTINNERCORNER,
+    BRICK_FG_TOPRIGHTINNERCORNER,
+    BRICK_FG_BOTTOMLEFTINNERCORNER,
+    BRICK_FG_BOTTOMRIGHTINNERCORNER,
+    BRICK_FG_TOPBOTTOMEDGES,
+    BRICK_FG_LEFTRIGHTEDGES,
+    BRICK_FG_TOPBOTTOMLEFTEDGES,
+    BRICK_FG_TOPBOTTOMRIGHTEDGES,
+    BRICK_FG_TOPLEFTRIGHTEDGES,
+    BRICK_FG_BOTTOMLEFTRIGHTEDGES,
+    BRICK_FG_ALLALONEEDGES,
+    BRICK_FG_TOPLEFTCORNERSINGLE,
+    BRICK_FG_TOPRIGHTCORNERSINGLE,
+    BRICK_FG_BOTTOMLEFTCORNERSINGLE,
+    BRICK_FG_BOTTOMRIGHTCORNERSINGLE,
+    BRICK_FG_TJUNCTIONTOP,
+    BRICK_FG_TJUNCTIONLEFT,
+    BRICK_FG_TJUNCTIONRIGHT,
+    BRICK_FG_TJUNCTIONBOTTOM,
+    BRICK_FG_TJUNCTIONSOLIDTOP,
+    BRICK_FG_TJUNCTIONSOLIDBOTTOM,
+    BRICK_FG_TJUNCTIONSOLIDLEFT,
+    BRICK_FG_TJUNCTIONSOLIDRIGHT,
+    BRICK_FG_LINTERSECTIONLEFT_TOPLEFT,
+    BRICK_FG_LINTERSECTIONLEFT_BOTTOMLEFT,
+    BRICK_FG_LINTERSECTIONTOP_TOPLEFT,
+    BRICK_FG_LINTERSECTIONTOP_TOPRIGHT,
+    BRICK_FG_LINTERSECTIONBOTTOM_BOTTOMLEFT,
+    BRICK_FG_LINTERSECTIONBOTTOM_BOTTOMRIGHT,
+    BRICK_FG_LINTERSECTIONRIGHT_TOPRIGHT,
+    BRICK_FG_LINTERSECTIONRIGHT_BOTTOMRIGHT,
+    BRICK_FG_FOURWAYJUNCTION,
+    BRICK_FG_SOLIDTWOBYTWOS,
+];
+
+pub const BRICK_SURF_SET: [&[PieceDef]; 13] = [
+    BRICK_SURF_SOLIDDEEPS,
+    BRICK_SURF_SOLIDSHALLOWS,
+    BRICK_SURF_SOLIDDEEPDECORATIONS,
+    BRICK_SURF_TOPDECORATIONS,
+    BRICK_SURF_TOPDECORATIONSLARGE,
+    BRICK_SURF_TOPEDGESOPEN,
+    BRICK_SURF_TOPEDGES,
+    BRICK_SURF_BOTTOMEDGES,
+    BRICK_SURF_BOTTOMDECORATIONS,
+    BRICK_SURF_LEFTEDGESOPEN,
+    BRICK_SURF_LEFTEDGES,
+    BRICK_SURF_RIGHTEDGESOPEN,
+    BRICK_SURF_RIGHTEDGES,
+];
+
+pub const CAVE_EARTH_SET: [&[PieceDef]; 13] = [
+    CAVE_EARTH_SOLIDDEEPS,
+    CAVE_EARTH_SOLIDSHALLOWS,
+    CAVE_EARTH_SOLIDDEEPDECORATIONS,
+    CAVE_EARTH_TOPDECORATIONS,
+    CAVE_EARTH_TOPDECORATIONSLARGE,
+    CAVE_EARTH_TOPEDGESOPEN,
+    CAVE_EARTH_TOPEDGES,
+    CAVE_EARTH_BOTTOMEDGES,
+    CAVE_EARTH_BOTTOMDECORATIONS,
+    CAVE_EARTH_LEFTEDGESOPEN,
+    CAVE_EARTH_LEFTEDGES,
+    CAVE_EARTH_RIGHTEDGESOPEN,
+    CAVE_EARTH_RIGHTEDGES,
+];
+
+pub const CAVE_ROCK_SET: [&[PieceDef]; 13] = [
+    CAVE_ROCK_SOLIDDEEPS,
+    CAVE_ROCK_SOLIDSHALLOWS,
+    CAVE_ROCK_SOLIDDEEPDECORATIONS,
+    CAVE_ROCK_TOPDECORATIONS,
+    CAVE_ROCK_TOPDECORATIONSLARGE,
+    CAVE_ROCK_TOPEDGESOPEN,
+    CAVE_ROCK_TOPEDGES,
+    CAVE_ROCK_BOTTOMEDGES,
+    CAVE_ROCK_BOTTOMDECORATIONS,
+    CAVE_ROCK_LEFTEDGESOPEN,
+    CAVE_ROCK_LEFTEDGES,
+    CAVE_ROCK_RIGHTEDGESOPEN,
+    CAVE_ROCK_RIGHTEDGES,
+];
+
+pub const CITY_SET: [&[PieceDef]; 13] = [
+    CITY_SOLIDDEEPS,
+    CITY_SOLIDSHALLOWS,
+    CITY_SOLIDDEEPDECORATIONS,
+    CITY_TOPDECORATIONS,
+    CITY_TOPDECORATIONSLARGE,
+    CITY_TOPEDGESOPEN,
+    CITY_TOPEDGES,
+    CITY_BOTTOMEDGES,
+    CITY_BOTTOMDECORATIONS,
+    CITY_LEFTEDGESOPEN,
+    CITY_LEFTEDGES,
+    CITY_RIGHTEDGESOPEN,
+    CITY_RIGHTEDGES,
+];
+
+pub const CITY_BG_SET: [&[PieceDef]; 45] = [
+    CITY_BG_ERRORPIECES,
+    CITY_BG_SOLIDDEEPS,
+    CITY_BG_SOLIDSHALLOWS,
+    CITY_BG_SOLIDDECORATIONS,
+    CITY_BG_TOPEDGES,
+    CITY_BG_BOTTOMEDGES,
+    CITY_BG_LEFTEDGES,
+    CITY_BG_RIGHTEDGES,
+    CITY_BG_TOPLEFTCORNER,
+    CITY_BG_TOPRIGHTCORNER,
+    CITY_BG_BOTTOMLEFTCORNER,
+    CITY_BG_BOTTOMRIGHTCORNER,
+    CITY_BG_TOPLEFTINNERCORNER,
+    CITY_BG_TOPRIGHTINNERCORNER,
+    CITY_BG_BOTTOMLEFTINNERCORNER,
+    CITY_BG_BOTTOMRIGHTINNERCORNER,
+    CITY_BG_TOPBOTTOMEDGES,
+    CITY_BG_LEFTRIGHTEDGES,
+    CITY_BG_TOPBOTTOMLEFTEDGES,
+    CITY_BG_TOPBOTTOMRIGHTEDGES,
+    CITY_BG_TOPLEFTRIGHTEDGES,
+    CITY_BG_BOTTOMLEFTRIGHTEDGES,
+    CITY_BG_ALLALONEEDGES,
+    CITY_BG_TOPLEFTCORNERSINGLE,
+    CITY_BG_TOPRIGHTCORNERSINGLE,
+    CITY_BG_BOTTOMLEFTCORNERSINGLE,
+    CITY_BG_BOTTOMRIGHTCORNERSINGLE,
+    CITY_BG_TJUNCTIONTOP,
+    CITY_BG_TJUNCTIONLEFT,
+    CITY_BG_TJUNCTIONRIGHT,
+    CITY_BG_TJUNCTIONBOTTOM,
+    CITY_BG_TJUNCTIONSOLIDTOP,
+    CITY_BG_TJUNCTIONSOLIDBOTTOM,
+    CITY_BG_TJUNCTIONSOLIDLEFT,
+    CITY_BG_TJUNCTIONSOLIDRIGHT,
+    CITY_BG_LINTERSECTIONLEFT_TOPLEFT,
+    CITY_BG_LINTERSECTIONLEFT_BOTTOMLEFT,
+    CITY_BG_LINTERSECTIONTOP_TOPLEFT,
+    CITY_BG_LINTERSECTIONTOP_TOPRIGHT,
+    CITY_BG_LINTERSECTIONBOTTOM_BOTTOMLEFT,
+    CITY_BG_LINTERSECTIONBOTTOM_BOTTOMRIGHT,
+    CITY_BG_LINTERSECTIONRIGHT_TOPRIGHT,
+    CITY_BG_LINTERSECTIONRIGHT_BOTTOMRIGHT,
+    CITY_BG_FOURWAYJUNCTION,
+    CITY_BG_SOLIDTWOBYTWOS,
+];
+
+pub const CITY_BRICK_BROKEN_SET: [&[PieceDef]; 45] = [
+    CITY_BRICK_BROKEN_ERRORPIECES,
+    CITY_BRICK_BROKEN_SOLIDDEEPS,
+    CITY_BRICK_BROKEN_SOLIDSHALLOWS,
+    CITY_BRICK_BROKEN_SOLIDDECORATIONS,
+    CITY_BRICK_BROKEN_TOPEDGES,
+    CITY_BRICK_BROKEN_BOTTOMEDGES,
+    CITY_BRICK_BROKEN_LEFTEDGES,
+    CITY_BRICK_BROKEN_RIGHTEDGES,
+    CITY_BRICK_BROKEN_TOPLEFTCORNER,
+    CITY_BRICK_BROKEN_TOPRIGHTCORNER,
+    CITY_BRICK_BROKEN_BOTTOMLEFTCORNER,
+    CITY_BRICK_BROKEN_BOTTOMRIGHTCORNER,
+    CITY_BRICK_BROKEN_TOPLEFTINNERCORNER,
+    CITY_BRICK_BROKEN_TOPRIGHTINNERCORNER,
+    CITY_BRICK_BROKEN_BOTTOMLEFTINNERCORNER,
+    CITY_BRICK_BROKEN_BOTTOMRIGHTINNERCORNER,
+    CITY_BRICK_BROKEN_TOPBOTTOMEDGES,
+    CITY_BRICK_BROKEN_LEFTRIGHTEDGES,
+    CITY_BRICK_BROKEN_TOPBOTTOMLEFTEDGES,
+    CITY_BRICK_BROKEN_TOPBOTTOMRIGHTEDGES,
+    CITY_BRICK_BROKEN_TOPLEFTRIGHTEDGES,
+    CITY_BRICK_BROKEN_BOTTOMLEFTRIGHTEDGES,
+    CITY_BRICK_BROKEN_ALLALONEEDGES,
+    CITY_BRICK_BROKEN_TOPLEFTCORNERSINGLE,
+    CITY_BRICK_BROKEN_TOPRIGHTCORNERSINGLE,
+    CITY_BRICK_BROKEN_BOTTOMLEFTCORNERSINGLE,
+    CITY_BRICK_BROKEN_BOTTOMRIGHTCORNERSINGLE,
+    CITY_BRICK_BROKEN_TJUNCTIONTOP,
+    CITY_BRICK_BROKEN_TJUNCTIONLEFT,
+    CITY_BRICK_BROKEN_TJUNCTIONRIGHT,
+    CITY_BRICK_BROKEN_TJUNCTIONBOTTOM,
+    CITY_BRICK_BROKEN_TJUNCTIONSOLIDTOP,
+    CITY_BRICK_BROKEN_TJUNCTIONSOLIDBOTTOM,
+    CITY_BRICK_BROKEN_TJUNCTIONSOLIDLEFT,
+    CITY_BRICK_BROKEN_TJUNCTIONSOLIDRIGHT,
+    CITY_BRICK_BROKEN_LINTERSECTIONLEFT_TOPLEFT,
+    CITY_BRICK_BROKEN_LINTERSECTIONLEFT_BOTTOMLEFT,
+    CITY_BRICK_BROKEN_LINTERSECTIONTOP_TOPLEFT,
+    CITY_BRICK_BROKEN_LINTERSECTIONTOP_TOPRIGHT,
+    CITY_BRICK_BROKEN_LINTERSECTIONBOTTOM_BOTTOMLEFT,
+    CITY_BRICK_BROKEN_LINTERSECTIONBOTTOM_BOTTOMRIGHT,
+    CITY_BRICK_BROKEN_LINTERSECTIONRIGHT_TOPRIGHT,
+    CITY_BRICK_BROKEN_LINTERSECTIONRIGHT_BOTTOMRIGHT,
+    CITY_BRICK_BROKEN_FOURWAYJUNCTION,
+    CITY_BRICK_BROKEN_SOLIDTWOBYTWOS,
+];
+
+pub const CITY_BRICK_FG_SET: [&[PieceDef]; 45] = [
+    CITY_BRICK_FG_ERRORPIECES,
+    CITY_BRICK_FG_SOLIDDEEPS,
+    CITY_BRICK_FG_SOLIDSHALLOWS,
+    CITY_BRICK_FG_SOLIDDECORATIONS,
+    CITY_BRICK_FG_TOPEDGES,
+    CITY_BRICK_FG_BOTTOMEDGES,
+    CITY_BRICK_FG_LEFTEDGES,
+    CITY_BRICK_FG_RIGHTEDGES,
+    CITY_BRICK_FG_TOPLEFTCORNER,
+    CITY_BRICK_FG_TOPRIGHTCORNER,
+    CITY_BRICK_FG_BOTTOMLEFTCORNER,
+    CITY_BRICK_FG_BOTTOMRIGHTCORNER,
+    CITY_BRICK_FG_TOPLEFTINNERCORNER,
+    CITY_BRICK_FG_TOPRIGHTINNERCORNER,
+    CITY_BRICK_FG_BOTTOMLEFTINNERCORNER,
+    CITY_BRICK_FG_BOTTOMRIGHTINNERCORNER,
+    CITY_BRICK_FG_TOPBOTTOMEDGES,
+    CITY_BRICK_FG_LEFTRIGHTEDGES,
+    CITY_BRICK_FG_TOPBOTTOMLEFTEDGES,
+    CITY_BRICK_FG_TOPBOTTOMRIGHTEDGES,
+    CITY_BRICK_FG_TOPLEFTRIGHTEDGES,
+    CITY_BRICK_FG_BOTTOMLEFTRIGHTEDGES,
+    CITY_BRICK_FG_ALLALONEEDGES,
+    CITY_BRICK_FG_TOPLEFTCORNERSINGLE,
+    CITY_BRICK_FG_TOPRIGHTCORNERSINGLE,
+    CITY_BRICK_FG_BOTTOMLEFTCORNERSINGLE,
+    CITY_BRICK_FG_BOTTOMRIGHTCORNERSINGLE,
+    CITY_BRICK_FG_TJUNCTIONTOP,
+    CITY_BRICK_FG_TJUNCTIONLEFT,
+    CITY_BRICK_FG_TJUNCTIONRIGHT,
+    CITY_BRICK_FG_TJUNCTIONBOTTOM,
+    CITY_BRICK_FG_TJUNCTIONSOLIDTOP,
+    CITY_BRICK_FG_TJUNCTIONSOLIDBOTTOM,
+    CITY_BRICK_FG_TJUNCTIONSOLIDLEFT,
+    CITY_BRICK_FG_TJUNCTIONSOLIDRIGHT,
+    CITY_BRICK_FG_LINTERSECTIONLEFT_TOPLEFT,
+    CITY_BRICK_FG_LINTERSECTIONLEFT_BOTTOMLEFT,
+    CITY_BRICK_FG_LINTERSECTIONTOP_TOPLEFT,
+    CITY_BRICK_FG_LINTERSECTIONTOP_TOPRIGHT,
+    CITY_BRICK_FG_LINTERSECTIONBOTTOM_BOTTOMLEFT,
+    CITY_BRICK_FG_LINTERSECTIONBOTTOM_BOTTOMRIGHT,
+    CITY_BRICK_FG_LINTERSECTIONRIGHT_TOPRIGHT,
+    CITY_BRICK_FG_LINTERSECTIONRIGHT_BOTTOMRIGHT,
+    CITY_BRICK_FG_FOURWAYJUNCTION,
+    CITY_BRICK_FG_SOLIDTWOBYTWOS,
+];
+
+pub const CITY_BRICK_SURF_SET: [&[PieceDef]; 13] = [
+    CITY_BRICK_SURF_SOLIDDEEPS,
+    CITY_BRICK_SURF_SOLIDSHALLOWS,
+    CITY_BRICK_SURF_SOLIDDEEPDECORATIONS,
+    CITY_BRICK_SURF_TOPDECORATIONS,
+    CITY_BRICK_SURF_TOPDECORATIONSLARGE,
+    CITY_BRICK_SURF_TOPEDGESOPEN,
+    CITY_BRICK_SURF_TOPEDGES,
+    CITY_BRICK_SURF_BOTTOMEDGES,
+    CITY_BRICK_SURF_BOTTOMDECORATIONS,
+    CITY_BRICK_SURF_LEFTEDGESOPEN,
+    CITY_BRICK_SURF_LEFTEDGES,
+    CITY_BRICK_SURF_RIGHTEDGESOPEN,
+    CITY_BRICK_SURF_RIGHTEDGES,
+];
+
+pub const CITY_ROAD_SET: [&[PieceDef]; 13] = [
+    CITY_ROAD_SOLIDDEEPS,
+    CITY_ROAD_SOLIDSHALLOWS,
+    CITY_ROAD_SOLIDDEEPDECORATIONS,
+    CITY_ROAD_TOPDECORATIONS,
+    CITY_ROAD_TOPDECORATIONSLARGE,
+    CITY_ROAD_TOPEDGESOPEN,
+    CITY_ROAD_TOPEDGES,
+    CITY_ROAD_BOTTOMEDGES,
+    CITY_ROAD_BOTTOMDECORATIONS,
+    CITY_ROAD_LEFTEDGESOPEN,
+    CITY_ROAD_LEFTEDGES,
+    CITY_ROAD_RIGHTEDGESOPEN,
+    CITY_ROAD_RIGHTEDGES,
+];
+
+pub const EARTH_SET: [&[PieceDef]; 13] = [
+    EARTH_SOLIDDEEPS,
+    EARTH_SOLIDSHALLOWS,
+    EARTH_SOLIDDEEPDECORATIONS,
+    EARTH_TOPDECORATIONS,
+    EARTH_TOPDECORATIONSLARGE,
+    EARTH_TOPEDGESOPEN,
+    EARTH_TOPEDGES,
+    EARTH_BOTTOMEDGES,
+    EARTH_BOTTOMDECORATIONS,
+    EARTH_LEFTEDGESOPEN,
+    EARTH_LEFTEDGES,
+    EARTH_RIGHTEDGESOPEN,
+    EARTH_RIGHTEDGES,
+];
+
+pub const EARTH_BG_SET: [&[PieceDef]; 45] = [
+    EARTH_BG_ERRORPIECES,
+    EARTH_BG_SOLIDDEEPS,
+    EARTH_BG_SOLIDSHALLOWS,
+    EARTH_BG_SOLIDDECORATIONS,
+    EARTH_BG_TOPEDGES,
+    EARTH_BG_BOTTOMEDGES,
+    EARTH_BG_LEFTEDGES,
+    EARTH_BG_RIGHTEDGES,
+    EARTH_BG_TOPLEFTCORNER,
+    EARTH_BG_TOPRIGHTCORNER,
+    EARTH_BG_BOTTOMLEFTCORNER,
+    EARTH_BG_BOTTOMRIGHTCORNER,
+    EARTH_BG_TOPLEFTINNERCORNER,
+    EARTH_BG_TOPRIGHTINNERCORNER,
+    EARTH_BG_BOTTOMLEFTINNERCORNER,
+    EARTH_BG_BOTTOMRIGHTINNERCORNER,
+    EARTH_BG_TOPBOTTOMEDGES,
+    EARTH_BG_LEFTRIGHTEDGES,
+    EARTH_BG_TOPBOTTOMLEFTEDGES,
+    EARTH_BG_TOPBOTTOMRIGHTEDGES,
+    EARTH_BG_TOPLEFTRIGHTEDGES,
+    EARTH_BG_BOTTOMLEFTRIGHTEDGES,
+    EARTH_BG_ALLALONEEDGES,
+    EARTH_BG_TOPLEFTCORNERSINGLE,
+    EARTH_BG_TOPRIGHTCORNERSINGLE,
+    EARTH_BG_BOTTOMLEFTCORNERSINGLE,
+    EARTH_BG_BOTTOMRIGHTCORNERSINGLE,
+    EARTH_BG_TJUNCTIONTOP,
+    EARTH_BG_TJUNCTIONLEFT,
+    EARTH_BG_TJUNCTIONRIGHT,
+    EARTH_BG_TJUNCTIONBOTTOM,
+    EARTH_BG_TJUNCTIONSOLIDTOP,
+    EARTH_BG_TJUNCTIONSOLIDBOTTOM,
+    EARTH_BG_TJUNCTIONSOLIDLEFT,
+    EARTH_BG_TJUNCTIONSOLIDRIGHT,
+    EARTH_BG_LINTERSECTIONLEFT_TOPLEFT,
+    EARTH_BG_LINTERSECTIONLEFT_BOTTOMLEFT,
+    EARTH_BG_LINTERSECTIONTOP_TOPLEFT,
+    EARTH_BG_LINTERSECTIONTOP_TOPRIGHT,
+    EARTH_BG_LINTERSECTIONBOTTOM_BOTTOMLEFT,
+    EARTH_BG_LINTERSECTIONBOTTOM_BOTTOMRIGHT,
+    EARTH_BG_LINTERSECTIONRIGHT_TOPRIGHT,
+    EARTH_BG_LINTERSECTIONRIGHT_BOTTOMRIGHT,
+    EARTH_BG_FOURWAYJUNCTION,
+    EARTH_BG_SOLIDTWOBYTWOS,
+];
+
+pub const FACTORY_BEHIND_SET: [&[PieceDef]; 45] = [
+    FACTORY_BEHIND_ERRORPIECES,
+    FACTORY_BEHIND_SOLIDDEEPS,
+    FACTORY_BEHIND_SOLIDSHALLOWS,
+    FACTORY_BEHIND_SOLIDDECORATIONS,
+    FACTORY_BEHIND_TOPEDGES,
+    FACTORY_BEHIND_BOTTOMEDGES,
+    FACTORY_BEHIND_LEFTEDGES,
+    FACTORY_BEHIND_RIGHTEDGES,
+    FACTORY_BEHIND_TOPLEFTCORNER,
+    FACTORY_BEHIND_TOPRIGHTCORNER,
+    FACTORY_BEHIND_BOTTOMLEFTCORNER,
+    FACTORY_BEHIND_BOTTOMRIGHTCORNER,
+    FACTORY_BEHIND_TOPLEFTINNERCORNER,
+    FACTORY_BEHIND_TOPRIGHTINNERCORNER,
+    FACTORY_BEHIND_BOTTOMLEFTINNERCORNER,
+    FACTORY_BEHIND_BOTTOMRIGHTINNERCORNER,
+    FACTORY_BEHIND_TOPBOTTOMEDGES,
+    FACTORY_BEHIND_LEFTRIGHTEDGES,
+    FACTORY_BEHIND_TOPBOTTOMLEFTEDGES,
+    FACTORY_BEHIND_TOPBOTTOMRIGHTEDGES,
+    FACTORY_BEHIND_TOPLEFTRIGHTEDGES,
+    FACTORY_BEHIND_BOTTOMLEFTRIGHTEDGES,
+    FACTORY_BEHIND_ALLALONEEDGES,
+    FACTORY_BEHIND_TOPLEFTCORNERSINGLE,
+    FACTORY_BEHIND_TOPRIGHTCORNERSINGLE,
+    FACTORY_BEHIND_BOTTOMLEFTCORNERSINGLE,
+    FACTORY_BEHIND_BOTTOMRIGHTCORNERSINGLE,
+    FACTORY_BEHIND_TJUNCTIONTOP,
+    FACTORY_BEHIND_TJUNCTIONLEFT,
+    FACTORY_BEHIND_TJUNCTIONRIGHT,
+    FACTORY_BEHIND_TJUNCTIONBOTTOM,
+    FACTORY_BEHIND_TJUNCTIONSOLIDTOP,
+    FACTORY_BEHIND_TJUNCTIONSOLIDBOTTOM,
+    FACTORY_BEHIND_TJUNCTIONSOLIDLEFT,
+    FACTORY_BEHIND_TJUNCTIONSOLIDRIGHT,
+    FACTORY_BEHIND_LINTERSECTIONLEFT_TOPLEFT,
+    FACTORY_BEHIND_LINTERSECTIONLEFT_BOTTOMLEFT,
+    FACTORY_BEHIND_LINTERSECTIONTOP_TOPLEFT,
+    FACTORY_BEHIND_LINTERSECTIONTOP_TOPRIGHT,
+    FACTORY_BEHIND_LINTERSECTIONBOTTOM_BOTTOMLEFT,
+    FACTORY_BEHIND_LINTERSECTIONBOTTOM_BOTTOMRIGHT,
+    FACTORY_BEHIND_LINTERSECTIONRIGHT_TOPRIGHT,
+    FACTORY_BEHIND_LINTERSECTIONRIGHT_BOTTOMRIGHT,
+    FACTORY_BEHIND_FOURWAYJUNCTION,
+    FACTORY_BEHIND_SOLIDTWOBYTWOS,
+];
+
+pub const FOREST_BRIDGE_SET: [&[PieceDef]; 5] = [
+    FOREST_BRIDGE_DECK,
+    FOREST_BRIDGE_SUPPORT,
+    FOREST_BRIDGE_RAILING,
+    FOREST_BRIDGE_RAILING_RIGHT,
+    FOREST_BRIDGE_RAILING_LEFT,
+];
+
+pub const METAL_BRIDGE_SET: [&[PieceDef]; 5] = [
+    METAL_BRIDGE_DECK,
+    METAL_BRIDGE_SUPPORT,
+    METAL_BRIDGE_RAILING,
+    METAL_BRIDGE_RAILING_RIGHT,
+    METAL_BRIDGE_RAILING_LEFT,
+];
+
+pub const PIPE_BROKEN_SET: [&[PieceDef]; 45] = [
+    PIPE_BROKEN_ERRORPIECES,
+    PIPE_BROKEN_SOLIDDEEPS,
+    PIPE_BROKEN_SOLIDSHALLOWS,
+    PIPE_BROKEN_SOLIDDECORATIONS,
+    PIPE_BROKEN_TOPEDGES,
+    PIPE_BROKEN_BOTTOMEDGES,
+    PIPE_BROKEN_LEFTEDGES,
+    PIPE_BROKEN_RIGHTEDGES,
+    PIPE_BROKEN_TOPLEFTCORNER,
+    PIPE_BROKEN_TOPRIGHTCORNER,
+    PIPE_BROKEN_BOTTOMLEFTCORNER,
+    PIPE_BROKEN_BOTTOMRIGHTCORNER,
+    PIPE_BROKEN_TOPLEFTINNERCORNER,
+    PIPE_BROKEN_TOPRIGHTINNERCORNER,
+    PIPE_BROKEN_BOTTOMLEFTINNERCORNER,
+    PIPE_BROKEN_BOTTOMRIGHTINNERCORNER,
+    PIPE_BROKEN_TOPBOTTOMEDGES,
+    PIPE_BROKEN_LEFTRIGHTEDGES,
+    PIPE_BROKEN_TOPBOTTOMLEFTEDGES,
+    PIPE_BROKEN_TOPBOTTOMRIGHTEDGES,
+    PIPE_BROKEN_TOPLEFTRIGHTEDGES,
+    PIPE_BROKEN_BOTTOMLEFTRIGHTEDGES,
+    PIPE_BROKEN_ALLALONEEDGES,
+    PIPE_BROKEN_TOPLEFTCORNERSINGLE,
+    PIPE_BROKEN_TOPRIGHTCORNERSINGLE,
+    PIPE_BROKEN_BOTTOMLEFTCORNERSINGLE,
+    PIPE_BROKEN_BOTTOMRIGHTCORNERSINGLE,
+    PIPE_BROKEN_TJUNCTIONTOP,
+    PIPE_BROKEN_TJUNCTIONLEFT,
+    PIPE_BROKEN_TJUNCTIONRIGHT,
+    PIPE_BROKEN_TJUNCTIONBOTTOM,
+    PIPE_BROKEN_TJUNCTIONSOLIDTOP,
+    PIPE_BROKEN_TJUNCTIONSOLIDBOTTOM,
+    PIPE_BROKEN_TJUNCTIONSOLIDLEFT,
+    PIPE_BROKEN_TJUNCTIONSOLIDRIGHT,
+    PIPE_BROKEN_LINTERSECTIONLEFT_TOPLEFT,
+    PIPE_BROKEN_LINTERSECTIONLEFT_BOTTOMLEFT,
+    PIPE_BROKEN_LINTERSECTIONTOP_TOPLEFT,
+    PIPE_BROKEN_LINTERSECTIONTOP_TOPRIGHT,
+    PIPE_BROKEN_LINTERSECTIONBOTTOM_BOTTOMLEFT,
+    PIPE_BROKEN_LINTERSECTIONBOTTOM_BOTTOMRIGHT,
+    PIPE_BROKEN_LINTERSECTIONRIGHT_TOPRIGHT,
+    PIPE_BROKEN_LINTERSECTIONRIGHT_BOTTOMRIGHT,
+    PIPE_BROKEN_FOURWAYJUNCTION,
+    PIPE_BROKEN_SOLIDTWOBYTWOS,
+];
+
+pub const PIPE_FG_SET: [&[PieceDef]; 45] = [
+    PIPE_FG_ERRORPIECES,
+    PIPE_FG_SOLIDDEEPS,
+    PIPE_FG_SOLIDSHALLOWS,
+    PIPE_FG_SOLIDDECORATIONS,
+    PIPE_FG_TOPEDGES,
+    PIPE_FG_BOTTOMEDGES,
+    PIPE_FG_LEFTEDGES,
+    PIPE_FG_RIGHTEDGES,
+    PIPE_FG_TOPLEFTCORNER,
+    PIPE_FG_TOPRIGHTCORNER,
+    PIPE_FG_BOTTOMLEFTCORNER,
+    PIPE_FG_BOTTOMRIGHTCORNER,
+    PIPE_FG_TOPLEFTINNERCORNER,
+    PIPE_FG_TOPRIGHTINNERCORNER,
+    PIPE_FG_BOTTOMLEFTINNERCORNER,
+    PIPE_FG_BOTTOMRIGHTINNERCORNER,
+    PIPE_FG_TOPBOTTOMEDGES,
+    PIPE_FG_LEFTRIGHTEDGES,
+    PIPE_FG_TOPBOTTOMLEFTEDGES,
+    PIPE_FG_TOPBOTTOMRIGHTEDGES,
+    PIPE_FG_TOPLEFTRIGHTEDGES,
+    PIPE_FG_BOTTOMLEFTRIGHTEDGES,
+    PIPE_FG_ALLALONEEDGES,
+    PIPE_FG_TOPLEFTCORNERSINGLE,
+    PIPE_FG_TOPRIGHTCORNERSINGLE,
+    PIPE_FG_BOTTOMLEFTCORNERSINGLE,
+    PIPE_FG_BOTTOMRIGHTCORNERSINGLE,
+    PIPE_FG_TJUNCTIONTOP,
+    PIPE_FG_TJUNCTIONLEFT,
+    PIPE_FG_TJUNCTIONRIGHT,
+    PIPE_FG_TJUNCTIONBOTTOM,
+    PIPE_FG_TJUNCTIONSOLIDTOP,
+    PIPE_FG_TJUNCTIONSOLIDBOTTOM,
+    PIPE_FG_TJUNCTIONSOLIDLEFT,
+    PIPE_FG_TJUNCTIONSOLIDRIGHT,
+    PIPE_FG_LINTERSECTIONLEFT_TOPLEFT,
+    PIPE_FG_LINTERSECTIONLEFT_BOTTOMLEFT,
+    PIPE_FG_LINTERSECTIONTOP_TOPLEFT,
+    PIPE_FG_LINTERSECTIONTOP_TOPRIGHT,
+    PIPE_FG_LINTERSECTIONBOTTOM_BOTTOMLEFT,
+    PIPE_FG_LINTERSECTIONBOTTOM_BOTTOMRIGHT,
+    PIPE_FG_LINTERSECTIONRIGHT_TOPRIGHT,
+    PIPE_FG_LINTERSECTIONRIGHT_BOTTOMRIGHT,
+    PIPE_FG_FOURWAYJUNCTION,
+    PIPE_FG_SOLIDTWOBYTWOS,
+];
+
+pub const PLANK_BRIDGE_SET: [&[PieceDef]; 5] = [
+    PLANK_BRIDGE_DECK,
+    PLANK_BRIDGE_SUPPORT,
+    PLANK_BRIDGE_RAILING,
+    PLANK_BRIDGE_RAILING_RIGHT,
+    PLANK_BRIDGE_RAILING_LEFT,
+];
+
+pub const ROPE_BRIDGE_SET: [&[PieceDef]; 5] = [
+    ROPE_BRIDGE_DECK,
+    ROPE_BRIDGE_SUPPORT,
+    ROPE_BRIDGE_RAILING,
+    ROPE_BRIDGE_RAILING_RIGHT,
+    ROPE_BRIDGE_RAILING_LEFT,
+];
+
+pub const SEWER_BEHIND_SET: [&[PieceDef]; 45] = [
+    SEWER_BEHIND_ERRORPIECES,
+    SEWER_BEHIND_SOLIDDEEPS,
+    SEWER_BEHIND_SOLIDSHALLOWS,
+    SEWER_BEHIND_SOLIDDECORATIONS,
+    SEWER_BEHIND_TOPEDGES,
+    SEWER_BEHIND_BOTTOMEDGES,
+    SEWER_BEHIND_LEFTEDGES,
+    SEWER_BEHIND_RIGHTEDGES,
+    SEWER_BEHIND_TOPLEFTCORNER,
+    SEWER_BEHIND_TOPRIGHTCORNER,
+    SEWER_BEHIND_BOTTOMLEFTCORNER,
+    SEWER_BEHIND_BOTTOMRIGHTCORNER,
+    SEWER_BEHIND_TOPLEFTINNERCORNER,
+    SEWER_BEHIND_TOPRIGHTINNERCORNER,
+    SEWER_BEHIND_BOTTOMLEFTINNERCORNER,
+    SEWER_BEHIND_BOTTOMRIGHTINNERCORNER,
+    SEWER_BEHIND_TOPBOTTOMEDGES,
+    SEWER_BEHIND_LEFTRIGHTEDGES,
+    SEWER_BEHIND_TOPBOTTOMLEFTEDGES,
+    SEWER_BEHIND_TOPBOTTOMRIGHTEDGES,
+    SEWER_BEHIND_TOPLEFTRIGHTEDGES,
+    SEWER_BEHIND_BOTTOMLEFTRIGHTEDGES,
+    SEWER_BEHIND_ALLALONEEDGES,
+    SEWER_BEHIND_TOPLEFTCORNERSINGLE,
+    SEWER_BEHIND_TOPRIGHTCORNERSINGLE,
+    SEWER_BEHIND_BOTTOMLEFTCORNERSINGLE,
+    SEWER_BEHIND_BOTTOMRIGHTCORNERSINGLE,
+    SEWER_BEHIND_TJUNCTIONTOP,
+    SEWER_BEHIND_TJUNCTIONLEFT,
+    SEWER_BEHIND_TJUNCTIONRIGHT,
+    SEWER_BEHIND_TJUNCTIONBOTTOM,
+    SEWER_BEHIND_TJUNCTIONSOLIDTOP,
+    SEWER_BEHIND_TJUNCTIONSOLIDBOTTOM,
+    SEWER_BEHIND_TJUNCTIONSOLIDLEFT,
+    SEWER_BEHIND_TJUNCTIONSOLIDRIGHT,
+    SEWER_BEHIND_LINTERSECTIONLEFT_TOPLEFT,
+    SEWER_BEHIND_LINTERSECTIONLEFT_BOTTOMLEFT,
+    SEWER_BEHIND_LINTERSECTIONTOP_TOPLEFT,
+    SEWER_BEHIND_LINTERSECTIONTOP_TOPRIGHT,
+    SEWER_BEHIND_LINTERSECTIONBOTTOM_BOTTOMLEFT,
+    SEWER_BEHIND_LINTERSECTIONBOTTOM_BOTTOMRIGHT,
+    SEWER_BEHIND_LINTERSECTIONRIGHT_TOPRIGHT,
+    SEWER_BEHIND_LINTERSECTIONRIGHT_BOTTOMRIGHT,
+    SEWER_BEHIND_FOURWAYJUNCTION,
+    SEWER_BEHIND_SOLIDTWOBYTWOS,
+];
+
+pub const SEWER_BROKEN_SET: [&[PieceDef]; 45] = [
+    SEWER_BROKEN_ERRORPIECES,
+    SEWER_BROKEN_SOLIDDEEPS,
+    SEWER_BROKEN_SOLIDSHALLOWS,
+    SEWER_BROKEN_SOLIDDECORATIONS,
+    SEWER_BROKEN_TOPEDGES,
+    SEWER_BROKEN_BOTTOMEDGES,
+    SEWER_BROKEN_LEFTEDGES,
+    SEWER_BROKEN_RIGHTEDGES,
+    SEWER_BROKEN_TOPLEFTCORNER,
+    SEWER_BROKEN_TOPRIGHTCORNER,
+    SEWER_BROKEN_BOTTOMLEFTCORNER,
+    SEWER_BROKEN_BOTTOMRIGHTCORNER,
+    SEWER_BROKEN_TOPLEFTINNERCORNER,
+    SEWER_BROKEN_TOPRIGHTINNERCORNER,
+    SEWER_BROKEN_BOTTOMLEFTINNERCORNER,
+    SEWER_BROKEN_BOTTOMRIGHTINNERCORNER,
+    SEWER_BROKEN_TOPBOTTOMEDGES,
+    SEWER_BROKEN_LEFTRIGHTEDGES,
+    SEWER_BROKEN_TOPBOTTOMLEFTEDGES,
+    SEWER_BROKEN_TOPBOTTOMRIGHTEDGES,
+    SEWER_BROKEN_TOPLEFTRIGHTEDGES,
+    SEWER_BROKEN_BOTTOMLEFTRIGHTEDGES,
+    SEWER_BROKEN_ALLALONEEDGES,
+    SEWER_BROKEN_TOPLEFTCORNERSINGLE,
+    SEWER_BROKEN_TOPRIGHTCORNERSINGLE,
+    SEWER_BROKEN_BOTTOMLEFTCORNERSINGLE,
+    SEWER_BROKEN_BOTTOMRIGHTCORNERSINGLE,
+    SEWER_BROKEN_TJUNCTIONTOP,
+    SEWER_BROKEN_TJUNCTIONLEFT,
+    SEWER_BROKEN_TJUNCTIONRIGHT,
+    SEWER_BROKEN_TJUNCTIONBOTTOM,
+    SEWER_BROKEN_TJUNCTIONSOLIDTOP,
+    SEWER_BROKEN_TJUNCTIONSOLIDBOTTOM,
+    SEWER_BROKEN_TJUNCTIONSOLIDLEFT,
+    SEWER_BROKEN_TJUNCTIONSOLIDRIGHT,
+    SEWER_BROKEN_LINTERSECTIONLEFT_TOPLEFT,
+    SEWER_BROKEN_LINTERSECTIONLEFT_BOTTOMLEFT,
+    SEWER_BROKEN_LINTERSECTIONTOP_TOPLEFT,
+    SEWER_BROKEN_LINTERSECTIONTOP_TOPRIGHT,
+    SEWER_BROKEN_LINTERSECTIONBOTTOM_BOTTOMLEFT,
+    SEWER_BROKEN_LINTERSECTIONBOTTOM_BOTTOMRIGHT,
+    SEWER_BROKEN_LINTERSECTIONRIGHT_TOPRIGHT,
+    SEWER_BROKEN_LINTERSECTIONRIGHT_BOTTOMRIGHT,
+    SEWER_BROKEN_FOURWAYJUNCTION,
+    SEWER_BROKEN_SOLIDTWOBYTWOS,
+];
+
+pub const SEWER_FG_SET: [&[PieceDef]; 45] = [
+    SEWER_FG_ERRORPIECES,
+    SEWER_FG_SOLIDDEEPS,
+    SEWER_FG_SOLIDSHALLOWS,
+    SEWER_FG_SOLIDDECORATIONS,
+    SEWER_FG_TOPEDGES,
+    SEWER_FG_BOTTOMEDGES,
+    SEWER_FG_LEFTEDGES,
+    SEWER_FG_RIGHTEDGES,
+    SEWER_FG_TOPLEFTCORNER,
+    SEWER_FG_TOPRIGHTCORNER,
+    SEWER_FG_BOTTOMLEFTCORNER,
+    SEWER_FG_BOTTOMRIGHTCORNER,
+    SEWER_FG_TOPLEFTINNERCORNER,
+    SEWER_FG_TOPRIGHTINNERCORNER,
+    SEWER_FG_BOTTOMLEFTINNERCORNER,
+    SEWER_FG_BOTTOMRIGHTINNERCORNER,
+    SEWER_FG_TOPBOTTOMEDGES,
+    SEWER_FG_LEFTRIGHTEDGES,
+    SEWER_FG_TOPBOTTOMLEFTEDGES,
+    SEWER_FG_TOPBOTTOMRIGHTEDGES,
+    SEWER_FG_TOPLEFTRIGHTEDGES,
+    SEWER_FG_BOTTOMLEFTRIGHTEDGES,
+    SEWER_FG_ALLALONEEDGES,
+    SEWER_FG_TOPLEFTCORNERSINGLE,
+    SEWER_FG_TOPRIGHTCORNERSINGLE,
+    SEWER_FG_BOTTOMLEFTCORNERSINGLE,
+    SEWER_FG_BOTTOMRIGHTCORNERSINGLE,
+    SEWER_FG_TJUNCTIONTOP,
+    SEWER_FG_TJUNCTIONLEFT,
+    SEWER_FG_TJUNCTIONRIGHT,
+    SEWER_FG_TJUNCTIONBOTTOM,
+    SEWER_FG_TJUNCTIONSOLIDTOP,
+    SEWER_FG_TJUNCTIONSOLIDBOTTOM,
+    SEWER_FG_TJUNCTIONSOLIDLEFT,
+    SEWER_FG_TJUNCTIONSOLIDRIGHT,
+    SEWER_FG_LINTERSECTIONLEFT_TOPLEFT,
+    SEWER_FG_LINTERSECTIONLEFT_BOTTOMLEFT,
+    SEWER_FG_LINTERSECTIONTOP_TOPLEFT,
+    SEWER_FG_LINTERSECTIONTOP_TOPRIGHT,
+    SEWER_FG_LINTERSECTIONBOTTOM_BOTTOMLEFT,
+    SEWER_FG_LINTERSECTIONBOTTOM_BOTTOMRIGHT,
+    SEWER_FG_LINTERSECTIONRIGHT_TOPRIGHT,
+    SEWER_FG_LINTERSECTIONRIGHT_BOTTOMRIGHT,
+    SEWER_FG_FOURWAYJUNCTION,
+    SEWER_FG_SOLIDTWOBYTWOS,
+];
+
+pub const SEWER_SURF_SET: [&[PieceDef]; 13] = [
+    SEWER_SURF_SOLIDDEEPS,
+    SEWER_SURF_SOLIDSHALLOWS,
+    SEWER_SURF_SOLIDDEEPDECORATIONS,
+    SEWER_SURF_TOPDECORATIONS,
+    SEWER_SURF_TOPDECORATIONSLARGE,
+    SEWER_SURF_TOPEDGESOPEN,
+    SEWER_SURF_TOPEDGES,
+    SEWER_SURF_BOTTOMEDGES,
+    SEWER_SURF_BOTTOMDECORATIONS,
+    SEWER_SURF_LEFTEDGESOPEN,
+    SEWER_SURF_LEFTEDGES,
+    SEWER_SURF_RIGHTEDGESOPEN,
+    SEWER_SURF_RIGHTEDGES,
+];
+
+pub const VAULT_BEHIND_SET: [&[PieceDef]; 45] = [
+    VAULT_BEHIND_ERRORPIECES,
+    VAULT_BEHIND_SOLIDDEEPS,
+    VAULT_BEHIND_SOLIDSHALLOWS,
+    VAULT_BEHIND_SOLIDDECORATIONS,
+    VAULT_BEHIND_TOPEDGES,
+    VAULT_BEHIND_BOTTOMEDGES,
+    VAULT_BEHIND_LEFTEDGES,
+    VAULT_BEHIND_RIGHTEDGES,
+    VAULT_BEHIND_TOPLEFTCORNER,
+    VAULT_BEHIND_TOPRIGHTCORNER,
+    VAULT_BEHIND_BOTTOMLEFTCORNER,
+    VAULT_BEHIND_BOTTOMRIGHTCORNER,
+    VAULT_BEHIND_TOPLEFTINNERCORNER,
+    VAULT_BEHIND_TOPRIGHTINNERCORNER,
+    VAULT_BEHIND_BOTTOMLEFTINNERCORNER,
+    VAULT_BEHIND_BOTTOMRIGHTINNERCORNER,
+    VAULT_BEHIND_TOPBOTTOMEDGES,
+    VAULT_BEHIND_LEFTRIGHTEDGES,
+    VAULT_BEHIND_TOPBOTTOMLEFTEDGES,
+    VAULT_BEHIND_TOPBOTTOMRIGHTEDGES,
+    VAULT_BEHIND_TOPLEFTRIGHTEDGES,
+    VAULT_BEHIND_BOTTOMLEFTRIGHTEDGES,
+    VAULT_BEHIND_ALLALONEEDGES,
+    VAULT_BEHIND_TOPLEFTCORNERSINGLE,
+    VAULT_BEHIND_TOPRIGHTCORNERSINGLE,
+    VAULT_BEHIND_BOTTOMLEFTCORNERSINGLE,
+    VAULT_BEHIND_BOTTOMRIGHTCORNERSINGLE,
+    VAULT_BEHIND_TJUNCTIONTOP,
+    VAULT_BEHIND_TJUNCTIONLEFT,
+    VAULT_BEHIND_TJUNCTIONRIGHT,
+    VAULT_BEHIND_TJUNCTIONBOTTOM,
+    VAULT_BEHIND_TJUNCTIONSOLIDTOP,
+    VAULT_BEHIND_TJUNCTIONSOLIDBOTTOM,
+    VAULT_BEHIND_TJUNCTIONSOLIDLEFT,
+    VAULT_BEHIND_TJUNCTIONSOLIDRIGHT,
+    VAULT_BEHIND_LINTERSECTIONLEFT_TOPLEFT,
+    VAULT_BEHIND_LINTERSECTIONLEFT_BOTTOMLEFT,
+    VAULT_BEHIND_LINTERSECTIONTOP_TOPLEFT,
+    VAULT_BEHIND_LINTERSECTIONTOP_TOPRIGHT,
+    VAULT_BEHIND_LINTERSECTIONBOTTOM_BOTTOMLEFT,
+    VAULT_BEHIND_LINTERSECTIONBOTTOM_BOTTOMRIGHT,
+    VAULT_BEHIND_LINTERSECTIONRIGHT_TOPRIGHT,
+    VAULT_BEHIND_LINTERSECTIONRIGHT_BOTTOMRIGHT,
+    VAULT_BEHIND_FOURWAYJUNCTION,
+    VAULT_BEHIND_SOLIDTWOBYTWOS,
+];
+
+pub const VAULT_BROKEN_SET: [&[PieceDef]; 45] = [
+    VAULT_BROKEN_ERRORPIECES,
+    VAULT_BROKEN_SOLIDDEEPS,
+    VAULT_BROKEN_SOLIDSHALLOWS,
+    VAULT_BROKEN_SOLIDDECORATIONS,
+    VAULT_BROKEN_TOPEDGES,
+    VAULT_BROKEN_BOTTOMEDGES,
+    VAULT_BROKEN_LEFTEDGES,
+    VAULT_BROKEN_RIGHTEDGES,
+    VAULT_BROKEN_TOPLEFTCORNER,
+    VAULT_BROKEN_TOPRIGHTCORNER,
+    VAULT_BROKEN_BOTTOMLEFTCORNER,
+    VAULT_BROKEN_BOTTOMRIGHTCORNER,
+    VAULT_BROKEN_TOPLEFTINNERCORNER,
+    VAULT_BROKEN_TOPRIGHTINNERCORNER,
+    VAULT_BROKEN_BOTTOMLEFTINNERCORNER,
+    VAULT_BROKEN_BOTTOMRIGHTINNERCORNER,
+    VAULT_BROKEN_TOPBOTTOMEDGES,
+    VAULT_BROKEN_LEFTRIGHTEDGES,
+    VAULT_BROKEN_TOPBOTTOMLEFTEDGES,
+    VAULT_BROKEN_TOPBOTTOMRIGHTEDGES,
+    VAULT_BROKEN_TOPLEFTRIGHTEDGES,
+    VAULT_BROKEN_BOTTOMLEFTRIGHTEDGES,
+    VAULT_BROKEN_ALLALONEEDGES,
+    VAULT_BROKEN_TOPLEFTCORNERSINGLE,
+    VAULT_BROKEN_TOPRIGHTCORNERSINGLE,
+    VAULT_BROKEN_BOTTOMLEFTCORNERSINGLE,
+    VAULT_BROKEN_BOTTOMRIGHTCORNERSINGLE,
+    VAULT_BROKEN_TJUNCTIONTOP,
+    VAULT_BROKEN_TJUNCTIONLEFT,
+    VAULT_BROKEN_TJUNCTIONRIGHT,
+    VAULT_BROKEN_TJUNCTIONBOTTOM,
+    VAULT_BROKEN_TJUNCTIONSOLIDTOP,
+    VAULT_BROKEN_TJUNCTIONSOLIDBOTTOM,
+    VAULT_BROKEN_TJUNCTIONSOLIDLEFT,
+    VAULT_BROKEN_TJUNCTIONSOLIDRIGHT,
+    VAULT_BROKEN_LINTERSECTIONLEFT_TOPLEFT,
+    VAULT_BROKEN_LINTERSECTIONLEFT_BOTTOMLEFT,
+    VAULT_BROKEN_LINTERSECTIONTOP_TOPLEFT,
+    VAULT_BROKEN_LINTERSECTIONTOP_TOPRIGHT,
+    VAULT_BROKEN_LINTERSECTIONBOTTOM_BOTTOMLEFT,
+    VAULT_BROKEN_LINTERSECTIONBOTTOM_BOTTOMRIGHT,
+    VAULT_BROKEN_LINTERSECTIONRIGHT_TOPRIGHT,
+    VAULT_BROKEN_LINTERSECTIONRIGHT_BOTTOMRIGHT,
+    VAULT_BROKEN_FOURWAYJUNCTION,
+    VAULT_BROKEN_SOLIDTWOBYTWOS,
+];
+
+pub const VAULT_FG_SET: [&[PieceDef]; 45] = [
+    VAULT_FG_ERRORPIECES,
+    VAULT_FG_SOLIDDEEPS,
+    VAULT_FG_SOLIDSHALLOWS,
+    VAULT_FG_SOLIDDECORATIONS,
+    VAULT_FG_TOPEDGES,
+    VAULT_FG_BOTTOMEDGES,
+    VAULT_FG_LEFTEDGES,
+    VAULT_FG_RIGHTEDGES,
+    VAULT_FG_TOPLEFTCORNER,
+    VAULT_FG_TOPRIGHTCORNER,
+    VAULT_FG_BOTTOMLEFTCORNER,
+    VAULT_FG_BOTTOMRIGHTCORNER,
+    VAULT_FG_TOPLEFTINNERCORNER,
+    VAULT_FG_TOPRIGHTINNERCORNER,
+    VAULT_FG_BOTTOMLEFTINNERCORNER,
+    VAULT_FG_BOTTOMRIGHTINNERCORNER,
+    VAULT_FG_TOPBOTTOMEDGES,
+    VAULT_FG_LEFTRIGHTEDGES,
+    VAULT_FG_TOPBOTTOMLEFTEDGES,
+    VAULT_FG_TOPBOTTOMRIGHTEDGES,
+    VAULT_FG_TOPLEFTRIGHTEDGES,
+    VAULT_FG_BOTTOMLEFTRIGHTEDGES,
+    VAULT_FG_ALLALONEEDGES,
+    VAULT_FG_TOPLEFTCORNERSINGLE,
+    VAULT_FG_TOPRIGHTCORNERSINGLE,
+    VAULT_FG_BOTTOMLEFTCORNERSINGLE,
+    VAULT_FG_BOTTOMRIGHTCORNERSINGLE,
+    VAULT_FG_TJUNCTIONTOP,
+    VAULT_FG_TJUNCTIONLEFT,
+    VAULT_FG_TJUNCTIONRIGHT,
+    VAULT_FG_TJUNCTIONBOTTOM,
+    VAULT_FG_TJUNCTIONSOLIDTOP,
+    VAULT_FG_TJUNCTIONSOLIDBOTTOM,
+    VAULT_FG_TJUNCTIONSOLIDLEFT,
+    VAULT_FG_TJUNCTIONSOLIDRIGHT,
+    VAULT_FG_LINTERSECTIONLEFT_TOPLEFT,
+    VAULT_FG_LINTERSECTIONLEFT_BOTTOMLEFT,
+    VAULT_FG_LINTERSECTIONTOP_TOPLEFT,
+    VAULT_FG_LINTERSECTIONTOP_TOPRIGHT,
+    VAULT_FG_LINTERSECTIONBOTTOM_BOTTOMLEFT,
+    VAULT_FG_LINTERSECTIONBOTTOM_BOTTOMRIGHT,
+    VAULT_FG_LINTERSECTIONRIGHT_TOPRIGHT,
+    VAULT_FG_LINTERSECTIONRIGHT_BOTTOMRIGHT,
+    VAULT_FG_FOURWAYJUNCTION,
+    VAULT_FG_SOLIDTWOBYTWOS,
+];
+
+pub const VAULT_SURF_SET: [&[PieceDef]; 13] = [
+    VAULT_SURF_SOLIDDEEPS,
+    VAULT_SURF_SOLIDSHALLOWS,
+    VAULT_SURF_SOLIDDEEPDECORATIONS,
+    VAULT_SURF_TOPDECORATIONS,
+    VAULT_SURF_TOPDECORATIONSLARGE,
+    VAULT_SURF_TOPEDGESOPEN,
+    VAULT_SURF_TOPEDGES,
+    VAULT_SURF_BOTTOMEDGES,
+    VAULT_SURF_BOTTOMDECORATIONS,
+    VAULT_SURF_LEFTEDGESOPEN,
+    VAULT_SURF_LEFTEDGES,
+    VAULT_SURF_RIGHTEDGESOPEN,
+    VAULT_SURF_RIGHTEDGES,
 ];
