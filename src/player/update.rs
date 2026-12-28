@@ -8,8 +8,8 @@ use crate::audio::{Sfx, emit_sfx, weapon_sfx};
 use crate::input::PlayerInput;
 use crate::parallax::TILE;
 use crate::terrain::{
-    TerrainGrid, land_on_one_way_platforms, move_and_collide, standing_on_one_way_platform,
-    standing_on_solid,
+    TerrainGrid, bump_into_floor, land_on_one_way_platforms, move_and_collide,
+    standing_on_one_way_platform, standing_on_solid,
 };
 use crate::vfx::{
     DustKind, LAND_DUST_MIN_FALL, VfxEvent, dash_dust, emit_vfx, foot_dust, puff_dust,
@@ -1195,8 +1195,17 @@ pub fn update_player(
         }
         let laden = fb.buffs.as_deref().map_or(1.0, |b| b.rider.step_scale());
         let step = Vec2::new((player.vel.x + blast_x) * laden * t, step_y);
-        let (moved, hit_x, hit_y) = move_and_collide(&grid, new_pos, TERRAIN_HALF, step);
+        let (moved, hit_x, mut hit_y) = move_and_collide(&grid, new_pos, TERRAIN_HALF, step);
         new_pos = moved;
+        let plats = fb
+            .platforms
+            .as_deref()
+            .map(|p| p.0.as_slice())
+            .unwrap_or(&[]);
+        if let Some(y) = bump_into_floor(plats, prev_pos, new_pos, TERRAIN_HALF) {
+            new_pos.y = y;
+            hit_y = true;
+        }
         if hit_x {
             player.vel.x = 0.0;
             if let Some(b) = fb.buffs.as_deref_mut() {
@@ -1226,11 +1235,6 @@ pub fn update_player(
         }
 
         let fall_speed = -player.vel.y;
-        let plats = fb
-            .platforms
-            .as_deref()
-            .map(|p| p.0.as_slice())
-            .unwrap_or(&[]);
         if player.vel.y <= 0.0 {
             let mut best_top =
                 land_on_one_way_platforms(plats, prev_pos, new_pos, TERRAIN_HALF.x, drop_through);

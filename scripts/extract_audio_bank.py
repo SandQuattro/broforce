@@ -478,6 +478,9 @@ EXTRA_BANKS: dict[str, list[str]] = {
     "WORLD_VILLAGER_SHOT": [f"Gun_Pistol_Shot0{i}_Soft" for i in (1, 2, 3, 5)],
     "WORLD_VILLAGER_UPGRADED_SHOT": [f"Gun_Pistol_Shot0{i}" for i in (1, 2, 3, 5)],
     "WORLD_VILLAGER_DEATH": ["bleh2"],
+    "WORLD_VILLAGER_PANIC": [
+        f"scream{i}" for i in (10, 11, 13, 14, 17, 19, 20, 23, 24, 29, 30, 32, 33)
+    ],
     "WORLD_VILLAGER_PROMOTED": [f"Gun_Reload_Weapon0{i}_Bass" for i in (3, 7)],
     "WORLD_VILLAGER_USED": ["Gun_Ammo_Pickup04"],
     "WORLD_VILLAGER_ARMED": ["Gun_Ammo_Pickup02"],
@@ -536,8 +539,9 @@ EXTRA_BANKS: dict[str, list[str]] = {
     ],
     "WORLD_SIREN": ["Siren2 Med V2 Low", "Siren2 Med V3 Low"],
     "WORLD_ALARM_SWITCH": ["Menu_Click13"],
-    # `SoundHolder Elevator`: `effortSounds`; `GiantElevator`: `elevatorMoving`.
+    # `SoundHolder Elevator`: `effortSounds` and `hitSounds`; `elevatorMoving`.
     "WORLD_ELEVATOR_START": ["Lift_LargePlatformStart01", "Lift_LargePlatformStart02"],
+    "WORLD_ELEVATOR_STOP": ["Lift_LargePlatformStop08", "Lift_LargePlatformStop06_v2"],
     "WORLD_ELEVATOR_LOOP": ["Lift_SmallPlatformLoop02_Low"],
     "SIG_NEURALISER": ["Neuraliser"],
     "SIG_HOLO_ACTIVATE": ["BF_Snake_Holo_Activate"],

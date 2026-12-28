@@ -233,6 +233,8 @@ pub enum Sfx {
     Siren,
     AlarmSwitch,
     ElevatorStart,
+    ElevatorStop,
+    VillagerPanic,
     // Signature per-bro special SFX
     Neuraliser,
     HoloActivate,
@@ -594,6 +596,8 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::Siren => bro_audio::WORLD_SIREN,
         Sfx::AlarmSwitch => bro_audio::WORLD_ALARM_SWITCH,
         Sfx::ElevatorStart => bro_audio::WORLD_ELEVATOR_START,
+        Sfx::ElevatorStop => bro_audio::WORLD_ELEVATOR_STOP,
+        Sfx::VillagerPanic => bro_audio::WORLD_VILLAGER_PANIC,
         Sfx::Neuraliser => bro_audio::SIG_NEURALISER,
         Sfx::HoloActivate => bro_audio::SIG_HOLO_ACTIVATE,
         Sfx::HoloTeleport => bro_audio::SIG_HOLO_TELEPORT,
@@ -638,6 +642,7 @@ fn sfx_pitch(sfx: Sfx) -> f32 {
         Sfx::FlameWormScream => 0.9,
         Sfx::DrillThrow => 0.7,
         Sfx::BalloonTear => 0.66,
+        Sfx::VillagerPanic => 1.09,
         _ => 1.0,
     }
 }
@@ -653,6 +658,7 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         Sfx::MelterCurl => 0.14,
         Sfx::HuggerWindup => 0.16,
         Sfx::HuggerLeap | Sfx::MuffledScream | Sfx::MelterHit | Sfx::MelterDeath => 0.2,
+        Sfx::ElevatorStop => 0.2,
         Sfx::EggDrip | Sfx::MelterAlert => 0.22,
         Sfx::EggOpen | Sfx::HuggerAlert | Sfx::ElevatorStart => 0.25,
         Sfx::EggWarn | Sfx::MelterThump => 0.3,
@@ -727,7 +733,7 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         Sfx::WormPanic => 0.58,
         Sfx::BomberCharge | Sfx::PortalClose | Sfx::WormRise | Sfx::SawGrind => 0.6,
         Sfx::DoorClose => 0.6,
-        Sfx::DogPanic => 0.65,
+        Sfx::DogPanic | Sfx::VillagerPanic => 0.65,
         Sfx::BomberDizzy => 0.66,
         Sfx::DogDeath
         | Sfx::UndeadDeath

@@ -569,6 +569,33 @@ def quick_trigger(d: dict) -> list[str]:
     ]
 
 
+# Doodads whose units take the orders of a `CharacterAction`: Satan, the mooks, and
+# the villagers. The elevator and Satan have functions that an event calls.
+ACTORS = (4, 5, 42)
+CALLS = {"GoUp": (48,), "DestroyUnit": (4,)}
+
+
+def doodads_tagged(lvl: dict, tag: str, kinds: tuple[int, ...]) -> list[dict]:
+    """`Map.GetDoodadsByTag`."""
+    return [d for d in lvl["doodads"] if d["tag"] == tag and d["type_id"] in kinds and not d["only_hard"]]
+
+
+def order(command: dict) -> str | None:
+    """`EnemyActionType` of a `CharacterCommand`; None if it is not ported."""
+    if command["cmd_type"] != 2:  # AICommand
+        return None
+    (col, row), seconds = command["target"], command["max_time"]
+    return {
+        0: f"wait:{seconds}",
+        1: f"fire:{seconds}",
+        2: f"move:{col},{row}",
+        6: f"face:{col},{seconds}",
+        7: "idle",
+        14: "alert",
+        15: f"panic:{seconds}",
+    }.get(command["ai_cmd"])
+
+
 def write_level_full(lvl: dict, out_path: Path) -> None:
     """Write a lossless `.full` level file using the exact same `RAWFG`/`RAWBG`/
     `DOODAD` schema as `level1a.full`, extended with `META`, `TRIGGER`, and
@@ -688,6 +715,20 @@ def write_level_full(lvl: dict, out_path: Path) -> None:
                     if command["cmd_type"] == 0:  # Move
                         col, row = command["target"]
                         lines.append(f"ACTION Walk {delay} {col} {row} {command['max_time']}")
+            elif t == "Character":
+                actors = doodads_tagged(lvl, a["character_tag"], ACTORS)
+                orders = [order(command) for command in a["commands"]]
+                if not actors or None in orders:
+                    print(f"  not ported: orders for {a['character_tag']!r} of {lvl['name']!r}")
+                    continue
+                for d in actors:
+                    lines.append(f"ACTION Orders {delay} {d['col']} {d['row']} {' '.join(orders)}")
+            elif t == "ExecuteFunction":
+                callees = doodads_tagged(lvl, a["entity"], CALLS.get(a["function"], ()))
+                if not callees:
+                    print(f"  not ported: {a['function']} of {a['entity']!r} of {lvl['name']!r}")
+                for d in callees:
+                    lines.append(f"ACTION Call {delay} {d['col']} {d['row']} {a['function']}")
             elif t == "BroChange" and a["lives"] > 0:
                 lines.append(f"ACTION Lives {delay} {a['lives']}")
             elif t == "Weather":

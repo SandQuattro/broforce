@@ -23,9 +23,10 @@ use crate::player::{
     EnemyExplosion, Player, PlayerFeedback, SPRITE_OFFSET_Y, raycast_solid_terrain,
     spawn_primary_shot,
 };
+use crate::scenes::{Acting, Stance};
 use crate::terrain::TerrainGrid;
 use crate::triggers::view_half;
-use crate::vfx::{VfxEvent, emit_vfx, run_dust};
+use crate::vfx::{AnimatedVfx, PuffDrag, VfxEvent, emit_vfx, run_dust};
 
 /// In front of the enemies and behind the hero.
 const Z_VILLAGER: f32 = Z_ENEMY + 2.5;
@@ -71,6 +72,8 @@ const HAND_OVER: f32 = 0.25;
 /// `villager1` of the City from variation 2 on, the two of its
 /// `TorturedVillager`, and the `Denizen1` of Hell.
 const PEOPLE: [&str; 9] = ["1", "3", "6", "7", "8", "9", "_man", "_woman", "_denizen"];
+/// The pictures of `stunnedStars1Prefab` and the other two.
+const STAR_FRAMES: [usize; 3] = [21, 21, 18];
 const MAN: usize = 6;
 const WOMAN: usize = 7;
 const DENIZEN: usize = 8;
@@ -94,6 +97,7 @@ pub struct VillagerSprites {
     heads: Handle<Image>,
     bubble: Handle<Image>,
     promoted: Handle<Image>,
+    stars: [Handle<Image>; STAR_FRAMES.len()],
 }
 
 #[derive(Clone, Default)]
@@ -127,6 +131,7 @@ impl VillagerSprites {
             heads: load("denizen_heads"),
             bubble: load("villager_bubble"),
             promoted: load("promoted_bubble"),
+            stars: ["1", "2", "3"].map(|kind| load(&format!("stun_stars{kind}"))),
         }
     }
 
@@ -157,6 +162,9 @@ pub struct Villager {
     chute: Option<Entity>,
     /// `fallingTerminalSpeedTime`.
     fall_time: f32,
+    /// `blindTime` and `blindCounter`.
+    panic: f32,
+    star_clock: f32,
     fire_delay: f32,
     held_jump: bool,
     has_killed: bool,
@@ -179,6 +187,8 @@ impl Villager {
             follower: None,
             chute: None,
             fall_time: 0.0,
+            panic: 0.0,
+            star_clock: 0.0,
             fire_delay: FIRST_SHOT,
             held_jump: false,
             has_killed: false,
@@ -430,9 +440,9 @@ pub fn place_villager(
     sprites: &DoodadSprites,
     doodad: &Doodad,
     feet: Vec2,
-) {
+) -> Entity {
     let person = usize::try_from(doodad.variation - 2).unwrap_or_default() % MAN;
-    spawn_villager(commands, sprites, person, feet, false);
+    spawn_villager(commands, sprites, person, feet, false)
 }
 
 /// `MapController.SpawnVillager_Networked` with a parachute. `roll` says which of
@@ -856,6 +866,7 @@ pub fn run_villagers(
             Entity,
             &mut Villager,
             &mut Idle,
+            Option<&mut Acting>,
             &mut Transform,
             &mut Sprite,
         ),
@@ -895,7 +906,7 @@ pub fn run_villagers(
         .iter()
         .map(|(tf, extra)| feet_of(tf, extra.map_or(SPRITE_OFFSET_Y, |e| e.kind.frame_dims().2)))
         .collect();
-    for (entity, mut villager, mut idle, mut tf, mut sprite) in &mut villagers {
+    for (entity, mut villager, mut idle, acting, mut tf, mut sprite) in &mut villagers {
         let villager = &mut *villager;
         let feet = feet_of(&tf, SPRITE_OFFSET_Y);
         let is_seen = |margin: Vec2| {
@@ -906,11 +917,30 @@ pub fn run_villagers(
         };
         villager.is_on_screen = is_seen(NOTICED_MARGIN);
         let is_still = !villager.state.place(feet).airborne;
-        if is_still && !is_seen(ACTIVE_MARGIN) {
+        if is_still && acting.is_none() && !is_seen(ACTIVE_MARGIN) {
             continue;
         }
 
         let place = villager.state.place(feet);
+        let deed = acting.and_then(|mut acting| {
+            let stance = Stance {
+                feet,
+                facing: villager.state.facing,
+                grounded: place.grounded,
+                half_width: None,
+            };
+            let deed = acting.step(&grid, stance, dt);
+            if deed.is_none() {
+                commands.entity(entity).remove::<Acting>();
+            }
+            deed
+        });
+        if let Some(seconds) = deed.and_then(|deed| deed.panics) {
+            if villager.panic <= 0.0 {
+                emit_sfx(&mut fb.sfx, Sfx::VillagerPanic);
+            }
+            villager.panic = villager.panic.max(seconds);
+        }
         let mut roll = || roll(&mut villager.rolls);
         let mut keys = Keys::default();
         let mut foe = None;
@@ -926,6 +956,9 @@ pub fn run_villagers(
                 keys.turn(if side == facing { 0.0 } else { side });
                 follower.move_delay = 0.1 + roll() * 1.3;
             }
+        } else if let Some(deed) = deed {
+            idle.forget();
+            keys.turn(deed.side);
         } else if place.grounded {
             let facing = &mut villager.state.facing;
             let now = time.elapsed_secs();
@@ -984,6 +1017,19 @@ pub fn run_villagers(
         }
         if state.action.is_run() && state.frame != stride && state.frame % 4 == 0 {
             emit_vfx(&mut fb.vfx, run_dust(next, state.facing, false));
+        }
+
+        if villager.panic > 0.0 {
+            villager.star_clock += dt;
+            if villager.star_clock > 0.1 {
+                villager.star_clock -= 0.5;
+                let star = star(&sprites, [roll(), roll()]);
+                commands.entity(entity).with_child(star);
+            }
+            villager.panic -= dt;
+            if villager.panic <= 0.0 {
+                villager.state.vel.x = 0.0;
+            }
         }
 
         villager.fire_delay -= dt;
@@ -1045,6 +1091,32 @@ pub fn run_villagers(
             }
         }
     }
+}
+
+/// `EffectsController.CreateShrapnelBlindStar` over the head of its owner.
+fn star(sprites: &DoodadSprites, [kind, side]: [f32; 2]) -> impl Bundle {
+    /// `height` of a unit and the middle of the star over its feet.
+    const HEIGHT: f32 = 8.0;
+    const OVER_FEET: f32 = 6.0 + HEIGHT * 1.4;
+    let kind = ((kind * STAR_FRAMES.len() as f32) as usize).min(STAR_FRAMES.len() - 1);
+    let sprite = Sprite {
+        image: sprites.villagers.stars[kind].clone(),
+        rect: Some(frame_rect(0, 0, CELL)),
+        ..default()
+    };
+    let puff = AnimatedVfx {
+        frame_w: CELL,
+        frame_h: CELL,
+        start_frame: 0,
+        frames: STAR_FRAMES[kind],
+        frame_time: 0.033,
+        delay: 0.0,
+        elapsed: 0.0,
+        vel: Vec2::new(0.0, 20.0),
+    };
+    let place = Vec2::new(side * 2.0 - 1.0, OVER_FEET - SPRITE_OFFSET_Y);
+    let place = Transform::from_translation(place.extend(0.01));
+    (puff, PuffDrag, sprite, place)
 }
 
 /// `Map.GetNearestCheckPointToRight`.

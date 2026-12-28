@@ -208,7 +208,7 @@ fn the_camera_looks_at_the_wreck_of_a_miniboss() {
 }
 
 /// The mission `id` with its events, and the hero in this cell.
-fn campaign(id: &str, cell: (i32, i32)) -> Option<App> {
+pub(super) fn campaign(id: &str, cell: (i32, i32)) -> Option<App> {
     let root = local_assets_dir();
     let index = CAMPAIGN_MISSIONS.iter().position(|m| m.id == id).unwrap();
     if !root.join(CAMPAIGN_MISSIONS[index].file).exists() {
@@ -300,7 +300,7 @@ fn lift(x: f32) -> Option<App> {
     Some(app)
 }
 
-fn press(app: &mut App) {
+pub(super) fn press(app: &mut App) {
     let melee = PlayerInput {
         melee_just_pressed: true,
         ..default()

@@ -67,6 +67,7 @@ mod rain;
 mod roofs;
 mod save;
 mod saw_blade;
+mod scenes;
 mod scout;
 mod slime;
 mod soul_turret;
@@ -114,8 +115,8 @@ use boss_cutscene::{
 };
 use boss_strikes::strike_bulks;
 use bosses::{
-    InteractiveSprites, PilotedMech, press_elevator, run_giant_elevator,
-    spawn_interactive_and_bosses, update_elevators, update_mammoth_tank, update_pilotable_mechs,
+    InteractiveSprites, PilotedMech, press_elevator, press_elevator_buttons, run_elevators,
+    run_giant_elevator, spawn_interactive_and_bosses, update_mammoth_tank, update_pilotable_mechs,
     update_sandworm, update_walls_of_guns,
 };
 use brotality::{Brotality, run_brotality};
@@ -314,7 +315,13 @@ fn main() {
                         update_heli_and_portal_intro,
                         (run_countdown, run_info_bar).chain(),
                         tick_mission_stats,
-                        (arm_villagers, touch_alarms, press_elevator).chain(),
+                        (
+                            arm_villagers,
+                            touch_alarms,
+                            press_elevator,
+                            press_elevator_buttons,
+                        )
+                            .chain(),
                     )
                         .chain(),
                     (
@@ -378,7 +385,7 @@ fn main() {
                             .chain(),
                         (
                             update_vehicles_and_bosses,
-                            (drive_trucks, run_giant_elevator).chain(),
+                            (drive_trucks, run_giant_elevator, run_elevators).chain(),
                             (strike_motorbikes, ride_motorbikes).chain(),
                             (strike_drill_carriers, run_drill_carriers).chain(),
                             (
@@ -450,7 +457,7 @@ fn main() {
                     )
                         .chain(),
                     (
-                        (update_elevators, update_walls_of_guns).chain(),
+                        update_walls_of_guns,
                         update_pilotable_mechs,
                         (update_sandworm, update_mammoth_tank).chain(),
                         update_final_bosses,

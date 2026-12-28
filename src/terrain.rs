@@ -1809,7 +1809,8 @@ pub struct OneWayPlatform {
     pub min_x: f32,
     pub max_x: f32,
     pub top: f32,
-    /// Nobody falls through it when he holds Down.
+    /// A slab that nobody falls through when he holds Down, that enemies stand on,
+    /// and that stops a head from below.
     pub is_floor: bool,
 }
 
@@ -1883,6 +1884,55 @@ pub fn standing_on_one_way_platform(
         }
     }
     best
+}
+
+/// [`standing_on_solid`] for those who stand on the floors of elevators too.
+pub fn standing_on_floor(
+    grid: &TerrainGrid,
+    platforms: &[OneWayPlatform],
+    pos: Vec2,
+    half_width: f32,
+) -> bool {
+    standing_on_solid(grid, pos, half_width)
+        || standing_on_one_way_platform(platforms, pos, half_width, true).is_some()
+}
+
+/// [`move_and_collide`] for those who stand on the floors of elevators too.
+pub fn move_on_floors(
+    grid: &TerrainGrid,
+    platforms: &[OneWayPlatform],
+    pos: Vec2,
+    half: Vec2,
+    delta: Vec2,
+) -> (Vec2, bool, bool) {
+    let (mut moved, hit_x, hit_y) = move_and_collide(grid, pos, half, delta);
+    let floor = land_on_one_way_platforms(platforms, pos, moved, half.x, true);
+    if let Some(top) = floor.filter(|_| delta.y < 0.0) {
+        moved.y = top;
+        return (moved, hit_x, true);
+    }
+    (moved, hit_x, hit_y)
+}
+
+/// Where the feet stay when the head meets a floor on the way up.
+pub fn bump_into_floor(
+    platforms: &[OneWayPlatform],
+    prev_pos: Vec2,
+    next_pos: Vec2,
+    half: Vec2,
+) -> Option<f32> {
+    const DEPTH: f32 = 5.0;
+    /// A cabin on its way down comes to meet the head.
+    const SLACK: f32 = 4.0;
+    if next_pos.y <= prev_pos.y {
+        return None;
+    }
+    platforms
+        .iter()
+        .filter(|p| p.is_floor && next_pos.x + half.x > p.min_x && next_pos.x - half.x < p.max_x)
+        .map(|p| p.top - DEPTH - half.y * 2.0)
+        .filter(|&y| next_pos.y > y && prev_pos.y <= y + SLACK)
+        .reduce(f32::min)
 }
 
 /// True if there is solid ground immediately under the feet at `pos`.

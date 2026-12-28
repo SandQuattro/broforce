@@ -4,7 +4,9 @@ use bevy::audio::Volume;
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, SoundBank, emit_sfx};
-use crate::doodads::{DoodadSprites, Mook, MookExtra, unit_in_reach, wall_ahead};
+use crate::doodads::{
+    DoodadSprites, Mook, MookCorpse, MookExtra, PureEvil, feet_of, unit_in_reach, wall_ahead,
+};
 use crate::drill_carrier::ground_below;
 use crate::flame_worm::strike_all;
 use crate::hanging::cell_of;
@@ -19,6 +21,7 @@ use crate::terrain::{
 };
 use crate::triggers::view_half;
 use crate::vfx::{VfxEvent, emit_vfx};
+use crate::villagers::Villager;
 
 pub const GRAVITY: f32 = 800.0;
 /// A vehicle that fell out of the map ends here.
@@ -367,8 +370,8 @@ pub struct LaidRoof {
 }
 
 /// The hero on a roof goes along with it, and keeps a part of its speed when he
-/// leaves it (`ShiftUnitWithParent`).
-#[allow(clippy::too_many_arguments)]
+/// leaves it (`ShiftUnitWithParent`). The others ride on floors only.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn ride_roofs(
     time: Res<Time>,
     grid: Res<TerrainGrid>,
@@ -378,6 +381,14 @@ pub fn ride_roofs(
     mut ride: Local<Vec2>,
     owners: Query<(Entity, &Roofs, &Transform), Without<Player>>,
     mut heroes: Query<(&mut Player, &mut Transform)>,
+    mut others: Query<
+        (&mut Transform, Option<&MookExtra>, Option<&MookCorpse>),
+        (
+            Or<(With<Mook>, With<MookCorpse>, With<PureEvil>, With<Villager>)>,
+            Without<Player>,
+            Without<Roofs>,
+        ),
+    >,
 ) {
     let Some(mut platforms) = platforms else {
         return;
@@ -395,19 +406,30 @@ pub fn ride_roofs(
     }
     let mut old = before.iter().map(|old| old.roof).collect();
     platforms.lay(&mut old, laid.iter().map(|new| new.roof));
+    let shift_below = |feet: Vec2, only_floors: bool| {
+        let bears = |roof| {
+            standing_on_one_way_platform(&[roof], feet, TERRAIN_HALF.x, only_floors).is_some()
+        };
+        let old = before.iter().find(|old| bears(old.roof))?;
+        let new = laid.iter().find(|new| new.id == old.id)?;
+        // A turret changes sides on a tank that turns, but nobody moves with it.
+        let aside = new.owner_x - old.owner_x;
+        Some(Vec2::new(aside, new.roof.top - old.roof.top))
+    };
+    for (mut tf, extra, corpse) in &mut others {
+        let kind = extra.map(|ex| ex.kind).or(corpse.map(|corpse| corpse.kind));
+        let up = kind.map_or(SPRITE_OFFSET_Y, |kind| kind.frame_dims().2);
+        let feet = feet_of(&tf, up);
+        if let Some(shift) = shift_below(feet, true).filter(|shift| *shift != Vec2::ZERO) {
+            let (moved, ..) = move_and_collide(&grid, feet, TERRAIN_HALF, shift);
+            (tf.translation.x, tf.translation.y) = (moved + Vec2::Y * up).into();
+        }
+    }
     let Ok((mut hero, mut tf)) = heroes.single_mut() else {
         return;
     };
     let feet = tf.translation.truncate() - Vec2::Y * SPRITE_OFFSET_Y;
-    let is_below = |roof: &OneWayPlatform| {
-        standing_on_one_way_platform(&[*roof], feet, TERRAIN_HALF.x, !hero.grounded).is_some()
-    };
-    let old = before.iter().find(|old| is_below(&old.roof));
-    let new = old.and_then(|old| laid.iter().find(|new| new.id == old.id));
-    if let (Some(old), Some(new)) = (old, new) {
-        // A turret changes sides on a tank that turns, but nobody moves with it.
-        let aside = new.owner_x - old.owner_x;
-        let shift = Vec2::new(aside, new.roof.top - old.roof.top);
+    if let Some(shift) = shift_below(feet, !hero.grounded) {
         let (moved, ..) = move_and_collide(&grid, feet, TERRAIN_HALF, shift);
         (tf.translation.x, tf.translation.y) = (moved + Vec2::Y * SPRITE_OFFSET_Y).into();
         *ride = shift / time.delta_secs().max(f32::EPSILON);

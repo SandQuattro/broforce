@@ -12,7 +12,7 @@ use crate::villagers::{
 };
 
 const CITY: u8 = 1;
-const VILLAGER: u16 = 42;
+pub(super) const VILLAGER: u16 = 42;
 const CAPTIVE: u16 = 57;
 /// `delay` of the switch.
 const TAKES_GUN: f32 = 0.3;
@@ -24,7 +24,7 @@ const STREET: [&str; 4] = [
     "####################",
 ];
 
-fn place(cell: (i32, i32)) -> Vec2 {
+pub(super) fn place(cell: (i32, i32)) -> Vec2 {
     Vec2::new(cell.0 as f32 * TILE, cell.1 as f32 * TILE - 8.0)
 }
 
@@ -33,7 +33,7 @@ fn village(rows: &[&str]) -> App {
     settle(rows, 'v', VILLAGER, 2)
 }
 
-fn settle(rows: &[&str], mark: char, dtype: u16, variation: i32) -> App {
+pub(super) fn settle(rows: &[&str], mark: char, dtype: u16, variation: i32) -> App {
     let mut app = hall(0, None);
     app.add_systems(Update, arm_villagers.before(update_player));
     app.add_systems(
@@ -76,7 +76,7 @@ fn settle(rows: &[&str], mark: char, dtype: u16, variation: i32) -> App {
     app
 }
 
-fn move_hero(app: &mut App, feet: Vec2) {
+pub(super) fn move_hero(app: &mut App, feet: Vec2) {
     let world = app.world_mut();
     let mut heroes = world.query_filtered::<&mut Transform, With<Player>>();
     let mut hero = heroes.single_mut(world).unwrap();
@@ -84,12 +84,12 @@ fn move_hero(app: &mut App, feet: Vec2) {
     hero.translation.y = feet.y + SPRITE_OFFSET_Y;
 }
 
-fn wait(app: &mut App, seconds: f32) {
+pub(super) fn wait(app: &mut App, seconds: f32) {
     run_for(app, seconds, PlayerInput::default());
 }
 
 /// A press of the melee button.
-fn press(app: &mut App) {
+pub(super) fn press(app: &mut App) {
     let press = PlayerInput {
         melee_just_pressed: true,
         ..default()
@@ -108,7 +108,7 @@ fn arm(app: &mut App) {
     assert_eq!(armed(app), [true]);
 }
 
-fn feet(app: &mut App) -> Vec<Vec2> {
+pub(super) fn feet(app: &mut App) -> Vec<Vec2> {
     let world = app.world_mut();
     let mut villagers = world.query_filtered::<&Transform, With<Villager>>();
     let feet = |tf: &Transform| tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
@@ -121,7 +121,7 @@ fn armed(app: &mut App) -> Vec<bool> {
     villagers.iter(world).map(Villager::is_armed).collect()
 }
 
-fn count<C: Component>(app: &mut App) -> usize {
+pub(super) fn count<C: Component>(app: &mut App) -> usize {
     let world = app.world_mut();
     world.query::<&C>().iter(world).count()
 }

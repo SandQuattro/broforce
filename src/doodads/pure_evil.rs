@@ -5,10 +5,18 @@ use bevy::prelude::*;
 use super::mooks::{MOOK_GRAVITY, MOOK_HALF, MOOK_MAX_FALL};
 use super::{DoodadSprites, EnemyClock, Z_ENEMY, feet_of, frame_rect};
 use crate::audio::{Sfx, emit_sfx};
-use crate::parallax::TILE;
+use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{Player, SPRITE_OFFSET_Y};
-use crate::terrain::{TerrainGrid, move_and_collide, standing_on_solid, sweep_solid_centered};
+use crate::scenes::{Acting, Stance};
+use crate::terrain::{
+    OneWayPlatforms, TerrainGrid, move_on_floors, standing_on_floor, sweep_solid_centered,
+};
+use crate::vehicles::is_near;
 use crate::vfx::{VfxEvent, emit_vfx, run_dust};
+use crate::villagers::ACTIVE_MARGIN;
+
+/// `speed`.
+const SPEED: f32 = 70.0;
 
 #[derive(Component)]
 pub struct PureEvil {
@@ -71,6 +79,12 @@ impl SatanAi {
             run_counter: 0.0,
         }
     }
+
+    fn start_laughing(&mut self) {
+        self.using_special = true;
+        self.laugh_frame = 0;
+        self.laugh_count = 0;
+    }
 }
 
 pub(super) fn spawn_pure_evil(
@@ -78,8 +92,8 @@ pub(super) fn spawn_pure_evil(
     sprites: &DoodadSprites,
     pos: Vec2,
     ground_y: f32,
-) {
-    commands.spawn((
+) -> Entity {
+    let evil = commands.spawn((
         Sprite {
             image: sprites.satan.clone(),
             rect: Some(frame_rect(0, 0, 32.0)),
@@ -95,21 +109,24 @@ pub(super) fn spawn_pure_evil(
         },
         SatanAi::new(pos.x),
     ));
+    evil.id()
 }
 
 #[allow(clippy::too_many_arguments)]
 pub fn update_pure_evil(
     mut commands: Commands,
     time: Res<Time>,
-    grid: Option<Res<TerrainGrid>>,
+    (grid, platforms): (Option<Res<TerrainGrid>>, Option<Res<OneWayPlatforms>>),
     clock: EnemyClock,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     player_q: Query<&Transform, (With<Player>, Without<PureEvil>)>,
+    cameras: Query<&Transform, (With<ParallaxCamera>, Without<PureEvil>)>,
     mut evil_q: Query<(
         Entity,
         &mut PureEvil,
         Option<&mut SatanAi>,
+        Option<&mut Acting>,
         &mut Transform,
         &mut Sprite,
     )>,
@@ -127,7 +144,9 @@ pub fn update_pure_evil(
     };
     let dt = time.delta_secs().clamp(0.0, 0.05) * slow;
     let player_pos = player_q.single().ok().map(|tf| tf.translation.truncate());
-    for (entity, mut evil, mut ai_opt, mut tf, mut sprite) in &mut evil_q {
+    let view = cameras.single().ok();
+    let floors = platforms.as_deref().map_or(&[][..], |all| &all.0);
+    for (entity, mut evil, mut ai_opt, acting, mut tf, mut sprite) in &mut evil_q {
         let mut feet = feet_of(&tf, SPRITE_OFFSET_Y);
 
         // `Satan.AnimateDeath` (`Satan.cs:135-169`): dead Satan falls (col 4),
@@ -140,11 +159,12 @@ pub fn update_pure_evil(
             };
             let mut grounded = true;
             if let Some(grid) = grid.as_deref() {
-                grounded = standing_on_solid(grid, feet, MOOK_HALF.x) && evil.vel_y <= 0.0;
+                grounded = standing_on_floor(grid, floors, feet, MOOK_HALF.x) && evil.vel_y <= 0.0;
                 if !grounded || ai.vel_x.abs() > 1.0 {
                     evil.vel_y = (evil.vel_y - MOOK_GRAVITY * dt).max(MOOK_MAX_FALL);
-                    let (moved, hit_x, hit_y) = move_and_collide(
+                    let (moved, hit_x, hit_y) = move_on_floors(
                         grid,
+                        floors,
                         feet,
                         MOOK_HALF,
                         Vec2::new(ai.vel_x * dt, evil.vel_y * dt),
@@ -209,6 +229,12 @@ pub fn update_pure_evil(
             continue;
         }
 
+        // `DisableWhenOffCamera`.
+        let is_far = view.is_some_and(|view| !is_near(view, feet, ACTIVE_MARGIN));
+        if is_far && acting.is_none() && evil.vel_y == 0.0 {
+            continue;
+        }
+
         // `Satan.FadeInMysteriously` (`Satan.cs:76-92`): 18-frame row-1 materialization.
         if let Some(ai) = ai_opt.as_deref_mut()
             && ai.fade_in_frames > 0
@@ -227,6 +253,21 @@ pub fn update_pure_evil(
             continue;
         }
 
+        let mut deed = None;
+        if let (Some(mut acting), Some(ai), Some(grid)) =
+            (acting, ai_opt.as_deref(), grid.as_deref())
+        {
+            let stance = Stance {
+                feet,
+                facing: ai.facing,
+                grounded: evil.vel_y == 0.0,
+                half_width: Some(MOOK_HALF.x),
+            };
+            deed = acting.step(grid, stance, dt);
+            if deed.is_none() {
+                commands.entity(entity).remove::<Acting>();
+            }
+        }
         let mut running = false;
         if let Some(ai) = ai_opt.as_deref_mut() {
             if ai.invuln > 0.0 {
@@ -250,6 +291,16 @@ pub fn update_pure_evil(
                 ai.vel_x = ai.flee_dir * 92.0;
                 ai.facing = ai.flee_dir;
                 running = true;
+            } else if let Some(deed) = deed {
+                if deed.fires.is_some() && !ai.using_special {
+                    ai.start_laughing();
+                    emit_sfx(&mut sfx, Sfx::SatanLaugh);
+                }
+                ai.vel_x = deed.side * SPEED;
+                if deed.side != 0.0 {
+                    ai.facing = deed.side;
+                    running = true;
+                }
             } else if ai.using_special {
                 // `SatanAI.GetInput`: instead of firing a gun, Satan stands in
                 // place and laughs maniacally (`Satan.AnimateSpecial`, cols 17..20)!
@@ -262,9 +313,7 @@ pub fn update_pure_evil(
                 }
             } else if sees_player {
                 // Trigger maniacal laugh (`special1 = true`, `PlaySpecialSound(0.4f)`).
-                ai.using_special = true;
-                ai.laugh_frame = 0;
-                ai.laugh_count = 0;
+                ai.start_laughing();
                 evil.anim_counter = 0.0;
                 ai.vel_x = 0.0;
                 if let Some(pp) = player_pos {
@@ -299,18 +348,19 @@ pub fn update_pure_evil(
 
         if let Some(grid) = grid.as_deref() {
             let vx = ai_opt.as_deref().map(|a| a.vel_x).unwrap_or(0.0);
-            let grounded_before = standing_on_solid(grid, feet, MOOK_HALF.x);
+            let grounded_before = standing_on_floor(grid, floors, feet, MOOK_HALF.x);
             if !grounded_before || evil.vel_y != 0.0 || vx.abs() > 0.1 {
                 if !grounded_before || evil.vel_y != 0.0 {
                     evil.vel_y = (evil.vel_y - MOOK_GRAVITY * dt).max(MOOK_MAX_FALL);
                 }
-                let (moved, hit_x, hit_y) =
-                    move_and_collide(grid, feet, MOOK_HALF, Vec2::new(vx * dt, evil.vel_y * dt));
+                let step = Vec2::new(vx * dt, evil.vel_y * dt);
+                let (moved, hit_x, hit_y) = move_on_floors(grid, floors, feet, MOOK_HALF, step);
                 if let Some(ai) = ai_opt.as_deref_mut() {
                     let ledge_ahead = grounded_before
                         && vx.abs() > 1.0
-                        && !standing_on_solid(
+                        && !standing_on_floor(
                             grid,
+                            floors,
                             Vec2::new(moved.x + vx.signum() * 8.0, moved.y),
                             MOOK_HALF.x,
                         );
