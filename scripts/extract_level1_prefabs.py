@@ -623,73 +623,14 @@ def main() -> None:
             mb = R.resolve(fg_obj, ptr)
             add(f"DIRT_{fld.upper()}", collect_prefab(mb), f"dirt_{fld.lower()}_{i}", prefab_parallax(mb))
 
-    # --- Bridge pieces: runtime BridgeWithGirders/BridgeUnderPiece/OffsetSprite ---
+    # --- What hangs from a bridge; `extract_terrain_prefabs.py` has the rest. ---
     bridge_root = R.resolve(th, tt["blockPrefabBridge"])
-    bgo = bridge_root
-    if bgo.type.name != "GameObject":
-        rt = bgo.read_typetree()
-        bgo = R.resolve(bgo, rt.get("m_GameObject"))
-
-    def go_named(root_go, name):
-        if getattr(root_go.read(), "m_Name", "") == name:
-            return root_go
-        comps = go_components(root_go)
-        tr = next((c for c in comps if c.type.name == "Transform"), None)
-        if tr:
-            for chp in tr.read_typetree().get("m_Children", []):
-                co = R.resolve(tr, chp)
-                if co:
-                    cgo = R.resolve(co, co.read_typetree().get("m_GameObject"))
-                    if cgo:
-                        found = go_named(cgo, name)
-                        if found:
-                            return found
-        return None
-
-    def renderer_image(go):
-        for c in go_components(go):
-            if c.type.name == "MeshRenderer":
-                mats = c.read_typetree().get("m_Materials", [])
-                if mats:
-                    tex = material_texture(c, mats[0])
-                    if tex:
-                        return tex[0]
-        return None
-
-    deck_tex = renderer_image(bgo)
-    railing_go = go_named(bgo, "Railing")
-    railing_tex = renderer_image(railing_go) if railing_go else None
-    if deck_tex is not None:
-        # FirstFrame: x +16 for even columns; y +32 if left block missing,
-        # else y +48 if right block missing (BridgeWithGirders.FirstFrame).
-        defs["BRIDGE_DECK"] = []
-        for yi, ytop in enumerate((192, 224, 240)):
-            for xi, x0 in enumerate((0, 16)):
-                fr = deck_tex.crop((x0, ytop - 16, x0 + 16, ytop))
-                rel = f"env/l1/bridge_deck_{yi}_{xi}.rgba"
-                save_rgba(rel, fr)
-                defs["BRIDGE_DECK"].append((rel, -8.0, -8.0, 16.0, 16.0))
-        hpieces = [p for p in collect_prefab(bridge_root) if p["name"] == "HangingBit"]
-        if hpieces:
-            hres = composite(hpieces)
-            if hres is not None:
-                himg, hox, hoy = hres
-                save_rgba("env/l1/bridge_hanging_0.rgba", himg)
-                defs["BRIDGE_HANGING"] = [
-                    ("env/l1/bridge_hanging_0.rgba", float(hox), float(hoy), float(himg.width), float(himg.height))
-                ]
-    if railing_tex is not None:
-        defs["BRIDGE_RAILING"] = []
-        for i in range(6):
-            fr = railing_tex.crop((i * 16, 0, i * 16 + 16, 16))
-            rel = f"env/l1/bridge_railing_{i}.rgba"
-            save_rgba(rel, fr)
-            defs["BRIDGE_RAILING"].append((rel, -8.0, 8.0, 16.0, 16.0))
-        fr = railing_tex.crop((80, 0, 84, 16))
-        save_rgba("env/l1/bridge_railing_right_0.rgba", fr)
-        defs["BRIDGE_RAILING_RIGHT"] = [
-            ("env/l1/bridge_railing_right_0.rgba", 4.0, 8.0, 4.0, 16.0)
-        ]
+    hpieces = [p for p in collect_prefab(bridge_root) if p["name"] == "HangingBit"]
+    himg, hox, hoy = composite(hpieces)
+    save_rgba("env/l1/bridge_hanging_0.rgba", himg)
+    defs["BRIDGE_HANGING"] = [
+        ("env/l1/bridge_hanging_0.rgba", float(hox), float(hoy), float(himg.width), float(himg.height))
+    ]
     add_scaled("SKY", R.resolve(th, tt["sky"]), "sky_0")
     ladders = tt.get("ladderPrefabs") or []
     for i, ptr in enumerate(ladders[:2]):

@@ -2,7 +2,8 @@
 """
 REA-driven extraction of the remaining original terrain block prefabs for
 Mission 1 (`Level1a`): brick/stone foreground & background masks, cave rock,
-cave earth, big block, wooden crates and barrels.
+cave earth, big block, wooden crates and barrels; and of the city: its earth,
+road and bricks, sewers, vaults, pipes, vents, bridges and sandbags.
 
 Outputs composed RGBA sprites into git-ignored `assets/local/env/l1/terrain/`
 and `src/assets/terrain_prefabs.rs` metadata.
@@ -32,6 +33,7 @@ from extract_level1_prefabs import (  # noqa: E402
 THEMEHOLDER_JUNGLE = -2817327561457268070
 THEMEHOLDER_CITY = -7929249493625210574
 THEMEHOLDER_HELL = -6087027985247222328
+THEMEHOLDER_FOREST = -3043908484749651337
 # The shapes that a hut (`HutScaffoldingBlock`) takes: the floor and its posts.
 HUT_FIELDS = [
     "topLeftCornerSingle",
@@ -103,9 +105,15 @@ BG_FIELDS = [
     "lIntersectionRight_BottomRight",
     "FourWayJunction",
     "solidTwoByTwos",
-    "solidOneByTwos",
 ]
 
+
+# The material that a block forces on the pieces of a set.
+FORCED = {
+    "foregroundPrefabs": "forceEdgeForegroundMaterial",
+    "foregroundBrickPrefabs": "forceCenterTileForegroundMaterial",
+    "backgroundPrefabs": "forceCenterTileBackgroundMaterial",
+}
 
 # The edges that blood reddens.
 BLOOD_FIELDS = [
@@ -162,7 +170,7 @@ def find_block_script(ptr_owner, pptr, names):
     return None, None
 
 
-def prefab_image(obj):
+def prefab_image(obj, paint=None):
     """Return (image, offset_x, offset_y, world_width, world_height).
 
     A single-piece prefab keeps its source texture at native resolution and
@@ -170,7 +178,7 @@ def prefab_image(obj):
     original Unity quad (e.g. 128x128 dirt edges on a 16x16 quad). Multi-piece
     prefabs (ladders, barrels) are composed at 1x world pixels as before.
     """
-    pieces = collect_prefab(obj)
+    pieces = collect_prefab(obj, paint=paint)
     if len(pieces) == 1:
         p = pieces[0]
         w = p["maxx"] - p["minx"]
@@ -183,11 +191,11 @@ def prefab_image(obj):
     return img, float(ox), float(oy), float(img.width), float(img.height)
 
 
-def extract_list(name, arr_owner, arr, prefix):
+def extract_list(name, arr_owner, arr, prefix, paint=None):
     defs.setdefault(name, [])
     for i, ptr in enumerate(arr or []):
         obj = R.resolve(arr_owner, ptr)
-        res = prefab_image(obj)
+        res = prefab_image(obj, paint)
         if res is None:
             continue
         img, ox, oy, w, h = res
@@ -196,32 +204,18 @@ def extract_list(name, arr_owner, arr, prefix):
         defs.setdefault(name, []).append((rel, float(ox), float(oy), float(w), float(h)))
 
 
-def extract_fg_set(prefix, ptr):
-    mb, ct = find_block_script(th, ptr, ("DirtBlock", "BrickBlock", "BrickBlockBig"))
-    if mb is None:
-        print(f"WARNING: no foreground block prefab for {prefix}")
-        return
-    fg = R.resolve(mb, ct.get("foregroundPrefabs"))
-    if fg is None:
-        print(f"WARNING: no foregroundPrefabs in {prefix}")
-        return
-    fg_tt = fg.read_typetree()
-    for fld in FG_FIELDS:
-        extract_list(f"{prefix}_{fld.upper()}", fg, fg_tt.get(fld), f"{prefix.lower()}_{fld.lower()}")
-
-
-def extract_bg_set(prefix, ptr, field="backgroundPrefabs"):
-    mb, ct = find_block_script(th, ptr, ("DirtBlock", "BrickBlock", "BrickBlockBig"))
-    if mb is None:
-        print(f"WARNING: no background block prefab for {prefix}")
-        return
-    bg = R.resolve(mb, ct.get(field))
-    if bg is None:
-        print(f"WARNING: no {field} in {prefix}")
-        return
-    bg_tt = bg.read_typetree()
-    for fld in BG_FIELDS:
-        extract_list(f"{prefix}_{fld.upper()}", bg, bg_tt.get(fld), f"{prefix.lower()}_{fld.lower()}")
+def extract_set(prefix, holder, ptr, field, fields):
+    """The pieces of one set of a block, painted with the material that the block
+    forces on them, and `<prefix>_SET` with all lists in the order of `fields`."""
+    mb, ct = find_block_script(holder, ptr, ("DirtBlock", "BrickBlock", "BrickBlockBig", "PipeBlock"))
+    pieces = R.resolve(mb, ct[field])
+    forced = R.resolve(mb, ct[FORCED[field]])
+    paint = forced and (material_textures(forced)[0]["_MainTex"], prefix)
+    lists = pieces.read_typetree()
+    for fld in fields:
+        name = f"{prefix}_{fld.upper()}"
+        extract_list(name, pieces, lists.get(fld), f"{prefix.lower()}_{fld.lower()}", paint)
+    sets[prefix] = [f"{prefix}_{fld.upper()}" for fld in fields]
 
 
 def material_textures(material):
@@ -317,6 +311,13 @@ def extract_brick_blood():
         defs[f"SPRAY_{side}_BLOOD"] = [(rel, *box)]
 
 
+def whole_picture(go):
+    """The texture of an object, not cut."""
+    renderer = next(c for c in components(go) if c.type.name == "MeshRenderer")
+    material = R.resolve(renderer, renderer.read_typetree()["m_Materials"][0])
+    return material_textures(material)[0]["_MainTex"]
+
+
 def theme_holder(path_id):
     return next(
         o for o in R.env.objects if o.path_id == path_id and o.type.name == "MonoBehaviour"
@@ -328,40 +329,78 @@ tt = th.read_typetree()
 
 defs: dict[str, list[tuple[str, float, float, float, float]]] = {}
 
-# Earth foreground (DirtBlock foregroundPrefabs) - includes solid border edge sets.
-extract_fg_set("EARTH", tt["blockPrefabEarthTop"])
-# Cave rock / cave earth foreground sets.
-extract_fg_set("CAVE_ROCK", tt["blockPrefabCaveRock"])
-extract_fg_set("CAVE_EARTH", tt["blockPrefabCaveEarth"])
-# Brick/stone: surface foreground decorations and the 256-mask brick body set.
-extract_fg_set("BRICK_SURF", tt["blockPrefabBrickTop"])
-# Big block (2 wide): body mask set; surface set shares BRICK_SURF pointers.
-big_mb, big_ct = find_block_script(th, tt["blockPrefabBigBlock"], ("BrickBlockBig",))
-extract_bg_set("BIG_FG", tt["blockPrefabBigBlock"], field="foregroundBrickPrefabs")
+sets: dict[str, list[str]] = {}
 
-# BrickBlock.foregroundBrickPrefabs lives under the BrickBlock; extract via custom call.
-brick_mb, brick_ct = find_block_script(th, tt["blockPrefabBrickTop"], ("BrickBlock",))
-brick_fg = R.resolve(brick_mb, brick_ct.get("foregroundBrickPrefabs"))
-brick_fg_tt = brick_fg.read_typetree()
-for fld in BG_FIELDS:
-    extract_list(
-        f"BRICK_FG_{fld.upper()}",
-        brick_fg,
-        brick_fg_tt.get(fld),
-        f"brick_fg_{fld.lower()}",
-    )
+# Earth and rock: borders, tops and insides. Bricks: their edges.
+for prefix, field in (
+    ("EARTH", "blockPrefabEarthTop"),
+    ("CAVE_ROCK", "blockPrefabCaveRock"),
+    ("CAVE_EARTH", "blockPrefabCaveEarth"),
+    ("BRICK_SURF", "blockPrefabBrickTop"),
+):
+    extract_set(prefix, th, tt[field], "foregroundPrefabs", FG_FIELDS)
+# The bodies of the bricks, and the walls behind.
+for prefix, field, pieces in (
+    ("BIG_FG", "blockPrefabBigBlock", "foregroundBrickPrefabs"),
+    ("BRICK_FG", "blockPrefabBrickTop", "foregroundBrickPrefabs"),
+    ("EARTH_BG", "blockPrefabEarthBehind", "backgroundPrefabs"),
+    ("BRICK_BEHIND_BG", "blockPrefabBrickBehind", "backgroundPrefabs"),
+    ("FACTORY_BEHIND", "blockPrefabFactoryBehind", "backgroundPrefabs"),
+):
+    extract_set(prefix, th, tt[field], pieces, BG_FIELDS)
 
-# Backwalls: EarthBehind shares DirtBlock.backgroundPrefabs; BrickBehind has its own.
-extract_bg_set("EARTH_BG", tt["blockPrefabEarthBehind"], field="backgroundPrefabs")
-extract_bg_set("BRICK_BEHIND_BG", tt["blockPrefabBrickBehind"], field="backgroundPrefabs")
+shared, assets = find_script("acidBarrel")
+city = theme_holder(THEMEHOLDER_CITY)
+city_tt = city.read_typetree()
+for prefix, field in (("CITY", "blockPrefabEarthTop"), ("CITY_ROAD", "CityRoad")):
+    extract_set(prefix, city, city_tt[field], "foregroundPrefabs", FG_FIELDS)
+extract_set("CITY_BG", city, city_tt["blockPrefabEarthBehind"], "backgroundPrefabs", BG_FIELDS)
+# The body, the edges, and what is left of a broken one.
+for prefix, holder, ptr in (
+    ("CITY_BRICK", city, city_tt["CityBrick"]),
+    ("SEWER", city, city_tt["blockPrefabBunker"]),
+    ("VAULT", shared, assets["vaultBlock"]),
+):
+    extract_set(f"{prefix}_FG", holder, ptr, "foregroundBrickPrefabs", BG_FIELDS)
+    extract_set(f"{prefix}_SURF", holder, ptr, "foregroundPrefabs", FG_FIELDS)
+    extract_set(f"{prefix}_BROKEN", holder, ptr, "backgroundPrefabs", BG_FIELDS)
+pipe = city_tt["blockPrefabPipe"]
+extract_set("PIPE_FG", city, pipe, "foregroundBrickPrefabs", BG_FIELDS)
+extract_set("PIPE_BROKEN", city, pipe, "backgroundPrefabs", BG_FIELDS)
+pipe_mb, pipe_ct = find_block_script(city, pipe, ("PipeBlock",))
+for i, ptr in enumerate(pipe_ct["machinePartsPrefabs"]):
+    # `AnimatedTexture`: one turn of 1/30 s pictures.
+    _, turning = find_block_script(pipe_mb, ptr, ("AnimatedTexture",))
+    _, sprite = find_block_script(pipe_mb, ptr, ("SpriteSM",))
+    order = list(range(turning["frames"]))
+    if turning["pingPong"]:
+        order += order[-2:0:-1]
+    order = [frame for frame in order for _ in range(round(turning["frameRate"] * 30))]
+    left, bottom = sprite["lowerLeftPixel"]["x"], sprite["lowerLeftPixel"]["y"]
+    picture = whole_picture(root_go(pipe_mb, ptr))
+    sheet = Image.new("RGBA", (16 * len(order), 16))
+    for place, frame in enumerate(order):
+        box = (left + frame * 16, bottom - 16, left + frame * 16 + 16, bottom)
+        sheet.paste(picture.crop(tuple(map(int, box))), (place * 16, 0))
+    rel = f"env/l1/terrain/pipe_machine_{i}.rgba"
+    save_rgba(rel, sheet)
+    defs.setdefault("PIPE_MACHINES", []).append((rel, -8.0, -8.0, 16.0, 16.0))
+extract_list("PIPE_TOPS", pipe_mb, pipe_ct["aboveDecorationPrefabs"], "pipe_top")
+for prefix, holder, ptr in (
+    ("SEWER_BEHIND", city, city_tt["CityBackgroundBrick"]),
+    ("VAULT_BEHIND", shared, assets["vaultBehindBlock"]),
+):
+    extract_set(prefix, holder, ptr, "backgroundPrefabs", BG_FIELDS)
 
 # Ladder top prefabs (Map.PlaceGround): `ladderPrefabTopLeft` and `TopRight` show
 # the same picture as `TopMiddle`.
-for label, field in (
-    ("LADDER_TOP_MIDDLE", "ladderPrefabTopMiddle"),
-    ("LADDER_TOP_ALONE", "ladderPrefabTopAlone"),
+# Every ladder of the city shows one picture.
+for label, holder, ptr in (
+    ("LADDER_TOP_MIDDLE", th, tt["ladderPrefabTopMiddle"]),
+    ("LADDER_TOP_ALONE", th, tt["ladderPrefabTopAlone"]),
+    ("CITY_LADDER", city, city_tt["ladderPrefabTopMiddle"]),
 ):
-    obj = R.resolve(th, tt[field])
+    obj = R.resolve(holder, ptr)
     res = prefab_image(obj)
     if res is not None:
         img, ox, oy, w, h = res
@@ -370,7 +409,6 @@ for label, field in (
         defs.setdefault(label, []).append((rel, float(ox), float(oy), float(w), float(h)))
 
 # Single-sprite wood crates and barrels. The last barrel is the one with acid.
-shared, assets = find_script("acidBarrel")
 barrels = [(th, ptr) for ptr in tt["blockPrefabBarrels"]] + [(shared, assets["acidBarrel"])]
 for label, prefabs in (("WOOD", [(th, ptr) for ptr in tt["blockPrefabWood"]]), ("BARREL", barrels)):
     for i, (holder, ptr) in enumerate(prefabs):
@@ -400,15 +438,71 @@ for fld in HUT_FIELDS:
 
 def save_sheet(slug, holder, ptr, box=None):
     """The whole picture of a prefab, or the part in the `box`."""
-    root = go_of(R.resolve(holder, ptr))
-    renderer = next(c for c in components(root) if c.type.name == "MeshRenderer")
-    material = R.resolve(renderer, renderer.read_typetree()["m_Materials"][0])
-    image = material_textures(material)[0]["_MainTex"]
+    image = whole_picture(go_of(R.resolve(holder, ptr)))
     save_rgba(f"env/l1/terrain/{slug}.rgba", image.crop(box) if box else image)
 
 
+def extract_bridge(prefix, holder, ptr):
+    """`BridgeWithGirders`. The deck: 3 rows (whole, without the left or the right
+    neighbour) of 2. The support that a bridge below another one shows
+    (`BridgeUnderPiece`): 5 rows (whole, the left or the right neighbour gone,
+    the left or the right end) of 6."""
+    root = go_of(R.resolve(holder, ptr))
+    parts = {}
+
+    def walk(go):
+        parts.setdefault(go.read().m_Name, []).append(go)
+        transform = next(c for c in components(go) if c.type.name == "Transform")
+        for child in transform.read_typetree()["m_Children"]:
+            walk(go_of(R.resolve(transform, child)))
+
+    walk(root)
+
+    def cut(name, go, count=1, step=(0, 0), at=None):
+        """`count` pictures of a `SpriteSM`, each a `step` further."""
+        sprite = next(
+            t for c in components(go) if c.type.name == "MonoBehaviour"
+            for n, t in [script_name(c)] if n == "SpriteSM"
+        )
+        image = whole_picture(go)
+        w, h = sprite["pixelDimensions"]["x"], sprite["pixelDimensions"]["y"]
+        left, bottom = at or (sprite["lowerLeftPixel"]["x"], sprite["lowerLeftPixel"]["y"])
+        transform = next(c for c in components(go) if c.type.name == "Transform").read_typetree()
+        place, offset = transform["m_LocalPosition"], sprite["offset"]
+        if go is root:
+            place = {"x": 0.0, "y": 0.0}
+        x = place["x"] + offset["x"] - w / 2
+        y = place["y"] + offset["y"] - h / 2
+        for i in range(count):
+            corner = (left + i * step[0], bottom + i * step[1])
+            box = (corner[0], corner[1] - h, corner[0] + w, corner[1])
+            rel = f"env/l1/terrain/{prefix.lower()}_{name.lower()}_{len(defs.get(f'{prefix}_{name}', []))}.rgba"
+            save_rgba(rel, image.crop(tuple(map(int, box))))
+            defs.setdefault(f"{prefix}_{name}", []).append((rel, x, y, w, h))
+
+    for row in (192, 224, 240):
+        cut("DECK", root, 2, (16, 0), at=(0, row))
+    for row in (32, 64, 96, 128, 160):
+        cut("SUPPORT", parts["BridgeSupport"][0], 6, (16, 0), at=(0, row))
+    cut("RAILING", parts["Railing"][0], 6, (16, 0))
+    for name, keys in (
+        ("RAILING_RIGHT", ("Railing Right Side", "Railing Right Edge")),
+        ("RAILING_LEFT", ("Railing Left Edge",)),
+    ):
+        defs[f"{prefix}_{name}"] = []
+        for go in [go for key in keys for go in parts.get(key, [])]:
+            cut(name, go)
+    kinds = ("DECK", "SUPPORT", "RAILING", "RAILING_RIGHT", "RAILING_LEFT")
+    sets[prefix] = [f"{prefix}_{kind}" for kind in kinds]
+
+
+extract_bridge("ROPE_BRIDGE", th, tt["blockPrefabBridge"])
+extract_bridge("PLANK_BRIDGE", th, tt["blockPrefabBridge2"])
+forest = theme_holder(THEMEHOLDER_FOREST)
+extract_bridge("FOREST_BRIDGE", forest, forest.read_typetree()["blockPrefabBridge2"])
+extract_bridge("METAL_BRIDGE", city, city_tt["MetalBridge"])
+
 # `ThatchRoofBlock` and `WoodenBackgroundBlock` choose their cells of these.
-city = theme_holder(THEMEHOLDER_CITY)
 for slug, holder, field in (
     ("roof_thatch", th, "blockPrefabThatchRoof"),
     ("roof_factory", th, "blockPrefabFactoryRoof"),
@@ -422,6 +516,10 @@ for slug, holder, field in (
 # `RoofBlock.roofTileDecoration`: 6 of them. `shatteredTopPrefab`: 4 of them.
 save_sheet("roof_grass", th, tt["blockRoof"], (0, 96, 96, 128))
 save_sheet("hut_broken_top", hut_mb, hut_ct["shatteredTopPrefab"], (0, 240, 64, 256))
+# 8 pictures of 16x16 in a row, and 2x2 of the sandbags.
+save_sheet("city_vent", city, city_tt["blockPrefabBunkerBehind"])
+save_sheet("shaft", city, city_tt["blockPrefabShaftBehind"])
+save_sheet("sandbag", city, city_tt["SandbagBlock"])
 
 # Blood on the edges: of the pieces above, and of the earth that our game draws
 # as plain tiles.
@@ -429,7 +527,8 @@ extract_edge_blood("EARTH", th, "blockPrefabEarthTop")
 extract_edge_blood("CAVE_ROCK", th, "blockPrefabCaveRock")
 extract_edge_blood("CAVE_EARTH", th, "blockPrefabCaveEarth")
 extract_edge_blood("FLESH", th, "blockPrefabAlienFlesh")
-extract_edge_blood("CITY", theme_holder(THEMEHOLDER_CITY), "blockPrefabEarthTop")
+extract_edge_blood("CITY", city, "blockPrefabEarthTop")
+extract_edge_blood("CITY_ROAD", city, "CityRoad")
 extract_edge_blood("HELL", theme_holder(THEMEHOLDER_HELL), "blockPrefabCaveEarth")
 extract_brick_blood()
 
@@ -448,6 +547,10 @@ for name in sorted(defs):
             f"width: {float(w):.3f}, height: {float(h):.3f}, parallax_x: 0.0, parallax_y: 0.0 }},"
         )
     lines.append("];")
+    lines.append("")
+
+for prefix, names in sorted(sets.items()):
+    lines.append(f"pub const {prefix}_SET: [&[PieceDef]; {len(names)}] = [{', '.join(names)}];")
     lines.append("")
 
 (ROOT / "src" / "assets" / "terrain_prefabs.rs").write_text("\n".join(lines), encoding="utf-8")

@@ -1251,7 +1251,7 @@ mod tests {
     #[test]
     fn truck_and_portal_draw_in_front_of_every_level_decor_sprite() {
         use crate::level::{CAMPAIGN_MISSIONS, load_mission_level};
-        use crate::terrain::{TerrainPiece, Z_TERRAIN, spawn_terrain};
+        use crate::terrain::{TerrainPiece, Z_BRICK_EDGE, spawn_terrain};
         use bevy::ecs::world::CommandQueue;
 
         let root = crate::assets::local_assets_dir();
@@ -1271,7 +1271,7 @@ mod tests {
                 .query_filtered::<&Transform, With<TerrainPiece>>()
                 .iter(&world)
                 .map(|tf| tf.translation.z)
-                .filter(|z| (Z_FOREGROUND_DOODADS - 1.0..Z_TERRAIN).contains(z))
+                .filter(|z| (Z_FOREGROUND_DOODADS - 1.0..Z_BRICK_EDGE).contains(z))
                 .fold(f32::MIN, f32::max);
             for (name, z) in [("truck", Z_HERO_TRUCK), ("portal", PORTAL_Z)] {
                 assert!(

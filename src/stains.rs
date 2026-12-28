@@ -303,10 +303,8 @@ impl EdgeBlood {
 /// The blood for a block whose edges are not pieces of their own.
 fn blood_of(sets: &TerrainSets, theme: BiomeTheme, raw: u8) -> Option<&EdgeBlood> {
     let blood = match raw {
-        1 if theme == BiomeTheme::City => &sets.city_blood,
         1 | 21 if theme == BiomeTheme::Hell => &sets.hell_blood,
-        1 | 21 | 43 => return None,
-        57 | 78 | 83 => &sets.city_blood,
+        1 | 21 | 43 | 57 | 78 => return None,
         44..=48 => &sets.hell_blood,
         36 => &sets.flesh_blood,
         52 => &sets.earth_fg.blood,
