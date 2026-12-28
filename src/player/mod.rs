@@ -264,6 +264,7 @@ pub struct ActiveSpecialBuffs {
     pub broracus_melee_followup: bool,
     /// `Rambro` (0) & `Brommando` (1): authentic 3-stance `BroBase` combat knife
     /// (`Standing` row 0 cols 25..=31, `Dashing`/`Jumping` row 5 cols 17..=23) + throwback.
+    /// Every other bro has it over a pig.
     pub rambro_knife_active: bool,
     pub rambro_knife_stance: RambroKnifeStance,
     pub rambro_knife_frame: i32,
@@ -272,6 +273,8 @@ pub struct ActiveSpecialBuffs {
     pub rambro_knife_hit: bool,
     pub rambro_knife_hit_terrain: bool,
     pub rambro_threw_grenade: bool,
+    /// The back of a pig is right below the feet.
+    pub is_over_pig: bool,
     /// `Brodell Walker` (3, `NorrisBro.cs`): Chuck Norris Roundhouse Kick
     /// (`row 8/9 cols 24..=31`, frame-2 hop, frame-3 dramatic pause, frame-4 `1.5×` burst).
     pub brodell_kick_active: bool,

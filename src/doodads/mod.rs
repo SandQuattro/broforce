@@ -59,7 +59,7 @@ pub use enemy_bullets::{EnemyBullet, update_enemy_bullets};
 pub use explosions::apply_explosions;
 pub(crate) use explosions::show_debris;
 pub use falling_blocks::update_falling_blocks;
-pub use fire::{FirePatch, update_fire_patches};
+pub use fire::{Blaze, FirePatch, burn_units, update_fire_patches};
 pub(crate) use hits::drop_grenade;
 pub use hits::resolve_doodad_hits;
 pub use mook_kinds::MookKind;

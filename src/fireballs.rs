@@ -5,11 +5,12 @@ use bevy::prelude::*;
 use crate::assets::bro_defs::{BROS, ProjectileDef};
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{
-    DoodadSprites, HeroPlace, Mook, MookExtra, MookKind, Z_ENEMY_BULLET, frame_rect, unit_in_reach,
+    Blaze, DoodadSprites, HeroPlace, Mook, MookExtra, MookKind, Z_ENEMY_BULLET, frame_rect,
+    unit_in_reach,
 };
 use crate::enemies::EnemyRocket;
 use crate::flame_worm::{FRAME, enemy_step, strike_all, strike_hero};
-use crate::hanging::cell_of;
+use crate::hanging::{cell_of, chance};
 use crate::parallax::TILE;
 use crate::player::bros::burt_brommer::WallPierce;
 use crate::player::bros::return_zone::{Shot, returned_damage};
@@ -54,6 +55,8 @@ struct Look {
     /// The size of the sprite, and how far ahead it lies.
     picture: f32,
     ahead: f32,
+    /// `burnRange` and `burnAroundChance`.
+    burns: (f32, f32),
 }
 
 impl FireKind {
@@ -68,12 +71,12 @@ impl FireKind {
     }
 
     fn look(self) -> Look {
-        let (size, walls, blasts, trail, picture, ahead) = match self {
-            Self::Worm => (8.0, 1, false, 0.02, 24.0, 3.0),
-            Self::Ball => (10.0, 3, true, 0.02, 24.0, 3.0),
-            Self::Flame => (8.0, 1, false, 0.0167, 24.0, 3.0),
+        let (size, walls, blasts, trail, picture, ahead, burns) = match self {
+            Self::Worm => (8.0, 1, false, 0.02, 24.0, 3.0, (25.0, 0.1)),
+            Self::Ball => (10.0, 3, true, 0.02, 24.0, 3.0, (41.0, 1.0)),
+            Self::Flame => (8.0, 1, false, 0.0167, 24.0, 3.0, (41.0, 1.0)),
             // It makes three steps in a frame.
-            Self::Bombardment => (9.0, 1, true, 0.05, 16.0, 6.0),
+            Self::Bombardment => (9.0, 1, true, 0.05, 16.0, 6.0, (41.0, 0.3)),
         };
         Look {
             size,
@@ -82,6 +85,7 @@ impl FireKind {
             trail,
             picture,
             ahead,
+            burns,
         }
     }
 
@@ -250,11 +254,15 @@ pub fn fly_fireballs(
             continue;
         }
         commands.entity(entity).try_despawn();
+        // `MakeEffects`.
+        let (burn_range, burns_at) = look.burns;
+        if chance(at.x + fire.age) <= burns_at {
+            commands.spawn(Blaze::new(burn_range, 1).at(at));
+        }
         if !look.blasts {
             emit_vfx(&mut fb.vfx, VfxEvent::FlamePuff { pos: at });
             continue;
         }
-        // `MakeEffects`.
         let radius = BLAST_RANGE;
         emit_vfx(&mut fb.vfx, VfxEvent::Explosion { pos: at, radius });
         emit_sfx(&mut fb.sfx, Sfx::Explosion);

@@ -8,6 +8,7 @@ use crate::doodads::{DoodadSprites, Mook, MookExtra, update_mooks};
 use crate::level::{Doodad, parse_level};
 use crate::mook_doors::{Leaver, MookDoor, send_mooks_out, spawn_mook_door, walk_out};
 use crate::parallax::ParallaxCamera;
+use std::collections::HashSet;
 
 const JUNGLE: u8 = 0;
 const FOREST: u8 = 3;
@@ -125,13 +126,16 @@ fn a_blast_does_not_break_a_mook_door() {
 fn burning_mooks_leave_a_door_without_ground() {
     let mut app = guarded(JUNGLE, DOOR_X);
     app.world_mut().resource_mut::<TerrainGrid>().cells[0][COL] = 0;
-    let mut burning = 0;
+    let mut burning = HashSet::new();
     let mut time = 0.0;
     while time < 4.0 {
         step_app(&mut app, PlayerInput::default());
         time += 1.0 / 60.0;
-        let on_fire = mooks(&mut app).iter().filter(|mook| mook.2 > 0.0).count();
-        burning = burning.max(on_fire);
+        let all = mooks(&mut app).into_iter();
+        burning.extend(all.filter(|mook| mook.2 > 0.0).map(|mook| mook.0));
+        let world = app.world_mut();
+        let mut fires = world.query::<&MookExtra>();
+        assert!(fires.iter(world).all(|ex| ex.burn_damage == 3));
         let world = app.world_mut();
         if world
             .query::<&MookDoor>()
@@ -143,7 +147,7 @@ fn burning_mooks_leave_a_door_without_ground() {
         }
     }
     assert!((1.4..3.1).contains(&time), "{time}");
-    assert!(burning >= 3, "{burning}");
+    assert!(burning.len() >= 3, "{burning:?}");
 
     let left = mooks(&mut app);
     for (mook, ..) in left {

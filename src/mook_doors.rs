@@ -36,8 +36,6 @@ const LEAVER_DEPTH: f32 = 14.0;
 const GAP: f32 = 18.0;
 const LEAF_SPEED: f32 = 50.0;
 const CLOSE_DELAY: f32 = 1.0;
-/// As of every other enemy who catches fire.
-const BURNING: f32 = 2.2;
 /// How far the flames and the smoke of the blast are apart.
 const TILE_SPREAD: f32 = 8.0;
 const SPARK: Color = Color::srgb(1.0, 0.85, 0.35);
@@ -235,8 +233,7 @@ impl MookDoor {
             let feet = on_ground(self.at.x);
             let mook = spawn_mook_with_vel(commands, sprites, feet, vel, kind, false, false);
             let ignite = move |mut ex: Mut<MookExtra>| {
-                ex.burning = BURNING;
-                ex.panic = BURNING;
+                ex.start_on_fire();
                 ex.panic_dir = side;
             };
             commands

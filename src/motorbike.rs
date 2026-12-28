@@ -69,8 +69,6 @@ const BOUNCE_LIFT: f32 = 4.0;
 /// Its angle in the air, and how fast it turns there.
 const TILT: f32 = -15.0;
 const TILT_RATE: f32 = 15.0;
-/// How long the bomber of a wreck burns.
-const BURNING: f32 = 1.6;
 
 const ENGINE: Engine = Engine {
     clip: bro_audio::WORLD_BIKE_ENGINE[0],
@@ -322,7 +320,7 @@ pub fn ride_motorbikes(
                 let vel = Vec2::new(-110.0, JUMP_SPEED);
                 let kind = MookKind::Suicide;
                 let bomber = throw_off(&mut commands, sprites, bomber, kind, feet, vel);
-                let ignite = |mut ex: Mut<MookExtra>| ex.burning = BURNING;
+                let ignite = |mut ex: Mut<MookExtra>| ex.start_on_fire();
                 commands
                     .entity(bomber)
                     .entry::<MookExtra>()

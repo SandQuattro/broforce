@@ -2,12 +2,16 @@
 
 use bevy::prelude::*;
 
-use super::mooks::{Mook, MookExtra};
+use super::feet_of;
+use super::mook_kinds::MookKind;
+use super::mooks::{Mook, MookExtra, unit_in_reach};
+use super::pulses::disarm_shield;
 use crate::audio::{Sfx, emit_sfx};
 use crate::cutscene::CutsceneState;
 use crate::parallax::TILE;
 use crate::terrain::TerrainGrid;
 use crate::vfx::{VfxEvent, emit_vfx};
+use crate::warlock::Lifted;
 
 /// Burning ground patch spawned by oil barrels, Molotovs, and flamethrowers:
 /// flickers with `FlamePuff` flames, ignites Mooks into burning panic, burns
@@ -33,8 +37,141 @@ impl FirePatch {
     }
 }
 
-/// Steps [`FirePatch`] ground fires: emits flames, ignites Mooks into burning
-/// panic, burns through wooden bridges/crates, and spreads to neighbor tiles.
+/// `MapController.BurnUnitsAround`: flames that lick at the enemies around them once.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct Blaze {
+    range: f32,
+    damage: i32,
+    /// `playerNum` is -1: the soldiers are on the same side.
+    is_of_mooks: bool,
+}
+
+impl Blaze {
+    pub fn new(range: f32, damage: i32) -> Self {
+        Self {
+            range,
+            damage,
+            is_of_mooks: false,
+        }
+    }
+
+    pub fn of_mooks(range: f32) -> Self {
+        Self {
+            is_of_mooks: true,
+            ..Self::new(range, 1)
+        }
+    }
+
+    pub fn at(self, place: Vec2) -> (Self, Transform) {
+        (self, Transform::from_translation(place.extend(0.0)))
+    }
+}
+
+/// `MookRiotShield`: the shield keeps off this much.
+pub(super) const SHIELD_LIMIT: i32 = 35;
+/// `burnTime` of a new fire.
+const BURN_TIME: f32 = 1.0;
+const BURN_TIME_MAX: f32 = 2.0;
+/// `Block.RunBurnLogic`.
+const GROUND_FIRE: Blaze = Blaze {
+    range: 12.0,
+    damage: 1,
+    is_of_mooks: false,
+};
+const GROUND_FIRE_RATE: f32 = 0.25;
+
+impl MookExtra {
+    /// `Damage` by fire: how much of it he takes at once.
+    pub(super) fn gather_heat(&mut self, damage: i32) -> i32 {
+        // `canBeSetOnFire`.
+        if self.kind == MookKind::HellBigGuy {
+            return damage;
+        }
+        if self.burn_damage > self.hp * 5 {
+            return self.burn_damage + damage;
+        }
+        self.burn_damage += damage;
+        0
+    }
+
+    /// He comes out of a burning door or off a wreck: 3 points of fire hit him.
+    pub(crate) fn start_on_fire(&mut self) {
+        self.gather_heat(3);
+        self.burning = BURN_TIME;
+    }
+}
+
+/// `PanicAI` before the flames that come to `side`, and `burnTime`. `strikes`: they hit
+/// him (`Damage`), and do not only lick at him (`BurnInternal`).
+pub(super) fn set_alight(
+    (mook, ex, center): (&mut Mook, &mut MookExtra, Vec2),
+    strikes: bool,
+    side: f32,
+    sfx: &mut Option<ResMut<Messages<Sfx>>>,
+    vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
+) {
+    // `AlienBruteAI.Panic` and `willPanicWhenOnFire`.
+    let is_fearless = ex.kind == MookKind::AlienBrute;
+    if ex.acid.is_some() || !strikes && (is_fearless || ex.burning > 0.0) {
+        return;
+    }
+    let is_calm = ex.panic <= 0.0 && ex.burning <= 0.0;
+    // `AnimalAI.Panic` begins anew each time.
+    if is_calm || is_fearless || ex.kind == MookKind::Pig {
+        ex.burning = (ex.burning + 0.1).clamp(BURN_TIME, BURN_TIME_MAX);
+    }
+    if is_fearless {
+        return;
+    }
+    ex.panic_dir = side;
+    if is_calm {
+        emit_sfx(sfx, ex.kind.voice(Sfx::MookPanic));
+        if ex.has_shield {
+            disarm_shield(mook, ex, center, sfx, vfx);
+        }
+    }
+}
+
+/// `Map.BurnUnitsAround_Local`.
+pub fn burn_units(
+    mut commands: Commands,
+    mut sfx: Option<ResMut<Messages<Sfx>>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    blazes: Query<(Entity, &Blaze, &Transform)>,
+    // `MookSuicideUndead.BurnInternal`.
+    mut mooks: Query<(&mut Mook, &mut MookExtra, &Transform), Without<Lifted>>,
+) {
+    for (entity, blaze, tf) in &blazes {
+        commands.entity(entity).try_despawn();
+        let at = tf.translation.truncate();
+        for (mut mook, mut ex, tf) in &mut mooks {
+            let feet = feet_of(tf, ex.kind.frame_dims().2);
+            if !mook.alive
+                || blaze.is_of_mooks && !ex.kind.is_enemy_of_mooks()
+                || !unit_in_reach(at, Vec2::splat(blaze.range), feet, ex.kind.unit_size())
+            {
+                continue;
+            }
+            // `MookHellBigGuy.BurnInternal`.
+            if ex.kind == MookKind::HellBigGuy && blaze.damage == 0 {
+                continue;
+            }
+            if ex.kind == MookKind::RiotShield {
+                ex.fire_on_shield += blaze.damage;
+                if ex.fire_on_shield <= SHIELD_LIMIT {
+                    continue;
+                }
+            }
+            ex.burn_damage += blaze.damage;
+            let side = if feet.x >= at.x { 1.0 } else { -1.0 };
+            let center = tf.translation.truncate();
+            let unit = (&mut *mook, &mut *ex, center);
+            set_alight(unit, false, side, &mut sfx, &mut vfx);
+        }
+    }
+}
+
+/// Steps [`FirePatch`] ground fires: emits flames, ignites the enemies, burns through wooden bridges/crates, and spreads to neighbor tiles.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_fire_patches(
     mut commands: Commands,
@@ -47,7 +184,6 @@ pub fn update_fire_patches(
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut patches: Query<(Entity, &mut FirePatch, &mut Transform)>,
-    mut mooks: Query<(&mut Mook, Option<&mut MookExtra>, &Transform), Without<FirePatch>>,
 ) {
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;
@@ -98,26 +234,8 @@ pub fn update_fire_patches(
 
         fp.damage_tick -= dt;
         if fp.damage_tick <= 0.0 {
-            fp.damage_tick = 0.28;
-            // Ignite Mooks stepping through fire!
-            for (mook, mut extra, mtf) in &mut mooks {
-                if !mook.alive {
-                    continue;
-                }
-                if mtf.translation.truncate().distance(surface_pos) <= 18.0
-                    && let Some(ex) = extra.as_deref_mut()
-                {
-                    let was_burning = ex.burning > 0.0;
-                    ex.burning = ex.burning.max(2.2);
-                    ex.panic = ex.panic.max(2.0);
-                    if ex.panic_dir == 0.0 {
-                        ex.panic_dir = if mook.facing >= 0.0 { 1.0 } else { -1.0 };
-                    }
-                    if !was_burning {
-                        emit_sfx(&mut sfx, ex.kind.voice(Sfx::MookPanic));
-                    }
-                }
-            }
+            fp.damage_tick += GROUND_FIRE_RATE;
+            commands.spawn(GROUND_FIRE.at(surface_pos));
             // Slowly burn through wooden bridges and crates underneath!
             let raw = grid.raw(col, row);
             if matches!(raw, 4 | 18)

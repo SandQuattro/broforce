@@ -520,8 +520,7 @@ pub fn update_player(
     let broracus_melee_active =
         def.id == 2 && fb.buffs.as_deref().is_some_and(|b| b.broracus_melee_active);
     // `TestVanDammeAnim.UseFire`: pressing Fire cancels BroBase knife/kick melee immediately.
-    if bros::uses_knife(def.id)
-        && input.fire_held
+    if input.fire_held
         && !player.using_special
         && let Some(b) = fb.buffs.as_deref_mut()
         && b.rambro_knife_active
@@ -560,8 +559,7 @@ pub fn update_player(
     {
         brochete::cancel_disembowel_melee(b);
     }
-    let rambro_knife_active =
-        bros::uses_knife(def.id) && fb.buffs.as_deref().is_some_and(|b| b.rambro_knife_active);
+    let rambro_knife_active = fb.buffs.as_deref().is_some_and(|b| b.rambro_knife_active);
     let brodell_kick_active =
         def.id == 3 && fb.buffs.as_deref().is_some_and(|b| b.brodell_kick_active);
     let brohard_whip_active =
@@ -2024,9 +2022,7 @@ pub fn update_player(
         new_pos = ctx.pos;
     }
 
-    if bros::uses_knife(def.id) {
-        rambro::tick_knife_melee(&mut commands, &player, &mut grid, &mut fb, new_pos, t);
-    }
+    rambro::tick_knife_melee(&mut commands, &player, &mut grid, &mut fb, new_pos, t);
 
     if def.id == 3 {
         brodell::tick_roundhouse_kick(

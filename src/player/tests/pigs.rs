@@ -504,3 +504,176 @@ fn a_dead_pig_lies_as_it_fell() {
     run_for(&mut app, 1.0, idle());
     assert_eq!(cell(&app, body), (5, 0));
 }
+
+/// Bro `id` on the back of a pig, with an enemy on a ledge to his right.
+fn on_a_pig(id: usize) -> (App, Entity) {
+    let (rock, air) = ("#".repeat(40), format!("#{}#", ".".repeat(38)));
+    let ledge = format!("#{}#{}#", ".".repeat(20), ".".repeat(17));
+    let mut rows = vec![rock.as_str()];
+    rows.extend(vec![air.as_str(); 5]);
+    rows.extend([ledge.as_str(), &rock]);
+    let mut app = pen(&rows, &[(20, 1)]);
+    let sheets = crate::assets::extra_sheets(id).len();
+    app.world_mut().resource_mut::<PlayerSprites>().extra = vec![Handle::default(); sheets];
+    app.insert_resource(ActiveBroDef(*bro_defs::by_id(id).unwrap()));
+    let foe = prey(&mut app, at(21, 2), 40);
+    place_hero(&mut app, at(20, 1) + Vec2::Y * 20.0);
+    run_for(&mut app, 0.4, idle());
+    assert_eq!(player_state(&mut app).0.y, at(20, 1).y + 12.0);
+    (app, foe)
+}
+
+/// The cells of the body after a press of the melee button, and whether the gun is seen.
+fn swing(app: &mut App, press: PlayerInput) -> Vec<((usize, usize), bool)> {
+    let world = app.world_mut();
+    let mut heroes = world.query_filtered::<Entity, With<Player>>();
+    let mut guns = world.query_filtered::<&Visibility, With<GunVisual>>();
+    let hero = heroes.single(world).unwrap();
+    let looks = (0..30).map(|frame| {
+        let mut input = press;
+        input.melee_just_pressed &= frame == 0;
+        step_app(app, input);
+        let gun = guns.single(app.world()).unwrap();
+        (cell(app, hero), *gun != Visibility::Hidden)
+    });
+    looks.collect()
+}
+
+fn melee() -> PlayerInput {
+    PlayerInput {
+        melee_just_pressed: true,
+        ..default()
+    }
+}
+
+const KNIFE_STRIKES: (usize, usize) = (28, 0);
+const KNIFE_LUNGES: (usize, usize) = (20, 5);
+
+/// `BroBase.StartMelee`: `MeleeType.Knife` over an `Animal`.
+#[test]
+fn every_bro_draws_a_knife_on_the_back_of_a_pig() {
+    // They have a melee of their own there too.
+    const OTHERS: [usize; 5] = [12, 28, 29, 39, 40];
+    for def in bro_defs::BROS
+        .iter()
+        .filter(|def| !OTHERS.contains(&def.id))
+    {
+        let (mut app, foe) = on_a_pig(def.id);
+        let looks = swing(&mut app, melee());
+        let strike = looks.iter().find(|(cell, _)| *cell == KNIFE_STRIKES);
+        assert_eq!(strike, Some(&(KNIFE_STRIKES, false)), "{}", def.name);
+        // Brolander's sparks hurt him too.
+        assert!(health(&app, foe) <= 36, "{}", def.name);
+        assert_ne!(looks[29].0, KNIFE_STRIKES, "{}", def.name);
+    }
+}
+
+#[test]
+fn a_bro_draws_no_knife_beside_a_pig_or_high_over_it() {
+    let strikes = |looks: &[((usize, usize), bool)]| {
+        let knife =
+            |(cell, _): &((usize, usize), bool)| [KNIFE_STRIKES, KNIFE_LUNGES].contains(cell);
+        looks.iter().any(knife)
+    };
+    for id in [3, 5, 13, 23] {
+        for (dx, rise, draws) in [
+            (0.0, 18.0, true),
+            (-10.0, 18.0, true),
+            (-13.0, 18.0, false),
+            (0.0, 26.0, false),
+            (-9.0, 0.0, false),
+        ] {
+            let (mut app, _) = on_a_pig(id);
+            let pig = pigs(&mut app)[0];
+            let spot = feet(&app, pig) + Vec2::new(dx, rise);
+            place_hero(&mut app, spot);
+            step_app(&mut app, idle());
+            let looks = swing(&mut app, melee());
+            assert_eq!(strikes(&looks), draws, "{id}: {dx} {rise}");
+        }
+    }
+}
+
+/// The bro falls with it to the ground.
+fn kill_pig(app: &mut App) {
+    let pig = pigs(app)[0];
+    let (shot, half) = (feet(app, pig) + Vec2::Y * 6.0, Vec2::splat(2.0));
+    let world = app.world_mut();
+    spawn_strike(&mut world.commands(), "", shot, half, 3, 9, Vec2::ZERO);
+    world.flush();
+    let killed = |app: &mut App| barrels::count::<MookCorpse>(app) == 1;
+    wait_until(app, "it dies", killed);
+    run_for(app, 0.5, idle());
+}
+
+#[test]
+fn a_bro_draws_a_knife_on_a_dead_pig_too() {
+    let (mut app, foe) = on_a_pig(5);
+    kill_pig(&mut app);
+    let looks = swing(&mut app, melee());
+    assert!(looks.contains(&(KNIFE_STRIKES, false)));
+    assert_eq!(health(&app, foe), 36);
+}
+
+/// `SetMeleeType`, `TestVanDammeAnim.UseFire`.
+#[test]
+fn a_borrowed_knife_lunges_and_gives_way_to_the_gun() {
+    let (mut app, _) = on_a_pig(5);
+    let mut press = melee();
+    press.move_x = 1.0;
+    let looks = swing(&mut app, press);
+    assert!(looks.contains(&(KNIFE_LUNGES, false)), "{looks:?}");
+    let (mut app, foe) = on_a_pig(23);
+    step_app(&mut app, melee());
+    run_for(&mut app, 0.05, idle());
+    let mut fire = idle();
+    fire.fire_held = true;
+    let looks = swing(&mut app, fire);
+    assert!(!looks.iter().any(|(cell, _)| *cell == KNIFE_STRIKES));
+    assert!(health(&app, foe) > 0);
+}
+
+/// `IndianaBrones.StartKnifeMelee`, `BroveHeart.StartMelee`,
+/// `TheBrofessional.AnimateKnifeMelee`, `Broffy.AnimateKnifeMelee`.
+#[test]
+fn those_with_a_blade_of_their_own_keep_it_on_a_pig() {
+    let cells = |app: &mut App| -> Vec<_> {
+        let looks = swing(app, melee());
+        looks.into_iter().map(|(cell, _)| cell).collect()
+    };
+    let (mut app, _) = on_a_pig(12);
+    let looks = swing(&mut app, melee());
+    let is_armed = |&(cell, gun): &((usize, usize), bool)| cell != KNIFE_STRIKES && gun;
+    assert!(looks.iter().all(is_armed));
+    // The sword flies away, and a knife is all that is left.
+    let (mut app, _) = on_a_pig(28);
+    let is_disarmed = |app: &App| {
+        let buffs = app.world().resource::<ActiveSpecialBuffs>();
+        buffs.broheart.disarmed
+    };
+    cells(&mut app);
+    assert!(is_disarmed(&app));
+    let borrowed = |app: &App| {
+        app.world()
+            .resource::<ActiveSpecialBuffs>()
+            .rambro_knife_active
+    };
+    assert!(!borrowed(&app));
+    step_app(&mut app, melee());
+    assert!(borrowed(&app));
+    // No teleport to the enemy: he stabs at once.
+    let (mut app, foe) = on_a_pig(29);
+    kill_pig(&mut app);
+    let far = at(23, 1).x;
+    app.world_mut()
+        .get_mut::<Transform>(foe)
+        .unwrap()
+        .translation
+        .x = far;
+    let stab = cells(&mut app);
+    assert!(
+        stab.contains(&(25, 0)) && stab.iter().all(|cell| cell.1 != 6),
+        "{stab:?}"
+    );
+    assert_eq!(health(&app, foe), 40);
+}

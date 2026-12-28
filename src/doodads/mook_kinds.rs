@@ -93,6 +93,11 @@ impl MookKind {
         )
     }
 
+    /// `playerNum` -2 of `Alien.Start`: he fights the soldiers as well as the heroes.
+    pub fn is_enemy_of_mooks(self) -> bool {
+        self.is_alien() && self != Self::AlienMosquito
+    }
+
     pub fn is_melee_charger(self) -> bool {
         matches!(
             self,

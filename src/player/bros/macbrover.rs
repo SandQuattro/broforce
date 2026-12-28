@@ -26,7 +26,7 @@ use bevy::prelude::*;
 
 use crate::assets::bro_defs::{BroDef, ProjectileDef};
 use crate::audio::Sfx;
-use crate::doodads::FirePatch;
+use crate::doodads::{Blaze, FirePatch};
 use crate::input::PlayerInput;
 use crate::parallax::TILE;
 use crate::terrain::{TerrainGrid, collides_solid_centered};
@@ -426,6 +426,7 @@ pub(crate) fn detonate_sachel_pack(
         radius: DYNAMITE_RANGE,
         damage: DYNAMITE_DAMAGE,
     });
+    commands.spawn(Blaze::new(DYNAMITE_RANGE * 1.1, 5).at(pos));
     commands.spawn((
         FirePatch::new(2.2, 1),
         Transform::from_xyz(pos.x, pos.y, 0.0),
@@ -448,6 +449,7 @@ pub(crate) fn detonate_turkey(
         radius: TURKEY_RANGE,
         damage: TURKEY_DAMAGE,
     });
+    commands.spawn(Blaze::new(TURKEY_RANGE, 5).at(pos));
     for dx in [-24.0_f32, 0.0, 24.0] {
         commands.spawn((
             FirePatch::new(2.6, 2),

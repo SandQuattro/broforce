@@ -4,7 +4,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use super::corpses::{MookCorpse, fell_mook};
-use super::fire::FirePatch;
+use super::fire::{Blaze, FirePatch};
 use super::mook_kinds::MookKind;
 use super::mooks::{Mook, MookExtra};
 use super::pulses::disarm_shield;
@@ -177,6 +177,7 @@ pub fn apply_explosions(
         }
         if is_noisy {
             // `NoisyCricket.MakeEffects`: `BurnUnitsAround(..., range * 1.4, setGroundAlight: true)`.
+            commands.spawn(Blaze::new(radius * 1.4, 1).at(pos));
             commands.spawn((
                 FirePatch::new(1.8, 1),
                 Transform::from_xyz(boom.pos.x, boom.pos.y, 0.0),
@@ -254,40 +255,22 @@ pub fn apply_explosions(
                 emit_sfx(&mut sfx, kind.voice(Sfx::MookDeath));
                 emit_sfx(&mut sfx, Sfx::GibSplat);
                 gore::bleed(&mut vfx, kind, feet, gore::thrown_by(force));
-            } else if dist <= if is_acid { knock.0 } else { boom.radius * 2.0 }
+            } else if dist <= knock.0
                 && let Some(ex) = extra.as_deref_mut()
             {
-                // Shockwave outside lethal radius panics (and ignites close) Mooks!
-                let was_panicked = ex.panic > 0.0 || ex.burning > 0.0;
-                ex.panic = ex.panic.max(2.4);
-                ex.panic_dir = away;
-                if !is_acid && (boom.radius >= 32.0 || is_noisy) && dist <= boom.radius * 1.45 {
-                    ex.burning = ex.burning.max(2.2);
-                }
-                if !was_panicked {
-                    emit_sfx(&mut sfx, ex.kind.voice(Sfx::MookPanic));
-                }
-                emit_vfx(
-                    &mut vfx,
-                    VfxEvent::AlertBubble {
-                        pos: mpos + Vec2::new(0.0, 14.0),
-                    },
-                );
-                if dist <= knock.0 {
-                    // `Unit.Knock`, and that of the heavy ones.
-                    let weight = if kind.is_heavy() || kind == MookKind::AlienBrute {
-                        Vec2::new(0.05, 0.2)
-                    } else {
-                        Vec2::ONE
-                    };
-                    mook.vel = force.min(Vec2::new(f32::MAX, 400.0)) * weight;
-                    mook.grounded = false;
-                    if can_tumble {
-                        if ex.has_shield {
-                            disarm_shield(&mut mook, ex, mpos, &mut sfx, &mut vfx);
-                        }
-                        commands.entity(entity).insert(ThrownMook::knocked());
+                // `Unit.Knock`, and that of the heavy ones.
+                let weight = if kind.is_heavy() || kind == MookKind::AlienBrute {
+                    Vec2::new(0.05, 0.2)
+                } else {
+                    Vec2::ONE
+                };
+                mook.vel = force.min(Vec2::new(f32::MAX, 400.0)) * weight;
+                mook.grounded = false;
+                if can_tumble {
+                    if ex.has_shield {
+                        disarm_shield(&mut mook, ex, mpos, &mut sfx, &mut vfx);
                     }
+                    commands.entity(entity).insert(ThrownMook::knocked());
                 }
                 if is_acid && !kind.is_alien() {
                     let enemy = (entity, &mut *mook, ex, tf);
