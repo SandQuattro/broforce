@@ -21,6 +21,7 @@ use crate::extraction::ExtractionState;
 use crate::hud::{HudAvatar, HudGrenadePip};
 use crate::input::PlayerInput;
 use crate::level::LevelData;
+use crate::mouth_pipes::InPipe;
 use crate::parallax::{ParallaxCamera, TILE, VIEW_HALF_WIDTH};
 use crate::terrain::{
     OneWayPlatforms, TerrainGrid, TerrainHealth, move_on_floors, standing_on_floor,
@@ -1715,7 +1716,7 @@ pub fn follow_camera(
     buffs: Option<Res<ActiveSpecialBuffs>>,
     windows: Query<&Window, With<PrimaryWindow>>,
     player_q: Query<
-        (&Transform, Option<&PlayerIntro>, &Parachute),
+        (&Transform, Option<&PlayerIntro>, &Parachute, Has<InPipe>),
         (
             With<Player>,
             Without<ParallaxCamera>,
@@ -1747,10 +1748,10 @@ pub fn follow_camera(
         cam.translation.y = y;
         return;
     }
-    let Ok((player_tf, intro, chute)) = player_q.single() else {
+    let Ok((player_tf, intro, chute, is_in_pipe)) = player_q.single() else {
         return;
     };
-    if intro.is_some_and(|i| i.pending) {
+    if intro.is_some_and(|i| i.pending) && !is_in_pipe {
         return;
     }
     let aspect = windows

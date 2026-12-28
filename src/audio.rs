@@ -223,6 +223,10 @@ pub enum Sfx {
     FleshBreak,
     FleshGrow,
     FleshGrown,
+    MouthEnter,
+    MouthExit,
+    MouthBreak,
+    PipeSuck,
     HuggerAlert,
     HuggerPanic,
     HuggerWindup,
@@ -597,6 +601,10 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::FleshBreak => bro_audio::WORLD_FLESH_BREAK,
         Sfx::FleshGrow => bro_audio::WORLD_FLESH_GROW,
         Sfx::FleshGrown => bro_audio::WORLD_FLESH_GROWN,
+        Sfx::MouthEnter => bro_audio::WORLD_MOUTH_ENTER,
+        Sfx::MouthExit => bro_audio::WORLD_MOUTH_EXIT,
+        Sfx::MouthBreak => bro_audio::WORLD_MOUTH_BREAK,
+        Sfx::PipeSuck => bro_audio::WORLD_MOUTH_PIPE_SUCK,
         Sfx::HuggerAlert => bro_audio::WORLD_HUGGER_ALERT,
         Sfx::HuggerPanic => bro_audio::WORLD_HUGGER_PANIC,
         Sfx::HuggerWindup => bro_audio::WORLD_HUGGER_WINDUP,
@@ -660,7 +668,7 @@ fn sfx_pitch(sfx: Sfx) -> f32 {
         | Sfx::WormVomitRoar => 0.5,
         Sfx::WormCrack => 0.8,
         Sfx::FlameWormScream => 0.9,
-        Sfx::DrillThrow => 0.7,
+        Sfx::DrillThrow | Sfx::PipeSuck => 0.7,
         Sfx::BalloonTear => 0.66,
         Sfx::VillagerPanic => 1.09,
         Sfx::FleshGrow => 0.6,
@@ -756,6 +764,7 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         Sfx::TankTurn | Sfx::TankSettle => 0.56,
         Sfx::WormPanic => 0.58,
         Sfx::BomberCharge | Sfx::PortalClose | Sfx::WormRise | Sfx::SawGrind => 0.6,
+        Sfx::PipeSuck => 0.6,
         Sfx::DoorClose => 0.6,
         Sfx::DogPanic | Sfx::VillagerPanic => 0.65,
         Sfx::BomberDizzy => 0.66,
@@ -770,11 +779,13 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::DrillThrow
         | Sfx::VillagerDeath
         | Sfx::WireLand
+        | Sfx::MouthEnter
+        | Sfx::MouthExit
         | Sfx::FleshGrow => 0.7,
         Sfx::BikeHoot => 0.9,
         Sfx::FlameWormScream | Sfx::WormVomitRoar => 0.8,
         Sfx::PortalThrow | Sfx::SawDetach => 1.0,
-        Sfx::Impale | Sfx::Siren => 0.75,
+        Sfx::Impale | Sfx::Siren | Sfx::MouthBreak => 0.75,
         Sfx::DoorOpen => 0.77,
         Sfx::SkinlessMurmur => 0.16,
         Sfx::WhipTipSoft => 0.2,

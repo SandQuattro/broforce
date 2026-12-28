@@ -1472,6 +1472,80 @@ pub const CROSS_GIBS: [GibPart; 11] = [
     },
 ];
 
+/// `AssMouthOrifice`.
+pub const MOUTH_GIBS: [GibPart; 7] = [
+    GibPart {
+        sprite: Piece {
+            rect: [23.0, 23.0, 12.0, 4.0],
+            at: [0.50, -5.80],
+        },
+        size: 2.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [1.0, 20.0, 9.0, 7.0],
+            at: [-17.70, -4.30],
+        },
+        size: 2.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [42.0, 17.0, 12.0, 9.0],
+            at: [14.70, -3.40],
+        },
+        size: 2.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [40.0, 1.0, 10.0, 9.0],
+            at: [7.40, 3.40],
+        },
+        size: 2.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [17.0, 0.0, 11.0, 11.0],
+            at: [-4.30, 4.50],
+        },
+        size: 2.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [12.0, 13.0, 8.0, 8.0],
+            at: [-9.30, 1.00],
+        },
+        size: 2.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: true,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [28.0, 10.0, 10.0, 9.0],
+            at: [2.40, -0.70],
+        },
+        size: 2.0,
+        life: 2.0,
+        shrinks: true,
+        bleeds: true,
+    },
+];
+
 /// The head of the bone worm, relative to its joint.
 pub const WORM_HEAD_GIBS: [GibPart; 10] = [
     GibPart {

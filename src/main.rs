@@ -69,6 +69,7 @@ mod melter;
 mod menu;
 mod mook_doors;
 mod motorbike;
+mod mouth_pipes;
 mod parallax;
 mod pathing;
 mod player;
@@ -198,6 +199,9 @@ use menu::{
 };
 use mook_doors::{send_mooks_out, walk_out};
 use motorbike::{ride_motorbikes, strike_motorbikes};
+use mouth_pipes::{
+    blow_up_pipes, carry_loads, feed_mouths, show_bulges, show_mouths, strike_mouths,
+};
 use parallax::{
     ParallaxCamera, ParallaxXOffset, VIEW_HALF_WIDTH, change_backdrops, light_clouds,
     spawn_background, update_parallax_layers,
@@ -475,8 +479,16 @@ fn main() {
                         )
                             .chain(),
                         update_saveme_bubbles,
-                        update_bullets,
-                        update_grenades,
+                        (
+                            feed_mouths,
+                            strike_mouths,
+                            carry_loads,
+                            show_mouths,
+                            show_bulges,
+                            update_bullets,
+                            update_grenades,
+                        )
+                            .chain(),
                         update_rc_cars,
                         update_teleport_fx,
                         update_delay_explosions,
@@ -541,7 +553,13 @@ fn main() {
                         )
                             .chain(),
                         animate_victory_overlay,
-                        (update_eggs, update_lit_barrels, flash_lit_barrels).chain(),
+                        (
+                            update_eggs,
+                            update_lit_barrels,
+                            blow_up_pipes,
+                            flash_lit_barrels,
+                        )
+                            .chain(),
                         update_barrel_explosions,
                         apply_flash_stun,
                         apply_freeze_pulse,

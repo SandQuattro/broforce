@@ -85,6 +85,7 @@ use crate::face_hugger::cling;
 use crate::hanging::{chance, hang_over_pit};
 use crate::hell_air::place_decoration;
 use crate::level::{Doodad, LevelData};
+use crate::mouth_pipes::spawn_mouths;
 use crate::parallax::TILE;
 use crate::player::{Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y};
 use crate::scenes::Role;
@@ -190,6 +191,7 @@ pub struct DoodadSprites {
     pub saw_blade_broken: Handle<Image>,
     pub beehive: Handle<Image>,
     pub beehive_rope: Handle<Image>,
+    pub mouth_gibs: Handle<Image>,
     pub motorbike: Handle<Image>,
     pub drill_carrier: Handle<Image>,
     pub drill_top: Handle<Image>,
@@ -323,6 +325,7 @@ impl DoodadSprites {
             saw_blade_broken: load("biomes/interactive/saw_blade_broken.rgba", images),
             beehive: load("biomes/interactive/beehive.rgba", images),
             beehive_rope: load("biomes/interactive/beehive_rope.rgba", images),
+            mouth_gibs: load("vfx/mouth_gibs.rgba", images),
             motorbike: load("biomes/interactive/motorbike.rgba", images),
             drill_carrier: load("biomes/interactive/drill_carrier.rgba", images),
             drill_top: load("biomes/interactive/drill_top.rgba", images),
@@ -458,6 +461,7 @@ pub fn spawn_doodads(
         evil.any(|evil| away(evil) < 4)
     };
     eggs::spawn_eggs(commands, sprites, grid);
+    spawn_mouths(commands, &terrain.mouth, grid);
     for d in &level.doodads {
         let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
         let role = Role((d.x, d.y));

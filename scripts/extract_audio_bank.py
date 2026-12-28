@@ -525,6 +525,15 @@ EXTRA_BANKS: dict[str, list[str]] = {
     "WORLD_FLESH_BREAK": ["Blood_Splat_Gib05", "Blood_Splat_Gib10"],
     "WORLD_FLESH_GROW": ["slurp", "slurp_Short", "slurp_ShortHigher"],
     "WORLD_FLESH_GROWN": [*["BoneBreak_Small01"] * 3, "Bone_Break01"],
+    # `AssMouthBlock`: `deathSounds`; `AssMouthOrifice`: `enterSound`, `exitSound` and
+    # `collapseSound`; `SoundLooper`: `clips`.
+    "WORLD_MOUTH_PIPE_BREAK": [f"BF_AlienPipe_Destroy_Block0{i}" for i in range(1, 10)],
+    "WORLD_MOUTH_ENTER": ["BF_AlienPipe_Enter"],
+    "WORLD_MOUTH_EXIT": ["BF_AlienPipe_Exit"],
+    "WORLD_MOUTH_BREAK": ["BF_AlienPipe_Destroy_OUT"],
+    "WORLD_MOUTH_PIPE_SUCK": [
+        f"BF_AlienPipe_Suckthough_Block0{i}" for i in (3, 2, 4, 5, 1, 6, 7, 8, 9)
+    ],
     # `SoundHolder Alien Face Hugger`: `greeting`, `panic`, `special3Sounds`,
     # `specialAttackSounds`, `attackSounds`, `attack2Sounds` and `hitSounds`.
     "WORLD_HUGGER_ALERT": [f"Facehugger Greet{i}" for i in (3, 5, 6, 7)],

@@ -12,6 +12,7 @@ use crate::beheading::Victim;
 use crate::cutscene::CutsceneState;
 use crate::eggs;
 use crate::gore;
+use crate::mouth_pipes::MOUTH_PIPE;
 use crate::parallax::TILE;
 use crate::player::{Bullet, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y};
 use crate::terrain::{HEAVY, PIPE, SMALL_CAGE, TerrainGrid, WideCrate};
@@ -86,7 +87,12 @@ pub fn update_lit_barrels(
         *fuse -= dt;
         if *fuse <= 0.0 {
             burnt.push(cell);
-        } else if emit_spark && !matches!(grid.cells[cell.1][cell.0], eggs::ACID_EGG | PIPE) {
+        } else if emit_spark
+            && !matches!(
+                grid.cells[cell.1][cell.0],
+                eggs::ACID_EGG | PIPE | MOUTH_PIPE
+            )
+        {
             emit_vfx(
                 &mut vfx,
                 VfxEvent::BarrelSparks {
@@ -103,7 +109,7 @@ pub fn update_lit_barrels(
                 grid.destroyed += 1;
                 grid.burn_out(x, y, 0.0)
             }
-            PIPE => {
+            PIPE | MOUTH_PIPE => {
                 grid.collapse_cell(x, y);
                 default()
             }
@@ -114,6 +120,10 @@ pub fn update_lit_barrels(
             hp.hp[y][x] = 0;
         }
         dirty.0 = true;
+        if raw == MOUTH_PIPE {
+            grid.pipes.broken.push((x, y));
+            continue;
+        }
         let pos = Vec2::new(x as f32, y as f32) * TILE;
         let variant = match raw {
             eggs::ACID_EGG => eggs::BLAST,

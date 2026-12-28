@@ -16,7 +16,7 @@ use crate::flame_worm::{CRUSH_DAMAGE, enemy_step, strike_all, strike_hero};
 use crate::parallax::TILE;
 use crate::player::{EnemyExplosion, Player, PlayerFeedback, SPRITE_OFFSET_Y, TERRAIN_HALF};
 use crate::stains::Side;
-use crate::terrain::{TerrainGrid, collides_solid_centered, quarter_turns};
+use crate::terrain::{TerrainGrid, collides_solid_centered, places_of, quarter_turns};
 use crate::vfx::{VfxEvent, emit_vfx, next_unit};
 
 pub const ALIEN_FLESH: u8 = 36;
@@ -112,7 +112,7 @@ impl Growth {
 
     /// Where it grows to: away from the neighbour.
     fn way(&self) -> Vec2 {
-        -direction(self.side)
+        -self.side.way()
     }
 
     /// `Map.CrushUnitsAgainstWallsVertical` and `CrushUnitsAgainstWallsHorizontal`: a unit
@@ -162,21 +162,11 @@ impl Wave {
     }
 }
 
-fn direction(side: Side) -> Vec2 {
-    let (x, y) = side.beside((0, 0));
-    Vec2::new(x as f32, y as f32)
-}
-
 impl Flesh {
     /// The flesh among the blocks of a new level.
     pub fn of(cells: &[Vec<u8>]) -> Self {
-        let cells = cells.iter().zip(0..).flat_map(|(row, y)| {
-            let row = row.iter().zip(0..);
-            row.map(move |(&raw, x)| (raw, (x, y)))
-        });
-        let flesh = cells.filter(|&(raw, _)| raw == ALIEN_FLESH);
         Self {
-            home: flesh.map(|(_, cell)| cell).collect(),
+            home: places_of(ALIEN_FLESH, cells),
             ..default()
         }
     }
@@ -375,15 +365,9 @@ impl Flesh {
         let fades = fades.map(|(&(cell, side), fade)| {
             let corner = Vec2::new(272.0, 5.0 * (fade.frame - 1) as f32);
             let picture = Rect::from_corners(corner, corner + Vec2::new(16.0, 5.0));
-            let turns = match side {
-                Side::Top => 0,
-                Side::Left => 1,
-                Side::Bottom => 2,
-                Side::Right => -1,
-            };
-            let place = at(cell) + direction(side) * 7.5;
+            let place = at(cell) + side.way() * 7.5;
             let place = Transform::from_translation(place.extend(Z_GROWING_EDGE))
-                .with_rotation(quarter_turns(turns));
+                .with_rotation(quarter_turns(side.turns()));
             let edge = Some(side);
             (Regrowth { cell, edge }, picture, place)
         });
@@ -498,8 +482,18 @@ pub fn show_growth(
     art: Option<Res<L1TerrainSprites>>,
     mut shown: Query<(Entity, &Regrowth, &mut Sprite)>,
 ) {
-    let mut pictures = grid.flesh.pictures();
-    for (entity, part, mut sprite) in &mut shown {
+    let art = art.as_deref().map(|art| &art.flesh_growth);
+    show_pictures(&mut commands, art, grid.flesh.pictures(), &mut shown);
+}
+
+/// Changes the pictures of these parts, puts up the new ones, and takes the others down.
+pub fn show_pictures<T: Component + PartialEq>(
+    commands: &mut Commands,
+    art: Option<&Handle<Image>>,
+    mut pictures: Vec<(T, Rect, Transform)>,
+    shown: &mut Query<(Entity, &T, &mut Sprite)>,
+) {
+    for (entity, part, mut sprite) in shown {
         match pictures.iter().position(|(other, ..)| other == part) {
             Some(i) => sprite.rect = Some(pictures.swap_remove(i).1),
             None => commands.entity(entity).despawn(),
@@ -507,10 +501,7 @@ pub fn show_growth(
     }
     for (part, rect, place) in pictures {
         let sprite = Sprite {
-            image: art
-                .as_deref()
-                .map(|art| art.flesh_growth.clone())
-                .unwrap_or_default(),
+            image: art.cloned().unwrap_or_default(),
             rect: Some(rect),
             ..default()
         };

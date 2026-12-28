@@ -15968,6 +15968,1774 @@ pub const METAL_BRIDGE_SUPPORT: &[PieceDef] = &[
     },
 ];
 
+pub const MOUTH_PIPE_BROKEN_ALLALONEEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_broken_allaloneedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_BROKEN_BOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_bottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_bottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_bottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_BROKEN_BOTTOMLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_bottomleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_bottomleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_BROKEN_BOTTOMLEFTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const MOUTH_PIPE_BROKEN_BOTTOMLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_broken_bottomleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_BROKEN_BOTTOMLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_broken_bottomleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_BROKEN_BOTTOMRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_bottomrightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_bottomrightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_BROKEN_BOTTOMRIGHTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const MOUTH_PIPE_BROKEN_BOTTOMRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_broken_bottomrightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_BROKEN_ERRORPIECES: &[PieceDef] = &[];
+
+pub const MOUTH_PIPE_BROKEN_FOURWAYJUNCTION: &[PieceDef] = &[];
+
+pub const MOUTH_PIPE_BROKEN_LEFTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_leftedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_leftedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_leftedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_BROKEN_LEFTRIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_leftrightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_leftrightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_leftrightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_BROKEN_LINTERSECTIONBOTTOM_BOTTOMLEFT: &[PieceDef] = &[];
+
+pub const MOUTH_PIPE_BROKEN_LINTERSECTIONBOTTOM_BOTTOMRIGHT: &[PieceDef] = &[];
+
+pub const MOUTH_PIPE_BROKEN_LINTERSECTIONLEFT_BOTTOMLEFT: &[PieceDef] = &[];
+
+pub const MOUTH_PIPE_BROKEN_LINTERSECTIONLEFT_TOPLEFT: &[PieceDef] = &[];
+
+pub const MOUTH_PIPE_BROKEN_LINTERSECTIONRIGHT_BOTTOMRIGHT: &[PieceDef] = &[];
+
+pub const MOUTH_PIPE_BROKEN_LINTERSECTIONRIGHT_TOPRIGHT: &[PieceDef] = &[];
+
+pub const MOUTH_PIPE_BROKEN_LINTERSECTIONTOP_TOPLEFT: &[PieceDef] = &[];
+
+pub const MOUTH_PIPE_BROKEN_LINTERSECTIONTOP_TOPRIGHT: &[PieceDef] = &[];
+
+pub const MOUTH_PIPE_BROKEN_RIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_rightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_rightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_rightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_BROKEN_SOLIDDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_soliddecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_soliddecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_soliddecorations_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_soliddecorations_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_BROKEN_SOLIDDEEPS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_soliddeeps_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_soliddeeps_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_soliddeeps_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_soliddeeps_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_BROKEN_SOLIDSHALLOWS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_solidshallows_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_solidshallows_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_solidshallows_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_solidshallows_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_BROKEN_SOLIDTWOBYTWOS: &[PieceDef] = &[];
+
+pub const MOUTH_PIPE_BROKEN_TJUNCTIONBOTTOM: &[PieceDef] = &[];
+
+pub const MOUTH_PIPE_BROKEN_TJUNCTIONLEFT: &[PieceDef] = &[];
+
+pub const MOUTH_PIPE_BROKEN_TJUNCTIONRIGHT: &[PieceDef] = &[];
+
+pub const MOUTH_PIPE_BROKEN_TJUNCTIONSOLIDBOTTOM: &[PieceDef] = &[];
+
+pub const MOUTH_PIPE_BROKEN_TJUNCTIONSOLIDLEFT: &[PieceDef] = &[];
+
+pub const MOUTH_PIPE_BROKEN_TJUNCTIONSOLIDRIGHT: &[PieceDef] = &[];
+
+pub const MOUTH_PIPE_BROKEN_TJUNCTIONSOLIDTOP: &[PieceDef] = &[];
+
+pub const MOUTH_PIPE_BROKEN_TJUNCTIONTOP: &[PieceDef] = &[];
+
+pub const MOUTH_PIPE_BROKEN_TOPBOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_topbottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_topbottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_topbottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_BROKEN_TOPBOTTOMLEFTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_broken_topbottomleftedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_BROKEN_TOPBOTTOMRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_broken_topbottomrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_BROKEN_TOPEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_topedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_topedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_topedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_BROKEN_TOPLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_topleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_topleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_BROKEN_TOPLEFTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const MOUTH_PIPE_BROKEN_TOPLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_broken_topleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_BROKEN_TOPLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_broken_topleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_BROKEN_TOPRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_toprightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_broken_toprightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_BROKEN_TOPRIGHTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const MOUTH_PIPE_BROKEN_TOPRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_broken_toprightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_ALLALONEEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_allaloneedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_BOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_bottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_bottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_bottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_FG_BOTTOMLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_bottomleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_bottomleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_FG_BOTTOMLEFTCORNERSINGLE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_bottomleftcornersingle_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_BOTTOMLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_bottomleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_BOTTOMLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_bottomleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_BOTTOMRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_bottomrightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_bottomrightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_FG_BOTTOMRIGHTCORNERSINGLE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_bottomrightcornersingle_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_BOTTOMRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_bottomrightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_ERRORPIECES: &[PieceDef] = &[];
+
+pub const MOUTH_PIPE_FG_FOURWAYJUNCTION: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_fourwayjunction_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_LEFTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_leftedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_leftedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_leftedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_FG_LEFTRIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_leftrightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_leftrightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_leftrightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_leftrightedges_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_leftrightedges_4.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_leftrightedges_5.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_leftrightedges_6.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_leftrightedges_7.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_leftrightedges_8.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_leftrightedges_9.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_FG_LINTERSECTIONBOTTOM_BOTTOMLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_lintersectionbottom_bottomleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_LINTERSECTIONBOTTOM_BOTTOMRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_lintersectionbottom_bottomright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_LINTERSECTIONLEFT_BOTTOMLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_lintersectionleft_bottomleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_LINTERSECTIONLEFT_TOPLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_lintersectionleft_topleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_LINTERSECTIONRIGHT_BOTTOMRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_lintersectionright_bottomright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_LINTERSECTIONRIGHT_TOPRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_lintersectionright_topright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_LINTERSECTIONTOP_TOPLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_lintersectiontop_topleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_LINTERSECTIONTOP_TOPRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_lintersectiontop_topright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_RIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_rightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_rightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_rightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_FG_SOLIDDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_soliddecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_soliddecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_soliddecorations_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_soliddecorations_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_FG_SOLIDDEEPS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_soliddeeps_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_soliddeeps_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_soliddeeps_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_soliddeeps_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_FG_SOLIDSHALLOWS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_solidshallows_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_solidshallows_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_solidshallows_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_solidshallows_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_FG_SOLIDTWOBYTWOS: &[PieceDef] = &[];
+
+pub const MOUTH_PIPE_FG_TJUNCTIONBOTTOM: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_tjunctionbottom_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_TJUNCTIONLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_tjunctionleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_TJUNCTIONRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_tjunctionright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_TJUNCTIONSOLIDBOTTOM: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_tjunctionsolidbottom_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_TJUNCTIONSOLIDLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_tjunctionsolidleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_TJUNCTIONSOLIDRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_tjunctionsolidright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_TJUNCTIONSOLIDTOP: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_tjunctionsolidtop_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_TJUNCTIONTOP: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_tjunctiontop_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_TOPBOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_topbottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_topbottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_topbottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_topbottomedges_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_topbottomedges_4.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_topbottomedges_5.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_topbottomedges_6.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_topbottomedges_7.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_topbottomedges_8.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_topbottomedges_9.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_FG_TOPBOTTOMLEFTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_topbottomleftedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_TOPBOTTOMRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_topbottomrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_TOPEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_topedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_topedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_topedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_FG_TOPLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_topleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_topleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_FG_TOPLEFTCORNERSINGLE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_topleftcornersingle_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_TOPLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_topleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_TOPLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_topleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_TOPRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_toprightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_fg_toprightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_FG_TOPRIGHTCORNERSINGLE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_toprightcornersingle_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_FG_TOPRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_fg_toprightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_SURF_BOTTOMDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_bottomdecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -17.474,
+        width: 16.043,
+        height: 13.881,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_bottomdecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -17.492,
+        width: 16.043,
+        height: 13.917,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_SURF_BOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_bottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -9.374,
+        width: 16.043,
+        height: 6.541,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_bottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -9.436,
+        width: 16.043,
+        height: 6.624,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_SURF_LEFTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_leftedges_0.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.539,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_leftedges_1.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.524,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_leftedges_2.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.512,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_leftedges_3.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 9.285,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_SURF_LEFTEDGESOPEN: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_leftedgesopen_0.rgba",
+        offset_x: -10.279,
+        offset_y: -8.022,
+        width: 7.095,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_leftedgesopen_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 3.358,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_SURF_RIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_rightedges_0.rgba",
+        offset_x: -0.195,
+        offset_y: -8.022,
+        width: 9.285,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_rightedges_1.rgba",
+        offset_x: 0.579,
+        offset_y: -8.022,
+        width: 8.512,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_rightedges_2.rgba",
+        offset_x: 0.567,
+        offset_y: -8.022,
+        width: 8.524,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_rightedges_3.rgba",
+        offset_x: 0.551,
+        offset_y: -8.022,
+        width: 8.539,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_SURF_RIGHTEDGESOPEN: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_rightedgesopen_0.rgba",
+        offset_x: 3.184,
+        offset_y: -8.022,
+        width: 7.095,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_rightedgesopen_1.rgba",
+        offset_x: 4.664,
+        offset_y: -8.022,
+        width: 3.358,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_SURF_SOLIDDEEPDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_soliddeepdecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_soliddeepdecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_soliddeepdecorations_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_soliddeepdecorations_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_SURF_SOLIDDEEPS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_soliddeeps_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_soliddeeps_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_soliddeeps_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_soliddeeps_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_soliddeeps_4.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_soliddeeps_5.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_SURF_SOLIDSHALLOWS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_solidshallows_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_solidshallows_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_solidshallows_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_solidshallows_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_solidshallows_4.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_solidshallows_5.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_solidshallows_6.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_solidshallows_7.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_solidshallows_8.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_SURF_TOPDECORATIONS: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_surf_topdecorations_0.rgba",
+    offset_x: -2.969,
+    offset_y: -15.106,
+    width: 5.947,
+    height: 23.128,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_SURF_TOPDECORATIONSLARGE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/mouth_pipe_surf_topdecorationslarge_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 32.087,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const MOUTH_PIPE_SURF_TOPEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_topedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -0.195,
+        width: 16.043,
+        height: 9.285,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_topedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: 0.579,
+        width: 16.043,
+        height: 8.512,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_topedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: 0.567,
+        width: 16.043,
+        height: 8.524,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_topedges_3.rgba",
+        offset_x: -8.022,
+        offset_y: 0.551,
+        width: 16.043,
+        height: 8.539,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const MOUTH_PIPE_SURF_TOPEDGESOPEN: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_topedgesopen_0.rgba",
+        offset_x: -8.022,
+        offset_y: -5.693,
+        width: 16.043,
+        height: 16.109,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_topedgesopen_1.rgba",
+        offset_x: -8.022,
+        offset_y: -5.941,
+        width: 16.043,
+        height: 16.356,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_topedgesopen_2.rgba",
+        offset_x: -8.022,
+        offset_y: -5.639,
+        width: 16.043,
+        height: 16.054,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/mouth_pipe_surf_topedgesopen_3.rgba",
+        offset_x: -8.022,
+        offset_y: -5.639,
+        width: 16.043,
+        height: 16.054,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
 pub const PIPE_BROKEN_ALLALONEEDGES: &[PieceDef] = &[PieceDef {
     file: "env/l1/terrain/pipe_broken_allaloneedges_0.rgba",
     offset_x: -8.022,
@@ -24813,6 +26581,118 @@ pub const METAL_BRIDGE_SET: [&[PieceDef]; 5] = [
     METAL_BRIDGE_RAILING,
     METAL_BRIDGE_RAILING_RIGHT,
     METAL_BRIDGE_RAILING_LEFT,
+];
+
+pub const MOUTH_PIPE_BROKEN_SET: [&[PieceDef]; 45] = [
+    MOUTH_PIPE_BROKEN_ERRORPIECES,
+    MOUTH_PIPE_BROKEN_SOLIDDEEPS,
+    MOUTH_PIPE_BROKEN_SOLIDSHALLOWS,
+    MOUTH_PIPE_BROKEN_SOLIDDECORATIONS,
+    MOUTH_PIPE_BROKEN_TOPEDGES,
+    MOUTH_PIPE_BROKEN_BOTTOMEDGES,
+    MOUTH_PIPE_BROKEN_LEFTEDGES,
+    MOUTH_PIPE_BROKEN_RIGHTEDGES,
+    MOUTH_PIPE_BROKEN_TOPLEFTCORNER,
+    MOUTH_PIPE_BROKEN_TOPRIGHTCORNER,
+    MOUTH_PIPE_BROKEN_BOTTOMLEFTCORNER,
+    MOUTH_PIPE_BROKEN_BOTTOMRIGHTCORNER,
+    MOUTH_PIPE_BROKEN_TOPLEFTINNERCORNER,
+    MOUTH_PIPE_BROKEN_TOPRIGHTINNERCORNER,
+    MOUTH_PIPE_BROKEN_BOTTOMLEFTINNERCORNER,
+    MOUTH_PIPE_BROKEN_BOTTOMRIGHTINNERCORNER,
+    MOUTH_PIPE_BROKEN_TOPBOTTOMEDGES,
+    MOUTH_PIPE_BROKEN_LEFTRIGHTEDGES,
+    MOUTH_PIPE_BROKEN_TOPBOTTOMLEFTEDGES,
+    MOUTH_PIPE_BROKEN_TOPBOTTOMRIGHTEDGES,
+    MOUTH_PIPE_BROKEN_TOPLEFTRIGHTEDGES,
+    MOUTH_PIPE_BROKEN_BOTTOMLEFTRIGHTEDGES,
+    MOUTH_PIPE_BROKEN_ALLALONEEDGES,
+    MOUTH_PIPE_BROKEN_TOPLEFTCORNERSINGLE,
+    MOUTH_PIPE_BROKEN_TOPRIGHTCORNERSINGLE,
+    MOUTH_PIPE_BROKEN_BOTTOMLEFTCORNERSINGLE,
+    MOUTH_PIPE_BROKEN_BOTTOMRIGHTCORNERSINGLE,
+    MOUTH_PIPE_BROKEN_TJUNCTIONTOP,
+    MOUTH_PIPE_BROKEN_TJUNCTIONLEFT,
+    MOUTH_PIPE_BROKEN_TJUNCTIONRIGHT,
+    MOUTH_PIPE_BROKEN_TJUNCTIONBOTTOM,
+    MOUTH_PIPE_BROKEN_TJUNCTIONSOLIDTOP,
+    MOUTH_PIPE_BROKEN_TJUNCTIONSOLIDBOTTOM,
+    MOUTH_PIPE_BROKEN_TJUNCTIONSOLIDLEFT,
+    MOUTH_PIPE_BROKEN_TJUNCTIONSOLIDRIGHT,
+    MOUTH_PIPE_BROKEN_LINTERSECTIONLEFT_TOPLEFT,
+    MOUTH_PIPE_BROKEN_LINTERSECTIONLEFT_BOTTOMLEFT,
+    MOUTH_PIPE_BROKEN_LINTERSECTIONTOP_TOPLEFT,
+    MOUTH_PIPE_BROKEN_LINTERSECTIONTOP_TOPRIGHT,
+    MOUTH_PIPE_BROKEN_LINTERSECTIONBOTTOM_BOTTOMLEFT,
+    MOUTH_PIPE_BROKEN_LINTERSECTIONBOTTOM_BOTTOMRIGHT,
+    MOUTH_PIPE_BROKEN_LINTERSECTIONRIGHT_TOPRIGHT,
+    MOUTH_PIPE_BROKEN_LINTERSECTIONRIGHT_BOTTOMRIGHT,
+    MOUTH_PIPE_BROKEN_FOURWAYJUNCTION,
+    MOUTH_PIPE_BROKEN_SOLIDTWOBYTWOS,
+];
+
+pub const MOUTH_PIPE_FG_SET: [&[PieceDef]; 45] = [
+    MOUTH_PIPE_FG_ERRORPIECES,
+    MOUTH_PIPE_FG_SOLIDDEEPS,
+    MOUTH_PIPE_FG_SOLIDSHALLOWS,
+    MOUTH_PIPE_FG_SOLIDDECORATIONS,
+    MOUTH_PIPE_FG_TOPEDGES,
+    MOUTH_PIPE_FG_BOTTOMEDGES,
+    MOUTH_PIPE_FG_LEFTEDGES,
+    MOUTH_PIPE_FG_RIGHTEDGES,
+    MOUTH_PIPE_FG_TOPLEFTCORNER,
+    MOUTH_PIPE_FG_TOPRIGHTCORNER,
+    MOUTH_PIPE_FG_BOTTOMLEFTCORNER,
+    MOUTH_PIPE_FG_BOTTOMRIGHTCORNER,
+    MOUTH_PIPE_FG_TOPLEFTINNERCORNER,
+    MOUTH_PIPE_FG_TOPRIGHTINNERCORNER,
+    MOUTH_PIPE_FG_BOTTOMLEFTINNERCORNER,
+    MOUTH_PIPE_FG_BOTTOMRIGHTINNERCORNER,
+    MOUTH_PIPE_FG_TOPBOTTOMEDGES,
+    MOUTH_PIPE_FG_LEFTRIGHTEDGES,
+    MOUTH_PIPE_FG_TOPBOTTOMLEFTEDGES,
+    MOUTH_PIPE_FG_TOPBOTTOMRIGHTEDGES,
+    MOUTH_PIPE_FG_TOPLEFTRIGHTEDGES,
+    MOUTH_PIPE_FG_BOTTOMLEFTRIGHTEDGES,
+    MOUTH_PIPE_FG_ALLALONEEDGES,
+    MOUTH_PIPE_FG_TOPLEFTCORNERSINGLE,
+    MOUTH_PIPE_FG_TOPRIGHTCORNERSINGLE,
+    MOUTH_PIPE_FG_BOTTOMLEFTCORNERSINGLE,
+    MOUTH_PIPE_FG_BOTTOMRIGHTCORNERSINGLE,
+    MOUTH_PIPE_FG_TJUNCTIONTOP,
+    MOUTH_PIPE_FG_TJUNCTIONLEFT,
+    MOUTH_PIPE_FG_TJUNCTIONRIGHT,
+    MOUTH_PIPE_FG_TJUNCTIONBOTTOM,
+    MOUTH_PIPE_FG_TJUNCTIONSOLIDTOP,
+    MOUTH_PIPE_FG_TJUNCTIONSOLIDBOTTOM,
+    MOUTH_PIPE_FG_TJUNCTIONSOLIDLEFT,
+    MOUTH_PIPE_FG_TJUNCTIONSOLIDRIGHT,
+    MOUTH_PIPE_FG_LINTERSECTIONLEFT_TOPLEFT,
+    MOUTH_PIPE_FG_LINTERSECTIONLEFT_BOTTOMLEFT,
+    MOUTH_PIPE_FG_LINTERSECTIONTOP_TOPLEFT,
+    MOUTH_PIPE_FG_LINTERSECTIONTOP_TOPRIGHT,
+    MOUTH_PIPE_FG_LINTERSECTIONBOTTOM_BOTTOMLEFT,
+    MOUTH_PIPE_FG_LINTERSECTIONBOTTOM_BOTTOMRIGHT,
+    MOUTH_PIPE_FG_LINTERSECTIONRIGHT_TOPRIGHT,
+    MOUTH_PIPE_FG_LINTERSECTIONRIGHT_BOTTOMRIGHT,
+    MOUTH_PIPE_FG_FOURWAYJUNCTION,
+    MOUTH_PIPE_FG_SOLIDTWOBYTWOS,
+];
+
+pub const MOUTH_PIPE_SURF_SET: [&[PieceDef]; 13] = [
+    MOUTH_PIPE_SURF_SOLIDDEEPS,
+    MOUTH_PIPE_SURF_SOLIDSHALLOWS,
+    MOUTH_PIPE_SURF_SOLIDDEEPDECORATIONS,
+    MOUTH_PIPE_SURF_TOPDECORATIONS,
+    MOUTH_PIPE_SURF_TOPDECORATIONSLARGE,
+    MOUTH_PIPE_SURF_TOPEDGESOPEN,
+    MOUTH_PIPE_SURF_TOPEDGES,
+    MOUTH_PIPE_SURF_BOTTOMEDGES,
+    MOUTH_PIPE_SURF_BOTTOMDECORATIONS,
+    MOUTH_PIPE_SURF_LEFTEDGESOPEN,
+    MOUTH_PIPE_SURF_LEFTEDGES,
+    MOUTH_PIPE_SURF_RIGHTEDGESOPEN,
+    MOUTH_PIPE_SURF_RIGHTEDGES,
 ];
 
 pub const PIPE_BROKEN_SET: [&[PieceDef]; 45] = [
