@@ -119,6 +119,7 @@ SET_SCRIPTS = (
     "SkullsBlock",
     "AlienFleshBlock",
     "AlienEarthBlock",
+    "AssMouthBlock",
 )
 # The material that a block forces on the pieces of a set.
 FORCED = {
@@ -373,6 +374,7 @@ for prefix, holder, ptr in (
     ("CITY_BRICK", city, city_tt["CityBrick"]),
     ("SEWER", city, city_tt["blockPrefabBunker"]),
     ("VAULT", shared, assets["vaultBlock"]),
+    ("MOUTH_PIPE", th, tt["blockPrefabAssMouth"]),
 ):
     extract_set(f"{prefix}_FG", holder, ptr, "foregroundBrickPrefabs", BG_FIELDS)
     extract_set(f"{prefix}_SURF", holder, ptr, "foregroundPrefabs", FG_FIELDS)
@@ -575,6 +577,10 @@ save_sheet("alien_broken", alien_mb, alien_ct["topEdgeBroken"], (9, 153, 39, 183
 # 17 frames of growth by 4 sides, and the edge that appears after them.
 flesh_mb, flesh_ct = find_block_script(th, tt["blockPrefabAlienFlesh"], ("AlienFleshBlock",))
 save_sheet("alien_flesh_regen", flesh_mb, flesh_ct["regenSprite"])
+pipe_mb, pipe_ct = find_block_script(th, tt["blockPrefabAssMouth"], ("AssMouthBlock",))
+save_sheet("mouth_pipe_bulge", pipe_mb, pipe_ct["bulgeAnimHorizontal1"])
+_, orifice = find_block_script(pipe_mb, pipe_ct["MouthPrefab"], ("AssMouthOrifice",))
+save_sheet("mouth", pipe_mb, orifice["sprite"])
 
 # Blood on the edges: of the pieces above, and of the earth that our game draws
 # as plain tiles.

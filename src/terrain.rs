@@ -8,7 +8,7 @@
 //! centre tile pieces, decorative/edge overlays in front.
 
 use std::collections::btree_map::Entry;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use bevy::ecs::entity::EntityHashSet;
 use bevy::prelude::*;
@@ -25,6 +25,7 @@ use crate::big_blocks::{self, BIG_BRICK, STATUE};
 use crate::decor::{TOWER, TREE_DEPTH, is_wire, layer};
 use crate::eggs;
 use crate::level::{BiomeTheme, Doodad, LevelData};
+use crate::mouth_pipes::{self, MOUTH_PIPE, Pipes};
 use crate::parallax::{Looks, TILE};
 use crate::player::{GRENADE_HALF, Grenade, SPRITE_OFFSET_Y, TERRAIN_HALF};
 use crate::roofs::{BOARDS, HUT, Roofs, is_roof, shake_time, stand, stand_girders};
@@ -63,6 +64,10 @@ const Z_PIPE: f32 = layer(1.0);
 const Z_MACHINE: f32 = layer(-2.0);
 const Z_ON_PIPE: f32 = layer(8.0);
 const Z_ON_ALIEN_EARTH: f32 = layer(5.0);
+/// `AssMouthBlock.FirstFrame`: 10 nearer than the other blocks.
+const Z_MOUTH_PIPE: f32 = layer(-3.0);
+const Z_MOUTH_PIPE_EDGE: f32 = layer(1.0);
+const Z_BROKEN_MOUTH_PIPE: f32 = layer(7.0);
 
 /// GroundTypes accepted by `Map.IsBlockSolidTerrain` as solid terrain.
 const SOLID_TERRAIN_TYPES: &[u8] = &[
@@ -177,7 +182,7 @@ fn follows(below: u8, above: u8) -> Follows {
     match (below, above) {
         // The chance of a ladder is 0.
         (_, 0 | 6 | 39 | 63..=65 | 13) => Follows::Never,
-        (_, 19 | 26 | PIPE | 42) | (26 | 42, _) => Follows::Never,
+        (_, 19 | 26 | PIPE | MOUTH_PIPE | 42) | (26 | 42, _) => Follows::Never,
         (_, 31..=33) if is_bridge(below) => Follows::ByChance,
         (_, 31..=33) if matches!(kind(below), 1 | 21 | 47 | 48) => Follows::ByChance,
         (_, 31..=33) => Follows::Never,
@@ -837,7 +842,7 @@ fn block_health(raw: u8, is_city: bool) -> i32 {
         18 | 44 | 53 => 2,
         19 | 61 => 10,
         21 | 46 | 48 => 12,
-        26 | 42 | 59 => 8,
+        MOUTH_PIPE | 26 | 42 | 59 => 8,
         28 => 3,
         _ => 0,
     }
@@ -897,7 +902,7 @@ fn collapsed_back_raw(raw: u8, is_city: bool, is_hell: bool) -> u8 {
         2 if is_hell => BROKEN_HELL_BRICK,
         1 | 21 | STATUE | 43..=48 | 57 | 78 => 7, // Earth / HellEarth / CityEarth / CaveRock -> dark earth background
         2 if is_city => BROKEN | CITY_BRICK,
-        3 | PIPE | VAULT | CITY_BRICK => BROKEN | raw,
+        3 | PIPE | MOUTH_PIPE | VAULT | CITY_BRICK => BROKEN | raw,
         2 | 8 => 9, // Brick / BrickBlockBig -> dark brick background
         ALIEN_EARTH | 36 | 37 | 52 => 41, // AlienEarth / AlienFlesh -> alien hive background
         _ => 0,     // Bridges, wood, barrels, ladders, eggs -> empty
@@ -908,7 +913,7 @@ fn promote_collapsed_background(grid: &mut TerrainGrid, x: usize, y: usize, raw:
     let back = collapsed_back_raw(raw, grid.is_city, grid.is_hell);
     let wall = grid.back[y][x];
     // `Map.PlaceGround` puts these before the wall behind them.
-    let is_before = matches!(raw, 1 | 21 | 43 | 48 | 57 | CITY_BRICK | 78);
+    let is_before = matches!(raw, 1 | MOUTH_PIPE | 21 | 43 | 48 | 57 | CITY_BRICK | 78);
     if back != 0 && (wall == 0 || is_before && WAS_EARTH_BG.contains(&wall)) {
         grid.back[y][x] = back;
     }
@@ -1020,9 +1025,16 @@ fn wear_terrain_cell(
     }
     let damage = damage.max(1);
     let is_lit = grid.lit_barrels.contains_key(&(x, y));
-    if raw == PIPE && (is_lit || damage >= health.hp[y][x]) {
+    let fuse = match raw {
+        PIPE => Some(PIPE_FUSE),
+        MOUTH_PIPE => Some(mouth_pipes::FUSE),
+        _ => None,
+    };
+    if let Some(fuse) = fuse
+        && (is_lit || damage >= health.hp[y][x])
+    {
         // `PipeBlock.Collapse`: the next blow does not wait.
-        let fuse = if is_lit { 0.0 } else { PIPE_FUSE };
+        let fuse = if is_lit { 0.0 } else { fuse };
         grid.lit_barrels.insert((x, y), fuse);
         return CellDamageResult::IgnitedBarrel;
     }
@@ -1064,6 +1076,16 @@ fn wear_terrain_cell(
         }
         CellDamageResult::Chipped(raw)
     }
+}
+
+/// The cells with this kind of a block.
+pub fn places_of(kind: u8, cells: &[Vec<u8>]) -> BTreeSet<(i32, i32)> {
+    let cells = cells.iter().zip(0..).flat_map(|(row, y)| {
+        let row = row.iter().zip(0..);
+        row.map(move |(&raw, x)| (raw, (x, y)))
+    });
+    let places = cells.filter(|&(raw, _)| raw == kind);
+    places.map(|(_, cell)| cell).collect()
 }
 
 /// Raw `TerrainType` foreground grid with `y = 0` at the bottom.
@@ -1108,6 +1130,7 @@ pub struct TerrainGrid {
     /// The blows on alien earth in this frame.
     pub wounds: Vec<Wound>,
     pub flesh: Flesh,
+    pub pipes: Pipes,
     /// `otherBigBlockPieces`: what breaks with a cell of a big block or a statue.
     pub joined: HashMap<(i32, i32), Vec<(i32, i32)>>,
     /// Where broken crates threw their ammo out.
@@ -1164,6 +1187,7 @@ impl TerrainGrid {
             is_city: level.biome_theme() == BiomeTheme::City,
             is_hell: level.biome_theme() == BiomeTheme::Hell,
             flesh: Flesh::of(&level.raw_terrain),
+            pipes: Pipes::of(&level.raw_terrain),
             ..default()
         };
         for (cells, back) in grid.cells.iter().zip(&mut grid.back) {
@@ -1845,6 +1869,7 @@ impl TerrainGrid {
             12 => 22, // FallingBlock
             13 => 48, // Steel (indestructible)
             14 => 55, // AlienEarth
+            MOUTH_PIPE => 56,
             16 => 26,
             17 => 27, // PropaneBarrel
             18 => 33,
@@ -1904,6 +1929,7 @@ impl TerrainGrid {
             12 => 22,
             13 => 48,
             14 => 55,
+            MOUTH_PIPE => 56,
             16 => 26,
             17 => 27,
             18 => 33,
@@ -2883,6 +2909,28 @@ fn surrounds(x: usize, y: usize, is_of_kind: impl Fn(i32, i32) -> bool) -> u8 {
         .fold(0, |mask, (bit, _)| mask | 1 << bit)
 }
 
+/// The edges on the sides that are not in the `mask`.
+fn spawn_edges(
+    commands: &mut Commands,
+    set: &ForegroundSet,
+    (cell, mask): (Vec2, u8),
+    z: f32,
+    rng: &mut Rng,
+    seq: &mut u32,
+) {
+    let sides = [
+        &set.top_edges,
+        &set.bottom_edges,
+        &set.left_edges,
+        &set.right_edges,
+    ];
+    for (bit, edges) in sides.into_iter().enumerate() {
+        if mask & 1 << bit == 0 {
+            spawn_random(commands, edges, cell, z, rng, seq);
+        }
+    }
+}
+
 /// `DirtBlock.ShowBrokenBackground`.
 fn spawn_masked(
     commands: &mut Commands,
@@ -3479,6 +3527,7 @@ pub fn spawn_terrain(
             let solid = || surrounds(x, y, |x, y| start.is_block_solid_terrain(x, y));
             const BROKEN_SEWER: u8 = BROKEN | 3;
             const BROKEN_PIPE: u8 = BROKEN | PIPE;
+            const BROKEN_MOUTH_PIPE: u8 = BROKEN | MOUTH_PIPE;
             const BROKEN_VAULT: u8 = BROKEN | VAULT;
             const BROKEN_CITY_BRICK: u8 = BROKEN | CITY_BRICK;
             let (set, mask) = match back {
@@ -3496,6 +3545,7 @@ pub fn spawn_terrain(
                 BROKEN_CITY_BRICK => (&sets.city_brick.broken, earth),
                 // `rememberOriginalSurrounds`.
                 BROKEN_VAULT => (&sets.vault.broken, solid()),
+                BROKEN_MOUTH_PIPE => (&sets.mouth_pipe.broken, solid()),
                 BROKEN_HELL_BRICK => (&sets.hell_brick.broken, solid()),
                 BROKEN_PIPE => {
                     let pipes = surrounds(x, y, |x, y| start.raw(x, y) == PIPE);
@@ -3505,23 +3555,19 @@ pub fn spawn_terrain(
             };
             if back == BROKEN_HELL_BRICK {
                 let dark = &sets.hell_brick_dark;
-                let sides = [
-                    &dark.top_edges,
-                    &dark.bottom_edges,
-                    &dark.left_edges,
-                    &dark.right_edges,
-                ];
-                for (bit, edges) in sides.into_iter().enumerate() {
-                    if mask & 1 << bit == 0 {
-                        spawn_random(commands, edges, cell, Z_BROKEN_EDGE, &mut rng, &mut seq);
-                    }
-                }
+                let sides = (cell, mask);
+                spawn_edges(commands, dark, sides, Z_BROKEN_EDGE, &mut rng, &mut seq);
             }
             if back == WINDOWS && mask == 0xff {
                 let pieces = window_pieces(&start, set, (x as i32, y as i32));
                 spawn_random(commands, pieces, cell, Z_BACKWALL, &mut rng, &mut seq);
             } else {
-                spawn_masked(commands, set, (x, y, mask), Z_BACKWALL, &mut rng, &mut seq);
+                let z = if back == BROKEN_MOUTH_PIPE {
+                    Z_BROKEN_MOUTH_PIPE
+                } else {
+                    Z_BACKWALL
+                };
+                spawn_masked(commands, set, (x, y, mask), z, &mut rng, &mut seq);
             }
         }
     }
@@ -3691,6 +3737,16 @@ pub fn spawn_terrain(
                 // [`eggs::spawn_eggs`].
                 26 | 42 => {}
                 PIPE => spawn_pipe(commands, &start, &sets.pipe, (x, y), &mut rng, &mut seq),
+                MOUTH_PIPE => {
+                    let solid = surrounds(x, y, |x, y| start.is_block_solid_terrain(x, y));
+                    let set = &sets.mouth_pipe;
+                    let body = (x, y, solid);
+                    spawn_masked(commands, &set.body, body, Z_MOUTH_PIPE, &mut rng, &mut seq);
+                    let hidden = surrounds(x, y, |x, y| grid.hides_edge(x, y));
+                    let sides = (cell, hidden);
+                    let z = Z_MOUTH_PIPE_EDGE;
+                    spawn_edges(commands, &set.edges, sides, z, &mut rng, &mut seq);
+                }
                 ALIEN_FLESH => {
                     spawn_alien_flesh(commands, &ground, art, (x, y), &mut rng, &mut seq);
                 }
@@ -3917,6 +3973,7 @@ mod tests {
             (78, 42),
             (57, 0),
             (83, 12),
+            (MOUTH_PIPE, 56),
         ];
         for (raw, gt) in stored {
             grid.cells[0][0] = raw;
@@ -4439,6 +4496,57 @@ mod tests {
         }
     }
 
+    /// `AssMouthBlock`: its paint fits the ground around it. A lying pipe shows the piece of
+    /// a wall that is open to the left and to the right.
+    #[test]
+    fn the_pipes_with_mouths_are_drawn() {
+        let level = level_of("level_alienqueen");
+        let mut grid = TerrainGrid::from_level(&level);
+        let is_pipe = |&(x, y): &(usize, usize)| level.raw_terrain[y][x] == MOUTH_PIPE;
+        let pipes: Vec<_> = cells(&grid).filter(is_pipe).collect();
+        assert_eq!(pipes.len(), 56);
+        assert!(grid.is_solid(98, 20));
+        let check = |grid: &TerrainGrid, set: fn(&TerrainSets) -> &BackgroundSet, depth| {
+            let drawing = Drawing::of(grid, &level);
+            let set = set(&drawing.art.sets);
+            for (cell, pieces) in [
+                ((98, 20), &set.left_right_edges),
+                ((119, 9), &set.left_right_edges),
+                ((106, 18), &set.top_bottom_edges),
+                ((101, 20), &set.top_left_corner),
+            ] {
+                let drawn = drawing.at(cell, depth);
+                let mut pieces = pieces.iter();
+                let is_drawn = pieces.any(|piece| drawn.contains(&&piece.image));
+                assert!(is_drawn, "{cell:?}");
+            }
+        };
+        check(&grid, |sets| &sets.mouth_pipe.body, Z_MOUTH_PIPE);
+        let drawing = Drawing::of(&grid, &level);
+        let edges = &drawing.art.sets.mouth_pipe.edges;
+        let mut open = 0;
+        for &(x, y) in &pipes {
+            let drawn = drawing.at((x, y), Z_MOUTH_PIPE_EDGE);
+            for (side, edges) in Side::ALL.into_iter().zip([
+                &edges.top_edges,
+                &edges.bottom_edges,
+                &edges.left_edges,
+                &edges.right_edges,
+            ]) {
+                let beside = side.beside((x as i32, y as i32));
+                let is_drawn = edges.iter().any(|piece| drawn.contains(&&piece.image));
+                let is_open = grid.raw(beside.0, beside.1) == 0;
+                assert_eq!(is_drawn, is_open, "{side:?} of {x}, {y}");
+                open += usize::from(is_open);
+            }
+        }
+        assert_eq!(open, 8, "those before the mouths");
+        for (x, y) in pipes {
+            grid.collapse_cell(x, y);
+        }
+        check(&grid, |sets| &sets.mouth_pipe.broken, Z_BROKEN_MOUTH_PIPE);
+    }
+
     /// `DirtForegroundAlienTilesPrefabs` and its edges, with a rim where nothing is above.
     #[test]
     fn alien_flesh_is_put_together_of_its_own_pieces() {
@@ -4661,10 +4769,9 @@ mod tests {
             for (x, y) in cells(&grid) {
                 let raw = grid.cells[y][x];
                 // The eggs, the roofs, and the wide crates are objects of their
-                // own. The mouths of the aliens (15) are not ported.
-                let is_object = matches!(raw, 0 | 15 | 26 | 42)
-                    || is_roof(raw)
-                    || grid.crate_at(x, y).is_some();
+                // own.
+                let is_object =
+                    matches!(raw, 0 | 26 | 42) || is_roof(raw) || grid.crate_at(x, y).is_some();
                 if !is_object && !drawn.contains(&(x as i32, y as i32)) {
                     missing.entry((raw, mission.id)).or_insert((x, y));
                 }

@@ -657,6 +657,8 @@ pub enum Breakable {
     Egg,
     /// The rest of an egg after so many quarter turns to the left.
     OpenEgg(i32),
+    /// Of a pipe of the aliens.
+    Mouth,
 }
 
 /// Combat visual effect requests dispatched from gameplay systems.

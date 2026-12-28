@@ -97,6 +97,22 @@ impl Side {
             Self::Right => (col + 1, row),
         }
     }
+
+    /// The way out through it.
+    pub fn way(self) -> Vec2 {
+        let (x, y) = self.beside((0, 0));
+        Vec2::new(x as f32, y as f32)
+    }
+
+    /// The quarter turns to the left of what stands on its top.
+    pub fn turns(self) -> i32 {
+        match self {
+            Self::Top => 0,
+            Self::Left => 1,
+            Self::Bottom => 2,
+            Self::Right => -1,
+        }
+    }
 }
 
 /// `Map.IsBlockFacingOpen`.

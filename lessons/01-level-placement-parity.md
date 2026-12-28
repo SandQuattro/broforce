@@ -213,6 +213,12 @@ always arise not in the map data itself, but at the seam:
     back walls ask the first and `ShowForeground` the second, so with one list for
     both every row of a hill of skulls got a bright top edge. Compare the
     parameters of the call before you reuse a ported function.
+32. **Blocks of one class can choose their pieces in different ways.**
+    `PipeBlock` of the city has `onlyCompatibleWithSelf`, so its pieces fit the pipes
+    around it. The pipe of the aliens is a `PipeBlock` too, but without that flag, and
+    its pieces fit the ground: a lying pipe is a wall that is open to the left and to
+    the right. Read the serialized flags of each prefab, and look at the extracted
+    pieces in one sheet: a turned or unpainted piece in a frame is a wrong choice.
 
 ## Checklist Before Adding or Editing Any Level Object
 

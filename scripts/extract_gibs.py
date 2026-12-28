@@ -37,6 +37,7 @@ HOLDERS = {
     "GibHolderSlidingDoor": ("DOOR_LEAF_GIBS", "`MookDoorSliding`."),
     "DoodadBeehive Gibs": ("BEEHIVE_GIBS", "`DoodadBeehive`."),
     "Torture cross X": ("CROSS_GIBS", "The cross of Hell."),
+    "AssMouth Gib Holder": ("MOUTH_GIBS", "`AssMouthOrifice`."),
 }
 # Its head holds a mirrored `GibHolder`.
 WORM = "Hell MiniBoss BoneWorm"
@@ -65,6 +66,7 @@ SHEETS = {
     **{f"BloodSprayGlob{n}": f"blood_glob_{n}" for n in (1, 2, 3)},
     **{f"BloodSplasSmall{n}": f"blood_splash_{n}" for n in (1, 2)},
     "BloodSplat Decal 12X12": "blood_splat",
+    "AssMouth Gibs": "mouth_gibs",
 }
 
 

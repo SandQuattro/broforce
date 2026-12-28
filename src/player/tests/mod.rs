@@ -62,6 +62,7 @@ mod melter;
 mod missiles;
 mod mook_doors;
 mod motorbike;
+mod mouth_pipes;
 mod panes;
 mod panic;
 mod parachute;

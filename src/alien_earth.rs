@@ -140,7 +140,7 @@ impl Wound {
 }
 
 /// Green blood is that of the aliens.
-const BLOOD: MookKind = MookKind::AlienFaceHugger;
+pub const BLOOD: MookKind = MookKind::AlienFaceHugger;
 
 /// `CreateBloodGushEffect` with slime.
 fn gush(vfx: &mut Option<ResMut<Messages<VfxEvent>>>, kind: MookKind, pos: Vec2, vel: Vec2) {

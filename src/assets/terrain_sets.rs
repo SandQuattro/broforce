@@ -267,7 +267,8 @@ impl BackgroundSet {
     }
 }
 
-/// The bricks of the city, of the sewers, of the vaults and of Hell.
+/// The bricks of the city, of the sewers, of the vaults and of Hell, and the pipes of the
+/// aliens.
 pub struct BrickSet {
     pub body: BackgroundSet,
     pub edges: ForegroundSet,
@@ -306,6 +307,8 @@ pub struct TerrainSets {
     /// `backgroundEdgesPrefabs`: the edges of a broken one.
     pub hell_brick_dark: ForegroundSet,
     pub pipe: PipeSet,
+    /// `AssMouthBlock`.
+    pub mouth_pipe: BrickSet,
     pub hell_earth_back: BackgroundSet,
     pub hell_brick_back: BackgroundSet,
     /// The pieces for its inside stand for [`super::L1TerrainSprites::alien_centre`].
@@ -497,6 +500,11 @@ impl TerrainSets {
                 broken: BackgroundSet::load(root, images, terrain_prefabs::PIPE_BROKEN_SET),
                 machines: load_list(root, terrain_prefabs::PIPE_MACHINES, images, false),
                 tops: load_list(root, terrain_prefabs::PIPE_TOPS, images, false),
+            },
+            mouth_pipe: BrickSet {
+                body: BackgroundSet::load(root, images, terrain_prefabs::MOUTH_PIPE_FG_SET),
+                edges: ForegroundSet::load(root, images, terrain_prefabs::MOUTH_PIPE_SURF_SET),
+                broken: BackgroundSet::load(root, images, terrain_prefabs::MOUTH_PIPE_BROKEN_SET),
             },
             sewer_back: BackgroundSet::load(root, images, terrain_prefabs::SEWER_BEHIND_SET),
             vault_back: BackgroundSet::load(root, images, terrain_prefabs::VAULT_BEHIND_SET),

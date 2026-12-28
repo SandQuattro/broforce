@@ -5,8 +5,9 @@ use bevy::prelude::*;
 
 use crate::assets::gib_prefabs::{
     BEEHIVE_GIBS, BIG_HEAD, CROSS_GIBS, DOOR_LEAF_GIBS, EGG_GIBS, FACE_HUGGER_GIBS, GRENADIER_HEAD,
-    GibPart, HEAVY_GIBS, MEGA_DOG_GIBS, OPEN_EGG_GIBS, OPEN_EGG_LEFT_GIBS, OPEN_EGG_RIGHT_GIBS,
-    SAW_BLADE_GIBS, SOLDIER_GIBS, SOLDIER_HEAD, WORM_HEAD_GIBS, XENOMORPH_GIBS,
+    GibPart, HEAVY_GIBS, MEGA_DOG_GIBS, MOUTH_GIBS, OPEN_EGG_GIBS, OPEN_EGG_LEFT_GIBS,
+    OPEN_EGG_RIGHT_GIBS, SAW_BLADE_GIBS, SOLDIER_GIBS, SOLDIER_HEAD, WORM_HEAD_GIBS,
+    XENOMORPH_GIBS,
 };
 use crate::audio::{Sfx, emit_sfx};
 use crate::beheading::Victim;
@@ -549,9 +550,12 @@ pub fn spawn_gore(
                     Breakable::OpenEgg(1) => (&bodies.egg, &OPEN_EGG_LEFT_GIBS),
                     Breakable::OpenEgg(-1) => (&bodies.egg, &OPEN_EGG_RIGHT_GIBS),
                     Breakable::OpenEgg(_) => (&bodies.egg, &OPEN_EGG_GIBS),
+                    Breakable::Mouth => (&bodies.mouth_gibs, &MOUTH_GIBS),
                 };
                 let kind = match doodad {
-                    Breakable::Egg | Breakable::OpenEgg(_) => MookKind::AlienFaceHugger,
+                    Breakable::Egg | Breakable::OpenEgg(_) | Breakable::Mouth => {
+                        MookKind::AlienFaceHugger
+                    }
                     _ => MookKind::Regular,
                 };
                 butcher.shatter((sheet, kind), parts, pos, force, vel);

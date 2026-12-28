@@ -428,6 +428,9 @@ pub struct L1TerrainSprites {
     pub alien_broken: Handle<Image>,
     /// The pictures of [`crate::alien_flesh::Regrowth`].
     pub flesh_growth: Handle<Image>,
+    /// The pictures of [`crate::mouth_pipes::Mouth`] and [`crate::mouth_pipes::Bulge`].
+    pub mouth: Handle<Image>,
+    pub pipe_bulge: Handle<Image>,
     pub steel_block: Handle<Image>,
 }
 
@@ -535,6 +538,8 @@ impl L1TerrainSprites {
             alien_bones: sheet("alien_bones", images),
             alien_broken: sheet("alien_broken", images),
             flesh_growth: sheet("alien_flesh_regen", images),
+            mouth: sheet("mouth", images),
+            pipe_bulge: sheet("mouth_pipe_bulge", images),
             steel_block: images.add(load_image(root, "props/steel_block.rgba", false)),
         }
     }
