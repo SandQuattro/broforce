@@ -321,7 +321,6 @@ pub fn restart_level(
         &mut commands,
         &assets.terrain_art,
         assets.extraction_sprites.as_deref(),
-        &mut assets.images,
         &assets.grid,
         &assets.level,
     );

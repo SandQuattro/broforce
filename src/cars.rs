@@ -4,10 +4,10 @@
 
 use bevy::prelude::*;
 
-use crate::assets::decor_prefabs::{Bits, CarDef};
+use crate::assets::decor_prefabs::{ASHES_CAR, Bits, CarDef};
 use crate::audio::{Sfx, emit_sfx};
 use crate::blows::{Blows, Shell};
-use crate::decor::SHOT_REACH;
+use crate::decor::{SHOT_REACH, layer, picture};
 use crate::doodads::{DoodadSprites, EnemyBullet, HeroPlace, Mook, MookExtra, unit_in_reach};
 use crate::flame_worm::{enemy_step, strike_all};
 use crate::parallax::ParallaxCamera;
@@ -149,6 +149,22 @@ impl Car {
         let is_hard = speed > DEADLY_FALL && self.def.is_fragile;
         is_hard && std::mem::replace(&mut self.look, WRECK) != WRECK
     }
+}
+
+/// `HeroLevelEnterPortal.SpawnAshesCar`.
+pub fn throw_ashes_car(commands: &mut Commands, sprites: Option<&DoodadSprites>, at: Vec2) {
+    let Some(def) = &ASHES_CAR.car else {
+        return;
+    };
+    let (rect, picture) = picture(&ASHES_CAR.cell, false);
+    let sprite = Sprite {
+        image: sprites.map_or(default(), |sprites| sprites.decor(ASHES_CAR.sheet)),
+        rect: Some(rect),
+        flip_x: ASHES_CAR.mirrored[0],
+        ..default()
+    };
+    let place = Transform::from_translation((at + picture).extend(layer(ASHES_CAR.depth)));
+    commands.spawn((Car::new(def, at, picture), sprite, place));
 }
 
 pub fn shake(fb: &mut PlayerFeedback, strength: f32) {

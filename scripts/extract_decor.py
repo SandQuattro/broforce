@@ -242,7 +242,7 @@ def ledges(go, x: float = 0.0, y: float = 0.0, w: float = 1.0, h: float = 1.0):
         found = box.read_typetree() if box.type.name == "BoxCollider" else {}
         if go.read_typetree()["m_Layer"] == PLATFORM and found.get("m_Enabled"):
             center, size = found["m_Center"], found["m_Size"]
-            left, half = x + w * center["x"], w * size["x"] / 2
+            left, half = x + w * center["x"], abs(w) * size["x"] / 2
             top = y + h * (center["y"] + size["y"] / 2)
             yield f"[{left - half:.1f}, {left + half:.1f}, {top:.1f}]"
     for child in tree["m_Children"]:
@@ -323,16 +323,16 @@ def slime(root, shrapnels: dict) -> str:
     )
 
 
-def car(root, doodad, tree) -> str:
+def car(root, doodad, tree, side: float) -> str:
     """A `DoodadDestroyable` that falls. All but the wreck of the helicopter explode."""
     is_fragile = tree["willExplode"]
     if any(tree[key] != is_fragile for key in ("changeSpriteToShowDamage", "takeDamageOnFall")):
         raise RuntimeError(f"{name(root)}: damage of another kind")
     fields = ("collidersPristine", "collidersDamaged", "collidersDestroyed")
     groups = [R.resolve(doodad, tree[field]) for field in fields]
-    every = list(ledges(root))
+    every = list(ledges(root, w=side))
     # Those of the van are the same after every blow.
-    looks = [list(ledges(group)) if group else every for group in groups]
+    looks = [list(ledges(group, w=side)) if group else every for group in groups]
     if None in groups and any(set(look) != set(every) for look in looks):
         raise RuntimeError(f"{name(root)}: its colliders change")
     looks = [f"&[{', '.join(dict.fromkeys(look))}]" for look in looks]
@@ -368,8 +368,10 @@ def decor(
     y: float = 0.0,
     z: float = 0.0,
     is_whole: bool = False,
+    side: float = 1.0,
 ) -> str:
-    """`is_whole`: together with the pictures and the seagulls below it."""
+    """`is_whole`: together with the pictures and the seagulls below it. `side`: -1 for a car
+    that is mirrored."""
     doodad, tree = script(root, "damageStateMaterial")
     _, sprite = script(root, "pixelDimensions")
     _, moves = script(root, "frameSpacingWidth")
@@ -393,7 +395,7 @@ def decor(
             )
         # `RAYS` of `src/cars.rs`.
         if tree.get("crushUnitsAndTerrain") and tree["widthInBlocks"] == 4:
-            wheels = car(root, doodad, tree)
+            wheels = car(root, doodad, tree, side)
         if "collumnSize" in tree:
             scaffold = (
                 f"Scaffold {{ cols: {tree['collumnSize']}, rows: {tree['rowSize']}, "
@@ -447,7 +449,7 @@ def decor(
     values = {
         "sheet": text(file),
         "cell": f"Piece {{ {piece(root, x, y)} }}",
-        "mirrored": f"[{flag(sprite['width'] < 0)}, {flag(sprite['height'] < 0)}]",
+        "mirrored": f"[{flag(sprite['width'] * side < 0)}, {flag(sprite['height'] < 0)}]",
         "depth": f"{DOODAD_DEPTH + z + sprite['offset']['z']:.1f}",
         "frames": str(frames),
         "in_row": str(in_row),
@@ -896,6 +898,19 @@ def helicopter_wreck(shared) -> list[str]:
     ]
 
 
+def ashes_car() -> list[str]:
+    """What falls out of the portal to Hell together with Ash."""
+    portal, tree = find_script("ashesCar")
+    root = root_of(portal, tree["ashesCar"])
+    # It is no child of the level, as all the other cars are.
+    look = decor(root, {}, z=-DOODAD_DEPTH, side=-1.0).split("\n", 1)[1]
+    return [
+        "",
+        "/// `HeroLevelEnterPortal.ashesCar`, which looks to the other side.",
+        f"pub const ASHES_CAR: DecorDef = {look};",
+    ]
+
+
 def tree_gulls(theme) -> tuple[str, object]:
     """The seagulls in every tree of a theme, and one of them."""
     trees = []
@@ -950,6 +965,7 @@ def main() -> None:
     consts += pile
     consts += blood_fall(hell)
     consts += helicopter_wreck(shared)
+    consts += ashes_car()
     consts += ziplines(theme, "", "")
     consts += ziplines(hell, "HELL_", " of Hell")
 

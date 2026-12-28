@@ -36,6 +36,7 @@ mod drill_carrier;
 mod drips;
 mod eggs;
 mod enemies;
+mod enter_portal;
 mod exit_portal;
 mod extraction;
 mod face_hugger;
@@ -154,8 +155,9 @@ use enemies::{
     hit_missiles, spawn_world_hazards_and_bosses, update_land_mines, update_rockets,
     update_vehicles_and_bosses,
 };
+use enter_portal::draw_enter_portal;
 use exit_portal::{
-    ExitPortalPlugin, blow_to_exit_portal, blow_up_hell, draw_exit_portal, dress_exit_portal,
+    PortalPlugin, blow_to_exit_portal, blow_up_hell, draw_exit_portal, draw_portals, dress_portals,
     enter_exit_portal, run_exit_portal, strike_exit_portal,
 };
 use extraction::{
@@ -278,7 +280,7 @@ fn main() {
             GradePlugin,
             GlowPlugin,
             ForceFieldPlugin,
-            ExitPortalPlugin,
+            PortalPlugin,
             SkyPortalPlugin,
             AlarmWavePlugin,
         ))
@@ -491,7 +493,14 @@ fn main() {
                             draw_bone_worms,
                             (fly_fireballs, mark_falls).chain(),
                             (fight_satan, update_health_bar, grow_fields, draw_fields).chain(),
-                            (dress_exit_portal, run_exit_portal, draw_exit_portal).chain(),
+                            (
+                                dress_portals,
+                                run_exit_portal,
+                                draw_exit_portal,
+                                draw_enter_portal,
+                                draw_portals,
+                            )
+                                .chain(),
                             bar_the_way,
                             run_saw_blades,
                             hum_saw_blades,
@@ -797,7 +806,6 @@ fn setup(
         &mut commands,
         &terrain_art,
         Some(&extraction_sprites),
-        &mut images,
         &grid,
         &level,
     );
