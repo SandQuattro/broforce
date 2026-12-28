@@ -733,6 +733,66 @@ def find_announcer() -> tuple[object | None, dict]:
     return None, {}
 
 
+# The lists of the `SoundHolderFootstep` of the bros, and of the tank of Tank Bro.
+FEET_FIELDS: dict[str, str] = {
+    **{
+        f"FEET_{move.upper()}_{ground.upper()}": f"{field}{ground}Sounds"
+        for move, field in (("step", "footStep"), ("jump", "jump"), ("land", "land"))
+        for ground in ("Dirt", "Concrete", "Grass", "Bridge", "Metal", "Gunk")
+    },
+    "FEET_LADDER": "ladderSounds",
+    "FEET_WALL_DRAG": "wallDragLoops",
+}
+TANK_FIELDS: dict[str, str] = {
+    "TANK_WINDUP": "jumpMetalSounds",
+    "TANK_LIFTOFF": "jumpLiftoffSounds",
+    "TANK_LAND": "landMetalSounds",
+}
+# `SoundHolderVoice`, for `BroBase` only: the bros without a voice are silent.
+MOVE_GRUNTS: dict[str, str] = {
+    "jump": "jumpGrunt",
+    "climb": "climbGrunt",
+    "fall": "fallGrunt",
+    "backflip": "backflipGrunt",
+    "push": "pushBlockGrunt",
+}
+
+
+def feet_clips(prefabs: dict) -> dict[str, list[str]]:
+    mb, ct = prefabs[A.BRO_SHEETS[0][0]]
+    feet = E.R.resolve(mb, ct["soundHolderFootSteps"])
+    sounds = feet.read_typetree()
+    out = {name: resolve_clip_list(feet, sounds, f, limit=32) for name, f in FEET_FIELDS.items()}
+    for obj in E.R.env.objects:
+        if obj.type.name != "MonoBehaviour":
+            continue
+        try:
+            sounds = obj.read_typetree()
+        except Exception:
+            continue
+        # Only the tank has a sound of its lift-off.
+        if sounds.get("jumpLiftoffSounds"):
+            for name, field in TANK_FIELDS.items():
+                out[name] = resolve_clip_list(obj, sounds, field, limit=32)
+            return out
+    raise RuntimeError("no SoundHolderFootstep of the tank")
+
+
+def moves_of(mb: object, ct: dict) -> dict:
+    """The voice of a bro who jumps, climbs, and pushes, and his knife in a wall."""
+    out: dict = {name: [] for name in MOVE_GRUNTS} | {"voice": 0.0, "grunt": 0.0}
+    voice = E.R.resolve(mb, ct.get("soundHolderVoice"))
+    if voice is not None:
+        tree = voice.read_typetree()
+        for name, field in MOVE_GRUNTS.items():
+            out[name] = resolve_clip_list(voice, tree, field, limit=32)
+        out["voice"] = tree["voiceVolumeM"]
+        out["grunt"] = tree["voiceGruntVolumeM"]
+    feet = E.R.resolve(mb, ct["soundHolderFootSteps"])
+    out["knife"] = resolve_clip_list(feet, feet.read_typetree(), "knifeWallSounds", limit=32)
+    return out
+
+
 def ambience_clips() -> dict[str, list[str]]:
     for obj in E.R.env.objects:
         if obj.type.name != "MonoBehaviour":
@@ -885,6 +945,13 @@ def main() -> None:
     for const_name, field in COUNTDOWN_FIELDS.items():
         event_banks[const_name] = intern(resolve_clip_list(ann_obj, ann_tt, field))
 
+    for const_name, names in feet_clips(prefabs).items():
+        event_banks[const_name] = intern(names)
+    for (body_name, _, _), row in zip(A.BRO_SHEETS, bro_rows):
+        moves = moves_of(*prefabs[body_name])
+        row |= {name: intern(clips) for name, clips in moves.items() if isinstance(clips, list)}
+        row |= {name: round(moves[name], 3) for name in ("voice", "grunt")}
+
     # Extract deduplicated WAVs into assets/local/audio/bank/<slug>.wav.
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     used_slugs: dict[str, str] = {}
@@ -934,6 +1001,15 @@ def main() -> None:
         "    pub yeah: &'static [u16],",
         "    pub flex: &'static [u16],",
         "    pub announcer: &'static [u16],",
+        "    pub jump: &'static [u16],",
+        "    pub climb: &'static [u16],",
+        "    pub fall: &'static [u16],",
+        "    pub backflip: &'static [u16],",
+        "    pub push: &'static [u16],",
+        "    pub knife: &'static [u16],",
+        "    /// `voiceVolumeM` and `voiceGruntVolumeM`.",
+        "    pub voice: f32,",
+        "    pub grunt: f32,",
         "}",
         "",
         "pub const ALL_CLIPS: &[&str] = &[",
@@ -960,8 +1036,15 @@ def main() -> None:
             "yeah",
             "flex",
             "announcer",
+            "jump",
+            "climb",
+            "fall",
+            "backflip",
+            "push",
+            "knife",
         ):
             lines.append(f"        {field}: {fmt_slice(row[field])},")
+        lines += [f"        {field}: {row[field]}," for field in ("voice", "grunt")]
         lines.append("    },")
     lines.append("];")
     lines.append("")

@@ -708,10 +708,11 @@ pub enum VfxEvent {
         /// `DecalInfo.position`: where a drop has hit the block.
         drop: Option<f32>,
     },
-    /// `TestVanDammeAnim.Land` of somebody faster than 100 px/s, for the grass.
+    /// `TestVanDammeAnim.Land` of somebody faster than 100 px/s. [`crate::grass`] tells
+    /// whether one hears the ground or the leaves.
     HardLanding {
         feet: Vec2,
-        is_hero: bool,
+        who: crate::footsteps::Walker,
     },
     /// `EffectsController.SprayBlood`: blood on every block around.
     BloodBlast {

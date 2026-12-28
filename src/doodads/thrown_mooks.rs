@@ -9,6 +9,7 @@ use super::mooks::{MOOK_GRAVITY, MOOK_MAX_FALL, Mook, MookExtra, MookGun, unit_i
 use super::pulses::disarm_shield;
 use super::{DoodadSprites, feet_of, frame_rect};
 use crate::audio::{Sfx, emit_sfx};
+use crate::footsteps::Walker;
 use crate::gore;
 use crate::parallax::TILE;
 use crate::terrain::{TerrainGrid, move_and_collide};
@@ -299,7 +300,7 @@ pub fn update_thrown_mooks(
             if -vel.y > HARD_LANDING {
                 let landing = VfxEvent::HardLanding {
                     feet,
-                    is_hero: false,
+                    who: Walker::Unit(ex.kind),
                 };
                 emit_vfx(&mut fb.vfx, landing);
             }

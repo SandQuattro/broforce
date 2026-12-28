@@ -7,6 +7,7 @@ use crate::assets::PlayerSprites;
 use crate::assets::bro_defs;
 use crate::audio::{Sfx, emit_sfx, weapon_sfx};
 use crate::doodads::MookKind;
+use crate::footsteps::{Move, Walker, emit_tread};
 use crate::input::PlayerInput;
 use crate::parallax::TILE;
 use crate::terrain::{
@@ -591,7 +592,9 @@ pub fn update_player(
         frame_changed = true;
     }
     if let Some(b) = fb.buffs.as_deref_mut() {
-        b.acrobatics.tick(t);
+        if b.acrobatics.tick(t) {
+            emit_tread(&mut fb.treads, Walker::Hero, Move::Roll, pos);
+        }
         // `RunFiring` and `AnimateMeleeCommon` cancel a roll.
         if input.fire_held || melee_active {
             b.acrobatics.stop_roll();
@@ -892,7 +895,7 @@ pub fn update_player(
             player.vel.y = jump_force * 0.92;
             player.vel.x = ladder_input.move_x * run_speed;
             player.jump_hold = jump_time * 0.6;
-            emit_sfx(&mut fb.sfx, Sfx::Jump);
+            emit_tread(&mut fb.treads, Walker::Hero, Move::Jump, new_pos);
         } else {
             let (moved, hit_x, hit_y) =
                 move_and_collide(&grid, new_pos, TERRAIN_HALF, player.vel * t);
@@ -913,9 +916,9 @@ pub fn update_player(
                 // Up/Jump, pop upward (`jumpTime = 0.07` -> `yI = jumpForce`,
                 // matching `TestVanDammeAnim.IsOverLadder` + `CalculateMovement`).
                 player.on_ladder = false;
+                emit_tread(&mut fb.treads, Walker::Hero, Move::LeaveLadder, new_pos);
                 if ladder_input.move_y > 0.0 || ladder_input.jump_held {
                     player.vel.y = player.vel.y.max(jump_force);
-                    emit_sfx(&mut fb.sfx, Sfx::Jump);
                 } else {
                     player.jump_hold = 0.0;
                 }
@@ -1083,7 +1086,7 @@ pub fn update_player(
             player.jump_buffer = 0.0;
             player.jump_hold = jump_time;
             jumped = true;
-            emit_sfx(&mut fb.sfx, Sfx::Jump);
+            emit_tread(&mut fb.treads, Walker::Hero, Move::Jump, new_pos);
             if wire.is_some() {
                 player.vel.y = jump_force * 0.8;
                 player.jump_hold = 0.0;
@@ -1105,7 +1108,7 @@ pub fn update_player(
             player.frame = 0;
             player.last_knife_stab_y = new_pos.y + knife_stab_height;
             wall_jumped = true;
-            emit_sfx(&mut fb.sfx, Sfx::Jump);
+            emit_tread(&mut fb.treads, Walker::Hero, Move::WallJump, new_pos);
         }
         if let Some(b) = fb.buffs.as_deref_mut() {
             b.acrobatics.wall_jumped = wall_jumped;
@@ -1258,6 +1261,7 @@ pub fn update_player(
                 .acrobatics
                 .step_flip(&grid, &mut player, new_pos, &input, step_y, t);
             if b.acrobatics.flipping && !flipping {
+                emit_tread(&mut fb.treads, Walker::Hero, Move::Flip, new_pos);
                 emit_sfx(&mut fb.sfx, Sfx::BroDash);
             }
         }
@@ -1293,6 +1297,10 @@ pub fn update_player(
         }
         if hit_y && player.vel.y > 0.0 && !flip_drives {
             // Head bonk on ceiling stops upward velocity and jump-hold boost immediately.
+            let flips = fb.buffs.as_deref().is_some_and(|b| b.acrobatics.flipping);
+            if player.vel.y > 100.0 && !flips {
+                emit_tread(&mut fb.treads, Walker::Hero, Move::Bump, new_pos);
+            }
             player.vel.y = 0.0;
             player.jump_hold = 0.0;
             if def.id == 38
@@ -1338,7 +1346,7 @@ pub fn update_player(
             if fall_speed > HARD_LANDING {
                 let landing = VfxEvent::HardLanding {
                     feet: new_pos,
-                    is_hero: true,
+                    who: Walker::Hero,
                 };
                 emit_vfx(&mut fb.vfx, landing);
             }
@@ -2294,11 +2302,21 @@ pub fn update_player(
         }
     }
 
-    if (frame_changed || action_changed)
+    // One who touches a wall in the air is still jumping for the original (`ActionState`).
+    let on_wall = matches!(player.action, Action::WallDrag | Action::WallClimb);
+    let is_drawn_anew = frame_changed || action_changed && !on_wall;
+    if is_drawn_anew
         && !piloting_tank
         && let Some(dust) = stride_dust(&player, &def, new_pos, (body_col, body_row))
     {
         emit_vfx(&mut fb.vfx, dust);
+    }
+    let holds_way = input.move_x != 0.0 || input.move_y != 0.0;
+    if is_drawn_anew
+        && !piloting_tank
+        && let Some(what) = stride(&player, &def, (body_col, body_row), holds_way)
+    {
+        emit_tread(&mut fb.treads, Walker::Hero, what, new_pos);
     }
     if let Some(ride) = ride.filter(|ride| ride.is_sliding && frame_changed) {
         emit_vfx(&mut fb.vfx, ziplines::spray(&ride, new_pos, player.facing));

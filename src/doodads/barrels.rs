@@ -13,6 +13,7 @@ use crate::beheading::Victim;
 use crate::cutscene::CutsceneState;
 use crate::eggs;
 use crate::flame_worm::{CRUSH_DAMAGE, strike_all};
+use crate::footsteps::{Move, Tread, Walker, emit_tread};
 use crate::gore;
 use crate::hanging::cell_of;
 use crate::mouth_pipes::MOUTH_PIPE;
@@ -363,6 +364,7 @@ pub struct RollingBarrelEnv<'w> {
     pub sprites: Option<Res<'w, DoodadSprites>>,
     pub shake: Option<ResMut<'w, crate::vfx::CameraShake>>,
     pub sfx: Option<ResMut<'w, Messages<Sfx>>>,
+    pub treads: Option<ResMut<'w, Messages<Tread>>>,
     pub vfx: Option<ResMut<'w, Messages<VfxEvent>>>,
 }
 
@@ -503,6 +505,7 @@ pub fn update_rolling_barrels(
                 env.push_state.force += push_dir as f32 * dt;
                 if env.push_state.force.abs() >= 0.10 {
                     rolls.push(((col, row), push_dir));
+                    emit_tread(&mut env.treads, Walker::Hero, Move::Push, feet);
                     env.push_state.force = 0.0;
                     env.push_state.cell = None;
                 }

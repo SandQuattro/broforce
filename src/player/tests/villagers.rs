@@ -241,32 +241,34 @@ fn he_has_to_be_near() {
 }
 
 /// Puts the hero beside the villager and arms him.
-fn recruit(app: &mut App) {
+pub(super) fn recruit(app: &mut App) {
     let at = feet(app)[0];
     move_hero(app, at);
     arm(app);
 }
 
+/// Up a ladder and a wall.
+pub(super) const WAY: [&str; 13] = [
+    "....................",
+    "....................",
+    "....................",
+    "..............c.....",
+    ".........###########",
+    ".........###########",
+    ".........###########",
+    ".........###########",
+    "#####o##############",
+    ".....o..............",
+    ".....o..............",
+    "..hv.o..............",
+    "####################",
+];
+
 #[test]
 fn he_goes_to_the_next_checkpoint() {
-    let way = [
-        "....................",
-        "....................",
-        "....................",
-        "..............c.....",
-        ".........###########",
-        ".........###########",
-        ".........###########",
-        ".........###########",
-        "#####o##############",
-        ".....o..............",
-        ".....o..............",
-        "..hv.o..............",
-        "####################",
-    ];
-    let mut app = village(&way);
+    let mut app = village(&WAY);
     recruit(&mut app);
-    let goal = place(spot(&way, 'c'));
+    let goal = place(spot(&WAY, 'c'));
     let arrives = (0..200).any(|_| {
         wait(&mut app, 0.1);
         let left = goal - feet(&mut app)[0];

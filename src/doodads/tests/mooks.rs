@@ -16,6 +16,7 @@ use crate::doodads::mook_kinds::MookKind;
 use crate::doodads::mook_spawn::spawn_mook_entity;
 use crate::doodads::mooks::{Mook, MookExtra, MookGun, update_mooks};
 use crate::doodads::{DoodadSprites, Z_ENEMY, feet_of};
+use crate::footsteps::{Move, Tread};
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{PlayerLife, SPRITE_OFFSET_Y};
 use crate::save::{GameMode, GameSettings};
@@ -351,6 +352,7 @@ fn the_shield_mook_runs_with_the_four_old_frames() {
         (MookKind::Regular, 1, 8, 40, 4),
     ] {
         let (mut app, enemy) = enemy_on_floor(kind, 8.0, None, |_, _| {});
+        app.add_message::<Tread>();
         let mut seen = std::collections::BTreeSet::new();
         let mut puff_frames = vec![];
         for _ in 0..60 {
@@ -369,6 +371,9 @@ fn the_shield_mook_runs_with_the_four_old_frames() {
                 .count();
             let frame = app.world().get::<Mook>(enemy).unwrap().frame;
             puff_frames.extend(std::iter::repeat_n(frame, puffs));
+            let mut treads = app.world_mut().resource_mut::<Messages<Tread>>();
+            let steps = treads.drain().filter(|tread| tread.what == Move::Step);
+            assert_eq!(steps.count(), puffs, "{kind:?}");
         }
         // The first update already runs (`CalculateMovement`).
         let cells: std::collections::BTreeSet<_> = (0..columns).map(|col| (col, row)).collect();

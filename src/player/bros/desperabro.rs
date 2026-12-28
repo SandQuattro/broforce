@@ -55,6 +55,7 @@ use crate::assets::PlayerSprites;
 use crate::assets::bro_defs;
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{EnemyBullet, Mook, MookExtra, PureEvil};
+use crate::footsteps::{Move, Walker, emit_tread};
 use crate::terrain::{TerrainGrid, move_and_collide, standing_on_solid, sweep_solid_centered};
 use crate::vfx::{VfxEvent, emit_vfx};
 
@@ -325,7 +326,7 @@ fn finish_serenading_and_unleash_hell(ctx: &mut BroCtx) {
         ctx.player.ducking = false;
         ctx.player.coyote = 0.0;
         ctx.player.jump_hold = ctx.def.jump_time;
-        emit_sfx(&mut ctx.fb.sfx, Sfx::Jump);
+        emit_tread(&mut ctx.fb.treads, Walker::Hero, Move::Jump, ctx.pos);
     }
 }
 

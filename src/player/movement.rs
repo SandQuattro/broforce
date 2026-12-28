@@ -4,6 +4,7 @@
 use bevy::prelude::*;
 
 use crate::assets::bro_defs::BroDef;
+use crate::footsteps::Move;
 use crate::input::PlayerInput;
 use crate::parallax::TILE;
 use crate::terrain::{
@@ -292,10 +293,12 @@ impl Acrobatics {
         }
     }
 
-    /// Counts the frames of the active move (`IncreaseFrame`).
-    pub(super) fn tick(&mut self, t: f32) {
+    /// Counts the frames of the active move (`IncreaseFrame`). True when a roll is halfway
+    /// through and he groans.
+    pub(super) fn tick(&mut self, t: f32) -> bool {
+        const GROAN: i32 = 7;
         if !self.flipping && self.roll_frames == 0 {
-            return;
+            return false;
         }
         let rate = if self.flipping {
             FLIP_FRAME_RATE
@@ -304,16 +307,19 @@ impl Acrobatics {
         };
         self.counter += t;
         if self.counter <= rate {
-            return;
+            return false;
         }
         self.counter -= rate;
         if !self.flipping {
             self.roll_frames -= 1;
-        } else if self.flip_frames > 0 {
+            return self.roll_frames == GROAN;
+        }
+        if self.flip_frames > 0 {
             self.flip_frames -= 1;
         } else {
             self.flipping = false;
         }
+        false
     }
 
     /// Body cell of the active move, or `None` for the ordinary frames
@@ -483,33 +489,63 @@ impl Sprint {
     }
 }
 
-/// Dust of the frame that has just been drawn: strides raise it on every fourth
-/// frame (`AnimateActualNewRunningFrames`, `AnimateActualDuckingRunning`) and the
-/// knife scrapes it off a wall (`AnimateWallDrag`). Any other cell, such as a
-/// melee or a roll, raises none.
+/// Whether a foot meets the ground in the frame that has just been drawn: on every
+/// fourth one (`AnimateActualNewRunningFrames`, `AnimateActualDuckingRunning`). Any other
+/// cell, such as a melee or a roll, is not a stride.
+fn is_stride(player: &Player, def: &BroDef, cell: (usize, usize)) -> bool {
+    let new_ducking = def.use_new_ducking_frames;
+    if !matches!(
+        player.action,
+        Action::Run | Action::Sprint | Action::DuckRun
+    ) {
+        return false;
+    }
+    let every = if player.action == Action::DuckRun && !new_ducking {
+        2
+    } else {
+        4
+    };
+    let stride = body_frame_with_flags(player.action, player.frame, player.vel, new_ducking);
+    cell == stride && player.frame % every == 0
+}
+
+/// Whether he slides down a wall on his knife (`AnimateWallDrag`).
+fn is_dragged(player: &Player, cell: (usize, usize)) -> bool {
+    player.action == Action::WallDrag
+        && player.vel.y <= 100.0
+        && cell == wall_drag_frame(player.frame, player.knife_hand, player.vel.y)
+}
+
+/// Dust of the frame that has just been drawn: strides raise it, and the knife scrapes it
+/// off a wall.
 pub(super) fn stride_dust(
     player: &Player,
     def: &BroDef,
     feet: Vec2,
     cell: (usize, usize),
 ) -> Option<VfxEvent> {
-    let new_ducking = def.use_new_ducking_frames;
-    match player.action {
-        Action::Run | Action::Sprint | Action::DuckRun => {
-            let every = if player.action == Action::DuckRun && !new_ducking {
-                2
-            } else {
-                4
-            };
-            let stride =
-                body_frame_with_flags(player.action, player.frame, player.vel, new_ducking);
-            (cell == stride && player.frame % every == 0)
-                .then(|| run_dust(feet, player.facing, false))
-        }
-        Action::WallDrag => {
-            let drag = wall_drag_frame(player.frame, player.knife_hand, player.vel.y);
-            (cell == drag && player.vel.y <= 100.0)
-                .then(|| foot_dust(feet + Vec2::new(player.facing * 6.0, 16.0), Vec2::Y, false))
+    if is_stride(player, def, cell) {
+        return Some(run_dust(feet, player.facing, false));
+    }
+    let scraped = feet + Vec2::new(player.facing * 6.0, 16.0);
+    is_dragged(player, cell).then(|| foot_dust(scraped, Vec2::Y, false))
+}
+
+/// What one hears of the frame that has just been drawn. `holds_way`: a direction key is
+/// down.
+pub(super) fn stride(
+    player: &Player,
+    def: &BroDef,
+    cell: (usize, usize),
+    holds_way: bool,
+) -> Option<Move> {
+    let climbs = player.action == Action::WallClimb && cell.1 == 2;
+    match player.frame {
+        _ if is_stride(player, def, cell) => Some(Move::Step),
+        2 if climbs || is_dragged(player, cell) => Some(Move::Stab),
+        8 if climbs => Some(Move::Climb),
+        frame if player.action == Action::Ladder => {
+            (holds_way && cell == (0, 0) && frame % 4 == 0).then_some(Move::Rung)
         }
         _ => None,
     }

@@ -50,6 +50,7 @@ mod final_bosses;
 mod fireballs;
 mod flame_worm;
 mod flow;
+mod footsteps;
 mod force_field;
 mod glow;
 mod gore;
@@ -125,7 +126,7 @@ use ambush::run_nests;
 use ammo_box::run_ammo_boxes;
 use assets::bro_defs;
 use assets::{HudSprites, L1Background, L1TerrainSprites, PlayerSprites, local_assets_dir};
-use audio::{MusicState, Sfx, SoundBank, play_sfx, update_music};
+use audio::{ClipSfx, MusicState, Sfx, SoundBank, play_clips, play_sfx, update_music};
 use beefy_satan::{fight_satan, strike_satan};
 use beehive::{buzz, fly_bees, run_beehives, strike_beehives};
 use beheading::run_headless;
@@ -182,6 +183,7 @@ use final_bosses::{FinalBossSprites, spawn_final_bosses, update_final_bosses};
 use fireballs::{fly_fireballs, mark_falls};
 use flame_worm::leap_flame_worms;
 use flow::{LevelFails, MissionFail, restart_level, update_mission_fail};
+use footsteps::{Tread, scrape_walls, sound_treads};
 use force_field::{ForceFieldPlugin, draw_fields, grow_fields, strike_fields};
 use glow::{GlowPlugin, update_card_look};
 use gore::{burst_bodies, fly_drops, fly_parts, spawn_gore};
@@ -330,6 +332,8 @@ fn main() {
         .add_message::<PanicPulse>()
         .add_message::<MissileHit>()
         .add_message::<Sfx>()
+        .add_message::<ClipSfx>()
+        .add_message::<Tread>()
         .add_message::<VfxEvent>()
         .add_message::<LevelCue>()
         .add_message::<Alert>()
@@ -642,6 +646,9 @@ fn main() {
                     .run_if(is_playing),
                 (apply_time_scale, update_card_look, update_heat_haze),
                 (
+                    sound_treads,
+                    scrape_walls,
+                    play_clips,
                     play_sfx,
                     update_music,
                     play_ambience,

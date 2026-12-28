@@ -51,6 +51,7 @@ mod face_hugger;
 mod fireballs;
 mod flame_worm;
 mod flashes;
+mod footsteps;
 mod forest_props;
 mod gore;
 mod ground;
@@ -954,6 +955,7 @@ fn bro_app(id: usize) -> App {
     app.add_message::<PanicPulse>();
     app.add_message::<MissileHit>();
     app.add_message::<Sfx>();
+    app.add_message::<Tread>();
     app.add_message::<VfxEvent>();
 
     let pe = app

@@ -48,6 +48,7 @@
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
+use crate::footsteps::{Move, Walker, emit_tread};
 use crate::input::PlayerInput;
 use crate::terrain::{TerrainGrid, collides_solid_centered};
 use crate::vfx::{VfxEvent, emit_vfx};
@@ -334,7 +335,7 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
             ctx.player.ducking = false;
             ctx.player.coyote = 0.0;
             ctx.player.jump_hold = 0.0;
-            emit_sfx(&mut ctx.fb.sfx, Sfx::Jump);
+            emit_tread(&mut ctx.fb.treads, Walker::Hero, Move::Jump, ctx.pos);
         }
         if !ctx.player.grounded {
             if ctx.player.vel.y < 0.0 {
