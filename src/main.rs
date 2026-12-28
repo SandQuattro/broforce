@@ -50,6 +50,7 @@ mod force_field;
 mod glow;
 mod gore;
 mod grade;
+mod grass;
 mod hanging;
 mod health_bar;
 mod heat_haze;
@@ -177,6 +178,7 @@ use force_field::{ForceFieldPlugin, draw_fields, grow_fields, strike_fields};
 use glow::{GlowPlugin, update_card_look};
 use gore::{burst_bodies, fly_drops, fly_parts, spawn_gore};
 use grade::GradePlugin;
+use grass::{cut_grass, draw_grass, hide_in_grass, stain_grass, sway_grass};
 use hanging::{hang_victims, update_ropes};
 use health_bar::update_health_bar;
 use heat_haze::{HeatHazePlugin, update_heat_haze};
@@ -451,9 +453,15 @@ fn main() {
                             sway_lanterns,
                             update_crosses,
                             fly_gulls,
-                            flow_blood,
-                            ripple_blood,
-                            float_trash,
+                            (flow_blood, ripple_blood, float_trash).chain(),
+                            (
+                                sway_grass,
+                                cut_grass,
+                                stain_grass,
+                                hide_in_grass,
+                                draw_grass,
+                            )
+                                .chain(),
                         )
                             .chain(),
                         hit_missiles,

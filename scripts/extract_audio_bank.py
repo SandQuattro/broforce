@@ -645,6 +645,9 @@ EXTRA_BANKS: dict[str, list[str]] = {
     "WORLD_ZIPLINE": ["zip_Bike_CoastLoop2"],
     # `deathSounds` of `SoundHolder Metal Doodad`.
     "WORLD_METAL_BREAK": [f"MetalBreak{i}" for i in range(1, 6)],
+    # `defendSounds` of `SoundHolder Long Grass`, and `longGrassSounds` of the footsteps.
+    "WORLD_GRASS_HIT": [f"Foot_Grass_Run{i}" for i in range(17, 20)],
+    "WORLD_GRASS_STEP": ["Hit_Leaves02", "Hit_Leaves01"],
 }
 
 ANNOUNCER_EVENT_FIELDS: dict[str, str] = {

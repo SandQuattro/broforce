@@ -693,6 +693,7 @@ pub fn fly_drops(
                     side,
                     kind: drop.kind,
                     fully: false,
+                    drop: Some(hit.x),
                 };
                 emit_vfx(&mut vfx, stain);
             };

@@ -18,6 +18,7 @@ pub struct DecorDef {
     pub flip: Option<Flip>,
     pub fits: Option<Fits>,
     pub strip: Option<Strip>,
+    pub grass: Option<GrassDef>,
     /// The pictures that stay with it.
     pub layers: &'static [Layer],
     /// The seagulls on it with their depths.
@@ -57,6 +58,7 @@ const PLAIN: DecorDef = DecorDef {
     flip: None,
     fits: None,
     strip: None,
+    grass: None,
     layers: &[],
     gulls: &[],
     hides: [0, 0],
@@ -96,8 +98,16 @@ pub enum Strip {
     Random(i32),
     /// `SetLowerLeftBasedOnCollumn`: it goes on from cell to cell.
     Column(i32),
-    /// `DoodadGrass`: the ends are the one before and the one after.
-    Edges,
+}
+
+/// `DoodadGrass`: its layers are the four blades.
+pub struct GrassDef {
+    /// The sheets of the backing and of the blades when they are bloody.
+    pub bloody: [&'static str; 5],
+    /// `CreateLeavesOnDeath` of the blades.
+    pub is_leafy: bool,
+    /// The leaves in the colour of the blades.
+    pub leaf: Bits,
 }
 
 /// A picture of a decoration beside its first one.
@@ -284,6 +294,10 @@ pub enum Bits {
     FileCabinet,
     RubbishBin,
     Cardboard,
+    Grass,
+    DryGrass,
+    GrassLeaf,
+    DryGrassLeaf,
 }
 
 /// `Shrapnel`: a cell of `decor/bits.rgba`.
@@ -1111,6 +1125,98 @@ impl Bits {
                     life: 2.0,
                     gravity: 65.0,
                     spin: 1.0,
+                },
+            ],
+            Self::Grass => &[
+                Bit {
+                    rect: [752.0, 0.0, 2.0, 16.0],
+                    half: 1.5,
+                    life: 2.0,
+                    gravity: 250.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [760.0, 0.0, 2.0, 8.0],
+                    half: 1.5,
+                    life: 2.0,
+                    gravity: 250.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [768.0, 0.0, 2.0, 16.0],
+                    half: 1.5,
+                    life: 2.0,
+                    gravity: 250.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [776.0, 0.0, 2.0, 15.0],
+                    half: 1.5,
+                    life: 2.0,
+                    gravity: 250.0,
+                    spin: 1.0,
+                },
+            ],
+            Self::DryGrass => &[
+                Bit {
+                    rect: [784.0, 0.0, 2.0, 4.0],
+                    half: 1.5,
+                    life: 2.0,
+                    gravity: 250.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [792.0, 0.0, 2.0, 4.0],
+                    half: 1.5,
+                    life: 2.0,
+                    gravity: 250.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [800.0, 0.0, 2.0, 4.0],
+                    half: 1.5,
+                    life: 2.0,
+                    gravity: 250.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [808.0, 0.0, 2.0, 5.0],
+                    half: 1.5,
+                    life: 2.0,
+                    gravity: 250.0,
+                    spin: 1.0,
+                },
+            ],
+            Self::GrassLeaf => &[
+                Bit {
+                    rect: [816.0, 0.0, 2.0, 2.0],
+                    half: 1.0,
+                    life: 2.0,
+                    gravity: 70.0,
+                    spin: 0.0,
+                },
+                Bit {
+                    rect: [824.0, 0.0, 3.0, 2.0],
+                    half: 1.0,
+                    life: 2.0,
+                    gravity: 70.0,
+                    spin: 0.0,
+                },
+            ],
+            Self::DryGrassLeaf => &[
+                Bit {
+                    rect: [832.0, 0.0, 2.0, 2.0],
+                    half: 1.0,
+                    life: 2.0,
+                    gravity: 70.0,
+                    spin: 0.0,
+                },
+                Bit {
+                    rect: [840.0, 0.0, 3.0, 2.0],
+                    half: 1.0,
+                    life: 2.0,
+                    gravity: 70.0,
+                    spin: 0.0,
                 },
             ],
         }
@@ -3002,6 +3108,122 @@ pub const STONE_WINDOWS: &[DecorDef] = &[
         depth: 23.5,
         hides: [1, 2],
         holds: [false, false, false],
+        ..PLAIN
+    },
+];
+
+/// `DoodadType.TreeBushForeground`.
+pub const LONG_GRASS: &[DecorDef] = &[
+    // Long Grass Doodad
+    DecorDef {
+        sheet: "decor/long_grass_backing.rgba",
+        cell: Piece {
+            rect: [16.0, 0.0, 16.0, 16.0],
+            at: [0.00, 0.00],
+        },
+        depth: 21.0,
+        grass: Some(GrassDef {
+            bloody: [
+                "decor/long_grass_backing_blooded.rgba",
+                "decor/long_grass_blooded.rgba",
+                "decor/long_grass_blooded.rgba",
+                "decor/long_grass_blooded.rgba",
+                "decor/long_grass_blooded.rgba",
+            ],
+            is_leafy: true,
+            leaf: Bits::GrassLeaf,
+        }),
+        layers: &[
+            Layer {
+                sheet: "decor/long_grass.rgba",
+                cell: Piece {
+                    rect: [16.0, 0.0, 4.0, 16.0],
+                    at: [-6.00, 0.00],
+                },
+                depth: -2.0,
+            },
+            Layer {
+                sheet: "decor/long_grass.rgba",
+                cell: Piece {
+                    rect: [20.0, 0.0, 4.0, 16.0],
+                    at: [-2.00, 0.00],
+                },
+                depth: -2.0,
+            },
+            Layer {
+                sheet: "decor/long_grass.rgba",
+                cell: Piece {
+                    rect: [24.0, 0.0, 4.0, 16.0],
+                    at: [2.00, 0.00],
+                },
+                depth: -2.0,
+            },
+            Layer {
+                sheet: "decor/long_grass.rgba",
+                cell: Piece {
+                    rect: [28.0, 0.0, 4.0, 16.0],
+                    at: [6.00, 0.00],
+                },
+                depth: -2.0,
+            },
+        ],
+        gibs: Some(Bits::Grass),
+        ..PLAIN
+    },
+    // Long Grass Doodad
+    DecorDef {
+        sheet: "decor/long_grass_backing.rgba",
+        cell: Piece {
+            rect: [16.0, 0.0, 16.0, 16.0],
+            at: [0.00, 0.00],
+        },
+        depth: 21.0,
+        grass: Some(GrassDef {
+            bloody: [
+                "decor/long_grass_backing_blooded.rgba",
+                "decor/long_grass_blooded.rgba",
+                "decor/long_grass_blooded.rgba",
+                "decor/long_grass_blooded.rgba",
+                "decor/long_grass_blooded.rgba",
+            ],
+            is_leafy: true,
+            leaf: Bits::GrassLeaf,
+        }),
+        layers: &[
+            Layer {
+                sheet: "decor/long_grass.rgba",
+                cell: Piece {
+                    rect: [16.0, 0.0, 4.0, 16.0],
+                    at: [-6.00, 0.00],
+                },
+                depth: -2.0,
+            },
+            Layer {
+                sheet: "decor/long_grass.rgba",
+                cell: Piece {
+                    rect: [20.0, 0.0, 4.0, 16.0],
+                    at: [-2.00, 0.00],
+                },
+                depth: -2.0,
+            },
+            Layer {
+                sheet: "decor/long_grass.rgba",
+                cell: Piece {
+                    rect: [24.0, 0.0, 4.0, 16.0],
+                    at: [2.00, 0.00],
+                },
+                depth: -2.0,
+            },
+            Layer {
+                sheet: "decor/long_grass.rgba",
+                cell: Piece {
+                    rect: [28.0, 0.0, 4.0, 16.0],
+                    at: [6.00, 0.00],
+                },
+                depth: -2.0,
+            },
+        ],
+        gibs: Some(Bits::Grass),
         ..PLAIN
     },
 ];
@@ -4995,7 +5217,17 @@ pub const CITY_GRASS: &[DecorDef] = &[
             at: [0.00, 0.00],
         },
         depth: 21.0,
-        strip: Some(Strip::Edges),
+        grass: Some(GrassDef {
+            bloody: [
+                "decor/long_grass_backing_blooded.rgba",
+                "decor/long_grass_blooded.rgba",
+                "decor/long_grass_blooded.rgba",
+                "decor/long_grass_blooded.rgba",
+                "decor/long_grass_blooded.rgba",
+            ],
+            is_leafy: true,
+            leaf: Bits::GrassLeaf,
+        }),
         layers: &[
             Layer {
                 sheet: "decor/long_grass.rgba",
@@ -5030,6 +5262,7 @@ pub const CITY_GRASS: &[DecorDef] = &[
                 depth: -2.0,
             },
         ],
+        gibs: Some(Bits::Grass),
         ..PLAIN
     },
     // Desert Long Grass Doodad
@@ -5040,7 +5273,17 @@ pub const CITY_GRASS: &[DecorDef] = &[
             at: [0.00, 0.00],
         },
         depth: 21.0,
-        strip: Some(Strip::Edges),
+        grass: Some(GrassDef {
+            bloody: [
+                "decor/long_grass_backing_blooded_v2.rgba",
+                "decor/long_grass_backing_blooded_v2.rgba",
+                "decor/long_grass_blooded_v2.rgba",
+                "decor/long_grass_backing_blooded_v2.rgba",
+                "decor/long_grass_backing_blooded_v2.rgba",
+            ],
+            is_leafy: false,
+            leaf: Bits::DryGrassLeaf,
+        }),
         layers: &[
             Layer {
                 sheet: "decor/long_grass_v2.rgba",
@@ -5075,6 +5318,7 @@ pub const CITY_GRASS: &[DecorDef] = &[
                 depth: -2.1,
             },
         ],
+        gibs: Some(Bits::DryGrass),
         ..PLAIN
     },
 ];

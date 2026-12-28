@@ -58,14 +58,6 @@ pub(super) fn pictures(app: &mut App) -> Vec<(Vec3, Sprite, &'static str)> {
     all
 }
 
-/// Where the pictures begin in their sheets.
-fn left_edges(app: &mut App) -> Vec<f32> {
-    let pictures = pictures(app).into_iter();
-    pictures
-        .map(|(_, sprite, _)| sprite.rect.unwrap().min.x)
-        .collect()
-}
-
 #[test]
 fn the_city_has_decorations_of_its_own() {
     let all = [
@@ -109,19 +101,6 @@ fn a_pipe_on_the_left_is_mirrored_and_a_vent_below_is_upside_down() {
     let turns = pictures.iter().map(|(_, sprite, _)| sprite);
     let turns: Vec<_> = turns.map(|sprite| (sprite.flip_x, sprite.flip_y)).collect();
     assert_eq!(turns, [(true, false), (false, false), (false, true)]);
-}
-
-/// `DoodadGrass.SetupGrass`: a lone one is a left end.
-#[test]
-fn grass_ends_where_its_row_ends() {
-    let grass = [2, 3, 4, 5, 9].map(|x| doodad(GRASS, 0, x, 1));
-    let mut app = street(true, &grass);
-    assert_eq!(left_edges(&mut app), [0.0, 16.0, 16.0, 32.0, 0.0]);
-    let world = app.world_mut();
-    let mut blades = world.query_filtered::<&Sprite, With<ChildOf>>();
-    let blades = blades.iter(world).map(|blade| blade.rect.unwrap().min.x);
-    let first: Vec<f32> = blades.take(4).collect();
-    assert_eq!(first, [0.0, 4.0, 8.0, 12.0]);
 }
 
 /// The lamp of a street lamp is before its post.
@@ -202,12 +181,10 @@ fn seagulls_sit_on_the_fences() {
 fn every_prop_of_the_city_levels_is_found() {
     for mission in [12, 20] {
         let level = crate::level::load_mission_level(&local_assets_dir(), mission);
-        let props = level.doodads.into_iter().filter(|d| match d.dtype {
-            11 | 12 | 22 | 76 | 77 | 85 | 92 => true,
-            // The others are the pools of sewage.
-            GRASS => d.variation < 2,
-            _ => false,
-        });
+        let props = level
+            .doodads
+            .into_iter()
+            .filter(|d| matches!(d.dtype, 11 | 12 | 22 | 76 | 77 | 85 | 92));
         let props: Vec<_> = props.collect();
         let city = TerrainGrid {
             is_city: true,

@@ -43,6 +43,8 @@ LISTS = {
     ),
     "pureEvilDecor": ("EVIL", ALL, "`DoodadType.PureEvilDecor`."),
     "backgroundwindowsStone": ("STONE_WINDOWS", ALL, "`DoodadType.BackgroundWindowStone`."),
+    # Both are the same, and so are those of the forest and the burning jungle.
+    "treeBushesForeground": ("LONG_GRASS", ALL, "`DoodadType.TreeBushForeground`."),
     # The same in every theme.
     "backgroundwindowsFactory": (
         "FACTORY_WINDOWS",
@@ -138,6 +140,7 @@ PLAIN = {
     "flip": "None",
     "fits": "None",
     "strip": "None",
+    "grass": "None",
     "layers": "&[]",
     "gulls": "&[]",
     "hides": "[0, 0]",
@@ -161,6 +164,7 @@ FAINT = 0.2 * 255
 
 sheets: dict[str, Image.Image] = {}
 files: dict[tuple[str, int], str] = {}
+leaves: dict[str, dict] = {}
 
 
 def picture(holder, material):
@@ -374,8 +378,24 @@ def strip(root) -> str | None:
         return f"Strip::Random({tree['uVCollumns']})"
     if tree := script(root, "collumnsTiling")[1]:
         return f"Strip::Column({tree['collumnsTiling']})"
-    # `DoodadGrass`.
-    return "Strip::Edges" if script(root, "wobbleSprite")[0] else None
+    return None
+
+
+def grass(root, shrapnels: dict) -> tuple[str, str] | None:
+    """`DoodadGrass` with its four blades, and its `GibHolder`."""
+    if not script(root, "wobbleSprite")[0]:
+        return None
+    parts = [script(go, "grassColor") for go, *_ in walk(root) if script(go, "grassColor")[0]]
+    bloody = ", ".join(text(sheet(doodad, tree["bloodyMaterial"])) for doodad, tree in parts)
+    (backing, tree), (_, blade) = parts[:2]
+    kind = "" if blade["CreateLeavesOnDeath"] else "Dry"
+    # The leaves of `CreateLeafBurst` have the colour of the blades.
+    leaves[f"{kind}GrassLeaf"] = blade["grassColor"]
+    looks = (
+        f"GrassDef {{ bloody: [{bloody}], is_leafy: {flag(blade['CreateLeavesOnDeath'])}, "
+        f"leaf: Bits::{kind}GrassLeaf }}"
+    )
+    return looks, gibs(backing, tree["gibHolderPrefab"], f"{kind}Grass", shrapnels)
 
 
 def layer(go, x: float, y: float, z: float) -> str:
@@ -436,6 +456,9 @@ def decor(
         pieces = [falling(root, gib, shrapnels) for gib in found]
         if fits(tree) == "Fits::Corner":
             scraps = gibs(doodad, tree["gibHolderPrefab"], "Web", shrapnels)
+    looks_of_grass = grass(root, shrapnels)
+    if looks_of_grass:
+        looks_of_grass, scraps = looks_of_grass
     bag, trash = script(root, "trashSound")
     if bag:
         # The first blow and the first fall break it. `TrashBag.Start` moves it down.
@@ -482,6 +505,7 @@ def decor(
         "flip": maybe(flips),
         "fits": maybe(fits(tree)),
         "strip": maybe(strip(root)),
+        "grass": maybe(looks_of_grass),
         "layers": f"&[{', '.join(layers)}]",
         "gulls": f"&[{', '.join(gulls)}]",
         "hides": f"[{hides['collumns']}, {hides['rows']}]" if hides else "[0, 0]",
@@ -1012,8 +1036,7 @@ def main() -> None:
     consts += poles(shrapnels)
 
     effects, tree = find_script("leaf1Prefab")
-    leaves = [R.resolve(effects, tree[field]) for field in ("leaf1Prefab", "leaf2Prefab")]
-    shrapnels["Leaf"] = [go if go.type.name == "GameObject" else owner(go) for go in leaves]
+    shrapnels["Leaf"] = [root_of(effects, tree[f"leaf{i}Prefab"]) for i in (1, 2)]
     shrapnels["Glass"] = shrapnels["Pot"]
     for bits, field in ROOFS.items():
         block, tree = script(root_of(theme, lists[field]), "collapseHealthPoint")
@@ -1025,15 +1048,16 @@ def main() -> None:
         shrapnels[bits] = [root_of(block, tree[f"shrapnelPrefab{n}"]) for n in (1, 2, 3)]
     drawn = []
 
-    def cut_out(go) -> str:
+    def cut_out(go, tint: dict | None = None) -> str:
         _, sprite = script(go, "pixelDimensions")
         corner, size = sprite["lowerLeftPixel"], sprite["pixelDimensions"]
         left, w, h = int(corner["x"]), int(size["x"]), int(size["y"])
         low = int(corner["y"])
         image = sheet_of(go, picture).read().image.convert("RGBA")
         cut = image.crop((left, low - h, left + w, low))
-        is_leaf = go in shrapnels["Leaf"]
-        cut = tinted(cut, lists["leafColor"] if is_leaf else sprite["color"])
+        if go in shrapnels["Leaf"]:
+            tint = tint or lists["leafColor"]
+        cut = tinted(cut, tint or sprite["color"])
         _, tree = script(go, "lifeM")
         fall, spin = 500 * tree["gravityM"], tree["rotationSpeedMultiplier"]
         return bit(drawn, cut, tree["size"] / 2, tree["lifeM"], fall, spin)
@@ -1041,6 +1065,7 @@ def main() -> None:
     # The new ones come last, for the strip is shared with older builds.
     late = {bits: shrapnels.pop(bits) for bits in ("Trash", "Web", "Slime")}
     paper = {bits: shrapnels.pop(bits) for bits in PAPER}
+    tufts = {bits: shrapnels.pop(bits) for bits in ("Grass", "DryGrass")}
     parts = {go.path_id: go for found in shrapnels.values() for go in found}
     cells = {path_id: cut_out(go) for path_id, go in parts.items()}
     found = {bits: [cells[go.path_id] for go in found] for bits, found in shrapnels.items()}
@@ -1059,6 +1084,9 @@ def main() -> None:
     parts = {go.path_id: go for gibs in paper.values() for go in gibs}
     cells = {path_id: cut_out(go) for path_id, go in parts.items()}
     found |= {bits: [cells[go.path_id] for go in gibs] for bits, gibs in paper.items()}
+    found |= {bits: [cut_out(go) for go in gibs] for bits, gibs in tufts.items()}
+    for bits, tint in leaves.items():
+        found[bits] = [cut_out(go, tint) for go in shrapnels["Leaf"]]
     strip = Image.new("RGBA", (8 * len(drawn), max(cut.height for cut in drawn)))
     for i, cut in enumerate(drawn):
         strip.paste(cut, (8 * i, 0))
@@ -1101,6 +1129,7 @@ def main() -> None:
         "pub flip: Option<Flip>,",
         "pub fits: Option<Fits>,",
         "pub strip: Option<Strip>,",
+        "pub grass: Option<GrassDef>,",
         "/// The pictures that stay with it.",
         "pub layers: &'static [Layer],",
         "/// The seagulls on it with their depths.",
@@ -1158,8 +1187,16 @@ def main() -> None:
         "Random(i32),",
         "/// `SetLowerLeftBasedOnCollumn`: it goes on from cell to cell.",
         "Column(i32),",
-        "/// `DoodadGrass`: the ends are the one before and the one after.",
-        "Edges,",
+        "}",
+        "",
+        "/// `DoodadGrass`: its layers are the four blades.",
+        "pub struct GrassDef {",
+        "/// The sheets of the backing and of the blades when they are bloody.",
+        "pub bloody: [&'static str; 5],",
+        "/// `CreateLeavesOnDeath` of the blades.",
+        "pub is_leafy: bool,",
+        "/// The leaves in the colour of the blades.",
+        "pub leaf: Bits,",
         "}",
         "",
         "/// A picture of a decoration beside its first one.",

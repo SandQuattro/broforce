@@ -12,9 +12,9 @@ use crate::assets::decor_prefabs::{
     BUSHES, Bits, Body, CITY_FENCES, CITY_GRASS, CITY_INDOOR, CITY_OUTDOOR, CITY_WINDOWS, DecorDef,
     DecorPiece, EVIL, FACTORY_WINDOWS, FENCES, FLOTSAM, FOREST_BUSHES, FOREST_INDOOR,
     FOREST_OUTDOOR, Fits, Flip, HELICOPTER_WRECK, HELL_FENCES, HELL_GULL, HELL_TREE_GULLS,
-    HELL_WINDOWS, HELL_ZIPLINE_POSTS, HELL_ZIPLINES, INDOOR, MOOK_DOORS, OUTDOOR, POLES,
-    REFUGEE_PROPS, SCAFFOLDS, SCAFFOLDS_BEHIND, SEWAGE, SKULL_PILE, STONE_WINDOWS, Scaffold, Strip,
-    TOWER_LEDGES, TOWERS, TREE_GULLS, VAULT_WINDOWS, VENTS, WEBS, ZIPLINE_POSTS, ZIPLINES,
+    HELL_WINDOWS, HELL_ZIPLINE_POSTS, HELL_ZIPLINES, INDOOR, LONG_GRASS, MOOK_DOORS, OUTDOOR,
+    POLES, REFUGEE_PROPS, SCAFFOLDS, SCAFFOLDS_BEHIND, SEWAGE, SKULL_PILE, STONE_WINDOWS, Scaffold,
+    Strip, TOWER_LEDGES, TOWERS, TREE_GULLS, VAULT_WINDOWS, VENTS, WEBS, ZIPLINE_POSTS, ZIPLINES,
 };
 use crate::assets::hanging_prefabs::Piece;
 use crate::audio::{Sfx, emit_sfx};
@@ -28,6 +28,7 @@ use crate::doodads::{
 use crate::doors::Pane;
 use crate::drill_carrier::ground_below;
 use crate::flame_worm::enemy_step;
+use crate::grass::plant;
 use crate::hanging::{chance, is_frozen};
 use crate::hell_air::burn_wreck;
 use crate::level::{BiomeTheme, Doodad};
@@ -58,7 +59,7 @@ const RANDOM_BEHIND: usize = 3;
 const TREE: u16 = 14;
 /// `DoodadType.HorizontalCheckPoint`.
 pub const TOWER: u16 = 33;
-/// `DoodadType.TreeBushesForeground`: the grass of the City, and its pools; the pile of
+/// `DoodadType.TreeBushForeground`: the long grass; the pools of the City; the pile of
 /// skulls of Hell.
 pub const GRASS: u16 = 53;
 /// `DoodadType.Fence`.
@@ -82,6 +83,8 @@ const BACK_WALL: f32 = 17.0;
 /// Of the trees, and of the seagulls in them.
 pub const TREE_DEPTH: f32 = 45.0;
 const GULL_DEPTH: f32 = 42.5;
+/// Between two decorations of the same depth.
+const LIFT: f32 = 5e-5;
 /// A block that falls apart whatever its health is.
 const FORCED: i32 = 999;
 
@@ -170,6 +173,7 @@ pub fn prefabs(dtype: u16, grid: &TerrainGrid) -> Option<(&'static [DecorDef], u
         STONE_WINDOW => STONE_WINDOWS,
         FACTORY_WINDOW => FACTORY_WINDOWS,
         GRASS if is_city => CITY_GRASS,
+        GRASS if !is_hell => LONG_GRASS,
         ALIEN_GROUND => WEBS,
         76 => VAULT_WINDOWS,
         77 => VENTS,
@@ -195,6 +199,7 @@ pub fn sheets() -> BTreeSet<&'static str> {
         CITY_INDOOR,
         CITY_FENCES,
         CITY_GRASS,
+        LONG_GRASS,
         VAULT_WINDOWS,
         VENTS,
         CITY_WINDOWS,
@@ -218,11 +223,13 @@ pub fn sheets() -> BTreeSet<&'static str> {
         let worn = tough.flat_map(|tough| tough.damaged.into_iter().chain(tough.skeleton));
         let pieces = def.pieces.iter().map(|piece| piece.sheet);
         let layers = def.layers.iter().map(|layer| layer.sheet);
+        let bloody = def.grass.iter().flat_map(|grass| grass.bloody);
         [def.sheet]
             .into_iter()
             .chain(worn)
             .chain(pieces)
             .chain(layers)
+            .chain(bloody)
     });
     let doors = MOOK_DOORS.iter().flat_map(|def| {
         let parts = [&def.front, &def.behind].into_iter().chain(&def.leaf);
@@ -485,7 +492,19 @@ pub fn spawn_decor(
     let found = doodads
         .iter()
         .filter_map(|d| Some(((d.x, d.y), prefab(d, grid)?)));
+    let (grass, found): (Vec<_>, Vec<_>) = found.partition(|(_, def)| def.grass.is_some());
+    for (i, (cell, def)) in grass.into_iter().enumerate() {
+        plant(
+            commands,
+            sprites,
+            grid,
+            cell,
+            def,
+            (found.len() + i) as f32 * LIFT,
+        );
+    }
     let placed: Vec<(Entity, Cell, &'static DecorDef)> = found
+        .into_iter()
         .map(|(cell, def)| (commands.spawn_empty().id(), cell, def))
         .collect();
     // `Map.GetStaticDoodad`.
@@ -494,12 +513,6 @@ pub fn spawn_decor(
         let found = all.find(|(_, at, def)| *at == cell && def.scaffold.is_some());
         found.map(|&(entity, ..)| entity)
     };
-    let grass = placed
-        .iter()
-        .filter(|(.., def)| def.strip == Some(Strip::Edges));
-    let grassy: HashSet<Cell> = grass
-        .filter_map(|&(_, cell, _)| base(grid, cell, 3))
-        .collect();
     let is_solid = |&(col, row): &Cell| grid.is_solid(col, row);
     // `Doodad.flipCount`.
     let mut flips = 0;
@@ -559,17 +572,6 @@ pub fn spawn_decor(
                 (chance(col as f32 + row as f32 * 0.7) * count as f32).floor() * rect.width()
             }
             Some(Strip::Column(count)) => col.rem_euclid(count) as f32 * TILE,
-            Some(Strip::Edges) => {
-                let grows_at = |side: i32| {
-                    let ground = base(grid, cell, 3);
-                    ground.is_some_and(|(col, row)| grassy.contains(&(col + side, row)))
-                };
-                match (grows_at(-1), grows_at(1)) {
-                    (false, _) => -TILE,
-                    (true, false) => TILE,
-                    (true, true) => 0.0,
-                }
-            }
         };
         let shift = |rect: Rect| Rect {
             min: rect.min + Vec2::X * aside,
@@ -605,7 +607,7 @@ pub fn spawn_decor(
             flip_y: def.mirrored[1],
             ..default()
         };
-        let lift = i as f32 * 5e-5;
+        let lift = i as f32 * LIFT;
         let z = layer(def.depth) + lift;
         let image = sprite.image.clone();
         let place = Transform::from_translation((center(cell) + at).extend(z));

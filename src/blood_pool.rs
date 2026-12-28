@@ -43,7 +43,7 @@ pub enum Fluid {
 #[derive(Component)]
 pub struct Blood {
     pub fluid: Fluid,
-    at: Vec2,
+    pub at: Vec2,
     fullness: f32,
     /// `amplitudeTarget`, `amplitude`, and `sinTimer`.
     push: f32,
@@ -158,6 +158,25 @@ impl Blood {
     }
 }
 
+/// `Map.ShakeTrees` and `Map.JiggleDoodads`: how far a blast shakes what grows and
+/// what swims.
+pub fn shake_reach(radius: f32) -> Vec2 {
+    if radius >= 40.0 {
+        Vec2::new(256.0, 64.0)
+    } else {
+        Vec2::new(128.0, 48.0)
+    }
+}
+
+/// `WavyGrassEffector`: the cell over the block that somebody stands on, or has nearly
+/// reached (`IsNearGround`).
+pub fn wades_in(feet: Vec2) -> Option<(i32, i32)> {
+    const NEAR_GROUND: f32 = 4.0;
+    let (col, row) = (cell_of(feet.x), cell_of(feet.y + NEAR_GROUND));
+    let ground = (row as f32 - 0.5) * TILE;
+    (feet.y - ground <= NEAR_GROUND).then_some((col, row))
+}
+
 /// `DoodadBloodPool.Update` and `WavyGrassEffector`.
 #[allow(clippy::too_many_arguments)]
 pub fn ripple_blood(
@@ -173,8 +192,6 @@ pub fn ripple_blood(
 ) {
     /// `amplitudeM`.
     const PUSH: f32 = 0.5;
-    /// `IsNearGround`.
-    const NEAR_GROUND: f32 = 4.0;
 
     let Some(dt) = enemy_step(&fb, &time).filter(|_| !pools.is_empty()) else {
         return;
@@ -186,15 +203,7 @@ pub fn ripple_blood(
     let blasts: Vec<(Vec2, Vec2)> = blasts
         .into_iter()
         .flatten()
-        .map(|blast| {
-            let is_great = blast.radius >= 40.0;
-            let reach = if is_great {
-                [256.0, 64.0]
-            } else {
-                [128.0, 48.0]
-            };
-            (blast.pos, reach.into())
-        })
+        .map(|blast| (blast.pos, shake_reach(blast.radius)))
         .chain(feet.map(|foot| (foot, Vec2::new(10.0, 16.0))))
         .collect();
     let heroes = heroes.iter().map(|(hero, tf)| (hero.vel, tf));
@@ -202,12 +211,7 @@ pub fn ripple_blood(
     let waded: HashSet<(i32, i32)> = heroes
         .chain(mooks)
         .filter(|(vel, _)| vel.abs().max_element() > 1.0)
-        .filter_map(|(_, tf)| {
-            let feet = feet_of(tf, SPRITE_OFFSET_Y);
-            let (col, row) = (cell_of(feet.x), cell_of(feet.y + NEAR_GROUND));
-            let ground = (row as f32 - 0.5) * TILE;
-            (feet.y - ground <= NEAR_GROUND).then_some((col, row))
-        })
+        .filter_map(|(_, tf)| wades_in(feet_of(tf, SPRITE_OFFSET_Y)))
         .collect();
     let levels: HashMap<(i32, i32), f32> = pools
         .iter()

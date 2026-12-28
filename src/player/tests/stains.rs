@@ -62,6 +62,7 @@ fn soak(app: &mut App, cell: (i32, i32), side: Side, fully: bool) {
         side,
         kind,
         fully,
+        drop: None,
     };
     send(app, stain);
 }

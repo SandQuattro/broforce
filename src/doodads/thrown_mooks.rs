@@ -13,7 +13,7 @@ use crate::gore;
 use crate::parallax::TILE;
 use crate::terrain::{TerrainGrid, move_and_collide};
 use crate::undead_bomber::blow_up;
-use crate::vfx::{DustKind, LAND_DUST_MIN_FALL, emit_vfx, puff_dust};
+use crate::vfx::{DustKind, HARD_LANDING, LAND_DUST_MIN_FALL, VfxEvent, emit_vfx, puff_dust};
 
 /// `Mook.FallOnFace`: how long he lies, and then the six steps to his feet.
 const LYING_TIME: f32 = 1.0;
@@ -295,6 +295,13 @@ pub fn update_thrown_mooks(
             let dust = puff_dust(DustKind::Land, feet, vel.x, vel.x.signum(), bloody);
             if -vel.y > LAND_DUST_MIN_FALL {
                 emit_vfx(&mut fb.vfx, dust);
+            }
+            if -vel.y > HARD_LANDING {
+                let landing = VfxEvent::HardLanding {
+                    feet,
+                    is_hero: false,
+                };
+                emit_vfx(&mut fb.vfx, landing);
             }
             if is_undead_bomber && ex.suicide_armed {
                 // `MookSuicideUndead.Land` after the start of his charge.

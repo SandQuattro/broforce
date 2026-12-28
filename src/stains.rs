@@ -54,7 +54,7 @@ pub struct Stain {
     /// `bloodAmount`, and `bloodCounter`: how much of it has come through.
     pub amount: f32,
     pub shown: f32,
-    kind: MookKind,
+    pub kind: MookKind,
     /// The block that it is on.
     raw: u8,
     /// `ParticleSpawner`: the time to the next drip, and `counterInc`.
@@ -227,6 +227,7 @@ pub fn stain_blocks(
                 side,
                 kind,
                 fully,
+                ..
             } => wet.push((cell, side, kind, fully)),
             // `TestVanDammeAnim.SprayBlood`.
             VfxEvent::Gibs { kind, feet, .. } => {
@@ -424,6 +425,7 @@ pub fn trail_blood(
                 side: Side::Top,
                 kind: extra.kind,
                 fully: false,
+                drop: None,
             };
             emit_vfx(&mut vfx, stain);
         }

@@ -14,7 +14,7 @@ use crate::terrain::{
     standing_on_one_way_platform, standing_on_solid,
 };
 use crate::vfx::{
-    DustKind, LAND_DUST_MIN_FALL, VfxEvent, dash_dust, emit_vfx, foot_dust, puff_dust,
+    DustKind, HARD_LANDING, LAND_DUST_MIN_FALL, VfxEvent, dash_dust, emit_vfx, foot_dust, puff_dust,
 };
 use crate::ziplines;
 
@@ -1330,6 +1330,13 @@ pub fn update_player(
                     &mut fb.vfx,
                     puff_dust(DustKind::Land, new_pos, player.vel.x, player.facing, false),
                 );
+            }
+            if fall_speed > HARD_LANDING {
+                let landing = VfxEvent::HardLanding {
+                    feet: new_pos,
+                    is_hero: true,
+                };
+                emit_vfx(&mut fb.vfx, landing);
             }
             if input.move_x != 0.0 {
                 emit_vfx(&mut fb.vfx, foot_dust(new_pos + Vec2::Y, Vec2::Y, false));
