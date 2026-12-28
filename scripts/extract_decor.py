@@ -42,6 +42,16 @@ LISTS = {
         "`DoodadType.ScaffoldingBackground`.",
     ),
     "pureEvilDecor": ("EVIL", ALL, "`DoodadType.PureEvilDecor`."),
+    "backgroundwindowsStone": ("STONE_WINDOWS", ALL, "`DoodadType.BackgroundWindowStone`."),
+}
+# Those that Hell has of its own. Its bushes are those of the jungle.
+HELL_LISTS = {
+    "fenceDoodads": ("HELL_FENCES", ALL, "`DoodadType.Fence` of Hell."),
+    "backgroundwindowsStone": (
+        "HELL_WINDOWS",
+        ALL,
+        "`DoodadType.BackgroundWindowStone` of Hell.",
+    ),
 }
 # Those that the City has of its own.
 CITY_LISTS = {
@@ -93,9 +103,9 @@ LEAFY = (13, 14)
 PLATFORM = 15
 FRAGILE = 16
 
-# What is no part of a doodad: its falling pieces, the lights of the night, the bubbles, and
-# what `GibHolder.Awake` hides.
-ALONE = ("damageMooks", "flickerRate", "animatedRestFrame", "rotateFrames")
+# What is no part of a doodad: its falling pieces, the lights of the night, the bubbles, what
+# `GibHolder.Awake` hides, and the waterfalls of blood.
+ALONE = ("damageMooks", "flickerRate", "animatedRestFrame", "rotateFrames", "splashFrameRate")
 
 # The values of a `DecorDef` that most of them share.
 PLAIN = {
@@ -305,7 +315,10 @@ def slime(root, shrapnels: dict) -> str:
 
 
 def car(root, doodad, tree) -> str:
-    """A `DoodadDestroyable` that falls and explodes."""
+    """A `DoodadDestroyable` that falls. All but the wreck of the helicopter explode."""
+    is_fragile = tree["willExplode"]
+    if any(tree[key] != is_fragile for key in ("changeSpriteToShowDamage", "takeDamageOnFall")):
+        raise RuntimeError(f"{name(root)}: damage of another kind")
     fields = ("collidersPristine", "collidersDamaged", "collidersDestroyed")
     groups = [R.resolve(doodad, tree[field]) for field in fields]
     every = list(ledges(root))
@@ -315,7 +328,7 @@ def car(root, doodad, tree) -> str:
         raise RuntimeError(f"{name(root)}: its colliders change")
     looks = [f"&[{', '.join(dict.fromkeys(look))}]" for look in looks]
     return (
-        f"CarDef {{ health: {tree['health']}, "
+        f"CarDef {{ health: {tree['health']}, is_fragile: {flag(is_fragile)}, "
         f"half: [{tree['width'] / 2:.1f}, {tree['height'] / 2:.1f}], "
         f"ledges: [{', '.join(looks)}] }}"
     )
@@ -361,7 +374,8 @@ def decor(
                 f"delay: {tree['damageDelay']:.2f}, damaged: {maybe(looks[0])}, "
                 f"skeleton: {maybe(looks[1])}, is_leafy: {flag(tree['doodadType'] in LEAFY)} }}"
             )
-        if tree.get("willExplode") and tree["crushUnitsAndTerrain"]:
+        # `RAYS` of `src/cars.rs`.
+        if tree.get("crushUnitsAndTerrain") and tree["widthInBlocks"] == 4:
             wheels = car(root, doodad, tree)
         if "collumnSize" in tree:
             scaffold = (
@@ -697,6 +711,70 @@ def rubble(drawn: list, theme, bits: str) -> dict[str, list[str]]:
     return {bits: rows}
 
 
+def skull_pile(hell) -> tuple[list[str], list]:
+    """`Skull Pile` with its four heaps, and the kinds of its skulls."""
+    root = root_of(hell, hell.read_typetree()["treeBushesForeground"][3])
+    heaps, kinds, looks = [], [], []
+    for go, x, y, z in below(root, 0.0, 0.0, DOODAD_DEPTH):
+        _, sprite = script(go, "pixelDimensions")
+        if not sprite:
+            continue
+        depth = z + sprite["offset"]["z"]
+        if script(go, "skullShrapnel")[0]:
+            heaps.append((f"Piece {{ {piece(go, x, y)} }}", depth, []))
+            continue
+        look = [sprite[key][axis] for key in ("lowerLeftPixel", "pixelDimensions") for axis in "xy"]
+        if look not in looks:
+            looks.append(look)
+            kinds.append(go)
+        scale = part(go, "Transform")[1]["m_LocalScale"]["x"]
+        heaps[-1][2].append(
+            f"HeapSkull {{ cell: Piece {{ {piece(go, x, y)} }}, "
+            f"is_mirrored: {flag(scale < 0)}, bit: {looks.index(look)} }}"
+        )
+        sheet_name, above = sheet_of(go), depth
+    rows = [
+        f"Heap {{ cell: {cell}, depth: {depth:.1f}, skulls: &[{', '.join(skulls)}] }}"
+        for cell, depth, skulls in heaps
+    ]
+    consts = [
+        "",
+        "/// `Skull Pile` of Hell: a heap for each of its cells.",
+        f"pub const SKULL_PILE: &str = {text(sheet_name)};",
+        f"pub const SKULL_HEAPS: &[Heap] = &[{', '.join(rows)}];",
+        f"pub const HEAP_SKULL_DEPTH: f32 = {above:.1f};",
+    ]
+    return consts, kinds
+
+
+def helicopter_wreck(shared) -> list[str]:
+    root = root_of(shared, shared.read_typetree()["tutorialObjects"][15])
+    smoke = []
+    for go, x, y, _ in walk(root):
+        _, fire = script(go, "hellSmoke")
+        if fire and fire["hellSmoke"]:
+            at = f"[{x + fire['xOffset']:.2f}, {y + fire['yOffset']:.2f}]"
+            smoke.append(f"({at}, {fire['frequency']:.3f}, {fire['fireZ']:.1f})")
+    # Without the comment with its name.
+    wreck = decor(root, {}).split("\n", 1)[1]
+    return [
+        "",
+        "/// `Crashed Helicopter Doodad` of `DoodadType.TutorialObject`.",
+        f"pub const HELICOPTER_WRECK: DecorDef = {wreck};",
+        "/// Its smoke, the time between two puffs, and their depth.",
+        f"pub const WRECK_SMOKE: &[([f32; 2], f32, f32)] = &[{', '.join(smoke)}];",
+    ]
+
+
+def tree_gulls(theme) -> tuple[str, object]:
+    """The seagulls in every tree of a theme, and one of them."""
+    trees = []
+    for ptr in theme.read_typetree()["trees"]:
+        birds = [p[:3] for p in walk(R.resolve(theme, ptr)) if name(p[0]) == "Seagull"]
+        trees.append(f"&[{', '.join(perch(*bird) for bird in birds)}],")
+    return f"&[{' '.join(trees)}]", birds[0][0]
+
+
 def small_bones(drawn: list) -> list[str]:
     """The larger bits of `CreateBoneParticles`: they live for 3 to 4.5 seconds."""
     holder, emitters = find_script("particlesBoneSmall")
@@ -734,7 +812,13 @@ def main() -> None:
     consts += listed(city, CITY_LISTS, shrapnels)
     consts += sewage(city)
     consts += bloody_wire(city)
-    consts += listed(find_script("cityBackgroundProps")[0], SHARED_LISTS, shrapnels)
+    shared = find_script("cityBackgroundProps")[0]
+    consts += listed(shared, SHARED_LISTS, shrapnels)
+    hell = find_themeholder(THEMEHOLDERS["hell"])
+    consts += listed(hell, HELL_LISTS, shrapnels)
+    pile, pile_skulls = skull_pile(hell)
+    consts += pile
+    consts += helicopter_wreck(shared)
 
     consts += poles(shrapnels)
 
@@ -771,25 +855,29 @@ def main() -> None:
     cells = {path_id: cut_out(go) for path_id, go in parts.items()}
     found = {bits: [cells[go.path_id] for go in found] for bits, found in shrapnels.items()}
     found |= rubble(drawn, theme, "Rubble")
-    found |= rubble(drawn, find_themeholder(THEMEHOLDERS["hell"]), "HellRubble")
+    found |= rubble(drawn, hell, "HellRubble")
     found["Shards"] = shards(drawn)
     found["Wire"] = wire(drawn)
     late |= of_hell()
     found |= {bits: [cut_out(go) for go in gibs] for bits, gibs in late.items()}
     found["SmallBone"] = small_bones(drawn)
+    found["HeapSkull"] = [cut_out(go) for go in pile_skulls]
     strip = Image.new("RGBA", (8 * len(drawn), max(cut.height for cut in drawn)))
     for i, cut in enumerate(drawn):
         strip.paste(cut, (8 * i, 0))
     arms = [f"Self::{bits} => &[{', '.join(rows)}]," for bits, rows in found.items()]
 
-    trees = []
-    for ptr in lists["trees"]:
-        birds = [p[:3] for p in walk(R.resolve(theme, ptr)) if name(p[0]) == "Seagull"]
-        trees.append(f"&[{', '.join(perch(*bird) for bird in birds)}],")
     consts += [
         "",
         "/// The seagulls of every tree of the jungle.",
-        f"pub const TREE_GULLS: &[&[Perch]] = &[{' '.join(trees)}];",
+        f"pub const TREE_GULLS: &[&[Perch]] = {tree_gulls(theme)[0]};",
+    ]
+    hell_gulls, gull = tree_gulls(hell)
+    consts += [
+        "",
+        "/// The seagulls of every tree of Hell.",
+        f"pub const HELL_TREE_GULLS: &[&[Perch]] = {hell_gulls};",
+        f"pub const HELL_GULL: &str = {text(sheet_of(gull))};",
     ]
     consts += towers()
     consts += mook_doors()
@@ -929,6 +1017,8 @@ def main() -> None:
         "/// and the wreck.",
         "pub struct CarDef {",
         "pub health: i32,",
+        "/// Blows change its look, a hard fall wrecks it, and then it explodes.",
+        "pub is_fragile: bool,",
         "/// Half of its size for the shots.",
         "pub half: [f32; 2],",
         "/// The ledges of every look.",
@@ -970,6 +1060,20 @@ def main() -> None:
         "pub leaf: Option<DecorDef>,",
         "/// The sheets of the front and of the room when it is ruined.",
         "pub ruins: [&'static str; 2],",
+        "}",
+        "",
+        "/// `DoodadSkullPile`: a heap of bones with skulls on it.",
+        "pub struct Heap {",
+        "pub cell: Piece,",
+        "pub depth: f32,",
+        "pub skulls: &'static [HeapSkull],",
+        "}",
+        "",
+        "pub struct HeapSkull {",
+        "pub cell: Piece,",
+        "pub is_mirrored: bool,",
+        "/// Which of `Bits::HeapSkull` it is when it flies.",
+        "pub bit: usize,",
         "}",
         "",
         "/// What flies away from a broken piece.",

@@ -5,10 +5,12 @@ use std::f32::consts::PI;
 
 use bevy::prelude::*;
 
+use crate::assets::decor_prefabs::{HELICOPTER_WRECK, WRECK_SMOKE};
 use crate::audio::{Sfx, emit_sfx};
 use crate::blood_pool::{Fluid, fill_pit};
 use crate::blows::{Blows, Shell};
 use crate::cross::raise_cross;
+use crate::decor::layer;
 use crate::doodads::{
     DoodadSprites, EnemyBullet, EnemyClock, FirePatch, Mook, Z_DOODAD, feet_of, frame_rect,
 };
@@ -31,24 +33,39 @@ const Z_SPARK: f32 = -99.9;
 const Z_EMBER: f32 = -76.9;
 /// As many motes have a depth of their own.
 const LAYERS: u32 = 4000;
+const SMOKE_STEP: f32 = 1e-3;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Fire {
     /// `EmberSpawner` with `xRange` and `frequency`.
     Embers { half: f32, pause: f32 },
-    /// `FireSpawner.hellSmoke`.
-    Smoke,
-    /// `FireSpawner.fire`, with or without `sparks`.
-    Flame { sparks: bool },
+    /// `FireSpawner.hellSmoke` with `frequency`, `smokeWobbleRate` and
+    /// `smokeWobbleXI`.
+    Smoke {
+        pause: f32,
+        wobble: [f32; 2],
+        z: f32,
+    },
+    /// `FireSpawner.fire` with `range` and `frequency`, with or without `sparks`.
+    Flame { half: f32, pause: f32, sparks: bool },
+}
+
+/// Of the torches.
+fn torch_fire(sparks: bool) -> Fire {
+    Fire::Flame {
+        half: 1.0,
+        pause: 0.1,
+        sparks,
+    }
 }
 
 impl Fire {
     /// The time between two particles.
     fn pause(self) -> f32 {
         match self {
-            Self::Embers { pause, .. } => pause,
-            Self::Smoke => 0.025,
-            Self::Flame { .. } => 0.1,
+            Self::Embers { pause, .. } | Self::Smoke { pause, .. } | Self::Flame { pause, .. } => {
+                pause
+            }
         }
     }
 
@@ -56,7 +73,7 @@ impl Fire {
     fn margin(self) -> Vec2 {
         match self {
             Self::Embers { half, .. } => Vec2::new(half + 48.0, 60.0),
-            Self::Smoke => Vec2::new(250.0, 200.0),
+            Self::Smoke { .. } => Vec2::new(250.0, 200.0),
             Self::Flame { .. } => Vec2::new(24.0, 36.0),
         }
     }
@@ -182,9 +199,14 @@ pub fn place_decoration(
         5 => embers(16.0, 0.3),
         6 => {
             let cell = (cell_of(pos.x), cell_of(pos.y));
+            let smoke = Fire::Smoke {
+                pause: 0.025,
+                wobble: [2.3, 3.5],
+                z: Z_SMOKE,
+            };
             Emitter {
                 block: grid.is_solid(cell.0, cell.1).then_some(cell),
-                ..Emitter::new(Fire::Smoke, Vec2::splat(4.0))
+                ..Emitter::new(smoke, Vec2::splat(4.0))
             }
         }
         _ if theme == BiomeTheme::Hell => {
@@ -214,7 +236,6 @@ fn place_torch(
     };
     // Of its own for every torch in the level.
     let z = Z_DOODAD - 0.5 + pos.x.rem_euclid(4096.0) * 1e-5;
-    let flame = Fire::Flame { sparks: true };
     match variation {
         14 => {
             let col = cell_of(pos.x);
@@ -228,7 +249,7 @@ fn place_torch(
                 },
                 sprite,
                 Transform::from_xyz(pos.x, pos.y + y, z),
-                Emitter::new(flame, Vec2::new(0.55, 15.7 - y)),
+                Emitter::new(torch_fire(true), Vec2::new(0.55, 15.7 - y)),
             ));
         }
         18 => {
@@ -242,7 +263,7 @@ fn place_torch(
             commands
                 .spawn((
                     lantern,
-                    Emitter::new(flame, Vec2::new(0.0, -3.27)),
+                    Emitter::new(torch_fire(true), Vec2::new(0.0, -3.27)),
                     Transform::from_translation(pos.extend(z)),
                     Visibility::default(),
                 ))
@@ -258,6 +279,32 @@ fn place_torch(
     }
 }
 
+/// The three `Smoke` of `Crashed Helicopter Doodad` and its own flame, which is in
+/// the middle of the `picture`. They fall with the wreck.
+pub fn burn_wreck(commands: &mut Commands, wreck: Entity, picture: Vec2) {
+    let flame = Fire::Flame {
+        half: 20.0,
+        pause: 0.04,
+        sparks: true,
+    };
+    let mut wreck = commands.entity(wreck);
+    wreck.insert(Emitter::new(flame, Vec2::ZERO));
+    for &(at, pause, depth) in WRECK_SMOKE {
+        let is_behind = depth > HELICOPTER_WRECK.depth;
+        let smoke = Fire::Smoke {
+            pause,
+            wobble: [1.0, 5.0],
+            z: if is_behind {
+                layer(depth) - LAYERS as f32 * SMOKE_STEP
+            } else {
+                Z_SMOKE
+            },
+        };
+        let emitter = Emitter::new(smoke, Vec2::from(at) - picture);
+        wreck.with_child((emitter, Transform::default()));
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn run_emitters(
     mut commands: Commands,
@@ -267,7 +314,8 @@ pub fn run_emitters(
     sprites: Option<Res<DoodadSprites>>,
     cameras: Query<&Transform, With<ParallaxCamera>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
-    mut emitters: Query<(Entity, &mut Emitter, &Transform)>,
+    mut emitters: Query<(Entity, &mut Emitter, &Transform, Option<&ChildOf>)>,
+    carriers: Query<&Transform>,
     mut rng: Local<u32>,
     mut layer: Local<u32>,
 ) {
@@ -279,12 +327,14 @@ pub fn run_emitters(
     }
     let dt = clock.step(&time);
     let mut roll = || next_unit(&mut rng);
-    for (entity, mut emitter, tf) in &mut emitters {
+    for (entity, mut emitter, tf, carrier) in &mut emitters {
         if emitter.block.is_some_and(|(x, y)| !grid.is_solid(x, y)) {
             commands.entity(entity).try_despawn();
             continue;
         }
-        let at = tf.translation.truncate() + emitter.at;
+        let carrier = carrier.and_then(|carrier| carriers.get(carrier.parent()).ok());
+        let carrier = carrier.map_or(Vec3::ZERO, |tf| tf.translation);
+        let at = (carrier + tf.translation).truncate() + emitter.at;
         let away = (at - camera.translation.truncate()).abs();
         if !away.cmple(view_half(camera) + emitter.fire.margin()).all() {
             continue;
@@ -315,10 +365,10 @@ pub fn run_emitters(
                         lands: false,
                     },
                 ),
-                Fire::Smoke => {
-                    // `smokeWobbleRate`, `smokeWobbleXI` and `baseLifetime`.
-                    let rate = 2.3 * (0.85 + 0.3 * chance(at.x + at.y));
-                    let side = 15.0 + 3.5 * (emitter.time * rate).sin();
+                Fire::Smoke { wobble, z, .. } => {
+                    // `smokeXI`, `smokeYI` and `baseLifetime`.
+                    let rate = wobble[0] * (0.85 + 0.3 * chance(at.x + at.y));
+                    let side = 15.0 + wobble[1] * (emitter.time * rate).sin();
                     let puff = Sprite {
                         image: sprites.hell_smoke.clone(),
                         rect: Some(frame_rect(0, 0, 16.0)),
@@ -334,16 +384,16 @@ pub fn run_emitters(
                         life: (0.35 + 0.2 * roll()) * (14.0 + 3.0 * roll()),
                         lands: false,
                     };
-                    (puff, at + aside * 6.0, Z_SMOKE, mote)
+                    (puff, at + aside * 6.0, z, mote)
                 }
-                Fire::Flame { sparks } => {
-                    let pos = at + aside;
+                Fire::Flame { half, sparks, .. } => {
+                    let pos = at + aside * half;
                     emit_vfx(&mut vfx, VfxEvent::BackFlame { pos });
                     if !sparks {
                         continue;
                     }
                     let mote = Mote {
-                        vel: push,
+                        vel: push * half,
                         lift: -250.0,
                         drag: 1.0,
                         jitter: 1200.0,
@@ -353,10 +403,11 @@ pub fn run_emitters(
                     };
                     let red = (0.4 + 0.3 * roll()) * roll();
                     let size = 1.0 + 0.5 * roll();
-                    (spark(red, size), at + push, Z_SPARK, mote)
+                    (spark(red, size), at + push * half, Z_SPARK, mote)
                 }
             };
-            let step = if z == Z_SMOKE { 1e-3 } else { 1e-4 };
+            let is_smoke = matches!(emitter.fire, Fire::Smoke { .. });
+            let step = if is_smoke { SMOKE_STEP } else { 1e-4 };
             let z = z + *layer as f32 * step;
             *layer = (*layer + 1) % LAYERS;
             commands.spawn((mote, sprite, Transform::from_translation(at.extend(z))));
@@ -436,7 +487,7 @@ pub fn break_torches(
             }
         } else if torch.floor.is_some_and(|(x, y)| !grid.is_solid(x, y)) {
             torch.fall = Some(0.0);
-            emitter.fire = Fire::Flame { sparks: false };
+            emitter.fire = torch_fire(false);
             emitter.at = Vec2::new(0.0, 9.0 - half);
             foot += sink;
         }

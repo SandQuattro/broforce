@@ -152,6 +152,8 @@ pub struct Body {
 /// and the wreck.
 pub struct CarDef {
     pub health: i32,
+    /// Blows change its look, a hard fall wrecks it, and then it explodes.
+    pub is_fragile: bool,
     /// Half of its size for the shots.
     pub half: [f32; 2],
     /// The ledges of every look.
@@ -195,6 +197,20 @@ pub struct MookDoorDef {
     pub ruins: [&'static str; 2],
 }
 
+/// `DoodadSkullPile`: a heap of bones with skulls on it.
+pub struct Heap {
+    pub cell: Piece,
+    pub depth: f32,
+    pub skulls: &'static [HeapSkull],
+}
+
+pub struct HeapSkull {
+    pub cell: Piece,
+    pub is_mirrored: bool,
+    /// Which of `Bits::HeapSkull` it is when it flies.
+    pub bit: usize,
+}
+
 /// What flies away from a broken piece.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Bits {
@@ -221,6 +237,7 @@ pub enum Bits {
     Skull,
     Metal,
     SmallBone,
+    HeapSkull,
 }
 
 /// `Shrapnel`: a cell of `decor/bits.rgba`.
@@ -767,6 +784,99 @@ impl Bits {
                 gravity: 600.0,
                 spin: 0.0,
             }],
+            Self::HeapSkull => &[
+                Bit {
+                    rect: [544.0, 0.0, 3.0, 4.0],
+                    half: 1.5,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [552.0, 0.0, 5.0, 5.0],
+                    half: 1.5,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [560.0, 0.0, 3.0, 4.0],
+                    half: 1.5,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [568.0, 0.0, 3.0, 4.0],
+                    half: 1.5,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [576.0, 0.0, 4.0, 5.0],
+                    half: 1.5,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [584.0, 0.0, 4.0, 5.0],
+                    half: 1.5,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [592.0, 0.0, 4.0, 5.0],
+                    half: 1.5,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [600.0, 0.0, 2.0, 4.0],
+                    half: 1.5,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [608.0, 0.0, 1.0, 1.0],
+                    half: 1.5,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [616.0, 0.0, 4.0, 4.0],
+                    half: 1.5,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [624.0, 0.0, 3.0, 5.0],
+                    half: 1.5,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [632.0, 0.0, 2.0, 5.0],
+                    half: 1.5,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [640.0, 0.0, 1.0, 1.0],
+                    half: 1.5,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 1.0,
+                },
+            ],
         }
     }
 }
@@ -2200,6 +2310,466 @@ pub const EVIL: &[DecorDef] = &[
     },
 ];
 
+/// `DoodadType.BackgroundWindowStone`.
+pub const STONE_WINDOWS: &[DecorDef] = &[
+    // 2by2Window 0
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [96.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2Window 1
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2Window 2
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [32.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 3by4Window 1
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [0.0, 48.0, 48.0, 64.0],
+            at: [16.00, 24.00],
+        },
+        depth: 23.5,
+        hides: [3, 4],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by3Window
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [64.0, 0.0, 32.0, 48.0],
+            at: [8.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [2, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 3by1Pipe
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [0.0, 128.0, 48.0, 16.0],
+            at: [16.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [3, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 5by1Pipe
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [0.0, 144.0, 80.0, 16.0],
+            at: [32.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [5, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 7by1Pipe
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [0.0, 160.0, 112.0, 16.0],
+            at: [48.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [7, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2Solid 1
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [96.0, 96.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2Solid 2
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [128.0, 96.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2SolidRocketHoles 1
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [96.0, 128.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2SolidRocketHoles 2
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [128.0, 128.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2SolidRocketHoles 3
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [160.0, 128.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2BrokenHole 1
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [96.0, 48.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2BrokenHole 2
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [128.0, 48.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by3BrokenHole
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [336.0, 0.0, 32.0, 48.0],
+            at: [8.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [2, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 3by2BrokenHole
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [368.0, 0.0, 48.0, 32.0],
+            at: [16.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [3, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2BrokenConcaveBottomLeft
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [192.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2BrokenConcaveBottomRight
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [160.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2BrokenConcaveTopLeft
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [192.0, 80.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2BrokenConcaveTopRight
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [160.0, 80.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2BrokenConvexBottomLeft
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [256.0, 80.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2BrokenConvexBottomRight
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [224.0, 80.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2BrokenConvexTopLeft
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [256.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2BrokenConvexTopRight
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [224.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2BrokenVertical
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [160.0, 48.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by1BrokenVertical 1
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [128.0, 32.0, 32.0, 16.0],
+            at: [8.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [2, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by1BrokenVertical 2
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [160.0, 32.0, 32.0, 16.0],
+            at: [8.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [2, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 4by1BrokenVertical 1
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [192.0, 48.0, 64.0, 16.0],
+            at: [24.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [4, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 4by1BrokenVertical 2
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [192.0, 64.0, 64.0, 16.0],
+            at: [24.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [4, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 1by2BrokenHorizontal 1
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [272.0, 48.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [1, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 1by2BrokenHorizontal 2
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [288.0, 48.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [1, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 1by4BrokenHorizontal 1
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [304.0, 16.0, 16.0, 64.0],
+            at: [0.00, 24.00],
+        },
+        depth: 23.5,
+        hides: [1, 4],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 1by4BrokenHorizontal 2
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [320.0, 16.0, 16.0, 64.0],
+            at: [0.00, 24.00],
+        },
+        depth: 23.5,
+        hides: [1, 4],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 1by2BrokenPillar 1
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [432.0, 0.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [1, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 1by2BrokenPillar 2
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [432.0, 32.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [1, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 1by2BrokenPillar 3
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [448.0, 0.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [1, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 1by2BrokenPillar 4
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [448.0, 32.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [1, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+];
+
 /// `DoodadType.OutdoorDoodad` of the City.
 pub const CITY_OUTDOOR: &[DecorDef] = &[
     // Fence Background
@@ -2366,6 +2936,7 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
         depth: 15.0,
         car: Some(CarDef {
             health: 12,
+            is_fragile: true,
             half: [21.0, 10.0],
             ledges: [
                 &[[-15.0, 19.0, 13.0], [18.0, 30.0, 5.0], [-31.0, -15.0, 5.0]],
@@ -2470,6 +3041,7 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
         depth: 15.0,
         car: Some(CarDef {
             health: 12,
+            is_fragile: true,
             half: [21.0, 10.0],
             ledges: [
                 &[[-15.0, 19.0, 13.0], [18.0, 30.0, 5.0], [-31.0, -15.0, 5.0]],
@@ -2535,6 +3107,7 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
         depth: 15.0,
         car: Some(CarDef {
             health: 12,
+            is_fragile: true,
             half: [21.0, 10.0],
             ledges: [
                 &[[-30.1, 25.9, 24.1], [-37.9, -19.5, 8.6]],
@@ -5415,6 +5988,7 @@ pub const REFUGEE_PROPS: &[DecorDef] = &[
         depth: 5.3,
         car: Some(CarDef {
             health: 12,
+            is_fragile: true,
             half: [21.0, 10.0],
             ledges: [
                 &[[-10.0, 15.9, 19.0], [6.2, 28.0, 8.0], [-30.0, -7.5, 10.1]],
@@ -5434,6 +6008,7 @@ pub const REFUGEE_PROPS: &[DecorDef] = &[
         depth: 5.3,
         car: Some(CarDef {
             health: 12,
+            is_fragile: true,
             half: [21.0, 10.0],
             ledges: [
                 &[[-31.0, 22.4, 23.9], [6.2, 30.9, 10.0]],
@@ -5453,6 +6028,7 @@ pub const REFUGEE_PROPS: &[DecorDef] = &[
         depth: 5.3,
         car: Some(CarDef {
             health: 12,
+            is_fragile: true,
             half: [21.0, 10.0],
             ledges: [
                 &[[-21.0, 6.9, 15.9], [6.2, 25.0, 5.0], [-28.0, -7.5, 5.0]],
@@ -5472,6 +6048,7 @@ pub const REFUGEE_PROPS: &[DecorDef] = &[
         depth: 5.3,
         car: Some(CarDef {
             health: 12,
+            is_fragile: true,
             half: [21.0, 10.0],
             ledges: [
                 &[[-22.0, 7.0, 7.0], [-7.0, 8.9, 15.0], [-26.9, -14.0, 16.9]],
@@ -5780,6 +6357,1287 @@ pub const VENTS: &[DecorDef] = &[
     },
 ];
 
+/// `DoodadType.Fence` of Hell.
+pub const HELL_FENCES: &[DecorDef] = &[
+    // Hell Doodad Fence 1
+    DecorDef {
+        sheet: "decor/hell_roof_fence_elements.rgba",
+        cell: Piece {
+            rect: [0.0, 104.0, 17.0, 24.0],
+            at: [0.50, 0.00],
+        },
+        depth: 21.0,
+        toughness: Some(Toughness {
+            health: 3,
+            half: [8.0, 8.0],
+            delay: 0.33,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        pieces: &[DecorPiece {
+            sheet: "decor/hell_roof_fence_elements.rgba",
+            cell: Piece {
+                rect: [80.0, 0.0, 17.0, 24.0],
+                at: [0.50, 10.00],
+            },
+            from: [0.00, -10.00],
+            turns: 0,
+            mirrored: false,
+            size: 3.0,
+            delay: 0.0,
+            stuns: false,
+            bits: Bits::Wood,
+        }],
+        ..PLAIN
+    },
+    // Hell Picket Fence
+    DecorDef {
+        sheet: "decor/hell_picket_fence.rgba",
+        cell: Piece {
+            rect: [0.0, 32.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: -9.0,
+        toughness: Some(Toughness {
+            health: 3,
+            half: [8.0, 8.0],
+            delay: 0.33,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        pieces: &[DecorPiece {
+            sheet: "decor/hell_picket_fence.rgba",
+            cell: Piece {
+                rect: [0.0, 32.0, 16.0, 32.0],
+                at: [0.00, 12.00],
+            },
+            from: [0.00, -4.00],
+            turns: 0,
+            mirrored: false,
+            size: 3.0,
+            delay: 0.0,
+            stuns: false,
+            bits: Bits::Wood,
+        }],
+        ..PLAIN
+    },
+];
+
+/// `DoodadType.BackgroundWindowStone` of Hell.
+pub const HELL_WINDOWS: &[DecorDef] = &[
+    // Window2by2-1
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Window2by2-2
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [32.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Window2by2_Blood
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [64.0, 0.0, 32.0, 48.0],
+            at: [8.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [2, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Window3by2-1
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [0.0, 112.0, 48.0, 32.0],
+            at: [16.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [3, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Window3by2-2
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [48.0, 112.0, 48.0, 32.0],
+            at: [16.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [3, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Window3by4-1
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [0.0, 48.0, 48.0, 64.0],
+            at: [16.00, 24.00],
+        },
+        depth: 23.5,
+        hides: [3, 4],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Window3by4-2
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [48.0, 48.0, 48.0, 64.0],
+            at: [16.00, 24.00],
+        },
+        depth: 23.5,
+        hides: [3, 4],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Window4by2-1
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [96.0, 208.0, 64.0, 32.0],
+            at: [24.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [4, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // WallSymbol2by2-1
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [96.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // WallSymbol2by2-2
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [128.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // WallSymbol2by2-3
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [160.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // WallSymbol2by3
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [192.0, 0.0, 32.0, 48.0],
+            at: [8.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [2, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by2-1
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [96.0, 48.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by2-2
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [128.0, 48.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by2-3
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [160.0, 48.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by1-1
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [160.0, 32.0, 32.0, 16.0],
+            at: [8.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [2, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken4by1-1
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [192.0, 48.0, 64.0, 16.0],
+            at: [24.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [4, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken4by1-2
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [192.0, 64.0, 64.0, 16.0],
+            at: [24.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [4, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Archway4by3-1
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [96.0, 160.0, 64.0, 48.0],
+            at: [24.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [4, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Archway4by3-2
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [160.0, 160.0, 64.0, 48.0],
+            at: [24.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [4, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Archway4by5
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [96.0, 80.0, 64.0, 80.0],
+            at: [24.00, 32.00],
+        },
+        depth: 23.5,
+        hides: [4, 5],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Archway6by5
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [160.0, 80.0, 96.0, 80.0],
+            at: [40.00, 32.00],
+        },
+        depth: 23.5,
+        hides: [6, 5],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Archway5by3-1
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [256.0, 160.0, 80.0, 48.0],
+            at: [32.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [5, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Archway5by3-2
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [336.0, 160.0, 80.0, 48.0],
+            at: [32.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [5, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Archway5by5
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [256.0, 80.0, 80.0, 80.0],
+            at: [32.00, 32.00],
+        },
+        depth: 23.5,
+        hides: [5, 5],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Window3by4-3
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [336.0, 48.0, 48.0, 64.0],
+            at: [16.00, 24.00],
+        },
+        depth: 23.5,
+        hides: [3, 4],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Window3by4-4
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [384.0, 48.0, 48.0, 64.0],
+            at: [16.00, 24.00],
+        },
+        depth: 23.5,
+        hides: [3, 4],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Window3by4-5
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [432.0, 48.0, 48.0, 64.0],
+            at: [16.00, 24.00],
+        },
+        depth: 23.5,
+        hides: [3, 4],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by2CornerBot-1
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [224.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by2CornerBot-2
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [256.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken1by2-1
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [272.0, 48.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [1, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken1by2-2
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [288.0, 48.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [1, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken1by4-1
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [304.0, 16.0, 16.0, 64.0],
+            at: [0.00, 24.00],
+        },
+        depth: 23.5,
+        hides: [1, 4],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken1by4-2
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [320.0, 16.0, 16.0, 64.0],
+            at: [0.00, 24.00],
+        },
+        depth: 23.5,
+        hides: [1, 4],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by3
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [336.0, 0.0, 32.0, 48.0],
+            at: [8.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [2, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken3by2
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [368.0, 0.0, 48.0, 32.0],
+            at: [16.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [3, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by2CornerBot-3
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [416.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by2CornerBot-4
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [448.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by2CornerTop-1
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [416.0, 160.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by2CornerTop-2
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [448.0, 160.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by3CornerTop-1
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [416.0, 112.0, 32.0, 48.0],
+            at: [8.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [2, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by3CornerTop-2
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [448.0, 112.0, 32.0, 48.0],
+            at: [8.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [2, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken4by1Bot-1
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [416.0, 192.0, 64.0, 16.0],
+            at: [24.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [4, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Window4by2-2
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [160.0, 208.0, 64.0, 32.0],
+            at: [24.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [4, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // WallSymbol2by4
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [480.0, 160.0, 32.0, 64.0],
+            at: [8.00, 24.00],
+        },
+        depth: 23.5,
+        hides: [2, 4],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // WallGate2by2-1
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [448.0, 224.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // WallGate2by2-2
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [480.0, 224.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // WallBoxes2by2-1
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [384.0, 224.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // WallBoxes2by2-2
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [416.0, 224.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Window2by3
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [64.0, 0.0, 32.0, 48.0],
+            at: [8.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [2, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Rails2by2-End_Down
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [224.0, 224.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Rails2by2-Vertical
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [224.0, 192.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Rails2by2-End_Up
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [224.0, 160.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Rails2by2-End_Left
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [256.0, 224.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Rails2by2-End_Horizontal
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [288.0, 224.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Rails2by2-End_Right
+    DecorDef {
+        sheet: "decor/cathedral_windows.rgba",
+        cell: Piece {
+            rect: [320.0, 224.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+];
+
+/// `Skull Pile` of Hell: a heap for each of its cells.
+pub const SKULL_PILE: &str = "decor/skull_piles.rgba";
+pub const SKULL_HEAPS: &[Heap] = &[
+    Heap {
+        cell: Piece {
+            rect: [32.0, 9.0, 16.0, 7.0],
+            at: [32.00, -5.50],
+        },
+        depth: -24.0,
+        skulls: &[
+            HeapSkull {
+                cell: Piece {
+                    rect: [58.0, 7.0, 3.0, 4.0],
+                    at: [28.00, -2.00],
+                },
+                is_mirrored: false,
+                bit: 0,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [62.0, 7.0, 5.0, 5.0],
+                    at: [25.50, -0.50],
+                },
+                is_mirrored: false,
+                bit: 1,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [54.0, 7.0, 3.0, 4.0],
+                    at: [28.00, -2.50],
+                },
+                is_mirrored: false,
+                bit: 2,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [50.0, 7.0, 3.0, 4.0],
+                    at: [33.50, -4.00],
+                },
+                is_mirrored: false,
+                bit: 3,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [72.0, 7.0, 4.0, 5.0],
+                    at: [29.00, 1.50],
+                },
+                is_mirrored: false,
+                bit: 4,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [63.0, 1.0, 4.0, 5.0],
+                    at: [27.00, 2.50],
+                },
+                is_mirrored: false,
+                bit: 5,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [53.0, 1.0, 4.0, 5.0],
+                    at: [26.00, -3.50],
+                },
+                is_mirrored: false,
+                bit: 6,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [58.0, 7.0, 3.0, 4.0],
+                    at: [29.50, -3.00],
+                },
+                is_mirrored: false,
+                bit: 0,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [72.0, 2.0, 2.0, 4.0],
+                    at: [33.00, -2.00],
+                },
+                is_mirrored: false,
+                bit: 7,
+            },
+        ],
+    },
+    Heap {
+        cell: Piece {
+            rect: [16.0, 9.0, 16.0, 7.0],
+            at: [0.00, -5.50],
+        },
+        depth: -24.0,
+        skulls: &[
+            HeapSkull {
+                cell: Piece {
+                    rect: [66.0, 3.0, 1.0, 1.0],
+                    at: [-7.50, -1.50],
+                },
+                is_mirrored: false,
+                bit: 8,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [66.0, 3.0, 1.0, 1.0],
+                    at: [4.50, 2.50],
+                },
+                is_mirrored: false,
+                bit: 8,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [50.0, 7.0, 3.0, 4.0],
+                    at: [-2.50, -1.00],
+                },
+                is_mirrored: false,
+                bit: 3,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [58.0, 7.0, 3.0, 4.0],
+                    at: [1.00, 0.50],
+                },
+                is_mirrored: false,
+                bit: 0,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [58.0, 2.0, 4.0, 4.0],
+                    at: [1.00, -2.00],
+                },
+                is_mirrored: false,
+                bit: 9,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [63.0, 1.0, 4.0, 5.0],
+                    at: [-6.00, 1.50],
+                },
+                is_mirrored: false,
+                bit: 5,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [54.0, 7.0, 3.0, 4.0],
+                    at: [-2.50, -5.00],
+                },
+                is_mirrored: false,
+                bit: 2,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [54.0, 7.0, 3.0, 4.0],
+                    at: [-6.00, -6.50],
+                },
+                is_mirrored: false,
+                bit: 2,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [68.0, 7.0, 3.0, 5.0],
+                    at: [4.50, -0.50],
+                },
+                is_mirrored: false,
+                bit: 10,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [50.0, 1.0, 2.0, 5.0],
+                    at: [-4.00, 3.50],
+                },
+                is_mirrored: false,
+                bit: 11,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [50.0, 1.0, 2.0, 5.0],
+                    at: [-2.00, 3.50],
+                },
+                is_mirrored: false,
+                bit: 11,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [72.0, 2.0, 2.0, 4.0],
+                    at: [-6.00, -2.00],
+                },
+                is_mirrored: false,
+                bit: 7,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [58.0, 2.0, 4.0, 4.0],
+                    at: [5.00, -4.00],
+                },
+                is_mirrored: false,
+                bit: 9,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [53.0, 1.0, 4.0, 5.0],
+                    at: [-6.00, -1.50],
+                },
+                is_mirrored: true,
+                bit: 6,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [58.0, 7.0, 3.0, 4.0],
+                    at: [-2.50, -1.00],
+                },
+                is_mirrored: false,
+                bit: 0,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [66.0, 3.0, 1.0, 1.0],
+                    at: [-4.50, 0.50],
+                },
+                is_mirrored: false,
+                bit: 8,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [68.0, 7.0, 3.0, 5.0],
+                    at: [6.50, -3.50],
+                },
+                is_mirrored: false,
+                bit: 10,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [54.0, 7.0, 3.0, 4.0],
+                    at: [6.50, 0.00],
+                },
+                is_mirrored: false,
+                bit: 2,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [68.0, 7.0, 3.0, 5.0],
+                    at: [1.26, 3.50],
+                },
+                is_mirrored: false,
+                bit: 10,
+            },
+        ],
+    },
+    Heap {
+        cell: Piece {
+            rect: [0.0, 9.0, 16.0, 7.0],
+            at: [-16.00, -5.50],
+        },
+        depth: -24.0,
+        skulls: &[
+            HeapSkull {
+                cell: Piece {
+                    rect: [50.0, 7.0, 3.0, 4.0],
+                    at: [-20.50, -6.00],
+                },
+                is_mirrored: false,
+                bit: 3,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [58.0, 7.0, 3.0, 4.0],
+                    at: [-9.50, -4.00],
+                },
+                is_mirrored: false,
+                bit: 0,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [62.0, 7.0, 5.0, 5.0],
+                    at: [-15.50, -4.50],
+                },
+                is_mirrored: false,
+                bit: 1,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [58.0, 2.0, 4.0, 4.0],
+                    at: [-13.00, -1.00],
+                },
+                is_mirrored: false,
+                bit: 9,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [72.0, 2.0, 2.0, 4.0],
+                    at: [-9.00, 0.00],
+                },
+                is_mirrored: false,
+                bit: 7,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [66.0, 3.0, 1.0, 1.0],
+                    at: [-11.50, -0.50],
+                },
+                is_mirrored: false,
+                bit: 8,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [66.0, 3.0, 1.0, 1.0],
+                    at: [-10.50, -1.50],
+                },
+                is_mirrored: false,
+                bit: 8,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [66.0, 1.0, 1.0, 1.0],
+                    at: [-18.50, -5.50],
+                },
+                is_mirrored: false,
+                bit: 12,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [72.0, 2.0, 2.0, 4.0],
+                    at: [-10.00, -1.00],
+                },
+                is_mirrored: false,
+                bit: 7,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [53.0, 1.0, 4.0, 5.0],
+                    at: [-16.00, 0.50],
+                },
+                is_mirrored: false,
+                bit: 6,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [50.0, 1.0, 2.0, 5.0],
+                    at: [-19.00, -2.50],
+                },
+                is_mirrored: false,
+                bit: 11,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [58.0, 7.0, 3.0, 4.0],
+                    at: [-11.00, 1.50],
+                },
+                is_mirrored: false,
+                bit: 0,
+            },
+        ],
+    },
+    Heap {
+        cell: Piece {
+            rect: [16.0, 9.0, 16.0, 7.0],
+            at: [16.00, -5.50],
+        },
+        depth: -24.0,
+        skulls: &[
+            HeapSkull {
+                cell: Piece {
+                    rect: [66.0, 3.0, 1.0, 1.0],
+                    at: [9.00, -1.50],
+                },
+                is_mirrored: false,
+                bit: 8,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [66.0, 3.0, 1.0, 1.0],
+                    at: [20.50, 2.50],
+                },
+                is_mirrored: false,
+                bit: 8,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [58.0, 7.0, 3.0, 4.0],
+                    at: [17.00, 0.50],
+                },
+                is_mirrored: false,
+                bit: 0,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [54.0, 7.0, 3.0, 4.0],
+                    at: [10.00, -6.50],
+                },
+                is_mirrored: false,
+                bit: 2,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [50.0, 1.0, 2.0, 5.0],
+                    at: [12.00, 3.50],
+                },
+                is_mirrored: false,
+                bit: 11,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [72.0, 2.0, 2.0, 4.0],
+                    at: [10.00, -2.00],
+                },
+                is_mirrored: false,
+                bit: 7,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [58.0, 2.0, 4.0, 4.0],
+                    at: [21.00, -4.00],
+                },
+                is_mirrored: false,
+                bit: 9,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [53.0, 1.0, 4.0, 5.0],
+                    at: [10.00, -1.50],
+                },
+                is_mirrored: true,
+                bit: 6,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [58.0, 7.0, 3.0, 4.0],
+                    at: [13.50, -1.00],
+                },
+                is_mirrored: false,
+                bit: 0,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [66.0, 3.0, 1.0, 1.0],
+                    at: [11.50, 0.50],
+                },
+                is_mirrored: false,
+                bit: 8,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [50.0, 7.0, 3.0, 4.0],
+                    at: [22.50, -1.00],
+                },
+                is_mirrored: false,
+                bit: 3,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [68.0, 7.0, 3.0, 5.0],
+                    at: [22.50, -3.50],
+                },
+                is_mirrored: false,
+                bit: 10,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [68.0, 7.0, 3.0, 5.0],
+                    at: [17.50, 3.50],
+                },
+                is_mirrored: false,
+                bit: 10,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [68.0, 7.0, 3.0, 5.0],
+                    at: [20.50, -0.50],
+                },
+                is_mirrored: false,
+                bit: 10,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [50.0, 1.0, 2.0, 5.0],
+                    at: [14.00, 3.50],
+                },
+                is_mirrored: false,
+                bit: 11,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [63.0, 1.0, 4.0, 5.0],
+                    at: [10.00, 1.50],
+                },
+                is_mirrored: false,
+                bit: 5,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [58.0, 2.0, 4.0, 4.0],
+                    at: [17.00, -2.00],
+                },
+                is_mirrored: false,
+                bit: 9,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [50.0, 7.0, 3.0, 4.0],
+                    at: [13.50, -1.00],
+                },
+                is_mirrored: false,
+                bit: 3,
+            },
+            HeapSkull {
+                cell: Piece {
+                    rect: [54.0, 7.0, 3.0, 4.0],
+                    at: [13.50, -5.00],
+                },
+                is_mirrored: false,
+                bit: 2,
+            },
+        ],
+    },
+];
+pub const HEAP_SKULL_DEPTH: f32 = -25.0;
+
+/// `Crashed Helicopter Doodad` of `DoodadType.TutorialObject`.
+pub const HELICOPTER_WRECK: DecorDef = DecorDef {
+    sheet: "decor/helicopter_spin.rgba",
+    cell: Piece {
+        rect: [1340.0, 0.0, 96.0, 64.0],
+        at: [0.00, 20.00],
+    },
+    depth: 13.0,
+    car: Some(CarDef {
+        health: 30000,
+        is_fragile: false,
+        half: [21.0, 10.0],
+        ledges: [&[], &[], &[]],
+    }),
+    ..PLAIN
+};
+/// Its smoke, the time between two puffs, and their depth.
+pub const WRECK_SMOKE: &[([f32; 2], f32, f32)] = &[
+    ([-64.50, -58.10], 0.033, 15.0),
+    ([16.30, 13.30], 0.033, 15.0),
+    ([37.30, -5.70], 0.025, 11.0),
+];
+
 /// `DoodadType.Pole` of the jungle and of the city.
 pub const POLES: &[DecorDef] = &[
     // Vietnam Doodad Pole
@@ -5967,6 +7825,192 @@ pub const TREE_GULLS: &[&[Perch]] = &[
         },
     ],
 ];
+
+/// The seagulls of every tree of Hell.
+pub const HELL_TREE_GULLS: &[&[Perch]] = &[
+    &[
+        Perch {
+            at: [13.70, 43.57],
+            lift: 8.0,
+            chance: 0.33,
+        },
+        Perch {
+            at: [-21.10, 32.77],
+            lift: 8.0,
+            chance: 0.33,
+        },
+        Perch {
+            at: [28.30, 41.17],
+            lift: 8.0,
+            chance: 0.33,
+        },
+    ],
+    &[
+        Perch {
+            at: [22.20, 41.96],
+            lift: 8.0,
+            chance: 0.33,
+        },
+        Perch {
+            at: [-7.30, 50.76],
+            lift: 8.0,
+            chance: 0.33,
+        },
+    ],
+    &[
+        Perch {
+            at: [29.90, 41.26],
+            lift: 8.0,
+            chance: 0.33,
+        },
+        Perch {
+            at: [-16.50, 40.96],
+            lift: 8.0,
+            chance: 0.33,
+        },
+    ],
+    &[
+        Perch {
+            at: [16.90, 50.60],
+            lift: 8.0,
+            chance: 0.20,
+        },
+        Perch {
+            at: [-1.90, 43.10],
+            lift: 8.0,
+            chance: 0.15,
+        },
+        Perch {
+            at: [-11.70, 40.40],
+            lift: 8.0,
+            chance: 0.15,
+        },
+    ],
+    &[
+        Perch {
+            at: [10.90, 64.10],
+            lift: 8.0,
+            chance: 0.33,
+        },
+        Perch {
+            at: [-21.30, 74.60],
+            lift: 8.0,
+            chance: 0.33,
+        },
+        Perch {
+            at: [-16.79, 66.17],
+            lift: 8.0,
+            chance: 0.33,
+        },
+    ],
+    &[
+        Perch {
+            at: [17.90, 61.77],
+            lift: 8.0,
+            chance: 0.33,
+        },
+        Perch {
+            at: [27.00, 76.07],
+            lift: 8.0,
+            chance: 0.33,
+        },
+        Perch {
+            at: [10.80, 40.97],
+            lift: 8.0,
+            chance: 0.33,
+        },
+    ],
+    &[
+        Perch {
+            at: [-0.90, 56.47],
+            lift: 8.0,
+            chance: 0.33,
+        },
+        Perch {
+            at: [8.10, 76.97],
+            lift: 8.0,
+            chance: 0.33,
+        },
+    ],
+    &[
+        Perch {
+            at: [-1.00, 31.90],
+            lift: 8.0,
+            chance: 0.33,
+        },
+        Perch {
+            at: [-9.10, 78.90],
+            lift: 8.0,
+            chance: 0.33,
+        },
+    ],
+    &[
+        Perch {
+            at: [21.10, 49.06],
+            lift: 8.0,
+            chance: 0.33,
+        },
+        Perch {
+            at: [3.40, 49.26],
+            lift: 8.0,
+            chance: 0.33,
+        },
+    ],
+    &[
+        Perch {
+            at: [8.90, 48.86],
+            lift: 8.0,
+            chance: 0.33,
+        },
+        Perch {
+            at: [-15.80, 49.06],
+            lift: 8.0,
+            chance: 0.33,
+        },
+    ],
+    &[
+        Perch {
+            at: [-8.10, 44.06],
+            lift: 8.0,
+            chance: 0.33,
+        },
+        Perch {
+            at: [-19.30, 44.26],
+            lift: 8.0,
+            chance: 0.33,
+        },
+    ],
+    &[
+        Perch {
+            at: [24.40, 47.86],
+            lift: 8.0,
+            chance: 0.33,
+        },
+        Perch {
+            at: [6.70, 48.06],
+            lift: 8.0,
+            chance: 0.33,
+        },
+    ],
+    &[
+        Perch {
+            at: [-7.90, 61.77],
+            lift: 8.0,
+            chance: 0.33,
+        },
+        Perch {
+            at: [4.80, 41.07],
+            lift: 8.0,
+            chance: 0.33,
+        },
+        Perch {
+            at: [-13.00, 75.57],
+            lift: 8.0,
+            chance: 0.33,
+        },
+    ],
+];
+pub const HELL_GULL: &str = "decor/seagull_hell.rgba";
 
 /// `SuperCheckpoint` of the jungle, the city, and the burning jungle.
 pub const TOWERS: [&[DecorDef]; 3] = [
