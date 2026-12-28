@@ -7,6 +7,7 @@ mod alien_ai;
 mod alien_earth;
 mod alien_flesh;
 mod ambience;
+mod ambush;
 mod ammo_box;
 mod assets;
 mod audio;
@@ -118,6 +119,7 @@ use alarms::{Alert, heed_alerts, run_alarms, touch_alarms};
 use alien_ai::run_climbers;
 use alien_flesh::{push_off_flesh, regrow_flesh, show_growth, wobble_flesh};
 use ambience::{flap_flags, play_ambience};
+use ambush::run_nests;
 use ammo_box::run_ammo_boxes;
 use assets::bro_defs;
 use assets::{HudSprites, L1Background, L1TerrainSprites, PlayerSprites, local_assets_dir};
@@ -384,7 +386,14 @@ fn main() {
                         (
                             lead_dogs,
                             update_mooks,
-                            (run_scouts, run_climbers, run_errands, heed_alerts).chain(),
+                            (
+                                run_nests,
+                                run_scouts,
+                                run_climbers,
+                                run_errands,
+                                heed_alerts,
+                            )
+                                .chain(),
                             feed_dogs,
                             update_hell_dog_eggs,
                             grow_dogs,

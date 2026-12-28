@@ -44,7 +44,7 @@ Parsed directly from the original binary `Campaign` and `MapData` files, with **
 | 13 | **City Assault** | `12` / `level_city1` | **City** skyline parallax, `CityBrick`/`CityRoad`/`MetalBridge`/`MetalLadder`, ziplines, a lift, cars, barbed wire, windows to break & pipelines that burn down in a chain, villagers to arm & captives to free, an execution & a bombing of two houses as scripted scenes |
 | 14 | **Burning Jungle** | `13` / `level_burning1` | **BurningJungle** fiery sky & charred palms, shimmering heat & embers, bombardment triggers |
 | 15 | **Gates of Hell** | `14` / `level_hell1` | **Hell** volcanic sky & a ride into the level on a **Zipline** of guts, ruins with cathedral windows, hills of crumbling skulls, statues, small cages with prisoners, stone ladders, torches, smoke & shimmering heat, pools of blood, captives on crosses with seagulls on top, skinless mooks, undead, hell dogs, bombers, a warlock & boomers |
-| 16 | **Alien Hive** | `15` / `level_alien1` | **Forest + Alien Hive**: `AlienEarth` that bleeds green slime, 40 eggs that open next to the hero, Xenomorphs, Facehuggers, Melters that roll at him & Brute |
+| 16 | **Alien Hive** | `15` / `level_alien1` | **Forest + Alien Hive**: `AlienEarth` that bleeds green slime, 40 eggs that open next to the hero, Xenomorphs, Facehuggers, Melters that roll at him & Brute, hidden nests and ambushes |
 | 17 | **Hell Portal** | `16` / `level_hell_portal` | **Hell Portal** intro (`HeroLevelEnterPortal`), demonic ruins, pools of blood, lost souls, soul catchers & a brute with walls of flame, skull turrets that rise out of the ground, a bone worm mini-boss, cages & Satan finale |
 | 18 | **Sandworm Boss** | `17` / `level_sandworm` | Segmented terrain-carving **Alien Sandworm** boss fight (`180 HP`) & alarm tower |
 | 19 | **Mech & Mammoth** | `18` / `level_mammoth` | Pilotable jetpack **MookMechs**, alarm towers & **Mammoth Tank** boss (`220 HP`) |
@@ -103,7 +103,7 @@ make extract-all     # dump the full Texture2D/AudioClip/TextAsset catalog into 
 make decompile       # decompile Assembly-CSharp.dll into assets/local/decompiled/ (ilspycmd)
 make verify-level    # byte-for-byte check of Level1a against the original TextAsset
 make compare         # pixel-compare our Level1a start frame against the live original via MCP
-make check           # cargo fmt --check + clippy -D warnings + 1946 unit/e2e tests
+make check           # cargo fmt --check + clippy -D warnings + 1959 unit/e2e tests
 make build           # release build
 make run             # build release and launch ./target/release/broforce-rs
 ```
@@ -125,7 +125,7 @@ Beyond Broforce parity, the repository doubles as a battle-tested 2D action-plat
 - **Deterministic tile physics (`src/terrain.rs`, `src/player/movement.rs`):** Custom swept AABB collision without heavy physics-engine jitter — no tunneling through thin floors, one-way platforms, ladders, wall-drag/wall-climb, coyote time, jump buffering, and variable hold-to-jump arcs.
 - **Full environmental destructibility & juice (`src/doodads/`, `src/vfx.rs`):** 256-mask broken-backwall autotiling, bullet tunnel carving, domino bridge collapses, delayed overhead ceiling crumbles, crushing falling crates and slabs, spreading `FirePatch` flames, blast-swaying foliage, gore ballistics, hitstop, trauma screen shake, and a fullscreen WGSL shockwave distortion shader (`assets/shaders/distortion.wgsl`).
 - **Modular hero & mission architecture (`src/player/bros/`, `src/level.rs`, `src/triggers.rs`):** Levels, scripted triggers, camera, parallax, cutscenes, HUD, and audio are decoupled from any single map, while deep hero mechanics (pendulum whip, camera-guided rockets, sticky Mook dynamite, Matrix bullet-return orbs, 4-way air-dash) live in clean per-bro modules.
-- **Fast automated verification:** 1946 headless unit and e2e tests run in seconds alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
+- **Fast automated verification:** 1959 headless unit and e2e tests run in seconds alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
 
 ## Architecture
 

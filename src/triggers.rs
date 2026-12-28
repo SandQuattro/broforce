@@ -9,6 +9,7 @@ use std::collections::VecDeque;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
+use crate::ambush::Ambush;
 use crate::assets::L1TerrainSprites;
 use crate::audio::{Sfx, emit_sfx};
 use crate::bombardment::Bombardment;
@@ -264,6 +265,7 @@ pub struct TriggerRuntime {
     pub boss_view: Option<Vec2>,
     walk: Option<Walk>,
     bombardments: Vec<Bombardment>,
+    ambushes: Vec<Ambush>,
 }
 
 impl Default for TriggerRuntime {
@@ -280,6 +282,7 @@ impl Default for TriggerRuntime {
             boss_view: None,
             walk: None,
             bombardments: Vec::new(),
+            ambushes: Vec::new(),
         }
     }
 }
@@ -580,6 +583,7 @@ pub fn update_triggers(
                     rt.bombardments.push(Bombardment::new(target, bomb));
                 }
             }
+            TriggerActionDef::Ambush(ambush) => rt.ambushes.push(ambush),
             TriggerActionDef::CameraMove {
                 hold,
                 letterbox,
@@ -724,11 +728,19 @@ pub fn update_triggers(
             repeated.bomb.send(&mut commands, sprites, target);
         }
     }
+    for ambush in &mut rt.ambushes {
+        if ambush.is_due(dt)
+            && let (Some(sprites), Some(cam)) = (world.doodad_sprites.as_deref(), cam)
+        {
+            ambush.send(&mut commands, sprites, &world.grid, cam);
+        }
+    }
+    rt.ambushes.retain(|ambush| ambush.count > 0);
     rt.view.advance(dt);
 }
 
 /// `Map.GetBlocksX` and `GetBlocksY`: the lower left corner of a cell.
-fn corner((col, row): (i32, i32)) -> Vec2 {
+pub(crate) fn corner((col, row): (i32, i32)) -> Vec2 {
     Vec2::new(col as f32, row as f32) * TILE - TILE * 0.5
 }
 

@@ -10,6 +10,7 @@ use std::path::Path;
 
 use bevy::prelude::{Resource, Vec2};
 
+use crate::ambush::Ambush;
 use crate::bombardment::Bomb;
 use crate::parallax::{TILE, VIEW_HALF_WIDTH};
 use crate::scenes::{Call, Order};
@@ -300,6 +301,7 @@ pub enum TriggerActionDef {
         /// A truck comes instead of them.
         truck: bool,
     },
+    Ambush(Ambush),
     Bombardment {
         delay: f32,
         col: i32,
@@ -404,6 +406,7 @@ impl TriggerActionDef {
             | Self::Lives { delay, .. }
             | Self::Orders { delay, .. }
             | Self::Call { delay, .. } => delay,
+            Self::Ambush(_) => 0.0,
         }
     }
 }
@@ -891,6 +894,7 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
         }
     }
 
+    triggers.extend(doodads.iter().filter_map(Ambush::trigger));
     Ok(LevelData {
         width,
         height,
