@@ -16,8 +16,9 @@ use crate::player::{
 use crate::terrain::{TerrainGrid, sweep_hit_solid_cell};
 use crate::vfx::{VfxEvent, emit_vfx};
 
-pub(super) const ENEMY_BULLET_SPEED: f32 = 170.0;
-pub(super) const ENEMY_BULLET_LIFE: f32 = 1.1;
+/// `Mook.UseFire` and `MookBigGuy.UseFire`, and the `life` of `Bullet Mook`.
+pub(super) const ENEMY_BULLET_SPEED: f32 = 400.0;
+pub(super) const ENEMY_BULLET_LIFE: f32 = 0.45;
 
 #[derive(Component)]
 pub struct EnemyBullet {
@@ -151,12 +152,14 @@ pub fn update_enemy_bullets(
             let feet = feet_of(&player_tf, SPRITE_OFFSET_Y);
             let center = feet + Vec2::new(0.0, 9.5);
             let half = Vec2::new(7.5, 11.5);
+            // `Map.HitUnits` leaves out the invulnerable: shots fly through them.
+            let is_safe = life.as_deref().is_some_and(|l| l.invuln > 0.0);
             // The mook on his back takes the bullets from behind.
             let first = samples.iter().find_map(|&sp| {
                 let shields = rider
                     .as_ref()
                     .is_some_and(|(_, center)| rect_contains(*center, half, sp));
-                (shields || rect_contains(center, half, sp)).then_some(shields)
+                (shields || !is_safe && rect_contains(center, half, sp)).then_some(shields)
             });
             if first == Some(true)
                 && let Some((back, _)) = &mut rider
@@ -165,11 +168,9 @@ pub fn update_enemy_bullets(
                 hit = true;
             } else if first.is_some() {
                 if let Some(mut life) = life {
-                    if !life.dead && life.invuln <= 0.0 {
-                        life.dead = true;
-                        life.timer = 1.8; // HeroController.broRespawnDelay
-                        life.hit_applied = false;
-                    }
+                    life.dead = true;
+                    life.timer = 1.8; // HeroController.broRespawnDelay
+                    life.hit_applied = false;
                 } else {
                     reset_to_spawn(&mut player, &mut player_tf);
                 }

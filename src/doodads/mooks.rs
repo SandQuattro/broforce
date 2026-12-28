@@ -1528,10 +1528,9 @@ pub fn update_mooks(
                     mook.gun_frame = 3;
                     let muzzle = pos + Vec2::new(mook.facing * 17.0, 9.0);
                     let spread_y = ((mook.frame as f32 * 37.0 + pos.x * 0.7).sin() * 22.5) + 7.5;
-                    let speed = if hard { 460.0 } else { 400.0 };
                     commands.spawn((
                         EnemyBullet {
-                            vel: Vec2::new(mook.facing * speed, spread_y),
+                            vel: Vec2::new(mook.facing * ENEMY_BULLET_SPEED, spread_y),
                             life: ENEMY_BULLET_LIFE,
                         },
                         Sprite {
@@ -1611,14 +1610,9 @@ pub fn update_mooks(
                     mook.fire_timer = if hard { 0.63 } else { 0.9 };
                     mook.gun_frame = 3;
                     let muzzle = pos + Vec2::new(mook.facing * 10.0, 10.0);
-                    let bullet_speed = if hard {
-                        ENEMY_BULLET_SPEED * 1.25
-                    } else {
-                        ENEMY_BULLET_SPEED
-                    };
                     commands.spawn((
                         EnemyBullet {
-                            vel: Vec2::new(mook.facing * bullet_speed, 0.0),
+                            vel: Vec2::new(mook.facing * ENEMY_BULLET_SPEED, 0.0),
                             life: ENEMY_BULLET_LIFE,
                         },
                         Sprite {

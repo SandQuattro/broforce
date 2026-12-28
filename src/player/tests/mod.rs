@@ -404,6 +404,7 @@ fn in_place_bro_swap_keeps_transform() {
         .spawn((
             Sprite::default(),
             Transform::from_xyz(123.0, 45.0, 0.0),
+            PlayerLife::default(),
             Player {
                 spawn: Vec2::new(48.0, 8.0),
                 vel: Vec2::new(30.0, -10.0),
@@ -440,6 +441,9 @@ fn in_place_bro_swap_keeps_transform() {
     assert_eq!(player.vel, Vec2::ZERO);
     assert_eq!(player.action, Action::Idle);
     assert_eq!(player.special_ammo, def1.special_ammo);
+    // `TestVanDammeAnim.Start` of the new bro.
+    let life = app.world().entity(p).get::<PlayerLife>().unwrap();
+    assert_eq!(life.invuln, 2.0);
 }
 
 #[test]

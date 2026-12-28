@@ -18,6 +18,7 @@ use crate::doodads::mooks::{Mook, MookExtra, MookGun, update_mooks};
 use crate::doodads::{DoodadSprites, Z_ENEMY, feet_of};
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{PlayerLife, SPRITE_OFFSET_Y};
+use crate::save::{GameMode, GameSettings};
 use crate::terrain::TerrainGrid;
 use crate::vfx::{DustKind, VfxEvent};
 
@@ -698,6 +699,30 @@ fn skinless_and_shield_mooks_never_shoot() {
         }
         assert_eq!((bullets > 0, flashes > 0), (shoots, shoots), "{kind:?}");
         assert_eq!(bubbles, 1, "{kind:?} notices the hero once");
+    }
+}
+
+/// `Mook.UseFire`, `MookBigGuy.UseFire`, and the `life` of `Bullet Mook`.
+#[test]
+fn shots_of_the_mooks_are_as_fast_and_as_short_as_in_the_original() {
+    for (kind, mode) in [
+        (MookKind::Regular, GameMode::Normal),
+        (MookKind::Regular, GameMode::Hard),
+        (MookKind::BigGuy, GameMode::Normal),
+        (MookKind::BigGuy, GameMode::Hard),
+    ] {
+        let hero = Some(Vec2::new(420.0, 8.0));
+        let (mut app, _) = enemy_on_floor(kind, 8.0, hero, |mook, _| mook.fire_timer = 0.0);
+        app.insert_resource(GameSettings { mode, ..default() });
+        let mut shots = Vec::new();
+        for _ in 0..90 {
+            step(&mut app);
+            let world = app.world_mut();
+            let mut all = world.query::<&EnemyBullet>();
+            shots.extend((all.iter(world)).map(|shot| (shot.vel.x.abs(), shot.life)));
+        }
+        assert!(!shots.is_empty(), "{kind:?}");
+        assert!(shots.iter().all(|&shot| shot == (400.0, 0.45)), "{kind:?}");
     }
 }
 

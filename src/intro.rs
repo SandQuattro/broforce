@@ -19,6 +19,7 @@ use crate::level::LevelData;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::{
     Action, ActiveBroDef, Player, PlayerBubble, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y,
+    START_SAFE,
 };
 use crate::terrain::{OneWayPlatform, OneWayPlatforms, TerrainGrid};
 use crate::vfx::next_unit;
@@ -263,6 +264,7 @@ pub fn update_intro(
             &mut Player,
             &mut Transform,
             &mut Visibility,
+            Option<&mut PlayerLife>,
         )>,
         Query<&mut PlayerBubble>,
     )>,
@@ -337,11 +339,14 @@ pub fn update_intro(
         let bump = next_unit(&mut time.elapsed().subsec_nanos()) * 70.0;
         {
             let mut player_q = set.p1();
-            let Ok((mut intro, mut player, mut tf, mut vis)) = player_q.single_mut() else {
+            let Ok((mut intro, mut player, mut tf, mut vis, life)) = player_q.single_mut() else {
                 return;
             };
             if intro.pending {
                 intro.pending = false;
+                if let Some(mut life) = life {
+                    life.invuln = START_SAFE;
+                }
                 let custom_spawn = std::env::var("BF_SPAWN_AT").ok().and_then(|s| {
                     let (sx, sy) = s.split_once(',')?;
                     Some((
@@ -502,14 +507,12 @@ pub fn update_heli_and_portal_intro(
         }
     }
 
-    let mut safe = 0.0;
     for (ent, mut portal, tf) in &mut portal_q {
         spawn_fx |= !std::mem::replace(&mut portal.fx_spawned, true);
         if portal.run(t, fx.weather.as_deref_mut(), &mut fx.sfx) {
             let place = tf.translation.truncate();
             let bump = next_unit(&mut time.elapsed().subsec_nanos()) * 70.0;
             release = Some((place, Vec2::new(60.0, 360.0 + bump)));
-            safe = 1.0;
             if fx.bro.as_deref().is_some_and(|bro| bro.0.id == ASH) {
                 throw_ashes_car(&mut commands, fx.sprites.as_deref(), place);
             }
@@ -562,7 +565,7 @@ pub fn update_heli_and_portal_intro(
         {
             intro.pending = false;
             if let Some(mut life) = life {
-                life.invuln = life.invuln.max(safe);
+                life.invuln = START_SAFE;
             }
             let custom_spawn = std::env::var("BF_SPAWN_AT").ok().and_then(|s| {
                 let (sx, sy) = s.split_once(',')?;
@@ -858,8 +861,9 @@ mod tests {
         assert!(should_arrive_by_heli(&grid, dest));
     }
 
-    fn test_hidden_player(spawn: Vec2) -> (Sprite, Transform, Visibility, PlayerIntro, Player) {
+    fn test_hidden_player(spawn: Vec2) -> impl Bundle {
         (
+            PlayerLife::default(),
             Sprite::default(),
             Transform::from_xyz(spawn.x, spawn.y + SPRITE_OFFSET_Y, 0.0),
             Visibility::Hidden,
@@ -932,14 +936,10 @@ mod tests {
         let mut released = false;
         for _ in 0..240 {
             app.update();
-            if !app
-                .world()
-                .entity(player)
-                .get::<PlayerIntro>()
-                .unwrap()
-                .pending
-            {
+            let hero = app.world().entity(player);
+            if !released && !hero.get::<PlayerIntro>().unwrap().pending {
                 released = true;
+                assert_eq!(hero.get::<PlayerLife>().unwrap().invuln, 2.0);
             }
         }
         assert!(released, "helicopter drop-off must release the hero");
@@ -998,6 +998,7 @@ mod tests {
                 assert_eq!(places, 0, "it lets him in once");
                 let hero = app.world().entity(hero);
                 if !hero.get::<PlayerIntro>().unwrap().pending {
+                    assert_eq!(hero.get::<PlayerLife>().unwrap().invuln, 2.0);
                     let place = hero.get::<Transform>().unwrap().translation.truncate();
                     let vel = hero.get::<Player>().unwrap().vel;
                     return (place - Vec2::Y * SPRITE_OFFSET_Y, vel);
@@ -1008,6 +1009,25 @@ mod tests {
         assert_eq!(hero(14, 0.1), (Vec2::new(0.0, 320.0), Vec2::ZERO));
         let (place, vel) = hero(16, 3.0);
         assert_eq!((place, vel.x), (Vec2::new(320.0, 208.0), 60.0));
+    }
+
+    /// `ReleaseBros` lets the new bro begin, and his `Start` makes him invulnerable.
+    #[test]
+    fn nothing_hurts_him_for_two_seconds_after_the_truck_let_him_out() {
+        let mut app = App::new();
+        app.insert_resource(Time::<()>::default());
+        app.add_systems(Update, update_intro);
+        let hero = app.world_mut().spawn(test_hidden_player(Vec2::ZERO)).id();
+        let stop = Vec2::new(80.0, 72.0);
+        let mut commands = app.world_mut().commands();
+        let truck = spawn_hero_truck(&mut commands, Handle::default(), stop);
+        app.world_mut().flush();
+        let mut truck = app.world_mut().get_mut::<HeroTruck>(truck).unwrap();
+        truck.is_driving = false;
+        app.update();
+        let hero = app.world().entity(hero);
+        assert!(!hero.get::<PlayerIntro>().unwrap().pending);
+        assert_eq!(hero.get::<PlayerLife>().unwrap().invuln, 2.0);
     }
 
     #[test]

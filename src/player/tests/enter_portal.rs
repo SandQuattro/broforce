@@ -107,7 +107,7 @@ fn it_throws_the_hero_out_and_is_gone() {
     let world = app.world_mut();
     let mut heroes = world.query_filtered::<(&PlayerLife, &Visibility), With<Player>>();
     let (life, sight) = heroes.single(world).unwrap();
-    assert!((0.9..=1.0).contains(&life.invuln), "{}", life.invuln);
+    assert!((1.9..=2.0).contains(&life.invuln), "{}", life.invuln);
     assert_eq!(*sight, Visibility::Inherited);
     wait(&mut app, 2.0);
     assert_eq!(count::<EnterPortal>(&mut app), 1);

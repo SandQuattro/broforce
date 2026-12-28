@@ -127,6 +127,43 @@ fn flipping(app: &mut App) -> bool {
     matches!(body_cell(app), (11..=22, 6))
 }
 
+/// Whether a bro jumps from the floor who pressed Jump `early` seconds before he was there
+/// and lets it go `held` seconds later.
+fn jumps_at_once(early: f32, held: f32) -> bool {
+    const SPEED: f32 = 400.0;
+    let mut app = standing(0);
+    let mut q = app
+        .world_mut()
+        .query_filtered::<(&mut Transform, &mut Player), Without<GunVisual>>();
+    let (mut tf, mut hero) = q.single_mut(app.world_mut()).unwrap();
+    tf.translation.y = FLOOR + SPEED * (early - 0.5 / 60.0) + SPRITE_OFFSET_Y;
+    hero.vel.y = -SPEED;
+    hero.grounded = false;
+    hero.coyote = 0.0;
+    let mut keys = jump(0.0);
+    for frame in 1..=(early * 60.0).round() as i32 + 2 {
+        step_app(&mut app, keys);
+        keys.jump_just_pressed = false;
+        keys.jump_button_just_pressed = false;
+        keys.jump_held = (frame as f32) < held * 60.0;
+        if player_full(&mut app).0.vel.y > 0.0 {
+            return true;
+        }
+    }
+    assert!(player_full(&mut app).0.grounded);
+    false
+}
+
+/// `pressedJumpInAirSoJumpIfTouchGroundGrace`.
+#[test]
+fn a_jump_pressed_up_to_a_fifth_of_a_second_early_counts() {
+    for early in [0.05, 0.12, 0.15, 0.18] {
+        assert!(jumps_at_once(early, 1.0), "{early}");
+        assert!(!jumps_at_once(early, early - 0.03), "{early}");
+    }
+    assert!(!jumps_at_once(0.24, 1.0));
+}
+
 #[test]
 fn running_kicks_dust_backwards_twice_per_stride_cycle() {
     for dir in [1.0, -1.0] {

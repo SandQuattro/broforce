@@ -58,29 +58,23 @@ fn enemy_bullet_marks_hero_dead_unless_invulnerable() {
     assert!((life.timer - 1.8).abs() < 0.001);
     assert!(app.world().get_entity(bullet).is_err(), "bullet despawns");
 
-    // While invulnerable after respawn the hit is ignored.
+    // While he is invulnerable after his return, shots fly through him.
     {
         let mut life = app.world_mut().entity_mut(player_e);
         let mut life = life.get_mut::<PlayerLife>().unwrap();
         life.dead = false;
         life.invuln = 0.5;
     }
-    app.world_mut().spawn((
-        EnemyBullet {
-            vel: Vec2::ZERO,
-            life: 1.0,
-        },
-        Transform::from_xyz(feet.x, feet.y + 9.5, 0.0),
-        Sprite::default(),
-    ));
+    let shot = EnemyBullet {
+        vel: Vec2::ZERO,
+        life: 1.0,
+    };
+    let place = Transform::from_xyz(feet.x, feet.y + 9.5, 0.0);
+    let shot = app.world_mut().spawn((shot, place, Sprite::default())).id();
     app.update();
-    assert!(
-        !app.world()
-            .entity(player_e)
-            .get::<PlayerLife>()
-            .unwrap()
-            .dead
-    );
+    let life = app.world().entity(player_e).get::<PlayerLife>().unwrap();
+    assert!(!life.dead);
+    assert!(app.world().get_entity(shot).is_ok());
 }
 
 #[test]
@@ -199,7 +193,8 @@ fn hero_death_delays_respawn_decrements_lives_and_swaps_bro() {
     let life = app.world().entity(player).get::<PlayerLife>();
     let life = life.unwrap();
     assert!(!life.dead);
-    assert!(life.invuln > 0.0);
+    // `TestVanDammeAnim.Start`.
+    assert!((1.8..=2.0).contains(&life.invuln), "{}", life.invuln);
     let tf = app.world().entity(player).get::<Transform>().unwrap();
     assert!((tf.translation.x - spawn.x).abs() < 0.01);
     assert!((tf.translation.y - (spawn.y + SPRITE_OFFSET_Y)).abs() < 0.01);
