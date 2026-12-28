@@ -203,7 +203,7 @@ fn they_laugh_at_the_dead_hero() {
     let mut laughs = vec![];
     for i in 0..180 {
         step_app(&mut app, idle());
-        if sounds(&app, Sfx::MookLaugh) > 0 {
+        if sounds(&app, Sfx::MookMocks) > 0 {
             laughs.push(i as f32 / 60.0);
         }
     }

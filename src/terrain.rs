@@ -2303,8 +2303,8 @@ pub struct OneWayPlatform {
     pub min_x: f32,
     pub max_x: f32,
     pub top: f32,
-    /// A slab that nobody falls through when he holds Down, that enemies stand on,
-    /// and that stops a head from below.
+    /// A slab that nobody falls through when he holds Down, or as a bomber who runs
+    /// at the hero, and that stops a head from below.
     pub is_floor: bool,
 }
 
@@ -2380,7 +2380,7 @@ pub fn standing_on_one_way_platform(
     best
 }
 
-/// [`standing_on_solid`] for those who stand on the floors of elevators too.
+/// [`standing_on_solid`] for those who never hold Down: the enemies and the dead.
 pub fn standing_on_floor(
     grid: &TerrainGrid,
     platforms: &[OneWayPlatform],
@@ -2388,10 +2388,10 @@ pub fn standing_on_floor(
     half_width: f32,
 ) -> bool {
     standing_on_solid(grid, pos, half_width)
-        || standing_on_one_way_platform(platforms, pos, half_width, true).is_some()
+        || standing_on_one_way_platform(platforms, pos, half_width, false).is_some()
 }
 
-/// [`move_and_collide`] for those who stand on the floors of elevators too.
+/// [`move_and_collide`] for those who never hold Down: the enemies and the dead.
 pub fn move_on_floors(
     grid: &TerrainGrid,
     platforms: &[OneWayPlatform],
@@ -2400,7 +2400,7 @@ pub fn move_on_floors(
     delta: Vec2,
 ) -> (Vec2, bool, bool) {
     let (mut moved, hit_x, hit_y) = move_and_collide(grid, pos, half, delta);
-    let floor = land_on_one_way_platforms(platforms, pos, moved, half.x, true);
+    let floor = land_on_one_way_platforms(platforms, pos, moved, half.x, false);
     if let Some(top) = floor.filter(|_| delta.y < 0.0) {
         moved.y = top;
         return (moved, hit_x, true);

@@ -12,7 +12,6 @@ use crate::doodads::{
 };
 use crate::flame_worm::enemy_step;
 use crate::hanging::chance;
-use crate::idle::Idle;
 use crate::input::PlayerInput;
 use crate::level::{BiomeTheme, LevelData};
 use crate::parallax::{ParallaxCamera, TILE};
@@ -77,13 +76,12 @@ pub fn heed_alerts(
         &mut Mook,
         &mut MookExtra,
         &Transform,
-        Option<&mut Idle>,
         Option<&mut Scout>,
         Option<&mut Climber>,
     )>,
 ) {
     for alert in alerts.read() {
-        for (mut mook, mut ex, tf, idle, scout, climber) in &mut mooks {
+        for (mut mook, mut ex, tf, scout, climber) in &mut mooks {
             let kind = ex.kind;
             let feet = feet_of(tf, kind.frame_dims().2);
             let is_upset = ex.panic > 0.0 || ex.burning > 0.0 || ex.attracted || ex.lure.is_some();
@@ -111,21 +109,14 @@ pub fn heed_alerts(
                 }
                 continue;
             }
-            if ex.aiming || ex.suicide_armed {
+            if ex.suicide_armed {
                 continue;
             }
-            let side = match alert.hero {
+            mook.facing = match alert.hero {
                 Some(hero) => (hero.x - feet.x).signum(),
                 None if chance(feet.x + time.elapsed_secs()) > 0.5 => 1.0,
                 None => -1.0,
             };
-            if kind.is_bomber() {
-                ex.roused = true;
-            } else if let (true, Some(hero), Some(mut idle)) = (kind.is_dog(), alert.hero, idle) {
-                idle.walk_to(hero.x);
-            } else {
-                mook.facing = side;
-            }
         }
     }
 }

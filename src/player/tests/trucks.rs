@@ -174,9 +174,9 @@ fn a_dead_truck_throws_out_nobody() {
 }
 
 /// `SpawnMooksActionInfo.isAlert`: he charges from a place where he does not
-/// see the hero.
+/// see the hero, after his greeting (0.2 s and `sightDelay` of 0.55 s).
 #[test]
-fn an_alerted_bomber_charges_at_once() {
+fn an_alerted_bomber_charges() {
     for alerted in [true, false] {
         let (mut app, _) = road(100.0, 560.0);
         app.add_systems(Update, update_mooks.before(update_bullets));
@@ -186,9 +186,9 @@ fn an_alerted_bomber_charges_at_once() {
         let kind = MookKind::Suicide;
         let bomber = spawn_mook_entity(&mut world.commands(), &sprites, at, kind, false, alerted);
         world.flush();
-        wait(&mut app, 0.5);
-        let armed = app.world().get::<MookExtra>(bomber).unwrap().suicide_armed;
-        assert_eq!(armed, alerted);
+        wait(&mut app, 1.3);
+        let mind = &app.world().get::<MookExtra>(bomber).unwrap().mind;
+        assert_eq!(mind.has_screamed(), alerted);
         let x = app.world().get::<Transform>(bomber).unwrap().translation.x;
         assert_eq!(x < 370.0, alerted, "{x}");
     }

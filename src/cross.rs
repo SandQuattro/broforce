@@ -11,6 +11,7 @@ use crate::decor::layer;
 use crate::doodads::{DoodadSprites, EnemyBullet, Z_DOODAD};
 use crate::flame_worm::enemy_step;
 use crate::hanging::{cell_of, chance};
+use crate::hearing::Whisper;
 use crate::hero_truck::HeroTruck;
 use crate::parallax::TILE;
 use crate::player::{AcidExplosion, Bullet, Explosion, PlayerFeedback, StrikeBox};
@@ -305,13 +306,22 @@ pub struct Noise {
     pub is_blast: bool,
     /// A shot of an enemy.
     pub is_hostile: bool,
+    /// Not a shot or a blast: the eggs do not hear it.
+    pub is_cry: bool,
 }
 
 /// The shots and the blasts since the last frame.
 #[derive(SystemParam)]
 #[allow(clippy::type_complexity)]
 pub struct Noises<'w, 's> {
-    heard: Local<'s, (MessageCursor<Explosion>, MessageCursor<AcidExplosion>)>,
+    heard: Local<
+        's,
+        (
+            MessageCursor<Explosion>,
+            MessageCursor<AcidExplosion>,
+            MessageCursor<Whisper>,
+        ),
+    >,
     acid: Option<Res<'w, Messages<AcidExplosion>>>,
     shots: Query<
         'w,
@@ -326,7 +336,7 @@ pub struct Noises<'w, 's> {
 }
 
 impl Noises<'_, '_> {
-    pub fn listen(&mut self, booms: Option<&Messages<Explosion>>) -> Vec<Noise> {
+    pub fn listen(&mut self, fb: &PlayerFeedback) -> Vec<Noise> {
         let shots = self.shots.iter();
         let loud = shots.filter(|shot| !shot.2.is_some_and(StrikeBox::is_quiet));
         let shots = loud.map(|(tf, is_enemy, _)| Noise {
@@ -342,12 +352,23 @@ impl Noises<'_, '_> {
             is_blast: true,
             ..default()
         };
-        let (plain, acid) = &mut *self.heard;
-        if let Some(booms) = booms {
+        let (plain, acid, cries) = &mut *self.heard;
+        if let Some(booms) = fb.booms.as_deref() {
             noises.extend(plain.read(booms).map(blast));
         }
         if let Some(booms) = self.acid.as_deref() {
             noises.extend(acid.read(booms).map(|acid| blast(&acid.blast)));
+        }
+        if let Some(whispers) = fb.whispers.as_deref() {
+            noises.extend(cries.read(whispers).filter_map(|whisper| match *whisper {
+                Whisper::Cry { at, range } => Some(Noise {
+                    at,
+                    range,
+                    is_cry: true,
+                    ..default()
+                }),
+                _ => None,
+            }));
         }
         noises
     }
@@ -383,7 +404,7 @@ pub fn fly_gulls(
         range: 60.0,
         ..default()
     });
-    let mut noises = noises.listen(fb.booms.as_deref());
+    let mut noises = noises.listen(&fb);
     noises.extend(falling);
     // `HeroTransport.EnteringLevel`.
     let driving = trucks.iter().filter(|truck| truck.is_driving);

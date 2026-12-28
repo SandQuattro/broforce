@@ -168,6 +168,18 @@ impl Reflexes {
     }
 }
 
+/// `MookSuicide.AnimateSpecial2`: he smokes, and holds the smoke for a second.
+pub fn smoking(time: f32) -> Pose {
+    const FRAME_TIME: f32 = 0.045;
+    let goes_on = (time - 1.0) / FRAME_TIME + 1.0;
+    let frame = (time / FRAME_TIME).min(9.0).max(goes_on);
+    Pose {
+        cell: ((frame as usize).min(16), 7),
+        frame_time: FRAME_TIME,
+        hides_gun: true,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -307,6 +319,24 @@ mod tests {
         assert_eq!(cols[..8], [0, 0, 0, 0, 0, 0, 1, 2]);
         for kind in [MookKind::Grenadier, MookKind::BigGuy] {
             assert_eq!(Reflexes::default().pose(kind, true), None);
+        }
+    }
+
+    /// `AnimateSpecial2`: `special2Frame` 9 lasts a second longer.
+    #[test]
+    fn a_smoker_holds_the_smoke() {
+        for (time, col) in [
+            (0.0, 0),
+            (0.044, 0),
+            (0.046, 1),
+            (0.4, 8),
+            (0.41, 9),
+            (1.4, 9),
+            (1.41, 10),
+            (1.5, 12),
+            (9.0, 16),
+        ] {
+            assert_eq!(smoking(time).cell, (col, 7), "{time}");
         }
     }
 }

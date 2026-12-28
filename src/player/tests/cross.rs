@@ -178,6 +178,19 @@ fn a_shot_scares_the_gulls_away() {
     assert_eq!(all::<Gull>(&mut app), []);
 }
 
+/// `Map.DisturbWildLife` of a scream.
+#[test]
+fn a_scream_scares_the_gulls_away() {
+    let mut app = place(1, 6);
+    wait(&mut app, 2.0);
+    let sit = all::<Gull>(&mut app);
+    let (at, range) = (sit[0] - Vec2::X * 40.0, 70.0);
+    app.world_mut().write_message(Whisper::Cry { at, range });
+    wait(&mut app, 2.0);
+    let fly = all::<Gull>(&mut app);
+    assert!(fly[0].y > sit[0].y + 60.0, "{sit:?} to {fly:?}");
+}
+
 #[test]
 fn gulls_stay_while_it_is_quiet() {
     let mut app = place(1, 6);

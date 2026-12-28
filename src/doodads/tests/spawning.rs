@@ -195,13 +195,14 @@ fn enemies_are_drawn_behind_the_hero() {
 /// `Mook.AddSpeedLeft`: 40 % of the speed under a parachute.
 #[test]
 fn a_parachute_slows_the_enemy_down() {
-    let hero = Some(Vec2::new(420.0, 60.0));
-    let (mut app, enemy) = enemy_on_floor(MookKind::Skinless, 90.0, hero, |_, _| {});
+    let (mut app, enemy) = enemy_on_floor(MookKind::Regular, 90.0, None, |_, ex| {
+        (ex.panic, ex.panic_dir) = (9.0, 1.0);
+    });
     let canopy = app.world_mut().spawn_empty().id();
     app.world_mut()
         .get_mut::<MookExtra>(enemy)
         .unwrap()
         .parachute = Some(canopy);
     let top = top_speed(&mut app, enemy);
-    assert!((top - 56.0).abs() < 0.1, "{top}");
+    assert!((top - 28.0).abs() < 0.1, "{top}");
 }

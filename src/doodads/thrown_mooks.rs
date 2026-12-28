@@ -304,7 +304,7 @@ pub fn update_thrown_mooks(
                 };
                 emit_vfx(&mut fb.vfx, landing);
             }
-            if is_undead_bomber && ex.suicide_armed {
+            if is_undead_bomber && ex.mind.has_screamed() {
                 // `MookSuicideUndead.Land` after the start of his charge.
                 mook.alive = false;
                 commands.entity(entity).try_despawn();

@@ -1,6 +1,8 @@
 //! `PolymorphicAI` of the soldiers: a queue of actions, and a thought as soon as it
 //! is empty. A soldier looks for the hero only when an action tells him to.
 
+mod runners;
+
 use std::collections::VecDeque;
 
 use bevy::prelude::*;
@@ -24,6 +26,8 @@ const SHORTEST_WAIT: f32 = 0.3;
 const LOOKS_ON: f32 = 0.05;
 const WALL_TIME: f32 = 0.3;
 const SPOT_TIME: f32 = 2.0;
+/// `DoIdleThink` of `SuicideAI`: the time of a cigarette.
+const SMOKES: f32 = 1.5;
 /// `CanSeePlayer`: the eyes over the feet, how much nearer to him his sight begins,
 /// and how far above the feet its middle is.
 const EYES: f32 = 6.0;
@@ -39,6 +43,12 @@ enum Class {
     BigGuy,
     /// `PolymorphicAI` itself.
     Plain,
+    /// `SkinlessMookAI`, `SuicideAI`, and `UndeadSuicideAI`: they run at the hero.
+    Skinless,
+    Bomber,
+    UndeadBomber,
+    /// `DogAI`.
+    Dog,
 }
 
 /// The numbers of his prefab.
@@ -53,6 +63,10 @@ pub struct Nature {
     pause: f32,
     /// `maxIdleWaitDuration`.
     longest_wait: f32,
+    /// `HalfWidth`.
+    half_width: f32,
+    /// `suicideTimer`.
+    fuse: Option<f32>,
     /// `PolymorphicAI.Update`: how fast his time goes.
     pace: f32,
 }
@@ -67,6 +81,12 @@ impl Nature {
             MookKind::Grenadier => (Class::Bazooka, 64.0, [0.5, 0.5, 1.25]),
             MookKind::BigGuy => (Class::BigGuy, 20.0, [1.2, 0.667, 1.8]),
             MookKind::RiotShield => (Class::Plain, 20.0, [7.0, 0.55, 1.25]),
+            MookKind::Skinless => (Class::Skinless, 20.0, [0.06, 1.66, 1.78]),
+            MookKind::Suicide => (Class::Bomber, 20.0, [7.0, 0.55, 1.25]),
+            MookKind::UndeadBomber => (Class::UndeadBomber, 20.0, [7.0, 0.55, 1.25]),
+            MookKind::Dog | MookKind::MegaDog | MookKind::HellDog => {
+                (Class::Dog, 20.0, [0.1, 0.22, 1.1])
+            }
             _ => return None,
         };
         if is_hard && class == Class::BigGuy {
@@ -79,6 +99,16 @@ impl Nature {
             reaction,
             pause,
             longest_wait: if class == Class::BigGuy { 0.8 } else { 1.0 },
+            half_width: match kind {
+                MookKind::Suicide => 4.0,
+                MookKind::MegaDog => 10.0,
+                _ => HALF_WIDTH,
+            },
+            fuse: match class {
+                Class::Bomber => Some(4.0),
+                Class::UndeadBomber => Some(8.0),
+                _ => None,
+            },
             pace: if is_hard { 2.5 } else { 1.0 },
         })
     }
@@ -127,6 +157,12 @@ enum Step {
     Greet,
     Laugh,
     Fire(f32),
+    /// `PlaySpecialSound` of one who runs at the hero.
+    Scream,
+    /// `UseSpecial` of an undead bomber.
+    Leap,
+    /// `UseSpecial2`: a bomber smokes, for so long yet.
+    Smoke(f32),
     CalmDown,
     /// `UndeadTrooperAI.FinishResurrecting`.
     Rise,
@@ -140,6 +176,9 @@ pub enum Word {
     Greeting,
     Question,
     Laugh,
+    Scream,
+    /// Only the bubble.
+    Start,
 }
 
 /// What a soldier can see and where he stands.
@@ -152,6 +191,8 @@ pub struct Senses<'a> {
     pub heroes: &'a [Vec2],
     /// The others whom he fights, and the points of them at which he looks.
     pub others: &'a [(Foe, Vec2)],
+    /// `Map.IsEnemyUnitNearby`: one of them is next to him.
+    pub is_touched: bool,
     pub seed: f32,
 }
 
@@ -161,14 +202,14 @@ fn is_open(grid: &TerrainGrid, from: Vec2, to: Vec2) -> bool {
 }
 
 impl Senses<'_> {
-    /// `HeroController.CanSeePlayer`.
+    /// `HeroController.CanSeePlayer`. Without a side (0) he sees to both.
     fn hero_in_sight(&self, side: f32, sight: Vec2) -> Option<Vec2> {
         let eyes = self.feet + Vec2::Y * EYES;
         let is_seen = |hero: &Vec2| {
             let way = *hero - self.feet;
             let gap = way + Vec2::new(side * BESIDE, -SIGHT_MIDDLE);
             let reach = way.clamp_length_max((way.length() - 6.0).max(0.0));
-            side_of(gap.x, 0.0) == side
+            (side == 0.0 || side_of(gap.x, 0.0) == side)
                 && gap.abs().cmple(sight).all()
                 && is_open(self.grid, eyes, eyes + reach)
         };
@@ -213,6 +254,14 @@ pub struct Mind {
     at_wall: f32,
     on_spot: f32,
     cell: Cell,
+    /// `suicideTimer` and `suicideDelay`: for how long his fuse has burnt.
+    burnt: Option<f32>,
+    /// `hasCharged`.
+    has_screamed: bool,
+    /// The keys that one who runs at the hero still holds in the air.
+    course: f32,
+    /// `fireDelay` and `holdFireTime` of a dog: the rest of his pounce.
+    pounce: f32,
     rolls: u32,
     /// What he has just said.
     pub says: Option<Word>,
@@ -287,7 +336,7 @@ impl Mind {
 
     /// `PolymorphicAI.FullyAlert` by something at `at`.
     pub fn alert(&mut self, nature: &Nature, feet: Vec2, at: Vec2, foe: Foe, seed: f32) {
-        if self.is_led() {
+        if self.is_led() || nature.class.charges() && self.is_alert() {
             return;
         }
         self.seen = foe;
@@ -305,6 +354,9 @@ impl Mind {
             } else {
                 self.side = self.random_side(seed);
             }
+            if nature.class.charges() {
+                self.steps.push_back(Step::Scream);
+            }
             self.become_(Mood::Alert);
         }
         if nature.class == Class::BigGuy {
@@ -315,8 +367,22 @@ impl Mind {
         }
     }
 
-    /// `PolymorphicAI.HearSound`.
-    pub fn hear(&mut self, nature: &Nature, sound: Vec2, feet: Vec2, facing: f32, seed: f32) {
+    /// `PolymorphicAI.HearSound`. Only a dog cares where the `hero` is.
+    pub fn hear(
+        &mut self,
+        nature: &Nature,
+        sound: Vec2,
+        (feet, facing): (Vec2, f32),
+        hero: Option<Vec2>,
+        seed: f32,
+    ) {
+        if nature.class == Class::Dog {
+            self.prick_up(nature, sound, feet, hero, seed);
+            return;
+        }
+        if nature.class.charges() && self.is_alert() {
+            return;
+        }
         (self.unseen, self.looks) = (0, 0);
         let there = Step::Face(cell_of(sound.x), 0.0);
         let turns = |steps: &VecDeque<Step>| steps.iter().any(|s| matches!(s, Step::Face(..)));
@@ -426,7 +492,8 @@ impl Mind {
     /// `PolymorphicAI.TryLaughAtDeadPlayer`. `turn` is the number of those who have
     /// laughed before him.
     pub fn mourn(&mut self, nature: &Nature, facing: f32, turn: Option<&mut u32>, seed: f32) {
-        if !matches!(self.seen, Foe::Hero(_)) || self.is_led() {
+        let is_lit = nature.fuse.is_some() && self.is_alert();
+        if !matches!(self.seen, Foe::Hero(_)) || self.is_led() || is_lit {
             return;
         }
         let Some(turn) = turn.filter(|_| self.mood == Mood::Alert) else {
@@ -478,7 +545,16 @@ impl Mind {
 
     /// `Update`, `GetInput`, and `RunQueue`: one action for each frame.
     pub fn step(&mut self, nature: &Nature, senses: &Senses, facing: f32, dt: f32) -> Deed {
-        let dt = dt * nature.pace;
+        let mut deed = self.act(nature, senses, facing, dt * nature.pace);
+        if nature.class.charges() {
+            self.keep_course(nature, senses, &mut deed, dt);
+        } else if nature.class == Class::Dog {
+            self.run_pounce(facing, &mut deed, dt);
+        }
+        deed
+    }
+
+    fn act(&mut self, nature: &Nature, senses: &Senses, facing: f32, dt: f32) -> Deed {
         let here = cell_at(senses.feet);
         if self.cells.is_empty() {
             let cols = free_cells(senses.grid, here, PATROL, false);
@@ -496,7 +572,7 @@ impl Mind {
             return deed;
         };
         let is_done = match &mut step {
-            Step::Wait(left) => {
+            Step::Wait(left) | Step::Smoke(left) => {
                 *left -= dt;
                 *left <= 0.0
             }
@@ -515,7 +591,7 @@ impl Mind {
             }
             Step::Walk(cell) => {
                 deed.side = self.go(cell.0, senses, facing);
-                self.has_arrived(*cell, senses, dt)
+                self.has_arrived(nature, *cell, senses, dt)
             }
             _ => true,
         };
@@ -528,6 +604,8 @@ impl Mind {
             Step::Ask => self.says = Some(Word::Question),
             Step::Greet => self.says = Some(Word::Greeting),
             Step::Laugh => self.says = Some(Word::Laugh),
+            Step::Scream => (self.says, self.has_screamed) = (Some(Word::Scream), true),
+            Step::Leap => deed.leaps = senses.stands,
             Step::CalmDown => self.calm_down(),
             Step::Rise => deed.side = self.look_round(nature, senses, facing),
             Step::Rouse => {
@@ -554,17 +632,21 @@ impl Mind {
     }
 
     /// `EnemyActionType.Move` of `RunQueue`: he is there, or he gives it up.
-    fn has_arrived(&mut self, (col, row): Cell, senses: &Senses, dt: f32) -> bool {
+    fn has_arrived(&mut self, nature: &Nature, (col, row): Cell, senses: &Senses, dt: f32) -> bool {
         let here = cell_at(senses.feet);
-        let is_there = (col as f32 * TILE - senses.feet.x).abs() < HALF_WIDTH && here.1 == row;
+        let on_any_row = matches!(nature.class, Class::Bomber | Class::Dog);
+        let is_there = (col as f32 * TILE - senses.feet.x).abs() < nature.half_width
+            && (on_any_row || here.1 == row);
         if is_there {
             (self.at_wall, self.on_spot) = (0.0, 0.0);
         }
         let mut gives_up = false;
-        // `IsBlockedForward`.
-        let from = senses.feet + Vec2::new(-3.0 * self.side, EYES);
-        let to = from + Vec2::X * self.side * (HALF_WIDTH + 5.0);
-        if !is_open(senses.grid, from, to) {
+        if self.is_blocked(nature, senses) {
+            if nature.class == Class::Dog && self.is_open_above(senses, nature.half_width + 8.0) {
+                // `JumpOverStep`.
+                self.steps = self.pounces(nature, senses, self.side).into();
+                return true;
+            }
             self.at_wall += dt;
             if self.at_wall > WALL_TIME {
                 (self.at_wall, gives_up) = (0.0, true);
@@ -579,6 +661,17 @@ impl Mind {
             (self.cell, self.on_spot) = (here, 0.0);
         }
         is_there || gives_up
+    }
+
+    /// `IsBlockedForward`.
+    fn is_blocked(&self, nature: &Nature, senses: &Senses) -> bool {
+        !self.is_open_ahead(senses, EYES, nature.half_width + 5.0)
+    }
+
+    /// Whether his way is free at this height.
+    fn is_open_ahead(&self, senses: &Senses, height: f32, reach: f32) -> bool {
+        let from = senses.feet + Vec2::new(-3.0 * self.side, height);
+        is_open(senses.grid, from, from + Vec2::X * self.side * reach)
     }
 
     /// `PolymorphicAI.LookForEnemy`.
@@ -619,6 +712,9 @@ impl Mind {
             (Mood::Alert, Class::Bazooka) => self.fight_with_bazooka(nature, senses),
             (Mood::Alert, Class::BigGuy) => self.fight_as_big_guy(nature, senses, facing),
             (Mood::Alert, Class::Plain) => self.fight(nature, senses),
+            (Mood::Alert, Class::Dog) => self.hunt(nature, senses, facing),
+            (Mood::Alert, _) => self.charge(nature, senses),
+            (Mood::Attracted, Class::Dog) => self.steps.push_back(Step::CalmDown),
             (Mood::Curious, _) => self.doubt(senses, facing),
             (Mood::Attracted, _) => self.follow_lure(senses),
             _ => self.idle(nature, senses, facing),
@@ -656,6 +752,9 @@ impl Mind {
                 self.steps.push_back(first);
             }
             self.steps.push_back(Step::Look);
+        }
+        if matches!(nature.class, Class::Skinless | Class::Bomber) && self.roll(seed) < 0.2 {
+            self.steps.push_back(Step::Smoke(SMOKES));
         }
     }
 
@@ -827,36 +926,39 @@ mod tests {
     use super::*;
     use crate::doodads::MookKind::*;
 
-    const DT: f32 = 1.0 / 60.0;
-    const POST: Vec2 = Vec2::new(20.0 * TILE, 8.0);
+    pub const DT: f32 = 1.0 / 60.0;
+    pub const POST: Vec2 = Vec2::new(20.0 * TILE, 8.0);
     const SOLDIERS: [MookKind; 7] = [
         Regular, Undead, Bazooka, Grenadier, Jetpack, RiotShield, BigGuy,
     ];
 
     #[derive(Clone, Copy, Debug, PartialEq)]
-    enum Event {
+    pub enum Event {
         Says(Word),
         /// He presses the trigger, and lets it go.
         Fires,
         Rests,
+        Leaps,
         Turns(f32),
     }
 
     /// One soldier on a long floor.
-    struct Stage {
-        grid: TerrainGrid,
-        nature: Nature,
-        mind: Mind,
-        feet: Vec2,
-        facing: f32,
-        heroes: Vec<Vec2>,
-        others: Vec<(Foe, Vec2)>,
-        time: f32,
+    pub struct Stage {
+        pub grid: TerrainGrid,
+        pub nature: Nature,
+        pub mind: Mind,
+        pub feet: Vec2,
+        pub facing: f32,
+        pub heroes: Vec<Vec2>,
+        pub others: Vec<(Foe, Vec2)>,
+        pub time: f32,
         fires: bool,
+        pub flies: bool,
+        pub is_touched: bool,
     }
 
     impl Stage {
-        fn new(kind: MookKind) -> Self {
+        pub fn new(kind: MookKind) -> Self {
             let mut cells = vec![vec![0; 60]; 12];
             cells[0].fill(1);
             Self {
@@ -875,34 +977,42 @@ mod tests {
                 others: vec![],
                 time: 0.0,
                 fires: false,
+                flies: false,
+                is_touched: false,
             }
         }
 
-        fn with_hero(kind: MookKind, dx: f32) -> Self {
+        pub fn with_hero(kind: MookKind, dx: f32) -> Self {
             let mut stage = Self::new(kind);
             stage.heroes.push(POST + Vec2::X * dx);
             stage
         }
 
-        fn alert(&mut self) {
+        pub fn alert(&mut self) {
             let hero = self.heroes[0];
             let (feet, seed) = (self.feet, self.time);
             self.mind
                 .alert(&self.nature, feet, hero, Foe::Hero(hero), seed);
         }
 
-        fn senses(&self) -> Senses<'_> {
+        pub fn hear(&mut self, sound: Vec2) {
+            let (place, hero) = ((self.feet, self.facing), self.heroes.first().copied());
+            self.mind.hear(&self.nature, sound, place, hero, 0.3);
+        }
+
+        pub fn senses(&self) -> Senses<'_> {
             Senses {
                 grid: &self.grid,
                 feet: self.feet,
-                stands: true,
+                stands: !self.flies,
                 heroes: &self.heroes,
                 others: &self.others,
+                is_touched: self.is_touched,
                 seed: self.time,
             }
         }
 
-        fn step(&mut self) -> Vec<Event> {
+        pub fn step(&mut self) -> Vec<Event> {
             let mut mind = std::mem::take(&mut self.mind);
             let deed = mind.step(&self.nature, &self.senses(), self.facing, DT);
             self.mind = mind;
@@ -914,6 +1024,9 @@ mod tests {
                 } else {
                     Event::Rests
                 });
+            }
+            if deed.leaps {
+                events.push(Event::Leaps);
             }
             if deed.side == -self.facing {
                 self.facing = deed.side;
@@ -928,7 +1041,7 @@ mod tests {
         }
 
         /// What happens within `seconds`, with the time of it.
-        fn run(&mut self, seconds: f32) -> Vec<(f32, Event)> {
+        pub fn run(&mut self, seconds: f32) -> Vec<(f32, Event)> {
             let end = self.time + seconds;
             let start = self.time;
             let mut all = vec![];
@@ -940,18 +1053,18 @@ mod tests {
         }
 
         /// The time of the first such event within ten seconds.
-        fn first(&mut self, wanted: Event) -> Option<f32> {
+        pub fn first(&mut self, wanted: Event) -> Option<f32> {
             let events = self.run(10.0);
             events.iter().find(|(_, e)| *e == wanted).map(|(at, _)| *at)
         }
     }
 
-    fn near(a: f32, b: f32) -> bool {
+    pub fn near(a: f32, b: f32) -> bool {
         (a - b).abs() < 0.06
     }
 
     /// The thoughts of a calm one in the middle of the floor.
-    fn idle_thoughts(kind: MookKind) -> Vec<Vec<Step>> {
+    pub fn idle_thoughts(kind: MookKind) -> Vec<Vec<Step>> {
         let mut stage = Stage::new(kind);
         stage.step();
         (0..300)
@@ -1170,7 +1283,7 @@ mod tests {
     fn a_sound_makes_a_calm_one_ask_and_turn_to_it() {
         let mut stage = Stage::new(Regular);
         let sound = POST - Vec2::X * 40.0;
-        stage.mind.hear(&stage.nature, sound, POST, 1.0, 0.3);
+        stage.hear(sound);
         assert!(stage.mind.is_curious());
         let events = stage.run(1.3);
         let [(asks, said), (turns, turned)] = events[..] else {
@@ -1192,7 +1305,7 @@ mod tests {
         for (dx, sees) in [(40.0, true), (-40.0, false)] {
             let mut stage = Stage::with_hero(Regular, 100.0);
             let sound = POST + Vec2::X * dx;
-            stage.mind.hear(&stage.nature, sound, POST, 1.0, 0.3);
+            stage.hear(sound);
             stage.step();
             assert_eq!(stage.mind.is_alert(), sees, "{dx}");
         }
@@ -1206,7 +1319,7 @@ mod tests {
             stage.alert();
             stage.run(2.2);
             let sound = POST + Vec2::X * dx;
-            stage.mind.hear(&stage.nature, sound, stage.feet, 1.0, 0.3);
+            stage.hear(sound);
             let turned =
                 stage.run(0.5).contains(&(0.0, Event::Turns(-1.0))) || stage.facing == -1.0;
             assert_eq!(turned, turns, "{dx}");
@@ -1221,7 +1334,7 @@ mod tests {
         stage.run(2.2);
         let sound = POST - Vec2::X * 40.0;
         for _ in 0..3 {
-            stage.mind.hear(&stage.nature, sound, stage.feet, 1.0, 0.3);
+            stage.hear(sound);
             stage.run(0.2);
         }
         assert_eq!(stage.facing, -1.0);

@@ -9,7 +9,7 @@ use crate::doodads::{
 };
 use crate::level::Doodad;
 use crate::player::bros::brade::BradeAfterimage;
-use crate::undead_bomber::{burn_fuses, leap_undead_bombers};
+use crate::undead_bomber::{burn_fuses, spark_fuses};
 use crate::warlock::{Lifted, Portal, Spell, cast_spells, fly_spells, run_portals};
 
 const HELL: u8 = 4;
@@ -23,7 +23,7 @@ fn crypt() -> App {
             cast_spells,
             fly_spells,
             run_portals,
-            leap_undead_bombers,
+            spark_fuses,
             update_thrown_mooks,
         )
             .chain()

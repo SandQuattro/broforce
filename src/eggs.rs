@@ -436,7 +436,8 @@ pub fn update_eggs(
     bases: Query<(Entity, &EggBase)>,
     mut rng: Local<u32>,
 ) {
-    let noises = noises.listen(fb.booms.as_deref());
+    let mut noises = noises.listen(&fb);
+    noises.retain(|noise| !noise.is_cry);
     for (_, mut egg, ..) in eggs.iter_mut().filter(|_| !noises.is_empty()) {
         egg.hear(&noises, &mut rng);
     }

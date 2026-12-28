@@ -697,6 +697,57 @@ EXTRA_BANKS: dict[str, list[str]] = {
         "Question3 Short",
         "Question5 sniff",
     ],
+    "WORLD_UNDEAD_CONFUSED": [f"Undead Mook Huh{i}" for i in (4, 5, 6, 7, 3)],
+    "WORLD_BIG_GUY_CONFUSED": [f"Heavy Mook Huh{i}" for i in (1, 4, 2, 7)],
+    "WORLD_GRENADIER_CONFUSED": [
+        f"Medium Mook Huh{i}" for i in ("", 2, 3, 4, 5, 6, 7, 8, 9)
+    ],
+    "WORLD_WARLOCK_CONFUSED": [f"Warlock Huh{i}_Short" for i in (1, 2, 3, 4)],
+    "WORLD_BOOMER_CONFUSED": [f"Boomer Huh{i}" for i in (2, 5, 14, 15, 17, 13)],
+    "WORLD_HELL_BRUTE_CONFUSED": [
+        f"Undead Heavy Mook Huh{i}" for i in (9, 3, 2, 7, 8)
+    ],
+    "WORLD_DOG_CONFUSED": [f"Sniffing{i}Shorter" for i in (1, 2, 3)],
+    "WORLD_HELL_DOG_CONFUSED": [
+        "UD Beast Sniffing9_Short2",
+        "UD Beast Sniffing9_Short1",
+        "UD Beast Sniffing11_Short",
+        "UD Beast Sniffing7_Shorter",
+    ],
+    # `laughSounds`: over a dead hero.
+    "WORLD_MOOK_MOCKS": [f"Normal Mook Laugh{i}" for i in (1, 12, 17, 5, 9, 16)],
+    "WORLD_SUICIDE_MOCKS": [f"Normal Mook Laugh{i}" for i in (19, 20, 5)],
+    "WORLD_UNDEAD_MOCKS": [f"Undead Mook Laugh{i}" for i in (1, 2, 4)],
+    "WORLD_BIG_GUY_MOCKS": [f"Heavy Mook Laugh{i}" for i in (1, 2, 3, 4)],
+    "WORLD_GRENADIER_MOCKS": [
+        f"Medium Mook Laugh{i}" for i in ("", 2, 3, 4, 5, 6, 7)
+    ],
+    "WORLD_HELL_DOG_MOCKS": [f"UD Beast Laugh{i}" for i in (1, 2, 3, 4, 5)],
+    # `specialSounds` of those who run at the hero, and `attackSounds` of the dogs.
+    "WORLD_SUICIDE_SCREAM": [
+        "Suicide Bomber Charge4",
+        "Suicide Bomber Charge3",
+        "Suicide Bomber Charge5",
+        "Suicide Bomber Charge11_Short",
+        "Suicide Bomber Charge12_Short",
+        "Suicide Bomber Charge13_Short",
+    ],
+    "WORLD_SKINLESS_SCREAM": [
+        "Normal Mook Alerted10",
+        "Normal Mook Alerted22",
+        "Normal Mook Alerted12",
+        "Normal Mook Alerted19_Aah",
+        "Normal Mook Alerted14_Short",
+        "Normal Mook Alerted9",
+        "Normal Mook Alerted15_Short",
+    ],
+    "WORLD_DOG_BITE": [
+        "MeatTear3Short",
+        "MeatTear4",
+        "MeatTear2",
+        "MeatTear1",
+    ],
+    "WORLD_HELL_DOG_BITE": ["Undead Beast Munch1", "Undead Beast Munch2"],
 }
 
 ANNOUNCER_EVENT_FIELDS: dict[str, str] = {

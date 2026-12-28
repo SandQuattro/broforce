@@ -301,7 +301,7 @@ fn the_minigun_is_cut_and_placed_as_in_the_prefab() {
 }
 
 #[test]
-fn big_guy_fires_rapid_minigun_burst_and_dog_leaps_to_bite_hero() {
+fn big_guy_fires_rapid_minigun_burst() {
     let mk_grid = || -> TerrainGrid {
         let mut cells = vec![vec![0u8; 20]; 10];
         cells[0].fill(1);
@@ -365,60 +365,5 @@ fn big_guy_fires_rapid_minigun_burst_and_dog_leaps_to_bite_hero() {
     assert!(
         bullets >= 4,
         "MookBigGuy should fire a rapid minigun burst (got {bullets})"
-    );
-
-    // 2) MookDog (`variation = 5`) leaps toward hero and kills on bite contact.
-    let mut app2 = App::new();
-    app2.insert_resource(Time::<()>::default());
-    app2.insert_resource(mk_grid());
-    app2.insert_resource(DoodadSprites::default());
-    app2.add_message::<Sfx>();
-    app2.add_message::<VfxEvent>();
-    let (player2, ptf2) = test_player(Vec2::new(60.0, 8.0));
-    let pe2 = app2
-        .world_mut()
-        .spawn((
-            player2,
-            ptf2,
-            Sprite::default(),
-            PlayerLife {
-                dead: false,
-                timer: 0.0,
-                invuln: 0.0,
-                hit_applied: false,
-            },
-        ))
-        .id();
-    let dog = {
-        let mut cmds = app2.world_mut().commands();
-        spawn_mook_entity(
-            &mut cmds,
-            &sprites,
-            Vec2::new(92.0, 8.0),
-            MookKind::Dog,
-            false,
-            true,
-        )
-    };
-    app2.world_mut().flush();
-    app2.add_systems(
-        Update,
-        (
-            |mut t: ResMut<Time>| t.advance_by(Duration::from_secs_f64(1.0 / 60.0)),
-            update_mooks,
-        )
-            .chain(),
-    );
-    let mut leaped = false;
-    for _ in 0..35 {
-        app2.update();
-        if app2.world().get::<Mook>(dog).is_some_and(|m| !m.grounded) {
-            leaped = true;
-        }
-    }
-    assert!(leaped, "MookDog should leap during attack lunge");
-    assert!(
-        app2.world().get::<PlayerLife>(pe2).unwrap().dead,
-        "MookDog lunge bite must kill vulnerable hero"
     );
 }

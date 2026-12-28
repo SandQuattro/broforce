@@ -262,7 +262,7 @@ use triggers::{
 };
 use trucks::drive_trucks;
 use undead::{animate_rising, raise_undead};
-use undead_bomber::{burn_fuses, leap_undead_bombers};
+use undead_bomber::{burn_fuses, spark_fuses};
 use vehicles::{ride_roofs, sound_engines};
 use vfx::{
     CameraShake, DistortionUniform, DistortionWaves, HitStop, VfxEvent, VfxSprites, keep_blasts,
@@ -422,7 +422,7 @@ fn main() {
                             feed_dogs,
                             update_hell_dog_eggs,
                             grow_dogs,
-                            leap_undead_bombers,
+                            spark_fuses,
                             cast_spells,
                             fly_spells,
                             run_portals,

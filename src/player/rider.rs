@@ -347,6 +347,9 @@ pub fn update_rider(
             if in_hands.is_some() {
                 // `Mook.ThrowMook`.
                 extra.dance = 0.0;
+                if extra.kind == MookKind::Suicide {
+                    extra.mind.light_fuse();
+                }
                 if extra.has_shield {
                     disarm_shield(&mut mook, &mut extra, at, &mut fb.sfx, &mut fb.vfx);
                 }

@@ -84,6 +84,7 @@ mod return_zone;
 mod rider;
 mod rings;
 mod roofs;
+mod runners;
 mod sandbags;
 mod saw_blades;
 mod scenes;
@@ -1099,6 +1100,15 @@ fn alert_soldier(app: &mut App, soldier: Entity) {
     let mut ex = app.world_mut().get_mut::<MookExtra>(soldier).unwrap();
     let nature = Nature::of(ex.kind, false).unwrap();
     ex.mind.alert(&nature, feet, hero, Foe::Hero(hero), 0.0);
+}
+
+/// He knows where the hero is and does not lose time on a greeting.
+fn rouse(app: &mut App, enemy: Entity) {
+    let hero = player_state(app).0;
+    let x = app.world().get::<Transform>(enemy).unwrap().translation.x;
+    let mut ex = app.world_mut().get_mut::<crate::doodads::MookExtra>(enemy);
+    let mind = &mut ex.as_mut().unwrap().mind;
+    mind.leap_out(hero, crate::hearing::side_of(hero.x, x), 0.0);
 }
 
 #[allow(dead_code)]

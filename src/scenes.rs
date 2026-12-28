@@ -96,6 +96,8 @@ pub struct Deed {
     pub side: f32,
     /// He holds the trigger.
     pub fires: bool,
+    /// He presses the key for a jump: a dog, or an undead bomber.
+    pub leaps: bool,
     /// `Panic`, for so long.
     pub panics: Option<f32>,
 }
