@@ -43,6 +43,24 @@ LISTS = {
     ),
     "pureEvilDecor": ("EVIL", ALL, "`DoodadType.PureEvilDecor`."),
     "backgroundwindowsStone": ("STONE_WINDOWS", ALL, "`DoodadType.BackgroundWindowStone`."),
+    # The same in every theme.
+    "backgroundwindowsFactory": (
+        "FACTORY_WINDOWS",
+        ALL,
+        "`DoodadType.BackgroundWindowFactory`.",
+    ),
+}
+# Those that the burning jungle and the forest have of their own. Their other lists are those of
+# the jungle or of the City. The last one outdoors in the forest is a well that no level has.
+BURNING_LISTS = {
+    "indoorDoodads": ("BURNING_INDOOR", ALL, "`DoodadType.IndoorDoodad` of the burning jungle."),
+    "treeBushes": ("BURNING_BUSHES", ALL, "`DoodadType.TreeBushes` of the burning jungle."),
+    "pureEvilDecor": ("BURNING_EVIL", ALL, "`DoodadType.PureEvilDecor` of the burning jungle."),
+}
+FOREST_LISTS = {
+    "outdoorDoodads": ("FOREST_OUTDOOR", slice(11), "`DoodadType.OutdoorDoodad` of the forest."),
+    "indoorDoodads": ("FOREST_INDOOR", ALL, "`DoodadType.IndoorDoodad` of the forest."),
+    "treeBushes": ("FOREST_BUSHES", ALL, "`DoodadType.TreeBushes` of the forest."),
 }
 # Those that Hell has of its own. Its bushes are those of the jungle.
 HELL_LISTS = {
@@ -83,6 +101,8 @@ BITS = {
     "SoundHolder Pot": "Pot",
     "SoundHolder Glass Small": "Glass",
 }
+# The bits with paper among them.
+PAPER = ("FileCabinet", "RubbishBin", "Cardboard")
 # What a roof and a hut leave (`RoofBlock`).
 ROOFS = {
     "Tiles": "blockRoof",
@@ -197,9 +217,14 @@ def text(value: str) -> str:
 def bits_of(gib, tree) -> str:
     if (holder := R.resolve(gib, tree["soundHolder"])) and name(owner(holder)) in BITS:
         return BITS[name(owner(holder))]
-    first = name(owner(R.resolve(gib, tree["shrapnels"][0])))
+    names = [name(owner(R.resolve(gib, ptr))) for ptr in tree["shrapnels"]]
+    first = names[0]
     if first.startswith("Bamboo"):
         return "Bamboo"
+    if "CardBoardBit1" in names:
+        return "Cardboard"
+    if "filecabinetBit1" in names:
+        return "FileCabinet" if first.startswith("paperBit") else "RubbishBin"
     return "DarkWood" if first.endswith("_Dark") else "Wood"
 
 
@@ -974,6 +999,8 @@ def main() -> None:
     consts += listed(shared, SHARED_LISTS, shrapnels)
     hell = find_themeholder(THEMEHOLDERS["hell"])
     consts += listed(hell, HELL_LISTS, shrapnels)
+    for whose, names in (("burning_jungle", BURNING_LISTS), ("forest", FOREST_LISTS)):
+        consts += listed(find_themeholder(THEMEHOLDERS[whose]), names, shrapnels)
     pile, pile_skulls = skull_pile(hell)
     consts += pile
     consts += blood_fall(hell)
@@ -1013,6 +1040,7 @@ def main() -> None:
 
     # The new ones come last, for the strip is shared with older builds.
     late = {bits: shrapnels.pop(bits) for bits in ("Trash", "Web", "Slime")}
+    paper = {bits: shrapnels.pop(bits) for bits in PAPER}
     parts = {go.path_id: go for found in shrapnels.values() for go in found}
     cells = {path_id: cut_out(go) for path_id, go in parts.items()}
     found = {bits: [cells[go.path_id] for go in found] for bits, found in shrapnels.items()}
@@ -1028,6 +1056,9 @@ def main() -> None:
     # `CreateAlienParticles`.
     found["AlienDirt"] = grains(drawn, "particlesAlienEarthDots")
     found["Flesh"] = flesh(drawn)
+    parts = {go.path_id: go for gibs in paper.values() for go in gibs}
+    cells = {path_id: cut_out(go) for path_id, go in parts.items()}
+    found |= {bits: [cells[go.path_id] for go in gibs] for bits, gibs in paper.items()}
     strip = Image.new("RGBA", (8 * len(drawn), max(cut.height for cut in drawn)))
     for i, cut in enumerate(drawn):
         strip.paste(cut, (8 * i, 0))

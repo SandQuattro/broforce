@@ -562,6 +562,7 @@ save_sheet("city_vent", city, city_tt["blockPrefabBunkerBehind"])
 save_sheet("shaft", city, city_tt["blockPrefabShaftBehind"])
 save_sheet("sandbag", city, city_tt["SandbagBlock"])
 save_sheet("small_cage", hell, hell_tt["smallCage"])
+save_sheet("tyre", th, tt["blockTyre"])
 for slug, holder in (("statue", th), ("statue_hell", hell)):
     ptr = holder.read_typetree()["blockPrefabStatueBlock"]
     statue, fields = find_block_script(holder, ptr, ("StatueBlock",))

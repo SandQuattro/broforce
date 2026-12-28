@@ -155,11 +155,13 @@ pub const HEAVY: u8 = 90;
 pub const SANDBAG: u8 = 83;
 /// `SmallCageBlock`.
 pub const SMALL_CAGE: u8 = 53;
+/// `TyreBlock`: a crate of rubber. The levels have it as a doodad of the forest.
+pub const TYRE: u8 = 19;
 
-/// `FallingBlock`: slabs, sandbags, barrels, tanks, crates, small cages, boulders, roofs
-/// and huts fall whole. The eggs have a system of their own, and no level has tyres.
+/// `FallingBlock`: slabs, sandbags, barrels, tanks, crates, tyres, small cages, boulders,
+/// roofs and huts fall whole. The eggs have a system of their own.
 pub fn is_loose(raw: u8) -> bool {
-    matches!(raw, 12 | 16..=18 | HEAVY | SANDBAG | SMALL_CAGE) || is_roof(raw)
+    matches!(raw, 12 | 16..=TYRE | HEAVY | SANDBAG | SMALL_CAGE) || is_roof(raw)
 }
 
 /// What a loss of the block `below` does to the one `above`, by the rules of
@@ -182,7 +184,7 @@ fn follows(below: u8, above: u8) -> Follows {
     match (below, above) {
         // The chance of a ladder is 0.
         (_, 0 | 6 | 39 | 63..=65 | 13) => Follows::Never,
-        (_, 19 | 26 | PIPE | MOUTH_PIPE | 42) | (26 | 42, _) => Follows::Never,
+        (_, 26 | PIPE | MOUTH_PIPE | 42) | (26 | 42, _) => Follows::Never,
         (_, 31..=33) if is_bridge(below) => Follows::ByChance,
         (_, 31..=33) if matches!(kind(below), 1 | 21 | 47 | 48) => Follows::ByChance,
         (_, 31..=33) => Follows::Never,
@@ -334,6 +336,7 @@ fn loose_sprite(
             return (bags, Anchor::CENTER);
         }
         SMALL_CAGE => return (cut(&art.small_cage, 0, 0), Anchor::CENTER),
+        TYRE => return (cut(&art.tyre, 0, 0), Anchor::CENTER),
         12 | 17 => None,
         HEAVY => art.crate_doodads.get(variant),
         18 => art.sets.wood.get(variant),
@@ -447,6 +450,9 @@ impl WideCrate {
     fn of(doodad: usize, d: &Doodad, theme: BiomeTheme) -> Option<Self> {
         let look = match (d.dtype, d.variation, theme) {
             (46, ..) => d.variant_index(4),
+            (11, 1, BiomeTheme::Forest) => 0,
+            (11, 4, BiomeTheme::Forest) => 2,
+            (11, 5, BiomeTheme::Forest) => SMALL_CRATE,
             (12, 16 | 17, BiomeTheme::City) => CONTAINERS + d.variation as usize - 16,
             (63, 0..=3, BiomeTheme::Hell) => HELL_BOULDERS + d.variation as usize,
             (63, 0 | 1, _) => BOULDERS + d.variation as usize,
@@ -840,7 +846,7 @@ fn block_health(raw: u8, is_city: bool) -> i32 {
         8 | 34 | 78 => 9,
         16 | 17 | 37 => 1,
         18 | 44 | 53 => 2,
-        19 | 61 => 10,
+        TYRE | 61 => 10,
         21 | 46 | 48 => 12,
         MOUTH_PIPE | 26 | 42 | 59 => 8,
         28 => 3,
@@ -1061,7 +1067,7 @@ fn wear_terrain_cell(
             grid.flesh.broken.push((x, y));
             return CellDamageResult::IgnitedBarrel;
         }
-        if is_roof(raw) || matches!(raw, SANDBAG | SMALL_CAGE) {
+        if is_roof(raw) || matches!(raw, SANDBAG | SMALL_CAGE | TYRE) {
             grid.roofs.debris.push(((x, y), raw));
             return CellDamageResult::IgnitedBarrel;
         }
@@ -1146,6 +1152,7 @@ pub struct TerrainGrid {
     pub wire: HashMap<(i32, i32), bool>,
     /// How many blocks have been destroyed.
     pub destroyed: u32,
+    pub theme: BiomeTheme,
     pub is_city: bool,
     pub is_hell: bool,
 }
@@ -1184,6 +1191,7 @@ impl TerrainGrid {
             rolled: HashMap::new(),
             lit_barrels: BTreeMap::new(),
             caged: crate::corpse_cages::covered_cells(level),
+            theme: level.biome_theme(),
             is_city: level.biome_theme() == BiomeTheme::City,
             is_hell: level.biome_theme() == BiomeTheme::Hell,
             flesh: Flesh::of(&level.raw_terrain),
@@ -1224,6 +1232,13 @@ impl TerrainGrid {
                     }
                 }
                 grid.stand_crate(wide);
+            }
+            // `TyreBlock` among the `outdoorDoodads`.
+            if (d.dtype, d.variation, level.biome_theme()) == (11, 0, BiomeTheme::Forest)
+                && let Some(row) = grid.cells.get_mut(d.y as usize)
+                && let Some(cell) = row.get_mut(d.x as usize)
+            {
+                *cell = TYRE;
             }
         }
         for d in level.doodads.iter().filter(|d| matches!(d.dtype, 1 | 2)) {
@@ -1585,7 +1600,7 @@ impl TerrainGrid {
     /// those around it as soon as it has gone.
     fn let_go(&mut self, (x, y): (usize, usize), raw: u8, push: f32) {
         self.tear_below((x, y), raw);
-        if !matches!(raw, 18 | HEAVY | SMALL_CAGE) {
+        if !matches!(raw, 18 | TYRE | HEAVY | SMALL_CAGE) {
             let (x, y) = (x as i32, y as i32);
             for (x, y) in [(x, y), (x, y + 1), (x - 1, y), (x + 1, y)] {
                 if self.back_raw(x, y) == BOARDS {
@@ -1921,7 +1936,7 @@ impl TerrainGrid {
                 }
             }
             2 | 3 | VAULT | CITY_BRICK => 7,
-            4 | 5 | 40 | 61 | 83 => 12,
+            4 | 5 | TYRE | 40 | 61 | 83 => 12,
             6 | 39 | 63 | 64 | 65 => 16,
             7 => 3,
             8 => 18,
@@ -1933,7 +1948,6 @@ impl TerrainGrid {
             16 => 26,
             17 => 27,
             18 => 33,
-            19 => 34,
             20 => 35,
             21 | 78 => 42,
             26 => 47,
@@ -2128,12 +2142,12 @@ impl TerrainGrid {
 
     /// What the ladder at `(x, y)` shows (`Map.PlaceGround`). The original asks
     /// while it builds the level column by column: the right neighbour does not
-    /// stand yet, and neither do the barrels and the crates.
+    /// stand yet, and neither do the barrels, the crates, and the tyres.
     pub fn ladder_look(&self, x: i32, y: i32) -> LadderLook {
         let is_ladder = |x, y| matches!(self.raw(x, y), 6 | 39 | 63..=65);
         let is_solid = |x: i32, y: i32| {
             let is_inside = x >= 0 && y >= 0 && x < self.width as i32 && y < self.height as i32;
-            !is_inside || !(matches!(self.raw(x, y), 0 | 16..=18 | HEAVY) || is_ladder(x, y))
+            !is_inside || !(matches!(self.raw(x, y), 0 | 16..=TYRE | HEAVY) || is_ladder(x, y))
         };
         if is_solid(x - 1, y) && !is_solid(x - 1, y + 1) && !is_solid(x - 1, y + 2) {
             LadderLook::Ledge
@@ -3720,20 +3734,6 @@ pub fn spawn_terrain(
                     let bones = bones.map_or(&[][..], Vec::as_slice);
                     spawn_alien_earth(commands, &ground, art, (x, y), bones, &mut rng, &mut seq);
                 }
-                19 => {
-                    // Bouncy tyre block.
-                    if let Some(piece) = sets.wood.first() {
-                        spawn_tile_img(
-                            commands,
-                            &piece.image,
-                            cell,
-                            Z_TERRAIN,
-                            Color::srgb(0.18, 0.19, 0.22),
-                            Vec2::splat(TILE),
-                            &mut seq,
-                        );
-                    }
-                }
                 // [`eggs::spawn_eggs`].
                 26 | 42 => {}
                 PIPE => spawn_pipe(commands, &start, &sets.pipe, (x, y), &mut rng, &mut seq),
@@ -3887,6 +3887,8 @@ mod tests {
         assert_eq!(ends("level2b", LadderLook::End), [(64, 8), (56, 21)]);
         assert_eq!(ends("level2", LadderLook::End), [(14, 40)]);
         assert_eq!(ends("level3b", LadderLook::End), [(194, 13), (48, 22)]);
+        // A tyre stands beside it.
+        assert!(!ends("level_goliath", LadderLook::Ledge).contains(&(61, 36)));
     }
 
     /// `TerrainHelperRotateLeft` and `…Right` turn the block of their cell.
@@ -3973,6 +3975,7 @@ mod tests {
             (78, 42),
             (57, 0),
             (83, 12),
+            (TYRE, 12),
             (MOUTH_PIPE, 56),
         ];
         for (raw, gt) in stored {
@@ -4424,7 +4427,7 @@ mod tests {
 
     /// The faces in the arena of the start have nothing on their left.
     #[test]
-    fn statues_and_small_cages_have_their_own_pictures() {
+    fn statues_small_cages_and_tyres_have_their_own_pictures() {
         for (name, statues) in [("level_hell1", 8), ("level_mammoth", 12)] {
             let level = level_of(name);
             let grid = TerrainGrid::from_level(&level);
@@ -4453,6 +4456,10 @@ mod tests {
             assert!(shown.contains(&shows), "{shown:?}");
         }
         assert_eq!(cuts(&drawing, &drawing.art.small_cage).len(), 8);
+        let level = level_of("level_goliath");
+        let drawing = Drawing::of(&TerrainGrid::from_level(&level), &level);
+        let shown = cuts(&drawing, &drawing.art.tyre);
+        assert_eq!(shown, [((60, 36), (0, 0))]);
     }
 
     const ALIEN: [&str; 2] = ["level_alien1", "level_alienqueen"];

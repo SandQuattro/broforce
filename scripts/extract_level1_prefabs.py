@@ -354,6 +354,9 @@ def collect_prefab(root_obj, skip_names=(), paint=None, lower_left_y=None):
                 llp = ct["lowerLeftPixel"]
                 pd = ct.get("pixelDimensions") or {"x": ct.get("width", 0.0), "y": ct.get("height", 0.0)}
                 x0 = int(round(llp["x"]))
+                # A texture goes on from its beginning behind its right edge.
+                if x0 >= im.width:
+                    x0 %= im.width
                 y_top = int(round(llp["y"] if lower_left_y is None else lower_left_y))
                 wpx = int(round(pd["x"]))
                 hpx = int(round(pd["y"]))

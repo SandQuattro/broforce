@@ -643,6 +643,8 @@ EXTRA_BANKS: dict[str, list[str]] = {
     ],
     # `ZipLine`.
     "WORLD_ZIPLINE": ["zip_Bike_CoastLoop2"],
+    # `deathSounds` of `SoundHolder Metal Doodad`.
+    "WORLD_METAL_BREAK": [f"MetalBreak{i}" for i in range(1, 6)],
 }
 
 ANNOUNCER_EVENT_FIELDS: dict[str, str] = {

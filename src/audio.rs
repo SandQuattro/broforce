@@ -163,6 +163,8 @@ pub enum Sfx {
     DoorClose,
     DoorBreak,
     ScaffoldBreak,
+    /// `SoundHolder Metal Doodad`.
+    MetalBreak,
     SlabShake,
     SlabHit,
     SandbagLand,
@@ -542,6 +544,7 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::DoorOpen => bro_audio::WORLD_DOOR_OPEN,
         Sfx::DoorClose => bro_audio::WORLD_DOOR_CLOSE,
         Sfx::DoorBreak | Sfx::ScaffoldBreak => bro_audio::WORLD_DOOR_BREAK,
+        Sfx::MetalBreak => bro_audio::WORLD_METAL_BREAK,
         Sfx::SlabShake => bro_audio::WORLD_SLAB_SHAKE,
         Sfx::SlabHit => bro_audio::WORLD_SLAB_HIT,
         Sfx::SandbagLand => bro_audio::WORLD_SANDBAG_LAND,
@@ -754,6 +757,7 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::VillagerUsed
         | Sfx::VillagerArmed
         | Sfx::ScaffoldBreak
+        | Sfx::MetalBreak
         | Sfx::SkullBreak
         | Sfx::PotBreak
         | Sfx::BottleBreak => 0.4,

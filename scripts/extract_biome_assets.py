@@ -106,6 +106,34 @@ def extract_city_props() -> list[str]:
     return lines
 
 
+# The backdrop of the caves: list and `DoodadType`. It is the same in every theme.
+CAVES = {"caveParallax1": 60, "caveParallax2": 61, "caveParallax3": 62}
+
+
+def extract_caves() -> int:
+    """Their manifest: the tag holds the type, the variation, and the depth."""
+    holder = find_themeholder(el1.THEMEHOLDER_JUNGLE)
+    lists = holder.read_typetree()
+    lines = []
+    for field, dtype in CAVES.items():
+        for i, pointer in enumerate(lists[field]):
+            root = follow(holder, pointer)
+            [piece] = el1.collect_prefab(root)
+            tag = f"cave_{dtype}_{i}"
+            rel = f"biomes/caves/bg/{tag}.rgba"
+            save_brga(OUT.parent / rel, piece["crop"])
+            px, py = el1.prefab_parallax(root)
+            x, y = piece["minx"], piece["miny"]
+            w, h = piece["maxx"] - x, piece["maxy"] - y
+            depth = PROP_DEPTH + script(root, "pixelDimensions")[1]["offset"]["z"]
+            lines.append(
+                f"{tag}_{depth:.1f} {rel} {x:.1f} {y:.1f} {w:.1f} {h:.1f} {px:.3f} {py:.3f}"
+            )
+    manifest = OUT / "caves" / "bg" / "manifest.txt"
+    manifest.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return len(lines)
+
+
 # The fog that the levels of a theme have: list, `DoodadType`, and variations.
 FOGS = {
     "burning_jungle": (("caveFog", 79, (0, 1, 2, 3, 4)),),
@@ -688,6 +716,9 @@ def main() -> None:
         n = extract_theme_bg(slug, pid, overrides_by_biome.get(slug))
         print(f"Biome {slug:16s}: extracted {n} composed background/tree prefabs")
         total += n
+    n = extract_caves()
+    print(f"Biome {'caves':16s}: extracted {n} background prefabs")
+    total += n
     n_tiles = extract_biome_tiles_and_enemies()
     print(f"Biome tiles & enemies: extracted {n_tiles} sprites")
     print(f"Total biome assets written under {OUT}: {total + n_tiles}")

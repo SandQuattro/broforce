@@ -35,6 +35,7 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use level1_prefabs::PieceDef;
 
 use crate::level::{BiomeTheme, LevelData};
+use crate::parallax::CAVES;
 use crate::weather::Sky;
 
 pub const BRGA_MAGIC: &[u8; 4] = b"BRGA";
@@ -188,6 +189,32 @@ impl Backdrops<'_> {
             .map(|&def| self.dress(def.file, place(def, Handle::default())));
         dressed.collect()
     }
+
+    /// The pieces of `biomes/<place>` with their tags.
+    fn manifest(&mut self, place: &str) -> Vec<(String, L1Piece)> {
+        let file = self.root.join(format!("biomes/{place}/bg/manifest.txt"));
+        let text = fs::read_to_string(file).unwrap_or_default();
+        let lines = text.lines().filter_map(|line| {
+            let parts: Vec<&str> = line.split_whitespace().collect();
+            let &[tag, file, ref numbers @ ..] = parts.as_slice() else {
+                return None;
+            };
+            let numbers: Result<Vec<f32>, _> = numbers.iter().map(|part| part.parse()).collect();
+            let &[x, y, w, h, px, py] = numbers.ok()?.as_slice() else {
+                return None;
+            };
+            let piece = L1Piece {
+                image: Handle::default(),
+                center: Vec2::new(x + w * 0.5, y + h * 0.5),
+                size: Vec2::new(w, h),
+                parallax: Vec2::new(px, py),
+                later: vec![],
+                lit: None,
+            };
+            Some((tag.to_string(), self.dress(file, piece)))
+        });
+        lines.collect()
+    }
 }
 
 pub(crate) fn load_list(
@@ -217,13 +244,13 @@ pub struct L1Background {
     pub biome_trees: Vec<L1Piece>,
     /// `cityBackgroundProps` with their depths.
     pub city_props: Vec<(f32, L1Piece)>,
-    /// The fog (`fog_<DoodadType>_<variation>`) and the falling sinners of Hell
-    /// (`denizen_<variation>_<kind>`) with their depths.
+    /// The fog (`fog_<DoodadType>_<variation>`), the caves (`cave_<DoodadType>_<variation>`),
+    /// and the falling sinners of Hell (`denizen_<variation>_<kind>`) with their depths.
     pub by_name: HashMap<String, (f32, L1Piece)>,
 }
 
 impl L1Background {
-    fn load(mut backdrops: Backdrops) -> Self {
+    fn load(backdrops: &mut Backdrops) -> Self {
         Self {
             sky: backdrops.list(level1_prefabs::SKY).into_iter().next(),
             parallax_clouds: backdrops.list(level1_prefabs::PARALLAX_CLOUDS),
@@ -249,17 +276,21 @@ impl L1Background {
             first: Sky::at_start(theme, level.meta.weather),
             later: Sky::later(level),
         };
-        if theme == BiomeTheme::Jungle {
+        let mut out = match theme {
+            BiomeTheme::Jungle => Self::load(&mut backdrops),
+            _ => Self::load_theme(&mut backdrops),
+        };
+        if level.doodads.iter().any(|d| CAVES.contains(&d.dtype)) {
+            out.name(backdrops.manifest("caves"));
+        }
+        out
+    }
+
+    fn load_theme(backdrops: &mut Backdrops) -> Self {
+        let pieces = backdrops.manifest(backdrops.theme.slug());
+        if !pieces.iter().any(|(tag, _)| tag == "sky") {
             return Self::load(backdrops);
         }
-        let manifest_path = root
-            .join("biomes")
-            .join(theme.slug())
-            .join("bg")
-            .join("manifest.txt");
-        let Ok(text) = fs::read_to_string(&manifest_path) else {
-            return Self::load(backdrops);
-        };
         let mut out = Self {
             sky: None,
             parallax_clouds: Vec::new(),
@@ -274,42 +305,10 @@ impl L1Background {
             city_props: Vec::new(),
             by_name: HashMap::new(),
         };
-        for line in text.lines() {
-            let parts: Vec<&str> = line.split_whitespace().collect();
-            if parts.len() != 8 {
-                continue;
-            }
-            let tag = parts[0];
-            let file = parts[1];
-            let Ok(ox) = parts[2].parse::<f32>() else {
-                continue;
-            };
-            let Ok(oy) = parts[3].parse::<f32>() else {
-                continue;
-            };
-            let Ok(w) = parts[4].parse::<f32>() else {
-                continue;
-            };
-            let Ok(h) = parts[5].parse::<f32>() else {
-                continue;
-            };
-            let Ok(px) = parts[6].parse::<f32>() else {
-                continue;
-            };
-            let Ok(py) = parts[7].parse::<f32>() else {
-                continue;
-            };
-            let piece = L1Piece {
-                image: Handle::default(),
-                center: Vec2::new(ox + w * 0.5, oy + h * 0.5),
-                size: Vec2::new(w, h),
-                parallax: Vec2::new(px, py),
-                later: vec![],
-                lit: None,
-            };
-            let piece = backdrops.dress(file, piece);
-            match tag {
-                "sky" if out.sky.is_none() => out.sky = Some(piece),
+        let mut named = vec![];
+        for (tag, piece) in pieces {
+            match tag.as_str() {
+                "sky" => out.sky = out.sky.or(Some(piece)),
                 "parallax_clouds" => out.parallax_clouds.push(piece),
                 "parallax1" => out.parallax1.push(piece),
                 "parallax2" => out.parallax2.push(piece),
@@ -319,25 +318,28 @@ impl L1Background {
                 "tree_bushes_background" => out.tree_bushes_background.push(piece),
                 "foliage_background" => out.foliage_background.push(piece),
                 "trees" => out.biome_trees.push(piece),
-                _ => {
-                    let Some((name, depth)) = tag.rsplit_once('_') else {
-                        continue;
-                    };
-                    let Ok(depth) = depth.parse() else {
-                        continue;
-                    };
-                    if name == "prop" {
-                        out.city_props.push((depth, piece));
-                    } else {
-                        out.by_name.insert(name.to_string(), (depth, piece));
-                    }
-                }
+                _ => named.push((tag, piece)),
             }
         }
-        if out.sky.is_none() {
-            return Self::load(backdrops);
-        }
+        out.name(named);
         out
+    }
+
+    /// Those whose tags end with their depths.
+    fn name(&mut self, pieces: Vec<(String, L1Piece)>) {
+        for (tag, piece) in pieces {
+            let Some((name, depth)) = tag.rsplit_once('_') else {
+                continue;
+            };
+            let Ok(depth) = depth.parse() else {
+                continue;
+            };
+            if name == "prop" {
+                self.city_props.push((depth, piece));
+            } else {
+                self.by_name.insert(name.to_string(), (depth, piece));
+            }
+        }
     }
 }
 
@@ -417,6 +419,7 @@ pub struct L1TerrainSprites {
     /// Whole ones, and the tops of a heap.
     pub sandbag: Handle<Image>,
     pub small_cage: Handle<Image>,
+    pub tyre: Handle<Image>,
     /// The pictures of [`crate::big_blocks::part`].
     pub statue: Handle<Image>,
     pub statue_hell: Handle<Image>,
@@ -532,6 +535,7 @@ impl L1TerrainSprites {
             shaft: sheet("shaft", images),
             sandbag: sheet("sandbag", images),
             small_cage: sheet("small_cage", images),
+            tyre: sheet("tyre", images),
             statue: sheet("statue", images),
             statue_hell: sheet("statue_hell", images),
             alien_centre: sheet("alien_centre", images),

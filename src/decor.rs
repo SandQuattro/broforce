@@ -8,12 +8,13 @@ use bevy::prelude::*;
 
 use crate::alarms::{ALARM, ON_TOWER, equip_tower};
 use crate::assets::decor_prefabs::{
-    ALARM_TOWER, ASHES_CAR, BLOOD_FALL, BLOODY_WIRE, BUSHES, Bits, Body, CITY_FENCES, CITY_GRASS,
-    CITY_INDOOR, CITY_OUTDOOR, CITY_WINDOWS, DecorDef, DecorPiece, EVIL, FENCES, FLOTSAM, Fits,
-    Flip, HELICOPTER_WRECK, HELL_FENCES, HELL_GULL, HELL_TREE_GULLS, HELL_WINDOWS,
-    HELL_ZIPLINE_POSTS, HELL_ZIPLINES, INDOOR, MOOK_DOORS, OUTDOOR, POLES, REFUGEE_PROPS,
-    SCAFFOLDS, SCAFFOLDS_BEHIND, SEWAGE, SKULL_PILE, STONE_WINDOWS, Scaffold, Strip, TOWER_LEDGES,
-    TOWERS, TREE_GULLS, VAULT_WINDOWS, VENTS, WEBS, ZIPLINE_POSTS, ZIPLINES,
+    ALARM_TOWER, ASHES_CAR, BLOOD_FALL, BLOODY_WIRE, BURNING_BUSHES, BURNING_EVIL, BURNING_INDOOR,
+    BUSHES, Bits, Body, CITY_FENCES, CITY_GRASS, CITY_INDOOR, CITY_OUTDOOR, CITY_WINDOWS, DecorDef,
+    DecorPiece, EVIL, FACTORY_WINDOWS, FENCES, FLOTSAM, FOREST_BUSHES, FOREST_INDOOR,
+    FOREST_OUTDOOR, Fits, Flip, HELICOPTER_WRECK, HELL_FENCES, HELL_GULL, HELL_TREE_GULLS,
+    HELL_WINDOWS, HELL_ZIPLINE_POSTS, HELL_ZIPLINES, INDOOR, MOOK_DOORS, OUTDOOR, POLES,
+    REFUGEE_PROPS, SCAFFOLDS, SCAFFOLDS_BEHIND, SEWAGE, SKULL_PILE, STONE_WINDOWS, Scaffold, Strip,
+    TOWER_LEDGES, TOWERS, TREE_GULLS, VAULT_WINDOWS, VENTS, WEBS, ZIPLINE_POSTS, ZIPLINES,
 };
 use crate::assets::hanging_prefabs::Piece;
 use crate::audio::{Sfx, emit_sfx};
@@ -71,6 +72,8 @@ const FIRST_WEB: i32 = 9;
 const FIRST_REFUGEE: i32 = 3;
 /// `DoodadType.BackgroundWindowStone`.
 pub const STONE_WINDOW: u16 = 51;
+/// `DoodadType.BackgroundWindowFactory`.
+const FACTORY_WINDOW: u16 = 50;
 /// `DoodadType.TutorialObject`: the only one that the levels have.
 const TUTORIAL: u16 = 56;
 const WRECK: i32 = 15;
@@ -139,7 +142,17 @@ pub struct Crumbling {
 /// The prefabs of `DoodadType`, and how many of them stand for a random one.
 pub fn prefabs(dtype: u16, grid: &TerrainGrid) -> Option<(&'static [DecorDef], usize)> {
     let (is_city, is_hell) = (grid.is_city, grid.is_hell);
+    let is_forest = grid.theme == BiomeTheme::Forest;
+    let is_burning = grid.theme == BiomeTheme::BurningJungle;
     let list = match dtype {
+        11 if is_forest => FOREST_OUTDOOR,
+        12 if is_forest => FOREST_INDOOR,
+        13 if is_forest => FOREST_BUSHES,
+        // The railings of the jungle come first.
+        FENCE if is_forest => &FENCES[2..],
+        12 if is_burning => BURNING_INDOOR,
+        13 if is_burning => BURNING_BUSHES,
+        40 if is_burning => BURNING_EVIL,
         11 if is_city => CITY_OUTDOOR,
         11 => OUTDOOR,
         12 if is_city => CITY_INDOOR,
@@ -155,6 +168,7 @@ pub fn prefabs(dtype: u16, grid: &TerrainGrid) -> Option<(&'static [DecorDef], u
         40 => EVIL,
         STONE_WINDOW if is_hell => HELL_WINDOWS,
         STONE_WINDOW => STONE_WINDOWS,
+        FACTORY_WINDOW => FACTORY_WINDOWS,
         GRASS if is_city => CITY_GRASS,
         ALIEN_GROUND => WEBS,
         76 => VAULT_WINDOWS,
@@ -187,6 +201,13 @@ pub fn sheets() -> BTreeSet<&'static str> {
         REFUGEE_PROPS,
         WEBS,
         STONE_WINDOWS,
+        FACTORY_WINDOWS,
+        BURNING_INDOOR,
+        BURNING_BUSHES,
+        BURNING_EVIL,
+        FOREST_OUTDOOR,
+        FOREST_INDOOR,
+        FOREST_BUSHES,
         HELL_FENCES,
         HELL_WINDOWS,
         ZIPLINE_POSTS,
@@ -243,12 +264,19 @@ fn prefab(d: &Doodad, grid: &TerrainGrid) -> Option<&'static DecorDef> {
         GRASS if d.variation >= list.len() as i32 => return None,
         // The freight containers are blocks (`WideCrate`).
         12 if grid.is_city && matches!(d.variation, 16 | 17) => return None,
+        // The tyre and the crates of the forest are blocks as well.
+        11 if grid.theme == BiomeTheme::Forest && matches!(d.variation, 0 | 1 | 4 | 5) => {
+            return None;
+        }
         REFUGEES => FIRST_REFUGEE,
         _ => 0,
     };
     let fixed = usize::try_from(d.variation - first).ok();
-    let fixed = fixed.and_then(|variation| list.get(variation));
-    Some(fixed.unwrap_or_else(|| &list[d.variant_index(random)]))
+    let fixed = fixed.filter(|variation| *variation < list.len());
+    let variation = fixed.unwrap_or_else(|| d.variant_index(random));
+    // `DoodadPiece.Awake` hides this skull, for it is a falling piece alone.
+    let is_hidden = grid.theme == BiomeTheme::BurningJungle && (d.dtype, variation) == (11, 4);
+    (!is_hidden).then(|| &list[variation])
 }
 
 /// Where the depth of the original is here: the units are at 0, the blocks between
@@ -264,7 +292,7 @@ pub const fn layer(depth: f32) -> f32 {
 
 /// `HideTerrain`: the cells of the back wall that the windows take the place of.
 pub fn windows(grid: &TerrainGrid, doodads: &[Doodad]) -> HashSet<Cell> {
-    let is_window = |d: &&Doodad| matches!(d.dtype, STONE_WINDOW | 76 | 85);
+    let is_window = |d: &&Doodad| matches!(d.dtype, FACTORY_WINDOW | STONE_WINDOW | 76 | 85);
     let cells = doodads.iter().filter(is_window).flat_map(|d| {
         let [cols, rows] = prefab(d, grid).map_or([0; 2], |def| def.hides);
         (0..cols).flat_map(move |col| (0..rows).map(move |row| (d.x + col, d.y + row)))
@@ -878,6 +906,7 @@ fn shatter(fb: &mut PlayerFeedback, piece: &DecorPiece, at: Vec2, speed: f32) {
         Bits::Glass => Sfx::BottleBreak,
         Bits::Wire => Sfx::WireLand,
         Bits::Wood | Bits::DarkWood | Bits::Bamboo => Sfx::ScaffoldBreak,
+        Bits::Cardboard | Bits::FileCabinet | Bits::RubbishBin => Sfx::MetalBreak,
         _ => return,
     };
     emit_sfx(&mut fb.sfx, sound);
