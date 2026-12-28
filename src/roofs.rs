@@ -11,7 +11,7 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::decor::layer;
 use crate::level::Doodad;
 use crate::parallax::TILE;
-use crate::terrain::{Rng, Rolled, TerrainGrid, is_barrel_supported};
+use crate::terrain::{Rng, Rolled, SANDBAG, TerrainGrid, is_barrel_supported};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 pub type Cell = (usize, usize);
@@ -287,13 +287,29 @@ pub fn weight(raw: u8) -> f32 {
     }
 }
 
-/// `RoofBlock.MakeEffects`.
+/// `RoofBlock.MakeEffects`, and those of a sandbag.
 pub fn break_up(
     sfx: &mut Option<ResMut<Messages<Sfx>>>,
     vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
     raw: u8,
     pos: Vec2,
 ) {
+    if raw == SANDBAG {
+        // `Block.EffectsDestroyed` with `particleColor1` and `particleColor2`.
+        for color in [Color::srgb(0.80, 0.72, 0.44), Color::srgb(0.71, 0.62, 0.34)] {
+            let sand = VfxEvent::Dots {
+                color,
+                pos,
+                spread: Vec2::splat(5.0),
+                force: 100.0,
+                vel: Vec2::new(0.0, 40.0),
+                count: 13,
+            };
+            emit_vfx(vfx, sand);
+        }
+        emit_sfx(sfx, Sfx::TileBreakWood);
+        return;
+    }
     let bits = match raw {
         TILES => Bits::Tiles,
         TIN => Bits::Tin,

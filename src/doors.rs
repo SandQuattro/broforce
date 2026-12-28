@@ -1,12 +1,18 @@
-//! The doors of the houses (`DoorDoodad`). A closed one stops the shots and the
-//! looks of both sides, and breaks at the first hit.
+//! What is in the layer of the fragile things: the doors of the houses
+//! (`DoorDoodad`), and the glass and the gratings (`DoodadDestroyable`). A closed
+//! door stops the shots and the looks of both sides, and breaks at the first hit.
+//! The glass stops the looks only.
+
+use std::collections::HashMap;
 
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
+use crate::cars::break_glass;
 use crate::decor::layer;
 use crate::doodads::{
-    DoodadSprites, EnemyBullet, Mook, MookExtra, batter_mook, feet_of, unit_in_reach,
+    DoodadSprites, EnemyBullet, MOOK_GRAVITY, Mook, MookCorpse, MookExtra, batter_mook, feet_of,
+    unit_in_reach,
 };
 use crate::enemies::EnemyRocket;
 use crate::flame_worm::enemy_step;
@@ -16,7 +22,8 @@ use crate::player::{
     Bullet, EnemyExplosion, Grenade, Player, PlayerFeedback, PlayerIntro, PlayerLife,
     SPRITE_OFFSET_Y, StrikeBox, end_shot,
 };
-use crate::terrain::TerrainGrid;
+use crate::terrain::{OneWayPlatform, TerrainGrid, quarter_turns};
+use crate::vehicles::Roofs;
 use crate::vfx::{VfxEvent, emit_vfx};
 use crate::villagers::Villager;
 
@@ -36,6 +43,10 @@ const ROOMS: [u8; 9] = [7, 9, 11, 29, 33, 41, 66, 68, 69];
 /// `waistHeight` and `halfWidth` of a unit.
 const WAIST: f32 = 10.0;
 pub const HALF_WIDTH: f32 = 6.0;
+/// `headHeight`.
+const HEAD: f32 = 18.0;
+/// Whoever falls faster than this breaks the glass below him.
+const BREAKING_FALL: f32 = 25.0;
 /// The hero closes a door that he leaves at least at this speed.
 const CLOSING_SPEED: f32 = 25.0;
 const CLOSING_DELAY: f32 = 0.1;
@@ -82,6 +93,36 @@ impl Door {
             State::Open(side, _) => (1.0, SWING * side, side > 0.0),
             State::Broken(offset) => (2.0, offset, self.is_mirrored),
         }
+    }
+}
+
+/// Glass or a grating: whatever touches it breaks it, and nothing is stopped by it.
+#[derive(Component)]
+pub struct Pane {
+    pub bounds: Rect,
+}
+
+impl Pane {
+    /// `edges` are the left, the lower, the right, and the upper one from `at`, before
+    /// it is turned. One can stand on it.
+    pub fn put(at: Vec2, edges: [f32; 4], turns: i32) -> (Self, Roofs) {
+        let [left, low, right, top] = edges;
+        let turn = |x, y| (quarter_turns(turns) * Vec3::new(x, y, 0.0)).truncate();
+        let bounds = Rect::from_corners(at + turn(left, low), at + turn(right, top));
+        let floor = OneWayPlatform {
+            min_x: bounds.min.x,
+            max_x: bounds.max.x,
+            top: bounds.max.y,
+            is_floor: true,
+        };
+        (Self { bounds }, Roofs(vec![floor]))
+    }
+
+    /// `DoodadDestroyable.MakeEffectsDeath`, after a blow of this force.
+    pub fn burst(&self, fb: &mut PlayerFeedback, force: Vec2) {
+        let spread = self.bounds.half_size().max_element();
+        let vel = force * 0.3 + Vec2::Y * 50.0;
+        break_glass(fb, self.bounds.center(), spread, 100.0, vel);
     }
 }
 
@@ -142,11 +183,17 @@ fn entry(bounds: Rect, from: Vec2, to: Vec2) -> Option<f32> {
     (enter >= 0.0 && enter <= leave).then(|| enter * way.length())
 }
 
-/// How far it is to the first closed door between two points.
+/// The place where a ray enters a box.
+fn ray(from: Vec2, to: Vec2) -> impl Fn(Rect) -> Option<Vec2> {
+    let way = (to - from).normalize_or_zero();
+    move |bounds| entry(bounds, from, to).map(|gap| from + way * gap)
+}
+
+/// How far it is to the first closed door or whole glass between two points.
 pub fn door_on_way(grid: &TerrainGrid, from: Vec2, to: Vec2) -> Option<f32> {
-    grid.doors
+    grid.barriers
         .iter()
-        .filter_map(|&door| entry(door, from, to))
+        .filter_map(|&barrier| entry(barrier, from, to))
         .min_by(f32::total_cmp)
 }
 
@@ -189,6 +236,7 @@ pub fn run_doors(
     mut fb: PlayerFeedback,
     mut enemy_booms: Option<ResMut<Messages<EnemyExplosion>>>,
     mut doors: Query<(Entity, &mut Door, &mut Transform, &mut Sprite)>,
+    mut panes: Query<(Entity, &Pane, &mut Sprite), Without<Door>>,
     mut shots: Query<
         (
             Entity,
@@ -210,11 +258,21 @@ pub fn run_doors(
     >,
     villagers: Query<(Entity, &Villager, &Transform), Without<Door>>,
     mut mooks: Query<(Entity, &mut Mook, &mut MookExtra, &Transform), Without<Door>>,
+    bodies: Query<(Entity, &MookCorpse, &Transform), Without<Door>>,
 ) {
     let Some(dt) = enemy_step(&fb, &time) else {
         return;
     };
     let mut hits: Vec<(Entity, Hit)> = vec![];
+    // Where the glass is struck, and how hard.
+    let mut broken: HashMap<Entity, (Vec2, Vec2)> = HashMap::new();
+    let mut strike_glass = |force: Vec2, struck: &dyn Fn(Rect) -> Option<Vec2>| {
+        for (glass, pane, _) in &panes {
+            if let Some(at) = struck(pane.bounds) {
+                broken.entry(glass).or_insert((at, force));
+            }
+        }
+    };
 
     for (shot, tf, (bullet, grenade, enemy_bullet, rocket), strike) in &mut shots {
         let at = tf.translation.truncate();
@@ -226,6 +284,10 @@ pub fn run_doors(
                 .filter(|(_, door, ..)| !door.bounds().intersect(reach).is_empty());
             let side = side_of(strike.force.x);
             hits.extend(struck.map(|(door, ..)| (door, Hit::Kick(side))));
+            strike_glass(strike.force, &|bounds| {
+                let is_struck = !bounds.intersect(reach).is_empty();
+                is_struck.then_some(bounds.center())
+            });
             continue;
         }
         let (vel, size, bounces) = match (bullet, grenade, enemy_bullet, &rocket) {
@@ -237,12 +299,15 @@ pub fn run_doors(
         };
         let ahead = vel.normalize_or_zero();
         // The next frame begins where this one ends.
+        let from = at - ahead * size;
         let to = at + ahead * size.max(vel.length() * dt);
         let struck = doors
             .iter()
             .filter(|(_, door, ..)| door.is_closed())
-            .find(|(_, door, ..)| entry(door.bounds(), at - ahead * size, to).is_some());
-        let Some((door, ..)) = struck else {
+            .find_map(|(entity, door, ..)| Some((entity, entry(door.bounds(), from, to)?)));
+        let end = struck.map_or(to, |(_, gap)| from + ahead * gap);
+        strike_glass(vel, &ray(from, end));
+        let Some((door, _)) = struck else {
             continue;
         };
         if bounces {
@@ -293,13 +358,32 @@ pub fn run_doors(
         vel: villager.vel(),
         is_hero: false,
     });
-    for walker in hero.into_iter().chain(people).chain(crowd) {
+    let dead = bodies.iter().filter(|(_, body, _)| !body.grounded);
+    let dead = dead.map(|(unit, body, tf)| Walker {
+        unit,
+        feet: body.feet(tf),
+        vel: body.vel,
+        is_hero: false,
+    });
+    for walker in hero.into_iter().chain(people).chain(crowd).chain(dead) {
+        let waist = walker.feet + Vec2::new(0.0, WAIST);
+        // The floors of the others are laid after they have moved.
+        let ahead = if walker.is_hero { dt } else { dt * 2.0 };
+        let rise = (walker.vel.y - MOOK_GRAVITY * dt) * ahead;
+        if walker.vel.y < -BREAKING_FALL {
+            let to = walker.feet + Vec2::new(0.0, rise);
+            strike_glass(walker.vel, &ray(waist, to));
+        } else if walker.vel.y > 0.0 {
+            let [feet, head] = [2.0, HEAD + rise].map(|up| walker.feet + Vec2::new(0.0, up));
+            strike_glass(walker.vel, &ray(feet, head));
+        }
         if walker.vel.x == 0.0 {
             continue;
         }
         let side = side_of(walker.vel.x);
         let step = walker.vel.x.abs() * dt;
-        let waist = walker.feet + Vec2::new(0.0, WAIST);
+        let [back, front] = [-2.0, HALF_WIDTH - 2.0 + step].map(|x| waist + Vec2::X * x * side);
+        strike_glass(walker.vel, &ray(back, front));
         for (entity, mut door, ..) in &mut doors {
             let bounds = door.bounds();
             let meets = |from: f32, to: f32| {
@@ -372,6 +456,20 @@ pub fn run_doors(
     }
 
     let mut closed = vec![];
+    for (entity, pane, mut sprite) in &mut panes {
+        let Some(&(pos, force)) = broken.get(&entity) else {
+            closed.push(pane.bounds);
+            continue;
+        };
+        emit_vfx(&mut fb.vfx, VfxEvent::ProjectilePop { pos, large: false });
+        pane.burst(&mut fb, force);
+        if let Some(rect) = &mut sprite.rect {
+            // The last one of its three pictures.
+            let aside = Vec2::new(rect.width() * 2.0, 0.0);
+            *rect = Rect::from_corners(rect.min + aside, rect.max + aside);
+        }
+        commands.entity(entity).remove::<(Pane, Roofs)>();
+    }
     for (entity, mut door, mut tf, mut sprite) in &mut doors {
         if !door.holds.iter().all(|&(col, row)| grid.is_solid(col, row)) {
             // `DoodadDestroyable.Collapse`.
@@ -393,7 +491,7 @@ pub fn run_doors(
         let z = if door.is_closed() { Z_CLOSED } else { Z_OPEN };
         tf.translation.z = z + door.middle.x * 1e-5;
     }
-    if grid.doors != closed {
-        grid.doors = closed;
+    if grid.barriers != closed {
+        grid.barriers = closed;
     }
 }

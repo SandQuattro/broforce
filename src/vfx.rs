@@ -2843,6 +2843,8 @@ pub fn spawn_vfx(
                     let count = match (bits, i) {
                         (Bits::Leaf, 0) => 3,
                         (Bits::Leaf | Bits::Rubble | Bits::HellRubble, _) => 4,
+                        (Bits::Trash, _) => 3,
+                        (Bits::Web, _) => 19,
                         _ => 7,
                     };
                     for _ in 0..count {

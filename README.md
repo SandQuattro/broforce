@@ -41,7 +41,7 @@ Parsed directly from the original binary `Campaign` and `MapData` files, with **
 | 10 | **Propane Gauntlet** | `9` / `level_propane` | Suicide bombers, `MookBigGuy` patrols & chain-detonating propane tanks |
 | 11 | **Scout & Tank** | `10` / `level_scout` | Scouts who raise the alarm, `MookTruck`, and armored **Rocket Tank** |
 | 12 | **Mook Launcher** | `11` / `level_mooklauncher` | Rideable steel **Ziplines** & the **Terrorkannon**, a tank that throws suicide bombers |
-| 13 | **City Assault** | `12` / `level_city1` | **City** skyline parallax, `CityBrick`/`CityRoad`/`MetalBridge`/`MetalLadder`, ziplines, a lift, cars, barbed wire, villagers to arm & captives to free, an execution & a bombing of two houses as scripted scenes |
+| 13 | **City Assault** | `12` / `level_city1` | **City** skyline parallax, `CityBrick`/`CityRoad`/`MetalBridge`/`MetalLadder`, ziplines, a lift, cars, barbed wire, windows to break & pipelines that burn down in a chain, villagers to arm & captives to free, an execution & a bombing of two houses as scripted scenes |
 | 14 | **Burning Jungle** | `13` / `level_burning1` | **BurningJungle** fiery sky & charred palms, shimmering heat & embers, bombardment triggers |
 | 15 | **Gates of Hell** | `14` / `level_hell1` | **Hell** volcanic sky & **Helicopter drop-off** over chasm, `HellEarth`/Temple bricks, torches, smoke & shimmering heat, pools of blood, captives on crosses with seagulls on top, skinless mooks, undead, hell dogs, bombers, a warlock & boomers |
 | 16 | **Alien Hive** | `15` / `level_alien1` | **Forest + Alien Hive**: `AlienEarth`, 40 eggs that open next to the hero, Xenomorphs, Facehuggers, Melters that roll at him & Brute |

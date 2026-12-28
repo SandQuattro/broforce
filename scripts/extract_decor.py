@@ -50,6 +50,8 @@ CITY_LISTS = {
     "fenceDoodads": ("CITY_FENCES", ALL, "`DoodadType.Fence` of the City."),
     # The other two are pools of sewage.
     "treeBushesForeground": ("CITY_GRASS", slice(2), "`DoodadType.TreeBushForeground` of the City."),
+    # The same in every theme.
+    "decorationAlienTerrain": ("WEBS", slice(9, 12, 2), "The webs of `DoodadType.AlienTerrainDecoration`."),
 }
 # Those of `sharedObjectsReference`: they are the same everywhere.
 SHARED_LISTS = {
@@ -78,14 +80,22 @@ ROOFS = {
     "Thatch": "blockPrefabThatchRoof",
     "Tin": "blockPrefabFactoryRoof",
 }
+# `DoodadFloorGrating`, `CobWebDoodad` and `JigglySlimeDoodad`.
+FITS = {
+    "autoRotate": "Shaft",
+    "rotateToFitCorner": "Corner",
+    "useSpriteFrameToFitCorner": "Picture",
+}
 # `DoodadType` of the doodads that lose leaves: `TreeBushes`, `Tree`.
 LEAFY = (13, 14)
 
-# The layer of the colliders on which one only stands.
+# The layer of the colliders on which one only stands, and that of the glass.
 PLATFORM = 15
+FRAGILE = 16
 
-# What is no part of a doodad: its falling pieces, the lights of the night, the bubbles.
-ALONE = ("damageMooks", "flickerRate", "animatedRestFrame")
+# What is no part of a doodad: its falling pieces, the lights of the night, the bubbles, and
+# what `GibHolder.Awake` hides.
+ALONE = ("damageMooks", "flickerRate", "animatedRestFrame", "rotateFrames")
 
 # The values of a `DecorDef` that most of them share.
 PLAIN = {
@@ -94,6 +104,7 @@ PLAIN = {
     "in_row": "1",
     "frame_time": "1.0000",
     "flip": "None",
+    "fits": "None",
     "strip": "None",
     "layers": "&[]",
     "gulls": "&[]",
@@ -104,7 +115,9 @@ PLAIN = {
     "body": "None",
     "car": "None",
     "ledges": "&[]",
+    "panes": "&[]",
     "pieces": "&[]",
+    "gibs": "None",
 }
 
 sheets: dict[str, Image.Image] = {}
@@ -224,6 +237,73 @@ def ledges(go, x: float = 0.0, y: float = 0.0, w: float = 1.0, h: float = 1.0):
             yield from ledges(found, *at, w * scale["x"], h * scale["y"])
 
 
+def pane(go, x: float, y: float) -> str | None:
+    """What breaks on `go` as soon as it is touched: its left, lower, right, and upper edge."""
+    found = (c for c in components(go) if c.type.name == "BoxCollider")
+    box = next(found, None) if go.read_typetree()["m_Layer"] == FRAGILE else None
+    if not box:
+        return None
+    tree = box.read_typetree()
+    center, size = tree["m_Center"], tree["m_Size"]
+    x, y = x + center["x"], y + center["y"]
+    w, h = size["x"] / 2, size["y"] / 2
+    return f"[{x - w:.1f}, {y - h:.1f}, {x + w:.1f}, {y + h:.1f}]"
+
+
+def gibs(holder, ptr, bits: str, shrapnels: dict) -> str:
+    """What flies out of a `GibHolder`: every picture once."""
+    parts = [go for go, *_ in walk(owner(R.resolve(holder, ptr))) if script(go, "rotateFrames")[0]]
+    parts = {tuple(script(go, "pixelDimensions")[1]["lowerLeftPixel"].values()): go for go in parts}
+    shrapnels.setdefault(bits, list(parts.values()))
+    return f"Bits::{bits}"
+
+
+def fits(tree) -> str | None:
+    found = (kind for field, kind in FITS.items() if tree and tree.get(field))
+    return next((f"Fits::{kind}" for kind in found), None)
+
+
+def holding(tree) -> list[bool]:
+    return [tree[k] for k in ("attatchToTerrain", "attachToTopAsWell", "attachToSides")]
+
+
+def told(root, values: dict[str, str]) -> str:
+    fields = [f"{field}: {value}" for field, value in values.items() if value != PLAIN.get(field)]
+    return f"// {name(root)}\nDecorDef {{ {', '.join(fields)}, ..PLAIN }}"
+
+
+def slime(root, shrapnels: dict) -> str:
+    """`JigglySlimeDoodad`: its picture is cut into rows."""
+    doodad, tree = script(root, "startAmplitude")
+    rows = [go for go, *_ in below(root, 0.0, 0.0, 0.0) if script(go, "pixelDimensions")[0]]
+    looks = [script(go, "pixelDimensions")[1] for go in rows]
+    left, w = looks[0]["lowerLeftPixel"]["x"], looks[0]["pixelDimensions"]["x"]
+    low = max(look["lowerLeftPixel"]["y"] for look in looks)
+    h = sum(look["pixelDimensions"]["y"] for look in looks)
+    used = gibs(doodad, tree["gibHolderPrefab"], "Slime", shrapnels)
+
+    def fullness(go) -> int:
+        corner = script(go, "pixelDimensions")[1]["lowerLeftPixel"]
+        x, y = int(corner["x"]), int(corner["y"])
+        cell = sheets[sheet_of(go)].crop((x, y - 4, x + 8, y))
+        return sum(cell.getchannel("A").tobytes())
+
+    file = sheet_of(rows[0])
+    # Seven of each make about as many as there are.
+    shrapnels["Slime"] = sorted(shrapnels["Slime"], key=fullness, reverse=True)[:4]
+    return told(
+        root,
+        {
+            "sheet": text(file),
+            "cell": f"Piece {{ rect: [{left:.1f}, {low - h:.1f}, {w:.1f}, {h:.1f}], at: [0.0, 0.0] }}",
+            "depth": f"{DOODAD_DEPTH:.1f}",
+            "fits": maybe(fits(tree)),
+            "holds": f"[{', '.join(map(flag, holding(tree)))}]",
+            "gibs": maybe(used),
+        },
+    )
+
+
 def car(root, doodad, tree) -> str:
     """A `DoodadDestroyable` that falls and explodes."""
     fields = ("collidersPristine", "collidersDamaged", "collidersDestroyed")
@@ -264,11 +344,11 @@ def decor(
     _, sprite = script(root, "pixelDimensions")
     _, moves = script(root, "frameSpacingWidth")
     _, hides = script(root, "rows")
-    toughness = flips = scaffold = wheels = None
+    toughness = flips = scaffold = wheels = scraps = None
     holds = [False] * 3
     pieces: list[str] = []
     if doodad:
-        holds = [tree[k] for k in ("attatchToTerrain", "attachToTopAsWell", "attachToSides")]
+        holds = holding(tree)
         # A `DoodadDestroyable` has blows of its own.
         if tree["isDamageable"] and "willExplode" not in tree:
             looks = [
@@ -296,12 +376,26 @@ def decor(
         # The tyres of the refugees leave one without a picture.
         found = [gib for gib in found if script(owner(gib), "pixelDimensions")[0]]
         pieces = [falling(root, gib, shrapnels) for gib in found]
+        if fits(tree) == "Fits::Corner":
+            scraps = gibs(doodad, tree["gibHolderPrefab"], "Web", shrapnels)
+    bag, trash = script(root, "trashSound")
+    if bag:
+        # The first blow and the first fall break it. `TrashBag.Start` moves it down.
+        half = f"[{trash['size']:.1f}, {trash['size']:.1f}]"
+        toughness = (
+            f"Toughness {{ health: 1, half: {half}, delay: 0.0, damaged: None, skeleton: None, "
+            f"is_leafy: false }}"
+        )
+        holds[0] = True
+        scraps = gibs(bag, trash["gibHolder"], "Trash", shrapnels)
+        y -= 3.0
     file = sheet_of(root)
     frames, pace, in_row = 1, 1.0, 1
     if moves:
         frames, pace = moves["frames"], moves["frameRate"]
         in_row = sheets[file].width // int(sprite["pixelDimensions"]["x"])
     layers, gulls = [], []
+    glass = [pane(root, x, y)]
     dead = body(root)
     more = below(root, x, y, DOODAD_DEPTH + z) if is_whole and not dead else ()
     for go, left, up, away in more:
@@ -315,6 +409,8 @@ def decor(
             f"Layer {{ sheet: {text(sheet_of(go))}, cell: Piece {{ {piece(go, left, up)} }}, "
             f"depth: {away + look['offset']['z']:.1f} }}"
         )
+        glass.append(pane(go, left, up))
+    panes = [f"({i}, {box})" for i, box in enumerate(glass) if box]
     values = {
         "sheet": text(file),
         "cell": f"Piece {{ {piece(root, x, y)} }}",
@@ -324,6 +420,7 @@ def decor(
         "in_row": str(in_row),
         "frame_time": f"{pace:.4f}",
         "flip": maybe(flips),
+        "fits": maybe(fits(tree)),
         "strip": maybe(strip(root)),
         "layers": f"&[{', '.join(layers)}]",
         "gulls": f"&[{', '.join(gulls)}]",
@@ -334,10 +431,11 @@ def decor(
         "body": maybe(dead),
         "car": maybe(wheels),
         "ledges": f"&[{', '.join(ledges(root) if is_whole and not (dead or wheels) else ())}]",
+        "panes": f"&[{', '.join(panes)}]",
         "pieces": f"&[{', '.join(pieces)}]",
+        "gibs": maybe(scraps),
     }
-    told = [f"{field}: {value}" for field, value in values.items() if value != PLAIN.get(field)]
-    return f"// {name(root)}\nDecorDef {{ {', '.join(told)}, ..PLAIN }}"
+    return told(root, values)
 
 
 def perch(go, x: float, y: float) -> str:
@@ -505,6 +603,9 @@ def listed(holder, names: dict, shrapnels: dict) -> list[str]:
                 z = part(root, "Transform")[1]["m_LocalPosition"]["z"] - DOODAD_DEPTH
             elif field == "ventDoodads":
                 z = VENT_DEPTH - DOODAD_DEPTH
+            if script(root, "startAmplitude")[0]:
+                defs.append(slime(root, shrapnels))
+                continue
             defs.append(decor(root, shrapnels, z=z, is_whole=True))
         rows = ",\n".join(defs)
         consts += ["", f"/// {doc}", f"pub const {const}: &[DecorDef] = &[\n{rows}\n];"]
@@ -625,9 +726,9 @@ def main() -> None:
         container = root_of(city, city.read_typetree()["indoorDoodads"][i])
         block, tree = script(container, "shrapnelPrefab3")
         shrapnels[bits] = [root_of(block, tree[f"shrapnelPrefab{n}"]) for n in (1, 2, 3)]
-    cells = {go.path_id: go for found in shrapnels.values() for go in found}
     drawn = []
-    for go in cells.values():
+
+    def cut_out(go) -> str:
         _, sprite = script(go, "pixelDimensions")
         corner, size = sprite["lowerLeftPixel"], sprite["pixelDimensions"]
         left, w, h = int(corner["x"]), int(size["x"]), int(size["y"])
@@ -638,12 +739,18 @@ def main() -> None:
         cut = tinted(cut, lists["leafColor"] if is_leaf else sprite["color"])
         _, tree = script(go, "lifeM")
         fall, spin = 500 * tree["gravityM"], tree["rotationSpeedMultiplier"]
-        cells[go.path_id] = bit(drawn, cut, tree["size"] / 2, tree["lifeM"], fall, spin)
+        return bit(drawn, cut, tree["size"] / 2, tree["lifeM"], fall, spin)
+
+    # The new ones come last, for the strip is shared with older builds.
+    late = {bits: shrapnels.pop(bits) for bits in ("Trash", "Web", "Slime")}
+    parts = {go.path_id: go for found in shrapnels.values() for go in found}
+    cells = {path_id: cut_out(go) for path_id, go in parts.items()}
     found = {bits: [cells[go.path_id] for go in found] for bits, found in shrapnels.items()}
     found |= rubble(drawn, theme, "Rubble")
     found |= rubble(drawn, find_themeholder(THEMEHOLDERS["hell"]), "HellRubble")
     found["Shards"] = shards(drawn)
     found["Wire"] = wire(drawn)
+    found |= {bits: [cut_out(go) for go in gibs] for bits, gibs in late.items()}
     strip = Image.new("RGBA", (8 * len(drawn), 4))
     for i, cut in enumerate(drawn):
         strip.paste(cut, (8 * i, 0))
@@ -681,6 +788,7 @@ def main() -> None:
         "pub frame_time: f32,",
         "/// `flipXRandom`.",
         "pub flip: Option<Flip>,",
+        "pub fits: Option<Fits>,",
         "pub strip: Option<Strip>,",
         "/// The pictures that stay with it.",
         "pub layers: &'static [Layer],",
@@ -697,8 +805,13 @@ def main() -> None:
         "pub car: Option<CarDef>,",
         "/// Where one can stand on it: the left and the right end, and the top.",
         "pub ledges: &'static [[f32; 3]],",
+        "/// Its glass (`DoodadDestroyable`): which of the pictures it is, the first one or a layer,",
+        "/// and the left, the lower, the right, and the upper edge.",
+        "pub panes: &'static [(usize, [f32; 4])],",
         "/// What falls down when it loses its support.",
         "pub pieces: &'static [DecorPiece],",
+        "/// `GibHolder`: what flies out of it.",
+        "pub gibs: Option<Bits>,",
         "}",
         "",
         "/// What most of the decorations have in common.",
@@ -714,6 +827,17 @@ def main() -> None:
         "Mirror,",
         "/// Not mirrored: it takes the next picture below in the sheet.",
         "Lower,",
+        "}",
+        "",
+        "/// How it finds its place among the blocks.",
+        "#[derive(Clone, Copy, Debug, PartialEq, Eq)]",
+        "pub enum Fits {",
+        "/// `autoRotate`: it turns to the shaft that it closes.",
+        "Shaft,",
+        "/// `rotateToFitCorner`: it turns to the corner.",
+        "Corner,",
+        "/// `useSpriteFrameToFitCorner`: it has a picture for every corner.",
+        "Picture,",
         "}",
         "",
         "/// Which of the pictures in a row it takes.",

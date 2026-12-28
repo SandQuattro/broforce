@@ -14,7 +14,7 @@ use crate::eggs;
 use crate::gore;
 use crate::parallax::TILE;
 use crate::player::{Bullet, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y};
-use crate::terrain::{HEAVY, TerrainGrid, WideCrate};
+use crate::terrain::{HEAVY, PIPE, TerrainGrid, WideCrate};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 /// Jet-propelled flying propane tank (`PropaneBlock.Launch`, `flyingTime = 1.25 s`).
@@ -86,7 +86,7 @@ pub fn update_lit_barrels(
         *fuse -= dt;
         if *fuse <= 0.0 {
             burnt.push(cell);
-        } else if emit_spark && grid.cells[cell.1][cell.0] != eggs::ACID_EGG {
+        } else if emit_spark && !matches!(grid.cells[cell.1][cell.0], eggs::ACID_EGG | PIPE) {
             emit_vfx(
                 &mut vfx,
                 VfxEvent::BarrelSparks {
@@ -98,21 +98,27 @@ pub fn update_lit_barrels(
     for (x, y) in burnt {
         grid.lit_barrels.remove(&(x, y));
         let raw = grid.cells[y][x];
-        if !matches!(raw, 16 | 17 | 37 | 42) {
+        let crate::terrain::Rolled { variant, turns } = match raw {
+            16 | 17 | 37 | eggs::ACID_EGG => {
+                grid.destroyed += 1;
+                grid.burn_out(x, y, 0.0)
+            }
+            PIPE => {
+                grid.collapse_cell(x, y);
+                default()
+            }
             // An explosion or a collapse already set it off.
-            continue;
-        }
-        grid.destroyed += 1;
-        let crate::terrain::Rolled { variant, turns } = grid.burn_out(x, y, 0.0);
+            _ => continue,
+        };
         if let Some(hp) = terrain_hp.as_deref_mut() {
             hp.hp[y][x] = 0;
         }
         dirty.0 = true;
         let pos = Vec2::new(x as f32, y as f32) * TILE;
-        let variant = if raw == eggs::ACID_EGG {
-            eggs::BLAST
-        } else {
-            variant
+        let variant = match raw {
+            eggs::ACID_EGG => eggs::BLAST,
+            PIPE => crate::player::PIPE_BLAST,
+            _ => variant,
         };
         if raw == 17 {
             launch_propane(&mut commands, sprites.as_deref(), pos, turns);
@@ -235,7 +241,7 @@ pub fn update_propane_rockets(
                 continue;
             }
             let (ux, uy) = (x as usize, y as usize);
-            let hit = crate::terrain::damage_terrain_cell(&mut grid, hp, ux, uy, 10);
+            let hit = crate::terrain::crush_terrain_cell(&mut grid, hp, ux, uy, 10);
             slowed |= hit != CellDamageResult::None;
             let CellDamageResult::Destroyed(raw) = hit else {
                 continue;

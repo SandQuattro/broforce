@@ -55,12 +55,15 @@ mod melter;
 mod missiles;
 mod mook_doors;
 mod motorbike;
+mod panes;
 mod panic;
 mod parachute;
+mod pipes;
 mod return_zone;
 mod rider;
 mod rings;
 mod roofs;
+mod sandbags;
 mod saw_blades;
 mod scenes;
 mod scout;
@@ -77,6 +80,7 @@ mod villagers;
 mod wall_attacks;
 mod wall_jump;
 mod warlock;
+mod webs;
 mod whip;
 
 #[test]
@@ -918,6 +922,7 @@ fn bro_app(id: usize) -> App {
     app.add_plugins(crate::vfx::keep_blasts::<Explosion>);
     app.add_plugins(crate::vfx::keep_blasts::<EnemyExplosion>);
     app.add_plugins(crate::vfx::keep_blasts::<AcidExplosion>);
+    app.add_plugins(crate::vfx::keep_blasts::<PipeBlast>);
     app.add_message::<NoisyExplosion>();
     app.add_message::<NeuraliserPulse>();
     app.add_message::<FlashStun>();

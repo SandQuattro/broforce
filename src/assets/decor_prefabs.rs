@@ -16,6 +16,7 @@ pub struct DecorDef {
     pub frame_time: f32,
     /// `flipXRandom`.
     pub flip: Option<Flip>,
+    pub fits: Option<Fits>,
     pub strip: Option<Strip>,
     /// The pictures that stay with it.
     pub layers: &'static [Layer],
@@ -32,8 +33,13 @@ pub struct DecorDef {
     pub car: Option<CarDef>,
     /// Where one can stand on it: the left and the right end, and the top.
     pub ledges: &'static [[f32; 3]],
+    /// Its glass (`DoodadDestroyable`): which of the pictures it is, the first one or a layer,
+    /// and the left, the lower, the right, and the upper edge.
+    pub panes: &'static [(usize, [f32; 4])],
     /// What falls down when it loses its support.
     pub pieces: &'static [DecorPiece],
+    /// `GibHolder`: what flies out of it.
+    pub gibs: Option<Bits>,
 }
 
 /// What most of the decorations have in common.
@@ -49,6 +55,7 @@ const PLAIN: DecorDef = DecorDef {
     in_row: 1,
     frame_time: 1.0000,
     flip: None,
+    fits: None,
     strip: None,
     layers: &[],
     gulls: &[],
@@ -59,7 +66,9 @@ const PLAIN: DecorDef = DecorDef {
     body: None,
     car: None,
     ledges: &[],
+    panes: &[],
     pieces: &[],
+    gibs: None,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,6 +76,17 @@ pub enum Flip {
     Mirror,
     /// Not mirrored: it takes the next picture below in the sheet.
     Lower,
+}
+
+/// How it finds its place among the blocks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fits {
+    /// `autoRotate`: it turns to the shaft that it closes.
+    Shaft,
+    /// `rotateToFitCorner`: it turns to the corner.
+    Corner,
+    /// `useSpriteFrameToFitCorner`: it has a picture for every corner.
+    Picture,
 }
 
 /// Which of the pictures in a row it takes.
@@ -195,6 +215,9 @@ pub enum Bits {
     HellRubble,
     Shards,
     Wire,
+    Trash,
+    Web,
+    Slime,
 }
 
 /// `Shrapnel`: a cell of `decor/bits.rgba`.
@@ -591,6 +614,115 @@ impl Bits {
                     rect: [376.0, 0.0, 4.0, 4.0],
                     half: 2.0,
                     life: 1.0,
+                    gravity: 600.0,
+                    spin: 0.0,
+                },
+            ],
+            Self::Trash => &[
+                Bit {
+                    rect: [384.0, 0.0, 3.0, 3.0],
+                    half: 1.0,
+                    life: 4.0,
+                    gravity: 500.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [392.0, 0.0, 3.0, 2.0],
+                    half: 1.0,
+                    life: 4.0,
+                    gravity: 500.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [400.0, 0.0, 2.0, 2.0],
+                    half: 1.0,
+                    life: 4.0,
+                    gravity: 500.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [408.0, 0.0, 2.0, 2.0],
+                    half: 1.0,
+                    life: 4.0,
+                    gravity: 500.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [416.0, 0.0, 3.0, 1.0],
+                    half: 1.0,
+                    life: 4.0,
+                    gravity: 500.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [424.0, 0.0, 2.0, 2.0],
+                    half: 1.0,
+                    life: 4.0,
+                    gravity: 500.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [432.0, 0.0, 4.0, 3.0],
+                    half: 1.0,
+                    life: 4.0,
+                    gravity: 500.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [440.0, 0.0, 2.0, 3.0],
+                    half: 1.0,
+                    life: 4.0,
+                    gravity: 500.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [448.0, 0.0, 3.0, 2.0],
+                    half: 1.0,
+                    life: 4.0,
+                    gravity: 500.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [456.0, 0.0, 2.0, 2.0],
+                    half: 1.0,
+                    life: 4.0,
+                    gravity: 500.0,
+                    spin: 1.0,
+                },
+            ],
+            Self::Web => &[Bit {
+                rect: [464.0, 0.0, 5.0, 2.0],
+                half: 1.0,
+                life: 2.0,
+                gravity: 250.0,
+                spin: 0.0,
+            }],
+            Self::Slime => &[
+                Bit {
+                    rect: [472.0, 0.0, 8.0, 4.0],
+                    half: 1.0,
+                    life: 2.0,
+                    gravity: 600.0,
+                    spin: 0.0,
+                },
+                Bit {
+                    rect: [480.0, 0.0, 8.0, 4.0],
+                    half: 1.0,
+                    life: 2.0,
+                    gravity: 600.0,
+                    spin: 0.0,
+                },
+                Bit {
+                    rect: [488.0, 0.0, 8.0, 4.0],
+                    half: 1.0,
+                    life: 2.0,
+                    gravity: 600.0,
+                    spin: 0.0,
+                },
+                Bit {
+                    rect: [496.0, 0.0, 8.0, 4.0],
+                    half: 1.0,
+                    life: 2.0,
                     gravity: 600.0,
                     spin: 0.0,
                 },
@@ -2137,6 +2269,7 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             depth: -3.0,
         }],
         ledges: &[[-20.0, -4.0, 62.0]],
+        panes: &[(1, [-18.0, 55.0, -6.0, 63.0])],
         pieces: &[
             DecorPiece {
                 sheet: "decor/streetlamps_off.rgba",
@@ -2502,6 +2635,11 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             [-5.8, 4.0, 127.2],
             [66.2, 76.0, 127.2],
         ],
+        panes: &[
+            (2, [-78.7, 120.0, -66.7, 127.0]),
+            (4, [-6.7, 120.0, 5.3, 127.0]),
+            (6, [65.3, 120.0, 77.3, 127.0]),
+        ],
         ..PLAIN
     },
     // City_Billboard6
@@ -2552,6 +2690,10 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             [-28.9, -19.1, 127.2],
             [19.0, 28.8, 127.2],
         ],
+        panes: &[
+            (2, [-29.8, 120.0, -17.8, 127.0]),
+            (4, [18.1, 120.0, 30.1, 127.0]),
+        ],
         ..PLAIN
     },
     // City_Billboard7
@@ -2601,6 +2743,10 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             [-48.0, 48.0, 120.0],
             [-28.9, -19.1, 127.2],
             [19.0, 28.8, 127.2],
+        ],
+        panes: &[
+            (2, [-29.8, 120.0, -17.8, 127.0]),
+            (4, [18.1, 120.0, 30.1, 127.0]),
         ],
         ..PLAIN
     },
@@ -2679,6 +2825,11 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             [-5.8, 4.0, 127.2],
             [66.2, 76.0, 127.2],
         ],
+        panes: &[
+            (2, [-78.7, 120.0, -66.7, 127.0]),
+            (4, [-6.7, 120.0, 5.3, 127.0]),
+            (6, [65.3, 120.0, 77.3, 127.0]),
+        ],
         ..PLAIN
     },
     // City_Billboard10
@@ -2745,6 +2896,11 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             [-77.8, -68.0, 127.2],
             [-5.8, 4.0, 127.2],
             [66.2, 76.0, 127.2],
+        ],
+        panes: &[
+            (2, [-78.7, 120.0, -66.7, 127.0]),
+            (4, [-6.7, 120.0, 5.3, 127.0]),
+            (6, [65.3, 120.0, 77.3, 127.0]),
         ],
         ..PLAIN
     },
@@ -2813,6 +2969,11 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             [-5.8, 4.0, 127.2],
             [66.2, 76.0, 127.2],
         ],
+        panes: &[
+            (2, [-78.7, 120.0, -66.7, 127.0]),
+            (4, [-6.7, 120.0, 5.3, 127.0]),
+            (6, [65.3, 120.0, 77.3, 127.0]),
+        ],
         ..PLAIN
     },
     // City_Billboard8
@@ -2879,6 +3040,11 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             [-77.8, -68.0, 127.2],
             [-5.8, 4.0, 127.2],
             [66.2, 76.0, 127.2],
+        ],
+        panes: &[
+            (2, [-78.7, 120.0, -66.7, 127.0]),
+            (4, [-6.7, 120.0, 5.3, 127.0]),
+            (6, [65.3, 120.0, 77.3, 127.0]),
         ],
         ..PLAIN
     },
@@ -3017,276 +3183,18 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
         sheet: "decor/trashcity.rgba",
         cell: Piece {
             rect: [0.0, 0.0, 16.0, 16.0],
-            at: [0.00, 0.00],
+            at: [0.00, -3.00],
         },
         depth: -376.0,
-        layers: &[
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [6.0, 27.0, 3.0, 3.0],
-                    at: [3.55, -3.95],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [2.0, 20.0, 3.0, 2.0],
-                    at: [-2.80, -3.32],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [2.0, 20.0, 3.0, 2.0],
-                    at: [-1.01, -0.20],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [2.0, 20.0, 3.0, 2.0],
-                    at: [-0.16, -3.03],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [0.45, -4.19],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [-4.62, -2.32],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [-2.18, 1.42],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [-1.65, 4.98],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [0.09, 1.08],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [-3.16, -4.40],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [8.0, 25.0, 3.0, 1.0],
-                    at: [-0.39, 3.54],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [11.0, 27.0, 2.0, 2.0],
-                    at: [-2.94, -0.47],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [11.0, 27.0, 2.0, 2.0],
-                    at: [-0.68, 2.88],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [11.0, 27.0, 2.0, 2.0],
-                    at: [-3.54, -2.81],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [-2.30, -2.56],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [-2.30, -2.56],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [4.23, -3.73],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [0.46, -2.14],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [-3.64, -4.40],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [16.0, 27.0, 4.0, 3.0],
-                    at: [-0.37, -0.81],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [8.0, 17.0, 2.0, 3.0],
-                    at: [0.94, -3.51],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [8.0, 17.0, 2.0, 3.0],
-                    at: [-2.32, -1.67],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 23.0, 3.0, 2.0],
-                    at: [3.06, -3.58],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 23.0, 3.0, 2.0],
-                    at: [-3.05, -4.25],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [1.55, -2.03],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [-0.28, -0.34],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [-1.27, -2.39],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [4.0, 17.0, 2.0, 2.0],
-                    at: [0.04, 4.95],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [4.0, 17.0, 2.0, 2.0],
-                    at: [-2.50, -0.27],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [4.0, 17.0, 2.0, 2.0],
-                    at: [2.87, -0.91],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [4.0, 17.0, 2.0, 2.0],
-                    at: [1.67, 1.00],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [6.0, 27.0, 3.0, 3.0],
-                    at: [-4.45, -4.31],
-                },
-                depth: -376.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [6.0, 27.0, 3.0, 3.0],
-                    at: [-1.45, -4.31],
-                },
-                depth: -376.0,
-            },
-        ],
-        holds: [false, false, false],
+        toughness: Some(Toughness {
+            health: 1,
+            half: [5.0, 5.0],
+            delay: 0.0,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        gibs: Some(Bits::Trash),
         ..PLAIN
     },
     // TrashBag 1
@@ -3294,276 +3202,18 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
         sheet: "decor/trashcity.rgba",
         cell: Piece {
             rect: [17.0, 0.0, 16.0, 16.0],
-            at: [0.00, 0.00],
+            at: [0.00, -3.00],
         },
         depth: 0.0,
-        layers: &[
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [6.0, 27.0, 3.0, 3.0],
-                    at: [3.55, -3.95],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [2.0, 20.0, 3.0, 2.0],
-                    at: [-2.80, -3.32],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [2.0, 20.0, 3.0, 2.0],
-                    at: [-1.01, -0.20],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [2.0, 20.0, 3.0, 2.0],
-                    at: [-0.16, -3.03],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [0.45, -4.19],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [-4.62, -2.32],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [-2.18, 1.42],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [-1.65, 4.98],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [0.09, 1.08],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [-3.16, -4.40],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [8.0, 25.0, 3.0, 1.0],
-                    at: [-0.39, 3.54],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [11.0, 27.0, 2.0, 2.0],
-                    at: [-2.94, -0.47],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [11.0, 27.0, 2.0, 2.0],
-                    at: [-0.68, 2.88],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [11.0, 27.0, 2.0, 2.0],
-                    at: [-3.54, -2.81],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [-2.30, -2.56],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [-2.30, -2.56],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [4.23, -3.73],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [0.46, -2.14],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [-3.64, -4.40],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [16.0, 27.0, 4.0, 3.0],
-                    at: [-0.37, -0.81],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [8.0, 17.0, 2.0, 3.0],
-                    at: [0.94, -3.51],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [8.0, 17.0, 2.0, 3.0],
-                    at: [-2.32, -1.67],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 23.0, 3.0, 2.0],
-                    at: [3.06, -3.58],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 23.0, 3.0, 2.0],
-                    at: [-3.05, -4.25],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [1.55, -2.03],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [-0.28, -0.34],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [-1.27, -2.39],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [4.0, 17.0, 2.0, 2.0],
-                    at: [0.04, 4.95],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [4.0, 17.0, 2.0, 2.0],
-                    at: [-2.50, -0.27],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [4.0, 17.0, 2.0, 2.0],
-                    at: [2.87, -0.91],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [4.0, 17.0, 2.0, 2.0],
-                    at: [1.67, 1.00],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [6.0, 27.0, 3.0, 3.0],
-                    at: [-4.45, -4.31],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [6.0, 27.0, 3.0, 3.0],
-                    at: [-1.45, -4.31],
-                },
-                depth: 0.0,
-            },
-        ],
-        holds: [false, false, false],
+        toughness: Some(Toughness {
+            health: 1,
+            half: [5.0, 5.0],
+            delay: 0.0,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        gibs: Some(Bits::Trash),
         ..PLAIN
     },
     // TrashCan
@@ -3571,316 +3221,18 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
         sheet: "decor/trashcity.rgba",
         cell: Piece {
             rect: [34.0, 0.0, 16.0, 16.0],
-            at: [0.00, 2.00],
+            at: [0.00, -1.00],
         },
         depth: 0.0,
-        layers: &[
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [6.0, 27.0, 3.0, 3.0],
-                    at: [1.36, 5.27],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [2.0, 20.0, 3.0, 2.0],
-                    at: [-2.66, -1.10],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [2.0, 20.0, 3.0, 2.0],
-                    at: [-3.53, 3.21],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [2.0, 20.0, 3.0, 2.0],
-                    at: [-0.02, -0.81],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [0.59, -1.97],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [-4.48, -0.10],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [-3.12, 4.73],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [-2.22, 5.47],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [0.23, 3.30],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [-3.02, -2.18],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [8.0, 25.0, 3.0, 1.0],
-                    at: [-0.25, 5.76],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [11.0, 27.0, 2.0, 2.0],
-                    at: [-2.80, 1.75],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [11.0, 27.0, 2.0, 2.0],
-                    at: [-0.54, 5.10],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [11.0, 27.0, 2.0, 2.0],
-                    at: [-3.40, -0.59],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [-2.16, -0.34],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [-2.16, -0.34],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [-1.60, 3.75],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [0.60, 0.08],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [-3.50, -2.18],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [16.0, 27.0, 4.0, 3.0],
-                    at: [-0.23, 1.41],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [8.0, 17.0, 2.0, 3.0],
-                    at: [0.59, -2.16],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [8.0, 17.0, 2.0, 3.0],
-                    at: [-2.18, 0.55],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 23.0, 3.0, 2.0],
-                    at: [2.33, -1.36],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 23.0, 3.0, 2.0],
-                    at: [-2.91, -2.03],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [1.69, 0.19],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [-0.14, 1.88],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [-1.13, -0.17],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [4.0, 17.0, 2.0, 2.0],
-                    at: [1.16, 5.32],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [4.0, 17.0, 2.0, 2.0],
-                    at: [-2.36, 1.95],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [4.0, 17.0, 2.0, 2.0],
-                    at: [1.98, -2.76],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [4.0, 17.0, 2.0, 2.0],
-                    at: [1.81, 3.22],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [6.0, 27.0, 3.0, 3.0],
-                    at: [-2.79, -2.90],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [6.0, 27.0, 3.0, 3.0],
-                    at: [-1.31, -2.09],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [0.46, -2.98],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [-2.09, -3.85],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [2.90, -0.48],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [0.02, 4.51],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [1.90, 1.29],
-                },
-                depth: 0.0,
-            },
-        ],
-        holds: [false, false, false],
+        toughness: Some(Toughness {
+            health: 1,
+            half: [5.0, 5.0],
+            delay: 0.0,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        gibs: Some(Bits::Trash),
         ..PLAIN
     },
     // TrashCan 1
@@ -3888,316 +3240,18 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
         sheet: "decor/trashcity.rgba",
         cell: Piece {
             rect: [49.0, 0.0, 16.0, 16.0],
-            at: [0.00, 2.00],
+            at: [0.00, -1.00],
         },
         depth: 0.0,
-        layers: &[
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [6.0, 27.0, 3.0, 3.0],
-                    at: [1.36, 5.27],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [2.0, 20.0, 3.0, 2.0],
-                    at: [-2.66, -1.10],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [2.0, 20.0, 3.0, 2.0],
-                    at: [-3.53, 3.21],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [2.0, 20.0, 3.0, 2.0],
-                    at: [-0.02, -0.81],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [0.59, -1.97],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [-4.48, -0.10],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [-3.12, 4.73],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [-2.22, 5.47],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [0.23, 3.30],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [-3.02, -2.18],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [8.0, 25.0, 3.0, 1.0],
-                    at: [-0.25, 5.76],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [11.0, 27.0, 2.0, 2.0],
-                    at: [-2.80, 1.75],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [11.0, 27.0, 2.0, 2.0],
-                    at: [-0.54, 5.10],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [11.0, 27.0, 2.0, 2.0],
-                    at: [-3.40, -0.59],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [-2.16, -0.34],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [-2.16, -0.34],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [-1.60, 3.75],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [0.60, 0.08],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 27.0, 2.0, 2.0],
-                    at: [-3.50, -2.18],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [16.0, 27.0, 4.0, 3.0],
-                    at: [-0.23, 1.41],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [8.0, 17.0, 2.0, 3.0],
-                    at: [0.59, -2.16],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [8.0, 17.0, 2.0, 3.0],
-                    at: [-2.18, 0.55],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 23.0, 3.0, 2.0],
-                    at: [2.33, -1.36],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [3.0, 23.0, 3.0, 2.0],
-                    at: [-2.91, -2.03],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [1.69, 0.19],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [-0.14, 1.88],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [-1.13, -0.17],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [4.0, 17.0, 2.0, 2.0],
-                    at: [1.16, 5.32],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [4.0, 17.0, 2.0, 2.0],
-                    at: [-2.36, 1.95],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [4.0, 17.0, 2.0, 2.0],
-                    at: [1.98, -2.76],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [4.0, 17.0, 2.0, 2.0],
-                    at: [1.81, 3.22],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [6.0, 27.0, 3.0, 3.0],
-                    at: [-2.79, -2.90],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [6.0, 27.0, 3.0, 3.0],
-                    at: [-1.31, -2.09],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [0.46, -2.98],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [-2.09, -3.85],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [2.90, -0.48],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [0.02, 4.51],
-                },
-                depth: 0.0,
-            },
-            Layer {
-                sheet: "decor/trashcity.rgba",
-                cell: Piece {
-                    rect: [13.0, 17.0, 2.0, 2.0],
-                    at: [1.90, 1.29],
-                },
-                depth: 0.0,
-            },
-        ],
-        holds: [false, false, false],
+        toughness: Some(Toughness {
+            health: 1,
+            half: [5.0, 5.0],
+            delay: 0.0,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        gibs: Some(Bits::Trash),
         ..PLAIN
     },
     // City_Billboard12
@@ -4247,6 +3301,10 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             [-48.0, 48.0, 120.0],
             [-28.9, -19.1, 127.2],
             [19.0, 28.8, 127.2],
+        ],
+        panes: &[
+            (2, [-29.8, 120.0, -17.8, 127.0]),
+            (4, [18.1, 120.0, 30.1, 127.0]),
         ],
         ..PLAIN
     },
@@ -4315,6 +3373,11 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             [-5.8, 4.0, 127.2],
             [66.2, 76.0, 127.2],
         ],
+        panes: &[
+            (2, [-78.7, 120.0, -66.7, 127.0]),
+            (4, [-6.7, 120.0, 5.3, 127.0]),
+            (6, [65.3, 120.0, 77.3, 127.0]),
+        ],
         ..PLAIN
     },
     // City_Billboard14
@@ -4364,6 +3427,10 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             [-48.0, 48.0, 152.0],
             [18.9, 28.7, 159.1],
             [-29.1, -19.3, 159.1],
+        ],
+        panes: &[
+            (2, [18.0, 152.0, 30.0, 159.0]),
+            (4, [-30.0, 152.0, -18.0, 159.0]),
         ],
         ..PLAIN
     },
@@ -4415,6 +3482,10 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             [-29.1, -19.3, 159.1],
             [18.9, 28.7, 159.1],
         ],
+        panes: &[
+            (2, [-30.0, 152.0, -18.0, 159.0]),
+            (4, [18.0, 152.0, 30.0, 159.0]),
+        ],
         ..PLAIN
     },
 ];
@@ -4430,6 +3501,7 @@ pub const CITY_INDOOR: &[DecorDef] = &[
         },
         depth: -7.0,
         holds: [true, true, false],
+        panes: &[(0, [-5.0, -8.0, 5.0, 24.0])],
         ..PLAIN
     },
     // Urban Doodad FileCabinet
@@ -4632,6 +3704,7 @@ pub const CITY_INDOOR: &[DecorDef] = &[
         mirrored: [true, false],
         depth: -7.0,
         holds: [true, true, false],
+        panes: &[(0, [-8.0, -8.0, -4.0, 8.0])],
         ..PLAIN
     },
     // City Vent Right
@@ -4643,6 +3716,7 @@ pub const CITY_INDOOR: &[DecorDef] = &[
         },
         depth: -7.0,
         holds: [true, true, false],
+        panes: &[(0, [4.0, -8.0, 8.0, 8.0])],
         ..PLAIN
     },
     // City Vent Top
@@ -4654,6 +3728,7 @@ pub const CITY_INDOOR: &[DecorDef] = &[
         },
         depth: -7.0,
         holds: [true, false, true],
+        panes: &[(0, [-8.0, 3.0, 8.0, 8.0])],
         ..PLAIN
     },
     // City Vent Bottom
@@ -4666,6 +3741,7 @@ pub const CITY_INDOOR: &[DecorDef] = &[
         mirrored: [false, true],
         depth: -7.0,
         holds: [true, false, true],
+        panes: &[(0, [-8.0, -8.0, 8.0, -4.0])],
         ..PLAIN
     },
     // City_Computer
@@ -4727,6 +3803,7 @@ pub const CITY_INDOOR: &[DecorDef] = &[
         },
         depth: -7.0,
         holds: [true, true, false],
+        panes: &[(0, [-5.0, -8.0, 5.0, 24.0])],
         ..PLAIN
     },
     // CeilingLamp
@@ -4746,6 +3823,7 @@ pub const CITY_INDOOR: &[DecorDef] = &[
             depth: -6.0,
         }],
         holds: [true, true, false],
+        panes: &[(1, [-5.8, -0.9, 6.2, 6.1])],
         pieces: &[DecorPiece {
             sheet: "decor/streetlamps_off.rgba",
             cell: Piece {
@@ -5000,6 +4078,36 @@ pub const CITY_GRASS: &[DecorDef] = &[
                 depth: -2.1,
             },
         ],
+        ..PLAIN
+    },
+];
+
+/// The webs of `DoodadType.AlienTerrainDecoration`.
+pub const WEBS: &[DecorDef] = &[
+    // CobWeb
+    DecorDef {
+        sheet: "decor/web_corner.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 5.0,
+        fits: Some(Fits::Corner),
+        holds: [true, true, true],
+        gibs: Some(Bits::Web),
+        ..PLAIN
+    },
+    // Slime Web Jiggle
+    DecorDef {
+        sheet: "decor/slime_web_corner.rgba",
+        cell: Piece {
+            rect: [128.0, 0.0, 32.0, 32.0],
+            at: [0.0, 0.0],
+        },
+        depth: 5.0,
+        fits: Some(Fits::Picture),
+        holds: [true, true, true],
+        gibs: Some(Bits::Slime),
         ..PLAIN
     },
 ];
@@ -6625,7 +5733,9 @@ pub const VENTS: &[DecorDef] = &[
             at: [0.00, 5.00],
         },
         depth: -4.0,
+        fits: Some(Fits::Shaft),
         holds: [true, false, true],
+        panes: &[(0, [-8.0, 3.0, 8.0, 8.0])],
         ..PLAIN
     },
 ];
