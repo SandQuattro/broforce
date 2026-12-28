@@ -534,6 +534,10 @@ EXTRA_BANKS: dict[str, list[str]] = {
     "WORLD_MOUTH_PIPE_SUCK": [
         f"BF_AlienPipe_Suckthough_Block0{i}" for i in (3, 2, 4, 5, 1, 6, 7, 8, 9)
     ],
+    # `ProctolSpike`: `triggeredSound`, `retractSounds` and `armedSound`.
+    "WORLD_BONE_SHOOTS": ["Gun_Holster_Weapon2"],
+    "WORLD_BONE_RETREATS": [f"Bone_Break0{i}" for i in (1, 2, 3)],
+    "WORLD_BONE_ARMED": ["trapArmed"],
     # `SoundHolder Alien Face Hugger`: `greeting`, `panic`, `special3Sounds`,
     # `specialAttackSounds`, `attackSounds`, `attack2Sounds` and `hitSounds`.
     "WORLD_HUGGER_ALERT": [f"Facehugger Greet{i}" for i in (3, 5, 6, 7)],

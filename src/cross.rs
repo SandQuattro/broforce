@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use crate::alarm_wave::AlarmWave;
 use crate::assets::decor_prefabs::Perch;
 use crate::audio::{Sfx, emit_sfx};
+use crate::decor::layer;
 use crate::doodads::{DoodadSprites, EnemyBullet, Z_DOODAD};
 use crate::flame_worm::enemy_step;
 use crate::hanging::{cell_of, chance};
@@ -109,6 +110,14 @@ pub fn perch_gull(commands: &mut Commands, image: &Handle<Image>, perch: &Perch,
     seat_gull(commands, image, perch, pos, seed, is_mirrored, false);
 }
 
+/// One on the ground looks to any side and pecks.
+pub fn land_gull(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2) {
+    let seed = pos.x + pos.y * 0.7;
+    let (is_mirrored, place) = (chance(seed + 0.6) > 0.5, pos.extend(layer(-6.0)));
+    let gull = &sprites.seagull;
+    seat_gull(commands, gull, &ON_GROUND, place, seed, is_mirrored, true);
+}
+
 /// `DoodadDestroyable`: a cross without ground falls and breaks.
 #[allow(clippy::too_many_arguments)]
 pub fn update_crosses(
@@ -183,7 +192,14 @@ const SEATS: [Perch; 2] = [
     },
 ];
 
-/// `JungleSeagull`.
+/// The gull that a level places (`DoodadType.Animal`), with regard to the cell.
+const ON_GROUND: Perch = Perch {
+    at: [0.0, 0.0],
+    lift: -4.0,
+    chance: 0.7,
+};
+
+/// `JungleSeagull` and `JungleSeagullSmart`.
 #[derive(Component)]
 pub struct Gull {
     at: Vec2,

@@ -1546,6 +1546,60 @@ pub const MOUTH_GIBS: [GibPart; 7] = [
     },
 ];
 
+/// `ProctolSpike`.
+pub const BONE_GIBS: [GibPart; 5] = [
+    GibPart {
+        sprite: Piece {
+            rect: [3.0, 22.0, 9.0, 10.0],
+            at: [-0.10, -2.40],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: false,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [5.0, 7.0, 5.0, 3.0],
+            at: [-0.10, 13.00],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: false,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [3.0, 26.0, 9.0, 5.0],
+            at: [-0.10, 5.00],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: false,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [3.0, 10.0, 9.0, 4.0],
+            at: [-0.10, 9.50],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: false,
+        bleeds: false,
+    },
+    GibPart {
+        sprite: Piece {
+            rect: [5.0, 0.0, 5.0, 7.0],
+            at: [-0.10, 18.00],
+        },
+        size: 3.0,
+        life: 2.0,
+        shrinks: false,
+        bleeds: false,
+    },
+];
+
 /// The head of the bone worm, relative to its joint.
 pub const WORM_HEAD_GIBS: [GibPart; 10] = [
     GibPart {
