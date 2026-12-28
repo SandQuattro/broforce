@@ -5,17 +5,21 @@ use bevy::prelude::*;
 
 use super::corpses::spawn_mook_corpse;
 use super::mooks::{Mook, MookExtra, crush};
-use super::{DoodadSprites, EnemyClock, Z_DOODAD, feet_of};
+use super::{DoodadSprites, EnemyBullet, EnemyClock, HeroPlace, Z_DOODAD, feet_of};
+use crate::alien_flesh::is_crushed;
 use crate::assets::L1TerrainSprites;
 use crate::audio::{Sfx, emit_sfx};
 use crate::beheading::Victim;
 use crate::cutscene::CutsceneState;
 use crate::eggs;
+use crate::flame_worm::{CRUSH_DAMAGE, strike_all};
 use crate::gore;
+use crate::hanging::cell_of;
 use crate::mouth_pipes::MOUTH_PIPE;
 use crate::parallax::TILE;
-use crate::player::{Bullet, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y};
+use crate::player::{Bullet, Player, PlayerFeedback, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y};
 use crate::terrain::{HEAVY, PIPE, SMALL_CAGE, TYRE, TerrainGrid, WideCrate};
+use crate::vehicles::Roofs;
 use crate::vfx::{VfxEvent, emit_vfx};
 
 /// Jet-propelled flying propane tank (`PropaneBlock.Launch`, `flyingTime = 1.25 s`).
@@ -49,7 +53,28 @@ fn launch_propane(
         bevy::sprite::Anchor(Vec2::new(0.0, -0.25)),
         Transform::from_xyz(base.x, base.y, Z_DOODAD + 2.0)
             .with_rotation(crate::terrain::quarter_turns(turns)),
+        Roofs::default(),
     ));
+}
+
+/// The solid top of a tank that flies along `dir`.
+fn top_of_tank(base: Vec2, dir: Vec2) -> Roofs {
+    let half = dir.abs() * TILE + dir.yx().abs() * TILE * 0.5;
+    let middle = dir * TILE * 0.5;
+    let (left, right) = (middle.x - half.x, middle.x + half.x);
+    let mut roofs = Roofs::over(base, &[[left, right, middle.y + half.y]]);
+    roofs.0[0].is_floor = true;
+    roofs
+}
+
+/// How far the wall before `face` is, if it is near.
+fn room_before(grid: &TerrainGrid, face: Vec2, way: Vec2) -> Option<f32> {
+    (0..3).find_map(|n| {
+        let probe = face + way * TILE * n as f32;
+        let (col, row) = (cell_of(probe.x), cell_of(probe.y));
+        let room = (Vec2::new(col as f32, row as f32) * TILE - face).dot(way) - TILE * 0.5;
+        (room >= 0.0 && grid.is_solid(col, row)).then_some(room)
+    })
 }
 
 /// Burns down the fuses lit by `damage_terrain_cell` (`BarrelBlock.RunExploding`):
@@ -203,40 +228,61 @@ const PROPANE_BLAST: f32 = 44.0;
 
 /// Steps jet-propelled [`PropaneRocket`] cylinders (`PropaneBlock.Update`):
 /// accelerates along its axis for `1.25 s`, spewing smoke & sparks, drills
-/// through the blocks ahead, and blows up at metal or at the end of that time.
-#[allow(clippy::too_many_arguments)]
+/// through the blocks ahead, and blows up at metal or at the end of that time. It
+/// carries those who stand on it, and crushes those whom it presses against a wall.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_propane_rockets(
     mut commands: Commands,
     time: Res<Time>,
-    cutscene: Option<Res<CutsceneState>>,
-    fail: Option<Res<crate::flow::MissionFail>>,
     mut grid: ResMut<TerrainGrid>,
-    mut terrain_hp: Option<ResMut<crate::terrain::TerrainHealth>>,
-    mut dirty: Option<ResMut<crate::terrain::TerrainDirty>>,
-    mut booms: Option<ResMut<Messages<crate::player::Explosion>>>,
+    mut fb: PlayerFeedback,
     mut enemy_booms: Option<ResMut<Messages<crate::player::EnemyExplosion>>>,
-    mut sfx: Option<ResMut<Messages<Sfx>>>,
-    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
-    mut rockets: Query<(Entity, &mut PropaneRocket, &mut Transform)>,
+    sprites: Option<Res<DoodadSprites>>,
+    hero: HeroPlace,
+    mut mooks: Query<(Entity, &mut Mook, &mut MookExtra, &Transform)>,
+    mut rockets: Query<
+        (Entity, &mut PropaneRocket, &mut Transform, &mut Roofs),
+        (Without<Mook>, Without<Player>),
+    >,
 ) {
     use crate::terrain::CellDamageResult;
 
-    if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
+    if fb.cutscene.as_deref().is_some_and(|c| c.active)
+        || fb.fail.as_deref().is_some_and(|f| f.active)
+    {
         return;
     }
     let dt = time.delta_secs().clamp(0.0, 0.0334);
-    for (ent, mut rk, mut tf) in &mut rockets {
+    for (ent, mut rk, mut tf, mut top) in &mut rockets {
+        let dir = (tf.rotation * Vec3::Y).truncate();
+        // Before the next step: those who ride on it have caught up with it.
+        let (face, way) = (tf.translation.truncate() + dir * 22.0, dir.round());
+        if let Some(room) = room_before(&grid, face, way) {
+            strike_all(
+                &mut commands,
+                &mut fb,
+                &mut enemy_booms,
+                sprites.as_deref(),
+                &mut mooks,
+                hero.feet(),
+                (CRUSH_DAMAGE, Vec2::ZERO),
+                |kind, feet| {
+                    let head = kind.half().y * 2.0;
+                    is_crushed(face, way, room, feet, (kind.unit_size(), head))
+                },
+            );
+        }
         rk.timer -= dt;
         rk.speed += 300.0 * dt;
-        let dir = (tf.rotation * Vec3::Y).truncate();
         tf.translation += (dir * rk.speed * dt).extend(0.0);
         let base = tf.translation.truncate();
+        *top = top_of_tank(base, dir);
         rk.smoke_tick -= dt;
         if rk.smoke_tick <= 0.0 {
             rk.smoke_tick = 0.04;
             let tail = base - dir * 6.0;
-            emit_vfx(&mut vfx, VfxEvent::RocketSmoke { pos: tail });
-            emit_vfx(&mut vfx, VfxEvent::BarrelSparks { pos: tail });
+            emit_vfx(&mut fb.vfx, VfxEvent::RocketSmoke { pos: tail });
+            emit_vfx(&mut fb.vfx, VfxEvent::BarrelSparks { pos: tail });
         }
 
         // `MapController.DamageGround(10, range 14)` just ahead of the tip.
@@ -244,7 +290,7 @@ pub fn update_propane_rockets(
         let (x0, x1, y0, y1) = crate::terrain::overlapping_cells(drill - 7.0, drill + 7.0);
         let mut slowed = false;
         for (x, y) in (y0..=y1).flat_map(|y| (x0..=x1).map(move |x| (x, y))) {
-            let Some(hp) = terrain_hp.as_deref_mut() else {
+            let Some(hp) = fb.terrain_hp.as_deref_mut() else {
                 break;
             };
             if x < 0 || y < 0 {
@@ -256,13 +302,13 @@ pub fn update_propane_rockets(
             let CellDamageResult::Destroyed(raw) = hit else {
                 continue;
             };
-            if let Some(d) = dirty.as_deref_mut() {
+            if let Some(d) = fb.dirty.as_deref_mut() {
                 d.0 = true;
             }
             let wood = matches!(raw, 4 | 18);
             let pos = Vec2::new(x as f32, y as f32) * TILE;
             emit_vfx(
-                &mut vfx,
+                &mut fb.vfx,
                 VfxEvent::TileChip {
                     pos,
                     wood,
@@ -270,7 +316,7 @@ pub fn update_propane_rockets(
                 },
             );
             emit_sfx(
-                &mut sfx,
+                &mut fb.sfx,
                 match raw {
                     4 | 18 => Sfx::TileBreakWood,
                     2 | 8 | 21 => Sfx::TileBreakStone,
@@ -289,7 +335,7 @@ pub fn update_propane_rockets(
         if rk.timer <= 0.0 || metal {
             let pos = base + dir * 8.0;
             commands.entity(ent).try_despawn();
-            if let Some(b) = booms.as_deref_mut() {
+            if let Some(b) = fb.booms.as_deref_mut() {
                 b.write(crate::player::Explosion {
                     pos,
                     radius: PROPANE_BLAST,
@@ -392,7 +438,7 @@ pub fn update_rolling_barrels(
     bullets: Query<
         (Entity, &Transform),
         (
-            With<Bullet>,
+            Or<(With<Bullet>, With<EnemyBullet>)>,
             Without<crate::terrain::RollingBarrel>,
             Without<Player>,
             Without<Mook>,

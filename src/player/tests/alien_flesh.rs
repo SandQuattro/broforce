@@ -208,7 +208,7 @@ fn flesh_can_be_heard_as_it_grows() {
     assert_eq!(all, [Sfx::FleshGrow, Sfx::FleshGrown]);
 }
 
-fn hero_damage(app: &mut App) -> i32 {
+pub(super) fn hero_damage(app: &mut App) -> i32 {
     let mut blows = app.world_mut().resource_mut::<Messages<EnemyExplosion>>();
     blows.drain().map(|blow| blow.damage).sum()
 }
