@@ -14,6 +14,7 @@ use crate::terrain::{TerrainDirty, rebuild_terrain};
 use crate::vfx::{VfxEvent, VfxSprites};
 
 const BRICK: u8 = 2;
+const SKULLS: u8 = 44;
 /// `BloodSeepage.Bloody`: what one drop leaves.
 const DROP: f32 = 0.01667;
 const FAR: Vec2 = Vec2::new(200.0, 40.0);
@@ -410,7 +411,11 @@ fn a_stain_covers_the_edge_of_the_block() {
     app.add_systems(Update, schedule);
     soak(&mut app, (12, 0), Side::Top, true);
     soak(&mut app, (12, 2), Side::Left, true);
-    // An edge of earth is a piece of its own, and bricks have none.
+    set_block(&mut app, (14, 2), SKULLS);
+    soak(&mut app, (14, 2), Side::Top, true);
+    assert_eq!(stains(&mut app).len(), 3);
+    // An edge of earth is a piece of its own, bricks have none, and skulls show no
+    // blood.
     let mut look = || {
         app.world_mut().resource_mut::<TerrainDirty>().0 = true;
         wait(&mut app, 0.5);
@@ -435,7 +440,13 @@ fn a_stain_covers_the_edge_of_the_block() {
 fn every_edge_of_earth_has_its_blood() {
     let mut images = Assets::<Image>::default();
     let sets = L1TerrainSprites::load(&local_assets_dir(), &mut images).sets;
-    for set in [&sets.earth_fg, &sets.cave_rock_fg, &sets.cave_earth_fg] {
+    for set in [
+        &sets.earth_fg,
+        &sets.cave_rock_fg,
+        &sets.cave_earth_fg,
+        &sets.hell_earth,
+        &sets.hell_rock,
+    ] {
         let blood = &set.blood;
         for (edges, blood) in [
             (&set.top_edges_open, &blood.top_open),

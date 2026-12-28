@@ -10,6 +10,7 @@ mod audio;
 mod beefy_satan;
 mod beehive;
 mod beheading;
+mod big_blocks;
 mod blimp;
 mod blood_pool;
 mod blows;
@@ -70,6 +71,7 @@ mod save;
 mod saw_blade;
 mod scenes;
 mod scout;
+mod skulls;
 mod slime;
 mod soul_turret;
 mod spikes;
@@ -224,7 +226,7 @@ use vfx::{
     spawn_vfx, update_biome_ambience, update_distortion_waves, update_hitstop,
     update_swaying_foliage, update_vfx,
 };
-use villagers::{arm_villagers, run_bubbles, run_villagers, strike_villagers};
+use villagers::{arm_villagers, free_prisoners, run_bubbles, run_villagers, strike_villagers};
 use warlock::{cast_spells, fly_spells, run_portals};
 use weather::{Weather, update_weather};
 
@@ -491,7 +493,7 @@ fn main() {
                         update_flame_walls,
                         update_desperabro_band,
                         update_revived_allies,
-                        (run_villagers, run_ammo_boxes, run_bubbles).chain(),
+                        (free_prisoners, run_villagers, run_ammo_boxes, run_bubbles).chain(),
                         update_brodator_targeting,
                         update_tankbro_tank,
                     )

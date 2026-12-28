@@ -218,6 +218,9 @@ pub enum Bits {
     Trash,
     Web,
     Slime,
+    Skull,
+    Metal,
+    SmallBone,
 }
 
 /// `Shrapnel`: a cell of `decor/bits.rgba`.
@@ -727,6 +730,43 @@ impl Bits {
                     spin: 0.0,
                 },
             ],
+            Self::Skull => &[Bit {
+                rect: [504.0, 0.0, 5.0, 5.0],
+                half: 1.5,
+                life: 10.0,
+                gravity: 500.0,
+                spin: 1.0,
+            }],
+            Self::Metal => &[
+                Bit {
+                    rect: [512.0, 0.0, 8.0, 4.0],
+                    half: 1.5,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 2.0,
+                },
+                Bit {
+                    rect: [520.0, 0.0, 8.0, 4.0],
+                    half: 1.5,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 2.0,
+                },
+                Bit {
+                    rect: [528.0, 0.0, 8.0, 4.0],
+                    half: 1.5,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 2.0,
+                },
+            ],
+            Self::SmallBone => &[Bit {
+                rect: [536.0, 0.0, 4.0, 4.0],
+                half: 2.0,
+                life: 1.5,
+                gravity: 600.0,
+                spin: 0.0,
+            }],
         }
     }
 }

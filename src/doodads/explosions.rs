@@ -86,7 +86,7 @@ pub(crate) fn show_debris(
 ) {
     let debris_of = |raw| match raw {
         4 | 5 | 18 | 26 | 36 | 40 | 61 => BlockDebrisKind::Wood,
-        2 | 3 | 8 | 12 | 21 | 28 | 34 | 48 | 50 | 53 | 59 | 78 => BlockDebrisKind::Stone,
+        2 | 3 | 8 | 12 | 21 | 28 | 34 | 50 | 59 | 78 => BlockDebrisKind::Stone,
         _ => BlockDebrisKind::Dirt,
     };
     for &((col, row), raw) in destroyed {

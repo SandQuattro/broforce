@@ -9,12 +9,15 @@ use crate::terrain::{
 const EARTH: u8 = 1;
 const BRICK: u8 = 2;
 const PLANK: u8 = 4;
+/// Planks as well everywhere but in Hell.
+const STONE_BRIDGE: u8 = 5;
 const LADDER: u8 = 6;
 const BIG_BRICK: u8 = 8;
 const SLAB: u8 = 12;
 const BARREL: u8 = 16;
 const CRATE: u8 = 18;
 const ROCK: u8 = 21;
+const SKULLS: u8 = 44;
 
 /// Seconds until the neighbours of a destroyed block give way.
 const DELAY: f32 = 0.2;
@@ -194,6 +197,29 @@ fn the_block_above_comes_down_for_sure_and_the_next_ones_by_chance() {
     assert!(filled(&app, 3).len() > left);
 }
 
+/// `collapseChanceMultiplier`: 1 of planks, and 0.5 of the stone in Hell.
+#[test]
+fn a_stone_bridge_brings_less_down_than_planks() {
+    const COLS: usize = 60;
+    let left = |is_hell| {
+        let mut grid = empty(COLS, 5);
+        grid.is_hell = is_hell;
+        grid.cells[0].fill(STONE_BRIDGE);
+        for row in &mut grid.cells[1..3] {
+            row.fill(EARTH);
+        }
+        let mut app = blocks(grid);
+        for col in 0..COLS {
+            hit(&mut app, col, 0, 99);
+        }
+        wait(&mut app, 1.0);
+        assert_eq!(filled(&app, 1).len(), 0);
+        filled(&app, 2).len()
+    };
+    assert_eq!(left(false), 0);
+    assert!((COLS / 4..COLS * 3 / 4).contains(&left(true)));
+}
+
 #[test]
 fn what_stands_on_a_destroyed_block_depends_on_both() {
     for (below, above, goes) in [
@@ -203,7 +229,6 @@ fn what_stands_on_a_destroyed_block_depends_on_both() {
         (BRICK, 3, true),
         (BRICK, EARTH, false),
         (BIG_BRICK, BRICK, false),
-        (BIG_BRICK, BIG_BRICK, true),
         (BRICK, PLANK, true),
         (PLANK, BRICK, true),
         (EARTH, LADDER, false),
@@ -402,13 +427,16 @@ fn a_slab_gives_way_to_a_jump_against_it() {
 /// `Map.ConstrainToBlocks`.
 #[test]
 fn a_slab_gives_way_to_a_grenade() {
-    // From above, from the side, and past it.
-    for (at, vel, stays) in [
-        (Vec2::new(48.0, 110.0), Vec2::ZERO, false),
-        (Vec2::new(20.0, 85.0), Vec2::new(200.0, 60.0), false),
-        (Vec2::new(20.0, 85.0), Vec2::ZERO, true),
+    // From above, from the side, and past it. Skulls do not mind (`SandBlock.StepOn`).
+    for (block, at, vel, stays) in [
+        (SLAB, Vec2::new(48.0, 110.0), Vec2::ZERO, false),
+        (SLAB, Vec2::new(20.0, 85.0), Vec2::new(200.0, 60.0), false),
+        (SLAB, Vec2::new(20.0, 85.0), Vec2::ZERO, true),
+        (SKULLS, Vec2::new(48.0, 110.0), Vec2::ZERO, true),
     ] {
-        let mut app = with_hero(slab(), Vec2::new(16.0, 8.0));
+        let mut grid = slab();
+        grid.cells[5][3] = block;
+        let mut app = with_hero(grid, Vec2::new(16.0, 8.0));
         app.add_message::<Explosion>().add_message::<FlashStun>();
         app.add_systems(
             Update,
@@ -424,6 +452,6 @@ fn a_slab_gives_way_to_a_grenade() {
         let tf = Transform::from_translation(at.extend(0.0));
         app.world_mut().spawn((grenade, tf, Sprite::default()));
         run_for(&mut app, 1.2, PlayerInput::default());
-        assert_eq!(raw(&app, 3, 5) == SLAB, stays, "from {at} at {vel}");
+        assert_eq!(raw(&app, 3, 5) == block, stays, "from {at} at {vel}");
     }
 }

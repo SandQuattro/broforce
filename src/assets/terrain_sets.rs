@@ -256,7 +256,7 @@ impl BackgroundSet {
     }
 }
 
-/// The bricks of the city, of the sewers and of the vaults.
+/// The bricks of the city, of the sewers, of the vaults and of Hell.
 pub struct BrickSet {
     pub body: BackgroundSet,
     pub edges: ForegroundSet,
@@ -288,7 +288,15 @@ pub struct TerrainSets {
     pub city_brick: BrickSet,
     pub sewer: BrickSet,
     pub vault: BrickSet,
+    pub hell_earth: ForegroundSet,
+    pub hell_rock: ForegroundSet,
+    pub skulls: ForegroundSet,
+    pub hell_brick: BrickSet,
+    /// `backgroundEdgesPrefabs`: the edges of a broken one.
+    pub hell_brick_dark: ForegroundSet,
     pub pipe: PipeSet,
+    pub hell_earth_back: BackgroundSet,
+    pub hell_brick_back: BackgroundSet,
     pub sewer_back: BackgroundSet,
     pub vault_back: BackgroundSet,
     pub factory_back: BackgroundSet,
@@ -300,7 +308,8 @@ pub struct TerrainSets {
     pub ladder_top_middle: Vec<L1Piece>,
     pub ladder_top_alone: Vec<L1Piece>,
     pub city_ladder: Vec<L1Piece>,
-    pub hell_blood: EdgeBlood,
+    pub hell_ladder: Vec<L1Piece>,
+    pub hell_ladder_top: Vec<L1Piece>,
     pub flesh_blood: EdgeBlood,
     /// `BloodySpray` of the blocks without edges of earth.
     pub spray_blood: EdgeBlood,
@@ -405,6 +414,53 @@ impl TerrainSets {
                 edges: ForegroundSet::load(root, images, terrain_prefabs::VAULT_SURF_SET),
                 broken: BackgroundSet::load(root, images, terrain_prefabs::VAULT_BROKEN_SET),
             },
+            hell_earth: ForegroundSet {
+                blood: EdgeBlood::load(
+                    root,
+                    images,
+                    [
+                        terrain_prefabs::HELL_TOPEDGESOPEN_BLOOD,
+                        terrain_prefabs::HELL_TOPEDGES_BLOOD,
+                        terrain_prefabs::HELL_BOTTOMEDGES_BLOOD,
+                        terrain_prefabs::HELL_LEFTEDGES_BLOOD,
+                        terrain_prefabs::HELL_RIGHTEDGES_BLOOD,
+                        terrain_prefabs::HELL_BOTTOMDECORATIONS_BLOOD,
+                    ],
+                ),
+                ..ForegroundSet::load(root, images, terrain_prefabs::HELL_SET)
+            },
+            hell_rock: ForegroundSet {
+                blood: EdgeBlood::load(
+                    root,
+                    images,
+                    [
+                        terrain_prefabs::HELL_ROCK_TOPEDGESOPEN_BLOOD,
+                        terrain_prefabs::HELL_ROCK_TOPEDGES_BLOOD,
+                        terrain_prefabs::HELL_ROCK_BOTTOMEDGES_BLOOD,
+                        terrain_prefabs::HELL_ROCK_LEFTEDGES_BLOOD,
+                        terrain_prefabs::HELL_ROCK_RIGHTEDGES_BLOOD,
+                        terrain_prefabs::HELL_ROCK_BOTTOMDECORATIONS_BLOOD,
+                    ],
+                ),
+                ..ForegroundSet::load(root, images, terrain_prefabs::HELL_ROCK_SET)
+            },
+            skulls: ForegroundSet::load(root, images, terrain_prefabs::SKULLS_SET),
+            hell_brick: BrickSet {
+                body: BackgroundSet::load(root, images, terrain_prefabs::HELL_BRICK_FG_SET),
+                edges: ForegroundSet::load(root, images, terrain_prefabs::HELL_BRICK_SURF_SET),
+                broken: BackgroundSet::load(root, images, terrain_prefabs::HELL_BRICK_BROKEN_SET),
+            },
+            hell_brick_dark: ForegroundSet::load(
+                root,
+                images,
+                terrain_prefabs::HELL_BRICK_DARK_SET,
+            ),
+            hell_earth_back: BackgroundSet::load(root, images, terrain_prefabs::HELL_BG_SET),
+            hell_brick_back: BackgroundSet::load(
+                root,
+                images,
+                terrain_prefabs::HELL_BRICK_BEHIND_SET,
+            ),
             pipe: PipeSet {
                 body: BackgroundSet::load(root, images, terrain_prefabs::PIPE_FG_SET),
                 broken: BackgroundSet::load(root, images, terrain_prefabs::PIPE_BROKEN_SET),
@@ -428,18 +484,8 @@ impl TerrainSets {
             ladder_top_middle: load_list(root, terrain_prefabs::LADDER_TOP_MIDDLE, images, false),
             ladder_top_alone: load_list(root, terrain_prefabs::LADDER_TOP_ALONE, images, false),
             city_ladder: load_list(root, terrain_prefabs::CITY_LADDER, images, false),
-            hell_blood: EdgeBlood::load(
-                root,
-                images,
-                [
-                    terrain_prefabs::HELL_TOPEDGESOPEN_BLOOD,
-                    terrain_prefabs::HELL_TOPEDGES_BLOOD,
-                    terrain_prefabs::HELL_BOTTOMEDGES_BLOOD,
-                    terrain_prefabs::HELL_LEFTEDGES_BLOOD,
-                    terrain_prefabs::HELL_RIGHTEDGES_BLOOD,
-                    terrain_prefabs::HELL_BOTTOMDECORATIONS_BLOOD,
-                ],
-            ),
+            hell_ladder: load_list(root, terrain_prefabs::HELL_LADDER, images, false),
+            hell_ladder_top: load_list(root, terrain_prefabs::HELL_LADDER_TOP, images, false),
             flesh_blood: EdgeBlood::load(
                 root,
                 images,

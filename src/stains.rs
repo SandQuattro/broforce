@@ -13,7 +13,6 @@ use crate::decor::layer;
 use crate::doodads::{EnemyClock, Mook, MookExtra, MookKind, feet_of};
 use crate::gore::RED;
 use crate::hanging::{cell_of, is_frozen};
-use crate::level::{BiomeTheme, LevelData};
 use crate::parallax::TILE;
 use crate::player::SPRITE_OFFSET_Y;
 use crate::terrain::{TerrainGrid, TerrainPiece};
@@ -301,12 +300,11 @@ impl EdgeBlood {
     }
 }
 
-/// The blood for a block whose edges are not pieces of their own.
-fn blood_of(sets: &TerrainSets, theme: BiomeTheme, raw: u8) -> Option<&EdgeBlood> {
+/// The blood for a block whose edges are not pieces of their own. The edges of skulls
+/// have none.
+fn blood_of(sets: &TerrainSets, raw: u8) -> Option<&EdgeBlood> {
     let blood = match raw {
-        1 | 21 if theme == BiomeTheme::Hell => &sets.hell_blood,
-        1 | 21 | 43 | 57 | 78 => return None,
-        44..=48 => &sets.hell_blood,
+        1 | 21 | 43..=48 | 57 | 78 => return None,
         36 => &sets.flesh_blood,
         52 => &sets.earth_fg.blood,
         _ => &sets.spray_blood,
@@ -316,18 +314,17 @@ fn blood_of(sets: &TerrainSets, theme: BiomeTheme, raw: u8) -> Option<&EdgeBlood
 
 /// Shows how far every stain has come. The terrain is made anew after every
 /// change, and the pictures with it.
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+#[allow(clippy::type_complexity)]
 pub fn dress_stains(
     mut commands: Commands,
     art: Option<Res<L1TerrainSprites>>,
-    level: Option<Res<LevelData>>,
     grid: Res<TerrainGrid>,
     rebuilt: Query<(), (Added<TerrainPiece>, Without<Coat>)>,
     edges: Query<(Entity, &Edge)>,
     mut stains: Query<&mut Stain>,
     mut coats: Query<(&Coat, &mut Sprite)>,
 ) {
-    let (Some(art), Some(level)) = (art, level) else {
+    let Some(art) = art else {
         return;
     };
     let is_rebuilt = !rebuilt.is_empty();
@@ -356,7 +353,7 @@ pub fn dress_stains(
         };
         let (col, row) = stain.cell;
         let place = row as usize * grid.width + col as usize;
-        let made = if let Some(blood) = blood_of(&art.sets, level.biome_theme(), stain.raw) {
+        let made = if let Some(blood) = blood_of(&art.sets, stain.raw) {
             let strips = blood.on(stain.side);
             let strip = &strips[place % strips.len()];
             let at = stain.middle() + strip.piece.center;

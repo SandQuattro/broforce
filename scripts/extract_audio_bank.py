@@ -616,6 +616,17 @@ EXTRA_BANKS: dict[str, list[str]] = {
     "WORLD_RETURN_ZONE_END": ["ForceField4_End4_loud"],
     # `ShellBombardment`.
     "WORLD_SHELL": ["Rocket_Missile_Loop20"],
+    # `deathSounds` of `SkullsBlock`.
+    "WORLD_SAND_BREAK": [
+        "SandBreak14_puff_Soft",
+        "SandBreak2_Low_Shorter",
+        "SandBreak11_PuffSoft",
+        "SandBreak8_Puff_Soft",
+        "SandBreak6_Puff_Short",
+        "SandBreak4_Shorter_Soft",
+        "SandBreak7",
+        "SandBreak1_Shorter",
+    ],
 }
 
 ANNOUNCER_EVENT_FIELDS: dict[str, str] = {

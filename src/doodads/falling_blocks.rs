@@ -12,7 +12,9 @@ use crate::beheading::Victim;
 use crate::parallax::TILE;
 use crate::player::{Player, PlayerFeedback, SPRITE_OFFSET_Y};
 use crate::roofs::{self, BOARDS, is_roof};
-use crate::terrain::{FallingBlock, Rolled, SANDBAG, TerrainGrid, WideCrate, crush_terrain_cell};
+use crate::terrain::{
+    FallingBlock, Rolled, SANDBAG, SMALL_CAGE, TerrainGrid, WideCrate, crush_terrain_cell,
+};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 /// `FallingBlock.yFallingSpeed`, `maxFallSpeed`, and `bounceThreshold`.
@@ -225,7 +227,8 @@ pub fn update_falling_blocks(
         // `CrateBlock.HitUnits` breaks the crate.
         if is_lost || landed.is_some() || (struck && !is_tough) {
             grid.wreck_fallen(block.home, block.raw);
-            if is_roof(block.raw) || block.raw == BOARDS {
+            grid.spill(block.raw, block.variant, pos);
+            if is_roof(block.raw) || matches!(block.raw, BOARDS | SMALL_CAGE) {
                 if let Some(row) = landed {
                     // `RoofBlock.Land`.
                     grid.disturb(tx, row - 1);
@@ -258,9 +261,6 @@ pub fn update_falling_blocks(
                     count: 4,
                 },
             );
-            if wood && block.variant == crate::terrain::AMMO_CRATE {
-                grid.spilled.push(pos);
-            }
             commands.entity(ent).try_despawn();
         }
     }

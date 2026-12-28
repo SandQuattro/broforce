@@ -164,6 +164,7 @@ pub enum Sfx {
     SlabShake,
     SlabHit,
     SandbagLand,
+    SandBreak,
     TrashBreak,
     BushHit,
     BushDeath,
@@ -533,6 +534,7 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::SlabShake => bro_audio::WORLD_SLAB_SHAKE,
         Sfx::SlabHit => bro_audio::WORLD_SLAB_HIT,
         Sfx::SandbagLand => bro_audio::WORLD_SANDBAG_LAND,
+        Sfx::SandBreak => bro_audio::WORLD_SAND_BREAK,
         Sfx::TrashBreak => bro_audio::WORLD_TRASH_BREAK,
         Sfx::BushHit => bro_audio::WORLD_BUSH_HIT,
         Sfx::BushDeath => bro_audio::WORLD_BUSH_DEATH,
@@ -770,6 +772,7 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::TileBreakDirt
         | Sfx::TileBreakStone
         | Sfx::TileBreakWood
+        | Sfx::SandBreak
         | Sfx::GrenadeBounce => 0.35,
         Sfx::Jump
         | Sfx::Melee
@@ -839,7 +842,8 @@ fn sfx_cooldown(sfx: Sfx) -> f32 {
         Sfx::MinigunWindup | Sfx::MinigunWinddown | Sfx::BrobocopCharge | Sfx::FocusBreath => 0.25,
         Sfx::TargetBeep | Sfx::MariachiJingle => 0.25,
         Sfx::TargetLock | Sfx::ChakramRicochet => 0.06,
-        Sfx::TileBreakDirt | Sfx::TileBreakStone | Sfx::TileBreakWood | Sfx::GrenadeBounce => 0.08,
+        Sfx::TileBreakDirt | Sfx::TileBreakStone | Sfx::TileBreakWood => 0.08,
+        Sfx::SandBreak | Sfx::GrenadeBounce => 0.08,
         Sfx::Explosion => 0.06,
         Sfx::GibSplat | Sfx::MookDeath => 0.05,
         Sfx::MookAlert

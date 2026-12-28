@@ -466,6 +466,27 @@ pub fn drop_villager(
         .and_modify(move |mut villager| villager.chute = Some(chute));
 }
 
+/// `SmallCageBlock.ActuallyCollapse`.
+pub fn free_prisoners(
+    mut commands: Commands,
+    mut grid: ResMut<TerrainGrid>,
+    sprites: Option<Res<DoodadSprites>>,
+) {
+    if grid.freed.is_empty() {
+        return;
+    }
+    for at in std::mem::take(&mut grid.freed) {
+        let Some(sprites) = sprites.as_deref() else {
+            continue;
+        };
+        let prisoner = spawn_villager(&mut commands, sprites, DENIZEN, at, false);
+        commands
+            .entity(prisoner)
+            .entry::<Villager>()
+            .and_modify(|mut villager| villager.state.vel.y = 40.0);
+    }
+}
+
 fn spawn_villager(
     commands: &mut Commands,
     sprites: &DoodadSprites,
