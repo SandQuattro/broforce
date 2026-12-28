@@ -13,6 +13,7 @@ use crate::doodads::{
     DoodadSprites, EnemyBullet, FirePatch, Mook, MookExtra, MookKind, update_fire_patches,
     update_mooks,
 };
+use crate::footsteps::{Move, Tread, Walker};
 use crate::gore::{fly_drops, spawn_gore};
 use crate::grass::{Blade, Sway, cut_grass, draw_grass, hide_in_grass, stain_grass, sway_grass};
 use crate::level::Doodad;
@@ -50,13 +51,18 @@ struct Noted {
     bits: Vec<Bits>,
     bit: Vec<(Bits, Vec2, Vec2)>,
     sounds: Vec<Sfx>,
+    /// Those who have landed on something hard.
+    landed: Vec<Walker>,
 }
 
 fn note(
     mut noted: ResMut<Noted>,
     mut events: MessageReader<VfxEvent>,
     mut sounds: MessageReader<Sfx>,
+    mut treads: MessageReader<Tread>,
 ) {
+    let landed = treads.read().filter(|tread| tread.what == Move::Land);
+    noted.landed.extend(landed.map(|tread| tread.who));
     for event in events.read() {
         match *event {
             VfxEvent::Bits { bits, .. } => noted.bits.push(bits),
@@ -761,6 +767,27 @@ fn a_hero_who_lands_in_the_grass_parts_it() {
         let seen = noted(&mut app);
         assert_eq!(seen.bit.len(), if is_parted { 10 } else { 0 });
         assert_eq!(seen.sounds.len(), usize::from(is_parted));
+        assert_eq!(seen.landed, []);
+    }
+}
+
+/// `GetGroundHeightGround`: no tag below him has a sound.
+#[test]
+fn a_pool_softens_a_landing() {
+    for (cols, landed) in [(7..=8, vec![]), (0..=0, vec![Walker::Hero])] {
+        let mut app = field(false, []);
+        let world = app.world_mut();
+        for col in cols {
+            let at = Vec2::new(col as f32, 1.0) * TILE;
+            let fluid = Fluid::Sewage { is_littered: false };
+            fill_pit(&mut world.commands(), &DoodadSprites::default(), at, fluid);
+        }
+        world.flush();
+        place_hero(&mut app, WITHIN);
+        noted(&mut app);
+        land(&mut app, 300.0, PlayerInput::default());
+        step_app(&mut app, PlayerInput::default());
+        assert_eq!(noted(&mut app).landed, landed);
     }
 }
 
@@ -780,6 +807,8 @@ fn an_enemy_who_lands_in_the_grass_only_rustles() {
         let seen = noted(&mut app);
         assert_eq!(seen.sounds.len(), sounds, "{col} {height}");
         assert!(seen.bit.is_empty());
+        let is_on_earth = col == 12;
+        assert_eq!(seen.landed.len(), usize::from(is_on_earth), "{height}");
     }
 }
 

@@ -12,6 +12,7 @@ use super::{
     Player, RUN_FRAME_RATE, TERRAIN_HALF, WALL_CLIMB_FRAME_RATE, WALL_DRAG_MAX_FALL,
     WALL_GRIP_MAX_RISE,
 };
+use crate::footsteps::Move;
 use crate::parallax::TILE;
 use crate::pathing::{Keys, Place};
 use crate::terrain::{
@@ -305,6 +306,27 @@ impl Player {
             self.gun_counter -= GUN_ANIM_STEP;
             self.gun_frame = (self.gun_frame - 1).max(0);
         }
+    }
+
+    /// What one hears of him who a step ago was `before`.
+    pub(crate) fn moves_since(
+        &self,
+        before: &Self,
+        keys: &Keys,
+    ) -> impl Iterator<Item = Move> + use<> {
+        let holds_way = keys.up || keys.down || keys.side() != 0.0;
+        let foot = match (self.action, self.frame) {
+            _ if self.frame == before.frame => None,
+            (Action::Run, frame) if frame % 4 == 0 => Some(Move::Step),
+            (Action::Ladder, frame) if frame % 4 == 0 && holds_way => Some(Move::Rung),
+            (Action::WallDrag | Action::WallClimb, 2) => Some(Move::Stab),
+            (Action::WallClimb, 8) => Some(Move::Climb),
+            _ => None,
+        };
+        let is_up = !self.grounded && !self.on_ladder;
+        let jump = (is_up && before.grounded && self.vel.y > 0.0).then_some(Move::Jump);
+        let leave = (is_up && before.on_ladder).then_some(Move::LeaveLadder);
+        [foot, jump, leave].into_iter().flatten()
     }
 
     /// Column and row on the sheet of the body.

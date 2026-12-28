@@ -11,6 +11,7 @@ use crate::doodads::{
     PureEvil, Z_DOODAD, Z_ENEMY, canopy_sprite, feet_of, fell_mook, frame_rect,
 };
 use crate::flame_worm::enemy_step;
+use crate::footsteps::{Move, Walker, emit_tread};
 use crate::gore;
 use crate::hanging::chance;
 use crate::idle::Idle;
@@ -26,7 +27,7 @@ use crate::player::{
 use crate::scenes::{Acting, Stance};
 use crate::terrain::TerrainGrid;
 use crate::triggers::view_half;
-use crate::vfx::{AnimatedVfx, PuffDrag, VfxEvent, emit_vfx, run_dust};
+use crate::vfx::{AnimatedVfx, HARD_LANDING, PuffDrag, VfxEvent, emit_vfx, run_dust};
 
 /// In front of the enemies and behind the hero.
 const Z_VILLAGER: f32 = Z_ENEMY + 2.5;
@@ -1003,7 +1004,7 @@ pub fn run_villagers(
             },
             climbs_walls: true,
         };
-        let stride = villager.state.frame;
+        let before = villager.state.clone();
         let falls_to_death = villager.fall_time > DEADLY_FALL;
         let next = villager.state.walk(ground, feet, &keys, &gait, dt);
         let state = &villager.state;
@@ -1037,8 +1038,15 @@ pub fn run_villagers(
         if state.wall_dir == 0 && keys.side() != 0.0 && state.vel.x == 0.0 {
             idle.give_up();
         }
-        if state.action.is_run() && state.frame != stride && state.frame % 4 == 0 {
-            emit_vfx(&mut fb.vfx, run_dust(next, state.facing, false));
+        let who = Walker::Unit(MookKind::Villager(villager.look));
+        for what in state.moves_since(&before, &keys) {
+            if what == Move::Step {
+                emit_vfx(&mut fb.vfx, run_dust(next, state.facing, false));
+            }
+            emit_tread(&mut fb.treads, who, what, next);
+        }
+        if state.grounded && !before.grounded && before.vel.y < -HARD_LANDING {
+            emit_vfx(&mut fb.vfx, VfxEvent::HardLanding { feet: next, who });
         }
 
         if villager.panic > 0.0 {

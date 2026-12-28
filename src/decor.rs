@@ -113,7 +113,7 @@ pub struct Decor {
 
 /// Something of a level that one can stand on and that never moves.
 #[derive(Component)]
-pub struct Ledge(OneWayPlatform);
+pub struct Ledge(pub OneWayPlatform);
 
 /// `DoodadPiece`.
 #[derive(Component)]

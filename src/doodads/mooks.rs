@@ -19,6 +19,7 @@ use crate::climbers::Dangling;
 use crate::dogs::{Feast, Growing};
 use crate::doors::{HALF_WIDTH, door_on_way};
 use crate::face_hugger::Leap;
+use crate::footsteps::{Move, Tread, Walker, emit_tread};
 use crate::gore;
 use crate::hanging::{Strung, chance};
 use crate::idle::Idle;
@@ -251,7 +252,11 @@ pub(super) fn trigger_suicide_detonation(
 pub fn update_mooks(
     mut commands: Commands,
     time: Res<Time>,
-    (grid, platforms): (Res<TerrainGrid>, Option<Res<OneWayPlatforms>>),
+    (grid, platforms, mut treads): (
+        Res<TerrainGrid>,
+        Option<Res<OneWayPlatforms>>,
+        Option<ResMut<Messages<Tread>>>,
+    ),
     sprites: Res<DoodadSprites>,
     clock: EnemyClock,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
@@ -1276,7 +1281,7 @@ pub fn update_mooks(
             if fall_speed > HARD_LANDING {
                 let landing = VfxEvent::HardLanding {
                     feet: moved,
-                    is_hero: false,
+                    who: Walker::Unit(kind),
                 };
                 emit_vfx(&mut vfx, landing);
             }
@@ -1407,6 +1412,7 @@ pub fn update_mooks(
             && (is_pig || !(panicking || burning || charging_suicide))
         {
             emit_vfx(&mut vfx, run_dust(pos, mook.facing, bloody));
+            emit_tread(&mut treads, Walker::Unit(kind), Move::Step, pos);
         }
         if is_ball
             && frame_changed

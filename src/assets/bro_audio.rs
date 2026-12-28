@@ -15,6 +15,15 @@ pub struct BroSoundDef {
     pub yeah: &'static [u16],
     pub flex: &'static [u16],
     pub announcer: &'static [u16],
+    pub jump: &'static [u16],
+    pub climb: &'static [u16],
+    pub fall: &'static [u16],
+    pub backflip: &'static [u16],
+    pub push: &'static [u16],
+    pub knife: &'static [u16],
+    /// `voiceVolumeM` and `voiceGruntVolumeM`.
+    pub voice: f32,
+    pub grunt: f32,
 }
 
 pub const ALL_CLIPS: &[&str] = &[
@@ -1171,6 +1180,237 @@ pub const ALL_CLIPS: &[&str] = &[
     "local/audio/bank/1.wav",
     "local/audio/bank/1_desperate1.wav",
     "local/audio/bank/1_desperate2.wav",
+    "local/audio/bank/foot_gravel_bootrun01_other_shorter.wav",
+    "local/audio/bank/foot_gravel_bootrun06_other_shorter.wav",
+    "local/audio/bank/foot_gravel_bootrun12_other_shorter.wav",
+    "local/audio/bank/foot_gravel_bootrun13_other_shorter.wav",
+    "local/audio/bank/foot_conc_bootrun09.wav",
+    "local/audio/bank/foot_conc_bootrun10.wav",
+    "local/audio/bank/foot_conc_bootrun11.wav",
+    "local/audio/bank/foot_conc_bootrun12.wav",
+    "local/audio/bank/foot_grass_run18_short.wav",
+    "local/audio/bank/foot_grass_run19_short.wav",
+    "local/audio/bank/foot_grass_run20_short.wav",
+    "local/audio/bank/foot_grass_run22_short.wav",
+    "local/audio/bank/foot_hdwood_bootrun13_loud.wav",
+    "local/audio/bank/foot_hdwood_bootrun14_loud.wav",
+    "local/audio/bank/foot_hdwood_bootrun15_load.wav",
+    "local/audio/bank/foot_hdwood_bootrun10_loud.wav",
+    "local/audio/bank/foot_steel_bootrun02_low.wav",
+    "local/audio/bank/foot_steel_bootrun13_low.wav",
+    "local/audio/bank/foot_steel_bootrun14_low.wav",
+    "local/audio/bank/foot_steel_bootrun15_low.wav",
+    "local/audio/bank/foot_goopslime4_run26_short.wav",
+    "local/audio/bank/foot_goopslime4_run10_short.wav",
+    "local/audio/bank/foot_goopslime4_run04_short.wav",
+    "local/audio/bank/foot_goopslime4_run23_short.wav",
+    "local/audio/bank/foot_goopslime4_run21_short.wav",
+    "local/audio/bank/foot_goopslime4_run20_short.wav",
+    "local/audio/bank/foot_dirt2_bootjump3_short.wav",
+    "local/audio/bank/foot_dirt2_bootjump4_short.wav",
+    "local/audio/bank/foot_conc_bootjump1_short.wav",
+    "local/audio/bank/foot_conc_bootjump2_shot.wav",
+    "local/audio/bank/foot_grass_jump2_short.wav",
+    "local/audio/bank/foot_grass_jump3_short.wav",
+    "local/audio/bank/foot_hdwood_bootjump1_short.wav",
+    "local/audio/bank/foot_hdwood_bootjump2_short.wav",
+    "local/audio/bank/foot_hdwood_bootjump3_short.wav",
+    "local/audio/bank/foot_steel_bootjump3_short.wav",
+    "local/audio/bank/foot_steel_bootjump4_short.wav",
+    "local/audio/bank/foot_goopslime2_lift27.wav",
+    "local/audio/bank/foot_goopslime2_lift29.wav",
+    "local/audio/bank/foot_goopslime2_lift34.wav",
+    "local/audio/bank/foot_dirt2_bootland2.wav",
+    "local/audio/bank/foot_dirt2_bootland3.wav",
+    "local/audio/bank/foot_conc_bootland2.wav",
+    "local/audio/bank/foot_conc_bootland4.wav",
+    "local/audio/bank/foot_conc_bootland5.wav",
+    "local/audio/bank/foot_grass_land3.wav",
+    "local/audio/bank/foot_grass_land4.wav",
+    "local/audio/bank/foot_hdwood_bootland3_loud.wav",
+    "local/audio/bank/foot_hdwood_bootland4_loud.wav",
+    "local/audio/bank/foot_hdwood_bootland5_loud.wav",
+    "local/audio/bank/foot_steel_bootland7_low.wav",
+    "local/audio/bank/foot_steel_bootland8_low.wav",
+    "local/audio/bank/foot_goopslime1_land01.wav",
+    "local/audio/bank/foot_goopslime1_land02.wav",
+    "local/audio/bank/foot_plywood_shoesrun08.wav",
+    "local/audio/bank/foot_plywood_shoesrun02.wav",
+    "local/audio/bank/foot_plywood_shoesrun09.wav",
+    "local/audio/bank/foot_plywood_shoesrun11.wav",
+    "local/audio/bank/foot_plywood_shoesrun07.wav",
+    "local/audio/bank/foot_plywood_shoesrun10.wav",
+    "local/audio/bank/foot_plywood_shoesrun06.wav",
+    "local/audio/bank/foot_plywood_shoesrun05.wav",
+    "local/audio/bank/foot_plywood_shoesrun04.wav",
+    "local/audio/bank/foot_plywood_shoesrun03.wav",
+    "local/audio/bank/foot_plywood_shoesrun12.wav",
+    "local/audio/bank/bike_grinddirtloop_low.wav",
+    "local/audio/bank/tb_big_jump_windup_clamk.wav",
+    "local/audio/bank/tb_big_jump_windup_clamk2.wav",
+    "local/audio/bank/tb_big_jump_windup.wav",
+    "local/audio/bank/tb_big_jump_windup2.wav",
+    "local/audio/bank/tb_big_jump_windup3.wav",
+    "local/audio/bank/tb_jump_trigger_solid_boom.wav",
+    "local/audio/bank/armourstomp6_sudden_l.wav",
+    "local/audio/bank/armourstomp6_sudden_l_v3.wav",
+    "local/audio/bank/armourstomp6_sudden_l_v4.wav",
+    "local/audio/bank/dm_stab21.wav",
+    "local/audio/bank/dm_stab22.wav",
+    "local/audio/bank/dm_stab37.wav",
+    "local/audio/bank/dm_stab39.wav",
+    "local/audio/bank/dm_stab19.wav",
+    "local/audio/bank/dm_stab18.wav",
+    "local/audio/bank/dm_stab16.wav",
+    "local/audio/bank/dm_stab1.wav",
+    "local/audio/bank/dm_knife_climbing8.wav",
+    "local/audio/bank/dm_knife_climbing9.wav",
+    "local/audio/bank/dm_knife_climbing19.wav",
+    "local/audio/bank/dm_knife_climbing1.wav",
+    "local/audio/bank/dm_knife_climbing17.wav",
+    "local/audio/bank/dm_knife_climbing12.wav",
+    "local/audio/bank/dm_knife_climbing18.wav",
+    "local/audio/bank/dm_knife_climbing3.wav",
+    "local/audio/bank/dm_knife_climbing10.wav",
+    "local/audio/bank/dm_land_high_fall22.wav",
+    "local/audio/bank/dm_land_high_fall12.wav",
+    "local/audio/bank/dm_land_high_fall14.wav",
+    "local/audio/bank/dm_land_high_fall32.wav",
+    "local/audio/bank/dm_land_high_fall13.wav",
+    "local/audio/bank/dm_land_high_fall31.wav",
+    "local/audio/bank/dm_land_high_fall25.wav",
+    "local/audio/bank/dm_backflip5.wav",
+    "local/audio/bank/dm_backflip3low.wav",
+    "local/audio/bank/dm_push_block12.wav",
+    "local/audio/bank/dm_push_block6.wav",
+    "local/audio/bank/dm_push_block13.wav",
+    "local/audio/bank/dm_push_block7.wav",
+    "local/audio/bank/dm_push_block10.wav",
+    "local/audio/bank/dm_push_block1.wav",
+    "local/audio/bank/dm_push_block16.wav",
+    "local/audio/bank/dm_push_block11.wav",
+    "local/audio/bank/dm_push_block5.wav",
+    "local/audio/bank/dm_push_block9.wav",
+    "local/audio/bank/dm_push_block8.wav",
+    "local/audio/bank/dm_push_block2.wav",
+    "local/audio/bank/dm_push_block4.wav",
+    "local/audio/bank/dm_push_block14.wav",
+    "local/audio/bank/dm_push_block3.wav",
+    "local/audio/bank/dm_push_block15.wav",
+    "local/audio/bank/dm_push_block17.wav",
+    "local/audio/bank/swish_weaponswing_swipe1_steel2_bass.wav",
+    "local/audio/bank/lm_stab_a_mook1.wav",
+    "local/audio/bank/lm_stab_a_mook2.wav",
+    "local/audio/bank/lm_stab_a_mook3.wav",
+    "local/audio/bank/lm_stab_a_mook4.wav",
+    "local/audio/bank/lm_stab_a_mook9.wav",
+    "local/audio/bank/lm_knife_climb20.wav",
+    "local/audio/bank/lm_knife_climb24.wav",
+    "local/audio/bank/lm_knife_climb23.wav",
+    "local/audio/bank/lm_knife_climb6.wav",
+    "local/audio/bank/lm_knife_climb2.wav",
+    "local/audio/bank/lm_knife_climb13.wav",
+    "local/audio/bank/lm_knife_climb14.wav",
+    "local/audio/bank/lm_knife_climb15.wav",
+    "local/audio/bank/lm_knife_climb16.wav",
+    "local/audio/bank/lm_knife_climb17.wav",
+    "local/audio/bank/lm_knife_climb18.wav",
+    "local/audio/bank/lm_knife_climb1.wav",
+    "local/audio/bank/lm_knife_climb9.wav",
+    "local/audio/bank/lm_landing_a_high_drop4.wav",
+    "local/audio/bank/lm_landing_a_high_drop5.wav",
+    "local/audio/bank/lm_landing_a_high_drop3.wav",
+    "local/audio/bank/lm_landing_a_high_drop2.wav",
+    "local/audio/bank/lm_backflip2.wav",
+    "local/audio/bank/lm_backflip1.wav",
+    "local/audio/bank/lm_backflip5.wav",
+    "local/audio/bank/lm_backflip6.wav",
+    "local/audio/bank/lm_backflip3.wav",
+    "local/audio/bank/lm_backflip4.wav",
+    "local/audio/bank/lm_pushing_a_block_over4.wav",
+    "local/audio/bank/lm_pushing_a_block_over3.wav",
+    "local/audio/bank/lm_pushing_a_block_over5.wav",
+    "local/audio/bank/lm_pushing_a_block_over2.wav",
+    "local/audio/bank/lm_pushing_a_block_over1.wav",
+    "local/audio/bank/lm_pushing_a_block_over6.wav",
+    "local/audio/bank/dig_short2wet.wav",
+    "local/audio/bank/dig_short6_shortwet.wav",
+    "local/audio/bank/dig_short8_shortwet.wav",
+    "local/audio/bank/dig_short3wet.wav",
+    "local/audio/bank/rm_stab_a_mook1.wav",
+    "local/audio/bank/rm_stab_a_mook3.wav",
+    "local/audio/bank/rm_stab_a_mook5.wav",
+    "local/audio/bank/rm_effortful_grunt9.wav",
+    "local/audio/bank/rm_stab_a_mook4.wav",
+    "local/audio/bank/rm_stab_a_mook6.wav",
+    "local/audio/bank/rm_effortful_grunt14.wav",
+    "local/audio/bank/rm_knife_climb1.wav",
+    "local/audio/bank/rm_knife_climb15.wav",
+    "local/audio/bank/rm_knife_climb6.wav",
+    "local/audio/bank/rm_knife_climb14.wav",
+    "local/audio/bank/rm_knife_climb18.wav",
+    "local/audio/bank/rm_knife_climb17.wav",
+    "local/audio/bank/rm_knife_climb12.wav",
+    "local/audio/bank/rm_knife_climb5.wav",
+    "local/audio/bank/rm_knife_climb7.wav",
+    "local/audio/bank/rm_land_high_drop2.wav",
+    "local/audio/bank/rm_land_high_drop3_short.wav",
+    "local/audio/bank/rm_land_high_drop1_short.wav",
+    "local/audio/bank/rm_land_high_drop6.wav",
+    "local/audio/bank/rm_backflip1.wav",
+    "local/audio/bank/rm_backflip4_short.wav",
+    "local/audio/bank/rm_backflip5_short.wav",
+    "local/audio/bank/rm_backflip6_short.wav",
+    "local/audio/bank/rm_pushing_a_block_over2.wav",
+    "local/audio/bank/rm_pushing_a_block_over7.wav",
+    "local/audio/bank/rm_pushing_a_block_over4.wav",
+    "local/audio/bank/rm_pushing_a_block_over5.wav",
+    "local/audio/bank/rm_pushing_a_block_over8.wav",
+    "local/audio/bank/rm_pushing_a_block_over3.wav",
+    "local/audio/bank/rm_pushing_a_block_over6.wav",
+    "local/audio/bank/rm_pushing_a_block_over9.wav",
+    "local/audio/bank/rm_pushing_a_block_over1.wav",
+    "local/audio/bank/female_bro_pushing_a_block_over_1.wav",
+    "local/audio/bank/female_bro_pushing_a_block_over_2.wav",
+    "local/audio/bank/female_bro_knife_climbing_24.wav",
+    "local/audio/bank/female_bro_effortful_grunt.wav",
+    "local/audio/bank/female_bro_effortful_grunt_9.wav",
+    "local/audio/bank/female_bro_knife_climbing_2.wav",
+    "local/audio/bank/female_bro_knife_climbing_8.wav",
+    "local/audio/bank/female_bro_knife_climbing_9.wav",
+    "local/audio/bank/female_bro_knife_climbing_1.wav",
+    "local/audio/bank/female_bro_knife_climbing_26.wav",
+    "local/audio/bank/female_bro_knife_climbing.wav",
+    "local/audio/bank/female_bro_knife_climbing_3.wav",
+    "local/audio/bank/female_bro_knife_climbing_11.wav",
+    "local/audio/bank/female_bro_knife_climbing_29.wav",
+    "local/audio/bank/female_bro_knife_climbing_16.wav",
+    "local/audio/bank/female_bro_knife_climbing_6.wav",
+    "local/audio/bank/female_bro_knife_climbing_28.wav",
+    "local/audio/bank/female_bro_knife_climbing_5.wav",
+    "local/audio/bank/female_bro_knife_climbing_27.wav",
+    "local/audio/bank/female_bro_knife_climbing_23.wav",
+    "local/audio/bank/female_bro_knife_climbing_31.wav",
+    "local/audio/bank/female_bro_knife_climbing_14.wav",
+    "local/audio/bank/female_bro_knife_climbing_13.wav",
+    "local/audio/bank/female_bro_knife_climbing_7.wav",
+    "local/audio/bank/female_bro_knife_climbing_17.wav",
+    "local/audio/bank/female_bro_landing_high_fall_3.wav",
+    "local/audio/bank/female_bro_landing_high_fall_1.wav",
+    "local/audio/bank/female_bro_landing_high_fall.wav",
+    "local/audio/bank/female_bro_landing_high_fall_4.wav",
+    "local/audio/bank/female_bro_backflip_4.wav",
+    "local/audio/bank/female_bro_backflip_2.wav",
+    "local/audio/bank/female_bro_backflip_3.wav",
+    "local/audio/bank/female_bro_backflip_5.wav",
+    "local/audio/bank/female_bro_backflip_1.wav",
+    "local/audio/bank/female_bro_backflip.wav",
+    "local/audio/bank/female_bro_effortful_grunt_2.wav",
+    "local/audio/bank/female_bro_effortful_grunt_6.wav",
+    "local/audio/bank/grunt5.wav",
+    "local/audio/bank/grunt6.wav",
+    "local/audio/bank/grunt9.wav",
+    "local/audio/bank/grunt8.wav",
 ];
 
 pub const BRO_AUDIO: [BroSoundDef; 48] = [
@@ -1189,6 +1429,17 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[27, 28],
         flex: &[1124, 1125, 1126, 1127],
         announcer: &[29, 30, 31, 32, 33],
+        jump: &[1228, 1229, 1230, 1231, 1232, 1233, 1234, 1235],
+        climb: &[1236, 1237, 1238, 1239, 1240, 1241, 1242, 1243, 1244],
+        fall: &[1245, 1246, 1247, 1248, 1249, 1250, 1251],
+        backflip: &[1252, 1253],
+        push: &[
+            1254, 1255, 1256, 1257, 1258, 1259, 1260, 1261, 1262, 1263, 1264, 1265, 1266, 1267,
+            1268, 1269, 1270,
+        ],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.2,
+        grunt: 1.2,
     },
     // id = 1
     BroSoundDef {
@@ -1205,6 +1456,17 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[27, 28],
         flex: &[1124, 1125, 1126, 1127],
         announcer: &[37, 38, 39],
+        jump: &[1228, 1229, 1230, 1231, 1232, 1233, 1234, 1235],
+        climb: &[1236, 1237, 1238, 1239, 1240, 1241, 1242, 1243, 1244],
+        fall: &[1245, 1246, 1247, 1248, 1249, 1250, 1251],
+        backflip: &[1252, 1253],
+        push: &[
+            1254, 1255, 1256, 1257, 1258, 1259, 1260, 1261, 1262, 1263, 1264, 1265, 1266, 1267,
+            1268, 1269, 1270,
+        ],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.2,
+        grunt: 1.2,
     },
     // id = 2
     BroSoundDef {
@@ -1221,6 +1483,17 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[27, 28],
         flex: &[1124, 1125, 1126, 1127],
         announcer: &[46, 47, 48, 49, 50],
+        jump: &[1228, 1229, 1230, 1231, 1232, 1233, 1234, 1235],
+        climb: &[1236, 1237, 1238, 1239, 1240, 1241, 1242, 1243, 1244],
+        fall: &[1245, 1246, 1247, 1248, 1249, 1250, 1251],
+        backflip: &[1252, 1253],
+        push: &[
+            1254, 1255, 1256, 1257, 1258, 1259, 1260, 1261, 1262, 1263, 1264, 1265, 1266, 1267,
+            1268, 1269, 1270,
+        ],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.2,
+        grunt: 1.2,
     },
     // id = 3
     BroSoundDef {
@@ -1237,6 +1510,17 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[27, 28],
         flex: &[1124, 1125, 1126, 1127],
         announcer: &[51, 52, 53, 54, 55],
+        jump: &[1228, 1229, 1230, 1231, 1232, 1233, 1234, 1235],
+        climb: &[1236, 1237, 1238, 1239, 1240, 1241, 1242, 1243, 1244],
+        fall: &[1245, 1246, 1247, 1248, 1249, 1250, 1251],
+        backflip: &[1252, 1253],
+        push: &[
+            1254, 1255, 1256, 1257, 1258, 1259, 1260, 1261, 1262, 1263, 1264, 1265, 1266, 1267,
+            1268, 1269, 1270,
+        ],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.2,
+        grunt: 1.2,
     },
     // id = 4
     BroSoundDef {
@@ -1253,6 +1537,17 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[27, 28],
         flex: &[1124, 1125, 1126, 1127],
         announcer: &[59, 60, 61],
+        jump: &[1228, 1229, 1230, 1231, 1232, 1233, 1234, 1235],
+        climb: &[1236, 1237, 1238, 1239, 1240, 1241, 1242, 1243, 1244],
+        fall: &[1245, 1246, 1247, 1248, 1249, 1250, 1251],
+        backflip: &[1252, 1253],
+        push: &[
+            1254, 1255, 1256, 1257, 1258, 1259, 1260, 1261, 1262, 1263, 1264, 1265, 1266, 1267,
+            1268, 1269, 1270,
+        ],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.2,
+        grunt: 1.2,
     },
     // id = 5
     BroSoundDef {
@@ -1269,6 +1564,14 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[73, 74],
         flex: &[1128, 1129, 1130, 1131],
         announcer: &[75],
+        jump: &[1272, 1273, 1274, 1275, 1276, 1277, 1278, 1279],
+        climb: &[1280, 1281, 1282, 1283, 1284, 1285, 1286, 1287, 1288, 1289],
+        fall: &[1290, 1291, 1292, 1293],
+        backflip: &[1294, 1295, 1296, 1297, 1298, 1299],
+        push: &[1300, 1301, 1302, 1303, 1304, 1305],
+        knife: &[1306, 1307, 1308, 1309],
+        voice: 1.8,
+        grunt: 1.8,
     },
     // id = 6
     BroSoundDef {
@@ -1285,6 +1588,17 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[27, 28],
         flex: &[1124, 1125, 1126, 1127],
         announcer: &[84, 85],
+        jump: &[1228, 1229, 1230, 1231, 1232, 1233, 1234, 1235],
+        climb: &[1236, 1237, 1238, 1239, 1240, 1241, 1242, 1243, 1244],
+        fall: &[1245, 1246, 1247, 1248, 1249, 1250, 1251],
+        backflip: &[1252, 1253],
+        push: &[
+            1254, 1255, 1256, 1257, 1258, 1259, 1260, 1261, 1262, 1263, 1264, 1265, 1266, 1267,
+            1268, 1269, 1270,
+        ],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.2,
+        grunt: 1.2,
     },
     // id = 7
     BroSoundDef {
@@ -1301,6 +1615,17 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[27, 28],
         flex: &[1124, 1125, 1126, 1127],
         announcer: &[86, 87, 88, 89],
+        jump: &[1228, 1229, 1230, 1231, 1232, 1233, 1234, 1235],
+        climb: &[1236, 1237, 1238, 1239, 1240, 1241, 1242, 1243, 1244],
+        fall: &[1245, 1246, 1247, 1248, 1249, 1250, 1251],
+        backflip: &[1252, 1253],
+        push: &[
+            1254, 1255, 1256, 1257, 1258, 1259, 1260, 1261, 1262, 1263, 1264, 1265, 1266, 1267,
+            1268, 1269, 1270,
+        ],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.2,
+        grunt: 1.2,
     },
     // id = 8
     BroSoundDef {
@@ -1317,6 +1642,17 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[27, 28],
         flex: &[1124, 1125, 1126, 1127],
         announcer: &[95, 96, 97],
+        jump: &[1228, 1229, 1230, 1231, 1232, 1233, 1234, 1235],
+        climb: &[1236, 1237, 1238, 1239, 1240, 1241, 1242, 1243, 1244],
+        fall: &[1245, 1246, 1247, 1248, 1249, 1250, 1251],
+        backflip: &[1252, 1253],
+        push: &[
+            1254, 1255, 1256, 1257, 1258, 1259, 1260, 1261, 1262, 1263, 1264, 1265, 1266, 1267,
+            1268, 1269, 1270,
+        ],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.2,
+        grunt: 1.2,
     },
     // id = 9
     BroSoundDef {
@@ -1333,6 +1669,14 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[112, 113, 114],
         flex: &[1132, 1133, 1134, 1135],
         announcer: &[115, 116],
+        jump: &[1310, 1311, 1312, 1313, 1314, 1315, 1316],
+        climb: &[1317, 1318, 1319, 1320, 1321, 1322, 1323, 1324, 1325],
+        fall: &[1326, 1327, 1328, 1329],
+        backflip: &[1330, 1331, 1332, 1333],
+        push: &[1334, 1335, 1336, 1337, 1338, 1339, 1340, 1341, 1342],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.4,
+        grunt: 1.4,
     },
     // id = 10
     BroSoundDef {
@@ -1349,6 +1693,17 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[27, 28],
         flex: &[1124, 1125, 1126, 1127],
         announcer: &[117, 118],
+        jump: &[1228, 1229, 1230, 1231, 1232, 1233, 1234, 1235],
+        climb: &[1236, 1237, 1238, 1239, 1240, 1241, 1242, 1243, 1244],
+        fall: &[1245, 1246, 1247, 1248, 1249, 1250, 1251],
+        backflip: &[1252, 1253],
+        push: &[
+            1254, 1255, 1256, 1257, 1258, 1259, 1260, 1261, 1262, 1263, 1264, 1265, 1266, 1267,
+            1268, 1269, 1270,
+        ],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.2,
+        grunt: 1.2,
     },
     // id = 11
     BroSoundDef {
@@ -1365,6 +1720,17 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[27, 28],
         flex: &[1124, 1125, 1126, 1127],
         announcer: &[119, 120, 121],
+        jump: &[1228, 1229, 1230, 1231, 1232, 1233, 1234, 1235],
+        climb: &[1236, 1237, 1238, 1239, 1240, 1241, 1242, 1243, 1244],
+        fall: &[1245, 1246, 1247, 1248, 1249, 1250, 1251],
+        backflip: &[1252, 1253],
+        push: &[
+            1254, 1255, 1256, 1257, 1258, 1259, 1260, 1261, 1262, 1263, 1264, 1265, 1266, 1267,
+            1268, 1269, 1270,
+        ],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.2,
+        grunt: 1.2,
     },
     // id = 12
     BroSoundDef {
@@ -1381,6 +1747,17 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[27, 28],
         flex: &[1124, 1125, 1126, 1127],
         announcer: &[133, 134, 135, 136],
+        jump: &[1228, 1229, 1230, 1231, 1232, 1233, 1234, 1235],
+        climb: &[1236, 1237, 1238, 1239, 1240, 1241, 1242, 1243, 1244],
+        fall: &[1245, 1246, 1247, 1248, 1249, 1250, 1251],
+        backflip: &[1252, 1253],
+        push: &[
+            1254, 1255, 1256, 1257, 1258, 1259, 1260, 1261, 1262, 1263, 1264, 1265, 1266, 1267,
+            1268, 1269, 1270,
+        ],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.2,
+        grunt: 1.2,
     },
     // id = 13
     BroSoundDef {
@@ -1397,6 +1774,17 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[27, 28],
         flex: &[1124, 1125, 1126, 1127],
         announcer: &[142, 143, 144],
+        jump: &[1228, 1229, 1230, 1231, 1232, 1233, 1234, 1235],
+        climb: &[1236, 1237, 1238, 1239, 1240, 1241, 1242, 1243, 1244],
+        fall: &[1245, 1246, 1247, 1248, 1249, 1250, 1251],
+        backflip: &[1252, 1253],
+        push: &[
+            1254, 1255, 1256, 1257, 1258, 1259, 1260, 1261, 1262, 1263, 1264, 1265, 1266, 1267,
+            1268, 1269, 1270,
+        ],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.2,
+        grunt: 1.2,
     },
     // id = 14
     BroSoundDef {
@@ -1413,6 +1801,14 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[73, 74],
         flex: &[1128, 1129, 1130, 1131],
         announcer: &[152, 153, 154, 155],
+        jump: &[1272, 1273, 1274, 1275, 1276, 1277, 1278, 1279],
+        climb: &[1280, 1281, 1282, 1283, 1284, 1285, 1286, 1287, 1288, 1289],
+        fall: &[1290, 1291, 1292, 1293],
+        backflip: &[1294, 1295, 1296, 1297, 1298, 1299],
+        push: &[1300, 1301, 1302, 1303, 1304, 1305],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.8,
+        grunt: 1.8,
     },
     // id = 15
     BroSoundDef {
@@ -1429,6 +1825,17 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[27, 28],
         flex: &[1124, 1125, 1126, 1127],
         announcer: &[156, 157, 158, 159],
+        jump: &[1228, 1229, 1230, 1231, 1232, 1233, 1234, 1235],
+        climb: &[1236, 1237, 1238, 1239, 1240, 1241, 1242, 1243, 1244],
+        fall: &[1245, 1246, 1247, 1248, 1249, 1250, 1251],
+        backflip: &[1252, 1253],
+        push: &[
+            1254, 1255, 1256, 1257, 1258, 1259, 1260, 1261, 1262, 1263, 1264, 1265, 1266, 1267,
+            1268, 1269, 1270,
+        ],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.2,
+        grunt: 1.2,
     },
     // id = 16
     BroSoundDef {
@@ -1445,6 +1852,14 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[112, 113, 114],
         flex: &[1132, 1133, 1134, 1135],
         announcer: &[164, 165, 166, 167, 168, 169],
+        jump: &[1310, 1311, 1312, 1313, 1314, 1315, 1316],
+        climb: &[1317, 1318, 1319, 1320, 1321, 1322, 1323, 1324, 1325],
+        fall: &[1326, 1327, 1328, 1329],
+        backflip: &[1330, 1331, 1332, 1333],
+        push: &[1334, 1335, 1336, 1337, 1338, 1339, 1340, 1341, 1342],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.4,
+        grunt: 1.4,
     },
     // id = 17
     BroSoundDef {
@@ -1461,6 +1876,17 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[27, 28],
         flex: &[1124, 1125, 1126, 1127],
         announcer: &[180, 181, 182, 183, 184, 185],
+        jump: &[1228, 1229, 1230, 1231, 1232, 1233, 1234, 1235],
+        climb: &[1236, 1237, 1238, 1239, 1240, 1241, 1242, 1243, 1244],
+        fall: &[1245, 1246, 1247, 1248, 1249, 1250, 1251],
+        backflip: &[1252, 1253],
+        push: &[
+            1254, 1255, 1256, 1257, 1258, 1259, 1260, 1261, 1262, 1263, 1264, 1265, 1266, 1267,
+            1268, 1269, 1270,
+        ],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.2,
+        grunt: 1.2,
     },
     // id = 18
     BroSoundDef {
@@ -1477,6 +1903,17 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[196, 197, 198, 199],
         flex: &[1136, 1137, 1138, 1139],
         announcer: &[200, 201, 202, 203, 204, 205],
+        jump: &[1343, 1344, 1345, 1346, 1347, 1348, 1349, 1350, 1351, 1352],
+        climb: &[
+            1353, 1354, 1355, 1356, 1357, 1358, 1359, 1360, 1361, 1362, 1363, 1364, 1365, 1366,
+            1367,
+        ],
+        fall: &[1368, 1369, 1370, 1371],
+        backflip: &[1372, 1373, 1374, 1375, 1376, 1377],
+        push: &[1346, 1378, 194, 1379, 1347],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.2,
+        grunt: 1.4,
     },
     // id = 19
     BroSoundDef {
@@ -1493,6 +1930,17 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[27, 28],
         flex: &[1124, 1125, 1126, 1127],
         announcer: &[211, 212, 213],
+        jump: &[1228, 1229, 1230, 1231, 1232, 1233, 1234, 1235],
+        climb: &[1236, 1237, 1238, 1239, 1240, 1241, 1242, 1243, 1244],
+        fall: &[1245, 1246, 1247, 1248, 1249, 1250, 1251],
+        backflip: &[1252, 1253],
+        push: &[
+            1254, 1255, 1256, 1257, 1258, 1259, 1260, 1261, 1262, 1263, 1264, 1265, 1266, 1267,
+            1268, 1269, 1270,
+        ],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.2,
+        grunt: 1.2,
     },
     // id = 20
     BroSoundDef {
@@ -1509,6 +1957,17 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[27, 28],
         flex: &[1124, 1125, 1126, 1127],
         announcer: &[215, 216, 217, 218],
+        jump: &[1228, 1229, 1230, 1231, 1232, 1233, 1234, 1235],
+        climb: &[1236, 1237, 1238, 1239, 1240, 1241, 1242, 1243, 1244],
+        fall: &[1245, 1246, 1247, 1248, 1249, 1250, 1251],
+        backflip: &[1252, 1253],
+        push: &[
+            1254, 1255, 1256, 1257, 1258, 1259, 1260, 1261, 1262, 1263, 1264, 1265, 1266, 1267,
+            1268, 1269, 1270,
+        ],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.2,
+        grunt: 1.2,
     },
     // id = 21
     BroSoundDef {
@@ -1525,6 +1984,17 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[27, 28],
         flex: &[1124, 1125, 1126, 1127],
         announcer: &[226, 227],
+        jump: &[1228, 1229, 1230, 1231, 1232, 1233, 1234, 1235],
+        climb: &[1236, 1237, 1238, 1239, 1240, 1241, 1242, 1243, 1244],
+        fall: &[1245, 1246, 1247, 1248, 1249, 1250, 1251],
+        backflip: &[1252, 1253],
+        push: &[
+            1254, 1255, 1256, 1257, 1258, 1259, 1260, 1261, 1262, 1263, 1264, 1265, 1266, 1267,
+            1268, 1269, 1270,
+        ],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.2,
+        grunt: 1.2,
     },
     // id = 22
     BroSoundDef {
@@ -1541,6 +2011,17 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[196, 197, 198, 199],
         flex: &[1136, 1137, 1138, 1139],
         announcer: &[228, 229, 230],
+        jump: &[1343, 1344, 1345, 1346, 1347, 1348, 1349, 1350, 1351, 1352],
+        climb: &[
+            1353, 1354, 1355, 1356, 1357, 1358, 1359, 1360, 1361, 1362, 1363, 1364, 1365, 1366,
+            1367,
+        ],
+        fall: &[1368, 1369, 1370, 1371],
+        backflip: &[1372, 1373, 1374, 1375, 1376, 1377],
+        push: &[1346, 1378, 194, 1379, 1347],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.2,
+        grunt: 1.4,
     },
     // id = 23
     BroSoundDef {
@@ -1557,6 +2038,14 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[112, 113, 114],
         flex: &[1132, 1133, 1134, 1135],
         announcer: &[231, 232, 233, 234, 235, 236],
+        jump: &[1310, 1311, 1312, 1313, 1314, 1315, 1316],
+        climb: &[1317, 1318, 1319, 1320, 1321, 1322, 1323, 1324, 1325],
+        fall: &[1326, 1327, 1328, 1329],
+        backflip: &[1330, 1331, 1332, 1333],
+        push: &[1334, 1335, 1336, 1337, 1338, 1339, 1340, 1341, 1342],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.4,
+        grunt: 1.4,
     },
     // id = 24
     BroSoundDef {
@@ -1573,6 +2062,17 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[196, 197, 198, 199],
         flex: &[1136, 1137, 1138, 1139],
         announcer: &[237, 238, 239, 240],
+        jump: &[1343, 1344, 1345, 1346, 1347, 1348, 1349, 1350, 1351, 1352],
+        climb: &[
+            1353, 1354, 1355, 1356, 1357, 1358, 1359, 1360, 1361, 1362, 1363, 1364, 1365, 1366,
+            1367,
+        ],
+        fall: &[1368, 1369, 1370, 1371],
+        backflip: &[1372, 1373, 1374, 1375, 1376, 1377],
+        push: &[1346, 1378, 194, 1379, 1347],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.2,
+        grunt: 1.4,
     },
     // id = 25
     BroSoundDef {
@@ -1589,6 +2089,17 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[27, 28],
         flex: &[1124, 1125, 1126, 1127],
         announcer: &[246, 247, 248, 249, 250, 251],
+        jump: &[1228, 1229, 1230, 1231, 1232, 1233, 1234, 1235],
+        climb: &[1236, 1237, 1238, 1239, 1240, 1241, 1242, 1243, 1244],
+        fall: &[1245, 1246, 1247, 1248, 1249, 1250, 1251],
+        backflip: &[1252, 1253],
+        push: &[
+            1254, 1255, 1256, 1257, 1258, 1259, 1260, 1261, 1262, 1263, 1264, 1265, 1266, 1267,
+            1268, 1269, 1270,
+        ],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.2,
+        grunt: 1.2,
     },
     // id = 26
     BroSoundDef {
@@ -1605,6 +2116,17 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[27, 28],
         flex: &[1124, 1125, 1126, 1127],
         announcer: &[257, 258, 259, 260, 261],
+        jump: &[1228, 1229, 1230, 1231, 1232, 1233, 1234, 1235],
+        climb: &[1236, 1237, 1238, 1239, 1240, 1241, 1242, 1243, 1244],
+        fall: &[1245, 1246, 1247, 1248, 1249, 1250, 1251],
+        backflip: &[1252, 1253],
+        push: &[
+            1254, 1255, 1256, 1257, 1258, 1259, 1260, 1261, 1262, 1263, 1264, 1265, 1266, 1267,
+            1268, 1269, 1270,
+        ],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.2,
+        grunt: 1.2,
     },
     // id = 27
     BroSoundDef {
@@ -1621,6 +2143,17 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[27, 28],
         flex: &[1124, 1125, 1126, 1127],
         announcer: &[264, 265, 266, 267, 268],
+        jump: &[1228, 1229, 1230, 1231, 1232, 1233, 1234, 1235],
+        climb: &[1236, 1237, 1238, 1239, 1240, 1241, 1242, 1243, 1244],
+        fall: &[1245, 1246, 1247, 1248, 1249, 1250, 1251],
+        backflip: &[1252, 1253],
+        push: &[
+            1254, 1255, 1256, 1257, 1258, 1259, 1260, 1261, 1262, 1263, 1264, 1265, 1266, 1267,
+            1268, 1269, 1270,
+        ],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.2,
+        grunt: 1.2,
     },
     // id = 28
     BroSoundDef {
@@ -1637,6 +2170,17 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[27, 28],
         flex: &[1124, 1125, 1126, 1127],
         announcer: &[272, 273, 274],
+        jump: &[1228, 1229, 1230, 1231, 1232, 1233, 1234, 1235],
+        climb: &[1236, 1237, 1238, 1239, 1240, 1241, 1242, 1243, 1244],
+        fall: &[1245, 1246, 1247, 1248, 1249, 1250, 1251],
+        backflip: &[1252, 1253],
+        push: &[
+            1254, 1255, 1256, 1257, 1258, 1259, 1260, 1261, 1262, 1263, 1264, 1265, 1266, 1267,
+            1268, 1269, 1270,
+        ],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.2,
+        grunt: 1.2,
     },
     // id = 29
     BroSoundDef {
@@ -1653,6 +2197,17 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[27, 28],
         flex: &[1124, 1125, 1126, 1127],
         announcer: &[275, 276],
+        jump: &[1228, 1229, 1230, 1231, 1232, 1233, 1234, 1235],
+        climb: &[1236, 1237, 1238, 1239, 1240, 1241, 1242, 1243, 1244],
+        fall: &[1245, 1246, 1247, 1248, 1249, 1250, 1251],
+        backflip: &[1252, 1253],
+        push: &[
+            1254, 1255, 1256, 1257, 1258, 1259, 1260, 1261, 1262, 1263, 1264, 1265, 1266, 1267,
+            1268, 1269, 1270,
+        ],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.2,
+        grunt: 1.2,
     },
     // id = 30
     BroSoundDef {
@@ -1669,6 +2224,14 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[112, 113, 114],
         flex: &[1132, 1133, 1134, 1135],
         announcer: &[286, 287, 288, 289],
+        jump: &[1310, 1311, 1312, 1313, 1314, 1315, 1316],
+        climb: &[1317, 1318, 1319, 1320, 1321, 1322, 1323, 1324, 1325],
+        fall: &[1326, 1327, 1328, 1329],
+        backflip: &[1330, 1331, 1332, 1333],
+        push: &[1334, 1335, 1336, 1337, 1338, 1339, 1340, 1341, 1342],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.4,
+        grunt: 1.4,
     },
     // id = 31
     BroSoundDef {
@@ -1685,6 +2248,14 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[112, 113, 114],
         flex: &[1132, 1133, 1134, 1135],
         announcer: &[292],
+        jump: &[1310, 1311, 1312, 1313, 1314, 1315, 1316],
+        climb: &[1317, 1318, 1319, 1320, 1321, 1322, 1323, 1324, 1325],
+        fall: &[1326, 1327, 1328, 1329],
+        backflip: &[1330, 1331, 1332, 1333],
+        push: &[1334, 1335, 1336, 1337, 1338, 1339, 1340, 1341, 1342],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.4,
+        grunt: 1.4,
     },
     // id = 32
     BroSoundDef {
@@ -1701,6 +2272,14 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[112, 113, 114],
         flex: &[1132, 1133, 1134, 1135],
         announcer: &[301],
+        jump: &[1310, 1311, 1312, 1313, 1314, 1315, 1316],
+        climb: &[1317, 1318, 1319, 1320, 1321, 1322, 1323, 1324, 1325],
+        fall: &[1326, 1327, 1328, 1329],
+        backflip: &[1330, 1331, 1332, 1333],
+        push: &[1334, 1335, 1336, 1337, 1338, 1339, 1340, 1341, 1342],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.4,
+        grunt: 1.4,
     },
     // id = 33
     BroSoundDef {
@@ -1717,6 +2296,17 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[196, 197, 198, 199],
         flex: &[1136, 1137, 1138, 1139],
         announcer: &[302, 303],
+        jump: &[1343, 1344, 1345, 1346, 1347, 1348, 1349, 1350, 1351, 1352],
+        climb: &[
+            1353, 1354, 1355, 1356, 1357, 1358, 1359, 1360, 1361, 1362, 1363, 1364, 1365, 1366,
+            1367,
+        ],
+        fall: &[1368, 1369, 1370, 1371],
+        backflip: &[1372, 1373, 1374, 1375, 1376, 1377],
+        push: &[1346, 1378, 194, 1379, 1347],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.2,
+        grunt: 1.4,
     },
     // id = 34
     BroSoundDef {
@@ -1733,6 +2323,14 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[73, 74],
         flex: &[1128, 1129, 1130, 1131],
         announcer: &[305, 306],
+        jump: &[1272, 1273, 1274, 1275, 1276, 1277, 1278, 1279],
+        climb: &[1280, 1281, 1282, 1283, 1284, 1285, 1286, 1287, 1288, 1289],
+        fall: &[1290, 1291, 1292, 1293],
+        backflip: &[1294, 1295, 1296, 1297, 1298, 1299],
+        push: &[1300, 1301, 1302, 1303, 1304, 1305],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.8,
+        grunt: 1.8,
     },
     // id = 35
     BroSoundDef {
@@ -1749,6 +2347,17 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[196, 197, 198, 199],
         flex: &[1136, 1137, 1138, 1139],
         announcer: &[309],
+        jump: &[1343, 1344, 1345, 1346, 1347, 1348, 1349, 1350, 1351, 1352],
+        climb: &[
+            1353, 1354, 1355, 1356, 1357, 1358, 1359, 1360, 1361, 1362, 1363, 1364, 1365, 1366,
+            1367,
+        ],
+        fall: &[1368, 1369, 1370, 1371],
+        backflip: &[1372, 1373, 1374, 1375, 1376, 1377],
+        push: &[1346, 1378, 194, 1379, 1347],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.2,
+        grunt: 1.4,
     },
     // id = 36
     BroSoundDef {
@@ -1765,6 +2374,17 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[27, 28],
         flex: &[1124, 1125, 1126, 1127],
         announcer: &[310],
+        jump: &[1228, 1229, 1230, 1231, 1232, 1233, 1234, 1235],
+        climb: &[1236, 1237, 1238, 1239, 1240, 1241, 1242, 1243, 1244],
+        fall: &[1245, 1246, 1247, 1248, 1249, 1250, 1251],
+        backflip: &[1252, 1253],
+        push: &[
+            1254, 1255, 1256, 1257, 1258, 1259, 1260, 1261, 1262, 1263, 1264, 1265, 1266, 1267,
+            1268, 1269, 1270,
+        ],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.2,
+        grunt: 1.2,
     },
     // id = 37
     BroSoundDef {
@@ -1781,6 +2401,14 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[112, 113, 114],
         flex: &[1132, 1133, 1134, 1135],
         announcer: &[322],
+        jump: &[1310, 1311, 1312, 1313, 1314, 1315, 1316],
+        climb: &[1317, 1318, 1319, 1320, 1321, 1322, 1323, 1324, 1325],
+        fall: &[1326, 1327, 1328, 1329],
+        backflip: &[1330, 1331, 1332, 1333],
+        push: &[1334, 1335, 1336, 1337, 1338, 1339, 1340, 1341, 1342],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.4,
+        grunt: 1.4,
     },
     // id = 38
     BroSoundDef {
@@ -1797,6 +2425,14 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[332, 333, 334, 335],
         flex: &[1140, 1141, 1142, 1143],
         announcer: &[336],
+        jump: &[328, 329, 330, 331, 1380, 1381],
+        climb: &[1280, 1281, 1282, 1283, 1284, 1285, 1286, 1287, 1288, 1289],
+        fall: &[1290, 1291, 1292, 1293],
+        backflip: &[329, 328, 1382, 1383],
+        push: &[1300, 1301, 1302, 1303, 1304, 1305],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.8,
+        grunt: 1.8,
     },
     // id = 39
     BroSoundDef {
@@ -1813,6 +2449,17 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[196, 197, 198, 199],
         flex: &[1136, 1137, 1138, 1139],
         announcer: &[341],
+        jump: &[1343, 1344, 1345, 1346, 1347, 1348, 1349, 1350, 1351, 1352],
+        climb: &[
+            1353, 1354, 1355, 1356, 1357, 1358, 1359, 1360, 1361, 1362, 1363, 1364, 1365, 1366,
+            1367,
+        ],
+        fall: &[1368, 1369, 1370, 1371],
+        backflip: &[1372, 1373, 1374, 1375, 1376, 1377],
+        push: &[1346, 1378, 194, 1379, 1347],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.2,
+        grunt: 1.4,
     },
     // id = 40
     BroSoundDef {
@@ -1829,6 +2476,14 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[73, 74],
         flex: &[1128, 1129, 1130, 1131],
         announcer: &[350],
+        jump: &[1272, 1273, 1274, 1275, 1276, 1277, 1278, 1279],
+        climb: &[1280, 1281, 1282, 1283, 1284, 1285, 1286, 1287, 1288, 1289],
+        fall: &[1290, 1291, 1292, 1293],
+        backflip: &[1294, 1295, 1296, 1297, 1298, 1299],
+        push: &[1300, 1301, 1302, 1303, 1304, 1305],
+        knife: &[1271, 162, 163, 160],
+        voice: 1.8,
+        grunt: 1.8,
     },
     // id = 41
     BroSoundDef {
@@ -1845,6 +2500,14 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[27, 28],
         flex: &[1124, 1125, 1126, 1127],
         announcer: &[351, 352, 353],
+        jump: &[],
+        climb: &[],
+        fall: &[],
+        backflip: &[],
+        push: &[],
+        knife: &[1271, 162, 163, 160],
+        voice: 0.0,
+        grunt: 0.0,
     },
     // id = 42
     BroSoundDef {
@@ -1861,6 +2524,14 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[27, 28],
         flex: &[1124, 1125, 1126, 1127],
         announcer: &[354, 355],
+        jump: &[],
+        climb: &[],
+        fall: &[],
+        backflip: &[],
+        push: &[],
+        knife: &[1271, 162, 163, 160],
+        voice: 0.0,
+        grunt: 0.0,
     },
     // id = 43
     BroSoundDef {
@@ -1877,6 +2548,14 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[27, 28],
         flex: &[1124, 1125, 1126, 1127],
         announcer: &[356, 357, 358, 359],
+        jump: &[],
+        climb: &[],
+        fall: &[],
+        backflip: &[],
+        push: &[],
+        knife: &[1271, 162, 163, 160],
+        voice: 0.0,
+        grunt: 0.0,
     },
     // id = 44
     BroSoundDef {
@@ -1893,6 +2572,14 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[27, 28],
         flex: &[1124, 1125, 1126, 1127],
         announcer: &[361],
+        jump: &[],
+        climb: &[],
+        fall: &[],
+        backflip: &[],
+        push: &[],
+        knife: &[1271, 162, 163, 160],
+        voice: 0.0,
+        grunt: 0.0,
     },
     // id = 45
     BroSoundDef {
@@ -1909,6 +2596,14 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[27, 28],
         flex: &[1124, 1125, 1126, 1127],
         announcer: &[362],
+        jump: &[],
+        climb: &[],
+        fall: &[],
+        backflip: &[],
+        push: &[],
+        knife: &[1271, 162, 163, 160],
+        voice: 0.0,
+        grunt: 0.0,
     },
     // id = 46
     BroSoundDef {
@@ -1925,6 +2620,14 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[196, 197, 198, 199],
         flex: &[1136, 1137, 1138, 1139],
         announcer: &[363, 364],
+        jump: &[],
+        climb: &[],
+        fall: &[],
+        backflip: &[],
+        push: &[],
+        knife: &[1271, 162, 163, 160],
+        voice: 0.0,
+        grunt: 0.0,
     },
     // id = 47
     BroSoundDef {
@@ -1941,6 +2644,14 @@ pub const BRO_AUDIO: [BroSoundDef; 48] = [
         yeah: &[27, 28],
         flex: &[1124, 1125, 1126, 1127],
         announcer: &[365, 366, 367, 368],
+        jump: &[],
+        climb: &[],
+        fall: &[],
+        backflip: &[],
+        push: &[],
+        knife: &[1271, 162, 163, 160],
+        voice: 0.0,
+        grunt: 0.0,
     },
 ];
 
@@ -1971,6 +2682,28 @@ pub const ANNOUNCER_THREE: &[u16] = &[1144];
 pub const ANNOUNCER_THREE_DESPERATE: &[u16] = &[1145, 1146];
 pub const ANNOUNCER_TWO: &[u16] = &[1147];
 pub const ANNOUNCER_TWO_DESPERATE: &[u16] = &[1148, 1149];
+pub const FEET_JUMP_BRIDGE: &[u16] = &[1185, 1186, 1187];
+pub const FEET_JUMP_CONCRETE: &[u16] = &[1181, 1182];
+pub const FEET_JUMP_DIRT: &[u16] = &[1179, 1180];
+pub const FEET_JUMP_GRASS: &[u16] = &[1183, 1184];
+pub const FEET_JUMP_GUNK: &[u16] = &[1190, 1191, 1192];
+pub const FEET_JUMP_METAL: &[u16] = &[1188, 1189];
+pub const FEET_LADDER: &[u16] = &[
+    1207, 1208, 1209, 1210, 1211, 1212, 1213, 1214, 1215, 1216, 1217,
+];
+pub const FEET_LAND_BRIDGE: &[u16] = &[1200, 1201, 1202];
+pub const FEET_LAND_CONCRETE: &[u16] = &[1195, 1196, 1197];
+pub const FEET_LAND_DIRT: &[u16] = &[1193, 1194];
+pub const FEET_LAND_GRASS: &[u16] = &[1198, 1199];
+pub const FEET_LAND_GUNK: &[u16] = &[1205, 1206];
+pub const FEET_LAND_METAL: &[u16] = &[1203, 1204];
+pub const FEET_STEP_BRIDGE: &[u16] = &[1165, 1166, 1167, 1168];
+pub const FEET_STEP_CONCRETE: &[u16] = &[1157, 1158, 1159, 1160];
+pub const FEET_STEP_DIRT: &[u16] = &[1153, 1154, 1155, 1156];
+pub const FEET_STEP_GRASS: &[u16] = &[1161, 1162, 1163, 1164];
+pub const FEET_STEP_GUNK: &[u16] = &[1173, 1174, 1175, 1176, 1177, 1178];
+pub const FEET_STEP_METAL: &[u16] = &[1169, 1170, 1171, 1172];
+pub const FEET_WALL_DRAG: &[u16] = &[1218];
 pub const SIG_AIR_FREEZE: &[u16] = &[1043, 1044, 1045, 1046];
 pub const SIG_BROFFY_RESUSCITATE: &[u16] = &[1042];
 pub const SIG_CHAKRAM_CATCH: &[u16] = &[1052];
@@ -1989,6 +2722,9 @@ pub const SIG_TELEPORT_ZAP: &[u16] = &[1056];
 pub const SIG_WHIP_CRACK: &[u16] = &[1058, 130, 132];
 pub const SIG_WHIP_GRAPPLE: &[u16] = &[1062];
 pub const SIG_WHIP_TIP: &[u16] = &[1059, 1060, 1061];
+pub const TANK_LAND: &[u16] = &[1225, 1226, 1227];
+pub const TANK_LIFTOFF: &[u16] = &[1224];
+pub const TANK_WINDUP: &[u16] = &[1219, 1220, 1221, 1222, 1223];
 pub const WORLD_ALARM_SWITCH: &[u16] = &[1030];
 pub const WORLD_AMMO_BOUNCE: &[u16] = &[859, 860, 861];
 pub const WORLD_AMMO_LAUNCH: &[u16] = &[858];

@@ -1030,6 +1030,7 @@ pub fn update_tankbro_tank(
                     tank.lifting_off = true;
                     tank.lift_frames = 1;
                     tank.counter = 0.0;
+                    emit_sfx(&mut env.fb.sfx, Sfx::TankWindup);
                 }
             }
         }
@@ -1040,6 +1041,9 @@ pub fn update_tankbro_tank(
             if tank.counter >= 0.0667 {
                 tank.counter -= 0.0667;
                 tank.lift_frames += 1;
+                if tank.lift_frames == 3 && t_input.jump {
+                    emit_sfx(&mut env.fb.sfx, Sfx::TankLiftoff);
+                }
                 if tank.lift_frames == 3 && !t_input.jump {
                     tank.lifting_off = false;
                     tank.landing = true;
@@ -1054,7 +1058,6 @@ pub fn update_tankbro_tank(
                         if let Some(sh) = env.fb.shake.as_deref_mut() {
                             sh.add(0.2);
                         }
-                        emit_sfx(&mut env.fb.sfx, Sfx::Jump);
                     }
                 }
             }
@@ -1127,10 +1130,12 @@ pub fn update_tankbro_tank(
                     tank.land_frames = 1;
                     tank.counter = 0.0;
                     landed_waves.push(feet);
-                    emit_sfx(&mut env.fb.sfx, Sfx::TileBreakStone);
+                    emit_sfx(&mut env.fb.sfx, Sfx::TankLand);
                     if let Some(sh) = env.fb.shake.as_deref_mut() {
                         sh.add(0.2);
                     }
+                } else if !was_grounded {
+                    emit_sfx(&mut env.fb.sfx, Sfx::TankTouch);
                 }
             } else {
                 tank.vel.y = 0.0;
@@ -1453,7 +1458,6 @@ pub fn update_tankbro_tank(
         for mut gv in &mut set.p3() {
             *gv = Visibility::Inherited;
         }
-        emit_sfx(&mut env.fb.sfx, Sfx::Jump);
     } else if let Some((tfeet, tfacing)) = sync_hero
         && let Ok((mut player, mut ptf, mut body, vis, _)) = set.p2().single_mut()
     {

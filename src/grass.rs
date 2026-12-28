@@ -14,6 +14,7 @@ use crate::blows::{Blows, Shell};
 use crate::decor::{Cell, SHOT_REACH, base, center, layer, picture};
 use crate::doodads::{DoodadSprites, EnemyBullet, FirePatch, Mook, MookExtra, feet_of};
 use crate::flame_worm::enemy_step;
+use crate::footsteps::{Move, emit_tread};
 use crate::hanging::cell_of;
 use crate::parallax::TILE;
 use crate::player::{Bullet, Explosion, Player, PlayerFeedback, SPRITE_OFFSET_Y, StrikeBox};
@@ -522,8 +523,7 @@ pub fn hide_in_grass(
     let stands_in_grass =
         |feet: Vec2| wades_in(feet).is_some_and(|(col, row)| rooted.contains(&(col, row - 1)));
     let mut rustles = false;
-    // Where heroes push the grass aside.
-    let mut parted = vec![];
+    let mut landed = vec![];
     let events = fb.vfx.as_deref().map(|events| last.seen.read(events));
     for event in events.into_iter().flatten() {
         match *event {
@@ -535,14 +535,20 @@ pub fn hide_in_grass(
                 last.wait = DELAY;
                 rustles = true;
             }
-            VfxEvent::HardLanding { feet, is_hero } => {
-                rustles |= stands_in_grass(feet);
-                parted.extend(is_hero.then_some(feet));
-            }
+            VfxEvent::HardLanding { feet, who } => landed.push((who, feet)),
             _ => {}
         }
     }
+    for (who, feet) in landed {
+        let is_soft = stands_in_grass(feet)
+            | (who.is_friend() && part_grass(&mut fb, &grid, &mut grass, feet, &mut rng));
+        rustles |= is_soft;
+        if !is_soft && !pools.iter().any(|pool| is_within(pool.at, feet)) {
+            emit_tread(&mut fb.treads, who, Move::Land, feet);
+        }
+    }
     let (mut hides, mut has_just_hid) = (false, false);
+    let mut parted = None;
     for (hero, tf) in &heroes {
         let feet = feet_of(tf, SPRITE_OFFSET_Y);
         let is_low = hero.ducking && hero.vel.x.abs() < 0.5;
@@ -554,12 +560,12 @@ pub fn hide_in_grass(
         hides = is_low && is_covered(-5.0) && is_covered(5.0);
         has_just_hid = hides && !last.is_low;
         last.is_low = is_low;
-        parted.extend(has_just_hid.then_some(feet));
+        parted = has_just_hid.then_some(feet);
     }
     if let Some(buffs) = fb.buffs.as_deref_mut() {
         (buffs.lies_in_grass, buffs.has_just_hid) = (hides, has_just_hid);
     }
-    for feet in parted {
+    if let Some(feet) = parted {
         rustles |= part_grass(&mut fb, &grid, &mut grass, feet, &mut rng);
     }
     if rustles {

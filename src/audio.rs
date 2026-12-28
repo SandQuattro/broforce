@@ -21,6 +21,7 @@ use crate::flow::MissionFail;
 use crate::player::{ActiveBroDef, Player, SPRITE_OFFSET_Y};
 use crate::save::GameSettings;
 use crate::triggers::LevelCue;
+use crate::vfx::next_unit;
 
 /// Gameplay sound effect and announcer events dispatched across systems.
 #[allow(dead_code)]
@@ -287,6 +288,11 @@ pub enum Sfx {
     WhipTip,
     WhipTipSoft,
     WhipGrapple,
+    /// The tank of Tank Bro gets ready to leap, leaps, and comes down hard or softly.
+    TankWindup,
+    TankLiftoff,
+    TankLand,
+    TankTouch,
     // SoundHolderAnnouncer voiceovers
     AnnouncerBroforce,
     AnnouncerChooseBro,
@@ -568,6 +574,9 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::TrashBreak => bro_audio::WORLD_TRASH_BREAK,
         Sfx::GrassHit => bro_audio::WORLD_GRASS_HIT,
         Sfx::GrassStep => bro_audio::WORLD_GRASS_STEP,
+        Sfx::TankWindup => bro_audio::TANK_WINDUP,
+        Sfx::TankLiftoff => bro_audio::TANK_LIFTOFF,
+        Sfx::TankLand | Sfx::TankTouch => bro_audio::TANK_LAND,
         Sfx::BushHit => bro_audio::WORLD_BUSH_HIT,
         Sfx::BushDeath => bro_audio::WORLD_BUSH_DEATH,
         Sfx::SkullBreak => bro_audio::WORLD_SKULL_BREAK,
@@ -702,6 +711,7 @@ fn sfx_pitch(sfx: Sfx) -> f32 {
         | Sfx::WormVomitRoar => 0.5,
         Sfx::WormCrack => 0.8,
         Sfx::FlameWormScream => 0.9,
+        Sfx::TankLand | Sfx::TankTouch => 0.9,
         Sfx::DrillThrow | Sfx::PipeSuck => 0.7,
         Sfx::BalloonTear => 0.66,
         Sfx::VillagerPanic => 1.09,
@@ -786,7 +796,9 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::BoneShoots
         | Sfx::BoneRetreats
         | Sfx::WireCut => 0.3,
-        Sfx::HellDogDeath | Sfx::Cheer | Sfx::GrassHit => 0.35,
+        Sfx::TankWindup | Sfx::TankLiftoff => 0.3,
+        Sfx::TankLand => 0.55,
+        Sfx::HellDogDeath | Sfx::Cheer | Sfx::GrassHit | Sfx::TankTouch => 0.35,
         Sfx::DogAlert
         | Sfx::BomberLeap
         | Sfx::SawBreak
@@ -1016,6 +1028,42 @@ pub fn play_sfx(
             settings = settings.with_duration(Duration::from_secs_f32(length));
         }
         commands.spawn((AudioPlayer::new(handle), settings));
+    }
+}
+
+/// One of these clips of the bank, exactly this loud and at this pitch
+/// (`Sound.PlaySoundEffectAt`).
+#[derive(Message, Clone, Copy, Debug, PartialEq)]
+pub struct ClipSfx {
+    pub clips: &'static [u16],
+    pub volume: f32,
+    pub pitch: f32,
+}
+
+pub fn play_clips(
+    mut commands: Commands,
+    bank: Option<Res<SoundBank>>,
+    settings: Option<Res<GameSettings>>,
+    mut sounds: MessageReader<ClipSfx>,
+    mut rng: Local<u32>,
+) {
+    let Some(bank) = bank else {
+        sounds.clear();
+        return;
+    };
+    let scale = settings.map_or(1.0, |settings| settings.volume_scale());
+    for sound in sounds.read() {
+        let pick = (next_unit(&mut rng) * sound.clips.len() as f32) as usize;
+        let Some(&clip) = sound.clips.get(pick) else {
+            continue;
+        };
+        let playback = PlaybackSettings::DESPAWN
+            .with_volume(Volume::Linear(sound.volume * scale))
+            .with_speed(sound.pitch);
+        commands.spawn((
+            AudioPlayer::new(bank.bank[usize::from(clip)].clone()),
+            playback,
+        ));
     }
 }
 
