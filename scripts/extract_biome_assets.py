@@ -414,6 +414,7 @@ def extract_biome_tiles_and_enemies() -> int:
         ("city_elevator", "CityElevator"),
         ("giant_elevator", "GiantElevator"),
         ("elevator_wires", "ElevatorWires"),
+        ("up_bubble", "Bubble Up"),
         ("down_bubble", "Bubble Down"),
         ("alarm_pulse", "RedAlarmExplosion6"),
         ("alarm_bubble", "Bubble Alarm"),
@@ -503,8 +504,24 @@ def extract_biome_tiles_and_enemies() -> int:
         save_brga(inter_dir / f"{out_name}.rgba", tex)
         count += 1
     extract_force_field(inter_dir)
+    extract_stun_stars(inter_dir)
 
     return count
+
+
+def extract_stun_stars(out_dir: Path) -> None:
+    """`stunnedStars1Prefab` to `3`: a `PuffTwoLayer` that plays its frames three times.
+    One strip with both layers and all the rounds."""
+    cell, rounds = 32, 3
+    for i, frames in enumerate((7, 7, 6), 1):
+        sheet = find_texture(f"stars sprite sheet{i} stun Blinded").convert("RGBA")
+        width = frames * cell
+        stars = sheet.crop((0, cell, width, 2 * cell))
+        stars.alpha_composite(sheet.crop((0, 0, width, cell)))
+        strip = Image.new("RGBA", (width * rounds, cell))
+        for turn in range(rounds):
+            strip.paste(stars, (turn * width, 0))
+        save_brga(out_dir / f"stun_stars{i}.rgba", strip)
 
 
 def find_mesh(name: str) -> MeshHandler:

@@ -85,6 +85,7 @@ use crate::hell_air::place_decoration;
 use crate::level::{Doodad, LevelData};
 use crate::parallax::TILE;
 use crate::player::{Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y};
+use crate::scenes::Role;
 use crate::terrain::TerrainGrid;
 use crate::undead::lay_undead;
 use crate::villagers::{VillagerSprites, place_captive, place_villager};
@@ -454,13 +455,17 @@ pub fn spawn_doodads(
     eggs::spawn_eggs(commands, sprites, grid);
     for d in &level.doodads {
         let pos = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
+        let role = Role((d.x, d.y));
         match d.dtype {
             1 | 2 => spawn_level_cage(commands, sprites, terrain, d, pos),
             3 | TOWER => {
                 spawn_checkpoint(commands, terrain, d.dtype == TOWER, pos, is_guarded(d));
             }
             75 => spawn_air_drop(commands, d.variation, pos),
-            4 => spawn_pure_evil(commands, sprites, pos, ground_top_at(grid, pos)),
+            4 => {
+                let evil = spawn_pure_evil(commands, sprites, pos, ground_top_at(grid, pos));
+                commands.entity(evil).insert(role);
+            }
             5 => {
                 // Variations 6 & 22 (`MookArmouredGuy` / `mechBrown`) spawn as
                 // pilotable `MookMech` entities in `src/bosses/mech.rs`.
@@ -471,8 +476,9 @@ pub fn spawn_doodads(
                 if kind == MookKind::Skinless && hang_over_pit(commands, sprites, grid, pos) {
                     continue;
                 }
-                let gy = ground_top_at(grid, pos);
-                spawn_mook_entity(commands, sprites, Vec2::new(pos.x, gy), kind, false, false);
+                let feet = Vec2::new(pos.x, ground_top_at(grid, pos));
+                let mook = spawn_mook_entity(commands, sprites, feet, kind, false, false);
+                commands.entity(mook).insert(role);
             }
             6 => {
                 let kind = match d.variation {
@@ -525,7 +531,8 @@ pub fn spawn_doodads(
             }
             42 => {
                 let feet = Vec2::new(pos.x, ground_top_at(grid, pos));
-                place_villager(commands, sprites, d, feet);
+                let villager = place_villager(commands, sprites, d, feet);
+                commands.entity(villager).insert(role);
             }
             57 if place_captive(commands, sprites, d, pos) => {}
             GRASS if grid.is_city && d.variation >= 2 => {

@@ -26,8 +26,12 @@ use crate::melter;
 use crate::parallax::{ParallaxCamera, TILE};
 use crate::player::rider::OnBack;
 use crate::player::{Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y};
+use crate::scenes::{Acting, Stance};
 use crate::scout::{Led, Scout};
-use crate::terrain::{TerrainGrid, move_and_collide, sweep_solid_centered};
+use crate::terrain::{
+    OneWayPlatforms, TerrainGrid, move_and_collide, move_on_floors, standing_on_one_way_platform,
+    sweep_solid_centered,
+};
 use crate::undead::Rising;
 use crate::undead_bomber::{CHARGE_TIME, blow_up};
 use crate::vehicles::is_near;
@@ -87,6 +91,20 @@ pub(super) fn stride(vel_x: f32, dir: f32, speed: f32, dt: f32) -> f32 {
 /// `TestVanDammeAnim.RunGroundFriction`.
 pub(super) fn ground_friction(vel_x: f32, dt: f32) -> f32 {
     vel_x * (1.0 - 25.0 * dt).max(0.0)
+}
+
+/// `RunFiring`: how many shots have left the gun of one who holds the trigger for
+/// so long.
+fn shots(kind: MookKind, held: f32) -> usize {
+    if kind == MookKind::BigGuy {
+        return (held / 0.07) as usize;
+    }
+    // `MookTrooper.UseFire`: after two shots he pauses for 0.6 s.
+    const SHOTS: [f32; 2] = [0.17, 0.34];
+    const ROUND: f32 = 0.94;
+    let rounds = (held / ROUND).floor();
+    let rest = held - rounds * ROUND;
+    rounds as usize * SHOTS.len() + SHOTS.iter().filter(|&&shot| rest >= shot).count()
 }
 
 /// The first solid cell of a horizontal ray.
@@ -232,7 +250,7 @@ pub(super) fn trigger_suicide_detonation(
 pub fn update_mooks(
     mut commands: Commands,
     time: Res<Time>,
-    grid: Res<TerrainGrid>,
+    (grid, platforms): (Res<TerrainGrid>, Option<Res<OneWayPlatforms>>),
     sprites: Res<DoodadSprites>,
     clock: EnemyClock,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
@@ -273,6 +291,7 @@ pub fn update_mooks(
             &mut Idle,
             Option<&mut Led>,
             Option<&mut Scout>,
+            Option<&mut Acting>,
         ),
         (
             With<Mook>,
@@ -345,6 +364,7 @@ pub fn update_mooks(
         1.0
     };
     let dt = time.delta_secs().clamp(0.0, 0.0334) * slow;
+    let floors = platforms.as_deref().map_or(&[][..], |all| &all.0);
     let boarded = clock.extraction.is_some_and(|e| e.is_boarded());
     let stealthed = clock.buffs.as_ref().is_some_and(|b| b.hides_player());
     let forget_player = clock
@@ -352,7 +372,7 @@ pub fn update_mooks(
         .as_ref()
         .is_some_and(|b| b.double_bro_seven.forget_mooks_pending);
     if forget_player {
-        for (_, mut mook, mut extra, _, _, _, _, scout) in &mut mook_q {
+        for (_, mut mook, mut extra, _, _, _, _, scout, _) in &mut mook_q {
             if !mook.alive {
                 continue;
             }
@@ -420,7 +440,9 @@ pub fn update_mooks(
         .map(|(e, _, _, tf, ..)| (e, tf.translation.truncate()))
         .collect();
 
-    for (entity, mut mook, mut extra, mut tf, mut sprite, mut idle, mut led, scout) in &mut mook_q {
+    for (entity, mut mook, mut extra, mut tf, mut sprite, mut idle, mut led, scout, mut acting) in
+        &mut mook_q
+    {
         if !mook.alive {
             continue;
         }
@@ -429,6 +451,7 @@ pub fn update_mooks(
         // `DisableWhenOffCamera`, which the warlock switches off.
         let is_still = mook.grounded || kind_init.is_hoverer();
         if is_still
+            && acting.is_none()
             && kind_init != MookKind::Warlock
             && view.is_some_and(|view| !is_near(view, pos, ACTIVE_MARGIN))
         {
@@ -535,11 +558,29 @@ pub fn update_mooks(
             continue;
         }
 
+        let mut deed = None;
+        if let Some(actor) = acting.as_deref_mut() {
+            let stance = Stance {
+                feet: pos,
+                facing: mook.facing,
+                grounded: mook.grounded,
+                half_width: Some(kind_init.half_width().unwrap_or(HALF_WIDTH)),
+            };
+            let is_upset = panicking || burning;
+            if !(stunned || dancing || is_upset) {
+                deed = actor.step(&grid, stance, dt);
+            }
+            if is_upset || deed.is_none() && !(stunned || dancing) {
+                commands.entity(entity).remove::<Acting>();
+                acting = None;
+            }
+        }
+
         // `SachelPackTurkey` (`Map.AttractMooks(X, Y, 200f, 100f)`): Mooks within
         // 200×100 px enter `MentalState.Attracted`, forget the hero, do not shoot,
         // and walk straight up to the delicious turkey decoy!
         let lure = extra.as_deref().and_then(|e| e.lure);
-        let attracted_turkey = if stunned || dancing || panicking || burning {
+        let attracted_turkey = if stunned || dancing || panicking || burning || acting.is_some() {
             None
         } else if lure.is_some() {
             lure
@@ -579,7 +620,13 @@ pub fn update_mooks(
             MookKind::Warlock | MookKind::HellBigGuy => false,
             kind => !kind.is_boomer(),
         };
-        let target = if stunned || dancing || panicking || burning || attracted_turkey.is_some() {
+        let target = if stunned
+            || dancing
+            || panicking
+            || burning
+            || attracted_turkey.is_some()
+            || acting.is_some()
+        {
             None
         } else {
             let eye = pos + Vec2::new(0.0, 10.0);
@@ -625,7 +672,7 @@ pub fn update_mooks(
         if let Some(ex) = extra.as_deref_mut()
             && let Some(guard) = &mut ex.guard
         {
-            if panicking || burning || dancing || attracted_turkey.is_some() {
+            if panicking || burning || dancing || attracted_turkey.is_some() || deed.is_some() {
                 ex.guard = None;
             } else if alert {
                 guard.see_hero(dx.signum());
@@ -637,6 +684,9 @@ pub fn update_mooks(
                     None => {}
                 }
             }
+        }
+        if let Some(held) = deed.and_then(|deed| deed.fires) {
+            fires_blindly = shots(kind, held + dt) > shots(kind, held);
         }
         let guard = extra.as_deref().and_then(|ex| ex.guard);
         let led_by = led.as_deref_mut().and_then(|led| led.keys.take());
@@ -654,6 +704,11 @@ pub fn update_mooks(
             // FlashBang / Freeze stun or Mariachi dance: stand still, no turning or firing.
             if hunting && let Some(ex) = extra.as_deref_mut() {
                 ex.brute.halt((ex.brute.rest - dt).max(0.0));
+            }
+        } else if let Some(deed) = deed {
+            dir = deed.side;
+            if dir != 0.0 {
+                mook.facing = dir;
             }
         } else if kind.is_bomber()
             && (alert
@@ -953,7 +1008,9 @@ pub fn update_mooks(
             let lead_x = pos.x + dir * (MOOK_HALF.x + 2.0);
             let lead_col = ((lead_x + TILE * 0.5) / TILE).floor() as i32;
             let below_row = ((pos.y - 0.5 + TILE * 0.5) / TILE).floor() as i32;
-            if !grid.is_solid(lead_col, below_row) {
+            let on_floor =
+                standing_on_one_way_platform(floors, Vec2::new(lead_x, pos.y), 0.1, true);
+            if !grid.is_solid(lead_col, below_row) && on_floor.is_none() {
                 if alert {
                     dir = 0.0;
                     mook.vel.x = 0.0;
@@ -1072,7 +1129,7 @@ pub fn update_mooks(
                     held = true;
                 }
             }
-            let (moved, hit_x, hit_y) = move_and_collide(&grid, pos, kind.half(), delta);
+            let (moved, hit_x, hit_y) = move_on_floors(&grid, floors, pos, kind.half(), delta);
             let hit_x = hit_x || held;
             let landed_with = (hit_y && !mook.grounded).then_some(-mook.vel.y);
             if hit_x {
@@ -1544,6 +1601,7 @@ pub fn update_mooks(
         }
         // `MookDog.PlayGreetingSound`.
         let has_greeted = guard.is_some_and(|guard| guard.has_greeted());
+        let is_on_guard = has_greeted || acting.is_some_and(|acting| acting.is_alerted);
         let greets = aims || has_greeted || alert && kind.is_dog();
         let was_aiming = extra
             .as_deref_mut()
@@ -1585,9 +1643,9 @@ pub fn update_mooks(
                 Some(ex) if kind.carries_gun_upright() => {
                     if mook.gun_frame > 0 {
                         ex.gun_lowering = 7;
-                    } else if !(alert || has_greeted || stunned) {
+                    } else if !(alert || is_on_guard || stunned) {
                         ex.gun_lowering = 0;
-                    } else if (alert || has_greeted) && frame_changed {
+                    } else if (alert || is_on_guard) && frame_changed {
                         ex.gun_lowering = (ex.gun_lowering + 1).min(7);
                     }
                     ex.gun_lowering

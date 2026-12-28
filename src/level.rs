@@ -12,6 +12,7 @@ use bevy::prelude::{Resource, Vec2};
 
 use crate::bombardment::Bomb;
 use crate::parallax::{TILE, VIEW_HALF_WIDTH};
+use crate::scenes::{Call, Order};
 
 #[derive(Debug, Clone, Copy)]
 pub struct CampaignMission {
@@ -359,6 +360,18 @@ pub enum TriggerActionDef {
         delay: f32,
         count: u32,
     },
+    /// `CharacterAction`: what the unit of the cell does in a scene.
+    Orders {
+        delay: f32,
+        cell: (i32, i32),
+        orders: Vec<Order>,
+    },
+    /// `ExecuteFunctionAction` for the object of the cell.
+    Call {
+        delay: f32,
+        cell: (i32, i32),
+        function: Call,
+    },
 }
 
 /// One target of a `CameraMove`.
@@ -385,7 +398,9 @@ impl TriggerActionDef {
             | Self::Bloom { delay, .. }
             | Self::Cage { delay, .. }
             | Self::Walk { delay, .. }
-            | Self::Lives { delay, .. } => delay,
+            | Self::Lives { delay, .. }
+            | Self::Orders { delay, .. }
+            | Self::Call { delay, .. } => delay,
         }
     }
 }
@@ -573,6 +588,11 @@ fn parse_hex_grid(
     // The file stores rows top-to-bottom; expose y = 0 at the bottom (map row 0).
     top_down.reverse();
     Ok(top_down)
+}
+
+fn cell_of<'a>(parts: &mut impl Iterator<Item = &'a str>) -> (i32, i32) {
+    let mut next = || parts.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+    (next(), next())
 }
 
 pub fn parse_level(text: &str) -> Result<LevelData, String> {
@@ -862,6 +882,20 @@ pub fn parse_level(text: &str) -> Result<LevelData, String> {
                         delay,
                         count: parts.next().and_then(|v| v.parse().ok()).unwrap_or(0),
                     }),
+                    "Orders" => Some(TriggerActionDef::Orders {
+                        delay,
+                        cell: cell_of(&mut parts),
+                        orders: parts.filter_map(Order::parse).collect(),
+                    }),
+                    "Call" => {
+                        let cell = cell_of(&mut parts);
+                        let function = parts.next().and_then(Call::parse);
+                        function.map(|function| TriggerActionDef::Call {
+                            delay,
+                            cell,
+                            function,
+                        })
+                    }
                     _ => None,
                 };
                 if let Some(a) = action {
@@ -896,6 +930,36 @@ mod tests {
         let text =
             format!("1 1\nSPAWN 0 0\n.\n.\nRAWFG\n00\nRAWBG\n00\nTRIGGER Area 0 0 0 0 1\n{line}\n");
         parse_level(&text).unwrap().triggers[0].actions[0].clone()
+    }
+
+    #[test]
+    fn an_event_gives_orders_to_a_unit_or_calls_a_function_of_it() {
+        let orders = "wait:2.5 fire:3.0 move:44,12 face:26,2.0 alert panic:1.0 idle";
+        let expected = TriggerActionDef::Orders {
+            delay: 0.5,
+            cell: (45, 13),
+            orders: vec![
+                Order::Wait(2.5),
+                Order::Fire(3.0),
+                Order::Move((44, 12)),
+                Order::Face(26, 2.0),
+                Order::Alert,
+                Order::Panic(1.0),
+                Order::Idle,
+            ],
+        };
+        assert_eq!(
+            action(&format!("ACTION Orders 0.5 45 13 {orders}")),
+            expected
+        );
+        for (name, function) in [("GoUp", Call::GoUp), ("DestroyUnit", Call::DestroyUnit)] {
+            let expected = TriggerActionDef::Call {
+                delay: 9.3,
+                cell: (48, 12),
+                function,
+            };
+            assert_eq!(action(&format!("ACTION Call 9.3 48 12 {name}")), expected);
+        }
     }
 
     #[test]

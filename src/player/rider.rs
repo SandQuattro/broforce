@@ -10,6 +10,7 @@ use crate::doodads::{
 };
 use crate::gore;
 use crate::hanging::Strung;
+use crate::terrain::move_and_collide;
 use crate::undead::Rising;
 use crate::undead_bomber::Fuse;
 use crate::warlock::Lifted;

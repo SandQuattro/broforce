@@ -15,7 +15,9 @@ use crate::melter;
 use crate::parallax::TILE;
 use crate::player::SPRITE_OFFSET_Y;
 use crate::spikes::Impaled;
-use crate::terrain::{TerrainGrid, move_and_collide, standing_on_solid};
+use crate::terrain::{
+    OneWayPlatforms, TerrainGrid, move_and_collide, move_on_floors, standing_on_floor,
+};
 use crate::undead::Undead;
 use crate::undead_bomber::Fuse;
 
@@ -236,7 +238,7 @@ pub fn revive_corpse(
 pub fn update_mook_corpses(
     mut commands: Commands,
     time: Res<Time>,
-    grid: Option<Res<TerrainGrid>>,
+    (grid, platforms): (Option<Res<TerrainGrid>>, Option<Res<OneWayPlatforms>>),
     clock: EnemyClock,
     mut q: Query<
         (Entity, &mut MookCorpse, &mut Transform, &mut Sprite),
@@ -247,6 +249,7 @@ pub fn update_mook_corpses(
         return;
     }
     let dt = time.delta_secs().clamp(0.0, 0.0334);
+    let floors = platforms.as_deref().map_or(&[][..], |all| &all.0);
     for (entity, mut c, mut tf, mut sprite) in &mut q {
         c.life -= dt;
         c.time += dt;
@@ -257,7 +260,7 @@ pub fn update_mook_corpses(
         let feet = c.feet(&tf);
         if c.grounded
             && let Some(grid) = grid.as_deref()
-            && !standing_on_solid(grid, feet, MOOK_HALF.x)
+            && !standing_on_floor(grid, floors, feet, MOOK_HALF.x)
         {
             // Floor beneath the corpse was destroyed: unground and fall!
             c.grounded = false;
@@ -275,7 +278,8 @@ pub fn update_mook_corpses(
         } else {
             c.vel.y = (c.vel.y - MOOK_GRAVITY * dt).max(MOOK_MAX_FALL);
             if let Some(grid) = grid.as_deref() {
-                let (moved, hit_x, hit_y) = move_and_collide(grid, feet, c.kind.half(), c.vel * dt);
+                let step = c.vel * dt;
+                let (moved, hit_x, hit_y) = move_on_floors(grid, floors, feet, c.kind.half(), step);
                 if hit_x {
                     c.vel.x = -c.vel.x * 0.45;
                 }

@@ -13,6 +13,7 @@ use crate::assets::L1TerrainSprites;
 use crate::audio::{Sfx, emit_sfx};
 use crate::bombardment::Bombardment;
 use crate::boss_cutscene;
+use crate::bosses::Elevator;
 use crate::brotality::Brotality;
 use crate::cutscene::{CutsceneQueue, CutsceneState};
 use crate::doodads::{DoodadSprites, MookKind, spawn_mook_entity, spawn_parachuted_cage};
@@ -23,7 +24,9 @@ use crate::input::PlayerInput;
 use crate::level::{LevelData, TriggerActionDef, TriggerDef, TriggerKind};
 use crate::menu::{GameScreen, is_playing};
 use crate::parallax::{ParallaxCamera, TILE, VIEW_HALF_WIDTH};
+use crate::pathing::Cell;
 use crate::player::{Explosion, Player, PlayerIntro, PlayerLife, PlayerLives, SPRITE_OFFSET_Y};
+use crate::scenes::{Acting, Call, Role};
 use crate::tanks::MookTank;
 use crate::terrain::{TerrainDirty, TerrainGrid, TerrainHealth, damage_terrain_cell};
 use crate::trucks::{Z_TRUCK, spawn_truck};
@@ -368,6 +371,20 @@ pub struct TriggerWorld<'w> {
     pub brotality: Option<Res<'w, Brotality>>,
 }
 
+/// Those whom the events of the level can call.
+#[derive(SystemParam)]
+pub struct Cast<'w, 's> {
+    roles: Query<'w, 's, (Entity, &'static Role)>,
+    elevators: Query<'w, 's, &'static mut Elevator>,
+}
+
+impl Cast<'_, '_> {
+    fn find(&self, cell: Cell) -> Option<Entity> {
+        let mut roles = self.roles.iter();
+        roles.find_map(|(entity, role)| (role.0 == cell).then_some(entity))
+    }
+}
+
 /// `Trigger.PassesBrotalityCheck`: the level of the meter without which the action
 /// is dropped for good.
 fn needed_brotality(action: &TriggerActionDef) -> usize {
@@ -400,6 +417,7 @@ pub fn update_triggers(
     player_q: Query<(&Transform, Option<&PlayerIntro>), With<Player>>,
     cam_q: Query<&Transform, (With<ParallaxCamera>, Without<Player>)>,
     tanks: Query<&MookTank>,
+    mut cast: Cast,
 ) {
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;
@@ -657,6 +675,24 @@ pub fn update_triggers(
                     left: seconds,
                 });
             }
+            TriggerActionDef::Orders { cell, orders, .. } => {
+                if let Some(actor) = cast.find(cell) {
+                    commands.entity(actor).insert(Acting::new(orders));
+                }
+            }
+            TriggerActionDef::Call { cell, function, .. } => {
+                let Some(actor) = cast.find(cell) else {
+                    continue;
+                };
+                match function {
+                    Call::DestroyUnit => commands.entity(actor).despawn(),
+                    Call::GoUp => {
+                        if let Ok(mut elevator) = cast.elevators.get_mut(actor) {
+                            elevator.send_up();
+                        }
+                    }
+                }
+            }
             TriggerActionDef::Lives { count, .. } => {
                 if let Some(lives) = world.lives.as_deref_mut() {
                     lives.0 = count;
@@ -697,7 +733,7 @@ fn corner((col, row): (i32, i32)) -> Vec2 {
 }
 
 /// `collumn` and `row` of `TestVanDammeAnim`.
-fn hero_cell(feet: Vec2) -> (i32, i32) {
+pub(crate) fn hero_cell(feet: Vec2) -> (i32, i32) {
     let cell = (feet + Vec2::new(TILE * 0.5, TILE)) / TILE;
     (cell.x as i32, cell.y as i32)
 }

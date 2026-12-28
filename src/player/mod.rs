@@ -23,7 +23,7 @@ use crate::input::PlayerInput;
 use crate::level::LevelData;
 use crate::parallax::{ParallaxCamera, TILE, VIEW_HALF_WIDTH};
 use crate::terrain::{
-    OneWayPlatforms, TerrainGrid, TerrainHealth, move_and_collide, standing_on_solid,
+    OneWayPlatforms, TerrainGrid, TerrainHealth, move_on_floors, standing_on_floor,
 };
 use crate::vfx::{CameraShake, VfxEvent, emit_vfx};
 
@@ -1243,7 +1243,7 @@ impl BroEntityEnv<'_> {
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_player_life(
     time: Res<Time>,
-    grid: Option<Res<TerrainGrid>>,
+    (grid, platforms): (Option<Res<TerrainGrid>>, Option<Res<OneWayPlatforms>>),
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
     mut lives: ResMut<PlayerLives>,
@@ -1441,18 +1441,22 @@ pub fn update_player_life(
         };
         // Let a corpse fall if airborne OR if the floor beneath it was destroyed.
         if let Some(grid) = grid.as_deref().filter(|_| !on_spikes) {
+            let floors = platforms.as_deref().map_or(&[][..], |all| &all.0);
             let pos = tf.translation.truncate() - Vec2::new(0.0, SPRITE_OFFSET_Y);
-            if player.grounded && !standing_on_solid(grid, pos, TERRAIN_HALF.x) {
+            if player.grounded && !standing_on_floor(grid, floors, pos, TERRAIN_HALF.x) {
                 player.grounded = false;
                 body.rect = Some(frame_rect(4, 0));
             }
             if !player.grounded {
                 player.vel.x = apply_ground_friction(player.vel.x, dt);
                 player.vel.y = (player.vel.y - GRAVITY * dt).max(-400.0);
-                let (moved, _, hit_y) = move_and_collide(grid, pos, TERRAIN_HALF, player.vel * dt);
+                let step = player.vel * dt;
+                let (moved, _, hit_y) = move_on_floors(grid, floors, pos, TERRAIN_HALF, step);
                 tf.translation.x = moved.x;
                 tf.translation.y = moved.y + SPRITE_OFFSET_Y;
-                if (hit_y && player.vel.y < 0.0) || standing_on_solid(grid, moved, TERRAIN_HALF.x) {
+                if (hit_y && player.vel.y < 0.0)
+                    || standing_on_floor(grid, floors, moved, TERRAIN_HALF.x)
+                {
                     player.grounded = true;
                     player.vel = Vec2::ZERO;
                     body.rect = Some(frame_rect(5, 0));

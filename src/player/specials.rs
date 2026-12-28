@@ -7,7 +7,7 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::cutscene::CutsceneState;
 use crate::input::PlayerInput;
 use crate::slime::SlimeSpill;
-use crate::terrain::{TerrainGrid, collides_solid_centered, move_and_collide};
+use crate::terrain::{TerrainGrid, collides_solid_centered, move_and_collide, standing_on_solid};
 use crate::vfx::{CameraShake, SLIME, VfxEvent, emit_vfx};
 
 use super::*;
