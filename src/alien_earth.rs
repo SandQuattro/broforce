@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use crate::assets::decor_prefabs::Bits;
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::MookKind;
+use crate::gore::RED;
 use crate::parallax::TILE;
 use crate::terrain::TerrainGrid;
 use crate::vfx::{SLIME, VfxEvent, emit_vfx, next_unit};
@@ -131,30 +132,39 @@ impl Wound {
         /// The speed of a bullet.
         const BLOW: f32 = 300.0;
         let pos = Vec2::new(self.cell.0 as f32, self.cell.1 as f32) * TILE;
-        gush(vfx, pos, Vec2::new(self.way * BLOW, 0.0));
+        gush(vfx, BLOOD, pos, Vec2::new(self.way * BLOW, 0.0));
         if self.is_broken {
             burst(sfx, vfx, pos, rng);
         }
     }
 }
 
+/// Green blood is that of the aliens.
+const BLOOD: MookKind = MookKind::AlienFaceHugger;
+
 /// `CreateBloodGushEffect` with slime.
-fn gush(vfx: &mut Option<ResMut<Messages<VfxEvent>>>, pos: Vec2, vel: Vec2) {
+fn gush(vfx: &mut Option<ResMut<Messages<VfxEvent>>>, kind: MookKind, pos: Vec2, vel: Vec2) {
     let gush = VfxEvent::BloodGush {
-        kind: MookKind::AlienFaceHugger,
+        kind,
         pos,
         vel,
         is_wound: false,
     };
     emit_vfx(vfx, gush);
     let back = Vec2::new(vel.x * -0.1, vel.y * 0.5 + 64.0);
-    slime(vfx, pos, 90.0, back);
+    slime(vfx, kind, pos, 90.0, back);
 }
 
 /// `EffectsController.CreateSlimeParticles` with a few of them: always 2.
-fn slime(vfx: &mut Option<ResMut<Messages<VfxEvent>>>, pos: Vec2, force: f32, vel: Vec2) {
+fn slime(
+    vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
+    kind: MookKind,
+    pos: Vec2,
+    force: f32,
+    vel: Vec2,
+) {
     let slime = VfxEvent::Dots {
-        color: SLIME,
+        color: if kind.has_green_blood() { SLIME } else { RED },
         pos,
         spread: Vec2::splat(0.05),
         force,
@@ -171,12 +181,7 @@ pub fn burst(
     pos: Vec2,
     rng: &mut u32,
 ) {
-    for speed in [-50.0, 30.0] {
-        let aside = Vec2::new(next_unit(rng), next_unit(rng)) * 4.0 - 2.0;
-        // The event wants the speed of a blow: 0.2 of it, and a half with 24 more.
-        let up = 40.0 * next_unit(rng) - 20.0;
-        gush(vfx, pos + aside, Vec2::new(speed / 0.2, (up - 24.0) / 0.5));
-    }
+    splatter(vfx, BLOOD, pos, rng);
     let dots = VfxEvent::Bits {
         bits: Bits::AlienDirt,
         pos,
@@ -185,6 +190,23 @@ pub fn burst(
         vel: Vec2::ZERO,
     };
     emit_vfx(vfx, dots);
+    emit_sfx(sfx, Sfx::TileBreakStone);
+}
+
+/// The jets of a block that goes to pieces, with the blood of this kind.
+pub fn splatter(
+    vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
+    kind: MookKind,
+    pos: Vec2,
+    rng: &mut u32,
+) {
+    for speed in [-50.0, 30.0] {
+        let aside = Vec2::new(next_unit(rng), next_unit(rng)) * 4.0 - 2.0;
+        // The event wants the speed of a blow: 0.2 of it, and a half with 24 more.
+        let up = 40.0 * next_unit(rng) - 20.0;
+        let vel = Vec2::new(speed / 0.2, (up - 24.0) / 0.5);
+        gush(vfx, kind, pos + aside, vel);
+    }
     for (i, side) in [1.0, -1.0, 1.0, -1.0, 1.0].into_iter().enumerate() {
         let (force, vel) = if i < 2 {
             (30.0, Vec2::new(30.0, 25.0))
@@ -193,9 +215,8 @@ pub fn burst(
             (35.0, Vec2::new(30.0 + 20.0 * aside, 25.0 + 200.0 * up))
         };
         let vel = vel * Vec2::new(side, 1.0);
-        slime(vfx, pos + Vec2::new(0.0, 6.0), force, vel);
+        slime(vfx, kind, pos + Vec2::new(0.0, 6.0), force, vel);
     }
-    emit_sfx(sfx, Sfx::TileBreakStone);
 }
 
 #[cfg(test)]

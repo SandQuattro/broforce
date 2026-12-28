@@ -253,6 +253,8 @@ pub struct Acrobatics {
     pub wall_jumped: bool,
     /// Time until a rising hero may jump off the same wall again.
     pub wall_jump_wait: f32,
+    /// Time since the hero came down (`lastLandTime`).
+    pub landed_ago: f32,
     pub roll_frames: i32,
     pub flipping: bool,
     pub flip_frames: i32,

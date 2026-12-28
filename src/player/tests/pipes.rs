@@ -5,7 +5,7 @@ use super::beefy_satan::place_hero;
 use super::hanging::hall;
 use super::*;
 use crate::doodads::{FirePatch, Mook, update_enemy_bullets, update_lit_barrels};
-use crate::terrain::{TerrainHealth, damage_terrain_cell, update_block_collapse};
+use crate::terrain::{CellDamageResult, TerrainHealth, damage_terrain_cell, update_block_collapse};
 
 const EARTH: u8 = 1;
 const BRIDGE: u8 = 4;
@@ -37,12 +37,12 @@ pub(super) fn works(cells: &[(usize, usize, u8)]) -> App {
     app
 }
 
-pub(super) fn hit(app: &mut App, (x, y): (usize, usize), damage: i32) {
+pub(super) fn hit(app: &mut App, (x, y): (usize, usize), damage: i32) -> CellDamageResult {
     app.world_mut()
         .resource_scope(|world, mut health: Mut<TerrainHealth>| {
             let mut grid = world.resource_mut::<TerrainGrid>();
             damage_terrain_cell(&mut grid, &mut health, x, y, damage)
-        });
+        })
 }
 
 fn block(app: &App, x: usize, y: usize) -> u8 {

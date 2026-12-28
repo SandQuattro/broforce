@@ -78,6 +78,17 @@ pub struct WallSpray {
 pub struct WallSplat;
 
 impl Side {
+    pub const ALL: [Self; 4] = [Self::Top, Self::Bottom, Self::Left, Self::Right];
+
+    pub fn opposite(self) -> Self {
+        match self {
+            Self::Top => Self::Bottom,
+            Self::Bottom => Self::Top,
+            Self::Left => Self::Right,
+            Self::Right => Self::Left,
+        }
+    }
+
     pub fn beside(self, (col, row): Cell) -> Cell {
         match self {
             Self::Top => (col, row + 1),
@@ -291,7 +302,6 @@ pub fn grow_stains(
 impl EdgeBlood {
     fn on(&self, side: Side) -> &[BloodStrip] {
         match side {
-            Side::Top if self.top_open.is_empty() => &self.top,
             Side::Top => &self.top_open,
             Side::Bottom => &self.bottom,
             Side::Left => &self.left,
@@ -304,8 +314,7 @@ impl EdgeBlood {
 /// have none.
 fn blood_of(sets: &TerrainSets, raw: u8) -> Option<&EdgeBlood> {
     let blood = match raw {
-        1 | 21 | 43..=48 | 57 | 78 => return None,
-        36 => &sets.flesh_blood,
+        1 | 21 | 36 | 43..=48 | 57 | 78 => return None,
         52 => &sets.earth_fg.blood,
         _ => &sets.spray_blood,
     };

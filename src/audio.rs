@@ -220,6 +220,9 @@ pub enum Sfx {
     EggOpen,
     EggDrip,
     EggDeath,
+    FleshBreak,
+    FleshGrow,
+    FleshGrown,
     HuggerAlert,
     HuggerPanic,
     HuggerWindup,
@@ -591,6 +594,9 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::EggOpen | Sfx::ChestBurst => bro_audio::WORLD_EGG_OPEN,
         Sfx::EggDrip => bro_audio::WORLD_EGG_DRIP,
         Sfx::EggDeath => bro_audio::WORLD_EGG_DEATH,
+        Sfx::FleshBreak => bro_audio::WORLD_FLESH_BREAK,
+        Sfx::FleshGrow => bro_audio::WORLD_FLESH_GROW,
+        Sfx::FleshGrown => bro_audio::WORLD_FLESH_GROWN,
         Sfx::HuggerAlert => bro_audio::WORLD_HUGGER_ALERT,
         Sfx::HuggerPanic => bro_audio::WORLD_HUGGER_PANIC,
         Sfx::HuggerWindup => bro_audio::WORLD_HUGGER_WINDUP,
@@ -657,6 +663,8 @@ fn sfx_pitch(sfx: Sfx) -> f32 {
         Sfx::DrillThrow => 0.7,
         Sfx::BalloonTear => 0.66,
         Sfx::VillagerPanic => 1.09,
+        Sfx::FleshGrow => 0.6,
+        Sfx::FleshGrown => 1.1,
         _ => 1.0,
     }
 }
@@ -667,7 +675,7 @@ fn sfx_volume(sfx: Sfx) -> f32 {
     }
     match sfx {
         Sfx::MelterRoll => 0.07,
-        Sfx::HuggerDrop => 0.1,
+        Sfx::HuggerDrop | Sfx::FleshGrown => 0.1,
         Sfx::EggPulse => 0.12,
         Sfx::EnterPortalZap => 0.13,
         Sfx::MelterCurl => 0.14,
@@ -761,7 +769,8 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::CarLand
         | Sfx::DrillThrow
         | Sfx::VillagerDeath
-        | Sfx::WireLand => 0.7,
+        | Sfx::WireLand
+        | Sfx::FleshGrow => 0.7,
         Sfx::BikeHoot => 0.9,
         Sfx::FlameWormScream | Sfx::WormVomitRoar => 0.8,
         Sfx::PortalThrow | Sfx::SawDetach => 1.0,
@@ -777,6 +786,7 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::TileBreakDirt
         | Sfx::TileBreakStone
         | Sfx::TileBreakWood
+        | Sfx::FleshBreak
         | Sfx::SandBreak
         | Sfx::GrenadeBounce => 0.35,
         Sfx::Jump

@@ -426,6 +426,8 @@ pub struct L1TerrainSprites {
     pub alien_bones: Handle<Image>,
     /// The four edges of alien earth around a hole of 16x16.
     pub alien_broken: Handle<Image>,
+    /// The pictures of [`crate::alien_flesh::Regrowth`].
+    pub flesh_growth: Handle<Image>,
     pub steel_block: Handle<Image>,
 }
 
@@ -532,6 +534,7 @@ impl L1TerrainSprites {
             alien_centre: sheet("alien_centre", images),
             alien_bones: sheet("alien_bones", images),
             alien_broken: sheet("alien_broken", images),
+            flesh_growth: sheet("alien_flesh_regen", images),
             steel_block: images.add(load_image(root, "props/steel_block.rgba", false)),
         }
     }

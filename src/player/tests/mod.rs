@@ -6,6 +6,7 @@ mod acid;
 mod acrobatics;
 mod alarms;
 mod alien_earth;
+mod alien_flesh;
 mod ammo_boxes;
 mod anderbro_dash;
 mod barbed_wire;

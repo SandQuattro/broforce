@@ -311,6 +311,7 @@ pub struct TerrainSets {
     /// The pieces for its inside stand for [`super::L1TerrainSprites::alien_centre`].
     pub alien_earth: BackgroundSet,
     pub alien_earth_back: BackgroundSet,
+    pub alien_flesh: ForegroundSet,
     pub sewer_back: BackgroundSet,
     pub vault_back: BackgroundSet,
     pub factory_back: BackgroundSet,
@@ -324,7 +325,6 @@ pub struct TerrainSets {
     pub city_ladder: Vec<L1Piece>,
     pub hell_ladder: Vec<L1Piece>,
     pub hell_ladder_top: Vec<L1Piece>,
-    pub flesh_blood: EdgeBlood,
     /// `BloodySpray` of the blocks without edges of earth.
     pub spray_blood: EdgeBlood,
 }
@@ -477,6 +477,21 @@ impl TerrainSets {
             ),
             alien_earth: BackgroundSet::load(root, images, terrain_prefabs::ALIEN_FG_SET),
             alien_earth_back: BackgroundSet::load(root, images, terrain_prefabs::ALIEN_BG_SET),
+            alien_flesh: ForegroundSet {
+                blood: EdgeBlood::load(
+                    root,
+                    images,
+                    [
+                        terrain_prefabs::FLESH_TOPEDGESOPEN_BLOOD,
+                        terrain_prefabs::FLESH_TOPEDGES_BLOOD,
+                        terrain_prefabs::FLESH_BOTTOMEDGES_BLOOD,
+                        terrain_prefabs::FLESH_LEFTEDGES_BLOOD,
+                        terrain_prefabs::FLESH_RIGHTEDGES_BLOOD,
+                        terrain_prefabs::FLESH_BOTTOMDECORATIONS_BLOOD,
+                    ],
+                ),
+                ..ForegroundSet::load(root, images, terrain_prefabs::FLESH_SET)
+            },
             pipe: PipeSet {
                 body: BackgroundSet::load(root, images, terrain_prefabs::PIPE_FG_SET),
                 broken: BackgroundSet::load(root, images, terrain_prefabs::PIPE_BROKEN_SET),
@@ -502,18 +517,6 @@ impl TerrainSets {
             city_ladder: load_list(root, terrain_prefabs::CITY_LADDER, images, false),
             hell_ladder: load_list(root, terrain_prefabs::HELL_LADDER, images, false),
             hell_ladder_top: load_list(root, terrain_prefabs::HELL_LADDER_TOP, images, false),
-            flesh_blood: EdgeBlood::load(
-                root,
-                images,
-                [
-                    terrain_prefabs::FLESH_TOPEDGESOPEN_BLOOD,
-                    terrain_prefabs::FLESH_TOPEDGES_BLOOD,
-                    terrain_prefabs::FLESH_BOTTOMEDGES_BLOOD,
-                    terrain_prefabs::FLESH_LEFTEDGES_BLOOD,
-                    terrain_prefabs::FLESH_RIGHTEDGES_BLOOD,
-                    terrain_prefabs::FLESH_BOTTOMDECORATIONS_BLOOD,
-                ],
-            ),
             spray_blood: EdgeBlood::load(
                 root,
                 images,

@@ -424,6 +424,7 @@ extract_set("HELL_BRICK_BEHIND", hell, hell_tt["blockPrefabBrickBehind"], "backg
 alien_earth = tt["blockPrefabAlienEarth"]
 extract_set("ALIEN_FG", th, alien_earth, "foregroundBrickPrefabs", BG_FIELDS)
 extract_set("ALIEN_BG", th, tt["blockPrefabAlienEarthBehind"], "backgroundPrefabs", BG_FIELDS)
+extract_set("FLESH", th, tt["blockPrefabAlienFlesh"], "foregroundPrefabs", FG_FIELDS)
 
 # Ladder top prefabs (Map.PlaceGround): `ladderPrefabTopLeft` and `TopRight` show
 # the same picture as `TopMiddle`.
@@ -571,6 +572,9 @@ save_sheet("alien_bones", alien_mb, alien_ct["surfaceBoneDressingPrefab"])
 # The four edges beside a destroyed block, around a hole of 16x16. The prefabs
 # have their rows 256 px further down: the texture of that height repeats.
 save_sheet("alien_broken", alien_mb, alien_ct["topEdgeBroken"], (9, 153, 39, 183))
+# 17 frames of growth by 4 sides, and the edge that appears after them.
+flesh_mb, flesh_ct = find_block_script(th, tt["blockPrefabAlienFlesh"], ("AlienFleshBlock",))
+save_sheet("alien_flesh_regen", flesh_mb, flesh_ct["regenSprite"])
 
 # Blood on the edges: of the pieces above, and of the earth that our game draws
 # as plain tiles.

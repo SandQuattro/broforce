@@ -2,6 +2,7 @@
 //! wall-climb, melee knife, primary weapons, and special dispatch.
 
 use crate::acid::Acid;
+use crate::alien_flesh;
 use crate::assets::PlayerSprites;
 use crate::assets::bro_defs;
 use crate::audio::{Sfx, emit_sfx, weapon_sfx};
@@ -1022,6 +1023,7 @@ pub fn update_player(
         let mut wall_hold = 0.0;
         if let Some(b) = fb.buffs.as_deref_mut() {
             let grip = &mut b.acrobatics;
+            grip.landed_ago += t;
             climb_starts &= !grip.wall_climbing;
             grip.wall_climbing = climbs;
             grip.wall_hold -= t;
@@ -1061,6 +1063,16 @@ pub fn update_player(
                 );
             }
             player.vel.y = jump_force;
+            if player.grounded
+                && let Some(block) = alien_flesh::springboard(&grid, new_pos)
+            {
+                grid.flesh.bounce_on(block);
+                // `graceJumping`: Jump came before the landing, or at once after it.
+                let landed_ago = fb.buffs.as_deref().map(|b| b.acrobatics.landed_ago);
+                if landed_ago.is_some_and(|ago| ago < 0.1) {
+                    player.vel.y *= alien_flesh::HIGH_JUMP;
+                }
+            }
             player.grounded = false;
             player.ducking = false;
             player.coyote = 0.0;
@@ -1323,6 +1335,7 @@ pub fn update_player(
                 emit_vfx(&mut fb.vfx, foot_dust(new_pos + Vec2::Y, Vec2::Y, false));
             }
             if let Some(b) = fb.buffs.as_deref_mut() {
+                b.acrobatics.landed_ago = 0.0;
                 let dashing = b.sprint.active;
                 if input.move_x != 0.0 && b.sprint.land() {
                     if !dashing {

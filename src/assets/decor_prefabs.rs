@@ -280,6 +280,7 @@ pub enum Bits {
     SmallBone,
     HeapSkull,
     AlienDirt,
+    Flesh,
 }
 
 /// `Shrapnel`: a cell of `decor/bits.rgba`.
@@ -926,6 +927,50 @@ impl Bits {
                 gravity: 600.0,
                 spin: 0.0,
             }],
+            Self::Flesh => &[
+                Bit {
+                    rect: [656.0, 0.0, 1.0, 1.0],
+                    half: 0.5,
+                    life: 0.8,
+                    gravity: 600.0,
+                    spin: 0.0,
+                },
+                Bit {
+                    rect: [664.0, 0.0, 2.0, 2.0],
+                    half: 1.0,
+                    life: 0.8,
+                    gravity: 600.0,
+                    spin: 0.0,
+                },
+                Bit {
+                    rect: [672.0, 0.0, 8.0, 8.0],
+                    half: 4.0,
+                    life: 1.5,
+                    gravity: 600.0,
+                    spin: 0.0,
+                },
+                Bit {
+                    rect: [680.0, 0.0, 4.0, 4.0],
+                    half: 2.0,
+                    life: 1.5,
+                    gravity: 600.0,
+                    spin: 0.0,
+                },
+                Bit {
+                    rect: [688.0, 0.0, 4.0, 4.0],
+                    half: 2.0,
+                    life: 1.5,
+                    gravity: 600.0,
+                    spin: 0.0,
+                },
+                Bit {
+                    rect: [696.0, 0.0, 2.0, 2.0],
+                    half: 1.0,
+                    life: 1.5,
+                    gravity: 600.0,
+                    spin: 0.0,
+                },
+            ],
         }
     }
 }

@@ -14,17 +14,17 @@ const COL: usize = 10;
 
 /// What came out of the blocks.
 #[derive(Debug, Default, PartialEq)]
-struct Shown {
-    gushes: Vec<Vec2>,
+pub(super) struct Shown {
+    pub gushes: Vec<Vec2>,
     /// Of the gushes: the speed and the count.
-    jets: Vec<(Vec2, u8)>,
-    bits: Vec<(Bits, Vec2, f32)>,
-    slime: Vec<(f32, u8)>,
-    others: usize,
-    sounds: Vec<Sfx>,
+    pub jets: Vec<(Vec2, u8)>,
+    pub bits: Vec<(Bits, Vec2, f32)>,
+    pub slime: Vec<(f32, u8)>,
+    pub others: usize,
+    pub sounds: Vec<Sfx>,
 }
 
-fn shown(app: &mut App) -> Shown {
+pub(super) fn shown(app: &mut App, blood: Color) -> Shown {
     let world = app.world_mut();
     let mut shown = Shown::default();
     for event in world.resource_mut::<Messages<VfxEvent>>().drain() {
@@ -35,7 +35,8 @@ fn shown(app: &mut App) -> Shown {
                 is_wound,
                 ..
             } => {
-                assert!(kind.has_green_blood() && !is_wound);
+                assert_eq!(kind.has_green_blood(), blood == SLIME);
+                assert!(!is_wound);
                 shown.gushes.push(vel);
             }
             VfxEvent::Bits {
@@ -48,7 +49,7 @@ fn shown(app: &mut App) -> Shown {
                 count,
                 ..
             } => {
-                assert_eq!(color, SLIME);
+                assert_eq!(color, blood);
                 if force == 90.0 {
                     shown.jets.push((vel, count));
                 } else {
@@ -60,7 +61,12 @@ fn shown(app: &mut App) -> Shown {
         }
     }
     let mut sounds = world.resource_mut::<Messages<Sfx>>();
-    let is_break = |sound: &Sfx| matches!(sound, Sfx::TileBreakDirt | Sfx::TileBreakStone);
+    let is_break = |sound: &Sfx| {
+        matches!(
+            sound,
+            Sfx::TileBreakDirt | Sfx::TileBreakStone | Sfx::TileBreakWood | Sfx::FleshBreak
+        )
+    };
     shown.sounds = sounds.drain().filter(is_break).collect();
     shown
 }
@@ -70,13 +76,13 @@ fn shown(app: &mut App) -> Shown {
 #[test]
 fn alien_earth_bleeds_when_it_is_hit() {
     let mut app = works(&[(COL, 1, ALIEN_EARTH), (COL + 1, 1, ALIEN_EARTH)]);
-    shown(&mut app);
+    shown(&mut app, SLIME);
     for (col, way) in [(COL, 1.0), (COL + 1, -1.0)] {
         hit(&mut app, (col, 1), 1);
         run_for(&mut app, 0.02, PlayerInput::default());
         let Shown {
             gushes, jets, bits, ..
-        } = shown(&mut app);
+        } = shown(&mut app, SLIME);
         assert_eq!((gushes.len(), bits.len()), (1, 0));
         assert_eq!(gushes[0].x.signum(), way);
         assert_eq!(jets, [(Vec2::new(-30.0 * way, 64.0), 2)]);
@@ -87,11 +93,11 @@ fn alien_earth_bleeds_when_it_is_hit() {
 #[test]
 fn alien_earth_flies_apart_in_slime() {
     let mut app = works(&[(COL, 1, ALIEN_EARTH), (COL, 5, EARTH)]);
-    shown(&mut app);
+    shown(&mut app, SLIME);
     hit(&mut app, (COL, 1), 5);
     run_for(&mut app, 0.02, PlayerInput::default());
     assert!(app.world().resource::<TerrainDirty>().0);
-    let burst = shown(&mut app);
+    let burst = shown(&mut app, SLIME);
     let ways: Vec<_> = burst.gushes.iter().map(|vel| vel.x.signum()).collect();
     // The first one is of the blow.
     assert_eq!(ways, [1.0, -1.0, 1.0]);
@@ -116,7 +122,7 @@ fn alien_earth_flies_apart_in_slime() {
         assert_eq!(destroyed, [((COL, 2), EARTH)]);
     });
     run_for(&mut app, 0.02, PlayerInput::default());
-    assert_eq!(shown(&mut app).bits.len(), 1);
+    assert_eq!(shown(&mut app, SLIME).bits.len(), 1);
 }
 
 /// `Block.EffectsCollapse`.
@@ -126,14 +132,14 @@ fn alien_earth_crumbles_in_slime_too() {
     let mut app = works(&column);
     hit(&mut app, (COL, 1), 5);
     run_for(&mut app, 0.02, PlayerInput::default());
-    shown(&mut app);
+    shown(&mut app, SLIME);
     let left = |app: &App| {
         let is_left = |y: &usize| grid(app).cells[*y][COL] == ALIEN_EARTH;
         (2..6).filter(is_left).count()
     };
     let whole = left(&app);
     wait_until(&mut app, "the next one crumbles", |app| left(app) < whole);
-    let next = shown(&mut app);
+    let next = shown(&mut app, SLIME);
     // Nobody has hit it.
     assert_eq!(next.gushes.len(), 2);
     assert_eq!((next.bits.len(), next.slime.len()), (1, 5));
