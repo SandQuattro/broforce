@@ -160,11 +160,12 @@ use decor::{crumble, drop_pieces, lay_ledges, slide_impaled, strike_decor};
 use dogs::{feed_dogs, grow_dogs, lead_dogs, update_hell_dog_eggs};
 use doodads::{
     DoodadSprites, apply_explosions, apply_flash_stun, apply_freeze_pulse, apply_panic_pulses,
-    burn_units, flash_lit_barrels, resolve_doodad_hits, spawn_doodads, strike_canopies,
-    update_brute_charges, update_checkpoint_flags, update_checkpoints, update_enemy_bullets,
-    update_falling_blocks, update_fire_patches, update_lit_barrels, update_mook_corpses,
-    update_mooks, update_propane_rockets, update_pure_evil, update_remains, update_rescue,
-    update_rescue_cages, update_rolling_barrels, update_saveme_bubbles, update_thrown_mooks,
+    burn_units, flash_lit_barrels, resolve_doodad_hits, run_evil_grenades, spawn_doodads,
+    strike_canopies, throw_heroes_up, update_brute_charges, update_checkpoint_flags,
+    update_checkpoints, update_enemy_bullets, update_falling_blocks, update_fire_patches,
+    update_lit_barrels, update_mook_corpses, update_mooks, update_propane_rockets,
+    update_pure_evil, update_remains, update_rescue, update_rescue_cages, update_rolling_barrels,
+    update_saveme_bubbles, update_thrown_mooks,
 };
 use doors::run_doors;
 use drill_carrier::{run_drill_carriers, strike_drill_carriers};
@@ -231,14 +232,14 @@ use player::bros::return_zone::{run_return_zones, turn_shots};
 use player::parachute::run_parachute;
 use player::{
     AcidExplosion, ActiveBroDef, ActiveSpecialBuffs, EnemyExplosion, Explosion, FlashStun,
-    FreezePulse, MissileHit, NeuraliserPulse, NoisyExplosion, PanicPulse, PendingBroSwitch,
-    PipeBlast, PlayerLives, StrikeHits, TimeSlow, apply_bro_switch, cycle_bro, follow_camera,
-    lower_hanging_body, spawn_player, update_barrel_explosions, update_boondock_companions,
-    update_brobocop_targeting, update_brochete_machetes, update_brodator_targeting,
-    update_broveheart_sword, update_bullets, update_delay_explosions, update_desperabro_band,
-    update_electric_zaps, update_flame_walls, update_grenades, update_ground_waves,
-    update_hologram_decoys, update_player, update_player_bubble, update_player_life,
-    update_rc_cars, update_revived_allies, update_rider, update_special_buffs,
+    FreezePulse, GrenadeBlast, MissileHit, NeuraliserPulse, NoisyExplosion, PanicPulse,
+    PendingBroSwitch, PipeBlast, PlayerLives, StrikeHits, TimeSlow, apply_bro_switch, cycle_bro,
+    follow_camera, lower_hanging_body, spawn_player, update_barrel_explosions,
+    update_boondock_companions, update_brobocop_targeting, update_brochete_machetes,
+    update_brodator_targeting, update_broveheart_sword, update_bullets, update_delay_explosions,
+    update_desperabro_band, update_electric_zaps, update_flame_walls, update_grenades,
+    update_ground_waves, update_hologram_decoys, update_player, update_player_bubble,
+    update_player_life, update_rc_cars, update_revived_allies, update_rider, update_special_buffs,
     update_special_retriggers, update_tankbro_tank, update_teleport_fx,
 };
 use rain::fall_rain;
@@ -334,6 +335,7 @@ fn main() {
             keep_blasts::<EnemyExplosion>,
             keep_blasts::<AcidExplosion>,
             keep_blasts::<PipeBlast>,
+            keep_blasts::<GrenadeBlast>,
         ))
         .add_message::<NoisyExplosion>()
         .add_message::<NeuraliserPulse>()
@@ -534,6 +536,7 @@ fn main() {
                             show_bulges,
                             update_bullets,
                             update_grenades,
+                            run_evil_grenades,
                         )
                             .chain(),
                         update_rc_cars,
@@ -541,7 +544,7 @@ fn main() {
                         update_delay_explosions,
                         update_hologram_decoys,
                         update_boondock_companions,
-                        (update_enemy_bullets, update_cages).chain(),
+                        (update_enemy_bullets, throw_heroes_up, update_cages).chain(),
                     )
                         .chain(),
                     (

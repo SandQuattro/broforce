@@ -245,6 +245,11 @@ pub struct EnemyExplosion {
     pub damage: i32,
 }
 
+/// `Grenade.Death` of a grenade with `friendlyFire` in the middle of its [`Explosion`]:
+/// it strikes the enemies near it twice, and those farther away once.
+#[derive(Message, Clone, Copy, Debug)]
+pub struct GrenadeBlast(pub Vec2);
+
 /// Blue plasma sonic explosion emitted by Bro in Black's `NoisyCricket`.
 #[derive(Message, Clone, Copy, Debug)]
 pub struct NoisyExplosion(pub Explosion);
@@ -1089,7 +1094,7 @@ fn spawn_cluster_wave_children(
 /// `Grenade.Launch` (`Grenade.cs:214-285`): a grenade that starts inside a wall
 /// moves back out of it and loses part of its speed. The original runs both
 /// direction checks in a row, so a throw to the right is turned around twice.
-fn launch_out_of_wall(grid: &TerrainGrid, mut pos: Vec2, mut vel: Vec2) -> (Vec2, Vec2) {
+pub(crate) fn launch_out_of_wall(grid: &TerrainGrid, mut pos: Vec2, mut vel: Vec2) -> (Vec2, Vec2) {
     let inside = |p: Vec2| collides_solid_centered(grid, p, GRENADE_HALF);
     if !inside(pos) {
         return (pos, vel);
@@ -1155,6 +1160,7 @@ pub fn update_grenades(
             Without<super::bros::broracus::FlameWaveCloud>,
             Without<super::bros::brohard::FlashBangCloud>,
             Without<crate::doodads::Mook>,
+            Without<crate::doodads::EvilGrenade>,
         ),
     >,
     mut mooks: Query<

@@ -279,7 +279,7 @@ fn a_shot_throws_the_bones_about() {
     let mook = enemy(&mut app, MookKind::Grenadier);
     shoot(&mut app, "SlimeDrop");
     shoot(&mut app, "Bullet");
-    assert_eq!(number::<crate::enemies::EnemyBomb>(&mut app), 0);
+    assert_eq!(number::<crate::doodads::EvilGrenade>(&mut app), 0);
     assert!(app.world().get::<Mook>(mook).is_none());
     assert_eq!(number::<MookCorpse>(&mut app), 0);
     assert_eq!(number::<Bone>(&mut app), 0);

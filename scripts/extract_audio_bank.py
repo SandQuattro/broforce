@@ -748,6 +748,11 @@ EXTRA_BANKS: dict[str, list[str]] = {
         "MeatTear1",
     ],
     "WORLD_HELL_DOG_BITE": ["Undead Beast Munch1", "Undead Beast Munch2"],
+    # `throwSounds` of the grenadier, and `deathSounds` of his grenades.
+    "WORLD_GRENADIER_THROW": [
+        f"Medium Mook Attack Grenade Throw{i}" for i in ("", 2, 3, 4, 5)
+    ],
+    "WORLD_GRENADE_BLAST": ["Explo_Grenade1", "Explo_Grenade2"],
 }
 
 ANNOUNCER_EVENT_FIELDS: dict[str, str] = {

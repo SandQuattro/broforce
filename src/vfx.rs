@@ -109,6 +109,7 @@ pub struct VfxSprites {
     pub puff_disappear: Handle<Image>,
     pub hologram_bg: Handle<Image>,
     pub red_warning: Handle<Image>,
+    pub red_warning_diamond: Handle<Image>,
     pub brobocop_targeting: Handle<Image>,
     pub revive_blast: Handle<Image>,
     pub demolition_freeze_puff: Handle<Image>,
@@ -193,6 +194,7 @@ impl VfxSprites {
             puff_disappear: load("biomes/interactive/puff_disappear.rgba", images),
             hologram_bg: load_opt("vfx/hologram_bg.rgba", images, &explosion_small),
             red_warning: load_opt("vfx/red_warning.rgba", images, &explosion_small),
+            red_warning_diamond: load("vfx/red_warning_diamond.rgba", images),
             dirt_bit_1: load_opt("vfx/dirt_bit_1.rgba", images, &dirt_shrapnel),
             dirt_bit_2: load_opt("vfx/dirt_bit_2.rgba", images, &dirt_shrapnel),
             dirt_bit_dot: load_opt("vfx/dirt_bit_dot.rgba", images, &dirt_shrapnel),
@@ -789,6 +791,11 @@ pub enum VfxEvent {
     /// `Grenade.CreateWarningEffect` (`puff_WarningRed Bigger`, 32×32×6 @ 0.025 s).
     RedWarningPulse {
         pos: Vec2,
+    },
+    /// `EffectsController.CreateRedWarningDiamondHuge`, which moves with the grenade.
+    RedWarningDiamond {
+        pos: Vec2,
+        vel: Vec2,
     },
     /// `EffectsController.CreateUndeadSelfReviveEffect` at the feet.
     UndeadRise {
@@ -2264,6 +2271,28 @@ pub fn spawn_vfx(
                         delay: 0.0,
                         elapsed: 0.0,
                         vel: Vec2::ZERO,
+                    },
+                ));
+            }
+            VfxEvent::RedWarningDiamond { pos, vel } => {
+                let size = Vec2::splat(64.0);
+                commands.spawn((
+                    Sprite {
+                        image: sprites.red_warning_diamond.clone(),
+                        rect: Some(Rect::from_corners(Vec2::ZERO, size)),
+                        custom_size: Some(size),
+                        ..default()
+                    },
+                    Transform::from_xyz(pos.x, pos.y, next_z(&mut seq, 2.7)),
+                    AnimatedVfx {
+                        frame_w: size.x,
+                        frame_h: size.y,
+                        start_frame: 0,
+                        frames: 7,
+                        frame_time: 0.025,
+                        delay: 0.0,
+                        elapsed: 0.0,
+                        vel,
                     },
                 ));
             }

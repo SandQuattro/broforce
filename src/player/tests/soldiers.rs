@@ -32,7 +32,7 @@ fn post(kind: MookKind, hero: i32, soldier: i32) -> (App, Entity) {
     (app, soldier)
 }
 
-fn extra(app: &App, soldier: Entity) -> &MookExtra {
+pub(super) fn extra(app: &App, soldier: Entity) -> &MookExtra {
     app.world().get::<MookExtra>(soldier).unwrap()
 }
 
@@ -41,7 +41,7 @@ fn x_of(app: &App, soldier: Entity) -> f32 {
     tf.translation.x
 }
 
-fn has_gun(app: &App, soldier: Entity) -> bool {
+pub(super) fn has_gun(app: &App, soldier: Entity) -> bool {
     let gun = mook(app, soldier).gun;
     *app.world().get::<Visibility>(gun).unwrap() != Visibility::Hidden
 }

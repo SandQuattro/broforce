@@ -5,10 +5,9 @@ use super::hanging::hall;
 use super::*;
 use crate::acid::{Acid, splash_heroes};
 use crate::doodads::{
-    DoodadSprites, Mook, MookCorpse, MookExtra, MookKind, feet_of, spawn_mook_with_vel,
-    update_mook_corpses, update_mooks, update_thrown_mooks,
+    DoodadSprites, EvilGrenade, Mook, MookCorpse, MookExtra, MookKind, feet_of,
+    spawn_mook_with_vel, update_mook_corpses, update_mooks, update_thrown_mooks,
 };
-use crate::enemies::EnemyBomb;
 use crate::player::bros::spawn_strike;
 use crate::player::rider::update_rider;
 use crate::undead_bomber::burn_fuses;
@@ -130,7 +129,7 @@ fn a_melter_curls_up_and_rolls_at_the_hero() {
     assert!(cells.iter().all(|c| (20..32).contains(&c.0) && c.1 == 2));
     let vel = app.world().get::<Mook>(mook).unwrap().vel;
     assert!((vel.x + 150.0).abs() < 2.0, "{vel}");
-    assert_eq!(count::<EnemyBomb>(&mut app), 0, "he throws nothing");
+    assert_eq!(count::<EvilGrenade>(&mut app), 0, "he throws nothing");
 }
 
 /// `IsPlayerNearby` and `MakeEffects`.

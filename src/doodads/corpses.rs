@@ -2,6 +2,7 @@
 
 use bevy::prelude::*;
 
+use super::evil_grenades::{Dropped, drop_grenade};
 use super::mook_kinds::MookKind;
 use super::mooks::{MOOK_GRAVITY, MOOK_HALF, MOOK_MAX_FALL};
 use super::{DoodadSprites, EnemyClock, Z_ENEMY, feet_of, frame_rect};
@@ -129,6 +130,14 @@ pub(crate) fn spawn_mook_corpse(
     }
     if kind == MookKind::LostSoul {
         corpse.insert(DeadSoul::default());
+    }
+    if kind == MookKind::Grenadier {
+        let feet = pos - Vec2::Y * kind.frame_dims().2;
+        corpse.insert(Dropped(feet));
+        // `Gib` comes before `Death`, which gives the body its speed.
+        let is_torn = rises.is_some_and(|hp| hp < gore::BURSTS_BELOW);
+        let vel = if is_torn { Vec2::ZERO } else { impulse };
+        drop_grenade(corpse.commands_mut(), feet, vel);
     }
     if kind.is_boomer() {
         corpse.insert((Bursting::new(kind, rises.unwrap_or(0)), boomer::anchor()));

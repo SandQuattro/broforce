@@ -392,7 +392,7 @@ fn a_headless_grenadier_drops_his_grenade() {
     shoot(&mut app, "BulletRambro", 5, 21.0);
     let grenades = |app: &mut App| {
         let world = app.world_mut();
-        let mut bombs = world.query::<&crate::enemies::EnemyBomb>();
+        let mut bombs = world.query::<&crate::doodads::EvilGrenade>();
         bombs.iter(world).count()
     };
     assert_eq!(grenades(&mut app), 0);

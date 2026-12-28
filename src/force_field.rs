@@ -16,7 +16,7 @@ use crate::doodads::{DoodadSprites, Mook, MookExtra, MookKind, Z_ENEMY, feet_of}
 use crate::flame_worm::{enemy_step, strike_all};
 use crate::hanging::chance;
 use crate::player::bros::damage_ground;
-use crate::player::parachute::Parachute;
+use crate::player::parachute::{Parachute, knock_hero};
 use crate::player::{EnemyExplosion, Player, PlayerFeedback, PlayerLife, SPRITE_OFFSET_Y};
 use crate::terrain::TerrainGrid;
 use crate::vehicles::Engine;
@@ -268,12 +268,9 @@ pub fn grow_fields(
             let way = middle(MookKind::Regular, feet) - at;
             if way.length() < 30.0 * field.scale + 7.0 {
                 let force = way / way.length().max(65.0) * 150.0;
-                if let Some(buffs) = fb.buffs.as_deref_mut() {
-                    buffs.blast_x = (buffs.blast_x + force.x * 0.5).clamp(-200.0, 200.0);
-                }
-                let up = force.y + 80.0;
-                player.vel.y = (player.vel.y + up).min(300.0);
-                chute.knock(up, life.map(Mut::into_inner));
+                let force = force + Vec2::Y * 80.0;
+                let (buffs, life) = (fb.buffs.as_deref_mut(), life.map(Mut::into_inner));
+                knock_hero(&mut player, &mut chute, buffs, life, force);
             }
         } else if field.life > FADE_TIME {
             let reach = 30.0 * field.scale + 5.0;
