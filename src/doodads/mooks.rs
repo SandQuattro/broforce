@@ -12,6 +12,7 @@ use super::thrown_mooks::ThrownMook;
 use super::{DoodadSprites, EnemyClock, Z_ENEMY_BULLET, feet_of};
 use crate::acid::Acid;
 use crate::alarms::{Guard, Thought};
+use crate::alien_war::{JAWS, JAWS_AT, Sides};
 use crate::audio::{Sfx, emit_sfx};
 use crate::beheading::Victim;
 use crate::boomer;
@@ -265,9 +266,10 @@ pub(super) fn trigger_suicide_detonation(
 pub fn update_mooks(
     mut commands: Commands,
     time: Res<Time>,
-    (grid, platforms, mut treads): (
+    (grid, platforms, sides, mut treads): (
         Res<TerrainGrid>,
         Option<Res<OneWayPlatforms>>,
+        Option<Res<Sides>>,
         Option<ResMut<Messages<Tread>>>,
     ),
     sprites: Res<DoodadSprites>,
@@ -604,6 +606,15 @@ pub fn update_mooks(
         let is_pig = kind_init == MookKind::Pig;
         let attracted_turkey = attracted_turkey.filter(|_| !is_pig);
 
+        // `Map.CanSeeNPCEnemyUnit`.
+        let foes = (sides.as_deref()).map_or(&[][..], |sides| sides.foes_of(kind_init));
+        let targets = || {
+            targets
+                .iter()
+                .copied()
+                .chain(foes.iter().map(|foe| foe.feet))
+        };
+
         // Hologram decoys and the hero are equally valid alert targets when
         // within range and unobstructed by solid terrain (superseded by turkey lure).
         let sight_x = match kind_init {
@@ -642,9 +653,7 @@ pub fn update_mooks(
             None
         } else {
             let eye = pos + Vec2::new(0.0, 10.0);
-            targets
-                .iter()
-                .copied()
+            targets()
                 .filter(|p| {
                     let d = *p - pos;
                     d.x.abs() < sight_x
@@ -827,12 +836,18 @@ pub fn update_mooks(
             }
             if !melter::curls(ex.suicide_timer) {
                 dir = mook.facing;
-                let is_near = targets.iter().any(|&hero| {
+                let is_near = targets().any(|hero| {
                     let way = hero - pos;
                     way.x * dir > 0.0 && way.abs().cmple(melter::NEAR).all()
                 });
                 if is_near {
                     ex.suicide_timer = ex.suicide_timer.min(melter::NEAR_FUSE);
+                }
+                if foes
+                    .iter()
+                    .any(|foe| foe.is_in_reach(pos, melter::FOE_NEAR))
+                {
+                    ex.suicide_timer = ex.suicide_timer.min(melter::FOE_FUSE);
                 }
             }
         } else if kind == MookKind::AlienBrute
@@ -840,7 +855,7 @@ pub fn update_mooks(
             && let Some(ex) = extra.as_deref_mut()
             && (alert || hunting || ex.brute.rest > 0.0)
         {
-            let prey = targets.iter().copied().min_by(|a, b| {
+            let prey = targets().min_by(|a, b| {
                 let [a, b] = [a, b].map(|p| p.distance_squared(pos));
                 a.total_cmp(&b)
             });
@@ -943,10 +958,9 @@ pub fn update_mooks(
             keys = Some(led_by);
             if kind == MookKind::AlienXenomorph && led.as_deref().is_some_and(|led| led.bites) {
                 // `AlienXenomorph.RunFiring`.
-                let jaws = pos + Vec2::new(11.0 * mook.facing, 6.0);
+                let jaws = pos + JAWS_AT * Vec2::new(mook.facing, 1.0);
                 let size = MookKind::Regular.unit_size();
-                (touches_hero, touches_rider) =
-                    meets(&|at| unit_in_reach(jaws, Vec2::new(3.0, 8.0), at, size));
+                (touches_hero, touches_rider) = meets(&|at| unit_in_reach(jaws, JAWS, at, size));
             }
         } else {
             if let Some(ex) = extra.as_deref_mut() {
@@ -1689,7 +1703,7 @@ pub fn update_mooks(
             };
             // `MookTrooper.SetGunSprite`.
             let lowering = match extra.as_deref_mut() {
-                Some(ex) if kind.carries_gun_upright() => {
+                Some(ex) if kind.is_trooper() => {
                     if mook.gun_frame > 0 {
                         ex.gun_lowering = 7;
                     } else if !(alert || is_on_guard || stunned) {

@@ -3,10 +3,14 @@
 use bevy::ecs::message::MessageCursor;
 use bevy::prelude::*;
 
-use super::hits::bullet_sweep_samples;
+use super::brutes::batter_mook;
+use super::hits::{bullet_strikes, bullet_sweep_samples};
+use super::mooks::{Mook, MookExtra};
 use super::thrown_mooks::ThrownMook;
-use super::{feet_of, rect_contains};
+use super::{DoodadSprites, feet_of, rect_contains};
 use crate::flame_worm::enemy_step;
+use crate::gore;
+use crate::hearing::{Whisper, emit_whisper};
 use crate::player::bros::damage_single_cell;
 use crate::player::parachute::Parachute;
 use crate::player::rider::OnBack;
@@ -27,6 +31,8 @@ pub struct EnemyBullet {
 }
 
 pub(super) const ENEMY_BULLET_DAMAGE: i32 = 1;
+/// `projectileSize`, and a half of it above and below.
+const ENEMY_BULLET_REACH: Vec2 = Vec2::new(8.0, 4.0);
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_enemy_bullets(
@@ -52,6 +58,11 @@ pub fn update_enemy_bullets(
     mut bullets: Query<(Entity, &mut EnemyBullet, &mut Transform, &mut Sprite), Without<Player>>,
     mut riders: Query<(&mut OnBack, &Transform), (Without<Player>, Without<EnemyBullet>)>,
     mut thrown: Query<(&mut ThrownMook, &Transform), (Without<Player>, Without<EnemyBullet>)>,
+    mut aliens: Query<
+        (Entity, &mut Mook, &mut MookExtra, &Transform),
+        (Without<Player>, Without<EnemyBullet>),
+    >,
+    sprites: Option<Res<DoodadSprites>>,
     mut enemy_booms: Option<MessageReader<crate::player::EnemyExplosion>>,
     mut own_booms: Local<MessageCursor<Explosion>>,
 ) {
@@ -177,6 +188,35 @@ pub fn update_enemy_bullets(
                 hit = true;
             } else {
                 hit = chute.takes_shot(feet, &samples, life.map(Mut::into_inner));
+            }
+        }
+        let struck = samples.iter().filter(|_| !hit).find_map(|&at| {
+            let is_struck = |(_, mook, ex, tf): &(Entity, &Mook, &MookExtra, &Transform)| {
+                let feet = feet_of(tf, ex.kind.frame_dims().2);
+                let size = ex.kind.unit_size();
+                let is_foe = mook.alive && ex.kind.is_enemy_of_mooks();
+                is_foe && bullet_strikes(at, ENEMY_BULLET_REACH, feet, size)
+            };
+            Some((aliens.iter().find(is_struck)?.0, at.y))
+        });
+        if let Some((alien, height)) = struck
+            && let Ok((_, mut mook, mut ex, tf)) = aliens.get_mut(alien)
+        {
+            hit = true;
+            let feet = feet_of(tf, ex.kind.frame_dims().2);
+            gore::gush(&mut fb.vfx, ex.kind, feet, height, bullet.vel);
+            batter_mook(
+                &mut commands,
+                &mut fb,
+                &mut None,
+                sprites.as_deref(),
+                (alien, &mut mook, &mut ex, tf),
+                ENEMY_BULLET_DAMAGE,
+                gore::thrown_by(bullet.vel),
+            );
+            if mook.alive {
+                let by = bullet.vel.x;
+                emit_whisper(&mut fb.whispers, Whisper::Blow { whom: alien, by });
             }
         }
         let mut end = next;

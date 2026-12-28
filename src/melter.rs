@@ -16,6 +16,9 @@ pub const FUSE_SPEED: f32 = 2.0;
 /// `IsPlayerNearby`, and what it leaves of the fuse.
 pub const NEAR: Vec2 = Vec2::new(44.0, 16.0);
 pub const NEAR_FUSE: f32 = 0.5;
+/// `IsEnemyUnitNearby`, and what it leaves.
+pub const FOE_NEAR: Vec2 = Vec2::new(48.0, 24.0);
+pub const FOE_FUSE: f32 = 0.55;
 /// `deathCounter` after `Death` and after `ThrowMook`.
 pub const DEATH_TIME: f32 = 0.4;
 pub const THROWN_TIME: f32 = 1.4;

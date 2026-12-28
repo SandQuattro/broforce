@@ -178,7 +178,11 @@ fn a_hugged_hero_dies_and_a_xenomorph_comes_out_of_his_chest() {
     run_for(&mut app, 0.05, idle());
     assert_eq!(lives(&app), 2);
     assert_eq!(cell(&app, mook), (28, 1));
-    run_for(&mut app, 1.3, idle());
+    // `DisConnectFaceHugger` 2.33 s after the start.
+    let falls = wait_until(&mut app, "it falls off", |app| count::<OnFace>(app) == 0);
+    assert!((14..=20).contains(&falls), "{falls}");
+    assert_eq!(count::<MookCorpse>(&mut app), 1, "the hugger dies too");
+    run_for(&mut app, 1.3 - falls as f32 / 60.0, idle());
     assert_eq!(cell(&app, hero).1, 7, "something moves in his chest");
     let born = |app: &mut App| {
         let world = app.world_mut();
@@ -191,8 +195,6 @@ fn a_hugged_hero_dies_and_a_xenomorph_comes_out_of_his_chest() {
     assert!((1.45..=1.6).contains(&time), "{time}");
     let shown = *app.world().get::<Visibility>(hero).unwrap();
     assert_eq!(shown, Visibility::Hidden, "nothing is left of him");
-    assert_eq!(count::<OnFace>(&mut app), 0);
-    assert_eq!(count::<MookCorpse>(&mut app), 1, "the hugger dies too");
 
     wait_until(&mut app, "the next bro", |app| !life(app).dead);
     assert_eq!(lives(&app), 2);

@@ -11,6 +11,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::text::FontSize;
 
+use crate::alien_war::Sides;
 use crate::assets::HudSprites;
 use crate::audio::{Sfx, emit_sfx};
 use crate::blimp::spawn_blimp;
@@ -1169,6 +1170,7 @@ pub fn update_rockets(
     time: Res<Time>,
     clock: BossClock,
     mut io: BossIo,
+    sides: Option<Res<Sides>>,
     player_q: Query<
         (&Transform, Option<&PlayerIntro>, Option<&PlayerLife>),
         (With<Player>, Without<EnemyRocket>),
@@ -1240,13 +1242,19 @@ pub fn update_rockets(
         }
         let tx = ((next.x + TILE * 0.5) / TILE).floor() as i32;
         let ty = ((next.y + TILE * 0.5) / TILE).floor() as i32;
-        let hit_hero = !shot_down && hero_feet.is_some_and(|hf| hf.distance(next) <= 13.0);
+        let reach = Vec2::new(MISSILE_SIZE, MISSILE_SIZE * 0.5);
+        let hits_alien = || {
+            let aliens = sides.as_deref().map_or(&[][..], |sides| &sides.aliens);
+            aliens.iter().any(|alien| alien.is_in_reach(next, reach))
+        };
+        let hits_hero = || hero_feet.is_some_and(|hf| hf.distance(next) <= 13.0);
+        let hits_unit = !shot_down && (hits_hero() || hits_alien());
         let out = next.x < 0.0 || next.y < 0.0 || next.x > world_size.x || next.y > world_size.y;
         let timed_out = rk.life <= 0.0 || shot_down && rk.fuse <= 0.0;
         if rk.is_shell {
             // It comes from far above the level.
             let ground = bombardment::ground_ahead(&io.grid, next, rk.vel, dt);
-            if timed_out || hit_hero || ground.is_some() {
+            if timed_out || hits_unit || ground.is_some() {
                 commands.entity(re).try_despawn();
                 let at = ground.unwrap_or(next);
                 let (booms, enemy_booms) = (&mut io.booms, &mut io.enemy_booms);
@@ -1254,7 +1262,7 @@ pub fn update_rockets(
             }
             continue;
         }
-        if timed_out || out || io.grid.is_solid(tx, ty) || hit_hero {
+        if timed_out || out || io.grid.is_solid(tx, ty) || hits_unit {
             commands.entity(re).try_despawn();
             io.booms.write(Explosion {
                 pos: next,

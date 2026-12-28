@@ -1,23 +1,26 @@
 //! The facehugger (`AlienFaceHugger`, `FacehuggerAI`): it leaps at the face of
-//! the hero, and a xenomorph comes out of his chest
+//! the hero or of a soldier, and a xenomorph comes out of his chest
 //! (`TestVanDammeAnim.BurstChest`).
 
 use bevy::prelude::*;
 
+use crate::alien_war::Sides;
 use crate::audio::{Sfx, emit_sfx};
+use crate::beheading::Victim;
 use crate::climbers::Dangling;
 use crate::dogs::Growing;
 use crate::doodads::{
-    DoodadSprites, MOOK_GRAVITY, MOOK_MAX_FALL, Mook, MookExtra, MookKind, ThrownMook, feet_of,
-    frame_rect, settle, spawn_mook_corpse, spawn_mook_entity, unit_in_reach,
+    DoodadSprites, MOOK_GRAVITY, MOOK_MAX_FALL, Mook, MookCorpse, MookExtra, MookKind, ThrownMook,
+    batter_mook, feet_of, frame_rect, scare, settle, spawn_mook_corpse, spawn_mook_entity,
+    unit_in_reach,
 };
 use crate::flame_worm::enemy_step;
 use crate::gore;
 use crate::hanging::Strung;
 use crate::input::PlayerInput;
 use crate::player::{
-    Action, ActiveBroDef, ActiveSpecialBuffs, Player, PlayerFeedback, PlayerIntro, PlayerLife,
-    SPRITE_OFFSET_Y, Z_PLAYER, bros,
+    Action, ActiveBroDef, ActiveSpecialBuffs, EnemyExplosion, Player, PlayerFeedback, PlayerIntro,
+    PlayerLife, SPRITE_OFFSET_Y, Z_PLAYER, bros,
 };
 use crate::scout::Led;
 use crate::terrain::{TerrainGrid, move_and_collide};
@@ -42,6 +45,13 @@ const TOUCH_GRIP: Vec2 = Vec2::new(6.0, 1.0);
 /// `inseminatedCounter` later.
 const DIES_AT: f32 = 2.0;
 const BURSTS_AT: f32 = DIES_AT + 1.5;
+/// The hugger lets go of the dead (`inseminationCounter`).
+const FALLS_OFF_AT: f32 = 2.33;
+/// `Mook.Inseminate`: how long a soldier runs about.
+const PANIC_TIME: f32 = 5.0;
+/// `TestVanDammeAnim.Damage`: the hugger takes every blow for a soldier. This much
+/// is added to his health to tell whether there was one.
+const SHIELD: i32 = 10_000;
 /// The last frames of the hero (`CalculateInseminationFrame`).
 const CHEST_TIME: f32 = 0.45;
 const CHEST_FRAME: f32 = 0.045;
@@ -57,6 +67,7 @@ pub struct Leap {
     phase: Phase,
     /// How long it stays where it is after the start, if it has nothing to do.
     left: f32,
+    at_hero: bool,
 }
 
 enum Phase {
@@ -68,11 +79,12 @@ enum Phase {
 }
 
 impl Leap {
-    /// `PressSpecial`.
-    pub fn wind_up() -> Self {
+    /// `PressSpecial`. It turns to the hero in the end, not to the others.
+    pub fn wind_up(at_hero: bool) -> Self {
         Self {
             phase: Phase::WindUp(0.0),
             left: 0.0,
+            at_hero,
         }
     }
 
@@ -81,6 +93,7 @@ impl Leap {
         Self {
             phase: Phase::Flight(None),
             left: LAUNCH_PAUSE,
+            at_hero: false,
         }
     }
 }
@@ -90,6 +103,22 @@ impl Leap {
 pub struct OnFace {
     gun: Entity,
 }
+
+/// A facehugger on the face of a soldier, and then on that of his body. It has no
+/// [`Mook`] meanwhile.
+#[derive(Component)]
+pub struct OnSoldier {
+    pub host: Entity,
+    gun: Entity,
+    /// `inseminationCounter`.
+    time: f32,
+    /// The health of the soldier.
+    hp: i32,
+}
+
+/// A body with a xenomorph in it, and `inseminatedCounter`.
+#[derive(Component)]
+pub struct Brood(f32);
 
 /// The hero's side of it.
 #[derive(Default)]
@@ -137,8 +166,46 @@ fn fends_off(id: usize, b: &ActiveSpecialBuffs, hero: &Player, fires: bool, way:
     }
 }
 
-/// `AnimateSpecial` and `RunFiring`: it leaps at the hero and holds on to his
-/// face.
+/// `DisconnectFaceHugger`: it dies.
+fn fall_off(
+    commands: &mut Commands,
+    sprites: Option<&DoodadSprites>,
+    fb: &mut PlayerFeedback,
+    (hugger, gun): (Entity, Entity),
+    at: Vec2,
+    (vel, facing): (Vec2, f32),
+) {
+    commands.entity(hugger).try_despawn();
+    commands.entity(gun).try_despawn();
+    let vel = Vec2::new(vel.x + 30.0 * facing, 120.0);
+    let kind = MookKind::AlienFaceHugger;
+    spawn_mook_corpse(commands, sprites, at, vel, facing, kind, Some(0));
+    emit_sfx(&mut fb.sfx, Sfx::HuggerDeath);
+    let feet = at - Vec2::new(0.0, SPRITE_OFFSET_Y);
+    gore::bleed(&mut fb.vfx, kind, feet, vel);
+}
+
+/// `BurstChest`.
+fn burst_chest(
+    commands: &mut Commands,
+    sprites: Option<&DoodadSprites>,
+    fb: &mut PlayerFeedback,
+    who: Victim,
+    feet: Vec2,
+) {
+    let kind = who.kind;
+    gore::blow_apart(&mut fb.vfx, who, feet);
+    emit_vfx(&mut fb.vfx, VfxEvent::BloodBlast { kind, feet });
+    emit_sfx(&mut fb.sfx, Sfx::ChestBurst);
+    if let Some(sprites) = sprites {
+        let kind = MookKind::AlienXenomorph;
+        let alien = spawn_mook_entity(commands, sprites, feet, kind, false, false);
+        commands.entity(alien).insert(Growing::up());
+    }
+}
+
+/// `AnimateSpecial` and `RunFiring`: it leaps at the hero and at the soldiers, and
+/// holds on to a face.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn leap_face_huggers(
     mut commands: Commands,
@@ -146,6 +213,8 @@ pub fn leap_face_huggers(
     grid: Res<TerrainGrid>,
     active: Option<Res<ActiveBroDef>>,
     input: Option<Res<PlayerInput>>,
+    sides: Option<Res<Sides>>,
+    hosts: Query<&OnSoldier>,
     mut fb: PlayerFeedback,
     heroes: Query<(
         &Player,
@@ -186,6 +255,8 @@ pub fn leap_face_huggers(
     let safe = |b: &ActiveSpecialBuffs| {
         b.is_invulnerable() || b.tank_bro.piloting.is_some() || b.hug.hugger.is_some()
     };
+    let soldiers = sides.as_deref().map_or(&[][..], |sides| &sides.soldiers);
+    let mut taken: Vec<_> = hosts.iter().map(|hug| hug.host).collect();
     for (entity, mut mook, ex, led, mut tf, mut sprite, leap) in &mut huggers {
         if ex.kind != MookKind::AlienFaceHugger || !mook.alive {
             continue;
@@ -204,12 +275,13 @@ pub fn leap_face_huggers(
                 commands.entity(entity).remove::<Leap>();
                 continue;
             }
+            let turns = leap.at_hero;
             let (col, row) = match &mut leap.phase {
                 Phase::WindUp(age) => {
                     settle(&grid, &mut mook, &mut tf, SPRITE_OFFSET_Y, dt);
                     *age += dt;
                     let frame = ((*age / WIND_UP_FRAME) as usize).min(4);
-                    if let Some(prey) = prey.filter(|_| frame == 4) {
+                    if let Some(prey) = prey.filter(|_| turns && frame == 4) {
                         mook.facing = if prey.x < feet.x { -1.0 } else { 1.0 };
                     }
                     if *age >= WIND_UP_TIME {
@@ -252,28 +324,41 @@ pub fn leap_face_huggers(
             sprite.flip_x = mook.facing < 0.0;
         }
 
-        let (Some(grip), Some((player, hero_tf, _, life)), Some(buffs)) =
-            (grip, hero, fb.buffs.as_deref_mut())
-        else {
+        let Some(grip) = grip else {
             continue;
         };
         let size = MookKind::Regular.unit_size();
         let mouth = feet + Vec2::new(0.0, 4.0);
-        if safe(buffs)
-            || life.is_some_and(|l| l.invuln > 0.0)
-            || fends_off(id, buffs, player, fires, mook.vel.x)
-            || !unit_in_reach(mouth, grip, feet_of(hero_tf, SPRITE_OFFSET_Y), size)
+        let gun = mook.gun;
+        let mut hugger = commands.entity(entity);
+        if let (Some((player, hero_tf, _, life)), Some(buffs)) = (hero, fb.buffs.as_deref_mut())
+            && !safe(buffs)
+            && !life.is_some_and(|l| l.invuln > 0.0)
+            && !fends_off(id, buffs, player, fires, mook.vel.x)
+            && unit_in_reach(mouth, grip, feet_of(hero_tf, SPRITE_OFFSET_Y), size)
         {
+            buffs.sprint = default();
+            buffs.hug = Hug {
+                hugger: Some(entity),
+                ..default()
+            };
+            hugger.insert(OnFace { gun });
+        } else if let Some(soldier) = soldiers
+            .iter()
+            .find(|soldier| soldier.is_in_reach(mouth, grip) && !taken.contains(&soldier.who))
+        {
+            let host = soldier.who;
+            taken.push(host);
+            hugger.insert(OnSoldier {
+                host,
+                gun,
+                time: 0.0,
+                hp: 0,
+            });
+        } else {
             continue;
         }
-        buffs.sprint = default();
-        buffs.hug = Hug {
-            hugger: Some(entity),
-            ..default()
-        };
-        let mut hugger = commands.entity(entity);
         hugger.remove::<(Mook, Leap)>();
-        hugger.insert(OnFace { gun: mook.gun });
         emit_sfx(&mut fb.sfx, Sfx::HuggerGrab);
         emit_sfx(&mut fb.sfx, Sfx::MuffledScream);
     }
@@ -322,7 +407,8 @@ pub fn hug_heroes(
         life.hit_applied = false;
     }
     let bursts = hug.time > BURSTS_AT;
-    if std::mem::take(&mut hug.lets_go) || bursts {
+    let falls_off = life.dead && hug.time > FALLS_OFF_AT;
+    if std::mem::take(&mut hug.lets_go) || falls_off || bursts {
         hug.hugger = None;
     }
     let is_doomed = hug.time > DIES_AT;
@@ -333,22 +419,9 @@ pub fn hug_heroes(
 
     for (entity, face, mut tf, mut sprite) in &mut huggers {
         if hugger != Some(entity) {
-            let pos = tf.translation.truncate();
-            commands.entity(entity).try_despawn();
-            commands.entity(face.gun).try_despawn();
-            let vel = Vec2::new(player.vel.x + 30.0 * player.facing, 120.0);
-            let kind = MookKind::AlienFaceHugger;
-            spawn_mook_corpse(
-                &mut commands,
-                sprites,
-                pos,
-                vel,
-                player.facing,
-                kind,
-                Some(0),
-            );
-            emit_sfx(&mut fb.sfx, Sfx::HuggerDeath);
-            gore::bleed(&mut fb.vfx, kind, feet_of(&tf, SPRITE_OFFSET_Y), vel);
+            let units = (entity, face.gun);
+            let (at, way) = (tf.translation.truncate(), (player.vel, player.facing));
+            fall_off(&mut commands, sprites, &mut fb, units, at, way);
             continue;
         }
         let stoop = if matches!(player.action, Action::DuckIdle | Action::DuckRun) {
@@ -383,13 +456,120 @@ pub fn hug_heroes(
     }
     *shown = Visibility::Hidden;
     let feet = feet_of(hero_tf, SPRITE_OFFSET_Y);
-    let kind = MookKind::Regular;
-    gore::blow_apart(&mut fb.vfx, kind, feet);
-    emit_vfx(&mut fb.vfx, VfxEvent::BloodBlast { kind, feet });
-    emit_sfx(&mut fb.sfx, Sfx::ChestBurst);
-    if let Some(sprites) = sprites {
-        let kind = MookKind::AlienXenomorph;
-        let alien = spawn_mook_entity(&mut commands, sprites, feet, kind, false, false);
-        commands.entity(alien).insert(Growing::up());
+    burst_chest(
+        &mut commands,
+        sprites,
+        &mut fb,
+        MookKind::Regular.into(),
+        feet,
+    );
+}
+
+/// `Mook.Inseminate` and `TestVanDammeAnim.Update` of a soldier: he runs about with
+/// the hugger on his face, dies, and bursts.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub fn hug_soldiers(
+    mut commands: Commands,
+    time: Res<Time>,
+    sprites: Option<Res<DoodadSprites>>,
+    mut fb: PlayerFeedback,
+    mut enemy_booms: Option<ResMut<Messages<EnemyExplosion>>>,
+    mut huggers: Query<(Entity, &mut OnSoldier, &mut Transform, &mut Sprite)>,
+    mut soldiers: Query<(&mut Mook, &mut MookExtra, &Transform), Without<OnSoldier>>,
+    mut bodies: Query<
+        (
+            Entity,
+            &MookCorpse,
+            &Transform,
+            &mut Sprite,
+            Option<&mut Brood>,
+        ),
+        Without<OnSoldier>,
+    >,
+) {
+    let Some(dt) = enemy_step(&fb, &time) else {
+        return;
+    };
+    let sprites = sprites.as_deref();
+    for (entity, mut hug, mut tf, mut sprite) in &mut huggers {
+        let is_new = hug.time == 0.0;
+        hug.time += dt;
+        let units = (entity, hug.gun);
+        let frame = (hug.time / HUG_FRAME) as usize;
+        let (host, facing, col) = if let Ok((mut mook, mut ex, host)) = soldiers.get_mut(hug.host)
+            && mook.alive
+        {
+            let facing = mook.facing;
+            if is_new {
+                hug.hp = ex.hp;
+                ex.hp += SHIELD;
+                ex.guard = None;
+                let unit = (&mut *mook, &mut *ex, host);
+                scare(unit, facing, PANIC_TIME, &mut fb.sfx, &mut fb.vfx);
+            }
+            let is_struck = ex.hp < hug.hp + SHIELD;
+            if is_struck || hug.time > DIES_AT {
+                ex.hp = hug.hp;
+            }
+            if is_struck {
+                let (at, way) = (host.translation.truncate(), (mook.vel, facing));
+                fall_off(&mut commands, sprites, &mut fb, units, at, way);
+                continue;
+            }
+            if hug.time > DIES_AT {
+                let force = gore::thrown_by(mook.vel * 2.0);
+                let body = batter_mook(
+                    &mut commands,
+                    &mut fb,
+                    &mut enemy_booms,
+                    sprites,
+                    (hug.host, &mut mook, &mut ex, host),
+                    hug.hp,
+                    force,
+                );
+                if let Some(body) = body {
+                    hug.host = body;
+                    commands.entity(body).insert(Brood(BURSTS_AT - DIES_AT));
+                }
+            }
+            (*host, facing, 14 + frame.min(12))
+        } else if let Ok((_, _, host, body, _)) = bodies.get(hug.host)
+            && hug.time < FALLS_OFF_AT
+        {
+            let facing = if body.flip_x { -1.0 } else { 1.0 };
+            (*host, facing, 28)
+        } else {
+            let facing = if sprite.flip_x { -1.0 } else { 1.0 };
+            let at = tf.translation.truncate() + Vec2::new(6.0 * facing, 0.0);
+            let way = (Vec2::ZERO, facing);
+            fall_off(&mut commands, sprites, &mut fb, units, at, way);
+            continue;
+        };
+        tf.translation = host.translation + Vec3::Z * 0.15;
+        sprite.rect = Some(frame_rect(col, 1, CELL));
+        sprite.flip_x = facing < 0.0;
+    }
+
+    for (entity, body, tf, mut sprite, brood) in &mut bodies {
+        let Some(mut brood) = brood else {
+            continue;
+        };
+        brood.0 -= dt;
+        if brood.0 <= 0.0 {
+            commands.entity(entity).try_despawn();
+            let (kind, headless) = (body.kind, body.headless);
+            let who = Victim {
+                headless,
+                ..kind.into()
+            };
+            burst_chest(&mut commands, sprites, &mut fb, who, body.feet(tf));
+        } else if brood.0 < CHEST_TIME {
+            // `AnimateInseminationFrames`, also of `MookTrooper`.
+            let frame = ((CHEST_TIME - brood.0) / CHEST_FRAME) as usize;
+            let first = if body.kind.is_trooper() { 12 } else { 11 };
+            let width = body.kind.frame_dims().0;
+            let corner = Vec2::new((first + frame.min(7)) as f32 * width, 7.0 * CELL);
+            sprite.rect = Some(Rect::from_corners(corner, corner + Vec2::new(width, CELL)));
+        }
     }
 }

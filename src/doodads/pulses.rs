@@ -87,9 +87,37 @@ pub(crate) fn disarm_shield(
     );
 }
 
+/// `Mook.Panic`. An enemy that already panics runs on in the same direction,
+/// only the time can grow.
+pub(crate) fn scare(
+    (mook, ex, tf): (&mut Mook, &mut MookExtra, &Transform),
+    side: f32,
+    time: f32,
+    sfx: &mut Option<ResMut<Messages<Sfx>>>,
+    vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
+) {
+    if !mook.alive
+        // The port has one timer for freezing, blinding, and stunning.
+        // Only the first two block the panic, and they last long.
+        || mook.stun > time
+        || ex.kind == MookKind::AlienBrute
+    {
+        return;
+    }
+    if ex.panic <= 0.0 {
+        ex.panic_dir = side;
+        if ex.has_shield {
+            disarm_shield(mook, ex, tf.translation.truncate(), sfx, vfx);
+        }
+        if ex.burning <= 0.0 {
+            emit_sfx(sfx, ex.kind.voice(Sfx::MookPanic));
+        }
+    }
+    ex.panic = ex.panic.max(time);
+}
+
 /// Frightens the enemies in reach of every [`crate::player::PanicPulse`]
-/// (`Map.PanicUnits` and `Mook.Panic`). An enemy that already panics runs on in
-/// the same direction, only the time can grow.
+/// (`Map.PanicUnits`).
 pub fn apply_panic_pulses(
     mut events: MessageReader<crate::player::PanicPulse>,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
@@ -105,30 +133,16 @@ pub fn apply_panic_pulses(
         };
         for (mut mook, mut ex, tf) in &mut mooks {
             let feet = feet_of(tf, ex.kind.frame_dims().2);
-            if !mook.alive
-                // The port has one timer for freezing, blinding, and stunning.
-                // Only the first two block the panic, and they last long.
-                || mook.stun > ev.time
-                || ex.kind == MookKind::AlienBrute
-                || !reaches(feet, ex.kind.unit_size())
-            {
+            if !reaches(feet, ex.kind.unit_size()) {
                 continue;
             }
-            if ex.panic <= 0.0 {
-                ex.panic_dir = match ev.flee {
-                    crate::player::Flee::Away => away(feet),
-                    crate::player::Flee::Side(side) => side,
-                    crate::player::Flee::Onward => mook.facing,
-                };
-                if ex.has_shield {
-                    let center = tf.translation.truncate();
-                    disarm_shield(&mut mook, &mut ex, center, &mut sfx, &mut vfx);
-                }
-                if ex.burning <= 0.0 {
-                    emit_sfx(&mut sfx, ex.kind.voice(Sfx::MookPanic));
-                }
-            }
-            ex.panic = ex.panic.max(ev.time);
+            let side = match ev.flee {
+                crate::player::Flee::Away => away(feet),
+                crate::player::Flee::Side(side) => side,
+                crate::player::Flee::Onward => mook.facing,
+            };
+            let unit = (&mut *mook, &mut *ex, tf);
+            scare(unit, side, ev.time, &mut sfx, &mut vfx);
         }
         for (evil, mut ai, tf) in &mut satans {
             let feet = feet_of(tf, SPRITE_OFFSET_Y);
