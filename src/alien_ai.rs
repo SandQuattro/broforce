@@ -56,6 +56,10 @@ const BITE_TIME: f32 = 0.5;
 const RUNS_PAST: i32 = 3;
 const RUN_TIME: f32 = 1.0;
 const RUN_REST: f32 = 0.1;
+/// `CreateAlienSpawnAttack`: how long it follows its way at most, and how long
+/// `ForceClimbing` holds the key.
+const COMING_TIME: f32 = 5.0;
+const FORCED_CLIMB: f32 = 0.4;
 /// `AlienClimber.halfWidth`.
 const HALF_WIDTH: f32 = 8.0;
 /// `Damage` while it hangs: `stunTime`, and the wait that follows.
@@ -126,6 +130,9 @@ enum Mind {
     Rests(f32),
     /// `dropDownHoldFire`: off the ceiling, on the prey.
     Drops,
+    /// `EnemyActionType.FollowPath` of one that does not know of the hero yet, with
+    /// the time left.
+    Comes(Errand, f32),
 }
 
 /// The mind of an alien that climbs.
@@ -234,8 +241,24 @@ impl Climber {
         }
     }
 
+    /// `FullyAlert` of a new one: it comes from here and knows of the hero.
+    pub fn roused(kind: MookKind, at: Vec2) -> Self {
+        let mut climber = Self::new(kind, at, false);
+        climber.alert(climber.prey);
+        climber
+    }
+
+    /// A new one that goes to a cell.
+    pub fn sent(kind: MookKind, feet: Vec2, goal: Cell) -> Self {
+        let mut climber = Self::new(kind, feet, false);
+        if let Some(nature) = Nature::of(kind) {
+            climber.mind = Mind::Comes(Errand::to(goal, nature.skills), COMING_TIME);
+        }
+        climber
+    }
+
     fn is_calm(&self) -> bool {
-        matches!(self.mind, Mind::Calm)
+        matches!(self.mind, Mind::Calm | Mind::Comes(..))
     }
 
     /// `FullyAlert`.
@@ -347,9 +370,12 @@ impl Climber {
             emit_sfx(&mut fb.sfx, me.kind.voice(Sfx::HuggerDrop));
             return keys;
         }
-        if self.is_calm()
-            && let Some(prey) = me.notices()
-        {
+        let looks_out = match self.mind {
+            Mind::Calm => true,
+            Mind::Comes(..) => me.place.grounded,
+            _ => false,
+        };
+        if looks_out && let Some(prey) = me.notices() {
             self.alert(prey);
         }
         if !matches!(self.mind, Mind::Calm | Mind::Drops)
@@ -371,6 +397,16 @@ impl Climber {
                 keys.turn(idle.step(dt, now, me.grid, me.kind, me.feet, facing));
             }
             Mind::Calm => {}
+            Mind::Comes(errand, left) => {
+                *left -= dt;
+                let way = errand.keys(me.grid, &me.place, dt);
+                if let Some(way) = way.filter(|_| *left > 0.0) {
+                    (keys, follows) = (way, true);
+                    keys.climb |= *left > COMING_TIME - FORCED_CLIMB;
+                } else {
+                    self.mind = Mind::Calm;
+                }
+            }
             Mind::Greets(age) => {
                 let has_greeted = *age >= GREETS_AT;
                 *age += dt;
@@ -519,7 +555,8 @@ pub fn run_climbers(
             climber.mind = Mind::Calm;
         }
         let is_upset = is_held || mook.stun > 0.0 || is_distracted(&ex);
-        let rolls = kind == MookKind::AlienMelter && mook.grounded;
+        let comes = matches!(climber.mind, Mind::Comes(..));
+        let rolls = kind == MookKind::AlienMelter && mook.grounded && (ex.suicide_armed || !comes);
         // `Launch` out of an egg.
         let is_launched = leaps && climber.is_calm();
         let mut keys = Keys::default();
@@ -571,7 +608,7 @@ pub fn run_climbers(
             let (calm, alerted, _) = kind.run_speeds();
             led.gait.speed = if is_calm { calm } else { alerted };
         }
-        if !is_calm {
+        if !matches!(climber.mind, Mind::Calm) {
             idle.forget();
             led.keys = (!is_upset).then_some(Keys {
                 up: false,

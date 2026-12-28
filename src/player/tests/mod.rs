@@ -8,6 +8,7 @@ mod alarms;
 mod alien_cages;
 mod alien_earth;
 mod alien_flesh;
+mod ambush;
 mod ammo_boxes;
 mod anderbro_dash;
 mod barbed_wire;

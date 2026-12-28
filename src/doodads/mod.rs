@@ -76,6 +76,7 @@ pub(crate) use thrown_mooks::back_flying_cell;
 pub use thrown_mooks::{ThrownMook, update_thrown_mooks};
 
 use crate::acid::AcidSprites;
+use crate::ambush::{NEST, dig_nest};
 use crate::assets::{L1TerrainSprites, read_rgba_file, rgba_to_image};
 use crate::beehive::{hang_beehive, is_beehive};
 use crate::beheading::{HeadlessSprites, Victim};
@@ -511,6 +512,7 @@ pub fn spawn_doodads(
                     cling(commands, grid, alien, pos - Vec2::new(0.0, TILE * 0.5));
                 }
             }
+            NEST => dig_nest(commands, d, pos),
             // `HellEnemy`; the worms (7) wait unseen for the call of Satan.
             74 => {
                 // `Mook.Start` looks 32 px down; those who start higher fall.

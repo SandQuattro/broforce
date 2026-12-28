@@ -23,12 +23,12 @@ const XENOMORPH: MookKind = MookKind::AlienXenomorph;
 const MELTER: MookKind = MookKind::AlienMelter;
 
 /// The feet on the floor of a cell.
-fn at(col: i32, row: i32) -> Vec2 {
+pub(super) fn at(col: i32, row: i32) -> Vec2 {
     Vec2::new(col as f32 * TILE, row as f32 * TILE - 8.0)
 }
 
 /// The hero in a cave.
-fn cave(rows: &[&str], hero: Vec2) -> App {
+pub(super) fn cave(rows: &[&str], hero: Vec2) -> App {
     let mut app = hall(0, None);
     count_lives(&mut app);
     let grid = map(rows);
@@ -48,7 +48,7 @@ fn cave(rows: &[&str], hero: Vec2) -> App {
 }
 
 /// A long hall that is `height` cells high.
-fn long_hall(height: usize, hero: Vec2) -> App {
+pub(super) fn long_hall(height: usize, hero: Vec2) -> App {
     let (rock, air) = ("#".repeat(40), format!("#{}#", ".".repeat(38)));
     let mut rows = vec![rock.as_str()];
     rows.extend(vec![air.as_str(); height]);
@@ -56,7 +56,7 @@ fn long_hall(height: usize, hero: Vec2) -> App {
     cave(&rows, hero)
 }
 
-fn alien(app: &mut App, kind: MookKind, feet: Vec2, alerted: bool) -> Entity {
+pub(super) fn alien(app: &mut App, kind: MookKind, feet: Vec2, alerted: bool) -> Entity {
     let world = app.world_mut();
     let sprites = DoodadSprites::default();
     let commands = &mut world.commands();
@@ -77,22 +77,22 @@ fn hanging(app: &mut App, kind: MookKind, feet: Vec2) -> Entity {
     alien
 }
 
-fn feet(app: &App, alien: Entity) -> Vec2 {
+pub(super) fn feet(app: &App, alien: Entity) -> Vec2 {
     let world = app.world();
     let kind = world.get::<MookExtra>(alien).unwrap().kind;
     feet_of(world.get::<Transform>(alien).unwrap(), kind.frame_dims().2)
 }
 
-fn mook(app: &App, alien: Entity) -> &Mook {
+pub(super) fn mook(app: &App, alien: Entity) -> &Mook {
     app.world().get::<Mook>(alien).unwrap()
 }
 
-fn hold_of(app: &App, alien: Entity) -> Option<Hold> {
+pub(super) fn hold_of(app: &App, alien: Entity) -> Option<Hold> {
     let grip = app.world().get::<Dangling>(alien);
     grip.map(|grip| grip.hold)
 }
 
-fn hunts(app: &App, alien: Entity) -> bool {
+pub(super) fn hunts(app: &App, alien: Entity) -> bool {
     app.world().get::<Led>(alien).unwrap().hurries
 }
 
@@ -119,7 +119,7 @@ fn sounds(app: &App, sfx: Sfx) -> usize {
     new.filter(|&&sound| sound == sfx).count()
 }
 
-fn idle() -> PlayerInput {
+pub(super) fn idle() -> PlayerInput {
     PlayerInput::default()
 }
 
