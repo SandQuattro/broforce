@@ -21,6 +21,7 @@ mod bro_lee_dash;
 mod bros;
 mod ceiling_hang;
 mod checkpoints;
+mod city_props;
 mod corpse_cages;
 mod crates;
 mod cross;

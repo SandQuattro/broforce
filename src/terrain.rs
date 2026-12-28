@@ -2812,11 +2812,12 @@ pub fn spawn_terrain(
         spawn_sprite(commands, sprite, cell, z, seq);
     };
 
+    let windows = crate::decor::windows(&level.doodads);
     // Background walls first (behind every foreground tile).
     for y in 0..grid.height {
         for x in 0..grid.width {
             let back = grid.back_raw(x as i32, y as i32);
-            if back == 0 {
+            if back == 0 || windows.contains(&(x as i32, y as i32)) {
                 continue;
             }
             let cell = Vec2::new(x as f32 * TILE, y as f32 * TILE);
@@ -3602,6 +3603,34 @@ mod tests {
             seen.insert(raw);
         }
         assert!(seen.into_iter().eq([1, 2, 3, PIPE, VAULT, CITY_BRICK, 78]));
+    }
+
+    /// `HideTerrain`: 2x2 cells from the place of the window on.
+    #[test]
+    fn a_window_takes_the_place_of_the_back_wall() {
+        let mut level = level_of("level_city1");
+        level.doodads.retain(|d| d.dtype != 85);
+        let (x, y) = cells(&TerrainGrid::from_level(&level))
+            .find(|&(x, y)| {
+                let wall = |x: usize, y: usize| level.raw_back[y][x] == 9;
+                x > 0 && x + 3 < level.width && (x - 1..x + 3).all(|x| wall(x, y) && wall(x, y + 1))
+            })
+            .unwrap();
+        let walls = |level: &LevelData| {
+            let drawing = Drawing::of(&TerrainGrid::from_level(level), level);
+            [y, y + 1].map(|y| {
+                let row = (x - 1..x + 3).map(|x| !drawing.at((x, y), Z_BACKWALL).is_empty());
+                row.collect::<Vec<_>>()
+            })
+        };
+        assert_eq!(walls(&level), [[true; 4]; 2]);
+        level.doodads.push(crate::level::Doodad {
+            x: x as i32,
+            y: y as i32,
+            dtype: 85,
+            variation: 0,
+        });
+        assert_eq!(walls(&level), [[true, false, false, true]; 2]);
     }
 
     #[test]

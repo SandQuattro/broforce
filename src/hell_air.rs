@@ -6,7 +6,7 @@ use std::f32::consts::PI;
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
-use crate::blood_pool::fill_pit;
+use crate::blood_pool::{Fluid, fill_pit};
 use crate::blows::{Blows, Shell};
 use crate::cross::raise_cross;
 use crate::doodads::{
@@ -159,7 +159,7 @@ pub fn place_decoration(
 ) {
     match (theme, variation) {
         (BiomeTheme::Hell, 1 | 2) => return place_maggot(commands, sprites, pos, variation == 2),
-        (BiomeTheme::Hell, 4) => return fill_pit(commands, sprites, pos),
+        (BiomeTheme::Hell, 4) => return fill_pit(commands, sprites, pos, Fluid::Blood),
         (BiomeTheme::Hell, 6) => return raise_cross(commands, sprites, pos),
         _ => {}
     }

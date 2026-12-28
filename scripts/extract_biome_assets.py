@@ -22,6 +22,7 @@ from PIL import Image, ImageChops
 from UnityPy.helpers.MeshHelper import MeshHandler
 
 import extract_level1_prefabs as el1
+from extract_hanging import find_script, owner, script
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets" / "local" / "biomes"
@@ -32,6 +33,9 @@ THEMEHOLDERS = {
     "forest": -3043908484749651337,
     "hell": -6087027985247222328,
 }
+
+# `Map.PlaceDoodad`: the depth of a doodad.
+PROP_DEPTH = 5.0
 
 BG_FIELDS = [
     ("parallaxClouds", "parallax_clouds"),
@@ -70,6 +74,31 @@ def find_themeholder(pid: int):
         if pid in objs:
             return objs[pid]
     return None
+
+
+def city_props() -> list:
+    """`cityBackgroundProps`: the crowds, houses, and palms behind the streets."""
+    shared, tree = find_script("cityBackgroundProps")
+    roots = (el1.R.resolve(shared, ptr) for ptr in tree["cityBackgroundProps"])
+    return [root if root.type.name == "GameObject" else owner(root) for root in roots]
+
+
+def extract_city_props() -> list[str]:
+    """Their lines of the manifest: the tag ends with the depth."""
+    lines = []
+    for i, root in enumerate(city_props()):
+        [piece] = el1.collect_prefab(root)
+        # Some are drawn smaller than their pictures.
+        rel = f"biomes/city/bg/prop_{i}.rgba"
+        save_brga(OUT.parent / rel, piece["crop"])
+        px, py = el1.prefab_parallax(root)
+        x, y = piece["minx"], piece["miny"]
+        w, h = piece["maxx"] - x, piece["maxy"] - y
+        depth = PROP_DEPTH + script(root, "pixelDimensions")[1]["offset"]["z"]
+        lines.append(
+            f"prop_{depth:.1f} {rel} {x:.1f} {y:.1f} {w:.1f} {h:.1f} {px:.3f} {py:.3f}"
+        )
+    return lines
 
 
 def extract_theme_bg(
@@ -152,6 +181,10 @@ def extract_theme_bg(
     finally:
         el1.material_texture = orig_mat_tex
 
+    if slug == "city":
+        props = extract_city_props()
+        manifest_lines += props
+        count += len(props)
     (bg_dir / "manifest.txt").write_text("\n".join(manifest_lines) + "\n", encoding="utf-8")
     return count
 

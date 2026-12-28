@@ -21,7 +21,13 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import extract_level1_prefabs as el1  # noqa: E402
-from extract_biome_assets import BG_FIELDS, THEMEHOLDERS, find_texture, find_themeholder  # noqa: E402
+from extract_biome_assets import (  # noqa: E402
+    BG_FIELDS,
+    THEMEHOLDERS,
+    city_props,
+    find_texture,
+    find_themeholder,
+)
 from extract_hanging import components, owner, walk  # noqa: E402
 
 R = el1.R
@@ -75,7 +81,7 @@ def swaps(root, weather: str) -> dict[str, Image.Image]:
     return out
 
 
-def composite_with(root, textures: dict[str, Image.Image], skip: tuple[str, ...]):
+def pieces_with(root, textures: dict[str, Image.Image], skip: tuple[str, ...] = ()):
     ordinary = el1.material_texture
 
     def swapped(comp, material):
@@ -84,7 +90,7 @@ def composite_with(root, textures: dict[str, Image.Image], skip: tuple[str, ...]
 
     el1.material_texture = swapped
     try:
-        return el1.composite(el1.collect_prefab(root, skip_names=skip))
+        return el1.collect_prefab(root, skip_names=skip)
     finally:
         el1.material_texture = ordinary
 
@@ -126,11 +132,17 @@ def main() -> None:
                     textures = swaps(root, weather)
                     if not textures:
                         continue
-                    picture, *_ = composite_with(root, textures, skip)
+                    picture, *_ = el1.composite(pieces_with(root, textures, skip))
                     assert picture.size == size_of(usual), (usual, picture.size)
                     name = usual.rsplit("/", 1)[1]
                     el1.save_rgba(f"weather/{theme}/{weather}/{name}", picture)
                     count += 1
+        for i, root in enumerate(city_props() if theme == "city" else []):
+            for weather in weathers:
+                [piece] = pieces_with(root, swaps(root, weather))
+                assert piece["crop"].size == size_of(f"biomes/city/bg/prop_{i}.rgba")
+                el1.save_rgba(f"weather/city/{weather}/prop_{i}.rgba", piece["crop"])
+                count += 1
         print(f"{theme}: {count} pictures")
 
 

@@ -8,7 +8,7 @@ use bevy::prelude::*;
 
 use crate::assets::L1TerrainSprites;
 use crate::assets::terrain_sets::{BloodStrip, EdgeBlood, TerrainSets};
-use crate::blood_pool::Blood;
+use crate::blood_pool::{Blood, Fluid};
 use crate::decor::layer;
 use crate::doodads::{EnemyClock, Mook, MookExtra, MookKind, feet_of};
 use crate::gore::RED;
@@ -188,7 +188,8 @@ pub fn stain_blocks(
     mut rng: Local<u32>,
 ) {
     // `DoodadBloodPool.AttachDownwards`.
-    let pools = pools.iter().map(|blood| {
+    let pools = pools.iter().filter(|pool| pool.fluid == Fluid::Blood);
+    let pools = pools.map(|blood| {
         let below = Side::Bottom.beside(blood.cell());
         (below, Side::Top, MookKind::Regular, true)
     });
