@@ -1,13 +1,16 @@
-//! `DoodadBloodPool`: the pits of Hell that are full of blood.
+//! `DoodadBloodPool`: the pits of Hell that are full of blood, and the sewers of
+//! the City.
 
 use std::collections::{HashMap, HashSet};
 
 use bevy::ecs::message::MessageCursor;
 use bevy::prelude::*;
 
+use crate::assets::decor_prefabs::{FLOTSAM, SEWAGE};
+use crate::decor::picture;
 use crate::doodads::{DoodadSprites, Mook, MookKind, feet_of};
 use crate::flame_worm::enemy_step;
-use crate::hanging::cell_of;
+use crate::hanging::{cell_of, chance};
 use crate::parallax::TILE;
 use crate::player::{Explosion, Player, PlayerFeedback, SPRITE_OFFSET_Y, Z_PLAYER};
 use crate::terrain::TerrainGrid;
@@ -25,9 +28,20 @@ const DEPTH: f32 = 9.0;
 const LEAST: f32 = 0.1;
 const SINKS: f32 = 8.0;
 
+/// `DoodadBloodPool.fluidType`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Fluid {
+    Blood,
+    Sewage {
+        /// Something swims in it.
+        is_littered: bool,
+    },
+}
+
 /// One piece of a pool.
 #[derive(Component)]
 pub struct Blood {
+    pub fluid: Fluid,
     at: Vec2,
     fullness: f32,
     /// `amplitudeTarget`, `amplitude`, and `sinTimer`.
@@ -36,19 +50,68 @@ pub struct Blood {
     phase: f32,
 }
 
-pub fn fill_pit(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2) {
+/// `floatingObjects`: a piece of trash, and its height over the middle of its cell
+/// while the pool is full.
+#[derive(Component)]
+pub struct Flotsam(f32);
+
+pub fn fill_pit(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2, fluid: Fluid) {
+    /// `ChanceToSpawn`.
+    const CHANCE: f32 = 0.9;
+
+    let (sheet, trash) = match fluid {
+        Fluid::Blood => (sprites.blood_pool.clone(), [].as_slice()),
+        Fluid::Sewage { is_littered } => {
+            let trash = if is_littered { FLOTSAM } else { &[] };
+            (sprites.decor(SEWAGE), trash)
+        }
+    };
     for (i, x) in PIECES.into_iter().enumerate() {
         let blood = Blood {
+            fluid,
             at: pos + Vec2::new(x, 0.0),
             fullness: 1.0,
             push: 0.0,
             swing: 0.0,
             phase: 0.0,
         };
-        let mut sprite = Sprite::from_image(sprites.blood_pool.clone());
+        let mut sprite = Sprite::from_image(sheet.clone());
         let mut tf = Transform::from_translation(blood.at.extend(Z_BLOOD + 0.01 * i as f32));
         blood.show(&mut tf, &mut sprite);
-        commands.spawn((blood, sprite, tf));
+        let pool = commands.spawn((blood, sprite, tf)).id();
+        for item in trash {
+            let (rect, at) = picture(&item.cell, false);
+            let seed = pos.x + at.x + pos.y * 0.7;
+            if (at.x - x).abs() > WIDTH * 0.5 || chance(seed) > CHANCE {
+                continue;
+            }
+            let sprite = Sprite {
+                image: sprites.decor(item.sheet),
+                rect: Some(rect),
+                ..default()
+            };
+            let place = Transform::from_xyz(at.x - x, 0.0, -0.1);
+            commands.spawn((Flotsam(at.y), sprite, place, ChildOf(pool)));
+        }
+    }
+}
+
+/// The trash stays on the surface.
+pub fn float_trash(
+    pools: Query<&Sprite, With<Blood>>,
+    mut trash: Query<(&Flotsam, &ChildOf, &mut Transform)>,
+) {
+    for (item, pool, mut tf) in &mut trash {
+        let height = pools
+            .get(pool.parent())
+            .ok()
+            .and_then(|pool| pool.custom_size);
+        if let Some(size) = height {
+            // The middle of the pool rises half as fast as its surface.
+            let y = item.0 + size.y - DEPTH - (size.y - TILE) * 0.5;
+            let place = tf.with_translation(tf.translation.with_y(y));
+            tf.set_if_neq(place);
+        }
     }
 }
 
@@ -149,6 +212,9 @@ pub fn ripple_blood(
         let (col, row) = blood.cell();
         if !grid.is_solid(col, row - 1) {
             commands.entity(entity).try_despawn();
+            if blood.fluid != Fluid::Blood {
+                continue;
+            }
             let splash = VfxEvent::Blood {
                 kind: MookKind::Regular,
                 pos: blood.at,

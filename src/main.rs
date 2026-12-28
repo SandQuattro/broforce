@@ -106,7 +106,7 @@ use beefy_satan::{fight_satan, strike_satan};
 use beehive::{buzz, fly_bees, run_beehives, strike_beehives};
 use beheading::run_headless;
 use blimp::{fly_blimps, lay_blimp_platforms, open_parachutes, strike_blimps};
-use blood_pool::ripple_blood;
+use blood_pool::{float_trash, ripple_blood};
 use bone_worm::{bar_the_way, draw_bone_worms, raise_bone_worms, strike_bone_worms};
 use boomer::{burst_boomers, fly_vomit, vomit_at_hero, wobble_boomers};
 use boss_cutscene::{
@@ -414,6 +414,7 @@ fn main() {
                             update_crosses,
                             fly_gulls,
                             ripple_blood,
+                            float_trash,
                         )
                             .chain(),
                         hit_missiles,

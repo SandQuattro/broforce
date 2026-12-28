@@ -11,6 +11,8 @@ use crate::level::{BiomeTheme, LevelData};
 use crate::weather::{SKY_SECONDS, Sky, Weather};
 
 pub const TILE: f32 = 16.0;
+/// `DoodadType.CityBackgroundProp`.
+const CITY_PROP: u16 = 91;
 /// `CameraController.DefaultHalfWidth`: horizontal half extent in world units.
 pub const VIEW_HALF_WIDTH: f32 = 227.0;
 
@@ -28,6 +30,23 @@ pub const Z_PARALLAX1: f32 = -290.0;
 pub const Z_FOLIAGE_BG: f32 = -275.0;
 pub const Z_TREES_BG: f32 = -265.0;
 pub const Z_BUSHES_BG: f32 = -255.0;
+
+/// The place of a depth of the original between the layers above.
+fn backdrop_z(depth: f32) -> f32 {
+    const LAYERS: [(f32, f32); 7] = [
+        (46.0, Z_BUSHES_BG),
+        (48.0, Z_TREES_BG),
+        (51.0, Z_FOLIAGE_BG),
+        (55.5, Z_PARALLAX1),
+        (60.0, Z_PARALLAX2),
+        (75.5, Z_CLOUDS),
+        (79.5, Z_PARALLAX3),
+    ];
+    let next = LAYERS.partition_point(|&(layer, _)| layer <= depth);
+    let next = next.clamp(1, LAYERS.len() - 1);
+    let ((near, z), (far, last)) = (LAYERS[next - 1], LAYERS[next]);
+    z.lerp(last, (depth - near) / (far - near))
+}
 
 /// Bevy sorts 2D sprites by z only with an unstable sort; a per-sprite z
 /// offset keeps overlapping parallax pieces in deterministic spawn order.
@@ -213,6 +232,13 @@ pub fn spawn_background(
             19 => (&bg.trees_background, z_trees),
             20 => (&bg.tree_bushes_background, Z_BUSHES_BG),
             41 => (&bg.foliage_background, Z_FOLIAGE_BG),
+            CITY_PROP if !bg.city_props.is_empty() => {
+                let (depth, piece) = &bg.city_props[d.variant_index(bg.city_props.len())];
+                let base = Vec2::new(d.x as f32, d.y as f32) * TILE;
+                let z = backdrop_z(depth + base.y / 5120.0);
+                spawn_piece(commands, piece, base, z, camera, true, &mut seq);
+                continue;
+            }
             _ => continue,
         };
         if list.is_empty() {
@@ -388,6 +414,49 @@ mod tests {
         step(&mut app);
         assert_eq!(app.world().get::<Sprite>(tree).unwrap().image, night);
         assert_eq!(above(&mut app), None);
+    }
+
+    /// `cityBackgroundProps` between the layers of the backdrop.
+    #[test]
+    fn houses_and_crowds_stand_behind_the_city() {
+        let level = crate::level::load_mission_level(&crate::assets::local_assets_dir(), 12);
+        let mut images = Assets::<Image>::default();
+        let root = crate::assets::local_assets_dir();
+        let bg = L1Background::load_for_level(&root, &level, &mut images);
+        let mut world = World::new();
+        spawn_background(&mut world.commands(), &bg, &level, Vec2::ZERO);
+        world.flush();
+        let mut layers = world.query::<(&ParallaxLayer, &Sprite)>();
+        let mut places = |image: &Handle<Image>| {
+            let found = layers
+                .iter(&world)
+                .filter(|(_, sprite)| sprite.image == *image);
+            let found: Vec<_> = found.map(|(layer, _)| (layer.base, layer.z)).collect();
+            found
+        };
+        let mut total = 0;
+        for (i, (depth, piece)) in bg.city_props.iter().enumerate() {
+            let placed = |d: &&crate::level::Doodad| d.dtype == 91 && d.variation == i as i32;
+            let wanted: Vec<_> = level.doodads.iter().filter(placed).collect();
+            let found = places(&piece.image);
+            assert_eq!(found.len(), wanted.len(), "prop {i}");
+            total += found.len();
+            for (d, (base, z)) in wanted.iter().zip(found) {
+                assert_eq!(base, Vec2::new(d.x as f32, d.y as f32) * TILE);
+                assert!((z - backdrop_z(*depth)).abs() < 0.5, "{z} {depth}");
+            }
+        }
+        assert_eq!((bg.city_props.len(), total), (29, 64));
+    }
+
+    #[test]
+    fn the_depth_of_a_backdrop_keeps_the_order_of_the_original() {
+        assert_eq!(backdrop_z(46.0), Z_BUSHES_BG);
+        assert_eq!(backdrop_z(60.0), Z_PARALLAX2);
+        // The crowds are between the bushes and the trees.
+        assert_eq!(backdrop_z(47.0), -260.0);
+        let depths = [47.0, 47.2, 52.8, 54.5, 57.4, 61.0, 62.0].map(backdrop_z);
+        assert!(depths.is_sorted_by(|a, b| a > b), "{depths:?}");
     }
 
     #[test]

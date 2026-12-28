@@ -73,9 +73,10 @@ use crate::acid::AcidSprites;
 use crate::assets::{L1TerrainSprites, read_rgba_file, rgba_to_image};
 use crate::beehive::{hang_beehive, is_beehive};
 use crate::beheading::{HeadlessSprites, Victim};
+use crate::blood_pool::{Fluid, fill_pit};
 use crate::bone_worm::bury_bone_worm;
 use crate::cutscene::CutsceneState;
-use crate::decor::{TOWER, perch_gulls, raise_towers, sheets, spawn_decor};
+use crate::decor::{GRASS, TOWER, perch_gulls, raise_towers, sheets, spawn_decor};
 use crate::eggs;
 use crate::extraction::ExtractionState;
 use crate::face_hugger::cling;
@@ -527,6 +528,10 @@ pub fn spawn_doodads(
                 place_villager(commands, sprites, d, feet);
             }
             57 if place_captive(commands, sprites, d, pos) => {}
+            GRASS if grid.is_city && d.variation >= 2 => {
+                let is_littered = d.variation == 3;
+                fill_pit(commands, sprites, pos, Fluid::Sewage { is_littered });
+            }
             80 => {
                 let theme = level.biome_theme();
                 place_decoration(commands, sprites, grid, theme, d.variation, pos);

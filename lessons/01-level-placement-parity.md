@@ -188,6 +188,17 @@ always arise not in the map data itself, but at the seam:
     neighbours at the start. Afterwards only `ShowTopEdge` and its three sisters
     run, when a neighbour goes. Whoever draws a block anew after a change has to
     ask the map of the start for everything but the edges.
+27. **The name of a texture is not its identity.**
+    The jungle and the desert both have a texture `long_grass`, and an extractor
+    that writes one file for each name gave the City the green grass of the
+    jungle. Key the sheets on the file of the assets and the path id that the
+    material points to, and give the second texture of a name a file of its own.
+28. **`DoodadType` is an index in a list of the theme.**
+    `Map.PlaceDoodad` takes the same type and variation from the `ThemeHolder` of
+    the level or from `sharedObjectsReference`, sometimes with an offset (the
+    refugees count from 3), and some prefabs of a list of pictures are something
+    else (`DoodadBloodPool` among the grass). Check for every level that uses the
+    theme that each variation it asks for is there.
 
 ## Checklist Before Adding or Editing Any Level Object
 

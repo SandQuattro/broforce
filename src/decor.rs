@@ -1,15 +1,17 @@
 //! The breakable decorations of a level (`Doodad`, `DoodadScaffolding`): bushes,
 //! pots, skulls, fences, and scaffolds.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::f32::consts::FRAC_PI_2;
 
 use bevy::prelude::*;
 
 use crate::alarms::{ALARM, ON_TOWER, equip_tower};
 use crate::assets::decor_prefabs::{
-    ALARM_TOWER, BUSHES, Bits, Body, DecorDef, DecorPiece, EVIL, FENCES, Flip, INDOOR, MOOK_DOORS,
-    OUTDOOR, POLES, SCAFFOLDS, SCAFFOLDS_BEHIND, Scaffold, TOWER_LEDGES, TOWERS, TREE_GULLS,
+    ALARM_TOWER, BUSHES, Bits, Body, CITY_FENCES, CITY_GRASS, CITY_INDOOR, CITY_OUTDOOR,
+    CITY_WINDOWS, DecorDef, DecorPiece, EVIL, FENCES, FLOTSAM, Flip, INDOOR, MOOK_DOORS, OUTDOOR,
+    POLES, REFUGEE_PROPS, SCAFFOLDS, SCAFFOLDS_BEHIND, SEWAGE, Scaffold, Strip, TOWER_LEDGES,
+    TOWERS, TREE_GULLS, VAULT_WINDOWS, VENTS,
 };
 use crate::assets::hanging_prefabs::Piece;
 use crate::audio::{Sfx, emit_sfx};
@@ -21,14 +23,14 @@ use crate::doodads::{
 };
 use crate::drill_carrier::ground_below;
 use crate::flame_worm::enemy_step;
-use crate::hanging::is_frozen;
+use crate::hanging::{chance, is_frozen};
 use crate::level::{BiomeTheme, Doodad};
 use crate::parallax::TILE;
 use crate::player::bros::damage_single_cell;
 use crate::player::{Bullet, EnemyExplosion, Player, PlayerFeedback, SPRITE_OFFSET_Y, Z_PLAYER};
 use crate::roofs::POLE;
 use crate::terrain::{
-    OneWayPlatform, OneWayPlatforms, TerrainGrid, Z_FOREGROUND_DOODADS, is_loose,
+    OneWayPlatform, OneWayPlatforms, TerrainGrid, Z_BACKWALL, Z_FOREGROUND_DOODADS, is_loose,
 };
 use crate::vfx::{VfxEvent, emit_vfx};
 
@@ -48,6 +50,13 @@ const RANDOM_BEHIND: usize = 3;
 const TREE: u16 = 14;
 /// `DoodadType.HorizontalCheckPoint`.
 pub const TOWER: u16 = 33;
+/// `DoodadType.TreeBushesForeground`: the grass of the City, and its pools.
+pub const GRASS: u16 = 53;
+/// Their first variations are no pictures.
+const REFUGEES: u16 = 92;
+const FIRST_REFUGEE: i32 = 3;
+/// `Map.PlaceBlock`: the depth of the back wall.
+const BACK_WALL: f32 = 17.0;
 /// Of the seagulls in the trees.
 const GULL_DEPTH: f32 = 42.5;
 /// A block that falls apart whatever its health is.
@@ -108,17 +117,25 @@ pub struct Crumbling {
 }
 
 /// The prefabs of `DoodadType`, and how many of them stand for a random one.
-fn prefabs(dtype: u16, is_city: bool) -> Option<(&'static [DecorDef], usize)> {
+pub fn prefabs(dtype: u16, is_city: bool) -> Option<(&'static [DecorDef], usize)> {
     let list = match dtype {
+        11 if is_city => CITY_OUTDOOR,
         11 => OUTDOOR,
+        12 if is_city => CITY_INDOOR,
         12 => INDOOR,
         13 => BUSHES,
+        22 if is_city => CITY_FENCES,
         22 => FENCES,
         POLE if is_city => &POLES[1..],
         POLE => &POLES[..1],
         27 => SCAFFOLDS,
         28 => return Some((SCAFFOLDS_BEHIND, RANDOM_BEHIND)),
         40 => EVIL,
+        GRASS if is_city => CITY_GRASS,
+        76 => VAULT_WINDOWS,
+        77 => VENTS,
+        85 => CITY_WINDOWS,
+        REFUGEES => REFUGEE_PROPS,
         _ => return None,
     };
     Some((list, list.len()))
@@ -135,18 +152,35 @@ pub fn sheets() -> BTreeSet<&'static str> {
         SCAFFOLDS_BEHIND,
         POLES,
         EVIL,
+        CITY_OUTDOOR,
+        CITY_INDOOR,
+        CITY_FENCES,
+        CITY_GRASS,
+        VAULT_WINDOWS,
+        VENTS,
+        CITY_WINDOWS,
+        REFUGEE_PROPS,
     ];
     let all = lists.into_iter().chain(TOWERS).flatten().flat_map(|def| {
         let tough = def.toughness.iter();
         let worn = tough.flat_map(|tough| tough.damaged.into_iter().chain(tough.skeleton));
         let pieces = def.pieces.iter().map(|piece| piece.sheet);
-        [def.sheet].into_iter().chain(worn).chain(pieces)
+        let layers = def.layers.iter().map(|layer| layer.sheet);
+        [def.sheet]
+            .into_iter()
+            .chain(worn)
+            .chain(pieces)
+            .chain(layers)
     });
     let doors = MOOK_DOORS.iter().flat_map(|def| {
         let parts = [&def.front, &def.behind].into_iter().chain(&def.leaf);
         parts.map(|part| part.sheet).chain(def.ruins)
     });
-    all.chain(doors).chain([ALARM_TOWER.sheet]).collect()
+    let trash = FLOTSAM.iter().map(|item| item.sheet);
+    all.chain(doors)
+        .chain(trash)
+        .chain([ALARM_TOWER.sheet, SEWAGE])
+        .collect()
 }
 
 fn prefab(d: &Doodad, is_city: bool) -> Option<&'static DecorDef> {
@@ -154,7 +188,13 @@ fn prefab(d: &Doodad, is_city: bool) -> Option<&'static DecorDef> {
         return (d.variation == ON_TOWER).then_some(&ALARM_TOWER);
     }
     let (list, random) = prefabs(d.dtype, is_city)?;
-    let fixed = usize::try_from(d.variation).ok();
+    let first = match d.dtype {
+        // `DoodadBloodPool`.
+        GRASS if d.variation >= list.len() as i32 => return None,
+        REFUGEES => FIRST_REFUGEE,
+        _ => 0,
+    };
+    let fixed = usize::try_from(d.variation - first).ok();
     let fixed = fixed.and_then(|variation| list.get(variation));
     Some(fixed.unwrap_or_else(|| &list[d.variant_index(random)]))
 }
@@ -167,6 +207,26 @@ pub const fn layer(depth: f32) -> f32 {
         ..10.0 => Z_DOODAD + 3.0 - depth * 0.4,
         _ => Z_FOREGROUND_DOODADS + 0.5 - depth * 0.02,
     }
+}
+
+/// The trees of the jungle are before the back wall here, and so is all that was
+/// behind it there.
+fn depth_of(depth: f32, is_city: bool) -> f32 {
+    if is_city && depth > BACK_WALL {
+        Z_BACKWALL - depth * 0.02
+    } else {
+        layer(depth)
+    }
+}
+
+/// `HideTerrain`: the cells of the back wall that the windows take the place of.
+pub fn windows(doodads: &[Doodad]) -> HashSet<Cell> {
+    let windows = doodads.iter().filter(|d| matches!(d.dtype, 76 | 85));
+    let cells = windows.flat_map(|d| {
+        let [cols, rows] = prefab(d, true).map_or([0; 2], |def| def.hides);
+        (0..cols).flat_map(move |col| (0..rows).map(move |row| (d.x + col, d.y + row)))
+    });
+    cells.collect()
 }
 
 pub fn center(cell: Cell) -> Vec2 {
@@ -281,6 +341,13 @@ pub fn spawn_decor(
         let found = all.find(|(_, at, def)| *at == cell && def.scaffold.is_some());
         found.map(|&(entity, ..)| entity)
     };
+    let grass = placed
+        .iter()
+        .filter(|(.., def)| def.strip == Some(Strip::Edges));
+    let grassy: HashSet<Cell> = grass
+        .filter_map(|&(_, cell, _)| base(grid, cell, 3))
+        .collect();
+    let is_solid = |&(col, row): &Cell| grid.is_solid(col, row);
     // `Doodad.flipCount`.
     let mut flips = 0;
     for (i, &(entity, cell, def)) in placed.iter().enumerate() {
@@ -294,9 +361,42 @@ pub fn spawn_decor(
             rect = Rect::from_corners(rect.min + lower, rect.max + lower);
         }
         let mut bases = vec![];
-        if def.is_attached {
+        let [is_on, is_under, is_beside] = def.holds;
+        if is_on {
             bases.extend(base(grid, cell, 3));
         }
+        if is_under {
+            bases.extend(Some((col, row + 1)).filter(is_solid));
+        }
+        if is_beside {
+            bases.extend(
+                [(col - 1, row), (col + 1, row)]
+                    .into_iter()
+                    .filter(is_solid),
+            );
+        }
+        let aside = match def.strip {
+            None => 0.0,
+            Some(Strip::Random(count)) => {
+                (chance(col as f32 + row as f32 * 0.7) * count as f32).floor() * rect.width()
+            }
+            Some(Strip::Column(count)) => col.rem_euclid(count) as f32 * TILE,
+            Some(Strip::Edges) => {
+                let grows_at = |side: i32| {
+                    let ground = base(grid, cell, 3);
+                    ground.is_some_and(|(col, row)| grassy.contains(&(col + side, row)))
+                };
+                match (grows_at(-1), grows_at(1)) {
+                    (false, _) => -TILE,
+                    (true, false) => TILE,
+                    (true, true) => 0.0,
+                }
+            }
+        };
+        let shift = |rect: Rect| Rect {
+            min: rect.min + Vec2::X * aside,
+            max: rect.max + Vec2::X * aside,
+        };
         let mut above = None;
         let mut roof = None;
         if let Some(scaffold) = &def.scaffold {
@@ -321,14 +421,32 @@ pub fn spawn_decor(
         };
         let sprite = Sprite {
             image: sprites.decor(def.sheet),
-            rect: Some(rect),
-            flip_x: is_mirrored,
+            rect: Some(shift(rect)),
+            flip_x: is_mirrored != def.mirrored[0],
+            flip_y: def.mirrored[1],
             ..default()
         };
-        let z = layer(def.depth) + i as f32 * 5e-5;
+        let lift = i as f32 * 5e-5;
+        let z = depth_of(def.depth, grid.is_city) + lift;
         let image = sprite.image.clone();
         let place = Transform::from_translation((center(cell) + at).extend(z));
         commands.entity(entity).insert((decor, sprite, place));
+        for (n, part) in def.layers.iter().enumerate() {
+            let (rect, offset) = picture(&part.cell, is_mirrored);
+            let sprite = Sprite {
+                image: sprites.decor(part.sheet),
+                rect: Some(shift(rect)),
+                flip_x: is_mirrored,
+                ..default()
+            };
+            let above = depth_of(part.depth, grid.is_city) + lift + (n + 1) as f32 * 2e-5 - z;
+            let place = Transform::from_translation((offset - at).extend(above));
+            commands.spawn((sprite, place, ChildOf(entity)));
+        }
+        for (perch, depth) in def.gulls {
+            let z = depth_of(*depth, grid.is_city) + lift;
+            perch_gull(commands, sprites, perch, center(cell).extend(z));
+        }
         if def.sheet == ALARM_TOWER.sheet {
             equip_tower(commands, sprites, entity, (cell, at), image, z);
         }

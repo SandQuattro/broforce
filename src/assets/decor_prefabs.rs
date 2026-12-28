@@ -6,7 +6,9 @@ use super::hanging_prefabs::Piece;
 pub struct DecorDef {
     pub sheet: &'static str,
     pub cell: Piece,
-    /// Away from the viewer. The units are at 5.
+    /// To the other side, and upside down.
+    pub mirrored: [bool; 2],
+    /// Away from the viewer. The units are at 0.
     pub depth: f32,
     /// `AnimatedTexture`: the frames, and how many of them are in a row of the sheet.
     pub frames: usize,
@@ -14,8 +16,15 @@ pub struct DecorDef {
     pub frame_time: f32,
     /// `flipXRandom`.
     pub flip: Option<Flip>,
-    /// It falls with the block below it.
-    pub is_attached: bool,
+    pub strip: Option<Strip>,
+    /// The pictures that stay with it.
+    pub layers: &'static [Layer],
+    /// The seagulls on it with their depths.
+    pub gulls: &'static [(Perch, f32)],
+    /// `HideTerrain`: the columns and the rows of the back wall that it takes the place of.
+    pub hides: [i32; 2],
+    /// It falls with the block below it, with the one above, and with those beside.
+    pub holds: [bool; 3],
     /// `isDamageable`.
     pub toughness: Option<Toughness>,
     pub scaffold: Option<Scaffold>,
@@ -24,11 +33,53 @@ pub struct DecorDef {
     pub pieces: &'static [DecorPiece],
 }
 
+/// What most of the decorations have in common.
+const PLAIN: DecorDef = DecorDef {
+    sheet: "",
+    cell: Piece {
+        rect: [0.0; 4],
+        at: [0.0; 2],
+    },
+    depth: 0.0,
+    mirrored: [false, false],
+    frames: 1,
+    in_row: 1,
+    frame_time: 1.0000,
+    flip: None,
+    strip: None,
+    layers: &[],
+    gulls: &[],
+    hides: [0, 0],
+    holds: [true, false, false],
+    toughness: None,
+    scaffold: None,
+    body: None,
+    pieces: &[],
+};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Flip {
     Mirror,
     /// Not mirrored: it takes the next picture below in the sheet.
     Lower,
+}
+
+/// Which of the pictures in a row it takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Strip {
+    /// `RandomLowerLeftPixel`: any of so many.
+    Random(i32),
+    /// `SetLowerLeftBasedOnCollumn`: it goes on from cell to cell.
+    Column(i32),
+    /// `DoodadGrass`: the ends are the one before and the one after.
+    Edges,
+}
+
+/// A picture of a decoration beside its first one.
+pub struct Layer {
+    pub sheet: &'static str,
+    pub cell: Piece,
+    pub depth: f32,
 }
 
 pub struct Toughness {
@@ -384,14 +435,7 @@ pub const OUTDOOR: &[DecorDef] = &[
             rect: [425.0, 0.0, 32.0, 32.0],
             at: [0.00, 8.00],
         },
-        depth: 15.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
-        toughness: None,
-        scaffold: None,
+        depth: 10.0,
         body: Some(Body {
             cell: Piece {
                 rect: [0.0, 0.0, 32.0, 32.0],
@@ -417,7 +461,7 @@ pub const OUTDOOR: &[DecorDef] = &[
                 chance: 0.33,
             },
         }),
-        pieces: &[],
+        ..PLAIN
     },
     // DoodadSkullonSpike1
     DecorDef {
@@ -427,14 +471,6 @@ pub const OUTDOOR: &[DecorDef] = &[
             at: [0.00, 8.00],
         },
         depth: 15.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
-        toughness: None,
-        scaffold: None,
-        body: None,
         pieces: &[
             DecorPiece {
                 sheet: "decor/skullground2.rgba",
@@ -465,6 +501,7 @@ pub const OUTDOOR: &[DecorDef] = &[
                 bits: Bits::Bone,
             },
         ],
+        ..PLAIN
     },
     // DoodadSkullonSpike1
     DecorDef {
@@ -474,14 +511,6 @@ pub const OUTDOOR: &[DecorDef] = &[
             at: [0.00, 8.00],
         },
         depth: 15.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
-        toughness: None,
-        scaffold: None,
-        body: None,
         pieces: &[
             DecorPiece {
                 sheet: "decor/skullground2.rgba",
@@ -512,6 +541,7 @@ pub const OUTDOOR: &[DecorDef] = &[
                 bits: Bits::Bone,
             },
         ],
+        ..PLAIN
     },
     // DoodadSkullonSpike2
     DecorDef {
@@ -521,14 +551,7 @@ pub const OUTDOOR: &[DecorDef] = &[
             at: [0.00, 1.00],
         },
         depth: 15.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
         flip: Some(Flip::Mirror),
-        is_attached: true,
-        toughness: None,
-        scaffold: None,
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/skullground2.rgba",
             cell: Piece {
@@ -543,6 +566,7 @@ pub const OUTDOOR: &[DecorDef] = &[
             stuns: false,
             bits: Bits::Bone,
         }],
+        ..PLAIN
     },
     // DoodadSkullonGround1
     DecorDef {
@@ -552,14 +576,7 @@ pub const OUTDOOR: &[DecorDef] = &[
             at: [0.00, -6.00],
         },
         depth: 15.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
         flip: Some(Flip::Mirror),
-        is_attached: true,
-        toughness: None,
-        scaffold: None,
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/skullground2.rgba",
             cell: Piece {
@@ -574,6 +591,7 @@ pub const OUTDOOR: &[DecorDef] = &[
             stuns: false,
             bits: Bits::Bone,
         }],
+        ..PLAIN
     },
     // DoodadSkullonSpike1
     DecorDef {
@@ -583,14 +601,6 @@ pub const OUTDOOR: &[DecorDef] = &[
             at: [0.00, 8.00],
         },
         depth: 15.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
-        toughness: None,
-        scaffold: None,
-        body: None,
         pieces: &[
             DecorPiece {
                 sheet: "decor/skullground2.rgba",
@@ -621,6 +631,7 @@ pub const OUTDOOR: &[DecorDef] = &[
                 bits: Bits::Bone,
             },
         ],
+        ..PLAIN
     },
     // DoodadSkullonSpike2
     DecorDef {
@@ -630,14 +641,7 @@ pub const OUTDOOR: &[DecorDef] = &[
             at: [0.00, 1.00],
         },
         depth: 15.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
         flip: Some(Flip::Mirror),
-        is_attached: true,
-        toughness: None,
-        scaffold: None,
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/skullground2.rgba",
             cell: Piece {
@@ -652,6 +656,7 @@ pub const OUTDOOR: &[DecorDef] = &[
             stuns: false,
             bits: Bits::Bone,
         }],
+        ..PLAIN
     },
     // DoodadSkullonGround2
     DecorDef {
@@ -661,14 +666,7 @@ pub const OUTDOOR: &[DecorDef] = &[
             at: [0.00, -5.50],
         },
         depth: 15.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
         flip: Some(Flip::Mirror),
-        is_attached: true,
-        toughness: None,
-        scaffold: None,
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/skullground2.rgba",
             cell: Piece {
@@ -683,6 +681,7 @@ pub const OUTDOOR: &[DecorDef] = &[
             stuns: false,
             bits: Bits::Bone,
         }],
+        ..PLAIN
     },
     // DoodadSkullonGround2
     DecorDef {
@@ -692,14 +691,7 @@ pub const OUTDOOR: &[DecorDef] = &[
             at: [0.00, -5.50],
         },
         depth: 15.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
         flip: Some(Flip::Mirror),
-        is_attached: true,
-        toughness: None,
-        scaffold: None,
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/skullground2.rgba",
             cell: Piece {
@@ -714,6 +706,7 @@ pub const OUTDOOR: &[DecorDef] = &[
             stuns: false,
             bits: Bits::Bone,
         }],
+        ..PLAIN
     },
 ];
 
@@ -727,14 +720,7 @@ pub const INDOOR: &[DecorDef] = &[
             at: [0.00, -6.00],
         },
         depth: 15.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
         flip: Some(Flip::Mirror),
-        is_attached: true,
-        toughness: None,
-        scaffold: None,
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/skullground2.rgba",
             cell: Piece {
@@ -749,6 +735,7 @@ pub const INDOOR: &[DecorDef] = &[
             stuns: false,
             bits: Bits::Bone,
         }],
+        ..PLAIN
     },
     // DoodadSkullonGround2
     DecorDef {
@@ -758,14 +745,7 @@ pub const INDOOR: &[DecorDef] = &[
             at: [0.00, -5.50],
         },
         depth: 15.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
         flip: Some(Flip::Mirror),
-        is_attached: true,
-        toughness: None,
-        scaffold: None,
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/skullground2.rgba",
             cell: Piece {
@@ -780,6 +760,7 @@ pub const INDOOR: &[DecorDef] = &[
             stuns: false,
             bits: Bits::Bone,
         }],
+        ..PLAIN
     },
     // DoodadPotOnGround
     DecorDef {
@@ -789,11 +770,6 @@ pub const INDOOR: &[DecorDef] = &[
             at: [0.00, -3.00],
         },
         depth: 15.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
         toughness: Some(Toughness {
             health: 3,
             half: [8.0, 8.0],
@@ -802,8 +778,6 @@ pub const INDOOR: &[DecorDef] = &[
             skeleton: None,
             is_leafy: false,
         }),
-        scaffold: None,
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/jungle_destructables.rgba",
             cell: Piece {
@@ -818,6 +792,7 @@ pub const INDOOR: &[DecorDef] = &[
             stuns: true,
             bits: Bits::Pot,
         }],
+        ..PLAIN
     },
     // DoodadBottleOnGround1
     DecorDef {
@@ -827,11 +802,7 @@ pub const INDOOR: &[DecorDef] = &[
             at: [0.00, -3.50],
         },
         depth: 15.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
         flip: Some(Flip::Mirror),
-        is_attached: true,
         toughness: Some(Toughness {
             health: 3,
             half: [8.0, 8.0],
@@ -840,8 +811,6 @@ pub const INDOOR: &[DecorDef] = &[
             skeleton: None,
             is_leafy: false,
         }),
-        scaffold: None,
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/jungle_destructables.rgba",
             cell: Piece {
@@ -856,6 +825,7 @@ pub const INDOOR: &[DecorDef] = &[
             stuns: true,
             bits: Bits::Glass,
         }],
+        ..PLAIN
     },
     // DoodadBottleOnGround2
     DecorDef {
@@ -865,11 +835,7 @@ pub const INDOOR: &[DecorDef] = &[
             at: [0.00, -3.50],
         },
         depth: 15.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
         flip: Some(Flip::Mirror),
-        is_attached: true,
         toughness: Some(Toughness {
             health: 3,
             half: [8.0, 8.0],
@@ -878,8 +844,6 @@ pub const INDOOR: &[DecorDef] = &[
             skeleton: None,
             is_leafy: false,
         }),
-        scaffold: None,
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/jungle_destructables.rgba",
             cell: Piece {
@@ -894,6 +858,7 @@ pub const INDOOR: &[DecorDef] = &[
             stuns: true,
             bits: Bits::Glass,
         }],
+        ..PLAIN
     },
     // DoodadPotOnGround
     DecorDef {
@@ -903,11 +868,6 @@ pub const INDOOR: &[DecorDef] = &[
             at: [0.00, -3.00],
         },
         depth: 15.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
         toughness: Some(Toughness {
             health: 3,
             half: [8.0, 8.0],
@@ -916,8 +876,6 @@ pub const INDOOR: &[DecorDef] = &[
             skeleton: None,
             is_leafy: false,
         }),
-        scaffold: None,
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/jungle_destructables.rgba",
             cell: Piece {
@@ -932,6 +890,7 @@ pub const INDOOR: &[DecorDef] = &[
             stuns: true,
             bits: Bits::Pot,
         }],
+        ..PLAIN
     },
     // DoodadSkullonGround2
     DecorDef {
@@ -941,14 +900,7 @@ pub const INDOOR: &[DecorDef] = &[
             at: [0.00, -5.50],
         },
         depth: 15.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
         flip: Some(Flip::Mirror),
-        is_attached: true,
-        toughness: None,
-        scaffold: None,
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/skullground2.rgba",
             cell: Piece {
@@ -963,6 +915,7 @@ pub const INDOOR: &[DecorDef] = &[
             stuns: false,
             bits: Bits::Bone,
         }],
+        ..PLAIN
     },
     // DoodadPileOfSkullsonGround1
     DecorDef {
@@ -972,14 +925,7 @@ pub const INDOOR: &[DecorDef] = &[
             at: [0.00, -7.00],
         },
         depth: 15.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
         flip: Some(Flip::Mirror),
-        is_attached: true,
-        toughness: None,
-        scaffold: None,
-        body: None,
         pieces: &[
             DecorPiece {
                 sheet: "decor/skullground2.rgba",
@@ -1010,6 +956,7 @@ pub const INDOOR: &[DecorDef] = &[
                 bits: Bits::Bone,
             },
         ],
+        ..PLAIN
     },
 ];
 
@@ -1023,11 +970,6 @@ pub const BUSHES: &[DecorDef] = &[
             at: [0.00, 4.00],
         },
         depth: 43.5,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
         toughness: Some(Toughness {
             health: 3,
             half: [8.0, 8.0],
@@ -1036,9 +978,7 @@ pub const BUSHES: &[DecorDef] = &[
             skeleton: Some("decor/bush1_skeleton.rgba"),
             is_leafy: true,
         }),
-        scaffold: None,
-        body: None,
-        pieces: &[],
+        ..PLAIN
     },
     // TreeBushes2
     DecorDef {
@@ -1048,11 +988,6 @@ pub const BUSHES: &[DecorDef] = &[
             at: [0.00, 7.00],
         },
         depth: 43.5,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
         toughness: Some(Toughness {
             health: 2,
             half: [8.0, 8.0],
@@ -1061,9 +996,7 @@ pub const BUSHES: &[DecorDef] = &[
             skeleton: Some("decor/bush2_skeleton.rgba"),
             is_leafy: true,
         }),
-        scaffold: None,
-        body: None,
-        pieces: &[],
+        ..PLAIN
     },
     // TreeBushes3
     DecorDef {
@@ -1073,11 +1006,6 @@ pub const BUSHES: &[DecorDef] = &[
             at: [0.00, 7.00],
         },
         depth: 43.5,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
         toughness: Some(Toughness {
             health: 2,
             half: [8.0, 8.0],
@@ -1086,9 +1014,7 @@ pub const BUSHES: &[DecorDef] = &[
             skeleton: Some("decor/bush3_skeleton.rgba"),
             is_leafy: true,
         }),
-        scaffold: None,
-        body: None,
-        pieces: &[],
+        ..PLAIN
     },
     // TreeBushesFern1
     DecorDef {
@@ -1098,11 +1024,6 @@ pub const BUSHES: &[DecorDef] = &[
             at: [0.00, -4.00],
         },
         depth: 43.5,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
         toughness: Some(Toughness {
             health: 3,
             half: [8.0, 8.0],
@@ -1111,9 +1032,7 @@ pub const BUSHES: &[DecorDef] = &[
             skeleton: None,
             is_leafy: true,
         }),
-        scaffold: None,
-        body: None,
-        pieces: &[],
+        ..PLAIN
     },
     // TreeBushesFern2
     DecorDef {
@@ -1123,11 +1042,6 @@ pub const BUSHES: &[DecorDef] = &[
             at: [0.00, -4.00],
         },
         depth: 43.5,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
         toughness: Some(Toughness {
             health: 3,
             half: [16.0, 16.0],
@@ -1136,9 +1050,7 @@ pub const BUSHES: &[DecorDef] = &[
             skeleton: None,
             is_leafy: true,
         }),
-        scaffold: None,
-        body: None,
-        pieces: &[],
+        ..PLAIN
     },
     // TreeBushesFern3
     DecorDef {
@@ -1148,11 +1060,6 @@ pub const BUSHES: &[DecorDef] = &[
             at: [0.00, 6.00],
         },
         depth: 43.5,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
         toughness: Some(Toughness {
             health: 3,
             half: [8.0, 8.0],
@@ -1161,9 +1068,7 @@ pub const BUSHES: &[DecorDef] = &[
             skeleton: Some("decor/jungle_lush_fern001_skeleton.rgba"),
             is_leafy: true,
         }),
-        scaffold: None,
-        body: None,
-        pieces: &[],
+        ..PLAIN
     },
     // TreeBushesFern4
     DecorDef {
@@ -1173,11 +1078,6 @@ pub const BUSHES: &[DecorDef] = &[
             at: [0.00, 6.00],
         },
         depth: 43.5,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
         toughness: Some(Toughness {
             health: 3,
             half: [8.0, 8.0],
@@ -1186,9 +1086,7 @@ pub const BUSHES: &[DecorDef] = &[
             skeleton: Some("decor/jungle_lush_fern002_skeleton.rgba"),
             is_leafy: true,
         }),
-        scaffold: None,
-        body: None,
-        pieces: &[],
+        ..PLAIN
     },
 ];
 
@@ -1202,11 +1100,6 @@ pub const FENCES: &[DecorDef] = &[
             at: [16.00, 0.00],
         },
         depth: 21.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
         toughness: Some(Toughness {
             health: 3,
             half: [8.0, 8.0],
@@ -1215,9 +1108,7 @@ pub const FENCES: &[DecorDef] = &[
             skeleton: None,
             is_leafy: false,
         }),
-        scaffold: None,
-        body: None,
-        pieces: &[],
+        ..PLAIN
     },
     // Vietnam Bamboo Fence
     DecorDef {
@@ -1227,11 +1118,6 @@ pub const FENCES: &[DecorDef] = &[
             at: [0.00, 8.00],
         },
         depth: -9.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
         toughness: Some(Toughness {
             health: 3,
             half: [8.0, 8.0],
@@ -1240,8 +1126,6 @@ pub const FENCES: &[DecorDef] = &[
             skeleton: None,
             is_leafy: false,
         }),
-        scaffold: None,
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/bamboofence.rgba",
             cell: Piece {
@@ -1256,6 +1140,7 @@ pub const FENCES: &[DecorDef] = &[
             stuns: false,
             bits: Bits::Bamboo,
         }],
+        ..PLAIN
     },
     // Doodad Fence Base
     DecorDef {
@@ -1265,15 +1150,25 @@ pub const FENCES: &[DecorDef] = &[
             at: [12.00, 0.00],
         },
         depth: 21.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
-        toughness: None,
-        scaffold: None,
-        body: None,
-        pieces: &[],
+        gulls: &[
+            (
+                Perch {
+                    at: [15.00, 4.00],
+                    lift: 8.0,
+                    chance: 0.10,
+                },
+                19.0,
+            ),
+            (
+                Perch {
+                    at: [-2.00, 0.02],
+                    lift: 8.0,
+                    chance: 0.10,
+                },
+                19.0,
+            ),
+        ],
+        ..PLAIN
     },
     // Doodad Fence Top
     DecorDef {
@@ -1283,15 +1178,7 @@ pub const FENCES: &[DecorDef] = &[
             at: [12.00, 0.00],
         },
         depth: 21.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
-        toughness: None,
-        scaffold: None,
-        body: None,
-        pieces: &[],
+        ..PLAIN
     },
 ];
 
@@ -1305,11 +1192,7 @@ pub const SCAFFOLDS: &[DecorDef] = &[
             at: [0.00, 0.00],
         },
         depth: -10.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
         flip: Some(Flip::Lower),
-        is_attached: true,
         toughness: Some(Toughness {
             health: 3,
             half: [8.0, 8.0],
@@ -1325,7 +1208,6 @@ pub const SCAFFOLDS: &[DecorDef] = &[
             holds_sides: false,
             holds_roof: false,
         }),
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/jungle_destructables.rgba",
             cell: Piece {
@@ -1340,6 +1222,7 @@ pub const SCAFFOLDS: &[DecorDef] = &[
             stuns: true,
             bits: Bits::Wood,
         }],
+        ..PLAIN
     },
     // DoodadScaffoldingForeground2
     DecorDef {
@@ -1349,11 +1232,7 @@ pub const SCAFFOLDS: &[DecorDef] = &[
             at: [0.00, 0.00],
         },
         depth: -10.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
         flip: Some(Flip::Lower),
-        is_attached: true,
         toughness: Some(Toughness {
             health: 3,
             half: [8.0, 8.0],
@@ -1369,7 +1248,6 @@ pub const SCAFFOLDS: &[DecorDef] = &[
             holds_sides: false,
             holds_roof: false,
         }),
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/jungle_destructables.rgba",
             cell: Piece {
@@ -1384,6 +1262,7 @@ pub const SCAFFOLDS: &[DecorDef] = &[
             stuns: true,
             bits: Bits::Wood,
         }],
+        ..PLAIN
     },
     // DoodadScaffoldingForeground3
     DecorDef {
@@ -1393,11 +1272,7 @@ pub const SCAFFOLDS: &[DecorDef] = &[
             at: [0.00, 0.00],
         },
         depth: -10.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
         flip: Some(Flip::Lower),
-        is_attached: true,
         toughness: Some(Toughness {
             health: 3,
             half: [8.0, 8.0],
@@ -1413,7 +1288,6 @@ pub const SCAFFOLDS: &[DecorDef] = &[
             holds_sides: false,
             holds_roof: false,
         }),
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/jungle_destructables.rgba",
             cell: Piece {
@@ -1428,6 +1302,7 @@ pub const SCAFFOLDS: &[DecorDef] = &[
             stuns: true,
             bits: Bits::Wood,
         }],
+        ..PLAIN
     },
     // DoodadScaffoldingF_Vines1
     DecorDef {
@@ -1437,11 +1312,7 @@ pub const SCAFFOLDS: &[DecorDef] = &[
             at: [0.00, 0.00],
         },
         depth: -10.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
         flip: Some(Flip::Lower),
-        is_attached: true,
         toughness: Some(Toughness {
             health: 3,
             half: [8.0, 8.0],
@@ -1457,7 +1328,6 @@ pub const SCAFFOLDS: &[DecorDef] = &[
             holds_sides: false,
             holds_roof: false,
         }),
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/jungle_destructables.rgba",
             cell: Piece {
@@ -1472,6 +1342,7 @@ pub const SCAFFOLDS: &[DecorDef] = &[
             stuns: true,
             bits: Bits::Wood,
         }],
+        ..PLAIN
     },
     // DoodadScaffoldingF_Vines2
     DecorDef {
@@ -1481,11 +1352,7 @@ pub const SCAFFOLDS: &[DecorDef] = &[
             at: [0.00, 0.00],
         },
         depth: -10.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
         flip: Some(Flip::Lower),
-        is_attached: true,
         toughness: Some(Toughness {
             health: 3,
             half: [8.0, 8.0],
@@ -1501,7 +1368,6 @@ pub const SCAFFOLDS: &[DecorDef] = &[
             holds_sides: false,
             holds_roof: false,
         }),
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/jungle_destructables.rgba",
             cell: Piece {
@@ -1516,6 +1382,7 @@ pub const SCAFFOLDS: &[DecorDef] = &[
             stuns: true,
             bits: Bits::Wood,
         }],
+        ..PLAIN
     },
     // DoodadScaffoldingF_Vines3
     DecorDef {
@@ -1525,11 +1392,7 @@ pub const SCAFFOLDS: &[DecorDef] = &[
             at: [0.00, 0.00],
         },
         depth: -10.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
         flip: Some(Flip::Lower),
-        is_attached: true,
         toughness: Some(Toughness {
             health: 3,
             half: [8.0, 8.0],
@@ -1545,7 +1408,6 @@ pub const SCAFFOLDS: &[DecorDef] = &[
             holds_sides: false,
             holds_roof: false,
         }),
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/jungle_destructables.rgba",
             cell: Piece {
@@ -1560,6 +1422,7 @@ pub const SCAFFOLDS: &[DecorDef] = &[
             stuns: true,
             bits: Bits::Wood,
         }],
+        ..PLAIN
     },
 ];
 
@@ -1573,12 +1436,7 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             at: [0.00, 0.00],
         },
         depth: 16.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
         flip: Some(Flip::Lower),
-        is_attached: true,
-        toughness: None,
         scaffold: Some(Scaffold {
             cols: 1,
             rows: 1,
@@ -1586,7 +1444,6 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             holds_sides: false,
             holds_roof: false,
         }),
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/jungle_destructables.rgba",
             cell: Piece {
@@ -1601,6 +1458,7 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             stuns: true,
             bits: Bits::DarkWood,
         }],
+        ..PLAIN
     },
     // DoodadScaffoldingBackground2
     DecorDef {
@@ -1610,12 +1468,6 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             at: [0.00, 0.00],
         },
         depth: 16.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
-        toughness: None,
         scaffold: Some(Scaffold {
             cols: 1,
             rows: 1,
@@ -1623,7 +1475,6 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             holds_sides: false,
             holds_roof: false,
         }),
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/jungle_destructables.rgba",
             cell: Piece {
@@ -1638,6 +1489,7 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             stuns: true,
             bits: Bits::DarkWood,
         }],
+        ..PLAIN
     },
     // DoodadScaffoldingBackground3
     DecorDef {
@@ -1647,12 +1499,7 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             at: [0.00, 0.00],
         },
         depth: 16.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
         flip: Some(Flip::Lower),
-        is_attached: true,
-        toughness: None,
         scaffold: Some(Scaffold {
             cols: 1,
             rows: 1,
@@ -1660,7 +1507,6 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             holds_sides: false,
             holds_roof: false,
         }),
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/jungle_destructables.rgba",
             cell: Piece {
@@ -1675,6 +1521,7 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             stuns: true,
             bits: Bits::DarkWood,
         }],
+        ..PLAIN
     },
     // DoodadScaffolding2X2Background1
     DecorDef {
@@ -1684,12 +1531,6 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             at: [8.00, 8.00],
         },
         depth: 16.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
-        toughness: None,
         scaffold: Some(Scaffold {
             cols: 2,
             rows: 2,
@@ -1697,7 +1538,6 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             holds_sides: false,
             holds_roof: false,
         }),
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/jungle_destructables.rgba",
             cell: Piece {
@@ -1712,6 +1552,7 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             stuns: true,
             bits: Bits::DarkWood,
         }],
+        ..PLAIN
     },
     // DoodadScaffolding2X2Background2
     DecorDef {
@@ -1721,12 +1562,6 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             at: [8.00, 8.00],
         },
         depth: 16.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
-        toughness: None,
         scaffold: Some(Scaffold {
             cols: 2,
             rows: 2,
@@ -1734,7 +1569,6 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             holds_sides: false,
             holds_roof: false,
         }),
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/jungle_destructables.rgba",
             cell: Piece {
@@ -1749,6 +1583,7 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             stuns: true,
             bits: Bits::DarkWood,
         }],
+        ..PLAIN
     },
     // DoodadScaffolding2X2Background3
     DecorDef {
@@ -1758,12 +1593,6 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             at: [8.00, 8.00],
         },
         depth: 16.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
-        toughness: None,
         scaffold: Some(Scaffold {
             cols: 2,
             rows: 2,
@@ -1771,7 +1600,6 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             holds_sides: false,
             holds_roof: false,
         }),
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/jungle_destructables.rgba",
             cell: Piece {
@@ -1786,6 +1614,7 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             stuns: true,
             bits: Bits::DarkWood,
         }],
+        ..PLAIN
     },
     // DoodadScaffolding2X2BackgroundSide1
     DecorDef {
@@ -1795,12 +1624,6 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             at: [8.00, 8.00],
         },
         depth: 16.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
-        toughness: None,
         scaffold: Some(Scaffold {
             cols: 2,
             rows: 2,
@@ -1808,7 +1631,6 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             holds_sides: true,
             holds_roof: false,
         }),
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/jungle_destructables.rgba",
             cell: Piece {
@@ -1823,6 +1645,7 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             stuns: true,
             bits: Bits::DarkWood,
         }],
+        ..PLAIN
     },
     // DoodadScaffolding2X2BackgroundSide2
     DecorDef {
@@ -1832,12 +1655,6 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             at: [8.00, 8.00],
         },
         depth: 16.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
-        toughness: None,
         scaffold: Some(Scaffold {
             cols: 2,
             rows: 2,
@@ -1845,7 +1662,6 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             holds_sides: false,
             holds_roof: false,
         }),
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/jungle_destructables.rgba",
             cell: Piece {
@@ -1860,6 +1676,7 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             stuns: true,
             bits: Bits::DarkWood,
         }],
+        ..PLAIN
     },
     // DoodadScaffolding2X2BackgroundX1
     DecorDef {
@@ -1869,12 +1686,6 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             at: [8.00, 8.00],
         },
         depth: 16.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
-        toughness: None,
         scaffold: Some(Scaffold {
             cols: 2,
             rows: 2,
@@ -1882,7 +1693,6 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             holds_sides: true,
             holds_roof: false,
         }),
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/jungle_destructables.rgba",
             cell: Piece {
@@ -1897,6 +1707,7 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             stuns: true,
             bits: Bits::DarkWood,
         }],
+        ..PLAIN
     },
     // DoodadPoleBackground2High1
     DecorDef {
@@ -1906,12 +1717,6 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             at: [0.00, 8.00],
         },
         depth: 16.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
-        toughness: None,
         scaffold: Some(Scaffold {
             cols: 1,
             rows: 2,
@@ -1919,7 +1724,6 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             holds_sides: false,
             holds_roof: false,
         }),
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/jungle_destructables.rgba",
             cell: Piece {
@@ -1934,6 +1738,7 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             stuns: true,
             bits: Bits::DarkWood,
         }],
+        ..PLAIN
     },
     // DoodadPoleBackground2High2
     DecorDef {
@@ -1943,12 +1748,6 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             at: [0.00, 8.00],
         },
         depth: 16.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
-        toughness: None,
         scaffold: Some(Scaffold {
             cols: 1,
             rows: 2,
@@ -1956,7 +1755,6 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             holds_sides: false,
             holds_roof: false,
         }),
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/jungle_destructables.rgba",
             cell: Piece {
@@ -1971,6 +1769,7 @@ pub const SCAFFOLDS_BEHIND: &[DecorDef] = &[
             stuns: true,
             bits: Bits::DarkWood,
         }],
+        ..PLAIN
     },
 ];
 
@@ -1987,12 +1786,7 @@ pub const EVIL: &[DecorDef] = &[
         frames: 32,
         in_row: 32,
         frame_time: 0.0334,
-        flip: None,
-        is_attached: true,
-        toughness: None,
-        scaffold: None,
-        body: None,
-        pieces: &[],
+        ..PLAIN
     },
     // SkullPile1
     DecorDef {
@@ -2002,15 +1796,7 @@ pub const EVIL: &[DecorDef] = &[
             at: [0.00, 0.00],
         },
         depth: 5.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
-        toughness: None,
-        scaffold: None,
-        body: None,
-        pieces: &[],
+        ..PLAIN
     },
     // SkullPile2
     DecorDef {
@@ -2020,15 +1806,7 @@ pub const EVIL: &[DecorDef] = &[
             at: [0.00, 0.00],
         },
         depth: 5.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
-        toughness: None,
-        scaffold: None,
-        body: None,
-        pieces: &[],
+        ..PLAIN
     },
     // SkullPile3
     DecorDef {
@@ -2038,15 +1816,7 @@ pub const EVIL: &[DecorDef] = &[
             at: [0.00, 0.00],
         },
         depth: 5.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
-        toughness: None,
-        scaffold: None,
-        body: None,
-        pieces: &[],
+        ..PLAIN
     },
     // SkullPile4
     DecorDef {
@@ -2056,15 +1826,7 @@ pub const EVIL: &[DecorDef] = &[
             at: [0.00, 0.00],
         },
         depth: 5.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
-        toughness: None,
-        scaffold: None,
-        body: None,
-        pieces: &[],
+        ..PLAIN
     },
     // SkullPileBig
     DecorDef {
@@ -2078,11 +1840,7 @@ pub const EVIL: &[DecorDef] = &[
         in_row: 8,
         frame_time: 0.0450,
         flip: Some(Flip::Mirror),
-        is_attached: true,
-        toughness: None,
-        scaffold: None,
-        body: None,
-        pieces: &[],
+        ..PLAIN
     },
     // Tent2
     DecorDef {
@@ -2092,15 +1850,4468 @@ pub const EVIL: &[DecorDef] = &[
             at: [0.00, 16.00],
         },
         depth: 20.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: false,
-        toughness: None,
-        scaffold: None,
-        body: None,
-        pieces: &[],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+];
+
+/// `DoodadType.OutdoorDoodad` of the City.
+pub const CITY_OUTDOOR: &[DecorDef] = &[
+    // Fence Background
+    DecorDef {
+        sheet: "decor/city_fence.rgba",
+        cell: Piece {
+            rect: [0.0, 32.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 30.0,
+        strip: Some(Strip::Random(4)),
+        gulls: &[
+            (
+                Perch {
+                    at: [-4.07, 19.18],
+                    lift: 8.0,
+                    chance: 0.33,
+                },
+                43.0,
+            ),
+            (
+                Perch {
+                    at: [16.09, 19.18],
+                    lift: 8.0,
+                    chance: 0.33,
+                },
+                43.0,
+            ),
+        ],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Fence Front
+    DecorDef {
+        sheet: "decor/city_fence.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 48.0, 32.0],
+            at: [16.00, 8.00],
+        },
+        depth: -4.0,
+        gulls: &[
+            (
+                Perch {
+                    at: [31.97, 19.18],
+                    lift: 8.0,
+                    chance: 0.33,
+                },
+                43.0,
+            ),
+            (
+                Perch {
+                    at: [-7.07, 19.08],
+                    lift: 8.0,
+                    chance: 0.33,
+                },
+                43.0,
+            ),
+            (
+                Perch {
+                    at: [8.00, 19.15],
+                    lift: 8.0,
+                    chance: 0.33,
+                },
+                43.0,
+            ),
+        ],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Urban Pipe Left
+    DecorDef {
+        sheet: "decor/city_signs.rgba",
+        cell: Piece {
+            rect: [0.0, 48.0, 16.0, 64.0],
+            at: [3.00, 24.00],
+        },
+        mirrored: [true, false],
+        depth: 20.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Urban Pipe Right
+    DecorDef {
+        sheet: "decor/city_signs.rgba",
+        cell: Piece {
+            rect: [0.0, 48.0, 16.0, 64.0],
+            at: [-3.00, 24.00],
+        },
+        depth: 20.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // City StreetLamp
+    DecorDef {
+        sheet: "decor/streetlamps_off.rgba",
+        cell: Piece {
+            rect: [4.0, 48.0, 20.0, 80.0],
+            at: [-8.00, 32.00],
+        },
+        depth: -2.0,
+        layers: &[Layer {
+            sheet: "decor/streetlamps_off.rgba",
+            cell: Piece {
+                rect: [4.0, 0.0, 16.0, 16.0],
+                at: [-10.00, 64.00],
+            },
+            depth: -3.0,
+        }],
+        pieces: &[
+            DecorPiece {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [18.0, 96.0, 8.0, 32.0],
+                    at: [0.00, 16.00],
+                },
+                from: [0.00, -8.00],
+                turns: 0,
+                mirrored: false,
+                size: 3.0,
+                delay: 0.0,
+                stuns: false,
+                bits: Bits::Wood,
+            },
+            DecorPiece {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [18.0, 64.0, 8.0, 32.0],
+                    at: [0.00, 16.00],
+                },
+                from: [0.00, 24.00],
+                turns: 0,
+                mirrored: false,
+                size: 3.0,
+                delay: 0.0,
+                stuns: false,
+                bits: Bits::Wood,
+            },
+            DecorPiece {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [4.0, 32.0, 20.0, 32.0],
+                    at: [0.00, 16.00],
+                },
+                from: [-8.00, 56.00],
+                turns: 0,
+                mirrored: false,
+                size: 8.0,
+                delay: 0.0,
+                stuns: false,
+                bits: Bits::Wood,
+            },
+        ],
+        ..PLAIN
+    },
+    // CarPolice
+    DecorDef {
+        sheet: "decor/car_police.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 64.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 15.0,
+        ..PLAIN
+    },
+    // Urban Doodad RubbishBin
+    DecorDef {
+        sheet: "decor/city_randomdoodads.rgba",
+        cell: Piece {
+            rect: [16.0, 29.0, 16.0, 19.0],
+            at: [0.00, 1.50],
+        },
+        depth: 13.0,
+        toughness: Some(Toughness {
+            health: 3,
+            half: [8.0, 8.0],
+            delay: 0.33,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        pieces: &[DecorPiece {
+            sheet: "decor/city_randomdoodads.rgba",
+            cell: Piece {
+                rect: [16.0, 29.0, 16.0, 19.0],
+                at: [0.00, 1.50],
+            },
+            from: [0.00, 0.00],
+            turns: 0,
+            mirrored: false,
+            size: 3.0,
+            delay: 0.0,
+            stuns: false,
+            bits: Bits::Wood,
+        }],
+        ..PLAIN
+    },
+    // Urban Doodad BurningBin
+    DecorDef {
+        sheet: "decor/city_randomdoodads.rgba",
+        cell: Piece {
+            rect: [193.0, 29.0, 16.0, 19.0],
+            at: [0.00, 1.50],
+        },
+        depth: 11.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // City_Billboard1
+    DecorDef {
+        sheet: "decor/city_billboards.rgba",
+        cell: Piece {
+            rect: [0.0, 4.0, 100.0, 90.0],
+            at: [0.00, 0.00],
+        },
+        depth: 16.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // City_Camera
+    DecorDef {
+        sheet: "decor/camera_anim.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 16.0, 16.0],
+            at: [0.00, 8.00],
+        },
+        depth: 18.0,
+        frames: 2,
+        in_row: 2,
+        frame_time: 0.1000,
+        holds: [true, false, true],
+        ..PLAIN
+    },
+    // City_AirVent
+    DecorDef {
+        sheet: "decor/city_randomdoodads.rgba",
+        cell: Piece {
+            rect: [0.0, 160.0, 32.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 18.0,
+        frames: 2,
+        in_row: 8,
+        frame_time: 0.0667,
+        ..PLAIN
+    },
+    // CarTaxi
+    DecorDef {
+        sheet: "decor/car_taxi.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 64.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 15.0,
+        ..PLAIN
+    },
+    // City_WaterTower
+    DecorDef {
+        sheet: "decor/city_randomdoodads.rgba",
+        cell: Piece {
+            rect: [66.0, 174.0, 70.0, 66.0],
+            at: [24.00, 24.00],
+        },
+        depth: 0.0,
+        ..PLAIN
+    },
+    // City_Billboard2
+    DecorDef {
+        sheet: "decor/city_billboards.rgba",
+        cell: Piece {
+            rect: [0.0, 95.0, 158.0, 112.0],
+            at: [0.00, 8.00],
+        },
+        depth: 16.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // City_Billboard3
+    DecorDef {
+        sheet: "decor/city_billboards.rgba",
+        cell: Piece {
+            rect: [104.0, 6.0, 100.0, 90.0],
+            at: [0.00, 0.00],
+        },
+        depth: 16.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // City_Billboard4
+    DecorDef {
+        sheet: "decor/city_billboards.rgba",
+        cell: Piece {
+            rect: [160.0, 95.0, 128.0, 112.0],
+            at: [0.00, 14.00],
+        },
+        depth: 16.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // CarVan
+    DecorDef {
+        sheet: "decor/car_van.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 80.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 15.0,
+        ..PLAIN
+    },
+    // Urban Doodad BurningTyres
+    DecorDef {
+        sheet: "decor/city_tyres.rgba",
+        cell: Piece {
+            rect: [2.0, 2.0, 18.0, 15.0],
+            at: [0.00, 1.50],
+        },
+        depth: 13.0,
+        layers: &[
+            Layer {
+                sheet: "decor/city_tyres.rgba",
+                cell: Piece {
+                    rect: [27.0, 5.0, 15.0, 8.0],
+                    at: [-8.73, -3.99],
+                },
+                depth: 12.5,
+            },
+            Layer {
+                sheet: "decor/city_tyres.rgba",
+                cell: Piece {
+                    rect: [3.0, 22.0, 18.0, 15.0],
+                    at: [12.83, -1.89],
+                },
+                depth: 12.5,
+            },
+            Layer {
+                sheet: "decor/city_tyres.rgba",
+                cell: Piece {
+                    rect: [3.0, 22.0, 18.0, 15.0],
+                    at: [9.01, -7.40],
+                },
+                depth: 13.2,
+            },
+            Layer {
+                sheet: "decor/city_tyres.rgba",
+                cell: Piece {
+                    rect: [3.0, 2.0, 18.0, 15.0],
+                    at: [-4.17, -7.40],
+                },
+                depth: 13.2,
+            },
+        ],
+        toughness: Some(Toughness {
+            health: 3,
+            half: [8.0, 8.0],
+            delay: 0.33,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        pieces: &[DecorPiece {
+            sheet: "decor/city_tyres.rgba",
+            cell: Piece {
+                rect: [2.0, 2.0, 18.0, 15.0],
+                at: [0.00, 9.00],
+            },
+            from: [0.00, -17.00],
+            turns: 0,
+            mirrored: false,
+            size: 3.0,
+            delay: 0.0,
+            stuns: false,
+            bits: Bits::Wood,
+        }],
+        ..PLAIN
+    },
+    // City_Billboard5
+    DecorDef {
+        sheet: "decor/city_billboards2.rgba",
+        cell: Piece {
+            rect: [208.0, 160.0, 193.0, 128.0],
+            at: [0.00, 56.00],
+        },
+        depth: 16.0,
+        layers: &[
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-72.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-72.40, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-0.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-0.40, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [71.10, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [71.60, 123.90],
+                },
+                depth: 17.6,
+            },
+        ],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // City_Billboard6
+    DecorDef {
+        sheet: "decor/city_billboards2.rgba",
+        cell: Piece {
+            rect: [111.0, 16.0, 96.0, 128.0],
+            at: [0.00, 56.00],
+        },
+        depth: 16.0,
+        layers: &[
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-24.00, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-23.50, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [23.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [24.40, 123.90],
+                },
+                depth: 17.6,
+            },
+        ],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // City_Billboard7
+    DecorDef {
+        sheet: "decor/city_billboards2.rgba",
+        cell: Piece {
+            rect: [224.0, 16.0, 96.0, 128.0],
+            at: [0.00, 56.00],
+        },
+        depth: 16.0,
+        layers: &[
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-24.00, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-23.50, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [23.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [24.40, 123.90],
+                },
+                depth: 17.6,
+            },
+        ],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // City_Dumpster1
+    DecorDef {
+        sheet: "decor/city_randomdoodads.rgba",
+        cell: Piece {
+            rect: [143.0, 128.0, 48.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 10.0,
+        ..PLAIN
+    },
+    // City_Billboard11
+    DecorDef {
+        sheet: "decor/city_billboards2.rgba",
+        cell: Piece {
+            rect: [197.0, 463.0, 193.0, 128.0],
+            at: [0.00, 56.00],
+        },
+        depth: 16.0,
+        layers: &[
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-72.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-72.40, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-0.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-0.40, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [71.10, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [71.60, 123.90],
+                },
+                depth: 17.6,
+            },
+        ],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // City_Billboard10
+    DecorDef {
+        sheet: "decor/city_billboards2.rgba",
+        cell: Piece {
+            rect: [0.0, 463.0, 193.0, 128.0],
+            at: [0.00, 56.00],
+        },
+        depth: 16.0,
+        layers: &[
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-72.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-72.40, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-0.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-0.40, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [71.10, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [71.60, 123.90],
+                },
+                depth: 17.6,
+            },
+        ],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // City_Billboard9
+    DecorDef {
+        sheet: "decor/city_billboards2.rgba",
+        cell: Piece {
+            rect: [0.0, 320.0, 193.0, 128.0],
+            at: [0.00, 56.00],
+        },
+        depth: 16.0,
+        layers: &[
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-72.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-72.40, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-0.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-0.40, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [71.10, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [71.60, 123.90],
+                },
+                depth: 17.6,
+            },
+        ],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // City_Billboard8
+    DecorDef {
+        sheet: "decor/city_billboards2.rgba",
+        cell: Piece {
+            rect: [197.0, 320.0, 193.0, 128.0],
+            at: [0.00, 56.00],
+        },
+        depth: 16.0,
+        layers: &[
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-72.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-72.40, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-0.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-0.40, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [71.10, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [71.60, 123.90],
+                },
+                depth: 17.6,
+            },
+        ],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Table And Umbrella
+    DecorDef {
+        sheet: "decor/table_and_umbrella.rgba",
+        cell: Piece {
+            rect: [5.0, 6.0, 42.0, 42.0],
+            at: [0.00, -24.00],
+        },
+        depth: 10.0,
+        ..PLAIN
+    },
+    // Table And Umbrella 1
+    DecorDef {
+        sheet: "decor/table_and_umbrella.rgba",
+        cell: Piece {
+            rect: [52.0, 9.0, 27.0, 38.0],
+            at: [-2.50, -24.00],
+        },
+        depth: 10.0,
+        layers: &[
+            Layer {
+                sheet: "decor/table_and_umbrella.rgba",
+                cell: Piece {
+                    rect: [81.0, 23.0, 9.0, 2.0],
+                    at: [6.50, 4.00],
+                },
+                depth: 10.0,
+            },
+            Layer {
+                sheet: "decor/table_and_umbrella.rgba",
+                cell: Piece {
+                    rect: [81.0, 25.0, 9.0, 2.0],
+                    at: [6.50, 2.00],
+                },
+                depth: 10.0,
+            },
+            Layer {
+                sheet: "decor/table_and_umbrella.rgba",
+                cell: Piece {
+                    rect: [81.0, 27.0, 9.0, 2.0],
+                    at: [6.50, 0.00],
+                },
+                depth: 10.0,
+            },
+            Layer {
+                sheet: "decor/table_and_umbrella.rgba",
+                cell: Piece {
+                    rect: [81.0, 29.0, 9.0, 2.0],
+                    at: [6.50, -2.00],
+                },
+                depth: 10.0,
+            },
+            Layer {
+                sheet: "decor/table_and_umbrella.rgba",
+                cell: Piece {
+                    rect: [81.0, 31.0, 9.0, 2.0],
+                    at: [6.50, -4.00],
+                },
+                depth: 10.0,
+            },
+            Layer {
+                sheet: "decor/table_and_umbrella.rgba",
+                cell: Piece {
+                    rect: [81.0, 33.0, 9.0, 2.0],
+                    at: [6.50, -6.00],
+                },
+                depth: 10.0,
+            },
+            Layer {
+                sheet: "decor/table_and_umbrella.rgba",
+                cell: Piece {
+                    rect: [81.0, 35.0, 9.0, 2.0],
+                    at: [6.50, -8.00],
+                },
+                depth: 10.0,
+            },
+            Layer {
+                sheet: "decor/table_and_umbrella.rgba",
+                cell: Piece {
+                    rect: [81.0, 37.0, 9.0, 2.0],
+                    at: [6.50, -10.00],
+                },
+                depth: 10.0,
+            },
+            Layer {
+                sheet: "decor/table_and_umbrella.rgba",
+                cell: Piece {
+                    rect: [81.0, 39.0, 9.0, 2.0],
+                    at: [6.50, -12.00],
+                },
+                depth: 10.0,
+            },
+            Layer {
+                sheet: "decor/table_and_umbrella.rgba",
+                cell: Piece {
+                    rect: [81.0, 41.0, 9.0, 2.0],
+                    at: [6.50, -14.00],
+                },
+                depth: 10.0,
+            },
+            Layer {
+                sheet: "decor/table_and_umbrella.rgba",
+                cell: Piece {
+                    rect: [81.0, 43.0, 9.0, 2.0],
+                    at: [6.50, -16.00],
+                },
+                depth: 10.0,
+            },
+        ],
+        ..PLAIN
+    },
+    // Table And Umbrella 2
+    DecorDef {
+        sheet: "decor/table_and_umbrella.rgba",
+        cell: Piece {
+            rect: [103.0, 9.0, 42.0, 38.0],
+            at: [0.00, -24.00],
+        },
+        depth: 10.0,
+        ..PLAIN
+    },
+    // Table And Umbrella 3
+    DecorDef {
+        sheet: "decor/table_and_umbrella.rgba",
+        cell: Piece {
+            rect: [150.0, 9.0, 42.0, 38.0],
+            at: [0.00, -24.00],
+        },
+        depth: 10.0,
+        ..PLAIN
+    },
+    // TrashBag
+    DecorDef {
+        sheet: "decor/trashcity.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 16.0, 16.0],
+            at: [0.00, 0.00],
+        },
+        depth: -376.0,
+        layers: &[
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [6.0, 27.0, 3.0, 3.0],
+                    at: [3.55, -3.95],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [2.0, 20.0, 3.0, 2.0],
+                    at: [-2.80, -3.32],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [2.0, 20.0, 3.0, 2.0],
+                    at: [-1.01, -0.20],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [2.0, 20.0, 3.0, 2.0],
+                    at: [-0.16, -3.03],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [0.45, -4.19],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [-4.62, -2.32],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [-2.18, 1.42],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [-1.65, 4.98],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [0.09, 1.08],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [-3.16, -4.40],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [8.0, 25.0, 3.0, 1.0],
+                    at: [-0.39, 3.54],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [11.0, 27.0, 2.0, 2.0],
+                    at: [-2.94, -0.47],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [11.0, 27.0, 2.0, 2.0],
+                    at: [-0.68, 2.88],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [11.0, 27.0, 2.0, 2.0],
+                    at: [-3.54, -2.81],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [-2.30, -2.56],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [-2.30, -2.56],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [4.23, -3.73],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [0.46, -2.14],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [-3.64, -4.40],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [16.0, 27.0, 4.0, 3.0],
+                    at: [-0.37, -0.81],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [8.0, 17.0, 2.0, 3.0],
+                    at: [0.94, -3.51],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [8.0, 17.0, 2.0, 3.0],
+                    at: [-2.32, -1.67],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 23.0, 3.0, 2.0],
+                    at: [3.06, -3.58],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 23.0, 3.0, 2.0],
+                    at: [-3.05, -4.25],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [1.55, -2.03],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [-0.28, -0.34],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [-1.27, -2.39],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [4.0, 17.0, 2.0, 2.0],
+                    at: [0.04, 4.95],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [4.0, 17.0, 2.0, 2.0],
+                    at: [-2.50, -0.27],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [4.0, 17.0, 2.0, 2.0],
+                    at: [2.87, -0.91],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [4.0, 17.0, 2.0, 2.0],
+                    at: [1.67, 1.00],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [6.0, 27.0, 3.0, 3.0],
+                    at: [-4.45, -4.31],
+                },
+                depth: -376.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [6.0, 27.0, 3.0, 3.0],
+                    at: [-1.45, -4.31],
+                },
+                depth: -376.0,
+            },
+        ],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // TrashBag 1
+    DecorDef {
+        sheet: "decor/trashcity.rgba",
+        cell: Piece {
+            rect: [17.0, 0.0, 16.0, 16.0],
+            at: [0.00, 0.00],
+        },
+        depth: 0.0,
+        layers: &[
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [6.0, 27.0, 3.0, 3.0],
+                    at: [3.55, -3.95],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [2.0, 20.0, 3.0, 2.0],
+                    at: [-2.80, -3.32],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [2.0, 20.0, 3.0, 2.0],
+                    at: [-1.01, -0.20],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [2.0, 20.0, 3.0, 2.0],
+                    at: [-0.16, -3.03],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [0.45, -4.19],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [-4.62, -2.32],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [-2.18, 1.42],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [-1.65, 4.98],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [0.09, 1.08],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [-3.16, -4.40],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [8.0, 25.0, 3.0, 1.0],
+                    at: [-0.39, 3.54],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [11.0, 27.0, 2.0, 2.0],
+                    at: [-2.94, -0.47],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [11.0, 27.0, 2.0, 2.0],
+                    at: [-0.68, 2.88],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [11.0, 27.0, 2.0, 2.0],
+                    at: [-3.54, -2.81],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [-2.30, -2.56],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [-2.30, -2.56],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [4.23, -3.73],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [0.46, -2.14],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [-3.64, -4.40],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [16.0, 27.0, 4.0, 3.0],
+                    at: [-0.37, -0.81],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [8.0, 17.0, 2.0, 3.0],
+                    at: [0.94, -3.51],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [8.0, 17.0, 2.0, 3.0],
+                    at: [-2.32, -1.67],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 23.0, 3.0, 2.0],
+                    at: [3.06, -3.58],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 23.0, 3.0, 2.0],
+                    at: [-3.05, -4.25],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [1.55, -2.03],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [-0.28, -0.34],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [-1.27, -2.39],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [4.0, 17.0, 2.0, 2.0],
+                    at: [0.04, 4.95],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [4.0, 17.0, 2.0, 2.0],
+                    at: [-2.50, -0.27],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [4.0, 17.0, 2.0, 2.0],
+                    at: [2.87, -0.91],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [4.0, 17.0, 2.0, 2.0],
+                    at: [1.67, 1.00],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [6.0, 27.0, 3.0, 3.0],
+                    at: [-4.45, -4.31],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [6.0, 27.0, 3.0, 3.0],
+                    at: [-1.45, -4.31],
+                },
+                depth: 0.0,
+            },
+        ],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // TrashCan
+    DecorDef {
+        sheet: "decor/trashcity.rgba",
+        cell: Piece {
+            rect: [34.0, 0.0, 16.0, 16.0],
+            at: [0.00, 2.00],
+        },
+        depth: 0.0,
+        layers: &[
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [6.0, 27.0, 3.0, 3.0],
+                    at: [1.36, 5.27],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [2.0, 20.0, 3.0, 2.0],
+                    at: [-2.66, -1.10],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [2.0, 20.0, 3.0, 2.0],
+                    at: [-3.53, 3.21],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [2.0, 20.0, 3.0, 2.0],
+                    at: [-0.02, -0.81],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [0.59, -1.97],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [-4.48, -0.10],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [-3.12, 4.73],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [-2.22, 5.47],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [0.23, 3.30],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [-3.02, -2.18],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [8.0, 25.0, 3.0, 1.0],
+                    at: [-0.25, 5.76],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [11.0, 27.0, 2.0, 2.0],
+                    at: [-2.80, 1.75],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [11.0, 27.0, 2.0, 2.0],
+                    at: [-0.54, 5.10],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [11.0, 27.0, 2.0, 2.0],
+                    at: [-3.40, -0.59],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [-2.16, -0.34],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [-2.16, -0.34],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [-1.60, 3.75],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [0.60, 0.08],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [-3.50, -2.18],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [16.0, 27.0, 4.0, 3.0],
+                    at: [-0.23, 1.41],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [8.0, 17.0, 2.0, 3.0],
+                    at: [0.59, -2.16],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [8.0, 17.0, 2.0, 3.0],
+                    at: [-2.18, 0.55],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 23.0, 3.0, 2.0],
+                    at: [2.33, -1.36],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 23.0, 3.0, 2.0],
+                    at: [-2.91, -2.03],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [1.69, 0.19],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [-0.14, 1.88],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [-1.13, -0.17],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [4.0, 17.0, 2.0, 2.0],
+                    at: [1.16, 5.32],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [4.0, 17.0, 2.0, 2.0],
+                    at: [-2.36, 1.95],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [4.0, 17.0, 2.0, 2.0],
+                    at: [1.98, -2.76],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [4.0, 17.0, 2.0, 2.0],
+                    at: [1.81, 3.22],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [6.0, 27.0, 3.0, 3.0],
+                    at: [-2.79, -2.90],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [6.0, 27.0, 3.0, 3.0],
+                    at: [-1.31, -2.09],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [0.46, -2.98],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [-2.09, -3.85],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [2.90, -0.48],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [0.02, 4.51],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [1.90, 1.29],
+                },
+                depth: 0.0,
+            },
+        ],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // TrashCan 1
+    DecorDef {
+        sheet: "decor/trashcity.rgba",
+        cell: Piece {
+            rect: [49.0, 0.0, 16.0, 16.0],
+            at: [0.00, 2.00],
+        },
+        depth: 0.0,
+        layers: &[
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [6.0, 27.0, 3.0, 3.0],
+                    at: [1.36, 5.27],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [2.0, 20.0, 3.0, 2.0],
+                    at: [-2.66, -1.10],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [2.0, 20.0, 3.0, 2.0],
+                    at: [-3.53, 3.21],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [2.0, 20.0, 3.0, 2.0],
+                    at: [-0.02, -0.81],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [0.59, -1.97],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [-4.48, -0.10],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [-3.12, 4.73],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [-2.22, 5.47],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [0.23, 3.30],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [-3.02, -2.18],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [8.0, 25.0, 3.0, 1.0],
+                    at: [-0.25, 5.76],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [11.0, 27.0, 2.0, 2.0],
+                    at: [-2.80, 1.75],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [11.0, 27.0, 2.0, 2.0],
+                    at: [-0.54, 5.10],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [11.0, 27.0, 2.0, 2.0],
+                    at: [-3.40, -0.59],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [-2.16, -0.34],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [-2.16, -0.34],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [-1.60, 3.75],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [0.60, 0.08],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 27.0, 2.0, 2.0],
+                    at: [-3.50, -2.18],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [16.0, 27.0, 4.0, 3.0],
+                    at: [-0.23, 1.41],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [8.0, 17.0, 2.0, 3.0],
+                    at: [0.59, -2.16],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [8.0, 17.0, 2.0, 3.0],
+                    at: [-2.18, 0.55],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 23.0, 3.0, 2.0],
+                    at: [2.33, -1.36],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [3.0, 23.0, 3.0, 2.0],
+                    at: [-2.91, -2.03],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [1.69, 0.19],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [-0.14, 1.88],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [-1.13, -0.17],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [4.0, 17.0, 2.0, 2.0],
+                    at: [1.16, 5.32],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [4.0, 17.0, 2.0, 2.0],
+                    at: [-2.36, 1.95],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [4.0, 17.0, 2.0, 2.0],
+                    at: [1.98, -2.76],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [4.0, 17.0, 2.0, 2.0],
+                    at: [1.81, 3.22],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [6.0, 27.0, 3.0, 3.0],
+                    at: [-2.79, -2.90],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [6.0, 27.0, 3.0, 3.0],
+                    at: [-1.31, -2.09],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [0.46, -2.98],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [-2.09, -3.85],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [2.90, -0.48],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [0.02, 4.51],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/trashcity.rgba",
+                cell: Piece {
+                    rect: [13.0, 17.0, 2.0, 2.0],
+                    at: [1.90, 1.29],
+                },
+                depth: 0.0,
+            },
+        ],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // City_Billboard12
+    DecorDef {
+        sheet: "decor/city_billboards2.rgba",
+        cell: Piece {
+            rect: [0.0, 16.0, 96.0, 128.0],
+            at: [0.00, 56.00],
+        },
+        depth: 16.0,
+        layers: &[
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-24.00, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-23.50, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [23.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [24.40, 123.90],
+                },
+                depth: 17.6,
+            },
+        ],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // City_Billboard13
+    DecorDef {
+        sheet: "decor/city_billboards2.rgba",
+        cell: Piece {
+            rect: [0.0, 160.0, 193.0, 128.0],
+            at: [0.00, 56.00],
+        },
+        depth: 16.0,
+        layers: &[
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-72.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-72.40, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-0.90, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-0.40, 123.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [71.10, 123.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [71.60, 123.90],
+                },
+                depth: 17.6,
+            },
+        ],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // City_Billboard14
+    DecorDef {
+        sheet: "decor/city_billboards2.rgba",
+        cell: Piece {
+            rect: [416.0, 192.0, 96.0, 160.0],
+            at: [0.00, 72.00],
+        },
+        depth: 16.0,
+        layers: &[
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [23.80, 155.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [24.30, 155.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-24.20, 155.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-23.70, 155.90],
+                },
+                depth: 17.6,
+            },
+        ],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // City_Billboard15
+    DecorDef {
+        sheet: "decor/city_billboards2.rgba",
+        cell: Piece {
+            rect: [416.0, 16.0, 96.0, 160.0],
+            at: [0.00, 72.00],
+        },
+        depth: 16.0,
+        layers: &[
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [-24.20, 155.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [-23.70, 155.90],
+                },
+                depth: 17.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 25.0, 10.0, 7.0],
+                    at: [23.80, 155.40],
+                },
+                depth: 18.6,
+            },
+            Layer {
+                sheet: "decor/streetlamps_off.rgba",
+                cell: Piece {
+                    rect: [0.0, 34.0, 11.0, 2.0],
+                    at: [24.30, 155.90],
+                },
+                depth: 17.6,
+            },
+        ],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+];
+
+/// `DoodadType.IndoorDoodad` of the City.
+pub const CITY_INDOOR: &[DecorDef] = &[
+    // City Window
+    DecorDef {
+        sheet: "decor/window.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: -7.0,
+        holds: [true, true, false],
+        ..PLAIN
+    },
+    // Urban Doodad FileCabinet
+    DecorDef {
+        sheet: "decor/city_randomdoodads.rgba",
+        cell: Piece {
+            rect: [0.0, 16.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 10.0,
+        toughness: Some(Toughness {
+            health: 3,
+            half: [8.0, 8.0],
+            delay: 0.33,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        pieces: &[DecorPiece {
+            sheet: "decor/city_randomdoodads.rgba",
+            cell: Piece {
+                rect: [0.0, 16.0, 16.0, 32.0],
+                at: [0.00, 8.00],
+            },
+            from: [0.00, 0.00],
+            turns: 0,
+            mirrored: false,
+            size: 3.0,
+            delay: 0.0,
+            stuns: false,
+            bits: Bits::Wood,
+        }],
+        ..PLAIN
+    },
+    // Urban Doodad RubbishBin
+    DecorDef {
+        sheet: "decor/city_randomdoodads.rgba",
+        cell: Piece {
+            rect: [16.0, 29.0, 16.0, 19.0],
+            at: [0.00, 1.50],
+        },
+        depth: 10.0,
+        toughness: Some(Toughness {
+            health: 3,
+            half: [8.0, 8.0],
+            delay: 0.33,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        pieces: &[DecorPiece {
+            sheet: "decor/city_randomdoodads.rgba",
+            cell: Piece {
+                rect: [16.0, 29.0, 16.0, 19.0],
+                at: [0.00, 1.50],
+            },
+            from: [0.00, 0.00],
+            turns: 0,
+            mirrored: false,
+            size: 3.0,
+            delay: 0.0,
+            stuns: false,
+            bits: Bits::Wood,
+        }],
+        ..PLAIN
+    },
+    // City Elevator
+    DecorDef {
+        sheet: "decor/cityelevator.rgba",
+        cell: Piece {
+            rect: [0.0, 36.0, 64.0, 92.0],
+            at: [-1.00, 17.00],
+        },
+        depth: 16.0,
+        layers: &[
+            Layer {
+                sheet: "decor/cityelevator.rgba",
+                cell: Piece {
+                    rect: [0.0, 0.0, 11.0, 16.0],
+                    at: [-16.50, -2.00],
+                },
+                depth: 15.0,
+            },
+            Layer {
+                sheet: "decor/cityelevator.rgba",
+                cell: Piece {
+                    rect: [22.0, 0.0, 11.0, 16.0],
+                    at: [16.50, -2.00],
+                },
+                depth: 15.0,
+            },
+            Layer {
+                sheet: "decor/elevatorwires.rgba",
+                cell: Piece {
+                    rect: [0.0, 20.0, 64.0, 12.0],
+                    at: [0.00, 51.52],
+                },
+                depth: 16.4,
+            },
+            Layer {
+                sheet: "decor/cityelevator.rgba",
+                cell: Piece {
+                    rect: [0.0, 107.0, 64.0, 5.0],
+                    at: [-1.00, -10.00],
+                },
+                depth: 0.0,
+            },
+            Layer {
+                sheet: "decor/cityelevator.rgba",
+                cell: Piece {
+                    rect: [0.0, 59.0, 64.0, 5.0],
+                    at: [-1.00, 37.50],
+                },
+                depth: 0.0,
+            },
+        ],
+        ..PLAIN
+    },
+    // Urban Doodad Toilet
+    DecorDef {
+        sheet: "decor/city_randomdoodads.rgba",
+        cell: Piece {
+            rect: [132.0, 32.0, 16.0, 16.0],
+            at: [0.00, 0.00],
+        },
+        depth: 10.0,
+        toughness: Some(Toughness {
+            health: 3,
+            half: [8.0, 8.0],
+            delay: 0.33,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        pieces: &[DecorPiece {
+            sheet: "decor/city_randomdoodads.rgba",
+            cell: Piece {
+                rect: [132.0, 32.0, 16.0, 16.0],
+                at: [0.00, 0.00],
+            },
+            from: [0.00, 0.00],
+            turns: 0,
+            mirrored: false,
+            size: 3.0,
+            delay: 0.0,
+            stuns: false,
+            bits: Bits::Pot,
+        }],
+        ..PLAIN
+    },
+    // Urban Doodad Mirror
+    DecorDef {
+        sheet: "decor/city_randomdoodads.rgba",
+        cell: Piece {
+            rect: [132.0, 16.0, 11.0, 15.0],
+            at: [0.00, -2.00],
+        },
+        depth: 10.0,
+        layers: &[Layer {
+            sheet: "decor/mirrorshine.rgba",
+            cell: Piece {
+                rect: [0.0, 5.0, 7.0, 11.0],
+                at: [-1.00, -2.00],
+            },
+            depth: 9.5,
+        }],
+        toughness: Some(Toughness {
+            health: 3,
+            half: [8.0, 8.0],
+            delay: 0.33,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        pieces: &[DecorPiece {
+            sheet: "decor/city_randomdoodads.rgba",
+            cell: Piece {
+                rect: [132.0, 16.0, 11.0, 15.0],
+                at: [0.00, -2.00],
+            },
+            from: [0.00, 0.00],
+            turns: 0,
+            mirrored: false,
+            size: 3.0,
+            delay: 0.0,
+            stuns: false,
+            bits: Bits::Glass,
+        }],
+        ..PLAIN
+    },
+    // City Vent Left
+    DecorDef {
+        sheet: "decor/vent.rgba",
+        cell: Piece {
+            rect: [0.0, 16.0, 16.0, 16.0],
+            at: [-6.00, 0.00],
+        },
+        mirrored: [true, false],
+        depth: -7.0,
+        holds: [true, true, false],
+        ..PLAIN
+    },
+    // City Vent Right
+    DecorDef {
+        sheet: "decor/vent.rgba",
+        cell: Piece {
+            rect: [0.0, 16.0, 16.0, 16.0],
+            at: [6.00, 0.00],
+        },
+        depth: -7.0,
+        holds: [true, true, false],
+        ..PLAIN
+    },
+    // City Vent Top
+    DecorDef {
+        sheet: "decor/ventvertical.rgba",
+        cell: Piece {
+            rect: [0.0, 16.0, 16.0, 16.0],
+            at: [0.00, 5.00],
+        },
+        depth: -7.0,
+        holds: [true, false, true],
+        ..PLAIN
+    },
+    // City Vent Bottom
+    DecorDef {
+        sheet: "decor/ventvertical.rgba",
+        cell: Piece {
+            rect: [0.0, 16.0, 16.0, 16.0],
+            at: [0.00, -6.00],
+        },
+        mirrored: [false, true],
+        depth: -7.0,
+        holds: [true, false, true],
+        ..PLAIN
+    },
+    // City_Computer
+    DecorDef {
+        sheet: "decor/city_randomdoodads.rgba",
+        cell: Piece {
+            rect: [114.0, 48.0, 32.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 15.0,
+        frames: 2,
+        in_row: 8,
+        frame_time: 0.1500,
+        ..PLAIN
+    },
+    // City_Couch
+    DecorDef {
+        sheet: "decor/city_randomdoodads.rgba",
+        cell: Piece {
+            rect: [0.0, 80.0, 48.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 15.0,
+        ..PLAIN
+    },
+    // City_BigScreen
+    DecorDef {
+        sheet: "decor/city_randomdoodads.rgba",
+        cell: Piece {
+            rect: [128.0, 99.0, 32.0, 16.0],
+            at: [0.00, 8.00],
+        },
+        depth: 15.0,
+        frames: 2,
+        in_row: 8,
+        frame_time: 0.0334,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // City_Computer2
+    DecorDef {
+        sheet: "decor/city_randomdoodads.rgba",
+        cell: Piece {
+            rect: [47.0, 128.0, 32.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 15.0,
+        frames: 3,
+        in_row: 8,
+        frame_time: 0.0750,
+        ..PLAIN
+    },
+    // City Window Blinds
+    DecorDef {
+        sheet: "decor/windowblinds.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: -7.0,
+        holds: [true, true, false],
+        ..PLAIN
+    },
+    // CeilingLamp
+    DecorDef {
+        sheet: "decor/streetlamps_off.rgba",
+        cell: Piece {
+            rect: [35.0, 25.0, 10.0, 7.0],
+            at: [0.00, 9.00],
+        },
+        depth: -5.0,
+        layers: &[Layer {
+            sheet: "decor/streetlamps_off.rgba",
+            cell: Piece {
+                rect: [0.0, 34.0, 11.0, 2.0],
+                at: [0.50, 3.00],
+            },
+            depth: -6.0,
+        }],
+        holds: [true, true, false],
+        pieces: &[DecorPiece {
+            sheet: "decor/streetlamps_off.rgba",
+            cell: Piece {
+                rect: [35.0, 25.0, 10.0, 7.0],
+                at: [0.00, 0.00],
+            },
+            from: [0.00, 5.50],
+            turns: 0,
+            mirrored: false,
+            size: 8.0,
+            delay: 0.0,
+            stuns: false,
+            bits: Bits::Wood,
+        }],
+        ..PLAIN
+    },
+    // Doodad Freight Container Blue
+    DecorDef {
+        sheet: "decor/shipping_container.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 64.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 6.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Doodad Freight Container Red
+    DecorDef {
+        sheet: "decor/shipping_container_red.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 64.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 6.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+];
+
+/// `DoodadType.Fence` of the City.
+pub const CITY_FENCES: &[DecorDef] = &[
+    // City Gazibo Fence
+    DecorDef {
+        sheet: "decor/gazibo_city.rgba",
+        cell: Piece {
+            rect: [80.0, 0.0, 32.0, 24.0],
+            at: [16.00, 0.00],
+        },
+        depth: 21.0,
+        ..PLAIN
+    },
+    // Doodad BarbedWire Fence Foreground
+    DecorDef {
+        sheet: "decor/barbed_wire_fence.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 16.0, 16.0],
+            at: [0.00, 0.00],
+        },
+        depth: -5.0,
+        strip: Some(Strip::Column(4)),
+        layers: &[Layer {
+            sheet: "decor/barbed_wire_fence_background.rgba",
+            cell: Piece {
+                rect: [0.0, 0.0, 16.0, 16.0],
+                at: [0.00, 0.00],
+            },
+            depth: 0.0,
+        }],
+        holds: [true, true, false],
+        ..PLAIN
+    },
+    // Doodad Fence Watchtower
+    DecorDef {
+        sheet: "decor/fence_watchtower.rgba",
+        cell: Piece {
+            rect: [0.0, 16.0, 38.0, 16.0],
+            at: [-8.00, 0.00],
+        },
+        depth: -5.0,
+        ..PLAIN
+    },
+    // Doodad Fence Refugee
+    DecorDef {
+        sheet: "decor/fence_refugee.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 96.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 21.0,
+        ..PLAIN
+    },
+    // Refugee_CorrugatedFence_01
+    DecorDef {
+        sheet: "decor/refugee_fences.rgba",
+        cell: Piece {
+            rect: [192.0, 32.0, 48.0, 32.0],
+            at: [24.00, 8.00],
+        },
+        depth: 21.0,
+        ..PLAIN
+    },
+    // Refugee_CorrugatedFence_02
+    DecorDef {
+        sheet: "decor/refugee_fences.rgba",
+        cell: Piece {
+            rect: [240.0, 32.0, 48.0, 32.0],
+            at: [24.00, 8.00],
+        },
+        depth: 21.0,
+        ..PLAIN
+    },
+    // Refugee_CorrugatedFence_03
+    DecorDef {
+        sheet: "decor/refugee_fences.rgba",
+        cell: Piece {
+            rect: [288.0, 32.0, 48.0, 32.0],
+            at: [24.00, 8.00],
+        },
+        depth: 21.0,
+        ..PLAIN
+    },
+    // Refugee_CorrugatedFence_04
+    DecorDef {
+        sheet: "decor/refugee_fences.rgba",
+        cell: Piece {
+            rect: [336.0, 32.0, 48.0, 32.0],
+            at: [24.00, 8.00],
+        },
+        depth: 21.0,
+        ..PLAIN
+    },
+    // Refugee_CorrugatedFence_05
+    DecorDef {
+        sheet: "decor/refugee_fences.rgba",
+        cell: Piece {
+            rect: [512.0, 16.0, 96.0, 48.0],
+            at: [40.00, 16.00],
+        },
+        depth: 21.0,
+        ..PLAIN
+    },
+    // Refugee_CorrugatedFence_06
+    DecorDef {
+        sheet: "decor/refugee_fences.rgba",
+        cell: Piece {
+            rect: [608.0, 16.0, 32.0, 48.0],
+            at: [8.00, 16.00],
+        },
+        depth: 21.0,
+        ..PLAIN
+    },
+    // Refugee_CorrugatedFence_07
+    DecorDef {
+        sheet: "decor/refugee_fences.rgba",
+        cell: Piece {
+            rect: [640.0, 16.0, 32.0, 48.0],
+            at: [8.00, 16.00],
+        },
+        depth: 21.0,
+        ..PLAIN
+    },
+];
+
+/// `DoodadType.TreeBushForeground` of the City.
+pub const CITY_GRASS: &[DecorDef] = &[
+    // Long Grass Doodad
+    DecorDef {
+        sheet: "decor/long_grass_backing.rgba",
+        cell: Piece {
+            rect: [16.0, 0.0, 16.0, 16.0],
+            at: [0.00, 0.00],
+        },
+        depth: 21.0,
+        strip: Some(Strip::Edges),
+        layers: &[
+            Layer {
+                sheet: "decor/long_grass.rgba",
+                cell: Piece {
+                    rect: [16.0, 0.0, 4.0, 16.0],
+                    at: [-6.00, 0.00],
+                },
+                depth: -2.0,
+            },
+            Layer {
+                sheet: "decor/long_grass.rgba",
+                cell: Piece {
+                    rect: [20.0, 0.0, 4.0, 16.0],
+                    at: [-2.00, 0.00],
+                },
+                depth: -2.0,
+            },
+            Layer {
+                sheet: "decor/long_grass.rgba",
+                cell: Piece {
+                    rect: [24.0, 0.0, 4.0, 16.0],
+                    at: [2.00, 0.00],
+                },
+                depth: -2.0,
+            },
+            Layer {
+                sheet: "decor/long_grass.rgba",
+                cell: Piece {
+                    rect: [28.0, 0.0, 4.0, 16.0],
+                    at: [6.00, 0.00],
+                },
+                depth: -2.0,
+            },
+        ],
+        ..PLAIN
+    },
+    // Desert Long Grass Doodad
+    DecorDef {
+        sheet: "decor/long_grass_backing_v2.rgba",
+        cell: Piece {
+            rect: [16.0, 0.0, 16.0, 16.0],
+            at: [0.00, 0.00],
+        },
+        depth: 21.0,
+        strip: Some(Strip::Edges),
+        layers: &[
+            Layer {
+                sheet: "decor/long_grass_v2.rgba",
+                cell: Piece {
+                    rect: [16.0, 0.0, 4.0, 16.0],
+                    at: [-6.00, 0.00],
+                },
+                depth: -2.1,
+            },
+            Layer {
+                sheet: "decor/long_grass_v2.rgba",
+                cell: Piece {
+                    rect: [20.0, 0.0, 4.0, 16.0],
+                    at: [-2.00, 0.00],
+                },
+                depth: -2.1,
+            },
+            Layer {
+                sheet: "decor/long_grass_v2.rgba",
+                cell: Piece {
+                    rect: [24.0, 0.0, 4.0, 16.0],
+                    at: [2.00, 0.00],
+                },
+                depth: -2.1,
+            },
+            Layer {
+                sheet: "decor/long_grass_v2.rgba",
+                cell: Piece {
+                    rect: [28.0, 0.0, 4.0, 16.0],
+                    at: [6.00, 0.00],
+                },
+                depth: -2.1,
+            },
+        ],
+        ..PLAIN
+    },
+];
+
+/// `DoodadBloodPool` of the City, and its `floatingObjects`.
+pub const SEWAGE: &str = "decor/poopwater.rgba";
+pub const FLOTSAM: &[Layer] = &[
+    Layer {
+        sheet: "decor/trash.rgba",
+        cell: Piece {
+            rect: [18.0, 4.0, 4.0, 4.0],
+            at: [2.00, 1.00],
+        },
+        depth: -2.5,
+    },
+    Layer {
+        sheet: "decor/trash.rgba",
+        cell: Piece {
+            rect: [10.0, 3.0, 4.0, 5.0],
+            at: [-6.00, 2.50],
+        },
+        depth: -2.5,
+    },
+    Layer {
+        sheet: "decor/trash.rgba",
+        cell: Piece {
+            rect: [26.0, 4.0, 4.0, 4.0],
+            at: [-2.00, 2.50],
+        },
+        depth: -2.5,
+    },
+    Layer {
+        sheet: "decor/trash.rgba",
+        cell: Piece {
+            rect: [2.0, 0.0, 5.0, 8.0],
+            at: [6.50, 3.00],
+        },
+        depth: -2.7,
+    },
+];
+
+/// `DoodadType.BackgroundWindowVault`.
+pub const VAULT_WINDOWS: &[DecorDef] = &[
+    // Window2by2-1
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Window2by2-2
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [32.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Science2by3-1
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [64.0, 0.0, 32.0, 48.0],
+            at: [8.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [2, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Science2by3-2
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [96.0, 0.0, 32.0, 48.0],
+            at: [8.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [2, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Science3by2-1
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [0.0, 112.0, 48.0, 32.0],
+            at: [16.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [3, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Science3by2-2
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [48.0, 112.0, 48.0, 32.0],
+            at: [16.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [3, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Science3by4-1
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [0.0, 48.0, 48.0, 64.0],
+            at: [16.00, 24.00],
+        },
+        depth: 23.5,
+        hides: [3, 4],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Science3by4-2
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [48.0, 48.0, 48.0, 64.0],
+            at: [16.00, 24.00],
+        },
+        depth: 23.5,
+        hides: [3, 4],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Fan2by2
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [64.0, 176.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        frames: 6,
+        in_row: 16,
+        frame_time: 0.0334,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Fan3by3
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [64.0, 208.0, 48.0, 48.0],
+            at: [16.00, 16.00],
+        },
+        depth: 23.5,
+        frames: 6,
+        in_row: 10,
+        frame_time: 0.0334,
+        hides: [3, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Pipe4by1
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [0.0, 160.0, 64.0, 16.0],
+            at: [24.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [4, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Pipe5by1
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [0.0, 144.0, 80.0, 16.0],
+            at: [32.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [5, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Pipe1by3
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [0.0, 176.0, 16.0, 48.0],
+            at: [0.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [1, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Pipe1by5
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [16.0, 176.0, 16.0, 80.0],
+            at: [0.00, 32.00],
+        },
+        depth: 23.5,
+        hides: [1, 5],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Grating2by1
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [80.0, 144.0, 32.0, 16.0],
+            at: [8.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [2, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Grating4by1
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [80.0, 160.0, 64.0, 16.0],
+            at: [24.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [4, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Grating2by2-1
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [32.0, 176.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Grating2by2-2
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [32.0, 208.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Arrow2by2-Left
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [256.0, 144.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Arrow2by2-Right
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [288.0, 144.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Arrow2by2-Up
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [256.0, 112.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Arrow2by2-Down
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [288.0, 112.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by2-1
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [96.0, 48.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by2-2
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [128.0, 48.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by3
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [336.0, 0.0, 32.0, 48.0],
+            at: [8.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [2, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken3by2
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [368.0, 0.0, 48.0, 32.0],
+            at: [16.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [3, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by2-3
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [160.0, 48.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken1by2-1
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [272.0, 48.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [1, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken1by2-2
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [288.0, 48.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [1, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken1by4-1
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [304.0, 16.0, 16.0, 64.0],
+            at: [0.00, 24.00],
+        },
+        depth: 23.5,
+        hides: [1, 4],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken1by4-2
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [320.0, 16.0, 16.0, 64.0],
+            at: [0.00, 24.00],
+        },
+        depth: 23.5,
+        hides: [1, 4],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by2Corner-1
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [224.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken2by2Corner-2
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [256.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken4by1-1
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [192.0, 48.0, 64.0, 16.0],
+            at: [24.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [4, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Wall Broken4by1-2
+    DecorDef {
+        sheet: "decor/vault_windows.rgba",
+        cell: Piece {
+            rect: [192.0, 64.0, 64.0, 16.0],
+            at: [24.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [4, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+];
+
+/// `DoodadType.BackgroundWindowCity`.
+pub const CITY_WINDOWS: &[DecorDef] = &[
+    // 2by2Window 1
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2Window 2
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [32.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2Window 3
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [416.0, 16.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2Window 4
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [448.0, 16.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by3Window 1
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [64.0, 0.0, 32.0, 48.0],
+            at: [8.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [2, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by3Window 2
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [96.0, 0.0, 32.0, 48.0],
+            at: [8.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [2, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by3Window 3
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [416.0, 48.0, 32.0, 48.0],
+            at: [8.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [2, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by3Window 4
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [448.0, 48.0, 32.0, 48.0],
+            at: [8.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [2, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 3by2Window 1
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [368.0, 32.0, 48.0, 32.0],
+            at: [16.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [3, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 3by2Window 2
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [368.0, 64.0, 48.0, 32.0],
+            at: [16.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [3, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 3by4Window 1
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [0.0, 48.0, 48.0, 64.0],
+            at: [16.00, 24.00],
+        },
+        depth: 23.5,
+        hides: [3, 4],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 3by4Window 2
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [48.0, 48.0, 48.0, 64.0],
+            at: [16.00, 24.00],
+        },
+        depth: 23.5,
+        hides: [3, 4],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Grating2by2-1
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [32.0, 176.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Grating2by2-2
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [32.0, 208.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Fan2by2
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [64.0, 192.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        frames: 4,
+        in_row: 16,
+        frame_time: 0.0334,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by3Painting 1
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [368.0, 96.0, 32.0, 48.0],
+            at: [8.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [2, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by3Painting 2
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [400.0, 96.0, 32.0, 48.0],
+            at: [8.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [2, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by3Painting 3
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [432.0, 96.0, 32.0, 48.0],
+            at: [8.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [2, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2SolidGraffiti 1
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [160.0, 160.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2SolidGraffiti 2
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [192.0, 160.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 4by2SolidGraffiti 1
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [96.0, 128.0, 64.0, 32.0],
+            at: [24.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [4, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 4by2SolidGraffiti 2
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [160.0, 128.0, 64.0, 32.0],
+            at: [24.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [4, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 4by2SolidGraffiti 3
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [96.0, 96.0, 64.0, 32.0],
+            at: [24.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [4, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 4by2SolidGraffiti 4
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [96.0, 160.0, 64.0, 32.0],
+            at: [24.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [4, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2BrokenHole 1
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [96.0, 48.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2BrokenHole 2
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [128.0, 48.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by3BrokenHole 1
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [336.0, 0.0, 32.0, 48.0],
+            at: [8.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [2, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by3BrokenHole 2
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [336.0, 48.0, 32.0, 48.0],
+            at: [8.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [2, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 3by2BrokenHole
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [368.0, 0.0, 48.0, 32.0],
+            at: [16.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [3, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2BrokenConcaveBottomLeft
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [192.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2BrokenConcaveBottomRight
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [160.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2BrokenConcaveTopLeft
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [192.0, 80.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2BrokenConcaveTopRight
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [160.0, 80.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2BrokenConvexBottomLeft
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [256.0, 80.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2BrokenConvexBottomRight
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [224.0, 80.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2BrokenConvexTopLeft
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [256.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2BrokenConvexTopRight
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [224.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2BrokenVertical
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [160.0, 48.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 1by2BrokenHorizontal 1
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [272.0, 48.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [1, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 1by2BrokenHorizontal 2
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [288.0, 48.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [1, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 1by4BrokenHorizontal 1
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [304.0, 16.0, 16.0, 64.0],
+            at: [0.00, 24.00],
+        },
+        depth: 23.5,
+        hides: [1, 4],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 1by4BrokenHorizontal 2
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [320.0, 16.0, 16.0, 64.0],
+            at: [0.00, 24.00],
+        },
+        depth: 23.5,
+        hides: [1, 4],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by1BrokenVertical 1
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [128.0, 32.0, 32.0, 16.0],
+            at: [8.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [2, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by1BrokenVertical 2
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [160.0, 32.0, 32.0, 16.0],
+            at: [8.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [2, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 4by1BrokenVertical 1
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [192.0, 48.0, 64.0, 16.0],
+            at: [24.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [4, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 4by1BrokenVertical 2
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [192.0, 64.0, 64.0, 16.0],
+            at: [24.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [4, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Pipe1by3
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [0.0, 176.0, 16.0, 48.0],
+            at: [0.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [1, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Pipe1by5
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [16.0, 176.0, 16.0, 80.0],
+            at: [0.00, 32.00],
+        },
+        depth: 23.5,
+        hides: [1, 5],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Pipe4by1
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [0.0, 160.0, 64.0, 16.0],
+            at: [24.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [4, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Pipe5by1
+    DecorDef {
+        sheet: "decor/city_windows.rgba",
+        cell: Piece {
+            rect: [0.0, 144.0, 80.0, 16.0],
+            at: [32.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [5, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 1by2BrokenPillar 1
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [432.0, 0.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [1, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 1by2BrokenPillar 2
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [432.0, 32.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [1, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 1by2BrokenPillar 3
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [448.0, 0.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [1, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 1by2BrokenPillar 4
+    DecorDef {
+        sheet: "decor/windows.rgba",
+        cell: Piece {
+            rect: [448.0, 32.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [1, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+];
+
+/// `DoodadType.RefugeeProps` from the third on.
+pub const REFUGEE_PROPS: &[DecorDef] = &[
+    // TentDesert4
+    DecorDef {
+        sheet: "decor/tent.rgba",
+        cell: Piece {
+            rect: [255.0, 181.0, 71.0, 42.0],
+            at: [0.00, 15.00],
+        },
+        depth: 20.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // TentDesert5
+    DecorDef {
+        sheet: "decor/tent.rgba",
+        cell: Piece {
+            rect: [255.0, 230.0, 71.0, 42.0],
+            at: [0.00, 15.00],
+        },
+        depth: 20.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Soccerball
+    DecorDef {
+        sheet: "decor/soccerball.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 16.0, 16.0],
+            at: [0.00, 0.00],
+        },
+        depth: 5.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Doodad WashingLine
+    DecorDef {
+        sheet: "decor/refugeeprops_washingline.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 96.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 21.0,
+        gulls: &[
+            (
+                Perch {
+                    at: [35.00, 9.10],
+                    lift: 8.0,
+                    chance: 0.10,
+                },
+                19.0,
+            ),
+            (
+                Perch {
+                    at: [-34.00, 7.00],
+                    lift: 8.0,
+                    chance: 0.10,
+                },
+                19.0,
+            ),
+        ],
+        ..PLAIN
+    },
+    // Doodad Water Tower
+    DecorDef {
+        sheet: "decor/refugeeprops_01.rgba",
+        cell: Piece {
+            rect: [0.0, 32.0, 48.0, 112.0],
+            at: [0.00, 48.00],
+        },
+        depth: 21.0,
+        gulls: &[
+            (
+                Perch {
+                    at: [9.00, 60.00],
+                    lift: 8.0,
+                    chance: 0.10,
+                },
+                19.0,
+            ),
+            (
+                Perch {
+                    at: [-11.50, 60.00],
+                    lift: 8.0,
+                    chance: 0.10,
+                },
+                19.0,
+            ),
+            (
+                Perch {
+                    at: [9.00, 100.00],
+                    lift: 8.0,
+                    chance: 0.10,
+                },
+                19.0,
+            ),
+            (
+                Perch {
+                    at: [-9.00, 100.00],
+                    lift: 8.0,
+                    chance: 0.10,
+                },
+                19.0,
+            ),
+        ],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Doodad See Saw
+    DecorDef {
+        sheet: "decor/refugeeprops_seesaw.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 16.0, 16.0],
+            at: [0.00, 0.00],
+        },
+        depth: 21.0,
+        layers: &[Layer {
+            sheet: "decor/refugeeprops_seesaw.rgba",
+            cell: Piece {
+                rect: [32.0, 0.0, 64.0, 16.0],
+                at: [0.00, 4.00],
+            },
+            depth: 0.0,
+        }],
+        ..PLAIN
+    },
+    // Refugee_Truck_01
+    DecorDef {
+        sheet: "decor/refugee_truck_01.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 64.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 5.3,
+        ..PLAIN
+    },
+    // Refugee_Van_01
+    DecorDef {
+        sheet: "decor/car_unvan.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 64.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 5.3,
+        ..PLAIN
+    },
+    // Refugee_Hatch_01
+    DecorDef {
+        sheet: "decor/car_hatch.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 64.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 5.3,
+        ..PLAIN
+    },
+    // Refugee_CheapBike_01
+    DecorDef {
+        sheet: "decor/car_cheapbike.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 64.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 5.3,
+        ..PLAIN
+    },
+    // Refugee_BarbedFence_01
+    DecorDef {
+        sheet: "decor/refugee_fences.rgba",
+        cell: Piece {
+            rect: [0.0, 20.0, 48.0, 44.0],
+            at: [24.00, 14.00],
+        },
+        depth: 21.0,
+        ..PLAIN
+    },
+    // Refugee_BarbedFence_02
+    DecorDef {
+        sheet: "decor/refugee_fences.rgba",
+        cell: Piece {
+            rect: [48.0, 20.0, 48.0, 44.0],
+            at: [24.00, 14.00],
+        },
+        depth: 21.0,
+        ..PLAIN
+    },
+    // Refugee_BarbedFence_03
+    DecorDef {
+        sheet: "decor/refugee_fences.rgba",
+        cell: Piece {
+            rect: [96.0, 20.0, 48.0, 44.0],
+            at: [24.00, 14.00],
+        },
+        depth: 21.0,
+        ..PLAIN
+    },
+    // Refugee_BarbedFence_04
+    DecorDef {
+        sheet: "decor/refugee_fences.rgba",
+        cell: Piece {
+            rect: [144.0, 20.0, 48.0, 44.0],
+            at: [24.00, 14.00],
+        },
+        depth: 21.0,
+        ..PLAIN
+    },
+    // Refugee_BarbedFence_05
+    DecorDef {
+        sheet: "decor/refugee_fences.rgba",
+        cell: Piece {
+            rect: [384.0, 32.0, 32.0, 32.0],
+            at: [16.00, 8.00],
+        },
+        depth: 21.0,
+        ..PLAIN
+    },
+    // Refugee_CorrugatedFence_01
+    DecorDef {
+        sheet: "decor/refugee_fences.rgba",
+        cell: Piece {
+            rect: [192.0, 32.0, 48.0, 32.0],
+            at: [24.00, 8.00],
+        },
+        depth: 21.0,
+        ..PLAIN
+    },
+    // Refugee_CorrugatedFence_02
+    DecorDef {
+        sheet: "decor/refugee_fences.rgba",
+        cell: Piece {
+            rect: [240.0, 32.0, 48.0, 32.0],
+            at: [24.00, 8.00],
+        },
+        depth: 21.0,
+        ..PLAIN
+    },
+    // Refugee_CorrugatedFence_03
+    DecorDef {
+        sheet: "decor/refugee_fences.rgba",
+        cell: Piece {
+            rect: [288.0, 32.0, 48.0, 32.0],
+            at: [24.00, 8.00],
+        },
+        depth: 21.0,
+        ..PLAIN
+    },
+    // Refugee_CorrugatedFence_04
+    DecorDef {
+        sheet: "decor/refugee_fences.rgba",
+        cell: Piece {
+            rect: [336.0, 32.0, 48.0, 32.0],
+            at: [24.00, 8.00],
+        },
+        depth: 21.0,
+        ..PLAIN
+    },
+    // Refugee_CorrugatedFence_05
+    DecorDef {
+        sheet: "decor/refugee_fences.rgba",
+        cell: Piece {
+            rect: [512.0, 16.0, 96.0, 48.0],
+            at: [40.00, 16.00],
+        },
+        depth: 21.0,
+        ..PLAIN
+    },
+    // RefugeeProps_BrokenCar_01
+    DecorDef {
+        sheet: "decor/refugeeprops_01.rgba",
+        cell: Piece {
+            rect: [100.0, 44.0, 59.0, 25.0],
+            at: [0.00, 4.00],
+        },
+        depth: 19.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Refugee_Tyres
+    DecorDef {
+        sheet: "decor/refugee_tyre.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 16.0, 16.0],
+            at: [0.00, 0.00],
+        },
+        depth: 10.0,
+        ..PLAIN
+    },
+    // Refugee_PowerPole_01
+    DecorDef {
+        sheet: "decor/refugeeprops_01.rgba",
+        cell: Piece {
+            rect: [74.0, 150.0, 20.0, 80.0],
+            at: [0.00, 32.00],
+        },
+        depth: 21.0,
+        gulls: &[(
+            Perch {
+                at: [0.00, 68.00],
+                lift: 8.0,
+                chance: 0.10,
+            },
+            19.0,
+        )],
+        ..PLAIN
+    },
+    // Refugee_PowerPole_02
+    DecorDef {
+        sheet: "decor/refugeeprops_01.rgba",
+        cell: Piece {
+            rect: [107.0, 150.0, 20.0, 80.0],
+            at: [0.00, 32.00],
+        },
+        depth: 21.0,
+        gulls: &[(
+            Perch {
+                at: [0.00, 68.00],
+                lift: 8.0,
+                chance: 0.10,
+            },
+            19.0,
+        )],
+        ..PLAIN
+    },
+    // Refugee_PowerPole_03
+    DecorDef {
+        sheet: "decor/refugeeprops_01.rgba",
+        cell: Piece {
+            rect: [47.0, 182.0, 8.0, 48.0],
+            at: [0.00, 16.00],
+        },
+        depth: 21.0,
+        ..PLAIN
+    },
+    // Refugee_TentInterior_01
+    DecorDef {
+        sheet: "decor/refugeeprops_01.rgba",
+        cell: Piece {
+            rect: [116.0, 26.0, 32.0, 16.0],
+            at: [0.00, 0.00],
+        },
+        depth: 13.0,
+        ..PLAIN
+    },
+    // Refugee_TentInterior_02
+    DecorDef {
+        sheet: "decor/refugeeprops_01.rgba",
+        cell: Piece {
+            rect: [146.0, 26.0, 16.0, 16.0],
+            at: [0.00, 0.00],
+        },
+        depth: 13.0,
+        ..PLAIN
+    },
+    // Refugee_TentInterior_03
+    DecorDef {
+        sheet: "decor/refugeeprops_01.rgba",
+        cell: Piece {
+            rect: [164.0, 26.0, 16.0, 16.0],
+            at: [0.00, 0.00],
+        },
+        depth: 13.0,
+        ..PLAIN
+    },
+    // Refugee_TentInterior_04
+    DecorDef {
+        sheet: "decor/refugeeprops_01.rgba",
+        cell: Piece {
+            rect: [184.0, 34.0, 8.0, 8.0],
+            at: [0.00, -4.00],
+        },
+        depth: 13.0,
+        ..PLAIN
+    },
+    // Refugee_Boxes_01
+    DecorDef {
+        sheet: "decor/refugeeprops_01.rgba",
+        cell: Piece {
+            rect: [4.0, 235.0, 64.0, 20.0],
+            at: [24.00, 2.00],
+        },
+        depth: 19.0,
+        ..PLAIN
+    },
+    // Refugee_Boxes_02
+    DecorDef {
+        sheet: "decor/refugeeprops_01.rgba",
+        cell: Piece {
+            rect: [66.0, 235.0, 48.0, 20.0],
+            at: [24.00, 2.00],
+        },
+        depth: 19.0,
+        ..PLAIN
+    },
+    // Refugee_Dish_01
+    DecorDef {
+        sheet: "decor/refugeeprops_01.rgba",
+        cell: Piece {
+            rect: [47.0, 80.0, 32.0, 32.0],
+            at: [16.00, 8.00],
+        },
+        depth: 21.0,
+        ..PLAIN
+    },
+    // Refugee_Antenna_01
+    DecorDef {
+        sheet: "decor/refugeeprops_01.rgba",
+        cell: Piece {
+            rect: [78.0, 80.0, 32.0, 32.0],
+            at: [16.00, 8.00],
+        },
+        depth: 21.0,
+        ..PLAIN
+    },
+    // Refugee_Books_01
+    DecorDef {
+        sheet: "decor/refugeeprops_01.rgba",
+        cell: Piece {
+            rect: [158.0, 67.0, 32.0, 48.0],
+            at: [0.00, 16.00],
+        },
+        depth: 21.0,
+        ..PLAIN
+    },
+    // Refugee_Books_02
+    DecorDef {
+        sheet: "decor/refugeeprops_01.rgba",
+        cell: Piece {
+            rect: [194.0, 83.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 21.0,
+        ..PLAIN
+    },
+    // Refugee_Books_03
+    DecorDef {
+        sheet: "decor/refugeeprops_01.rgba",
+        cell: Piece {
+            rect: [167.0, 47.0, 32.0, 16.0],
+            at: [0.00, 0.00],
+        },
+        depth: 21.0,
+        ..PLAIN
+    },
+];
+
+/// `DoodadType.VentDoodad`.
+pub const VENTS: &[DecorDef] = &[
+    // City Vent Auto Rotate
+    DecorDef {
+        sheet: "decor/ventvertical.rgba",
+        cell: Piece {
+            rect: [0.0, 16.0, 16.0, 16.0],
+            at: [0.00, 5.00],
+        },
+        depth: -4.0,
+        holds: [true, false, true],
+        ..PLAIN
     },
 ];
 
@@ -2114,11 +6325,6 @@ pub const POLES: &[DecorDef] = &[
             at: [0.00, 8.00],
         },
         depth: 10.0,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
         toughness: Some(Toughness {
             health: 3,
             half: [8.0, 16.0],
@@ -2134,7 +6340,6 @@ pub const POLES: &[DecorDef] = &[
             holds_sides: false,
             holds_roof: true,
         }),
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/watchtower.rgba",
             cell: Piece {
@@ -2149,6 +6354,7 @@ pub const POLES: &[DecorDef] = &[
             stuns: false,
             bits: Bits::Wood,
         }],
+        ..PLAIN
     },
     // City Doodad Pole
     DecorDef {
@@ -2158,11 +6364,6 @@ pub const POLES: &[DecorDef] = &[
             at: [0.00, 8.00],
         },
         depth: 13.5,
-        frames: 1,
-        in_row: 1,
-        frame_time: 1.0000,
-        flip: None,
-        is_attached: true,
         toughness: Some(Toughness {
             health: 3,
             half: [8.0, 8.0],
@@ -2178,7 +6379,6 @@ pub const POLES: &[DecorDef] = &[
             holds_sides: false,
             holds_roof: true,
         }),
-        body: None,
         pieces: &[DecorPiece {
             sheet: "decor/gazibo_city.rgba",
             cell: Piece {
@@ -2193,6 +6393,7 @@ pub const POLES: &[DecorDef] = &[
             stuns: false,
             bits: Bits::Wood,
         }],
+        ..PLAIN
     },
 ];
 
@@ -2313,15 +6514,8 @@ pub const TOWERS: [&[DecorDef]; 3] = [
                 at: [0.00, 20.50],
             },
             depth: 11.5,
-            frames: 1,
-            in_row: 1,
-            frame_time: 1.0000,
-            flip: None,
-            is_attached: false,
-            toughness: None,
-            scaffold: None,
-            body: None,
-            pieces: &[],
+            holds: [false, false, false],
+            ..PLAIN
         },
         // SuperCheckpointHorizontalBackBot
         DecorDef {
@@ -2331,15 +6525,8 @@ pub const TOWERS: [&[DecorDef]; 3] = [
                 at: [0.00, 5.01],
             },
             depth: 45.0,
-            frames: 1,
-            in_row: 1,
-            frame_time: 1.0000,
-            flip: None,
-            is_attached: false,
-            toughness: None,
-            scaffold: None,
-            body: None,
-            pieces: &[],
+            holds: [false, false, false],
+            ..PLAIN
         },
         // SuperCheckpointHorizontalPlatTop
         DecorDef {
@@ -2349,15 +6536,8 @@ pub const TOWERS: [&[DecorDef]; 3] = [
                 at: [0.00, 52.50],
             },
             depth: 11.5,
-            frames: 1,
-            in_row: 1,
-            frame_time: 1.0000,
-            flip: None,
-            is_attached: false,
-            toughness: None,
-            scaffold: None,
-            body: None,
-            pieces: &[],
+            holds: [false, false, false],
+            ..PLAIN
         },
         // SuperCheckpointHorizontalBackTop
         DecorDef {
@@ -2367,15 +6547,8 @@ pub const TOWERS: [&[DecorDef]; 3] = [
                 at: [0.00, 36.51],
             },
             depth: 45.0,
-            frames: 1,
-            in_row: 1,
-            frame_time: 1.0000,
-            flip: None,
-            is_attached: false,
-            toughness: None,
-            scaffold: None,
-            body: None,
-            pieces: &[],
+            holds: [false, false, false],
+            ..PLAIN
         },
         // SuperCheckpointHorizontalPlatTop
         DecorDef {
@@ -2385,15 +6558,8 @@ pub const TOWERS: [&[DecorDef]; 3] = [
                 at: [0.00, 62.50],
             },
             depth: 13.0,
-            frames: 1,
-            in_row: 1,
-            frame_time: 1.0000,
-            flip: None,
-            is_attached: false,
-            toughness: None,
-            scaffold: None,
-            body: None,
-            pieces: &[],
+            holds: [false, false, false],
+            ..PLAIN
         },
         // SuperCheckpointHorizontalPlatTop
         DecorDef {
@@ -2403,15 +6569,8 @@ pub const TOWERS: [&[DecorDef]; 3] = [
                 at: [0.00, 94.00],
             },
             depth: 12.5,
-            frames: 1,
-            in_row: 1,
-            frame_time: 1.0000,
-            flip: None,
-            is_attached: false,
-            toughness: None,
-            scaffold: None,
-            body: None,
-            pieces: &[],
+            holds: [false, false, false],
+            ..PLAIN
         },
         // SuperCheckpointHorizontalBeeper
         DecorDef {
@@ -2424,12 +6583,8 @@ pub const TOWERS: [&[DecorDef]; 3] = [
             frames: 2,
             in_row: 2,
             frame_time: 0.0667,
-            flip: None,
-            is_attached: false,
-            toughness: None,
-            scaffold: None,
-            body: None,
-            pieces: &[],
+            holds: [false, false, false],
+            ..PLAIN
         },
     ],
     &[
@@ -2441,15 +6596,8 @@ pub const TOWERS: [&[DecorDef]; 3] = [
                 at: [0.00, 20.50],
             },
             depth: 11.5,
-            frames: 1,
-            in_row: 1,
-            frame_time: 1.0000,
-            flip: None,
-            is_attached: false,
-            toughness: None,
-            scaffold: None,
-            body: None,
-            pieces: &[],
+            holds: [false, false, false],
+            ..PLAIN
         },
         // SuperCheckpointHorizontalBackBot
         DecorDef {
@@ -2459,15 +6607,8 @@ pub const TOWERS: [&[DecorDef]; 3] = [
                 at: [0.00, 5.01],
             },
             depth: 20.0,
-            frames: 1,
-            in_row: 1,
-            frame_time: 1.0000,
-            flip: None,
-            is_attached: false,
-            toughness: None,
-            scaffold: None,
-            body: None,
-            pieces: &[],
+            holds: [false, false, false],
+            ..PLAIN
         },
         // SuperCheckpointHorizontalPlatTop
         DecorDef {
@@ -2477,15 +6618,8 @@ pub const TOWERS: [&[DecorDef]; 3] = [
                 at: [0.00, 52.50],
             },
             depth: 11.5,
-            frames: 1,
-            in_row: 1,
-            frame_time: 1.0000,
-            flip: None,
-            is_attached: false,
-            toughness: None,
-            scaffold: None,
-            body: None,
-            pieces: &[],
+            holds: [false, false, false],
+            ..PLAIN
         },
         // SuperCheckpointHorizontalBackTop
         DecorDef {
@@ -2495,15 +6629,8 @@ pub const TOWERS: [&[DecorDef]; 3] = [
                 at: [0.00, 36.51],
             },
             depth: 20.0,
-            frames: 1,
-            in_row: 1,
-            frame_time: 1.0000,
-            flip: None,
-            is_attached: false,
-            toughness: None,
-            scaffold: None,
-            body: None,
-            pieces: &[],
+            holds: [false, false, false],
+            ..PLAIN
         },
         // SuperCheckpointHorizontalPlatTop
         DecorDef {
@@ -2513,15 +6640,8 @@ pub const TOWERS: [&[DecorDef]; 3] = [
                 at: [0.00, 62.50],
             },
             depth: 12.1,
-            frames: 1,
-            in_row: 1,
-            frame_time: 1.0000,
-            flip: None,
-            is_attached: false,
-            toughness: None,
-            scaffold: None,
-            body: None,
-            pieces: &[],
+            holds: [false, false, false],
+            ..PLAIN
         },
         // SuperCheckpointHorizontalPlatTop
         DecorDef {
@@ -2531,15 +6651,8 @@ pub const TOWERS: [&[DecorDef]; 3] = [
                 at: [0.00, 94.00],
             },
             depth: 12.5,
-            frames: 1,
-            in_row: 1,
-            frame_time: 1.0000,
-            flip: None,
-            is_attached: false,
-            toughness: None,
-            scaffold: None,
-            body: None,
-            pieces: &[],
+            holds: [false, false, false],
+            ..PLAIN
         },
         // SuperCheckpointHorizontalBeeper
         DecorDef {
@@ -2552,12 +6665,8 @@ pub const TOWERS: [&[DecorDef]; 3] = [
             frames: 2,
             in_row: 16,
             frame_time: 0.0667,
-            flip: None,
-            is_attached: false,
-            toughness: None,
-            scaffold: None,
-            body: None,
-            pieces: &[],
+            holds: [false, false, false],
+            ..PLAIN
         },
     ],
     &[
@@ -2569,15 +6678,8 @@ pub const TOWERS: [&[DecorDef]; 3] = [
                 at: [0.00, 20.50],
             },
             depth: 5.5,
-            frames: 1,
-            in_row: 1,
-            frame_time: 1.0000,
-            flip: None,
-            is_attached: false,
-            toughness: None,
-            scaffold: None,
-            body: None,
-            pieces: &[],
+            holds: [false, false, false],
+            ..PLAIN
         },
         // SuperCheckpointHorizontalBackBot
         DecorDef {
@@ -2587,15 +6689,8 @@ pub const TOWERS: [&[DecorDef]; 3] = [
                 at: [0.00, 5.01],
             },
             depth: 45.0,
-            frames: 1,
-            in_row: 1,
-            frame_time: 1.0000,
-            flip: None,
-            is_attached: false,
-            toughness: None,
-            scaffold: None,
-            body: None,
-            pieces: &[],
+            holds: [false, false, false],
+            ..PLAIN
         },
         // SuperCheckpointHorizontalPlatTop
         DecorDef {
@@ -2605,15 +6700,8 @@ pub const TOWERS: [&[DecorDef]; 3] = [
                 at: [0.00, 52.50],
             },
             depth: 5.5,
-            frames: 1,
-            in_row: 1,
-            frame_time: 1.0000,
-            flip: None,
-            is_attached: false,
-            toughness: None,
-            scaffold: None,
-            body: None,
-            pieces: &[],
+            holds: [false, false, false],
+            ..PLAIN
         },
         // SuperCheckpointHorizontalBackTop
         DecorDef {
@@ -2623,15 +6711,8 @@ pub const TOWERS: [&[DecorDef]; 3] = [
                 at: [0.00, 36.51],
             },
             depth: 45.0,
-            frames: 1,
-            in_row: 1,
-            frame_time: 1.0000,
-            flip: None,
-            is_attached: false,
-            toughness: None,
-            scaffold: None,
-            body: None,
-            pieces: &[],
+            holds: [false, false, false],
+            ..PLAIN
         },
         // SuperCheckpointHorizontalPlatTop
         DecorDef {
@@ -2641,15 +6722,8 @@ pub const TOWERS: [&[DecorDef]; 3] = [
                 at: [0.00, 62.50],
             },
             depth: 5.5,
-            frames: 1,
-            in_row: 1,
-            frame_time: 1.0000,
-            flip: None,
-            is_attached: false,
-            toughness: None,
-            scaffold: None,
-            body: None,
-            pieces: &[],
+            holds: [false, false, false],
+            ..PLAIN
         },
         // SuperCheckpointHorizontalPlatTop
         DecorDef {
@@ -2659,15 +6733,8 @@ pub const TOWERS: [&[DecorDef]; 3] = [
                 at: [0.00, 94.00],
             },
             depth: 12.5,
-            frames: 1,
-            in_row: 1,
-            frame_time: 1.0000,
-            flip: None,
-            is_attached: false,
-            toughness: None,
-            scaffold: None,
-            body: None,
-            pieces: &[],
+            holds: [false, false, false],
+            ..PLAIN
         },
         // SuperCheckpointHorizontalBeeper
         DecorDef {
@@ -2680,12 +6747,8 @@ pub const TOWERS: [&[DecorDef]; 3] = [
             frames: 2,
             in_row: 2,
             frame_time: 0.0667,
-            flip: None,
-            is_attached: false,
-            toughness: None,
-            scaffold: None,
-            body: None,
-            pieces: &[],
+            holds: [false, false, false],
+            ..PLAIN
         },
     ],
 ];
@@ -2706,15 +6769,7 @@ pub const MOOK_DOORS: [MookDoorDef; 2] = [
                 at: [0.00, 16.00],
             },
             depth: 10.0,
-            frames: 1,
-            in_row: 1,
-            frame_time: 1.0000,
-            flip: None,
-            is_attached: true,
-            toughness: None,
-            scaffold: None,
-            body: None,
-            pieces: &[],
+            ..PLAIN
         },
         behind: DecorDef {
             sheet: "decor/door_inside.rgba",
@@ -2723,15 +6778,8 @@ pub const MOOK_DOORS: [MookDoorDef; 2] = [
                 at: [0.00, 8.00],
             },
             depth: 15.0,
-            frames: 1,
-            in_row: 1,
-            frame_time: 1.0000,
-            flip: None,
-            is_attached: false,
-            toughness: None,
-            scaffold: None,
-            body: None,
-            pieces: &[],
+            holds: [false, false, false],
+            ..PLAIN
         },
         leaf: None,
         ruins: [
@@ -2747,15 +6795,7 @@ pub const MOOK_DOORS: [MookDoorDef; 2] = [
                 at: [-5.00, 24.00],
             },
             depth: 13.5,
-            frames: 1,
-            in_row: 1,
-            frame_time: 1.0000,
-            flip: None,
-            is_attached: true,
-            toughness: None,
-            scaffold: None,
-            body: None,
-            pieces: &[],
+            ..PLAIN
         },
         behind: DecorDef {
             sheet: "decor/factorymookdoor_background.rgba",
@@ -2764,15 +6804,8 @@ pub const MOOK_DOORS: [MookDoorDef; 2] = [
                 at: [0.00, 6.00],
             },
             depth: 15.0,
-            frames: 1,
-            in_row: 1,
-            frame_time: 1.0000,
-            flip: None,
-            is_attached: false,
-            toughness: None,
-            scaffold: None,
-            body: None,
-            pieces: &[],
+            holds: [false, false, false],
+            ..PLAIN
         },
         leaf: Some(DecorDef {
             sheet: "decor/factorymookdoor.rgba",
@@ -2781,15 +6814,8 @@ pub const MOOK_DOORS: [MookDoorDef; 2] = [
                 at: [0.00, 8.00],
             },
             depth: 1.0,
-            frames: 1,
-            in_row: 1,
-            frame_time: 1.0000,
-            flip: None,
-            is_attached: false,
-            toughness: None,
-            scaffold: None,
-            body: None,
-            pieces: &[],
+            holds: [false, false, false],
+            ..PLAIN
         }),
         ruins: [
             "decor/door_frame_destroyed.rgba",
@@ -2806,14 +6832,6 @@ pub const ALARM_TOWER: DecorDef = DecorDef {
         at: [0.00, 21.00],
     },
     depth: 16.0,
-    frames: 1,
-    in_row: 1,
-    frame_time: 1.0000,
-    flip: None,
-    is_attached: true,
-    toughness: None,
-    scaffold: None,
-    body: None,
     pieces: &[
         DecorPiece {
             sheet: "decor/jungle_alarmtower.rgba",
@@ -2844,4 +6862,5 @@ pub const ALARM_TOWER: DecorDef = DecorDef {
             bits: Bits::Wood,
         },
     ],
+    ..PLAIN
 };

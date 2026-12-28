@@ -213,6 +213,8 @@ pub struct L1Background {
     pub tree_bushes_background: Vec<L1Piece>,
     pub foliage_background: Vec<L1Piece>,
     pub biome_trees: Vec<L1Piece>,
+    /// `cityBackgroundProps` with their depths.
+    pub city_props: Vec<(f32, L1Piece)>,
 }
 
 impl L1Background {
@@ -228,6 +230,7 @@ impl L1Background {
             tree_bushes_background: backdrops.list(level1_prefabs::TREE_BUSHES_BACKGROUND),
             foliage_background: backdrops.list(level1_prefabs::FOLIAGE_BACKGROUND),
             biome_trees: Vec::new(),
+            city_props: Vec::new(),
         }
     }
 
@@ -262,6 +265,7 @@ impl L1Background {
             tree_bushes_background: Vec::new(),
             foliage_background: Vec::new(),
             biome_trees: Vec::new(),
+            city_props: Vec::new(),
         };
         for line in text.lines() {
             let parts: Vec<&str> = line.split_whitespace().collect();
@@ -308,7 +312,12 @@ impl L1Background {
                 "tree_bushes_background" => out.tree_bushes_background.push(piece),
                 "foliage_background" => out.foliage_background.push(piece),
                 "trees" => out.biome_trees.push(piece),
-                _ => {}
+                _ => {
+                    let depth = tag
+                        .strip_prefix("prop_")
+                        .and_then(|depth| depth.parse().ok());
+                    out.city_props.extend(depth.map(|depth| (depth, piece)));
+                }
             }
         }
         if out.sky.is_none() {
