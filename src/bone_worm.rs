@@ -515,6 +515,7 @@ impl BoneWorm {
             kind: FLESH,
             pos: blow.at,
             vel,
+            is_wound: false,
         };
         emit_vfx(&mut fb.vfx, gush);
         if self.hp == 0 {

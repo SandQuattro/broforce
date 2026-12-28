@@ -426,7 +426,13 @@ pub fn splash_wall(
         return;
     };
     for &event in events.read() {
-        if let VfxEvent::BloodGush { pos, vel, .. } = event {
+        if let VfxEvent::BloodGush {
+            pos,
+            vel,
+            is_wound: true,
+            ..
+        } = event
+        {
             let blow = vel.normalize_or_zero() * 80.0;
             let up = Vec2::from_angle(next_unit(&mut rng) * PI);
             let spray = WallSpray {

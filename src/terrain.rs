@@ -14,6 +14,7 @@ use bevy::ecs::entity::EntityHashSet;
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
+use crate::alien_earth::{self, ALIEN_EARTH, Wound};
 use crate::assets::decor_prefabs::Bits;
 use crate::assets::terrain_compat::is_terrain_compatible;
 use crate::assets::terrain_mask::background_piece;
@@ -60,6 +61,7 @@ const Z_CURB: f32 = layer(5.2);
 const Z_PIPE: f32 = layer(1.0);
 const Z_MACHINE: f32 = layer(-2.0);
 const Z_ON_PIPE: f32 = layer(8.0);
+const Z_ON_ALIEN_EARTH: f32 = layer(5.0);
 
 /// GroundTypes accepted by `Map.IsBlockSolidTerrain` as solid terrain.
 const SOLID_TERRAIN_TYPES: &[u8] = &[
@@ -520,6 +522,7 @@ pub fn update_block_collapse(
     mut sfx: Option<ResMut<Messages<crate::audio::Sfx>>>,
     mut vfx: Option<ResMut<Messages<crate::vfx::VfxEvent>>>,
     mut z_seq: Local<u32>,
+    mut rng: Local<u32>,
 ) {
     if cutscene.is_some_and(|c| c.active) || fail.is_some_and(|f| f.active) {
         return;
@@ -533,6 +536,10 @@ pub fn update_block_collapse(
         let pos = Vec2::new(cell.0 as f32, cell.1 as f32) * TILE;
         if raw == SKULLS {
             skulls::scatter(&mut sfx, &mut vfx, pos, None);
+            continue;
+        }
+        if raw == ALIEN_EARTH {
+            alien_earth::burst(&mut sfx, &mut vfx, pos, &mut rng);
             continue;
         }
         let stone = matches!(raw, 2 | BIG_BRICK | 21 | STATUE);
@@ -561,6 +568,10 @@ pub fn update_block_collapse(
         dirty.0 = true;
         let pos = Vec2::new(x as f32, y as f32) * TILE;
         skulls::scatter(&mut sfx, &mut vfx, pos, Some(damage));
+    }
+    for wound in std::mem::take(&mut grid.wounds) {
+        dirty.0 |= wound.is_broken;
+        wound.bleed(&mut sfx, &mut vfx, &mut rng);
     }
     for _ in 0..std::mem::take(&mut grid.collapse.groans) {
         crate::audio::emit_sfx(&mut sfx, crate::audio::Sfx::SlabShake);
@@ -792,8 +803,8 @@ pub struct TerrainHealth {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CellDamageResult {
     None,
-    /// Also a roof, a boulder, a cage, or skulls that break: `update_block_collapse`
-    /// and `update_rescue_cages` do the rest.
+    /// Also a roof, a boulder, a cage, skulls that break, or any blow on alien earth:
+    /// `update_block_collapse` and `update_rescue_cages` do the rest.
     IgnitedBarrel,
     Chipped(u8),
     Destroyed(u8),
@@ -877,9 +888,9 @@ fn collapsed_back_raw(raw: u8, is_city: bool, is_hell: bool) -> u8 {
         1 | 21 | STATUE | 43..=48 | 57 | 78 => 7, // Earth / HellEarth / CityEarth / CaveRock -> dark earth background
         2 if is_city => BROKEN | CITY_BRICK,
         3 | PIPE | VAULT | CITY_BRICK => BROKEN | raw,
-        2 | 8 => 9,              // Brick / BrickBlockBig -> dark brick background
-        14 | 36 | 37 | 52 => 41, // AlienEarth / AlienFlesh -> alien hive background
-        _ => 0,                  // Bridges, wood, barrels, ladders, eggs -> empty
+        2 | 8 => 9, // Brick / BrickBlockBig -> dark brick background
+        ALIEN_EARTH | 36 | 37 | 52 => 41, // AlienEarth / AlienFlesh -> alien hive background
+        _ => 0,     // Bridges, wood, barrels, ladders, eggs -> empty
     }
 }
 
@@ -1017,6 +1028,10 @@ fn wear_terrain_cell(
             grid.skulls.shot.push(((x, y), damage));
             return CellDamageResult::IgnitedBarrel;
         }
+        if raw == ALIEN_EARTH {
+            grid.wounds.push(Wound::of(grid, (x, y), true));
+            return CellDamageResult::IgnitedBarrel;
+        }
         if is_roof(raw) || matches!(raw, SANDBAG | SMALL_CAGE) {
             grid.roofs.debris.push(((x, y), raw));
             return CellDamageResult::IgnitedBarrel;
@@ -1025,6 +1040,10 @@ fn wear_terrain_cell(
     } else {
         if is_roof(raw) && health.hp[y][x] + point <= 0 {
             grid.roofs.spent.insert((x, y));
+        }
+        if raw == ALIEN_EARTH {
+            grid.wounds.push(Wound::of(grid, (x, y), false));
+            return CellDamageResult::IgnitedBarrel;
         }
         CellDamageResult::Chipped(raw)
     }
@@ -1069,6 +1088,8 @@ pub struct TerrainGrid {
     pub shaking: BTreeMap<(usize, usize), f32>,
     pub roofs: Roofs,
     pub skulls: Skulls,
+    /// The blows on alien earth in this frame.
+    pub wounds: Vec<Wound>,
     /// `otherBigBlockPieces`: what breaks with a cell of a big block or a statue.
     pub joined: HashMap<(i32, i32), Vec<(i32, i32)>>,
     /// Where broken crates threw their ammo out.
@@ -3046,6 +3067,62 @@ fn spawn_big_block(
     dirt_show_foreground(commands, ground, edges, x, y, gt, true, true, rng, seq);
 }
 
+/// `BrickBlock.ShowForeground` and `AlienEarthBlock.ShowForeground`. The edges appear
+/// only where a neighbour is lost (`AlienEarthBlock.ShowTopEdge`).
+fn spawn_alien_earth(
+    commands: &mut Commands,
+    &Ground { grid, start }: &Ground,
+    art: &L1TerrainSprites,
+    (x, y): (usize, usize),
+    bones: &[alien_earth::Bone],
+    rng: &mut Rng,
+    seq: &mut u32,
+) {
+    /// The neighbour, and the edge on its side in `alien_broken`.
+    const EDGES: [((i32, i32), [f32; 4]); 4] = [
+        ((0, 1), [7.0, 0.0, 23.0, 7.0]),
+        ((0, -1), [7.0, 23.0, 23.0, 30.0]),
+        ((-1, 0), [0.0, 7.0, 7.0, 23.0]),
+        ((1, 0), [23.0, 7.0, 30.0, 23.0]),
+    ];
+    let cell = Vec2::new(x as f32, y as f32) * TILE;
+    let set = &art.sets.alien_earth;
+    let mask = surrounds(x, y, |x, y| start.is_block_solid_terrain(x, y));
+    match pick_background_mask(set, mask, x, y, rng) {
+        Some(edge) if !set.is_inside(edge) => {
+            spawn_piece(commands, edge, cell, Z_TERRAIN, seq);
+        }
+        _ => {
+            let centre = cut(&art.alien_centre, x % 10, y % 6);
+            spawn_sprite(commands, centre, cell, Z_TERRAIN, seq);
+        }
+    }
+    for ((dx, dy), [left, top, right, bottom]) in EDGES {
+        let beside = (x as i32 + dx, y as i32 + dy);
+        if start.raw(beside.0, beside.1) != 0 && grid.raw(beside.0, beside.1) == 0 {
+            let edge = Sprite {
+                image: art.alien_broken.clone(),
+                rect: Some(Rect::new(left, top, right, bottom)),
+                ..default()
+            };
+            let at = cell + Vec2::new(dx as f32, dy as f32) * 6.5;
+            spawn_sprite(commands, edge, at, Z_ON_ALIEN_EARTH, seq);
+        }
+    }
+    for bone in bones {
+        let sprite = Sprite {
+            image: art.alien_bones.clone(),
+            rect: Some(bone.picture),
+            ..default()
+        };
+        let turn = quarter_turns(bone.turns);
+        let drawn = spawn_sprite(commands, sprite, cell + bone.at, Z_ON_ALIEN_EARTH, seq);
+        let mut drawn = commands.entity(drawn);
+        let mut place = drawn.entry::<Transform>();
+        place.and_modify(move |mut place| place.rotation = turn);
+    }
+}
+
 /// The kind of a barrel, or whether a crate holds ammo.
 pub fn barrel_variant_at(grid: &TerrainGrid, x: usize, y: usize) -> usize {
     grid.rolled.get(&(x, y)).map_or(0, |rolled| rolled.variant)
@@ -3302,23 +3379,6 @@ pub fn spawn_terrain(
             }
             let cell = Vec2::new(x as f32 * TILE, y as f32 * TILE);
             let mut rng = Rng::for_cell(x, y, 0);
-            let tile = match back {
-                41 => Some(&bt.alien_earth_back),
-                _ => None,
-            };
-            if let Some(tile) = tile {
-                let size = Vec2::splat(TILE);
-                spawn_tile_img(
-                    commands,
-                    tile,
-                    cell,
-                    Z_BACKWALL,
-                    Color::WHITE,
-                    size,
-                    &mut seq,
-                );
-                continue;
-            }
             // `RandomLowerLeftPixel`: one of 8 pictures in a row.
             let strip = match back {
                 11 if is_city => Some(&art.city_vent),
@@ -3346,6 +3406,7 @@ pub fn spawn_terrain(
                 9 | WINDOWS => (&sets.brick_back, earth),
                 10 => (&sets.factory_back, earth),
                 11 | 69 => (&sets.sewer_back, earth),
+                41 => (&sets.alien_earth_back, earth),
                 51 => (&sets.vault_back, earth),
                 BROKEN_SEWER => (&sets.sewer.broken, earth),
                 BROKEN_CITY_BRICK => (&sets.city_brick.broken, earth),
@@ -3389,6 +3450,7 @@ pub fn spawn_terrain(
     }
     stand_girders(commands, art, grid);
 
+    let bones = alien_earth::bones(&start);
     // Foreground terrain blocks.
     for y in 0..grid.height {
         for x in 0..grid.width {
@@ -3399,7 +3461,6 @@ pub fn spawn_terrain(
             let mut rng = Rng::for_cell(x, y, 1);
             let cell = Vec2::new(x as f32 * TILE, y as f32 * TILE);
             let gt = grid.block_ground_type(x as i32, y as i32);
-            let top_open = !grid.is_block_solid_terrain(x as i32, y as i32 + 1);
             if is_roof(raw) {
                 let look = (raw, grid.rolled.get(&(x, y)).map_or(0, |r| r.variant));
                 lift = stand_loose(commands, art, is_city, look, (x, y), false, lift);
@@ -3524,19 +3585,11 @@ pub fn spawn_terrain(
                         &mut seq,
                     );
                 }
-                14 => spawn_tile_img(
-                    commands,
-                    if top_open {
-                        &bt.alien_earth_top
-                    } else {
-                        &bt.alien_earth
-                    },
-                    cell,
-                    Z_TERRAIN,
-                    Color::WHITE,
-                    Vec2::splat(TILE),
-                    &mut seq,
-                ),
+                ALIEN_EARTH => {
+                    let bones = bones.get(&(x as i32, y as i32));
+                    let bones = bones.map_or(&[][..], Vec::as_slice);
+                    spawn_alien_earth(commands, &ground, art, (x, y), bones, &mut rng, &mut seq);
+                }
                 19 => {
                     // Bouncy tyre block.
                     if let Some(piece) = sets.wood.first() {
@@ -3915,6 +3968,7 @@ mod tests {
         art: L1TerrainSprites,
         pieces: Vec<(Vec3, Handle<Image>)>,
         sprites: Vec<(Vec3, Sprite)>,
+        images: Assets<Image>,
     }
 
     impl Drawing {
@@ -3930,12 +3984,22 @@ mod tests {
                 .iter(&world)
                 .map(|(sprite, tf)| (tf.translation, sprite.clone()))
                 .collect();
-            let images = sprites.iter().map(|(at, s)| (*at, s.image.clone()));
+            let pieces = sprites.iter().map(|(at, s)| (*at, s.image.clone()));
             Self {
                 art,
-                pieces: images.collect(),
+                pieces: pieces.collect(),
                 sprites,
+                images,
             }
+        }
+
+        /// The part of a sheet that a sprite shows is not empty.
+        fn is_seen(&self, sprite: &Sprite) -> bool {
+            let image = self.images.get(&sprite.image).unwrap();
+            let whole = Rect::from_corners(Vec2::ZERO, image.size_f32());
+            let URect { min, max } = sprite.rect.unwrap_or(whole).as_urect();
+            let alpha = |x, y| image.pixel_bytes(uvec3(x, y, 0)).unwrap()[3];
+            (min.y..max.y).any(|y| (min.x..max.x).any(|x| alpha(x, y) > 0))
         }
 
         /// What is drawn in a cell from a depth up to the next layer.
@@ -4249,6 +4313,126 @@ mod tests {
             assert!(shown.contains(&shows), "{shown:?}");
         }
         assert_eq!(cuts(&drawing, &drawing.art.small_cage).len(), 8);
+    }
+
+    const ALIEN: [&str; 2] = ["level_alien1", "level_alienqueen"];
+
+    /// `BlockPieceAlienTiledCentre`, `AlienEarthForegroundPrefabs`, and
+    /// `BrickBlockForegroundDestroyedPrefabs` in the colours of the aliens.
+    #[test]
+    fn alien_earth_is_put_together_of_its_own_pieces() {
+        for name in ALIEN {
+            let level = level_of(name);
+            let grid = TerrainGrid::from_level(&level);
+            let drawing = Drawing::of(&grid, &level);
+            let sets = &drawing.art.sets;
+            let centres = cuts(&drawing, &drawing.art.alien_centre);
+            let edges = masked(&sets.alien_earth);
+            let (mut inner, mut outer) = (0, 0);
+            for (x, y) in cells(&grid).filter(|&(x, y)| grid.cells[y][x] == ALIEN_EARTH) {
+                let cell = (x as i32, y as i32);
+                if surrounds(x, y, |x, y| grid.is_block_solid_terrain(x, y)) == 0xff {
+                    inner += 1;
+                    assert!(
+                        centres.contains(&(cell, (x % 10, y % 6))),
+                        "{name} {cell:?}"
+                    );
+                } else if !centres.iter().any(|&(at, _)| at == cell) {
+                    outer += 1;
+                    let drawn = drawing.at((x, y), Z_TERRAIN);
+                    let is_edge = edges.iter().any(|piece| drawn.contains(&&piece.image));
+                    assert!(is_edge, "{name} {cell:?}");
+                }
+            }
+            assert!(inner > 20 && outer > 20, "{name}: {inner}, {outer}");
+            let walls = masked(&sets.alien_earth_back);
+            let windows = crate::decor::windows(&grid, &level.doodads);
+            for (x, y) in cells(&grid).filter(|&(x, y)| grid.back[y][x] == 41) {
+                let drawn = drawing.at((x, y), Z_BACKWALL);
+                let is_wall = walls.iter().any(|piece| drawn.contains(&&piece.image));
+                let is_window = windows.contains(&(x as i32, y as i32));
+                assert!(is_wall || is_window, "{name} {x}, {y}");
+            }
+        }
+    }
+
+    /// The edges of a sheet in the cells of a kind: their places from the cell and
+    /// their pictures.
+    fn parts(
+        drawing: &Drawing,
+        sheet: &Handle<Image>,
+        (x, y): (usize, usize),
+    ) -> Vec<(Vec2, Rect)> {
+        let cell = Vec2::new(x as f32, y as f32) * TILE;
+        let sprites = drawing.sprites.iter().filter(|(_, s)| s.image == *sheet);
+        let parts = sprites.map(|(at, sprite)| (at.truncate() - cell, sprite.rect.unwrap()));
+        parts
+            .filter(|(at, _)| at.abs().max_element() <= TILE * 0.5)
+            .collect()
+    }
+
+    /// `AlienEarthBlock.ShowTopEdge` and its like; the block takes its bones along.
+    #[test]
+    fn alien_earth_breaks_with_ragged_edges() {
+        let level = level_of("level_alien1");
+        let mut grid = TerrainGrid::from_level(&level);
+        let before = Drawing::of(&grid, &level);
+        assert_eq!(cuts(&before, &before.art.alien_broken), []);
+        // The boulders come later.
+        let bones = alien_earth::bones(&TerrainGrid {
+            cells: level.raw_terrain.clone(),
+            ..TerrainGrid::from_level(&level)
+        });
+        let all = bones.values().map(Vec::len).sum::<usize>();
+        let shown = |drawing: &Drawing| {
+            let is_bone = |(_, s): &&(Vec3, Sprite)| s.image == drawing.art.alien_bones;
+            drawing.sprites.iter().filter(is_bone).count()
+        };
+        assert!(all > 50);
+        assert_eq!(shown(&before), all);
+
+        let is_alien = |x: usize, y: usize| level.raw_terrain[y][x] == ALIEN_EARTH;
+        let (x, y) = cells(&grid)
+            .find(|&(x, y)| {
+                (1..grid.width - 1).contains(&x)
+                    && (1..grid.height - 1).contains(&y)
+                    && is_alien(x, y)
+                    && [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]
+                        .iter()
+                        .all(|&(x, y)| is_alien(x, y))
+            })
+            .unwrap();
+        grid.collapse_cell(x, y);
+        assert_eq!(grid.back[y][x], 41);
+        let after = Drawing::of(&grid, &level);
+        // The blocks around the hole keep their look.
+        let gone = (x as i32, y as i32);
+        let mut centres = cuts(&before, &before.art.alien_centre);
+        centres.retain(|&(cell, _)| cell != gone);
+        assert_eq!(cuts(&after, &after.art.alien_centre), centres);
+        let broken = |cell| parts(&after, &after.art.alien_broken, cell);
+        let edge = |at: (f32, f32), rect: (f32, f32, f32, f32)| {
+            vec![(Vec2::from(at), Rect::new(rect.0, rect.1, rect.2, rect.3))]
+        };
+        assert_eq!(broken((x, y - 1)), edge((0.0, 6.5), (7.0, 0.0, 23.0, 7.0)));
+        assert_eq!(
+            broken((x, y + 1)),
+            edge((0.0, -6.5), (7.0, 23.0, 23.0, 30.0))
+        );
+        assert_eq!(broken((x + 1, y)), edge((-6.5, 0.0), (0.0, 7.0, 7.0, 23.0)));
+        assert_eq!(
+            broken((x - 1, y)),
+            edge((6.5, 0.0), (23.0, 7.0, 30.0, 23.0))
+        );
+
+        let is_edge = |(_, s): &&(Vec3, Sprite)| s.image == after.art.alien_broken;
+        let mut edges = after.sprites.iter().filter(is_edge);
+        assert!(edges.all(|(_, edge)| after.is_seen(edge)));
+
+        let (&(x, y), lost) = bones.iter().next().unwrap();
+        let mut grid = TerrainGrid::from_level(&level);
+        grid.collapse_cell(x as usize, y as usize);
+        assert_eq!(shown(&Drawing::of(&grid, &level)), all - lost.len());
     }
 
     /// `ladderPrefabs` of the theme, and `blockPrefabBridge2`.

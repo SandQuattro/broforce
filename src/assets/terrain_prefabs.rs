@@ -3,6 +3,1247 @@
 
 use crate::assets::level1_prefabs::PieceDef;
 
+pub const ALIEN_BG_ALLALONEEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_bg_allaloneedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_BG_BOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_bottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_bottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_bottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const ALIEN_BG_BOTTOMLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_bottomleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_bottomleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const ALIEN_BG_BOTTOMLEFTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const ALIEN_BG_BOTTOMLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_bg_bottomleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_BG_BOTTOMLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_bg_bottomleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_BG_BOTTOMRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_bottomrightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_bottomrightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const ALIEN_BG_BOTTOMRIGHTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const ALIEN_BG_BOTTOMRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_bg_bottomrightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_BG_ERRORPIECES: &[PieceDef] = &[];
+
+pub const ALIEN_BG_FOURWAYJUNCTION: &[PieceDef] = &[];
+
+pub const ALIEN_BG_LEFTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_leftedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_leftedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_leftedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const ALIEN_BG_LEFTRIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_leftrightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_leftrightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_leftrightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const ALIEN_BG_LINTERSECTIONBOTTOM_BOTTOMLEFT: &[PieceDef] = &[];
+
+pub const ALIEN_BG_LINTERSECTIONBOTTOM_BOTTOMRIGHT: &[PieceDef] = &[];
+
+pub const ALIEN_BG_LINTERSECTIONLEFT_BOTTOMLEFT: &[PieceDef] = &[];
+
+pub const ALIEN_BG_LINTERSECTIONLEFT_TOPLEFT: &[PieceDef] = &[];
+
+pub const ALIEN_BG_LINTERSECTIONRIGHT_BOTTOMRIGHT: &[PieceDef] = &[];
+
+pub const ALIEN_BG_LINTERSECTIONRIGHT_TOPRIGHT: &[PieceDef] = &[];
+
+pub const ALIEN_BG_LINTERSECTIONTOP_TOPLEFT: &[PieceDef] = &[];
+
+pub const ALIEN_BG_LINTERSECTIONTOP_TOPRIGHT: &[PieceDef] = &[];
+
+pub const ALIEN_BG_RIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_rightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_rightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_rightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const ALIEN_BG_SOLIDDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_soliddecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_soliddecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_soliddecorations_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_soliddecorations_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const ALIEN_BG_SOLIDDEEPS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_soliddeeps_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_soliddeeps_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_soliddeeps_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_soliddeeps_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const ALIEN_BG_SOLIDSHALLOWS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_solidshallows_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_solidshallows_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_solidshallows_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_solidshallows_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const ALIEN_BG_SOLIDTWOBYTWOS: &[PieceDef] = &[];
+
+pub const ALIEN_BG_TJUNCTIONBOTTOM: &[PieceDef] = &[];
+
+pub const ALIEN_BG_TJUNCTIONLEFT: &[PieceDef] = &[];
+
+pub const ALIEN_BG_TJUNCTIONRIGHT: &[PieceDef] = &[];
+
+pub const ALIEN_BG_TJUNCTIONSOLIDBOTTOM: &[PieceDef] = &[];
+
+pub const ALIEN_BG_TJUNCTIONSOLIDLEFT: &[PieceDef] = &[];
+
+pub const ALIEN_BG_TJUNCTIONSOLIDRIGHT: &[PieceDef] = &[];
+
+pub const ALIEN_BG_TJUNCTIONSOLIDTOP: &[PieceDef] = &[];
+
+pub const ALIEN_BG_TJUNCTIONTOP: &[PieceDef] = &[];
+
+pub const ALIEN_BG_TOPBOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_topbottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_topbottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_topbottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const ALIEN_BG_TOPBOTTOMLEFTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_bg_topbottomleftedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_BG_TOPBOTTOMRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_bg_topbottomrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_BG_TOPEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_topedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_topedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_topedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const ALIEN_BG_TOPLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_topleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_topleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const ALIEN_BG_TOPLEFTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const ALIEN_BG_TOPLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_bg_topleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_BG_TOPLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_bg_topleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_BG_TOPRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_toprightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_bg_toprightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const ALIEN_BG_TOPRIGHTCORNERSINGLE: &[PieceDef] = &[];
+
+pub const ALIEN_BG_TOPRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_bg_toprightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_ALLALONEEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_allaloneedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_BOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_bottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_bottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_bottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const ALIEN_FG_BOTTOMLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_bottomleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_bottomleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const ALIEN_FG_BOTTOMLEFTCORNERSINGLE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_bottomleftcornersingle_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_BOTTOMLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_bottomleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_BOTTOMLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_bottomleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_BOTTOMRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_bottomrightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_bottomrightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const ALIEN_FG_BOTTOMRIGHTCORNERSINGLE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_bottomrightcornersingle_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_BOTTOMRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_bottomrightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_ERRORPIECES: &[PieceDef] = &[];
+
+pub const ALIEN_FG_FOURWAYJUNCTION: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_fourwayjunction_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_LEFTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_leftedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_leftedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_leftedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const ALIEN_FG_LEFTRIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_leftrightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_leftrightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_leftrightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_leftrightedges_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_leftrightedges_4.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_leftrightedges_5.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_leftrightedges_6.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_leftrightedges_7.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_leftrightedges_8.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_leftrightedges_9.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const ALIEN_FG_LINTERSECTIONBOTTOM_BOTTOMLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_lintersectionbottom_bottomleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_LINTERSECTIONBOTTOM_BOTTOMRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_lintersectionbottom_bottomright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_LINTERSECTIONLEFT_BOTTOMLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_lintersectionleft_bottomleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_LINTERSECTIONLEFT_TOPLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_lintersectionleft_topleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_LINTERSECTIONRIGHT_BOTTOMRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_lintersectionright_bottomright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_LINTERSECTIONRIGHT_TOPRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_lintersectionright_topright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_LINTERSECTIONTOP_TOPLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_lintersectiontop_topleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_LINTERSECTIONTOP_TOPRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_lintersectiontop_topright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_RIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_rightedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_rightedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_rightedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const ALIEN_FG_SOLIDDECORATIONS: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_soliddecorations_0.rgba",
+    offset_x: -8.000,
+    offset_y: -8.000,
+    width: 16.000,
+    height: 16.000,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_SOLIDDEEPS: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_soliddeeps_0.rgba",
+    offset_x: -8.000,
+    offset_y: -8.000,
+    width: 16.000,
+    height: 16.000,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_SOLIDSHALLOWS: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_solidshallows_0.rgba",
+    offset_x: -8.000,
+    offset_y: -8.000,
+    width: 16.000,
+    height: 16.000,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_SOLIDTWOBYTWOS: &[PieceDef] = &[];
+
+pub const ALIEN_FG_TJUNCTIONBOTTOM: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_tjunctionbottom_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_TJUNCTIONLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_tjunctionleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_TJUNCTIONRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_tjunctionright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_TJUNCTIONSOLIDBOTTOM: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_tjunctionsolidbottom_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_TJUNCTIONSOLIDLEFT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_tjunctionsolidleft_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_TJUNCTIONSOLIDRIGHT: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_tjunctionsolidright_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_TJUNCTIONSOLIDTOP: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_tjunctionsolidtop_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_TJUNCTIONTOP: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_tjunctiontop_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_TOPBOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_topbottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_topbottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_topbottomedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_topbottomedges_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_topbottomedges_4.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_topbottomedges_5.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_topbottomedges_6.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_topbottomedges_7.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_topbottomedges_8.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_topbottomedges_9.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const ALIEN_FG_TOPBOTTOMLEFTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_topbottomleftedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_TOPBOTTOMRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_topbottomrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_TOPEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_topedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_topedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_topedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const ALIEN_FG_TOPLEFTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_topleftcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_topleftcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const ALIEN_FG_TOPLEFTCORNERSINGLE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_topleftcornersingle_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_TOPLEFTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_topleftinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_TOPLEFTRIGHTEDGES: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_topleftrightedges_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_TOPRIGHTCORNER: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_toprightcorner_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/alien_fg_toprightcorner_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const ALIEN_FG_TOPRIGHTCORNERSINGLE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_toprightcornersingle_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const ALIEN_FG_TOPRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/alien_fg_toprightinnercorner_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 16.043,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
 pub const BARREL: &[PieceDef] = &[
     PieceDef {
         file: "env/l1/terrain/barrel_0.rgba",
@@ -22281,6 +23522,102 @@ pub const WOOD: &[PieceDef] = &[
         parallax_x: 0.0,
         parallax_y: 0.0,
     },
+];
+
+pub const ALIEN_BG_SET: [&[PieceDef]; 45] = [
+    ALIEN_BG_ERRORPIECES,
+    ALIEN_BG_SOLIDDEEPS,
+    ALIEN_BG_SOLIDSHALLOWS,
+    ALIEN_BG_SOLIDDECORATIONS,
+    ALIEN_BG_TOPEDGES,
+    ALIEN_BG_BOTTOMEDGES,
+    ALIEN_BG_LEFTEDGES,
+    ALIEN_BG_RIGHTEDGES,
+    ALIEN_BG_TOPLEFTCORNER,
+    ALIEN_BG_TOPRIGHTCORNER,
+    ALIEN_BG_BOTTOMLEFTCORNER,
+    ALIEN_BG_BOTTOMRIGHTCORNER,
+    ALIEN_BG_TOPLEFTINNERCORNER,
+    ALIEN_BG_TOPRIGHTINNERCORNER,
+    ALIEN_BG_BOTTOMLEFTINNERCORNER,
+    ALIEN_BG_BOTTOMRIGHTINNERCORNER,
+    ALIEN_BG_TOPBOTTOMEDGES,
+    ALIEN_BG_LEFTRIGHTEDGES,
+    ALIEN_BG_TOPBOTTOMLEFTEDGES,
+    ALIEN_BG_TOPBOTTOMRIGHTEDGES,
+    ALIEN_BG_TOPLEFTRIGHTEDGES,
+    ALIEN_BG_BOTTOMLEFTRIGHTEDGES,
+    ALIEN_BG_ALLALONEEDGES,
+    ALIEN_BG_TOPLEFTCORNERSINGLE,
+    ALIEN_BG_TOPRIGHTCORNERSINGLE,
+    ALIEN_BG_BOTTOMLEFTCORNERSINGLE,
+    ALIEN_BG_BOTTOMRIGHTCORNERSINGLE,
+    ALIEN_BG_TJUNCTIONTOP,
+    ALIEN_BG_TJUNCTIONLEFT,
+    ALIEN_BG_TJUNCTIONRIGHT,
+    ALIEN_BG_TJUNCTIONBOTTOM,
+    ALIEN_BG_TJUNCTIONSOLIDTOP,
+    ALIEN_BG_TJUNCTIONSOLIDBOTTOM,
+    ALIEN_BG_TJUNCTIONSOLIDLEFT,
+    ALIEN_BG_TJUNCTIONSOLIDRIGHT,
+    ALIEN_BG_LINTERSECTIONLEFT_TOPLEFT,
+    ALIEN_BG_LINTERSECTIONLEFT_BOTTOMLEFT,
+    ALIEN_BG_LINTERSECTIONTOP_TOPLEFT,
+    ALIEN_BG_LINTERSECTIONTOP_TOPRIGHT,
+    ALIEN_BG_LINTERSECTIONBOTTOM_BOTTOMLEFT,
+    ALIEN_BG_LINTERSECTIONBOTTOM_BOTTOMRIGHT,
+    ALIEN_BG_LINTERSECTIONRIGHT_TOPRIGHT,
+    ALIEN_BG_LINTERSECTIONRIGHT_BOTTOMRIGHT,
+    ALIEN_BG_FOURWAYJUNCTION,
+    ALIEN_BG_SOLIDTWOBYTWOS,
+];
+
+pub const ALIEN_FG_SET: [&[PieceDef]; 45] = [
+    ALIEN_FG_ERRORPIECES,
+    ALIEN_FG_SOLIDDEEPS,
+    ALIEN_FG_SOLIDSHALLOWS,
+    ALIEN_FG_SOLIDDECORATIONS,
+    ALIEN_FG_TOPEDGES,
+    ALIEN_FG_BOTTOMEDGES,
+    ALIEN_FG_LEFTEDGES,
+    ALIEN_FG_RIGHTEDGES,
+    ALIEN_FG_TOPLEFTCORNER,
+    ALIEN_FG_TOPRIGHTCORNER,
+    ALIEN_FG_BOTTOMLEFTCORNER,
+    ALIEN_FG_BOTTOMRIGHTCORNER,
+    ALIEN_FG_TOPLEFTINNERCORNER,
+    ALIEN_FG_TOPRIGHTINNERCORNER,
+    ALIEN_FG_BOTTOMLEFTINNERCORNER,
+    ALIEN_FG_BOTTOMRIGHTINNERCORNER,
+    ALIEN_FG_TOPBOTTOMEDGES,
+    ALIEN_FG_LEFTRIGHTEDGES,
+    ALIEN_FG_TOPBOTTOMLEFTEDGES,
+    ALIEN_FG_TOPBOTTOMRIGHTEDGES,
+    ALIEN_FG_TOPLEFTRIGHTEDGES,
+    ALIEN_FG_BOTTOMLEFTRIGHTEDGES,
+    ALIEN_FG_ALLALONEEDGES,
+    ALIEN_FG_TOPLEFTCORNERSINGLE,
+    ALIEN_FG_TOPRIGHTCORNERSINGLE,
+    ALIEN_FG_BOTTOMLEFTCORNERSINGLE,
+    ALIEN_FG_BOTTOMRIGHTCORNERSINGLE,
+    ALIEN_FG_TJUNCTIONTOP,
+    ALIEN_FG_TJUNCTIONLEFT,
+    ALIEN_FG_TJUNCTIONRIGHT,
+    ALIEN_FG_TJUNCTIONBOTTOM,
+    ALIEN_FG_TJUNCTIONSOLIDTOP,
+    ALIEN_FG_TJUNCTIONSOLIDBOTTOM,
+    ALIEN_FG_TJUNCTIONSOLIDLEFT,
+    ALIEN_FG_TJUNCTIONSOLIDRIGHT,
+    ALIEN_FG_LINTERSECTIONLEFT_TOPLEFT,
+    ALIEN_FG_LINTERSECTIONLEFT_BOTTOMLEFT,
+    ALIEN_FG_LINTERSECTIONTOP_TOPLEFT,
+    ALIEN_FG_LINTERSECTIONTOP_TOPRIGHT,
+    ALIEN_FG_LINTERSECTIONBOTTOM_BOTTOMLEFT,
+    ALIEN_FG_LINTERSECTIONBOTTOM_BOTTOMRIGHT,
+    ALIEN_FG_LINTERSECTIONRIGHT_TOPRIGHT,
+    ALIEN_FG_LINTERSECTIONRIGHT_BOTTOMRIGHT,
+    ALIEN_FG_FOURWAYJUNCTION,
+    ALIEN_FG_SOLIDTWOBYTWOS,
 ];
 
 pub const BIG_FG_SET: [&[PieceDef]; 45] = [

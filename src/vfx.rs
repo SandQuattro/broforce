@@ -690,6 +690,8 @@ pub enum VfxEvent {
         kind: crate::doodads::MookKind,
         pos: Vec2,
         vel: Vec2,
+        /// Of a unit: with drops, and with stains on the back wall.
+        is_wound: bool,
     },
     /// `Block.Bloody`: blood on one side of a block. `fully`: the whole side.
     StainBlock {
@@ -2899,6 +2901,7 @@ pub fn spawn_vfx(
                         (Bits::Trash, _) => 3,
                         (Bits::Web, _) => 19,
                         (Bits::Metal, _) => 12,
+                        (Bits::AlienDirt, _) => 6,
                         // `SkullsBlock.GetSkullSpawnNumber`.
                         (Bits::Skull, _) => {
                             let (fewest, kinds) = match active_debris {
