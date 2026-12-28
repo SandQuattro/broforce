@@ -24,8 +24,6 @@ const CRY_FRAME: i32 = 15;
 const LAST_COL: i32 = 13;
 const RISE_ROW: usize = 9;
 const FRAME_TIME: f32 = 0.0333;
-/// `AddAction(EnemyActionType.Wait, 1f)`.
-const DAZED: f32 = 1.0;
 
 /// The body of an undead who may stand up again.
 #[derive(Component, Debug, Default)]
@@ -163,7 +161,7 @@ pub fn animate_rising(
         Entity,
         &mut Rising,
         &mut Mook,
-        &MookExtra,
+        &mut MookExtra,
         &mut Transform,
         &mut Sprite,
     )>,
@@ -173,7 +171,7 @@ pub fn animate_rising(
         return;
     }
     let dt = clock.step(&time);
-    for (entity, mut rising, mut mook, ex, mut tf, mut sprite) in &mut undead {
+    for (entity, mut rising, mut mook, mut ex, mut tf, mut sprite) in &mut undead {
         rising.time += dt;
         if rising.time > FRAME_TIME {
             rising.time -= FRAME_TIME;
@@ -187,7 +185,7 @@ pub fn animate_rising(
         if disturbed || rising.frame < 0 {
             commands.entity(entity).remove::<Rising>();
             if !disturbed {
-                mook.stun = DAZED;
+                ex.mind.rise();
             }
             continue;
         }

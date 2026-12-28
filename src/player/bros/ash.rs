@@ -347,7 +347,7 @@ pub(crate) fn tick_rampage(
         new_pos,
         Vec2::new(64.0, 16.0),
         Flee::Side(sign),
-        0.5,
+        (0.5, false),
     );
 }
 
@@ -508,7 +508,7 @@ pub(crate) fn tick_chainsaw_melee(
                 new_pos,
                 Vec2::new(80.0, 24.0),
                 Flee::Away,
-                2.0,
+                (2.0, true),
             );
         }
         // `TryMeleeTerrain(8)`: impaling chainsaw tears straight through walls/barrels!

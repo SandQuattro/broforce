@@ -158,14 +158,6 @@ impl MookKind {
         matches!(self, Self::Jetpack | Self::AlienMosquito)
     }
 
-    /// `MookRiotShield.FireWeapon` and `SkinnedMook.UseFire` are empty.
-    pub(super) fn shoots(self) -> bool {
-        !matches!(
-            self,
-            Self::RiotShield | Self::Skinless | Self::AlienMelter | Self::Scout
-        )
-    }
-
     /// Running speed in px/s: calm, alerted, and frightened or burning
     /// (`speed` of the prefab and its changes in `AnimateRunning`).
     pub(crate) fn run_speeds(self) -> (f32, f32, f32) {

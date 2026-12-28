@@ -91,6 +91,7 @@ mod scout;
 mod skulls;
 mod slime;
 mod small_cages;
+mod soldiers;
 mod soul_turret;
 mod spikes;
 mod sprint;
@@ -1087,6 +1088,17 @@ fn spawn_mook(app: &mut App, feet: Vec2, hp: i32) -> Entity {
             Visibility::Inherited,
         ))
         .id()
+}
+
+/// He has just noticed the hero.
+fn alert_soldier(app: &mut App, soldier: Entity) {
+    use crate::doodads::{Foe, MookExtra, Nature};
+    let hero = player_state(app).0;
+    let tf = app.world().get::<Transform>(soldier).unwrap();
+    let feet = tf.translation.truncate() - Vec2::Y * SPRITE_OFFSET_Y;
+    let mut ex = app.world_mut().get_mut::<MookExtra>(soldier).unwrap();
+    let nature = Nature::of(ex.kind, false).unwrap();
+    ex.mind.alert(&nature, feet, hero, Foe::Hero(hero), 0.0);
 }
 
 #[allow(dead_code)]

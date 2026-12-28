@@ -403,8 +403,7 @@ fn the_enemies_shoot_at_him() {
         "##############################",
     ]);
     assert_eq!(feet(&mut app).len(), 1);
-    let mook = spawn_mook(&mut app, Vec2::new(250.0, 8.0), 3);
-    app.world_mut().get_mut::<Mook>(mook).unwrap().facing = 1.0;
+    spawn_mook(&mut app, Vec2::new(390.0, 8.0), 3);
     for _ in 0..600 {
         wait(&mut app, 0.02);
         if feet(&mut app).is_empty() {

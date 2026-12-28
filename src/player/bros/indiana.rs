@@ -458,7 +458,7 @@ fn crack_whip(
         Vec2::new(mid.x, pos.y),
         Vec2::new(half.x, 12.0),
         Flee::Side(dir),
-        1.0,
+        (1.0, false),
     );
 }
 

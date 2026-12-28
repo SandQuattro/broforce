@@ -34,8 +34,6 @@ enum Step {
     Wait(f32),
     /// To the centre of a column.
     Walk(i32),
-    /// Turns to a side.
-    Face(f32),
     /// A pig runs to a cell, or for two seconds in one place.
     Trot {
         to: Cell,
@@ -78,11 +76,6 @@ impl Idle {
         });
     }
 
-    /// `MentalState.Suspicious`.
-    pub fn is_suspicious(&self) -> bool {
-        self.doubts.is_some()
-    }
-
     /// The direction of the walk, 0 while he stands.
     pub fn step(
         &mut self,
@@ -107,7 +100,7 @@ impl Idle {
         if self.steps.is_empty() && kind == MookKind::Pig {
             self.think_as_pig(time, grid, feet);
         } else if self.steps.is_empty() {
-            self.think(time, grid, kind, feet, *facing);
+            self.think(time, grid, kind, feet);
         }
         while let Some(step) = self.steps.front_mut() {
             match step {
@@ -124,7 +117,6 @@ impl Idle {
                         return *facing;
                     }
                 }
-                Step::Face(side) => *facing = *side,
                 Step::Trot { to, last, time } => {
                     let here = cell_at(feet);
                     if here != *last {
@@ -167,7 +159,7 @@ impl Idle {
             .extend([Step::Wait(0.5 + 3.0 * chance(seed)), run]);
     }
 
-    fn think(&mut self, time: f32, grid: &TerrainGrid, kind: MookKind, feet: Vec2, facing: f32) {
+    fn think(&mut self, time: f32, grid: &TerrainGrid, kind: MookKind, feet: Vec2) {
         // `patrolBlocksRadius`.
         let reach = if kind == MookKind::AlienBrute { 4 } else { 2 };
         // A blast or a rope may have taken him away.
@@ -216,25 +208,16 @@ impl Idle {
         let longest = match kind {
             MookKind::Scout => 0.6,
             MookKind::AlienBrute => 0.75,
-            MookKind::BigGuy => 0.8,
             _ => 1.0,
         };
         let wait = |roll: f32| Step::Wait(0.3 + (longest - 0.3) * roll);
-        // `alwaysLookAround`: he turns back before a wait and after a walk.
-        let looks_back = kind == MookKind::BigGuy;
         let mut round = 0;
         while round < 3 + (roll() * 3.0) as u32 {
             round += 1;
             if roll() > 0.5 {
                 let col = other_than(here, 0, roll()).unwrap_or(here);
                 steps.push_back(Step::Walk(col));
-                if looks_back && (col - here) as f32 * facing > 0.0 {
-                    steps.extend([wait(roll()), Step::Face(-facing), wait(roll())]);
-                }
             } else {
-                if looks_back {
-                    steps.push_back(Step::Face(-facing));
-                }
                 steps.push_back(wait(roll()));
             }
         }
@@ -248,7 +231,7 @@ impl Idle {
 /// `SetupAvailableGridPoints`: the columns around `col` where he has a floor and
 /// room for two cells. One who hangs needs a ceiling, room below, and the next
 /// column.
-fn free_cells(grid: &TerrainGrid, (col, row): Cell, reach: i32, hangs: bool) -> Vec<i32> {
+pub fn free_cells(grid: &TerrainGrid, (col, row): Cell, reach: i32, hangs: bool) -> Vec<i32> {
     let solid = |col: i32, row: i32| grid.is_solid(col, row);
     let base = if hangs { 1 } else { -1 };
     let free = |side: i32| {
@@ -267,8 +250,6 @@ fn free_cells(grid: &TerrainGrid, (col, row): Cell, reach: i32, hangs: bool) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const FACING: f32 = 1.0;
 
     /// Row 1 above a floor, with a hole at 3, a wall at 14 and a low ceiling
     /// at 23.
@@ -294,7 +275,7 @@ mod tests {
         let feet = Vec2::new(col as f32 * TILE, 8.0);
         let mut think = |i| {
             idle.steps.clear();
-            idle.think(i as f32 * 0.7, &grid, kind, feet, FACING);
+            idle.think(i as f32 * 0.7, &grid, kind, feet);
             idle.steps.iter().copied().collect()
         };
         (0..400).map(&mut think).collect()
@@ -354,7 +335,6 @@ mod tests {
             (Undead, 1.0),
             (Scout, 0.6),
             (AlienBrute, 0.75),
-            (BigGuy, 0.8),
             (AlienFaceHugger, 0.2),
             (AlienMelter, 0.2),
             (Suicide, 1.5),
@@ -416,29 +396,6 @@ mod tests {
             assert_eq!((went, facing), (dir, dir), "{x} {row}");
             let runs = matches!(idle.steps[0], Step::Trot { .. });
             assert_eq!(runs, goes_on, "{x} {row}");
-        }
-    }
-
-    /// `alwaysLookAround` of `ZMookBigGuy`.
-    #[test]
-    fn only_a_big_guy_looks_back() {
-        for thought in thoughts(MookKind::Regular, 30) {
-            assert!(!thought.iter().any(|step| matches!(step, Step::Face(_))));
-            assert!((3..=5).contains(&thought.len()));
-        }
-        for thought in thoughts(MookKind::BigGuy, 30) {
-            for pair in thought.windows(2) {
-                match pair {
-                    [Step::Face(side), next] => {
-                        assert_eq!(*side, -FACING);
-                        assert!(matches!(next, Step::Wait(_)));
-                    }
-                    [Step::Walk(col), next] if *col > 30 => {
-                        assert!(matches!(next, Step::Wait(_)), "{next:?}");
-                    }
-                    _ => {}
-                }
-            }
         }
     }
 

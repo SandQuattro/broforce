@@ -346,6 +346,7 @@ pub fn update_ropes(
                     reach: Vec2::new(48.0, 16.0),
                     flee: Flee::Away,
                     time: 4.0,
+                    forgets: true,
                 });
             }
         }

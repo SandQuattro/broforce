@@ -3,7 +3,6 @@
 
 use bevy::prelude::*;
 
-use crate::alarms::Guard;
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{Mook, MookExtra, MookGun, MookKind, feet_of, settle};
 use crate::flame_worm::enemy_step;
@@ -146,10 +145,9 @@ pub fn lurk(
         if let Some(hero) = hero.filter(|hero| looks && is_near(hero)) {
             let side = side_of(hero.x, feet.x);
             let wait = 1.0 + 0.1 * chance(seed);
-            (mook.facing, mook.fire_timer) = (side, wait);
+            mook.facing = side;
             (mook.vel, mook.grounded) = (Vec2::new(5.0 * side, JUMP), false);
-            ex.guard = Some(Guard::silent(side, wait));
-            ex.aiming = true;
+            ex.mind.leap_out(hero, side, wait);
             emit_sfx(&mut fb.sfx, Sfx::MookLaugh);
             commands.entity(id).remove::<Lurker>().insert(Leaper(0.0));
             continue;

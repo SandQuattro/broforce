@@ -139,8 +139,7 @@ pub enum Flee {
 }
 
 /// Frightens the enemies around a point (`Map.PanicUnits`). Walls do not
-/// protect from it. The `forgetPlayer` flag of the original has no counterpart,
-/// because an enemy here looks for the hero anew in every frame.
+/// protect from it.
 #[derive(Message, Clone, Copy, Debug)]
 pub struct PanicPulse {
     pub pos: Vec2,
@@ -148,6 +147,8 @@ pub struct PanicPulse {
     pub reach: Vec2,
     pub flee: Flee,
     pub time: f32,
+    /// `forgetPlayer`: a soldier who has seen the hero is calm afterwards.
+    pub forgets: bool,
 }
 
 /// `Map.HitProjectiles` of an attack without a bullet: it damages the enemy
@@ -182,7 +183,7 @@ pub(crate) fn emit_panic(
     pos: Vec2,
     reach: Vec2,
     flee: Flee,
-    time: f32,
+    (time, forgets): (f32, bool),
 ) {
     if let Some(msgs) = out.as_deref_mut() {
         msgs.write(PanicPulse {
@@ -190,6 +191,7 @@ pub(crate) fn emit_panic(
             reach,
             flee,
             time,
+            forgets,
         });
     }
 }
@@ -197,7 +199,7 @@ pub(crate) fn emit_panic(
 /// `Grenade.RunWarnings`: in the last half second of the fuse the enemies run
 /// on in their own direction, sometimes over the grenade.
 pub(crate) fn warn_of_grenade(out: &mut Option<ResMut<Messages<PanicPulse>>>, pos: Vec2) {
-    emit_panic(out, pos, Vec2::splat(28.0), Flee::Onward, 0.9);
+    emit_panic(out, pos, Vec2::splat(28.0), Flee::Onward, (0.9, false));
 }
 
 /// Bronnar Jensen's drivable RC Explosive Buggy (`Dolph_Buggy_anim`, 32×32,
@@ -896,7 +898,7 @@ pub fn update_rc_cars(
                 moved,
                 Vec2::splat(super::bros::bronnar_jensen::CAR_PANIC_RADIUS),
                 Flee::Away,
-                super::bros::bronnar_jensen::CAR_PANIC_TIME,
+                (super::bros::bronnar_jensen::CAR_PANIC_TIME, true),
             );
             car.noise_delay = super::bros::bronnar_jensen::CAR_PANIC_INTERVAL;
         }
@@ -1508,6 +1510,7 @@ pub fn update_grenades(
                         1.0
                     };
                     if let Some(mut ex) = extra {
+                        ex.mind.panic(false);
                         ex.panic = ex.panic.max(g.life + 0.2);
                         ex.panic_dir = panic_dir;
                     }

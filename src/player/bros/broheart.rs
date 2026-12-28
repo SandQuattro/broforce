@@ -827,7 +827,7 @@ pub fn update_broveheart_sword(
                 pfeet,
                 Vec2::splat(radius),
                 Flee::Away,
-                FREEDOM_PANIC_TIME,
+                (FREEDOM_PANIC_TIME, false),
             );
         }
     }

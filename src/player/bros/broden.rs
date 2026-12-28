@@ -56,6 +56,7 @@
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
+use crate::hearing::{Whisper, emit_whisper};
 use crate::parallax::TILE;
 use crate::terrain::{TerrainGrid, collides_solid_centered, sweep_hit_solid_cell};
 use crate::vfx::{VfxEvent, emit_vfx};
@@ -397,6 +398,11 @@ fn execute_teleport(ctx: &mut BroCtx, st: &mut BrodenState) {
 
     let mook = find_nearby_mook(ctx, 32.0, 32.0).or_else(|| find_nearby_mook(ctx, 90.0, 44.0));
     if let Some(mpos) = mook {
+        let vanishes = Whisper::Vanishes {
+            at: ctx.pos,
+            reach: Vec2::splat(48.0),
+        };
+        emit_whisper(&mut ctx.fb.whispers, vanishes);
         let cand_24 = Vec2::new(mpos.x + dir * 24.0, mpos.y);
         let cand_14 = Vec2::new(mpos.x + dir * 14.0, mpos.y);
         let cand_8 = Vec2::new(mpos.x + dir * 8.0, mpos.y);

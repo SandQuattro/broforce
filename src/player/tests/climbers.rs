@@ -103,7 +103,7 @@ pub(super) fn hunts(app: &App, alien: Entity) -> bool {
 pub(super) fn cell(app: &App, alien: Entity) -> (usize, usize) {
     let sprite = app.world().get::<Sprite>(alien).unwrap();
     let rect = sprite.rect.unwrap();
-    let corner = rect.min / rect.width();
+    let corner = rect.min / rect.size();
     (corner.x as usize, corner.y as usize)
 }
 

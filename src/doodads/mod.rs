@@ -21,10 +21,12 @@ mod falling_blocks;
 mod fire;
 mod hits;
 mod mook_kinds;
+mod mook_mind;
 mod mook_spawn;
 mod mooks;
 mod pulses;
 mod pure_evil;
+mod reflexes;
 #[cfg(test)]
 mod tests;
 mod thrown_mooks;
@@ -63,6 +65,7 @@ pub use fire::{Blaze, FirePatch, burn_units, update_fire_patches};
 pub(crate) use hits::drop_grenade;
 pub use hits::resolve_doodad_hits;
 pub use mook_kinds::MookKind;
+pub use mook_mind::{Foe, Nature};
 pub(crate) use mook_spawn::{MOOK_CANOPY, canopy_sprite, spawn_parachute};
 pub use mook_spawn::{spawn_mook_entity, spawn_mook_with_vel};
 pub(crate) use mooks::{

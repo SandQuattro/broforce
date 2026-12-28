@@ -7,8 +7,8 @@ use crate::alien_ai::{Climber, Prey};
 use crate::audio::{Sfx, emit_sfx};
 use crate::decor::{Cell, center};
 use crate::doodads::{
-    DoodadSprites, HeroPlace, Mook, MookCorpse, MookExtra, MookKind, feet_of, spawn_mook_with_vel,
-    unit_in_reach,
+    DoodadSprites, Foe, HeroPlace, Mook, MookCorpse, MookExtra, MookKind, Nature, feet_of,
+    spawn_mook_with_vel, unit_in_reach,
 };
 use crate::flame_worm::enemy_step;
 use crate::hanging::chance;
@@ -16,7 +16,7 @@ use crate::idle::Idle;
 use crate::input::PlayerInput;
 use crate::level::{BiomeTheme, LevelData};
 use crate::parallax::{ParallaxCamera, TILE};
-use crate::player::PlayerFeedback;
+use crate::player::{ActiveSpecialBuffs, PlayerFeedback};
 use crate::scout::Scout;
 use crate::terrain::TerrainGrid;
 use crate::triggers::view_half;
@@ -50,6 +50,22 @@ pub struct Alert {
     pub reach: Vec2,
     /// The place of the hero, if whoever raises the alarm knows it.
     pub hero: Option<Vec2>,
+}
+
+/// `TestVanDammeAnim.AlertNearbyMooks`: they notice a hero who touches them.
+pub fn touch_enemies(
+    mut alerts: MessageWriter<Alert>,
+    hero: HeroPlace,
+    buffs: Option<Res<ActiveSpecialBuffs>>,
+) {
+    let is_hidden = buffs.is_some_and(|buffs| buffs.hides_player() || buffs.xebro.flipping);
+    if let Some(hero) = hero.feet().filter(|_| !is_hidden) {
+        alerts.write(Alert {
+            at: hero,
+            reach: Vec2::splat(8.0),
+            hero: Some(hero),
+        });
+    }
 }
 
 /// `PolymorphicAI.FullyAlert` of everyone near.
@@ -87,7 +103,15 @@ pub fn heed_alerts(
                 });
                 continue;
             }
-            if ex.aiming || ex.guard.is_some() || ex.suicide_armed {
+            if let Some(nature) = Nature::of(kind, false) {
+                if mook.stun <= 0.0 {
+                    let foe = alert.hero.map_or(Foe::Nobody, Foe::Hero);
+                    let seed = feet.x + time.elapsed_secs();
+                    ex.mind.alert(&nature, feet, alert.at, foe, seed);
+                }
+                continue;
+            }
+            if ex.aiming || ex.suicide_armed {
                 continue;
             }
             let side = match alert.hero {
@@ -97,113 +121,12 @@ pub fn heed_alerts(
             };
             if kind.is_bomber() {
                 ex.roused = true;
-            } else if let Some(guard) = Guard::new(kind, side) {
-                ex.guard = Some(guard);
             } else if let (true, Some(hero), Some(mut idle)) = (kind.is_dog(), alert.hero, idle) {
                 idle.walk_to(hero.x);
             } else {
                 mook.facing = side;
             }
         }
-    }
-}
-
-/// An alerted enemy who does not see the hero: he stands, looks to one side, and
-/// shoots at nobody (`DoAlertedThink` of the `MookAI` of his kind).
-#[derive(Clone, Copy, Debug)]
-pub struct Guard {
-    pub side: f32,
-    greets_in: f32,
-    thinks_in: f32,
-    thoughts: u8,
-}
-
-/// What comes into the mind of a [`Guard`].
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Thought {
-    Fire,
-    CalmDown,
-}
-
-/// `sightDelay`, the time from one thought to the next with what chance adds to
-/// it, and after how many thoughts he calms down.
-struct Nerves {
-    sight_delay: f32,
-    pause: f32,
-    extra: f32,
-    patience: u8,
-}
-
-impl Nerves {
-    fn of(kind: MookKind) -> Option<Self> {
-        let (sight_delay, pause, extra, patience) = match kind {
-            MookKind::Regular | MookKind::Undead => (1.66, 2.24, 0.8, u8::MAX),
-            MookKind::BigGuy => (0.667, 3.4, 0.0, 6),
-            MookKind::Grenadier => (0.5, 1.75, 0.0, 1),
-            MookKind::Bazooka => (1.66, 2.06, 0.0, 1),
-            MookKind::Jetpack => (0.6, 0.39, 0.0, u8::MAX),
-            _ => return None,
-        };
-        Some(Self {
-            sight_delay,
-            pause,
-            extra,
-            patience,
-        })
-    }
-}
-
-impl Guard {
-    /// The delay before `PlayGreetingSound`.
-    const GREETING: f32 = 0.2;
-
-    /// None: an alarm does not make him shoot.
-    pub fn new(kind: MookKind, side: f32) -> Option<Self> {
-        let nerves = Nerves::of(kind)?;
-        Some(Self {
-            side,
-            greets_in: Self::GREETING,
-            thinks_in: Self::GREETING + nerves.sight_delay,
-            thoughts: 0,
-        })
-    }
-
-    /// One who has jumped out at the hero (`JumpOutOfHiding`) thinks after `wait`.
-    pub fn silent(side: f32, wait: f32) -> Self {
-        Self {
-            side,
-            greets_in: 0.0,
-            thinks_in: wait,
-            thoughts: 0,
-        }
-    }
-
-    pub fn has_greeted(&self) -> bool {
-        self.greets_in <= 0.0
-    }
-
-    /// The hero is in sight again.
-    pub fn see_hero(&mut self, side: f32) {
-        (self.side, self.greets_in, self.thoughts) = (side, 0.0, 0);
-    }
-
-    /// `chances` are for the pause and for the side.
-    pub fn think(&mut self, kind: MookKind, chances: [f32; 2], dt: f32) -> Option<Thought> {
-        let nerves = Nerves::of(kind)?;
-        self.greets_in -= dt;
-        self.thinks_in -= dt;
-        if self.thinks_in > 0.0 {
-            return None;
-        }
-        if self.thoughts >= nerves.patience {
-            return Some(Thought::CalmDown);
-        }
-        self.thinks_in += nerves.pause + nerves.extra * chances[0];
-        self.thoughts = self.thoughts.saturating_add(1);
-        if self.thoughts > 2 {
-            self.side = if chances[1] > 0.5 { 1.0 } else { -1.0 };
-        }
-        Some(Thought::Fire)
     }
 }
 

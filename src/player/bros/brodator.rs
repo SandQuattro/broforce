@@ -880,13 +880,15 @@ pub fn update_brodator_targeting(
 
     // 1) `Map.ForgetPlayer` on entering stealth (`Predabro.cs:248`).
     if forget_pending {
-        for (_, mut mook, mut extra, ..) in &mut set.p3() {
+        for (_, mut mook, mut extra, tf, _) in &mut set.p3() {
             if !mook.alive {
                 continue;
             }
             mook.fire_timer = mook.fire_timer.max(1.2);
             if let Some(ex) = extra.as_deref_mut() {
                 ex.attracted = false;
+                let seed = time.elapsed_secs() + tf.translation.x;
+                ex.mind.lose_sight(mook.facing, seed);
             }
         }
     }
@@ -910,6 +912,7 @@ pub fn update_brodator_targeting(
                     && !ex.attracted
                 {
                     ex.attracted = true;
+                    ex.mind.attract(hero_feet, hero_feet.x + mfeet.x);
                     emit_sfx(&mut env.fb.sfx, Sfx::MookAlert);
                     emit_vfx(
                         &mut env.fb.vfx,

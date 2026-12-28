@@ -552,11 +552,11 @@ pub fn run_errands(
         if mook.stun > 0.0 || is_asleep(cameras.single().ok(), mook, feet) {
             continue;
         }
-        let has_seen_hero = ex.aiming || ex.suicide_armed || ex.guard.is_some();
+        let has_other_plans = ex.aiming || ex.suicide_armed || ex.mind.is_busy();
         let place = led.place(mook, feet);
         led.keys = errand
             .keys(&grid, &place, dt)
-            .filter(|_| !has_seen_hero && !is_distracted(ex));
+            .filter(|_| !has_other_plans && !is_distracted(ex));
         if led.keys.is_none() {
             commands.entity(entity).remove::<(Errand, Led)>();
         }
