@@ -23,6 +23,7 @@ pub mod terrain_mask;
 pub mod terrain_prefabs;
 pub mod terrain_sets;
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -161,8 +162,9 @@ impl Backdrops<'_> {
     }
 
     fn load(&mut self, file: &str) -> Handle<Image> {
-        // Only the sky is smooth.
-        let linear = file.ends_with("/sky_0.rgba");
+        // Only the sky and the fog of Hell are smooth.
+        let is_fog = self.theme == BiomeTheme::Hell && file.contains("/fog_");
+        let linear = is_fog || file.ends_with("/sky_0.rgba");
         self.images.add(load_image(self.root, file, linear))
     }
 
@@ -215,6 +217,9 @@ pub struct L1Background {
     pub biome_trees: Vec<L1Piece>,
     /// `cityBackgroundProps` with their depths.
     pub city_props: Vec<(f32, L1Piece)>,
+    /// The fog (`fog_<DoodadType>_<variation>`) and the falling sinners of Hell
+    /// (`denizen_<variation>_<kind>`) with their depths.
+    pub by_name: HashMap<String, (f32, L1Piece)>,
 }
 
 impl L1Background {
@@ -231,6 +236,7 @@ impl L1Background {
             foliage_background: backdrops.list(level1_prefabs::FOLIAGE_BACKGROUND),
             biome_trees: Vec::new(),
             city_props: Vec::new(),
+            by_name: HashMap::new(),
         }
     }
 
@@ -266,6 +272,7 @@ impl L1Background {
             foliage_background: Vec::new(),
             biome_trees: Vec::new(),
             city_props: Vec::new(),
+            by_name: HashMap::new(),
         };
         for line in text.lines() {
             let parts: Vec<&str> = line.split_whitespace().collect();
@@ -313,10 +320,17 @@ impl L1Background {
                 "foliage_background" => out.foliage_background.push(piece),
                 "trees" => out.biome_trees.push(piece),
                 _ => {
-                    let depth = tag
-                        .strip_prefix("prop_")
-                        .and_then(|depth| depth.parse().ok());
-                    out.city_props.extend(depth.map(|depth| (depth, piece)));
+                    let Some((name, depth)) = tag.rsplit_once('_') else {
+                        continue;
+                    };
+                    let Ok(depth) = depth.parse() else {
+                        continue;
+                    };
+                    if name == "prop" {
+                        out.city_props.push((depth, piece));
+                    } else {
+                        out.by_name.insert(name.to_string(), (depth, piece));
+                    }
                 }
             }
         }

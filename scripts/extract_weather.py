@@ -24,9 +24,13 @@ import extract_level1_prefabs as el1  # noqa: E402
 from extract_biome_assets import (  # noqa: E402
     BG_FIELDS,
     THEMEHOLDERS,
+    as_it_hangs,
     city_props,
+    denizen_strip,
+    denizens,
     find_texture,
     find_themeholder,
+    fogs,
 )
 from extract_hanging import components, owner, walk  # noqa: E402
 
@@ -137,6 +141,17 @@ def main() -> None:
                     name = usual.rsplit("/", 1)[1]
                     el1.save_rgba(f"weather/{theme}/{weather}/{name}", picture)
                     count += 1
+        for tag, _, root in fogs(theme) if weathers else ():
+            for weather in weathers:
+                [piece] = pieces_with(root, swaps(root, weather))
+                picture = as_it_hangs(root, piece["crop"])
+                el1.save_rgba(f"weather/{theme}/{weather}/{tag}.rgba", picture)
+                count += 1
+        for tag, _, child, frames in denizens(holder) if theme == "hell" else ():
+            for weather in weathers:
+                strip = denizen_strip(child, frames, swaps(child, weather))
+                el1.save_rgba(f"weather/{theme}/{weather}/{tag}.rgba", strip)
+                count += 1
         for i, root in enumerate(city_props() if theme == "city" else []):
             for weather in weathers:
                 [piece] = pieces_with(root, swaps(root, weather))

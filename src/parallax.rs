@@ -7,11 +7,15 @@
 use bevy::prelude::*;
 
 use crate::assets::{L1Background, L1Piece};
-use crate::level::{BiomeTheme, LevelData};
+use crate::hell_sky::{self, RainingDenizen};
+use crate::level::{BiomeTheme, Doodad, LevelData};
 use crate::weather::{SKY_SECONDS, Sky, Weather};
 
 pub const TILE: f32 = 16.0;
-/// `DoodadType.CityBackgroundProp`.
+/// Values of `DoodadType`.
+const CAVE_FOG: u16 = 79;
+const PARALLAX_DECORATION: u16 = 81;
+const HELL_FOG: u16 = 83;
 const CITY_PROP: u16 = 91;
 /// `CameraController.DefaultHalfWidth`: horizontal half extent in world units.
 pub const VIEW_HALF_WIDTH: f32 = 227.0;
@@ -52,6 +56,9 @@ fn backdrop_z(depth: f32) -> f32 {
 /// offset keeps overlapping parallax pieces in deterministic spawn order.
 const Z_UNIQUE_STEP: f32 = 1e-4;
 
+/// `ParallaxFollow.Start` moves what stands higher farther back.
+const DEPTH_PER_PX: f32 = 0.0003;
+
 /// `ParallaxController.parallaxXOffset` (negative drifts layers like wind).
 #[derive(Resource, Default)]
 pub struct ParallaxXOffset(pub f32);
@@ -91,6 +98,69 @@ impl ParallaxLayer {
     }
 }
 
+/// A picture with a `ParallaxFollow`.
+fn spawn_layer(
+    commands: &mut Commands,
+    piece: &L1Piece,
+    base: Vec2,
+    z: f32,
+    camera: Vec2,
+    seq: &mut u32,
+) {
+    let z = z + (*seq as f32) * Z_UNIQUE_STEP;
+    *seq += 1;
+    let layer = ParallaxLayer {
+        base,
+        factor: piece.parallax,
+        center: piece.center,
+        z,
+    };
+    let pos = layer.sprite_position(camera, 0.0);
+    commands.spawn((
+        Sprite {
+            image: piece.image.clone(),
+            custom_size: Some(piece.size),
+            ..default()
+        },
+        Transform::from_xyz(pos.x, pos.y, z),
+        layer,
+        Looks::of(piece),
+    ));
+}
+
+/// The falling sinners of a doodad of Hell; other `parallaxDecorations` are left out.
+fn spawn_denizen(
+    commands: &mut Commands,
+    bg: &L1Background,
+    doodad: &Doodad,
+    base: Vec2,
+    camera: Vec2,
+    seq: &mut u32,
+) {
+    let kind = |i: usize| bg.by_name.get(&format!("denizen_{}_{i}", doodad.variation));
+    let (Some((depth, one)), Some((_, other))) = (kind(0), kind(1)) else {
+        return;
+    };
+    let Some(denizen) = RainingDenizen::of(doodad.variation, one.parallax.y) else {
+        return;
+    };
+    let layer = ParallaxLayer {
+        base,
+        factor: one.parallax,
+        center: Vec2::ZERO,
+        z: backdrop_z(depth + base.y * DEPTH_PER_PX) + (*seq as f32) * Z_UNIQUE_STEP,
+    };
+    *seq += 1;
+    let at = layer.sprite_position(camera, 0.0).extend(layer.z);
+    commands.spawn((
+        denizen,
+        layer,
+        Transform::from_translation(at),
+        Visibility::default(),
+        children![hell_sky::denizen(one), hell_sky::denizen(other)],
+    ));
+}
+
 fn spawn_piece(
     commands: &mut Commands,
     piece: &L1Piece,
@@ -100,28 +170,16 @@ fn spawn_piece(
     follow: bool,
     seq: &mut u32,
 ) {
-    let z = z + (*seq as f32) * Z_UNIQUE_STEP;
-    *seq += 1;
-    let sprite = Sprite {
-        image: piece.image.clone(),
-        custom_size: Some(piece.size),
-        ..default()
-    };
     if follow && (piece.parallax.x != 0.0 || piece.parallax.y != 0.0) {
-        let layer = ParallaxLayer {
-            base,
-            factor: piece.parallax,
-            center: piece.center,
-            z,
-        };
-        let pos = layer.sprite_position(camera, 0.0);
-        commands.spawn((
-            sprite,
-            Transform::from_xyz(pos.x, pos.y, z),
-            layer,
-            Looks::of(piece),
-        ));
+        spawn_layer(commands, piece, base, z, camera, seq);
     } else {
+        let z = z + (*seq as f32) * Z_UNIQUE_STEP;
+        *seq += 1;
+        let sprite = Sprite {
+            image: piece.image.clone(),
+            custom_size: Some(piece.size),
+            ..default()
+        };
         let pos = Vec2::new(base.x + piece.center.x, base.y + piece.center.y);
         let pivot = Vec2::new(base.x, base.y - TILE * 0.5);
         commands.spawn((
@@ -186,25 +244,8 @@ pub fn spawn_background(
     let mut seq = 0u32;
     // Sky: instantiated at (0, 600) then `SetFollow(followCamera)` with factor (1, 1).
     if let Some(sky) = &bg.sky {
-        let z = Z_SKY + (seq as f32) * Z_UNIQUE_STEP;
-        seq += 1;
-        let layer = ParallaxLayer {
-            base: Vec2::new(0.0, 600.0),
-            factor: sky.parallax,
-            center: sky.center,
-            z,
-        };
-        let pos = layer.sprite_position(camera, 0.0);
-        commands.spawn((
-            Sprite {
-                image: sky.image.clone(),
-                custom_size: Some(sky.size),
-                ..default()
-            },
-            Transform::from_xyz(pos.x, pos.y, z),
-            layer,
-            Looks::of(sky),
-        ));
+        let base = Vec2::new(0.0, 600.0);
+        spawn_layer(commands, sky, base, Z_SKY, camera, &mut seq);
     }
 
     // Original scatters `parallaxClouds` with `UnityEngine.Random.value`,
@@ -224,6 +265,7 @@ pub fn spawn_background(
         _ => Z_TREES_BG,
     };
     for d in &level.doodads {
+        let base = Vec2::new(d.x as f32, d.y as f32) * TILE;
         let (list, z): (&[L1Piece], f32) = match d.dtype {
             15 | 62 => (&bg.parallax3, Z_PARALLAX3),
             16 | 61 => (&bg.parallax2, Z_PARALLAX2),
@@ -234,9 +276,20 @@ pub fn spawn_background(
             41 => (&bg.foliage_background, Z_FOLIAGE_BG),
             CITY_PROP if !bg.city_props.is_empty() => {
                 let (depth, piece) = &bg.city_props[d.variant_index(bg.city_props.len())];
-                let base = Vec2::new(d.x as f32, d.y as f32) * TILE;
                 let z = backdrop_z(depth + base.y / 5120.0);
                 spawn_piece(commands, piece, base, z, camera, true, &mut seq);
+                continue;
+            }
+            CAVE_FOG | HELL_FOG => {
+                let fog = bg.by_name.get(&format!("fog_{}_{}", d.dtype, d.variation));
+                if let Some((depth, piece)) = fog {
+                    let z = backdrop_z(depth + base.y * DEPTH_PER_PX);
+                    spawn_layer(commands, piece, base, z, camera, &mut seq);
+                }
+                continue;
+            }
+            PARALLAX_DECORATION => {
+                spawn_denizen(commands, bg, d, base, camera, &mut seq);
                 continue;
             }
             _ => continue,
@@ -246,7 +299,6 @@ pub fn spawn_background(
         }
         let idx = d.variant_index(list.len());
         let piece = &list[idx];
-        let base = Vec2::new(d.x as f32 * TILE, d.y as f32 * TILE);
         // Parallax3/2/1 and Cloud call SetFollow explicitly; foliage's prefab
         // ParallaxFollow starts from SortOfFollow; both follow the camera.
         // TreeBackground and TreeBushBackground are static prefabs.
@@ -364,6 +416,7 @@ pub fn change_backdrops(
 mod tests {
     use super::*;
     use crate::level::LevelMeta;
+    use bevy::image::ImageSampler;
 
     #[test]
     fn a_backdrop_changes_with_the_sky() {
@@ -447,6 +500,51 @@ mod tests {
             }
         }
         assert_eq!((bg.city_props.len(), total), (29, 64));
+    }
+
+    /// `Map.PlaceDoodad`: `CaveFog` and `HellFog` stand still behind the terrain.
+    #[test]
+    fn the_fog_stands_still_behind_the_ground() {
+        let root = crate::assets::local_assets_dir();
+        for (mission, wanted) in [(13, 35), (14, 5), (18, 48)] {
+            let level = crate::level::load_mission_level(&root, mission);
+            let mut images = Assets::<Image>::default();
+            let bg = L1Background::load_for_level(&root, &level, &mut images);
+            let mut world = World::new();
+            spawn_background(&mut world.commands(), &bg, &level, Vec2::ZERO);
+            world.flush();
+            let mut layers = world
+                .query_filtered::<(&ParallaxLayer, &Sprite), Without<crate::vfx::SwayingFoliage>>();
+            let mut total = 0;
+            for d in &level.doodads {
+                if !matches!(d.dtype, 79 | 83) {
+                    continue;
+                }
+                let base = Vec2::new(d.x as f32, d.y as f32) * TILE;
+                let (depth, piece) = &bg.by_name[&format!("fog_{}_{}", d.dtype, d.variation)];
+                let here = |found: &(&ParallaxLayer, &Sprite)| {
+                    found.0.base == base && found.1.image == piece.image
+                };
+                let fog: Vec<_> = layers.iter(&world).filter(here).collect();
+                // Some levels have the same piece twice in one place.
+                let same = |other: &&Doodad| {
+                    (other.x, other.y, other.dtype, other.variation)
+                        == (d.x, d.y, d.dtype, d.variation)
+                };
+                let twins = level.doodads.iter().filter(same).count();
+                assert_eq!(fog.len(), twins, "{mission} {base}");
+                let far = Vec2::new(900.0, 300.0);
+                assert_eq!(fog[0].0.sprite_position(far, 0.0), base + piece.center);
+                assert!((fog[0].0.z - backdrop_z(*depth)).abs() < 1.0);
+                assert_eq!(fog[0].1.custom_size, Some(piece.size));
+                // Only the picture of Hell has a bilinear filter.
+                let linear = ImageSampler::linear();
+                let is_smooth = images.get(&piece.image).unwrap().sampler == linear;
+                assert_eq!(is_smooth, mission == 14, "{mission}");
+                total += 1;
+            }
+            assert_eq!(total, wanted, "mission {mission}");
+        }
     }
 
     #[test]

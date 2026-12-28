@@ -18,11 +18,11 @@ import math
 import struct
 from pathlib import Path
 
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageOps
 from UnityPy.helpers.MeshHelper import MeshHandler
 
 import extract_level1_prefabs as el1
-from extract_hanging import find_script, owner, script
+from extract_hanging import components, find_script, owner, script
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets" / "local" / "biomes"
@@ -76,11 +76,16 @@ def find_themeholder(pid: int):
     return None
 
 
+def follow(comp, pointer):
+    """The `GameObject` that a field of `comp` points at."""
+    found = el1.R.resolve(comp, pointer)
+    return found if found.type.name == "GameObject" else owner(found)
+
+
 def city_props() -> list:
     """`cityBackgroundProps`: the crowds, houses, and palms behind the streets."""
     shared, tree = find_script("cityBackgroundProps")
-    roots = (el1.R.resolve(shared, ptr) for ptr in tree["cityBackgroundProps"])
-    return [root if root.type.name == "GameObject" else owner(root) for root in roots]
+    return [follow(shared, pointer) for pointer in tree["cityBackgroundProps"]]
 
 
 def extract_city_props() -> list[str]:
@@ -97,6 +102,84 @@ def extract_city_props() -> list[str]:
         depth = PROP_DEPTH + script(root, "pixelDimensions")[1]["offset"]["z"]
         lines.append(
             f"prop_{depth:.1f} {rel} {x:.1f} {y:.1f} {w:.1f} {h:.1f} {px:.3f} {py:.3f}"
+        )
+    return lines
+
+
+# The fog that the levels of a theme have: list, `DoodadType`, and variations.
+FOGS = {
+    "burning_jungle": (("caveFog", 79, (0, 1, 2, 3, 4)),),
+    "hell": (("caveFog", 79, (8,)), ("hellFog", 83, (4,))),
+}
+# `parallaxDecorations` of Hell with a `RainingDenizen`, and the pictures that the near
+# one shows one after another (`AnimateDenizen`).
+DENIZENS = {4: 1, 5: 1, 6: 3}
+
+
+def fogs(slug: str):
+    """The fog of a theme: the name, the depth, and the root of each piece."""
+    for field, dtype, variations in FOGS.get(slug, ()):
+        shared, tree = find_script(field)
+        for i in variations:
+            root = follow(shared, tree[field][i])
+            depth = PROP_DEPTH + script(root, "pixelDimensions")[1]["offset"]["z"]
+            yield f"fog_{dtype}_{i}", depth, root
+
+
+def as_it_hangs(root, picture: Image.Image) -> Image.Image:
+    """`collect_prefab` leaves out the scale of the root. Most of the fog is mirrored."""
+    transform = next(c for c in components(root) if c.type.name == "Transform")
+    is_mirrored = transform.read_typetree()["m_LocalScale"]["x"] < 0
+    return ImageOps.mirror(picture) if is_mirrored else picture
+
+
+def denizens(holder):
+    """The falling sinners of Hell: the name, the root, the child, and its pictures."""
+    for i, frames in DENIZENS.items():
+        root = follow(holder, holder.read_typetree()["parallaxDecorations"][i])
+        comp, fall = script(root, "denizen1")
+        for kind in (0, 1):
+            child = follow(comp, fall[f"denizen{kind + 1}"])
+            yield f"denizen_{i}_{kind}", root, child, frames
+
+
+def denizen_strip(child, frames: int, textures: dict[str, Image.Image]) -> Image.Image:
+    sprite = script(child, "pixelDimensions")[1]
+    renderer = next(c for c in components(child) if c.type.name == "MeshRenderer")
+    usual = el1.material_texture(renderer, renderer.read_typetree()["m_Materials"][0])
+    atlas = textures.get(usual[1], usual[0])
+    x, bottom = (int(sprite["lowerLeftPixel"][k]) for k in "xy")
+    w, h = (int(sprite["pixelDimensions"][k]) for k in "xy")
+    strip = Image.new("RGBA", (w * frames, h))
+    for frame in range(frames):
+        top = bottom - h - 16 * frame
+        strip.paste(atlas.crop((x, top, x + w, top + h)), (w * frame, 0))
+    return strip
+
+
+def extract_sky_things(slug: str, holder) -> list[str]:
+    """The lines of the manifest for the fog and the falling sinners."""
+    lines = []
+    for tag, depth, root in fogs(slug):
+        [piece] = el1.collect_prefab(root)
+        rel = f"biomes/{slug}/bg/{tag}.rgba"
+        save_brga(OUT.parent / rel, as_it_hangs(root, piece["crop"]))
+        w, h = piece["maxx"] - piece["minx"], piece["maxy"] - piece["miny"]
+        lines.append(
+            f"{tag}_{depth:.1f} {rel} {-w / 2:.1f} {-h / 2:.1f} {w:.1f} {h:.1f} 0.000 0.000"
+        )
+    for tag, root, child, frames in denizens(holder) if slug == "hell" else ():
+        strip = denizen_strip(child, frames, {})
+        rel = f"biomes/{slug}/bg/{tag}.rgba"
+        save_brga(OUT.parent / rel, strip)
+        transform = next(c for c in components(child) if c.type.name == "Transform")
+        at = transform.read_typetree()["m_LocalPosition"]
+        w, h = strip.width // frames, strip.height
+        depth = PROP_DEPTH + script(child, "pixelDimensions")[1]["offset"]["z"]
+        px, py = el1.prefab_parallax(root)
+        lines.append(
+            f"{tag}_{depth:.1f} {rel} {at['x'] - w / 2:.1f} {at['y'] - h / 2:.1f}"
+            f" {w:.1f} {h:.1f} {px:.3f} {py:.3f}"
         )
     return lines
 
@@ -178,6 +261,9 @@ def extract_theme_bg(
                     f"{tag} {rel} {float(ox):.1f} {float(oy):.1f} {float(img.width):.1f} {float(img.height):.1f} {px:.3f} {py:.3f}"
                 )
                 count += 1
+        extra = extract_sky_things(slug, th)
+        manifest_lines += extra
+        count += len(extra)
     finally:
         el1.material_texture = orig_mat_tex
 
@@ -594,7 +680,12 @@ def main() -> None:
     burning_atlas = find_texture("parallax_Jungle_Burning")
     overrides_by_biome = {
         "burning_jungle": (
-            {"parallax_Jungle_Daylight": burning_atlas} if burning_atlas is not None else None
+            {
+                "parallax_Jungle_Daylight": burning_atlas,
+                "FogCave": find_texture("FogBurning"),
+            }
+            if burning_atlas is not None
+            else None
         ),
     }
     total = 0
