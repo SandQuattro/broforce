@@ -328,9 +328,6 @@ def extract_biome_tiles_and_enemies() -> int:
         ("hell_falling", "Hell FallingBlock", "top"),
         ("hell_spikes", "SpikesHellInfront", "top"),
         # Alien Hive tiles
-        ("alien_earth", "AlienEarth TiledCentre", "opaque"),
-        ("alien_earth_top", "AlienEarth", "top"),
-        ("alien_earth_back", "AlienEarthBackground", "opaque"),
         ("alien_dirt", "AlienDirt", "opaque"),
         ("alien_flesh", "Alien Flesh Block", "opaque"),
         ("alien_ladder", "Alien Ladder", "top"),

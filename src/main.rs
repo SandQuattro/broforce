@@ -3,6 +3,7 @@
 mod acid;
 mod alarm_wave;
 mod alarms;
+mod alien_earth;
 mod ambience;
 mod ammo_box;
 mod assets;

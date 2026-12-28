@@ -130,6 +130,7 @@ fn a_dot_of_blood_leaves_no_stain() {
         kind: MookKind::Regular,
         pos: FAR,
         vel: Vec2::new(300.0, 0.0),
+        is_wound: true,
     };
     send(&mut app, gush);
     wait(&mut app, 3.0);
@@ -344,6 +345,7 @@ fn a_shot_enemy_splashes_the_back_wall() {
         kind: MookKind::Regular,
         pos: FAR,
         vel: Vec2::new(300.0, 0.0),
+        is_wound: true,
     };
     for _ in 0..5 {
         send(&mut app, gush);
@@ -387,6 +389,24 @@ fn a_shot_enemy_splashes_the_back_wall() {
     assert!(spots.iter().all(on_wall), "{spots:?}");
     let first = |at: &&Vec2| at.distance(FAR) < 0.01;
     assert_eq!(spots.iter().filter(first).count(), 20);
+
+    // A block that bleeds does not stain it.
+    let before = splats.iter(world).count();
+    let VfxEvent::BloodGush { kind, pos, vel, .. } = gush else {
+        unreachable!()
+    };
+    let gush = VfxEvent::BloodGush {
+        kind,
+        pos,
+        vel,
+        is_wound: false,
+    };
+    for _ in 0..20 {
+        send(&mut app, gush);
+    }
+    wait(&mut app, 0.5);
+    let world = app.world_mut();
+    assert_eq!(splats.iter(world).count(), before);
 }
 
 /// The blood lies on the very edge that is drawn, also after a rebuild, and

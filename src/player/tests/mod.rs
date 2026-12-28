@@ -5,6 +5,7 @@ use super::*;
 mod acid;
 mod acrobatics;
 mod alarms;
+mod alien_earth;
 mod ammo_boxes;
 mod anderbro_dash;
 mod barbed_wire;

@@ -920,10 +920,10 @@ def tree_gulls(theme) -> tuple[str, object]:
     return f"&[{' '.join(trees)}]", birds[0][0]
 
 
-def small_bones(drawn: list) -> list[str]:
-    """The larger bits of `CreateBoneParticles`: they live for 3 to 4.5 seconds."""
-    holder, emitters = find_script("particlesBoneSmall")
-    emitter = owner(R.resolve(holder, emitters["particlesBoneSmall"]))
+def grains(drawn: list, field: str) -> list[str]:
+    """Particles of 4 pixels, which live for 3 to 4.5 seconds."""
+    holder, emitters = find_script(field)
+    emitter = owner(R.resolve(holder, emitters[field]))
     renderer, tree = part(emitter, "ParticleRenderer")
     image = picture(renderer, tree["m_Materials"][0]).read().image.convert("RGBA")
     return [bit(drawn, image.crop((0, 0, 4, 4)), 2.0, 1.5, 600.0, 0.0)]
@@ -1009,8 +1009,11 @@ def main() -> None:
     found["Wire"] = wire(drawn)
     late |= of_hell()
     found |= {bits: [cut_out(go) for go in gibs] for bits, gibs in late.items()}
-    found["SmallBone"] = small_bones(drawn)
+    # The larger bits of `CreateBoneParticles`.
+    found["SmallBone"] = grains(drawn, "particlesBoneSmall")
     found["HeapSkull"] = [cut_out(go) for go in pile_skulls]
+    # `CreateAlienParticles`.
+    found["AlienDirt"] = grains(drawn, "particlesAlienEarthDots")
     strip = Image.new("RGBA", (8 * len(drawn), max(cut.height for cut in drawn)))
     for i, cut in enumerate(drawn):
         strip.paste(cut, (8 * i, 0))

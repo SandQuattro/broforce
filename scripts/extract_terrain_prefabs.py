@@ -3,8 +3,9 @@
 REA-driven extraction of the remaining original terrain block prefabs for
 Mission 1 (`Level1a`): brick/stone foreground & background masks, cave rock,
 cave earth, big block, wooden crates and barrels; of the city: its earth,
-road and bricks, sewers, vaults, pipes, vents, bridges and sandbags; and of Hell:
-its earth, rock, bricks, skulls, statues, small cages, bridges and ladders.
+road and bricks, sewers, vaults, pipes, vents, bridges and sandbags; of Hell:
+its earth, rock, bricks, skulls, statues, small cages, bridges and ladders; and
+the earth of the aliens.
 
 Outputs composed RGBA sprites into git-ignored `assets/local/env/l1/terrain/`
 and `src/assets/terrain_prefabs.rs` metadata.
@@ -110,7 +111,15 @@ BG_FIELDS = [
 
 
 # The scripts with the sets.
-SET_SCRIPTS = ("DirtBlock", "BrickBlock", "BrickBlockBig", "PipeBlock", "SkullsBlock", "AlienFleshBlock")
+SET_SCRIPTS = (
+    "DirtBlock",
+    "BrickBlock",
+    "BrickBlockBig",
+    "PipeBlock",
+    "SkullsBlock",
+    "AlienFleshBlock",
+    "AlienEarthBlock",
+)
 # The material that a block forces on the pieces of a set.
 FORCED = {
     "foregroundPrefabs": "forceEdgeForegroundMaterial",
@@ -412,6 +421,10 @@ extract_set("HELL_BRICK_DARK", hell, bricks, "backgroundEdgesPrefabs", FG_FIELDS
 extract_set("HELL_BG", hell, hell_tt["blockPrefabEarthBehind"], "backgroundPrefabs", BG_FIELDS)
 extract_set("HELL_BRICK_BEHIND", hell, hell_tt["blockPrefabBrickBehind"], "backgroundPrefabs", BG_FIELDS)
 
+alien_earth = tt["blockPrefabAlienEarth"]
+extract_set("ALIEN_FG", th, alien_earth, "foregroundBrickPrefabs", BG_FIELDS)
+extract_set("ALIEN_BG", th, tt["blockPrefabAlienEarthBehind"], "backgroundPrefabs", BG_FIELDS)
+
 # Ladder top prefabs (Map.PlaceGround): `ladderPrefabTopLeft` and `TopRight` show
 # the same picture as `TopMiddle`.
 # Every ladder of the city shows one picture, and every ladder top of Hell.
@@ -550,6 +563,14 @@ for slug, holder in (("statue", th), ("statue_hell", hell)):
     ptr = holder.read_typetree()["blockPrefabStatueBlock"]
     statue, fields = find_block_script(holder, ptr, ("StatueBlock",))
     save_sheet(slug, statue, fields["blockPiecePrefabs"][0])
+alien_mb, alien_ct = find_block_script(th, alien_earth, ("AlienEarthBlock",))
+centre = R.resolve(alien_mb, alien_ct["foregroundBrickPrefabs"])
+# 10x6 of `BlockPieceAlienTiledCentre`.
+save_sheet("alien_centre", centre, centre.read_typetree()["solidDeeps"][0])
+save_sheet("alien_bones", alien_mb, alien_ct["surfaceBoneDressingPrefab"])
+# The four edges beside a destroyed block, around a hole of 16x16. The prefabs
+# have their rows 256 px further down: the texture of that height repeats.
+save_sheet("alien_broken", alien_mb, alien_ct["topEdgeBroken"], (9, 153, 39, 183))
 
 # Blood on the edges: of the pieces above, and of the earth that our game draws
 # as plain tiles.

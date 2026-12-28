@@ -166,7 +166,16 @@ pub fn gush(
 ) {
     // Up to 2 px below `headHeight`.
     let pos = Vec2::new(feet.x, y.clamp(feet.y + 3.0, feet.y + 13.0));
-    emit_vfx(vfx, VfxEvent::BloodGush { kind, pos, vel });
+    let is_wound = true;
+    emit_vfx(
+        vfx,
+        VfxEvent::BloodGush {
+            kind,
+            pos,
+            vel,
+            is_wound,
+        },
+    );
 }
 
 /// `TestVanDammeAnim.Damage` by a blade or a fist.
@@ -341,7 +350,7 @@ impl Butcher<'_, '_, '_> {
     }
 
     /// `CreateBloodGushEffect`.
-    fn gush(&mut self, kind: MookKind, at: Vec2, vel: Vec2) {
+    fn gush(&mut self, kind: MookKind, at: Vec2, vel: Vec2, is_wound: bool) {
         let sprites = self.sprites;
         let way = if vel.x < 0.0 { -1.0 } else { 1.0 };
         for (images, backs, frames) in [
@@ -352,6 +361,9 @@ impl Butcher<'_, '_, '_> {
             let at = at - Vec2::new(backs[which] * way, 0.0);
             let look = (32.0, frames, 0.025);
             self.spray(&images[which], kind, at, way < 0.0, look);
+        }
+        if !is_wound {
+            return;
         }
         let vel = Vec2::new(vel.x * -0.1, vel.y * 0.5 + 64.0);
         for _ in 0..3 + self.pick(3) {
@@ -508,7 +520,12 @@ pub fn spawn_gore(
                 force,
                 vel,
             } => butcher.splash(kind, pos, count, force, vel),
-            VfxEvent::BloodGush { kind, pos, vel } => butcher.gush(kind, pos, vel),
+            VfxEvent::BloodGush {
+                kind,
+                pos,
+                vel,
+                is_wound,
+            } => butcher.gush(kind, pos, vel, is_wound),
             VfxEvent::BloodDrip { kind, pos } => {
                 butcher.drop(Size::Drip, kind, pos, 0.0, 0.0, Vec2::ZERO);
             }

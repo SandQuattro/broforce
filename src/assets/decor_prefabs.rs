@@ -279,6 +279,7 @@ pub enum Bits {
     Metal,
     SmallBone,
     HeapSkull,
+    AlienDirt,
 }
 
 /// `Shrapnel`: a cell of `decor/bits.rgba`.
@@ -918,6 +919,13 @@ impl Bits {
                     spin: 1.0,
                 },
             ],
+            Self::AlienDirt => &[Bit {
+                rect: [648.0, 0.0, 4.0, 4.0],
+                half: 2.0,
+                life: 1.5,
+                gravity: 600.0,
+                spin: 0.0,
+            }],
         }
     }
 }

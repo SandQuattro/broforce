@@ -157,6 +157,17 @@ pub struct BackgroundSet {
 }
 
 impl BackgroundSet {
+    /// Whether the piece is for a block with others all around.
+    pub fn is_inside(&self, piece: &L1Piece) -> bool {
+        let lists = [
+            &self.solid_shallows,
+            &self.solid_deeps,
+            &self.solid_decorations,
+        ];
+        let mut inside = lists.into_iter().flatten();
+        inside.any(|inside| inside.image == piece.image)
+    }
+
     /// `defs`: the lists in the order of the fields.
     fn load(root: &Path, images: &mut Assets<Image>, defs: [&[PieceDef]; 45]) -> Self {
         let [
@@ -297,6 +308,9 @@ pub struct TerrainSets {
     pub pipe: PipeSet,
     pub hell_earth_back: BackgroundSet,
     pub hell_brick_back: BackgroundSet,
+    /// The pieces for its inside stand for [`super::L1TerrainSprites::alien_centre`].
+    pub alien_earth: BackgroundSet,
+    pub alien_earth_back: BackgroundSet,
     pub sewer_back: BackgroundSet,
     pub vault_back: BackgroundSet,
     pub factory_back: BackgroundSet,
@@ -461,6 +475,8 @@ impl TerrainSets {
                 images,
                 terrain_prefabs::HELL_BRICK_BEHIND_SET,
             ),
+            alien_earth: BackgroundSet::load(root, images, terrain_prefabs::ALIEN_FG_SET),
+            alien_earth_back: BackgroundSet::load(root, images, terrain_prefabs::ALIEN_BG_SET),
             pipe: PipeSet {
                 body: BackgroundSet::load(root, images, terrain_prefabs::PIPE_FG_SET),
                 broken: BackgroundSet::load(root, images, terrain_prefabs::PIPE_BROKEN_SET),

@@ -346,9 +346,6 @@ impl L1Background {
 #[derive(Clone, Default)]
 pub struct BiomeTileSprites {
     pub hell_falling: Handle<Image>,
-    pub alien_earth: Handle<Image>,
-    pub alien_earth_top: Handle<Image>,
-    pub alien_earth_back: Handle<Image>,
     pub alien_dirt: Handle<Image>,
     pub alien_flesh: Handle<Image>,
     pub alien_ladder: Handle<Image>,
@@ -365,9 +362,6 @@ impl BiomeTileSprites {
         };
         Self {
             hell_falling: opt("biomes/tiles/hell_falling.rgba", images),
-            alien_earth: opt("biomes/tiles/alien_earth.rgba", images),
-            alien_earth_top: opt("biomes/tiles/alien_earth_top.rgba", images),
-            alien_earth_back: opt("biomes/tiles/alien_earth_back.rgba", images),
             alien_dirt: opt("biomes/tiles/alien_dirt.rgba", images),
             alien_flesh: opt("biomes/tiles/alien_flesh.rgba", images),
             alien_ladder: opt("biomes/tiles/alien_ladder.rgba", images),
@@ -426,6 +420,12 @@ pub struct L1TerrainSprites {
     /// The pictures of [`crate::big_blocks::part`].
     pub statue: Handle<Image>,
     pub statue_hell: Handle<Image>,
+    /// 10x6 pictures of the inside of alien earth.
+    pub alien_centre: Handle<Image>,
+    /// The pictures of [`crate::alien_earth::bones`].
+    pub alien_bones: Handle<Image>,
+    /// The four edges of alien earth around a hole of 16x16.
+    pub alien_broken: Handle<Image>,
     pub steel_block: Handle<Image>,
 }
 
@@ -529,6 +529,9 @@ impl L1TerrainSprites {
             small_cage: sheet("small_cage", images),
             statue: sheet("statue", images),
             statue_hell: sheet("statue_hell", images),
+            alien_centre: sheet("alien_centre", images),
+            alien_bones: sheet("alien_bones", images),
+            alien_broken: sheet("alien_broken", images),
             steel_block: images.add(load_image(root, "props/steel_block.rgba", false)),
         }
     }

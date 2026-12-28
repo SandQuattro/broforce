@@ -260,10 +260,10 @@ fn blood_is_made_of_drops_of_three_sizes() {
 }
 
 /// `CreateBloodGushEffect`: a splash on the side of the shooter, a spurt, and
-/// 3 to 5 drops that fly back.
+/// 3 to 5 drops that fly back, if it comes out of a unit.
 #[test]
 fn a_gush_of_blood_flies_back_to_the_shooter() {
-    for side in [-1.0, 1.0] {
+    for (side, is_wound) in [(-1.0, true), (1.0, true), (1.0, false)] {
         let mut app = slaughterhouse();
         send(
             &mut app,
@@ -271,6 +271,7 @@ fn a_gush_of_blood_flies_back_to_the_shooter() {
                 kind: MookKind::Regular,
                 pos: Vec2::new(150.0, 30.0),
                 vel: Vec2::new(side * 300.0, 0.0),
+                is_wound,
             },
         );
         let world = app.world_mut();
@@ -283,7 +284,8 @@ fn a_gush_of_blood_flies_back_to_the_shooter() {
         }
         frames.sort();
         assert_eq!(frames, [7, 16]);
-        assert!((3..=5).contains(&drops(&mut app).len()));
+        let count = drops(&mut app).len();
+        assert!((if is_wound { 3..=5 } else { 0..=0 }).contains(&count));
     }
 }
 
