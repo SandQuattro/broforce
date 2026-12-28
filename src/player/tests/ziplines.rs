@@ -16,16 +16,16 @@ use crate::ziplines::{CableHalf, Cloth, Zipline, Ziplines, draw_ziplines};
 const FALL: f32 = -1100.0 / 60.0;
 const LASTS: f32 = 1.0 - 4.0 / 60.0;
 const JUNGLE: u8 = 0;
-const CITY: u8 = 1;
+pub(super) const CITY: u8 = 1;
 const HELL: u8 = 4;
 /// The kinds of the posts.
 const POST: i32 = 0;
 const TELEPHONE: i32 = 1;
-const WITH_BOX: i32 = 2;
+pub(super) const WITH_BOX: i32 = 2;
 const WASHING: i32 = 3;
 
 /// A hero in a wide valley with stone in row 0, far below the cables.
-fn valley(id: usize, theme: u8, kind: i32, posts: &[(i32, i32)]) -> App {
+pub(super) fn valley(id: usize, theme: u8, kind: i32, posts: &[(i32, i32)]) -> App {
     let mut app = bro_app(id);
     let mut cells = vec![vec![0; 40]; 24];
     cells[0].fill(2);
@@ -67,7 +67,7 @@ fn height(line: &Zipline, x: f32) -> f32 {
     line.from.y + (line.to.y - line.from.y) * (x - line.from.x) / (line.to.x - line.from.x)
 }
 
-fn put(app: &mut App, feet: Vec2, vel: Vec2) {
+pub(super) fn put(app: &mut App, feet: Vec2, vel: Vec2) {
     let mut q = app
         .world_mut()
         .query_filtered::<(&mut Transform, &mut Player), Without<GunVisual>>();

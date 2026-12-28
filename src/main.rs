@@ -83,6 +83,7 @@ mod spikes;
 mod stains;
 mod tanks;
 mod terrain;
+mod transformer;
 mod triggers;
 mod trucks;
 mod undead;
@@ -225,6 +226,7 @@ use terrain::{
     BarrelPushState, TerrainDirty, TerrainGrid, TerrainHealth, rebuild_terrain, shake_loose_blocks,
     spawn_terrain, turn_machines, update_block_collapse, update_falling_slabs,
 };
+use transformer::run_transformers;
 use triggers::{
     LevelCue, TriggerRuntime, apply_time_scale, hold_players_still, update_triggers, walk_hero,
 };
@@ -433,6 +435,7 @@ fn main() {
                                 slide_impaled,
                                 lay_ledges,
                                 run_cars,
+                                run_transformers,
                             )
                                 .chain(),
                             break_torches,
