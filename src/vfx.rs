@@ -661,6 +661,8 @@ pub enum Breakable {
     OpenEgg(i32),
     /// Of a pipe of the aliens.
     Mouth,
+    /// Of a `ProctolSpike`.
+    Bone(crate::bone_trap::Stain),
 }
 
 /// Combat visual effect requests dispatched from gameplay systems.

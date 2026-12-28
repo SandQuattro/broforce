@@ -50,7 +50,7 @@ Parsed directly from the original binary `Campaign` and `MapData` files, with **
 | 19 | **Mech & Mammoth** | `18` / `level_mammoth` | Pilotable jetpack **MookMechs**, alarm towers & **Mammoth Tank** boss (`220 HP`) |
 | 20 | **Turret Fortress** | `19` / `level_turrets` | Rideable **Elevators**, sliding **`WallOfGuns`** bunker turrets, saw blades that roll away when shot off & alarm tower |
 | 21 | **Sky Fortress Boss** | `20` / `level_skyfortress` | Twin-rotor **Mammoth Kopter** gunship boss (`260 HP`) over the floating Sky Fortress |
-| 22 | **Alien Queen Boss** | `21` / `level_alienqueen` | **Alien Queen (`AlienSlugBoss`)** (`280 HP`), Phase-2 damaged form, acid & Xenomorph eggs |
+| 22 | **Alien Queen Boss** | `21` / `level_alienqueen` | **Alien Queen (`AlienSlugBoss`)** (`280 HP`), Phase-2 damaged form, acid & Xenomorph eggs, bones that shoot out of the floor, the ceiling & the wall |
 | 23 | **Satan True Form** | `22` / `level_beefysatan` | **Beefy Satan** on his hill (`300 HP` in each of his two forms): leaps that smash the ground, fans of fire, a force field with a bombardment, a second form in flames with four worms, and a run to the exit from the field that eats the level |
 | 24 | **Mega Satan Final** | `23` / `level_megasatan` | Towering multi-part **Mega Satan** final boss (`420 HP`), sweeping third-eye lasers & `Rain of Fire` |
 | 25 | **Goliath Terrorbot** | `24` / `level_goliath` | Fortress summit showdown against the armored **Goliath Mech** (`300 HP`) |
@@ -103,7 +103,7 @@ make extract-all     # dump the full Texture2D/AudioClip/TextAsset catalog into 
 make decompile       # decompile Assembly-CSharp.dll into assets/local/decompiled/ (ilspycmd)
 make verify-level    # byte-for-byte check of Level1a against the original TextAsset
 make compare         # pixel-compare our Level1a start frame against the live original via MCP
-make check           # cargo fmt --check + clippy -D warnings + 1959 unit/e2e tests
+make check           # cargo fmt --check + clippy -D warnings + 1983 unit/e2e tests
 make build           # release build
 make run             # build release and launch ./target/release/broforce-rs
 ```
@@ -125,7 +125,7 @@ Beyond Broforce parity, the repository doubles as a battle-tested 2D action-plat
 - **Deterministic tile physics (`src/terrain.rs`, `src/player/movement.rs`):** Custom swept AABB collision without heavy physics-engine jitter — no tunneling through thin floors, one-way platforms, ladders, wall-drag/wall-climb, coyote time, jump buffering, and variable hold-to-jump arcs.
 - **Full environmental destructibility & juice (`src/doodads/`, `src/vfx.rs`):** 256-mask broken-backwall autotiling, bullet tunnel carving, domino bridge collapses, delayed overhead ceiling crumbles, crushing falling crates and slabs, spreading `FirePatch` flames, blast-swaying foliage, gore ballistics, hitstop, trauma screen shake, and a fullscreen WGSL shockwave distortion shader (`assets/shaders/distortion.wgsl`).
 - **Modular hero & mission architecture (`src/player/bros/`, `src/level.rs`, `src/triggers.rs`):** Levels, scripted triggers, camera, parallax, cutscenes, HUD, and audio are decoupled from any single map, while deep hero mechanics (pendulum whip, camera-guided rockets, sticky Mook dynamite, Matrix bullet-return orbs, 4-way air-dash) live in clean per-bro modules.
-- **Fast automated verification:** 1959 headless unit and e2e tests run in seconds alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
+- **Fast automated verification:** 1983 headless unit and e2e tests run in seconds alongside offscreen Metal screenshot captures (`BF_SCREENSHOT` / `BF_CAM`) for instant physics and visual regression checks.
 
 ## Architecture
 

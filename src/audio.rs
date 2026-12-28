@@ -228,6 +228,10 @@ pub enum Sfx {
     FleshBreak,
     FleshGrow,
     FleshGrown,
+    BoneShoots,
+    BoneRetreats,
+    BoneArmed,
+    BoneBreaks,
     MouthEnter,
     MouthExit,
     MouthBreak,
@@ -615,6 +619,10 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::FleshBreak => bro_audio::WORLD_FLESH_BREAK,
         Sfx::FleshGrow => bro_audio::WORLD_FLESH_GROW,
         Sfx::FleshGrown => bro_audio::WORLD_FLESH_GROWN,
+        Sfx::BoneShoots => bro_audio::WORLD_BONE_SHOOTS,
+        Sfx::BoneRetreats => bro_audio::WORLD_BONE_RETREATS,
+        Sfx::BoneArmed => bro_audio::WORLD_BONE_ARMED,
+        Sfx::BoneBreaks => bro_audio::WORLD_IMPALE,
         Sfx::MouthEnter => bro_audio::WORLD_MOUTH_ENTER,
         Sfx::MouthExit => bro_audio::WORLD_MOUTH_EXIT,
         Sfx::MouthBreak => bro_audio::WORLD_MOUTH_BREAK,
@@ -693,6 +701,7 @@ fn sfx_pitch(sfx: Sfx) -> f32 {
         Sfx::VillagerPanic => 1.09,
         Sfx::FleshGrow => 0.6,
         Sfx::FleshGrown => 1.1,
+        Sfx::BoneShoots => 1.2,
         _ => 1.0,
     }
 }
@@ -751,6 +760,7 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::WarlockPanic
         | Sfx::HellBrutePanic
         | Sfx::LostSoulPanic
+        | Sfx::BoneBreaks
         | Sfx::WormVomit => 0.25,
         Sfx::HellBruteAlert
         | Sfx::UndeadAlert
@@ -766,6 +776,8 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::GullFlap
         | Sfx::SlabShake
         | Sfx::SlabHit
+        | Sfx::BoneShoots
+        | Sfx::BoneRetreats
         | Sfx::WireCut => 0.3,
         Sfx::HellDogDeath | Sfx::Cheer | Sfx::GrassHit => 0.35,
         Sfx::DogAlert
@@ -778,6 +790,7 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::MetalBreak
         | Sfx::SkullBreak
         | Sfx::PotBreak
+        | Sfx::BoneArmed
         | Sfx::BottleBreak => 0.4,
         Sfx::TurretBreak | Sfx::AmmoLaunch => 0.33,
         Sfx::TurretRise | Sfx::NeckSquirt | Sfx::DoorBreak => 0.45,

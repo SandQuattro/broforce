@@ -5,6 +5,7 @@ use bevy::prelude::*;
 
 use crate::assets::decor_prefabs::{BLOODY_WIRE, Bits, CITY_FENCES, DecorPiece};
 use crate::audio::{Sfx, emit_sfx};
+use crate::bone_trap::Bone;
 use crate::decor::drop_piece;
 use crate::doodads::{DoodadSprites, Mook, MookCorpse, MookExtra, Z_DOODAD, batter_mook, feet_of};
 use crate::hanging::Strung;
@@ -94,7 +95,7 @@ pub struct Spikes {
 
 /// A body or a dead hero on the spikes (`impaledByTransform`).
 #[derive(Component)]
-pub struct Impaled(Entity);
+pub struct Impaled(pub Entity);
 
 impl Spikes {
     /// Where the feet of a unit stay if it falls on the spikes now.
@@ -156,6 +157,16 @@ pub fn plant_spikes(
     ));
 }
 
+/// `Impaler.ImpaleUnitRPC`: the blow that kills the hero.
+pub fn kill_impaled(player: &mut Player, life: &mut PlayerLife) {
+    player.vel = Vec2::ZERO;
+    if !life.dead {
+        life.dead = true;
+        life.timer = 1.8;
+        life.hit_applied = false;
+    }
+}
+
 /// `TestVanDammeAnim.CheckForTraps` and `Impaler.ImpaleUnit`. A body leaves the
 /// spikes when a blow moves it (`Knock`) or the block under them breaks.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -166,6 +177,7 @@ pub fn impale(
     mut enemy_booms: Option<ResMut<Messages<EnemyExplosion>>>,
     sprites: Option<Res<DoodadSprites>>,
     spikes: Query<(Entity, &Spikes)>,
+    bones: Query<(), With<Bone>>,
     mut blades: Query<&mut Sprite, (Without<MookCorpse>, Without<Player>)>,
     mut heroes: Query<
         (
@@ -205,11 +217,12 @@ pub fn impale(
             Some((entity, feet))
         })
     };
+    let is_there = |on: Entity| spikes.contains(on) || bones.contains(on);
     let mut bloody = vec![];
 
     for (entity, mut corpse, mut tf, mut sprite, impaled) in &mut bodies {
         if let Some(&Impaled(on)) = impaled {
-            let stays = corpse.vel == Vec2::ZERO && spikes.contains(on);
+            let stays = corpse.vel == Vec2::ZERO && is_there(on);
             if !stays {
                 commands.entity(entity).remove::<Impaled>();
             }
@@ -252,7 +265,7 @@ pub fn impale(
         .is_some_and(|b| b.is_invulnerable() || b.tank_bro.piloting.is_some());
     for (hero, mut player, mut life, mut tf, intro, impaled) in &mut heroes {
         if let Some(&Impaled(on)) = impaled {
-            if !life.dead || !spikes.contains(on) {
+            if !life.dead || !is_there(on) {
                 commands.entity(hero).remove::<Impaled>();
             }
             continue;
@@ -264,12 +277,7 @@ pub fn impale(
             continue;
         };
         (tf.translation.x, tf.translation.y) = (at.x, at.y + SPRITE_OFFSET_Y);
-        player.vel = Vec2::ZERO;
-        if !life.dead {
-            life.dead = true;
-            life.timer = 1.8;
-            life.hit_applied = false;
-        }
+        kill_impaled(&mut player, &mut life);
         commands.entity(hero).insert(Impaled(on));
         bloody.push(on);
     }

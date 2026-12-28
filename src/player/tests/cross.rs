@@ -1,10 +1,11 @@
 //! `Torture cross X`: a captive of Hell and the seagulls on his cross.
 
-use super::hanging::{furnish, hall};
+use super::hanging::{furnish, furnish_all, hall};
 use super::*;
 use crate::cross::{Cross, Gull, fly_gulls, update_crosses};
+use crate::decor::layer;
 use crate::doodads::EnemyBullet;
-use crate::level::Doodad;
+use crate::level::{Doodad, load_mission_level};
 use crate::maggots::Maggot;
 use crate::vfx::Breakable;
 use crate::villagers::{
@@ -217,4 +218,43 @@ fn hell_has_maggots_of_two_sizes() {
         let mut app = place(1, variation);
         assert_eq!(all::<Maggot>(&mut app), [SPOT]);
     }
+}
+
+/// `JungleSeagullSmart` (`DoodadType.Animal`) of `level_turrets`.
+#[test]
+fn gulls_of_a_level_peck_on_the_ground() {
+    let level = load_mission_level(&local_assets_dir(), 19);
+    let is_gull = |d: &Doodad| (d.dtype, d.variation) == (8, 1);
+    let gulls: Vec<_> = level.doodads.into_iter().filter(is_gull).collect();
+    let spots = Vec::from_iter(gulls.iter().map(|d| {
+        let row = d.y as f32;
+        Vec2::new(d.x as f32, row) * TILE - Vec2::Y * 4.0
+    }));
+    let mut app = hall(0, None);
+    app.add_systems(Update, fly_gulls.after(update_player));
+    furnish_all(&mut app, 3, gulls);
+    let sit = all::<Gull>(&mut app);
+    assert!((7..15).contains(&sit.len()), "{} of 15", sit.len());
+    assert!(sit.iter().all(|at| spots.contains(at)), "{sit:?}");
+
+    let looks = |app: &mut App| -> Vec<(bool, f32)> {
+        let world = app.world_mut();
+        let mut gulls = world.query_filtered::<(&Transform, &Sprite), With<Gull>>();
+        let look = |(tf, sprite): (&Transform, &Sprite)| {
+            assert_eq!(tf.translation.z, layer(-6.0), "before the units");
+            (sprite.flip_x, sprite.rect.unwrap().min.x)
+        };
+        gulls.iter(world).map(look).collect()
+    };
+    let first = looks(&mut app);
+    assert!(first.iter().any(|gull| gull.0) && first.iter().any(|gull| !gull.0));
+    let mut peck = vec![false; sit.len()];
+    for _ in 0..250 {
+        wait(&mut app, 0.1);
+        for (pecks, (_, left)) in peck.iter_mut().zip(looks(&mut app)) {
+            *pecks |= left > 0.0;
+        }
+    }
+    assert!(peck.iter().all(|&pecks| pecks), "{peck:?}");
+    assert_eq!(all::<Gull>(&mut app), sit);
 }

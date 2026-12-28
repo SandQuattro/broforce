@@ -1,4 +1,5 @@
-//! Maggots of a burst boomer (`Worm`, `Maggot`, and `MaggotSmall`).
+//! Maggots of a burst boomer and the worm of the aliens (`Worm`, `Maggot`, and
+//! `MaggotSmall`).
 
 use bevy::prelude::*;
 
@@ -57,30 +58,49 @@ pub fn spawn_maggots(commands: &mut Commands, sprites: &DoodadSprites, feet: Vec
         let way = Vec2::from_angle(turn) * chance(seed - i as f32).sqrt() + Vec2::Y;
         let at = feet + Vec2::new(0.0, 20.0) + way * 12.0;
         let vel = way * 12.0 * if is_small { 8.0 } else { 10.0 };
-        hatch(commands, sprites, is_small, at, vel, i);
+        hatch(commands, sheet_of(sprites, is_small), is_small, at, vel, i);
     }
 }
 
 /// The maggots of `ThemeHolder.hellDecorations`.
 pub fn place_maggot(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2, is_small: bool) {
-    let number = BIG + SMALL + cell_of(pos.x) as usize % 32;
-    hatch(commands, sprites, is_small, pos, Vec2::ZERO, number);
+    let sheet = sheet_of(sprites, is_small);
+    hatch(commands, sheet, is_small, pos, Vec2::ZERO, number_at(pos));
+}
+
+/// `Worm` among the decorations of the ground of the aliens.
+pub fn place_worm(commands: &mut Commands, sprites: &DoodadSprites, pos: Vec2) {
+    hatch(
+        commands,
+        &sprites.worm,
+        false,
+        pos,
+        Vec2::ZERO,
+        number_at(pos),
+    );
+}
+
+fn number_at(pos: Vec2) -> usize {
+    BIG + SMALL + cell_of(pos.x) as usize % 32
+}
+
+fn sheet_of(sprites: &DoodadSprites, is_small: bool) -> &Handle<Image> {
+    if is_small {
+        &sprites.maggot_small
+    } else {
+        &sprites.maggot
+    }
 }
 
 /// `number` tells it from the others.
 fn hatch(
     commands: &mut Commands,
-    sprites: &DoodadSprites,
+    sheet: &Handle<Image>,
     is_small: bool,
     at: Vec2,
     vel: Vec2,
     number: usize,
 ) {
-    let sheet = if is_small {
-        &sprites.maggot_small
-    } else {
-        &sprites.maggot
-    };
     commands.spawn((
         Maggot {
             is_small,

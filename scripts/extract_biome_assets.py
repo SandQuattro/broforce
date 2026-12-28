@@ -412,6 +412,7 @@ def extract_biome_tiles_and_enemies() -> int:
         ("back_flame_4", "FlameParticleSheet4"),
         ("maggot", "MaggotAnim"),
         ("maggot_small", "MaggotAnim Small"),
+        ("worm", "Worm_Anim_01"),
         ("undead_bomber", "mookUndeadSuicide_anim"),
         ("warlock", "mookWarlock_anim"),
         ("warlock_spell", "WarlockPortalProjectile"),
@@ -501,6 +502,7 @@ def extract_biome_tiles_and_enemies() -> int:
         ("saw_blade_broken", "SawBlades Broken"),
         ("beehive", "jungle_destructables"),
         ("beehive_rope", "jungle_Beehive_Rope"),
+        ("bone_trap", "ProctolSpike"),
         # `MookMotorBike`, `MookDrillCarrier` and `MookBlimpAuto`.
         ("motorbike", "MookMotorBike"),
         ("drill_carrier", "MookDrillCarrier"),

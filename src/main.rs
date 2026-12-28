@@ -20,6 +20,7 @@ mod blood_falls;
 mod blood_pool;
 mod blows;
 mod bombardment;
+mod bone_trap;
 mod bone_worm;
 mod boomer;
 mod boss_cutscene;
@@ -130,6 +131,7 @@ use beheading::run_headless;
 use blimp::{fly_blimps, lay_blimp_platforms, open_parachutes, strike_blimps};
 use blood_falls::flow_blood;
 use blood_pool::{float_trash, ripple_blood};
+use bone_trap::{crumble_bone_traps, run_bones, stop_at_bones, strike_bones};
 use bone_worm::{bar_the_way, draw_bone_worms, raise_bone_worms, strike_bone_worms};
 use boomer::{burst_boomers, fly_vomit, vomit_at_hero, wobble_boomers};
 use boss_cutscene::{
@@ -438,7 +440,7 @@ fn main() {
                             )
                                 .chain(),
                             strike_bone_worms,
-                            strike_saw_blades,
+                            (strike_saw_blades, strike_bones).chain(),
                             strike_beehives,
                             (
                                 strike_canopies,
@@ -537,6 +539,7 @@ fn main() {
                             )
                                 .chain(),
                             bar_the_way,
+                            (crumble_bone_traps, run_bones, stop_at_bones).chain(),
                             run_saw_blades,
                             hum_saw_blades,
                             sound_engines,

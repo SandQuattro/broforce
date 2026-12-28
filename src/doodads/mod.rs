@@ -82,8 +82,10 @@ use crate::beehive::{hang_beehive, is_beehive};
 use crate::beheading::{HeadlessSprites, Victim};
 use crate::blood_falls::pour_blood;
 use crate::blood_pool::{Fluid, fill_pit};
+use crate::bone_trap::{BONE_TRAP, set_bone_trap};
 use crate::bone_worm::bury_bone_worm;
 use crate::climbers::cling;
+use crate::cross::land_gull;
 use crate::cutscene::CutsceneState;
 use crate::decor::{GRASS, TOWER, perch_gulls, raise_towers, sheets, spawn_decor};
 use crate::drips::wet_ceilings;
@@ -92,6 +94,7 @@ use crate::extraction::ExtractionState;
 use crate::hanging::{chance, hang_over_pit};
 use crate::hell_air::place_decoration;
 use crate::level::{Doodad, LevelData};
+use crate::maggots::place_worm;
 use crate::mouth_pipes::spawn_mouths;
 use crate::parallax::TILE;
 use crate::player::{Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y};
@@ -183,6 +186,7 @@ pub struct DoodadSprites {
     pub acid_egg_warning: Handle<Image>,
     pub maggot: Handle<Image>,
     pub maggot_small: Handle<Image>,
+    pub worm: Handle<Image>,
     pub bro_in_acid: Handle<Image>,
     pub bro_melting: Handle<Image>,
     pub alien_facehugger: Handle<Image>,
@@ -199,6 +203,9 @@ pub struct DoodadSprites {
     pub beehive: Handle<Image>,
     pub beehive_rope: Handle<Image>,
     pub mouth_gibs: Handle<Image>,
+    pub bone_trap: Handle<Image>,
+    /// By the [`crate::bone_trap::Stain`].
+    pub bone_gibs: [Handle<Image>; 3],
     pub motorbike: Handle<Image>,
     pub drill_carrier: Handle<Image>,
     pub drill_top: Handle<Image>,
@@ -317,6 +324,7 @@ impl DoodadSprites {
             acid_egg_warning: load("biomes/enemies/alien_egg_warning.rgba", images),
             maggot: load("biomes/enemies/maggot.rgba", images),
             maggot_small: load("biomes/enemies/maggot_small.rgba", images),
+            worm: load("biomes/enemies/worm.rgba", images),
             bro_in_acid: load("biomes/enemies/bro_in_acid.rgba", images),
             bro_melting: load("biomes/enemies/bro_melting.rgba", images),
             alien_facehugger: load_opt("biomes/enemies/alien_facehugger.rgba", images, &mook_dog),
@@ -333,6 +341,9 @@ impl DoodadSprites {
             beehive: load("biomes/interactive/beehive.rgba", images),
             beehive_rope: load("biomes/interactive/beehive_rope.rgba", images),
             mouth_gibs: load("vfx/mouth_gibs.rgba", images),
+            bone_trap: load("biomes/interactive/bone_trap.rgba", images),
+            bone_gibs: ["bone_gibs", "bone_gibs_red", "bone_gibs_green"]
+                .map(|name| load(&format!("vfx/{name}.rgba"), images)),
             motorbike: load("biomes/interactive/motorbike.rgba", images),
             drill_carrier: load("biomes/interactive/drill_carrier.rgba", images),
             drill_top: load("biomes/interactive/drill_top.rgba", images),
@@ -512,7 +523,10 @@ pub fn spawn_doodads(
                     cling(commands, grid, alien, pos - Vec2::new(0.0, TILE * 0.5));
                 }
             }
+            8 if d.variation == 1 => land_gull(commands, sprites, pos),
+            70 if d.variation == 10 => place_worm(commands, sprites, pos),
             NEST => dig_nest(commands, d, pos),
+            BONE_TRAP => set_bone_trap(commands, sprites, grid, (d.x, d.y), d.variation == 1),
             // `HellEnemy`; the worms (7) wait unseen for the call of Satan.
             74 => {
                 // `Mook.Start` looks 32 px down; those who start higher fall.

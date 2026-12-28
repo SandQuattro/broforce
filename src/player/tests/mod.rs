@@ -21,6 +21,7 @@ mod blimp;
 mod blood_falls;
 mod blood_pool;
 mod bombardment;
+mod bone_traps;
 mod bone_worm;
 mod boomer;
 mod boss_strikes;
