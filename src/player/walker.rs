@@ -26,7 +26,7 @@ pub(crate) const JUMP_TIME: f32 = 0.123;
 const LADDER_JUMP_TIME: f32 = 0.07;
 
 /// `pressedJumpInAirSoJumpIfTouchGroundGrace`.
-const LEAP_GRACE: f32 = 0.2;
+pub(super) const LEAP_GRACE: f32 = 0.2;
 
 /// `speed` and `_jumpForce` of the prefab.
 pub(crate) struct Gait {

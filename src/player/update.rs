@@ -26,6 +26,7 @@ use super::bros::{
 use super::movement::*;
 use super::parachute::{self, Parachute};
 use super::specials::execute_special_release;
+use super::walker::LEAP_GRACE;
 use super::weapons::*;
 use super::*;
 
@@ -1036,17 +1037,18 @@ pub fn update_player(
             }
         }
 
-        // --- Coyote time & jump buffering (0.123 s). ---
+        // --- Coyote time and `pressedJumpInAirSoJumpIfTouchGroundGrace`. ---
         if player.grounded {
             player.coyote = jump_time;
         } else {
             player.coyote = (player.coyote - t).max(0.0);
         }
         if input.jump_just_pressed {
-            player.jump_buffer = jump_time;
+            player.jump_buffer = LEAP_GRACE;
         } else {
             player.jump_buffer = (player.jump_buffer - t).max(0.0);
         }
+        let wants_jump = input.jump_just_pressed || player.jump_buffer > 0.0 && input.jump_held;
 
         // --- Jump execution (ground/coyote jump OR wall-jump). ---
         let rested = fb
@@ -1055,7 +1057,7 @@ pub fn update_player(
             .is_none_or(|b| b.acrobatics.wall_jump_wait <= 0.0);
         let mut jumped = false;
         let mut wall_jumped = false;
-        if player.jump_buffer > 0.0 && (player.grounded || player.coyote > 0.0) {
+        if wants_jump && (player.grounded || player.coyote > 0.0) {
             if player.grounded {
                 emit_vfx(
                     &mut fb.vfx,
@@ -1087,7 +1089,7 @@ pub fn update_player(
                 player.jump_hold = 0.0;
                 bleed_on_wire(&mut fb, new_pos, 3, player.vel);
             }
-        } else if (input.jump_just_pressed || (player.jump_buffer > 0.0 && input.jump_held))
+        } else if wants_jump
             && fb
                 .buffs
                 .as_deref()

@@ -967,6 +967,9 @@ pub struct PlayerLives(pub u32);
 #[derive(Resource, Default)]
 pub struct PendingBroSwitch(pub Option<BroDef>, pub bool);
 
+/// `TestVanDammeAnim.Start`: how long a new bro is invulnerable, s.
+pub const START_SAFE: f32 = 2.0;
+
 /// Health/invulnerability state for the hero (original heroes die in one hit).
 #[derive(Component, Default)]
 pub struct PlayerLife {
@@ -1495,7 +1498,7 @@ pub fn update_player_life(
         if let Ok((mut life, mut player, mut tf, mut body, mut vis, mut chute)) = pq.single_mut() {
             life.dead = false;
             life.timer = 0.0;
-            life.invuln = 1.0;
+            life.invuln = START_SAFE;
             life.hit_applied = false;
             reset_to_spawn(&mut player, &mut tf);
             chute.call();
@@ -1566,6 +1569,7 @@ pub fn apply_bro_switch(
                 &mut Sprite,
                 Option<&PlayerIntro>,
                 Option<&mut Visibility>,
+                Option<&mut PlayerLife>,
             ),
             Without<GunVisual>,
         >,
@@ -1581,7 +1585,7 @@ pub fn apply_bro_switch(
     if set
         .p0()
         .iter()
-        .any(|(_, _, _, intro, _)| intro.is_some_and(|i| i.pending))
+        .any(|(_, _, _, intro, ..)| intro.is_some_and(|i| i.pending))
     {
         return;
     }
@@ -1601,11 +1605,14 @@ pub fn apply_bro_switch(
     let ammo = starting_ammo(&def);
     {
         let mut player_q = set.p0();
-        if let Ok((mut player, mut tf, mut body, _, vis)) = player_q.single_mut() {
+        if let Ok((mut player, mut tf, mut body, _, vis, life)) = player_q.single_mut() {
             if at_spawn {
                 reset_to_spawn(&mut player, &mut tf);
             } else {
                 reset_state(&mut player);
+            }
+            if let Some(mut life) = life {
+                life.invuln = life.invuln.max(START_SAFE);
             }
             player.special_ammo = ammo;
             body.image = sprites.body.clone();
