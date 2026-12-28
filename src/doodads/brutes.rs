@@ -347,7 +347,10 @@ pub fn update_brute_charges(
     for (brute, from, side) in charges {
         let victim = mooks.iter().find(|(entity, mook, ex, tf)| {
             let feet = feet_of(tf, ex.kind.frame_dims().2);
-            *entity != brute && mook.alive && brute_strikes(from, side, feet, ex.kind.unit_size())
+            // `HeadCollision`, or his enemies.
+            let is_struck = ex.kind == MookKind::AlienBrute || !ex.kind.is_enemy_of_mooks();
+            let is_near = brute_strikes(from, side, feet, ex.kind.unit_size());
+            *entity != brute && mook.alive && is_struck && is_near
         });
         let Some(victim) = victim.map(|(entity, ..)| entity) else {
             continue;
@@ -358,7 +361,6 @@ pub fn update_brute_charges(
             continue;
         };
         if ex.kind == MookKind::AlienBrute {
-            // `HeadCollision`.
             if mook.facing != side {
                 daze_brute(&mut brute, &mut hunt.brute);
                 daze_brute(&mut mook, &mut ex.brute);

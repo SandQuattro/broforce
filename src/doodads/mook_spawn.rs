@@ -129,7 +129,7 @@ pub fn spawn_mook_with_vel(
     } else {
         Visibility::Hidden
     };
-    let gun_row = if kind.carries_gun_upright() { 2.0 } else { 0.0 };
+    let gun_row = if kind.is_trooper() { 2.0 } else { 0.0 };
     let gun = commands
         .spawn((
             Sprite {

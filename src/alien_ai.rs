@@ -4,6 +4,7 @@
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
+use crate::alien_war::Sides;
 use crate::audio::{Sfx, emit_sfx};
 use crate::boomer::sees_within;
 use crate::climbers::{Climbing, Dangling, Hold, let_go};
@@ -599,6 +600,7 @@ pub fn run_climbers(
         (&Transform, Option<&Villager>),
         (Or<(With<HologramDecoy>, With<Villager>)>, Without<Mook>),
     >,
+    sides: Option<Res<Sides>>,
     held: Query<(), Or<(With<ThrownMook>, With<Strung>, With<Lifted>, With<Acting>)>>,
     mut aliens: Query<
         (
@@ -638,6 +640,11 @@ pub fn run_climbers(
             });
         }
     }
+    let soldiers = sides.as_deref().map_or(&[][..], |sides| &sides.soldiers);
+    prey.extend(soldiers.iter().map(|soldier| Prey {
+        at: soldier.feet,
+        is_hero: false,
+    }));
     let view = cameras.single().ok();
     for (alien, minds, body, look, mut grip, leaps) in &mut aliens {
         let (mut climber, mut led, mut idle) = minds;
@@ -703,7 +710,9 @@ pub fn run_climbers(
             let clock = (time.elapsed_secs(), dt);
             keys = climber.act(&me, &mut idle, &mut mook.facing, &mut fb, clock);
             if std::mem::take(&mut climber.winds_up) {
-                commands.entity(alien).insert(Leap::wind_up());
+                commands
+                    .entity(alien)
+                    .insert(Leap::wind_up(climber.prey.is_hero));
                 emit_sfx(&mut fb.sfx, Sfx::HuggerWindup);
             }
             led.gait.jump = if climber.strike > 0.0 {

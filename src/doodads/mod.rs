@@ -69,8 +69,8 @@ pub(crate) use mooks::{
     MOOK_GRAVITY, MOOK_HALF, MOOK_MAX_FALL, SUICIDE_DAMAGE, settle, unit_in_reach, wall_ahead,
 };
 pub use mooks::{Mook, MookExtra, MookGun, update_mooks};
-pub(crate) use pulses::disarm_shield;
 pub use pulses::{apply_flash_stun, apply_freeze_pulse, apply_panic_pulses};
+pub(crate) use pulses::{disarm_shield, scare};
 pub use pure_evil::{PureEvil, update_pure_evil};
 pub(crate) use thrown_mooks::back_flying_cell;
 pub use thrown_mooks::{ThrownMook, update_thrown_mooks};

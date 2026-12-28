@@ -6,6 +6,7 @@ mod alarms;
 mod alien_ai;
 mod alien_earth;
 mod alien_flesh;
+mod alien_war;
 mod ambience;
 mod ambush;
 mod ammo_box;
@@ -122,6 +123,7 @@ use alarm_wave::{AlarmWavePlugin, run_alarm_waves};
 use alarms::{Alert, heed_alerts, run_alarms, touch_alarms};
 use alien_ai::run_climbers;
 use alien_flesh::{push_off_flesh, regrow_flesh, show_growth, wobble_flesh};
+use alien_war::{Sides, muster, wage_war};
 use ambience::{flap_flags, play_ambience};
 use ambush::run_nests;
 use ammo_box::run_ammo_boxes;
@@ -179,7 +181,7 @@ use extraction::{
     ExtractionSprites, ExtractionState, animate_victory_overlay, debug_trigger_extraction,
     leave_level, update_extraction,
 };
-use face_hugger::{hug_heroes, leap_face_huggers};
+use face_hugger::{hug_heroes, hug_soldiers, leap_face_huggers};
 use final_bosses::{FinalBossSprites, spawn_final_bosses, update_final_bosses};
 use fireballs::{fly_fireballs, mark_falls};
 use flame_worm::leap_flame_worms;
@@ -313,6 +315,7 @@ fn main() {
         .init_resource::<LevelFails>()
         .init_resource::<BarrelPushState>()
         .init_resource::<PilotedMech>()
+        .init_resource::<Sides>()
         .init_resource::<DistortionWaves>()
         .init_resource::<MenuState>()
         .init_resource::<MissionStats>()
@@ -395,12 +398,12 @@ fn main() {
                         update_checkpoint_flags,
                         update_pure_evil,
                         (
-                            (lead_dogs, hear_sounds).chain(),
+                            (lead_dogs, hear_sounds, muster).chain(),
                             update_mooks,
                             (
                                 run_nests,
                                 run_scouts,
-                                run_climbers,
+                                (run_climbers, wage_war).chain(),
                                 run_errands,
                                 heed_alerts,
                             )
@@ -502,6 +505,7 @@ fn main() {
                             .chain(),
                         (
                             update_mook_corpses,
+                            hug_soldiers,
                             impale,
                             raise_undead,
                             animate_rising,

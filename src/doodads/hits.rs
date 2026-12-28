@@ -90,6 +90,12 @@ fn bullet_reach(def: &crate::assets::bro_defs::ProjectileDef) -> Vec2 {
     }
 }
 
+/// `Map.HitUnits`.
+pub(super) fn bullet_strikes(at: Vec2, reach: Vec2, feet: Vec2, size: Vec2) -> bool {
+    let gap = feet + Vec2::new(0.0, size.y * 0.5 + 4.0) - at;
+    (gap.abs() - reach).cmplt(size).all()
+}
+
 /// Per-bullet hit list attached to `BulletShockWave` shots so each penetration
 /// hits a given Mook at most once across frames without a `0.1 s` cooldown.
 #[derive(Component, Default)]
@@ -308,11 +314,7 @@ pub fn resolve_doodad_hits(
         let is_blade = strike_box.is_some() || def.sprite.is_none();
         let blow = strike_box.map_or(bullet.vel, |sb| sb.force);
         let reach = bullet_reach(&def);
-        // `Map.HitUnits`.
-        let is_shot = |feet: Vec2, size: Vec2, at: Vec2| {
-            let gap = feet + Vec2::new(0.0, size.y * 0.5 + 4.0) - at;
-            (gap.abs() - reach).cmplt(size).all()
-        };
+        let is_shot = |feet: Vec2, size: Vec2, at: Vec2| bullet_strikes(at, reach, feet, size);
         // `Map.HitClosestUnit`: a knife takes one unit, and the living before
         // the dead.
         let is_knife = strike_box.is_some_and(|sb| sb.tag == KNIFE);

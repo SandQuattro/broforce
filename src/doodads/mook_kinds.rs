@@ -276,8 +276,9 @@ impl MookKind {
         )
     }
 
-    /// Subclasses of `MookTrooper` carry the weapon upright until the alert.
-    pub(super) fn carries_gun_upright(self) -> bool {
+    /// `MookTrooper` and its subclasses. They carry the weapon upright until the
+    /// alert.
+    pub(crate) fn is_trooper(self) -> bool {
         matches!(
             self,
             Self::Regular | Self::Bazooka | Self::Jetpack | Self::Undead
