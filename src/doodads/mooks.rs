@@ -36,7 +36,7 @@ use crate::undead::Rising;
 use crate::undead_bomber::{CHARGE_TIME, blow_up};
 use crate::vehicles::is_near;
 use crate::vfx::{
-    DustKind, LAND_DUST_MIN_FALL, VfxEvent, emit_vfx, foot_dust, puff_dust, run_dust,
+    DustKind, HARD_LANDING, LAND_DUST_MIN_FALL, VfxEvent, emit_vfx, foot_dust, puff_dust, run_dust,
 };
 use crate::villagers::{ACTIVE_MARGIN, Villager};
 use crate::warlock::Lifted;
@@ -370,7 +370,7 @@ pub fn update_mooks(
     let forget_player = clock
         .buffs
         .as_ref()
-        .is_some_and(|b| b.double_bro_seven.forget_mooks_pending);
+        .is_some_and(|b| b.double_bro_seven.forget_mooks_pending || b.has_just_hid);
     if forget_player {
         for (_, mut mook, mut extra, _, _, _, _, scout, _) in &mut mook_q {
             if !mook.alive {
@@ -1257,6 +1257,13 @@ pub fn update_mooks(
             );
             if dir != 0.0 {
                 emit_vfx(&mut vfx, foot_dust(moved + Vec2::Y, Vec2::Y, false));
+            }
+            if fall_speed > HARD_LANDING {
+                let landing = VfxEvent::HardLanding {
+                    feet: moved,
+                    is_hero: false,
+                };
+                emit_vfx(&mut vfx, landing);
             }
         }
         if kind == MookKind::AlienBrute

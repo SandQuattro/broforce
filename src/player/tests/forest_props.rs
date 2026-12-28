@@ -93,7 +93,9 @@ fn the_sheets_of_all_themes_are_loaded() {
                 let worn = worn.flat_map(|tough| tough.damaged.into_iter().chain(tough.skeleton));
                 let parts = def.layers.iter().map(|layer| layer.sheet);
                 let pieces = def.pieces.iter().map(|piece| piece.sheet);
-                let mut all = worn.chain(parts).chain(pieces).chain([def.sheet]);
+                let bloody = def.grass.iter().flat_map(|grass| grass.bloody);
+                let all = worn.chain(parts).chain(pieces).chain(bloody);
+                let mut all = all.chain([def.sheet]);
                 let missing = all.find(|&sheet| !loaded.contains(sheet));
                 assert_eq!(missing, None, "{theme:?} {dtype}");
             }

@@ -207,6 +207,10 @@ pub struct ActiveSpecialBuffs {
     pub flex: flex::Flex,
     /// `attachedToZipline`.
     pub ride: Option<Ride>,
+    /// `IsWithinGrass`: he ducks in the long grass or in a pool, and it is the first
+    /// frame of that.
+    pub lies_in_grass: bool,
+    pub has_just_hid: bool,
     pub metal_timer: f32,
     pub rampage_timer: f32,
     pub rampage_tick: f32,
@@ -492,7 +496,8 @@ impl ActiveSpecialBuffs {
     /// Returns `true` while enemies should treat the hero as hidden/stealthed
     /// (`TestVanDammeAnim.IsInStealthMode`).
     pub fn hides_player(&self) -> bool {
-        self.brodator.stealth_time > 0.0
+        self.lies_in_grass
+            || self.brodator.stealth_time > 0.0
             || self.broden.teleport_frame.is_some()
             || self.brofessional.teleport != bros::brofessional::TeleportPhase::None
             || self.double_bro_seven.balaclava_time > 0.0

@@ -57,6 +57,7 @@ mod hell_props;
 mod hero_truck;
 mod knife;
 mod level_end;
+mod long_grass;
 mod lost_soul;
 mod maggots;
 mod melter;

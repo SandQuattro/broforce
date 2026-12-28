@@ -602,6 +602,8 @@ pub enum DustKind {
 
 /// Fall speed that raises landing dust (`TestVanDammeAnim.Land`).
 pub const LAND_DUST_MIN_FALL: f32 = 70.0;
+/// The one that shakes the grass ([`VfxEvent::HardLanding`]).
+pub const HARD_LANDING: f32 = 100.0;
 
 pub fn foot_dust(pos: Vec2, vel: Vec2, bloody: bool) -> VfxEvent {
     VfxEvent::Dust {
@@ -701,6 +703,13 @@ pub enum VfxEvent {
         side: crate::stains::Side,
         kind: crate::doodads::MookKind,
         fully: bool,
+        /// `DecalInfo.position`: where a drop has hit the block.
+        drop: Option<f32>,
+    },
+    /// `TestVanDammeAnim.Land` of somebody faster than 100 px/s, for the grass.
+    HardLanding {
+        feet: Vec2,
+        is_hero: bool,
     },
     /// `EffectsController.SprayBlood`: blood on every block around.
     BloodBlast {
@@ -1112,7 +1121,7 @@ fn throw_bit(
         custom_size: Some(Vec2::new(w, h)),
         ..default()
     };
-    let is_leaf = bits == Bits::Leaf;
+    let is_leaf = matches!(bits, Bits::Leaf | Bits::GrassLeaf | Bits::DryGrassLeaf);
     let debris = DebrisParticle {
         vel,
         spin: -vel.x.signum() * spin.to_radians(),
@@ -1166,6 +1175,8 @@ pub fn spawn_vfx(
             VfxEvent::HotFlash { .. } | VfxEvent::Lightning { .. } => {}
             // `stains::stain_blocks`.
             VfxEvent::StainBlock { .. } | VfxEvent::BloodBlast { .. } => {}
+            // `grass::hide_in_grass`.
+            VfxEvent::HardLanding { .. } => {}
             VfxEvent::DistortionRing { pos } => {
                 if let Some(dist) = distortion.as_deref_mut() {
                     dist.spawn_blast_wobble(pos);
@@ -2904,7 +2915,8 @@ pub fn spawn_vfx(
                         (Bits::Web, _) => 19,
                         (Bits::Metal, _) => 12,
                         (Bits::AlienDirt, _) => 6,
-                        (Bits::Flesh, _) => 1,
+                        (Bits::Flesh | Bits::Grass | Bits::DryGrass, _) => 1,
+                        (Bits::GrassLeaf | Bits::DryGrassLeaf, i) => i + 1,
                         // `SkullsBlock.GetSkullSpawnNumber`.
                         (Bits::Skull, _) => {
                             let (fewest, kinds) = match active_debris {

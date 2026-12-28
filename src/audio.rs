@@ -170,6 +170,8 @@ pub enum Sfx {
     SandbagLand,
     SandBreak,
     TrashBreak,
+    GrassHit,
+    GrassStep,
     BushHit,
     BushDeath,
     SkullBreak,
@@ -550,6 +552,8 @@ pub(crate) fn variant_slice(sfx: Sfx, bro_id: usize) -> &'static [u16] {
         Sfx::SandbagLand => bro_audio::WORLD_SANDBAG_LAND,
         Sfx::SandBreak => bro_audio::WORLD_SAND_BREAK,
         Sfx::TrashBreak => bro_audio::WORLD_TRASH_BREAK,
+        Sfx::GrassHit => bro_audio::WORLD_GRASS_HIT,
+        Sfx::GrassStep => bro_audio::WORLD_GRASS_STEP,
         Sfx::BushHit => bro_audio::WORLD_BUSH_HIT,
         Sfx::BushDeath => bro_audio::WORLD_BUSH_DEATH,
         Sfx::SkullBreak => bro_audio::WORLD_SKULL_BREAK,
@@ -686,7 +690,7 @@ fn sfx_volume(sfx: Sfx) -> f32 {
     }
     match sfx {
         Sfx::MelterRoll => 0.07,
-        Sfx::HuggerDrop | Sfx::FleshGrown => 0.1,
+        Sfx::HuggerDrop | Sfx::FleshGrown | Sfx::GrassStep => 0.1,
         Sfx::EggPulse => 0.12,
         Sfx::EnterPortalZap => 0.13,
         Sfx::MelterCurl => 0.14,
@@ -749,7 +753,7 @@ fn sfx_volume(sfx: Sfx) -> f32 {
         | Sfx::SlabShake
         | Sfx::SlabHit
         | Sfx::WireCut => 0.3,
-        Sfx::HellDogDeath | Sfx::Cheer => 0.35,
+        Sfx::HellDogDeath | Sfx::Cheer | Sfx::GrassHit => 0.35,
         Sfx::DogAlert
         | Sfx::BomberLeap
         | Sfx::SawBreak
