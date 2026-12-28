@@ -8,7 +8,7 @@ use crate::glow::Glow;
 use crate::grade::{Grade, Lut};
 use crate::hanging::chance;
 use crate::layers::WorldCamera;
-use crate::level::{BiomeTheme, Doodad, LevelData, LevelMeta, TriggerActionDef};
+use crate::level::{BiomeTheme, Doodad, LevelData, LevelMeta, PORTAL, TriggerActionDef};
 use crate::parallax::ParallaxCamera;
 use crate::vfx::VfxEvent;
 
@@ -72,9 +72,10 @@ impl Sky {
         let has = |satan: fn(&Doodad) -> bool| level.doodads.iter().any(satan);
         // `FinishStage2Transformation` of Satan.
         let fire = has(|d| (d.dtype, d.variation) == (73, 0)).then_some(Self::Burning);
-        // `HeroLevelExitPortal.Start`, at the checkpoint of an ordinary Satan.
-        let portal = theme == BiomeTheme::Hell && has(|d| d.dtype == 4);
-        let night = portal.then_some(Self::Night);
+        // `HeroLevelExitPortal.Start`, at the checkpoint of an ordinary Satan, and
+        // `HeroLevelEnterPortal.Update`.
+        let exit = theme == BiomeTheme::Hell && has(|d| d.dtype == 4);
+        let night = (exit || level.meta.spawn_mode == PORTAL).then_some(Self::Night);
         let mut skies = vec![];
         for sky in events.chain(fire).chain(night) {
             if first != Some(sky) && !skies.contains(&sky) {
@@ -536,14 +537,15 @@ mod tests {
         }
     }
 
-    /// The second form of Satan sets the sky on fire, and the exit portal of Hell
-    /// brings the night.
+    /// The second form of Satan sets the sky on fire, and the portals of Hell bring
+    /// the night.
     #[test]
     fn a_level_knows_the_skies_that_its_satan_and_its_portal_bring() {
         let missions = crate::level::CAMPAIGN_MISSIONS;
         let root = crate::assets::local_assets_dir();
         for (id, sky) in [
             ("level_beefysatan", Sky::Burning),
+            ("level_beefysatan", Sky::Night),
             ("level_hell_portal", Sky::Night),
         ] {
             let place = missions.iter().position(|m| m.id == id);

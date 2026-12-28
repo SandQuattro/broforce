@@ -65,20 +65,40 @@ impl Default for SkyPortal {
     }
 }
 
-/// A particle of `HellBackgroundLightning`: its age and its row on the sheet.
+/// A particle of `HellBackgroundLightning`.
 #[derive(Component)]
-pub struct Bolt(f32, f32);
+pub struct Bolt {
+    age: f32,
+    life: f32,
+    /// Its row on the sheet.
+    row: f32,
+}
 
 impl Bolt {
+    pub fn strike(image: Handle<Image>, life: f32, size: f32, seed: &mut u32) -> (Self, Sprite) {
+        let bolt = Self {
+            age: 0.0,
+            life,
+            row: (next_unit(seed) * 4.0).floor(),
+        };
+        let sprite = Sprite {
+            image,
+            rect: Some(bolt.rect()),
+            custom_size: Some(Vec2::splat(size)),
+            ..default()
+        };
+        (bolt, sprite)
+    }
+
     /// Four frames.
     fn rect(&self) -> Rect {
-        let frame = (self.0 / BOLT_LIFE * 4.0).floor().min(3.0);
-        let corner = Vec2::new(frame, self.1) * BOLT_CELL;
+        let frame = (self.age / self.life * 4.0).floor().min(3.0);
+        let corner = Vec2::new(frame, self.row) * BOLT_CELL;
         Rect::from_corners(corner, corner + BOLT_CELL)
     }
 }
 
-fn within(range: Range<f32>, seed: &mut u32) -> f32 {
+pub fn within(range: Range<f32>, seed: &mut u32) -> f32 {
     range.start + (range.end - range.start) * next_unit(seed)
 }
 
@@ -118,15 +138,10 @@ pub fn grow_sky_portal(
             }
             portal.pause = within(PAUSE, &mut seed);
             portal.light = (portal.light + within(FLASH, &mut seed)).min(1.0);
-            let image = art.as_deref().map(|art| art.bolts.clone());
+            let image = art.as_deref().map(SkyPortalArt::bolts).unwrap_or_default();
             for _ in 0..if next_unit(&mut seed) < 0.1 { 2 } else { 1 } {
-                let bolt = Bolt(0.0, (next_unit(&mut seed) * 4.0).floor());
-                let sprite = Sprite {
-                    image: image.clone().unwrap_or_default(),
-                    rect: Some(bolt.rect()),
-                    custom_size: Some(Vec2::splat(within(BOLT_SIZE, &mut seed))),
-                    ..default()
-                };
+                let size = within(BOLT_SIZE, &mut seed);
+                let (bolt, sprite) = Bolt::strike(image.clone(), BOLT_LIFE, size, &mut seed);
                 let place = Vec2::new(next_unit(&mut seed), next_unit(&mut seed)) - 0.5;
                 let at = BOLTS_AT + (place * BOLTS_BOX).extend(0.0);
                 let turn = Quat::from_rotation_z(within(BOLT_TURN, &mut seed));
@@ -147,8 +162,8 @@ pub fn draw_sky_portal(
     mut bolts: Query<(Entity, &mut Bolt, &mut Sprite)>,
 ) {
     for (entity, mut bolt, mut sprite) in &mut bolts {
-        bolt.0 += time.delta_secs();
-        if bolt.0 >= BOLT_LIFE {
+        bolt.age += time.delta_secs();
+        if bolt.age >= bolt.life {
             commands.entity(entity).try_despawn();
         }
         sprite.rect = Some(bolt.rect());
@@ -216,6 +231,12 @@ pub struct SkyPortalArt {
     spiral: Handle<Mesh>,
     material: Handle<SpiralMaterial>,
     bolts: Handle<Image>,
+}
+
+impl SkyPortalArt {
+    pub fn bolts(&self) -> Handle<Image> {
+        self.bolts.clone()
+    }
 }
 
 /// Like `raw_tiles`, but without a filter.
@@ -398,7 +419,7 @@ mod tests {
                 assert!(BOLT_SIZE.contains(&size), "{size}");
                 let away = (tf.translation - BOLTS_AT).truncate().abs();
                 assert!(away.cmple(BOLTS_BOX * 0.5).all(), "{away}");
-                ages += i32::from(bolt.0 > 0.0);
+                ages += i32::from(bolt.age > 0.0);
             }
         }
         rows.sort();

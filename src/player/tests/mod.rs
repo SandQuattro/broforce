@@ -38,6 +38,7 @@ mod drill_carrier;
 mod drips;
 mod eggs;
 mod elevators;
+mod enter_portal;
 mod exit_portal;
 mod explosive_shots;
 mod face_hugger;

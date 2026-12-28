@@ -225,6 +225,9 @@ pub fn load_mission_level(root: &Path, index: usize) -> LevelData {
     parse_level(&text).unwrap_or_else(|e| panic!("cannot parse {}: {e}", path.display()))
 }
 
+/// `HeroSpawnMode.Portal`.
+pub const PORTAL: u8 = 3;
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LevelMeta {
     pub theme: u8,
@@ -509,7 +512,6 @@ impl LevelData {
     pub fn start_location(&self) -> Vec2 {
         const AUTO: u8 = 0;
         const HELICOPTER: u8 = 2;
-        const PORTAL: u8 = 3;
         if let Some((col, row)) = self.start {
             return Vec2::new(col as f32, row as f32) * TILE;
         }

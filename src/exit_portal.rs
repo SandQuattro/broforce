@@ -24,6 +24,7 @@ use crate::decor::layer;
 use crate::doodads::{
     DoodadSprites, MOOK_GRAVITY, Mook, MookCorpse, MookExtra, feet_of, unit_in_reach,
 };
+use crate::enter_portal::EnterPortal;
 use crate::extraction::ExtractionState;
 use crate::flame_worm::{enemy_step, strike_all};
 use crate::force_field::{raw_tiles, read_mesh};
@@ -80,7 +81,7 @@ const RED_TIME: f32 = 0.2;
 const GROWS_AT: f32 = 0.4;
 
 #[derive(Component, Default)]
-#[require(Transform, Visibility)]
+#[require(Transform, Visibility, Engine = rumble(0.0, 250.0, 500.0))]
 pub struct ExitPortal {
     age: f32,
     blood: f32,
@@ -102,6 +103,14 @@ pub struct ExitPortal {
 impl ExitPortal {
     pub fn is_open(&self) -> bool {
         self.open.is_some()
+    }
+
+    fn look(&self) -> Look {
+        Look {
+            clip: self.open.map_or(Clip::Grows(self.age), Clip::Appears),
+            age: self.age,
+            white: 1.0,
+        }
     }
 
     #[cfg(test)]
@@ -526,16 +535,46 @@ pub fn blow_up_hell(
     }
 }
 
+/// The voice of a portal (`AudioSource`): its volume, and the distances at which it
+/// begins to fade and is silent.
+pub fn rumble(volume: f32, near: f32, far: f32) -> Engine {
+    Engine {
+        clip: bro_audio::WORLD_EXIT_PORTAL_LOOP[0],
+        volume,
+        pitch: 1.0,
+        near,
+        far,
+        runs: true,
+    }
+}
+
 /// Behind the units (`HellLevelPortal`).
-const DEPTH: f32 = layer(6.4);
+pub const DEPTH: f32 = layer(6.4);
 /// Over the units, in the light of its own.
-const GLOW: f32 = Z_FRONT + 0.01 - DEPTH;
+pub const GLOW: f32 = Z_FRONT + 0.01 - DEPTH;
 const DISC_FRAMES: usize = 4;
 const DISC_FRAME: f32 = 0.0334;
 const ZAP_CELL: f32 = 128.0;
 const ZAP_SIZE: f32 = 60.0;
 const ZAP_LIFE: f32 = 0.3;
 const FLASH_LIFE: f32 = 0.25;
+
+/// What `HellEndPortal` plays, and for how long: `portalGrowingAppear` after the big one
+/// has gone, `portalAppear` with `portalAmbient`, or `portalDisappear`.
+#[derive(Clone, Copy)]
+pub enum Clip {
+    Grows(f32),
+    Appears(f32),
+    Disappears(f32),
+}
+
+/// `HellEndPortal`.
+pub struct Look {
+    pub clip: Clip,
+    pub age: f32,
+    /// `whiteLevel`: a thread of the swirl that is so bright has its full colour.
+    pub white: f32,
+}
 
 /// The pictures of a portal, from the back to the front.
 #[derive(Component, Clone, Copy, PartialEq)]
@@ -545,6 +584,7 @@ pub enum Part {
     Disc,
     Dot,
     Core,
+    Star,
     Tendrils,
     Flash,
 }
@@ -566,6 +606,19 @@ fn keyed(keys: &[(f32, f32)], time: f32) -> f32 {
     }
 }
 
+/// The same between keys with a slope, as `AnimationCurve` does it.
+pub fn curved(keys: &[(f32, f32, f32)], time: f32) -> f32 {
+    let Some(pair) = keys.windows(2).find(|pair| time < pair[1].0) else {
+        return keys[keys.len() - 1].1;
+    };
+    let ((t0, a, up), (t1, b, down)) = (pair[0], pair[1]);
+    let span = t1 - t0;
+    let s = (time - t0) / span;
+    let r = 1.0 - s;
+    let ends = a * r * r * (1.0 + 2.0 * s) + b * s * s * (3.0 - 2.0 * s);
+    ends + span * s * r * (up * r - down * s)
+}
+
 /// `whiteFlash`: its size and colour.
 fn flash(time: f32) -> Option<(f32, Color)> {
     let share = time / FLASH_LIFE;
@@ -578,22 +631,8 @@ fn flash(time: f32) -> Option<(f32, Color)> {
 }
 
 impl Part {
-    /// The scale in `portalDisappear`, `portalGrowingAppear`, `portalAppear`, and
-    /// `portalAmbient`.
-    fn scale(self, portal: &ExitPortal) -> f32 {
-        let grown = |time: f32, whole: f32| (time / whole).clamp(0.0, 1.0);
-        let Some(open) = portal.open else {
-            let since = portal.age - GROWS_AT;
-            let shrunk = (1.0 - portal.age / 0.333).max(0.0);
-            return match self {
-                Self::Disc => shrunk,
-                Self::Tendrils if since < 0.0 => 45.0 * shrunk,
-                Self::Tendrils => 20.0 * grown(since, 0.75),
-                Self::Dot => grown(since, 0.233),
-                Self::Flash => flash(portal.age).map_or(0.0, |(scale, _)| scale),
-                Self::Ring | Self::Core => 0.0,
-            };
-        };
+    /// Its scale at a time of the clip.
+    fn scale(self, clip: Clip) -> f32 {
         const PULSE: [(f32, f32); 7] = [
             (0.0, 1.0),
             (0.5, 0.978),
@@ -603,35 +642,54 @@ impl Part {
             (2.35, 0.998),
             (3.0, 1.0),
         ];
-        let pulse = keyed(&PULSE, (open - 2.0).max(0.0) % 3.0);
-        match self {
-            Self::Ring => keyed(&[(0.0, 0.0), (0.15, 1.0), (0.25, 0.86), (0.5, 0.0)], open),
-            Self::Disc => grown(open, 0.417) * pulse,
-            Self::Tendrils => 45.0 * grown(open, 0.5) * pulse,
-            Self::Flash => flash(open).map_or(0.0, |(scale, _)| scale),
-            Self::Dot | Self::Core => 0.0,
+        const RING: [(f32, f32); 4] = [(0.0, 0.0), (0.15, 1.0), (0.25, 0.86), (0.5, 0.0)];
+        /// `ping`, a particle that lives for half a second from 0.5 s on.
+        const STAR: [(f32, f32, f32); 3] = [(0.0, 0.0, 12.841), (0.156, 1.0, 0.0), (1.0, 0.0, 0.0)];
+        let grown = |time: f32, whole: f32| (time / whole).clamp(0.0, 1.0);
+        let shrunk = |time: f32| (1.0 - time / 0.333).max(0.0);
+        match clip {
+            Clip::Grows(age) => {
+                let since = age - GROWS_AT;
+                match self {
+                    Self::Disc => shrunk(age),
+                    Self::Tendrils if since < 0.0 => 45.0 * shrunk(age),
+                    Self::Tendrils => 20.0 * grown(since, 0.75),
+                    Self::Dot => grown(since, 0.233),
+                    Self::Flash => flash(age).map_or(0.0, |(scale, _)| scale),
+                    Self::Ring | Self::Core | Self::Star => 0.0,
+                }
+            }
+            Clip::Appears(time) => {
+                let pulse = keyed(&PULSE, (time - 2.0).max(0.0) % 3.0);
+                match self {
+                    Self::Ring => keyed(&RING, time),
+                    Self::Disc => grown(time, 0.417) * pulse,
+                    Self::Tendrils => 45.0 * grown(time, 0.5) * pulse,
+                    Self::Flash => flash(time).map_or(0.0, |(scale, _)| scale),
+                    Self::Dot | Self::Core | Self::Star => 0.0,
+                }
+            }
+            Clip::Disappears(time) => match self {
+                Self::Disc => shrunk(time),
+                Self::Tendrils => 45.0 * shrunk(time),
+                Self::Star => curved(&STAR, (time - 0.5).max(0.0) / 0.5),
+                _ => 0.0,
+            },
         }
     }
 }
 
-/// Gives a new portal its pictures and its voice.
-pub fn dress_exit_portal(
+/// Gives a new portal its pictures.
+#[allow(clippy::type_complexity)]
+pub fn dress_portals(
     mut commands: Commands,
     art: Option<Res<PortalArt>>,
-    portals: Query<Entity, Added<ExitPortal>>,
+    portals: Query<Entity, Or<(Added<ExitPortal>, Added<EnterPortal>)>>,
 ) {
+    let Some(art) = art else {
+        return;
+    };
     for portal in &portals {
-        commands.entity(portal).insert(Engine {
-            clip: bro_audio::WORLD_EXIT_PORTAL_LOOP[0],
-            volume: 0.0,
-            pitch: 1.0,
-            near: 250.0,
-            far: 500.0,
-            runs: true,
-        });
-        let Some(art) = art.as_deref() else {
-            continue;
-        };
         commands.entity(portal).with_children(|parts| {
             let hidden = |depth: f32| Transform::from_xyz(0.0, 0.0, depth).with_scale(Vec3::ZERO);
             let shapes = [
@@ -647,31 +705,73 @@ pub fn dress_exit_portal(
             let (mesh, material) = &art.tendrils;
             let look = (Mesh2d(mesh.clone()), MeshMaterial2d(material.clone()));
             parts.spawn((Part::Tendrils, look, hidden(GLOW)));
-            let flash = Sprite {
-                image: art.flash.clone(),
-                custom_size: Some(Vec2::splat(80.0)),
+            let sprite = |image: &Handle<Image>, size: f32| Sprite {
+                image: image.clone(),
+                custom_size: Some(Vec2::splat(size)),
                 ..default()
             };
-            parts.spawn((Part::Flash, flash, hidden(GLOW + 0.02)));
+            parts.spawn((Part::Star, sprite(&art.star, 30.0), hidden(0.05)));
+            parts.spawn((Part::Flash, sprite(&art.flash, 80.0), hidden(GLOW + 0.02)));
         });
     }
 }
 
-/// `HellEndPortal.Update` and the `AudioSource`.
+/// `HellEndPortal.Update` and its clips.
+#[allow(clippy::type_complexity)]
+pub fn draw_portals(
+    art: Option<Res<PortalArt>>,
+    tendrils: Option<ResMut<Assets<TendrilsMaterial>>>,
+    shapes: Option<ResMut<Assets<SelfLitMaterial>>>,
+    portals: Query<(Option<&ExitPortal>, Option<&EnterPortal>, &Children)>,
+    mut parts: Query<(&Part, &mut Transform, Option<&mut Sprite>)>,
+) {
+    let (Some(art), Some(mut tendrils), Some(mut shapes)) = (art, tendrils, shapes) else {
+        return;
+    };
+    for (exit, enter, children) in &portals {
+        let look = exit.map(ExitPortal::look);
+        let Some(Look { clip, age, white }) = look.or_else(|| enter.map(EnterPortal::look)) else {
+            continue;
+        };
+        if let Some(mut material) = tendrils.get_mut(&art.tendrils.1) {
+            material.state = Vec4::new(age, white, 0.0, 0.0);
+        }
+        if let Some(mut disc) = shapes.get_mut(&art.disc.1) {
+            let frame = (age / DISC_FRAME) as usize % DISC_FRAMES;
+            disc.base.uv_transform.translation.x = frame as f32 / DISC_FRAMES as f32;
+        }
+        for &child in children {
+            let Ok((&part, mut tf, sprite)) = parts.get_mut(child) else {
+                continue;
+            };
+            // `draw_exit_portal` draws the core.
+            if part != Part::Core {
+                let scale = part.scale(clip);
+                tf.scale = Vec3::new(scale, scale, 1.0);
+            }
+            if part == Part::Flash
+                && let Some(mut sprite) = sprite
+                && let Clip::Grows(time) | Clip::Appears(time) = clip
+            {
+                sprite.color = flash(time).map_or(Color::NONE, |(_, color)| color);
+            }
+        }
+    }
+}
+
+/// The small portal that grows, and the voice of the exit portal.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn draw_exit_portal(
     mut commands: Commands,
     time: Res<Time>,
     fb: PlayerFeedback,
     art: Option<Res<PortalArt>>,
-    tendrils: Option<ResMut<Assets<TendrilsMaterial>>>,
-    shapes: Option<ResMut<Assets<SelfLitMaterial>>>,
     mut portals: Query<(Entity, &ExitPortal, &mut Engine, &Children)>,
-    mut parts: Query<(&Part, &mut Transform, &mut Visibility, Option<&mut Sprite>), Without<Zap>>,
-    mut zaps: Query<(Entity, &mut Zap, &mut Sprite), Without<Part>>,
+    mut parts: Query<(&Part, &mut Transform, &mut Visibility)>,
+    mut zaps: Query<(Entity, &mut Zap, &mut Sprite)>,
     mut rng: Local<u32>,
 ) {
-    let (Some(art), Some(mut tendrils), Some(mut shapes)) = (art, tendrils, shapes) else {
+    let Some(art) = art else {
         return;
     };
     let Some(dt) = enemy_step(&fb, &time) else {
@@ -693,33 +793,19 @@ pub fn draw_exit_portal(
             (0.5 + 0.2 * (portal.blood / LIMIT).min(1.0), 13.0)
         };
         engine.volume += (volume - engine.volume) * (speed * dt).min(1.0);
-        if let Some(mut material) = tendrils.get_mut(&art.tendrils.1) {
-            material.seconds.x = portal.age;
-        }
-        if let Some(mut disc) = shapes.get_mut(&art.disc.1) {
-            let frame = (portal.age / DISC_FRAME) as usize % DISC_FRAMES;
-            disc.base.uv_transform.translation.x = frame as f32 / DISC_FRAMES as f32;
-        }
         for &child in children {
-            let Ok((&part, mut tf, mut sight, sprite)) = parts.get_mut(child) else {
+            let Ok((Part::Core, mut tf, mut sight)) = parts.get_mut(child) else {
                 continue;
             };
-            let mut scale = part.scale(portal);
-            if part == Part::Core && !portal.is_open() {
-                scale = tf.scale.x + (portal.core - tf.scale.x) * (4.0 * dt).min(1.0);
-            }
+            let scale = match portal.is_open() {
+                true => 0.0,
+                false => tf.scale.x + (portal.core - tf.scale.x) * (4.0 * dt).min(1.0),
+            };
             tf.scale = Vec3::new(scale, scale, 1.0);
-            if part == Part::Core {
-                *sight = match portal.red > 0.0 {
-                    true => Visibility::Inherited,
-                    false => Visibility::Hidden,
-                };
-            }
-            // The flash.
-            if let Some(mut sprite) = sprite {
-                let look = flash(portal.open.unwrap_or(portal.age));
-                sprite.color = look.map_or(Color::NONE, |(_, color)| color);
-            }
+            *sight = match portal.red > 0.0 {
+                true => Visibility::Inherited,
+                false => Visibility::Hidden,
+            };
         }
         if portal.red == RED_TIME {
             let turn = (next_unit(&mut rng) * 2.0 - 1.0) * std::f32::consts::PI;
@@ -771,10 +857,11 @@ impl MaterialExtension2d for SelfLit {
 }
 
 /// `Custom/ScrollingTendrils2`.
-#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
+#[derive(Asset, TypePath, AsBindGroup, Debug, Clone, Default)]
 pub struct TendrilsMaterial {
+    /// The seconds and `_White`.
     #[uniform(0)]
-    seconds: Vec4,
+    pub state: Vec4,
     #[texture(1)]
     #[sampler(4)]
     tendrils: Handle<Image>,
@@ -803,6 +890,8 @@ pub struct PortalArt {
     tendrils: (Handle<Mesh>, Handle<TendrilsMaterial>),
     flash: Handle<Image>,
     zap: Handle<Image>,
+    star: Handle<Image>,
+    pub crumb: Handle<Image>,
 }
 
 type Shape = (Handle<Mesh>, Handle<SelfLitMaterial>);
@@ -816,19 +905,20 @@ fn load_portal(
 ) {
     let root = local_assets_dir().join("biomes/portal");
     let load = |name: &str| {
-        let (w, h, pixels) = read_rgba_file(&root.join(format!("exit_{name}.rgba")))?;
+        let (w, h, pixels) = read_rgba_file(&root.join(format!("{name}.rgba")))?;
         Ok::<_, String>(rgba_to_image(w, h, pixels, false))
     };
     let mut read = || -> Result<PortalArt, String> {
         let bytes = std::fs::read(root.join("exit_tendrils.mesh")).map_err(|e| e.to_string())?;
         let mesh = read_mesh(&bytes).ok_or("exit_tendrils.mesh is broken")?;
         let material = TendrilsMaterial {
-            seconds: Vec4::ZERO,
-            tendrils: images.add(raw_tiles(load("tendrils")?)),
-            bumps: images.add(raw_tiles(load("bumps")?)),
-            mask: images.add(raw_tiles(load("mask")?)),
+            state: Vec4::ZERO,
+            tendrils: images.add(raw_tiles(load("exit_tendrils")?)),
+            bumps: images.add(raw_tiles(load("exit_bumps")?)),
+            mask: images.add(raw_tiles(load("exit_mask")?)),
         };
-        let [ring, disc, dot, flash, zap] = ["ring", "disc", "dot", "flash", "zap"].map(load);
+        let parts = ["ring", "disc", "dot", "flash", "zap"];
+        let [ring, disc, dot, flash, zap] = parts.map(|part| load(&format!("exit_{part}")));
         let (ring, disc, dot) = (images.add(ring?), images.add(disc?), images.add(dot?));
         let tendrils = (meshes.add(mesh), materials.add(material));
         let mut shape = |image: &Handle<Image>, size: f32, color: Color, frames: usize| {
@@ -854,17 +944,19 @@ fn load_portal(
             tendrils,
             flash: images.add(flash?),
             zap: images.add(zap?),
+            star: images.add(load("enter_star")?),
+            crumb: images.add(load("enter_crumb")?),
         })
     };
     match read() {
         Ok(art) => commands.insert_resource(art),
-        Err(err) => error!(%err, "the exit portal of Hell cannot be drawn"),
+        Err(err) => error!(%err, "the portals of Hell cannot be drawn"),
     }
 }
 
-pub struct ExitPortalPlugin;
+pub struct PortalPlugin;
 
-impl Plugin for ExitPortalPlugin {
+impl Plugin for PortalPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
             Material2dPlugin::<TendrilsMaterial>::default(),

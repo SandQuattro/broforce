@@ -10,8 +10,8 @@ use crate::doodads::{
 };
 use crate::exit_portal::{
     ExitPortal, Part, PortalArt, SelfLitMaterial, Sucked, TendrilsMaterial, Zap,
-    blow_to_exit_portal, blow_up_hell, draw_exit_portal, dress_exit_portal, enter_exit_portal,
-    run_exit_portal, strike_exit_portal,
+    blow_to_exit_portal, blow_up_hell, draw_exit_portal, draw_portals, dress_portals,
+    enter_exit_portal, run_exit_portal, strike_exit_portal,
 };
 use crate::extraction::{ExtractionState, update_extraction};
 use crate::flow::MissionFail;
@@ -62,9 +62,10 @@ fn cave() -> App {
     app.add_systems(
         Update,
         (
-            dress_exit_portal,
+            dress_portals,
             run_exit_portal,
             draw_exit_portal,
+            draw_portals,
             enter_exit_portal,
             blow_up_hell,
             update_extraction,
@@ -471,9 +472,11 @@ fn its_pictures_follow_it() {
     assert_eq!(scale(&mut app, Part::Tendrils), 45.0);
     assert_eq!(scale(&mut app, Part::Disc), 1.0);
     assert_eq!(scale(&mut app, Part::Dot), 0.0);
+    assert_eq!(scale(&mut app, Part::Core), 0.0);
     let world = app.world_mut();
     let voice = world.query::<&Engine>().single(world).unwrap();
     assert!((voice.volume - 1.2).abs() < 0.01 && voice.pitch > 1.2);
+    assert_eq!((voice.near, voice.far), (250.0, 500.0));
 }
 
 #[test]

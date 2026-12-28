@@ -7690,6 +7690,28 @@ pub const WRECK_SMOKE: &[([f32; 2], f32, f32)] = &[
     ([37.30, -5.70], 0.025, 11.0),
 ];
 
+/// `HeroLevelEnterPortal.ashesCar`, which looks to the other side.
+pub const ASHES_CAR: DecorDef = DecorDef {
+    sheet: "decor/car_ash.rgba",
+    cell: Piece {
+        rect: [0.0, 0.0, 68.0, 32.0],
+        at: [0.00, 8.00],
+    },
+    mirrored: [true, false],
+    depth: 0.3,
+    car: Some(CarDef {
+        health: 12,
+        is_fragile: true,
+        half: [21.0, 10.0],
+        ledges: [
+            &[[-18.5, 11.4, 8.8], [-31.8, -19.8, 0.9], [12.8, 33.0, 3.0]],
+            &[[-16.0, 12.0, 9.0], [-30.0, -16.0, 3.0], [12.0, 30.0, 3.0]],
+            &[[-16.0, 12.0, 9.0], [-28.0, -16.0, 3.0], [12.0, 30.0, 3.0]],
+        ],
+    }),
+    ..PLAIN
+};
+
 /// `DoodadType.Zipline`.
 pub const ZIPLINE_POSTS: &[DecorDef] = &[
     // ZiplinePoint

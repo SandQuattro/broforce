@@ -9,22 +9,29 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::assets::{L1TerrainSprites, local_assets_dir, read_rgba_file, rgba_to_image};
-use crate::audio::{Sfx, emit_sfx};
+use crate::audio::Sfx;
+use crate::cars::throw_ashes_car;
+use crate::doodads::DoodadSprites;
+use crate::enter_portal::EnterPortal;
 use crate::extraction::{ExtractionSprites, Z_HELI};
 use crate::hero_truck::{HeroTruck, spawn_hero_truck, truck_platforms};
 use crate::level::LevelData;
 use crate::parallax::{ParallaxCamera, TILE};
-use crate::player::{Action, Player, PlayerBubble, PlayerIntro, SPRITE_OFFSET_Y};
-use crate::terrain::{OneWayPlatform, OneWayPlatforms, TerrainGrid, Z_FOREGROUND_DOODADS};
-use crate::vfx::{DistortionWaves, VfxEvent, emit_vfx, next_unit};
+use crate::player::{
+    Action, ActiveBroDef, Player, PlayerBubble, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y,
+};
+use crate::terrain::{OneWayPlatform, OneWayPlatforms, TerrainGrid};
+use crate::vfx::next_unit;
+use crate::weather::Weather;
 
 const MAX_DT: f32 = 0.0334;
-const PORTAL_Z: f32 = Z_FOREGROUND_DOODADS + 1.2;
 const HELI_FRAME_W: f32 = 96.0;
 const HELI_FRAME_H: f32 = 64.0;
 const HELI_ROTOR_W: f32 = 96.0;
 const HELI_ROTOR_H: f32 = 16.0;
 const HELI_ROTOR_TIME: f32 = 0.0167;
+/// `AshBrolliams`.
+const ASH: usize = 13;
 const HELI_TAIL_SPIN: f32 = 3000.0_f32.to_radians();
 
 /// Resolved level-start hero insertion mode (`HeroSpawnMode.cs` + `Map.AddBroToHeroTransport`).
@@ -125,38 +132,11 @@ pub struct IntroHeliTopRotor;
 #[derive(Component)]
 pub struct IntroHeliTailRotor;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PortalPhase {
-    Opening,
-    Closing,
-}
-
-/// `HeroLevelEnterPortal` + `HellEndPortal`: swirling crimson/pentagram Hell
-/// portal that opens with crackling lightning, launches the hero out (`vx = 60, vy = 360..430`),
-/// and collapses back into the void.
+/// `Player.WorkOutSpawnScenario`: the hero stands at the spawn point without a transport.
 #[derive(Component)]
-pub struct IntroPortal {
-    pub pos: Vec2,
-    pub phase: PortalPhase,
-    pub timer: f32,
-    pub scale: f32,
-    pub zap_timer: f32,
-    pub released: bool,
-    pub fx_spawned: bool,
-}
+#[require(Transform)]
+pub struct AtOnce(Vec2);
 
-#[derive(Component)]
-pub struct IntroPortalLayer {
-    pub spin_speed: f32,
-    pub base_scale: f32,
-    pub is_lightning: bool,
-}
-
-#[derive(Component)]
-pub struct IntroPortalRing {
-    pub life: f32,
-    pub max_life: f32,
-}
 #[cfg(test)]
 const TARGET_X: f32 = 80.0;
 #[cfg(test)]
@@ -170,13 +150,11 @@ pub struct IntroSwipe {
 }
 
 /// Spawns the level-start transport matching `HeroSpawnMode` (`Truck`,
-/// `Helicopter` drop-off, swirling `Hell` `Portal`, or `Instant` spawn point).
-#[allow(clippy::too_many_arguments)]
+/// `Helicopter` drop-off, `Portal` of Hell, or `Instant` spawn point).
 pub fn spawn_intro_for_level(
     commands: &mut Commands,
     art: &L1TerrainSprites,
     heli_art: Option<&ExtractionSprites>,
-    images: &mut Assets<Image>,
     grid: &TerrainGrid,
     level: &LevelData,
 ) {
@@ -190,21 +168,13 @@ pub fn spawn_intro_for_level(
                 spawn_truck_intro(commands, art, destination);
             }
         }
-        IntroMode::Portal => spawn_portal_intro(commands, images, destination),
+        IntroMode::Portal => {
+            commands.insert_resource(OneWayPlatforms(Vec::new()));
+            commands.spawn(EnterPortal::at(destination));
+        }
         IntroMode::Instant => {
             commands.insert_resource(OneWayPlatforms(Vec::new()));
-            commands.spawn((
-                Transform::from_xyz(destination.x, destination.y, PORTAL_Z),
-                IntroPortal {
-                    pos: destination,
-                    phase: PortalPhase::Closing,
-                    timer: 0.01,
-                    scale: 0.0,
-                    zap_timer: 9.0,
-                    released: false,
-                    fx_spawned: true,
-                },
-            ));
+            commands.spawn(AtOnce(destination));
         }
     }
 }
@@ -269,111 +239,6 @@ fn spawn_heli_intro(commands: &mut Commands, ha: &ExtractionSprites, destination
                 Transform::from_xyz(8.0, -34.95 - (i as f32) * 8.0, -0.1 - (i as f32) * 1e-3),
             ));
         }
-    });
-    commands.insert_resource(OneWayPlatforms(Vec::new()));
-}
-
-fn load_portal_img(root: &std::path::Path, rel: &str, images: &mut Assets<Image>) -> Handle<Image> {
-    match read_rgba_file(&root.join(rel)) {
-        Ok((w, h, px)) => images.add(rgba_to_image(w, h, px, true)),
-        Err(_) => images.add(rgba_to_image(2, 2, [220, 40, 30, 220].repeat(4), true)),
-    }
-}
-
-fn spawn_portal_intro(commands: &mut Commands, images: &mut Assets<Image>, destination: Vec2) {
-    let root_dir = local_assets_dir();
-    let glow = load_portal_img(&root_dir, "biomes/portal/glow.rgba", images);
-    let tendrils = load_portal_img(&root_dir, "biomes/portal/tendrils.rgba", images);
-    let penta = load_portal_img(&root_dir, "biomes/portal/penta_mask.rgba", images);
-    let dot = load_portal_img(&root_dir, "biomes/portal/dot.rgba", images);
-    let lightning = load_portal_img(&root_dir, "biomes/portal/lightning.rgba", images);
-
-    let parent = commands
-        .spawn((
-            Transform::from_xyz(destination.x, destination.y, PORTAL_Z),
-            Visibility::Inherited,
-            IntroPortal {
-                pos: destination,
-                phase: PortalPhase::Opening,
-                timer: 1.35,
-                scale: 0.05,
-                zap_timer: 0.22,
-                released: false,
-                fx_spawned: false,
-            },
-        ))
-        .id();
-    commands.entity(parent).with_children(|p| {
-        p.spawn((
-            Sprite {
-                image: glow,
-                color: Color::srgba(0.95, 0.16, 0.10, 0.85),
-                custom_size: Some(Vec2::splat(112.0)),
-                ..default()
-            },
-            Transform::from_xyz(0.0, 0.0, 0.01).with_scale(Vec3::splat(0.05)),
-            IntroPortalLayer {
-                spin_speed: 1.1,
-                base_scale: 1.0,
-                is_lightning: false,
-            },
-        ));
-        p.spawn((
-            Sprite {
-                image: tendrils,
-                color: Color::srgba(1.0, 0.34, 0.12, 0.90),
-                custom_size: Some(Vec2::splat(88.0)),
-                ..default()
-            },
-            Transform::from_xyz(0.0, 0.0, 0.02).with_scale(Vec3::splat(0.05)),
-            IntroPortalLayer {
-                spin_speed: -2.9,
-                base_scale: 1.0,
-                is_lightning: false,
-            },
-        ));
-        p.spawn((
-            Sprite {
-                image: penta,
-                color: Color::srgba(1.0, 0.72, 0.22, 0.92),
-                custom_size: Some(Vec2::splat(72.0)),
-                ..default()
-            },
-            Transform::from_xyz(0.0, 0.0, 0.03).with_scale(Vec3::splat(0.05)),
-            IntroPortalLayer {
-                spin_speed: 1.8,
-                base_scale: 1.0,
-                is_lightning: false,
-            },
-        ));
-        p.spawn((
-            Sprite {
-                image: dot,
-                color: Color::srgba(1.0, 0.95, 0.72, 0.95),
-                custom_size: Some(Vec2::splat(30.0)),
-                ..default()
-            },
-            Transform::from_xyz(0.0, 0.0, 0.04).with_scale(Vec3::splat(0.05)),
-            IntroPortalLayer {
-                spin_speed: -4.2,
-                base_scale: 1.0,
-                is_lightning: false,
-            },
-        ));
-        p.spawn((
-            Sprite {
-                image: lightning,
-                color: Color::srgba(1.0, 0.92, 0.80, 0.0),
-                custom_size: Some(Vec2::splat(118.0)),
-                ..default()
-            },
-            Transform::from_xyz(0.0, 0.0, 0.05).with_scale(Vec3::splat(0.05)),
-            IntroPortalLayer {
-                spin_speed: 0.7,
-                base_scale: 1.0,
-                is_lightning: true,
-            },
-        ));
     });
     commands.insert_resource(OneWayPlatforms(Vec::new()));
 }
@@ -518,13 +383,14 @@ pub fn update_intro(
 pub struct IntroFx<'w> {
     pub images: Option<ResMut<'w, Assets<Image>>>,
     pub cutscene: Option<Res<'w, crate::cutscene::CutsceneState>>,
-    pub distortion: Option<ResMut<'w, DistortionWaves>>,
+    pub weather: Option<ResMut<'w, Weather>>,
     pub sfx: Option<ResMut<'w, Messages<Sfx>>>,
-    pub vfx: Option<ResMut<'w, Messages<VfxEvent>>>,
+    pub bro: Option<Res<'w, ActiveBroDef>>,
+    pub sprites: Option<Res<'w, DoodadSprites>>,
 }
 
 /// Steps `HeroSpawnMode::Helicopter` (`IntroHeli`) and `HeroSpawnMode::Portal`
-/// (`IntroPortal`) intro sequences alongside `update_intro`.
+/// (`EnterPortal`) intro sequences alongside `update_intro`.
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn update_heli_and_portal_intro(
     time: Res<Time>,
@@ -533,97 +399,32 @@ pub fn update_heli_and_portal_intro(
     cam_q: Query<Entity, With<ParallaxCamera>>,
     mut heli_q: Query<
         (Entity, &mut IntroHeli, &mut Transform),
-        (
-            Without<IntroHeliTopRotor>,
-            Without<IntroHeliTailRotor>,
-            Without<IntroPortal>,
-            Without<IntroPortalLayer>,
-            Without<IntroPortalRing>,
-            Without<Player>,
-        ),
+        (Without<IntroHeliTailRotor>, Without<Player>),
     >,
-    mut top_rotor_q: Query<
-        &mut Sprite,
-        (
-            With<IntroHeliTopRotor>,
-            Without<IntroHeliTailRotor>,
-            Without<IntroPortalLayer>,
-            Without<IntroPortalRing>,
-        ),
-    >,
-    mut tail_rotor_q: Query<
-        &mut Transform,
-        (
-            With<IntroHeliTailRotor>,
-            Without<IntroHeli>,
-            Without<IntroPortal>,
-            Without<IntroPortalLayer>,
-            Without<IntroPortalRing>,
-            Without<Player>,
-        ),
-    >,
+    mut top_rotor_q: Query<&mut Sprite, With<IntroHeliTopRotor>>,
+    mut tail_rotor_q: Query<&mut Transform, (With<IntroHeliTailRotor>, Without<Player>)>,
     mut portal_q: Query<
-        (Entity, &mut IntroPortal),
-        (
-            Without<IntroHeli>,
-            Without<IntroPortalLayer>,
-            Without<IntroPortalRing>,
-            Without<Player>,
-        ),
-    >,
-    mut portal_layers_q: Query<
-        (&IntroPortalLayer, &mut Transform, &mut Sprite),
+        (Entity, &mut EnterPortal, &Transform),
         (
             Without<IntroHeli>,
             Without<IntroHeliTailRotor>,
-            Without<IntroPortal>,
-            Without<IntroPortalRing>,
             Without<Player>,
         ),
     >,
-    mut ring_q: Query<
-        (Entity, &mut IntroPortalRing, &mut Transform, &mut Sprite),
-        (
-            Without<IntroHeli>,
-            Without<IntroHeliTailRotor>,
-            Without<IntroPortal>,
-            Without<IntroPortalLayer>,
-            Without<Player>,
-        ),
-    >,
-    mut player_q: Query<
-        (
-            &mut PlayerIntro,
-            &mut Player,
-            &mut Transform,
-            &mut Visibility,
-        ),
-        (
-            Without<IntroHeli>,
-            Without<IntroHeliTailRotor>,
-            Without<IntroPortal>,
-            Without<IntroPortalLayer>,
-            Without<IntroPortalRing>,
-        ),
-    >,
+    at_once_q: Query<(Entity, &AtOnce)>,
+    mut player_q: Query<(
+        &mut PlayerIntro,
+        &mut Player,
+        &mut Transform,
+        &mut Visibility,
+        Option<&mut PlayerLife>,
+    )>,
     mut bubble_q: Query<&mut PlayerBubble>,
 ) {
     if fx.cutscene.as_deref().is_some_and(|c| c.active) {
         return;
     }
     let t = time.delta_secs().clamp(0.0, MAX_DT);
-
-    // Step expanding portal release shockwave ring.
-    for (ent, mut ring, mut tf, mut sp) in &mut ring_q {
-        ring.life -= t;
-        if ring.life <= 0.0 {
-            commands.entity(ent).try_despawn();
-            continue;
-        }
-        let prog = 1.0 - (ring.life / ring.max_life).clamp(0.0, 1.0);
-        tf.scale = Vec3::splat(0.35 + prog * 1.45);
-        sp.color.set_alpha((1.0 - prog) * 0.9);
-    }
 
     let mut spawn_fx = false;
     let mut release: Option<(Vec2, Vec2)> = None;
@@ -701,88 +502,26 @@ pub fn update_heli_and_portal_intro(
         }
     }
 
-    // --- Hell Portal Entry (`HeroLevelEnterPortal.cs` + `HellEndPortal.cs`) ---
-    for (ent, mut portal) in &mut portal_q {
-        if !portal.fx_spawned {
-            portal.fx_spawned = true;
-            spawn_fx = true;
-            if let Some(dw) = fx.distortion.as_deref_mut() {
-                dw.spawn_noisy_wobble(portal.pos);
+    let mut safe = 0.0;
+    for (ent, mut portal, tf) in &mut portal_q {
+        spawn_fx |= !std::mem::replace(&mut portal.fx_spawned, true);
+        if portal.run(t, fx.weather.as_deref_mut(), &mut fx.sfx) {
+            let place = tf.translation.truncate();
+            let bump = next_unit(&mut time.elapsed().subsec_nanos()) * 70.0;
+            release = Some((place, Vec2::new(60.0, 360.0 + bump)));
+            safe = 1.0;
+            if fx.bro.as_deref().is_some_and(|bro| bro.0.id == ASH) {
+                throw_ashes_car(&mut commands, fx.sprites.as_deref(), place);
             }
         }
-        let mut zap_flash = false;
-        match portal.phase {
-            PortalPhase::Opening => {
-                portal.timer -= t;
-                portal.scale = (portal.scale + t * 2.2).min(1.0);
-                portal.zap_timer -= t;
-                if portal.zap_timer <= 0.0 {
-                    portal.zap_timer = 0.34;
-                    zap_flash = true;
-                    emit_sfx(&mut fx.sfx, Sfx::Electric);
-                    emit_vfx(&mut fx.vfx, VfxEvent::FlamePuff { pos: portal.pos });
-                }
-                if portal.timer <= 0.0 {
-                    portal.phase = PortalPhase::Closing;
-                    portal.timer = 0.85;
-                    if !portal.released {
-                        portal.released = true;
-                        let bump = next_unit(&mut time.elapsed().subsec_nanos()) * 70.0;
-                        release = Some((portal.pos, Vec2::new(60.0, 360.0 + bump)));
-                        emit_sfx(&mut fx.sfx, Sfx::Explosion);
-                        if let Some(dw) = fx.distortion.as_deref_mut() {
-                            dw.spawn_noisy_wobble(portal.pos);
-                        }
-                        if let Some(imgs) = fx.images.as_deref_mut() {
-                            let ring_img = load_portal_img(
-                                &local_assets_dir(),
-                                "biomes/portal/explode_ring.rgba",
-                                imgs,
-                            );
-                            commands.spawn((
-                                Sprite {
-                                    image: ring_img,
-                                    color: Color::srgba(1.0, 0.45, 0.15, 0.9),
-                                    custom_size: Some(Vec2::splat(96.0)),
-                                    ..default()
-                                },
-                                Transform::from_xyz(portal.pos.x, portal.pos.y, PORTAL_Z + 0.2),
-                                IntroPortalRing {
-                                    life: 0.38,
-                                    max_life: 0.38,
-                                },
-                            ));
-                        }
-                    }
-                }
-            }
-            PortalPhase::Closing => {
-                if !portal.released {
-                    // `IntroMode::Instant` releases immediately on first tick.
-                    portal.released = true;
-                    release = Some((portal.pos, Vec2::ZERO));
-                }
-                portal.timer -= t;
-                portal.scale = (portal.scale - t * 1.45).max(0.0);
-                if portal.timer <= 0.0 {
-                    commands.entity(ent).try_despawn();
-                    continue;
-                }
-            }
+        if portal.is_gone() {
+            commands.entity(ent).try_despawn();
         }
-        let pulse = 1.0 + (time.elapsed_secs() * 9.0).sin() * 0.05;
-        for (layer, mut ltf, mut lsp) in &mut portal_layers_q {
-            ltf.rotate_z(layer.spin_speed * t);
-            ltf.scale = Vec3::splat((portal.scale * layer.base_scale * pulse).max(0.001));
-            if layer.is_lightning {
-                if zap_flash {
-                    lsp.color.set_alpha(0.95);
-                } else {
-                    let a = (lsp.color.alpha() - t * 3.8).max(0.0);
-                    lsp.color.set_alpha(a);
-                }
-            }
-        }
+    }
+
+    for (ent, place) in &at_once_q {
+        release = Some((place.0, Vec2::ZERO));
+        commands.entity(ent).despawn();
     }
 
     if spawn_fx && let (Ok(cam), Some(imgs)) = (cam_q.single(), fx.images.as_deref_mut()) {
@@ -818,10 +557,13 @@ pub fn update_heli_and_portal_intro(
     }
 
     if let Some((rpos, rvel)) = release {
-        if let Ok((mut intro, mut player, mut tf, mut vis)) = player_q.single_mut()
+        if let Ok((mut intro, mut player, mut tf, mut vis, life)) = player_q.single_mut()
             && intro.pending
         {
             intro.pending = false;
+            if let Some(mut life) = life {
+                life.invuln = life.invuln.max(safe);
+            }
             let custom_spawn = std::env::var("BF_SPAWN_AT").ok().and_then(|s| {
                 let (sx, sy) = s.split_once(',')?;
                 Some((
@@ -1211,62 +953,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn portal_intro_opens_launches_hero_and_closes() {
-        use std::time::Duration;
-        let mut app = App::new();
-        app.insert_resource(Time::<()>::default());
-        app.add_systems(
-            Update,
-            (
-                |mut time: ResMut<Time>| {
-                    time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
-                },
-                update_heli_and_portal_intro,
-            )
-                .chain(),
-        );
-        let center = Vec2::new(160.0, 140.0);
-        let portal = app
-            .world_mut()
-            .spawn((
-                Transform::from_xyz(center.x, center.y, PORTAL_Z),
-                IntroPortal {
-                    pos: center,
-                    phase: PortalPhase::Opening,
-                    timer: 1.0,
-                    scale: 0.05,
-                    zap_timer: 0.3,
-                    released: false,
-                    fx_spawned: true,
-                },
-            ))
-            .id();
-        let player = app
-            .world_mut()
-            .spawn(test_hidden_player(Vec2::new(160.0, 104.0)))
-            .id();
-        for _ in 0..160 {
-            app.update();
-        }
-        assert!(
-            !app.world()
-                .entity(player)
-                .get::<PlayerIntro>()
-                .unwrap()
-                .pending,
-            "portal intro must release hero"
-        );
-        let p = app.world().entity(player).get::<Player>().unwrap();
-        assert_eq!(p.action, Action::Air);
-        assert!((p.vel.x - 60.0).abs() < 0.01);
-        assert!((360.0..=430.0).contains(&p.vel.y));
-        assert!(
-            app.world().get_entity(portal).is_err(),
-            "portal must close and despawn after releasing hero"
-        );
-    }
-
     /// `Player.WorkOutSpawnScenario`, `Map.FindStartLocation` and
     /// `Map.AddBroToHeroTransport`. The spawn point of the sky fortress is unused.
     #[test]
@@ -1294,7 +980,7 @@ mod tests {
         use std::time::Duration;
         let mut images = Assets::<Image>::default();
         let art = L1TerrainSprites::load(&local_assets_dir(), &mut images);
-        let mut hero = |index: usize, seconds: f32| {
+        let hero = |index: usize, seconds: f32| {
             let level = load_mission_level(&local_assets_dir(), index);
             let grid = TerrainGrid::from_level(&level);
             let mut app = App::new();
@@ -1304,17 +990,12 @@ mod tests {
             app.add_systems(Update, (step, update_heli_and_portal_intro).chain());
             let hidden = test_hidden_player(Vec2::splat(500.0));
             let hero = app.world_mut().spawn(hidden).id();
-            spawn_intro_for_level(
-                &mut app.world_mut().commands(),
-                &art,
-                None,
-                &mut images,
-                &grid,
-                &level,
-            );
+            spawn_intro_for_level(&mut app.world_mut().commands(), &art, None, &grid, &level);
             app.world_mut().flush();
             for _ in 0..(seconds * 60.0) as u32 {
                 app.update();
+                let places = app.world_mut().query::<&AtOnce>().iter(app.world()).count();
+                assert_eq!(places, 0, "it lets him in once");
                 let hero = app.world().entity(hero);
                 if !hero.get::<PlayerIntro>().unwrap().pending {
                     let place = hero.get::<Transform>().unwrap().translation.truncate();
@@ -1330,9 +1011,9 @@ mod tests {
     }
 
     #[test]
-    fn truck_and_portal_draw_in_front_of_every_level_decor_sprite() {
+    fn truck_draws_in_front_of_every_level_decor_sprite() {
         use crate::level::{CAMPAIGN_MISSIONS, load_mission_level};
-        use crate::terrain::{TerrainPiece, Z_BRICK_EDGE, spawn_terrain};
+        use crate::terrain::{TerrainPiece, Z_BRICK_EDGE, Z_FOREGROUND_DOODADS, spawn_terrain};
         use bevy::ecs::world::CommandQueue;
 
         let root = crate::assets::local_assets_dir();
@@ -1354,13 +1035,11 @@ mod tests {
                 .map(|tf| tf.translation.z)
                 .filter(|z| (Z_FOREGROUND_DOODADS - 1.0..Z_BRICK_EDGE).contains(z))
                 .fold(f32::MIN, f32::max);
-            for (name, z) in [("truck", Z_HERO_TRUCK), ("portal", PORTAL_Z)] {
-                assert!(
-                    front_decor_z < z,
-                    "{}: decor at z {front_decor_z} covers the {name} at z {z}",
-                    mission.id
-                );
-            }
+            assert!(
+                front_decor_z < Z_HERO_TRUCK,
+                "{}: decor at z {front_decor_z} covers the truck at z {Z_HERO_TRUCK}",
+                mission.id
+            );
         }
     }
 }
