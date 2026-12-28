@@ -281,8 +281,8 @@ fn an_undead_blinks_and_gets_up() {
     assert_eq!(cells, Vec::from_iter(0..=13));
     assert!((44..=50).contains(&frames), "24 frames, not {frames} ticks");
     let world = app.world_mut();
-    let mook = world.query::<&Mook>().single(world).unwrap();
-    assert!(mook.stun > 0.9, "he waits for another second");
+    let ex = world.query::<&MookExtra>().single(world).unwrap();
+    assert!(ex.mind.is_alert(), "he sees the hero at once");
 }
 
 /// `Mook.FallDamage` takes 5.
@@ -372,14 +372,27 @@ fn the_undead_and_the_dogs_have_their_own_voices() {
         let (mut mook, mut ex) = mooks.single_mut(world).unwrap();
         mook.stun = 0.0;
         ex.kind = kind;
-        step_app(&mut app, PlayerInput::default());
-        assert_eq!(voices(&mut app), [alert], "{kind:?}");
+        let mut frames = 1;
+        if crate::doodads::Nature::of(kind, false).is_some() {
+            let mut soldiers = app.world_mut().query_filtered::<Entity, With<Mook>>();
+            let soldier = soldiers.single(app.world()).unwrap();
+            alert_soldier(&mut app, soldier);
+            // He waits for 0.2 s.
+            frames = 15;
+        }
+        let mut said = vec![];
+        for _ in 0..frames {
+            step_app(&mut app, PlayerInput::default());
+            said.extend(voices(&mut app));
+        }
+        assert_eq!(said, [alert], "{kind:?}");
 
         let pos = player_state(&mut app).0;
         app.world_mut().write_message(PanicPulse {
             pos,
             reach: Vec2::splat(200.0),
             time: 1.0,
+            forgets: true,
             flee: Flee::Away,
         });
         step_app(&mut app, PlayerInput::default());

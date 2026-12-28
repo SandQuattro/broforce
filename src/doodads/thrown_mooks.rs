@@ -328,7 +328,15 @@ pub fn update_thrown_mooks(
                     continue;
                 }
             }
-            if !thrown.land(ex.kind, &mut mook, -vel.y) {
+            let goes_on = !thrown.land(ex.kind, &mut mook, -vel.y);
+            if thrown.fallen.is_some() {
+                ex.mind.fall_on_face();
+            } else if !goes_on {
+                ex.mind.bounce();
+            } else if !thrown.leaps {
+                ex.mind.reassess();
+            }
+            if goes_on {
                 mook.grounded = false;
                 ex.was_grounded = false;
                 ex.fall_start_y = feet.y;

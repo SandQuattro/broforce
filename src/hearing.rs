@@ -10,7 +10,9 @@ use crate::alien_ai::Climber;
 use crate::audio::{Sfx, emit_sfx};
 use crate::climbers::Dangling;
 use crate::cross::Noises;
-use crate::doodads::{Mook, MookExtra, MookKind, ThrownMook, feet_of, unit_in_reach};
+use crate::doodads::{
+    Mook, MookExtra, MookKind, Nature, ThrownMook, feet_of, scare, unit_in_reach,
+};
 use crate::flame_worm::enemy_step;
 use crate::hanging::{Strung, chance};
 use crate::idle::Idle;
@@ -28,6 +30,9 @@ const BESIDE: f32 = 12.0;
 /// `lastSuspiciousSoundHearTime`: how long one sound leads it.
 const LEADS_FOR: f32 = 1.0;
 
+/// `MookRiotShield.Alert` of one who has lost his shield.
+const DISARMED_PANIC: f32 = 0.9;
+
 /// A sound that not everyone near can hear.
 #[derive(Message, Clone, Copy, Debug)]
 pub enum Whisper {
@@ -35,6 +40,10 @@ pub enum Whisper {
     Around { at: Vec2, reach: Vec2 },
     /// `Mook.Damage`: who survives a blow hears where it came from.
     Blow { whom: Entity, by: f32 },
+    /// `HearSilencedSound`: he does not hear where a silent one came from.
+    Prick(Entity),
+    /// `Map.ForgetPlayer` near a hero who vanishes from the sight of the soldiers.
+    Vanishes { at: Vec2, reach: Vec2 },
 }
 
 pub fn emit_whisper(out: &mut Option<ResMut<Messages<Whisper>>>, whisper: Whisper) {
@@ -195,14 +204,23 @@ impl Doubts {
 
     /// `DoSuspiciousThink`.
     pub fn think(&mut self, facing: f32, seed: f32) {
-        self.thoughts += 1;
         self.steps.extend([Doubt::Wait(0.3), Doubt::Look]);
-        if self.thoughts > 10 && chance(seed) > 0.8 {
-            self.thoughts = 8;
+        if turns_round(&mut self.thoughts, chance(seed)) {
             self.steps.push_back(Doubt::Face(-facing));
         }
         self.steps.push_back(Doubt::Wait(0.3));
     }
+}
+
+/// `DoSuspiciousThink`: whether a curious one looks behind himself after so many
+/// `thoughts` (`suspciousThinkCount`).
+pub fn turns_round(thoughts: &mut u8, chance: f32) -> bool {
+    *thoughts += 1;
+    let turns = *thoughts > 10 && chance > 0.8;
+    if turns {
+        *thoughts = 8;
+    }
+    turns
 }
 
 /// `PolymorphicAI.HearSound`: the time until he turns to a sound.
@@ -216,6 +234,13 @@ pub fn looks_for(seed: f32) -> f32 {
 /// `hearingRangeX` and `hearingRangeY`.
 pub fn ears(kind: MookKind) -> Option<Vec2> {
     match kind {
+        MookKind::Regular
+        | MookKind::Undead
+        | MookKind::Bazooka
+        | MookKind::Grenadier
+        | MookKind::Jetpack => Some(Vec2::new(50.0, 0.0)),
+        MookKind::RiotShield => Some(Vec2::new(400.0, 350.0)),
+        MookKind::BigGuy => Some(Vec2::new(80.0, 25.0)),
         MookKind::AlienFaceHugger | MookKind::AlienMelter => Some(Vec2::new(40.0, 0.0)),
         MookKind::AlienXenomorph | MookKind::AlienBrute => Some(Vec2::new(100.0, 50.0)),
         _ => None,
@@ -239,7 +264,7 @@ pub fn ask(
 pub fn hear_sounds(
     mut commands: Commands,
     time: Res<Time>,
-    fb: PlayerFeedback,
+    mut fb: PlayerFeedback,
     mut noises: Noises,
     mut heard: Local<MessageCursor<Whisper>>,
     held: Query<(), Or<(With<ThrownMook>, With<Strung>, With<Lifted>)>>,
@@ -275,7 +300,10 @@ pub fn hear_sounds(
         if mook.stun > 0.0 || is_distracted(&ex) || held.contains(id) {
             continue;
         }
-        let is_hit = |whisper| matches!(whisper, &Whisper::Blow { whom, .. } if whom == id);
+        let is_hit = |whisper: &Whisper| match *whisper {
+            Whisper::Blow { whom, .. } | Whisper::Prick(whom) => whom == id,
+            _ => false,
+        };
         if lurker.is_some() && whispers.iter().any(is_hit) {
             // `PolymorphicAI.SetRevealed`.
             commands.entity(id).remove::<Lurker>();
@@ -296,12 +324,37 @@ pub fn hear_sounds(
                 (whom == id && kind != MookKind::AlienXenomorph).then_some(feet)
             }
             Whisper::Blow { whom, by } => (whom == id).then_some(feet - Vec2::X * by),
+            Whisper::Prick(_) | Whisper::Vanishes { .. } => None,
         });
+        let nature = Nature::of(kind, false).filter(|_| lurker.is_none());
+        if nature.is_some() {
+            let seed = time.elapsed_secs() + feet.x;
+            for whisper in &whispers {
+                match *whisper {
+                    Whisper::Prick(whom) if whom == id => ex.mind.wonder(seed),
+                    Whisper::Vanishes { at, reach }
+                        if unit_in_reach(at, reach, feet, kind.unit_size()) =>
+                    {
+                        ex.mind.lose_sight(mook.facing, seed);
+                    }
+                    _ => {}
+                }
+            }
+        }
         for (i, sound) in around.map(|noise| noise.at).chain(near).enumerate() {
             let seed = time.elapsed_secs() + feet.x + i as f32 * 1.7;
             let side = side_of(sound.x, feet.x);
             if let Some(lurker) = lurker.as_deref_mut() {
                 lurker.hear(seed);
+            } else if let Some(nature) = &nature {
+                if kind == MookKind::RiotShield && !ex.has_shield {
+                    // `MookRiotShield.Alert`.
+                    let unit = (&mut *mook, &mut *ex, tf);
+                    let time = (DISARMED_PANIC, false);
+                    scare(unit, -side, time, &mut fb.sfx, &mut fb.vfx);
+                } else {
+                    ex.mind.hear(nature, sound, feet, mook.facing, seed);
+                }
             } else if kind == MookKind::AlienMelter && ex.suicide_armed {
                 // `AlienMelterAI.HearSound`.
                 if (sound.x - feet.x).abs() > BESIDE {

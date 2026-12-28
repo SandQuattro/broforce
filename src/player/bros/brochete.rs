@@ -466,7 +466,13 @@ pub(crate) fn tick_disembowel_melee(
             .as_deref()
             .is_some_and(|s| s.has_enemy_within(hit_pos - Vec2::new(0.0, 8.0), Vec2::splat(16.0)))
         {
-            emit_panic(&mut fb.panics, pos, Vec2::new(84.0, 24.0), Flee::Away, 2.0);
+            emit_panic(
+                &mut fb.panics,
+                pos,
+                Vec2::new(84.0, 24.0),
+                Flee::Away,
+                (2.0, true),
+            );
         }
         // Spawn short-lived high-damage disembowel hitbox (`damage = 25`).
         let mdef = crate::assets::bro_defs::ProjectileDef {

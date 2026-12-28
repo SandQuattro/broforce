@@ -51,6 +51,7 @@ use bevy::prelude::*;
 
 use crate::assets::bro_defs;
 use crate::audio::{Sfx, emit_sfx};
+use crate::hearing::{Whisper, emit_whisper};
 use crate::terrain::{
     TerrainGrid, standing_on_one_way_platform, standing_on_solid, sweep_hit_solid_cell,
     sweep_solid_centered,
@@ -782,6 +783,7 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
         18.0,
     );
     let mut launched = false;
+    let mut vanishes = None;
 
     if let Some(b) = ctx.fb.buffs.as_deref_mut() {
         let x = &mut b.xebro;
@@ -808,6 +810,7 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
                 x.flipping = true;
                 x.has_flipped = true;
                 launched = true;
+                vanishes = Some(Vec2::splat(32.0));
             }
 
             if x.flipping
@@ -817,6 +820,7 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
                 && near_ground
                 && ctx.player.vel.y < 0.0
             {
+                vanishes = Some(Vec2::new(48.0, 24.0));
                 if !mook_ahead {
                     x.flip_frame = if ctx.player.vel.y > -80.0 { 2 } else { 3 };
                     x.flipping = false;
@@ -843,6 +847,10 @@ pub(crate) fn tick_melee(ctx: &mut BroCtx) {
 
     if launched {
         emit_sfx(&mut ctx.fb.sfx, Sfx::Jump);
+    }
+    if let Some(reach) = vanishes {
+        let at = ctx.pos;
+        emit_whisper(&mut ctx.fb.whispers, Whisper::Vanishes { at, reach });
     }
 }
 

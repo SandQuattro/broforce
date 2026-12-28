@@ -354,7 +354,7 @@ fn big_guy_fires_rapid_minigun_burst_and_dog_leaps_to_bite_hero() {
         )
             .chain(),
     );
-    for _ in 0..45 {
+    for _ in 0..90 {
         app.update();
     }
     let bullets = app

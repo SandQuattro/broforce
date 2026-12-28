@@ -610,7 +610,7 @@ fn apply_cell_effect(
                 center,
                 Vec2::splat(FREEZE_PANIC_RADIUS),
                 Flee::Away,
-                FREEZE_PANIC_TIME,
+                (FREEZE_PANIC_TIME, false),
             );
             for (_, mut mook, _, mtf) in mooks.iter_mut() {
                 let mpos = mtf.translation.truncate() - Vec2::new(0.0, 5.5);

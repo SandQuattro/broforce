@@ -446,7 +446,7 @@ pub fn run_beehives(
                     swarm.sting = 0.4 + 0.3 * chance(now + hive.pos.x);
                     let reach = Vec2::new(16.0, 20.0);
                     let time = swarm.sting + 0.02;
-                    emit_panic(&mut fb.panics, hive.pos, reach, Flee::Away, time);
+                    emit_panic(&mut fb.panics, hive.pos, reach, Flee::Away, (time, true));
                     swarm.stings += 1;
                     if swarm.stings % 2 == 0 && way.x.abs() < 18.0 {
                         let damage = swarm.stings / 2;

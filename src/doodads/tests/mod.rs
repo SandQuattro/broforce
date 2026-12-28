@@ -20,6 +20,7 @@ use crate::audio::Sfx;
 use crate::doodads::cages::{Cage, SaveMeBubble};
 use crate::doodads::checkpoints::{Checkpoint, CheckpointFlag, update_checkpoints};
 use crate::doodads::mook_kinds::MookKind;
+use crate::doodads::mook_mind::Nature;
 use crate::doodads::mooks::{Mook, MookExtra, MookGun, update_mooks};
 use crate::doodads::pure_evil::PureEvil;
 use crate::doodads::{DoodadSprites, spawn_doodads};
@@ -192,8 +193,20 @@ fn enemy_on_floor(
 
 /// Without the pauses of a calm enemy.
 fn walk_on(app: &mut App, enemy: Entity) {
-    let mut idle = app.world_mut().get_mut::<Idle>(enemy).unwrap();
-    idle.walk_to(900.0);
+    let world = app.world_mut();
+    world.get_mut::<Idle>(enemy).unwrap().walk_to(900.0);
+    let mut ex = world.get_mut::<MookExtra>(enemy).unwrap();
+    if Nature::of(ex.kind, false).is_some() {
+        ex.mind.attract(Vec2::new(900.0, 8.0), 0.0);
+        // He asks before he walks.
+        for _ in 0..60 {
+            let mook = app.world().get::<Mook>(enemy).unwrap();
+            if mook.vel.x != 0.0 || mook.stun > 0.0 {
+                break;
+            }
+            step(app);
+        }
+    }
 }
 
 fn step(app: &mut App) {

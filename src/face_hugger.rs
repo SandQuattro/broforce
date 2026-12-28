@@ -503,9 +503,8 @@ pub fn hug_soldiers(
             if is_new {
                 hug.hp = ex.hp;
                 ex.hp += SHIELD;
-                ex.guard = None;
                 let unit = (&mut *mook, &mut *ex, host);
-                scare(unit, facing, PANIC_TIME, &mut fb.sfx, &mut fb.vfx);
+                scare(unit, facing, (PANIC_TIME, true), &mut fb.sfx, &mut fb.vfx);
             }
             let is_struck = ex.hp < hug.hp + SHIELD;
             if is_struck || hug.time > DIES_AT {

@@ -3,6 +3,7 @@
 use bevy::prelude::*;
 
 use super::mook_kinds::MookKind;
+use super::mook_mind::{Mind, Nature};
 use super::mooks::{Mook, MookExtra, MookGun, MookParachute};
 use super::{DoodadSprites, Z_ENEMY};
 use crate::alien_ai;
@@ -161,7 +162,11 @@ pub fn spawn_mook_with_vel(
         frame: 0,
         frame_counter: 0.0,
         gun_frame: 0,
-        fire_timer: if alerted { 0.3 } else { 0.6 },
+        fire_timer: match Nature::of(kind, false) {
+            Some(_) => 0.0,
+            None if alerted => 0.3,
+            None => 0.6,
+        },
         fire_anim: 0.0,
         alive: true,
         gun,
@@ -182,6 +187,11 @@ pub fn spawn_mook_with_vel(
             parachute: para_entity,
             was_grounded: !parachute && kind != MookKind::AlienMosquito,
             fall_start_y: feet.y,
+            mind: if alerted {
+                Mind::roused()
+            } else {
+                Mind::default()
+            },
             ..Default::default()
         },
     ));

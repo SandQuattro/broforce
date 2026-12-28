@@ -340,16 +340,15 @@ fn his_cries_alert_those_whom_he_passes() {
         "####################################################",
     ];
     let mut stage = stage(&rows);
-    stage.wait_for(3.0, |stage| stage.others()[0].2.guard.is_some());
+    stage.wait_for(3.0, |stage| stage.others()[0].2.mind.is_alert());
     assert!(stage.others()[0].1.x - stage.feet().x < 64.0 + 8.0);
     // He looks to the hero, whom the scout has seen, and shoots at nobody.
-    let (_, at, ex) = stage.others()[0].clone();
-    assert_eq!(ex.guard.unwrap().side, -1.0);
+    let (_, at, _) = stage.others()[0].clone();
     assert_eq!(count::<EnemyBullet>(&mut stage.app), 0);
     stage.wait_for(2.0, |stage| count::<EnemyBullet>(&mut stage.app) > 0);
     let (_, now, ex) = stage.others()[0].clone();
     assert!(now.distance(at) < 4.0, "{at} and {now}");
-    assert!(ex.aiming && ex.guard.is_some());
+    assert!(ex.mind.is_alert());
 }
 
 #[test]
@@ -409,13 +408,26 @@ fn panic_makes_him_forget_the_door() {
     assert!(stage.is_calm());
 }
 
-/// A mook on his way stops for the hero.
+/// `PolymorphicAI.HearSilencedSound` clears the queue with his errand in it.
 #[test]
-fn a_mook_of_the_door_shoots_at_the_hero_in_sight() {
+fn a_mook_of_the_door_who_wonders_forgets_his_errand() {
+    let mut stage = stage(&NEAR_DOOR);
+    stage.wait_for(6.0, |stage| count::<Errand>(&mut stage.app) > 0);
+    let world = stage.app.world_mut();
+    let mut runners = world.query_filtered::<(Entity, &mut MookExtra), With<Errand>>();
+    let (runner, mut ex) = runners.iter_mut(world).next().unwrap();
+    ex.mind.wonder(0.0);
+    stage.wait(0.1);
+    assert!(stage.app.world().get::<Errand>(runner).is_none());
+}
+
+/// `EnemyActionType.FollowPath`: a mook on his way does not look for the hero.
+#[test]
+fn a_mook_of_the_door_shoots_at_the_hero_when_he_is_there() {
     let mut stage = stage(&NEAR_DOOR);
     stage.wait_for(12.0, |stage| count::<EnemyBullet>(&mut stage.app) > 0);
     let mut others = stage.others().into_iter();
-    let (_, feet, ex) = others.find(|other| other.2.aiming).unwrap();
-    assert!(feet.x > 48.0 && ex.kind == MookKind::Regular, "{feet}");
+    let (_, feet, ex) = others.find(|other| other.2.mind.is_alert()).unwrap();
+    assert!(feet.x < 48.0 && ex.kind == MookKind::Regular, "{feet}");
     assert!(count::<Errand>(&mut stage.app) < stage.others().len());
 }

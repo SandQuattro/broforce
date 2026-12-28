@@ -262,6 +262,7 @@ fn bazookas_and_the_goliath_launch_seeking_missiles() {
             let mut e = app.world_mut().entity_mut(mook);
             e.get_mut::<crate::doodads::MookExtra>().unwrap().kind =
                 crate::doodads::MookKind::Bazooka;
+            alert_soldier(&mut app, mook);
         } else {
             let e = target(&mut app, name);
             let mut e = app.world_mut().entity_mut(e);

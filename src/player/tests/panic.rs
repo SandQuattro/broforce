@@ -195,6 +195,7 @@ fn pulse(app: &mut App, pos: Vec2, flee: Flee, time: f32) {
         reach: Vec2::splat(20.0),
         flee,
         time,
+        forgets: false,
     });
     step_app(app, PlayerInput::default());
 }

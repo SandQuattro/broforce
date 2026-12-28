@@ -356,7 +356,7 @@ pub fn update_bullets(
                             transform.translation.truncate(),
                             Vec2::splat(super::bros::xebro::CHAKRAM_PANIC_RADIUS),
                             Flee::Away,
-                            super::bros::xebro::CHAKRAM_PANIC_TIME,
+                            (super::bros::xebro::CHAKRAM_PANIC_TIME, false),
                         );
                     }
                 }

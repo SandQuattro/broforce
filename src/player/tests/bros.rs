@@ -10290,6 +10290,11 @@ fn time_bro_special_slows_mooks_but_not_the_hero() {
         app.add_systems(Update, crate::doodads::update_mooks.after(update_player));
         run_for(&mut app, 0.05, PlayerInput::default());
         let mook = spawn_mook(&mut app, Vec2::new(220.0, 8.0), 10);
+        let mut ex = app
+            .world_mut()
+            .get_mut::<crate::doodads::MookExtra>(mook)
+            .unwrap();
+        (ex.panic, ex.panic_dir) = (9.0, 1.0);
         let ammo_before = player_ammo(&mut app);
         let mut peak_slow = 0.0_f32;
 

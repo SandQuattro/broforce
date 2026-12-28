@@ -122,7 +122,7 @@ use bevy::{
 
 use acid::{drop_remains, melt_enemies, melt_heroes, splash_heroes};
 use alarm_wave::{AlarmWavePlugin, run_alarm_waves};
-use alarms::{Alert, heed_alerts, run_alarms, touch_alarms};
+use alarms::{Alert, heed_alerts, run_alarms, touch_alarms, touch_enemies};
 use alien_ai::run_climbers;
 use alien_flesh::{push_off_flesh, regrow_flesh, show_growth, wobble_flesh};
 use alien_war::{Sides, muster, wage_war};
@@ -413,6 +413,7 @@ fn main() {
                                 (lurk, leap_out).chain(),
                                 (run_climbers, wage_war).chain(),
                                 run_errands,
+                                touch_enemies,
                                 heed_alerts,
                             )
                                 .chain(),

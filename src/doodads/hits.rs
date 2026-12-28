@@ -265,6 +265,7 @@ pub fn resolve_doodad_hits(
                             bullet_tf.translation.y = mpos.y + sticky.stuck_local_offset.y;
                             bullet.vel = Vec2::ZERO;
                             if let Some(ex) = extra.as_deref_mut() {
+                                ex.mind.panic(false);
                                 ex.panic = ex.panic.max(bullet.life + 0.25);
                                 ex.panic_dir = if throw_vx.abs() > 1.0 {
                                     throw_vx.signum()
@@ -450,6 +451,7 @@ pub fn resolve_doodad_hits(
                         };
                         if disarm && let Some(ex) = extra.as_deref_mut() {
                             disarm_shield(&mut mook, ex, mpos, &mut sfx, &mut vfx);
+                            ex.mind.panic(false);
                             ex.panic = 1.4;
                             ex.panic_dir = hit_dir;
                             mook.vel.x += hit_dir * 75.0;
@@ -551,18 +553,27 @@ pub fn resolve_doodad_hits(
                         };
                         emit_sfx(&mut sfx, splat);
                         if survived {
-                            if !is_silent(bullet.def.class, strike_box) {
-                                let force = strike_box.map_or(bullet.vel, |strike| strike.force);
-                                let (whom, by) = (entity, force.x);
-                                emit_whisper(&mut whispers, Whisper::Blow { whom, by });
-                            }
+                            let force = strike_box.map_or(bullet.vel, |strike| strike.force);
+                            let whisper = if is_silent(bullet.def.class, strike_box) {
+                                Whisper::Prick(entity)
+                            } else {
+                                Whisper::Blow {
+                                    whom: entity,
+                                    by: force.x,
+                                }
+                            };
+                            emit_whisper(&mut whispers, whisper);
                             // `MookBigGuy.Knock`: heavy resistance (`xI / 20`, `yI / 5`).
                             if kind.is_heavy() {
                                 mook.vel.x = (mook.vel.x + hit_dir * 8.0).clamp(-200.0, 200.0);
                             }
-                            if is_fire && let Some(ex) = extra.as_deref_mut() {
-                                let unit = (&mut *mook, ex, mpos);
-                                set_alight(unit, true, fire_side, &mut sfx, &mut vfx);
+                            if let Some(ex) = extra.as_deref_mut() {
+                                if is_fire {
+                                    let unit = (&mut *mook, ex, mpos);
+                                    set_alight(unit, true, fire_side, &mut sfx, &mut vfx);
+                                } else if !is_silent(bullet.def.class, strike_box) {
+                                    ex.flinch(&mut mook, unit_dmg, force.x);
+                                }
                             }
                         } else {
                             mook.alive = false;

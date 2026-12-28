@@ -94,8 +94,8 @@ pub struct Stance {
 pub struct Deed {
     /// Left, right, or none.
     pub side: f32,
-    /// How long he has held the trigger.
-    pub fires: Option<f32>,
+    /// He holds the trigger.
+    pub fires: bool,
     /// `Panic`, for so long.
     pub panics: Option<f32>,
 }
@@ -128,14 +128,13 @@ impl Acting {
             grounded,
             half_width,
         } = stance;
-        let held = self.clock;
         self.clock += dt;
         let cell = hero_cell(feet);
         let mut deed = Deed::default();
         let is_done = match order {
             Order::Wait(time) => self.clock >= time,
             Order::Fire(time) => {
-                deed.fires = grounded.then_some(held);
+                deed.fires = grounded;
                 self.clock >= time
             }
             Order::Face(col, time) => {
@@ -241,9 +240,8 @@ mod tests {
         assert!((seconds(&deeds) - 1.5).abs() < 0.05, "{}", seconds(&deeds));
         let (waits, fires) = deeds.split_at(31);
         assert!(waits[..29].iter().all(|deed| *deed == Deed::default()));
-        assert_eq!(deeds.iter().find_map(|deed| deed.fires), Some(0.0));
-        let held = fires.last().unwrap().fires.unwrap();
-        assert!((held - 1.0).abs() < 0.05, "{held}");
+        assert!(fires.iter().all(|deed| deed.fires));
+        assert!((seconds(fires) - 1.0).abs() < 0.05);
     }
 
     #[test]

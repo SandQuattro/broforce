@@ -39,6 +39,12 @@ impl Fighter {
     pub fn is_in_reach(&self, point: Vec2, reach: Vec2) -> bool {
         unit_in_reach(point, reach, self.feet, self.kind.unit_size())
     }
+
+    /// Where `Map.CanSeeNPCEnemyUnit` looks for him.
+    pub fn middle(&self) -> Vec2 {
+        let size = self.kind.unit_size();
+        self.feet + Vec2::Y * ((size.y.min(4.0) + size.x * 0.5) * 0.5 + 5.0)
+    }
 }
 
 /// The living units of both sides that the others can see.
@@ -125,7 +131,7 @@ pub fn wage_war(
                 };
                 let away = if soldier.feet.x >= feet.x { 1.0 } else { -1.0 };
                 let unit = (&mut *mook, &mut *ex, tf);
-                scare(unit, away, SCARE_TIME, &mut fb.sfx, &mut fb.vfx);
+                scare(unit, away, (SCARE_TIME, false), &mut fb.sfx, &mut fb.vfx);
             }
         }
         if !bites {

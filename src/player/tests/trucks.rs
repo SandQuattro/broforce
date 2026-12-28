@@ -66,12 +66,12 @@ fn feet(app: &App, truck: Entity) -> Vec2 {
     MookTruck::feet(app.world().get::<Transform>(truck).unwrap())
 }
 
-fn troopers(app: &mut App) -> Vec<(Vec2, f32)> {
+fn troopers(app: &mut App) -> Vec<(Vec2, bool)> {
     let world = app.world_mut();
-    let mut troopers = world.query_filtered::<&Mook, With<ThrownMook>>();
+    let mut troopers = world.query_filtered::<(&Mook, &MookExtra), With<ThrownMook>>();
     troopers
         .iter(world)
-        .map(|mook| (mook.vel, mook.fire_timer))
+        .map(|(mook, ex)| (mook.vel, ex.mind.is_busy()))
         .collect()
 }
 
@@ -90,7 +90,7 @@ fn a_truck_drives_240_px_and_throws_out_seven_troopers() {
     let first = troopers(&mut app);
     assert_eq!(first.len(), 1, "one per 0.6 s");
     assert_eq!(first[0].0, Vec2::new(70.0, 150.0));
-    assert_eq!(first[0].1, 0.6, "nobody has alerted him");
+    assert!(!first[0].1, "nobody has alerted him");
     wait(&mut app, 7.0);
     assert_eq!(troopers(&mut app).len(), 7);
     assert_eq!(feet(&app, truck).x, x, "it stays there");
@@ -104,7 +104,7 @@ fn a_truck_stops_before_the_hero_and_alerts_its_troopers() {
     assert!((x - 540.0).abs() < 3.0, "120 px before the hero: {x}");
     let out = troopers(&mut app);
     assert!(!out.is_empty());
-    assert_eq!(out[0].1, 0.3);
+    assert!(out[0].1, "he knows where the hero is");
 }
 
 /// `IsPlayerNearby` looks 20 px up and only ahead.

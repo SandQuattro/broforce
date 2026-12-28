@@ -231,9 +231,9 @@ fn guards(app: &mut App, places: &[Vec2]) -> Vec<Entity> {
     mooks
 }
 
-fn is_guard(app: &App, mook: Entity) -> bool {
+fn is_alert(app: &App, mook: Entity) -> bool {
     let extra = app.world().get::<MookExtra>(mook).unwrap();
-    extra.guard.is_some()
+    extra.mind.is_alert()
 }
 
 /// `AlarmWaveExplosion.AddFlashBangPoint`: the howl flows round the walls.
@@ -248,14 +248,14 @@ fn the_howl_alerts_whomever_it_reaches() {
     let mooks = guards(&mut app, &[near, behind]);
     press_as_scout(&mut app);
     wait(&mut app, 0.2);
-    assert!(!is_guard(&app, mooks[0]));
+    assert!(!is_alert(&app, mooks[0]));
     let mut most = 0;
     for _ in 0..150 {
         step_app(&mut app, PlayerInput::default());
         most = most.max(count::<Ripple>(&mut app));
     }
     assert!((12..=60).contains(&most), "{most}");
-    let alerted: Vec<bool> = mooks.iter().map(|&mook| is_guard(&app, mook)).collect();
+    let alerted: Vec<bool> = mooks.iter().map(|&mook| is_alert(&app, mook)).collect();
     assert_eq!(alerted, [true, false]);
     assert_eq!(count::<AlarmWave>(&mut app), 0, "it has taken its 52 cells");
 }
@@ -275,51 +275,12 @@ fn an_alert_reaches_only_those_near() {
         hero: Some(Vec2::new(TOWER_X + 300.0, 8.0)),
     });
     step_app(&mut app, PlayerInput::default());
-    let alerted: Vec<bool> = mooks.iter().map(|&mook| is_guard(&app, mook)).collect();
+    let alerted: Vec<bool> = mooks.iter().map(|&mook| is_alert(&app, mook)).collect();
     assert_eq!(alerted, [false, true, false]);
-    let extra = app.world().get::<MookExtra>(mooks[1]).unwrap();
-    assert_eq!(extra.guard.unwrap().side, 1.0);
-}
-
-/// `DoAlertedThink`: so many shots at nobody, and when he calms down.
-#[test]
-fn an_alerted_enemy_shoots_at_nobody() {
-    use crate::alarms::{Guard, Thought};
-    for (kind, first, shots, calms_at) in [
-        (MookKind::Regular, 1.86, 6, None),
-        (MookKind::BigGuy, 0.867, 6, Some(21.27)),
-        (MookKind::Grenadier, 0.7, 1, Some(2.45)),
-        (MookKind::Bazooka, 1.86, 1, Some(3.92)),
-        (MookKind::Jetpack, 0.8, 50, None),
-    ] {
-        let mut guard = Guard::new(kind, -1.0).unwrap();
-        let mut fired = vec![];
-        let mut calm = None;
-        for step in 1..=2000 {
-            let time = step as f32 * 0.01;
-            match guard.think(kind, [1.0, 1.0], 0.01) {
-                Some(Thought::Fire) => fired.push((time, guard.side)),
-                Some(Thought::CalmDown) => {
-                    calm = Some(time);
-                    break;
-                }
-                None => {}
-            }
-        }
-        if kind == MookKind::BigGuy {
-            // The twenty seconds are not enough for him.
-            assert_eq!(calm, None);
-        } else {
-            let gap = calm.unwrap_or(0.0) - calms_at.unwrap_or(0.0);
-            assert!(gap.abs() < 0.03, "{kind:?}: {calm:?}");
-        }
-        assert!((fired[0].0 - first).abs() < 0.03, "{kind:?}: {fired:?}");
-        assert_eq!(fired.len(), shots, "{kind:?}");
-        // He looks around after his second shot.
-        let sides: Vec<f32> = fired.iter().take(3).map(|shot| shot.1).collect();
-        assert_eq!(sides, [-1.0, -1.0, 1.0][..sides.len()], "{kind:?}");
-    }
-    for kind in [MookKind::RiotShield, MookKind::Scout, MookKind::Dog] {
-        assert!(Guard::new(kind, 1.0).is_none(), "{kind:?}");
-    }
+    // He turns to the hero after his greeting.
+    let facing = |app: &App| app.world().get::<Mook>(mooks[1]).unwrap().facing;
+    wait(&mut app, 1.7);
+    assert_eq!(facing(&app), -1.0);
+    wait(&mut app, 0.3);
+    assert_eq!(facing(&app), 1.0);
 }

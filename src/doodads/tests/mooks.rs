@@ -13,8 +13,9 @@ use crate::doodads::corpses::{MookCorpse, update_mook_corpses};
 use crate::doodads::enemy_bullets::EnemyBullet;
 use crate::doodads::hits::resolve_doodad_hits;
 use crate::doodads::mook_kinds::MookKind;
+use crate::doodads::mook_mind::Mind;
 use crate::doodads::mook_spawn::spawn_mook_entity;
-use crate::doodads::mooks::{Mook, MookExtra, MookGun, update_mooks};
+use crate::doodads::mooks::{Mook, MookExtra, update_mooks};
 use crate::doodads::{DoodadSprites, Z_ENEMY, feet_of};
 use crate::footsteps::{Move, Tread};
 use crate::parallax::{ParallaxCamera, TILE};
@@ -88,100 +89,44 @@ fn grounded_mook_corpse_falls_when_floor_under_it_breaks() {
     );
 }
 
+/// `HeroController.CanSeePlayer`, and `sightDelay` of a trooper.
 #[test]
-fn mook_respects_wall_line_of_sight_and_faces_patrol_direction() {
-    let mut grid = TerrainGrid {
-        width: 14,
-        height: 6,
-        cells: vec![vec![0; 14]; 6],
-        back: vec![vec![0; 14]; 6],
-        ..default()
+fn a_soldier_shoots_after_he_has_seen_the_hero_past_the_wall() {
+    let hero = Some(Vec2::new(420.0, 8.0));
+    let (mut app, enemy) = enemy_on_floor(MookKind::Regular, 8.0, hero, |mook, _| {
+        mook.fire_timer = 0.0;
+    });
+    let is_alert = |app: &App| {
+        let ex = app.world().get::<MookExtra>(enemy).unwrap();
+        ex.mind.is_alert()
     };
-    grid.cells[0].fill(1);
-    // Solid wall at column 6 between hero (col 3) and mook (col 9).
-    for row in &mut grid.cells[1..=4] {
-        row[6] = 1;
+    let wall = |app: &mut App, tile: u8| {
+        let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+        for row in &mut grid.cells[1..=4] {
+            row[23] = tile;
+        }
+    };
+    wall(&mut app, 1);
+    for _ in 0..600 {
+        step(&mut app);
+        assert!(!is_alert(&app));
     }
-    let mut app = App::new();
-    app.insert_resource(Time::<()>::default());
-    app.insert_resource(grid);
-    app.insert_resource(DoodadSprites::default());
-    let (player, ptf) = test_player(Vec2::new(3.0 * TILE, 8.0));
-    app.world_mut().spawn((player, ptf, Sprite::default()));
-    let gun = app
-        .world_mut()
-        .spawn((Sprite::default(), Visibility::Hidden, MookGun))
-        .id();
-    let mook_e = app
-        .world_mut()
-        .spawn((
-            Sprite::default(),
-            Transform::from_xyz(9.0 * TILE, 8.0 + SPRITE_OFFSET_Y, Z_ENEMY),
-            Mook {
-                vel: Vec2::ZERO,
-                facing: -1.0,
-                grounded: true,
-                frame: 0,
-                frame_counter: 0.0,
-                gun_frame: 0,
-                fire_timer: 0.0,
-                fire_anim: 0.0,
-                alive: true,
-                gun,
-                stun: 0.0,
-            },
-        ))
-        .id();
-    app.add_systems(
-        Update,
-        (
-            |mut time: ResMut<Time>| {
-                time.advance_by(Duration::from_secs_f64(1.0 / 60.0));
-            },
-            update_mooks,
-        )
-            .chain(),
-    );
-    for _ in 0..20 {
-        app.update();
-    }
-    assert_eq!(
-        count::<EnemyBullet>(&mut app),
-        0,
-        "mook must not shoot through a solid wall"
-    );
-    let m = app.world().get::<Mook>(mook_e).unwrap();
-    assert_eq!(
-        m.facing,
-        m.vel.x.signum(),
-        "patrolling mook faces its movement direction"
-    );
-    assert!(
-        m.fire_timer >= 0.35,
-        "reaction timer stays armed until target is sighted"
-    );
-
-    // Remove the wall: mook spots the hero and fires after the reaction delay.
-    for row in 1..=4 {
-        app.world_mut().resource_mut::<TerrainGrid>().cells[row][6] = 0;
-    }
-    app.update();
-    assert_eq!(
-        count::<EnemyBullet>(&mut app),
-        0,
-        "mook does not fire instantaneously on frame 0 of sight"
-    );
-    for _ in 0..30 {
-        app.update();
-    }
-    assert!(
-        count::<EnemyBullet>(&mut app) >= 1,
-        "mook fires once sight is clear and reaction delay elapses"
-    );
+    wall(&mut app, 0);
+    let mut until = |done: &dyn Fn(&mut App) -> bool| {
+        let frames = (0..600).find(|_| {
+            step(&mut app);
+            done(&mut app)
+        });
+        frames.unwrap() as f32 / 60.0
+    };
+    until(&|app| is_alert(app));
+    let waited = until(&|app| count::<EnemyBullet>(app) > 0);
+    // 0.2 s up to the greeting, and 1.66 s after it.
+    assert!((1.8..2.1).contains(&waited), "{waited}");
 }
 
 #[test]
-fn alerted_regular_mook_stops_cleanly_at_cliff_edge_without_creeping() {
+fn a_soldier_never_walks_over_an_edge() {
     let mut grid = TerrainGrid {
         width: 12,
         height: 6,
@@ -233,25 +178,12 @@ fn alerted_regular_mook_stops_cleanly_at_cliff_edge_without_creeping() {
         .id();
     app.add_systems(Update, update_mooks);
 
-    for _ in 0..60 {
-        app.world_mut()
-            .resource_mut::<Time>()
-            .advance_by(Duration::from_secs_f64(1.0 / 60.0));
-        app.update();
+    for _ in 0..900 {
+        step(&mut app);
+        let mook = app.world().get::<Mook>(me).unwrap();
+        let x = app.world().get::<Transform>(me).unwrap().translation.x;
+        assert!(mook.grounded && x <= 72.0, "{x}");
     }
-    let mook = app.world().get::<Mook>(me).unwrap();
-    let tf = app.world().get::<Transform>(me).unwrap();
-    assert!(mook.grounded, "alerted regular Mook must stay on the cliff");
-    assert!(
-        mook.vel.x.abs() < 0.01,
-        "alerted regular Mook must halt cleanly at cliff edge (vel.x = {})",
-        mook.vel.x
-    );
-    assert!(
-        tf.translation.x <= 72.0,
-        "alerted regular Mook must not creep over cliff edge (x = {})",
-        tf.translation.x
-    );
 }
 
 /// `DisableWhenOffCamera`.
@@ -260,9 +192,9 @@ fn an_enemy_far_from_the_screen_stands_still() {
     // Where a walker with his feet at `y` is after a second.
     let after_a_second = |kind, y: f32, camera: Vec2| {
         let (mut app, enemy) = enemy_on_floor(kind, y, None, |_, _| {});
-        walk_on(&mut app, enemy);
         let view = Transform::from_translation(camera.extend(0.0));
         app.world_mut().spawn((ParallaxCamera, view));
+        walk_on(&mut app, enemy);
         for _ in 0..60 {
             app.world_mut()
                 .resource_mut::<Time>()
@@ -662,6 +594,7 @@ fn a_trooper_carries_the_weapon_upright_until_he_sees_a_hero() {
         }
         let (player, tf) = test_player(Vec2::new(420.0, 8.0));
         app.world_mut().spawn((player, tf, Sprite::default()));
+        app.world_mut().get_mut::<MookExtra>(enemy).unwrap().mind = Mind::roused();
         let mut cells = vec![];
         for _ in 0..60 {
             step(&mut app);
@@ -689,9 +622,10 @@ fn skinless_and_shield_mooks_never_shoot() {
         let (mut app, enemy) = enemy_on_floor(kind, 8.0, hero, |mook, ex| {
             mook.fire_timer = 0.0;
             ex.has_shield = true;
+            ex.mind = Mind::roused();
         });
         let (mut bullets, mut flashes, mut bubbles) = (0, 0, 0);
-        for _ in 0..90 {
+        for _ in 0..150 {
             step(&mut app);
             flashes += i32::from(app.world().get::<Mook>(enemy).unwrap().gun_frame > 0);
             let mut shots = app.world_mut().query::<&EnemyBullet>();
@@ -718,10 +652,13 @@ fn shots_of_the_mooks_are_as_fast_and_as_short_as_in_the_original() {
         (MookKind::BigGuy, GameMode::Hard),
     ] {
         let hero = Some(Vec2::new(420.0, 8.0));
-        let (mut app, _) = enemy_on_floor(kind, 8.0, hero, |mook, _| mook.fire_timer = 0.0);
+        let (mut app, _) = enemy_on_floor(kind, 8.0, hero, |mook, ex| {
+            mook.fire_timer = 0.0;
+            ex.mind = Mind::roused();
+        });
         app.insert_resource(GameSettings { mode, ..default() });
         let mut shots = Vec::new();
-        for _ in 0..90 {
+        for _ in 0..150 {
             step(&mut app);
             let world = app.world_mut();
             let mut all = world.query::<&EnemyBullet>();
@@ -776,12 +713,17 @@ fn enemies_move_at_the_speeds_of_the_original() {
 fn an_alerted_mook_stops_without_sliding() {
     let hero = Some(Vec2::new(420.0, 8.0));
     let (mut app, enemy) = enemy_on_floor(MookKind::Regular, 8.0, hero, |_, _| {});
-    for _ in 0..120 {
+    walk_on(&mut app, enemy);
+    while app.world().get::<Mook>(enemy).unwrap().vel.x < 69.0 {
         step(&mut app);
     }
-    // He stops 64 px before the hero.
-    let x = app.world().get::<Transform>(enemy).unwrap().translation.x;
-    assert!((356.0..360.0).contains(&x), "{x}");
+    app.world_mut().get_mut::<MookExtra>(enemy).unwrap().mind = Mind::roused();
+    let x = |app: &App| app.world().get::<Transform>(enemy).unwrap().translation.x;
+    let from = x(&app);
+    for _ in 0..30 {
+        step(&mut app);
+    }
+    assert!((0.0..2.0).contains(&(x(&app) - from)), "{}", x(&app) - from);
 }
 
 /// `SkinlessMookAI.DoAlertedThink`: always one more column towards the
@@ -813,15 +755,18 @@ fn a_skinless_mook_runs_to_and_fro_at_the_hero() {
 /// `FireWeapon` sets `gunFrame = 3`; `RunGun` counts it down every 0.0334 s.
 #[test]
 fn a_shot_plays_the_gun_frames() {
-    let hero = Some(Vec2::new(420.0, 8.0));
-    let (mut app, enemy) = enemy_on_floor(MookKind::Regular, 8.0, hero, |mook, _| {
+    let hero = Vec2::new(420.0, 8.0);
+    let (mut app, enemy) = enemy_on_floor(MookKind::Regular, 8.0, Some(hero), |mook, ex| {
         mook.fire_timer = 0.0;
+        ex.mind.leap_out(hero, 1.0, 0.0);
     });
     let mut cells = vec![];
-    for _ in 0..8 {
+    for _ in 0..10 {
         step(&mut app);
         cells.push(gun_cell(&app, enemy).unwrap());
     }
+    let first = cells.iter().position(|c| c.1 == 0).unwrap();
+    let cells = &cells[first..];
     let shots: Vec<_> = cells.iter().filter(|c| c.1 == 0 && c.0 > 0).collect();
     assert_eq!(
         shots,
@@ -865,7 +810,7 @@ fn airborne_enemies_use_the_jump_cells() {
 fn an_enemy_raises_the_alarm_once_when_it_sees_a_hero() {
     for kind in [MookKind::Regular, MookKind::BigGuy, MookKind::Grenadier] {
         let hero = Some(Vec2::new(420.0, 8.0));
-        let (mut app, _) = enemy_on_floor(kind, 8.0, hero, |_, _| {});
+        let (mut app, _) = enemy_on_floor(kind, 8.0, hero, |_, ex| ex.mind = Mind::roused());
         let mut alarms = (0, 0);
         for _ in 0..30 {
             step(&mut app);
@@ -1128,34 +1073,14 @@ fn grenadier_bazooka_and_jetpack_mooks_use_authentic_attacks_and_hover() {
         )
             .chain(),
     );
-    // The jetpack starts after 0.55 s.
-    for _ in 0..60 {
+    let mut shots = [false; 3];
+    for _ in 0..200 {
         app.update();
+        shots[0] |= count::<crate::enemies::EnemyBomb>(&mut app) > 0;
+        shots[1] |= count::<crate::enemies::EnemyRocket>(&mut app) > 0;
+        shots[2] |= count::<EnemyBullet>(&mut app) > 0;
     }
-    assert!(
-        app.world_mut()
-            .query::<&crate::enemies::EnemyBomb>()
-            .iter(app.world())
-            .count()
-            >= 1,
-        "MookGrenadier lobbed EnemyBomb"
-    );
-    assert!(
-        app.world_mut()
-            .query::<&crate::enemies::EnemyRocket>()
-            .iter(app.world())
-            .count()
-            >= 1,
-        "MookBazooka fired EnemyRocket"
-    );
-    assert!(
-        app.world_mut()
-            .query::<&EnemyBullet>()
-            .iter(app.world())
-            .count()
-            >= 1,
-        "MookJetpack fired aimed bullets"
-    );
+    assert_eq!(shots, [true; 3], "bomb, rocket, bullet");
     let jp_y = app
         .world()
         .get::<Transform>(jetpack_e)
@@ -1164,4 +1089,41 @@ fn grenadier_bazooka_and_jetpack_mooks_use_authentic_attacks_and_hover() {
         .y
         - SPRITE_OFFSET_Y;
     assert!(jp_y > 28.0, "MookJetpack hovered above ground: y={jp_y}");
+}
+
+/// `MookTrooper.ChangeFrame` ends a slow push only after a stumble.
+#[test]
+fn a_push_without_a_stumble_dies_away() {
+    let (mut app, soldier) = enemy_on_floor(MookKind::Regular, 8.0, None, |_, ex| {
+        ex.blast_x = 14.0;
+    });
+    for _ in 0..12 {
+        step(&mut app);
+    }
+    let push = app.world().get::<MookExtra>(soldier).unwrap().blast_x;
+    assert!((4.0..8.0).contains(&push), "{push}");
+}
+
+/// `MookTrooper.Damage` and `MookBigGuy.Damage`.
+#[test]
+fn nobody_flinches_in_the_air_or_while_he_is_pushed() {
+    let (still, walks, flies) = (Vec2::ZERO, Vec2::X * 20.0, Vec2::Y * 20.0);
+    for (kind, vel, blast_x, stumbles, turns) in [
+        (MookKind::Regular, still, 0.0, true, true),
+        (MookKind::Regular, walks, 0.0, true, true),
+        (MookKind::Regular, flies, 0.0, false, false),
+        (MookKind::Regular, still, 30.0, false, false),
+        (MookKind::BigGuy, still, 0.0, true, true),
+        (MookKind::BigGuy, walks, 0.0, true, false),
+    ] {
+        let _ = enemy_on_floor(kind, 8.0, None, |mook, ex| {
+            (mook.facing, mook.vel, ex.blast_x, ex.hp) = (1.0, vel, blast_x, 1);
+            mook.grounded = vel.y == 0.0;
+            ex.flinch(mook, 1, 100.0);
+            let expected = if turns { (-1.0, 0.0) } else { (1.0, vel.x) };
+            let case = format!("{kind:?} {vel} {blast_x}");
+            assert_eq!(ex.reflexes.stumbles(), stumbles, "{case}");
+            assert_eq!((mook.facing, mook.vel.x), expected, "{case}");
+        });
+    }
 }

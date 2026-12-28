@@ -64,6 +64,12 @@ fn stay(
     })
 }
 
+fn kill_hero(app: &mut App) {
+    let world = app.world_mut();
+    let mut lives = world.query::<&mut PlayerLife>();
+    lives.single_mut(world).unwrap().dead = true;
+}
+
 fn has_gun(app: &App, soldier: Entity) -> bool {
     let gun = mook(app, soldier).gun;
     *app.world().get::<Visibility>(gun).unwrap() != Visibility::Hidden
@@ -88,6 +94,7 @@ fn only_a_soldier_with_a_jetpack_lies_down_in_the_grass() {
         (MookKind::Bazooka, BED, false),
     ] {
         let mut app = meadow();
+        kill_hero(&mut app);
         let soldier = soldier(&mut app, kind, col);
         let from = at(col, 1);
         for i in 0..240 {
@@ -128,9 +135,7 @@ fn he_jumps_out_when_the_hero_is_near() {
 #[test]
 fn he_does_not_mind_a_dead_hero() {
     let (mut app, lurker) = ambush();
-    let world = app.world_mut();
-    let mut lives = world.query::<&mut PlayerLife>();
-    lives.single_mut(world).unwrap().dead = true;
+    kill_hero(&mut app);
     let hero = feet(&app, lurker) - Vec2::X * 30.0;
     let leaps = stay(&mut app, hero, 1.5, |app| !is_hidden(app, lurker));
     assert_eq!(leaps, None);
@@ -289,12 +294,13 @@ fn he_hears_only_what_is_near() {
 fn a_blow_drives_him_out() {
     for by in [-200.0, 200.0] {
         let (mut app, lurker) = ambush();
+        kill_hero(&mut app);
         let bed = feet(&app, lurker);
         app.world_mut()
             .write_message(Whisper::Blow { whom: lurker, by });
         run_for(&mut app, 0.05, idle());
         assert!(has_gun(&app, lurker));
-        assert_eq!(cell(&app, lurker), (0, 0), "he stands");
+        assert_eq!(cell(&app, lurker), (0, 7), "he stands and looks round");
         wait_until(&mut app, "he asks", |app| asks(app, lurker));
         run_for(&mut app, 0.05, idle());
         assert_eq!(mook(&app, lurker).facing, -by.signum());
@@ -303,6 +309,14 @@ fn a_blow_drives_him_out() {
         let height = feet(&app, lurker).y - bed.y;
         assert!((height - FLIES_AT).abs() < 10.0, "{height}");
     }
+}
+
+#[test]
+fn a_silent_blow_drives_him_out() {
+    let (mut app, lurker) = ambush();
+    app.world_mut().write_message(Whisper::Prick(lurker));
+    run_for(&mut app, 0.05, idle());
+    assert!(!is_hidden(&app, lurker));
 }
 
 #[test]
@@ -343,6 +357,8 @@ fn an_alerted_soldier_takes_off() {
     };
     assert!(!flames(&app));
     let hero = Vec2::new(ground.x - 100.0, ground.y);
+    place_hero(&mut app, hero);
+    alert_soldier(&mut app, soldier);
     let flies = stay(&mut app, hero, 1.0, |app| flames(app)).unwrap();
     assert!((32..=35).contains(&flies), "{flies}");
     stay(&mut app, hero, 1.5, |_| false);

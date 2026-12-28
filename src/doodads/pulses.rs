@@ -92,7 +92,7 @@ pub(crate) fn disarm_shield(
 pub(crate) fn scare(
     (mook, ex, tf): (&mut Mook, &mut MookExtra, &Transform),
     side: f32,
-    time: f32,
+    (time, forgets): (f32, bool),
     sfx: &mut Option<ResMut<Messages<Sfx>>>,
     vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
 ) {
@@ -105,6 +105,7 @@ pub(crate) fn scare(
         return;
     }
     if ex.panic <= 0.0 {
+        ex.mind.panic(forgets);
         ex.panic_dir = side;
         if ex.has_shield {
             disarm_shield(mook, ex, tf.translation.truncate(), sfx, vfx);
@@ -142,7 +143,7 @@ pub fn apply_panic_pulses(
                 crate::player::Flee::Onward => mook.facing,
             };
             let unit = (&mut *mook, &mut *ex, tf);
-            scare(unit, side, ev.time, &mut sfx, &mut vfx);
+            scare(unit, side, (ev.time, ev.forgets), &mut sfx, &mut vfx);
         }
         for (evil, mut ai, tf) in &mut satans {
             let feet = feet_of(tf, SPRITE_OFFSET_Y);

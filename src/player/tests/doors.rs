@@ -256,23 +256,18 @@ fn a_grenade_opens_the_door() {
 /// `HeroController.CanSeePlayer`.
 #[test]
 fn enemies_do_not_see_the_hero_through_a_closed_door() {
-    let shots = |app: &mut App| {
-        run_for(app, 2.0, PlayerInput::default());
-        let world = app.world_mut();
-        world.resource_mut::<Messages<Sfx>>().drain().count();
-        world.query::<&EnemyBullet>().iter(world).count()
-    };
     let mut app = house(80.0);
-    spawn_mook(&mut app, Vec2::new(180.0, FLOOR), 3);
-    shots(&mut app);
-    assert!(!hero_is_dead(&mut app), "he shoots through the door");
+    let mook = spawn_mook(&mut app, Vec2::new(180.0, FLOOR), 3);
+    run_for(&mut app, 12.0, PlayerInput::default());
+    let ex = app.world().get::<MookExtra>(mook).unwrap();
+    assert!(!ex.mind.is_alert(), "he sees through the door");
     assert_eq!(look(&mut app), Look::Closed, "he shoots at the door");
 
     // The same enemy sees him as soon as the door is broken.
     enemy_shot(&mut app, 150.0, -300.0);
     run_for(&mut app, 0.1, PlayerInput::default());
     assert_eq!(look(&mut app), Look::Broken);
-    shots(&mut app);
+    run_for(&mut app, 12.0, PlayerInput::default());
     assert!(hero_is_dead(&mut app), "he does not see him");
 }
 

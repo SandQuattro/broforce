@@ -208,6 +208,7 @@ pub fn apply_explosions(
                     // `MookRiotShield.Damage`: it saves him from the front.
                     disarm_shield(&mut mook, ex, mpos, &mut sfx, &mut vfx);
                     if ex.panic <= 0.0 && away != mook.facing {
+                        ex.mind.panic(false);
                         ex.panic = 1.4;
                         ex.panic_dir = away;
                         emit_sfx(&mut sfx, Sfx::MookPanic);

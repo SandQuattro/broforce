@@ -463,7 +463,7 @@ pub(crate) fn update_remote_rocket<F: bevy::ecs::query::QueryFilter>(
             pos,
             Vec2::splat(REMOTE_ROCKET_PANIC_REACH),
             Flee::Away,
-            REMOTE_ROCKET_PANIC_TIME,
+            (REMOTE_ROCKET_PANIC_TIME, true),
         );
 
         // Manual detonation on `Fire` press after `0.56 s` (`TestVanDammeAnim.cs:9021`).
