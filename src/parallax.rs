@@ -9,6 +9,7 @@ use bevy::prelude::*;
 use crate::assets::{L1Background, L1Piece};
 use crate::hell_sky::{self, RainingDenizen};
 use crate::level::{BiomeTheme, Doodad, LevelData};
+use crate::sky_portal::SkyPortal;
 use crate::weather::{SKY_SECONDS, Sky, Weather};
 
 pub const TILE: f32 = 16.0;
@@ -16,6 +17,7 @@ pub const TILE: f32 = 16.0;
 const CAVE_FOG: u16 = 79;
 const PARALLAX_DECORATION: u16 = 81;
 const HELL_FOG: u16 = 83;
+const FINAL_BOSS_BACKGROUND_PORTAL: u16 = 88;
 const CITY_PROP: u16 = 91;
 /// `CameraController.DefaultHalfWidth`: horizontal half extent in world units.
 pub const VIEW_HALF_WIDTH: f32 = 227.0;
@@ -51,6 +53,9 @@ fn backdrop_z(depth: f32) -> f32 {
     let ((near, z), (far, last)) = (LAYERS[next - 1], LAYERS[next]);
     z.lerp(last, (depth - near) / (far - near))
 }
+
+/// The portal behind the last boss, between the sky and the clouds.
+const Z_SKY_PORTAL: f32 = -410.0;
 
 /// Bevy sorts 2D sprites by z only with an unstable sort; a per-sprite z
 /// offset keeps overlapping parallax pieces in deterministic spawn order.
@@ -290,6 +295,17 @@ pub fn spawn_background(
             }
             PARALLAX_DECORATION => {
                 spawn_denizen(commands, bg, d, base, camera, &mut seq);
+                continue;
+            }
+            FINAL_BOSS_BACKGROUND_PORTAL => {
+                let layer = ParallaxLayer {
+                    base,
+                    factor: Vec2::splat(0.76),
+                    center: Vec2::ZERO,
+                    z: Z_SKY_PORTAL,
+                };
+                let at = layer.sprite_position(camera, 0.0).extend(layer.z);
+                commands.spawn((SkyPortal::default(), Transform::from_translation(at), layer));
                 continue;
             }
             _ => continue,

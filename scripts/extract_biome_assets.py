@@ -476,6 +476,7 @@ def extract_biome_tiles_and_enemies() -> int:
             save_brga(portal_dir / f"{out_name}.rgba", tex)
         count += 1
     extract_exit_portal(portal_dir)
+    extract_sky_portal(portal_dir)
 
     # Interactive level gadgets, pilotable MookMech, Sandworm & Mammoth bosses.
     inter_dir = OUT / "interactive"
@@ -674,6 +675,39 @@ def extract_exit_portal(out_dir: Path) -> None:
     triangles = [i for part in data.get_triangles() for t in part for i in t]
     normals = [(0.0, 0.0, 1.0)] * len(data.m_Vertices)
     save_mesh(out_dir / "exit_tendrils.mesh", data.m_Vertices, normals, data, triangles)
+
+
+def extract_sky_portal(out_dir: Path) -> None:
+    """The parts of the `HellBackgroundPortal` prefab, whose bumps are `exit_bumps`."""
+    for out_name, tex_name in (
+        ("sky_spiral", "HellBackgroundSpiral"),
+        ("sky_light", "HellBackgroundSpiralLight"),
+        ("sky_mask", "HellBackgroundMask"),
+        ("sky_glow", "HellBackgroundGlow"),
+    ):
+        save_brga(out_dir / f"{out_name}.rgba", find_texture(tex_name))
+    # The lightnings are grey and additive: black shows nothing.
+    light = find_texture("HellBackgroundLightning").getchannel("R")
+    white = Image.new("L", light.size, 255)
+    save_brga(out_dir / "sky_bolts.rgba", Image.merge("RGBA", (white, white, white, light)))
+
+    # `HellBackgroundSpiral` is turned by 180 degrees about y and almost flat. The shader
+    # turns the normals with that very matrix, and takes only the green of the colours.
+    data = find_mesh("HellBackgroundSpiral")
+    scale = (-1.0, 1.0, -0.05)
+    world = [[a * b for a, b in zip(p, scale)] for p in data.m_Vertices]
+    normals = []
+    for normal in data.m_Normals:
+        turned = [a * b for a, b in zip(normal, scale)]
+        length = math.sqrt(sum(a * a for a in turned))
+        normals.append([a / length for a in turned])
+    data.m_UV1 = [(color[1] / 255, 0.0) for color in data.m_Colors]
+    # The camera looks along +z. In this order the nearest triangles cover the others.
+    triangles = [t for part in data.get_triangles() for t in part]
+    triangles.sort(key=lambda triangle: -sum(world[i][2] for i in triangle))
+    indices = [i for triangle in triangles for i in triangle]
+    save_mesh(out_dir / "sky_spiral.mesh", world, normals, data, indices)
+    print(f"  sky portal: {len(world)} vertices, {len(triangles)} triangles")
 
 
 def main() -> None:
