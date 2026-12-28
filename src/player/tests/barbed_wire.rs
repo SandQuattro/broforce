@@ -79,7 +79,7 @@ fn yard(feet: Vec2, is_wired: bool) -> App {
     let mut sprites = DoodadSprites::default();
     sprites.decor.insert(BLOODY_WIRE, BLOODY);
     let commands = &mut world.commands();
-    spawn_world_hazards_and_bosses(commands, &sprites, None, None, &grid, &level);
+    spawn_world_hazards_and_bosses(commands, &sprites, None, &grid, &level);
     world.flush();
     app.insert_resource(sprites);
     app.insert_resource(grid);

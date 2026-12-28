@@ -169,18 +169,20 @@ pub(crate) fn fire_dual_smg(
     pos: Vec2,
 ) {
     let dir = player.facing;
+    let mut hangs = false;
     let frontgun = fb
         .buffs
         .as_deref_mut()
         .map(|b| {
             let cur = b.dual_muzzle_alt;
-            b.dual_muzzle_alt = !cur;
+            hangs = b.ride.is_some();
+            b.dual_muzzle_alt = !cur && !hangs;
             cur
         })
         .unwrap_or(false);
 
     // Exact `BroHard.FireWeapon`: frontgun -> gunFrame 3 (3..0), backgun -> gunFrame 6 (6..4..0).
-    player.gun_frame = if frontgun { 3 } else { 6 };
+    player.gun_frame = if frontgun || hangs { 3 } else { 6 };
     player.gun_counter = 0.0;
 
     let muzzle_x = if frontgun {

@@ -20,6 +20,7 @@ use crate::terrain::{
     standing_on_one_way_platform, standing_on_solid,
 };
 use crate::vfx::{VfxEvent, emit_vfx};
+use crate::ziplines;
 
 use super::super::movement::raycast_solid_terrain;
 use super::super::*;
@@ -282,7 +283,7 @@ pub(crate) fn start_airdash(ctx: &mut BroCtx) {
     let Some(b) = ctx.fb.buffs.as_deref_mut() else {
         return;
     };
-    let (input, used) = (ctx.input, &mut b.anderbro_airdash_used);
+    let (input, used) = (ctx.input, &b.anderbro_airdash_used);
     let dir = if input.move_x > 0.2 && (on_ground || !used.right) {
         AirDashDir::Right
     } else if input.move_x < -0.2 && (on_ground || !used.left) {
@@ -294,6 +295,28 @@ pub(crate) fn start_airdash(ctx: &mut BroCtx) {
     } else {
         return;
     };
+    airdash(ctx, dir);
+}
+
+/// `Nebro.FireWeapon` on a cable.
+pub(crate) fn dash_off_cable(ctx: &mut BroCtx) {
+    if let Some(b) = ctx.fb.buffs.as_deref_mut() {
+        ziplines::let_go(b, ctx.player, ctx.input);
+    }
+    let is_right = ctx.player.facing > 0.0;
+    let dir = if is_right {
+        AirDashDir::Right
+    } else {
+        AirDashDir::Left
+    };
+    airdash(ctx, dir);
+}
+
+fn airdash(ctx: &mut BroCtx, dir: AirDashDir) {
+    let Some(b) = ctx.fb.buffs.as_deref_mut() else {
+        return;
+    };
+    let used = &mut b.anderbro_airdash_used;
     let dashing = b.anderbro_airdash_dir != AirDashDir::None;
     let leaning_back = b.anderbro_airdash_delay > 0.0;
     b.anderbro_airdash_dir = dir;

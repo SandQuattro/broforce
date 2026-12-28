@@ -92,6 +92,7 @@ mod vfx;
 mod villagers;
 mod warlock;
 mod weather;
+mod ziplines;
 
 use bevy::{
     camera::{ImageRenderTarget, RenderTarget, ScalingMode},
@@ -149,8 +150,8 @@ use drill_carrier::{run_drill_carriers, strike_drill_carriers};
 use drips::drip_from_ceilings;
 use eggs::update_eggs;
 use enemies::{
-    ZiplineRide, hit_missiles, spawn_world_hazards_and_bosses, update_land_mines,
-    update_rockets_and_ziplines, update_vehicles_and_bosses,
+    hit_missiles, spawn_world_hazards_and_bosses, update_land_mines, update_rockets,
+    update_vehicles_and_bosses,
 };
 use exit_portal::{
     ExitPortalPlugin, blow_to_exit_portal, blow_up_hell, draw_exit_portal, dress_exit_portal,
@@ -239,6 +240,7 @@ use vfx::{
 use villagers::{arm_villagers, free_prisoners, run_bubbles, run_villagers, strike_villagers};
 use warlock::{cast_spells, fly_spells, run_portals};
 use weather::{Weather, update_weather};
+use ziplines::draw_ziplines;
 
 fn main() {
     App::new()
@@ -284,7 +286,6 @@ fn main() {
         .init_resource::<Countdown>()
         .init_resource::<LevelFails>()
         .init_resource::<BarrelPushState>()
-        .init_resource::<ZiplineRide>()
         .init_resource::<PilotedMech>()
         .init_resource::<DistortionWaves>()
         .init_resource::<MenuState>()
@@ -445,7 +446,8 @@ fn main() {
                             .chain(),
                         hit_missiles,
                         (
-                            update_rockets_and_ziplines,
+                            draw_ziplines,
+                            update_rockets,
                             strike_tanks,
                             drive_tanks,
                             dress_tanks,
@@ -794,8 +796,7 @@ fn setup(
         Some(&extraction_sprites),
         &mut images,
         &grid,
-        level.meta.spawn_mode,
-        level.truck_start(),
+        &level,
     );
     spawn_player(&mut commands, &rambro, &level, &bro_def);
     spawn_doodads(&mut commands, &doodads, &terrain_art, &grid, &level);
@@ -803,7 +804,6 @@ fn setup(
         &mut commands,
         &doodads,
         Some(&extraction_sprites),
-        Some(&hud_sprites),
         &grid,
         &level,
     );

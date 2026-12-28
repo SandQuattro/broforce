@@ -52,7 +52,6 @@
 //! - `RunAvatarFiring` (`Broden.cs:95-102`, HUD manages avatar state)
 //! - `OpenDoorsAndBreakWindows` / `Map.HurtWildLife` / `Map.DamageDoodads`
 //!   (`Broden.cs:142, 173, 467-476`, no door/window/wildlife entities)
-//! - `SetGunSprite` hanging/zipline branch (`Broden.cs:631-645`, no ziplines)
 
 use bevy::prelude::*;
 
@@ -747,6 +746,9 @@ pub(crate) fn run_primary(ctx: &mut BroCtx) -> bool {
 }
 
 fn start_dash(ctx: &mut BroCtx, st: &mut BrodenState) {
+    if let Some(b) = ctx.fb.buffs.as_deref_mut() {
+        b.ride = None;
+    }
     ctx.player.special_ammo = ctx.player.special_ammo.saturating_sub(1);
     ctx.player.using_special = false;
     ctx.player.grounded = false;

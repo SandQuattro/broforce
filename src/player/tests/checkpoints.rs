@@ -389,7 +389,7 @@ fn a_mission_starts_again_at_the_tower() {
     let cell = (tower.x, tower.y);
     level.start_from(cell);
     assert_eq!(level.meta.spawn_mode, HELICOPTER);
-    assert_eq!(level.truck_start(), Vec2::new(122.0, 18.0) * TILE);
+    assert_eq!(level.start_location(), Vec2::new(122.0, 18.0) * TILE);
     assert!(level.raw_terrain.iter().all(|row| row[..116] == [0; 116]));
     assert!(level.raw_terrain.iter().any(|row| row[116] != 0));
     let mooks = level.doodads.iter().filter(|d| d.dtype == 5);

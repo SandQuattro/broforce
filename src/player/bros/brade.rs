@@ -273,6 +273,7 @@ pub(crate) fn try_start_dash(player: &mut Player, fb: &mut PlayerFeedback, pos: 
     player.on_ladder = false;
     player.wall_dir = 0;
     if let Some(b) = fb.buffs.as_deref_mut() {
+        b.ride = None;
         b.brade_dash_timer = DASH_DURATION;
         b.brade_dash_cooldown = DASH_COOLDOWN;
         b.brade_dash_y = pos.y;

@@ -15,6 +15,7 @@ use crate::terrain::{
 use crate::vfx::{
     DustKind, LAND_DUST_MIN_FALL, VfxEvent, dash_dust, emit_vfx, foot_dust, puff_dust,
 };
+use crate::ziplines;
 
 use super::bros::{
     self, BroCtx, anderbro, ash, boondock, brade, bro_lee, brobocop, brochete, brodell, brohard,
@@ -123,6 +124,9 @@ pub fn update_player(
         acid.hold(&mut real_input);
     }
     if life.as_deref().is_some_and(|l| l.dead) {
+        if let Some(b) = fb.buffs.as_deref_mut() {
+            ziplines::let_go(b, &mut player, &real_input);
+        }
         let mut ctx = BroCtx {
             commands: &mut commands,
             player: &mut player,
@@ -244,7 +248,7 @@ pub fn update_player(
             && fb
                 .buffs
                 .as_deref()
-                .is_some_and(|b| b.sprint.button_pressed(&input))
+                .is_some_and(|b| b.sprint.button_pressed(&input) && b.ride.is_none())
         {
             anderbro::start_airdash(&mut BroCtx {
                 commands: &mut commands,
@@ -756,7 +760,7 @@ pub fn update_player(
             && fb
                 .buffs
                 .as_deref()
-                .is_none_or(|b| bros::can_grab_ladder(def.id, b))
+                .is_none_or(|b| b.ride.is_none() && bros::can_grab_ladder(def.id, b))
         {
             player.on_ladder = true;
             player.grounded = false;
@@ -788,8 +792,20 @@ pub fn update_player(
             .buffs
             .as_deref()
             .is_some_and(|b| b.whip_phase == WhipPhase::Attached);
+    let mut on_cable = None;
+    if let Some(b) = fb.buffs.as_deref_mut() {
+        let in_slam = def.id == 17 && player.using_special;
+        if !in_slam && !brade_dashing && b.tank_bro.piloting.is_none() {
+            let gun_at = gun_offset(Action::Air, player.vel.y);
+            let lines = fb.ziplines.as_deref();
+            ziplines::take_hold(lines, b, &mut player, pos, &input, gun_at, t);
+        }
+        on_cable = ziplines::ride(b, &mut player, &input, jump_force, pos, t);
+    }
 
-    if brade_dashing {
+    if let Some(feet) = on_cable {
+        new_pos = feet;
+    } else if brade_dashing {
         brade::step_dash_movement(
             &mut commands,
             &mut player,
@@ -1410,6 +1426,8 @@ pub fn update_player(
     } else {
         Action::Idle
     };
+    let ride = fb.buffs.as_deref().and_then(|b| b.ride);
+    let climbs_cable = ride.is_some_and(|ride| ride.climbs(&input));
     let action_changed = new_action != player.action;
     if action_changed {
         player.action = new_action;
@@ -1423,6 +1441,8 @@ pub fn update_player(
             } else {
                 SPECIAL_FRAME_RATE
             };
+    } else if ride.is_some() {
+        player.frame_rate = if climbs_cable { IDLE_FRAME_RATE } else { 0.075 };
     } else {
         match player.action {
             Action::Idle | Action::DuckIdle => player.frame_rate = IDLE_FRAME_RATE,
@@ -1712,6 +1732,23 @@ pub fn update_player(
 
             if def.id == 12 {
                 indiana::start_whip_windup(&mut player, &mut fb);
+                continue;
+            }
+
+            if def.id == 14 && ride.is_some() {
+                anderbro::dash_off_cable(&mut BroCtx {
+                    commands: &mut commands,
+                    player: &mut player,
+                    def: &def,
+                    sprites: &sprites,
+                    grid: &mut grid,
+                    fb: &mut fb,
+                    input: &input,
+                    life: life.as_deref_mut(),
+                    rng: &mut rng,
+                    pos: new_pos,
+                    t,
+                });
                 continue;
             }
 
@@ -2161,6 +2198,10 @@ pub fn update_player(
             // AnimateSpecial (useNewThrowingFrames = 1): cols 17..24 row 4.
             (17 + player.frame.clamp(0, 7) as usize, 4)
         }
+    } else if climbs_cable {
+        (11 + player.frame.max(0) as usize % 12, 3)
+    } else if ride.is_some() {
+        (23 + player.frame.clamp(0, 5) as usize, 3)
     } else if def.id == 9 && fb.buffs.as_deref().is_some_and(|b| b.snake_glider_active) {
         snake::glider_body_frame(player.vel)
     } else {
@@ -2235,6 +2276,9 @@ pub fn update_player(
     {
         emit_vfx(&mut fb.vfx, dust);
     }
+    if let Some(ride) = ride.filter(|ride| ride.is_sliding && frame_changed) {
+        emit_vfx(&mut fb.vfx, ziplines::spray(&ride, new_pos, player.facing));
+    }
 
     if let Ok((mut gun_tf, mut gun_sprite, mut gun_vis)) = gun_q.single_mut() {
         // Only the new ladder frames put the gun away while climbing.
@@ -2248,7 +2292,15 @@ pub fn update_player(
             .buffs
             .as_deref()
             .and_then(|b| bros::gun_look(def.id, b, &gun_player));
-        if acrobatic_shown || throw_frame.is_some() || flex_cell.is_some() {
+        let off = ride.map_or_else(
+            || gun_offset(player.action, player.vel.y),
+            |ride| ride.gun_at,
+        );
+        let gun_cell_at = |cell| match ride {
+            Some(_) => ziplines::free_hand(def.id, cell),
+            None => cell,
+        };
+        if acrobatic_shown || throw_frame.is_some() || flex_cell.is_some() || climbs_cable {
             *gun_vis = Visibility::Hidden;
         } else if let Some(look) = custom_gun_look {
             if look.hidden {
@@ -2262,16 +2314,16 @@ pub fn update_player(
                 if gun_sprite.image != *desired_img {
                     gun_sprite.image = desired_img.clone();
                 }
-                let off = gun_offset(player.action, player.vel.y);
                 gun_sprite.custom_size = Some(look.size);
                 gun_sprite.flip_x = player.facing < 0.0;
                 gun_tf.translation.x = new_pos.x + (off.x + look.offset.x) * player.facing;
                 gun_tf.translation.y = new_pos.y + SPRITE_OFFSET_Y + off.y + look.offset.y;
+                let cell = gun_cell_at(look.cell);
                 gun_sprite.rect = Some(Rect::new(
-                    look.cell.0 as f32 * look.size.x,
-                    look.cell.1 as f32 * look.size.y,
-                    (look.cell.0 + 1) as f32 * look.size.x,
-                    (look.cell.1 + 1) as f32 * look.size.y,
+                    cell.0 as f32 * look.size.x,
+                    cell.1 as f32 * look.size.y,
+                    (cell.0 + 1) as f32 * look.size.x,
+                    (cell.1 + 1) as f32 * look.size.y,
                 ));
                 if gun_sprite.color != Color::WHITE {
                     gun_sprite.color = Color::WHITE;
@@ -2313,7 +2365,6 @@ pub fn update_player(
             } else {
                 *gun_vis = Visibility::Inherited;
                 gun_sprite.custom_size = Some(Vec2::splat(BODY_SIZE));
-                let off = gun_offset(player.action, player.vel.y);
                 let gun_x_bias = match def.id {
                     6 | 14 => 4.0,
                     16 => brochete::GUN_X_OFFSET,
@@ -2322,7 +2373,7 @@ pub fn update_player(
                 gun_tf.translation.x = new_pos.x + (off.x + gun_x_bias) * player.facing;
                 gun_tf.translation.y = new_pos.y + SPRITE_OFFSET_Y + off.y;
                 gun_sprite.flip_x = player.facing < 0.0;
-                let (gun_col, gun_row) = if let Some(cell) = indiana_melee {
+                let gun_cell = if let Some(cell) = indiana_melee {
                     cell
                 } else if brade_dashing && let Some(b) = fb.buffs.as_deref() {
                     brade::dash_gun_frame(b)
@@ -2345,6 +2396,7 @@ pub fn update_player(
                 } else {
                     (0, 0)
                 };
+                let (gun_col, gun_row) = gun_cell_at(gun_cell);
                 gun_sprite.rect = Some(frame_rect(gun_col, gun_row));
                 if is_brobocop
                     && let Some(b) = fb.buffs.as_deref()

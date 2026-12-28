@@ -47,7 +47,7 @@
 //!   `BroLee_gun_anim` 32×32)
 //!
 //! Unreachable / out-of-scope original code not ported:
-//! - `Map.DisturbWildLife` / `AnimateZipline` / `FireFlashAvatar` rumble
+//! - `Map.DisturbWildLife` / `FireFlashAvatar` rumble
 //! - `TimeBump` global timescale freeze (`SetDeltaTime` timescale division):
 //!   post-hit feel is driven by `postAttackHitPauseTime` and screen shake
 //!   without freezing `update_player`

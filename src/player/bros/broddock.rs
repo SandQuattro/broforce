@@ -142,18 +142,22 @@ pub(crate) fn throw_arc(player: &Player, input: &PlayerInput, pos: Vec2) -> (Vec
 /// crushes overlapping spawn wall (`GrenadePrimaryFire.cs:17-20`), and emits
 /// muzzle flash + cannon SFX.
 fn use_fire(ctx: &mut BroCtx) {
+    let mut recoil = GUN_RECOIL_FRAME;
     let cook_time = if let Some(b) = ctx.fb.buffs.as_deref_mut() {
+        if b.ride.is_some() {
+            recoil = 3;
+        }
         let ct = b.broddock.cook_time;
         b.broddock.cooking = false;
         b.broddock.rumbled = false;
         b.broddock.cook_time = 0.0;
-        b.broddock.gun_frame = GUN_RECOIL_FRAME;
+        b.broddock.gun_frame = recoil;
         b.broddock.gun_counter = 0.0;
         ct
     } else {
         0.0
     };
-    ctx.player.gun_frame = GUN_RECOIL_FRAME;
+    ctx.player.gun_frame = recoil;
     ctx.player.gun_counter = 0.0;
 
     let (origin, vel) = throw_arc(ctx.player, ctx.input, ctx.pos);

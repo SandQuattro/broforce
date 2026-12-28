@@ -130,6 +130,13 @@ PLAIN = {
     "gibs": "None",
 }
 
+# `GeneratePole`: a piece of the pole, and its foot.
+POLE_PARTS = ("poleMid", "poleBase")
+# `ZiplineFlip.Awake`: the cable leaves the post of a washing line on this side.
+WASHING_ANCHOR = 7.0
+# The shader of the cables shows nothing fainter.
+FAINT = 0.2 * 255
+
 sheets: dict[str, Image.Image] = {}
 files: dict[tuple[str, int], str] = {}
 
@@ -344,6 +351,14 @@ def strip(root) -> str | None:
     return "Strip::Edges" if script(root, "wobbleSprite")[0] else None
 
 
+def layer(go, x: float, y: float, z: float) -> str:
+    _, sprite = script(go, "pixelDimensions")
+    return (
+        f"Layer {{ sheet: {text(sheet_of(go))}, cell: Piece {{ {piece(go, x, y)} }}, "
+        f"depth: {z + sprite['offset']['z']:.1f} }}"
+    )
+
+
 def decor(
     root,
     shrapnels: dict,
@@ -411,18 +426,20 @@ def decor(
     layers, gulls = [], []
     glass = [pane(root, x, y)]
     dead = body(root)
+    # `GeneratePole.Awake` hides the pieces of its pole.
+    post, stakes = script(root, "poleMid")
+    pieces_of_pole = [R.resolve(post, stakes[part]).path_id for part in POLE_PARTS] if post else []
     more = below(root, x, y, DOODAD_DEPTH + z) if is_whole and not dead else ()
     for go, left, up, away in more:
         _, look = script(go, "pixelDimensions")
         if not look or any(script(go, key)[0] for key in ALONE):
             continue
+        if go.path_id in pieces_of_pole:
+            continue
         if script(go, "chanceToSpawn")[0]:
             gulls.append(f"({perch(go, left, up)}, {away + look['offset']['z']:.1f})")
             continue
-        layers.append(
-            f"Layer {{ sheet: {text(sheet_of(go))}, cell: Piece {{ {piece(go, left, up)} }}, "
-            f"depth: {away + look['offset']['z']:.1f} }}"
-        )
+        layers.append(layer(go, left, up, away))
         glass.append(pane(go, left, up))
     panes = [f"({i}, {box})" for i, box in enumerate(glass) if box]
     values = {
@@ -635,10 +652,7 @@ def sewage(holder) -> list[str]:
         if script(go, "minFullness")[0]:
             water = sheet_of(go)
         elif sprite:
-            trash.append(
-                f"Layer {{ sheet: {text(sheet_of(go))}, cell: Piece {{ {piece(go, x, y)} }}, "
-                f"depth: {z + sprite['offset']['z']:.1f} }}"
-            )
+            trash.append(layer(go, x, y, z))
     return [
         "",
         "/// `DoodadBloodPool` of the City, and its `floatingObjects`.",
@@ -789,6 +803,59 @@ def blood_fall(hell) -> list[str]:
     ]
 
 
+def cable(point, ptr) -> str:
+    """`ZipLine`: its picture is the same all along."""
+    line, tree = script(owner(R.resolve(point, ptr)), "zipSpeed")
+    renderer, look = part(owner(line), "LineRenderer")
+    texture = picture(line, tree["ziplineRightMaterial"])
+    image = texture.read().image.convert("RGBA")
+    rows = [y for y in range(image.height) if image.getpixel((0, y))[3] > FAINT]
+    slug = re.sub(r"[^a-z0-9]+", "_", texture.peek_name().lower())
+    file = f"decor/{slug}.rgba"
+    sheets[file] = image.crop((0, rows[0], 1, rows[-1] + 1))
+    width = look["m_Parameters"]["widthMultiplier"] * len(rows) / image.height
+    # Those of the clothes are instantiated at depth 2.
+    clothes = (owner(R.resolve(line, item)) for item in tree["hangingObjects"])
+    clothes = ", ".join(layer(go, 0.0, 0.0, 2.0) for go in clothes)
+    return (
+        f"Cable {{ sheet: {text(file)}, width: {width:.2f}, speed: {tree['zipSpeed']:.1f}, "
+        f"is_guts: {flag(tree['isGuts'])}, clothes: &[{clothes}] }}"
+    )
+
+
+def zipline(root) -> str:
+    """`ZiplinePoint` without its picture."""
+    point, tree = script(root, "zipLinePrefab")
+    pole = None
+    if post := script(root, "poleMid")[0]:
+        stakes = script(root, "poleMid")[1]
+        parts = (R.resolve(post, stakes[part]) for part in POLE_PARTS)
+        pole = f"[{', '.join(layer(go, 0.0, 0.0, DOODAD_DEPTH) for go in parts)}]"
+    is_washing = tree["makeGroundAtSidesSteel"]
+    x = WASHING_ANCHOR if is_washing else tree["anchorXOffet"]
+    drop = f"{tree['flippedYOffet']:.1f}" if tree["flipEndPoint"] else None
+    return (
+        f"// {name(root)}\n"
+        f"ZiplineDef {{ pole: {maybe(pole)}, anchor: [{x:.1f}, {tree['anchorYOffet']:.1f}], "
+        f"flipped: {maybe(drop)}, is_telephone: {flag(tree['isTelephonePole'])}, "
+        f"steel_below: {flag(tree['makeGroundUnderneathSteel'])}, is_washing: {flag(is_washing)}, "
+        f"cable: {cable(point, tree['zipLinePrefab'])} }}"
+    )
+
+
+def ziplines(theme, const: str, whose: str) -> list[str]:
+    """`DoodadType.Zipline`: the posts, and what they hold."""
+    roots = [root_of(theme, ptr) for ptr in theme.read_typetree()["ziplineDoodads"]]
+    posts = ",\n".join(decor(root, {}, is_whole=True) for root in roots)
+    lines = ",\n".join(zipline(root) for root in roots)
+    return [
+        "",
+        f"/// `DoodadType.Zipline`{whose}.",
+        f"pub const {const}ZIPLINE_POSTS: &[DecorDef] = &[\n{posts}\n];",
+        f"pub const {const}ZIPLINES: &[ZiplineDef] = &[\n{lines}\n];",
+    ]
+
+
 def helicopter_wreck(shared) -> list[str]:
     root = root_of(shared, shared.read_typetree()["tutorialObjects"][15])
     smoke = []
@@ -862,6 +929,8 @@ def main() -> None:
     consts += pile
     consts += blood_fall(hell)
     consts += helicopter_wreck(shared)
+    consts += ziplines(theme, "", "")
+    consts += ziplines(hell, "HELL_", " of Hell")
 
     consts += poles(shrapnels)
 
@@ -1117,6 +1186,34 @@ def main() -> None:
         "pub is_mirrored: bool,",
         "/// Which of `Bits::HeapSkull` it is when it flies.",
         "pub bit: usize,",
+        "}",
+        "",
+        "/// `ZiplinePoint`: what is below a post, and the cable that it holds.",
+        "pub struct ZiplineDef {",
+        "/// `GeneratePole`: a piece of the pole, 16 px high, and its foot.",
+        "pub pole: Option<[Layer; 2]>,",
+        "/// Where the cable leaves the post: so far towards the other one, and so high.",
+        "pub anchor: [f32; 2],",
+        "/// `flipEndPoint`: the lower one is mirrored, and holds the cable so much higher.",
+        "pub flipped: Option<f32>,",
+        "/// `isTelephonePole`: it throws the hero up at its end.",
+        "pub is_telephone: bool,",
+        "/// The block below it turns to steel when it breaks.",
+        "pub steel_below: bool,",
+        "/// It hangs on a wall, and turns to it. Those beside it turn to steel.",
+        "pub is_washing: bool,",
+        "pub cable: Cable,",
+        "}",
+        "",
+        "/// `ZipLine`.",
+        "pub struct Cable {",
+        "pub sheet: &'static str,",
+        "pub width: f32,",
+        "/// How fast the hero slides down.",
+        "pub speed: f32,",
+        "pub is_guts: bool,",
+        "/// `hangingObjects`.",
+        "pub clothes: &'static [Layer],",
         "}",
         "",
         "/// What flies away from a broken piece.",

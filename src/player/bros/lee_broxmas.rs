@@ -42,8 +42,6 @@
 //!   `135°` (`0.177 > 0.707` is always false).
 //! - `Map.DisturbWildLife` (`LeeBroxmas.cs:85`, no wildlife entities).
 //! - `AnimatePushing` (`LeeBroxmas.cs:99-113`, no block-pushing mechanic).
-//! - `SetGunSprite` one-armed ladder hang / zipline `+ 12` column branch
-//!   (`LeeBroxmas.cs:361-368`, no one-armed ladder hang or zipline entities).
 
 use bevy::prelude::*;
 

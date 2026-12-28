@@ -255,7 +255,7 @@ fn the_great_tank_ends_its_level() {
     let grid = app.world().resource::<TerrainGrid>().clone();
     let world = app.world_mut();
     let sprites = DoodadSprites::default();
-    spawn_world_hazards_and_bosses(&mut world.commands(), &sprites, None, None, &grid, &level);
+    spawn_world_hazards_and_bosses(&mut world.commands(), &sprites, None, &grid, &level);
     world.spawn((ParallaxCamera, Transform::default()));
     wait(&mut app, 1.5);
     assert!(!end(&app).is_over());

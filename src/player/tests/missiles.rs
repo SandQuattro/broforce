@@ -2,7 +2,7 @@
 //! `Rocket.Damage`).
 
 use super::*;
-use crate::enemies::{EnemyRocket, hit_missiles, update_rockets_and_ziplines};
+use crate::enemies::{EnemyRocket, hit_missiles, update_rockets};
 use crate::final_bosses::{FinalBoss, update_final_bosses};
 
 /// A bro on the floor of `bro_app`, with the systems that move the missiles.
@@ -10,7 +10,7 @@ fn missile_app(id: usize) -> App {
     let mut app = bro_app(id);
     app.add_systems(
         Update,
-        (hit_missiles, update_rockets_and_ziplines)
+        (hit_missiles, update_rockets)
             .chain()
             .after(crate::doodads::resolve_doodad_hits)
             .before(update_bullets),

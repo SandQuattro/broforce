@@ -5,7 +5,7 @@ use super::bros::press_special;
 use super::hanging::hall;
 use super::*;
 use crate::doodads::{EnemyBullet, Mook, MookExtra, update_enemy_bullets};
-use crate::enemies::{EnemyRocket, update_rockets_and_ziplines};
+use crate::enemies::{EnemyRocket, update_rockets};
 use crate::fireballs::{FireKind, Fireball, fly_fireballs, throw};
 use crate::player::bros::return_zone::{Returned, run_return_zones, turn_shots};
 use crate::vfx::AnimatedVfx;
@@ -23,11 +23,7 @@ fn zone_app() -> App {
     );
     app.add_systems(
         Update,
-        (
-            update_rockets_and_ziplines,
-            update_enemy_bullets,
-            fly_fireballs,
-        )
+        (update_rockets, update_enemy_bullets, fly_fireballs)
             .chain()
             .after(update_bullets),
     );

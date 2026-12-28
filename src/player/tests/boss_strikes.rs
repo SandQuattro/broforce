@@ -14,12 +14,7 @@ const AT: Vec2 = Vec2::new(200.0, 100.0);
 pub(super) fn arena(name: &str) -> (App, Entity) {
     let mut app = bro_app(0);
     app.init_resource::<PilotedMech>();
-    let early = (
-        update_vehicles_and_bosses,
-        strike_bulks(),
-        update_rockets_and_ziplines,
-    )
-        .chain();
+    let early = (update_vehicles_and_bosses, strike_bulks(), update_rockets).chain();
     let late = (
         update_walls_of_guns,
         update_pilotable_mechs,

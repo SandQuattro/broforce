@@ -89,6 +89,7 @@ mod wall_jump;
 mod warlock;
 mod webs;
 mod whip;
+mod ziplines;
 
 #[test]
 fn running_uses_row_one_and_eight_frames() {
