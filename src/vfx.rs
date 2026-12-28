@@ -2902,6 +2902,7 @@ pub fn spawn_vfx(
                         (Bits::Web, _) => 19,
                         (Bits::Metal, _) => 12,
                         (Bits::AlienDirt, _) => 6,
+                        (Bits::Flesh, _) => 1,
                         // `SkullsBlock.GetSkullSpawnNumber`.
                         (Bits::Skull, _) => {
                             let (fewest, kinds) = match active_debris {

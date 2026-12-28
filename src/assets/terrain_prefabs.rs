@@ -9752,6 +9752,27 @@ pub const FACTORY_BEHIND_TOPRIGHTINNERCORNER: &[PieceDef] = &[PieceDef {
     parallax_y: 0.0,
 }];
 
+pub const FLESH_BOTTOMDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/flesh_bottomdecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -17.474,
+        width: 16.043,
+        height: 13.881,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_bottomdecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -17.492,
+        width: 16.043,
+        height: 13.917,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
 pub const FLESH_BOTTOMDECORATIONS_BLOOD: &[PieceDef] = &[
     PieceDef {
         file: "env/l1/terrain/flesh_bottomdecorations_0_blood.rgba",
@@ -9773,6 +9794,27 @@ pub const FLESH_BOTTOMDECORATIONS_BLOOD: &[PieceDef] = &[
     },
 ];
 
+pub const FLESH_BOTTOMEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/flesh_bottomedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -9.374,
+        width: 16.043,
+        height: 6.541,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_bottomedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: -9.436,
+        width: 16.043,
+        height: 6.624,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
 pub const FLESH_BOTTOMEDGES_BLOOD: &[PieceDef] = &[
     PieceDef {
         file: "env/l1/terrain/flesh_bottomedges_0_blood.rgba",
@@ -9789,6 +9831,66 @@ pub const FLESH_BOTTOMEDGES_BLOOD: &[PieceDef] = &[
         offset_y: -9.436,
         width: 16.043,
         height: 6.624,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const FLESH_LEFTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/flesh_leftedges_0.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.539,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_leftedges_1.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.524,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_leftedges_2.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 8.512,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_leftedges_3.rgba",
+        offset_x: -9.090,
+        offset_y: -8.022,
+        width: 9.285,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const FLESH_LEFTEDGESOPEN: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/flesh_leftedgesopen_0.rgba",
+        offset_x: -10.279,
+        offset_y: -8.022,
+        width: 7.095,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_leftedgesopen_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 3.358,
+        height: 16.043,
         parallax_x: 0.0,
         parallax_y: 0.0,
     },
@@ -9833,6 +9935,66 @@ pub const FLESH_LEFTEDGES_BLOOD: &[PieceDef] = &[
     },
 ];
 
+pub const FLESH_RIGHTEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/flesh_rightedges_0.rgba",
+        offset_x: -0.195,
+        offset_y: -8.022,
+        width: 9.285,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_rightedges_1.rgba",
+        offset_x: 0.579,
+        offset_y: -8.022,
+        width: 8.512,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_rightedges_2.rgba",
+        offset_x: 0.567,
+        offset_y: -8.022,
+        width: 8.524,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_rightedges_3.rgba",
+        offset_x: 0.551,
+        offset_y: -8.022,
+        width: 8.539,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const FLESH_RIGHTEDGESOPEN: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/flesh_rightedgesopen_0.rgba",
+        offset_x: 3.184,
+        offset_y: -8.022,
+        width: 7.095,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_rightedgesopen_1.rgba",
+        offset_x: 4.664,
+        offset_y: -8.022,
+        width: 3.358,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
 pub const FLESH_RIGHTEDGES_BLOOD: &[PieceDef] = &[
     PieceDef {
         file: "env/l1/terrain/flesh_rightedges_0_blood.rgba",
@@ -9871,6 +10033,255 @@ pub const FLESH_RIGHTEDGES_BLOOD: &[PieceDef] = &[
         parallax_y: 0.0,
     },
 ];
+
+pub const FLESH_SOLIDDEEPDECORATIONS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/flesh_soliddeepdecorations_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_soliddeepdecorations_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_soliddeepdecorations_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_soliddeepdecorations_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const FLESH_SOLIDDEEPS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/flesh_soliddeeps_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_soliddeeps_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_soliddeeps_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_soliddeeps_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_soliddeeps_4.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_soliddeeps_5.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const FLESH_SOLIDSHALLOWS: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/flesh_solidshallows_0.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_solidshallows_1.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_solidshallows_2.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_solidshallows_3.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_solidshallows_4.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_solidshallows_5.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_solidshallows_6.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_solidshallows_7.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_solidshallows_8.rgba",
+        offset_x: -8.022,
+        offset_y: -8.022,
+        width: 16.043,
+        height: 16.043,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const FLESH_TOPDECORATIONS: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/flesh_topdecorations_0.rgba",
+    offset_x: -2.969,
+    offset_y: -15.106,
+    width: 5.947,
+    height: 23.128,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const FLESH_TOPDECORATIONSLARGE: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/flesh_topdecorationslarge_0.rgba",
+    offset_x: -8.022,
+    offset_y: -8.022,
+    width: 32.087,
+    height: 16.043,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
+
+pub const FLESH_TOPEDGES: &[PieceDef] = &[
+    PieceDef {
+        file: "env/l1/terrain/flesh_topedges_0.rgba",
+        offset_x: -8.022,
+        offset_y: -0.195,
+        width: 16.043,
+        height: 9.285,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_topedges_1.rgba",
+        offset_x: -8.022,
+        offset_y: 0.579,
+        width: 16.043,
+        height: 8.512,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_topedges_2.rgba",
+        offset_x: -8.022,
+        offset_y: 0.567,
+        width: 16.043,
+        height: 8.524,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+    PieceDef {
+        file: "env/l1/terrain/flesh_topedges_3.rgba",
+        offset_x: -8.022,
+        offset_y: 0.551,
+        width: 16.043,
+        height: 8.539,
+        parallax_x: 0.0,
+        parallax_y: 0.0,
+    },
+];
+
+pub const FLESH_TOPEDGESOPEN: &[PieceDef] = &[PieceDef {
+    file: "env/l1/terrain/flesh_topedgesopen_0.rgba",
+    offset_x: -8.000,
+    offset_y: -6.000,
+    width: 16.000,
+    height: 16.000,
+    parallax_x: 0.0,
+    parallax_y: 0.0,
+}];
 
 pub const FLESH_TOPEDGESOPEN_BLOOD: &[PieceDef] = &[];
 
@@ -24114,6 +24525,22 @@ pub const FACTORY_BEHIND_SET: [&[PieceDef]; 45] = [
     FACTORY_BEHIND_LINTERSECTIONRIGHT_BOTTOMRIGHT,
     FACTORY_BEHIND_FOURWAYJUNCTION,
     FACTORY_BEHIND_SOLIDTWOBYTWOS,
+];
+
+pub const FLESH_SET: [&[PieceDef]; 13] = [
+    FLESH_SOLIDDEEPS,
+    FLESH_SOLIDSHALLOWS,
+    FLESH_SOLIDDEEPDECORATIONS,
+    FLESH_TOPDECORATIONS,
+    FLESH_TOPDECORATIONSLARGE,
+    FLESH_TOPEDGESOPEN,
+    FLESH_TOPEDGES,
+    FLESH_BOTTOMEDGES,
+    FLESH_BOTTOMDECORATIONS,
+    FLESH_LEFTEDGESOPEN,
+    FLESH_LEFTEDGES,
+    FLESH_RIGHTEDGESOPEN,
+    FLESH_RIGHTEDGES,
 ];
 
 pub const FOREST_BRIDGE_SET: [&[PieceDef]; 5] = [

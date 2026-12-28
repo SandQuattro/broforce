@@ -15,6 +15,7 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
 use crate::alien_earth::{self, ALIEN_EARTH, Wound};
+use crate::alien_flesh::{self, ALIEN_FLESH, Flesh, Skin};
 use crate::assets::decor_prefabs::Bits;
 use crate::assets::terrain_compat::is_terrain_compatible;
 use crate::assets::terrain_mask::background_piece;
@@ -542,6 +543,10 @@ pub fn update_block_collapse(
             alien_earth::burst(&mut sfx, &mut vfx, pos, &mut rng);
             continue;
         }
+        if raw == ALIEN_FLESH {
+            alien_flesh::burst(&mut sfx, &mut vfx, pos, &mut rng);
+            continue;
+        }
         let stone = matches!(raw, 2 | BIG_BRICK | 21 | STATUE);
         let sound = if is_bridge(raw) {
             crate::audio::Sfx::TileBreakWood
@@ -572,6 +577,11 @@ pub fn update_block_collapse(
     for wound in std::mem::take(&mut grid.wounds) {
         dirty.0 |= wound.is_broken;
         wound.bleed(&mut sfx, &mut vfx, &mut rng);
+    }
+    for (x, y) in std::mem::take(&mut grid.flesh.broken) {
+        dirty.0 = true;
+        let pos = Vec2::new(x as f32, y as f32) * TILE;
+        alien_flesh::burst(&mut sfx, &mut vfx, pos, &mut rng);
     }
     for _ in 0..std::mem::take(&mut grid.collapse.groans) {
         crate::audio::emit_sfx(&mut sfx, crate::audio::Sfx::SlabShake);
@@ -803,8 +813,8 @@ pub struct TerrainHealth {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CellDamageResult {
     None,
-    /// Also a roof, a boulder, a cage, skulls that break, or any blow on alien earth:
-    /// `update_block_collapse` and `update_rescue_cages` do the rest.
+    /// Also a roof, a boulder, a cage, skulls or flesh that break, or any blow on alien
+    /// earth: `update_block_collapse` and `update_rescue_cages` do the rest.
     IgnitedBarrel,
     Chipped(u8),
     Destroyed(u8),
@@ -988,6 +998,9 @@ fn wear_terrain_cell(
         grid.break_cage(cell);
         return CellDamageResult::IgnitedBarrel;
     }
+    if grid.flesh.tear((x as i32, y as i32)) {
+        return CellDamageResult::IgnitedBarrel;
+    }
     let (x, y) = grid.whole_block((x, y));
     let raw = grid.cells[y][x];
     if raw == 0 || matches!(raw, 6 | 13 | 39 | 63 | 64 | 65) {
@@ -1030,6 +1043,10 @@ fn wear_terrain_cell(
         }
         if raw == ALIEN_EARTH {
             grid.wounds.push(Wound::of(grid, (x, y), true));
+            return CellDamageResult::IgnitedBarrel;
+        }
+        if raw == ALIEN_FLESH {
+            grid.flesh.broken.push((x, y));
             return CellDamageResult::IgnitedBarrel;
         }
         if is_roof(raw) || matches!(raw, SANDBAG | SMALL_CAGE) {
@@ -1090,6 +1107,7 @@ pub struct TerrainGrid {
     pub skulls: Skulls,
     /// The blows on alien earth in this frame.
     pub wounds: Vec<Wound>,
+    pub flesh: Flesh,
     /// `otherBigBlockPieces`: what breaks with a cell of a big block or a statue.
     pub joined: HashMap<(i32, i32), Vec<(i32, i32)>>,
     /// Where broken crates threw their ammo out.
@@ -1145,6 +1163,7 @@ impl TerrainGrid {
             caged: crate::corpse_cages::covered_cells(level),
             is_city: level.biome_theme() == BiomeTheme::City,
             is_hell: level.biome_theme() == BiomeTheme::Hell,
+            flesh: Flesh::of(&level.raw_terrain),
             ..default()
         };
         for (cells, back) in grid.cells.iter().zip(&mut grid.back) {
@@ -1152,6 +1171,10 @@ impl TerrainGrid {
                 // `Map.PlaceGround` puts a wall behind every slab.
                 if *raw == 12 {
                     *back = 9;
+                }
+                // `AlienFleshBlock.Update`.
+                if *raw == ALIEN_FLESH && *back == 0 {
+                    *back = 41;
                 }
             }
         }
@@ -1917,6 +1940,17 @@ impl TerrainGrid {
             || self.caged.contains(&(x, y))
     }
 
+    /// What is solid in a cell and in the way of this box: all of the cell, or as much as
+    /// the flesh in it has grown.
+    fn solid_part(&self, (x, y): (i32, i32), min: Vec2, max: Vec2) -> Option<(Vec2, Vec2)> {
+        if self.is_solid(x, y) {
+            return Some(cell_bounds(x, y));
+        }
+        let part = self.flesh.grown((x, y))?;
+        let is_hit = part.min.cmplt(max).all() && part.max.cmpgt(min).all();
+        is_hit.then_some((part.min, part.max))
+    }
+
     fn is_support(&self, x: i32, y: i32) -> bool {
         is_bridge(self.raw(x, y)) && self.supports.contains(&(x as usize, y as usize))
     }
@@ -2154,8 +2188,7 @@ pub fn move_and_collide(
             let (tx0, tx1, ty0, ty1) = overlapping_cells(min, max);
             for ty in ty0..=ty1 {
                 for tx in tx0..=tx1 {
-                    if grid.is_solid(tx, ty) {
-                        let (cmin, cmax) = cell_bounds(tx, ty);
+                    if let Some((cmin, cmax)) = grid.solid_part((tx, ty), min, max) {
                         if step.x > 0.0 {
                             pos.x = pos.x.min(cmin.x - half.x);
                         } else {
@@ -2174,8 +2207,7 @@ pub fn move_and_collide(
             let (tx0, tx1, ty0, ty1) = overlapping_cells(min, max);
             for ty in ty0..=ty1 {
                 for tx in tx0..=tx1 {
-                    if grid.is_solid(tx, ty) {
-                        let (cmin, cmax) = cell_bounds(tx, ty);
+                    if let Some((cmin, cmax)) = grid.solid_part((tx, ty), min, max) {
                         if step.y > 0.0 {
                             pos.y = pos.y.min(cmin.y - half.y * 2.0);
                         } else {
@@ -2344,7 +2376,11 @@ pub fn standing_on_solid(grid: &TerrainGrid, pos: Vec2, half_width: f32) -> bool
     let ty = ((probe.y + TILE * 0.5) / TILE).floor() as i32;
     let tx0 = ((probe.x - half_width + SKIN + TILE * 0.5) / TILE).floor() as i32;
     let tx1 = ((probe.x + half_width - SKIN + TILE * 0.5) / TILE).floor() as i32;
-    (tx0..=tx1).any(|tx| grid.is_solid(tx, ty))
+    let reach = Vec2::new(half_width - SKIN, 0.0);
+    (tx0..=tx1).any(|tx| {
+        let part = grid.solid_part((tx, ty), probe - reach, probe + reach);
+        part.is_some()
+    })
 }
 
 /// True if any solid cell overlaps the centre-origin AABB `center ± half`
@@ -2355,7 +2391,7 @@ pub fn collides_solid_centered(grid: &TerrainGrid, center: Vec2, half: Vec2) -> 
     let (tx0, tx1, ty0, ty1) = overlapping_cells(min, max);
     for ty in ty0..=ty1 {
         for tx in tx0..=tx1 {
-            if grid.is_solid(tx, ty) {
+            if grid.solid_part((tx, ty), min, max).is_some() {
                 return true;
             }
         }
@@ -2392,7 +2428,7 @@ pub fn sweep_hit_solid_cell(
         let (tx0, tx1, ty0, ty1) = overlapping_cells(p - half, p + half);
         for ty in ty0..=ty1 {
             for tx in tx0..=tx1 {
-                if grid.is_solid(tx, ty) {
+                if grid.solid_part((tx, ty), p - half, p + half).is_some() {
                     let cell = (tx as usize, ty as usize);
                     let (tx, ty) = grid.tank_under(tx, ty).unwrap_or(cell);
                     return Some((tx, ty, p));
@@ -2548,11 +2584,9 @@ fn show_edge(
     z: f32,
     rng: &mut Rng,
     seq: &mut u32,
-) {
+) -> Option<Entity> {
     let index = rng.range(list.len());
-    let Some(piece) = list.get(index) else {
-        return;
-    };
+    let piece = list.get(index)?;
     let entity = spawn_piece(commands, piece, cell, z, seq);
     if let Some(blood) = blood.get(index) {
         commands.entity(entity).insert(Edge {
@@ -2561,6 +2595,7 @@ fn show_edge(
             blood: blood.clone(),
         });
     }
+    Some(entity)
 }
 
 /// The blocks as they stand, and as the level began.
@@ -3123,6 +3158,55 @@ fn spawn_alien_earth(
     }
 }
 
+/// `DirtBlock.ShowForeground` of an `AlienFleshBlock`, whose edges come and go frame by
+/// frame.
+fn spawn_alien_flesh(
+    commands: &mut Commands,
+    &Ground { grid, start }: &Ground,
+    art: &L1TerrainSprites,
+    (x, y): (usize, usize),
+    rng: &mut Rng,
+    seq: &mut u32,
+) {
+    let set = &art.sets.alien_flesh;
+    let cell = (x as i32, y as i32);
+    let at = Vec2::new(x as f32, y as f32) * TILE;
+    let is_deep = start.hides_edge(cell.0, cell.1 + 1);
+    let gt = grid.block_ground_type(cell.0, cell.1);
+    let centre = if !is_deep {
+        rng.pick(&set.solid_shallows)
+    } else if rng.pseudo(x, y, 92) > 0.93 {
+        rng.pick(&set.solid_deep_decorations)
+    } else {
+        rng.pick(&set.solid_deeps)
+    };
+    let mut pieces: Vec<_> = centre
+        .map(|piece| spawn_piece(commands, piece, at, Z_TERRAIN, seq))
+        .into_iter()
+        .collect();
+    for side in Side::ALL {
+        let beside = side.beside(cell);
+        let is_rim = side == Side::Top && !is_deep;
+        if !is_rim && grid.is_block_compatible(gt, beside.0, beside.1)
+            || grid.flesh.is_fading_in(cell, side)
+        {
+            continue;
+        }
+        let blood = &set.blood;
+        let (edges, strips, z) = match side {
+            Side::Top if is_rim => (&set.top_edges_open, &blood.top_open, Z_GRASS),
+            Side::Top => (&set.top_edges, &blood.top, Z_TILE_OVERLAY),
+            Side::Bottom => (&set.bottom_edges, &blood.bottom, Z_TILE_OVERLAY),
+            Side::Left => (&set.left_edges, &blood.left, Z_TILE_OVERLAY),
+            Side::Right => (&set.right_edges, &blood.right, Z_TILE_OVERLAY),
+        };
+        pieces.extend(show_edge(commands, (edges, strips), side, at, z, rng, seq));
+    }
+    for piece in pieces {
+        commands.entity(piece).insert(Skin(cell));
+    }
+}
+
 /// The kind of a barrel, or whether a crate holds ammo.
 pub fn barrel_variant_at(grid: &TerrainGrid, x: usize, y: usize) -> usize {
     grid.rolled.get(&(x, y)).map_or(0, |rolled| rolled.variant)
@@ -3157,8 +3241,8 @@ pub fn cells_in_circle(grid: &TerrainGrid, center: Vec2, radius: f32) -> Vec<(us
     let reach = Vec2::splat(radius.max(0.0));
     let (x0, x1, y0, y1) = overlapping_cells(center - reach, center + reach);
     let touches = |&(x, y): &(i32, i32)| {
-        let (min, max) = cell_bounds(x, y);
-        grid.is_solid(x, y) && center.clamp(min, max).distance(center) <= radius
+        let part = grid.solid_part((x, y), center - reach, center + reach);
+        part.is_some_and(|(min, max)| center.clamp(min, max).distance(center) <= radius)
     };
     (y0.max(0)..=y1)
         .flat_map(|y| (x0.max(0)..=x1).map(move |x| (x, y)))
@@ -3607,16 +3691,15 @@ pub fn spawn_terrain(
                 // [`eggs::spawn_eggs`].
                 26 | 42 => {}
                 PIPE => spawn_pipe(commands, &start, &sets.pipe, (x, y), &mut rng, &mut seq),
-                36 | 37 => spawn_tile_img(
+                ALIEN_FLESH => {
+                    spawn_alien_flesh(commands, &ground, art, (x, y), &mut rng, &mut seq);
+                }
+                37 => spawn_tile_img(
                     commands,
                     &bt.alien_flesh,
                     cell,
                     Z_TERRAIN,
-                    if raw == 37 {
-                        Color::srgb(0.65, 1.0, 0.50)
-                    } else {
-                        Color::WHITE
-                    },
+                    Color::srgb(0.65, 1.0, 0.50),
                     Vec2::splat(TILE),
                     &mut seq,
                 ),
@@ -4354,6 +4437,74 @@ mod tests {
                 assert!(is_wall || is_window, "{name} {x}, {y}");
             }
         }
+    }
+
+    /// `DirtForegroundAlienTilesPrefabs` and its edges, with a rim where nothing is above.
+    #[test]
+    fn alien_flesh_is_put_together_of_its_own_pieces() {
+        for name in ["level_alienqueen", "level_megasatan"] {
+            let level = level_of(name);
+            let grid = TerrainGrid::from_level(&level);
+            let drawing = Drawing::of(&grid, &level);
+            let set = &drawing.art.sets.alien_flesh;
+            let has = |cell, depth, lists: &[&Vec<L1Piece>]| {
+                let drawn = drawing.at(cell, depth);
+                let mut pieces = lists.iter().copied().flatten();
+                pieces.any(|piece| drawn.contains(&&piece.image))
+            };
+            let (mut rims, mut inner) = (0, 0);
+            for (x, y) in cells(&grid).filter(|&(x, y)| level.raw_terrain[y][x] == ALIEN_FLESH) {
+                let cell = (x, y);
+                assert_ne!(grid.back[y][x], 0, "a wall is behind {cell:?}");
+                let [above, below, left, right] = Side::ALL.map(|side| {
+                    let (x, y) = side.beside((x as i32, y as i32));
+                    grid.raw(x, y)
+                });
+                let is_open = above == 0;
+                assert_eq!(has(cell, Z_TERRAIN, &[&set.solid_shallows]), is_open);
+                let deep = [&set.solid_deeps, &set.solid_deep_decorations];
+                assert_eq!(has(cell, Z_TERRAIN, &deep), !is_open);
+                assert_eq!(has(cell, Z_GRASS, &[&set.top_edges_open]), is_open);
+                rims += usize::from(is_open);
+                inner += usize::from(!is_open);
+                for (beside, edges) in [
+                    (below, &set.bottom_edges),
+                    (left, &set.left_edges),
+                    (right, &set.right_edges),
+                ] {
+                    let is_there = has(cell, Z_TILE_OVERLAY, &[edges]);
+                    match beside {
+                        0 => assert!(is_there || y == 0, "{name} {cell:?}"),
+                        ALIEN_FLESH => assert!(!is_there, "{name} {cell:?}"),
+                        _ => {}
+                    }
+                }
+                if matches!(above, 0 | ALIEN_FLESH) {
+                    assert!(!has(cell, Z_TILE_OVERLAY, &[&set.top_edges]));
+                }
+            }
+            assert!(rims > 4 && inner > 80, "{name}: {rims}, {inner}");
+        }
+    }
+
+    /// `HideAbove` at the start is for good: what is dug free gets an edge, but no rim.
+    #[test]
+    fn flesh_that_is_dug_free_has_an_edge() {
+        let level = level_of("level_megasatan");
+        let mut grid = TerrainGrid::from_level(&level);
+        let (x, y) = (165, 9);
+        assert_eq!([grid.cells[y][x], grid.cells[y + 1][x]], [ALIEN_FLESH; 2]);
+        grid.cells[y + 1][x] = 0;
+        let drawing = Drawing::of(&grid, &level);
+        let set = &drawing.art.sets.alien_flesh;
+        let drawn = drawing.at((x, y), Z_TILE_OVERLAY);
+        assert!(
+            set.top_edges
+                .iter()
+                .any(|piece| drawn.contains(&&piece.image))
+        );
+        let rim = drawing.at((x, y), Z_GRASS);
+        assert!(!rim.contains(&&set.top_edges_open[0].image));
     }
 
     /// The edges of a sheet in the cells of a kind: their places from the cell and

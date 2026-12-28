@@ -4,6 +4,7 @@ mod acid;
 mod alarm_wave;
 mod alarms;
 mod alien_earth;
+mod alien_flesh;
 mod ambience;
 mod ammo_box;
 mod assets;
@@ -110,6 +111,7 @@ use bevy::{
 use acid::{drop_remains, melt_enemies, melt_heroes, splash_heroes};
 use alarm_wave::{AlarmWavePlugin, run_alarm_waves};
 use alarms::{Alert, heed_alerts, run_alarms, touch_alarms};
+use alien_flesh::{push_off_flesh, regrow_flesh, show_growth, wobble_flesh};
 use ambience::{flap_flags, play_ambience};
 use ammo_box::run_ammo_boxes;
 use assets::bro_defs;
@@ -547,7 +549,8 @@ fn main() {
                         (apply_explosions, splash_heroes).chain(),
                         update_block_collapse,
                         shake_loose_blocks,
-                        (rebuild_terrain, turn_machines).chain(),
+                        (regrow_flesh, push_off_flesh, show_growth).chain(),
+                        (rebuild_terrain, turn_machines, wobble_flesh).chain(),
                     )
                         .chain(),
                     (

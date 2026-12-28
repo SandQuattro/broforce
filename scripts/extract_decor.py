@@ -921,12 +921,25 @@ def tree_gulls(theme) -> tuple[str, object]:
 
 
 def grains(drawn: list, field: str) -> list[str]:
-    """Particles of 4 pixels, which live for 3 to 4.5 seconds."""
+    """Particles of 2 to 8 pixels, which live for 2.5 to 4.5 seconds."""
     holder, emitters = find_script(field)
-    emitter = owner(R.resolve(holder, emitters[field]))
-    renderer, tree = part(emitter, "ParticleRenderer")
+    found = R.resolve(holder, emitters[field])
+    renderer, tree = part(owner(found), "ParticleRenderer")
     image = picture(renderer, tree["m_Materials"][0]).read().image.convert("RGBA")
-    return [bit(drawn, image.crop((0, 0, 4, 4)), 2.0, 1.5, 600.0, 0.0)]
+    size = int(found.read_typetree()["maxSize"])
+    return [bit(drawn, image.crop((0, 0, size, size)), size / 2, 1.5, 600.0, 0.0)]
+
+
+def flesh(drawn: list) -> list[str]:
+    """`CreateFleshParticles`: two dots between `fleshColor1` and `fleshColor2`, and
+    the bits."""
+    white = Image.new("RGBA", (2, 2), "white")
+    colour = {"r": 0.36, "g": 0.245, "b": 0.275, "a": 1.0}
+    dots = (tinted(white.crop((0, 0, n, n)), colour) for n in (1, 2))
+    rows = [bit(drawn, dot, dot.width / 2, 0.75, 600.0, 0.0) for dot in dots]
+    for kind in ("Medium1", "Small1", "Small2", "Small3"):
+        rows += grains(drawn, f"particlesFlesh{kind}")
+    return rows
 
 
 def of_hell() -> dict[str, list]:
@@ -1014,6 +1027,7 @@ def main() -> None:
     found["HeapSkull"] = [cut_out(go) for go in pile_skulls]
     # `CreateAlienParticles`.
     found["AlienDirt"] = grains(drawn, "particlesAlienEarthDots")
+    found["Flesh"] = flesh(drawn)
     strip = Image.new("RGBA", (8 * len(drawn), max(cut.height for cut in drawn)))
     for i, cut in enumerate(drawn):
         strip.paste(cut, (8 * i, 0))

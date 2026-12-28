@@ -520,6 +520,11 @@ EXTRA_BANKS: dict[str, list[str]] = {
         "Melter Explode10 Slime Spit",
     ],
     "WORLD_EGG_DEATH": [f"Blood_Splat_Gib{i}" for i in ("01", 16, 17)],
+    # `SoundHolder Alien Flesh Terrain`: `deathSounds`, `specialSounds` and
+    # `special2Sounds`.
+    "WORLD_FLESH_BREAK": ["Blood_Splat_Gib05", "Blood_Splat_Gib10"],
+    "WORLD_FLESH_GROW": ["slurp", "slurp_Short", "slurp_ShortHigher"],
+    "WORLD_FLESH_GROWN": [*["BoneBreak_Small01"] * 3, "Bone_Break01"],
     # `SoundHolder Alien Face Hugger`: `greeting`, `panic`, `special3Sounds`,
     # `specialAttackSounds`, `attackSounds`, `attack2Sounds` and `hitSounds`.
     "WORLD_HUGGER_ALERT": [f"Facehugger Greet{i}" for i in (3, 5, 6, 7)],
