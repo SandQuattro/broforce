@@ -1,13 +1,18 @@
 //! The bullets of the enemies.
 
+use bevy::ecs::message::MessageCursor;
 use bevy::prelude::*;
 
 use super::hits::bullet_sweep_samples;
 use super::thrown_mooks::ThrownMook;
-use super::{EnemyClock, feet_of, rect_contains};
+use super::{feet_of, rect_contains};
+use crate::flame_worm::enemy_step;
+use crate::player::bros::damage_single_cell;
 use crate::player::parachute::Parachute;
 use crate::player::rider::OnBack;
-use crate::player::{Player, PlayerIntro, SPRITE_OFFSET_Y, reset_to_spawn, ring_at_wall};
+use crate::player::{
+    Explosion, Player, PlayerFeedback, PlayerIntro, SPRITE_OFFSET_Y, reset_to_spawn, ring_at_wall,
+};
 use crate::terrain::{TerrainGrid, sweep_hit_solid_cell};
 use crate::vfx::{VfxEvent, emit_vfx};
 
@@ -26,8 +31,8 @@ pub(super) const ENEMY_BULLET_DAMAGE: i32 = 1;
 pub fn update_enemy_bullets(
     mut commands: Commands,
     time: Res<Time>,
-    grid: Res<TerrainGrid>,
-    clock: EnemyClock,
+    mut grid: ResMut<TerrainGrid>,
+    mut fb: PlayerFeedback,
     mut player_q: Query<(
         &mut Player,
         &mut Transform,
@@ -47,30 +52,20 @@ pub fn update_enemy_bullets(
     mut riders: Query<(&mut OnBack, &Transform), (Without<Player>, Without<EnemyBullet>)>,
     mut thrown: Query<(&mut ThrownMook, &Transform), (Without<Player>, Without<EnemyBullet>)>,
     mut enemy_booms: Option<MessageReader<crate::player::EnemyExplosion>>,
-    mut own_booms: Option<MessageReader<crate::player::Explosion>>,
-    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    mut own_booms: Local<MessageCursor<Explosion>>,
 ) {
-    if clock.cutscene.is_some_and(|c| c.active)
-        || clock.fail.is_some_and(|f| f.active)
-        || clock.hitstop.is_some_and(|h| h.active())
-    {
+    let Some(dt) = enemy_step(&fb, &time) else {
         return;
-    }
-    let boarded = clock.extraction.is_some_and(|e| e.is_boarded());
-    let slow = if clock.time_slow.is_some_and(|ts| ts.timer > 0.0) {
-        0.25
-    } else {
-        1.0
     };
-    let dt = time.delta_secs().clamp(0.0, 0.0334) * slow;
+    let boarded = fb.extraction.as_deref().is_some_and(|e| e.is_boarded());
     let world_size = grid.world_size();
-    let piloted_tank = clock.buffs.as_deref().and_then(|b| b.tank_bro.piloting);
+    let piloted_tank = fb.buffs.as_deref().and_then(|b| b.tank_bro.piloting);
     let mut rider = riders.single_mut().ok().map(|(back, tf)| {
         let center = feet_of(tf, SPRITE_OFFSET_Y) + Vec2::new(0.0, 9.5);
         (back, center)
     });
     if let Some(reader) = enemy_booms.as_mut() {
-        let buff_invuln = clock.buffs.as_deref().is_some_and(|b| b.is_invulnerable());
+        let buff_invuln = fb.buffs.as_deref().is_some_and(|b| b.is_invulnerable());
         for &eb in reader.read() {
             if let Some((back, center)) = &mut rider
                 && center.distance(eb.pos) <= eb.radius + 7.5
@@ -188,6 +183,7 @@ pub fn update_enemy_bullets(
             if let Some((tx, ty, at)) = sweep_hit_solid_cell(&grid, prev, next, Vec2::splat(3.0)) {
                 hit = true;
                 end = ring_at_wall(prev, at, (tx, ty));
+                damage_single_cell(&mut grid, &mut fb, tx, ty, at, ENEMY_BULLET_DAMAGE);
             }
             hit |= bullet.life <= 0.0 || out;
         }
@@ -197,7 +193,7 @@ pub fn update_enemy_bullets(
                     pos: end,
                     large: false,
                 };
-                emit_vfx(&mut vfx, pop);
+                emit_vfx(&mut fb.vfx, pop);
             }
             commands.entity(entity).try_despawn();
         }
@@ -206,8 +202,8 @@ pub fn update_enemy_bullets(
     // `Map.ExplodeUnits` (`Map.cs:3919-3926`): player's own rockets/grenades/
     // dynamite do NOT deal friendly-fire damage in Campaign, but `knockSelf: true`
     // launches the hero with the blast shockwave (enabling rocket-jumps & bomb knockback).
-    if let Some(booms) = own_booms.as_mut() {
-        for boom in booms.read() {
+    if let Some(booms) = fb.booms.as_deref() {
+        for boom in own_booms.read(booms) {
             if !boarded
                 && piloted_tank.is_none()
                 && let Ok((mut player, player_tf, intro, life, mut chute)) = player_q.single_mut()

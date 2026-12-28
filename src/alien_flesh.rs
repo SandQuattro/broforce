@@ -115,10 +115,7 @@ impl Growth {
         -self.side.way()
     }
 
-    /// `Map.CrushUnitsAgainstWallsVertical` and `CrushUnitsAgainstWallsHorizontal`: a unit
-    /// between the flesh and a wall.
     fn crushes(&self, grid: &TerrainGrid, cell: Cell, feet: Vec2, size: Vec2, head: f32) -> bool {
-        const REACH: f32 = 7.0;
         let way = self.way();
         let middle = Vec2::new(cell.0 as f32, cell.1 as f32) * TILE;
         let face = middle + way * (self.frame as f32 - TILE * 0.5);
@@ -126,25 +123,30 @@ impl Growth {
             let (dx, dy) = (way.x as i32 * n, way.y as i32 * n);
             grid.is_solid(cell.0 + dx, cell.1 + dy)
         });
-        let Some(room) = wall.map(|n| (n * GROWTH_FRAMES - self.frame) as f32) else {
-            return false;
-        };
-        if way.x == 0.0 {
-            let is_near = (feet.x - face.x).abs() - REACH < size.x * 0.8;
-            let is_there = if way.y > 0.0 {
-                (face.y - 1.0..=face.y + head + 1.0).contains(&feet.y)
-            } else {
-                (face.y - head * 0.66..=face.y).contains(&feet.y)
-            };
-            is_near && is_there && room <= head
+        let room = wall.map(|n| (n * GROWTH_FRAMES - self.frame) as f32);
+        room.is_some_and(|room| is_crushed(face, way, room, feet, (size, head)))
+    }
+}
+
+/// `Map.CrushUnitsAgainstWallsVertical` and `CrushUnitsAgainstWallsHorizontal`: a unit of
+/// this size and `headHeight` between `face`, which goes `way`, and a wall `room` before it.
+pub fn is_crushed(face: Vec2, way: Vec2, room: f32, feet: Vec2, (size, head): (Vec2, f32)) -> bool {
+    const REACH: f32 = 7.0;
+    if way.x == 0.0 {
+        let is_near = (feet.x - face.x).abs() - REACH < size.x * 0.8;
+        let is_there = if way.y > 0.0 {
+            (face.y - 1.0..=face.y + head + 1.0).contains(&feet.y)
         } else {
-            let ahead = (feet.x - face.x) * way.x;
-            feet.y + size.y > face.y - REACH
-                && feet.y < face.y + REACH
-                && ahead > 0.0
-                && ahead < room
-                && room <= (size.x * 2.0).min(17.0)
-        }
+            (face.y - head * 0.66..=face.y).contains(&feet.y)
+        };
+        is_near && is_there && room <= head
+    } else {
+        let ahead = (feet.x - face.x) * way.x;
+        feet.y + size.y > face.y - REACH
+            && feet.y < face.y + REACH
+            && ahead > 0.0
+            && ahead < room
+            && room <= (size.x * 2.0).min(17.0)
     }
 }
 

@@ -1,17 +1,22 @@
 //! Barrels, propane tanks and crates that a hero pushes (`FallingBlock.Push`).
 
+use super::alien_flesh::hero_damage;
+use super::beefy_satan::place_hero;
+use super::climbers::feet;
 use super::*;
 use crate::acid::{Acid, splash_heroes};
 use crate::assets::{L1TerrainSprites, local_assets_dir};
 use crate::doodads::{
-    BarrelWarning, MookExtra, PropaneRocket, ThrownMook, flash_lit_barrels, update_falling_blocks,
-    update_lit_barrels, update_propane_rockets, update_rolling_barrels,
+    BarrelWarning, EnemyBullet, MookExtra, PropaneRocket, ThrownMook, flash_lit_barrels,
+    update_enemy_bullets, update_falling_blocks, update_lit_barrels, update_propane_rockets,
+    update_rolling_barrels,
 };
 use crate::slime::SlimeSpill;
 use crate::terrain::{
     BarrelPushState, CellDamageResult, FallingBlock, Rolled, RollingBarrel, TerrainDirty,
     TerrainHealth, WideCrate, damage_terrain_cell,
 };
+use crate::vehicles::ride_roofs;
 
 const EARTH: u8 = 1;
 const STEEL: u8 = 13;
@@ -200,6 +205,110 @@ fn a_standing_tank_flies_up_through_the_ceiling() {
     assert!(rocket(&mut app).is_some());
 }
 
+/// A standing tank that is about to take off, below a ceiling of earth in this row.
+fn launch_pad(ceiling: usize) -> App {
+    let mut app = shelf(TANK, 30, 0, |grid| grid.cells[ceiling].fill(EARTH));
+    app.init_resource::<OneWayPlatforms>();
+    app.add_message::<EnemyExplosion>();
+    app.add_systems(Update, ride_roofs.after(update_player));
+    let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+    grid.lit_barrels.insert((COL, ROW), 0.05);
+    app
+}
+
+const ON_TANK: Vec2 = Vec2::new(COL as f32 * TILE, (ROW + 2) as f32 * TILE - 8.0);
+
+fn lives(app: &App, mook: Entity) -> bool {
+    app.world().get_entity(mook).is_ok()
+}
+
+/// `PropaneBlock` is solid ground in flight, too, and `Map.CrushUnitsAgainstWallsVertical`
+/// begins as far below the ceiling as the unit is tall.
+#[test]
+fn a_flying_tank_carries_and_crushes_those_on_it() {
+    let ceiling = ROW + 7;
+    let mut app = launch_pad(ceiling);
+    let rider = spawn_mook(&mut app, ON_TANK, 3);
+    let beside = spawn_mook(&mut app, ON_TANK - Vec2::new(1.5 * TILE, 0.0), 3);
+    wait_until(&mut app, "launch", |app| rocket(app).is_some());
+    wait_until(&mut app, "he is crushed", |app| {
+        let top = rocket(app).expect("the tank flies").y + 24.0;
+        if lives(app, rider) {
+            let feet = feet(app, rider);
+            // He is a frame late.
+            assert!((-0.1..5.0).contains(&(top - feet.y)), "{top} {feet}");
+            assert_eq!(feet.x, ON_TANK.x);
+        }
+        !lives(app, rider)
+    });
+    let top = rocket(&mut app).unwrap().y + 24.0;
+    let room = ceiling as f32 * TILE - 8.0 - (top - 2.0);
+    assert!((12.0..=19.0).contains(&room), "{room}");
+    assert!(lives(&app, beside));
+    wait_until(&mut app, "the hole", |app| {
+        grid(app).raw(COL as i32, ceiling as i32) == 0
+    });
+    assert!(lives(&app, beside));
+}
+
+#[test]
+fn a_flying_tank_carries_the_hero_and_crushes_him() {
+    let mut app = launch_pad(ROW + 8);
+    place_hero(&mut app, ON_TANK);
+    wait_until(&mut app, "launch", |app| rocket(app).is_some());
+    let start = rocket(&mut app).unwrap().y;
+    wait_until(&mut app, "he is crushed", |app| {
+        let (feet, grounded, _) = player_state(app);
+        let top = rocket(app).expect("the tank flies").y + 24.0;
+        assert!((-0.1..5.0).contains(&(top - feet.y)), "{top} {feet}");
+        // He falls for a frame when the tank takes off.
+        assert!(grounded || top < ON_TANK.y + 3.0, "{top}");
+        hero_damage(app) == 20
+    });
+    assert!(rocket(&mut app).unwrap().y - start > 2.0 * TILE);
+}
+
+#[test]
+fn a_lying_tank_carries_those_on_both_halves() {
+    let mut app = lying_tank(|_| {});
+    app.init_resource::<OneWayPlatforms>();
+    app.add_systems(Update, ride_roofs.after(update_player));
+    let start = Vec2::new((COL + 1) as f32, ROW as f32) * TILE;
+    let places = [-14.0, -12.0, -4.0, 20.0, 28.0].map(|x| start + Vec2::new(x, 8.0));
+    let riders = places.map(|at| spawn_mook(&mut app, at, 3));
+    wait_until(&mut app, "launch", |app| rocket(app).is_some());
+    for _ in 0..30 {
+        step_app(&mut app, PlayerInput::default());
+    }
+    let way = rocket(&mut app).unwrap().x - start.x;
+    let ways = [0, 1, 2, 3, 4].map(|i| feet(&app, riders[i]) - places[i]);
+    assert!(ways.iter().all(|way| way.y == 0.0), "{ways:?}");
+    let goes: Vec<_> = ways.iter().map(|at| (way - at.x).abs() < 5.0).collect();
+    assert_eq!(goes, [false, true, true, true, true], "{way} {ways:?}");
+}
+
+/// `Map.CrushUnitsAgainstWallsHorizontal`: there is a wall up to twice his `width` before
+/// the tank. The others let it pass.
+#[test]
+fn a_flying_tank_crushes_only_those_before_a_wall() {
+    let wall = COL + 7;
+    let mut app = lying_tank(|grid| grid.cells[ROW][wall] = EARTH);
+    app.add_message::<EnemyExplosion>();
+    let floor = ROW as f32 * TILE - 8.0;
+    let mut stand = |x: f32, y: f32| spawn_mook(&mut app, Vec2::new(x, y), 3);
+    let face = wall as f32 * TILE - 8.0;
+    let in_the_way = stand(face - 20.0, floor);
+    let at_the_wall = stand(face - 5.0, floor);
+    let over_the_tank = stand(face - 5.0, floor + 16.0);
+    wait_until(&mut app, "he is crushed", |app| !lives(app, at_the_wall));
+    let room = face - rocket(&mut app).unwrap().x - 22.0;
+    assert!((5.0..=16.0).contains(&room), "{room}");
+    wait_until(&mut app, "the hole", |app| {
+        grid(app).raw(wall as i32, ROW as i32) == 0
+    });
+    assert!(lives(&app, in_the_way) && lives(&app, over_the_tank));
+}
+
 #[test]
 fn a_barrel_keeps_its_turn_after_every_roll() {
     let mut app = shelf(BARREL, 30, 0, |_| {});
@@ -229,26 +338,32 @@ fn a_crate_rolls_and_breaks_below_the_edge() {
 
 #[test]
 fn a_crate_shot_while_it_rolls_does_not_explode() {
-    let mut app = shelf(CRATE, 30, 0, |_| {});
-    push_until(&mut app, "the crate rolls", |app| {
-        count::<RollingBarrel>(app) == 1
-    });
-    let at = Vec2::new(COL as f32, ROW as f32) * TILE;
-    app.world_mut().spawn((
-        Bullet {
-            vel: Vec2::ZERO,
-            life: 1.0,
-            anim_time: 0.0,
-            def: crate::assets::bro_defs::BROS[0].projectile,
-            pierce_left: 1,
-            hit_cooldown: 0.0,
-        },
-        Transform::from_xyz(at.x, at.y, 0.0),
-    ));
-    step_app(&mut app, PlayerInput::default());
-    step_app(&mut app, PlayerInput::default());
-    assert_eq!(count::<RollingBarrel>(&mut app), 0);
-    assert_eq!(explosions(&app), 0);
+    for by_enemy in [false, true] {
+        let mut app = shelf(CRATE, 30, 0, |_| {});
+        push_until(&mut app, "the crate rolls", |app| {
+            count::<RollingBarrel>(app) == 1
+        });
+        let at = Vec2::new(COL as f32, ROW as f32) * TILE;
+        let place = Transform::from_xyz(at.x, at.y, 0.0);
+        if by_enemy {
+            let (vel, life) = (Vec2::ZERO, 1.0);
+            app.world_mut().spawn((EnemyBullet { vel, life }, place));
+        } else {
+            let shot = Bullet {
+                vel: Vec2::ZERO,
+                life: 1.0,
+                anim_time: 0.0,
+                def: crate::assets::bro_defs::BROS[0].projectile,
+                pierce_left: 1,
+                hit_cooldown: 0.0,
+            };
+            app.world_mut().spawn((shot, place));
+        }
+        step_app(&mut app, PlayerInput::default());
+        step_app(&mut app, PlayerInput::default());
+        assert_eq!(count::<RollingBarrel>(&mut app), 0, "{by_enemy}");
+        assert_eq!(explosions(&app), 0);
+    }
 }
 
 /// `BoulderBlock.Push`.
@@ -402,6 +517,57 @@ fn a_blow_of_any_bro_lights_the_barrel() {
         }
     }
     assert!(lit.len() > 20, "{lit:?}");
+}
+
+/// Steps until a shot of an enemy that flies to the right from `from` has ended.
+fn enemy_shot(app: &mut App, from: Vec2) {
+    let (vel, life) = (Vec2::new(250.0, 0.0), 0.5);
+    let place = Transform::from_translation(from.extend(0.0));
+    let shot = (EnemyBullet { vel, life }, Sprite::default(), place);
+    let shot = app.world_mut().spawn(shot).id();
+    wait_until(app, "the end of the shot", |app| {
+        app.world().get_entity(shot).is_err()
+    });
+}
+
+/// `Projectile.Bounce`: it does not matter who fires.
+#[test]
+fn a_shot_of_an_enemy_lights_the_barrel() {
+    for (variant, raw) in [(0, BARREL), (1, BARREL), (2, TANK)] {
+        let mut app = yard(0, &[(12, variant)]);
+        app.world_mut().resource_mut::<TerrainGrid>().cells[1][12] = raw;
+        app.add_systems(Update, update_enemy_bullets.after(update_lit_barrels));
+        enemy_shot(&mut app, Vec2::new(9.0, 1.0) * TILE);
+        let lit: Vec<_> = grid(&app).lit_barrels.keys().copied().collect();
+        assert_eq!(lit, [(12, 1)], "{variant}");
+    }
+}
+
+/// `Bullet Mook` does 1 damage to any block.
+#[test]
+fn the_shots_of_the_enemies_wear_the_ground() {
+    let mut app = yard(0, &[]);
+    app.add_systems(Update, update_enemy_bullets);
+    app.world_mut()
+        .resource_scope(|_, mut grid: Mut<TerrainGrid>| {
+            (grid.cells[1][12], grid.cells[2][12]) = (EARTH, STEEL);
+        });
+    let health = TerrainHealth::from_grid(grid(&app));
+    let whole = health.hp[1][12];
+    assert!(whole > 1);
+    app.insert_resource(health);
+    let from = |row: f32| Vec2::new(9.0, row) * TILE;
+    for shots in 1..whole {
+        enemy_shot(&mut app, from(1.0));
+        let left = app.world().resource::<TerrainHealth>().hp[1][12];
+        assert_eq!(left, whole - shots);
+    }
+    assert!(!app.world().resource::<TerrainDirty>().0);
+    enemy_shot(&mut app, from(1.0));
+    assert_eq!(grid(&app).raw(12, 1), 0);
+    assert!(app.world().resource::<TerrainDirty>().0);
+    enemy_shot(&mut app, from(2.0));
+    assert_eq!(grid(&app).raw(12, 2), STEEL);
 }
 
 /// `MapController.DamageGround` damages a barrel as anything else does.
