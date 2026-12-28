@@ -34,7 +34,7 @@ pub fn scare_pigs(
     const HEARS: Vec2 = Vec2::new(50.0, 200.0);
     const PANICS: f32 = 0.9;
 
-    let noises = noises.listen(fb.booms.as_deref());
+    let noises = noises.listen(&fb);
     for (mut ex, tf) in &mut mooks {
         if ex.kind != MookKind::Pig {
             continue;

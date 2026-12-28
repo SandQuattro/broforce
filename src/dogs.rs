@@ -9,18 +9,22 @@ use crate::doodads::{
     DoodadSprites, EnemyClock, Mook, MookCorpse, MookExtra, MookKind, Z_ENEMY, feet_of, frame_rect,
     settle, spawn_mook_entity, unit_in_reach, wall_ahead,
 };
+use crate::doors::HALF_WIDTH;
 use crate::hanging::{Strung, cell_of, chance, is_frozen};
 use crate::parallax::TILE;
-use crate::player::{SPRITE_OFFSET_Y, raycast_solid_terrain};
+use crate::player::bros::macbrover::SachelPackSticky;
+use crate::player::{Grenade, SPRITE_OFFSET_Y, raycast_solid_terrain};
 use crate::terrain::{TerrainGrid, move_and_collide};
 use crate::undead::Undead;
 use crate::vfx::{VfxEvent, emit_vfx};
 
+/// `Map.RegisterFetchObject`: how far a grenade calls the dogs.
+const CALLS: Vec2 = Vec2::new(112.0, 48.0);
 /// `Map.CheckForCorpse`.
 const NOSE: Vec2 = Vec2::new(128.0, 15.0);
 /// The jump force of 160 is enough for the original, whose units step up onto
 /// an edge that they almost reach.
-const HOP: f32 = 200.0;
+pub(crate) const HOP: f32 = 200.0;
 const LABOUR_TIME: f32 = 0.077;
 const BITE_REACH: Vec2 = Vec2::splat(8.0);
 /// `Map.GetUnitCountInRange` before a birth.
@@ -154,23 +158,33 @@ impl HellDogEgg {
     }
 }
 
+/// `DogAI.FetchObject`: he runs to and fro where a grenade lies.
+#[derive(Component)]
+pub struct Fetch {
+    what: Entity,
+    /// The end of his way. None: he thinks where to go.
+    to: Option<f32>,
+}
+
 fn is_upset(mook: &Mook, ex: &MookExtra) -> bool {
     mook.stun > 0.0 || ex.panic > 0.0 || ex.burning > 0.0 || ex.dance > 0.0
 }
 
-/// `DogAI.CheckForCorpse` and `DoAttractedThink`: shows
-/// [`crate::doodads::update_mooks`] the way to the nearest corpse, and starts
-/// the meal there.
-#[allow(clippy::type_complexity)]
+/// `DogAI.CheckForCorpse`, `FetchObject`, and `DoAttractedThink`: shows
+/// [`crate::doodads::update_mooks`] the way to a grenade or to the nearest corpse,
+/// and starts the meal there.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn lead_dogs(
     mut commands: Commands,
+    time: Res<Time>,
     grid: Res<TerrainGrid>,
     clock: EnemyClock,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut dogs: Query<
         (
             Entity,
-            &mut CorpseEater,
+            Option<&mut CorpseEater>,
+            Option<&mut Fetch>,
             &mut Mook,
             &mut MookExtra,
             &Transform,
@@ -178,16 +192,52 @@ pub fn lead_dogs(
         (Without<Feast>, Without<Growing>),
     >,
     corpses: Query<(Entity, &MookCorpse, &Transform), Without<Strung>>,
+    launched: Query<(Entity, &Transform), Or<(Added<Grenade>, Added<SachelPackSticky>)>>,
+    grenades: Query<&Transform, Or<(With<Grenade>, With<SachelPackSticky>)>>,
 ) {
     if is_frozen(&clock) {
         return;
     }
-    for (entity, mut dog, mut mook, mut ex, tf) in &mut dogs {
+    for (entity, dog, fetch, mut mook, mut ex, tf) in &mut dogs {
+        if !ex.kind.is_dog() {
+            continue;
+        }
         ex.lure = None;
+        let feet = feet_of(tf, ex.kind.frame_dims().2);
+        let body = feet + Vec2::Y * (ex.kind.unit_size().y * 0.5 + 3.0);
+        // `Map.RegisterFetchObject`.
+        let calls = |at: &Vec3| (body - at.truncate()).abs().cmplt(CALLS).all();
+        if let Some((what, _)) = launched.iter().find(|(_, tf)| calls(&tf.translation)) {
+            commands.entity(entity).insert(Fetch { what, to: None });
+        }
         if is_upset(&mook, &ex) {
             continue;
         }
-        let feet = feet_of(tf, SPRITE_OFFSET_Y);
+        if let Some(mut fetch) = fetch {
+            let Ok(grenade) = grenades.get(fetch.what) else {
+                commands.entity(entity).remove::<Fetch>();
+                continue;
+            };
+            let half_width = ex.kind.half_width().unwrap_or(HALF_WIDTH);
+            let to = fetch.to.filter(|to| (to - feet.x).abs() >= half_width);
+            let to = to.unwrap_or_else(|| {
+                let col = cell_of(feet.x);
+                let side = if cell_of(grenade.translation.x) < col {
+                    -1
+                } else {
+                    1
+                };
+                let is_far = chance(feet.x + time.elapsed_secs()) >= 0.5;
+                (col + side * (1 + i32::from(is_far))) as f32 * TILE
+            });
+            ex.lure = Some(Vec2::new(to, feet.y));
+            let is_blocked = hop(&grid, &mut mook, (ex.kind, feet), to, &mut sfx);
+            fetch.to = (!is_blocked).then_some(to);
+            continue;
+        }
+        let Some(mut dog) = dog else {
+            continue;
+        };
         let smelt = |at: Vec2, kind: MookKind| {
             let above = at.y + kind.unit_size().y * 0.5 + 3.0 - feet.y;
             let eye = feet + Vec2::new(0.0, 6.0);
@@ -197,7 +247,11 @@ pub fn lead_dogs(
                 && (way.abs().cmplt(Vec2::splat(8.0)).all()
                     || raycast_solid_terrain(&grid, eye, way, way.length() - 6.0).is_none())
         };
-        if dog.prey.is_none_or(|prey| !corpses.contains(prey)) {
+        let has_none = dog.prey.is_none_or(|prey| !corpses.contains(prey));
+        if has_none && ex.mind.is_busy() {
+            continue;
+        }
+        if has_none {
             dog.prey = corpses
                 .iter()
                 .map(|(entity, corpse, tf)| (entity, corpse.kind, corpse.feet(tf)))
@@ -226,14 +280,27 @@ pub fn lead_dogs(
             });
             continue;
         }
-        // `PolymorphicAI.IsBlockedForward`.
-        let side = (place.x - feet.x).signum();
-        if wall_ahead(&grid, feet + Vec2::new(0.0, 6.0), side, 10.0).is_some() {
-            mook.vel.y = HOP;
-            mook.grounded = false;
-            emit_sfx(&mut sfx, ex.kind.leap_cry());
-        }
+        hop(&grid, &mut mook, (ex.kind, feet), place.x, &mut sfx);
     }
+}
+
+/// Over what stands in his way to `x` (`PolymorphicAI.IsBlockedForward`). False:
+/// nothing does.
+fn hop(
+    grid: &TerrainGrid,
+    mook: &mut Mook,
+    (kind, feet): (MookKind, Vec2),
+    x: f32,
+    sfx: &mut Option<ResMut<Messages<Sfx>>>,
+) -> bool {
+    let (eyes, side) = (feet + Vec2::new(0.0, 6.0), (x - feet.x).signum());
+    let is_blocked = mook.grounded && wall_ahead(grid, eyes, side, 10.0).is_some();
+    if is_blocked {
+        mook.vel.y = HOP;
+        mook.grounded = false;
+        emit_sfx(sfx, kind.leap_cry());
+    }
+    is_blocked
 }
 
 /// `HellDog.AnimateSpecial`.

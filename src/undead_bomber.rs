@@ -1,26 +1,20 @@
-//! The undead bombers of Hell (`MookSuicideUndead`, `UndeadSuicideAI`), who
-//! leap at the hero, and the bodies that explode: theirs and the melters'.
+//! The fuses of the bombers (`MookSuicide`, `MookSuicideUndead`), the leap of an
+//! undead one, and the bodies that explode: his and the melters'.
 
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
-use crate::doodads::{
-    EnemyClock, HeroPlace, Mook, MookCorpse, MookExtra, MookKind, ThrownMook, feet_of,
-};
+use crate::doodads::{EnemyClock, Mook, MookCorpse, MookExtra, MookKind, ThrownMook, feet_of};
 use crate::gore;
-use crate::hanging::{cell_of, is_frozen};
+use crate::hanging::is_frozen;
 use crate::melter;
-use crate::parallax::TILE;
 use crate::player::{AcidExplosion, EnemyExplosion, Explosion, SPRITE_OFFSET_Y};
 use crate::spikes::Impaled;
-use crate::terrain::TerrainGrid;
 use crate::vfx::{CameraShake, VfxEvent, emit_vfx};
 
-/// `suicideTimer`.
-pub const CHARGE_TIME: f32 = 8.0;
-/// `suicideDelay`: no leap in the first moments of the charge.
-const LEAP_DELAY: f32 = 0.5;
-const LEAP_REACH: Vec2 = Vec2::new(54.0, 24.0);
+/// `panicCounter`: how often a spark flies off a fuse, and from where.
+const SPARKS_EACH: f32 = 0.0455;
+const FUSE_AT: Vec2 = Vec2::new(4.0, 10.0);
 /// `PressSpecial`: 1.2 of the speed of 140 and 0.9 of the jump force of 200.
 const LEAP: Vec2 = Vec2::new(168.0, 180.0);
 /// `deathCounter`.
@@ -82,43 +76,53 @@ pub fn blow_up(commands: &mut Commands, kind: MookKind, feet: Vec2, is_gibbed: b
     commands.spawn((fuse, Transform::from_translation(at.extend(0.0))));
 }
 
-/// `UndeadSuicideAI.GetInput` and `DoAlertedThink`: he leaps at a hero who is
-/// near, and before a gap in the floor.
-#[allow(clippy::type_complexity)]
-pub fn leap_undead_bombers(
-    mut commands: Commands,
-    grid: Res<TerrainGrid>,
+/// `MookSuicideUndead.PressSpecial`.
+pub fn leap(
+    commands: &mut Commands,
+    entity: Entity,
+    mook: &mut Mook,
+    sfx: &mut Option<ResMut<Messages<Sfx>>>,
+) {
+    mook.vel = LEAP * Vec2::new(mook.facing, 1.0);
+    mook.grounded = false;
+    commands.entity(entity).insert(ThrownMook::rolling());
+    emit_sfx(sfx, Sfx::BomberLeap);
+}
+
+/// `RunWarning`: one flash of 0.0667 s in every 0.175 s, and then in every 0.133 s.
+fn flashes(left: f32) -> bool {
+    let period = if left < 0.175 { 0.133 } else { 0.175 };
+    left < 0.5 && left % period < 0.0667
+}
+
+/// `MookSuicide.Update` of a living bomber: the sparks off his fuse (`hasCharged`),
+/// and the flashes of a burning one.
+pub fn spark_fuses(
+    time: Res<Time>,
     clock: EnemyClock,
-    mut sfx: Option<ResMut<Messages<Sfx>>>,
-    hero: HeroPlace,
-    mut bombers: Query<(Entity, &mut Mook, &MookExtra, &Transform), Without<ThrownMook>>,
+    mut vfx: Option<ResMut<Messages<VfxEvent>>>,
+    mut bombers: Query<(&Mook, &mut MookExtra, &Transform, &mut Sprite)>,
 ) {
     if is_frozen(&clock) {
         return;
     }
-    let hero = hero.feet();
-    for (entity, mut mook, ex, tf) in &mut bombers {
-        let charges = ex.kind == MookKind::UndeadBomber
-            && ex.suicide_armed
-            && ex.suicide_timer < CHARGE_TIME - LEAP_DELAY;
-        let upset = mook.stun > 0.0 || ex.panic > 0.0 || ex.burning > 0.0 || ex.dance > 0.0;
-        if !charges || upset || !mook.alive || !mook.grounded {
+    let dt = clock.step(&time);
+    for (mook, mut ex, tf, mut sprite) in &mut bombers {
+        if !ex.kind.is_bomber() || !mook.alive {
             continue;
         }
-        let feet = feet_of(tf, SPRITE_OFFSET_Y);
-        let near = hero.is_some_and(|hero| {
-            let way = hero - feet;
-            way.x * mook.facing > 0.0 && way.abs().cmple(LEAP_REACH).all()
-        });
-        let (col, row) = (cell_of(feet.x), cell_of(feet.y));
-        let centre = col as f32 * TILE;
-        let at_gap = (feet.x - centre) * mook.facing >= 0.0
-            && !grid.is_solid(col + mook.facing as i32, row - 1);
-        if near || at_gap {
-            mook.vel = LEAP * Vec2::new(mook.facing, 1.0);
-            mook.grounded = false;
-            commands.entity(entity).insert(ThrownMook::rolling());
-            emit_sfx(&mut sfx, Sfx::BomberLeap);
+        if ex.mind.has_screamed() {
+            ex.spark_in -= dt;
+            if ex.spark_in <= 0.0 {
+                ex.spark_in += SPARKS_EACH;
+                let pos = feet_of(tf, SPRITE_OFFSET_Y) + FUSE_AT * Vec2::new(mook.facing, 1.0);
+                emit_vfx(&mut vfx, VfxEvent::BarrelSparks { pos });
+            }
+        }
+        // `burnTime` goes twice as fast as the time of the flashes.
+        let is_near_end = ex.burning > 0.0 && ex.burning < 0.35;
+        if is_near_end && ex.headless.is_none() && flashes(ex.burning * 0.5) {
+            sprite.color = FLASH;
         }
     }
 }
@@ -158,10 +162,8 @@ pub fn burn_fuses(
         }
         if fuse.left > 0.0 && !fuse.is_gibbed {
             if let Some(mut sprite) = sprite {
-                // One flash of 0.0667 s in every 0.175 s, and then in every 0.133 s.
-                let period = if fuse.left < 0.175 { 0.133 } else { 0.175 };
-                let flashes = fuse.left < 0.5 && fuse.left % period < 0.0667;
-                sprite.color = if flashes { FLASH } else { Color::WHITE };
+                let is_bright = flashes(fuse.left);
+                sprite.color = if is_bright { FLASH } else { Color::WHITE };
             }
             continue;
         }

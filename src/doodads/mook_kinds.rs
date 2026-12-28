@@ -98,18 +98,6 @@ impl MookKind {
         self.is_alien() && self != Self::AlienMosquito
     }
 
-    pub fn is_melee_charger(self) -> bool {
-        matches!(
-            self,
-            Self::Dog
-                | Self::MegaDog
-                | Self::HellDog
-                | Self::AlienFaceHugger
-                | Self::AlienXenomorph
-                | Self::AlienBrute
-        )
-    }
-
     /// `MookDog` and `HellDog`.
     pub fn is_dog(self) -> bool {
         matches!(self, Self::Dog | Self::MegaDog | Self::HellDog)
@@ -225,6 +213,8 @@ impl MookKind {
             Self::AlienXenomorph => (0.045, 12, 1, 4),
             Self::AlienFaceHugger | Self::AlienMelter if hurries => (0.025, 8, 3, 4),
             Self::AlienFaceHugger | Self::AlienMelter => (0.033, 8, 1, 4),
+            Self::Dog | Self::MegaDog | Self::HellDog if hurries => (0.025, 8, 3, 4),
+            Self::Dog | Self::MegaDog | Self::HellDog => (0.033, 8, 1, 4),
             Self::RiotShield => (0.045, 4, 0, 2),
             Self::HellBoomer | Self::SoulCatcher => (0.1, 8, 1, 4),
             _ => (0.025, 8, 1, 4),
@@ -336,10 +326,22 @@ impl MookKind {
             (Self::Undead | Self::UndeadBomber, Sfx::MookAlert) => Sfx::UndeadAlert,
             (Self::Undead | Self::UndeadBomber, Sfx::MookPanic) => Sfx::UndeadPanic,
             (Self::Undead | Self::UndeadBomber, Sfx::MookDeath) => Sfx::UndeadDeath,
+            (Self::Undead | Self::UndeadBomber, Sfx::MookConfused) => Sfx::UndeadConfused,
+            (Self::Undead | Self::UndeadBomber, Sfx::MookMocks) => Sfx::UndeadMocks,
+            (Self::Suicide | Self::RiotShield, Sfx::MookMocks) => Sfx::SuicideMocks,
+            (Self::BigGuy, Sfx::MookConfused) => Sfx::BigGuyConfused,
+            (Self::BigGuy, Sfx::MookMocks) => Sfx::BigGuyMocks,
+            (Self::Grenadier, Sfx::MookConfused) => Sfx::GrenadierConfused,
+            (Self::Grenadier, Sfx::MookMocks) => Sfx::GrenadierMocks,
+            (Self::Skinless, Sfx::MookAlert) => Sfx::SkinlessAlert,
+            (Self::Skinless, Sfx::MookConfused) => Sfx::SkinlessConfused,
+            (Self::Warlock, Sfx::MookConfused) => Sfx::WarlockConfused,
             (Self::Warlock, Sfx::MookPanic) => Sfx::WarlockPanic,
             (Self::Warlock, Sfx::MookDeath) => Sfx::WarlockDeath,
             (Self::HellBoomer | Self::SoulCatcher, Sfx::MookPanic) => Sfx::BoomerPanic,
             (Self::HellBoomer | Self::SoulCatcher, Sfx::MookDeath) => Sfx::BoomerDeath,
+            (Self::HellBoomer | Self::SoulCatcher, Sfx::MookConfused) => Sfx::BoomerConfused,
+            (Self::HellBigGuy, Sfx::MookConfused) => Sfx::HellBruteConfused,
             (Self::HellBigGuy, Sfx::MookAlert) => Sfx::HellBruteAlert,
             (Self::HellBigGuy, Sfx::MookPanic) => Sfx::HellBrutePanic,
             (Self::HellBigGuy, Sfx::MookDeath) => Sfx::HellBruteDeath,
@@ -347,9 +349,14 @@ impl MookKind {
             (Self::LostSoul, Sfx::MookPanic) => Sfx::LostSoulPanic,
             (Self::LostSoul, Sfx::MookDeath) => Sfx::LostSoulDeath,
             (Self::Dog | Self::MegaDog, Sfx::MookAlert) => Sfx::DogAlert,
+            (Self::Dog | Self::MegaDog, Sfx::MookConfused) => Sfx::DogConfused,
+            (Self::Dog | Self::MegaDog, Sfx::Melee) => Sfx::DogBite,
             (Self::Dog | Self::MegaDog, Sfx::MookPanic) => Sfx::DogPanic,
             (Self::Dog | Self::MegaDog, Sfx::MookDeath) => Sfx::DogDeath,
             (Self::HellDog, Sfx::MookAlert) => Sfx::HellDogAlert,
+            (Self::HellDog, Sfx::MookConfused) => Sfx::HellDogConfused,
+            (Self::HellDog, Sfx::MookMocks) => Sfx::HellDogMocks,
+            (Self::HellDog, Sfx::Melee) => Sfx::HellDogBite,
             (Self::HellDog, Sfx::MookPanic) => Sfx::HellDogPanic,
             (Self::HellDog, Sfx::MookDeath) => Sfx::HellDogDeath,
             (Self::AlienFaceHugger, Sfx::MookAlert) => Sfx::HuggerAlert,
@@ -373,6 +380,11 @@ impl MookKind {
             (Self::Pig, Sfx::MookDeath) => Sfx::PigDeath,
             _ => sfx,
         }
+    }
+
+    /// `jumpForce` of a dog.
+    pub(super) fn pounce(self) -> f32 {
+        if self == Self::MegaDog { 184.0 } else { 160.0 }
     }
 
     /// `PlayJumpSound` of those who leap at the hero.
@@ -413,7 +425,7 @@ impl MookKind {
 
     /// `halfWidth` of those who keep a greater distance from walls than
     /// [`MOOK_HALF`].
-    pub(super) fn half_width(self) -> Option<f32> {
+    pub(crate) fn half_width(self) -> Option<f32> {
         match self {
             Self::AlienBrute => Some(BRUTE_HALF_WIDTH),
             Self::MegaDog => Some(10.0),

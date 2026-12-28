@@ -27,6 +27,7 @@ use crate::doodads::{DoodadSprites, spawn_doodads};
 use crate::idle::Idle;
 use crate::level::{LevelData, parse_level};
 use crate::player::{Action, Player, SPRITE_OFFSET_Y};
+use crate::scenes::{Acting, Order};
 use crate::terrain::TerrainGrid;
 use crate::vfx::VfxEvent;
 
@@ -196,7 +197,10 @@ fn walk_on(app: &mut App, enemy: Entity) {
     let world = app.world_mut();
     world.get_mut::<Idle>(enemy).unwrap().walk_to(900.0);
     let mut ex = world.get_mut::<MookExtra>(enemy).unwrap();
-    if Nature::of(ex.kind, false).is_some() {
+    if ex.kind.is_dog() {
+        let way = Acting::new(vec![Order::Move((56, 1))]);
+        world.entity_mut(enemy).insert(way);
+    } else if Nature::of(ex.kind, false).is_some() {
         ex.mind.attract(Vec2::new(900.0, 8.0), 0.0);
         // He asks before he walks.
         for _ in 0..60 {

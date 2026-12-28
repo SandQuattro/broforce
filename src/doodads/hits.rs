@@ -26,6 +26,9 @@ use crate::undead::{Undead, is_silent};
 use crate::vfx::{VfxEvent, emit_vfx};
 use crate::villagers::Credit;
 
+/// `damagedDisableAttackTime` of `MookDog.Damage`.
+const NUMB_TIME: f32 = 0.3;
+
 /// Samples along `start..=end` (clipped by solid terrain when `affect_scenery`)
 /// so fast bullets never tunnel through enemies and never hit through walls.
 pub(super) fn bullet_sweep_samples(
@@ -568,6 +571,9 @@ pub fn resolve_doodad_hits(
                                 mook.vel.x = (mook.vel.x + hit_dir * 8.0).clamp(-200.0, 200.0);
                             }
                             if let Some(ex) = extra.as_deref_mut() {
+                                if is_blade && !is_fire {
+                                    ex.numb_jaws = NUMB_TIME;
+                                }
                                 if is_fire {
                                     let unit = (&mut *mook, ex, mpos);
                                     set_alight(unit, true, fire_side, &mut sfx, &mut vfx);

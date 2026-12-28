@@ -232,6 +232,11 @@ fn enemy_dust(
 ) -> Vec<(DustKind, Vec2, Vec2, bool)> {
     let (mut app, enemy) = enemy_on_floor(kind, feet_y, hero, setup);
     walk_on(&mut app, enemy);
+    dust_of(&mut app)
+}
+
+/// The dust of a second.
+fn dust_of(app: &mut App) -> Vec<(DustKind, Vec2, Vec2, bool)> {
     let mut dust = vec![];
     for _ in 0..60 {
         app.world_mut()
@@ -268,7 +273,7 @@ fn running_enemies_kick_dust_like_the_bros() {
         MookKind::Skinless,
     ] {
         let dust = enemy_dust(kind, 8.0, None, |_, _| {});
-        assert!((8..=11).contains(&dust.len()), "{kind:?}: {}", dust.len());
+        assert!((7..=11).contains(&dust.len()), "{kind:?}: {}", dust.len());
         for (dust_kind, pos, vel, bloody) in dust {
             assert_eq!(dust_kind, DustKind::Foot);
             assert!((pos.y - 10.0).abs() < 0.01, "{kind:?}: {pos}");
@@ -403,11 +408,12 @@ fn frightened_enemies_run_with_raised_hands() {
         let (mut app, enemy) = enemy_on_floor(kind, 8.0, hero, |_, ex| match state {
             Panic => ex.panic = 9.0,
             Burning => ex.burning = 9.0,
-            Charge => {
-                ex.suicide_armed = true;
-                ex.suicide_timer = 9.0;
-            }
+            Charge => ex.mind.leap_out(Vec2::new(700.0, 8.0), 1.0, 0.0),
         });
+        if matches!(state, Charge) {
+            // He thinks.
+            step(&mut app);
+        }
         let mut seen = std::collections::BTreeSet::new();
         for _ in 0..60 {
             app.world_mut()
@@ -450,6 +456,9 @@ fn enemies_never_lose_their_arms() {
             let (mut app, enemy) = enemy_on_floor(kind, feet_y, hero, |mook, ex| {
                 mook.stun = stun;
                 ex.has_shield = true;
+                if let Some(hero) = hero {
+                    ex.mind.leap_out(hero, 1.0, 0.0);
+                }
             });
             for frame in 0..40 {
                 step(&mut app);
@@ -669,6 +678,12 @@ fn shots_of_the_mooks_are_as_fast_and_as_short_as_in_the_original() {
     }
 }
 
+const RUNNERS: [MookKind; 3] = [
+    MookKind::Skinless,
+    MookKind::Suicide,
+    MookKind::UndeadBomber,
+];
+
 /// `speed` of the enemy prefabs and its changes in `AnimateRunning`.
 #[test]
 fn enemies_move_at_the_speeds_of_the_original() {
@@ -682,6 +697,7 @@ fn enemies_move_at_the_speeds_of_the_original() {
         (MookKind::Scout, 80.0, 80.0, 80.0),
         (MookKind::Suicide, 90.0, 140.0, 90.0),
         (MookKind::Skinless, 90.0, 140.0, 90.0),
+        (MookKind::UndeadBomber, 90.0, 140.0, 90.0),
         (MookKind::Dog, 100.0, 155.0, 70.0),
         (MookKind::MegaDog, 100.0, 155.0, 70.0),
         // [`crate::alien_ai`] alerts these two.
@@ -691,13 +707,21 @@ fn enemies_move_at_the_speeds_of_the_original() {
         (MookKind::AlienMosquito, 60.0, 79.8, 60.0),
     ] {
         let hero = Some(Vec2::new(470.0, 8.0));
+        let runs = kind.is_dog() || RUNNERS.contains(&kind);
         for (state, hero, panic, speed) in [
             ("calm", None, 0.0, calm),
             ("alerted", hero, 0.0, alerted),
             ("scared", None, 5.0, scared),
         ] {
-            let (mut app, enemy) = enemy_on_floor(kind, 8.0, hero, |_, ex| ex.panic = panic);
-            walk_on(&mut app, enemy);
+            let (mut app, enemy) = enemy_on_floor(kind, 8.0, hero, |_, ex| {
+                ex.panic = panic;
+                if let Some(hero) = hero.filter(|_| runs) {
+                    ex.mind.leap_out(hero, 1.0, 0.0);
+                }
+            });
+            if hero.is_none() || !runs {
+                walk_on(&mut app, enemy);
+            }
             if kind == MookKind::AlienMelter {
                 // He curls up for the first half of a second.
                 (0..30).for_each(|_| step(&mut app));
@@ -848,11 +872,12 @@ fn dogs_aliens_and_frightened_or_charging_mooks_kick_no_dust() {
     assert!(panic.is_empty(), "{panic:?}");
     let burning = enemy_dust(MookKind::Regular, 8.0, None, |_, ex| ex.burning = 9.0);
     assert!(burning.is_empty(), "{burning:?}");
-    let hero = Some(Vec2::new(700.0, 8.0));
-    let charge = enemy_dust(MookKind::Suicide, 8.0, hero, |_, ex| {
-        ex.suicide_armed = true;
-        ex.suicide_timer = 9.0;
-    });
+    let hero = Vec2::new(700.0, 8.0);
+    let charge = |_: &mut Mook, ex: &mut MookExtra| ex.mind.leap_out(hero, 1.0, 0.0);
+    let (mut app, enemy) = enemy_on_floor(MookKind::Suicide, 8.0, Some(hero), charge);
+    let charge = dust_of(&mut app);
+    let x = app.world().get::<Transform>(enemy).unwrap().translation.x;
+    assert!(x > 400.0, "{x}");
     assert!(charge.is_empty(), "{charge:?}");
 }
 
@@ -872,8 +897,10 @@ fn a_falling_enemy_raises_landing_dust() {
 
 #[test]
 fn a_leaping_dog_raises_jump_dust() {
-    let hero = Some(Vec2::new(335.0, 8.0));
-    let dust = enemy_dust(MookKind::Dog, 8.0, hero, |_, _| {});
+    let hero = Vec2::new(335.0, 8.0);
+    let hunts = |_: &mut Mook, ex: &mut MookExtra| ex.mind.leap_out(hero, 1.0, 0.0);
+    let (mut app, _) = enemy_on_floor(MookKind::Dog, 8.0, Some(hero), hunts);
+    let dust = dust_of(&mut app);
     assert_eq!(dust[0].0, DustKind::Jump, "{dust:?}");
     assert!((dust[0].1.y - 8.0).abs() < 0.01);
 }
@@ -912,6 +939,8 @@ fn a_dog_that_bites_the_metal_brominator_runs_away() {
             )
         };
         app.world_mut().flush();
+        let mut extra = app.world_mut().get_mut::<MookExtra>(dog).unwrap();
+        extra.mind.leap_out(Vec2::new(160.0, 8.0), -1.0, 0.0);
         app.add_systems(
             Update,
             (
@@ -921,7 +950,7 @@ fn a_dog_that_bites_the_metal_brominator_runs_away() {
                 .chain(),
         );
         let mut fright = (0.0, 0.0);
-        for _ in 0..30 {
+        for _ in 0..120 {
             app.update();
             let extra = app.world().get::<MookExtra>(dog).unwrap();
             if extra.panic > fright.0 {

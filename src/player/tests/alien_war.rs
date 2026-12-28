@@ -2,6 +2,7 @@
 
 use super::barrels::wait_until;
 use super::climbers::{alien, at, cave, feet, hunts, idle, mook};
+use super::runners::last_place;
 use super::*;
 use crate::alien_ai::run_climbers;
 use crate::alien_war::{muster, wage_war};
@@ -305,6 +306,18 @@ fn soldiers_shoot_aliens_and_not_each_other() {
     app.world_mut().get_mut::<MookExtra>(target).unwrap().hp = 1;
     wait_until(&mut app, "he kills it", |app| !is_alive(app, target));
     assert_eq!(bodies(&mut app, XENOMORPH).len(), 1);
+}
+
+/// `SuicideAI.GetInput`: `Map.IsEnemyUnitNearby`.
+#[test]
+fn a_bomber_blows_himself_up_beside_an_alien() {
+    let mut app = front();
+    let bomber = alien(&mut app, MookKind::Suicide, at(24, 1), false);
+    face(&mut app, bomber, -1.0);
+    let target = dummy(&mut app, XENOMORPH, at(10, 1));
+    let x = feet(&app, target).x;
+    let gap = last_place(&mut app, bomber).x - x;
+    assert!((15.0..40.0).contains(&gap), "{gap}");
 }
 
 /// `AlienMelterAI`: `suicideTimer`.

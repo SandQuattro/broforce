@@ -1355,7 +1355,7 @@ mod tests {
         run(&mut app, 0.1);
         let world = app.world_mut();
         let mut bombers = world.query::<&crate::doodads::MookExtra>();
-        assert!(bombers.single(world).unwrap().roused);
+        assert!(bombers.single(world).unwrap().mind.is_busy());
         assert_eq!(trucks(&mut app), []);
     }
 

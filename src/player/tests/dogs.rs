@@ -8,6 +8,7 @@ use crate::doodads::{
     update_mook_corpses, update_mooks,
 };
 use crate::level::Doodad;
+use crate::player::bros::macbrover::SpawnStick;
 use crate::undead::{Undead, animate_rising, raise_undead};
 
 const HELL: u8 = 4;
@@ -107,6 +108,7 @@ fn a_hell_dog_smells_no_corpse_that_is_far_or_behind_a_wall() {
         }
         let dog = put_mook(&mut app, 140.0, MookKind::HellDog);
         put_corpse(&mut app, corpse_x, MookKind::Regular);
+        rouse(&mut app, dog);
         wait(&mut app, 0.5);
         assert!(x_of(&app, dog) < 140.0, "he runs at the hero");
     }
@@ -175,6 +177,10 @@ fn six_bites_finish_a_corpse_and_the_dog_gives_birth() {
 #[test]
 fn eggs_hatch_on_the_ground_into_dogs_with_smaller_litters() {
     let mut app = kennel();
+    let world = app.world_mut();
+    // Nobody disturbs them.
+    let mut lives = world.query::<&mut PlayerLife>();
+    lives.single_mut(world).unwrap().dead = true;
     let (mother, _) = feast(&mut app, MookKind::HellDog, MookKind::Regular);
     while dogs(&mut app).len() < 2 {
         step_app(&mut app, PlayerInput::default());
@@ -392,6 +398,7 @@ fn a_mega_dog_eats_nothing() {
     let mut app = kennel();
     let dog = put_mook(&mut app, 200.0, MookKind::MegaDog);
     let corpse = put_corpse(&mut app, 224.0, MookKind::Regular);
+    rouse(&mut app, dog);
     wait(&mut app, 0.5);
     assert!(x_of(&app, dog) < 180.0, "{}", x_of(&app, dog));
     assert!(is_there(&app, corpse));
@@ -401,19 +408,23 @@ fn a_mega_dog_eats_nothing() {
 #[test]
 fn dogs_leap_at_the_hero() {
     for (kind, speed, cry, size) in [
-        (MookKind::Dog, 155.0, Sfx::DogLeap, 32.0),
-        (MookKind::MegaDog, 178.25, Sfx::DogLeap, 48.0),
-        (MookKind::HellDog, 155.0, Sfx::HellDogJump, 32.0),
+        (MookKind::Dog, 160.0, Sfx::DogLeap, 32.0),
+        (MookKind::MegaDog, 184.0, Sfx::DogLeap, 48.0),
+        (MookKind::HellDog, 160.0, Sfx::HellDogJump, 32.0),
     ] {
         let mut app = kennel();
         let hero = player_state(&mut app).0.x;
-        let dog = put_mook(&mut app, hero + 60.0, kind);
+        let dog = put_mook(&mut app, hero + 150.0, kind);
+        rouse(&mut app, dog);
         let mut top = 0.0_f32;
         let mut rows = std::collections::BTreeSet::new();
         let mut cries = 0;
-        for _ in 0..30 {
+        for _ in 0..60 {
             step_app(&mut app, PlayerInput::default());
             let mook = app.world().get::<Mook>(dog).unwrap();
+            if mook.grounded && top > 0.0 {
+                break;
+            }
             top = top.max(mook.vel.y);
             if !mook.grounded && mook.vel.x != 0.0 {
                 let rect = app.world().get::<Sprite>(dog).unwrap().rect.unwrap();
@@ -427,6 +438,115 @@ fn dogs_leap_at_the_hero() {
         assert_eq!(Vec::from_iter(rows), [2], "{kind:?}");
         assert_eq!(cries, 1, "{kind:?}");
     }
+}
+
+fn put_grenade(app: &mut App, at: Vec2) -> Entity {
+    let grenade = Grenade {
+        vel: Vec2::ZERO,
+        life: 60.0,
+        spin: 0.0,
+        def: bro_defs::BROS[0].special,
+        stuck: true,
+    };
+    let tf = Transform::from_translation(at.extend(0.0));
+    app.world_mut().spawn((grenade, Sprite::default(), tf)).id()
+}
+
+/// `Map.RegisterFetchObject` and `DogAI.FetchObject`.
+#[test]
+fn dogs_run_after_the_grenades_of_the_hero() {
+    let body = Vec2::new(160.0, 14.0);
+    for (kind, gap, goes) in [
+        (MookKind::Dog, Vec2::new(111.0, 0.0), true),
+        (MookKind::Dog, Vec2::new(113.0, 0.0), false),
+        (MookKind::HellDog, Vec2::new(60.0, 47.0), true),
+        (MookKind::HellDog, Vec2::new(60.0, 49.0), false),
+        (MookKind::MegaDog, Vec2::new(60.0, 0.0), true),
+        (MookKind::Regular, Vec2::new(60.0, 0.0), false),
+    ] {
+        let mut app = kennel();
+        let dog = put_mook(&mut app, body.x, kind);
+        rouse(&mut app, dog);
+        let grenade = put_grenade(&mut app, body + gap);
+        step_app(&mut app, PlayerInput::default());
+        step_app(&mut app, PlayerInput::default());
+        let is_led = |app: &App| {
+            let ex = app.world().get::<MookExtra>(dog).unwrap();
+            ex.mind.is_attracted()
+        };
+        assert_eq!(is_led(&app), goes, "{kind:?} {gap}");
+        if !goes {
+            continue;
+        }
+        let mut xs = vec![];
+        for _ in 0..360 {
+            step_app(&mut app, PlayerInput::default());
+            xs.push(x_of(&app, dog));
+        }
+        // He runs to and fro where it lies.
+        let there = body.x + gap.x;
+        let ends = [f32::min, f32::max];
+        let [first, last] = ends.map(|pick| xs[90..].iter().copied().fold(there, pick));
+        assert!(first < there && last > there, "{kind:?}: {first} {last}");
+        assert!(
+            there - first < 40.0 && last - there < 40.0,
+            "{kind:?}: {first} {last}"
+        );
+        app.world_mut().despawn(grenade);
+        for _ in 0..3 {
+            step_app(&mut app, PlayerInput::default());
+        }
+        assert!(!is_led(&app), "{kind:?}");
+    }
+}
+
+/// `IsBlockedForward`: he hops from the ground only, and then thinks again.
+#[test]
+fn a_dog_does_not_climb_a_wall_after_a_grenade() {
+    let mut app = kennel();
+    let mut grid = app.world_mut().resource_mut::<TerrainGrid>();
+    for row in &mut grid.cells[1..5] {
+        row[15] = 1;
+    }
+    let dog = put_mook(&mut app, 200.0, MookKind::Dog);
+    let grenade = put_grenade(&mut app, Vec2::new(290.0, 14.0));
+    let y_of = |app: &App| app.world().get::<Transform>(dog).unwrap().translation.y;
+    let (floor, mut top) = (y_of(&app), 0.0_f32);
+    for _ in 0..180 {
+        step_app(&mut app, PlayerInput::default());
+        top = top.max(y_of(&app) - floor);
+    }
+    assert!((10.0..45.0).contains(&top), "{top}");
+    let mut tf = app.world_mut().get_mut::<Transform>(grenade).unwrap();
+    tf.translation.x = 100.0;
+    wait(&mut app, 1.5);
+    assert!(x_of(&app, dog) < 160.0, "{}", x_of(&app, dog));
+}
+
+/// The dynamite of `MacBrover`.
+#[test]
+fn a_dog_runs_after_a_satchel() {
+    let mut app = kennel();
+    let dog = put_mook(&mut app, 160.0, MookKind::Dog);
+    let stick = SachelPackSticky::free(SpawnStick::default());
+    let tf = Transform::from_xyz(220.0, 14.0, 0.0);
+    app.world_mut().spawn((stick, tf));
+    wait(&mut app, 0.5);
+    assert!(x_of(&app, dog) > 180.0, "{}", x_of(&app, dog));
+}
+
+/// `Map.CheckForCorpse` is a part of his thoughts, so he finishes the last one first.
+#[test]
+fn a_dog_with_something_to_do_does_not_smell_a_corpse() {
+    let mut app = kennel();
+    let dog = put_mook(&mut app, 160.0, MookKind::Dog);
+    put_corpse(&mut app, 224.0, MookKind::Regular);
+    let mut ex = app.world_mut().get_mut::<MookExtra>(dog).unwrap();
+    ex.mind.bounce();
+    wait(&mut app, 0.4);
+    assert_eq!(x_of(&app, dog), 160.0);
+    wait(&mut app, 0.4);
+    assert!(x_of(&app, dog) > 170.0, "{}", x_of(&app, dog));
 }
 
 /// `halfWidth`.

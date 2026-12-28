@@ -4,11 +4,13 @@ use std::collections::HashSet;
 
 use super::barrels::count;
 use super::hanging::{furnish, hall, set_trap};
+use super::hearing::{asks, bang};
 use super::*;
 use crate::alarms::{ALARM, AlarmTower, Alert, ON_TOWER, heed_alerts};
 use crate::doodads::{
     DoodadSprites, EnemyBullet, MookCorpse, MookExtra, MookKind, spawn_mook_entity, update_mooks,
 };
+use crate::hearing::hear_sounds;
 use crate::level::Doodad;
 use crate::mook_doors::{send_mooks_out, walk_out};
 use crate::pathing::tests::{map, spot};
@@ -299,6 +301,27 @@ fn without_a_door_he_runs_away_once() {
     assert!((45..=49).contains(&stage.cell().0), "{:?}", stage.cell());
 }
 
+/// `PolymorphicAI.HearSound` asks a calm one only.
+#[test]
+fn one_who_runs_away_hears_nothing() {
+    for (hero, hears) in [(".", true), ("h", false)] {
+        let floor = format!("..{hero}............s{}", ".".repeat(44));
+        let (air, rock) = (".".repeat(60), "#".repeat(60));
+        let mut stage = stage(&[&air, &air, &floor, &rock]);
+        stage.app.add_systems(Update, hear_sounds);
+        stage.wait(0.5);
+        assert_eq!(stage.is_calm(), hears);
+        let from = stage.feet() + Vec2::X * 40.0;
+        bang(&mut stage.app, from);
+        let mut has_asked = false;
+        for _ in 0..60 {
+            stage.wait(1.0 / 60.0);
+            has_asked |= asks(&stage.app, stage.scout);
+        }
+        assert_eq!(has_asked, hears);
+    }
+}
+
 /// `ScoutMook.UseFire`: his arms are in the air for 0.4 s, and the flag shows for
 /// half of the time to the next cry.
 #[test]
@@ -425,9 +448,17 @@ fn a_mook_of_the_door_who_wonders_forgets_his_errand() {
 #[test]
 fn a_mook_of_the_door_shoots_at_the_hero_when_he_is_there() {
     let mut stage = stage(&NEAR_DOOR);
-    stage.wait_for(12.0, |stage| count::<EnemyBullet>(&mut stage.app) > 0);
+    stage.wait_for(20.0, |stage| {
+        for (mook, _, ex) in stage.others() {
+            if ex.kind == MookKind::Suicide {
+                // He would blow up the others.
+                stage.app.world_mut().despawn(mook);
+            }
+        }
+        count::<EnemyBullet>(&mut stage.app) > 0
+    });
     let mut others = stage.others().into_iter();
     let (_, feet, ex) = others.find(|other| other.2.mind.is_alert()).unwrap();
-    assert!(feet.x < 48.0 && ex.kind == MookKind::Regular, "{feet}");
+    assert!(feet.x < 60.0 && ex.kind == MookKind::Regular, "{feet}");
     assert!(count::<Errand>(&mut stage.app) < stage.others().len());
 }

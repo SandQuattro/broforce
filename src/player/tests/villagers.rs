@@ -3,7 +3,8 @@
 use super::hanging::{furnish, hall};
 use super::*;
 use crate::doodads::{
-    Checkpoint, EnemyBullet, Mook, MookCorpse, MookExtra, MookKind, update_enemy_bullets,
+    Checkpoint, EnemyBullet, Foe, Mook, MookCorpse, MookExtra, MookKind, Nature,
+    update_enemy_bullets,
 };
 use crate::level::Doodad;
 use crate::pathing::tests::{map, spot};
@@ -411,4 +412,28 @@ fn the_enemies_shoot_at_him() {
         }
     }
     panic!("he is still alive");
+}
+
+/// `SuicideAI.GetInput`: `Map.IsEnemyUnitNearby` is for one who has seen no player,
+/// and `Map.CanSeeNPCEnemyUnit` gives a villager the number of one.
+#[test]
+fn a_bomber_blows_himself_up_with_him_behind_his_back() {
+    let mut app = village(&[
+        ".......####.........",
+        ".......#..#.........",
+        "..h....#v.#.........",
+        "####################",
+    ]);
+    let at = place((9, 1));
+    let bomber = super::climbers::alien(&mut app, MookKind::Suicide, at, false);
+    let mut ex = app.world_mut().get_mut::<MookExtra>(bomber).unwrap();
+    let nature = Nature::of(ex.kind, false).unwrap();
+    ex.mind
+        .alert(&nature, at, at + Vec2::X * 50.0, Foe::Nobody, 0.0);
+    // 0.8 s up to his first step, and half a second of the fuse.
+    wait(&mut app, 1.2);
+    assert_eq!(feet(&mut app).len(), 1);
+    wait(&mut app, 0.4);
+    assert!(app.world().get::<MookExtra>(bomber).is_none());
+    assert!(feet(&mut app).is_empty(), "the blast kills him");
 }

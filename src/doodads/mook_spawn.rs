@@ -178,7 +178,7 @@ pub fn spawn_mook_with_vel(
             kind,
             hp: kind.health(),
             has_shield: kind == MookKind::RiotShield,
-            roused: alerted && (kind.is_bomber() || kind == MookKind::AlienMelter),
+            roused: alerted && kind == MookKind::AlienMelter,
             jetpack_y: if kind.is_hoverer() {
                 feet.y + 48.0
             } else {

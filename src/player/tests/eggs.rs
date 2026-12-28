@@ -175,6 +175,17 @@ fn a_shot_near_by_wakes_an_egg() {
     }
 }
 
+/// `Map.DisturbWildLife` does not reach the `AlienEggListener`.
+#[test]
+fn a_scream_does_not_wake_an_egg() {
+    let mut app = nest(&[(COL, 1, EGG)]);
+    let at = Vec2::new(COL as f32 * TILE - 20.0, 24.0);
+    app.world_mut()
+        .write_message(Whisper::Cry { at, range: 70.0 });
+    run_for(&mut app, 4.0 + 3.5, idle());
+    assert_eq!(aliens(&mut app).len(), 0);
+}
+
 /// `health`, `CreateGibs`: the alien dies in it.
 #[test]
 fn eight_damage_kills_an_egg_with_its_facehugger() {

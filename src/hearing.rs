@@ -11,7 +11,7 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::climbers::Dangling;
 use crate::cross::Noises;
 use crate::doodads::{
-    Mook, MookExtra, MookKind, Nature, ThrownMook, feet_of, scare, unit_in_reach,
+    HeroPlace, Mook, MookExtra, MookKind, Nature, ThrownMook, feet_of, scare, unit_in_reach,
 };
 use crate::flame_worm::enemy_step;
 use crate::hanging::{Strung, chance};
@@ -42,6 +42,8 @@ pub enum Whisper {
     Blow { whom: Entity, by: f32 },
     /// `HearSilencedSound`: he does not hear where a silent one came from.
     Prick(Entity),
+    /// `Map.DisturbWildLife` of one who screams. [`Noises`] tells of it.
+    Cry { at: Vec2, range: f32 },
     /// `Map.ForgetPlayer` near a hero who vanishes from the sight of the soldiers.
     Vanishes { at: Vec2, reach: Vec2 },
 }
@@ -238,9 +240,18 @@ pub fn ears(kind: MookKind) -> Option<Vec2> {
         | MookKind::Undead
         | MookKind::Bazooka
         | MookKind::Grenadier
-        | MookKind::Jetpack => Some(Vec2::new(50.0, 0.0)),
+        | MookKind::Jetpack
+        | MookKind::Skinless
+        | MookKind::Warlock => Some(Vec2::new(50.0, 0.0)),
         MookKind::RiotShield => Some(Vec2::new(400.0, 350.0)),
+        MookKind::Scout => Some(Vec2::new(350.0, 150.0)),
         MookKind::BigGuy => Some(Vec2::new(80.0, 25.0)),
+        MookKind::HellBigGuy | MookKind::HellBoomer | MookKind::SoulCatcher => Some(Vec2::ZERO),
+        MookKind::Suicide
+        | MookKind::UndeadBomber
+        | MookKind::Dog
+        | MookKind::MegaDog
+        | MookKind::HellDog => Some(Vec2::new(100.0, 50.0)),
         MookKind::AlienFaceHugger | MookKind::AlienMelter => Some(Vec2::new(40.0, 0.0)),
         MookKind::AlienXenomorph | MookKind::AlienBrute => Some(Vec2::new(100.0, 50.0)),
         _ => None,
@@ -260,13 +271,14 @@ pub fn ask(
 }
 
 /// Who hears what.
-#[allow(clippy::type_complexity)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn hear_sounds(
     mut commands: Commands,
     time: Res<Time>,
     mut fb: PlayerFeedback,
     mut noises: Noises,
     mut heard: Local<MessageCursor<Whisper>>,
+    hero: HeroPlace,
     held: Query<(), Or<(With<ThrownMook>, With<Strung>, With<Lifted>)>>,
     mut enemies: Query<(
         Entity,
@@ -277,9 +289,12 @@ pub fn hear_sounds(
         Has<Dangling>,
     )>,
 ) {
-    let noises = noises.listen(fb.booms.as_deref());
+    let noises = noises.listen(&fb);
+    let hero = hero.feet();
     let whispers = fb.whispers.as_deref().map(|all| heard.read(all));
-    let whispers: Vec<Whisper> = whispers.into_iter().flatten().copied().collect();
+    let is_quiet = |whisper: &&Whisper| !matches!(whisper, Whisper::Cry { .. });
+    let whispers = whispers.into_iter().flatten().filter(is_quiet);
+    let whispers: Vec<Whisper> = whispers.copied().collect();
     if enemy_step(&fb, &time).is_none() {
         return;
     }
@@ -324,7 +339,7 @@ pub fn hear_sounds(
                 (whom == id && kind != MookKind::AlienXenomorph).then_some(feet)
             }
             Whisper::Blow { whom, by } => (whom == id).then_some(feet - Vec2::X * by),
-            Whisper::Prick(_) | Whisper::Vanishes { .. } => None,
+            Whisper::Cry { .. } | Whisper::Prick(_) | Whisper::Vanishes { .. } => None,
         });
         let nature = Nature::of(kind, false).filter(|_| lurker.is_none());
         if nature.is_some() {
@@ -353,7 +368,8 @@ pub fn hear_sounds(
                     let time = (DISARMED_PANIC, false);
                     scare(unit, -side, time, &mut fb.sfx, &mut fb.vfx);
                 } else {
-                    ex.mind.hear(nature, sound, feet, mook.facing, seed);
+                    let place = (feet, mook.facing);
+                    ex.mind.hear(nature, sound, place, hero, seed);
                 }
             } else if kind == MookKind::AlienMelter && ex.suicide_armed {
                 // `AlienMelterAI.HearSound`.

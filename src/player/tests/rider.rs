@@ -7,6 +7,7 @@ use crate::doodads::{
     update_thrown_mooks,
 };
 use crate::player::rider::{OnBack, update_rider};
+use crate::scenes::{Acting, Order};
 use crate::scout::Led;
 
 /// A bro on the floor of `bro_app`, with the systems that move the enemies.
@@ -39,6 +40,8 @@ fn enemy(app: &mut App, kind: MookKind, dx: f32, facing: f32) -> Entity {
     extra.kind = kind;
     extra.was_grounded = true;
     extra.fall_start_y = at.y;
+    // He waits.
+    extra.mind.bounce();
     e.get_mut::<Transform>().unwrap().translation.y = at.y + kind.frame_dims().2;
     mook
 }
@@ -572,6 +575,17 @@ fn thrown(kind: MookKind, hp: i32) -> (App, Entity) {
     (app, mook)
 }
 
+/// `MookSuicide.ThrowMook` lights the fuse; `MookSuicideUndead` has no such one.
+#[test]
+fn a_thrown_bomber_sparks() {
+    use MookKind::*;
+    for (kind, sparks) in [(Suicide, true), (UndeadBomber, false), (Regular, false)] {
+        let (app, mook) = thrown(kind, 9);
+        let mind = &app.world().get::<MookExtra>(mook).unwrap().mind;
+        assert_eq!(mind.has_screamed(), sparks, "{kind:?}");
+    }
+}
+
 /// `Mook.Land`: who has no cells for it does not fall on his face, but hops
 /// and goes on.
 #[test]
@@ -740,12 +754,16 @@ fn enemies_bite_the_rider_from_behind() {
         (AlienXenomorph, -24.0, true),
         (Regular, -18.0, false),
         (Dog, -30.0, false),
-        (Dog, 14.0, false),
+        (Dog, 13.0, false),
     ] {
         let (mut app, rider) = ridden(0);
         let foe = enemy(&mut app, kind, dx, -dx.signum());
         let mut extra = app.world_mut().get_mut::<MookExtra>(foe).unwrap();
         extra.hp = 99;
+        if kind == Dog {
+            let bites = Acting::new(vec![Order::Fire(1.0)]);
+            app.world_mut().entity_mut(foe).insert(bites);
+        }
         if kind == AlienXenomorph {
             // [`crate::alien_ai::run_climbers`].
             let mut led = Led::new(Vec2::ZERO, 0.0, 0.0);

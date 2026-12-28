@@ -4,16 +4,17 @@ use std::time::Duration;
 
 use bevy::prelude::*;
 
-use super::{count, test_player};
+use super::{count, enemy_on_floor, step, test_player};
 use crate::audio::Sfx;
 use crate::doodads::DoodadSprites;
 use crate::doodads::enemy_bullets::update_enemy_bullets;
 use crate::doodads::fire::FirePatch;
 use crate::doodads::mook_kinds::MookKind;
+use crate::doodads::mook_mind::Mind;
 use crate::doodads::mook_spawn::spawn_mook_entity;
 use crate::doodads::mooks::{Mook, MookExtra, update_mooks};
 use crate::parallax::TILE;
-use crate::player::{Player, PlayerLife, SPRITE_OFFSET_Y};
+use crate::player::{EnemyExplosion, Player, PlayerLife, SPRITE_OFFSET_Y};
 use crate::terrain::TerrainGrid;
 use crate::vfx::VfxEvent;
 
@@ -76,20 +77,22 @@ fn suicide_mook_detonation_kills_player_and_damages_tank() {
             None
         };
 
-        // Spawn charging MookKind::Suicide within 16 px of the hero.
+        // A bomber who runs at the hero.
         {
             let w = app.world_mut();
             let sprites = w.resource::<DoodadSprites>().clone();
             let mut cmds = w.commands();
-            spawn_mook_entity(
+            let bomber = spawn_mook_entity(
                 &mut cmds,
                 &sprites,
-                Vec2::new(3.0 * TILE + 14.0, 8.0),
+                Vec2::new(3.0 * TILE + 90.0, 8.0),
                 MookKind::Suicide,
                 false,
                 false,
             );
             w.flush();
+            let mut extra = w.get_mut::<MookExtra>(bomber).unwrap();
+            extra.mind.leap_out(Vec2::new(3.0 * TILE, 8.0), -1.0, 0.0);
         }
 
         app.add_systems(Update, (update_mooks, update_enemy_bullets).chain());
@@ -98,7 +101,7 @@ fn suicide_mook_detonation_kills_player_and_damages_tank() {
 
     // 1) Vulnerable hero is killed and knocked back by charging MookSuicide.
     let (mut app, pe, _) = setup_app(grid.clone(), 0.0, false);
-    for _ in 0..5 {
+    for _ in 0..60 {
         app.world_mut()
             .resource_mut::<Time>()
             .advance_by(Duration::from_secs_f64(1.0 / 60.0));
@@ -119,7 +122,7 @@ fn suicide_mook_detonation_kills_player_and_damages_tank() {
 
     // 2) Invulnerable hero survives the suicide blast!
     let (mut app, pe, _) = setup_app(grid.clone(), 1.0, false);
-    for _ in 0..5 {
+    for _ in 0..60 {
         app.world_mut()
             .resource_mut::<Time>()
             .advance_by(Duration::from_secs_f64(1.0 / 60.0));
@@ -138,7 +141,7 @@ fn suicide_mook_detonation_kills_player_and_damages_tank() {
         .get::<crate::player::bros::tank_bro_tank::TankBroTank>(te)
         .unwrap()
         .hp;
-    for _ in 0..5 {
+    for _ in 0..60 {
         app.world_mut()
             .resource_mut::<Time>()
             .advance_by(Duration::from_secs_f64(1.0 / 60.0));
@@ -186,6 +189,8 @@ fn suicide_mook_charges_off_cliff_and_ladder_without_stalling() {
     // Hero standing across the ladder shaft on the right.
     let (player, ptf) = test_player(Vec2::new(136.0, 72.0));
     app.world_mut().spawn((player, ptf, Sprite::default()));
+    let mut mind = Mind::default();
+    mind.leap_out(Vec2::new(136.0, 72.0), 1.0, 0.0);
     // Suicide Mook standing right next to the ledge/ladder edge at col 4 (x = 64, y = 72).
     let gun = app
         .world_mut()
@@ -211,6 +216,7 @@ fn suicide_mook_charges_off_cliff_and_ladder_without_stalling() {
                 kind: MookKind::Suicide,
                 hp: 1,
                 was_grounded: true,
+                mind,
                 ..default()
             },
             Sprite::default(),
@@ -252,59 +258,34 @@ fn suicide_mook_charges_off_cliff_and_ladder_without_stalling() {
     );
 }
 
-/// `SuicideAI.GetInput`: a scared bomber runs away with the burning fuse and
-/// turns at a wall, which shortens the fuse only during the attack.
+/// `SuicideAI.Update`: the fuse burns on while he runs away, and at a wall as slowly as
+/// elsewhere.
 #[test]
 fn a_scared_bomber_runs_away_with_the_burning_fuse() {
-    let mut app = App::new();
-    app.insert_resource(Time::<()>::default());
-    app.insert_resource(TerrainGrid {
-        width: 20,
-        height: 4,
-        cells: vec![vec![2; 20], vec![0; 20], vec![0; 20], vec![0; 20]],
-        back: vec![vec![0; 20]; 4],
-        ..Default::default()
+    let hero = Vec2::new(60.0, 8.0);
+    let (mut app, bomber) = enemy_on_floor(MookKind::Suicide, 8.0, Some(hero), |_, ex| {
+        ex.mind.leap_out(hero, -1.0, 0.0);
     });
-    app.world_mut().resource_mut::<TerrainGrid>().cells[1][15] = 2;
-    app.insert_resource(DoodadSprites::default());
-    app.add_message::<Sfx>();
-    app.add_message::<VfxEvent>();
-    let (player, tf) = test_player(Vec2::new(150.0, 8.0));
-    app.world_mut().spawn((player, tf, Sprite::default()));
-    let bomber = {
-        let mut cmds = app.world_mut().commands();
-        spawn_mook_entity(
-            &mut cmds,
-            &DoodadSprites::default(),
-            Vec2::new(200.0, 8.0),
-            MookKind::Suicide,
-            false,
-            true,
-        )
-    };
-    app.world_mut().flush();
-    {
-        let mut extra = app.world_mut().get_mut::<MookExtra>(bomber).unwrap();
-        extra.suicide_armed = true;
-        extra.suicide_timer = 4.0;
-        extra.panic = 9.0;
-        extra.panic_dir = 1.0;
+    for row in &mut app.world_mut().resource_mut::<TerrainGrid>().cells[1..] {
+        row[22] = 1;
     }
-    app.add_systems(
-        Update,
-        (
-            |mut t: ResMut<Time>| t.advance_by(Duration::from_secs_f64(1.0 / 60.0)),
-            update_mooks,
-        )
-            .chain(),
-    );
     let mut farthest = 0.0_f32;
-    for _ in 0..60 {
-        app.update();
-        farthest = farthest.max(app.world().get::<Transform>(bomber).unwrap().translation.x);
+    let mut frames = 0;
+    while app.world().get_entity(bomber).is_ok() {
+        frames += 1;
+        assert!(frames < 600, "he does not explode");
+        if frames == 10 {
+            let mut extra = app.world_mut().get_mut::<MookExtra>(bomber).unwrap();
+            (extra.panic, extra.panic_dir) = (9.0, 1.0);
+        }
+        let place = app.world().get::<Transform>(bomber).unwrap().translation;
+        farthest = farthest.max(place.x);
+        step(&mut app);
     }
-    assert!(farthest > 220.0, "{farthest}");
-    let extra = app.world().get::<MookExtra>(bomber).unwrap();
-    assert_eq!(extra.panic_dir, -1.0, "turned at the wall");
-    assert!((extra.suicide_timer - 3.0).abs() < 0.05, "{extra:?}");
+    assert!(farthest > 335.0, "{farthest}");
+    let blasts = app.world().resource::<Messages<EnemyExplosion>>();
+    assert_eq!(blasts.len(), 1);
+    // `suicideTimer`.
+    let time = frames as f32 / 60.0;
+    assert!((time - 4.0).abs() < 0.1, "{time}");
 }

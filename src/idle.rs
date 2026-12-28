@@ -221,10 +221,6 @@ impl Idle {
                 steps.push_back(wait(roll()));
             }
         }
-        // `SuicideAI` and `SkinlessMookAI`: `UseSpecial2`, which does nothing.
-        if (kind.is_bomber() || kind == MookKind::Skinless) && roll() < 0.2 {
-            steps.push_back(Step::Wait(1.5));
-        }
     }
 }
 
@@ -337,8 +333,6 @@ mod tests {
             (AlienBrute, 0.75),
             (AlienFaceHugger, 0.2),
             (AlienMelter, 0.2),
-            (Suicide, 1.5),
-            (Skinless, 1.5),
         ] {
             let shortest = f32::min(longest, 0.3);
             let (short, long) = waits(&thoughts(kind, 30));
