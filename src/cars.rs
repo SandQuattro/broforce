@@ -21,21 +21,68 @@ const RAYS: [f32; 4] = [-24.0, -8.0, 8.0, 24.0];
 /// How high over the ground its cell has its middle.
 const LOW: f32 = 8.0;
 /// `IsItSortOfVisible`: farther from the picture it does not fall.
-const ACTIVE_MARGIN: Vec2 = Vec2::new(160.0, 128.0);
+pub const ACTIVE_MARGIN: Vec2 = Vec2::new(160.0, 128.0);
 /// It takes no damage so long after the first blow.
-const DAMAGE_DELAY: f32 = 0.33;
+pub const DAMAGE_DELAY: f32 = 0.33;
 /// The slowest fall that wrecks it.
 const DEADLY_FALL: f32 = 40.0;
 /// `CreateExplosion`: its reach, and the speed to throw the enemies up.
 const BLAST: (Vec2, f32) = (Vec2::new(48.0, 32.0), 300.0);
 /// `HitUnits`.
-const CRUSH_DAMAGE: i32 = 18;
-const CRUSH_AT: Vec2 = Vec2::new(0.0, -6.0);
+pub const CRUSH_DAMAGE: i32 = 18;
+pub const CRUSH_AT: Vec2 = Vec2::new(0.0, -6.0);
 const CRUSH_REACH: Vec2 = Vec2::new(17.0, 6.0);
 
-const WHOLE: usize = 0;
-const DAMAGED: usize = 1;
-const WRECK: usize = 2;
+pub const WHOLE: usize = 0;
+pub const DAMAGED: usize = 1;
+pub const WRECK: usize = 2;
+
+/// How a `DoodadDestroyable` leaves its place.
+pub struct Fall {
+    /// The middle of its cell.
+    pub at: Vec2,
+    is_settled: bool,
+    shake: f32,
+    pub speed: f32,
+}
+
+impl Fall {
+    pub fn from(at: Vec2) -> Self {
+        Self {
+            at,
+            is_settled: true,
+            shake: 0.0,
+            speed: 0.0,
+        }
+    }
+
+    /// It shakes, and falls down to `ground`. Returns the speed at which it lands.
+    pub fn go(&mut self, ground: f32, dt: f32) -> Option<f32> {
+        self.shake -= dt;
+        let low = ground + LOW;
+        if self.shake > 0.0 || self.at.y <= low {
+            return None;
+        }
+        if self.is_settled {
+            self.is_settled = false;
+            self.shake = SHAKE_TIME;
+            return None;
+        }
+        self.speed -= GRAVITY * dt;
+        self.at.y += self.speed * dt;
+        if self.at.y > low {
+            return None;
+        }
+        self.at.y = low;
+        self.is_settled = true;
+        Some(-std::mem::take(&mut self.speed))
+    }
+
+    /// Where its picture is while it shakes.
+    pub fn seen_at(&self) -> Vec2 {
+        self.at + Vec2::X * (self.shake.max(0.0) * 60.0).sin() * 1.5
+    }
+}
 
 #[derive(Component)]
 #[require(Roofs)]
@@ -43,15 +90,12 @@ pub struct Car {
     def: &'static CarDef,
     /// Its picture from the middle of its cell.
     picture: Vec2,
-    at: Vec2,
+    fall: Fall,
     look: usize,
     health: i32,
     spared: f32,
     /// The shots in it. Each of them hurts it once.
     shots: Vec<Entity>,
-    is_settled: bool,
-    shake: f32,
-    speed: f32,
 }
 
 impl Car {
@@ -59,20 +103,17 @@ impl Car {
         Self {
             def,
             picture,
-            at,
+            fall: Fall::from(at),
             look: WHOLE,
             health: def.health,
             spared: 0.0,
             shots: vec![],
-            is_settled: true,
-            shake: 0.0,
-            speed: 0.0,
         }
     }
 
     fn shell(&self) -> Shell {
         Shell {
-            center: self.at + self.picture,
+            center: self.fall.at + self.picture,
             half: Vec2::from(self.def.half) + SHOT_REACH,
             round: 0.0,
         }
@@ -96,35 +137,21 @@ impl Car {
 
     /// `GetGroundHeight` and `Land`. True when the fall wrecks it.
     fn stand(&mut self, grid: &mut TerrainGrid, fb: &mut PlayerFeedback, dt: f32) -> bool {
-        self.shake -= dt;
-        let footing = Footing::feel(grid, self.at, RAYS);
+        let footing = Footing::feel(grid, self.fall.at, RAYS);
         if footing.bears.iter().filter(|bears| **bears).count() * 2 <= RAYS.len() {
             footing.press(footing.bears, grid, fb);
         }
-        let low = footing.ground + LOW;
-        if self.shake > 0.0 || self.at.y <= low {
+        let Some(speed) = self.fall.go(footing.ground, dt) else {
             return false;
-        }
-        if self.is_settled {
-            self.is_settled = false;
-            self.shake = SHAKE_TIME;
-            return false;
-        }
-        self.speed -= GRAVITY * dt;
-        self.at.y += self.speed * dt;
-        if self.at.y > low {
-            return false;
-        }
-        self.at.y = low;
-        self.is_settled = true;
+        };
         emit_sfx(&mut fb.sfx, Sfx::CarLand);
         shake(fb, 0.3);
-        let is_hard = std::mem::take(&mut self.speed) < -DEADLY_FALL && self.def.is_fragile;
+        let is_hard = speed > DEADLY_FALL && self.def.is_fragile;
         is_hard && std::mem::replace(&mut self.look, WRECK) != WRECK
     }
 }
 
-fn shake(fb: &mut PlayerFeedback, strength: f32) {
+pub fn shake(fb: &mut PlayerFeedback, strength: f32) {
     if let Some(camera) = fb.shake.as_deref_mut() {
         camera.add(strength);
     }
@@ -188,24 +215,30 @@ pub fn run_cars(
         let mut is_wrecked = car.look == WRECK && before != WRECK;
         let is_active = views
             .single()
-            .map_or(true, |view| is_near(view, car.at, ACTIVE_MARGIN));
+            .map_or(true, |view| is_near(view, car.fall.at, ACTIVE_MARGIN));
         if is_active {
             is_wrecked |= car.stand(&mut grid, fb, dt);
         }
         if is_wrecked {
-            break_glass(fb, car.at + car.picture, 15.0, 180.0, Vec2::new(0.0, 100.0));
+            break_glass(
+                fb,
+                car.fall.at + car.picture,
+                15.0,
+                180.0,
+                Vec2::new(0.0, 100.0),
+            );
             blow_up_around(
                 commands,
                 fb,
                 &mut enemy_booms,
                 sprites,
                 &mut mooks,
-                car.at,
+                car.fall.at,
                 BLAST,
             );
         }
-        if is_active && car.speed < 0.0 {
-            let point = car.at + CRUSH_AT;
+        if is_active && car.fall.speed < 0.0 {
+            let point = car.fall.at + CRUSH_AT;
             strike_all(
                 commands,
                 fb,
@@ -213,7 +246,7 @@ pub fn run_cars(
                 sprites,
                 &mut mooks,
                 hero,
-                (CRUSH_DAMAGE, Vec2::new(0.0, car.speed)),
+                (CRUSH_DAMAGE, Vec2::new(0.0, car.fall.speed)),
                 |kind, feet| unit_in_reach(point, CRUSH_REACH, feet, kind.unit_size()),
             );
         }
@@ -222,9 +255,8 @@ pub fn run_cars(
             let aside = Vec2::X * rect.width() * (car.look - before) as f32;
             *rect = Rect::from_corners(rect.min + aside, rect.max + aside);
         }
-        *roofs = Roofs::over(car.at, car.def.ledges[car.look]);
-        let aside = (car.shake.max(0.0) * 60.0).sin() * 1.5;
-        let at = car.at + car.picture + Vec2::X * aside;
+        *roofs = Roofs::over(car.fall.at, car.def.ledges[car.look]);
+        let at = car.fall.seen_at() + car.picture;
         (tf.translation.x, tf.translation.y) = at.into();
     }
 }

@@ -225,7 +225,20 @@ pub struct ZiplineDef {
     pub steel_below: bool,
     /// It hangs on a wall, and turns to it. Those beside it turn to steel.
     pub is_washing: bool,
+    pub transformer: Option<TransformerDef>,
     pub cable: Cable,
+}
+
+/// `TelephoneTransfomerBox` on a `DoodadDestroyable`.
+pub struct TransformerDef {
+    /// The damaged look and the dead one are to its right.
+    pub look: Layer,
+    pub health: i32,
+    /// Half of its `width`.
+    pub half: f32,
+    /// Its collider from the middle of its picture: the left, the lower, the right, and
+    /// the upper edge.
+    pub shell: [f32; 4],
 }
 
 /// `ZipLine`.
@@ -7736,14 +7749,6 @@ pub const ZIPLINE_POSTS: &[DecorDef] = &[
             at: [0.00, 8.00],
         },
         depth: 25.0,
-        layers: &[Layer {
-            sheet: "decor/forest_doodads.rgba",
-            cell: Piece {
-                rect: [0.0, 128.0, 32.0, 32.0],
-                at: [-1.00, -9.17],
-            },
-            depth: 2.3,
-        }],
         gulls: &[
             (
                 Perch {
@@ -7795,6 +7800,7 @@ pub const ZIPLINES: &[ZiplineDef] = &[
         is_telephone: false,
         steel_below: true,
         is_washing: false,
+        transformer: None,
         cable: Cable {
             sheet: "decor/zipline_right.rgba",
             width: 1.66,
@@ -7828,6 +7834,7 @@ pub const ZIPLINES: &[ZiplineDef] = &[
         is_telephone: true,
         steel_below: false,
         is_washing: false,
+        transformer: None,
         cable: Cable {
             sheet: "decor/zipline_right.rgba",
             width: 1.66,
@@ -7861,6 +7868,19 @@ pub const ZIPLINES: &[ZiplineDef] = &[
         is_telephone: true,
         steel_below: false,
         is_washing: false,
+        transformer: Some(TransformerDef {
+            look: Layer {
+                sheet: "decor/forest_doodads.rgba",
+                cell: Piece {
+                    rect: [0.0, 128.0, 32.0, 32.0],
+                    at: [-1.00, -9.17],
+                },
+                depth: 2.3,
+            },
+            health: 3,
+            half: 7.0,
+            shell: [-5.0, -4.4, 7.0, 9.4],
+        }),
         cable: Cable {
             sheet: "decor/zipline_right.rgba",
             width: 1.66,
@@ -7877,6 +7897,7 @@ pub const ZIPLINES: &[ZiplineDef] = &[
         is_telephone: false,
         steel_below: false,
         is_washing: true,
+        transformer: None,
         cable: Cable {
             sheet: "decor/zipline_right.rgba",
             width: 1.66,
@@ -8001,6 +8022,7 @@ pub const HELL_ZIPLINES: &[ZiplineDef] = &[
         is_telephone: true,
         steel_below: true,
         is_washing: false,
+        transformer: None,
         cable: Cable {
             sheet: "decor/zipline_right_hell2.rgba",
             width: 2.00,

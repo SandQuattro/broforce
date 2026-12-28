@@ -16,6 +16,7 @@ use crate::level::Doodad;
 use crate::parallax::TILE;
 use crate::player::{ActiveSpecialBuffs, Player, SPRITE_OFFSET_Y};
 use crate::terrain::TerrainGrid;
+use crate::transformer::Transformer;
 use crate::vehicles::{Engine, Roofs};
 use crate::vfx::VfxEvent;
 
@@ -199,8 +200,11 @@ fn raise_post(
     if !head.ledges.is_empty() {
         top.insert(Roofs::over(at, head.ledges));
     }
-    for part in head.layers {
-        commands.spawn(show(part.sheet, &part.cell, part.depth, 0, lift));
+    if let Some(thing) = &def.transformer {
+        let look = &thing.look;
+        let (sprite, place) = show(look.sheet, &look.cell, look.depth, 0, lift);
+        let transformer = Transformer::new(thing, place.translation.truncate());
+        commands.spawn((transformer, sprite, place));
     }
     for (perch, depth) in head.gulls {
         let place = at.extend(layer(*depth) + lift);

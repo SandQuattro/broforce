@@ -80,6 +80,7 @@ mod spikes;
 mod sprint;
 mod stains;
 mod tanks;
+mod transformer;
 mod trucks;
 mod undead;
 mod undead_bomber;

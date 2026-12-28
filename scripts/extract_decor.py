@@ -99,7 +99,9 @@ FITS = {
 # `DoodadType` of the doodads that lose leaves: `TreeBushes`, `Tree`.
 LEAFY = (13, 14)
 
-# The layer of the colliders on which one only stands, and that of the glass.
+# The layer of what is solid, that of the colliders on which one only stands, and that of
+# the glass.
+GROUND = 8
 PLATFORM = 15
 FRAGILE = 16
 
@@ -254,10 +256,10 @@ def ledges(go, x: float = 0.0, y: float = 0.0, w: float = 1.0, h: float = 1.0):
             yield from ledges(found, *at, w * scale["x"], h * scale["y"])
 
 
-def pane(go, x: float, y: float) -> str | None:
+def pane(go, x: float, y: float, kind: int = FRAGILE) -> str | None:
     """What breaks on `go` as soon as it is touched: its left, lower, right, and upper edge."""
     found = (c for c in components(go) if c.type.name == "BoxCollider")
-    box = next(found, None) if go.read_typetree()["m_Layer"] == FRAGILE else None
+    box = next(found, None) if go.read_typetree()["m_Layer"] == kind else None
     if not box:
         return None
     tree = box.read_typetree()
@@ -434,7 +436,7 @@ def decor(
         _, look = script(go, "pixelDimensions")
         if not look or any(script(go, key)[0] for key in ALONE):
             continue
-        if go.path_id in pieces_of_pole:
+        if go.path_id in pieces_of_pole or is_transformer(go):
             continue
         if script(go, "chanceToSpawn")[0]:
             gulls.append(f"({perch(go, left, up)}, {away + look['offset']['z']:.1f})")
@@ -823,6 +825,24 @@ def cable(point, ptr) -> str:
     )
 
 
+def is_transformer(go) -> bool:
+    """`TelephoneTransfomerBox`."""
+    _, tree = script(go, "shootPlasmaBoltsOnGroundImpact")
+    return bool(tree and tree["shootPlasmaBoltsOnGroundImpact"])
+
+
+def transformer(root) -> str | None:
+    """What hangs on a telephone pole."""
+    for go, x, y, z in below(root, 0.0, 0.0, DOODAD_DEPTH):
+        if is_transformer(go):
+            _, tree = script(go, "willExplode")
+            return (
+                f"TransformerDef {{ look: {layer(go, x, y, z)}, health: {tree['health']}, "
+                f"half: {tree['width'] / 2:.1f}, shell: {pane(go, 0.0, 0.0, GROUND)} }}"
+            )
+    return None
+
+
 def zipline(root) -> str:
     """`ZiplinePoint` without its picture."""
     point, tree = script(root, "zipLinePrefab")
@@ -839,6 +859,7 @@ def zipline(root) -> str:
         f"ZiplineDef {{ pole: {maybe(pole)}, anchor: [{x:.1f}, {tree['anchorYOffet']:.1f}], "
         f"flipped: {maybe(drop)}, is_telephone: {flag(tree['isTelephonePole'])}, "
         f"steel_below: {flag(tree['makeGroundUnderneathSteel'])}, is_washing: {flag(is_washing)}, "
+        f"transformer: {maybe(transformer(root))}, "
         f"cable: {cable(point, tree['zipLinePrefab'])} }}"
     )
 
@@ -1202,7 +1223,20 @@ def main() -> None:
         "pub steel_below: bool,",
         "/// It hangs on a wall, and turns to it. Those beside it turn to steel.",
         "pub is_washing: bool,",
+        "pub transformer: Option<TransformerDef>,",
         "pub cable: Cable,",
+        "}",
+        "",
+        "/// `TelephoneTransfomerBox` on a `DoodadDestroyable`.",
+        "pub struct TransformerDef {",
+        "/// The damaged look and the dead one are to its right.",
+        "pub look: Layer,",
+        "pub health: i32,",
+        "/// Half of its `width`.",
+        "pub half: f32,",
+        "/// Its collider from the middle of its picture: the left, the lower, the right, and",
+        "/// the upper edge.",
+        "pub shell: [f32; 4],",
         "}",
         "",
         "/// `ZipLine`.",
