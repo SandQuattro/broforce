@@ -302,7 +302,7 @@ fn a_bone_shoots_at_the_living_only() {
 #[test]
 fn a_bone_warns_shoots_and_goes_back() {
     let mut app = den(&[FLOOR]);
-    let lies = |app: &mut App| bone(app).0 == HOME;
+    let lies = |app: &mut App| bone(app).0.y == HOME.y;
     place_hero(&mut app, Vec2::new(HOME.x, GROUND));
     step_app(&mut app, PlayerInput::default());
     place_hero(&mut app, FAR);
@@ -322,6 +322,31 @@ fn a_bone_warns_shoots_and_goes_back() {
     // It is ready again.
     wait(&mut app, 0.15);
     lure(&mut app);
+}
+
+/// The `Shake` of the bone in the state `Warning`.
+#[test]
+fn a_bone_trembles_before_it_shoots() {
+    for (trap, before, up) in [(FLOOR, HOME.x, Vec2::Y), (LEFT_WALL, 44.0, Vec2::X)] {
+        let mut app = den(&[trap]);
+        let home = bone(&mut app).0;
+        place_hero(&mut app, Vec2::new(before, GROUND));
+        step_app(&mut app, PlayerInput::default());
+        place_hero(&mut app, FAR);
+        let mut swings = vec![];
+        for _ in 0..14 {
+            step_app(&mut app, PlayerInput::default());
+            let away = bone(&mut app).0 - home;
+            assert_eq!(away.dot(up), 0.0, "{up}");
+            swings.push(away.dot(up.perp()));
+        }
+        let [least, most] = [f32::min, f32::max].map(|f| swings.iter().copied().fold(0.0, f));
+        assert!((-0.2..-0.15).contains(&least), "{up}: {swings:?}");
+        assert!((0.15..=0.2).contains(&most), "{up}: {swings:?}");
+        wait(&mut app, 0.15);
+        let away = bone(&mut app).0 - home;
+        assert_eq!(away, up * LENGTH, "it stands still");
+    }
 }
 
 #[test]

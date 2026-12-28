@@ -168,6 +168,16 @@ impl Guard {
         })
     }
 
+    /// One who has jumped out at the hero (`JumpOutOfHiding`) thinks after `wait`.
+    pub fn silent(side: f32, wait: f32) -> Self {
+        Self {
+            side,
+            greets_in: 0.0,
+            thinks_in: wait,
+            thoughts: 0,
+        }
+    }
+
     pub fn has_greeted(&self) -> bool {
         self.greets_in <= 0.0
     }

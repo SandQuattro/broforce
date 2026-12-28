@@ -137,7 +137,7 @@ impl Blade {
     }
 
     /// `IsInSubstance`: whether it hides this place.
-    fn hides(&self, place: Vec2) -> bool {
+    pub fn hides(&self, place: Vec2) -> bool {
         self.wear == Wear::Whole && is_within(self.at, place)
     }
 

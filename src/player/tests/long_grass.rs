@@ -79,7 +79,7 @@ fn noted(app: &mut App) -> Noted {
     std::mem::take(&mut app.world_mut().resource_mut::<Noted>())
 }
 
-fn plant(app: &mut App, doodads: &[Doodad]) {
+pub(super) fn plant(app: &mut App, doodads: &[Doodad]) {
     let mut images = Assets::<Image>::default();
     let decor = sheets().into_iter();
     let decor = decor.map(|sheet| (sheet, images.add(Image::default())));

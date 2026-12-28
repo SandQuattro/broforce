@@ -22,6 +22,8 @@ pub const BONE_TRAP: u16 = 58;
 
 /// `protrusionHeight`.
 const LENGTH: f32 = 28.0;
+/// `Shake` of the bone that warns: its speed and how far it goes to each side.
+const SHAKE: (f32, f32) = (70.0, 0.2);
 /// How long the states last.
 const WARNS: f32 = 0.25;
 const SHOOTS: f32 = 0.075;
@@ -195,6 +197,15 @@ impl Bone {
         self.home + self.up * self.length()
     }
 
+    /// Only the picture trembles.
+    fn tremble(&self) -> Vec2 {
+        let (speed, far) = SHAKE;
+        match self.state {
+            State::Warns => self.up.perp() * far * (speed * self.time).sin(),
+            _ => Vec2::ZERO,
+        }
+    }
+
     fn line(&self, middle: Vec2, [from, to]: [f32; 2], aside: f32) -> Rect {
         let side = self.up.perp() * aside;
         Rect::from_corners(middle + self.up * from - side, middle + self.up * to + side)
@@ -330,7 +341,7 @@ pub fn run_bones(
         let is_out = bone.step(dt, sees_hero || sees_mook, &mut fb);
         let middle = bone.middle();
         let shift = middle - before;
-        tf.translation = middle.extend(tf.translation.z);
+        tf.translation = (middle + bone.tremble()).extend(tf.translation.z);
         bone.holds = false;
 
         // `SnapUnitToPosition`.
