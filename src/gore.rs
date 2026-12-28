@@ -12,7 +12,7 @@ use crate::assets::gib_prefabs::{
 use crate::audio::{Sfx, emit_sfx};
 use crate::beheading::Victim;
 use crate::boomer::Bursting;
-use crate::doodads::{DoodadSprites, EnemyClock, MookCorpse, MookKind};
+use crate::doodads::{DoodadSprites, Dropped, EnemyClock, MookCorpse, MookKind, drop_another};
 use crate::exit_portal::{BLOOD_WIND, ExitPortal, ROUND};
 use crate::hanging::{cell_of, is_frozen};
 use crate::stains::Side;
@@ -210,13 +210,19 @@ pub fn burst_bodies(
     mut commands: Commands,
     mut sfx: Option<ResMut<Messages<Sfx>>>,
     mut vfx: Option<ResMut<Messages<VfxEvent>>>,
-    bodies: Query<(Entity, &MookCorpse, &Transform), (Without<Bursting>, Without<Fuse>)>,
+    bodies: Query<
+        (Entity, &MookCorpse, &Transform, Option<&Dropped>),
+        (Without<Bursting>, Without<Fuse>),
+    >,
 ) {
-    for (entity, body, tf) in &bodies {
+    for (entity, body, tf, grenade) in &bodies {
         if body.hp >= BURSTS_BELOW || body.kind.gibs().is_empty() {
             continue;
         }
         commands.entity(entity).try_despawn();
+        if let Some(first) = grenade {
+            drop_another(&mut commands, body, body.feet(tf), first);
+        }
         emit_sfx(&mut sfx, Sfx::GibSplat);
         let gibs = VfxEvent::Gibs {
             kind: body.kind,

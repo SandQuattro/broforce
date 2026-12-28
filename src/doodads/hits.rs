@@ -9,7 +9,7 @@ use super::mooks::{Mook, MookExtra, SUICIDE_DAMAGE};
 use super::pulses::disarm_shield;
 use super::pure_evil::{PureEvil, SatanAi};
 use super::thrown_mooks::ThrownMook;
-use super::{DoodadSprites, EnemyClock, Z_ENEMY_BULLET, feet_of, rect_contains};
+use super::{DoodadSprites, EnemyClock, feet_of, rect_contains};
 use crate::acid;
 use crate::audio::{Sfx, emit_sfx};
 use crate::beheading::{HEADSMAN, Victim, Wound, tear_head_off, wound};
@@ -103,29 +103,6 @@ pub(super) fn bullet_strikes(at: Vec2, reach: Vec2, feet: Vec2, size: Vec2) -> b
 /// hits a given Mook at most once across frames without a `0.1 s` cooldown.
 #[derive(Component, Default)]
 pub struct ShockWaveHitList(Vec<Entity>);
-
-/// `MookGrenadier.DropDeathGrenade`.
-pub(crate) fn drop_grenade(
-    commands: &mut Commands,
-    sprites: &DoodadSprites,
-    feet: Vec2,
-    vel_x: f32,
-) {
-    commands.spawn((
-        crate::enemies::EnemyBomb {
-            vel: Vec2::new(vel_x * 0.25, 130.0),
-            life: 1.4,
-        },
-        Sprite {
-            image: sprites.bullet.clone(),
-            rect: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
-            custom_size: Some(Vec2::splat(12.0)),
-            color: Color::srgb(0.45, 0.85, 0.25),
-            ..default()
-        },
-        Transform::from_xyz(feet.x, feet.y + SPRITE_OFFSET_Y + 4.0, Z_ENEMY_BULLET),
-    ));
-}
 
 /// Bullet handling for mooks and PureEvil.
 #[allow(clippy::too_many_arguments)]
@@ -623,12 +600,6 @@ pub fn resolve_doodad_hits(
                                 commands.spawn(Blaze::new(heat, 1).at(feet));
                                 gore::blow_apart(&mut vfx, who, feet);
                             } else {
-                                if kind == MookKind::Grenadier
-                                    && bleeds
-                                    && let Some(sprites) = sprites.as_deref()
-                                {
-                                    drop_grenade(&mut commands, sprites, feet, impulse.x);
-                                }
                                 spawn_mook_corpse(
                                     &mut commands,
                                     sprites.as_deref(),

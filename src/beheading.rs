@@ -3,9 +3,7 @@
 use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
-use crate::doodads::{
-    DoodadSprites, Mook, MookExtra, MookKind, batter_mook, drop_grenade, feet_of,
-};
+use crate::doodads::{DoodadSprites, Mook, MookExtra, MookKind, batter_mook, feet_of};
 use crate::flame_worm::enemy_step;
 use crate::hanging::chance;
 use crate::player::{EnemyExplosion, PlayerFeedback, StrikeBox};
@@ -240,9 +238,6 @@ pub fn run_headless(
                 MookKind::Skinless | MookKind::Suicide => 15,
                 _ => 1,
             };
-            if kind == MookKind::Grenadier {
-                drop_grenade(&mut commands, &sprites, feet, mook.vel.x);
-            }
             tf.translation.y += 2.0;
             let damage = ex.hp + more;
             batter_mook(

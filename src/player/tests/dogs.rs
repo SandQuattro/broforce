@@ -14,7 +14,7 @@ use crate::undead::{Undead, animate_rising, raise_undead};
 const HELL: u8 = 4;
 
 /// A hall of 20 cells with a hero at its left end.
-fn kennel() -> App {
+pub(super) fn kennel() -> App {
     let mut app = hall(0, None);
     app.add_systems(
         Update,
@@ -36,7 +36,7 @@ fn wait(app: &mut App, seconds: f32) {
     run_for(app, seconds, PlayerInput::default());
 }
 
-fn put_mook(app: &mut App, x: f32, kind: MookKind) -> Entity {
+pub(super) fn put_mook(app: &mut App, x: f32, kind: MookKind) -> Entity {
     let feet = Vec2::new(x, 8.0);
     let sprites = DoodadSprites::default();
     let world = app.world_mut();
@@ -46,7 +46,7 @@ fn put_mook(app: &mut App, x: f32, kind: MookKind) -> Entity {
     mook
 }
 
-fn put_corpse(app: &mut App, x: f32, kind: MookKind) -> Entity {
+pub(super) fn put_corpse(app: &mut App, x: f32, kind: MookKind) -> Entity {
     let at = Vec2::new(x, 8.0 + SPRITE_OFFSET_Y);
     let sprites = DoodadSprites::default();
     let world = app.world_mut();

@@ -16,6 +16,7 @@ mod cages;
 mod checkpoints;
 mod corpses;
 mod enemy_bullets;
+mod evil_grenades;
 mod explosions;
 mod falling_blocks;
 mod fire;
@@ -58,11 +59,11 @@ pub use checkpoints::{Checkpoint, update_checkpoint_flags, update_checkpoints};
 pub use corpses::{MookCorpse, revive_corpse, update_mook_corpses};
 pub(crate) use corpses::{fell_mook, spawn_mook_corpse};
 pub use enemy_bullets::{EnemyBullet, update_enemy_bullets};
+pub use evil_grenades::{Dropped, EvilGrenade, drop_another, run_evil_grenades, throw_heroes_up};
 pub use explosions::apply_explosions;
 pub(crate) use explosions::show_debris;
 pub use falling_blocks::update_falling_blocks;
 pub use fire::{Blaze, FirePatch, burn_units, update_fire_patches};
-pub(crate) use hits::drop_grenade;
 pub use hits::resolve_doodad_hits;
 pub use mook_kinds::MookKind;
 pub use mook_mind::{Foe, Nature};
@@ -136,6 +137,8 @@ pub struct DoodadSprites {
     pub rambro_face: Handle<Image>,
     pub alarm_bubble: Handle<Image>,
     pub mook_grenadier: Handle<Image>,
+    /// `GrenadeEvilSmall` and its glow.
+    pub evil_grenade: [Handle<Image>; 2],
     pub mook_bazooka: Handle<Image>,
     pub mook_bazooka_gun: Handle<Image>,
     pub mook_jetpack: Handle<Image>,
@@ -385,6 +388,8 @@ impl DoodadSprites {
             rambro_face: load("props/rambro_face.rgba", images),
             alarm_bubble: load("biomes/interactive/alarm_bubble.rgba", images),
             mook_grenadier: load("props/mook_grenadier.rgba", images),
+            evil_grenade: ["", "_glow"]
+                .map(|look| load(&format!("vfx/evil_grenade{look}.rgba"), images)),
             mook_bazooka: load("props/mook_bazooka.rgba", images),
             mook_bazooka_gun: load("props/mook_bazooka_gun.rgba", images),
             mook_jetpack: load("props/mook_jetpack.rgba", images),

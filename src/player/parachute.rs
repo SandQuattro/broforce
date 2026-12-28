@@ -4,8 +4,8 @@
 use bevy::prelude::*;
 
 use super::{
-    GRAVITY, GunVisual, MAX_DT, Player, PlayerFeedback, PlayerLife, SPRITE_OFFSET_Y,
-    raycast_solid_terrain,
+    ActiveSpecialBuffs, GRAVITY, GunVisual, MAX_DT, Player, PlayerFeedback, PlayerLife,
+    SPRITE_OFFSET_Y, raycast_solid_terrain,
 };
 use crate::doodads::{DoodadSprites, canopy_sprite};
 use crate::parallax::ParallaxCamera;
@@ -52,6 +52,21 @@ enum Stage {
     /// `parachuteDelay`.
     Late(f32),
     Open,
+}
+
+/// `TestVanDammeAnim.Knock`.
+pub(crate) fn knock_hero(
+    hero: &mut Player,
+    chute: &mut Parachute,
+    buffs: Option<&mut ActiveSpecialBuffs>,
+    life: Option<&mut PlayerLife>,
+    force: Vec2,
+) {
+    if let Some(buffs) = buffs {
+        buffs.blast_x = (buffs.blast_x + force.x * 0.5).clamp(-200.0, 200.0);
+    }
+    hero.vel.y = (hero.vel.y + force.y).min(300.0);
+    chute.knock(force.y, life);
 }
 
 impl Parachute {

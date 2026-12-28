@@ -5,6 +5,7 @@ use bevy::prelude::*;
 use super::brutes::{BruteHunt, brute_strikes};
 use super::corpses::spawn_mook_corpse;
 use super::enemy_bullets::{ENEMY_BULLET_LIFE, ENEMY_BULLET_SPEED, EnemyBullet};
+use super::evil_grenades::{self, drop_grenade};
 use super::fire::{Blaze, FirePatch};
 use super::mook_kinds::MookKind;
 use super::mook_mind::{Foe, Mind, Nature, Senses, Word};
@@ -230,6 +231,9 @@ pub(super) fn crush(
         MookKind::LostSoul => lost_soul::go_off(commands, feet, true),
         _ if kind.is_boomer() => boomer::squash(commands, kind, feet),
         _ => {
+            if kind == MookKind::Grenadier {
+                drop_grenade(commands, feet, Vec2::ZERO);
+            }
             let gibs = VfxEvent::Gibs {
                 kind,
                 headless,
@@ -1113,6 +1117,11 @@ pub fn update_mooks(
             }
         }
 
+        // `MookGrenadier.RunMovement` and `AnimateJumping`.
+        if let Some(ex) = extra.as_deref_mut().filter(|_| !mook.grounded) {
+            ex.reflexes.drop_toss();
+        }
+        let is_tossing = extra.as_deref().is_some_and(|ex| ex.reflexes.tosses());
         // `MookHellBoomer.AddSpeedLeft`.
         let lifts_weight = kind.is_boomer() && matches!(mook.frame.rem_euclid(8), 5 | 6);
         // `SkinnedMook.GetFootPoofColor`.
@@ -1198,6 +1207,9 @@ pub fn update_mooks(
             } else {
                 stride(mook.vel.x, dir, speed, dt)
             };
+            if is_tossing {
+                mook.vel.x = 0.0;
+            }
             let mut delta = mook.vel * dt;
             if let Some(ex) = extra.as_deref_mut() {
                 ex.blast_x *= (1.0 - 4.0 * dt).max(0.0);
@@ -1421,7 +1433,7 @@ pub fn update_mooks(
             dir != 0.0 && mook.grounded
         };
         let charges = kind.is_bomber() && is_alert && runs;
-        let raised_hands = if is_ball {
+        let raised_hands = if is_ball || is_tossing {
             None
         } else if who.headless {
             Some(kind.panic_cycle(false))
@@ -1659,32 +1671,11 @@ pub fn update_mooks(
                     },
                 );
             } else if kind == MookKind::Grenadier {
-                // `MookGrenadier`: lobs arcing grenade!
-                let dx = hero_feet.map_or(0.0, |hero| hero.x - pos.x);
-                let throw_vx = (dx.clamp(-160.0, 160.0) * 1.15).clamp(-190.0, 190.0);
-                let muzzle = pos + Vec2::new(mook.facing * 8.0, 14.0);
-                commands.spawn((
-                    crate::enemies::EnemyBomb {
-                        vel: Vec2::new(
-                            if throw_vx.abs() < 40.0 {
-                                mook.facing * 85.0
-                            } else {
-                                throw_vx
-                            },
-                            185.0,
-                        ),
-                        life: 2.2,
-                    },
-                    Sprite {
-                        image: sprites.bullet.clone(),
-                        rect: Some(Rect::new(0.0, 0.0, 16.0, 16.0)),
-                        custom_size: Some(Vec2::splat(12.0)),
-                        color: Color::srgb(0.45, 0.85, 0.25),
-                        ..default()
-                    },
-                    Transform::from_xyz(muzzle.x, muzzle.y, Z_ENEMY_BULLET),
-                ));
-                emit_sfx(&mut sfx, Sfx::BroThrow);
+                let knows = (extra.as_deref()).is_some_and(|ex| ex.mind.knows_hero());
+                let hero = hero_feet.filter(|_| knows);
+                let luck = crate::hanging::chance(time.elapsed_secs() + pos.x);
+                evil_grenades::throw(&mut commands, &grid, pos, mook.facing, hero, luck);
+                emit_sfx(&mut sfx, Sfx::GrenadierThrow);
             } else if kind == MookKind::Bazooka {
                 // `MookBazooka`: fires `100 px/s` RPG rocket (`fireDelay = 1.4 s`, `-40` recoil).
                 mook.gun_frame = 3;

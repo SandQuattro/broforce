@@ -277,6 +277,11 @@ impl Mind {
         self.mood == Mood::Curious
     }
 
+    /// `PolymorphicAI.GetPlayerRange`.
+    pub fn knows_hero(&self) -> bool {
+        matches!(self.seen, Foe::Hero(_))
+    }
+
     /// `MentalState.Attracted`.
     pub fn is_attracted(&self) -> bool {
         self.mood == Mood::Attracted

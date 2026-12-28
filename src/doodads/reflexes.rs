@@ -19,6 +19,10 @@ const PUSH: f32 = 30.0;
 const LOOKS_AT_FIRST: i32 = -28;
 const LOOKS_AFTER_MOVE: i32 = -5;
 const LOOKS: i32 = 28;
+/// `MookGrenadier.AnimateThrowingHeldObject`: 8 frames, the grenade flies at the sixth.
+const TOSS_FRAME: f32 = 0.045;
+const TOSS_FRAMES: f32 = 8.0;
+const LETS_GO: f32 = TOSS_FRAME * 5.0;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Reflexes {
@@ -33,6 +37,8 @@ pub struct Reflexes {
     numb: f32,
     /// `lookAroundFrames`.
     look: i32,
+    /// `usingGrenade`, and for how long.
+    toss: Option<f32>,
 }
 
 impl Default for Reflexes {
@@ -45,6 +51,7 @@ impl Default for Reflexes {
             hurt: 0,
             numb: 0.0,
             look: LOOKS_AT_FIRST,
+            toss: None,
         }
     }
 }
@@ -73,7 +80,13 @@ impl Reflexes {
         let is_new = holds && !self.holds;
         self.holds = holds;
         if kind == MookKind::Grenadier {
-            return is_new;
+            let Some(before) = self.toss else {
+                self.toss = is_new.then_some(0.0);
+                return false;
+            };
+            let time = before + dt;
+            self.toss = (time < TOSS_FRAME * TOSS_FRAMES).then_some(time);
+            return before < LETS_GO && time >= LETS_GO;
         }
         let rate = if kind == MookKind::BigGuy { 0.07 } else { 0.17 };
         if is_new && *delay <= 0.0 {
@@ -120,6 +133,16 @@ impl Reflexes {
         if is_weak { PUSH } else { 0.0 }
     }
 
+    /// `usingGrenade`.
+    pub fn tosses(&self) -> bool {
+        self.toss.is_some()
+    }
+
+    /// `MookGrenadier.AnimateJumping`.
+    pub fn drop_toss(&mut self) {
+        self.toss = None;
+    }
+
     /// `hurtStumbleFrames`.
     pub fn stumbles(&self) -> bool {
         self.stumble > 0
@@ -151,6 +174,13 @@ impl Reflexes {
             frame_time: 0.033,
             hides_gun,
         };
+        if let Some(time) = self.toss {
+            return Some(Pose {
+                cell: (17 + (time / TOSS_FRAME) as usize, 4),
+                frame_time: TOSS_FRAME,
+                hides_gun: true,
+            });
+        }
         if kind.is_trooper() {
             if self.stumble > 0 {
                 return Some(flinches(20, STUMBLES, self.stumble, true));
@@ -234,7 +264,7 @@ mod tests {
         let shots = |kind, held| shots(kind, &mut Reflexes::default(), &mut 0.0, held);
         assert_eq!(shots(MookKind::BigGuy, 1.2).len(), 18);
         assert_near(&shots(MookKind::Bazooka, 1.5), &[0.0]);
-        assert_near(&shots(MookKind::Grenadier, 1.5), &[0.0]);
+        assert_near(&shots(MookKind::Grenadier, 1.5), &[0.225]);
     }
 
     #[test]

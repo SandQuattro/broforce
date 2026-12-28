@@ -11,6 +11,7 @@ use super::{
 use crate::audio::Sfx;
 use crate::doodads::corpses::{MookCorpse, update_mook_corpses};
 use crate::doodads::enemy_bullets::EnemyBullet;
+use crate::doodads::evil_grenades::EvilGrenade;
 use crate::doodads::hits::resolve_doodad_hits;
 use crate::doodads::mook_kinds::MookKind;
 use crate::doodads::mook_mind::Mind;
@@ -1105,7 +1106,7 @@ fn grenadier_bazooka_and_jetpack_mooks_use_authentic_attacks_and_hover() {
     let mut shots = [false; 3];
     for _ in 0..200 {
         app.update();
-        shots[0] |= count::<crate::enemies::EnemyBomb>(&mut app) > 0;
+        shots[0] |= count::<EvilGrenade>(&mut app) > 0;
         shots[1] |= count::<crate::enemies::EnemyRocket>(&mut app) > 0;
         shots[2] |= count::<EnemyBullet>(&mut app) > 0;
     }

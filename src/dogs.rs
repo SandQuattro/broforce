@@ -6,8 +6,8 @@ use bevy::prelude::*;
 
 use crate::audio::{Sfx, emit_sfx};
 use crate::doodads::{
-    DoodadSprites, EnemyClock, Mook, MookCorpse, MookExtra, MookKind, Z_ENEMY, feet_of, frame_rect,
-    settle, spawn_mook_entity, unit_in_reach, wall_ahead,
+    DoodadSprites, Dropped, EnemyClock, Mook, MookCorpse, MookExtra, MookKind, Z_ENEMY,
+    drop_another, feet_of, frame_rect, settle, spawn_mook_entity, unit_in_reach, wall_ahead,
 };
 use crate::doors::HALF_WIDTH;
 use crate::hanging::{Strung, cell_of, chance, is_frozen};
@@ -324,7 +324,13 @@ pub fn feed_dogs(
     )>,
     units: Query<(&Mook, &MookExtra, &Transform), Without<Feast>>,
     mut corpses: Query<
-        (Entity, &mut MookCorpse, &mut Transform, Option<&mut Undead>),
+        (
+            Entity,
+            &mut MookCorpse,
+            &mut Transform,
+            Option<&mut Undead>,
+            Option<&Dropped>,
+        ),
         (Without<Strung>, Without<Mook>),
     >,
 ) {
@@ -392,10 +398,10 @@ pub fn feed_dogs(
             vel: Vec2::new(0.0, 100.0),
         };
         emit_vfx(&mut vfx, blood);
-        let meal = corpses.iter_mut().find(|(_, corpse, tf, _)| {
+        let meal = corpses.iter_mut().find(|(_, corpse, tf, ..)| {
             unit_in_reach(feet, BITE_REACH, corpse.feet(tf), corpse.kind.unit_size())
         });
-        let Some((meal, mut corpse, mut meal_tf, undead)) = meal else {
+        let Some((meal, mut corpse, mut meal_tf, undead, grenade)) = meal else {
             commands.entity(entity).remove::<Feast>();
             continue;
         };
@@ -411,6 +417,9 @@ pub fn feed_dogs(
             continue;
         }
         commands.entity(meal).try_despawn();
+        if let Some(first) = grenade {
+            drop_another(&mut commands, &corpse, corpse.feet(&meal_tf), first);
+        }
         emit_sfx(&mut sfx, Sfx::GibSplat);
         let gibs = VfxEvent::Gibs {
             kind: corpse.kind,
