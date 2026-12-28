@@ -2845,6 +2845,16 @@ pub fn spawn_vfx(
                         (Bits::Leaf | Bits::Rubble | Bits::HellRubble, _) => 4,
                         (Bits::Trash, _) => 3,
                         (Bits::Web, _) => 19,
+                        (Bits::Metal, _) => 12,
+                        // `SkullsBlock.GetSkullSpawnNumber`.
+                        (Bits::Skull, _) => {
+                            let (fewest, kinds) = match active_debris {
+                                0..=64 => (2, 3.0),
+                                65..=128 => (1, 3.0),
+                                _ => (0, 2.0),
+                            };
+                            fewest + (next_unit(&mut rng) * kinds) as usize
+                        }
                         _ => 7,
                     };
                     for _ in 0..count {

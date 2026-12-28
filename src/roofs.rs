@@ -11,7 +11,7 @@ use crate::audio::{Sfx, emit_sfx};
 use crate::decor::layer;
 use crate::level::Doodad;
 use crate::parallax::TILE;
-use crate::terrain::{Rng, Rolled, SANDBAG, TerrainGrid, is_barrel_supported};
+use crate::terrain::{Rng, Rolled, SANDBAG, SMALL_CAGE, TerrainGrid, is_barrel_supported};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 pub type Cell = (usize, usize);
@@ -287,7 +287,7 @@ pub fn weight(raw: u8) -> f32 {
     }
 }
 
-/// `RoofBlock.MakeEffects`, and those of a sandbag.
+/// `RoofBlock.MakeEffects`, and those of a sandbag and a small cage.
 pub fn break_up(
     sfx: &mut Option<ResMut<Messages<Sfx>>>,
     vfx: &mut Option<ResMut<Messages<VfxEvent>>>,
@@ -307,6 +307,18 @@ pub fn break_up(
             };
             emit_vfx(vfx, sand);
         }
+        emit_sfx(sfx, Sfx::TileBreakWood);
+        return;
+    }
+    if raw == SMALL_CAGE {
+        let metal = VfxEvent::Bits {
+            bits: Bits::Metal,
+            pos,
+            spread: 8.0,
+            force: 150.0,
+            vel: Vec2::new(0.0, 120.0),
+        };
+        emit_vfx(vfx, metal);
         emit_sfx(sfx, Sfx::TileBreakWood);
         return;
     }

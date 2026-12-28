@@ -207,6 +207,12 @@ always arise not in the map data itself, but at the seam:
 30. **Add new pictures to a shared sheet at its end.**
     `assets/local/` serves every checkout, and an older build has the old places of
     the pictures compiled in. A new one in the middle moves all that follow.
+31. **Two functions can share a name and differ in their answer.**
+    `Map.IsBlockSolidTerrain(collumn, row)` and the one that takes a ground type
+    first have lists of their own: skulls and pipes are only in the second. The
+    back walls ask the first and `ShowForeground` the second, so with one list for
+    both every row of a hill of skulls got a bright top edge. Compare the
+    parameters of the call before you reuse a ported function.
 
 ## Checklist Before Adding or Editing Any Level Object
 

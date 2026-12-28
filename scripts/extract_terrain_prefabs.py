@@ -2,8 +2,9 @@
 """
 REA-driven extraction of the remaining original terrain block prefabs for
 Mission 1 (`Level1a`): brick/stone foreground & background masks, cave rock,
-cave earth, big block, wooden crates and barrels; and of the city: its earth,
-road and bricks, sewers, vaults, pipes, vents, bridges and sandbags.
+cave earth, big block, wooden crates and barrels; of the city: its earth,
+road and bricks, sewers, vaults, pipes, vents, bridges and sandbags; and of Hell:
+its earth, rock, bricks, skulls, statues, small cages, bridges and ladders.
 
 Outputs composed RGBA sprites into git-ignored `assets/local/env/l1/terrain/`
 and `src/assets/terrain_prefabs.rs` metadata.
@@ -108,9 +109,12 @@ BG_FIELDS = [
 ]
 
 
+# The scripts with the sets.
+SET_SCRIPTS = ("DirtBlock", "BrickBlock", "BrickBlockBig", "PipeBlock", "SkullsBlock", "AlienFleshBlock")
 # The material that a block forces on the pieces of a set.
 FORCED = {
     "foregroundPrefabs": "forceEdgeForegroundMaterial",
+    "backgroundEdgesPrefabs": "forceEdgeForegroundMaterial",
     "foregroundBrickPrefabs": "forceCenterTileForegroundMaterial",
     "backgroundPrefabs": "forceCenterTileBackgroundMaterial",
 }
@@ -207,7 +211,7 @@ def extract_list(name, arr_owner, arr, prefix, paint=None):
 def extract_set(prefix, holder, ptr, field, fields):
     """The pieces of one set of a block, painted with the material that the block
     forces on them, and `<prefix>_SET` with all lists in the order of `fields`."""
-    mb, ct = find_block_script(holder, ptr, ("DirtBlock", "BrickBlock", "BrickBlockBig", "PipeBlock"))
+    mb, ct = find_block_script(holder, ptr, SET_SCRIPTS)
     pieces = R.resolve(mb, ct[field])
     forced = R.resolve(mb, ct[FORCED[field]])
     paint = forced and (material_textures(forced)[0]["_MainTex"], prefix)
@@ -263,8 +267,8 @@ def seepage_strip(obj, material):
     return stages(main.size, texel), box
 
 
-def extract_edge_blood(prefix, holder, field):
-    mb, ct = find_block_script(holder, holder.read_typetree()[field], ("DirtBlock", "AlienFleshBlock"))
+def extract_edge_blood(prefix, holder, ptr):
+    mb, ct = find_block_script(holder, ptr, SET_SCRIPTS)
     fg = R.resolve(mb, ct["foregroundPrefabs"])
     forced = R.resolve(mb, ct["forceEdgeBloodSeepageForegroundMaterial"])
     fg_tt = fg.read_typetree()
@@ -392,13 +396,30 @@ for prefix, holder, ptr in (
 ):
     extract_set(prefix, holder, ptr, "backgroundPrefabs", BG_FIELDS)
 
+hell = theme_holder(THEMEHOLDER_HELL)
+hell_tt = hell.read_typetree()
+for prefix, field in (("HELL", "hellDirt"), ("HELL_ROCK", "hellRock"), ("SKULLS", "skullsBlock")):
+    extract_set(prefix, shared, assets[field], "foregroundPrefabs", FG_FIELDS)
+    # The skulls have no `bloodyMaterial`.
+    if prefix != "SKULLS":
+        extract_edge_blood(prefix, shared, assets[field])
+bricks = hell_tt["blockPrefabBrickTop"]
+extract_set("HELL_BRICK_FG", hell, bricks, "foregroundBrickPrefabs", BG_FIELDS)
+extract_set("HELL_BRICK_SURF", hell, bricks, "foregroundPrefabs", FG_FIELDS)
+extract_set("HELL_BRICK_BROKEN", hell, bricks, "backgroundPrefabs", BG_FIELDS)
+# The edges of a broken one.
+extract_set("HELL_BRICK_DARK", hell, bricks, "backgroundEdgesPrefabs", FG_FIELDS)
+extract_set("HELL_BG", hell, hell_tt["blockPrefabEarthBehind"], "backgroundPrefabs", BG_FIELDS)
+extract_set("HELL_BRICK_BEHIND", hell, hell_tt["blockPrefabBrickBehind"], "backgroundPrefabs", BG_FIELDS)
+
 # Ladder top prefabs (Map.PlaceGround): `ladderPrefabTopLeft` and `TopRight` show
 # the same picture as `TopMiddle`.
-# Every ladder of the city shows one picture.
+# Every ladder of the city shows one picture, and every ladder top of Hell.
 for label, holder, ptr in (
     ("LADDER_TOP_MIDDLE", th, tt["ladderPrefabTopMiddle"]),
     ("LADDER_TOP_ALONE", th, tt["ladderPrefabTopAlone"]),
     ("CITY_LADDER", city, city_tt["ladderPrefabTopMiddle"]),
+    ("HELL_LADDER_TOP", hell, hell_tt["ladderPrefabTopMiddle"]),
 ):
     obj = R.resolve(holder, ptr)
     res = prefab_image(obj)
@@ -407,6 +428,9 @@ for label, holder, ptr in (
         rel = f"env/l1/terrain/{label.lower()}.rgba"
         save_rgba(rel, img)
         defs.setdefault(label, []).append((rel, float(ox), float(oy), float(w), float(h)))
+
+for i, ptr in enumerate(hell_tt["ladderPrefabs"]):
+    extract_list("HELL_LADDER", hell, [ptr], f"hell_ladder_{i}")
 
 # Single-sprite wood crates and barrels. The last barrel is the one with acid.
 barrels = [(th, ptr) for ptr in tt["blockPrefabBarrels"]] + [(shared, assets["acidBarrel"])]
@@ -501,6 +525,7 @@ extract_bridge("PLANK_BRIDGE", th, tt["blockPrefabBridge2"])
 forest = theme_holder(THEMEHOLDER_FOREST)
 extract_bridge("FOREST_BRIDGE", forest, forest.read_typetree()["blockPrefabBridge2"])
 extract_bridge("METAL_BRIDGE", city, city_tt["MetalBridge"])
+extract_bridge("STONE_BRIDGE", hell, hell_tt["blockPrefabBridge2"])
 
 # `ThatchRoofBlock` and `WoodenBackgroundBlock` choose their cells of these.
 for slug, holder, field in (
@@ -520,16 +545,20 @@ save_sheet("hut_broken_top", hut_mb, hut_ct["shatteredTopPrefab"], (0, 240, 64, 
 save_sheet("city_vent", city, city_tt["blockPrefabBunkerBehind"])
 save_sheet("shaft", city, city_tt["blockPrefabShaftBehind"])
 save_sheet("sandbag", city, city_tt["SandbagBlock"])
+save_sheet("small_cage", hell, hell_tt["smallCage"])
+for slug, holder in (("statue", th), ("statue_hell", hell)):
+    ptr = holder.read_typetree()["blockPrefabStatueBlock"]
+    statue, fields = find_block_script(holder, ptr, ("StatueBlock",))
+    save_sheet(slug, statue, fields["blockPiecePrefabs"][0])
 
 # Blood on the edges: of the pieces above, and of the earth that our game draws
 # as plain tiles.
-extract_edge_blood("EARTH", th, "blockPrefabEarthTop")
-extract_edge_blood("CAVE_ROCK", th, "blockPrefabCaveRock")
-extract_edge_blood("CAVE_EARTH", th, "blockPrefabCaveEarth")
-extract_edge_blood("FLESH", th, "blockPrefabAlienFlesh")
-extract_edge_blood("CITY", city, "blockPrefabEarthTop")
-extract_edge_blood("CITY_ROAD", city, "CityRoad")
-extract_edge_blood("HELL", theme_holder(THEMEHOLDER_HELL), "blockPrefabCaveEarth")
+extract_edge_blood("EARTH", th, tt["blockPrefabEarthTop"])
+extract_edge_blood("CAVE_ROCK", th, tt["blockPrefabCaveRock"])
+extract_edge_blood("CAVE_EARTH", th, tt["blockPrefabCaveEarth"])
+extract_edge_blood("FLESH", th, tt["blockPrefabAlienFlesh"])
+extract_edge_blood("CITY", city, city_tt["blockPrefabEarthTop"])
+extract_edge_blood("CITY_ROAD", city, city_tt["CityRoad"])
 extract_brick_blood()
 
 lines = [

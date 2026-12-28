@@ -238,23 +238,7 @@ def extract_biome_tiles_and_enemies() -> int:
 
     # Authentic 16x16 tile crops directly from original Broforce biome atlases.
     tile_specs = [
-        # City tiles
-        ("city_earth", "city_dirt", "opaque"),
-        ("city_earth_top", "city_dirt", "top"),
-        ("city_brick", "city_bricks", "opaque"),
-        ("city_brick_back", "city_bricks_Dark", "opaque"),
-        ("city_road", "Urban_RoadRock", "opaque"),
-        ("city_sewer", "city_sewer_bricks", "opaque"),
-        ("city_vault", "city_sewer_Dark", "opaque"),
         # Hell tiles
-        ("hell_earth", "Hell Dirt", "opaque"),
-        ("hell_earth_top", "Hell Dirt", "top"),
-        ("hell_earth_back", "Hell Earth Background", "opaque"),
-        ("hell_brick", "Hell_Temple_bricks_Foreground", "opaque"),
-        ("hell_brick_back", "Hell_Temple_bricks_Background", "opaque"),
-        ("hell_bunker", "Hell_Bunker_bricks_Foreground", "opaque"),
-        ("hell_rock", "Hell_Rock", "opaque"),
-        ("hell_big", "Hell BigBlock", "opaque"),
         ("hell_falling", "Hell FallingBlock", "top"),
         ("hell_spikes", "SpikesHellInfront", "top"),
         # Alien Hive tiles

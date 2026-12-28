@@ -10,6 +10,7 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use bevy::ecs::entity::EntityHashSet;
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
@@ -18,12 +19,14 @@ use crate::assets::terrain_compat::is_terrain_compatible;
 use crate::assets::terrain_mask::background_piece;
 use crate::assets::terrain_sets::{BackgroundSet, BloodStrip, BrickSet, ForegroundSet, PipeSet};
 use crate::assets::{BridgeSprites, L1Piece, L1TerrainSprites};
+use crate::big_blocks::{self, BIG_BRICK, STATUE};
 use crate::decor::{TOWER, is_wire, layer};
 use crate::eggs;
 use crate::level::{BiomeTheme, Doodad, LevelData};
 use crate::parallax::{Looks, TILE};
 use crate::player::{GRENADE_HALF, Grenade, SPRITE_OFFSET_Y, TERRAIN_HALF};
 use crate::roofs::{BOARDS, HUT, Roofs, is_roof, shake_time, stand, stand_girders};
+use crate::skulls::{self, SKULLS, Skulls};
 use crate::stains::{Edge, Side};
 use crate::vfx::next_unit;
 
@@ -48,6 +51,8 @@ pub const Z_UNIQUE_STEP: f32 = 1e-4;
 
 /// The edges of bricks stick out from behind them (`Block.AddEdgePiece`).
 pub const Z_BRICK_EDGE: f32 = Z_TERRAIN - 3.0;
+/// The edges that a broken brick keeps.
+const Z_BROKEN_EDGE: f32 = Z_BRICK_EDGE - 1.0;
 /// The curbs of the city (`topEdgesOpen` with 0.4 instead of -3).
 const Z_CURB: f32 = layer(5.2);
 /// `foregroundCentreZOffset` of a pipe, its machines, and what lies on it.
@@ -59,6 +64,13 @@ const Z_ON_PIPE: f32 = layer(8.0);
 const SOLID_TERRAIN_TYPES: &[u8] = &[
     0, 2, 42, 74, 75, 48, 7, 55, 79, 62, 63, 64, 40, 38, 18, 54, 82, 83, 84, 112, 85, 86, 93, 98,
     99, 101, 104, 115,
+];
+
+/// `Map.IsGroundTypeSolid`: what hides the edges of the blocks beside it. A list
+/// of its own, with skulls, pipes, and containers.
+const EDGE_HIDING_TYPES: &[u8] = &[
+    0, 2, 7, 10, 11, 18, 32, 38, 40, 42, 48, 49, 54, 55, 56, 62, 69, 70, 71, 72, 74, 75, 79, 82,
+    83, 84, 85, 86, 93, 96, 98, 99, 103, 104, 112, 115,
 ];
 
 /// Stored `groundType`s of the blocks that turn a bridge below them into a
@@ -132,11 +144,13 @@ fn is_bridge(raw: u8) -> bool {
 pub const HEAVY: u8 = 90;
 /// `SandbagBlock`.
 pub const SANDBAG: u8 = 83;
+/// `SmallCageBlock`.
+pub const SMALL_CAGE: u8 = 53;
 
-/// `FallingBlock`: slabs, sandbags, barrels, tanks, crates, boulders, roofs and huts fall
-/// whole. The eggs have a system of their own, and no level has tyres.
+/// `FallingBlock`: slabs, sandbags, barrels, tanks, crates, small cages, boulders, roofs
+/// and huts fall whole. The eggs have a system of their own, and no level has tyres.
 pub fn is_loose(raw: u8) -> bool {
-    matches!(raw, 12 | 16..=18 | HEAVY | SANDBAG) || is_roof(raw)
+    matches!(raw, 12 | 16..=18 | HEAVY | SANDBAG | SMALL_CAGE) || is_roof(raw)
 }
 
 /// What a loss of the block `below` does to the one `above`, by the rules of
@@ -159,7 +173,7 @@ fn follows(below: u8, above: u8) -> Follows {
     match (below, above) {
         // The chance of a ladder is 0.
         (_, 0 | 6 | 39 | 63..=65 | 13) => Follows::Never,
-        (_, 19 | 26 | PIPE | 42 | 53) | (26 | 42, _) => Follows::Never,
+        (_, 19 | 26 | PIPE | 42) | (26 | 42, _) => Follows::Never,
         (_, 31..=33) if is_bridge(below) => Follows::ByChance,
         (_, 31..=33) if matches!(kind(below), 1 | 21 | 47 | 48) => Follows::ByChance,
         (_, 31..=33) => Follows::Never,
@@ -310,6 +324,7 @@ fn loose_sprite(
             let bags = cut(&art.sandbag, variant % 2, variant / 2);
             return (bags, Anchor::CENTER);
         }
+        SMALL_CAGE => return (cut(&art.small_cage, 0, 0), Anchor::CENTER),
         12 | 17 => None,
         HEAVY => art.crate_doodads.get(variant),
         18 => art.sets.wood.get(variant),
@@ -514,7 +529,12 @@ pub fn update_block_collapse(
             hp.hp[cell.1][cell.0] = 0;
         }
         dirty.0 = true;
-        let stone = matches!(raw, 2 | 8 | 21);
+        let pos = Vec2::new(cell.0 as f32, cell.1 as f32) * TILE;
+        if raw == SKULLS {
+            skulls::scatter(&mut sfx, &mut vfx, pos, None);
+            continue;
+        }
+        let stone = matches!(raw, 2 | BIG_BRICK | 21 | STATUE);
         let sound = if is_bridge(raw) {
             crate::audio::Sfx::TileBreakWood
         } else if stone {
@@ -523,7 +543,6 @@ pub fn update_block_collapse(
             crate::audio::Sfx::TileBreakDirt
         };
         crate::audio::emit_sfx(&mut sfx, sound);
-        let pos = Vec2::new(cell.0 as f32, cell.1 as f32) * TILE;
         let look = if is_bridge(raw) {
             crate::vfx::VfxEvent::WoodDebris { pos }
         } else {
@@ -536,6 +555,11 @@ pub fn update_block_collapse(
         dirty.0 = true;
         let pos = Vec2::new(x as f32, y as f32) * TILE;
         crate::roofs::break_up(&mut sfx, &mut vfx, raw, pos);
+    }
+    for ((x, y), damage) in std::mem::take(&mut grid.skulls.shot) {
+        dirty.0 = true;
+        let pos = Vec2::new(x as f32, y as f32) * TILE;
+        skulls::scatter(&mut sfx, &mut vfx, pos, Some(damage));
     }
     for _ in 0..std::mem::take(&mut grid.collapse.groans) {
         crate::audio::emit_sfx(&mut sfx, crate::audio::Sfx::SlabShake);
@@ -748,7 +772,8 @@ pub struct TerrainHealth {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CellDamageResult {
     None,
-    /// Also a roof or a boulder that breaks: `update_block_collapse` does the rest.
+    /// Also a roof, a boulder, a small cage, or skulls that break:
+    /// `update_block_collapse` does the rest.
     IgnitedBarrel,
     Chipped(u8),
     Destroyed(u8),
@@ -815,6 +840,9 @@ pub const PIPE: u8 = 28;
 const PIPE_FUSE: f32 = 0.11;
 const VAULT: u8 = 50;
 const CITY_BRICK: u8 = 59;
+/// The earth of the jungle behind a block of Hell.
+const BROKEN_EARTH: u8 = BROKEN | 1;
+const BROKEN_HELL_BRICK: u8 = BROKEN | 2;
 /// `BackgroundStoneDoodads`: windows in the back wall.
 const WINDOWS: u8 = 29;
 
@@ -822,19 +850,21 @@ const WINDOWS: u8 = 29;
 /// (`Block.SetCollapsedVisuals` -> `DirtBlock.ShowBrokenBackground`), matching
 /// each prefab's `backgroundPrefabs` (`DirtBlockBackgroundPrefabs` = 7,
 /// `BrickBlockBackgroundPrefabs` = 9; bridges, wood, and barrels leave air).
-pub fn collapsed_back_raw(raw: u8, is_city: bool) -> u8 {
+fn collapsed_back_raw(raw: u8, is_city: bool, is_hell: bool) -> u8 {
     match raw {
-        1 | 21 | 43 | 44 | 47 | 48 | 57 | 78 => 7, // Earth / HellEarth / CityEarth / CaveRock -> dark earth background
+        1 | 21 | STATUE | SKULLS | 48 if is_hell => BROKEN_EARTH,
+        2 if is_hell => BROKEN_HELL_BRICK,
+        1 | 21 | STATUE | 43..=48 | 57 | 78 => 7, // Earth / HellEarth / CityEarth / CaveRock -> dark earth background
         2 if is_city => BROKEN | CITY_BRICK,
         3 | PIPE | VAULT | CITY_BRICK => BROKEN | raw,
-        2 | 8 | 34 => 9, // Brick / BrickBlockBig / Statue -> dark brick background
+        2 | 8 => 9,              // Brick / BrickBlockBig -> dark brick background
         14 | 36 | 37 | 52 => 41, // AlienEarth / AlienFlesh -> alien hive background
-        _ => 0,          // Bridges, wood, barrels, ladders, eggs -> empty
+        _ => 0,                  // Bridges, wood, barrels, ladders, eggs -> empty
     }
 }
 
 fn promote_collapsed_background(grid: &mut TerrainGrid, x: usize, y: usize, raw: u8) {
-    let back = collapsed_back_raw(raw, grid.is_city);
+    let back = collapsed_back_raw(raw, grid.is_city, grid.is_hell);
     let wall = grid.back[y][x];
     // `Map.PlaceGround` puts these before the wall behind them.
     let is_before = matches!(raw, 1 | 21 | 43 | 48 | 57 | CITY_BRICK | 78);
@@ -941,7 +971,11 @@ fn wear_terrain_cell(
     if health.hp[y][x] <= 0 {
         grid.collapse_cell(x, y);
         health.hp[y][x] = 0;
-        if is_roof(raw) || raw == SANDBAG {
+        if raw == SKULLS {
+            grid.skulls.shot.push(((x, y), damage));
+            return CellDamageResult::IgnitedBarrel;
+        }
+        if is_roof(raw) || matches!(raw, SANDBAG | SMALL_CAGE) {
             grid.roofs.debris.push(((x, y), raw));
             return CellDamageResult::IgnitedBarrel;
         }
@@ -990,8 +1024,13 @@ pub struct TerrainGrid {
     /// A wide crate is in its lower left cell.
     pub shaking: BTreeMap<(usize, usize), f32>,
     pub roofs: Roofs,
+    pub skulls: Skulls,
+    /// `otherBigBlockPieces`: what breaks with a cell of a big block or a statue.
+    pub joined: HashMap<(i32, i32), Vec<(i32, i32)>>,
     /// Where broken crates threw their ammo out.
     pub spilled: Vec<Vec2>,
+    /// Where broken cages let their prisoners go.
+    pub freed: Vec<Vec2>,
     /// The closed doors, and the glass that is whole.
     pub barriers: Vec<Rect>,
     /// The bridges below other blocks: a support without a deck
@@ -1062,6 +1101,7 @@ impl TerrainGrid {
             })
             .collect();
         grid.settle_roofs(&level.doodads);
+        grid.join_blocks();
         grid.pile_sandbags();
         grid.roll_barrels(level, 0);
         for (doodad, d) in level.doodads.iter().enumerate() {
@@ -1082,6 +1122,14 @@ impl TerrainGrid {
             .map(|block| (block, false))
             .collect();
         grid
+    }
+
+    /// `ShowForeground` of the big blocks and the statues.
+    pub fn join_blocks(&mut self) {
+        let cells =
+            (0..self.height as i32).flat_map(|y| (0..self.width as i32).map(move |x| (x, y)));
+        let mates = cells.filter_map(|(x, y)| Some(((x, y), big_blocks::part(self, x, y)?.mates)));
+        self.joined = mates.collect();
     }
 
     /// `Map.PlaceGround`: which picture every sandbag has, and whether it is one
@@ -1300,11 +1348,18 @@ impl TerrainGrid {
             return true;
         }
         let rolled = self.burn_out(x, y, chance);
-        if raw == 18 && rolled.variant == AMMO_CRATE {
-            self.spilled.push(Vec2::new(x as f32, y as f32) * TILE);
-        }
+        self.spill(raw, rolled.variant, Vec2::new(x as f32, y as f32) * TILE);
         promote_collapsed_background(self, x, y, raw);
         false
+    }
+
+    /// What was in a crate or a small cage that breaks.
+    pub fn spill(&mut self, raw: u8, variant: usize, at: Vec2) {
+        match (raw, variant) {
+            (18, AMMO_CRATE) => self.spilled.push(at),
+            (SMALL_CAGE, _) => self.freed.push(at),
+            _ => {}
+        }
     }
 
     /// `Block.DestroyBlockInternal`: the block is gone where it stood. Returns how
@@ -1365,6 +1420,7 @@ impl TerrainGrid {
         self.shaking.remove(&cell);
         self.collapse.chances.remove(&cell);
         self.roofs.spent.remove(&cell);
+        self.skulls.clear(cell);
         self.rolled.remove(&cell).unwrap_or_default()
     }
 
@@ -1372,7 +1428,7 @@ impl TerrainGrid {
     /// those around it as soon as it has gone.
     fn let_go(&mut self, (x, y): (usize, usize), raw: u8, push: f32) {
         self.tear_below((x, y), raw);
-        if !matches!(raw, 18 | HEAVY) {
+        if !matches!(raw, 18 | HEAVY | SMALL_CAGE) {
             let (x, y) = (x as i32, y as i32);
             for (x, y) in [(x, y), (x, y + 1), (x - 1, y), (x + 1, y)] {
                 if self.back_raw(x, y) == BOARDS {
@@ -1397,11 +1453,16 @@ impl TerrainGrid {
 
     /// The rest follows after [`COLLAPSE_DELAY`].
     fn remember(&mut self, cell: (usize, usize), raw: u8, chance: f32) {
+        let (chance, delay) = match raw {
+            // `SandBlock.RunCollapseLogic`.
+            SKULLS => (1.0, self.skulls.delay(cell)),
+            _ => (chance, COLLAPSE_DELAY),
+        };
         self.collapse.broken.push(Broken {
             cell,
             raw,
             chance,
-            delay: COLLAPSE_DELAY,
+            delay,
         });
     }
 
@@ -1467,14 +1528,22 @@ impl TerrainGrid {
             }
             broken.delay > 0.0
         });
+        for cell in self.skulls.broken(dt) {
+            self.collapse.crumbled.push((cell, SKULLS));
+            self.break_cell(cell.0, cell.1, 1.0);
+        }
         for Broken {
             cell: (x, y),
             raw,
-            chance,
+            mut chance,
             ..
         } in ready
         {
             let (ix, iy) = (x as i32, y as i32);
+            if matches!(raw, BIG_BRICK | STATUE) {
+                self.break_mates((ix, iy));
+                chance = 0.001;
+            }
             let above = match (self.back_raw(ix, iy + 1), self.raw(ix, iy + 1)) {
                 (HUT, _) => HUT,
                 // Only one that came to rest stands on the block.
@@ -1487,8 +1556,9 @@ impl TerrainGrid {
                 Follows::ByChance => is_unlucky,
                 Follows::Always => true,
             };
-            // `collapseChanceMultiplier`.
-            let fade = if matches!(raw, 4 | 5 | 40) { 1.0 } else { 0.5 };
+            // `collapseChanceMultiplier`: 0.5 of the metal and the stone bridge.
+            let is_wooden = matches!(raw, 4 | 5 | 40) && !(raw == 5 && self.is_hell);
+            let fade = if is_wooden { 1.0 } else { 0.5 };
             let faded = (chance * fade).min(1.0);
             if goes && above == BOARDS {
                 self.wake_board((x, y + 1));
@@ -1519,8 +1589,27 @@ impl TerrainGrid {
             if is_bridge(raw) {
                 self.crumble_beside(ix, iy - 1, 1.0);
             }
+            if raw == SKULLS {
+                // The ray of 24 px touches the block behind a gap.
+                let is_gap = !self.is_solid(ix, iy - 1) && self.is_solid(ix, iy - 2);
+                self.crumble_beside(ix, iy - 1 - i32::from(is_gap), -1.0);
+            }
         }
         std::mem::take(&mut self.collapse.crumbled)
+    }
+
+    /// `StatueBlock.DelayedCollapseAbove`: the other pieces, whatever stands there.
+    fn break_mates(&mut self, cell: (i32, i32)) {
+        for (x, y) in self.joined.get(&cell).cloned().unwrap_or_default() {
+            let raw = self.raw(x, y);
+            if is_loose(raw) {
+                self.disturb(x, y);
+            } else if self.health_of(raw) > 0 {
+                let cell = (x as usize, y as usize);
+                self.collapse.crumbled.push((cell, raw));
+                self.break_cell(cell.0, cell.1, 1.0);
+            }
+        }
     }
 
     /// `CrumbleBridge` of a block beside a lost one.
@@ -1540,6 +1629,8 @@ impl TerrainGrid {
                 self.break_cell(cell.0, cell.1, chance * 0.8);
                 self.collapse.crumbled.push((cell, raw));
             }
+        } else if raw == SKULLS {
+            self.skulls.crumble(cell, chance);
         } else if is_roof(raw) {
             if chance > 0.7 || !self.is_hung(x, y) {
                 self.roofs.spent.insert(cell);
@@ -1696,6 +1787,7 @@ impl TerrainGrid {
             36 => 62,
             37 => 63,
             42 => 68,
+            43 if self.is_hell => 74,
             43 => 2,
             44 => 70,
             45 => 71,
@@ -1836,14 +1928,20 @@ impl TerrainGrid {
     /// `Map.IsBlockSolidTerrain`: a foreground block exists, is intact, and its
     /// ground type is in the solid-terrain set. There is ground around the map.
     pub fn is_block_solid_terrain(&self, x: i32, y: i32) -> bool {
+        self.is_one_of(SOLID_TERRAIN_TYPES, x, y)
+    }
+
+    /// `Map.IsBlockSolidTerrain` with a ground type, as `ShowForeground` asks.
+    fn hides_edge(&self, x: i32, y: i32) -> bool {
+        self.is_one_of(EDGE_HIDING_TYPES, x, y)
+    }
+
+    /// Whether the block is of these ground types; there are some all around the map.
+    fn is_one_of(&self, types: &[u8], x: i32, y: i32) -> bool {
         if x < 0 || y < 0 || x as usize >= self.width || y as usize >= self.height {
             return true;
         }
-        if self.raw(x, y) == 0 {
-            return false;
-        }
-        let gt = self.block_ground_type(x, y);
-        SOLID_TERRAIN_TYPES.contains(&gt)
+        self.raw(x, y) != 0 && types.contains(&self.block_ground_type(x, y))
     }
 
     /// `Map.IsBlockCompatible`: neighbor block exists and its ground type is
@@ -2384,10 +2482,10 @@ fn dirt_show_foreground(
     let local1 = grid.is_block_compatible(gt_self, ix, iy - 1);
     let local2 = grid.is_block_compatible(gt_self, ix - 1, iy);
     let local3 = grid.is_block_compatible(gt_self, ix + 1, iy);
-    let local4 = !start.is_block_solid_terrain(ix, iy + 1);
-    let local5 = !start.is_block_solid_terrain(ix, iy - 1);
-    let local6 = !grid.is_block_solid_terrain(ix - 1, iy);
-    let local7 = !grid.is_block_solid_terrain(ix + 1, iy);
+    let local4 = !start.hides_edge(ix, iy + 1);
+    let local5 = !start.hides_edge(ix, iy - 1);
+    let local6 = !grid.hides_edge(ix - 1, iy);
+    let local7 = !grid.hides_edge(ix + 1, iy);
 
     // Before the edges, or a new edge would change it.
     let centre = if third {
@@ -2408,7 +2506,7 @@ fn dirt_show_foreground(
     );
 
     if third {
-        if !grid.is_block_solid_terrain(ix, iy + 1) {
+        if !grid.hides_edge(ix, iy + 1) {
             show_edge(
                 commands,
                 (&set.top_edges, &blood.top),
@@ -2441,7 +2539,7 @@ fn dirt_show_foreground(
                 seq,
             );
         }
-        if !grid.is_block_solid_terrain(ix, iy - 1) {
+        if !grid.hides_edge(ix, iy - 1) {
             show_edge(
                 commands,
                 (&set.bottom_edges, &blood.bottom),
@@ -2787,6 +2885,10 @@ fn spawn_bridge(
     }
 }
 
+fn rungs(pieces: &[L1Piece], place: usize) -> Option<&L1Piece> {
+    pieces.get(place.checked_rem(pieces.len())?)
+}
+
 /// The piece of a wide window that belongs to a cell of [`WINDOWS`], among solid
 /// walls (`Map.FindLargeBlockDimensions` and `useLargeWindowPieces`).
 fn window_pieces<'a>(
@@ -2810,52 +2912,49 @@ fn window_pieces<'a>(
     }
 }
 
-/// `BrickBlockBig.ShowForeground`: 2x2 corner body + brick surface overlays.
+/// `BrickBlockBig.ShowForeground` and `StatueBlock.ShowForeground`: a part of the whole
+/// picture with the edges of bricks.
 fn spawn_big_block(
     commands: &mut Commands,
     ground: &Ground,
     art: &L1TerrainSprites,
-    x: usize,
-    y: usize,
+    (x, y): (usize, usize),
+    is_hell: bool,
     rng: &mut Rng,
     seq: &mut u32,
 ) {
-    let grid = ground.grid;
     let (ix, iy) = (x as i32, y as i32);
-    // FindBigBlockFirstCollumn(18) / FindBigBlockTopRow(18) for a 2x2 cluster.
-    let mut first_col = ix;
-    while grid.raw(first_col - 1, iy) == 8 {
-        first_col -= 1;
-    }
-    let mut top_row = iy;
-    while grid.raw(ix, top_row + 1) == 8 {
-        top_row += 1;
-    }
-    let off_x = (ix - first_col).rem_euclid(2);
-    let off_y = (top_row - iy).rem_euclid(2);
-    let set = &art.sets.big_body;
-    let list = match (off_x, off_y) {
-        (0, 0) => &set.top_left_corner,
-        (0, _) => &set.bottom_left_corner,
-        (_, 0) => &set.top_right_corner,
-        _ => &set.bottom_right_corner,
+    let cell = Vec2::new(x as f32, y as f32) * TILE;
+    let Some(big_blocks::Part { picture, .. }) = big_blocks::part(ground.start, ix, iy) else {
+        return;
     };
-    let cell = Vec2::new(x as f32 * TILE, y as f32 * TILE);
-    if let Some(piece) = rng.pick(list) {
-        spawn_piece(commands, piece, cell, Z_TERRAIN, seq);
+    let raw = ground.grid.raw(ix, iy);
+    if raw == STATUE {
+        let sheet = if is_hell {
+            &art.statue_hell
+        } else {
+            &art.statue
+        };
+        spawn_sprite(
+            commands,
+            cut(sheet, picture.0, picture.1),
+            cell,
+            Z_TERRAIN,
+            seq,
+        );
+    } else {
+        let set = &art.sets.big_body;
+        let list = match picture {
+            (0, 0) => &set.top_left_corner,
+            (0, _) => &set.bottom_left_corner,
+            (_, 0) => &set.top_right_corner,
+            _ => &set.bottom_right_corner,
+        };
+        spawn_random(commands, list, cell, Z_TERRAIN, rng, seq);
     }
-    dirt_show_foreground(
-        commands,
-        ground,
-        &art.sets.brick_surf,
-        x,
-        y,
-        grid.block_ground_type(ix, iy),
-        true,
-        true,
-        rng,
-        seq,
-    );
+    let gt = ground.grid.block_ground_type(ix, iy);
+    let edges = &art.sets.brick_surf;
+    dirt_show_foreground(commands, ground, edges, x, y, gt, true, true, rng, seq);
 }
 
 /// The kind of a barrel, or whether a crate holds ammo.
@@ -2903,24 +3002,27 @@ pub fn cells_in_circle(grid: &TerrainGrid, center: Vec2, radius: f32) -> Vec<(us
 }
 
 /// `FallingBlock.StepOn`: a slab begins to shake when somebody lands on it, when
-/// the hero holds on to it or jumps against it, and when a grenade touches it.
+/// the hero holds on to it or jumps against it, and when a grenade touches it. A
+/// grenade does nothing to skulls (`SandBlock.StepOn`).
 pub fn update_falling_slabs(
     time: Res<Time>,
     mut grid: ResMut<TerrainGrid>,
     input: Option<Res<crate::input::PlayerInput>>,
-    heroes: Query<(&crate::player::Player, &Transform)>,
+    heroes: Query<(Entity, &crate::player::Player, &Transform)>,
     mooks: Query<(
+        Entity,
         &crate::doodads::Mook,
         &crate::doodads::MookExtra,
         &Transform,
     )>,
     grenades: Query<(&Grenade, &Transform)>,
+    mut falling: Local<EntityHashSet>,
 ) {
     let dt = time.delta_secs().clamp(0.0, 0.0334);
     let mut touched = Vec::new();
     let feet_of = |tf: &Transform, offset| tf.translation.truncate() - Vec2::new(0.0, offset);
     let holds_up = input.is_some_and(|input| input.jump_held || input.move_y > 0.0);
-    for (hero, tf) in &heroes {
+    for (_, hero, tf) in &heroes {
         let feet = feet_of(tf, SPRITE_OFFSET_Y);
         // `ConstrainToWalls`.
         if hero.wall_dir != 0 {
@@ -2936,15 +3038,26 @@ pub fn update_falling_slabs(
     }
     let heroes = heroes
         .iter()
-        .map(|(hero, tf)| (hero.vel, feet_of(tf, SPRITE_OFFSET_Y)));
+        .map(|(who, hero, tf)| (who, hero.vel, feet_of(tf, SPRITE_OFFSET_Y)));
     let mooks = mooks
         .iter()
-        .map(|(mook, ex, tf)| (mook.vel, feet_of(tf, ex.kind.frame_dims().2)));
-    for (vel, feet) in heroes.chain(mooks) {
-        // `TestVanDammeAnim.Land`: only a fall counts.
-        let to = feet + Vec2::Y * vel.y * dt;
-        if vel.y < -50.0 && standing_on_solid(&grid, to, TERRAIN_HALF.x) {
-            touched.extend([0.0, 6.0, -6.0].map(|side| to + Vec2::new(side, -1.0)));
+        .map(|(who, mook, ex, tf)| (who, mook.vel, feet_of(tf, ex.kind.frame_dims().2)));
+    // `TestVanDammeAnim.Land`: only a fall counts.
+    let fell = std::mem::take(&mut *falling);
+    for (who, vel, feet) in heroes.chain(mooks) {
+        if vel.y < -50.0 {
+            falling.insert(who);
+        } else if vel.y >= 0.0
+            && fell.contains(&who)
+            && standing_on_solid(&grid, feet, TERRAIN_HALF.x)
+        {
+            touched.extend([0.0, 6.0, -6.0].map(|side| feet + Vec2::new(side, -1.0)));
+        }
+    }
+    for at in &touched {
+        let (col, row) = (cell_at(at.x), cell_at(at.y));
+        if grid.raw(col, row) == SKULLS {
+            grid.skulls.step_on((col as usize, row as usize));
         }
     }
     // `Map.ConstrainToBlocks`.
@@ -3065,6 +3178,8 @@ pub fn spawn_terrain(
         height: level.height,
         cells: level.raw_terrain.clone(),
         back: level.raw_back.clone(),
+        is_city,
+        is_hell,
         ..default()
     };
     let ground = Ground {
@@ -3099,8 +3214,6 @@ pub fn spawn_terrain(
             let cell = Vec2::new(x as f32 * TILE, y as f32 * TILE);
             let mut rng = Rng::for_cell(x, y, 0);
             let tile = match back {
-                7 if is_hell => Some(&bt.hell_earth_back),
-                9 if is_hell => Some(&bt.hell_brick_back),
                 41 => Some(&bt.alien_earth_back),
                 _ => None,
             };
@@ -3130,14 +3243,17 @@ pub fn spawn_terrain(
                 continue;
             }
             let earth = surrounds(x, y, |x, y| grid.was_block_earth(x, y));
+            let solid = || surrounds(x, y, |x, y| start.is_block_solid_terrain(x, y));
             const BROKEN_SEWER: u8 = BROKEN | 3;
             const BROKEN_PIPE: u8 = BROKEN | PIPE;
             const BROKEN_VAULT: u8 = BROKEN | VAULT;
             const BROKEN_CITY_BRICK: u8 = BROKEN | CITY_BRICK;
             let (set, mask) = match back {
                 7 if is_city => (&sets.city_earth_back, earth),
-                7 => (&sets.earth_back, earth),
+                7 if is_hell => (&sets.hell_earth_back, earth),
+                7 | BROKEN_EARTH => (&sets.earth_back, earth),
                 9 | WINDOWS if is_city => (&sets.sewer_back, earth),
+                9 | WINDOWS if is_hell => (&sets.hell_brick_back, earth),
                 9 | WINDOWS => (&sets.brick_back, earth),
                 10 => (&sets.factory_back, earth),
                 11 | 69 => (&sets.sewer_back, earth),
@@ -3145,16 +3261,28 @@ pub fn spawn_terrain(
                 BROKEN_SEWER => (&sets.sewer.broken, earth),
                 BROKEN_CITY_BRICK => (&sets.city_brick.broken, earth),
                 // `rememberOriginalSurrounds`.
-                BROKEN_VAULT => {
-                    let solid = surrounds(x, y, |x, y| start.is_block_solid_terrain(x, y));
-                    (&sets.vault.broken, solid)
-                }
+                BROKEN_VAULT => (&sets.vault.broken, solid()),
+                BROKEN_HELL_BRICK => (&sets.hell_brick.broken, solid()),
                 BROKEN_PIPE => {
                     let pipes = surrounds(x, y, |x, y| start.raw(x, y) == PIPE);
                     (&sets.pipe.broken, pipes)
                 }
                 _ => continue,
             };
+            if back == BROKEN_HELL_BRICK {
+                let dark = &sets.hell_brick_dark;
+                let sides = [
+                    &dark.top_edges,
+                    &dark.bottom_edges,
+                    &dark.left_edges,
+                    &dark.right_edges,
+                ];
+                for (bit, edges) in sides.into_iter().enumerate() {
+                    if mask & 1 << bit == 0 {
+                        spawn_random(commands, edges, cell, Z_BROKEN_EDGE, &mut rng, &mut seq);
+                    }
+                }
+            }
             if back == WINDOWS && mask == 0xff {
                 let pieces = window_pieces(&start, set, (x as i32, y as i32));
                 spawn_random(commands, pieces, cell, Z_BACKWALL, &mut rng, &mut seq);
@@ -3212,13 +3340,14 @@ pub fn spawn_terrain(
             }
             // Earth and rock with borders, and whether they have decorations.
             let earth = match raw {
-                1 if is_hell => None,
                 1 if !is_city => Some((&sets.earth_fg, true)),
                 1 | 57 => Some((&sets.city_earth, true)),
-                21 if is_hell => None,
                 21 if !is_city => Some((&sets.cave_rock_fg, false)),
                 21 | 78 => Some((&sets.city_road, true)),
-                43 => Some((&sets.cave_earth_fg, false)),
+                43 if !is_hell => Some((&sets.cave_earth_fg, false)),
+                43 | 45..=47 => Some((&sets.hell_earth, true)),
+                SKULLS => Some((&sets.skulls, true)),
+                48 => Some((&sets.hell_rock, false)),
                 _ => None,
             };
             if let Some((set, is_decorated)) = earth {
@@ -3238,7 +3367,8 @@ pub fn spawn_terrain(
             }
             let brick = match raw {
                 2 if is_city => Some(&sets.city_brick),
-                3 if !is_hell => Some(&sets.sewer),
+                2 if is_hell => Some(&sets.hell_brick),
+                3 => Some(&sets.sewer),
                 VAULT => Some(&sets.vault),
                 CITY_BRICK => Some(&sets.city_brick),
                 _ => None,
@@ -3249,45 +3379,15 @@ pub fn spawn_terrain(
                 continue;
             }
             match raw {
-                1 if is_hell => spawn_tile_img(
-                    commands,
-                    if top_open {
-                        &bt.hell_earth_top
-                    } else {
-                        &bt.hell_earth
-                    },
-                    cell,
-                    Z_TERRAIN,
-                    Color::WHITE,
-                    Vec2::splat(TILE),
-                    &mut seq,
-                ),
-                2 if is_hell => spawn_tile_img(
-                    commands,
-                    &bt.hell_brick,
-                    cell,
-                    Z_TERRAIN,
-                    Color::WHITE,
-                    Vec2::splat(TILE),
-                    &mut seq,
-                ),
                 2 => {
                     let look = (&sets.brick_body, &sets.brick_surf);
                     spawn_brick(commands, &ground, look, (x, y), &mut rng, &mut seq);
                 }
-                3 => spawn_tile_img(
-                    commands,
-                    &bt.hell_bunker,
-                    cell,
-                    Z_TERRAIN,
-                    Color::WHITE,
-                    Vec2::splat(TILE),
-                    &mut seq,
-                ),
                 4 | 5 | 40 | 61 => {
                     let bridge = match (raw, theme) {
                         (61, _) | (4, BiomeTheme::City) => &art.metal_bridge,
                         (5, BiomeTheme::Forest) => &art.forest_bridge,
+                        (5, BiomeTheme::Hell) => &art.stone_bridge,
                         (5, _) | (4, BiomeTheme::Forest | BiomeTheme::Hell) => &art.plank_bridge,
                         _ => &art.rope_bridge,
                     };
@@ -3310,8 +3410,9 @@ pub fn spawn_terrain(
                 6 | 63 | 64 | 65 => {
                     let piece = match grid.ladder_look(x as i32, y as i32) {
                         _ if is_city && raw == 6 => sets.city_ladder.first(),
-                        LadderLook::Rungs if art.ladders.is_empty() => None,
-                        LadderLook::Rungs => Some(&art.ladders[(x * y) % art.ladders.len()]),
+                        LadderLook::Rungs if is_hell => rungs(&sets.hell_ladder, x * y),
+                        _ if is_hell => sets.hell_ladder_top.first(),
+                        LadderLook::Rungs => rungs(&art.ladders, x * y),
                         LadderLook::Ledge => sets.ladder_top_middle.first(),
                         LadderLook::End => sets.ladder_top_alone.first(),
                     };
@@ -3319,16 +3420,9 @@ pub fn spawn_terrain(
                         spawn_piece(commands, piece, cell, Z_TERRAIN, &mut seq);
                     }
                 }
-                8 if is_hell => spawn_tile_img(
-                    commands,
-                    &bt.hell_big,
-                    cell,
-                    Z_TERRAIN,
-                    Color::WHITE,
-                    Vec2::splat(TILE),
-                    &mut seq,
-                ),
-                8 => spawn_big_block(commands, &ground, art, x, y, &mut rng, &mut seq),
+                BIG_BRICK | STATUE => {
+                    spawn_big_block(commands, &ground, art, (x, y), is_hell, &mut rng, &mut seq);
+                }
                 13 => {
                     // Indestructible riveted steel block (`Steel.png`, `blockPrefabSteel`).
                     spawn_tile_img(
@@ -3368,31 +3462,9 @@ pub fn spawn_terrain(
                         );
                     }
                 }
-                21 if is_hell => spawn_tile_img(
-                    commands,
-                    &bt.hell_rock,
-                    cell,
-                    Z_TERRAIN,
-                    Color::WHITE,
-                    Vec2::splat(TILE),
-                    &mut seq,
-                ),
                 // [`eggs::spawn_eggs`].
                 26 | 42 => {}
                 PIPE => spawn_pipe(commands, &start, &sets.pipe, (x, y), &mut rng, &mut seq),
-                34 | 53 => spawn_tile_img(
-                    commands,
-                    if is_hell {
-                        &bt.hell_bunker
-                    } else {
-                        &bt.city_brick
-                    },
-                    cell,
-                    Z_TERRAIN,
-                    Color::WHITE,
-                    Vec2::splat(TILE),
-                    &mut seq,
-                ),
                 36 | 37 => spawn_tile_img(
                     commands,
                     &bt.alien_flesh,
@@ -3403,32 +3475,6 @@ pub fn spawn_terrain(
                     } else {
                         Color::WHITE
                     },
-                    Vec2::splat(TILE),
-                    &mut seq,
-                ),
-                44..=47 => spawn_tile_img(
-                    commands,
-                    if top_open {
-                        &bt.hell_earth_top
-                    } else {
-                        &bt.hell_earth
-                    },
-                    cell,
-                    Z_TERRAIN,
-                    if raw == 44 {
-                        Color::srgb(0.95, 0.88, 0.82)
-                    } else {
-                        Color::WHITE
-                    },
-                    Vec2::splat(TILE),
-                    &mut seq,
-                ),
-                48 => spawn_tile_img(
-                    commands,
-                    &bt.hell_rock,
-                    cell,
-                    Z_TERRAIN,
-                    Color::WHITE,
                     Vec2::splat(TILE),
                     &mut seq,
                 ),
@@ -3495,6 +3541,7 @@ pub fn spawn_terrain(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::assets::terrain_sets::TerrainSets;
 
     #[test]
     fn ground_type_chain_matches_original() {
@@ -3778,6 +3825,7 @@ mod tests {
     struct Drawing {
         art: L1TerrainSprites,
         pieces: Vec<(Vec3, Handle<Image>)>,
+        sprites: Vec<(Vec3, Sprite)>,
     }
 
     impl Drawing {
@@ -3789,11 +3837,16 @@ mod tests {
             spawn_terrain(&mut Commands::new(&mut queue, &world), &art, grid, level);
             queue.apply(&mut world);
             let mut pieces = world.query_filtered::<(&Sprite, &Transform), With<TerrainPiece>>();
-            let pieces = pieces
+            let sprites: Vec<_> = pieces
                 .iter(&world)
-                .map(|(sprite, tf)| (tf.translation, sprite.image.clone()))
+                .map(|(sprite, tf)| (tf.translation, sprite.clone()))
                 .collect();
-            Self { art, pieces }
+            let images = sprites.iter().map(|(at, s)| (*at, s.image.clone()));
+            Self {
+                art,
+                pieces: images.collect(),
+                sprites,
+            }
         }
 
         /// What is drawn in a cell from a depth up to the next layer.
@@ -3828,7 +3881,7 @@ mod tests {
 
     #[test]
     fn every_piece_has_its_own_z_for_a_stable_draw_order() {
-        for name in ["level1a", "level_city1"] {
+        for name in ["level1a", "level_city1", "level_hell1"] {
             let level = level_of(name);
             let drawing = Drawing::of(&TerrainGrid::from_level(&level), &level);
             let total = drawing.pieces.len();
@@ -3842,38 +3895,278 @@ mod tests {
         }
     }
 
+    fn solid(set: &ForegroundSet) -> Vec<&L1Piece> {
+        let deep = set.solid_deeps.iter().chain(&set.solid_deep_decorations);
+        deep.chain(&set.solid_shallows).collect()
+    }
+
+    fn masked(set: &BackgroundSet) -> Vec<&L1Piece> {
+        masks(set).collect()
+    }
+
+    /// Checks that every block shows one of the pictures that are `known` for it, and
+    /// returns the kinds with such pictures.
+    fn check_pictures(
+        drawing: &Drawing,
+        blocks: &[Vec<u8>],
+        known: fn(&TerrainSets, u8) -> (Vec<&L1Piece>, f32),
+    ) -> std::collections::BTreeSet<u8> {
+        let mut kinds = std::collections::BTreeMap::new();
+        for (y, row) in blocks.iter().enumerate() {
+            for (x, &raw) in row.iter().enumerate() {
+                let (known, depth) = kinds
+                    .entry(raw)
+                    .or_insert_with(|| known(&drawing.art.sets, raw));
+                let drawn = drawing.at((x, y), *depth);
+                assert!(
+                    known.is_empty() || known.iter().any(|piece| drawn.contains(&&piece.image)),
+                    "block {raw} at {x}, {y}"
+                );
+            }
+        }
+        let kinds = kinds
+            .into_iter()
+            .filter(|(_, (known, _))| !known.is_empty());
+        kinds.map(|(raw, _)| raw).collect()
+    }
+
     #[test]
     fn the_city_is_built_of_its_own_pieces() {
         let level = level_of("level_city1");
         let grid = TerrainGrid::from_level(&level);
         let drawing = Drawing::of(&grid, &level);
-        let sets = &drawing.art.sets;
-        let mut seen = std::collections::BTreeSet::new();
-        for (x, y) in cells(&grid) {
-            let raw = grid.cells[y][x];
-            let solid = |set: &ForegroundSet| -> Vec<Handle<Image>> {
-                let deep = set.solid_deeps.iter().chain(&set.solid_deep_decorations);
-                let all = deep.chain(&set.solid_shallows);
-                all.map(|piece| piece.image.clone()).collect()
-            };
-            let masked = |set| masks(set).map(|piece| piece.image.clone()).collect();
-            let (known, depth): (Vec<_>, f32) = match raw {
-                1 => (solid(&sets.city_earth), Z_TERRAIN),
-                78 => (solid(&sets.city_road), Z_TERRAIN),
-                2 | CITY_BRICK => (masked(&sets.city_brick.body), Z_TERRAIN),
-                3 => (masked(&sets.sewer.body), Z_TERRAIN),
-                VAULT => (masked(&sets.vault.body), Z_TERRAIN),
-                PIPE => (masked(&sets.pipe.body), Z_PIPE),
-                _ => continue,
-            };
-            let drawn = drawing.at((x, y), depth);
-            assert!(
-                drawn.iter().any(|image| known.contains(image)),
-                "block {raw} at {x}, {y}"
-            );
-            seen.insert(raw);
-        }
+        let seen = check_pictures(&drawing, &grid.cells, |sets, raw| match raw {
+            1 => (solid(&sets.city_earth), Z_TERRAIN),
+            78 => (solid(&sets.city_road), Z_TERRAIN),
+            2 | CITY_BRICK => (masked(&sets.city_brick.body), Z_TERRAIN),
+            3 => (masked(&sets.sewer.body), Z_TERRAIN),
+            VAULT => (masked(&sets.vault.body), Z_TERRAIN),
+            PIPE => (masked(&sets.pipe.body), Z_PIPE),
+            _ => (vec![], 0.0),
+        });
         assert!(seen.into_iter().eq([1, 2, 3, PIPE, VAULT, CITY_BRICK, 78]));
+    }
+
+    const HELL: [&str; 4] = [
+        "level_hell1",
+        "level_hell_portal",
+        "level_beefysatan",
+        "level_megasatan",
+    ];
+
+    /// The rock is the one of the jungle.
+    #[test]
+    fn hell_is_built_of_its_own_pieces() {
+        let mut blocks = std::collections::BTreeSet::new();
+        let mut walls = blocks.clone();
+        for name in HELL {
+            let level = level_of(name);
+            let grid = TerrainGrid::from_level(&level);
+            let drawing = Drawing::of(&grid, &level);
+            blocks.extend(check_pictures(&drawing, &grid.cells, |sets, raw| {
+                let pieces = match raw {
+                    2 => masked(&sets.hell_brick.body),
+                    21 => solid(&sets.cave_rock_fg),
+                    43 | 47 => solid(&sets.hell_earth),
+                    SKULLS => solid(&sets.skulls),
+                    48 => solid(&sets.hell_rock),
+                    _ => vec![],
+                };
+                (pieces, Z_TERRAIN)
+            }));
+            walls.extend(check_pictures(&drawing, &grid.back, |sets, raw| {
+                let pieces = match raw {
+                    7 => masked(&sets.hell_earth_back),
+                    9 => masked(&sets.hell_brick_back),
+                    _ => vec![],
+                };
+                (pieces, Z_BACKWALL)
+            }));
+        }
+        assert!(blocks.into_iter().eq([2, 21, 43, SKULLS, 47, 48]));
+        // Both are the same prefab.
+        let mut grid = campaign_level("level_megasatan");
+        let (x, y) = cells(&grid).find(|&(x, y)| grid.cells[y][x] == 43).unwrap();
+        let kind = grid.block_ground_type(x as i32, y as i32);
+        grid.cells[y][x] = 47;
+        assert_eq!(kind, grid.block_ground_type(x as i32, y as i32));
+        assert!(walls.into_iter().eq([7, 9]));
+    }
+
+    /// `ShowForeground` asks `IsGroundTypeSolid`, whose list is longer than the one of
+    /// `IsBlockSolidTerrain`.
+    #[test]
+    fn blocks_below_skulls_have_no_open_top() {
+        for (name, raw) in [("level_beefysatan", SKULLS), ("level_hell_portal", 47)] {
+            let level = level_of(name);
+            let grid = TerrainGrid::from_level(&level);
+            let drawing = Drawing::of(&grid, &level);
+            let set = match raw {
+                SKULLS => &drawing.art.sets.skulls,
+                _ => &drawing.art.sets.hell_earth,
+            };
+            let is_open = |cell| {
+                let drawn = drawing.at(cell, Z_TERRAIN);
+                let mut shallows = set.solid_shallows.iter();
+                shallows.any(|piece| drawn.contains(&&piece.image))
+            };
+            let below = |above| -> Vec<bool> {
+                let ours = |&(x, y): &(usize, usize)| {
+                    y + 1 < grid.height && grid.cells[y][x] == raw && grid.cells[y + 1][x] == above
+                };
+                cells(&grid).filter(ours).map(is_open).collect()
+            };
+            let covered = below(SKULLS);
+            assert!(!covered.is_empty() && !covered.contains(&true), "{name}");
+            assert!(!below(0).contains(&false), "{name}");
+        }
+    }
+
+    /// Breaks the first block of every kind that has no wall behind it.
+    fn break_each(grid: &mut TerrainGrid, kinds: &[u8]) -> Vec<(u8, (usize, usize))> {
+        let mut health = TerrainHealth::from_grid(grid);
+        let broken = kinds.iter().map(|&raw| {
+            let (x, y) = cells(grid)
+                .find(|&(x, y)| grid.cells[y][x] == raw && grid.back[y][x] == 0)
+                .unwrap();
+            damage_terrain_cell(grid, &mut health, x, y, 99);
+            assert_eq!(grid.cells[y][x], 0, "block {raw} is broken");
+            (raw, (x, y))
+        });
+        broken.collect()
+    }
+
+    /// `backgroundPrefabs`: only the earth and the bricks of Hell leave its own walls.
+    #[test]
+    fn a_block_of_hell_leaves_its_own_remains() {
+        for (name, kinds) in [
+            ("level_hell_portal", &[2, STATUE, SKULLS, 47, 48][..]),
+            ("level_megasatan", &[21, 43]),
+        ] {
+            let level = level_of(name);
+            let mut grid = TerrainGrid::from_level(&level);
+            let broken = break_each(&mut grid, kinds);
+            let drawing = Drawing::of(&grid, &level);
+            let sets = &drawing.art.sets;
+            for (raw, cell) in broken {
+                let set = match raw {
+                    2 => &sets.hell_brick.broken,
+                    43 | 47 => &sets.hell_earth_back,
+                    _ => &sets.earth_back,
+                };
+                let drawn = drawing.at(cell, Z_BACKWALL);
+                assert_eq!(drawn.len(), 1, "one wall behind {raw}");
+                assert!(
+                    masked(set).iter().any(|piece| piece.image == *drawn[0]),
+                    "behind {raw}"
+                );
+            }
+        }
+    }
+
+    /// `backgroundEdgesPrefabs`, on the sides without a neighbour at the start.
+    #[test]
+    fn a_broken_brick_of_hell_keeps_dark_edges() {
+        let level = level_of("level_hell1");
+        let mut grid = TerrainGrid::from_level(&level);
+        let is_brick = |x: usize, y: usize| level.raw_terrain[y][x] == 2;
+        let (x, y) = cells(&grid)
+            .find(|&(x, y)| {
+                (1..grid.width - 1).contains(&x)
+                    && y + 1 < grid.height
+                    && [x - 1, x, x + 1].iter().all(|&x| is_brick(x, y))
+                    && level.raw_terrain[y + 1][x] == 0
+                    && level.raw_back[y][x] == 0
+            })
+            .unwrap();
+        for x in [x - 1, x] {
+            grid.collapse_cell(x, y);
+        }
+        let drawing = Drawing::of(&grid, &level);
+        let drawn = drawing.at((x, y), Z_BROKEN_EDGE);
+        let dark = &drawing.art.sets.hell_brick_dark;
+        let count = |list: &[L1Piece]| {
+            let is_one = |image: &&&Handle<Image>| list.iter().any(|piece| piece.image == ***image);
+            drawn.iter().filter(is_one).count()
+        };
+        assert_eq!(count(&dark.top_edges), 1);
+        assert_eq!(count(&dark.left_edges), 0);
+        assert_eq!(count(&dark.right_edges), 0);
+    }
+
+    /// The pictures of a sheet in the cells of a kind.
+    fn cuts(drawing: &Drawing, sheet: &Handle<Image>) -> Vec<((i32, i32), (usize, usize))> {
+        let sprites = drawing.sprites.iter().filter(|(_, s)| s.image == *sheet);
+        let cuts = sprites.map(|(at, sprite)| {
+            let corner = sprite.rect.unwrap().min / TILE;
+            let picture = (corner.x as usize, corner.y as usize);
+            ((cell_at(at.x), cell_at(at.y)), picture)
+        });
+        cuts.collect()
+    }
+
+    /// The faces in the arena of the start have nothing on their left.
+    #[test]
+    fn statues_and_small_cages_have_their_own_pictures() {
+        for (name, statues) in [("level_hell1", 8), ("level_mammoth", 12)] {
+            let level = level_of(name);
+            let grid = TerrainGrid::from_level(&level);
+            let drawing = Drawing::of(&grid, &level);
+            let (own, other) = (&drawing.art.statue_hell, &drawing.art.statue);
+            let (own, other) = if grid.is_hell {
+                (own, other)
+            } else {
+                (other, own)
+            };
+            let shown = cuts(&drawing, own);
+            assert_eq!(shown.len(), statues, "{name}");
+            assert_eq!(cuts(&drawing, other), []);
+            for ((x, y), picture) in shown {
+                let part = big_blocks::part(&grid, x, y).unwrap();
+                assert_eq!(picture, part.picture, "{name}, {x}, {y}");
+            }
+        }
+        let level = level_of("level_hell1");
+        let mut grid = TerrainGrid::from_level(&level);
+        // What is broken does not change the rest.
+        grid.collapse_cell(183, 39);
+        let drawing = Drawing::of(&grid, &level);
+        let shown = cuts(&drawing, &drawing.art.statue_hell);
+        for shows in [((184, 39), (1, 6)), ((183, 38), (0, 7))] {
+            assert!(shown.contains(&shows), "{shown:?}");
+        }
+        assert_eq!(cuts(&drawing, &drawing.art.small_cage).len(), 8);
+    }
+
+    /// `ladderPrefabs` of the theme, and `blockPrefabBridge2`.
+    #[test]
+    fn hell_has_its_own_ladders_and_stone_bridges() {
+        let mut kinds = HashSet::new();
+        for name in HELL {
+            let level = level_of(name);
+            let grid = TerrainGrid::from_level(&level);
+            let drawing = Drawing::of(&grid, &level);
+            let (art, sets) = (&drawing.art, &drawing.art.sets);
+            for (x, y) in cells(&grid) {
+                let raw = grid.cells[y][x];
+                let look = grid.ladder_look(x as i32, y as i32);
+                let (pieces, depth) = match (raw, look) {
+                    (6, LadderLook::Rungs) => (&sets.hell_ladder[x * y % 4..][..1], Z_TERRAIN),
+                    (6, _) => (&sets.hell_ladder_top[..], Z_TERRAIN),
+                    (4 | 5, _) if grid.is_support(x as i32, y as i32) => continue,
+                    (4, _) => (&art.plank_bridge.deck[..], Z_TERRAIN + 4.95),
+                    (5, _) => (&art.stone_bridge.deck[..], Z_TERRAIN + 4.95),
+                    _ => continue,
+                };
+                let drawn = drawing.at((x, y), depth);
+                assert!(
+                    pieces.iter().any(|piece| drawn.contains(&&piece.image)),
+                    "{raw} at {x}, {y} in {name}"
+                );
+                kinds.insert((raw, raw == 6 && look == LadderLook::Rungs));
+            }
+        }
+        assert_eq!(kinds.len(), 4, "{kinds:?}");
     }
 
     /// `HideTerrain`: 2x2 cells from the place of the window on.
@@ -3941,6 +4234,7 @@ mod tests {
             ("level1a", 2, Z_TERRAIN),
             ("level_city1", 1, Z_TERRAIN),
             ("level_city1", CITY_BRICK, Z_TERRAIN),
+            ("level_hell1", 47, Z_TERRAIN),
         ] {
             let level = level_of(name);
             let mut grid = TerrainGrid::from_level(&level);
@@ -3984,12 +4278,7 @@ mod tests {
     fn a_block_of_the_city_leaves_its_own_remains() {
         let left = |raw| {
             let mut grid = campaign_level("level_city1");
-            let mut health = TerrainHealth::from_grid(&grid);
-            let (x, y) = cells(&grid)
-                .find(|&(x, y)| grid.cells[y][x] == raw && grid.back[y][x] == 0)
-                .unwrap();
-            damage_terrain_cell(&mut grid, &mut health, x, y, 99);
-            assert_eq!(grid.cells[y][x], 0, "block {raw} is broken");
+            let (_, (x, y)) = break_each(&mut grid, &[raw])[0];
             grid.back[y][x]
         };
         assert_eq!(left(1), 7);

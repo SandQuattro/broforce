@@ -697,6 +697,30 @@ def rubble(drawn: list, theme, bits: str) -> dict[str, list[str]]:
     return {bits: rows}
 
 
+def small_bones(drawn: list) -> list[str]:
+    """The larger bits of `CreateBoneParticles`: they live for 3 to 4.5 seconds."""
+    holder, emitters = find_script("particlesBoneSmall")
+    emitter = owner(R.resolve(holder, emitters["particlesBoneSmall"]))
+    renderer, tree = part(emitter, "ParticleRenderer")
+    image = picture(renderer, tree["m_Materials"][0]).read().image.convert("RGBA")
+    return [bit(drawn, image.crop((0, 0, 4, 4)), 2.0, 1.5, 600.0, 0.0)]
+
+
+def of_hell() -> dict[str, list]:
+    """`skullsGibs` of `SkullsBlock`, and the shrapnel of `SmallCageBlock`."""
+    shared, refs = find_script("skullsBlock")
+    block, tree = script(root_of(shared, refs["skullsBlock"]), "skullsGibs")
+    skulls = walk(root_of(block, tree["skullsGibs"][0]))
+    hell = find_themeholder(THEMEHOLDERS["hell"])
+    cage, tree = script(root_of(hell, hell.read_typetree()["smallCage"]), "shrapnelBitPrefab3")
+    kinds = ("shrapnelPrefab", "shrapnelBitPrefab", "shrapnelBitPrefab3")
+    return {
+        # They are all the same.
+        "Skull": [next(go for go, *_ in skulls if script(go, "lifeM")[0])],
+        "Metal": [root_of(cage, tree[kind]) for kind in kinds],
+    }
+
+
 def main() -> None:
     theme = next(
         o
@@ -750,8 +774,10 @@ def main() -> None:
     found |= rubble(drawn, find_themeholder(THEMEHOLDERS["hell"]), "HellRubble")
     found["Shards"] = shards(drawn)
     found["Wire"] = wire(drawn)
+    late |= of_hell()
     found |= {bits: [cut_out(go) for go in gibs] for bits, gibs in late.items()}
-    strip = Image.new("RGBA", (8 * len(drawn), 4))
+    found["SmallBone"] = small_bones(drawn)
+    strip = Image.new("RGBA", (8 * len(drawn), max(cut.height for cut in drawn)))
     for i, cut in enumerate(drawn):
         strip.paste(cut, (8 * i, 0))
     arms = [f"Self::{bits} => &[{', '.join(rows)}]," for bits, rows in found.items()]

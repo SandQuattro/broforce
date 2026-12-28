@@ -331,15 +331,6 @@ impl L1Background {
 /// (`City`, `Hell`, and `Alien` atlases).
 #[derive(Clone, Default)]
 pub struct BiomeTileSprites {
-    pub city_brick: Handle<Image>,
-    pub hell_earth: Handle<Image>,
-    pub hell_earth_top: Handle<Image>,
-    pub hell_earth_back: Handle<Image>,
-    pub hell_brick: Handle<Image>,
-    pub hell_brick_back: Handle<Image>,
-    pub hell_bunker: Handle<Image>,
-    pub hell_rock: Handle<Image>,
-    pub hell_big: Handle<Image>,
     pub hell_falling: Handle<Image>,
     pub alien_earth: Handle<Image>,
     pub alien_earth_top: Handle<Image>,
@@ -359,15 +350,6 @@ impl BiomeTileSprites {
             }
         };
         Self {
-            city_brick: opt("biomes/tiles/city_brick.rgba", images),
-            hell_earth: opt("biomes/tiles/hell_earth.rgba", images),
-            hell_earth_top: opt("biomes/tiles/hell_earth_top.rgba", images),
-            hell_earth_back: opt("biomes/tiles/hell_earth_back.rgba", images),
-            hell_brick: opt("biomes/tiles/hell_brick.rgba", images),
-            hell_brick_back: opt("biomes/tiles/hell_brick_back.rgba", images),
-            hell_bunker: opt("biomes/tiles/hell_bunker.rgba", images),
-            hell_rock: opt("biomes/tiles/hell_rock.rgba", images),
-            hell_big: opt("biomes/tiles/hell_big.rgba", images),
             hell_falling: opt("biomes/tiles/hell_falling.rgba", images),
             alien_earth: opt("biomes/tiles/alien_earth.rgba", images),
             alien_earth_top: opt("biomes/tiles/alien_earth_top.rgba", images),
@@ -403,6 +385,7 @@ pub struct L1TerrainSprites {
     pub plank_bridge: BridgeSprites,
     pub forest_bridge: BridgeSprites,
     pub metal_bridge: BridgeSprites,
+    pub stone_bridge: BridgeSprites,
     pub ladders: Vec<L1Piece>,
     pub trees: Vec<L1Piece>,
     pub crate_doodads: Vec<L1Piece>,
@@ -425,6 +408,10 @@ pub struct L1TerrainSprites {
     pub shaft: Handle<Image>,
     /// Whole ones, and the tops of a heap.
     pub sandbag: Handle<Image>,
+    pub small_cage: Handle<Image>,
+    /// The pictures of [`crate::big_blocks::part`].
+    pub statue: Handle<Image>,
+    pub statue_hell: Handle<Image>,
     pub steel_block: Handle<Image>,
 }
 
@@ -491,6 +478,7 @@ impl L1TerrainSprites {
             ),
             forest_bridge: bridge(terrain_prefabs::FOREST_BRIDGE_SET, &[], images),
             metal_bridge: bridge(terrain_prefabs::METAL_BRIDGE_SET, &[], images),
+            stone_bridge: bridge(terrain_prefabs::STONE_BRIDGE_SET, &[], images),
             ladders,
             trees: level1_prefabs::TREES
                 .iter()
@@ -524,6 +512,9 @@ impl L1TerrainSprites {
             city_vent: sheet("city_vent", images),
             shaft: sheet("shaft", images),
             sandbag: sheet("sandbag", images),
+            small_cage: sheet("small_cage", images),
+            statue: sheet("statue", images),
+            statue_hell: sheet("statue_hell", images),
             steel_block: images.add(load_image(root, "props/steel_block.rgba", false)),
         }
     }

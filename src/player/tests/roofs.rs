@@ -8,7 +8,7 @@ use crate::assets::decor_prefabs::Bits;
 use crate::decor::{Decor, FallingPiece, crumble, drop_pieces, spawn_decor, strike_decor};
 use crate::doodads::{DoodadSprites, Mook};
 use crate::level::Doodad;
-use crate::terrain::{FallingBlock, TerrainDirty, WideCrate, damage_terrain_cell};
+use crate::terrain::{FallingBlock, SMALL_CAGE, TerrainDirty, WideCrate, damage_terrain_cell};
 use crate::vfx::VfxEvent;
 
 const POLE: u16 = 23;
@@ -17,6 +17,7 @@ const EARTH: u8 = 1;
 const BRICK: u8 = 2;
 const PLANK: u8 = 4;
 const SLAB: u8 = 12;
+const CRATE: u8 = 18;
 const TILES: u8 = 20;
 const HUT: u8 = 30;
 const TIN: u8 = 31;
@@ -559,6 +560,22 @@ fn a_board_on_the_ground_stays_there() {
     assert_eq!(behind(&app, 1), [9]);
     wait(&mut app, LONG);
     assert_eq!(behind(&app, 1), [0usize; 0]);
+}
+
+/// They have no `collapseBackgroundBlocks`, and a board that wakes hits its ground.
+#[test]
+fn a_crate_and_a_cage_leave_the_boards_alone() {
+    for raw in [CRATE, SMALL_CAGE] {
+        let mut app = site(&[], |grid| {
+            grid.cells[0][8..=11].fill(EARTH);
+            grid.cells[1][8] = raw;
+            grid.back[1][9] = BOARDS;
+        });
+        hit(&mut app, 8, 1, 100);
+        wait(&mut app, LONG);
+        assert_eq!(filled(&app, 1), [0usize; 0]);
+        assert_eq!(app.world().resource::<TerrainHealth>().hp[0][9], 5, "{raw}");
+    }
 }
 
 /// Two of them wake each other by `CrumbleBridge` every 0.07 s, and each landing
