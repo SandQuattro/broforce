@@ -413,6 +413,7 @@ def extract_biome_tiles_and_enemies() -> int:
         ("maggot", "MaggotAnim"),
         ("maggot_small", "MaggotAnim Small"),
         ("worm", "Worm_Anim_01"),
+        ("pig", "pig_anim"),
         ("undead_bomber", "mookUndeadSuicide_anim"),
         ("warlock", "mookWarlock_anim"),
         ("warlock_spell", "WarlockPortalProjectile"),

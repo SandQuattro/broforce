@@ -72,7 +72,8 @@ pub fn heed_alerts(
             let feet = feet_of(tf, kind.frame_dims().2);
             let is_upset = ex.panic > 0.0 || ex.burning > 0.0 || ex.attracted || ex.lure.is_some();
             let hears = unit_in_reach(alert.at, alert.reach, feet, kind.unit_size());
-            if !hears || !mook.alive || is_upset {
+            // `AnimalAI.FullyAlert` does nothing.
+            if !hears || !mook.alive || is_upset || kind == MookKind::Pig {
                 continue;
             }
             if let Some(mut scout) = scout {

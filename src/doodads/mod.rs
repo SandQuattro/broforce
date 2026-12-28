@@ -97,6 +97,7 @@ use crate::level::{Doodad, LevelData};
 use crate::maggots::place_worm;
 use crate::mouth_pipes::spawn_mouths;
 use crate::parallax::TILE;
+use crate::pigs::place_pig;
 use crate::player::{Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y};
 use crate::scenes::Role;
 use crate::skulls::pile_skulls;
@@ -187,6 +188,7 @@ pub struct DoodadSprites {
     pub maggot: Handle<Image>,
     pub maggot_small: Handle<Image>,
     pub worm: Handle<Image>,
+    pub pig: Handle<Image>,
     pub bro_in_acid: Handle<Image>,
     pub bro_melting: Handle<Image>,
     pub alien_facehugger: Handle<Image>,
@@ -265,6 +267,7 @@ impl DoodadSprites {
             MookKind::AlienBrute => &self.alien_brute,
             MookKind::AlienMelter => &self.alien_melter,
             MookKind::AlienMosquito => &self.alien_mosquito,
+            MookKind::Pig => &self.pig,
             MookKind::Villager(look) => self.villagers.body(look),
         }
     }
@@ -325,6 +328,7 @@ impl DoodadSprites {
             maggot: load("biomes/enemies/maggot.rgba", images),
             maggot_small: load("biomes/enemies/maggot_small.rgba", images),
             worm: load("biomes/enemies/worm.rgba", images),
+            pig: load("biomes/enemies/pig.rgba", images),
             bro_in_acid: load("biomes/enemies/bro_in_acid.rgba", images),
             bro_melting: load("biomes/enemies/bro_melting.rgba", images),
             alien_facehugger: load_opt("biomes/enemies/alien_facehugger.rgba", images, &mook_dog),
@@ -522,6 +526,10 @@ pub fn spawn_doodads(
                 if matches!(kind, MookKind::AlienFaceHugger | MookKind::AlienMelter) {
                     cling(commands, grid, alien, pos - Vec2::new(0.0, TILE * 0.5));
                 }
+            }
+            8 if d.variation == 0 => {
+                let feet = Vec2::new(pos.x, ground_top_at(grid, pos));
+                place_pig(commands, sprites, feet);
             }
             8 if d.variation == 1 => land_gull(commands, sprites, pos),
             70 if d.variation == 10 => place_worm(commands, sprites, pos),

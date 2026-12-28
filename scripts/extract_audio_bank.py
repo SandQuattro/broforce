@@ -575,6 +575,10 @@ EXTRA_BANKS: dict[str, list[str]] = {
     "WORLD_XENO_BITE": ["MeatTear3Short", "MeatTear4", "MeatTear2", "MeatTear1"],
     "WORLD_XENO_HIT": [f"Get Hit{i} Short" for i in (2, 3, 4, 6, 7, 8, 10, 11, 13)],
     "WORLD_XENO_DEATH": [f"Death{i} Short" for i in (1, 6, 11, 12)],
+    # `SoundHolder Pig`: `panic`, `hitSounds` and `specialAttackSounds`.
+    "WORLD_PIG_PANIC": [f"Pig Brief Squeal{i}" for i in range(1, 6)],
+    "WORLD_PIG_DEATH": ["Pig Brief Adorable Grunt11"],
+    "WORLD_PIG_SQUASH": [f"Punch_Boxing_BodyHit0{i}" for i in (4, 3)],
     # `ScoutMook`: `specialSounds`. `AlarmSystem`: `greeting`. `SwitchAlarm`: `soundEffect`.
     "WORLD_SCOUT_CRY": [
         f"Normal Mook Alerted{i}"

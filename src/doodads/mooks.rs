@@ -600,6 +600,9 @@ pub fn update_mooks(
                         .unwrap_or(std::cmp::Ordering::Equal)
                 })
         };
+        // `AnimalAI.Attract` does nothing.
+        let is_pig = kind_init == MookKind::Pig;
+        let attracted_turkey = attracted_turkey.filter(|_| !is_pig);
 
         // Hologram decoys and the hero are equally valid alert targets when
         // within range and unobstructed by solid terrain (superseded by turkey lure).
@@ -622,7 +625,8 @@ pub fn update_mooks(
             MookKind::Warlock
             | MookKind::HellBigGuy
             | MookKind::AlienFaceHugger
-            | MookKind::AlienXenomorph => false,
+            | MookKind::AlienXenomorph
+            | MookKind::Pig => false,
             kind => !kind.is_boomer(),
         };
         let target = if stunned
@@ -1012,7 +1016,8 @@ pub fn update_mooks(
             || burning
             || attracted_turkey.is_some()
             || hunting
-            || keys.is_some();
+            || keys.is_some()
+            || is_pig;
         if !ignore_ledges && dir != 0.0 && mook.grounded {
             let lead_x = pos.x + dir * (MOOK_HALF.x + 2.0);
             let lead_col = ((lead_x + TILE * 0.5) / TILE).floor() as i32;
@@ -1155,7 +1160,7 @@ pub fn update_mooks(
                     }
                 } else {
                     idle.give_up();
-                    if let Some(ex) = extra.as_deref_mut() {
+                    if let Some(ex) = extra.as_deref_mut().filter(|_| !is_pig) {
                         ex.panic_dir = -ex.panic_dir;
                     }
                 }
@@ -1337,8 +1342,14 @@ pub fn update_mooks(
             (panicking || burning || waves).then(|| kind.panic_cycle(burning))
         };
         let airborne = !mook.grounded && !on_chute && !climbs;
+        // Against a wall too.
+        let pig_runs = is_pig && dir != 0.0 && mook.grounded;
         let rate = if is_ball {
             melter::FRAME_TIME
+        } else if pig_runs {
+            run_rate
+        } else if is_pig {
+            if panicking || burning { 0.12 } else { 0.066 }
         } else if let Some((rate, ..)) = raised_hands {
             rate
         } else if dancing {
@@ -1393,7 +1404,7 @@ pub fn update_mooks(
             && moving
             && mook.grounded
             && kind.kicks_dust()
-            && !(panicking || burning || charging_suicide)
+            && (is_pig || !(panicking || burning || charging_suicide))
         {
             emit_vfx(&mut vfx, run_dust(pos, mook.facing, bloody));
         }
@@ -1407,6 +1418,11 @@ pub fn update_mooks(
         }
         let (body_col, body_row) = if is_ball {
             melter::ball_cell(mook.frame)
+        } else if pig_runs {
+            ((mook.frame.max(0) % run_frames) as usize, run_row)
+        } else if is_pig {
+            // `Animal.AnimateIdle`, also in the air.
+            (25 + (mook.frame.max(0) % 6) as usize, 0)
         } else if let Some((_, first, frames, row)) = raised_hands {
             ((first + mook.frame.max(0) % frames) as usize, row)
         } else if dancing {

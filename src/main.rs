@@ -77,6 +77,7 @@ mod motorbike;
 mod mouth_pipes;
 mod parallax;
 mod pathing;
+mod pigs;
 mod player;
 mod rain;
 mod roofs;
@@ -215,6 +216,7 @@ use parallax::{
     ParallaxCamera, ParallaxXOffset, VIEW_HALF_WIDTH, change_backdrops, light_clouds,
     spawn_background, update_parallax_layers,
 };
+use pigs::{fall_on_others, lay_backs, scare_pigs};
 use player::bros::return_zone::{run_return_zones, turn_shots};
 use player::parachute::run_parachute;
 use player::{
@@ -396,6 +398,8 @@ fn main() {
                                 heed_alerts,
                             )
                                 .chain(),
+                            scare_pigs,
+                            fall_on_others,
                             feed_dogs,
                             update_hell_dog_eggs,
                             grow_dogs,
@@ -485,6 +489,7 @@ fn main() {
                             strike_tanks,
                             drive_tanks,
                             dress_tanks,
+                            lay_backs,
                             ride_roofs,
                         )
                             .chain(),

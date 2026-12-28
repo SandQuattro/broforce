@@ -298,10 +298,13 @@ impl Gull {
 }
 
 /// Something loud (`Map.DisturbWildLife`).
+#[derive(Default)]
 pub struct Noise {
     pub at: Vec2,
     pub range: f32,
     pub is_blast: bool,
+    /// A shot of an enemy.
+    pub is_hostile: bool,
 }
 
 /// The shots and the blasts since the last frame.
@@ -323,13 +326,15 @@ impl Noises<'_, '_> {
         let shots = self.shots.iter().map(|(tf, is_enemy)| Noise {
             at: tf.translation.truncate(),
             range: if is_enemy { 40.0 } else { 80.0 },
-            is_blast: false,
+            is_hostile: is_enemy,
+            ..default()
         });
         let mut noises: Vec<Noise> = shots.collect();
         let blast = |blast: &Explosion| Noise {
             at: blast.pos,
             range: 120.0,
             is_blast: true,
+            ..default()
         };
         let (plain, acid) = &mut *self.heard;
         if let Some(booms) = booms {
@@ -370,7 +375,7 @@ pub fn fly_gulls(
     let falling = falling.map(|cross| Noise {
         at: cross.at,
         range: 60.0,
-        is_blast: false,
+        ..default()
     });
     let mut noises = noises.listen(fb.booms.as_deref());
     noises.extend(falling);
@@ -379,13 +384,13 @@ pub fn fly_gulls(
     noises.extend(driving.map(|truck| Noise {
         at: truck.feet + Vec2::new(16.0, 0.0),
         range: 120.0,
-        is_blast: false,
+        ..default()
     }));
     // `AlarmSystem.Update`.
     noises.extend(sirens.iter().map(|wave| Noise {
         at: wave.at,
         range: 200.0,
-        is_blast: false,
+        ..default()
     }));
     for (entity, mut gull, mut tf, mut sprite) in &mut gulls {
         let at = gull.at;

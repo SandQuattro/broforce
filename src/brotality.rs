@@ -393,6 +393,22 @@ mod tests {
         *app.world().resource()
     }
 
+    /// `Animal` never calls `NotifyMookDeath`.
+    #[test]
+    fn a_pig_counts_for_nothing() {
+        let mut app = meter_app();
+        let world = app.world_mut();
+        let sprites = DoodadSprites::default();
+        crate::pigs::place_pig(&mut world.commands(), &sprites, Vec2::new(32.0, 8.0));
+        world.flush();
+        app.update();
+        let world = app.world_mut();
+        let mut mooks = world.query::<&mut Mook>();
+        mooks.single_mut(world).unwrap().alive = false;
+        app.update();
+        assert_eq!((stats(&app).kills, meter(&app).value), (0, 0.0));
+    }
+
     /// `NotifyMookDeath` and `NotifyRescue`.
     #[test]
     fn every_kind_of_enemy_counts_once() {

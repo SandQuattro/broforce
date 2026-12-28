@@ -7,7 +7,7 @@ use bevy::prelude::*;
 use crate::doodads::MookKind;
 use crate::hanging::{cell_of, chance};
 use crate::parallax::TILE;
-use crate::pathing::Cell;
+use crate::pathing::{Cell, cell_at};
 use crate::terrain::TerrainGrid;
 
 /// `TestVanDammeAnim.halfWidth`.
@@ -20,6 +20,8 @@ pub struct Idle {
     post: Option<f32>,
     steps: VecDeque<Step>,
     rolls: u32,
+    /// The cells of a pig, which it does not choose again.
+    home: Vec<Cell>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -29,6 +31,12 @@ enum Step {
     Walk(i32),
     /// Turns to a side.
     Face(f32),
+    /// A pig runs to a cell, or for two seconds in one place.
+    Trot {
+        to: Cell,
+        last: Cell,
+        time: f32,
+    },
 }
 
 impl Idle {
@@ -40,7 +48,9 @@ impl Idle {
 
     /// Gives up the current walk, as in front of a wall.
     pub fn give_up(&mut self) {
-        self.steps.pop_front();
+        if !matches!(self.steps.front(), Some(Step::Trot { .. })) {
+            self.steps.pop_front();
+        }
     }
 
     /// `PolymorphicAI.Reassess`: he stays where he calms down.
@@ -59,7 +69,9 @@ impl Idle {
         feet: Vec2,
         facing: &mut f32,
     ) -> f32 {
-        if self.steps.is_empty() {
+        if self.steps.is_empty() && kind == MookKind::Pig {
+            self.think_as_pig(time, grid, feet);
+        } else if self.steps.is_empty() {
             self.think(time, grid, kind, feet, *facing);
         }
         while let Some(step) = self.steps.front_mut() {
@@ -78,10 +90,46 @@ impl Idle {
                     }
                 }
                 Step::Face(side) => *facing = *side,
+                Step::Trot { to, last, time } => {
+                    let here = cell_at(feet);
+                    if here != *last {
+                        (*last, *time) = (here, 0.0);
+                    }
+                    *time += dt;
+                    let gap = to.0 as f32 * TILE - feet.x;
+                    let is_there = gap.abs() < 4.0 && here.1 == to.1;
+                    // `timeOnSameSpot`.
+                    if !is_there && *time < 2.0 {
+                        if gap.abs() <= 1.0 {
+                            return 0.0;
+                        }
+                        *facing = gap.signum();
+                        return *facing;
+                    }
+                }
             }
             self.steps.pop_front();
         }
         0.0
+    }
+
+    /// `AnimalAI.DoIdleThink`.
+    fn think_as_pig(&mut self, time: f32, grid: &TerrainGrid, feet: Vec2) {
+        let here = cell_at(feet);
+        if self.home.is_empty() {
+            let cols = free_cells(grid, here, 2, false).into_iter();
+            self.home = cols.map(|col| (col, here.1)).collect();
+        }
+        self.rolls = self.rolls.wrapping_add(1);
+        let seed = feet.x + time + self.rolls as f32 * 1.7;
+        let to = self.home[(chance(seed + 0.6) * self.home.len() as f32) as usize];
+        let run = Step::Trot {
+            to,
+            last: here,
+            time: 0.0,
+        };
+        self.steps
+            .extend([Step::Wait(0.5 + 3.0 * chance(seed)), run]);
     }
 
     fn think(&mut self, time: f32, grid: &TerrainGrid, kind: MookKind, feet: Vec2, facing: f32) {
@@ -281,6 +329,58 @@ mod tests {
             let (short, long) = waits(&thoughts(kind, 30));
             assert!((shortest..shortest + 0.02).contains(&short), "{kind:?}");
             assert!((longest - 0.02..=longest).contains(&long), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn a_pig_rests_and_runs_to_one_of_its_cells() {
+        let grid = floor();
+        let mut idle = Idle::default();
+        let (mut waits, mut cells) = (vec![], vec![]);
+        for i in 0..400 {
+            // It does not choose other cells where a panic has left it.
+            let col = if i == 0 { 5 } else { 30 };
+            idle.forget();
+            idle.think_as_pig(i as f32 * 0.7, &grid, Vec2::new(col as f32 * TILE, 8.0));
+            let [Step::Wait(wait), Step::Trot { to, .. }] = *idle.steps.make_contiguous() else {
+                panic!("{:?}", idle.steps);
+            };
+            waits.push(wait);
+            cells.push(to);
+        }
+        waits.sort_by(f32::total_cmp);
+        assert!((0.5..0.52).contains(&waits[0]) && (3.48..=3.5).contains(&waits[399]));
+        cells.sort();
+        cells.dedup();
+        assert_eq!(cells, [(4, 1), (5, 1), (6, 1), (7, 1)]);
+    }
+
+    /// It is there within 4 px in the right row; below its cell it stands.
+    #[test]
+    fn a_pig_knows_when_it_is_there() {
+        for (x, row, dir, goes_on) in [
+            (-20.0, 1, 1.0, true),
+            (4.5, 1, -1.0, true),
+            (3.5, 1, 0.0, false),
+            (3.5, 2, -1.0, true),
+            (-1.5, 2, 1.0, true),
+            (0.5, 2, 0.0, true),
+        ] {
+            let (to, mut facing) = ((30, 1), 0.0);
+            let run = Step::Trot {
+                to,
+                last: to,
+                time: 0.0,
+            };
+            let mut idle = Idle {
+                steps: [run, Step::Wait(1.0)].into(),
+                ..default()
+            };
+            let feet = Vec2::new(30.0 * TILE + x, row as f32 * TILE - 8.0);
+            let went = idle.step(0.1, 0.0, &floor(), MookKind::Pig, feet, &mut facing);
+            assert_eq!((went, facing), (dir, dir), "{x} {row}");
+            let runs = matches!(idle.steps[0], Step::Trot { .. });
+            assert_eq!(runs, goes_on, "{x} {row}");
         }
     }
 
