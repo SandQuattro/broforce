@@ -664,6 +664,31 @@ EXTRA_BANKS: dict[str, list[str]] = {
     # `defendSounds` of `SoundHolder Long Grass`, and `longGrassSounds` of the footsteps.
     "WORLD_GRASS_HIT": [f"Foot_Grass_Run{i}" for i in range(17, 20)],
     "WORLD_GRASS_STEP": ["Hit_Leaves02", "Hit_Leaves01"],
+    # `confused` of `SoundHolder Mook1` and of the aliens.
+    "WORLD_MOOK_CONFUSED": [f"Normal Mook Huh{i}" for i in (1, 6, 15, 8, 11)],
+    "WORLD_HUGGER_CONFUSED": [f"Facehugger Curious{i} Short" for i in (4, 5)],
+    "WORLD_MELTER_CONFUSED": [
+        "Melter Highpitch Curious1",
+        "Melter Highpitch Curious4",
+        "Melter Highpitch Curious5 Short2",
+        "Melter Highpitch Curious6",
+        "Melter Highpitch Curious7 Short2",
+        "Melter Highpitch Curious8 Short1",
+        "Melter Highpitch Curious9 Short1",
+    ],
+    "WORLD_XENO_CONFUSED": [
+        "Curious7 Shorter",
+        "CuriousNew10",
+        "CuriousNew12",
+        "Curious8 Shorter1",
+        "CuriousNew4",
+    ],
+    "WORLD_BRUTE_CONFUSED": [
+        "Question1 Short",
+        "Question2 Short",
+        "Question3 Short",
+        "Question5 sniff",
+    ],
 }
 
 ANNOUNCER_EVENT_FIELDS: dict[str, str] = {

@@ -22,6 +22,7 @@ use crate::face_hugger::Leap;
 use crate::footsteps::{Move, Tread, Walker, emit_tread};
 use crate::gore;
 use crate::hanging::{Strung, chance};
+use crate::hearing::ask;
 use crate::idle::Idle;
 use crate::lost_soul;
 use crate::melter;
@@ -613,11 +614,14 @@ pub fn update_mooks(
         // `sightRangeY` of the scout and the brute, who see only what is in front
         // of them.
         let facing = mook.facing;
+        let is_lit = extra.as_deref().is_some_and(|ex| ex.suicide_armed);
         let notices = |d: Vec2| match kind_init {
             MookKind::Scout | MookKind::AlienBrute => {
                 (d.y - 10.0).abs() <= 20.0 && d.x * facing > -5.0
             }
-            MookKind::AlienMelter => is_still && d.y.abs() <= 32.0,
+            MookKind::AlienMelter => {
+                is_still && d.y.abs() <= 32.0 && (is_lit || d.x * facing > 0.0)
+            }
             // [`crate::warlock::cast_spells`], [`boomer::vomit_at_hero`],
             // [`crate::hell_brute::raise_flames`], and
             // [`crate::alien_ai::run_climbers`] look for the hero.
@@ -953,6 +957,9 @@ pub fn update_mooks(
             }
             at_rest = true;
             dir = idle.step(dt, time.elapsed_secs(), &grid, kind, pos, &mut mook.facing);
+            if std::mem::take(&mut idle.asks) {
+                ask(&mut sfx, &mut vfx, entity, kind);
+            }
         }
 
         if !at_rest {
@@ -1185,6 +1192,9 @@ pub fn update_mooks(
             }
             (moved, landed_with)
         };
+        if let Some(led) = led.as_deref_mut() {
+            led.landed_with = landed_with;
+        }
         let climbs = led.as_deref().is_some_and(Led::climbs);
 
         // Fall damage (`Mook.FallDamage`).

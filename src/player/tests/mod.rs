@@ -57,6 +57,7 @@ mod forest_props;
 mod gore;
 mod ground;
 mod hanging;
+mod hearing;
 mod hell_air;
 mod hell_brute;
 mod hell_props;
@@ -955,6 +956,7 @@ fn bro_app(id: usize) -> App {
     app.add_message::<FreezePulse>();
     app.add_message::<PanicPulse>();
     app.add_message::<MissileHit>();
+    app.add_message::<crate::hearing::Whisper>();
     app.add_message::<Sfx>();
     app.add_message::<Tread>();
     app.add_message::<VfxEvent>();

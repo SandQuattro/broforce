@@ -316,14 +316,20 @@ pub struct Noises<'w, 's> {
     shots: Query<
         'w,
         's,
-        (&'static Transform, Has<EnemyBullet>),
+        (
+            &'static Transform,
+            Has<EnemyBullet>,
+            Option<&'static StrikeBox>,
+        ),
         Or<(Added<Bullet>, Added<EnemyBullet>)>,
     >,
 }
 
 impl Noises<'_, '_> {
     pub fn listen(&mut self, booms: Option<&Messages<Explosion>>) -> Vec<Noise> {
-        let shots = self.shots.iter().map(|(tf, is_enemy)| Noise {
+        let shots = self.shots.iter();
+        let loud = shots.filter(|shot| !shot.2.is_some_and(StrikeBox::is_quiet));
+        let shots = loud.map(|(tf, is_enemy, _)| Noise {
             at: tf.translation.truncate(),
             range: if is_enemy { 40.0 } else { 80.0 },
             is_hostile: is_enemy,
