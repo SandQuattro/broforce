@@ -32,6 +32,8 @@ use crate::terrain::{TerrainGrid, TerrainHealth, spawn_terrain};
 
 const FAIL_SCREEN_TIME: f32 = 1.2;
 const FAIL_TEXT_WIDTH: f32 = 156.0;
+/// The time that a slow frame counts for on the screens between the levels.
+pub const LONGEST_STEP: f32 = 0.03334;
 
 #[derive(Resource, Default)]
 pub struct MissionFail {
@@ -139,6 +141,64 @@ pub fn update_mission_fail(
     }
 }
 
+/// Everything that one scene shows and plays.
+#[derive(SystemParam)]
+#[allow(clippy::type_complexity)]
+pub struct Stage<'w, 's> {
+    things: Query<'w, 's, Entity, (With<Transform>, Without<ParallaxCamera>, Without<Camera>)>,
+    sounds: Query<
+        'w,
+        's,
+        Entity,
+        Or<(
+            With<MusicPlayer>,
+            With<HeliLoopAudio>,
+            With<AmbientLoop>,
+            With<AmbientEffect>,
+        )>,
+    >,
+}
+
+impl Stage<'_, '_> {
+    pub fn clear(&self, commands: &mut Commands) {
+        for entity in self.things.iter().chain(&self.sounds) {
+            commands.entity(entity).try_despawn();
+        }
+    }
+}
+
+/// `Fader`: a new scene comes out of the black.
+#[derive(Component)]
+pub struct Reveal {
+    black: f32,
+}
+
+impl Reveal {
+    pub fn spawn(commands: &mut Commands, camera: Entity) {
+        commands.spawn((
+            Self { black: 1.0 },
+            Sprite::from_color(Color::BLACK, Vec2::new(800.0, 600.0)),
+            // Above the menus.
+            Transform::from_xyz(0.0, 0.0, 720.0),
+            ChildOf(camera),
+        ));
+    }
+}
+
+pub fn reveal(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut covers: Query<(Entity, &mut Reveal, &mut Sprite)>,
+) {
+    for (entity, mut cover, mut sprite) in &mut covers {
+        cover.black -= 3.0 * time.delta_secs().min(LONGEST_STEP);
+        sprite.color.set_alpha(cover.black.max(0.0));
+        if cover.black <= 0.0 {
+            commands.entity(entity).despawn();
+        }
+    }
+}
+
 #[derive(SystemParam)]
 pub struct RestartAssets<'w> {
     pub campaign: Res<'w, CampaignState>,
@@ -196,22 +256,12 @@ pub struct RestartState<'w> {
 
 /// Rebuilds all non-camera entities and restarts the level with the next bro
 /// and a fresh life counter (`GameModeController.RestartLevel`).
-#[allow(clippy::type_complexity)]
 pub fn restart_level(
     mut commands: Commands,
     mut assets: RestartAssets,
     mut state: RestartState,
     mut cam_q: Query<(Entity, &mut Transform), With<ParallaxCamera>>,
-    entities: Query<Entity, (With<Transform>, Without<ParallaxCamera>, Without<Camera>)>,
-    audio_entities: Query<
-        Entity,
-        Or<(
-            With<MusicPlayer>,
-            With<HeliLoopAudio>,
-            With<AmbientLoop>,
-            With<AmbientEffect>,
-        )>,
-    >,
+    stage: Stage,
 ) {
     if !state.fail.restart {
         return;
@@ -241,15 +291,11 @@ pub fn restart_level(
     state.sfx.clear();
     state.vfx.clear();
     state.cues.clear();
-    for e in &entities {
-        commands.entity(e).try_despawn();
-    }
-    for e in &audio_entities {
-        commands.entity(e).try_despawn();
-    }
+    stage.clear(&mut commands);
     let Ok((cam_e, mut cam_tf)) = cam_q.single_mut() else {
         return;
     };
+    Reveal::spawn(&mut commands, cam_e);
     let root = local_assets_dir();
     let mut level = load_mission_level(&root, assets.campaign.index);
     let again = died && level.triggers == assets.level.triggers;
@@ -385,5 +431,36 @@ mod tests {
         let share = |wanted| later.iter().filter(|phrase| **phrase == wanted).count();
         assert!((40..80).contains(&share(calm)), "{}", share(calm));
         assert!((90..135).contains(&share(None)), "{}", share(None));
+    }
+
+    #[test]
+    fn a_scene_comes_out_of_the_black_in_a_third_of_a_second() {
+        let mut app = App::new();
+        app.init_resource::<Time>().add_systems(Update, reveal);
+        let camera = app.world_mut().spawn_empty().id();
+        Reveal::spawn(&mut app.world_mut().commands(), camera);
+        app.world_mut().flush();
+        let mut step = |seconds: f32| {
+            let step = std::time::Duration::from_secs_f32(seconds);
+            app.world_mut().resource_mut::<Time>().advance_by(step);
+            app.update();
+            let mut covers = app.world_mut().query_filtered::<&Sprite, With<Reveal>>();
+            covers
+                .iter(app.world())
+                .next()
+                .map(|cover| cover.color.alpha())
+        };
+        // The level has taken its time to load.
+        let dark = step(2.0).unwrap();
+        assert!((dark - 0.9).abs() < 0.01, "{dark}");
+        for _ in 0..4 {
+            step(0.033);
+        }
+        let half = step(0.033).unwrap();
+        assert!((half - 0.4).abs() < 0.02, "{half}");
+        for _ in 0..5 {
+            step(0.033);
+        }
+        assert_eq!(step(0.033), None);
     }
 }

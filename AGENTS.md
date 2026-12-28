@@ -103,7 +103,7 @@ Workflow:
   gameplay, rendering, audio, or UI task.** Unit tests alone are not enough:
   run `./target/release/broforce-rs` (or `make run` / offscreen captures with
   `BF_SCREENSHOT`, `BF_SHOT_DELAY`, `BF_CAM`, `BF_BRO`, `BF_LEVEL`,
-  `BF_AUTO_FIRE`, `BF_AUTO_SPECIAL`, `BF_CUTSCENE`, `BF_EXTRACT`, `BF_KILL_AT`),
+  `BF_AUTO_FIRE`, `BF_AUTO_SPECIAL`, `BF_CUTSCENE`, `BF_EXTRACT`, `BF_FLIGHT`, `BF_KILL_AT`),
   check runtime stdout/stderr for warnings, panics, or missing assets, and
   visually inspect the rendered frames for the exact features you changed
   before reporting completion.

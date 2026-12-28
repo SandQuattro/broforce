@@ -47,7 +47,7 @@ impl Haze {
         Self::new(135.0, 84.0, 0.0033, -0.073),
     ];
 
-    const fn new(x: f32, y: f32, strength: f32, even_to: f32) -> Self {
+    pub const fn new(x: f32, y: f32, strength: f32, even_to: f32) -> Self {
         Self {
             half: Vec2::new(x, y),
             strength,

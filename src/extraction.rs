@@ -33,6 +33,7 @@ use bevy::text::FontSize;
 
 use crate::assets::{HudSprites, bro_defs, local_assets_dir, read_rgba_file, rgba_to_image};
 use crate::audio::{Sfx, emit_sfx};
+use crate::flight::Flight;
 use crate::flow::MissionFail;
 use crate::input::PlayerInput;
 use crate::parallax::{ParallaxCamera, TILE};
@@ -818,13 +819,18 @@ pub struct ExtractionMenu<'w> {
     pub menu_state: Option<ResMut<'w, crate::menu::MenuState>>,
     pub unlocks: Option<Res<'w, BroUnlocks>>,
     pub progress: Option<ResMut<'w, CampaignProgress>>,
+    pub flight: Option<ResMut<'w, Flight>>,
 }
 
 impl ExtractionMenu<'_> {
-    /// The next mission with the same bro.
+    /// The next mission with the same bro, after a flight if it is elsewhere.
     fn go_on(&mut self) {
         if let Some(camp) = self.campaign.as_deref_mut() {
+            let old = camp.territory();
             camp.advance();
+            if let Some(flight) = self.flight.as_deref_mut() {
+                flight.is_due = camp.territory() != old;
+            }
             if let Some(ms) = self.menu_state.as_deref_mut() {
                 ms.selected_mission = camp.index;
                 ms.keep_bro_on_restart = true;
@@ -1411,6 +1417,7 @@ mod tests {
         app.insert_resource(CampaignProgress::default());
         app.insert_resource(crate::level::CampaignState { index: 3 });
         app.insert_resource(crate::menu::MenuState::default());
+        app.insert_resource(Flight::default());
         app.add_message::<LevelCue>();
         app.add_systems(Update, leave_level);
         app.world_mut().spawn(ParallaxCamera);
@@ -1436,6 +1443,21 @@ mod tests {
         assert_eq!(world.resource::<crate::level::CampaignState>().index, 4);
         let menu = world.resource::<crate::menu::MenuState>();
         assert!(menu.keep_bro_on_restart && menu.selected_mission == 4);
+        assert!(
+            world.resource::<Flight>().is_due,
+            "from Vietnam to Cambodia"
+        );
+
+        // The next level is in Cambodia too.
+        let world = app.world_mut();
+        let mut fades = world.query_filtered::<Entity, With<LevelFade>>();
+        let fade = fades.single(world).unwrap();
+        world.despawn(fade);
+        world.write_message(cue);
+        dark(&mut app, 6);
+        let world = app.world();
+        assert_eq!(world.resource::<crate::level::CampaignState>().index, 5);
+        assert!(!world.resource::<Flight>().is_due);
     }
 
     #[test]

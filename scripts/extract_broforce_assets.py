@@ -162,6 +162,7 @@ def extract_shared_textures(app_path: Path) -> None:
 
 
 AUDIO_FROM_SHAREDSOUNDS: dict[str, str] = {
+    "audio/flight_engine.wav": "Helicopter_Loop03",
     "audio/rifle.wav": "Assault_Rifle_Super_Quick1",
     "audio/shotgun.wav": "Shotgun_Shot01_ShortLoudLow",
     "audio/rocket.wav": "RocketLauncher_Shot35_Short_Punchy",
@@ -214,6 +215,11 @@ AUDIO_FROM_MAIN: dict[str, str] = {
     "audio/music_hell_chase.wav": "Chase Scene",
 }
 
+# `MissionScreenVietnam` and the other flights to a territory.
+AUDIO_FROM_MISSIONS: dict[str, str] = {
+    "audio/music_flight.wav": "135_full_power-trailer-percussion_0072",
+}
+
 
 def extract_audio_from_bundle(bundle_path: Path, mapping: dict[str, str]) -> int:
     if not bundle_path.exists():
@@ -251,9 +257,12 @@ def extract_audio(app_path: Path) -> None:
     n1 = extract_audio_from_bundle(sa / "sharedsounds.assetbundle", AUDIO_FROM_SHAREDSOUNDS)
     n2 = extract_audio_from_bundle(sa / "scenesmenus.assetbundle", AUDIO_FROM_MENUS)
     n3 = extract_audio_from_bundle(sa / "scenesmain.assetbundle", AUDIO_FROM_MAIN)
-    total = len(AUDIO_FROM_SHAREDSOUNDS) + len(AUDIO_FROM_MENUS) + len(AUDIO_FROM_MAIN)
+    n4 = extract_audio_from_bundle(sa / "scenesmissions.assetbundle", AUDIO_FROM_MISSIONS)
+    total = sum(
+        map(len, (AUDIO_FROM_SHAREDSOUNDS, AUDIO_FROM_MENUS, AUDIO_FROM_MAIN, AUDIO_FROM_MISSIONS))
+    )
     print(
-        f"Extracted {n1 + n2 + n3}/{total} "
+        f"Extracted {n1 + n2 + n3 + n4}/{total} "
         f"original Broforce WAVs -> {OUT_ROOT / 'audio'}"
     )
 
