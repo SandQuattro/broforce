@@ -4,6 +4,8 @@
 //! World units are the original Unity units: one map cell is 16×16 units and
 //! the camera always shows 454 units horizontally (`CameraController.DefaultHalfWidth = 227`).
 
+use std::ops::RangeInclusive;
+
 use bevy::prelude::*;
 
 use crate::assets::{L1Background, L1Piece};
@@ -13,7 +15,9 @@ use crate::sky_portal::SkyPortal;
 use crate::weather::{SKY_SECONDS, Sky, Weather};
 
 pub const TILE: f32 = 16.0;
-/// Values of `DoodadType`.
+/// `DoodadType.CaveParallax1`, `2`, and `3`.
+pub const CAVES: RangeInclusive<u16> = 60..=62;
+/// Other values of `DoodadType`.
 const CAVE_FOG: u16 = 79;
 const PARALLAX_DECORATION: u16 = 81;
 const HELL_FOG: u16 = 83;
@@ -272,9 +276,9 @@ pub fn spawn_background(
     for d in &level.doodads {
         let base = Vec2::new(d.x as f32, d.y as f32) * TILE;
         let (list, z): (&[L1Piece], f32) = match d.dtype {
-            15 | 62 => (&bg.parallax3, Z_PARALLAX3),
-            16 | 61 => (&bg.parallax2, Z_PARALLAX2),
-            17 | 60 => (&bg.parallax1, Z_PARALLAX1),
+            15 => (&bg.parallax3, Z_PARALLAX3),
+            16 => (&bg.parallax2, Z_PARALLAX2),
+            17 => (&bg.parallax1, Z_PARALLAX1),
             18 => (&bg.clouds, Z_CLOUDS),
             19 => (&bg.trees_background, z_trees),
             20 => (&bg.tree_bushes_background, Z_BUSHES_BG),
@@ -285,9 +289,16 @@ pub fn spawn_background(
                 spawn_piece(commands, piece, base, z, camera, true, &mut seq);
                 continue;
             }
-            CAVE_FOG | HELL_FOG => {
-                let fog = bg.by_name.get(&format!("fog_{}_{}", d.dtype, d.variation));
-                if let Some((depth, piece)) = fog {
+            60..=62 | CAVE_FOG | HELL_FOG => {
+                let kind = if CAVES.contains(&d.dtype) {
+                    "cave"
+                } else {
+                    "fog"
+                };
+                let found = bg
+                    .by_name
+                    .get(&format!("{kind}_{}_{}", d.dtype, d.variation));
+                if let Some((depth, piece)) = found {
                     let z = backdrop_z(depth + base.y * DEPTH_PER_PX);
                     spawn_layer(commands, piece, base, z, camera, &mut seq);
                 }
@@ -560,6 +571,46 @@ mod tests {
                 total += 1;
             }
             assert_eq!(total, wanted, "mission {mission}");
+        }
+    }
+
+    /// `ThemeHolder.caveParallax1`..`3`: the same rocks in the forest and in the jungle.
+    #[test]
+    fn the_caves_have_their_own_rocks() {
+        let root = crate::assets::local_assets_dir();
+        for (mission, wanted) in [(15, 130), (17, 14), (21, 154)] {
+            let level = crate::level::load_mission_level(&root, mission);
+            let mut images = Assets::<Image>::default();
+            let bg = L1Background::load_for_level(&root, &level, &mut images);
+            let mut world = World::new();
+            spawn_background(&mut world.commands(), &bg, &level, Vec2::ZERO);
+            world.flush();
+            let mut layers = world.query::<(&ParallaxLayer, &Sprite)>();
+            let mut total = 0;
+            for d in level.doodads.iter().filter(|d| CAVES.contains(&d.dtype)) {
+                let (depth, piece) = &bg.by_name[&format!("cave_{}_{}", d.dtype, d.variation)];
+                let base = Vec2::new(d.x as f32, d.y as f32) * TILE;
+                let here = |found: &(&ParallaxLayer, &Sprite)| {
+                    found.0.base == base && found.1.image == piece.image
+                };
+                let (layer, sprite) = layers.iter(&world).find(here).unwrap();
+                assert_eq!(sprite.custom_size, Some(piece.size));
+                assert_eq!(layer.factor, piece.parallax);
+                assert!((layer.z - backdrop_z(*depth)).abs() < 1.0, "{base}");
+                // Behind the trees and before the forest.
+                assert!(
+                    layer.z < Z_TREES_BG + 1.0 && layer.z > Z_PARALLAX1,
+                    "{base}"
+                );
+                let picture = images.get(&piece.image).unwrap();
+                let pixels = picture.data.as_ref().unwrap();
+                assert!(pixels.chunks(4).any(|pixel| pixel[3] > 0), "{base}");
+                total += 1;
+            }
+            assert_eq!(total, wanted, "mission {mission}");
+            let factors =
+                ["cave_60_0", "cave_61_0", "cave_62_1"].map(|name| bg.by_name[name].1.parallax.x);
+            assert_eq!(factors, [0.1, 0.2, 0.33]);
         }
     }
 

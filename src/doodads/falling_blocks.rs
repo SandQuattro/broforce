@@ -12,7 +12,7 @@ use crate::parallax::TILE;
 use crate::player::{Player, PlayerFeedback, SPRITE_OFFSET_Y};
 use crate::roofs::{self, BOARDS, is_roof};
 use crate::terrain::{
-    FallingBlock, Rolled, SANDBAG, SMALL_CAGE, TerrainGrid, WideCrate, crush_terrain_cell,
+    FallingBlock, Rolled, SANDBAG, SMALL_CAGE, TYRE, TerrainGrid, WideCrate, crush_terrain_cell,
 };
 use crate::vfx::{VfxEvent, emit_vfx};
 
@@ -200,7 +200,7 @@ pub fn update_falling_blocks(
         if is_lost || landed.is_some() || (struck && !is_tough) {
             grid.wreck_fallen(block.home, block.raw);
             grid.spill(block.raw, block.variant, pos);
-            if is_roof(block.raw) || matches!(block.raw, BOARDS | SMALL_CAGE) {
+            if is_roof(block.raw) || matches!(block.raw, BOARDS | SMALL_CAGE | TYRE) {
                 if let Some(row) = landed {
                     // `RoofBlock.Land`.
                     grid.disturb(tx, row - 1);

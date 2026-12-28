@@ -8,7 +8,9 @@ use crate::assets::decor_prefabs::Bits;
 use crate::decor::{Decor, FallingPiece, crumble, drop_pieces, spawn_decor, strike_decor};
 use crate::doodads::{DoodadSprites, Mook};
 use crate::level::Doodad;
-use crate::terrain::{FallingBlock, SMALL_CAGE, TerrainDirty, WideCrate, damage_terrain_cell};
+use crate::terrain::{
+    FallingBlock, SMALL_CAGE, TYRE, TerrainDirty, WideCrate, damage_terrain_cell,
+};
 use crate::vfx::VfxEvent;
 
 const POLE: u16 = 23;
@@ -564,8 +566,8 @@ fn a_board_on_the_ground_stays_there() {
 
 /// They have no `collapseBackgroundBlocks`, and a board that wakes hits its ground.
 #[test]
-fn a_crate_and_a_cage_leave_the_boards_alone() {
-    for raw in [CRATE, SMALL_CAGE] {
+fn a_crate_a_cage_and_a_tyre_leave_the_boards_alone() {
+    for raw in [CRATE, SMALL_CAGE, TYRE] {
         let mut app = site(&[], |grid| {
             grid.cells[0][8..=11].fill(EARTH);
             grid.cells[1][8] = raw;

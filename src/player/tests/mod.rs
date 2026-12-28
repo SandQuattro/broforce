@@ -47,6 +47,7 @@ mod face_hugger;
 mod fireballs;
 mod flame_worm;
 mod flashes;
+mod forest_props;
 mod gore;
 mod ground;
 mod hanging;

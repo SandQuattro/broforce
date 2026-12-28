@@ -281,6 +281,9 @@ pub enum Bits {
     HeapSkull,
     AlienDirt,
     Flesh,
+    FileCabinet,
+    RubbishBin,
+    Cardboard,
 }
 
 /// `Shrapnel`: a cell of `decor/bits.rgba`.
@@ -969,6 +972,145 @@ impl Bits {
                     life: 1.5,
                     gravity: 600.0,
                     spin: 0.0,
+                },
+            ],
+            Self::FileCabinet => &[
+                Bit {
+                    rect: [704.0, 0.0, 1.0, 1.0],
+                    half: 1.0,
+                    life: 1.0,
+                    gravity: 65.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [712.0, 0.0, 1.0, 1.0],
+                    half: 1.0,
+                    life: 1.0,
+                    gravity: 65.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [720.0, 0.0, 4.0, 4.0],
+                    half: 1.0,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [728.0, 0.0, 4.0, 4.0],
+                    half: 1.0,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [712.0, 0.0, 1.0, 1.0],
+                    half: 1.0,
+                    life: 1.0,
+                    gravity: 65.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [704.0, 0.0, 1.0, 1.0],
+                    half: 1.0,
+                    life: 1.0,
+                    gravity: 65.0,
+                    spin: 1.0,
+                },
+            ],
+            Self::RubbishBin => &[
+                Bit {
+                    rect: [720.0, 0.0, 4.0, 4.0],
+                    half: 1.0,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [728.0, 0.0, 4.0, 4.0],
+                    half: 1.0,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [720.0, 0.0, 4.0, 4.0],
+                    half: 1.0,
+                    life: 1.0,
+                    gravity: 500.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [704.0, 0.0, 1.0, 1.0],
+                    half: 1.0,
+                    life: 1.0,
+                    gravity: 65.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [712.0, 0.0, 1.0, 1.0],
+                    half: 1.0,
+                    life: 1.0,
+                    gravity: 65.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [704.0, 0.0, 1.0, 1.0],
+                    half: 1.0,
+                    life: 1.0,
+                    gravity: 65.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [712.0, 0.0, 1.0, 1.0],
+                    half: 1.0,
+                    life: 1.0,
+                    gravity: 65.0,
+                    spin: 1.0,
+                },
+            ],
+            Self::Cardboard => &[
+                Bit {
+                    rect: [704.0, 0.0, 1.0, 1.0],
+                    half: 1.0,
+                    life: 1.0,
+                    gravity: 65.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [712.0, 0.0, 1.0, 1.0],
+                    half: 1.0,
+                    life: 1.0,
+                    gravity: 65.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [736.0, 0.0, 4.0, 4.0],
+                    half: 1.0,
+                    life: 2.0,
+                    gravity: 65.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [736.0, 0.0, 4.0, 4.0],
+                    half: 1.0,
+                    life: 2.0,
+                    gravity: 65.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [744.0, 0.0, 4.0, 4.0],
+                    half: 1.0,
+                    life: 2.0,
+                    gravity: 65.0,
+                    spin: 1.0,
+                },
+                Bit {
+                    rect: [744.0, 0.0, 4.0, 4.0],
+                    half: 1.0,
+                    life: 2.0,
+                    gravity: 65.0,
+                    spin: 1.0,
                 },
             ],
         }
@@ -2864,6 +3006,154 @@ pub const STONE_WINDOWS: &[DecorDef] = &[
     },
 ];
 
+/// `DoodadType.BackgroundWindowFactory`.
+pub const FACTORY_WINDOWS: &[DecorDef] = &[
+    // 2by2Window Broken
+    DecorDef {
+        sheet: "decor/windows_v2.rgba",
+        cell: Piece {
+            rect: [96.0, 48.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 3by1Window
+    DecorDef {
+        sheet: "decor/windows_v2.rgba",
+        cell: Piece {
+            rect: [0.0, 128.0, 48.0, 16.0],
+            at: [16.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [3, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 3by1Window 2
+    DecorDef {
+        sheet: "decor/windows_v2.rgba",
+        cell: Piece {
+            rect: [0.0, 160.0, 112.0, 16.0],
+            at: [48.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [7, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 3by4Window
+    DecorDef {
+        sheet: "decor/windows_v2.rgba",
+        cell: Piece {
+            rect: [0.0, 48.0, 48.0, 64.0],
+            at: [16.00, 24.00],
+        },
+        depth: 23.5,
+        hides: [3, 4],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2Window 1
+    DecorDef {
+        sheet: "decor/windows_v2.rgba",
+        cell: Piece {
+            rect: [32.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 3by1Window 1
+    DecorDef {
+        sheet: "decor/windows_v2.rgba",
+        cell: Piece {
+            rect: [0.0, 144.0, 80.0, 16.0],
+            at: [32.00, 0.00],
+        },
+        depth: 23.5,
+        hides: [5, 1],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2 Posters
+    DecorDef {
+        sheet: "decor/windows_v2.rgba",
+        cell: Piece {
+            rect: [96.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 3by4Window 1
+    DecorDef {
+        sheet: "decor/windows_v2.rgba",
+        cell: Piece {
+            rect: [48.0, 48.0, 48.0, 64.0],
+            at: [16.00, 24.00],
+        },
+        depth: 23.5,
+        hides: [3, 4],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 2by2Window 3
+    DecorDef {
+        sheet: "decor/windows_v2.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 32.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 23.5,
+        hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 1by3Pipe Vertical
+    DecorDef {
+        sheet: "decor/windows_v2.rgba",
+        cell: Piece {
+            rect: [112.0, 128.0, 16.0, 48.0],
+            at: [0.00, 16.00],
+        },
+        depth: 23.5,
+        hides: [1, 3],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 1by5Pipe Vertical
+    DecorDef {
+        sheet: "decor/windows_v2.rgba",
+        cell: Piece {
+            rect: [128.0, 128.0, 16.0, 80.0],
+            at: [0.00, 32.00],
+        },
+        depth: 23.5,
+        hides: [1, 5],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // 1by7Pipe Vertical
+    DecorDef {
+        sheet: "decor/windows_v2.rgba",
+        cell: Piece {
+            rect: [144.0, 128.0, 16.0, 112.0],
+            at: [0.00, 48.00],
+        },
+        depth: 23.5,
+        hides: [1, 7],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+];
+
 /// `DoodadType.OutdoorDoodad` of the City.
 pub const CITY_OUTDOOR: &[DecorDef] = &[
     // Fence Background
@@ -3069,7 +3359,7 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             size: 3.0,
             delay: 0.0,
             stuns: false,
-            bits: Bits::Wood,
+            bits: Bits::RubbishBin,
         }],
         ..PLAIN
     },
@@ -3273,7 +3563,7 @@ pub const CITY_OUTDOOR: &[DecorDef] = &[
             size: 3.0,
             delay: 0.0,
             stuns: false,
-            bits: Bits::Wood,
+            bits: Bits::RubbishBin,
         }],
         ..PLAIN
     },
@@ -4239,7 +4529,7 @@ pub const CITY_INDOOR: &[DecorDef] = &[
             size: 3.0,
             delay: 0.0,
             stuns: false,
-            bits: Bits::Wood,
+            bits: Bits::FileCabinet,
         }],
         ..PLAIN
     },
@@ -4272,7 +4562,7 @@ pub const CITY_INDOOR: &[DecorDef] = &[
             size: 3.0,
             delay: 0.0,
             stuns: false,
-            bits: Bits::Wood,
+            bits: Bits::RubbishBin,
         }],
         ..PLAIN
     },
@@ -7190,6 +7480,928 @@ pub const HELL_WINDOWS: &[DecorDef] = &[
         },
         depth: 23.5,
         hides: [2, 2],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+];
+
+/// `DoodadType.IndoorDoodad` of the burning jungle.
+pub const BURNING_INDOOR: &[DecorDef] = &[
+    // DoodadSkullonGround1
+    DecorDef {
+        sheet: "decor/skullground2.rgba",
+        cell: Piece {
+            rect: [9.0, 11.0, 5.0, 5.0],
+            at: [0.00, -6.00],
+        },
+        depth: 15.0,
+        flip: Some(Flip::Mirror),
+        pieces: &[DecorPiece {
+            sheet: "decor/skullground2.rgba",
+            cell: Piece {
+                rect: [9.0, 11.0, 5.0, 5.0],
+                at: [0.00, 0.00],
+            },
+            from: [0.00, -6.00],
+            turns: 0,
+            mirrored: false,
+            size: 3.0,
+            delay: 0.2,
+            stuns: false,
+            bits: Bits::Bone,
+        }],
+        ..PLAIN
+    },
+    // DoodadSkullonGround1
+    DecorDef {
+        sheet: "decor/skullground2.rgba",
+        cell: Piece {
+            rect: [9.0, 11.0, 5.0, 5.0],
+            at: [0.00, -6.00],
+        },
+        depth: 15.0,
+        flip: Some(Flip::Mirror),
+        pieces: &[DecorPiece {
+            sheet: "decor/skullground2.rgba",
+            cell: Piece {
+                rect: [9.0, 11.0, 5.0, 5.0],
+                at: [0.00, 0.00],
+            },
+            from: [0.00, -6.00],
+            turns: 0,
+            mirrored: false,
+            size: 3.0,
+            delay: 0.2,
+            stuns: false,
+            bits: Bits::Bone,
+        }],
+        ..PLAIN
+    },
+    // DoodadPotOnGround
+    DecorDef {
+        sheet: "decor/jungle_destructables.rgba",
+        cell: Piece {
+            rect: [8.0, 22.0, 8.0, 10.0],
+            at: [0.00, -3.00],
+        },
+        depth: 15.0,
+        toughness: Some(Toughness {
+            health: 3,
+            half: [8.0, 8.0],
+            delay: 0.33,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        pieces: &[DecorPiece {
+            sheet: "decor/jungle_destructables.rgba",
+            cell: Piece {
+                rect: [8.0, 22.0, 8.0, 10.0],
+                at: [0.00, 0.00],
+            },
+            from: [0.00, -3.00],
+            turns: 0,
+            mirrored: false,
+            size: 8.0,
+            delay: 0.2,
+            stuns: true,
+            bits: Bits::Pot,
+        }],
+        ..PLAIN
+    },
+    // DoodadPotOnGround2
+    DecorDef {
+        sheet: "decor/jungle_destructables.rgba",
+        cell: Piece {
+            rect: [23.0, 18.0, 8.0, 14.0],
+            at: [0.00, -1.00],
+        },
+        depth: 15.0,
+        toughness: Some(Toughness {
+            health: 3,
+            half: [8.0, 8.0],
+            delay: 0.33,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        pieces: &[DecorPiece {
+            sheet: "decor/jungle_destructables.rgba",
+            cell: Piece {
+                rect: [23.0, 18.0, 8.0, 14.0],
+                at: [0.00, 0.00],
+            },
+            from: [0.00, -1.00],
+            turns: 0,
+            mirrored: false,
+            size: 8.0,
+            delay: 0.2,
+            stuns: true,
+            bits: Bits::Pot,
+        }],
+        ..PLAIN
+    },
+    // DoodadBottleOnGround1
+    DecorDef {
+        sheet: "decor/jungle_destructables.rgba",
+        cell: Piece {
+            rect: [0.0, 24.0, 4.0, 9.0],
+            at: [0.00, -3.50],
+        },
+        depth: 15.0,
+        flip: Some(Flip::Mirror),
+        toughness: Some(Toughness {
+            health: 3,
+            half: [8.0, 8.0],
+            delay: 0.33,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        pieces: &[DecorPiece {
+            sheet: "decor/jungle_destructables.rgba",
+            cell: Piece {
+                rect: [0.0, 24.0, 4.0, 9.0],
+                at: [0.00, 0.00],
+            },
+            from: [0.00, -3.50],
+            turns: 0,
+            mirrored: false,
+            size: 8.0,
+            delay: 0.2,
+            stuns: true,
+            bits: Bits::Glass,
+        }],
+        ..PLAIN
+    },
+    // DoodadBottleOnGround2
+    DecorDef {
+        sheet: "decor/jungle_destructables.rgba",
+        cell: Piece {
+            rect: [4.0, 24.0, 4.0, 9.0],
+            at: [0.00, -3.50],
+        },
+        depth: 15.0,
+        flip: Some(Flip::Mirror),
+        toughness: Some(Toughness {
+            health: 3,
+            half: [8.0, 8.0],
+            delay: 0.33,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        pieces: &[DecorPiece {
+            sheet: "decor/jungle_destructables.rgba",
+            cell: Piece {
+                rect: [4.0, 24.0, 4.0, 9.0],
+                at: [0.00, 0.00],
+            },
+            from: [0.00, -3.50],
+            turns: 0,
+            mirrored: false,
+            size: 8.0,
+            delay: 0.2,
+            stuns: true,
+            bits: Bits::Glass,
+        }],
+        ..PLAIN
+    },
+    // DoodadSkullonGround2
+    DecorDef {
+        sheet: "decor/skullground2.rgba",
+        cell: Piece {
+            rect: [3.0, 11.0, 5.0, 5.0],
+            at: [0.00, -5.50],
+        },
+        depth: 15.0,
+        flip: Some(Flip::Mirror),
+        pieces: &[DecorPiece {
+            sheet: "decor/skullground2.rgba",
+            cell: Piece {
+                rect: [3.0, 11.0, 5.0, 5.0],
+                at: [0.00, 0.00],
+            },
+            from: [0.00, -5.40],
+            turns: 0,
+            mirrored: false,
+            size: 3.0,
+            delay: 0.2,
+            stuns: false,
+            bits: Bits::Bone,
+        }],
+        ..PLAIN
+    },
+    // DoodadPileOfSkullsonGround1
+    DecorDef {
+        sheet: "decor/skullground2.rgba",
+        cell: Piece {
+            rect: [16.0, 10.0, 16.0, 6.0],
+            at: [0.00, -7.00],
+        },
+        depth: 15.0,
+        flip: Some(Flip::Mirror),
+        pieces: &[
+            DecorPiece {
+                sheet: "decor/skullground2.rgba",
+                cell: Piece {
+                    rect: [9.0, 11.0, 5.0, 5.0],
+                    at: [0.00, 0.00],
+                },
+                from: [-2.55, -6.50],
+                turns: 0,
+                mirrored: false,
+                size: 3.0,
+                delay: 0.2,
+                stuns: false,
+                bits: Bits::Bone,
+            },
+            DecorPiece {
+                sheet: "decor/skullground2.rgba",
+                cell: Piece {
+                    rect: [3.0, 11.0, 5.0, 5.0],
+                    at: [0.00, 0.00],
+                },
+                from: [3.51, -7.50],
+                turns: 0,
+                mirrored: false,
+                size: 3.0,
+                delay: 0.2,
+                stuns: false,
+                bits: Bits::Bone,
+            },
+        ],
+        ..PLAIN
+    },
+];
+
+/// `DoodadType.TreeBushes` of the burning jungle.
+pub const BURNING_BUSHES: &[DecorDef] = &[
+    // TreeBushes1
+    DecorDef {
+        sheet: "decor/bush1_v2.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 32.0, 32.0],
+            at: [0.00, 4.00],
+        },
+        depth: 43.5,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // TreeBushes2
+    DecorDef {
+        sheet: "decor/bush2_v2.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 32.0, 32.0],
+            at: [0.00, 4.00],
+        },
+        depth: 44.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // TreeBushes3
+    DecorDef {
+        sheet: "decor/bush3_v2.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 32.0, 32.0],
+            at: [0.00, 4.00],
+        },
+        depth: 44.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // TreeBushes4
+    DecorDef {
+        sheet: "decor/bush4.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 32.0, 32.0],
+            at: [0.00, 4.00],
+        },
+        depth: 43.5,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // TreeBushes5
+    DecorDef {
+        sheet: "decor/bush5.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 32.0, 32.0],
+            at: [0.00, 4.00],
+        },
+        depth: 43.5,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+];
+
+/// `DoodadType.PureEvilDecor` of the burning jungle.
+pub const BURNING_EVIL: &[DecorDef] = &[
+    // SatanFlag
+    DecorDef {
+        sheet: "decor/satanflag.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 32.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 5.0,
+        frames: 32,
+        in_row: 32,
+        frame_time: 0.0334,
+        ..PLAIN
+    },
+    // SkullPile1
+    DecorDef {
+        sheet: "decor/jungle_skulls.rgba",
+        cell: Piece {
+            rect: [0.0, 16.0, 16.0, 16.0],
+            at: [0.00, 0.00],
+        },
+        depth: 5.0,
+        ..PLAIN
+    },
+    // SkullPile2
+    DecorDef {
+        sheet: "decor/jungle_skulls.rgba",
+        cell: Piece {
+            rect: [15.0, 16.0, 16.0, 16.0],
+            at: [0.00, 0.00],
+        },
+        depth: 5.0,
+        ..PLAIN
+    },
+    // SkullPile3
+    DecorDef {
+        sheet: "decor/jungle_skulls.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 16.0, 16.0],
+            at: [0.00, 0.00],
+        },
+        depth: 5.0,
+        ..PLAIN
+    },
+    // SkullPile4
+    DecorDef {
+        sheet: "decor/jungle_skulls.rgba",
+        cell: Piece {
+            rect: [16.0, 0.0, 16.0, 16.0],
+            at: [0.00, 0.00],
+        },
+        depth: 5.0,
+        ..PLAIN
+    },
+    // SkullPileBig
+    DecorDef {
+        sheet: "decor/jungle_skulls.rgba",
+        cell: Piece {
+            rect: [0.0, 80.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 5.0,
+        frames: 8,
+        in_row: 8,
+        frame_time: 0.0450,
+        flip: Some(Flip::Mirror),
+        ..PLAIN
+    },
+    // Tent
+    DecorDef {
+        sheet: "decor/tent.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 70.0, 48.0],
+            at: [0.00, 16.00],
+        },
+        depth: -5.0,
+        layers: &[
+            Layer {
+                sheet: "decor/tent.rgba",
+                cell: Piece {
+                    rect: [70.0, 0.0, 70.0, 48.0],
+                    at: [0.00, 16.00],
+                },
+                depth: 20.0,
+            },
+            Layer {
+                sheet: "decor/tent.rgba",
+                cell: Piece {
+                    rect: [0.0, 56.0, 32.0, 24.0],
+                    at: [5.00, 48.77],
+                },
+                depth: 20.0,
+            },
+        ],
+        holds: [false, false, false],
+        ..PLAIN
+    },
+];
+
+/// `DoodadType.OutdoorDoodad` of the forest.
+pub const FOREST_OUTDOOR: &[DecorDef] = &[
+    // TyreBlock
+    DecorDef {
+        sheet: "decor/tyre.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 16.0, 16.0],
+            at: [0.00, 0.00],
+        },
+        depth: 10.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Doodad Big Crate
+    DecorDef {
+        sheet: "decor/bigcrate.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 64.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 1.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Doodad Cardboard Boxes1
+    DecorDef {
+        sheet: "decor/forest_doodads.rgba",
+        cell: Piece {
+            rect: [48.0, 191.0, 48.0, 17.0],
+            at: [0.00, 0.00],
+        },
+        depth: 2.5,
+        toughness: Some(Toughness {
+            health: 1,
+            half: [8.5, 24.0],
+            delay: 0.33,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        pieces: &[DecorPiece {
+            sheet: "decor/forest_doodads.rgba",
+            cell: Piece {
+                rect: [48.0, 191.0, 48.0, 17.0],
+                at: [0.00, 0.00],
+            },
+            from: [0.00, 0.00],
+            turns: 0,
+            mirrored: false,
+            size: 3.0,
+            delay: 0.2,
+            stuns: false,
+            bits: Bits::Cardboard,
+        }],
+        ..PLAIN
+    },
+    // Doodad Cardboard Boxes2
+    DecorDef {
+        sheet: "decor/forest_doodads.rgba",
+        cell: Piece {
+            rect: [0.0, 193.0, 32.0, 15.0],
+            at: [-4.00, 0.00],
+        },
+        depth: 2.5,
+        toughness: Some(Toughness {
+            health: 1,
+            half: [16.0, 7.5],
+            delay: 0.33,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        pieces: &[DecorPiece {
+            sheet: "decor/forest_doodads.rgba",
+            cell: Piece {
+                rect: [0.0, 193.0, 32.0, 15.0],
+                at: [0.00, 0.00],
+            },
+            from: [-4.00, 0.00],
+            turns: 0,
+            mirrored: false,
+            size: 3.0,
+            delay: 0.2,
+            stuns: false,
+            bits: Bits::Cardboard,
+        }],
+        ..PLAIN
+    },
+    // Doodad Small Crate 2
+    DecorDef {
+        sheet: "decor/smallcrate.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 64.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 1.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // Doodad Small Crate 1
+    DecorDef {
+        sheet: "decor/smallcrate_v2.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 64.0, 32.0],
+            at: [8.00, 8.00],
+        },
+        depth: 1.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // RustedSign
+    DecorDef {
+        sheet: "decor/forest_doodads.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 16.0, 32.0],
+            at: [0.00, 8.00],
+        },
+        depth: 18.0,
+        ..PLAIN
+    },
+    // DoodadSkullonGround2
+    DecorDef {
+        sheet: "decor/skullground2.rgba",
+        cell: Piece {
+            rect: [3.0, 11.0, 5.0, 5.0],
+            at: [0.00, -5.50],
+        },
+        depth: 15.0,
+        flip: Some(Flip::Mirror),
+        pieces: &[DecorPiece {
+            sheet: "decor/skullground2.rgba",
+            cell: Piece {
+                rect: [3.0, 11.0, 5.0, 5.0],
+                at: [0.00, 0.00],
+            },
+            from: [0.00, -5.40],
+            turns: 0,
+            mirrored: false,
+            size: 3.0,
+            delay: 0.2,
+            stuns: false,
+            bits: Bits::Bone,
+        }],
+        ..PLAIN
+    },
+    // DoodadSkullonSpike2
+    DecorDef {
+        sheet: "decor/skullspike2.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 16.0, 32.0],
+            at: [0.00, 7.00],
+        },
+        depth: 15.0,
+        pieces: &[
+            DecorPiece {
+                sheet: "decor/skullground.rgba",
+                cell: Piece {
+                    rect: [0.0, 0.0, 8.0, 8.0],
+                    at: [0.00, 0.00],
+                },
+                from: [-1.00, 14.00],
+                turns: 1,
+                mirrored: false,
+                size: 3.0,
+                delay: 0.3,
+                stuns: false,
+                bits: Bits::Bone,
+            },
+            DecorPiece {
+                sheet: "decor/skullground.rgba",
+                cell: Piece {
+                    rect: [0.0, 0.0, 8.0, 8.0],
+                    at: [0.00, 0.00],
+                },
+                from: [-2.00, -6.00],
+                turns: 0,
+                mirrored: false,
+                size: 3.0,
+                delay: 0.2,
+                stuns: false,
+                bits: Bits::Bone,
+            },
+            DecorPiece {
+                sheet: "decor/skullground.rgba",
+                cell: Piece {
+                    rect: [0.0, 0.0, 8.0, 8.0],
+                    at: [0.00, 0.00],
+                },
+                from: [4.00, -6.00],
+                turns: 1,
+                mirrored: false,
+                size: 3.0,
+                delay: 0.2,
+                stuns: false,
+                bits: Bits::Bone,
+            },
+        ],
+        ..PLAIN
+    },
+    // RustedCar1
+    DecorDef {
+        sheet: "decor/rustedcar1.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 64.0, 32.0],
+            at: [0.00, 4.00],
+        },
+        depth: 34.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // RustedCar2
+    DecorDef {
+        sheet: "decor/rustedcar2.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 80.0, 32.0],
+            at: [0.00, 4.00],
+        },
+        depth: 34.0,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+];
+
+/// `DoodadType.IndoorDoodad` of the forest.
+pub const FOREST_INDOOR: &[DecorDef] = &[
+    // Doodad Cardboard Boxes2
+    DecorDef {
+        sheet: "decor/forest_doodads.rgba",
+        cell: Piece {
+            rect: [0.0, 193.0, 32.0, 15.0],
+            at: [-4.00, 0.00],
+        },
+        depth: 10.0,
+        toughness: Some(Toughness {
+            health: 1,
+            half: [16.0, 7.5],
+            delay: 0.33,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        pieces: &[DecorPiece {
+            sheet: "decor/forest_doodads.rgba",
+            cell: Piece {
+                rect: [0.0, 193.0, 32.0, 15.0],
+                at: [0.00, 0.00],
+            },
+            from: [-4.00, 0.00],
+            turns: 0,
+            mirrored: false,
+            size: 3.0,
+            delay: 0.2,
+            stuns: false,
+            bits: Bits::Cardboard,
+        }],
+        ..PLAIN
+    },
+    // Doodad Cardboard Boxes1
+    DecorDef {
+        sheet: "decor/forest_doodads.rgba",
+        cell: Piece {
+            rect: [48.0, 191.0, 48.0, 17.0],
+            at: [0.00, 0.00],
+        },
+        depth: 10.0,
+        toughness: Some(Toughness {
+            health: 1,
+            half: [8.5, 24.0],
+            delay: 0.33,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        pieces: &[DecorPiece {
+            sheet: "decor/forest_doodads.rgba",
+            cell: Piece {
+                rect: [48.0, 191.0, 48.0, 17.0],
+                at: [0.00, 0.00],
+            },
+            from: [0.00, 0.00],
+            turns: 0,
+            mirrored: false,
+            size: 3.0,
+            delay: 0.2,
+            stuns: false,
+            bits: Bits::Cardboard,
+        }],
+        ..PLAIN
+    },
+    // DoodadPotOnGround
+    DecorDef {
+        sheet: "decor/jungle_destructables.rgba",
+        cell: Piece {
+            rect: [8.0, 22.0, 8.0, 10.0],
+            at: [0.00, -3.00],
+        },
+        depth: 15.0,
+        toughness: Some(Toughness {
+            health: 3,
+            half: [8.0, 8.0],
+            delay: 0.33,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        pieces: &[DecorPiece {
+            sheet: "decor/jungle_destructables.rgba",
+            cell: Piece {
+                rect: [8.0, 22.0, 8.0, 10.0],
+                at: [0.00, 0.00],
+            },
+            from: [0.00, -3.00],
+            turns: 0,
+            mirrored: false,
+            size: 8.0,
+            delay: 0.2,
+            stuns: true,
+            bits: Bits::Pot,
+        }],
+        ..PLAIN
+    },
+    // DoodadBottleOnGround1
+    DecorDef {
+        sheet: "decor/jungle_destructables.rgba",
+        cell: Piece {
+            rect: [0.0, 24.0, 4.0, 9.0],
+            at: [0.00, -3.50],
+        },
+        depth: 15.0,
+        flip: Some(Flip::Mirror),
+        toughness: Some(Toughness {
+            health: 3,
+            half: [8.0, 8.0],
+            delay: 0.33,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        pieces: &[DecorPiece {
+            sheet: "decor/jungle_destructables.rgba",
+            cell: Piece {
+                rect: [0.0, 24.0, 4.0, 9.0],
+                at: [0.00, 0.00],
+            },
+            from: [0.00, -3.50],
+            turns: 0,
+            mirrored: false,
+            size: 8.0,
+            delay: 0.2,
+            stuns: true,
+            bits: Bits::Glass,
+        }],
+        ..PLAIN
+    },
+    // DoodadBottleOnGround2
+    DecorDef {
+        sheet: "decor/jungle_destructables.rgba",
+        cell: Piece {
+            rect: [4.0, 24.0, 4.0, 9.0],
+            at: [0.00, -3.50],
+        },
+        depth: 15.0,
+        flip: Some(Flip::Mirror),
+        toughness: Some(Toughness {
+            health: 3,
+            half: [8.0, 8.0],
+            delay: 0.33,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        pieces: &[DecorPiece {
+            sheet: "decor/jungle_destructables.rgba",
+            cell: Piece {
+                rect: [4.0, 24.0, 4.0, 9.0],
+                at: [0.00, 0.00],
+            },
+            from: [0.00, -3.50],
+            turns: 0,
+            mirrored: false,
+            size: 8.0,
+            delay: 0.2,
+            stuns: true,
+            bits: Bits::Glass,
+        }],
+        ..PLAIN
+    },
+    // DoodadPotOnGround
+    DecorDef {
+        sheet: "decor/jungle_destructables.rgba",
+        cell: Piece {
+            rect: [8.0, 22.0, 8.0, 10.0],
+            at: [0.00, -3.00],
+        },
+        depth: 15.0,
+        toughness: Some(Toughness {
+            health: 3,
+            half: [8.0, 8.0],
+            delay: 0.33,
+            damaged: None,
+            skeleton: None,
+            is_leafy: false,
+        }),
+        pieces: &[DecorPiece {
+            sheet: "decor/jungle_destructables.rgba",
+            cell: Piece {
+                rect: [8.0, 22.0, 8.0, 10.0],
+                at: [0.00, 0.00],
+            },
+            from: [0.00, -3.00],
+            turns: 0,
+            mirrored: false,
+            size: 8.0,
+            delay: 0.2,
+            stuns: true,
+            bits: Bits::Pot,
+        }],
+        ..PLAIN
+    },
+    // DoodadSkullonGround2
+    DecorDef {
+        sheet: "decor/skullground2.rgba",
+        cell: Piece {
+            rect: [3.0, 11.0, 5.0, 5.0],
+            at: [0.00, -5.50],
+        },
+        depth: 15.0,
+        flip: Some(Flip::Mirror),
+        pieces: &[DecorPiece {
+            sheet: "decor/skullground2.rgba",
+            cell: Piece {
+                rect: [3.0, 11.0, 5.0, 5.0],
+                at: [0.00, 0.00],
+            },
+            from: [0.00, -5.40],
+            turns: 0,
+            mirrored: false,
+            size: 3.0,
+            delay: 0.2,
+            stuns: false,
+            bits: Bits::Bone,
+        }],
+        ..PLAIN
+    },
+];
+
+/// `DoodadType.TreeBushes` of the forest.
+pub const FOREST_BUSHES: &[DecorDef] = &[
+    // TreeBushes1
+    DecorDef {
+        sheet: "decor/grass_twigs_01.rgba",
+        cell: Piece {
+            rect: [0.0, 0.0, 16.0, 32.0],
+            at: [0.00, 6.00],
+        },
+        depth: 43.5,
+        ..PLAIN
+    },
+    // TreeBushes2
+    DecorDef {
+        sheet: "decor/grass_twigs_01.rgba",
+        cell: Piece {
+            rect: [16.0, 0.0, 24.0, 32.0],
+            at: [0.00, 6.00],
+        },
+        depth: 43.5,
+        ..PLAIN
+    },
+    // TreeBushes3
+    DecorDef {
+        sheet: "decor/grass_twigs_01.rgba",
+        cell: Piece {
+            rect: [42.0, 0.0, 20.0, 32.0],
+            at: [0.00, 6.00],
+        },
+        depth: 43.5,
+        ..PLAIN
+    },
+    // TreeBushes4
+    DecorDef {
+        sheet: "decor/grass_twigs_01.rgba",
+        cell: Piece {
+            rect: [64.0, 0.0, 16.0, 32.0],
+            at: [4.00, 5.00],
+        },
+        depth: 43.5,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // TreeBushes5
+    DecorDef {
+        sheet: "decor/grass_twigs_01.rgba",
+        cell: Piece {
+            rect: [80.0, 0.0, 16.0, 32.0],
+            at: [-4.00, 5.00],
+        },
+        depth: 43.5,
+        holds: [false, false, false],
+        ..PLAIN
+    },
+    // TreeBushes6
+    DecorDef {
+        sheet: "decor/grass_twigs_01.rgba",
+        cell: Piece {
+            rect: [96.0, 0.0, 16.0, 32.0],
+            at: [0.00, 5.00],
+        },
+        depth: 43.5,
         holds: [false, false, false],
         ..PLAIN
     },

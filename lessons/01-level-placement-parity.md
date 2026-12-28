@@ -219,6 +219,11 @@ always arise not in the map data itself, but at the seam:
     its pieces fit the ground: a lying pipe is a wall that is open to the left and to
     the right. Read the serialized flags of each prefab, and look at the extracted
     pieces in one sheet: a turned or unpainted piece in a frame is a wrong choice.
+33. **A picture can begin behind the right edge of its texture.**
+    The textures of the caves repeat, and some prefabs have a `lowerLeftPixel.x` beyond
+    the width: take it modulo the width, or the piece comes out empty. A prefab that is
+    nothing but a `DoodadPiece` is the opposite trap: it has a picture, but its `Awake`
+    switches it off, so the original shows nothing at all.
 
 ## Checklist Before Adding or Editing Any Level Object
 

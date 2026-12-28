@@ -15,7 +15,7 @@ use crate::gore;
 use crate::mouth_pipes::MOUTH_PIPE;
 use crate::parallax::TILE;
 use crate::player::{Bullet, Player, PlayerIntro, PlayerLife, SPRITE_OFFSET_Y};
-use crate::terrain::{HEAVY, PIPE, SMALL_CAGE, TerrainGrid, WideCrate};
+use crate::terrain::{HEAVY, PIPE, SMALL_CAGE, TYRE, TerrainGrid, WideCrate};
 use crate::vfx::{VfxEvent, emit_vfx};
 
 /// Jet-propelled flying propane tank (`PropaneBlock.Launch`, `flyingTime = 1.25 s`).
@@ -338,7 +338,7 @@ fn can_roll(
     let is_round = match grid.cells[row][col] {
         16 | 17 => !grid.lit_barrels.contains_key(&(col, row)),
         // `BoulderBlock.Push`.
-        18 | SMALL_CAGE => boulder.is_none(),
+        18 | TYRE | SMALL_CAGE => boulder.is_none(),
         HEAVY => boulder.is_some_and(WideCrate::is_small),
         _ => false,
     };
@@ -553,7 +553,7 @@ pub fn update_rolling_barrels(
                 env.grid.spill(b.raw, b.variant, cur_pos);
                 commands.entity(ent).try_despawn();
                 continue;
-            } else if b.raw == SMALL_CAGE {
+            } else if matches!(b.raw, SMALL_CAGE | TYRE) {
                 crate::roofs::break_up(&mut env.sfx, &mut env.vfx, b.raw, cur_pos);
                 env.grid.spill(b.raw, b.variant, cur_pos);
                 commands.entity(ent).try_despawn();
@@ -690,7 +690,7 @@ pub fn update_rolling_barrels(
                         tf.translation.x = new_col as f32 * TILE;
                         tf.translation.y = row as f32 * TILE;
                         tf.rotation = crate::terrain::quarter_turns(b.turns);
-                        if matches!(b.raw, 18 | HEAVY | SMALL_CAGE) {
+                        if matches!(b.raw, 18 | TYRE | HEAVY | SMALL_CAGE) {
                             commands
                                 .entity(ent)
                                 .remove::<crate::terrain::RollingBarrel>()
